@@ -5,6 +5,175 @@ Newest entries on top.
 
 ---
 
+## 2026-11-22 22:21 -- Modeling / Refined: banking-import-r28hx - Alle Konten per FinTS selbst abrufen
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** done (aufgeteilt)
+**Summary:** Nach dem Spike banking-import-y7m4r mit Romans Entscheidungen geschnitten: zwei Konten, Karte ING mit Stichtag, keine Probezeit, ein Abruflauf für beide Banken, 9942 eigene Meldung, Sperre nur durch neue Zugangsdaten. Depot als Fahrplan-Zeile.
+**Split into:** banking-import-qtta4, banking-import-xhvs8, infrastructure-kdrft, infrastructure-wn83c, banking-import-pg8ba, ledger-jebte, banking-import-jjwms, banking-import-pf5n2, banking-import-qyasr, banking-import-t7adz, banking-import-n4z2a, banking-import-kxjj1
+**ADRs written:** 0103, Nachtrag 0102
+
+---
+
+## 2026-11-22 22:21 -- Task verified and completed: banking-import-r28hx - "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen"
+
+**Type:** Work / Task completion
+**Task:** banking-import-r28hx - "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen"
+**Summary:** Aufgeteilt in zwölf Teil-Tasks, siehe Outcome.
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
+## 2026-11-22 22:21 -- Batch started: [banking-import-r28hx]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-r28hx - "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen"
+**Parallel:** no (1 worker)
+
+---
+
+## 2026-11-22 22:21 -- Modeling / Promoted: banking-import-r28hx - "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-11-22 22:21 -- Task verified and completed: banking-import-y7m4r - "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird"
+
+**Type:** Work / Task completion
+**Task:** banking-import-y7m4r - "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird"
+**Summary:** Abgeschlossen in der Verfeinerung 2026-11-22, siehe Outcome.
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
+## 2026-11-22 22:21 -- Batch started: [banking-import-y7m4r]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-y7m4r - "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird"
+**Parallel:** no (1 worker)
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de, per Regel auf dem Host statt nur per fester URL im Code"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Egress-Regel für den FinTS-Sidecar, Romans Wunsch aus der Verfeinerung von banking-import-r28hx.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: ledger-jebte - "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: infrastructure-kdrft - "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-xhvs8 - "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-t7adz - "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-qyasr - "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-qtta4 - "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-pg8ba - "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-pf5n2 - "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
+## 2026-11-22 22:20 -- Modeling / Captured: banking-import-jjwms - "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Teil von banking-import-r28hx (ING per FinTS), aus der Verfeinerung 2026-11-22.
+
+---
+
 ## 2026-11-21 14:47 -- Capture / Captured: infrastructure-p4wa4 - README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README
 
 **Type:** Capture

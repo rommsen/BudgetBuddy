@@ -10,15 +10,21 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 1
+- **Backlog:** 5
+- **Todo:** 7
 - **Doing:** 0
-- **Done:** 12
+- **Done:** 14
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-y7m4r** — "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird" (spike) — `todo/banking-import-y7m4r-fints-sonde-gegen-die-ing.md`
+- **banking-import-xhvs8** — "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank" (feature) — `todo/banking-import-xhvs8-fints-sidecar-mit-vertrag.md`
+- **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `todo/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
+- **banking-import-qyasr** — "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel" (feature) — `todo/banking-import-qyasr-bei-der-ing-geaendert.md`
+- **banking-import-qtta4** — "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert" (refactor) — `todo/banking-import-qtta4-quellneutraler-abruf-mit-buchen.md`
+- **banking-import-pg8ba** — "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten" (feature) — `todo/banking-import-pg8ba-camt052-leser-und-ing-importschluessel.md`
+- **banking-import-pf5n2** — "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung" (feature) — `todo/banking-import-pf5n2-ing-abruf-mit-buchen-je-konto.md`
+- **banking-import-jjwms** — "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung" (feature) — `todo/banking-import-jjwms-ing-zugangsdaten-verbindungstest-und-konten-server.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -27,6 +33,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-r28hx** — "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen" (feature) — `done/banking-import-r28hx-fints-fuer-alle-konten.md`
+- **banking-import-y7m4r** — "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird" (spike) — `done/banking-import-y7m4r-fints-sonde-gegen-die-ing.md`
 - **banking-import-ns4re** — "Abrufen ohne Toast (R3): Meldungen im Sheet, solange es offen ist; Ergebnis und Fehler nach geschlossenem Sheet in der Meldungsleiste" (feature) — `done/banking-import-ns4re-abrufen-ohne-toast.md`
 - **banking-import-vwhfm** — "Einstellungen ohne Toast (R3): „✓ Gespeichert“ am Abschnitt oder Feld, Fehler rot unter dem Feld, Bankstatus und Push-TAN im Abschnitt, alle Texte deutsch" (feature) — `done/banking-import-vwhfm-einstellungen-und-abrufen-ohne-toast.md`
 - **banking-import-pknvp** — "Ein YNAB-Übertrag mit gleichem Betrag und Tag gilt beim Import nicht als mögliches Duplikat, weil der Payee nicht passt (DuplicateDetection.fs)" (bug) — `done/banking-import-pknvp-uebertrag-als-moegliches-duplikat.md`
@@ -43,7 +51,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **banking-import-r28hx** — "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen" (feature) — `backlog/banking-import-r28hx-fints-fuer-alle-konten.md`
+- **banking-import-n4z2a** — "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken" (feature) — `backlog/banking-import-n4z2a-karte-ing-in-den-einstellungen.md`
+- **banking-import-kxjj1** — "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung" (feature) — `backlog/banking-import-kxjj1-abrufen-ergebnis-und-uebersicht-je-bank.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 - **banking-import-q7vd2** — "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen" (bug) — `backlog/banking-import-q7vd2-confirmtan-transportfehler-vom-fachlichen-fehler-trennen-und.md`

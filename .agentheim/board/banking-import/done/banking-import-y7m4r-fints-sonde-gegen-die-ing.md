@@ -1,15 +1,15 @@
 ---
 id: banking-import-y7m4r
 title: "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird"
-status: todo
+status: done
 type: spike
 context: banking-import
 created: 2026-11-20
-completed:
+completed: 2026-11-22
 depends_on: []
 blocks: [banking-import-r28hx]
 tags: [fints, ing, owner-run, live]
-related_adrs: [0071, 0093]
+related_adrs: [0071, 0093, 0102]
 related_research: [ing-fints-anbindung-2026-11-06]
 prior_art: [banking-import-p5mcp]
 ---
@@ -47,13 +47,13 @@ ING den Dialog mit der eigenen Nummer ab, oder liefert sie das Extra-Konto nicht
 endet; Roman entscheidet, ob banking-import-r28hx so weiterläuft.
 
 ## Acceptance criteria
-- [ ] Die README von `banking-import` hat einen Abschnitt „Live-Befund ING per FinTS (<Datum>)“ mit den Antworten
+- [x] Die README von `banking-import` hat einen Abschnitt „Live-Befund ING per FinTS (<Datum>)“ mit den Antworten
       auf jede Frage aus „What“, auch „nicht ermittelt“ mit Grund.
-- [ ] Der Befund enthält nur Struktur (Segmentnamen, Versionen, Feldnamen, Zählungen wie „37 von 40 Buchungen mit
+- [x] Der Befund enthält nur Struktur (Segmentnamen, Versionen, Feldnamen, Zählungen wie „37 von 40 Buchungen mit
       Bankreferenz“), keine IBAN, keine Beträge, keine Namen, keine Verwendungszwecke, keine Zugangsdaten und nicht die
       Produktnummer.
-- [ ] Im Repo liegt kein Code der Sonden; `git status` zeigt nach dem Spike nur README, Task und ADR.
-- [ ] Ein ADR (Architect) entscheidet die Bibliothek (libfintx in-process oder python-fints als Sidecar) und den
+- [x] Im Repo liegt kein Code der Sonden; `git status` zeigt nach dem Spike nur README, Task und ADR.
+- [x] Ein ADR (Architect) entscheidet die Bibliothek (libfintx in-process oder python-fints als Sidecar) und den
       Dedup-Schlüssel für ING-Buchungen samt `import_id`-Form, begründet mit dem Befund.
 - [ ] Die Acceptance criteria von banking-import-r28hx sind mit dem Befund verfeinert oder als offen markiert, und die
       Depot-Frage hat eine Empfehlung (eigene Task, Kann-Sammlung oder fällt weg). [human-eye]
@@ -72,3 +72,19 @@ Ein Worker im Worktree hat weder `.env` noch die Freigabe, echte Bankdaten zu le
   dort, nie im Repo. Referenzvergleich über Hashes je Buchung, damit kein Klartext in Notizen landet.
 - PIN und Produktnummer erscheinen in keinem Log und in keiner Ausgabe der Sonden.
 - Die Standardnummer von python-fints wird nicht benutzt (laut DK-FAQ nur für interne Tests).
+
+## Outcome
+
+Erledigt 2026-11-22. Befund in der README von `banking-import` („Live-Befund ING per FinTS“), ADR 0102 von Roman
+freigegeben (python-fints als Sidecar, CAMT.052, Importschlüssel aus dem Inhalt).
+
+- Die ING nahm die eigene Produktnummer zwei Tage nach der Zuteilung an. Kein Lesevorgang verlangt eine TAN.
+- CAMT.052 ist inzwischen da. Eine Referenz je Buchung liefert die ING weder in MT940 noch in CAMT (`AcctSvcrRef` ist ein
+  Vorgangscode). Zwei Abrufe im Abstand von 19 Stunden waren inhaltsgleich; eine frische Buchung lag nicht dazwischen.
+- libfintx 1.4.0 maskiert die PIN nicht (am Dummy-Server belegt, kein Fehlversuch bei der ING).
+- Falsches Passwort: zwei absichtliche Fehlversuche mit Romans Zustimmung, jeweils gleich danach eine korrekte Anmeldung.
+  Code 9942 „Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung.“ mit 9800; der Zugang blieb offen. Den Code für einen
+  abgelaufenen 90-Tage-Log-in kann man nicht auslösen.
+- Depot: Bestände per HKWPD ohne TAN lesbar. Empfehlung und Entscheidung Roman: eine Zeile im Fahrplan, kein Ticket.
+- banking-import-r28hx ist mit Romans Antworten verfeinert und geschnitten (siehe dort).
+- Die Sonden liegen außerhalb des Repos unter `<DATA_DIR>/fints-probe/sonden/`, Rohdaten unter `<DATA_DIR>/fints-probe/run-*`.
