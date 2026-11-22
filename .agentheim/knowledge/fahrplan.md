@@ -441,13 +441,20 @@ jede Arbeit bremst.
 - ✓ `design-system-ak97z` Umschalter im Sheet Betrag hält die Tastatur offen (2026-11-10)
 - `infrastructure-mshaf` Gate schneller und stabil
 - `infrastructure-rm6zb` Wächter gegen Formatangaben in interpolierten Strings (Fable)
-- `banking-import-y7m4r` Spike FinTS-Sonde gegen die ING (owner-run, Produktnummer da seit 2026-11-20), danach
-  `banking-import-r28hx` ING per FinTS verfeinern
+- ✓ `banking-import-y7m4r` Spike FinTS-Sonde gegen die ING (2026-11-22, ADR 0102)
+- ING per FinTS (aus `banking-import-r28hx`, ADR 0102 und 0103), bereit: `banking-import-qtta4` (Abruf quellneutral),
+  `banking-import-xhvs8` (Sidecar), `banking-import-pg8ba` (CAMT-Leser), danach `infrastructure-kdrft` (Compose und
+  Deploy), `ledger-jebte` (Ereignis), `banking-import-jjwms` (Einstellungen im Server), `banking-import-pf5n2` (Abruf),
+  `banking-import-qyasr` (Bei der ING geändert?), `banking-import-t7adz` (ein Lauf für beide Banken). Wartet auf eine
+  Skizze: `banking-import-n4z2a` (Karte ING) und `banking-import-kxjj1` (Ergebnis je Bank). Roh: `infrastructure-wn83c`
+  (Sidecar nur zur ING).
 
 ## Danach, bei Bedarf
 - Reports (bis dahin in YNAB).
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
 - ETF-Bewertung. ING-Import ist nach „Laufend“ gerückt (2026-11-20).
+- ING-Depot per FinTS: Bestände kommen ohne TAN (HKWPD, Befund banking-import-y7m4r). Gehört zur Depot-Vermögenssicht,
+  bis dahin kein Ticket (Roman, 2026-11-22).
 - Benachrichtigungen: `infrastructure-jsys4`, `banking-import-r9tfx`, `ledger-g47hp`
 - `budgeting-bk6tq` Spike Vortrag ab dem ersten Tag
 - `infrastructure-phadg` Altlasten Test-Doktrin

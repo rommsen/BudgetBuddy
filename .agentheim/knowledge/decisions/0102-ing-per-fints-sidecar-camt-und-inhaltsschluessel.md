@@ -2,7 +2,7 @@
 id: 0102
 title: ING per FinTS über einen python-fints-Sidecar, Umsätze als CAMT.052, Importschlüssel aus dem Inhalt, eigener Abrufweg neben dem Comdirect-Port
 scope: global
-status: proposed
+status: accepted
 date: 2026-11-21
 supersedes: []
 superseded_by: []
@@ -235,3 +235,17 @@ nicht, eine ING-Implementierung müsste sie leer füllen. Stattdessen wird die S
 - ADR 0021 (Kassenbuch zuerst, dann Push), ADR 0058 (Ersatz-`import_id`), ADR 0071 (Bank-Port, Verschlüsselung),
   ADR 0093 (Import direkt ins Kassenbuch, unsichere Duplikate)
 - fints.org, FAQ Produktregistrierung (Produktbezeichnung und Produktversion)
+
+## Nachtrag 2026-11-22: Code 9942 heißt falsches Passwort (zu Punkt 6)
+
+Live beobachtet (zusammen mit 9800): 9942 „Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung.“ Roman (2026-11-22):
+9942 bekommt eine eigene Meldung „Passwort falsch“. Jede andere Ablehnung beim Dialogaufbau, darunter der noch unbeobachtete
+90-Tage-Fall, bekommt eine gemeinsame Meldung mit den Codes. Damit gilt der Satz „Die Meldung nennt beide Ursachen“ nur
+noch für die anderen Codes.
+
+- Rein: `classifyLoginRejection codes = WrongPassword | LoginRefused of codes`; 9942 unter den Codes heißt `WrongPassword`.
+- Nach jeder Ablehnung ruft BB die ING nicht an, bis Roman handelt (unverändert). Bei `WrongPassword` hebt nur „Zugangsdaten
+  speichern“ die Sperre auf, weil Verbindungstest und „Abrufen“ dasselbe falsche Passwort ein weiteres Mal senden würden
+  (Roman, 2026-11-22). Bei `LoginRefused` heben alle drei Handlungen sie auf.
+- Ein Lauf meldet sich je Konto an; nach einer Ablehnung beim ersten Konto fragt er das zweite nicht mehr an.
+- Der Code steht im Server-Log, ohne Kennung, PIN, IBAN und Produktnummer.
