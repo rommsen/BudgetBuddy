@@ -46,4 +46,4 @@ Kann-Sammlung des BC nach der Regel Backlog-Disziplin in CLAUDE.md. Funde ohne G
 - Work-Lauf 2026-11-30 (budgeting-q8m4z): beim Öffnen des Panels „Minus ausgleichen“ am PC rückt die Seite, damit das haftende Panel unter dem Kopf steht (`PinnedPanel`); die Liste springt dabei.
 - Work-Lauf 2026-11-30 (budgeting-q8m4z): das Sheet „Minus ausgleichen“ wird am Handy nur offen gerendert und fährt deshalb nicht aus, sondern verschwindet.
 - Work-Lauf 2026-11-30 (budgeting-q8m4z): der gesperrte Knopf „… zurücknehmen“ nutzt die Sperr-Optik des DS (Akzent gedimmt) statt der grauen Fläche der Skizze.
-- Work-Lauf 2026-11-30 (budgeting-q8m4z): ein abgebrochener Aufruf von Rückgängig zeigt „Nicht zurückgeholt: Ob zurückgeholt wurde, ist unklar: …“, der Wortlaut doppelt sich.
+- Review-Lauf 2026-11-30 (budgeting-q8m4z): ein Abbruch im Sheet „Minus ausgleichen“ (`CallLost`, `UndoLost`, `RetryLost`) frischt den Monatsrahmen nicht auf, `MoveCallLost` tut es über `frameDueAfterLostCall`.
