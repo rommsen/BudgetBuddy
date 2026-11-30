@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Budget-Seite mit negativem Zu verteilen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.lab{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase}
+a{color:#28d6df}a:hover{color:#e8e8f0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#08081a;color:#e8e8f0;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 12px 8px 16px;gap:8px">
+    <div style="display:flex;align-items:center;gap:4px">
+      <button aria-label="Voriger Monat" style="width:36px;height:44px;color:#a3a3bd">‹</button>
+      <span style="font:600 18px 'Space Grotesk',Inter,sans-serif">Nov 2026</span>
+      <button aria-label="Nächster Monat" style="width:36px;height:44px;color:#a3a3bd">›</button>
+    </div>
+    <button aria-label="Zu verteilen ist im Minus, ausgleichen" style="min-height:48px;padding:4px 10px;border-radius:12px;border:1px solid #fd4f75;background:rgba(253,79,117,.08);display:flex;flex-direction:column;align-items:flex-end;gap:1px">
+      <span style="font-size:11px;color:#a3a3bd">Zu verteilen</span>
+      <span style="display:flex;align-items:center;gap:6px"><span class="mono" style="font-size:16px;font-weight:600;color:#fd4f75">−182,90</span><span style="font-size:12px;color:#e8e8f0">Ausgleichen ›</span></span>
+    </button>
+  </div>
+
+  <div style="margin:4px 16px 0;padding:10px 12px;border-radius:10px;background:#111128;border:1px solid #1c1c38;font-size:13px;color:#a3a3bd;line-height:1.45">
+    Neu: Ist „Zu verteilen“ im Minus, wird die Zahl im Kopf zum Knopf (rote Kante, Wort „Ausgleichen“). Bei 0 oder Plus bleibt der Kopf wie heute.
+  </div>
+
+  <div style="display:flex;gap:8px;padding:12px 16px 6px">
+    <div style="flex:1;height:44px;border-radius:10px;background:#16162e;border:1px solid #6a6c86;display:flex;align-items:center;padding:0 12px;color:#8787a5;font-size:16px">Suchen</div>
+  </div>
+
+  <div class="lab" style="padding:14px 16px 6px">Lebenshaltung</div>
+  <div style="padding:0 16px;display:flex;flex-direction:column">
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Lebensmittel</div><div style="font-size:12px;color:#8787a5">Zugewiesen 600,00 € · Aktivität −412,30 €</div></div><span class="mono" style="font-size:15px">187,70 €</span></div>
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Drogerie</div><div style="font-size:12px;color:#8787a5">Zugewiesen 80,00 € · Aktivität −31,90 €</div></div><span class="mono" style="font-size:15px">48,10 €</span></div>
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Restaurant</div><div style="font-size:12px;color:#8787a5">Zugewiesen 150,00 € · Aktivität −58,00 €</div></div><span class="mono" style="font-size:15px">92,00 €</span></div>
+  </div>
+  <div class="lab" style="padding:18px 16px 6px">Rücklagen</div>
+  <div style="padding:0 16px;display:flex;flex-direction:column">
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Urlaub</div><div style="font-size:12px;color:#8787a5">Zugewiesen 200,00 € · Target 200,00 €/Monat</div></div><span class="mono" style="font-size:15px">1.240,00 €</span></div>
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Auto: Reifen</div><div style="font-size:12px;color:#8787a5">Zugewiesen 20,00 € · Target 20,00 €/Monat</div></div><span class="mono" style="font-size:15px">332,00 €</span></div>
+    <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #1c1c38"><div><div style="font-size:15px">Geschenke</div><div style="font-size:12px;color:#8787a5">Zugewiesen 0,00 € · Aktivität 0,00 €</div></div><span class="mono" style="font-size:15px;color:#8787a5">0,00 €</span></div>
+  </div>
+
+  <div style="position:absolute;left:0;right:0;bottom:0;height:64px;border-top:1px solid #1c1c38;background:#0d0d22;display:flex;justify-content:space-around;align-items:center;font-size:12px;color:#a3a3bd">
+    <span>Übersicht</span><span>Kassenbuch</span><span style="color:#28d6df">Budget</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
