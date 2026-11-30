@@ -734,7 +734,7 @@ let private monthStreamOf (monthKey: string) : string option =
 
 let private decisionOf (event: BudgetEvent) : (MovementOrigin * string * BudgetLine list) option =
     match event with
-    | BudgetEvent.AssignmentChangedInBb p -> Some (MoneyAssigned, p.Month, [ p.Line ])
+    | BudgetEvent.AssignmentChangedInBb p -> Some (MoneyAssigned, p.Month, p.Lines)
     | BudgetEvent.MoneyMoved p -> Some (MoneyMoved, p.Month, [ p.From; p.To ])
     | BudgetEvent.TargetsApplied p -> Some (TargetsApplied, p.Month, p.Lines)
     | _ -> None
@@ -1380,7 +1380,7 @@ type PlannedLine = {
 }
 
 /// Das Entscheidungsereignis zu Herkunft und Zeilen; jede Zeile bekommt eine frische `lineId`.
-/// Verschieben braucht genau zwei Zeilen (Quelle, Ziel), Zuweisen genau eine. Jede Kategorie darf nur
+/// Verschieben braucht genau zwei Zeilen (Quelle, Ziel), Zuweisen mindestens eine (mehrere beim Ausgleichen, ADR 0104). Jede Kategorie darf nur
 /// einmal vorkommen: die Rückschreib-Ergebnisse verweisen über Entscheidung und Kategorie auf ihre Zeile
 /// (`latestWriteBacks`).
 let internal decisionEvent
@@ -1407,7 +1407,7 @@ let internal decisionEvent
               From = line from
               To = line target
               Amount = from.OldAssigned - from.NewAssigned }
-    | MoneyAssigned, [ single ] -> BudgetEvent.AssignmentChangedInBb { Month = monthId; Line = line single }
+    | MoneyAssigned, _ :: _ -> BudgetEvent.AssignmentChangedInBb { Month = monthId; Lines = lines |> List.map line }
     | _ -> invalidArg "lines" $"{originText origin}: {lines.Length} Zeilen passen nicht zur Herkunft"
 
 /// Hält eine Entscheidung als ein Ereignis im Monats-Stream fest (ADR 0084 Punkt 4). Erst danach darf der

@@ -540,6 +540,12 @@ type BudgetApi = {
     /// `moveMoney`: nichts geschrieben, außer der Bericht ist nach dem Senden nicht lesbar. Eine fehlgeschlagene Zeile geht über `retryFailedTargets` erneut hinaus.
     assignMoney: string -> Shared.Budgeting.AssignRequest -> Async<Result<Shared.Budgeting.ApplyReport, string>>
 
+    /// Ausgleichen (budgeting-q8m4z, ADR 0104): mehrere Kategorien gegen Zu verteilen in einem Befehl, im Monat
+    /// ("YYYY-MM-01"). Ein frisches Lesen, eine Entscheidung, eine `ApplicationId`; die Zeilen gehen einzeln nach
+    /// YNAB. Error wie bei `moveMoney`: nichts geschrieben, außer der Bericht ist nach dem Senden nicht lesbar.
+    /// Fehlgeschlagene Zeilen gehen über `retryFailedTargets` erneut hinaus.
+    assignMany: string -> Shared.Budgeting.AssignManyRequest -> Async<Result<Shared.Budgeting.ApplyReport, string>>
+
     /// Target pausieren oder die Pause aufheben (budgeting-t6p8z, ADR 0073, ADR 0079) im Monat
     /// ("YYYY-MM-01"). Schreibt nur in BB, nichts nach YNAB. Unter der Sperre je Monat: liest den Monat
     /// frisch aus YNAB und prüft, dass er nicht vergangen ist, die Kategorie im Monat sichtbar ist und ein

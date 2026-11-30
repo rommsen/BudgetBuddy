@@ -678,7 +678,7 @@ let private findCommand (connect: unit -> SqliteConnection) (commandId: Guid) : 
 /// Die Kategorien eines Entscheidungs- oder Pause-Ereignisses, bei einer Verschiebung erst die Quelle, dann das Ziel.
 let private categoriesOf (event: BudgetEvent) : Guid list =
     match event with
-    | BudgetEvent.AssignmentChangedInBb change -> [ change.Line.CategoryId ]
+    | BudgetEvent.AssignmentChangedInBb change -> change.Lines |> List.map (fun l -> l.CategoryId)
     | BudgetEvent.MoneyMoved move -> [ move.From.CategoryId; move.To.CategoryId ]
     | BudgetEvent.TargetsApplied application -> application.Lines |> List.map (fun l -> l.CategoryId)
     | BudgetEvent.TargetPaused pause
@@ -1004,6 +1004,76 @@ let assignMoneyWith
 /// `assignMoneyWith` auf der Datenbank der Anwendung.
 let assignMoney (port: YnabPort) (now: DateTime) (monthKey: string) (request: AssignRequest) =
     assignMoneyWith global.Persistence.getConnection port now monthKey request
+
+// ============================================
+// Ausgleichen (budgeting-q8m4z, ADR 0104)
+// ============================================
+
+/// Passen die Zeilen des festgehaltenen Ereignisses zur Richtung des Auftrags (ADR 0104 Punkt 7)? Nach
+/// Zu verteilen sinkt jede Kategorie, aus Zu verteilen steigt jede.
+let private sameDirection (direction: AssignDirection) (event: BudgetEvent) : bool =
+    match event with
+    | BudgetEvent.AssignmentChangedInBb change ->
+        change.Lines
+        |> List.forall (fun l ->
+            match direction with
+            | ToToBeBudgeted -> l.Assigned < l.PreviousAssigned
+            | FromToBeBudgeted -> l.Assigned > l.PreviousAssigned)
+    | _ -> false
+
+/// Ausgleichen und sein Rückgängig: mehrere Zuweisungen mit Gegenseite Zu verteilen in einem Befehl. Unter der
+/// Monats-Sperre ein frisches Lesen, relativ dazu planen (`planAssignMany`), eine Entscheidung
+/// `AssignmentChangedInBb` mit allen Zeilen, dann jede Zeile für sich senden (`sendAll`). Außen `Error`: der Monat
+/// war nicht lesbar. Innen `Error`: der Auftrag ist abgelehnt. In beiden Fällen ist nichts geschrieben. Eine
+/// Wiederholung mit derselben Id antwortet aus dem Stream; gehört die Id zu anderen Kategorien oder der anderen
+/// Richtung, ist sie fremd. Der Bericht liest Zu verteilen nicht neu, die Seite lädt den Monat ohnehin.
+let assignManyWith
+    (connect: unit -> SqliteConnection)
+    (port: YnabPort)
+    (now: DateTime)
+    (monthKey: string)
+    (request: AssignManyRequest)
+    : Async<Result<Result<ApplyReport, string>, YnabError>> =
+    let categories = request.Lines |> List.map (fun l -> l.CategoryId)
+    let answer (recorded: EventStore.RecordedEvent) =
+        async {
+            let sameRun =
+                belongsTo monthKey [ EventTypes.decisionOf MoneyAssigned ] (Some categories) recorded
+                && (match decodePayload recorded.EventType recorded.SchemaVersion recorded.Payload with
+                    | Ok event -> sameDirection request.Direction event
+                    | Error _ -> false)
+            if sameRun then
+                let! report = reportWith connect recorded.EventId monthKey None
+                return report |> Result.map Ok
+            else
+                return Ok (Error (foreignCommand recorded))
+        }
+    MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
+        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now monthKey with
+        | Error e -> return Error e
+        | Ok (month, _, fold, _) ->
+            match planAssignMany month request with
+            | Error message -> return Ok (Error message)
+            | Ok plan ->
+                let lines =
+                    plan.Lines
+                    |> List.map (fun l ->
+                        { CategoryId = l.CategoryId
+                          CategoryName = l.CategoryName
+                          OldAssigned = toMilliunits l.OldAssigned
+                          NewAssigned = toMilliunits l.NewAssigned })
+                let withdrawn = withdrawalsFor fold (lines |> List.map (fun l -> l.CategoryId))
+                match! recordDecisionWith connect request.CommandId now monthKey MoneyAssigned lines [] withdrawn with
+                | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
+                | Recorded movements ->
+                    do! sendAll connect port now monthKey movements
+                    let! report = reportWith connect (List.head movements).ApplicationId monthKey None
+                    return report |> Result.map Ok
+    }))
+
+/// `assignManyWith` auf der Datenbank der Anwendung.
+let assignMany (port: YnabPort) (now: DateTime) (monthKey: string) (request: AssignManyRequest) =
+    assignManyWith global.Persistence.getConnection port now monthKey request
 
 // ============================================
 // Target pausieren (budgeting-t6p8z, ADR 0073, ADR 0079)

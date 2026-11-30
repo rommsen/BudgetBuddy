@@ -24,7 +24,7 @@ let stateOf (fold: MonthFold) (categoryId: Guid) : AssignmentState =
 /// jedes andere.
 let decisionLines (event: BudgetEvent) : BudgetLine list =
     match event with
-    | BudgetEvent.AssignmentChangedInBb p -> [ p.Line ]
+    | BudgetEvent.AssignmentChangedInBb p -> p.Lines
     | BudgetEvent.MoneyMoved p -> [ p.From; p.To ]
     | BudgetEvent.TargetsApplied p -> p.Lines
     | _ -> []

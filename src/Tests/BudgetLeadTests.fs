@@ -157,7 +157,7 @@ let private observationsOn connect (monthKey: string) : (Guid * int64 * int64) l
 
 let private linesOf (event: BudgetEvent) : BudgetLine list =
     match event with
-    | BudgetEvent.AssignmentChangedInBb p -> [ p.Line ]
+    | BudgetEvent.AssignmentChangedInBb p -> p.Lines
     | BudgetEvent.MoneyMoved p -> [ p.From; p.To ]
     | BudgetEvent.TargetsApplied p -> p.Lines
     | _ -> []
@@ -784,7 +784,7 @@ let private takeoverTests =
             Expect.equal f.Reads 1 "ein FetchMonth"
             Expect.equal (typesOf month) [ "BudgetTakenOverFromYnab"; "AssignmentChangedInBb"; "AssignmentWrittenBackToYnab" ] "Ereignisse"
             match eventsOf month |> List.item 1 with
-            | BudgetEvent.AssignmentChangedInBb p -> Expect.equal p.Line.PreviousAssigned 100000L "vorher übernommen"
+            | BudgetEvent.AssignmentChangedInBb p -> Expect.equal (p.Lines |> List.map (fun l -> l.PreviousAssigned)) [ 100000L ] "vorher übernommen"
             | other -> failtest $"Zuweisen erwartet: {other}"
 
         testCase "YNAB nicht erreichbar an einem Monat ohne Übernahme: alle Befehle lehnen außen ab, events bleibt leer" <| fun () ->

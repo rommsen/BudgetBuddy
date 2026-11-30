@@ -60,6 +60,7 @@
     <Compile Include="TargetsApplyTests.fs" />
     <Compile Include="BudgetMonthStartTests.fs" />
     <Compile Include="MoveMoneyTests.fs" />
+    <Compile Include="AssignManyTests.fs" />
     <Compile Include="TargetPauseTests.fs" />
     <Compile Include="BudgetAssignmentsTests.fs" />
     <Compile Include="BudgetLeadTests.fs" />
@@ -190,6 +191,7 @@
     <Compile Include="TargetsApplyClientTests.fs" />
     <Compile Include="MonthStartClientTests.fs" />
     <Compile Include="MoveMoneyClientTests.fs" />
+    <Compile Include="BalanceClientTests.fs" />
     <Compile Include="BudgetMonthSyncClientTests.fs" />
     <Compile Include="TargetPauseClientTests.fs" />
     <Compile Include="TargetChangeClientTests.fs" />

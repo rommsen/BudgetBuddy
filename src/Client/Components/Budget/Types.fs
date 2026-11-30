@@ -330,6 +330,8 @@ type EntryAction =
     | ApplyTargetsFromOverview
     /// Eine angepinnte Kategorie aus dem Block „Angepinnt“ (budgeting-w9yt4): ihr Detail im Tab Geld.
     | OpenPinnedFromOverview of categoryId: System.Guid
+    /// Zu verteilen ist im Minus (budgeting-q8m4z): das Sheet „Minus ausgleichen“ im laufenden Monat.
+    | BalanceFromOverview
 
 /// Der Pin-Knopf im Kopf des Kategorie-Details (budgeting-w9yt4). Die Pins gehören der Übersicht, die Wurzel reicht
 /// Stand und Umschalten herein; `None`, solange sie nicht geladen sind (dann fehlt der Knopf).
@@ -490,6 +492,8 @@ type Model = {
     YnabSync: YnabSyncState
     /// Eigene Änderung seit dem Start des Nachziehens (`LocalSinceSync`).
     LocalSinceSync: LocalSinceSync
+    /// Das Sheet „Minus ausgleichen“ (budgeting-q8m4z), am PC das Panel an der Stelle des Inspektors. `None`: zu.
+    Balance: Components.Budget.Balance.BalanceSheet option
 }
 
 type Msg =
@@ -723,6 +727,10 @@ type Msg =
     | CheckFlashEnded of count: int
     /// Das Leuchten des Target-Werts im Tab Target endet, mit seiner Zählung.
     | TargetFlashEnded of count: int
+    /// „Ausgleichen ›“ am Kopf, wenn Zu verteilen im Minus ist (budgeting-q8m4z): das Sheet „Minus ausgleichen“ öffnen.
+    | OpenBalance
+    /// Nachrichten des Sheets „Minus ausgleichen“.
+    | BalanceMsg of Components.Budget.Balance.Msg
 
 /// Was die Seite an die App meldet (wie im Kassenbuch).
 type ExternalMsg =
@@ -791,4 +799,5 @@ let init () : Model =
       StaleMonths = None
       StaleHistory = None
       YnabSync = SyncQuiet
-      LocalSinceSync = NoLocalChange }
+      LocalSinceSync = NoLocalChange
+      Balance = None }

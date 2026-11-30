@@ -10,6 +10,7 @@ Catalog of ADRs, research, and concept synthesis pages scoped to this bounded co
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **ADR 0104**: Ausgleichen als ein Sammelbefehl assignMany. Mehrere Zuweisungen nach Zu verteilen mit einer Befehls-Id und einem Lesen, AssignmentChangedInBb Version 2 mit Lines, Rückgängig für den ganzen Lauf.
 - **0090**: Targets nach YNAB schreiben: geplant gegen YNABs heutiges Goal, gesendet nur, was abweicht (goal_frequency nur bei anderer Art oder anderem Rhythmus); Erfolg und Fehlschlag als Ereignisse im Target-Stream, die letzte Entscheidung gewinnt · 2026-11-08 · `../../decisions/0090-targets-nach-ynab-schreiben-gegen-ynabs-goal.md`
 - **ADR 0085**: Targets anwenden mit Auswahl. Der Client schickt nur die gewählten Zeilen der Vorschau, der Server gleicht sie als Teilmenge der frischen ab und schreibt nur sie; Leiste und Vorschau rechnen die Summe aus derselben Funktion. `decisions/0085-targets-anwenden-mit-auswahl.md`
 - **ADR 0084** — BB führt das Budget, YNAB wird Spiegel: Zuweisen, Verschieben, Pausen und Targets als Ereignisse in Streams je Monat und je Target, Goals in YNAB eingefroren mit Rückweg-Aktion, Fehlbetrag als BB-Rechnung mit Parallelrechnung vor dem Umschalten — `decisions/0084-bb-fuehrt-das-budget-ynab-wird-spiegel.md`

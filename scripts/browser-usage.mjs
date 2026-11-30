@@ -95,6 +95,7 @@ export const FLOWS = {
   "durchgehen": "Am Handy über Jetzt durchgehen ein Duplikat verwerfen, ohne Kategorie nach rechts wischen (die Karte bleibt, „Erst Kategorie wählen“ unter dem Knopf), eine Kategorie wählen, per Wisch bestätigen und bei Alles geprüft ankommen.",
   "navigation": "Die drei Orte über Leiste (Handy), Rail (Tablet) und Seitenleiste (PC) erreichen, ein Konto aus der Seitenleiste öffnen und über das Zahnrad in die Einstellungen.",
   "geld-zuweisen": "Am Handy eine Kategorie wählen, einen Betrag zuweisen und zur nächsten springen.",
+  "minus-ausgleichen": "Am Handy über „Ausgleichen“ in Zu tun das Sheet Minus ausgleichen öffnen, eine Zeile per „Rest“ und eine per Eingabe mit „Weiter“ füllen, zurücknehmen und über „Rückgängig“ zurückholen.",
   "geld-verschieben": "Am Handy Geld von einer Kategorie an eine andere abgeben und über „Rückgängig“ in der Zeile zurückholen.",
   "verschiebung-erneut-senden": "Eine gescheiterte Verschiebung über die Zeile im Sheet erneut senden.",
   "kategorie-anpinnen": "Am Handy aus dem Kategorie-Detail eine Kategorie anpinnen, sie auf der Übersicht sehen und im Sheet Angepinnt lösen.",

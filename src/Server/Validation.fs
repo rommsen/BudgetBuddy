@@ -307,6 +307,35 @@ let validateAssignRequest (monthKey: string) (request: Shared.Budgeting.AssignRe
 
     if errors.IsEmpty then Ok () else Error errors
 
+/// Prüft den Auftrag Ausgleichen (budgeting-q8m4z, ADR 0104) vor allem anderen: Monat, mindestens eine Zeile,
+/// keine Kategorie doppelt, jeder Betrag in EUR, über 0, auf den Cent und nicht über der Obergrenze, keine leere
+/// Befehls-Id. Alle Fehler zugleich. Ob die Kategorien im Monat stehen, prüft `planAssignMany`.
+let validateAssignManyRequest (monthKey: string) (request: Shared.Budgeting.AssignManyRequest) : Result<unit, string list> =
+    let ids = request.Lines |> List.map (fun l -> l.CategoryId)
+    let amounts = request.Lines |> List.map (fun l -> l.Amount)
+    let errors =
+        [ match validateMonthKey monthKey with
+          | Error message -> message
+          | Ok _ -> ()
+          if List.isEmpty request.Lines then
+              "Es fehlt mindestens eine Kategorie."
+          if ids |> List.exists (fun id -> id = System.Guid.Empty) then
+              "Die Kategorie fehlt."
+          if (List.distinct ids).Length <> ids.Length then
+              "Eine Kategorie steht mehrfach im Auftrag."
+          match amounts |> List.tryFind (fun a -> a.Currency <> "EUR") with
+          | Some a -> $"Zurückgenommen wird nur in EUR, nicht in '{a.Currency}'."
+          | None -> ()
+          if amounts |> List.exists (fun a -> a.Amount <= 0m) then
+              "Der Betrag muss größer als 0 sein."
+          elif amounts |> List.exists (fun a -> a.Amount > MaxBudgetAmount) then
+              "Der Betrag ist zu groß, höchstens 1.000.000,00 € gehen."
+          elif amounts |> List.exists (fun a -> a.Amount * 100m <> System.Decimal.Truncate(a.Amount * 100m)) then
+              "Der Betrag muss auf den Cent genau sein."
+          yield! commandIdErrors request.CommandId ]
+
+    if errors.IsEmpty then Ok () else Error errors
+
 /// Prüft den Auftrag Target pausieren oder aufheben (budgeting-t6p8z) vor allem anderen, auch ohne
 /// Einrichtung: ungültiger oder vergangener Monat (`current` ist der laufende) und leere Kategorie, alle
 /// Fehler zugleich. Ob die Kategorie sichtbar ist und ein Target hat, prüft der Ablauf.

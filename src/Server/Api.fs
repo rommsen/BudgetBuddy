@@ -1626,6 +1626,26 @@ let assignMoneyWith
             return result |> Result.bind id
     }
 
+/// Der Weg von Ausgleichen ohne Settings und Netz (budgeting-q8m4z, ADR 0104). Der Monat kommt vom Client wie bei
+/// `moveMoneyWith`; geprüft wird vor allem anderen.
+let assignManyWith
+    (tokenOpt: string option)
+    (budgetOpt: string option)
+    (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
+    (now: DateTime)
+    (monthKeyText: string)
+    (request: Shared.Budgeting.AssignManyRequest)
+    : Async<Result<Shared.Budgeting.ApplyReport, string>> =
+    async {
+        match Validation.validateAssignManyRequest monthKeyText request with
+        | Error errors -> return Error (String.concat " " errors)
+        | Ok () ->
+            let! result =
+                withYnabPort tokenOpt budgetOpt portFor (fun port ->
+                    Server.Budgeting.CommandHandlers.assignMany port now monthKeyText request)
+            return result |> Result.bind id
+    }
+
 /// Der Weg von Target pausieren und Pause aufheben ohne Settings und Netz (budgeting-t6p8z, ADR 0079).
 /// Geprüft wird vor allem anderen, ein vergangener Monat liest YNAB nicht. `today` ist der Kalendertag in
 /// Berlin für die Monatsart, `now` stempelt das Ereignis (UTC).
@@ -1827,6 +1847,11 @@ let budgetApiWith
       assignMoney = fun monthKeyText request -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
         return! assignMoneyWith tokenOpt budgetOpt portFor (utcNow ()) monthKeyText request
+      }
+
+      assignMany = fun monthKeyText request -> async {
+        let! tokenOpt, budgetOpt = ynabSettings ()
+        return! assignManyWith tokenOpt budgetOpt portFor (utcNow ()) monthKeyText request
       }
 
       setTargetPause = fun monthKeyText request -> async {

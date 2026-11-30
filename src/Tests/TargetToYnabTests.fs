@@ -178,7 +178,7 @@ let private foldTests =
             for event in
                 [ BudgetEvent.TargetWrittenToYnab { DecisionEventId = Guid.NewGuid() }
                   BudgetEvent.TargetWriteToYnabFailed ({ DecisionEventId = Guid.NewGuid() }, "Aufruf 2 von 2: HTTP 400") ] do
-                Expect.equal (decodePayload (eventTypeName event) SchemaVersion (encodePayload event)) (Ok event) "zurück"
+                Expect.equal (decodePayload (eventTypeName event) (schemaVersionOf event) (encodePayload event)) (Ok event) "zurück"
                 Expect.equal (actorKindOf event) "YnabMirror" "Actor"
     ]
 

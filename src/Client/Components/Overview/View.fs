@@ -676,6 +676,23 @@ let private todoMarkView (mark: TodoMark) =
 
 let private todoDetailClass = $"{FontSizes.compact} {Colors.textSecondary}"
 
+/// Zeile 2 des großen Eintrags. Bei Zu verteilen im Minus (budgeting-q8m4z) steht der Betrag rot in Mono vorn wie die
+/// Skizze, der Rest gedämpft.
+let private todoDetail (todo: Todo) =
+    match todo.Target with
+    | TodoBalance amount ->
+        Html.div [
+            prop.className todoDetailClass
+            prop.children [
+                Html.span [
+                    prop.className $"{Fonts.mono} tabular-nums {Colors.error}"
+                    prop.text (Components.Budget.Month.moneyText amount)
+                ]
+                Html.span [ prop.text $" · {BalanceDetailText}" ]
+            ]
+        ]
+    | _ -> Html.div [ prop.className todoDetailClass; prop.text todo.Detail ]
+
 /// Der erste Eintrag steht groß: Text 16 px halbfett, Zeile 2, darunter die eine Hauptaktion der Ansicht (§7.14).
 let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
     Html.div [
@@ -693,7 +710,7 @@ let private firstTodo (actions: Actions) (todo: Todo) (more: bool) =
                         prop.className "min-w-0"
                         prop.children [
                             Html.div [ prop.className $"{FontSizes.emphasis} {FontWeights.semibold} {Colors.textPrimary}"; prop.text todo.Title ]
-                            Html.div [ prop.className todoDetailClass; prop.text todo.Detail ]
+                            todoDetail todo
                         ]
                     ]
                 ]

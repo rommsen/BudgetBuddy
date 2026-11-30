@@ -537,6 +537,35 @@ let amountStep (testId: string) (ariaLabel: string) (text: string) (onClick: uni
         prop.text text
     ]
 
+/// Eine umrandete runde Pille neben einem Feld (budgeting-q8m4z, Skizze: „Rest“ im Sheet „Minus ausgleichen“): Rand, keine
+/// Fläche, 48 px Trefferfläche am Handy, 44 px ab md. Hält wie `amountStep` den Fokus im Feld daneben, gewirkt wird auf
+/// dem `click`.
+let pill (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.className $"inline-flex items-center justify-center {TouchTargets.mobileMinHeight} md:min-h-11 min-w-14 rounded-full border {Borders.strong} px-3 {FontSizes.compact} {Colors.textPrimary} cursor-pointer touch-manipulation hover:bg-surface-hover"
+        prop.onMouseDown (fun e -> e.preventDefault ())
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
+    ]
+
+/// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, Skizze `docs/ux/budget/skizze-ausgleichen/`): Zu verteilen im Minus
+/// im Kopf der Budget-Seite. Rote Kante auf rot getöntem Grund, Inhalt vom Aufrufer, mindestens 48 px hoch; `compact` stapelt
+/// den Inhalt rechtsbündig (Handy), sonst steht er in einer Zeile. Gesperrt ohne Wirkung.
+let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (children: ReactElement list) =
+    let layout = if compact then "flex-col items-end justify-center px-2.5 py-1" else "items-center gap-3 px-3 py-1"
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.disabled disabled
+        prop.className $"flex {TouchTargets.mobileMinHeight} rounded-lg border {Borders.error} {Backgrounds.errorSubtle} cursor-pointer touch-manipulation disabled:cursor-default {layout}"
+        prop.onClick (fun _ -> onClick ())
+        prop.children children
+    ]
+
 /// Die Klassen einer Zeile `von` oder `nach`, wählbar oder fest: Text und Betrag brechen um.
 let private sideRowClass =
     $"flex w-full items-center justify-between gap-3 {TouchTargets.sheetMinHeight} rounded-lg border {Borders.default'} bg-surface-card px-3 py-2 text-left"

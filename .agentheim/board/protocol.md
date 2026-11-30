@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 14:18 -- Task verified and completed: budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“, Kopf-Knopf auf der Budget-Seite, Sheet mit allen Kategorien mit Guthaben und Betragsfeld je Zeile, ein Sammelbefehl assignMany mit Rückgängig für den ganzen Lauf"
+
+**Type:** Work / Task completion
+**Task:** budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“, Kopf-Knopf auf der Budget-Seite, Sheet mit allen Kategorien mit Guthaben und Betragsfeld je Zeile, ein Sammelbefehl assignMany mit Rückgängig für den ganzen Lauf"
+**Summary:** Minus in Zu verteilen ausgleichen: Zu-tun-Eintrag, Kopf-Knopf, Sheet mit Sammelbefehl assignMany und Rückgängig
+**Duration:** 1h31m
+**Verification:** PASS (iteration 3)
+**Files changed:** 49
+**Tests added:** 66
+**ADRs written:** 0104
+
+---
+
+## 2026-11-30 14:03 -- Verification failed: budgeting-q8m4z - Minus in Zu verteilen ausgleichen
+
+**Type:** Work / Verification failure
+**Task:** budgeting-q8m4z - Minus in Zu verteilen ausgleichen
+**Iteration:** 2 of 3
+**Reasons:** BottomSheet.tallInspector ohne Beispiel in /styleguide, neue DS-Varianten fehlen im Inventar von standards/frontend/styleguide.md §5
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-11-30 13:46 -- Verification failed: budgeting-q8m4z - Minus in Zu verteilen ausgleichen
+
+**Type:** Work / Verification failure
+**Task:** budgeting-q8m4z - Minus in Zu verteilen ausgleichen
+**Iteration:** 1 of 3
+**Reasons:** Betragsfelder linksbündig statt rechtsbündig, Untertitel und Ergebniszeile am Handy abgeschnitten, Sheet am Handy nur halbe Höhe, Rest als gefüllter Chip statt umrandeter Pille
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-11-30 12:43 -- Batch started: [budgeting-q8m4z]
 
 **Type:** Work / Batch start

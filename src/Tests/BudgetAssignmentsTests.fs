@@ -44,7 +44,7 @@ let private takeover (categories: (Guid * int64) list) : BudgetEvent =
 let private assigned (category: Guid) (previous: int64) (value: int64) : BudgetEvent =
     BudgetEvent.AssignmentChangedInBb
         { Month = monthId
-          Line = { LineId = Guid.NewGuid(); CategoryId = category; CategoryName = "K"; PreviousAssigned = previous; Assigned = value } }
+          Lines = [ { LineId = Guid.NewGuid(); CategoryId = category; CategoryName = "K"; PreviousAssigned = previous; Assigned = value } ] }
 
 let private ref' (decision: Guid) (category: Guid) : WriteBackRef = { DecisionEventId = decision; CategoryId = category }
 

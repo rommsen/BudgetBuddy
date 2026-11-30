@@ -125,12 +125,42 @@ let monthStepper (compact: bool) (frame: BudgetFrame) (month: string) (dispatch:
 
 /// Zu verteilen, solange der Monat steht. `ml-auto` rückt es in einer eigenen Zeile nach rechts.
 /// Der Name zeigt beim Blättern sofort das Ziel, Zu verteilen bleibt bis zur Antwort beim alten Monat.
-let assignFigure (compact: bool) (model: Model) =
+/// Zu verteilen im Minus als Knopf (budgeting-q8m4z, Skizze `Budget.dc.html`, `Pc.dc.html`): rote Kante und „Ausgleichen ›“.
+/// Am Handy wie die Skizze: „Zu verteilen“ oben, darunter Betrag und „Ausgleichen ›“ nebeneinander; Zu verteilen steht dort
+/// wie heute rechts in eigener Zeile unter Monat und Knöpfen. Am PC steht „Zu verteilen“ über dem Betrag wie heute und
+/// „Ausgleichen ›“ daneben, so bleibt der Kopf ab 1024 px auch mit fünfstelligem Betrag in einer Zeile (die Skizze setzt
+/// „Zu verteilen“ davor). Öffnet das Sheet „Minus ausgleichen“; während eines Monatswechsels gesperrt.
+let private balanceButton (compact: bool) (model: Model) (m: Money) (dispatch: Msg -> unit) =
+    let amount =
+        Money.view
+            { Money.defaultProps with
+                Amount = m.Amount
+                Currency = m.Currency
+                Size = Money.Large
+                ShowSign = false
+                ShowCurrency = not compact }
+    let action = Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Ausgleichen ›" ]
+    Button.alertFigure "budget-to-be-budgeted" "Zu verteilen ist im Minus, ausgleichen" compact (monthChanging model) (fun () -> dispatch OpenBalance) [
+        if compact then
+            Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]
+            Html.span [ prop.className "flex items-center gap-2"; prop.children [ amount; action ] ]
+        else
+            Html.span [
+                prop.className "flex flex-col items-end"
+                prop.children [ Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]; amount ]
+            ]
+            action
+    ]
+
+let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
     | Success month ->
         Html.div [
             prop.className $"ml-auto {monthChangeClass model}"
-            prop.children [ toBeBudgeted compact month.ToBeBudgeted ]
+            prop.children [
+                if month.ToBeBudgeted.Amount < 0m then balanceButton compact model month.ToBeBudgeted dispatch
+                else toBeBudgeted compact month.ToBeBudgeted
+            ]
         ]
     | _ -> Html.none
 

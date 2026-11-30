@@ -279,7 +279,7 @@ let private decisions (rows: LegacyMovementRow list) : Pending list * Map<string
                     | _ -> abort table first.row_id $"Verschieben {applicationId} hat keine eindeutige Quelle"
                 | Ok MoneyAssigned ->
                     match group with
-                    | [ single ] -> BudgetEvent.AssignmentChangedInBb { Month = monthId; Line = line single }
+                    | [ single ] -> BudgetEvent.AssignmentChangedInBb { Month = monthId; Lines = [ line single ] }
                     | _ -> abort table first.row_id $"Zuweisen {applicationId} hat {group.Length} Zeilen statt 1"
                 | Error message -> abort table first.row_id message
             { OccurredAt = first.occurred_at
@@ -431,7 +431,7 @@ let migrateBudgetEventsOn (conn: SqliteConnection) : int =
                    occurred_at = p.OccurredAt
                    actor_kind = actorKindOf p.Event
                    event_type = eventTypeName p.Event
-                   schema_version = SchemaVersion
+                   schema_version = schemaVersionOf p.Event
                    payload = encodePayload p.Event |})
             |> List.toArray
 
