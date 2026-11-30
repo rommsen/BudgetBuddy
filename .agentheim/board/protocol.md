@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 15:11 -- Review-Lauf: budgeting-q8m4z
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-q8m4z (Commit 2518974f)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 36, verworfen 2, Rückfrage 1 (Erfolgszeile: DS-Regel bleibt), Ticket 1 (design-system-r7kfe), Kann-Sammlung 1
+**Commits:** 3e091f9a, 53c01536, 24abf155, e45b8d66, c9c0e845, d230520a, 98a1c532, ff50ed27
+**Verworfen:** Backend Vorschlag 5 (Wiederholung mit anderen Beträgen entspricht ADR 0104 Punkt 7, kein Befund); Frontend Vorschlag 1 (strukturiertes Todo-Detail, BalanceDetailText hält beide Stellen zusammen, Nutzen trägt den Umbau nicht). Design-Frage 1 (Text hinter dem Kopf am PC) ist gewollte Transparenz nach §7.3; Fragen 2 und 4 (Sheet ohne Einfahren, rote Marke und roter Betrag) stehen in der Kann-Sammlung bzw. beim Blick am Gerät.
+**Verifikation:** VERIFY: PASS (dotnet 5699 grün, node 360 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-11-30 15:05 -- Capture / Captured: design-system-r7kfe - Input.Error zeigt keinen roten Feldrand, weil border-error im Tailwind-Layer gegen .input-field ohne Layer verliert
 
 **Type:** Capture
