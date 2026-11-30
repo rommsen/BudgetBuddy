@@ -84,11 +84,14 @@ test("[flow:minus-ausgleichen] Am Handy über Zu tun ausgleichen, mit Rest und W
     const sheet = page.locator(".bottom-sheet.fixed-height.active");
     const row = (name) => sheet.locator('[data-testid="balance-row"]').filter({ has: page.getByText(name, { exact: true }) });
     await row("Restaurant").waitFor();
+    // Erst ins Feld tippen, dann „Rest“: die Pille hält den Fokus im Feld, die Tastatur bleibt offen.
+    await row("Restaurant").locator("input").tap();
     await row("Restaurant").getByRole("button", { name: "Rest" }).tap();
     assert.equal(await row("Restaurant").locator("input").inputValue(), "92,00", "Rest füllt das Verfügbar");
+    const afterRest = await page.evaluate(() => document.activeElement?.id);
+    assert.equal(afterRest, `balance-field-${guid(502)}`, "nach „Rest“ hat das Feld weiter den Fokus");
 
     // „Weiter“ der Tastatur: Enter im Feld springt ins nächste, der Fokus bleibt in einem Eingabefeld.
-    await row("Restaurant").locator("input").focus();
     await page.keyboard.press("Enter");
     const focused = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id }));
     assert.equal(focused.tag, "INPUT", "der Fokus bleibt in einem Feld");
