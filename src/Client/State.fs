@@ -1031,6 +1031,7 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         | Components.Overview.Types.TodoReview -> model, Cmd.ofMsg (NavigateTo Review)
         | Components.Overview.Types.TodoAskLena -> toLedger Components.Ledger.Types.PresetAskLena
         | Components.Overview.Types.TodoNotInYnab entryId -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
+        | Components.Overview.Types.TodoBalance _ -> toBudget Components.Budget.Types.BalanceFromOverview
         | Components.Overview.Types.TodoCover categoryId ->
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)
         | Components.Overview.Types.TodoApplyTargets -> toBudget Components.Budget.Types.ApplyTargetsFromOverview

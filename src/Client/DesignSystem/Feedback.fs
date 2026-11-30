@@ -344,6 +344,34 @@ let sheetLine (message: Message) : ReactElement =
             ]
         ]
 
+/// Wie `sheetLine`, aber die Aktion bricht auch bei Erfolg um, statt gekürzt zu werden (Sheet „Minus ausgleichen“,
+/// budgeting-q8m4z, Skizze: „✓ 182,90 € aus 3 Kategorien zurückgenommen“ steht ganz da). Fehler und Warnung wie
+/// `sheetLine`.
+let sheetLineWrapping (message: Message) : ReactElement =
+    if (parts message).DetailWraps then
+        sheetLine message
+    else
+        Html.div [
+            prop.key (messageKey message)
+            prop.custom ("data-testid", "feedback-sheet-line")
+            prop.custom ("data-tone", (string message.Tone).ToLowerInvariant())
+            prop.custom ("aria-live", "polite")
+            prop.className $"feedback-in flex items-center gap-1.5 min-h-[36px] {FontSizes.compact}"
+            prop.children [
+                markSpan message.Tone
+                Html.span [
+                    prop.className $"min-w-0 flex-1 break-words {FontWeights.semibold} {actionColor message.Tone}"
+                    prop.text message.Action
+                ]
+                match message.Detail with
+                | Some detail -> Html.span [ prop.className $"min-w-0 break-words {Colors.textSecondary}"; prop.text detail ]
+                | None -> Html.none
+                match message.Act with
+                | Some act -> actButton ActColor.Accent act
+                | None -> Html.none
+            ]
+        ]
+
 /// Die Zeile der letzten Aktion unter dem Hauptknopf (Durchgehen, ledger-pz5wv, Skizze ledger-vf5h6 `.ph-foot.last`):
 /// eine Zeile, 12 px. Zeichen (✓ `success`, ! `attention` bei Warnung, ! `error` bei Fehler), die Aktion halbfett und
 /// nie gekürzt (in `text-primary`, bei Fehler in `error`), danach Name oder Grund in `text-secondary`, gekürzt mit „…“

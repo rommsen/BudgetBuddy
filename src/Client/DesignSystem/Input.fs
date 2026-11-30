@@ -81,6 +81,11 @@ type TextInputProps = {
     Combobox: ComboboxAria option
     /// Fokus beim Einhängen (`autoFocus`). Der Aufrufer entscheidet, etwa nur am PC (`Viewport.isFinePointer`).
     AutoFocus: bool
+    /// Die Beschriftung der Enter-Taste der Bildschirmtastatur (`enterKeyHint`), etwa "next" für „Weiter“ in einer
+    /// Reihe von Betragsfeldern (budgeting-q8m4z).
+    EnterKeyHint: string option
+    /// Die Id des Felds, für ein sichtbares `label` mit `htmlFor`.
+    Id: string option
 }
 
 let textInputDefaults = {
@@ -102,6 +107,8 @@ let textInputDefaults = {
     AriaInvalid = false
     Combobox = None
     AutoFocus = false
+    EnterKeyHint = None
+    Id = None
 }
 
 /// Setzt `text` das Inline-`fontSize 16` (iOS-Zoom-Schutz)? Nur Medium. Small trägt
@@ -141,6 +148,12 @@ let text (props: TextInputProps) =
         | None -> ()
         match props.InputMode with
         | Some mode -> prop.custom ("inputMode", mode)
+        | None -> ()
+        match props.EnterKeyHint with
+        | Some hint -> prop.custom ("enterKeyHint", hint)
+        | None -> ()
+        match props.Id with
+        | Some id -> prop.id id
         | None -> ()
         match props.AriaLabel with
         | Some label -> prop.ariaLabel label
@@ -187,6 +200,11 @@ let amountFieldClass (hero: bool) (invalid: bool) : string =
     let heroClass = if hero then " input-amount-hero" else ""
     let invalidClass = if invalid then " input-invalid" else ""
     $"w-full input-amount{heroClass}{invalidClass} tabular-nums"
+
+/// Ein Betrag in einer Reihe schmaler Felder (Sheet „Minus ausgleichen“, budgeting-q8m4z): wie `amountFieldClass`, dazu
+/// rechtsbündig.
+let amountFieldEndClass (invalid: bool) : string =
+    $"{amountFieldClass false invalid} input-amount-end"
 
 // ============================================
 // Textarea

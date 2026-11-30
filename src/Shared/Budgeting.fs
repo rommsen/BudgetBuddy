@@ -456,6 +456,27 @@ type AssignRequest = {
     CommandId: Guid option
 }
 
+/// Die Richtung eines Sammelauftrags (ADR 0104): Geld aus den Kategorien zurück nach Zu verteilen
+/// (Ausgleichen) oder aus Zu verteilen in die Kategorien (Rückgängig eines Ausgleichens).
+type AssignDirection =
+    | ToToBeBudgeted
+    | FromToBeBudgeted
+
+/// Eine Zeile eines Sammelauftrags: Kategorie und Betrag in Euro, über 0, ohne Vorzeichen.
+type AssignManyLine = {
+    CategoryId: Guid
+    Amount: Money
+}
+
+/// Mehrere Zuweisungen mit Gegenseite Zu verteilen in einem Befehl (budgeting-q8m4z, ADR 0104). Der Server
+/// rechnet relativ zum frisch gelesenen Monat.
+type AssignManyRequest = {
+    Direction: AssignDirection
+    Lines: AssignManyLine list
+    /// Die Befehls-Id der Absicht (ADR 0084 Punkt 8): eine Wiederholung schreibt nicht noch einmal.
+    CommandId: Guid option
+}
+
 /// Was ein Auftrag zur Pause will (budgeting-r3wq8): das Target in BB pausieren oder die Pause aufheben.
 type PauseIntent =
     | PauseTarget

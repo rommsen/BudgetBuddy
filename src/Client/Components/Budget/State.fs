@@ -134,6 +134,41 @@ let undoCmdWith
 let private undoCmd (sent: SentMove) : Cmd<Msg> =
     undoCmdWith (fun month request -> Api.budget.moveMoney month request) sent
 
+// Ausgleichen (budgeting-q8m4z, ADR 0104): ein Auftrag `assignMany` mit der Befehls-Id dieser Absicht, ein zweiter
+// Versuch nach Status 0 trägt dieselbe Id. Die Antwort trägt den Monat des Sheets: eine Antwort nach dem Monatswechsel
+// wird verworfen.
+let assignManyCmdWith
+    (call: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (monthKey: string)
+    (request: AssignManyRequest)
+    : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
+        ()
+        (fun result -> BalanceMsg (Components.Budget.Balance.Answered (monthKey, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.CallLost (monthKey, ex.Message)))
+
+/// Das Rückgängig eines Laufs: derselbe Befehl in die Gegenrichtung, eigene Befehls-Id (`Balance.undoRequest`).
+let balanceUndoCmdWith
+    (call: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (run: Components.Budget.Balance.BalanceRun)
+    : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () ->
+            Retry.command (fun id ->
+                let month, request = Components.Budget.Balance.undoRequest id run
+                call month request))
+        ()
+        (fun result -> BalanceMsg (Components.Budget.Balance.UndoAnswered (run.Month, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (run.Month, ex.Message)))
+
+let private balanceRetryCmd (monthKey: string) (applicationId: string) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun id -> Api.budget.retryFailedTargets id)
+        applicationId
+        (fun result -> BalanceMsg (Components.Budget.Balance.Retried (monthKey, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.Retried (monthKey, Error ex.Message)))
+
 let private retryMoveCmd (applicationId: string) : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun id -> Api.budget.retryFailedTargets id)
@@ -364,6 +399,41 @@ let private afterTargetAnswer (shown: bool) (reread: bool) (model: Model, extern
 let private afterMovementWhen (reload: bool) (model: Model, cmd: Cmd<Msg>, external: ExternalMsg) : Model * Cmd<Msg> * ExternalMsg =
     if reload then afterMovement (model, cmd, external) else model, cmd, external
 
+/// Der Monat für das Sheet „Minus ausgleichen“; ohne geladenen Monat ein leerer, dann wirken nur Antworten.
+let private balanceContext (model: Model) : Components.Budget.Balance.BalanceContext =
+    let month =
+        match model.Month with
+        | Success month -> month
+        | _ -> { Month = ""; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; CopiedAt = None; Groups = [] }
+    { Month = month
+      Recent = (match model.RecentCounterparts with Success ids -> ids | _ -> []) }
+
+/// Öffnet das Sheet „Minus ausgleichen“ (budgeting-q8m4z): nur bei Zu verteilen unter 0 im gezeigten Monat und nicht
+/// während eines Monatswechsels. Der Inspektor schließt, „Zuletzt verwendet“ wird neu gelesen.
+let openBalance (model: Model) : Model * bool =
+    match model.Month with
+    | Success month when month.ToBeBudgeted.Amount < 0m && not (monthChanging model) ->
+        { requestRecentCounterparts model with
+            Balance = Some (Components.Budget.Balance.openSheet month.Month)
+            Selected = None },
+        true
+    | _ -> model, false
+
+/// Schließt die Nachricht das Sheet „Minus ausgleichen“? Monatswechsel, Verlassen der Seite und jeder Weg, der den
+/// Inspektor oder eine andere Ansicht öffnet.
+let closesBalance (msg: Msg) : bool =
+    match msg with
+    | SelectMonth _
+    | SelectCategory _
+    | StepCategory _
+    | PageLeft
+    | CoverOverdrawn _
+    | OpenGeneralHistory
+    | OpenTargetCheck
+    | OpenTargets
+    | EnterWithAction _ -> true
+    | _ -> false
+
 /// Ein Eintrag aus „Zu tun“ (ledger-s1weh) betritt die Seite von vorn, beim laufenden Monat: Eine anstehende Rückkehr
 /// (Kassenbuch, allgemeine Historie, Targets prüfen) gilt nicht mehr, so nimmt `enterPage` den Weg `FreshEntry`. Antworten
 /// auf Abfragen von vor dem Tipp zählen ab jetzt nicht mehr und verbrauchen den Eintrag nicht.
@@ -391,6 +461,10 @@ let takeEntryAction (model: Model) : Model * Cmd<Msg> =
                 selectCategory categoryId { cleared with Tab = MoneyTab } |> syncMoneyTab |> switchMode TakeMode |> withTabData
             | OpenPinnedFromOverview categoryId ->
                 selectCategory categoryId { cleared with Tab = MoneyTab } |> syncMoneyTab |> withTabData
+            | BalanceFromOverview ->
+                match openBalance cleared with
+                | opened, true -> opened, recentCmd ()
+                | opened, false -> opened, Cmd.none
             | ApplyTargetsFromOverview ->
                 match openTargets cleared, shownMonth cleared with
                 | (opened, true), Some month -> opened, previewCmd month opened.TargetsPreviewGeneration
@@ -713,6 +787,35 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | AskRemoveCheckTarget -> askRemoveCheck model, Cmd.none, NoOp
     | CancelRemoveCheckTarget -> cancelRemoveCheck model, Cmd.none, NoOp
     | ConfirmRemoveCheckTarget -> sendTargetChange (startCheckRemove model)
+    | OpenBalance ->
+        match openBalance model with
+        | opened, true -> opened, recentCmd (), NoOp
+        | opened, false -> opened, Cmd.none, NoOp
+    | BalanceMsg balanceMsg ->
+        let sheet, effects = Components.Budget.Balance.update (balanceContext model) balanceMsg model.Balance
+        let answered = { model with Balance = sheet }
+        let assignMany month request = Api.budget.assignMany month request
+        let sends =
+            effects
+            |> List.choose (fun effect ->
+                match effect with
+                | Components.Budget.Balance.SendRun (month, request) -> Some (assignManyCmdWith assignMany month request)
+                | Components.Budget.Balance.SendUndo run -> Some (balanceUndoCmdWith assignMany run)
+                | Components.Budget.Balance.SendRetry applicationId ->
+                    sheet |> Option.map (fun s -> balanceRetryCmd s.Month applicationId)
+                | Components.Budget.Balance.MonthStale -> None)
+        // Ein Bericht mit geschriebener Zeile im letzten Monat kann das Fenster geöffnet haben (ADR 0074).
+        let frameDue =
+            match balanceMsg with
+            | Components.Budget.Balance.Answered (_, result)
+            | Components.Budget.Balance.Retried (_, result)
+            | Components.Budget.Balance.UndoAnswered (_, result) -> frameDueAfterAnswer result model
+            | _ -> false
+        if effects |> List.contains Components.Budget.Balance.MonthStale then
+            let rereading, how = rereadMonth answered
+            afterMovement (rereading, Cmd.batch (rereadCmd how rereading :: frameRefreshCmd frameDue :: sends), NoOp)
+        else
+            answered, Cmd.batch sends, NoOp
     | MoveAnswered result ->
         let model', external, reload = applyMoveAnswered result model
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterAnswer result model) model', external)
@@ -879,7 +982,10 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | AskRemoveCheckTarget
     | ConfirmRemoveCheckTarget
     | CancelRemoveCheckTarget
-    | OpenEntryInLedger _ -> MsgRoute.Free
+    | OpenEntryInLedger _
+    | BalanceMsg _ -> MsgRoute.Free
+    // Wie ein Kategoriewechsel: die offene Eingabe im Inspektor wird gespeichert, dann schließt er.
+    | OpenBalance -> MsgRoute.Leaves
 
 /// Speichert die offene Eingabe, dann wirkt die Nachricht. Die Meldung zur Eingabe geht vor.
 let private leaveThen (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -999,6 +1105,7 @@ let targetFlashCmd (count: int) : Cmd<Msg> =
 /// Schlange läuft weiter. Eine Meldung mit Ort geht an ihren Platz (`routeSheetLine`).
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let model = if endsSheetLine msg then { model with SheetLine = None; TargetRetryFailed = None } else model
+    let model = if closesBalance msg then { model with Balance = None } else model
     let model = if endsCheckNote msg then { model with TargetCheck = { model.TargetCheck with Note = None } } else model
     let busy = inspectorBusy model
     let model', cmd, external =

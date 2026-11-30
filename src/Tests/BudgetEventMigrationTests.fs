@@ -40,7 +40,7 @@ let private step (n: int) : GoalStepRef = { DecisionEventId = Guid.NewGuid(); St
 
 /// Je Ereignistyp ein Beispiel; Beträge auch negativ und über `Int32.MaxValue`.
 let private samples : BudgetEvent list =
-    [ BudgetEvent.AssignmentChangedInBb { Month = "2026-11"; Line = line "Urlaub" 10000L -20000L }
+    [ BudgetEvent.AssignmentChangedInBb { Month = "2026-11"; Lines = [ line "Urlaub" 10000L -20000L ] }
       BudgetEvent.MoneyMoved
           { Month = "2026-11"
             From = line "Lebensmittel" 100000L 70000L
@@ -82,11 +82,11 @@ let codecTests =
         for i, event in List.indexed samples do
             test $"Round-Trip {i + 1}: {eventTypeName event} kommt unverändert zurück" {
                 let payload = encodePayload event
-                Expect.equal (decodePayload (eventTypeName event) SchemaVersion payload) (Ok event) "unverändert zurück"
+                Expect.equal (decodePayload (eventTypeName event) (schemaVersionOf event) payload) (Ok event) "unverändert zurück"
             }
 
         test "Milliunits stehen als JSON-Zahl in camelCase-Feldern, der Monat als YYYY-MM" {
-            let payload = encodePayload (BudgetEvent.AssignmentChangedInBb { Month = "2026-11"; Line = { line "U" 1L 80000000000L with CategoryName = "U" } })
+            let payload = encodePayload (BudgetEvent.AssignmentChangedInBb { Month = "2026-11"; Lines = [ { line "U" 1L 80000000000L with CategoryName = "U" } ] })
             Expect.stringContains payload "\"assigned\":80000000000" "Zahl, kein String"
             Expect.stringContains payload "\"previousAssigned\":1" "camelCase"
             Expect.stringContains payload "\"month\":\"2026-11\"" "Monat"
@@ -95,8 +95,32 @@ let codecTests =
         test "Ein unbekannter Typ, eine unbekannte Version und ein Monat in anderer Form sind Fehler" {
             Expect.isError (decodePayload "TargetSet" 1 "{}") "unbekannter Typ"
             let payload = encodePayload samples.Head
-            Expect.isError (decodePayload "AssignmentChangedInBb" 2 payload) "unbekannte Version"
-            Expect.isError (decodePayload "AssignmentChangedInBb" 1 (payload.Replace("2026-11", "2026-11-01"))) "Monat als Monatserster"
+            Expect.isError (decodePayload "AssignmentChangedInBb" 3 payload) "unbekannte Version"
+            Expect.isError (decodePayload "AssignmentChangedInBb" 2 (payload.Replace("2026-11", "2026-11-01"))) "Monat als Monatserster"
+        }
+
+        // budgeting-q8m4z, ADR 0104: Version 1 trug genau eine Zeile im Feld `line`, in der Datenbank stehen solche
+        // Ereignisse weiter. Gelesen werden sie als Liste mit einem Eintrag; geschrieben wird nur noch Version 2.
+        test "Zuweisen in Schema-Version 1 mit einer Zeile wird als Liste mit einem Eintrag gelesen" {
+            let id = Guid.NewGuid()
+            let categoryId = Guid.NewGuid()
+            let v1 =
+                $"""{{"month":"2026-11","line":{{"lineId":"{id}","categoryId":"{categoryId}","categoryName":"Urlaub","previousAssigned":10000,"assigned":-20000}}}}"""
+            let expected =
+                BudgetEvent.AssignmentChangedInBb
+                    { Month = "2026-11"
+                      Lines = [ { LineId = id; CategoryId = categoryId; CategoryName = "Urlaub"; PreviousAssigned = 10000L; Assigned = -20000L } ] }
+            Expect.equal (decodePayload "AssignmentChangedInBb" 1 v1) (Ok expected) "Version 1 gelesen"
+            Expect.isError (decodePayload "AssignmentChangedInBb" 2 v1) "Version 2 verlangt lines"
+        }
+
+        test "Zuweisen wird in Schema-Version 2 mit allen Zeilen geschrieben, die übrigen Ereignisse in Version 1" {
+            let event = BudgetEvent.AssignmentChangedInBb { Month = "2026-11"; Lines = [ line "A" 1L 2L; line "B" 3L 4L ] }
+            Expect.equal (schemaVersionOf event) 2 "Zuweisen in Version 2"
+            Expect.equal ((toNewEvent DateTime.UtcNow event).SchemaVersion) 2 "der Umschlag trägt Version 2"
+            Expect.equal (decodePayload "AssignmentChangedInBb" 2 (encodePayload event)) (Ok event) "zwei Zeilen zurück"
+            for other in samples |> List.filter (fun e -> eventTypeName e <> "AssignmentChangedInBb") do
+                Expect.equal (schemaVersionOf other) 1 (eventTypeName other)
         }
 
         test "Actor: Entscheidungen, Pausen und Zurückziehen von Roman, Ergebnisse vom Spiegel" {

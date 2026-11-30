@@ -386,6 +386,50 @@ let private buttonSection =
                                 Button.stepArrow "styleguide-step-next-compact" "Nächster Monat" "›" ignore
                             ]
                         ]
+                        subTitle "Kennzahl mit Aufforderung"
+                        note "alertFigure: Zu verteilen im Minus im Kopf der Budget-Seite, rote Kante, „Ausgleichen ›“ (budgeting-q8m4z). compact stapelt den Inhalt am Handy."
+                        Html.div [
+                            prop.className "flex items-start gap-4"
+                            prop.children [
+                                Button.alertFigure "styleguide-alert-figure" "Zu verteilen ist im Minus, ausgleichen" false false ignore [
+                                    Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Zu verteilen" ]
+                                    Money.view { Money.defaultProps with Amount = -182.90m; Currency = "EUR"; Size = Money.Large; ShowSign = false }
+                                    Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textPrimary}"; prop.text "Ausgleichen ›" ]
+                                ]
+                                Button.alertFigure "styleguide-alert-figure-compact" "Zu verteilen ist im Minus, ausgleichen" true false ignore [
+                                    Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Zu verteilen" ]
+                                    Html.span [
+                                        prop.className "flex items-center gap-2"
+                                        prop.children [
+                                            Money.view { Money.defaultProps with Amount = -182.90m; Currency = "EUR"; Size = Money.Large; ShowSign = false; ShowCurrency = false }
+                                            Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textPrimary}"; prop.text "Ausgleichen ›" ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                        subTitle "Pille neben einem Betragsfeld"
+                        note "pill: umrandet, rund, ohne Fläche, hält den Fokus im Feld daneben („Rest“ im Sheet Minus ausgleichen, budgeting-q8m4z). Das Feld daneben rechtsbündig mit Input.amountFieldEndClass."
+                        Html.div [
+                            prop.className "flex items-center gap-2.5 max-w-xs"
+                            prop.children [
+                                Button.pill "styleguide-pill" "Rest für Restaurant" "Rest" ignore
+                                Html.div [
+                                    prop.className "w-[104px]"
+                                    prop.children [
+                                        Input.text
+                                            { Input.textInputDefaults with
+                                                Value = "92,00"
+                                                Placeholder = "0,00"
+                                                InputMode = Some "decimal"
+                                                AriaLabel = Some "Betrag Restaurant"
+                                                ClassName = Some (Input.amountFieldEndClass false) }
+                                    ]
+                                ]
+                            ]
+                        ]
+                        Feedback.sheetLineWrapping
+                            ({ Tone = Feedback.Tone.Ok; Action = "182,90 € aus 3 Kategorien zurückgenommen"; Detail = None; Act = Some { Label = "Rückgängig"; OnClick = ignore } } : Feedback.Message)
                         subTitle "Kachel und leiser Textknopf"
                         note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓) oder aktiv (Akzent). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
                         Html.div [
@@ -1553,6 +1597,7 @@ let private FeedbackDemo () =
 let private BottomSheetDemo () =
     let isOpen, setOpen = React.useState false
     let inspectorOpen, setInspectorOpen = React.useState false
+    let tallOpen, setTallOpen = React.useState false
     let chosen, setChosen = React.useState ""
     let confirmOpen, setConfirmOpen = React.useState false
     let changeOpen, setChangeOpen = React.useState false
@@ -1627,6 +1672,19 @@ let private BottomSheetDemo () =
                     React.keyedFragment (label, [ BottomSheet.chipButtonTouch label ignore ])
             ]
         ]
+        subTitle "Fast ganzer Bildschirm (BottomSheet.tallInspector)"
+        note "Nur offen gerendert, Höhe Viewport minus 72 px, wird mit offener Tastatur kleiner. Der Untertitel bricht um. Für eine lange Liste von Feldern, die mehrere Zeilen zugleich zeigt (Sheet „Minus ausgleichen“)."
+        row [ Button.secondary "Hohes Sheet" (fun () -> setTallOpen true) ]
+        if tallOpen then
+            BottomSheet.tallInspector
+                { IsOpen = true
+                  OnClose = fun () -> setTallOpen false
+                  Title = "Minus ausgleichen"
+                  Subtitle = Some "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen"
+                  Footer = Some [ Button.primaryFullWidth "Zurücknehmen" ignore ] }
+                []
+                [ Html.p [ prop.className "text-sm text-text-secondary pb-2"; prop.text "Fester Bereich" ] ]
+                [ Html.p [ prop.className "text-sm text-text-muted"; prop.text "Scrollender Inhalt" ] ]
         subTitle "Feste Höhe (BottomSheet.inspector)"
         note "500 px hoch, wird mit offener Tastatur kleiner. Der feste Bereich bleibt stehen, nur der Inhalt scrollt. Im Kopf stehen sheetArrow neben Schließen, je 48 px, am Rand hält sheetArrowGap den Platz. Titel und Unterzeile kürzen."
         row [ Button.secondary "Sheet mit fester Höhe" (fun () -> setInspectorOpen true) ]

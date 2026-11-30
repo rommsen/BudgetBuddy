@@ -96,7 +96,9 @@ type SkippedPausedLine = {
     Underfunded: int64
 }
 
-type AssignmentChange = { Month: string; Line: BudgetLine }
+/// Eine Zuweisung in BB mit Gegenseite Zu verteilen: eine Zeile (Zuweisen, Verschieben mit Zu verteilen) oder mehrere
+/// (Ausgleichen, ADR 0104). Schema-Version 2; Version 1 trug genau eine Zeile im Feld `line`.
+type AssignmentChange = { Month: string; Lines: BudgetLine list }
 
 type MoneyMove = {
     Month: string
@@ -288,9 +290,12 @@ module EventTypes =
     let targetWrites : string list =
         [ BudgetEvent.TargetWrittenToYnab none; BudgetEvent.TargetWriteToYnabFailed (none, none) ] |> List.map eventTypeName
 
-/// Alle Budget-Ereignisse tragen heute Schema-Version 1.
-[<Literal>]
-let SchemaVersion = 1
+/// Die Schema-Version, in der ein Ereignis geschrieben wird: `AssignmentChangedInBb` in Version 2 mit `lines`
+/// (ADR 0104), alle übrigen in Version 1.
+let schemaVersionOf (event: BudgetEvent) : int =
+    match event with
+    | BudgetEvent.AssignmentChangedInBb _ -> 2
+    | _ -> 1
 
 /// Die Actor-Art (ADR 0084 Punkt 2): Entscheidungen, Pausen und ungesendet geschlossene Ziele
 /// kommen von Roman, Rückschreib- und Schritt-Ergebnisse vom Spiegel.
@@ -418,13 +423,21 @@ module Codec =
             Underfunded = get.Required.Field "underfunded" Decode.int64
         })
 
+    /// Schema-Version 2 (ADR 0104): die Zeilen als Liste.
     let encodeAssignment (p: AssignmentChange) =
-        Encode.object [ "month", Encode.string p.Month; "line", encodeLine p.Line ]
+        Encode.object [ "month", Encode.string p.Month; "lines", p.Lines |> List.map encodeLine |> Encode.list ]
 
     let decodeAssignment : Decoder<AssignmentChange> =
         Decode.object (fun get -> {
             Month = get.Required.Field "month" decodeMonth
-            Line = get.Required.Field "line" decodeLine
+            Lines = get.Required.Field "lines" (Decode.list decodeLine)
+        })
+
+    /// Schema-Version 1: genau eine Zeile im Feld `line`, gelesen als Liste mit einem Eintrag.
+    let decodeAssignmentV1 : Decoder<AssignmentChange> =
+        Decode.object (fun get -> {
+            Month = get.Required.Field "month" decodeMonth
+            Lines = [ get.Required.Field "line" decodeLine ]
         })
 
     let encodeMove (p: MoneyMove) =
@@ -724,7 +737,8 @@ let encodePayload (event: BudgetEvent) : string =
 let decodePayload (eventType: string) (version: int) (payload: string) : Result<BudgetEvent, string> =
     let decode decoder map = Decode.fromString decoder payload |> Result.map map
     match eventType, version with
-    | "AssignmentChangedInBb", 1 -> decode Codec.decodeAssignment BudgetEvent.AssignmentChangedInBb
+    | "AssignmentChangedInBb", 1 -> decode Codec.decodeAssignmentV1 BudgetEvent.AssignmentChangedInBb
+    | "AssignmentChangedInBb", 2 -> decode Codec.decodeAssignment BudgetEvent.AssignmentChangedInBb
     | "MoneyMoved", 1 -> decode Codec.decodeMove BudgetEvent.MoneyMoved
     | "TargetsApplied", 1 -> decode Codec.decodeApplication BudgetEvent.TargetsApplied
     | "TargetPaused", 1 -> decode Codec.decodePause BudgetEvent.TargetPaused
@@ -750,7 +764,7 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
 /// Ein Ereignis für `EventStore.append`. Der Zeitpunkt muss UTC sein (`EventStore.validate`).
 let toNewEvent (occurredAt: DateTime) (event: BudgetEvent) : EventStore.NewEvent = {
     EventType = eventTypeName event
-    SchemaVersion = SchemaVersion
+    SchemaVersion = schemaVersionOf event
     Payload = encodePayload event
     OccurredAt = occurredAt
     ActorKind = actorKindOf event

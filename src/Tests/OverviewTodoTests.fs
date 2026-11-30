@@ -108,7 +108,8 @@ let todoTests =
                 Expect.equal todo.Title "120,00 € verteilen" "Text"
                 Expect.equal todo.Detail "Noch keiner Kategorie zugewiesen" "Zeile 2"
             | other -> failtestf "ein Eintrag erwartet: %A" other
-            Expect.isEmpty (todos { inputs with Month = Some (monthOf -5m [ category clothesId "Kleidung" 143m None ]) }) "unter null nicht"
+            // Unter null steht statt 6 der Eintrag 0 (budgeting-q8m4z).
+            Expect.equal (targetsOf (todos { inputs with Month = Some (monthOf -5m [ category clothesId "Kleidung" 143m None ]) })) [ TodoBalance (eur -5m) ] "unter null nicht"
 
         testCase "6 fehlt, solange Targets anwenden dasteht" <| fun () ->
             let month = monthOf 120m [ category foodId "Lebensmittel" 10m (Some 60m) ]
@@ -122,6 +123,29 @@ let todoTests =
             let withDistribute =
                 todos { inputs with Month = Some (monthOf 120m [ category foodId "Lebensmittel" -1m None ]); NeedsReview = 1; AskLena = 1; NotInYnab = [ notInYnab ] }
             Expect.equal (targetsOf withDistribute) [ TodoReview; TodoCover foodId; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] "6 am Ende"
+
+        // budgeting-q8m4z: Zu verteilen im Minus steht vor allem anderen, auch vor dem Durchgehen und den Kategorien im
+        // Minus; Eintrag 6 entfällt dann wie bisher.
+        testCase "0: Zu verteilen unter null steht als Ausgleichen an erster Stelle, vor 1 und 2" <| fun () ->
+            let month = monthOf -182.90m [ category foodId "Lebensmittel" -24.10m None; category clothesId "Kleidung" 143m None ]
+            let all = todos { inputs with Month = Some month; NeedsReview = 3; AskLena = 1 }
+            Expect.equal (targetsOf all) [ TodoBalance (eur -182.90m); TodoReview; TodoCover foodId; TodoAskLena ] "0 zuerst, kein 6"
+            let first = all.Head
+            Expect.equal first.Title "Zu verteilen ist im Minus" "Text"
+            Expect.equal first.Detail "-182,90 € · Geld aus Kategorien zurücknehmen" "Zeile 2"
+            Expect.equal (all |> List.filter (fun t -> match t.Target with TodoBalance _ -> true | _ -> false) |> List.length) 1 "genau einer"
+
+        testCase "0: Zu verteilen genau null oder über null ergibt keinen Eintrag Ausgleichen" <| fun () ->
+            for amount in [ 0m; 0.01m; 120m ] do
+                let listed = todos { inputs with Month = Some (monthOf amount [ category clothesId "Kleidung" 143m None ]) }
+                Expect.isFalse (listed |> List.exists (fun t -> match t.Target with TodoBalance _ -> true | _ -> false)) $"{amount}"
+
+        testCase "0: Ausgleichen trägt die rote Marke, den Knopf Ausgleichen und einen eigenen Schlüssel" <| fun () ->
+            let target = TodoBalance (eur -5m)
+            Expect.equal (todoMark target) MarkError "rot"
+            Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
+            let keys = [ target; TodoReview; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] |> List.map todoKey
+            Expect.equal (List.distinct keys) keys "eindeutig"
 
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
             Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; AskLena = 1 })) [ TodoReview; TodoAskLena ] "1 und 4"
@@ -351,6 +375,16 @@ let todoTargetTests =
             Expect.isNone loaded.EntryAction "verbraucht"
             let again, _, _ = Components.Budget.State.update (Components.Budget.Types.Reloaded (3, Ok budgetMonth)) { loaded with Selected = None }
             Expect.isNone again.Selected "das nächste Laden wählt nichts"
+
+        // budgeting-q8m4z
+        testCase "0 öffnet nach dem Laden des laufenden Monats das Sheet Minus ausgleichen" <| fun () ->
+            let model, cmd = State.update (State.OpenOverviewTodo (TodoBalance (eur -5m))) (rootModel Overview)
+            Expect.contains (dispatched cmd) (State.NavigateTo Budget) "Budget"
+            let budget = { model.Budget with Frame = budgetEntering.Frame; Month = Loading; MonthGeneration = 3 }
+            let minus = { budgetMonth with ToBeBudgeted = eur -5m }
+            let loaded, _, _ = Components.Budget.State.update (Components.Budget.Types.Loaded (3, Ok minus)) budget
+            Expect.equal (loaded.Balance |> Option.map (fun s -> s.Month)) (Some "2026-11-01") "Sheet offen"
+            Expect.isNone loaded.EntryAction "verbraucht"
 
         testCase "3 öffnet nach dem Laden den Dialog Targets anwenden" <| fun () ->
             let model, _ = State.update (State.OpenOverviewTodo TodoApplyTargets) (rootModel Overview)

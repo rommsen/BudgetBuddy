@@ -216,7 +216,7 @@ let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg ->
             historyButton dispatch
             budgetMenu model dispatch
             monthStartButton barStands model dispatch
-            assignFigure (not wide) model
+            assignFigure (not wide) model dispatch
         ]
     ]
 
@@ -326,7 +326,9 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                         prop.className "relative"
                         prop.children [
                             pageKeys model dispatch
-                            inspectorPanel pin model dispatch
+                            // Ausgleichen (budgeting-q8m4z) steht an der Stelle des Inspektors.
+                            if model.Balance.IsSome then Components.Budget.BalanceView.balancePanel model dispatch
+                            else inspectorPanel pin model dispatch
                             Html.div [
                                 prop.className $"{Tokens.PanelWidths.columnInsetWide} min-h-[calc(100vh-7rem)]"
                                 prop.children [ listArea model shown wide dispatch ]
@@ -336,6 +338,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                 else
                     listArea model shown wide dispatch
                     inspectorSheet pin model shown dispatch
+                    Components.Budget.BalanceView.balanceSheet model dispatch
             ]
         ]
     ]

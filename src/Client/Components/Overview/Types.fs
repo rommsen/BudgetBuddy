@@ -255,6 +255,9 @@ let recentQuery : LedgerEntryPageQuery =
 
 /// Wohin ein Eintrag in „Zu tun“ führt. Die Reihenfolge der Fälle ist die Reihenfolge der Liste.
 type TodoTarget =
+    /// 0: Zu verteilen ist im Minus (budgeting-q8m4z): die Budget-Seite im laufenden Monat mit dem Sheet „Minus
+    /// ausgleichen“. Trägt das Minus für die Zeile 2.
+    | TodoBalance of toBeBudgeted: Money
     /// 1: das Durchgehen Karte für Karte (ledger-v6s7c).
     | TodoReview
     /// 2: das Detail dieser Kategorie im Budget, Bereich Geld, Holen, Betrag vorbelegt mit dem Minus.
@@ -301,8 +304,19 @@ let private targetGaps (month: BudgetMonth) : Money list =
     |> List.choose (fun c -> Components.Budget.Month.targetUnderfunded c)
     |> List.filter (fun m -> m.Amount > 0m)
 
+/// Zeile 2 von Eintrag 0 hinter dem Betrag.
+[<Literal>]
+let BalanceDetailText = "Geld aus Kategorien zurücknehmen"
+
 /// „Zu tun“ in der festen Reihenfolge, jeder Eintrag nur, wenn seine Bedingung gilt (Task ledger-s1weh).
 let todos (inputs: TodoInputs) : Todo list =
+    let balance =
+        match inputs.Month with
+        | Some month when month.ToBeBudgeted.Amount < 0m ->
+            [ { Target = TodoBalance month.ToBeBudgeted
+                Title = "Zu verteilen ist im Minus"
+                Detail = $"{moneyText month.ToBeBudgeted} · {BalanceDetailText}" } ]
+        | _ -> []
     let review =
         if inputs.NeedsReview > 0 then
             [ { Target = TodoReview
@@ -351,11 +365,12 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    review @ overdrawn @ targets @ lena @ notInYnab @ distribute
+    balance @ review @ overdrawn @ targets @ lena @ notInYnab @ distribute
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
     match target with
+    | TodoBalance _ -> "balance"
     | TodoReview -> "review"
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
@@ -366,6 +381,7 @@ let todoKey (target: TodoTarget) : string =
 /// Die Marke je Ziel. Eintrag 5 trägt Gelb: ein gescheiterter Push bleibt Gelb (Nachtrag ADR 0087).
 let todoMark (target: TodoTarget) : TodoMark =
     match target with
+    | TodoBalance _
     | TodoCover _ -> MarkError
     | TodoAskLena -> MarkLenaFlag
     | TodoReview
@@ -376,6 +392,7 @@ let todoMark (target: TodoTarget) : TodoMark =
 /// Die Beschriftung des Hauptknopfs, wenn der Eintrag oben steht.
 let todoActionLabel (target: TodoTarget) : string =
     match target with
+    | TodoBalance _ -> "Ausgleichen"
     | TodoReview -> "Jetzt durchgehen"
     | TodoCover _ -> "Geld holen"
     | TodoApplyTargets -> "Anwenden"

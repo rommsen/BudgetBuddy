@@ -317,6 +317,46 @@ let planAssign (month: BudgetMonth) (request: AssignRequest) : Result<MovePlan o
             Ok (Some { Origin = MoneyAssigned; Lines = [ line ] })
     | _ -> Error (String.concat " " errors)
 
+/// Plant Ausgleichen (ADR 0104): mehrere Zuweisungen mit Gegenseite Zu verteilen, relativ zum übergebenen
+/// Monat. `ToToBeBudgeted` nimmt den Betrag aus der Kategorie (neu = alt − Betrag), `FromToBeBudgeted` gibt ihn
+/// ihr (neu = alt + Betrag). Eine Sperre gegen Verfügbar unter 0 gibt es nicht. Abgelehnt wird der ganze Lauf
+/// bei leerer Liste, doppelter Kategorie, Betrag kleiner gleich 0 oder neben dem 10-Milliunits-Raster und bei
+/// einer im Monat fehlenden Kategorie; alle Gründe gesammelt. Rein, ohne I/O.
+let planAssignMany (month: BudgetMonth) (request: AssignManyRequest) : Result<MovePlan, string> =
+    let categories = month.Groups |> List.collect (fun g -> g.Categories)
+    let sign =
+        match request.Direction with
+        | ToToBeBudgeted -> -1m
+        | FromToBeBudgeted -> 1m
+    let ids = request.Lines |> List.map (fun l -> l.CategoryId)
+    let resolved =
+        request.Lines
+        |> List.map (fun l -> l, categories |> List.tryFind (fun c -> c.Id = l.CategoryId))
+    let lines =
+        resolved
+        |> List.choose (fun (l, c) ->
+            c
+            |> Option.map (fun c ->
+                { CategoryId = c.Id
+                  CategoryName = c.Name
+                  OldAssigned = c.Assigned
+                  NewAssigned = { c.Assigned with Amount = c.Assigned.Amount + sign * l.Amount.Amount } }))
+    let errors =
+        [ if List.isEmpty request.Lines then "Es fehlt mindestens eine Kategorie."
+          if (List.distinct ids).Length <> ids.Length then "Eine Kategorie steht mehrfach im Auftrag."
+          if request.Lines |> List.exists (fun l -> l.Amount.Amount <= 0m) then
+              "Der Betrag muss größer als 0 sein."
+          elif request.Lines |> List.exists (fun l -> not (isOnTenMilliunits l.Amount)) then
+              "Der Betrag muss auf den Cent genau sein."
+          if resolved |> List.exists (fun (_, c) -> c.IsNone) then CategoryNotVisibleText
+          for l in lines do
+              if not (isOnTenMilliunits l.NewAssigned) then
+                  $"Der Betrag für {l.CategoryName} liegt nicht auf 10 Milliunits (0,01 €). YNAB würde ihn runden, deshalb wird nichts zurückgenommen." ]
+    if List.isEmpty errors then
+        Ok { Origin = MoneyAssigned; Lines = lines }
+    else
+        Error (String.concat " " (List.distinct errors))
+
 // ============================================
 // Historie je Kategorie (budgeting-dyn8g)
 // ============================================

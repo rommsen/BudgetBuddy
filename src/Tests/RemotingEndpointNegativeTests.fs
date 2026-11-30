@@ -440,6 +440,17 @@ let private rows : Row list = [
           let request : Shared.Budgeting.AssignRequest =
               { CategoryId = Guid.Empty; Assigned = { Amount = Decimal.MinValue; Currency = "EUR" }; CommandId = None }
           budget.assignMoney "2026-11-01" request |> run |> expectError "Zuweisen" }
+    { Endpoint = "BudgetApi.assignMany"; Case = "ungültiger Monat, leere Liste, negativer Betrag am Rand von decimal und leere Befehls-Id: Fehler statt Ausnahme"
+      Run = fun () ->
+          let line : Shared.Budgeting.AssignManyLine = { CategoryId = Guid.NewGuid(); Amount = { Amount = 10m; Currency = "EUR" } }
+          let request : Shared.Budgeting.AssignManyRequest =
+              { Direction = Shared.Budgeting.ToToBeBudgeted; Lines = [ line ]; CommandId = None }
+          budget.assignMany "kein-monat" request |> run |> expectError "ungültiger Monat"
+          budget.assignMany "2026-11-01" { request with Lines = [] } |> run |> expectError "leere Liste"
+          budget.assignMany "2026-11-01" { request with Lines = [ { line with Amount = { line.Amount with Amount = -Decimal.MaxValue } } ] }
+          |> run
+          |> expectError "negativer Betrag"
+          budget.assignMany "2026-11-01" { request with CommandId = Some Guid.Empty } |> run |> expectError "leere Befehls-Id" }
     { Endpoint = "BudgetApi.setTargetPause"; Case = "ungültiger und vergangener Monat ohne Einrichtung, unbekannte Kategorie: Fehler statt Ausnahme"
       Run = fun () ->
           let request : Shared.Budgeting.TargetPauseRequest = { CategoryId = Guid.NewGuid(); Intent = Shared.Budgeting.PauseTarget; CommandId = None }

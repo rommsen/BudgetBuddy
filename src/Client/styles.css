@@ -915,6 +915,11 @@ nav a:focus-visible {
 .input-field.input-amount {
   font-family: var(--font-mono);
 }
+/* Ein Betrag in einer Reihe schmaler Felder (Sheet „Minus ausgleichen“, budgeting-q8m4z): Mono, rechtsbündig wie die
+   Beträge der Liste, ohne die Größe des Hero-Betrags. */
+.input-field.input-amount-end {
+  text-align: right;
+}
 /* Ein Muster im Regel-Formular (categorization-n3sxw, Prototyp `.inp.mono`): Mono wie ein Betrag. */
 .input-field.input-mono {
   font-family: var(--font-mono);
@@ -2039,6 +2044,17 @@ nav a:focus-visible {
 .bottom-sheet.fixed-height {
   height: min(500px, calc(var(--vvh, 100dvh) - 12px));
   max-height: none;
+}
+
+/* Fast ganzer Bildschirm (Sheet „Minus ausgleichen“, budgeting-q8m4z, Skizze: 72 px Abstand oben): eine lange Liste
+   von Feldern zeigt mehrere Zeilen. Der Untertitel bricht um, statt gekürzt zu werden. Mit offener Tastatur wird es
+   über --vvh kleiner wie `.fixed-height`. */
+.bottom-sheet.fixed-height.tall {
+  height: calc(var(--vvh, 100dvh) - 72px);
+}
+.bottom-sheet.fixed-height.tall .sheet-header p {
+  white-space: normal;
+  overflow: visible;
 }
 
 /* Fester Bereich zwischen Kopf und .sheet-body, nur der Inhalt scrollt (Muster .sheet-search).

@@ -119,6 +119,16 @@ let pipelineTests =
                 Expect.equal status 200 $"Status, Antwort {answer}"
                 Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf")
 
+        // budgeting-q8m4z, ADR 0104: Ausgleichen läuft durch denselben Host. Ein ungültiger Monat und eine leere Liste
+        // enden an der Grenze, ohne Settings und YNAB, als JSON mit fachlicher Meldung.
+        testCase "assignMany antwortet über Api.webApp mit Rumpf" <| fun () ->
+            withTestHost (fun client ->
+                let body = "[\"kein-monat\",{\"Direction\":\"ToToBeBudgeted\",\"Lines\":[]}]"
+                let status, answer = send client (HttpMethod.Post, "/api/BudgetApi/assignMany", Some body)
+                Expect.equal status 200 $"Status, Antwort {answer}"
+                Expect.stringContains answer "Error" "fachlicher Fehler im Rumpf"
+                Expect.stringContains answer "mindestens eine Kategorie" "Grund der Grenze")
+
         // budgeting-qm5x9, ADR 0084 Punkt 8: Ein alter Client schickt die Aufträge ohne `CommandId`. Fable.Remoting
         // liest das fehlende Optionsfeld als `None`, der Auftrag erreicht den Handler und endet an der
         // fehlenden Einrichtung, nicht beim Deserialisieren.

@@ -233,7 +233,7 @@ let private takeoverTests =
             let goals = parsed ()
             let plan = planTargetTakeover Set.empty goals
             for id, event in plan.Events do
-                let stored = decodePayload (eventTypeName event) SchemaVersion (encodePayload event)
+                let stored = decodePayload (eventTypeName event) (schemaVersionOf event) (encodePayload event)
                 let goal = goals |> List.find (fun g -> g.Id = id)
                 match stored with
                 | Ok decoded -> Expect.equal (ruleAt "2026-11" [ decoded ]) goal.Target goal.Name
@@ -247,7 +247,7 @@ let private takeoverTests =
         test "Ein gespeichertes Target ohne Anlegemonat wird ohne gelesen" {
             let withoutField =
                 """{ "categoryName": "x", "rule": { "goal": 1000, "rhythm": { "unit": "none" }, "kind": "TB" }, "ynabGoalType": "TB" }"""
-            match decodePayload "TargetTakenOverFromYnab" SchemaVersion withoutField with
+            match decodePayload "TargetTakenOverFromYnab" 1 withoutField with
             | Ok decoded -> Expect.equal (ruleAt "2026-11" [ decoded ] |> Option.map (fun t -> t.CreatedIn)) (Some None) "ohne Anlegemonat"
             | Error e -> failtest e
         }

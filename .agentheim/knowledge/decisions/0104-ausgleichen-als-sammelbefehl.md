@@ -61,3 +61,13 @@ Rückgängig und „Erneut senden“ müssten N Berichte zusammenführen.
 ## Entschieden
 
 - Punkt 2: Roman hat am 2026-11-30 Version 2 des bestehenden Ereignisses mit `Lines` gewählt.
+
+## Umsetzung (budgeting-q8m4z)
+
+- Die Schema-Version steht je Ereignis (`Events.schemaVersionOf`): `AssignmentChangedInBb` 2, alle übrigen 1. Die
+  Startmigration schreibt Zuweisungen aus den früheren Tabellen ebenfalls in Version 2.
+- Die Richtung einer Wiederholung (Punkt 7) prüft der Handler an jeder Zeile des festgehaltenen Ereignisses: nach Zu
+  verteilen ist jedes neue Zugewiesen kleiner als das alte, aus Zu verteilen größer. Die Id eines Zuweisens mit einer
+  Zeile gilt für `assignMany` derselben Kategorie in der anderen Richtung als fremd.
+- Die Grenze (`validateAssignManyRequest`) prüft zusätzlich EUR, eine leere Kategorie und die Obergrenze wie
+  Verschieben; `planAssignMany` prüft Raster und Kategorien noch einmal, weil sie relativ zum gelesenen Monat rechnet.

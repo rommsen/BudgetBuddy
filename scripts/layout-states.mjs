@@ -131,6 +131,10 @@ const budgetMonthWithoutOverdrawn = (key) => {
   };
 };
 
+/// Derselbe Monat mit Zu verteilen über 0 (budgeting-q8m4z): „Zu tun“ trägt dann keinen Eintrag „Zu verteilen ist im
+/// Minus“ und ist so lang wie sein Platzhalter. Für Zustände, die anderes prüfen als diesen Eintrag.
+const budgetMonthPositive = (key) => ({ ...budgetMonth(key), ToBeBudgeted: eur(12345.67) });
+
 const categoryEntries = Array.from({ length: 12 }, (_, i) => ({
   EntryId: `00000000-0000-0000-0001-${String(i + 1).padStart(12, "0")}`,
   AccountId: "00000000-0000-0000-0002-000000000001",
@@ -835,6 +839,12 @@ const openFetch = (ready) => async (page) => {
 /// Monat und neueste Buchungen der Übersicht: lange Payees, eine Buchung ohne Kategorie, große Beträge.
 async function mockOverview(page) {
   await mockBudget(page);
+  // Zu verteilen über 0 (budgeting-q8m4z): „Zu tun“ zeigt den Eintrag „Zu verteilen ist im Minus“ nur in
+  // `uebersicht-zu-tun-minus`.
+  await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+    const [key] = JSON.parse(r.request().postData() ?? "[]");
+    return json(r, { Ok: budgetMonthPositive(key) });
+  });
   const accountId = NAV_ACCOUNTS.DefaultAccountId;
   const entries = Array.from({ length: 6 }, (_, n) =>
     buildEntryFixture(accountId, n, n === 0 ? { Payee: LONG_PAYEE, CategoryName: null, Amount: eur(-123456.78) } : {})
@@ -1024,6 +1034,39 @@ const reviewMemoText = async (page) => {
 };
 const reviewPrimary = (name) => (page) => page.getByRole("button", { name, exact: true }).locator("visible=true").first();
 
+
+// budgeting-q8m4z: Minus in „Zu verteilen“ ausgleichen. Das Sheet (am PC das Panel) öffnet über den Kopf; „Kleidung“ hat
+// 1.600,00 € verfügbar, „Kategorie 1“ 10,00 €. Der Bericht von `assignMany` kommt je Zustand fertig.
+const balanceReport = (lines) => ({ ApplicationId: guid(89), Month: CURRENT, Lines: lines, ActualToBeBudgeted: null });
+const balanceLine = (n, name, amount, outcome) => ({ CategoryId: guid(n), CategoryName: name, OldAssigned: eur(1600), NewAssigned: eur(1600 - amount), Outcome: outcome });
+const mockBudgetBalance = (report) => async (page) => {
+  await mockBudget(page);
+  await page.route("**/api/BudgetApi/assignMany", (r) => json(r, { Ok: report }));
+};
+const balanceScope = (page, mobile) => (mobile ? page.locator(".bottom-sheet.fixed-height.active") : page.locator('aside[data-testid="budget-balance"]'));
+const openBalance = async (page, mobile) => {
+  await openBudget(page);
+  await page.locator('[data-testid="budget-to-be-budgeted"]:visible').click();
+  await balanceScope(page, mobile).locator('[data-testid="balance-status"]').waitFor();
+};
+const balanceField = (page, mobile, name) =>
+  balanceScope(page, mobile).locator('[data-testid="balance-row"]').filter({ has: page.getByText(name, { exact: true }) }).locator("input");
+const balanceSubmit = (page) => page.locator('[data-testid="balance-submit"]:visible button');
+/// Der Kopf der Budget-Seite (budgeting-q8m4z): Monat und Knöpfe stehen in einer Zeile, Zu verteilen steht ganz im Kopf.
+/// Ab 1024 px steht auch Zu verteilen in derselben Zeile. Am Handy stand Zu verteilen schon vorher rechts in eigener Zeile
+/// darunter (bei 390 und 412 px gemessen), das bleibt so.
+const expectHeadFits = async (page, width) => {
+  const boxes = await page.locator('[data-testid="budget-month-switcher"] > *').evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => ({ top: Math.round(r.top), left: r.left, right: r.right }))
+  );
+  const bar = await page.locator('[data-testid="budget-month-switcher"]').evaluate((el) => el.getBoundingClientRect());
+  const row = width >= 1024 ? boxes : boxes.slice(0, -1);
+  const spread = Math.max(...row.map((b) => b.top)) - Math.min(...row.map((b) => b.top));
+  if (spread > 24) throw new Error(`Kopf bricht um: Oberkanten ${boxes.map((b) => b.top).join(", ")}`);
+  const figure = boxes[boxes.length - 1];
+  if (figure.left < bar.left - 1 || figure.right > bar.right + 1) throw new Error(`Zu verteilen ragt aus dem Kopf: ${figure.left} bis ${figure.right}`);
+};
+
 // ============================================================
 // Die Zustände
 // ============================================================
@@ -1036,6 +1079,92 @@ export const STATES = [
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockBudget,
     open: openBudget,
+  },
+  // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“ (`expectHeadFits`). Ein dreistelliges
+  // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-minus-gross` bei 1024 px.
+  {
+    name: "budget-kopf-minus",
+    route: "/budget",
+    widths: [390, HANDY_WIDTH, 1024, 1280],
+    mock: async (page) => {
+      await mockBudget(page);
+      await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+        const [key] = JSON.parse(r.request().postData() ?? "[]");
+        return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) } });
+      });
+    },
+    open: async (page, { width }) => {
+      await openBudget(page);
+      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
+      await expectHeadFits(page, width);
+    },
+  },
+  {
+    name: "budget-kopf-minus-gross",
+    route: "/budget",
+    widths: [1024],
+    mock: mockBudget,
+    open: async (page, { width }) => {
+      await openBudget(page);
+      await expectHeadFits(page, width);
+    },
+  },
+  // budgeting-q8m4z: das Sheet „Minus ausgleichen“ in der Eingabe, ein Betrag über Verfügbar (Fehler am Feld), am
+  // Handy die Schritt-Knöpfe unter der Zeile. Der Knopf unten bleibt ohne Scrollen im Bild, auch bei offener Tastatur.
+  {
+    name: "budget-ausgleichen",
+    route: "/budget",
+    widths: [390, HANDY_WIDTH, 1280],
+    mock: mockBudgetBalance(balanceReport([])),
+    open: async (page, { mobile }) => {
+      await openBalance(page, mobile);
+      const field = balanceField(page, mobile, "Kleidung");
+      await field.click();
+      await field.fill("2000");
+      await balanceScope(page, mobile).locator('[data-testid="balance-field-error"]').waitFor();
+      if (mobile) await balanceScope(page, mobile).locator('[data-testid="balance-steps"]').waitFor();
+    },
+    primary: (page) => balanceSubmit(page),
+    keyboard: {
+      focus: (page) => page.locator('.bottom-sheet.fixed-height.active [data-testid="balance-row"] input').first(),
+      reach: (page) => page.locator('.bottom-sheet.fixed-height.active [data-testid="balance-row"] input').first(),
+    },
+  },
+  // budgeting-q8m4z: nach dem Lauf „✓ … zurückgenommen“ mit „Rückgängig“ über dem Knopf „Fertig“, kein Toast.
+  {
+    name: "budget-ausgleichen-ergebnis",
+    route: "/budget",
+    widths: [390, HANDY_WIDTH, 1280],
+    mock: mockBudgetBalance(balanceReport([balanceLine(3, "Kleidung", 100, "Written"), balanceLine(10, "Kategorie 1", 10, "Written")])),
+    open: async (page, { mobile }) => {
+      await openBalance(page, mobile);
+      await balanceField(page, mobile, "Kleidung").fill("100");
+      await balanceField(page, mobile, "Kategorie 1").fill("10");
+      await balanceSubmit(page).click();
+      await page.locator('[data-testid="feedback-sheet-line"]:visible [data-feedback-action]', { hasText: "Rückgängig" }).waitFor();
+      if ((await page.locator(".toast-layer > *").count()) > 0) throw new Error("Toast neben der Zeile im Sheet");
+    },
+    primary: (page) => balanceSubmit(page),
+  },
+  // budgeting-q8m4z: Teilfehler, je gescheiterte Zeile der Grund und einmal „Erneut senden“, der Knopf bleibt im Bild.
+  {
+    name: "budget-ausgleichen-teilfehler",
+    route: "/budget",
+    widths: [390, HANDY_WIDTH, 1280],
+    mock: mockBudgetBalance(
+      balanceReport([
+        balanceLine(3, "Kleidung", 100, "Written"),
+        balanceLine(2, LONG_CATEGORY, 10, { Failed: "YNAB hat zu viele Anfragen gemeldet (429), später erneut senden" }),
+      ])
+    ),
+    open: async (page, { mobile }) => {
+      await openBalance(page, mobile);
+      await balanceField(page, mobile, "Kleidung").fill("100");
+      await balanceField(page, mobile, LONG_CATEGORY).fill("10");
+      await balanceSubmit(page).click();
+      await page.locator('[data-testid="balance-retry"]:visible').waitFor();
+    },
+    primary: (page) => balanceSubmit(page),
   },
   // budgeting-c5w2n: Tab Geld im Sheet, Feld und Knopf ohne Scrollen, auch bei offener Tastatur.
   {
@@ -2895,13 +3024,31 @@ export const STATES = [
     open: openOverview,
     // design-system-k6kfw, Verifier iteration 1: die Karte „Monat“ hat eine feste Höhe, beim Laden rutschen Konten
     // (Handy) und Neueste Buchungen (PC) nicht nach unten. Der Monat kommt mit „Im Minus“.
+    // Zu verteilen über 0 (budgeting-q8m4z): mit „Zu verteilen ist im Minus“ stünde ein Eintrag mehr als im Platzhalter,
+    // den Eintrag zeigt `uebersicht-zu-tun-minus`.
     deferred: {
       api: "**/api/BudgetApi/getBudgetMonth",
-      body: { Ok: budgetMonth(CURRENT) },
+      body: { Ok: budgetMonthPositive(CURRENT) },
       loaded: (page) => page.locator('[data-testid="overview-month"]'),
     },
     // „Zu tun“ steht unter 1024 px über dem Monat und wächst mit seinem Inhalt (§7.4). Bei 412 px bricht der Satz des
     // ersten Eintrags nicht um, die Konten bleiben stehen; die Ausnahmen für 320 und 390 px fielen mit diesen Breiten.
+  },
+  // budgeting-q8m4z: Zu verteilen im Minus steht als erster Eintrag in „Zu tun“ mit dem Knopf „Ausgleichen“.
+  {
+    name: "uebersicht-zu-tun-minus",
+    route: "/",
+    widths: [390, HANDY_WIDTH, 1280],
+    mock: async (page) => {
+      await mockOverview(page);
+      await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+        const [key] = JSON.parse(r.request().postData() ?? "[]");
+        return json(r, { Ok: budgetMonth(key) });
+      });
+    },
+    open: async (page) => {
+      await page.locator('[data-testid="overview-todo-first"]').filter({ hasText: "Zu verteilen ist im Minus" }).waitFor();
+    },
   },
   // ledger-s1weh: „Zu tun“ mit allen Arten von Einträgen, ein langer Payee in „Buchung nicht in YNAB“, der Zähler an der
   // Übersicht in Rail und Seitenleiste und „+ Buchung“ ruhig über der Leiste.
@@ -3308,9 +3455,10 @@ export const STATES = [
       await page.route("**/api/BudgetApi/getPinnedCategories", (r) => json(r, { Ok: [guid(1), guid(2), guid(3)] }));
     },
     open: openOverview,
+    // Zu verteilen über 0 wie in `uebersicht` (budgeting-q8m4z).
     deferred: {
       api: "**/api/BudgetApi/getBudgetMonth",
-      body: { Ok: budgetMonth(CURRENT) },
+      body: { Ok: budgetMonthPositive(CURRENT) },
       loaded: (page) => page.locator('[data-testid="overview-pinned"]').first(),
     },
     // Wie `uebersicht`: bei HANDY_WIDTH bricht der Satz des ersten Eintrags in „Zu tun“ nicht um, nichts rutscht.

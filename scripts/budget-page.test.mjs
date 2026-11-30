@@ -160,8 +160,8 @@ test("[fable] Handy: der laufende Monat wird angefragt, Beträge deutsch formati
     assert.deepEqual(requestedKeys, [CURRENT], "der laufende Monat ist die Vorgabe");
     const box = page.locator('[data-testid="budget-to-be-budgeted"]');
     const text = (await box.innerText()).replace(/\s+/g, " ");
-    // Am Handy ohne € wie die Skizze (budgeting-m3x7f), so passt der Kopf in eine Zeile.
-    assert.match(text, /-12,34$/, "negativ, deutsch formatiert, ohne €");
+    // Am Handy ohne € wie die Skizze (budgeting-m3x7f). Im Minus wird Zu verteilen zum Knopf „Ausgleichen ›“ (budgeting-q8m4z).
+    assert.match(text, /-12,34 Ausgleichen ›$/, "negativ, deutsch formatiert, ohne €");
     assert.equal(await page.getByRole("heading", { name: "Budget" }).filter({ visible: true }).count(), 1);
     assert.ok(await page.getByText("Okt 2026").isVisible(), "Monat im Kopf, am Handy kurz");
 
