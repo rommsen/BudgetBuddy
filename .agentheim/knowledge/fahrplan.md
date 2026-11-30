@@ -3,7 +3,19 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-11-21 nachmittags, nach Work- und Review-Lauf 08690c84..HEAD.
+Zuletzt aktualisiert: 2026-11-30, nach Work- und Review-Lauf zu budgeting-q8m4z.
+
+- **2026-11-30:** budgeting-q8m4z (Minus in „Zu verteilen“ ausgleichen) gebaut, von der Skizze bis zum Review:
+  Eintrag ganz oben in „Zu tun“, Kopf-Knopf „Ausgleichen ›“ auf der Budget-Seite, Sheet und Panel mit Betragsfeld je
+  Kategorie, Sammelbefehl `assignMany` mit Rückgängig für den ganzen Lauf (ADR 0104, `AssignmentChangedInBb` Version 2
+  mit `Lines`). Verifier PASS in Iteration 3 (Iteration 1: Felder, Texte, Sheet-Höhe, „Rest“ gegen die Skizze; Iteration
+  2: Doku der neuen DS-Bausteine), integriert in 2518974f. Review-Lauf mit allen vier Agents, 36 Funde behoben in
+  3e091f9a..98a1c532, darunter: Antwort eines geschlossenen Laufs landete beim nächsten, unklarer Ausgang hieß „Nicht
+  zurückgenommen“, fehlende Handler-Tests (Sperre je Monat, Id in anderem Monat), rote Feldkante. Entschieden (Roman):
+  Erfolgszeile nach DS-Regel (nur ✓ grün). Neues Ticket design-system-r7kfe (Input.Error ohne roten Feldrand). Gate auf
+  98a1c532: VERIFY: PASS (dotnet 5699, node 360). Nicht gepusht, nicht deployt. Offen für Roman: [human-eye] am Galaxy
+  S25 Ultra (Feldwechsel ohne Schließen der Tastatur, Zifferntastatur ohne Minus); die ING-Kette (banking-import-xhvs8,
+  pg8ba, qtta4 bereit) wartet auf einen eigenen Lauf.
 
 - **2026-11-21 nachmittags:** Zweiter Work-Lauf (Romans Auftrag „1 und 4“), beide Verifier PASS in Iteration 1:
   budgeting-ffjk9 (Nachziehen beim Öffnen: Budget-Seite und Übersicht zeigen sofort BBs Stand und gleichen danach still
