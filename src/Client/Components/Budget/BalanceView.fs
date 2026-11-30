@@ -167,18 +167,19 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
         ]
     ]
 
-/// Das Ergebnis über dem Knopf (R3, kein Toast).
-let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
+/// Das Ergebnis über dem Knopf (R3, kein Toast). Ein unklarer Ausgang steht gelb (Styleguide §7.13: Warnungen gelb am
+/// selben Platz).
+let rec private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
     let line tone text act =
         Feedback.sheetLineWrapping ({ Tone = tone; Action = text; Detail = None; Act = act } : Feedback.Message)
-    match result sheet with
-    | None -> Html.none
-    | Some (ResultDone (text, undo)) ->
+    match result with
+    | ResultDone (text, undo) ->
         let act : Feedback.Act option =
             if undo then Some { Label = "Rückgängig"; OnClick = fun () -> dispatch (BalanceMsg UndoRun) } else None
         line Feedback.Tone.Ok text act
-    | Some (ResultRefused text) -> line Feedback.Tone.Error text None
-    | Some (ResultPartial (head, failures, retry)) ->
+    | ResultRefused text -> line Feedback.Tone.Error text None
+    | ResultUnclear text -> line Feedback.Tone.Warning text None
+    | ResultPartial (head, failures, retry, followUp) ->
         Html.div [
             prop.custom ("data-testid", "balance-partial")
             prop.className "flex flex-col gap-0.5"
@@ -199,8 +200,16 @@ let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
                         | None -> ()
                     ]
                 ]
+                match followUp with
+                | Some note -> resultLine note dispatch
+                | None -> ()
             ]
         ]
+
+let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
+    match result sheet with
+    | None -> Html.none
+    | Some shown -> resultLine shown dispatch
 
 /// Ergebnis, Hinweis und Knopf unten, fest über dem Rand.
 let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
