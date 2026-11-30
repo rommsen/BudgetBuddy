@@ -49,7 +49,7 @@ test("[layout] Sweep: eine Ausnahme nennt Breite, Invariante und Selektor und un
     for (const e of state.exceptions ?? []) {
       const label = `${state.name}: ${JSON.stringify(e)}`;
       assert.ok(state.widths.includes(e.width), `Breite des Zustands (${label})`);
-      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 12, `Invariante 1 bis 12 (${label})`);
+      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 13, `Invariante 1 bis 13 (${label})`);
       assert.ok(typeof e.selector === "string" && e.selector.trim() !== "", `Selektor nicht leer (${label})`);
     }
   }
@@ -318,6 +318,22 @@ test("[layout] Gegenbeweis Invariante 11: ein zweites Sheet über dem Detail mel
   assert.deepEqual(popover.map(formatViolation), [], "ein Popover in der Ebene zählt nicht");
   const clean = await runState(browser, baseUrl, stateNamed("kassenbuch-detail"), HANDY_WIDTH, { checks: [11] });
   assert.deepEqual(clean.map(formatViolation), [], "ohne zweites Sheet keine Meldung");
+});
+
+test("[layout] Gegenbeweis Invariante 13: ein Kopf, der umbricht oder aus dem Rahmen ragt, meldet die Zeile", async () => {
+  // budgeting-q8m4z: der Kopf der Budget-Seite steht bei 1024 px mit „Ausgleichen ›“ in einer Zeile.
+  const wrapped = await brokenFinds("budget-kopf-minus", 1024, 13, '[data-testid="budget-month-switcher"] > :last-child { flex-basis: 100%; }');
+  assert.ok(
+    wrapped.some((v) => v.selector.includes("Zu verteilen") && v.value.startsWith("bricht um")),
+    wrapped.map(formatViolation).join("\n")
+  );
+  const outside = await brokenRun("budget-kopf-minus", 1024, 13, '[data-testid="budget-month-switcher"] > :last-child { position: relative; left: 200px; }');
+  assert.ok(outside.some((v) => v.value.startsWith("ragt aus der Zeile")), outside.map(formatViolation).join("\n"));
+  // Ohne `oneRow` greift sie nicht: dieselbe umbrechende Zeile im Zustand `budget` bleibt still.
+  assert.deepEqual(
+    (await brokenRun("budget", PC_WIDTH, 13, '[data-testid="budget-month-switcher"] > :last-child { flex-basis: 100%; }')).map(formatViolation),
+    []
+  );
 });
 
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {

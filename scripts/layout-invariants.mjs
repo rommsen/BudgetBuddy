@@ -32,6 +32,12 @@
 //     Ebene offen ist; ihre Unterkante liegt auf der Oberkante der Navigation unten bzw. der Auswahl-Leiste oder
 //     einer anderen festen Leiste am Rand, ohne sie am unteren Rand (ein Pixel Toleranz). Ab 1024 px steht
 //     höchstens ein Toast.
+//  13 eine Zeile bricht nicht um (budgeting-q8m4z): was ein Zustand über `oneRow` als eine Zeile nennt (etwa der
+//     Kopf der Budget-Seite), steht in einer Zeile und ragt nicht aus seinem Elternelement. In einer Zeile heißt: die
+//     senkrechten Bereiche aller sichtbaren Elemente überschneiden sich (die tiefste Oberkante liegt über der höchsten
+//     Unterkante). Bricht ein Element um, beginnt es erst unter der Unterkante der Zeile davor. Eine feste Pixelzahl
+//     braucht es dafür nicht, nur die übliche Toleranz von einem Pixel. Die Invariante greift nur in Zuständen mit
+//     `oneRow`.
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -150,7 +156,7 @@ export async function mark(locator, attribute) {
   return count;
 }
 
-/// Die Messung im Browser für die Invarianten 1 bis 5, 7 (ohne Tastatur), 8 und 10. Liefert Verletzungen als
+/// Die Messung im Browser für die Invarianten 1 bis 5, 7 (ohne Tastatur), 8, 10 bis 13. Liefert Verletzungen als
 /// `{ inv, selector, value }`.
 function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, checks, reachSelector }) {
   const out = [];
@@ -590,11 +596,29 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
     }
   }
 
+  if (want(13)) {
+    const items = [...document.querySelectorAll("[data-sweep-row]")].filter(shown);
+    if (items.length > 1) {
+      const rects = items.map((el) => el.getBoundingClientRect());
+      const lowestTop = Math.max(...rects.map((r) => r.top));
+      const highestBottom = Math.min(...rects.map((r) => r.bottom));
+      if (lowestTop >= highestBottom - tol) {
+        const below = items[rects.findIndex((r) => r.top === lowestTop)];
+        report(13, below, `bricht um: Oberkanten ${rects.map((r) => round(r.top)).join(", ")}, Unterkanten ${rects.map((r) => round(r.bottom)).join(", ")}`);
+      }
+    }
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      const p = el.parentElement.getBoundingClientRect();
+      if (r.left < p.left - tol || r.right > p.right + tol) report(13, el, `ragt aus der Zeile: ${round(r.left)} bis ${round(r.right)}, Zeile ${round(p.left)} bis ${round(p.right)}`);
+    }
+  }
+
   return out;
 }
 
-/// Invarianten 1 bis 5, 7, 8, 10, 11 und 12 im jetzigen Zustand.
-export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12], reachSelector = "[data-sweep-primary], [data-sweep-reach]" }) {
+/// Invarianten 1 bis 5, 7, 8, 10 bis 13 im jetzigen Zustand.
+export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13], reachSelector = "[data-sweep-primary], [data-sweep-reach]" }) {
   return page.evaluate(measureInPage, {
     mobile: width < MOBILE_BELOW,
     narrow: width < TOAST_FROM,
@@ -816,7 +840,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   page.setDefaultTimeout(20000);
   const found = [];
   const unmocked = new Set();
-  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).includes(n);
+  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
     await page.route("**/api/**", (route) => {
@@ -859,7 +883,10 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     if (primary && (await mark(primary, "data-sweep-primary")) === 0) throw new Error("Primärknopf nicht gefunden");
     const reach = state.reach?.(page, { width, mobile });
     if (reach && (await mark(reach, "data-sweep-reach")) === 0) throw new Error("reach nicht gefunden");
-    found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12].filter(want) })));
+    // Invariante 13 nur mit `oneRow`: eine Zeile aus weniger als zwei Elementen prüfte sie stillschweigend nicht.
+    const row = state.oneRow?.(page, { width, mobile });
+    if (row && (await mark(row, "data-sweep-row")) < 2) throw new Error("oneRow nennt weniger als zwei Elemente");
+    found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13].filter(want) })));
 
     // Mit offener Tastatur: das Feld hat den Fokus, der Viewport halbiert sich, was `keyboard.reach` nennt,
     // bleibt ohne Scrollen sichtbar.

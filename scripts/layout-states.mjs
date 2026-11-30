@@ -1052,20 +1052,11 @@ const openBalance = async (page, mobile) => {
 const balanceField = (page, mobile, name) =>
   balanceScope(page, mobile).locator('[data-testid="balance-row"]').filter({ has: page.getByText(name, { exact: true }) }).locator("input");
 const balanceSubmit = (page) => page.locator('[data-testid="balance-submit"]:visible button');
-/// Der Kopf der Budget-Seite (budgeting-q8m4z): Monat und Knöpfe stehen in einer Zeile, Zu verteilen steht ganz im Kopf.
-/// Ab 1024 px steht auch Zu verteilen in derselben Zeile. Am Handy stand Zu verteilen schon vorher rechts in eigener Zeile
-/// darunter (bei 390 und 412 px gemessen), das bleibt so.
-const expectHeadFits = async (page, width) => {
-  const boxes = await page.locator('[data-testid="budget-month-switcher"] > *').evaluateAll((els) =>
-    els.map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => ({ top: Math.round(r.top), left: r.left, right: r.right }))
-  );
-  const bar = await page.locator('[data-testid="budget-month-switcher"]').evaluate((el) => el.getBoundingClientRect());
-  const row = width >= 1024 ? boxes : boxes.slice(0, -1);
-  const spread = Math.max(...row.map((b) => b.top)) - Math.min(...row.map((b) => b.top));
-  if (spread > 24) throw new Error(`Kopf bricht um: Oberkanten ${boxes.map((b) => b.top).join(", ")}`);
-  const figure = boxes[boxes.length - 1];
-  if (figure.left < bar.left - 1 || figure.right > bar.right + 1) throw new Error(`Zu verteilen ragt aus dem Kopf: ${figure.left} bis ${figure.right}`);
-};
+/// Der Kopf der Budget-Seite als eine Zeile (Invariante 13, budgeting-q8m4z): Monat und Knöpfe stehen in einer Zeile,
+/// ab 1024 px auch Zu verteilen. Am Handy stand Zu verteilen im Minus schon vorher rechts in eigener Zeile darunter (bei
+/// 390 und 412 px gemessen), das bleibt so: dort zählt es nicht zur Zeile.
+const budgetHeadRow = (page, { width }) =>
+  page.locator(`[data-testid="budget-month-switcher"]:visible > ${width >= 1024 ? "*" : "*:not(:last-child)"}`);
 
 // ============================================================
 // Die Zustände
@@ -1080,7 +1071,7 @@ export const STATES = [
     mock: mockBudget,
     open: openBudget,
   },
-  // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“ (`expectHeadFits`). Ein dreistelliges
+  // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“, der Kopf bleibt eine Zeile. Ein dreistelliges
   // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-minus-gross` bei 1024 px.
   {
     name: "budget-kopf-minus",
@@ -1093,21 +1084,19 @@ export const STATES = [
         return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) } });
       });
     },
-    open: async (page, { width }) => {
+    open: async (page) => {
       await openBudget(page);
       await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
-      await expectHeadFits(page, width);
     },
+    oneRow: budgetHeadRow,
   },
   {
     name: "budget-kopf-minus-gross",
     route: "/budget",
     widths: [1024],
     mock: mockBudget,
-    open: async (page, { width }) => {
-      await openBudget(page);
-      await expectHeadFits(page, width);
-    },
+    open: openBudget,
+    oneRow: budgetHeadRow,
   },
   // budgeting-q8m4z: das Sheet „Minus ausgleichen“ in der Eingabe, ein Betrag über Verfügbar (Fehler am Feld), am
   // Handy die Schritt-Knöpfe unter der Zeile. Der Knopf unten bleibt ohne Scrollen im Bild, auch bei offener Tastatur.
