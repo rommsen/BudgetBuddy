@@ -271,3 +271,7 @@ Ist „Zu verteilen“ im Minus, nimmt Roman jetzt in einem Sheet Geld aus mehre
 - Der Name einer Zeile kürzt am Handy mit „…“ (Skizze ebenso), mit `title`.
 - Der gesperrte Knopf nutzt die Sperr-Optik des DS (Akzent gedimmt) statt der grauen Fläche der Skizze.
 - Ein abgebrochener Aufruf von Rückgängig zeigt „Nicht zurückgeholt: Ob zurückgeholt wurde, ist unklar: …“, der Wortlaut doppelt sich.
+
+## Nachtrag Review-Lauf 2026-11-30
+- Abweichung von der Skizze, von Roman entschieden: die Ergebniszeile nach dem Lauf zeigt nach der DS-Regel nur das ✓ grün, den Satz in Textfarbe (Skizze: ganzer Satz grün).
+- Review-Fixes: 3e091f9a, 53c01536, 24abf155, c9c0e845, d230520a, 98a1c532; Ticket design-system-r7kfe (Input.Error ohne roten Feldrand).
