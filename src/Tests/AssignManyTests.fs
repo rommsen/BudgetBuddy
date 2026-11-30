@@ -138,13 +138,40 @@ let private validationTests =
             let errors = errorsOf "2026-13-01" { valid with Lines = []; CommandId = Some Guid.Empty }
             Expect.equal errors.Length 3 $"drei Gründe: {errors}"
         }
-        test "Doppelte Kategorie, Betrag 0, zu groß und neben dem Cent werden abgelehnt" {
+        test "Jede Ablehnung an der Grenze nennt ihren Grund" {
             let id = Guid.NewGuid()
-            Expect.isNonEmpty (errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf id 1000L; lineOf id 2000L ])) "doppelt"
-            Expect.isNonEmpty (errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf id 0L ])) "0"
-            Expect.isNonEmpty (errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf id 1000000010L ])) "zu groß"
-            Expect.isNonEmpty (errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf id 12345L ])) "neben dem Cent"
-            Expect.isNonEmpty (errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf Guid.Empty 1000L ])) "leere Kategorie"
+            let dollars = { lineOf id 1000L with Amount = { Amount = 1m; Currency = "USD" } }
+            for name, lines, reason in
+                [ "doppelte Kategorie", [ lineOf id 1000L; lineOf id 2000L ], "Eine Kategorie steht mehrfach im Auftrag."
+                  "leere Kategorie", [ lineOf Guid.Empty 1000L ], "Die Kategorie fehlt."
+                  "Betrag 0", [ lineOf id 0L ], "Der Betrag muss größer als 0 sein."
+                  "negativer Betrag", [ lineOf id -1000L ], "Der Betrag muss größer als 0 sein."
+                  "zu groß", [ lineOf id 1000000010L ], "höchstens 1.000.000,00 €"
+                  "neben dem Cent", [ lineOf id 12345L ], "Der Betrag muss auf den Cent genau sein."
+                  "andere Währung", [ dollars ], "nur in EUR, nicht in 'USD'" ] do
+                Expect.stringContains (String.concat " " (errorsOf "2026-11-01" (request ToToBeBudgeted lines))) reason name
+        }
+        // Bug (Review budgeting-q8m4z): die Betragsprüfungen standen in einer elif-Kette, bei mehreren Zeilen kam
+        // nur die erste Fehlerart zurück.
+        test "Verschiedene Betragsfehler in mehreren Zeilen werden alle gemeldet" {
+            let errors =
+                errorsOf "2026-11-01" (request ToToBeBudgeted [ lineOf (Guid.NewGuid()) 0L; lineOf (Guid.NewGuid()) 1000000010L; lineOf (Guid.NewGuid()) 12345L ])
+            let text = String.concat " " errors
+            for reason in [ "größer als 0"; "höchstens"; "Cent" ] do
+                Expect.stringContains text reason "gesammelt"
+        }
+        // Bug (Review budgeting-q8m4z): „Zurückgenommen wird nur in EUR“ und „deshalb wird nichts zurückgenommen“
+        // passten nicht zum Rückgängig, das Geld aus Zu verteilen gibt.
+        test "Die Gründe passen zu beiden Richtungen und sagen nichts von Zurücknehmen" {
+            let odd = budgetCategory "Krumm" 12345L
+            for direction in [ ToToBeBudgeted; FromToBeBudgeted ] do
+                let dollars = request direction [ { lineOf (Guid.NewGuid()) 1000L with Amount = { Amount = 1m; Currency = "USD" } } ]
+                let currency = String.concat " " (errorsOf "2026-11-01" dollars)
+                let raster = planErrorOf (monthWith [ odd ]) (request direction [ lineOf odd.Id 10000L ])
+                Expect.stringContains currency "Ausgleichen geht nur in EUR" $"{direction}: Währung"
+                Expect.stringContains raster "deshalb wird nichts geändert" $"{direction}: Raster"
+                for text in [ currency; raster ] do
+                    Expect.isFalse (text.ToLowerInvariant().Contains "zurückgenommen") $"{direction}: {text}"
         }
         test "Ein negativer Betrag am Rand von decimal ist ein Fehler, keine Ausnahme" {
             let req = request ToToBeBudgeted [ { CategoryId = Guid.NewGuid(); Amount = { Amount = Decimal.MinValue; Currency = "EUR" } } ]
@@ -160,30 +187,34 @@ type private FakeYnab(categories: (Guid * string * int64) list) =
     member val Attempts = ResizeArray<Guid * int64>()
     member val Failures = Dictionary<Guid, YnabError>()
     member val Reads = 0 with get, set
+    member val FailRead = false with get, set
     member _.Assigned = assigned
     member this.Port : YnabPort =
         { FetchMonth =
             fun monthKey ->
                 async {
                     this.Reads <- this.Reads + 1
-                    return
-                        Ok
-                            { Month = monthKey
-                              ToBeBudgeted = eur -50000L
-                              Categories =
-                                categories
-                                |> List.map (fun (id, name, _) ->
-                                    { Id = id
-                                      Name = name
-                                      GroupName = "Alltag"
-                                      GroupId = None
-                                      Assigned = eur assigned[id]
-                                      Activity = eur 0L
-                                      Available = eur assigned[id]
-                                      Target = None
-                                      Hidden = false
-                                      Deleted = false
-                                      Internal = false }) }
+                    if this.FailRead then
+                        return Error (YnabError.NetworkError "Lesen scheitert")
+                    else
+                        return
+                            Ok
+                                { Month = monthKey
+                                  ToBeBudgeted = eur -50000L
+                                  Categories =
+                                    categories
+                                    |> List.map (fun (id, name, _) ->
+                                        { Id = id
+                                          Name = name
+                                          GroupName = "Alltag"
+                                          GroupId = None
+                                          Assigned = eur assigned[id]
+                                          Activity = eur 0L
+                                          Available = eur assigned[id]
+                                          Target = None
+                                          Hidden = false
+                                          Deleted = false
+                                          Internal = false }) }
                 }
           SetAssigned =
             fun _ id milliunits ->
@@ -279,6 +310,56 @@ let private flowTests =
             Expect.isEmpty (decisionsOf [ a; b ]) "kein Ereignis"
             Expect.isEmpty f.Attempts "kein SetAssigned"
 
+        testCase "Monat nicht lesbar: außen Error, kein Ereignis, kein PATCH" <| fun () ->
+            let f, a, b, c = fake ()
+            f.FailRead <- true
+            match run (assignMany f.Port now monthKey (threeLines a b c)) with
+            | Error (YnabError.NetworkError _) -> ()
+            | other -> failtest $"Lesefehler erwartet: {other}"
+            Expect.isEmpty (decisionsOf [ a; b; c ]) "kein Ereignis"
+            Expect.isEmpty f.Attempts "kein SetAssigned"
+
+        testCase "Eine offene Rückschreibung derselben Kategorie wird beim Ausgleichen in BB zurückgezogen" <| fun () ->
+            let f, a, b, c = fake ()
+            f.Failures[b] <- YnabError.NetworkError "Netz weg"
+            let first = assignManyOk f (threeLines a b c)
+            f.Failures.Clear()
+            let second = assignManyOk f (request ToToBeBudgeted [ lineOf b 5000L ])
+            Expect.equal (outcomes second) [ Written ] "der neue Lauf schreibt"
+            match Budgeting.Persistence.loadApplication (Guid.Parse first.ApplicationId) |> run with
+            | Ok states ->
+                Expect.equal
+                    (states |> List.map (fun s -> s.Movement.CategoryId, s.Latest))
+                    [ a, Some Written; b, Some WithdrawnInBb; c, Some Written ]
+                    "nur die offene Zeile von b zurückgezogen"
+            | Error e -> failtest e
+
+        testCase "Die Sperre je Monat hält ein zweites Ausgleichen und ein Verschieben an" <| fun () ->
+            let f, a, b, c = fake ()
+            // Ein eigener, gültiger Monat für die Sperre: der Monats-Stream braucht "YYYY-MM-01" (budgeting-hyn77).
+            let key = $"{2100 + Random.Shared.Next 7000}-{1 + Random.Shared.Next 12:D2}-01"
+            let holder = new System.Threading.SemaphoreSlim(0, 1)
+            let release = new System.Threading.SemaphoreSlim(0, 1)
+            let held =
+                MonthGuard.exclusive key (async {
+                    holder.Release() |> ignore
+                    do! release.WaitAsync() |> Async.AwaitTask
+                })
+                |> Async.StartAsTask
+            holder.Wait()
+            let balancing = assignMany f.Port now key (request ToToBeBudgeted [ lineOf a 10000L; lineOf b 5000L ]) |> Async.StartAsTask
+            let move : MoveRequest = { Source = CategorySide c; Target = CategorySide a; Amount = eur 3000L; CommandId = None }
+            let moving = moveMoney f.Port now key move |> Async.StartAsTask
+            Threading.Thread.Sleep 50
+            Expect.equal f.Reads 0 "gelesen wird erst unter der Sperre"
+            Expect.isEmpty f.Attempts "beide warten"
+            release.Release() |> ignore
+            held.Wait()
+            balancing.Wait()
+            moving.Wait()
+            Expect.equal f.Reads 2 "danach liest jeder einmal"
+            Expect.equal f.Attempts.Count 4 "zwei Zeilen Ausgleichen, zwei Zeilen Verschiebung"
+
         testCase "Rückgängig in Gegenrichtung stellt das alte Zugewiesen aller Zeilen wieder her" <| fun () ->
             let f, a, b, c = fake ()
             let lines = (threeLines a b c).Lines
@@ -345,6 +426,58 @@ let private commandTests =
             | Ok (Error message) -> Expect.equal message ForeignCommandText "fremd"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.isEmpty f.Attempts "kein SetAssigned"
+
+        testCase "Die Id eines Verschiebens zwischen denselben Kategorien als Ausgleichen gesendet ist fremd, ohne Ereignis und ohne YNAB" <| fun () ->
+            let f, a, b, _ = fake ()
+            let x = Guid.NewGuid()
+            let move : MoveRequest = { Source = CategorySide a; Target = CategorySide b; Amount = eur 30000L; CommandId = Some x }
+            match run (moveMoney f.Port now monthKey move) with
+            | Ok (Ok _) -> ()
+            | other -> failtest $"Bericht erwartet: {other}"
+            let events = BudgetEventsFixture.eventsMentioning [ a; b ]
+            forget f
+            match run (assignMany f.Port now monthKey (withId x (request ToToBeBudgeted [ lineOf a 30000L; lineOf b 30000L ]))) with
+            | Ok (Error message) -> Expect.equal message ForeignCommandText "fremd"
+            | other -> failtest $"Ablehnung erwartet: {other}"
+            Expect.equal (BudgetEventsFixture.eventsMentioning [ a; b ]) events "kein Ereignis"
+            Expect.equal f.Reads 0 "kein FetchMonth"
+            Expect.isEmpty f.Attempts "kein SetAssigned"
+
+        testCase "Die Id eines Ausgleichens in einem Monat als Ausgleichen in einem anderen Monat gesendet ist fremd, ohne Ereignis und ohne YNAB" <| fun () ->
+            let f, a, b, c = fake ()
+            let req = withId (Guid.NewGuid()) (threeLines a b c)
+            assignManyOk f req |> ignore
+            let events = BudgetEventsFixture.eventsMentioning [ a; b; c ]
+            forget f
+            match run (assignMany f.Port now "2026-12-01" req) with
+            | Ok (Error message) -> Expect.equal message ForeignCommandText "fremd"
+            | other -> failtest $"Ablehnung erwartet: {other}"
+            Expect.equal (BudgetEventsFixture.eventsMentioning [ a; b; c ]) events "kein Ereignis"
+            Expect.equal f.Reads 0 "kein FetchMonth"
+            Expect.isEmpty f.Attempts "kein SetAssigned"
+    ]
+
+// Die API-Grenze: geprüft wird vor allem anderen, ohne YNAB zu lesen (Vorbild „Zuweisen: API-Grenze“).
+let private boundaryTests =
+    let testCase name body =
+        testCase name (fun () ->
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            body ())
+
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Ausgleichen: API-Grenze" [
+        testCase "Eine andere Währung als EUR wird abgelehnt, ohne YNAB und ohne Ereignis" <| fun () ->
+            let f, a, b, _ = fake ()
+            let dollars = { lineOf b 1000L with Amount = { Amount = 1m; Currency = "USD" } }
+            let req = request ToToBeBudgeted [ lineOf a 1000L; dollars ]
+            match Server.Api.assignManyWith (Some "t") (Some "b") (fun _ _ -> f.Port) now monthKey req |> run with
+            | Error message -> Expect.stringContains message "nur in EUR, nicht in 'USD'" "Grund"
+            | Ok report -> failtest $"Ablehnung erwartet: {report}"
+            Expect.equal f.Reads 0 "YNAB wird nicht gelesen"
+            Expect.isEmpty f.Attempts "kein PATCH"
+            Expect.isEmpty (decisionsOf [ a; b ]) "kein Ereignis"
     ]
 
 // ADR 0104 Punkt 2: in der Datenbank stehen Zuweisungen in Schema-Version 1 mit genau einer Zeile. Sie werden
@@ -401,4 +534,4 @@ let private versionOneTests =
 
 [<Tests>]
 let tests =
-    testList "Ausgleichen" [ planTests; validationTests; flowTests; commandTests; versionOneTests ]
+    testList "Ausgleichen" [ planTests; validationTests; flowTests; commandTests; boundaryTests; versionOneTests ]

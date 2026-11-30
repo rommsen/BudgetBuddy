@@ -351,7 +351,7 @@ let planAssignMany (month: BudgetMonth) (request: AssignManyRequest) : Result<Mo
           if resolved |> List.exists (fun (_, c) -> c.IsNone) then CategoryNotVisibleText
           for l in lines do
               if not (isOnTenMilliunits l.NewAssigned) then
-                  $"Der Betrag für {l.CategoryName} liegt nicht auf 10 Milliunits (0,01 €). YNAB würde ihn runden, deshalb wird nichts zurückgenommen." ]
+                  $"Der Betrag für {l.CategoryName} liegt nicht auf 10 Milliunits (0,01 €). YNAB würde ihn runden, deshalb wird nichts geändert." ]
     if List.isEmpty errors then
         Ok { Origin = MoneyAssigned; Lines = lines }
     else
