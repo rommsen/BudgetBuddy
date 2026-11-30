@@ -266,6 +266,13 @@ let submitButton (month: BudgetMonth) (sheet: BalanceSheet) : SubmitButton =
           Enabled = sum > 0m && not (anyFieldError all sheet.Texts) && sheet.Call = BalanceIdle
           Finish = false }
 
+/// Felder, „Rest“ und Schritte sind gesperrt, solange ein Aufruf läuft: `update` verwirft dann jede Eingabe, die Felder
+/// stehen schreibgeschützt (Fokus und Tastatur bleiben), statt Getipptes still zu verlieren.
+let inputsLocked (sheet: BalanceSheet) : bool = sheet.Call <> BalanceIdle
+
+/// Der Name des Knopfs Zu verteilen im Minus im Kopf der Budget-Seite: mit dem Betrag, den der Knopf zeigt.
+let toBeBudgetedButtonLabel (toBeBudgeted: Money) : string = $"Zu verteilen {moneyText toBeBudgeted}, ausgleichen"
+
 /// Der Hinweis über dem gesperrten Knopf, solange ein Feld einen Fehler hat (Skizze `Pc.dc.html`).
 let submitHint (month: BudgetMonth) (sheet: BalanceSheet) : string option =
     if sheet.Run.IsNone && anyFieldError (shownCandidates month sheet) sheet.Texts then

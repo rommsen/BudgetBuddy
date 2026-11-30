@@ -140,7 +140,7 @@ let private balanceButton (compact: bool) (model: Model) (m: Money) (dispatch: M
                 ShowSign = false
                 ShowCurrency = not compact }
     let action = Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Ausgleichen ›" ]
-    Button.alertFigure "budget-to-be-budgeted" "Zu verteilen ist im Minus, ausgleichen" compact (monthChanging model) (fun () -> dispatch OpenBalance) [
+    Button.alertFigure "budget-to-be-budgeted" (Components.Budget.Balance.toBeBudgetedButtonLabel m) compact (monthChanging model) (fun () -> dispatch OpenBalance) [
         if compact then
             Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]
             Html.span [ prop.className "flex items-center gap-2"; prop.children [ amount; action ] ]
