@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 15:05 -- Capture / Captured: design-system-r7kfe - Input.Error zeigt keinen roten Feldrand, weil border-error im Tailwind-Layer gegen .input-field ohne Layer verliert
+
+**Type:** Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Input.Error zeigt keinen roten Feldrand (border-error im Tailwind-Layer verliert gegen .input-field ohne Layer), Fund aus dem Review-Lauf zu budgeting-q8m4z
+
+---
+
 ## 2026-11-30 14:19 -- Work session ended
 
 **Type:** Work / Session end
