@@ -135,22 +135,23 @@ let private undoCmd (sent: SentMove) : Cmd<Msg> =
     undoCmdWith (fun month request -> Api.budget.moveMoney month request) sent
 
 // Ausgleichen (budgeting-q8m4z, ADR 0104): ein Auftrag `assignMany` mit der Befehls-Id dieser Absicht, ein zweiter
-// Versuch nach Status 0 trägt dieselbe Id. Die Antwort trägt den Monat des Sheets: eine Antwort nach dem Monatswechsel
-// wird verworfen.
+// Versuch nach Status 0 trägt dieselbe Id. Jede Antwort trägt die Nummer ihres Aufrufs (`Balance.BalanceCall`).
 let assignManyCmdWith
     (call: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (callNo: int)
     (monthKey: string)
     (request: AssignManyRequest)
     : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
-        (fun result -> BalanceMsg (Components.Budget.Balance.Answered (monthKey, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.CallLost (monthKey, ex.Message)))
+        (fun result -> BalanceMsg (Components.Budget.Balance.Answered (callNo, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.CallLost (callNo, ex.Message)))
 
 /// Das Rückgängig eines Laufs: derselbe Befehl in die Gegenrichtung, eigene Befehls-Id (`Balance.undoRequest`).
 let balanceUndoCmdWith
     (call: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (callNo: int)
     (run: Components.Budget.Balance.BalanceRun)
     : Cmd<Msg> =
     Cmd.OfAsync.either
@@ -159,15 +160,32 @@ let balanceUndoCmdWith
                 let month, request = Components.Budget.Balance.undoRequest id run
                 call month request))
         ()
-        (fun result -> BalanceMsg (Components.Budget.Balance.UndoAnswered (run.Month, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (run.Month, ex.Message)))
+        (fun result -> BalanceMsg (Components.Budget.Balance.UndoAnswered (callNo, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.UndoLost (callNo, ex.Message)))
 
-let private balanceRetryCmd (monthKey: string) (applicationId: string) : Cmd<Msg> =
+/// „Erneut senden“ für die gescheiterten Zeilen. Ein Abbruch ist `RetryLost`, keine Ablehnung: der Monat wird neu
+/// gelesen.
+let balanceRetryCmdWith (call: string -> Async<Result<ApplyReport, string>>) (callNo: int) (applicationId: string) : Cmd<Msg> =
     Cmd.OfAsync.either
-        (fun id -> Api.budget.retryFailedTargets id)
+        call
         applicationId
-        (fun result -> BalanceMsg (Components.Budget.Balance.Retried (monthKey, result)))
-        (fun ex -> BalanceMsg (Components.Budget.Balance.Retried (monthKey, Error ex.Message)))
+        (fun result -> BalanceMsg (Components.Budget.Balance.Retried (callNo, result)))
+        (fun ex -> BalanceMsg (Components.Budget.Balance.RetryLost (callNo, ex.Message)))
+
+/// Die Aufrufe zu den Wirkungen des Sheets. `assignMany` und `retry` kommen als Lambdas, weil schon das Lesen von
+/// `Api.budget` den Remoting-Proxy lädt, der unter .NET wirft: so läuft `update` in den Tests, nur der Aufruf nicht.
+let balanceCmdsWith
+    (assignMany: string -> AssignManyRequest -> Async<Result<ApplyReport, string>>)
+    (retry: string -> Async<Result<ApplyReport, string>>)
+    (effects: Components.Budget.Balance.BalanceEffect list)
+    : Cmd<Msg> list =
+    effects
+    |> List.choose (fun effect ->
+        match effect with
+        | Components.Budget.Balance.SendRun (callNo, month, request) -> Some (assignManyCmdWith assignMany callNo month request)
+        | Components.Budget.Balance.SendUndo (callNo, run) -> Some (balanceUndoCmdWith assignMany callNo run)
+        | Components.Budget.Balance.SendRetry (callNo, applicationId) -> Some (balanceRetryCmdWith retry callNo applicationId)
+        | Components.Budget.Balance.MonthStale -> None)
 
 let private retryMoveCmd (applicationId: string) : Cmd<Msg> =
     Cmd.OfAsync.either
@@ -399,14 +417,12 @@ let private afterTargetAnswer (shown: bool) (reread: bool) (model: Model, extern
 let private afterMovementWhen (reload: bool) (model: Model, cmd: Cmd<Msg>, external: ExternalMsg) : Model * Cmd<Msg> * ExternalMsg =
     if reload then afterMovement (model, cmd, external) else model, cmd, external
 
-/// Der Monat für das Sheet „Minus ausgleichen“; ohne geladenen Monat ein leerer, dann wirken nur Antworten.
+/// Was das Sheet „Minus ausgleichen“ braucht: der Monat nur, wenn er geladen ist (ohne ihn wirken nur Antworten), und
+/// die Nummer für den nächsten Aufruf.
 let private balanceContext (model: Model) : Components.Budget.Balance.BalanceContext =
-    let month =
-        match model.Month with
-        | Success month -> month
-        | _ -> { Month = ""; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; CopiedAt = None; Groups = [] }
-    { Month = month
-      Recent = (match model.RecentCounterparts with Success ids -> ids | _ -> []) }
+    { Month = (match model.Month with Success month -> Some month | _ -> None)
+      Recent = (match model.RecentCounterparts with Success ids -> ids | _ -> [])
+      NextCall = model.BalanceCalls + 1 }
 
 /// Öffnet das Sheet „Minus ausgleichen“ (budgeting-q8m4z): nur bei Zu verteilen unter 0 im gezeigten Monat und nicht
 /// während eines Monatswechsels. Der Inspektor schließt, „Zuletzt verwendet“ wird neu gelesen.
@@ -792,18 +808,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | opened, true -> opened, recentCmd (), NoOp
         | opened, false -> opened, Cmd.none, NoOp
     | BalanceMsg balanceMsg ->
-        let sheet, effects = Components.Budget.Balance.update (balanceContext model) balanceMsg model.Balance
-        let answered = { model with Balance = sheet }
-        let assignMany month request = Api.budget.assignMany month request
+        let ctx = balanceContext model
+        let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance
         let sends =
-            effects
-            |> List.choose (fun effect ->
-                match effect with
-                | Components.Budget.Balance.SendRun (month, request) -> Some (assignManyCmdWith assignMany month request)
-                | Components.Budget.Balance.SendUndo run -> Some (balanceUndoCmdWith assignMany run)
-                | Components.Budget.Balance.SendRetry applicationId ->
-                    sheet |> Option.map (fun s -> balanceRetryCmd s.Month applicationId)
-                | Components.Budget.Balance.MonthStale -> None)
+            balanceCmdsWith (fun month request -> Api.budget.assignMany month request) (fun id -> Api.budget.retryFailedTargets id) effects
+        let answered = { model with Balance = sheet; BalanceCalls = (if sends.IsEmpty then model.BalanceCalls else ctx.NextCall) }
         // Ein Bericht mit geschriebener Zeile im letzten Monat kann das Fenster geöffnet haben (ADR 0074).
         let frameDue =
             match balanceMsg with

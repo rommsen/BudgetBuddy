@@ -130,6 +130,12 @@ let availableLine (row: BalanceRow) (text: string) : string =
 // Lauf, Rückgängig und Erneut senden
 // ============================================
 
+/// Warum ein Aufruf keinen Bericht brachte: der Server lehnte ab (nichts geschrieben) oder der Aufruf brach ab (ob
+/// geschrieben wurde, ist unklar, der Monat wird neu gelesen).
+type CallFailure =
+    | CallRefused of reason: string
+    | CallBroken of message: string
+
 /// Ein gesendeter Lauf und was danach geschah.
 type BalanceRun = {
     Month: string
@@ -141,19 +147,21 @@ type BalanceRun = {
     Retried: bool
     /// Die Antwort auf das Rückgängig.
     Undo: ApplyReport option
-    /// Rückgängig oder Erneut senden scheiterte: der Grund.
-    FollowUpError: string option
+    /// Rückgängig oder Erneut senden brachte keinen Bericht.
+    FollowUp: CallFailure option
 }
 
-/// Der laufende Aufruf. Solange er läuft, ist der Knopf gesperrt (Doppeltipp).
+/// Der laufende Aufruf. Solange er läuft, ist der Knopf gesperrt (Doppeltipp). `call` ist die Nummer des Aufrufs auf
+/// der Seite (`BalanceContext.NextCall`): eine Antwort gilt nur dem Aufruf mit ihrer Nummer, auch wenn das Sheet
+/// inzwischen zu und im selben Monat wieder offen ist.
 type BalanceCall =
     | BalanceIdle
-    | BalanceSending of before: Money * request: AssignManyRequest
-    | BalanceRetrying of applicationId: string
-    | BalanceUndoing
+    | BalanceSending of call: int * before: Money * request: AssignManyRequest
+    | BalanceRetrying of call: int * applicationId: string
+    | BalanceUndoing of call: int
 
 type BalanceSheet = {
-    /// Der Monat des Sheets ("YYYY-MM-01"). Eine Antwort zu einem anderen Monat wird verworfen.
+    /// Der Monat des Sheets ("YYYY-MM-01"), an ihn geht der Auftrag.
     Month: string
     Texts: Map<Guid, string>
     Search: string
@@ -161,8 +169,8 @@ type BalanceSheet = {
     ActiveRow: Guid option
     Call: BalanceCall
     Run: BalanceRun option
-    /// Der Server lehnte den ganzen Lauf ab: „Nicht zurückgenommen: <Grund>“, die Felder bleiben.
-    Refusal: string option
+    /// Der Lauf brachte keinen Bericht: abgelehnt oder abgebrochen. Die Felder bleiben.
+    Failure: CallFailure option
     /// Die Zeilen beim Senden. Bis zur nächsten Eingabe zeigt das Sheet sie, auch wenn der Monat neu gelesen ist.
     Frozen: BalanceRow list option
 }
@@ -174,7 +182,7 @@ let openSheet (month: string) : BalanceSheet =
       ActiveRow = None
       Call = BalanceIdle
       Run = None
-      Refusal = None
+      Failure = None
       Frozen = None }
 
 /// Die Zeilen, die das Sheet gerade zeigt: beim Senden und nach dem Lauf die festgehaltenen, sonst die des Monats.
@@ -186,7 +194,7 @@ let shownCandidates (month: BudgetMonth) (sheet: BalanceSheet) : BalanceRow list
 let undoOffered (run: BalanceRun) : bool =
     not run.Retried
     && run.Undo.IsNone
-    && run.FollowUpError.IsNone
+    && run.FollowUp.IsNone
     && not run.Report.Lines.IsEmpty
     && run.Report.Lines |> List.forall (fun l -> l.Outcome = Written)
 
@@ -284,10 +292,13 @@ let steppedText (text: string) (delta: decimal) : string =
 type BalanceResult =
     /// Grün mit ✓, rechts „Rückgängig“, wenn angeboten.
     | ResultDone of text: string * undo: bool
-    /// Grüne Kopfzeile, darunter je gescheiterte Zeile „<Kategorie>: <Grund>“ und einmal „Erneut senden“.
-    | ResultPartial of head: string * failures: (string * string) list * retry: string option
-    /// Rot, ohne Aktion.
+    /// Grüne Kopfzeile, darunter je gescheiterte Zeile „<Kategorie>: <Grund>“ und einmal „Erneut senden“. Brachte
+    /// „Erneut senden“ keinen Bericht, steht das als eigene Zeile darunter (`ResultRefused` oder `ResultUnclear`).
+    | ResultPartial of head: string * failures: (string * string) list * retry: string option * followUp: BalanceResult option
+    /// Rot, ohne Aktion: abgelehnt, nichts geschrieben.
     | ResultRefused of text: string
+    /// Gelb, ohne Aktion: der Aufruf brach ab, ob geschrieben wurde, ist unklar. Der Monat wird neu gelesen.
+    | ResultUnclear of text: string
 
 let private categoriesText (n: int) = if n = 1 then "1 Kategorie" else $"{n} Kategorien"
 
@@ -298,16 +309,22 @@ let private failureReason (outcome: LineOutcome) : string option =
     | ChangedInYnab -> Some "in YNAB geändert"
     | WithdrawnInBb -> Some "in BB zurückgezogen"
 
-let private partial (head: string) (report: ApplyReport) (note: string option) : BalanceResult =
+/// Ein Aufruf ohne Bericht als Zeile: `refused` ist der Anfang bei einer Ablehnung, `unclear` das Verb im Satz
+/// „Unklar, ob <unclear> wurde“ bei einem Abbruch.
+let private failureLine (refused: string) (unclear: string) (failure: CallFailure) : BalanceResult =
+    match failure with
+    | CallRefused reason -> ResultRefused $"{refused}: {reason}"
+    | CallBroken message -> ResultUnclear $"Unklar, ob {unclear} wurde: {message}. Der Stand wird neu gelesen."
+
+let private partial (head: string) (report: ApplyReport) (followUp: CallFailure option) : BalanceResult =
     let failures =
-        (report.Lines |> List.choose (fun l -> failureReason l.Outcome |> Option.map (fun r -> l.CategoryName, r)))
-        @ (note |> Option.map (fun n -> "Erneut senden", n) |> Option.toList)
+        report.Lines |> List.choose (fun l -> failureReason l.Outcome |> Option.map (fun r -> l.CategoryName, r))
     let retry =
         if report.Lines |> List.exists (fun l -> match l.Outcome with Failed _ -> true | _ -> false) then
             Some report.ApplicationId
         else
             None
-    ResultPartial (head, failures, retry)
+    ResultPartial (head, failures, retry, followUp |> Option.map (failureLine "Nicht gesendet" "erneut gesendet"))
 
 let private allWritten (report: ApplyReport) =
     not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written)
@@ -315,7 +332,7 @@ let private allWritten (report: ApplyReport) =
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
     match sheet.Run with
-    | None -> sheet.Refusal |> Option.map (fun reason -> ResultRefused $"Nicht zurückgenommen: {reason}")
+    | None -> sheet.Failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
     | Some run ->
         let n = run.Report.Lines.Length
         match run.Undo with
@@ -323,19 +340,21 @@ let result (sheet: BalanceSheet) : BalanceResult option =
             Some (ResultDone ($"Rückgängig: {moneyText (eur -(writtenSum undo))} zurück in {categoriesText undo.Lines.Length}", false))
         | Some undo ->
             let k = undo.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-            Some (partial $"Rückgängig: {k} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo run.FollowUpError)
-        | None when run.FollowUpError.IsSome && allWritten run.Report ->
-            Some (ResultRefused $"Nicht zurückgeholt: {run.FollowUpError.Value}")
+            Some (partial $"Rückgängig: {k} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo run.FollowUp)
+        // Alles geschrieben und danach ein Aufruf ohne Bericht: das kann nur das Rückgängig sein.
+        | None when allWritten run.Report && run.FollowUp.IsSome ->
+            run.FollowUp |> Option.map (failureLine "Nicht zurückgeholt" "zurückgeholt")
         | None when allWritten run.Report ->
             Some (ResultDone ($"{moneyText (eur (writtenSum run.Report))} aus {categoriesText n} zurückgenommen", undoOffered run))
         | None ->
             let k = run.Report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-            Some (partial $"{k} von {n} zurückgenommen, {moneyText (eur (writtenSum run.Report))}" run.Report run.FollowUpError)
+            Some (partial $"{k} von {n} zurückgenommen, {moneyText (eur (writtenSum run.Report))}" run.Report run.FollowUp)
 
 // ============================================
 // Nachrichten
 // ============================================
 
+/// Die Antworten tragen die Nummer ihres Aufrufs (`BalanceCall`).
 type Msg =
     | TextChanged of categoryId: Guid * text: string
     | FieldFocused of categoryId: Guid
@@ -345,32 +364,47 @@ type Msg =
     | SearchChanged of string
     /// Der Knopf unten: senden oder, nach dem Lauf, „Fertig“.
     | Submit
-    | Answered of month: string * Result<ApplyReport, string>
+    | Answered of call: int * Result<ApplyReport, string>
     /// Der Aufruf brach ab: ob zurückgenommen wurde, ist unbekannt.
-    | CallLost of month: string * message: string
+    | CallLost of call: int * message: string
     | RetryFailedLines
-    | Retried of month: string * Result<ApplyReport, string>
+    | Retried of call: int * Result<ApplyReport, string>
+    /// „Erneut senden“ brach ab: ob erneut gesendet wurde, ist unbekannt.
+    | RetryLost of call: int * message: string
     | UndoRun
-    | UndoAnswered of month: string * Result<ApplyReport, string>
-    | UndoLost of month: string * message: string
+    | UndoAnswered of call: int * Result<ApplyReport, string>
+    | UndoLost of call: int * message: string
     | Close
 
-/// Was die Budget-Seite nach `update` tun soll.
+/// Was die Budget-Seite nach `update` tun soll. Jeder Aufruf trägt seine Nummer, die Antwort bringt sie zurück.
 type BalanceEffect =
     /// `assignMany` an den Monat; die Befehls-Id setzt der Aufruf (`Retry.command`).
-    | SendRun of month: string * AssignManyRequest
+    | SendRun of call: int * month: string * AssignManyRequest
     /// Das Rückgängig dieses Laufs; den Auftrag baut der Aufruf mit seiner Befehls-Id (`undoRequest`).
-    | SendUndo of BalanceRun
-    | SendRetry of applicationId: string
-    /// Eine Zeile ist geschrieben: der Monat ist veraltet und wird still neu gelesen.
+    | SendUndo of call: int * BalanceRun
+    | SendRetry of call: int * applicationId: string
+    /// Eine Zeile ist geschrieben oder kann es sein: der Monat ist veraltet und wird still neu gelesen.
     | MonthStale
 
-/// Was `update` braucht: den geladenen Monat und „Zuletzt verwendet“.
-type BalanceContext = { Month: BudgetMonth; Recent: Guid list }
+/// Was `update` braucht: den geladenen Monat (ohne ihn wirken nur Antworten und Schließen), „Zuletzt verwendet“ und
+/// die Nummer für den nächsten Aufruf.
+type BalanceContext = { Month: BudgetMonth option; Recent: Guid list; NextCall: int }
 
 let private written (result: Result<ApplyReport, string>) =
     match result with
     | Ok report when hasWritten report -> [ MonthStale ]
+    | _ -> []
+
+/// Eine Antwort, die zu keinem laufenden Aufruf gehört (Sheet zu, anderer Aufruf): verworfen, liest den Monat aber
+/// neu, wenn sie etwas geschrieben hat oder haben kann.
+let private discarded (msg: Msg) : BalanceEffect list =
+    match msg with
+    | Answered (_, answer)
+    | Retried (_, answer)
+    | UndoAnswered (_, answer) -> written answer
+    | CallLost _
+    | RetryLost _
+    | UndoLost _ -> [ MonthStale ]
     | _ -> []
 
 /// Eine neue Eingabe nach dem Lauf beginnt von vorn: das Angebot endet, geschriebene Zeilen sind leer, die Zeilen
@@ -387,131 +421,108 @@ let private editing (sheet: BalanceSheet) : BalanceSheet =
             Run = None
             Frozen = None
             Texts = done' |> List.fold (fun texts id -> Map.remove id texts) sheet.Texts }
-    | None -> { sheet with Refusal = None }
+    | None -> { sheet with Failure = None }
 
 let private setText (id: Guid) (text: string) (sheet: BalanceSheet) =
     { sheet with Texts = (if text = "" then Map.remove id sheet.Texts else Map.add id text sheet.Texts) }
 
 /// Der Auftrag aus den Feldern, Zeilen in der Reihenfolge des Sheets.
-let runRequest (ctx: BalanceContext) (sheet: BalanceSheet) : AssignManyRequest =
+let runRequest (month: BudgetMonth) (recent: Guid list) (sheet: BalanceSheet) : AssignManyRequest =
     { Direction = ToToBeBudgeted
       Lines =
-        rowOrder (candidates ctx.Month) ctx.Recent
+        rowOrder (candidates month) recent
         |> List.choose (fun r ->
             match parseField (textOf sheet.Texts r.CategoryId) with
             | FieldAmount value when value > 0m -> Some { CategoryId = r.CategoryId; Amount = eur value }
             | _ -> None)
       CommandId = None }
 
-/// Ein Schritt im Sheet. `None`: das Sheet ist zu. Antworten auf einen Aufruf gelten nur dem Monat und dem Aufruf, zu
-/// dem sie gehören; eine Antwort an ein geschlossenes oder anderes Sheet wird verworfen, liest aber den Monat neu,
-/// wenn sie etwas geschrieben hat.
-let update (ctx: BalanceContext) (msg: Msg) (sheet: BalanceSheet option) : BalanceSheet option * BalanceEffect list =
-    match sheet with
-    | None ->
-        match msg with
-        | Answered (_, result)
-        | Retried (_, result)
-        | UndoAnswered (_, result) -> None, written result
-        | CallLost _
-        | UndoLost _ -> None, [ MonthStale ]
-        | _ -> None, []
-    | Some sheet ->
-        let idle = sheet.Call = BalanceIdle
-        let mine month = month = sheet.Month
-        match msg with
-        | Close -> None, []
-        | TextChanged (id, text) when idle -> Some (setText id text (editing sheet)), []
-        | FieldFocused id -> Some { sheet with ActiveRow = Some id }, []
-        | Stepped delta when idle ->
-            match sheet.ActiveRow with
-            | Some id ->
-                let next = editing sheet
-                Some (setText id (steppedText (textOf next.Texts id) delta) next), []
-            | None -> Some sheet, []
-        | FillRest id when idle ->
+/// Eine Antwort an das offene Sheet. Sie wirkt nur, wenn ihr Aufruf läuft (gleiche Art, gleiche Nummer), sonst wird
+/// sie verworfen (`discarded`).
+let private answer (sheet: BalanceSheet) (msg: Msg) : BalanceSheet option * BalanceEffect list =
+    let idle next = Some { next with Call = BalanceIdle }
+    let followUp (run: BalanceRun) failure = idle { sheet with Run = Some { run with FollowUp = Some failure } }
+    match msg, sheet.Call, sheet.Run with
+    | Answered (call, Ok report), BalanceSending (c, before, request), _ when c = call ->
+        let run =
+            { Month = sheet.Month
+              ToBeBudgetedBefore = before
+              Request = request
+              Report = report
+              Retried = false
+              Undo = None
+              FollowUp = None }
+        idle { sheet with Run = Some run }, written (Ok report)
+    | Answered (call, Error reason), BalanceSending (c, _, _), _ when c = call ->
+        idle { sheet with Failure = Some (CallRefused reason); Frozen = None }, []
+    | CallLost (call, message), BalanceSending (c, _, _), _ when c = call ->
+        idle { sheet with Failure = Some (CallBroken message); Frozen = None }, [ MonthStale ]
+    | Retried (call, Ok report), BalanceRetrying (c, applicationId), Some run when c = call ->
+        let run' =
+            if run.Undo |> Option.exists (fun u -> u.ApplicationId = applicationId) then
+                { run with Undo = Some report; Retried = true }
+            else
+                { run with Report = report; Retried = true }
+        idle { sheet with Run = Some run' }, written (Ok report)
+    | Retried (call, Error reason), BalanceRetrying (c, _), Some run when c = call -> followUp run (CallRefused reason), []
+    | RetryLost (call, message), BalanceRetrying (c, _), Some run when c = call -> followUp run (CallBroken message), [ MonthStale ]
+    | UndoAnswered (call, Ok report), BalanceUndoing c, Some run when c = call ->
+        idle { sheet with Run = Some { run with Undo = Some report } }, written (Ok report)
+    | UndoAnswered (call, Error reason), BalanceUndoing c, Some run when c = call -> followUp run (CallRefused reason), []
+    | UndoLost (call, message), BalanceUndoing c, Some run when c = call -> followUp run (CallBroken message), [ MonthStale ]
+    | _ -> Some sheet, discarded msg
+
+/// Eine Eingabe an das offene Sheet mit geladenem Monat, kein Aufruf läuft.
+let private input (ctx: BalanceContext) (month: BudgetMonth) (sheet: BalanceSheet) (msg: Msg) : BalanceSheet option * BalanceEffect list =
+    match msg with
+    | TextChanged (id, text) -> Some (setText id text (editing sheet)), []
+    | Stepped delta ->
+        match sheet.ActiveRow with
+        | Some id ->
             let next = editing sheet
-            match candidates ctx.Month |> List.tryFind (fun r -> r.CategoryId = id) with
-            | Some row -> Some (setText id (restText ctx.Month.ToBeBudgeted (candidates ctx.Month) next.Texts row) next), []
-            | None -> Some next, []
-        | SearchChanged search -> Some { sheet with Search = search }, []
-        | Submit when idle ->
-            match sheet.Run with
-            | Some _ -> None, []
-            | None ->
-                if (submitButton ctx.Month sheet).Enabled then
-                    let request = runRequest ctx sheet
-                    Some
-                        { sheet with
-                            Call = BalanceSending (ctx.Month.ToBeBudgeted, request)
-                            Refusal = None
-                            Frozen = Some (candidates ctx.Month) },
-                    [ SendRun (sheet.Month, request) ]
-                else
-                    Some sheet, []
-        | Answered (month, result) when mine month ->
-            match sheet.Call, result with
-            | BalanceSending (before, request), Ok report ->
-                let run =
-                    { Month = sheet.Month
-                      ToBeBudgetedBefore = before
-                      Request = request
-                      Report = report
-                      Retried = false
-                      Undo = None
-                      FollowUpError = None }
-                Some { sheet with Call = BalanceIdle; Run = Some run }, written result
-            | BalanceSending _, Error reason ->
-                Some { sheet with Call = BalanceIdle; Refusal = Some reason; Frozen = None }, []
-            | _ -> Some sheet, written result
-        | CallLost (month, message) when mine month && (match sheet.Call with BalanceSending _ -> true | _ -> false) ->
+            Some (setText id (steppedText (textOf next.Texts id) delta) next), []
+        | None -> Some sheet, []
+    | FillRest id ->
+        let next = editing sheet
+        match candidates month |> List.tryFind (fun r -> r.CategoryId = id) with
+        | Some row -> Some (setText id (restText month.ToBeBudgeted (candidates month) next.Texts row) next), []
+        | None -> Some next, []
+    | Submit ->
+        match sheet.Run with
+        | Some _ -> None, []
+        | None when (submitButton month sheet).Enabled ->
+            let request = runRequest month ctx.Recent sheet
             Some
                 { sheet with
-                    Call = BalanceIdle
-                    Refusal = Some $"Ob zurückgenommen wurde, ist unklar: {message}. Der Stand wird gleich neu gelesen."
-                    Frozen = None },
-            [ MonthStale ]
-        | RetryFailedLines when idle ->
-            match sheet.Run, (result sheet) with
-            | Some run, Some (ResultPartial (_, _, Some applicationId)) ->
-                Some { sheet with Call = BalanceRetrying applicationId; Run = Some { run with FollowUpError = None } },
-                [ SendRetry applicationId ]
-            | _ -> Some sheet, []
-        | Retried (month, answer) when mine month ->
-            match sheet.Call, sheet.Run, answer with
-            | BalanceRetrying applicationId, Some run, Ok report ->
-                let run' =
-                    if run.Undo |> Option.exists (fun u -> u.ApplicationId = applicationId) then
-                        { run with Undo = Some report; Retried = true }
-                    else
-                        { run with Report = report; Retried = true }
-                Some { sheet with Call = BalanceIdle; Run = Some run' }, written answer
-            | BalanceRetrying _, Some run, Error reason ->
-                Some { sheet with Call = BalanceIdle; Run = Some { run with FollowUpError = Some reason } }, []
-            | _ -> Some sheet, written answer
-        | UndoRun when idle ->
-            match sheet.Run with
-            | Some run when undoOffered run -> Some { sheet with Call = BalanceUndoing }, [ SendUndo run ]
-            | _ -> Some sheet, []
-        | UndoAnswered (month, answer) when mine month ->
-            match sheet.Call, sheet.Run, answer with
-            | BalanceUndoing, Some run, Ok report -> Some { sheet with Call = BalanceIdle; Run = Some { run with Undo = Some report } }, written answer
-            | BalanceUndoing, Some run, Error reason ->
-                Some { sheet with Call = BalanceIdle; Run = Some { run with FollowUpError = Some reason } }, []
-            | _ -> Some sheet, written answer
-        | UndoLost (month, message) when mine month && sheet.Call = BalanceUndoing ->
-            let run = sheet.Run |> Option.map (fun r -> { r with FollowUpError = Some $"Ob zurückgeholt wurde, ist unklar: {message}" })
-            Some { sheet with Call = BalanceIdle; Run = run }, [ MonthStale ]
-        // Antworten zu einem anderen Monat oder Aufruf: verworfen, ein geschriebener Bericht liest den Monat trotzdem neu.
-        | Answered (_, answer)
-        | Retried (_, answer)
-        | UndoAnswered (_, answer) -> Some sheet, written answer
-        | CallLost _
-        | UndoLost _ -> Some sheet, [ MonthStale ]
-        // Während eines Aufrufs ändert eine Eingabe nichts.
-        | TextChanged _
-        | Stepped _
-        | FillRest _
-        | Submit
-        | RetryFailedLines
-        | UndoRun -> Some sheet, []
+                    Call = BalanceSending (ctx.NextCall, month.ToBeBudgeted, request)
+                    Failure = None
+                    Frozen = Some (candidates month) },
+            [ SendRun (ctx.NextCall, sheet.Month, request) ]
+        | None -> Some sheet, []
+    | RetryFailedLines ->
+        match sheet.Run, result sheet with
+        | Some run, Some (ResultPartial (_, _, Some applicationId, _)) ->
+            Some { sheet with Call = BalanceRetrying (ctx.NextCall, applicationId); Run = Some { run with FollowUp = None } },
+            [ SendRetry (ctx.NextCall, applicationId) ]
+        | _ -> Some sheet, []
+    | UndoRun ->
+        match sheet.Run with
+        | Some run when undoOffered run -> Some { sheet with Call = BalanceUndoing ctx.NextCall }, [ SendUndo (ctx.NextCall, run) ]
+        | _ -> Some sheet, []
+    | _ -> Some sheet, []
+
+/// Ein Schritt im Sheet. `None`: das Sheet ist zu. Die Sperrregel steht an einer Stelle: Antworten gelten nur ihrem
+/// Aufruf (`answer`), Fokus und Suche gehen immer, jede andere Eingabe nur ohne laufenden Aufruf und mit geladenem
+/// Monat (`input`).
+let update (ctx: BalanceContext) (msg: Msg) (sheet: BalanceSheet option) : BalanceSheet option * BalanceEffect list =
+    match sheet, msg with
+    | None, _ -> None, discarded msg
+    | Some _, Close -> None, []
+    | Some sheet, (Answered _ | CallLost _ | Retried _ | RetryLost _ | UndoAnswered _ | UndoLost _) -> answer sheet msg
+    | Some sheet, FieldFocused id -> Some { sheet with ActiveRow = Some id }, []
+    | Some sheet, SearchChanged search -> Some { sheet with Search = search }, []
+    | Some sheet, _ ->
+        match sheet.Call, ctx.Month with
+        | BalanceIdle, Some month -> input ctx month sheet msg
+        // Während eines Aufrufs oder ohne Monat ändert eine Eingabe nichts.
+        | _ -> Some sheet, []

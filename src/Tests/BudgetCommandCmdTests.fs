@@ -101,4 +101,31 @@ let tests =
                 async { return raise (statusZero ()) }
             expectAfter 400 (TargetChangeCallLost (request.CategoryId, monthKey, "Http error (0)")) (targetChangeCmdWith call monthKey request)
         }
+
+        // Review-Fund budgeting-q8m4z: das Ausgleichen hatte keinen Test für die Wiederholung nach Status 0.
+        test "Ausgleichen schickt beide Versuche mit derselben Befehls-Id und meldet die Antwort mit der Nummer des Aufrufs" {
+            let request : AssignManyRequest =
+                { Direction = ToToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 20m } ]; CommandId = None }
+            let seen, call = flakyCall (Ok report)
+            expectAfter 400 (BalanceMsg (Components.Budget.Balance.Answered (3, Ok report))) (assignManyCmdWith call 3 monthKey request)
+            expectSameIdTwice seen (fun (r: AssignManyRequest) -> r.CommandId)
+        }
+
+        test "Rückgängig im Sheet Ausgleichen schickt beide Versuche mit derselben Befehls-Id in die Gegenrichtung" {
+            let request : AssignManyRequest =
+                { Direction = ToToBeBudgeted; Lines = [ { CategoryId = Guid.NewGuid(); Amount = eur 20m } ]; CommandId = None }
+            let run : Components.Budget.Balance.BalanceRun =
+                { Month = monthKey; ToBeBudgetedBefore = eur -20m; Request = request; Report = report; Retried = false; Undo = None; FollowUp = None }
+            let seen, call = flakyCall (Ok report)
+            expectAfter 400 (BalanceMsg (Components.Budget.Balance.UndoAnswered (4, Ok report))) (balanceUndoCmdWith call 4 run)
+            expectSameIdTwice seen (fun (r: AssignManyRequest) -> r.CommandId)
+            Expect.isTrue (seen |> Seq.forall (fun (_, r) -> r.Direction = FromToBeBudgeted && r.Lines = request.Lines)) "Gegenrichtung, dieselben Zeilen"
+        }
+
+        // Review-Fund budgeting-q8m4z: ein Abbruch von Erneut senden kam als Ablehnung an und las den Monat nicht neu.
+        test "Erneut senden im Sheet Ausgleichen meldet einen Abbruch als eigene Nachricht, nicht als Ablehnung" {
+            let call (_: string) : Async<Result<ApplyReport, string>> = async { return raise (statusZero ()) }
+            let msg, _ = firstDispatchedAfter 3000 (balanceRetryCmdWith call 5 "app-1")
+            Expect.equal msg (BalanceMsg (Components.Budget.Balance.RetryLost (5, "Http error (0)"))) "Abbruch"
+        }
     ]

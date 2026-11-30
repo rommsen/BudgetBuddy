@@ -494,6 +494,9 @@ type Model = {
     LocalSinceSync: LocalSinceSync
     /// Das Sheet „Minus ausgleichen“ (budgeting-q8m4z), am PC das Panel an der Stelle des Inspektors. `None`: zu.
     Balance: Components.Budget.Balance.BalanceSheet option
+    /// Die Nummer des letzten Aufrufs im Sheet „Minus ausgleichen“. Sie zählt über Schließen und Öffnen hinweg, so
+    /// gilt eine Antwort nur ihrem Aufruf, nicht einem neuen Lauf im selben Monat.
+    BalanceCalls: int
 }
 
 type Msg =
@@ -800,4 +803,5 @@ let init () : Model =
       StaleHistory = None
       YnabSync = SyncQuiet
       LocalSinceSync = NoLocalChange
-      Balance = None }
+      Balance = None
+      BalanceCalls = 0 }
