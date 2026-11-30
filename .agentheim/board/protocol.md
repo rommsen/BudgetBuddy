@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 12:37 -- Modeling / Refined: budgeting-q8m4z - Minus in Zu verteilen ausgleichen
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Skizze freigegeben (docs/ux/budget/skizze-ausgleichen/). Sammelbefehl assignMany mit einer Befehls-Id, Rückgängig für den ganzen Lauf, Suche, Schritt-Knöpfe und Verfügbar danach als Ergänzungen zur Skizze. Kein Schnitt in Teil-Tasks.
+**ADRs written:** 0104 (Ausgleichen als Sammelbefehl, Punkt 2 von Roman entschieden: AssignmentChangedInBb Version 2 mit Lines)
+
+---
+
 ## 2026-11-30 12:12 -- Modeling / Captured: budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“ der Übersicht, Tippen aufs Minus öffnet eine Liste aller Kategorien mit Guthaben, Beträge aus mehreren Kategorien auf einmal zurücknehmen"
 
 **Type:** Modeling / Capture

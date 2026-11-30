@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Übersicht mit Minus in Zu verteilen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.lab{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase}
+a{color:#28d6df}a:hover{color:#e8e8f0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#08081a;color:#e8e8f0;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:18px 16px 10px">
+    <h1 style="margin:0;font:600 24px 'Space Grotesk',Inter,sans-serif">Übersicht</h1>
+    <div style="display:flex;gap:8px">
+      <button aria-label="Abrufen" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#a3a3bd"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v10m-4-4 4 4 4-4M4 16v3h16v-3"></path></svg></button>
+      <button aria-label="Einstellungen" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#a3a3bd"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"></path></svg></button>
+    </div>
+  </div>
+
+  <div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">
+    <div class="lab" style="padding:14px 2px 0">Zu tun</div>
+    <div style="background:#111128;border:1px solid #1c1c38;border-radius:14px;overflow:hidden">
+      <div style="padding:16px 14px 14px;display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <span style="width:8px;height:8px;border-radius:50%;background:#fd4f75;margin-top:8px;flex:none"></span>
+          <div style="display:flex;flex-direction:column;gap:3px">
+            <div style="font-size:16px;font-weight:600">Zu verteilen ist im Minus</div>
+            <div style="font-size:13px;color:#a3a3bd"><span class="mono" style="color:#fd4f75">−182,90 €</span> · Geld aus Kategorien zurücknehmen</div>
+          </div>
+        </div>
+        <button style="height:48px;border-radius:12px;background:#28d6df;color:#08081a;font-size:15px;font-weight:600;box-shadow:0 0 20px rgba(40,214,223,.35)">Ausgleichen</button>
+      </div>
+      <div style="border-top:1px solid #1c1c38;display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:48px">
+        <span style="width:8px;height:8px;border-radius:50%;background:#cdb27a;flex:none"></span>
+        <div style="flex:1;min-width:0"><div style="font-size:15px">5 neue Buchungen durchgehen</div><div style="font-size:13px;color:#a3a3bd">Im Kassenbuch</div></div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8787a5" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+      </div>
+      <div style="border-top:1px solid #1c1c38;display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:48px">
+        <span style="width:8px;height:8px;border-radius:50%;background:#cdb27a;flex:none"></span>
+        <div style="flex:1;min-width:0"><div style="font-size:15px">Targets anwenden</div><div style="font-size:13px;color:#a3a3bd"><span class="mono">120,00 €</span> für 1 Kategorie</div></div>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8787a5" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+      </div>
+    </div>
+
+    <div class="lab" style="padding:14px 2px 0">Monat</div>
+    <div style="background:#111128;border:1px solid #1c1c38;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:600;font-size:16px">November</span><span style="font-size:12px;color:#8787a5">letzter Tag</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:14px;color:#a3a3bd"><span>Ausgegeben</span><span class="mono" style="color:#e8e8f0">2.140,00 € <span style="color:#8787a5">von 3.900,00 €</span></span></div>
+      <div style="height:8px;border-radius:4px;background:#1e1e3c"><div style="width:55%;height:8px;border-radius:4px;background:#a3a3bd"></div></div>
+      <div style="font-size:14px;color:#a3a3bd;padding-top:6px">Zu verteilen <span class="mono" style="color:#fd4f75">−182,90 €</span></div>
+    </div>
+  </div>
+
+  <div style="position:absolute;left:0;right:0;bottom:0;height:64px;border-top:1px solid #1c1c38;background:#0d0d22;display:flex;justify-content:space-around;align-items:center;font-size:12px;color:#a3a3bd">
+    <span style="color:#28d6df">Übersicht</span><span>Kassenbuch</span><span>Budget</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Minus ausgleichen am PC</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.lab{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase}
+.amt{width:110px;height:36px;box-sizing:border-box;border-radius:8px;background:#16162e;color:#e8e8f0;border:1px solid #6a6c86;padding:0 10px;font:500 14px 'JetBrains Mono',monospace;text-align:right}
+.chip{height:36px;padding:0 10px;border-radius:9999px;border:1px solid #6a6c86;color:#e8e8f0;font-size:13px}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) 120px 120px 120px;align-items:center;min-height:40px;padding:0 16px;border-bottom:1px solid #1c1c38;font-size:14px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #2a2a50}
+a{color:#28d6df}a:hover{color:#e8e8f0}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;background:#08081a;color:#e8e8f0;font-family:Inter,sans-serif;display:flex;gap:24px;padding:24px 32px;overflow:hidden">
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="display:flex;align-items:center;gap:10px"><span style="color:#a3a3bd">‹</span><span style="font:600 22px 'Space Grotesk',Inter,sans-serif">November 2026</span><span style="color:#a3a3bd">›</span></div>
+      <button aria-label="Zu verteilen ist im Minus, ausgleichen" style="height:48px;padding:0 14px;border-radius:12px;border:1px solid #fd4f75;background:rgba(253,79,117,.08);display:flex;align-items:center;gap:10px">
+        <span style="font-size:13px;color:#a3a3bd">Zu verteilen</span>
+        <span class="mono" style="font-size:18px;font-weight:600;color:#fd4f75">−182,90 €</span>
+        <span style="font-size:13px">Ausgleichen ›</span>
+      </button>
+    </div>
+    <div style="background:#111128;border:1px solid #1c1c38;border-radius:14px;overflow:hidden">
+      <div class="tr lab" style="min-height:36px"><span>Kategorie</span><span style="text-align:right">Zugewiesen</span><span style="text-align:right">Aktivität</span><span style="text-align:right">Verfügbar</span></div>
+      <div class="lab" style="padding:12px 16px 4px">Lebenshaltung</div>
+      <div class="tr"><span>Lebensmittel</span><span class="mono" style="text-align:right">600,00 €</span><span class="mono" style="text-align:right">−412,30 €</span><span class="mono" style="text-align:right">187,70 €</span></div>
+      <div class="tr"><span>Drogerie</span><span class="mono" style="text-align:right">80,00 €</span><span class="mono" style="text-align:right">−31,90 €</span><span class="mono" style="text-align:right">48,10 €</span></div>
+      <div class="tr"><span>Restaurant</span><span class="mono" style="text-align:right">150,00 €</span><span class="mono" style="text-align:right">−58,00 €</span><span class="mono" style="text-align:right">92,00 €</span></div>
+      <div class="lab" style="padding:12px 16px 4px">Rücklagen</div>
+      <div class="tr"><span>Urlaub</span><span class="mono" style="text-align:right">200,00 €</span><span class="mono" style="text-align:right">0,00 €</span><span class="mono" style="text-align:right">1.240,00 €</span></div>
+      <div class="tr"><span>Auto: Reifen</span><span class="mono" style="text-align:right">20,00 €</span><span class="mono" style="text-align:right">0,00 €</span><span class="mono" style="text-align:right">332,00 €</span></div>
+      <div class="tr"><span>Geschenke</span><span class="mono" style="text-align:right">25,00 €</span><span class="mono" style="text-align:right">0,00 €</span><span class="mono" style="text-align:right">25,00 €</span></div>
+    </div>
+  </div>
+
+  <aside style="width:420px;flex:none;background:#1a1a36;border:1px solid #2a2a50;border-radius:16px;display:flex;flex-direction:column">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:18px 18px 10px">
+      <div><div style="font:600 19px 'Space Grotesk',Inter,sans-serif">Minus ausgleichen</div><div style="font-size:13px;color:#a3a3bd;margin-top:2px">Geld aus Kategorien nach „Zu verteilen“ zurücknehmen</div></div>
+      <button aria-label="Schließen" style="width:36px;height:36px;border-radius:50%;border:1px solid #2a2a50;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8e8f0" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+    </div>
+    <div style="margin:0 18px 10px;padding:12px 14px;border-radius:12px;background:#111128;border:1px solid #1c1c38;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:14px;color:#a3a3bd">Noch offen</span><span class="mono" style="font-size:18px;font-weight:600;color:#fd4f75">−40,90 €</span>
+    </div>
+    <div style="flex:1;overflow:hidden;padding:0 18px">
+      <div class="lab" style="padding:6px 0 4px">Zuletzt verwendet</div>
+      <div class="pr"><div style="flex:1"><label for="p-re" style="font-size:14px">Restaurant</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">92,00 €</span></div></div><button class="chip">Rest</button><input id="p-re" class="amt" inputmode="decimal" value="92,00"></div>
+      <div class="pr"><div style="flex:1"><label for="p-ur" style="font-size:14px">Urlaub</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">1.240,00 €</span></div></div><button class="chip">Rest</button><input id="p-ur" class="amt" inputmode="decimal" placeholder="0,00" style="outline:2px solid #28d6df;outline-offset:1px"></div>
+      <div class="lab" style="padding:14px 0 4px">Lebenshaltung</div>
+      <div class="pr"><div style="flex:1"><label for="p-lm" style="font-size:14px">Lebensmittel</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">187,70 €</span></div></div><button class="chip">Rest</button><input id="p-lm" class="amt" inputmode="decimal" placeholder="0,00"></div>
+      <div class="pr"><div style="flex:1"><label for="p-dr" style="font-size:14px">Drogerie</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">48,10 €</span></div><div style="font-size:12px;color:#fd4f75">Höchstens 48,10 €</div></div><button class="chip">Rest</button><input id="p-dr" class="amt" inputmode="decimal" value="50,00" style="border-color:#fd4f75"></div>
+      <div class="lab" style="padding:14px 0 4px">Rücklagen</div>
+      <div class="pr"><div style="flex:1"><label for="p-ar" style="font-size:14px">Auto: Reifen</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">332,00 €</span></div></div><button class="chip">Rest</button><input id="p-ar" class="amt" inputmode="decimal" placeholder="0,00"></div>
+      <div class="pr"><div style="flex:1"><label for="p-gk" style="font-size:14px">Geschenke</label><div style="font-size:12px;color:#a3a3bd">Verfügbar <span class="mono">25,00 €</span></div></div><button class="chip">Rest</button><input id="p-gk" class="amt" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <div style="padding:12px 18px 18px;border-top:1px solid #2a2a50;display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:12px;color:#8787a5">Fehler am Feld sperrt den Knopf, bis der Betrag passt.</div>
+      <button disabled style="height:44px;border-radius:12px;font-size:15px;font-weight:600;background:#1e1e3c;color:#8787a5">142,00 € zurücknehmen</button>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
