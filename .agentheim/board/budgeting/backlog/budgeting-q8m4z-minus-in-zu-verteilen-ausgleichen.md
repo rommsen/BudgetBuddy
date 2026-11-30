@@ -47,6 +47,10 @@ Vorab feststehend:
 - [ ] Bei negativem „Zu verteilen“ entfällt `TodoDistribute` wie heute.
 
 ## Notes
+- **Skizze (Entwurf, noch nicht freigegeben):** https://claude.ai/artifact/GV9aUafx8ChY1YetYCumoy, vier Ansichten
+  (Übersicht, Budget-Kopf, Ausgleichen am Handy bedienbar, Ausgleichen am PC), Annahmen auf der Notiz daneben.
+  Abgleich mit dem heutigen Weg (Tab Geld, Abgeben): in der Skizze fehlen die Suche im Kategorie-Picker, die
+  Schritt-Knöpfe am Betrag und „Verfügbar danach“ je Kategorie.
 - **Skizze vor dem Verfeinern.** Die Liste mit Betragsfeld je Zeile ist eine neue Form in BB. Nach CLAUDE.md
   (Ablauf, Skizzen) braucht sie eine von Roman freigegebene Skizze, abgeglichen mit dem heutigen Weg über den Tab
   Geld (Holen und Abgeben, Kategorie-Picker mit „Zu verteilen“ als erstem Eintrag).
