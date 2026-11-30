@@ -1,7 +1,7 @@
 ---
 id: budgeting-q8m4z
 title: "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“, Kopf-Knopf auf der Budget-Seite, Sheet mit allen Kategorien mit Guthaben und Betragsfeld je Zeile, ein Sammelbefehl assignMany mit Rückgängig für den ganzen Lauf"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-11-30

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 12:43 -- Batch started: [budgeting-q8m4z]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“, Kopf-Knopf auf der Budget-Seite, Sheet mit allen Kategorien mit Guthaben und Betragsfeld je Zeile, ein Sammelbefehl assignMany mit Rückgängig für den ganzen Lauf"
+**Parallel:** scoped — builder named budgeting-q8m4z; 3 other ready tasks (banking-import-xhvs8, pg8ba, qtta4) not dispatched
+
+---
+
 ## 2026-11-30 12:37 -- Modeling / Promoted: budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“, Kopf-Knopf auf der Budget-Seite, Sheet mit allen Kategorien mit Guthaben und Betragsfeld je Zeile, ein Sammelbefehl assignMany mit Rückgängig für den ganzen Lauf"
 
 **Type:** Modeling / Promote
