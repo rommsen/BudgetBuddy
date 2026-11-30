@@ -918,8 +918,10 @@ let private sendInOrder
                     do! recordWriteBackWith connect m now (WriteBackFailed (ynabErrorText e))
     }
 
-/// Hält den Plan fest (eine Transaktion, gemeinsame `ApplicationId`) und sendet nacheinander. Der
-/// Bericht liest Zu verteilen nicht neu, die Seite lädt den Monat ohnehin.
+/// Hält den Plan fest (eine Transaktion, gemeinsame `ApplicationId`) und sendet nacheinander, nach der
+/// Herkunft (`sendsInOrder`): eine Verschiebung hält beim ersten Fehler an (`sendInOrder`), Zuweisen und
+/// Ausgleichen senden jede Zeile für sich (`sendAll`). Der Bericht liest Zu verteilen nicht neu, die Seite lädt
+/// den Monat ohnehin.
 let private recordAndSend
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
@@ -942,7 +944,10 @@ let private recordAndSend
         match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] withdrawn with
         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
         | Recorded movements ->
-            do! sendInOrder connect port now monthKey movements
+            if sendsInOrder plan.Origin then
+                do! sendInOrder connect port now monthKey movements
+            else
+                do! sendAll connect port now monthKey movements
             let! report = reportWith connect (List.head movements).ApplicationId monthKey None
             return report |> Result.map Ok
     }
@@ -1009,21 +1014,22 @@ let assignMoney (port: YnabPort) (now: DateTime) (monthKey: string) (request: As
 // Ausgleichen (budgeting-q8m4z, ADR 0104)
 // ============================================
 
-/// Passen die Zeilen des festgehaltenen Ereignisses zur Richtung des Auftrags (ADR 0104 Punkt 7)? Nach
-/// Zu verteilen sinkt jede Kategorie, aus Zu verteilen steigt jede.
-let private sameDirection (direction: AssignDirection) (event: BudgetEvent) : bool =
+/// Ist das festgehaltene Ereignis derselbe Lauf (ADR 0104 Punkt 7): dieselben Kategorien in derselben
+/// Reihenfolge und dieselbe Richtung? Nach Zu verteilen sinkt jede Kategorie, aus Zu verteilen steigt jede.
+let private sameRun (direction: AssignDirection) (categories: Guid list) (event: BudgetEvent) : bool =
     match event with
     | BudgetEvent.AssignmentChangedInBb change ->
-        change.Lines
-        |> List.forall (fun l ->
-            match direction with
-            | ToToBeBudgeted -> l.Assigned < l.PreviousAssigned
-            | FromToBeBudgeted -> l.Assigned > l.PreviousAssigned)
+        categoriesOf event = categories
+        && change.Lines
+           |> List.forall (fun l ->
+               match direction with
+               | ToToBeBudgeted -> l.Assigned < l.PreviousAssigned
+               | FromToBeBudgeted -> l.Assigned > l.PreviousAssigned)
     | _ -> false
 
 /// Ausgleichen und sein Rückgängig: mehrere Zuweisungen mit Gegenseite Zu verteilen in einem Befehl. Unter der
 /// Monats-Sperre ein frisches Lesen, relativ dazu planen (`planAssignMany`), eine Entscheidung
-/// `AssignmentChangedInBb` mit allen Zeilen, dann jede Zeile für sich senden (`sendAll`). Außen `Error`: der Monat
+/// `AssignmentChangedInBb` mit allen Zeilen, dann jede Zeile für sich senden (`recordAndSend`). Außen `Error`: der Monat
 /// war nicht lesbar. Innen `Error`: der Auftrag ist abgelehnt. In beiden Fällen ist nichts geschrieben. Eine
 /// Wiederholung mit derselben Id antwortet aus dem Stream; gehört die Id zu anderen Kategorien oder der anderen
 /// Richtung, ist sie fremd. Der Bericht liest Zu verteilen nicht neu, die Seite lädt den Monat ohnehin.
@@ -1035,14 +1041,16 @@ let assignManyWith
     (request: AssignManyRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
     let categories = request.Lines |> List.map (fun l -> l.CategoryId)
+    // Kontext, Monat und Typ wie bei Zuweisen, dann ein Dekodieren für Kategorien und Richtung. Ein
+    // unlesbares Ereignis wirft wie in `belongsTo`.
     let answer (recorded: EventStore.RecordedEvent) =
         async {
-            let sameRun =
-                belongsTo monthKey [ EventTypes.decisionOf MoneyAssigned ] (Some categories) recorded
+            let ours =
+                belongsTo monthKey [ EventTypes.decisionOf MoneyAssigned ] None recorded
                 && (match decodePayload recorded.EventType recorded.SchemaVersion recorded.Payload with
-                    | Ok event -> sameDirection request.Direction event
-                    | Error _ -> false)
-            if sameRun then
+                    | Ok event -> sameRun request.Direction categories event
+                    | Error message -> failwith $"Ereignis {recorded.EventId} der Befehls-Id nicht lesbar: {message}")
+            if ours then
                 let! report = reportWith connect recorded.EventId monthKey None
                 return report |> Result.map Ok
             else
@@ -1054,21 +1062,7 @@ let assignManyWith
         | Ok (month, _, fold, _) ->
             match planAssignMany month request with
             | Error message -> return Ok (Error message)
-            | Ok plan ->
-                let lines =
-                    plan.Lines
-                    |> List.map (fun l ->
-                        { CategoryId = l.CategoryId
-                          CategoryName = l.CategoryName
-                          OldAssigned = toMilliunits l.OldAssigned
-                          NewAssigned = toMilliunits l.NewAssigned })
-                let withdrawn = withdrawalsFor fold (lines |> List.map (fun l -> l.CategoryId))
-                match! recordDecisionWith connect request.CommandId now monthKey MoneyAssigned lines [] withdrawn with
-                | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
-                | Recorded movements ->
-                    do! sendAll connect port now monthKey movements
-                    let! report = reportWith connect (List.head movements).ApplicationId monthKey None
-                    return report |> Result.map Ok
+            | Ok plan -> return! recordAndSend connect port now monthKey request.CommandId answer fold plan
     }))
 
 /// `assignManyWith` auf der Datenbank der Anwendung.
