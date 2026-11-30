@@ -175,6 +175,27 @@ let titleHead (title: string) (muted: bool) (subtitle: string) (onClose: (unit -
         ]
     ]
 
+/// Der Kopf eines Panels, das unter 1024 px ein Sheet ist (Sheet „Minus ausgleichen“, budgeting-q8m4z): Titel und
+/// Unterzeile wie im Kopf von `BottomSheet` (Titel in der Display-Schrift 17 px halbfett, Unterzeile 13 px in
+/// `text-secondary`, bricht um), rechts derselbe Schließen-Knopf 44 px wie `titleHead` mit `closeLabel` als Namen.
+let sheetHead (title: string) (subtitle: string) (closeLabel: string) (testId: string) (onClose: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-start justify-between gap-3 px-4 pt-3.5 pb-2"
+        prop.children [
+            Html.div [
+                prop.className "min-w-0"
+                prop.children [
+                    Html.h2 [
+                        prop.className $"break-words {Fonts.display} {FontSizes.sheetTitle} font-semibold {Colors.textPrimary}"
+                        prop.text title
+                    ]
+                    Html.p [ prop.className $"mt-0.5 {FontSizes.compact} {Colors.textSecondary}"; prop.text subtitle ]
+                ]
+            ]
+            closeButton closeLabel testId false onClose
+        ]
+    ]
+
 /// Der Kopf eines Formulars im Panel („Neue Buchung“, ledger-zf6zg): derselbe Kopf wie `titleHead`, ohne
 /// Unterzeile und ohne Linie darunter. Titel 17 px halbfett, rechts derselbe Schließen-Knopf mit `closeLabel` als
 /// Namen und `data-testid="capture-close"`. `closing = true` (während das Formular speichert) setzt `aria-disabled`.

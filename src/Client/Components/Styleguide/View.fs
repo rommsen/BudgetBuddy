@@ -391,12 +391,12 @@ let private buttonSection =
                         Html.div [
                             prop.className "flex items-start gap-4"
                             prop.children [
-                                Button.alertFigure "styleguide-alert-figure" "Zu verteilen ist im Minus, ausgleichen" false false ignore [
+                                Button.alertFigure "styleguide-alert-figure" (Components.Budget.Balance.toBeBudgetedButtonLabel ({ Amount = -182.90m; Currency = "EUR" } : Shared.Domain.Money)) false false ignore [
                                     Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Zu verteilen" ]
                                     Money.view { Money.defaultProps with Amount = -182.90m; Currency = "EUR"; Size = Money.Large; ShowSign = false }
                                     Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Colors.textPrimary}"; prop.text "Ausgleichen ›" ]
                                 ]
-                                Button.alertFigure "styleguide-alert-figure-compact" "Zu verteilen ist im Minus, ausgleichen" true false ignore [
+                                Button.alertFigure "styleguide-alert-figure-compact" (Components.Budget.Balance.toBeBudgetedButtonLabel ({ Amount = -182.90m; Currency = "EUR" } : Shared.Domain.Money)) true false ignore [
                                     Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text "Zu verteilen" ]
                                     Html.span [
                                         prop.className "flex items-center gap-2"
@@ -428,8 +428,59 @@ let private buttonSection =
                                 ]
                             ]
                         ]
+                        note "Ungültig: amountFieldEndClass true färbt die Ziffern und den Rand rot, auch mit Fokus, ohne Schütteln. pillWhen und amountStepWhen mit locked: gesperrt, solange der eigene Aufruf läuft (aria-disabled, gedämpft, ohne Hover); das Feld steht dann ReadOnly."
+                        Html.div [
+                            prop.className "flex items-center gap-2.5 max-w-xs"
+                            prop.children [
+                                Button.pillWhen true "styleguide-pill-locked" "Rest für Drogerie" "Rest" ignore
+                                Html.div [
+                                    prop.className "w-[104px]"
+                                    prop.children [
+                                        Input.text
+                                            { Input.textInputDefaults with
+                                                Value = "50,00"
+                                                Placeholder = "0,00"
+                                                InputMode = Some "decimal"
+                                                AriaLabel = Some "Betrag Drogerie"
+                                                AriaInvalid = true
+                                                ClassName = Some (Input.amountFieldEndClass true) }
+                                    ]
+                                ]
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "grid grid-cols-6 gap-1 max-w-xs"
+                            prop.children [
+                                for label in [ "-50"; "-20"; "-10"; "+10"; "+20"; "+50" ] do
+                                    Button.amountStepWhen true "styleguide-step-locked" label label ignore
+                            ]
+                        ]
                         Feedback.sheetLineWrapping
                             ({ Tone = Feedback.Tone.Ok; Action = "182,90 € aus 3 Kategorien zurückgenommen"; Detail = None; Act = Some { Label = "Rückgängig"; OnClick = ignore } } : Feedback.Message)
+                        note "sheetBlock: eine Rückmeldung aus mehreren Zeilen als eine Live-Region (role status), Zeilen darin ohne eigene (sheetLineInBlock), gescheiterte Zeilen mit sheetFailure, „Erneut senden“ mit sheetAct im Akzent."
+                        Html.div [
+                            prop.className "max-w-sm"
+                            prop.children [
+                                Feedback.sheetBlock "styleguide-sheet-block" [
+                                    Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = "92,00 € aus 1 Kategorie zurückgenommen"; Detail = None; Act = None }
+                                    Html.div [
+                                        prop.className "flex items-center justify-between gap-2"
+                                        prop.children [
+                                            Html.div [
+                                                prop.className "flex min-w-0 flex-col"
+                                                prop.children [ Feedback.sheetFailure "Urlaub: YNAB hat zu viele Anfragen gemeldet (429)" ]
+                                            ]
+                                            Feedback.sheetAct "styleguide-sheet-act" { Label = "Erneut senden"; OnClick = ignore }
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                        note "viewBlock: ein Knopf über die volle Breite auch ab md (Knopf unten im Panel Minus ausgleichen)."
+                        Html.div [
+                            prop.className "max-w-sm"
+                            prop.children [ Button.viewBlock { Button.defaultProps with Text = "142,00 € zurücknehmen"; OnClick = ignore } ]
+                        ]
                         subTitle "Kachel und leiser Textknopf"
                         note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓) oder aktiv (Akzent). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
                         Html.div [
@@ -2599,11 +2650,13 @@ let private DetailDemo () =
             Detail.externalLinkRow "Bestellung bei Amazon" (Some "304-1234567-7654321") "https://www.amazon.de/gp/your-account/order-details?ie=UTF8&orderID=304-1234567-7654321"
             Detail.externalLinkRow "PayPal Activity" None "https://www.paypal.com/activities"
         ]
-        card "components-detail-head" "Detail: Kopf, Betrag mit Prüfstand, Prüf-Knopf" "Payee als Titel mit „<Tag> · <Konto>“, Kopf eines Formulars („Neue Buchung“), Betrag mit „zu prüfen“ oder „geprüft“, „Geprüft“ als Hauptaktion bzw. „Als ungeprüft markieren“ neutral" [
+        card "components-detail-head" "Detail: Kopf, Betrag mit Prüfstand, Prüf-Knopf" "Payee als Titel mit „<Tag> · <Konto>“, Kopf eines Formulars („Neue Buchung“), Kopf eines Panels, das am Handy ein Sheet ist („Minus ausgleichen“), Betrag mit „zu prüfen“ oder „geprüft“, „Geprüft“ als Hauptaktion bzw. „Als ungeprüft markieren“ neutral" [
             Detail.titleHead "REWE Mitte" false "Gestern · Girokonto" (Some ignore)
             Detail.titleHead "ohne Payee" true "10.09.2026 · Girokonto" (Some ignore)
             // Kopf eines Formulars im Panel („Neue Buchung“, ledger-zf6zg): ohne Unterzeile, Schließen mit eigenem Namen.
             Detail.formHead "Neue Buchung" "Formular schließen" false ignore
+            // Kopf eines Panels, das am Handy ein Sheet ist (Minus ausgleichen, budgeting-q8m4z): wie der Kopf von BottomSheet.
+            Detail.sheetHead "Minus ausgleichen" "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen" "Schließen" "styleguide-sheet-head-close" ignore
             Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton
                 (if reviewed then "Als ungeprüft markieren" else "Geprüft")

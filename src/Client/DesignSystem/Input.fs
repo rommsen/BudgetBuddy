@@ -202,9 +202,11 @@ let amountFieldClass (hero: bool) (invalid: bool) : string =
     $"w-full input-amount{heroClass}{invalidClass} tabular-nums"
 
 /// Ein Betrag in einer Reihe schmaler Felder (Sheet „Minus ausgleichen“, budgeting-q8m4z): wie `amountFieldClass`, dazu
-/// rechtsbündig.
+/// rechtsbündig. Ungültig zusätzlich mit rotem Rand, auch mit Fokus (`input-invalid-edge`, Skizze), ohne das Schütteln
+/// von `InputState.Error`: der Fehler kommt hier schon beim Tippen.
 let amountFieldEndClass (invalid: bool) : string =
-    $"{amountFieldClass false invalid} input-amount-end"
+    let edge = if invalid then " input-invalid-edge" else ""
+    $"{amountFieldClass false invalid} input-amount-end{edge}"
 
 // ============================================
 // Textarea

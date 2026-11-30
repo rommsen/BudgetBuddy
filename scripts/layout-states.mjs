@@ -1110,8 +1110,22 @@ export const STATES = [
       const field = balanceField(page, mobile, "Kleidung");
       await field.click();
       await field.fill("2000");
-      await balanceScope(page, mobile).locator('[data-testid="balance-field-error"]').waitFor();
+      const error = balanceScope(page, mobile).locator('[data-testid="balance-field-error"]');
+      await error.waitFor();
       if (mobile) await balanceScope(page, mobile).locator('[data-testid="balance-steps"]').waitFor();
+      // Regression Design-Review budgeting-q8m4z: das Feld über Verfügbar hatte nur rote Ziffern, mit Fokus einen Rand im
+      // Akzent. Der Zustand gilt erst als hergestellt, wenn das Feld mit Fokus den Rand in der Farbe des Fehlertexts hat.
+      const want = await error.evaluate((el) => getComputedStyle(el).color);
+      await field.evaluate((el, want) => new Promise((done, fail) => {
+        const until = performance.now() + 2000;
+        const check = () => {
+          const got = getComputedStyle(el).borderTopColor;
+          if (got === want && document.activeElement === el) done();
+          else if (performance.now() > until) fail(new Error(`Rand des Felds über Verfügbar ${got}, Fehlerfarbe ${want}, Fokus ${document.activeElement === el}`));
+          else requestAnimationFrame(check);
+        };
+        check();
+      }), want);
     },
     primary: (page) => balanceSubmit(page),
     keyboard: {
@@ -1152,6 +1166,14 @@ export const STATES = [
       await balanceField(page, mobile, LONG_CATEGORY).fill("10");
       await balanceSubmit(page).click();
       await page.locator('[data-testid="balance-retry"]:visible').waitFor();
+      // Regression Design-Review budgeting-q8m4z: nur die grüne Kopfzeile war eine Live-Region, die gescheiterten Zeilen
+      // wurden nicht vorgelesen. Der ganze Block ist eine Live-Region, ohne zweite darin (sonst doppelte Ansage).
+      const live = await page.locator('[data-testid="balance-partial"]:visible').evaluate((block) => ({
+        role: block.getAttribute("role"),
+        inner: block.querySelectorAll('[aria-live], [role="status"], [role="alert"]').length,
+      }));
+      if (live.role !== "status" || live.inner !== 0)
+        throw new Error(`Teilfehler-Block: role ${live.role}, ${live.inner} Live-Regionen darin`);
     },
     primary: (page) => balanceSubmit(page),
   },

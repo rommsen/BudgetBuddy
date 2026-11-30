@@ -907,6 +907,17 @@ nav a:focus-visible {
 .input-field.input-invalid {
   color: var(--color-error);
 }
+/* Roter Rand eines abgelehnten Betrags, auch mit Fokus (`Input.amountFieldEndClass`, Sheet „Minus ausgleichen“,
+   budgeting-q8m4z): wie `.select-invalid` ohne Layer, sonst schlüge der Fokusrand im Akzent den Fehler. */
+.input-field.input-invalid-edge,
+.input-field.input-invalid-edge:focus,
+.input-field.input-invalid-edge:focus-visible {
+  border-color: var(--color-error);
+}
+.input-field.input-invalid-edge:focus,
+.input-field.input-invalid-edge:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-error) 30%, transparent);
+}
 /* Ein Wisch nach rechts ohne Kategorie zeigt, wo sie fehlt (`ReviewCard.fieldNeeding`, Skizze `.field.need`). */
 .input-field.input-need {
   border-color: var(--color-attention);

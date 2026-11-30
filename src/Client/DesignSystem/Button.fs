@@ -210,6 +210,11 @@ let view (props: ButtonProps) =
         ]
     ]
 
+/// Ein Knopf über die volle Breite auch ab `md`, wo `FullWidth` zu `w-auto` wird: ein Raster streckt ihn wie in
+/// `Form.submitButtonBlock`. Der Knopf unten im Sheet und im Panel „Minus ausgleichen“ (budgeting-q8m4z, Skizze).
+let viewBlock (props: ButtonProps) =
+    Html.div [ prop.className "grid"; prop.children [ view { props with FullWidth = true } ] ]
+
 // ============================================
 // Convenience Functions
 // ============================================
@@ -525,35 +530,47 @@ let sheetArrowGap () : ReactElement =
     ]
 
 /// Ein Schritt am Handy ("+20"). Hält den Fokus im Feld daneben (ADR 0005 Punkt 2), gewirkt wird
-/// auf dem `click`. Am Handy 48 px, sechs passen in 360 px Breite.
-let amountStep (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+/// auf dem `click`. Am Handy 48 px, sechs passen in 360 px Breite. `locked`: gesperrt, solange der eigene Aufruf läuft
+/// (Sheet „Minus ausgleichen“): `aria-disabled` (kein `disabled`, der Fokus bleibt), gedämpft, ohne Hover, ein Tipp tut
+/// nichts.
+let amountStepWhen (locked: bool) (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+    let lockClass = if locked then "opacity-50 cursor-not-allowed" else "cursor-pointer hover:bg-surface-hover"
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
-        prop.className $"inline-flex items-center justify-center {TouchTargets.sheetMinHeight} min-w-0 rounded-lg border {Borders.default'} bg-surface-elevated font-mono text-sm tabular-nums {Colors.textPrimary} cursor-pointer touch-manipulation hover:bg-surface-hover"
+        if locked then prop.ariaDisabled true
+        prop.className $"inline-flex items-center justify-center {TouchTargets.sheetMinHeight} min-w-0 rounded-lg border {Borders.default'} bg-surface-elevated font-mono text-sm tabular-nums {Colors.textPrimary} touch-manipulation {lockClass}"
         prop.onMouseDown (fun e -> e.preventDefault ())
-        prop.onClick (fun _ -> onClick ())
+        prop.onClick (fun _ -> if not locked then onClick ())
         prop.text text
     ]
+
+let amountStep (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+    amountStepWhen false testId ariaLabel text onClick
 
 /// Eine umrandete runde Pille neben einem Feld (budgeting-q8m4z, Skizze: „Rest“ im Sheet „Minus ausgleichen“): Rand, keine
 /// Fläche, 48 px Trefferfläche am Handy, 44 px ab md. Hält wie `amountStep` den Fokus im Feld daneben, gewirkt wird auf
-/// dem `click`.
-let pill (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+/// dem `click`. `locked`: gesperrt wie `amountStepWhen`.
+let pillWhen (locked: bool) (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
+    let lockClass = if locked then "opacity-50 cursor-not-allowed" else "cursor-pointer hover:bg-surface-hover"
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
-        prop.className $"inline-flex items-center justify-center {TouchTargets.mobileMinHeight} md:min-h-11 min-w-14 rounded-full border {Borders.strong} px-3 {FontSizes.compact} {Colors.textPrimary} cursor-pointer touch-manipulation hover:bg-surface-hover"
+        if locked then prop.ariaDisabled true
+        prop.className $"inline-flex items-center justify-center {TouchTargets.mobileMinHeight} md:min-h-11 min-w-14 rounded-full border {Borders.strong} px-3 {FontSizes.compact} {Colors.textPrimary} touch-manipulation {lockClass}"
         prop.onMouseDown (fun e -> e.preventDefault ())
-        prop.onClick (fun _ -> onClick ())
+        prop.onClick (fun _ -> if not locked then onClick ())
         prop.text text
     ]
 
+let pill (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) = pillWhen false testId ariaLabel text onClick
+
 /// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, Skizze `docs/ux/budget/skizze-ausgleichen/`): Zu verteilen im Minus
 /// im Kopf der Budget-Seite. Rote Kante auf rot getöntem Grund, Inhalt vom Aufrufer, mindestens 48 px hoch; `compact` stapelt
-/// den Inhalt rechtsbündig (Handy), sonst steht er in einer Zeile. Gesperrt ohne Wirkung.
+/// den Inhalt rechtsbündig (Handy), sonst steht er in einer Zeile. Beim Darüberfahren kräftiger getönt wie `Danger`
+/// (`bg-error/20`), gesperrt ohne Wirkung und ohne Hover.
 let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (children: ReactElement list) =
     let layout = if compact then "flex-col items-end justify-center px-2.5 py-1" else "items-center gap-3 px-3 py-1"
     Html.button [
@@ -561,7 +578,7 @@ let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: 
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
         prop.disabled disabled
-        prop.className $"flex {TouchTargets.mobileMinHeight} rounded-lg border {Borders.error} {Backgrounds.errorSubtle} cursor-pointer touch-manipulation disabled:cursor-default {layout}"
+        prop.className $"flex {TouchTargets.mobileMinHeight} rounded-lg border {Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20 transition-colors cursor-pointer touch-manipulation disabled:cursor-default {layout}"
         prop.onClick (fun _ -> onClick ())
         prop.children children
     ]

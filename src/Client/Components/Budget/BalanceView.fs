@@ -52,14 +52,14 @@ let private statusBox (status: BalanceStatus) =
 
 /// Die Schritt-Knöpfe am Handy unter der Zeile mit dem zuletzt fokussierten Feld (wie `assignSteps`). Sie nehmen dem Feld
 /// den Fokus nicht.
-let private steps (dispatch: Msg -> unit) =
+let private steps (locked: bool) (dispatch: Msg -> unit) =
     Html.div [
         prop.custom ("data-testid", "balance-steps")
         prop.className "grid grid-cols-6 gap-1 pb-2"
         prop.children [
             for label, delta in [ "-50", -50m; "-20", -20m; "-10", -10m; "+10", 10m; "+20", 20m; "+50", 50m ] do
                 let spoken = if delta < 0m then $"{int -delta} weniger" else $"{int delta} mehr"
-                Button.amountStep "balance-step" spoken label (fun () -> dispatch (BalanceMsg (Stepped delta)))
+                Button.amountStepWhen locked "balance-step" spoken label (fun () -> dispatch (BalanceMsg (Stepped delta)))
         ]
     ]
 
@@ -71,6 +71,7 @@ let private rowView (sheet: BalanceSheet) (withSteps: bool) (dispatch: Msg -> un
     let text = sheet.Texts |> Map.tryFind row.CategoryId |> Option.defaultValue ""
     let error = fieldError row text
     let errorId = $"balance-error-{row.CategoryId}"
+    let locked = inputsLocked sheet
     React.keyedFragment (
         row.CategoryId,
         [ Html.div [
@@ -112,7 +113,7 @@ let private rowView (sheet: BalanceSheet) (withSteps: bool) (dispatch: Msg -> un
                   ]
                   Html.div [
                       prop.className "shrink-0"
-                      prop.children [ Button.pill "balance-rest" $"Rest für {row.Name}" "Rest" (fun () -> dispatch (BalanceMsg (FillRest row.CategoryId))) ]
+                      prop.children [ Button.pillWhen locked "balance-rest" $"Rest für {row.Name}" "Rest" (fun () -> dispatch (BalanceMsg (FillRest row.CategoryId))) ]
                   ]
                   Html.div [
                       prop.custom ("data-balance-field", "")
@@ -123,6 +124,7 @@ let private rowView (sheet: BalanceSheet) (withSteps: bool) (dispatch: Msg -> un
                                   Id = Some (fieldId row.CategoryId)
                                   Value = text
                                   Placeholder = "0,00"
+                                  ReadOnly = locked
                                   OnChange = fun value -> dispatch (BalanceMsg (TextChanged (row.CategoryId, value)))
                                   InputMode = Some "decimal"
                                   EnterKeyHint = Some "next"
@@ -135,7 +137,7 @@ let private rowView (sheet: BalanceSheet) (withSteps: bool) (dispatch: Msg -> un
                   ]
               ]
           ]
-          if withSteps && sheet.ActiveRow = Some row.CategoryId then steps dispatch ]
+          if withSteps && sheet.ActiveRow = Some row.CategoryId then steps locked dispatch ]
     )
 
 /// Suche, „Zuletzt verwendet“, die Gruppen und der Satz darunter.
@@ -148,7 +150,7 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
             Html.div [
                 prop.className "pb-2"
                 prop.children [
-                    Input.searchField "balance-search" "Suchen" "Suchen" sheet.Search (fun value -> dispatch (BalanceMsg (SearchChanged value)))
+                    Input.searchField "balance-search" "Suchen" Input.searchPlaceholderText sheet.Search (fun value -> dispatch (BalanceMsg (SearchChanged value)))
                 ]
             ]
             if not rows.Recent.IsEmpty then
@@ -168,10 +170,12 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
     ]
 
 /// Das Ergebnis über dem Knopf (R3, kein Toast). Ein unklarer Ausgang steht gelb (Styleguide §7.13: Warnungen gelb am
-/// selben Platz).
-let rec private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
+/// selben Platz). Der Teilfehler ist ein Block, der als Ganzes vorgelesen wird (`Feedback.sheetBlock`): seine Zeilen,
+/// auch die Folgezeile nach „Erneut senden“, tragen keine eigene Live-Region (`inBlock`).
+let rec private resultLine (inBlock: bool) (result: BalanceResult) (dispatch: Msg -> unit) =
     let line tone text act =
-        Feedback.sheetLineWrapping ({ Tone = tone; Action = text; Detail = None; Act = act } : Feedback.Message)
+        let message : Feedback.Message = { Tone = tone; Action = text; Detail = None; Act = act }
+        if inBlock then Feedback.sheetLineInBlock message else Feedback.sheetLineWrapping message
     match result with
     | ResultDone (text, undo) ->
         let act : Feedback.Act option =
@@ -180,36 +184,29 @@ let rec private resultLine (result: BalanceResult) (dispatch: Msg -> unit) =
     | ResultRefused text -> line Feedback.Tone.Error text None
     | ResultUnclear text -> line Feedback.Tone.Warning text None
     | ResultPartial (head, failures, retry, followUp) ->
-        Html.div [
-            prop.custom ("data-testid", "balance-partial")
-            prop.className "flex flex-col gap-0.5"
-            prop.children [
-                line Feedback.Tone.Ok head None
-                Html.div [
-                    prop.className "flex items-center justify-between gap-2"
-                    prop.children [
-                        Html.div [
-                            prop.className "flex min-w-0 flex-col"
-                            prop.children [
-                                for name, reason in failures do
-                                    Html.span [ prop.className $"{FontSizes.compact} {Colors.error}"; prop.text $"{name}: {reason}" ]
-                            ]
-                        ]
-                        match retry with
-                        | Some _ -> Button.quietAccentText "balance-retry" "Erneut senden" (fun () -> dispatch (BalanceMsg RetryFailedLines))
-                        | None -> ()
+        Feedback.sheetBlock "balance-partial" [
+            Feedback.sheetLineInBlock { Tone = Feedback.Tone.Ok; Action = head; Detail = None; Act = None }
+            Html.div [
+                prop.className "flex items-center justify-between gap-2"
+                prop.children [
+                    Html.div [
+                        prop.className "flex min-w-0 flex-col"
+                        prop.children [ for name, reason in failures do Feedback.sheetFailure $"{name}: {reason}" ]
                     ]
+                    match retry with
+                    | Some _ -> Feedback.sheetAct "balance-retry" { Label = "Erneut senden"; OnClick = fun () -> dispatch (BalanceMsg RetryFailedLines) }
+                    | None -> ()
                 ]
-                match followUp with
-                | Some note -> resultLine note dispatch
-                | None -> ()
             ]
+            match followUp with
+            | Some note -> resultLine true note dispatch
+            | None -> ()
         ]
 
 let private resultView (sheet: BalanceSheet) (dispatch: Msg -> unit) =
     match result sheet with
     | None -> Html.none
-    | Some shown -> resultLine shown dispatch
+    | Some shown -> resultLine false shown dispatch
 
 /// Ergebnis, Hinweis und Knopf unten, fest über dem Rand.
 let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> unit) =
@@ -225,16 +222,14 @@ let private footer (month: BudgetMonth) (sheet: BalanceSheet) (dispatch: Msg -> 
             Html.div [
                 prop.custom ("data-testid", "balance-submit")
                 prop.children [
-                    Button.view
+                    // Auch im Panel über die volle Breite wie die Skizze.
+                    Button.viewBlock
                         { Button.defaultProps with
                             Text = button.Label
                             Variant = (if button.Finish then Button.Secondary else Button.Primary)
-                            FullWidth = true
                             IsDisabled = not button.Enabled
-                            IsBusy = sheet.Call <> BalanceIdle
+                            IsBusy = inputsLocked sheet
                             KeepsFocus = true
-                            // Auch im Panel über die volle Breite wie die Skizze (`FullWidth` gilt sonst nur am Handy).
-                            ClassName = Some "md:w-full!"
                             OnClick = fun () -> dispatch (BalanceMsg Submit) }
                 ]
             ]
@@ -290,24 +285,8 @@ let balancePanel (model: Model) (dispatch: Msg -> unit) =
         | Some sheet, Success month ->
           PinnedPanel [
             Html.div [
-                prop.className "flex items-start gap-2 p-4 pb-2 shrink-0"
-                prop.children [
-                    Html.div [
-                        prop.className "flex flex-col gap-1 flex-1 min-w-0"
-                        prop.children [
-                            Html.h2 [ prop.className $"{FontSizes.emphasis} {FontWeights.semibold} {Colors.textPrimary}"; prop.text Title ]
-                            Html.p [ prop.className $"{FontSizes.compact} {Colors.textSecondary}"; prop.text Subtitle ]
-                        ]
-                    ]
-                    Button.view
-                        { Button.defaultProps with
-                            Variant = Button.Ghost
-                            Size = Button.Small
-                            Icon = Some (Icons.x Icons.SM Icons.Default)
-                            AriaLabel = Some "Schließen"
-                            Title = Some "Schließen"
-                            OnClick = fun () -> dispatch (BalanceMsg Close) }
-                ]
+                prop.className "shrink-0"
+                prop.children [ Detail.sheetHead Title Subtitle "Schließen" "balance-close" (fun () -> dispatch (BalanceMsg Close)) ]
             ]
             Html.div [ prop.className "px-4 pb-2 shrink-0"; prop.children [ statusBox (status month sheet) ] ]
             Html.div [

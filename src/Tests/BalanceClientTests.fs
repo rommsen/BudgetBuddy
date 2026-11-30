@@ -122,6 +122,12 @@ let private submitTests =
             Expect.equal (button [ food, "-5" ]).Enabled false "mit Minus"
             Expect.equal (button [ restaurant, "92"; drugstore, "20" ]) { Label = "112,00 € zurücknehmen"; Enabled = true; Finish = false } "aktiv"
         }
+        // Design-Review budgeting-q8m4z: der Knopf im Kopf hieß fest „Zu verteilen ist im Minus, ausgleichen“, der Betrag
+        // fehlte im Namen.
+        test "Der Knopf Zu verteilen im Kopf nennt im Namen den Betrag" {
+            Expect.equal (toBeBudgetedButtonLabel (eur -182.90m)) "Zu verteilen -182,90 €, ausgleichen" "dreistellig"
+            Expect.equal (toBeBudgetedButtonLabel (eur -12345.67m)) "Zu verteilen -12.345,67 €, ausgleichen" "fünfstellig"
+        }
         test "Der Fehler am Feld nennt das Verfügbar" {
             Expect.equal (fieldError (rowOf drugstore) "50") (Some "Höchstens 48,10 €") "über Verfügbar"
             Expect.equal (fieldError (rowOf drugstore) "48,10") None "genau Verfügbar"
@@ -434,6 +440,17 @@ let private walkBalance (way: BalanceWay) (depth: int) : int =
                         after, effects, { walk' with Pending = walk'.Pending |> List.filter (fun (c, _) -> c <> call); Done = Some call }
                     | None -> after, effects, walk'
             ignore effects
+            // Design-Review budgeting-q8m4z: während eines Aufrufs verwarf `update` jede Eingabe still, die Felder sahen
+            // aber bedienbar aus. Gesperrt (Felder `ReadOnly`, „Rest“ und Schritte gedämpft) genau dann, wenn ein Aufruf
+            // dieses geöffneten Sheets offen ist; das Orakel ist der eigene Merker der Aufzählung.
+            match after with
+            | Some opened ->
+                let running = walk'.Pending |> List.exists (fun (_, o) -> o = walk'.Opened)
+                Expect.equal (inputsLocked opened) running $"Eingaben gesperrt genau während des eigenen Aufrufs: {shown}"
+                if running then
+                    let typed, _ = update (ctxAt walk'.Next) (TextChanged (restaurant.Id, "1")) after
+                    Expect.equal typed after $"gesperrt verwirft update die Eingabe: {shown}"
+            | None -> ()
             if left > 1 && visited.Add((after, walk')) then go (left - 1) path' after walk'
     go depth [] way.Base { Next = 2; Pending = []; Opened = 1; Started = 0; Done = None }
     starts
