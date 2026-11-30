@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-11-30 12:12 -- Modeling / Captured: budgeting-q8m4z - "Minus in „Zu verteilen“ ausgleichen: Eintrag ganz oben in „Zu tun“ der Übersicht, Tippen aufs Minus öffnet eine Liste aller Kategorien mit Guthaben, Beträge aus mehreren Kategorien auf einmal zurücknehmen"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Negatives Zu verteilen erscheint ganz oben in Zu tun der Übersicht; Tippen aufs Minus öffnet eine Liste aller Kategorien mit Guthaben, aus denen mehrere Beträge auf einmal zurückgenommen werden. Braucht vor dem Verfeinern eine Skizze.
+
+---
+
 ## 2026-11-22 22:21 -- Modeling / Refined: banking-import-r28hx - Alle Konten per FinTS selbst abrufen
 
 **Type:** Modeling / Refine
