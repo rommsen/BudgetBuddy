@@ -13,7 +13,7 @@ Zuletzt aktualisiert: 2026-11-30, nach Work- und Review-Lauf zu budgeting-q8m4z.
   3e091f9a..98a1c532, darunter: Antwort eines geschlossenen Laufs landete beim nächsten, unklarer Ausgang hieß „Nicht
   zurückgenommen“, fehlende Handler-Tests (Sperre je Monat, Id in anderem Monat), rote Feldkante. Entschieden (Roman):
   Erfolgszeile nach DS-Regel (nur ✓ grün). Neues Ticket design-system-r7kfe (Input.Error ohne roten Feldrand). Gate auf
-  98a1c532: VERIFY: PASS (dotnet 5699, node 360). Nicht gepusht, nicht deployt. Offen für Roman: [human-eye] am Galaxy
+  98a1c532: VERIFY: PASS (dotnet 5699, node 360). **Deployt** auf Romans Anweisung (2026-11-30, 67087aa2). Offen für Roman: [human-eye] am Galaxy
   S25 Ultra (Feldwechsel ohne Schließen der Tastatur, Zifferntastatur ohne Minus); die ING-Kette (banking-import-xhvs8,
   pg8ba, qtta4 bereit) wartet auf einen eigenen Lauf.
 
