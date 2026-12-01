@@ -25,13 +25,17 @@ let private need (goal: decimal) (rhythm: TargetRhythm) : Target =
 
 /// Fehlbetrag mit Zugewiesen, Übertrag und Aktivität im gelesenen Monat `month`, ohne Ausgaben in der laufenden
 /// Periode: jeder frühere Monat, den die Rechnung braucht, hat Aktivität 0.
-let private compute (target: Target) (month: string) (assigned: decimal) (carryover: decimal) (activity: decimal) =
+let private computeMoved (target: Target) (month: string) (assigned: decimal) (movedAway: decimal) (carryover: decimal) (activity: decimal) =
     let quiet = periodMonthsOf target month |> List.map (fun m -> m, eur 0m) |> Map.ofList
-    underfunded target month (eur assigned) (eur carryover) (eur activity) quiet
+    underfunded target month (eur assigned) (eur movedAway) (eur carryover) (eur activity) quiet
+
+/// Wie `computeMoved`, ohne Weggeschobenes.
+let private compute (target: Target) (month: string) (assigned: decimal) (carryover: decimal) (activity: decimal) =
+    computeMoved target month assigned 0m carryover activity
 
 /// Fehlbetrag mit der Aktivität früherer Monate `earlier` ("YYYY-MM-01", Betrag).
 let private computeWith (target: Target) (month: string) (assigned: decimal) (carryover: decimal) (activity: decimal) (earlier: (string * decimal) list) =
-    underfunded target month (eur assigned) (eur carryover) (eur activity) (earlier |> List.map (fun (m, a) -> m, eur a) |> Map.ofList)
+    underfunded target month (eur assigned) (eur 0m) (eur carryover) (eur activity) (earlier |> List.map (fun (m, a) -> m, eur a) |> Map.ofList)
 
 let private computed (amount: decimal) = Computed (eur amount)
 
@@ -329,6 +333,29 @@ let private ruleTests =
                 Expect.equal (compute target november 0m 600m 0m) (computed 0m) "nicht negativ"
         ]
 
+        // budgeting-pb4wf (ADR 0084 Punkt 7, Nachtrag 2026-12-01): Weggeschobenes zählt bei Monatlich und Wöchentlich
+        // zum Zugewiesen, nicht unter 0. Die übrigen Arten rechnen unverändert.
+        testList "Weggeschoben" [
+            testCase "Monatlich: Betrag − (Zugewiesen + Weggeschoben)" <| fun () ->
+                Expect.equal (computeMoved (need 60m (Months 1)) november -606.75m 606.75m 0m 0m) (computed 60m) "60 − 0"
+
+            testCase "Monatlich: Weggeschoben unter 0 (hereingeschoben) zählt nicht" <| fun () ->
+                Expect.equal (computeMoved (need 60m (Months 1)) november 50m -50m 0m 0m) (computed 10m) "60 − 50"
+
+            testCase "Wöchentlich: Anzahl Wochentag × Betrag − (Zugewiesen + Weggeschoben)" <| fun () ->
+                let target = { need 10m (Weeks 1) with Day = Some 1 }
+                Expect.equal (computeMoved target november -20m 30m 0m 0m) (computed 40m) "5 × 10 − 10"
+                Expect.equal (computeMoved target november -20m 100m 0m 0m) (computed 0m) "nicht unter 0"
+
+            testCase "Mit Fälligkeit, Auffüllen bis und Zielstand ändert Weggeschoben nichts" <| fun () ->
+                let due = { need 120m (Years 1) with Date = Some "2027-01-15" }
+                let refill = { need 100m (Months 1) with NeedsWholeAmount = Some false }
+                let balance = { need 500m NoRhythm with Kind = TargetBalance }
+                // Übertrag 60, Zugewiesen 10: (120 − 60) / 3 − 10 = 10, 100 − 70 = 30, 500 − 70 = 430.
+                for name, target, expected in [ "Mit Fälligkeit", due, 10m; "Auffüllen bis", refill, 30m; "Zielstand", balance, 430m ] do
+                    Expect.equal (computeMoved target november 10m 100m 60m 0m) (computed expected) name
+        ]
+
         testList "Nicht gerechnet" [
             for name, target in
                 [ "DEBT", { need 100m (Months 1) with Kind = Debt }
@@ -385,7 +412,7 @@ let private rowIn (month: BudgetMonth) : BudgetCategory =
 
 /// BBs Faltung mit offener Rückschreibung: Soll `soll`, bestätigt `confirmed` (Euro).
 let private openAt (id: Guid) (soll: decimal) (confirmed: decimal) : Map<Guid, AssignmentState> option =
-    Some (Map.ofList [ id, { Assigned = toMilliunits (eur soll); Confirmed = toMilliunits (eur confirmed); Open = Some (Guid.NewGuid()) } ])
+    Some (Map.ofList [ id, { unassigned with Assigned = toMilliunits (eur soll); Confirmed = toMilliunits (eur confirmed); Open = Some (Guid.NewGuid()) } ])
 
 let private noActivity : Map<Guid, Map<string, Money>> option = Some Map.empty
 

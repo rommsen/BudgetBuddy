@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 10:24 -- Task verified and completed: budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
+
+**Type:** Work / Task completion
+**Task:** budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
+**Summary:** Weggeschobenes erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht mehr
+**Duration:** 27m
+**Verification:** PASS (iteration 1)
+**Files changed:** 8
+**Tests added:** 17
+**ADRs written:** none
+
+---
+
 ## 2026-12-01 10:05 -- Batch started: [budgeting-pb4wf]
 
 **Type:** Work / Batch start

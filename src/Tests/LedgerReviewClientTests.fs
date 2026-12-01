@@ -329,6 +329,8 @@ let pureTests =
 let private dupD = held 1
 let private cardA = entryOf 2
 let private cardB = withoutCategory (entryOf 3)
+/// Karte B im laufenden Monat: Verfügbares der Kategorie verschiebt sich nur dann (`shiftAvailable`).
+let private cardBThisMonth = { cardB with Date = DateTime.Today }
 let private cardC = entryOf 4
 let private queue = [ dupD; cardA; cardB; cardC ]
 let private ids = queue |> List.map idOf
@@ -686,7 +688,9 @@ let caseTests =
 
         // ledger-mf2bg: die Bestätigung steht am Feld, nicht mehr im Toast.
         testCase "die Kategorie auf der Karte meldet Name und Verfügbares" <| fun () ->
-            let model = reviewing [ cardB ]
+            // Verfügbares verschiebt sich nur für eine Buchung im laufenden Monat (`shiftAvailable`). Mit festem
+            // November-Datum wurde der Test am 1. Dezember 2026 rot, deshalb liegt die Karte im heutigen Monat.
+            let model = reviewing [ cardBThisMonth ]
             let msgs = categorySet (idOf cardB)
             let started = step msgs.Head model
             let after, _, external = run msgs.[1] started
@@ -1229,7 +1233,8 @@ let fieldNoteTests =
             Expect.equal reviewTransferNoteText "Gegenbuchung angelegt" "Übertrag"
 
         testCase "Kategorie auf der Karte: Feld leuchtet, Name und Verfügbares am Feld mit Rückgängig, kein Toast" <| fun () ->
-            let after, _, external = reviewing [ cardB ] |> picked (changed None) (Some (YnabCategoryId food))
+            // Im laufenden Monat, sonst verschiebt sich Verfügbares nicht (siehe `cardBThisMonth`).
+            let after, _, external = reviewing [ cardBThisMonth ] |> picked (changed None) (Some (YnabCategoryId food))
             Expect.equal external NoOp "kein Toast"
             let note = (fieldNoteOf after).Value
             Expect.equal note.EntryId (idOf cardB) "Buchung"

@@ -854,6 +854,29 @@ let private readTests =
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (List.ofSeq f.Attempts) [ a, 125000L ] "Soll plus BBs Fehlbetrag"
 
+        // budgeting-pb4wf: Vorschau und Anwenden falten aus der Datenbank gleich, sonst endete Anwenden mit
+        // "Stand hat sich geändert". Weggeschobenes zählt bei Monatlich nicht in den Fehlbetrag.
+        testCase "Targets anwenden nach einer Verschiebung aus Beate plant 60 € und schreibt −546,75 €" <| fun () ->
+            let beate, other = Guid.NewGuid(), Guid.NewGuid()
+            let f = FakeYnab([ beate, "Beate", 0L; other, "Andere", 0L ])
+            let month = freshMonth ()
+            f.Goals[beate] <- monthlyGoal 60000L
+            moveOk f month beate other 606750L |> ignore
+            Expect.equal f.Assigned[beate] -606750L "Verschiebung geschrieben"
+            f.Attempts.Clear()
+            let shownPreview =
+                match preview f.Port now month |> run with
+                | Ok p -> p
+                | other -> failtest $"Vorschau erwartet: {other}"
+            Expect.equal
+                (shownPreview.Lines |> List.map (fun l -> l.CategoryId, l.OldAssigned, l.Underfunded, l.NewAssigned))
+                [ beate, eur -606750L, eur 60000L, eur -546750L ]
+                "60 €, nicht 666,75 €"
+            match apply f.Port now month shownPreview |> run with
+            | Ok (Applied _) -> ()
+            | other -> failtest $"Applied erwartet: {other}"
+            Expect.equal (List.ofSeq f.Attempts) [ beate, -546750L ] "Soll plus 60 €"
+
         testCase "Lesen, dessen Anhängen in der Datenbank scheitert, liefert den Monat und loggt den Fehler" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor

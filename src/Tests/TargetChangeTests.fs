@@ -126,12 +126,12 @@ let private weekdayTests =
                   BudgetEvent.TargetSet { Rule = weekly (Some day); EffectiveFrom = "2026-11" } ]
             let underfundedWith (day: int) =
                 match ruleAt "2026-11" (setOn day) with
-                | Some rule -> Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) Map.empty
+                | Some rule -> Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty
                 | None -> failtest "Regel erwartet"
             Expect.equal (underfundedWith 2) (Domain.Computed (eur 100m)) "vier Dienstage zu 25 €"
             Expect.equal (underfundedWith 0) (Domain.Computed (eur 125m)) "fünf Sonntage zu 25 €"
             match ruleAt "2026-11" (setOn 1 |> List.take 1) with
-            | Some rule -> Expect.equal (Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) Map.empty) (Domain.NotComputed "NEED wöchentlich ohne Wochentag") "ohne Tag"
+            | Some rule -> Expect.equal (Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty) (Domain.NotComputed "NEED wöchentlich ohne Wochentag") "ohne Tag"
             | None -> failtest "Regel erwartet"
         }
     ]
