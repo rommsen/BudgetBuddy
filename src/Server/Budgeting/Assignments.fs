@@ -1,6 +1,6 @@
 /// BB führt das Zugewiesen je (Monat, Kategorie) (ADR 0084, Nachtrag zur Verfeinerung von qm5x9 und dgrp7,
-/// budgeting-dgrp7): die Faltung des Monats-Streams zu Soll, bestätigtem Stand und offener Rückschreibung, die
-/// Übernahme aus YNAB, die Echo-Regel und die Planung von "erneut senden". Rein, ohne I/O; Uhr, YNAB-Stand und
+/// budgeting-dgrp7): die Faltung des Monats-Streams zu Soll, bestätigtem Stand, offener Rückschreibung und
+/// Weggeschoben (budgeting-pb4wf), die Übernahme aus YNAB, die Echo-Regel und die Planung von "erneut senden". Rein, ohne I/O; Uhr, YNAB-Stand und
 /// Ereignisse kommen als Parameter.
 module Server.Budgeting.Assignments
 
@@ -10,13 +10,13 @@ open Shared.Budgeting
 open Server.Budgeting.Domain
 open Budgeting.Events
 
-/// Die Faltung eines Monats: je Kategorie Soll, bestätigter Stand und offene Rückschreibung. Ohne Übernahme im
+/// Die Faltung eines Monats: je Kategorie Soll, bestätigter Stand, offene Rückschreibung und Weggeschoben. Ohne Übernahme im
 /// Stream ist alles Historie und `Categories` leer.
 type MonthFold = {
     Categories: Map<Guid, AssignmentState>
 }
 
-/// Der Stand einer Kategorie; ohne Eintrag Soll und bestätigter Stand 0 (`unassigned`).
+/// Der Stand einer Kategorie; ohne Eintrag Soll, bestätigter Stand und Weggeschoben 0 (`unassigned`).
 let stateOf (fold: MonthFold) (categoryId: Guid) : AssignmentState =
     fold.Categories |> Map.tryFind categoryId |> Option.defaultValue unassigned
 
@@ -55,8 +55,8 @@ let private applyEvent (categories: Map<Guid, AssignmentState>) (eventId: Guid, 
             |> List.fold
                 (fun acc l -> acc |> update l.CategoryId (fun s -> { s with Assigned = l.Assigned; Open = Some eventId }))
                 categories
-        // Weggeschoben (budgeting-pb4wf): nur eine Verschiebung zwischen zwei Kategorien zählt, Abgeben an Zu
-        // verteilen ist eine Zuweisung.
+        // Weggeschoben (budgeting-pb4wf): `MoneyMoved` ist immer eine Verschiebung zwischen zwei Kategorien
+        // (`moveOriginOf`). Abgeben an Zu verteilen ist eine Zuweisung und zählt nicht.
         match event with
         | BudgetEvent.MoneyMoved m ->
             decided
