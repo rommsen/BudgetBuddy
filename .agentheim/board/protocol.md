@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 08:37 -- Modeling / Captured: budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Bei Monatlich und Wöchentlich erhöht Geld, das aus der Kategorie in eine andere verschoben wird, den Fehlbetrag nicht mehr (Beate: fehlt 60 statt 666,75). Bewusste Abweichung von YNAB, Entscheidung Roman.
+
+---
+
 ## 2026-11-30 15:11 -- Review-Lauf: budgeting-q8m4z
 
 **Type:** Review / Review-Lauf
