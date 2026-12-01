@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-05
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn]
+related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf]
 related_adrs: [0012, 0013, 0065, 0072, 0074, 0079, 0080, 0082, 0083, 0090]
 related_research: []
 ---
@@ -492,3 +492,26 @@ Erfolg und Fehlschlag des Goal-Schreibens sind Ereignisse im Target-Stream (`Tar
 
 ## Nachtrag 2026-11-20 (ADR 0101, budgeting-m5pqn)
 Zum Grundsatz und zum Nachtrag budgeting-dgrp7 (Punkt 3, Lesen): Das Lesen beobachtet nicht mehr und ruft YNAB nicht. Verfügbar und Zu verteilen sind BBs abgeleitete Werte (ADR 0101 Punkt 4), der Satz „Verfügbar und Zu verteilen bleiben YNABs Werte“ gilt nicht mehr. Beobachten und Echo-Regel (Punkt 3) laufen beim Nachziehen (ADR 0101 Punkt 6).
+
+## Nachtrag 2026-12-01 (Roman, budgeting-pb4wf): Weggeschobenes erhöht den Fehlbetrag nicht
+Zu Punkt 7, Tabelle: Bei NEED monatlich, MF und NEED wöchentlich zählt zum Zugewiesen das netto Weggeschobene des
+Monats. Die Zeilen lauten jetzt „Betrag − (Zugewiesen + Weggeschoben)“ und „Anzahl des Wochentags im Monat × Betrag
+− (Zugewiesen + Weggeschoben)“. Weggeschoben sind die Beträge aus `MoneyMoved` mit der Kategorie als Quelle minus
+die mit ihr als Ziel im Monats-Stream, nicht unter 0.
+
+Grund: Roman liest ein monatliches Target als „jeden Monat so viel dazu“. Geld, das er in eine andere Kategorie
+verschiebt, ist verwendet wie eine Ausgabe, und eine Ausgabe erhöht den Fehlbetrag auch nicht. Mit YNABs Formel
+legte Targets anwenden das verschobene Geld aus Zu verteilen zurück und machte die Verschiebung rückgängig.
+
+- BB weicht hier bewusst von YNAB ab. YNAB zeigt für dieselbe Kategorie den höheren Fehlbetrag. Die
+  Parallelrechnung (Punkt 7, entfallen mit budgeting-hbhzf) wird dafür nicht wieder aufgenommen.
+- Abgeben an Zu verteilen (`AssignmentChangedInBb`) zählt weiter wie heute: zurückgegebenes Geld war zugewiesen und
+  ist es nicht mehr.
+- Nur Verschiebungen in BB zählen. Eine Verschiebung in YNAB sind zwei Beobachtungen ohne Herkunft, alles vor der
+  Übernahme eines Monats steckt in YNABs Zugewiesen.
+- Weggeschoben wird mit dem Soll gefaltet (`AssignmentState.MovedAway`, `ConfirmedMovedAway`) und folgt dessen
+  Lebenslauf: Zurückziehen und Ersetzen in YNAB nehmen eine offene Verschiebung heraus, eine bestätigte bleibt auch
+  nach einer späteren Beobachtung der Kategorie.
+- Mit Fälligkeit, Auffüllen bis und Zielstand bleiben unverändert. Auffüllen bis und Zielstand messen einen
+  Bestand, den Wegschieben wirklich senkt. Für Mit Fälligkeit ist nichts entschieden.
+- `TargetsApplied` hält seinen Fehlbetrag je Zeile weiter fest. Ältere Ereignisse werden nicht umgerechnet.

@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 08:54 -- Modeling / Refined: budgeting-pb4wf - Fehlbetrag ohne Weggeschobenes
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Mit tactical-modeler verfeinert: Weggeschoben lebt in der Monatsfaltung (MovedAway, ConfirmedMovedAway) und folgt dem Lebenslauf des Solls bei Rückschreibung, Zurückziehen, Beobachtung und Übernahme. underfunded bekommt movedAway, nur Monatlich und Wöchentlich. Kriterien für Faltung, Formel und Vorschau plus Anwenden ergänzt.
+**ADRs written:** Nachtrag 2026-12-01 zu 0084
+
+---
+
 ## 2026-12-01 08:41 -- Modeling / Captured: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
 
 **Type:** Modeling / Capture
