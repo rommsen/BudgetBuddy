@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 10:33 -- Review-Lauf: budgeting-pb4wf
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-pb4wf (3d5a7004)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 5, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 25886420, 59230eed, 1facedcc
+**Behoben:** fehlender Test Zurückziehen nach geschriebener Verschiebung (Gegenprobe MovedAway = 0L rot), 50-€-Fall prüft MovedAway, drei Kommentare der Faltung, cardBThisMonth je Test frisch
+**Kann-Sammlung:** budgeting: Beträge von underfunded als Record, Test für Rückschreibung einer nicht mehr offenen Verschiebung; ledger: Uhr in State.fs update injizieren
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 5716 grün, node 360 grün)
+**Bestandsreview:** 22 erledigte budgeting-Tasks seit dem letzten Bestandsreview, /architecture-review budgeting vorgeschlagen
+
+---
+
 ## 2026-12-01 10:24 -- Work session ended
 
 **Type:** Work / Session end
