@@ -1,7 +1,7 @@
 ---
 id: budgeting-pb4wf
 title: "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-01
