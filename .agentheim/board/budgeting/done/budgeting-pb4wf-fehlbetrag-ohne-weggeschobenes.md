@@ -1,11 +1,11 @@
 ---
 id: budgeting-pb4wf
 title: "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-01
-completed:
+completed: 2026-12-01
 depends_on: []
 blocks: []
 tags: [targets, fehlbetrag, verschieben]
@@ -141,3 +141,16 @@ ADR 0084 Punkt 7.
 - **Nach dem Deploy prüft der Conductor mit Roman** im Tab Historie von Beate, ob die 606,75 € als Verschieben mit
   Kürzel „BB“ stehen. Steht dort „YNAB“ (Verschiebung direkt in YNAB), wirkt der Fix für genau diesen Fall nicht.
   Das ist dann die Regel „nur BB-Verschiebungen zählen“, kein Fehler.
+
+## Outcome
+
+Weggeschobenes erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht mehr (ADR 0084 Punkt 7, Nachtrag 2026-12-01).
+
+- `AssignmentState` hat `MovedAway` (Soll-Seite, netto, mit Vorzeichen) und `ConfirmedMovedAway`; `unassigned` setzt beide auf 0 (`src/Server/Budgeting/Domain.fs`).
+- Die Faltung (`Assignments.applyEvent`, `src/Server/Budgeting/Assignments.fs`): Übernahme 0, `MoneyMoved` Quelle plus, Ziel minus Betrag; geschrieben bestätigt den Wert, zurückgezogen fällt er auf den bestätigten; eine Beobachtung in YNAB setzt `MovedAway` auf `ConfirmedMovedAway` und baut den Record jetzt über `update`, damit der bestätigte Wert erhalten bleibt.
+- `Domain.underfunded` hat den Parameter `movedAway` nach `assigned`; Monatlich und Wöchentlich rechnen mit `Zugewiesen + max 0 movedAway`, die übrigen Arten unverändert. `toBudgetCategory` gibt das Weggeschoben der Faltung hinein, ohne Faltung 0. Keine Signatur von `toBudgetMonthWith` geändert, kein Feld in `src/Shared`.
+- Tests: Regressionstest Beate (vor dem Fix rot, 666,75 € statt 60 €) und Vorschau in `src/Tests/BudgetAssignmentsTests.fs` (Liste „Weggeschoben (pb4wf)“, dazu 0 bei 666,75 € weg, Rückgängig netto 0, 50 € herein, Abgeben an Zu verteilen, fünf Faltungsfälle); Formel je Art in `src/Tests/UnderfundedTests.fs` (Liste „Weggeschoben“); Handler-Test Vorschau plus Anwenden endet mit `Applied` und schreibt −546,75 € in `src/Tests/BudgetLeadTests.fs`. Der bestehende Test „Verschieben wirkt je Seite“ erwartet jetzt auch `MovedAway`.
+- Nebenbei, ohne Bezug zur Task: zwei Tests in `src/Tests/LedgerReviewClientTests.fs` („die Kategorie auf der Karte meldet Name und Verfügbares“, „Kategorie auf der Karte: Feld leuchtet …“) waren seit dem 1. Dezember rot, auch auf dem Build von `main` vom 30.11. Ursache: die Karte trug ein festes Novemberdatum, `shiftAvailable` verschiebt Verfügbares nur im laufenden Monat. Die beiden Tests nehmen jetzt `cardBThisMonth` mit `DateTime.Today`. Reiner Testfix, nötig für das Gate.
+- README-Delta: `npm run check:readme-delta` Exit 0, kein `--keep`. Liste „ganz nachlesen“: keine Einträge. **Offene Rückschreibung** (zurückgezogen fällt das Soll auf den bestätigten Stand) passt, der neue Eintrag **Weggeschoben** nennt, dass Weggeschoben dem folgt.
+- Gate: `./verify.sh` endet mit `VERIFY: PASS` (dotnet 5715 grün, node 360 grün).
+- Zeile für „Kann-Sammlung budgeting“: weitere Client-Tests mit festem Datum gegen `DateTime.Today` prüfen (dieselbe Falle wie in `LedgerReviewClientTests`), etwa eine geteilte Uhr für die Client-Logik.

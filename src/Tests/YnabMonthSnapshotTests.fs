@@ -32,7 +32,7 @@ let private category (id: Guid) (name: string) (assigned: decimal) (activity: de
 /// Die Faltung, in der das Soll gleich YNABs Zugewiesen ist und nichts offen.
 let private agreeing (snapshot: YnabMonth) : Map<Guid, AssignmentState> =
     snapshot.Categories
-    |> List.map (fun c -> c.Id, { Assigned = toMilliunits c.Assigned; Confirmed = toMilliunits c.Assigned; Open = None })
+    |> List.map (fun c -> c.Id, { unassigned with Assigned = toMilliunits c.Assigned; Confirmed = toMilliunits c.Assigned })
     |> Map.ofList
 
 let private withSoll (id: Guid) (milliunits: int64) (fold: Map<Guid, AssignmentState>) =

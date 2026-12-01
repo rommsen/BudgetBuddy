@@ -52,7 +52,7 @@ let private withIds (events: BudgetEvent list) : (Guid * BudgetEvent) list =
     events |> List.map (fun e -> Guid.NewGuid(), e)
 
 let private state (soll: int64) (confirmed: int64) (openId: Guid option) : AssignmentState =
-    { Assigned = soll; Confirmed = confirmed; Open = openId }
+    { unassigned with Assigned = soll; Confirmed = confirmed; Open = openId }
 
 let private typesOf (events: BudgetEvent list) = events |> List.map eventTypeName
 
@@ -147,8 +147,9 @@ let private foldTests =
                       Amount = 5000L }
             let moveId = Guid.NewGuid()
             let fold = foldMonth [ start; moveId, move ]
-            Expect.equal (stateOf fold c) (state 5000L 10000L (Some moveId)) "Quelle"
-            Expect.equal (stateOf fold d) (state 5000L 0L (Some moveId)) "Ziel"
+            // Weggeschoben (budgeting-pb4wf): die Quelle plus Betrag, das Ziel minus Betrag, bestätigt noch 0.
+            Expect.equal (stateOf fold c) { state 5000L 10000L (Some moveId) with MovedAway = 5000L } "Quelle"
+            Expect.equal (stateOf fold d) { state 5000L 0L (Some moveId) with MovedAway = -5000L } "Ziel"
             let applyId = Guid.NewGuid()
             let applied =
                 BudgetEvent.TargetsApplied
@@ -384,6 +385,119 @@ let private monthTests =
         }
     ]
 
+// ============================================
+// Weggeschoben (budgeting-pb4wf, ADR 0084 Punkt 7, Nachtrag 2026-12-01)
+// ============================================
+
+let private move (source: Guid) (sourceBefore: int64) (destination: Guid) (destinationBefore: int64) (amount: int64) : BudgetEvent =
+    BudgetEvent.MoneyMoved
+        { Month = monthId
+          From = { LineId = Guid.NewGuid(); CategoryId = source; CategoryName = "Beate"; PreviousAssigned = sourceBefore; Assigned = sourceBefore - amount }
+          To = { LineId = Guid.NewGuid(); CategoryId = destination; CategoryName = "Andere"; PreviousAssigned = destinationBefore; Assigned = destinationBefore + amount }
+          Amount = amount }
+
+let private monthly60 : Target =
+    { Goal = { Amount = 60m; Currency = "EUR" }; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None }
+
+let private movedAwayTests =
+    let beate, other = Guid.NewGuid(), Guid.NewGuid()
+    let start = Guid.Empty, takeover [ beate, 0L; other, 0L ]
+    let monthOf (fold: MonthFold) =
+        toBudgetMonthWith (Some fold.Categories) (Some Map.empty) (Map.ofList [ beate, monthly60 ]) Set.empty (raw [ beate, 0L; other, 0L ])
+    let rowOf (month: BudgetMonth) (id: Guid) =
+        month.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun x -> x.Id = id)
+    testList "Weggeschoben (pb4wf)" [
+        // Regressionstest budgeting-pb4wf: 606,75 € aus Beate (Target 60 €/Monat) verschoben ergab "fehlt 666,75 €",
+        // weil Monatlich Target − Zugewiesen rechnete. Weggeschobenes zählt nicht in den Fehlbetrag.
+        test "Beate: 606,75 € weggeschoben, Zugewiesen −606,75 €, es fehlen 60 €, nicht 666,75 €" {
+            let month = monthOf (foldMonth [ start; Guid.NewGuid(), move beate 0L other 0L 606750L ])
+            let row = rowOf month beate
+            Expect.equal row.Assigned (eur -606750L) "Zugewiesen"
+            Expect.equal row.Underfunded (Some (eur 60000L)) "fehlt 60 €"
+        }
+        test "Mit 60 € zugewiesen und 666,75 € weggeschoben fehlt nichts" {
+            let start60 = Guid.Empty, takeover [ beate, 60000L; other, 0L ]
+            let row = rowOf (monthOf (foldMonth [ start60; Guid.NewGuid(), move beate 60000L other 0L 666750L ])) beate
+            Expect.equal (row.Assigned, row.Underfunded) (eur -606750L, Some (eur 0L)) "0"
+        }
+        test "100 € weg und mit Rückgängig zurück: der Fehlbetrag ist wie ohne beide Verschiebungen" {
+            let fold = foldMonth [ start; Guid.NewGuid(), move beate 0L other 0L 100000L; Guid.NewGuid(), move other 100000L beate -100000L 100000L ]
+            Expect.equal ((stateOf fold beate).MovedAway, (stateOf fold other).MovedAway) (0L, 0L) "netto 0"
+            Expect.equal (rowOf (monthOf fold) beate).Underfunded (Some (eur 60000L)) "60 € wie ohne Verschiebung"
+        }
+        test "50 € in die Kategorie verschoben: es fehlen 10 €" {
+            let row = rowOf (monthOf (foldMonth [ start; Guid.NewGuid(), move other 0L beate 0L 50000L ])) beate
+            Expect.equal (row.Assigned, row.Underfunded) (eur 50000L, Some (eur 10000L)) "60 − 50"
+        }
+        test "Abgeben an Zu verteilen zählt wie bisher: 60 € zugewiesen, 100 € abgegeben, es fehlen 100 €" {
+            let start60 = Guid.Empty, takeover [ beate, 60000L; other, 0L ]
+            let fold = foldMonth [ start60; Guid.NewGuid(), assigned beate 60000L -40000L ]
+            Expect.equal (stateOf fold beate).MovedAway 0L "keine Verschiebung"
+            Expect.equal (rowOf (monthOf fold) beate).Underfunded (Some (eur 100000L)) "60 − (−40)"
+        }
+        test "Zurückgezogen: Weggeschoben von Quelle und Ziel ist wieder der bestätigte Wert" {
+            let moveId = Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' moveId beate)
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' moveId other) ]
+            Expect.equal (stateOf fold beate, stateOf fold other) (state 0L 0L None, state 0L 0L None) "wie vor der Verschiebung"
+        }
+        test "Eine Zuweisung derselben Kategorie zieht die Verschiebung zurück, die Verschiebung zählt weiter" {
+            let moveId, decisionId = Guid.NewGuid(), Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      decisionId, assigned beate -606750L -500000L
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' moveId beate) ]
+            Expect.equal (stateOf fold beate) { state -500000L 0L (Some decisionId) with MovedAway = 606750L } "zählt"
+        }
+        test "Geschrieben, danach ändert YNAB die Kategorie: die Verschiebung zählt weiter" {
+            let moveId = Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      Guid.Empty, BudgetEvent.AssignmentWrittenBackToYnab (ref' moveId beate)
+                      Guid.Empty,
+                      BudgetEvent.AssignmentChangeObservedInYnab
+                          { Month = monthId; CategoryId = beate; CategoryName = "Beate"; PreviousAssigned = -606750L; Assigned = -600000L } ]
+            Expect.equal (stateOf fold beate) { state -600000L -600000L None with MovedAway = 606750L; ConfirmedMovedAway = 606750L } "zählt"
+        }
+        test "Offen, die Echo-Regel meldet eine Beobachtung und ersetzt: die Verschiebung zählt nicht" {
+            let moveId = Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      Guid.Empty,
+                      BudgetEvent.AssignmentChangeObservedInYnab
+                          { Month = monthId; CategoryId = beate; CategoryName = "Beate"; PreviousAssigned = -606750L; Assigned = -10000L }
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackSupersededInYnab (ref' moveId beate) ]
+            Expect.equal (stateOf fold beate) (state -10000L -10000L None) "zählt nicht"
+        }
+        test "Fehlgeschlagen: die Verschiebung zählt" {
+            let moveId = Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackFailed (ref' moveId beate, "weg") ]
+            Expect.equal (stateOf fold beate) { state -606750L 0L (Some moveId) with MovedAway = 606750L } "zählt"
+        }
+        test "Targets anwenden plant Beate von −606,75 € auf −546,75 €" {
+            let month = monthOf (foldMonth [ start; Guid.NewGuid(), move beate 0L other 0L 606750L ])
+            match planTargetApplication month with
+            | Ok preview ->
+                let line = preview.Lines |> List.find (fun l -> l.CategoryId = beate)
+                Expect.equal (line.OldAssigned, line.Underfunded, line.NewAssigned) (eur -606750L, eur 60000L, eur -546750L) "60 €"
+            | Error message -> failtest message
+        }
+    ]
+
 [<Tests>]
 let tests =
-    testList "Budget führen (dgrp7)" [ echoTests; foldTests; ruleTests; takeoverTests; retryTests; monthTests ]
+    testList "Budget führen (dgrp7)" [ echoTests; foldTests; ruleTests; takeoverTests; retryTests; monthTests; movedAwayTests ]

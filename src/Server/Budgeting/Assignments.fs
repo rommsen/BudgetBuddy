@@ -45,25 +45,44 @@ let private applyEvent (categories: Map<Guid, AssignmentState>) (eventId: Guid, 
     | BudgetEvent.BudgetTakenOverFromYnab p ->
         p.Categories
         |> List.fold
-            (fun acc c -> Map.add c.CategoryId { Assigned = c.Assigned; Confirmed = c.Assigned; Open = None } acc)
+            (fun acc c -> Map.add c.CategoryId { unassigned with Assigned = c.Assigned; Confirmed = c.Assigned } acc)
             categories
     | BudgetEvent.AssignmentChangedInBb _
     | BudgetEvent.MoneyMoved _
     | BudgetEvent.TargetsApplied _ ->
-        decisionLines event
-        |> List.fold
-            (fun acc l -> acc |> update l.CategoryId (fun s -> { s with Assigned = l.Assigned; Open = Some eventId }))
-            categories
+        let decided =
+            decisionLines event
+            |> List.fold
+                (fun acc l -> acc |> update l.CategoryId (fun s -> { s with Assigned = l.Assigned; Open = Some eventId }))
+                categories
+        // Weggeschoben (budgeting-pb4wf): nur eine Verschiebung zwischen zwei Kategorien zählt, Abgeben an Zu
+        // verteilen ist eine Zuweisung.
+        match event with
+        | BudgetEvent.MoneyMoved m ->
+            decided
+            |> update m.From.CategoryId (fun s -> { s with MovedAway = s.MovedAway + m.Amount })
+            |> update m.To.CategoryId (fun s -> { s with MovedAway = s.MovedAway - m.Amount })
+        | _ -> decided
     | BudgetEvent.AssignmentWrittenBackToYnab r ->
         categories
         |> update r.CategoryId (fun s ->
-            if s.Open = Some r.DecisionEventId then { s with Confirmed = s.Assigned; Open = None } else s)
+            if s.Open = Some r.DecisionEventId then
+                { s with Confirmed = s.Assigned; ConfirmedMovedAway = s.MovedAway; Open = None }
+            else
+                s)
     | BudgetEvent.AssignmentWriteBackWithdrawn r ->
         categories
         |> update r.CategoryId (fun s ->
-            if s.Open = Some r.DecisionEventId then { s with Assigned = s.Confirmed; Open = None } else s)
+            if s.Open = Some r.DecisionEventId then
+                { s with Assigned = s.Confirmed; MovedAway = s.ConfirmedMovedAway; Open = None }
+            else
+                s)
+    // YNAB gewinnt beim Soll. Weggeschoben fällt auf den bestätigten Wert: eine offene Verschiebung zählt nicht mehr,
+    // eine geschriebene zählt weiter (budgeting-pb4wf).
     | BudgetEvent.AssignmentChangeObservedInYnab p ->
-        Map.add p.CategoryId { Assigned = p.Assigned; Confirmed = p.Assigned; Open = None } categories
+        categories
+        |> update p.CategoryId (fun s ->
+            { s with Assigned = p.Assigned; Confirmed = p.Assigned; Open = None; MovedAway = s.ConfirmedMovedAway })
     // Fehlgeschlagen und ersetzt ändern nichts: ein Fehlschlag lässt die Rückschreibung offen, das Ersetzen
     // schließt die Beobachtung im selben Append.
     | BudgetEvent.AssignmentWriteBackFailed _

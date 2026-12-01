@@ -71,10 +71,16 @@ type AssignmentState = {
     /// Die offene Rückschreibung: die Entscheidung, deren Wert noch nicht in YNAB bestätigt ist. Höchstens
     /// eine; Soll ungleich bestätigtem Stand nur mit ihr.
     Open: Guid option
+    /// Weggeschoben (budgeting-pb4wf, ADR 0084 Punkt 7, Nachtrag 2026-12-01), Soll-Seite: die Beträge aus
+    /// `MoneyMoved` mit der Kategorie als Quelle minus die mit ihr als Ziel, mit Vorzeichen. Ungleich
+    /// `ConfirmedMovedAway` nur mit offener Rückschreibung, wie beim Soll.
+    MovedAway: int64
+    /// Weggeschoben, wie es YNAB zuletzt bestätigt hat.
+    ConfirmedMovedAway: int64
 }
 
-/// Eine Kategorie ohne Eintrag in der Faltung: Soll und bestätigter Stand 0, nichts offen.
-let unassigned : AssignmentState = { Assigned = 0L; Confirmed = 0L; Open = None }
+/// Eine Kategorie ohne Eintrag in der Faltung: Soll, bestätigter Stand und Weggeschoben 0, nichts offen.
+let unassigned : AssignmentState = { Assigned = 0L; Confirmed = 0L; Open = None; MovedAway = 0L; ConfirmedMovedAway = 0L }
 
 // ============================================
 // Targets anwenden (budgeting-h2zfn)
@@ -556,16 +562,20 @@ let private ceilingToCent (amount: decimal) : decimal =
 /// `earlierActivity` ist die Aktivität der Kategorie in früheren Monaten ("YYYY-MM-01"). "Mit Fälligkeit" zählt
 /// wie YNAB die Ausgaben der laufenden Periode als gedeckt (budgeting-b9869): gedeckt = Übertrag + Ausgaben der
 /// Periode vor dem gelesenen Monat (`periodMonthsOf`, mit Anlegemonat). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet.
+/// `movedAway` ist das Weggeschoben des Monats (budgeting-pb4wf): bei Monatlich und Wöchentlich zählt es, nicht unter 0,
+/// zum Zugewiesen, weil verschobenes Geld verwendet ist wie eine Ausgabe. Hier weicht BB bewusst von YNAB ab.
 let underfunded
     (target: Target)
     (month: string)
     (assigned: Money)
+    (movedAway: Money)
     (carryover: Money)
     (activity: Money)
     (earlierActivity: Map<string, Money>)
     : UnderfundedResult =
     let goal = target.Goal.Amount
     let available = carryover.Amount + assigned.Amount + activity.Amount
+    let assignedWithMovedAway = assigned.Amount + max 0m movedAway.Amount
     let amount =
         match underfundedRuleOf target with
         | Error reason -> Error reason
@@ -576,8 +586,8 @@ let underfunded
                 |> Result.map (fun months ->
                     ceilingToCent ((goal - (carryover.Amount + spent)) / decimal months) - assigned.Amount))
         | Ok RefillRule -> Ok (goal - (carryover.Amount + assigned.Amount))
-        | Ok MonthlyRule -> Ok (goal - assigned.Amount)
-        | Ok (WeeklyRule day) -> weekdayCount month day |> Result.map (fun count -> decimal count * goal - assigned.Amount)
+        | Ok MonthlyRule -> Ok (goal - assignedWithMovedAway)
+        | Ok (WeeklyRule day) -> weekdayCount month day |> Result.map (fun count -> decimal count * goal - assignedWithMovedAway)
         | Ok BalanceRule -> Ok (goal - available)
     match amount with
     | Ok value -> Computed { Amount = max 0m value; Currency = target.Goal.Currency }
@@ -646,12 +656,17 @@ let private toBudgetCategory
         | None -> c.Assigned
     // Der Übertrag (Vortrag) aus `c`, unabhängig vom Soll (ADR 0084 Punkt 7). Aus `bbMonthOf` ist er der des Stands.
     let carryover = { c.Available with Amount = c.Available.Amount - c.Assigned.Amount - c.Activity.Amount }
+    // Weggeschoben aus der Faltung (budgeting-pb4wf); ohne Faltung gibt es keine BB-Verschiebung, also 0.
+    let movedAway =
+        match state with
+        | Some s -> euroOfMilliunits s.MovedAway
+        | None -> { c.Assigned with Amount = 0m }
     // BBs Fehlbetrag gegen das Soll (budgeting-hbhzf). Nicht gerechnet heißt kein Fehlbetrag, wie ohne Target.
     let underfundedOf (rule: Target) =
         periodActivity
         |> Option.bind (fun activity ->
             let earlier = activity |> Map.tryFind c.Id |> Option.defaultValue Map.empty
-            match underfunded rule month assigned carryover c.Activity earlier with
+            match underfunded rule month assigned movedAway carryover c.Activity earlier with
             | Computed value -> Some value
             | NotComputed _ -> None)
     { Id = c.Id
