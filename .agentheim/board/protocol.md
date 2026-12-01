@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 08:41 -- Modeling / Captured: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aktion Pausieren je Zeile in der Vorschau von Targets anwenden, pausiert sofort für den Monat. Backlog, weil die Zeile eine Skizze braucht.
+
+---
+
 ## 2026-12-01 08:37 -- Modeling / Captured: budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
 
 **Type:** Modeling / Capture
