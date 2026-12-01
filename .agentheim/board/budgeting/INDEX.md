@@ -11,13 +11,14 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 78
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-pb4wf** — "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht" (feature) — `todo/budgeting-pb4wf-fehlbetrag-ohne-weggeschobenes.md`
 <!-- todo-list:end -->
 
 ### Doing
