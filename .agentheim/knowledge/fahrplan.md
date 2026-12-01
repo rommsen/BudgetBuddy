@@ -3,7 +3,20 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-11-30, nach Work- und Review-Lauf zu budgeting-q8m4z.
+Zuletzt aktualisiert: 2026-12-01, nach Work- und Review-Lauf zu budgeting-pb4wf.
+
+- **2026-12-01:** budgeting-pb4wf (Fehlbetrag ohne Weggeschobenes) gebaut. Anlass: Beate (Target 60 €/Monat) zeigte
+  nach 606,75 € Verschieben „fehlt 666,75 €“. Entschieden (Roman): Bei Monatlich und Wöchentlich erhöht Geld, das in eine
+  andere Kategorie verschoben wird, den Fehlbetrag nicht, BB weicht hier bewusst von YNAB ab (Nachtrag ADR 0084 Punkt
+  7). Mit dem Orchestrator verfeinert: **Weggeschoben** liegt in der Monatsfaltung (`MovedAway`, `ConfirmedMovedAway`)
+  und folgt dem Soll bei Rückschreibung, Zurückziehen, Beobachtung und Übernahme. Verifier PASS in Iteration 1,
+  integriert in 3d5a7004. Nebenbei: zwei Tests in `LedgerReviewClientTests` waren seit dem 1.12. auch auf `main` rot
+  (festes Novemberdatum gegen `DateTime.Today`), repariert. Review-Lauf (review-backend, review-tests), 5 Funde behoben
+  in 25886420..1facedcc, darunter ein fehlender Test für Zurückziehen nach geschriebener Verschiebung. Gate auf
+  1facedcc: VERIFY: PASS (dotnet 5716, node 360). Nicht deployt. Neu im Backlog: budgeting-z3we7 (Pausieren in
+  Targets anwenden, braucht eine Skizze). Offen für Roman: nach dem Deploy im Tab Historie von Beate prüfen, ob die
+  606,75 € als BB-Verschiebung stehen (sonst greift der Fix für diesen Fall nicht). Vorgeschlagen:
+  `/architecture-review budgeting` (22 erledigte Tasks seit dem letzten Bestandsreview).
 
 - **2026-11-30:** budgeting-q8m4z (Minus in „Zu verteilen“ ausgleichen) gebaut, von der Skizze bis zum Review:
   Eintrag ganz oben in „Zu tun“, Kopf-Knopf „Ausgleichen ›“ auf der Budget-Seite, Sheet und Panel mit Betragsfeld je
