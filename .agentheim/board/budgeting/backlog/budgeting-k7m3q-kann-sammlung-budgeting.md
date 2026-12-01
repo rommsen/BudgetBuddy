@@ -47,4 +47,5 @@ Kann-Sammlung des BC nach der Regel Backlog-Disziplin in CLAUDE.md. Funde ohne G
 - Work-Lauf 2026-11-30 (budgeting-q8m4z): das Sheet „Minus ausgleichen“ wird am Handy nur offen gerendert und fährt deshalb nicht aus, sondern verschwindet.
 - Work-Lauf 2026-11-30 (budgeting-q8m4z): der gesperrte Knopf „… zurücknehmen“ nutzt die Sperr-Optik des DS (Akzent gedimmt) statt der grauen Fläche der Skizze.
 - Review-Lauf 2026-11-30 (budgeting-q8m4z): ein Abbruch im Sheet „Minus ausgleichen“ (`CallLost`, `UndoLost`, `RetryLost`) frischt den Monatsrahmen nicht auf, `MoveCallLost` tut es über `frameDueAfterLostCall`.
-- Work-Lauf 2026-12-01 (budgeting-pb4wf): weitere Client-Tests mit festem Datum gegen `DateTime.Today` prüfen (dieselbe Falle wie in `LedgerReviewClientTests`, dort seit dem 1.12. rot), etwa mit einer geteilten Uhr für die Client-Logik.
+- Review-Lauf 2026-12-01 (budgeting-pb4wf): `Domain.underfunded` nimmt `assigned`, `movedAway`, `carryover` und `activity` als vier `Money` nebeneinander, ein Vertauschen merkt der Compiler nicht. Bei der nächsten Änderung die Beträge in einen Record legen.
+- Review-Lauf 2026-12-01 (budgeting-pb4wf): kein Test dafür, dass `AssignmentWrittenBackToYnab` für eine nicht mehr offene Verschiebung `ConfirmedMovedAway` nicht setzt (`Assignments.fs`, Open-Prüfung).
