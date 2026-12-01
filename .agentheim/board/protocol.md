@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 10:24 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 32m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** pb4wf: 1
+**Commits:** 3
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-01 10:24 -- Task verified and completed: budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
 
 **Type:** Work / Task completion
