@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-01 10:05 -- Batch started: [budgeting-pb4wf]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-pb4wf - "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht"
+**Parallel:** scoped — builder named budgeting-pb4wf
+
+---
+
 ## 2026-12-01 08:54 -- Modeling / Refined: budgeting-pb4wf - Fehlbetrag ohne Weggeschobenes
 
 **Type:** Modeling / Refine
