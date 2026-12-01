@@ -13,7 +13,7 @@ Zuletzt aktualisiert: 2026-12-01, nach Work- und Review-Lauf zu budgeting-pb4wf.
   integriert in 3d5a7004. Nebenbei: zwei Tests in `LedgerReviewClientTests` waren seit dem 1.12. auch auf `main` rot
   (festes Novemberdatum gegen `DateTime.Today`), repariert. Review-Lauf (review-backend, review-tests), 5 Funde behoben
   in 25886420..1facedcc, darunter ein fehlender Test für Zurückziehen nach geschriebener Verschiebung. Gate auf
-  1facedcc: VERIFY: PASS (dotnet 5716, node 360). Nicht deployt. Neu im Backlog: budgeting-z3we7 (Pausieren in
+  1facedcc: VERIFY: PASS (dotnet 5716, node 360). **Deployt** auf Romans Anweisung (2026-12-01, 0db29469, über Tailscale, weil docker-host unter 192.168.178.138 nicht antwortete). Neu im Backlog: budgeting-z3we7 (Pausieren in
   Targets anwenden, braucht eine Skizze). Offen für Roman: nach dem Deploy im Tab Historie von Beate prüfen, ob die
   606,75 € als BB-Verschiebung stehen (sonst greift der Fix für diesen Fall nicht). Vorgeschlagen:
   `/architecture-review budgeting` (22 erledigte Tasks seit dem letzten Bestandsreview).
