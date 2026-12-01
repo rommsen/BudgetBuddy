@@ -426,7 +426,9 @@ let private movedAwayTests =
             Expect.equal (rowOf (monthOf fold) beate).Underfunded (Some (eur 60000L)) "60 € wie ohne Verschiebung"
         }
         test "50 € in die Kategorie verschoben: es fehlen 10 €" {
-            let row = rowOf (monthOf (foldMonth [ start; Guid.NewGuid(), move other 0L beate 0L 50000L ])) beate
+            let fold = foldMonth [ start; Guid.NewGuid(), move other 0L beate 0L 50000L ]
+            Expect.equal (stateOf fold beate).MovedAway -50000L "hereingeschoben, netto unter 0"
+            let row = rowOf (monthOf fold) beate
             Expect.equal (row.Assigned, row.Underfunded) (eur 50000L, Some (eur 10000L)) "60 − 50"
         }
         test "Abgeben an Zu verteilen zählt wie bisher: 60 € zugewiesen, 100 € abgegeben, es fehlen 100 €" {
@@ -444,6 +446,20 @@ let private movedAwayTests =
                       Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' moveId beate)
                       Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' moveId other) ]
             Expect.equal (stateOf fold beate, stateOf fold other) (state 0L 0L None, state 0L 0L None) "wie vor der Verschiebung"
+        }
+        // Zurückziehen fällt auf den bestätigten Wert, nicht auf 0: nach einer geschriebenen Verschiebung muss das
+        // Weggeschoben bleiben, sonst springt der Fehlbetrag wieder auf 666,75 € (Review-Lauf budgeting-pb4wf).
+        test "Eine zurückgezogene Zuweisung nach einer geschriebenen Verschiebung behält das Weggeschoben" {
+            let moveId, decisionId = Guid.NewGuid(), Guid.NewGuid()
+            let fold =
+                foldMonth
+                    [ start
+                      moveId, move beate 0L other 0L 606750L
+                      Guid.Empty, BudgetEvent.AssignmentWrittenBackToYnab (ref' moveId beate)
+                      decisionId, assigned beate -606750L -500000L
+                      Guid.Empty, BudgetEvent.AssignmentWriteBackWithdrawn (ref' decisionId beate) ]
+            Expect.equal (stateOf fold beate) { state -606750L -606750L None with MovedAway = 606750L; ConfirmedMovedAway = 606750L } "bestätigt"
+            Expect.equal (rowOf (monthOf fold) beate).Underfunded (Some (eur 60000L)) "fehlt 60 €"
         }
         test "Eine Zuweisung derselben Kategorie zieht die Verschiebung zurück, die Verschiebung zählt weiter" {
             let moveId, decisionId = Guid.NewGuid(), Guid.NewGuid()
