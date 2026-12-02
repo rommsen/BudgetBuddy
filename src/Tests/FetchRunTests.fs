@@ -548,6 +548,64 @@ let cancelTests =
             Expect.isSome entry.CompletedAt "beendet"
             Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
             Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
+
+        // Bug (Review-Fund zu banking-import-q7vd2): bricht Roman während `CompleteAuth` ab und wirft `CompleteAuth` danach,
+        // fand `failingSessionOnException` keine Sitzung mehr und schrieb nichts. Der Eintrag blieb offen bei `AwaitingTan`.
+        testCase "Abbrechen während der Abschluss der Anmeldung läuft, danach eine Ausnahme: genau ein Eintrag, gescheitert mit der ING von vor der TAN" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            lauf.Comdirect.DuringCompleteAuth <- fun () ->
+                cancelOn ports waiting.Id |> ignore
+                failwith "Verbindung abgerissen"
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            let endEntries =
+                lauf.Sessions.Changed |> Seq.filter (fun e -> e.Id = waiting.Id && e.Status <> AwaitingTan) |> List.ofSeq
+            Expect.equal endEntries.Length 1 "genau ein Eintrag zum Ende"
+            let entry = List.exactlyOne endEntries
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.isSome entry.CompletedAt "beendet"
+            Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
+
+        // Derselbe Bug im Abruf nach der TAN: Abbruch während Comdirect abruft, danach wirft der Abruf.
+        testCase "Abbrechen während Comdirect nach der TAN abruft, danach eine Ausnahme: genau ein Eintrag, gescheitert mit der ING von vor der TAN" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            lauf.Comdirect.DuringFetch <- fun () ->
+                cancelOn ports waiting.Id |> ignore
+                failwith "Verbindung abgerissen"
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            let endEntries =
+                lauf.Sessions.Changed |> Seq.filter (fun e -> e.Id = waiting.Id && e.Status <> AwaitingTan) |> List.ofSeq
+            Expect.equal endEntries.Length 1 "genau ein Eintrag zum Ende"
+            let entry = List.exactlyOne endEntries
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
+
+        // Intakt: eine Ausnahme ohne Abbruch beendet die Sitzung weiter über `failingSessionOnException`.
+        testCase "Ausnahme beim Abschluss der Anmeldung ohne Abbruch: der Eintrag endet gescheitert mit der Meldung der Ausnahme" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            lauf.Comdirect.DuringCompleteAuth <- fun () -> failwith "Verbindung abgerissen"
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.DatabaseError ("confirm_tan", _)) -> ()
+            | other -> failtestf "DatabaseError erwartet: %A" other
+            let entry = Seq.last lauf.Sessions.Changed
+            Expect.equal entry.Id waiting.Id "derselbe Eintrag"
+            Expect.equal entry.Status (Failed "Verbindung abgerissen") "gescheitert mit der Meldung"
+            Expect.isSome entry.CompletedAt "beendet"
     ]
 
 // ============================================
