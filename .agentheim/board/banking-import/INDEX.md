@@ -11,8 +11,8 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 3
-- **Doing:** 0
+- **Todo:** 2
+- **Doing:** 1
 - **Done:** 18
 <!-- task-counts:end -->
 
@@ -20,11 +20,11 @@ research touching this BC, and concept synthesis pages.
 <!-- todo-list:start -->
 - **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `todo/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
 - **banking-import-qyasr** — "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel" (feature) — `todo/banking-import-qyasr-bei-der-ing-geaendert.md`
-- **banking-import-pf5n2** — "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung" (feature) — `todo/banking-import-pf5n2-ing-abruf-mit-buchen-je-konto.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-pf5n2** — "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung" (feature) — `doing/banking-import-pf5n2-ing-abruf-mit-buchen-je-konto.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)

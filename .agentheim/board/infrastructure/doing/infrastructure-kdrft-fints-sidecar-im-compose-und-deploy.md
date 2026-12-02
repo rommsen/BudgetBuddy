@@ -1,7 +1,7 @@
 ---
 id: infrastructure-kdrft
 title: "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
-status: todo
+status: doing
 type: chore
 context: infrastructure
 created: 2026-11-22

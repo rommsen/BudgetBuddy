@@ -1,7 +1,7 @@
 ---
 id: banking-import-pf5n2
 title: "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22
