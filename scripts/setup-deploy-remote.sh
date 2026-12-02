@@ -3,7 +3,8 @@ set -euo pipefail
 
 # ============================================
 # Setup: Bare Git repo + post-receive hook on docker-host
-# Run this ONCE to set up the deploy pipeline.
+# Run this ONCE to set up the deploy pipeline. Erneut ausführen, wenn sich der Hook
+# ändert (etwa für infrastructure-kdrft: der Hook ruft seitdem scripts/deploy-build.sh).
 # ============================================
 
 REMOTE="docker-host"
@@ -25,7 +26,6 @@ set -euo pipefail
 
 STACK_DIR="/opt/stacks/budgetbuddy"
 BUILD_DIR="/tmp/budgetbuddy-build"
-IMAGE="budgetbuddy:latest"
 LOG="/tmp/budgetbuddy-deploy.log"
 
 exec > >(tee -a "$LOG") 2>&1
@@ -49,38 +49,12 @@ rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 git --work-tree="$BUILD_DIR" checkout -f main
 
-# Build Docker image (natively on x86!)
-echo "==> Building Docker image (native)..."
-cd "$BUILD_DIR"
-docker build -t "$IMAGE" .
-
-# Sync compose.yaml if it exists in the repo
-if [ -f "$BUILD_DIR/compose.yaml" ]; then
-    echo "==> Syncing compose.yaml to stack dir..."
-    cp "$BUILD_DIR/compose.yaml" "$STACK_DIR/compose.yaml"
-elif [ -f "$STACK_DIR/compose.yaml" ]; then
-    echo "==> Using existing compose.yaml in stack dir"
-else
-    echo "==> WARNING: No compose.yaml found!"
-    exit 1
-fi
-
-# Restart stack
-echo "==> Restarting stack..."
-cd "$STACK_DIR"
-docker compose up -d
-
-# Wait for health check
-echo "==> Waiting for health check (30s)..."
-sleep 30
-
-HEALTH=$(docker inspect --format='{{.State.Health.Status}}' budgetbuddy-app 2>/dev/null || echo "unknown")
-if [ "$HEALTH" = "healthy" ]; then
-    echo "==> Deploy successful! App is healthy."
-else
-    echo "==> WARNING: Health status: $HEALTH"
-    echo "    Check logs: docker logs budgetbuddy-app"
-fi
+# Bauen, Stack neu starten, Health prüfen: alles in scripts/deploy-build.sh aus
+# dem Repo (infrastructure-kdrft), damit Änderungen am Deploy mit dem Code wandern.
+# Bricht der Build eines der beiden Images ab, endet der Hook hier (set -e), bevor
+# `docker compose up` läuft.
+echo "==> Running scripts/deploy-build.sh from the checkout..."
+bash "$BUILD_DIR/scripts/deploy-build.sh" "$BUILD_DIR" "$STACK_DIR"
 
 # Cleanup
 rm -rf "$BUILD_DIR"

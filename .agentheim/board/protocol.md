@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 11:45 -- Task verified and completed: infrastructure-kdrft - "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-kdrft - "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
+**Summary:** FinTS-Sidecar im Compose-Stack im eigenen Netz fints, Deploy baut beide Images über scripts/deploy-build.sh
+**Duration:** 35m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 11:27 -- Batch started: [banking-import-pf5n2, infrastructure-kdrft]
 
 **Type:** Work / Batch start

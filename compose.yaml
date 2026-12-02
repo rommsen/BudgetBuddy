@@ -1,27 +1,35 @@
-# BudgetBuddy — single source of truth for the container stack.
+# BudgetBuddy: die einzige Compose-Datei, Quelle des Container-Stacks.
 #
-# This is the ONLY compose file. It is deployed verbatim by the post-receive hook
-# on docker-host (see scripts/setup-deploy-remote.sh): `./scripts/deploy.sh` pushes
-# main, the hook runs `docker build -t budgetbuddy:latest .` natively, copies THIS
-# file to the stack dir, and runs `docker compose up -d`. The app therefore uses a
-# pre-built `image:` (no `build:` directive here on purpose — the stack dir holds
-# only this file, not the source).
+# Der Post-receive-Hook auf docker-host (scripts/setup-deploy-remote.sh) ruft nach
+# dem Checkout scripts/deploy-build.sh aus dem Repo: das baut `budgetbuddy:latest`
+# (Dockerfile im Repo-Wurzelverzeichnis) und `budgetbuddy-fints:latest`
+# (fints-sidecar/), kopiert DIESE Datei ins Stack-Verzeichnis und startet
+# `docker compose up -d`. Beide Dienste nutzen deshalb fertige `image:`-Angaben
+# ohne `build:`; im Stack-Verzeichnis liegt nur diese Datei, kein Quelltext.
 #
-# Port 5081 internally (matches the Dockerfile HEALTHCHECK and ASPNETCORE_URLS);
-# Tailscale serves it at the tailnet host root via `--https=443 -> 127.0.0.1:5081`,
-# so the PWA service worker scope `/` holds (infra-002 / ADR 0010). No host ports
-# are published — access is Tailscale-only by design.
+# Die App hört intern auf 5081 (wie HEALTHCHECK und ASPNETCORE_URLS im Dockerfile).
+# Tailscale reicht sie per `--https=443 -> 127.0.0.1:5081` an der Wurzel des
+# Tailnet-Hosts weiter, damit der Service-Worker-Scope `/` hält (infra-002, ADR 0010).
+# Kein Dienst veröffentlicht einen Port auf dem Host; Zugriff nur über Tailscale.
 #
-# Local dev does NOT use this file: run `dotnet watch run` (src/Server) + `npm run dev`.
-# The former local-testing `docker-compose.yml` (port 5001, build: .) was removed
-# 2026-06-20 to eliminate compose drift — it had diverged from the deployed config.
+# Lokale Entwicklung nutzt diese Datei nicht: `dotnet watch run` (src/Server) und
+# `npm run dev`, den Sidecar bei Bedarf mit `npm run dev:fints` (127.0.0.1:5091).
 #
-# External dependency (ledger-b0b7q, ADR 0066): the homelab proxy stack `bb-bot`
-# joins the network `budgetbuddy_default` as an external network and forwards only
-# `/bot/*` to budgetbuddy-app:5081. Keep the project name `budgetbuddy` and do not
-# define a network of our own here, otherwise the proxy no longer finds the network
-# and the deploy fails with "active endpoints". After a `docker compose down` of this
-# stack, restart `bb-bot` as well (the deploy's `up -d` is fine).
+# Externe Abhängigkeit (ledger-b0b7q, ADR 0066): der Proxy-Stack `bb-bot` aus dem
+# Homelab hängt sich als externes Netz an `budgetbuddy_default` und reicht nur
+# `/bot/*` an budgetbuddy-app:5081 weiter. Den Projektnamen `budgetbuddy` behalten
+# und das Standardnetz `budgetbuddy_default` (in dieser Datei `default`) nicht
+# umbenennen oder ersetzen, sonst findet der Proxy das Netz nicht mehr und der
+# Deploy scheitert mit "active endpoints". Nach einem `docker compose down` dieses
+# Stacks auch `bb-bot` neu starten; ein `up -d` wie im Deploy ist unkritisch.
+#
+# Netz `fints` (infrastructure-kdrft, ADR 0102 Punkt 2 und 5): ein Zusatznetz nur
+# für budgetbuddy-app und budgetbuddy-fints. Der Sidecar hängt allein darin, nie in
+# `default`, damit `bb-bot` ihn nicht erreicht; er veröffentlicht keinen Port. Die
+# Produktnummer `FINTS_PRODUCT_ID` geht nur an den Sidecar, die App kennt nur
+# `FINTS_SIDECAR_URL`. `tailscale-budgetbuddy` teilt per `network_mode: service:` den
+# Netz-Namensraum der App und sitzt damit auch im Netz `fints`, reicht aber nur 443
+# auf 5081 weiter. Geprüft von scripts/compose-fints-network.test.mjs.
 name: budgetbuddy
 
 services:
@@ -31,6 +39,7 @@ services:
     volumes:
       - ./data:/app/data
     restart: unless-stopped
+    networks: [default, fints]
     environment:
       - ASPNETCORE_URLS=http://+:5081
       - ASPNETCORE_ENVIRONMENT=Production
@@ -39,6 +48,8 @@ services:
       # Bot-Schnittstelle /bot/ (ledger-b0b7q, ADR 0066): ohne Token abgeschaltet
       - BOT_API_TOKEN=${BOT_API_TOKEN:-}
       - BOT_MAX_AMOUNT_EUR=${BOT_MAX_AMOUNT_EUR:-}
+      # FinTS-Sidecar der ING (ADR 0102): ohne diese Angabe ist die ING im Server abgeschaltet
+      - FINTS_SIDECAR_URL=http://budgetbuddy-fints:8080
     # Kachel im Homelab-Dashboard (homelab/docs/neue-stacks-anlegen.md, Dashboard-Labels)
     labels:
       homepage.group: Apps
@@ -52,6 +63,20 @@ services:
       timeout: 3s
       start_period: 5s
       retries: 3
+
+  # FinTS-Sidecar (fints-sidecar/, ADR 0102). Zustandslos, kein Volume, nur im Netz fints.
+  # Fehlt FINTS_PRODUCT_ID, startet der Stack trotzdem; nur der Sidecar meldet sich
+  # dann unhealthy (/health 503 "Produktnummer fehlt."), die App läuft weiter.
+  budgetbuddy-fints:
+    image: budgetbuddy-fints:latest
+    container_name: budgetbuddy-fints
+    restart: unless-stopped
+    networks: [fints]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      - FINTS_PRODUCT_ID=${FINTS_PRODUCT_ID:-}
 
   tailscale-budgetbuddy:
     image: tailscale/tailscale:latest
@@ -75,6 +100,9 @@ services:
         tail -f /dev/null
       "
     restart: unless-stopped
+
+networks:
+  fints: {}
 
 volumes:
   tailscale_state:
