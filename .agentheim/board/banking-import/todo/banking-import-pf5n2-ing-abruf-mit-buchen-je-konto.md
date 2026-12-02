@@ -79,3 +79,15 @@ nicht. Keine Probezeit: YNABs ING-Verbindung wird getrennt, sobald BB abruft. Ü
   banking-import-t7adz. Beide sollten mit dieser Task zusammen ausgeliefert werden: ohne t7adz ruft BB die ING nur in Tests
   und in der Sonde ab.
 - `FutureDated` kommt bei der ING praktisch nicht vor (nur gebuchte Umsätze), bleibt aber gültig.
+- Hinweise aus dem Review-Lauf zu banking-import-pg8ba (2026-12-02), Code in `src/Server/Ing/Camt052.fs` und
+  `src/Server/Ing/IngImportKey.fs`:
+  - Nur die Dokumente der gebuchten Umsätze gehen an `readParts`. Jeder Eintrag mit einem Status ungleich `BOOK` macht
+    den ganzen Abruf zum Fehler; reicht der Sidecar vorgemerkte Teile durch, scheitert der Abruf fast täglich. Dazu ein
+    Test am Vertrag des Sidecars.
+  - Alle Teile eines Abrufs eines Kontos gehen auf einmal durch `readParts`, dann `bankTransactionsOf`. Die laufende
+    Nummer je Teil oder je Tag zu verteilen verschiebt Schlüssel.
+  - Im `ImportScheme` der ING: `ImportIdOf = fun (TransactionId k) -> k` (die Id ist schon `ING:` mit 32 Zeichen),
+    `ReferenceOf = fun _ -> None` (`Reference` ist leer), `OriginOf` mit `FromIng` (ledger-jebte).
+  - Memo: `RemittanceInfo` hängt die `Ustrd` ohne Trenner aneinander (für die Zeile `v1` fest). Das Memo an YNAB gehört
+    nicht zum Schlüssel: an echten Daten entscheiden, ob `MemoOf` einen Trenner braucht, und die YNAB-Grenze für die
+    Memo-Länge im Schema selbst einhalten (bei Comdirect macht das `buildMemoWithReference`).

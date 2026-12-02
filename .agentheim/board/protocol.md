@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 09:09 -- Review-Lauf: banking-import-pg8ba
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-pg8ba (5886ada5)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 9, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** a9ed5b73
+**Behoben:** Regressionstest des Schlüssels v1 mit allen Beispieleinträgen (fehlende Valuta, maskierter Trenner), Zusammensetzungstabelle als Escapes mit Test über alle 161 Paare, Sammelbuchung, fehlende Währung und übergroßer Betrag als Fehler mit festem Satz, Tests für DtTm und normalisierten Payee, toter Sts/Cd-Zweig entfernt, überflüssige DE89-Prüfung; README CAMT-Leser nachgezogen
+**Kann-Sammlung:** banking-import: gemeinsamer collect-Helfer, KeyedEntry.Key als TransactionId
+**Hinweis:** Vorgemerkte Umsätze, Teile je Konto, ImportScheme der ING und Memo als Hinweise in banking-import-pf5n2 notiert
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5784, node 361); Gate auf dem kombinierten Stand folgt vor Welle 3
+
+---
+
 ## 2026-12-02 09:06 -- Task verified and completed: ledger-jebte - "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id"
 
 **Type:** Work / Task completion
