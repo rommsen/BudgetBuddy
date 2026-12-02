@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 13:46 -- Batch started: [banking-import-qyasr]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-qyasr - "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
+**Parallel:** 1 (letzte bereite Task)
+
+---
+
 ## 2026-12-02 13:45 -- Review-Lauf: banking-import-t7adz
 
 **Type:** Review / Review-Lauf
