@@ -47,19 +47,24 @@ type ImportTarget = {
 }
 
 /// Wie eine Quelle ihre Buchungen kennzeichnet (ADR 0102 Punkt 7): die `import_id` aus der
-/// TransactionId, das Memo an YNAB und die Herkunft im Kassenbuch (sie bestimmt das Entstehungs-Ereignis und
-/// den Actor von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag).
+/// TransactionId, das Memo an YNAB, die Reference, die dieses Memo trägt, und die Herkunft im Kassenbuch (sie
+/// bestimmt das Entstehungs-Ereignis und den Actor von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag).
 type ImportScheme = {
     ImportIdOf: TransactionId -> string
     MemoOf: BankTransaction -> string
+    /// Die Reference, über die die Duplikaterkennung eine YNAB-Buchung am `Ref:` im Memo als sicheres Duplikat
+    /// erkennt. `None`: die Quelle schreibt keine Reference ins Memo, der Abgleich übers Memo entfällt.
+    ReferenceOf: BankTransaction -> string option
     OriginOf: BankTransaction -> ImportOrigin
 }
 
 /// Das Comdirect-Schema, unverändert seit dem ersten Import (Invariante Importschlüssel): `BB:` plus
-/// Reference ohne Bindestriche, Memo mit `, Ref: <Reference>`, Herkunft `FromComdirect reference`.
+/// Reference ohne Bindestriche, Memo mit `, Ref: <Reference>`, Abgleich über diese Reference, Herkunft
+/// `FromComdirect reference`.
 let comdirectScheme : ImportScheme = {
     ImportIdOf = generateImportId
     MemoOf = fun tx -> Ynab.buildMemoWithReference tx.Memo tx.Reference
+    ReferenceOf = fun tx -> Some tx.Reference
     OriginOf = fun tx -> FromComdirect tx.Reference
 }
 
@@ -94,7 +99,7 @@ type ImportPorts = {
     Sources: FetchSources
     Sessions: SyncSessions
     LoadSettings: unit -> Async<ImportSettings>
-    /// Das Ziel des Comdirect-Abrufs (live das YNAB-Import-Konto `ynab_default_account_id`).
+    /// Das Ziel des Comdirect-Abrufs (live das YNAB-Import-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`).
     Target: ImportTarget
     /// Stößt nach einem gelungenen Push den Spiegel an (ADR 0014 Punkt 2).
     TriggerMirror: unit -> unit
@@ -159,7 +164,7 @@ let planImport
     let decisionOf (tx: SyncTransaction) = Map.tryFind (scheme.ImportIdOf tx.Transaction.Id) known
     let fresh = classified |> List.filter (fun tx -> (decisionOf tx).IsNone)
     let sendAgain = classified |> List.filter (fun tx -> decisionOf tx = Some SendImportAgain)
-    let marked = DuplicateDetection.markDuplicates scheme.ImportIdOf ynabTransactions fresh
+    let marked = DuplicateDetection.markDuplicates scheme.ReferenceOf scheme.ImportIdOf ynabTransactions fresh
     let isSafeDuplicate (tx: SyncTransaction) =
         match tx.DuplicateStatus with
         | ConfirmedDuplicate _ -> true
@@ -330,7 +335,7 @@ let bookFetched
                     // läuft die Duplikatprüfung mit dem dann aktuellen YNAB-Stand. `FutureDated` zählt ihn.
                     // Abgelehnte Übertrags-Splits gibt es hier nicht: die Regeln setzen keine Splits.
                     let prepared =
-                        Ynab.prepareTransactions scheme.ImportIdOf scheme.MemoOf request.Today resolved.YnabAccountId Map.empty false toPush
+                        Ynab.prepareTransactions scheme.ImportIdOf scheme.MemoOf request.Today resolved.YnabAccountId Map.empty toPush
                     let candidates = candidatesOf scheme holds toPush prepared
                     let! result =
                         ports.BookImports

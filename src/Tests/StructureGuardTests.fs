@@ -665,13 +665,12 @@ let private apiWirings =
       // mit Fake-Ports für Bank und YNAB und dem In-Memory-Kassenbuch getestet, die Ports des Servers erreichen
       // Comdirect und YNAB nur im laufenden Dienst.
       // Seit banking-import-qtta4 trägt das Ziel seine YNAB-Buchungen (ADR 0102 Punkt 7), Comdirect bindet das
-      // YNAB-Konto `ynab_default_account_id` (als Literal nur als Platzhalter geprüft, wie `eprintfn "%s"`).
+      // YNAB-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`. Dass `Resolve` das Konto unter dem Schlüssel
+      // des Ziels liest, prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier steht es nicht mehr.
       @"\bLoadYnabTransactions\s*=\s*loadYnabTransactionsForImport\s+ynabAccountSetting\b"
       @"\blet!\s+accountIdOpt\s*=\s*Persistence\.Settings\.getSetting\s+ynabAccountSetting\b"
-      @"\bResolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetWith\s+setting\s+ynabAccountSetting\b"
       @"\bComplete\s*=\s*SyncSessionManager\.completeSession\b"
-      @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+\x01\d+\x02\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\b"
-      @"\bmatch!\s+importTargetWith\s+setting\s+ynabAccountSetting\s+0\s+with\b"
+      @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+Ledger\.QueryHandlers\.importAccountSettingKey\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\b"
       @"\bBookImports\s*=\s*Ledger\.CommandHandlers\.pushBankImports\b"
       @"\bPush\s*=\s*sendPrepared\s+token\s+budgetId\b"
       // Budget-Seite (budgeting-c5w2n): Die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
@@ -854,10 +853,8 @@ let hostedServiceGuardTests =
                   "Today = liveBerlinDay\n"
                   "LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting\n"
                   "let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting\n"
-                  "Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting\n"
                   "Complete = SyncSessionManager.completeSession\n"
-                  "Target = liveImportTargetWith Persistence.Settings.getSetting \"ynab_default_account_id\"\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n"
-                  "match! importTargetWith setting ynabAccountSetting 0 with\n"
+                  "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n"
                   "BookImports = Ledger.CommandHandlers.pushBankImports\n"
                   "Push = sendPrepared token budgetId\n"
                   "{ FetchMonth = fun monthKey -> YnabClient.getMonth token budgetId monthKey\n  SetAssigned = fun monthKey categoryId milliunits -> YnabClient.setAssigned token budgetId monthKey categoryId milliunits\n  WriteGoal = fun categoryId patch -> YnabClient.patchCategoryGoal token budgetId categoryId patch\n  FetchCategoryGoals = fun () -> YnabClient.getCategoryGoals token budgetId }\n"
@@ -916,12 +913,10 @@ let hostedServiceGuardTests =
                   "LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "Abruf ohne YNAB-Abgleich"
                   "loadYnabTransactionsForImport ynabAccountSetting", "loadYnabTransactionsForImport \"ynab_default_account_id\"", "YNAB-Abgleich nicht auf dem Konto des Ziels"
                   "getSetting ynabAccountSetting", "getSetting \"ynab_default_account_id\"", "YNAB-Buchungen fest vom Comdirect-Konto"
-                  "liveResolveTargetWith setting ynabAccountSetting", "liveResolveTargetWith setting \"ynab_default_account_id\"", "Ziel fest auf dem Comdirect-Konto"
+                  "getSetting Ledger.QueryHandlers.importAccountSettingKey", "getSetting \"ynab_ing_account_id\"", "Comdirect-Abruf bucht ins Konto einer anderen Quelle"
                   "Complete = SyncSessionManager.completeSession", "Complete = ignore", "Abruf ohne Ende der Sitzung"
                   "liveImportTargetWith Persistence.Settings.getSetting", "liveImportTargetWith (fun _ -> async.Return None)", "Abruf ohne Settings"
                   "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n", "TriggerMirror = ignore\n", "Abruf ohne Spiegel"
-                  "importTargetWith setting ynabAccountSetting 0", "importTargetWith (fun _ -> async.Return None) ynabAccountSetting 0", "Ziel ohne Settings"
-                  "importTargetWith setting ynabAccountSetting 0", "importTargetWith setting \"ynab_default_account_id\" 0", "Konto im Ziel fest"
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
                   "Push = sendPrepared token budgetId", "Push = (fun _ -> async.Return (Ok emptyCreateResult))", "Abruf ohne Push"
                   "YnabClient.getMonth token budgetId monthKey", "async.Return (Error fehler)", "Monat ohne YNAB"

@@ -17,6 +17,8 @@ open Server.ComdirectAuthSession
 
 /// Was der Abruf mit Buchen von einer Quelle verlangt: Konto, Tage, Zeitpunkt und Berliner Kalendertag.
 type FetchRequest = {
+    /// Der Kontoschlüssel in der Sprache der Quelle. Comdirect erwartet ihre Konto-Id (`comdirect_account_id`);
+    /// eine künftige Quelle legt hier ihren eigenen Kontoschlüssel ab, ihr Adapter liest ihn.
     AccountId: string
     DaysToFetch: int
     Now: DateTime

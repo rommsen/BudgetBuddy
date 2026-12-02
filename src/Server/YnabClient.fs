@@ -938,8 +938,7 @@ type PrepareResult = {
 /// Vorbereiten (Teil 1, Punkt 1): filtert Skipped und zukunftsdatierte Buchungen heraus
 /// (YNAB lehnt Daten in der Zukunft ab), löst Splits samt Transfer-Zeilen gegen die
 /// übergebene Payee-Map auf und vergibt ImportId und Memo nach dem Schema der Quelle
-/// (`importIdOf`, `memoOf`; Comdirect: `BB:` plus Reference und Memo mit `, Ref:`;
-/// Force-Import: neue Guid). Pure,
+/// (`importIdOf`, `memoOf`; Comdirect: `BB:` plus Reference und Memo mit `, Ref:`). Pure,
 /// die Payee-Map kommt vom Aufrufer (`resolveTransferPayees`, ein HTTP-Call, deshalb
 /// nicht Teil dieser Funktion). `today` ist injiziert, damit "zukunftsdatiert" ohne
 /// Systemzeit testbar ist.
@@ -949,7 +948,6 @@ let prepareTransactions
     (today: DateTime)
     (accountId: YnabAccountId)
     (transferPayees: Map<YnabAccountId, YnabPayeeId>)
-    (forceNewImportId: bool)
     (transactions: SyncTransaction list)
     : PrepareResult =
     let notSkipped = transactions |> List.filter (fun tx -> tx.Status <> Skipped)
@@ -960,15 +958,8 @@ let prepareTransactions
     let toSend, rejected =
         (([], []), dueTransactions)
         ||> List.fold (fun (sends, rejects) tx ->
-            // import_id:
-            // - Normal: nach dem Schema der Quelle aus der TransactionId (verhindert Doppelte)
-            // - Force: neue Guid (erlaubt einen erneuten Import nach dem Löschen in YNAB)
-            let importId =
-                if forceNewImportId then
-                    let newGuid = Guid.NewGuid().ToString("N")
-                    $"{Shared.Domain.ImportIdPrefix}:{newGuid}"
-                else
-                    importIdOf tx.Transaction.Id
+            // import_id nach dem Schema der Quelle aus der TransactionId (verhindert Doppelte).
+            let importId = importIdOf tx.Transaction.Id
 
             match buildTransactionRequest accountId transferPayees importId (memoOf tx.Transaction) tx with
             | Ok request ->

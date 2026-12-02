@@ -43,12 +43,11 @@ let defaultConfig = {
     AmountTolerancePercent = 0.01m  // 1% tolerance
 }
 
-/// Checks if a bank transaction matches a YNAB transaction by reference
-/// This is the primary and most reliable duplicate detection method
-let matchesByReference (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
-    // Check if the YNAB transaction's memo contains the bank transaction's reference
+/// Ob das Memo einer YNAB-Buchung (`, Ref: <reference>`) diese Reference trägt. Welche Reference eine
+/// Bank-Buchung hat, sagt das Schema der Quelle (`referenceOf`, Comdirect: `Some tx.Reference`).
+let matchesByReference (reference: string) (ynabTx: YnabTransaction) : bool =
     match extractReference ynabTx.Memo with
-    | Some ynabRef -> ynabRef = bankTx.Reference
+    | Some ynabRef -> ynabRef = reference
     | None -> false
 
 /// Checks if a bank transaction might match a YNAB transaction by date/amount/payee
@@ -93,12 +92,15 @@ let matchesPossibly (config: DuplicateMatchConfig) (bankTx: BankTransaction) (yn
 let matchesByImportId (importIdOf: TransactionId -> string) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
     match ynabTx.ImportId with
     | None -> false
-    | Some importId -> importId.StartsWith(importIdOf bankTx.Id)
+    | Some importId -> importId.StartsWith(importIdOf bankTx.Id, StringComparison.Ordinal)
 
 /// Detects the duplicate status of a bank transaction against existing YNAB transactions
-/// Returns both the status and detailed diagnostic information about all checks performed
+/// Returns both the status and detailed diagnostic information about all checks performed.
+/// `referenceOf` und `importIdOf` kommen aus dem Schema der Quelle (`ImportScheme`): eine Quelle ohne
+/// Reference im YNAB-Memo (`referenceOf` liefert `None`) wird nie über ein `Ref:` im Memo erkannt.
 let detectDuplicate
     (config: DuplicateMatchConfig)
+    (referenceOf: BankTransaction -> string option)
     (importIdOf: TransactionId -> string)
     (ynabTransactions: YnabTransaction list)
     (bankTx: BankTransaction)
@@ -106,8 +108,9 @@ let detectDuplicate
 
     // Check for exact reference match (confirmed duplicate)
     let referenceMatch =
-        ynabTransactions
-        |> List.tryFind (matchesByReference bankTx)
+        match referenceOf bankTx with
+        | Some reference -> ynabTransactions |> List.tryFind (matchesByReference reference)
+        | None -> None
 
     // Check for import_id match (confirmed duplicate)
     let importIdMatch =
@@ -155,9 +158,10 @@ let detectDuplicate
 let possibleMatchOf (ynabTransactions: YnabTransaction list) (bankTx: BankTransaction) : YnabTransaction option =
     ynabTransactions |> List.tryFind (matchesPossibly defaultConfig bankTx)
 
-/// Marks all sync transactions with their duplicate status. `importIdOf` ist die import_id-Bildung
-/// der Quelle (`ImportScheme.ImportIdOf`).
+/// Marks all sync transactions with their duplicate status. `referenceOf` und `importIdOf` sind die
+/// Reference im Memo und die import_id-Bildung der Quelle (`ImportScheme.ReferenceOf`, `ImportScheme.ImportIdOf`).
 let markDuplicates
+    (referenceOf: BankTransaction -> string option)
     (importIdOf: TransactionId -> string)
     (ynabTransactions: YnabTransaction list)
     (syncTransactions: SyncTransaction list)
@@ -165,7 +169,7 @@ let markDuplicates
 
     syncTransactions
     |> List.map (fun syncTx ->
-        let status = detectDuplicate defaultConfig importIdOf ynabTransactions syncTx.Transaction
+        let status = detectDuplicate defaultConfig referenceOf importIdOf ynabTransactions syncTx.Transaction
         { syncTx with DuplicateStatus = status }
     )
 
