@@ -824,6 +824,13 @@ let transferCommandTests =
             Expect.equal (eventTypesOf pair.B) bEventsBefore "B ohne neues Ereignis"
             Expect.equal (entryOf pair.B).Amount (eur 12.00m) "B auf dem alten Betrag"
 
+            // Ein zweiter, ebenfalls scheiternder Versuch zieht B nicht nach.
+            let failing = AmountProbe(Error (YnabError.NetworkError "wieder weg"))
+            let again = retryAmountWriteBack at failing.Push (SplitProbe()).Tools pair.A |> Async.RunSynchronously |> unwrap
+            Expect.equal again (AmountSendFailed (describeAmountPushError (YnabError.NetworkError "wieder weg"))) "wieder gescheitert"
+            Expect.equal (eventTypesOf pair.B) bEventsBefore "B nach dem zweiten Fehlschlag ohne neues Ereignis"
+            Expect.equal (entryOf pair.B).Amount (eur 12.00m) "B weiter auf dem alten Betrag"
+
             let probe = okProbe ()
             let result = retryAmountWriteBack at probe.Push (SplitProbe()).Tools pair.A |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
@@ -887,6 +894,18 @@ let transferCommandTests =
             setAmount (okProbe ()).Push pair.A -20.00m |> unwrap |> ignore
             Expect.equal (eventTypesOf pair.B) before "B ohne neues Ereignis"
 
+        // Gegenprobe: im Fehlerzweig der Tracking-Prüfung weiterprüfen statt sperren macht diesen Test rot.
+        testCase "Konten-Abruf scheitert: abgelehnt mit „Das Konto konnte nicht geprüft werden“, ohne Ereignis und ohne Update" <| fun () ->
+            let pair = seedTransferPair ()
+            let probe = okProbe ()
+            let before = eventTypesOf pair.A, eventTypesOf pair.B
+            let failing : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> async { return Error (YnabError.NetworkError "weg") }
+            let result = setEntryAmount at probe.Push failing pair.A -20.00m |> Async.RunSynchronously
+            Expect.equal result (Error (accountCheckFailedText (YnabError.NetworkError "weg"))) "abgelehnt mit Grund"
+            Expect.stringStarts (accountCheckFailedText (YnabError.NetworkError "weg")) "Das Konto konnte nicht geprüft werden: " "Satz"
+            Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before "kein Ereignis"
+            Expect.isEmpty probe.Calls "kein Update"
+
         testCase "Tracking-Konto auf einer der beiden Seiten: abgelehnt ohne Ereignis und ohne Update" <| fun () ->
             for side in [ "A"; "B" ] do
                 let pair = seedTransferPair ()
@@ -918,7 +937,14 @@ let transferCommandTests =
             let deletedPartner = { b with AmountLockReason = Some amountDeletedReason }
             Expect.equal (lockWith [ aLedger ] [ aYnab ] deletedPartner).AmountLockReason (Some amountDeletedReason) "ein gesetzter Grund bleibt"
 
-        testCase "Lesepfad: die Seiten von A, B und C (Partner S aufgeteilt): A und B frei, C gesperrt; die Partner mit einer Abfrage" <| fun () ->
+        // Gegenprobe: die Bedingung in `trackingYnabAccounts` umdrehen macht diesen Test rot.
+        testCase "Tracking-Konten aus der YNAB-Kontenliste: nur das Konto außerhalb des Budgets" <| fun () ->
+            let onBudget, tracking = Guid.NewGuid(), Guid.NewGuid()
+            let account (id: Guid) (isOnBudget: bool) : YnabAccount =
+                { Id = YnabAccountId id; Name = "Konto"; Balance = eur 0m; OnBudget = isOnBudget; Closed = false }
+            Expect.equal (ReadModel.trackingYnabAccounts [ account onBudget true; account tracking false ]) (Set.ofList [ tracking ]) "nur das Tracking-Konto"
+
+        testCase "Lesepfad: die Seiten von A, B und C (Partner S aufgeteilt): A und B frei, C gesperrt; die Partner der Seite" <| fun () ->
             let pair = seedTransferPair ()
             let s, c = seedSplitCounterpart ()
             let pageWith (account: LedgerAccountId) =
@@ -944,7 +970,7 @@ let transferCommandTests =
             Expect.isNone (lockIn (getLedgerEntriesForAccount aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
             Expect.equal (lockIn (getReviewQueue () |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
             let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
-            Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner aus einer Abfrage"
+            Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner der Seite"
     ]
 
 [<Tests>]
