@@ -607,11 +607,93 @@ type SyncSettings = {
 let defaultAutoFetchEnabled = true
 let defaultAutoFetchIntervalMinutes = 360
 
+// ============================================
+// ING per FinTS (ADR 0102, banking-import-jjwms)
+// ============================================
+
+/// Ein Importkonto der ING: das ING-Konto (IBAN), seine Bezeichnung aus der Kontenliste der ING, das
+/// YNAB-Zielkonto und der Stichtag, ab dem BB Umsätze übernimmt. Höchstens zwei (Girokonto, Extra-Konto).
+type IngImportAccount = {
+    Iban: string
+    Label: string
+    YnabAccountId: YnabAccountId
+    StartDate: DateTime
+}
+
+/// Die Wahl eines Importkontos beim Speichern. Der Server prüft jedes Feld (`saveIngImportAccounts`), die
+/// Bezeichnung nimmt er aus der zuletzt gelieferten Kontenliste.
+type IngImportAccountChoice = {
+    Iban: string
+    /// Die YNAB-Konto-Id als Text, der Server prüft, ob sie eine Guid ist.
+    YnabAccountId: string
+    StartDate: DateTime option
+}
+
+/// Ein Konto aus der Kontenliste der ING (Verbindungstest). `StatementsAllowed`: die ING erlaubt für dieses
+/// Konto den Umsatzabruf als CAMT (HKCAZ), nur solche Konten sind als Importkonto wählbar.
+type IngBankAccount = {
+    Iban: string
+    ProductName: string
+    StatementsAllowed: bool
+}
+
+/// Art einer Anmeldeablehnung der ING (ADR 0102 Punkt 6, Nachtrag 2026-11-22).
+type IngLoginRejectionKind =
+    /// Code 9942: Passwort falsch. Nur „Zugangsdaten speichern“ hebt die Sperre auf.
+    | IngWrongPassword
+    /// Jede andere Ablehnung beim Dialogaufbau, meist der fällige Log-in nach 90 Tagen.
+    | IngLoginRefused
+
+/// Sperre nach Anmeldeablehnung: solange sie steht, ruft BB die ING nicht von selbst an. Lebt in den
+/// Einstellungen und übersteht einen Neustart.
+type IngLoginBlock = {
+    Kind: IngLoginRejectionKind
+    Codes: string list
+    RejectedAt: DateTime
+}
+
+/// Die Meldung zu einer Ablehnung oder Sperre. Die eine Übersetzung, Server und Client nutzen sie.
+let ingLoginRejectedText (block: IngLoginBlock) : string =
+    match block.Kind with
+    | IngWrongPassword ->
+        "Die ING hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. "
+        + "Bis dahin fragt BB die ING nicht an, damit kein weiterer Fehlversuch den Zugang sperrt."
+    | IngLoginRefused ->
+        let codes = String.concat ", " block.Codes
+        $"Die ING hat die Anmeldung abgelehnt (Code {codes}). Meist fehlt ein Log-in in der ING-App oder im "
+        + "Online-Banking in den letzten 90 Tagen. Melde dich dort einmal an und tippe danach auf „Verbindung testen“ oder "
+        + "„Abrufen“. Bis dahin ruft BB die ING nicht automatisch ab."
+
+/// Die ING-Einstellungen samt Zugangsdaten. Bleiben auf dem Server.
+type IngSettings = {
+    UserId: string option
+    Pin: string option
+    Accounts: IngImportAccount list
+    LoginBlock: IngLoginBlock option
+}
+
+/// Eingabe der Karte ING. Leere Felder behalten den gespeicherten Wert.
+type IngCredentials = {
+    UserId: string
+    Pin: string
+}
+
+/// Client-Sicht auf die ING-Einstellungen: Kennung und PIN existieren hier nicht, nur ob sie gesetzt sind.
+type IngSettingsView = {
+    HasUser: bool
+    HasPin: bool
+    Accounts: IngImportAccount list
+    LoginBlock: IngLoginBlock option
+    /// Falsch, wenn der Server keinen FinTS-Dienst kennt (`FINTS_SIDECAR_URL` fehlt). Dann ist die ING abgeschaltet.
+    SidecarConfigured: bool
+}
+
 /// Einstellungen samt Secrets. Bleibt auf dem Server, an den Client geht `AppSettingsView`.
 type AppSettings = {
     Comdirect: ComdirectSettings option
     Ynab: YnabSettings option
     Sync: SyncSettings
+    Ing: IngSettings
 }
 
 /// Client-Sicht auf `YnabSettings`: das Token existiert hier nicht, nur ob es gesetzt ist.
@@ -636,6 +718,8 @@ type AppSettingsView = {
     Comdirect: ComdirectSettingsView option
     Ynab: YnabSettingsView option
     Sync: SyncSettings
+    /// `None` nur bei Clients und Fixtures von vor der ING; der Server liefert immer `Some`.
+    Ing: IngSettingsView option
 }
 
 // ============================================
@@ -664,6 +748,14 @@ type SettingsError =
     | DatabaseError of operation: string * message: string
     /// Für „Verbindung testen“ fehlt etwas Gespeichertes. `what` nennt es für die Seite, etwa „YNAB-Token“.
     | NotConfigured of what: string
+    /// Die ING hat die Anmeldung abgelehnt, oder eine frühere Ablehnung sperrt den Aufruf (ADR 0102 Punkt 6).
+    /// Text über `ingLoginRejectedText`.
+    | IngLoginRejected of IngLoginBlock
+    /// Der Aufruf der ING kam nicht durch oder ist auf dem Server nicht eingerichtet. `reason` ist ein fester
+    /// Satz ohne Rumpf des FinTS-Dienstes.
+    | IngConnectionFailed of reason: string
+    /// Eingaben der Karte ING abgelehnt, alle Gründe zusammen.
+    | IngSettingsInvalid of errors: string list
 
 /// Errors from YNAB API operations.
 /// Purpose: Differentiates between network issues, auth failures, and data problems.

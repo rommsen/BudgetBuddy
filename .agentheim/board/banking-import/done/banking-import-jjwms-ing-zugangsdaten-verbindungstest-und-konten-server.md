@@ -1,7 +1,7 @@
 ---
 id: banking-import-jjwms
 title: "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
-status: doing
+status: done
 type: feature
 context: banking-import
 created: 2026-11-22
@@ -98,3 +98,79 @@ nicht. Diese Task baut den Server-Teil und den Sidecar-Client; die Karte im Clie
     nicht automatisch. Weitere Formen: 502 `bank-dialog-failed` mit `codes`, 503 `product-id-missing`, 500, 404.
   - Die IBAN muss großgeschrieben und ohne Leerzeichen kommen, die Kennung ohne Leerraum außen, sonst antwortet der
     Sidecar 400. BB normalisiert vor dem Aufruf.
+
+## Outcome
+
+Der Server-Teil der ING-Einstellungen (ADR 0102 Punkte 5 und 6) ist gebaut, dazu der Client auf den FinTS-Dienst. `./verify.sh`: `VERIFY: PASS` (dotnet 5827 grün, node 361 grün). Das README-Delta ist mit `npm run check:readme-delta -- --bc banking-import` geprüft: Exit 0, „Ganz nachlesen: keine Einträge“. Gegen die ING oder den echten Dienst lief nichts.
+
+**Code**
+- `src/Server/Ing/FintsSidecarClient.fs`:
+  - `SidecarEndpoint` mit eingespeistem `HttpClient`. `endpointFrom` schaltet die ING ohne `FINTS_SIDECAR_URL` oder bei ungültiger Adresse ab.
+  - `fetchAccountsWith` und `fetchStatementsWith`. Die IBAN geht großgeschrieben ohne Leerraum hinaus, die Kennung getrimmt, die Tage im ISO-Format.
+  - Reine Urteile `judgeAccounts`, `judgeStatements` und `judgeHealth`.
+  - `loginRejectionCodes`: eine 9xxx bei `sync` oder `init` ist eine Ablehnung, bei `end` nicht. Das Urteil fällt vor dem Lesen der Daten.
+  - `classifyLoginRejection`: 9942 heißt `WrongPassword`, sonst `LoginRefused codes`.
+  - Fehlertyp `SidecarError`: `IngLoginRejected`, `IngUnreachable` (502 `bank-unreachable`), `IngTimeout` (502 `bank-timeout` und Zeitlimit des Clients), `IngDialogFailed` mit Codes, `IngRequestInvalid` (400, Problem-Codes), `IngProductIdMissing` (503), `IngOrderRejected`, `IngAccountNotFound`, `SidecarUnreachable` und `IngResponseInvalid` (404, 500, unlesbar). Keiner trägt den Rumpf.
+  - Der Live-Client hat ein Zeitlimit von 5 Minuten. Nichts wiederholt einen Aufruf.
+- `src/Server/Ing/IngSettings.fs`:
+  - Schlüssel `ing_fints_user` und `ing_fints_pin` (verschlüsselt), `ing_import_accounts`, `ing_login_block`.
+  - Neu ist `ing_known_accounts`, die zuletzt gelieferte Kontenliste, gegen die `saveIngImportAccounts` prüft. Der Task nannte keinen Speicherort dafür.
+  - `saveIngCredentialsWith`, `testIngConnectionWith` und `saveIngImportAccountsWith` über `IngSettingsPorts`, live über `livePorts ()`.
+  - Logzeile je Ablehnung: `ING: Anmeldung abgelehnt bei /v1/accounts, Codes …`.
+- `src/Server/Validation.fs`:
+  - `validateIngCredentials` prüft Kennung und PIN (5 bis 64 Zeichen).
+  - `validateIngImportAccounts` prüft alle Regeln und sammelt die Fehler, je Konto mit Position und ohne IBAN.
+  - `normalizeIban`.
+- `src/Shared/Domain.fs`:
+  - Typen: `IngImportAccount`, `IngImportAccountChoice` (Eingabe aus IBAN, YNAB-Konto als Text und optionalem Stichtag; die Bezeichnung setzt der Server aus der Kontenliste), `IngBankAccount`, `IngLoginRejectionKind` (`IngWrongPassword | IngLoginRefused`), `IngLoginBlock`, `IngSettings`, `IngCredentials`, `IngSettingsView`.
+  - `ingLoginRejectedText` mit beiden Meldungen wörtlich aus dem Task.
+  - `AppSettings.Ing` und `AppSettingsView.Ing`. Der Server liefert immer `Some`.
+  - Neue Fälle `SettingsError.IngLoginRejected`, `IngConnectionFailed` und `IngSettingsInvalid`.
+- `src/Shared/Api.fs`: `saveIngCredentials`, `testIngConnection` und `saveIngImportAccounts` in `SettingsApi`.
+- `src/Server/Api.fs`: verdrahtet die drei Endpunkte. `toSettingsView` bekommt `sidecarConfigured`, `loadAppSettingsFrom` liest die ING-Einstellungen.
+- `src/Client/Components/Settings/State.fs`: nur die drei neuen `SettingsError`-Fälle in `settingsErrorToString`, damit das Muster vollständig bleibt. Die Karte ING bleibt bei banking-import-n4z2a.
+
+**Tests je Kriterium**
+1. `src/Tests/FintsSidecarContractTests.fs`:
+   - Jede Datei aus `fints-sidecar/contract/` wird über den Repo-Pfad gelesen. Ein Test prüft, dass jede Datei im Ordner ein Urteil hat.
+   - Abgedeckte Fälle: 3010 und 3997 mit Daten als Erfolg, 9942 als `IngLoginRejected` und `WrongPassword`, 9xxx bei `init` mit Codes, drei 502-Formen, 400, 503, 404 und 500.
+   - Zusätzlich: 9xxx bei `end`, fehlende `stage`, Konto ohne HKCAZ, Rumpf der Anfragen, Zeitlimit und nicht erreichbarer Dienst.
+2. Keine Secrets an den Client:
+   - `src/Tests/SettingsSecretsTests.fs`: ING-Kennung und PIN liegen in den gespeicherten Settings. Die Antwort von `readSettingsForClient` enthält sie nicht, die Sicht meldet `HasUser` und `HasPin`.
+   - `src/Tests/IngSettingsTests.fs`, „Ablehnung und 502 tragen weder PIN noch Rumpf des Dienstes“: 9942, 9xxx und drei 502-Formen, mit Marker im Rumpf.
+3. `src/Tests/StructureGuardTests.fs` `productIdGuardTests`: kein Quelltext in `src/Server` oder `src/Shared` nennt die Produktnummer außerhalb von Kommentaren. Der Gegenbeweis nutzt ein Umgebungs-Lesen und einen Bezeichner.
+4. `IngSettingsTests`, „Eine 9942 steht mit Endpunkt und Codes im Log …“: in `testSequencedGroup TestGroups.InMemoryDb`, das Log über `Console.SetError` umgeleitet, ohne Kennung, PIN und IBAN.
+5. `IngSettingsTests` Validierung, je Regel ein Fall:
+   - PIN mit 4 und 65 Zeichen abgelehnt, 5 und 64 gehen.
+   - leere Kennung, drei Konten, doppelte IBAN, unbekannte IBAN, Konto ohne HKCAZ.
+   - Comdirect-Importkonto als Ziel, gleiches YNAB-Ziel, Konto ohne Kassenbuch-Konto, keine Guid, fehlender Stichtag.
+   - mehrere Fehler zusammen. Ein Stichtag in der Zukunft ist erlaubt.
+6. `IngSettingsTests` Sperre:
+   - Bei einer 9942-Sperre ruft der Test nicht an (der Fake zählt 0).
+   - `saveIngCredentials` hebt sie auf, der nächste Test ruft an.
+   - Ein gelungener Test hebt eine `LoginRefused`-Sperre auf.
+   - Nach einem Neustart rufen neue Ports auf denselben Settings nicht an.
+7. Ohne Dienst: `IngSettingsTests` „Ohne FINTS_SIDECAR_URL …“ und `FintsSidecarContractTests` zu `endpointFrom`. `SidecarConfigured` steht in der Sicht.
+8. `IngSettingsTests`, „Ohne Verschlüsselungsschlüssel wird nichts gespeichert und das gemeldet“.
+9. `src/Tests/RemotingEndpointNegativeTests.fs`: je eine Zeile für die drei Endpunkte.
+10. Fixtures mit `Ing` nachgezogen. `npm run test:scripts`: 361 grün.
+    - `scripts/layout-states.mjs` an zwei Stellen. Die Settings-Seite hat `SidecarConfigured: false`.
+    - `scripts/ledger-filter-bar.mjs` in `buildSettingsFixture`. Darüber laufen auch `scripts/ledger-selection.test.mjs` und `scripts/ledger-split-cashback.test.mjs`.
+    - `scripts/move-money.test.mjs` und `scripts/settings-secrets.test.mjs`.
+11. README-Delta: **ING-Einstellungen**, **Verbindungstest ING** und **Sperre nach Anmeldeablehnung** unter Ubiquitous language, **Invariante Ablehnung** unter Aggregates.
+12. `VERIFY: PASS`.
+
+**Anschlüsse des Live-Ports** (Test-Doktrin Punkt 3)
+- `IngSettings.livePorts` und die drei Endpunkte in `Api.fs` hält `ingWiringGuardTests` in `src/Tests/StructureGuardTests.fs` fest. Der Gegenbeweis hat zehn Ersetzungen.
+- Netzwächter: `FintsSidecarClient` und `IngSettings` stehen in `clientModules` (Quelle unter `src/Server/Ing/`), `fints.ing.de` und `budgetbuddy-fints` sind Host-Marker. Die Ableitung zählt `liveEndpoint` und `livePorts` zu den Netzfunktionen, die `*With`-Funktionen nicht.
+- Eine Live-Sonde hinter `RUN_INTEGRATION_TESTS` und `ING_PROBE` ist nicht gebaut. Kein Kriterium verlangt sie, und jeder Aufruf ist ein Anmeldeversuch.
+
+**Bewusste Entscheidungen**
+- Ein unlesbarer gespeicherter Wert unter `ing_login_block` gilt als keine Sperre. Dazu kommt eine Logzeile ohne Inhalt.
+- Nach `bank-timeout` setzt der Verbindungstest keine Sperre, er ist ohnehin eine Handlung von Roman. Dass der automatische Abruf danach nicht wiederholt, gehört zu banking-import-pf5n2.
+- `liveMirroredYnabAccounts` fragt das Kassenbuch je gewähltem Konto ab. Das sind höchstens zwei Abfragen.
+
+**Kann-Sammlung banking-import**
+- Der README-Bullet **FinTS-Sidecar** nennt `bank-timeout`, die `stage` je Dialog-Rückmeldung und 503, 404 und 500 noch nicht. Er hat den Stand von vor dem Review-Lauf zu banking-import-xhvs8.
+
+Nachtrag Conductor: Der Punkt aus der Kann-Sammlung des Workers (README-Bullet **FinTS-Sidecar** auf dem Stand vor dem Review-Lauf zu banking-import-xhvs8) ist bei der Integration nachgezogen.

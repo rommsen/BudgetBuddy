@@ -110,6 +110,8 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
             }
         | _ -> None
 
+    let! ingSettings = Server.Ing.IngSettings.loadIngSettings getSetting
+
     let autoFetchIntervalMinutes, intervalWarning = autoFetchIntervalFromStored autoFetchInterval
     intervalWarning |> Option.iter (eprintfn "%s")
 
@@ -124,13 +126,15 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
         Ynab = ynabSettings
         Comdirect = comdirectSettings
         Sync = syncSettings
+        Ing = ingSettings
     }
 }
 
 let private loadAppSettings () = loadAppSettingsFrom Persistence.Settings.getSetting
 
-/// Die Sicht für den Client: kein Secret, nur ob es gesetzt ist.
-let toSettingsView (settings: AppSettings) : AppSettingsView =
+/// Die Sicht für den Client: kein Secret, nur ob es gesetzt ist. `sidecarConfigured`: der Server kennt einen
+/// FinTS-Dienst (`FINTS_SIDECAR_URL`), sonst ist die ING abgeschaltet.
+let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettingsView =
     { Ynab =
         settings.Ynab
         |> Option.map (fun ynab ->
@@ -146,11 +150,12 @@ let toSettingsView (settings: AppSettings) : AppSettingsView =
               HasUsername = not (String.IsNullOrEmpty comdirect.Username)
               HasPassword = not (String.IsNullOrEmpty comdirect.Password)
               AccountId = comdirect.AccountId })
-      Sync = settings.Sync }
+      Sync = settings.Sync
+      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing) }
 
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
-    return toSettingsView settings
+    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
 }
 
 /// Leere Felder bedeuten "alten Wert behalten" (infrastructure-s1r95, infrastructure-mngfn): der
@@ -357,6 +362,19 @@ let settingsApi : SettingsApi = {
         | Ok _ ->
             // TAN confirmed successfully, credentials are valid
             return Ok ()
+    }
+    saveIngCredentials = fun credentials ->
+        Server.Ing.IngSettings.saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ()) credentials
+
+    testIngConnection = fun () -> Server.Ing.IngSettings.testIngConnectionWith (Server.Ing.IngSettings.livePorts ())
+
+    saveIngImportAccounts = fun choices -> async {
+        let! comdirectImportAccount = Server.Ing.IngSettings.comdirectImportAccountWith Persistence.Settings.getSetting
+        return!
+            Server.Ing.IngSettings.saveIngImportAccountsWith
+                (Server.Ing.IngSettings.livePorts ())
+                comdirectImportAccount
+                choices
     }
 }
 

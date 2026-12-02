@@ -746,7 +746,7 @@ let rootTests =
             let withBudget =
                 { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = None }
             let settingsOf ynab : AppSettingsView =
-                { Comdirect = None; Ynab = ynab; Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+                { Comdirect = None; Ynab = ynab; Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
             let onRules (settings: RemoteData<AppSettingsView>) (categories: RemoteData<YnabCategory list>) =
                 let root = rootModel LedgerRules
                 { root with Settings = { root.Settings with Settings = settings }; Rules = { root.Rules with Categories = categories } }

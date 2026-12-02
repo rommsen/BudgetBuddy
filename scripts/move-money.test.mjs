@@ -81,7 +81,7 @@ async function openPage(width, height, handlers) {
   // Ohne diese Antworten meldete die App beim Start Fehler, die als Toast neben der Zeile im Sheet stünden.
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (route) => json(route, { SavedColor: null, SuggestedColor: null }));
   await page.route("**/api/SettingsApi/getSettings", (route) =>
-    json(route, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: { YnabBudgetId: "fake-budget-id" }, DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 } })
+    json(route, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: { YnabBudgetId: "fake-budget-id" }, DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
   );
   await page.route("**/api/BudgetApi/moveMoney", (route) => {
     calls.move.push(route.request().postData());

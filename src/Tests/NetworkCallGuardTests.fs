@@ -38,11 +38,19 @@ let private ownFileName = "NetworkCallGuardTests.fs"
 
 /// Client-Module, deren Funktionen ins Netz gehen können.
 let private clientModules =
-    [ "YnabClient"; "ComdirectClient"; "BankConnection"; "ComdirectAuthSession"; "BankConnectionWorker"; "BankPort"; "BankImport"; "AutoFetchWorker" ]
+    [ "YnabClient"; "ComdirectClient"; "BankConnection"; "ComdirectAuthSession"; "BankConnectionWorker"; "BankPort"; "BankImport"; "AutoFetchWorker"
+      // banking-import-jjwms: der Client auf den FinTS-Dienst (ADR 0102 Punkt 7), Quelle unter `src/Server/Ing/`.
+      "FintsSidecarClient"; "IngSettings" ]
+
+/// Pfad der Quelle eines Client-Moduls unter `src/Server`.
+let private clientModulePath (moduleName: string) =
+    match moduleName with
+    | "FintsSidecarClient" | "IngSettings" -> Path.Combine("Ing", moduleName + ".fs")
+    | other -> other + ".fs"
 
 let private directMarker =
     Regex(
-        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de"
+        @"Request\.sendAsync|new\s+(?:System\.Net\.Http\.)?HttpClient\s*\(\s*\)|new\s+(?:System\.Net\.Http\.)?(?:HttpClientHandler|SocketsHttpHandler)\s*\(|createHttpClient\s*\(|api\.youneedabudget\.com|api\.ynab\.com|api\.comdirect\.de|fints\.ing\.de|budgetbuddy-fints"
     )
 
 /// Markierungen für die Ableitung in den Client-Quellen: ohne die Hosts, denn dort steht
@@ -139,7 +147,7 @@ let private hasSwitch (text: string) =
 let private callPatternsIn (lines: string[]) (functions: Map<string, Set<string>>) : Regex list =
     let opened =
         clientModules
-        |> List.filter (fun m -> lines |> Array.exists (fun l -> Regex.IsMatch(l, $@"^\s*open\s+(?:Server\.)?{m}\s*$")))
+        |> List.filter (fun m -> lines |> Array.exists (fun l -> Regex.IsMatch(l, $@"^\s*open\s+(?:Server\.)?(?:Ing\.)?{m}\s*$")))
     let alternation (names: Set<string>) = names |> Seq.map Regex.Escape |> String.concat "|"
     let callPatterns =
         [ for KeyValue (m, names) in functions do
@@ -204,7 +212,7 @@ let findTanViolations (source: string) : (int * string) list =
 
 let private liveNetworkFunctions () =
     clientModules
-    |> List.map (fun m -> m, File.ReadAllText(Path.Combine(repoRoot, "src", "Server", m + ".fs")))
+    |> List.map (fun m -> m, File.ReadAllText(Path.Combine(repoRoot, "src", "Server", clientModulePath m)))
     |> deriveNetworkFunctions
 
 [<Tests>]
@@ -227,6 +235,14 @@ let networkGuardTests =
             Expect.contains session "confirmTan" "ComdirectAuthSession.confirmTan geht ins Netz (über livePorts)"
             for name in [ "tick"; "startChallengeWith"; "fetchTransactionsWith" ] do
                 Expect.isFalse (session.Contains name) $"ComdirectAuthSession.{name} nutzt eingespeiste Ports"
+            let fints = net |> Map.tryFind "FintsSidecarClient" |> Option.defaultValue Set.empty
+            Expect.contains fints "liveEndpoint" "FintsSidecarClient.liveEndpoint baut den echten Client"
+            for name in [ "fetchAccountsWith"; "fetchStatementsWith"; "endpointFrom"; "judgeAccounts" ] do
+                Expect.isFalse (fints.Contains name) $"FintsSidecarClient.{name} nutzt den eingespeisten Client"
+            let ingSettings = net |> Map.tryFind "IngSettings" |> Option.defaultValue Set.empty
+            Expect.contains ingSettings "livePorts" "IngSettings.livePorts schließt den echten Dienst an"
+            for name in [ "testIngConnectionWith"; "saveIngCredentialsWith" ] do
+                Expect.isFalse (ingSettings.Contains name) $"IngSettings.{name} nutzt eingespeiste Ports"
 
         testCase "Gegenbeweis: ein Testfall mit Netzaufruf ohne Schalter wird gemeldet" <| fun () ->
             let net = Map.ofList [ "YnabClient", Set.ofList [ "getBudgets" ] ]

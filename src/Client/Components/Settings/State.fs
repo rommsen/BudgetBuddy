@@ -28,6 +28,9 @@ let settingsErrorToString (error: SettingsError) : string =
     | SettingsError.DatabaseError ("validation", msg) -> msg
     | SettingsError.DatabaseError (op, msg) -> $"Datenbankfehler beim {operationLabel op}: {msg}"
     | SettingsError.NotConfigured what -> $"{what} nicht gespeichert"
+    | SettingsError.IngLoginRejected block -> ingLoginRejectedText block
+    | SettingsError.IngConnectionFailed reason -> reason
+    | SettingsError.IngSettingsInvalid errors -> String.concat " " errors
 
 /// Nach so vielen Millisekunden fällt die Rückfrage "Bank trennen" von selbst zurück.
 let bankDisconnectConfirmMs = 3000

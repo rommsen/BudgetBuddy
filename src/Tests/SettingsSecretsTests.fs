@@ -19,6 +19,9 @@ let private storedConnection = "gespeicherter-verbindungswert-aus-adr-0071"
 
 let private storedClientId = "gespeicherte-client-id-5150"
 let private storedUsername = "gespeicherte-zugangsnummer-7788"
+// banking-import-jjwms: Kennung und PIN der ING (ADR 0102 Punkt 5).
+let private ingUser = "ing-kennung-geheim-3141"
+let private ingPin = "ing-pin-geheim-2718"
 
 let private storedSettings =
     [ "ynab_token", token
@@ -28,7 +31,9 @@ let private storedSettings =
       "comdirect_username", storedUsername
       "comdirect_password", password
       "comdirect_account_id", "konto-1"
-      Server.BankConnectionStore.connectionSettingKey, storedConnection ]
+      Server.BankConnectionStore.connectionSettingKey, storedConnection
+      Server.Ing.IngSettings.userSettingKey, ingUser
+      Server.Ing.IngSettings.pinSettingKey, ingPin ]
 
 /// Port-Paar auf einem Wörterbuch. `writes` hält Schlüssel, Wert und Verschlüsselungs-Flag fest.
 type private SettingsProbe(initial: (string * string) list) =
@@ -66,7 +71,8 @@ let private settingsWithEverything : AppSettings =
                Username = storedUsername
                Password = password
                AccountId = Some "konto-1" }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
+      Ing = { UserId = None; Pin = None; Accounts = []; LoginBlock = None } }
 
 [<Tests>]
 let settingsSecretsServerTests =
@@ -74,8 +80,17 @@ let settingsSecretsServerTests =
         test "Die Antwort an den Client enthält keine Zugangsdaten und nicht den Verbindungswert" {
             let probe = SettingsProbe storedSettings
             let answer = sprintf "%A" (readSettingsForClient probe.Get |> run)
-            for secret in [ token; clientSecret; password; storedClientId; storedUsername; storedConnection ] do
+            for secret in [ token; clientSecret; password; storedClientId; storedUsername; storedConnection; ingUser; ingPin ] do
                 Expect.isFalse (answer.Contains secret) $"'{secret}' darf nicht in der Antwort stehen"
+        }
+
+        test "Die ING-Sicht meldet Kennung und PIN nur als gesetzt" {
+            let probe = SettingsProbe storedSettings
+            let ing = Expect.wantSome (readSettingsForClient probe.Get |> run).Ing "ING-Sicht"
+            Expect.isTrue ing.HasUser "Kennung gesetzt"
+            Expect.isTrue ing.HasPin "PIN gesetzt"
+            let internalIng = (loadAppSettingsFrom probe.Get |> run).Ing
+            Expect.equal (internalIng.UserId, internalIng.Pin) (Some ingUser, Some ingPin) "intern die echten Werte"
         }
 
         test "Die interne Sicht behält die echten Zugangsdaten für den Comdirect-Import" {
@@ -87,7 +102,7 @@ let settingsSecretsServerTests =
         }
 
         test "Die Sicht meldet jedes gesetzte Feld als gesetzt und reicht die Budget-Id durch" {
-            let client = toSettingsView settingsWithEverything
+            let client = toSettingsView false settingsWithEverything
             let ynab = Expect.wantSome client.Ynab "YNAB eingerichtet"
             let comdirect = Expect.wantSome client.Comdirect "Comdirect eingerichtet"
             Expect.isTrue ynab.HasToken "Token"
@@ -101,7 +116,7 @@ let settingsSecretsServerTests =
         test "Die Sicht meldet jedes leere Feld einzeln als nicht gesetzt" {
             let comdirectWith change =
                 let settings = { settingsWithEverything with Comdirect = settingsWithEverything.Comdirect |> Option.map change }
-                Expect.wantSome (toSettingsView settings).Comdirect "Comdirect eingerichtet"
+                Expect.wantSome (toSettingsView false settings).Comdirect "Comdirect eingerichtet"
             let flags (view: ComdirectSettingsView) =
                 view.HasClientId, view.HasClientSecret, view.HasUsername, view.HasPassword
             Expect.equal (flags (comdirectWith (fun c -> { c with ClientId = "" }))) (false, true, true, true) "Client-ID"
@@ -114,13 +129,13 @@ let settingsSecretsServerTests =
             let settings =
                 { settingsWithEverything with
                     Ynab = settingsWithEverything.Ynab |> Option.map (fun y -> { y with PersonalAccessToken = ""; DefaultBudgetId = None }) }
-            let ynab = Expect.wantSome (toSettingsView settings).Ynab "YNAB eingerichtet"
+            let ynab = Expect.wantSome (toSettingsView false settings).Ynab "YNAB eingerichtet"
             Expect.isFalse ynab.HasToken "Token"
             Expect.isNone ynab.DefaultBudgetId "Budget-Id"
         }
 
         test "Ohne Einrichtung liefert die Sicht weder YNAB noch Comdirect" {
-            let client = toSettingsView { settingsWithEverything with Ynab = None; Comdirect = None }
+            let client = toSettingsView false { settingsWithEverything with Ynab = None; Comdirect = None }
             Expect.isNone client.Ynab "YNAB"
             Expect.isNone client.Comdirect "Comdirect"
         }
@@ -226,7 +241,7 @@ let private view : AppSettingsView =
                HasUsername = true
                HasPassword = true
                AccountId = Some "konto-1" }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
 
 let private loaded settings =
     let model, _ = Components.Settings.State.init ()

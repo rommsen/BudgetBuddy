@@ -53,6 +53,20 @@ type SettingsApi = {
     /// Purpose: Completes auth flow, confirming credentials are valid.
     /// Returns: Unit on success or SettingsError (TAN timeout, auth failed).
     confirmComdirectTan: unit -> Async<SettingsResult<unit>>
+
+    /// Speichert Benutzerkennung und PIN der ING verschlüsselt (ADR 0102 Punkt 5). Leere Felder behalten den
+    /// gespeicherten Wert. Hebt jede Sperre nach Anmeldeablehnung auf.
+    /// Returns: Unit oder SettingsError (IngSettingsInvalid, EncryptionFailed ohne Schlüssel, DatabaseError).
+    saveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
+
+    /// Verbindungstest ING: ruft die Kontenliste über den FinTS-Dienst ab, ein Aufruf ist ein Anmeldeversuch.
+    /// Bei einer 9942-Sperre ruft er die ING nicht an.
+    /// Returns: die Konten der ING oder SettingsError (IngLoginRejected, IngConnectionFailed, NotConfigured).
+    testIngConnection: unit -> Async<SettingsResult<IngBankAccount list>>
+
+    /// Speichert höchstens zwei Importkonten der ING mit YNAB-Ziel und Stichtag.
+    /// Returns: Unit oder SettingsError (IngSettingsInvalid mit allen Gründen, DatabaseError).
+    saveIngImportAccounts: IngImportAccountChoice list -> Async<SettingsResult<unit>>
 }
 
 // ============================================
