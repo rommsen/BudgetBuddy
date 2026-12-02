@@ -1,7 +1,7 @@
 ---
 id: infrastructure-rm6zb
 title: "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
-status: backlog
+status: todo
 type: chore
 context: infrastructure
 created: 2026-11-11
