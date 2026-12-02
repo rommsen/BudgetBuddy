@@ -1,0 +1,335 @@
+module Tests.SettingsIngCardTests
+
+// banking-import-n4z2a: die Karte ING in den Einstellungen. Client-`update` unter .NET: Zugangsdaten speichern,
+// Verbindungstest und „Konten speichern“, je Erfolg und Ablehnung, mit der Rückmeldung am Platz (Regel R3, ADR 0098),
+// dazu die Sperren während eines Aufrufs als Aufzählung aller Reihenfolgen (Test-Doktrin Punkt 20).
+
+open System
+open Expecto
+open Elmish
+open Shared.Domain
+open Types
+open Components.Settings.Types
+
+module SettingsState = Components.Settings.State
+
+let private ibanGiro = "DE00 0000 0000 0000 0047 11"
+let private ibanExtra = "DE00000000000000000815"
+let private ibanDepot = "DE00000000000000000999"
+let private ynabA = Guid.Parse "00000000-0000-0000-0004-00000000000a"
+let private ynabB = Guid.Parse "00000000-0000-0000-0004-00000000000b"
+let private today = DateTime(2026, 12, 2)
+
+let private ingView : IngSettingsView =
+    { HasUser = true; HasPin = true; Accounts = []; LoginBlock = None; SidecarConfigured = true }
+
+let private settingsWith (ing: IngSettingsView) : AppSettingsView =
+    { Comdirect = None
+      Ynab = Some { HasToken = true; DefaultBudgetId = None; DefaultAccountId = None; QuickAddAccountId = None }
+      Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
+      Ing = Some ing }
+
+let private loadedWith (ing: IngSettingsView) : Model =
+    let model, _ = SettingsState.init ()
+    let next, _, _ = SettingsState.update (SettingsLoaded (Ok (settingsWith ing))) model
+    next
+
+let private run (msg: Msg) (model: Model) = SettingsState.update msg model
+
+let private runAll (msgs: Msg list) (model: Model) : Model =
+    msgs |> List.fold (fun m msg -> let next, _, _ = run msg m in next) model
+
+let private ingOf (model: Model) : IngSettingsView =
+    match model.Settings with
+    | Success settings -> settings.Ing.Value
+    | other -> failtest $"Einstellungen nicht geladen: {other}"
+
+let private bankAccounts : IngBankAccount list =
+    [ { Iban = ibanGiro; ProductName = "Girokonto"; StatementsAllowed = true }
+      { Iban = ibanDepot; ProductName = "Depot"; StatementsAllowed = false }
+      { Iban = ibanExtra; ProductName = "Extra-Konto"; StatementsAllowed = true } ]
+
+let private wrongPassword : IngLoginBlock = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
+let private refused : IngLoginBlock = { Kind = IngLoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
+
+/// Die Karte nach einem gelungenen Verbindungstest, mit beiden Konten gewählt und je einem YNAB-Ziel.
+let private picked () : Model =
+    loadedWith ingView
+    |> runAll [ TestIngConnection
+                IngConnectionTested (today, Ok bankAccounts)
+                SetIngAccountYnab (ibanGiro, string ynabA)
+                SetIngAccountYnab (ibanExtra, string ynabB) ]
+
+[<Tests>]
+let ingCardTests =
+    testList "Einstellungen: Karte ING" [
+
+        testList "Zugangsdaten speichern" [
+            test "Gelungen: das Formular schließt, „✓ Zugangsdaten gespeichert“ über den Knöpfen, Passwort-Feld geleert" {
+                let editing = loadedWith { ingView with HasUser = false; HasPin = false } |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput "geheim1" ]
+                let saving, cmd, _ = run SaveIngCredentials editing
+                Expect.equal saving.IngCall (Some IngSavingCredentials) "der Aufruf läuft"
+                Expect.isNonEmpty cmd "Speichern ruft den Server"
+                let saved, reload, external = run (IngCredentialsSaved (Ok ())) saving
+                Expect.isNone saved.EditingSection "das Formular ist zu"
+                Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "Zugangsdaten gespeichert")) "Zeile über den Knöpfen"
+                Expect.equal saved.IngPinInput "" "das Passwort steht nach dem Speichern nirgends mehr im Modell"
+                Expect.equal saved.IngUserIdInput "" "die Kennung auch nicht"
+                Expect.isTrue ((ingOf saved).HasUser && (ingOf saved).HasPin) "Kopf zeigt „Eingerichtet“"
+                Expect.equal (ingStatus (ingOf saved)) IngReady "Eingerichtet"
+                Expect.isNonEmpty reload "die ING-Einstellungen werden neu gelesen (Sperre)"
+                Expect.equal external NoOp "kein Toast"
+                Expect.isNone saved.IngCall "kein Aufruf mehr"
+            }
+
+            test "Eine neue PIN hebt die Sperre auf; ohne PIN bleibt sie bis zum neuen Lesen" {
+                let blocked = loadedWith { ingView with LoginBlock = Some wrongPassword }
+                let withPin = blocked |> runAll [ StartEditing IngSection; UpdateIngPinInput "neu-geheim"; SaveIngCredentials; IngCredentialsSaved (Ok ()) ]
+                Expect.isNone (ingOf withPin).LoginBlock "neue PIN: keine Sperre"
+                let withoutPin = blocked |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; SaveIngCredentials; IngCredentialsSaved (Ok ()) ]
+                Expect.equal (ingOf withoutPin).LoginBlock (Some wrongPassword) "ohne PIN entscheidet der Server"
+                let reloaded = withoutPin |> runAll [ IngSettingsReloaded (Ok (settingsWith ingView)) ]
+                Expect.isNone (ingOf reloaded).LoginBlock "das neue Lesen bringt den Stand des Servers"
+                Expect.equal reloaded.Feedback withoutPin.Feedback "das Lesen ist keine Aktion, die Zeile bleibt"
+            }
+
+            // Kriterium 3: GIVEN der Server meldet „PIN zu kurz“ WHEN gespeichert THEN rot am Feld Passwort.
+            test "PIN zu kurz: rot am Feld Passwort, kein Toast, das Formular bleibt offen" {
+                let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngPinInput "abc"; SaveIngCredentials ]
+                let rejected, _, external =
+                    run (IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Die PIN hat mindestens 5 Zeichen." ]))) editing
+                Expect.equal (ingFaultsAt IngPinField rejected) [ "Die PIN hat mindestens 5 Zeichen." ] "am Feld Passwort"
+                Expect.isEmpty (ingFaultsAt IngUserIdField rejected) "nicht am Benutzernamen"
+                Expect.isNone rejected.Feedback "keine weitere Rückmeldung"
+                Expect.equal rejected.EditingSection (Some IngSection) "das Formular bleibt offen"
+                Expect.equal external NoOp "kein Toast"
+                Expect.isNone rejected.IngCall "der Aufruf ist zu Ende"
+            }
+
+            test "Der Platz folgt den Sätzen der echten Validierung (Benutzerkennung, PIN zu kurz, PIN zu lang)" {
+                let placesOf credentials =
+                    match Server.Validation.validateIngCredentials credentials with
+                    | Error messages -> messages |> List.map SettingsState.ingCredentialFaultPlace
+                    | Ok _ -> failtest "abgelehnt erwartet"
+                Expect.equal (placesOf { UserId = " "; Pin = "abc" }) [ IngUserIdField; IngPinField ] "fehlende Kennung, kurze PIN"
+                Expect.equal (placesOf { UserId = "123"; Pin = String('x', 65) }) [ IngPinField ] "lange PIN"
+                Expect.equal (SettingsState.ingCredentialFaultPlace "Die PIN hat mindestens 5 Zeichen.") IngPinField "rein"
+                Expect.equal (SettingsState.ingCredentialFaultPlace "Etwas anderes.") IngCredentialsForm "ohne Feld über dem Knopf"
+            }
+
+            test "Schlüssel fehlt: der Satz des Servers allein über „Zugangsdaten speichern“, ohne „Verschlüsselung gescheitert“" {
+                let text = Server.Ing.IngSettings.encryptionKeyMissingText
+                let rejected = loadedWith ingView |> runAll [ StartEditing IngSection; SaveIngCredentials; IngCredentialsSaved (Error (SettingsError.EncryptionFailed text)) ]
+                Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ text ] "ohne Vorsatz"
+            }
+
+            test "Die nächste Aktion nimmt die Fehler am Feld weg" {
+                let rejected =
+                    loadedWith ingView
+                    |> runAll [ StartEditing IngSection; SaveIngCredentials
+                                IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ IngUserIdMissingText ])) ]
+                Expect.isNonEmpty rejected.IngFaults "vorher da"
+                let typed = rejected |> runAll [ UpdateIngUserIdInput "1" ]
+                Expect.isEmpty typed.IngFaults "Tippen ist die nächste Aktion"
+            }
+
+            test "Abbrechen verwirft Kennung und Passwort" {
+                let cancelled = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1"; UpdateIngPinInput "geheim1"; CancelEditing ]
+                Expect.equal (cancelled.IngUserIdInput, cancelled.IngPinInput) ("", "") "nichts bleibt im Modell"
+            }
+        ]
+
+        testList "Verbindungstest" [
+            test "Gelungen: Konten mit Umsatzabruf zur Wahl, die ersten zwei mit Häkchen und heutigem Stichtag" {
+                let tested, cmd, _ = loadedWith ingView |> runAll [ TestIngConnection ] |> run (IngConnectionTested (today, Ok bankAccounts))
+                let drafts = tested.IngPick |> Option.defaultValue []
+                Expect.equal (drafts |> List.map (fun d -> d.Iban)) [ ibanGiro; ibanExtra ] "das Depot ohne HKCAZ fehlt"
+                Expect.isTrue (drafts |> List.forall (fun d -> d.Chosen && d.StartDate = Some today && d.YnabAccountId = "")) "vorbelegt"
+                Expect.equal (ingVerifiedText drafts.Length) "Verbunden. Die ING liefert 2 Konten mit Umsätzen." "Satz der Skizze"
+                Expect.equal tested.IngYnabAccounts Loading "die YNAB-Konten mit Saldo werden geladen"
+                Expect.isNonEmpty cmd "Laden der YNAB-Konten"
+                Expect.isNone tested.IngCall "kein Aufruf mehr"
+            }
+
+            test "Gespeicherte Konten kommen mit Ziel und Stichtag, ein neues ohne Häkchen" {
+                let saved : IngImportAccount =
+                    { Iban = "DE00000000000000004711"; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 11, 1) }
+                let drafts = ingDraftsOf today [ saved ] bankAccounts
+                Expect.equal (drafts |> List.map (fun d -> d.Chosen, d.YnabAccountId, d.StartDate))
+                    [ true, string ynabA, Some (DateTime(2026, 11, 1)); false, "", Some today ] "IBAN mit Leerraum gleich"
+            }
+
+            test "Erfolg hebt eine Sperre der anderen Ablehnung auf" {
+                let tested = loadedWith { ingView with LoginBlock = Some refused } |> runAll [ TestIngConnection; IngConnectionTested (today, Ok bankAccounts) ]
+                Expect.isNone (ingOf tested).LoginBlock "Eingerichtet"
+            }
+
+            test "Abgelehnt: die Sperre ist ein Zustand der Karte, keine Meldung" {
+                let tested = loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Error (SettingsError.IngLoginRejected wrongPassword)) ]
+                Expect.equal (ingOf tested).LoginBlock (Some wrongPassword) "gelber Hinweis"
+                Expect.equal (ingStatus (ingOf tested)) IngBlocked "Kopf „Gesperrt“"
+                Expect.isNone tested.Feedback "kein roter Text daneben"
+                Expect.isNone tested.IngPick "keine Kontenliste"
+                Expect.isFalse (ingTestOffered (ingOf tested)) "bei Passwort falsch nur „Bearbeiten“"
+                Expect.isTrue (ingTestOffered { ingView with LoginBlock = Some refused }) "bei der anderen Ablehnung auch „Verbindung testen“"
+            }
+
+            test "Gescheitert: rot im Block der Karte" {
+                let tested = loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "Die ING ist gerade nicht erreichbar. Später noch einmal versuchen.")) ]
+                Expect.equal tested.Feedback (Some (IngTestBlock, SettingsNote.Failed "Die ING ist gerade nicht erreichbar. Später noch einmal versuchen.")) "im Block"
+            }
+
+            test "Ohne Kennung und PIN ist „Verbindung testen“ gesperrt und ruft nichts" {
+                let model = loadedWith { ingView with HasPin = false }
+                Expect.isTrue (ingTestLocked model) "gesperrt"
+                let after, cmd, _ = run TestIngConnection model
+                Expect.isEmpty cmd "kein Aufruf"
+                Expect.isNone after.IngCall "nichts läuft"
+            }
+
+            test "Ein unlesbarer Sperr-Wert bekommt einen Satz ohne Code und Datum" {
+                let unreadable = Server.Ing.IngSettings.unreadableLoginBlock
+                Expect.isTrue (isUnreadableIngBlock unreadable) "erkannt"
+                Expect.isFalse ((ingBlockText unreadable).Contains "9942") "kein erfundener Code"
+                Expect.equal (ingBlockText wrongPassword) (ingLoginRejectedText wrongPassword) "sonst der Satz des Servers"
+            }
+        ]
+
+        testList "Konten speichern" [
+            test "Gelungen: Liste zu, „✓ 2 Konten gespeichert“, die Konten stehen im Lesen mit Art aus der Bezeichnung" {
+                let saving, cmd, _ = run SaveIngAccounts (picked ())
+                Expect.isNonEmpty cmd "Speichern ruft den Server"
+                let sent = ingChoicesOf (saving.IngPick |> Option.defaultValue [])
+                Expect.equal (sent |> List.map (fun c -> c.Iban, c.YnabAccountId, c.StartDate))
+                    [ ibanGiro, string ynabA, Some today; ibanExtra, string ynabB, Some today ] "beide Konten"
+                let saved, _, external = run (IngAccountsSaved (sent, Ok ())) saving
+                Expect.isNone saved.IngPick "Liste zu"
+                Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "2 Konten gespeichert")) "Zeile über den Knöpfen"
+                Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Kind, a.Iban))
+                    [ "Girokonto", IngGiro, "DE00000000000000004711"; "Extra-Konto", IngExtra, ibanExtra ] "gespeichert"
+                Expect.equal external NoOp "kein Toast"
+            }
+
+            test "Ein abgewähltes Konto geht nicht mit, Einzahl im Satz" {
+                let one = picked () |> runAll [ ToggleIngAccount ibanExtra ]
+                Expect.equal (ingChoicesOf one.IngPick.Value |> List.map (fun c -> c.Iban)) [ ibanGiro ] "nur das Girokonto"
+                Expect.equal (ingAccountsSavedText 1) "1 Konto gespeichert" "Einzahl"
+            }
+
+            test "Abgelehnt: jeder Grund am Konto, das er nennt, als eigener Satz; die Liste bleibt offen" {
+                let saving = picked () |> runAll [ SaveIngAccounts ]
+                let sent = ingChoicesOf saving.IngPick.Value
+                let error =
+                    SettingsError.IngSettingsInvalid
+                        [ "Konto 2: das YNAB-Konto ist schon das Importkonto der Comdirect."
+                          "Konto 1: der Stichtag fehlt."
+                          "Höchstens 2 ING-Konten, gewählt sind 3." ]
+                let rejected, _, _ = run (IngAccountsSaved (sent, Error error)) saving
+                Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das YNAB-Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
+                Expect.equal (ingFaultsAt (IngAccountChoice ibanGiro) rejected) [ "Der Stichtag fehlt." ] "am Girokonto"
+                Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "über dem Knopf"
+                Expect.isSome rejected.IngPick "die Liste bleibt offen"
+            }
+
+            test "Der Platz folgt den Sätzen der echten Validierung" {
+                let known : IngBankAccount list = bankAccounts
+                let choices : IngImportAccountChoice list =
+                    [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today }
+                      { Iban = ibanExtra; YnabAccountId = "keine-guid"; StartDate = None } ]
+                match Server.Validation.validateIngImportAccounts known None (Set.ofList [ ynabA ]) choices with
+                | Error messages ->
+                    let faults = SettingsState.ingAccountFaults choices (SettingsError.IngSettingsInvalid messages)
+                    Expect.isTrue (faults |> List.forall (fun (place, _) -> place = IngAccountChoice ibanExtra)) $"alle am Extra-Konto: {faults}"
+                    Expect.isTrue (faults |> List.forall (fun (_, text) -> Char.IsUpper text[0])) "je ein Satz"
+                | Ok _ -> failtest "abgelehnt erwartet"
+            }
+        ]
+
+        test "Lesen: „Girokonto …4711“ und das Ziel mit Namen, solange geladen ein Platzhalter" {
+            Expect.equal (ingAccountLabel "Girokonto" ibanGiro) "Girokonto …4711" "letzte vier"
+            let accounts : YnabAccount list =
+                [ { Id = YnabAccountId ynabA; Name = "ING Girokonto"; Balance = { Amount = 97.84m; Currency = "EUR" }; OnBudget = true; Closed = false } ]
+            Expect.equal (ingTargetName (Success accounts) (YnabAccountId ynabA)) "ING Girokonto" "Name"
+            Expect.equal (ingTargetName Loading (YnabAccountId ynabA)) "…" "lädt"
+        }
+
+        test "Gespeicherte Importkonten laden beim Öffnen die YNAB-Konten, ohne Konten nicht" {
+            let model, _ = SettingsState.init ()
+            let account : IngImportAccount =
+                { Iban = ibanExtra; Label = "Extra-Konto"; Kind = IngExtra; YnabAccountId = YnabAccountId ynabB; StartDate = today }
+            let withAccounts, cmd, _ = run (SettingsLoaded (Ok (settingsWith { ingView with Accounts = [ account ] }))) model
+            Expect.equal withAccounts.IngYnabAccounts Loading "lädt"
+            Expect.isNonEmpty cmd "Aufruf"
+            let without, none, _ = run (SettingsLoaded (Ok (settingsWith ingView))) model
+            Expect.equal without.IngYnabAccounts NotAsked "nichts zu zeigen"
+            Expect.isEmpty none "kein Aufruf"
+        }
+    ]
+
+// ============================================
+// Sperren während eines Aufrufs (Doktrin Punkt 20)
+// ============================================
+
+/// Welcher Aufruf nach der Aufzählung läuft. Eigener Merker, nicht `IngCall`: der Test glaubt dem Code nicht.
+type private Pending =
+    | PendingSave
+    | PendingTest
+    | PendingAccounts
+
+/// Was die Aufzählung über die Karte weiß.
+type private Oracle = { Pending: Pending option; Editing: bool; PickOpen: bool }
+
+/// Ein Ereignis: Name, Nachricht, ob es einen Aufruf startet, und der Stand danach.
+let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
+    let idle = oracle.Pending.IsNone
+    [ "Bearbeiten", StartEditing IngSection, false,
+      (if idle then { oracle with Editing = true; PickOpen = false } else oracle)
+      "Abbrechen", CancelEditing, false, { oracle with Editing = false; PickOpen = false }
+      "Tippen", UpdateIngPinInput "geheim1", false, oracle
+      "Speichern", SaveIngCredentials, idle, (if idle then { oracle with Pending = Some PendingSave } else oracle)
+      "Testen", TestIngConnection, idle && not oracle.Editing,
+      (if idle && not oracle.Editing then { oracle with Pending = Some PendingTest; PickOpen = false } else oracle)
+      "Konten speichern", SaveIngAccounts, idle && oracle.PickOpen,
+      (if idle && oracle.PickOpen then { oracle with Pending = Some PendingAccounts } else oracle)
+      "Häkchen", ToggleIngAccount ibanGiro, false, oracle
+      match oracle.Pending with
+      | Some PendingSave ->
+          "Gespeichert", IngCredentialsSaved (Ok ()), false, { oracle with Pending = None; Editing = false }
+          "Nicht gespeichert", IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Die PIN hat mindestens 5 Zeichen." ])), false,
+          { oracle with Pending = None }
+      | Some PendingTest ->
+          "Verbunden", IngConnectionTested (today, Ok bankAccounts), false, { oracle with Pending = None; PickOpen = true }
+          "Nicht verbunden", IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "weg")), false, { oracle with Pending = None }
+      | Some PendingAccounts ->
+          let sent = [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today } ]
+          "Konten gespeichert", IngAccountsSaved (sent, Ok ()), false, { oracle with Pending = None; PickOpen = false }
+          "Konten abgelehnt", IngAccountsSaved (sent, Error (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ])), false,
+          { oracle with Pending = None }
+      | None -> () ]
+
+let rec private walk (depth: int) (path: string list) (model: Model) (oracle: Oracle) (count: int ref) =
+    if depth > 0 then
+        for name, msg, starts, after in events oracle do
+            let next, cmd, _ = SettingsState.update msg model
+            let trail = String.concat " → " (List.rev (name :: path))
+            let isStart = match msg with SaveIngCredentials | TestIngConnection | SaveIngAccounts -> true | _ -> false
+            if isStart then
+                Expect.equal (not (List.isEmpty cmd)) starts $"Aufruf gestartet? {trail}"
+            Expect.equal next.IngCall.IsSome after.Pending.IsSome $"läuft ein Aufruf? {trail}"
+            Expect.equal (next.EditingSection = Some IngSection) after.Editing $"Formular offen? {trail}"
+            Expect.equal next.IngPick.IsSome after.PickOpen $"Kontenliste offen? {trail}"
+            Expect.isFalse (next.EditingSection = Some IngSection && next.IngPick.IsSome) $"nie Formular und Liste zugleich: {trail}"
+            if after.Pending.IsSome then
+                Expect.isTrue (ingTestLocked next) $"„Verbindung testen“ gesperrt während eines Aufrufs: {trail}"
+            count.Value <- count.Value + 1
+            walk (depth - 1) (name :: path) next after count
+
+[<Tests>]
+let ingLockTests =
+    testList "Einstellungen: Karte ING, Sperren während eines Aufrufs" [
+        test "Aufzählung aller Reihenfolgen bis Tiefe 6: nie zwei Aufrufe, Formular und Liste schließen einander aus" {
+            let count = ref 0
+            walk 6 [] (loadedWith ingView) { Pending = None; Editing = false; PickOpen = false } count
+            Expect.isGreaterThan count.Value 100000 "genug Reihenfolgen"
+        }
+    ]

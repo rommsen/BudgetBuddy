@@ -118,3 +118,40 @@ test("[flow:bank-trennen] Bank trennen am Handy: Abbrechen steht vorn, erst sche
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein seitliches Scrollen");
   await page.close();
 });
+
+// banking-import-n4z2a, Kriterium 5: am Handy (412 px, Touch) schließt der Wechsel von „Benutzername“ zu „Passwort“ der
+// Karte ING die Tastatur nicht. Die Tastatur bleibt offen, solange der Fokus ohne Umweg von Eingabefeld zu Eingabefeld
+// geht; das prüft nur das echte DOM.
+test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt den Fokus direkt weiter", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  try {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked"}' }));
+    await page.route("**/api/SettingsApi/getSettings", (r) =>
+      r.fulfill(json({ ...settings, Ing: { HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true } }))
+    );
+    await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
+    await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
+
+    await page.goto(`http://localhost:${port}/#/settings`);
+    const card = page.locator('[data-testid="settings-ing-card"]');
+    await card.getByRole("button", { name: "Bearbeiten" }).tap();
+    const user = card.locator("#ing-user");
+    const pin = card.locator("#ing-pin");
+    await user.tap();
+    await page.keyboard.type("1234567890");
+    // Wohin der Fokus beim Verlassen von „Benutzername“ geht: ein Umweg über die Seite schlösse die Tastatur.
+    await user.evaluate((el) => {
+      window.__ingFocusTarget = "noch nicht verlassen";
+      el.addEventListener("focusout", (e) => { window.__ingFocusTarget = e.relatedTarget?.id ?? "kein Ziel"; }, { once: true });
+    });
+    await pin.tap();
+    await page.keyboard.type("geheim1");
+    assert.equal(await page.evaluate(() => window.__ingFocusTarget), "ing-pin", "der Fokus geht direkt ins Passwort");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "ing-pin", "das Passwort hat den Fokus");
+    assert.equal(await user.inputValue(), "1234567890", "das Feld Benutzername bleibt dasselbe, mit dem Text");
+  } finally {
+    await context.close();
+  }
+});

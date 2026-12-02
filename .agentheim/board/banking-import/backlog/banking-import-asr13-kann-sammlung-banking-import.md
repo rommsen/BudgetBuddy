@@ -74,3 +74,7 @@ Den Testfall entfernen. Falls das Verhalten bei abgelehnter Anmeldung abgesicher
 - work-Lauf 2026-12-02 (banking-import-t7adz): `AutoFetchSkip` hat keinen Grund „ING gesperrt“. Sind beide Banken übersprungen, nennt das Ergebnis nur den Grund von Comdirect (liest nur das Log).
 - work-Lauf 2026-12-02 (banking-import-t7adz): `liveIngImportTargetWith` ist nur per Strukturwächter belegt; `Resolve` ließe sich mit Fake-Settings per Verhalten prüfen, wie `adapterTests` für Comdirect.
 - work-Lauf 2026-12-02 (banking-import-q7vd2): `confirmTan` wartet am Gate, solange ein automatischer Lauf es hält; in dieser Zeit steht die Sitzung weiter bei `AwaitingTan`, eine dann verlorene Antwort zeigt die TAN wieder (selten, Buchungen bleiben richtig).
+- work-Lauf 2026-12-02 (banking-import-n4z2a): Die Häkchen „importieren“ in der Karte ING sind native Checkboxen in der Browserfarbe, nicht im Akzent.
+- work-Lauf 2026-12-02 (banking-import-n4z2a): Der `[fokus]`-Test der Karte ING (Benutzername zu Passwort am Handy) hat keine Gegenprobe.
+- work-Lauf 2026-12-02 (banking-import-n4z2a): Ein gespeichertes Importkonto, das in der neuen Kontenliste der ING fehlt, fällt in „Konten für den Import“ weg und geht beim nächsten „Konten speichern“ verloren (der Server lehnt es ohnehin ab).
+- work-Lauf 2026-12-02 (Verifier, banking-import-n4z2a): „Abbrechen“ in der Karte ING ist auch während eines laufenden Speicherns bedienbar; lehnt der Server danach ab, stehen die Fehler in `IngFaults`, sind bei geschlossenem Formular aber nicht sichtbar.

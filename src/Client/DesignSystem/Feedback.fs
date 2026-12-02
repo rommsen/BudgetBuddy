@@ -565,6 +565,23 @@ let saved (text: string) : ReactElement =
         ]
     ]
 
+/// Die Zeile der Rückmeldung einer Karte über ihren Knöpfen (Skizze ING, Board 1, banking-import-n4z2a): ein grünes „✓“,
+/// dahinter der Text in der normalen Textfarbe, 13 px. Der Platz bleibt auch ohne Text frei (40 px), damit die Knöpfe
+/// darunter nicht springen; der Platz ist `role status`.
+let savedLine (text: string option) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "feedback-saved-line")
+        prop.role "status"
+        prop.className $"flex items-center min-h-[40px] {FontSizes.compact} {Colors.textPrimary}"
+        prop.children [
+            match text with
+            | Some t ->
+                Html.span [ prop.className $"flex-none mr-1.5 {Colors.success}"; prop.ariaHidden true; prop.text "✓" ]
+                Html.span [ prop.text t ]
+            | None -> ()
+        ]
+    ]
+
 /// Wie weit das Gelöschte ist. `Removing`: das Löschen läuft („wird gelöscht …“, ohne Knopf, damit die Liste nicht
 /// springt, wenn die Antwort kommt). `Removed`: gelöscht, mit „Rückgängig“. `Restoring`: das Zurückholen läuft.
 /// `RestoreFailed`: rot, darunter der Grund, rechts „Erneut“ (Fehler am selben Platz, R3).

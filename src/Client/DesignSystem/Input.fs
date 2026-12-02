@@ -122,7 +122,13 @@ let usesInlineFontSize (size: InputSize) : bool =
 /// Text input field
 let text (props: TextInputProps) =
     let sizeClass = sizeToClass props.Size
+    // `.input-field` steht ohne Layer in styles.css und schlug `border-error`: ein abgelehntes Feld blieb grau umrandet
+    // (banking-import-n4z2a, wie `select-invalid` bei `select`). `input-invalid-edge` setzt den roten Rand, auch mit Fokus.
     let stateClass = stateToClass props.State
+    let invalidEdgeClass =
+        match props.State with
+        | Error _ -> "input-invalid-edge"
+        | _ -> ""
     let extraClass = props.ClassName |> Option.defaultValue ""
     let disabledClass = if props.Disabled then "opacity-50 cursor-not-allowed" else ""
     // Schreibgeschützt behält den Fokus, sieht aber nicht bedienbar aus.
@@ -130,7 +136,7 @@ let text (props: TextInputProps) =
 
     Html.input [
         prop.type' props.Type
-        prop.className $"{baseInputClass} {sizeClass} {stateClass} {disabledClass} {readOnlyClass} {extraClass}"
+        prop.className $"{baseInputClass} {sizeClass} {stateClass} {invalidEdgeClass} {disabledClass} {readOnlyClass} {extraClass}"
         prop.value props.Value
         prop.onChange props.OnChange
         prop.placeholder props.Placeholder
@@ -943,6 +949,11 @@ type SearchableSelectProps = {
     Placeholder: string
     Size: InputSize
     Disabled: bool
+    /// Text rechts neben einer Option und dem gewählten Wert, je Wert (`value`, Text), etwa der Saldo eines Kontos
+    /// (§7.5: eine Kontowahl zeigt den Saldo). Mono, Ziffern gleich breit, gedämpft. Leer: nichts rechts.
+    Trailing: (string * string) list
+    /// `data-testid` des Knopfs, `None` ohne Attribut.
+    TestId: string option
 }
 
 let searchableSelectDefaults = {
@@ -952,7 +963,13 @@ let searchableSelectDefaults = {
     Placeholder = "Select..."
     Size = Medium
     Disabled = false
+    Trailing = []
+    TestId = None
 }
+
+/// Klassen des Texts rechts im searchableSelect (`Trailing`): Mono, Ziffern gleich breit, gedämpft, nie umbrochen.
+let searchableTrailingClass = "font-mono tabular-nums text-text-muted whitespace-nowrap flex-none"
+
 
 /// Searchable select dropdown with filter functionality and keyboard navigation
 /// Platzhalter der Suche im searchableSelect
@@ -1150,6 +1167,7 @@ let SearchableSelect (props: SearchableSelectProps) =
 
     let sizeClass = sizeToClass props.Size
     let disabledClass = if props.Disabled then "opacity-50 cursor-not-allowed" else ""
+    let trailingOf (value: string) = props.Trailing |> List.tryFind (fun (v, _) -> v = value) |> Option.map snd
 
     Html.div [
         prop.className "relative w-full"
@@ -1158,6 +1176,9 @@ let SearchableSelect (props: SearchableSelectProps) =
             // Display button (shows current selection or placeholder)
             Html.button [
                 prop.type' "button"
+                match props.TestId with
+                | Some id -> prop.custom ("data-testid", id)
+                | None -> ()
                 prop.className $"{baseInputClass} {sizeClass} {disabledClass} text-left flex items-center justify-between gap-2 cursor-pointer"
                 prop.disabled props.Disabled
                 prop.onClick (fun e ->
@@ -1174,9 +1195,14 @@ let SearchableSelect (props: SearchableSelectProps) =
                 )
                 prop.children [
                     Html.span [
-                        prop.className (if props.Value = "" then "text-text-muted/70" else "text-text-primary truncate")
+                        prop.className (if props.Value = "" then "text-text-muted/70" else "text-text-primary truncate flex-1 min-w-0")
+                        // Gekürzt mit „…“: der ganze Name steht im `title` (Invariante 4 des Sweeps).
+                        if props.Value <> "" then prop.title currentLabel
                         prop.text (if props.Value = "" then props.Placeholder else currentLabel)
                     ]
+                    match (if props.Value = "" then None else trailingOf props.Value) with
+                    | Some text -> Html.span [ prop.className searchableTrailingClass; prop.text text ]
+                    | None -> ()
                     // Chevron icon
                     let rotateClass = if isOpen then "rotate-180" else ""
                     Svg.svg [
@@ -1265,10 +1291,20 @@ let SearchableSelect (props: SearchableSelectProps) =
                                                 prop.onClick (fun _ -> selectOption idx)
                                                 prop.onMouseEnter (fun _ -> setHighlightFromMouse idx)
                                                 prop.children [
-                                                    Html.span [
-                                                        prop.className "truncate block"
-                                                        prop.text name
-                                                    ]
+                                                    match trailingOf value with
+                                                    | Some text ->
+                                                        Html.span [
+                                                            prop.className "flex items-center justify-between gap-3"
+                                                            prop.children [
+                                                                Html.span [ prop.className "truncate min-w-0"; prop.text name ]
+                                                                Html.span [ prop.className searchableTrailingClass; prop.text text ]
+                                                            ]
+                                                        ]
+                                                    | None ->
+                                                        Html.span [
+                                                            prop.className "truncate block"
+                                                            prop.text name
+                                                        ]
                                                 ]
                                             ]
                             ]
@@ -1277,6 +1313,19 @@ let SearchableSelect (props: SearchableSelectProps) =
                 ]
         ]
     ]
+
+/// Kontowahl als searchableSelect (§7.5): rechts neben Wert und Option steht der Saldo (`trailing`, je Wert der fertige
+/// Text). Erster Nutzer: YNAB-Konto eines Importkontos der Karte ING (banking-import-n4z2a).
+let searchableSelectWithTrailing (testId: string) value onChange placeholder (options: (string * string) list) (trailing: (string * string) list) =
+    SearchableSelect {
+        searchableSelectDefaults with
+            Value = value
+            OnChange = onChange
+            Placeholder = placeholder
+            Options = options
+            Trailing = trailing
+            TestId = Some testId
+    }
 
 /// Simple searchable select with placeholder
 let searchableSelect value onChange placeholder (options: (string * string) list) =

@@ -75,9 +75,9 @@ let validateIngCredentials (credentials: IngCredentials) : Result<IngCredentials
     let userId = normalizeIngUserId credentials.UserId
     let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
     let errors =
-        [ if userId = "" then yield "Die Benutzerkennung fehlt."
-          if pin.Length < ingPinMinLength then yield $"Die PIN hat mindestens {ingPinMinLength} Zeichen."
-          elif pin.Length > ingPinMaxLength then yield $"Die PIN hat höchstens {ingPinMaxLength} Zeichen." ]
+        [ if userId = "" then yield IngUserIdMissingText
+          if pin.Length < ingPinMinLength then yield $"{IngPinErrorPrefix}hat mindestens {ingPinMinLength} Zeichen."
+          elif pin.Length > ingPinMaxLength then yield $"{IngPinErrorPrefix}hat höchstens {ingPinMaxLength} Zeichen." ]
     if errors.IsEmpty then Ok { UserId = userId; Pin = pin } else Error errors
 
 /// Höchstens zwei Importkonten der ING (Girokonto und Extra-Konto).
@@ -89,12 +89,8 @@ let normalizeIban (iban: string) : string =
     |> String.filter (Char.IsWhiteSpace >> not)
     |> fun s -> s.ToUpperInvariant()
 
-/// Die Art eines ING-Kontos aus seiner Produktbezeichnung (Live-Befund y7m4r: der Kontotyp in HIUPD ist leer, nur die
-/// Bezeichnung unterscheidet). „Extra“ in der Bezeichnung heißt Extra-Konto, alles andere gilt als Girokonto: das
-/// kürzere Fenster (89 Tage) ist der sichere Fall, mehr verlangt die ING bei einem Girokonto nicht.
-let ingAccountKindOf (productName: string) : IngAccountKind =
-    let name = productName |> Option.ofObj |> Option.defaultValue ""
-    if name.Contains("extra", StringComparison.OrdinalIgnoreCase) then IngExtra else IngGiro
+/// Die Art eines ING-Kontos aus seiner Produktbezeichnung, die eine Regel aus Shared (`Shared.Domain.ingAccountKindOf`).
+let ingAccountKindOf (productName: string) : IngAccountKind = Shared.Domain.ingAccountKindOf productName
 
 /// Prüft die Wahl der ING-Importkonten gegen die zuletzt gelieferte Kontenliste (`known`), das YNAB-Importkonto
 /// der Comdirect und die YNAB-Konten mit gespiegeltem Kassenbuch-Konto (`mirrored`). Alle Fehler gesammelt, je
@@ -113,7 +109,8 @@ let validateIngImportAccounts
         else []
     let accountErrors =
         [ for position, choice in indexed do
-            let label = $"Konto {position}"
+            // „Konto 1: …“: die Karte ING stellt die Meldung über den Anfang ans Konto (`ingAccountErrorPrefix`).
+            let label = (ingAccountErrorPrefix position).TrimEnd().TrimEnd(':')
             let iban = normalizeIban choice.Iban
             let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
             match known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban) with

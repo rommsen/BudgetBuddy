@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 23:33 -- Task verified and completed: banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
+
+**Type:** Work / Task completion
+**Task:** banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
+**Summary:** Karte ING in den Einstellungen nach der Skizze: Zugangsdaten, Verbindungstest, Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; Automatisch abrufen für beide Banken oben in Sync-Einstellungen
+**Duration:** 55m
+**Verification:** PASS (iteration 1)
+**Files changed:** 28
+**Tests added:** 22
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 23:21 -- Task verified and completed: ledger-t4rk8 - "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
 
 **Type:** Work / Task completion

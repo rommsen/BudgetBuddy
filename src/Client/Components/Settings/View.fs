@@ -430,17 +430,18 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
         ]
     ]
 
-/// Automatisch abrufen (banking-import-t4raw, ADR 0093 Punkt 9): Schalter und Intervall speichern sofort. Fünf und
+/// Automatisch abrufen (banking-import-t4raw, ADR 0093 Punkt 9): Schalter und Intervall speichern sofort. Gilt für
+/// beide Banken und steht deshalb am Anfang der Karte Sync-Einstellungen (Skizze ING, Board 3). Fünf und
 /// mehr Stufen sind ein Auswahlfeld (§7.5); bei abgeschaltetem Schalter ist es gesperrt, sein Wert bleibt. Eine
 /// Ablehnung des Servers steht am Element, das gespeichert hat (§5).
 let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
     Html.div [
-        prop.className "space-y-3 px-4 pb-4"
+        prop.className "space-y-3 px-4 pt-4"
         prop.children [
             Input.switchRow
                 "auto-fetch-switch"
                 "Automatisch abrufen"
-                "BB ruft neue Umsätze im Hintergrund ab und bucht sie als zu prüfen. Eine Push-TAN fragt es nie an."
+                "BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an."
                 model.AutoFetchEnabledInput
                 model.AutoFetchSaving
                 (SetAutoFetchEnabled >> dispatch)
@@ -632,10 +633,286 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                         ]
                 ]
             ]
+    ]
 
-        // Unter den Aktionen: so verschiebt der Block weder Status noch Knöpfe der Verbindung.
-        if isConfigured then
-            autoFetchBlock model dispatch
+// ============================================
+// ING Settings Card (banking-import-n4z2a, Skizze ING Boards 1, 2 und 7)
+// ============================================
+
+/// Anker der Karte ING: „Zu tun“ springt bei einer Sperre hierher (banking-import-kxjj1).
+let ingCardAnchor = "ing-verbindung"
+
+/// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nicht eingerichtet“ (rot) oder „Gesperrt“ (gelb).
+/// Ohne FinTS-Dienst steht nur der Titel.
+let private ingCardHeader (status: IngStatus option) =
+    Html.div [
+        prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
+        prop.children [
+            Html.h2 [ prop.className "text-sm font-semibold font-display"; prop.text "ING Verbindung" ]
+            match status with
+            | Some s ->
+                let textClass, dotClass =
+                    match s with
+                    | IngReady -> "text-success", "status-dot connected"
+                    | IngNotSetUp -> "text-error", "status-dot disconnected"
+                    | IngBlocked -> "text-attention", "status-dot attention"
+                Html.span [
+                    prop.custom ("data-testid", "settings-ing-status")
+                    prop.className $"status-label {textClass}"
+                    prop.children [ Html.span [ prop.className dotClass ]; Html.text (ingStatusText s) ]
+                ]
+            | None -> ()
+        ]
+    ]
+
+/// Ein gespeichertes Importkonto im Lesen: „Girokonto …4711“, darunter „nach <YNAB-Konto> · ab <Stichtag>“. Am PC
+/// stehen die drei nebeneinander in Spalten (Board 7).
+let private ingSavedAccountRow (model: Model) (account: IngImportAccount) =
+    Html.div [
+        prop.key account.Iban
+        prop.className "flex flex-col md:grid md:grid-cols-3 md:gap-x-4"
+        prop.children [
+            Html.span [ prop.className $"{Tokens.ListRoles.primarySize} text-text-primary"; prop.text (ingAccountLabel account.Label account.Iban) ]
+            Html.span [
+                prop.className $"{Tokens.FontSizes.compact} text-text-secondary md:contents"
+                prop.children [
+                    Html.span [ prop.text $"nach {ingTargetName model.IngYnabAccounts account.YnabAccountId}" ]
+                    Html.span [ prop.className "md:hidden"; prop.ariaHidden true; prop.text " · " ]
+                    Html.span [ prop.text ("ab " + DateField.formatGermanDate account.StartDate) ]
+                ]
+            ]
+        ]
+    ]
+
+/// Der Block „Konten“ im Lesen.
+let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
+    Html.div [
+        prop.className "flex flex-col gap-2.5 py-3 border-b border-border-subtle"
+        prop.children [
+            Html.span [ prop.className "text-base text-text-primary"; prop.text "Konten" ]
+            if view.Accounts.IsEmpty then
+                Html.span [
+                    prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                    prop.text "Noch keine. Nach „Verbindung testen“ wählst du hier, welche Konten BB abruft."
+                ]
+            else
+                for account in view.Accounts do
+                    ingSavedAccountRow model account
+        ]
+    ]
+
+/// Zwei Knöpfe gleicher Breite nebeneinander (Bearbeiten, Konten wählen): links „Abbrechen“, rechts die Hauptaktion.
+let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
+    Html.div [
+        prop.className "flex gap-3"
+        prop.children [
+            Button.view {
+                Button.defaultProps with
+                    Text = "Abbrechen"
+                    Variant = Button.Secondary
+                    ClassName = Some "flex-1"
+                    OnClick = fun () -> dispatch CancelEditing
+            }
+            Button.view {
+                Button.defaultProps with
+                    Text = saveText
+                    Variant = Button.Primary
+                    ClassName = Some "flex-1"
+                    IsBusy = saving
+                    IsDisabled = model.IngCall.IsSome && not saving
+                    OnClick = onSave
+            }
+        ]
+    ]
+
+/// Bearbeiten: Benutzername und Passwort. Leer lassen behält den gespeicherten Wert; Fehler des Servers rot am Feld.
+let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch: Msg -> unit) =
+    let fieldError place = match ingFaultsAt place model with [] -> None | messages -> Some (String.concat " " messages)
+    let stateOf error = match error with Some message -> Input.Error message | None -> Input.Normal
+    let userError = fieldError IngUserIdField
+    let pinError = fieldError IngPinField
+    Html.div [
+        prop.className "flex flex-col gap-4 p-4"
+        prop.custom ("data-testid", "settings-ing-form")
+        prop.children [
+            Input.groupWithError "Benutzername (Zugangsnummer)" userError (
+                Input.text {
+                    Input.textInputDefaults with
+                        Id = Some "ing-user"
+                        Value = model.IngUserIdInput
+                        OnChange = UpdateIngUserIdInput >> dispatch
+                        Placeholder = (if view.HasUser then "gesetzt, leer lassen zum Behalten" else "")
+                        State = stateOf userError
+                        AriaInvalid = userError.IsSome
+                        EnterKeyHint = Some "next"
+                        ClassName = Some "w-full"
+                })
+            Input.groupWithError "Passwort" pinError (
+                Input.text {
+                    Input.textInputDefaults with
+                        Id = Some "ing-pin"
+                        Type = "password"
+                        Value = model.IngPinInput
+                        OnChange = UpdateIngPinInput >> dispatch
+                        Placeholder = (if view.HasPin then "gesetzt, leer lassen zum Behalten" else "")
+                        State = stateOf pinError
+                        AriaInvalid = pinError.IsSome
+                        ClassName = Some "w-full"
+                })
+            Html.p [
+                prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                prop.text "Leer lassen heißt: das gespeicherte Passwort bleibt. Gespeichert wird verschlüsselt."
+            ]
+            for message in ingFaultsAt IngCredentialsForm model do
+                ErrorDisplay.inline' message
+            ingFormButtons model "Zugangsdaten speichern" (model.IngCall = Some IngSavingCredentials) (fun () -> dispatch SaveIngCredentials) dispatch
+        ]
+    ]
+
+/// Ein Konto der ING in „Konten für den Import“: Häkchen „importieren“, mit Häkchen YNAB-Konto und Stichtag.
+let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (balances: (string * string) list) (draft: IngAccountDraft) (dispatch: Msg -> unit) =
+    let faults = ingFaultsAt (IngAccountChoice draft.Iban) model
+    Html.div [
+        prop.key draft.Iban
+        prop.className "flex flex-col gap-3 rounded-2xl border border-border-default px-3.5 py-3"
+        prop.custom ("data-testid", "settings-ing-draft")
+        prop.children [
+            Html.label [
+                prop.className "flex items-center gap-3 min-h-[48px] cursor-pointer"
+                prop.children [
+                    Input.checkboxNative draft.Chosen (fun _ -> dispatch (ToggleIngAccount draft.Iban))
+                    Html.span [
+                        prop.className "flex flex-col"
+                        prop.children [
+                            Html.span [ prop.className "text-base text-text-primary"; prop.text (ingAccountLabel draft.ProductName draft.Iban) ]
+                            Html.span [ prop.className $"{Tokens.FontSizes.compact} text-text-secondary"; prop.text "importieren" ]
+                        ]
+                    ]
+                ]
+            ]
+            if draft.Chosen then
+                Input.groupSimple "YNAB-Konto" (
+                    Input.searchableSelectWithTrailing
+                        $"settings-ing-ynab-{draft.Iban}"
+                        draft.YnabAccountId
+                        (fun value -> dispatch (SetIngAccountYnab (draft.Iban, value)))
+                        (match model.IngYnabAccounts with
+                         | Loading -> "YNAB-Konten werden geladen…"
+                         | Failure _ -> "YNAB-Konten nicht geladen"
+                         | _ -> "YNAB-Konto wählen")
+                        ynabOptions
+                        balances)
+                Input.groupSimple "Ab (Stichtag)" (
+                    DateField.view {
+                        Value = draft.StartDate
+                        OnChange = fun entry ->
+                            match entry with
+                            | DateField.ValidDate day -> dispatch (SetIngAccountStartDate (draft.Iban, Some day))
+                            | DateField.EmptyDate -> dispatch (SetIngAccountStartDate (draft.Iban, None))
+                            | DateField.InvalidDate _ -> ()
+                        Invalid = false
+                        Disabled = false
+                        ReadOnly = model.IngCall.IsSome
+                        Label = "Ab (Stichtag)"
+                    })
+            for message in faults do
+                ErrorDisplay.inline' message
+        ]
+    ]
+
+/// Konten wählen: nach einem gelungenen Verbindungstest die Konten der ING mit Umsätzen.
+let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch: Msg -> unit) =
+    // Einmal vor der Schleife: Optionen und Salden der offenen YNAB-Konten.
+    let openAccounts =
+        match model.IngYnabAccounts with
+        | Success accounts -> accounts |> List.filter (fun a -> not a.Closed)
+        | _ -> []
+    let idText (YnabAccountId id) = string id
+    let ynabOptions = openAccounts |> List.map (fun a -> idText a.Id, a.Name)
+    let balances =
+        openAccounts
+        |> List.map (fun a -> idText a.Id, Money.formatAmountText false true a.Balance.Amount a.Balance.Currency)
+    Html.div [
+        prop.className "flex flex-col gap-3 p-4"
+        prop.custom ("data-testid", "settings-ing-pick")
+        prop.children [
+            Feedback.savedLine (Some (ingVerifiedText drafts.Length))
+            Html.span [ prop.className "text-base text-text-primary"; prop.text "Konten für den Import" ]
+            for draft in drafts do
+                ingDraftBlock model ynabOptions balances draft dispatch
+            Html.p [
+                prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
+                prop.text "Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB."
+            ]
+            for message in ingFaultsAt IngAccountsForm model do
+                ErrorDisplay.inline' message
+            ingFormButtons model "Konten speichern" (model.IngCall = Some IngSavingAccounts) (fun () -> dispatch SaveIngAccounts) dispatch
+        ]
+    ]
+
+/// Lesen: Zugangsdaten, Konten, Rückmeldung, Knöpfe. Bei einer Sperre statt der Zeilen der gelbe Hinweis (Board 2).
+let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg -> unit) =
+    let flashed = model.Flash = Some (SectionRow IngSection)
+    let credential isSet = if isSet then "gesetzt" else "–"
+    Html.div [
+        prop.className "px-4 pb-4"
+        prop.children [
+            match view.LoginBlock with
+            | Some block ->
+                Html.div [ prop.className "pt-4"; prop.children [ ErrorDisplay.notice (ingBlockText block) ] ]
+            | None ->
+                settingFlashRow flashed "Benutzername" "ING-Zugangsnummer" (credential view.HasUser)
+                settingFlashRow flashed "Passwort" "Passwort fürs Online-Banking" (credential view.HasPin)
+                ingAccountsBlock model view
+            match faultAt IngTestBlock model with
+            | Some reason -> Html.div [ prop.className "pt-2"; prop.children [ ErrorDisplay.inline' reason ] ]
+            | None -> ()
+            // Bei einer Sperre steht der Hinweis an der Stelle der Zeilen; ohne Rückmeldung reicht ein schmaler Abstand
+            // zu „Bearbeiten“ (Board 2).
+            match view.LoginBlock, doneAt IngLine model with
+            | Some _, None -> Html.div [ prop.className "h-4" ]
+            | _, line -> Feedback.savedLine line
+            Html.div [
+                prop.className "flex flex-wrap gap-3"
+                prop.children [
+                    lockableButton model.IngCall.IsSome "Bearbeiten" (fun () -> dispatch (StartEditing IngSection))
+                    if ingTestOffered view then
+                        Button.view {
+                            Button.defaultProps with
+                                Text = "Verbindung testen"
+                                Variant = Button.Secondary
+                                IsBusy = (model.IngCall = Some IngTesting)
+                                IsDisabled = ingTestLocked model && model.IngCall <> Some IngTesting
+                                OnClick = fun () -> dispatch TestIngConnection
+                        }
+                ]
+            ]
+        ]
+    ]
+
+let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
+    let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
+    Html.section [
+        prop.id ingCardAnchor
+        prop.custom ("data-testid", "settings-ing-card")
+        prop.ariaLabel "ING Verbindung"
+        prop.className "scroll-mt-20"
+        prop.children [
+            Card.standard [
+                ingCardHeader (view |> Option.map ingStatus)
+                match view with
+                | None ->
+                    Html.p [
+                        prop.className "p-4 text-sm text-text-secondary"
+                        prop.text "ING-Abruf auf diesem Server nicht eingerichtet."
+                    ]
+                | Some ing when model.EditingSection = Some IngSection -> ingCredentialsForm model ing dispatch
+                | Some ing ->
+                    match model.IngPick with
+                    | Some drafts -> ingPickForm model drafts dispatch
+                    | None -> ingReadView model ing dispatch
+            ]
+        ]
     ]
 
 // ============================================
@@ -653,6 +930,8 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
     Card.standard [
         sectionHeader "Sync-Einstellungen" true (doneAt (CardHead SyncSection) model)
 
+        autoFetchBlock model dispatch
+
         if not isEditing then
             // READ-ONLY DISPLAY
             Html.div [
@@ -661,7 +940,7 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     settingFlashRow
                         (model.Flash = Some (SectionRow SyncSection))
                         "Transaktionszeitraum"
-                        "Wie weit zurückliegende Transaktionen synchronisiert werden"
+                        "Wie weit Comdirect zurückliegende Umsätze holt"
                         (sprintf "%d Tage" daysToFetch)
 
                     Html.div [
@@ -895,6 +1174,11 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                             prop.className "animate-slide-up"
                             prop.style [ style.custom ("animationDelay", "120ms") ]
                             prop.children [ comdirectSettingsCard model dispatch ]
+                        ]
+                        Html.div [
+                            prop.className "animate-slide-up"
+                            prop.style [ style.custom ("animationDelay", "155ms") ]
+                            prop.children [ ingSettingsCard model dispatch ]
                         ]
                         Html.div [
                             prop.className "animate-slide-up"

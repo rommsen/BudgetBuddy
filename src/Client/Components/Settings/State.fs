@@ -61,6 +61,12 @@ let init () : Model * Cmd<Msg> =
         BankStatusReadVersion = 0
         ConfirmingBankDisconnect = false
         BankDisconnect = NotAsked
+        IngUserIdInput = ""
+        IngPinInput = ""
+        IngCall = None
+        IngPick = None
+        IngFaults = []
+        IngYnabAccounts = NotAsked
         EditingSection = None
     }
     model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings ]
@@ -133,6 +139,188 @@ let private startAutoFetchSave (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Hinter einem Lambda: der Remoting-Proxy wirft unter .NET im Typinitialisierer.
     saving, saveAutoFetchCmd (fun settings -> Api.settings.saveSyncSettings settings) (autoFetchSettingsToSave saving), NoOp
 
+// ============================================
+// Karte ING (banking-import-n4z2a)
+// ============================================
+
+/// Ein Fehler der Karte ING als Satz ohne Vorsatz: die Sätze des Servers sind schon vollständig (Notes der Task: ohne
+/// „Nicht gespeichert:“ und ohne „Verschlüsselung gescheitert:“ vor dem fehlenden Schlüssel).
+let private ingErrorText (error: SettingsError) : string =
+    match error with
+    | SettingsError.EncryptionFailed msg -> msg
+    | SettingsError.DatabaseError (_, msg) -> msg
+    | other -> settingsErrorToString other
+
+/// Der Platz einer Meldung der Validierung zu den Zugangsdaten (rein, Kriterium 3): Benutzerkennung und PIN am Feld,
+/// alles andere über „Zugangsdaten speichern“.
+let ingCredentialFaultPlace (message: string) : IngFaultPlace =
+    if message = IngUserIdMissingText then IngUserIdField
+    elif message.StartsWith IngPinErrorPrefix then IngPinField
+    else IngCredentialsForm
+
+/// Die Fehler eines abgelehnten „Zugangsdaten speichern“, je an ihrem Platz.
+let ingCredentialFaults (error: SettingsError) : (IngFaultPlace * string) list =
+    match error with
+    | SettingsError.IngSettingsInvalid messages -> messages |> List.map (fun m -> ingCredentialFaultPlace m, m)
+    | other -> [ IngCredentialsForm, ingErrorText other ]
+
+/// Großer Anfang für einen Satz, der nach „Konto 1: “ klein beginnt.
+let private sentence (text: string) : string =
+    if String.IsNullOrEmpty text then text
+    else string (Char.ToUpperInvariant text[0]) + text.Substring 1
+
+/// Die Fehler eines abgelehnten „Konten speichern“: „Konto <n>: …“ steht im Block des n-ten gesendeten Kontos, als
+/// eigener Satz; alles andere über „Konten speichern“.
+let ingAccountFaults (sent: IngImportAccountChoice list) (error: SettingsError) : (IngFaultPlace * string) list =
+    let place (message: string) =
+        sent
+        |> List.indexed
+        |> List.tryPick (fun (index, choice) ->
+            let prefix = ingAccountErrorPrefix (index + 1)
+            if message.StartsWith prefix then Some (IngAccountChoice choice.Iban, sentence (message.Substring prefix.Length))
+            else None)
+        |> Option.defaultValue (IngAccountsForm, message)
+    match error with
+    | SettingsError.IngSettingsInvalid messages -> messages |> List.map place
+    | other -> [ IngAccountsForm, ingErrorText other ]
+
+/// Die ING-Sicht im geladenen Stand ändern; ohne geladenen Stand bleibt alles.
+let private withIngView (change: IngSettingsView -> IngSettingsView) (model: Model) : Model =
+    match model.Settings with
+    | Success settings ->
+        match settings.Ing with
+        | Some ing -> { model with Settings = Success { settings with Ing = Some (change ing) } }
+        | None -> model
+    | _ -> model
+
+/// Die ING-Einstellungen neu lesen, ohne dass es als Aktion zählt (die Rückmeldung bleibt).
+let private reloadIngCmd : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () -> Api.settings.getSettings ())
+        ()
+        (Ok >> IngSettingsReloaded)
+        (fun ex -> Error ex.Message |> IngSettingsReloaded)
+
+/// Die YNAB-Konten mit Saldo laden, einmal je Seite (erneut nur nach einem Fehler).
+let private loadIngYnabAccounts (model: Model) : Model * Cmd<Msg> =
+    match model.IngYnabAccounts with
+    | Success _
+    | Loading -> model, Cmd.none
+    | NotAsked
+    | Failure _ ->
+        { model with IngYnabAccounts = Loading },
+        Cmd.OfAsync.either
+            (Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()))
+            ()
+            IngYnabAccountsLoaded
+            (fun ex -> Error ex.Message |> IngYnabAccountsLoaded)
+
+/// Ein Konto in „Konten für den Import“ ändern.
+let private changeDraft (iban: string) (change: IngAccountDraft -> IngAccountDraft) (model: Model) : Model =
+    match model.IngPick with
+    | Some drafts ->
+        { model with IngPick = Some (drafts |> List.map (fun d -> if d.Iban = iban then change d else d)) }
+    | None -> model
+
+/// Die Nachrichten der Karte ING. Ein Aufruf zur Zeit (`IngCall`): Speichern, Verbindungstest und „Konten speichern“
+/// starten nicht, solange einer läuft, und „Bearbeiten“ öffnet dann nicht.
+let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+    match msg with
+    | UpdateIngUserIdInput value -> { model with IngUserIdInput = value }, Cmd.none
+    | UpdateIngPinInput value -> { model with IngPinInput = value }, Cmd.none
+
+    | SaveIngCredentials when model.IngCall.IsSome -> model, Cmd.none
+    | SaveIngCredentials ->
+        let credentials : IngCredentials = { UserId = model.IngUserIdInput; Pin = model.IngPinInput }
+        { model with IngCall = Some IngSavingCredentials },
+        // Hinter einem Lambda: der Remoting-Proxy wirft unter .NET im Typinitialisierer.
+        Cmd.OfAsync.either
+            (fun c -> Api.settings.saveIngCredentials c)
+            credentials
+            IngCredentialsSaved
+            (fun ex -> Error (SettingsError.DatabaseError ("save", ex.Message)) |> IngCredentialsSaved)
+
+    | IngCredentialsSaved (Ok ()) ->
+        // Eine neue PIN hebt die Sperre auf; ob eine neue Kennung es tut, weiß nur der Server, darum neu lesen.
+        let pinEntered = not (String.IsNullOrWhiteSpace model.IngPinInput)
+        let saved =
+            { model with
+                IngCall = None
+                IngUserIdInput = ""
+                IngPinInput = ""
+                IngFaults = []
+                EditingSection = (if model.EditingSection = Some IngSection then None else model.EditingSection)
+                Feedback = Some (IngLine, SettingsNote.Done ingCredentialsSavedText) }
+            |> withIngView (fun ing ->
+                { ing with HasUser = true; HasPin = true; LoginBlock = (if pinEntered then None else ing.LoginBlock) })
+        saved, reloadIngCmd
+
+    | IngCredentialsSaved (Error error) ->
+        { model with IngCall = None; IngFaults = ingCredentialFaults error }, Cmd.none
+
+    | IngSettingsReloaded (Ok settings) ->
+        (match model.Settings with
+         | Success current -> { model with Settings = Success { current with Ing = settings.Ing } }
+         | _ -> model),
+        Cmd.none
+    | IngSettingsReloaded (Error _) -> model, Cmd.none
+
+    | TestIngConnection when ingTestLocked model || model.EditingSection = Some IngSection -> model, Cmd.none
+    | TestIngConnection ->
+        { model with IngCall = Some IngTesting; IngPick = None },
+        Cmd.OfAsync.either
+            (fun () -> Api.settings.testIngConnection ())
+            ()
+            (fun result -> IngConnectionTested (DateTime.Today, result))
+            (fun ex -> IngConnectionTested (DateTime.Today, Error (SettingsError.IngConnectionFailed ex.Message)))
+
+    | IngConnectionTested (today, Ok accounts) ->
+        let saved = ingSettingsView model |> Option.map (fun v -> v.Accounts) |> Option.defaultValue []
+        let opened =
+            { model with IngCall = None; IngPick = Some (ingDraftsOf today saved accounts) }
+            |> withIngView (fun ing -> { ing with LoginBlock = None })
+        loadIngYnabAccounts opened
+
+    // Die Sperre ist ein Zustand der Karte (gelber Hinweis), keine Meldung (§7.13).
+    | IngConnectionTested (_, Error (SettingsError.IngLoginRejected block)) ->
+        { model with IngCall = None } |> withIngView (fun ing -> { ing with LoginBlock = Some block }), Cmd.none
+
+    | IngConnectionTested (_, Error error) ->
+        { model with IngCall = None; Feedback = Some (IngTestBlock, SettingsNote.Failed (settingsErrorToString error)) },
+        Cmd.none
+
+    | IngYnabAccountsLoaded (Ok accounts) -> { model with IngYnabAccounts = Success accounts }, Cmd.none
+    | IngYnabAccountsLoaded (Error reason) -> { model with IngYnabAccounts = Failure reason }, Cmd.none
+
+    | ToggleIngAccount iban -> changeDraft iban (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
+    | SetIngAccountYnab (iban, ynab) -> changeDraft iban (fun d -> { d with YnabAccountId = ynab }) model, Cmd.none
+    | SetIngAccountStartDate (iban, day) -> changeDraft iban (fun d -> { d with StartDate = day }) model, Cmd.none
+
+    | SaveIngAccounts when model.IngCall.IsSome || model.IngPick.IsNone -> model, Cmd.none
+    | SaveIngAccounts ->
+        let choices = ingChoicesOf (model.IngPick |> Option.defaultValue [])
+        { model with IngCall = Some IngSavingAccounts },
+        Cmd.OfAsync.either
+            (fun c -> Api.settings.saveIngImportAccounts c)
+            choices
+            (fun result -> IngAccountsSaved (choices, result))
+            (fun ex -> IngAccountsSaved (choices, Error (SettingsError.DatabaseError ("save", ex.Message))))
+
+    | IngAccountsSaved (sent, Ok ()) ->
+        let accounts = ingImportAccountsOf (model.IngPick |> Option.defaultValue []) sent
+        { model with
+            IngCall = None
+            IngPick = None
+            IngFaults = []
+            Feedback = Some (IngLine, SettingsNote.Done (ingAccountsSavedText sent.Length)) }
+        |> withIngView (fun ing -> { ing with Accounts = accounts }),
+        Cmd.none
+
+    | IngAccountsSaved (sent, Error error) ->
+        { model with IngCall = None; IngFaults = ingAccountFaults sent error }, Cmd.none
+
+    | _ -> model, Cmd.none
+
 let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
     | LoadSettings ->
@@ -153,7 +341,12 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                 AutoFetchEnabledInput = settings.Sync.AutoFetchEnabled
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
-        updatedModel, Cmd.none, NoOp
+        // Die Zeile „nach <YNAB-Konto>“ der Karte ING braucht die Namen der YNAB-Konten.
+        if settings.Ing |> Option.exists (fun ing -> not ing.Accounts.IsEmpty) then
+            let loading, cmd = loadIngYnabAccounts updatedModel
+            loading, cmd, NoOp
+        else
+            updatedModel, Cmd.none, NoOp
 
     | SettingsLoaded (Error err) ->
         // Kein Toast: die Seite zeigt „Einstellungen konnten nicht geladen werden“ mit „Erneut versuchen“.
@@ -557,8 +750,12 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         NoOp
 
     // Edit mode toggling
+    // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben.
+    | StartEditing IngSection when model.IngCall.IsSome ->
+        model, Cmd.none, NoOp
+
     | StartEditing section ->
-        { model with EditingSection = Some section; ConfirmingBankDisconnect = false }, Cmd.none, NoOp
+        { model with EditingSection = Some section; ConfirmingBankDisconnect = false; IngPick = None }, Cmd.none, NoOp
 
     | CancelEditing ->
         // Ein verworfener Entwurf der Lena-Farbe fällt auf den geladenen Stand zurück. Verworfene
@@ -570,6 +767,9 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             ComdirectClientSecretInput = ""
             ComdirectUsernameInput = ""
             ComdirectPasswordInput = ""
+            IngUserIdInput = ""
+            IngPinInput = ""
+            IngPick = None
             LenaFlagColorInput = lenaFlagColorPreselection model.LenaFlag |> Option.defaultValue "" },
         Cmd.none,
         NoOp
@@ -580,7 +780,23 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     | FlashEnded _ ->
         model, Cmd.none, NoOp
 
+    | UpdateIngUserIdInput _
+    | UpdateIngPinInput _
+    | SaveIngCredentials
+    | IngCredentialsSaved _
+    | IngSettingsReloaded _
+    | TestIngConnection
+    | IngConnectionTested _
+    | IngYnabAccountsLoaded _
+    | ToggleIngAccount _
+    | SetIngAccountYnab _
+    | SetIngAccountStartDate _
+    | SaveIngAccounts
+    | IngAccountsSaved _ ->
+        let next, cmd = ingStep msg model
+        next, cmd, NoOp
+
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    let model = if isNextAction msg then { model with Feedback = None } else model
+    let model = if isNextAction msg then { model with Feedback = None; IngFaults = [] } else model
     step msg model
