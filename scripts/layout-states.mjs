@@ -819,6 +819,69 @@ async function mockSettingsFeedback(page) {
 }
 
 // ============================================================
+// Karte ING (banking-import-n4z2a, Skizze ING)
+// ============================================================
+
+/// Erfundene Test-IBANs, keine echten Konten.
+const ING_GIRO = "DE00000000000000004711";
+const ING_EXTRA = "DE00000000000000000815";
+const ING_YNAB_GIRO = guid(9201);
+const ING_YNAB_EXTRA = guid(9202);
+/// `IngSettingsView`, wie der Server sie liefert. Kennung und PIN gibt es im Client nur als „gesetzt“.
+const ingView = (over = {}) => ({ HasUser: true, HasPin: true, Accounts: [], LoginBlock: null, SidecarConfigured: true, ...over });
+const ingSaved = [
+  { Iban: ING_GIRO, Label: "Girokonto", Kind: "IngGiro", YnabAccountId: W("YnabAccountId", ING_YNAB_GIRO), StartDate: "2026-12-01T00:00:00" },
+  { Iban: ING_EXTRA, Label: "Extra-Konto", Kind: "IngExtra", YnabAccountId: W("YnabAccountId", ING_YNAB_EXTRA), StartDate: "2026-12-01T00:00:00" },
+];
+
+/// Comdirect eingerichtet wie `mockSettings`, dazu die ING mit `ing`, YNAB-Konten mit langen Namen und großen Salden,
+/// der Verbindungstest mit Girokonto, Extra-Konto und einem Depot ohne Umsatzabruf.
+const mockSettingsIng = (ing) => async (page) => {
+  await mockSettings(page);
+  await page.route("**/api/SettingsApi/getSettings", (r) =>
+    json(r, {
+      Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
+      Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
+      Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+      Ing: ing,
+    })
+  );
+  await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
+    json(r, {
+      Ok: [
+        { Id: W("YnabAccountId", ING_YNAB_GIRO), Name: "ING Girokonto für den Alltag der ganzen Familie", Balance: eur(97.84), OnBudget: true, Closed: false },
+        { Id: W("YnabAccountId", ING_YNAB_EXTRA), Name: "Tagesgeld ING", Balance: eur(28125.79), OnBudget: false, Closed: false },
+      ],
+    })
+  );
+  await page.route("**/api/SettingsApi/testIngConnection", (r) =>
+    json(r, {
+      Ok: [
+        { Iban: ING_GIRO, ProductName: "Girokonto", StatementsAllowed: true },
+        { Iban: ING_EXTRA, ProductName: "Extra-Konto", StatementsAllowed: true },
+        { Iban: "DE00000000000000000999", ProductName: "Direkt-Depot", StatementsAllowed: false },
+      ],
+    })
+  );
+  await page.route("**/api/SettingsApi/saveIngImportAccounts", (r) => json(r, { Ok: null }));
+  await page.route("**/api/SettingsApi/saveIngCredentials", (r) =>
+    json(r, { Error: { IngSettingsInvalid: ["Die PIN hat mindestens 5 Zeichen."] } })
+  );
+};
+const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
+const openIngCard = async (page) => {
+  await openSettings(page);
+  await ingCard(page).getByRole("heading", { name: "ING Verbindung" }).waitFor();
+};
+/// „Verbindung testen“ der Karte ING: danach steht „Konten für den Import“.
+const openIngPick = async (page) => {
+  await openIngCard(page);
+  await ingCard(page).getByRole("button", { name: "Verbindung testen" }).click();
+  await ingCard(page).locator('[data-testid="settings-ing-pick"]').waitFor();
+  await ingCard(page).getByText("Tagesgeld ING").first().waitFor();
+};
+
+// ============================================================
 // Abrufen (banking-import-d0fey)
 // ============================================================
 
@@ -3012,6 +3075,103 @@ export const STATES = [
           };
           check();
         }), error);
+    },
+  },
+  // banking-import-n4z2a (Skizze ING, Board 1): Lesen nach „Konten speichern“, zwei Konten mit Ziel und Stichtag,
+  // „✓ 2 Konten gespeichert“ über den Knöpfen; am PC die Konten in drei Spalten (Board 7).
+  {
+    name: "einstellungen-ing",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView({ Accounts: ingSaved })),
+    open: async (page) => {
+      await openIngPick(page);
+      await ingCard(page).getByRole("button", { name: "Konten speichern" }).click();
+      await ingCard(page).getByText("2 Konten gespeichert", { exact: true }).waitFor();
+      await ingCard(page).getByText("nach Tagesgeld ING").waitFor();
+    },
+  },
+  // banking-import-n4z2a (Board 1, Konten wählen): nach „Verbindung testen“ die Konten der ING mit Häkchen, YNAB-Konto
+  // mit Saldo und Stichtag; das Depot ohne Umsatzabruf fehlt.
+  {
+    name: "einstellungen-ing-konten",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView({ Accounts: ingSaved })),
+    // Ohne `primary`: die Karte steht weit unten auf der Seite, „Konten speichern“ liegt am PC unter dem Bildrand; die
+    // Seite Einstellungen ist keine Ebene mit Hauptknopf im Bild (wie der Zustand `einstellungen`).
+    open: openIngPick,
+  },
+  // banking-import-n4z2a (Board 1, Bearbeiten): Benutzername und Passwort leer, „gesetzt, leer lassen zum Behalten“.
+  {
+    name: "einstellungen-ing-bearbeiten",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView()),
+    open: async (page) => {
+      await openIngCard(page);
+      await ingCard(page).getByRole("button", { name: "Bearbeiten" }).click();
+      await ingCard(page).locator('[data-testid="settings-ing-form"]').waitFor();
+    },
+    primary: (page) => ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }),
+    keyboard: {
+      focus: (page) => ingCard(page).locator("#ing-pin"),
+      reach: (page) => ingCard(page).locator("#ing-pin"),
+    },
+  },
+  // banking-import-n4z2a (Board 2, Fehler am Feld): der Server lehnt die PIN ab, rot am Feld Passwort, das Formular
+  // bleibt offen, kein Toast.
+  {
+    name: "einstellungen-ing-fehler",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView()),
+    open: async (page) => {
+      await openIngCard(page);
+      await ingCard(page).getByRole("button", { name: "Bearbeiten" }).click();
+      await ingCard(page).locator("#ing-user").fill("1234567890");
+      await ingCard(page).locator("#ing-pin").fill("abcd");
+      await ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }).click();
+      const fault = ingCard(page).getByText("Die PIN hat mindestens 5 Zeichen.");
+      await fault.waitFor();
+      await frames(page);
+      // Regression banking-import-n4z2a: `.input-field` ohne Layer schlug `border-error`, das abgelehnte Feld blieb grau
+      // umrandet. Der Zustand gilt erst als hergestellt, wenn der Rand die Farbe des Fehlertexts hat.
+      const error = await fault.evaluate((el) => getComputedStyle(el).color);
+      await ingCard(page)
+        .locator("#ing-pin")
+        .evaluate((el, want) => new Promise((done, fail) => {
+          const until = performance.now() + 2000;
+          const check = () => {
+            const got = getComputedStyle(el).borderTopColor;
+            if (got === want) done();
+            else if (performance.now() > until) fail(new Error(`Rand des abgelehnten Felds ${got}, Fehlerfarbe ${want}`));
+            else requestAnimationFrame(check);
+          };
+          check();
+        }), error);
+    },
+  },
+  // banking-import-n4z2a (Board 2, Sperre): Passwort falsch, gelber Hinweis mit dem Satz des Servers, nur „Bearbeiten“.
+  {
+    name: "einstellungen-ing-sperre",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView({ LoginBlock: { Kind: "IngWrongPassword", Codes: ["9942"], RejectedAt: "2026-12-01T08:00:00Z" } })),
+    open: async (page) => {
+      await openIngCard(page);
+      await ingCard(page).getByText("Die ING hat das Passwort abgelehnt", { exact: false }).waitFor();
+    },
+  },
+  // banking-import-n4z2a (Board 2, ohne Dienst): die Karte zeigt nur den Satz, keine Eingaben.
+  {
+    name: "einstellungen-ing-ohne-dienst",
+    route: "/settings",
+    widths: [HANDY_WIDTH, 1280],
+    mock: mockSettingsIng(ingView({ HasUser: false, HasPin: false, SidecarConfigured: false })),
+    open: async (page) => {
+      await openIngCard(page);
+      await ingCard(page).getByText("ING-Abruf auf diesem Server nicht eingerichtet.").waitFor();
     },
   },
   // categorization-cgq35, categorization-n3sxw: der Tab Regeln im Kassenbuch, Prioritätspfeile am Handy, lange Namen.

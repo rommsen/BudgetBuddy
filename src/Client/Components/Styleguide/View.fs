@@ -1305,6 +1305,15 @@ let private InputDemo () =
                     Input.groupSimple "Select" (Input.selectWithPlaceholder selectValue setSelectValue "Kategorie wählen…" categoryOptions)
                 ]
                 Input.groupSimple "Searchable Select" (Input.searchableSelect searchValue setSearchValue "Kategorie suchen…" groupedOptions)
+                // Kontowahl mit Saldo rechts (§7.5), Karte ING (banking-import-n4z2a).
+                Input.groupSimple "Searchable Select mit Saldo" (
+                    Input.searchableSelectWithTrailing
+                        "styleguide-searchable-balance"
+                        "ing-giro"
+                        ignore
+                        "YNAB-Konto wählen"
+                        [ "ing-giro", "ING Girokonto"; "tagesgeld", "Tagesgeld ING" ]
+                        [ "ing-giro", "97,84 €"; "tagesgeld", "28.125,79 €" ])
                 // pickerField: Auswahlfeld als Knopf (Formular "Neue Buchung", ledger-at63w), leer, mit Wert, mit Saldo.
                 Input.pickerField "styleguide-picker-empty" "Kategorie" None "wählen" None false ignore
                 Input.pickerField "styleguide-picker-value" "Kategorie" (Some "Lebensmittel") "wählen" None false ignore
@@ -1634,6 +1643,8 @@ let private FeedbackDemo () =
                             Feedback.fieldNoteWith Feedback.Tone.Error "Nicht geändert: YNAB nicht erreichbar" None
                             // „✓ Gespeichert“ in der Erfolgsrolle (Einstellungen, banking-import-vwhfm).
                             Feedback.saved "Gespeichert"
+                            // Zeile über den Knöpfen einer Karte, Platz bleibt frei (Karte ING, banking-import-n4z2a).
+                            Feedback.savedLine (Some "2 Konten gespeichert")
                         ]
                     ]
                 ]

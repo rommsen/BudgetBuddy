@@ -1,10 +1,11 @@
 module Components.Settings.Types
 
+open System
 open Shared.Domain
 open Types
 
 /// Which settings section is being edited
-type SettingsSection = | YnabSection | ComdirectSection | SyncSection | LenaSection
+type SettingsSection = | YnabSection | ComdirectSection | SyncSection | LenaSection | IngSection
 
 /// Der Anzeigename einer YNAB-Flag-Farbe in der Einstellung "Lena fragen" (ADR 0056, Punkt 1).
 let lenaFlagColorLabel (color: string) : string =
@@ -47,6 +48,10 @@ type FeedbackPlace =
     | YnabTestResult
     /// Im Block Bankverbindung, in Lesen und Bearbeiten.
     | BankBlock
+    /// Karte ING, Lesen: die Zeile „✓ …“ über „Bearbeiten“ und „Verbindung testen“ (Skizze ING, Board 1).
+    | IngLine
+    /// Karte ING: ein gescheiterter Verbindungstest, rot im Block der Karte.
+    | IngTestBlock
 
 /// Gelungen (Erfolgsrolle) oder gescheitert (rot); der Text steht fertig darin.
 [<RequireQualifiedAccess>]
@@ -60,6 +65,37 @@ type FlashTarget =
     | SectionRow of SettingsSection
     /// Die Zeile „Bankverbindung“ mit der Plakette.
     | BankRow
+
+/// Ein Aufruf der Karte ING. Solange einer läuft, startet keiner der drei (ein Anmeldeversuch zur Zeit, ADR 0102
+/// Punkt 6), und „Bearbeiten“ ist gesperrt.
+type IngCall =
+    | IngSavingCredentials
+    | IngTesting
+    | IngSavingAccounts
+
+/// Wo ein Fehler beim Speichern der Karte ING steht (§5: am Feld).
+type IngFaultPlace =
+    /// Unter dem Feld „Benutzername (Zugangsnummer)“.
+    | IngUserIdField
+    /// Unter dem Feld „Passwort“.
+    | IngPinField
+    /// Über „Zugangsdaten speichern“: ein Fehler ohne Feld (Schlüssel fehlt, Datenbank).
+    | IngCredentialsForm
+    /// Im Block des Kontos mit dieser IBAN.
+    | IngAccountChoice of iban: string
+    /// Über „Konten speichern“: ein Fehler ohne Konto (Höchstzahl, Datenbank).
+    | IngAccountsForm
+
+/// Ein Konto der ING in „Konten für den Import“ (nach einem gelungenen Verbindungstest).
+type IngAccountDraft = {
+    Iban: string
+    ProductName: string
+    /// Häkchen „importieren“.
+    Chosen: bool
+    /// Die YNAB-Konto-Id als Text, "" ohne Wahl.
+    YnabAccountId: string
+    StartDate: DateTime option
+}
 
 /// Settings-specific model state
 type Model = {
@@ -108,6 +144,18 @@ type Model = {
     BankStatusReadVersion: int
     ConfirmingBankDisconnect: bool
     BankDisconnect: RemoteData<unit>
+
+    // Karte ING (banking-import-n4z2a). Kennung und PIN stehen nur als Eingabe hier, nie ein gespeicherter Wert.
+    IngUserIdInput: string
+    IngPinInput: string
+    /// Der laufende Aufruf der Karte ING.
+    IngCall: IngCall option
+    /// „Konten für den Import“ ist offen, mit den Konten der ING aus dem Verbindungstest.
+    IngPick: IngAccountDraft list option
+    /// Die Fehler des letzten Speicherns der Karte ING, je an ihrem Platz. Wie `Feedback` bis zur nächsten Aktion.
+    IngFaults: (IngFaultPlace * string) list
+    /// Die YNAB-Konten mit Saldo: Ziel eines Importkontos und Name in der Zeile „nach …“.
+    IngYnabAccounts: RemoteData<YnabAccount list>
 
     // Edit mode: None = read-only, Some X = editing that section
     EditingSection: SettingsSection option
@@ -162,6 +210,21 @@ type Msg =
     | StartEditing of SettingsSection
     | CancelEditing
     | FlashEnded of FlashTarget
+    // Karte ING
+    | UpdateIngUserIdInput of string
+    | UpdateIngPinInput of string
+    | SaveIngCredentials
+    | IngCredentialsSaved of Result<unit, SettingsError>
+    | IngSettingsReloaded of Result<AppSettingsView, string>
+    | TestIngConnection
+    /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
+    | IngConnectionTested of today: DateTime * Result<IngBankAccount list, SettingsError>
+    | IngYnabAccountsLoaded of Result<YnabAccount list, string>
+    | ToggleIngAccount of iban: string
+    | SetIngAccountYnab of iban: string * ynabAccountId: string
+    | SetIngAccountStartDate of iban: string * DateTime option
+    | SaveIngAccounts
+    | IngAccountsSaved of IngImportAccountChoice list * Result<unit, SettingsError>
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =
@@ -197,7 +260,15 @@ let isNextAction (msg: Msg) : bool =
     | RequestBankDisconnect
     | ConfirmBankDisconnect
     | StartEditing _
-    | CancelEditing -> true
+    | CancelEditing
+    | UpdateIngUserIdInput _
+    | UpdateIngPinInput _
+    | SaveIngCredentials
+    | TestIngConnection
+    | ToggleIngAccount _
+    | SetIngAccountYnab _
+    | SetIngAccountStartDate _
+    | SaveIngAccounts -> true
     | SettingsLoaded _
     | YnabTokenSaved _
     | YnabConnectionTested _
@@ -216,7 +287,12 @@ let isNextAction (msg: Msg) : bool =
     | BankStatusLoaded _
     | AbortBankDisconnect
     | BankDisconnectFinished _
-    | FlashEnded _ -> false
+    | FlashEnded _
+    | IngCredentialsSaved _
+    | IngSettingsReloaded _
+    | IngConnectionTested _
+    | IngYnabAccountsLoaded _
+    | IngAccountsSaved _ -> false
 
 /// Die Rückmeldung an diesem Platz.
 let feedbackAt (place: FeedbackPlace) (model: Model) : SettingsNote option =
@@ -382,3 +458,146 @@ let comdirectRequiredFields (model: Model) : (string * string) list =
       if not (comdirectPasswordIsSet model) then
           "PIN", model.ComdirectPasswordInput
       "Konto-ID", model.ComdirectAccountIdInput ]
+
+// ============================================
+// Karte ING (banking-import-n4z2a, Skizze ING)
+// ============================================
+
+/// Die ING-Einstellungen, wie der Server sie liefert. `None` vor dem Laden und bei alten Servern.
+let ingSettingsView (model: Model) : IngSettingsView option =
+    loadedSettings model |> Option.bind (fun s -> s.Ing)
+
+/// Der Status im Kopf der Karte ING.
+type IngStatus =
+    /// Kennung und PIN gesetzt, keine Sperre: „Eingerichtet“ (grün).
+    | IngReady
+    /// Kennung oder PIN fehlt: „Nicht eingerichtet“ (rot).
+    | IngNotSetUp
+    /// Eine Anmeldeablehnung sperrt den Aufruf: „Gesperrt“ (gelb, braucht dich).
+    | IngBlocked
+
+let ingStatus (view: IngSettingsView) : IngStatus =
+    match view.LoginBlock with
+    | Some _ -> IngBlocked
+    | None when view.HasUser && view.HasPin -> IngReady
+    | None -> IngNotSetUp
+
+let ingStatusText (status: IngStatus) : string =
+    match status with
+    | IngReady -> "Eingerichtet"
+    | IngNotSetUp -> "Nicht eingerichtet"
+    | IngBlocked -> "Gesperrt"
+
+/// Der unlesbare Sperr-Wert des Servers (`unreadableLoginBlock`: Passwort falsch ohne Codes, kleinster Zeitpunkt). Er
+/// bekommt einen eigenen Satz, weil `ingLoginRejectedText` sonst „Code 9942“ nennte, obwohl der Code unbekannt ist.
+let isUnreadableIngBlock (block: IngLoginBlock) : bool =
+    block.Kind = IngWrongPassword && block.Codes.IsEmpty && block.RejectedAt.Year <= 1
+
+/// Der Satz der Sperre in der Karte ING.
+let ingBlockText (block: IngLoginBlock) : string =
+    if isUnreadableIngBlock block then
+        "BB kann die letzte Antwort der ING nicht mehr lesen und fragt die ING deshalb nicht an, damit kein Fehlversuch "
+        + "den Zugang sperrt. Trag das Passwort fürs Online-Banking neu ein und speichere es."
+    else ingLoginRejectedText block
+
+/// „Verbindung testen“ steht bei einer Sperre Passwort falsch nicht da: der Test schickte dasselbe abgelehnte Passwort
+/// noch einmal (ADR 0102, Nachtrag 2026-11-22). Nur „Zugangsdaten speichern“ hebt diese Sperre auf.
+let ingTestOffered (view: IngSettingsView) : bool =
+    match view.LoginBlock with
+    | Some { Kind = IngWrongPassword } -> false
+    | _ -> true
+
+/// „Verbindung testen“ ist gesperrt ohne Kennung und PIN und solange ein Aufruf der Karte läuft.
+let ingTestLocked (model: Model) : bool =
+    model.IngCall.IsSome
+    || not (ingSettingsView model |> Option.exists (fun v -> v.HasUser && v.HasPin))
+
+/// Die Fehler an diesem Platz der Karte ING, in der Reihenfolge des Servers.
+let ingFaultsAt (place: IngFaultPlace) (model: Model) : string list =
+    model.IngFaults |> List.filter (fun (at, _) -> at = place) |> List.map snd
+
+/// IBAN zum Vergleichen: großgeschrieben, ohne Leerraum (wie `Server.Validation.normalizeIban`).
+let private ibanKey (iban: string) : string =
+    (iban |> Option.ofObj |> Option.defaultValue "")
+    |> String.filter (Char.IsWhiteSpace >> not)
+    |> fun s -> s.ToUpperInvariant()
+
+/// Ein Konto der ING in einer Zeile: Produkt und die letzten vier Stellen der IBAN („Girokonto …4711“).
+let ingAccountLabel (productName: string) (iban: string) : string =
+    let key = ibanKey iban
+    let tail = if key.Length > 4 then key.Substring(key.Length - 4) else key
+    $"{productName} …{tail}"
+
+/// Höchstens zwei Importkonten (Girokonto und Extra-Konto), wie der Server prüft.
+let ingMaxImportAccounts = 2
+
+/// Die Konten für „Konten für den Import“ nach einem gelungenen Verbindungstest: nur Konten mit Umsatzabruf (HKCAZ).
+/// Gespeicherte Konten kommen mit Häkchen, YNAB-Ziel und Stichtag. Ist noch keins gespeichert, haben die ersten zwei
+/// das Häkchen (Skizze: die ING liefert Girokonto und Extra-Konto). Ein neues Konto hat den heutigen Tag als Stichtag.
+let ingDraftsOf (today: DateTime) (saved: IngImportAccount list) (accounts: IngBankAccount list) : IngAccountDraft list =
+    accounts
+    |> List.filter (fun account -> account.StatementsAllowed)
+    |> List.mapi (fun index account ->
+        match saved |> List.tryFind (fun s -> ibanKey s.Iban = ibanKey account.Iban) with
+        | Some stored ->
+            let (YnabAccountId ynab) = stored.YnabAccountId
+            { Iban = account.Iban
+              ProductName = account.ProductName
+              Chosen = true
+              YnabAccountId = string ynab
+              StartDate = Some stored.StartDate }
+        | None ->
+            { Iban = account.Iban
+              ProductName = account.ProductName
+              Chosen = saved.IsEmpty && index < ingMaxImportAccounts
+              YnabAccountId = ""
+              StartDate = Some today.Date })
+
+/// Was „Konten speichern“ schickt: die Konten mit Häkchen, in ihrer Reihenfolge.
+let ingChoicesOf (drafts: IngAccountDraft list) : IngImportAccountChoice list =
+    drafts
+    |> List.filter (fun draft -> draft.Chosen)
+    |> List.map (fun draft -> { Iban = draft.Iban; YnabAccountId = draft.YnabAccountId; StartDate = draft.StartDate })
+
+/// Der Satz über der Kontenliste nach einem gelungenen Verbindungstest.
+let ingVerifiedText (count: int) : string =
+    if count = 1 then "Verbunden. Die ING liefert 1 Konto mit Umsätzen."
+    else $"Verbunden. Die ING liefert {count} Konten mit Umsätzen."
+
+/// Die Zeile „✓ …“ nach „Konten speichern“.
+let ingAccountsSavedText (count: int) : string =
+    match count with
+    | 0 -> "Gespeichert: kein Konto"
+    | 1 -> "1 Konto gespeichert"
+    | n -> $"{n} Konten gespeichert"
+
+/// Die Zeile „✓ …“ nach „Zugangsdaten speichern“.
+let ingCredentialsSavedText = "Zugangsdaten gespeichert"
+
+/// Die gespeicherten Importkonten nach „Konten speichern“, so wie der Server sie ablegt (Bezeichnung aus der Kontenliste,
+/// Art aus der Bezeichnung, Stichtag als Tag).
+let ingImportAccountsOf (drafts: IngAccountDraft list) (sent: IngImportAccountChoice list) : IngImportAccount list =
+    sent
+    |> List.choose (fun choice ->
+        let draft = drafts |> List.tryFind (fun d -> ibanKey d.Iban = ibanKey choice.Iban)
+        match draft, Guid.TryParse(choice.YnabAccountId.Trim()), choice.StartDate with
+        | Some d, (true, ynab), Some day ->
+            Some
+                { Iban = ibanKey d.Iban
+                  Label = d.ProductName
+                  Kind = ingAccountKindOf d.ProductName
+                  YnabAccountId = YnabAccountId ynab
+                  StartDate = day.Date }
+        | _ -> None)
+
+/// Der Name des YNAB-Zielkontos in der Zeile „nach …“; solange die Konten fehlen, ein Platzhalter.
+let ingTargetName (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =
+    match accounts with
+    | Success list ->
+        list
+        |> List.tryFind (fun a -> let (YnabAccountId other) = a.Id in other = id)
+        |> Option.map (fun a -> a.Name)
+        |> Option.defaultValue "unbekanntes YNAB-Konto"
+    | Failure _ -> "YNAB-Konto (nicht geladen)"
+    | NotAsked
+    | Loading -> "…"

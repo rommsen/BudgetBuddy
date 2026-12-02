@@ -687,6 +687,25 @@ type IngAccountKind =
     | IngGiro
     | IngExtra
 
+/// Die Art eines ING-Kontos aus seiner Produktbezeichnung (Live-Befund y7m4r: der Kontotyp in HIUPD ist leer, nur die
+/// Bezeichnung unterscheidet). „Extra“ in der Bezeichnung heißt Extra-Konto, alles andere gilt als Girokonto: das
+/// kürzere Fenster (89 Tage) ist der sichere Fall, mehr verlangt die ING bei einem Girokonto nicht. In Shared, weil die
+/// Karte ING ein gespeichertes Konto sofort so zeigt wie der Server (banking-import-n4z2a).
+let ingAccountKindOf (productName: string) : IngAccountKind =
+    let name = productName |> Option.ofObj |> Option.defaultValue ""
+    if name.Contains("extra", StringComparison.OrdinalIgnoreCase) then IngExtra else IngGiro
+
+/// Meldung der Validierung, wenn die Benutzerkennung der ING fehlt. Die Karte ING stellt sie ans Feld Benutzername.
+let IngUserIdMissingText = "Die Benutzerkennung fehlt."
+
+/// Anfang jeder Meldung der Validierung zur PIN der ING („Die PIN hat mindestens 5 Zeichen.“). Die Karte ING stellt
+/// Meldungen mit diesem Anfang ans Feld Passwort.
+let IngPinErrorPrefix = "Die PIN "
+
+/// Anfang einer Meldung der Validierung zu einem gewählten Importkonto: „Konto <Position>: “, die Position zählt ab 1 in
+/// der Reihenfolge der Wahl. Die Karte ING stellt die Meldung ans Konto.
+let ingAccountErrorPrefix (position: int) : string = $"Konto {position}: "
+
 /// Ein Importkonto der ING: das ING-Konto (IBAN), seine Bezeichnung aus der Kontenliste der ING, seine Art, das
 /// YNAB-Zielkonto und der Stichtag, ab dem BB Umsätze übernimmt. Höchstens zwei (Girokonto, Extra-Konto).
 type IngImportAccount = {
