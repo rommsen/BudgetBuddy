@@ -123,6 +123,14 @@ let ingCardTests =
                 Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ text ] "ohne Vorsatz"
             }
 
+            test "Datenbankfehler: der Satz allein über „Zugangsdaten speichern“, ohne Vorsatz" {
+                let rejected =
+                    loadedWith ingView
+                    |> runAll [ StartEditing IngSection; SaveIngCredentials
+                                IngCredentialsSaved (Error (SettingsError.DatabaseError ("save", "Die Datenbank ist gesperrt."))) ]
+                Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ "Die Datenbank ist gesperrt." ] "ohne Vorsatz"
+            }
+
             test "Die nächste Aktion nimmt die Fehler am Feld weg" {
                 let rejected =
                     loadedWith ingView
@@ -253,8 +261,10 @@ let ingCardTests =
                 match Server.Validation.validateIngImportAccounts known None (Set.ofList [ ynabA ]) choices with
                 | Error messages ->
                     let faults = SettingsState.ingAccountFaults choices (SettingsError.IngSettingsInvalid messages)
-                    Expect.isTrue (faults |> List.forall (fun (place, _) -> place = IngAccountChoice ibanExtra)) $"alle am Extra-Konto: {faults}"
-                    Expect.isTrue (faults |> List.forall (fun (_, text) -> Char.IsUpper text[0])) "je ein Satz"
+                    Expect.equal faults
+                        [ IngAccountChoice ibanExtra, "Das YNAB-Konto fehlt oder ist keine gültige Id."
+                          IngAccountChoice ibanExtra, "Der Stichtag fehlt." ]
+                        "beide Gründe am Extra-Konto, je als eigener Satz"
                 | Ok _ -> failtest "abgelehnt erwartet"
             }
         ]
