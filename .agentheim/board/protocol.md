@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 13:45 -- Review-Lauf: banking-import-t7adz
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-t7adz (fd79d08f)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 21, verworfen 3, Rückfrage 1, Ticket 0, Kann-Sammlung 0
+**Commits:** 41f483db
+**Behoben:** Abbruch ließ den Eintrag in der Historie offen, auch mit schon gebuchter ING (jetzt Failed „Abruf abgebrochen.“ mit den Banken bis dahin, cancelRunWith bei TAN, sonst der Lauf selbst); fehlende Tests (Gate im automatischen Lauf mit eingerichteter ING, Fehlertyp bei Comdirect-Fehler mit und ohne ING, Secrets im Ergebnis von startSyncWith und mit Fremdtext in der Antwort, IngFetchBusy, neue Sitzung ohne Banken, bankFromRow, Ziel des ING-Importkontos per Verhalten statt Muster); testCase statt test-CE, doppelte Rundreise entfernt, Begründung für geteilte DB; ImportBank RequireQualifiedAccess, ohne let rec, Log-Port, Sperre ohne Satz als eigener Fehler, Doc-Kommentar IsSetUp
+**Rückfrage:** ING-Ablehnung bis banking-import-kxjj1 unsichtbar; Roman: Satz in die Meldung, umgesetzt als doneSentence im Sheet (Toast bei geschlossenem Sheet noch ohne)
+**Verworfen:** IngFetchBusy als BankSkipped (steht in der Kann-Sammlung, bräuchte ADR-Änderung); LoginBlocked of message (ADR 0103 legt es fest); unerreichbarer Satz in unverändertem Altcode
+**Verifikation:** VERIFY: PASS im Fix-Worktree auf Basis fd79d08f, per fast-forward identisch mit main (dotnet 5959, node 384)
+
+---
+
 ## 2026-12-02 13:19 -- Task verified and completed: banking-import-t7adz - "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
 
 **Type:** Work / Task completion
