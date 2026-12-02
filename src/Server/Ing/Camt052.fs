@@ -44,7 +44,9 @@ type CamtReadError =
     | EntryNotBooked
     | MissingCreditDebitIndicator
     | MissingAmount
+    | MissingCurrency
     | MissingBookingDate
+    | MultipleTransactionDetails
 
 /// Der feste Satz zu einem Lesefehler. Nennt nie Dokumentinhalt oder IBAN.
 let describeError (error: CamtReadError) : string =
@@ -55,7 +57,10 @@ let describeError (error: CamtReadError) : string =
     | EntryNotBooked -> "Der Kontoauszug der ING enthält eine Buchung, die nicht gebucht ist (Status nicht BOOK)."
     | MissingCreditDebitIndicator -> "Eine Buchung im Kontoauszug der ING hat keine Richtung (CdtDbtInd)."
     | MissingAmount -> "Eine Buchung im Kontoauszug der ING hat keinen lesbaren Betrag."
+    | MissingCurrency -> "Eine Buchung im Kontoauszug der ING hat keine Währung (Ccy)."
     | MissingBookingDate -> "Eine Buchung im Kontoauszug der ING hat keinen lesbaren Buchungstag."
+    | MultipleTransactionDetails ->
+        "Eine Buchung im Kontoauszug der ING enthält mehr als eine Transaktion (Sammelbuchung)."
 
 // Navigation über den lokalen Namen, damit die Namespace-Version (camt.052.001.02 oder später)
 // nicht an jeder Stelle mitgeschrieben werden muss. Das Wurzelelement wird einmal geprüft.
@@ -96,19 +101,44 @@ let private dateOf (element: string) (entry: XmlNode) : DateOnly option =
 
 let private statusOf (entry: XmlNode) : string =
     // camt.052.001.02 schreibt den Status direkt (`<Sts>BOOK</Sts>`), spätere Versionen als `Sts/Cd`.
+    // Der Text von `Sts` ist in beiden Formen der Code; ein eigener Zweig für `Cd` ergäbe dasselbe.
     match child "Sts" entry with
-    | Some sts ->
-        match child "Cd" sts with
-        | Some cd -> cd.InnerText.Trim()
-        | None -> sts.InnerText.Trim()
+    | Some sts -> sts.InnerText.Trim()
     | None -> ""
+
+// Größter Betrag, dessen Cent noch in `int64` passen. Ein größerer Betrag ist kein lesbarer
+// Betrag; ohne diese Grenze würfe `amount * 100m` bzw. `int64` eine Ausnahme aus dem reinen Leser.
+let private maxAmount = decimal Int64.MaxValue / 100m
 
 let private amountCentsOf (text: string) : int64 option =
     match Decimal.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
-    | true, amount ->
+    | true, amount when amount <= maxAmount ->
         let cents = amount * 100m
         if cents = Decimal.Truncate cents then Some(int64 cents) else None
     | _ -> None
+
+/// Betrag in Cent (ohne Vorzeichen) und Währung aus `Amt` und `Amt/@Ccy`. Ohne lesbaren Betrag
+/// `MissingAmount`, ohne Währung `MissingCurrency`. Die Währung bleibt wie im Dokument, die
+/// Normalisierung macht der Schlüssel.
+let private amountOf (entry: XmlNode) : Result<int64 * string, CamtReadError> =
+    match child "Amt" entry |> Option.bind (fun amt -> amountCentsOf amt.InnerText |> Option.map (fun c -> c, amt)) with
+    | None -> Error MissingAmount
+    | Some(cents, amt) ->
+        let currency = amt.GetAttribute "Ccy"
+        if String.IsNullOrWhiteSpace currency then Error MissingCurrency else Ok(cents, currency)
+
+/// Die eine Transaktion eines Eintrags (`NtryDtls/TxDtls`), `None` ohne Details. Mehr als ein
+/// `NtryDtls` oder `TxDtls` ist eine Sammelbuchung; die liefert die ING laut Befund nicht, und
+/// nur die erste zu lesen ergäbe einen Schlüssel aus unvollständigem Inhalt.
+let private transactionDetailsOf (entry: XmlNode) : Result<XmlElement option, CamtReadError> =
+    match children "NtryDtls" entry with
+    | [] -> Ok None
+    | [ entryDetails ] ->
+        match children "TxDtls" entryDetails with
+        | [] -> Ok None
+        | [ details ] -> Ok(Some details)
+        | _ -> Error MultipleTransactionDetails
+    | _ -> Error MultipleTransactionDetails
 
 let private bankTransactionCodeOf (entry: XmlNode) : string =
     [ textAt [ "BkTxCd"; "Domn"; "Cd" ] entry
@@ -129,34 +159,34 @@ let private readEntry (accountIban: string) (entry: XmlElement) : Result<CamtEnt
         match sign with
         | None -> Error MissingCreditDebitIndicator
         | Some sign ->
-            match child "Amt" entry |> Option.bind (fun amt -> amountCentsOf amt.InnerText |> Option.map (fun c -> c, amt)) with
-            | None -> Error MissingAmount
-            | Some(cents, amt) ->
+            match amountOf entry with
+            | Error e -> Error e
+            | Ok(cents, currency) ->
                 match dateOf "BookgDt" entry with
                 | None -> Error MissingBookingDate
                 | Some bookingDate ->
-                    // Erste Transaktion des Eintrags; Sammelbuchungen mit mehreren `TxDtls` liefert die
-                    // ING laut Befund nicht.
-                    let details = path [ "NtryDtls"; "TxDtls" ] entry
-                    let party, partyAccount = if sign > 0L then "Dbtr", "DbtrAcct" else "Cdtr", "CdtrAcct"
-                    let detailText names =
-                        details |> Option.map (textAt names) |> Option.defaultValue ""
-                    let remittance =
-                        details
-                        |> Option.bind (child "RmtInf")
-                        |> Option.map (children "Ustrd" >> List.map (fun u -> u.InnerText) >> String.concat "")
-                        |> Option.defaultValue ""
-                    Ok {
-                        AccountIban = accountIban
-                        BookingDate = bookingDate
-                        ValueDate = dateOf "ValDt" entry
-                        AmountCents = sign * cents
-                        Currency = amt.GetAttribute "Ccy"
-                        BankTransactionCode = bankTransactionCodeOf entry
-                        CounterpartyName = detailText [ "RltdPties"; party; "Nm" ]
-                        CounterpartyIban = detailText [ "RltdPties"; partyAccount; "Id"; "IBAN" ]
-                        RemittanceInfo = remittance
-                    }
+                    match transactionDetailsOf entry with
+                    | Error e -> Error e
+                    | Ok details ->
+                        let party, partyAccount = if sign > 0L then "Dbtr", "DbtrAcct" else "Cdtr", "CdtrAcct"
+                        let detailText names =
+                            details |> Option.map (textAt names) |> Option.defaultValue ""
+                        let remittance =
+                            details
+                            |> Option.bind (child "RmtInf")
+                            |> Option.map (children "Ustrd" >> List.map (fun u -> u.InnerText) >> String.concat "")
+                            |> Option.defaultValue ""
+                        Ok {
+                            AccountIban = accountIban
+                            BookingDate = bookingDate
+                            ValueDate = dateOf "ValDt" entry
+                            AmountCents = sign * cents
+                            Currency = currency
+                            BankTransactionCode = bankTransactionCodeOf entry
+                            CounterpartyName = detailText [ "RltdPties"; party; "Nm" ]
+                            CounterpartyIban = detailText [ "RltdPties"; partyAccount; "Id"; "IBAN" ]
+                            RemittanceInfo = remittance
+                        }
 
 let private collect (results: Result<'T, 'E> list) : Result<'T list, 'E> =
     let folder acc next =

@@ -34,21 +34,22 @@ let HashLength = 28
 // davon ab, wo der Server läuft. Die Tabelle ist Teil von `v1` und wird nicht erweitert.
 // Erzeugt aus der Unicode-Zerlegung (NFD) von U+00C0 bis U+017F, ADR zu banking-import-pg8ba.
 let private compositionTable : (char * string) list =
-    [ '̀', "AÀEÈIÌOÒUÙaàeèiìoòuù"
-      '́', "AÁEÉIÍOÓUÚYÝaáeéiíoóuúyýCĆcćLĹlĺNŃnńRŔrŕSŚsśZŹzź"
-      '̂', "AÂEÊIÎOÔUÛaâeêiîoôuûCĈcĉGĜgĝHĤhĥJĴjĵSŜsŝWŴwŵYŶyŷ"
-      '̃', "AÃNÑOÕaãnñoõIĨiĩUŨuũ"
-      '̄', "AĀaāEĒeēIĪiīOŌoōUŪuū"
-      '̆', "AĂaăEĔeĕGĞgğIĬiĭOŎoŏUŬuŭ"
-      '̇', "CĊcċEĖeėGĠgġIİZŻzż"
-      '̈', "AÄEËIÏOÖUÜaäeëiïoöuüyÿYŸ"
-      '̊', "AÅaåUŮuů"
-      '̋', "OŐoőUŰuű"
-      '̌', "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzž"
-      '̧', "CÇcçGĢgģKĶkķLĻlļNŅnņRŖrŗSŞsşTŢtţ"
-      '̨', "AĄaąEĘeęIĮiįUŲuų" ]
+    [ '\u0300', "AÀEÈIÌOÒUÙaàeèiìoòuù"
+      '\u0301', "AÁEÉIÍOÓUÚYÝaáeéiíoóuúyýCĆcćLĹlĺNŃnńRŔrŕSŚsśZŹzź"
+      '\u0302', "AÂEÊIÎOÔUÛaâeêiîoôuûCĈcĉGĜgĝHĤhĥJĴjĵSŜsŝWŴwŵYŶyŷ"
+      '\u0303', "AÃNÑOÕaãnñoõIĨiĩUŨuũ"
+      '\u0304', "AĀaāEĒeēIĪiīOŌoōUŪuū"
+      '\u0306', "AĂaăEĔeĕGĞgğIĬiĭOŎoŏUŬuŭ"
+      '\u0307', "CĊcċEĖeėGĠgġIİZŻzż"
+      '\u0308', "AÄEËIÏOÖUÜaäeëiïoöuüyÿYŸ"
+      '\u030A', "AÅaåUŮuů"
+      '\u030B', "OŐoőUŰuű"
+      '\u030C', "CČcčDĎdďEĚeěLĽlľNŇnňRŘrřSŠsšTŤtťZŽzž"
+      '\u0327', "CÇcçGĢgģKĶkķLĻlļNŅnņRŖrŗSŞsşTŢtţ"
+      '\u0328', "AĄaąEĘeęIĮiįUŲuų" ]
 
-let private compositions : Map<char * char, char> =
+// `internal` nur, damit der Test die Größe der Tabelle `v1` festhalten kann.
+let internal compositions : Map<char * char, char> =
     compositionTable
     |> List.collect (fun (mark, pairs) ->
         [ for i in 0..2 .. pairs.Length - 2 -> (pairs.[i], mark), pairs.[i + 1] ])
