@@ -415,7 +415,7 @@ let adapterTests =
     <| testList "Ledger Barbuchung (Adapter mit Ports)" [
         testCase "Import-Push und erzwungener Import ohne gespiegeltes Kassenbuch-Konto: Fehler vor jedem Schreiben" <| fun () ->
             let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", Guid.NewGuid().ToString() ])
-            match Server.Api.importTargetWith setting 3 |> Async.RunSynchronously with
+            match Server.Api.importTargetWith setting "ynab_default_account_id" 3 |> Async.RunSynchronously with
             | Error (SyncError.YnabImportFailed (count, message)) ->
                 Expect.equal count 3 "nennt die Buchungen"
                 Expect.stringContains message "Jetzt spiegeln" "sagt, was zu tun ist"
@@ -425,7 +425,7 @@ let adapterTests =
             // Verhindert den Bug, dass `Guid.Parse` bei kaputtem `ynab_default_account_id` warf und
             // Roman nur "Interner Fehler im Server" sah (Review rv/backend).
             let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", "keine-guid" ])
-            match Server.Api.importTargetWith setting 2 |> Async.RunSynchronously with
+            match Server.Api.importTargetWith setting "ynab_default_account_id" 2 |> Async.RunSynchronously with
             | Error (SyncError.YnabImportFailed (count, message)) ->
                 Expect.equal count 2 "nennt die Buchungen"
                 Expect.equal message Server.Api.importAccountInvalidText "fester Satz"

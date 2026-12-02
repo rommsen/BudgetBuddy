@@ -188,9 +188,9 @@ module private Fixtures =
         FlagColor = None
     }
 
-    let candidate (txId: string) (importId: string) : ComdirectImportCandidate = {
+    let candidate (txId: string) (importId: string) : ImportCandidate = {
         Prepared = { TransactionId = TransactionId txId; ImportId = importId; Request = request importId }
-        ComdirectReference = $"ref-{txId}"
+        Origin = FromComdirect $"ref-{txId}"
         Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
         Amount = eur -17.40m
         Payee = Some "dm"
@@ -211,7 +211,7 @@ let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
 let private runPush (result: YnabResult<TransactionCreateResult>) (txId: string) (importId: string) =
-    pushComdirectImports
+    pushBankImports
         (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc))
         (Fixtures.pushResult result)
         noTrigger
@@ -219,7 +219,7 @@ let private runPush (result: YnabResult<TransactionCreateResult>) (txId: string)
         [ Fixtures.candidate txId importId ]
     |> Async.RunSynchronously
 
-let private writtenEntryId (result: ComdirectPushResult) (txId: string) : EntryId =
+let private writtenEntryId (result: ImportPushResult) (txId: string) : EntryId =
     match Map.tryFind (TransactionId txId) result.Outcomes with
     | Some (WrittenNotLinked entryId) -> entryId
     | other -> failtest $"erwartete WrittenNotLinked, war {other}"

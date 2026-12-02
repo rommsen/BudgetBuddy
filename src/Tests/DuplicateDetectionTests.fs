@@ -134,7 +134,7 @@ let matchByImportIdTests =
             let importId = generateImportId txId
             let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
 
-            let result = matchesByImportId bankTx' ynabTx
+            let result = matchesByImportId generateImportId bankTx' ynabTx
             Expect.isTrue result "Should match by import ID"
         }
 
@@ -142,7 +142,7 @@ let matchByImportIdTests =
             let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
             let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some "OTHER:TX123:12345")
 
-            let result = matchesByImportId bankTx ynabTx
+            let result = matchesByImportId generateImportId bankTx ynabTx
             Expect.isFalse result "Should not match different format"
         }
 
@@ -150,7 +150,7 @@ let matchByImportIdTests =
             let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
             let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None None
 
-            let result = matchesByImportId bankTx ynabTx
+            let result = matchesByImportId generateImportId bankTx ynabTx
             Expect.isFalse result "Should not match when import ID is None"
         }
 
@@ -165,7 +165,7 @@ let matchByImportIdTests =
             let importId = generateImportId txId  // "BB:3I2C21XS1ZXDAP9P/33825"
             let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
 
-            let result = matchesByImportId bankTx' ynabTx
+            let result = matchesByImportId generateImportId bankTx' ynabTx
             Expect.isTrue result "Should match Comdirect IDs with slashes"
         }
 
@@ -183,7 +183,7 @@ let matchByImportIdTests =
                 let importId = generateImportId txId
                 let ynabTx = createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
 
-                let result = matchesByImportId bankTx' ynabTx
+                let result = matchesByImportId generateImportId bankTx' ynabTx
                 Expect.isTrue result (sprintf "Should match Comdirect ID: %s" comdirectId)
         }
     ]
@@ -283,7 +283,7 @@ let detectDuplicateTests =
                 createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") (Some "Desc, Ref: REF123") None
             ]
 
-            let result = detectDuplicate defaultConfig ynabTransactions bankTx
+            let result = detectDuplicate defaultConfig generateImportId ynabTransactions bankTx
             match result with
             | ConfirmedDuplicate (ref, _) -> Expect.equal ref "REF123" "Should be confirmed duplicate"
             | _ -> failwith "Expected ConfirmedDuplicate"
@@ -298,7 +298,7 @@ let detectDuplicateTests =
                 createYnabTransaction "id1" DateTime.Today -50m (Some "Payee") None (Some importId)
             ]
 
-            let result = detectDuplicate defaultConfig ynabTransactions bankTx
+            let result = detectDuplicate defaultConfig generateImportId ynabTransactions bankTx
             match result with
             | ConfirmedDuplicate (_, _) -> ()
             | _ -> failwith "Expected ConfirmedDuplicate"
@@ -311,7 +311,7 @@ let detectDuplicateTests =
                 createYnabTransaction "id1" today -50m (Some "AMAZON EU") (Some "No reference") None
             ]
 
-            let result = detectDuplicate defaultConfig ynabTransactions bankTx
+            let result = detectDuplicate defaultConfig generateImportId ynabTransactions bankTx
             match result with
             | PossibleDuplicate (reason, _) ->
                 Expect.stringContains reason "AMAZON EU" "Reason should mention payee"
@@ -326,7 +326,7 @@ let detectDuplicateTests =
                 createYnabTransaction "id1" tenDaysAgo -50m (Some "Other Payee") None None
             ]
 
-            let result = detectDuplicate defaultConfig ynabTransactions bankTx
+            let result = detectDuplicate defaultConfig generateImportId ynabTransactions bankTx
             match result with
             | NotDuplicate _ -> ()
             | _ -> failwith "Expected NotDuplicate"
@@ -334,7 +334,7 @@ let detectDuplicateTests =
 
         test "detectDuplicate returns NotDuplicate for empty YNAB transactions" {
             let bankTx = createBankTransaction "REF123" (Some "Payee") "Memo" -50m DateTime.Today
-            let result = detectDuplicate defaultConfig [] bankTx
+            let result = detectDuplicate defaultConfig generateImportId [] bankTx
             match result with
             | NotDuplicate _ -> ()
             | _ -> failwith "Expected NotDuplicate"
@@ -395,7 +395,7 @@ let markDuplicatesTests =
                 createYnabTransaction "id1" today -50m (Some "Payee1") (Some "Desc, Ref: REF1") None  // matches bankTx1
             ]
 
-            let result = markDuplicates ynabTransactions syncTransactions
+            let result = markDuplicates generateImportId ynabTransactions syncTransactions
 
             // First transaction should be confirmed duplicate
             match result.[0].DuplicateStatus with
@@ -421,7 +421,7 @@ let markDuplicatesTests =
 let additionalEdgeCaseTests =
     testList "Additional Edge Cases" [
         test "markDuplicates returns empty list for empty input" {
-            let result = markDuplicates [] []
+            let result = markDuplicates generateImportId [] []
             Expect.isEmpty result "Should return empty list"
         }
 
@@ -434,7 +434,7 @@ let additionalEdgeCaseTests =
                 createYnabTransaction "id1" today -50m (Some "AMAZON EU") (Some "Desc, Ref: REF123") None
             ]
 
-            let result = detectDuplicate defaultConfig ynabTransactions bankTx
+            let result = detectDuplicate defaultConfig generateImportId ynabTransactions bankTx
 
             // Should be ConfirmedDuplicate (by reference), not PossibleDuplicate (by fuzzy)
             match result with
@@ -467,7 +467,7 @@ let additionalEdgeCaseTests =
                 createYnabTransaction "id1" today -50m (Some "Payee") (Some "Desc, Ref: REF999") None
             ]
 
-            let result = markDuplicates ynabTransactions [originalSyncTx]
+            let result = markDuplicates generateImportId ynabTransactions [originalSyncTx]
 
             // Verify all fields are preserved except DuplicateStatus
             let resultTx = result.[0]
@@ -710,26 +710,26 @@ let transferMatchTests =
         // Bankbuchung trug den Namen des Kontoinhabers. Die Payee-Bedingung schlug fehl, die Buchung ging nach
         // YNAB, und YNAB legte sie still mit dem Übertrag zusammen.
         test "ein Übertrag mit gleichem Betrag am Folgetag und anderem Payee ist ein unsicheres Duplikat" {
-            match detectDuplicate defaultConfig [ transfer 500m (day.AddDays 1.0) ] (bankTx 500m day) with
+            match detectDuplicate defaultConfig generateImportId [ transfer 500m (day.AddDays 1.0) ] (bankTx 500m day) with
             | PossibleDuplicate (_, details) ->
                 Expect.equal details.FuzzyMatchPayee (Some "Transfer : Tagesgeld") "die Details nennen den Übertrag"
             | other -> failtestf "erwartet PossibleDuplicate, war %A" other
         }
 
         test "ein Übertrag am Vortag ist ein unsicheres Duplikat" {
-            match detectDuplicate defaultConfig [ transfer 500m (day.AddDays -1.0) ] (bankTx 500m day) with
+            match detectDuplicate defaultConfig generateImportId [ transfer 500m (day.AddDays -1.0) ] (bankTx 500m day) with
             | PossibleDuplicate _ -> ()
             | other -> failtestf "erwartet PossibleDuplicate, war %A" other
         }
 
         test "ein Übertrag zwei Tage später ist kein Treffer" {
-            match detectDuplicate defaultConfig [ transfer 500m (day.AddDays 2.0) ] (bankTx 500m day) with
+            match detectDuplicate defaultConfig generateImportId [ transfer 500m (day.AddDays 2.0) ] (bankTx 500m day) with
             | NotDuplicate _ -> ()
             | other -> failtestf "erwartet NotDuplicate, war %A" other
         }
 
         test "ein Übertrag mit anderem Betrag ist kein Treffer" {
-            match detectDuplicate defaultConfig [ transfer 500.01m day ] (bankTx 500m day) with
+            match detectDuplicate defaultConfig generateImportId [ transfer 500.01m day ] (bankTx 500m day) with
             | NotDuplicate _ -> ()
             | other -> failtestf "erwartet NotDuplicate, war %A" other
         }
@@ -737,7 +737,7 @@ let transferMatchTests =
         // intakt: ohne transfer_account_id gilt die Payee-Bedingung weiter.
         test "eine Buchung ohne Übertrag mit anderem Payee bleibt kein Duplikat" {
             let plain = createYnabTransaction "ynab-normal" day 500m (Some "Transfer : Tagesgeld") None None
-            match detectDuplicate defaultConfig [ plain ] (bankTx 500m day) with
+            match detectDuplicate defaultConfig generateImportId [ plain ] (bankTx 500m day) with
             | NotDuplicate _ -> ()
             | other -> failtestf "erwartet NotDuplicate, war %A" other
         }

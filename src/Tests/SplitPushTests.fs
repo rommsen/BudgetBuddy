@@ -212,7 +212,7 @@ let buildRequestTests =
             let cashAccount = YnabAccountId (Guid.NewGuid())
             let importAccount = YnabAccountId (Guid.NewGuid())
             let tx = splitTx "tx-cb" -217.00m [ categorySplit -17.00m; transferSplit cashAccount -200.00m ]
-            match buildTransactionRequest importAccount Map.empty "BB:tx-cb" tx with
+            match buildTransactionRequest importAccount Map.empty "BB:tx-cb" "" tx with
             | Error acc -> Expect.equal acc cashAccount "Should report the unresolvable transfer account"
             | Ok _ -> failtest "Expected the transaction to be rejected"
         }
@@ -222,7 +222,7 @@ let buildRequestTests =
             let importAccount = YnabAccountId (Guid.NewGuid())
             let map = Map.ofList [ cashAccount, YnabPayeeId (Guid.NewGuid()) ]
             let tx = splitTx "tx-ok" -217.00m [ categorySplit -17.00m; transferSplit cashAccount -200.00m ]
-            match buildTransactionRequest importAccount map "BB:tx-ok" tx with
+            match buildTransactionRequest importAccount map "BB:tx-ok" "" tx with
             | Ok request ->
                 Expect.isNone request.CategoryId "Parent of a split has no category_id"
                 match request.Subtransactions with

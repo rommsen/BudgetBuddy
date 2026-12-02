@@ -6,6 +6,11 @@ open Thoth.Json.Net
 open Shared.Domain
 open Server.YnabClient
 
+/// Das Comdirect-Schema des Abrufs (`Server.BankImport.comdirectScheme`): `import_id` und Memo, wie sie
+/// `prepareTransactions` im echten Abruf bekommt.
+let private comdirectImportIdOf = Server.BankImport.comdirectScheme.ImportIdOf
+let private comdirectMemoOf = Server.BankImport.comdirectScheme.MemoOf
+
 // ============================================
 // Sample JSON Responses (from YNAB API documentation)
 // ============================================
@@ -684,7 +689,7 @@ let transactionConversionTests =
             // Läuft über `prepareTransactions`, den echten Weg von `importToYnab` und
             // `forceImportDuplicates` (vorher ein Nachbau der Logik im Test).
             let prepared =
-                prepareTransactions (DateTime(2025, 11, 30)) accountId Map.empty false [ syncTransaction ]
+                prepareTransactions comdirectImportIdOf comdirectMemoOf (DateTime(2025, 11, 30)) accountId Map.empty false [ syncTransaction ]
             let request = prepared.ToSend.Head.Request
 
             Expect.equal request.AccountId "a1b2c3d4-e5f6-7890-abcd-ef1234567890" "Account should match"
@@ -1354,6 +1359,28 @@ let accountTransactionsQueryTests =
 let prepareTransactionsTests =
     testList "prepareTransactions (Vorbereiten)" [
 
+        // banking-import-qtta4 (ADR 0102 Punkt 7): `import_id` und Memo kommen aus dem Schema der Quelle.
+        testCase "import_id und Memo des Requests kommen aus dem Schema der Quelle" <| fun () ->
+            let today = DateTime(2026, 9, 11)
+            let tx = PrepareFixtures.makeTx "tx-schema" AutoCategorized today
+            let result =
+                prepareTransactions
+                    (fun (TransactionId id) -> $"X:{id}")
+                    (fun bankTx -> $"M:{bankTx.Memo}")
+                    today PrepareFixtures.accountId Map.empty false [ tx ]
+            let prepared = List.exactlyOne result.ToSend
+            Expect.equal (prepared.ImportId, prepared.Request.ImportId, prepared.Request.Memo) ("X:tx-schema", "X:tx-schema", "M:Test")
+                "beide Werte aus dem Schema"
+
+        testCase "mit dem Comdirect-Schema sind import_id und Memo Zeichen für Zeichen wie vor der Naht" <| fun () ->
+            let today = DateTime(2026, 9, 11)
+            let tx = PrepareFixtures.makeTx "ab-12-cd" AutoCategorized today
+            let prepared =
+                (prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ tx ]).ToSend
+                |> List.exactlyOne
+            Expect.equal (prepared.ImportId, prepared.Request.ImportId, prepared.Request.Memo) ("BB:ab12cd", "BB:ab12cd", "Test, Ref: ab-12-cd")
+                "BB: plus Reference ohne Bindestriche, Memo mit Ref"
+
         testCase "zukunftsdatierte Buchungen landen nicht in ToSend, sondern in FutureDatedTransactionIds" <| fun () ->
             // Regressionstest für Bug 1: vorher wurden zukunftsdatierte Buchungen zwar
             // nicht an YNAB gesendet, aber vom Aufrufer (importToYnab) trotzdem als
@@ -1364,7 +1391,7 @@ let prepareTransactionsTests =
             let future = PrepareFixtures.makeTx "tx-future" AutoCategorized (today.AddDays 1.0)
 
             let result =
-                prepareTransactions today PrepareFixtures.accountId Map.empty false [ due; future ]
+                prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ due; future ]
 
             Expect.equal (result.ToSend |> List.map (fun p -> p.TransactionId)) [ due.Transaction.Id ]
                 "nur die fällige Buchung wird vorbereitet"
@@ -1375,7 +1402,7 @@ let prepareTransactionsTests =
             let today = DateTime(2026, 9, 11)
             let skipped = PrepareFixtures.makeTx "tx-skip" Skipped today
 
-            let result = prepareTransactions today PrepareFixtures.accountId Map.empty false [ skipped ]
+            let result = prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ skipped ]
 
             Expect.isEmpty result.ToSend "eine übersprungene Buchung wird nicht gesendet"
             Expect.isEmpty result.FutureDatedTransactionIds "sie ist auch keine zukunftsdatierte Buchung"
@@ -1388,8 +1415,8 @@ let prepareTransactionsTests =
             let today = DateTime(2026, 9, 11)
             let tx = PrepareFixtures.makeTx "tx-force" NeedsAttention today
 
-            let normal = prepareTransactions today PrepareFixtures.accountId Map.empty false [ tx ]
-            let forced = prepareTransactions today PrepareFixtures.accountId Map.empty true [ tx ]
+            let normal = prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ tx ]
+            let forced = prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty true [ tx ]
 
             let deterministicImportId = Shared.Domain.generateImportId tx.Transaction.Id
             Expect.equal normal.ToSend.Head.ImportId deterministicImportId
@@ -1464,7 +1491,7 @@ let buildCreateResultTests =
             let tx1 = PrepareFixtures.makeTx "tx-1" AutoCategorized today
             let tx2 = PrepareFixtures.makeTx "tx-2" AutoCategorized today
             let prepared =
-                (prepareTransactions today PrepareFixtures.accountId Map.empty false [ tx1; tx2 ]).ToSend
+                (prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ tx1; tx2 ]).ToSend
             let importId1 = (prepared |> List.find (fun p -> p.TransactionId = tx1.Transaction.Id)).ImportId
             let importId2 = (prepared |> List.find (fun p -> p.TransactionId = tx2.Transaction.Id)).ImportId
 
@@ -1490,7 +1517,7 @@ let buildCreateResultTests =
             // eine Stelle, die diese Abbildung entscheidet, ohne HTTP testbar.
             let today = DateTime(2026, 9, 11)
             let tx = PrepareFixtures.makeTx "tx-unparseable" AutoCategorized today
-            let prepared = (prepareTransactions today PrepareFixtures.accountId Map.empty false [ tx ]).ToSend
+            let prepared = (prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty false [ tx ]).ToSend
 
             let result = buildCreateResult prepared (UnparseableCreateResponse "kaputtes JSON")
 
