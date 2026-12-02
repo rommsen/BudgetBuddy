@@ -5,6 +5,43 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 07:26 -- Review-Lauf: banking-import-xhvs8
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-xhvs8 (9dc71304)
+**Agents:** review-backend, review-tests (Python-Sidecar, sinngemäß)
+**Funde:** behoben 17, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 5a8a023c, ebc50966
+**Behoben:** python-fints loggte Bankrückmeldungen auf WARNING und ERROR, Geheimnis-Test nur über Testreihenfolge rot, stderr und Query ungeprüft, Vertrag ohne fünf Fehlerformen, Stufe je Dialog-Rückmeldung (sync zählt als Anmeldung), bank-timeout statt bank-unreachable beim Lesen, PIN-Grenzen und Problem-Codes auf Vertragsebene, keine Wiederholung belegt, Vormerkungen, Tests ohne Netz, tests/data nach tests/fixtures
+**Kann-Sammlung:** banking-import: deutsche Testnamen im Sidecar
+**Verworfen:** Antworten für PUT und DELETE (kein Nutzen)
+**Hinweis:** Vertragsänderungen für banking-import-jjwms in dessen Task-Datei notiert
+**Verifikation:** VERIFY: PASS (dotnet 5716, node 360), Sidecar 50 Tests grün
+
+---
+
+## 2026-12-02 07:17 -- Verification failed: banking-import-qtta4 - Abruf mit Buchen wird quellneutral
+
+**Type:** Work / Verification failure
+**Task:** banking-import-qtta4 - Abruf mit Buchen wird quellneutral
+**Iteration:** 1 of 3
+**Reasons:** ledger-Bullet Import-Kandidat und drei Doc-Kommentare sagen, jedes Ereignis des Import-Pushs trage den Actor der Herkunft; Review-Schritte behalten aber Rule, UserInBb, OrderIdMatch
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-12-02 07:13 -- Verification failed: budgeting-z3we7 - Pausieren in Targets anwenden
+
+**Type:** Work / Verification failure
+**Task:** budgeting-z3we7 - Pausieren in Targets anwenden
+**Iteration:** 1 of 3
+**Reasons:** neuer Absatz in Styleguide §7.13 mitten in „Gelöschtes in einer Liste“ eingefügt, die ledger-k68sd-Regel hängt jetzt am falschen Absatz
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-02 06:46 -- Task verified and completed: banking-import-xhvs8 - "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
 
 **Type:** Work / Task completion
