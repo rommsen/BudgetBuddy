@@ -35,6 +35,9 @@ paths:
   .NET aber `"11"`. Die .NET-Tests bleiben grün (Bug nach design-system-k6kfw, Fix af94b183: Monat der Übersicht
   als `'%P(D4)-%P(D2)-01'` an den Server).
 - Richtig: `(string x).PadLeft(2, '0')`, oder einen vorhandenen Formatierer aus `src/Shared` nehmen.
+- Geprüft vom Wächter `scripts/interpolation-format-guard.mjs` über alle `.fs` in `src/Client` und `src/Shared`
+  (`$"…"`, `$@"…"`, `@$"…"`, `$"""…"""`, keine Ausnahmeliste). Er läuft in `npm run test:scripts`, einzeln mit
+  `npm run test:scripts -- scripts/interpolation-format-guard.test.mjs`.
 
 ### Math.Round auf decimal
 - Im Fable-Kompilat rundet `Math.Round` auf decimal immer zur geraden Zahl, `MidpointRounding` wird verworfen
@@ -57,9 +60,6 @@ grep -rn 'Math.Round' src/Client/
 
 # DateTimeOffset ohne UTC
 grep -rn 'DateTimeOffset(' src/Server/ | grep -v 'TimeSpan.Zero'
-
-# Formatangaben in interpolierten Strings (erwartet: nichts)
-grep -rnE '\{[^{}"]+:[A-Za-z#0][A-Za-z0-9#.,]*\}' src/Client/ src/Shared/ | grep '\$"'
 
 # style.lineHeight (wahrscheinlich falsch)
 grep -rn 'style.lineHeight' src/Client/
