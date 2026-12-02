@@ -791,7 +791,7 @@ let private rootWith (settings: RemoteData<AppSettingsView>) : State.Model =
 let private settingsWithQuickAdd (account: YnabAccountId option) : AppSettingsView =
     { Comdirect = None
       Ynab = Some { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = account }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
 
 let private quickAddMsg = State.LedgerMsg LoadQuickAddAccount
 

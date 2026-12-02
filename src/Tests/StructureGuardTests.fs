@@ -1053,3 +1053,126 @@ let hostedServiceGuardTests =
                   "Doku.fs", "// AddHostedService bleibt in Program.fs" ]
             Expect.equal (findHostedServiceRegistrations sources) [ "Api.fs" ] "nur der echte Aufruf"
     ]
+
+// ============================================================================
+// Produktnummer nie im Server (ADR 0102 Punkt 5, banking-import-jjwms)
+// ============================================================================
+
+/// Zeilen, in denen der Name der Produktnummer außerhalb eines Kommentars steht, als Bezeichner oder in einem
+/// String-Literal (etwa `GetEnvironmentVariable "..."`). Die Nummer geht nur per Compose in den FinTS-Dienst; liest
+/// der Server sie, kann sie in Einstellungen, Logs oder Fehlermeldungen landen.
+let findProductIdReads (source: string) : int list =
+    let name = "FINTS_" + "PRODUCT_ID"
+    let code, literals = lex source
+    let inCode =
+        code.Split('\n')
+        |> Array.indexed
+        |> Array.filter (fun (_, line) -> line.Contains name)
+        |> Array.map (fun (i, _) -> i + 1)
+        |> List.ofArray
+    let inLiterals = literals |> List.filter (fun l -> l.Text.Contains name) |> List.map (fun l -> l.Line)
+    inCode @ inLiterals |> List.distinct |> List.sort
+
+let private serverAndSharedSources () =
+    [ for dir in [ serverDir; Path.Combine(repoRoot, "src", "Shared") ] do
+        for path in Directory.EnumerateFiles(dir, "*.fs", SearchOption.AllDirectories) do
+            let rel = Path.GetRelativePath(repoRoot, path).Replace('\\', '/')
+            if not (rel.Contains "/bin/" || rel.Contains "/obj/") then
+                yield rel, File.ReadAllText path ]
+
+[<Tests>]
+let productIdGuardTests =
+    testList "Strukturwächter: die FinTS-Produktnummer liest nur der FinTS-Dienst" [
+        testCase "kein Quelltext in src/Server und src/Shared nennt die Produktnummer" <| fun () ->
+            let found =
+                serverAndSharedSources ()
+                |> List.collect (fun (rel, source) -> findProductIdReads source |> List.map (fun line -> $"{rel}:{line}"))
+            Expect.isEmpty found "Fundstellen"
+
+        testCase "Gegenbeweis: ein Lesen aus der Umgebung und ein Bezeichner werden gemeldet, ein Kommentar nicht" <| fun () ->
+            let name = "FINTS_" + "PRODUCT_ID"
+            let source =
+                String.concat "\n" [
+                    "module Beispiel"
+                    $"// {name} steht nur im Kommentar"
+                    $"let productId = System.Environment.GetEnvironmentVariable \"{name}\""
+                    $"let {name.ToLowerInvariant()} = 1"
+                    $"let other = {name}" ]
+            Expect.equal (findProductIdReads source) [ 3; 5 ] "Literal und Bezeichner, nicht der Kommentar"
+    ]
+
+// ============================================================================
+// ING-Einstellungen: Endpoints und Ports des Servers (banking-import-jjwms)
+// ============================================================================
+
+// Die `*With`-Wege in `src/Server/Ing/IngSettings.fs` sind mit Wörterbuch-Settings und gefälschtem Dienst getestet
+// (`IngSettingsTests`). Die Ports des Servers erreichen Datenbank, Umgebung und FinTS-Dienst nur im laufenden Dienst;
+// ein leerer Ersatz kompilierte, und der Server speicherte etwa die PIN unverschlüsselt oder nie.
+
+/// Die Ports des Servers, als ganzer Record. String-Literale stehen nach `lex` als Platzhalter da.
+let private ingLivePortsPattern =
+    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s*\}"
+
+/// Die drei Endpoints in `Api.fs`.
+let private ingApiWirings =
+    [ @"\bsaveIngCredentials\s*=\s*fun\s+credentials\s*->\s*Server\.Ing\.IngSettings\.saveIngCredentialsWith\s+\(Server\.Ing\.IngSettings\.livePorts\s*\(\)\)\s+credentials\b"
+      @"\btestIngConnection\s*=\s*fun\s*\(\)\s*->\s*Server\.Ing\.IngSettings\.testIngConnectionWith\s+\(Server\.Ing\.IngSettings\.livePorts\s*\(\)\)"
+      @"\bcomdirectImportAccountWith\s+Persistence\.Settings\.getSetting\s+return!\s+Server\.Ing\.IngSettings\.saveIngImportAccountsWith\s+\(Server\.Ing\.IngSettings\.livePorts\s*\(\)\)\s+comdirectImportAccount\s+choices\b" ]
+
+/// Fehlende Anschlüsse: der Record in `ingSettings`, die Endpoints in `api`.
+let findMissingIngWirings (ingSettings: string) (api: string) : string list =
+    [ if not (Regex.IsMatch(fst (lex ingSettings), ingLivePortsPattern)) then "livePorts"
+      for pattern in ingApiWirings do
+          if not (Regex.IsMatch(fst (lex api), pattern)) then pattern ]
+
+[<Tests>]
+let ingWiringGuardTests =
+    testList "Struktur-Wächter: ING-Einstellungen hängen an den Ports des Servers" [
+        testCase "die Ports und die drei Endpoints sind angeschlossen" <| fun () ->
+            let ingSettings = serverSources "IngSettings.fs" |> List.exactlyOne |> snd
+            let api = serverSources "Api.fs" |> List.exactlyOne |> snd
+            Expect.isEmpty (findMissingIngWirings ingSettings api) "Anschlüsse"
+
+        testCase "Gegenbeweis: ein Ersatz in Ports oder Endpoints wird gemeldet" <| fun () ->
+            let ports =
+                String.concat "\n" [
+                    "let livePorts () : IngSettingsPorts = {"
+                    "    GetSetting = Persistence.Settings.getSetting"
+                    "    SetSetting = Persistence.Settings.setSetting"
+                    "    DeleteSetting = Persistence.Settings.deleteSetting"
+                    "    Sidecar = liveEndpoint ()"
+                    "    HasEncryptionKey = Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable"
+                    "    MirroredYnabAccounts = liveMirroredYnabAccounts"
+                    "    Log = eprintfn \"%s\""
+                    "    Now = fun () -> DateTime.UtcNow"
+                    "}" ]
+            let api =
+                String.concat "\n" [
+                    "    saveIngCredentials = fun credentials ->"
+                    "        Server.Ing.IngSettings.saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ()) credentials"
+                    "    testIngConnection = fun () -> Server.Ing.IngSettings.testIngConnectionWith (Server.Ing.IngSettings.livePorts ())"
+                    "    saveIngImportAccounts = fun choices -> async {"
+                    "        let! comdirectImportAccount = Server.Ing.IngSettings.comdirectImportAccountWith Persistence.Settings.getSetting"
+                    "        return!"
+                    "            Server.Ing.IngSettings.saveIngImportAccountsWith"
+                    "                (Server.Ing.IngSettings.livePorts ())"
+                    "                comdirectImportAccount"
+                    "                choices"
+                    "    }" ]
+            Expect.isEmpty (findMissingIngWirings ports api) "richtig"
+            for original, replacement, label in
+                [ "SetSetting = Persistence.Settings.setSetting", "SetSetting = (fun _ _ _ -> async.Return ())", "schreibt nichts"
+                  "DeleteSetting = Persistence.Settings.deleteSetting", "DeleteSetting = (fun _ -> async.Return ())", "Sperre bleibt immer"
+                  "Sidecar = liveEndpoint ()", "Sidecar = None", "ING immer abgeschaltet"
+                  "Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable", "true", "speichert ohne Schlüssel"
+                  "Log = eprintfn \"%s\"", "Log = ignore", "Ablehnung nicht im Log"
+                  "Now = fun () -> DateTime.UtcNow", "Now = fun () -> DateTime.MinValue", "feste Uhr" ] do
+                Expect.isNonEmpty (findMissingIngWirings (ports.Replace(original, replacement)) api) label
+            for original, replacement, label in
+                [ "saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ())", "saveIngCredentialsWith fakePorts", "Zugangsdaten mit anderen Ports"
+                  "testIngConnectionWith (Server.Ing.IngSettings.livePorts ())", "testIngConnectionWith fakePorts", "Test mit anderen Ports"
+                  "comdirectImportAccountWith Persistence.Settings.getSetting", "comdirectImportAccountWith (fun _ -> async.Return None)", "Comdirect-Ziel nie bekannt"
+                  "                (Server.Ing.IngSettings.livePorts ())", "                fakePorts", "Importkonten mit anderen Ports" ] do
+                Expect.isNonEmpty (findMissingIngWirings ports (api.Replace(original, replacement))) label
+            Expect.isNonEmpty (findMissingIngWirings $"// {ports}" api) "nur im Kommentar"
+    ]

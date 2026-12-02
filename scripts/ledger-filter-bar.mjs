@@ -122,6 +122,7 @@ export function buildSettingsFixture(budgetId = "fake-budget-id") {
       QuickAddAccountId: null,
     },
     Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+    Ing: null,
   };
 }
 

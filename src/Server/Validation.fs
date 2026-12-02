@@ -55,6 +55,82 @@ let validateComdirectSettings (settings: ComdirectSettings) : Result<ComdirectSe
 
     if errors.IsEmpty then Ok settings else Error errors
 
+/// PIN der ING: 5 bis 64 Zeichen (ADR 0102 Punkt 5). Kurze Grenze der ING, die lange schützt den Rumpf des Sidecars.
+let ingPinMinLength = 5
+let ingPinMaxLength = 64
+
+/// Benutzerkennung und PIN der ING nach dem Zusammenführen mit den gespeicherten Werten. Die Kennung kommt
+/// außen getrimmt zurück, so wie der FinTS-Dienst sie verlangt. Die PIN bleibt, wie sie ist.
+let validateIngCredentials (credentials: IngCredentials) : Result<IngCredentials, string list> =
+    let userId = (credentials.UserId |> Option.ofObj |> Option.defaultValue "").Trim()
+    let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
+    let errors =
+        [ if userId = "" then yield "Die Benutzerkennung fehlt."
+          if pin.Length < ingPinMinLength then yield $"Die PIN hat mindestens {ingPinMinLength} Zeichen."
+          elif pin.Length > ingPinMaxLength then yield $"Die PIN hat höchstens {ingPinMaxLength} Zeichen." ]
+    if errors.IsEmpty then Ok { UserId = userId; Pin = pin } else Error errors
+
+/// Höchstens zwei Importkonten der ING (Girokonto und Extra-Konto).
+let ingMaxImportAccounts = 2
+
+/// IBAN so, wie der FinTS-Dienst sie verlangt: großgeschrieben, ohne Leerraum.
+let normalizeIban (iban: string) : string =
+    (iban |> Option.ofObj |> Option.defaultValue "")
+    |> String.filter (Char.IsWhiteSpace >> not)
+    |> fun s -> s.ToUpperInvariant()
+
+/// Prüft die Wahl der ING-Importkonten gegen die zuletzt gelieferte Kontenliste (`known`), das YNAB-Importkonto
+/// der Comdirect und die YNAB-Konten mit gespiegeltem Kassenbuch-Konto (`mirrored`). Alle Fehler gesammelt, je
+/// Konto mit seiner Position; die IBAN steht in keiner Meldung. Ein Stichtag in der Zukunft ist erlaubt.
+let validateIngImportAccounts
+    (known: IngBankAccount list)
+    (comdirectImportAccount: Guid option)
+    (mirrored: Set<Guid>)
+    (choices: IngImportAccountChoice list)
+    : Result<IngImportAccount list, string list> =
+    let indexed = choices |> List.mapi (fun i choice -> i + 1, choice)
+    let ynabGuid (choice: IngImportAccountChoice) =
+        match Guid.TryParse((choice.YnabAccountId |> Option.ofObj |> Option.defaultValue "").Trim()) with
+        | true, guid -> Some guid
+        | _ -> None
+    let countErrors =
+        if List.length choices > ingMaxImportAccounts then
+            [ $"Höchstens {ingMaxImportAccounts} ING-Konten, gewählt sind {List.length choices}." ]
+        else []
+    let accountErrors =
+        [ for position, choice in indexed do
+            let label = $"Konto {position}"
+            let iban = normalizeIban choice.Iban
+            let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
+            match known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban) with
+            | None -> yield $"{label}: das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
+            | Some account when not account.StatementsAllowed ->
+                yield $"{label}: für dieses Konto erlaubt die ING keinen Umsatzabruf (HKCAZ)."
+            | Some _ -> ()
+            if earlier |> List.exists (fun (_, other) -> normalizeIban other.Iban = iban) then
+                yield $"{label}: dieses ING-Konto ist schon gewählt."
+            match ynabGuid choice with
+            | None -> yield $"{label}: das YNAB-Konto fehlt oder ist keine gültige Id."
+            | Some guid ->
+                if Some guid = comdirectImportAccount then
+                    yield $"{label}: das YNAB-Konto ist schon das Importkonto der Comdirect."
+                if earlier |> List.exists (fun (_, other) -> ynabGuid other = Some guid) then
+                    yield $"{label}: dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos."
+                if not (mirrored.Contains guid) then
+                    yield $"{label}: zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
+            if choice.StartDate.IsNone then
+                yield $"{label}: der Stichtag fehlt." ]
+    match countErrors @ accountErrors with
+    | [] ->
+        Ok [ for choice in choices do
+               let iban = normalizeIban choice.Iban
+               let account = known |> List.find (fun (a: IngBankAccount) -> normalizeIban a.Iban = iban)
+               { Iban = iban
+                 Label = account.ProductName
+                 YnabAccountId = YnabAccountId (ynabGuid choice).Value
+                 StartDate = choice.StartDate.Value.Date } ]
+    | errors -> Error errors
+
 let validateSyncSettings (settings: SyncSettings) : Result<SyncSettings, string list> =
     let errors =
         [

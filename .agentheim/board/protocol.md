@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 09:14 -- Task verified and completed: banking-import-jjwms - "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
+
+**Type:** Work / Task completion
+**Task:** banking-import-jjwms - "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
+**Summary:** ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den FinTS-Dienst, bis zu zwei Importkonten, Sperre nach Anmeldeablehnung
+**Duration:** 1h20m
+**Verification:** PASS (iteration 1)
+**Files changed:** 27
+**Tests added:** 71
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 09:09 -- Review-Lauf: banking-import-pg8ba
 
 **Type:** Review / Review-Lauf

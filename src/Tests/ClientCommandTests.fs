@@ -130,7 +130,7 @@ let tests =
                         Success
                             { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = None }
                               Ynab = None
-                              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } } }
+                              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None } }
             test "mit Zugangsdaten und ohne offene TAN steht der Abschnitt" {
                 Expect.isTrue (Components.Settings.Types.connectionTestVisible { configured with BankStatus = Success BankConnected }) "sichtbar"
             }
@@ -165,7 +165,7 @@ let autoFetchSettingsClientTests =
         let view : AppSettingsView =
             { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = None }
               Ynab = None
-              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 } }
+              Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
         update (Components.Settings.Types.SettingsLoaded (Ok view)) model |> fst
     testList "Einstellungen: automatisch abrufen" [
         test "geladen stehen Schalter und Intervall wie gespeichert, das Feld ist offen" {
@@ -272,7 +272,7 @@ let autoFetchSaveWalkTests =
     let open' = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }
     let start =
         let model, _ = Components.Settings.State.init ()
-        let view : AppSettingsView = { Comdirect = None; Ynab = None; Sync = open' }
+        let view : AppSettingsView = { Comdirect = None; Ynab = None; Sync = open'; Ing = None }
         let loaded, _, _ = Components.Settings.State.update (Components.Settings.Types.SettingsLoaded (Ok view)) model
         loaded
     let rejection = SettingsError.DatabaseError ("validation", "Intervall muss zwischen 60 und 1440 Minuten liegen")

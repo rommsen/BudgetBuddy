@@ -182,6 +182,23 @@ let private rows : Row list = [
       Run = fun () -> settingsApi.testComdirectConnection () |> run |> expectError "Comdirect" }
     { Endpoint = "SettingsApi.confirmComdirectTan"; Case = "ohne laufende Anmeldung Fehler"
       Run = fun () -> settingsApi.confirmComdirectTan () |> run |> expectError "TAN" }
+    // banking-import-jjwms: ING. Ohne FINTS_SIDECAR_URL im Testlauf erreicht kein Fall den FinTS-Dienst.
+    { Endpoint = "SettingsApi.saveIngCredentials"; Case = "leere Kennung und zu kurze PIN werden zusammen abgelehnt"
+      Run = fun () ->
+        match settingsApi.saveIngCredentials { UserId = ""; Pin = "1234" } |> run with
+        | Error (SettingsError.IngSettingsInvalid errors) ->
+            Expect.contains errors "Die PIN hat mindestens 5 Zeichen." "PIN"
+        | other -> failtestf "Ablehnung erwartet: %A" other }
+    { Endpoint = "SettingsApi.testIngConnection"; Case = "ohne FinTS-Dienst Fehler ohne Netzaufruf"
+      Run = fun () ->
+        Expect.equal
+            (settingsApi.testIngConnection () |> run)
+            (Error (SettingsError.IngConnectionFailed "ING-Abruf auf diesem Server nicht eingerichtet."))
+            "nicht eingerichtet" }
+    { Endpoint = "SettingsApi.saveIngImportAccounts"; Case = "Konten ohne Verbindungstest werden abgelehnt"
+      Run = fun () ->
+        settingsApi.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ]
+        |> run |> expectError "ING-Konten" }
 
     // ---------------- YnabApi ----------------
     { Endpoint = "YnabApi.getBudgets"; Case = "ohne Token Fehler"

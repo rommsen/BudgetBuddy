@@ -1,0 +1,262 @@
+/// HTTP-Client auf den FinTS-Dienst (ADR 0102 Punkt 2, banking-import-jjwms). Der Vertrag steht in
+/// `fints-sidecar/README.md` und `fints-sidecar/contract/`; die Decoder hier werden an genau diesen Dateien geprüft
+/// (`src/Tests/FintsSidecarContractTests.fs`). Das Urteil über die Rückmeldungen der Bank fällt hier, nicht im Dienst.
+///
+/// Jeder Aufruf ist ein Anmeldeversuch bei der ING. Nichts hier wiederholt einen Aufruf. Fehler tragen nur Codes und
+/// feste Sätze, nie Rumpf, Kennung, PIN oder IBAN.
+module Server.Ing.FintsSidecarClient
+
+open System
+open System.Net
+open System.Net.Http
+open System.Text
+open System.Threading.Tasks
+open Thoth.Json.Net
+open Shared.Domain
+
+// ============================================
+// Vertrag
+// ============================================
+
+/// Eine Rückmeldung der Bank. `Stage` nur auf Dialogebene: `sync`, `init` oder `end`.
+type Feedback = {
+    Code: string
+    Stage: string option
+}
+
+/// Fehler eines Aufrufs. Alle tragen nur Codes oder feste Sätze.
+type SidecarError =
+    /// Die ING hat die Anmeldung beim Dialogaufbau abgelehnt (9xxx bei `sync` oder `init`). Codes aus dem Dialog.
+    | IngLoginRejected of codes: string list
+    /// 502 `bank-unreachable`: die ING war nicht erreichbar, die Anmeldung kam nicht an.
+    | IngUnreachable
+    /// 502 `bank-timeout` oder kein Ende der Antwort: ob die Anmeldung ankam, ist unklar. Nie von selbst wiederholen.
+    | IngTimeout
+    /// 502 `bank-dialog-failed`: der Dialog brach ohne Ablehnung ab, nur Codes.
+    | IngDialogFailed of codes: string list
+    /// 400: der Dienst hat die Anfrage abgelehnt, mit seinen Problem-Codes.
+    | IngRequestInvalid of problems: string list
+    /// 503 `product-id-missing`: dem Dienst fehlt die Produktnummer.
+    | IngProductIdMissing
+    /// Der Geschäftsvorfall wurde abgelehnt (9xxx auf Auftragsebene), Codes aus dem Auftrag.
+    | IngOrderRejected of codes: string list
+    /// Der Umsatzabruf fand das Konto nicht (`accountFound: false`).
+    | IngAccountNotFound
+    /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
+    | SidecarUnreachable
+    /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). `reason` ist ein fester Satz mit Status.
+    | IngResponseInvalid of reason: string
+
+/// Urteil über eine Anmeldeablehnung (ADR 0102, Nachtrag 2026-11-22).
+type LoginRejection =
+    /// 9942 steht unter den Codes: Passwort falsch.
+    | WrongPassword
+    /// Jede andere Ablehnung, mit den Codes.
+    | LoginRefused of codes: string list
+
+/// 9942 unter den Codes heißt Passwort falsch, alles andere ist eine Ablehnung mit Codes.
+let classifyLoginRejection (codes: string list) : LoginRejection =
+    if List.contains "9942" codes then WrongPassword else LoginRefused codes
+
+/// Codes für eine Meldung, mit Komma getrennt.
+let joinCodes (codes: string list) : string = String.concat ", " codes
+
+let private isRejectionCode (code: string) = code.StartsWith "9"
+
+/// Die Codes einer abgelehnten Anmeldung: jede 9xxx bei `sync` oder `init`. Eine 9xxx bei `end` lehnt nur das
+/// Dialogende ab, die Daten davor gelten.
+let loginRejectionCodes (dialog: Feedback list) : string list =
+    let rejected =
+        dialog
+        |> List.filter (fun f -> isRejectionCode f.Code && (f.Stage = Some "sync" || f.Stage = Some "init"))
+    if rejected.IsEmpty then [] else rejected |> List.map (fun f -> f.Code)
+
+let private feedbackDecoder (withStage: bool) : Decoder<Feedback> =
+    Decode.object (fun get ->
+        { Code = get.Required.Field "code" Decode.string
+          Stage = if withStage then Some (get.Required.Field "stage" Decode.string) else None })
+
+let private sidecarAccountDecoder : Decoder<IngBankAccount> =
+    Decode.object (fun get ->
+        let operations = get.Required.Field "operations" (Decode.list Decode.string)
+        { Iban = get.Required.Field "iban" Decode.string
+          ProductName = get.Required.Field "productName" Decode.string
+          StatementsAllowed = List.contains "HKCAZ" operations })
+
+type private Feedbacks = { Dialog: Feedback list; Order: Feedback list }
+
+let private feedbacksDecoder : Decoder<Feedbacks> =
+    Decode.object (fun get ->
+        { Dialog = get.Required.Field "dialog" (Decode.list (feedbackDecoder true))
+          Order = get.Required.Field "order" (Decode.list (feedbackDecoder false)) })
+
+let private accountsPayload : Decoder<IngBankAccount list> =
+    Decode.field "accounts" (Decode.list sidecarAccountDecoder)
+
+let private statementsPayload : Decoder<bool * string list> =
+    Decode.object (fun get ->
+        get.Required.Field "accountFound" Decode.bool,
+        get.Required.Field "documents" (Decode.list Decode.string))
+
+/// Fehlerrumpf des Dienstes: `error`, optional `codes` und `problems`. `message` wird nie gelesen.
+type private ErrorBody = { Error: string; Codes: string list; Problems: string list }
+
+let private errorBodyDecoder : Decoder<ErrorBody> =
+    Decode.object (fun get ->
+        { Error = get.Required.Field "error" Decode.string
+          Codes = get.Optional.Field "codes" (Decode.list Decode.string) |> Option.defaultValue []
+          Problems = get.Optional.Field "problems" (Decode.list Decode.string) |> Option.defaultValue [] })
+
+let private unreadable (status: int) = IngResponseInvalid $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
+
+/// Fehlerstatus des Dienstes nach Vertrag.
+let private judgeError (status: int) (body: string) : SidecarError =
+    match Decode.fromString errorBodyDecoder body with
+    | Error _ -> unreadable status
+    | Ok error ->
+        match status, error.Error with
+        | 400, _ -> IngRequestInvalid error.Problems
+        | 502, "bank-unreachable" -> IngUnreachable
+        | 502, "bank-timeout" -> IngTimeout
+        | 502, "bank-dialog-failed" -> IngDialogFailed error.Codes
+        | 503, "product-id-missing" -> IngProductIdMissing
+        | _ -> IngResponseInvalid $"Der FinTS-Dienst meldet einen Fehler (HTTP {status}, {error.Error})."
+
+/// Gemeinsames Urteil über eine 200-Antwort: erst die Anmeldung, dann der Auftrag, zuletzt die Daten. Eine
+/// Ablehnung gilt auch, wenn die Daten fehlen. 3010 und 3997 sind keine Ablehnung (3xxx), sie stehen neben Daten.
+let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Result<'T, SidecarError> =
+    if status <> 200 then Error (judgeError status body)
+    else
+        match Decode.fromString feedbacksDecoder body with
+        | Error _ -> Error (unreadable status)
+        | Ok answer ->
+            match loginRejectionCodes answer.Dialog with
+            | _ :: _ as codes -> Error (IngLoginRejected codes)
+            | [] ->
+                match answer.Order |> List.filter (fun f -> isRejectionCode f.Code) with
+                | _ :: _ as rejected -> Error (IngOrderRejected (rejected |> List.map (fun f -> f.Code)))
+                | [] ->
+                    match Decode.fromString payload body with
+                    | Ok value -> Ok value
+                    | Error _ -> Error (unreadable status)
+
+/// Urteil über eine Antwort von `POST /v1/accounts`: die Konten aus der UPD.
+let judgeAccounts (status: int) (body: string) : Result<IngBankAccount list, SidecarError> =
+    judgeAnswer status body accountsPayload
+
+/// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Text (UTF-8 aus Base64).
+let judgeStatements (status: int) (body: string) : Result<string list, SidecarError> =
+    match judgeAnswer status body statementsPayload with
+    | Error error -> Error error
+    | Ok (false, _) -> Error IngAccountNotFound
+    | Ok (true, documents) ->
+        try Ok (documents |> List.map (fun d -> Encoding.UTF8.GetString(Convert.FromBase64String d)))
+        with :? FormatException -> Error (unreadable status)
+
+/// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
+type SidecarHealth =
+    | SidecarReady
+    | SidecarNotReady
+
+/// Urteil über eine Antwort von `GET /health`. Der Satz des Dienstes wird nicht übernommen.
+let judgeHealth (status: int) (body: string) : Result<SidecarHealth, SidecarError> =
+    let statusDecoder = Decode.field "status" Decode.string
+    match status, Decode.fromString statusDecoder body with
+    | 200, Ok "ok" -> Ok SidecarReady
+    | 503, Ok "error" -> Ok SidecarNotReady
+    | _ -> Error (unreadable status)
+
+// ============================================
+// Anfragen
+// ============================================
+
+/// Der Dienst und sein HTTP-Client. Tests speisen einen Client mit eigenem Handler ein.
+type SidecarEndpoint = {
+    Http: HttpClient
+    BaseUrl: Uri
+}
+
+/// Der Dienst aus `FINTS_SIDECAR_URL` auf `http`. Ohne Wert oder mit einer Adresse, die keine absolute http-URL
+/// ist, ist die ING abgeschaltet (`None`).
+let endpointFrom (readEnvironment: string -> string) (http: HttpClient) : SidecarEndpoint option =
+    let raw = readEnvironment "FINTS_SIDECAR_URL"
+    if String.IsNullOrWhiteSpace raw then None
+    else
+        let text = raw.Trim()
+        let withSlash = if text.EndsWith "/" then text else text + "/"
+        match Uri.TryCreate(withSlash, UriKind.Absolute) with
+        | true, uri when uri.Scheme = Uri.UriSchemeHttp || uri.Scheme = Uri.UriSchemeHttps ->
+            Some { Http = http; BaseUrl = uri }
+        | _ -> None
+
+let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judge: int -> string -> Result<'T, SidecarError>) =
+    async {
+        try
+            use content = new StringContent(body, Encoding.UTF8, "application/json")
+            use! response = endpoint.Http.PostAsync(Uri(endpoint.BaseUrl, path), content) |> Async.AwaitTask
+            let! text = response.Content.ReadAsStringAsync() |> Async.AwaitTask
+            return judge (int response.StatusCode) text
+        with
+        | :? TaskCanceledException
+        | :? OperationCanceledException -> return Error IngTimeout
+        | :? HttpRequestException -> return Error SidecarUnreachable
+        | :? AggregateException as ex when (ex.InnerException :? TaskCanceledException) -> return Error IngTimeout
+        | :? AggregateException as ex when (ex.InnerException :? HttpRequestException) -> return Error SidecarUnreachable
+    }
+
+/// Benutzerkennung, wie der Dienst sie verlangt: außen ohne Leerraum.
+let normalizeUserId (userId: string) : string = (userId |> Option.ofObj |> Option.defaultValue "").Trim()
+
+/// Die Kontenliste der ING (`POST /v1/accounts`). Ein Anmeldeversuch.
+let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string) : Async<Result<IngBankAccount list, SidecarError>> =
+    let body =
+        Encode.object [ "userId", Encode.string (normalizeUserId userId); "pin", Encode.string pin ]
+        |> Encode.toString 0
+    post endpoint "v1/accounts" body judgeAccounts
+
+/// Die CAMT.052-Dokumente eines Kontos (`POST /v1/statements`), Von und Bis als Kalendertage. Ein Anmeldeversuch.
+let fetchStatementsWith
+    (endpoint: SidecarEndpoint)
+    (userId: string)
+    (pin: string)
+    (iban: string)
+    (fromDay: DateTime)
+    (toDay: DateTime)
+    : Async<Result<string list, SidecarError>> =
+    let body =
+        Encode.object [
+            "userId", Encode.string (normalizeUserId userId)
+            "pin", Encode.string pin
+            "iban", Encode.string (Server.Validation.normalizeIban iban)
+            "from", Encode.string (fromDay.ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
+            "to", Encode.string (toDay.ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)) ]
+        |> Encode.toString 0
+    post endpoint "v1/statements" body judgeStatements
+
+/// Ein Client für den Dienst. Großzügiges Zeitlimit: der Dienst liest je Bankantwort bis zu 60 Sekunden, ein
+/// Umsatzabruf blättert über mehrere Antworten. Läuft es ab, gilt der Aufruf als `IngTimeout`.
+let private liveHttp =
+    lazy (
+        let client = new HttpClient()
+        client.Timeout <- TimeSpan.FromMinutes 5.0
+        client)
+
+/// Der Dienst des laufenden Servers, `None` ohne `FINTS_SIDECAR_URL`.
+let liveEndpoint () : SidecarEndpoint option =
+    endpointFrom Environment.GetEnvironmentVariable liveHttp.Value
+
+/// Die Meldung zu einem Fehler außer der Anmeldeablehnung, als fester Satz für die Seite.
+let sidecarErrorText (error: SidecarError) : string =
+    match error with
+    | IngLoginRejected codes -> $"Die ING hat die Anmeldung abgelehnt (Code {joinCodes codes})."
+    | IngUnreachable -> "Die ING ist gerade nicht erreichbar. Später noch einmal versuchen."
+    | IngTimeout ->
+        "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar. "
+        + "BB versucht es nicht von selbst noch einmal."
+    | IngDialogFailed codes -> $"Der Dialog mit der ING ist abgebrochen (Code {joinCodes codes})."
+    | IngRequestInvalid problems -> $"Der FinTS-Dienst hat die Anfrage abgelehnt ({joinCodes problems})."
+    | IngProductIdMissing -> "Dem FinTS-Dienst fehlt die Produktnummer. Sie gehört in die .env des Servers."
+    | IngOrderRejected codes -> $"Die ING hat den Auftrag abgelehnt (Code {joinCodes codes})."
+    | IngAccountNotFound -> "Die ING kennt das Konto unter diesen Zugangsdaten nicht."
+    | SidecarUnreachable -> "Der FinTS-Dienst auf dem Server antwortet nicht."
+    | IngResponseInvalid reason -> reason
