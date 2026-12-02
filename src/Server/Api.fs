@@ -76,7 +76,7 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
     // Load all settings from database
     let! ynabToken = getSetting "ynab_token"
     let! ynabDefaultBudgetId = getSetting "ynab_default_budget_id"
-    let! ynabDefaultAccountId = getSetting "ynab_default_account_id"
+    let! ynabDefaultAccountId = getSetting Ledger.QueryHandlers.importAccountSettingKey
     let! ynabQuickAddAccountId = getSetting "ynab_quickadd_account_id"
     let! comdirectClientId = getSetting "comdirect_client_id"
     let! comdirectClientSecret = getSetting "comdirect_client_secret"
@@ -519,7 +519,7 @@ let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wä
 
 /// Token, Budget, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
 /// `liveImportTargetWith`). Token und Budget sind für alle Quellen gemeinsam, das YNAB-Konto nennt der
-/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `ynab_default_account_id`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
+/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
 /// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
 /// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
 let importTargetWith
@@ -607,7 +607,7 @@ let ynabApi : YnabApi = {
     setDefaultAccount = fun accountId -> async {
         try
             let (YnabAccountId id) = accountId
-            do! Persistence.Settings.setSetting "ynab_default_account_id" (id.ToString()) false
+            do! Persistence.Settings.setSetting Ledger.QueryHandlers.importAccountSettingKey (id.ToString()) false
             return Ok ()
         with ex ->
             return Error (YnabError.NetworkError $"Failed to save default account: {ex.Message}")
@@ -773,7 +773,7 @@ let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccount
     }
 
 /// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: seine YNAB-Buchungen und, danach
-/// gefragt, Kassenbuch-Konto und Push. Comdirect bindet `ynab_default_account_id`.
+/// gefragt, Kassenbuch-Konto und Push. Comdirect bindet `Ledger.QueryHandlers.importAccountSettingKey`.
 let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
     LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting
     Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting
@@ -802,7 +802,7 @@ let internal liveImportPorts : BankImport.ImportPorts = {
         let! settings = loadAppSettings ()
         return { Comdirect = settings.Comdirect; DaysToFetch = settings.Sync.DaysToFetch }
     }
-    Target = liveImportTargetWith Persistence.Settings.getSetting "ynab_default_account_id"
+    Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey
     TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
     BookImports = Ledger.CommandHandlers.pushBankImports
     LastStart = ref None

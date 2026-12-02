@@ -1259,7 +1259,7 @@ let holdTests =
                     Date = DateTime(2026, 10, 31)
                     Payee = Some "Transfer : Tagesgeld"
                     TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
-            let status = Server.DuplicateDetection.detectDuplicate Server.DuplicateDetection.defaultConfig generateImportId [ transfer ] tx
+            let status = Server.DuplicateDetection.detectDuplicate Server.DuplicateDetection.defaultConfig comdirectScheme.ReferenceOf generateImportId [ transfer ] tx
             let syncTx =
                 { (Server.RulesEngine.classifyTransactions now.UtcDateTime [] [ tx ] |> Result.defaultValue [] |> List.exactlyOne) with
                     DuplicateStatus = status }
@@ -1361,27 +1361,60 @@ let repeatedFetchTests =
 // Quellneutraler Abruf (banking-import-qtta4, ADR 0102 Punkt 7)
 // ============================================
 
-/// Ein Schema, das keine Comdirect-Form hat: `X:` plus TransactionId, Memo mit `M:`.
+/// Ein Schema, das keine Comdirect-Form hat: `X:` plus TransactionId, Memo mit `M:`, keine Reference im Memo und
+/// eine Herkunft mit `O:` vor der Reference (`ImportOrigin` kennt heute nur `FromComdirect`, das Präfix zeigt, dass
+/// die Herkunft aus dem Schema kommt).
 let private fakeScheme : ImportScheme =
     { ImportIdOf = fun (TransactionId id) -> $"X:{id}"
       MemoOf = fun tx -> $"M:{tx.Memo}"
-      OriginOf = fun tx -> Ledger.Domain.FromComdirect tx.Reference }
+      ReferenceOf = fun _ -> None
+      OriginOf = fun tx -> Ledger.Domain.FromComdirect $"O:{tx.Reference}" }
 
 let private classified (transactions: BankTransaction list) : SyncTransaction list =
     match Server.RulesEngine.classifyTransactions now.UtcDateTime [] transactions with
     | Ok txs -> txs
     | Error errors -> failtestf "Klassifizieren gescheitert: %A" errors
 
+/// Ein Ziel mit eigenem Kassenbuch-Konto, eigenem YNAB-Konto und eigenem Push, unabhängig vom Ziel der Ports. Sein
+/// YNAB-Konto hält, was gepusht wurde: der nächste Abruf sieht die Buchung dort mit ihrer import_id.
+type private TargetProbe() =
+    member val LedgerAccount = Ledger.Events.newLedgerAccountId () with get
+    member val YnabAccount = YnabAccountId (Guid.NewGuid()) with get
+    member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
+    member val InYnab = ResizeArray<YnabTransaction>()
+    member this.Target : ImportTarget =
+        { LoadYnabTransactions = fun _ -> async { return Some (List.ofSeq this.InYnab) }
+          Resolve = fun () ->
+            async.Return (
+                Ok {
+                    LedgerAccountId = this.LedgerAccount
+                    YnabAccountId = this.YnabAccount
+                    Push = fun prepared -> async {
+                        lock this.Pushes (fun () -> this.Pushes.Add prepared)
+                        for p in prepared do
+                            this.InYnab.Add
+                                { Id = $"ynab-{p.ImportId}"
+                                  Date = DateTime.Parse p.Request.Date
+                                  Amount = { Amount = decimal p.Request.Amount / 1000m; Currency = "EUR" }
+                                  Payee = Some p.Request.PayeeName
+                                  Memo = Some p.Request.Memo
+                                  ImportId = Some p.ImportId
+                                  CategoryId = None
+                                  CategoryName = None
+                                  TransferAccountId = None }
+                        return
+                            Ok {
+                                Server.YnabClient.emptyCreateResult with
+                                    Created =
+                                        prepared
+                                        |> List.map (fun p ->
+                                            ({ TransactionId = p.TransactionId
+                                               ImportId = p.ImportId
+                                               YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } }) }
+
 [<Tests>]
-let sourceNeutralTests =
-    let testCase name body =
-        testCase name (fun () ->
-            Ledger.Persistence.initializeLedgerSchema ()
-            body ())
-    // Geteilt: die In-Memory-DB (das Buchen in ein Ziel schreibt ins Kassenbuch). Die DB-Listen laufen nacheinander
-    // in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Abruf mit Buchen quellneutral: Schema, Ziel und Comdirect-Adapter" [
+let sourceNeutralPlanTests =
+    testList "Abruf mit Buchen quellneutral: Planen nach dem Schema der Quelle" [
 
         // Kriterium 2: der Kassenbuch-Abgleich fragt mit der `import_id` des Schemas, nicht mit `generateImportId`.
         for decision in [ Ledger.Domain.SkipKnownImport; Ledger.Domain.AlreadyLinkedImport; Ledger.Domain.SendImportAgain ] do
@@ -1410,20 +1443,85 @@ let sourceNeutralTests =
             let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ inYnab ] txs
             Expect.equal comdirectPlan.SafeDuplicatesSkipped 0 "mit BB: kein Duplikat"
 
-        // Kriterium 4: die ING hat zwei Zielkonten, jedes Ziel trägt seine YNAB-Buchungen.
-        testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur die YNAB-Buchungen von Ziel B" <| fun () ->
+        // Review-Fund zu banking-import-qtta4: die Duplikaterkennung prüfte fest das `Ref:` im YNAB-Memo gegen die
+        // Reference der Bank-Buchung, auch für eine Quelle, die keine Reference ins Memo schreibt. Jetzt sagt das
+        // Schema (`ReferenceOf`), ob und mit welcher Reference abgeglichen wird.
+        testCase "ein YNAB-Memo mit passender Ref: ist nur für eine Quelle mit Reference im Schema ein sicheres Duplikat" <| fun () ->
+            let reference = uniqueRef "schema-ref"
+            let txs = classified [ bankTransaction reference "Markt" "Karte" ]
+            let inYnab = ynabTransaction $"Karte, Ref: {reference}" -99m None
+            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            Expect.equal plan.SafeDuplicatesSkipped 0 "ohne Reference im Schema kein Abgleich übers Memo"
+            Expect.equal (plan.ToBook |> List.map (fun tx -> tx.Transaction.Id)) [ TransactionId reference ] "neu gebucht"
+            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            Expect.equal comdirectPlan.SafeDuplicatesSkipped 1 "Comdirect erkennt die Reference im Memo weiter"
+            Expect.isEmpty comdirectPlan.ToBook "Comdirect bucht sie nicht"
+    ]
+
+[<Tests>]
+let sourceNeutralTests =
+    let testCase name body =
+        testCase name (fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            body ())
+    // Geteilt: die In-Memory-DB (das Buchen in ein Ziel schreibt ins Kassenbuch). Die DB-Listen laufen nacheinander
+    // in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Abruf mit Buchen quellneutral: Schema, Ziel und Comdirect-Adapter" [
+
+        // Review-Fund zu banking-import-qtta4 (Geld): Schema und Ziel der übergebenen Quelle müssen überall wirken,
+        // im Kassenbuch-Abgleich, im Push, in der Herkunft und im Ziel. Ein Rückfall auf das Comdirect-Schema oder auf
+        // das Ziel der Ports buchte eine ING-Buchung ins falsche Konto oder mit falscher import_id.
+        testCase "fetchAndBook bucht mit Schema und Ziel der übergebenen Quelle, ein zweiter Abruf bucht nicht neu" <| fun () ->
             let probe = Probe(connected)
             let ports = probe.Build()
+            let b = TargetProbe()
+            let reference = uniqueRef "quelle-b"
+            let source = {
+                Fetch = fun _ -> async.Return (Ok [ bankTransaction reference "Markt" "Karte" ])
+                Scheme = fakeScheme
+                Target = b.Target
+            }
+            let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
+            let first = fetchAndBook ports source request (fun () -> true) |> run
+            Expect.equal first (Some (Ok { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 })) "eine neue Buchung"
+            let sent = b.Pushes |> Seq.collect id |> Seq.exactlyOne
+            Expect.equal (sent.ImportId, sent.Request.ImportId) ($"X:{reference}", $"X:{reference}") "import_id aus dem Schema"
+            Expect.equal sent.Request.Memo "M:Karte" "Memo aus dem Schema"
+            let (YnabAccountId ynabB) = b.YnabAccount
+            Expect.equal sent.Request.AccountId (ynabB.ToString()) "YNAB-Konto von Ziel B"
+            Expect.isEmpty probe.Pushes "nichts über das Ziel der Ports"
+            let entryId =
+                Ledger.Persistence.findEntryByLink Ledger.Domain.ImportIdSystem $"X:{reference}" |> run
+                |> Option.defaultWith (fun () -> failtest "Buchung unter der import_id des Schemas erwartet")
+            let creation = (Booking.eventsOf entryId).Head
+            Expect.equal creation.Actor Ledger.Events.ComdirectImport "Actor aus der Herkunft"
+            match creation.Body with
+            | Ledger.Events.EntryImportedFromComdirect p ->
+                Expect.equal p.AccountId b.LedgerAccount "im Kassenbuch-Konto von Ziel B"
+                Expect.equal p.ComdirectReference $"O:{reference}" "Herkunft aus dem Schema"
+                Expect.equal p.ImportId $"X:{reference}" "import_id aus dem Schema"
+            | other -> failtestf "Entstehung erwartet: %A" other
+            // Der zweite Abruf findet die Buchung im Kassenbuch (verknüpft) und zählt sie weder neu noch als Duplikat.
+            let second = fetchAndBook ports source request (fun () -> true) |> run
+            Expect.equal second (Some (Ok emptyFetchCounts)) "der zweite Abruf bucht nichts"
+            Expect.equal b.Pushes.Count 1 "kein zweiter Push"
+
+        // Kriterium 4: die ING hat zwei Zielkonten, jedes Ziel trägt seine YNAB-Buchungen. Ziel A ist das Ziel der
+        // Ports: liest `bookFetched` statt des übergebenen Ziels das der Ports, zählt A.
+        testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur die YNAB-Buchungen von Ziel B" <| fun () ->
+            let probe = Probe(connected)
+            let built = probe.Build()
             let reference = uniqueRef "ziel-b"
             let mutable readsA, readsB = 0, 0
             let inB = { ynabTransaction "Karte" -12.34m None with ImportId = Some (generateImportId (TransactionId reference)) }
-            let targetA = { ports.Target with LoadYnabTransactions = fun _ -> async { readsA <- readsA + 1; return Some [] } }
-            let targetB = { ports.Target with LoadYnabTransactions = fun _ -> async { readsB <- readsB + 1; return Some [ inB ] } }
+            let targetA = { built.Target with LoadYnabTransactions = fun _ -> async { readsA <- readsA + 1; return Some [] } }
+            let targetB = { built.Target with LoadYnabTransactions = fun _ -> async { readsB <- readsB + 1; return Some [ inB ] } }
+            let ports = { built with Target = targetA }
             let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
             let result = bookFetched ports comdirectScheme targetB request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
             Expect.equal result (Some (Ok { emptyFetchCounts with SafeDuplicatesSkipped = 1 })) "der Treffer aus Ziel B macht sie zum sicheren Duplikat"
             Expect.equal (readsA, readsB) (0, 1) "nur Ziel B gelesen"
-            Expect.isTrue (targetA.LoadYnabTransactions 1 |> run |> Option.isSome) "Ziel A wäre lesbar gewesen"
 
         // Kriterium 5: Meldung und Log-Detail baut der Comdirect-Adapter, wie vorher Api und BankImport.
         testCase "der Comdirect-Adapter beschreibt einen Bankfehler mit Meldung und Log-Detail aus Status und Code" <| fun () ->

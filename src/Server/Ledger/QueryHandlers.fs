@@ -513,12 +513,16 @@ module ReadModel =
 // Sichten (mit I/O)
 // ============================================
 
+/// Der Settings-Schlüssel des Import-Kontos (YNAB-Konto-Id als Guid), des Zielkontos des Comdirect-Abrufs. Die
+/// eine Definition: Abfragen, Settings und das Ziel des Abrufs (`Server.Api.liveImportPorts`) lesen ihn hier.
+let importAccountSettingKey = "ynab_default_account_id"
+
 /// Die Konten des Kassenbuchs samt Vorauswahl. Vorausgewaehlt ist das Konto, das dem
-/// YNAB-Standardkonto entspricht (`ynab_default_account_id`), sonst das erste.
+/// YNAB-Standardkonto entspricht (`importAccountSettingKey`), sonst das erste.
 let getLedgerAccounts () : Async<LedgerAccountsView> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        let! defaultAccountSetting = Core.Settings.getSetting "ynab_default_account_id"
+        let! defaultAccountSetting = Core.Settings.getSetting importAccountSettingKey
 
         let ynabDefault =
             defaultAccountSetting
@@ -974,9 +978,6 @@ let resolveQuickAddAccount () : Async<Result<QuickAddAccount, string>> =
 // ============================================
 // Buchung erfassen: Vorbelegung (ledger-at63w)
 // ============================================
-
-/// Der Settings-Schlüssel des Import-Kontos (YNAB-Konto-Id als Guid).
-let importAccountSettingKey = "ynab_default_account_id"
 
 /// Wie viele erfasste Buchungen die Vorbelegung liest, um das zuletzt genutzte Konto zu finden.
 let capturedLookback = 50

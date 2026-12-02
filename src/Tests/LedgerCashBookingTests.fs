@@ -431,6 +431,34 @@ let adapterTests =
                 Expect.equal message Server.Api.importAccountInvalidText "fester Satz"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
+        // Review-Fund zu banking-import-qtta4: das Ziel eines Abrufs liest das YNAB-Konto unter dem Schlüssel seiner
+        // Quelle (die ING bekommt eigene Zielkonten). Ein fester Comdirect-Schlüssel buchte jede Quelle ins Comdirect-Konto.
+        testCase "das Import-Ziel liest das YNAB-Konto unter dem Schlüssel, den die Quelle nennt" <| fun () ->
+            let account = mirroredAccount ()
+            let (YnabAccountId guid) = ynabIdOf account
+            let setting = settingsFrom (fakeYnab @ [ "ynab_ing_account_id", guid.ToString() ])
+            match Server.Api.importTargetWith setting "ynab_ing_account_id" 1 |> Async.RunSynchronously with
+            | Ok (_, _, ynabAccount, ledgerAccount) ->
+                Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf account, account.Id) "Konto unter dem genannten Schlüssel"
+            | other -> failtest $"Ziel erwartet, war: {other}"
+            match (Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously with
+            | Ok resolved ->
+                Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf account, account.Id) "das Ziel des Abrufs"
+            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+
+        testCase "ist nur das Comdirect-Import-Konto gesetzt, fehlt das Ziel unter einem anderen Schlüssel" <| fun () ->
+            let account = mirroredAccount ()
+            let (YnabAccountId guid) = ynabIdOf account
+            let setting = settingsFrom (fakeYnab @ [ importAccountSettingKey, guid.ToString() ])
+            match Server.Api.importTargetWith setting "ynab_ing_account_id" 1 |> Async.RunSynchronously with
+            | Error (SyncError.YnabImportFailed (_, message)) ->
+                Expect.equal message Server.Api.importNotConfiguredText "nicht eingerichtet"
+            | other -> failtest $"Fehler erwartet, war: {other}"
+            Expect.equal
+                ((Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously |> Result.map ignore)
+                (Error Server.Api.importNotConfiguredText)
+                "das Ziel des Abrufs ebenso"
+
         testCase "Erneut senden einer Buchung ohne YNAB-Konto: der Grund ist der Satz der Push-Planung" <| fun () ->
             // Verhindert den Bug, dass `pushNotPossibleReason` als `AccountNotFound` verpackt war und als
             // "Konto in YNAB nicht gefunden" im Ereignis `EntryPushToYnabFailed` landete (Review rv/backend).
