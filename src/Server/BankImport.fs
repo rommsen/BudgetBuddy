@@ -773,18 +773,24 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
             // (banking-import-q7vd2). Ein Abbruch in diesem Fenster wird unten über `SessionNotFound` eingetragen.
             ports.Sessions.SetStatus FetchingTransactions
             let! result = async {
-                match! ports.Sources.Bank.CompleteAuth () with
-                | Error error ->
-                    let message = ports.Sources.Bank.DescribeError error
-                    return! finishRun ports sessionId (BankRan (emptyFetchCounts, Some message)) (Some (SyncError.ComdirectAuthFailed message))
-                | Ok () when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
-                | Ok () ->
-                    let! settings = ports.LoadSettings ()
-                    let! fetched = fetchIntoSession ports settings sessionId
-                    match comdirectLegOf fetched with
-                    | ComdirectRan (outcome, error) -> return! finishRun ports sessionId outcome error
-                    | ComdirectAwaitingTan _
-                    | ComdirectGone -> return Error (sessionNotFound sessionId)
+                try
+                    match! ports.Sources.Bank.CompleteAuth () with
+                    | Error error ->
+                        let message = ports.Sources.Bank.DescribeError error
+                        return! finishRun ports sessionId (BankRan (emptyFetchCounts, Some message)) (Some (SyncError.ComdirectAuthFailed message))
+                    | Ok () when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
+                    | Ok () ->
+                        let! settings = ports.LoadSettings ()
+                        let! fetched = fetchIntoSession ports settings sessionId
+                        match comdirectLegOf fetched with
+                        | ComdirectRan (outcome, error) -> return! finishRun ports sessionId outcome error
+                        | ComdirectAwaitingTan _
+                        | ComdirectGone -> return Error (sessionNotFound sessionId)
+                with
+                // Abgebrochen, dann eine Ausnahme (Anmeldung oder Abruf): `failingSessionOnException` fände keine Sitzung
+                // mehr und schriebe nichts, der Eintrag endet deshalb wie jeder Abbruch unten. Läuft die Sitzung noch,
+                // geht die Ausnahme weiter an `failingSessionOnException`.
+                | _ when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
             }
             match result with
             | Error (SyncError.SessionNotFound _) ->
