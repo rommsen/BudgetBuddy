@@ -494,7 +494,7 @@ let private moveWays : MoveWay list =
         Lost = MoveRetried ("app-2", Error "weg") }
       { Name = "Übernehmen"
         Base = onRent
-        Arm = fun model -> { model with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+        Arm = fun model -> { model with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
         Start = ConfirmTargets
         Landed = fun stand -> TargetsApplied (Ok (Applied (reportFrom stand)))
         Lost = TargetsApplied (Error "weg") }
@@ -1739,7 +1739,7 @@ let private undoOfferTests =
                   Underfunded = eur 12.3m; NewAssigned = eur 912.3m; Target = None }
             let preview : TargetPreview =
                 { Month = monthKey; Lines = [ targetLine ]; Skipped = []; Total = eur 12.3m; ToBeBudgeted = eur 100m; ToBeBudgetedAfter = eur 87.7m; CommandId = None }
-            let applying = run [ ConfirmTargets ] { onRent with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let applying = run [ ConfirmTargets ] { onRent with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             let applied =
                 run [ TargetsApplied (Ok (Applied { ApplicationId = "t"; Month = monthKey; Lines = [ line rent 900m 912.3m Written ]; ActualToBeBudgeted = None })) ] applying
             Expect.isNone (offerOf applied) "kein Angebot"

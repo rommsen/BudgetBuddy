@@ -65,7 +65,7 @@ let private openTests =
         test "Ohne geladenen Monat oder bei offenem Dialog passiert nichts" {
             let _, load1 = openTargets (init ())
             Expect.isFalse load1 "Monat nicht geladen"
-            let open' = { loaded with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let open' = { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             let m, load2 = openTargets open'
             Expect.equal m open' "unverändert"
             Expect.isFalse load2 "kein zweites Laden"
@@ -92,7 +92,7 @@ let private openTests =
         }
         test "Die Vorschau wird eingenommen, eine späte Antwort zu anderem Monat oder geschlossenem Dialog nicht" {
             let waiting = { loaded with Targets = PreviewLoading }
-            Expect.equal (applyPreviewLoaded "2026-11-01" 0 (Ok preview) waiting).Targets (PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty }) "eingenommen"
+            Expect.equal (applyPreviewLoaded "2026-11-01" 0 (Ok preview) waiting).Targets (PreviewReady (Components.Budget.Targets.previewShownOf preview)) "eingenommen"
             Expect.equal (applyPreviewLoaded "2026-12-01" 0 (Ok preview) waiting) waiting "anderer Monat"
             Expect.equal (applyPreviewLoaded "2026-11-01" 0 (Ok preview) loaded) loaded "Dialog geschlossen"
             Expect.equal (applyPreviewLoaded "2026-11-01" 0 (Error "kaputt") waiting).Targets (PreviewFailed "kaputt") "Fehler"
@@ -102,31 +102,31 @@ let private openTests =
 let private confirmTests =
     testList "Übernehmen (h2zfn)" [
         test "Übernehmen schickt die gezeigte Vorschau und sperrt weitere Klicks" {
-            let ready = { loaded with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let ready = { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             let m, sent = confirmTargets ready
             Expect.equal sent (Some preview) "gezeigte Vorschau geht an den Server"
-            Expect.equal m.Targets (Applying { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty }) "läuft"
+            Expect.equal m.Targets (Applying (Components.Budget.Targets.previewShownOf preview)) "läuft"
             let _, again = confirmTargets m
             Expect.isNone again "kein zweiter Aufruf während des Laufs"
         }
         test "Ein negatives Zu verteilen danach sperrt Übernehmen nicht" {
             let negative = { previewOf -20m [ line "Essen" 0m 30m ] with ToBeBudgeted = eur 10m }
-            let _, sent = confirmTargets { loaded with Targets = PreviewReady { Components.Budget.Targets.previewShownOf negative with Changed = false; Excluded = Set.empty } }
+            let _, sent = confirmTargets { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf negative) }
             Expect.equal sent (Some negative) "bleibt aktiv"
         }
         test "Ohne Zeilen gibt es nichts zu übernehmen" {
             let empty = previewOf 100m []
-            let _, sent = confirmTargets { loaded with Targets = PreviewReady { Components.Budget.Targets.previewShownOf empty with Changed = false; Excluded = Set.empty } }
+            let _, sent = confirmTargets { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf empty) }
             Expect.isNone sent "kein Aufruf"
         }
         test "Hat sich YNABs Stand geändert, zeigt der Dialog die neue Vorschau mit Hinweis" {
-            let applying = { loaded with Targets = Applying { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let fresh = previewOf 40m [ line "Essen" 10m 30m ]
             let m = applyApplied (Ok (PreviewChanged fresh)) applying
-            Expect.equal m.Targets (PreviewReady { Components.Budget.Targets.previewShownOf fresh with Changed = true; Excluded = Set.empty }) "neue Vorschau, changed = true"
+            Expect.equal m.Targets (PreviewReady { Components.Budget.Targets.previewShownOf fresh with Changed = true }) "neue Vorschau, changed = true"
         }
         test "Der Ausgang wird gezeigt, ein Aufruffehler bleibt sichtbar" {
-            let applying = { loaded with Targets = Applying { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let report = reportOf [ Written; Written ] (Some preview.ToBeBudgetedAfter)
             Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None }) "fertig"
             Expect.equal (applyApplied (Error "Netz weg") applying).Targets (ApplyFailed (preview, "Netz weg")) "Fehler"
@@ -173,12 +173,12 @@ let private retryTests =
             Expect.isSome reload "nach Anwendung neu laden"
             let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, "x") }
             Expect.isSome reloadFailed "auch nach unklarem Ausgang"
-            let m, reloadPreview = closeTargets { loaded with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let m, reloadPreview = closeTargets { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             Expect.equal m.Targets TargetsClosed "geschlossen"
             Expect.isNone reloadPreview "Abbrechen schreibt nichts, kein Neuladen"
         }
         test "Während des Schreibens lässt sich der Dialog nicht schließen" {
-            let applying = { loaded with Targets = Applying { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             Expect.equal (closeTargets applying) (applying, None) "Applying bleibt"
             let report = reportOf [ Failed "x" ] None
             let retrying = { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = true; RetryError = None } }
@@ -235,7 +235,7 @@ let private retryTests =
             Expect.equal rereadAfterRetry (Some FullReread) "über Loaded"
         }
         test "Läuft der Lauf noch, bleibt der Dialog beim Schließen offen und nichts wird gelesen" {
-            let applying = { loaded with Targets = Applying { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let model, cmd, _ = Components.Budget.State.update CloseTargets applying
             Expect.equal model applying "unverändert"
             Expect.isEmpty cmd "kein Aufruf"
@@ -349,7 +349,9 @@ let private lateAnswerTests =
                 let expected =
                     if not oracle'.IsOpen then TargetsClosed
                     elif oracle'.Answered.Contains oracle'.Latest then
-                        PreviewReady { Components.Budget.Targets.previewShownOf previews[oracle'.Latest] with Changed = false; Excluded = Set.empty }
+                        PreviewReady
+                            { Shown = previews[oracle'.Latest]; Changed = false; Excluded = Set.empty
+                              Paused = Set.empty; LastPause = None; PauseCall = PreviewPauseIdle }
                     else PreviewLoading
                 Expect.equal model'.Targets expected $"%A{order}, nach %A{step}"
                 model', generations', oracle')
