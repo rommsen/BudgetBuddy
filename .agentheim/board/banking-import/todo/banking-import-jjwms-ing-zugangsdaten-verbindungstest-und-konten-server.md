@@ -88,3 +88,13 @@ nicht. Diese Task baut den Server-Teil und den Sidecar-Client; die Karte im Clie
 - Entschieden zur 9942-Sperre (Roman, 2026-11-22): nur „Zugangsdaten speichern“ hebt sie auf, weil
   Verbindungstest und Abrufen dasselbe falsche Passwort noch einmal senden würden. - ADR 0102 Punkt 6 sagt noch „eine Meldung für beide Ursachen“. Romans Entscheidung (9942 eigene Meldung) steht im Nachtrag
   vom 2026-11-22 zu ADR 0102.
+- Hinweis aus dem Review-Lauf zu banking-import-xhvs8 (2026-12-02), Vertrag des Sidecars geändert, Stand in
+  `fints-sidecar/README.md` und `fints-sidecar/contract/`:
+  - Jede Rückmeldung unter `dialog` trägt `stage` (`init`, `sync`, `end`). Der Sidecar speichert keine Kundensystem-ID,
+    jeder Aufruf beginnt mit einem Synchronisierungsdialog; eine abgelehnte PIN kommt bei der ING meist mit
+    `stage: "sync"`. Eine 9xxx bei `sync` oder `init` ist eine abgelehnte Anmeldung, bei `end` nur das Dialogende
+    (dann kommen die Daten mit).
+  - Neue Fehlerform 502 `bank-timeout` (Lesen ohne Antwort, ob die Anmeldung ankam, ist unklar): BB wiederholt danach
+    nicht automatisch. Weitere Formen: 502 `bank-dialog-failed` mit `codes`, 503 `product-id-missing`, 500, 404.
+  - Die IBAN muss großgeschrieben und ohne Leerzeichen kommen, die Kennung ohne Leerraum außen, sonst antwortet der
+    Sidecar 400. BB normalisiert vor dem Aufruf.
