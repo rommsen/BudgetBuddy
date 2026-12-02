@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 23:33 -- Modeling / Promoted: banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-02 23:33 -- Task verified and completed: banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
 
 **Type:** Work / Task completion
