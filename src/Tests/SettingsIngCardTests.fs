@@ -202,12 +202,26 @@ let ingCardTests =
                 let sent = ingChoicesOf (saving.IngPick |> Option.defaultValue [])
                 Expect.equal (sent |> List.map (fun c -> c.Iban, c.YnabAccountId, c.StartDate))
                     [ ibanGiro, string ynabA, Some today; ibanExtra, string ynabB, Some today ] "beide Konten"
-                let saved, _, external = run (IngAccountsSaved (sent, Ok ())) saving
+                let saved, _, external = run (IngAccountsSaved (saving.IngPick.Value, sent, Ok ())) saving
                 Expect.isNone saved.IngPick "Liste zu"
                 Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "2 Konten gespeichert")) "Zeile über den Knöpfen"
                 Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Kind, a.Iban))
                     [ "Girokonto", IngGiro, "DE00000000000000004711"; "Extra-Konto", IngExtra, ibanExtra ] "gespeichert"
                 Expect.equal external NoOp "kein Toast"
+            }
+
+            // Bug (Review zu banking-import-n4z2a): die gespeicherten Konten kamen aus `model.IngPick`. War die Liste beim
+            // Eintreffen der Antwort schon zu (Abbrechen während des Speicherns, „Bearbeiten“ einer anderen Karte), zeigte
+            // die Karte nach Erfolg „Noch keine“. Die Nachricht trägt jetzt die Entwürfe vom Start des Speicherns.
+            test "Abbrechen während des Speicherns: nach Erfolg stehen die gesendeten Konten im Lesen" {
+                let start = picked ()
+                let drafts = start.IngPick.Value
+                let sent = ingChoicesOf drafts
+                let cancelled = start |> runAll [ SaveIngAccounts; CancelEditing ]
+                Expect.isNone cancelled.IngPick "die Liste ist zu, bevor die Antwort kommt"
+                let saved, _, _ = run (IngAccountsSaved (drafts, sent, Ok ())) cancelled
+                Expect.equal ((ingOf saved).Accounts |> List.map (fun a -> a.Label, a.Iban))
+                    [ "Girokonto", "DE00000000000000004711"; "Extra-Konto", ibanExtra ] "beide Konten"
             }
 
             test "Ein abgewähltes Konto geht nicht mit, Einzahl im Satz" {
@@ -224,7 +238,7 @@ let ingCardTests =
                         [ "Konto 2: das YNAB-Konto ist schon das Importkonto der Comdirect."
                           "Konto 1: der Stichtag fehlt."
                           "Höchstens 2 ING-Konten, gewählt sind 3." ]
-                let rejected, _, _ = run (IngAccountsSaved (sent, Error error)) saving
+                let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, sent, Error error)) saving
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das YNAB-Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanGiro) rejected) [ "Der Stichtag fehlt." ] "am Girokonto"
                 Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "über dem Knopf"
@@ -279,6 +293,16 @@ type private Pending =
 /// Was die Aufzählung über die Karte weiß.
 type private Oracle = { Pending: Pending option; Editing: bool; PickOpen: bool }
 
+/// Was „Konten speichern“ in der Aufzählung geschickt hat, fest: Entwurf und Wahl des Girokontos.
+let private sentDrafts : IngAccountDraft list =
+    [ { Iban = ibanGiro; ProductName = "Girokonto"; Chosen = true; YnabAccountId = string ynabA; StartDate = Some today } ]
+
+let private sentChoices : IngImportAccountChoice list =
+    [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today } ]
+
+/// IBAN ohne Leerraum, eigene Fassung des Orakels.
+let private compactIban (iban: string) = iban.Replace(" ", "").ToUpperInvariant()
+
 /// Ein Ereignis: Name, Nachricht, ob es einen Aufruf startet, und der Stand danach.
 let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
     let idle = oracle.Pending.IsNone
@@ -301,9 +325,8 @@ let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
           "Verbunden", IngConnectionTested (today, Ok bankAccounts), false, { oracle with Pending = None; PickOpen = true }
           "Nicht verbunden", IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "weg")), false, { oracle with Pending = None }
       | Some PendingAccounts ->
-          let sent = [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today } ]
-          "Konten gespeichert", IngAccountsSaved (sent, Ok ()), false, { oracle with Pending = None; PickOpen = false }
-          "Konten abgelehnt", IngAccountsSaved (sent, Error (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ])), false,
+          "Konten gespeichert", IngAccountsSaved (sentDrafts, sentChoices, Ok ()), false, { oracle with Pending = None; PickOpen = false }
+          "Konten abgelehnt", IngAccountsSaved (sentDrafts, sentChoices, Error (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ])), false,
           { oracle with Pending = None }
       | None -> () ]
 
@@ -321,6 +344,13 @@ let rec private walk (depth: int) (path: string list) (model: Model) (oracle: Or
             Expect.isFalse (next.EditingSection = Some IngSection && next.IngPick.IsSome) $"nie Formular und Liste zugleich: {trail}"
             if after.Pending.IsSome then
                 Expect.isTrue (ingTestLocked next) $"„Verbindung testen“ gesperrt während eines Aufrufs: {trail}"
+            // Nach einem gelungenen „Konten speichern“ zeigt das Lesen genau die gesendeten Konten, auch wenn die Liste
+            // inzwischen zu ist (Bug aus dem Review zu banking-import-n4z2a).
+            match msg with
+            | IngAccountsSaved (_, sent, Ok ()) ->
+                let shown = (ingOf next).Accounts |> List.map (fun a -> compactIban a.Iban)
+                Expect.equal shown (sent |> List.map (fun c -> compactIban c.Iban)) $"angezeigte Konten = gesendete: {trail}"
+            | _ -> ()
             count.Value <- count.Value + 1
             walk (depth - 1) (name :: path) next after count
 
