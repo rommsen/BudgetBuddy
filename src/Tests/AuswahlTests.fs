@@ -130,6 +130,16 @@ let private tests =
                       "Auto", [ "d", "Tanken" ] ]
                     "Gruppen"
             }
+            // Review zu banking-import-n4z2a: die Kontowahl (`searchableSelectWithTrailing`) zerlegte YNAB-Kontonamen mit
+            // „: “ in Gruppen.
+            test "Ohne Gliederung bleiben Namen mit Doppelpunkt ganz, in einer Gruppe ohne Kopf" {
+                Expect.equal
+                    (Input.searchableGroups false options)
+                    [ "", options ]
+                    "ganze Namen"
+                Expect.equal (Input.searchableGroups true options) (Input.groupOptions options) "gegliedert wie bisher"
+                Expect.isEmpty (Input.searchableGroups false []) "ohne Treffer keine Gruppe"
+            }
             test "Suche findet über den Gruppennamen" {
                 Expect.equal (Input.filterOptionsBySearch "ESSEN" options |> List.map fst) [ "a"; "b" ] ""
             }

@@ -220,6 +220,9 @@ type Msg =
     /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
     | IngConnectionTested of today: DateTime * Result<IngBankAccount list, SettingsError>
     | IngYnabAccountsLoaded of Result<YnabAccount list, string>
+    /// „Erneut laden“ unter „Konten für den Import“ nach einem Ladefehler: nur die YNAB-Konten, kein neuer
+    /// Verbindungstest (der wäre ein Anmeldeversuch bei der ING).
+    | ReloadIngYnabAccounts
     | ToggleIngAccount of iban: string
     | SetIngAccountYnab of iban: string * ynabAccountId: string
     | SetIngAccountStartDate of iban: string * DateTime option
@@ -267,6 +270,7 @@ let isNextAction (msg: Msg) : bool =
     | UpdateIngPinInput _
     | SaveIngCredentials
     | TestIngConnection
+    | ReloadIngYnabAccounts
     | ToggleIngAccount _
     | SetIngAccountYnab _
     | SetIngAccountStartDate _

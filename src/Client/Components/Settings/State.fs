@@ -291,6 +291,7 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
     | IngYnabAccountsLoaded (Ok accounts) -> { model with IngYnabAccounts = Success accounts }, Cmd.none
     | IngYnabAccountsLoaded (Error reason) -> { model with IngYnabAccounts = Failure reason }, Cmd.none
+    | ReloadIngYnabAccounts -> loadIngYnabAccounts model
 
     | ToggleIngAccount iban -> changeDraft iban (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
     | SetIngAccountYnab (iban, ynab) -> changeDraft iban (fun d -> { d with YnabAccountId = ynab }) model, Cmd.none
@@ -790,6 +791,7 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     | TestIngConnection
     | IngConnectionTested _
     | IngYnabAccountsLoaded _
+    | ReloadIngYnabAccounts
     | ToggleIngAccount _
     | SetIngAccountYnab _
     | SetIngAccountStartDate _

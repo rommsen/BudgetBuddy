@@ -1305,15 +1305,30 @@ let private InputDemo () =
                     Input.groupSimple "Select" (Input.selectWithPlaceholder selectValue setSelectValue "Kategorie wählen…" categoryOptions)
                 ]
                 Input.groupSimple "Searchable Select" (Input.searchableSelect searchValue setSearchValue "Kategorie suchen…" groupedOptions)
-                // Kontowahl mit Saldo rechts (§7.5), Karte ING (banking-import-n4z2a).
+                // Ungültiges Textfeld (`State = Error`): roter Rand, auch mit Fokus (`input-invalid-edge`), Fehler darunter.
+                Input.groupFor "styleguide-input-invalid" "Passwort" (Some "Das Passwort hat mindestens 5 Zeichen.") (
+                    Input.text {
+                        Input.textInputDefaults with
+                            Id = Some "styleguide-input-invalid"
+                            Type = "password"
+                            Value = "abcd"
+                            State = Input.Error "Das Passwort hat mindestens 5 Zeichen."
+                            AriaInvalid = true
+                            DescribedBy = Some (Input.fieldErrorId "styleguide-input-invalid")
+                            ClassName = Some "w-full"
+                    })
+                // Kontowahl mit Saldo rechts (§7.5), negativ Rot (§2), Namen mit „: “ bleiben ganz; Karte ING (banking-import-n4z2a).
                 Input.groupSimple "Searchable Select mit Saldo" (
                     Input.searchableSelectWithTrailing
                         "styleguide-searchable-balance"
+                        "YNAB-Konto für Girokonto …4711"
                         "ing-giro"
                         ignore
                         "YNAB-Konto wählen"
-                        [ "ing-giro", "ING Girokonto"; "tagesgeld", "Tagesgeld ING" ]
-                        [ "ing-giro", "97,84 €"; "tagesgeld", "28.125,79 €" ])
+                        [ "ing-giro", "ING Girokonto"; "tagesgeld", "Tagesgeld ING"; "karte", "Kreditkarte: Visa" ]
+                        [ "ing-giro", Money.balanceInline "styleguide-balance" true "" 97.84m "EUR"
+                          "tagesgeld", Money.balanceInline "styleguide-balance" true "" 28125.79m "EUR"
+                          "karte", Money.balanceInline "styleguide-balance" true "" -312.40m "EUR" ])
                 // pickerField: Auswahlfeld als Knopf (Formular "Neue Buchung", ledger-at63w), leer, mit Wert, mit Saldo.
                 Input.pickerField "styleguide-picker-empty" "Kategorie" None "wählen" None false ignore
                 Input.pickerField "styleguide-picker-value" "Kategorie" (Some "Lebensmittel") "wählen" None false ignore
@@ -3280,6 +3295,25 @@ let private reviewCardSection =
                         ClassName = Some "min-h-[52px]"
                         FullWidth = true
                         Glow = false }
+            ]
+        ]
+        subTitle "Button.Pair"
+        note "„Abbrechen“ (Outline) und die Hauptaktion im Fuß eines Formulars in einer Karte: wie Medium, seitlich px-3 wie Choice. Am Handy wächst jeder Knopf von seinem Text aus (flex-auto), am PC gleich breit (md:flex-1). Karte ING."
+        Html.div [
+            prop.className "max-w-sm flex gap-3"
+            prop.children [
+                Button.view
+                    { Button.defaultProps with
+                        Text = "Abbrechen"
+                        Variant = Button.Outline
+                        Size = Button.Pair
+                        ClassName = Some "flex-auto md:flex-1" }
+                Button.view
+                    { Button.defaultProps with
+                        Text = "Zugangsdaten speichern"
+                        Variant = Button.Primary
+                        Size = Button.Pair
+                        ClassName = Some "flex-auto md:flex-1" }
             ]
         ]
         subTitle "ReviewCard.keyBar"
