@@ -1,5 +1,7 @@
 """Keine Geheimnisse in Logs und Fehlerrümpfen (Kriterium 6)."""
 
+import contextlib
+import io
 import logging
 import unittest
 
@@ -13,39 +15,69 @@ from tests.helpers import (
 
 CAMT_SNIPPET = "Brötchen, erfundene Testbuchung"
 SECRETS = (TEST_USER, TEST_PIN, TEST_PRODUCT_ID, TEST_IBAN, CAMT_SNIPPET)
+# Rückmeldetexte der Bank gehören nicht ins Log, nur ihre Codes.
+FEEDBACK_TEXTS = ("Teilweise ausgeführt, erfundener Testtext", "Log-in fehlgeschlagen, erfundener Testtext")
+FORBIDDEN = SECRETS + FEEDBACK_TEXTS
+LIBRARY_LOGGERS = ("fints", "urllib3", "requests")
 
 
 class _CaptureAll(logging.Handler):
+    """Rendert jeden Record wie ein echter Handler, samt Traceback (`exc_text`) und `exc_info`."""
+
     def __init__(self):
         super().__init__(level=logging.DEBUG)
         self.records = []
+        self.rendered = []
+        self.formatter_for_check = logging.Formatter()
 
     def emit(self, record):
         self.records.append(record)
+        self.rendered.append(self.formatter_for_check.format(record) + " " + record.name)
+
+
+class LoggingStateMixin:
+    """Sichert Wurzel-Handler und die Logger der Bibliotheken und stellt sie nach dem Test wieder her."""
+
+    def save_logging_state(self):
+        self.root = logging.getLogger()
+        self.saved_root = (self.root.level, list(self.root.handlers))
+        self.saved_libraries = {
+            name: (logger.level, logger.propagate, list(logger.handlers))
+            for name, logger in ((n, logging.getLogger(n)) for n in LIBRARY_LOGGERS)
+        }
+
+    def restore_logging_state(self):
+        self.root.setLevel(self.saved_root[0])
+        self.root.handlers = self.saved_root[1]
+        for name, (level, propagate, handlers) in self.saved_libraries.items():
+            logger = logging.getLogger(name)
+            logger.setLevel(level)
+            logger.propagate = propagate
+            logger.handlers = handlers
 
 
 class ChattyBank(FakeBank):
-    """Schreibt wie python-fints auf DEBUG ganze Nachrichten, hier mit allen Geheimnissen."""
+    """Schreibt wie python-fints ganze Nachrichten auf DEBUG und Bankrückmeldungen samt Text auf WARNING und ERROR."""
 
     def _login(self, call):
         logging.getLogger("fints.connection").debug("Sending %s", " ".join(SECRETS))
+        logging.getLogger("fints.client").warning("Dialog response: 3997 - %s (%r)", FEEDBACK_TEXTS[0], [TEST_IBAN])
+        logging.getLogger("fints.client").error("Dialog response: 9942 - %s (%r)", FEEDBACK_TEXTS[1], [TEST_USER])
         logging.getLogger("urllib3.connectionpool").debug("POST %s", TEST_PIN)
         logging.getLogger("requests").info("body %s", TEST_USER)
         super()._login(call)
 
 
-class SecretsNotLoggedTests(unittest.TestCase):
+class SecretsNotLoggedTests(LoggingStateMixin, unittest.TestCase):
     def setUp(self):
+        self.save_logging_state()
         logsetup.quiet_libraries()
-        self.root = logging.getLogger()
-        self.previous_level = self.root.level
         self.root.setLevel(logging.DEBUG)
         self.capture = _CaptureAll()
         self.root.addHandler(self.capture)
 
     def tearDown(self):
-        self.root.removeHandler(self.capture)
-        self.root.setLevel(self.previous_level)
+        self.restore_logging_state()
 
     def _scenarios(self):
         yield "accounts-ok", ChattyBank(), "/v1/accounts", accounts_body()
@@ -60,20 +92,29 @@ class SecretsNotLoggedTests(unittest.TestCase):
 
     def test_no_secret_in_any_log_record_or_error_body(self):
         error_bodies = []
-        for name, fake, path, body in self._scenarios():
-            with RunningSidecar(FakeFactory(fake)) as sidecar:
-                status, _, text = sidecar.post(path + "?pin=" + "x", body)
-                if status != 200:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            for name, fake, path, body in self._scenarios():
+                with RunningSidecar(FakeFactory(fake)) as sidecar:
+                    status, _, text = sidecar.post(path + "?pin=" + TEST_PIN, body)
+                    if status != 200:
+                        error_bodies.append(text)
+                    status, _, text = sidecar.post("/v1/accounts/" + TEST_IBAN, body)
                     error_bodies.append(text)
-                sidecar.get("/health")
+                    sidecar.request("GET", "/v1/statements/" + TEST_IBAN + "?pin=" + TEST_PIN)
+                    sidecar.get("/health")
 
         self.assertGreaterEqual(len(error_bodies), 5)
         self.assertTrue(any(r.name == "sidecar" for r in self.capture.records), "Zeile je Anfrage fehlt")
-        for record in self.capture.records:
-            rendered = record.getMessage() + " " + (record.exc_text or "") + " " + record.name
-            for secret in SECRETS:
+        for record, rendered in zip(self.capture.records, self.capture.rendered):
+            with self.subTest(record=record.name):
+                self.assertIsNone(record.exc_info)
+            for secret in FORBIDDEN:
                 with self.subTest(record=record.name, secret=secret):
                     self.assertNotIn(secret, rendered)
+        for secret in FORBIDDEN:
+            with self.subTest(stream="stderr", secret=secret):
+                self.assertNotIn(secret, stderr.getvalue())
         for text in error_bodies:
             for secret in SECRETS:
                 self.assertNotIn(secret, text)
@@ -91,16 +132,31 @@ class SecretsNotLoggedTests(unittest.TestCase):
         self.assertIn("duration_ms=", lines[0])
 
 
-class LibraryLevelTests(unittest.TestCase):
-    def test_fints_urllib3_and_requests_are_fixed_at_warning(self):
-        for name in logsetup.QUIET_LOGGERS:
+class LibraryLevelTests(LoggingStateMixin, unittest.TestCase):
+    def setUp(self):
+        self.save_logging_state()
+
+    def tearDown(self):
+        self.restore_logging_state()
+
+    def test_urllib3_and_requests_are_fixed_at_warning(self):
+        for name in ("urllib3", "requests"):
             logging.getLogger(name).setLevel(logging.DEBUG)
         logsetup.configure()
-        self.assertEqual(logsetup.QUIET_LOGGERS, ("fints", "urllib3", "requests"))
-        for name in ("fints", "urllib3", "requests"):
+        for name in ("urllib3", "requests"):
             with self.subTest(logger=name):
                 self.assertEqual(logging.getLogger(name).level, logging.WARNING)
                 self.assertFalse(logging.getLogger(name).isEnabledFor(logging.INFO))
+
+    def test_fints_records_never_reach_the_root_handlers(self):
+        # Bug: python-fints schrieb Bankrückmeldungen samt Text auf WARNING und ERROR ins Log.
+        logging.getLogger("fints").setLevel(logging.DEBUG)
+        logsetup.configure()
+        capture = _CaptureAll()
+        self.root.addHandler(capture)
+        for level in (logging.DEBUG, logging.WARNING, logging.ERROR, logging.CRITICAL):
+            logging.getLogger("fints.client").log(level, "Dialog response: 9942 - %s", FEEDBACK_TEXTS[1])
+        self.assertEqual(capture.records, [])
 
 
 if __name__ == "__main__":

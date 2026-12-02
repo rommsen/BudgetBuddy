@@ -3,20 +3,27 @@
 Eine Zeile je Anfrage mit Pfad, Status, Dauer, Rückmelde-Codes und Zählungen. Nie Anfrage- oder Antwortrumpf, nie
 Benutzerkennung, PIN, Produktnummer, IBAN oder CAMT-Inhalt.
 
-python-fints schreibt auf DEBUG ganze Nachrichten samt Signatur (HNSHA mit PIN). Deshalb stehen `fints`, `urllib3` und
-`requests` fest auf WARNING, unabhängig von der Stufe des Wurzel-Loggers.
+python-fints schreibt auf DEBUG ganze Nachrichten samt Signatur (HNSHA mit PIN) und jede Rückmeldung der Bank samt
+Text und Parametern (`FinTS3Client._log_response`: 3xxx auf WARNING, 9xxx auf ERROR). Deshalb ist der Logger `fints`
+stumm: er gibt nichts an die Wurzel weiter und hat nur einen `NullHandler`. Die Codes stehen in der eigenen Zeile je
+Anfrage. `urllib3` und `requests` stehen fest auf WARNING, unabhängig von der Stufe des Wurzel-Loggers.
 """
 
 import logging
 import sys
 
 LOGGER_NAME = "sidecar"
-QUIET_LOGGERS = ("fints", "urllib3", "requests")
+SILENT_LOGGER = "fints"
+QUIET_LOGGERS = ("urllib3", "requests")
 
 logger = logging.getLogger(LOGGER_NAME)
 
 
 def quiet_libraries() -> None:
+    silent = logging.getLogger(SILENT_LOGGER)
+    silent.propagate = False
+    silent.handlers = [logging.NullHandler()]
+    silent.setLevel(logging.CRITICAL)
     for name in QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
 
