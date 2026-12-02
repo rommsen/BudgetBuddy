@@ -1,0 +1,68 @@
+"""Anfragen prüfen auf der reinen Ebene (`contract.parse_*`), ohne Server und ohne Bank."""
+
+import datetime
+import unittest
+
+import contract
+from contract import AccountsRequest, Invalid, StatementsRequest
+from tests.helpers import TEST_IBAN, TEST_PIN, TEST_USER, accounts_body, statements_body
+
+parse_accounts = contract.parse_accounts_request
+parse_statements = contract.parse_statements_request
+
+
+def without(body: dict, key: str) -> dict:
+    return {k: v for k, v in body.items() if k != key}
+
+
+class ProblemCodeTests(unittest.TestCase):
+    CASES = [
+        (parse_accounts, {"userId": TEST_USER}, ("pin-missing",)),
+        (parse_accounts, accounts_body(pin="1234"), ("pin-too-short",)),
+        (parse_accounts, accounts_body(pin="x" * 65), ("pin-too-long",)),
+        (parse_accounts, accounts_body(pin=12345), ("pin-invalid",)),
+        (parse_accounts, {"pin": TEST_PIN}, ("user-missing",)),
+        (parse_accounts, accounts_body(userId=" " + TEST_USER), ("user-invalid",)),
+        (parse_accounts, accounts_body(userId="u" * 65), ("user-invalid",)),
+        (parse_accounts, accounts_body(userId=4711), ("user-invalid",)),
+        (parse_accounts, accounts_body(url="https://boese.example/fints"), ("unknown-field",)),
+        (parse_accounts, [1, 2], ("body-not-object",)),
+        (parse_statements, without(statements_body(), "iban"), ("iban-missing",)),
+        (parse_statements, statements_body(iban="kein-iban"), ("iban-invalid",)),
+        (parse_statements, statements_body(**{"from": "2026-12-01", "to": "2026-11-30"}), ("from-after-to",)),
+        (parse_statements, statements_body(**{"from": "2026-02-30"}), ("from-invalid",)),
+        (parse_statements, without(statements_body(), "from"), ("from-missing",)),
+        (parse_statements, statements_body(to=None), ("to-missing",)),
+        (parse_statements, statements_body(to="30.11.2026"), ("to-invalid",)),
+        (parse_statements, statements_body(pin="1234", iban=""), ("pin-too-short", "iban-missing")),
+        (parse_statements, "kein Objekt", ("body-not-object",)),
+    ]
+
+    def test_each_invalid_request_names_its_problems_in_order(self):
+        for parse, body, problems in self.CASES:
+            with self.subTest(parse=parse.__name__, problems=problems):
+                self.assertEqual(parse(body), Invalid(problems))
+
+
+class PinLengthTests(unittest.TestCase):
+    def test_pin_with_5_and_64_characters_is_valid(self):
+        for pin in ("x" * 5, "x" * 64):
+            with self.subTest(length=len(pin)):
+                self.assertEqual(parse_accounts(accounts_body(pin=pin)), AccountsRequest(TEST_USER, pin))
+
+    def test_pin_with_4_and_65_characters_is_invalid(self):
+        for pin, problem in (("x" * 4, "pin-too-short"), ("x" * 65, "pin-too-long")):
+            with self.subTest(length=len(pin)):
+                self.assertEqual(parse_accounts(accounts_body(pin=pin)), Invalid((problem,)))
+
+
+class ValidRequestTests(unittest.TestCase):
+    def test_statements_request_carries_parsed_dates(self):
+        self.assertEqual(
+            parse_statements(statements_body()),
+            StatementsRequest(TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30)),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,13 +9,13 @@ COPY requirements.lock ./
 RUN pip install --no-cache-dir --root-user-action=ignore --require-hashes --no-deps -r requirements.lock \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin fints
 
-# Tests laufen beim Bauen; ein roter Test bricht docker build ab.
+# Tests laufen beim Bauen; ein roter Test bricht docker build ab. Ohne Netz, damit kein Test eine echte Bank erreicht.
 FROM base AS test
 COPY app.py bank.py contract.py logsetup.py ./
 COPY contract/ ./contract/
 COPY tests/ ./tests/
 USER fints
-RUN python -m unittest discover -s tests -t . -v \
+RUN --network=none python -m unittest discover -s tests -t . -v \
     && echo ok > /tmp/tests-passed
 
 # Laufzeit ohne Tests. Die Kopie der Marke zwingt BuildKit, auch hier die Teststufe zu bauen.

@@ -1,12 +1,15 @@
 """Vertrag zwischen BudgetBuddy und dem FinTS-Sidecar (ADR 0102 Punkt 2), rein und ohne Ein- und Ausgabe.
 
-Hier wird eine Anfrage geprüft und eine Antwort gebaut. Die Beispieldateien unter `contract/` zeigen jede Antwortform;
+Hier wird eine Anfrage geprüft und eine Antwort gebaut. Die Beispieldateien unter `contract/` zeigen jede Antwortform
+(jeder Fehlercode und beide Formen von `/health`); die Tests vergleichen jede Datei mit einer erzeugten Antwort.
 BudgetBuddy prüft seine Decoder an denselben Dateien.
 
 Rückmeldungen der Bank gehen als Liste aus Code und Text zurück, getrennt nach Ebene:
-- `dialog`: Rückmeldungen auf die Nachrichten des Dialogs selbst (Aufbau, Synchronisierung, Ende). Eine Ablehnung der
-  Anmeldung steht hier.
-- `order`: Rückmeldungen auf die Nachrichten mit Geschäftsvorfällen (Konten, Umsätze), etwa 3010 und 3997.
+- `dialog`: Rückmeldungen auf die Nachrichten des Dialogs selbst, jede mit `stage`: `sync` (Aufbau mit
+  Synchronisierung, damit beginnt jeder Aufruf), `init` (Aufbau des Arbeitsdialogs), `end` (Dialogende). Eine 9xxx
+  bei `sync` oder `init` ist eine abgelehnte Anmeldung. Eine 9xxx nur bei `end` lehnt das Dialogende ab; die Daten
+  davor gehen dann mit zurück.
+- `order`: Rückmeldungen auf die Nachrichten mit Geschäftsvorfällen (Konten, Umsätze), etwa 3010 und 3997, ohne `stage`.
 
 Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
 """
@@ -14,7 +17,7 @@ Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte au
 import base64
 import datetime
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 PIN_MIN_LENGTH = 5
 PIN_MAX_LENGTH = 64
@@ -28,6 +31,7 @@ STATEMENTS_FIELDS = frozenset({"userId", "pin", "iban", "from", "to"})
 
 MESSAGE_INVALID_REQUEST = "Ungültige Anfrage."
 MESSAGE_BANK_UNREACHABLE = "Die ING ist nicht erreichbar."
+MESSAGE_BANK_TIMEOUT = "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar."
 MESSAGE_BANK_DIALOG_FAILED = "Der Bankdialog ist fehlgeschlagen."
 MESSAGE_PRODUCT_ID_MISSING = "Produktnummer fehlt."
 MESSAGE_NOT_FOUND = "Unbekannter Pfad."
@@ -36,10 +40,11 @@ MESSAGE_INTERNAL = "Interner Fehler im Sidecar."
 
 @dataclass(frozen=True)
 class Feedback:
-    """Eine Rückmeldung der Bank: vierstelliger Code und Text."""
+    """Eine Rückmeldung der Bank: vierstelliger Code, Text und bei Dialog-Rückmeldungen die Stufe."""
 
     code: str
     text: str
+    stage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,11 +87,11 @@ class StatementsRequest:
     date_to: datetime.date
 
 
-@dataclass
+@dataclass(frozen=True)
 class Invalid:
     """Eine ungültige Anfrage mit den Codes ihrer Probleme, in fester Reihenfolge."""
 
-    problems: list[str] = field(default_factory=list)
+    problems: tuple[str, ...] = ()
 
 
 def _check_credentials(body: dict, problems: list[str]) -> None:
@@ -129,18 +134,18 @@ def _parse_date(value, name: str, problems: list[str]) -> datetime.date | None:
 
 def parse_accounts_request(body) -> AccountsRequest | Invalid:
     if not isinstance(body, dict):
-        return Invalid(["body-not-object"])
+        return Invalid(("body-not-object",))
     problems: list[str] = []
     _check_unknown_fields(body, ACCOUNTS_FIELDS, problems)
     _check_credentials(body, problems)
     if problems:
-        return Invalid(problems)
+        return Invalid(tuple(problems))
     return AccountsRequest(user_id=body["userId"], pin=body["pin"])
 
 
 def parse_statements_request(body) -> StatementsRequest | Invalid:
     if not isinstance(body, dict):
-        return Invalid(["body-not-object"])
+        return Invalid(("body-not-object",))
     problems: list[str] = []
     _check_unknown_fields(body, STATEMENTS_FIELDS, problems)
     _check_credentials(body, problems)
@@ -157,7 +162,7 @@ def parse_statements_request(body) -> StatementsRequest | Invalid:
         problems.append("from-after-to")
 
     if problems:
-        return Invalid(problems)
+        return Invalid(tuple(problems))
     return StatementsRequest(
         user_id=body["userId"], pin=body["pin"], iban=iban, date_from=date_from, date_to=date_to
     )
@@ -167,9 +172,13 @@ def _feedback_list(items) -> list[dict]:
     return [{"code": item.code, "text": item.text} for item in items]
 
 
+def _dialog_list(items) -> list[dict]:
+    return [{"code": item.code, "text": item.text, "stage": item.stage} for item in items]
+
+
 def accounts_response(result: AccountsResult) -> dict:
     return {
-        "dialog": _feedback_list(result.dialog),
+        "dialog": _dialog_list(result.dialog),
         "order": _feedback_list(result.order),
         "accounts": [
             {
@@ -185,7 +194,7 @@ def accounts_response(result: AccountsResult) -> dict:
 
 def statements_response(result: StatementsResult) -> dict:
     return {
-        "dialog": _feedback_list(result.dialog),
+        "dialog": _dialog_list(result.dialog),
         "order": _feedback_list(result.order),
         "accountFound": result.account_found,
         "documents": [base64.b64encode(document).decode("ascii") for document in result.documents],
@@ -198,6 +207,10 @@ def invalid_request_response(invalid: Invalid) -> dict:
 
 def bank_unreachable_response() -> dict:
     return {"error": "bank-unreachable", "message": MESSAGE_BANK_UNREACHABLE}
+
+
+def bank_timeout_response() -> dict:
+    return {"error": "bank-timeout", "message": MESSAGE_BANK_TIMEOUT}
 
 
 def bank_dialog_failed_response(codes) -> dict:

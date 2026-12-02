@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 import contract
 import logsetup
-from bank import ING_BLZ, ING_URL, BankDialogFailed, BankUnreachable, make_ing_bank
+from bank import ING_BLZ, ING_URL, BankDialogFailed, BankTimeout, BankUnreachable, make_ing_bank
 
 MAX_BODY_BYTES = 16 * 1024
 DEFAULT_PORT = 8080
@@ -95,14 +95,16 @@ def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", po
             try:
                 length = int(self.headers.get("Content-Length") or "0")
             except ValueError:
-                return contract.Invalid(["body-not-json"])
+                return contract.Invalid(("body-length-invalid",))
+            if length < 0:
+                return contract.Invalid(("body-length-invalid",))
             if length > MAX_BODY_BYTES:
-                return contract.Invalid(["body-too-large"])
+                return contract.Invalid(("body-too-large",))
             raw = self.rfile.read(length) if length > 0 else b""
             try:
                 return json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
-                return contract.Invalid(["body-not-json"])
+                return contract.Invalid(("body-not-json",))
 
         def _handle(self, started, parse, run):
             body = self._read_body()
@@ -118,6 +120,9 @@ def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", po
                 status, response, codes, counts = run(request)
             except BankUnreachable:
                 self._finish(started, 502, contract.bank_unreachable_response())
+                return
+            except BankTimeout:
+                self._finish(started, 502, contract.bank_timeout_response())
                 return
             except BankDialogFailed as failure:
                 self._finish(started, 502, contract.bank_dialog_failed_response(failure.codes), codes=failure.codes)

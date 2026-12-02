@@ -4,6 +4,7 @@ Alle Werte sind erfunden. Kein Test spricht mit einer echten Bank.
 """
 
 import base64
+import http.client
 import json
 import os
 import threading
@@ -23,18 +24,19 @@ TEST_IBAN = "DE02120300000000202051"
 SECOND_IBAN = "DE02100100109307118603"
 
 DIALOG_OK = (
-    Feedback("0010", "Nachricht entgegengenommen."),
-    Feedback("0020", "Dialoginitialisierung erfolgreich."),
-    Feedback("0100", "Dialog beendet."),
+    Feedback("0010", "Nachricht entgegengenommen.", "init"),
+    Feedback("0020", "Dialoginitialisierung erfolgreich.", "init"),
+    Feedback("0100", "Dialog beendet.", "end"),
 )
+# Der Sidecar speichert keine Kundensystem-ID, die Anmeldung scheitert deshalb schon beim Aufbau mit Synchronisierung.
 REJECTED_9942 = (
-    Feedback("9800", "Dialog abgebrochen."),
-    Feedback("9942", "Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung."),
+    Feedback("9800", "Dialog abgebrochen.", "sync"),
+    Feedback("9942", "Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung.", "sync"),
 )
 
 
 def camt_document() -> bytes:
-    with open(os.path.join(HERE, "data", "camt-beispiel.xml"), "rb") as handle:
+    with open(os.path.join(HERE, "fixtures", "camt-beispiel.xml"), "rb") as handle:
         return handle.read()
 
 
@@ -134,6 +136,23 @@ class RunningSidecar:
     def get(self, path):
         status, text = self.request("GET", path)
         return status, json.loads(text), text
+
+    def post_with_length(self, path: str, content_length: str, raw: bytes = b""):
+        """POST mit frei gesetztem Content-Length-Kopf, den urllib sonst selbst berechnet."""
+        host, port = self.server.server_address[:2]
+        connection = http.client.HTTPConnection(host, port, timeout=10)
+        try:
+            connection.putrequest("POST", path)
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", content_length)
+            connection.endheaders()
+            if raw:
+                connection.send(raw)
+            response = connection.getresponse()
+            text = response.read().decode("utf-8")
+            return response.status, json.loads(text), text
+        finally:
+            connection.close()
 
 
 def accounts_body(**overrides):

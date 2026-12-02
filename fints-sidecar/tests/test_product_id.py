@@ -4,7 +4,7 @@ import unittest
 
 import app
 import bank
-from tests.helpers import FakeFactory, RunningSidecar, accounts_body, statements_body
+from tests.helpers import FakeFactory, RunningSidecar, accounts_body, load_contract, statements_body
 
 
 class ProductIdMissingTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ProductIdMissingTests(unittest.TestCase):
                 with self.subTest(path=path):
                     status, response, _ = sidecar.post(path, body)
                     self.assertEqual(status, 503)
-                    self.assertEqual(response, {"error": "product-id-missing", "message": "Produktnummer fehlt."})
+                    self.assertEqual(response, load_contract("error-503.json"))
         self.assertEqual(factory.calls, [])
         self.assertEqual(factory.bank.logins, 0)
 
@@ -23,13 +23,13 @@ class ProductIdMissingTests(unittest.TestCase):
         with RunningSidecar(FakeFactory(), product_id=None) as sidecar:
             status, body, _ = sidecar.get("/health")
         self.assertEqual(status, 503)
-        self.assertEqual(body, {"status": "error", "message": "Produktnummer fehlt."})
+        self.assertEqual(body, load_contract("health-503.json"))
 
     def test_health_is_ok_with_product_id_and_does_not_touch_the_bank(self):
         factory = FakeFactory()
         with RunningSidecar(factory) as sidecar:
             status, body, text = sidecar.get("/health")
-        self.assertEqual((status, body), (200, {"status": "ok"}))
+        self.assertEqual((status, body), (200, load_contract("health-ok.json")))
         self.assertNotIn("TESTPRODUKT", text)
         self.assertEqual(factory.calls, [])
 

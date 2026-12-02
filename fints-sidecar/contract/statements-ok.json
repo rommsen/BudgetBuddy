@@ -2,15 +2,18 @@
   "dialog": [
     {
       "code": "0010",
-      "text": "Nachricht entgegengenommen."
+      "text": "Nachricht entgegengenommen.",
+      "stage": "init"
     },
     {
       "code": "0020",
-      "text": "Dialoginitialisierung erfolgreich."
+      "text": "Dialoginitialisierung erfolgreich.",
+      "stage": "init"
     },
     {
       "code": "0100",
-      "text": "Dialog beendet."
+      "text": "Dialog beendet.",
+      "stage": "end"
     }
   ],
   "order": [
