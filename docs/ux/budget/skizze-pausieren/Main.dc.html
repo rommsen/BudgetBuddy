@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Targets anwenden mit Pausieren, Handy, Variante A</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:8px;height:48px;border-bottom:1px solid #2a2a4a}
+.pick{display:flex;align-items:center;gap:12px;flex:1;min-width:0;height:48px;cursor:pointer}
+.pick input{width:18px;height:18px;margin:0;flex:none}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.pause{width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:12px;flex:none;margin-right:-12px}
+.pause:hover{background:#1e1e3c}
+.pause:focus-visible{outline:2px solid #28d6df;outline-offset:-2px}
+.btn{flex:1;height:48px;border-radius:9999px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.btn[disabled]{color:#8787a5;border-color:#2a2a4a;cursor:default}
+.act{color:#28d6df;font-weight:600;min-height:48px;display:flex;align-items:center;padding-left:8px}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;position:relative;overflow:hidden">
+  <div style="position:absolute;inset:0;background:rgba(4,4,14,.7)"></div>
+  <div role="dialog" aria-label="Targets anwenden" style="position:absolute;left:16px;right:16px;top:76px;background:#1a1a36;border:1px solid #2a2a4a;border-radius:24px;padding:24px 18px 20px;display:flex;flex-direction:column">
+    <h2 style="margin:0 0 8px;font-size:20px;font-weight:600">Targets anwenden</h2>
+    <div style="display:flex;flex-direction:column">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+        <div class="row">
+          <label class="pick">
+            <input type="checkbox" checked="{{r.chosen}}" onChange="{{r.toggle}}">
+            <span class="name">{{r.name}}</span>
+          </label>
+          <span class="mono" style="font-size:16px">{{r.amount}}</span>
+          <button class="pause" aria-label="{{r.label}}" title="{{r.label}}" onClick="{{r.pause}}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg>
+          </button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:20px">
+      <span style="font-weight:600;font-size:16px">Summe</span>
+      <span class="mono" style="font-weight:600;font-size:16px">{{total}}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;color:#a3a3bd">
+      <span style="font-size:16px">Zu verteilen danach</span>
+      <span class="mono" style="font-size:16px">{{after}}</span>
+    </div>
+    <div role="status" style="min-height:48px;margin-top:8px;display:flex;align-items:center;font-size:13px">
+      <sc-if value="{{hasLine}}" hint-placeholder-val="{{ false }}">
+        <span style="color:#5be479;margin-right:6px">✓</span>
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{lineText}}</span>
+        <button class="act" onClick="{{undo}}">Rückgängig</button>
+      </sc-if>
+    </div>
+    <div style="display:flex;gap:12px">
+      <button class="btn">Abbrechen</button>
+      <button class="btn" disabled="{{applyLocked}}">Anwenden</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      rows: [
+        { id: 1, name: 'Lebensmittel', cents: 45000, chosen: true, paused: false },
+        { id: 2, name: 'Kleidung', cents: 6000, chosen: true, paused: false },
+        { id: 3, name: 'Geschenke und Feiern im Familienkreis', cents: 4000, chosen: true, paused: false },
+        { id: 4, name: 'Auto Rücklage', cents: 12000, chosen: true, paused: false },
+        { id: 5, name: 'Urlaub', cents: 20000, chosen: true, paused: false },
+        { id: 6, name: 'Handy', cents: 2500, chosen: true, paused: false }
+      ],
+      last: null
+    };
+  }
+  fmt(c) { return (c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  renderVals() {
+    const tbb = 90000;
+    const visible = this.state.rows.filter(r => !r.paused);
+    const total = visible.filter(r => r.chosen).reduce((s, r) => s + r.cents, 0);
+    const last = this.state.rows.find(r => r.id === this.state.last);
+    return {
+      rows: visible.map(r => ({
+        name: r.name,
+        amount: this.fmt(r.cents),
+        chosen: r.chosen,
+        label: r.name + ' für Dezember pausieren',
+        toggle: () => this.setState({ rows: this.state.rows.map(x => x.id === r.id ? { ...x, chosen: !x.chosen } : x) }),
+        pause: () => this.setState({ rows: this.state.rows.map(x => x.id === r.id ? { ...x, paused: true } : x), last: r.id })
+      })),
+      total: this.fmt(total),
+      after: this.fmt(tbb - total),
+      hasLine: !!(last && last.paused),
+      lineText: last ? last.name + ' für Dezember pausiert' : '',
+      undo: () => this.setState({ rows: this.state.rows.map(x => x.id === this.state.last ? { ...x, paused: false } : x), last: null }),
+      applyLocked: total === 0
+    };
+  }
+}
+</script>
+</body>
+</html>
