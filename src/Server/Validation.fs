@@ -75,9 +75,9 @@ let validateIngCredentials (credentials: IngCredentials) : Result<IngCredentials
     let userId = normalizeIngUserId credentials.UserId
     let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
     let errors =
-        [ if userId = "" then yield IngUserIdMissingText
-          if pin.Length < ingPinMinLength then yield $"{IngPinErrorPrefix}hat mindestens {ingPinMinLength} Zeichen."
-          elif pin.Length > ingPinMaxLength then yield $"{IngPinErrorPrefix}hat höchstens {ingPinMaxLength} Zeichen." ]
+        [ if userId = "" then yield ingUserIdMissingText
+          if pin.Length < ingPinMinLength then yield $"{ingPinErrorPrefix}hat mindestens {ingPinMinLength} Zeichen."
+          elif pin.Length > ingPinMaxLength then yield $"{ingPinErrorPrefix}hat höchstens {ingPinMaxLength} Zeichen." ]
     if errors.IsEmpty then Ok { UserId = userId; Pin = pin } else Error errors
 
 /// Höchstens zwei Importkonten der ING (Girokonto und Extra-Konto).
@@ -110,29 +110,29 @@ let validateIngImportAccounts
     let accountErrors =
         [ for position, choice in indexed do
             // „Konto 1: …“: die Karte ING stellt die Meldung über den Anfang ans Konto (`ingAccountErrorPrefix`).
-            let label = (ingAccountErrorPrefix position).TrimEnd().TrimEnd(':')
+            let prefix = ingAccountErrorPrefix position
             let iban = normalizeIban choice.Iban
             let earlier = indexed |> List.takeWhile (fun (p, _) -> p < position)
             match known |> List.tryFind (fun (account: IngBankAccount) -> normalizeIban account.Iban = iban) with
-            | None -> yield $"{label}: das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
+            | None -> yield $"{prefix}das Konto steht nicht in der Kontenliste der ING. Erst „Verbindung testen“, dann wählen."
             | Some account when not account.StatementsAllowed ->
-                yield $"{label}: für dieses Konto erlaubt die ING keinen Umsatzabruf (HKCAZ)."
+                yield $"{prefix}für dieses Konto erlaubt die ING keinen Umsatzabruf (HKCAZ)."
             | Some _ -> ()
             if earlier |> List.exists (fun (_, other) -> normalizeIban other.Iban = iban) then
-                yield $"{label}: dieses ING-Konto ist schon gewählt."
+                yield $"{prefix}dieses ING-Konto ist schon gewählt."
             match ynabGuid choice with
-            | None -> yield $"{label}: das YNAB-Konto fehlt oder ist keine gültige Id."
+            | None -> yield $"{prefix}das YNAB-Konto fehlt oder ist keine gültige Id."
             | Some guid ->
                 if Some guid = comdirectImportAccount then
-                    yield $"{label}: das YNAB-Konto ist schon das Importkonto der Comdirect."
+                    yield $"{prefix}das YNAB-Konto ist schon das Importkonto der Comdirect."
                 if earlier |> List.exists (fun (_, other) -> ynabGuid other = Some guid) then
-                    yield $"{label}: dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos."
+                    yield $"{prefix}dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos."
                 // Konten über der Höchstzahl fragt der Server nicht beim Kassenbuch nach (`saveIngImportAccountsWith`),
                 // sie sind schon mit „Höchstens …“ abgelehnt.
                 if position <= ingMaxImportAccounts && not (mirrored.Contains guid) then
-                    yield $"{label}: zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
+                    yield $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
             if choice.StartDate.IsNone then
-                yield $"{label}: der Stichtag fehlt." ]
+                yield $"{prefix}der Stichtag fehlt." ]
     match countErrors @ accountErrors with
     | [] ->
         Ok [ for choice in choices do

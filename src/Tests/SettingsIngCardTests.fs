@@ -97,8 +97,8 @@ let ingCardTests =
             test "PIN zu kurz: rot am Feld Passwort, kein Toast, das Formular bleibt offen" {
                 let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngPinInput "abc"; SaveIngCredentials ]
                 let rejected, _, external =
-                    run (IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Die PIN hat mindestens 5 Zeichen." ]))) editing
-                Expect.equal (ingFaultsAt IngPinField rejected) [ "Die PIN hat mindestens 5 Zeichen." ] "am Feld Passwort"
+                    run (IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ]))) editing
+                Expect.equal (ingFaultsAt IngPinField rejected) [ "Das Passwort hat mindestens 5 Zeichen." ] "am Feld Passwort"
                 Expect.isEmpty (ingFaultsAt IngUserIdField rejected) "nicht am Benutzernamen"
                 Expect.isNone rejected.Feedback "keine weitere Rückmeldung"
                 Expect.equal rejected.EditingSection (Some IngSection) "das Formular bleibt offen"
@@ -113,7 +113,7 @@ let ingCardTests =
                     | Ok _ -> failtest "abgelehnt erwartet"
                 Expect.equal (placesOf { UserId = " "; Pin = "abc" }) [ IngUserIdField; IngPinField ] "fehlende Kennung, kurze PIN"
                 Expect.equal (placesOf { UserId = "123"; Pin = String('x', 65) }) [ IngPinField ] "lange PIN"
-                Expect.equal (SettingsState.ingCredentialFaultPlace "Die PIN hat mindestens 5 Zeichen.") IngPinField "rein"
+                Expect.equal (SettingsState.ingCredentialFaultPlace "Das Passwort hat mindestens 5 Zeichen.") IngPinField "rein"
                 Expect.equal (SettingsState.ingCredentialFaultPlace "Etwas anderes.") IngCredentialsForm "ohne Feld über dem Knopf"
             }
 
@@ -127,7 +127,7 @@ let ingCardTests =
                 let rejected =
                     loadedWith ingView
                     |> runAll [ StartEditing IngSection; SaveIngCredentials
-                                IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ IngUserIdMissingText ])) ]
+                                IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ ingUserIdMissingText ])) ]
                 Expect.isNonEmpty rejected.IngFaults "vorher da"
                 let typed = rejected |> runAll [ UpdateIngUserIdInput "1" ]
                 Expect.isEmpty typed.IngFaults "Tippen ist die nächste Aktion"
@@ -319,7 +319,7 @@ let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
       match oracle.Pending with
       | Some PendingSave ->
           "Gespeichert", IngCredentialsSaved (Ok ()), false, { oracle with Pending = None; Editing = false }
-          "Nicht gespeichert", IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Die PIN hat mindestens 5 Zeichen." ])), false,
+          "Nicht gespeichert", IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ])), false,
           { oracle with Pending = None }
       | Some PendingTest ->
           "Verbunden", IngConnectionTested (today, Ok bankAccounts), false, { oracle with Pending = None; PickOpen = true }

@@ -154,8 +154,8 @@ let private ingErrorText (error: SettingsError) : string =
 /// Der Platz einer Meldung der Validierung zu den Zugangsdaten (rein, Kriterium 3): Benutzerkennung und PIN am Feld,
 /// alles andere über „Zugangsdaten speichern“.
 let ingCredentialFaultPlace (message: string) : IngFaultPlace =
-    if message = IngUserIdMissingText then IngUserIdField
-    elif message.StartsWith IngPinErrorPrefix then IngPinField
+    if message = ingUserIdMissingText then IngUserIdField
+    elif message.StartsWith ingPinErrorPrefix then IngPinField
     else IngCredentialsForm
 
 /// Die Fehler eines abgelehnten „Zugangsdaten speichern“, je an ihrem Platz.
@@ -196,7 +196,7 @@ let private withIngView (change: IngSettingsView -> IngSettingsView) (model: Mod
 /// Die ING-Einstellungen neu lesen, ohne dass es als Aktion zählt (die Rückmeldung bleibt).
 let private reloadIngCmd : Cmd<Msg> =
     Cmd.OfAsync.either
-        (fun () -> Api.settings.getSettings ())
+        (Retry.reading (fun () -> Api.settings.getSettings ()))
         ()
         (Ok >> IngSettingsReloaded)
         (fun ex -> Error ex.Message |> IngSettingsReloaded)

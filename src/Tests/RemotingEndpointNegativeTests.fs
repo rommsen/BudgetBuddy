@@ -187,7 +187,7 @@ let private rows : Row list = [
       Run = fun () ->
         match settingsApi.saveIngCredentials { UserId = ""; Pin = "1234" } |> run with
         | Error (SettingsError.IngSettingsInvalid errors) ->
-            Expect.contains errors "Die PIN hat mindestens 5 Zeichen." "PIN"
+            Expect.contains errors "Das Passwort hat mindestens 5 Zeichen." "PIN"
         | other -> failtestf "Ablehnung erwartet: %A" other }
     { Endpoint = "SettingsApi.testIngConnection"; Case = "ohne FinTS-Dienst Fehler ohne Netzaufruf"
       Run = fun () ->

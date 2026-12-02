@@ -294,8 +294,8 @@ let validationTests =
     testList "ING: Validierung an der API-Grenze" [
         test "PIN mit 4 und 65 Zeichen wird abgelehnt, 5 und 64 gehen" {
             let check p = Server.Validation.validateIngCredentials { UserId = "k"; Pin = p }
-            Expect.equal (check (String('x', 4))) (Error [ "Die PIN hat mindestens 5 Zeichen." ]) "4"
-            Expect.equal (check (String('x', 65))) (Error [ "Die PIN hat höchstens 64 Zeichen." ]) "65"
+            Expect.equal (check (String('x', 4))) (Error [ "Das Passwort hat mindestens 5 Zeichen." ]) "4"
+            Expect.equal (check (String('x', 65))) (Error [ "Das Passwort hat höchstens 64 Zeichen." ]) "65"
             Expect.isOk (check (String('x', 5))) "5"
             Expect.isOk (check (String('x', 64))) "64"
         }
@@ -303,7 +303,7 @@ let validationTests =
         test "Leere Kennung und zu kurze PIN werden zusammen gemeldet" {
             Expect.equal
                 (Server.Validation.validateIngCredentials { UserId = "  "; Pin = "123" })
-                (Error [ "Die Benutzerkennung fehlt."; "Die PIN hat mindestens 5 Zeichen." ])
+                (Error [ "Die Benutzerkennung fehlt."; "Das Passwort hat mindestens 5 Zeichen." ])
                 "beide"
         }
 

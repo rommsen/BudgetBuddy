@@ -696,11 +696,11 @@ let ingAccountKindOf (productName: string) : IngAccountKind =
     if name.Contains("extra", StringComparison.OrdinalIgnoreCase) then IngExtra else IngGiro
 
 /// Meldung der Validierung, wenn die Benutzerkennung der ING fehlt. Die Karte ING stellt sie ans Feld Benutzername.
-let IngUserIdMissingText = "Die Benutzerkennung fehlt."
+let ingUserIdMissingText = "Die Benutzerkennung fehlt."
 
-/// Anfang jeder Meldung der Validierung zur PIN der ING („Die PIN hat mindestens 5 Zeichen.“). Die Karte ING stellt
-/// Meldungen mit diesem Anfang ans Feld Passwort.
-let IngPinErrorPrefix = "Die PIN "
+/// Anfang jeder Meldung der Validierung zur PIN der ING („Das Passwort hat mindestens 5 Zeichen.“). Die Sätze sagen
+/// „Passwort“ wie das Feld der Karte ING, das Meldungen mit diesem Anfang zeigt.
+let ingPinErrorPrefix = "Das Passwort "
 
 /// Anfang einer Meldung der Validierung zu einem gewählten Importkonto: „Konto <Position>: “, die Position zählt ab 1 in
 /// der Reihenfolge der Wahl. Die Karte ING stellt die Meldung ans Konto.
