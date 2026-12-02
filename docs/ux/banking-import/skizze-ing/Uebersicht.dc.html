@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Übersicht mit Stand je Bank und Sperre in Zu tun</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:#a3a3bd}
+.cap{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase;margin:0}
+.card{background:#111128;border:1px solid #1c1c38;border-radius:14px;display:flex;flex-direction:column}
+.todo{display:flex;align-items:center;gap:12px;padding:14px 16px;min-height:48px;text-align:left;width:100%;box-sizing:border-box}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.ibtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;overflow:hidden;display:flex;flex-direction:column;gap:14px;padding:16px">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+    <div style="display:flex;flex-direction:column;gap:4px">
+      <span style="font-size:26px;font-weight:600">Übersicht</span>
+      <span style="font-size:12px;color:#a3a3bd">Import: ING vor 2 Std. · Comdirect vor 3 Tagen</span>
+    </div>
+    <div style="display:flex">
+      <button class="ibtn" aria-label="Abrufen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"></path></svg></button>
+      <button class="ibtn" aria-label="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.4H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg></button>
+    </div>
+  </div>
+
+  <p class="cap">Zu tun</p>
+  <div class="card">
+    <div style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #1c1c38">
+      <div style="display:flex;align-items:center;gap:12px"><span class="dot" style="background:#cdb27a"></span><div style="display:flex;flex-direction:column"><span style="font-size:16px;font-weight:600">2 neue Buchungen durchgehen</span><span class="sub">Import vor 2 Std.</span></div></div>
+      <button style="height:48px;border-radius:14px;background:#28d6df;color:#08081a;font-weight:600">Jetzt durchgehen</button>
+    </div>
+    <button class="todo" style="border-bottom:1px solid #1c1c38">
+      <span class="dot" style="background:#cdb27a"></span>
+      <span style="flex:1;display:flex;flex-direction:column"><span style="font-size:16px">ING-Abruf gesperrt</span><span class="sub">Passwort abgelehnt · in den Einstellungen neu eingeben</span></span>
+      <span aria-hidden="true" style="color:#a3a3bd">›</span>
+    </button>
+    <button class="todo">
+      <span class="dot" style="background:#cdb27a"></span>
+      <span style="flex:1;display:flex;flex-direction:column"><span style="font-size:16px">Targets anwenden</span><span class="sub">110,26 € für 3 Kategorien</span></span>
+      <span aria-hidden="true" style="color:#a3a3bd">›</span>
+    </button>
+  </div>
+  <p class="sub" style="margin:0">Bei der anderen Ablehnung lautet das Detail „Log-in in der ING-App fehlt · danach Verbindung testen“. Ein Tipp öffnet die Einstellungen an der Karte ING.</p>
+
+  <p class="cap" style="margin-top:6px">Monat</p>
+  <div class="card" style="padding:16px;gap:10px;opacity:.6" aria-hidden="true">
+    <div style="display:flex;justify-content:space-between"><span style="font-weight:600">Dezember</span><span class="sub">noch 29 Tage</span></div>
+    <div style="display:flex;justify-content:space-between"><span class="sub">Ausgegeben</span><span class="mono" style="font-size:14px">0,00 € von 10.900,74 €</span></div>
+    <div style="height:6px;border-radius:3px;background:#2a2a4a"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>BB heute: Einstellungen und Übersicht am Handy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#08081a}
+</style>
+</helmet>
+<div style="width:900px;height:900px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#a3a3bd;padding:24px;display:flex;gap:40px;overflow:hidden">
+  <figure style="margin:0;display:flex;flex-direction:column;gap:8px;width:390px">
+    <figcaption style="font-size:13px">Einstellungen heute (Testdaten), „Automatisch abrufen“ in der Karte Comdirect</figcaption>
+    <img src="/_blob/74954ad709736fef82d6223c37f3bdc6" alt="Einstellungen in BB heute am Handy" style="width:390px;height:820px;object-fit:cover;object-position:top;border:1px solid #2a2a4a;border-radius:12px">
+  </figure>
+  <figure style="margin:0;display:flex;flex-direction:column;gap:8px;width:390px">
+    <figcaption style="font-size:13px">Übersicht heute (Testdaten, ohne bekannten Import keine Kopfzeile)</figcaption>
+    <img src="/_blob/195f0f5ed1b4e44e7671d95fce83968e" alt="Übersicht in BB heute am Handy" style="width:390px;height:820px;object-fit:cover;object-position:top;border:1px solid #2a2a4a;border-radius:12px">
+  </figure>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":900,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

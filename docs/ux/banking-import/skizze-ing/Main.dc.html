@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Karte ING in den Einstellungen, Handy</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.card{background:#111128;border:1px solid #2a2a4a;border-radius:24px;padding:20px 18px;display:flex;flex-direction:column}
+.head{display:flex;justify-content:space-between;align-items:center;padding-bottom:16px;border-bottom:1px solid #1c1c38}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:64px;border-bottom:1px solid #1c1c38}
+.lab{font-size:16px}
+.sub{font-size:13px;color:#a3a3bd}
+.btn{height:48px;padding:0 18px;border-radius:16px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.btn[disabled]{color:#8787a5;border-color:#2a2a4a;cursor:default}
+.pri{background:#28d6df;color:#08081a;border-color:#28d6df}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:13px;color:#a3a3bd}
+.inp{height:48px;border-radius:12px;border:1px solid #2a2a4a;background:#16162e;color:#e8e8f0;font:16px Inter,sans-serif;padding:0 12px;box-sizing:border-box;width:100%}
+.inp:focus-visible,.btn:focus-visible,.chk:focus-visible{outline:2px solid #28d6df;outline-offset:2px}
+.ok{color:#5be479}
+.acct{border:1px solid #2a2a4a;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.pick{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer}
+.chk{width:20px;height:20px;margin:0;flex:none}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;overflow:hidden;display:flex;flex-direction:column;gap:16px;padding:16px">
+  <div style="display:flex;align-items:center;gap:16px">
+    <span style="color:#a3a3bd;font-size:15px">‹ Zurück</span>
+    <div style="display:flex;flex-direction:column">
+      <span style="font-size:24px;font-weight:600">Einstellungen</span>
+      <span class="sub">Verbindungen und Konfiguration</span>
+    </div>
+  </div>
+  <p class="sub" style="margin:0;text-align:center">… Karte Comdirect wie heute …</p>
+
+  <section class="card" aria-label="ING Verbindung">
+    <div class="head">
+      <span style="font-weight:600;font-size:15px">ING Verbindung</span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:13px;color:{{statusColor}}"><span style="width:8px;height:8px;border-radius:50%;background:{{statusColor}}"></span>{{statusText}}</span>
+    </div>
+
+    <sc-if value="{{isRead}}" hint-placeholder-val="{{ true }}">
+      <div class="row">
+        <div style="display:flex;flex-direction:column"><span class="lab">Benutzername</span><span class="sub">ING-Zugangsnummer</span></div>
+        <span class="mono" style="font-size:15px">{{credText}}</span>
+      </div>
+      <div class="row">
+        <div style="display:flex;flex-direction:column"><span class="lab">Passwort</span><span class="sub">Passwort fürs Online-Banking</span></div>
+        <span class="mono" style="font-size:15px">{{credText}}</span>
+      </div>
+      <div style="display:flex;flex-direction:column;padding:12px 0;border-bottom:1px solid #1c1c38;gap:10px">
+        <span class="lab">Konten</span>
+        <sc-if value="{{hasSaved}}" hint-placeholder-val="{{ false }}">
+          <sc-for list="{{savedRows}}" as="a" hint-placeholder-count="2">
+            <div style="display:flex;flex-direction:column">
+              <span style="font-size:15px">{{a.name}}</span>
+              <span class="sub">{{a.detail}}</span>
+            </div>
+          </sc-for>
+        </sc-if>
+        <sc-if value="{{noSaved}}" hint-placeholder-val="{{ true }}">
+          <span class="sub">Noch keine. Nach „Verbindung testen“ wählst du hier, welche Konten BB abruft.</span>
+        </sc-if>
+      </div>
+      <div role="status" style="min-height:40px;display:flex;align-items:center;font-size:13px">
+        <sc-if value="{{hasLine}}" hint-placeholder-val="{{ false }}"><span class="ok" style="margin-right:6px">✓</span><span>{{line}}</span></sc-if>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button class="btn" onClick="{{edit}}">Bearbeiten</button>
+        <button class="btn" disabled="{{testLocked}}" onClick="{{test}}">Verbindung testen</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isEdit}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:16px;padding-top:16px">
+        <div class="field"><label for="ing-user">Benutzername (Zugangsnummer)</label><input id="ing-user" class="inp" autocomplete="username" value="{{user}}" onChange="{{setUser}}"></div>
+        <div class="field"><label for="ing-pin">Passwort</label><input id="ing-pin" class="inp" type="password" autocomplete="current-password" placeholder="{{pinHint}}" value="{{pin}}" onChange="{{setPin}}"></div>
+        <p class="sub" style="margin:0">Leer lassen heißt: das gespeicherte Passwort bleibt. Gespeichert wird verschlüsselt.</p>
+        <div style="display:flex;gap:12px">
+          <button class="btn" style="flex:1" onClick="{{cancel}}">Abbrechen</button>
+          <button class="btn pri" style="flex:1" onClick="{{saveCreds}}">Zugangsdaten speichern</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isPick}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;flex-direction:column;gap:12px;padding-top:16px">
+        <div style="font-size:13px"><span class="ok" style="margin-right:6px">✓</span>Verbunden. Die ING liefert 2 Konten mit Umsätzen.</div>
+        <span class="lab">Konten für den Import</span>
+        <sc-for list="{{pickRows}}" as="a" hint-placeholder-count="2">
+          <div class="acct">
+            <label class="pick">
+              <input class="chk" type="checkbox" checked="{{a.chosen}}" onChange="{{a.toggle}}">
+              <span style="display:flex;flex-direction:column"><span style="font-size:16px">{{a.name}}</span><span class="sub">importieren</span></span>
+            </label>
+            <sc-if value="{{a.chosen}}" hint-placeholder-val="{{ true }}">
+              <div class="field"><label>YNAB-Konto</label><button class="inp" style="text-align:left;display:flex;justify-content:space-between;align-items:center"><span>{{a.ynab}}</span><span class="mono sub">{{a.saldo}}</span></button></div>
+              <div class="field"><label>Ab (Stichtag)</label><input class="inp" type="date" value="2026-12-01"></div>
+            </sc-if>
+          </div>
+        </sc-for>
+        <p class="sub" style="margin:0">Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB.</p>
+        <div style="display:flex;gap:12px">
+          <button class="btn" style="flex:1" onClick="{{cancel}}">Abbrechen</button>
+          <button class="btn pri" style="flex:1" onClick="{{saveAccounts}}">Konten speichern</button>
+        </div>
+      </div>
+    </sc-if>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      mode: 'read', hasCreds: false, user: '', pin: '', line: '',
+      accts: [
+        { id: 'giro', name: 'Girokonto …4711', ynab: 'ING Girokonto', saldo: '97,84', chosen: true },
+        { id: 'extra', name: 'Extra-Konto …0815', ynab: 'Tagesgeld ING', saldo: '28.125,79', chosen: true }
+      ],
+      saved: []
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const chosen = s.accts.filter(a => a.chosen);
+    return {
+      isRead: s.mode === 'read', isEdit: s.mode === 'edit', isPick: s.mode === 'pick',
+      statusText: s.hasCreds ? 'Eingerichtet' : 'Nicht eingerichtet',
+      statusColor: s.hasCreds ? '#5be479' : '#fd4f75',
+      credText: s.hasCreds ? 'gesetzt' : '–',
+      hasSaved: s.saved.length > 0, noSaved: s.saved.length === 0,
+      savedRows: s.saved.map(a => ({ name: a.name, detail: 'nach ' + a.ynab + ' · ab 01.12.2026' })),
+      hasLine: !!s.line, line: s.line,
+      testLocked: !s.hasCreds,
+      user: s.user, pin: s.pin,
+      pinHint: s.hasCreds ? 'gesetzt, leer lassen zum Behalten' : '',
+      setUser: (e) => this.setState({ user: e.target.value }),
+      setPin: (e) => this.setState({ pin: e.target.value }),
+      edit: () => this.setState({ mode: 'edit', line: '' }),
+      cancel: () => this.setState({ mode: 'read', pin: '' }),
+      saveCreds: () => this.setState({ mode: 'read', hasCreds: true, pin: '', line: 'Zugangsdaten gespeichert' }),
+      test: () => this.setState({ mode: 'pick', line: '' }),
+      pickRows: s.accts.map(a => ({ ...a, toggle: () => this.setState({ accts: s.accts.map(x => x.id === a.id ? { ...x, chosen: !x.chosen } : x) }) })),
+      saveAccounts: () => this.setState({ mode: 'read', saved: chosen, line: chosen.length === 1 ? '1 Konto gespeichert' : chosen.length + ' Konten gespeichert' })
+    };
+  }
+}
+</script>
+</body>
+</html>

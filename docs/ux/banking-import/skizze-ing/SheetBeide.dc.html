@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Sheet Abrufen, Ergebnis mit beiden Banken</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:#a3a3bd}
+.btn{flex:1;height:48px;border-radius:9999px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.pri{background:#28d6df;color:#08081a;border-color:#28d6df}
+.bank{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:40px;border-top:1px solid #2a2a4a;padding-top:10px}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;position:relative;overflow:hidden">
+  <div style="padding:16px;display:flex;flex-direction:column;gap:16px;opacity:.5" aria-hidden="true">
+    <span style="font-size:24px;font-weight:600">Übersicht</span>
+    <span class="sub">Import: ING gerade eben · Comdirect gerade eben</span>
+  </div>
+  <div style="position:absolute;inset:0;background:rgba(4,4,14,.7)"></div>
+  <div role="dialog" aria-label="Abrufen" style="position:absolute;left:0;right:0;bottom:0;background:#1a1a36;border-radius:24px 24px 0 0;padding:10px 20px 24px;display:flex;flex-direction:column;gap:18px">
+    <div style="width:40px;height:4px;border-radius:2px;background:#6a6c86;align-self:center"></div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:600">Abrufen</span><span class="sub">ING und Comdirect</span></div>
+      <button aria-label="Schließen" style="width:44px;height:44px;border-radius:50%;border:1px solid #2a2a4a;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+    </div>
+    <div style="background:#111128;border:1px solid #2a2a4a;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px">
+      <span style="font-size:18px;font-weight:600;color:#28d6df">5 neue Buchungen</span>
+      <span class="sub" style="font-size:14px">3 per Regel kategorisiert, 2 ohne Kategorie. 1 unsicheres wartet auf dich und geht erst danach nach YNAB.</span>
+      <div class="bank"><span>ING</span><span class="mono">3 neu</span></div>
+      <div class="bank"><span>Comdirect</span><span class="mono">2 neu</span></div>
+    </div>
+    <div style="display:flex;gap:12px">
+      <button class="btn">Später</button>
+      <button class="btn pri">Jetzt durchgehen</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

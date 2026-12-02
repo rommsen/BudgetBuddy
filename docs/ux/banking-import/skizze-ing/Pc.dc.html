@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Einstellungen am PC mit Karte ING</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:#a3a3bd}
+.card{background:#0c0c20;border:1px solid #2a2a4a;border-radius:24px;padding:24px 40px;display:flex;flex-direction:column}
+.head{display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1px solid #1c1c38}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;border-bottom:1px solid #1c1c38}
+.btn{height:42px;padding:0 18px;border-radius:14px;border:1px solid #6a6c86;font-weight:600;font-size:15px}
+.side a{display:flex;justify-content:space-between;font-size:14px;color:#e8e8f0;text-decoration:none;padding:9px 12px}
+</style>
+</helmet>
+<div style="width:1280px;height:900px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;overflow:hidden;display:flex">
+  <nav class="side" aria-label="Navigation" style="width:232px;flex:none;border-right:1px solid #1c1c38;padding:20px 12px;display:flex;flex-direction:column;gap:4px">
+    <span style="font-weight:600;font-size:17px;padding:0 12px 20px">BudgetBuddy</span>
+    <a href="#">Übersicht</a><a href="#">Kassenbuch</a><a href="#">Budget</a>
+    <span class="sub" style="padding:20px 12px 4px;font-size:11px;letter-spacing:.14em">KONTEN</span>
+    <a href="#"><span>ING Girokonto</span><span class="mono">97,84 €</span></a>
+    <a href="#"><span>Tagesgeld ING</span><span class="mono">28.125,79 €</span></a>
+  </nav>
+  <main style="flex:1;min-width:0;display:flex;justify-content:center;overflow:hidden">
+    <div style="width:768px;display:flex;flex-direction:column;gap:20px;padding-top:16px">
+      <div style="display:flex;align-items:center;gap:16px"><span class="sub" style="font-size:15px">‹ Zurück</span><div style="display:flex;flex-direction:column"><span style="font-size:20px;font-weight:600">Einstellungen</span><span class="sub">Verbindungen und Konfiguration</span></div></div>
+      <p class="sub" style="margin:0;text-align:center">… Karten YNAB und Comdirect wie heute, Comdirect ohne „Automatisch abrufen“ …</p>
+      <section class="card" aria-label="ING Verbindung">
+        <div class="head">
+          <span style="font-weight:600;font-size:15px">ING Verbindung</span>
+          <span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#5be479"><span style="width:8px;height:8px;border-radius:50%;background:#5be479"></span>Eingerichtet</span>
+        </div>
+        <div class="row"><div style="display:flex;flex-direction:column"><span>Benutzername</span><span class="sub">ING-Zugangsnummer</span></div><span class="mono">gesetzt</span></div>
+        <div class="row"><div style="display:flex;flex-direction:column"><span>Passwort</span><span class="sub">Passwort fürs Online-Banking</span></div><span class="mono">gesetzt</span></div>
+        <div style="display:flex;flex-direction:column;gap:12px;padding:16px 0;border-bottom:1px solid #1c1c38">
+          <span>Konten</span>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px;font-size:14px">
+            <span>Girokonto …4711</span><span class="sub">nach ING Girokonto</span><span class="sub">ab 01.12.2026</span>
+            <span>Extra-Konto …0815</span><span class="sub">nach Tagesgeld ING</span><span class="sub">ab 01.12.2026</span>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;padding-top:20px"><button class="btn">Bearbeiten</button><button class="btn">Verbindung testen</button></div>
+      </section>
+      <section class="card" aria-label="Sync-Einstellungen">
+        <div class="head"><span style="font-weight:600;font-size:15px">Sync-Einstellungen</span><span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#5be479"><span style="width:8px;height:8px;border-radius:50%;background:#5be479"></span>Verbunden</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0 8px">
+          <div style="display:flex;flex-direction:column"><span>Automatisch abrufen</span><span class="sub">BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an.</span></div>
+          <button role="switch" aria-checked="true" aria-label="Automatisch abrufen" style="width:46px;height:26px;border-radius:13px;background:#28d6df;position:relative;flex:none"><span style="position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#08081a"></span></button>
+        </div>
+        <span class="sub" style="padding-top:8px">Alle: 6 Stunden · Transaktionszeitraum: 30 Tage</span>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

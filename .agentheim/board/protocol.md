@@ -5,6 +5,51 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 22:38 -- Modeling / Refined: infrastructure-rm6zb - Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/S
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Wächter scripts/interpolation-format-guard.mjs mit Regel für Formatangaben, 9 Kriterien
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Refined: ledger-t4rk8 - Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** 15 Kriterien, Sperren über den Partner, Tracking-Konto bleibt gesperrt (Roman)
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Refined: banking-import-q7vd2 - confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand 
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Text an den Code nach t7adz angepasst: Client-Teil ist gebaut, offen bleibt FetchingTransactions vor CompleteAuth in confirmTanWith, 11 Kriterien
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Refined: banking-import-kxjj1 - Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen bei
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Skizze freigegeben, Bankzeilen im Sheet, kurze Meldung mit Ansehen, Kopfzeile je Bank, Zu-tun-Eintrag bei Sperre; hängt an n4z2a
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Refined: banking-import-n4z2a - Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit Y
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Skizze freigegeben (docs/ux/banking-import/skizze-ing), Kriterien an Board und Annahmen gebunden, Platz von Automatisch abrufen festgelegt
+
+---
+
 ## 2026-12-02 14:37 -- Work session ended
 
 **Type:** Work / Session end
