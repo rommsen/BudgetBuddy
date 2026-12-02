@@ -104,7 +104,8 @@ type private SessionsProbe() =
               CompletedAt = None
               Status = status
               Trigger = Manual
-              Counts = emptyFetchCounts }
+              Counts = emptyFetchCounts
+              Banks = [] }
         current <- Some session
         session
     member this.Build() : SyncSessions =
@@ -116,8 +117,14 @@ type private SessionsProbe() =
           StartNew = fun () -> this.Open AwaitingBankAuth
           SetStatus = setStatus
           Fail = fun message -> if current.IsSome then setStatus (Failed message)
-          Complete = fun counts ->
-              current <- current |> Option.map (fun s -> { s with Status = Completed; Counts = counts })
+          AddBank = fun bank ->
+              current <-
+                  current
+                  |> Option.map (fun s ->
+                      let banks = s.Banks @ [ bank ]
+                      { s with Banks = banks; Counts = totalCounts banks })
+          Complete = fun () ->
+              current <- current |> Option.map (fun s -> { s with Status = Completed })
           ValidateAwaitingTan = fun sessionId ->
               match current with
               | Some session when session.Id = sessionId && session.Status = AwaitingTan -> Ok ()
@@ -155,6 +162,8 @@ type private Probe(initial: BankConnectionState) =
     member val DuringLogin : unit -> Async<unit> = (fun () -> async.Return ()) with get, set
     member val DuringConfirm : unit -> Async<unit> = (fun () -> async.Return ()) with get, set
     member val Settings = { Comdirect = Some credentials; DaysToFetch = 14 } with get, set
+    /// Die ING des Laufs; ohne Angabe nicht eingerichtet.
+    member val Ing : IngFetchPort = ingNotSetUp with get, set
     member _.Fetches = Volatile.Read(&fetches)
     member _.Logins = Volatile.Read(&logins)
     member _.Refreshes = Volatile.Read(&refreshes)
@@ -194,6 +203,7 @@ type private Probe(initial: BankConnectionState) =
               LoadKeys = fun () -> async.Return (Some keys) }
         this.Connection <- connection
         { Gate = new SemaphoreSlim(1, 1)
+          Ing = this.Ing
           Sources =
             { Bank = { comdirectBankPort connection (fun () -> now) with DescribeError = fun error -> $"Bankfehler: %A{error}" }
               LoadRules = fun () -> async.Return this.Rules }
@@ -1810,7 +1820,8 @@ let autoFetchHistoryTests =
                   CompletedAt = Some (started.AddMinutes 1.0)
                   Status = status
                   Trigger = trigger
-                  Counts = emptyFetchCounts }
+                  Counts = emptyFetchCounts
+                  Banks = [] }
             let record s = global.Persistence.SyncSessions.createSession s |> run
             let latest () = global.Persistence.SyncSessions.latestFinishedStartedAt () |> run
             let failed = session (Failed "Bankfehler") (at 1 9) Scheduled

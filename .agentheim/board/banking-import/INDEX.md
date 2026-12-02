@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 1
-- **Doing:** 1
-- **Done:** 19
+- **Doing:** 0
+- **Done:** 20
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `doing/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `done/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
 - **banking-import-pf5n2** — "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung" (feature) — `done/banking-import-pf5n2-ing-abruf-mit-buchen-je-konto.md`
 - **banking-import-jjwms** — "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung" (feature) — `done/banking-import-jjwms-ing-zugangsdaten-verbindungstest-und-konten-server.md`
 - **banking-import-pg8ba** — "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten" (feature) — `done/banking-import-pg8ba-camt052-leser-und-ing-importschluessel.md`

@@ -239,7 +239,8 @@ let inputActiveTests =
           CompletedAt = None
           Status = status
           Trigger = Shared.Domain.Manual
-          Counts = Shared.Domain.emptyFetchCounts }
+          Counts = Shared.Domain.emptyFetchCounts
+          Banks = [] }
     testList "State.isInputActive" [
         active "Zuweisungen in der Schlange der Budget-Seite" (fun m ->
             let write : Components.Budget.Types.AssignWrite =

@@ -214,6 +214,7 @@
     <Compile Include="FintsSidecarContractTests.fs" />
     <Compile Include="IngSettingsTests.fs" />
     <Compile Include="IngImportTests.fs" />
+    <Compile Include="FetchRunTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
