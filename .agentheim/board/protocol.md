@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 12:38 -- Batch started: [banking-import-t7adz]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-t7adz - "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
+**Parallel:** 1 (banking-import-qyasr folgt danach: beide ändern FetchCounts/SyncSession als Pflichtfelder, Fixtures und sync_sessions; qyasr legt vanished_key_count je nach t7adz ab)
+
+---
+
 ## 2026-12-02 12:32 -- Review-Lauf: banking-import-pf5n2
 
 **Type:** Review / Review-Lauf

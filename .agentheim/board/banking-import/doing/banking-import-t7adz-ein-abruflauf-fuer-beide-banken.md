@@ -1,7 +1,7 @@
 ---
 id: banking-import-t7adz
 title: "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22
