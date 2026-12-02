@@ -5,10 +5,13 @@ set -euo pipefail
 # Deploy BudgetBuddy to docker-host
 #
 # Pushes current main branch to the deploy remote.
-# The post-receive hook on docker-host handles:
-#   1. Native docker build (no cross-arch emulation!)
-#   2. Stack restart via docker compose
-#   3. Health check
+# The post-receive hook on docker-host checks out main and runs
+# scripts/deploy-build.sh from the repo, which:
+#   1. builds budgetbuddy-fints:latest and budgetbuddy:latest natively
+#      (aborts before compose up if either build fails)
+#   2. restarts the stack via docker compose
+#   3. waits until budgetbuddy-app and budgetbuddy-fints are healthy
+# Rollback caveat and FINTS_PRODUCT_ID: see the header of scripts/deploy-build.sh.
 #
 # First-time setup: ./scripts/setup-deploy-remote.sh
 # ============================================

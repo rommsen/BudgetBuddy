@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ============================================
+# Deploy-Build für docker-host (infrastructure-kdrft, ADR 0102)
+#
+# Aufgerufen vom Post-receive-Hook (scripts/setup-deploy-remote.sh) nach dem
+# Checkout. Weil das Skript im Repo liegt, wandern Änderungen am Deploy mit dem
+# Code; der Hook auf dem Host ruft nur noch dieses Skript.
+#
+#   bash scripts/deploy-build.sh <build-dir> <stack-dir>
+#
+# Ablauf:
+#   1. baut budgetbuddy-fints:latest (fints-sidecar/, mit seinen Tests in der Stufe
+#      `test`) und budgetbuddy:latest (Dockerfile im Repo). Scheitert ein Build,
+#      bricht das Skript ab, bevor `docker compose up` läuft; der laufende Stack
+#      bleibt unberührt.
+#   2. kopiert compose.yaml ins Stack-Verzeichnis und startet `docker compose up -d`.
+#   3. wartet, bis budgetbuddy-app und budgetbuddy-fints `healthy` melden. Sonst
+#      Exit 1 mit dem Hinweis auf `docker logs`.
+#
+# Die Produktnummer FINTS_PRODUCT_ID steht in der .env des Stack-Verzeichnisses
+# (nie im Repo). Fehlt sie, läuft der Stack, nur budgetbuddy-fints bleibt
+# unhealthy (/health 503 "Produktnummer fehlt."), und dieses Skript endet mit Exit 1.
+#
+# Rückweg auf ein älteres Image: Sobald das Kassenbuch ein `EntryImportedFromIng`
+# (Actor `IngImport`, ledger-jebte) enthält, kann ein Image von vor dem ING-Import
+# das Kassenbuch nicht mehr lesen; der unbekannte Actor bricht das Laden ab. Ein
+# Rückweg geht dann nur nach vorn (Fix auf main, neu deployen), nicht durch
+# Zurücksetzen auf einen älteren Commit.
+#
+# Umgebung (für lokale Proben, Produktion nutzt die Vorgaben):
+#   DEPLOY_HEALTH_TIMEOUT   Sekunden bis zum Abbruch der Health-Prüfung (Vorgabe 120)
+#   DEPLOY_HEALTH_INTERVAL  Sekunden zwischen zwei Abfragen (Vorgabe 5)
+# ============================================
+
+BUILD_DIR="${1:?Aufruf: deploy-build.sh <build-dir> <stack-dir>}"
+STACK_DIR="${2:?Aufruf: deploy-build.sh <build-dir> <stack-dir>}"
+HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-120}"
+HEALTH_INTERVAL="${DEPLOY_HEALTH_INTERVAL:-5}"
+CONTAINERS=(budgetbuddy-app budgetbuddy-fints)
+
+echo "==> Baue budgetbuddy-fints:latest (fints-sidecar/)..."
+docker build -t budgetbuddy-fints:latest "$BUILD_DIR/fints-sidecar"
+
+echo "==> Baue budgetbuddy:latest..."
+docker build -t budgetbuddy:latest "$BUILD_DIR"
+
+echo "==> Kopiere compose.yaml ins Stack-Verzeichnis..."
+cp "$BUILD_DIR/compose.yaml" "$STACK_DIR/compose.yaml"
+
+echo "==> Starte den Stack neu..."
+cd "$STACK_DIR"
+docker compose up -d
+
+echo "==> Warte auf die Health beider Container (höchstens ${HEALTH_TIMEOUT}s)..."
+waited=0
+while :; do
+    pending=()
+    for c in "${CONTAINERS[@]}"; do
+        status=$(docker inspect --format='{{.State.Health.Status}}' "$c" 2>/dev/null || echo "unbekannt")
+        [ "$status" = "healthy" ] || pending+=("$c:$status")
+    done
+    if [ "${#pending[@]}" -eq 0 ]; then
+        echo "==> Deploy erfolgreich, beide Container healthy."
+        exit 0
+    fi
+    if [ "$waited" -ge "$HEALTH_TIMEOUT" ]; then
+        echo "==> FEHLER: nicht healthy nach ${HEALTH_TIMEOUT}s: ${pending[*]}"
+        echo "    Logs: docker logs budgetbuddy-app, docker logs budgetbuddy-fints"
+        exit 1
+    fi
+    sleep "$HEALTH_INTERVAL"
+    waited=$((waited + HEALTH_INTERVAL))
+done
