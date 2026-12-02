@@ -197,8 +197,10 @@ let private rows : Row list = [
             "nicht eingerichtet" }
     { Endpoint = "SettingsApi.saveIngImportAccounts"; Case = "Konten ohne Verbindungstest werden abgelehnt"
       Run = fun () ->
-        settingsApi.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ]
-        |> run |> expectError "ING-Konten" }
+        match settingsApi.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ] |> run with
+        | Error (SettingsError.IngSettingsInvalid errors) ->
+            Expect.contains errors "Konto 1: der Stichtag fehlt." "Stichtag"
+        | other -> failtestf "Ablehnung erwartet: %A" other }
 
     // ---------------- YnabApi ----------------
     { Endpoint = "YnabApi.getBudgets"; Case = "ohne Token Fehler"

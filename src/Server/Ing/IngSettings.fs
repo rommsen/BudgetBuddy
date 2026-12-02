@@ -115,33 +115,62 @@ type IngSettingsPorts = {
     /// Server-Log. Zeilen tragen nie Kennung, PIN, IBAN oder Produktnummer.
     Log: string -> unit
     Now: unit -> DateTime
+    /// Gate gegen parallele Anmeldeversuche. Im Server eines je Prozess (`liveLoginGate`), nie eines je Aufruf.
+    LoginGate: IngLoginGate
 }
 
-/// Liest einen JSON-Wert. Ein unlesbarer Wert gilt als nicht gesetzt und kommt mit einer Logzeile ohne Inhalt.
-let private readJson (ports: IngSettingsPorts) (key: string) (decoder: Decoder<'T>) : Async<'T option> =
+/// Ein gespeicherter JSON-Wert: fehlt, lesbar oder gesetzt und unlesbar.
+type private Stored<'T> =
+    | Absent
+    | Readable of 'T
+    | Unreadable
+
+let private readStored (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<Stored<'T>> =
     async {
-        match! ports.GetSetting key with
-        | None -> return None
+        match! getSetting key with
+        | None -> return Absent
         | Some text ->
             match Decode.fromString decoder text with
-            | Ok value -> return Some value
-            | Error _ ->
-                ports.Log $"ING: gespeicherter Wert {key} ist nicht lesbar und gilt als nicht gesetzt"
-                return None
+            | Ok value -> return Readable value
+            | Error _ -> return Unreadable
     }
 
-/// Die ING-Einstellungen samt Zugangsdaten, nur für den Server.
-let loadIngSettings (getSetting: string -> Async<string option>) : Async<IngSettings> =
+/// Liest einen JSON-Wert. Ein unlesbarer Wert gilt als nicht gesetzt und kommt mit einer Logzeile ohne Inhalt.
+let private readJsonWith (log: string -> unit) (getSetting: string -> Async<string option>) (key: string) (decoder: Decoder<'T>) : Async<'T option> =
+    async {
+        match! readStored getSetting key decoder with
+        | Absent -> return None
+        | Readable value -> return Some value
+        | Unreadable ->
+            log $"ING: gespeicherter Wert {key} ist nicht lesbar und gilt als nicht gesetzt"
+            return None
+    }
+
+/// Die Sperre für einen gesetzten, aber unlesbaren Wert unter `ing_login_block`: sie sperrt wie eine 9942 (fail
+/// closed), weil BB nicht weiß, ob die ING zuletzt das Passwort abgelehnt hat. Nur „Zugangsdaten speichern“ mit neuen
+/// Daten hebt sie auf. Ohne Codes und mit dem kleinsten Zeitpunkt, weil beides unbekannt ist.
+let unreadableLoginBlock : IngLoginBlock =
+    { Kind = IngWrongPassword; Codes = []; RejectedAt = DateTime(0L, DateTimeKind.Utc) }
+
+/// Liest die Sperre nach Anmeldeablehnung. Die eine Regel für Sicht und Verbindungstest: ein unlesbarer Wert sperrt
+/// wie eine 9942 (`unreadableLoginBlock`), mit einer Logzeile ohne Inhalt.
+let private readLoginBlockWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngLoginBlock option> =
+    async {
+        match! readStored getSetting loginBlockSettingKey loginBlockDecoder with
+        | Absent -> return None
+        | Readable block -> return Some block
+        | Unreadable ->
+            log $"ING: gespeicherter Wert {loginBlockSettingKey} ist nicht lesbar und sperrt wie eine 9942, bis neue Zugangsdaten gespeichert sind"
+            return Some unreadableLoginBlock
+    }
+
+/// Die ING-Einstellungen samt Zugangsdaten, nur für den Server. Unlesbare Werte meldet `log` ohne Inhalt.
+let loadIngSettings (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngSettings> =
     async {
         let! userId = getSetting userSettingKey
         let! pin = getSetting pinSettingKey
-        let decode key decoder = async {
-            match! getSetting key with
-            | Some text -> return (match Decode.fromString decoder text with Ok value -> Some value | Error _ -> None)
-            | None -> return None
-        }
-        let! accounts = decode importAccountsSettingKey importAccountsDecoder
-        let! block = decode loginBlockSettingKey loginBlockDecoder
+        let! accounts = readJsonWith log getSetting importAccountsSettingKey importAccountsDecoder
+        let! block = readLoginBlockWith log getSetting
         return
             { UserId = userId |> Option.filter (String.IsNullOrEmpty >> not)
               Pin = pin |> Option.filter (String.IsNullOrEmpty >> not)
@@ -157,6 +186,14 @@ let toIngSettingsView (sidecarConfigured: bool) (settings: IngSettings) : IngSet
       LoginBlock = settings.LoginBlock
       SidecarConfigured = sidecarConfigured }
 
+/// Fester Satz für den Client, wenn Lesen oder Schreiben der Einstellungen scheitert. Die Ausnahme steht im
+/// Server-Log, nie in der Antwort.
+let storageFailedText = "Die ING-Einstellungen ließen sich nicht lesen oder speichern. Der Grund steht im Server-Log."
+
+let private storageFailed (ports: IngSettingsPorts) (operation: string) (ex: exn) : SettingsError =
+    ports.Log $"ING: {operation} fehlgeschlagen: {ex.GetType().Name}: {ex.Message}"
+    SettingsError.DatabaseError (operation, storageFailedText)
+
 // ============================================
 // Zugangsdaten speichern
 // ============================================
@@ -165,7 +202,9 @@ let encryptionKeyMissingText =
     "BUDGETBUDDY_ENCRYPTION_KEY ist auf dem Server nicht gesetzt. Ohne ihn speichert BB keine ING-Zugangsdaten."
 
 /// Speichert Kennung und PIN verschlüsselt. Leere Felder behalten den gespeicherten Wert. Ohne Schlüssel wird
-/// nichts gespeichert. Hebt jede Sperre auf, auch die nach 9942 (Roman, 2026-11-22).
+/// nichts gespeichert. Die Sperre fällt nur mit neuen Zugangsdaten (Roman, 2026-11-22): eine eingegebene PIN oder
+/// eine Kennung, die sich vom gespeicherten Wert unterscheidet. Ein Speichern mit leeren Feldern schickte sonst
+/// beim nächsten Verbindungstest dasselbe abgelehnte Passwort noch einmal an die ING.
 let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredentials) : Async<SettingsResult<unit>> =
     async {
         try
@@ -176,6 +215,11 @@ let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredential
                 else
                     return entered
             }
+            let! storedUserId = ports.GetSetting userSettingKey
+            let enteredUserId = Server.Validation.normalizeIngUserId credentials.UserId
+            let newCredentials =
+                not (String.IsNullOrWhiteSpace credentials.Pin)
+                || (enteredUserId <> "" && Some enteredUserId <> (storedUserId |> Option.map Server.Validation.normalizeIngUserId))
             let! userId = keepStored userSettingKey credentials.UserId
             let! pin = keepStored pinSettingKey credentials.Pin
             match Server.Validation.validateIngCredentials { UserId = userId; Pin = pin } with
@@ -184,10 +228,10 @@ let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredential
             | Ok valid ->
                 do! ports.SetSetting userSettingKey valid.UserId true
                 do! ports.SetSetting pinSettingKey valid.Pin true
-                do! ports.DeleteSetting loginBlockSettingKey
+                if newCredentials then do! ports.DeleteSetting loginBlockSettingKey
                 return Ok ()
         with ex ->
-            return Error (SettingsError.DatabaseError ("save_ing_credentials", ex.Message))
+            return Error (storageFailed ports "save_ing_credentials" ex)
     }
 
 // ============================================
@@ -196,8 +240,43 @@ let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredential
 
 let sidecarNotConfiguredText = "ING-Abruf auf diesem Server nicht eingerichtet."
 
+/// Meldung, wenn schon ein Anmeldeversuch für denselben Zugang läuft (`IngLoginGate`).
+let loginBusyText = "Ein Verbindungstest zur ING läuft schon."
+
+/// Ein Anmeldeversuch hinter dem Gate: Sperre prüfen, Zugangsdaten lesen, anrufen, Ergebnis festhalten.
+let private attemptConnection (ports: IngSettingsPorts) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngBankAccount list>> =
+    async {
+        match! readLoginBlockWith ports.Log ports.GetSetting with
+        | Some ({ Kind = IngWrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
+        | _ ->
+            let! userId = ports.GetSetting userSettingKey
+            let! pin = ports.GetSetting pinSettingKey
+            match userId |> Option.filter (String.IsNullOrWhiteSpace >> not),
+                  pin |> Option.filter (String.IsNullOrEmpty >> not) with
+            | Some user, Some secret ->
+                match! fetchAccountsWith endpoint user secret with
+                | Ok accounts ->
+                    do! ports.DeleteSetting loginBlockSettingKey
+                    do! ports.SetSetting knownAccountsSettingKey (encodeKnownAccounts accounts) false
+                    return Ok accounts
+                | Error (LoginRejectedAtDialog codes) ->
+                    let block = { Kind = classifyLoginRejection codes; Codes = codes; RejectedAt = ports.Now () }
+                    ports.Log $"ING: Anmeldung abgelehnt bei /v1/accounts, Codes {joinCodes codes}"
+                    // Die Ablehnung geht an die Seite, auch wenn die Sperre nicht gespeichert werden kann.
+                    try
+                        do! ports.SetSetting loginBlockSettingKey (encodeLoginBlock block) false
+                    with ex ->
+                        ports.Log $"ING: Sperre nach Anmeldeablehnung nicht gespeichert ({ex.GetType().Name})"
+                    return Error (SettingsError.IngLoginRejected block)
+                | Error error ->
+                    sidecarErrorLogLine "/v1/accounts" error |> Option.iter ports.Log
+                    return Error (IngConnectionFailed (sidecarErrorText error))
+            | _ -> return Error (NotConfigured "ING-Zugangsdaten")
+    }
+
 /// Verbindungstest ING (ADR 0102 Punkt 6): ein Aufruf von `/v1/accounts`, also ein Anmeldeversuch.
 /// - Ohne Dienst kein Aufruf.
+/// - Läuft für denselben Zugang schon ein Versuch, kein Aufruf (`IngLoginGate`).
 /// - Eine 9942-Sperre verhindert den Aufruf, bis neue Zugangsdaten gespeichert sind.
 /// - Erfolg hebt jede Sperre auf und merkt sich die Kontenliste; eine Ablehnung setzt die Sperre.
 let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBankAccount list>> =
@@ -205,31 +284,12 @@ let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBa
         match ports.Sidecar with
         | None -> return Error (IngConnectionFailed sidecarNotConfiguredText)
         | Some endpoint ->
-            match! readJson ports loginBlockSettingKey loginBlockDecoder with
-            | Some ({ Kind = IngWrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
-            | _ ->
+            try
                 let! userId = ports.GetSetting userSettingKey
-                let! pin = ports.GetSetting pinSettingKey
-                match userId |> Option.filter (String.IsNullOrWhiteSpace >> not),
-                      pin |> Option.filter (String.IsNullOrEmpty >> not) with
-                | Some user, Some secret ->
-                    match! fetchAccountsWith endpoint user secret with
-                    | Ok accounts ->
-                        do! ports.DeleteSetting loginBlockSettingKey
-                        do! ports.SetSetting knownAccountsSettingKey (encodeKnownAccounts accounts) false
-                        return Ok accounts
-                    | Error (FintsSidecarClient.IngLoginRejected codes) ->
-                        let kind =
-                            match classifyLoginRejection codes with
-                            | WrongPassword -> IngWrongPassword
-                            | LoginRefused _ -> IngLoginRefused
-                        let block = { Kind = kind; Codes = codes; RejectedAt = ports.Now () }
-                        ports.Log $"ING: Anmeldung abgelehnt bei /v1/accounts, Codes {joinCodes codes}"
-                        do! ports.SetSetting loginBlockSettingKey (encodeLoginBlock block) false
-                        return Error (SettingsError.IngLoginRejected block)
-                    | Error error ->
-                        return Error (IngConnectionFailed (sidecarErrorText error))
-                | _ -> return Error (NotConfigured "ING-Zugangsdaten")
+                let access = Server.Validation.normalizeIngUserId (userId |> Option.defaultValue "")
+                return! ports.LoginGate.TryRun(access, Error (IngConnectionFailed loginBusyText), attemptConnection ports endpoint)
+            with ex ->
+                return Error (storageFailed ports "test_ing_connection" ex)
     }
 
 // ============================================
@@ -237,7 +297,8 @@ let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBa
 // ============================================
 
 /// Speichert die Importkonten nach der Prüfung gegen die zuletzt gelieferte Kontenliste, das Comdirect-Importkonto
-/// und die gespiegelten Kassenbuch-Konten (alle Fehler gesammelt).
+/// und die gespiegelten Kassenbuch-Konten (alle Fehler gesammelt). Das Kassenbuch wird höchstens nach
+/// `ingMaxImportAccounts` Konten gefragt; mehr Konten lehnt die Validierung ab.
 let saveIngImportAccountsWith
     (ports: IngSettingsPorts)
     (comdirectImportAccount: Guid option)
@@ -245,13 +306,11 @@ let saveIngImportAccountsWith
     : Async<SettingsResult<unit>> =
     async {
         try
-            let! known = readJson ports knownAccountsSettingKey knownAccountsDecoder
+            let! known = readJsonWith ports.Log ports.GetSetting knownAccountsSettingKey knownAccountsDecoder
             let candidates =
                 choices
-                |> List.choose (fun choice ->
-                    match Guid.TryParse((choice.YnabAccountId |> Option.ofObj |> Option.defaultValue "").Trim()) with
-                    | true, guid -> Some guid
-                    | _ -> None)
+                |> List.truncate Server.Validation.ingMaxImportAccounts
+                |> List.choose (fun choice -> Server.Validation.parseYnabAccountId choice.YnabAccountId)
                 |> List.distinct
             let! mirrored = if candidates.IsEmpty then async.Return Set.empty else ports.MirroredYnabAccounts candidates
             match Server.Validation.validateIngImportAccounts (known |> Option.defaultValue []) comdirectImportAccount mirrored choices with
@@ -260,26 +319,33 @@ let saveIngImportAccountsWith
                 do! ports.SetSetting importAccountsSettingKey (encodeImportAccounts accounts) false
                 return Ok ()
         with ex ->
-            return Error (SettingsError.DatabaseError ("save_ing_import_accounts", ex.Message))
+            return Error (storageFailed ports "save_ing_import_accounts" ex)
     }
 
 // ============================================
 // Live
 // ============================================
 
-/// Die YNAB-Konten mit gespiegeltem Kassenbuch-Konto, live über das Kassenbuch.
-let private liveMirroredYnabAccounts (accounts: Guid list) : Async<Set<Guid>> =
+/// Die YNAB-Konten mit gespiegeltem Kassenbuch-Konto, je Konto eine Abfrage über `findAccount`.
+let mirroredYnabAccountsWith
+    (findAccount: YnabAccountId -> Async<Ledger.Domain.LedgerAccount option>)
+    (accounts: Guid list)
+    : Async<Set<Guid>> =
     async {
         let! found =
             accounts
             |> List.map (fun guid -> async {
-                let! account = Ledger.Persistence.findAccountByYnabAccountId (YnabAccountId guid)
+                let! account = findAccount (YnabAccountId guid)
                 return if account.IsSome then Some guid else None })
             |> Async.Sequential
         return found |> Array.choose id |> Set.ofArray
     }
 
-/// Die Ports des laufenden Servers. Dienst und Schlüssel werden je Aufruf aus der Umgebung gelesen.
+/// Die YNAB-Konten mit gespiegeltem Kassenbuch-Konto, live über das Kassenbuch.
+let private liveMirroredYnabAccounts = mirroredYnabAccountsWith Ledger.Persistence.findAccountByYnabAccountId
+
+/// Die Ports des laufenden Servers. Dienst und Schlüssel werden je Aufruf aus der Umgebung gelesen, das Gate ist
+/// eines je Prozess.
 let livePorts () : IngSettingsPorts = {
     GetSetting = Persistence.Settings.getSetting
     SetSetting = Persistence.Settings.setSetting
@@ -289,6 +355,7 @@ let livePorts () : IngSettingsPorts = {
     MirroredYnabAccounts = liveMirroredYnabAccounts
     Log = eprintfn "%s"
     Now = fun () -> DateTime.UtcNow
+    LoginGate = liveLoginGate
 }
 
 /// Das YNAB-Importkonto der Comdirect, damit kein ING-Konto dasselbe Ziel bekommt.

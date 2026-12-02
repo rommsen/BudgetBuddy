@@ -93,6 +93,24 @@ let settingsSecretsServerTests =
             Expect.equal (internalIng.UserId, internalIng.Pin) (Some ingUser, Some ingPin) "intern die echten Werte"
         }
 
+        // Review banking-import-jjwms (T1): im Testlauf fehlt `FINTS_SIDECAR_URL`, die ING ist abgeschaltet.
+        test "Ohne FinTS-Dienst meldet die ING-Sicht den Dienst als nicht eingerichtet" {
+            let probe = SettingsProbe storedSettings
+            let ing = Expect.wantSome (readSettingsForClient probe.Get |> run).Ing "ING-Sicht"
+            Expect.isFalse ing.SidecarConfigured "kein Dienst"
+        }
+
+        // Review banking-import-jjwms (T2): nach der Comdirect-Vorlage unten, je Feld einzeln.
+        test "Die ING-Sicht meldet Kennung und PIN einzeln als nicht gesetzt" {
+            let flags (settings: IngSettings) =
+                let view = Server.Ing.IngSettings.toIngSettingsView false settings
+                view.HasUser, view.HasPin
+            let both = { UserId = Some "kennung"; Pin = Some "pin-12345"; Accounts = []; LoginBlock = None }
+            Expect.equal (flags both) (true, true) "beide gesetzt"
+            Expect.equal (flags { both with UserId = None }) (false, true) "Kennung fehlt"
+            Expect.equal (flags { both with Pin = None }) (true, false) "PIN fehlt"
+        }
+
         test "Die interne Sicht behält die echten Zugangsdaten für den Comdirect-Import" {
             let probe = SettingsProbe storedSettings
             let settings = loadAppSettingsFrom probe.Get |> run
