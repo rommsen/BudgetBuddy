@@ -53,6 +53,7 @@
     <Compile Include="AutoFetchWorker.fs" />
     <Compile Include="Ledger/QueryHandlers.fs" />
     <Compile Include="Ing/IngSettings.fs" />
+    <Compile Include="Ing/IngImport.fs" />
     <Compile Include="Budgeting/Domain.fs" />
     <Compile Include="Budgeting/Events.fs" />
     <Compile Include="Budgeting/Assignments.fs" />

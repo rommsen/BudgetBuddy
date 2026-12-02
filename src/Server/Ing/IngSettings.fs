@@ -17,7 +17,7 @@ open Server.Ing.FintsSidecarClient
 let userSettingKey = "ing_fints_user"
 /// PIN, verschlüsselt.
 let pinSettingKey = "ing_fints_pin"
-/// Importkonten als JSON-Liste `{ iban, label, ynabAccountId, startDate }`, höchstens zwei.
+/// Importkonten als JSON-Liste `{ iban, label, kind, ynabAccountId, startDate }`, höchstens zwei.
 let importAccountsSettingKey = "ing_import_accounts"
 /// Sperre nach Anmeldeablehnung als JSON `{ kind, codes, rejectedAt }`. Fehlt der Schlüssel, ist nichts gesperrt.
 let loginBlockSettingKey = "ing_login_block"
@@ -37,6 +37,18 @@ let private dayDecoder : Decoder<DateTime> =
         | true, day -> Decode.succeed day
         | _ -> Decode.fail $"kein Kalendertag")
 
+let private accountKindText (kind: IngAccountKind) =
+    match kind with
+    | IngGiro -> "giro"
+    | IngExtra -> "extra"
+
+let private accountKindDecoder : Decoder<IngAccountKind> =
+    Decode.string
+    |> Decode.andThen (function
+        | "giro" -> Decode.succeed IngGiro
+        | "extra" -> Decode.succeed IngExtra
+        | other -> Decode.fail $"unbekannte Kontoart {other}")
+
 let encodeImportAccounts (accounts: IngImportAccount list) : string =
     accounts
     |> List.map (fun account ->
@@ -44,6 +56,7 @@ let encodeImportAccounts (accounts: IngImportAccount list) : string =
         Encode.object [
             "iban", Encode.string account.Iban
             "label", Encode.string account.Label
+            "kind", Encode.string (accountKindText account.Kind)
             "ynabAccountId", Encode.guid ynab
             "startDate", Encode.string (isoDay account.StartDate) ])
     |> Encode.list
@@ -52,8 +65,13 @@ let encodeImportAccounts (accounts: IngImportAccount list) : string =
 let private importAccountsDecoder : Decoder<IngImportAccount list> =
     Decode.list (
         Decode.object (fun get ->
+            let label = get.Required.Field "label" Decode.string
             { Iban = get.Required.Field "iban" Decode.string
-              Label = get.Required.Field "label" Decode.string
+              Label = label
+              // Vor banking-import-pf5n2 gespeichert ohne `kind`: die Art folgt dann aus der Bezeichnung, wie beim Speichern.
+              Kind =
+                get.Optional.Field "kind" accountKindDecoder
+                |> Option.defaultWith (fun () -> Server.Validation.ingAccountKindOf label)
               YnabAccountId = YnabAccountId (get.Required.Field "ynabAccountId" Decode.guid)
               StartDate = get.Required.Field "startDate" dayDecoder }))
 
@@ -154,7 +172,7 @@ let unreadableLoginBlock : IngLoginBlock =
 
 /// Liest die Sperre nach Anmeldeablehnung. Die eine Regel für Sicht und Verbindungstest: ein unlesbarer Wert sperrt
 /// wie eine 9942 (`unreadableLoginBlock`), mit einer Logzeile ohne Inhalt.
-let private readLoginBlockWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngLoginBlock option> =
+let readLoginBlockWith (log: string -> unit) (getSetting: string -> Async<string option>) : Async<IngLoginBlock option> =
     async {
         match! readStored getSetting loginBlockSettingKey loginBlockDecoder with
         | Absent -> return None
@@ -228,7 +246,9 @@ let saveIngCredentialsWith (ports: IngSettingsPorts) (credentials: IngCredential
             | Ok valid ->
                 do! ports.SetSetting userSettingKey valid.UserId true
                 do! ports.SetSetting pinSettingKey valid.Pin true
-                if newCredentials then do! ports.DeleteSetting loginBlockSettingKey
+                if newCredentials then
+                    do! ports.DeleteSetting loginBlockSettingKey
+                    ports.LoginGate.ForgetRejections()
                 return Ok ()
         with ex ->
             return Error (storageFailed ports "save_ing_credentials" ex)
@@ -243,10 +263,46 @@ let sidecarNotConfiguredText = "ING-Abruf auf diesem Server nicht eingerichtet."
 /// Meldung, wenn schon ein Anmeldeversuch für denselben Zugang läuft (`IngLoginGate`).
 let loginBusyText = "Ein Verbindungstest zur ING läuft schon."
 
-/// Ein Anmeldeversuch hinter dem Gate: Sperre prüfen, Zugangsdaten lesen, anrufen, Ergebnis festhalten.
-let private attemptConnection (ports: IngSettingsPorts) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngBankAccount list>> =
+/// Der Zugang, für den Gate und gemerkte Ablehnung gelten: die gespeicherte Kennung, normalisiert.
+let loginAccessWith (getSetting: string -> Async<string option>) : Async<string> =
     async {
-        match! readLoginBlockWith ports.Log ports.GetSetting with
+        let! userId = getSetting userSettingKey
+        return Server.Validation.normalizeIngUserId (userId |> Option.defaultValue "")
+    }
+
+/// Die Sperre, die hinter dem Gate gilt: die gespeicherte (unlesbar heißt Passwort falsch) oder die im Gate gemerkte
+/// Ablehnung, falls das Schreiben der Sperre gescheitert war.
+let loginBlockBehindGateWith (ports: IngSettingsPorts) (access: string) : Async<IngLoginBlock option> =
+    async {
+        let! stored = readLoginBlockWith ports.Log ports.GetSetting
+        return effectiveLoginBlock stored (ports.LoginGate.RememberedRejection access)
+    }
+
+/// Hält eine Ablehnung fest: im Gate (immer) und in den Einstellungen. Scheitert das Schreiben, steht eine Logzeile
+/// ohne Inhalt da, und das Gate verhindert den nächsten Versuch mit denselben Zugangsdaten trotzdem.
+let recordLoginRejectionWith (ports: IngSettingsPorts) (access: string) (endpoint: string) (codes: string list) : Async<IngLoginBlock> =
+    async {
+        let block = { Kind = classifyLoginRejection codes; Codes = codes; RejectedAt = ports.Now () }
+        ports.Log $"ING: Anmeldung abgelehnt bei {endpoint}, Codes {joinCodes codes}"
+        ports.LoginGate.RememberRejection(access, block)
+        try
+            do! ports.SetSetting loginBlockSettingKey (encodeLoginBlock block) false
+        with ex ->
+            ports.Log $"ING: Sperre nach Anmeldeablehnung nicht gespeichert ({ex.GetType().Name})"
+        return block
+    }
+
+/// Hebt die Sperre auf, gespeichert und im Gate gemerkt.
+let liftLoginBlockWith (ports: IngSettingsPorts) (access: string) : Async<unit> =
+    async {
+        do! ports.DeleteSetting loginBlockSettingKey
+        ports.LoginGate.ForgetRejection access
+    }
+
+/// Ein Anmeldeversuch hinter dem Gate: Sperre prüfen, Zugangsdaten lesen, anrufen, Ergebnis festhalten.
+let private attemptConnection (ports: IngSettingsPorts) (access: string) (endpoint: SidecarEndpoint) : Async<SettingsResult<IngBankAccount list>> =
+    async {
+        match! loginBlockBehindGateWith ports access with
         | Some ({ Kind = IngWrongPassword } as block) -> return Error (SettingsError.IngLoginRejected block)
         | _ ->
             let! userId = ports.GetSetting userSettingKey
@@ -256,17 +312,12 @@ let private attemptConnection (ports: IngSettingsPorts) (endpoint: SidecarEndpoi
             | Some user, Some secret ->
                 match! fetchAccountsWith endpoint user secret with
                 | Ok accounts ->
-                    do! ports.DeleteSetting loginBlockSettingKey
+                    do! liftLoginBlockWith ports access
                     do! ports.SetSetting knownAccountsSettingKey (encodeKnownAccounts accounts) false
                     return Ok accounts
                 | Error (LoginRejectedAtDialog codes) ->
-                    let block = { Kind = classifyLoginRejection codes; Codes = codes; RejectedAt = ports.Now () }
-                    ports.Log $"ING: Anmeldung abgelehnt bei /v1/accounts, Codes {joinCodes codes}"
                     // Die Ablehnung geht an die Seite, auch wenn die Sperre nicht gespeichert werden kann.
-                    try
-                        do! ports.SetSetting loginBlockSettingKey (encodeLoginBlock block) false
-                    with ex ->
-                        ports.Log $"ING: Sperre nach Anmeldeablehnung nicht gespeichert ({ex.GetType().Name})"
+                    let! block = recordLoginRejectionWith ports access "/v1/accounts" codes
                     return Error (SettingsError.IngLoginRejected block)
                 | Error error ->
                     sidecarErrorLogLine "/v1/accounts" error |> Option.iter ports.Log
@@ -277,7 +328,7 @@ let private attemptConnection (ports: IngSettingsPorts) (endpoint: SidecarEndpoi
 /// Verbindungstest ING (ADR 0102 Punkt 6): ein Aufruf von `/v1/accounts`, also ein Anmeldeversuch.
 /// - Ohne Dienst kein Aufruf.
 /// - Läuft für denselben Zugang schon ein Versuch, kein Aufruf (`IngLoginGate`).
-/// - Eine 9942-Sperre verhindert den Aufruf, bis neue Zugangsdaten gespeichert sind.
+/// - Eine 9942-Sperre verhindert den Aufruf, bis neue Zugangsdaten gespeichert sind, auch eine nur im Gate gemerkte.
 /// - Erfolg hebt jede Sperre auf und merkt sich die Kontenliste; eine Ablehnung setzt die Sperre.
 let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBankAccount list>> =
     async {
@@ -285,9 +336,8 @@ let testIngConnectionWith (ports: IngSettingsPorts) : Async<SettingsResult<IngBa
         | None -> return Error (IngConnectionFailed sidecarNotConfiguredText)
         | Some endpoint ->
             try
-                let! userId = ports.GetSetting userSettingKey
-                let access = Server.Validation.normalizeIngUserId (userId |> Option.defaultValue "")
-                return! ports.LoginGate.TryRun(access, Error (IngConnectionFailed loginBusyText), attemptConnection ports endpoint)
+                let! access = loginAccessWith ports.GetSetting
+                return! ports.LoginGate.TryRun(access, Error (IngConnectionFailed loginBusyText), attemptConnection ports access endpoint)
             with ex ->
                 return Error (storageFailed ports "test_ing_connection" ex)
     }

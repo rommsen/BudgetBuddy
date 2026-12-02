@@ -139,13 +139,14 @@ let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Re
 let judgeAccounts (status: int) (body: string) : Result<IngBankAccount list, SidecarError> =
     judgeAnswer status body accountsPayload
 
-/// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Text (UTF-8 aus Base64).
-let judgeStatements (status: int) (body: string) : Result<string list, SidecarError> =
+/// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Bytes aus Base64, unverändert. Die
+/// Kodierung steht in der XML-Deklaration, `Camt052.readParts` liest sie dort.
+let judgeStatements (status: int) (body: string) : Result<byte[] list, SidecarError> =
     match judgeAnswer status body statementsPayload with
     | Error error -> Error error
     | Ok (false, _) -> Error IngAccountNotFound
     | Ok (true, documents) ->
-        try Ok (documents |> List.map (fun d -> Encoding.UTF8.GetString(Convert.FromBase64String d)))
+        try Ok (documents |> List.map Convert.FromBase64String)
         with :? FormatException -> Error (unreadable status)
 
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
@@ -214,7 +215,7 @@ let fetchStatementsWith
     (iban: string)
     (fromDay: DateTime)
     (toDay: DateTime)
-    : Async<Result<string list, SidecarError>> =
+    : Async<Result<byte[] list, SidecarError>> =
     let body =
         Encode.object [
             "userId", Encode.string (Server.Validation.normalizeIngUserId userId)
@@ -272,10 +273,31 @@ let sidecarErrorLogLine (endpoint: string) (error: SidecarError) : string option
 /// Versuch, kommt sofort `busy` zurück, ohne Aufruf und ohne Warten.
 ///
 /// Die eine Stelle für alle Wege, die die ING anrufen: der Verbindungstest (`IngSettings.testIngConnectionWith`) und
-/// der Abruf (banking-import-pf5n2) nutzen dasselbe Gate, im Server `liveLoginGate`. Prüfung der Sperre und Aufruf
-/// gehören beide in `work`, damit ein zweiter Versuch die Sperre aus dem ersten schon sieht.
+/// der Abruf (`IngImport.runIngFetchWith`) nutzen dasselbe Gate, im Server `liveLoginGate`. Prüfung der Sperre und
+/// Aufruf gehören beide in `work`, damit ein zweiter Versuch die Sperre aus dem ersten schon sieht.
+///
+/// Dazu merkt sich das Gate jede Ablehnung im Speicher (Roman, 2026-12-02): scheitert das Schreiben der Sperre in die
+/// Einstellungen, ruft der nächste Versuch die ING trotzdem nicht mit demselben Passwort an. Die Erinnerung gilt
+/// bis „Zugangsdaten speichern“ mit neuen Daten (`ForgetRejections`) oder bis ein Weg die Sperre aufhebt, der das
+/// auch bei einer gespeicherten Sperre darf (`ForgetRejection`).
 type IngLoginGate() =
     let gates = Collections.Concurrent.ConcurrentDictionary<string, Threading.SemaphoreSlim>(StringComparer.Ordinal)
+    let rejections = Collections.Concurrent.ConcurrentDictionary<string, IngLoginBlock>(StringComparer.Ordinal)
+
+    /// Merkt sich die Ablehnung für `access`, unabhängig davon, ob die Sperre gespeichert werden konnte.
+    member _.RememberRejection(access: string, block: IngLoginBlock) : unit = rejections[access] <- block
+
+    /// Die gemerkte Ablehnung für `access`, falls es eine gibt.
+    member _.RememberedRejection(access: string) : IngLoginBlock option =
+        match rejections.TryGetValue access with
+        | true, block -> Some block
+        | _ -> None
+
+    /// Vergisst die Ablehnung für `access` (gelungener Verbindungstest, „Abrufen“ von Hand nach einer Ablehnung ohne 9942).
+    member _.ForgetRejection(access: string) : unit = rejections.TryRemove access |> ignore
+
+    /// Vergisst alle Ablehnungen: neue Zugangsdaten sind gespeichert.
+    member _.ForgetRejections() : unit = rejections.Clear()
 
     /// Führt `work` aus, wenn für `access` gerade kein anderer Versuch läuft, sonst `busy`.
     member _.TryRun(access: string, busy: 'T, work: Async<'T>) : Async<'T> =
@@ -286,6 +308,15 @@ type IngLoginGate() =
                 try return! work
                 finally gate.Release() |> ignore
         }
+
+/// Die Sperre, die gilt: die gespeicherte oder die im Gate gemerkte. Passwort falsch geht vor, sonst die gespeicherte.
+let effectiveLoginBlock (stored: IngLoginBlock option) (remembered: IngLoginBlock option) : IngLoginBlock option =
+    match stored, remembered with
+    | Some ({ Kind = IngWrongPassword } as block), _
+    | _, Some ({ Kind = IngWrongPassword } as block) -> Some block
+    | Some block, _
+    | None, Some block -> Some block
+    | None, None -> None
 
 /// Das Gate des laufenden Servers, eines je Prozess.
 let liveLoginGate = IngLoginGate()

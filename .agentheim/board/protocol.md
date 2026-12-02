@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 12:10 -- Task verified and completed: banking-import-pf5n2 - "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung"
+
+**Type:** Work / Task completion
+**Task:** banking-import-pf5n2 - "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung"
+**Summary:** ING-Abruf mit Buchen je Konto (runIngFetchWith), Stichtag, Fenster, Sperre auch im Speicher; Anschluss an Abrufen mit banking-import-t7adz
+**Duration:** 2h10m
+**Verification:** PASS (iteration 3)
+**Files changed:** 12
+**Tests added:** 26
+**ADRs written:** none
+
+---
+
+## 2026-12-02 12:04 -- Verification failed: banking-import-pf5n2 - ING-Abruf mit Buchen je Konto
+
+**Type:** Work / Verification failure
+**Task:** banking-import-pf5n2 - ING-Abruf mit Buchen je Konto
+**Iteration:** 2 of 3
+**Reasons:** sieben README-Stellen beschreiben den noch nicht angeschlossenen ING-Abruf als heutiges Verhalten ohne banking-import-t7adz (Regel CLAUDE.md README-Deltas)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-02 12:03 -- Review-Lauf: infrastructure-kdrft
 
 **Type:** Review / Review-Lauf
