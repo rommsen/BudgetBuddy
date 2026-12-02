@@ -1,7 +1,7 @@
 ---
 id: banking-import-pg8ba
 title: "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
-status: doing
+status: done
 type: feature
 context: banking-import
 created: 2026-11-22
@@ -9,7 +9,7 @@ completed:
 depends_on: []
 blocks: [banking-import-pf5n2]
 tags: [fints, ing, camt, money, server, tests]
-related_adrs: [0102, 0058, 0071]
+related_adrs: [0102, 0058, 0071, 0105]
 related_research: [ing-fints-anbindung-2026-11-06]
 prior_art: [banking-import-y7m4r]
 ---
@@ -59,3 +59,34 @@ den Schlüssel fest.
 - Keine echten Daten: das Repo ist öffentlich. Kein Dokument aus dem Spike ins Repo kopieren, auch nicht anonymisiert.
 - Unabhängig von allen anderen Teilen, kann sofort parallel laufen.
 - MT940 bleibt der Rückweg (ADR 0102 Punkt 3), wird hier nicht gebaut.
+
+## Outcome
+
+Erledigt. CAMT-Leser und Importschlüssel ING in reinem F#, `./verify.sh` mit `VERIFY: PASS` (dotnet 5778, node 361).
+
+- `src/Server/Ing/Camt052.fs`: `readBytes`, `readString`, `readParts` (Teile eines Abrufs in Reihenfolge), `CamtEntry`,
+  `CamtReadError` mit `describeError` (feste Sätze ohne Inhalt oder IBAN). XML ohne DTD und ohne Resolver. Status auch
+  als `Sts/Cd` lesbar, Datum aus `Dt` oder `DtTm`.
+- `src/Server/Ing/IngImportKey.fs`: `normalizeText`, `canonicalLine`, `keyEntries` (laufende Nummer je gleicher Zeile),
+  `keyOfNumberedLine`, `toBankTransaction`, `bankTransactionsOf`. Beide Dateien in `Server.fsproj` direkt nach
+  `ComdirectClient.fs`.
+- Tests in `src/Tests/IngCamt052Tests.fs` (22 Fälle, darunter eine FsCheck-Property), synthetische Dokumente unter
+  `src/Tests/Fixtures/camt052/` (Test-IBANs, erfundene Namen). Die Literale des Regressionstests sind unabhängig per
+  `shasum -a 256` nachgerechnet. Gegenprobe: Normalisierung abgeschaltet macht zwei Tests rot, Nummer fest auf 1 drei.
+
+Entscheidungen beim Bau:
+- NFC über eine eigene Tabelle statt `String.Normalize`, weil Container und Testlauf ohne ICU laufen und `Normalize`
+  dort nichts tut. Siehe ADR `0105-ing-importschluessel-nfc-ohne-icu.md` (vorläufige Nummer).
+- Feldtrenner `|`, in Texten `\` und `|` maskiert, damit Feldgrenzen eindeutig bleiben. Nummer mit `|` angehängt.
+- Geschäftsvorfallcode als `Domn/Cd`, `Fmly/Cd`, `SubFmlyCd`, `Prtry/Cd`, mit `/` verbunden, fehlende Teile leer.
+- `Ustrd` ohne Trenner aneinandergehängt (wörtlich „aneinandergehängt“), Gegenseite nach Richtung (`Dbtr` bzw. `Cdtr`),
+  nur die erste `TxDtls`. Betrag mit Bruchteil eines Cents ist ein Fehler. `RawData` bleibt leer.
+
+Abweichung von AC 6: ADR 0102 Punkt 4 und die Task sagen „ab `:r10` kürzt `replacementImportId`“. Gerechnet passt `:r10`
+(4 Zeichen) mit 32 Zeichen Schlüssel noch in 36. Der Test hält das tatsächliche Verhalten fest: `:r1` bis `:r99`
+ungekürzt, ab `:r100` gekürzt. Am Produktionscode nichts geändert. ADR 0102 Punkt 4 sollte beim nächsten Nachtrag
+korrigiert werden.
+
+README-Delta geprüft mit `npm run check:readme-delta -- --bc banking-import` (Exit 0, „Ganz nachlesen: keine Einträge“).
+
+Nachtrag Conductor: Der Verifier hat die Abweichung zu AC 6 bestätigt (der Wortlaut „ab `:r10`“ war falsch gerechnet, der Code ist richtig). ADR 0102 trägt dazu einen Nachtrag vom 2026-12-02, ebenso zur NFC-Tabelle (ADR 0105).

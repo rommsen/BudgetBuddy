@@ -1,6 +1,7 @@
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **ADR 0105**: NFC im ING-Importschlüssel über eine feste Tabelle (lateinische Buchstaben mit einem diakritischen Zeichen), weil Server-Container und Testlauf ohne ICU laufen und String.Normalize dort nichts tut. Teil der Zeile v1, Erweiterung nur mit v2.
 <!-- adr-local:end -->
 
 ## Research touching this BC
