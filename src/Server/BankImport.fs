@@ -768,6 +768,10 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
         | Error err, _ -> return Error err
         | Ok (), None -> return Error (sessionNotFound sessionId)
         | Ok (), Some waiting ->
+            // Vor `CompleteAuth` (Aktivierung der Push-TAN, Token-Tausch): wer nach verlorener TAN-Antwort nachliest,
+            // sieht so den laufenden Abruf. `AwaitingTan` heißt dann, die Bestätigung hat den Abruf nicht begonnen
+            // (banking-import-q7vd2). Ein Abbruch in diesem Fenster wird unten über `SessionNotFound` eingetragen.
+            ports.Sessions.SetStatus FetchingTransactions
             let! result = async {
                 match! ports.Sources.Bank.CompleteAuth () with
                 | Error error ->
@@ -775,7 +779,6 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
                     return! finishRun ports sessionId (BankRan (emptyFetchCounts, Some message)) (Some (SyncError.ComdirectAuthFailed message))
                 | Ok () when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
                 | Ok () ->
-                    ports.Sessions.SetStatus FetchingTransactions
                     let! settings = ports.LoadSettings ()
                     let! fetched = fetchIntoSession ports settings sessionId
                     match comdirectLegOf fetched with
@@ -785,8 +788,8 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
             }
             match result with
             | Error (SyncError.SessionNotFound _) ->
-                // `cancelSync` während der Bestätigung: der Eintrag endet mit den Banken von vor der TAN (`cancelRunWith`
-                // schreibt dasselbe, wenn er die Sitzung noch bei der TAN sah).
+                // `cancelSync` während der Bestätigung: der Eintrag endet mit den Banken von vor der TAN. `cancelRunWith`
+                // schreibt ihn hier nicht, die Sitzung steht schon vor `CompleteAuth` nicht mehr bei `AwaitingTan`.
                 do! ports.Sessions.RecordChanged (cancelledSession ports waiting waiting.Banks)
                 return result
             | _ -> return result

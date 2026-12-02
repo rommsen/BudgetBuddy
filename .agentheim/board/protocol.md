@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 23:02 -- Task verified and completed: banking-import-q7vd2 - "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
+
+**Type:** Work / Task completion
+**Task:** banking-import-q7vd2 - "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
+**Summary:** confirmTan setzt die Sitzung vor dem Abschluss der Anmeldung auf FetchingTransactions, ein Abbruch in diesem Fenster ergibt genau einen Eintrag
+**Duration:** 24m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 4
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 22:38 -- Batch started: [banking-import-n4z2a, banking-import-q7vd2, ledger-t4rk8]
 
 **Type:** Work / Batch start

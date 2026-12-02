@@ -225,6 +225,44 @@ let stateTests =
             let finished, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some booked)) ]
             Expect.equal (sheetScreen finished) (DoneScreen (booked.Counts, [])) "oder das Ergebnis"
 
+        // banking-import-q7vd2: der Server setzt `FetchingTransactions` vor dem Abschluss der Anmeldung. Liest das
+        // Sheet nach verlorener TAN-Antwort einen laufenden Zustand, liest es bis zum Ende des Laufs weiter.
+        testCase "verlorene Antwort der TAN-Bestätigung: läuft der Abruf, wird bis zum Ergebnis weitergelesen" <| fun () ->
+            let calls = newCalls ()
+            let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan ]
+            let lost, _ = steps calls tan [ TanConfirmInterrupted "Http error (0)" ]
+            let fetching, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some { booked with Status = FetchingTransactions })) ]
+            Expect.equal (sheetScreen fetching) RunningScreen "Rufe ab… beim Abruf"
+            let readsBefore = calls.Reads
+            let importing =
+                match fetching.Phase with
+                | FetchRecovering recovery ->
+                    let read, _ = steps calls fetching [ InterruptedStartReadDue recovery.ReadsLeft ]
+                    let answered, _ = steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok (Some { booked with Status = ImportingToYnab })) ]
+                    answered
+                | other -> failtestf "Nachlesen erwartet: %A" other
+            Expect.equal (calls.Reads - readsBefore) 1 "nach der Pause gelesen"
+            Expect.equal (sheetScreen importing) RunningScreen "Rufe ab… beim Buchen"
+            let model, ext =
+                match importing.Phase with
+                | FetchRecovering recovery ->
+                    let read, _ = steps calls importing [ InterruptedStartReadDue recovery.ReadsLeft ]
+                    steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok (Some booked)) ]
+                | other -> failtestf "Nachlesen erwartet: %A" other
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis mit den Zahlen"
+            Expect.equal ext (FetchFinished None) "nachladen"
+            Expect.equal calls.Confirms 1 "eine Bestätigung"
+            Expect.equal calls.Starts 1 "kein neuer Start"
+
+        testCase "verlorene Antwort der TAN-Bestätigung: ohne Sitzung meldet das Sheet den Abbruch" <| fun () ->
+            let calls = newCalls ()
+            let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan ]
+            let lost, _ = steps calls tan [ TanConfirmInterrupted "Http error (0)" ]
+            let model, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok None) ]
+            Expect.equal (sheetScreen model) (ErrorScreen (interruptedStartMessage "Http error (0)")) "Abbruch"
+            Expect.equal calls.Confirms 1 "keine zweite Bestätigung"
+            Expect.equal calls.Starts 1 "kein neuer Start"
+
         testCase "Abbrechen schließt das Sheet und bricht die Sitzung ab" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)) ]

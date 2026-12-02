@@ -1,7 +1,7 @@
 ---
 id: banking-import-q7vd2
 title: "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-10-31
@@ -91,3 +91,21 @@ danach. Liest der Client in diesem Fenster nach, sieht er `AwaitingTan`, hält d
   Zwischenstand „Server ruft noch ab“ dort aufzunehmen ist optional (Kann-Sammlung), Kriterium 5 deckt den Weg.
 - Seit banking-import-t7adz (ADR 0103) läuft die ING vor der TAN; `confirmTanWith` ruft nur Comdirect ab und endet
   über `finishRun`. Daran ändert diese Task nichts.
+
+## Outcome
+
+`confirmTanWith` (`src/Server/BankImport.fs`) setzt die Sitzung direkt nach der gelungenen Prüfung `ValidateAwaitingTan`, innerhalb des Gates und vor `Bank.CompleteAuth`, auf `FetchingTransactions`. Liest der Client nach verlorener TAN-Antwort nach, sieht er im Fenster der Anmeldung den laufenden Abruf statt `AwaitingTan` und liest bis zum Ende weiter. Der Client ist unverändert. Keine Änderung an `src/Shared/`, keine Fixtures betroffen. `./verify.sh`: VERIFY: PASS (dotnet 5981 grün, 17 opt-in übersprungen; node 384 grün). Vor dem Gate liefen keine Dev-Server, `dev:restart --stop` war nicht nötig.
+
+**Tests**
+- Kriterium 1 (kaputt, Regressionstest mit Bug-Kommentar): `BankImportTests` „während CompleteAuth steht die Sitzung schon bei FetchingTransactions“ hält über `probe.DuringConfirm` den Status fest. Vor dem Fix rot (`actual: AwaitingTan`), danach grün.
+- Kriterium 2: „falscher Sitzungszustand: nichts geht zur Bank“ prüft zusätzlich, dass `CompleteAuth` nicht gerufen wird und der Status `FetchingTransactions` bleibt.
+- Kriterium 3: „gescheiterte TAN: Fehler, kein Abruf“ prüft zusätzlich den Endstatus `Failed`.
+- Kriterium 4: `FetchRunTests` „Abbrechen während der Abschluss der Anmeldung läuft: genau ein Eintrag …“. `ComdirectFake` hat dafür den Haken `DuringCompleteAuth`, darin läuft `cancelSync` über `cancelRunWith`. Ergebnis `SessionNotFound`, kein Abruf, genau ein beendeter Eintrag dieser Sitzung mit `Failed` „Abruf abgebrochen.“ und den Banken von vor der TAN. Mit dem alten Code ebenfalls rot (zwei Einträge, `cancelRunWith` sah noch `AwaitingTan`); Gegenprobe lokal mit zurückgedrehtem Fix ausgeführt und wiederhergestellt.
+- Kriterium 5: `FetchSheetTests` „verlorene Antwort der TAN-Bestätigung: läuft der Abruf, wird bis zum Ergebnis weitergelesen“ (FetchingTransactions, nach `InterruptedStartReadDue` ImportingToYnab, dann Completed; `RunningScreen` bis dahin, danach `DoneScreen` mit den Zahlen, `FetchFinished None`, `confirmTan` genau einmal, kein neuer Start).
+- Kriterium 6: „verlorene Antwort der TAN-Bestätigung: ohne Sitzung meldet das Sheet den Abbruch“ (`ErrorScreen (interruptedStartMessage …)`, kein weiteres `confirmTan`, kein `startSync`).
+- Kriterium 5 und 6 waren mit dem bestehenden Client schon grün, wie die Task erwartet (kein neuer Client-Code).
+- Kriterium 8: alle neuen Fälle stehen in bestehenden Listen (`confirmTanTests`, `cancelTests` unter `testSequencedGroup TestGroups.InMemoryDb`; die Sheet-Liste nutzt keine DB).
+
+**README (Kriterium 10)**: README_DELTA ersetzt **Invariante verlorene Antwort** (neuer Satz zu `FetchingTransactions` vor `CompleteAuth`) und **Invariante Sitzungsende** (geprüft und nachgezogen: während `confirmTan` die Anmeldung abschließt, schreibt der Lauf den Eintrag, `cancelSync` nur bei wartender TAN). `npm run check:readme-delta -- --bc banking-import`: Exit 0, „Ganz nachlesen: keine Einträge“. **Invariante Abbruch** verweist nur auf **Invariante Sitzungsende**: passt.
+
+Kann-Sammlung banking-import: `confirmTan` wartet am Gate, solange ein automatischer Lauf es hält; in dieser Zeit steht die Sitzung weiter bei `AwaitingTan`, eine dann verlorene Antwort zeigt die TAN wieder (aus den Notes der Task, selten, Buchungen bleiben richtig).
