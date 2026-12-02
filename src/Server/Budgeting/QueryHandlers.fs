@@ -366,6 +366,9 @@ let private ynabFailed (observed: Result<CommandHandlers.MonthSyncObservation, Y
     | Error (YnabError.Unauthorized _ | YnabError.BudgetNotFound _ | YnabError.AccountNotFound _) -> true
     | Error (YnabError.CategoryNotFound _ | YnabError.RateLimitExceeded _ | YnabError.NetworkError _) -> true
     | Error (YnabError.InvalidResponse _) -> true
+    // Ablehnungen beim Schreiben einer Buchung hat YNAB beantwortet. Beim Lesen eines Monats kommen sie nicht vor,
+    // fehlten die Fälle aber, würfe das Nachziehen (FS0025 als Fehler, banking-import-qtta4).
+    | Error (YnabError.ImportIdAlreadyInYnab | YnabError.ReplacementRejectedByYnab _) -> true
 
 /// Das Nachziehen eines Monats nach dem sofortigen Lesen (budgeting-ffjk9, ADR 0101 Punkt 6), ohne Timer. Es liest
 /// nicht nur, es schreibt: Ist der Stand fällig (ohne Stand, veraltet oder älter als 60 s), wird der Monat unter

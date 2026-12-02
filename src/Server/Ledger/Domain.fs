@@ -1055,12 +1055,11 @@ let recordImportPush
     (resolveCategoryName: YnabCategoryId -> string option)
     (input: ImportPushInput)
     : LedgerEvent list =
-    let (FromComdirect reference) = input.Origin
-    let creation = {
-        EntryId = input.EntryId
-        OccurredAt = input.PushedAt
-        Actor = importActorOf input.Origin
-        Body =
+    // Das Entstehungs-Ereignis je Herkunft. Ein explizites `match`: eine neue Herkunft (die ING mit ledger-jebte)
+    // bricht hier den Build (FS0025 ist im Server ein Fehler), statt zur Laufzeit zu werfen.
+    let creationBody =
+        match input.Origin with
+        | FromComdirect reference ->
             EntryImportedFromComdirect {
                 AccountId = input.AccountId
                 ImportId = input.ImportId
@@ -1076,6 +1075,11 @@ let recordImportPush
                 FlagColor = input.LenaFlagColor
                 FlagName = input.LenaFlagColor |> Option.map (fun _ -> lenaFlagName)
             }
+    let creation = {
+        EntryId = input.EntryId
+        OccurredAt = input.PushedAt
+        Actor = importActorOf input.Origin
+        Body = creationBody
     }
 
     let categoryRefOf (step: ReviewStep) : CategoryRef option =
