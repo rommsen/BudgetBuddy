@@ -102,6 +102,8 @@ let camtReaderTests =
             Expect.equal debit.RawData "" "keine Rohdaten, keine Kontodaten im Log"
             let withoutParty = readFixture "fehlende-elemente.xml" |> bankTransactionsOf |> List.exactlyOne
             Expect.equal withoutParty.Payee None "ohne Gegenseite kein Payee"
+            let messyName = bankTransactionsOf [ { sampleEntry with CounterpartyName = "  Kiosk  Übermut " } ] |> List.exactlyOne
+            Expect.equal messyName.Payee (Some "Kiosk Übermut") "Payee mit einfachem Leerzeichen, außen getrimmt"
 
         testCase "Ein Abruf in zwei Teilen ergibt dasselbe wie derselbe Abruf in einem Teil" <| fun () ->
             let parts =
@@ -127,11 +129,46 @@ let camtReaderTests =
             let xml = document """<Ntry><Amt Ccy="EUR">1.00</Amt><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt></Ntry>"""
             let message = readError xml
             Expect.equal message "Eine Buchung im Kontoauszug der ING hat keine Richtung (CdtDbtInd)." "Satz"
-            Expect.isFalse (message.Contains "DE89") "keine IBAN im Satz"
 
         testCase "Ein Betrag mit Bruchteil eines Cents ist ein Fehler mit festem Satz" <| fun () ->
             let xml = document """<Ntry><Amt Ccy="EUR">1.005</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt></Ntry>"""
             Expect.equal (readError xml) "Eine Buchung im Kontoauszug der ING hat keinen lesbaren Betrag." "Satz"
+
+        // Spätere camt-Versionen schreiben den Status als `Sts/Cd` und den Buchungstag mitunter als `DtTm`.
+        testCase "Status als Sts/Cd und Buchungstag als DtTm werden gelesen" <| fun () ->
+            let xml = document """<Ntry><Amt Ccy="EUR">1.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><DtTm>2026-11-30T10:15:00</DtTm></BookgDt></Ntry>"""
+            match readString xml with
+            | Ok [ entry ] -> Expect.equal entry.BookingDate (DateOnly(2026, 11, 30)) "Buchungstag aus DtTm"
+            | Ok other -> failtestf "ein Eintrag erwartet, %d gelesen" other.Length
+            | Error e -> failtest (describeError e)
+
+        testCase "Ein Betrag ohne Währung ist ein Fehler mit festem Satz" <| fun () ->
+            let xml = document """<Ntry><Amt>1.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt></Ntry>"""
+            Expect.equal (readError xml) "Eine Buchung im Kontoauszug der ING hat keine Währung (Ccy)." "Satz"
+
+        // Ohne Grenze warf `amount * 100m` bzw. die Wandlung nach `int64` eine Ausnahme aus dem reinen Leser.
+        testCase "Ein Betrag, dessen Cent nicht in int64 passen, ist ein Fehler mit festem Satz" <| fun () ->
+            for amount in [ "92233720368547758.08"; "79228162514264337593543950335" ] do
+                let xml = document ("<Ntry><Amt Ccy=\"EUR\">" + amount + "</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt></Ntry>")
+                Expect.equal (readError xml) "Eine Buchung im Kontoauszug der ING hat keinen lesbaren Betrag." amount
+
+        testCase "Der größte Betrag, dessen Cent in int64 passen, wird gelesen" <| fun () ->
+            let xml = document """<Ntry><Amt Ccy="EUR">92233720368547758.07</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt></Ntry>"""
+            match readString xml with
+            | Ok [ entry ] -> Expect.equal entry.AmountCents Int64.MaxValue "Cent"
+            | Ok other -> failtestf "ein Eintrag erwartet, %d gelesen" other.Length
+            | Error e -> failtest (describeError e)
+
+        // Nur die erste Transaktion zu lesen ergäbe einen Schlüssel aus unvollständigem Inhalt.
+        testCase "Ein Eintrag mit mehr als einer Transaktion ist ein Fehler mit festem Satz" <| fun () ->
+            let tx (name: string) = "<TxDtls><RltdPties><Cdtr><Nm>" + name + "</Nm></Cdtr></RltdPties></TxDtls>"
+            let head = """<Amt Ccy="EUR">7.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-11-30</Dt></BookgDt>"""
+            let twoTx = document ("<Ntry>" + head + "<NtryDtls>" + tx "Kiosk Übermut" + tx "Bäckerei Größe" + "</NtryDtls></Ntry>")
+            let twoDetails =
+                document ("<Ntry>" + head + "<NtryDtls>" + tx "Kiosk Übermut" + "</NtryDtls><NtryDtls>" + tx "Bäckerei Größe" + "</NtryDtls></Ntry>")
+            let expected = "Eine Buchung im Kontoauszug der ING enthält mehr als eine Transaktion (Sammelbuchung)."
+            Expect.equal (readError twoTx) expected "zwei TxDtls"
+            Expect.equal (readError twoDetails) expected "zwei NtryDtls"
 
         testCase "Ein Eintrag ohne Buchungstag ist ein Fehler mit festem Satz" <| fun () ->
             let xml = document """<Ntry><Amt Ccy="EUR">1.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts></Ntry>"""
@@ -159,10 +196,11 @@ let importKeyTests =
         // Regressionstest mit festen Werten (ADR 0102 Punkt 4). Schlägt er fehl, hat sich kanonische
         // Zeile, Normalisierung, Nummerierung oder Hash geändert: Das bringt schon gebuchte Umsätze
         // doppelt nach YNAB. Nicht die Literale anpassen, sondern eine neue Version (`v2`) mit eigenem
-        // ADR einführen.
+        // ADR einführen. Das gilt für jedes Literal hier. Die Schlüssel sind unabhängig vom
+        // Produktionscode gerechnet: `printf '%s' '<Zeile>|<Nummer>' | shasum -a 256`, erste 28 Zeichen.
         testCase "Kanonische Zeile, Nummer und Schlüssel bleiben fest" <| fun () ->
-            let keyed = keyEntries (readFixture "ein-teil.xml")
-            let actual = keyed |> List.take 3 |> List.map (fun k -> k.Line, k.Number, k.Key)
+            let keyed = keyEntries (readFixture "ein-teil.xml" @ readFixture "fehlende-elemente.xml")
+            let actual = keyed |> List.map (fun k -> k.Line, k.Number, k.Key)
             Expect.equal actual [
                 "v1|DE89370400440532013000|2026-11-27|2026-11-28|123456|EUR|PMNT/RCDT/ESCT/NTRF+166|Muster & Söhne GmbH|DE02120300000000202051|Gehalt November, Prämie inkl. Zuschlag 50%",
                 1,
@@ -173,8 +211,18 @@ let importKeyTests =
                 "v1|DE89370400440532013000|2026-11-29|2026-11-29|-350|EUR|///NMSC+005|Kiosk Übermut||Kartenzahlung Zeitung",
                 2,
                 "ING:627602b6f9fde94c00108229a75c"
+                // Trenner im Namen maskiert, doppelter Leerraum im Verwendungszweck zusammengezogen.
+                "v1|DE89370400440532013000|2026-11-28|2026-11-28|-4711|EUR|PMNT/ICDT/ESDD/NDDT+105|Bäckerei Größe \\| Café|DE02100100100006820101|Brötchen <2x> & Kaffee \"groß\"",
+                1,
+                "ING:04983a1adc4f5e53637cc323a876"
+                // Ohne Valuta und ohne Details: leere Felder an ihrem Platz.
+                "v1|DE89370400440532013000|2026-11-30||-2000|EUR|///|||",
+                1,
+                "ING:da1ce15b9fac94c86bfd45ffbba6"
             ] "feste Werte"
 
+        // Feste Zeile wie im Regressionstest oben: Nicht das Literal anpassen, sondern eine neue Version
+        // (`v2`) mit eigenem ADR einführen.
         testCase "Maskiert den Trenner in Texten, damit Feldgrenzen eindeutig bleiben" <| fun () ->
             let line = canonicalLine { sampleEntry with CounterpartyName = "A|B\\C" }
             Expect.equal line "v1|DE89370400440532013000|2026-11-29|2026-11-29|-350|EUR|///NMSC+005|A\\|B\\\\C||Kartenzahlung Zeitung" "maskiert"
@@ -227,6 +275,29 @@ let importKeyTests =
                     CounterpartyName = toNfd "  Bäckerei \t Größe\n"
                     RemittanceInfo = toNfd "Brötchen  für   Café " }
             Expect.equal (keysOf [ messy ]) (keysOf [ plain ]) "gleicher Schlüssel"
+
+        // Die Kompositionstabelle ist Teil von `v1` (ADR 0105): 161 Paare, je diakritischem Zeichen eine
+        // Stichprobe. Die erwarteten Zeichen sind aus der Unicode-Komposition (NFC) gerechnet, nicht aus der
+        // Tabelle übernommen. Nicht anpassen, sondern `v2` mit eigenem ADR einführen.
+        testCase "Die Kompositionstabelle v1 hat 161 Paare und setzt je diakritischem Zeichen richtig zusammen" <| fun () ->
+            Expect.equal compositions.Count 161 "Größe der Tabelle"
+            let samples = [
+                "è", "è"
+                "Ź", "Ź"
+                "ŵ", "ŵ"
+                "ũ", "ũ"
+                "Ō", "Ō"
+                "ğ", "ğ"
+                "İ", "İ"
+                "Ÿ", "Ÿ"
+                "ů", "ů"
+                "Ő", "Ő"
+                "ď", "ď"
+                "Ķ", "Ķ"
+                "į", "į"
+            ]
+            for decomposed, composed in samples do
+                Expect.equal (normalizeText decomposed) composed (sprintf "U+%04X" (int decomposed.[1]))
 
         // Invariante (Punkt 18 der Test-Doktrin): Normalisierung ändert den Schlüssel nicht.
         testProperty "Zerlegte Umlaute und beliebiger Leerraum zwischen Wörtern ändern den Schlüssel nicht" <|
