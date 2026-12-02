@@ -12,6 +12,7 @@ open Components.Budget.Targets
 open Components.Budget.Moves
 open Components.Budget.Inspector
 open Components.Budget.Pause
+open Components.Budget.TargetsPause
 open Components.Budget.TargetEdit
 open Components.Budget.History
 open Components.Budget.TargetCheck
@@ -214,19 +215,52 @@ let private assignCmd (write: AssignWrite) : Cmd<Msg> =
 // Schreibt in BB, mit Befehls-Id wie `applyCmd`. Die Antwort trägt Kategorie und Monat des Aufrufs. Ein
 // Aufruf, der auch im zweiten Versuch abbricht, ist keine Ablehnung, er hat eine eigene Nachricht
 // (budgeting-r3wq8).
-let pauseCmdWith
+let pauseCallCmdWith
     (call: string -> TargetPauseRequest -> Async<Result<PauseSource option, string>>)
+    (onAnswer: Result<PauseSource option, string> -> Msg)
+    (onLost: string -> Msg)
     (monthKey: string)
     (request: TargetPauseRequest)
     : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun () -> Retry.command (fun id -> call monthKey { request with CommandId = Some id }))
         ()
+        onAnswer
+        (fun ex -> onLost ex.Message)
+
+/// Pausieren und Aufheben im Inspektor.
+let pauseCmdWith
+    (call: string -> TargetPauseRequest -> Async<Result<PauseSource option, string>>)
+    (monthKey: string)
+    (request: TargetPauseRequest)
+    : Cmd<Msg> =
+    pauseCallCmdWith
+        call
         (fun result -> TargetPauseAnswered (request.CategoryId, monthKey, result))
-        (fun ex -> TargetPauseCallLost (request.CategoryId, monthKey, ex.Message))
+        (fun message -> TargetPauseCallLost (request.CategoryId, monthKey, message))
+        monthKey
+        request
 
 let private pauseCmd (monthKey: string) (request: TargetPauseRequest) : Cmd<Msg> =
     pauseCmdWith (fun month request -> Api.budget.setTargetPause month request) monthKey request
+
+/// Pausieren und Rückgängig aus der Vorschau Targets anwenden (budgeting-z3we7): die Antwort trägt die Öffnung des
+/// Dialogs (`generation`), Monat, Kategorie und Absicht. Jeder Aufruf hat seine eigene Befehls-Id.
+let previewPauseCmdWith
+    (call: string -> TargetPauseRequest -> Async<Result<PauseSource option, string>>)
+    (generation: int)
+    (monthKey: string)
+    (request: TargetPauseRequest)
+    : Cmd<Msg> =
+    pauseCallCmdWith
+        call
+        (fun result -> PreviewPauseAnswered (generation, monthKey, request.CategoryId, request.Intent, result))
+        (fun message -> PreviewPauseCallLost (generation, monthKey, request.CategoryId, request.Intent, message))
+        monthKey
+        request
+
+let private previewPauseCmd (generation: int) (monthKey: string) (request: TargetPauseRequest) : Cmd<Msg> =
+    previewPauseCmdWith (fun month request -> Api.budget.setTargetPause month request) generation monthKey request
 
 /// Target ändern mit Befehls-Id (budgeting-eh8xe): eine Id je Absicht, nach Status 0 einmal wiederholt
 /// (`Retry.command`). Die Antwort trägt Kategorie und Monat des Aufrufs. Ein Aufruf, der auch im zweiten
@@ -718,6 +752,31 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         // Monat wird still neu gelesen, wenn er gewählt ist (`pauseCallLostRereads`).
         let external = if inTab then NoOp else lineOf LineError (pauseCallLostText reread message)
         afterPauseAnswered categoryId month reread (lost, external)
+    | PausePreviewLine categoryId ->
+        match startPreviewPause categoryId model with
+        | model', Some (monthKey, request) -> model', previewPauseCmd model'.TargetsPreviewGeneration monthKey request, NoOp
+        | model', None -> model', Cmd.none, NoOp
+    | UndoPreviewPause ->
+        match startPreviewLift model with
+        | model', Some (monthKey, request) -> model', previewPauseCmd model'.TargetsPreviewGeneration monthKey request, NoOp
+        | model', None -> model', Cmd.none, NoOp
+    | PreviewPauseAnswered (generation, month, categoryId, intent, result) ->
+        let started = pauseStartGeneration categoryId month model
+        let inDialog = previewAnswerInDialog generation categoryId intent model
+        let answered = applyPreviewPauseAnswered generation month categoryId intent result model
+        match result with
+        | Error message ->
+            // Steht der Dialog nicht mehr (geschlossen oder neu geöffnet), meldet sich die Ablehnung wie im Inspektor: in
+            // der Zeile im Sheet oder in der Leiste. Im Dialog steht sie an der Zeile, weder Toast noch Leiste.
+            let external = if inDialog then NoOp else lineOf LineError (pauseRejectedAwayText message)
+            answered, Cmd.none, external
+        | Ok _ -> afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
+    | PreviewPauseCallLost (generation, month, categoryId, intent, message) ->
+        let inDialog = previewAnswerInDialog generation categoryId intent model
+        let reread = pauseCallLostRereads month model
+        let lost = applyPreviewPauseCallLost generation month categoryId intent reread message model
+        let external = if inDialog then NoOp else lineOf LineError (pauseCallLostText reread message)
+        afterPauseAnswered categoryId month reread (lost, external)
     | TargetAmountChanged text -> typeTargetAmount text model, Cmd.none, NoOp
     | TargetDateChanged entry -> typeTargetDate entry model, Cmd.none, NoOp
     | TargetRhythmChanged frequency -> chooseTargetRhythm frequency model, Cmd.none, NoOp
@@ -954,6 +1013,10 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | SetTargetPause _
     | TargetPauseAnswered _
     | TargetPauseCallLost _
+    | PausePreviewLine _
+    | UndoPreviewPause
+    | PreviewPauseAnswered _
+    | PreviewPauseCallLost _
     | TargetAmountChanged _
     | TargetDateChanged _
     | TargetRhythmChanged _

@@ -14,6 +14,7 @@ open Components.Budget.Inspector
 open Client.DesignSystem
 open Client.DesignSystem.Tokens
 open Components.Budget.MonthView
+open Components.Budget.TargetsPause
 
 /// Ein Betrag im Dialog ohne Währungszeichen, in Mono, wie die Skizze.
 let private dialogAmount (testId: string option) (m: Money) =
@@ -25,19 +26,79 @@ let private dialogAmount (testId: string option) (m: Money) =
         prop.text (Money.formatAmountText false false m.Amount m.Currency)
     ]
 
-/// Eine Zeile der Vorschau (Skizze Zeile 186): Checkbox links vor dem Namen, der Betrag, den die Zeile zuweist, rechts.
-/// Die Checkbox ist die native der Skizze (`Input.checkboxNative`). Am Handy 48 px hoch, ab md 40 px wie die Skizze.
-let private previewLine (shown: PreviewShown) (dispatch: Msg -> unit) (l: TargetLine) =
-    Html.label [
+/// Eine Zeile der Vorschau (Skizze Zeile 186): Checkbox links vor dem Namen, der Betrag, den die Zeile zuweist, rechts,
+/// ganz rechts das Pause-Symbol (Skizze budgeting-z3we7, Variante A). Die Checkbox ist die native der Skizze
+/// (`Input.checkboxNative`) und steht mit dem Namen im `label`; Betrag und Symbol liegen außerhalb, sonst schaltete ein
+/// Tipp auf das Symbol die Checkbox. Am Handy 48 px hoch, ab md 40 px wie die Skizze. Läuft ihre Pause, ist die Zeile
+/// gedämpft und die Checkbox gesperrt; scheiterte sie, steht der Grund darunter.
+let private previewLine (model: Model) (shown: PreviewShown) (dispatch: Msg -> unit) (l: TargetLine) =
+    let state = previewRowState model shown l.CategoryId
+    let running = (state = RowRunning)
+    let iconState =
+        match state with
+        | RowRunning -> Button.RowIconBusy
+        | RowLocked -> Button.RowIconLocked
+        | RowFailed _ when previewPauseLocked model shown l.CategoryId -> Button.RowIconLocked
+        | RowFailed _
+        | RowIdle -> Button.RowIconIdle
+    let label =
+        if running then previewPauseBusyLabel l.CategoryName else previewPauseLabel l.CategoryName shown.Shown.Month
+    Html.div [
         prop.key (string l.CategoryId)
         prop.custom ("data-testid", "targets-line")
-        prop.className "flex items-center gap-2.5 min-h-12 md:min-h-10 shrink-0 text-sm text-text-primary border-b border-border-default cursor-pointer"
+        if running then prop.custom ("aria-busy", true)
+        prop.className (
+            "flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default"
+            + (if running then " opacity-50" else "")
+        )
         prop.children [
-            Input.checkboxNative (lineChosen shown l.CategoryId) (fun _ -> dispatch (ToggleTargetLine l.CategoryId))
-            Truncate.text "flex-1" l.CategoryName
-            dialogAmount None l.Underfunded
+            Html.div [
+                prop.className "flex items-center gap-2 min-h-12 md:min-h-10"
+                prop.children [
+                    Html.label [
+                        prop.className "flex flex-1 min-w-0 items-center gap-2.5 min-h-12 md:min-h-10 cursor-pointer"
+                        prop.children [
+                            Input.checkboxNativeWhen running (lineChosen shown l.CategoryId) (fun _ ->
+                                dispatch (ToggleTargetLine l.CategoryId))
+                            Truncate.text "flex-1" l.CategoryName
+                        ]
+                    ]
+                    dialogAmount None l.Underfunded
+                    // Das Symbol steht auf der Kante wie in der Skizze: seine Fläche ragt über den Innenabstand.
+                    Html.span [
+                        prop.className "flex shrink-0 -mr-3 md:-mr-1.5"
+                        prop.children [
+                            Button.rowIconAction
+                                "targets-line-pause"
+                                label
+                                iconState
+                                (Icons.pause Icons.Row Icons.Inherit)
+                                (fun () -> dispatch (PausePreviewLine l.CategoryId))
+                        ]
+                    ]
+                ]
+            ]
+            match state with
+            | RowFailed text ->
+                Html.div [ prop.className "pl-[30px] md:pl-7 pb-2"; prop.children [ Feedback.rowFailure text ] ]
+            | _ -> ()
         ]
     ]
+
+/// Die Zeile über den Knöpfen (Skizze budgeting-z3we7): „✓ <Name> für <Monat> pausiert“ mit „Rückgängig“, beim Aufheben
+/// der Lauf oder der Fehler mit „Erneut“. Der Platz steht immer, damit die Knöpfe nicht springen.
+let private pauseLineSlot (model: Model) (shown: PreviewShown) (dispatch: Msg -> unit) =
+    let line = previewPauseLine model shown
+    let message =
+        line
+        |> Option.map (fun l ->
+            let act =
+                match l.Act with
+                | UndoAct -> Some { Feedback.Label = "Rückgängig"; Feedback.OnClick = fun () -> dispatch UndoPreviewPause }
+                | RetryLiftAct -> Some { Feedback.Label = "Erneut"; Feedback.OnClick = fun () -> dispatch UndoPreviewPause }
+                | NoAct -> None
+            ({ Tone = l.Tone; Action = l.Action; Detail = l.Detail; Act = act } : Feedback.Message))
+    Feedback.sheetLineSlot "targets-pause-line" (line |> Option.exists (fun l -> l.ActLocked)) message
 
 /// "Summe" und "Zu verteilen danach" unter den Zeilen (Skizze Zeile 188 und 189). Beide folgen der Auswahl.
 let private summary (preview: TargetPreview) =
@@ -82,23 +143,26 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
                   ErrorDisplay.notice "Stand hat sich geändert. Die Vorschau ist neu geladen, es wurde nichts geschrieben."
               ]
           ]
-      if List.isEmpty shown.Shown.Lines then
+      match previewEmptyText shown with
+      | Some text ->
           Html.p [
               prop.custom ("data-testid", "targets-empty")
               prop.className "text-sm text-text-secondary"
-              prop.text "Keine Kategorie hat einen Fehlbetrag. Es gibt nichts anzuwenden."
+              prop.text text
           ]
-      else
-          // Lange Listen scrollen hier; Summe und Knöpfe bleiben ohne Scrollen erreichbar.
+      | None ->
+          // Lange Listen scrollen hier; Summe und Knöpfe bleiben ohne Scrollen erreichbar. Die Liste reicht so weit nach
+          // rechts, wie das Pause-Symbol über die Zeile ragt: sonst scrollte sie seitlich, sobald das Symbol den Fokus hat.
           Html.div [
               prop.custom ("data-testid", "targets-lines")
-              prop.className "flex flex-col min-h-0 overflow-y-auto"
-              prop.children (orderedPreviewLines order shown.Shown.Lines |> List.map (previewLine shown dispatch))
+              prop.className "flex flex-col min-h-0 overflow-y-auto -mr-3 pr-3 md:-mr-1.5 md:pr-1.5"
+              prop.children (orderedPreviewLines order (visiblePreviewLines shown) |> List.map (previewLine model shown dispatch))
           ]
       summary selected
+      pauseLineSlot model shown dispatch
       buttonPair
           (wideButton "Abbrechen" false (fun () -> dispatch CloseTargets))
-          (wideButton "Anwenden" (not (canApplyTargets shown && canStartMove model)) (fun () -> dispatch ConfirmTargets)) ]
+          (wideButton "Anwenden" (not (canApplyPreview model shown)) (fun () -> dispatch ConfirmTargets)) ]
 
 /// Satz und Badge einer Zeile im Bericht je Stand (budgeting-my8p8). "in BB zurückgezogen" steht neutral und
 /// klein wie "in BB ersetzt": Roman muss nichts tun, die Gegenseite der Verschiebung trägt das gelbe "in YNAB

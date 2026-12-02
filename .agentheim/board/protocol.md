@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 07:33 -- Task verified and completed: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
+
+**Type:** Work / Task completion
+**Task:** budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
+**Summary:** Pausieren in Targets anwenden: Pause-Symbol je Zeile der Vorschau, Zeile verschwindet, Rückgängig über den Knöpfen
+**Duration:** 55m
+**Verification:** PASS (iteration 2)
+**Files changed:** 29
+**Tests added:** 22
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 07:26 -- Review-Lauf: banking-import-xhvs8
 
 **Type:** Review / Review-Lauf

@@ -149,7 +149,7 @@ let private actColorClass (color: ActColor) =
 
 /// Knopf einer Meldung, 48 px Trefferfläche. `running`: die Aktion läuft, der Knopf steht gedämpft mit `aria-busy`
 /// da und ein Tipp tut nichts (kein `disabled`, der Fokus bleibt).
-let private actButtonIn (testId: string option) (color: ActColor) (running: bool) (act: Act) =
+let private actButtonLockable (testId: string option) (color: ActColor) (running: bool) (locked: bool) (act: Act) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-feedback-action", "true")
@@ -158,15 +158,19 @@ let private actButtonIn (testId: string option) (color: ActColor) (running: bool
         | None -> ()
         if running then
             prop.custom ("aria-busy", true)
+        if running || locked then
             prop.custom ("aria-disabled", true)
         prop.className (
             $"flex-none inline-flex items-center justify-center {TouchTargets.minSize} px-2 {FontSizes.compact} "
             + $"{FontWeights.semibold} {actColorClass color} whitespace-nowrap touch-manipulation"
-            + (if running then " opacity-60 cursor-wait" else "")
+            + (if running then " opacity-60 cursor-wait" elif locked then " cursor-not-allowed" else "")
         )
-        prop.onClick (fun _ -> if not running then act.OnClick ())
+        prop.onClick (fun _ -> if not running && not locked then act.OnClick ())
         prop.text act.Label
     ]
+
+let private actButtonIn (testId: string option) (color: ActColor) (running: bool) (act: Act) =
+    actButtonLockable testId color running false act
 
 let private actButtonWith (color: ActColor) (running: bool) (act: Act) = actButtonIn None color running act
 
@@ -304,7 +308,8 @@ let bar (placement: BarPlacement) (message: Message option) (add: Add option) : 
 /// Der Kern von `sheetLine`, `sheetLineWrapping` und `sheetLineInBlock`. `wraps`: auch die Erfolgszeile bricht um,
 /// statt gekürzt zu werden. `live`: die Zeile ist selbst die Live-Region (Fehler `role="alert"`, sonst `aria-live`);
 /// ohne steht sie in einem Block, der als Ganzes vorgelesen wird (`sheetBlock`), und wird nicht doppelt angesagt.
-let private sheetLineWith (wraps: bool) (live: bool) (message: Message) : ReactElement =
+let private sheetLineLockable (wraps: bool) (live: bool) (actLocked: bool) (message: Message) : ReactElement =
+    let actButton color act = actButtonLockable None color false actLocked act
     let p = parts message
     let common =
         [ prop.key (messageKey message)
@@ -358,6 +363,9 @@ let private sheetLineWith (wraps: bool) (live: bool) (message: Message) : ReactE
             ]
         ]
 
+let private sheetLineWith (wraps: bool) (live: bool) (message: Message) : ReactElement =
+    sheetLineLockable wraps live false message
+
 /// Die Zeile im Sheet über dem Hauptknopf (Platz 2): eine Zeile, mindestens 36 px hoch, die Aktion halbfett und
 /// gekürzt (sie ist hier zugleich der Name, „50,00 € nach Reise“). Fehler und Warnung stehen auf getönter Fläche
 /// und brechen um, der Knopf dort in `text-primary`. Beide Formen tragen das Zeichen (✓ grün, ! gelb, ! rot).
@@ -381,6 +389,34 @@ let sheetBlock (testId: string) (children: ReactElement list) : ReactElement =
         prop.role "status"
         prop.className "flex flex-col gap-0.5"
         prop.children children
+    ]
+
+/// Der feste Platz der Zeile über den Knöpfen eines Dialogs (Vorschau Targets anwenden, budgeting-z3we7): immer
+/// gerendert, mindestens 48 px hoch am Handy und 40 px ab md, damit die Knöpfe nicht springen, wenn eine Meldung kommt
+/// oder geht. Die Live-Region (`aria-live="polite"`) ist der Platz selbst, die Meldung darin trägt keine eigene. Schrift
+/// und Töne wie `sheetLine`, also halbfett. `actLocked`: der Knopf der Meldung ist gesperrt (`aria-disabled`, ohne
+/// Dämpfung), solange im Dialog etwas anderes läuft.
+let sheetLineSlot (testId: string) (actLocked: bool) (message: Message option) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.custom ("aria-live", "polite")
+        prop.className "flex flex-col justify-center min-h-12 md:min-h-10 shrink-0"
+        prop.children [
+            match message with
+            | Some m -> sheetLineLockable false false actLocked m
+            | None -> Html.none
+        ]
+    ]
+
+/// Der Grund unter einer Listenzeile, wenn deren Aktion scheiterte („Nicht pausiert: <Grund>.“ in der Vorschau Targets
+/// anwenden, budgeting-z3we7): `role="alert"` am Element, nie als Toast, 13 px in `error`, bricht um. Den Einzug unter
+/// dem Namen setzt der Aufrufer.
+let rowFailure (text: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "feedback-row-failure")
+        prop.role "alert"
+        prop.className $"break-words {FontSizes.compact} {Colors.error}"
+        prop.text text
     ]
 
 /// Eine gescheiterte Zeile in `sheetBlock`: „<Name>: <Grund>“ 13 px in `error`, bricht um.

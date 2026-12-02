@@ -219,6 +219,21 @@ const openTargetsAndApply = (shown) => async (page) => {
   await page.locator(`[data-testid="${shown}"]:visible`).first().waitFor();
 };
 
+// budgeting-z3we7: Pausieren in der Vorschau. `answer` beantwortet `setTargetPause` (oder nie), `preview` ersetzt die
+// Vorschau.
+const mockTargetsPause = (answer, preview = targetsPreview) => async (page) => {
+  await mockBudget(page);
+  await page.route("**/api/BudgetApi/previewTargets", (r) => json(r, { Ok: preview }));
+  await page.route("**/api/BudgetApi/setTargetPause", answer);
+};
+const openTargetsAndPause = (shown) => async (page) => {
+  await openBudget(page);
+  await page.locator('[data-testid="month-start-apply"]:visible').click();
+  await page.locator('[data-testid="targets-total"]:visible').waitFor();
+  await page.locator('[data-testid="targets-line-pause"]:visible').first().click();
+  await page.locator(`${shown}`).locator("visible=true").first().waitFor();
+};
+
 const generalMovement = (n, group, origin, name, latest, counterpart = null) => ({
   Movement: {
     MovementId: guid(500 + n),
@@ -1428,6 +1443,48 @@ export const STATES = [
     },
     primary: (page) => page.getByRole("button", { name: "Anwenden", exact: true }).locator("visible=true"),
     reach: (page) => page.locator('[data-testid="targets-total"]:visible, [data-testid="targets-after"]:visible'),
+  },
+  // budgeting-z3we7: Pausieren in der Vorschau. Der Sweep tippt das echte Pause-Symbol der ersten Zeile (lange
+  // Kategorie) und misst Trefferfläche und seitliches Scrollen in jedem Zustand.
+  {
+    name: "budget-targets-pausiert",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockTargetsPause((r) => json(r, { Ok: "PausedInBb" })),
+    open: openTargetsAndPause('[data-testid="targets-pause-line"] [data-tone="ok"]'),
+    primary: (page) => page.getByRole("button", { name: "Anwenden", exact: true }).locator("visible=true"),
+  },
+  {
+    name: "budget-targets-pause-laeuft",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    // Die Antwort kommt nie: die Zeile bleibt im Lauf stehen.
+    mock: mockTargetsPause(() => {}),
+    open: openTargetsAndPause('[data-testid="targets-line"][aria-busy="true"]'),
+    // Invariante 10: die laufende Zeile ist nach der Skizze gedämpft (`opacity-50`), Name und Betrag haben dort 4,41:1.
+    // Die Zeile ist während des Laufs inaktiv (Checkbox gesperrt, Symbol `aria-disabled`). Kann-Sammlung budgeting.
+    // Verengt auf Name und Betrag der laufenden ersten Zeile, die übrigen Zeilen fallen weiter auf.
+    exceptions: [HANDY_WIDTH, PC_WIDTH].flatMap((width) =>
+      ['[data-testid="targets-line"] span "Eine Kategorie', '[data-testid="targets-line"] span "12.160,00"'].map((selector) => ({ width, inv: 10, selector })),
+    ),
+  },
+  {
+    name: "budget-targets-pause-fehler",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    // Ein langer Grund bricht unter der Zeile um, statt abgeschnitten zu werden.
+    mock: mockTargetsPause((r) =>
+      json(r, { Error: "YNAB hat zu viele Anfragen gemeldet (429), BB konnte die Pause deshalb gerade nicht speichern. Bitte gleich noch einmal versuchen" }),
+    ),
+    open: openTargetsAndPause('[data-testid="feedback-row-failure"]'),
+  },
+  {
+    name: "budget-targets-alle-pausiert",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockTargetsPause((r) => json(r, { Ok: "PausedInBb" }), { ...targetsPreview, Lines: [previewLine(2, LONG_CATEGORY)] }),
+    open: openTargetsAndPause('[data-testid="targets-empty"]'),
+    primary: null,
   },
   // Fix 5850313 (ADR 0075): Anwenden meldet, dass sich der Stand geändert hat. Der Hinweis zeichnete vorher Pink
   // (`ErrorDisplay.warning`), die Farbregel des Sweeps hält ihn gelb.
