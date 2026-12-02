@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 00:09 -- Review-Lauf: Welle 1 (q7vd2, t4rk8, n4z2a)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 8805df21..09d79144 (banking-import-q7vd2, ledger-t4rk8, banking-import-n4z2a)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 25, verworfen 1, Rückfrage 2, Ticket 0, Kann-Sammlung 14 (Kann-Zeile ledger 170 erledigt)
+**Commits:** 2ce927e9, 6b3e328f, 45cb519c, acf99776, 780a9c33, b3fff8a3, 051c4dd8, de10daf5
+**Behoben:** Abbruch während confirmTan mit Ausnahme schreibt den Eintrag; Erneut senden an einem Übertrag prüft Gegenbuchung und Tracking-Konto; Gegenbuchung schon auf dem Ziel beendet ihren Fehlschlag; Karte ING zeigt nach Konten speichern die gesendeten Konten; Passwort statt PIN in den Server-Sätzen; Input.text ungültig im Styleguide; zugängliche Felder (Input.groupFor); negativer Saldo rot; Abbrechen als Outline; Erneut laden der YNAB-Konten; Lesesicht in Zeilengröße; Kontonamen ungegliedert; Button.Pair; Tests für Konten-Abruf, zweiten Retry, trackingYnabAccounts, nur Gegenbuchung geladen, Datenbankfehler, genaue Liste statt List.forall
+**Verworfen:** eigener Port für IsTrackingAccount (funktioniert, Nutzen trägt die Änderung nicht)
+**Rückfrage:** Kontowahl YNAB-Konto am Handy Dropdown (Task) oder Sheet (Styleguide); Nicht eingerichtet rot (Skizze ING) oder gelb wie Comdirect, und eingerichtet/konfiguriert angleichen
+**Hinweis:** Knöpfe Zugangsdaten speichern/Konten speichern bei 412 px ungleich breit (einzeilig), am PC gleich breit wie die Skizze
+**Verifikation:** VERIFY: PASS (dotnet 6025 grün, node 385 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-02 23:33 -- Modeling / Promoted: banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
 
 **Type:** Modeling / Promote
