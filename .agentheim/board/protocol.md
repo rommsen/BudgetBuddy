@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 08:07 -- Review-Lauf: budgeting-z3we7
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-z3we7 (9cca410e)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 15, verworfen 1, Rückfrage 1, Ticket 0, Kann-Sammlung 3
+**Commits:** 439cfebe, 6e1f1bb5
+**Behoben:** Text bei gescheitertem Aufheben nach geschlossenem Dialog, Sperrlogik aus der View in previewIconState, pauseBusy als eine Quelle in Month.fs, Öffnung im Auftrag geprüft (PreviewPauseOrder), Rückgängig gesperrt, Neu-Lesen nur bei gezeigtem Monat, Fehlertext nach Rückgängig, Fokus nach Pausieren und Aufheben mit [fokus]-Browser-Test, role alert im sheetLineSlot, Rückgängig bündig rechts, doppelter checkboxNative-Eintrag, monthNameOf, Orakel als Literal, Kommentare zum -mr-Paar
+**Rückfrage:** Kontrast der laufenden Zeile, Roman: opacity-60, Sweep-Ausnahme entfernt
+**Kann-Sammlung:** budgeting: checkboxNative über checkboxNativeWhen, 8 px Luft am PC, Hover auf Touch
+**Verworfen:** eigener Ton-Typ im reinen Modul TargetsPause (erst nötig, wenn es wächst)
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5745, node 361); Gate auf dem kombinierten Stand folgt nach dem Review-Lauf zu banking-import-qtta4
+
+---
+
 ## 2026-12-02 08:04 -- Task verified and completed: banking-import-qtta4 - "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert"
 
 **Type:** Work / Task completion
