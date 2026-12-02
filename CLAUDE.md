@@ -135,10 +135,13 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   nur nach Rückfrage.
 - `diary/development.md` ist eingefroren, es kommen keine Einträge mehr dazu.
 
-### Override (C): Reviews nach einem work-Lauf vorschlagen
+### Override (C): Reviews vor jeder neuen Welle, am Ende vorschlagen
 
-Am Ende jedes `/agentheim:work`-Laufs `/review-agents` vorschlagen, mit den Agents, die er wählen
-würde, und beides im Session-End-Eintrag nennen, nicht automatisch starten: `review-tests`
+Bevor `/agentheim:work` weitere Tasks dispatcht (nächste Welle, auch nach einer einzelnen
+integrierten Task), läuft `/review-agents` über die seit dem letzten Review-Lauf integrierten Tasks,
+ohne Rückfrage. Die Fixes landen auf `main`, bevor die nächste Welle ihre Worktrees anlegt
+(Anweisung Roman, 2026-12-02). Am Ende des Laufs `/review-agents` für den Rest vorschlagen, mit den
+Agents, die er wählen würde, und beides im Session-End-Eintrag nennen: `review-tests`
 bei geänderten Tests, `review-backend` bei `src/Server/**`, `review-frontend` bei
 `src/Client/**`, `review-design` bei sichtbaren UI-Änderungen. Der Skill
 (`.claude/skills/review-agents/SKILL.md`) lässt sie laufen und behebt die Funde selbst. Liegen seit dem letzten `Bestandsreview: <bc>` im
