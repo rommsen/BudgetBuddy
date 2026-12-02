@@ -19,12 +19,12 @@ Zuletzt aktualisiert: 2026-12-02, nach Work-Lauf mit Reviews über die ING-Kette
   abgebrochener Abruf endet in der Historie `Failed` „Abruf abgebrochen.“ mit dem Ergebnis der ING. Letzter Code-Stand
   cdb51a90, Gate dort VERIFY: PASS (dotnet 5977, node 384). **Nicht deployt.** Offen für Roman vor dem Deploy:
   owner-run-Schritte von infrastructure-kdrft (Hook erneuern, `FINTS_PRODUCT_ID` in die `.env` des Hosts, DB sichern,
-  beide Container `healthy`, `bb-bot` im Netz, Liste im Outcome der Task). Nach dem Deploy holt BB die ING selbst,
-  sobald Zugangsdaten und Importkonten gespeichert sind; YNABs eigene ING-Verbindung dann abschalten, sonst warten
-  Doppelte als unsichere Duplikate. Rollback auf ein älteres Image geht nicht mehr, sobald ein `EntryImportedFromIng`
+  beide Container `healthy`, `bb-bot` im Netz, Liste im Outcome der Task). Nach dem Deploy holt BB die ING noch nicht: Zugangsdaten und Importkonten lassen sich erst mit
+  banking-import-n4z2a (Karte ING in den Einstellungen) eingeben. Danach YNABs eigene ING-Verbindung abschalten,
+  sonst warten Doppelte als unsichere Duplikate. Rollback auf ein älteres Image geht nicht mehr, sobald ein `EntryImportedFromIng`
   geschrieben ist. Ergebnis im Sheet zeigt das Problem einer Bank, der Toast bei geschlossenem Sheet noch nicht
-  (Rückfrage an Roman offen). Nächste Kandidaten im Backlog: banking-import-kxjj1 (Ergebnis und Übersicht je Bank),
-  banking-import-n4z2a (Platz des Schalters), infrastructure-wn83c (Egress-Regel für den Sidecar). Vorgeschlagen:
+  (Rückfrage an Roman offen). Nächste Kandidaten im Backlog: banking-import-n4z2a (zuerst, ohne sie keine ING), banking-import-kxjj1 (Ergebnis und Übersicht je Bank),
+  infrastructure-wn83c (Egress-Regel für den Sidecar). Vorgeschlagen:
   `/architecture-review banking-import` (21 erledigte Tasks, noch nie ein Bestandsreview).
 
 - **2026-12-01:** budgeting-pb4wf (Fehlbetrag ohne Weggeschobenes) gebaut. Anlass: Beate (Target 60 €/Monat) zeigte
