@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Alle Zeilen pausiert</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.btn{flex:1;height:48px;border-radius:9999px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.btn[disabled]{color:#8787a5;border-color:#2a2a4a;cursor:default}
+.act{color:#28d6df;font-weight:600;min-height:48px;display:flex;align-items:center;padding-left:8px}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;position:relative;overflow:hidden">
+  <div style="position:absolute;inset:0;background:rgba(4,4,14,.7)"></div>
+  <div role="dialog" aria-label="Targets anwenden" style="position:absolute;left:16px;right:16px;top:76px;background:#1a1a36;border:1px solid #2a2a4a;border-radius:24px;padding:24px 18px 20px;display:flex;flex-direction:column">
+    <h2 style="margin:0 0 8px;font-size:20px;font-weight:600">Targets anwenden</h2>
+    <p style="margin:12px 0 8px;font-size:16px;color:#a3a3bd">Alle Kategorien mit Fehlbetrag sind pausiert. Es gibt nichts anzuwenden.</p>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:20px">
+      <span style="font-weight:600;font-size:16px">Summe</span>
+      <span class="mono" style="font-weight:600;font-size:16px">0,00</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;color:#a3a3bd">
+      <span style="font-size:16px">Zu verteilen danach</span>
+      <span class="mono" style="font-size:16px">900,00</span>
+    </div>
+    <div role="status" style="min-height:48px;margin-top:8px;display:flex;align-items:center;font-size:13px">
+      <span style="color:#5be479;margin-right:6px">✓</span>
+      <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Handy für Dezember pausiert</span>
+      <button class="act">Rückgängig</button>
+    </div>
+    <div style="display:flex;gap:12px">
+      <button class="btn">Abbrechen</button>
+      <button class="btn" disabled>Anwenden</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

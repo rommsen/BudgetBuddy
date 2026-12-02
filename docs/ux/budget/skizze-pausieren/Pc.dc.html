@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Targets anwenden mit Pausieren am PC</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:8px;height:40px;border-bottom:1px solid #2a2a4a}
+.pick{display:flex;align-items:center;gap:12px;flex:1;min-width:0;height:40px;cursor:pointer}
+.pick input{width:16px;height:16px;margin:0;flex:none}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.pause{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:8px;flex:none;margin-right:-6px}
+.pause:hover{background:#1e1e3c}
+.btn{flex:1;height:40px;border-radius:9999px;border:1px solid #6a6c86;font-weight:600;font-size:14px}
+.act{color:#28d6df;font-weight:600}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;position:relative;overflow:hidden">
+  <div style="position:absolute;inset:0;background:rgba(4,4,14,.7)"></div>
+  <div role="dialog" aria-label="Targets anwenden" style="position:absolute;left:480px;width:432px;top:120px;background:#1a1a36;border:1px solid #2a2a4a;border-radius:24px;padding:24px 18px 20px;display:flex;flex-direction:column">
+    <h2 style="margin:0 0 8px;font-size:16px;font-weight:600">Targets anwenden</h2>
+    <div class="row"><label class="pick"><input type="checkbox" checked><span class="name">Lebensmittel</span></label><span class="mono" style="font-size:14px">450,00</span><button class="pause" aria-label="Lebensmittel für Dezember pausieren" title="Lebensmittel für Dezember pausieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button></div>
+    <div class="row"><label class="pick"><input type="checkbox" checked><span class="name">Geschenke und Feiern im Familienkreis</span></label><span class="mono" style="font-size:14px">40,00</span><button class="pause" aria-label="Geschenke und Feiern im Familienkreis für Dezember pausieren" title="Geschenke und Feiern im Familienkreis für Dezember pausieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button></div>
+    <div class="row"><label class="pick"><input type="checkbox"><span class="name">Auto Rücklage</span></label><span class="mono" style="font-size:14px">120,00</span><button class="pause" aria-label="Auto Rücklage für Dezember pausieren" title="Auto Rücklage für Dezember pausieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button></div>
+    <div class="row"><label class="pick"><input type="checkbox" checked><span class="name">Urlaub</span></label><span class="mono" style="font-size:14px">200,00</span><button class="pause" aria-label="Urlaub für Dezember pausieren" title="Urlaub für Dezember pausieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button></div>
+    <div class="row"><label class="pick"><input type="checkbox" checked><span class="name">Handy</span></label><span class="mono" style="font-size:14px">25,00</span><button class="pause" aria-label="Handy für Dezember pausieren" title="Handy für Dezember pausieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:18px">
+      <span style="font-weight:600;font-size:14px">Summe</span>
+      <span class="mono" style="font-weight:600;font-size:14px">715,00</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;color:#a3a3bd">
+      <span style="font-size:14px">Zu verteilen danach</span>
+      <span class="mono" style="font-size:14px">185,00</span>
+    </div>
+    <div role="status" style="min-height:40px;margin-top:6px;display:flex;align-items:center;gap:6px;font-size:13px">
+      <span style="color:#5be479">✓</span>
+      <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Kleidung für Dezember pausiert</span>
+      <button class="act">Rückgängig</button>
+    </div>
+    <div style="display:flex;gap:12px">
+      <button class="btn">Abbrechen</button>
+      <button class="btn">Anwenden</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

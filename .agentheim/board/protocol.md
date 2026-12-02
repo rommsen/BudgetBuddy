@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 05:51 -- Modeling / Refined: budgeting-z3we7 - Pausieren in Targets anwenden
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Skizze von Roman freigegeben (Variante A: Pause-Symbol je Zeile, Artifact TLZfY52CzEnxSZQQYYnmjQ, Kopie in docs/ux/budget/skizze-pausieren/). Mit dem Orchestrator verfeinert: Server unverändert, Zustand je Zeile im Client (Paused, LastPause, PauseCall), Aufzählung aller Reihenfolgen, neue DS-Bausteine (Icons.pause, Button.rowIconAction, Feedback.rowFailure, Feedback.sheetLineSlot), vier Sweep-Zustände. Bestätigung halbfett wie Feedback.sheetLine (Roman).
+**ADRs written:** keine
+
+---
+
 ## 2026-12-01 10:33 -- Review-Lauf: budgeting-pb4wf
 
 **Type:** Review / Review-Lauf

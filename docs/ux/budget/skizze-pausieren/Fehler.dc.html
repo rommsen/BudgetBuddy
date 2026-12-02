@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Pausieren läuft und fehlgeschlagen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:8px;height:48px}
+.line{border-bottom:1px solid #2a2a4a}
+.pick{display:flex;align-items:center;gap:12px;flex:1;min-width:0;height:48px}
+.pick input{width:18px;height:18px;margin:0;flex:none}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.pause{width:48px;height:48px;display:flex;align-items:center;justify-content:center;flex:none;margin-right:-12px}
+.btn{flex:1;height:48px;border-radius:9999px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.btn[disabled]{color:#8787a5;border-color:#2a2a4a;cursor:default}
+.lab{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase;margin:0 0 6px}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;position:relative;overflow:hidden">
+  <div style="position:absolute;inset:0;background:rgba(4,4,14,.7)"></div>
+  <div role="dialog" aria-label="Targets anwenden" style="position:absolute;left:16px;right:16px;top:76px;background:#1a1a36;border:1px solid #2a2a4a;border-radius:24px;padding:24px 18px 20px;display:flex;flex-direction:column">
+    <h2 style="margin:0 0 8px;font-size:20px;font-weight:600">Targets anwenden</h2>
+
+    <div class="row line">
+      <label class="pick"><input type="checkbox" checked><span class="name">Lebensmittel</span></label>
+      <span class="mono" style="font-size:16px">450,00</span>
+      <button class="pause" aria-label="Lebensmittel für Dezember pausieren"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button>
+    </div>
+
+    <p class="lab" style="margin-top:14px">Läuft</p>
+    <div class="row line" aria-busy="true" style="opacity:.5">
+      <label class="pick"><input type="checkbox" checked disabled><span class="name">Kleidung</span></label>
+      <span class="mono" style="font-size:16px">60,00</span>
+      <span class="pause" aria-label="Kleidung wird pausiert"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></span>
+    </div>
+
+    <p class="lab" style="margin-top:14px">Fehlgeschlagen</p>
+    <div class="line" style="padding-bottom:8px">
+      <div class="row">
+        <label class="pick"><input type="checkbox" checked><span class="name">Auto Rücklage</span></label>
+        <span class="mono" style="font-size:16px">120,00</span>
+        <button class="pause" aria-label="Auto Rücklage für Dezember pausieren"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button>
+      </div>
+      <div role="alert" style="font-size:13px;color:#fd4f75;padding-left:30px">Nicht pausiert: Verbindung zum Server verloren.</div>
+    </div>
+
+    <div class="row line">
+      <label class="pick"><input type="checkbox" checked><span class="name">Urlaub</span></label>
+      <span class="mono" style="font-size:16px">200,00</span>
+      <button class="pause" aria-label="Urlaub für Dezember pausieren"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a3a3bd" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"></path></svg></button>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:20px">
+      <span style="font-weight:600;font-size:16px">Summe</span>
+      <span class="mono" style="font-weight:600;font-size:16px">830,00</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;color:#a3a3bd">
+      <span style="font-size:16px">Zu verteilen danach</span>
+      <span class="mono" style="font-size:16px">70,00</span>
+    </div>
+    <div style="min-height:48px;margin-top:8px"></div>
+    <div style="display:flex;gap:12px">
+      <button class="btn">Abbrechen</button>
+      <button class="btn" disabled title="Gesperrt, solange eine Pause läuft">Anwenden</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
