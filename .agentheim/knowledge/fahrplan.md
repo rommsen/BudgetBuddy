@@ -3,7 +3,29 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-01, nach Work- und Review-Lauf zu budgeting-pb4wf.
+Zuletzt aktualisiert: 2026-12-02, nach Work-Lauf mit Reviews über die ING-Kette.
+
+- **2026-12-02:** Work-Lauf über die ING-Kette (banking-import-r28hx), fünf Wellen, nach jeder Welle `/review-agents`
+  mit Fixes auf `main` (Override C, Roman). Erledigt, alle Verifier PASS: banking-import-xhvs8 (FinTS-Sidecar),
+  budgeting-z3we7 (Pausieren in Targets anwenden), banking-import-qtta4 (Abruf quellneutral), banking-import-pg8ba
+  (CAMT-Leser und ING-Schlüssel, ADR 0105), ledger-jebte (`EntryImportedFromIng`), banking-import-jjwms
+  (ING-Einstellungen im Server), infrastructure-kdrft (Sidecar im Compose und Deploy), banking-import-pf5n2 (ING-Abruf
+  je Konto, PASS in Iteration 3 nach zwei README-FAILs, daraus die CLAUDE.md-Regel „README-Deltas beschreiben das
+  heutige Produktionsverhalten“), banking-import-t7adz (ein Abruflauf für beide Banken, ADR 0103: „Abrufen“ und der
+  automatische Abruf holen erst die ING, dann Comdirect), banking-import-qyasr (Netz „Bei der ING geändert?“).
+  Entschieden (Roman): `IngLoginGate` merkt Ablehnungen auch im Speicher; laufende Zeile in der Targets-Vorschau
+  `opacity-60`; bis banking-import-kxjj1 hängt „Abrufen“ das Problem einer Bank als Satz an das Ergebnis im Sheet.
+  Wichtige Review-Fixes: nach unklaren Fehlern kein zweiter Anmeldeversuch bei der ING im selben Lauf; ein
+  abgebrochener Abruf endet in der Historie `Failed` „Abruf abgebrochen.“ mit dem Ergebnis der ING. Letzter Code-Stand
+  cdb51a90, Gate dort VERIFY: PASS (dotnet 5977, node 384). **Nicht deployt.** Offen für Roman vor dem Deploy:
+  owner-run-Schritte von infrastructure-kdrft (Hook erneuern, `FINTS_PRODUCT_ID` in die `.env` des Hosts, DB sichern,
+  beide Container `healthy`, `bb-bot` im Netz, Liste im Outcome der Task). Nach dem Deploy holt BB die ING selbst,
+  sobald Zugangsdaten und Importkonten gespeichert sind; YNABs eigene ING-Verbindung dann abschalten, sonst warten
+  Doppelte als unsichere Duplikate. Rollback auf ein älteres Image geht nicht mehr, sobald ein `EntryImportedFromIng`
+  geschrieben ist. Ergebnis im Sheet zeigt das Problem einer Bank, der Toast bei geschlossenem Sheet noch nicht
+  (Rückfrage an Roman offen). Nächste Kandidaten im Backlog: banking-import-kxjj1 (Ergebnis und Übersicht je Bank),
+  banking-import-n4z2a (Platz des Schalters), infrastructure-wn83c (Egress-Regel für den Sidecar). Vorgeschlagen:
+  `/architecture-review banking-import` (21 erledigte Tasks, noch nie ein Bestandsreview).
 
 - **2026-12-01:** budgeting-pb4wf (Fehlbetrag ohne Weggeschobenes) gebaut. Anlass: Beate (Target 60 €/Monat) zeigte
   nach 606,75 € Verschieben „fehlt 666,75 €“. Entschieden (Roman): Bei Monatlich und Wöchentlich erhöht Geld, das in eine
