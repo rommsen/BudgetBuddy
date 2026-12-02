@@ -831,6 +831,62 @@ let transferCommandTests =
             Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 12.00m, eur 20.00m) "B zieht nach"
             Expect.equal (entryOf pair.B).Amount (eur 20.00m) "B auf dem neuen Betrag"
 
+        // Bug (Review ledger-t4rk8): „Erneut senden“ prüfte die Gegenbuchung nicht. Wurde sie nach dem Fehlschlag
+        // abgeglichen, in YNAB gelöscht oder lag ein Konto außerhalb des Budgets, ging das Update trotzdem hinaus und
+        // YNAB änderte die Gegenbuchung mit.
+        testCase "Erneut senden: Gegenbuchung inzwischen abgeglichen, gelöscht oder auf einem Tracking-Konto, abgelehnt ohne Update und Ereignis" <| fun () ->
+            let plainTools (_: TransferPair) = (SplitProbe()).Tools
+            let reconcileB (pair: TransferPair) =
+                appendAndApply [
+                    eventOn pair.B YnabMirror (EntryClearedStateChangeObservedInYnab { OldCleared = Cleared; NewCleared = Reconciled })
+                ]
+                |> Async.RunSynchronously
+            let deleteB (pair: TransferPair) =
+                appendAndApply [ eventOn pair.B YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
+            let trackingB (pair: TransferPair) =
+                { (SplitProbe()).Tools with IsTrackingAccount = (TrackingProbe(Set.ofList [ pair.BYnabAccount ])).Check }
+            let cases = [
+                ("abgeglichen", reconcileB, plainTools, amountReconciledReason)
+                ("in YNAB gelöscht", deleteB, plainTools, amountDeletedReason)
+                ("Tracking-Konto", ignore, trackingB, amountTrackingTransferReason)
+            ]
+            for name, change, tools, expected in cases do
+                let pair = seedTransferPair ()
+                setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push pair.A -20.00m |> unwrap |> ignore
+                change pair
+                let before = eventTypesOf pair.A, eventTypesOf pair.B
+                let probe = okProbe ()
+                let result = retryAmountWriteBack at probe.Push (tools pair) pair.A |> Async.RunSynchronously
+                Expect.equal result (Error expected) $"{name}: abgelehnt"
+                Expect.isEmpty probe.Calls $"{name}: kein Update"
+                Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before $"{name}: kein Ereignis"
+
+        // Bug (Review ledger-t4rk8): stand die Gegenbuchung schon auf dem Ziel, blieb ihr offener Betrags-Fehlschlag
+        // stehen, obwohl YNAB sie mit dem Update der anderen Seite auf diesen Betrag gezogen hat.
+        testCase "Gegenbuchung schon auf dem Ziel mit offenem Fehlschlag: nach dem Update der anderen Seite ist er beendet" <| fun () ->
+            let pair = seedTransferPair ()
+            setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push pair.B 20.00m |> unwrap |> ignore
+            Expect.isSome (entryOf pair.B).AmountWriteBackFailure "B: Fehlschlag offen"
+            Expect.equal (entryOf pair.A).Amount (eur -12.00m) "A unverändert"
+            let outcome = setAmount (okProbe ()).Push pair.A -20.00m |> unwrap
+            let (EntryId bGuid) = pair.B
+            Expect.equal outcome.CounterpartEntryId (Some bGuid) "B mitgezogen"
+            Expect.isNone (entryOf pair.B).AmountWriteBackFailure "B: Fehlschlag beendet"
+            Expect.equal (entryOf pair.B).Amount (eur 20.00m) "B auf dem Ziel"
+            let last = (loadEventsForEntry pair.B |> Async.RunSynchronously |> List.last).Event
+            Expect.equal (last.Actor, last.Body) (UserInBb, EntryAmountWrittenBackToYnab) "B: angekommen, Actor UserInBb"
+
+        // Intakt: ohne offenen Fehlschlag bekommt eine Gegenbuchung auf dem Ziel kein Ereignis.
+        testCase "Gegenbuchung schon auf dem Ziel ohne Fehlschlag: kein Ereignis an B" <| fun () ->
+            let pair = seedTransferPair ()
+            appendAndApply [
+                eventOn pair.B UserInBb (EntryAmountChangedInBb { OldAmount = eur 12.00m; NewAmount = eur 20.00m })
+            ]
+            |> Async.RunSynchronously
+            let before = eventTypesOf pair.B
+            setAmount (okProbe ()).Push pair.A -20.00m |> unwrap |> ignore
+            Expect.equal (eventTypesOf pair.B) before "B ohne neues Ereignis"
+
         testCase "Tracking-Konto auf einer der beiden Seiten: abgelehnt ohne Ereignis und ohne Update" <| fun () ->
             for side in [ "A"; "B" ] do
                 let pair = seedTransferPair ()
