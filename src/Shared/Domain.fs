@@ -616,11 +616,18 @@ let defaultAutoFetchIntervalMinutes = 360
 // ING per FinTS (ADR 0102, banking-import-jjwms)
 // ============================================
 
-/// Ein Importkonto der ING: das ING-Konto (IBAN), seine Bezeichnung aus der Kontenliste der ING, das
+/// Art eines ING-Kontos (banking-import-pf5n2). Sie bestimmt das Abruffenster: Girokonto höchstens 89 Tage,
+/// Extra-Konto höchstens 365 (ADR 0102 Punkt 7). Festgelegt aus der Produktbezeichnung beim Speichern.
+type IngAccountKind =
+    | IngGiro
+    | IngExtra
+
+/// Ein Importkonto der ING: das ING-Konto (IBAN), seine Bezeichnung aus der Kontenliste der ING, seine Art, das
 /// YNAB-Zielkonto und der Stichtag, ab dem BB Umsätze übernimmt. Höchstens zwei (Girokonto, Extra-Konto).
 type IngImportAccount = {
     Iban: string
     Label: string
+    Kind: IngAccountKind
     YnabAccountId: YnabAccountId
     StartDate: DateTime
 }

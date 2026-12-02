@@ -449,6 +449,9 @@ let private describeFailure (failure: FetchFailure) : string * SyncError =
         let m = $"Kassenbuch-Schreiben für {entries} gescheitert: {reason}"
         m, SyncError.YnabImportFailed (count, m)
 
+/// Die Meldung zu einem gescheiterten Abruf mit Buchen, für Sitzung, Historie und den ING-Abruf.
+let fetchFailureMessage (failure: FetchFailure) : string = fst (describeFailure failure)
+
 let private failFetch (ports: ImportPorts) (failure: FetchFailure) : Async<SyncError> =
     async {
         let message, error = describeFailure failure

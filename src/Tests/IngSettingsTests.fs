@@ -258,7 +258,7 @@ let logTests =
             let stored =
                 credentialsStored
                 @ [ importAccountsSettingKey,
-                    encodeImportAccounts [ { Iban = giroIban; Label = "Girokonto"; YnabAccountId = YnabAccountId (Guid.NewGuid()); StartDate = DateTime(2026, 12, 1) } ] ]
+                    encodeImportAccounts [ { Iban = giroIban; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId (Guid.NewGuid()); StartDate = DateTime(2026, 12, 1) } ] ]
             let probe = probeOn stored (rejected9942 ())
             let ports = { probe.Ports with Log = eprintfn "%s" }
             let _, log = stderrOf (fun () -> testIngConnectionWith ports |> run)
@@ -310,8 +310,8 @@ let validationTests =
         test "Zwei gültige Konten werden mit Bezeichnung aus der Liste und normalisierter IBAN übernommen" {
             match validate [ choice "de02 1203 0000 0000 2020 51" ynabA; choice extraIban ynabB ] with
             | Ok [ giro; extra ] ->
-                Expect.equal giro { Iban = giroIban; Label = "Girokonto"; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 12, 1) } "Girokonto"
-                Expect.equal extra.Label "Extra-Konto" "Extra-Konto"
+                Expect.equal giro { Iban = giroIban; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 12, 1) } "Girokonto"
+                Expect.equal (extra.Label, extra.Kind) ("Extra-Konto", IngExtra) "Extra-Konto, Art aus der Produktbezeichnung"
             | other -> failtestf "zwei Konten erwartet, war %A" other
         }
 
@@ -384,7 +384,7 @@ let importAccountTests =
             testIngConnectionWith probe.Ports |> run |> ignore
             Expect.isOk (saveIngImportAccountsWith probe.Ports (Some ynabComdirect) [ choice giroIban ynabA ] |> run) "gespeichert"
             let stored = (loadIngSettings probe.LogLines.Enqueue probe.Ports.GetSetting |> run).Accounts
-            Expect.equal stored [ { Iban = giroIban; Label = "Girokonto"; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 12, 1) } ] "gelesen"
+            Expect.equal stored [ { Iban = giroIban; Label = "Girokonto"; Kind = IngGiro; YnabAccountId = YnabAccountId ynabA; StartDate = DateTime(2026, 12, 1) } ] "gelesen"
         }
 
         test "Ohne Verbindungstest ist keine IBAN bekannt, nichts wird gespeichert" {

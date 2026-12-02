@@ -213,6 +213,7 @@
     <Compile Include="SettingsSecretsTests.fs" />
     <Compile Include="FintsSidecarContractTests.fs" />
     <Compile Include="IngSettingsTests.fs" />
+    <Compile Include="IngImportTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>

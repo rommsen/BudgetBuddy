@@ -40,12 +40,14 @@ let private ownFileName = "NetworkCallGuardTests.fs"
 let private clientModules =
     [ "YnabClient"; "ComdirectClient"; "BankConnection"; "ComdirectAuthSession"; "BankConnectionWorker"; "BankPort"; "BankImport"; "AutoFetchWorker"
       // banking-import-jjwms: der Client auf den FinTS-Dienst (ADR 0102 Punkt 7), Quelle unter `src/Server/Ing/`.
-      "FintsSidecarClient"; "IngSettings" ]
+      "FintsSidecarClient"; "IngSettings"
+      // banking-import-pf5n2: der ING-Abruf mit Buchen je Konto.
+      "IngImport" ]
 
 /// Pfad der Quelle eines Client-Moduls unter `src/Server`.
 let private clientModulePath (moduleName: string) =
     match moduleName with
-    | "FintsSidecarClient" | "IngSettings" -> Path.Combine("Ing", moduleName + ".fs")
+    | "FintsSidecarClient" | "IngSettings" | "IngImport" -> Path.Combine("Ing", moduleName + ".fs")
     | other -> other + ".fs"
 
 let private directMarker =
@@ -243,6 +245,9 @@ let networkGuardTests =
             Expect.contains ingSettings "livePorts" "IngSettings.livePorts schließt den echten Dienst an"
             for name in [ "testIngConnectionWith"; "saveIngCredentialsWith" ] do
                 Expect.isFalse (ingSettings.Contains name) $"IngSettings.{name} nutzt eingespeiste Ports"
+            let ingImport = net |> Map.tryFind "IngImport" |> Option.defaultValue Set.empty
+            for name in [ "runIngFetchWith"; "fetchIngWith" ] do
+                Expect.isFalse (ingImport.Contains name) $"IngImport.{name} nutzt eingespeiste Ports"
 
         testCase "Gegenbeweis: ein Testfall mit Netzaufruf ohne Schalter wird gemeldet" <| fun () ->
             let net = Map.ofList [ "YnabClient", Set.ofList [ "getBudgets" ] ]

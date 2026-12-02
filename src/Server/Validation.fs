@@ -89,6 +89,13 @@ let normalizeIban (iban: string) : string =
     |> String.filter (Char.IsWhiteSpace >> not)
     |> fun s -> s.ToUpperInvariant()
 
+/// Die Art eines ING-Kontos aus seiner Produktbezeichnung (Live-Befund y7m4r: der Kontotyp in HIUPD ist leer, nur die
+/// Bezeichnung unterscheidet). „Extra“ in der Bezeichnung heißt Extra-Konto, alles andere gilt als Girokonto: das
+/// kürzere Fenster (89 Tage) ist der sichere Fall, mehr verlangt die ING bei einem Girokonto nicht.
+let ingAccountKindOf (productName: string) : IngAccountKind =
+    let name = productName |> Option.ofObj |> Option.defaultValue ""
+    if name.Contains("extra", StringComparison.OrdinalIgnoreCase) then IngExtra else IngGiro
+
 /// Prüft die Wahl der ING-Importkonten gegen die zuletzt gelieferte Kontenliste (`known`), das YNAB-Importkonto
 /// der Comdirect und die YNAB-Konten mit gespiegeltem Kassenbuch-Konto (`mirrored`). Alle Fehler gesammelt, je
 /// Konto mit seiner Position; die IBAN steht in keiner Meldung. Ein Stichtag in der Zukunft ist erlaubt.
@@ -136,6 +143,7 @@ let validateIngImportAccounts
                let account = known |> List.find (fun (a: IngBankAccount) -> normalizeIban a.Iban = iban)
                { Iban = iban
                  Label = account.ProductName
+                 Kind = ingAccountKindOf account.ProductName
                  YnabAccountId = YnabAccountId (ynabGuid choice).Value
                  StartDate = choice.StartDate.Value.Date } ]
     | errors -> Error errors

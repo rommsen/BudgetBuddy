@@ -35,7 +35,7 @@ let private judgedByAccounts : (string * int * Result<IngBankAccount list, Sidec
 
 let private camtOf (name: string) =
     match judgeStatements 200 (contract name) with
-    | Ok [ document ] -> document
+    | Ok [ document ] -> Text.Encoding.UTF8.GetString document
     | other -> failwithf "%s: ein Dokument erwartet, war %A" name other
 
 let private handledFiles =
