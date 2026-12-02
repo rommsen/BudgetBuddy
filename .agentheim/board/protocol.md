@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 14:36 -- Review-Lauf: banking-import-qyasr
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-qyasr (a2ee4bc1)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 15, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 0 (eine Kann-Zeile erledigt)
+**Commits:** cdb51a90
+**Behoben:** Lesesicht loadIngBookedEntries als Aufzählung mit Orakel auf eigener DB (gebucht, wartend, verworfen, gelöscht, zusammengelegt, Betrag und Tag geändert, YNAB-Link abgelöst, Fenstergrenzen, anderes Konto); Untergrenze über occurred_at (Kann-Zeile zur wachsenden Menge erledigt); Tausenderpunkt im Grund, Prüfbereich Extra-Konto, Verworfen und Zusammengelegt getrennt, ganze Logzeile; gemeinsamer Formatierer MoneyFormatting.germanAmount (Texte unverändert); VanishedKeys als Bestand im Prüfbereich dokumentiert; IngImportUnreadable mit Buchungs-Id ohne Bankdaten; Logzeile grammatisch; DateRange heißt CheckDays
+**Verworfen:** keine (Rate statt Bestand bei VanishedKeys nicht gebaut, nur dokumentiert)
+**Verifikation:** VERIFY: PASS im Fix-Worktree auf Basis a2ee4bc1, per fast-forward identisch mit main (dotnet 5977, node 384)
+
+---
+
 ## 2026-12-02 14:15 -- Task verified and completed: banking-import-qyasr - "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
 
 **Type:** Work / Task completion
