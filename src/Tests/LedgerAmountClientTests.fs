@@ -87,7 +87,8 @@ let private outcome (previous: decimal) (current: decimal) (writeBack: AmountWri
     { PreviousAmount = eur previous
       CurrentAmount = eur current
       AmountChange = AmountChanged
-      AmountWriteBack = writeBack }
+      AmountWriteBack = writeBack
+      CounterpartEntryId = None }
 
 // ============================================
 // Reine Bausteine
@@ -363,6 +364,24 @@ let amountReducerTests =
             match closedExternal with
             | PostFeedback note -> Expect.equal (note.Tone, note.Action) (FeedbackError, "Betrag nicht geändert") "Detail zu: Leiste rot"
             | other -> failtest $"erwartet Leiste, war {other}"
+
+        // ledger-t4rk8: die Gegenbuchung eines Übertrags in der geladenen Liste zieht nach Speichern und nach Rückgängig
+        // mit, ohne Neuladen; ohne `CounterpartEntryId` bleibt sie, wie sie ist. Aufzählung über das echte `update`.
+        testCase "die geladene Gegenbuchung zeigt nach Speichern und nach Rückgängig den Betrag mit umgekehrtem Vorzeichen" <| fun () ->
+            let a = { entryOf 1 with IsTransfer = true }
+            let b = { entryOf 2 with IsTransfer = true; Amount = eur 42.80m }
+            let answer (msg: string) (counterpart: Guid option) (previous: decimal) (current: decimal) =
+                let result = Ok { outcome previous current AmountSent with CounterpartEntryId = counterpart }
+                if msg = "AmountSet" then AmountSet (idOf 1, result) else AmountRestored (idOf 1, result)
+            for msg, counterpart, previous, current, expectedB in
+                [ "AmountSet", Some (idOf 2), -42.80m, -45m, eur 45m
+                  "AmountRestored", Some (idOf 2), -45m, -42.80m, eur 42.80m
+                  "AmountSet", None, -42.80m, -45m, eur 42.80m
+                  "AmountRestored", None, -45m, -42.80m, eur 45m ] do
+                let start = modelWith [ { a with Amount = eur previous }; { b with Amount = eur -previous } ]
+                let model, _, _ = run (answer msg counterpart previous current) start
+                Expect.equal (rowOf 1 model).Amount (eur current) $"{msg} %A{counterpart}: A"
+                Expect.equal (rowOf 2 model).Amount expectedB $"{msg} %A{counterpart}: B"
 
         testCase "Rückgängig ruft den Befehl mit dem alten Betrag; im offenen Detail kein Rücknahme-Toast" <| fun () ->
             let started, msgs, _ = run (StartUndoAmount (idOf 1, -42.80m)) (modelWith [ { entryOf 1 with Amount = eur -45m } ])

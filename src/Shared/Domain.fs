@@ -1694,6 +1694,10 @@ type AmountOutcome = {
     CurrentAmount: Money
     AmountChange: AmountChange
     AmountWriteBack: AmountWriteBack
+    /// Die Gegenbuchung eines ganzen Übertrags, deren Betrag BB nach dem erfolgreichen Update
+    /// mitgezogen hat (ledger-t4rk8): sie trägt jetzt `CurrentAmount` mit umgekehrtem Vorzeichen.
+    /// `None` ohne Übertrag oder wenn nichts mitgezogen wurde (Fehlschlag, unverändert).
+    CounterpartEntryId: Guid option
 }
 
 // ============================================

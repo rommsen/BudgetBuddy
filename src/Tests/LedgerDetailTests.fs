@@ -792,7 +792,7 @@ let private memoOk : MemoOutcome =
 let private eurOf (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private amountOk : AmountOutcome =
-    { PreviousAmount = eurOf -10m; CurrentAmount = eurOf -12m; AmountChange = AmountChanged; AmountWriteBack = AmountSent }
+    { PreviousAmount = eurOf -10m; CurrentAmount = eurOf -12m; AmountChange = AmountChanged; AmountWriteBack = AmountSent; CounterpartEntryId = None }
 
 let private payeeOk : PayeeOutcome =
     { PreviousPayee = Some "Bäckerei"; CurrentPayee = Some "Markt"; PayeeChange = PayeeChanged; PayeeWriteBack = PayeeSent }

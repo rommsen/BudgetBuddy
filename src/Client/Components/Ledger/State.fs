@@ -867,20 +867,30 @@ let private amountFailureOf (outcome: AmountOutcome) (entry: LedgerEntryView) : 
     | AmountNotSent -> if outcome.AmountChange = AmountUnchanged then entry.AmountWriteBackFailure else None
 
 /// Trägt das Ergebnis von `setEntryAmount` in den Zustand ein (ADR 0092): die Zeile bekommt den
-/// Betrag und den Zustand des Zurückschreibens, das Sheet dieser Buchung schließt. Rein.
+/// Betrag und den Zustand des Zurückschreibens, das Sheet dieser Buchung schließt. Hat der Server
+/// die Gegenbuchung eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), zeigt auch ihre
+/// geladene Zeile den Betrag mit umgekehrtem Vorzeichen, ohne Neuladen. Rein.
 let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: Model) : Model =
     let cleared =
         { model with
             AmountRows = model.AmountRows |> Map.remove entryId
             AmountEdit = model.AmountEdit |> Option.filter (fun edit -> edit.AmountEntryId <> entryId) }
+    let withCounterpart (m: Model) =
+        match outcome.CounterpartEntryId |> Option.bind (findEntry m) with
+        | Some counterpart ->
+            replaceEntry
+                { counterpart with Amount = { outcome.CurrentAmount with Amount = -outcome.CurrentAmount.Amount } }
+                m
+        | None -> m
     match findEntry cleared entryId with
-    | None -> cleared
+    | None -> withCounterpart cleared
     | Some entry ->
         replaceEntry
             { entry with
                 Amount = outcome.CurrentAmount
                 AmountWriteBackFailure = amountFailureOf outcome entry }
             cleared
+        |> withCounterpart
 
 /// Der offene Fehlschlag nach der Antwort von `setEntryPayee` (Muster `memoFailureOf`).
 let private payeeFailureOf (outcome: PayeeOutcome) (entry: LedgerEntryView) : string option =

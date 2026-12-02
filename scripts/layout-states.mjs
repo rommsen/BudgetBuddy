@@ -2542,7 +2542,7 @@ export const STATES = [
     mock: async (page) => {
       await mockLedger(page);
       await page.route("**/api/LedgerApi/setEntryAmount", (r) =>
-        json(r, { Ok: { PreviousAmount: eur(-81.9), CurrentAmount: eur(-45), AmountChange: "AmountChanged", AmountWriteBack: "AmountSent" } })
+        json(r, { Ok: { PreviousAmount: eur(-81.9), CurrentAmount: eur(-45), AmountChange: "AmountChanged", AmountWriteBack: "AmountSent", CounterpartEntryId: null } })
       );
     },
     open: async (page, { mobile }) => {

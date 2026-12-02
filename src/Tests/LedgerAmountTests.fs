@@ -49,18 +49,21 @@ let private transferLine (amount: decimal) : TransactionSplit =
 let private eventOn (entryId: EntryId) (actor: Actor) (body: LedgerEventBody) : LedgerEvent =
     { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body }
 
-/// Ein frisches Kassenbuch-Konto, gespiegelt auf ein frisches YNAB-Konto.
-let private freshAccount () : LedgerAccountId =
+/// Ein frisches Kassenbuch-Konto, gespiegelt auf das YNAB-Konto `ynab`.
+let private freshAccountOn (ynab: YnabAccountId) : LedgerAccountId =
     let id = LedgerAccountId (Guid.NewGuid())
     saveAccount {
         Id = id
         Name = "Girokonto m7mye"
         Kind = BankAccount
-        Link = YnabMirrored (YnabAccountId (Guid.NewGuid()))
+        Link = YnabMirrored ynab
         Closed = false
     }
     |> Async.RunSynchronously
     id
+
+/// Ein frisches Kassenbuch-Konto, gespiegelt auf ein frisches YNAB-Konto.
+let private freshAccount () : LedgerAccountId = freshAccountOn (YnabAccountId (Guid.NewGuid()))
 
 let private observedPayload (account: LedgerAccountId) : EntryObservedInYnabPayload = {
     AccountId = account
@@ -200,8 +203,117 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Ok v -> v
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
+/// Der Port für Tracking-Konten (ledger-t4rk8): kein Konto ist eines.
+let private noTracking : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> async { return Ok false }
+
 let private setAmount (push: AmountPush) (entryId: EntryId) (amount: decimal) =
-    setEntryAmount at push entryId amount |> Async.RunSynchronously
+    setEntryAmount at push noTracking entryId amount |> Async.RunSynchronously
+
+// ============================================
+// Überträge (ledger-t4rk8)
+// ============================================
+
+/// Ein ganzer Übertrag in BB: A (−12,00) auf dem einen Konto, B (+12,00) auf dem anderen,
+/// wechselseitig verknüpft wie nach `linkTransferCounterpart`.
+type private TransferPair = {
+    A: EntryId
+    AYnabId: string
+    AAccount: LedgerAccountId
+    AYnabAccount: YnabAccountId
+    B: EntryId
+    BYnabId: string
+    BAccount: LedgerAccountId
+    BYnabAccount: YnabAccountId
+}
+
+let private linkCounterparts (a: EntryId) (aYnabId: string) (b: EntryId) (bYnabId: string) =
+    appendAndApply [
+        eventOn a YnabMirror (EntryTransferCounterpartObservedInYnab { CounterpartEntryId = b; CounterpartYnabTransactionId = bYnabId })
+        eventOn b YnabMirror (EntryTransferCounterpartObservedInYnab { CounterpartEntryId = a; CounterpartYnabTransactionId = aYnabId })
+    ]
+    |> Async.RunSynchronously
+
+/// `counterpart` passt die Beobachtung von B an (abgeglichen usw.).
+let private seedTransferPairWith (counterpart: EntryObservedInYnabPayload -> EntryObservedInYnabPayload) : TransferPair =
+    let ynabA, ynabB = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+    let accountA, accountB = freshAccountOn ynabA, freshAccountOn ynabB
+    let a, aYnabId =
+        seedWith { observedPayload accountA with Category = None; Payee = Some "Transfer : Tagesgeld"; TransferAccountId = Some ynabB }
+    let b, bYnabId =
+        seedWith (
+            counterpart {
+                observedPayload accountB with
+                    Category = None
+                    Amount = eur 12.00m
+                    Payee = Some "Transfer : Girokonto"
+                    TransferAccountId = Some ynabA
+                    ImportId = None
+            }
+        )
+    linkCounterparts a aYnabId b bYnabId
+    { A = a; AYnabId = aYnabId; AAccount = accountA; AYnabAccount = ynabA
+      B = b; BYnabId = bYnabId; BAccount = accountB; BYnabAccount = ynabB }
+
+let private seedTransferPair () = seedTransferPairWith id
+
+/// Die Gegenbuchung C (+7,00) einer Übertrags-Zeile der aufgeteilten Buchung S, verknüpft wie
+/// nach dem Spiegel (C.`TransferEntryId` = S, S kennt C in `SplitTransferCounterparts`).
+let private seedSplitCounterpart () : EntryId * EntryId =
+    let ynabS, ynabC = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+    let accountS, accountC = freshAccountOn ynabS, freshAccountOn ynabC
+    let s, sYnabId =
+        seedSplit accountS [ line catA -5.00m; { transferLine -7.00m with Target = ToTransfer (ynabC, "Bargeld") } ]
+    let c, cYnabId =
+        seedWith {
+            observedPayload accountC with
+                Category = None
+                Amount = eur 7.00m
+                Payee = Some "Transfer : Girokonto"
+                TransferAccountId = Some ynabS
+                ImportId = None
+                // Zu prüfen: C steht auch in der Warteschlange des Durchgehens (`getReviewQueue`).
+                Approved = false
+        }
+    appendAndApply [
+        eventOn c YnabMirror (EntryTransferCounterpartObservedInYnab { CounterpartEntryId = s; CounterpartYnabTransactionId = sYnabId })
+        eventOn s YnabMirror (
+            EntrySplitTransferCounterpartObservedInYnab {
+                YnabSubtransactionId = $"sub-t4rk8-{Guid.NewGuid()}"
+                CounterpartEntryId = c
+                CounterpartYnabTransactionId = cYnabId
+                SplitAmount = eur -7.00m
+            }
+        )
+    ]
+    |> Async.RunSynchronously
+    s, c
+
+/// Der Port für Tracking-Konten mit fester Menge; zählt die Aufrufe.
+type private TrackingProbe(tracking: Set<YnabAccountId>) =
+    member val Calls = 0 with get, set
+    member this.Check : YnabAccountId -> Async<YnabResult<bool>> =
+        fun account ->
+            async {
+                this.Calls <- this.Calls + 1
+                return Ok (tracking.Contains account)
+            }
+
+let private balanceOf (account: LedgerAccountId) : Money =
+    let (LedgerAccountId guid) = account
+    getLedgerAccountBalances ()
+    |> Async.RunSynchronously
+    |> List.find (fun b -> b.AccountId = guid)
+    |> fun b -> b.Balance
+
+let private viewOf (entryId: EntryId) : LedgerEntryView =
+    let (EntryId guid) = entryId
+    getLedgerEntry guid |> Async.RunSynchronously |> Option.get
+
+let private amountEventsOf (entryId: EntryId) : LedgerEvent list =
+    loadEventsForEntry entryId
+    |> Async.RunSynchronously
+    |> List.map (fun r -> r.Event)
+    |> List.filter (fun e -> match e.Body with EntryAmountChangedInBb _ -> true | _ -> false)
 
 let private seedCategories () =
     upsertCategories [
@@ -434,15 +546,22 @@ let commandTests =
             Expect.equal result AmountNotSent "nichts zu senden"
             Expect.isEmpty probe.Calls "kein Push"
 
-        testCase "abgelehnt ohne Ereignis und ohne Aufruf: abgeglichen, gelöscht, Noch nicht in YNAB, Übertrag, Split mit Übertrags-Zeile, Aufteilung noch nicht in YNAB" <| fun () ->
+        // ledger-t4rk8: die Sperrgründe nach dem Probelauf (ADR 0092, Nachtrag 2026-11-10). Ein ganzer Übertrag mit
+        // Partner und ein Split mit Übertrags-Zeile sind änderbar; jede Ablehnungsregel hat eine Zeile.
+        testCase "abgelehnt ohne Ereignis und ohne Aufruf: je Sperrgrund eine Zeile, Übertrag mit Partner und Split mit Übertrags-Zeile frei" <| fun () ->
             let account = freshAccount ()
             let reconciled, _ = seedWith { observedPayload account with Cleared = Reconciled }
             let deleted, _ = seedPlain account
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let unlinked = seedUnlinked account
-            let transfer, _ =
+            let transferWithoutPartner, _ =
                 seedWith { observedPayload account with Category = None; TransferAccountId = Some cashAccount }
-            let splitTransfer, _ = seedSplit account [ line catA -5.00m; transferLine -7.00m ]
+            let _, splitCounterpart = seedSplitCounterpart ()
+            let partnerReconciled = (seedTransferPairWith (fun p -> { p with Cleared = Reconciled })).A
+            let partnerDeleted =
+                let pair = seedTransferPair ()
+                appendAndApply [ eventOn pair.B YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
+                pair.A
             let splitPending, _ = seedSplit account [ line catA -5.00m; line catB -7.00m ]
             appendAndApply [
                 eventOn splitPending UserInBb (
@@ -456,17 +575,22 @@ let commandTests =
                 [ reconciled, amountReconciledReason
                   deleted, amountDeletedReason
                   unlinked, amountNotInYnabReason
-                  transfer, amountTransferReason
-                  splitTransfer, amountSplitTransferReason
+                  transferWithoutPartner, amountTransferUnlinkedReason
+                  splitCounterpart, amountSplitCounterpartReason
+                  partnerReconciled, amountReconciledReason
+                  partnerDeleted, amountDeletedReason
                   splitPending, amountSplitPendingReason ] do
                 let before = eventTypesOf entryId
                 let probe = okProbe ()
-                Expect.equal (setAmount probe.Push entryId -20.00m) (Error expected) expected
+                Expect.equal (setAmount probe.Push entryId 20.00m) (Error expected) expected
                 Expect.equal (eventTypesOf entryId) before $"{expected}: kein Ereignis"
                 Expect.isEmpty probe.Calls $"{expected}: kein Push"
-                let (EntryId guid) = entryId
-                let view = getLedgerEntry guid |> Async.RunSynchronously |> Option.get
-                Expect.equal view.AmountLockReason (Some expected) $"{expected}: der Lesepfad nennt den Grund"
+                Expect.equal (viewOf entryId).AmountLockReason (Some expected) $"{expected}: der Lesepfad nennt den Grund"
+
+            let pair = seedTransferPair ()
+            let splitWithTransfer, _ = seedSplit account [ line catA -5.00m; transferLine -7.00m ]
+            for entryId, name in [ pair.A, "Übertrag A"; pair.B, "Gegenbuchung B"; splitWithTransfer, "Split mit Übertrags-Zeile" ] do
+                Expect.isNone (viewOf entryId).AmountLockReason $"{name}: kein Sperrgrund"
 
         testCase "eine aufgeteilte Buchung geht nicht über setEntryAmount" <| fun () ->
             let account = freshAccount ()
@@ -509,7 +633,7 @@ let writeGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryAmount at probe.Push entryId -14.50m)
+                (setEntryAmount at probe.Push noTracking entryId -14.50m)
             |> unwrap
             |> ignore
             Expect.equal probe.Calls.Length 1 "ein Push nach dem Lauf"
@@ -583,13 +707,29 @@ let splitCommandTests =
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
             Expect.equal probe.WriteCalls 0 "kein Aufruf"
 
-        testCase "Split mit Übertrags-Zeile bleibt gesperrt" <| fun () ->
-            let account = freshAccount ()
-            let entryId, _ = seedSplit account [ line catA -5.00m; transferLine -7.00m ]
+        // ledger-t4rk8 (ADR 0092, Nachtrag 2026-11-10): die Sperre fällt, der Betrag geht wie jeder Split als Ersatz.
+        testCase "Split mit Übertrags-Zeile: Ersatz mit neuem Betrag, die Verknüpfung der Gegenbuchung ist danach leer" <| fun () ->
+            let s, _ = seedSplitCounterpart ()
+            Expect.isNonEmpty (entryOf s).SplitTransferCounterparts "vorher verknüpft"
+            let ynabId = (linksForEntry s |> Async.RunSynchronously) |> currentYnabTransactionId |> Option.get
+            let oldImportId = currentImportId (linksForEntry s |> Async.RunSynchronously)
+            let target = match (entryOf s).Splits.[1].Target with ToTransfer (acc, name) -> ToTransfer (acc, name) | t -> t
+            let newLines = [ line catA -5.00m; { Target = target; Amount = eur -9.50m; Memo = None } ]
             let probe = SplitProbe()
-            let result = setWithAmount probe entryId [ line catA -5.00m; transferLine -9.50m ] -14.50m
-            Expect.equal result (Error amountSplitTransferReason) "gesperrt"
-            Expect.equal probe.WriteCalls 0 "kein Aufruf"
+            let outcome = setWithAmount probe s newLines -14.50m |> unwrap
+            Expect.equal outcome.WriteBack CategorySent "gesendet"
+            Expect.equal probe.Deletes [ ynabId ] "ein DELETE der alten Buchung"
+            let created = Expect.wantSome (List.tryExactlyOne probe.Creates) "ein POST"
+            Expect.equal created.Amount (eur -14.50m) "POST mit neuem Betrag"
+            Expect.equal created.Splits newLines "POST mit neuen Zeilen, die Übertrags-Zeile mit neuem Betrag"
+            Expect.equal created.ImportId (replacementImportId oldImportId) "Ersatz-import_id"
+            Expect.equal
+                (eventTypesOf s |> List.filter (fun t -> t <> "EntrySplitTransferCounterpartObservedInYnab"))
+                [ "EntryObservedInYnab"; "EntryAmountChangedInBb"; "EntryRecategorized"; "EntryReplacementSentToYnab"; "EntryReplacedInYnab" ]
+                "Betrag, Aufteilung, Ersatz"
+            let entry = entryOf s
+            Expect.equal entry.Amount (eur -14.50m) "Betrag in BB"
+            Expect.isEmpty entry.SplitTransferCounterparts "der Spiegel verknüpft neu (ledger-h6mer)"
 
         testCase "POST scheitert: Betrag und Zeilen bleiben in BB, der Betrags-Fehlschlag ist offen; Erneut senden legt nur an" <| fun () ->
             let account = freshAccount ()
@@ -621,6 +761,183 @@ let splitCommandTests =
             | Error _ -> ()
             | Ok _ -> failtest "muss abgelehnt werden"
             Expect.equal probe.WriteCalls 0 "kein Aufruf"
+    ]
+
+// ============================================
+// Befehle: Betrag eines Übertrags (ledger-t4rk8, ADR 0092 Nachtrag 2026-11-10)
+// ============================================
+
+[<Tests>]
+let transferCommandTests =
+    let testCase name body =
+        testCase name (fun () ->
+            initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            seedCategories ()
+            body ())
+
+    let lastAmountEvent (entryId: EntryId) =
+        match amountEventsOf entryId |> List.tryLast with
+        | Some { Actor = actor; Body = EntryAmountChangedInBb p } -> actor, p.OldAmount, p.NewAmount
+        | other -> failtest $"erwartet EntryAmountChangedInBb, war {other}"
+
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), Kontostände zählen über alle Buchungen eines Kontos.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Betrag: Übertrag (ledger-t4rk8)" [
+
+        testCase "Seite A ändern: ein Update mit der YNAB-Id von A, danach zieht BB die Gegenbuchung B mit, Kontostände folgen" <| fun () ->
+            let pair = seedTransferPair ()
+            let probe = okProbe ()
+            let outcome = setAmount probe.Push pair.A -20.00m |> unwrap
+            Expect.equal probe.Calls [ pair.AYnabId, eur -20.00m ] "genau ein Update, mit der Id von A"
+            Expect.equal (outcome.CurrentAmount, outcome.AmountWriteBack) (eur -20.00m, AmountSent) "gesendet"
+            let (EntryId bGuid) = pair.B
+            Expect.equal outcome.CounterpartEntryId (Some bGuid) "die Antwort nennt die mitgezogene Gegenbuchung"
+            Expect.equal (lastAmountEvent pair.A) (UserInBb, eur -12.00m, eur -20.00m) "A: Alt und Neu"
+            Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 12.00m, eur 20.00m) "B: Alt und Neu, Actor UserInBb"
+            Expect.equal ((entryOf pair.A).Amount, (entryOf pair.B).Amount) (eur -20.00m, eur 20.00m) "Zustand beider Seiten"
+            Expect.equal (balanceOf pair.AAccount, balanceOf pair.BAccount) (eur -20.00m, eur 20.00m) "Kontostände beider Konten"
+
+        testCase "Seite B ändern: ein Update mit der YNAB-Id von B, A zieht mit" <| fun () ->
+            let pair = seedTransferPair ()
+            let probe = okProbe ()
+            setAmount probe.Push pair.B 7.50m |> unwrap |> ignore
+            Expect.equal probe.Calls [ pair.BYnabId, eur 7.50m ] "ein Update mit der Id von B"
+            Expect.equal ((entryOf pair.A).Amount, (entryOf pair.B).Amount) (eur -7.50m, eur 7.50m) "beide Seiten"
+
+        testCase "Rückgängig ist derselbe Befehl: beide Seiten wieder auf −12,00 und +12,00, je ein weiteres Ereignis" <| fun () ->
+            let pair = seedTransferPair ()
+            setAmount (okProbe ()).Push pair.A -20.00m |> unwrap |> ignore
+            let outcome = setAmount (okProbe ()).Push pair.A -12.00m |> unwrap
+            Expect.equal outcome.AmountChange AmountChanged "geändert"
+            Expect.equal ((entryOf pair.A).Amount, (entryOf pair.B).Amount) (eur -12.00m, eur 12.00m) "beide zurück"
+            Expect.equal ((amountEventsOf pair.A).Length, (amountEventsOf pair.B).Length) (2, 2) "je zwei Änderungen"
+            Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 20.00m, eur 12.00m) "B zurück"
+
+        testCase "Update scheitert: nur A trägt den Fehlschlag, B bleibt; Erneut senden zieht B danach nach" <| fun () ->
+            let pair = seedTransferPair ()
+            let bEventsBefore = eventTypesOf pair.B
+            let outcome = setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push pair.A -20.00m |> unwrap
+            Expect.isNone outcome.CounterpartEntryId "nichts mitgezogen"
+            Expect.equal (List.last (eventTypesOf pair.A)) "EntryAmountWriteBackFailed" "Fehlschlag an A"
+            Expect.equal (entryOf pair.A).Amount (eur -20.00m) "A behält den neuen Betrag"
+            Expect.equal (eventTypesOf pair.B) bEventsBefore "B ohne neues Ereignis"
+            Expect.equal (entryOf pair.B).Amount (eur 12.00m) "B auf dem alten Betrag"
+
+            let probe = okProbe ()
+            let result = retryAmountWriteBack at probe.Push (SplitProbe()).Tools pair.A |> Async.RunSynchronously |> unwrap
+            Expect.equal result AmountSent "gesendet"
+            Expect.equal probe.Calls [ pair.AYnabId, eur -20.00m ] "Update mit der Id von A"
+            Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 12.00m, eur 20.00m) "B zieht nach"
+            Expect.equal (entryOf pair.B).Amount (eur 20.00m) "B auf dem neuen Betrag"
+
+        testCase "Tracking-Konto auf einer der beiden Seiten: abgelehnt ohne Ereignis und ohne Update" <| fun () ->
+            for side in [ "A"; "B" ] do
+                let pair = seedTransferPair ()
+                let tracking = TrackingProbe(Set.ofList [ (if side = "A" then pair.AYnabAccount else pair.BYnabAccount) ])
+                let probe = okProbe ()
+                let before = eventTypesOf pair.A, eventTypesOf pair.B
+                let result = setEntryAmount at probe.Push tracking.Check pair.A -20.00m |> Async.RunSynchronously
+                Expect.equal result (Error amountTrackingTransferReason) $"Tracking auf {side}"
+                Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before $"{side}: kein Ereignis"
+                Expect.isEmpty probe.Calls $"{side}: kein Update"
+
+        testCase "eine gewöhnliche Buchung fragt den Tracking-Port nicht" <| fun () ->
+            let entryId, _ = seedPlain (freshAccount ())
+            let tracking = TrackingProbe(Set.empty)
+            setEntryAmount at (okProbe ()).Push tracking.Check entryId -14.50m |> Async.RunSynchronously |> unwrap |> ignore
+            Expect.equal tracking.Calls 0 "kein Konten-Abruf"
+
+        testCase "Lesepfad Tracking: der Übertrag auf oder mit einem Tracking-Konto nennt den Grund, andere bleiben frei" <| fun () ->
+            let pair = seedTransferPair ()
+            let a, b = viewOf pair.A, viewOf pair.B
+            let (LedgerAccountId aLedger) = pair.AAccount
+            let (YnabAccountId aYnab) = pair.AYnabAccount
+            let lockWith ledger ynab view = ReadModel.withTransferTrackingLock (Set.ofList ledger) (Set.ofList ynab) view
+            Expect.equal (lockWith [ aLedger ] [ aYnab ] a).AmountLockReason (Some amountTrackingTransferReason) "A liegt auf dem Tracking-Konto"
+            Expect.equal (lockWith [ aLedger ] [ aYnab ] b).AmountLockReason (Some amountTrackingTransferReason) "B: der Partner liegt dort"
+            Expect.isNone (lockWith [] [] a).AmountLockReason "ohne Tracking frei"
+            let plainId, _ = seedPlain pair.AAccount
+            Expect.isNone (lockWith [ aLedger ] [ aYnab ] (viewOf plainId)).AmountLockReason "keine Übertrag: kein Tracking-Grund"
+            let deletedPartner = { b with AmountLockReason = Some amountDeletedReason }
+            Expect.equal (lockWith [ aLedger ] [ aYnab ] deletedPartner).AmountLockReason (Some amountDeletedReason) "ein gesetzter Grund bleibt"
+
+        testCase "Lesepfad: die Seiten von A, B und C (Partner S aufgeteilt): A und B frei, C gesperrt; die Partner mit einer Abfrage" <| fun () ->
+            let pair = seedTransferPair ()
+            let s, c = seedSplitCounterpart ()
+            let pageWith (account: LedgerAccountId) =
+                let (LedgerAccountId id) = account
+                getLedgerEntriesPage {
+                    AccountId = Some id; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
+                    OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []
+                    DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None
+                    AmountDirection = AllDirections; Sort = LedgerSort.defaultSort }
+                |> Async.RunSynchronously
+            let pageA, pageB, pageC = pageWith pair.AAccount, pageWith pair.BAccount, pageWith (entryOf c).AccountId
+            let lockOf (page: LedgerEntryPage) (entryId: EntryId) =
+                let (EntryId g) = entryId
+                (page.Entries |> List.find (fun e -> e.Id = g)).AmountLockReason
+            Expect.isNone (lockOf pageA pair.A) "A frei"
+            Expect.isNone (lockOf pageB pair.B) "B frei"
+            Expect.equal (lockOf pageC c) (Some amountSplitCounterpartReason) "C gesperrt"
+            // Dieselbe Regel in den übrigen Listen des Lesepfads.
+            let (EntryId cGuid), (EntryId aGuid) = c, pair.A
+            let (LedgerAccountId cAccount), (LedgerAccountId aAccount) = (entryOf c).AccountId, pair.AAccount
+            let lockIn (views: LedgerEntryView list) (id: Guid) = (views |> List.find (fun v -> v.Id = id)).AmountLockReason
+            Expect.equal (lockIn (getLedgerEntriesForAccount cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
+            Expect.isNone (lockIn (getLedgerEntriesForAccount aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
+            Expect.equal (lockIn (getReviewQueue () |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
+            let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
+            Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner aus einer Abfrage"
+    ]
+
+[<Tests>]
+let transferMirrorTests =
+    let testCase name body =
+        testCase name (fun () ->
+            initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            body ())
+
+    let observation (ynabId: string) (account: YnabAccountId) (amount: decimal) (other: YnabAccountId) (otherId: string) : YnabObservation = {
+        YnabTransactionId = ynabId; AccountId = account; ImportId = None; Date = bookingDay; Amount = eur amount
+        Payee = Some "Transfer"; Memo = None; Category = None; Splits = []; MatchedYnabTransactionId = None
+        SplitTransfers = []; Cleared = Cleared; TransferAccountId = Some other; TransferYnabTransactionId = Some otherId
+        Deleted = false; Approved = true; FlagColor = None; FlagName = None }
+
+    // Geteilt: die In-Memory-DB (`TestGroups.InMemoryDb`), dazu die prozessweite Schreib-Sperre des Spiegel-Laufs.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Betrag: Übertrag und Spiegel (ledger-t4rk8)" [
+
+        testCase "nach dem Ändern zeigt YNAB beide Seiten auf dem neuen Betrag: der Spiegel schreibt auf A und B nichts" <| fun () ->
+            let ynabA, ynabB = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            let idA, idB = $"ynab-t4rk8-a-{Guid.NewGuid()}", $"ynab-t4rk8-b-{Guid.NewGuid()}"
+            let budgetId = YnabBudgetId $"budget-t4rk8-{Guid.NewGuid()}"
+            let fetchers (knowledge: int64) (observations: YnabObservation list) : MirrorFetchers = {
+                emptyMirrorFetchers with
+                    FetchAccounts =
+                        fun _ ->
+                            async.Return (
+                                Ok {
+                                    Accounts = [
+                                        { AccountId = ynabA; Name = "Girokonto"; Closed = false; Deleted = false }
+                                        { AccountId = ynabB; Name = "Tagesgeld"; Closed = false; Deleted = false }
+                                    ]
+                                    ServerKnowledge = knowledge })
+                    FetchTransactions = fun _ -> async.Return (Ok { Observations = observations; ServerKnowledge = knowledge })
+            }
+            let pairAt (amount: decimal) = [ observation idA ynabA -amount ynabB idB; observation idB ynabB amount ynabA idA ]
+            runMirror at (fetchers 1L (pairAt 12.00m)) budgetId |> Async.RunSynchronously |> unwrap |> ignore
+            let a = findEntryByLink YnabSystem idA |> Async.RunSynchronously |> Option.get
+            let b = findEntryByLink YnabSystem idB |> Async.RunSynchronously |> Option.get
+            Expect.equal (entryOf a).TransferEntryId (Some b) "verknüpft"
+
+            setAmount (okProbe ()).Push a -20.00m |> unwrap |> ignore
+            let before = eventTypesOf a, eventTypesOf b
+            let summary = runMirror at (fetchers 2L (pairAt 20.00m)) budgetId |> Async.RunSynchronously |> unwrap
+            Expect.equal summary.ChangedEntries 0 "keine geänderte Buchung"
+            Expect.equal (eventTypesOf a, eventTypesOf b) before "kein neues Ereignis auf A und B"
+            Expect.equal ((entryOf a).Amount, (entryOf b).Amount) (eur -20.00m, eur 20.00m) "beide bleiben"
     ]
 
 // ============================================

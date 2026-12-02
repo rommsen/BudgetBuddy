@@ -3482,39 +3482,65 @@ let private pushSplitState
 let amountDeletedReason = "In YNAB gelöscht, der Betrag lässt sich nicht ändern"
 let amountReconciledReason = "Abgeglichen, der Betrag lässt sich nicht ändern"
 let amountNotInYnabReason = "Noch nicht in YNAB, der Betrag lässt sich erst danach ändern"
-let amountTransferReason = "Ein Übertrag, der Betrag lässt sich vorerst nur in YNAB ändern"
-let amountSplitTransferReason =
-    "Die Aufteilung enthält einen Übertrag, der Betrag lässt sich vorerst nur in YNAB ändern"
+/// Ein Übertrag, dessen Gegenbuchung BB noch nicht kennt (ledger-t4rk8): BB könnte sie nach dem
+/// Update nicht mitziehen.
+let amountTransferUnlinkedReason =
+    "Die Gegenbuchung ist noch nicht im Kassenbuch, der Betrag lässt sich danach ändern"
+/// Die Gegenbuchung einer Split-Übertrags-Zeile (ledger-t4rk8): YNAB lehnt das Update mit 400 ab
+/// (ADR 0092, Nachtrag 2026-11-10).
+let amountSplitCounterpartReason =
+    "Gegenbuchung einer Aufteilung, der Betrag ändert sich über die Aufteilung der Ursprungsbuchung"
+/// Ein Übertrag mit einem Tracking-Konto auf einer der beiden Seiten (Roman, 2026-12-02).
+let amountTrackingTransferReason =
+    "Übertrag mit einem Tracking-Konto, der Betrag lässt sich vorerst nur in YNAB ändern"
 let amountSplitPendingReason =
     "Die Aufteilung ist noch nicht in YNAB, bitte zuerst erneut senden"
 /// `setEntrySplitsWithAmount` für eine unaufgeteilte Buchung: ihr Betrag geht über `setEntryAmount`.
 let amountNotSplitReason = "Die Buchung ist nicht aufgeteilt, der Betrag geht ohne Aufteilung"
 
-/// Warum der Betrag einer Buchung sich nicht ändern lässt (ADR 0092, Punkt 3 und 4), oder `None`.
-/// Die eine Quelle der Regel: die Befehle (`setEntryAmount`, `setEntrySplitsWithAmount`) und der
-/// Lesepfad (`LedgerEntryView.AmountLockReason`) lesen beide diese Funktion. Gesperrt sind in YNAB
-/// gelöschte, abgeglichene und noch nicht verknüpfte Buchungen, Überträge (ganz oder als
-/// Split-Zeile: ob YNAB die Gegenbuchung beim Update mitzieht, ist nicht geprüft) und eine
-/// Buchung, deren Kategorie oder Aufteilung noch nicht in YNAB angekommen ist und die in BB oder
-/// in YNAB aufgeteilt ist (YNAB ignoriert den Betrag einer Split-Buchung still, ADR 0058). Rein.
-let amountNotChangeableReason (entry: Entry) : string option =
-    let splitTransfer =
-        entry.Splits
-        |> List.exists (fun s ->
-            match s.Target with
-            | ToTransfer _ -> true
-            | _ -> false)
+/// Ist die Buchung ein Übertrag (ganz, auf Buchungsebene)?
+let private isWholeTransfer (entry: Entry) : bool =
+    entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
+
+/// Warum der Betrag einer Buchung sich nicht ändern lässt (ADR 0092 Punkt 3 mit Nachtrag
+/// 2026-11-10), oder `None`. Die eine Quelle der Regel: die Befehle (`setEntryAmount`,
+/// `setEntrySplitsWithAmount`) und der Lesepfad (`LedgerEntryView.AmountLockReason`) lesen beide
+/// diese Funktion. `partner` ist die Gegenbuchung eines Übertrags (`TransferEntryId` aufgelöst).
+/// Gesperrt sind in YNAB gelöschte, abgeglichene und noch nicht verknüpfte Buchungen; bei einem
+/// Übertrag zusätzlich: Gegenbuchung nicht im Kassenbuch, Gegenbuchung einer Aufteilung (der
+/// Partner ist aufgeteilt, YNAB antwortet 400), Gegenbuchung in YNAB gelöscht oder abgeglichen
+/// (YNAB änderte ihren Betrag mit); zuletzt eine Buchung, deren Kategorie oder Aufteilung noch
+/// nicht in YNAB angekommen ist und die in BB oder in YNAB aufgeteilt ist (YNAB ignoriert den
+/// Betrag einer Split-Buchung still, ADR 0058). Die Sperre für Überträge mit einem Tracking-Konto
+/// braucht die YNAB-Kontenliste und sitzt deshalb im Befehl (`setEntryAmount`) und im Lesepfad
+/// (`ReadModel.withTransferTrackingLock`). Rein.
+let amountNotChangeableReason (entry: Entry) (partner: Entry option) : string option =
     let splitPending =
         match entry.CategorizationWriteBackFailure with
         | Some failure -> not (List.isEmpty entry.Splits) || not (List.isEmpty failure.BaselineSplits)
         | None -> false
+    let partnerReason =
+        if not (isWholeTransfer entry) then
+            None
+        else
+            match partner with
+            | None -> Some amountTransferUnlinkedReason
+            | Some p when not (List.isEmpty p.Splits) -> Some amountSplitCounterpartReason
+            | Some p when p.DeletedInYnab -> Some amountDeletedReason
+            | Some p when p.Cleared = Reconciled -> Some amountReconciledReason
+            | Some _ -> None
     if entry.DeletedInYnab then Some amountDeletedReason
     elif entry.Cleared = Reconciled then Some amountReconciledReason
     elif not entry.LinkedToYnab then Some amountNotInYnabReason
-    elif entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome then Some amountTransferReason
-    elif splitTransfer then Some amountSplitTransferReason
+    elif partnerReason.IsSome then partnerReason
     elif splitPending then Some amountSplitPendingReason
     else None
+
+/// Die Gegenbuchung eines Übertrags aus dem Kassenbuch (`TransferEntryId`), oder `None`.
+let private loadTransferPartner (entry: Entry) : Async<Entry option> =
+    match entry.TransferEntryId with
+    | Some partnerId -> Ledger.Persistence.loadEntry partnerId
+    | None -> async.Return None
 
 /// Der gemeinsame Ablauf von `setEntrySplits` und `setEntrySplitsWithAmount`. `newAmount`: der
 /// neue Betrag mit Vorzeichen (ADR 0092 Punkt 3), dann gelten zusätzlich die Betrags-Sperren, die
@@ -3534,12 +3560,13 @@ let private changeSplits
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
+                let! partner = loadTransferPartner entry
                 let amountLock =
                     match newAmount with
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits ->
                         Some amountNotSplitReason
-                    | Some _ -> amountNotChangeableReason entry
+                    | Some _ -> amountNotChangeableReason entry partner
                 match amountLock, splitNotChangeableReason entry with
                 | Some reason, _ -> return Error reason
                 | None, Some reason -> return Error reason
@@ -4491,17 +4518,69 @@ let private pushAmount
             | Error err -> return! fail (describeAmountPushError err)
     }
 
+/// Zieht die Gegenbuchung eines ganzen Übertrags nach einem erfolgreichen Update in BB nach
+/// (ADR 0092 Nachtrag 2026-11-10, ledger-t4rk8): YNAB hat ihren Betrag mit umgekehrtem Vorzeichen
+/// mitgeändert, BB schreibt dasselbe als `EntryAmountChangedInBb` (Actor `UserInBb`) auf den Partner.
+/// Steht der Partner schon dort (oder ist er aufgeteilt, also keine ganze Gegenbuchung), kein
+/// Ereignis. Liefert die Id des nachgezogenen Partners.
+let private followTransferCounterpart (now: DateTime) (entry: Entry) (amount: Money) : Async<Guid option> =
+    async {
+        match! loadTransferPartner entry with
+        | Some partner when List.isEmpty partner.Splits ->
+            let target = { partner.Amount with Amount = -amount.Amount }
+            if target <> partner.Amount then
+                do!
+                    Ledger.Persistence.appendAndApply [
+                        reviewMarkEvent partner.Id now UserInBb (
+                            EntryAmountChangedInBb { OldAmount = partner.Amount; NewAmount = target }
+                        )
+                    ]
+            let (EntryId partnerId) = partner.Id
+            return Some partnerId
+        | _ -> return None
+    }
+
+/// Die Sperre für einen Übertrag mit einem Tracking-Konto (Roman, 2026-12-02): liegt die Buchung
+/// oder ihr Partner auf einem Konto außerhalb des Budgets, bleibt der Betrag gesperrt. Ein
+/// gescheiterter Konten-Abruf sperrt mit seinem Grund.
+let private transferTrackingLock
+    (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
+    (entry: Entry)
+    (partner: Entry)
+    : Async<string option> =
+    async {
+        let! own = ynabAccountOf entry.AccountId
+        let! other = ynabAccountOf partner.AccountId
+        let accounts = [ own; other ] |> List.choose id |> List.distinct
+        let rec check (remaining: YnabAccountId list) =
+            async {
+                match remaining with
+                | [] -> return None
+                | account :: rest ->
+                    match! isTrackingAccount account with
+                    | Ok true -> return Some amountTrackingTransferReason
+                    | Ok false -> return! check rest
+                    | Error err -> return Some $"Das Konto konnte nicht geprüft werden: {describeSplitPushError err}"
+            }
+        return! check accounts
+    }
+
 /// Den Betrag einer unaufgeteilten Buchung ändern (ADR 0092 Punkt 3) und "Rückgängig" (derselbe
 /// Befehl mit dem alten Betrag). `newAmount` trägt das Vorzeichen (geprüft an der API-Grenze,
 /// `Server.Validation.validateAmountChange`). Abgelehnt ohne Ereignis und ohne Push: unbekannte
-/// Buchung, was `amountNotChangeableReason` sperrt, und eine aufgeteilte Buchung (ihr Betrag geht
-/// mit der Aufteilung, `setEntrySplitsWithAmount`). Ziel gleich Ist: weder Ereignis noch Push
-/// (`AmountUnchanged`). Sonst zuerst `EntryAmountChangedInBb`, danach der Push (Reihenfolge wie
-/// ADR 0050, Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und die
-/// Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`.
+/// Buchung, was `amountNotChangeableReason` sperrt, ein Übertrag mit einem Tracking-Konto auf
+/// einer der beiden Seiten (`isTrackingAccount`, live geprüft) und eine aufgeteilte Buchung (ihr
+/// Betrag geht mit der Aufteilung, `setEntrySplitsWithAmount`). Ziel gleich Ist: weder Ereignis
+/// noch Push (`AmountUnchanged`). Sonst zuerst `EntryAmountChangedInBb`, danach der Push
+/// (Reihenfolge wie ADR 0050, Punkt 5). Bei einem ganzen Übertrag zieht YNAB die Gegenbuchung mit;
+/// erst nach dem erfolgreichen Update bekommt sie in BB ihr eigenes `EntryAmountChangedInBb`
+/// (ledger-t4rk8). Scheitert das Update, bleibt sie unverändert, sonst setzte der Spiegel sie auf
+/// YNABs alten Betrag zurück. Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und
+/// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`.
 let setEntryAmount
     (now: DateTime)
     (push: AmountPush)
+    (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
     (entryId: EntryId)
     (newAmount: decimal)
     : Async<Result<AmountOutcome, string>> =
@@ -4511,7 +4590,12 @@ let setEntryAmount
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                match amountNotChangeableReason entry with
+                let! partner = loadTransferPartner entry
+                let! trackingLock =
+                    match amountNotChangeableReason entry partner, partner with
+                    | None, Some p when isWholeTransfer entry -> transferTrackingLock isTrackingAccount entry p
+                    | _ -> async.Return None
+                match amountNotChangeableReason entry partner |> Option.orElse trackingLock with
                 | Some reason -> return Error reason
                 | None when not (List.isEmpty entry.Splits) -> return Error amountSplitRouteReason
                 | None ->
@@ -4524,6 +4608,7 @@ let setEntryAmount
                                 CurrentAmount = previous
                                 AmountChange = AmountUnchanged
                                 AmountWriteBack = AmountNotSent
+                                CounterpartEntryId = None
                             }
                     else
                         do!
@@ -4535,12 +4620,17 @@ let setEntryAmount
 
                         let baseline = amountBaseline entry previous
                         let! writeBack = pushAmount now push entry baseline target
+                        let! counterpart =
+                            match writeBack with
+                            | AmountSent -> followTransferCounterpart now entry target
+                            | _ -> async.Return None
                         return
                             Ok {
                                 PreviousAmount = previous
                                 CurrentAmount = target
                                 AmountChange = AmountChanged
                                 AmountWriteBack = writeBack
+                                CounterpartEntryId = counterpart
                             }
         }
     )
@@ -4579,6 +4669,9 @@ let retryAmountWriteBack
             | Some entry when List.isEmpty entry.Splits && not (hasOpenReplace entry) ->
                 let baseline = amountBaseline entry entry.Amount
                 let! writeBack = pushAmount now push entry baseline entry.Amount
+                // Ein ganzer Übertrag: YNAB hat die Gegenbuchung jetzt mitgezogen (ledger-t4rk8).
+                if writeBack = AmountSent then
+                    do! followTransferCounterpart now entry entry.Amount |> Async.Ignore
                 return Ok writeBack
             | Some entry ->
                 let baseline = categoryBaseline entry (entry.Category, entry.Splits)

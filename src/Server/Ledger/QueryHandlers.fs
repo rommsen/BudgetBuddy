@@ -165,7 +165,8 @@ module ReadModel =
             FlagWriteBackFailure = entry.FlagWriteBackFailure |> Option.map (fun f -> f.Reason)
             MemoWriteBackFailure = entry.MemoWriteBackFailure |> Option.map (fun f -> f.Reason)
             AmountWriteBackFailure = entry.AmountWriteBackFailure |> Option.map (fun f -> f.Reason)
-            AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry
+            // Ohne Partner: die Gegenbuchung eines Übertrags ergänzt `withAmountLock` (ledger-t4rk8).
+            AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry None
             PayeeWriteBackFailure = entry.PayeeWriteBackFailure |> Option.map (fun f -> f.Reason)
             LinkedToYnab = entry.LinkedToYnab
             PushToYnabFailure = entry.PushToYnabFailure
@@ -187,6 +188,29 @@ module ReadModel =
     /// ändern oder aufheben. Der Tracking-Anteil bleibt, wie `withTrackingLock` ihn setzt.
     let withImportIdLock (entry: Entry) (importId: string option) (view: LedgerEntryView) : LedgerEntryView =
         { view with SplitLocks = Ledger.CommandHandlers.splitLocksOf false importId entry }
+
+    /// Setzt den Sperrgrund des Betrags mit der Gegenbuchung eines Übertrags (ledger-t4rk8).
+    /// `partners` sind die Partner der Seite (`loadTransferPartners`), nach Buchungs-Id.
+    let withAmountLock (partners: Map<EntryId, Entry>) (entry: Entry) (view: LedgerEntryView) : LedgerEntryView =
+        let partner = entry.TransferEntryId |> Option.bind (fun id -> Map.tryFind id partners)
+        { view with AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry partner }
+
+    /// Ergänzt die Betrags-Sperre für einen Übertrag mit einem Tracking-Konto (Roman, 2026-12-02,
+    /// ledger-t4rk8): liegt die Buchung (`trackingLedgerAccounts`, Kassenbuch-Ids) oder ihre
+    /// Gegenseite (`trackingYnabAccounts`, YNAB-Ids, über `TransferAccountId`) auf einem Konto
+    /// außerhalb des Budgets. Ein schon gesetzter Grund bleibt.
+    let withTransferTrackingLock
+        (trackingLedgerAccounts: Set<Guid>)
+        (trackingYnabAccounts: Set<Guid>)
+        (view: LedgerEntryView)
+        : LedgerEntryView =
+        let tracked =
+            trackingLedgerAccounts.Contains view.AccountId
+            || view.TransferAccountId |> Option.exists trackingYnabAccounts.Contains
+        if view.IsTransfer && view.AmountLockReason.IsNone && tracked then
+            { view with AmountLockReason = Some Ledger.CommandHandlers.amountTrackingTransferReason }
+        else
+            view
 
     /// Ergänzt die Sperre für Buchungen auf einem Tracking-Konto (ledger-pafkp): Aufteilen,
     /// Ändern und Aufheben sind dort gesperrt (ADR 0058 Punkt 6). `trackingAccounts` sind die
@@ -218,6 +242,14 @@ module ReadModel =
             match a.Link with
             | YnabMirrored id when tracking.Contains id -> Some (let (LedgerAccountId g) = a.Id in g)
             | _ -> None)
+        |> Set.ofList
+
+    /// Die YNAB-Ids der Tracking-Konten (`on_budget` falsch), für die Gegenseite eines Übertrags
+    /// (`withTransferTrackingLock`, ledger-t4rk8). Rein.
+    let trackingYnabAccounts (ynabAccounts: YnabAccount list) : Set<Guid> =
+        ynabAccounts
+        |> List.filter (fun a -> not a.OnBudget)
+        |> List.map (fun a -> let (YnabAccountId g) = a.Id in g)
         |> Set.ofList
 
     // --- Die Sprache der Historie ---
@@ -545,6 +577,11 @@ let private splitEntryIds (entries: Entry list) : EntryId list =
 let private currentImportIdOf (links: Map<Guid, EntryLink list>) (id: Guid) : string option =
     links |> Map.tryFind id |> Option.bind Ledger.CommandHandlers.currentImportId
 
+/// Die Gegenbuchungen der Überträge einer Seite (ledger-t4rk8), mit einer Abfrage
+/// (`loadEntries`) statt einer je Zeile. Für den Sperrgrund des Betrags (`ReadModel.withAmountLock`).
+let loadTransferPartners (entries: Entry list) : Async<Map<EntryId, Entry>> =
+    entries |> List.choose (fun e -> e.TransferEntryId) |> Ledger.Persistence.loadEntries
+
 /// Die Buchungen eines Kontos, neueste zuerst. Geloeschte Buchungen bleiben in der
 /// Liste (mit Kennzeichen) — das Kassenbuch verliert nichts (ADR 0013).
 let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
@@ -556,6 +593,7 @@ let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
 
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
+        let! partners = loadTransferPartners entries
 
         return
             entries
@@ -571,7 +609,8 @@ let getLedgerEntriesForAccount (accountId: Guid) : Async<LedgerEntryView list> =
 
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
-                |> ReadModel.withOrderIdCategory orderIdCategorized)
+                |> ReadModel.withOrderIdCategory orderIdCategorized
+                |> ReadModel.withAmountLock partners entry)
     }
 
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client holt sie nach einem gescheiterten
@@ -587,12 +626,14 @@ let getLedgerEntry (entryGuid: Guid) : Async<LedgerEntryView option> =
             let! categoryNames = Ledger.Persistence.loadCategoryNames ()
             let! importLinks = Ledger.Persistence.importIdLinksForEntries [ entry.Id ]
             let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries [ entry.Id ]
+            let! partners = loadTransferPartners [ entry ]
             let origin =
                 origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
             return
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks entryGuid)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
+                |> ReadModel.withAmountLock partners entry
                 |> Some
     }
 
@@ -606,6 +647,7 @@ let getReviewQueue () : Async<LedgerEntryView list> =
         let! categoryNames = Ledger.Persistence.loadCategoryNames ()
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
+        let! partners = loadTransferPartners entries
         return
             entries
             |> List.map (fun entry ->
@@ -614,7 +656,8 @@ let getReviewQueue () : Async<LedgerEntryView list> =
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
-                |> ReadModel.withOrderIdCategory orderIdCategorized)
+                |> ReadModel.withOrderIdCategory orderIdCategorized
+                |> ReadModel.withAmountLock partners entry)
             |> reviewQueueOrder
     }
 
@@ -768,6 +811,7 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
 
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds pageEntries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds pageEntries)
+        let! partners = loadTransferPartners pageEntries
 
         let views =
             pageEntries
@@ -777,7 +821,8 @@ let getLedgerEntriesPage (query: LedgerEntryPageQuery) : Async<LedgerEntryPage> 
                     origins |> Map.tryFind id |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
                 ReadModel.toEntryView categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock entry (currentImportIdOf importLinks id)
-                |> ReadModel.withOrderIdCategory orderIdCategorized)
+                |> ReadModel.withOrderIdCategory orderIdCategorized
+                |> ReadModel.withAmountLock partners entry)
 
         return {
             Entries = views

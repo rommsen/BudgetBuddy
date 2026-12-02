@@ -304,7 +304,7 @@ let private memoGroup : LockGroup =
         | _ -> None }
 
 let private amountOutcome : AmountOutcome =
-    { PreviousAmount = eur -42.80m; CurrentAmount = eur -45m; AmountChange = AmountChanged; AmountWriteBack = AmountSent }
+    { PreviousAmount = eur -42.80m; CurrentAmount = eur -45m; AmountChange = AmountChanged; AmountWriteBack = AmountSent; CounterpartEntryId = None }
 
 let private amountGroup : LockGroup =
     let ledger = ledgerWith [ entryOf 1; entryOf 2 ]
