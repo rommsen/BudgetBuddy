@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 08:30 -- Review-Lauf: banking-import-qtta4
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-qtta4 (7a32d5cb)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 11, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 01167336, 87fc08d6
+**Behoben:** FS0025 im Server als Fehler (deckte einen Altfehler im Nachziehen auf: ImportIdAlreadyInYnab und ReplacementRejectedByYnab fehlten im Muster), Herkunft per vollständigem match, ReferenceOf im ImportScheme, forceNewImportId entfernt, Ordinal-Vergleich, importAccountSettingKey als Konstante, Kommentar an FetchRequest.AccountId, Test mit fremdem Schema und Ziel (fünf Mutanten jetzt rot), Ziel-Schlüssel als Verhalten statt zweier Strukturwächter, Ziel-B-Test mit echtem Gegenzähler, reine planImport-Tests ohne DB; README banking-import nachgezogen (Importschema, DuplicateStatus, Importziel)
+**Kann-Sammlung:** banking-import: englische Comdirect-Fehlertexte
+**Verworfen:** loadYnabTransactionsForImport über den Settings-Port (steht schon in der Kann-Sammlung)
+**Hinweis:** B4 (Ordinal) ohne roten Test, weil der Testlauf InvariantGlobalization nutzt
+**Verifikation:** VERIFY: PASS auf main nach allen drei Review-Läufen (dotnet 5756, node 361)
+
+---
+
 ## 2026-12-02 08:07 -- Review-Lauf: budgeting-z3we7
 
 **Type:** Review / Review-Lauf
