@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 09:18 -- Review-Lauf: ledger-jebte
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-jebte (b009bf30)
+**Agents:** review-backend, review-tests, review-frontend
+**Funde:** behoben 7, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 0
+**Commits:** 7226c0c9
+**Behoben:** ING-Präfix als Konstante IngImportIdPrefix in Shared mit Test auf echt erzeugtem Schlüssel (Gegenprobe rot), Ordinal-Vergleich in isBbOwnImportId, Vertragskommentar setEntrySplits, gemeinsamer Helfer newImportedEntry, Kommentar zur Kürzungsgrenze, doppelte Actor-Rundreise und Bob aus der Liste, ganzer Satz ohne Payee, Kommentar im Merge-Test
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5797, node 361); Gate auf dem kombinierten Stand folgt vor Welle 3
+
+---
+
 ## 2026-12-02 09:14 -- Task verified and completed: banking-import-jjwms - "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
 
 **Type:** Work / Task completion
