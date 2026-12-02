@@ -1,7 +1,7 @@
 ---
 id: infrastructure-rm6zb
 title: "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
-status: doing
+status: done
 type: chore
 context: infrastructure
 created: 2026-11-11
@@ -57,3 +57,25 @@ Ein Strukturwächter nach dem Vorbild von `scripts/panel-width-guard.mjs` und `s
   nicht erkennen, darf an ihnen aber nicht abstürzen. Ob Fable die Ausrichtung übersetzt, ist ungeprüft (Kandidat
   für die Kann-Sammlung infrastructure, infrastructure-hgbey). Block-Kommentare `(* … *)` ebenso.
 - Mehrzeilige `$"""…"""`-Strings gibt es heute nicht; ein Loch über mehrere Zeilen muss der Wächter nicht erkennen.
+
+## Outcome
+
+Wächter gegen Formatangaben in interpolierten Strings gebaut. `./verify.sh` endet mit `VERIFY: PASS` (dotnet 6025 grün, node 391 grün, dotnet build, npm run build, guard:classes, guard:tokens grün).
+
+**Wächter** (`scripts/interpolation-format-guard.mjs`): `findFormatSpecifiers(text)` liest den F#-Text zeichenweise (kein Zeilen-Regex) und liefert je Treffer Zeile und Loch, `scanDirectory(dir)` prüft alle `.fs` darunter ohne `bin/`, `obj/`, `node_modules/` und Punkt-Verzeichnisse und meldet `<pfad>:<zeile>: <loch>`. Erkannt werden `$"…"` (Backslash-Escapes), `$@"…"` und `@$"…"` (wörtlich, `""` als Escape), `$"""…"""`. Gewöhnliche Strings, `"""…"""`, `@"…"`, Zeichenliterale (`'"'`), Zeilenkommentare und Blockkommentare `(* … *)` werden übersprungen; Strings im Loch werden rekursiv gelesen, ein verschachtelter interpolierter String im Loch wird also mitgeprüft. `$$"""…"""` wird ohne Prüfung der Löcher übersprungen, `{x,5}` ist kein Treffer. Keine Ausnahmeliste.
+
+**Tests** (`scripts/interpolation-format-guard.test.mjs`, Namen als deutsche Sätze ohne Kennung): echter Stand von `src/Client` und `src/Shared` ohne Treffer (Kriterium 1); die sieben Positiv-Fixtures aus Kriterium 2 mit Zeilen, dazu `$"{{ {x:D2}"`; `@$"C:\{x:N2}"` und `$@"C:\{x:N2}"` als wörtliche Strings; die zehn Negativ-Fixtures aus Kriterium 3; `:?>`, `:?`, `:=`, `{x,5}`, `$$"""…"""`, ein einzelnes `{{` und `'"'` ohne Treffer und ohne Absturz; Gegenbeweis mit Kopie von `src/Client` im Temp-Verzeichnis und eingepflanztem `let k = $"{m:D2}"` in `Components/Overview/Types.fs` Zeile 4, Aufräumen im `finally` (Kriterium 4).
+
+**Rückdrehen des Fixes af94b183 (Kriterium 5):** In `src/Client/Components/Overview/Types.fs` Zeile 176 lokal wieder `$"{today.Year:D4}-{today.Month:D2}-01"` eingesetzt. Der Test „src/Client und src/Shared haben keine Formatangabe in einem interpolierten String“ wurde rot mit `Client/Components/Overview/Types.fs:176: {today.Year:D4}` und `Client/Components/Overview/Types.fs:176: {today.Month:D2}`. Danach wiederhergestellt (Datei unverändert, `git status` zeigt sie nicht).
+
+**Mutanten am Wächter** (jeweils lokal eingebaut, dann zurückgesetzt), alle von den Fixture-Tests gefangen: Strings im Loch nicht überspringen (3 rot), Operatoren `::`/`:>`/`:?`/`:=` nicht ausnehmen (2 rot), Klammertiefe ignorieren (1 rot), `//` nicht überspringen (1 rot), `@$"` nicht als wörtlich lesen (1 rot), `$@"` nicht als wörtlich lesen (2 rot), `$"""` nicht erkennen (1 rot), `{{`-Escape nicht beachten (1 rot), Zeichenliterale nicht überspringen (1 rot). Die ersten Fassungen der Fixtures ließen `{{`-Escape und `@$"` überleben; dafür kamen `$"{{ {x:D2}"` und die Fixtures mit Backslash dazu.
+
+**Kein Verschlucken am echten Baum:** einmalige Probe außerhalb des Repos: in alle 169 `.fs` unter `src/Client` und `src/Shared` je 50 Zeilen und am Ende `let k = $"{m:D2}"` eingepflanzt, der Wächter fand jede Pflanzung. Ein String, den der Leser falsch beendet, hätte nachfolgende Pflanzungen verschluckt.
+
+**Regel** (`.claude/rules/fable-pitfalls.md`): der Grep-Check „Formatangaben in interpolierten Strings“ im Check-Block ist entfernt, der Abschnitt nennt `scripts/interpolation-format-guard.mjs` und `npm run test:scripts -- scripts/interpolation-format-guard.test.mjs`. `scripts/claude-harness-check.test.mjs` grün (9 von 9).
+
+**Stellen im Code:** Der heutige Stand von `src/Client` und `src/Shared` im Worktree hat keinen Treffer, es musste keine Stelle geändert werden. Der parallele Worker banking-import-kxjj1 ändert Client-Code; enthält sein Stand eine Formatangabe, wird dieser Test nach dem Merge rot und nennt Datei und Zeile.
+
+README_DELTA geprüft mit `npm run check:readme-delta -- --bc infrastructure --delta <datei>`, Exit 0, „Ganz nachlesen: keine Einträge“.
+
+Kann-Sammlung infrastructure (keine eigenen Tickets): (1) ob Fable die Ausrichtung `{x,5}` übersetzt, ist weiter ungeprüft, der Wächter meldet sie nicht (schon in der Task-Notiz, infrastructure-hgbey).

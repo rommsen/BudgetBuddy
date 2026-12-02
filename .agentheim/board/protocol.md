@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 00:32 -- Task verified and completed: infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
+**Summary:** Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared, mit Gegenbeweis; ersetzt den Grep-Check in fable-pitfalls.md
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 00:10 -- Batch started: [banking-import-kxjj1, infrastructure-rm6zb]
 
 **Type:** Work / Batch start
