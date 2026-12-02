@@ -865,7 +865,7 @@ const mockSettingsIng = (ing) => async (page) => {
   );
   await page.route("**/api/SettingsApi/saveIngImportAccounts", (r) => json(r, { Ok: null }));
   await page.route("**/api/SettingsApi/saveIngCredentials", (r) =>
-    json(r, { Error: { IngSettingsInvalid: ["Die PIN hat mindestens 5 Zeichen."] } })
+    json(r, { Error: { IngSettingsInvalid: ["Das Passwort hat mindestens 5 Zeichen."] } })
   );
 };
 const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
@@ -3119,7 +3119,7 @@ export const STATES = [
       reach: (page) => ingCard(page).locator("#ing-pin"),
     },
   },
-  // banking-import-n4z2a (Board 2, Fehler am Feld): der Server lehnt die PIN ab, rot am Feld Passwort, das Formular
+  // banking-import-n4z2a (Board 2, Fehler am Feld): der Server lehnt das Passwort ab, rot am Feld Passwort, das Formular
   // bleibt offen, kein Toast.
   {
     name: "einstellungen-ing-fehler",
@@ -3132,7 +3132,7 @@ export const STATES = [
       await ingCard(page).locator("#ing-user").fill("1234567890");
       await ingCard(page).locator("#ing-pin").fill("abcd");
       await ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }).click();
-      const fault = ingCard(page).getByText("Die PIN hat mindestens 5 Zeichen.");
+      const fault = ingCard(page).getByText("Das Passwort hat mindestens 5 Zeichen.");
       await fault.waitFor();
       await frames(page);
       // Regression banking-import-n4z2a: `.input-field` ohne Layer schlug `border-error`, das abgelehnte Feld blieb grau
