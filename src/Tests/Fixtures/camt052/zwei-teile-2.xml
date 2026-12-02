@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetisches Beispiel (banking-import-pg8ba): erfundene Namen, Test-IBANs, keine echten Buchungen. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>BEISPIEL-MSG</MsgId><CreDtTm>2026-11-30T08:00:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>BEISPIEL-RPT</Id>
+      <Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>
+      <Ntry>
+        <Amt Ccy="EUR">3.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-11-29</Dt></BookgDt>
+        <ValDt><Dt>2026-11-29</Dt></ValDt>
+        <BkTxCd><Prtry><Cd>NMSC+005</Cd><Issr>DK</Issr></Prtry></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties><Cdtr><Nm>Kiosk Übermut</Nm></Cdtr></RltdPties>
+          <RmtInf><Ustrd>Kartenzahlung Zeitung</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">47.11</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-11-28</Dt></BookgDt>
+        <ValDt><Dt>2026-11-28</Dt></ValDt>
+        <BkTxCd>
+          <Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>ESDD</SubFmlyCd></Fmly></Domn>
+          <Prtry><Cd>NDDT+105</Cd><Issr>DK</Issr></Prtry>
+        </BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <Cdtr><Nm>Bäckerei Größe | Café</Nm></Cdtr>
+            <CdtrAcct><Id><IBAN>DE02100100100006820101</IBAN></Id></CdtrAcct>
+          </RltdPties>
+          <RmtInf><Ustrd>Brötchen &lt;2x&gt; &amp; Kaffee  &quot;groß&quot;</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>

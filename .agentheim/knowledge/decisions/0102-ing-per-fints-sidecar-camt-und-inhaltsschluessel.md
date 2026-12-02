@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-21
 supersedes: []
 superseded_by: []
-related_tasks: [banking-import-y7m4r, banking-import-r28hx]
+related_tasks: [banking-import-y7m4r, banking-import-r28hx, banking-import-pg8ba]
 related_adrs: [0021, 0058, 0066, 0071, 0083, 0093]
 related_research: [ing-fints-anbindung-2026-11-06]
 ---
@@ -249,3 +249,12 @@ noch für die anderen Codes.
   (Roman, 2026-11-22). Bei `LoginRefused` heben alle drei Handlungen sie auf.
 - Ein Lauf meldet sich je Konto an; nach einer Ablehnung beim ersten Konto fragt er das zweite nicht mehr an.
 - Der Code steht im Server-Log, ohne Kennung, PIN, IBAN und Produktnummer.
+
+## Nachtrag 2026-12-02 (banking-import-pg8ba): Punkt 4 genauer
+
+- „Texte in Unicode NFC“ heißt im Code: lateinische Buchstaben mit einem diakritischen Zeichen werden über eine feste
+  Tabelle zusammengesetzt, weil Server-Container und Testlauf ohne ICU laufen und `String.Normalize` dort nichts tut.
+  Die Tabelle ist Teil der Zeile `v1` (ADR 0105).
+- „ab `:r10` kürzt `replacementImportId`“ war falsch gerechnet: 32 Zeichen Schlüssel plus `:r10` sind 36 Zeichen und
+  passen. `replacementImportId` hängt `:r1` bis `:r99` ungekürzt an und kürzt den Stamm erst ab `:r100`. Ein Test mit
+  festen Werten hält das fest (`src/Tests/IngCamt052Tests.fs`).

@@ -35,6 +35,8 @@
     <Compile Include="Ledger/Persistence.fs" />
     <Compile Include="YnabClient.fs" />
     <Compile Include="ComdirectClient.fs" />
+    <Compile Include="Ing/Camt052.fs" />
+    <Compile Include="Ing/IngImportKey.fs" />
     <Compile Include="BankConnectionStore.fs" />
     <Compile Include="BankConnection.fs" />
     <Compile Include="ComdirectAuthSession.fs" />

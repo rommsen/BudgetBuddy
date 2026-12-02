@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 08:53 -- Task verified and completed: banking-import-pg8ba - "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
+
+**Type:** Work / Task completion
+**Task:** banking-import-pg8ba - "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
+**Summary:** CAMT.052-Leser und ING-Importschlüssel in reinem F#, festgehalten an synthetischen Beispieldokumenten
+**Duration:** 30m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 22
+**ADRs written:** 0105
+
+---
+
+## 2026-12-02 08:30 -- Batch started: [banking-import-pg8ba, ledger-jebte, banking-import-jjwms]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-pg8ba - "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten", ledger-jebte - "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id", banking-import-jjwms - "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
+**Parallel:** yes (3 workers, cap 3; infrastructure-kdrft held to next wave by MAX_PARALLEL, die drei gewählten geben zusammen banking-import-pf5n2 frei)
+
+---
+
 ## 2026-12-02 08:30 -- Review-Lauf: banking-import-qtta4
 
 **Type:** Review / Review-Lauf

@@ -45,6 +45,7 @@
     <Compile Include="YnabIntegrationTests.fs" />
     <Compile Include="ComdirectClientTests.fs" />
     <Compile Include="ComdirectDecoderTests.fs" />
+    <Compile Include="IngCamt052Tests.fs" />
     <Compile Include="ComdirectHttpTests.fs" />
     <Compile Include="BankConnectionTests.fs" />
     <Compile Include="BankImportTests.fs" />
