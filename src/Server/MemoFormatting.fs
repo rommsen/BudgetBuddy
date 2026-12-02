@@ -20,3 +20,7 @@ let truncateSplitMemo (memo: string) =
         compressed.Substring(0, memoLimit - 3) + "..."
     else
         compressed
+
+/// Kürzt ein Memo auf die YNAB-Grenze (`memoLimit`), Leerraum zusammengezogen. Derselbe Weg wie bei einem Split; der
+/// neutrale Name gilt für Memos ohne Split, etwa das Memo einer ING-Buchung (`IngImport.ingScheme`).
+let truncateMemo (memo: string) : string = truncateSplitMemo memo

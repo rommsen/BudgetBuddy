@@ -436,8 +436,9 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
                 | None -> return SessionGone
     }
 
-/// Meldung für Sitzung und Historie und der Fehler für den Aufrufer.
-let private describeFailure (failure: FetchFailure) : string * SyncError =
+/// Meldung für Sitzung und Historie und der Fehler für den Aufrufer. Der ING-Abruf nimmt die Meldung außer beim
+/// Kassenbuch-Schreiben, dessen Grund er nur ins Server-Log schreibt (`IngImport.ingAccountFailureText`).
+let describeFailure (failure: FetchFailure) : string * SyncError =
     match failure with
     | BankFetchFailed error -> error.Message, SyncError.TransactionFetchFailed error.Message
     | RulesInvalid reason -> reason, SyncError.TransactionFetchFailed reason
@@ -448,9 +449,6 @@ let private describeFailure (failure: FetchFailure) : string * SyncError =
         let entries = if count = 1 then "1 Buchung" else $"{count} Buchungen"
         let m = $"Kassenbuch-Schreiben für {entries} gescheitert: {reason}"
         m, SyncError.YnabImportFailed (count, m)
-
-/// Die Meldung zu einem gescheiterten Abruf mit Buchen, für Sitzung, Historie und den ING-Abruf.
-let fetchFailureMessage (failure: FetchFailure) : string = fst (describeFailure failure)
 
 let private failFetch (ports: ImportPorts) (failure: FetchFailure) : Async<SyncError> =
     async {

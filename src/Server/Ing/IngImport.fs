@@ -47,11 +47,11 @@ let private kindName (kind: IngAccountKind) =
 
 /// Das Schema der ING (ADR 0102 Punkt 4 und 7): Die `TransactionId` ist schon der Schlüssel (`ING:` plus 28 Hex) und
 /// damit die `import_id`. Die ING liefert keine Referenz, also kein Abgleich übers Memo. Das Memo an YNAB ist der
-/// Verwendungszweck ohne `, Ref:`, auf die YNAB-Grenze gekürzt (`MemoFormatting.memoLimit`); es gehört nicht zum
+/// Verwendungszweck ohne `, Ref:`, auf die YNAB-Grenze gekürzt (`MemoFormatting.truncateMemo`); es gehört nicht zum
 /// Schlüssel.
 let ingScheme : ImportScheme = {
     ImportIdOf = fun (TransactionId key) -> key
-    MemoOf = fun tx -> Server.MemoFormatting.truncateSplitMemo tx.Memo
+    MemoOf = fun tx -> Server.MemoFormatting.truncateMemo tx.Memo
     ReferenceOf = fun _ -> None
     OriginOf = fun _ -> FromIng
 }
@@ -69,25 +69,67 @@ type IngImportPorts = {
     TargetOf: IngImportAccount -> ImportTarget
 }
 
+/// Warum ein Konto im Lauf scheiterte. Die Meldung für die Seite bildet `ingAccountFailureText`.
+type IngAccountFailure =
+    /// Die ING hat die Anmeldung abgelehnt, die Sperre ist gesetzt.
+    | Rejected of IngLoginBlock
+    /// Keine Antwort der ING (`bank-timeout`): ob die Anmeldung ankam, ist unklar.
+    | NoAnswer
+    /// Ein anderer Fehler des Dienstes.
+    | ServiceFailed of SidecarError
+    /// Der Kontoauszug ließ sich nicht lesen.
+    | Unreadable of Camt052.CamtReadError
+    /// Abgerufen, aber nicht gebucht (Regeln, YNAB, Ziel oder Kassenbuch-Schreiben).
+    | NotBooked of FetchFailure
+    /// Eine Ausnahme beendete den Abruf des Kontos, nur ihr Typname.
+    | Aborted of typeName: string
+
+/// Der feste Satz zu einem gescheiterten Konto. Beim Kassenbuch-Schreiben nur die Anzahl: der Grund steht im
+/// Server-Log, er könnte Inhalte der Buchungen zitieren.
+let ingAccountFailureText (failure: IngAccountFailure) : string =
+    match failure with
+    | Rejected block -> ingLoginRejectedText block
+    | NoAnswer -> sidecarErrorText IngTimeout
+    | ServiceFailed error -> sidecarErrorText error
+    | Unreadable error -> Camt052.describeError error
+    | NotBooked (BookingFailed (count, _)) ->
+        let entries = if count = 1 then "1 Buchung" else $"{count} Buchungen"
+        $"Kassenbuch-Schreiben für {entries} gescheitert, Grund im Server-Log."
+    | NotBooked failure -> fst (describeFailure failure)
+    | Aborted typeName -> $"Abruf abgebrochen ({typeName})"
+
 /// Das Ergebnis eines Kontos in einem Lauf.
 type IngAccountOutcome =
     | IngAccountBooked of FetchCounts
-    | IngAccountFailed of message: string
-    /// Nicht angefragt, weil ein früheres Konto im selben Lauf abgelehnt wurde oder ohne Antwort blieb.
+    | IngAccountFailed of IngAccountFailure
+    /// Nicht angefragt, weil ein früheres Konto im selben Lauf abgelehnt wurde oder unklar blieb, ob seine Anmeldung
+    /// ankam.
     | IngAccountNotAsked
+
+/// Welches Gate besetzt war.
+type IngBusyGate =
+    /// `ImportPorts.Gate`: ein anderer Abruf läuft (nur mit `Scheduled`, `Manual` wartet).
+    | ImportGateBusy
+    /// `IngLoginGate`: ein anderer Anmeldeversuch für denselben Zugang läuft.
+    | LoginGateBusy
 
 /// Das Ergebnis eines Laufs über alle Importkonten.
 type IngFetchRun =
     /// Kein Dienst, keine Zugangsdaten oder keine Importkonten: kein Aufruf.
     | IngFetchNotConfigured of message: string
-    /// Ein anderer Abruf hält `ImportPorts.Gate` (nur automatisch) oder ein anderer Anmeldeversuch das `IngLoginGate`.
-    | IngFetchBusy
+    /// Ein Gate war besetzt: kein Aufruf.
+    | IngFetchBusy of IngBusyGate
     /// Eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung kommt aus `ingLoginRejectedText`.
     | IngFetchBlocked of IngLoginBlock
+    /// Eine Ausnahme außerhalb eines Kontos (Einstellungen lesen, Sperre aufheben): fester Satz, Grund im Server-Log.
+    | IngFetchFailed of message: string
     /// Je Importkonto sein Ergebnis, in der Reihenfolge der Einstellungen.
     | IngFetchRan of (IngImportAccount * IngAccountOutcome) list
 
 let ingNotConfiguredText = "ING-Zugangsdaten oder Importkonten fehlen."
+
+/// Fester Satz, wenn der Lauf außerhalb eines Kontos an einer Ausnahme scheitert.
+let ingFetchFailedText = "Der ING-Abruf ist abgebrochen. Der Grund steht im Server-Log."
 
 // ============================================
 // Abruf eines Kontos
@@ -118,13 +160,65 @@ let fetchIngWith
             | Ok entries -> return Ok (fromStartDate account.StartDate (IngImportKey.bankTransactionsOf entries))
     }
 
-/// Ob der Lauf nach einem Konto weitergeht. Nach einer Ablehnung oder ohne Antwort (Anmeldung vielleicht angekommen)
-/// ruft BB im selben Lauf kein weiteres Konto an.
+/// Ob der Lauf nach einem Konto weitergeht. Leitlinie: BB schickt nie ein zweites Mal ein Passwort, das die ING
+/// abgelehnt haben könnte (drei Fehlversuche sperren den Zugang).
 type private Continuation =
     | Continue
     | StopRun
 
-/// Ruft ein Konto ab und bucht es in sein Ziel.
+/// Nach einem Fehler des Dienstes geht der Lauf nur weiter, wenn der Fehler belegt, dass die Anmeldung gelang (Konto
+/// oder Auftrag beurteilt) oder die ING gar nicht erreicht wurde. Alles andere ist unklar: kein weiteres Konto in
+/// diesem Lauf, aber auch keine Sperre. Ohne Platzhalter, damit ein neuer Fehler eine Entscheidung verlangt.
+let private continuationAfter (error: SidecarError) : Continuation =
+    match error with
+    | IngAccountNotFound
+    | IngOrderRejected _
+    | IngUnreachable -> Continue
+    | LoginRejectedAtDialog _
+    | IngTimeout
+    | IngDialogFailed _
+    | IngRequestInvalid _
+    | IngProductIdMissing
+    | SidecarUnreachable
+    | IngResponseInvalid _ -> StopRun
+
+/// Bucht die abgerufenen Umsätze eines Kontos. Die Anmeldung ist gelungen, der Lauf geht in jedem Fall weiter.
+let private bookAccount
+    (ports: IngImportPorts)
+    (account: IngImportAccount)
+    (today: DateTime)
+    (transactions: BankTransaction list)
+    : Async<IngAccountOutcome> =
+    async {
+        let log = ports.Settings.Log
+        let name = kindName account.Kind
+        let request = {
+            // `bookFetched` liest `AccountId` nicht, nur der Comdirect-Abruf (`comdirectFetch`) braucht es. Deshalb
+            // steht hier keine IBAN: sie soll in keinem Log und keiner Meldung landen.
+            AccountId = ""
+            DaysToFetch = windowDaysOf account.Kind
+            Now = ports.Import.Clock ()
+            Today = today
+        }
+        try
+            match! bookFetched ports.Import ingScheme (ports.TargetOf account) request (fun () -> true) transactions with
+            | Some (Ok counts) -> return IngAccountBooked counts
+            | Some (Error failure) ->
+                // Der Grund nur ins Server-Log, die Meldung trägt beim Kassenbuch-Schreiben nur die Anzahl.
+                log $"ING-Abruf {name} gescheitert: {fst (describeFailure failure)}"
+                return IngAccountFailed (NotBooked failure)
+            | None ->
+                // Unmöglich: `bookFetched` liefert `None` nur, wenn `beforeBooking` nein sagt, und hier sagt es immer
+                // ja. Falls doch, scheitert das Konto sichtbar statt still.
+                return IngAccountFailed (Aborted "ohne Ergebnis")
+        with ex ->
+            // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
+            let typeName = ex.GetType().Name
+            log $"ING-Abruf {name} abgebrochen ({typeName})"
+            return IngAccountFailed (Aborted typeName)
+    }
+
+/// Ruft ein Konto ab und bucht es in sein Ziel. Wirft nie.
 let private fetchAndBookAccount
     (ports: IngImportPorts)
     (endpoint: SidecarEndpoint)
@@ -136,41 +230,39 @@ let private fetchAndBookAccount
     async {
         let log = ports.Settings.Log
         let name = kindName account.Kind
-        let today = ports.Import.Today ()
-        match! fetchIngWith endpoint userId pin today account with
-        | Error (SidecarFailed (LoginRejectedAtDialog codes)) ->
-            let! block = recordLoginRejectionWith ports.Settings access "/v1/statements" codes
-            return IngAccountFailed (ingLoginRejectedText block), StopRun
-        | Error (SidecarFailed IngTimeout) ->
-            log $"ING-Abruf {name}: keine Antwort der ING, weitere Konten in diesem Lauf nicht angefragt"
-            return IngAccountFailed (sidecarErrorText IngTimeout), StopRun
-        | Error (SidecarFailed error) ->
-            sidecarErrorLogLine "/v1/statements" error |> Option.iter log
-            return IngAccountFailed (sidecarErrorText error), Continue
-        | Error (StatementsUnreadable error) ->
-            let message = Camt052.describeError error
-            log $"ING-Abruf {name}: {message}"
-            return IngAccountFailed message, Continue
-        | Ok (transactions, beforeStartDate) ->
-            if beforeStartDate > 0 then log $"ING-Abruf {name}: {beforeStartDate} vor dem Stichtag"
-            let request = {
-                AccountId = account.Iban
-                DaysToFetch = windowDaysOf account.Kind
-                Now = ports.Import.Clock ()
-                Today = today
-            }
+        let! fetched = async {
             try
-                match! bookFetched ports.Import ingScheme (ports.TargetOf account) request (fun () -> true) transactions with
-                | Some (Ok counts) -> return IngAccountBooked counts, Continue
-                | Some (Error failure) ->
-                    let message = fetchFailureMessage failure
-                    log $"ING-Abruf {name} gescheitert: {message}"
-                    return IngAccountFailed message, Continue
-                | None -> return IngAccountFailed "Abruf ohne Ergebnis beendet", Continue
+                let today = ports.Import.Today ()
+                let! result = fetchIngWith endpoint userId pin today account
+                return Ok (today, result)
             with ex ->
-                // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
-                log $"ING-Abruf {name} abgebrochen ({ex.GetType().Name})"
-                return IngAccountFailed $"Abruf abgebrochen ({ex.GetType().Name})", Continue
+                return Error (ex.GetType().Name)
+        }
+        match fetched with
+        | Error typeName ->
+            // Vor einer lesbaren Antwort: ob die Anmeldung ankam, ist unklar.
+            log $"ING-Abruf {name} abgebrochen ({typeName}), weitere Konten in diesem Lauf nicht angefragt"
+            return IngAccountFailed (Aborted typeName), StopRun
+        | Ok (_, Error (SidecarFailed (LoginRejectedAtDialog codes))) ->
+            let! block = recordLoginRejectionWith ports.Settings access "/v1/statements" codes
+            return IngAccountFailed (Rejected block), StopRun
+        | Ok (_, Error (SidecarFailed IngTimeout)) ->
+            log $"ING-Abruf {name}: keine Antwort der ING, weitere Konten in diesem Lauf nicht angefragt"
+            return IngAccountFailed NoAnswer, StopRun
+        | Ok (_, Error (SidecarFailed error)) ->
+            sidecarErrorLogLine "/v1/statements" error |> Option.iter log
+            let continuation = continuationAfter error
+            if continuation = StopRun then
+                log $"ING-Abruf {name}: unklar, ob die Anmeldung ankam, weitere Konten in diesem Lauf nicht angefragt"
+            return IngAccountFailed (ServiceFailed error), continuation
+        | Ok (_, Error (StatementsUnreadable error)) ->
+            // Eine 200 mit Dokumenten: die Anmeldung ist gelungen.
+            log $"ING-Abruf {name}: {Camt052.describeError error}"
+            return IngAccountFailed (Unreadable error), Continue
+        | Ok (today, Ok (transactions, beforeStartDate)) ->
+            if beforeStartDate > 0 then log $"ING-Abruf {name}: {beforeStartDate} vor dem Stichtag"
+            let! outcome = bookAccount ports account today transactions
+            return outcome, Continue
     }
 
 /// Geht die Importkonten der Reihe nach durch. Nach `StopRun` bleiben die übrigen `IngAccountNotAsked`.
@@ -196,7 +288,9 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
         let! settings = loadIngSettings settingsPorts.Log settingsPorts.GetSetting
         match settings.UserId, settings.Pin, settings.Accounts with
         | Some userId, Some pin, (_ :: _ as accounts) ->
-            match effectiveLoginBlock settings.LoginBlock (settingsPorts.LoginGate.RememberedRejection access), trigger with
+            // Dieselbe Regel wie der Verbindungstest: gespeichert (unlesbar heißt Passwort falsch) oder im Gate gemerkt.
+            let! block = loginBlockBehindGateWith settingsPorts access
+            match block, trigger with
             // Passwort falsch: nur „Zugangsdaten speichern“ hebt die Sperre auf, auch „Abrufen“ von Hand ruft nicht an.
             | Some ({ Kind = IngWrongPassword } as block), _ -> return IngFetchBlocked block
             // Jede andere Ablehnung: ohne Handlung von Roman kein Aufruf.
@@ -209,12 +303,16 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
         | _ -> return IngFetchNotConfigured ingNotConfiguredText
     }
 
-/// Ein ING-Abruf über alle Importkonten (vorläufiger Einstieg bis banking-import-t7adz).
+/// Ein ING-Abruf über alle Importkonten (vorläufiger Einstieg bis banking-import-t7adz). Wirft nie.
 /// - Ohne Dienst kein Aufruf.
-/// - Unter `ImportPorts.Gate` wie Comdirect: von Hand wartet der Lauf, automatisch überspringt er bei gehaltenem Gate.
+/// - Unter `ImportPorts.Gate` wie Comdirect: mit `Manual` wartet der Lauf, mit `Scheduled` überspringt er bei
+///   gehaltenem Gate.
 /// - Hinter dem `IngLoginGate` des Zugangs: läuft schon ein Anmeldeversuch, kein Aufruf. Die Sperre wird erst dort
-///   gelesen (gespeichert, unlesbar heißt Passwort falsch, oder im Gate gemerkt).
-/// - Je Konto ein Aufruf. Nach einer Ablehnung setzt BB die Sperre und fragt kein weiteres Konto an.
+///   gelesen (`loginBlockBehindGateWith`, wie der Verbindungstest).
+/// - Je Konto ein Aufruf. Nach einer Ablehnung setzt BB die Sperre und fragt kein weiteres Konto an, ebenso (ohne
+///   Sperre), wenn unklar ist, ob eine Anmeldung ankam.
+/// - Eine Ausnahme außerhalb eines Kontos ergibt `IngFetchFailed` mit festem Satz, Typ und Meldung stehen im
+///   Server-Log. Beide Gates werden in jedem Fall freigegeben.
 let runIngFetchWith (ports: IngImportPorts) (trigger: SyncTrigger) : Async<IngFetchRun> =
     async {
         match ports.Settings.Sidecar with
@@ -229,11 +327,15 @@ let runIngFetchWith (ports: IngImportPorts) (trigger: SyncTrigger) : Async<IngFe
                     return true
             }
             if not entered then
-                return IngFetchBusy
+                return IngFetchBusy ImportGateBusy
             else
                 try
-                    let! access = loginAccessWith ports.Settings.GetSetting
-                    return! ports.Settings.LoginGate.TryRun(access, IngFetchBusy, attemptFetch ports endpoint trigger access)
+                    try
+                        let! access = loginAccessWith ports.Settings.GetSetting
+                        return! ports.Settings.LoginGate.TryRun(access, IngFetchBusy LoginGateBusy, attemptFetch ports endpoint trigger access)
+                    with ex ->
+                        ports.Settings.Log $"ING-Abruf abgebrochen: {ex.GetType().Name}: {ex.Message}"
+                        return IngFetchFailed ingFetchFailedText
                 finally
                     gate.Release() |> ignore
     }
