@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 05:51 -- Modeling / Promoted: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-02 05:51 -- Modeling / Refined: budgeting-z3we7 - Pausieren in Targets anwenden
 
 **Type:** Modeling / Refine
