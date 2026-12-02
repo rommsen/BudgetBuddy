@@ -1,7 +1,7 @@
 ---
 id: banking-import-pg8ba
 title: "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22

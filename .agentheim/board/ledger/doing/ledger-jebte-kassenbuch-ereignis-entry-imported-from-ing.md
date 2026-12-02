@@ -1,7 +1,7 @@
 ---
 id: ledger-jebte
 title: "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-11-22
