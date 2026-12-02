@@ -40,25 +40,19 @@ let fromStartDate (startDate: DateTime) (transactions: BankTransaction list) : B
 // Bei der ING geändert? (rein, ADR 0102 Punkt 4, banking-import-qyasr)
 // ============================================
 
-/// Ein Bereich von Kalendertagen, beide Enden eingeschlossen.
-type DateRange = { From: DateTime; To: DateTime }
+/// Die Kalendertage, die das Netz prüft, beide Enden eingeschlossen.
+type CheckDays = { From: DateTime; To: DateTime }
 
 /// Der Prüfbereich eines Kontos: ab `max(Stichtag, ältester Tag des Fensters + 1)` bis heute. Der älteste Tag fällt
 /// heraus, weil die ING ihn nur zum Teil liefern kann (Teilabschnitt bei 3010).
-let checkDaysOf (today: DateTime) (account: IngImportAccount) : DateRange =
+let checkDaysOf (today: DateTime) (account: IngImportAccount) : CheckDays =
     let oldest, _ = fetchWindowOf today account.Kind
     { From = max account.StartDate.Date (oldest.AddDays 1.0); To = today.Date }
 
-let private germanNumbers =
-    let n = Globalization.NumberFormatInfo.InvariantInfo.Clone() :?> Globalization.NumberFormatInfo
-    n.NumberDecimalSeparator <- ","
-    n.NumberGroupSeparator <- "."
-    Globalization.NumberFormatInfo.ReadOnly n
-
-/// Betrag deutsch geschrieben, ohne Kulturdaten (der Container hat kein ICU): „-12,30 €“.
+/// Betrag deutsch geschrieben (`Server.MoneyFormatting`, ohne Kulturdaten), Euro als Zeichen: „-1.234,50 €“.
 let private formatAmount (money: Money) : string =
     let currency = if money.Currency = "EUR" then "€" else money.Currency
-    $"""{money.Amount.ToString("N2", germanNumbers)} {currency}"""
+    $"{Server.MoneyFormatting.germanAmount money.Amount} {currency}"
 
 /// Der Grund einer wartenden Buchung, deren Tag und Betrag eine verschwundene ING-Buchung hat.
 let changedAtIngReason (vanished: Ledger.Persistence.IngBookedEntry) : string =
@@ -67,12 +61,14 @@ let changedAtIngReason (vanished: Ledger.Persistence.IngBookedEntry) : string =
     $"Bei der ING geändert? Die ING liefert die Buchung vom {day} über {formatAmount vanished.Amount} ({payee}) nicht mehr, diese hier hat denselben Tag und Betrag."
 
 /// Das Netz „Bei der ING geändert?“ (ADR 0102 Punkt 4). Verschwunden ist eine gebuchte ING-Buchung im Prüfbereich,
-/// deren Schlüssel im Abruf fehlt; gezählt werden alle, auch gelöschte, verworfene und wartende. Jede verschwundene
+/// deren Schlüssel im Abruf fehlt; gezählt werden alle, auch gelöschte, verworfene und wartende. `VanishedKeys` ist
+/// damit der Bestand im Prüfbereich je Lauf: ein Schlüssel zählt in jedem Lauf wieder, bis sein Tag den Prüfbereich
+/// verlässt, nicht nur in dem Lauf, in dem er verschwand. Jede verschwundene
 /// außer einer in YNAB zusammengelegten paart sich mit höchstens einer neuen Buchung gleichen Buchungstags und Betrags,
 /// beide Seiten in fester Reihenfolge (Buchungstag, dann Schlüssel). Die neue wartet mit der alten als Treffer. Tag und
 /// Betrag der alten kommen aus `EntryImportedFromIng`. Rein.
 let changedAtIng
-    (checkDays: DateRange)
+    (checkDays: CheckDays)
     (booked: Ledger.Persistence.IngBookedEntry list)
     (fetchedKeys: Set<string>)
     (fresh: SyncTransaction list)
@@ -137,7 +133,7 @@ type IngImportPorts = {
     TargetOf: IngImportAccount -> ImportTarget
     /// Die ING-Buchungen eines Kassenbuch-Kontos im Prüfbereich, wie importiert (live
     /// `Ledger.Persistence.loadIngBookedEntries`). Je Konto und Lauf ein Aufruf.
-    BookedOf: LedgerAccountId -> DateRange -> Async<Ledger.Persistence.IngBookedEntry list>
+    BookedOf: LedgerAccountId -> CheckDays -> Async<Ledger.Persistence.IngBookedEntry list>
 }
 
 /// Warum ein Konto im Lauf scheiterte. Die Meldung für die Seite bildet `ingAccountFailureText`.
@@ -273,8 +269,9 @@ let private bookAccount
         let checkLedger ledgerAccountId fresh = async {
             let! booked = ports.BookedOf ledgerAccountId checkDays
             let check = changedAtIng checkDays booked fetchedKeys fresh
-            // Nur die Zahlen: Schlüssel, Payee und Betrag gehören nicht ins Log.
-            log $"ING-Abruf {name}: {check.VanishedKeys} verschwundene Schlüssel, {check.Holds.Count} wartet als „Bei der ING geändert?“"
+            // Nur die Zahlen: Schlüssel, Payee und Betrag gehören nicht ins Log. Verschwunden ist der Bestand im
+            // Prüfbereich, nicht nur die in diesem Lauf neu verschwundenen.
+            log $"ING-Abruf {name}: {check.VanishedKeys} verschwundene Schlüssel, wartend als „Bei der ING geändert?“: {check.Holds.Count}"
             return check }
         try
             match! bookFetched ports.Import ingScheme (ports.TargetOf account) checkLedger request (fun () -> true) transactions with
@@ -288,9 +285,13 @@ let private bookAccount
                 // ja. Falls doch, scheitert das Konto sichtbar statt still.
                 return IngAccountFailed (Aborted "ohne Ergebnis")
         with ex ->
-            // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
+            // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren. Ein unlesbarer Import nennt dazu seine
+            // Buchungs-Id (keine Bankdaten), sonst stoppte er das Konto in jedem Lauf ohne auffindbare Ursache.
             let typeName = ex.GetType().Name
-            log $"ING-Abruf {name} abgebrochen ({typeName})"
+            match ex with
+            | Ledger.Persistence.IngImportUnreadable (entryId, version) ->
+                log $"ING-Abruf {name} abgebrochen ({typeName}): EntryImportedFromIng der Buchung {entryId} (Schema-Version {version}) nicht lesbar"
+            | _ -> log $"ING-Abruf {name} abgebrochen ({typeName})"
             return IngAccountFailed (Aborted typeName)
     }
 

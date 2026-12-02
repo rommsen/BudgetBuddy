@@ -1278,48 +1278,67 @@ type private IngBookedRow = {
     ynab_transaction_id: string option
 }
 
+/// Ein `EntryImportedFromIng` ließ sich nicht lesen. Die Meldung nennt nur Buchungs-Id und Schema-Version: der
+/// Fehler des Decoders kann den Payload zitieren, also Payee und Verwendungszweck.
+exception IngImportUnreadable of entryId: string * schemaVersion: int
+    with
+        override this.Message =
+            $"EntryImportedFromIng der Buchung {this.entryId} (Schema-Version {this.schemaVersion}) nicht lesbar"
+
 /// Die ING-Buchungen eines Kassenbuch-Kontos mit importiertem Buchungstag von `fromDay` bis `toDay` (beide
 /// eingeschlossen), in einer Abfrage. Der Tag steht nur im Payload und SQLite-JSON-Funktionen sind tabu (ADR 0013
-/// Punkt 8): die Abfrage liest alle ING-Importe des Kontos, das Fenster fällt in F#.
+/// Punkt 8): das genaue Fenster fällt in F#. Die Abfrage grenzt nur grob nach unten ab, über den Zeitpunkt des
+/// Imports: eine Buchung mit Buchungstag ab `fromDay` kann erst an diesem Tag oder später importiert worden sein
+/// (`occurred_at` des `EntryImportedFromIng` ist der Zeitpunkt des Pushs, UTC im Format `o`). Ein Tag Puffer vor
+/// `fromDay` deckt den Unterschied zwischen Berliner Tag und UTC: ein Import kurz nach Mitternacht in Berlin liegt in
+/// UTC noch am Vortag. Ein unlesbares Ereignis wirft `IngImportUnreadable` mit der Buchungs-Id.
+let internal loadIngBookedEntriesOn
+    (conn: SqliteConnection)
+    (accountId: LedgerAccountId)
+    (fromDay: DateTime)
+    (toDay: DateTime)
+    : IngBookedEntry list =
+    let (LedgerAccountId id) = accountId
+    let importedFrom = DateTime.SpecifyKind(fromDay.Date.AddDays -1.0, DateTimeKind.Utc)
+    conn.Query<IngBookedRow>(
+        """SELECT le.id AS entry_id, ev.schema_version, ev.payload, le.merged_into_entry_id,
+                  (SELECT y.value FROM ledger_entry_links y
+                   WHERE y.entry_id = le.id AND y.system = @ynab
+                     AND NOT EXISTS (SELECT 1 FROM ledger_entry_links s WHERE s.system = @superseded AND s.value = y.value)
+                   ORDER BY y.value LIMIT 1) AS ynab_transaction_id
+           FROM ledger_entries le
+           JOIN events ev
+             ON ev.context = @context AND ev.event_type = 'EntryImportedFromIng'
+            AND ev.stream_id = @streamPrefix || le.id
+            AND ev.occurred_at >= @importedFrom
+           WHERE le.account_id = @account""",
+        {| account = id.ToString()
+           importedFrom = dateToText importedFrom
+           context = ledgerContext
+           streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
+           ynab = linkSystemToString YnabSystem
+           superseded = linkSystemToString YnabSupersededSystem |}
+    )
+    |> Seq.choose (fun row ->
+        match decodePayload "EntryImportedFromIng" (int row.schema_version) row.payload with
+        | Ok (EntryImportedFromIng p) when p.Date.Date >= fromDay.Date && p.Date.Date <= toDay.Date ->
+            Some
+                { EntryId = EntryId (Guid.Parse row.entry_id)
+                  ImportId = p.ImportId
+                  BookingDate = p.Date
+                  Amount = p.Amount
+                  Payee = p.Payee
+                  YnabTransactionId = row.ynab_transaction_id
+                  MergedInYnab = row.merged_into_entry_id.IsSome }
+        | Ok _ -> None
+        | Error _ -> raise (IngImportUnreadable (row.entry_id, int row.schema_version)))
+    |> Seq.toList
+
+/// Wie `loadIngBookedEntriesOn`, auf der Standard-Verbindung.
 let loadIngBookedEntries (accountId: LedgerAccountId) (fromDay: DateTime) (toDay: DateTime) : Async<IngBookedEntry list> =
     async {
-        let (LedgerAccountId id) = accountId
         use conn = Core.getConnection ()
-        let! rows =
-            conn.QueryAsync<IngBookedRow>(
-                """SELECT le.id AS entry_id, ev.schema_version, ev.payload, le.merged_into_entry_id,
-                          (SELECT y.value FROM ledger_entry_links y
-                           WHERE y.entry_id = le.id AND y.system = @ynab
-                             AND NOT EXISTS (SELECT 1 FROM ledger_entry_links s WHERE s.system = @superseded AND s.value = y.value)
-                           ORDER BY y.value LIMIT 1) AS ynab_transaction_id
-                   FROM ledger_entries le
-                   JOIN events ev
-                     ON ev.context = @context AND ev.event_type = 'EntryImportedFromIng'
-                    AND ev.stream_id = @streamPrefix || le.id
-                   WHERE le.account_id = @account""",
-                {| account = id.ToString()
-                   context = ledgerContext
-                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
-                   ynab = linkSystemToString YnabSystem
-                   superseded = linkSystemToString YnabSupersededSystem |}
-            )
-            |> Async.AwaitTask
-        return
-            rows
-            |> Seq.choose (fun row ->
-                match decodePayload "EntryImportedFromIng" (int row.schema_version) row.payload with
-                | Ok (EntryImportedFromIng p) when p.Date.Date >= fromDay.Date && p.Date.Date <= toDay.Date ->
-                    Some
-                        { EntryId = EntryId (Guid.Parse row.entry_id)
-                          ImportId = p.ImportId
-                          BookingDate = p.Date
-                          Amount = p.Amount
-                          Payee = p.Payee
-                          YnabTransactionId = row.ynab_transaction_id
-                          MergedInYnab = row.merged_into_entry_id.IsSome }
-                | Ok _ -> None
-                | Error error -> failwith $"EntryImportedFromIng nicht lesbar: {error}")
-            |> Seq.toList
+        return loadIngBookedEntriesOn conn accountId fromDay toDay
     }
 
 // ============================================

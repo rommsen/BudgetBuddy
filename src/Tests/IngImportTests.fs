@@ -896,6 +896,20 @@ let changedAtIngPureTests =
             Expect.equal (hold.Match.Date, hold.Match.Amount, hold.Match.Payee) (old.BookingDate, old.Amount, old.Payee) "Schnappschuss der alten"
         }
 
+        test "Der Grund schreibt einen Betrag ab 1.000 € mit Tausenderpunkt" {
+            let old = bookedEntry "ING:a" (DateTime(2026, 11, 10)) -1234.5m "Möbelhaus Beispiel"
+            Expect.equal
+                (changedAtIngReason old)
+                "Bei der ING geändert? Die ING liefert die Buchung vom 10.11.2026 über -1.234,50 € (Möbelhaus Beispiel) nicht mehr, diese hier hat denselben Tag und Betrag."
+                "Grund"
+        }
+
+        test "Beim Extra-Konto beginnt der Prüfbereich am Tag nach dem ältesten Tag des Jahresfensters" {
+            let today = DateTime(2026, 11, 22)
+            let extra = importAccount extraIban IngExtra (DateTime(2020, 1, 1))
+            Expect.equal (checkDaysOf today extra) { From = DateTime(2025, 11, 23); To = today } "365 Tage zurück, ohne den ältesten"
+        }
+
         test "Eine alte ohne YNAB-Id ergibt einen leeren Treffer in YNAB, ohne Payee steht „ohne Payee“" {
             let old = { bookedEntry "ING:a" (DateTime(2026, 11, 10)) -5m "x" with YnabTransactionId = None; Payee = None }
             let result = changedAtIng checkNov [ old ] Set.empty [ freshTx "ING:b" (DateTime(2026, 11, 10)) -5m ]
@@ -973,6 +987,40 @@ let private heldPayloadOf (entryId: Ledger.Events.EntryId) =
     eventsOf entryId
     |> List.pick (fun e -> match e.Body with Ledger.Events.EntryHeldAsPossibleDuplicate p -> Some p | _ -> None)
 
+/// Eine eigene In-Memory-Datenbank mit `events` und den Kassenbuch-Tabellen, getrennt von der geteilten Testdatenbank:
+/// für die Aufzählung der Lesesicht und für ein unlesbares Ereignis (es träfe sonst jeden Leser des ganzen Logs, etwa
+/// `replayAll`). Die Lesesicht wird dort über `loadIngBookedEntriesOn` gelesen.
+let private isolatedLedgerDb () =
+    let anchor, connect = BudgetEventsFixture.isolatedDb ()
+    Ledger.Persistence.createLedgerSchemaOn anchor
+    anchor, connect
+
+/// Hängt ein Ereignis mit Zeitpunkt `at` (UTC) auf der Verbindung `conn` an.
+let private appendOn (conn: Microsoft.Data.Sqlite.SqliteConnection) (entryId: Ledger.Events.EntryId) (actor: Ledger.Events.Actor) (at: DateTime) (body: Ledger.Events.LedgerEventBody) =
+    Ledger.Persistence.appendAndApplyOn conn [ { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body } ]
+
+let private freshIngKey () = "ING:" + Guid.NewGuid().ToString("N").Substring(0, 28)
+
+let private freshYnabId (label: string) = $"ynab-{Guid.NewGuid():N}-{label}"
+
+let private utc (y: int) (m: int) (d: int) (h: int) (min: int) = DateTime(y, m, d, h, min, 0, DateTimeKind.Utc)
+
+/// Legt eine ING-Buchung an, wie der Abruf sie importiert, zum Zeitpunkt `importedAt`.
+let private importIngOn conn (account: Ledger.Events.LedgerAccountId) (day: DateTime) (amount: decimal) (payee: string) (importedAt: DateTime) =
+    let entryId = Ledger.Events.newEntryId ()
+    let key = freshIngKey ()
+    appendOn conn entryId Ledger.Events.IngImport importedAt (
+        Ledger.Events.EntryImportedFromIng
+            { AccountId = account; ImportId = key; Date = day; Amount = eur amount; Payee = Some payee; Memo = None
+              Cleared = Ledger.Events.Uncleared; Approved = false })
+    entryId, key
+
+let private execOn (conn: Microsoft.Data.Sqlite.SqliteConnection) (sql: string) (parameters: (string * obj) list) =
+    use command = conn.CreateCommand()
+    command.CommandText <- sql
+    for name, value in parameters do command.Parameters.AddWithValue(name, value) |> ignore
+    command.ExecuteNonQuery() |> ignore
+
 [<Tests>]
 let changedAtIngFetchTests =
     // Geteilt: die In-Memory-DB. Je Probe ein eigenes Kassenbuch-Konto, je Fall eigene Verwendungszwecke.
@@ -1002,7 +1050,10 @@ let changedAtIngFetchTests =
             Expect.equal held.MatchEntryId (Some entryA) "A ist der Treffer, nicht die YNAB-Buchung"
             Expect.equal held.MatchYnabTransactionId $"ynab-{keyA}" "YNAB-Id von A"
             Expect.stringStarts held.Reason "Bei der ING geändert? Die ING liefert die Buchung vom 02.12.2026 über -12,30 € (Bäckerei Beispiel)" "Grund"
-            Expect.stringContains probe.Log "1 verschwundene Schlüssel" "Zahl im Log"
+            Expect.contains
+                (List.ofSeq probe.LogLines)
+                "ING-Abruf Girokonto: 1 verschwundene Schlüssel, wartend als „Bei der ING geändert?“: 1"
+                "beide Zahlen im Log"
             for secret in [ "Bäckerei"; keyA; giroIban ] do
                 Expect.isFalse (probe.Log.Contains secret) "nur die Zahl im Log"
 
@@ -1021,7 +1072,7 @@ let changedAtIngFetchTests =
             Expect.equal counts.Held 1 "B wartet trotz geändertem Betrag von A"
             Expect.equal (heldPayloadOf (Expect.wantSome (entryOf (keysOf giroIban [ b ]).Head) "B")).Match.Amount (eur -40m) "importierter Betrag"
 
-        testCase "Eine verworfene A wird gezählt und ist Treffer, eine in YNAB zusammengelegte wird gezählt und ist keiner" <| fun () ->
+        testCase "Eine verworfene A wird gezählt und ist Treffer" <| fun () ->
             let day = DateTime(2026, 12, 2)
             let a = umsatz day -100m "Eigenes Extra-Konto" (fresh "verworfen alt")
             let b = umsatz day -100m "Eigenes Extra-Konto" (fresh "verworfen neu")
@@ -1042,11 +1093,13 @@ let changedAtIngFetchTests =
             Expect.equal (counts.Held, counts.VanishedKeys) (1, 1) "B wartet, A gezählt"
             Expect.equal (heldPayloadOf (Expect.wantSome (entryOf (keysOf giroIban [ b ]).Head) "B")).MatchEntryId (Some entryA) "verworfene A ist Treffer"
 
+        testCase "Eine in YNAB zusammengelegte C wird gezählt und ist kein Treffer" <| fun () ->
+            let day = DateTime(2026, 12, 2)
             let c = umsatz day -60m "Versand" (fresh "zusammengelegt alt")
             let d = umsatz day -60m "Versand" (fresh "zusammengelegt neu")
-            let merging = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban statement)
-            statement <- [ c ]
-            merging.Run Manual |> expectRan |> ignore
+            let mutable statement = [ c ]
+            let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban statement)
+            probe.Run Manual |> expectRan |> ignore
             let entryC = Expect.wantSome (entryOf (keysOf giroIban [ c ]).Head) "C gebucht"
             appendEvent
                 entryC
@@ -1054,7 +1107,7 @@ let changedAtIngFetchTests =
                     { SurvivorEntryId = Ledger.Events.newEntryId (); SurvivorYnabTransactionId = "ynab-bleibt"
                       AbsorbedYnabTransactionId = "ynab-weg"; SurvivorPayee = None; SurvivorDate = day })
             statement <- [ d ]
-            let merged = expectBooked (merging.Run Manual |> expectRan).[giroIban]
+            let merged = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal (merged.Held, merged.VanishedKeys, merged.NewEntries) (0, 1, 1) "D gebucht ohne Warten, C gezählt"
 
         testCase "Je Konto und Lauf liest das Netz das Kassenbuch einmal, egal wie viele Buchungen" <| fun () ->
@@ -1068,16 +1121,162 @@ let changedAtIngFetchTests =
             probe.Run Manual |> expectRan |> ignore
             Expect.equal probe.BookedReads.Value 4 "zweiter Lauf: wieder je Konto eine"
 
-        testCase "Die Lesesicht liest nur ING-Buchungen dieses Kontos im Bereich, mit dem importierten Stand" <| fun () ->
-            let giro = importAccount giroIban IngGiro (DateTime(2026, 11, 1))
-            let inside = umsatz (DateTime(2026, 12, 2)) -8m "Kiosk" (fresh "Lesesicht")
-            let outside = umsatz (DateTime(2026, 11, 20)) -9m "Kiosk" (fresh "Lesesicht")
-            let probe = Probe([ giro ], fun _ iban -> okFor iban [ inside; outside ])
-            probe.Run Manual |> expectRan |> ignore
-            let ledger = (probe.TargetOf giroIban).Ledger
-            let read = Ledger.Persistence.loadIngBookedEntries ledger (DateTime(2026, 12, 1)) (DateTime(2026, 12, 5)) |> run
-            let keyInside = (keysOf giroIban [ inside; outside ]).Head
-            Expect.equal (read |> List.map (fun r -> r.ImportId, r.BookingDate.Date, r.Amount, r.Payee, r.YnabTransactionId, r.MergedInYnab))
-                [ keyInside, DateTime(2026, 12, 2), eur -8m, Some "Kiosk", Some $"ynab-{keyInside}", false ] "nur die im Bereich"
-            Expect.isEmpty (Ledger.Persistence.loadIngBookedEntries (Ledger.Events.newLedgerAccountId ()) (DateTime(2026, 11, 1)) (DateTime(2026, 12, 5)) |> run) "anderes Konto: nichts"
+        // Review-Fund banking-import-qyasr: ein unlesbares `EntryImportedFromIng` stoppt das Konto in jedem Lauf. Die
+        // Meldung nennt die Buchungs-Id, damit die Ursache auffindbar ist, aber nie den Payload (Payee, Zweck). Das
+        // unlesbare Ereignis liegt in einer eigenen Datenbank, der Lauf liest sie über `BookedOf`.
+        testCase "Ein unlesbarer ING-Import nennt in Ausnahme und Log seine Buchungs-Id, aber keine Bankdaten" <| fun () ->
+            let anchor, connect = isolatedLedgerDb ()
+            use _anchor = anchor
+            let ledger = Ledger.Events.newLedgerAccountId ()
+            let day = DateTime(2026, 12, 2)
+            let (Ledger.Events.EntryId entryGuid), _ = importIngOn anchor ledger day -7m "Kiosk Geheim" (utc 2026 12 2 11 0)
+            let entryText = entryGuid.ToString()
+            // Ein zweites Entstehungs-Ereignis derselben Buchung, dessen Payload der Decoder nicht lesen kann.
+            execOn anchor
+                """INSERT INTO events (event_id, context, stream_id, stream_version, occurred_at, actor_kind, actor_ref,
+                                       event_type, schema_version, payload, command_id)
+                   SELECT $eventId, context, stream_id, 2, occurred_at, actor_kind, actor_ref, event_type, schema_version,
+                          $payload, NULL
+                   FROM events WHERE event_type = 'EntryImportedFromIng' AND stream_id LIKE $pattern"""
+                [ "$eventId", box (Guid.NewGuid().ToString())
+                  "$payload", box """{"payee":"Kiosk Geheim","memo":"Kiosk Geheim"}"""
+                  "$pattern", box ("%" + entryText) ]
+            let readIsolated () =
+                use conn = connect ()
+                conn.Open()
+                Ledger.Persistence.loadIngBookedEntriesOn conn ledger (DateTime(2026, 12, 1)) (DateTime(2026, 12, 5))
+            let thrown = try readIsolated () |> ignore; None with ex -> Some ex
+            let ex = Expect.wantSome thrown "die Lesesicht wirft"
+            Expect.stringContains ex.Message entryText "Buchungs-Id in der Meldung"
+            Expect.isFalse (ex.Message.Contains "Kiosk") "kein Payee in der Meldung"
+
+            let a = umsatz day -7m "Kiosk Geheim" (fresh "unlesbar")
+            let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban [ a ])
+            Ledger.Persistence.initializeLedgerSchema ()
+            let ports = { probe.Ports with BookedOf = fun _ _ -> async { return readIsolated () } }
+            match runIngFetchWith ports Manual |> run |> expectRan |> Map.find giroIban with
+            | IngAccountFailed (Aborted _) -> ()
+            | other -> failtestf "abgebrochen erwartet, war %A" other
+            Expect.stringContains probe.Log entryText "Buchungs-Id im Log"
+            Expect.isFalse (probe.Log.Contains "Kiosk") "kein Payee im Log"
+    ]
+
+// ============================================
+// Lesesicht `loadIngBookedEntries` (banking-import-qyasr)
+// ============================================
+
+[<Tests>]
+let ingBookedReadTests =
+    // Eigene Datenbank je Fall (`isolatedLedgerDb`), deshalb ohne Gruppe der geteilten In-Memory-DB.
+    testList "Bei der ING geändert? Lesesicht der gebuchten ING-Buchungen" [
+
+        testCase "Die Lesesicht liefert jede ING-Buchung des Kontos im Bereich mit importiertem Stand, in jedem Zustand" <| fun () ->
+            let anchor, _ = isolatedLedgerDb ()
+            use conn = anchor
+            let importIng = importIngOn conn
+            let appendAt = appendOn conn
+            let linkYnab entryId at ynabId =
+                appendAt entryId Ledger.Events.IngImport at (Ledger.Events.EntryLinkedToYnab { YnabTransactionId = ynabId })
+            let holdAsDuplicate entryId at (day: DateTime) (amount: decimal) =
+                appendAt entryId Ledger.Events.IngImport at (
+                    Ledger.Events.EntryHeldAsPossibleDuplicate
+                        { Reason = "Beispiel"; MatchYnabTransactionId = ""; MatchEntryId = None
+                          Match = { Date = day; Amount = eur amount; Payee = None; CategoryName = None } })
+            let account = Ledger.Events.newLedgerAccountId ()
+            let fromDay, toDay = DateTime(2026, 11, 10), DateTime(2026, 11, 20)
+            // Zeitpunkt des Imports: am Buchungstag mittags (UTC).
+            let noonOf (day: DateTime) = utc day.Year day.Month day.Day 11 0
+            let expected = ResizeArray<string * Ledger.Persistence.IngBookedEntry>()
+            let expect label (entryId, key) (day: DateTime) amount payee ynab merged =
+                expected.Add(
+                    label,
+                    { EntryId = entryId; ImportId = key; BookingDate = day; Amount = eur amount; Payee = Some payee
+                      YnabTransactionId = ynab; MergedInYnab = merged })
+
+            // gebucht
+            let day = DateTime(2026, 11, 12)
+            let booked = importIng account day -10m "Gebucht" (noonOf day)
+            let ynabBooked = freshYnabId "gebucht"
+            linkYnab (fst booked) (noonOf day) ynabBooked
+            expect "gebucht" booked day -10m "Gebucht" (Some ynabBooked) false
+
+            // wartend
+            let waiting = importIng account day -11m "Wartend" (noonOf day)
+            holdAsDuplicate (fst waiting) (noonOf day) day -11m
+            expect "wartend" waiting day -11m "Wartend" None false
+
+            // verworfen
+            let discarded = importIng account day -12m "Verworfen" (noonOf day)
+            holdAsDuplicate (fst discarded) (noonOf day) day -12m
+            appendAt (fst discarded) Ledger.Events.UserInBb (noonOf day) (
+                Ledger.Events.EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = None; MatchedEntryId = None })
+            expect "verworfen" discarded day -12m "Verworfen" None false
+
+            // gelöscht in YNAB
+            let deleted = importIng account day -13m "Gelöscht" (noonOf day)
+            let ynabDeleted = freshYnabId "geloescht"
+            linkYnab (fst deleted) (noonOf day) ynabDeleted
+            appendAt (fst deleted) Ledger.Events.YnabMirror (noonOf day) Ledger.Events.EntryDeletionObservedInYnab
+            expect "gelöscht in YNAB" deleted day -13m "Gelöscht" (Some ynabDeleted) false
+
+            // zusammengelegt in YNAB
+            let merged = importIng account day -14m "Zusammengelegt" (noonOf day)
+            let ynabMerged = freshYnabId "zusammengelegt"
+            linkYnab (fst merged) (noonOf day) ynabMerged
+            appendAt (fst merged) Ledger.Events.YnabMirror (noonOf day) (
+                Ledger.Events.EntryMergedIntoOtherObservedInYnab
+                    { SurvivorEntryId = Ledger.Events.newEntryId (); SurvivorYnabTransactionId = freshYnabId "bleibt"
+                      AbsorbedYnabTransactionId = ynabMerged; SurvivorPayee = None; SurvivorDate = day })
+            expect "zusammengelegt" merged day -14m "Zusammengelegt" (Some ynabMerged) true
+
+            // Betrag in BB und Tag in YNAB geändert: die Lesesicht bleibt beim importierten Stand.
+            let changed = importIng account day -15m "Geändert" (noonOf day)
+            let ynabChanged = freshYnabId "geaendert"
+            linkYnab (fst changed) (noonOf day) ynabChanged
+            appendAt (fst changed) Ledger.Events.UserInBb (noonOf day) (
+                Ledger.Events.EntryAmountChangedInBb { OldAmount = eur -15m; NewAmount = eur -16m })
+            appendAt (fst changed) Ledger.Events.YnabMirror (noonOf day) (
+                Ledger.Events.EntryDetailsChangeObservedInYnab
+                    { OldDate = day; NewDate = DateTime(2026, 11, 25); OldAmount = eur -16m; NewAmount = eur -17m
+                      OldPayee = Some "Geändert"; NewPayee = Some "Anders"; OldMemo = None; NewMemo = None
+                      OldAccountId = account; NewAccountId = account })
+            expect "Betrag und Tag geändert" changed day -15m "Geändert" (Some ynabChanged) false
+
+            // YNAB-Verknüpfung abgelöst, mit neuer: die neue. Die alte sortiert zuerst, damit ein Fehlen der
+            // Ablöse-Prüfung sie lieferte.
+            let replaced = importIng account day -18m "Abgelöst" (noonOf day)
+            let stem = Guid.NewGuid().ToString("N")
+            let ynabOld, ynabNew = $"ynab-{stem}-1-alt", $"ynab-{stem}-2-neu"
+            linkYnab (fst replaced) (noonOf day) ynabOld
+            appendAt (fst replaced) Ledger.Events.UserInBb (noonOf day) (
+                Ledger.Events.EntryReplacedInYnab { OldYnabTransactionId = ynabOld; NewYnabTransactionId = ynabNew; NewImportId = None })
+            expect "abgelöst mit neuer" replaced day -18m "Abgelöst" (Some ynabNew) false
+
+            // YNAB-Verknüpfung nur noch abgelöst: keine YNAB-Id.
+            let onlySuperseded = importIng account day -19m "Nur abgelöst" (noonOf day)
+            let ynabOnly = freshYnabId "nur-abgeloest"
+            linkYnab (fst onlySuperseded) (noonOf day) ynabOnly
+            let (Ledger.Events.EntryId onlyGuid) = fst onlySuperseded
+            execOn conn
+                "INSERT INTO ledger_entry_links (entry_id, system, value) VALUES ($entry, 'ynabsuperseded', $value)"
+                [ "$entry", box (onlyGuid.ToString()); "$value", box ynabOnly ]
+            expect "nur abgelöst" onlySuperseded day -19m "Nur abgelöst" None false
+
+            // Grenzen: genau am ersten Tag, kurz nach Mitternacht in Berlin importiert (in UTC noch der Vortag), und
+            // genau am letzten Tag gehören dazu; der Tag davor und der danach nicht.
+            let first = importIng account fromDay -20m "Erster Tag" (utc 2026 11 9 23 30)
+            expect "erster Tag" first fromDay -20m "Erster Tag" None false
+            let last = importIng account toDay -21m "Letzter Tag" (noonOf toDay)
+            expect "letzter Tag" last toDay -21m "Letzter Tag" None false
+            importIng account (fromDay.AddDays -1.0) -22m "Tag davor" (noonOf (fromDay.AddDays -1.0)) |> ignore
+            importIng account (toDay.AddDays 1.0) -23m "Tag danach" (noonOf (toDay.AddDays 1.0)) |> ignore
+
+            // Ein anderes Konto gehört nicht dazu.
+            importIng (Ledger.Events.newLedgerAccountId ()) day -24m "Anderes Konto" (noonOf day) |> ignore
+
+            let read = Ledger.Persistence.loadIngBookedEntriesOn conn account fromDay toDay
+            let byKey = read |> List.map (fun r -> r.ImportId, r) |> Map.ofList
+            for label, entry in expected do
+                Expect.equal (byKey.TryFind entry.ImportId) (Some entry) label
+            Expect.equal read.Length expected.Count "keine weiteren Buchungen"
     ]
