@@ -345,6 +345,8 @@ let private handlerTests =
 
         // Review-Fund ffjk9: nach einem YNAB-Fehler beim Monat las das Nachziehen trotzdem Fenster und Platzierung nach,
         // auch bei 429, und kostete so zwei weitere Aufrufe gegen ein YNAB, das gerade ablehnt.
+        // Review-Fund zu banking-import-qtta4: die Ablehnungen beim Schreiben (409, abgelehnte Ersatzbuchung) fehlten in
+        // `ynabFailed`, das Nachziehen warf bei ihnen eine MatchFailureException (FS0025 ist seitdem ein Fehler).
         testCase "Scheitert YNAB beim Monat, liest das Nachziehen den fälligen Rahmen nicht nach" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
@@ -353,7 +355,11 @@ let private handlerTests =
             let port, _ = ynabWith a (ref 30m)
             observe connect port t0 key
             let frame, frameCalls = heldFramePort t0
-            for failure in [ YnabError.RateLimitExceeded 60; YnabError.NetworkError "weg" ] do
+            for failure in
+                [ YnabError.RateLimitExceeded 60
+                  YnabError.NetworkError "weg"
+                  YnabError.ImportIdAlreadyInYnab
+                  YnabError.ReplacementRejectedByYnab "abgelehnt" ] do
                 let failing = { port with FetchMonth = fun _ -> async { return Error failure } }
                 Expect.equal (sync connect failing frame (t0.AddMinutes 6.) key) (Error failure) $"{failure}: der Fehler"
                 Expect.isEmpty (List.ofSeq frameCalls) $"{failure}: kein Aufruf für den Rahmen"
