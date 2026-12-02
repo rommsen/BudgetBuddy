@@ -535,24 +535,9 @@ let liveEntryDeletionPorts : EntryDeletionPorts = {
 let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, Budget und Import-Konto in den Settings unter YNAB setzen."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
 
-/// Token, Budget, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
-/// `liveImportTargetWith`). Token und Budget sind für alle Quellen gemeinsam, das YNAB-Konto nennt der
-/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
-/// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
-/// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
-let rec importTargetWith
-    (setting: string -> Async<string option>)
-    (ynabAccountSetting: string)
-    (count: int)
-    : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
-    async {
-        let! defaultAccountIdOpt = setting ynabAccountSetting
-        return! importTargetOfAccountWith setting defaultAccountIdOpt count
-    }
-
-/// Wie `importTargetWith`, mit dem YNAB-Konto als Text statt über einen Settings-Schlüssel (die ING nennt es je
-/// Importkonto, banking-import-t7adz).
-and importTargetOfAccountWith
+/// Das Ziel des Import-Pushs mit dem YNAB-Konto als Text (die ING nennt es je Importkonto, banking-import-t7adz);
+/// `importTargetWith` liest es über einen Settings-Schlüssel.
+let importTargetOfAccountWith
     (setting: string -> Async<string option>)
     (defaultAccountIdOpt: string option)
     (count: int)
@@ -579,6 +564,21 @@ and importTargetOfAccountWith
                             )
                         )
                 | Some ledgerAccount -> return Ok (token, YnabBudgetId budgetId, ynabAccountId, ledgerAccount)
+    }
+
+/// Token, Budget, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
+/// `liveImportTargetWith`). Token und Budget sind für alle Quellen gemeinsam, das YNAB-Konto nennt der
+/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
+/// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
+/// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
+let importTargetWith
+    (setting: string -> Async<string option>)
+    (ynabAccountSetting: string)
+    (count: int)
+    : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    async {
+        let! defaultAccountIdOpt = setting ynabAccountSetting
+        return! importTargetOfAccountWith setting defaultAccountIdOpt count
     }
 
 // ============================================
@@ -749,34 +749,29 @@ let rulesApi : RulesApi = {
 // ============================================
 
 /// Bricht den Sync ab, auch während eines laufenden Abrufs, ohne auf ihn zu warten. Die Sitzung geht
-/// zuerst: Ab dann startet der Ablauf keine Challenge mehr, das Verwerfen danach fängt eine Challenge
-/// ab, die schon unterwegs ist. Eine aktive Bankverbindung bleibt stehen (ADR 0071 Punkt 2).
+/// zuerst (`endSyncSession`, live `BankImport.cancelRunWith`): Ab dann startet der Ablauf keine Challenge mehr, das
+/// Verwerfen danach fängt eine Challenge ab, die schon unterwegs ist. Eine aktive Bankverbindung bleibt stehen (ADR 0071
+/// Punkt 2).
 let cancelSyncWith
     (validateSession: SyncSessionId -> Result<'Session, SyncError>)
     (discardPendingChallenge: unit -> Async<unit>)
-    (clearSyncSession: unit -> unit)
+    (endSyncSession: unit -> Async<unit>)
     (sessionId: SyncSessionId)
     : Async<SyncResult<unit>> = async {
     match validateSession sessionId with
     | Error err -> return Error err
     | Ok _ ->
         try
-            clearSyncSession ()
+            do! endSyncSession ()
             do! discardPendingChallenge ()
             return Ok ()
         with ex ->
             return Error (SyncError.DatabaseError ("cancel_sync", ex.Message))
 }
 
-/// YNAB-Buchungen des Zielkontos (Settings-Schlüssel `ynabAccountSetting`) für Duplikate und
-/// Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler bucht der Abruf nichts (ADR 0093 Punkt 8).
-let rec private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
-    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
-    return! loadYnabTransactionsOfAccount accountIdOpt days
-}
-
-/// Wie `loadYnabTransactionsForImport`, mit dem YNAB-Konto als Text (ING je Importkonto, banking-import-t7adz).
-and private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: int) : Async<YnabTransaction list option> = async {
+/// YNAB-Buchungen eines YNAB-Kontos, als Text genannt (ING je Importkonto, banking-import-t7adz); Comdirect liest es über
+/// `loadYnabTransactionsForImport`.
+let private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: int) : Async<YnabTransaction list option> = async {
     let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
     let! budgetIdOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
 
@@ -791,15 +786,16 @@ and private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: i
     | _ -> return None
 }
 
-/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
-let rec liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
-    async {
-        let! accountIdOpt = setting ynabAccountSetting
-        return! liveResolveTargetOfAccountWith setting accountIdOpt
-    }
+/// YNAB-Buchungen des Zielkontos (Settings-Schlüssel `ynabAccountSetting`) für Duplikate und
+/// Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler bucht der Abruf nichts (ADR 0093 Punkt 8).
+let private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
+    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
+    return! loadYnabTransactionsOfAccount accountIdOpt days
+}
 
-/// Wie `liveResolveTargetWith`, mit dem YNAB-Konto als Text (ING je Importkonto).
-and liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
+/// Das aufgelöste Ziel des Buchens zu einem YNAB-Konto als Text (ING je Importkonto), mit dem echten Push;
+/// `liveResolveTargetWith` liest das Konto über einen Settings-Schlüssel.
+let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         match! importTargetOfAccountWith setting accountIdOpt 0 with
         | Error (SyncError.YnabImportFailed (_, message)) -> return Error message
@@ -811,6 +807,13 @@ and liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (ac
                     YnabAccountId = ynabAccountId
                     Push = sendPrepared token budgetId
                 }
+    }
+
+/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
+let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
+    async {
+        let! accountIdOpt = setting ynabAccountSetting
+        return! liveResolveTargetOfAccountWith setting accountIdOpt
     }
 
 /// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: seine YNAB-Buchungen und, danach
@@ -837,6 +840,7 @@ let private liveImportSessions : BankImport.SyncSessions = {
     Complete = SyncSessionManager.completeSession
     ValidateAwaitingTan = fun sessionId ->
         SyncSessionManager.validateSessionStatus sessionId AwaitingTan |> Result.map ignore
+    Clear = SyncSessionManager.clearSession
     RecordStarted = Persistence.SyncSessions.createSession
     RecordChanged = Persistence.SyncSessions.updateSession
 }
@@ -905,7 +909,7 @@ let syncApi : SyncApi = {
         cancelSyncWith
             SyncSessionManager.validateSession
             ComdirectAuthSession.discardPendingChallenge
-            SyncSessionManager.clearSession
+            (fun () -> BankImport.cancelRunWith liveImportPorts)
 
     getBankConnectionStatus = fun () -> async.Return (ComdirectAuthSession.connectionStatus ())
 

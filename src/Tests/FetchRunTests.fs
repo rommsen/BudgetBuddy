@@ -95,18 +95,25 @@ type private ComdirectFake(calls: Collections.Concurrent.ConcurrentQueue<string>
     let mutable challenges = 0
     member val Connected = true with get, set
     member val FetchAnswer : ComdirectResult<BankTransaction list> = Ok [] with get, set
+    /// Ein Fehler beim Start der Challenge statt der Challenge.
+    member val StartAuthError : ComdirectError option = None with get, set
+    /// Läuft während des Abrufs, vor der Antwort.
+    member val DuringFetch : unit -> unit = ignore with get, set
     member _.Challenges = Volatile.Read(&challenges)
     member this.Port : BankPort =
         { Resume = fun () -> async.Return ()
           Status = fun () -> if this.Connected then BankReady else BankAuthRequired
           StartAuth = fun stillWanted _ -> async {
               Interlocked.Increment(&challenges) |> ignore
-              return Ok (if stillWanted () then Some challenge else None) }
+              match this.StartAuthError with
+              | Some error -> return Error error
+              | None -> return Ok (if stillWanted () then Some challenge else None) }
           CompleteAuth = fun () -> async {
               this.Connected <- true
               return Ok () }
           FetchTransactions = fun _ _ _ -> async {
               calls.Enqueue "Comdirect"
+              this.DuringFetch ()
               return this.FetchAnswer }
           DescribeError = fun error -> $"Bankfehler: %A{error}" }
 
@@ -160,6 +167,7 @@ type private SessionsProbe() =
               match current with
               | Some session when session.Id = sessionId && session.Status = AwaitingTan -> Ok ()
               | _ -> Error (SyncError.InvalidSessionState ("AwaitingTan", "anders"))
+          Clear = fun () -> current <- None
           RecordStarted = fun session -> async { lock this.Started (fun () -> this.Started.Add session) }
           RecordChanged = fun session -> async { lock this.Changed (fun () -> this.Changed.Add session) } }
 
@@ -265,6 +273,13 @@ let private expectTanRequired (result: SyncResult<SyncStart>) =
     | Ok (TanRequired session) -> session
     | other -> failtestf "TanRequired erwartet, bekam %A" other
 
+/// `cancelSync`, wie der Server ihn verdrahtet: `Api.cancelSyncWith` mit `cancelRunWith` auf denselben Ports.
+let private cancelOn (ports: ImportPorts) (sessionId: SyncSessionId) : SyncResult<unit> =
+    Server.Api.cancelSyncWith Ok (fun () -> async.Return ()) (fun () -> cancelRunWith ports) sessionId |> run
+
+let private currentId (lauf: Lauf) : SyncSessionId =
+    lauf.Sessions.Current |> Option.map (fun s -> s.Id) |> Option.defaultWith (fun () -> failtest "Sitzung erwartet")
+
 let private autoFetchPorts (ports: ImportPorts) (log: Collections.Concurrent.ConcurrentQueue<string>) : AutoFetchPorts =
     { Import = ports
       LoadSchedule = fun () -> async.Return { Enabled = true; IntervalMinutes = 360 }
@@ -278,28 +293,25 @@ let private autoFetchPorts (ports: ImportPorts) (log: Collections.Concurrent.Con
 [<Tests>]
 let pureTests =
     testList "Abruflauf: Endstand und ING als Bank (rein)" [
-        test "Scheitern beide Banken, nennt die Meldung jede Bank mit ihrem Problem" {
+        testCase "Scheitern beide Banken, nennt die Meldung jede Bank mit ihrem Problem" <| fun () ->
             let banks =
-                [ { Bank = Ing; Outcome = BankRan (emptyFetchCounts, Some "Die ING ist gerade nicht erreichbar.") }
-                  { Bank = Comdirect; Outcome = BankRan (emptyFetchCounts, Some "Bankfehler") } ]
+                [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "Die ING ist gerade nicht erreichbar.") }
+                  { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, Some "Bankfehler") } ]
             Expect.equal (runStatusOf banks) (Failed "ING: Die ING ist gerade nicht erreichbar. Comdirect: Bankfehler") "beide"
-        }
 
-        test "Scheitert nur die gelaufene Bank, ist ihr Problem die Meldung ohne Namen" {
+        testCase "Scheitert nur die gelaufene Bank, ist ihr Problem die Meldung ohne Namen" <| fun () ->
             let banks =
-                [ { Bank = Ing; Outcome = BankSkipped NotSetUp }
-                  { Bank = Comdirect; Outcome = BankRan (emptyFetchCounts, Some "Bankfehler") } ]
+                [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
+                  { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, Some "Bankfehler") } ]
             Expect.equal (runStatusOf banks) (Failed "Bankfehler") "wie vor ADR 0103"
-        }
 
-        test "Lief keine Bank, nennt die Meldung die Sperre der ING" {
+        testCase "Lief keine Bank, nennt die Meldung die Sperre der ING" <| fun () ->
             let banks =
-                [ { Bank = Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) }
-                  { Bank = Comdirect; Outcome = BankSkipped NotSetUp } ]
+                [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) }
+                  { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
             Expect.equal (runStatusOf banks) (Failed wrongPasswordText) "die Sperre"
-        }
 
-        test "Die ING zählt die gebuchten Konten zusammen und nennt jedes Problem einmal" {
+        testCase "Die ING zählt die gebuchten Konten zusammen und nennt jedes Problem einmal" <| fun () ->
             let giro = importAccount giroIban IngGiro
             let extra = importAccount extraIban IngExtra
             let booked = { emptyFetchCounts with NewEntries = 2; WithoutCategory = 1 }
@@ -320,7 +332,7 @@ let pureTests =
                 (BankSkipped (LoginBlocked wrongPasswordText))
                 "gesperrt"
             Expect.equal (ingBankOutcomeOf (IngFetchNotConfigured ingNotConfiguredText)) (BankSkipped NotSetUp) "nicht eingerichtet"
-        }
+            Expect.equal (ingBankOutcomeOf IngFetchBusy) (BankRan (emptyFetchCounts, Some ingBusyText)) "Verbindungstest lief"
     ]
 
 // ============================================
@@ -341,9 +353,9 @@ let manualTests =
             lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
             let session = startSyncWith (lauf.Build()) |> run |> expectFetched
             Expect.equal lauf.Calls [ $"ING {giroIban}"; $"ING {extraIban}"; "Comdirect" ] "Reihenfolge"
-            Expect.equal (session.Banks |> List.map (fun b -> b.Bank)) [ Ing; Comdirect ] "zwei Banken"
-            Expect.equal (countsOf (bankOf Ing session)).NewEntries 2 "ING als Summe beider Konten"
-            Expect.equal (countsOf (bankOf Comdirect session)).NewEntries 1 "Comdirect"
+            Expect.equal (session.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Comdirect ] "zwei Banken"
+            Expect.equal (countsOf (bankOf ImportBank.Ing session)).NewEntries 2 "ING als Summe beider Konten"
+            Expect.equal (countsOf (bankOf ImportBank.Comdirect session)).NewEntries 1 "Comdirect"
             Expect.equal session.Counts (totalCounts session.Banks) "Counts ist die Summe"
             Expect.equal session.Counts.NewEntries 3 "drei Buchungen"
             Expect.equal session.Status Completed "beendet"
@@ -357,8 +369,8 @@ let manualTests =
             lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
             let session = startSyncWith (lauf.Build()) |> run |> expectFetched
             Expect.equal session.Status Completed "beendet"
-            Expect.equal (bankOf Ing session) (BankRan (emptyFetchCounts, Some wrongPasswordText)) "Meldung der Ablehnung"
-            Expect.equal (countsOf (bankOf Comdirect session)).NewEntries 1 "Comdirect gebucht"
+            Expect.equal (bankOf ImportBank.Ing session) (BankRan (emptyFetchCounts, Some wrongPasswordText)) "Meldung der Ablehnung"
+            Expect.equal (countsOf (bankOf ImportBank.Comdirect session)).NewEntries 1 "Comdirect gebucht"
 
         testCase "Comdirect braucht eine TAN: die ING hat schon gebucht, nach der TAN fragt BB die ING nicht erneut" <| fun () ->
             let giro = importAccount giroIban IngGiro
@@ -369,8 +381,8 @@ let manualTests =
             let ports = lauf.Build()
             let waiting = startSyncWith ports |> run |> expectTanRequired
             Expect.equal waiting.Status AwaitingTan "wartet auf die TAN"
-            Expect.equal (waiting.Banks |> List.map (fun b -> b.Bank)) [ Ing ] "die ING steht schon darin"
-            Expect.equal (countsOf (bankOf Ing waiting)).NewEntries 1 "gebucht"
+            Expect.equal (waiting.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING steht schon darin"
+            Expect.equal (countsOf (bankOf ImportBank.Ing waiting)).NewEntries 1 "gebucht"
             Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "schon in YNAB"
             Expect.equal (Seq.last lauf.Sessions.Changed).Banks waiting.Banks "die ING steht in der Historie"
             let finished =
@@ -378,7 +390,7 @@ let manualTests =
                 | Ok session -> session
                 | Error error -> failtestf "beendet erwartet: %A" error
             Expect.equal lauf.Calls [ $"ING {giroIban}"; "Comdirect" ] "die ING einmal, Comdirect nach der TAN"
-            Expect.equal (finished.Banks |> List.map (fun b -> b.Bank)) [ Ing; Comdirect ] "beide"
+            Expect.equal (finished.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing; ImportBank.Comdirect ] "beide"
             Expect.equal finished.Counts.NewEntries 2 "Summe"
             Expect.equal finished.Status Completed "beendet"
 
@@ -387,8 +399,8 @@ let manualTests =
             lauf.ComdirectSettings <- None
             lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
             let session = startSyncWith (lauf.Build()) |> run |> expectFetched
-            Expect.equal (bankOf Comdirect session) (BankSkipped NotSetUp) "Comdirect nicht eingerichtet"
-            Expect.equal (countsOf (bankOf Ing session)).NewEntries 1 "ING gebucht"
+            Expect.equal (bankOf ImportBank.Comdirect session) (BankSkipped NotSetUp) "Comdirect nicht eingerichtet"
+            Expect.equal (countsOf (bankOf ImportBank.Ing session)).NewEntries 1 "ING gebucht"
             Expect.equal lauf.Calls [ $"ING {giroIban}" ] "nur die ING"
             Expect.equal lauf.Comdirect.Challenges 0 "keine Challenge"
 
@@ -406,6 +418,108 @@ let manualTests =
             match startSyncWith (ohneKonto.Build()) |> run with
             | Error (SyncError.TransactionFetchFailed message) -> Expect.equal message missingAccountIdMessage "Konto-Id fehlt"
             | other -> failtestf "Fehler vor der Sitzung erwartet: %A" other
+
+        // Lief auch die ING, bekommt der Aufrufer die Meldung des Laufs mit beiden Banken; lief nur Comdirect, ihren
+        // Fehlertyp wie vor ADR 0103.
+        testCase "Comdirect scheitert beim Start der Challenge: mit gelaufener ING die Meldung des Laufs, ohne ING der Fehler von Comdirect" <| fun () ->
+            let mitIng = Lauf([ importAccount giroIban IngGiro ])
+            mitIng.IngAnswer <- fun _ -> HttpStatusCode.BadGateway, contract "error-502.json"
+            mitIng.Comdirect.Connected <- false
+            mitIng.Comdirect.StartAuthError <- Some (ComdirectError.AuthenticationFailed "HTTP 401")
+            let result = startSyncWith (mitIng.Build()) |> run
+            let sessionMessage =
+                match mitIng.Sessions.Current with
+                | Some { Status = Failed message } -> message
+                | other -> failtestf "gescheiterte Sitzung erwartet: %A" other
+            Expect.equal result (Error (SyncError.TransactionFetchFailed sessionMessage)) "die Meldung des Laufs"
+            Expect.stringContains sessionMessage "ING: " "nennt die ING"
+            Expect.stringContains sessionMessage "Comdirect: " "nennt Comdirect"
+            let ohneIng = Lauf([ importAccount giroIban IngGiro ])
+            ohneIng.RemoveIngCredentials ()
+            ohneIng.Comdirect.Connected <- false
+            ohneIng.Comdirect.StartAuthError <- Some (ComdirectError.AuthenticationFailed "HTTP 401")
+            match startSyncWith (ohneIng.Build()) |> run with
+            | Error (SyncError.ComdirectAuthFailed _) -> ()
+            | other -> failtestf "Fehler von Comdirect erwartet: %A" other
+    ]
+
+// ============================================
+// Abbrechen: der Eintrag in der Historie endet
+// ============================================
+
+[<Tests>]
+let cancelTests =
+    // Geteilt: die In-Memory-DB. Die ING bucht über `pushBankImports` ins echte Kassenbuch.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Abruflauf: ein abgebrochener Lauf endet in der Historie als abgebrochen" [
+
+        // Bug (Review-Fund zu banking-import-t7adz): `cancelSync` während des ING-Abrufs ließ den Eintrag so stehen,
+        // wie `RecordStarted` ihn schrieb (offen, ohne Banken), obwohl die ING schon gebucht hatte.
+        testCase "Abbrechen während die ING bucht: der Eintrag endet gescheitert mit „Abruf abgebrochen.“ und dem Ergebnis der ING" <| fun () ->
+            let giro = importAccount giroIban IngGiro
+            let lauf = Lauf([ giro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
+            let ports = lauf.Build()
+            let reached = new ManualResetEventSlim(false)
+            let release = new ManualResetEventSlim(false)
+            lauf.Sidecar.Value.During <- fun () ->
+                reached.Set()
+                release.Wait hangLimit |> ignore
+            let start = startSyncWith ports |> Async.StartAsTask
+            Expect.isTrue (reached.Wait hangLimit) "die ING wird gefragt"
+            Expect.equal (cancelOn ports (currentId lauf)) (Ok ()) "abgebrochen, ohne auf den Abruf zu warten"
+            release.Set()
+            Expect.isTrue (start.Wait hangLimit) "„Abrufen“ endet"
+            match start.Result with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            let entry = Seq.last lauf.Sessions.Changed
+            Expect.equal entry.Id (Seq.exactlyOne lauf.Sessions.Started).Id "derselbe Eintrag"
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.isSome entry.CompletedAt "beendet"
+            Expect.equal (entry.Banks |> List.map (fun b -> b.Bank)) [ ImportBank.Ing ] "die ING, Comdirect nicht"
+            Expect.equal (countsOf (bankOf ImportBank.Ing entry)).NewEntries 1 "das Gebuchte der ING"
+            Expect.equal entry.Counts (totalCounts entry.Banks) "Summe"
+            Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "die ING hat gebucht"
+            Expect.equal lauf.Calls [ $"ING {giroIban}" ] "Comdirect nicht gefragt"
+
+        // Bug (Review-Fund zu banking-import-t7adz): nach dem Abbrechen der Push-TAN blieb der Eintrag für immer `AwaitingTan`.
+        testCase "Abbrechen bei der Push-TAN: der Eintrag endet gescheitert mit „Abruf abgebrochen.“ und der ING" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            Expect.equal (cancelOn ports waiting.Id) (Ok ()) "abgebrochen"
+            Expect.isNone lauf.Sessions.Current "die Sitzung ist weg"
+            let entry = Seq.last lauf.Sessions.Changed
+            Expect.equal entry.Id waiting.Id "derselbe Eintrag"
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.isSome entry.CompletedAt "beendet"
+            Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
+            let written = lauf.Sessions.Changed.Count
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.InvalidSessionState _) -> ()
+            | other -> failtestf "kein Abruf mehr erwartet: %A" other
+            Expect.equal lauf.Sessions.Changed.Count written "die TAN danach schreibt nichts mehr"
+
+        testCase "Abbrechen während Comdirect nach der TAN abruft: der Eintrag endet gescheitert mit der ING von vor der TAN" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            lauf.Comdirect.DuringFetch <- fun () -> cancelOn ports waiting.Id |> ignore
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            let entry = Seq.last lauf.Sessions.Changed
+            Expect.equal entry.Id waiting.Id "derselbe Eintrag"
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.equal entry.Banks waiting.Banks "die ING, Comdirect nicht"
+            Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
     ]
 
 // ============================================
@@ -426,10 +540,25 @@ let autoFetchTests =
             Expect.equal outcome (AutoFetchRan (Ok { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 })) "die ING gebucht"
             let entry = Seq.exactlyOne lauf.Sessions.Changed
             Expect.equal entry.Trigger Scheduled "automatisch"
-            Expect.equal entry.Banks.[1] { Bank = Comdirect; Outcome = BankSkipped NotConnected } "Comdirect nicht verbunden"
+            Expect.equal entry.Banks.[1] { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } "Comdirect nicht verbunden"
             Expect.equal lauf.Sessions.Started.Count 1 "ein Eintrag"
             Expect.equal lauf.Comdirect.Challenges 0 "keine Challenge"
             Expect.equal lauf.Calls [ $"ING {giroIban}" ] "nur die ING"
+
+        // Ersetzt den Fall aus IngImportTests, seit `runIngFetchWith` das Gate nicht mehr selbst nimmt.
+        testCase "Hält ein Abruf von Hand das Gate, fragt der automatische Lauf die ING nicht und schreibt nichts" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            let ports = lauf.Build()
+            Expect.isTrue (lauf.Gate.Wait 0) "das Gate gehört dem Test"
+            try
+                let outcome = runAutoFetchWith (autoFetchPorts ports lauf.LogLines) |> run
+                Expect.equal outcome (AutoFetchSkipped FetchRunning) "übersprungen"
+            finally
+                lauf.Gate.Release() |> ignore
+            Expect.isEmpty lauf.Calls "keine Bank gefragt"
+            Expect.isEmpty lauf.Sessions.Started "kein Eintrag"
+            Expect.isEmpty lauf.Sessions.Changed "kein Eintrag"
 
         testCase "Beide übersprungen: nichts in der Historie, der Lauf bleibt fällig" <| fun () ->
             let lauf = Lauf([ importAccount giroIban IngGiro ])
@@ -479,7 +608,7 @@ let autoFetchTests =
             Expect.equal lauf.Sidecar.Value.MaxActive 1 "nie zwei ING-Aufrufe zugleich"
             Expect.equal (lauf.IngTarget giro).PushedImportIds.Length 1 "die Buchung einmal in YNAB"
             let session = expectFetched manual.Result
-            Expect.equal (countsOf (bankOf Ing session)).NewEntries 0 "schon im Kassenbuch"
+            Expect.equal (countsOf (bankOf ImportBank.Ing session)).NewEntries 0 "schon im Kassenbuch"
     ]
 
 // ============================================
@@ -534,7 +663,7 @@ let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * 
         | IBlocked -> Gesperrt
     match comdirect, ing with
     | CNotSetUp, INotSetUp -> KeineSitzung, []
-    | CTanNeeded, _ -> WartetAufTan, [ Ing, ingArt ]
+    | CTanNeeded, _ -> WartetAufTan, [ ImportBank.Ing, ingArt ]
     | _ ->
         let comdirectArt =
             match comdirect with
@@ -543,7 +672,7 @@ let private manualOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * 
             | CError -> LiefMitProblem
             | CTanNeeded | CDisconnected -> failwith "nicht in dieser Aufzählung"
         let endstand = if ingArt = LiefOhneProblem || comdirectArt = LiefOhneProblem then Beendet else Gescheitert
-        endstand, [ Ing, ingArt; Comdirect, comdirectArt ]
+        endstand, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
 
 /// Orakel automatischer Abruf: Comdirect ohne Verbindung und jede ING-Sperre überspringen; lief keine Bank, kein Eintrag.
 let private scheduledOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand * (ImportBank * Art) list =
@@ -562,8 +691,8 @@ let private scheduledOracle (comdirect: ComdirectLage) (ing: IngLage) : Endstand
         | CTanNeeded -> failwith "nicht in dieser Aufzählung"
     let ran art = art = LiefOhneProblem || art = LiefMitProblem
     if not (ran ingArt || ran comdirectArt) then KeineSitzung, []
-    elif ingArt = LiefOhneProblem || comdirectArt = LiefOhneProblem then Beendet, [ Ing, ingArt; Comdirect, comdirectArt ]
-    else Gescheitert, [ Ing, ingArt; Comdirect, comdirectArt ]
+    elif ingArt = LiefOhneProblem || comdirectArt = LiefOhneProblem then Beendet, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
+    else Gescheitert, [ ImportBank.Ing, ingArt; ImportBank.Comdirect, comdirectArt ]
 
 /// Ein Lauf in der Lage: die ING mit einem Girokonto, Comdirect wie verlangt.
 let private laufIn (comdirect: ComdirectLage) (ing: IngLage) (block: IngLoginBlock) : Lauf =
@@ -586,7 +715,10 @@ let private ingLagen = [ INotSetUp; ISucceeds; IRejected; IBlocked; IUnreachable
 
 [<Tests>]
 let enumerationTests =
-    // Geteilt: die In-Memory-DB (Kassenbuch über `pushBankImports`).
+    // Geteilt: die In-Memory-DB (Kassenbuch über `pushBankImports`). Viel Datenbankarbeit (40 Läufe), trotzdem keine eigene
+    // Datenbank (Doktrin Punkt 16): das Kassenbuch schreibt und liest (`pushBankImports`, `knownImports`) nur über die
+    // globale Verbindung, `BudgetEventsFixture.isolatedDb` erreicht es nicht. Isolation über eigene Verwendungszwecke und
+    // Kassenbuch-Konten je Lauf.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Abruflauf: Zustandsfälle über alle Kombinationen" [
 
@@ -663,17 +795,22 @@ let secretsTests =
                   "keine Antwort", (fun _ -> HttpStatusCode.BadGateway, contract "error-502-timeout.json")
                   "Dialogfehler", (fun _ -> HttpStatusCode.BadGateway, contract "error-502-dialog.json")
                   "Dienstfehler", (fun _ -> HttpStatusCode.InternalServerError, contract "error-500.json")
-                  "unlesbarer Auszug", (fun _ -> HttpStatusCode.OK, """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"0020","text":"Beispiel"}],"accountFound":true,"documents":["a2VpbiB4bWw="]}""") ]
+                  "unlesbarer Auszug", (fun _ -> HttpStatusCode.OK, """{"dialog":[{"code":"0020","text":"Angemeldet.","stage":"init"}],"order":[{"code":"0020","text":"Beispiel"}],"accountFound":true,"documents":["a2VpbiB4bWw="]}""")
+                  // Fremdtext mit Kennung und IBAN im Fehlerrumpf: ginge er durch, stünde er in der Sitzung.
+                  "Fehlerrumpf mit Kennung und IBAN", (fun _ ->
+                      HttpStatusCode.InternalServerError,
+                      $"""{{"error":"login {userId} {giroIban}","message":"Kennung {userId} für {giroIban} abgelehnt"}}""") ]
             for label, answer in answers do
                 let lauf = Lauf([ importAccount giroIban IngGiro; importAccount extraIban IngExtra ])
                 lauf.ComdirectSettings <- None
                 lauf.IngAnswer <- answer
-                startSyncWith (lauf.Build()) |> run |> ignore
+                let result = startSyncWith (lauf.Build()) |> run
                 let session = lauf.Sessions.Current |> Option.defaultWith (fun () -> failtestf "%s: Sitzung erwartet" label)
-                match bankOf Ing session with
+                match bankOf ImportBank.Ing session with
                 | BankRan (_, Some _) -> ()
                 | other -> failtestf "%s: Problem erwartet, war %A" label other
-                let shown = $"%A{session}" + $"%A{Seq.toList lauf.Sessions.Changed}"
+                // Das Ergebnis von `startSync` geht so an den Client.
+                let shown = $"%A{result}" + $"%A{session}" + $"%A{Seq.toList lauf.Sessions.Changed}"
                 for secret in [ userId; pin; giroIban; extraIban ] do
                     Expect.isFalse (shown.Contains secret) $"{label}: kein Geheimnis in der Sitzung"
     ]
@@ -702,15 +839,15 @@ let persistenceTests =
             global.Persistence.initializeDatabase ()
             let counts = { emptyFetchCounts with NewEntries = 3; ByRule = 1; ByOrderId = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 2; Held = 1; NotInYnab = 1; FutureDated = 1 }
             let started =
-                sessionWith FetchingTransactions [ { Bank = Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) } ]
+                sessionWith FetchingTransactions [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) } ]
             global.Persistence.SyncSessions.createSession started |> run
             let read () = global.Persistence.SyncSessions.getSessionById started.Id |> run |> Option.get
             Expect.equal (read ()).Banks started.Banks "gesperrt mit Satz"
             for banks in
-                [ [ { Bank = Ing; Outcome = BankRan (counts, Some "Die ING ist gerade nicht erreichbar.") }
-                    { Bank = Comdirect; Outcome = BankRan (counts, None) } ]
-                  [ { Bank = Ing; Outcome = BankSkipped NotSetUp }
-                    { Bank = Comdirect; Outcome = BankSkipped NotConnected } ] ] do
+                [ [ { Bank = ImportBank.Ing; Outcome = BankRan (counts, Some "Die ING ist gerade nicht erreichbar.") }
+                    { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
+                  [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp }
+                    { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ] ] do
                 let changed = { started with Status = Completed; Banks = banks; Counts = totalCounts banks }
                 global.Persistence.SyncSessions.updateSession changed |> run
                 Expect.equal (read ()).Banks banks "Banken in der Reihenfolge des Laufs"
@@ -732,14 +869,35 @@ let persistenceTests =
                 cmd.ExecuteNonQuery() |> ignore
                 global.Persistence.SyncSessions.getSessionById (SyncSessionId id) |> run |> Option.get
             let counts = { emptyFetchCounts with NewEntries = 4; Held = 1 }
-            Expect.equal (insertOld "Completed").Banks [ { Bank = Comdirect; Outcome = BankRan (counts, None) } ] "beendet"
-            Expect.equal (insertOld "Failed:Bankfehler").Banks [ { Bank = Comdirect; Outcome = BankRan (counts, Some "Bankfehler") } ] "gescheitert"
+            Expect.equal (insertOld "Completed").Banks [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ] "beendet"
+            Expect.equal (insertOld "Failed:Bankfehler").Banks [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, Some "Bankfehler") } ] "gescheitert"
 
-        // Rein statt über die geteilte DB: eine Zeile mit unbekannter Bank ließe dort jedes Lesen der Historie scheitern.
-        testCase "Eine unbekannte Bank in sync_session_banks wird gemeldet" <| fun () ->
-            Expect.equal (global.Persistence.SyncSessions.bankFromString "Ing") Ing "ING"
-            Expect.equal (global.Persistence.SyncSessions.bankFromString "Comdirect") Comdirect "Comdirect"
+        // Eine neue Sitzung ohne Zeilen je Bank (vor dem ersten Ergebnis) darf sich nicht als Comdirect-Abruf von vor
+        // ADR 0103 lesen: BB erkennt alte Sitzungen an `banks_recorded = 0`, nicht an fehlenden Zeilen.
+        testCase "Eine neue Sitzung ohne Banken liest sich ohne Banken, nicht als Comdirect" <| fun () ->
+            global.Persistence.initializeDatabase ()
+            let started = sessionWith AwaitingBankAuth []
+            global.Persistence.SyncSessions.createSession started |> run
+            let read = global.Persistence.SyncSessions.getSessionById started.Id |> run |> Option.get
+            Expect.equal read.Banks [] "keine Bank"
+
+        // Rein statt über die geteilte DB: eine kaputte Zeile ließe dort jedes Lesen der Historie scheitern.
+        testCase "Eine unbekannte Bank, ein unbekanntes Ergebnis und eine Sperre ohne Satz in sync_session_banks werden gemeldet" <| fun () ->
             Expect.throws (fun () -> global.Persistence.SyncSessions.bankFromString "Sparkasse" |> ignore) "unbekannte Bank"
+            let row outcome message : global.Persistence.SyncSessions.SyncSessionBankRow =
+                { session_id = "s"; bank = "Ing"; outcome = outcome; message = message; new_count = 0L; by_rule_count = 0L
+                  by_order_id_count = 0L; without_category_count = 0L; safe_duplicate_count = 0L; held_count = 0L
+                  not_in_ynab_count = 0L; future_dated_count = 0L }
+            Expect.equal
+                (global.Persistence.SyncSessions.bankFromRow (row "SkippedLoginBlocked" (Some "gesperrt")))
+                { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked "gesperrt") }
+                "Sperre mit Satz"
+            Expect.throwsC
+                (fun () -> global.Persistence.SyncSessions.bankFromRow (row "Vielleicht" None) |> ignore)
+                (fun ex -> Expect.stringContains ex.Message "Unbekanntes Ergebnis" "unbekanntes Ergebnis")
+            Expect.throwsC
+                (fun () -> global.Persistence.SyncSessions.bankFromRow (row "SkippedLoginBlocked" None) |> ignore)
+                (fun ex -> Expect.stringContains ex.Message "Sperre einer Bank ohne Satz" "Sperre ohne Satz mit eigenem Grund")
 
         testCase "Auf einer bestehenden Datenbank entsteht sync_session_banks, alte Zeilen bleiben unverändert" <| fun () ->
             let connectionString = $"Data Source=sync-{Guid.NewGuid():N};Mode=Memory;Cache=Shared"

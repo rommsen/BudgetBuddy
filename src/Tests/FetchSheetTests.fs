@@ -17,7 +17,7 @@ let private sessionWith (id: string) (status: SyncSessionStatus) (counts: FetchC
       Status = status
       Trigger = Manual
       Counts = counts
-      Banks = [ { Bank = Comdirect; Outcome = BankRan (counts, None) } ] }
+      Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ] }
 
 let private before = sessionWith "00000000-0000-4000-8000-0000000000b1" Completed emptyFetchCounts
 let private booked = sessionWith "00000000-0000-4000-8000-0000000000b2" Completed { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2 }
@@ -95,6 +95,29 @@ let resultTests =
             testCase $"Teile mit 0 entfallen ({name})" <| fun () ->
                 Expect.equal (resultSentence counts) expected name
 
+        // Entscheidung Roman (2026-12-02, Review zu banking-import-t7adz): lehnt die ING ab und gelingt Comdirect, endet der Lauf
+        // `Completed`, und die Ablehnung stand nirgends im Ergebnis. Bis zur Anzeige je Bank (banking-import-kxjj1).
+        testCase "ein beendeter Lauf hängt das Problem jeder gelaufenen Bank mit ihrem Namen an, übersprungene Banken nicht" <| fun () ->
+            let rejected = "Die ING hat die Anmeldung abgelehnt."
+            let counts = { emptyFetchCounts with NewEntries = 1; ByRule = 1 }
+            let session =
+                { booked with
+                    Counts = counts
+                    Banks =
+                        [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some rejected) }
+                          { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ] }
+            let model, _ = steps (newCalls ()) (startedFrom (newCalls ()) None) [ SyncStarted (Ok (Fetched session)) ]
+            Expect.equal (sheetScreen model) (DoneScreen (counts, [ $"ING: {rejected}" ])) "die Ablehnung der ING"
+            Expect.equal
+                (doneSentence counts [ $"ING: {rejected}" ])
+                $"1 per Regel kategorisiert. ING: {rejected}"
+                "nach dem Ergebnissatz"
+            Expect.equal (doneSentence counts []) (resultSentence counts) "ohne Problem der Ergebnissatz allein"
+            let skipped =
+                [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked rejected) }
+                  { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
+            Expect.isEmpty (bankProblemSentences skipped) "übersprungene Banken ohne Satz"
+
         testCase "der Erklärsatz unter der TAN nennt die Tage des Abrufs" <| fun () ->
             Expect.equal
                 (tanExplanation 30)
@@ -130,7 +153,7 @@ let stateTests =
         testCase "Start mit Ergebnis zeigt die Zahlen und lässt den Root nachladen" <| fun () ->
             let calls = newCalls ()
             let model, ext = steps calls (startedFrom calls None) [ SyncStarted (Ok (Fetched booked)) ]
-            Expect.equal (sheetScreen model) (DoneScreen booked.Counts) "Ergebnis"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis"
             Expect.equal ext (FetchFinished None) "Zu tun und Zähler laden neu, ohne Toast bei offenem Sheet"
 
         testCase "ein Fehler zeigt die Meldung des Servers" <| fun () ->
@@ -145,7 +168,7 @@ let stateTests =
             let lost, _ = steps calls (startedFrom calls (Some before)) [ SyncStartInterrupted "Http error (0)" ]
             Expect.equal calls.Reads 2 "nachgelesen"
             let model, ext = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some booked)) ]
-            Expect.equal (sheetScreen model) (DoneScreen booked.Counts) "Ergebnis gelesen"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis gelesen"
             Expect.equal ext (FetchFinished None) "nachladen"
 
         testCase "verlorene Antwort: die alte Sitzung ist kein Ergebnis, das Sheet meldet den Abbruch" <| fun () ->
@@ -190,7 +213,7 @@ let stateTests =
             Expect.equal calls.Confirms 1 "eine Bestätigung, auch bei zwei Tipps"
             Expect.equal (sheetScreen confirming) RunningScreen "Rufe ab…"
             let model, ext = steps calls confirming [ TanConfirmed (Ok booked) ]
-            Expect.equal (sheetScreen model) (DoneScreen booked.Counts) "Ergebnis"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis"
             Expect.equal ext (FetchFinished None) "nachladen"
 
         testCase "verlorene Antwort der TAN-Bestätigung: wartet die Sitzung noch, zeigt das Sheet die TAN wieder" <| fun () ->
@@ -200,7 +223,7 @@ let stateTests =
             let model, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some waitingTan)) ]
             Expect.equal (sheetScreen model) TanScreen "TAN wieder"
             let finished, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some booked)) ]
-            Expect.equal (sheetScreen finished) (DoneScreen booked.Counts) "oder das Ergebnis"
+            Expect.equal (sheetScreen finished) (DoneScreen (booked.Counts, [])) "oder das Ergebnis"
 
         testCase "Abbrechen schließt das Sheet und bricht die Sitzung ab" <| fun () ->
             let calls = newCalls ()

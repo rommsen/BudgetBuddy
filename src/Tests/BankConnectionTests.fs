@@ -392,7 +392,7 @@ let private cancel (ports: ConnectionPorts) =
     let sessionId = SyncSessionId (Guid.NewGuid())
     let cleared = ref false
     let result =
-        Server.Api.cancelSyncWith Ok (fun () -> discardPendingChallengeWith ports) (fun () -> cleared.Value <- true) sessionId
+        Server.Api.cancelSyncWith Ok (fun () -> discardPendingChallengeWith ports) (fun () -> async { cleared.Value <- true }) sessionId
         |> run
     result, cleared.Value
 

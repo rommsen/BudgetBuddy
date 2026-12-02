@@ -53,8 +53,8 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
     | RunningScreen ->
         [ Card.sheetMessageBusy "fetch-running" "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert." ],
         None
-    | DoneScreen counts ->
-        [ Card.sheetMessage "fetch-done" (counts.NewEntries > 0) (resultTitle counts) (resultSentence counts) ],
+    | DoneScreen (counts, bankProblems) ->
+        [ Card.sheetMessage "fetch-done" (counts.NewEntries > 0) (resultTitle counts) (doneSentence counts bankProblems) ],
         // Ohne neue Buchung gibt es nichts durchzugehen (Review-Fund, Abweichung vom Prototyp).
         if counts.NewEntries = 0 then
             Some (footerButtons "Schließen" (fun () -> dispatch Closed) None)

@@ -459,6 +459,25 @@ let adapterTests =
                 (Error Server.Api.importNotConfiguredText)
                 "das Ziel des Abrufs ebenso"
 
+        // Review-Fund zu banking-import-t7adz: das Ziel eines ING-Importkontos ist sein eigenes YNAB-Konto. Ein Ziel über einen
+        // Settings-Schlüssel buchte die ING ins Import-Konto von Comdirect.
+        testCase "das Ziel eines ING-Importkontos ist sein YNAB-Konto, nicht das Import-Konto von Comdirect" <| fun () ->
+            let ingAccount = mirroredAccount ()
+            let comdirectAccount = mirroredAccount ()
+            let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
+            let setting =
+                settingsFrom (
+                    fakeYnab
+                    @ [ importAccountSettingKey, comdirectGuid.ToString()
+                        "ynab_default_account_id", comdirectGuid.ToString() ])
+            let importAccount : IngImportAccount =
+                { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
+                  YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
+            match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
+            | Ok resolved ->
+                Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf ingAccount, ingAccount.Id) "das Konto des Importkontos"
+            | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+
         testCase "Erneut senden einer Buchung ohne YNAB-Konto: der Grund ist der Satz der Push-Planung" <| fun () ->
             // Verhindert den Bug, dass `pushNotPossibleReason` als `AccountNotFound` verpackt war und als
             // "Konto in YNAB nicht gefunden" im Ereignis `EntryPushToYnabFailed` landete (Review rv/backend).
