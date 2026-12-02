@@ -1,7 +1,7 @@
 ---
 id: banking-import-qyasr
 title: "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22
