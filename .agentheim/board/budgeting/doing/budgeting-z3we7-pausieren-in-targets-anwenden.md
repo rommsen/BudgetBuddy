@@ -1,7 +1,7 @@
 ---
 id: budgeting-z3we7
 title: "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-01

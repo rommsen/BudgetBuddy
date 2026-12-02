@@ -1,7 +1,7 @@
 ---
 id: banking-import-xhvs8
 title: "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22

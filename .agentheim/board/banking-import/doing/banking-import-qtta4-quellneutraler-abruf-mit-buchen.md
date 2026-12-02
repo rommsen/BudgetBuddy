@@ -1,7 +1,7 @@
 ---
 id: banking-import-qtta4
 title: "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert"
-status: todo
+status: doing
 type: refactor
 context: banking-import
 created: 2026-11-22
