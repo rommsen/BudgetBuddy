@@ -174,3 +174,5 @@ Der Server-Teil der ING-Einstellungen (ADR 0102 Punkte 5 und 6) ist gebaut, dazu
 - Der README-Bullet **FinTS-Sidecar** nennt `bank-timeout`, die `stage` je Dialog-Rückmeldung und 503, 404 und 500 noch nicht. Er hat den Stand von vor dem Review-Lauf zu banking-import-xhvs8.
 
 Nachtrag Conductor: Der Punkt aus der Kann-Sammlung des Workers (README-Bullet **FinTS-Sidecar** auf dem Stand vor dem Review-Lauf zu banking-import-xhvs8) ist bei der Integration nachgezogen.
+
+Nachtrag Review-Lauf 2026-12-02: Die Entscheidung „Ein unlesbarer gespeicherter Wert unter `ing_login_block` gilt als keine Sperre.“ ist umgedreht (fail closed, 4b84506d): ein unlesbarer Wert sperrt wie Passwort falsch.

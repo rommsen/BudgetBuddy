@@ -62,3 +62,14 @@ banking-import-vwhfm (ADR 0098, Styleguide §7.13): kein Toast, höchstens eine 
   „Automatisch abrufen“. Nach CLAUDE.md gilt eine freigegebene Skizze als Vorlage; ohne sie müsste der Worker Aufbau und Texte
   erfinden. Eine Skizze zusammen mit banking-import-kxjj1 (Ergebnis und Übersicht) spart eine Runde.
 - Vor der Freigabe gleicht der Conductor die Skizze mit der heutigen Karte Comdirect ab (Funktion für Funktion, Touch 412 px).
+- Hinweise aus dem Review-Lauf zu banking-import-jjwms (2026-12-02):
+  - `SettingsError.IngSettingsInvalid` über `formFault` ergäbe „Nicht gespeichert: Konto 1: das YNAB-Konto …“ (zwei
+    Doppelpunkte, kleiner Satzanfang, mehrere Gründe in einer Zeile). Die Karte zeigt die Gründe untereinander am Feld
+    bzw. Konto, oder dieser Fall bekommt einen eigenen Text ohne `notSavedText`.
+  - `EncryptionFailed encryptionKeyMissingText` steht heute mit „Verschlüsselung gescheitert:“ davor; gescheitert ist
+    nichts, der Schlüssel fehlt. Satz ohne Vorsatz prüfen.
+  - Ein zweiter Verbindungstest, solange einer läuft, meldet „Ein Verbindungstest zur ING läuft schon.“; die Karte
+    sperrt den Knopf ohnehin während des Laufs.
+  - Ein unlesbarer Sperr-Wert erscheint als Sperre `IngWrongPassword` mit Codes `[]` und `RejectedAt` `0001-01-01`;
+    `ingLoginRejectedText` nennt dann „Code 9942“, obwohl der Code unbekannt ist. Die Karte zeigt für diesen Fall einen
+    eigenen Satz ohne Code und ohne Datum.

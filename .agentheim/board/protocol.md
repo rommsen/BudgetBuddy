@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 09:44 -- Review-Lauf: banking-import-jjwms
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-jjwms (80183e9b)
+**Agents:** review-backend, review-tests, review-frontend
+**Funde:** behoben 17, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 4b84506d
+**Behoben:** leeres Speichern hob die 9942-Sperre auf (kritisch, Regressionstest), unlesbare Sperre sperrt jetzt (fail closed), loadIngSettings mit Logzeile, IngLoginGate gegen parallele Anmeldeversuche, Sperre bei Schreibfehler, Kassenbuch-Abfrage begrenzt, Meldungen ohne Fremdtext, Ablehnungs-Typen und Helfer zusammengelegt; Tests für SidecarConfigured, HasUser und HasPin einzeln, Kassenbuch-Port auf echter DB, Sperr-Tabelle über zwölf Kombinationen, Feldkopie raus, Meldungsliste und Negativzeile genau; README Verbindungstest ING und Sperre nach Anmeldeablehnung nachgezogen
+**Kann-Sammlung:** banking-import: Validierung als Result je Wahl, IBAN als Fachtyp, Strukturwächter je Feld
+**Hinweise:** Gate und offene Schreibfehler-Lücke in banking-import-pf5n2, Texte in banking-import-n4z2a
+**Verworfen:** Logtest ohne Umleitung (das Kriterium verlangt sie)
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5897, node 361); Gate auf dem kombinierten Stand folgt
+
+---
+
 ## 2026-12-02 09:18 -- Review-Lauf: ledger-jebte
 
 **Type:** Review / Review-Lauf

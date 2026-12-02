@@ -91,3 +91,10 @@ nicht. Keine Probezeit: YNABs ING-Verbindung wird getrennt, sobald BB abruft. Ü
   - Memo: `RemittanceInfo` hängt die `Ustrd` ohne Trenner aneinander (für die Zeile `v1` fest). Das Memo an YNAB gehört
     nicht zum Schlüssel: an echten Daten entscheiden, ob `MemoOf` einen Trenner braucht, und die YNAB-Grenze für die
     Memo-Länge im Schema selbst einhalten (bei Comdirect macht das `buildMemoWithReference`).
+- Hinweise aus dem Review-Lauf zu banking-import-jjwms (2026-12-02):
+  - Der Abruf nutzt dasselbe Gate wie der Verbindungstest (`FintsSidecarClient.IngLoginGate`, `liveLoginGate`, je Kennung
+    höchstens ein Anmeldeversuch) und prüft die Sperre (`IngSettings.readLoginBlockWith`, unlesbar heißt gesperrt) hinter
+    dem Gate.
+  - Offen: Scheitert das Schreiben der Sperre nach einer Ablehnung (DB gesperrt oder voll), gibt es danach keine Sperre,
+    und der nächste Versuch sendet dasselbe Passwort. Vorschlag: `IngLoginGate` merkt sich abgelehnte Zugänge zusätzlich
+    im Speicher, bis neue Zugangsdaten gespeichert sind. Beim Verfeinern entscheiden.
