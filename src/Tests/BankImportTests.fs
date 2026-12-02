@@ -614,15 +614,36 @@ let confirmTanTests =
             | Error (SyncError.ComdirectAuthFailed _) -> ()
             | other -> failtestf "ComdirectAuthFailed erwartet: %A" other
             Expect.equal probe.Fetches 0 "kein Abruf"
+            match probe.Sessions.Status with
+            | Some (Failed _) -> ()
+            | other -> failtestf "Sitzung gescheitert erwartet: %A" other
 
         testCase "falscher Sitzungszustand: nichts geht zur Bank" <| fun () ->
             let probe = Probe(pendingChallenge)
+            let mutable completeAuthCalled = false
+            probe.DuringConfirm <- fun () -> async { completeAuthCalled <- true }
             let ports = probe.Build()
             let session = probe.Sessions.Open FetchingTransactions
             match confirmTanWith ports session.Id |> run with
             | Error (SyncError.InvalidSessionState _) -> ()
             | other -> failtestf "InvalidSessionState erwartet: %A" other
             Expect.isTrue (isChallengePending probe.Connection) "Challenge unberührt"
+            Expect.isFalse completeAuthCalled "CompleteAuth nicht gerufen"
+            Expect.equal probe.Sessions.Status (Some FetchingTransactions) "Status unverändert"
+
+        // Bug banking-import-q7vd2: die Sitzung stand während `CompleteAuth` (Aktivierung der Push-TAN, Token-Tausch)
+        // noch auf `AwaitingTan`. Las der Client nach verlorener TAN-Antwort in diesem Fenster nach, hielt er die
+        // Bestätigung für nicht angekommen und zeigte die TAN wieder, obwohl der Server abrief und buchte.
+        testCase "während CompleteAuth steht die Sitzung schon bei FetchingTransactions" <| fun () ->
+            let probe = Probe(pendingChallenge)
+            let mutable seen = None
+            probe.DuringConfirm <- fun () -> async { seen <- Some probe.Sessions.Status }
+            let ports = probe.Build()
+            let session = probe.Sessions.Open AwaitingTan
+            match confirmTanWith ports session.Id |> run with
+            | Ok _ -> ()
+            | other -> failtestf "Ok erwartet: %A" other
+            Expect.equal seen (Some (Some FetchingTransactions)) "Status während CompleteAuth"
 
         testCase "Abruf scheitert nach der TAN: Fehler, die Sitzung ist gescheitert" <| fun () ->
             let probe = Probe(pendingChallenge)

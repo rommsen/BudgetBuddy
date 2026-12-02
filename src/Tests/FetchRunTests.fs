@@ -99,6 +99,8 @@ type private ComdirectFake(calls: Collections.Concurrent.ConcurrentQueue<string>
     member val StartAuthError : ComdirectError option = None with get, set
     /// Läuft während des Abrufs, vor der Antwort.
     member val DuringFetch : unit -> unit = ignore with get, set
+    /// Läuft während `CompleteAuth`, vor der Antwort.
+    member val DuringCompleteAuth : unit -> unit = ignore with get, set
     member _.Challenges = Volatile.Read(&challenges)
     member this.Port : BankPort =
         { Resume = fun () -> async.Return ()
@@ -109,6 +111,7 @@ type private ComdirectFake(calls: Collections.Concurrent.ConcurrentQueue<string>
               | Some error -> return Error error
               | None -> return Ok (if stillWanted () then Some challenge else None) }
           CompleteAuth = fun () -> async {
+              this.DuringCompleteAuth ()
               this.Connected <- true
               return Ok () }
           FetchTransactions = fun _ _ _ -> async {
@@ -520,6 +523,30 @@ let cancelTests =
             Expect.equal entry.Id waiting.Id "derselbe Eintrag"
             Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
             Expect.equal entry.Banks waiting.Banks "die ING, Comdirect nicht"
+            Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
+
+        // banking-import-q7vd2: die Sitzung steht während `CompleteAuth` schon bei `FetchingTransactions`. `cancelRunWith`
+        // schreibt deshalb keinen Eintrag, den schreibt `confirmTanWith`, genau einmal.
+        testCase "Abbrechen während der Abschluss der Anmeldung läuft: genau ein Eintrag, gescheitert mit der ING von vor der TAN" <| fun () ->
+            let lauf = Lauf([ importAccount giroIban IngGiro ])
+            lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
+            lauf.Comdirect.Connected <- false
+            lauf.Comdirect.FetchAnswer <- Ok [ comdirectTransaction (fresh "ref") ]
+            let ports = lauf.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            let fetchesBefore = lauf.Calls.Length
+            lauf.Comdirect.DuringCompleteAuth <- fun () -> cancelOn ports waiting.Id |> ignore
+            match confirmTanWith ports waiting.Id |> run with
+            | Error (SyncError.SessionNotFound _) -> ()
+            | other -> failtestf "SessionNotFound erwartet: %A" other
+            Expect.equal lauf.Calls.Length fetchesBefore "kein Abruf nach dem Abbruch"
+            let failedEntries =
+                lauf.Sessions.Changed |> Seq.filter (fun e -> e.Id = waiting.Id && e.Status <> AwaitingTan) |> List.ofSeq
+            Expect.equal failedEntries.Length 1 "genau ein Eintrag zum Ende"
+            let entry = List.exactlyOne failedEntries
+            Expect.equal entry.Status (Failed cancelledRunText) "abgebrochen"
+            Expect.isSome entry.CompletedAt "beendet"
+            Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
             Expect.isEmpty lauf.ComdirectTarget.PushedImportIds "Comdirect bucht nach dem Abbruch nicht"
     ]
 
