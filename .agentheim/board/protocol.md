@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 00:10 -- Batch started: [banking-import-kxjj1, infrastructure-rm6zb]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung", infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
+**Parallel:** yes (2 workers, Welle 2; getrennte Dateien: kxjj1 Abrufen-Sheet, Übersicht, Zu tun; rm6zb Wächter unter scripts/src/Tests)
+
+---
+
 ## 2026-12-03 00:09 -- Review-Lauf: Welle 1 (q7vd2, t4rk8, n4z2a)
 
 **Type:** Review / Review-Lauf

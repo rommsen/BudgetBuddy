@@ -1,7 +1,7 @@
 ---
 id: banking-import-kxjj1
 title: "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22
