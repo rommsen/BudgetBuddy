@@ -27,7 +27,7 @@ type Feedback = {
 /// Fehler eines Aufrufs. Alle tragen nur Codes oder feste Sätze.
 type SidecarError =
     /// Die ING hat die Anmeldung beim Dialogaufbau abgelehnt (9xxx bei `sync` oder `init`). Codes aus dem Dialog.
-    | IngLoginRejected of codes: string list
+    | LoginRejectedAtDialog of codes: string list
     /// 502 `bank-unreachable`: die ING war nicht erreichbar, die Anmeldung kam nicht an.
     | IngUnreachable
     /// 502 `bank-timeout` oder kein Ende der Antwort: ob die Anmeldung ankam, ist unklar. Nie von selbst wiederholen.
@@ -44,19 +44,14 @@ type SidecarError =
     | IngAccountNotFound
     /// Der Dienst selbst war nicht erreichbar (Verbindung abgelehnt, Name unbekannt).
     | SidecarUnreachable
-    /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). `reason` ist ein fester Satz mit Status.
-    | IngResponseInvalid of reason: string
+    /// Antwort nicht lesbar oder unerwarteter Status (404, 500, andere). Die Seite sieht nur den Status;
+    /// `serviceError` ist das Feld `error` aus dem Rumpf des Dienstes und gehört nur ins Server-Log.
+    | IngResponseInvalid of status: int * serviceError: string option
 
-/// Urteil über eine Anmeldeablehnung (ADR 0102, Nachtrag 2026-11-22).
-type LoginRejection =
-    /// 9942 steht unter den Codes: Passwort falsch.
-    | WrongPassword
-    /// Jede andere Ablehnung, mit den Codes.
-    | LoginRefused of codes: string list
-
-/// 9942 unter den Codes heißt Passwort falsch, alles andere ist eine Ablehnung mit Codes.
-let classifyLoginRejection (codes: string list) : LoginRejection =
-    if List.contains "9942" codes then WrongPassword else LoginRefused codes
+/// Urteil über eine Anmeldeablehnung (ADR 0102, Nachtrag 2026-11-22): 9942 unter den Codes heißt Passwort falsch,
+/// alles andere ist eine Ablehnung, deren Codes die Sperre trägt.
+let classifyLoginRejection (codes: string list) : IngLoginRejectionKind =
+    if List.contains "9942" codes then IngWrongPassword else IngLoginRefused
 
 /// Codes für eine Meldung, mit Komma getrennt.
 let joinCodes (codes: string list) : string = String.concat ", " codes
@@ -107,7 +102,7 @@ let private errorBodyDecoder : Decoder<ErrorBody> =
           Codes = get.Optional.Field "codes" (Decode.list Decode.string) |> Option.defaultValue []
           Problems = get.Optional.Field "problems" (Decode.list Decode.string) |> Option.defaultValue [] })
 
-let private unreadable (status: int) = IngResponseInvalid $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
+let private unreadable (status: int) = IngResponseInvalid (status, None)
 
 /// Fehlerstatus des Dienstes nach Vertrag.
 let private judgeError (status: int) (body: string) : SidecarError =
@@ -120,7 +115,7 @@ let private judgeError (status: int) (body: string) : SidecarError =
         | 502, "bank-timeout" -> IngTimeout
         | 502, "bank-dialog-failed" -> IngDialogFailed error.Codes
         | 503, "product-id-missing" -> IngProductIdMissing
-        | _ -> IngResponseInvalid $"Der FinTS-Dienst meldet einen Fehler (HTTP {status}, {error.Error})."
+        | _ -> IngResponseInvalid (status, Some error.Error)
 
 /// Gemeinsames Urteil über eine 200-Antwort: erst die Anmeldung, dann der Auftrag, zuletzt die Daten. Eine
 /// Ablehnung gilt auch, wenn die Daten fehlen. 3010 und 3997 sind keine Ablehnung (3xxx), sie stehen neben Daten.
@@ -131,7 +126,7 @@ let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Re
         | Error _ -> Error (unreadable status)
         | Ok answer ->
             match loginRejectionCodes answer.Dialog with
-            | _ :: _ as codes -> Error (IngLoginRejected codes)
+            | _ :: _ as codes -> Error (LoginRejectedAtDialog codes)
             | [] ->
                 match answer.Order |> List.filter (fun f -> isRejectionCode f.Code) with
                 | _ :: _ as rejected -> Error (IngOrderRejected (rejected |> List.map (fun f -> f.Code)))
@@ -204,13 +199,10 @@ let private post (endpoint: SidecarEndpoint) (path: string) (body: string) (judg
         | :? AggregateException as ex when (ex.InnerException :? HttpRequestException) -> return Error SidecarUnreachable
     }
 
-/// Benutzerkennung, wie der Dienst sie verlangt: außen ohne Leerraum.
-let normalizeUserId (userId: string) : string = (userId |> Option.ofObj |> Option.defaultValue "").Trim()
-
 /// Die Kontenliste der ING (`POST /v1/accounts`). Ein Anmeldeversuch.
 let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string) : Async<Result<IngBankAccount list, SidecarError>> =
     let body =
-        Encode.object [ "userId", Encode.string (normalizeUserId userId); "pin", Encode.string pin ]
+        Encode.object [ "userId", Encode.string (Server.Validation.normalizeIngUserId userId); "pin", Encode.string pin ]
         |> Encode.toString 0
     post endpoint "v1/accounts" body judgeAccounts
 
@@ -225,7 +217,7 @@ let fetchStatementsWith
     : Async<Result<string list, SidecarError>> =
     let body =
         Encode.object [
-            "userId", Encode.string (normalizeUserId userId)
+            "userId", Encode.string (Server.Validation.normalizeIngUserId userId)
             "pin", Encode.string pin
             "iban", Encode.string (Server.Validation.normalizeIban iban)
             "from", Encode.string (fromDay.ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
@@ -248,7 +240,7 @@ let liveEndpoint () : SidecarEndpoint option =
 /// Die Meldung zu einem Fehler außer der Anmeldeablehnung, als fester Satz für die Seite.
 let sidecarErrorText (error: SidecarError) : string =
     match error with
-    | IngLoginRejected codes -> $"Die ING hat die Anmeldung abgelehnt (Code {joinCodes codes})."
+    | LoginRejectedAtDialog codes -> $"Die ING hat die Anmeldung abgelehnt (Code {joinCodes codes})."
     | IngUnreachable -> "Die ING ist gerade nicht erreichbar. Später noch einmal versuchen."
     | IngTimeout ->
         "Die ING hat nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist unklar. "
@@ -259,4 +251,41 @@ let sidecarErrorText (error: SidecarError) : string =
     | IngOrderRejected codes -> $"Die ING hat den Auftrag abgelehnt (Code {joinCodes codes})."
     | IngAccountNotFound -> "Die ING kennt das Konto unter diesen Zugangsdaten nicht."
     | SidecarUnreachable -> "Der FinTS-Dienst auf dem Server antwortet nicht."
-    | IngResponseInvalid reason -> reason
+    | IngResponseInvalid (status, None) -> $"Antwort des FinTS-Dienstes nicht lesbar (HTTP {status})."
+    | IngResponseInvalid (status, Some _) -> $"Der FinTS-Dienst meldet einen Fehler (HTTP {status})."
+
+/// Die Logzeile zu einem Fehler, falls er mehr weiß als die Seite: das Feld `error` aus dem Rumpf des Dienstes. Nie
+/// Kennung, PIN oder IBAN, die stehen in keinem Fehlerrumpf.
+let sidecarErrorLogLine (endpoint: string) (error: SidecarError) : string option =
+    match error with
+    | IngResponseInvalid (status, Some serviceError) ->
+        Some $"ING: FinTS-Dienst meldet bei {endpoint} HTTP {status}, Fehler {serviceError}"
+    | _ -> None
+
+// ============================================
+// Gate gegen parallele Anmeldeversuche
+// ============================================
+
+/// Gate gegen parallele Anmeldeversuche, je ING-Zugang (Kennung) ein `SemaphoreSlim(1)`. Jeder Aufruf des Dienstes ist
+/// ein Anmeldeversuch, und drei Fehlversuche sperren den Zugang bei der ING. Zwei gleichzeitige Versuche mit
+/// demselben falschen Passwort zählen doppelt, bevor die erste Ablehnung die Sperre in BB setzt. Läuft schon ein
+/// Versuch, kommt sofort `busy` zurück, ohne Aufruf und ohne Warten.
+///
+/// Die eine Stelle für alle Wege, die die ING anrufen: der Verbindungstest (`IngSettings.testIngConnectionWith`) und
+/// der Abruf (banking-import-pf5n2) nutzen dasselbe Gate, im Server `liveLoginGate`. Prüfung der Sperre und Aufruf
+/// gehören beide in `work`, damit ein zweiter Versuch die Sperre aus dem ersten schon sieht.
+type IngLoginGate() =
+    let gates = Collections.Concurrent.ConcurrentDictionary<string, Threading.SemaphoreSlim>(StringComparer.Ordinal)
+
+    /// Führt `work` aus, wenn für `access` gerade kein anderer Versuch läuft, sonst `busy`.
+    member _.TryRun(access: string, busy: 'T, work: Async<'T>) : Async<'T> =
+        async {
+            let gate = gates.GetOrAdd(access, fun _ -> new Threading.SemaphoreSlim(1, 1))
+            if not (gate.Wait 0) then return busy
+            else
+                try return! work
+                finally gate.Release() |> ignore
+        }
+
+/// Das Gate des laufenden Servers, eines je Prozess.
+let liveLoginGate = IngLoginGate()

@@ -59,10 +59,20 @@ let validateComdirectSettings (settings: ComdirectSettings) : Result<ComdirectSe
 let ingPinMinLength = 5
 let ingPinMaxLength = 64
 
+/// Benutzerkennung der ING, wie der FinTS-Dienst sie verlangt: außen ohne Leerraum. Die eine Stelle für Speichern
+/// und Anfrage.
+let normalizeIngUserId (userId: string) : string = (userId |> Option.ofObj |> Option.defaultValue "").Trim()
+
+/// Eine YNAB-Konto-Id aus Text, außen getrimmt. `None`, wenn der Text keine Guid ist.
+let parseYnabAccountId (text: string) : Guid option =
+    match Guid.TryParse((text |> Option.ofObj |> Option.defaultValue "").Trim()) with
+    | true, guid -> Some guid
+    | _ -> None
+
 /// Benutzerkennung und PIN der ING nach dem Zusammenführen mit den gespeicherten Werten. Die Kennung kommt
 /// außen getrimmt zurück, so wie der FinTS-Dienst sie verlangt. Die PIN bleibt, wie sie ist.
 let validateIngCredentials (credentials: IngCredentials) : Result<IngCredentials, string list> =
-    let userId = (credentials.UserId |> Option.ofObj |> Option.defaultValue "").Trim()
+    let userId = normalizeIngUserId credentials.UserId
     let pin = credentials.Pin |> Option.ofObj |> Option.defaultValue ""
     let errors =
         [ if userId = "" then yield "Die Benutzerkennung fehlt."
@@ -89,10 +99,7 @@ let validateIngImportAccounts
     (choices: IngImportAccountChoice list)
     : Result<IngImportAccount list, string list> =
     let indexed = choices |> List.mapi (fun i choice -> i + 1, choice)
-    let ynabGuid (choice: IngImportAccountChoice) =
-        match Guid.TryParse((choice.YnabAccountId |> Option.ofObj |> Option.defaultValue "").Trim()) with
-        | true, guid -> Some guid
-        | _ -> None
+    let ynabGuid (choice: IngImportAccountChoice) = parseYnabAccountId choice.YnabAccountId
     let countErrors =
         if List.length choices > ingMaxImportAccounts then
             [ $"Höchstens {ingMaxImportAccounts} ING-Konten, gewählt sind {List.length choices}." ]
@@ -116,7 +123,9 @@ let validateIngImportAccounts
                     yield $"{label}: das YNAB-Konto ist schon das Importkonto der Comdirect."
                 if earlier |> List.exists (fun (_, other) -> ynabGuid other = Some guid) then
                     yield $"{label}: dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos."
-                if not (mirrored.Contains guid) then
+                // Konten über der Höchstzahl fragt der Server nicht beim Kassenbuch nach (`saveIngImportAccountsWith`),
+                // sie sind schon mit „Höchstens …“ abgelehnt.
+                if position <= ingMaxImportAccounts && not (mirrored.Contains guid) then
                     yield $"{label}: zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
             if choice.StartDate.IsNone then
                 yield $"{label}: der Stichtag fehlt." ]

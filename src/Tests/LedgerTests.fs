@@ -1657,6 +1657,22 @@ let ledgerPersistenceTests =
             Expect.equal (findEntryByLink YnabSystem value |> Async.RunSynchronously) (Some first) "YNAB-Id zeigt auf die erste Buchung"
             Expect.equal (findEntryByLink ImportIdSystem value |> Async.RunSynchronously) (Some second) "ImportId zeigt auf die zweite Buchung"
 
+        // Review banking-import-jjwms (T3): der Live-Port hinter `IngSettingsPorts.MirroredYnabAccounts` war ungetestet.
+        testCase "ING: nur ein YNAB-Konto mit gespiegeltem Kassenbuch-Konto zählt als gespiegelt" <| fun () ->
+            let mirrored = Guid.NewGuid()
+            let foreign = Guid.NewGuid()
+            saveAccount
+                { Id = newLedgerAccountId ()
+                  Name = "ING Girokonto (Test)"
+                  Kind = BankAccount
+                  Link = YnabMirrored (YnabAccountId mirrored)
+                  Closed = false }
+            |> Async.RunSynchronously
+            let found =
+                Server.Ing.IngSettings.mirroredYnabAccountsWith findAccountByYnabAccountId [ mirrored; foreign ]
+                |> Async.RunSynchronously
+            Expect.equal found (Set.ofList [ mirrored ]) "nur das gespiegelte Konto"
+
         testCase "Konto wird gespeichert und ueber die YnabAccountId gefunden" <| fun () ->
             let accountId = newLedgerAccountId ()
             let ynabAccountId = YnabAccountId (Guid.NewGuid())

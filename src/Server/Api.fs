@@ -110,7 +110,7 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
             }
         | _ -> None
 
-    let! ingSettings = Server.Ing.IngSettings.loadIngSettings getSetting
+    let! ingSettings = Server.Ing.IngSettings.loadIngSettings (eprintfn "%s") getSetting
 
     let autoFetchIntervalMinutes, intervalWarning = autoFetchIntervalFromStored autoFetchInterval
     intervalWarning |> Option.iter (eprintfn "%s")

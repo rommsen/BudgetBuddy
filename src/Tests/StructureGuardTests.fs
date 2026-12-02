@@ -1111,7 +1111,11 @@ let productIdGuardTests =
 
 /// Die Ports des Servers, als ganzer Record. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingLivePortsPattern =
-    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s*\}"
+    @"\blivePorts\s*\(\)\s*:\s*IngSettingsPorts\s*=\s*\{\s*GetSetting\s*=\s*Persistence\.Settings\.getSetting\s+SetSetting\s*=\s*Persistence\.Settings\.setSetting\s+DeleteSetting\s*=\s*Persistence\.Settings\.deleteSetting\s+Sidecar\s*=\s*liveEndpoint\s*\(\)\s+HasEncryptionKey\s*=\s*Persistence\.Encryption\.hasConfiguredKey\s+Environment\.GetEnvironmentVariable\s+MirroredYnabAccounts\s*=\s*liveMirroredYnabAccounts\s+Log\s*=\s*eprintfn\s+\u0001\d+\u0002\s+Now\s*=\s*fun\s*\(\)\s*->\s*DateTime\.UtcNow\s+LoginGate\s*=\s*liveLoginGate\s*\}"
+
+/// Der Live-Port des Kassenbuchs hinter `MirroredYnabAccounts` (getestet ist `mirroredYnabAccountsWith`).
+let private ingLiveMirroredPattern =
+    @"\blet\s+private\s+liveMirroredYnabAccounts\s*=\s*mirroredYnabAccountsWith\s+Ledger\.Persistence\.findAccountByYnabAccountId\b"
 
 /// Die drei Endpoints in `Api.fs`.
 let private ingApiWirings =
@@ -1122,6 +1126,7 @@ let private ingApiWirings =
 /// Fehlende Anschlüsse: der Record in `ingSettings`, die Endpoints in `api`.
 let findMissingIngWirings (ingSettings: string) (api: string) : string list =
     [ if not (Regex.IsMatch(fst (lex ingSettings), ingLivePortsPattern)) then "livePorts"
+      if not (Regex.IsMatch(fst (lex ingSettings), ingLiveMirroredPattern)) then "liveMirroredYnabAccounts"
       for pattern in ingApiWirings do
           if not (Regex.IsMatch(fst (lex api), pattern)) then pattern ]
 
@@ -1136,6 +1141,7 @@ let ingWiringGuardTests =
         testCase "Gegenbeweis: ein Ersatz in Ports oder Endpoints wird gemeldet" <| fun () ->
             let ports =
                 String.concat "\n" [
+                    "let private liveMirroredYnabAccounts = mirroredYnabAccountsWith Ledger.Persistence.findAccountByYnabAccountId"
                     "let livePorts () : IngSettingsPorts = {"
                     "    GetSetting = Persistence.Settings.getSetting"
                     "    SetSetting = Persistence.Settings.setSetting"
@@ -1145,6 +1151,7 @@ let ingWiringGuardTests =
                     "    MirroredYnabAccounts = liveMirroredYnabAccounts"
                     "    Log = eprintfn \"%s\""
                     "    Now = fun () -> DateTime.UtcNow"
+                    "    LoginGate = liveLoginGate"
                     "}" ]
             let api =
                 String.concat "\n" [
@@ -1166,7 +1173,9 @@ let ingWiringGuardTests =
                   "Sidecar = liveEndpoint ()", "Sidecar = None", "ING immer abgeschaltet"
                   "Persistence.Encryption.hasConfiguredKey Environment.GetEnvironmentVariable", "true", "speichert ohne Schlüssel"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Ablehnung nicht im Log"
-                  "Now = fun () -> DateTime.UtcNow", "Now = fun () -> DateTime.MinValue", "feste Uhr" ] do
+                  "Now = fun () -> DateTime.UtcNow", "Now = fun () -> DateTime.MinValue", "feste Uhr"
+                  "LoginGate = liveLoginGate", "LoginGate = IngLoginGate()", "ein Gate je Aufruf sperrt nichts"
+                  "mirroredYnabAccountsWith Ledger.Persistence.findAccountByYnabAccountId", "mirroredYnabAccountsWith (fun _ -> async.Return None)", "kein Konto gilt als gespiegelt" ] do
                 Expect.isNonEmpty (findMissingIngWirings (ports.Replace(original, replacement)) api) label
             for original, replacement, label in
                 [ "saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ())", "saveIngCredentialsWith fakePorts", "Zugangsdaten mit anderen Ports"

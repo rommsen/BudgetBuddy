@@ -24,10 +24,10 @@ let private judgedByAccounts : (string * int * Result<IngBankAccount list, Sidec
     [ "accounts-ok.json", 200,
       Ok [ { Iban = "DE02120300000000202051"; ProductName = "Girokonto"; StatementsAllowed = true }
            { Iban = "DE02100100109307118603"; ProductName = "Extra-Konto"; StatementsAllowed = true } ]
-      "login-rejected-9942.json", 200, Error (IngLoginRejected [ "9800"; "9942" ])
+      "login-rejected-9942.json", 200, Error (LoginRejectedAtDialog [ "9800"; "9942" ])
       "error-400.json", 400, Error (IngRequestInvalid [ "pin-too-short" ])
-      "error-404.json", 404, Error (IngResponseInvalid "Der FinTS-Dienst meldet einen Fehler (HTTP 404, not-found).")
-      "error-500.json", 500, Error (IngResponseInvalid "Der FinTS-Dienst meldet einen Fehler (HTTP 500, internal).")
+      "error-404.json", 404, Error (IngResponseInvalid (404, Some "not-found"))
+      "error-500.json", 500, Error (IngResponseInvalid (500, Some "internal"))
       "error-502.json", 502, Error IngUnreachable
       "error-502-timeout.json", 502, Error IngTimeout
       "error-502-dialog.json", 502, Error (IngDialogFailed [ "0010"; "3060" ])
@@ -88,7 +88,7 @@ let contractTests =
         test "Umsätze: eine 9xxx beim Aufbau des Arbeitsdialogs ist eine Anmeldeablehnung mit allen Codes" {
             Expect.equal
                 (judgeStatements 200 (contract "login-rejected-9xxx.json"))
-                (Error (IngLoginRejected [ "9800"; "9070" ]))
+                (Error (LoginRejectedAtDialog [ "9800"; "9070" ]))
                 "Ablehnung bei init"
         }
 
@@ -114,7 +114,7 @@ let contractTests =
 
         test "Eine Dialog-Rückmeldung ohne Stufe ist eine unlesbare Antwort" {
             let body = (contract "accounts-ok.json").Replace(",\n      \"stage\": \"end\"", "")
-            Expect.equal (judgeAccounts 200 body) (Error (IngResponseInvalid "Antwort des FinTS-Dienstes nicht lesbar (HTTP 200).")) "ohne stage"
+            Expect.equal (judgeAccounts 200 body) (Error (IngResponseInvalid (200, None))) "ohne stage"
         }
 
         test "Ein Konto ohne HKCAZ ist für den Umsatzabruf nicht erlaubt" {
@@ -133,7 +133,8 @@ let contractTests =
 
         test "Ein Rumpf, der kein JSON ist, ergibt eine unlesbare Antwort ohne den Rumpf" {
             match judgeAccounts 200 "<html>geheimer-rumpf</html>" with
-            | Error (IngResponseInvalid reason) -> Expect.isFalse (reason.Contains "geheimer-rumpf") "kein Rumpf in der Meldung"
+            | Error (IngResponseInvalid _ as error) ->
+                Expect.isFalse ((sidecarErrorText error).Contains "geheimer-rumpf") "kein Rumpf in der Meldung"
             | other -> failtestf "unlesbar erwartet, war %A" other
         }
     ]
@@ -142,10 +143,10 @@ let contractTests =
 let rejectionTests =
     testList "FinTS-Dienst: Urteil über Anmeldeablehnungen" [
         test "9942 unter den Codes heißt Passwort falsch" {
-            Expect.equal (classifyLoginRejection [ "9800"; "9942" ]) WrongPassword "9942"
+            Expect.equal (classifyLoginRejection [ "9800"; "9942" ]) IngWrongPassword "9942"
         }
-        test "Jede andere Ablehnung trägt ihre Codes" {
-            Expect.equal (classifyLoginRejection [ "9800"; "9070" ]) (LoginRefused [ "9800"; "9070" ]) "andere 9xxx"
+        test "Jede andere Ablehnung ist eine abgelehnte Anmeldung" {
+            Expect.equal (classifyLoginRejection [ "9800"; "9070" ]) IngLoginRefused "andere 9xxx"
         }
         test "Eine 9xxx bei sync oder init ist eine Ablehnung, bei end nicht" {
             let feedback code stage = { Code = code; Stage = Some stage }
