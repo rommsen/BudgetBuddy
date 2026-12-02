@@ -1,7 +1,7 @@
 ---
 id: ledger-t4rk8
 title: "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-11-10
