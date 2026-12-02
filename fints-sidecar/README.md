@@ -13,28 +13,53 @@ nie. Bankziel (`https://fints.ing.de/fints/`, BLZ 50010517) steht fest in `bank.
 | `POST /v1/statements` | `userId`, `pin`, `iban`, `from`, `to` (ISO-Datum) | CAMT.052-Dokumente (camt.052.001.02, Base64, unverändert) und Rückmeldungen |
 | `GET /health` | | 200 `{"status":"ok"}` oder 503 ohne Produktnummer, nie Bankkontakt |
 
-Rückmeldungen stehen in `dialog` (Nachrichten des Dialogs selbst: Aufbau, Synchronisierung, Ende, hier steht eine
-abgelehnte Anmeldung) und `order` (Nachrichten mit Geschäftsvorfällen, etwa 3010 und 3997). Das Urteil fällt in BB.
+Rückmeldungen stehen in `dialog` (Nachrichten des Dialogs selbst) und `order` (Nachrichten mit Geschäftsvorfällen,
+etwa 3010 und 3997). Jede Dialog-Rückmeldung trägt `stage`:
+
+| `stage` | Nachricht | 9xxx bedeutet |
+| --- | --- | --- |
+| `sync` | Dialogaufbau mit Synchronisierung; damit beginnt jeder Aufruf, weil der Sidecar keine Kundensystem-ID speichert | abgelehnte Anmeldung |
+| `init` | Aufbau des Arbeitsdialogs | abgelehnte Anmeldung |
+| `end` | Dialogende | Ende abgelehnt; die Daten davor gehen mit zurück |
+
+Das Urteil fällt in BB.
 
 Status: 200, wenn die Bank geantwortet hat (auch bei Ablehnung); 400 bei ungültiger Anfrage (unbekannte Felder wie
-`url` oder `blz` eingeschlossen); 502, wenn die ING nicht erreichbar war (`bank-unreachable`) oder der Dialog ohne
-Ablehnung abbrach (`bank-dialog-failed`, nur Codes); 503 ohne Produktnummer. Ein Fehlerrumpf trägt nur Codes und einen
-festen Satz.
+`url` oder `blz` eingeschlossen); 404 bei unbekanntem Pfad; 500 bei einem Fehler im Sidecar; 502, wenn die ING nicht
+erreichbar war (`bank-unreachable`), nach dem Senden nicht rechtzeitig antwortete (`bank-timeout`) oder der Dialog
+ohne Ablehnung abbrach (`bank-dialog-failed`, nur Codes); 503 ohne Produktnummer. Ein Fehlerrumpf trägt nur Codes und
+einen festen Satz.
+
+Nach `bank-timeout` nicht automatisch wiederholen: ob die Anmeldung angekommen ist, ist offen, und jeder weitere
+Versuch kann ein Fehlversuch sein, der die PIN sperrt (ADR 0102).
+
+Zeitlimits: 10 Sekunden für den Verbindungsaufbau, 60 Sekunden je Lesevorgang (nicht für die ganze Anfrage).
 
 ## Vertrag
 
-Die Dateien unter `contract/` sind Antwortrümpfe mit erfundenen Daten. Die Tests hier vergleichen die erzeugten
-Antworten damit; BB prüft seine Decoder an denselben Dateien.
+Die Dateien unter `contract/` sind Antwortrümpfe mit erfundenen Daten, eine je Antwortform. Die Tests hier
+vergleichen die erzeugten Antworten damit; BB prüft seine Decoder an denselben Dateien.
 
 | Datei | Endpunkt | Status |
 | --- | --- | --- |
 | `accounts-ok.json` | `/v1/accounts` | 200 |
 | `statements-ok.json` | `/v1/statements` | 200 |
 | `statements-3010-mit-daten.json` | `/v1/statements` | 200 |
-| `login-rejected-9942.json` | `/v1/accounts` | 200 |
-| `login-rejected-9xxx.json` | `/v1/statements` | 200 |
-| `error-502.json` | beide | 502 |
-| `error-400.json` | beide | 400 |
+| `login-rejected-9942.json` | `/v1/accounts` | 200 (Ablehnung bei `sync`) |
+| `login-rejected-9xxx.json` | `/v1/statements` | 200 (Ablehnung bei `init`) |
+| `error-400.json` | beide | 400 `invalid-request` |
+| `error-404.json` | unbekannter Pfad | 404 `not-found` |
+| `error-500.json` | beide | 500 `internal` |
+| `error-502.json` | beide | 502 `bank-unreachable` |
+| `error-502-timeout.json` | beide | 502 `bank-timeout` |
+| `error-502-dialog.json` | beide | 502 `bank-dialog-failed` mit `codes` |
+| `error-503.json` | beide | 503 `product-id-missing` |
+| `health-ok.json` | `/health` | 200 |
+| `health-503.json` | `/health` | 503 |
+
+Problem-Codes in `error-400.json`: `body-not-json`, `body-not-object`, `body-too-large`, `body-length-invalid`,
+`unknown-field`, `user-missing`, `user-invalid`, `pin-missing`, `pin-invalid`, `pin-too-short`, `pin-too-long`,
+`iban-missing`, `iban-invalid`, `from-missing`, `from-invalid`, `to-missing`, `to-invalid`, `from-after-to`.
 
 ## Tests
 
@@ -42,7 +67,8 @@ Antworten damit; BB prüft seine Decoder an denselben Dateien.
 npm run test:fints-sidecar
 ```
 
-Die Tests laufen beim Bauen in der Stufe `test` (`python -m unittest`); ein roter Test bricht `docker build` ab. Auch
+Die Tests laufen beim Bauen in der Stufe `test` (`python -m unittest`, ohne Netz per `RUN --network=none`); ein roter
+Test bricht `docker build` ab. Auch
 das Laufzeit-Image baut die Teststufe mit. `./verify.sh` startet den Sidecar nicht.
 
 Lokal starten (Port 5091, nur die Produktnummer aus der Umgebung):

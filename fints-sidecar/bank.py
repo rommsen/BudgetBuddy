@@ -4,15 +4,16 @@ Das Bankziel steht hier als Konstante und kommt nie aus einer Anfrage. Ein Aufru
 Anmeldeversuch: python-fints sperrt die PIN nach einer Ablehnung selbst (`Password.block`), und dieser Adapter
 wiederholt nichts.
 
-Ausnahmen der Bibliothek tragen Text mit URL und Bankantwort. Sie verlassen dieses Modul nie als Text: ein
-Verbindungsfehler wird `BankUnreachable`, alles andere eine Ablehnung (9xxx unter den Rückmeldungen) oder
-`BankDialogFailed` mit den Codes.
+Ausnahmen der Bibliothek tragen Text mit URL und Bankantwort. Sie verlassen dieses Modul nie als Text: eine
+Zeitüberschreitung beim Lesen wird `BankTimeout`, ein anderer Verbindungsfehler `BankUnreachable`, alles andere eine
+Ablehnung (9xxx unter den Rückmeldungen) oder `BankDialogFailed` mit den Codes.
 """
 
 import requests
 from fints.client import FinTS3PinTanClient
 from fints.exceptions import FinTSConnectionError
-from fints.segments.dialog import HIRMG2, HIRMS2
+from fints.message import MessageDirection
+from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 
 from contract import Account, AccountsResult, Feedback, StatementsResult
 
@@ -24,12 +25,27 @@ PRODUCT_VERSION = "1.0"
 
 CAMT_052_FORMAT = "camt.052.001.02"
 
-# Ohne Zeitlimit hielte eine hängende Verbindung die Sperre in app.py für immer.
-REQUEST_TIMEOUT_SECONDS = 60
+# Ohne Zeitlimit hielte eine hängende Verbindung die Sperre in app.py für immer. requests nimmt das Tupel als
+# (Verbindungsaufbau, Lesen). Die 60 Sekunden gelten je Lesevorgang auf dem Socket, nicht für die ganze Anfrage: eine
+# Bank, die alle paar Sekunden ein paar Bytes schickt, kann länger brauchen.
+CONNECT_TIMEOUT_SECONDS = 10
+READ_TIMEOUT_SECONDS = 60
+REQUEST_TIMEOUT = (CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS)
+
+STAGE_INIT = "init"
+STAGE_SYNC = "sync"
+STAGE_END = "end"
 
 
 class BankUnreachable(Exception):
     """Die ING war nicht erreichbar. Trägt bewusst keinen Text."""
+
+
+class BankTimeout(Exception):
+    """Die ING hat nach dem Senden nicht rechtzeitig geantwortet. Ob die Anmeldung angekommen ist, ist offen.
+
+    Trägt bewusst keinen Text.
+    """
 
 
 class BankDialogFailed(Exception):
@@ -40,12 +56,34 @@ class BankDialogFailed(Exception):
         self.codes = list(codes)
 
 
+def dialog_stage(sent_message) -> str:
+    """Stufe einer Dialognachricht nach dem, was BB gesendet hat.
+
+    `sync`: Dialogaufbau mit Synchronisierung (HKSYN). Der Sidecar speichert keine Kundensystem-ID, deshalb beginnt
+    jeder Aufruf damit, und eine abgelehnte Anmeldung kommt bei der ING meist hier an. `end`: Dialogende (HKEND).
+    `init`: jeder andere Dialogaufbau. Ist die gesendete Nachricht unbekannt, gilt `init`, damit eine 9xxx im
+    Zweifel als abgelehnte Anmeldung zählt und BB nicht wiederholt.
+    """
+    if sent_message is None:
+        return STAGE_INIT
+    if sent_message.find_segment_first(HKEND1) is not None:
+        return STAGE_END
+    if sent_message.find_segment_first(HKSYN3) is not None:
+        return STAGE_SYNC
+    return STAGE_INIT
+
+
+def _last_sent_message(dialog):
+    sent = getattr(dialog, "messages", {}).get(MessageDirection.FROM_CUSTOMER) or {}
+    return sent[max(sent)] if sent else None
+
+
 class FeedbackRecorder:
     """Sammelt die Rückmeldungen (HIRMG und HIRMS) jeder Bankantwort, getrennt nach Ebene.
 
     python-fints schickt Nachrichten des Dialogs selbst (Aufbau, Synchronisierung, Ende) mit `internal_send=True`,
     Geschäftsvorfälle mit `internal_send=False`. Eine Antwort kann zweimal ankommen (Synchronisierung), sie zählt
-    einmal.
+    einmal. Dialog-Rückmeldungen tragen die Stufe (`init`, `sync`, `end`).
     """
 
     def __init__(self):
@@ -53,15 +91,16 @@ class FeedbackRecorder:
         self.order: list[Feedback] = []
         self._seen: list = []
 
-    def record(self, message, internal_send: bool) -> None:
+    def record(self, message, internal_send: bool, stage: str = STAGE_INIT) -> None:
         if any(seen is message for seen in self._seen):
             return
         self._seen.append(message)
         target = self.dialog if internal_send else self.order
+        item_stage = stage if internal_send else None
         for segment_type in (HIRMG2, HIRMS2):
             for segment in message.find_segments(segment_type):
                 for response in segment.responses:
-                    target.append(Feedback(code=str(response.code), text=str(response.text or "")))
+                    target.append(Feedback(code=str(response.code), text=str(response.text or ""), stage=item_stage))
 
     def any_code(self) -> bool:
         return bool(self.dialog or self.order)
@@ -69,13 +108,18 @@ class FeedbackRecorder:
     def rejected(self) -> bool:
         return any(item.code.startswith("9") for item in self.dialog + self.order)
 
+    def rejected_only_at_end(self) -> bool:
+        """Es gibt eine 9xxx, und jede steht in einer Rückmeldung auf das Dialogende."""
+        rejections = [item for item in self.dialog + self.order if item.code.startswith("9")]
+        return bool(rejections) and all(item.stage == STAGE_END for item in rejections)
+
     def codes(self) -> list[str]:
         return [item.code for item in self.dialog] + [item.code for item in self.order]
 
 
 class _TimeoutSession(requests.Session):
     def request(self, *args, **kwargs):
-        kwargs.setdefault("timeout", REQUEST_TIMEOUT_SECONDS)
+        kwargs.setdefault("timeout", REQUEST_TIMEOUT)
         return super().request(*args, **kwargs)
 
 
@@ -91,7 +135,7 @@ class RecordingPinTanClient(FinTS3PinTanClient):
         self.connection.session = _TimeoutSession()
 
     def process_response_message(self, dialog, message, internal_send=True):
-        self._recorder.record(message, internal_send)
+        self._recorder.record(message, internal_send, dialog_stage(_last_sent_message(dialog)))
         return super().process_response_message(dialog, message, internal_send=internal_send)
 
 
@@ -145,25 +189,27 @@ class FintsBank:
 
     def accounts(self, user_id: str, pin: str) -> AccountsResult:
         recorder = FeedbackRecorder()
+        accounts = None
         try:
             client = self._client(user_id, pin, recorder)
             with client:
                 accounts = _accounts_from_upd(client.upd)
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
             _raise_or_reject(error, recorder)
-            return AccountsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
+            if accounts is None or not recorder.rejected_only_at_end():
+                return AccountsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
         return AccountsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order), accounts=accounts)
 
     def statements(self, user_id: str, pin: str, iban: str, date_from, date_to) -> StatementsResult:
         recorder = FeedbackRecorder()
+        documents = None
+        fetched = False
         try:
             client = self._client(user_id, pin, recorder)
             with client:
                 sepa_accounts = client.get_sepa_accounts()
                 account = next((a for a in sepa_accounts if a.iban == iban), None)
-                if account is None:
-                    documents = None
-                else:
+                if account is not None:
                     formats = _camt_052_formats(client.bpd)
                     if not formats:
                         raise BankDialogFailed(recorder.codes())
@@ -172,9 +218,12 @@ class FintsBank:
                     )
                     # Die ING liefert keine Vormerkungen (Befund y7m4r), es zählen nur die gebuchten Dokumente.
                     documents = tuple(bytes(doc) for doc in booked)
+                fetched = True
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
             _raise_or_reject(error, recorder)
-            return StatementsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
+            # Lehnt die Bank erst das Dialogende ab, sind die Umsätze davor schon da und gehen zurück.
+            if not fetched or not recorder.rejected_only_at_end():
+                return StatementsResult(dialog=tuple(recorder.dialog), order=tuple(recorder.order))
         return StatementsResult(
             dialog=tuple(recorder.dialog),
             order=tuple(recorder.order),
@@ -185,6 +234,8 @@ class FintsBank:
 
 def _raise_or_reject(error: Exception, recorder: FeedbackRecorder) -> None:
     """Übersetzt eine Ausnahme. Kehrt nur zurück, wenn die Bank abgelehnt hat (9xxx); dann ist es eine Antwort."""
+    if _is_read_timeout(error):
+        raise BankTimeout() from None
     if isinstance(error, (FinTSConnectionError, requests.RequestException, OSError)):
         raise BankUnreachable() from None
     if isinstance(error, BankDialogFailed):
@@ -192,6 +243,20 @@ def _raise_or_reject(error: Exception, recorder: FeedbackRecorder) -> None:
     if recorder.rejected():
         return
     raise BankDialogFailed(recorder.codes()) from None
+
+
+def _is_read_timeout(error: BaseException) -> bool:
+    """Zeitüberschreitung nach dem Senden, auch eingepackt in `FinTSConnectionError` (python-fints setzt `__cause__`).
+
+    Ein Timeout beim Verbindungsaufbau zählt nicht: dann ist sicher nichts angekommen, das ist `BankUnreachable`.
+    """
+    seen = 0
+    while error is not None and seen < 10:
+        if isinstance(error, requests.Timeout) and not isinstance(error, requests.ConnectTimeout):
+            return True
+        error = error.__cause__ or error.__context__
+        seen += 1
+    return False
 
 
 def make_ing_bank(url: str, blz: str, product_id: str) -> FintsBank:

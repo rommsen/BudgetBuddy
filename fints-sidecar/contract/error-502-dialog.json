@@ -1,0 +1,8 @@
+{
+  "error": "bank-dialog-failed",
+  "message": "Der Bankdialog ist fehlgeschlagen.",
+  "codes": [
+    "0010",
+    "3060"
+  ]
+}

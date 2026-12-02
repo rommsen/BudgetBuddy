@@ -2,11 +2,13 @@
   "dialog": [
     {
       "code": "9800",
-      "text": "Dialog abgebrochen."
+      "text": "Dialog abgebrochen.",
+      "stage": "init"
     },
     {
       "code": "9070",
-      "text": "Anmeldung abgelehnt, erfundener Testtext."
+      "text": "Anmeldung abgelehnt, erfundener Testtext.",
+      "stage": "init"
     }
   ],
   "order": [],

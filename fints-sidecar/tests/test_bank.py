@@ -4,12 +4,16 @@ import datetime
 import unittest
 from types import SimpleNamespace
 
+import requests
 from fints.exceptions import FinTSClientPINError, FinTSConnectionError
+from fints.formals import SynchronizationMode
+from fints.message import MessageDirection
 from fints.models import SEPAAccount
-from fints.segments.dialog import HIRMG2, HIRMS2
+from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
+from fints.types import SegmentSequence
 
 import bank
-from bank import BankDialogFailed, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
+from bank import BankDialogFailed, BankTimeout, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
 from contract import Feedback
 from tests.helpers import SECOND_IBAN, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, camt_document
 
@@ -37,6 +41,21 @@ INIT_OK = FakeMessage(hirmg=[response("0010", "Nachricht entgegengenommen.")],
 INIT_REJECTED = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen.")],
                             hirms=[response("9942", "Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung.")])
 CAZ_PARTIAL = FakeMessage(hirms=[response("3010", "Teilweise."), response("3997", "Teilweise ausgeführt.")])
+END_OK = FakeMessage(hirmg=[response("0100", "Dialog beendet.")])
+END_REJECTED = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen.")],
+                           hirms=[response("9942", "Log-in fehlgeschlagen, erfundener Testtext.")])
+PENDING_DOCUMENT = b"<Document>erfundene Vormerkung</Document>"
+
+
+def wrapped(cause):
+    """Wie python-fints: `FinTSConnectionError` mit dem Fehler von requests als `__cause__`."""
+    try:
+        try:
+            raise cause
+        except requests.RequestException as error:
+            raise FinTSConnectionError("Could not connect to FinTS endpoint: " + TEST_PIN) from error
+    except FinTSConnectionError as error:
+        return error
 
 
 class FakeUpd:
@@ -82,12 +101,18 @@ class StubClient:
 
     def __enter__(self):
         error = self.scenario.get("enter_error")
-        self.recorder.record(self.scenario.get("init", INIT_OK), internal_send=True)
+        self.recorder.record(self.scenario.get("init", INIT_OK), internal_send=True, stage="sync")
         if error is not None:
             raise error
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, *exc):
+        if exc_type is not None:
+            return False
+        self.recorder.record(self.scenario.get("end", END_OK), internal_send=True, stage="end")
+        error = self.scenario.get("exit_error")
+        if error is not None:
+            raise error
         return False
 
     def get_sepa_accounts(self):
@@ -99,7 +124,7 @@ class StubClient:
         error = self.scenario.get("caz_error")
         if error is not None:
             raise error
-        return [camt_document()], []
+        return [camt_document()], [PENDING_DOCUMENT]
 
 
 def make_bank(**scenario):
@@ -125,7 +150,7 @@ class FintsBankTests(unittest.TestCase):
         self.assertEqual([(a.iban, a.account_number, a.product_name, a.operations) for a in result.accounts],
                          [(TEST_IBAN, "0000202051", "Girokonto", ("HKCAZ", "HKSAL")),
                           (None, "4711", "Depot", ("HKWPD",))])
-        self.assertEqual([f.code for f in result.dialog], ["0010", "0020"])
+        self.assertEqual([f.code for f in result.dialog], ["0010", "0020", "0100"])
         self.assertEqual(result.order, ())
 
     def test_statements_ask_only_for_camt_052_001_02_and_keep_order_feedback(self):
@@ -138,7 +163,14 @@ class FintsBankTests(unittest.TestCase):
         self.assertTrue(result.account_found)
         self.assertEqual(result.documents, (camt_document(),))
         self.assertEqual([f.code for f in result.order], ["3010", "3997"])
-        self.assertEqual([f.code for f in result.dialog], ["0010", "0020"])
+        self.assertEqual([(f.code, f.stage) for f in result.dialog], [("0010", "sync"), ("0020", "sync"), ("0100", "end")])
+
+    def test_pending_documents_are_not_returned(self):
+        # Die Stub-Bank liefert eine Vormerkung neben dem gebuchten Dokument; zurück geht nur das gebuchte.
+        result = make_bank().statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertNotIn(PENDING_DOCUMENT, result.documents)
+        self.assertEqual(result.documents, (camt_document(),))
 
     def test_unknown_iban_returns_no_documents_and_account_not_found(self):
         result = make_bank().statements(TEST_USER, TEST_PIN, SECOND_IBAN, datetime.date(2026, 9, 1),
@@ -174,6 +206,33 @@ class FintsBankTests(unittest.TestCase):
                     make_bank(enter_error=error).accounts(TEST_USER, TEST_PIN)
                 self.assertEqual(str(caught.exception), "")
                 self.assertTrue(caught.exception.__suppress_context__)
+                self.assertEqual(len(StubClient.instances), 1)
+
+    def test_read_timeout_is_bank_timeout_without_text(self):
+        # Bug: eine Zeitüberschreitung nach dem Senden kam als BankUnreachable, obwohl die Anmeldung angekommen sein kann.
+        for error in (wrapped(requests.ReadTimeout("read timed out " + TEST_PIN)), requests.ReadTimeout("x")):
+            with self.subTest(error=type(error).__name__):
+                with self.assertRaises(BankTimeout) as caught:
+                    make_bank(enter_error=error).accounts(TEST_USER, TEST_PIN)
+                self.assertEqual(str(caught.exception), "")
+                self.assertTrue(caught.exception.__suppress_context__)
+                self.assertEqual(len(StubClient.instances), 1)
+
+    def test_connect_timeout_is_unreachable_because_nothing_was_sent(self):
+        with self.assertRaises(BankUnreachable):
+            make_bank(enter_error=wrapped(requests.ConnectTimeout("connect timed out"))).accounts(TEST_USER, TEST_PIN)
+
+    def test_rejection_only_at_dialog_end_keeps_the_fetched_data(self):
+        # Bug: lehnte die Bank erst das Dialogende ab, gingen die schon geholten Umsätze und Konten verloren.
+        scenario = {"end": END_REJECTED, "exit_error": FinTSClientPINError("PIN wrong?"),
+                    "upd": [upd_segment(TEST_IBAN, "0000202051", "Girokonto", ["HKCAZ"])]}
+        statements = make_bank(**scenario).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertTrue(statements.account_found)
+        self.assertEqual(statements.documents, (camt_document(),))
+        self.assertEqual([(f.code, f.stage) for f in statements.dialog][-2:], [("9800", "end"), ("9942", "end")])
+        accounts = make_bank(**scenario).accounts(TEST_USER, TEST_PIN)
+        self.assertEqual([a.iban for a in accounts.accounts], [TEST_IBAN])
 
     def test_connection_error_during_fetch_is_unreachable(self):
         with self.assertRaises(BankUnreachable):
@@ -190,28 +249,49 @@ class FintsBankTests(unittest.TestCase):
 class FeedbackRecorderTests(unittest.TestCase):
     def test_dialog_and_order_level_are_separated_and_a_message_counts_once(self):
         recorder = FeedbackRecorder()
-        recorder.record(INIT_OK, internal_send=True)
-        recorder.record(INIT_OK, internal_send=True)
-        recorder.record(CAZ_PARTIAL, internal_send=False)
-        self.assertEqual(recorder.dialog, [Feedback("0010", "Nachricht entgegengenommen."),
-                                           Feedback("0020", "Dialoginitialisierung erfolgreich.")])
-        self.assertEqual([f.code for f in recorder.order], ["3010", "3997"])
+        recorder.record(INIT_OK, internal_send=True, stage="init")
+        recorder.record(INIT_OK, internal_send=True, stage="end")
+        recorder.record(CAZ_PARTIAL, internal_send=False, stage="init")
+        self.assertEqual(recorder.dialog, [Feedback("0010", "Nachricht entgegengenommen.", "init"),
+                                           Feedback("0020", "Dialoginitialisierung erfolgreich.", "init")])
+        self.assertEqual([(f.code, f.stage) for f in recorder.order], [("3010", None), ("3997", None)])
         self.assertFalse(recorder.rejected())
 
 
+def sent_dialog(*segments):
+    """Dialog wie in python-fints, dessen letzte gesendete Nachricht diese Segmente trägt."""
+    sent = {1: SegmentSequence([HKEND1("0")]), 2: SegmentSequence(list(segments))}
+    return SimpleNamespace(open=True, messages={MessageDirection.FROM_CUSTOMER: sent})
+
+
 class RecordingClientTests(unittest.TestCase):
+    def _client(self, recorder):
+        return RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
+                                     server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=recorder)
+
     def test_feedback_is_recorded_before_python_fints_raises_on_9942(self):
         recorder = FeedbackRecorder()
-        client = RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
-                                       server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=recorder)
         with self.assertRaises(FinTSClientPINError):
-            client.process_response_message(SimpleNamespace(open=True), INIT_REJECTED, internal_send=True)
-        self.assertEqual([f.code for f in recorder.dialog], ["9800", "9942"])
+            self._client(recorder).process_response_message(
+                sent_dialog(HKSYN3(SynchronizationMode.NEW_SYSTEM_ID)), INIT_REJECTED, internal_send=True)
+        self.assertEqual([(f.code, f.stage) for f in recorder.dialog], [("9800", "sync"), ("9942", "sync")])
         self.assertTrue(recorder.rejected())
 
+    def test_dialog_feedback_gets_the_stage_of_the_last_sent_message(self):
+        cases = (
+            (sent_dialog(HKSYN3(SynchronizationMode.NEW_SYSTEM_ID)), "sync"),
+            (sent_dialog(HKEND1("4711")), "end"),
+            (sent_dialog(), "init"),
+            (SimpleNamespace(open=True), "init"),
+        )
+        for dialog, stage in cases:
+            with self.subTest(stage=stage):
+                recorder = FeedbackRecorder()
+                self._client(recorder).process_response_message(dialog, INIT_OK, internal_send=True)
+                self.assertEqual({f.stage for f in recorder.dialog}, {stage})
+
     def test_requests_get_a_timeout(self):
-        client = RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
-                                       server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=FeedbackRecorder())
+        client = self._client(FeedbackRecorder())
         seen = {}
 
         class Adapter:
@@ -225,7 +305,8 @@ class RecordingClientTests(unittest.TestCase):
         client.connection.session.mount("https://", Adapter())
         with self.assertRaises(OSError):
             client.connection.session.post(bank.ING_URL, data=b"")
-        self.assertEqual(seen.get("timeout"), bank.REQUEST_TIMEOUT_SECONDS)
+        # 10 Sekunden für den Verbindungsaufbau, 60 je Lesevorgang.
+        self.assertEqual(seen.get("timeout"), (10, 60))
 
 
 if __name__ == "__main__":

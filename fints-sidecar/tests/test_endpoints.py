@@ -5,8 +5,8 @@ import threading
 import time
 import unittest
 
-import bank
-from bank import BankDialogFailed, BankUnreachable
+import app
+from bank import BankDialogFailed, BankTimeout, BankUnreachable
 from contract import AccountsResult, Feedback, StatementsResult
 from tests.helpers import (
     DIALOG_OK, REJECTED_9942, TEST_IBAN, TEST_PIN, TEST_USER, FakeBank, FakeFactory, RunningSidecar, accounts_body,
@@ -77,7 +77,8 @@ class LoginRejectedTests(unittest.TestCase):
         self.assertEqual(fake.logins, 1)
 
     def test_other_9xxx_rejection_matches_contract(self):
-        rejected = (Feedback("9800", "Dialog abgebrochen."), Feedback("9070", "Anmeldung abgelehnt, erfundener Testtext."))
+        rejected = (Feedback("9800", "Dialog abgebrochen.", "init"),
+                    Feedback("9070", "Anmeldung abgelehnt, erfundener Testtext.", "init"))
         fake = FakeBank(statements_result=StatementsResult(dialog=rejected, order=()))
         with RunningSidecar(FakeFactory(fake)) as sidecar:
             status, body, _ = sidecar.post("/v1/statements", statements_body())
@@ -97,48 +98,44 @@ class BankFailureTests(unittest.TestCase):
                 self.assertEqual(response, load_contract("error-502.json"))
                 self.assertEqual(fake.logins, 1)
 
+    def test_bank_timeout_is_502_bank_timeout_on_both_endpoints(self):
+        # Bug: eine Zeitüberschreitung kam als bank-unreachable zurück, obwohl die Anmeldung angekommen sein kann.
+        for path, body in (("/v1/accounts", accounts_body()), ("/v1/statements", statements_body())):
+            with self.subTest(path=path):
+                fake = FakeBank(error=BankTimeout())
+                with RunningSidecar(FakeFactory(fake)) as sidecar:
+                    status, response, _ = sidecar.post(path, body)
+                self.assertEqual(status, 502)
+                self.assertEqual(response, load_contract("error-502-timeout.json"))
+                self.assertEqual(fake.logins, 1)
+
     def test_aborted_dialog_is_502_with_codes_only(self):
         fake = FakeBank(error=BankDialogFailed(["0010", "3060"]))
         with RunningSidecar(FakeFactory(fake)) as sidecar:
             status, response, _ = sidecar.post("/v1/statements", statements_body())
         self.assertEqual(status, 502)
-        self.assertEqual(
-            response,
-            {"error": "bank-dialog-failed", "message": "Der Bankdialog ist fehlgeschlagen.", "codes": ["0010", "3060"]},
-        )
+        self.assertEqual(response, load_contract("error-502-dialog.json"))
 
     def test_unexpected_error_is_500_without_exception_text(self):
         fake = FakeBank(error=RuntimeError("geheimer Ausnahmetext"))
         with RunningSidecar(FakeFactory(fake)) as sidecar:
             status, response, text = sidecar.post("/v1/accounts", accounts_body())
         self.assertEqual(status, 500)
-        self.assertEqual(response, {"error": "internal", "message": "Interner Fehler im Sidecar."})
+        self.assertEqual(response, load_contract("error-500.json"))
         self.assertNotIn("geheim", text)
 
 
 class InvalidRequestTests(unittest.TestCase):
-    CASES = [
-        ("/v1/accounts", {"userId": TEST_USER}, ["pin-missing"]),
-        ("/v1/accounts", accounts_body(pin="1234"), ["pin-too-short"]),
-        ("/v1/accounts", accounts_body(pin="x" * 65), ["pin-too-long"]),
-        ("/v1/accounts", accounts_body(pin=12345), ["pin-invalid"]),
-        ("/v1/accounts", {"pin": TEST_PIN}, ["user-missing"]),
-        ("/v1/statements", {k: v for k, v in statements_body().items() if k != "iban"}, ["iban-missing"]),
-        ("/v1/statements", statements_body(iban="kein-iban"), ["iban-invalid"]),
-        ("/v1/statements", statements_body(**{"from": "2026-12-01", "to": "2026-11-30"}), ["from-after-to"]),
-        ("/v1/statements", statements_body(**{"from": "2026-02-30"}), ["from-invalid"]),
-        ("/v1/statements", statements_body(to=None), ["to-missing"]),
-        ("/v1/statements", statements_body(pin="1234", iban=""), ["pin-too-short", "iban-missing"]),
-    ]
-
+    # Die Problem-Codes im Einzelnen prüft tests/test_contract.py; hier nur, dass eine ungültige Anfrage die Bank nie
+    # erreicht.
     def test_invalid_requests_are_400_without_bank_contact(self):
-        for path, body, problems in self.CASES:
-            with self.subTest(path=path, problems=problems):
+        for path, body in (("/v1/accounts", accounts_body(pin="1234")), ("/v1/statements", statements_body(iban=""))):
+            with self.subTest(path=path):
                 factory = FakeFactory()
                 with RunningSidecar(factory) as sidecar:
                     status, response, _ = sidecar.post(path, body)
                 self.assertEqual(status, 400)
-                self.assertEqual(response, {"error": "invalid-request", "message": "Ungültige Anfrage.", "problems": problems})
+                self.assertEqual(response["error"], "invalid-request")
                 self.assertEqual(factory.calls, [])
                 self.assertEqual(factory.bank.logins, 0)
 
@@ -158,11 +155,31 @@ class InvalidRequestTests(unittest.TestCase):
                 self.assertEqual(response["problems"], [problem])
                 self.assertEqual(factory.calls, [])
 
+    def test_body_over_the_limit_is_400_body_too_large(self):
+        factory = FakeFactory()
+        with RunningSidecar(factory) as sidecar:
+            status, response, _ = sidecar.post_with_length("/v1/accounts", str(app.MAX_BODY_BYTES + 1))
+        self.assertEqual(status, 400)
+        self.assertEqual(response["problems"], ["body-too-large"])
+        self.assertEqual(factory.calls, [])
+
+    def test_invalid_content_length_is_400_body_length_invalid(self):
+        # Bug: ein unlesbarer Content-Length-Kopf kam als body-not-json zurück, obwohl der Rumpf nie gelesen wurde.
+        for length in ("zwölf", "-5"):
+            with self.subTest(length=length):
+                factory = FakeFactory()
+                with RunningSidecar(factory) as sidecar:
+                    status, response, _ = sidecar.post_with_length("/v1/accounts", length)
+                self.assertEqual(status, 400)
+                self.assertEqual(response["problems"], ["body-length-invalid"])
+                self.assertEqual(factory.calls, [])
+
     def test_unknown_path_is_404(self):
         with RunningSidecar(FakeFactory()) as sidecar:
             status, response, _ = sidecar.post("/v1/transfer", accounts_body())
-        self.assertEqual(status, 404)
-        self.assertEqual(response["error"], "not-found")
+            get_status, get_response, _ = sidecar.get("/v1/accounts")
+        self.assertEqual((status, response), (404, load_contract("error-404.json")))
+        self.assertEqual((get_status, get_response), (404, load_contract("error-404.json")))
 
 
 class BankTargetTests(unittest.TestCase):
@@ -186,7 +203,6 @@ class BankTargetTests(unittest.TestCase):
             factory.calls,
             [{"url": "https://fints.ing.de/fints/", "blz": "50010517", "product_id": "TESTPRODUKT0815XYZ"}] * 2,
         )
-        self.assertEqual((bank.ING_URL, bank.ING_BLZ), ("https://fints.ing.de/fints/", "50010517"))
 
 
 class ConcurrencyTests(unittest.TestCase):
@@ -210,25 +226,31 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertEqual(results["statements"][0], 200)
 
     def test_bank_calls_run_one_after_another(self):
-        active, peak, lock = [0], [0], threading.Lock()
+        first_entered, second_entered, release = threading.Event(), threading.Event(), threading.Event()
+        entered = []
 
-        class SlowBank(FakeBank):
+        class HoldingBank(FakeBank):
+            """Der erste Aufruf hält die Bank fest, bis der Test ihn freigibt."""
+
             def accounts(self, user_id, pin):
-                with lock:
-                    active[0] += 1
-                    peak[0] = max(peak[0], active[0])
-                time.sleep(0.2)
-                with lock:
-                    active[0] -= 1
+                entered.append(1)
+                (first_entered if len(entered) == 1 else second_entered).set()
+                release.wait(10)
                 return super().accounts(user_id, pin)
 
-        with RunningSidecar(FakeFactory(SlowBank())) as sidecar:
+        fake = HoldingBank()
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
             threads = [threading.Thread(target=lambda: sidecar.post("/v1/accounts", accounts_body())) for _ in range(3)]
             for thread in threads:
                 thread.start()
+            self.assertTrue(first_entered.wait(5))
+            # Solange der erste Aufruf läuft, darf kein zweiter in die Bank kommen.
+            overlapped = second_entered.wait(0.5)
+            release.set()
             for thread in threads:
                 thread.join(10)
-        self.assertEqual(peak[0], 1)
+        self.assertFalse(overlapped)
+        self.assertEqual(fake.logins, 3)
 
 
 if __name__ == "__main__":
