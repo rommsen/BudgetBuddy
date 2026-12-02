@@ -39,6 +39,9 @@ type Actor =
     | YnabMirror
     /// Die Buchung kam aus dem Comdirect-Import.
     | ComdirectImport
+    /// Die Buchung kam aus dem ING-Import (FinTS, ADR 0102). Eigene Herkunft neben
+    /// `ComdirectImport`; additiv, alte Ereignisse lesen sich unverändert.
+    | IngImport
     /// Eine Kategorisierungs-Regel hat entschieden.
     | Rule of RuleId
     /// Ein Mensch hat in BB entschieden.
@@ -235,6 +238,25 @@ type EntryImportedFromComdirectPayload = {
     /// geschriebene) liest sich beim Dekodieren als "kein Flag".
     FlagColor: string option
     FlagName: string option
+}
+
+/// ING-Buchung beim Push angelegt (ADR 0102 Punkt 7, ledger-jebte). Eigenes Ereignis statt
+/// einer neuen Payload-Version von `EntryImportedFromComdirect`. Form wie dort, aber ohne
+/// Comdirect-Reference (die ING hat keine, der Schlüssel `ING:` kommt aus dem Inhalt), ohne
+/// Flag-Felder (keine Rückfrage Lena beim Import) und ohne IBAN. Kategorielos wie jede
+/// Buchung beim Entstehen.
+type EntryImportedFromIngPayload = {
+    AccountId: LedgerAccountId
+    /// Der `ING:`-Schlüssel, zugleich die `import_id` in YNAB.
+    ImportId: string
+    Date: DateTime
+    Amount: Money
+    Payee: string option
+    Memo: string option
+    /// Immer `Uncleared` beim Schreiben: der Push sendet nie einen Stand.
+    Cleared: ClearedState
+    /// Immer `false` beim Schreiben: der Push sendet kein `approved` (ADR 0032).
+    Approved: bool
 }
 
 /// Eine Kategorisierungs-Regel hat entschieden. Nur auf einer noch unkategorisierten
@@ -537,6 +559,8 @@ type LedgerEventBody =
     /// Buchung und setzt das Flag `DeletedInYnab`.
     | EntryDeletionObservedInYnab
     | EntryImportedFromComdirect of EntryImportedFromComdirectPayload
+    /// ING-Buchung beim Push angelegt (ADR 0102 Punkt 7). Entstehung, Actor `IngImport`.
+    | EntryImportedFromIng of EntryImportedFromIngPayload
     | EntryCategorizedByRule of EntryCategorizedByRulePayload
     | EntryRecategorized of EntryRecategorizedPayload
     | CashExpenseAdded of CashExpenseAddedPayload
@@ -676,6 +700,7 @@ let eventTypeName (body: LedgerEventBody) : string =
     | EntryMergedFromOtherObservedInYnab _ -> "EntryMergedFromOtherObservedInYnab"
     | EntryDeletionObservedInYnab -> "EntryDeletionObservedInYnab"
     | EntryImportedFromComdirect _ -> "EntryImportedFromComdirect"
+    | EntryImportedFromIng _ -> "EntryImportedFromIng"
     | EntryCategorizedByRule _ -> "EntryCategorizedByRule"
     | EntryRecategorized _ -> "EntryRecategorized"
     | CashExpenseAdded _ -> "CashExpenseAdded"
@@ -720,6 +745,7 @@ let categorySettingEventTypes : string list =
     [ EntryObservedInYnab Unchecked.defaultof<_>
       EntryCategorizationChangeObservedInYnab Unchecked.defaultof<_>
       EntryImportedFromComdirect Unchecked.defaultof<_>
+      EntryImportedFromIng Unchecked.defaultof<_>
       CashExpenseAdded Unchecked.defaultof<_>
       EntryCategorizedByRule Unchecked.defaultof<_>
       EntryRecategorized Unchecked.defaultof<_>
@@ -748,6 +774,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryMergedFromOtherObservedInYnab _ -> 1
     | EntryDeletionObservedInYnab -> 1
     | EntryImportedFromComdirect _ -> 2
+    | EntryImportedFromIng _ -> 1
     | EntryCategorizedByRule _ -> 1
     | EntryRecategorized _ -> 1
     | CashExpenseAdded _ -> 3
@@ -1183,6 +1210,31 @@ module Codec =
             FlagName = None
         })
 
+    let encodeImportedFromIng (p: EntryImportedFromIngPayload) =
+        Encode.object [
+            "accountId", encodeAccountId p.AccountId
+            "importId", Encode.string p.ImportId
+            "date", encodeDate p.Date
+            "amount", encodeMoney p.Amount
+            "payee", encodeOptionalString p.Payee
+            "memo", encodeOptionalString p.Memo
+            "cleared", encodeClearedState p.Cleared
+            "approved", Encode.bool p.Approved
+        ]
+
+    /// Schema-Version 1 (ledger-jebte).
+    let decodeImportedFromIng : Decoder<EntryImportedFromIngPayload> =
+        Decode.object (fun get -> {
+            AccountId = get.Required.Field "accountId" decodeAccountId
+            ImportId = get.Required.Field "importId" Decode.string
+            Date = get.Required.Field "date" decodeDate
+            Amount = get.Required.Field "amount" decodeMoney
+            Payee = get.Optional.Field "payee" Decode.string
+            Memo = get.Optional.Field "memo" Decode.string
+            Cleared = get.Required.Field "cleared" decodeClearedState
+            Approved = get.Required.Field "approved" Decode.bool
+        })
+
     let encodeCategorizedByRule (p: EntryCategorizedByRulePayload) =
         Encode.object [
             "ruleName", Encode.string p.RuleName
@@ -1615,6 +1667,7 @@ let encodePayload (body: LedgerEventBody) : string =
         | EntrySplitTransferCounterpartObservedInYnab p -> Codec.encodeSplitTransferCounterpart p
         | EntryDeletionObservedInYnab -> Encode.object []
         | EntryImportedFromComdirect p -> Codec.encodeImportedFromComdirect p
+        | EntryImportedFromIng p -> Codec.encodeImportedFromIng p
         | EntryCategorizedByRule p -> Codec.encodeCategorizedByRule p
         | EntryRecategorized p -> Codec.encodeRecategorized p
         | CashExpenseAdded p -> Codec.encodeCashExpenseAdded p
@@ -1684,6 +1737,8 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
         Decode.fromString Codec.decodeImportedFromComdirectV1 payload |> Result.map EntryImportedFromComdirect
     | "EntryImportedFromComdirect", 2 ->
         Decode.fromString Codec.decodeImportedFromComdirect payload |> Result.map EntryImportedFromComdirect
+    | "EntryImportedFromIng", 1 ->
+        Decode.fromString Codec.decodeImportedFromIng payload |> Result.map EntryImportedFromIng
     | "EntryCategorizedByRule", 1 ->
         Decode.fromString Codec.decodeCategorizedByRule payload |> Result.map EntryCategorizedByRule
     | "EntryRecategorized", 1 ->
@@ -1766,6 +1821,7 @@ let actorToColumns (actor: Actor) : string * string option =
     match actor with
     | YnabMirror -> "YnabMirror", None
     | ComdirectImport -> "ComdirectImport", None
+    | IngImport -> "IngImport", None
     | Rule (RuleId id) -> "Rule", Some (id.ToString())
     | UserInBb -> "UserInBb", None
     | QuickAdd -> "QuickAdd", None
@@ -1778,6 +1834,7 @@ let actorFromColumns (kind: string) (ruleId: string option) : Result<Actor, stri
     match kind, ruleId with
     | "YnabMirror", _ -> Ok YnabMirror
     | "ComdirectImport", _ -> Ok ComdirectImport
+    | "IngImport", _ -> Ok IngImport
     | "Rule", Some id -> Ok (Rule (RuleId (Guid.Parse id)))
     | "Rule", None -> Error "Actor 'Rule' ohne RuleId gespeichert"
     | "UserInBb", _ -> Ok UserInBb

@@ -1012,7 +1012,8 @@ let historyWhoTag (origin: LedgerOrigin) : string =
     | AddedByBob -> "BOB"
     | MirroredFromYnab -> "YNAB"
     | DecidedByRule -> "REGEL"
-    | ImportedFromComdirect -> "IMPORT"
+    | ImportedFromComdirect
+    | ImportedFromIng -> "IMPORT"
     | MatchedByOrderId -> "ABGLEICH"
 
 /// Der Zeitpunkt einer Zeile der Historie als `TT.MM. HH:MM` in Ortszeit (§7.11).

@@ -52,6 +52,10 @@ type LinkSystem =
     | ImportIdSystem
     /// Die Comdirect-Reference. Wird mitgefuehrt, nie gematcht (ADR 0015).
     | ComdirectSystem
+    /// Der `ING:`-Schlüssel einer ING-Buchung (ADR 0102 Punkt 4, ledger-jebte). Wert gleich der
+    /// `import_id`; die ING hat keine eigene Referenz. Markiert die Buchung als Bankimport wie
+    /// `comdirect`, gematcht wird über `importid`.
+    | IngSystem
     /// Eine abgelöste YNAB-Id (ADR 0058, Punkt 5): die Buchung wurde in YNAB ersetzt, die
     /// alte Id zeigt weiter auf sie, damit der Spiegel sie findet, gilt aber nicht mehr als
     /// aktuelle Verknüpfung und ihre Lösch-Beobachtung setzt `DeletedInYnab` nicht.
@@ -69,6 +73,7 @@ let linkSystemToString =
     | YnabSystem -> "ynab"
     | ImportIdSystem -> "importid"
     | ComdirectSystem -> "comdirect"
+    | IngSystem -> "ing"
     | YnabSupersededSystem -> "ynabsuperseded"
 
 let linkSystemFromString =
@@ -76,6 +81,7 @@ let linkSystemFromString =
     | "ynab" -> Ok YnabSystem
     | "importid" -> Ok ImportIdSystem
     | "comdirect" -> Ok ComdirectSystem
+    | "ing" -> Ok IngSystem
     | "ynabsuperseded" -> Ok YnabSupersededSystem
     | other -> Error $"Unbekanntes Fremdsystem: {other}"
 
@@ -356,12 +362,13 @@ let splitTransferAccountIds (entry: Entry) : Guid list =
 // Faltung
 // ============================================
 
-/// Ist dieses Ereignis eines der drei Entstehungs-Ereignisse? Genau eines davon darf
+/// Ist dieses Ereignis eines der vier Entstehungs-Ereignisse? Genau eines davon darf
 /// die erste Zeile einer Buchung sein (Notes des Katalogs, umgesetzt in `apply`).
 let private isCreationEvent (body: LedgerEventBody) : bool =
     match body with
     | EntryObservedInYnab _
     | EntryImportedFromComdirect _
+    | EntryImportedFromIng _
     | CashExpenseAdded _ -> true
     | _ -> false
 
@@ -388,9 +395,9 @@ let private requireCategoryXorSplits
 ///
 /// Eine Erstbeobachtung erzeugt die Buchung; jedes andere Ereignis setzt eine
 /// vorhandene Buchung voraus. Ein Aenderungs-Ereignis ohne vorherige Buchung ist ein
-/// kaputtes Log und wird laut, nicht still, abgelehnt. Genau eines der drei
+/// kaputtes Log und wird laut, nicht still, abgelehnt. Genau eines der vier
 /// Entstehungs-Ereignisse (`EntryObservedInYnab`, `EntryImportedFromComdirect`,
-/// `CashExpenseAdded`) darf die erste Zeile sein; ein zweites Entstehungs-Ereignis auf
+/// `EntryImportedFromIng`, `CashExpenseAdded`) darf die erste Zeile sein; ein zweites Entstehungs-Ereignis auf
 /// derselben Buchung schlaegt ebenso laut fehl.
 let apply (existing: Entry option) (event: LedgerEvent) : Entry =
     let requireExisting () =
@@ -728,6 +735,41 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             MergedIntoEntryId = None
         }
 
+    | EntryImportedFromIng p ->
+        {
+            Id = event.EntryId
+            AccountId = p.AccountId
+            Date = p.Date
+            Amount = p.Amount
+            Payee = p.Payee
+            Memo = p.Memo
+            // Kategorielos wie beim Comdirect-Import: die Kategorisierung folgt als eigenes
+            // Ereignis in derselben Sequenz.
+            Category = None
+            Splits = []
+            Cleared = p.Cleared
+            TransferEntryId = None
+            TransferAccountId = None
+            SplitTransferCounterparts = Map.empty
+            DeletedInYnab = false
+            Approved = p.Approved
+            // Keine Rückfrage Lena beim ING-Import: die Buchung entsteht ohne Flag.
+            FlagColor = None
+            FlagName = None
+            ReviewMarkWriteBackFailure = None
+            CategorizationWriteBackFailure = None
+            FlagWriteBackFailure = None
+            MemoWriteBackFailure = None
+            AmountWriteBackFailure = None
+            PayeeWriteBackFailure = None
+            LinkedToYnab = false
+            PushToYnabFailure = None
+            PayeeBeforeTransfer = None
+            PossibleDuplicate = None
+            PendingReplacement = None
+            MergedIntoEntryId = None
+        }
+
     | EntryCategorizedByRule p ->
         let e = requireExisting ()
         if e.Category.IsSome || not (List.isEmpty e.Splits) then
@@ -929,6 +971,12 @@ let linksFrom (event: LedgerEvent) : EntryLink list =
             { EntryId = event.EntryId; System = ImportIdSystem; Value = p.ImportId }
             { EntryId = event.EntryId; System = ComdirectSystem; Value = p.ComdirectReference }
         ]
+    | EntryImportedFromIng p ->
+        [
+            // Ohne `importid` fände `knownImports` die Buchung nicht, und jeder Abruf buchte sie neu.
+            { EntryId = event.EntryId; System = ImportIdSystem; Value = p.ImportId }
+            { EntryId = event.EntryId; System = IngSystem; Value = p.ImportId }
+        ]
     | CashExpenseAdded p ->
         [
             // Die feste `import_id` einer Barbuchung (ADR 0004 Nachtrag, ledger-p3vq8): über
@@ -973,9 +1021,17 @@ let replay (events: LedgerEvent list) : Entry option =
 // ============================================
 
 /// Woher eine importierte Buchung kommt. Die Herkunft bestimmt das Entstehungs-Ereignis und den
-/// Actor (`importActorOf`). Heute nur Comdirect mit ihrer Reference; die ING kommt mit ledger-jebte.
+/// Actor (`importActorOf`): Comdirect mit ihrer Reference oder die ING (ADR 0102, ohne Referenz der Bank,
+/// der `ING:`-Schlüssel steht in `ImportPushInput.ImportId`).
 type ImportOrigin =
     | FromComdirect of reference: string
+    | FromIng
+
+/// Ist diese `import_id` BB-eigen? `BB:` (Comdirect-Import, Barbuchung, erzwungener Import) und `ING:`
+/// (ING-Import, ADR 0102 Punkt 4) vergibt BB selbst, jede andere (etwa `YNAB:`) stammt aus YNAB. Nur eine
+/// BB-eigene darf der Split-Schreibweg löschen und mit Ersatz-`import_id` neu anlegen (ADR 0058). Rein.
+let isBbOwnImportId (importId: string) : bool =
+    importId.StartsWith $"{ImportIdPrefix}:" || importId.StartsWith "ING:"
 
 /// Der Actor, den der Import-Push für eine Buchung dieser Herkunft an Entstehung, Wartemarke, Verknüpfung und
 /// Push-Fehlschlag schreibt. Die Ereignisse der Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`,
@@ -983,13 +1039,14 @@ type ImportOrigin =
 let importActorOf (origin: ImportOrigin) : Actor =
     match origin with
     | FromComdirect _ -> ComdirectImport
+    | FromIng -> IngImport
 
 /// Was `recordImportPush` braucht, um die Ereignisfolge einer Bank-Buchung zu
 /// bauen: die Rohdaten der Bank-Buchung (Kassenbuch-Konto, ImportId, Herkunft
 /// samt Comdirect-Reference, Datum, Betrag, Payee/Memo wie tatsächlich im YNAB-Request, plus der rohe
 /// Bank-Payee als eigenes Feld, `RawPayee`, ledger-jkb0f) plus die Review-Spur
 /// (`Shared.Domain.ReviewStep list`, categorization-gdrx8), älteste zuerst. `PushedAt`
-/// ist der Zeitpunkt der Entstehung (`EntryImportedFromComdirect`); jeder Review-Schritt
+/// ist der Zeitpunkt der Entstehung (`EntryImportedFromComdirect` oder `EntryImportedFromIng`); jeder Review-Schritt
 /// behält seinen eigenen, ursprünglichen Zeitpunkt (`ReviewStep.At`), nicht `PushedAt`.
 type ImportPushInput = {
     EntryId: EntryId
@@ -1021,7 +1078,8 @@ type ImportPushInput = {
 
 /// Baut aus einer Bank-Buchung und ihrer Review-Spur die geordnete Ereignisfolge,
 /// mit der sie im Kassenbuch entsteht (Task-Notes, Schritt 6): für `FromComdirect`
-/// `EntryImportedFromComdirect` (Actor `importActorOf`, also `ComdirectImport`, immer `Uncleared`: der Push selbst sendet nie einen
+/// `EntryImportedFromComdirect`, für `FromIng` `EntryImportedFromIng` (ohne Flag) (Actor `importActorOf`, also
+/// `ComdirectImport` oder `IngImport`, immer `Uncleared`: der Push selbst sendet nie einen
 /// anderen Cleared-Status), danach je Review-Schritt ein Kategorisierungs-Ereignis mit
 /// dem ursprünglichen Zeitpunkt aus `ReviewStep.At`:
 ///   - `ByRule` -> `EntryCategorizedByRule` (Actor `Rule`), RuleName kommt direkt aus
@@ -1055,8 +1113,8 @@ let recordImportPush
     (resolveCategoryName: YnabCategoryId -> string option)
     (input: ImportPushInput)
     : LedgerEvent list =
-    // Das Entstehungs-Ereignis je Herkunft. Ein explizites `match`: eine neue Herkunft (die ING mit ledger-jebte)
-    // bricht hier den Build (FS0025 ist im Server ein Fehler), statt zur Laufzeit zu werfen.
+    // Das Entstehungs-Ereignis je Herkunft. Ein explizites `match`: eine neue Herkunft bricht hier den Build
+    // (FS0025 ist im Server ein Fehler), statt zur Laufzeit zu werfen.
     let creationBody =
         match input.Origin with
         | FromComdirect reference ->
@@ -1074,6 +1132,18 @@ let recordImportPush
                 Approved = false
                 FlagColor = input.LenaFlagColor
                 FlagName = input.LenaFlagColor |> Option.map (fun _ -> lenaFlagName)
+            }
+        | FromIng ->
+            // Keine Rückfrage Lena beim ING-Import (Task-Notes ledger-jebte): `LenaFlagColor` bleibt hier ungelesen.
+            EntryImportedFromIng {
+                AccountId = input.AccountId
+                ImportId = input.ImportId
+                Date = input.Date
+                Amount = input.Amount
+                Payee = input.Payee
+                Memo = input.Memo
+                Cleared = Uncleared
+                Approved = false
             }
     let creation = {
         EntryId = input.EntryId
@@ -1185,8 +1255,9 @@ type MergeRejection =
     /// Mehrere Beobachtungen zeigen auf dieselbe Id, oder die bleibende ist selbst Ziel einer
     /// anderen (zwei, die gegenseitig aufeinander zeigen, oder eine Kette).
     | MutualOrMany
-    /// Die Beobachtung ist kein Übertrag oder die andere Buchung kein Comdirect-Import (ledger-nnd2f).
-    | NotTransferIntoComdirectImport
+    /// Die Beobachtung ist kein Übertrag oder die andere Buchung kein Bankimport, also weder Comdirect- noch
+    /// ING-Import (ledger-nnd2f, ledger-jebte).
+    | NotTransferIntoBankImport
     /// Die andere Buchung ist schon in genau diese bleibende aufgenommen (ein früherer Lauf).
     | AlreadyMerged
     /// Die andere Buchung ist gelöscht, schon aufgenommen, wartet als unsicheres Duplikat oder hat
@@ -1224,15 +1295,17 @@ let mergeRejection
             candidate.Links
             |> List.exists (fun l -> l.System = system && l.Value = matchedId && l.EntryId = absorbedEntry.Id)
         let isCurrentYnabLink = hasLink YnabSystem && not (hasLink YnabSupersededSystem)
-        let isComdirectImport =
-            candidate.Links |> List.exists (fun l -> l.System = ComdirectSystem && l.EntryId = absorbedEntry.Id)
+        // Bankimport heißt Comdirect- oder ING-Import (ledger-jebte).
+        let isBankImport =
+            candidate.Links
+            |> List.exists (fun l -> (l.System = ComdirectSystem || l.System = IngSystem) && l.EntryId = absorbedEntry.Id)
         if not isCurrentYnabLink then
             Some MatchedIdUnknown
-        // Zusammengelegt wird nur ein Comdirect-Import in einen Übertrag (ledger-nnd2f): YNAB gleicht
+        // Zusammengelegt wird nur ein Bankimport in einen Übertrag (ledger-nnd2f): YNAB gleicht
         // jede Buchung mit `import_id` gegen von Hand erfasste ab, auch BBs Barbuchungen, und
         // verschluckt dabei echte Zahlungen.
-        elif obs.TransferAccountId.IsNone || not isComdirectImport then
-            Some NotTransferIntoComdirectImport
+        elif obs.TransferAccountId.IsNone || not isBankImport then
+            Some NotTransferIntoBankImport
         elif
             (match survivor with
              | ExistingSurvivor survivorEntry -> absorbedEntry.MergedIntoEntryId = Some survivorEntry.Id

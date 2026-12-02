@@ -212,13 +212,24 @@ let domainTests =
         testCase "Übertrag, aufgenommene ohne comdirect-Verknüpfung (Barbuchung mit importid), wird abgelehnt" <| fun () ->
             let survivor, absorbed, _, obs = pureScenario ()
             let cash = { Entry = absorbed; Links = linksOf absorbed [ YnabSystem, "ynab-b"; ImportIdSystem, "BB:bar-0001" ] }
-            Expect.equal (rejectionOf obs survivor (Some cash)) (Some NotTransferIntoComdirectImport) "kein Merge ohne Comdirect-Import"
+            Expect.equal (rejectionOf obs survivor (Some cash)) (Some NotTransferIntoBankImport) "kein Merge ohne Comdirect-Import"
+
+        // ledger-jebte: ein ING-Import ist ein Bankimport wie ein Comdirect-Import (`ing`-Verknüpfung).
+        testCase "Übertrag, aufgenommene ist ein ING-Import, legt zusammen; ohne Übertrag nicht" <| fun () ->
+            let survivor, absorbed, _, obs = pureScenario ()
+            let key = "ING:0123456789abcdef0123456789ab"
+            let ing = { Entry = absorbed; Links = linksOf absorbed [ YnabSystem, "ynab-b"; ImportIdSystem, key; IngSystem, key ] }
+            Expect.isNone (rejectionOf obs survivor (Some ing)) "ING-Import in einen Übertrag"
+            Expect.equal
+                (rejectionOf { obs with TransferAccountId = None } survivor (Some ing))
+                (Some NotTransferIntoBankImport)
+                "kein Merge ohne Übertrag"
 
         testCase "Comdirect-Import, bleibende aber kein Übertrag, wird abgelehnt" <| fun () ->
             let survivor, _, candidate, obs = pureScenario ()
             Expect.equal
                 (rejectionOf { obs with TransferAccountId = None } survivor (Some candidate))
-                (Some NotTransferIntoComdirectImport)
+                (Some NotTransferIntoBankImport)
                 "kein Merge ohne Übertrag"
 
         testCase "Matched-Id unbekannt wird abgelehnt" <| fun () ->
@@ -474,7 +485,7 @@ let planTests =
         testCase "ein Abgleich ohne Übertrag nimmt nichts auf" <| fun () ->
             let survivor, _, candidate, obs = pureScenario ()
             let decisions = plan [ { obs with TransferAccountId = None } ] [ "ynab-a", survivor ] [ "ynab-b", candidate ]
-            Expect.equal (rejectionsOf decisions) [ "ynab-a", Some NotTransferIntoComdirectImport ] "abgelehnt"
+            Expect.equal (rejectionsOf decisions) [ "ynab-a", Some NotTransferIntoBankImport ] "abgelehnt"
             Expect.isEmpty (absorbedYnabIdsOf decisions) "nichts wird aufgenommen"
 
         testCase "zeigen zwei Beobachtungen gegenseitig aufeinander, nimmt keine die andere auf" <| fun () ->
@@ -616,6 +627,35 @@ let private cashIncident () : Incident =
     |> Async.RunSynchronously
     { Budget = budget; Account = account; YnabAccount = ynabAccount; A = a; YnabB = ynabB; Reference = importId; E1 = e1; E2 = e2 }
 
+/// Der Vorfall aus ledger-nkwqb mit einem ING-Import als E2 (ledger-jebte): `importid` und `ing` tragen den
+/// `ING:`-Schlüssel, `Reference` ist hier der Schlüssel.
+let private ingIncident () : Incident =
+    let suffix = Guid.NewGuid().ToString("N").Substring(0, 8)
+    let ynabAccount = YnabAccountId (Guid.NewGuid())
+    let account = newLedgerAccountId ()
+    saveAccount { Id = account; Name = "Girokonto ING"; Kind = BankAccount; Link = YnabMirrored ynabAccount; Closed = false }
+    |> Async.RunSynchronously
+    let budget = YnabBudgetId $"budget-jebte-{suffix}"
+    let a =
+        { observation $"ynab-a-{suffix}" ynabAccount with
+            TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+    Run.run 5 budget (Run.fetchers 10L [ a ]) |> ignore
+    let e1 = findEntryByLink YnabSystem a.YnabTransactionId |> Async.RunSynchronously |> Option.get
+
+    let key = "ING:" + Guid.NewGuid().ToString("N").Substring(0, 28)
+    let ynabB = $"ynab-b-{suffix}"
+    let e2 = newEntryId ()
+    appendAndApply [
+        { EntryId = e2; OccurredAt = at 7; Actor = IngImport
+          Body =
+            EntryImportedFromIng {
+                AccountId = account; ImportId = key; Date = day 6; Amount = eur -250.00m
+                Payee = Some "Sparplan Beispielbank"; Memo = None; Cleared = Uncleared; Approved = false } }
+        { EntryId = e2; OccurredAt = at 7; Actor = IngImport; Body = EntryLinkedToYnab { YnabTransactionId = ynabB } }
+    ]
+    |> Async.RunSynchronously
+    { Budget = budget; Account = account; YnabAccount = ynabAccount; A = a; YnabB = ynabB; Reference = key; E1 = e1; E2 = e2 }
+
 let private typesOf (entryId: EntryId) = loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 let private entryOf (entryId: EntryId) = loadEntry entryId |> Async.RunSynchronously |> Option.get
 let private linksOfEntry (entryId: EntryId) = linksForEntry entryId |> Async.RunSynchronously
@@ -700,6 +740,22 @@ let mirrorRunTests =
             Expect.isFalse (types |> List.exists (fun t -> t.StartsWith "EntryMerged")) "kein Merge-Ereignis"
             Expect.isNone (entryOf i.E2).MergedIntoEntryId "nicht aufgenommen"
             Expect.equal (balanceOf i.Account) -500.00m "E2 zählt weiter"
+
+        // ledger-jebte: derselbe Fall mit einem ING-Import als E2. Vor dem Fix kannte `mergeRejection` nur die
+        // `comdirect`-Verknüpfung, E2 bliebe eine eigene Zeile und zählte doppelt.
+        testCase "von YNAB abgeglichener ING-Import bleibt nicht doppelt im Kassenbuch" <| fun () ->
+            let i = ingIncident ()
+            Expect.equal (balanceOf i.Account) -500.00m "Vorbedingung: vor dem Abgleich zählen beide"
+            let batch =
+                matchedBatch i
+                |> List.map (fun o -> if o.YnabTransactionId = i.YnabB then { o with ImportId = Some i.Reference } else o)
+
+            Run.run 8 i.Budget (Run.fetchers 20L batch) |> ignore
+
+            Expect.equal (List.last (typesOf i.E2)) "EntryMergedIntoOtherObservedInYnab" "E2 aufgenommen"
+            Expect.contains (typesOf i.E1) "EntryMergedFromOtherObservedInYnab" "E1 bleibt"
+            Expect.equal (entryOf i.E2).MergedIntoEntryId (Some i.E1) "Marke auf E2"
+            Expect.equal (balanceOf i.Account) -250.00m "E2 zählt nicht mehr im Kontostand"
 
         testCase "von YNAB verschluckte Barbuchung bleibt im Kassenbuch stehen" <| fun () ->
             // ledger-nnd2f: YNAB glich die Barbuchung E2 von Bob (mit `importid`) mit einer eine Woche

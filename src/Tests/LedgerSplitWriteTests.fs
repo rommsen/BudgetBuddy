@@ -583,6 +583,39 @@ let splitCommandTests =
             Expect.equal outcome.WriteBack CategorySent "gesendet"
             Expect.equal probe.Puts [ ynabId, twoLines ] "PUT mit den Zeilen"
 
+        // ledger-jebte: eine ING-Buchung trägt den BB-eigenen Schlüssel `ING:` (ADR 0102 Punkt 4). Mit dem festen
+        // Präfix `BB:` galt er als fremd, Ändern und Aufheben einer aufgeteilten ING-Buchung waren gesperrt.
+        testCase "Ändern einer aufgeteilten ING-Buchung: DELETE, danach POST mit import_id ING:…:r1" <| fun () ->
+            let key = "ING:" + Guid.NewGuid().ToString("N").Substring(0, 28)
+            let ynabId = freshYnabId ()
+            let entryId = newEntryId ()
+            appendAndApply [
+                eventOn entryId IngImport (
+                    EntryImportedFromIng {
+                        AccountId = accountId
+                        ImportId = key
+                        Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
+                        Amount = eur -12.00m
+                        Payee = Some "Rewe"
+                        Memo = Some "Wocheneinkauf"
+                        Cleared = Uncleared
+                        Approved = false
+                    })
+                eventOn entryId IngImport (EntryLinkedToYnab { YnabTransactionId = ynabId })
+            ]
+            |> Async.RunSynchronously
+            let probe = ToolsProbe()
+            setSplits probe entryId twoLines |> unwrap |> ignore
+            Expect.equal probe.Puts [ ynabId, twoLines ] "Aufteilen per PUT"
+
+            probe.CreateResult <- Some (Ok "ynab-ing-neu")
+            let newLines = [ line catA -4.00m; line catC -8.00m ]
+            let outcome = setSplits probe entryId newLines |> unwrap
+            Expect.equal outcome.WriteBack CategorySent "gesendet, nicht gesperrt"
+            Expect.equal probe.Deletes [ ynabId ] "DELETE der alten Id"
+            Expect.equal (probe.Creates |> List.map (fun c -> c.ImportId)) [ Some $"{key}:r1" ] "Ersatz-import_id ING:…:r1"
+            Expect.equal (entryOf entryId).Splits newLines "Zustand"
+
         testCase "eine Split-Buchung ohne import_id lässt sich ändern" <| fun () ->
             let ynabId = freshYnabId ()
             let entryId = seed { observedPayload ynabId None with Splits = twoLines }
