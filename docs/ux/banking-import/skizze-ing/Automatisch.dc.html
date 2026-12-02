@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Automatisch abrufen in den Sync-Einstellungen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace}
+.card{background:#111128;border:1px solid #2a2a4a;border-radius:24px;padding:18px;display:flex;flex-direction:column}
+.head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid #1c1c38}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:64px;border-bottom:1px solid #1c1c38}
+.sub{font-size:13px;color:#a3a3bd}
+.btn{height:48px;padding:0 18px;border-radius:16px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.cap{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase;margin:4px 0 0}
+.sel{height:48px;border-radius:12px;border:1px solid #2a2a4a;background:#16162e;color:#e8e8f0;font:16px Inter,sans-serif;padding:0 12px;box-sizing:border-box;width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center}
+.sw{width:52px;height:32px;border-radius:16px;position:relative;flex:none}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;overflow:hidden;display:flex;flex-direction:column;gap:14px;padding:16px">
+  <p class="cap">Karte Comdirect, Ende (ohne Schalter)</p>
+  <section class="card" aria-label="Comdirect Verbindung, Ende">
+    <div class="row"><div style="display:flex;flex-direction:column"><span>PIN</span><span class="sub">Comdirect-PIN</span></div><span class="mono">gesetzt</span></div>
+    <div class="row" style="border-bottom:0"><div style="display:flex;flex-direction:column"><span>Authentifizierung</span><span class="sub">OAuth2 + Push-TAN</span></div><span class="mono">–</span></div>
+    <div style="display:flex;gap:12px;padding-top:8px"><button class="btn">Bearbeiten</button><button class="btn">Verbindung testen</button></div>
+  </section>
+
+  <p class="cap">Karte ING wie in Board 1</p>
+
+  <p class="cap">Karte Sync-Einstellungen, neu oben</p>
+  <section class="card" aria-label="Sync-Einstellungen">
+    <div class="head">
+      <span style="font-weight:600;font-size:15px">Sync-Einstellungen</span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#5be479"><span style="width:8px;height:8px;border-radius:50%;background:#5be479"></span>Verbunden</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0 12px">
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <span style="font-size:16px">Automatisch abrufen</span>
+        <span class="sub">BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an.</span>
+      </div>
+      <button class="sw" role="switch" aria-checked="true" aria-label="Automatisch abrufen" style="background:#28d6df"><span style="position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#08081a"></span></button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:16px;border-bottom:1px solid #1c1c38">
+      <span class="sub">Alle</span>
+      <button class="sel"><span>6 Stunden</span><span aria-hidden="true">⌄</span></button>
+    </div>
+    <div class="row"><div style="display:flex;flex-direction:column"><span>Transaktionszeitraum</span><span class="sub">Wie weit Comdirect zurückliegende Umsätze holt</span></div><span class="mono">30 Tage</span></div>
+    <div style="padding-top:12px"><button class="btn">Bearbeiten</button></div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

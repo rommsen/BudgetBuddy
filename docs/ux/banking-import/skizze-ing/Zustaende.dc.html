@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Karte ING: Sperre, Fehler am Feld, ohne Dienst</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#08081a}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.mono{font-family:'JetBrains Mono',monospace}
+.card{background:#111128;border:1px solid #2a2a4a;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;border-bottom:1px solid #1c1c38}
+.sub{font-size:13px;color:#a3a3bd}
+.btn{height:48px;padding:0 18px;border-radius:16px;border:1px solid #6a6c86;font-weight:600;font-size:16px}
+.pri{background:#28d6df;color:#08081a;border-color:#28d6df}
+.cap{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.14em;color:#a3a3bd;text-transform:uppercase;margin:4px 0 0}
+.note{border:1px solid rgba(205,178,122,.2);background:rgba(205,178,122,.05);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start}
+.inp{height:48px;border-radius:12px;border:1px solid #2a2a4a;background:#16162e;color:#e8e8f0;font:16px Inter,sans-serif;padding:0 12px;box-sizing:border-box;width:100%}
+</style>
+</helmet>
+<div style="width:412px;height:915px;box-sizing:border-box;background:#08081a;font-family:Inter,sans-serif;color:#e8e8f0;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:16px">
+  <p class="cap">Sperre nach Ablehnung (falsches Passwort)</p>
+  <section class="card" aria-label="ING Verbindung, gesperrt">
+    <div class="head">
+      <span style="font-weight:600;font-size:15px">ING Verbindung</span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:13px;color:#cdb27a"><span style="width:8px;height:8px;border-radius:50%;background:#cdb27a"></span>Gesperrt</span>
+    </div>
+    <div class="note" role="alert">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#cdb27a" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg>
+      <p style="margin:0;font-size:14px;color:#a3a3bd">Die ING hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. Bis dahin fragt BB die ING nicht an, damit kein weiterer Fehlversuch den Zugang sperrt.</p>
+    </div>
+    <div style="display:flex;gap:12px"><button class="btn">Bearbeiten</button></div>
+    <p class="sub" style="margin:0">Bei der anderen Ablehnung (90-Tage-Log-in) steht der Satz dazu, und „Verbindung testen“ steht neben Bearbeiten.</p>
+  </section>
+
+  <p class="cap">Fehler am Feld beim Speichern</p>
+  <section class="card" aria-label="ING Verbindung, Bearbeiten mit Fehler">
+    <div class="head"><span style="font-weight:600;font-size:15px">ING Verbindung</span></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><label for="z-user" class="sub">Benutzername (Zugangsnummer)</label><input id="z-user" class="inp" value="1234567890"></div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="z-pin" class="sub">Passwort</label>
+      <input id="z-pin" class="inp" type="password" value="1234" style="border-color:#fd4f75" aria-describedby="z-pin-err">
+      <span id="z-pin-err" role="alert" style="font-size:13px;color:#fd4f75">Die PIN hat mindestens 5 Zeichen.</span>
+    </div>
+    <div style="display:flex;gap:12px"><button class="btn" style="flex:1">Abbrechen</button><button class="btn pri" style="flex:1">Zugangsdaten speichern</button></div>
+  </section>
+
+  <p class="cap">Ohne FinTS-Dienst auf dem Server</p>
+  <section class="card" aria-label="ING Verbindung, nicht eingerichtet">
+    <div class="head"><span style="font-weight:600;font-size:15px">ING Verbindung</span></div>
+    <p class="sub" style="margin:0">ING-Abruf auf diesem Server nicht eingerichtet.</p>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

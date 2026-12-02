@@ -35,6 +35,39 @@ banking-import-vwhfm (ADR 0098, Styleguide §7.13): kein Toast, höchstens eine 
 - „Automatisch abrufen“ (Schalter und „Alle“) gilt für beide Banken und steht nicht mehr in der Karte Comdirect. Wohin er
   wandert, legt die Skizze fest.
 
+## Skizze (freigegeben)
+Freigegeben von Roman am 2026-12-02. Artifact (nur für den Conductor): https://claude.ai/artifact/2puWp4wrpZxDQ1oGMFQPZ2.
+Dateien im Repo: `docs/ux/banking-import/skizze-ing/` (je Board die `.dc.html` und ein PNG, `canvas.json` mit den Annahmen
+und dem Abgleich als Zetteln, `bb/` mit Screenshots von BB heute). Board 1 (`Main.dc.html`) ist bedienbar und hat drei
+Zustände (Lesen, Bearbeiten, Konten wählen); das PNG zeigt nur „Lesen nach dem Speichern“, die anderen stehen im HTML.
+Jede Abweichung von der Skizze steht im Outcome mit Grund; ein Baustein aus dem DS ersetzt ein Element nur, wenn er gleich
+aussieht, sonst wird er eine DS-Variante.
+
+Festgelegt durch die Skizze (Annahmen 1 bis 6):
+- Eigene Karte „ING Verbindung“ unter der Karte Comdirect. Kopf mit Status: „Eingerichtet“ (grün) mit Kennung und PIN,
+  „Nicht eingerichtet“ (rot) ohne, „Gesperrt“ (Gelb, `attention`) bei einer Sperre.
+- Lesen: Zeilen „Benutzername“ (Unterzeile „ING-Zugangsnummer“) und „Passwort“ (Unterzeile „Passwort fürs
+  Online-Banking“) mit „gesetzt“ oder „–“; Block „Konten“ mit je gewähltem Konto „Girokonto …4711“ und darunter „nach
+  <YNAB-Konto> · ab <Stichtag>“, ohne gewähltes Konto der Satz „Noch keine. Nach „Verbindung testen“ wählst du hier, welche
+  Konten BB abruft.“; Rückmeldung als Zeile „✓ …“ über den Knöpfen; Knöpfe „Bearbeiten“ und „Verbindung testen“
+  (gesperrt ohne Kennung und PIN).
+- Bearbeiten: Felder „Benutzername (Zugangsnummer)“ und „Passwort“ (leer lassen behält das gespeicherte, Hinweis darunter),
+  „Abbrechen“ und „Zugangsdaten speichern“; Fehler des Servers rot am Feld (Board 2).
+- Verbindung testen gelingt: „✓ Verbunden. Die ING liefert <n> Konten mit Umsätzen.“, darunter „Konten für den Import“: je
+  Konto der ING ein Block mit Häkchen „importieren“; ein Häkchen klappt „YNAB-Konto“ (Auswahl mit Saldo) und „Ab (Stichtag)“
+  auf; Hinweis „Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB.“; „Abbrechen“ und „Konten
+  speichern“. Scheitert der Test, die Meldung rot im Block der Karte wie bisher geplant.
+- Sperre (Board 2): gelber Hinweis mit dem Satz aus `ingLoginRejectedText`, darunter bei Passwort falsch nur „Bearbeiten“,
+  bei der anderen Ablehnung zusätzlich „Verbindung testen“. Ein unlesbarer Sperr-Wert bekommt einen eigenen Satz ohne Code
+  und Datum (Notes unten).
+- Ohne FinTS-Dienst: die Karte zeigt nur „ING-Abruf auf diesem Server nicht eingerichtet.“
+- „Automatisch abrufen“ und „Alle“ wandern aus der Karte Comdirect an den Anfang der Karte „Sync-Einstellungen“ (Board 3 und
+  7), Satz „BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an.“
+  Die Unterzeile von „Transaktionszeitraum“ wird „Wie weit Comdirect zurückliegende Umsätze holt“ (die ING hat feste
+  Fenster).
+- Die Karte hat am Element des Anschlusses einen festen Anker (`id` oder `data-testid`), den banking-import-kxjj1 aus
+  „Zu tun“ anspringt.
+
 ## Acceptance criteria
 - [ ] 1. Seite neben der Skizze verglichen, Abweichungen nur die genannten; Screenshot je Zustand (Lesen, Bearbeiten, nach
       Verbindungstest mit Kontenliste, Sperre, ohne Sidecar) bei 412 px und 1280 px im Outcome.
@@ -57,11 +90,8 @@ banking-import-vwhfm (ADR 0098, Styleguide §7.13): kein Toast, höchstens eine 
 - [ ] 10. `./verify.sh` zeigt `VERIFY: PASS`.
 
 ## Notes
-- **Skizze nötig, deshalb backlog.** Die Karte Comdirect hat keine Vorlage für die Kontenwahl aus einer Liste der Bank mit
-  zwei Zeilen je YNAB-Ziel und Stichtag, für den Sperrhinweis und für den neuen Platz des gemeinsamen Schalters
-  „Automatisch abrufen“. Nach CLAUDE.md gilt eine freigegebene Skizze als Vorlage; ohne sie müsste der Worker Aufbau und Texte
-  erfinden. Eine Skizze zusammen mit banking-import-kxjj1 (Ergebnis und Übersicht) spart eine Runde.
-- Vor der Freigabe gleicht der Conductor die Skizze mit der heutigen Karte Comdirect ab (Funktion für Funktion, Touch 412 px).
+- Skizze freigegeben (2026-12-02), siehe Abschnitt „Skizze“.
+- Abgleich mit der Karte Comdirect und der Übersicht von heute: Zettel „Abgleich“ in `canvas.json`, nichts fehlt.
 - Hinweise aus dem Review-Lauf zu banking-import-jjwms (2026-12-02):
   - `SettingsError.IngSettingsInvalid` über `formFault` ergäbe „Nicht gespeichert: Konto 1: das YNAB-Konto …“ (zwei
     Doppelpunkte, kleiner Satzanfang, mehrere Gründe in einer Zeile). Die Karte zeigt die Gründe untereinander am Feld
