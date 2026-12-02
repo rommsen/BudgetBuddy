@@ -100,6 +100,9 @@ type IngAccountDraft = {
 /// Settings-specific model state
 type Model = {
     Settings: RemoteData<AppSettingsView>
+    /// Die Seite soll die Karte ING ins Bild rollen, sobald sie steht: Ziel des Eintrags „ING-Abruf gesperrt“ in „Zu tun“
+    /// (banking-import-kxjj1). Die Karte setzt es nach dem Rollen zurück (`IngCardRevealed`).
+    RevealIngCard: bool
     YnabBudgets: RemoteData<YnabBudgetWithAccounts list>
 
     // Form inputs
@@ -164,6 +167,10 @@ type Model = {
 /// Settings-specific messages
 type Msg =
     | LoadSettings
+    /// „ING-Abruf gesperrt“ in „Zu tun“: die Seite rollt die Karte ING ins Bild, sobald sie steht.
+    | RevealIngCardRequested
+    /// Die Karte ING ist ins Bild gerollt.
+    | IngCardRevealed
     | SettingsLoaded of Result<AppSettingsView, string>
     | UpdateYnabTokenInput of string
     | SaveYnabToken
@@ -275,6 +282,9 @@ let isNextAction (msg: Msg) : bool =
     | SetIngAccountYnab _
     | SetIngAccountStartDate _
     | SaveIngAccounts -> true
+    // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
+    | RevealIngCardRequested
+    | IngCardRevealed
     | SettingsLoaded _
     | YnabTokenSaved _
     | YnabConnectionTested _

@@ -33,7 +33,7 @@ let private notInYnab : EntryNotInYnab =
       Reason = PushFailed { Reason = "YNAB antwortet nicht"; FailedAt = DateTime(2026, 11, 7) } }
 
 let private inputs : TodoInputs =
-    { Month = Some quietMonth; NeedsReview = 0; AskLena = 0; NotInYnab = []; ImportStand = Some "vor 2 Std." }
+    { Month = Some quietMonth; NeedsReview = 0; AskLena = 0; NotInYnab = []; ImportStand = Some "vor 2 Std."; IngLoginBlock = None }
 
 let private targetsOf (list: Todo list) = list |> List.map (fun t -> t.Target)
 
@@ -144,8 +144,45 @@ let todoTests =
             let target = TodoBalance (eur -5m)
             Expect.equal (todoMark target) MarkError "rot"
             Expect.equal (todoActionLabel target) "Ausgleichen" "Knopf"
-            let keys = [ target; TodoReview; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] |> List.map todoKey
+            let keys = [ target; TodoReview; TodoIngBlocked IngWrongPassword; TodoCover foodId; TodoApplyTargets; TodoAskLena; TodoNotInYnab entryId; TodoDistribute ] |> List.map todoKey
             Expect.equal (List.distinct keys) keys "eindeutig"
+
+        // banking-import-kxjj1, Skizze ING `Uebersicht`: eine Sperre der ING ist ein Eintrag mit gelbem Punkt nach
+        // „neue Buchungen durchgehen“ und vor „Targets anwenden“.
+        testCase "Eine Sperre der ING steht als Eintrag „ING-Abruf gesperrt“, ohne Sperre nicht" <| fun () ->
+            let block kind = Some { Kind = kind; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 2) }
+            let month = monthOf 0m [ category foodId "Lebensmittel" 10m (Some 60m) ]
+            match todos { inputs with Month = Some month; NeedsReview = 2; IngLoginBlock = block IngWrongPassword } with
+            | [ review; ing; targets ] ->
+                Expect.equal review.Target TodoReview "zuerst die neuen Buchungen"
+                Expect.equal ing.Target (TodoIngBlocked IngWrongPassword) "Ziel Karte ING"
+                Expect.equal ing.Title "ING-Abruf gesperrt" "Titel"
+                Expect.equal ing.Detail "Passwort abgelehnt · in den Einstellungen neu eingeben" "Detail bei falschem Passwort"
+                Expect.equal targets.Target TodoApplyTargets "danach Targets"
+            | other -> failtestf "drei Einträge erwartet: %A" other
+            let refused = todos { inputs with IngLoginBlock = block IngLoginRefused }
+            Expect.equal
+                (refused |> List.map (fun t -> t.Detail))
+                [ "Log-in in der ING-App fehlt · danach Verbindung testen" ]
+                "Detail bei der anderen Ablehnung"
+            Expect.isEmpty (todos { inputs with IngLoginBlock = None }) "ohne Sperre kein Eintrag"
+            Expect.equal (todoMark (TodoIngBlocked IngLoginRefused)) MarkAttention "gelber Punkt"
+            Expect.isTrue (todoDetailWraps (TodoIngBlocked IngWrongPassword)) "Zeile 2 bricht um, sie sagt, was zu tun ist"
+            Expect.isFalse (todoDetailWraps TodoApplyTargets) "die übrigen kürzen"
+
+        testCase "Die Sperre der ING kommt aus den gelesenen Einstellungen in Zu tun, ein Lesefehler lässt sie stehen" <| fun () ->
+            let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
+            let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true }
+            let settings : AppSettingsView =
+                { Comdirect = None; Ynab = None; Ing = Some ing
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            let ready = { init with Month = Success quietMonth; Recent = Success []; NotInYnab = Success [] }
+            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (Ok settings)) ready
+            Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked IngLoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail IngLoginRefused } ]) "Eintrag"
+            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (Error "weg")) blocked
+            Expect.equal failed.IngLoginBlock (Some block) "Lesefehler: Stand bleibt"
+            let lifted = Components.Overview.State.applyAnswer (IngSettingsLoaded (Ok { settings with Ing = Some { ing with LoginBlock = None } })) blocked
+            Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
             Expect.equal (targetsOf (todos { inputs with Month = None; NeedsReview = 1; AskLena = 1 })) [ TodoReview; TodoAskLena ] "1 und 4"
@@ -235,23 +272,44 @@ let todoStateTests =
             let notInYnabAnswered = apply (NotInYnabLoaded (entered.NotInYnabRequest, Ok [ notInYnab ])) counting
             Expect.equal notInYnabAnswered.NotInYnab (Success [ notInYnab ]) "eigene Nummer je Strang"
 
-        testCase "Der Stand des Imports: die jüngste abgeschlossene Sitzung, relativ zu jetzt" <| fun () ->
-            let session (minutesAgo: float) (status: SyncSessionStatus) : SyncSession =
+        testCase "Der Stand des Imports: je Bank die jüngste abgeschlossene Sitzung, in der sie ohne Problem lief" <| fun () ->
+            let session (minutesAgo: float) (status: SyncSessionStatus) (banks: BankFetch list) : SyncSession =
                 let at = DateTime(2026, 11, 7, 12, 0, 0).AddMinutes(-minutesAgo)
                 { Id = SyncSessionId (Guid.NewGuid()); StartedAt = at.AddMinutes(-1.0); CompletedAt = Some at; Status = status
-                  Trigger = Manual; Counts = emptyFetchCounts; Banks = [] }
+                  Trigger = Manual; Counts = emptyFetchCounts; Banks = banks }
+            let ran bank = { Bank = bank; Outcome = BankRan (emptyFetchCounts, None) }
             let now = DateTime(2026, 11, 7, 12, 0, 0)
-            let last = lastImportAt [ session 300.0 SyncSessionStatus.Completed; session 120.0 SyncSessionStatus.Completed; session 5.0 (SyncSessionStatus.Failed "x") ]
-            Expect.equal (last |> Option.map (importStandText now)) (Some "vor 2 Std.") "jüngste abgeschlossene"
+            let sessions =
+                [ session 4320.0 SyncSessionStatus.Completed [ ran ImportBank.Ing; ran ImportBank.Comdirect ]
+                  session 300.0 SyncSessionStatus.Completed [ ran ImportBank.Ing ]
+                  session 120.0 SyncSessionStatus.Completed
+                      [ ran ImportBank.Ing; { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ]
+                  session 60.0 SyncSessionStatus.Completed
+                      [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "abgelehnt") }; ran ImportBank.Comdirect ]
+                  session 5.0 (SyncSessionStatus.Failed "x") [ ran ImportBank.Ing ] ]
+            let stands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at)
+            Expect.equal
+                stands
+                [ ImportBank.Ing, "vor 2 Std."; ImportBank.Comdirect, "vor 1 Std." ]
+                "ING ohne die Ablehnung, Comdirect ohne das Überspringen, nie eine gescheiterte Sitzung; ING zuerst"
+            Expect.equal (lastImportAt sessions |> Option.map (importStandText now)) (Some "vor 1 Std.") "jüngster Stand beider Banken"
+            Expect.equal
+                (lastImportByBank [ session 30.0 SyncSessionStatus.Completed [ ran ImportBank.Comdirect ] ] |> List.map fst)
+                [ ImportBank.Comdirect ]
+                "nur eine Bank bekannt: nur sie"
             Expect.equal (lastImportAt []) None "ohne Sitzung"
             Expect.equal (importStandText now (now.AddSeconds -20.0)) "gerade eben" "Sekunden"
             Expect.equal (importStandText now (now.AddMinutes -5.0)) "vor 5 Min." "Minuten"
             Expect.equal (importStandText now (now.AddDays -1.5)) "vor 1 Tag" "ein Tag"
             Expect.equal (importStandText now (now.AddDays -3.0)) "vor 3 Tagen" "Tage"
 
-        testCase "Die Zeile unter „Übersicht“ nennt den Stand des Imports, ohne bekannten Import fehlt sie" <| fun () ->
-            Expect.equal (importLine (Some "vor 2 Std.")) (Some "Comdirect · Import vor 2 Std.") "Prototyp `homeHead`"
-            Expect.equal (importLine None) None "kein Import bekannt: keine Zeile, wie Eintrag 1 nichts behauptet"
+        testCase "Die Zeile unter „Übersicht“ nennt den Stand je Bank, ohne bekannten Import fehlt sie" <| fun () ->
+            Expect.equal
+                (importLine [ ImportBank.Ing, "vor 2 Std."; ImportBank.Comdirect, "vor 3 Tagen" ])
+                (Some "Import: ING vor 2 Std. · Comdirect vor 3 Tagen")
+                "Skizze ING `Uebersicht`"
+            Expect.equal (importLine [ ImportBank.Comdirect, "vor 3 Tagen" ]) (Some "Import: Comdirect vor 3 Tagen") "nur eine Bank"
+            Expect.equal (importLine []) None "kein Import bekannt: keine Zeile, wie Eintrag 1 nichts behauptet"
     ]
 
 // ============================================
@@ -332,6 +390,13 @@ let todoTargetTests =
             Expect.equal (dispatched cmd) [ State.NavigateTo Review ] "ins Durchgehen"
             Expect.equal model.Ledger.OnlyNeedsReview start.Ledger.OnlyNeedsReview "kein Filter Zu prüfen"
             Expect.equal model.Ledger.SelectedFilter start.Ledger.SelectedFilter "Konto unverändert"
+
+        testCase "Die Sperre der ING öffnet die Einstellungen, die Karte ING rollt ins Bild" <| fun () ->
+            let model, cmd = State.update (State.OpenOverviewTodo (TodoIngBlocked IngWrongPassword)) (rootModel Overview)
+            Expect.isTrue model.Settings.RevealIngCard "Karte ING ins Bild"
+            Expect.contains (dispatched cmd) (State.NavigateTo Settings) "in die Einstellungen"
+            let settings, _, _ = Components.Settings.State.update Components.Settings.Types.IngCardRevealed model.Settings
+            Expect.isFalse settings.RevealIngCard "einmal gerollt"
 
         testCase "Jetzt durchgehen im Sheet Abrufen führt ins Durchgehen" <| fun () ->
             let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.ReviewRequested) (rootModel Overview)

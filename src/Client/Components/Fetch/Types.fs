@@ -65,6 +65,18 @@ type Msg =
     | SyncCancelled of Result<unit, SyncError>
     /// „Jetzt durchgehen“.
     | ReviewRequested
+    /// „Ansehen“ an der Meldung nach einem Abruf mit Problem einer Bank: das Sheet öffnet mit dem Ergebnis, ohne neuen
+    /// Abruf.
+    | ResultShown
+
+/// Die Meldung nach einem Abruf, während das Sheet zu war (`resultMessage`). `ShowsResult`: die Meldung trägt
+/// „Ansehen“, das das Sheet mit dem Ergebnis öffnet.
+type FetchResultMessage = {
+    Tone: FeedbackTone
+    Action: string
+    Detail: string
+    ShowsResult: bool
+}
 
 type ExternalMsg =
     | NoOp
@@ -72,8 +84,8 @@ type ExternalMsg =
     /// darunter der Grund. Heute nur ein gescheitertes Abbrechen, das Sheet ist dann schon zu.
     | ShowFeedback of FeedbackTone * action: string * detail: string option
     /// Ein Abruf ist beendet: Zu tun, Zähler, Importzeile und eine offene Kassenbuch-Liste laden neu. War das
-    /// Sheet zu, trägt er Aktion und Zeile des Ergebnisses für den Meldungsplatz (`resultMessage`).
-    | FetchFinished of resultMessage: (string * string) option
+    /// Sheet zu, trägt er die Meldung des Ergebnisses für den Meldungsplatz (`resultMessage`).
+    | FetchFinished of resultMessage: FetchResultMessage option
     /// „Jetzt durchgehen“: das Durchgehen Karte für Karte (ledger-v6s7c).
     | OpenReview
 
@@ -81,22 +93,85 @@ type ExternalMsg =
 // Was das Sheet zeigt (rein, Doktrin Punkt 1)
 // ============================================
 
-/// Das Problem jeder gelaufenen Bank als fester Satz mit dem Namen der Bank davor. Ein Lauf endet `Completed`, sobald eine
-/// Bank ohne Problem lief (ADR 0103 Punkt 3): lehnt die ING ab und gelingt Comdirect, stünde die Ablehnung sonst nirgends
-/// im Ergebnis. Übersprungene Banken bleiben ohne Satz. Bis zur Anzeige je Bank (banking-import-kxjj1). Rein.
-let bankProblemSentences (banks: BankFetch list) : string list =
+/// Wie die Zeile einer Bank im Ergebnis steht: gelaufen, mit Problem (rot) oder übersprungen (grau).
+type BankLineTone =
+    | BankLineRan
+    | BankLineProblem
+    | BankLineSkipped
+
+/// Die Zeile einer Bank unter Kopf und Satz des Ergebnisses (Skizze `SheetBeide`, `SheetProblem`): links der Name,
+/// rechts der Stand („3 neu“, „nicht abgerufen“, „übersprungen“), darunter bei Problem der feste Satz der Bank (rot) und
+/// bei einer übersprungenen Bank der Grund (grau).
+type BankLine = {
+    Name: string
+    Status: string
+    Tone: BankLineTone
+    Note: string option
+}
+
+/// Der Stand einer gelaufenen Bank: „<n> neu“.
+let private newText (counts: FetchCounts) = $"{counts.NewEntries} neu"
+
+/// Eine Zeile je Bank aus `SyncSession.Banks`, in der Reihenfolge des Laufs (ING zuerst). Eine Bank, die nicht in `Banks`
+/// steht, bekommt keine Zeile. Eine Sperre der ING (`LoginBlocked`) steht wie eine Ablehnung im Lauf: „nicht abgerufen“
+/// rot mit dem Satz zur Sperre, weil Roman handeln muss. Hat eine gelaufene Bank trotz Problem gebucht (ein Konto der ING
+/// scheiterte, das andere nicht), steht rechts die Zahl und darunter das Problem. Rein.
+let bankLines (banks: BankFetch list) : BankLine list =
     banks
-    |> List.choose (fun bank ->
+    |> List.map (fun bank ->
+        let name = importBankName bank.Bank
         match bank.Outcome with
-        | BankRan (_, Some problem) -> Some $"{importBankName bank.Bank}: {problem}"
-        | BankRan (_, None)
-        | BankSkipped _ -> None)
+        | BankRan (counts, None) -> { Name = name; Status = newText counts; Tone = BankLineRan; Note = None }
+        | BankRan (counts, Some problem) ->
+            { Name = name
+              Status = (if counts.NewEntries = 0 then "nicht abgerufen" else newText counts)
+              Tone = BankLineProblem
+              Note = Some problem }
+        | BankSkipped (LoginBlocked message) ->
+            { Name = name; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some message }
+        | BankSkipped NotSetUp ->
+            { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht eingerichtet" }
+        | BankSkipped NotConnected ->
+            { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht verbunden" })
+
+/// Die kurze Form der Banken mit Problem für die Meldung bei geschlossenem Sheet: „ING nicht abgerufen“, bei einer Bank,
+/// die trotz Problem gebucht hat, „ING teilweise abgerufen“. `None` ohne Problem. Nie der lange Satz. Rein.
+let bankProblemSummary (banks: BankFetch list) : string option =
+    bankLines banks
+    |> List.filter (fun line -> line.Tone = BankLineProblem)
+    |> List.map (fun line ->
+        if line.Status = "nicht abgerufen" then $"{line.Name} nicht abgerufen" else $"{line.Name} teilweise abgerufen")
+    |> function
+        | [] -> None
+        | parts -> Some (String.concat ", " parts)
+
+/// Der Untertitel des Sheets: die eingerichteten Banken in der Reihenfolge des Laufs, „ING und Comdirect“, „ING“ oder
+/// „Comdirect“. Eingerichtet heißt wie beim Abruf auf dem Server: Comdirect mit Client-ID, Secret, Benutzer, PIN und
+/// Konto-Id; die ING mit Kennung, PIN, FinTS-Dienst und mindestens einem Importkonto. Ohne geladene Einstellungen oder
+/// ohne eingerichtete Bank kein Untertitel: BB behauptet keine Bank, die es nicht kennt. Rein.
+let fetchSubtitle (settings: AppSettingsView option) : string option =
+    match settings with
+    | None -> None
+    | Some settings ->
+        let ing =
+            settings.Ing
+            |> Option.exists (fun ing -> ing.HasUser && ing.HasPin && ing.SidecarConfigured && not ing.Accounts.IsEmpty)
+        let comdirect =
+            settings.Comdirect
+            |> Option.exists (fun c ->
+                c.HasClientId && c.HasClientSecret && c.HasUsername && c.HasPassword
+                && (c.AccountId |> Option.exists (fun id -> id.Trim() <> "")))
+        match ing, comdirect with
+        | true, true -> Some "ING und Comdirect"
+        | true, false -> Some "ING"
+        | false, true -> Some "Comdirect"
+        | false, false -> None
 
 type SheetScreen =
     | TanScreen
     | RunningScreen
-    /// Die Zahlen und die Probleme der gelaufenen Banken (`bankProblemSentences`).
-    | DoneScreen of FetchCounts * bankProblems: string list
+    /// Die Summe und je Bank ihr Ergebnis (`bankLines`).
+    | DoneScreen of FetchCounts * banks: BankFetch list
     | ErrorScreen of string
 
 let sheetScreen (model: Model) : SheetScreen =
@@ -109,7 +184,7 @@ let sheetScreen (model: Model) : SheetScreen =
         match session.Status with
         | AwaitingTan -> TanScreen
         | AwaitingBankAuth | FetchingTransactions | ImportingToYnab -> RunningScreen
-        | Completed -> DoneScreen (session.Counts, bankProblemSentences session.Banks)
+        | Completed -> DoneScreen (session.Counts, session.Banks)
         | Failed message -> ErrorScreen message
 
 /// „<n> neue Buchung(en)“ oder „Nichts Neues“, der Kopf des Ergebnisses.
@@ -153,10 +228,6 @@ let resultSentence (counts: FetchCounts) : string =
             if counts.NotInYnab > 0 then Some $"{counts.NotInYnab} noch nicht in YNAB, sie stehen unter Zu tun."
             else None
         [ first; second; third; later ] |> List.choose id |> String.concat " "
-
-/// Der Satz unter dem Kopf eines beendeten Laufs: `resultSentence`, danach die Probleme der Banken.
-let doneSentence (counts: FetchCounts) (bankProblems: string list) : string =
-    String.concat " " (resultSentence counts :: bankProblems)
 
 /// Der Erklärsatz unter dem TAN-Hinweis.
 let tanExplanation (daysToFetch: int) : string =

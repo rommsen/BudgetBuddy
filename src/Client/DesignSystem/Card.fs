@@ -212,7 +212,78 @@ let sheetMessage (testId: string) (success: bool) (title: string) (description: 
 let sheetMessageBusy (testId: string) (title: string) (description: string) =
     sheetMessageWith testId true false title description
 
-let emptyState (icon: ReactElement) (title: string) (description: string) (action: ReactElement option) =
+/// Ton einer Zeile in `sheetResult`: normal, Problem (rot, der Satz darunter wird vorgelesen) oder gedämpft
+/// (übersprungen).
+[<RequireQualifiedAccess>]
+type ResultRowTone =
+    | Plain
+    | Alert
+    | Muted
+
+/// Eine Zeile unter Kopf und Satz von `sheetResult`: links `Label`, rechts `Value` in Mono, darunter optional `Note`.
+type ResultRow = {
+    Label: string
+    Value: string
+    Tone: ResultRowTone
+    Note: string option
+}
+
+let private resultRowColor (tone: ResultRowTone) =
+    match tone with
+    | ResultRowTone.Plain -> Colors.textPrimary
+    | ResultRowTone.Alert -> Colors.error
+    | ResultRowTone.Muted -> Colors.textSecondary
+
+let private resultRow (row: ResultRow) =
+    Html.div [
+        prop.custom ("data-testid", "sheet-result-row")
+        prop.className $"flex min-h-10 flex-col gap-1 border-t {Borders.default'} pt-2.5"
+        prop.children [
+            Html.div [
+                prop.className "flex items-baseline justify-between gap-3"
+                prop.children [
+                    Html.span [ prop.className $"{FontSizes.emphasis} {Colors.textPrimary} min-w-0 break-words"; prop.text row.Label ]
+                    Html.span [
+                        prop.custom ("data-testid", "sheet-result-value")
+                        prop.className $"{FontSizes.emphasis} {Fonts.mono} tabular-nums shrink-0 {resultRowColor row.Tone}"
+                        prop.text row.Value
+                    ]
+                ]
+            ]
+            match row.Note with
+            | Some note ->
+                Html.p [
+                    prop.custom ("data-testid", "sheet-result-note")
+                    if row.Tone = ResultRowTone.Alert then prop.role "alert"
+                    prop.className $"{FontSizes.compact} {resultRowColor row.Tone} break-words"
+                    prop.text note
+                ]
+            | None -> Html.none
+        ]
+    ]
+
+/// Ergebnis in einem Sheet oder Dialog mit Zeilen darunter (Skizze ING, Board `SheetBeide`, banking-import-kxjj1): eine
+/// Karte mit Rahmen, links bündig, Kopf 18 px halbfett (gelungen in Grün, §2), darunter der Satz 14 px gedämpft, dann je
+/// Zeile links ein Name und rechts ein Wert in Mono, durch eine Linie getrennt. Eine Zeile mit Problem ist rot und ihr
+/// Satz darunter `role="alert"`, eine übersprungene gedämpft. Das Ganze ist `role status` mit `aria-live polite`, wie
+/// `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird.
+let sheetResult (testId: string) (success: bool) (title: string) (description: string) (rows: ResultRow list) =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.role "status"
+        prop.custom ("aria-live", "polite")
+        prop.className $"flex flex-col gap-2.5 rounded-2xl border {Borders.default'} {Backgrounds.dark} p-4"
+        prop.children [
+            Html.p [
+                prop.className $"""{FontSizes.resultTitle} {FontWeights.semibold} {(if success then Colors.success else Colors.textPrimary)}"""
+                prop.text title
+            ]
+            Html.p [ prop.className $"{FontSizes.sm} {Colors.textSecondary}"; prop.text description ]
+            yield! rows |> List.map resultRow
+        ]
+    ]
+
+let emptyState (icon: ReactElement)(title: string) (description: string) (action: ReactElement option) =
     Html.div [
         prop.className "rounded-xl bg-surface-card border border-border-default border-dashed p-8 md:p-12 text-center"
         prop.children [

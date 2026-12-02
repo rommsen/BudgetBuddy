@@ -109,7 +109,8 @@ module FontSizes =
     let placeTitle = "text-xl"           // 20 px: Titel im Kopf eines Orts oder einer Unterseite (Prototyp `.top`, design-system-k6kfw)
     let sheetTitle = "text-[17px]"       // 17 px: Titel im Kopf eines Sheets (`.sheet-header h3`) und im Panel an seiner Stelle (`Detail.sheetHead`)
     let emphasis = "text-base"          // 16 px: Titel des ersten Eintrags in „Zu tun“ und Kopf von `Card.allDone` (Prototyp Version 17, ledger-s1weh)
-    let summary = "text-3xl"            // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
+    let resultTitle = "text-lg"         // 18 px: Kopf des Ergebnisses in `Card.sheetResult` (Skizze ING, Sheet „Abrufen“, banking-import-kxjj1)
+    let summary = "text-3xl"           // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").
 /// Arbiträre Größen (`text-[15px]`, `text-[10px]`) stehen nur hier, nicht in Views.

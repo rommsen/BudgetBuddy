@@ -583,6 +583,25 @@ let private cardSection =
                     Card.sheetMessage "styleguide-sheet-message" false "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert."
                     Card.sheetMessage "styleguide-sheet-message-success" true "3 neue Buchungen" "2 per Regel kategorisiert, 1 ohne Kategorie."
                 ]
+                // sheetResult: Ergebnis mit Rahmen und einer Zeile je Bank (Sheet „Abrufen“, banking-import-kxjj1): normal,
+                // mit Problem rot samt Satz (`role="alert"`), übersprungen gedämpft samt Grund.
+                Primitives.Grid.two [
+                    Card.sheetResult
+                        "styleguide-sheet-result"
+                        true
+                        "5 neue Buchungen"
+                        "3 per Regel kategorisiert, 2 ohne Kategorie."
+                        [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Plain; Note = None }
+                          { Label = "Comdirect"; Value = "2 neu"; Tone = Card.ResultRowTone.Plain; Note = None } ]
+                    Card.sheetResult
+                        "styleguide-sheet-result-problem"
+                        false
+                        "Nichts Neues"
+                        "Seit dem letzten Abruf gibt es keine neuen Umsätze."
+                        [ { Label = "ING"; Value = "nicht abgerufen"; Tone = Card.ResultRowTone.Alert
+                            Note = Some "Die ING hat die Anmeldung abgelehnt (Code 9800)." }
+                          { Label = "Comdirect"; Value = "übersprungen"; Tone = Card.ResultRowTone.Muted; Note = Some "nicht eingerichtet" } ]
+                ]
             ]
         ]
     ]
