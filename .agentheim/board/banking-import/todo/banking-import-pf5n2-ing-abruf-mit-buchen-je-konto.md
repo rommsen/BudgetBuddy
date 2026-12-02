@@ -96,5 +96,7 @@ nicht. Keine Probezeit: YNABs ING-Verbindung wird getrennt, sobald BB abruft. Ü
     höchstens ein Anmeldeversuch) und prüft die Sperre (`IngSettings.readLoginBlockWith`, unlesbar heißt gesperrt) hinter
     dem Gate.
   - Offen: Scheitert das Schreiben der Sperre nach einer Ablehnung (DB gesperrt oder voll), gibt es danach keine Sperre,
-    und der nächste Versuch sendet dasselbe Passwort. Vorschlag: `IngLoginGate` merkt sich abgelehnte Zugänge zusätzlich
-    im Speicher, bis neue Zugangsdaten gespeichert sind. Beim Verfeinern entscheiden.
+    und der nächste Versuch sendet dasselbe Passwort. Entschieden (Roman, 2026-12-02): `IngLoginGate` merkt sich abgelehnte Zugänge zusätzlich
+    im Speicher, bis neue Zugangsdaten gespeichert sind; gilt für Verbindungstest und Abruf. Kriterium: scheitert das
+    Schreiben der Sperre, ruft der nächste Abruf und der nächste Verbindungstest die ING nicht an (Fake zählt 0), bis
+    „Zugangsdaten speichern“ mit neuen Daten läuft.
