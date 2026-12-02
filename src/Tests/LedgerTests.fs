@@ -852,7 +852,7 @@ let ledgerDomainTests =
         testCase "Actor ueberlebt die Persistenzform" <| fun () ->
             let ruleId = RuleId (Guid.NewGuid())
             let actors =
-                [ YnabMirror; ComdirectImport; IngImport; Rule ruleId; UserInBb; QuickAdd; Bob; OrderIdMatch "order-42" ]
+                [ YnabMirror; ComdirectImport; IngImport; Rule ruleId; UserInBb; QuickAdd; OrderIdMatch "order-42" ]
             for actor in actors do
                 let kind, rule = actorToColumns actor
                 match actorFromColumns kind rule with

@@ -37,6 +37,11 @@ type TransactionId = TransactionId of string
 [<Literal>]
 let ImportIdPrefix = "BB"
 
+/// Präfix der `import_id` eines ING-Imports (ADR 0102 Punkt 4). Erzeugt in `Server.Ing.IngImportKey.KeyPrefix`,
+/// geprüft in `isBbOwnImportId` (Kassenbuch); ein Test hält beide Stellen gleich.
+[<Literal>]
+let IngImportIdPrefix = "ING:"
+
 /// Generates an import ID from a transaction ID.
 /// Format: "BB:{transactionId}" (max 36 chars for YNAB)
 let generateImportId (TransactionId txId) : string =

@@ -311,8 +311,8 @@ type LedgerApi = {
     /// without YNAB call when the list is empty, a single transfer line, the sum differs
     /// from the booking amount, a category is unknown, the booking is deleted in YNAB, not
     /// linked, a transfer between budget accounts, on a tracking account, reconciled, or
-    /// an already split booking whose import_id does not start with "BB:" (changing and
-    /// removing it is blocked, splitting it is allowed). Same outcome type, write-back
+    /// an already split booking whose import_id is not BB-own (`BB:` or `ING:`,
+    /// `isBbOwnImportId`; changing and removing it is blocked, splitting it is allowed). Same outcome type, write-back
     /// failure state and "Erneut senden" (retryCategorizationWriteBack) as setEntryCategory.
     setEntrySplits: Guid -> TransactionSplit list -> Async<Result<CategoryChangeOutcome, string>>
 

@@ -391,6 +391,52 @@ let private requireCategoryXorSplits
         | Ok _ -> ()
         | Error err -> invalidOp $"{eventName}: Splits verletzen die mkSplits-Invarianten ({err})"
 
+/// Die Buchung, die ein Bank-Import (`EntryImportedFromComdirect`, `EntryImportedFromIng`) anlegt: kategorielos,
+/// die Kategorisierung folgt als eigenes Ereignis (Regel oder Roman) in derselben Sequenz, noch nicht mit YNAB
+/// verknüpft. Die Zweige in `apply` unterscheiden sich nur im Flag.
+let private newImportedEntry
+    (entryId: EntryId)
+    (accountId: LedgerAccountId)
+    (date: DateTime)
+    (amount: Money)
+    (payee: string option)
+    (memo: string option)
+    (cleared: ClearedState)
+    (approved: bool)
+    (flagColor: string option)
+    (flagName: string option)
+    : Entry =
+    {
+        Id = entryId
+        AccountId = accountId
+        Date = date
+        Amount = amount
+        Payee = payee
+        Memo = memo
+        Category = None
+        Splits = []
+        Cleared = cleared
+        TransferEntryId = None
+        TransferAccountId = None
+        SplitTransferCounterparts = Map.empty
+        DeletedInYnab = false
+        Approved = approved
+        FlagColor = flagColor
+        FlagName = flagName
+        ReviewMarkWriteBackFailure = None
+        CategorizationWriteBackFailure = None
+        FlagWriteBackFailure = None
+        MemoWriteBackFailure = None
+        AmountWriteBackFailure = None
+        PayeeWriteBackFailure = None
+        LinkedToYnab = false
+        PushToYnabFailure = None
+        PayeeBeforeTransfer = None
+        PossibleDuplicate = None
+        PendingReplacement = None
+        MergedIntoEntryId = None
+    }
+
 /// Faltet ein Ereignis auf den Zustand einer Buchung. Rein, ohne I/O.
 ///
 /// Eine Erstbeobachtung erzeugt die Buchung; jedes andere Ereignis setzt eine
@@ -701,74 +747,13 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             invalidOp $"Buchung {id} hat keinen offenen Ersatz mit import_id {p.NewImportId}"
 
     | EntryImportedFromComdirect p ->
-        {
-            Id = event.EntryId
-            AccountId = p.AccountId
-            Date = p.Date
-            Amount = p.Amount
-            Payee = p.Payee
-            Memo = p.Memo
-            // Kategorielos: die Kategorisierung folgt als eigenes Ereignis (Regel oder
-            // Roman) in derselben Sequenz.
-            Category = None
-            Splits = []
-            Cleared = p.Cleared
-            TransferEntryId = None
-            TransferAccountId = None
-            SplitTransferCounterparts = Map.empty
-            DeletedInYnab = false
-            Approved = p.Approved
-            // Rückfrage Lena beim Import (ynab-sync-d9e51): sofort als Flag im Zustand.
-            FlagColor = p.FlagColor
-            FlagName = p.FlagName
-            ReviewMarkWriteBackFailure = None
-            CategorizationWriteBackFailure = None
-            FlagWriteBackFailure = None
-            MemoWriteBackFailure = None
-            AmountWriteBackFailure = None
-            PayeeWriteBackFailure = None
-            LinkedToYnab = false
-            PushToYnabFailure = None
-            PayeeBeforeTransfer = None
-            PossibleDuplicate = None
-            PendingReplacement = None
-            MergedIntoEntryId = None
-        }
+        // Rückfrage Lena beim Import (ynab-sync-d9e51): sofort als Flag im Zustand.
+        newImportedEntry
+            event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved p.FlagColor p.FlagName
 
     | EntryImportedFromIng p ->
-        {
-            Id = event.EntryId
-            AccountId = p.AccountId
-            Date = p.Date
-            Amount = p.Amount
-            Payee = p.Payee
-            Memo = p.Memo
-            // Kategorielos wie beim Comdirect-Import: die Kategorisierung folgt als eigenes
-            // Ereignis in derselben Sequenz.
-            Category = None
-            Splits = []
-            Cleared = p.Cleared
-            TransferEntryId = None
-            TransferAccountId = None
-            SplitTransferCounterparts = Map.empty
-            DeletedInYnab = false
-            Approved = p.Approved
-            // Keine Rückfrage Lena beim ING-Import: die Buchung entsteht ohne Flag.
-            FlagColor = None
-            FlagName = None
-            ReviewMarkWriteBackFailure = None
-            CategorizationWriteBackFailure = None
-            FlagWriteBackFailure = None
-            MemoWriteBackFailure = None
-            AmountWriteBackFailure = None
-            PayeeWriteBackFailure = None
-            LinkedToYnab = false
-            PushToYnabFailure = None
-            PayeeBeforeTransfer = None
-            PossibleDuplicate = None
-            PendingReplacement = None
-            MergedIntoEntryId = None
-        }
+        // Keine Rückfrage Lena beim ING-Import: die Buchung entsteht ohne Flag.
+        newImportedEntry event.EntryId p.AccountId p.Date p.Amount p.Payee p.Memo p.Cleared p.Approved None None
 
     | EntryCategorizedByRule p ->
         let e = requireExisting ()
@@ -1031,7 +1016,8 @@ type ImportOrigin =
 /// (ING-Import, ADR 0102 Punkt 4) vergibt BB selbst, jede andere (etwa `YNAB:`) stammt aus YNAB. Nur eine
 /// BB-eigene darf der Split-Schreibweg löschen und mit Ersatz-`import_id` neu anlegen (ADR 0058). Rein.
 let isBbOwnImportId (importId: string) : bool =
-    importId.StartsWith $"{ImportIdPrefix}:" || importId.StartsWith "ING:"
+    importId.StartsWith($"{ImportIdPrefix}:", StringComparison.Ordinal)
+    || importId.StartsWith(IngImportIdPrefix, StringComparison.Ordinal)
 
 /// Der Actor, den der Import-Push für eine Buchung dieser Herkunft an Entstehung, Wartemarke, Verknüpfung und
 /// Push-Fehlschlag schreibt. Die Ereignisse der Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`,
