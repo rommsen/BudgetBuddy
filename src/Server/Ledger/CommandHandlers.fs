@@ -1424,20 +1424,23 @@ let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<
 // Import-Push: Kassenbuch zuerst, dann YNAB, dann Verknüpfung (ADR 0021, Teil 2)
 // ============================================
 
-/// Eine zu importierende Comdirect-Buchung, wie sie für den Kassenbuch-Schreibpfad vor
+/// Eine zu importierende Bank-Buchung, wie sie für den Kassenbuch-Schreibpfad vor
 /// dem Push nötig ist: das vorbereitete YNAB-Request-Objekt (`Ynab.prepareTransactions`,
-/// trägt TransactionId und ImportId) plus die Rohdaten und die Review-Spur, aus denen
-/// `recordComdirectPush` die Ereignisfolge baut.
-type ComdirectImportCandidate = {
+/// trägt TransactionId und ImportId) plus Herkunft, Rohdaten und Review-Spur, aus denen
+/// `recordImportPush` die Ereignisfolge baut.
+type ImportCandidate = {
     Prepared: Ynab.PreparedTransaction
-    ComdirectReference: string
+    /// Woher die Buchung kommt (`FromComdirect reference`). Bestimmt das Entstehungs-Ereignis und den Actor
+    /// (`importActorOf`) von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag; die Ereignisse der
+    /// Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`, `OrderIdMatch`).
+    Origin: ImportOrigin
     Date: DateTime
     Amount: Money
     /// Wie im tatsächlich gesendeten Request (`Prepared.Request.PayeeName`), also mit
     /// einem zu diesem Zeitpunkt schon aktiven Override.
     Payee: string option
     /// Der rohe, von der Bank gelieferte Payee (`BankTransaction.Payee`), unabhängig
-    /// von jedem Override. Fallback in `recordComdirectPush`, wenn ein Review-Schritt
+    /// von jedem Override. Fallback in `recordImportPush`, wenn ein Review-Schritt
     /// keinen Override (mehr) trägt (ledger-jkb0f).
     RawPayee: string option
     Memo: string option
@@ -1448,7 +1451,7 @@ type ComdirectImportCandidate = {
 }
 
 /// Wie eine einzelne Buchung aus einem Push-Versuch hervorgegangen ist.
-type ComdirectPushOutcome =
+type ImportPushOutcome =
     /// Kassenbuch geschrieben, an YNAB gesendet und über die Push-Antwort verknüpft.
     | Linked of EntryId * ynabTransactionId: string
     /// Kassenbuch geschrieben und gesendet, aber (noch) nicht verknüpft: Push
@@ -1477,8 +1480,8 @@ type ComdirectPushOutcome =
 /// braucht `SendResult` zusätzlich zu `Outcomes`, um z. B. einen Netzwerkfehler oder
 /// eine nicht auswertbare Antwort als eigenen API-Fehler zu melden, obwohl die
 /// Kassenbuch-Buchungen unverändert stehen bleiben (ADR 0021 Punkt 2).
-type ComdirectPushResult = {
-    Outcomes: Map<TransactionId, ComdirectPushOutcome>
+type ImportPushResult = {
+    Outcomes: Map<TransactionId, ImportPushOutcome>
     SendResult: YnabResult<Ynab.TransactionCreateResult> option
 }
 
@@ -1487,7 +1490,7 @@ type ComdirectPushResult = {
 let importResendTransferReason =
     "Die Buchung ist ein Übertrag. Über „Erneut senden“ geht sie nach YNAB."
 
-/// Der Request für eine schon gebuchte, noch nicht verknüpfte Comdirect-Buchung, die ein erneuter
+/// Der Request für eine schon gebuchte, noch nicht verknüpfte Bank-Buchung, die ein erneuter
 /// Abruf wieder sendet (ADR 0093 Punkt 7): BBs Stand aus dem Kassenbuch (Datum, Betrag, Payee, Memo,
 /// Kategorie oder Splits, Flag-Farbe wie `planEntryPush`), nicht die frisch klassifizierten Bankdaten.
 /// Konto und `import_id` bleiben die des vorbereiteten Requests. Ein in BB gesetzter Übertrag, auch als
@@ -1517,7 +1520,7 @@ let importResendRequest (request: Ynab.YnabTransactionRequest) (entry: Entry) : 
 
 /// Was das Schreiben je Kandidat ergab: nicht zu senden (mit Ausgang), zu senden oder gescheitert.
 type private ImportWrite =
-    | NotToSend of ComdirectPushOutcome
+    | NotToSend of ImportPushOutcome
     /// Geschrieben oder wiedergefunden; `Some entry` bei einer schon gebuchten Buchung, die erneut
     /// geht (ihr Request kommt dann aus dem Kassenbuch, `importResendRequest`).
     | ToSend of EntryId * Entry option
@@ -1535,8 +1538,9 @@ let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool>
             return false
     }
 
-/// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021), für den Comdirect-
-/// Import-Push. `push` postet genau die übergebene, vorbereitete Liste
+/// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021), für den Import-Push
+/// einer Bank. Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag tragen den Actor der Herkunft
+/// (`importActorOf`), die Ereignisse der Review-Schritte ihren eigenen. `push` postet genau die übergebene, vorbereitete Liste
 /// (`Ynab.sendPrepared`) und ist injiziert, damit der Ablauf ohne Netz testbar ist
 /// (Muster wie `addCashExpense`/`MirrorFetchers`).
 ///
@@ -1544,7 +1548,7 @@ let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool>
 /// `knownImportDecision` (ADR 0093 Punkt 7): wartend oder verworfen nie senden
 /// (`SkippedKnownImport`), verknüpft nicht (`AlreadyImported`), sonst erneut senden, mit
 /// BBs Stand aus dem Kassenbuch (`importResendRequest`). Existiert noch keine Buchung,
-/// schreibt `appendAndApply` die Ereignisfolge aus `recordComdirectPush`. Gesendet wird nur,
+/// schreibt `appendAndApply` die Ereignisfolge aus `recordImportPush`. Gesendet wird nur,
 /// was geschrieben (oder wiedergefunden) wurde (Task-Notes, Schritt 8). Den Ausgang je
 /// Buchung ordnet `batchPushArrival` ein: eine angelegte Buchung wird mit `EntryLinkedToYnab`
 /// verknüpft; eine `import_id` in `duplicate_import_ids` heißt angekommen (ein früherer
@@ -1564,19 +1568,19 @@ let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool>
 /// Lauf nimmt dieselbe). Ohne Sendung (nichts Neues, alles schon `AlreadyImported`) oder wenn
 /// keine Buchung ankam (Sende-Fehler, nicht angelegt, nicht auswertbar) bleibt der Auslöser
 /// aus: der nächste Spiegel-Lauf (Frische-Kriterium oder ein erneuter Push) holt das nach.
-let pushComdirectImports
+let pushBankImports
     (now: DateTime)
     (push: Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>)
     (triggerMirror: unit -> unit)
     (accountId: LedgerAccountId)
-    (candidates: ComdirectImportCandidate list)
-    : Async<ComdirectPushResult> =
+    (candidates: ImportCandidate list)
+    : Async<ImportPushResult> =
     async {
         let! result =
             WriteGuard.exclusive (
                 async {
                     // Kategorie-Namen-Resolver (ledger-jkb0f): einmal vorab geladen (Muster wie
-                    // `loadCategoryGroups`, ADR 0039), damit `recordComdirectPush` einen frischeren
+                    // `loadCategoryGroups`, ADR 0039), damit `recordImportPush` einen frischeren
                     // Namen liefern kann als der Review-Schritt selbst kennt, ohne je Buchung
                     // erneut nachzuschlagen.
                     let! categoryNames = Ledger.Persistence.loadCategoryNames ()
@@ -1613,11 +1617,11 @@ let pushComdirectImports
                                 | None ->
                                     let entryId = newEntryId ()
                                     let creation =
-                                        recordComdirectPush resolveCategoryName {
+                                        recordImportPush resolveCategoryName {
                                             EntryId = entryId
                                             AccountId = accountId
                                             ImportId = prepared.ImportId
-                                            ComdirectReference = candidate.ComdirectReference
+                                            Origin = candidate.Origin
                                             Date = candidate.Date
                                             Amount = candidate.Amount
                                             Payee = candidate.Payee
@@ -1633,7 +1637,7 @@ let pushComdirectImports
                                         |> Option.map (fun payload ->
                                             { EntryId = entryId
                                               OccurredAt = now
-                                              Actor = ComdirectImport
+                                              Actor = importActorOf candidate.Origin
                                               Body = EntryHeldAsPossibleDuplicate payload })
                                         |> Option.toList
 
@@ -1648,10 +1652,10 @@ let pushComdirectImports
                             })
                         |> Async.Sequential
 
-                    let pushFailed entryId reason =
+                    let pushFailed actor entryId reason =
                         { EntryId = entryId
                           OccurredAt = now
-                          Actor = ComdirectImport
+                          Actor = actor
                           Body = EntryPushToYnabFailed { Reason = reason } }
 
                     // Der Request je zu sendender Buchung; eine erneut gesendete trägt BBs Stand.
@@ -1663,23 +1667,23 @@ let pushComdirectImports
                                     match known with
                                     | Some entry -> importResendRequest candidate.Prepared.Request entry
                                     | None -> Ok candidate.Prepared.Request
-                                Some (candidate.Prepared, entryId, request)
+                                Some (candidate.Prepared, (entryId, importActorOf candidate.Origin), request)
                             | _ -> None)
                         |> Array.toList
                         |> List.partition (fun (_, _, request) -> Result.isOk request)
                     let toSend =
                         toSend
-                        |> List.choose (fun (prepared, entryId, request) ->
+                        |> List.choose (fun (prepared, written, request) ->
                             match request with
-                            | Ok request -> Some ({ prepared with Request = request }, entryId)
+                            | Ok request -> Some ({ prepared with Request = request }, written)
                             | Error _ -> None)
 
                     let! unsendableOutcomes =
                         unsendable
-                        |> List.map (fun (prepared, entryId, request) ->
+                        |> List.map (fun (prepared, (entryId, actor), request) ->
                             async {
                                 let reason = match request with Error reason -> reason | Ok _ -> ""
-                                let! _ = appendSafely "Fehlschlag" [ pushFailed entryId reason ]
+                                let! _ = appendSafely "Fehlschlag" [ pushFailed actor entryId reason ]
                                 return prepared.TransactionId, WrittenNotLinked entryId
                             })
                         |> Async.Sequential
@@ -1695,13 +1699,13 @@ let pushComdirectImports
                     // kein Rollback, ledger-rynk5).
                     let! sentOutcomes =
                         toSend
-                        |> List.map (fun (prepared, entryId) ->
+                        |> List.map (fun (prepared, (entryId, actor)) ->
                             async {
                                 let txId = prepared.TransactionId
                                 let arrival = batchPushArrival prepared sendResult
                                 let event =
                                     arrivalEvent arrival
-                                    |> Option.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = ComdirectImport; Body = body })
+                                    |> Option.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
                                 match arrival, event with
                                 | ArrivedLinked ynabId, Some linked ->
                                     match! appendSafely "Verknüpfung" [ linked ] with
@@ -1747,16 +1751,17 @@ let pushComdirectImports
 /// extrahiert damit `Server.Api.importToYnab` das Sichtbarmachen eines gescheiterten
 /// Kassenbuch-Schreibens (Session nicht abschließen, Fehler melden statt still
 /// schlucken) ohne HTTP testen kann (Verifier-Fund, Iteration 3).
-let summarizeLedgerWriteFailures (result: ComdirectPushResult) : (int * string) option =
+let summarizeLedgerWriteFailures (result: ImportPushResult) : (int * string) option =
     let failures =
         result.Outcomes
         |> Map.toList
         |> List.choose (fun (_, outcome) -> match outcome with LedgerWriteFailed msg -> Some msg | _ -> None)
     if failures.IsEmpty then None else Some (failures.Length, String.concat "; " failures)
 
-/// Die schon gebuchten Comdirect-Buchungen unter diesen ImportIds und was ein erneuter Abruf mit
-/// ihnen tut (ADR 0093 Punkt 7, `knownImportDecision`). Eine ImportId ohne Buchung fehlt in der Map.
-let knownComdirectImports (importIds: string list) : Async<Map<string, KnownImportDecision>> =
+/// Die schon gebuchten Importe unter diesen ImportIds, über die `import_id`-Verknüpfung ohne Konto, und was
+/// ein erneuter Abruf mit ihnen tut (ADR 0093 Punkt 7, `knownImportDecision`). Eine ImportId ohne Buchung
+/// fehlt in der Map. Die ImportIds bildet das Schema der Quelle (`ImportScheme.ImportIdOf`).
+let knownImports (importIds: string list) : Async<Map<string, KnownImportDecision>> =
     async {
         let! found = Ledger.Persistence.findEntriesByLinks ImportIdSystem importIds
         let! entries = Ledger.Persistence.loadEntries (found |> Map.toList |> List.map snd)

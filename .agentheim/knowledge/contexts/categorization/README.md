@@ -74,7 +74,7 @@ schwaches Payee-basiertes Auto-Matching.
 - **Downstream of:** `banking-import` — erhält geholte BankTransactions.
 - **Upstream of:** `ledger` (beim Abruf mit Buchen, ADR 0021 und ADR 0093). Die
   SyncTransaction trägt ihre Review-Spur (`ReviewSteps`, categorization-gdrx8) vom Abruf bis
-  zum Buchen; `recordComdirectPush` übersetzt sie in eine Ereignisfolge im Kassenbuch,
+  zum Buchen; `recordImportPush` übersetzt sie in eine Ereignisfolge im Kassenbuch,
   danach pusht `ynab-sync`.
 - Voller Kontext-Überblick: `../../context-map.md`.
 

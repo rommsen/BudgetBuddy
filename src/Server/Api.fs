@@ -48,31 +48,6 @@ let private syncErrorToString (error: SyncError) : string =
     | SyncError.InvalidSessionState (expected, actual) -> $"Invalid session state. Expected: {expected}, Actual: {actual}"
     | SyncError.DatabaseError (op, msg) -> $"Database error during {op}: {msg}"
 
-/// Feste Meldung zu bekannten Comdirect-Fehlercodes. Der Code kommt aus `ComdirectClient`,
-/// der Antwortrumpf erreicht diese Stelle nicht.
-let private knownComdirectCodeMessage (code: string) : string option =
-    match code with
-    | "TAN_UNGUELTIG" -> Some "Please confirm the TAN in your banking app first."
-    | "SESSION_EXPIRED" -> Some "Your session has expired. Please start a new sync."
-    | "UNAUTHORIZED" -> Some "Authorization failed. Please check your credentials."
-    | _ -> None
-
-/// Converts ComdirectError to a message for the client: status and error code, never a response body.
-let internal comdirectErrorToString (error: ComdirectError) : string =
-    match error with
-    | ComdirectError.AuthenticationFailed msg -> $"Authentication failed: {msg}"
-    | ComdirectError.TanChallengeExpired -> "TAN challenge expired. Please start a new sync and confirm within the time limit."
-    | ComdirectError.TanRejected -> "TAN was rejected. Please try again."
-    | ComdirectError.SessionExpired -> "Session expired. Please start a new sync."
-    | ComdirectError.InvalidCredentials -> "Invalid credentials. Please check your Comdirect settings."
-    | ComdirectError.NetworkError (0, _) -> "Network error: Comdirect did not answer."
-    | ComdirectError.NetworkError (status, code) ->
-        match knownComdirectCodeMessage code with
-        | Some message -> message
-        | None when ComdirectClient.isSafeErrorCode code -> $"Network error (HTTP {status}): {code}"
-        | None -> $"Network error (HTTP {status})"
-    | ComdirectError.InvalidResponse msg -> $"Invalid response: {msg}"
-
 // ============================================
 // Settings API Implementation
 // ============================================
@@ -260,7 +235,7 @@ let testComdirectConnectionWith
             match! ComdirectAuthSession.fetchFirstTransactionsPageWith ports now configuredId with
             | Ok _ -> return Ok BankConnectionActive
             | Error comdirectError ->
-                return Error (SettingsError.ComdirectConnectionTestFailed (comdirectErrorToString comdirectError))
+                return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
     | BankConnection.Disconnected
     | BankConnection.ChallengePending _ ->
         // Get Comdirect credentials from settings
@@ -281,7 +256,7 @@ let testComdirectConnectionWith
             }
             match! ComdirectAuthSession.startChallengeWith ports credentials with
             | Error comdirectError ->
-                return Error (SettingsError.ComdirectConnectionTestFailed (comdirectErrorToString comdirectError))
+                return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
             | Ok challenge ->
                 return Ok (TanChallengeStarted challenge.Id)
         | _ ->
@@ -378,7 +353,7 @@ let settingsApi : SettingsApi = {
         // Complete TAN flow
         match! ComdirectAuthSession.confirmTan() with
         | Error comdirectError ->
-            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", comdirectErrorToString comdirectError))
+            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
         | Ok _ ->
             // TAN confirmed successfully, credentials are valid
             return Ok ()
@@ -543,17 +518,19 @@ let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, 
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
 
 /// Token, Budget, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
-/// `liveImportTargetWith`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
+/// `liveImportTargetWith`). Token und Budget sind für alle Quellen gemeinsam, das YNAB-Konto nennt der
+/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `ynab_default_account_id`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
 /// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
 /// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
 let importTargetWith
     (setting: string -> Async<string option>)
+    (ynabAccountSetting: string)
     (count: int)
     : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
     async {
         let! tokenOpt = setting "ynab_token"
         let! defaultBudgetIdOpt = setting "ynab_default_budget_id"
-        let! defaultAccountIdOpt = setting "ynab_default_account_id"
+        let! defaultAccountIdOpt = setting ynabAccountSetting
 
         match tokenOpt, defaultBudgetIdOpt, defaultAccountIdOpt with
         | None, _, _ | _, None, _ | _, _, None ->
@@ -762,12 +739,12 @@ let cancelSyncWith
             return Error (SyncError.DatabaseError ("cancel_sync", ex.Message))
 }
 
-/// YNAB-Buchungen für Duplikate und Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler
-/// bucht der Abruf nichts (ADR 0093 Punkt 8).
-let private loadYnabTransactionsForImport (days: int) : Async<YnabTransaction list option> = async {
+/// YNAB-Buchungen des Zielkontos (Settings-Schlüssel `ynabAccountSetting`) für Duplikate und
+/// Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler bucht der Abruf nichts (ADR 0093 Punkt 8).
+let private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
     let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
     let! budgetIdOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-    let! accountIdOpt = Persistence.Settings.getSetting "ynab_default_account_id"
+    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
 
     match tokenOpt, budgetIdOpt, accountIdOpt with
     | Some token, Some budgetId, Some accountIdStr ->
@@ -780,10 +757,10 @@ let private loadYnabTransactionsForImport (days: int) : Async<YnabTransaction li
     | _ -> return None
 }
 
-/// Das Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
-let liveImportTargetWith (setting: string -> Async<string option>) : Async<Result<BankImport.ImportTarget, string>> =
+/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
+let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
-        match! importTargetWith setting 0 with
+        match! importTargetWith setting ynabAccountSetting 0 with
         | Error (SyncError.YnabImportFailed (_, message)) -> return Error message
         | Error err -> return Error (syncErrorToString err)
         | Ok (token, budgetId, ynabAccountId, ledgerAccount) ->
@@ -794,6 +771,13 @@ let liveImportTargetWith (setting: string -> Async<string option>) : Async<Resul
                     Push = sendPrepared token budgetId
                 }
     }
+
+/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: seine YNAB-Buchungen und, danach
+/// gefragt, Kassenbuch-Konto und Push. Comdirect bindet `ynab_default_account_id`.
+let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
+    LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting
+    Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting
+}
 
 let private liveImportSessions : BankImport.SyncSessions = {
     Current = SyncSessionManager.getCurrentSession
@@ -812,17 +796,15 @@ let internal liveImportPorts : BankImport.ImportPorts = {
     Sources = {
         Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts (fun () -> DateTimeOffset.UtcNow)
         LoadRules = Persistence.Rules.getAllRules
-        LoadYnabTransactions = loadYnabTransactionsForImport
     }
     Sessions = liveImportSessions
     LoadSettings = fun () -> async {
         let! settings = loadAppSettings ()
         return { Comdirect = settings.Comdirect; DaysToFetch = settings.Sync.DaysToFetch }
     }
-    LoadTarget = fun () -> liveImportTargetWith Persistence.Settings.getSetting
+    Target = liveImportTargetWith Persistence.Settings.getSetting "ynab_default_account_id"
     TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
-    BookImports = Ledger.CommandHandlers.pushComdirectImports
-    DescribeBankError = comdirectErrorToString
+    BookImports = Ledger.CommandHandlers.pushBankImports
     LastStart = ref None
     Clock = fun () -> DateTime.UtcNow
     Today = liveBerlinDay

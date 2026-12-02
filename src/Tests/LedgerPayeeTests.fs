@@ -560,7 +560,7 @@ let commandTests =
 // Comdirect-Import: Importschlüssel bleiben
 // ============================================
 
-let private importCandidate (txId: string) (importId: string) (reference: string) : ComdirectImportCandidate =
+let private importCandidate (txId: string) (importId: string) (reference: string) : ImportCandidate =
     let request : YnabTransactionRequest = {
         AccountId = "11111111-1111-1111-1111-111111111111"
         Date = "2026-11-01"
@@ -574,7 +574,7 @@ let private importCandidate (txId: string) (importId: string) (reference: string
         FlagColor = None
     }
     { Prepared = { TransactionId = TransactionId txId; ImportId = importId; Request = request }
-      ComdirectReference = reference
+      Origin = FromComdirect reference
       Date = DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)
       Amount = eur -23.40m
       Payee = Some bankPayee
@@ -601,7 +601,7 @@ let importTests =
             let candidate = importCandidate txId importId reference
             let created : YnabResult<TransactionCreateResult> =
                 Ok { emptyCreateResult with Created = [ { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = ynabId } ] }
-            let first = pushComdirectImports at (fun _ -> async.Return created) ignore account [ candidate ] |> Async.RunSynchronously
+            let first = pushBankImports at (fun _ -> async.Return created) ignore account [ candidate ] |> Async.RunSynchronously
             let entryId =
                 match Map.tryFind (TransactionId txId) first.Outcomes with
                 | Some (Linked (entryId, _)) -> entryId
@@ -618,7 +618,7 @@ let importTests =
 
             let mutable sent = 0
             let second =
-                pushComdirectImports at (fun txs -> sent <- sent + List.length txs; async.Return created) ignore account [ candidate ]
+                pushBankImports at (fun txs -> sent <- sent + List.length txs; async.Return created) ignore account [ candidate ]
                 |> Async.RunSynchronously
             match Map.tryFind (TransactionId txId) second.Outcomes with
             | Some (AlreadyImported again) -> Expect.equal again entryId "dieselbe Buchung"

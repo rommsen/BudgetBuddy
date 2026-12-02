@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 08:04 -- Task verified and completed: banking-import-qtta4 - "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert"
+
+**Type:** Work / Task completion
+**Task:** banking-import-qtta4 - "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert"
+**Summary:** Abruf mit Buchen quellneutral: Quelle aus Abruffunktion, Importschema und Importziel, Comdirect unverändert
+**Duration:** 1h25m
+**Verification:** PASS (iteration 2)
+**Files changed:** 19
+**Tests added:** 8
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 07:33 -- Task verified and completed: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
 
 **Type:** Work / Task completion

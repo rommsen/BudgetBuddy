@@ -87,19 +87,19 @@ let matchesTransferByDateAmount (config: DuplicateMatchConfig) (bankTx: BankTran
 let matchesPossibly (config: DuplicateMatchConfig) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
     matchesByDateAmountPayee config bankTx ynabTx || matchesTransferByDateAmount config bankTx ynabTx
 
-/// Checks if a bank transaction might match a YNAB transaction by import_id
-/// Import ID format: BB:<transactionId> (defined in Domain.ImportIdPrefix)
-let matchesByImportId (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
+/// Ob eine YNAB-Buchung über ihre import_id zu dieser Bank-Buchung gehört. Die import_id bildet das
+/// Schema der Quelle (`importIdOf`, Comdirect: `generateImportId`, `BB:` plus Reference). Geprüft wird
+/// per Präfix, damit auch eine Ersatz-import_id (`:r<n>`, ADR 0058) als importiert gilt.
+let matchesByImportId (importIdOf: TransactionId -> string) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
     match ynabTx.ImportId with
     | None -> false
-    | Some importId ->
-        // Uses Domain.matchesImportId to ensure format consistency with YnabClient
-        Shared.Domain.matchesImportId bankTx.Id importId
+    | Some importId -> importId.StartsWith(importIdOf bankTx.Id)
 
 /// Detects the duplicate status of a bank transaction against existing YNAB transactions
 /// Returns both the status and detailed diagnostic information about all checks performed
 let detectDuplicate
     (config: DuplicateMatchConfig)
+    (importIdOf: TransactionId -> string)
     (ynabTransactions: YnabTransaction list)
     (bankTx: BankTransaction)
     : DuplicateStatus =
@@ -112,7 +112,7 @@ let detectDuplicate
     // Check for import_id match (confirmed duplicate)
     let importIdMatch =
         ynabTransactions
-        |> List.tryFind (matchesByImportId bankTx)
+        |> List.tryFind (matchesByImportId importIdOf bankTx)
 
     // Unsicheres Duplikat: Betrag, Tag ±1 und Payee, oder ein Übertrag mit Betrag und Tag ±1
     let fuzzyMatch =
@@ -155,15 +155,17 @@ let detectDuplicate
 let possibleMatchOf (ynabTransactions: YnabTransaction list) (bankTx: BankTransaction) : YnabTransaction option =
     ynabTransactions |> List.tryFind (matchesPossibly defaultConfig bankTx)
 
-/// Marks all sync transactions with their duplicate status
+/// Marks all sync transactions with their duplicate status. `importIdOf` ist die import_id-Bildung
+/// der Quelle (`ImportScheme.ImportIdOf`).
 let markDuplicates
+    (importIdOf: TransactionId -> string)
     (ynabTransactions: YnabTransaction list)
     (syncTransactions: SyncTransaction list)
     : SyncTransaction list =
 
     syncTransactions
     |> List.map (fun syncTx ->
-        let status = detectDuplicate defaultConfig ynabTransactions syncTx.Transaction
+        let status = detectDuplicate defaultConfig importIdOf ynabTransactions syncTx.Transaction
         { syncTx with DuplicateStatus = status }
     )
 

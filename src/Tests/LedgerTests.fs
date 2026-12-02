@@ -21,11 +21,11 @@ let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
 /// Steht für `triggerMirror` in Tests, die den Spiegel-Auslöser nach einem Push
 /// (ADR 0014 Punkt 2, ledger-h4p6c) nicht selbst prüfen. Die eigenen Tests dafür
-/// stehen bei `addCashExpense`/`pushComdirectImports`.
+/// stehen bei `addCashExpense`/`pushBankImports`.
 let private noTrigger () = ()
 
 /// Steht für `resolveCategoryName` in Tests, die den Kategorie-Namen-Resolver
-/// (ledger-jkb0f) nicht selbst prüfen: liefert nie einen Namen, `recordComdirectPush`
+/// (ledger-jkb0f) nicht selbst prüfen: liefert nie einen Namen, `recordImportPush`
 /// fällt dann immer auf `ReviewStep.CategoryName` zurück, wie vor dem Fix.
 let private noResolveCategoryName (_: YnabCategoryId) : string option = None
 
@@ -1005,18 +1005,18 @@ let splitCategoryIdsTests =
 // ============================================
 
 [<Tests>]
-let recordComdirectPushTests =
-    testList "Ledger Domain (recordComdirectPush)" [
+let recordImportPushTests =
+    testList "Ledger Domain (recordImportPush)" [
 
         testCase "ohne Review-Spur entsteht nur die Comdirect-Buchung" <| fun () ->
             let entryId = newEntryId ()
             let pushedAt = DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc)
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-1"
-                    ComdirectReference = "comdirect-1"
+                    Origin = FromComdirect "comdirect-1"
                     Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -17.40m
                     Payee = Some "dm"
@@ -1059,11 +1059,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-2"
-                    ComdirectReference = "comdirect-2"
+                    Origin = FromComdirect "comdirect-2"
                     Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -17.40m
                     Payee = Some "dm"
@@ -1113,11 +1113,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-3"
-                    ComdirectReference = "comdirect-3"
+                    Origin = FromComdirect "comdirect-3"
                     Date = DateTime(2026, 3, 2, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -25.00m
                     Payee = Some "Amazon"
@@ -1162,11 +1162,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-payee-override"
-                    ComdirectReference = "comdirect-payee-override"
+                    Origin = FromComdirect "comdirect-payee-override"
                     Date = DateTime(2026, 3, 3, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -12.00m
                     // Wie tatsächlich gesendet: der Override war beim Push noch aktiv.
@@ -1204,11 +1204,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-no-payee"
-                    ComdirectReference = "comdirect-no-payee"
+                    Origin = FromComdirect "comdirect-no-payee"
                     Date = DateTime(2026, 3, 6, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -3.50m
                     // Wie tatsächlich gesendet: kein Override aktiv, kein Bank-Payee
@@ -1249,11 +1249,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush noResolveCategoryName {
+                recordImportPush noResolveCategoryName {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-split-memo"
-                    ComdirectReference = "comdirect-split-memo"
+                    Origin = FromComdirect "comdirect-split-memo"
                     Date = DateTime(2026, 3, 4, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -5.00m
                     Payee = Some "Supermarkt"
@@ -1290,11 +1290,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush resolve {
+                recordImportPush resolve {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-missing-name"
-                    ComdirectReference = "comdirect-missing-name"
+                    Origin = FromComdirect "comdirect-missing-name"
                     Date = DateTime(2026, 3, 5, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -8.00m
                     Payee = Some "Kino"
@@ -1327,11 +1327,11 @@ let recordComdirectPushTests =
             }
 
             let events =
-                recordComdirectPush resolve {
+                recordImportPush resolve {
                     EntryId = entryId
                     AccountId = testAccountId
                     ImportId = "import-stale-name"
-                    ComdirectReference = "comdirect-stale-name"
+                    Origin = FromComdirect "comdirect-stale-name"
                     Date = DateTime(2026, 3, 6, 0, 0, 0, DateTimeKind.Utc)
                     Amount = eur -8.00m
                     Payee = Some "Kino"
@@ -2086,7 +2086,7 @@ let ledgerQuickAddWriteGuardTests =
 
 // ============================================
 // Import-Push: Kassenbuch zuerst, dann YNAB, dann Verknüpfung (ADR 0021, Teil 2,
-// ledger-qvt84, pushComdirectImports)
+// ledger-qvt84, pushBankImports)
 // ============================================
 
 module private PushFixtures =
@@ -2114,10 +2114,10 @@ module private PushFixtures =
         (importId: string)
         (amount: Money)
         (reviewSteps: ReviewStep list)
-        : ComdirectImportCandidate =
+        : ImportCandidate =
         {
             Prepared = prepared txId importId
-            ComdirectReference = $"ref-{txId}"
+            Origin = FromComdirect ($"ref-{txId}")
             Date = DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)
             Amount = amount
             Payee = Some "dm"
@@ -2165,7 +2165,7 @@ let ledgerImportPushCommandTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Ledger CommandHandlers (pushComdirectImports)" [
+    <| testList "Ledger CommandHandlers (pushBankImports)" [
 
         testCase "Kassenbuch zuerst: Import, Regel, Korrektur, dann Verknüpfung" <| fun () ->
             let txId = $"tx-{Guid.NewGuid()}"
@@ -2193,7 +2193,7 @@ let ledgerImportPushCommandTests =
             let ynabTxId = $"ynab-{txId}"
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 1, 10, 0, 0, DateTimeKind.Utc))
                     (PushFixtures.successfulPush ynabTxId)
                     noTrigger
@@ -2223,7 +2223,7 @@ let ledgerImportPushCommandTests =
                 async.Return (Error (YnabError.NetworkError "Timeout"))
 
             let result =
-                pushComdirectImports (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+                pushBankImports (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
                 |> Async.RunSynchronously
 
             match Map.tryFind (TransactionId txId) result.Outcomes with
@@ -2249,7 +2249,7 @@ let ledgerImportPushCommandTests =
             let push = PushFixtures.successfulPush ynabTxId
 
             let firstOutcome =
-                pushComdirectImports (DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+                pushBankImports (DateTime(2026, 3, 3, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
                 |> Async.RunSynchronously
             let firstEntryId =
                 match Map.tryFind (TransactionId txId) firstOutcome.Outcomes with
@@ -2257,7 +2257,7 @@ let ledgerImportPushCommandTests =
                 | other -> failtest $"erster Versuch sollte Linked liefern, war {other}"
 
             let secondResult =
-                pushComdirectImports (DateTime(2026, 3, 3, 11, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+                pushBankImports (DateTime(2026, 3, 3, 11, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
                 |> Async.RunSynchronously
 
             match Map.tryFind (TransactionId txId) secondResult.Outcomes with
@@ -2283,7 +2283,7 @@ let ledgerImportPushCommandTests =
 
             let firstEntryId =
                 match
-                    pushComdirectImports (DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc)) firstPush noTrigger testAccountId [ cand ]
+                    pushBankImports (DateTime(2026, 3, 6, 10, 0, 0, DateTimeKind.Utc)) firstPush noTrigger testAccountId [ cand ]
                     |> Async.RunSynchronously
                     |> fun r -> Map.tryFind (TransactionId txId) r.Outcomes
                 with
@@ -2291,7 +2291,7 @@ let ledgerImportPushCommandTests =
                 | other -> failtest $"erster Versuch sollte WrittenNotLinked liefern, war {other}"
 
             let secondResult =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 6, 11, 0, 0, DateTimeKind.Utc))
                     (PushFixtures.successfulPush ynabTxId)
                     noTrigger
@@ -2319,7 +2319,7 @@ let ledgerImportPushCommandTests =
                 async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ importId ] })
 
             let result =
-                pushComdirectImports (DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+                pushBankImports (DateTime(2026, 3, 4, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
                 |> Async.RunSynchronously
 
             match Map.tryFind (TransactionId txId) result.Outcomes with
@@ -2353,7 +2353,7 @@ let ledgerImportPushCommandTests =
                 async.Return (Error (YnabError.NetworkError "Zeitüberschreitung"))
             let entryId =
                 match
-                    (pushComdirectImports (DateTime(2026, 3, 10, 10, 0, 0, DateTimeKind.Utc)) failingPush noTrigger account.Id [ cand ]
+                    (pushBankImports (DateTime(2026, 3, 10, 10, 0, 0, DateTimeKind.Utc)) failingPush noTrigger account.Id [ cand ]
                      |> Async.RunSynchronously).Outcomes
                     |> Map.tryFind (TransactionId txId)
                 with
@@ -2365,7 +2365,7 @@ let ledgerImportPushCommandTests =
                 async.Return (Ok { emptyCreateResult with DuplicateImportIds = [ importId ] })
             let mutable triggerCount = 0
             let second =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 10, 11, 0, 0, DateTimeKind.Utc))
                     duplicatePush
                     (fun () -> triggerCount <- triggerCount + 1)
@@ -2438,7 +2438,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 10, 13, 0, 0, DateTimeKind.Utc))
                     push
                     (fun () -> triggerCount <- triggerCount + 1)
@@ -2465,7 +2465,7 @@ let ledgerImportPushCommandTests =
 
         testCase "eine nicht auswertbare YNAB-Antwort verknüpft nichts, kein pauschaler Erfolg" <| fun () ->
             // AC: eine nicht auswertbare Antwort markiert Buchungen nicht pauschal als
-            // importiert. `pushComdirectImports` bekommt hier direkt ein Ergebnis mit
+            // importiert. `pushBankImports` bekommt hier direkt ein Ergebnis mit
             // `ResponseUnparseable = true` (wie `buildCreateResult` es bei einem
             // Parse-Fehler liefert) und muss die geschriebene Buchung unverändert und
             // unverknüpft lassen.
@@ -2476,7 +2476,7 @@ let ledgerImportPushCommandTests =
                 async.Return (Ok { emptyCreateResult with ResponseUnparseable = true })
 
             let result =
-                pushComdirectImports (DateTime(2026, 3, 7, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
+                pushBankImports (DateTime(2026, 3, 7, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ]
                 |> Async.RunSynchronously
 
             match Map.tryFind (TransactionId txId) result.Outcomes with
@@ -2499,7 +2499,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 7, 11, 0, 0, DateTimeKind.Utc))
                     push
                     (fun () -> triggerCount <- triggerCount + 1)
@@ -2536,7 +2536,7 @@ let ledgerImportPushCommandTests =
             let ynabTxId = $"ynab-{txId}"
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 5, 10, 0, 0, DateTimeKind.Utc))
                     (PushFixtures.successfulPush ynabTxId)
                     noTrigger
@@ -2562,8 +2562,8 @@ let ledgerImportPushCommandTests =
             // Review-Schritt trägt dann Kategorie UND mindestens zwei Split-Zeilen
             // zugleich. `buildTransactionRequest` (`YnabClient`) sendet in diesem Fall
             // nur die Splits, nie eine `category_id`. Ohne dieselbe Regel in
-            // `recordComdirectPush` lehnt `apply`s Kategorie/Splits-Ausschluss das
-            // Ereignis ab, `pushComdirectImports` liefert `LedgerWriteFailed`, und die
+            // `recordImportPush` lehnt `apply`s Kategorie/Splits-Ausschluss das
+            // Ereignis ab, `pushBankImports` liefert `LedgerWriteFailed`, und die
             // Buchung erreicht YNAB nie, still.
             let txId = $"tx-{Guid.NewGuid()}"
             let importId = $"import-{txId}"
@@ -2592,7 +2592,7 @@ let ledgerImportPushCommandTests =
             let ynabTxId = $"ynab-{txId}"
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 6, 9, 0, 0, DateTimeKind.Utc))
                     (PushFixtures.successfulPush ynabTxId)
                     noTrigger
@@ -2622,7 +2622,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
             let triggerMirror () = triggerCount <- triggerCount + 1
 
-            pushComdirectImports
+            pushBankImports
                 (DateTime(2026, 3, 8, 10, 0, 0, DateTimeKind.Utc))
                 (PushFixtures.successfulPush ynabTxId)
                 triggerMirror
@@ -2650,7 +2650,7 @@ let ledgerImportPushCommandTests =
                     |> Option.map (fun id ->
                         loadEventsForEntry id |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
 
-            pushComdirectImports
+            pushBankImports
                 (DateTime(2026, 3, 8, 14, 0, 0, DateTimeKind.Utc))
                 (PushFixtures.successfulPush ynabTxId)
                 triggerMirror
@@ -2676,7 +2676,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
             let triggerMirror () = triggerCount <- triggerCount + 1
 
-            pushComdirectImports (DateTime(2026, 3, 8, 11, 0, 0, DateTimeKind.Utc)) push triggerMirror testAccountId [ cand ]
+            pushBankImports (DateTime(2026, 3, 8, 11, 0, 0, DateTimeKind.Utc)) push triggerMirror testAccountId [ cand ]
             |> Async.RunSynchronously
             |> ignore
 
@@ -2690,7 +2690,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
             let triggerMirror () = triggerCount <- triggerCount + 1
 
-            pushComdirectImports
+            pushBankImports
                 (DateTime(2026, 3, 8, 12, 0, 0, DateTimeKind.Utc))
                 (PushFixtures.successfulPush ynabTxId)
                 triggerMirror
@@ -2702,7 +2702,7 @@ let ledgerImportPushCommandTests =
 
             // Zweiter Versuch für dieselbe ImportId: schon verknüpft, nichts zu
             // senden (`AlreadyImported`, `SendResult = None`).
-            pushComdirectImports
+            pushBankImports
                 (DateTime(2026, 3, 8, 13, 0, 0, DateTimeKind.Utc))
                 (PushFixtures.successfulPush ynabTxId)
                 triggerMirror
@@ -2733,7 +2733,7 @@ let ledgerImportPushCommandTests =
                             (findEntryByLink ImportIdSystem importId |> Async.RunSynchronously)
                             "während der Lauf hängt, gibt es zur ImportId keine Buchung"
                         Expect.equal pushCalls 0 "und keinen Push")
-                    (pushComdirectImports (DateTime(2026, 3, 9, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ])
+                    (pushBankImports (DateTime(2026, 3, 9, 10, 0, 0, DateTimeKind.Utc)) push noTrigger testAccountId [ cand ])
 
             match Map.tryFind (TransactionId txId) result.Outcomes with
             | Some (Linked (entryId, _)) ->
@@ -2753,7 +2753,7 @@ let ledgerImportPushCommandTests =
             LedgerWriteGuardProbe.serialized (fun () ->
                 let run =
                     Async.StartAsTask(
-                        pushComdirectImports
+                        pushBankImports
                             (DateTime(2026, 3, 9, 10, 30, 0, DateTimeKind.Utc))
                             (PushFixtures.successfulPush $"ynab-{txId}")
                             trigger.Trigger
@@ -2797,7 +2797,7 @@ let ledgerImportPushCommandTests =
             let mutable triggerCount = 0
 
             let result =
-                pushComdirectImports
+                pushBankImports
                     (DateTime(2026, 3, 9, 11, 0, 0, DateTimeKind.Utc))
                     push
                     (fun () -> triggerCount <- triggerCount + 1)
@@ -2890,7 +2890,7 @@ let summarizeLedgerWriteFailuresTests =
     testList "summarizeLedgerWriteFailures" [
 
         testCase "keine LedgerWriteFailed-Fälle ergeben None" <| fun () ->
-            let result : ComdirectPushResult = {
+            let result : ImportPushResult = {
                 Outcomes =
                     Map.ofList [
                         TransactionId "tx-1", Linked (newEntryId (), "ynab-1")
@@ -2904,7 +2904,7 @@ let summarizeLedgerWriteFailuresTests =
             // Regressionstest: vorher blieb ein gescheitertes Kassenbuch-Schreiben in
             // `importToYnab` unsichtbar (die SyncTransaction blieb unverändert, kein
             // Fehler, die Session schloss trotzdem ab).
-            let result : ComdirectPushResult = {
+            let result : ImportPushResult = {
                 Outcomes =
                     Map.ofList [
                         TransactionId "tx-1", Linked (newEntryId (), "ynab-1")

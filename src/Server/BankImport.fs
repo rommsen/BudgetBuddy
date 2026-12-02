@@ -22,19 +22,52 @@ module LedgerCommands = Ledger.CommandHandlers
 // ============================================
 
 type FetchSources = {
+    /// Der Comdirect-Verbindungsport: Start, TAN, Wiederaufnahme, Takt und der Abruf (`comdirectFetch`).
     Bank: BankPort
     LoadRules: unit -> Async<Rule list>
-    /// Buchungen des Import-Kontos in YNAB der letzten n Tage. `None`: kein Abgleich möglich, dann
-    /// bucht der Abruf nichts (ADR 0093 Punkt 8).
-    LoadYnabTransactions: int -> Async<YnabTransaction list option>
 }
 
-/// Wohin gebucht wird: das Kassenbuch-Konto des Import-Kontos, das YNAB-Konto und der Push
-/// (`Ynab.sendPrepared` mit Token und Budget).
-type ImportTarget = {
+/// Das aufgelöste Ziel: das Kassenbuch-Konto, das YNAB-Konto und der Push (`Ynab.sendPrepared` mit
+/// Token und Budget).
+type ResolvedTarget = {
     LedgerAccountId: LedgerAccountId
     YnabAccountId: YnabAccountId
     Push: Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>
+}
+
+/// Wohin ein Abruf bucht, je Quelle und Konto ein eigenes Ziel (die ING hat zwei Zielkonten, ADR 0102
+/// Punkt 7). Das Ziel trägt die YNAB-Buchungen seines eigenen Kontos: die Duplikaterkennung sieht nur sie.
+type ImportTarget = {
+    /// Buchungen des YNAB-Kontos dieses Ziels der letzten n Tage. `None`: kein Abgleich möglich, dann
+    /// bucht der Abruf nichts (ADR 0093 Punkt 8).
+    LoadYnabTransactions: int -> Async<YnabTransaction list option>
+    /// Kassenbuch-Konto, YNAB-Konto und Push, oder ein Satz, warum es fehlt. Erst nach dem YNAB-Abgleich
+    /// gefragt: „YNAB nicht erreichbar“ geht einem fehlenden Ziel vor.
+    Resolve: unit -> Async<Result<ResolvedTarget, string>>
+}
+
+/// Wie eine Quelle ihre Buchungen kennzeichnet (ADR 0102 Punkt 7): die `import_id` aus der
+/// TransactionId, das Memo an YNAB und die Herkunft im Kassenbuch (sie bestimmt das Entstehungs-Ereignis und
+/// den Actor von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag).
+type ImportScheme = {
+    ImportIdOf: TransactionId -> string
+    MemoOf: BankTransaction -> string
+    OriginOf: BankTransaction -> ImportOrigin
+}
+
+/// Das Comdirect-Schema, unverändert seit dem ersten Import (Invariante Importschlüssel): `BB:` plus
+/// Reference ohne Bindestriche, Memo mit `, Ref: <Reference>`, Herkunft `FromComdirect reference`.
+let comdirectScheme : ImportScheme = {
+    ImportIdOf = generateImportId
+    MemoOf = fun tx -> Ynab.buildMemoWithReference tx.Memo tx.Reference
+    OriginOf = fun tx -> FromComdirect tx.Reference
+}
+
+/// Eine Quelle für den Abruf mit Buchen: die Abruffunktion, ihr Schema und ihr Ziel.
+type ImportSource = {
+    Fetch: FetchRequest -> Async<Result<BankTransaction list, SourceFetchError>>
+    Scheme: ImportScheme
+    Target: ImportTarget
 }
 
 /// Die Sync-Sitzung, wie der Ablauf sie braucht (live: `SyncSessionManager` und `Persistence`).
@@ -61,20 +94,19 @@ type ImportPorts = {
     Sources: FetchSources
     Sessions: SyncSessions
     LoadSettings: unit -> Async<ImportSettings>
-    /// Das Ziel des Buchens, oder ein Satz, warum es fehlt.
-    LoadTarget: unit -> Async<Result<ImportTarget, string>>
+    /// Das Ziel des Comdirect-Abrufs (live das YNAB-Import-Konto `ynab_default_account_id`).
+    Target: ImportTarget
     /// Stößt nach einem gelungenen Push den Spiegel an (ADR 0014 Punkt 2).
     TriggerMirror: unit -> unit
     /// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021); live
-    /// `Ledger.CommandHandlers.pushComdirectImports`.
+    /// `Ledger.CommandHandlers.pushBankImports`.
     BookImports:
         DateTime
             -> (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>)
             -> (unit -> unit)
             -> LedgerAccountId
-            -> LedgerCommands.ComdirectImportCandidate list
-            -> Async<LedgerCommands.ComdirectPushResult>
-    DescribeBankError: ComdirectError -> string
+            -> LedgerCommands.ImportCandidate list
+            -> Async<LedgerCommands.ImportPushResult>
     /// Das Ergebnis des letzten Starts mit seiner Sitzung. Ein zweiter Start, der am Gate gewartet
     /// hat, bekommt daraus den Fehler mit seinem Typ statt nur der Meldung der Sitzung.
     LastStart: (SyncSessionId * SyncResult<SyncStart>) option ref
@@ -116,17 +148,18 @@ type ImportPlan = {
 
 /// Ordnet die klassifizierten Umsätze ein. Zuerst der Abgleich mit dem Kassenbuch über die
 /// `import_id` (ADR 0093 Punkt 7), danach für die neuen die Duplikaterkennung gegen YNAB und der
-/// Order-ID-Vorschlag aus der YNAB-Historie. Rein.
+/// Order-ID-Vorschlag aus der YNAB-Historie. Die `import_id` kommt aus dem Schema der Quelle. Rein.
 let planImport
+    (scheme: ImportScheme)
     (now: DateTime)
     (known: Map<string, KnownImportDecision>)
     (ynabTransactions: YnabTransaction list)
     (classified: SyncTransaction list)
     : ImportPlan =
-    let decisionOf (tx: SyncTransaction) = Map.tryFind (generateImportId tx.Transaction.Id) known
+    let decisionOf (tx: SyncTransaction) = Map.tryFind (scheme.ImportIdOf tx.Transaction.Id) known
     let fresh = classified |> List.filter (fun tx -> (decisionOf tx).IsNone)
     let sendAgain = classified |> List.filter (fun tx -> decisionOf tx = Some SendImportAgain)
-    let marked = DuplicateDetection.markDuplicates ynabTransactions fresh
+    let marked = DuplicateDetection.markDuplicates scheme.ImportIdOf ynabTransactions fresh
     let isSafeDuplicate (tx: SyncTransaction) =
         match tx.DuplicateStatus with
         | ConfirmedDuplicate _ -> true
@@ -194,19 +227,21 @@ let holdOf
 
 /// Baut aus dem vorbereiteten Push die Kassenbuch-Kandidaten. Payee und Memo kommen aus dem
 /// tatsächlich vorbereiteten Request (`p.Request`), sonst sähe der nächste Spiegel-Lauf ein falsches
-/// Kopfdaten-Ereignis (ledger-qvt84); die rohe Reference bleibt in ihrem eigenen Feld. Rein.
+/// Kopfdaten-Ereignis (ledger-qvt84); die Herkunft (bei Comdirect die rohe Reference) kommt aus dem
+/// Schema der Quelle. Rein.
 let candidatesOf
+    (scheme: ImportScheme)
     (holds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>)
     (transactions: SyncTransaction list)
     (prepared: Ynab.PrepareResult)
-    : LedgerCommands.ComdirectImportCandidate list =
+    : LedgerCommands.ImportCandidate list =
     let byTransactionId = transactions |> List.map (fun tx -> tx.Transaction.Id, tx) |> Map.ofList
     prepared.ToSend
     |> List.map (fun p ->
         let tx = Map.find p.TransactionId byTransactionId
         ({
             Prepared = p
-            ComdirectReference = tx.Transaction.Reference
+            Origin = scheme.OriginOf tx.Transaction
             Date = tx.Transaction.BookingDate
             Amount = tx.Transaction.Amount
             Payee = Some p.Request.PayeeName
@@ -215,13 +250,13 @@ let candidatesOf
             Memo = Some p.Request.Memo
             ReviewSteps = tx.ReviewSteps
             Hold = Map.tryFind p.TransactionId holds
-        } : LedgerCommands.ComdirectImportCandidate))
+        } : LedgerCommands.ImportCandidate))
 
 /// Die Zahlen des Abrufs aus Plan, Vorbereitung und Push-Ergebnis (ADR 0093 Punkt 10). Rein.
 let countsOf
     (plan: ImportPlan)
     (prepared: Ynab.PrepareResult)
-    (outcomes: Map<TransactionId, LedgerCommands.ComdirectPushOutcome>)
+    (outcomes: Map<TransactionId, LedgerCommands.ImportPushOutcome>)
     : FetchCounts =
     let booked =
         plan.ToBook
@@ -245,15 +280,9 @@ let countsOf
 // Abrufen und Buchen
 // ============================================
 
-type FetchRequest = {
-    AccountId: string
-    DaysToFetch: int
-    Now: DateTime
-    Today: DateTime
-}
-
 type FetchFailure =
-    | BankFetchFailed of ComdirectError
+    /// Der Abruf bei der Quelle scheiterte; Meldung und Log-Detail bildet ihr Adapter (`comdirectFetchError`).
+    | BankFetchFailed of SourceFetchError
     | RulesInvalid of string
     | AccountIdMissing
     | YnabUnavailable
@@ -261,58 +290,79 @@ type FetchFailure =
     /// Das Kassenbuch-Schreiben scheiterte für so viele Buchungen (`summarizeLedgerWriteFailures`).
     | BookingFailed of count: int * message: string
 
-/// Holt die Umsätze und bucht sie (ADR 0093 Punkt 1 bis 8): Regeln, YNAB-Abgleich, Kassenbuch-
-/// Abgleich, Duplikate, Order-ID, dann Kassenbuch zuerst, Push, Verknüpfung (ADR 0021). Ein
-/// unsicheres Duplikat bekommt `EntryHeldAsPossibleDuplicate` statt des Pushs. `beforeBooking`
-/// läuft, wenn der Abruf gelungen ist und gebucht wird; liefert es `false` (Sitzung abgebrochen),
-/// bucht der Abruf nichts.
+/// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 8): Regeln, YNAB-Abgleich mit den Buchungen
+/// des Ziels, Kassenbuch-Abgleich, Duplikate, Order-ID, dann Kassenbuch zuerst, Push, Verknüpfung (ADR 0021).
+/// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
+/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `beforeBooking` läuft nach dem YNAB-Abgleich, bevor
+/// gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht der Abruf nichts.
+let bookFetched
+    (ports: ImportPorts)
+    (scheme: ImportScheme)
+    (target: ImportTarget)
+    (request: FetchRequest)
+    (beforeBooking: unit -> bool)
+    (bankTransactions: BankTransaction list)
+    : Async<Result<FetchCounts, FetchFailure> option> =
+    async {
+        let! rules = ports.Sources.LoadRules ()
+        match classifyTransactions request.Now rules bankTransactions with
+        | Error errors -> return Some (Error (RulesInvalid (String.concat "; " errors)))
+        | Ok classified ->
+            match! target.LoadYnabTransactions (request.DaysToFetch + 7) with
+            | None -> return Some (Error YnabUnavailable)
+            | Some _ when not (beforeBooking ()) -> return None
+            | Some ynabTransactions ->
+                match! target.Resolve () with
+                | Error reason -> return Some (Error (TargetUnavailable reason))
+                | Ok resolved ->
+                    let importIds = classified |> List.map (fun tx -> scheme.ImportIdOf tx.Transaction.Id)
+                    let! known = LedgerCommands.knownImports importIds
+                    let plan = planImport scheme request.Now known ynabTransactions classified
+                    let! matchEntries =
+                        LedgerCommands.entriesOfYnabTransactions (ynabTransactions |> List.map (fun y -> y.Id))
+                    let holds =
+                        plan.ToBook
+                        |> List.choose (fun tx -> holdOf ynabTransactions matchEntries tx |> Option.map (fun h -> tx.Transaction.Id, h))
+                        |> Map.ofList
+                    let toPush = plan.ToBook @ plan.ToSendAgain
+                    // Ein Umsatz nach dem Berliner Tag geht noch nicht nach YNAB und nicht ins Kassenbuch,
+                    // auch kein unsicheres Duplikat: YNAB nähme ihn nicht an, und beim Abruf an seinem Tag
+                    // läuft die Duplikatprüfung mit dem dann aktuellen YNAB-Stand. `FutureDated` zählt ihn.
+                    // Abgelehnte Übertrags-Splits gibt es hier nicht: die Regeln setzen keine Splits.
+                    let prepared =
+                        Ynab.prepareTransactions scheme.ImportIdOf scheme.MemoOf request.Today resolved.YnabAccountId Map.empty false toPush
+                    let candidates = candidatesOf scheme holds toPush prepared
+                    let! result =
+                        ports.BookImports
+                            request.Now
+                            resolved.Push
+                            ports.TriggerMirror
+                            resolved.LedgerAccountId
+                            candidates
+                    match LedgerCommands.summarizeLedgerWriteFailures result with
+                    | Some (count, message) -> return Some (Error (BookingFailed (count, message)))
+                    | None -> return Some (Ok (countsOf plan prepared result.Outcomes))
+    }
+
+/// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
+/// quellneutrale Funktion (ADR 0102 Punkt 7), bei Comdirect `comdirectFetch` über den Bank-Port.
 let fetchAndBook
     (ports: ImportPorts)
+    (source: ImportSource)
     (request: FetchRequest)
     (beforeBooking: unit -> bool)
     : Async<Result<FetchCounts, FetchFailure> option> =
     async {
-        match! ports.Sources.Bank.FetchTransactions request.AccountId request.DaysToFetch request.Today with
+        match! source.Fetch request with
         | Error error -> return Some (Error (BankFetchFailed error))
-        | Ok bankTransactions ->
-            let! rules = ports.Sources.LoadRules ()
-            match classifyTransactions request.Now rules bankTransactions with
-            | Error errors -> return Some (Error (RulesInvalid (String.concat "; " errors)))
-            | Ok classified ->
-                match! ports.Sources.LoadYnabTransactions (request.DaysToFetch + 7) with
-                | None -> return Some (Error YnabUnavailable)
-                | Some _ when not (beforeBooking ()) -> return None
-                | Some ynabTransactions ->
-                    match! ports.LoadTarget () with
-                    | Error reason -> return Some (Error (TargetUnavailable reason))
-                    | Ok target ->
-                        let importIds = classified |> List.map (fun tx -> generateImportId tx.Transaction.Id)
-                        let! known = LedgerCommands.knownComdirectImports importIds
-                        let plan = planImport request.Now known ynabTransactions classified
-                        let! matchEntries =
-                            LedgerCommands.entriesOfYnabTransactions (ynabTransactions |> List.map (fun y -> y.Id))
-                        let holds =
-                            plan.ToBook
-                            |> List.choose (fun tx -> holdOf ynabTransactions matchEntries tx |> Option.map (fun h -> tx.Transaction.Id, h))
-                            |> Map.ofList
-                        let toPush = plan.ToBook @ plan.ToSendAgain
-                        // Ein Umsatz nach dem Berliner Tag geht noch nicht nach YNAB und nicht ins Kassenbuch,
-                        // auch kein unsicheres Duplikat: YNAB nähme ihn nicht an, und beim Abruf an seinem Tag
-                        // läuft die Duplikatprüfung mit dem dann aktuellen YNAB-Stand. `FutureDated` zählt ihn.
-                        // Abgelehnte Übertrags-Splits gibt es hier nicht: die Regeln setzen keine Splits.
-                        let prepared = Ynab.prepareTransactions request.Today target.YnabAccountId Map.empty false toPush
-                        let candidates = candidatesOf holds toPush prepared
-                        let! result =
-                            ports.BookImports
-                                request.Now
-                                target.Push
-                                ports.TriggerMirror
-                                target.LedgerAccountId
-                                candidates
-                        match LedgerCommands.summarizeLedgerWriteFailures result with
-                        | Some (count, message) -> return Some (Error (BookingFailed (count, message)))
-                        | None -> return Some (Ok (countsOf plan prepared result.Outcomes))
+        | Ok bankTransactions -> return! bookFetched ports source.Scheme source.Target request beforeBooking bankTransactions
     }
+
+/// Die Comdirect-Quelle aus den Ports: Abruf über den Bank-Port, Comdirect-Schema, Comdirect-Ziel.
+let comdirectSource (ports: ImportPorts) : ImportSource =
+    { Fetch = comdirectFetch ports.Sources.Bank
+      Scheme = comdirectScheme
+      Target = ports.Target }
 
 // ============================================
 // startSync und confirmTan
@@ -371,7 +421,7 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
             }
             let beforeBooking () =
                 isCurrent ports sessionId && (ports.Sessions.SetStatus ImportingToYnab; true)
-            match! fetchAndBook ports request beforeBooking with
+            match! fetchAndBook ports (comdirectSource ports) request beforeBooking with
             | None -> return SessionGone
             | Some (Error failure) -> return FetchFailed failure
             | Some (Ok counts) ->
@@ -382,11 +432,9 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
     }
 
 /// Meldung für Sitzung und Historie und der Fehler für den Aufrufer.
-let private describeFailure (ports: ImportPorts) (failure: FetchFailure) : string * SyncError =
+let private describeFailure (failure: FetchFailure) : string * SyncError =
     match failure with
-    | BankFetchFailed error ->
-        let m = ports.DescribeBankError error
-        m, SyncError.TransactionFetchFailed m
+    | BankFetchFailed error -> error.Message, SyncError.TransactionFetchFailed error.Message
     | RulesInvalid reason -> reason, SyncError.TransactionFetchFailed reason
     | AccountIdMissing -> missingAccountIdMessage, SyncError.TransactionFetchFailed missingAccountIdMessage
     | YnabUnavailable -> ynabUnavailableMessage, SyncError.YnabImportFailed (0, ynabUnavailableMessage)
@@ -398,7 +446,7 @@ let private describeFailure (ports: ImportPorts) (failure: FetchFailure) : strin
 
 let private failFetch (ports: ImportPorts) (failure: FetchFailure) : Async<SyncError> =
     async {
-        let message, error = describeFailure ports failure
+        let message, error = describeFailure failure
         ports.Sessions.Fail message
         let! _ = recordCurrent ports
         return error
@@ -409,7 +457,7 @@ let private requireTan (ports: ImportPorts) (credentials: ComdirectSettings) (se
         ports.Sessions.SetStatus AwaitingTan
         match! ports.Sources.Bank.StartAuth (fun () -> isCurrent ports sessionId) credentials with
         | Error error ->
-            let message = ports.DescribeBankError error
+            let message = ports.Sources.Bank.DescribeError error
             ports.Sessions.Fail message
             let! _ = recordCurrent ports
             return Error (SyncError.ComdirectAuthFailed message)
@@ -537,7 +585,7 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
         | Ok () ->
             match! ports.Sources.Bank.CompleteAuth () with
             | Error error ->
-                let message = ports.DescribeBankError error
+                let message = ports.Sources.Bank.DescribeError error
                 ports.Sessions.Fail message
                 let! _ = recordCurrent ports
                 return Error (SyncError.ComdirectAuthFailed message)
@@ -597,20 +645,6 @@ type AutoFetchOutcome =
     /// Der Lauf erreichte die Bank und steht in der Historie, beendet oder gescheitert.
     | AutoFetchRan of Result<FetchCounts, string>
 
-/// Status und Code eines Bankfehlers fürs Log (Invariante Fehlertexte, ADR 0071 Punkt 3): nie der
-/// Antwortrumpf. Ein `NetworkError` trägt schon nur den gefilterten Code, `AuthenticationFailed` schon
-/// „HTTP 401“ samt Code. Rein.
-let bankErrorLogDetail (error: ComdirectError) : string =
-    match error with
-    | ComdirectError.NetworkError (status, code) when isSafeErrorCode code -> $"HTTP {status}, Code {code}"
-    | ComdirectError.NetworkError (status, _) -> $"HTTP {status}"
-    | ComdirectError.AuthenticationFailed detail -> detail
-    | ComdirectError.SessionExpired -> "HTTP 403"
-    | ComdirectError.TanChallengeExpired -> "TAN abgelaufen"
-    | ComdirectError.TanRejected -> "TAN abgelehnt"
-    | ComdirectError.InvalidCredentials -> "Zugangsdaten ungültig"
-    | ComdirectError.InvalidResponse _ -> "Antwort nicht lesbar"
-
 /// Ein Takt des automatischen Abrufs. Ist ein Lauf fällig, ruft er bei `Connected` denselben Abruf wie
 /// „Abrufen“ (`fetchAndBook`) und bucht damit direkt. Er startet nie eine Challenge und meldet sich nie per
 /// Passwort an (ADR 0071 Punkt 2): ohne `Connected` überspringt er, stirbt die Verbindung im Abruf, endet er
@@ -667,7 +701,7 @@ let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
                             }
                             let! outcome = async {
                                 try
-                                    let! result = fetchAndBook importPorts request (fun () -> true)
+                                    let! result = fetchAndBook importPorts (comdirectSource importPorts) request (fun () -> true)
                                     return Choice1Of2 result
                                 with ex ->
                                     // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
@@ -680,9 +714,9 @@ let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
                             | Choice1Of2 (Some (Error failure)) ->
                                 let detail =
                                     match failure with
-                                    | BankFetchFailed error -> Some (bankErrorLogDetail error)
+                                    | BankFetchFailed error -> Some error.LogDetail
                                     | _ -> None
-                                return! fail (fst (describeFailure importPorts failure)) detail
+                                return! fail (fst (describeFailure failure)) detail
                             // `beforeBooking` sagt immer ja, ohne Ergebnis endet der Lauf trotzdem sichtbar.
                             | Choice1Of2 None -> return! fail "Abruf ohne Ergebnis beendet" None
                             | Choice2Of2 typeName -> return! fail $"Abruf abgebrochen ({typeName})" None

@@ -650,7 +650,7 @@ let getPayees (token: string) (YnabBudgetId budgetId: YnabBudgetId) : Async<Ynab
     }
 
 /// `memoLimit`, `compressWhitespace` und `truncateSplitMemo` sind nach
-/// `Server.MemoFormatting` gezogen (ledger-jkb0f): `Ledger.Domain.recordComdirectPush`
+/// `Server.MemoFormatting` gezogen (ledger-jkb0f): `Ledger.Domain.recordImportPush`
 /// muss dieselbe Kürzung anwenden wie der tatsächlich gesendete Request, eine zweite,
 /// unabhängige Kopie hier würde genau das wieder auseinanderlaufen lassen.
 
@@ -876,7 +876,8 @@ let batchHasTransferLine (transactions: SyncTransaction list) : bool =
     transactions |> List.exists hasTransferLine
 
 /// Pure mapping of one SyncTransaction into a YNAB transaction request, given its
-/// pre-computed import id and the transfer-payee map. A split transaction whose
+/// pre-computed import id and memo (beide aus dem Schema der Quelle, `ImportScheme`)
+/// and the transfer-payee map. A split transaction whose
 /// transfer line has no resolvable payee yields `Error accountId` so the caller can
 /// mark it `RejectedByYnab` and exclude it from the request body (ADR 0006).
 /// Category-only and plain transactions never consult the map. Pure + testable.
@@ -884,6 +885,7 @@ let buildTransactionRequest
     (YnabAccountId accountId: YnabAccountId)
     (transferPayees: Map<YnabAccountId, YnabPayeeId>)
     (importId: string)
+    (memo: string)
     (tx: SyncTransaction)
     : Result<YnabTransactionRequest, YnabAccountId> =
     let baseFields = {
@@ -891,7 +893,7 @@ let buildTransactionRequest
         Date = tx.Transaction.BookingDate.ToString("yyyy-MM-dd")
         Amount = int (tx.Transaction.Amount.Amount * 1000m)  // Convert to milliunits
         PayeeName = resolvePayeeName tx.PayeeOverride tx.Transaction.Payee
-        Memo = buildMemoWithReference tx.Transaction.Memo tx.Transaction.Reference
+        Memo = memo
         Cleared = "uncleared"
         ImportId = importId  // Prevents duplicates (max 36 chars)
         CategoryId = None
@@ -935,11 +937,15 @@ type PrepareResult = {
 
 /// Vorbereiten (Teil 1, Punkt 1): filtert Skipped und zukunftsdatierte Buchungen heraus
 /// (YNAB lehnt Daten in der Zukunft ab), löst Splits samt Transfer-Zeilen gegen die
-/// übergebene Payee-Map auf und vergibt die ImportId (Force-Import: neue Guid). Pure,
+/// übergebene Payee-Map auf und vergibt ImportId und Memo nach dem Schema der Quelle
+/// (`importIdOf`, `memoOf`; Comdirect: `BB:` plus Reference und Memo mit `, Ref:`;
+/// Force-Import: neue Guid). Pure,
 /// die Payee-Map kommt vom Aufrufer (`resolveTransferPayees`, ein HTTP-Call, deshalb
 /// nicht Teil dieser Funktion). `today` ist injiziert, damit "zukunftsdatiert" ohne
 /// Systemzeit testbar ist.
 let prepareTransactions
+    (importIdOf: TransactionId -> string)
+    (memoOf: BankTransaction -> string)
     (today: DateTime)
     (accountId: YnabAccountId)
     (transferPayees: Map<YnabAccountId, YnabPayeeId>)
@@ -954,18 +960,17 @@ let prepareTransactions
     let toSend, rejected =
         (([], []), dueTransactions)
         ||> List.fold (fun (sends, rejects) tx ->
-            // Generate import_id:
-            // - Normal: Based on transaction ID (prevents accidental duplicates)
-            // - Force: New UUID (allows re-import after deletion in YNAB)
-            // Uses Domain.ImportIdPrefix to ensure consistency with DuplicateDetection
+            // import_id:
+            // - Normal: nach dem Schema der Quelle aus der TransactionId (verhindert Doppelte)
+            // - Force: neue Guid (erlaubt einen erneuten Import nach dem Löschen in YNAB)
             let importId =
                 if forceNewImportId then
                     let newGuid = Guid.NewGuid().ToString("N")
                     $"{Shared.Domain.ImportIdPrefix}:{newGuid}"
                 else
-                    Shared.Domain.generateImportId tx.Transaction.Id
+                    importIdOf tx.Transaction.Id
 
-            match buildTransactionRequest accountId transferPayees importId tx with
+            match buildTransactionRequest accountId transferPayees importId (memoOf tx.Transaction) tx with
             | Ok request ->
                 sends @ [ { TransactionId = tx.Transaction.Id; ImportId = importId; Request = request } ], rejects
             | Error _unresolvableAccount ->

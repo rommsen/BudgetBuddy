@@ -968,22 +968,34 @@ let replay (events: LedgerEvent list) : Entry option =
     events |> List.fold (fun state ev -> Some (apply state ev)) None
 
 // ============================================
-// Import-Push: Kassenbuch-Ereignisse aus einer Comdirect-Buchung und ihrer
-// Review-Spur bauen (ADR 0021, ledger-qvt84)
+// Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
+// Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
 // ============================================
 
-/// Was `recordComdirectPush` braucht, um die Ereignisfolge einer Comdirect-Buchung zu
-/// bauen: die Rohdaten der Bank-Buchung (Kassenbuch-Konto, ImportId, Comdirect-
-/// Reference, Datum, Betrag, Payee/Memo wie tatsächlich im YNAB-Request, plus der rohe
+/// Woher eine importierte Buchung kommt. Die Herkunft bestimmt das Entstehungs-Ereignis und den
+/// Actor (`importActorOf`). Heute nur Comdirect mit ihrer Reference; die ING kommt mit ledger-jebte.
+type ImportOrigin =
+    | FromComdirect of reference: string
+
+/// Der Actor, den der Import-Push für eine Buchung dieser Herkunft an Entstehung, Wartemarke, Verknüpfung und
+/// Push-Fehlschlag schreibt. Die Ereignisse der Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`,
+/// `OrderIdMatch`).
+let importActorOf (origin: ImportOrigin) : Actor =
+    match origin with
+    | FromComdirect _ -> ComdirectImport
+
+/// Was `recordImportPush` braucht, um die Ereignisfolge einer Bank-Buchung zu
+/// bauen: die Rohdaten der Bank-Buchung (Kassenbuch-Konto, ImportId, Herkunft
+/// samt Comdirect-Reference, Datum, Betrag, Payee/Memo wie tatsächlich im YNAB-Request, plus der rohe
 /// Bank-Payee als eigenes Feld, `RawPayee`, ledger-jkb0f) plus die Review-Spur
 /// (`Shared.Domain.ReviewStep list`, categorization-gdrx8), älteste zuerst. `PushedAt`
 /// ist der Zeitpunkt der Entstehung (`EntryImportedFromComdirect`); jeder Review-Schritt
 /// behält seinen eigenen, ursprünglichen Zeitpunkt (`ReviewStep.At`), nicht `PushedAt`.
-type ComdirectPushInput = {
+type ImportPushInput = {
     EntryId: EntryId
     AccountId: LedgerAccountId
     ImportId: string
-    ComdirectReference: string
+    Origin: ImportOrigin
     Date: DateTime
     Amount: Money
     /// Der Payee, wie er tatsächlich im YNAB-Request steht (`PreparedTransaction.Request.PayeeName`,
@@ -1007,9 +1019,9 @@ type ComdirectPushInput = {
     LenaFlagColor: string option
 }
 
-/// Baut aus einer Comdirect-Buchung und ihrer Review-Spur die geordnete Ereignisfolge,
-/// mit der sie im Kassenbuch entsteht (Task-Notes, Schritt 6): `EntryImportedFromComdirect`
-/// (Actor `ComdirectImport`, immer `Uncleared`: der Push selbst sendet nie einen
+/// Baut aus einer Bank-Buchung und ihrer Review-Spur die geordnete Ereignisfolge,
+/// mit der sie im Kassenbuch entsteht (Task-Notes, Schritt 6): für `FromComdirect`
+/// `EntryImportedFromComdirect` (Actor `importActorOf`, also `ComdirectImport`, immer `Uncleared`: der Push selbst sendet nie einen
 /// anderen Cleared-Status), danach je Review-Schritt ein Kategorisierungs-Ereignis mit
 /// dem ursprünglichen Zeitpunkt aus `ReviewStep.At`:
 ///   - `ByRule` -> `EntryCategorizedByRule` (Actor `Rule`), RuleName kommt direkt aus
@@ -1031,7 +1043,7 @@ type ComdirectPushInput = {
 /// (`Server.MemoFormatting.truncateSplitMemo`), die `YnabClient` beim Senden
 /// tatsächlich anwendet, sonst zeigt das Ereignis ein ungekürztes Memo, das YNAB nie
 /// bekommen hat. Kategorie-Namen kommen zuerst vom injizierten `resolveCategoryName`
-/// (Muster wie der injizierte `push`-Parameter in `pushComdirectImports`), erst wenn
+/// (Muster wie der injizierte `push`-Parameter in `pushBankImports`), erst wenn
 /// der keinen Namen kennt, fällt `categoryRefOf` auf `step.CategoryName` zurück; so
 /// bekommt eine Buchung auch dann eine vollständige `CategoryRef`, wenn der
 /// Review-Schritt selbst keinen (mehr aktuellen) Namen trägt.
@@ -1039,19 +1051,20 @@ type ComdirectPushInput = {
 /// vom Aufrufer schon geladene Map. Ob eine ImportId schon verknüpft ist (kein
 /// zweites Entstehen) und das eigentliche Schreiben ist Sache des Aufrufers
 /// (`Ledger.CommandHandlers`, ADR 0021 Punkt 3).
-let recordComdirectPush
+let recordImportPush
     (resolveCategoryName: YnabCategoryId -> string option)
-    (input: ComdirectPushInput)
+    (input: ImportPushInput)
     : LedgerEvent list =
+    let (FromComdirect reference) = input.Origin
     let creation = {
         EntryId = input.EntryId
         OccurredAt = input.PushedAt
-        Actor = ComdirectImport
+        Actor = importActorOf input.Origin
         Body =
             EntryImportedFromComdirect {
                 AccountId = input.AccountId
                 ImportId = input.ImportId
-                ComdirectReference = input.ComdirectReference
+                ComdirectReference = reference
                 Date = input.Date
                 Amount = input.Amount
                 Payee = input.Payee

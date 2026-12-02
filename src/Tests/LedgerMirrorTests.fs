@@ -1306,7 +1306,7 @@ let mirrorRunTests =
                 "genau eine Buchung auf dem Bar-Konto"
 
         testCase "per Import-Push angelegte Buchung wird vom nächsten Spiegel-Lauf über die YNAB-Id gefunden, keine zweite Buchung" <| fun () ->
-            // ADR 0021/ledger-qvt84: pushComdirectImports verknüpft die Buchung schon
+            // ADR 0021/ledger-qvt84: pushBankImports verknüpft die Buchung schon
             // über die Push-Antwort. Der nächste Spiegel-Lauf muss sie über die
             // YNAB-Id treffen (ADR 0015, Match-Reihenfolge) und darf keine zweite
             // Buchung für denselben Comdirect-Import anlegen.
@@ -1351,9 +1351,9 @@ let mirrorRunTests =
             // Wie `Server.Api.importToYnab` (Verifier-Fund, Iteration 3): Payee/Memo der
             // Kassenbuch-Entstehung kommen aus dem gesendeten Request, nicht aus den
             // rohen Bank-Feldern.
-            let candidate : ComdirectImportCandidate = {
+            let candidate : ImportCandidate = {
                 Prepared = { TransactionId = TransactionId txId; ImportId = importId; Request = request }
-                ComdirectReference = reference
+                Origin = FromComdirect reference
                 Date = date
                 Amount = amount
                 Payee = Some request.PayeeName
@@ -1376,12 +1376,12 @@ let mirrorRunTests =
 
             let entryId =
                 match
-                    pushComdirectImports (Run.at 3) push (fun () -> ()) ledgerAccountId [ candidate ]
+                    pushBankImports (Run.at 3) push (fun () -> ()) ledgerAccountId [ candidate ]
                     |> Async.RunSynchronously
                     |> fun r -> Map.tryFind (TransactionId txId) r.Outcomes
                 with
                 | Some (Linked (entryId, _)) -> entryId
-                | other -> failtest $"pushComdirectImports sollte Linked liefern, war {other}"
+                | other -> failtest $"pushBankImports sollte Linked liefern, war {other}"
 
             // Die Beobachtung des Spiegel-Laufs ist das, was YNAB tatsächlich hat: die
             // gesendeten Request-Werte, nicht von Hand nachgebaute rohe Bank-Werte

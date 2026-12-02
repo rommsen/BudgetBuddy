@@ -145,7 +145,7 @@ type private Probe(initial: BankConnectionState) =
     member val PushAnswer : (Server.YnabClient.PreparedTransaction list -> YnabResult<Server.YnabClient.TransactionCreateResult>) option = None with get, set
     /// Das Kassenbuch-Konto des Import-Kontos, je Probe eigenes.
     member val LedgerAccount = Ledger.Events.newLedgerAccountId () with get
-    member val Book = Ledger.CommandHandlers.pushComdirectImports with get, set
+    member val Book = Ledger.CommandHandlers.pushBankImports with get, set
     member val LoginAnswer : ComdirectResult<AuthSession> = Ok (authSession validTokens (Some challenge)) with get, set
     member val RefreshAnswer : Result<Tokens, RefreshFailure> = Ok validTokens with get, set
     member val ConfirmAnswer : ComdirectResult<Tokens> = Ok validTokens with get, set
@@ -195,12 +195,13 @@ type private Probe(initial: BankConnectionState) =
         this.Connection <- connection
         { Gate = new SemaphoreSlim(1, 1)
           Sources =
-            { Bank = comdirectBankPort connection (fun () -> now)
-              LoadRules = fun () -> async.Return this.Rules
-              LoadYnabTransactions = fun _ -> async.Return this.YnabAnswer }
+            { Bank = { comdirectBankPort connection (fun () -> now) with DescribeError = fun error -> $"Bankfehler: %A{error}" }
+              LoadRules = fun () -> async.Return this.Rules }
           Sessions = this.Sessions.Build()
           LoadSettings = fun () -> async.Return this.Settings
-          LoadTarget = fun () -> async {
+          Target =
+            { LoadYnabTransactions = fun _ -> async.Return this.YnabAnswer
+              Resolve = fun () -> async {
               Ledger.Persistence.initializeLedgerSchema ()
               return
                   Ok {
@@ -219,10 +220,9 @@ type private Probe(initial: BankConnectionState) =
                                               |> List.map (fun p ->
                                                   ({ TransactionId = p.TransactionId
                                                      ImportId = p.ImportId
-                                                     YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } }
+                                                     YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
           TriggerMirror = ignore
           BookImports = fun now push trigger account candidates -> this.Book now push trigger account candidates
-          DescribeBankError = fun error -> $"Bankfehler: %A{error}"
           LastStart = ref None
           Clock = fun () -> now.UtcDateTime
           Today = fun () -> today }
@@ -280,7 +280,7 @@ let private startedSessionId (probe: Probe) = (Seq.exactlyOne probe.Sessions.Sta
 
 [<Tests>]
 let startSyncTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -574,7 +574,7 @@ let startSyncTests =
 
 [<Tests>]
 let confirmTanTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -666,7 +666,7 @@ let private storedProbe () =
 /// den Wert.
 [<Tests>]
 let startSyncAfterRestartTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -776,7 +776,7 @@ let startSyncAfterRestartTests =
 /// gestorbene Verbindung lesen.
 [<Tests>]
 let retryLaterSyncTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -831,7 +831,7 @@ let retryLaterSyncTests =
 /// Die Sync-Wege aus banking-import-cyg94 behandeln den Wert wie `startChallengeWith`.
 [<Tests>]
 let storedValueOnSyncPathsTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -896,7 +896,7 @@ let private disconnectBank (ports: ImportPorts) (probe: Probe) : SyncResult<unit
 
 [<Tests>]
 let disconnectBankTests =
-    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushComdirectImports` ins echte Kassenbuch. Bis
+    // Geteilt: die In-Memory-DB. Der Abruf bucht über `pushBankImports` ins echte Kassenbuch. Bis
     // infrastructure-q8f3n lief diese Liste parallel zur Gruppe, und die Replay-Tests (Log gegen Zustand über alle
     // Buchungen) sahen zwischen ihren beiden Lesezugriffen neue Buchungen dieser Liste.
     testSequencedGroup TestGroups.InMemoryDb
@@ -1167,7 +1167,7 @@ let bookingTests =
         testCase "scheitert eine Kassenbuch-Invariante beim Schreiben, endet die Sitzung gescheitert statt im Buchen" <| fun () ->
             let probe = Probe(connected)
             probe.Book <- fun now push trigger account candidates -> async {
-                let! real = Ledger.CommandHandlers.pushComdirectImports now push trigger account candidates
+                let! real = Ledger.CommandHandlers.pushBankImports now push trigger account candidates
                 return
                     { real with
                         Outcomes = real.Outcomes |> Map.map (fun _ _ -> Ledger.CommandHandlers.LedgerWriteFailed "Kategorie und Splits schließen sich aus") } }
@@ -1259,7 +1259,7 @@ let holdTests =
                     Date = DateTime(2026, 10, 31)
                     Payee = Some "Transfer : Tagesgeld"
                     TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
-            let status = Server.DuplicateDetection.detectDuplicate Server.DuplicateDetection.defaultConfig [ transfer ] tx
+            let status = Server.DuplicateDetection.detectDuplicate Server.DuplicateDetection.defaultConfig generateImportId [ transfer ] tx
             let syncTx =
                 { (Server.RulesEngine.classifyTransactions now.UtcDateTime [] [ tx ] |> Result.defaultValue [] |> List.exactlyOne) with
                     DuplicateStatus = status }
@@ -1355,6 +1355,90 @@ let repeatedFetchTests =
             Expect.equal sent.ImportId (Booking.importIdOf reference) "dieselbe import_id"
             Expect.equal sent.Request.CategoryId (Some (bbCategory.ToString())) "BBs Kategorie, nicht die der Regel"
             Expect.equal (Booking.typesOf failed |> List.last) "EntryLinkedToYnab" "verknüpft"
+    ]
+
+// ============================================
+// Quellneutraler Abruf (banking-import-qtta4, ADR 0102 Punkt 7)
+// ============================================
+
+/// Ein Schema, das keine Comdirect-Form hat: `X:` plus TransactionId, Memo mit `M:`.
+let private fakeScheme : ImportScheme =
+    { ImportIdOf = fun (TransactionId id) -> $"X:{id}"
+      MemoOf = fun tx -> $"M:{tx.Memo}"
+      OriginOf = fun tx -> Ledger.Domain.FromComdirect tx.Reference }
+
+let private classified (transactions: BankTransaction list) : SyncTransaction list =
+    match Server.RulesEngine.classifyTransactions now.UtcDateTime [] transactions with
+    | Ok txs -> txs
+    | Error errors -> failtestf "Klassifizieren gescheitert: %A" errors
+
+[<Tests>]
+let sourceNeutralTests =
+    let testCase name body =
+        testCase name (fun () ->
+            Ledger.Persistence.initializeLedgerSchema ()
+            body ())
+    // Geteilt: die In-Memory-DB (das Buchen in ein Ziel schreibt ins Kassenbuch). Die DB-Listen laufen nacheinander
+    // in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Abruf mit Buchen quellneutral: Schema, Ziel und Comdirect-Adapter" [
+
+        // Kriterium 2: der Kassenbuch-Abgleich fragt mit der `import_id` des Schemas, nicht mit `generateImportId`.
+        for decision in [ Ledger.Domain.SkipKnownImport; Ledger.Domain.AlreadyLinkedImport; Ledger.Domain.SendImportAgain ] do
+            testCase $"eine im Kassenbuch bekannte X:-Buchung wird nach ihrer Entscheidung eingeordnet und nicht neu gebucht (%A{decision})" <| fun () ->
+                let reference = uniqueRef "schema"
+                let txs = classified [ bankTransaction reference "Markt" "Karte" ]
+                let known = Map.ofList [ $"X:{reference}", decision ]
+                let plan = planImport fakeScheme now.UtcDateTime known [] txs
+                Expect.isEmpty plan.ToBook "nicht neu gebucht"
+                Expect.equal
+                    (plan.ToSendAgain |> List.map (fun tx -> tx.Transaction.Id))
+                    (if decision = Ledger.Domain.SendImportAgain then [ TransactionId reference ] else [])
+                    "erneut gesendet nur bei SendImportAgain"
+                // Gegenprobe: mit `generateImportId` (Comdirect-Schema) kennt das Kassenbuch die Buchung nicht.
+                let comdirectPlan = planImport comdirectScheme now.UtcDateTime known [] txs
+                Expect.equal (comdirectPlan.ToBook |> List.map (fun tx -> tx.Transaction.Id)) [ TransactionId reference ] "mit BB: neu"
+
+        // Kriterium 2: auch die Duplikaterkennung gegen YNAB nimmt die `import_id` des Schemas.
+        testCase "eine YNAB-Buchung mit der X:-import_id ist ein sicheres Duplikat, mit BB: nicht" <| fun () ->
+            let reference = uniqueRef "schema-ynab"
+            let txs = classified [ bankTransaction reference "Markt" "Karte" ]
+            let inYnab = { ynabTransaction "anderes Memo" -99m None with ImportId = Some $"X:{reference}" }
+            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            Expect.equal plan.SafeDuplicatesSkipped 1 "übersprungen"
+            Expect.isEmpty plan.ToBook "nicht gebucht"
+            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            Expect.equal comdirectPlan.SafeDuplicatesSkipped 0 "mit BB: kein Duplikat"
+
+        // Kriterium 4: die ING hat zwei Zielkonten, jedes Ziel trägt seine YNAB-Buchungen.
+        testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur die YNAB-Buchungen von Ziel B" <| fun () ->
+            let probe = Probe(connected)
+            let ports = probe.Build()
+            let reference = uniqueRef "ziel-b"
+            let mutable readsA, readsB = 0, 0
+            let inB = { ynabTransaction "Karte" -12.34m None with ImportId = Some (generateImportId (TransactionId reference)) }
+            let targetA = { ports.Target with LoadYnabTransactions = fun _ -> async { readsA <- readsA + 1; return Some [] } }
+            let targetB = { ports.Target with LoadYnabTransactions = fun _ -> async { readsB <- readsB + 1; return Some [ inB ] } }
+            let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
+            let result = bookFetched ports comdirectScheme targetB request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
+            Expect.equal result (Some (Ok { emptyFetchCounts with SafeDuplicatesSkipped = 1 })) "der Treffer aus Ziel B macht sie zum sicheren Duplikat"
+            Expect.equal (readsA, readsB) (0, 1) "nur Ziel B gelesen"
+            Expect.isTrue (targetA.LoadYnabTransactions 1 |> run |> Option.isSome) "Ziel A wäre lesbar gewesen"
+
+        // Kriterium 5: Meldung und Log-Detail baut der Comdirect-Adapter, wie vorher Api und BankImport.
+        testCase "der Comdirect-Adapter beschreibt einen Bankfehler mit Meldung und Log-Detail aus Status und Code" <| fun () ->
+            let probe = Probe(connected)
+            probe.Build() |> ignore
+            probe.FetchAnswer <- Error (ComdirectError.NetworkError (503, "service_unavailable"))
+            let bank = comdirectBankPort probe.Connection (fun () -> now)
+            let request = { AccountId = "konto"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
+            match comdirectFetch bank request |> run with
+            | Error error ->
+                Expect.equal
+                    error
+                    { Message = "Network error (HTTP 503): service_unavailable"; LogDetail = "HTTP 503, Code service_unavailable" }
+                    "Meldung und Log-Detail wie vor der Naht"
+            | Ok _ -> failtest "Fehler erwartet"
     ]
 
 // ============================================
