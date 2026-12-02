@@ -224,7 +224,9 @@ type Msg =
     | SetIngAccountYnab of iban: string * ynabAccountId: string
     | SetIngAccountStartDate of iban: string * DateTime option
     | SaveIngAccounts
-    | IngAccountsSaved of IngImportAccountChoice list * Result<unit, SettingsError>
+    /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
+    /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
+    | IngAccountsSaved of IngAccountDraft list * IngImportAccountChoice list * Result<unit, SettingsError>
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =

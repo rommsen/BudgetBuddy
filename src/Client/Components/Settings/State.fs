@@ -298,16 +298,18 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
     | SaveIngAccounts when model.IngCall.IsSome || model.IngPick.IsNone -> model, Cmd.none
     | SaveIngAccounts ->
-        let choices = ingChoicesOf (model.IngPick |> Option.defaultValue [])
+        let drafts = model.IngPick |> Option.defaultValue []
+        let choices = ingChoicesOf drafts
         { model with IngCall = Some IngSavingAccounts },
         Cmd.OfAsync.either
             (fun c -> Api.settings.saveIngImportAccounts c)
             choices
-            (fun result -> IngAccountsSaved (choices, result))
-            (fun ex -> IngAccountsSaved (choices, Error (SettingsError.DatabaseError ("save", ex.Message))))
+            (fun result -> IngAccountsSaved (drafts, choices, result))
+            (fun ex -> IngAccountsSaved (drafts, choices, Error (SettingsError.DatabaseError ("save", ex.Message))))
 
-    | IngAccountsSaved (sent, Ok ()) ->
-        let accounts = ingImportAccountsOf (model.IngPick |> Option.defaultValue []) sent
+    // Die Konten aus der Nachricht, nicht aus `IngPick`: die Liste kann inzwischen zu sein.
+    | IngAccountsSaved (drafts, sent, Ok ()) ->
+        let accounts = ingImportAccountsOf drafts sent
         { model with
             IngCall = None
             IngPick = None
@@ -316,7 +318,7 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         |> withIngView (fun ing -> { ing with Accounts = accounts }),
         Cmd.none
 
-    | IngAccountsSaved (sent, Error error) ->
+    | IngAccountsSaved (_, sent, Error error) ->
         { model with IngCall = None; IngFaults = ingAccountFaults sent error }, Cmd.none
 
     | _ -> model, Cmd.none
