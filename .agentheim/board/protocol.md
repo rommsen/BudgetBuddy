@@ -5,6 +5,38 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 22:38 -- Modeling / Promoted: infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Promoted: ledger-t4rk8 - "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Promoted: banking-import-q7vd2 - "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-02 22:38 -- Modeling / Promoted: banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-02 22:38 -- Modeling / Refined: infrastructure-rm6zb - Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/S
 
 **Type:** Modeling / Refine
