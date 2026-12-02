@@ -333,7 +333,7 @@ let private lineB = { lineA with CategoryId = drugstoreId; CategoryName = "Droge
 let private preview : TargetPreview =
     { Month = current; Lines = [ lineA; lineB ]; Skipped = []; Total = eur 980m; ToBeBudgeted = eur 1650m; ToBeBudgetedAfter = eur 670m; CommandId = None }
 
-let private ready = { page with Targets = PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.empty } }
+let private ready = { page with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
 
 /// Eine Nachricht im Ablauf der Vorschau.
 type private PreviewWay =
@@ -349,7 +349,7 @@ let rec private permutations (items: 'a list) : 'a list list =
 let private previewTests =
     testList "Vorschau mit abwählbaren Zeilen" [
         test "Summe und Zu verteilen danach folgen der Auswahl, ohne Auswahl ist Anwenden gesperrt" {
-            let shown = { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = Set.ofList [ foodId ] }
+            let shown = { Components.Budget.Targets.previewShownOf preview with Excluded = Set.ofList [ foodId ] }
             let selected = selectedPreview shown
             Expect.equal (selected.Total, selected.ToBeBudgetedAfter) (eur 80m, eur 1570m) "nur Drogerie"
             Expect.isTrue (canApplyTargets shown) "eine Zeile gewählt"
@@ -371,7 +371,7 @@ let private previewTests =
             Expect.equal (resent |> Option.map (fun p -> p.Lines |> List.map (fun l -> l.CategoryId))) (Some [ drugstoreId ]) "das zweite Anwenden schickt nur Drogerie"
             let withoutFood = { preview with Lines = [ lineB ]; Total = eur 80m; ToBeBudgetedAfter = eur 1570m }
             let gone = applying |> step (TargetsApplied (Ok (PreviewChanged withoutFood)))
-            Expect.equal gone.Targets (PreviewReady { Components.Budget.Targets.previewShownOf withoutFood with Changed = true; Excluded = Set.empty }) "eine verschwundene Zeile fällt aus der Abwahl"
+            Expect.equal gone.Targets (PreviewReady { Components.Budget.Targets.previewShownOf withoutFood with Changed = true }) "eine verschwundene Zeile fällt aus der Abwahl"
         }
         // Doktrin Punkt 20: alle Reihenfolgen von Abwählen, Anwenden und Monatswechsel nach dem Öffnen.
         test "Anwenden schickt genau die Zeilen, die beim Anwenden gewählt sind, in jeder Reihenfolge" {
@@ -414,7 +414,7 @@ let private previewTests =
                     | other -> failtest $"%A{way}: Anwenden erwartet, bekam %A{other}"
                     Expect.equal sentCmds 1 $"%A{way}: genau ein Aufruf"
                 | None ->
-                    Expect.equal final.Targets (PreviewReady { Components.Budget.Targets.previewShownOf preview with Changed = false; Excluded = excluded }) $"%A{way}: nichts gesendet"
+                    Expect.equal final.Targets (PreviewReady { Components.Budget.Targets.previewShownOf preview with Excluded = excluded }) $"%A{way}: nichts gesendet"
                     Expect.equal sentCmds 0 $"%A{way}: kein Aufruf"
         }
     ]

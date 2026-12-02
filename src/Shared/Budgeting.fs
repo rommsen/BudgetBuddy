@@ -791,25 +791,26 @@ let private monthNames =
     [| "Januar"; "Februar"; "März"; "April"; "Mai"; "Juni"
        "Juli"; "August"; "September"; "Oktober"; "November"; "Dezember" |]
 
+/// Der Name des Monats aus "2026-10-01" ("Oktober"), `None` bei einem unlesbaren Wert.
+let private monthNameOf (month: string) : string option =
+    match month.Split '-' with
+    | [| _; mm; _ |] ->
+        match System.Int32.TryParse mm with
+        | true, m when m >= 1 && m <= 12 -> Some monthNames.[m - 1]
+        | _ -> None
+    | _ -> None
+
 /// "2026-10-01" als "Oktober 2026". Ein unlesbarer Wert bleibt, wie er ist. Liegt in Shared, weil auch
 /// `fitsNoteText` den Monat ausschreibt (budgeting-k7r2w).
 let monthLabel (month: string) : string =
-    match month.Split '-' with
-    | [| year; mm; _ |] ->
-        match System.Int32.TryParse mm with
-        | true, m when m >= 1 && m <= 12 -> $"{monthNames.[m - 1]} {year}"
-        | _ -> month
-    | _ -> month
+    match monthNameOf month with
+    | Some name -> $"{name} {month.Split('-').[0]}"
+    | None -> month
 
 /// "2026-12-01" als "Dezember", ohne Jahr: der Monat in „<Name> für Dezember pausieren“ (budgeting-z3we7). Ein
 /// unlesbarer Wert bleibt, wie er ist.
 let monthNameLabel (month: string) : string =
-    match month.Split '-' with
-    | [| _; mm; _ |] ->
-        match System.Int32.TryParse mm with
-        | true, m when m >= 1 && m <= 12 -> monthNames.[m - 1]
-        | _ -> month
-    | _ -> month
+    monthNameOf month |> Option.defaultValue month
 
 let private shortMonthNames =
     [| "Jan"; "Feb"; "Mär"; "Apr"; "Mai"; "Jun"; "Jul"; "Aug"; "Sep"; "Okt"; "Nov"; "Dez" |]
