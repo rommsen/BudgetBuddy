@@ -1,0 +1,163 @@
+"""HTTP-Rahmen des FinTS-Sidecars (ADR 0102 Punkt 2).
+
+Standardbibliothek statt Web-Framework. `ThreadingHTTPServer`, damit `/health` antwortet, während ein langer Abruf
+läuft; die Bankaufrufe selbst laufen hinter einer Sperre nacheinander.
+
+`build_server` bekommt eine Fabrik `bank_factory(url=..., blz=..., product_id=...)`, die eine Bank mit `accounts` und
+`statements` liefert. Die Produktion setzt `bank.make_ing_bank` ein, Tests eine Fake-Bank. URL und BLZ kommen immer aus
+den Konstanten in `bank.py`, nie aus der Anfrage.
+"""
+
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+import contract
+import logsetup
+from bank import ING_BLZ, ING_URL, BankDialogFailed, BankUnreachable, make_ing_bank
+
+MAX_BODY_BYTES = 16 * 1024
+DEFAULT_PORT = 8080
+
+PATH_HEALTH = "/health"
+PATH_ACCOUNTS = "/v1/accounts"
+PATH_STATEMENTS = "/v1/statements"
+KNOWN_PATHS = (PATH_HEALTH, PATH_ACCOUNTS, PATH_STATEMENTS)
+
+
+def read_product_id(environ) -> str | None:
+    value = (environ.get("FINTS_PRODUCT_ID") or "").strip()
+    return value or None
+
+
+def build_server(product_id: str | None, bank_factory, host: str = "0.0.0.0", port: int = DEFAULT_PORT):
+    """Baut den Server. Das Bankziel ist fest (`ING_URL`, `ING_BLZ`), es gibt keinen Parameter dafür."""
+    bank_lock = threading.Lock()
+
+    def call_bank(operation):
+        with bank_lock:
+            bank = bank_factory(url=ING_URL, blz=ING_BLZ, product_id=product_id)
+            return operation(bank)
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "fints-sidecar"
+        sys_version = ""
+
+        # Die Standardausgaben von http.server schreiben die Anfragezeile nach stderr; das Log läuft über logsetup.
+        def log_message(self, format, *args):  # noqa: A002 - Signatur der Standardbibliothek
+            pass
+
+        def log_error(self, format, *args):  # noqa: A002
+            pass
+
+        def _send(self, status: int, body: dict) -> None:
+            payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def _log_path(self) -> str:
+            path = urlsplit(self.path).path
+            return path if path in KNOWN_PATHS else "unknown"
+
+        def _finish(self, started: float, status: int, body: dict, codes=(), counts=None) -> None:
+            self._send(status, body)
+            logsetup.log_request(self._log_path(), status, int((time.monotonic() - started) * 1000), codes, counts)
+
+        def do_GET(self):  # noqa: N802
+            started = time.monotonic()
+            if urlsplit(self.path).path == PATH_HEALTH:
+                status, body = contract.health_response(product_id is not None)
+                self._finish(started, status, body)
+            else:
+                self._finish(started, 404, contract.not_found_response())
+
+        def do_POST(self):  # noqa: N802
+            started = time.monotonic()
+            path = urlsplit(self.path).path
+            try:
+                if path == PATH_ACCOUNTS:
+                    self._handle(started, contract.parse_accounts_request, self._accounts)
+                elif path == PATH_STATEMENTS:
+                    self._handle(started, contract.parse_statements_request, self._statements)
+                else:
+                    self._finish(started, 404, contract.not_found_response())
+            except Exception as error:  # noqa: BLE001 - nie Ausnahmetext nach außen
+                logsetup.log_failure(self._log_path(), error)
+                self._finish(started, 500, contract.internal_error_response())
+
+        def _read_body(self):
+            try:
+                length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                return contract.Invalid(["body-not-json"])
+            if length > MAX_BODY_BYTES:
+                return contract.Invalid(["body-too-large"])
+            raw = self.rfile.read(length) if length > 0 else b""
+            try:
+                return json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return contract.Invalid(["body-not-json"])
+
+        def _handle(self, started, parse, run):
+            body = self._read_body()
+            request = body if isinstance(body, contract.Invalid) else parse(body)
+            if isinstance(request, contract.Invalid):
+                response = contract.invalid_request_response(request)
+                self._finish(started, 400, response, counts={"problems": len(request.problems)})
+                return
+            if product_id is None:
+                self._finish(started, 503, contract.product_id_missing_response())
+                return
+            try:
+                status, response, codes, counts = run(request)
+            except BankUnreachable:
+                self._finish(started, 502, contract.bank_unreachable_response())
+                return
+            except BankDialogFailed as failure:
+                self._finish(started, 502, contract.bank_dialog_failed_response(failure.codes), codes=failure.codes)
+                return
+            self._finish(started, status, response, codes=codes, counts=counts)
+
+        def _accounts(self, request: contract.AccountsRequest):
+            result = call_bank(lambda bank: bank.accounts(request.user_id, request.pin))
+            return 200, contract.accounts_response(result), contract.feedback_codes(result), {
+                "accounts": len(result.accounts)
+            }
+
+        def _statements(self, request: contract.StatementsRequest):
+            result = call_bank(
+                lambda bank: bank.statements(
+                    request.user_id, request.pin, request.iban, request.date_from, request.date_to
+                )
+            )
+            return 200, contract.statements_response(result), contract.feedback_codes(result), {
+                "documents": len(result.documents)
+            }
+
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request, client_address):
+            # Standard schreibt den Traceback samt Ausnahmetext nach stderr.
+            pass
+
+    return Server((host, port), Handler)
+
+
+def main() -> None:
+    logsetup.configure()
+    product_id = read_product_id(os.environ)
+    if product_id is None:
+        logsetup.log_product_id_missing()
+    server = build_server(product_id, make_ing_bank)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

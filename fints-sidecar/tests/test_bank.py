@@ -1,0 +1,232 @@
+"""Adapter auf python-fints ohne Netz: Stub-Client statt echter Verbindung."""
+
+import datetime
+import unittest
+from types import SimpleNamespace
+
+from fints.exceptions import FinTSClientPINError, FinTSConnectionError
+from fints.models import SEPAAccount
+from fints.segments.dialog import HIRMG2, HIRMS2
+
+import bank
+from bank import BankDialogFailed, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
+from contract import Feedback
+from tests.helpers import SECOND_IBAN, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, camt_document
+
+
+def response(code, text):
+    return SimpleNamespace(code=code, text=text, parameters=None)
+
+
+class FakeMessage:
+    """Bankantwort mit Rückmeldungen auf Nachrichten- (HIRMG) und Segmentebene (HIRMS)."""
+
+    def __init__(self, hirmg=(), hirms=()):
+        self._segments = {HIRMG2: [SimpleNamespace(responses=list(hirmg))] if hirmg else [],
+                          HIRMS2: [SimpleNamespace(responses=list(hirms))] if hirms else []}
+
+    def find_segments(self, segment_type, *args, **kwargs):
+        return self._segments.get(segment_type, [])
+
+    def find_segment_first(self, *args, **kwargs):
+        return None
+
+
+INIT_OK = FakeMessage(hirmg=[response("0010", "Nachricht entgegengenommen.")],
+                      hirms=[response("0020", "Dialoginitialisierung erfolgreich.")])
+INIT_REJECTED = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen.")],
+                            hirms=[response("9942", "Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung.")])
+CAZ_PARTIAL = FakeMessage(hirms=[response("3010", "Teilweise."), response("3997", "Teilweise ausgeführt.")])
+
+
+class FakeUpd:
+    def __init__(self, segments):
+        self._segments = segments
+
+    def find_segments(self, name):
+        return self._segments if name == "HIUPD" else []
+
+
+def upd_segment(iban, number, product, transactions):
+    return SimpleNamespace(
+        iban=iban,
+        account_information=SimpleNamespace(account_number=number),
+        account_product_name=product,
+        allowed_transactions=[SimpleNamespace(transaction=t) for t in transactions],
+    )
+
+
+class FakeBpd:
+    def __init__(self, formats):
+        self._formats = formats
+
+    def find_segment_first(self, name):
+        if name == "HICAZS" and self._formats is not None:
+            return SimpleNamespace(parameter=SimpleNamespace(supported_camt_formats=self._formats))
+        return None
+
+
+class StubClient:
+    """Verhält sich nach außen wie RecordingPinTanClient. Merkt sich die Konstruktorargumente."""
+
+    instances = []
+    scenario = {}
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.recorder = kwargs["recorder"]
+        self.upd = FakeUpd(self.scenario.get("upd", []))
+        self.bpd = FakeBpd(self.scenario.get("formats", ["urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"]))
+        self.transactions_calls = []
+        StubClient.instances.append(self)
+
+    def __enter__(self):
+        error = self.scenario.get("enter_error")
+        self.recorder.record(self.scenario.get("init", INIT_OK), internal_send=True)
+        if error is not None:
+            raise error
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def get_sepa_accounts(self):
+        return [SEPAAccount(TEST_IBAN, "TESTDEXXXXX", "0000202051", None, "50010517")]
+
+    def get_transactions_xml(self, account, start_date, end_date, supported_camt_messages=None):
+        self.transactions_calls.append((account.iban, start_date, end_date, supported_camt_messages))
+        self.recorder.record(self.scenario.get("caz", CAZ_PARTIAL), internal_send=False)
+        error = self.scenario.get("caz_error")
+        if error is not None:
+            raise error
+        return [camt_document()], []
+
+
+def make_bank(**scenario):
+    StubClient.instances = []
+    StubClient.scenario = scenario
+    return FintsBank(url=bank.ING_URL, blz=bank.ING_BLZ, product_id=TEST_PRODUCT_ID, client_class=StubClient)
+
+
+class FintsBankTests(unittest.TestCase):
+    def test_client_gets_constants_product_id_and_bb_product_version(self):
+        make_bank().accounts(TEST_USER, TEST_PIN)
+        kwargs = dict(StubClient.instances[0].kwargs)
+        kwargs.pop("recorder")
+        self.assertEqual(kwargs, {
+            "bank_identifier": "50010517", "user_id": TEST_USER, "pin": TEST_PIN,
+            "server": "https://fints.ing.de/fints/", "product_id": TEST_PRODUCT_ID, "product_version": "1.0",
+        })
+
+    def test_accounts_come_from_the_upd(self):
+        upd = [upd_segment(TEST_IBAN, "0000202051", "Girokonto", ["HKSAL", "HKCAZ", "HKSAL"]),
+               upd_segment(None, "4711", "Depot", ["HKWPD"])]
+        result = make_bank(upd=upd).accounts(TEST_USER, TEST_PIN)
+        self.assertEqual([(a.iban, a.account_number, a.product_name, a.operations) for a in result.accounts],
+                         [(TEST_IBAN, "0000202051", "Girokonto", ("HKCAZ", "HKSAL")),
+                          (None, "4711", "Depot", ("HKWPD",))])
+        self.assertEqual([f.code for f in result.dialog], ["0010", "0020"])
+        self.assertEqual(result.order, ())
+
+    def test_statements_ask_only_for_camt_052_001_02_and_keep_order_feedback(self):
+        formats = ["urn:iso:std:iso:20022:tech:xsd:camt.053.001.02", "urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"]
+        result = make_bank(formats=formats).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertEqual(StubClient.instances[0].transactions_calls, [
+            (TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30),
+             ["urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"])])
+        self.assertTrue(result.account_found)
+        self.assertEqual(result.documents, (camt_document(),))
+        self.assertEqual([f.code for f in result.order], ["3010", "3997"])
+        self.assertEqual([f.code for f in result.dialog], ["0010", "0020"])
+
+    def test_unknown_iban_returns_no_documents_and_account_not_found(self):
+        result = make_bank().statements(TEST_USER, TEST_PIN, SECOND_IBAN, datetime.date(2026, 9, 1),
+                                        datetime.date(2026, 11, 30))
+        self.assertFalse(result.account_found)
+        self.assertEqual(result.documents, ())
+        self.assertEqual(StubClient.instances[0].transactions_calls, [])
+
+    def test_bank_without_camt_052_is_dialog_failure(self):
+        with self.assertRaises(BankDialogFailed):
+            make_bank(formats=["urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"]).statements(
+                TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+
+    def test_pin_rejection_returns_dialog_feedback_without_data_and_one_client(self):
+        for call in ("accounts", "statements"):
+            with self.subTest(call=call):
+                fints_bank = make_bank(init=INIT_REJECTED, enter_error=FinTSClientPINError("PIN wrong?"))
+                if call == "accounts":
+                    result = fints_bank.accounts(TEST_USER, TEST_PIN)
+                    self.assertEqual(result.accounts, ())
+                else:
+                    result = fints_bank.statements(TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1),
+                                                   datetime.date(2026, 11, 30))
+                    self.assertEqual(result.documents, ())
+                self.assertEqual([f.code for f in result.dialog], ["9800", "9942"])
+                self.assertEqual(result.order, ())
+                self.assertEqual(len(StubClient.instances), 1)
+
+    def test_connection_error_is_unreachable_without_text(self):
+        for error in (FinTSConnectionError("Could not connect https://fints.ing.de " + TEST_PIN), OSError("x")):
+            with self.subTest(error=type(error).__name__):
+                with self.assertRaises(BankUnreachable) as caught:
+                    make_bank(enter_error=error).accounts(TEST_USER, TEST_PIN)
+                self.assertEqual(str(caught.exception), "")
+                self.assertTrue(caught.exception.__suppress_context__)
+
+    def test_connection_error_during_fetch_is_unreachable(self):
+        with self.assertRaises(BankUnreachable):
+            make_bank(caz_error=FinTSConnectionError("weg")).statements(
+                TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+
+    def test_other_error_without_9xxx_is_dialog_failure_with_codes(self):
+        with self.assertRaises(BankDialogFailed) as caught:
+            make_bank(enter_error=ValueError("Could not find system_id")).accounts(TEST_USER, TEST_PIN)
+        self.assertEqual(caught.exception.codes, ["0010", "0020"])
+        self.assertEqual(str(caught.exception), "")
+
+
+class FeedbackRecorderTests(unittest.TestCase):
+    def test_dialog_and_order_level_are_separated_and_a_message_counts_once(self):
+        recorder = FeedbackRecorder()
+        recorder.record(INIT_OK, internal_send=True)
+        recorder.record(INIT_OK, internal_send=True)
+        recorder.record(CAZ_PARTIAL, internal_send=False)
+        self.assertEqual(recorder.dialog, [Feedback("0010", "Nachricht entgegengenommen."),
+                                           Feedback("0020", "Dialoginitialisierung erfolgreich.")])
+        self.assertEqual([f.code for f in recorder.order], ["3010", "3997"])
+        self.assertFalse(recorder.rejected())
+
+
+class RecordingClientTests(unittest.TestCase):
+    def test_feedback_is_recorded_before_python_fints_raises_on_9942(self):
+        recorder = FeedbackRecorder()
+        client = RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
+                                       server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=recorder)
+        with self.assertRaises(FinTSClientPINError):
+            client.process_response_message(SimpleNamespace(open=True), INIT_REJECTED, internal_send=True)
+        self.assertEqual([f.code for f in recorder.dialog], ["9800", "9942"])
+        self.assertTrue(recorder.rejected())
+
+    def test_requests_get_a_timeout(self):
+        client = RecordingPinTanClient(bank_identifier=bank.ING_BLZ, user_id=TEST_USER, pin=TEST_PIN,
+                                       server=bank.ING_URL, product_id=TEST_PRODUCT_ID, recorder=FeedbackRecorder())
+        seen = {}
+
+        class Adapter:
+            def send(self, request, **kwargs):
+                seen.update(kwargs)
+                raise OSError("kein Netz im Test")
+
+            def close(self):
+                pass
+
+        client.connection.session.mount("https://", Adapter())
+        with self.assertRaises(OSError):
+            client.connection.session.post(bank.ING_URL, data=b"")
+        self.assertEqual(seen.get("timeout"), bank.REQUEST_TIMEOUT_SECONDS)
+
+
+if __name__ == "__main__":
+    unittest.main()

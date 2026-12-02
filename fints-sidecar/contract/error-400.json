@@ -1,0 +1,7 @@
+{
+  "error": "invalid-request",
+  "message": "Ungültige Anfrage.",
+  "problems": [
+    "pin-too-short"
+  ]
+}

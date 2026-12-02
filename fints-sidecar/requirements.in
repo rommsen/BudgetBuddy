@@ -1,0 +1,2 @@
+# Einzige direkte Abhängigkeit des Sidecars (ADR 0102). Lockfile: siehe README.md.
+fints==5.0.1

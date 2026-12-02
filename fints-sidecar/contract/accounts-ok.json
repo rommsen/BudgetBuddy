@@ -1,0 +1,40 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen."
+    },
+    {
+      "code": "0020",
+      "text": "Dialoginitialisierung erfolgreich."
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet."
+    }
+  ],
+  "order": [],
+  "accounts": [
+    {
+      "iban": "DE02120300000000202051",
+      "accountNumber": "0000202051",
+      "productName": "Girokonto",
+      "operations": [
+        "HKCAZ",
+        "HKKAZ",
+        "HKSAL",
+        "HKSPA"
+      ]
+    },
+    {
+      "iban": "DE02100100109307118603",
+      "accountNumber": "9307118603",
+      "productName": "Extra-Konto",
+      "operations": [
+        "HKCAZ",
+        "HKKAZ",
+        "HKSAL"
+      ]
+    }
+  ]
+}

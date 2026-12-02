@@ -1,0 +1,15 @@
+{
+  "dialog": [
+    {
+      "code": "9800",
+      "text": "Dialog abgebrochen."
+    },
+    {
+      "code": "9070",
+      "text": "Anmeldung abgelehnt, erfundener Testtext."
+    }
+  ],
+  "order": [],
+  "accountFound": false,
+  "documents": []
+}

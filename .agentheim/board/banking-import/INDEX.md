@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 5
-- **Doing:** 2
-- **Done:** 14
+- **Doing:** 1
+- **Done:** 15
 <!-- task-counts:end -->
 
 ### Todo
@@ -27,12 +27,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-xhvs8** — "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank" (feature) — `doing/banking-import-xhvs8-fints-sidecar-mit-vertrag.md`
 - **banking-import-qtta4** — "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert" (refactor) — `doing/banking-import-qtta4-quellneutraler-abruf-mit-buchen.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-xhvs8** — "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank" (feature) — `done/banking-import-xhvs8-fints-sidecar-mit-vertrag.md`
 - **banking-import-r28hx** — "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen" (feature) — `done/banking-import-r28hx-fints-fuer-alle-konten.md`
 - **banking-import-y7m4r** — "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird" (spike) — `done/banking-import-y7m4r-fints-sonde-gegen-die-ing.md`
 - **banking-import-ns4re** — "Abrufen ohne Toast (R3): Meldungen im Sheet, solange es offen ist; Ergebnis und Fehler nach geschlossenem Sheet in der Meldungsleiste" (feature) — `done/banking-import-ns4re-abrufen-ohne-toast.md`

@@ -1,0 +1,227 @@
+"""Vertrag zwischen BudgetBuddy und dem FinTS-Sidecar (ADR 0102 Punkt 2), rein und ohne Ein- und Ausgabe.
+
+Hier wird eine Anfrage geprüft und eine Antwort gebaut. Die Beispieldateien unter `contract/` zeigen jede Antwortform;
+BudgetBuddy prüft seine Decoder an denselben Dateien.
+
+Rückmeldungen der Bank gehen als Liste aus Code und Text zurück, getrennt nach Ebene:
+- `dialog`: Rückmeldungen auf die Nachrichten des Dialogs selbst (Aufbau, Synchronisierung, Ende). Eine Ablehnung der
+  Anmeldung steht hier.
+- `order`: Rückmeldungen auf die Nachrichten mit Geschäftsvorfällen (Konten, Umsätze), etwa 3010 und 3997.
+
+Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
+"""
+
+import base64
+import datetime
+import re
+from dataclasses import dataclass, field
+
+PIN_MIN_LENGTH = 5
+PIN_MAX_LENGTH = 64
+USER_MAX_LENGTH = 64
+
+IBAN_PATTERN = re.compile(r"^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$")
+DATE_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+ACCOUNTS_FIELDS = frozenset({"userId", "pin"})
+STATEMENTS_FIELDS = frozenset({"userId", "pin", "iban", "from", "to"})
+
+MESSAGE_INVALID_REQUEST = "Ungültige Anfrage."
+MESSAGE_BANK_UNREACHABLE = "Die ING ist nicht erreichbar."
+MESSAGE_BANK_DIALOG_FAILED = "Der Bankdialog ist fehlgeschlagen."
+MESSAGE_PRODUCT_ID_MISSING = "Produktnummer fehlt."
+MESSAGE_NOT_FOUND = "Unbekannter Pfad."
+MESSAGE_INTERNAL = "Interner Fehler im Sidecar."
+
+
+@dataclass(frozen=True)
+class Feedback:
+    """Eine Rückmeldung der Bank: vierstelliger Code und Text."""
+
+    code: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Account:
+    """Ein Konto aus der UPD."""
+
+    iban: str | None
+    account_number: str | None
+    product_name: str | None
+    operations: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AccountsResult:
+    dialog: tuple[Feedback, ...]
+    order: tuple[Feedback, ...]
+    accounts: tuple[Account, ...] = ()
+
+
+@dataclass(frozen=True)
+class StatementsResult:
+    dialog: tuple[Feedback, ...]
+    order: tuple[Feedback, ...]
+    account_found: bool = False
+    documents: tuple[bytes, ...] = ()
+
+
+@dataclass(frozen=True)
+class AccountsRequest:
+    user_id: str
+    pin: str
+
+
+@dataclass(frozen=True)
+class StatementsRequest:
+    user_id: str
+    pin: str
+    iban: str
+    date_from: datetime.date
+    date_to: datetime.date
+
+
+@dataclass
+class Invalid:
+    """Eine ungültige Anfrage mit den Codes ihrer Probleme, in fester Reihenfolge."""
+
+    problems: list[str] = field(default_factory=list)
+
+
+def _check_credentials(body: dict, problems: list[str]) -> None:
+    user = body.get("userId")
+    if user is None or user == "":
+        problems.append("user-missing")
+    elif not isinstance(user, str) or len(user) > USER_MAX_LENGTH or user.strip() != user:
+        problems.append("user-invalid")
+
+    pin = body.get("pin")
+    if pin is None or pin == "":
+        problems.append("pin-missing")
+    elif not isinstance(pin, str):
+        problems.append("pin-invalid")
+    elif len(pin) < PIN_MIN_LENGTH:
+        problems.append("pin-too-short")
+    elif len(pin) > PIN_MAX_LENGTH:
+        problems.append("pin-too-long")
+
+
+def _check_unknown_fields(body: dict, allowed: frozenset, problems: list[str]) -> None:
+    # Die Namen unbekannter Felder gehen nicht zurück, damit kein Wert aus der Anfrage im Fehlerrumpf steht.
+    if any(key not in allowed for key in body):
+        problems.append("unknown-field")
+
+
+def _parse_date(value, name: str, problems: list[str]) -> datetime.date | None:
+    if value is None or value == "":
+        problems.append(f"{name}-missing")
+        return None
+    if not isinstance(value, str) or not DATE_PATTERN.match(value):
+        problems.append(f"{name}-invalid")
+        return None
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        problems.append(f"{name}-invalid")
+        return None
+
+
+def parse_accounts_request(body) -> AccountsRequest | Invalid:
+    if not isinstance(body, dict):
+        return Invalid(["body-not-object"])
+    problems: list[str] = []
+    _check_unknown_fields(body, ACCOUNTS_FIELDS, problems)
+    _check_credentials(body, problems)
+    if problems:
+        return Invalid(problems)
+    return AccountsRequest(user_id=body["userId"], pin=body["pin"])
+
+
+def parse_statements_request(body) -> StatementsRequest | Invalid:
+    if not isinstance(body, dict):
+        return Invalid(["body-not-object"])
+    problems: list[str] = []
+    _check_unknown_fields(body, STATEMENTS_FIELDS, problems)
+    _check_credentials(body, problems)
+
+    iban = body.get("iban")
+    if iban is None or iban == "":
+        problems.append("iban-missing")
+    elif not isinstance(iban, str) or not IBAN_PATTERN.match(iban):
+        problems.append("iban-invalid")
+
+    date_from = _parse_date(body.get("from"), "from", problems)
+    date_to = _parse_date(body.get("to"), "to", problems)
+    if date_from is not None and date_to is not None and date_from > date_to:
+        problems.append("from-after-to")
+
+    if problems:
+        return Invalid(problems)
+    return StatementsRequest(
+        user_id=body["userId"], pin=body["pin"], iban=iban, date_from=date_from, date_to=date_to
+    )
+
+
+def _feedback_list(items) -> list[dict]:
+    return [{"code": item.code, "text": item.text} for item in items]
+
+
+def accounts_response(result: AccountsResult) -> dict:
+    return {
+        "dialog": _feedback_list(result.dialog),
+        "order": _feedback_list(result.order),
+        "accounts": [
+            {
+                "iban": account.iban,
+                "accountNumber": account.account_number,
+                "productName": account.product_name,
+                "operations": list(account.operations),
+            }
+            for account in result.accounts
+        ],
+    }
+
+
+def statements_response(result: StatementsResult) -> dict:
+    return {
+        "dialog": _feedback_list(result.dialog),
+        "order": _feedback_list(result.order),
+        "accountFound": result.account_found,
+        "documents": [base64.b64encode(document).decode("ascii") for document in result.documents],
+    }
+
+
+def invalid_request_response(invalid: Invalid) -> dict:
+    return {"error": "invalid-request", "message": MESSAGE_INVALID_REQUEST, "problems": list(invalid.problems)}
+
+
+def bank_unreachable_response() -> dict:
+    return {"error": "bank-unreachable", "message": MESSAGE_BANK_UNREACHABLE}
+
+
+def bank_dialog_failed_response(codes) -> dict:
+    return {"error": "bank-dialog-failed", "message": MESSAGE_BANK_DIALOG_FAILED, "codes": list(codes)}
+
+
+def product_id_missing_response() -> dict:
+    return {"error": "product-id-missing", "message": MESSAGE_PRODUCT_ID_MISSING}
+
+
+def not_found_response() -> dict:
+    return {"error": "not-found", "message": MESSAGE_NOT_FOUND}
+
+
+def internal_error_response() -> dict:
+    return {"error": "internal", "message": MESSAGE_INTERNAL}
+
+
+def health_response(product_id_present: bool) -> tuple[int, dict]:
+    if product_id_present:
+        return 200, {"status": "ok"}
+    return 503, {"status": "error", "message": MESSAGE_PRODUCT_ID_MISSING}
+
+
+def feedback_codes(result) -> list[str]:
+    """Alle Rückmelde-Codes einer Antwort, Dialog zuerst. Für das Log, ohne Text."""
+    return [item.code for item in result.dialog] + [item.code for item in result.order]

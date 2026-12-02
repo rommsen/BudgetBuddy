@@ -1,7 +1,7 @@
 ---
 id: banking-import-xhvs8
 title: "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
-status: doing
+status: done
 type: feature
 context: banking-import
 created: 2026-11-22
@@ -78,3 +78,20 @@ erreichbar war, 400 bei ungültiger Anfrage. Ein Aufruf ist genau ein Anmeldever
 - Ob python-fints 5.0.1 unter 3.12 läuft, prüft der Worker beim Lockfile; sonst 3.11.
 - Die Decoder-Tests in BB über dieselben `contract/`-Dateien gehören zu banking-import-jjwms.
 - Saldo (HKSAL) und Depot (HKWPD) sind nicht Teil dieser Arbeit.
+
+## Outcome
+
+Erledigt 2026-12-02. Der FinTS-Sidecar liegt in `fints-sidecar/` (ADR 0102 Punkt 1 und 2).
+
+- `app.py`: `ThreadingHTTPServer`, Bankaufrufe hinter einem `threading.Lock`; `build_server(product_id, bank_factory)` ruft die Fabrik immer mit `bank.ING_URL` und `bank.ING_BLZ`, es gibt keinen Parameter und kein Anfragefeld dafür. Die Standardausgaben von `http.server` (Anfragezeile, Tracebacks) sind abgeschaltet.
+- `contract.py` (rein): Prüfung der Anfrage mit Problem-Codes (`pin-too-short`, `iban-missing`, `from-after-to`, `unknown-field` ...), Antworten und feste Fehlersätze. Unbekannte Felder (etwa `url`, `blz`) ergeben 400, ihre Namen gehen nicht zurück.
+- `bank.py`: Adapter auf python-fints. `RecordingPinTanClient` sammelt die Rückmeldungen jeder Bankantwort, bevor python-fints sie auswertet (die Bibliothek wirft bei 9942 schon dabei). Ebene `dialog` heißt Nachrichten des Dialogs selbst (`internal_send=True`: Aufbau, Synchronisierung, Ende), `order` heißt Geschäftsvorfälle. Verbindungsfehler werden `BankUnreachable` (502), eine Ablehnung mit 9xxx eine 200-Antwort ohne Daten, jeder andere Abbruch `BankDialogFailed` mit nur den Codes (502). Fragt nur camt.052.001.02 an und gibt nur gebuchte Dokumente zurück; für eine IBAN, die nicht in den SEPA-Konten steht, kommt `accountFound: false`. Zeitlimit 60 s je HTTP-Anfrage, damit eine hängende Verbindung die Sperre nicht dauerhaft hält.
+- `logsetup.py`: eine Zeile je Anfrage (`path`, `status`, `duration_ms`, `codes`, Zählungen), Pfad ohne Query, unbekannte Pfade als `unknown`; `fints`, `urllib3`, `requests` fest auf WARNING.
+- `requirements.in` (`fints==5.0.1`) und `requirements.lock` per `pip-compile --generate-hashes` unter Python 3.12; python-fints 5.0.1 läuft unter 3.12, 3.11 war nicht nötig.
+- `Dockerfile`: `python:3.12-slim` per Digest, `pip install --require-hashes --no-deps`, Nutzer `fints` (uid 10001), Stufe `test` mit `python -m unittest discover`, Laufzeitstufe ohne Tests, die über eine Marke von der Teststufe abhängt (auch das Produktions-Image baut also nur mit grünen Tests), `HEALTHCHECK` per `python -c` und `urllib.request`. Am Laufzeit-Image von Hand geprüft: ohne Produktnummer `/health` 503 „Produktnummer fehlt.“ und `/v1/accounts` 503, mit Testwert `/health` 200.
+- Vertrag: `contract/accounts-ok.json`, `statements-ok.json`, `statements-3010-mit-daten.json`, `login-rejected-9942.json` (Form `/v1/accounts`), `login-rejected-9xxx.json` (Form `/v1/statements`), `error-502.json`, `error-400.json`; Tabelle Datei, Endpunkt, Status in `fints-sidecar/README.md`. Nur erfundene Werte, Test-IBANs `DE02120300000000202051` und `DE02100100109307118603`.
+- `package.json`: `test:fints-sidecar` (`docker build --target test fints-sidecar/`) und `dev:fints` (Port 127.0.0.1:5091, nur `-e FINTS_PRODUCT_ID`), nicht in `dev:all`. `.env.example` unverändert (Platzhalter auskommentiert ohne Werte).
+- Tests (37, `fints-sidecar/tests/`): Kriterium 1 bis 4 und 7 in `test_endpoints.py` (Vergleich mit den Vertragsdateien, Base64 rund zurück, eine Anmeldung bei Ablehnung, 502 und 400 ohne Bankkontakt, Fabrik bekommt die Konstanten, `/health` antwortet während eines blockierten Abrufs, Bankaufrufe nacheinander), Kriterium 5 in `test_product_id.py` (Fake-Fabrik wird ohne Nummer nie gerufen, `FintsBank` verweigert ohne Nummer), Kriterium 6 in `test_logging.py` (Handler am Wurzel-Logger auf DEBUG, eine Fake-Bank schreibt alle Geheimnisse auf `fints`/`urllib3`/`requests`, kein Wert in Log-Records oder Fehlerrümpfen; zweiter Test für WARNING), Adapter ohne Netz in `test_bank.py`.
+- Kriterium 8: `npm run test:fints-sidecar` grün. Absichtlich rot gezeigt: `assertEqual(peak[0], 2)` im Test `test_bank_calls_run_one_after_another` ließ `docker build` mit „FAILED (failures=1)“ und Exit 1 abbrechen, danach zurückgesetzt.
+- Kriterium 10: `./verify.sh` mit `VERIFY: PASS` (dotnet 5716 grün, node 360 grün).
+- Zu wissen: python-fints öffnet bei einem frischen Client vor dem eigentlichen Dialog einen Synchronisierungsdialog (`_ensure_system_id`). Ein erfolgreicher Aufruf sind also zwei Dialoge bei der Bank; nach einer Ablehnung sperrt python-fints die PIN, ein zweiter Versuch mit derselben PIN geht nicht hinaus. So lief auch die Sonde aus banking-import-y7m4r.

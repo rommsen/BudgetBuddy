@@ -1,0 +1,14 @@
+{
+  "dialog": [
+    {
+      "code": "9800",
+      "text": "Dialog abgebrochen."
+    },
+    {
+      "code": "9942",
+      "text": "Log-in fehlgeschlagen. 3 Fehlversuche führen zur Sperrung."
+    }
+  ],
+  "order": [],
+  "accounts": []
+}
