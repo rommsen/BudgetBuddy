@@ -1,7 +1,7 @@
 ---
 id: banking-import-jjwms
 title: "ING-Einstellungen im Server: Zugangsdaten verschlüsselt, Verbindungstest über den Sidecar mit Kontenliste, zwei Importkonten mit YNAB-Ziel und Stichtag, Sperre nach Anmeldeablehnung"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22
