@@ -189,7 +189,7 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       "setEntryTransfer", fun id -> setEntryTransfer at transferTools id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
       "setLenaFlag", fun id -> setLenaFlag at (fun _ _ -> noYnab "FlagPush") (Some "purple") id AssignLena |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo at (fun _ _ -> noYnab "MemoPush") id "neu" |> ignoreOk
-      "setEntryAmount", fun id -> setEntryAmount at (fun _ _ -> noYnab "AmountPush") id -40m |> ignoreOk
+      "setEntryAmount", fun id -> setEntryAmount at (fun _ _ -> noYnab "AmountPush") (fun _ -> noYnab "IsTrackingAccount") id -40m |> ignoreOk
       "deleteEntry", fun id -> deleteEntry at (fun _ -> noYnab "Delete") ignore id |> ignoreOk
       "retryPushToYnab", fun id -> retryPushToYnab at loadEntryOrigin (fun () -> noYnab "Spiegel") (fun _ -> noYnab "EntryPush") ignore id |> ignoreOk
       "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (fun _ _ _ -> noYnab "ReviewMarkPush") id |> ignoreOk

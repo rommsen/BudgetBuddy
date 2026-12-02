@@ -1223,10 +1223,16 @@ let private withTrackingLocks (views: LedgerEntryView list) : Async<LedgerEntryV
             | Ok ynabAccounts ->
                 let! ledgerAccounts = Ledger.Persistence.loadAccounts ()
                 let tracking = Ledger.QueryHandlers.ReadModel.trackingLedgerAccounts ynabAccounts ledgerAccounts
-                if Set.isEmpty tracking then
+                let trackingYnab = Ledger.QueryHandlers.ReadModel.trackingYnabAccounts ynabAccounts
+                if Set.isEmpty tracking && Set.isEmpty trackingYnab then
                     return views
                 else
-                    return views |> List.map (Ledger.QueryHandlers.ReadModel.withTrackingLock tracking)
+                    return
+                        views
+                        |> List.map (
+                            Ledger.QueryHandlers.ReadModel.withTrackingLock tracking
+                            >> Ledger.QueryHandlers.ReadModel.withTransferTrackingLock tracking trackingYnab
+                        )
     }
 
 /// Der Sammel-Push der Kategorie (ledger-w29y6), mit denselben Fehlerfällen wie
@@ -1476,7 +1482,14 @@ let ledgerApi : LedgerApi = {
         | Error errors -> return Error (String.concat " " errors)
         | Ok amount ->
             let! push = amountPush ()
-            return! Ledger.CommandHandlers.setEntryAmount DateTime.UtcNow push (Ledger.Events.EntryId entryId) amount
+            let! tools = splitWriteTools ()
+            return!
+                Ledger.CommandHandlers.setEntryAmount
+                    DateTime.UtcNow
+                    push
+                    tools.IsTrackingAccount
+                    (Ledger.Events.EntryId entryId)
+                    amount
     }
 
     retryAmountWriteBack = fun entryId -> async {

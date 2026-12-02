@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 23:21 -- Task verified and completed: ledger-t4rk8 - "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
+
+**Type:** Work / Task completion
+**Task:** ledger-t4rk8 - "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
+**Summary:** Betrag eines Übertrags in BB ändern: ein Update nach YNAB, danach zieht BB die Gegenbuchung nach; Split mit Übertrags-Zeile als Ersatz, neue Sperren über die Gegenbuchung
+**Duration:** 43m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 23:02 -- Task verified and completed: banking-import-q7vd2 - "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
 
 **Type:** Work / Task completion

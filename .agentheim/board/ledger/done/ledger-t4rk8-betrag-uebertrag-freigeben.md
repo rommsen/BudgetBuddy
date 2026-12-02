@@ -1,7 +1,7 @@
 ---
 id: ledger-t4rk8
 title: "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-11-10
@@ -126,3 +126,45 @@ Zustand und ausgehende Aufrufe geprüft (Doktrin Punkt 3).
   `transfer_transaction_id` der Gegenbuchung einer Split-Zeile ist `null` und steht nur im Payload von
   `EntryObservedInYnab`, nicht im `Entry`.
 - Probelauf-Ergebnisse im Outcome von ledger-m7a9q.
+
+## Outcome
+
+Betrag eines Übertrags in BB ändern gebaut (ADR 0092 Nachtrag 2026-11-10). `./verify.sh` im Worktree: VERIFY: PASS (dotnet 5987 grün, 17 opt-in übersprungen, node 384 grün). Dev-Server liefen nicht, nichts gestoppt.
+
+**Server**
+- `Ledger.CommandHandlers.amountNotChangeableReason entry partner` (rein, Partner = aufgelöstes `TransferEntryId`). Reihenfolge: gelöscht, abgeglichen, Noch nicht in YNAB, dann bei einem Übertrag: ohne Partner `amountTransferUnlinkedReason`, Partner aufgeteilt `amountSplitCounterpartReason`, Partner gelöscht `amountDeletedReason`, Partner abgeglichen `amountReconciledReason`; zuletzt `amountSplitPendingReason`. `amountTransferReason` und `amountSplitTransferReason` sind samt Text entfernt. Neuer Text `amountTrackingTransferReason` („Übertrag mit einem Tracking-Konto, der Betrag lässt sich vorerst nur in YNAB ändern“).
+- `setEntryAmount now push isTrackingAccount entryId amount`: neuer Port (Tracking-Prüfung nur bei einem Übertrag, eigenes Konto und Konto des Partners, `transferTrackingLock`). Unter der Schreib-Sperre zuerst `EntryAmountChangedInBb` der Buchung, dann `updateAmount` mit ihrer YNAB-Id; nur bei `AmountSent` schreibt `followTransferCounterpart` `EntryAmountChangedInBb` (Actor `UserInBb`, Betrag mit umgekehrtem Vorzeichen) auf den Partner. `AmountOutcome.CounterpartEntryId` nennt ihn.
+- `retryAmountWriteBack`: nach erfolgreichem Update zieht derselbe `followTransferCounterpart` den Partner nach.
+- `changeSplits` (`setEntrySplitsWithAmount`) lädt den Partner und ruft die Regel mit ihm; ein Split mit Übertrags-Zeile ist frei, die übrigen Sperren (fremde `import_id`, offener Ersatz, Tracking) bleiben unverändert.
+- Lesepfad: `QueryHandlers.loadTransferPartners` (eine `loadEntries`-Abfrage je Seite), `ReadModel.withAmountLock` in `getLedgerEntriesForAccount`, `getLedgerEntry`, `getReviewQueue`, `getLedgerEntriesPage`; `toEntryView` allein rechnet ohne Partner. Tracking im Lesepfad: `ReadModel.withTransferTrackingLock` und `ReadModel.trackingYnabAccounts`, aufgerufen in `Server.Api.withTrackingLocks` neben `withTrackingLock` (eigene Funktion statt Erweiterung von `withTrackingLock`, dessen Signatur in Tests genutzt wird).
+- `Server.Api.setEntryAmount` reicht `splitWriteTools().IsTrackingAccount` als Port durch.
+
+**Shared / Client**
+- `AmountOutcome.CounterpartEntryId: Guid option` (neues Optionsfeld). `State.applyAmountResult` setzt die geladene Zeile der Gegenbuchung auf den Betrag mit umgekehrtem Vorzeichen, für `AmountSet` und `AmountRestored`, ohne Neuladen. Fixture nachgezogen: `scripts/layout-states.mjs` (die eine `AmountOutcome`-Antwort, `CounterpartEntryId: null`); weitere Fixtures in `scripts/*.test.mjs` nennen `AmountOutcome` nicht.
+
+**Kriterien und Tests** (`src/Tests/LedgerAmountTests.fs`, Liste „Betrag: Übertrag (ledger-t4rk8)“ und „Betrag: Übertrag und Spiegel (ledger-t4rk8)“; Client in `src/Tests/LedgerAmountClientTests.fs`)
+1. „Seite A ändern: …“ (ein Update mit Id von A und −20,00, Ereignisse und Zustand beider Seiten, Kontostände beider Konten, `CounterpartEntryId`).
+2. „Seite B ändern: …“.
+3. „Rückgängig ist derselbe Befehl: …“ (je zwei `EntryAmountChangedInBb`).
+4. „Update scheitert: nur A trägt den Fehlschlag, B bleibt; Erneut senden zieht B danach nach“.
+5. „nach dem Ändern zeigt YNAB beide Seiten auf dem neuen Betrag: der Spiegel schreibt auf A und B nichts“ (echter `runMirror` mit Fake-Fetchern, zweimal).
+6. (a)–(d) Zeilen in „abgelehnt ohne Ereignis und ohne Aufruf: je Sperrgrund eine Zeile …“ (Befehl und `getLedgerEntry`); (e) „Tracking-Konto auf einer der beiden Seiten …“ (Befehl, beide Seiten) und „Lesepfad Tracking …“ (`withTransferTrackingLock`).
+7. Dieselbe Tabelle: Zeilen je Ablehnungsregel, dazu A, B und Split mit Übertrags-Zeile mit `AmountLockReason = None`.
+8. „Split mit Übertrags-Zeile: Ersatz mit neuem Betrag, die Verknüpfung der Gegenbuchung ist danach leer“ (ersetzt „Split mit Übertrags-Zeile bleibt gesperrt“).
+9. Bestehende Tests grün (fremde `import_id`, offener Ersatz, Tracking in `LedgerSplitWriteTests.fs`, gewöhnliche Buchung in `LedgerAmountTests.fs`); dazu „eine gewöhnliche Buchung fragt den Tracking-Port nicht“.
+10. „Lesepfad: die Seiten von A, B und C …“ (`getLedgerEntriesPage`, dazu `getLedgerEntriesForAccount` und `getReviewQueue`; die Partner aus `loadTransferPartners` mit einem Aufruf für A, B, C).
+11. „die geladene Gegenbuchung zeigt nach Speichern und nach Rückgängig den Betrag mit umgekehrtem Vorzeichen“ (Aufzählung über das echte `update`: `AmountSet`/`AmountRestored` je mit und ohne `CounterpartEntryId`).
+12. Aufrufstellen: `setEntryAmount` → Tests 1–4, 6, 9; `changeSplits`/`setEntrySplitsWithAmount` → Test 8 und Tabellen-Zeile Split; `retryAmountWriteBack` → Test 4; `QueryHandlers` (`getLedgerEntry`, `getLedgerEntriesPage`, `getLedgerEntriesForAccount`, `getReviewQueue`) → Tabelle und Test 10; `Server.Api.setEntryAmount` (Einzeiler mit Live-Port `IsTrackingAccount`) → nur `RemotingEndpointNegativeTests.fs` „LedgerApi.setEntryAmount ungültige Eingabe“, der Live-Port selbst läuft nie in einem normalen Testlauf; `Server.Api.withTrackingLocks` braucht die YNAB-Kontenliste und ist wie bisher nur über die reinen Bausteine belegt.
+13. Fixture `scripts/layout-states.mjs` nachgezogen, `npm run test:scripts` grün (384).
+Gesehen rot: mit abgeschaltetem Nachziehen (Befehl und Erneut senden), abgeschalteter Tracking-Sperre, `withAmountLock` als Identität und ohne `withCounterpart` im Client waren 10 der neuen bzw. umgestellten Tests rot.
+
+**README**
+- `npm run check:readme-delta -- --bc ledger --delta <datei>`: Exit 0. Ganz nachlesen: `## Key commands` BetragSetzen nachgezogen (Hand), `## Ereignisse` EntryImportedFromIng passt, EntryAmountWriteBackFailed passt, EntryAmountWrittenBackToYnab passt. Aus der Task: **Übertrag** (Ubiquitous language und Aggregates, „Beträge spiegelbildlich“) passt; Key events `EntryAmountChangedInBb` nachgezogen (Hand).
+- Handänderungen an Bullets ohne fetten Kopf (je Treffer 1), auch als JSON in `/Users/romansachse/src/BudgetBuddy/.worktrees/.results/ledger-t4rk8.delta-ledger-hand.json`:
+  1. `## Ereignisse`, `EntryAmountChangedInBb`: alt „  und leert `AmountWriteBackFailure`. Historien-Satz: "Betrag geändert auf <neu>, vorher <alt>".“ neu: derselbe Text plus „ Nach einem erfolgreichen Update eines ganzen Übertrags (`setEntryAmount`, "Erneut senden") entsteht ein zweites auf der Gegenbuchung mit dem Betrag mit umgekehrtem Vorzeichen, Actor `UserInBb`, derselbe Historien-Satz (ledger-t4rk8).“
+  2. `## Key events`: alt „Auch *BuchungGeändert* umfasst damit den Betrag.“ neu: derselbe Satz plus „ Nach einem erfolgreichen Update eines ganzen Übertrags trägt auch die Gegenbuchung ein `EntryAmountChangedInBb` (ledger-t4rk8).“
+  3. `## Key commands` *BetragSetzen*: alt „gesperrt ohne Ereignis und ohne Aufruf (`amountNotChangeableReason`).“ neu: „gesperrt ohne Ereignis und ohne Aufruf (`amountNotChangeableReason` mit der Gegenbuchung als Partner; bei einem Übertrag in `setEntryAmount` zusätzlich der Port `IsTrackingAccount`). Bei einem ganzen Übertrag nach erfolgreichem Update zusätzlich `EntryAmountChangedInBb` auf der Gegenbuchung (ledger-t4rk8).“
+
+**Kann-Sammlung ledger** (Zeilen für die bestehende Kann-Sammlung):
+- Probelauf mit Tracking-Konto in `src/Tests/YnabIntegrationTests.fs`: zieht YNAB beim PUT `amount` die Gegenbuchung auf einem Tracking-Konto mit? Danach könnte `amountTrackingTransferReason` fallen (Roman, 2026-12-02, Abschnitt „Entschieden“).
+- Nach „Erneut senden“ an einem ganzen Übertrag zeigt die geladene Zeile der Gegenbuchung den neuen Betrag erst nach dem nächsten Laden (`retryAmountWriteBack` liefert nur `AmountWriteBack`, keine `CounterpartEntryId`).
