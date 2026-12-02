@@ -741,8 +741,8 @@ let mirrorRunTests =
             Expect.isNone (entryOf i.E2).MergedIntoEntryId "nicht aufgenommen"
             Expect.equal (balanceOf i.Account) -500.00m "E2 zählt weiter"
 
-        // ledger-jebte: derselbe Fall mit einem ING-Import als E2. Vor dem Fix kannte `mergeRejection` nur die
-        // `comdirect`-Verknüpfung, E2 bliebe eine eigene Zeile und zählte doppelt.
+        // ledger-jebte: derselbe Fall mit einem ING-Import als E2. Belegt, dass die über `linksFrom` gespeicherte
+        // `ing`-Verknüpfung im Spiegel-Lauf `plan` erreicht: E2 wird aufgenommen und zählt im Kontostand nicht mehr.
         testCase "von YNAB abgeglichener ING-Import bleibt nicht doppelt im Kassenbuch" <| fun () ->
             let i = ingIncident ()
             Expect.equal (balanceOf i.Account) -500.00m "Vorbedingung: vor dem Abgleich zählen beide"

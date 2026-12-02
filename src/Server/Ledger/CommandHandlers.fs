@@ -3072,7 +3072,9 @@ let loadEntryPushPlan (entry: Entry) : Async<Result<EntryPushPlan, string>> =
 /// Zufallsteil; von 32 bleiben 30 (ab `:r10` 29), zwei Buchungen fallen praktisch nie zusammen.
 /// Ungefährlich nur, solange keine Comdirect-`import_id` (`generateImportId`, `BB:` plus
 /// Reference) gekürzt wird: `matchesImportId` braucht `BB:<Reference>` voll, das gilt für
-/// References bis 30 Zeichen (ab `:r10` 29).
+/// References bis 30 Zeichen (ab `:r10` 29). Ein ING-Schlüssel (`ING:` plus 28 Hex-Zeichen, 32 Zeichen) bleibt
+/// bis `:r99` ungekürzt; `knownImports` findet ihn weiter über die ursprünglichen `importid`- und
+/// `ing`-Verknüpfungen.
 let replacementImportId (current: string option) : string option =
     current
     |> Option.map (fun id ->
