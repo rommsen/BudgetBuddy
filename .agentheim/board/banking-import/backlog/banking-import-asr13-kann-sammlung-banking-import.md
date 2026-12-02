@@ -63,3 +63,4 @@ Den Testfall entfernen. Falls das Verhalten bei abgelehnter Anmeldung abgesicher
 - Review-Lauf 2026-12-02 (banking-import-xhvs8): Testnamen im FinTS-Sidecar sind englische Methodennamen; Doktrin Punkt 19 will einen deutschen fachlichen Satz (Umlaute in Python-Bezeichnern oder deutsche erste Docstring-Zeile für `unittest -v`).
 - Work-Lauf 2026-12-02 (banking-import-qtta4): `Shared.Domain.matchesImportId` wird im Server nicht mehr aufgerufen, nur noch in `YnabClientTests`.
 - Work-Lauf 2026-12-02 (banking-import-qtta4): `loadYnabTransactionsForImport` liest über `Persistence.Settings.getSetting`, nicht über den `setting`-Parameter von `liveImportTargetWith` (wie vorher).
+- Review-Lauf 2026-12-02 (banking-import-qtta4): Die Comdirect-Fehlertexte in `src/Server/BankPort.fs` (`comdirectErrorToString`, `knownComdirectCodeMessage`) sind englisch und gehen über `SourceFetchError.Message` an Sitzung, Historie und Client; Nutzertexte auf Deutsch.
