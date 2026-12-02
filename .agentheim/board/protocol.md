@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 06:20 -- Batch started: [budgeting-z3we7, banking-import-qtta4, banking-import-xhvs8]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach", banking-import-qtta4 - "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert", banking-import-xhvs8 - "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
+**Parallel:** yes (3 workers, cap 3; banking-import-pg8ba held to next wave by MAX_PARALLEL, qtta4 and xhvs8 first because they unblock ledger-jebte, jjwms und kdrft; qtta4 und pg8ba später nacheinander mergen, beide im banking-import-Code)
+
+---
+
 ## 2026-12-02 05:51 -- Modeling / Promoted: budgeting-z3we7 - "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach"
 
 **Type:** Modeling / Promote
