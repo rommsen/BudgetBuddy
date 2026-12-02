@@ -129,6 +129,7 @@ type private SessionsProbe() =
               match current with
               | Some session when session.Id = sessionId && session.Status = AwaitingTan -> Ok ()
               | _ -> Error (SyncError.InvalidSessionState ("AwaitingTan", "anders"))
+          Clear = this.Clear
           RecordStarted = fun session -> async {
               this.OnRecordStarted ()
               this.Started.Add session }
@@ -271,9 +272,10 @@ let private expectSessionGone (result: SyncResult<'T>) =
     | Error (SyncError.SessionNotFound _) -> ()
     | other -> failtestf "SessionNotFound erwartet: %A" other
 
-/// `cancelSync`, wie er live läuft: echtes `Cell.Gate`, Sitzung im Speicher.
+/// `cancelSync`, wie er live läuft: echtes `Cell.Gate`, Sitzung im Speicher. Den Eintrag in der Historie nach einem
+/// Abbruch prüft `FetchRunTests` über `cancelRunWith`, hier geht nur die Sitzung.
 let private cancelSync (probe: Probe) (sessionId: SyncSessionId) : Task<SyncResult<unit>> =
-    Server.Api.cancelSyncWith Ok (fun () -> discardPendingChallengeWith probe.Connection) probe.Sessions.Clear sessionId
+    Server.Api.cancelSyncWith Ok (fun () -> discardPendingChallengeWith probe.Connection) (fun () -> async { probe.Sessions.Clear () }) sessionId
     |> Async.StartAsTask
 
 /// Eine Schranke, an der ein Fake-Bankaufruf bei gehaltenem `Cell.Gate` stehen bleibt.
@@ -576,7 +578,7 @@ let startSyncTests =
                 Server.Api.cancelSyncWith
                     Ok
                     (fun () -> async { steps.Add "Challenge" })
-                    (fun () -> steps.Add "Sitzung")
+                    (fun () -> async { steps.Add "Sitzung" })
                     (SyncSessionId (Guid.NewGuid()))
             Expect.equal (run cancel) (Ok ()) "abgebrochen"
             Expect.equal (List.ofSeq steps) [ "Sitzung"; "Challenge" ] "ein laufender Ablauf sieht den Abbruch vor dem Verwerfen"

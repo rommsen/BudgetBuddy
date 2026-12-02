@@ -81,10 +81,22 @@ type ExternalMsg =
 // Was das Sheet zeigt (rein, Doktrin Punkt 1)
 // ============================================
 
+/// Das Problem jeder gelaufenen Bank als fester Satz mit dem Namen der Bank davor. Ein Lauf endet `Completed`, sobald eine
+/// Bank ohne Problem lief (ADR 0103 Punkt 3): lehnt die ING ab und gelingt Comdirect, stünde die Ablehnung sonst nirgends
+/// im Ergebnis. Übersprungene Banken bleiben ohne Satz. Bis zur Anzeige je Bank (banking-import-kxjj1). Rein.
+let bankProblemSentences (banks: BankFetch list) : string list =
+    banks
+    |> List.choose (fun bank ->
+        match bank.Outcome with
+        | BankRan (_, Some problem) -> Some $"{importBankName bank.Bank}: {problem}"
+        | BankRan (_, None)
+        | BankSkipped _ -> None)
+
 type SheetScreen =
     | TanScreen
     | RunningScreen
-    | DoneScreen of FetchCounts
+    /// Die Zahlen und die Probleme der gelaufenen Banken (`bankProblemSentences`).
+    | DoneScreen of FetchCounts * bankProblems: string list
     | ErrorScreen of string
 
 let sheetScreen (model: Model) : SheetScreen =
@@ -97,7 +109,7 @@ let sheetScreen (model: Model) : SheetScreen =
         match session.Status with
         | AwaitingTan -> TanScreen
         | AwaitingBankAuth | FetchingTransactions | ImportingToYnab -> RunningScreen
-        | Completed -> DoneScreen session.Counts
+        | Completed -> DoneScreen (session.Counts, bankProblemSentences session.Banks)
         | Failed message -> ErrorScreen message
 
 /// „<n> neue Buchung(en)“ oder „Nichts Neues“, der Kopf des Ergebnisses.
@@ -141,6 +153,10 @@ let resultSentence (counts: FetchCounts) : string =
             if counts.NotInYnab > 0 then Some $"{counts.NotInYnab} noch nicht in YNAB, sie stehen unter Zu tun."
             else None
         [ first; second; third; later ] |> List.choose id |> String.concat " "
+
+/// Der Satz unter dem Kopf eines beendeten Laufs: `resultSentence`, danach die Probleme der Banken.
+let doneSentence (counts: FetchCounts) (bankProblems: string list) : string =
+    String.concat " " (resultSentence counts :: bankProblems)
 
 /// Der Erklärsatz unter dem TAN-Hinweis.
 let tanExplanation (daysToFetch: int) : string =

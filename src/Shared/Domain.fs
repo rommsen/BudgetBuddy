@@ -575,9 +575,16 @@ let addFetchCounts (a: FetchCounts) (b: FetchCounts) : FetchCounts = {
 }
 
 /// Eine Bank im Abruflauf (ADR 0103). Ein Lauf fragt erst die ING, dann Comdirect.
+[<RequireQualifiedAccess>]
 type ImportBank =
     | Comdirect
     | Ing
+
+/// Name einer Bank in Meldungen und Log.
+let importBankName (bank: ImportBank) : string =
+    match bank with
+    | ImportBank.Comdirect -> "Comdirect"
+    | ImportBank.Ing -> "ING"
 
 /// Warum eine Bank in einem Lauf nicht gefragt wurde.
 type BankSkipReason =

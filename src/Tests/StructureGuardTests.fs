@@ -653,7 +653,10 @@ let private apiWirings =
       @"\bBank\s*=\s*BankPort\.comdirectBankPort\s+ComdirectAuthSession\.livePorts\b"
       @"\bstartSync\s*=\s*fun\s*\(\)\s*->\s*BankImport\.startSyncWith\s+liveImportPorts\b"
       @"\bconfirmTan\s*=\s*BankImport\.confirmTanWith\s+liveImportPorts\b"
-      @"\bcancelSync\s*=\s*cancelSyncWith\s+SyncSessionManager\.validateSession\s+ComdirectAuthSession\.discardPendingChallenge\s+SyncSessionManager\.clearSession\b"
+      @"\bcancelSync\s*=\s*cancelSyncWith\s+SyncSessionManager\.validateSession\s+ComdirectAuthSession\.discardPendingChallenge\s+\(fun\s*\(\)\s*->\s*BankImport\.cancelRunWith\s+liveImportPorts\)"
+      // Abbruch beendet den Eintrag in der Historie (Review-Fund zu banking-import-t7adz): `cancelRunWith` ist mit
+      // Fake-Ports getestet (`FetchRunTests`), hier bleibt, dass er die Sitzung des Servers aus dem Speicher nimmt.
+      @"\bClear\s*=\s*SyncSessionManager\.clearSession\b"
       @"\bgetBankConnectionStatus\s*=\s*fun\s*\(\)\s*->\s*async\.Return\s+\(ComdirectAuthSession\.connectionStatus\s+\(\)\)"
       @"\bdisconnectBank\s*=\s*fun\s*\(\)\s*->\s*BankImport\.disconnectBankWith\s+liveImportPorts\s+ComdirectAuthSession\.disconnect\b"
       // Der Berliner Kalendertag (infrastructure-p747v): ein Prozess-Tag oder ein fester Tag kompilierte
@@ -845,7 +848,8 @@ let hostedServiceGuardTests =
                   "Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts clock\n"
                   "startSync = fun () -> BankImport.startSyncWith liveImportPorts\n"
                   "confirmTan = BankImport.confirmTanWith liveImportPorts\n"
-                  "cancelSync =\n    cancelSyncWith\n        SyncSessionManager.validateSession\n        ComdirectAuthSession.discardPendingChallenge\n        SyncSessionManager.clearSession\n"
+                  "cancelSync =\n    cancelSyncWith\n        SyncSessionManager.validateSession\n        ComdirectAuthSession.discardPendingChallenge\n        (fun () -> BankImport.cancelRunWith liveImportPorts)\n"
+                  "Clear = SyncSessionManager.clearSession\n"
                   "getBankConnectionStatus = fun () -> async.Return (ComdirectAuthSession.connectionStatus ())\n"
                   "disconnectBank = fun () -> BankImport.disconnectBankWith liveImportPorts ComdirectAuthSession.disconnect\n"
                   "let private liveBerlinDay () : DateTime =\n    Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow\n\n"
@@ -915,6 +919,8 @@ let hostedServiceGuardTests =
                   "getSetting ynabAccountSetting", "getSetting \"ynab_default_account_id\"", "YNAB-Buchungen fest vom Comdirect-Konto"
                   "getSetting Ledger.QueryHandlers.importAccountSettingKey", "getSetting \"ynab_ing_account_id\"", "Comdirect-Abruf bucht ins Konto einer anderen Quelle"
                   "Complete = SyncSessionManager.completeSession", "Complete = ignore", "Abruf ohne Ende der Sitzung"
+                  "Clear = SyncSessionManager.clearSession", "Clear = ignore", "Abbruch lässt die Sitzung stehen"
+                  "BankImport.cancelRunWith liveImportPorts", "BankImport.cancelRunWith fakeImportPorts", "Abbruch mit anderen Ports"
                   "liveImportTargetWith Persistence.Settings.getSetting", "liveImportTargetWith (fun _ -> async.Return None)", "Abruf ohne Settings"
                   "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n", "TriggerMirror = ignore\n", "Abruf ohne Spiegel"
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
@@ -1200,7 +1206,9 @@ let ingWiringGuardTests =
 let private ingFetchRunWirings =
     [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
       @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s*\}"
-      @"\blet\s+\(YnabAccountId\s+accountGuid\)\s*=\s*account\.YnabAccountId\s+let\s+accountIdOpt\s*=\s*Some\s*\(accountGuid\.ToString\(\)\)\s+\{\s*LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
+      // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests). Die
+      // YNAB-Buchungen erreichen YNAB nur im laufenden Dienst: hier bleibt, dass sie dasselbe Konto lesen wie `Resolve`.
+      @"\{\s*LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
       @"\bAddBank\s*=\s*SyncSessionManager\.addBank\b" ]
 
 /// Die Muster aus `ingFetchRunWirings`, die im Quelltext fehlen.
@@ -1243,8 +1251,7 @@ let ingFetchRunWiringGuardTests =
                   "TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
                   "liveIngImportTargetWith Persistence.Settings.getSetting", "liveIngImportTargetWith (fun _ -> async.Return None)", "ING-Ziel ohne Settings"
                   "LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "ING ohne YNAB-Abgleich"
-                  "Some (accountGuid.ToString())", "None", "ING-Ziel ohne Konto"
-                  "liveResolveTargetOfAccountWith setting accountIdOpt", "liveResolveTargetWith setting \"ynab_default_account_id\"", "ING bucht ins Comdirect-Konto"
+                  "loadYnabTransactionsOfAccount accountIdOpt", "loadYnabTransactionsOfAccount (Some comdirectAccount)", "ING gleicht mit einem anderen Konto ab"
                   "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank" ] do
                 Expect.isNonEmpty (findMissingIngFetchRunWirings (real.Replace(original, replacement))) label
             let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"

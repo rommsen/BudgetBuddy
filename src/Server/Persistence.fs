@@ -748,14 +748,14 @@ module SyncSessions =
         | Some other -> failwith $"Unbekannter Auslöser: {other}"
 
     let private bankToString = function
-        | Comdirect -> "Comdirect"
-        | Ing -> "Ing"
+        | ImportBank.Comdirect -> "Comdirect"
+        | ImportBank.Ing -> "Ing"
 
     /// Die Bank einer Zeile in `sync_session_banks`; eine unbekannte ist ein Fehler, kein stiller Standard.
     let bankFromString (s: string) : ImportBank =
         match s with
-        | "Comdirect" -> Comdirect
-        | "Ing" -> Ing
+        | "Comdirect" -> ImportBank.Comdirect
+        | "Ing" -> ImportBank.Ing
         | other -> failwith $"Unbekannte Bank: {other}"
 
     /// `outcome` und `message` einer Zeile je Bank.
@@ -777,20 +777,23 @@ module SyncSessions =
         FutureDated = int row.future_dated_count
     }
 
-    let private bankFromRow (row: SyncSessionBankRow) : BankFetch =
+    /// Eine Zeile in `sync_session_banks` als Ergebnis einer Bank. Eine unbekannte Bank, ein unbekanntes Ergebnis und eine
+    /// Sperre ohne Satz sind ein Fehler, kein stiller Standard.
+    let bankFromRow (row: SyncSessionBankRow) : BankFetch =
         let outcome =
             match row.outcome, row.message with
             | "Ran", problem -> BankRan (countsOfRow row, problem)
             | "SkippedNotSetUp", _ -> BankSkipped NotSetUp
             | "SkippedNotConnected", _ -> BankSkipped NotConnected
             | "SkippedLoginBlocked", Some message -> BankSkipped (LoginBlocked message)
+            | "SkippedLoginBlocked", None -> failwith "Sperre einer Bank ohne Satz in sync_session_banks"
             | other, _ -> failwith $"Unbekanntes Ergebnis einer Bank: {other}"
         { Bank = bankFromString row.bank; Outcome = outcome }
 
     /// Die Reihenfolge des Laufs: erst ING, dann Comdirect.
     let private bankOrder = function
-        | Ing -> 0
-        | Comdirect -> 1
+        | ImportBank.Ing -> 0
+        | ImportBank.Comdirect -> 1
 
     let private rowToSession (banksOf: string -> BankFetch list) (row: SyncSessionRow) : SyncSession =
         let counts = {
@@ -808,7 +811,7 @@ module SyncSessions =
             if row.banks_recorded = 0L then
                 // Vor ADR 0103 war eine Sitzung ein Comdirect-Abruf; ein gescheiterter trägt seine Meldung als Problem.
                 let problem = match status with Failed message -> Some message | _ -> None
-                [ { Bank = Comdirect; Outcome = BankRan (counts, problem) } ]
+                [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, problem) } ]
             else
                 banksOf row.id
         {

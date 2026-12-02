@@ -375,10 +375,16 @@ let ingBankOutcomeOf (run: IngFetchRun) : BankOutcome =
 let ingFetchPortWith (portsOf: unit -> IngImportPorts) : IngFetchPort = {
     IsSetUp = fun () -> ingIsSetUpWith (portsOf ()).Settings
     Run = fun trigger -> async {
-        try
-            let! run = runIngFetchWith (portsOf ()) trigger
-            return ingBankOutcomeOf run
-        with ex ->
+        match (try Ok (portsOf ()) with ex -> Error ex) with
+        | Error ex ->
+            // Ohne Ports gibt es kein `Settings.Log`: die Ausnahme kommt aus `portsOf` selbst, deshalb direkt ins Server-Log.
             eprintfn "ING-Abruf abgebrochen: %s" (ex.GetType().Name)
-            return BankRan (emptyFetchCounts, Some ingFetchFailedText) }
+            return BankRan (emptyFetchCounts, Some ingFetchFailedText)
+        | Ok ports ->
+            try
+                let! run = runIngFetchWith ports trigger
+                return ingBankOutcomeOf run
+            with ex ->
+                ports.Settings.Log $"ING-Abruf abgebrochen: {ex.GetType().Name}"
+                return BankRan (emptyFetchCounts, Some ingFetchFailedText) }
 }
