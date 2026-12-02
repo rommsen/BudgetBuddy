@@ -383,6 +383,13 @@ let amountReducerTests =
                 Expect.equal (rowOf 1 model).Amount (eur current) $"{msg} %A{counterpart}: A"
                 Expect.equal (rowOf 2 model).Amount expectedB $"{msg} %A{counterpart}: B"
 
+        // ledger-t4rk8: die Seite ist nach Konto gefiltert, nur die Gegenbuchung B ist geladen, A nicht. B zieht trotzdem mit.
+        testCase "nur die Gegenbuchung geladen: sie zeigt nach dem Speichern den Betrag mit umgekehrtem Vorzeichen" <| fun () ->
+            let b = { entryOf 2 with IsTransfer = true; Amount = eur 42.80m }
+            let result = Ok { outcome -42.80m -45m AmountSent with CounterpartEntryId = Some (idOf 2) }
+            let model, _, _ = run (AmountSet (idOf 1, result)) (modelWith [ b ])
+            Expect.equal (rowOf 2 model).Amount (eur 45m) "B zieht mit"
+
         testCase "Rückgängig ruft den Befehl mit dem alten Betrag; im offenen Detail kein Rücknahme-Toast" <| fun () ->
             let started, msgs, _ = run (StartUndoAmount (idOf 1, -42.80m)) (modelWith [ { entryOf 1 with Amount = eur -45m } ])
             Expect.equal msgs [ RunUndoAmount (idOf 1, -42.80m) ] "Aufruf mit altem Betrag"
