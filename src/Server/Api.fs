@@ -540,15 +540,26 @@ let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wä
 /// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
 /// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
 /// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
-let importTargetWith
+let rec importTargetWith
     (setting: string -> Async<string option>)
     (ynabAccountSetting: string)
     (count: int)
     : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
     async {
+        let! defaultAccountIdOpt = setting ynabAccountSetting
+        return! importTargetOfAccountWith setting defaultAccountIdOpt count
+    }
+
+/// Wie `importTargetWith`, mit dem YNAB-Konto als Text statt über einen Settings-Schlüssel (die ING nennt es je
+/// Importkonto, banking-import-t7adz).
+and importTargetOfAccountWith
+    (setting: string -> Async<string option>)
+    (defaultAccountIdOpt: string option)
+    (count: int)
+    : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    async {
         let! tokenOpt = setting "ynab_token"
         let! defaultBudgetIdOpt = setting "ynab_default_budget_id"
-        let! defaultAccountIdOpt = setting ynabAccountSetting
 
         match tokenOpt, defaultBudgetIdOpt, defaultAccountIdOpt with
         | None, _, _ | _, None, _ | _, _, None ->
@@ -759,10 +770,15 @@ let cancelSyncWith
 
 /// YNAB-Buchungen des Zielkontos (Settings-Schlüssel `ynabAccountSetting`) für Duplikate und
 /// Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler bucht der Abruf nichts (ADR 0093 Punkt 8).
-let private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
+let rec private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
+    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
+    return! loadYnabTransactionsOfAccount accountIdOpt days
+}
+
+/// Wie `loadYnabTransactionsForImport`, mit dem YNAB-Konto als Text (ING je Importkonto, banking-import-t7adz).
+and private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: int) : Async<YnabTransaction list option> = async {
     let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
     let! budgetIdOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
 
     match tokenOpt, budgetIdOpt, accountIdOpt with
     | Some token, Some budgetId, Some accountIdStr ->
@@ -776,9 +792,16 @@ let private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: in
 }
 
 /// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
-let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
+let rec liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
-        match! importTargetWith setting ynabAccountSetting 0 with
+        let! accountIdOpt = setting ynabAccountSetting
+        return! liveResolveTargetOfAccountWith setting accountIdOpt
+    }
+
+/// Wie `liveResolveTargetWith`, mit dem YNAB-Konto als Text (ING je Importkonto).
+and liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
+    async {
+        match! importTargetOfAccountWith setting accountIdOpt 0 with
         | Error (SyncError.YnabImportFailed (_, message)) -> return Error message
         | Error err -> return Error (syncErrorToString err)
         | Ok (token, budgetId, ynabAccountId, ledgerAccount) ->
@@ -797,11 +820,20 @@ let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountS
     Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting
 }
 
+/// Das Ziel eines ING-Importkontos (banking-import-t7adz, ADR 0102 Punkt 7): sein YNAB-Konto aus dem Importkonto, nicht
+/// aus einem Settings-Schlüssel. Token und Budget sind dieselben wie bei Comdirect.
+let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget =
+    let (YnabAccountId accountGuid) = account.YnabAccountId
+    let accountIdOpt = Some (accountGuid.ToString())
+    { LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt
+      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }
+
 let private liveImportSessions : BankImport.SyncSessions = {
     Current = SyncSessionManager.getCurrentSession
     StartNew = SyncSessionManager.startNewSession
     SetStatus = SyncSessionManager.updateSessionStatus
     Fail = SyncSessionManager.failSession
+    AddBank = SyncSessionManager.addBank
     Complete = SyncSessionManager.completeSession
     ValidateAwaitingTan = fun sessionId ->
         SyncSessionManager.validateSessionStatus sessionId AwaitingTan |> Result.map ignore
@@ -809,8 +841,11 @@ let private liveImportSessions : BankImport.SyncSessions = {
     RecordChanged = Persistence.SyncSessions.updateSession
 }
 
-let internal liveImportPorts : BankImport.ImportPorts = {
+/// Die Ports des Abrufs ohne die ING: der ING-Abruf bucht über sie (`IngImportPorts.Import`), der Abruflauf
+/// (`liveImportPorts`) setzt die ING darauf. Ein Gate für beide.
+let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
     Gate = new System.Threading.SemaphoreSlim(1, 1)
+    Ing = BankImport.ingNotSetUp
     Sources = {
         Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts (fun () -> DateTimeOffset.UtcNow)
         LoadRules = Persistence.Rules.getAllRules
@@ -827,6 +862,19 @@ let internal liveImportPorts : BankImport.ImportPorts = {
     Clock = fun () -> DateTime.UtcNow
     Today = liveBerlinDay
 }
+
+/// Die Ports des ING-Abrufs, je Aufruf gebaut: der FinTS-Dienst kommt je Aufruf aus der Umgebung
+/// (`IngSettings.livePorts`).
+let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {
+    Import = liveImportPortsWithoutIng
+    Settings = Server.Ing.IngSettings.livePorts ()
+    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting
+}
+
+/// Der Abruflauf über beide Banken (ADR 0103): „Abrufen“, TAN, Trennen und der automatische Abruf. Die ING läuft vor
+/// Comdirect über `runIngFetchWith` (`ingFetchPortWith`).
+let internal liveImportPorts : BankImport.ImportPorts =
+    { liveImportPortsWithoutIng with Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts }
 
 /// Der automatische Abruf mit den Live-Ports (banking-import-t4raw, ADR 0093 Punkt 9): dasselbe Gate und
 /// derselbe Abruf wie „Abrufen“. Nur der Dienst aus `Program.fs` ruft `runAutoFetch` auf.

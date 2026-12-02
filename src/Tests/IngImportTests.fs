@@ -163,6 +163,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     member this.Ports : IngImportPorts = {
         Import = {
             Gate = this.ImportGate
+            Ing = ingNotSetUp
             Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
             Sessions = Unchecked.defaultof<_>
             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
@@ -707,16 +708,7 @@ let loginTests =
             let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban [])
             let access = loginAccessWith probe.SettingsPorts.GetSetting |> run
             let result = probe.Gate.TryRun(access, IngFetchNotConfigured "frei", async { return probe.Run Manual }) |> run
-            Expect.equal result (IngFetchBusy LoginGateBusy) "Anmelde-Gate besetzt"
-            Expect.equal probe.Sidecar.Calls 0 "kein Aufruf"
-
-        testCase "Hält ein anderer Abruf das Gate, überspringt der automatische Lauf ohne Aufruf" <| fun () ->
-            let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ iban -> okFor iban [])
-            probe.ImportGate.Wait()
-            try
-                Expect.equal (probe.Run Scheduled) (IngFetchBusy ImportGateBusy) "übersprungen, Abruf-Gate besetzt"
-            finally
-                probe.ImportGate.Release() |> ignore
+            Expect.equal result IngFetchBusy "Anmelde-Gate besetzt"
             Expect.equal probe.Sidecar.Calls 0 "kein Aufruf"
 
         testCase "Ohne Dienst, ohne Importkonten oder ohne Kennung oder PIN kein Aufruf" <| fun () ->
@@ -819,6 +811,7 @@ let liveProbeTests =
                         Import = {
                             Gate = new SemaphoreSlim(1, 1)
                             Sources = { Bank = Unchecked.defaultof<_>; LoadRules = fun () -> async.Return [] }
+                            Ing = ingNotSetUp
                             Sessions = Unchecked.defaultof<_>
                             LoadSettings = fun () -> failwith "der ING-Abruf liest keine Comdirect-Einstellungen"
                             Target = Unchecked.defaultof<_>

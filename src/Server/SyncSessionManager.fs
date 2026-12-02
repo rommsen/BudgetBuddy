@@ -20,6 +20,7 @@ let startNewSession () : SyncSession =
         Status = AwaitingBankAuth
         Trigger = Manual
         Counts = emptyFetchCounts
+        Banks = []
     }
     currentSession.Value <- Some session
     session
@@ -33,12 +34,19 @@ let updateSessionStatus (status: SyncSessionStatus) : unit =
 
 let clearSession () : unit = currentSession.Value <- None
 
-/// Beendet die Sitzung mit den Zahlen des Abrufs.
-let completeSession (counts: FetchCounts) : unit =
+/// Trägt das Ergebnis einer Bank ein (ADR 0103). `Counts` bleibt die Summe über die Banken.
+let addBank (bank: BankFetch) : unit =
     match currentSession.Value with
     | Some session ->
-        currentSession.Value <-
-            Some { session with Status = Completed; CompletedAt = Some DateTime.UtcNow; Counts = counts }
+        let banks = session.Banks @ [ bank ]
+        currentSession.Value <- Some { session with Banks = banks; Counts = totalCounts banks }
+    | None -> ()
+
+/// Beendet die Sitzung; die Zahlen stehen schon über `addBank` darin.
+let completeSession () : unit =
+    match currentSession.Value with
+    | Some session ->
+        currentSession.Value <- Some { session with Status = Completed; CompletedAt = Some DateTime.UtcNow }
     | None -> ()
 
 let failSession (error: string) : unit =

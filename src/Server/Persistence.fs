@@ -222,9 +222,8 @@ module Encryption =
 // Database Initialization
 // ============================================
 
-let initializeDatabase () =
-    ensureDataDir()
-    let conn = getConnection()
+/// Legt die Tabellen auf `conn` an und ergänzt fehlende Spalten, wiederholbar auf einer bestehenden Datenbank.
+let initializeDatabaseOn (conn: SqliteConnection) =
     if conn.State <> Data.ConnectionState.Open then conn.Open()
 
     // Rules table
@@ -325,12 +324,41 @@ let initializeDatabase () =
         "ALTER TABLE sync_sessions ADD COLUMN not_in_ynab_count INTEGER NOT NULL DEFAULT 0"
         // Review-Fund zu banking-import-d0fey: Umsätze mit Datum nach dem Berliner Tag.
         "ALTER TABLE sync_sessions ADD COLUMN future_dated_count INTEGER NOT NULL DEFAULT 0"
+        // banking-import-t7adz (ADR 0103): 1, wenn die Zeilen je Bank in `sync_session_banks` stehen. Eine Sitzung von
+        // vorher behält 0 und liest sich als ein Comdirect-Eintrag mit ihren Zahlen.
+        "ALTER TABLE sync_sessions ADD COLUMN banks_recorded INTEGER NOT NULL DEFAULT 0"
     ] do
         try
             use cmdMigrate = new SqliteCommand(statement, conn)
             cmdMigrate.ExecuteNonQuery() |> ignore
         with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
             ()
+
+    // banking-import-t7adz (ADR 0103 Punkt 2): ein Lauf ist eine Sitzung, je Bank eine Zeile mit ihrem Ergebnis.
+    // `outcome` ist `Ran` oder der Grund des Überspringens, `message` das Problem einer gelaufenen Bank oder der Satz
+    // zur Sperre. Alte Sitzungen bekommen keine Zeilen.
+    use cmdBanks = new SqliteCommand("""
+        CREATE TABLE IF NOT EXISTS sync_session_banks (
+            session_id TEXT NOT NULL,
+            bank TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            message TEXT,
+            new_count INTEGER NOT NULL DEFAULT 0,
+            by_rule_count INTEGER NOT NULL DEFAULT 0,
+            by_order_id_count INTEGER NOT NULL DEFAULT 0,
+            without_category_count INTEGER NOT NULL DEFAULT 0,
+            safe_duplicate_count INTEGER NOT NULL DEFAULT 0,
+            held_count INTEGER NOT NULL DEFAULT 0,
+            not_in_ynab_count INTEGER NOT NULL DEFAULT 0,
+            future_dated_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (session_id, bank)
+        );
+    """, conn)
+    cmdBanks.ExecuteNonQuery() |> ignore
+
+let initializeDatabase () =
+    ensureDataDir()
+    initializeDatabaseOn (getConnection())
 
 // ============================================
 // Rules Persistence
@@ -667,6 +695,24 @@ module SyncSessions =
         held_count: int64
         not_in_ynab_count: int64
         future_dated_count: int64
+        banks_recorded: int64
+    }
+
+    /// Eine Zeile in `sync_session_banks`: eine Bank in einem Lauf (ADR 0103).
+    [<CLIMutable>]
+    type SyncSessionBankRow = {
+        session_id: string
+        bank: string
+        outcome: string
+        message: string option
+        new_count: int64
+        by_rule_count: int64
+        by_order_id_count: int64
+        without_category_count: int64
+        safe_duplicate_count: int64
+        held_count: int64
+        not_in_ynab_count: int64
+        future_dated_count: int64
     }
 
     let private statusToString = function
@@ -701,23 +747,78 @@ module SyncSessions =
         | Some "Scheduled" -> Scheduled
         | Some other -> failwith $"Unbekannter Auslöser: {other}"
 
-    let private rowToSession (row: SyncSessionRow) : SyncSession =
+    let private bankToString = function
+        | Comdirect -> "Comdirect"
+        | Ing -> "Ing"
+
+    /// Die Bank einer Zeile in `sync_session_banks`; eine unbekannte ist ein Fehler, kein stiller Standard.
+    let bankFromString (s: string) : ImportBank =
+        match s with
+        | "Comdirect" -> Comdirect
+        | "Ing" -> Ing
+        | other -> failwith $"Unbekannte Bank: {other}"
+
+    /// `outcome` und `message` einer Zeile je Bank.
+    let private outcomeColumns (outcome: BankOutcome) : string * string option =
+        match outcome with
+        | BankRan (_, problem) -> "Ran", problem
+        | BankSkipped NotSetUp -> "SkippedNotSetUp", None
+        | BankSkipped NotConnected -> "SkippedNotConnected", None
+        | BankSkipped (LoginBlocked message) -> "SkippedLoginBlocked", Some message
+
+    let private countsOfRow (row: SyncSessionBankRow) : FetchCounts = {
+        NewEntries = int row.new_count
+        ByRule = int row.by_rule_count
+        ByOrderId = int row.by_order_id_count
+        WithoutCategory = int row.without_category_count
+        SafeDuplicatesSkipped = int row.safe_duplicate_count
+        Held = int row.held_count
+        NotInYnab = int row.not_in_ynab_count
+        FutureDated = int row.future_dated_count
+    }
+
+    let private bankFromRow (row: SyncSessionBankRow) : BankFetch =
+        let outcome =
+            match row.outcome, row.message with
+            | "Ran", problem -> BankRan (countsOfRow row, problem)
+            | "SkippedNotSetUp", _ -> BankSkipped NotSetUp
+            | "SkippedNotConnected", _ -> BankSkipped NotConnected
+            | "SkippedLoginBlocked", Some message -> BankSkipped (LoginBlocked message)
+            | other, _ -> failwith $"Unbekanntes Ergebnis einer Bank: {other}"
+        { Bank = bankFromString row.bank; Outcome = outcome }
+
+    /// Die Reihenfolge des Laufs: erst ING, dann Comdirect.
+    let private bankOrder = function
+        | Ing -> 0
+        | Comdirect -> 1
+
+    let private rowToSession (banksOf: string -> BankFetch list) (row: SyncSessionRow) : SyncSession =
+        let counts = {
+            NewEntries = int row.new_count
+            ByRule = int row.by_rule_count
+            ByOrderId = int row.by_order_id_count
+            WithoutCategory = int row.without_category_count
+            SafeDuplicatesSkipped = int row.safe_duplicate_count
+            Held = int row.held_count
+            NotInYnab = int row.not_in_ynab_count
+            FutureDated = int row.future_dated_count
+        }
+        let status = statusFromString row.status
+        let banks =
+            if row.banks_recorded = 0L then
+                // Vor ADR 0103 war eine Sitzung ein Comdirect-Abruf; ein gescheiterter trägt seine Meldung als Problem.
+                let problem = match status with Failed message -> Some message | _ -> None
+                [ { Bank = Comdirect; Outcome = BankRan (counts, problem) } ]
+            else
+                banksOf row.id
         {
             Id = SyncSessionId (Guid.Parse row.id)
             StartedAt = DateTime.Parse row.started_at
             CompletedAt = row.completed_at |> Option.map DateTime.Parse
-            Status = statusFromString row.status
+            Status = status
             Trigger = triggerFromString row.triggered_by
-            Counts = {
-                NewEntries = int row.new_count
-                ByRule = int row.by_rule_count
-                ByOrderId = int row.by_order_id_count
-                WithoutCategory = int row.without_category_count
-                SafeDuplicatesSkipped = int row.safe_duplicate_count
-                Held = int row.held_count
-                NotInYnab = int row.not_in_ynab_count
-                FutureDated = int row.future_dated_count
-            }
+            Counts = counts
+            Banks = banks
         }
 
     let private parameters (session: SyncSession) =
@@ -738,54 +839,121 @@ module SyncSessions =
             future_dated_count = session.Counts.FutureDated
         |}
 
-    let createSession (session: SyncSession) : Async<unit> =
+    let private bankParameters (sessionId: string) (bank: BankFetch) =
+        let outcome, message = outcomeColumns bank.Outcome
+        let counts =
+            match bank.Outcome with
+            | BankRan (counts, _) -> counts
+            | BankSkipped _ -> emptyFetchCounts
+        {|
+            session_id = sessionId
+            bank = bankToString bank.Bank
+            outcome = outcome
+            message = message
+            new_count = counts.NewEntries
+            by_rule_count = counts.ByRule
+            by_order_id_count = counts.ByOrderId
+            without_category_count = counts.WithoutCategory
+            safe_duplicate_count = counts.SafeDuplicatesSkipped
+            held_count = counts.Held
+            not_in_ynab_count = counts.NotInYnab
+            future_dated_count = counts.FutureDated
+        |}
+
+    /// Schreibt die Sitzung (`sessionSql`) und ersetzt ihre Zeilen je Bank, in einer Transaktion.
+    let private writeSession (sessionSql: string) (session: SyncSession) : Async<unit> =
         async {
-            let conn = getConnection()
+            use conn = getConnection()
+            conn.Open()
+            use transaction = conn.BeginTransaction()
+            let sessionParameters = parameters session
+            do! (conn.ExecuteAsync(sessionSql, sessionParameters, transaction) |> Async.AwaitTask |> Async.Ignore)
             do! (conn.ExecuteAsync(
-                """INSERT INTO sync_sessions
-                   (id, started_at, completed_at, status, triggered_by, new_count, by_rule_count, by_order_id_count,
-                    without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count)
-                   VALUES (@id, @started_at, @completed_at, @status, @triggered_by, @new_count, @by_rule_count, @by_order_id_count,
-                    @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count)""",
-                parameters session
-            ) |> Async.AwaitTask |> Async.Ignore)
+                    "DELETE FROM sync_session_banks WHERE session_id = @Id",
+                    {| Id = sessionParameters.id |},
+                    transaction) |> Async.AwaitTask |> Async.Ignore)
+            for bank in session.Banks do
+                do! (conn.ExecuteAsync(
+                        """INSERT INTO sync_session_banks
+                           (session_id, bank, outcome, message, new_count, by_rule_count, by_order_id_count,
+                            without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count)
+                           VALUES (@session_id, @bank, @outcome, @message, @new_count, @by_rule_count, @by_order_id_count,
+                            @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count)""",
+                        bankParameters sessionParameters.id bank,
+                        transaction) |> Async.AwaitTask |> Async.Ignore)
+            transaction.Commit()
         }
 
+    let createSession (session: SyncSession) : Async<unit> =
+        writeSession
+            """INSERT INTO sync_sessions
+               (id, started_at, completed_at, status, triggered_by, new_count, by_rule_count, by_order_id_count,
+                without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count, banks_recorded)
+               VALUES (@id, @started_at, @completed_at, @status, @triggered_by, @new_count, @by_rule_count, @by_order_id_count,
+                @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count, 1)"""
+            session
+
     let updateSession (session: SyncSession) : Async<unit> =
+        writeSession
+            """UPDATE sync_sessions
+               SET completed_at = @completed_at, status = @status, triggered_by = @triggered_by,
+                   new_count = @new_count, by_rule_count = @by_rule_count, by_order_id_count = @by_order_id_count,
+                   without_category_count = @without_category_count, safe_duplicate_count = @safe_duplicate_count,
+                   held_count = @held_count, not_in_ynab_count = @not_in_ynab_count,
+                   future_dated_count = @future_dated_count, banks_recorded = 1
+               WHERE id = @id"""
+            session
+
+    /// Die Zeilen je Bank zu diesen Sitzungen, in einer Abfrage, je Sitzung in der Reihenfolge des Laufs.
+    let private loadBanks (conn: Microsoft.Data.Sqlite.SqliteConnection) (ids: string list) : Async<Map<string, BankFetch list>> =
         async {
-            let conn = getConnection()
-            do! (conn.ExecuteAsync(
-                """UPDATE sync_sessions
-                   SET completed_at = @completed_at, status = @status, triggered_by = @triggered_by,
-                       new_count = @new_count, by_rule_count = @by_rule_count, by_order_id_count = @by_order_id_count,
-                       without_category_count = @without_category_count, safe_duplicate_count = @safe_duplicate_count,
-                       held_count = @held_count, not_in_ynab_count = @not_in_ynab_count,
-                       future_dated_count = @future_dated_count
-                   WHERE id = @id""",
-                parameters session
-            ) |> Async.AwaitTask |> Async.Ignore)
+            if List.isEmpty ids then
+                return Map.empty
+            else
+                let! rows =
+                    conn.QueryAsync<SyncSessionBankRow>(
+                        "SELECT * FROM sync_session_banks WHERE session_id IN @Ids",
+                        {| Ids = Array.ofList ids |}
+                    ) |> Async.AwaitTask
+                return
+                    rows
+                    |> Seq.groupBy (fun row -> row.session_id)
+                    |> Seq.map (fun (id, group) ->
+                        id, group |> Seq.map bankFromRow |> Seq.sortBy (fun b -> bankOrder b.Bank) |> List.ofSeq)
+                    |> Map.ofSeq
+        }
+
+    let private toSessions (conn: Microsoft.Data.Sqlite.SqliteConnection) (rows: SyncSessionRow list) : Async<SyncSession list> =
+        async {
+            let! banks = loadBanks conn (rows |> List.filter (fun r -> r.banks_recorded <> 0L) |> List.map (fun r -> r.id))
+            let banksOf id = Map.tryFind id banks |> Option.defaultValue []
+            return rows |> List.map (rowToSession banksOf)
         }
 
     let getRecentSessions (count: int) : Async<SyncSession list> =
         async {
-            let conn = getConnection()
+            use conn = getConnection()
             let! rows =
                 conn.QueryAsync<SyncSessionRow>(
                     "SELECT * FROM sync_sessions ORDER BY started_at DESC LIMIT @Count",
                     {| Count = count |}
                 ) |> Async.AwaitTask
-            return rows |> Seq.map rowToSession |> Seq.toList
+            return! toSessions conn (List.ofSeq rows)
         }
 
     let getSessionById (SyncSessionId sessionId: SyncSessionId) : Async<SyncSession option> =
         async {
-            let conn = getConnection()
+            use conn = getConnection()
             let! row =
                 conn.QueryFirstOrDefaultAsync<SyncSessionRow>(
                     "SELECT * FROM sync_sessions WHERE id = @Id",
                     {| Id = sessionId.ToString() |}
                 ) |> Async.AwaitTask
-            return if isNull (box row) then None else Some (rowToSession row)
+            if isNull (box row) then
+                return None
+            else
+                let! sessions = toSessions conn [ row ]
+                return List.tryHead sessions
         }
 
     /// Beginn des jüngsten Abrufs, der zu Ende kam (beendet oder gescheitert), von Hand oder automatisch,

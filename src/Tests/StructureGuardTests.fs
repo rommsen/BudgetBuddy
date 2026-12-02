@@ -1185,3 +1185,68 @@ let ingWiringGuardTests =
                 Expect.isNonEmpty (findMissingIngWirings ports (api.Replace(original, replacement))) label
             Expect.isNonEmpty (findMissingIngWirings $"// {ports}" api) "nur im Kommentar"
     ]
+
+// ============================================================================
+// Abruflauf über beide Banken: die ING hängt an „Abrufen“ und am automatischen Abruf (banking-import-t7adz)
+// ============================================================================
+
+// `startSyncWith`, `confirmTanWith` und `runAutoFetchWith` sind mit `ingFetchPortWith` über `runIngFetchWith`, einem
+// gefälschten FinTS-Dienst, einem Fake-Comdirect-Port und dem In-Memory-Kassenbuch getestet (`FetchRunTests`). Die
+// Ports des Servers erreichen FinTS-Dienst, Datenbank und YNAB nur im laufenden Dienst. Ein leerer Ersatz kompilierte,
+// und „Abrufen“ und der automatische Abruf fielen still auf „ING nicht eingerichtet“ zurück, also auf Tests allein.
+// `startSync`, `confirmTan` und `liveAutoFetchPorts` (`Import = liveImportPorts`) belegt `apiWirings`.
+
+/// Die Anschlüsse der ING an den Abruflauf in `Api.fs`. String-Literale stehen nach `lex` als Platzhalter da.
+let private ingFetchRunWirings =
+    [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
+      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s*\}"
+      @"\blet\s+\(YnabAccountId\s+accountGuid\)\s*=\s*account\.YnabAccountId\s+let\s+accountIdOpt\s*=\s*Some\s*\(accountGuid\.ToString\(\)\)\s+\{\s*LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
+      @"\bAddBank\s*=\s*SyncSessionManager\.addBank\b" ]
+
+/// Die Muster aus `ingFetchRunWirings`, die im Quelltext fehlen.
+let findMissingIngFetchRunWirings (api: string) : string list =
+    let code = fst (lex api)
+    ingFetchRunWirings |> List.filter (fun pattern -> not (Regex.IsMatch(code, pattern)))
+
+[<Tests>]
+let ingFetchRunWiringGuardTests =
+    testList "Struktur-Wächter: die ING hängt am Abruflauf des Servers" [
+        testCase "„Abrufen“ und der automatische Abruf fragen die ING über runIngFetchWith mit den Ports des Servers" <| fun () ->
+            let api = serverSources "Api.fs" |> List.exactlyOne |> snd
+            Expect.isEmpty (findMissingIngFetchRunWirings api) "sonst ruft nur ein Test die ING ab"
+
+        testCase "Gegenbeweis: ein Ersatz an der ING des Abruflaufs wird gemeldet" <| fun () ->
+            let real =
+                String.concat "\n" [
+                    "let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget ="
+                    "    let (YnabAccountId accountGuid) = account.YnabAccountId"
+                    "    let accountIdOpt = Some (accountGuid.ToString())"
+                    "    { LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt"
+                    "      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }"
+                    ""
+                    "    AddBank = SyncSessionManager.addBank"
+                    ""
+                    "let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {"
+                    "    Import = liveImportPortsWithoutIng"
+                    "    Settings = Server.Ing.IngSettings.livePorts ()"
+                    "    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting"
+                    "}"
+                    ""
+                    "let internal liveImportPorts : BankImport.ImportPorts ="
+                    "    { liveImportPortsWithoutIng with Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts }" ]
+            Expect.isEmpty (findMissingIngFetchRunWirings real) "richtig"
+            for original, replacement, label in
+                [ "Ing = Server.Ing.IngImport.ingFetchPortWith liveIngImportPorts", "Ing = BankImport.ingNotSetUp", "Abrufen ohne ING"
+                  "ingFetchPortWith liveIngImportPorts", "ingFetchPortWith fakeIngPorts", "ING mit anderen Ports"
+                  "Settings = Server.Ing.IngSettings.livePorts ()", "Settings = fakeIngSettings", "ING ohne die Einstellungen des Servers"
+                  "Import = liveImportPortsWithoutIng", "Import = fakeImportPorts", "ING bucht über andere Ports"
+                  "TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
+                  "liveIngImportTargetWith Persistence.Settings.getSetting", "liveIngImportTargetWith (fun _ -> async.Return None)", "ING-Ziel ohne Settings"
+                  "LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "ING ohne YNAB-Abgleich"
+                  "Some (accountGuid.ToString())", "None", "ING-Ziel ohne Konto"
+                  "liveResolveTargetOfAccountWith setting accountIdOpt", "liveResolveTargetWith setting \"ynab_default_account_id\"", "ING bucht ins Comdirect-Konto"
+                  "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank" ] do
+                Expect.isNonEmpty (findMissingIngFetchRunWirings (real.Replace(original, replacement))) label
+            let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"
+            Expect.equal (findMissingIngFetchRunWirings commented).Length 4 "nur im Kommentar"
+    ]

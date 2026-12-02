@@ -16,7 +16,8 @@ let private sessionWith (id: string) (status: SyncSessionStatus) (counts: FetchC
       CompletedAt = None
       Status = status
       Trigger = Manual
-      Counts = counts }
+      Counts = counts
+      Banks = [ { Bank = Comdirect; Outcome = BankRan (counts, None) } ] }
 
 let private before = sessionWith "00000000-0000-4000-8000-0000000000b1" Completed emptyFetchCounts
 let private booked = sessionWith "00000000-0000-4000-8000-0000000000b2" Completed { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2 }

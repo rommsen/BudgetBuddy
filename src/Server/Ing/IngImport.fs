@@ -3,8 +3,8 @@
 /// `Camt052.readParts`, die Schlüssel bildet `IngImportKey`, der Stichtag fällt danach, gebucht wird über
 /// `BankImport.bookFetched` wie bei Comdirect, mit dem ING-Schema und dem Ziel des Kontos.
 ///
-/// Noch ohne Anschluss an „Abrufen“ und den automatischen Abruf (banking-import-t7adz): `runIngFetchWith` rufen nur
-/// Tests und die Live-Sonde auf.
+/// Seit banking-import-t7adz (ADR 0103) ist `runIngFetchWith` der ING-Teil des Abruflaufs: „Abrufen“ und der
+/// automatische Abruf rufen ihn über `ingFetchPortWith` vor Comdirect, während sie `ImportPorts.Gate` halten.
 module Server.Ing.IngImport
 
 open System
@@ -106,19 +106,13 @@ type IngAccountOutcome =
     /// ankam.
     | IngAccountNotAsked
 
-/// Welches Gate besetzt war.
-type IngBusyGate =
-    /// `ImportPorts.Gate`: ein anderer Abruf läuft (nur mit `Scheduled`, `Manual` wartet).
-    | ImportGateBusy
-    /// `IngLoginGate`: ein anderer Anmeldeversuch für denselben Zugang läuft.
-    | LoginGateBusy
-
 /// Das Ergebnis eines Laufs über alle Importkonten.
 type IngFetchRun =
     /// Kein Dienst, keine Zugangsdaten oder keine Importkonten: kein Aufruf.
     | IngFetchNotConfigured of message: string
-    /// Ein Gate war besetzt: kein Aufruf.
-    | IngFetchBusy of IngBusyGate
+    /// Das `IngLoginGate` war besetzt, ein anderer Anmeldeversuch für denselben Zugang lief (Verbindungstest): kein
+    /// Aufruf.
+    | IngFetchBusy
     /// Eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung kommt aus `ingLoginRejectedText`.
     | IngFetchBlocked of IngLoginBlock
     /// Eine Ausnahme außerhalb eines Kontos (Einstellungen lesen, Sperre aufheben): fester Satz, Grund im Server-Log.
@@ -127,6 +121,9 @@ type IngFetchRun =
     | IngFetchRan of (IngImportAccount * IngAccountOutcome) list
 
 let ingNotConfiguredText = "ING-Zugangsdaten oder Importkonten fehlen."
+
+/// Fester Satz, wenn ein anderer Anmeldeversuch (Verbindungstest) lief und die ING in diesem Lauf nicht gefragt wurde.
+let ingBusyText = "Ein Verbindungstest zur ING lief gerade, die ING wurde in diesem Abruf nicht gefragt."
 
 /// Fester Satz, wenn der Lauf außerhalb eines Kontos an einer Ausnahme scheitert.
 let ingFetchFailedText = "Der ING-Abruf ist abgebrochen. Der Grund steht im Server-Log."
@@ -303,39 +300,85 @@ let private attemptFetch (ports: IngImportPorts) (endpoint: SidecarEndpoint) (tr
         | _ -> return IngFetchNotConfigured ingNotConfiguredText
     }
 
-/// Ein ING-Abruf über alle Importkonten (vorläufiger Einstieg bis banking-import-t7adz). Wirft nie.
+/// Ein ING-Abruf über alle Importkonten, der ING-Teil des Abruflaufs (ADR 0103). Der Aufrufer hält `ImportPorts.Gate`
+/// (`BankImport.startSyncWith`, `BankImport.runAutoFetchWith`). Wirft nie.
 /// - Ohne Dienst kein Aufruf.
-/// - Unter `ImportPorts.Gate` wie Comdirect: mit `Manual` wartet der Lauf, mit `Scheduled` überspringt er bei
-///   gehaltenem Gate.
 /// - Hinter dem `IngLoginGate` des Zugangs: läuft schon ein Anmeldeversuch, kein Aufruf. Die Sperre wird erst dort
-///   gelesen (`loginBlockBehindGateWith`, wie der Verbindungstest).
+///   gelesen (`loginBlockBehindGateWith`, wie der Verbindungstest). Mit `Manual` hebt der Lauf eine Sperre ohne 9942
+///   auf, mit `Scheduled` nie.
 /// - Je Konto ein Aufruf. Nach einer Ablehnung setzt BB die Sperre und fragt kein weiteres Konto an, ebenso (ohne
 ///   Sperre), wenn unklar ist, ob eine Anmeldung ankam.
 /// - Eine Ausnahme außerhalb eines Kontos ergibt `IngFetchFailed` mit festem Satz, Typ und Meldung stehen im
-///   Server-Log. Beide Gates werden in jedem Fall freigegeben.
+///   Server-Log. Das Anmelde-Gate wird in jedem Fall freigegeben.
 let runIngFetchWith (ports: IngImportPorts) (trigger: SyncTrigger) : Async<IngFetchRun> =
     async {
         match ports.Settings.Sidecar with
         | None -> return IngFetchNotConfigured sidecarNotConfiguredText
         | Some endpoint ->
-            let gate = ports.Import.Gate
-            let! entered = async {
-                match trigger with
-                | Scheduled -> return gate.Wait 0
-                | Manual ->
-                    do! gate.WaitAsync() |> Async.AwaitTask
-                    return true
-            }
-            if not entered then
-                return IngFetchBusy ImportGateBusy
-            else
-                try
-                    try
-                        let! access = loginAccessWith ports.Settings.GetSetting
-                        return! ports.Settings.LoginGate.TryRun(access, IngFetchBusy LoginGateBusy, attemptFetch ports endpoint trigger access)
-                    with ex ->
-                        ports.Settings.Log $"ING-Abruf abgebrochen: {ex.GetType().Name}: {ex.Message}"
-                        return IngFetchFailed ingFetchFailedText
-                finally
-                    gate.Release() |> ignore
+            try
+                let! access = loginAccessWith ports.Settings.GetSetting
+                return! ports.Settings.LoginGate.TryRun(access, IngFetchBusy, attemptFetch ports endpoint trigger access)
+            with ex ->
+                ports.Settings.Log $"ING-Abruf abgebrochen: {ex.GetType().Name}: {ex.Message}"
+                return IngFetchFailed ingFetchFailedText
     }
+
+// ============================================
+// Anschluss an den Abruflauf (ADR 0103)
+// ============================================
+
+/// Ob die ING eingerichtet ist: FinTS-Dienst, Kennung, PIN und mindestens ein Importkonto. Ruft die ING nicht an. Lässt
+/// sich das nicht lesen, gilt sie als eingerichtet; der Lauf meldet dann den festen Satz aus `runIngFetchWith`.
+let ingIsSetUpWith (ports: IngSettingsPorts) : Async<bool> =
+    async {
+        match ports.Sidecar with
+        | None -> return false
+        | Some _ ->
+            try
+                let! settings = loadIngSettings ports.Log ports.GetSetting
+                return settings.UserId.IsSome && settings.Pin.IsSome && not settings.Accounts.IsEmpty
+            with ex ->
+                ports.Log $"ING: Einrichtung nicht lesbar ({ex.GetType().Name}), der Abruf versucht es"
+                return true
+    }
+
+/// Das Ergebnis eines ING-Laufs als Ergebnis einer Bank im Abruflauf. `Counts` ist die Summe der gebuchten Konten,
+/// das Problem die festen Sätze der gescheiterten Konten (gleiche nur einmal). Nie Kennung, PIN oder IBAN. Rein.
+let ingBankOutcomeOf (run: IngFetchRun) : BankOutcome =
+    match run with
+    | IngFetchNotConfigured _ -> BankSkipped NotSetUp
+    | IngFetchBlocked block -> BankSkipped (LoginBlocked (ingLoginRejectedText block))
+    | IngFetchBusy -> BankRan (emptyFetchCounts, Some ingBusyText)
+    | IngFetchFailed message -> BankRan (emptyFetchCounts, Some message)
+    | IngFetchRan outcomes ->
+        let counts =
+            outcomes
+            |> List.fold
+                (fun sum (_, outcome) ->
+                    match outcome with
+                    | IngAccountBooked counts -> addFetchCounts sum counts
+                    | IngAccountFailed _
+                    | IngAccountNotAsked -> sum)
+                emptyFetchCounts
+        let problems =
+            outcomes
+            |> List.choose (fun (_, outcome) ->
+                match outcome with
+                | IngAccountFailed failure -> Some (ingAccountFailureText failure)
+                | IngAccountBooked _
+                | IngAccountNotAsked -> None)
+            |> List.distinct
+        BankRan (counts, (if problems.IsEmpty then None else Some (String.concat " " problems)))
+
+/// Die ING als Bank im Abruflauf (`BankImport.IngFetchPort`). Die Ports werden je Aufruf gebaut, weil der Dienst je
+/// Aufruf aus der Umgebung kommt (`IngSettings.livePorts`).
+let ingFetchPortWith (portsOf: unit -> IngImportPorts) : IngFetchPort = {
+    IsSetUp = fun () -> ingIsSetUpWith (portsOf ()).Settings
+    Run = fun trigger -> async {
+        try
+            let! run = runIngFetchWith (portsOf ()) trigger
+            return ingBankOutcomeOf run
+        with ex ->
+            eprintfn "ING-Abruf abgebrochen: %s" (ex.GetType().Name)
+            return BankRan (emptyFetchCounts, Some ingFetchFailedText) }
+}

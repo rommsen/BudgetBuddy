@@ -562,6 +562,55 @@ let emptyFetchCounts : FetchCounts = {
     FutureDated = 0
 }
 
+/// Die Summe zweier Zahlenblöcke, Feld für Feld.
+let addFetchCounts (a: FetchCounts) (b: FetchCounts) : FetchCounts = {
+    NewEntries = a.NewEntries + b.NewEntries
+    ByRule = a.ByRule + b.ByRule
+    ByOrderId = a.ByOrderId + b.ByOrderId
+    WithoutCategory = a.WithoutCategory + b.WithoutCategory
+    SafeDuplicatesSkipped = a.SafeDuplicatesSkipped + b.SafeDuplicatesSkipped
+    Held = a.Held + b.Held
+    NotInYnab = a.NotInYnab + b.NotInYnab
+    FutureDated = a.FutureDated + b.FutureDated
+}
+
+/// Eine Bank im Abruflauf (ADR 0103). Ein Lauf fragt erst die ING, dann Comdirect.
+type ImportBank =
+    | Comdirect
+    | Ing
+
+/// Warum eine Bank in einem Lauf nicht gefragt wurde.
+type BankSkipReason =
+    /// Keine Zugangsdaten (Comdirect auch: keine Konto-Id; ING auch: kein FinTS-Dienst, keine Importkonten).
+    | NotSetUp
+    /// Nur Comdirect, nur der automatische Abruf: keine aktive Verbindung, also keine Challenge.
+    | NotConnected
+    /// Nur ING: eine Sperre nach Anmeldeablehnung verhindert den Aufruf. Die Meldung ist der feste Satz zur Sperre.
+    | LoginBlocked of message: string
+
+/// Was eine Bank in einem Lauf ergab. `BankRan`: die Bank wurde gefragt, mit den Zahlen des Gebuchten und einem
+/// Problem als festem Satz, wenn etwas scheiterte (die Zahlen zählen dann nur, was trotzdem gebucht wurde).
+type BankOutcome =
+    | BankRan of counts: FetchCounts * problem: string option
+    | BankSkipped of BankSkipReason
+
+/// Eine Bank und ihr Ergebnis in einem Lauf.
+type BankFetch = {
+    Bank: ImportBank
+    Outcome: BankOutcome
+}
+
+/// Die Summe über die gelaufenen Banken: `SyncSession.Counts` (ADR 0103 Punkt 2). Rein.
+let totalCounts (banks: BankFetch list) : FetchCounts =
+    banks
+    |> List.fold
+        (fun sum bank ->
+            match bank.Outcome with
+            | BankRan (counts, _) -> addFetchCounts sum counts
+            | BankSkipped _ -> sum)
+        emptyFetchCounts
+
+/// Ein Abruflauf (ADR 0103): eine Sitzung über alle Banken. `Counts` ist die Summe über `Banks`.
 type SyncSession = {
     Id: SyncSessionId
     StartedAt: DateTime
@@ -569,6 +618,9 @@ type SyncSession = {
     Status: SyncSessionStatus
     Trigger: SyncTrigger
     Counts: FetchCounts
+    /// Je Bank ihr Ergebnis, in der Reihenfolge des Laufs (erst ING, dann Comdirect). Wartet Comdirect auf die TAN,
+    /// fehlt ihr Eintrag noch. Eine Sitzung von vor ADR 0103 liest sich als ein Comdirect-Eintrag.
+    Banks: BankFetch list
 }
 
 /// Antwort von `startSync`: der Server entscheidet über die TAN (ADR 0071 Punkt 6). Ohne

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 13:19 -- Task verified and completed: banking-import-t7adz - "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
+
+**Type:** Work / Task completion
+**Task:** banking-import-t7adz - "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank"
+**Summary:** Ein Abruflauf für beide Banken: Abrufen und automatischer Abruf holen erst die ING (runIngFetchWith), dann Comdirect, Banks je Bank in sync_session_banks
+**Duration:** 1h03m
+**Verification:** PASS (iteration 1)
+**Files changed:** 17
+**Tests added:** 22
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 12:38 -- Batch started: [banking-import-t7adz]
 
 **Type:** Work / Batch start

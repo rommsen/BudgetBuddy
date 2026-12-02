@@ -24,7 +24,8 @@ let private session (status: SyncSessionStatus) : SyncSession =
       CompletedAt = None
       Status = status
       Trigger = Manual
-      Counts = emptyFetchCounts }
+      Counts = emptyFetchCounts
+      Banks = [] }
 
 /// Die Sitzung, die `startSync` auf dem Server anlegt: sie wartet auf die TAN.
 /// Jeder Start legt eine neue Sitzung an, `startedAs 0` ist die, die schon vor dem ersten Start wartet.

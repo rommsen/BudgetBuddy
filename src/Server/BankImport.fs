@@ -81,7 +81,10 @@ type SyncSessions = {
     StartNew: unit -> SyncSession
     SetStatus: SyncSessionStatus -> unit
     Fail: string -> unit
-    Complete: FetchCounts -> unit
+    /// Trägt das Ergebnis einer Bank in die Sitzung ein; `Counts` bleibt die Summe über die Banken (ADR 0103).
+    AddBank: BankFetch -> unit
+    /// Beendet die Sitzung als `Completed`, die Zahlen stehen schon über `AddBank` darin.
+    Complete: unit -> unit
     ValidateAwaitingTan: SyncSessionId -> Result<unit, SyncError>
     RecordStarted: SyncSession -> Async<unit>
     RecordChanged: SyncSession -> Async<unit>
@@ -92,11 +95,28 @@ type ImportSettings = {
     DaysToFetch: int
 }
 
+/// Die ING, wie der Abruflauf sie braucht (ADR 0103). Live `IngImport.ingFetchPortWith` über `runIngFetchWith`; der
+/// ING-Abruf liegt in einem späteren Modul, deshalb hier nur als Funktionswerte.
+type IngFetchPort = {
+    /// Ob die ING eingerichtet ist: FinTS-Dienst, Zugangsdaten und mindestens ein Importkonto. Ruft die ING nicht an.
+    IsSetUp: unit -> Async<bool>
+    /// Ein ING-Lauf über alle Importkonten, während der Aufrufer `ImportPorts.Gate` hält. Wirft nie.
+    Run: SyncTrigger -> Async<BankOutcome>
+}
+
+/// Eine ING ohne Einrichtung: wird nie gefragt.
+let ingNotSetUp : IngFetchPort = {
+    IsSetUp = fun () -> async.Return false
+    Run = fun _ -> async.Return (BankSkipped NotSetUp)
+}
+
 type ImportPorts = {
     /// Ein Abruf zur Zeit: Start, TAN-Bestätigung und Trennen laufen nacheinander. Ein zweiter
     /// `startSync` während eines Abrufs wartet und bekommt dessen Ergebnis.
     Gate: SemaphoreSlim
     Sources: FetchSources
+    /// Die ING: ein Lauf fragt sie vor Comdirect (ADR 0103 Punkt 1).
+    Ing: IngFetchPort
     Sessions: SyncSessions
     LoadSettings: unit -> Async<ImportSettings>
     /// Das Ziel des Comdirect-Abrufs (live das YNAB-Import-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`).
@@ -370,6 +390,52 @@ let comdirectSource (ports: ImportPorts) : ImportSource =
       Target = ports.Target }
 
 // ============================================
+// Ein Lauf über alle Banken (ADR 0103)
+// ============================================
+
+/// Name einer Bank in Meldungen und Log.
+let bankName (bank: ImportBank) : string =
+    match bank with
+    | Comdirect -> "Comdirect"
+    | Ing -> "ING"
+
+/// Fester Satz, wenn in einem Lauf keine Bank gefragt wurde und keine Sperre den Grund nennt.
+let noBankAskedText = "In diesem Abruf wurde keine Bank gefragt."
+
+let private isRan (outcome: BankOutcome) : bool =
+    match outcome with
+    | BankRan _ -> true
+    | BankSkipped _ -> false
+
+/// Der Endstand eines Laufs aus den Ergebnissen je Bank (ADR 0103 Punkt 3). `Completed`, wenn eine gelaufene Bank ohne
+/// Problem ist; sonst `Failed` mit dem Problem der gelaufenen Bank, bei mehreren je mit Namen der Bank davor. Lief keine
+/// Bank, nennt die Meldung die Sperre der ING. Rein.
+let runStatusOf (banks: BankFetch list) : SyncSessionStatus =
+    let ran =
+        banks
+        |> List.choose (fun b ->
+            match b.Outcome with
+            | BankRan (_, problem) -> Some (b.Bank, problem)
+            | BankSkipped _ -> None)
+    if ran |> List.exists (fun (_, problem) -> problem.IsNone) then
+        Completed
+    else
+        let messages =
+            match ran with
+            | [] ->
+                banks
+                |> List.choose (fun b ->
+                    match b.Outcome with
+                    | BankSkipped (LoginBlocked message) -> Some (b.Bank, message)
+                    | BankSkipped (NotSetUp | NotConnected)
+                    | BankRan _ -> None)
+            | _ -> ran |> List.map (fun (bank, problem) -> bank, Option.defaultValue "" problem)
+        match messages with
+        | [] -> Failed noBankAskedText
+        | [ _, message ] -> Failed message
+        | many -> Failed (many |> List.map (fun (bank, message) -> $"{bankName bank}: {message}") |> String.concat " ")
+
+// ============================================
 // startSync und confirmTan
 // ============================================
 
@@ -400,7 +466,7 @@ let private failingSessionOnException (ports: ImportPorts) (operation: string) (
     }
 
 type private FetchOutcome =
-    | Booked of SyncSession
+    | Booked of FetchCounts
     | FetchFailed of FetchFailure
     | SessionGone
 
@@ -429,11 +495,7 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
             match! fetchAndBook ports (comdirectSource ports) request beforeBooking with
             | None -> return SessionGone
             | Some (Error failure) -> return FetchFailed failure
-            | Some (Ok counts) ->
-                ports.Sessions.Complete counts
-                match! recordCurrent ports with
-                | Some session -> return Booked session
-                | None -> return SessionGone
+            | Some (Ok counts) -> return Booked counts
     }
 
 /// Meldung für Sitzung und Historie und der Fehler für den Aufrufer. Der ING-Abruf nimmt die Meldung außer beim
@@ -450,47 +512,78 @@ let describeFailure (failure: FetchFailure) : string * SyncError =
         let m = $"Kassenbuch-Schreiben für {entries} gescheitert: {reason}"
         m, SyncError.YnabImportFailed (count, m)
 
-let private failFetch (ports: ImportPorts) (failure: FetchFailure) : Async<SyncError> =
-    async {
+/// Was der Comdirect-Teil eines Laufs ergab.
+type private ComdirectLeg =
+    /// Comdirect wurde gefragt: das Ergebnis für `Banks` und bei einem Problem der Fehler für den Aufrufer.
+    | ComdirectRan of BankOutcome * SyncError option
+    /// Comdirect wartet auf die Push-TAN, die Sitzung steht bei `AwaitingTan`.
+    | ComdirectAwaitingTan of SyncSession
+    | ComdirectGone
+
+let private comdirectProblem (message: string) (error: SyncError) : ComdirectLeg =
+    ComdirectRan (BankRan (emptyFetchCounts, Some message), Some error)
+
+let private comdirectLegOf (outcome: FetchOutcome) : ComdirectLeg =
+    match outcome with
+    | Booked counts -> ComdirectRan (BankRan (counts, None), None)
+    | FetchFailed failure ->
         let message, error = describeFailure failure
-        ports.Sessions.Fail message
-        let! _ = recordCurrent ports
-        return error
+        comdirectProblem message error
+    | SessionGone -> ComdirectGone
+
+/// Trägt das Ergebnis von Comdirect ein und beendet den Lauf mit dem Endstand aus allen Banken (`runStatusOf`).
+/// Scheitert der Lauf und lief nur Comdirect, bekommt der Aufrufer ihren Fehler mit seinem Typ wie vor ADR 0103;
+/// lief auch die ING, die Meldung des Laufs.
+let private finishRun (ports: ImportPorts) (sessionId: SyncSessionId) (comdirect: BankOutcome) (error: SyncError option) : Async<SyncResult<SyncSession>> =
+    async {
+        if not (isCurrent ports sessionId) then
+            return Error (sessionNotFound sessionId)
+        else
+            ports.Sessions.AddBank { Bank = Comdirect; Outcome = comdirect }
+            let banks = ports.Sessions.Current () |> Option.map (fun s -> s.Banks) |> Option.defaultValue []
+            match runStatusOf banks with
+            | Failed message ->
+                ports.Sessions.Fail message
+                let! _ = recordCurrent ports
+                let ingRan = banks |> List.exists (fun b -> b.Bank = Ing && isRan b.Outcome)
+                match error with
+                | Some comdirectError when not ingRan -> return Error comdirectError
+                | _ -> return Error (SyncError.TransactionFetchFailed message)
+            | _ ->
+                ports.Sessions.Complete ()
+                match! recordCurrent ports with
+                | Some session -> return Ok session
+                | None -> return Error (sessionNotFound sessionId)
     }
 
-let private requireTan (ports: ImportPorts) (credentials: ComdirectSettings) (sessionId: SyncSessionId) : Async<SyncResult<SyncStart>> =
+let private requireTan (ports: ImportPorts) (credentials: ComdirectSettings) (sessionId: SyncSessionId) : Async<ComdirectLeg> =
     async {
         ports.Sessions.SetStatus AwaitingTan
         match! ports.Sources.Bank.StartAuth (fun () -> isCurrent ports sessionId) credentials with
         | Error error ->
             let message = ports.Sources.Bank.DescribeError error
-            ports.Sessions.Fail message
-            let! _ = recordCurrent ports
-            return Error (SyncError.ComdirectAuthFailed message)
-        | Ok None -> return Error (sessionNotFound sessionId)
+            return comdirectProblem message (SyncError.ComdirectAuthFailed message)
+        | Ok None -> return ComdirectGone
         | Ok (Some _) ->
-            match ports.Sessions.Current () with
-            | Some session -> return Ok (TanRequired session)
-            | None -> return Error (sessionNotFound sessionId)
+            // Gespeichert, damit das Ergebnis der ING in der Historie steht, auch wenn die TAN nie kommt.
+            match! recordCurrent ports with
+            | Some session -> return ComdirectAwaitingTan session
+            | None -> return ComdirectGone
     }
 
-let private fetchOrRequireTan (ports: ImportPorts) (settings: ImportSettings) (credentials: ComdirectSettings) (sessionId: SyncSessionId) : Async<SyncResult<SyncStart>> =
+let private fetchOrRequireTan (ports: ImportPorts) (settings: ImportSettings) (credentials: ComdirectSettings) (sessionId: SyncSessionId) : Async<ComdirectLeg> =
     async {
         ports.Sessions.SetStatus FetchingTransactions
         match! fetchIntoSession ports settings sessionId with
-        | Booked session -> return Ok (Fetched session)
-        | SessionGone -> return Error (sessionNotFound sessionId)
         | FetchFailed failure ->
             match failure, ports.Sources.Bank.Status () with
             // Die Verbindung starb im Abruf. Roman hat den Abruf ausgelöst, die Challenge ist erlaubt.
             // Ein abgebrochener Abruf startet keine mehr.
             | BankFetchFailed _, BankAuthRequired when isCurrent ports sessionId ->
                 return! requireTan ports credentials sessionId
-            | BankFetchFailed _, BankAuthRequired ->
-                return Error (sessionNotFound sessionId)
-            | _ ->
-                let! error = failFetch ports failure
-                return Error error
+            | BankFetchFailed _, BankAuthRequired -> return ComdirectGone
+            | _ -> return comdirectLegOf (FetchFailed failure)
+        | outcome -> return comdirectLegOf outcome
     }
 
 /// Ob eine Sitzung fertig ist (beendet, gescheitert oder bei der TAN), also kein Abruf mehr an ihr läuft.
@@ -515,8 +608,60 @@ let private resultOfAwaited (ports: ImportPorts) (before: SyncSession option) : 
         | _ -> Some (Error (SyncError.TransactionFetchFailed message))
     | _ -> None
 
-/// Startet einen Abruf. Läuft schon einer, wartet der Start am Gate und bekommt dessen Ergebnis;
-/// sonst entsteht eine neue Sitzung. Wirft etwas vor `StartNew`, bleibt eine ältere Sitzung unberührt.
+/// Ob Comdirect eingerichtet ist (Zugangsdaten und Konto-Id), sonst der Fehler, den „Abrufen“ ohne jede eingerichtete
+/// Bank vor der Sitzung meldet (wie vor ADR 0103).
+let private comdirectSetupOf (settings: ImportSettings) : Result<ComdirectSettings, SyncError> =
+    match settings.Comdirect with
+    | None ->
+        Error (SyncError.ComdirectAuthFailed "Comdirect credentials not configured. Please configure them in Settings first.")
+    // Vor der Sitzung und vor einer Challenge: eine TAN brächte hier nichts.
+    | Some _ when (configuredAccountId settings).IsNone -> Error (SyncError.TransactionFetchFailed missingAccountIdMessage)
+    | Some credentials -> Ok credentials
+
+/// Der Lauf von „Abrufen“ in einer neuen Sitzung: erst die ING (ohne TAN, fertig vor einer Challenge), dann Comdirect.
+let private runManual
+    (ports: ImportPorts)
+    (settings: ImportSettings)
+    (comdirect: Result<ComdirectSettings, SyncError>)
+    (ingSetUp: bool)
+    (session: SyncSession)
+    : Async<SyncResult<SyncStart>> =
+    async {
+        do! ports.Sessions.RecordStarted session
+        let! ing = async {
+            if ingSetUp then
+                ports.Sessions.SetStatus FetchingTransactions
+                return! ports.Ing.Run Manual
+            else
+                return BankSkipped NotSetUp
+        }
+        if not (isCurrent ports session.Id) then
+            return Error (sessionNotFound session.Id)
+        else
+            ports.Sessions.AddBank { Bank = Ing; Outcome = ing }
+            let! leg = async {
+                match comdirect with
+                | Error _ -> return ComdirectRan (BankSkipped NotSetUp, None)
+                | Ok credentials ->
+                    do! ports.Sources.Bank.Resume ()
+                    if not (isCurrent ports session.Id) then
+                        return ComdirectGone
+                    else
+                        match ports.Sources.Bank.Status () with
+                        | BankAuthRequired -> return! requireTan ports credentials session.Id
+                        | BankReady -> return! fetchOrRequireTan ports settings credentials session.Id
+            }
+            match leg with
+            | ComdirectRan (outcome, error) ->
+                let! finished = finishRun ports session.Id outcome error
+                return finished |> Result.map Fetched
+            | ComdirectAwaitingTan waiting -> return Ok (TanRequired waiting)
+            | ComdirectGone -> return Error (sessionNotFound session.Id)
+    }
+
+/// Startet einen Abruflauf über alle eingerichteten Banken (ADR 0103). Läuft schon einer, wartet der Start am Gate und
+/// bekommt dessen Ergebnis; sonst entsteht eine neue Sitzung. Ohne eingerichtete Bank der Fehler vor der Sitzung. Wirft
+/// etwas vor `StartNew`, bleibt eine ältere Sitzung unberührt.
 let startSyncWith (ports: ImportPorts) : Async<SyncResult<SyncStart>> =
     async {
         let first = ports.Gate.Wait 0
@@ -529,24 +674,14 @@ let startSyncWith (ports: ImportPorts) : Async<SyncResult<SyncStart>> =
                 | Some awaited -> return awaited
                 | None ->
                     let! settings = ports.LoadSettings ()
-                    match settings.Comdirect with
-                    | None ->
-                        return Error (SyncError.ComdirectAuthFailed "Comdirect credentials not configured. Please configure them in Settings first.")
-                    // Vor der Sitzung und vor einer Challenge: eine TAN brächte hier nichts.
-                    | Some _ when (configuredAccountId settings).IsNone ->
-                        return Error (SyncError.TransactionFetchFailed missingAccountIdMessage)
-                    | Some credentials ->
+                    let comdirect = comdirectSetupOf settings
+                    let! ingSetUp = ports.Ing.IsSetUp ()
+                    match comdirect with
+                    | Error error when not ingSetUp -> return Error error
+                    | _ ->
                         let session = ports.Sessions.StartNew ()
-                        let! result = failingSessionOnException ports "start_sync" (async {
-                            do! ports.Sessions.RecordStarted session
-                            do! ports.Sources.Bank.Resume ()
-                            if isCurrent ports session.Id then
-                                match ports.Sources.Bank.Status () with
-                                | BankAuthRequired -> return! requireTan ports credentials session.Id
-                                | BankReady -> return! fetchOrRequireTan ports settings credentials session.Id
-                            else
-                                return Error (sessionNotFound session.Id)
-                        })
+                        let! result =
+                            failingSessionOnException ports "start_sync" (runManual ports settings comdirect ingSetUp session)
                         ports.LastStart.Value <- Some (session.Id, result)
                         return result
             with ex ->
@@ -583,7 +718,8 @@ let disconnectBankWith (ports: ImportPorts) (endConnection: unit -> Async<unit>)
         return outcome
     })
 
-/// Schließt die Push-TAN ab, ruft ab und bucht. Liefert die beendete Sitzung mit ihren Zahlen.
+/// Schließt die Push-TAN ab, ruft Comdirect ab und bucht; die ING lief schon vor der TAN und wird nicht erneut gefragt.
+/// Liefert die beendete Sitzung mit den Zahlen aller Banken.
 let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncResult<SyncSession>> =
     serialized ports (failingSessionOnException ports "confirm_tan" (async {
         match ports.Sessions.ValidateAwaitingTan sessionId with
@@ -592,26 +728,23 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
             match! ports.Sources.Bank.CompleteAuth () with
             | Error error ->
                 let message = ports.Sources.Bank.DescribeError error
-                ports.Sessions.Fail message
-                let! _ = recordCurrent ports
-                return Error (SyncError.ComdirectAuthFailed message)
+                return! finishRun ports sessionId (BankRan (emptyFetchCounts, Some message)) (Some (SyncError.ComdirectAuthFailed message))
             | Ok () when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
             | Ok () ->
                 ports.Sessions.SetStatus FetchingTransactions
                 let! settings = ports.LoadSettings ()
-                match! fetchIntoSession ports settings sessionId with
-                | Booked session -> return Ok session
-                | SessionGone -> return Error (sessionNotFound sessionId)
-                | FetchFailed failure ->
-                    let! error = failFetch ports failure
-                    return Error error
+                let! fetched = fetchIntoSession ports settings sessionId
+                match comdirectLegOf fetched with
+                | ComdirectRan (outcome, error) -> return! finishRun ports sessionId outcome error
+                | ComdirectAwaitingTan _
+                | ComdirectGone -> return Error (sessionNotFound sessionId)
     }))
 
 // ============================================
-// Automatisch abrufen (banking-import-t4raw, ADR 0093 Punkt 9)
+// Automatisch abrufen (banking-import-t4raw, ADR 0093 Punkt 9, ADR 0103)
 // ============================================
 
-/// Schalter und Intervall des automatischen Abrufs aus den Einstellungen.
+/// Schalter und Intervall des automatischen Abrufs aus den Einstellungen. Sie gelten für alle Banken.
 type AutoFetchSchedule = {
     Enabled: bool
     IntervalMinutes: int
@@ -639,24 +772,70 @@ type AutoFetchPorts = {
 type AutoFetchSkip =
     /// Ein Abruf von Hand (oder ein Trennen, eine TAN-Bestätigung) hält das Gate.
     | FetchRunning
-    /// `Disconnected` oder `ChallengePending`: ohne `Connected` kein Abruf, nie eine Challenge.
+    /// Keine Bank lief, Comdirect ohne `Connected` (`Disconnected` oder `ChallengePending`): nie eine Challenge.
     | BankNotConnected
-    /// Keine Zugangsdaten oder keine Konto-Id.
+    /// Keine Bank lief, Comdirect ohne Zugangsdaten oder Konto-Id.
     | NotConfigured
 
 type AutoFetchOutcome =
     | AutoFetchOff
     | AutoFetchNotDue
     | AutoFetchSkipped of AutoFetchSkip
-    /// Der Lauf erreichte die Bank und steht in der Historie, beendet oder gescheitert.
+    /// Mindestens eine Bank lief, der Lauf steht in der Historie: die Summe, oder die Meldung, wenn jede gelaufene Bank
+    /// ein Problem hatte.
     | AutoFetchRan of Result<FetchCounts, string>
 
-/// Ein Takt des automatischen Abrufs. Ist ein Lauf fällig, ruft er bei `Connected` denselben Abruf wie
-/// „Abrufen“ (`fetchAndBook`) und bucht damit direkt. Er startet nie eine Challenge und meldet sich nie per
-/// Passwort an (ADR 0071 Punkt 2): ohne `Connected` überspringt er, stirbt die Verbindung im Abruf, endet er
-/// gescheitert. Die Sitzung des Laufs steht nur in der Historie, die Sitzung im Speicher (TAN, „Abrufen“)
-/// bleibt unberührt. Hält ein Abruf von Hand das Gate, wartet der Lauf nicht; „Abrufen“ dagegen wartet am
-/// Gate auf einen laufenden automatischen Lauf und findet dessen Buchungen danach im Kassenbuch.
+/// Der Comdirect-Teil eines automatischen Laufs: bei `Connected` derselbe Abruf wie „Abrufen“ (`fetchAndBook`), nie eine
+/// Challenge, nie ein Passwort-Login. `beforeFetch` läuft direkt vor dem Abruf (Eintrag in der Historie). Wirft nie.
+let private autoFetchComdirect (ports: AutoFetchPorts) (started: DateTime) (beforeFetch: unit -> Async<unit>) : Async<BankOutcome> =
+    async {
+        let importPorts = ports.Import
+        match importPorts.Sources.Bank.Status () with
+        | BankAuthRequired -> return BankSkipped NotConnected
+        | BankReady ->
+            let! settings = importPorts.LoadSettings ()
+            match settings.Comdirect, configuredAccountId settings with
+            | None, _
+            | _, None -> return BankSkipped NotSetUp
+            | Some _, Some accountId ->
+                do! beforeFetch ()
+                let request = {
+                    AccountId = accountId
+                    DaysToFetch = settings.DaysToFetch
+                    Now = started
+                    Today = importPorts.Today ()
+                }
+                let problem (message: string) (detail: string option) =
+                    // Bei einem Bankfehler nur Status und Code: die Meldung sagt dasselbe noch einmal.
+                    ports.Log $"Automatischer Abruf gescheitert: {detail |> Option.defaultValue message}"
+                    BankRan (emptyFetchCounts, Some message)
+                let! outcome = async {
+                    try
+                        let! result = fetchAndBook importPorts (comdirectSource importPorts) request (fun () -> true)
+                        return Choice1Of2 result
+                    with ex ->
+                        // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
+                        return Choice2Of2 (ex.GetType().Name)
+                }
+                match outcome with
+                | Choice1Of2 (Some (Ok counts)) -> return BankRan (counts, None)
+                | Choice1Of2 (Some (Error failure)) ->
+                    let detail =
+                        match failure with
+                        | BankFetchFailed error -> Some error.LogDetail
+                        | _ -> None
+                    return problem (fst (describeFailure failure)) detail
+                // `beforeBooking` sagt immer ja, ohne Ergebnis endet der Lauf trotzdem sichtbar.
+                | Choice1Of2 None -> return problem "Abruf ohne Ergebnis beendet" None
+                | Choice2Of2 typeName -> return problem $"Abruf abgebrochen ({typeName})" None
+    }
+
+/// Ein Takt des automatischen Abrufs (ADR 0103 Punkt 4). Ist ein Lauf fällig, fragt er erst die ING mit `Scheduled`
+/// (eine Sperre nach Anmeldeablehnung hebt er nie auf), dann Comdirect bei `Connected` mit demselben Abruf wie
+/// „Abrufen“. Er startet nie eine Challenge und meldet sich bei Comdirect nie per Passwort an (ADR 0071 Punkt 2). Jede
+/// Bank wird für sich übersprungen; lief keine, schreibt er nichts und bleibt fällig. Sonst steht der Lauf in der
+/// Historie, sobald die erste Bank lief. Die Sitzung im Speicher (TAN, „Abrufen“) bleibt unberührt. Hält ein Abruf von
+/// Hand das Gate, wartet der Lauf nicht; „Abrufen“ dagegen wartet am Gate auf einen laufenden automatischen Lauf.
 let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
     async {
         let! schedule = ports.LoadSchedule ()
@@ -671,61 +850,44 @@ let runAutoFetchWith (ports: AutoFetchPorts) : Async<AutoFetchOutcome> =
                 return AutoFetchSkipped FetchRunning
             else
                 try
-                    match importPorts.Sources.Bank.Status () with
-                    | BankAuthRequired -> return AutoFetchSkipped BankNotConnected
-                    | BankReady ->
-                        let! settings = importPorts.LoadSettings ()
-                        match settings.Comdirect, configuredAccountId settings with
-                        | None, _
-                        | _, None -> return AutoFetchSkipped NotConfigured
-                        | Some _, Some accountId ->
-                            let started = importPorts.Clock ()
-                            let session = {
-                                Id = SyncSessionId (Guid.NewGuid())
-                                StartedAt = started
-                                CompletedAt = None
-                                Status = FetchingTransactions
-                                Trigger = Scheduled
-                                Counts = emptyFetchCounts
-                            }
-                            do! importPorts.Sessions.RecordStarted session
-                            let finish (status: SyncSessionStatus) (counts: FetchCounts) =
-                                importPorts.Sessions.RecordChanged
-                                    { session with Status = status; CompletedAt = Some (importPorts.Clock ()); Counts = counts }
-                            let fail (message: string) (detail: string option) =
-                                async {
-                                    // Bei einem Bankfehler nur Status und Code: die Meldung sagt dasselbe noch einmal.
-                                    ports.Log $"Automatischer Abruf gescheitert: {detail |> Option.defaultValue message}"
-                                    do! finish (Failed message) emptyFetchCounts
-                                    return AutoFetchRan (Error message)
-                                }
-                            let request = {
-                                AccountId = accountId
-                                DaysToFetch = settings.DaysToFetch
-                                Now = started
-                                Today = importPorts.Today ()
-                            }
-                            let! outcome = async {
-                                try
-                                    let! result = fetchAndBook importPorts (comdirectSource importPorts) request (fun () -> true)
-                                    return Choice1Of2 result
-                                with ex ->
-                                    // Nur der Typ: der Text der Ausnahme könnte Bankdaten zitieren.
-                                    return Choice2Of2 (ex.GetType().Name)
-                            }
-                            match outcome with
-                            | Choice1Of2 (Some (Ok counts)) ->
-                                do! finish Completed counts
-                                return AutoFetchRan (Ok counts)
-                            | Choice1Of2 (Some (Error failure)) ->
-                                let detail =
-                                    match failure with
-                                    | BankFetchFailed error -> Some error.LogDetail
-                                    | _ -> None
-                                return! fail (fst (describeFailure failure)) detail
-                            // `beforeBooking` sagt immer ja, ohne Ergebnis endet der Lauf trotzdem sichtbar.
-                            | Choice1Of2 None -> return! fail "Abruf ohne Ergebnis beendet" None
-                            | Choice2Of2 typeName -> return! fail $"Abruf abgebrochen ({typeName})" None
+                    let started = importPorts.Clock ()
+                    let session = {
+                        Id = SyncSessionId (Guid.NewGuid())
+                        StartedAt = started
+                        CompletedAt = None
+                        Status = FetchingTransactions
+                        Trigger = Scheduled
+                        Counts = emptyFetchCounts
+                        Banks = []
+                    }
+                    let recorded = ref false
+                    let recordStarted (banks: BankFetch list) =
+                        async {
+                            if not recorded.Value then
+                                recorded.Value <- true
+                                do! importPorts.Sessions.RecordStarted { session with Banks = banks; Counts = totalCounts banks }
+                        }
+                    let! ing = importPorts.Ing.Run Scheduled
+                    let ingFetch = { Bank = Ing; Outcome = ing }
+                    if isRan ing then do! recordStarted [ ingFetch ]
+                    let! comdirect = autoFetchComdirect ports started (fun () -> recordStarted [ ingFetch ])
+                    let banks = [ ingFetch; { Bank = Comdirect; Outcome = comdirect } ]
+                    if not (isRan ing || isRan comdirect) then
+                        match comdirect with
+                        | BankSkipped NotConnected -> return AutoFetchSkipped BankNotConnected
+                        | _ -> return AutoFetchSkipped NotConfigured
+                    else
+                        let status = runStatusOf banks
+                        let counts = totalCounts banks
+                        do! importPorts.Sessions.RecordChanged
+                                { session with
+                                    Status = status
+                                    CompletedAt = Some (importPorts.Clock ())
+                                    Counts = counts
+                                    Banks = banks }
+                        match status with
+                        | Failed message -> return AutoFetchRan (Error message)
+                        | _ -> return AutoFetchRan (Ok counts)
                 finally
                     importPorts.Gate.Release() |> ignore
     }
