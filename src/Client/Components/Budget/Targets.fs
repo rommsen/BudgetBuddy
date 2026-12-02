@@ -60,14 +60,6 @@ let toggleTargetLine (categoryId: System.Guid) (model: Model) : Model =
         { model with Targets = PreviewReady { shown with Excluded = excluded; PauseCall = call } }
     | _ -> model
 
-/// Läuft eine Pause, im Dialog oder im Inspektor? Dann sendet "Anwenden" nicht (budgeting-z3we7). `Pause.pauseBusy`
-/// liegt erst hinter diesem Modul, deshalb steht die Abfrage hier.
-let pauseCallRunning (model: Model) : bool =
-    match model.PauseCall with
-    | PauseRunning _ -> true
-    | PauseIdle
-    | PauseRejected _ -> false
-
 /// Kann "Anwenden" senden? Nur mit mindestens einer gewählten Zeile.
 let canApplyTargets (shown: PreviewShown) : bool =
     not (List.isEmpty (selectedPreview shown).Lines)
@@ -77,7 +69,7 @@ let canApplyTargets (shown: PreviewShown) : bool =
 /// negatives Zu verteilen danach sperrt nichts.
 let confirmTargets (model: Model) : Model * TargetPreview option =
     match model.Targets with
-    | PreviewReady shown when canApplyTargets shown && not (pauseCallRunning model) ->
+    | PreviewReady shown when canApplyTargets shown && not (pauseBusy model) ->
         { model with Targets = Applying shown }, Some (selectedPreview shown)
     | _ -> model, None
 

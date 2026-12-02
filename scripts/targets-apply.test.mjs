@@ -97,6 +97,10 @@ async function openPage(width, height, handlers) {
     calls.apply.push(JSON.parse(route.request().postData() ?? "[]"));
     json(route, handlers.apply(calls.apply.length));
   });
+  await page.route("**/api/BudgetApi/setTargetPause", (route) => {
+    const body = route.request().postData() ?? "";
+    json(route, handlers.pause ? handlers.pause(body) : { Error: "nicht erwartet" });
+  });
   await page.route("**/api/BudgetApi/retryFailedTargets", (route) => {
     calls.retry.push(JSON.parse(route.request().postData() ?? "[]"));
     json(route, handlers.retry(calls.retry.length));
@@ -159,6 +163,37 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
     await page.locator('[data-testid="targets-count"]').waitFor({ state: "detached" });
     await reread;
     assert.equal(calls.month, 2, "nach der Anwendung wird der Monat neu gelesen");
+  } finally {
+    await context.close();
+  }
+});
+
+// Review-Fund budgeting-z3we7 (D1): verschwand der fokussierte Knopf (Pause-Symbol, „Rückgängig“), stand der Fokus auf
+// `body` und der nächste Tab landete außerhalb des Dialogs. Welche Stelle den Fokus bekommt, prüft
+// `previewPauseFocus` unter .NET; hier, dass der echte DOM ihn dorthin setzt.
+test("[fokus] Pausieren aus der Vorschau setzt den Fokus auf „Rückgängig“, das Aufheben auf das Pause-Symbol der Zeile", async () => {
+  const preview = previewFixture(3);
+  const { context, page } = await openPage(390, 844, {
+    preview,
+    apply: () => ({ Error: "nicht erwartet" }),
+    retry: () => ({ Error: "nicht erwartet" }),
+    pause: (body) => (body.includes("LiftPause") ? { Ok: null } : { Ok: "PausedInBb" }),
+  });
+  const focused = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      return { text: a?.textContent?.trim() ?? "", testId: a?.getAttribute("data-testid") ?? "", category: a?.closest("[data-category]")?.getAttribute("data-category") ?? "" };
+    });
+  try {
+    await open(page);
+    await page.locator('[data-testid="targets-line-pause"]').nth(1).click();
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Rückgängig", null, { timeout: 5000 }).catch(() => {});
+    assert.deepEqual(await focused(), { text: "Rückgängig", testId: "", category: "" }, "nach dem Pausieren auf „Rückgängig“");
+    await page.keyboard.press("Enter");
+    await page
+      .waitForFunction(() => document.activeElement?.getAttribute("data-testid") === "targets-line-pause", null, { timeout: 5000 })
+      .catch(() => {});
+    assert.deepEqual(await focused(), { text: "", testId: "targets-line-pause", category: guid(2) }, "nach dem Aufheben auf das Symbol der zurückgeholten Zeile");
   } finally {
     await context.close();
   }

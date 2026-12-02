@@ -29,32 +29,42 @@ let private dialogCanCall (model: Model) (shown: PreviewShown) : bool =
 let previewPauseLocked (model: Model) (shown: PreviewShown) (categoryId: System.Guid) : bool =
     not (dialogCanCall model shown) || pauseLocked model categoryId
 
+/// Ein Aufruf aus dem Dialog: die Öffnung (`TargetsPreviewGeneration`) beim Start, Monat und Auftrag. Die Antwort trägt
+/// die Öffnung zurück, so ändert eine Antwort einer früheren Öffnung den Dialog nicht.
+type PreviewPauseOrder = {
+    Generation: int
+    Month: string
+    Request: TargetPauseRequest
+}
+
+/// Startet den Aufruf: der Dialog und das globale `PauseCall` laufen, so wartet der Pause-Knopf im Inspektor.
+let private startCall (categoryId: System.Guid) (intent: PauseIntent) (shown: PreviewShown) (model: Model) =
+    let month = shown.Shown.Month
+    { model with
+        Targets = PreviewReady { shown with PauseCall = PreviewPauseRunning (categoryId, intent) }
+        PauseCall = PauseRunning (categoryId, month, model.MonthGeneration) },
+    Some
+        { Generation = model.TargetsPreviewGeneration
+          Month = month
+          Request = { CategoryId = categoryId; Intent = intent; CommandId = None } }
+
 /// Das Pause-Symbol der Zeile. Gesendet wird nur bei stehender Vorschau, für eine Zeile, die sie zeigt, und nie,
-/// solange etwas sperrt (`previewPauseLocked`). Ergebnis: Monat und Auftrag für den Aufruf. Das globale `PauseCall`
-/// läuft mit, so wartet der Pause-Knopf im Inspektor.
-let startPreviewPause (categoryId: System.Guid) (model: Model) : Model * (string * TargetPauseRequest) option =
+/// solange etwas sperrt (`previewPauseLocked`).
+let startPreviewPause (categoryId: System.Guid) (model: Model) : Model * PreviewPauseOrder option =
     match model.Targets with
     | PreviewReady shown when
         shown.Shown.Lines |> List.exists (fun l -> l.CategoryId = categoryId)
         && not (shown.Paused.Contains categoryId)
         && not (previewPauseLocked model shown categoryId)
         ->
-        let month = shown.Shown.Month
-        { model with
-            Targets = PreviewReady { shown with PauseCall = PreviewPauseRunning (categoryId, PauseTarget) }
-            PauseCall = PauseRunning (categoryId, month, model.MonthGeneration) },
-        Some (month, { CategoryId = categoryId; Intent = PauseTarget; CommandId = None })
+        startCall categoryId PauseTarget shown model
     | _ -> model, None
 
 /// "Rückgängig" (und "Erneut" nach einem gescheiterten Aufheben): hebt die Pause der zuletzt pausierten Kategorie auf.
-let startPreviewLift (model: Model) : Model * (string * TargetPauseRequest) option =
+let startPreviewLift (model: Model) : Model * PreviewPauseOrder option =
     match model.Targets with
     | PreviewReady ({ LastPause = Some last } as shown) when not (previewPauseLocked model shown last.CategoryId) ->
-        let month = shown.Shown.Month
-        { model with
-            Targets = PreviewReady { shown with PauseCall = PreviewPauseRunning (last.CategoryId, LiftPause) }
-            PauseCall = PauseRunning (last.CategoryId, month, model.MonthGeneration) },
-        Some (month, { CategoryId = last.CategoryId; Intent = LiftPause; CommandId = None })
+        startCall last.CategoryId LiftPause shown model
     | _ -> model, None
 
 /// Gilt die Antwort dem Dialog? Nur derselben Öffnung (`TargetsPreviewGeneration`) bei stehender Vorschau, deren
@@ -81,6 +91,21 @@ let previewLiftLostText (rereads: bool) (message: string) : string =
     let reason = message.TrimEnd('.')
     if rereads then $"Ob die Pause aufgehoben ist, ist unklar: {reason}. Der Stand wird gleich neu gelesen."
     else $"Ob die Pause aufgehoben ist, ist unklar: {reason}."
+
+/// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Server ablehnte und der Dialog nicht mehr steht
+/// (geschlossen oder neu geöffnet). Pausieren wie im Inspektor (`pauseRejectedAwayText`), Aufheben wie die Zeile über den
+/// Knöpfen, mit dem Namen aus dem geladenen Monat.
+let previewPauseRejectedAwayText (intent: PauseIntent) (categoryName: string option) (message: string) : string =
+    match intent, categoryName with
+    | PauseTarget, _ -> pauseRejectedAwayText message
+    | LiftPause, Some name -> $"Pause bei {name} nicht aufgehoben: {message}"
+    | LiftPause, None -> $"Pause nicht aufgehoben: {message}"
+
+/// Die Meldung, wenn der Aufruf abbrach und der Dialog nicht mehr steht. `rereads` wie bei `pauseCallLostText`.
+let previewPauseLostAwayText (intent: PauseIntent) (rereads: bool) (message: string) : string =
+    match intent with
+    | PauseTarget -> pauseCallLostText rereads message
+    | LiftPause -> previewLiftLostText rereads message
 
 /// Gibt das globale `PauseCall` frei, wenn es dieser Aufruf ist. Nie `PauseRejected`: die Meldung steht im Dialog oder
 /// geht als Zeile hinaus, `syncPause` löschte sie sonst.
@@ -158,6 +183,36 @@ let applyPreviewPauseCallLost
         { released with Targets = PreviewReady { shown with PauseCall = PreviewPauseFailed (categoryId, intent, text) } }
     | _ -> released
 
+/// Wohin der Fokus nach einer Antwort im Dialog geht, wenn sein Knopf verschwand (§7.8 Punkt 6): nach dem Pausieren auf
+/// den Knopf der Zeile über den Knöpfen („Rückgängig“), nach dem Aufheben auf das Pause-Symbol der zurückgeholten Zeile,
+/// nach einem gescheiterten oder abgebrochenen Aufheben auf „Erneut“. Scheitert Pausieren, bleibt die Zeile und ihr
+/// Symbol behält den Fokus.
+type PreviewFocus =
+    | FocusLineAct
+    | FocusPauseIcon of categoryId: System.Guid
+
+/// Der Fokus nach einer Antwort (`Ok` und `Error`) oder einem Abbruch (`None`), nur wenn sie dem Dialog gilt.
+let previewPauseFocus
+    (inDialog: bool)
+    (categoryId: System.Guid)
+    (intent: PauseIntent)
+    (result: Result<PauseSource option, string> option)
+    : PreviewFocus option =
+    if not inDialog then None
+    else
+        match intent, result with
+        | PauseTarget, Some (Ok (Some _)) -> Some FocusLineAct
+        | PauseTarget, _ -> None
+        | LiftPause, Some (Ok None) -> Some (FocusPauseIcon categoryId)
+        | LiftPause, _ -> Some FocusLineAct
+
+/// Das Element zum Fokus, als Selektor auf die Kennungen in `TargetsView`.
+let previewFocusSelector (focus: PreviewFocus) : string =
+    match focus with
+    | FocusLineAct -> "[data-testid='targets-pause-line'] [data-feedback-action]"
+    | FocusPauseIcon categoryId ->
+        $"[data-testid='targets-line'][data-category='{categoryId}'] [data-testid='targets-line-pause']"
+
 /// Wie eine Zeile der Vorschau steht.
 type PreviewRowState =
     | RowIdle
@@ -174,6 +229,16 @@ let previewRowState (model: Model) (shown: PreviewShown) (categoryId: System.Gui
     | PreviewPauseFailed (c, PauseTarget, text) when c = categoryId -> RowFailed text
     | _ when previewPauseLocked model shown categoryId -> RowLocked
     | _ -> RowIdle
+
+/// Der Zustand des Pause-Symbols der Zeile: dreht, solange ihre Pause läuft, gesperrt, solange etwas anderes läuft oder
+/// sperrt (auch unter einer Fehlermeldung), sonst frei.
+let previewIconState (model: Model) (shown: PreviewShown) (categoryId: System.Guid) : Button.RowIconState =
+    match previewRowState model shown categoryId with
+    | RowRunning -> Button.RowIconBusy
+    | RowLocked -> Button.RowIconLocked
+    | RowFailed _ when previewPauseLocked model shown categoryId -> Button.RowIconLocked
+    | RowFailed _
+    | RowIdle -> Button.RowIconIdle
 
 /// Name des Pause-Symbols: „<Name> für <Monat> pausieren“, der Monat ohne Jahr.
 let previewPauseLabel (categoryName: string) (month: string) : string =

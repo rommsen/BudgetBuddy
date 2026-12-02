@@ -50,13 +50,6 @@ let pauseRunningFor (model: Model) (categoryId: System.Guid) : bool =
     | PauseRunning (c, m, _), Some shown -> c = categoryId && m = shown
     | _ -> false
 
-/// Läuft irgendein Aufruf? Dann sendet ein zweiter Tipp nichts.
-let pauseBusy (model: Model) : bool =
-    match model.PauseCall with
-    | PauseRunning _ -> true
-    | PauseIdle
-    | PauseRejected _ -> false
-
 /// Läuft eine Pause dieser Kategorie, in welchem Monat auch immer? Dann warten Speichern und Entfernen im
 /// Tab Target derselben Kategorie (budgeting-f8w2n, ADR 0080 Punkt 5).
 let pauseCallFor (model: Model) (categoryId: System.Guid) : bool =

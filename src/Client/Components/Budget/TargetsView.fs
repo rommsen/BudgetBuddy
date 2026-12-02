@@ -30,26 +30,23 @@ let private dialogAmount (testId: string option) (m: Money) =
 /// ganz rechts das Pause-Symbol (Skizze budgeting-z3we7, Variante A). Die Checkbox ist die native der Skizze
 /// (`Input.checkboxNative`) und steht mit dem Namen im `label`; Betrag und Symbol liegen außerhalb, sonst schaltete ein
 /// Tipp auf das Symbol die Checkbox. Am Handy 48 px hoch, ab md 40 px wie die Skizze. Läuft ihre Pause, ist die Zeile
-/// gedämpft und die Checkbox gesperrt; scheiterte sie, steht der Grund darunter.
+/// gedämpft (`opacity-60`, Roman 2026-12-02: die Texte halten so 4,5:1) und die Checkbox gesperrt; scheiterte sie,
+/// steht der Grund darunter.
 let private previewLine (model: Model) (shown: PreviewShown) (dispatch: Msg -> unit) (l: TargetLine) =
     let state = previewRowState model shown l.CategoryId
     let running = (state = RowRunning)
-    let iconState =
-        match state with
-        | RowRunning -> Button.RowIconBusy
-        | RowLocked -> Button.RowIconLocked
-        | RowFailed _ when previewPauseLocked model shown l.CategoryId -> Button.RowIconLocked
-        | RowFailed _
-        | RowIdle -> Button.RowIconIdle
+    let iconState = previewIconState model shown l.CategoryId
     let label =
         if running then previewPauseBusyLabel l.CategoryName else previewPauseLabel l.CategoryName shown.Shown.Month
     Html.div [
         prop.key (string l.CategoryId)
         prop.custom ("data-testid", "targets-line")
+        // Der Fokus findet das Symbol der zurückgeholten Zeile darüber (`previewFocusSelector`).
+        prop.custom ("data-category", string l.CategoryId)
         if running then prop.custom ("aria-busy", true)
         prop.className (
             "flex flex-col shrink-0 text-sm text-text-primary border-b border-border-default"
-            + (if running then " opacity-50" else "")
+            + (if running then " opacity-60" else "")
         )
         prop.children [
             Html.div [
@@ -64,7 +61,9 @@ let private previewLine (model: Model) (shown: PreviewShown) (dispatch: Msg -> u
                         ]
                     ]
                     dialogAmount None l.Underfunded
-                    // Das Symbol steht auf der Kante wie in der Skizze: seine Fläche ragt über den Innenabstand.
+                    // Das Symbol steht auf der Kante wie in der Skizze: seine Fläche ragt über den Innenabstand. Die Liste
+                    // (`targets-lines` in `previewBody`) reicht um dasselbe Maß weiter (`-mr-3 pr-3 md:-mr-1.5 md:pr-1.5`);
+                    // ändert sich das eine, muss das andere mit.
                     Html.span [
                         prop.className "flex shrink-0 -mr-3 md:-mr-1.5"
                         prop.children [
@@ -152,7 +151,8 @@ let private previewBody (order: System.Guid list) (model: Model) (shown: Preview
           ]
       | None ->
           // Lange Listen scrollen hier; Summe und Knöpfe bleiben ohne Scrollen erreichbar. Die Liste reicht so weit nach
-          // rechts, wie das Pause-Symbol über die Zeile ragt: sonst scrollte sie seitlich, sobald das Symbol den Fokus hat.
+          // rechts, wie das Pause-Symbol über die Zeile ragt (`-mr-3 md:-mr-1.5` in `previewLine`; ändert sich das eine,
+          // muss das andere mit): sonst scrollte sie seitlich, sobald das Symbol den Fokus hat.
           Html.div [
               prop.custom ("data-testid", "targets-lines")
               prop.className "flex flex-col min-h-0 overflow-y-auto -mr-3 pr-3 md:-mr-1.5 md:pr-1.5"

@@ -34,6 +34,14 @@ let monthChanging (model: Model) : bool =
     | Success month, Some shown -> month.Month <> shown
     | _ -> false
 
+/// Läuft irgendein Pause-Aufruf, im Inspektor oder in der Vorschau Targets anwenden? Dann sendet ein zweiter Tipp nichts,
+/// und "Anwenden" wartet (budgeting-z3we7). Steht hier, weil `Targets.fs` vor `Pause.fs` übersetzt wird.
+let pauseBusy (model: Model) : bool =
+    match model.PauseCall with
+    | PauseRunning _ -> true
+    | PauseIdle
+    | PauseRejected _ -> false
+
 /// Der Monat ist bis zur Antwort einer neuen Abfrage veraltet (`MonthFreshness`).
 let awaitFreshMonth (model: Model) : Model =
     requestMonth { model with Freshness = MonthStale }
