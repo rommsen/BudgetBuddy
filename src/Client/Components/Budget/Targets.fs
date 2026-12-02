@@ -18,6 +18,10 @@ let openTargets (model: Model) : Model * bool =
         { model with Targets = PreviewLoading; TargetsPreviewGeneration = model.TargetsPreviewGeneration + 1 }, true
     | _ -> model, false
 
+/// Eine frisch gezeigte Vorschau: alle Zeilen gewählt, nichts pausiert, im Dialog läuft nichts.
+let previewShownOf (preview: TargetPreview) : PreviewShown =
+    { Shown = preview; Changed = false; Excluded = Set.empty; Paused = Set.empty; LastPause = None; PauseCall = PreviewPauseIdle }
+
 /// Antwort der Vorschau einnehmen. Eine Antwort zu einem anderen Monat, zu einem inzwischen
 /// geschlossenen Dialog oder zu einer früheren Öffnung wird verworfen (budgeting-gvajj).
 let applyPreviewLoaded (month: string) (generation: int) (result: Result<TargetPreview, string>) (model: Model) : Model =
@@ -25,26 +29,44 @@ let applyPreviewLoaded (month: string) (generation: int) (result: Result<TargetP
         model
     else
         match result with
-        | Ok preview -> { model with Targets = PreviewReady { Shown = preview; Changed = false; Excluded = Set.empty } }
+        | Ok preview -> { model with Targets = PreviewReady (previewShownOf preview) }
         | Error message -> { model with Targets = PreviewFailed message }
 
-/// Die Vorschau mit der Auswahl: nur die gewählten Zeilen, Summe und Zu verteilen danach folgen ihnen
-/// (budgeting-m3x7f). Das zeigt der Dialog, und das geht an den Server.
+/// Die Zeilen, die der Dialog zeigt: alle des Servers ohne die im Dialog pausierten (budgeting-z3we7).
+let visiblePreviewLines (shown: PreviewShown) : TargetLine list =
+    shown.Shown.Lines |> List.filter (fun l -> not (shown.Paused.Contains l.CategoryId))
+
+/// Die Vorschau mit der Auswahl: nur die gewählten, nicht pausierten Zeilen, Summe und Zu verteilen danach folgen ihnen
+/// (budgeting-m3x7f, budgeting-z3we7). Das zeigt der Dialog, und das geht an den Server.
 let selectedPreview (shown: PreviewShown) : TargetPreview =
-    previewWithLines shown.Shown (shown.Shown.Lines |> List.filter (fun l -> not (shown.Excluded.Contains l.CategoryId)))
+    previewWithLines shown.Shown (visiblePreviewLines shown |> List.filter (fun l -> not (shown.Excluded.Contains l.CategoryId)))
 
 /// Ist die Zeile gewählt?
 let lineChosen (shown: PreviewShown) (categoryId: System.Guid) : bool =
     not (shown.Excluded.Contains categoryId)
 
-/// Die Checkbox einer Zeile: ab- oder wieder anwählen. Nur, solange die Vorschau steht.
+/// Die Checkbox einer Zeile: ab- oder wieder anwählen. Nur, solange die Vorschau steht, nie die Zeile, deren Pause gerade
+/// läuft (budgeting-z3we7). Ein Häkchen ist die nächste Aktion im Dialog: eine Fehlermeldung zu einer Pause endet.
 let toggleTargetLine (categoryId: System.Guid) (model: Model) : Model =
     match model.Targets with
+    | PreviewReady { PauseCall = PreviewPauseRunning (running, _) } when running = categoryId -> model
     | PreviewReady shown ->
         let excluded =
             if shown.Excluded.Contains categoryId then shown.Excluded.Remove categoryId else shown.Excluded.Add categoryId
-        { model with Targets = PreviewReady { shown with Excluded = excluded } }
+        let call =
+            match shown.PauseCall with
+            | PreviewPauseFailed _ -> PreviewPauseIdle
+            | call -> call
+        { model with Targets = PreviewReady { shown with Excluded = excluded; PauseCall = call } }
     | _ -> model
+
+/// Läuft eine Pause, im Dialog oder im Inspektor? Dann sendet "Anwenden" nicht (budgeting-z3we7). `Pause.pauseBusy`
+/// liegt erst hinter diesem Modul, deshalb steht die Abfrage hier.
+let pauseCallRunning (model: Model) : bool =
+    match model.PauseCall with
+    | PauseRunning _ -> true
+    | PauseIdle
+    | PauseRejected _ -> false
 
 /// Kann "Anwenden" senden? Nur mit mindestens einer gewählten Zeile.
 let canApplyTargets (shown: PreviewShown) : bool =
@@ -55,13 +77,15 @@ let canApplyTargets (shown: PreviewShown) : bool =
 /// negatives Zu verteilen danach sperrt nichts.
 let confirmTargets (model: Model) : Model * TargetPreview option =
     match model.Targets with
-    | PreviewReady shown when canApplyTargets shown ->
+    | PreviewReady shown when canApplyTargets shown && not (pauseCallRunning model) ->
         { model with Targets = Applying shown }, Some (selectedPreview shown)
     | _ -> model, None
 
 /// Antwort auf "Übernehmen". Hat sich YNABs Stand geändert, steht die neue Vorschau mit dem
 /// Hinweis da (nichts wurde geschrieben). Die Abwahl bleibt für jede Kategorie, die in der neuen Vorschau noch steht:
-/// ein zweites Anwenden schreibt keine Zeile, die Roman abgewählt hatte.
+/// ein zweites Anwenden schreibt keine Zeile, die Roman abgewählt hatte. Die zuletzt im Dialog pausierte Kategorie behält
+/// ihr Häkchen von vorher und "Rückgängig" bleibt (budgeting-z3we7). Liefert die frische Vorschau eine pausierte
+/// Kategorie wieder, ist sie nicht mehr verborgen, und ist es die zuletzt pausierte, fällt "Rückgängig" weg.
 let applyApplied (result: Result<ApplyResult, string>) (model: Model) : Model =
     match model.Targets with
     | Applying shown ->
@@ -71,8 +95,20 @@ let applyApplied (result: Result<ApplyResult, string>) (model: Model) : Model =
             { model with Targets = ApplyDone { Sent = sent; Report = report; Retrying = false; RetryError = None } }
         | Ok (PreviewChanged fresh) ->
             let stillShown = fresh.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList
-            let excluded = Set.intersect shown.Excluded stillShown
-            { model with Targets = PreviewReady { Shown = fresh; Changed = true; Excluded = excluded } }
+            let lastPause = shown.LastPause |> Option.filter (fun l -> not (stillShown.Contains l.CategoryId))
+            let kept =
+                match lastPause with
+                | Some l -> stillShown.Add l.CategoryId
+                | None -> stillShown
+            { model with
+                Targets =
+                    PreviewReady
+                        { Shown = fresh
+                          Changed = true
+                          Excluded = Set.intersect shown.Excluded kept
+                          Paused = Set.difference shown.Paused stillShown
+                          LastPause = lastPause
+                          PauseCall = PreviewPauseIdle } }
         | Error message -> { model with Targets = ApplyFailed (sent, message) }
     | _ -> model
 

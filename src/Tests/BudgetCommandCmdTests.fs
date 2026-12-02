@@ -83,6 +83,30 @@ let tests =
             expectSameIdTwice seen (fun (r: TargetPauseRequest) -> r.CommandId)
         }
 
+        // budgeting-z3we7: Pausieren und Rückgängig aus der Vorschau Targets anwenden, je eine eigene Befehls-Id.
+        test "Pausieren und Rückgängig aus der Vorschau tragen je eine eigene Befehls-Id, eine Wiederholung nach Status 0 dieselbe" {
+            let categoryId = Guid.NewGuid()
+            let pauseRequest : TargetPauseRequest = { CategoryId = categoryId; Intent = PauseTarget; CommandId = None }
+            let pauseSeen, pauseCall = flakyCall (Ok (Some PausedInBb))
+            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, PauseTarget, Ok (Some PausedInBb))) (previewPauseCmdWith pauseCall 3 monthKey pauseRequest)
+            expectSameIdTwice pauseSeen (fun (r: TargetPauseRequest) -> r.CommandId)
+            let liftRequest = { pauseRequest with Intent = LiftPause }
+            let liftSeen, liftCall = flakyCall (Ok None)
+            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, LiftPause, Ok None)) (previewPauseCmdWith liftCall 3 monthKey liftRequest)
+            expectSameIdTwice liftSeen (fun (r: TargetPauseRequest) -> r.CommandId)
+            let idOf (seen: ConcurrentQueue<string * TargetPauseRequest>) = (snd (Seq.head seen)).CommandId
+            Expect.notEqual (idOf liftSeen) (idOf pauseSeen) "Rückgängig ist eine eigene Absicht"
+            Expect.isTrue (liftSeen |> Seq.forall (fun (_, r) -> r.Intent = LiftPause && r.CategoryId = categoryId)) "Aufheben für die Kategorie"
+        }
+
+        test "Pausieren aus der Vorschau meldet einen Abbruch auch im zweiten Versuch als eigene Nachricht" {
+            let categoryId = Guid.NewGuid()
+            let call (_: string) (_: TargetPauseRequest) : Async<Result<PauseSource option, string>> =
+                async { return raise (statusZero ()) }
+            let request : TargetPauseRequest = { CategoryId = categoryId; Intent = PauseTarget; CommandId = None }
+            expectAfter 400 (PreviewPauseCallLost (2, monthKey, categoryId, PauseTarget, "Http error (0)")) (previewPauseCmdWith call 2 monthKey request)
+        }
+
         // budgeting-eh8xe: Target ändern bekommt seine Befehls-Id.
         test "Target ändern schickt beide Versuche mit derselben Befehls-Id und meldet die Antwort" {
             let request : TargetChangeRequest =

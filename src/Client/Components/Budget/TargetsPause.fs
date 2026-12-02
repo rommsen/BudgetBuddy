@@ -1,0 +1,239 @@
+/// Pausieren in der Vorschau "Targets anwenden" (budgeting-z3we7, ADR 0073, ADR 0079): jede Zeile kann das Target ihrer
+/// Kategorie für den Monat der Vorschau pausieren, die Zeile verschwindet danach, "Rückgängig" holt die zuletzt pausierte
+/// zurück. Alles rein, die View ruft es nur auf. Der Aufruf ist derselbe Endpoint wie im Inspektor (`setTargetPause`),
+/// und er hält dasselbe globale `PauseCall`: es läuft höchstens eine Pause zugleich, im Dialog oder im Inspektor.
+module Components.Budget.TargetsPause
+
+open Shared.Budgeting
+open Types
+open Components.Budget.Types
+open Components.Budget.Month
+open Components.Budget.Targets
+open Components.Budget.Moves
+open Components.Budget.Pause
+open Client.DesignSystem
+
+let private dialogRunning (shown: PreviewShown) : bool =
+    match shown.PauseCall with
+    | PreviewPauseRunning _ -> true
+    | PreviewPauseIdle
+    | PreviewPauseFailed _ -> false
+
+/// Darf der Dialog jetzt einen Aufruf starten? Nur für den gezeigten Monat, nicht während eines Monatswechsels und nicht,
+/// solange im Dialog schon einer läuft.
+let private dialogCanCall (model: Model) (shown: PreviewShown) : bool =
+    shownMonth model = Some shown.Shown.Month && not (monthChanging model) && not (dialogRunning shown)
+
+/// Ist das Pause-Symbol der Zeile gesperrt? Solange im Dialog etwas läuft, eine Pause im Inspektor läuft
+/// (`pauseLocked`) oder der Monat wechselt.
+let previewPauseLocked (model: Model) (shown: PreviewShown) (categoryId: System.Guid) : bool =
+    not (dialogCanCall model shown) || pauseLocked model categoryId
+
+/// Das Pause-Symbol der Zeile. Gesendet wird nur bei stehender Vorschau, für eine Zeile, die sie zeigt, und nie,
+/// solange etwas sperrt (`previewPauseLocked`). Ergebnis: Monat und Auftrag für den Aufruf. Das globale `PauseCall`
+/// läuft mit, so wartet der Pause-Knopf im Inspektor.
+let startPreviewPause (categoryId: System.Guid) (model: Model) : Model * (string * TargetPauseRequest) option =
+    match model.Targets with
+    | PreviewReady shown when
+        shown.Shown.Lines |> List.exists (fun l -> l.CategoryId = categoryId)
+        && not (shown.Paused.Contains categoryId)
+        && not (previewPauseLocked model shown categoryId)
+        ->
+        let month = shown.Shown.Month
+        { model with
+            Targets = PreviewReady { shown with PauseCall = PreviewPauseRunning (categoryId, PauseTarget) }
+            PauseCall = PauseRunning (categoryId, month, model.MonthGeneration) },
+        Some (month, { CategoryId = categoryId; Intent = PauseTarget; CommandId = None })
+    | _ -> model, None
+
+/// "Rückgängig" (und "Erneut" nach einem gescheiterten Aufheben): hebt die Pause der zuletzt pausierten Kategorie auf.
+let startPreviewLift (model: Model) : Model * (string * TargetPauseRequest) option =
+    match model.Targets with
+    | PreviewReady ({ LastPause = Some last } as shown) when not (previewPauseLocked model shown last.CategoryId) ->
+        let month = shown.Shown.Month
+        { model with
+            Targets = PreviewReady { shown with PauseCall = PreviewPauseRunning (last.CategoryId, LiftPause) }
+            PauseCall = PauseRunning (last.CategoryId, month, model.MonthGeneration) },
+        Some (month, { CategoryId = last.CategoryId; Intent = LiftPause; CommandId = None })
+    | _ -> model, None
+
+/// Gilt die Antwort dem Dialog? Nur derselben Öffnung (`TargetsPreviewGeneration`) bei stehender Vorschau, deren
+/// laufender Aufruf genau dieser ist. Sonst ändert sie nur den Monat, eine Ablehnung meldet sich wie im Inspektor.
+let previewAnswerInDialog (generation: int) (categoryId: System.Guid) (intent: PauseIntent) (model: Model) : bool =
+    generation = model.TargetsPreviewGeneration
+    && (match model.Targets with
+        | PreviewReady shown -> shown.PauseCall = PreviewPauseRunning (categoryId, intent)
+        | _ -> false)
+
+/// Der Satz unter der Zeile, wenn der Server das Pausieren ablehnte. Ohne Grund ("Nicht pausiert."), wenn er antwortete,
+/// die Kategorie sei nicht pausiert. Ein Punkt am Ende des Grunds fällt weg, sonst stünden zwei.
+let previewPauseFailureText (reason: string option) : string =
+    match reason with
+    | Some message when message.Trim() <> "" -> $"Nicht pausiert: {message.Trim().TrimEnd('.')}."
+    | _ -> "Nicht pausiert."
+
+/// Der Grund in der Zeile über den Knöpfen, wenn der Server nach dem Aufheben meldet, die Pause stehe noch.
+[<Literal>]
+let PauseStillStandsText = "Die Pause besteht weiter."
+
+/// Der Grund, wenn das Aufheben abbrach. Nur mit Neu-Lesen verspricht der Text es (wie `pauseCallLostText`).
+let previewLiftLostText (rereads: bool) (message: string) : string =
+    let reason = message.TrimEnd('.')
+    if rereads then $"Ob die Pause aufgehoben ist, ist unklar: {reason}. Der Stand wird gleich neu gelesen."
+    else $"Ob die Pause aufgehoben ist, ist unklar: {reason}."
+
+/// Gibt das globale `PauseCall` frei, wenn es dieser Aufruf ist. Nie `PauseRejected`: die Meldung steht im Dialog oder
+/// geht als Zeile hinaus, `syncPause` löschte sie sonst.
+let private release (categoryId: System.Guid) (month: string) (model: Model) : Model =
+    match model.PauseCall with
+    | PauseRunning (c, m, _) when c = categoryId && m = month -> { model with PauseCall = PauseIdle }
+    | _ -> model
+
+/// Nimmt die Antwort ein. Bei `Ok` folgt die Pause im geladenen Monat (`withPause`), Fehlt und Frei folgen. Den Dialog
+/// ändert sie nur, wenn sie ihm gilt (`previewAnswerInDialog`): Pausieren verbirgt die Zeile und merkt sie für
+/// "Rückgängig", Aufheben holt sie an ihren Platz zurück, mit dem Häkchen von vorher.
+let applyPreviewPauseAnswered
+    (generation: int)
+    (month: string)
+    (categoryId: System.Guid)
+    (intent: PauseIntent)
+    (result: Result<PauseSource option, string>)
+    (model: Model)
+    : Model =
+    let inDialog = previewAnswerInDialog generation categoryId intent model
+    let released = release categoryId month model
+    let withMonth =
+        match result with
+        | Ok pause -> withPause categoryId month pause released
+        | Error _ -> released
+    match withMonth.Targets with
+    | PreviewReady shown when inDialog ->
+        let failed message = { shown with PauseCall = PreviewPauseFailed (categoryId, intent, message) }
+        let shown' =
+            match intent, result with
+            | PauseTarget, Ok (Some _) ->
+                let line = shown.Shown.Lines |> List.tryFind (fun l -> l.CategoryId = categoryId)
+                { shown with
+                    Paused = shown.Paused.Add categoryId
+                    LastPause = (match line with Some l -> Some l | None -> shown.LastPause)
+                    PauseCall = PreviewPauseIdle }
+            | PauseTarget, Ok None -> failed (previewPauseFailureText None)
+            | PauseTarget, Error message -> failed (previewPauseFailureText (Some message))
+            | LiftPause, Ok None ->
+                let present = shown.Shown.Lines |> List.exists (fun l -> l.CategoryId = categoryId)
+                let lines =
+                    match shown.LastPause with
+                    | Some l when not present && l.CategoryId = categoryId -> shown.Shown.Lines @ [ l ]
+                    | _ -> shown.Shown.Lines
+                { shown with
+                    Shown = { shown.Shown with Lines = lines }
+                    Paused = shown.Paused.Remove categoryId
+                    LastPause = None
+                    PauseCall = PreviewPauseIdle }
+            | LiftPause, Ok (Some _) -> failed PauseStillStandsText
+            | LiftPause, Error message -> failed message
+        { withMonth with Targets = PreviewReady shown' }
+    | _ -> withMonth
+
+/// Der Aufruf brach ab: ob er gespeichert ist, ist unbekannt. Im Dialog steht beim Pausieren der Text aus
+/// `pauseCallLostText` unter der Zeile, beim Aufheben der Grund in der Zeile über den Knöpfen; die Zeile bleibt, wie sie
+/// war. `rereads`: der Aufrufer liest den Monat still neu (`pauseCallLostRereads`).
+let applyPreviewPauseCallLost
+    (generation: int)
+    (month: string)
+    (categoryId: System.Guid)
+    (intent: PauseIntent)
+    (rereads: bool)
+    (message: string)
+    (model: Model)
+    : Model =
+    let inDialog = previewAnswerInDialog generation categoryId intent model
+    let released = release categoryId month model
+    match released.Targets with
+    | PreviewReady shown when inDialog ->
+        let text =
+            match intent with
+            | PauseTarget -> pauseCallLostText rereads message
+            | LiftPause -> previewLiftLostText rereads message
+        { released with Targets = PreviewReady { shown with PauseCall = PreviewPauseFailed (categoryId, intent, text) } }
+    | _ -> released
+
+/// Wie eine Zeile der Vorschau steht.
+type PreviewRowState =
+    | RowIdle
+    /// Ihre Pause läuft: gedämpft, das Symbol dreht, die Checkbox ist gesperrt.
+    | RowRunning
+    /// Ein anderer Aufruf läuft: das Symbol ist gesperrt.
+    | RowLocked
+    /// Pausieren scheiterte: der Satz steht unter der Zeile.
+    | RowFailed of text: string
+
+let previewRowState (model: Model) (shown: PreviewShown) (categoryId: System.Guid) : PreviewRowState =
+    match shown.PauseCall with
+    | PreviewPauseRunning (c, PauseTarget) when c = categoryId -> RowRunning
+    | PreviewPauseFailed (c, PauseTarget, text) when c = categoryId -> RowFailed text
+    | _ when previewPauseLocked model shown categoryId -> RowLocked
+    | _ -> RowIdle
+
+/// Name des Pause-Symbols: „<Name> für <Monat> pausieren“, der Monat ohne Jahr.
+let previewPauseLabel (categoryName: string) (month: string) : string =
+    $"{categoryName} für {monthNameLabel month} pausieren"
+
+/// Name des Pause-Symbols, solange seine Pause läuft.
+let previewPauseBusyLabel (categoryName: string) : string = $"{categoryName} wird pausiert"
+
+/// Der Knopf in der Zeile über den Knöpfen.
+type PreviewLineAct =
+    | UndoAct
+    | RetryLiftAct
+    | NoAct
+
+/// Die Zeile über den Knöpfen: Ton, Text, Grund, Knopf, und ob der Knopf gesperrt ist.
+type PreviewPauseLine = {
+    Tone: Feedback.Tone
+    Action: string
+    Detail: string option
+    Act: PreviewLineAct
+    ActLocked: bool
+}
+
+/// Was über den Knöpfen steht. Läuft das Aufheben: „Pause bei <Name> wird aufgehoben …“ ohne Knopf. Scheiterte es: rot
+/// „Pause bei <Name> nicht aufgehoben:“ mit Grund und „Erneut“. Sonst nach einer Pause „<Name> für <Monat> pausiert“ mit
+/// „Rückgängig“; der Knopf ist gesperrt, solange etwas anderes läuft.
+let previewPauseLine (model: Model) (shown: PreviewShown) : PreviewPauseLine option =
+    match shown.LastPause with
+    | None -> None
+    | Some last ->
+        let locked = previewPauseLocked model shown last.CategoryId
+        match shown.PauseCall with
+        | PreviewPauseRunning (c, LiftPause) when c = last.CategoryId ->
+            Some
+                { Tone = Feedback.Tone.Running
+                  Action = $"Pause bei {last.CategoryName} wird aufgehoben …"
+                  Detail = None
+                  Act = NoAct
+                  ActLocked = true }
+        | PreviewPauseFailed (c, LiftPause, message) when c = last.CategoryId ->
+            Some
+                { Tone = Feedback.Tone.Error
+                  Action = $"Pause bei {last.CategoryName} nicht aufgehoben:"
+                  Detail = Some message
+                  Act = RetryLiftAct
+                  ActLocked = locked }
+        | _ ->
+            Some
+                { Tone = Feedback.Tone.Ok
+                  Action = $"{last.CategoryName} für {monthNameLabel shown.Shown.Month} pausiert"
+                  Detail = None
+                  Act = UndoAct
+                  ActLocked = locked }
+
+/// Der Satz statt der Zeilen: ohne jede Zeile der heutige, sind alle gezeigten im Dialog pausiert der neue. Sonst keiner.
+let previewEmptyText (shown: PreviewShown) : string option =
+    if not (List.isEmpty (visiblePreviewLines shown)) then None
+    elif Set.isEmpty shown.Paused then Some "Keine Kategorie hat einen Fehlbetrag. Es gibt nichts anzuwenden."
+    else Some "Alle Kategorien mit Fehlbetrag sind pausiert. Es gibt nichts anzuwenden."
+
+/// Kann "Anwenden" senden? Mit gewählter Zeile, ohne laufende Pause (im Dialog oder im Inspektor) und wenn Zuweisen ruht.
+let canApplyPreview (model: Model) (shown: PreviewShown) : bool =
+    canApplyTargets shown && not (pauseBusy model) && canStartMove model

@@ -476,6 +476,18 @@ let checkboxNative (isChecked: bool) (onChange: bool -> unit) =
         prop.onChange (fun (value: bool) -> onChange value)
     ]
 
+/// `checkboxNative` mit Sperre: `disabled`, solange etwas zur Zeile läuft (die Pause einer Zeile der Vorschau Targets
+/// anwenden, budgeting-z3we7). Der Browser zeigt sie dann gedämpft. Sie schrumpft nicht, wenn der Name daneben gekürzt
+/// wird.
+let checkboxNativeWhen (disabled: bool) (isChecked: bool) (onChange: bool -> unit) =
+    Html.input [
+        prop.type' "checkbox"
+        prop.className "shrink-0"
+        prop.isChecked isChecked
+        prop.disabled disabled
+        prop.onChange (fun (value: bool) -> onChange value)
+    ]
+
 /// Checkbox without label
 let checkboxSimple (isChecked: bool) (onChange: bool -> unit) =
     Html.label [

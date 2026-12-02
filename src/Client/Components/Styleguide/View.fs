@@ -498,6 +498,19 @@ let private buttonSection =
                         // orderNameRow: Zeile mit Pfeilen für die Reihenfolge (Seite Kategorien, budgeting-sn2sn), als erste Zeile mit
                         // gedämpftem Pfeil nach oben.
                         Button.orderNameRow "styleguide-order-row" "styleguide-order-row" "Drogerie bearbeiten" "Drogerie" ignore ignore false true ignore ignore
+                        // budgeting-z3we7: das Pause-Symbol am Ende einer Zeile der Vorschau Targets anwenden.
+                        subTitle "Symbol am Ende einer Zeile"
+                        note "rowIconAction: randlos, am Handy 48×48 (Radius 12), ab md 32×32 (Radius 8), Hover nur die Fläche, Fokusrand nach innen. Idle, Busy (dreht, aria-busy und aria-disabled, Label „<Name> wird pausiert“) und Locked (aria-disabled, ohne Dämpfung). Daneben Input.checkboxNativeWhen: gesperrt, solange die Pause der Zeile läuft."
+                        Html.div [
+                            prop.className "flex items-center gap-2 max-w-sm"
+                            prop.children [
+                                Input.checkboxNativeWhen true true ignore
+                                Html.span [ prop.className "flex-1 text-sm text-text-primary"; prop.text "Kleidung" ]
+                                Button.rowIconAction "styleguide-row-icon-idle" "Lebensmittel für Dezember pausieren" Button.RowIconIdle (Icons.pause Icons.Row Icons.Inherit) ignore
+                                Button.rowIconAction "styleguide-row-icon-busy" "Kleidung wird pausiert" Button.RowIconBusy (Icons.pause Icons.Row Icons.Inherit) ignore
+                                Button.rowIconAction "styleguide-row-icon-locked" "Urlaub für Dezember pausieren" Button.RowIconLocked (Icons.pause Icons.Row Icons.Inherit) ignore
+                            ]
+                        ]
                         // budgeting-w9yt4: „Bearbeiten“ im Kopf des Blocks Angepinnt, Pin-Knopf im Kategorie-Detail (beide Stände),
                         // Platz eines fehlenden Pfeils, „Lösen“ (×) und Zeilen zum Ankreuzen im Sheet Angepinnt (angekreuzt,
                         // markiert, leer).
@@ -1187,6 +1200,8 @@ let private iconsSection =
                     Icons.pinSolid Icons.MD Icons.Accent
                     Icons.fetch Icons.MD Icons.Default
                 ]
+                row [ Icons.pause Icons.Row Icons.Default; Icons.spinnerArc Icons.Row Icons.Default ]
+                caption "Icons.pause und Icons.spinnerArc in der Größe Row (20 px am Handy, 16 px ab md): Pause-Symbol in der Vorschau Targets anwenden und sein Lauf (Button.rowIconAction)"
                 caption "Icons.sync (zwei Kreispfeile) heißt „Jetzt spiegeln“, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
                 caption "Icons.pin (Umriss, nicht angepinnt) und Icons.pinSolid (gefüllt, angepinnt, im Akzent): Kategorie-Detail und Block „Angepinnt“"
             ]
@@ -1563,6 +1578,24 @@ let private FeedbackDemo () =
                                     "Nicht verschoben:"
                                     (Some "YNAB antwortet nicht. Das Geld steht noch in Lebensmittel.")
                                     (Some { Label = "Erneut senden"; OnClick = ignore }))
+                        ]
+                    ]
+                ]
+                // budgeting-z3we7: der feste Platz über den Knöpfen eines Dialogs und der Grund unter einer Zeile.
+                subTitle "Platz über den Knöpfen eines Dialogs, Grund unter einer Zeile"
+                preview [
+                    Html.div [
+                        prop.className "max-w-[412px] space-y-1"
+                        prop.children [
+                            Feedback.sheetLineSlot "styleguide-slot-empty" false None
+                            Feedback.sheetLineSlot "styleguide-slot-ok" false (Some (msg Feedback.Tone.Ok "Kleidung für Dezember pausiert" None (Some undo)))
+                            Feedback.sheetLineSlot "styleguide-slot-locked" true (Some (msg Feedback.Tone.Ok "Kleidung für Dezember pausiert" None (Some undo)))
+                            Feedback.sheetLineSlot "styleguide-slot-running" true (Some (msg Feedback.Tone.Running "Pause bei Kleidung wird aufgehoben …" None None))
+                            Feedback.sheetLineSlot
+                                "styleguide-slot-error"
+                                false
+                                (Some (msg Feedback.Tone.Error "Pause bei Kleidung nicht aufgehoben:" (Some "Verbindung zum Server verloren.") (Some retry)))
+                            Feedback.rowFailure "Nicht pausiert: Verbindung zum Server verloren."
                         ]
                     ]
                 ]

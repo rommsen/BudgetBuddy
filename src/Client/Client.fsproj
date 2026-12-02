@@ -91,6 +91,7 @@
     <Compile Include="Components/Budget/Inspector.fs" />
     <Compile Include="Components/Budget/History.fs" />
     <Compile Include="Components/Budget/Pause.fs" />
+    <Compile Include="Components/Budget/TargetsPause.fs" />
     <Compile Include="Components/Budget/TargetEdit.fs" />
     <Compile Include="Components/Budget/TargetCheck.fs" />
     <Compile Include="Components/Budget/MonthStart.fs" />

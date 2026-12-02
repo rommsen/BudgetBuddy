@@ -298,6 +298,12 @@ nav a:focus-visible {
   outline-offset: 0;
 }
 
+/* Symbol am Ende einer Listenzeile (DesignSystem/Button.fs `rowIconAction`, budgeting-z3we7): der Fokusrand liegt
+   nach innen, die Zeile daneben und die Kante des Dialogs schneiden ihn nicht. Ungelayert wie oben. */
+.row-icon-action:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Monatsbalken (DesignSystem/Stats.fs, budgeting-v6m3z, budgeting-r3wq8): gewählt ist der Balken unter
    der Maus, sonst der mit Fokus (Tab-Taste oder Tipp) auf seinem inneren Element `.month-bar-target`.
    Ein vorgewählter Balken (`month-bar-chosen`, Styleguide) gilt, solange kein anderer Maus oder Fokus

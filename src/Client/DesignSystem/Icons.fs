@@ -16,6 +16,7 @@ type IconSize =
     | Tab   // 22px - Leiste unten, Rail und Symbolknöpfe im Kopf (Prototyp `.nav`, `.icon`)
     | Side  // 19px - Zeilen der Seitenleiste (Prototyp `.nv`)
     | Mark  // 15px - Marke vor einem Eintrag in „Zu tun“ (Prototyp `todoList`)
+    | Row   // 20px am Handy, 16px ab md - Symbol in `Button.rowIconAction` (Skizze budgeting-z3we7)
 
 let private sizeToClass = function
     | XS -> "w-4 h-4"
@@ -26,6 +27,7 @@ let private sizeToClass = function
     | Tab -> "w-[22px] h-[22px]"
     | Side -> "w-[19px] h-[19px]"
     | Mark -> "w-[15px] h-[15px]"
+    | Row -> "w-5 h-5 md:w-4 md:h-4"
 
 let private sizeToTextClass = function
     | XS -> "text-sm"
@@ -36,6 +38,7 @@ let private sizeToTextClass = function
     | Tab -> "text-xl"
     | Side -> "text-lg"
     | Mark -> "text-sm"
+    | Row -> "text-base md:text-sm"
 
 // ============================================
 // Icon Color Variants
@@ -562,6 +565,28 @@ let spinner (size: IconSize) (color: IconColor) =
             ]
         ]
     ]
+
+/// Wie `protoIcon`, mit Strichstärke 2 und runden Enden wie die Skizze budgeting-z3we7.
+let private rowIcon (extraClass: string) (size: IconSize) (color: IconColor) (children: ReactElement list) =
+    Svg.svg [
+        svg.className $"{sizeToClass size} {colorToClass color} inline-block flex-shrink-0 {extraClass}"
+        svg.fill "none"
+        svg.viewBox (0, 0, 24, 24)
+        svg.stroke "currentColor"
+        svg.strokeWidth 2
+        svg.strokeLineCap "round"
+        svg.strokeLineJoin "round"
+        svg.children children
+    ]
+
+/// Zwei senkrechte Striche: ein Target für den Monat pausieren (Vorschau Targets anwenden, budgeting-z3we7).
+let pause (size: IconSize) (color: IconColor) =
+    rowIcon "" size color [ Svg.path [ svg.d "M9 6v12M15 6v12" ] ]
+
+/// Ein offener Bogen, der dreht: an der Stelle eines Symbols läuft dessen Aufruf (`Button.rowIconAction` Busy). Ohne
+/// Bewegung bei `prefers-reduced-motion`.
+let spinnerArc (size: IconSize) (color: IconColor) =
+    rowIcon "animate-spin motion-reduce:animate-none" size color [ Svg.path [ svg.d "M12 3a9 9 0 1 0 9 9" ] ]
 
 // ============================================
 // Emoji Fallback Icons (for nav items)

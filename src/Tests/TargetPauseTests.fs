@@ -294,6 +294,36 @@ let private flowTests =
             | other -> failtest $"PreviewChanged erwartet: {other}"
             Expect.isEmpty f.Writes "nichts geschrieben"
 
+        // budgeting-z3we7: intakte Gegenseite zum Fall oben. Pausieren aus der Vorschau nimmt die Zeile heraus, bevor
+        // Übernehmen sendet: dann ist der Stand nicht geändert.
+        testCase "GIVEN eine Vorschau mit A und B WHEN B pausiert wird und Übernehmen nur A sendet THEN Applied, nur A geht nach YNAB, B steht in skippedPaused" <| fun () ->
+            let a, b = Guid.NewGuid(), Guid.NewGuid()
+            let f = FakeYnab([ a, "Essen", 50m, true, false; b, "Kleidung", 50m, true, false ])
+            let shown =
+                match preview f.Port now current |> run with
+                | Ok p -> p
+                | Error e -> failtest $"{e}"
+            Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList) (Set.ofList [ a; b ]) "A und B in den Zeilen"
+            pauseOk f current b PauseTarget |> ignore
+            let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
+            match apply f.Port now current onlyA |> run with
+            | Ok (Applied report) ->
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
+            | other -> failtest $"Applied erwartet: {other}"
+            Expect.equal (f.Writes |> Seq.map fst |> List.ofSeq) [ a ] "nur A geht nach YNAB"
+            use conn = global.Persistence.getConnection ()
+            let skipped =
+                match Budgeting.Persistence.loadBudgetEventsOn conn Budgeting.Persistence.WholeContext with
+                | Error message -> failtest message
+                | Ok events ->
+                    events
+                    |> List.choose (fun e ->
+                        match e.Event with
+                        | Budgeting.Events.BudgetEvent.TargetsApplied applied when applied.Lines |> List.exists (fun l -> l.CategoryId = a) ->
+                            Some (applied.SkippedPaused |> List.map (fun l -> l.CategoryId))
+                        | _ -> None)
+            Expect.equal skipped [ [ b ] ] "B steht in skippedPaused"
+
         testCase "Pausieren wartet auf die Sperre je Monat, wie Targets anwenden" <| fun () ->
             let f, k = fakeWith ()
             // Ein eigener Monat: kein anderer Test hält oder liest ihn.

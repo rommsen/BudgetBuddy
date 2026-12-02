@@ -801,6 +801,16 @@ let monthLabel (month: string) : string =
         | _ -> month
     | _ -> month
 
+/// "2026-12-01" als "Dezember", ohne Jahr: der Monat in „<Name> für Dezember pausieren“ (budgeting-z3we7). Ein
+/// unlesbarer Wert bleibt, wie er ist.
+let monthNameLabel (month: string) : string =
+    match month.Split '-' with
+    | [| _; mm; _ |] ->
+        match System.Int32.TryParse mm with
+        | true, m when m >= 1 && m <= 12 -> monthNames.[m - 1]
+        | _ -> month
+    | _ -> month
+
 let private shortMonthNames =
     [| "Jan"; "Feb"; "Mär"; "Apr"; "Mai"; "Jun"; "Jul"; "Aug"; "Sep"; "Okt"; "Nov"; "Dez" |]
 

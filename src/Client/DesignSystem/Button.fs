@@ -549,6 +549,49 @@ let amountStepWhen (locked: bool) (testId: string) (ariaLabel: string) (text: st
 let amountStep (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
     amountStepWhen false testId ariaLabel text onClick
 
+/// Zustand von `rowIconAction`.
+type RowIconState =
+    | RowIconIdle
+    /// Der eigene Aufruf läuft: der Bogen dreht, `aria-busy` und `aria-disabled`, der Fokus bleibt.
+    | RowIconBusy
+    /// Ein anderer Aufruf sperrt: `aria-disabled`, ein Tipp tut nichts, ohne Dämpfung.
+    | RowIconLocked
+
+/// Ein randloses Symbol am Ende einer Listenzeile, das sofort wirkt (Pause-Symbol in der Vorschau Targets anwenden,
+/// budgeting-z3we7, Skizze `docs/ux/budget/skizze-pausieren/`). Am Handy 48×48 mit Radius 12, ab md 32×32 mit Radius 8,
+/// Symbol in `text-secondary`. Hover nur die Fläche `bg-surface-hover`, der Fokusrand (2 px Akzent) liegt nach innen
+/// (`.row-icon-action` in `styles.css`). Busy zeigt `Icons.spinnerArc` statt des Symbols; das Label setzt der Aufrufer
+/// je Zustand („<Name> wird pausiert“). Name nur über `ariaLabel`, auch als `title`.
+let rowIconAction (testId: string) (ariaLabel: string) (state: RowIconState) (icon: ReactElement) (onClick: unit -> unit) =
+    let stateClass =
+        match state with
+        | RowIconIdle -> "cursor-pointer hover:bg-surface-hover"
+        | RowIconBusy -> "cursor-wait"
+        | RowIconLocked -> "cursor-not-allowed"
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.title ariaLabel
+        match state with
+        | RowIconIdle -> ()
+        | RowIconBusy ->
+            prop.custom ("aria-busy", true)
+            prop.ariaDisabled true
+        | RowIconLocked -> prop.ariaDisabled true
+        prop.className (
+            $"row-icon-action inline-flex shrink-0 items-center justify-center w-12 h-12 {Radius.lg} md:w-8 md:h-8 md:rounded-lg "
+            + $"{Colors.textSecondary} touch-manipulation {stateClass}"
+        )
+        prop.onClick (fun _ -> if state = RowIconIdle then onClick ())
+        prop.children [
+            match state with
+            | RowIconBusy -> Icons.spinnerArc Icons.Row Icons.Inherit
+            | RowIconIdle
+            | RowIconLocked -> icon
+        ]
+    ]
+
 /// Eine umrandete runde Pille neben einem Feld (budgeting-q8m4z, Skizze: „Rest“ im Sheet „Minus ausgleichen“): Rand, keine
 /// Fläche, 48 px Trefferfläche am Handy, 44 px ab md. Hält wie `amountStep` den Fokus im Feld daneben, gewirkt wird auf
 /// dem `click`. `locked`: gesperrt wie `amountStepWhen`.

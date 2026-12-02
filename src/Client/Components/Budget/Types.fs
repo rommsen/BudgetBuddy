@@ -12,6 +12,14 @@ open Types
 open Client.DesignSystem
 open Components.Budget.TargetFormCore
 
+/// Pausieren oder Aufheben aus der Vorschau "Targets anwenden" (budgeting-z3we7). Im Dialog läuft höchstens ein Aufruf.
+type PreviewPauseCall =
+    | PreviewPauseIdle
+    | PreviewPauseRunning of categoryId: System.Guid * intent: PauseIntent
+    /// Der Aufruf scheiterte. `message` ist der Text, wie er steht: beim Pausieren der ganze Satz unter der Zeile,
+    /// beim Aufheben der Grund in der Zeile über den Knöpfen.
+    | PreviewPauseFailed of categoryId: System.Guid * intent: PauseIntent * message: string
+
 /// Die Vorschau im Dialog "Targets anwenden" mit der Auswahl (budgeting-m3x7f).
 type PreviewShown = {
     /// Die Vorschau des Servers mit allen Zeilen.
@@ -21,6 +29,12 @@ type PreviewShown = {
     /// Die abgewählten Kategorien. Beim Öffnen leer: alle Zeilen sind gewählt. Nach "Stand hat sich geändert" bleibt die
     /// Abwahl für jede Kategorie, die in der neuen Vorschau noch steht.
     Excluded: Set<System.Guid>
+    /// Im Dialog pausierte Kategorien (budgeting-z3we7): verborgen, sie zählen weder in Summe noch beim Anwenden.
+    /// `Excluded` bleibt davon unberührt, so kehrt eine Zeile nach Rückgängig mit ihrem Häkchen zurück.
+    Paused: Set<System.Guid>
+    /// Die zuletzt im Dialog pausierte Zeile, ganz: Name und Zurückholen gehen auch nach "Stand hat sich geändert".
+    LastPause: TargetLine option
+    PauseCall: PreviewPauseCall
 }
 
 /// Ausgang einer Anwendung im Dialog (budgeting-m3x7f, vorher ein Tupel).
@@ -518,6 +532,17 @@ type Msg =
     | OpenTargets
     /// Die Checkbox einer Zeile der Vorschau: ab- oder wieder anwählen (budgeting-m3x7f).
     | ToggleTargetLine of categoryId: System.Guid
+    /// Das Pause-Symbol einer Zeile der Vorschau: das Target der Kategorie für den Monat der Vorschau pausieren
+    /// (budgeting-z3we7).
+    | PausePreviewLine of categoryId: System.Guid
+    /// "Rückgängig" (und "Erneut") in der Zeile über den Knöpfen: die zuletzt pausierte Kategorie wieder aufheben.
+    | UndoPreviewPause
+    /// Antwort auf Pausieren oder Aufheben aus der Vorschau, mit der Öffnung (`TargetsPreviewGeneration`), Monat,
+    /// Kategorie und Absicht des Aufrufs.
+    | PreviewPauseAnswered of
+        generation: int * month: string * categoryId: System.Guid * intent: PauseIntent * Result<PauseSource option, string>
+    /// Der Aufruf aus der Vorschau brach ab: ob er gespeichert ist, ist unbekannt.
+    | PreviewPauseCallLost of generation: int * month: string * categoryId: System.Guid * intent: PauseIntent * message: string
     /// Der Kopfknopf Monatserster: die Leiste öffnen oder schließen (budgeting-m3x7f).
     | ToggleMonthStart
     /// "Ausblenden" an der Leiste: für den gezeigten Monat ausblenden, auf dem Server gespeichert.

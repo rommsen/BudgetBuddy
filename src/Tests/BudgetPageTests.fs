@@ -274,6 +274,12 @@ let private labelTests =
             Expect.equal (monthLabel "kaputt") "kaputt" "kein Absturz"
             Expect.equal (monthLabel "2026-13-01") "2026-13-01" "Monat 13"
         }
+        // budgeting-z3we7: der Monat ohne Jahr im Pause-Symbol der Vorschau.
+        test "Der Monatsname ohne Jahr: Dezember, März, und ein unlesbarer Wert bleibt" {
+            Expect.equal (monthNameLabel "2026-12-01") "Dezember" "Dezember"
+            Expect.equal (monthNameLabel "2027-03-01") "März" "März mit Umlaut"
+            Expect.equal (monthNameLabel "2026-13-01") "2026-13-01" "Monat 13"
+        }
         test "Kategorien werden über alle Gruppen gezählt" {
             let cat n : BudgetCategory =
                 { Id = System.Guid.NewGuid(); Name = n; Assigned = eur 0m; Activity = eur 0m
@@ -763,7 +769,7 @@ let private monthOrderTests =
                   Total = eur 2m; ToBeBudgeted = eur 2m; ToBeBudgetedAfter = eur 0m; CommandId = None }
             let shown = orderedPreviewLines frame.CategoryOrder preview.Lines
             Expect.equal (shown |> List.map (fun l -> l.CategoryName)) [ "Erste"; "Zweite" ] "Anzeige"
-            let ready = { model with Targets = PreviewReady { Shown = preview; Changed = false; Excluded = Set.empty } }
+            let ready = { model with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             let _, sent = confirmTargets ready
             Expect.equal (sent |> Option.map (fun p -> p.Lines)) (Some serverOrder) "Übernehmen sendet unverändert"
         }
