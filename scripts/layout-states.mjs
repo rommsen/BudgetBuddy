@@ -827,7 +827,7 @@ const SYNC_ID = { SyncSessionId: "00000000-0000-4000-8000-0000000a5a01" };
 /// Seit banking-import-t7adz (ADR 0103) mit `Banks`: die ING nicht eingerichtet, Comdirect mit den Zahlen der Sitzung;
 /// wartet die Sitzung auf die TAN, steht Comdirect noch nicht darin.
 export const syncSession = (Status, Counts = {}) => {
-  const counts = { NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, NotInYnab: 0, FutureDated: 0, ...Counts };
+  const counts = { NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, NotInYnab: 0, FutureDated: 0, VanishedKeys: 0, ...Counts };
   const ing = { Bank: "Ing", Outcome: { BankSkipped: "NotSetUp" } };
   return {
     Id: SYNC_ID,
@@ -840,7 +840,7 @@ export const syncSession = (Status, Counts = {}) => {
   };
 };
 /// Das Ergebnis des Prototyps, mit Bestellnummer und nicht in YNAB (Abweichung (b)), damit der Satz am Handy umbricht.
-export const FETCH_RESULT = { NewEntries: 6, ByRule: 2, ByOrderId: 1, WithoutCategory: 3, SafeDuplicatesSkipped: 2, Held: 1, NotInYnab: 1, FutureDated: 0 };
+export const FETCH_RESULT = { NewEntries: 6, ByRule: 2, ByOrderId: 1, WithoutCategory: 3, SafeDuplicatesSkipped: 2, Held: 1, NotInYnab: 1, FutureDated: 0, VanishedKeys: 0 };
 
 /// Die Übersicht mit dem Sheet „Abrufen“: `startSync` antwortet mit `start`, `confirmTan` mit dem fertigen Abruf.
 const mockFetch = (start) => async (page) => {

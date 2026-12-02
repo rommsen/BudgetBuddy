@@ -539,7 +539,8 @@ type SyncTrigger =
 /// `WithoutCategory` teilen sie auf. `NotInYnab` zählt die Buchungen dieses Abrufs, deren
 /// Push gescheitert ist (auch erneut gesendete). `FutureDated` zählt die abgerufenen Umsätze mit
 /// einem Buchungsdatum nach dem Berliner Tag: YNAB nimmt sie noch nicht an, der Abruf bucht sie erst,
-/// wenn ihr Tag da ist.
+/// wenn ihr Tag da ist. `VanishedKeys` zählt bei der ING die Schlüssel gebuchter Buchungen im Prüfbereich, die im
+/// Abruf fehlen (ADR 0102 Punkt 4, banking-import-qyasr); bei Comdirect immer 0. Es steht nicht im Ergebnissatz.
 type FetchCounts = {
     NewEntries: int
     ByRule: int
@@ -549,6 +550,7 @@ type FetchCounts = {
     Held: int
     NotInYnab: int
     FutureDated: int
+    VanishedKeys: int
 }
 
 let emptyFetchCounts : FetchCounts = {
@@ -560,6 +562,7 @@ let emptyFetchCounts : FetchCounts = {
     Held = 0
     NotInYnab = 0
     FutureDated = 0
+    VanishedKeys = 0
 }
 
 /// Die Summe zweier Zahlenblöcke, Feld für Feld.
@@ -572,6 +575,7 @@ let addFetchCounts (a: FetchCounts) (b: FetchCounts) : FetchCounts = {
     Held = a.Held + b.Held
     NotInYnab = a.NotInYnab + b.NotInYnab
     FutureDated = a.FutureDated + b.FutureDated
+    VanishedKeys = a.VanishedKeys + b.VanishedKeys
 }
 
 /// Eine Bank im Abruflauf (ADR 0103). Ein Lauf fragt erst die ING, dann Comdirect.

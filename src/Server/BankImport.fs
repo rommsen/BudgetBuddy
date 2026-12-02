@@ -304,7 +304,22 @@ let countsOf
         Held = countOutcomes (function LedgerCommands.HeldAsPossibleDuplicate _ -> true | _ -> false)
         NotInYnab = countOutcomes (function LedgerCommands.WrittenNotLinked _ -> true | _ -> false)
         FutureDated = prepared.FutureDatedTransactionIds.Length
+        VanishedKeys = 0
     }
+
+/// Was eine Quelle vor dem Buchen gegen das Kassenbuch prüft (ADR 0102 Punkt 4, banking-import-qyasr): unsichere
+/// Duplikate, die Vorrang vor einem Treffer in YNAB haben, und die Zahl verschwundener Schlüssel. Die ING prüft so
+/// „Bei der ING geändert?“ (`IngImport.changedAtIng`), Comdirect prüft nichts (`noLedgerCheck`).
+type LedgerCheck = {
+    Holds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>
+    VanishedKeys: int
+}
+
+/// Die Prüfung einer Quelle: das Kassenbuch-Konto des Ziels und die neuen Umsätze (`ImportPlan.ToBook`).
+type CheckLedger = LedgerAccountId -> SyncTransaction list -> Async<LedgerCheck>
+
+/// Keine Prüfung gegen das Kassenbuch (Comdirect: die Bank liefert eine feste Reference).
+let noLedgerCheck : CheckLedger = fun _ _ -> async.Return { Holds = Map.empty; VanishedKeys = 0 }
 
 // ============================================
 // Abrufen und Buchen
@@ -323,12 +338,14 @@ type FetchFailure =
 /// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 8): Regeln, YNAB-Abgleich mit den Buchungen
 /// des Ziels, Kassenbuch-Abgleich, Duplikate, Order-ID, dann Kassenbuch zuerst, Push, Verknüpfung (ADR 0021).
 /// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
-/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `beforeBooking` läuft nach dem YNAB-Abgleich, bevor
-/// gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht der Abruf nichts.
+/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
+/// des Ziels; ihre Wartemarken gehen einem Treffer in YNAB vor, ihre Zahl steht in `VanishedKeys`. `beforeBooking`
+/// läuft nach dem YNAB-Abgleich, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht der Abruf nichts.
 let bookFetched
     (ports: ImportPorts)
     (scheme: ImportScheme)
     (target: ImportTarget)
+    (checkLedger: CheckLedger)
     (request: FetchRequest)
     (beforeBooking: unit -> bool)
     (bankTransactions: BankTransaction list)
@@ -350,10 +367,12 @@ let bookFetched
                     let plan = planImport scheme request.Now known ynabTransactions classified
                     let! matchEntries =
                         LedgerCommands.entriesOfYnabTransactions (ynabTransactions |> List.map (fun y -> y.Id))
+                    let! check = checkLedger resolved.LedgerAccountId plan.ToBook
                     let holds =
                         plan.ToBook
                         |> List.choose (fun tx -> holdOf ynabTransactions matchEntries tx |> Option.map (fun h -> tx.Transaction.Id, h))
                         |> Map.ofList
+                        |> fun ynabHolds -> Map.fold (fun acc id hold -> Map.add id hold acc) ynabHolds check.Holds
                     let toPush = plan.ToBook @ plan.ToSendAgain
                     // Ein Umsatz nach dem Berliner Tag geht noch nicht nach YNAB und nicht ins Kassenbuch,
                     // auch kein unsicheres Duplikat: YNAB nähme ihn nicht an, und beim Abruf an seinem Tag
@@ -371,7 +390,7 @@ let bookFetched
                             candidates
                     match LedgerCommands.summarizeLedgerWriteFailures result with
                     | Some (count, message) -> return Some (Error (BookingFailed (count, message)))
-                    | None -> return Some (Ok (countsOf plan prepared result.Outcomes))
+                    | None -> return Some (Ok { countsOf plan prepared result.Outcomes with VanishedKeys = check.VanishedKeys })
     }
 
 /// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
@@ -385,7 +404,8 @@ let fetchAndBook
     async {
         match! source.Fetch request with
         | Error error -> return Some (Error (BankFetchFailed error))
-        | Ok bankTransactions -> return! bookFetched ports source.Scheme source.Target request beforeBooking bankTransactions
+        | Ok bankTransactions ->
+            return! bookFetched ports source.Scheme source.Target noLedgerCheck request beforeBooking bankTransactions
     }
 
 /// Die Comdirect-Quelle aus den Ports: Abruf über den Bank-Port, Comdirect-Schema, Comdirect-Ziel.

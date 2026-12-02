@@ -9,6 +9,7 @@ module Server.Ing.IngImport
 
 open System
 open Shared.Domain
+open Ledger.Events
 open Ledger.Domain
 open Server.BankPort
 open Server.BankImport
@@ -34,6 +35,73 @@ let fetchWindowOf (today: DateTime) (kind: IngAccountKind) : DateTime * DateTime
 let fromStartDate (startDate: DateTime) (transactions: BankTransaction list) : BankTransaction list * int =
     let kept, before = transactions |> List.partition (fun tx -> tx.BookingDate.Date >= startDate.Date)
     kept, before.Length
+
+// ============================================
+// Bei der ING geändert? (rein, ADR 0102 Punkt 4, banking-import-qyasr)
+// ============================================
+
+/// Ein Bereich von Kalendertagen, beide Enden eingeschlossen.
+type DateRange = { From: DateTime; To: DateTime }
+
+/// Der Prüfbereich eines Kontos: ab `max(Stichtag, ältester Tag des Fensters + 1)` bis heute. Der älteste Tag fällt
+/// heraus, weil die ING ihn nur zum Teil liefern kann (Teilabschnitt bei 3010).
+let checkDaysOf (today: DateTime) (account: IngImportAccount) : DateRange =
+    let oldest, _ = fetchWindowOf today account.Kind
+    { From = max account.StartDate.Date (oldest.AddDays 1.0); To = today.Date }
+
+let private germanNumbers =
+    let n = Globalization.NumberFormatInfo.InvariantInfo.Clone() :?> Globalization.NumberFormatInfo
+    n.NumberDecimalSeparator <- ","
+    n.NumberGroupSeparator <- "."
+    Globalization.NumberFormatInfo.ReadOnly n
+
+/// Betrag deutsch geschrieben, ohne Kulturdaten (der Container hat kein ICU): „-12,30 €“.
+let private formatAmount (money: Money) : string =
+    let currency = if money.Currency = "EUR" then "€" else money.Currency
+    $"""{money.Amount.ToString("N2", germanNumbers)} {currency}"""
+
+/// Der Grund einer wartenden Buchung, deren Tag und Betrag eine verschwundene ING-Buchung hat.
+let changedAtIngReason (vanished: Ledger.Persistence.IngBookedEntry) : string =
+    let day = vanished.BookingDate.ToString("dd.MM.yyyy", Globalization.CultureInfo.InvariantCulture)
+    let payee = vanished.Payee |> Option.defaultValue "ohne Payee"
+    $"Bei der ING geändert? Die ING liefert die Buchung vom {day} über {formatAmount vanished.Amount} ({payee}) nicht mehr, diese hier hat denselben Tag und Betrag."
+
+/// Das Netz „Bei der ING geändert?“ (ADR 0102 Punkt 4). Verschwunden ist eine gebuchte ING-Buchung im Prüfbereich,
+/// deren Schlüssel im Abruf fehlt; gezählt werden alle, auch gelöschte, verworfene und wartende. Jede verschwundene
+/// außer einer in YNAB zusammengelegten paart sich mit höchstens einer neuen Buchung gleichen Buchungstags und Betrags,
+/// beide Seiten in fester Reihenfolge (Buchungstag, dann Schlüssel). Die neue wartet mit der alten als Treffer. Tag und
+/// Betrag der alten kommen aus `EntryImportedFromIng`. Rein.
+let changedAtIng
+    (checkDays: DateRange)
+    (booked: Ledger.Persistence.IngBookedEntry list)
+    (fetchedKeys: Set<string>)
+    (fresh: SyncTransaction list)
+    : LedgerCheck =
+    let inRange (day: DateTime) = day.Date >= checkDays.From.Date && day.Date <= checkDays.To.Date
+    let vanished =
+        booked
+        |> List.filter (fun b -> inRange b.BookingDate && not (fetchedKeys.Contains b.ImportId))
+        |> List.sortBy (fun b -> b.BookingDate.Date, b.ImportId)
+    let keyOf (tx: SyncTransaction) = let (TransactionId key) = tx.Transaction.Id in key
+    let candidates = fresh |> List.sortBy (fun tx -> tx.Transaction.BookingDate.Date, keyOf tx)
+    let sameDayAndAmount (old: Ledger.Persistence.IngBookedEntry) (tx: SyncTransaction) =
+        tx.Transaction.BookingDate.Date = old.BookingDate.Date && tx.Transaction.Amount = old.Amount
+    let holds =
+        vanished
+        |> List.filter (fun old -> not old.MergedInYnab)
+        |> List.fold
+            (fun (holds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>) old ->
+                match candidates |> List.tryFind (fun tx -> sameDayAndAmount old tx && not (holds.ContainsKey tx.Transaction.Id)) with
+                | Some tx ->
+                    holds.Add(
+                        tx.Transaction.Id,
+                        { Reason = changedAtIngReason old
+                          MatchYnabTransactionId = old.YnabTransactionId |> Option.defaultValue ""
+                          MatchEntryId = Some old.EntryId
+                          Match = { Date = old.BookingDate; Amount = old.Amount; Payee = old.Payee; CategoryName = None } })
+                | None -> holds)
+            Map.empty
+    { Holds = holds; VanishedKeys = vanished.Length }
 
 /// Name der Kontoart für Logzeilen, ohne IBAN.
 let private kindName (kind: IngAccountKind) =
@@ -67,6 +135,9 @@ type IngImportPorts = {
     Settings: IngSettingsPorts
     /// Das Ziel eines Importkontos: seine YNAB-Buchungen und, danach gefragt, Kassenbuch-Konto, YNAB-Konto und Push.
     TargetOf: IngImportAccount -> ImportTarget
+    /// Die ING-Buchungen eines Kassenbuch-Kontos im Prüfbereich, wie importiert (live
+    /// `Ledger.Persistence.loadIngBookedEntries`). Je Konto und Lauf ein Aufruf.
+    BookedOf: LedgerAccountId -> DateRange -> Async<Ledger.Persistence.IngBookedEntry list>
 }
 
 /// Warum ein Konto im Lauf scheiterte. Die Meldung für die Seite bildet `ingAccountFailureText`.
@@ -197,8 +268,16 @@ let private bookAccount
             Now = ports.Import.Clock ()
             Today = today
         }
+        let fetchedKeys = transactions |> List.map (fun tx -> let (TransactionId key) = tx.Id in key) |> Set.ofList
+        let checkDays = checkDaysOf today account
+        let checkLedger ledgerAccountId fresh = async {
+            let! booked = ports.BookedOf ledgerAccountId checkDays
+            let check = changedAtIng checkDays booked fetchedKeys fresh
+            // Nur die Zahlen: Schlüssel, Payee und Betrag gehören nicht ins Log.
+            log $"ING-Abruf {name}: {check.VanishedKeys} verschwundene Schlüssel, {check.Holds.Count} wartet als „Bei der ING geändert?“"
+            return check }
         try
-            match! bookFetched ports.Import ingScheme (ports.TargetOf account) request (fun () -> true) transactions with
+            match! bookFetched ports.Import ingScheme (ports.TargetOf account) checkLedger request (fun () -> true) transactions with
             | Some (Ok counts) -> return IngAccountBooked counts
             | Some (Error failure) ->
                 // Der Grund nur ins Server-Log, die Meldung trägt beim Kassenbuch-Schreiben nur die Anzahl.

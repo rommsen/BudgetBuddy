@@ -873,6 +873,7 @@ let internal liveIngImportPorts () : Server.Ing.IngImport.IngImportPorts = {
     Import = liveImportPortsWithoutIng
     Settings = Server.Ing.IngSettings.livePorts ()
     TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting
+    BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To
 }
 
 /// Der Abruflauf über beide Banken (ADR 0103): „Abrufen“, TAN, Trennen und der automatische Abruf. Die ING läuft vor

@@ -247,7 +247,8 @@ type private Lauf(ingAccounts: IngImportAccount list) =
         let ingPorts : IngImportPorts =
             { Import = withoutIng
               Settings = settingsPorts
-              TargetOf = fun account -> (targetOf account.YnabAccountId).Target account.YnabAccountId }
+              TargetOf = fun account -> (targetOf account.YnabAccountId).Target account.YnabAccountId
+              BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To }
         { withoutIng with Ing = ingFetchPortWith (fun () -> ingPorts) }
 
 let private wrongPasswordText =
@@ -837,7 +838,7 @@ let persistenceTests =
 
         testCase "Jedes Ergebnis einer Bank übersteht Speichern und Lesen, ein Update ersetzt die Banken" <| fun () ->
             global.Persistence.initializeDatabase ()
-            let counts = { emptyFetchCounts with NewEntries = 3; ByRule = 1; ByOrderId = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 2; Held = 1; NotInYnab = 1; FutureDated = 1 }
+            let counts = { emptyFetchCounts with NewEntries = 3; ByRule = 1; ByOrderId = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 2; Held = 1; NotInYnab = 1; FutureDated = 1; VanishedKeys = 2 }
             let started =
                 sessionWith FetchingTransactions [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked wrongPasswordText) } ]
             global.Persistence.SyncSessions.createSession started |> run
@@ -887,7 +888,7 @@ let persistenceTests =
             let row outcome message : global.Persistence.SyncSessions.SyncSessionBankRow =
                 { session_id = "s"; bank = "Ing"; outcome = outcome; message = message; new_count = 0L; by_rule_count = 0L
                   by_order_id_count = 0L; without_category_count = 0L; safe_duplicate_count = 0L; held_count = 0L
-                  not_in_ynab_count = 0L; future_dated_count = 0L }
+                  not_in_ynab_count = 0L; future_dated_count = 0L; vanished_key_count = 0L }
             Expect.equal
                 (global.Persistence.SyncSessions.bankFromRow (row "SkippedLoginBlocked" (Some "gesperrt")))
                 { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked "gesperrt") }
@@ -932,4 +933,32 @@ let persistenceTests =
             Expect.equal (cmd.ExecuteScalar() :?> int64) 0L "alte Sitzung ohne Zeilen je Bank"
             cmd.CommandText <- "SELECT COUNT(*) FROM sync_session_banks"
             Expect.equal (cmd.ExecuteScalar() :?> int64) 0L "die Tabelle ist da und leer"
+
+        // banking-import-qyasr: `vanished_key_count` kommt auf einer bestehenden `sync_session_banks` dazu.
+        testCase "Auf einer bestehenden sync_session_banks entsteht vanished_key_count, alte Zeilen lesen sich mit 0" <| fun () ->
+            let connectionString = $"Data Source=banks-{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection(connectionString)
+            conn.Open()
+            let exec (sql: string) =
+                use cmd = conn.CreateCommand()
+                cmd.CommandText <- sql
+                cmd.ExecuteNonQuery() |> ignore
+            // Der Stand von banking-import-t7adz: `sync_session_banks` ohne `vanished_key_count`.
+            exec """CREATE TABLE sync_session_banks (
+                        session_id TEXT NOT NULL, bank TEXT NOT NULL, outcome TEXT NOT NULL, message TEXT,
+                        new_count INTEGER NOT NULL DEFAULT 0, by_rule_count INTEGER NOT NULL DEFAULT 0,
+                        by_order_id_count INTEGER NOT NULL DEFAULT 0, without_category_count INTEGER NOT NULL DEFAULT 0,
+                        safe_duplicate_count INTEGER NOT NULL DEFAULT 0, held_count INTEGER NOT NULL DEFAULT 0,
+                        not_in_ynab_count INTEGER NOT NULL DEFAULT 0, future_dated_count INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (session_id, bank))"""
+            exec "INSERT INTO sync_session_banks (session_id, bank, outcome, new_count) VALUES ('alt', 'Ing', 'Ran', 3)"
+            global.Persistence.initializeDatabaseOn conn
+            global.Persistence.initializeDatabaseOn conn
+            let rows =
+                Dapper.SqlMapper.Query<global.Persistence.SyncSessions.SyncSessionBankRow>(conn, "SELECT * FROM sync_session_banks")
+                |> List.ofSeq
+            Expect.equal
+                (rows |> List.map global.Persistence.SyncSessions.bankFromRow)
+                [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 3 }, None) } ]
+                "alte Zeile mit 0 verschwundenen Schlüsseln, auch beim zweiten Start"
     ]

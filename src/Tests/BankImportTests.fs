@@ -1531,7 +1531,7 @@ let sourceNeutralTests =
             let targetB = { built.Target with LoadYnabTransactions = fun _ -> async { readsB <- readsB + 1; return Some [ inB ] } }
             let ports = { built with Target = targetA }
             let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
-            let result = bookFetched ports comdirectScheme targetB request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
+            let result = bookFetched ports comdirectScheme targetB noLedgerCheck request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
             Expect.equal result (Some (Ok { emptyFetchCounts with SafeDuplicatesSkipped = 1 })) "der Treffer aus Ziel B macht sie zum sicheren Duplikat"
             Expect.equal (readsA, readsB) (0, 1) "nur Ziel B gelesen"
 
