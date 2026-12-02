@@ -672,7 +672,8 @@ let private ingSavedAccountRow (model: Model) (account: IngImportAccount) =
         prop.key account.Iban
         prop.className "flex flex-col md:grid md:grid-cols-3 md:gap-x-4"
         prop.children [
-            Html.span [ prop.className $"{Tokens.ListRoles.primarySize} text-text-primary"; prop.text (ingAccountLabel account.Label account.Iban) ]
+            // So groß wie der Titel einer Zeile (`setting-label`, §7.14; Skizze: wie „Benutzername“).
+            Html.span [ prop.className "setting-label text-text-primary"; prop.text (ingAccountLabel account.Label account.Iban) ]
             Html.span [
                 prop.className $"{Tokens.FontSizes.compact} text-text-secondary md:contents"
                 prop.children [
@@ -689,7 +690,7 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
     Html.div [
         prop.className "flex flex-col gap-2.5 py-3 border-b border-border-subtle"
         prop.children [
-            Html.span [ prop.className "text-base text-text-primary"; prop.text "Konten" ]
+            Html.span [ prop.className "setting-label text-text-primary"; prop.text "Konten" ]
             if view.Accounts.IsEmpty then
                 Html.span [
                     prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
@@ -701,7 +702,9 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
         ]
     ]
 
-/// Zwei Knöpfe gleicher Breite nebeneinander (Bearbeiten, Konten wählen): links „Abbrechen“, rechts die Hauptaktion.
+/// Zwei Knöpfe nebeneinander (Bearbeiten, Konten wählen): links „Abbrechen“ ohne Füllung (`Outline`, §5), rechts die
+/// Hauptaktion. Am PC gleich breit wie in der Skizze; am Handy wächst jeder von seinem Text aus (`flex-auto`), damit
+/// „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in der halben Breite passt es nicht).
 let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
     Html.div [
         prop.className "flex gap-3"
@@ -709,15 +712,17 @@ let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (onS
             Button.view {
                 Button.defaultProps with
                     Text = "Abbrechen"
-                    Variant = Button.Secondary
-                    ClassName = Some "flex-1"
+                    Variant = Button.Outline
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
                     OnClick = fun () -> dispatch CancelEditing
             }
             Button.view {
                 Button.defaultProps with
                     Text = saveText
                     Variant = Button.Primary
-                    ClassName = Some "flex-1"
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
                     IsBusy = saving
                     IsDisabled = model.IngCall.IsSome && not saving
                     OnClick = onSave
@@ -735,10 +740,11 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
         prop.className "flex flex-col gap-4 p-4"
         prop.custom ("data-testid", "settings-ing-form")
         prop.children [
-            Input.groupWithError "Benutzername (Zugangsnummer)" userError (
+            Input.groupFor "ing-user" "Benutzername (Zugangsnummer)" userError (
                 Input.text {
                     Input.textInputDefaults with
                         Id = Some "ing-user"
+                        DescribedBy = userError |> Option.map (fun _ -> Input.fieldErrorId "ing-user")
                         Value = model.IngUserIdInput
                         OnChange = UpdateIngUserIdInput >> dispatch
                         Placeholder = (if view.HasUser then "gesetzt, leer lassen zum Behalten" else "")
@@ -747,10 +753,11 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
                         EnterKeyHint = Some "next"
                         ClassName = Some "w-full"
                 })
-            Input.groupWithError "Passwort" pinError (
+            Input.groupFor "ing-pin" "Passwort" pinError (
                 Input.text {
                     Input.textInputDefaults with
                         Id = Some "ing-pin"
+                        DescribedBy = pinError |> Option.map (fun _ -> Input.fieldErrorId "ing-pin")
                         Type = "password"
                         Value = model.IngPinInput
                         OnChange = UpdateIngPinInput >> dispatch
@@ -770,8 +777,9 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
     ]
 
 /// Ein Konto der ING in „Konten für den Import“: Häkchen „importieren“, mit Häkchen YNAB-Konto und Stichtag.
-let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (balances: (string * string) list) (draft: IngAccountDraft) (dispatch: Msg -> unit) =
+let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (balances: (string * ReactElement) list) (draft: IngAccountDraft) (dispatch: Msg -> unit) =
     let faults = ingFaultsAt (IngAccountChoice draft.Iban) model
+    let label = ingAccountLabel draft.ProductName draft.Iban
     Html.div [
         prop.key draft.Iban
         prop.className "flex flex-col gap-3 rounded-2xl border border-border-default px-3.5 py-3"
@@ -784,7 +792,7 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                     Html.span [
                         prop.className "flex flex-col"
                         prop.children [
-                            Html.span [ prop.className "text-base text-text-primary"; prop.text (ingAccountLabel draft.ProductName draft.Iban) ]
+                            Html.span [ prop.className "text-base text-text-primary"; prop.text label ]
                             Html.span [ prop.className $"{Tokens.FontSizes.compact} text-text-secondary"; prop.text "importieren" ]
                         ]
                     ]
@@ -794,6 +802,7 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                 Input.groupSimple "YNAB-Konto" (
                     Input.searchableSelectWithTrailing
                         $"settings-ing-ynab-{draft.Iban}"
+                        $"YNAB-Konto für {label}"
                         draft.YnabAccountId
                         (fun value -> dispatch (SetIngAccountYnab (draft.Iban, value)))
                         (match model.IngYnabAccounts with
@@ -829,15 +838,33 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
         | _ -> []
     let idText (YnabAccountId id) = string id
     let ynabOptions = openAccounts |> List.map (fun a -> idText a.Id, a.Name)
+    // Saldo rechts im Feld: Mono, negativ Rot, sonst gedämpft (§2, `Money.balanceInline`).
     let balances =
         openAccounts
-        |> List.map (fun a -> idText a.Id, Money.formatAmountText false true a.Balance.Amount a.Balance.Currency)
+        |> List.map (fun a -> idText a.Id, Money.balanceInline "settings-ing-ynab-balance" true "" a.Balance.Amount a.Balance.Currency)
     Html.div [
         prop.className "flex flex-col gap-3 p-4"
         prop.custom ("data-testid", "settings-ing-pick")
         prop.children [
             Feedback.savedLine (Some (ingVerifiedText drafts.Length))
             Html.span [ prop.className "text-base text-text-primary"; prop.text "Konten für den Import" ]
+            // Nach einem Ladefehler nur die YNAB-Konten neu laden; ein neuer Verbindungstest wäre ein Anmeldeversuch.
+            match model.IngYnabAccounts with
+            | Failure _ ->
+                Html.div [
+                    prop.className "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                    prop.children [
+                        ErrorDisplay.inline' "Die YNAB-Konten konnten nicht geladen werden."
+                        Button.view {
+                            Button.defaultProps with
+                                Text = "Erneut laden"
+                                Variant = Button.Secondary
+                                Size = Button.Small
+                                OnClick = fun () -> dispatch ReloadIngYnabAccounts
+                        }
+                    ]
+                ]
+            | _ -> ()
             for draft in drafts do
                 ingDraftBlock model ynabOptions balances draft dispatch
             Html.p [

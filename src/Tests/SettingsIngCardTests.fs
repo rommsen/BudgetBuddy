@@ -277,6 +277,21 @@ let ingCardTests =
             Expect.equal (ingTargetName Loading (YnabAccountId ynabA)) "…" "lädt"
         }
 
+        // Review zu banking-import-n4z2a: nach einem Ladefehler gab es keinen Weg zurück außer einem neuen Verbindungstest
+        // (ein Anmeldeversuch bei der ING).
+        test "„Erneut laden“ nach einem Ladefehler lädt nur die YNAB-Konten, die Kontenliste bleibt offen" {
+            let failed = loadedWith ingView |> runAll [ TestIngConnection; IngConnectionTested (today, Ok bankAccounts); IngYnabAccountsLoaded (Error "weg") ]
+            Expect.equal failed.IngYnabAccounts (Failure "weg") "Ladefehler"
+            let reloading, cmd, _ = run ReloadIngYnabAccounts failed
+            Expect.equal reloading.IngYnabAccounts Loading "lädt"
+            Expect.isNonEmpty cmd "ein Aufruf"
+            Expect.isNone reloading.IngCall "kein Verbindungstest"
+            Expect.equal reloading.IngPick failed.IngPick "die Wahl bleibt"
+            let loaded = reloading |> runAll [ IngYnabAccountsLoaded (Ok []) ]
+            let _, none, _ = run ReloadIngYnabAccounts loaded
+            Expect.isEmpty none "geladen: kein zweiter Aufruf"
+        }
+
         test "Gespeicherte Importkonten laden beim Öffnen die YNAB-Konten, ohne Konten nicht" {
             let model, _ = SettingsState.init ()
             let account : IngImportAccount =

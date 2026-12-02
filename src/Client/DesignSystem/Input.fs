@@ -597,13 +597,19 @@ type InputGroupProps = {
     Children: ReactElement
 }
 
-/// Input group with label, input, and optional error
-let group (props: InputGroupProps) =
+/// Die Id des Fehlertexts unter einem Feld mit dieser Id (`groupFor`), für `DescribedBy` am Feld.
+let fieldErrorId (fieldId: string) : string = $"{fieldId}-error"
+
+/// Feldgruppe; mit `fieldId` zeigt das Label per `htmlFor` auf das Feld und der Fehlertext trägt `fieldErrorId`.
+let private groupWith (fieldId: string option) (props: InputGroupProps) =
     Html.div [
         prop.className "space-y-1.5"
         prop.children [
             // Label
             Html.label [
+                match fieldId with
+                | Some id -> prop.htmlFor id
+                | None -> ()
                 prop.className "block text-sm font-medium text-text-secondary"
                 prop.children [
                     Html.text props.Label
@@ -622,6 +628,9 @@ let group (props: InputGroupProps) =
             match props.HelpText, props.Error with
             | _, Some err ->
                 Html.p [
+                    match fieldId with
+                    | Some id -> prop.id (fieldErrorId id)
+                    | None -> ()
                     prop.className "text-xs text-error"
                     prop.text err
                 ]
@@ -633,6 +642,20 @@ let group (props: InputGroupProps) =
             | None, None -> ()
         ]
     ]
+
+/// Input group with label, input, and optional error
+let group (props: InputGroupProps) = groupWith None props
+
+/// Feldgruppe mit Fehler für das Feld mit der Id `fieldId`: das Label nennt das Feld (`htmlFor`), der Fehlertext hat die
+/// Id `fieldErrorId fieldId`, die das Feld als `DescribedBy` trägt (Karte ING, Review zu banking-import-n4z2a).
+let groupFor (fieldId: string) (label: string) (error: string option) (children: ReactElement) =
+    groupWith (Some fieldId) {
+        Label = label
+        Required = false
+        Error = error
+        HelpText = None
+        Children = children
+    }
 
 /// Simple input group
 let groupSimple label children =
@@ -949,11 +972,16 @@ type SearchableSelectProps = {
     Placeholder: string
     Size: InputSize
     Disabled: bool
-    /// Text rechts neben einer Option und dem gewählten Wert, je Wert (`value`, Text), etwa der Saldo eines Kontos
-    /// (§7.5: eine Kontowahl zeigt den Saldo). Mono, Ziffern gleich breit, gedämpft. Leer: nichts rechts.
-    Trailing: (string * string) list
+    /// Element rechts neben einer Option und dem gewählten Wert, je Wert, etwa der Saldo eines Kontos über
+    /// `Money.balanceInline` (§7.5: eine Kontowahl zeigt den Saldo; §2: negativ Rot). Leer: nichts rechts.
+    Trailing: (string * ReactElement) list
     /// `data-testid` des Knopfs, `None` ohne Attribut.
     TestId: string option
+    /// Name des Knopfs für den Screenreader (`aria-label`), wenn das sichtbare Label nicht reicht.
+    AriaLabel: string option
+    /// Optionen „Gruppe: Name“ nach Gruppen gliedern (`groupOptions`). `false` für Namen, in denen „: “ zum Namen
+    /// gehört, etwa YNAB-Konten.
+    Grouped: bool
 }
 
 let searchableSelectDefaults = {
@@ -965,10 +993,13 @@ let searchableSelectDefaults = {
     Disabled = false
     Trailing = []
     TestId = None
+    AriaLabel = None
+    Grouped = true
 }
 
-/// Klassen des Texts rechts im searchableSelect (`Trailing`): Mono, Ziffern gleich breit, gedämpft, nie umbrochen.
-let searchableTrailingClass = "font-mono tabular-nums text-text-muted whitespace-nowrap flex-none"
+/// Klassen um das Element rechts im searchableSelect (`Trailing`): nie umbrochen, schrumpft nicht. Schrift und Farbe
+/// bringt das Element mit (`Money.balanceInline`: Mono, negativ Rot, sonst gedämpft).
+let searchableTrailingClass = "whitespace-nowrap flex-none"
 
 
 /// Searchable select dropdown with filter functionality and keyboard navigation
@@ -1002,6 +1033,13 @@ let groupOptions (options: (string * string) list) : (string * (string * string)
     |> List.groupBy fst
     |> List.map (fun (group, items) -> group, items |> List.map snd)
 
+/// Die Gruppen der Liste im searchableSelect: gegliedert nach „Gruppe: Name“ oder, ohne Gliederung, eine Gruppe ohne
+/// Kopf mit den ganzen Namen.
+let searchableGroups (grouped: bool) (options: (string * string) list) : (string * (string * string) list) list =
+    if grouped then groupOptions options
+    elif options.IsEmpty then []
+    else [ "", options ]
+
 /// Zeilenklassen einer Option im searchableSelect: 15px am Handy, 14px am PC (wie die
 /// Picker-Zeile), nur eine Farbklasse je Zustand.
 let searchableOptionClass (isHighlighted: bool) (isSelected: bool) : string =
@@ -1031,7 +1069,7 @@ let SearchableSelect (props: SearchableSelectProps) =
 
     // Filter (Gruppe oder Name), dann nach Gruppen gliedern. Die Tastaturnavigation
     // läuft über die gegliederte Reihenfolge, damit Index und Anzeige übereinstimmen.
-    let groupedOptions = groupOptions (filterOptionsBySearch searchText props.Options)
+    let groupedOptions = searchableGroups props.Grouped (filterOptionsBySearch searchText props.Options)
     let filteredOptions = groupedOptions |> List.collect snd
 
     // Total items: 1 (placeholder/clear) + filtered options
@@ -1179,6 +1217,9 @@ let SearchableSelect (props: SearchableSelectProps) =
                 match props.TestId with
                 | Some id -> prop.custom ("data-testid", id)
                 | None -> ()
+                match props.AriaLabel with
+                | Some label -> prop.ariaLabel label
+                | None -> ()
                 prop.className $"{baseInputClass} {sizeClass} {disabledClass} text-left flex items-center justify-between gap-2 cursor-pointer"
                 prop.disabled props.Disabled
                 prop.onClick (fun e ->
@@ -1201,7 +1242,7 @@ let SearchableSelect (props: SearchableSelectProps) =
                         prop.text (if props.Value = "" then props.Placeholder else currentLabel)
                     ]
                     match (if props.Value = "" then None else trailingOf props.Value) with
-                    | Some text -> Html.span [ prop.className searchableTrailingClass; prop.text text ]
+                    | Some trailing -> Html.span [ prop.className searchableTrailingClass; prop.children [ trailing ] ]
                     | None -> ()
                     // Chevron icon
                     let rotateClass = if isOpen then "rotate-180" else ""
@@ -1292,12 +1333,12 @@ let SearchableSelect (props: SearchableSelectProps) =
                                                 prop.onMouseEnter (fun _ -> setHighlightFromMouse idx)
                                                 prop.children [
                                                     match trailingOf value with
-                                                    | Some text ->
+                                                    | Some trailing ->
                                                         Html.span [
                                                             prop.className "flex items-center justify-between gap-3"
                                                             prop.children [
                                                                 Html.span [ prop.className "truncate min-w-0"; prop.text name ]
-                                                                Html.span [ prop.className searchableTrailingClass; prop.text text ]
+                                                                Html.span [ prop.className searchableTrailingClass; prop.children [ trailing ] ]
                                                             ]
                                                         ]
                                                     | None ->
@@ -1314,9 +1355,18 @@ let SearchableSelect (props: SearchableSelectProps) =
         ]
     ]
 
-/// Kontowahl als searchableSelect (§7.5): rechts neben Wert und Option steht der Saldo (`trailing`, je Wert der fertige
-/// Text). Erster Nutzer: YNAB-Konto eines Importkontos der Karte ING (banking-import-n4z2a).
-let searchableSelectWithTrailing (testId: string) value onChange placeholder (options: (string * string) list) (trailing: (string * string) list) =
+/// Kontowahl als searchableSelect (§7.5): rechts neben Wert und Option steht der Saldo (`trailing`, je Wert ein
+/// `Money.balanceInline`, negativ Rot). Kontonamen bleiben ganz, auch mit „: “ (keine Gruppen). `ariaLabel` nennt das
+/// Konto, für das gewählt wird. Erster Nutzer: YNAB-Konto eines Importkontos der Karte ING (banking-import-n4z2a).
+let searchableSelectWithTrailing
+    (testId: string)
+    (ariaLabel: string)
+    value
+    onChange
+    placeholder
+    (options: (string * string) list)
+    (trailing: (string * ReactElement) list)
+    =
     SearchableSelect {
         searchableSelectDefaults with
             Value = value
@@ -1325,6 +1375,8 @@ let searchableSelectWithTrailing (testId: string) value onChange placeholder (op
             Options = options
             Trailing = trailing
             TestId = Some testId
+            AriaLabel = Some ariaLabel
+            Grouped = false
     }
 
 /// Simple searchable select with placeholder

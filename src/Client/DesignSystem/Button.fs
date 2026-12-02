@@ -34,6 +34,10 @@ type ButtonSize =
     /// darf ein langer Text auf zwei Zeilen umbrechen (bei 320 px passt er nicht in die halbe Breite). Die Höhe setzt
     /// der Aufrufer (52 px, der Hauptknopf 54 px).
     | Choice
+    /// Wie Medium mit dem Innenabstand von Choice (`px-3`): „Abbrechen“ und die Hauptaktion im Fuß eines Formulars in
+    /// einer Karte, wenn der Text der Hauptaktion lang ist („Zugangsdaten speichern“ der Karte ING): bei 412 px bleibt
+    /// er auf einer Zeile (Review zu banking-import-n4z2a).
+    | Pair
 
 // ============================================
 // Button Props
@@ -98,6 +102,7 @@ let private sizeToClass = function
     | Medium -> "text-sm px-[18px] py-2.5 min-h-[48px] md:min-h-0"
     | Large -> "text-base px-6 py-3 min-h-[52px] md:min-h-0"
     | Choice -> "text-base md:text-sm px-3 py-3 whitespace-normal leading-tight text-center sm:whitespace-nowrap"
+    | Pair -> "text-sm px-3 py-2.5 min-h-[48px] md:min-h-0"
 
 /// Icon-only-Knöpfe (Small ohne Text) sind mobil auch 48 px breit, ab `md` ohne Mindestbreite.
 let iconOnlyClass (size: ButtonSize) (text: string) =
