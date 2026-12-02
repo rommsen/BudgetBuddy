@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 09:06 -- Task verified and completed: ledger-jebte - "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id"
+
+**Type:** Work / Task completion
+**Task:** ledger-jebte - "Kassenbuch-Ereignis `EntryImportedFromIng` mit Actor `IngImport`, Herkunft „ING-Import“ und `ING:`-Schlüssel überall als BB-eigene import_id"
+**Summary:** Kassenbuch-Seite für den ING-Import: EntryImportedFromIng, Actor IngImport, ING:-Schlüssel BB-eigen, geschrieben erst mit banking-import-pf5n2
+**Duration:** 55m
+**Verification:** PASS (iteration 2)
+**Files changed:** 12
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
+## 2026-12-02 09:00 -- Verification failed: ledger-jebte - Kassenbuch-Ereignis EntryImportedFromIng
+
+**Type:** Work / Verification failure
+**Task:** ledger-jebte - Kassenbuch-Ereignis EntryImportedFromIng
+**Iteration:** 1 of 3
+**Reasons:** README-Delta stellt ING-Import als heutigen Weg dar, obwohl erst banking-import-pf5n2 das Ereignis erzeugt; Herkunft-Bullet streicht ING-Import hinter dem YNAB-Spiegel; falsche Task-Id r28hx im OUTCOME
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-02 08:53 -- Task verified and completed: banking-import-pg8ba - "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten"
 
 **Type:** Work / Task completion

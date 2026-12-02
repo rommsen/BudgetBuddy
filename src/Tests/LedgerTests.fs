@@ -574,6 +574,17 @@ let ledgerDomainTests =
             let creationBodies () = [
                 EntryObservedInYnab (observedPayload "ynab-dup" None)
                 EntryImportedFromComdirect (importedFromComdirectPayload "import-dup" "comdirect-dup")
+                // ledger-jebte: das vierte Entstehungs-Ereignis, gepaart mit jedem anderen und mit sich selbst.
+                EntryImportedFromIng {
+                    AccountId = testAccountId
+                    ImportId = "ING:0123456789abcdef0123456789ab"
+                    Date = DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc)
+                    Amount = eur -17.40m
+                    Payee = Some "dm"
+                    Memo = None
+                    Cleared = Uncleared
+                    Approved = false
+                }
                 CashExpenseAdded cashExpenseAddedPayload
             ]
 
@@ -841,7 +852,7 @@ let ledgerDomainTests =
         testCase "Actor ueberlebt die Persistenzform" <| fun () ->
             let ruleId = RuleId (Guid.NewGuid())
             let actors =
-                [ YnabMirror; ComdirectImport; Rule ruleId; UserInBb; QuickAdd; OrderIdMatch "order-42" ]
+                [ YnabMirror; ComdirectImport; IngImport; Rule ruleId; UserInBb; QuickAdd; Bob; OrderIdMatch "order-42" ]
             for actor in actors do
                 let kind, rule = actorToColumns actor
                 match actorFromColumns kind rule with

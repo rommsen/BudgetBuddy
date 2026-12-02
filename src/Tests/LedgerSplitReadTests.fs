@@ -134,6 +134,12 @@ let splitLocksRuleTests =
             let split = entryFrom { observedPayload (freshYnabId ()) None with Splits = twoLines }
             Expect.isNone (splitLocksOf false None split) "ohne import_id"
             Expect.isNone (splitLocksOf false (Some "BB:abc:r1") split) "mit BB-import_id und Ersatz-Suffix"
+
+        // ledger-jebte: den `ING:`-Schlüssel vergibt BB selbst (ADR 0102 Punkt 4), er gilt wie `BB:`.
+        testCase "eine Split-Buchung mit ING-Schlüssel ist änderbar wie eine mit BB-import_id" <| fun () ->
+            let split = entryFrom { observedPayload (freshYnabId ()) None with Splits = twoLines }
+            Expect.isNone (splitLocksOf false (Some "ING:0123456789abcdef0123456789ab") split) "ING-Schlüssel"
+            Expect.isNone (splitLocksOf false (Some "ING:0123456789abcdef0123456789ab:r1") split) "ING-Schlüssel mit Ersatz-Suffix"
     ]
 
 [<Tests>]

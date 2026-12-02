@@ -848,6 +848,8 @@ type LedgerOrigin =
     | MirroredFromYnab
     /// Aus dem Comdirect-Import.
     | ImportedFromComdirect
+    /// Aus dem ING-Import (FinTS, ADR 0102).
+    | ImportedFromIng
     /// Eine Kategorisierungs-Regel hat entschieden.
     | DecidedByRule
     /// Ein Mensch hat in BB entschieden.
@@ -867,6 +869,7 @@ let originLabel (origin: LedgerOrigin) : string =
     match origin with
     | MirroredFromYnab -> "YNAB-Spiegel"
     | ImportedFromComdirect -> "Comdirect-Import"
+    | ImportedFromIng -> "ING-Import"
     | DecidedByRule -> "Regel"
     | DecidedInBb -> "Roman in BB"
     | AddedViaQuickAdd -> "Quick Add"

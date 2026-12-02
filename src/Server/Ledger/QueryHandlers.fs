@@ -50,6 +50,7 @@ module ReadModel =
         match actor with
         | YnabMirror -> MirroredFromYnab
         | ComdirectImport -> ImportedFromComdirect
+        | IngImport -> ImportedFromIng
         | Rule _ -> DecidedByRule
         | UserInBb -> DecidedInBb
         | QuickAdd -> AddedViaQuickAdd
@@ -334,6 +335,10 @@ module ReadModel =
         | AskLena -> basis + ", Lena gefragt beim Import"
         | _ -> basis
 
+    /// Keine Rückfrage Lena beim ING-Import, der Satz hat darum keinen Flag-Zusatz.
+    let private describeImportedFromIng (p: EntryImportedFromIngPayload) =
+        $"ING-Import angelegt: {payeeOr p.Payee}, {formatMoney p.Amount}"
+
     let private describeCategorizedByRule (p: EntryCategorizedByRulePayload) =
         let target =
             match p.Category with
@@ -443,6 +448,7 @@ module ReadModel =
         | EntryMergedFromOtherObservedInYnab p -> describeMergedFromOther p
         | EntryDeletionObservedInYnab -> "In YNAB gelöscht"
         | EntryImportedFromComdirect p -> describeImportedFromComdirect p
+        | EntryImportedFromIng p -> describeImportedFromIng p
         | EntryCategorizedByRule p -> describeCategorizedByRule p
         | EntryRecategorized p -> describeRecategorized p
         | CashExpenseAdded p -> describeCashExpenseAdded p
@@ -495,6 +501,7 @@ module ReadModel =
         match body with
         | EntryObservedInYnab p -> Some p.Amount
         | EntryImportedFromComdirect p -> Some p.Amount
+        | EntryImportedFromIng p -> Some p.Amount
         | CashExpenseAdded p -> Some p.Amount
         | EntryAmountChangedInBb p -> Some p.NewAmount
         | EntryDetailsChangeObservedInYnab p when p.OldAmount <> p.NewAmount -> Some p.NewAmount

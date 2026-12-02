@@ -638,7 +638,7 @@ let private mergeRejectionText (rejection: MergeRejection) : string =
     | AlreadyMerged -> "die Zusammenlegung steht schon"
     | MutualOrMany ->
         "mehrere YNAB-Buchungen zeigen auf dieselbe, oder die bleibende ist selbst Ziel einer anderen Zusammenlegung"
-    | NotTransferIntoComdirectImport -> "BB legt nur einen Comdirect-Import in einen Übertrag zusammen"
+    | NotTransferIntoBankImport -> "BB legt nur einen Bankimport (Comdirect oder ING) in einen Übertrag zusammen"
     | AbsorbedNotEligible ->
         "die abgeglichene Buchung ist gelöscht, schon aufgenommen, wartet als mögliches Duplikat oder hat einen offenen Ersatz"
     | SameEntry -> "beide YNAB-Buchungen gehören zu derselben Buchung in BB"
@@ -1430,7 +1430,7 @@ let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<
 /// `recordImportPush` die Ereignisfolge baut.
 type ImportCandidate = {
     Prepared: Ynab.PreparedTransaction
-    /// Woher die Buchung kommt (`FromComdirect reference`). Bestimmt das Entstehungs-Ereignis und den Actor
+    /// Woher die Buchung kommt (`FromComdirect reference` oder `FromIng`). Bestimmt das Entstehungs-Ereignis und den Actor
     /// (`importActorOf`) von Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag; die Ereignisse der
     /// Review-Schritte behalten ihren eigenen Actor (`Rule`, `UserInBb`, `OrderIdMatch`).
     Origin: ImportOrigin
@@ -3219,7 +3219,7 @@ let splitLocksOf (isTracking: bool) (importId: string option) (entry: Entry) : S
     let foreign =
         pendingDeleted.IsNone
         && (match importId with
-            | Some id -> not (id.StartsWith $"{ImportIdPrefix}:")
+            | Some id -> not (isBbOwnImportId id)
             | None -> false)
 
     let cannotChange =
@@ -3582,7 +3582,7 @@ let private changeSplits
                                 else
                                     let foreignImportId =
                                         match currentImportId links with
-                                        | Some id when not (id.StartsWith $"{ImportIdPrefix}:") -> Some id
+                                        | Some id when not (isBbOwnImportId id) -> Some id
                                         | _ -> None
 
                                     if replaceRoute && pendingDeleted.IsNone && foreignImportId.IsSome then
