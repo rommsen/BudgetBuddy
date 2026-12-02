@@ -3286,6 +3286,10 @@ let describeSplitPushErrorOf (subject: string) (error: YnabError) : string =
 /// den Satz zum Spiegel: dort geht keine Buchung hinaus.
 let describeSplitPushError (error: YnabError) : string = rejectionText splitPushSubject error
 
+/// Der Grund, wenn die Prüfung auf ein Tracking-Konto scheitert (Split und Betrag eines Übertrags).
+let accountCheckFailedText (error: YnabError) : string =
+    $"Das Konto konnte nicht geprüft werden: {describeSplitPushError error}"
+
 let private clearedToYnab (cleared: ClearedState) : string =
     match cleared with
     | Uncleared -> "uncleared"
@@ -3627,7 +3631,7 @@ let private changeSplits
                                         match tracking with
                                         | Ok true -> return Error trackingSplitReason
                                         | Error err ->
-                                            return Error $"Das Konto konnte nicht geprüft werden: {describeSplitPushError err}"
+                                            return Error (accountCheckFailedText err)
                                         | Ok false ->
                                             // Der Betrag zuerst: `EntryRecategorized` prüft die Zeilen
                                             // gegen den Betrag der Buchung (`requireCategoryXorSplits`).
@@ -4560,10 +4564,21 @@ let private transferTrackingLock
                     match! isTrackingAccount account with
                     | Ok true -> return Some amountTrackingTransferReason
                     | Ok false -> return! check rest
-                    | Error err -> return Some $"Das Konto konnte nicht geprüft werden: {describeSplitPushError err}"
+                    | Error err -> return Some (accountCheckFailedText err)
             }
         return! check accounts
     }
+
+/// Der Sperrgrund für den Betrag samt Tracking-Sperre eines ganzen Übertrags: erst
+/// `amountNotChangeableReason`, nur ohne Grund dort fragt `transferTrackingLock` den Port.
+let private amountLockReason
+    (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
+    (entry: Entry)
+    (partner: Entry option)
+    : Async<string option> =
+    match amountNotChangeableReason entry partner, partner with
+    | None, Some p when isWholeTransfer entry -> transferTrackingLock isTrackingAccount entry p
+    | reason, _ -> async.Return reason
 
 /// Den Betrag einer unaufgeteilten Buchung ändern (ADR 0092 Punkt 3) und "Rückgängig" (derselbe
 /// Befehl mit dem alten Betrag). `newAmount` trägt das Vorzeichen (geprüft an der API-Grenze,
@@ -4591,11 +4606,8 @@ let setEntryAmount
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
                 let! partner = loadTransferPartner entry
-                let! trackingLock =
-                    match amountNotChangeableReason entry partner, partner with
-                    | None, Some p when isWholeTransfer entry -> transferTrackingLock isTrackingAccount entry p
-                    | _ -> async.Return None
-                match amountNotChangeableReason entry partner |> Option.orElse trackingLock with
+                let! lockReason = amountLockReason isTrackingAccount entry partner
+                match lockReason with
                 | Some reason -> return Error reason
                 | None when not (List.isEmpty entry.Splits) -> return Error amountSplitRouteReason
                 | None ->
