@@ -1552,7 +1552,10 @@ let runMirrorInBackgroundTests =
             global.Persistence.initializeDatabase ()
             body ())
 
-    testList "Ledger Spiegel: Hintergrund-Start (runMirrorInBackground)" [
+    // Liest den letzten Lauf-Status aus der geteilten In-Memory-DB: ohne die Gruppe schrieb ein parallel laufender
+    // Spiegel-Test dazwischen einen erfolgreichen Lauf, und der Fehlerfall las ihn (wackelndes Gate, 2026-12-03).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Ledger Spiegel: Hintergrund-Start (runMirrorInBackground)" [
 
         testCase "eine Ausnahme aus dem Lauf propagiert nicht und landet als fehlgeschlagener Lauf-Status" <| fun () ->
             let failingRun () : Async<Result<MirrorRunSummary, string>> =
