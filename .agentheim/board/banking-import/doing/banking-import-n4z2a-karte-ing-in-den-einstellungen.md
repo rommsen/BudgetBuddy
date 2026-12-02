@@ -1,7 +1,7 @@
 ---
 id: banking-import-n4z2a
 title: "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-11-22

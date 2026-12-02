@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 22:38 -- Batch started: [banking-import-n4z2a, banking-import-q7vd2, ledger-t4rk8]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-n4z2a - "Karte ING in den Einstellungen: Zugangsdaten, Verbindungstest, zwei Konten mit YNAB-Ziel und Stichtag, Sperrhinweis; „Automatisch abrufen“ gilt für beide Banken", banking-import-q7vd2 - "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen", ledger-t4rk8 - "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)"
+**Parallel:** yes (3 workers; infrastructure-rm6zb held to the next wave, cap 3; banking-import-kxjj1 follows n4z2a). Merge order: n4z2a and t4rk8 may both touch scripts/layout-states.mjs
+
+---
+
 ## 2026-12-02 22:38 -- Modeling / Promoted: infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
 
 **Type:** Modeling / Promote

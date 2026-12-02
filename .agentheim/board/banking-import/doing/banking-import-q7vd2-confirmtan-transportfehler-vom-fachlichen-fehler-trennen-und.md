@@ -1,7 +1,7 @@
 ---
 id: banking-import-q7vd2
 title: "confirmTan: Transportfehler vom fachlichen Fehler trennen und den Serverzustand bis zum Ende nachlesen"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-10-31
