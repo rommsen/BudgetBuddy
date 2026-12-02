@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 14:15 -- Task verified and completed: banking-import-qyasr - "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
+
+**Type:** Work / Task completion
+**Task:** banking-import-qyasr - "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel"
+**Summary:** Netz Bei der ING geändert: neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, VanishedKeys je Bank
+**Duration:** 52m
+**Verification:** PASS (iteration 2)
+**Files changed:** 12
+**Tests added:** 14
+**ADRs written:** none
+
+---
+
+## 2026-12-02 14:10 -- Verification failed: banking-import-qyasr - Bei der ING geändert
+
+**Type:** Work / Verification failure
+**Task:** banking-import-qyasr - Bei der ING geändert
+**Iteration:** 1 of 3
+**Reasons:** ledger-README beschreibt MatchEntryId nur über die ynab-Verknüpfung und Unsicheres Duplikat ohne den Auslöser „Bei der ING geändert?“ (Zeilen 285, 290, 344); banking-import Abruf mit Buchen ohne checkLedger-Schritt, DuplicateStatus ohne Verweis auf das Netz
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-02 13:46 -- Batch started: [banking-import-qyasr]
 
 **Type:** Work / Batch start

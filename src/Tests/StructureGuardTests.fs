@@ -1205,7 +1205,7 @@ let ingWiringGuardTests =
 /// Die Anschlüsse der ING an den Abruflauf in `Api.fs`. String-Literale stehen nach `lex` als Platzhalter da.
 let private ingFetchRunWirings =
     [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
-      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s*\}"
+      @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s*\}"
       // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests). Die
       // YNAB-Buchungen erreichen YNAB nur im laufenden Dienst: hier bleibt, dass sie dasselbe Konto lesen wie `Resolve`.
       @"\{\s*LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
@@ -1238,6 +1238,7 @@ let ingFetchRunWiringGuardTests =
                     "    Import = liveImportPortsWithoutIng"
                     "    Settings = Server.Ing.IngSettings.livePorts ()"
                     "    TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting"
+                    "    BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To"
                     "}"
                     ""
                     "let internal liveImportPorts : BankImport.ImportPorts ="
@@ -1252,7 +1253,9 @@ let ingFetchRunWiringGuardTests =
                   "liveIngImportTargetWith Persistence.Settings.getSetting", "liveIngImportTargetWith (fun _ -> async.Return None)", "ING-Ziel ohne Settings"
                   "LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "ING ohne YNAB-Abgleich"
                   "loadYnabTransactionsOfAccount accountIdOpt", "loadYnabTransactionsOfAccount (Some comdirectAccount)", "ING gleicht mit einem anderen Konto ab"
-                  "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank" ] do
+                  "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank"
+                  "BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To", "BookedOf = fun _ _ -> async.Return []", "ING ohne Netz „Bei der ING geändert?“"
+                  "loadIngBookedEntries account days.From days.To", "loadIngBookedEntries account days.To days.To", "Netz nur am heutigen Tag" ] do
                 Expect.isNonEmpty (findMissingIngFetchRunWirings (real.Replace(original, replacement))) label
             let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"
             Expect.equal (findMissingIngFetchRunWirings commented).Length 4 "nur im Kommentar"

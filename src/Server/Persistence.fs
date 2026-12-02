@@ -351,10 +351,19 @@ let initializeDatabaseOn (conn: SqliteConnection) =
             held_count INTEGER NOT NULL DEFAULT 0,
             not_in_ynab_count INTEGER NOT NULL DEFAULT 0,
             future_dated_count INTEGER NOT NULL DEFAULT 0,
+            vanished_key_count INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (session_id, bank)
         );
     """, conn)
     cmdBanks.ExecuteNonQuery() |> ignore
+
+    // banking-import-qyasr (ADR 0102 Punkt 4): verschwundene ING-Schlüssel je Bank und Lauf. Bestandszeilen bekommen 0.
+    try
+        use cmdVanished =
+            new SqliteCommand("ALTER TABLE sync_session_banks ADD COLUMN vanished_key_count INTEGER NOT NULL DEFAULT 0", conn)
+        cmdVanished.ExecuteNonQuery() |> ignore
+    with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
+        ()
 
 let initializeDatabase () =
     ensureDataDir()
@@ -713,6 +722,7 @@ module SyncSessions =
         held_count: int64
         not_in_ynab_count: int64
         future_dated_count: int64
+        vanished_key_count: int64
     }
 
     let private statusToString = function
@@ -775,6 +785,7 @@ module SyncSessions =
         Held = int row.held_count
         NotInYnab = int row.not_in_ynab_count
         FutureDated = int row.future_dated_count
+        VanishedKeys = int row.vanished_key_count
     }
 
     /// Eine Zeile in `sync_session_banks` als Ergebnis einer Bank. Eine unbekannte Bank, ein unbekanntes Ergebnis und eine
@@ -805,6 +816,7 @@ module SyncSessions =
             Held = int row.held_count
             NotInYnab = int row.not_in_ynab_count
             FutureDated = int row.future_dated_count
+            VanishedKeys = 0
         }
         let status = statusFromString row.status
         let banks =
@@ -814,6 +826,10 @@ module SyncSessions =
                 [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, problem) } ]
             else
                 banksOf row.id
+        // `vanished_key_count` steht nur je Bank (banking-import-qyasr); die Summe des Laufs kommt aus den Zeilen.
+        let vanished =
+            banks |> List.sumBy (fun b -> match b.Outcome with BankRan (c, _) -> c.VanishedKeys | BankSkipped _ -> 0)
+        let counts = { counts with VanishedKeys = vanished }
         {
             Id = SyncSessionId (Guid.Parse row.id)
             StartedAt = DateTime.Parse row.started_at
@@ -861,6 +877,7 @@ module SyncSessions =
             held_count = counts.Held
             not_in_ynab_count = counts.NotInYnab
             future_dated_count = counts.FutureDated
+            vanished_key_count = counts.VanishedKeys
         |}
 
     /// Schreibt die Sitzung (`sessionSql`) und ersetzt ihre Zeilen je Bank, in einer Transaktion.
@@ -879,9 +896,11 @@ module SyncSessions =
                 do! (conn.ExecuteAsync(
                         """INSERT INTO sync_session_banks
                            (session_id, bank, outcome, message, new_count, by_rule_count, by_order_id_count,
-                            without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count)
+                            without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count,
+                            vanished_key_count)
                            VALUES (@session_id, @bank, @outcome, @message, @new_count, @by_rule_count, @by_order_id_count,
-                            @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count)""",
+                            @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count,
+                            @vanished_key_count)""",
                         bankParameters sessionParameters.id bank,
                         transaction) |> Async.AwaitTask |> Async.Ignore)
             transaction.Commit()

@@ -1255,6 +1255,73 @@ let loadEntriesForAccount (accountId: LedgerAccountId) : Async<Entry list> =
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
+/// Eine ING-Buchung eines Kassenbuch-Kontos, wie sie importiert wurde (banking-import-qyasr, ADR 0102 Punkt 4):
+/// Schlüssel, Buchungstag, Betrag und Payee aus `EntryImportedFromIng`, nicht aus dem heutigen Stand (Roman oder YNAB
+/// können sie geändert haben). Dazu die aktuelle YNAB-Id (`ynab`-Verknüpfung, die nicht abgelöst ist) und ob die
+/// Buchung in YNAB mit einer anderen zusammengelegt wurde. Gelöschte, verworfene und wartende Buchungen gehören dazu.
+type IngBookedEntry = {
+    EntryId: EntryId
+    ImportId: string
+    BookingDate: DateTime
+    Amount: Money
+    Payee: string option
+    YnabTransactionId: string option
+    MergedInYnab: bool
+}
+
+[<CLIMutable>]
+type private IngBookedRow = {
+    entry_id: string
+    schema_version: int64
+    payload: string
+    merged_into_entry_id: string option
+    ynab_transaction_id: string option
+}
+
+/// Die ING-Buchungen eines Kassenbuch-Kontos mit importiertem Buchungstag von `fromDay` bis `toDay` (beide
+/// eingeschlossen), in einer Abfrage. Der Tag steht nur im Payload und SQLite-JSON-Funktionen sind tabu (ADR 0013
+/// Punkt 8): die Abfrage liest alle ING-Importe des Kontos, das Fenster fällt in F#.
+let loadIngBookedEntries (accountId: LedgerAccountId) (fromDay: DateTime) (toDay: DateTime) : Async<IngBookedEntry list> =
+    async {
+        let (LedgerAccountId id) = accountId
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<IngBookedRow>(
+                """SELECT le.id AS entry_id, ev.schema_version, ev.payload, le.merged_into_entry_id,
+                          (SELECT y.value FROM ledger_entry_links y
+                           WHERE y.entry_id = le.id AND y.system = @ynab
+                             AND NOT EXISTS (SELECT 1 FROM ledger_entry_links s WHERE s.system = @superseded AND s.value = y.value)
+                           ORDER BY y.value LIMIT 1) AS ynab_transaction_id
+                   FROM ledger_entries le
+                   JOIN events ev
+                     ON ev.context = @context AND ev.event_type = 'EntryImportedFromIng'
+                    AND ev.stream_id = @streamPrefix || le.id
+                   WHERE le.account_id = @account""",
+                {| account = id.ToString()
+                   context = ledgerContext
+                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
+                   ynab = linkSystemToString YnabSystem
+                   superseded = linkSystemToString YnabSupersededSystem |}
+            )
+            |> Async.AwaitTask
+        return
+            rows
+            |> Seq.choose (fun row ->
+                match decodePayload "EntryImportedFromIng" (int row.schema_version) row.payload with
+                | Ok (EntryImportedFromIng p) when p.Date.Date >= fromDay.Date && p.Date.Date <= toDay.Date ->
+                    Some
+                        { EntryId = EntryId (Guid.Parse row.entry_id)
+                          ImportId = p.ImportId
+                          BookingDate = p.Date
+                          Amount = p.Amount
+                          Payee = p.Payee
+                          YnabTransactionId = row.ynab_transaction_id
+                          MergedInYnab = row.merged_into_entry_id.IsSome }
+                | Ok _ -> None
+                | Error error -> failwith $"EntryImportedFromIng nicht lesbar: {error}")
+            |> Seq.toList
+    }
+
 // ============================================
 // Seitenweise Liste und Kontostaende (ledger-b1xwe)
 // ============================================
