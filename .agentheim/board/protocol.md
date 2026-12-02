@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 12:03 -- Review-Lauf: infrastructure-kdrft
+
+**Type:** Review / Review-Lauf
+**Bereich:** infrastructure-kdrft (a3ad5741)
+**Agents:** review-tests (Compose und Skripte ohne Agent laut Skill)
+**Funde:** behoben 6, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 0
+**Commits:** 63d492bb
+**Behoben:** Netzwächter ließ fünf Verstöße durch (Port und environment ohne Einrückung, env_file, Produktnummer unter anderem Namen, fints als Alias auf das Standardnetz), Leser schlägt jetzt im Zweifel Alarm; Deploy-Test prüft Warten auf healthy und Kopie der compose.yaml vor compose up im Stack-Verzeichnis; Test mit zwei Regeln geteilt, toter Zweig expose_ports, copied im Abbruchfall der App; README Netz fints nachgezogen
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5898, node 384); Gate auf dem kombinierten Stand folgt
+
+---
+
+## 2026-12-02 11:59 -- Verification failed: banking-import-pf5n2 - ING-Abruf mit Buchen je Konto
+
+**Type:** Work / Verification failure
+**Task:** banking-import-pf5n2 - ING-Abruf mit Buchen je Konto
+**Iteration:** 1 of 3
+**Reasons:** zwei README-Sätze sagen, „Abrufen“ hebe eine Sperre auf, obwohl der Abruf erst mit banking-import-t7adz angeschlossen wird; „fester Satz“ bei IngAccountFailed ungenau
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-02 11:45 -- Task verified and completed: infrastructure-kdrft - "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
 
 **Type:** Work / Task completion
