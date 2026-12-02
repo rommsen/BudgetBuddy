@@ -1,0 +1,26 @@
+{
+  "dialog": [
+    {
+      "code": "0010",
+      "text": "Nachricht entgegengenommen."
+    },
+    {
+      "code": "0020",
+      "text": "Dialoginitialisierung erfolgreich."
+    },
+    {
+      "code": "0100",
+      "text": "Dialog beendet."
+    }
+  ],
+  "order": [
+    {
+      "code": "0020",
+      "text": "Auftrag ausgeführt."
+    }
+  ],
+  "accountFound": true,
+  "documents": [
+    "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPERvY3VtZW50IHhtbG5zPSJ1cm46aXNvOnN0ZDppc286MjAwMjI6dGVjaDp4c2Q6Y2FtdC4wNTIuMDAxLjAyIj4KICA8QmtUb0NzdG1yQWNjdFJwdD4KICAgIDxHcnBIZHI+PE1zZ0lkPkJFSVNQSUVMLTAwMDE8L01zZ0lkPjxDcmVEdFRtPjIwMjYtMTEtMzBUMDg6MDA6MDA8L0NyZUR0VG0+PC9HcnBIZHI+CiAgICA8UnB0PgogICAgICA8SWQ+QkVJU1BJRUwtUlBULTAwMDE8L0lkPgogICAgICA8QWNjdD48SWQ+PElCQU4+REUwMjEyMDMwMDAwMDAwMDIwMjA1MTwvSUJBTj48L0lkPjwvQWNjdD4KICAgICAgPE50cnk+CiAgICAgICAgPEFtdCBDY3k9IkVVUiI+MTIuMzQ8L0FtdD4KICAgICAgICA8Q2R0RGJ0SW5kPkRCSVQ8L0NkdERidEluZD4KICAgICAgICA8U3RzPkJPT0s8L1N0cz4KICAgICAgICA8Qm9va2dEdD48RHQ+MjAyNi0xMS0yODwvRHQ+PC9Cb29rZ0R0PgogICAgICAgIDxWYWxEdD48RHQ+MjAyNi0xMS0yODwvRHQ+PC9WYWxEdD4KICAgICAgICA8TnRyeUR0bHM+PFR4RHRscz4KICAgICAgICAgIDxSbHRkUHRpZXM+PENkdHI+PE5tPkLDpGNrZXJlaSBCZWlzcGllbDwvTm0+PC9DZHRyPjwvUmx0ZFB0aWVzPgogICAgICAgICAgPFJtdEluZj48VXN0cmQ+QnLDtnRjaGVuLCBlcmZ1bmRlbmUgVGVzdGJ1Y2h1bmc8L1VzdHJkPjwvUm10SW5mPgogICAgICAgIDwvVHhEdGxzPjwvTnRyeUR0bHM+CiAgICAgIDwvTnRyeT4KICAgIDwvUnB0PgogIDwvQmtUb0NzdG1yQWNjdFJwdD4KPC9Eb2N1bWVudD4K"
+  ]
+}

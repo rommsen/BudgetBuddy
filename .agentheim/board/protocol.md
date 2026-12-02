@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 06:46 -- Task verified and completed: banking-import-xhvs8 - "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
+
+**Type:** Work / Task completion
+**Task:** banking-import-xhvs8 - "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank"
+**Summary:** FinTS-Sidecar mit python-fints 5.0.1, Vertrag als Beispiel-JSON, 37 Tests gegen eine Fake-Bank
+**Duration:** 23m
+**Verification:** PASS (iteration 1)
+**Files changed:** 24
+**Tests added:** 37
+**ADRs written:** none
+
+---
+
 ## 2026-12-02 06:20 -- Batch started: [budgeting-z3we7, banking-import-qtta4, banking-import-xhvs8]
 
 **Type:** Work / Batch start
