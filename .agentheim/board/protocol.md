@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 11:27 -- Batch started: [banking-import-pf5n2, infrastructure-kdrft]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-pf5n2 - "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung", infrastructure-kdrft - "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo"
+**Parallel:** yes (2 workers; der ganze Rest der Kette, qyasr und t7adz hängen an pf5n2)
+
+---
+
 ## 2026-12-02 09:44 -- Review-Lauf: banking-import-jjwms
 
 **Type:** Review / Review-Lauf
