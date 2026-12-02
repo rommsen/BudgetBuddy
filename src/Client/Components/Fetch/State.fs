@@ -35,16 +35,20 @@ let interruptedStartTimeoutMessage (reason: string) : string =
 let sessionReadFailedMessage (reason: string) : string =
     $"Der Stand des Abrufs ließ sich nicht lesen ({reason}). Es wurde nichts abgerufen. Bitte neu abrufen."
 
-/// Die Meldung nach einem Abruf, während das Sheet zu war: Aktion „Abgerufen“ (das ✓ setzt die Leiste), darunter
-/// der Titel. Ohne neue Buchung, aber mit Umsätzen in der Zukunft, sagt „Nichts Neues“ allein zu wenig; der ganze
-/// Satz des Ergebnisses ist für die zweite Zeile am Handy zu lang, deshalb die kurze Form.
-let resultMessage (counts: FetchCounts) : string * string =
+/// Die Meldung nach einem Abruf, während das Sheet zu war. Ohne Problem: Aktion „Abgerufen“ (das ✓ setzt die Leiste),
+/// darunter der Titel. Ohne neue Buchung, aber mit Umsätzen in der Zukunft, sagt „Nichts Neues“ allein zu wenig; der
+/// ganze Satz des Ergebnisses ist für die zweite Zeile am Handy zu lang, deshalb die kurze Form. Hatte eine Bank ein
+/// Problem, steht es kurz und rot oben („ING nicht abgerufen“, nie der lange Satz), darunter die Zahl, und „Ansehen“
+/// öffnet das Sheet mit dem Ergebnis (Skizze `SheetProblem`).
+let resultMessage (counts: FetchCounts) (banks: BankFetch list) : FetchResultMessage =
     let line =
         match counts.NewEntries, counts.FutureDated with
         | 0, 1 -> "Nichts Neues, 1 folgt später"
         | 0, n when n > 1 -> $"Nichts Neues, {n} folgen später"
         | _ -> resultTitle counts
-    "Abgerufen", line
+    match bankProblemSummary banks with
+    | None -> { Tone = FeedbackOk; Action = "Abgerufen"; Detail = line; ShowsResult = false }
+    | Some problem -> { Tone = FeedbackError; Action = problem; Detail = line; ShowsResult = true }
 
 /// Die Aufrufe des Sheets als Funktionswerte (Doktrin Punkt 1): unter .NET wirft der Remoting-Proxy im
 /// Typinitialisierer. `update` schließt `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon
@@ -101,7 +105,7 @@ let private settled (session: SyncSession) (model: Model) : Model * ExternalMsg 
     let model = { model with Session = Success (Some session); Phase = FetchIdle }
     match session.Status with
     | Completed when model.IsOpen -> model, FetchFinished None
-    | Completed -> model, FetchFinished (Some (resultMessage session.Counts))
+    | Completed -> model, FetchFinished (Some (resultMessage session.Counts session.Banks))
     | Failed _ -> surfaced model, FetchFinished None
     | AwaitingTan -> surfaced model, NoOp
     | _ -> model, NoOp
@@ -225,6 +229,9 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | SyncCancelled (Error err) -> model, Cmd.none, ShowFeedback (FeedbackError, "Nicht abgebrochen", Some (syncErrorText err))
 
     | ReviewRequested -> { model with IsOpen = false }, Cmd.none, OpenReview
+
+    // Das Ergebnis steht noch im Modell: das Sheet zeigt es, ohne zu lesen oder zu starten.
+    | ResultShown -> { model with IsOpen = true }, Cmd.none, NoOp
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     updateWith livePorts msg model

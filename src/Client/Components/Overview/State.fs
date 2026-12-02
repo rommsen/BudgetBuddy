@@ -31,8 +31,8 @@ let private recentCmd (request: int) : Cmd<Msg> =
         (fun page -> RecentLoaded (request, Ok page))
         (fun ex -> RecentLoaded (request, Error ex.Message))
 
-/// Was „Zu tun“ außer Monat und Zählern braucht: die Buchungen nicht in YNAB, den Stand des Imports und die
-/// Lena-Farbe (ledger-s1weh). Die Sync-Historie bringt höchstens zehn Sitzungen.
+/// Was „Zu tun“ außer Monat und Zählern braucht: die Buchungen nicht in YNAB, den Stand des Imports, die
+/// Lena-Farbe (ledger-s1weh) und die Sperre der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen.
 let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
@@ -50,6 +50,12 @@ let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
             ()
             (Ok >> LenaFlagLoaded)
             (fun ex -> LenaFlagLoaded (Error ex.Message))
+        // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
+        Cmd.OfAsync.either
+            (Retry.reading Api.settings.getSettings)
+            ()
+            (Ok >> IngSettingsLoaded)
+            (fun ex -> IngSettingsLoaded (Error ex.Message))
     ]
 
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
@@ -131,11 +137,17 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | NotInYnabLoaded (_, Ok entries) -> { model with NotInYnab = Success entries }
     | NotInYnabLoaded (_, Error message) -> { model with NotInYnab = RemoteData.lateFailure message model.NotInYnab }
     | SyncHistoryLoaded (now, Ok sessions) ->
-        { model with ImportStand = lastImportAt sessions |> Option.map (importStandText now) }
+        { model with
+            ImportStand = lastImportAt sessions |> Option.map (importStandText now)
+            ImportStands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at) }
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
     | SyncHistoryLoaded (_, Error _) -> model
     | LenaFlagLoaded (Ok settings) -> { model with LenaFlagColor = settings.SavedColor }
     | LenaFlagLoaded (Error _) -> model
+    | IngSettingsLoaded (Ok settings) ->
+        { model with IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock) }
+    // Ohne Einstellungen bleibt der letzte Stand der Sperre: kein Eintrag verschwindet wegen eines Lesefehlers.
+    | IngSettingsLoaded (Error _) -> model
     // Das erste Laden setzt den Vergleich fürs Leuchten: was schon angepinnt war, ist nicht neu.
     | PinsLoaded (_, Ok pins) ->
         { model with Pins = Success pins; PinsConfirmed = pins; PinsSeen = model.PinsSeen |> Option.orElse (Some pins) }

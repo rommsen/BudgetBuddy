@@ -52,13 +52,13 @@ let private cardClass = $"{Backgrounds.dark} border {Borders.subtle} rounded-[14
 /// Überfahren am PC und Tippen am Handy wie in den neuesten Buchungen.
 let private rowHover = "hover:bg-surface-hover active:bg-surface-hover"
 
-let private head (actions: Actions) (importStand: string option) =
+let private head (actions: Actions) (importStands: (Shared.Domain.ImportBank * string) list) =
     PageHeader.top
         None
         "Übersicht"
-        // „Comdirect · Import <Stand>“ am Handy und am PC (Prototyp `homeHead`, 12 px gedämpft); ohne bekannten Import
-        // keine Zeile.
-        (importLine importStand)
+        // „Import: ING vor 2 Std. · Comdirect vor 3 Tagen“ am Handy und am PC (Skizze ING `Uebersicht`, 12 px gedämpft);
+        // ohne bekannten Import keine Zeile.
+        (importLine importStands)
         [
             Html.div [
                 prop.className $"flex items-center {Spacing.sm} md:hidden"
@@ -740,7 +740,12 @@ let private todoRow (actions: Actions) (todo: Todo) =
                 prop.className "flex-1 min-w-0"
                 prop.children [
                     Truncate.text $"block {ListRoles.primary}" todo.Title
-                    Truncate.text $"block {todoDetailClass}" todo.Detail
+                    // Die Sperre der ING sagt in Zeile 2, was zu tun ist: sie bricht um wie in der Skizze ING `Uebersicht`,
+                    // die übrigen Einträge kürzen mit „…“.
+                    if todoDetailWraps todo.Target then
+                        Html.div [ prop.className $"{todoDetailClass} break-words"; prop.text todo.Detail ]
+                    else
+                        Truncate.text $"block {todoDetailClass}" todo.Detail
                 ]
             ]
             Icons.chevronRight Icons.XS Icons.Muted
@@ -780,7 +785,7 @@ let view (model: Model) (actions: Actions) =
             prop.custom ("data-testid", "overview-page")
             prop.className "flex flex-col gap-2.5 max-w-[640px] lg:max-w-[1240px]"
             prop.children [
-                head actions model.ImportStand
+                head actions model.ImportStands
                 // Unter 1024 px eine Spalte: Zu tun, Monat, Konten. Ab 1024 px zwei (Prototyp `.dgrid`): links Zu tun,
                 // rechts Monat und Neueste Buchungen.
                 Html.div [

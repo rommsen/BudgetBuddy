@@ -96,27 +96,72 @@ let resultTests =
                 Expect.equal (resultSentence counts) expected name
 
         // Entscheidung Roman (2026-12-02, Review zu banking-import-t7adz): lehnt die ING ab und gelingt Comdirect, endet der Lauf
-        // `Completed`, und die Ablehnung stand nirgends im Ergebnis. Bis zur Anzeige je Bank (banking-import-kxjj1).
-        testCase "ein beendeter Lauf hängt das Problem jeder gelaufenen Bank mit ihrem Namen an, übersprungene Banken nicht" <| fun () ->
+        // `Completed`, und die Ablehnung muss im Ergebnis stehen. Seit banking-import-kxjj1 als Zeile je Bank (Skizze ING).
+        testCase "ein beendeter Lauf zeigt je Bank aus Banks eine Zeile, die Ablehnung der ING rot unter ihrem Namen" <| fun () ->
             let rejected = "Die ING hat die Anmeldung abgelehnt."
             let counts = { emptyFetchCounts with NewEntries = 1; ByRule = 1 }
-            let session =
-                { booked with
-                    Counts = counts
-                    Banks =
-                        [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some rejected) }
-                          { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ] }
+            let banks =
+                [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some rejected) }
+                  { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
+            let session = { booked with Counts = counts; Banks = banks }
             let model, _ = steps (newCalls ()) (startedFrom (newCalls ()) None) [ SyncStarted (Ok (Fetched session)) ]
-            Expect.equal (sheetScreen model) (DoneScreen (counts, [ $"ING: {rejected}" ])) "die Ablehnung der ING"
+            Expect.equal (sheetScreen model) (DoneScreen (counts, banks)) "Summe und Banken"
             Expect.equal
-                (doneSentence counts [ $"ING: {rejected}" ])
-                $"1 per Regel kategorisiert. ING: {rejected}"
-                "nach dem Ergebnissatz"
-            Expect.equal (doneSentence counts []) (resultSentence counts) "ohne Problem der Ergebnissatz allein"
-            let skipped =
-                [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked rejected) }
-                  { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ]
-            Expect.isEmpty (bankProblemSentences skipped) "übersprungene Banken ohne Satz"
+                (bankLines banks)
+                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some rejected }
+                  { Name = "Comdirect"; Status = "1 neu"; Tone = BankLineRan; Note = None } ]
+                "ING rot mit dem Satz, Comdirect mit der Zahl"
+
+        testCase "Bankzeilen: ING 3 neu, Comdirect im automatischen Abruf übersprungen, nicht verbunden" <| fun () ->
+            let banks =
+                [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 3 }, None) }
+                  { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ]
+            Expect.equal
+                (bankLines banks)
+                [ { Name = "ING"; Status = "3 neu"; Tone = BankLineRan; Note = None }
+                  { Name = "Comdirect"; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht verbunden" } ]
+                "Skizze"
+
+        testCase "Bankzeilen: nicht eingerichtet grau, Sperre der ING rot wie eine Ablehnung, Teilerfolg mit Zahl und Satz" <| fun () ->
+            let blocked = "Die ING hat das Passwort abgelehnt (Code 9942)."
+            Expect.equal
+                (bankLines [ { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotSetUp } ])
+                [ { Name = "Comdirect"; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht eingerichtet" } ]
+                "nicht eingerichtet"
+            Expect.equal
+                (bankLines [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked blocked) } ])
+                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some blocked } ]
+                "Sperre: Roman muss handeln"
+            Expect.equal
+                (bankLines [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 2 }, Some "Konto 2: weg") } ])
+                [ { Name = "ING"; Status = "2 neu"; Tone = BankLineProblem; Note = Some "Konto 2: weg" } ]
+                "ein Konto gebucht, eines nicht"
+
+        testCase "Bankzeilen: nur eine Bank in Banks, keine Zeile für die andere" <| fun () ->
+            let lines = bankLines [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 3 }, None) } ]
+            Expect.equal (lines |> List.map (fun l -> l.Name)) [ "ING" ] "nur ING"
+            Expect.isEmpty (bankLines []) "ohne Banken keine Zeile"
+
+        testCase "der Untertitel nennt die eingerichteten Banken, ING zuerst, ohne eingerichtete Bank keinen" <| fun () ->
+            let comdirect : ComdirectSettingsView =
+                { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
+            let ing : IngSettingsView =
+                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true
+                  Accounts =
+                    [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
+                        YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
+            let settings =
+                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            Expect.equal (fetchSubtitle (Some settings)) (Some "ING und Comdirect") "beide"
+            Expect.equal (fetchSubtitle (Some { settings with Comdirect = None })) (Some "ING") "nur ING"
+            Expect.equal (fetchSubtitle (Some { settings with Ing = Some { ing with Accounts = [] } })) (Some "Comdirect") "ING ohne Konto"
+            Expect.equal (fetchSubtitle (Some { settings with Ing = Some { ing with SidecarConfigured = false } })) (Some "Comdirect") "ohne FinTS-Dienst"
+            Expect.equal
+                (fetchSubtitle (Some { settings with Comdirect = Some { comdirect with AccountId = None }; Ing = None }))
+                None
+                "Comdirect ohne Konto-Id, keine ING"
+            Expect.equal (fetchSubtitle None) None "Einstellungen nicht geladen"
 
         testCase "der Erklärsatz unter der TAN nennt die Tage des Abrufs" <| fun () ->
             Expect.equal
@@ -153,7 +198,7 @@ let stateTests =
         testCase "Start mit Ergebnis zeigt die Zahlen und lässt den Root nachladen" <| fun () ->
             let calls = newCalls ()
             let model, ext = steps calls (startedFrom calls None) [ SyncStarted (Ok (Fetched booked)) ]
-            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis"
             Expect.equal ext (FetchFinished None) "Zu tun und Zähler laden neu, ohne Toast bei offenem Sheet"
 
         testCase "ein Fehler zeigt die Meldung des Servers" <| fun () ->
@@ -168,7 +213,7 @@ let stateTests =
             let lost, _ = steps calls (startedFrom calls (Some before)) [ SyncStartInterrupted "Http error (0)" ]
             Expect.equal calls.Reads 2 "nachgelesen"
             let model, ext = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some booked)) ]
-            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis gelesen"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis gelesen"
             Expect.equal ext (FetchFinished None) "nachladen"
 
         testCase "verlorene Antwort: die alte Sitzung ist kein Ergebnis, das Sheet meldet den Abbruch" <| fun () ->
@@ -213,7 +258,7 @@ let stateTests =
             Expect.equal calls.Confirms 1 "eine Bestätigung, auch bei zwei Tipps"
             Expect.equal (sheetScreen confirming) RunningScreen "Rufe ab…"
             let model, ext = steps calls confirming [ TanConfirmed (Ok booked) ]
-            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis"
             Expect.equal ext (FetchFinished None) "nachladen"
 
         testCase "verlorene Antwort der TAN-Bestätigung: wartet die Sitzung noch, zeigt das Sheet die TAN wieder" <| fun () ->
@@ -223,7 +268,7 @@ let stateTests =
             let model, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some waitingTan)) ]
             Expect.equal (sheetScreen model) TanScreen "TAN wieder"
             let finished, _ = steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some booked)) ]
-            Expect.equal (sheetScreen finished) (DoneScreen (booked.Counts, [])) "oder das Ergebnis"
+            Expect.equal (sheetScreen finished) (DoneScreen (booked.Counts, booked.Banks)) "oder das Ergebnis"
 
         // banking-import-q7vd2: der Server setzt `FetchingTransactions` vor dem Abschluss der Anmeldung. Liest das
         // Sheet nach verlorener TAN-Antwort einen laufenden Zustand, liest es bis zum Ende des Laufs weiter.
@@ -249,7 +294,7 @@ let stateTests =
                     let read, _ = steps calls importing [ InterruptedStartReadDue recovery.ReadsLeft ]
                     steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok (Some booked)) ]
                 | other -> failtestf "Nachlesen erwartet: %A" other
-            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, [])) "Ergebnis mit den Zahlen"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis mit den Zahlen"
             Expect.equal ext (FetchFinished None) "nachladen"
             Expect.equal calls.Confirms 1 "eine Bestätigung"
             Expect.equal calls.Starts 1 "kein neuer Start"
@@ -370,17 +415,20 @@ let closedSheetTests =
             let calls = newCalls ()
             let model, ext = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched booked)) ]
             Expect.isFalse model.IsOpen "bleibt zu"
-            Expect.equal ext (FetchFinished (Some ("Abgerufen", "2 neue Buchungen"))) "Meldung mit dem Ergebnis"
+            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = false })) "Meldung mit dem Ergebnis"
 
         testCase "ein Ergebnis nach der TAN bei geschlossenem Sheet kommt als Meldung" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan; Closed ]
             let model, ext = steps calls tan [ TanConfirmed (Ok { booked with Counts = emptyFetchCounts }) ]
             Expect.isFalse model.IsOpen "bleibt zu"
-            Expect.equal ext (FetchFinished (Some ("Abgerufen", "Nichts Neues"))) "Meldung"
+            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "Nichts Neues"; ShowsResult = false })) "Meldung"
 
         testCase "resultMessage: Aktion „Abgerufen“, darunter der Titel, ohne neue Buchung kurz mit den späteren" <| fun () ->
-            let line counts = resultMessage counts
+            let comdirectOnly counts = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
+            let line counts =
+                let m = resultMessage counts (comdirectOnly counts)
+                m.Action, m.Detail
             Expect.equal (line { emptyFetchCounts with NewEntries = 6; ByRule = 6 }) ("Abgerufen", "6 neue Buchungen") "neu"
             Expect.equal (line { emptyFetchCounts with NewEntries = 1 }) ("Abgerufen", "1 neue Buchung") "Einzahl"
             Expect.equal (line emptyFetchCounts) ("Abgerufen", "Nichts Neues") "nichts"
@@ -390,6 +438,45 @@ let closedSheetTests =
                 (line { emptyFetchCounts with NewEntries = 3; ByRule = 3; FutureDated = 1 })
                 ("Abgerufen", "3 neue Buchungen")
                 "mit neuen Buchungen bleibt die Zeile kurz"
+            let skipped = resultMessage emptyFetchCounts [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp } ]
+            Expect.equal (skipped.Tone, skipped.ShowsResult) (FeedbackOk, false) "eine übersprungene Bank ist kein Problem"
+
+        // Skizze `SheetProblem`: bei geschlossenem Sheet kurz „ING nicht abgerufen“ rot, nie der lange Satz, und „Ansehen“.
+        testCase "resultMessage: eine Bank mit Problem steht kurz und rot oben, darunter die Zahl, mit Ansehen" <| fun () ->
+            let counts = { emptyFetchCounts with NewEntries = 2; ByRule = 2 }
+            let longSentence = "Die ING hat das Passwort abgelehnt (Code 9942). Trag das Passwort neu ein."
+            let rejected =
+                resultMessage counts
+                    [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some longSentence) }
+                      { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
+            Expect.equal rejected { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = true } "Ablehnung"
+            let blocked = resultMessage emptyFetchCounts [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked longSentence) } ]
+            Expect.equal (blocked.Action, blocked.Detail, blocked.ShowsResult) ("ING nicht abgerufen", "Nichts Neues", true) "Sperre"
+            let partial =
+                resultMessage counts [ { Bank = ImportBank.Ing; Outcome = BankRan (counts, Some longSentence) } ]
+            Expect.equal partial.Action "ING teilweise abgerufen" "ein Konto gebucht, eines nicht"
+
+        testCase "die Meldung bei geschlossenem Sheet trägt die Banken der Sitzung" <| fun () ->
+            let calls = newCalls ()
+            let problem =
+                { booked with
+                    Banks =
+                        [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "abgelehnt") }
+                          { Bank = ImportBank.Comdirect; Outcome = BankRan (booked.Counts, None) } ] }
+            let _, ext = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched problem)) ]
+            match ext with
+            | FetchFinished (Some message) -> Expect.equal (message.Action, message.ShowsResult) ("ING nicht abgerufen", true) "Problem der ING"
+            | other -> failtest $"%A{other}"
+
+        testCase "Ansehen öffnet das Sheet mit dem Ergebnis, ohne zu lesen oder zu starten" <| fun () ->
+            let calls = newCalls ()
+            let closed, _ = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched booked)) ]
+            let before = calls.Reads, calls.Starts
+            let model, ext = steps calls closed [ ResultShown ]
+            Expect.isTrue model.IsOpen "offen"
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "das Ergebnis"
+            Expect.equal ext NoOp "nichts nach außen"
+            Expect.equal (calls.Reads, calls.Starts) before "kein Lesen, kein Start"
 
         // Das Sheet ist beim Abbrechen schon zu: ein gescheitertes Abbrechen ist eine rote Meldung ohne „Erneut“
         // (die Sitzung ist im Modell verworfen, ein neuer Abruf liest sie wieder, ADR 0071).

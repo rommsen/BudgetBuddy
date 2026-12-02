@@ -376,6 +376,9 @@ type ToastActionKind =
     | RetryLoadMoreEntries
     /// „Erneut“ nach „Liste nicht aktualisiert“ im Kassenbuch (ledger-gwr9j): lädt die Liste im Hintergrund nach.
     | RetryRefreshEntries
+    /// „Ansehen“ nach einem Abruf, bei dem eine Bank nicht abgerufen wurde (banking-import-kxjj1): öffnet das Sheet
+    /// „Abrufen“ mit dem Ergebnis, ohne neuen Abruf.
+    | ShowFetchResult
 
 /// Die optionale Aktion eines Toasts: Beschriftung und was der Klick auslöst.
 type ToastAction = {

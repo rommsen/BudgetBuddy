@@ -38,6 +38,7 @@ let bankDisconnectConfirmMs = 3000
 let init () : Model * Cmd<Msg> =
     let model = {
         Settings = NotAsked
+        RevealIngCard = false
         YnabBudgets = NotAsked
         YnabTokenInput = ""
         ComdirectClientIdInput = ""
@@ -334,6 +335,10 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                 (Ok >> SettingsLoaded)
                 (fun ex -> Error ex.Message |> SettingsLoaded)
         { model with Settings = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
+
+    | RevealIngCardRequested -> { model with RevealIngCard = true }, Cmd.none, NoOp
+
+    | IngCardRevealed -> { model with RevealIngCard = false }, Cmd.none, NoOp
 
     | SettingsLoaded (Ok settings) ->
         let updatedModel = {

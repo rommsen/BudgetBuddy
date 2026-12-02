@@ -5,6 +5,7 @@ open Components.Settings.Types
 open Types
 open Shared.Domain
 open Client.DesignSystem
+open Fable.Core.JsInterop
 
 // ============================================
 // Settings Section Header
@@ -921,6 +922,13 @@ let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
     Html.section [
         prop.id ingCardAnchor
+        // Ziel von „ING-Abruf gesperrt“ in „Zu tun“: die Karte rollt einmal ins Bild, sobald die Einstellungen stehen
+        // (`scroll-mt-20` hält sie unter dem Kopf).
+        if model.RevealIngCard && (match model.Settings with Success _ -> true | _ -> false) then
+            prop.ref (fun (element: Browser.Types.Element) ->
+                if not (isNull element) then
+                    element?scrollIntoView (createObj [ "block" ==> "start" ]) |> ignore
+                    dispatch IngCardRevealed)
         prop.custom ("data-testid", "settings-ing-card")
         prop.ariaLabel "ING Verbindung"
         prop.className "scroll-mt-20"

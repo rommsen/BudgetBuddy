@@ -8,7 +8,17 @@ open Components.Fetch.Types
 // Dialog (`Modal`), jeweils über der aktuellen Seite (ADR 0043, `Viewport.isInspectorPanelViewport`).
 
 let private title = "Abrufen"
-let private subtitle = "Comdirect"
+
+/// Eine Bankzeile als Zeile des DS-Ergebnisses.
+let private resultRow (line: BankLine) : Card.ResultRow =
+    { Label = line.Name
+      Value = line.Status
+      Tone =
+        match line.Tone with
+        | BankLineRan -> Card.ResultRowTone.Plain
+        | BankLineProblem -> Card.ResultRowTone.Alert
+        | BankLineSkipped -> Card.ResultRowTone.Muted
+      Note = line.Note }
 
 let private footerButtons (secondaryText: string) (onSecondary: unit -> unit) (primary: (string * (unit -> unit)) option) =
     Html.div [
@@ -53,8 +63,13 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
     | RunningScreen ->
         [ Card.sheetMessageBusy "fetch-running" "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert." ],
         None
-    | DoneScreen (counts, bankProblems) ->
-        [ Card.sheetMessage "fetch-done" (counts.NewEntries > 0) (resultTitle counts) (doneSentence counts bankProblems) ],
+    | DoneScreen (counts, banks) ->
+        [ Card.sheetResult
+              "fetch-done"
+              (counts.NewEntries > 0)
+              (resultTitle counts)
+              (resultSentence counts)
+              (bankLines banks |> List.map resultRow) ],
         // Ohne neue Buchung gibt es nichts durchzugehen (Review-Fund, Abweichung vom Prototyp).
         if counts.NewEntries = 0 then
             Some (footerButtons "Schließen" (fun () -> dispatch Closed) None)
@@ -68,8 +83,9 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
         Some (footerButtons "Schließen" (fun () -> dispatch Closed) None)
 
 /// Am Handy immer gerendert, damit das Sheet ein- und ausfährt (§7.10); beim Ausfahren hält es den letzten
-/// Inhalt. Der Dialog am PC fährt nicht aus, er erscheint nur offen.
-let view (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement =
+/// Inhalt. Der Dialog am PC fährt nicht aus, er erscheint nur offen. `subtitle` nennt die eingerichteten Banken
+/// (`fetchSubtitle`).
+let view (model: Model) (subtitle: string option) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement =
     let close () = dispatch Closed
     if Viewport.isInspectorPanelViewport () then
         if not model.IsOpen then
@@ -82,7 +98,7 @@ let view (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElemen
                     OnClose = close
                     Size = Modal.Large
                     Title = Some title
-                    Subtitle = Some subtitle }
+                    Subtitle = subtitle }
                 [ Modal.body body
                   match footer with
                   | Some f -> Modal.footer [ f ]
@@ -93,6 +109,6 @@ let view (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElemen
             { IsOpen = model.IsOpen
               OnClose = close
               Title = title
-              Subtitle = Some subtitle
+              Subtitle = subtitle
               Footer = footer |> Option.map List.singleton }
             body

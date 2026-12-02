@@ -148,6 +148,7 @@ let toastActionMsg (kind: ToastActionKind) : Msg =
     | RetryMirror -> LedgerMsg Components.Ledger.Types.StartMirror
     | RetryLoadMoreEntries -> LedgerMsg Components.Ledger.Types.LoadMoreEntries
     | RetryRefreshEntries -> LedgerMsg Components.Ledger.Types.RefreshEntries
+    | ShowFetchResult -> FetchMsg Components.Fetch.Types.ResultShown
 
 /// Wird der PWA-Hinweis aus dem Platz genommen (ersetzt, Seitenwechsel, ✕ am PC, Klick), steht er wieder nicht da:
 /// das nächste saubere Zurückholen kann ihn (oder das Neuladen) erneut auslösen (`Pwa.decide`).
@@ -557,7 +558,7 @@ let syncNavAccounts
     | _ -> overview
 
 /// Was der Root nach einer Nachricht des Sheets „Abrufen“ tut. Nach einem Abruf laden Zu tun, Zähler und
-/// die Zeile „Comdirect · Import <Stand>“ der Übersicht neu, dazu die Konten der Seitenleiste und eine offene
+/// die Zeile „Import: ING <Stand> · Comdirect <Stand>“ der Übersicht neu, dazu die Konten der Seitenleiste und eine offene
 /// Kassenbuch-Liste. „Jetzt durchgehen“ führt bis ledger-v6s7c ins Kassenbuch mit Filter „Zu prüfen“.
 let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMsg) : Cmd<Msg> =
     match external with
@@ -569,8 +570,12 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
         Cmd.batch [
             // Das Sheet war zu: das Ergebnis geht an den Meldungsplatz, am Handy die Leiste, am PC der Toast
             // (Review-Fund zu banking-import-d0fey, R3 seit banking-import-ns4re).
+            // Hatte eine Bank ein Problem, trägt die Meldung „Ansehen“, das das Sheet mit dem Ergebnis öffnet.
             match resultMessage with
-            | Some (action, line) -> Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) FeedbackOk action (Some line)))
+            | Some result ->
+                let message = FeedbackSlot.message (Guid.NewGuid()) result.Tone result.Action (Some result.Detail)
+                let act = if result.ShowsResult then Some { Label = "Ansehen"; Kind = ShowFetchResult } else None
+                Cmd.ofMsg (ShowFeedback { message with Act = act })
             | None -> ()
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             if isLedgerPage model.CurrentPage then
@@ -1036,6 +1041,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             toBudget (Components.Budget.Types.CoverFromOverview categoryId)
         | Components.Overview.Types.TodoApplyTargets -> toBudget Components.Budget.Types.ApplyTargetsFromOverview
         | Components.Overview.Types.TodoDistribute -> model, Cmd.ofMsg (NavigateTo Budget)
+        // Die Einstellungen an der Karte ING (Anker `ingCardAnchor`, banking-import-n4z2a): die Seite rollt sie ins Bild.
+        | Components.Overview.Types.TodoIngBlocked _ ->
+            let model', cmd = updateWith ports (SettingsMsg Components.Settings.Types.RevealIngCardRequested) model
+            model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Settings) ]
 
     | CaptureFromOverview ->
         // Das Formular braucht Konten und Stände des Kassenbuchs; war es noch nicht offen, laden sie jetzt.

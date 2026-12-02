@@ -335,6 +335,10 @@ let view (model: Model) (dispatch: Msg -> unit) =
                 // „Abrufen“ (banking-import-d0fey): Sheet am Handy, Dialog ab 1024 px, über jeder Seite.
                 Components.Fetch.View.view
                     model.Fetch
+                    (Components.Fetch.Types.fetchSubtitle (
+                        match model.Settings.Settings with
+                        | Success settings -> Some settings
+                        | _ -> None))
                     (match model.Settings.Settings with
                      | Success settings -> settings.Sync.DaysToFetch
                      | _ -> 30)

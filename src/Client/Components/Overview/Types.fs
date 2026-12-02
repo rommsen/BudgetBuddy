@@ -40,8 +40,13 @@ type Model = {
     /// Dasselbe für den Monat: Betreten und „Erneut laden“ zählen hoch, das Lesen und sein Nachziehen tragen die
     /// Nummer. Sonst überschriebe die Antwort eines älteren Nachziehens einen neuer gelesenen Monat.
     MonthRequest: int
-    /// Wie lange der letzte abgeschlossene Import her ist, etwa „vor 2 Std.“. `None` ohne bekannten Import.
+    /// Wie lange der jüngste bekannte Import über beide Banken her ist, etwa „vor 2 Std.“. `None` ohne bekannten Import.
     ImportStand: string option
+    /// Je Bank mit bekanntem Import, wie lange er her ist, ING zuerst (`lastImportByBank`). Leer ohne bekannten Import.
+    ImportStands: (ImportBank * string) list
+    /// Die Sperre der ING nach einer Anmeldeablehnung (ADR 0102 Punkt 6), aus den Einstellungen. `None` ohne Sperre oder
+    /// solange die Einstellungen nicht gelesen sind.
+    IngLoginBlock: IngLoginBlock option
     /// Die Lena-Farbe aus den Einstellungen (ADR 0056) für die Marke in „Zu tun“.
     LenaFlagColor: string option
     /// Die Konten der Seitenleiste und des Abschnitts „Konten“. Sie laden beim Start der App, weil die
@@ -88,6 +93,8 @@ let init : Model =
       NotInYnabRequest = 0
       MonthRequest = 0
       ImportStand = None
+      ImportStands = []
+      IngLoginBlock = None
       LenaFlagColor = None
       Accounts = NotAsked
       Balances = NotAsked
@@ -125,6 +132,8 @@ type Msg =
     /// Die letzten Sync-Sitzungen, mit dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of now: DateTime * Result<SyncSession list, string>
     | LenaFlagLoaded of Result<LenaFlagSettings, string>
+    /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1).
+    | IngSettingsLoaded of Result<AppSettingsView, string>
     | AccountsLoaded of Result<LedgerAccountsView, string>
     | BalancesLoaded of Result<LedgerAccountBalanceView list, string>
     /// Die angepinnten Kategorien werden gebraucht: beim Start der App auf einer anderen Seite (Pin-Knopf im
@@ -260,6 +269,9 @@ type TodoTarget =
     | TodoBalance of toBeBudgeted: Money
     /// 1: das Durchgehen Karte für Karte (ledger-v6s7c).
     | TodoReview
+    /// Die ING ist nach einer Anmeldeablehnung gesperrt (ADR 0102 Punkt 6, banking-import-kxjj1): die Einstellungen an
+    /// der Karte ING. Trägt die Art der Ablehnung für Zeile 2.
+    | TodoIngBlocked of IngLoginRejectionKind
     /// 2: das Detail dieser Kategorie im Budget, Bereich Geld, Holen, Betrag vorbelegt mit dem Minus.
     | TodoCover of categoryId: Guid
     /// 3: der Dialog Targets anwenden im Budget.
@@ -292,6 +304,8 @@ type TodoInputs = {
     NotInYnab: EntryNotInYnab list
     /// „vor 2 Std.“; `None` ohne bekannten Import.
     ImportStand: string option
+    /// Die Sperre der ING aus `AppSettingsView.Ing.LoginBlock`.
+    IngLoginBlock: IngLoginBlock option
 }
 
 let private moneyText (m: Money) = Components.Budget.Month.moneyText m
@@ -307,6 +321,12 @@ let private targetGaps (month: BudgetMonth) : Money list =
 /// Zeile 2 von Eintrag 0 hinter dem Betrag.
 [<Literal>]
 let BalanceDetailText = "Geld aus Kategorien zurücknehmen"
+
+/// Zeile 2 des Eintrags „ING-Abruf gesperrt“ (Skizze `Uebersicht`): was Roman tun muss, je nach Art der Ablehnung.
+let ingBlockDetail (kind: IngLoginRejectionKind) : string =
+    match kind with
+    | IngWrongPassword -> "Passwort abgelehnt · in den Einstellungen neu eingeben"
+    | IngLoginRefused -> "Log-in in der ING-App fehlt · danach Verbindung testen"
 
 /// „Zu tun“ in der festen Reihenfolge, jeder Eintrag nur, wenn seine Bedingung gilt (Task ledger-s1weh).
 let todos (inputs: TodoInputs) : Todo list =
@@ -328,6 +348,10 @@ let todos (inputs: TodoInputs) : Todo list =
                   | Some stand -> $"Import {stand}"
                   | None -> "Im Kassenbuch" } ]
         else []
+    let ingBlocked =
+        match inputs.IngLoginBlock with
+        | Some block -> [ { Target = TodoIngBlocked block.Kind; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail block.Kind } ]
+        | None -> []
     let categories =
         inputs.Month |> Option.map (fun m -> m.Groups |> List.collect (fun g -> g.Categories)) |> Option.defaultValue []
     let overdrawn =
@@ -365,13 +389,14 @@ let todos (inputs: TodoInputs) : Todo list =
                 Title = $"{moneyText month.ToBeBudgeted} verteilen"
                 Detail = "Noch keiner Kategorie zugewiesen" } ]
         | _ -> []
-    balance @ review @ overdrawn @ targets @ lena @ notInYnab @ distribute
+    balance @ review @ ingBlocked @ overdrawn @ targets @ lena @ notInYnab @ distribute
 
 /// Ein Schlüssel je Eintrag für React.
 let todoKey (target: TodoTarget) : string =
     match target with
     | TodoBalance _ -> "balance"
     | TodoReview -> "review"
+    | TodoIngBlocked _ -> "ing-blocked"
     | TodoCover id -> "cover-" + string id
     | TodoApplyTargets -> "targets"
     | TodoAskLena -> "lena"
@@ -385,9 +410,17 @@ let todoMark (target: TodoTarget) : TodoMark =
     | TodoCover _ -> MarkError
     | TodoAskLena -> MarkLenaFlag
     | TodoReview
+    | TodoIngBlocked _
     | TodoApplyTargets
     | TodoNotInYnab _
     | TodoDistribute -> MarkAttention
+
+/// Bricht Zeile 2 eines Eintrags als Zeile um, statt mit „…“ gekürzt zu werden? Nur bei der Sperre der ING: dort steht,
+/// was Roman tun muss (Skizze ING `Uebersicht`).
+let todoDetailWraps (target: TodoTarget) : bool =
+    match target with
+    | TodoIngBlocked _ -> true
+    | _ -> false
 
 /// Die Beschriftung des Hauptknopfs, wenn der Eintrag oben steht.
 let todoActionLabel (target: TodoTarget) : string =
@@ -396,6 +429,7 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoReview -> "Jetzt durchgehen"
     | TodoCover _ -> "Geld holen"
     | TodoApplyTargets -> "Anwenden"
+    | TodoIngBlocked _
     | TodoAskLena
     | TodoNotInYnab _
     | TodoDistribute -> "Öffnen"
@@ -428,7 +462,8 @@ let todoState (model: Model) : TodoState =
                       NeedsReview = model.NeedsReviewCount
                       AskLena = model.AskLenaCount
                       NotInYnab = (match model.NotInYnab with Success l -> l | _ -> [])
-                      ImportStand = model.ImportStand }
+                      ImportStand = model.ImportStand
+                      IngLoginBlock = model.IngLoginBlock }
             match list, model.Month with
             | [], Failure message -> TodosFailed message
             | _ -> TodosShown list
@@ -439,19 +474,36 @@ let reviewCount (model: Model) : int =
     | Success _ -> model.NeedsReviewCount
     | _ -> 0
 
-/// Wann der letzte Import abgeschlossen wurde: die jüngste abgeschlossene Sync-Sitzung.
-let lastImportAt (sessions: SyncSession list) : DateTime option =
-    sessions
-    |> List.filter (fun s -> s.Status = SyncSessionStatus.Completed)
-    |> List.map (fun s -> s.CompletedAt |> Option.defaultValue s.StartedAt)
-    |> List.sortDescending
-    |> List.tryHead
+/// Wann jede Bank zuletzt abgerufen wurde, ING zuerst wie im Lauf: das Ende der jüngsten abgeschlossenen Sitzung, in
+/// der die Bank ohne Problem lief. Eine Bank ohne solchen Lauf (übersprungen, abgelehnt, noch nie) fehlt: BB behauptet
+/// keinen Stand, den es nicht kennt. Eine Sitzung von vor ADR 0103 liest sich als Comdirect. Rein.
+let lastImportByBank (sessions: SyncSession list) : (ImportBank * DateTime) list =
+    let completed = sessions |> List.filter (fun s -> s.Status = SyncSessionStatus.Completed)
+    [ ImportBank.Ing; ImportBank.Comdirect ]
+    |> List.choose (fun bank ->
+        completed
+        |> List.filter (fun s ->
+            s.Banks |> List.exists (fun b -> b.Bank = bank && (match b.Outcome with BankRan (_, None) -> true | _ -> false)))
+        |> List.map (fun s -> s.CompletedAt |> Option.defaultValue s.StartedAt)
+        |> List.sortDescending
+        |> List.tryHead
+        |> Option.map (fun at -> bank, at))
 
-/// Die Zeile unter dem Titel „Übersicht“ (Prototyp `homeHead`): „Comdirect · Import <Stand>“. Ohne bekannten Import
-/// (keine abgeschlossene Sitzung, Ladefehler oder noch nicht geladen) keine Zeile: BB behauptet keinen Stand, den es
-/// nicht kennt, wie Eintrag 1 in „Zu tun“ (Abweichung b).
-let importLine (stand: string option) : string option =
-    stand |> Option.map (fun s -> $"Comdirect · Import {s}")
+/// Wann der jüngste bekannte Import war, über beide Banken (Eintrag 1 in „Zu tun“).
+let lastImportAt (sessions: SyncSession list) : DateTime option =
+    lastImportByBank sessions |> List.map snd |> List.sortDescending |> List.tryHead
+
+/// Die Zeile unter dem Titel „Übersicht“ (Skizze `Uebersicht`): „Import: ING vor 2 Std. · Comdirect vor 3 Tagen“, je Bank
+/// mit bekanntem Import ein Teil. Ohne jeden bekannten Import (keine solche Sitzung, Ladefehler oder noch nicht geladen)
+/// keine Zeile, wie Eintrag 1 in „Zu tun“ (Abweichung b aus ledger-s1weh).
+let importLine (stands: (ImportBank * string) list) : string option =
+    match stands with
+    | [] -> None
+    | _ ->
+        stands
+        |> List.map (fun (bank, stand) -> $"{importBankName bank} {stand}")
+        |> String.concat " · "
+        |> fun parts -> Some $"Import: {parts}"
 
 /// „vor 5 Min.“, „vor 2 Std.“, „vor 3 Tagen“. `now` und `at` in derselben Zeitbasis.
 let importStandText (now: DateTime) (at: DateTime) : string =

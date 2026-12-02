@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 00:45 -- Task verified and completed: banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
+
+**Type:** Work / Task completion
+**Task:** banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
+**Summary:** Abrufen-Sheet mit einer Zeile je Bank, Meldung mit Ansehen bei Problem einer Bank, Kopfzeile Import je Bank und Zu-tun-Eintrag ING-Abruf gesperrt
+**Duration:** (unknown)
+**Verification:** PASS (iteration 1)
+**Files changed:** 30
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 00:32 -- Task verified and completed: infrastructure-rm6zb - "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared"
 
 **Type:** Work / Task completion

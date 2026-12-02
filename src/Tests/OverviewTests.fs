@@ -178,11 +178,29 @@ let transitionTests =
         // Review-Fund zu banking-import-d0fey: war das Sheet zu, ging das Ergebnis unbemerkt vorbei.
         // banking-import-ns4re (R3): die Wurzel ruft keinen Toast mehr direkt, das Ergebnis geht an den Meldungsplatz.
         testCase "Nach einem Abruf bei geschlossenem Sheet kommt das Ergebnis als Meldung, dazu laden die Daten neu" <| fun () ->
-            let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some ("Abgerufen", "6 neue Buchungen"))))
+            let result : Components.Fetch.Types.FetchResultMessage =
+                { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "6 neue Buchungen"; ShowsResult = false }
+            let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
             match messages with
             | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
                 Expect.equal (message.Tone, message.Action, message.Detail, message.Act) (FeedbackOk, "Abgerufen", Some "6 neue Buchungen", None) "Meldung"
                 Expect.equal (FeedbackSlot.toastText message) "Abgerufen · 6 neue Buchungen" "PC-Toast"
+            | other -> failtest $"%A{other}"
+
+        // banking-import-kxjj1, Skizze `SheetProblem`: bei einem Problem einer Bank trägt die Meldung „Ansehen“, das das
+        // Sheet mit dem Ergebnis öffnet, ohne neuen Abruf.
+        testCase "Nach einem Abruf mit Problem einer Bank trägt die Meldung Ansehen, das das Sheet öffnet" <| fun () ->
+            let result : Components.Fetch.Types.FetchResultMessage =
+                { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = true }
+            let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
+            match messages with
+            | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
+                Expect.equal (message.Tone, message.Action, message.Detail) (FeedbackError, "ING nicht abgerufen", Some "2 neue Buchungen") "Meldung"
+                Expect.equal (message.Act |> Option.map (fun a -> a.Label, a.Kind)) (Some ("Ansehen", ShowFetchResult)) "Ansehen"
+                let shown, _ = State.update (State.ShowFeedback message) (rootModel Overview)
+                let clicked, cmd = State.update (State.FeedbackActClicked message.Id) shown
+                Expect.isNone clicked.Feedback "der Platz leert sich"
+                Expect.equal (dispatched cmd) [ State.FetchMsg Components.Fetch.Types.ResultShown ] "das Sheet mit dem Ergebnis"
             | other -> failtest $"%A{other}"
 
         testCase "Ein gescheitertes Abbrechen geht rot an den Meldungsplatz" <| fun () ->

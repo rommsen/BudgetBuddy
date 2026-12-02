@@ -911,6 +911,41 @@ const mockFetch = (start) => async (page) => {
   await page.route("**/api/SyncApi/startSync", (r) => json(r, { Ok: start }));
   await page.route("**/api/SyncApi/confirmTan", (r) => json(r, { Ok: syncSession("Completed", FETCH_RESULT) }));
 };
+/// banking-import-kxjj1: eine beendete Sitzung mit den Banken `banks` (`BankFetch`), `Counts` ist ihre Summe.
+const syncSessionWith = (banks) => {
+  const zero = { NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, NotInYnab: 0, FutureDated: 0, VanishedKeys: 0 };
+  const counts = banks
+    .map((b) => b.Outcome.BankRan?.[0])
+    .filter(Boolean)
+    .reduce((sum, c) => Object.fromEntries(Object.keys(zero).map((k) => [k, sum[k] + (c[k] ?? 0)])), zero);
+  return { ...syncSession("Completed"), Counts: counts, Banks: banks };
+};
+const bankRan = (Bank, Counts, problem = null) => ({
+  Bank,
+  Outcome: { BankRan: [{ NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, NotInYnab: 0, FutureDated: 0, VanishedKeys: 0, ...Counts }, problem] },
+});
+/// Der feste Satz der ING bei falschem Passwort (`ingLoginRejectedText`, Skizze `SheetProblem`).
+const ING_WRONG_PASSWORD =
+  "Die ING hat das Passwort abgelehnt (Code 9942). Trag das Passwort fürs Online-Banking neu ein und speichere es. Bis dahin fragt BB die ING nicht an, damit kein weiterer Fehlversuch den Zugang sperrt.";
+/// Comdirect und ING eingerichtet: der Untertitel des Sheets nennt „ING und Comdirect“.
+const SETTINGS_BOTH_BANKS = {
+  Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
+  Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
+  Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+  Ing: {
+    HasUser: true,
+    HasPin: true,
+    LoginBlock: null,
+    SidecarConfigured: true,
+    Accounts: [{ Iban: "DE00000000000000004711", Label: "Girokonto", Kind: "IngGiro", YnabAccountId: W("YnabAccountId", guid(9201)), StartDate: "2026-12-01T00:00:00" }],
+  },
+};
+/// Die Übersicht mit dem Sheet „Abrufen“, beide Banken eingerichtet, `startSync` liefert die Sitzung mit `banks`.
+const mockFetchBanks = (banks) => async (page) => {
+  await mockOverview(page);
+  await page.route("**/api/SettingsApi/getSettings", (r) => json(r, SETTINGS_BOTH_BANKS));
+  await page.route("**/api/SyncApi/startSync", (r) => json(r, { Ok: { Fetched: syncSessionWith(banks) } }));
+};
 const fetchLayer = (page) => page.locator('[data-layer="dialog"]').or(page.locator(".bottom-sheet.active").first());
 const openFetch = (ready) => async (page) => {
   await openOverview(page);
@@ -3310,6 +3345,35 @@ export const STATES = [
     },
     open: async (page) => page.locator('[data-testid="overview-todos"]').waitFor(),
   },
+  // banking-import-kxjj1 (Skizze ING `Uebersicht`): die Kopfzeile nennt den Stand je Bank, „Zu tun“ den Eintrag „ING-Abruf
+  // gesperrt“ zwischen „neue Buchungen durchgehen“ und „Targets anwenden“.
+  {
+    name: "uebersicht-ing-gesperrt",
+    route: "/",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    exceptions: [{ width: PC_WIDTH, inv: 10, selector: '[data-testid="overview-page"] p "Buchungen erscheinen hier' }],
+    mock: async (page) => {
+      await mockOverview(page);
+      await page.route("**/api/LedgerApi/getLedgerEntriesPage", (r) =>
+        json(r, { Entries: [], TotalCount: 0, TotalAmount: eur(0), DeletedCount: 0, NeedsReviewCount: 2, AskLenaCount: 0, WithoutCategoryCount: 0 })
+      );
+      await page.route("**/api/SettingsApi/getSettings", (r) =>
+        json(r, {
+          ...SETTINGS_BOTH_BANKS,
+          Ing: { ...SETTINGS_BOTH_BANKS.Ing, LoginBlock: { Kind: "IngWrongPassword", Codes: ["9942"], RejectedAt: "2026-12-01T08:00:00Z" } },
+        })
+      );
+      const hoursAgo = (h) => new Date(Date.now() - h * 3600 * 1000).toISOString();
+      const session = (at, banks) => ({ ...syncSessionWith(banks), StartedAt: at, CompletedAt: at });
+      await page.route("**/api/SyncApi/getSyncHistory", (r) =>
+        json(r, [
+          session(hoursAgo(2), [bankRan("Ing", { NewEntries: 2 }), { Bank: "Comdirect", Outcome: { BankSkipped: "NotConnected" } }]),
+          session(hoursAgo(72), [bankRan("Ing", {}), bankRan("Comdirect", { NewEntries: 1 })]),
+        ])
+      );
+    },
+    open: async (page) => page.locator('[data-testid="overview-todos"]', { hasText: "ING-Abruf gesperrt" }).waitFor(),
+  },
   // ledger-v6s7c: das Durchgehen. Karte mit langem Payee und großem Betrag, Karte mit Bestell-Link, Vorschlägen und
   // Lena-Hinweis, Duplikat-Karte und Endansicht; „Passt, weiter“ (bzw. der Hauptknopf der Karte) ohne Scrollen.
   {
@@ -3837,6 +3901,69 @@ export const STATES = [
           await page.locator('[data-testid="feedback-bar"] [data-testid="feedback-message"]', { hasText: "Abgerufen" }).waitFor();
         } else {
           await page.locator(".toast-layer", { hasText: "Abgerufen" }).getByRole("button", { name: "Schließen" }).waitFor();
+        }
+      },
+    };
+  })(),
+  // banking-import-kxjj1 (Skizze ING `SheetBeide`): das Ergebnis mit einer Zeile je Bank, Untertitel „ING und Comdirect“.
+  {
+    name: "abrufen-zwei-banken",
+    route: "/",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockFetchBanks([
+      bankRan("Ing", { NewEntries: 3, ByRule: 3 }),
+      bankRan("Comdirect", { NewEntries: 2, WithoutCategory: 2, Held: 1 }),
+    ]),
+    open: openFetch("fetch-done"),
+    primary: (page) => fetchLayer(page).getByRole("button", { name: "Jetzt durchgehen" }),
+  },
+  // Skizze `SheetProblem`: die ING lehnt ab, ihr Satz steht rot unter „nicht abgerufen“, Comdirect bucht.
+  {
+    name: "abrufen-ing-abgelehnt",
+    route: "/",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockFetchBanks([bankRan("Ing", {}, ING_WRONG_PASSWORD), bankRan("Comdirect", { NewEntries: 2, ByRule: 2 })]),
+    open: openFetch("fetch-done"),
+    primary: (page) => fetchLayer(page).getByRole("button", { name: "Jetzt durchgehen" }),
+  },
+  // Nichts Neues: die ING ohne neue Buchung, Comdirect übersprungen, nicht eingerichtet (grau).
+  {
+    name: "abrufen-nichts-neues-uebersprungen",
+    route: "/",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockFetchBanks([bankRan("Ing", {}), { Bank: "Comdirect", Outcome: { BankSkipped: "NotSetUp" } }]),
+    open: openFetch("fetch-done"),
+    primary: (page) => fetchLayer(page).getByRole("button", { name: "Schließen" }).last(),
+  },
+  // Skizze `SheetProblem`, Meldung bei geschlossenem Sheet: „ING nicht abgerufen“ rot, darunter die Zahl, „Ansehen“.
+  // Wie `abrufen-fertig-leiste` antwortet `startSync` erst, wenn das Sheet zu ist.
+  (() => {
+    const releases = new WeakMap();
+    return {
+      name: "abrufen-problem-leiste",
+      route: "/",
+      widths: [HANDY_WIDTH, PC_WIDTH],
+      mock: async (page) => {
+        await mockOverview(page);
+        await page.route("**/api/SettingsApi/getSettings", (r) => json(r, SETTINGS_BOTH_BANKS));
+        const answered = new Promise((resolve) => releases.set(page, resolve));
+        const session = syncSessionWith([bankRan("Ing", {}, ING_WRONG_PASSWORD), bankRan("Comdirect", { NewEntries: 2, ByRule: 2 })]);
+        await page.route("**/api/SyncApi/startSync", async (r) => {
+          await answered;
+          await json(r, { Ok: { Fetched: session } });
+        });
+      },
+      open: async (page, { width }) => {
+        const sheet = width < 1024;
+        await openFetch("fetch-running")(page);
+        await fetchLayer(page).getByRole("button", { name: sheet ? "Schließen" : "Close modal" }).first().click();
+        if (sheet) await page.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
+        else await page.locator('[data-layer="dialog"]').waitFor({ state: "detached" });
+        releases.get(page)();
+        if (sheet) {
+          await page.locator('[data-testid="feedback-bar"] [data-testid="feedback-message"]', { hasText: "ING nicht abgerufen" }).waitFor();
+        } else {
+          await page.locator(".toast-layer", { hasText: "ING nicht abgerufen" }).getByRole("button", { name: "Ansehen" }).waitFor();
         }
       },
     };
