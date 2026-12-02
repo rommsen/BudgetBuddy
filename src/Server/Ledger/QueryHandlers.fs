@@ -29,19 +29,10 @@ module Core = global.Persistence
 
 module ReadModel =
 
-    /// Zahlen im Kassenbuch werden deutsch geschrieben (Tausenderpunkt,
-    /// Dezimalkomma). Das Format ist hier selbst gebaut, ohne Kulturdaten: der
-    /// Server läuft im Alpine-Container ohne ICU, dort gibt es "de-DE" nicht und
-    /// `CultureInfo.GetCultureInfo "de-DE"` wirft (Historie lieferte HTTP 500,
-    /// 2026-10-20). So lautet ein Historien-Satz auf jeder Maschine gleich.
-    let private germanNumbers =
-        let n = NumberFormatInfo.InvariantInfo.Clone() :?> NumberFormatInfo
-        n.NumberDecimalSeparator <- ","
-        n.NumberGroupSeparator <- "."
-        NumberFormatInfo.ReadOnly n
-
+    /// Zahlen im Kassenbuch werden deutsch geschrieben (`Server.MoneyFormatting`, ohne Kulturdaten), die Währung
+    /// als Code: „-1.234,50 EUR“. So lautet ein Historien-Satz auf jeder Maschine gleich.
     let private formatMoney (m: Money) =
-        $"""{m.Amount.ToString("N2", germanNumbers)} {m.Currency}"""
+        $"{Server.MoneyFormatting.germanAmount m.Amount} {m.Currency}"
 
     let private formatDate (d: DateTime) = d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
 

@@ -30,6 +30,7 @@
          (ledger-jkb0f): muss vor beiden stehen. -->
     <Compile Include="MemoFormatting.fs" />
     <Compile Include="PayeeFormatting.fs" />
+    <Compile Include="MoneyFormatting.fs" />
     <Compile Include="Ledger/Domain.fs" />
     <Compile Include="Ledger/Bot/Domain.fs" />
     <Compile Include="Ledger/Persistence.fs" />

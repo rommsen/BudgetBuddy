@@ -540,7 +540,9 @@ type SyncTrigger =
 /// Push gescheitert ist (auch erneut gesendete). `FutureDated` zählt die abgerufenen Umsätze mit
 /// einem Buchungsdatum nach dem Berliner Tag: YNAB nimmt sie noch nicht an, der Abruf bucht sie erst,
 /// wenn ihr Tag da ist. `VanishedKeys` zählt bei der ING die Schlüssel gebuchter Buchungen im Prüfbereich, die im
-/// Abruf fehlen (ADR 0102 Punkt 4, banking-import-qyasr); bei Comdirect immer 0. Es steht nicht im Ergebnissatz.
+/// Abruf fehlen (ADR 0102 Punkt 4, banking-import-qyasr); bei Comdirect immer 0. Es steht nicht im Ergebnissatz. Das
+/// ist der Bestand je Lauf, nicht die neu verschwundenen: ein Schlüssel zählt in jedem Lauf wieder, bis sein Tag den
+/// Prüfbereich verlässt.
 type FetchCounts = {
     NewEntries: int
     ByRule: int
