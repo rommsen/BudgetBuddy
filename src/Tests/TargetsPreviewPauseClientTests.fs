@@ -103,16 +103,16 @@ let private clothesPaused = opened |> run [ PausePreviewLine clothes; pausedOk c
 let private flowTests =
     testList "Pausieren in der Vorschau: Abläufe" [
         test "Ein Tipp auf das Pause-Symbol schickt setTargetPause mit dem Monat der Vorschau und PauseTarget" {
-            let _, request = startPreviewPause clothes opened
-            Expect.equal request (Some (current, { CategoryId = clothes; Intent = PauseTarget; CommandId = None })) "Auftrag"
+            let _, order = startPreviewPause clothes opened
+            Expect.equal order (Some { Generation = 1; Month = current; Request = { CategoryId = clothes; Intent = PauseTarget; CommandId = None } }) "Auftrag"
             let m, cmd, _ = update (PausePreviewLine clothes) opened
             Expect.isNonEmpty cmd "gesendet"
             Expect.equal m.PauseCall (PauseRunning (clothes, current, m.MonthGeneration)) "die Pause läuft auch für den Inspektor"
         }
 
         test "Rückgängig schickt LiftPause für die zuletzt pausierte Kategorie" {
-            let _, request = startPreviewLift clothesPaused
-            Expect.equal request (Some (current, { CategoryId = clothes; Intent = LiftPause; CommandId = None })) "Auftrag"
+            let _, order = startPreviewLift clothesPaused
+            Expect.equal order (Some { Generation = 1; Month = current; Request = { CategoryId = clothes; Intent = LiftPause; CommandId = None } }) "Auftrag"
             let _, cmd, _ = update UndoPreviewPause clothesPaused
             Expect.isNonEmpty cmd "gesendet"
         }
@@ -145,8 +145,8 @@ let private flowTests =
         test "Nach zwei Pausen nennt die Zeile die zweite, Rückgängig hebt nur sie auf" {
             let twice = clothesPaused |> run [ PausePreviewLine trip; pausedOk trip ]
             Expect.equal ((previewPauseLine twice (shownOf twice)) |> Option.map (fun l -> l.Action)) (Some "Urlaub für November pausiert") "nennt Urlaub"
-            let _, request = startPreviewLift twice
-            Expect.equal (request |> Option.map (fun (_, r) -> r.CategoryId)) (Some trip) "hebt Urlaub auf"
+            let _, order = startPreviewLift twice
+            Expect.equal (order |> Option.map (fun o -> o.Request.CategoryId)) (Some trip) "hebt Urlaub auf"
             let lifted = twice |> run [ UndoPreviewPause; liftedOk trip ]
             Expect.equal (visibleIds lifted) [ food; trip ] "Kleidung bleibt verborgen"
             Expect.equal (pauseOf lifted clothes) (Some PausedInBb) "Kleidung bleibt pausiert"
@@ -199,7 +199,7 @@ let private flowTests =
                 Expect.equal (line.Tone, line.Action, line.Detail, line.Act) (Feedback.Tone.Error, "Pause bei Kleidung nicht aufgehoben:", Some "Server nicht erreichbar", RetryLiftAct) "rot mit Erneut"
             | None -> failtest "Zeile erwartet"
             let _, retry = startPreviewLift failed
-            Expect.equal (retry |> Option.map (fun (_, r) -> r.CategoryId, r.Intent)) (Some (clothes, LiftPause)) "Erneut hebt noch einmal auf"
+            Expect.equal (retry |> Option.map (fun o -> o.Request.CategoryId, o.Request.Intent)) (Some (clothes, LiftPause)) "Erneut hebt noch einmal auf"
             let stillPaused = lifting |> step (PreviewPauseAnswered (1, current, clothes, LiftPause, Ok (Some PausedInBb)))
             Expect.equal ((previewPauseLine stillPaused (shownOf stillPaused)) |> Option.bind (fun l -> l.Detail)) (Some PauseStillStandsText) "Pause steht noch"
         }
@@ -271,6 +271,86 @@ let private flowTests =
         test "Das Pause-Symbol heißt nach Kategorie und Monat ohne Jahr, während des Laufs „<Name> wird pausiert“" {
             Expect.equal (previewPauseLabel "Kleidung" "2026-12-01") "Kleidung für Dezember pausieren" "Label"
             Expect.equal (previewPauseBusyLabel "Kleidung") "Kleidung wird pausiert" "Busy-Label"
+        }
+    ]
+
+// ============================================
+// Review-Funde (budgeting-z3we7)
+// ============================================
+
+let private reviewTests =
+    testList "Pausieren in der Vorschau: Review-Funde" [
+        test "Pausieren und Rückgängig tragen die Öffnung des Dialogs, die Antwort auf diesen Auftrag verbirgt und holt die Zeile" {
+            let fourth = { opened with TargetsPreviewGeneration = 4 }
+            let answerOf (o: PreviewPauseOrder) result =
+                PreviewPauseAnswered (o.Generation, o.Month, o.Request.CategoryId, o.Request.Intent, result)
+            match startPreviewPause clothes fourth with
+            | running, Some order ->
+                Expect.equal order.Generation 4 "die Öffnung beim Start"
+                let paused = running |> step (answerOf order (Ok (Some PausedInBb)))
+                Expect.equal (visibleIds paused) [ food; trip ] "die Antwort verbirgt die Zeile"
+                match startPreviewLift paused with
+                | lifting, Some lift ->
+                    Expect.equal lift.Generation 4 "Rückgängig trägt dieselbe Öffnung"
+                    let back = lifting |> step (answerOf lift (Ok None))
+                    Expect.equal (visibleIds back) [ food; clothes; trip ] "die Antwort holt die Zeile zurück"
+                | _ -> failtest "Rückgängig erwartet"
+            | _ -> failtest "Auftrag erwartet"
+        }
+
+        test "Wird der Dialog geschlossen, während Rückgängig läuft, meldet sich Ablehnung oder Abbruch als Aufheben" {
+            let closed = clothesPaused |> run [ UndoPreviewPause; CloseTargets ]
+            let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, LiftPause, Error "nein")) closed
+            Expect.equal rejected (ShowToast ("Pause bei Kleidung nicht aufgehoben: nein", ToastError)) "Ablehnung nennt das Aufheben"
+            let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, LiftPause, "weg")) closed
+            Expect.equal lost (ShowToast (previewLiftLostText true "weg", ToastError)) "Abbruch nennt das Aufheben"
+        }
+
+        test "„Rückgängig“ ist gesperrt, solange eine andere Pause läuft, aus dem Dialog oder aus dem Inspektor" {
+            let second = clothesPaused |> step (PausePreviewLine trip)
+            Expect.equal ((previewPauseLine second (shownOf second)) |> Option.map (fun l -> l.ActLocked)) (Some true) "zweite Zeile läuft"
+            let inspector = { clothesPaused with PauseCall = PauseRunning (trip, current, clothesPaused.MonthGeneration) }
+            Expect.equal ((previewPauseLine inspector (shownOf inspector)) |> Option.map (fun l -> l.ActLocked)) (Some true) "Pause im Inspektor läuft"
+        }
+
+        test "Bricht Pausieren ab, während ein anderer Monat gezeigt wird, liest nichts neu und der Text verspricht es nicht" {
+            let running = opened |> step (PausePreviewLine clothes)
+            let elsewhere = { running with ChosenMonth = Some "2026-12-01" }
+            let m, cmd, _ = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) elsewhere
+            Expect.equal (previewRowState m (shownOf m) clothes) (RowFailed (pauseCallLostText false "weg")) "Text ohne Neu-Lesen"
+            Expect.isEmpty cmd "kein Neu-Lesen"
+            Expect.equal m.Freshness elsewhere.Freshness "Frische unverändert"
+        }
+
+        test "Rückgängig nimmt den Fehlertext an einer anderen Zeile weg" {
+            let failed = clothesPaused |> run [ PausePreviewLine trip; PreviewPauseAnswered (1, current, trip, PauseTarget, Error "nein") ]
+            Expect.equal (previewRowState failed (shownOf failed) trip) (RowFailed "Nicht pausiert: nein.") "Fehler an Urlaub"
+            let lifting = failed |> step UndoPreviewPause
+            Expect.equal (previewRowState lifting (shownOf lifting) trip) RowLocked "kein Text, während Rückgängig läuft"
+            let lifted = lifting |> step (liftedOk clothes)
+            Expect.equal (previewRowState lifted (shownOf lifted) trip) RowIdle "kein Text danach"
+        }
+
+        test "Verschwindet der Knopf, geht der Fokus nach dem Pausieren auf „Rückgängig“, nach dem Aufheben auf das Symbol der Zeile" {
+            Expect.equal (previewPauseFocus true clothes PauseTarget (Some (Ok (Some PausedInBb)))) (Some FocusLineAct) "nach dem Pausieren"
+            Expect.equal (previewPauseFocus true clothes LiftPause (Some (Ok None))) (Some (FocusPauseIcon clothes)) "nach dem Aufheben"
+            Expect.equal (previewPauseFocus true clothes LiftPause (Some (Error "nein"))) (Some FocusLineAct) "Aufheben scheitert: „Erneut“"
+            Expect.equal (previewPauseFocus true clothes LiftPause None) (Some FocusLineAct) "Aufheben bricht ab: „Erneut“"
+            Expect.equal (previewPauseFocus true clothes PauseTarget (Some (Error "nein"))) None "Zeile bleibt, das Symbol behält den Fokus"
+            Expect.equal (previewPauseFocus true clothes PauseTarget None) None "Abbruch: die Zeile bleibt"
+            Expect.equal (previewPauseFocus false clothes PauseTarget (Some (Ok (Some PausedInBb)))) None "Dialog steht nicht mehr"
+        }
+
+        test "Das Pause-Symbol dreht bei eigener Pause, ist sonst bei laufender Pause gesperrt, auch unter einer Fehlermeldung" {
+            let running = opened |> step (PausePreviewLine clothes)
+            Expect.equal (previewIconState running (shownOf running) clothes) Button.RowIconBusy "eigene Pause"
+            Expect.equal (previewIconState running (shownOf running) food) Button.RowIconLocked "andere Pause"
+            Expect.equal (previewIconState opened (shownOf opened) food) Button.RowIconIdle "nichts läuft"
+            let failed = running |> step (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein"))
+            Expect.equal (previewIconState failed (shownOf failed) clothes) Button.RowIconIdle "nach dem Fehler frei"
+            let inspector = { failed with PauseCall = PauseRunning (trip, current, failed.MonthGeneration) }
+            Expect.equal (previewRowState inspector (shownOf inspector) clothes) (RowFailed "Nicht pausiert: nein.") "Fehlertext bleibt"
+            Expect.equal (previewIconState inspector (shownOf inspector) clothes) Button.RowIconLocked "unter dem Fehler gesperrt"
         }
     ]
 
@@ -426,4 +506,4 @@ let private walkTests =
 
 [<Tests>]
 let tests =
-    testList "Pausieren in Targets anwenden im Client (budgeting-z3we7)" [ flowTests; walkTests ]
+    testList "Pausieren in Targets anwenden im Client (budgeting-z3we7)" [ flowTests; reviewTests; walkTests ]

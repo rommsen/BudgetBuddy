@@ -393,9 +393,11 @@ let sheetBlock (testId: string) (children: ReactElement list) : ReactElement =
 
 /// Der feste Platz der Zeile über den Knöpfen eines Dialogs (Vorschau Targets anwenden, budgeting-z3we7): immer
 /// gerendert, mindestens 48 px hoch am Handy und 40 px ab md, damit die Knöpfe nicht springen, wenn eine Meldung kommt
-/// oder geht. Die Live-Region (`aria-live="polite"`) ist der Platz selbst, die Meldung darin trägt keine eigene. Schrift
-/// und Töne wie `sheetLine`, also halbfett. `actLocked`: der Knopf der Meldung ist gesperrt (`aria-disabled`, ohne
-/// Dämpfung), solange im Dialog etwas anderes läuft.
+/// oder geht. Die Live-Region (`aria-live="polite"`) ist der Platz selbst; nur ein Fehler trägt dazu `role="alert"` am
+/// Element wie jede Fehlerzeile. Schrift und Töne wie `sheetLine`, also halbfett. `actLocked`: der Knopf der Meldung ist
+/// gesperrt (`aria-disabled`, ohne Dämpfung), solange im Dialog etwas anderes läuft. Ohne getönte Fläche schließt der
+/// Text des Knopfs bündig mit der rechten Kante ab wie in der Skizze: der Knopf hat `px-2`, die Zeile ragt um dasselbe
+/// Maß nach rechts (`-mr-2`).
 let sheetLineSlot (testId: string) (actLocked: bool) (message: Message option) : ReactElement =
     Html.div [
         prop.custom ("data-testid", testId)
@@ -403,7 +405,12 @@ let sheetLineSlot (testId: string) (actLocked: bool) (message: Message option) :
         prop.className "flex flex-col justify-center min-h-12 md:min-h-10 shrink-0"
         prop.children [
             match message with
-            | Some m -> sheetLineLockable false false actLocked m
+            | Some m ->
+                let p = parts m
+                Html.div [
+                    prop.className (if p.DetailWraps then "" else "-mr-2")
+                    prop.children [ sheetLineLockable false p.IsAlert actLocked m ]
+                ]
             | None -> Html.none
         ]
     ]

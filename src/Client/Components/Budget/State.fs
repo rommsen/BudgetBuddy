@@ -248,19 +248,34 @@ let private pauseCmd (monthKey: string) (request: TargetPauseRequest) : Cmd<Msg>
 /// Dialogs (`generation`), Monat, Kategorie und Absicht. Jeder Aufruf hat seine eigene Befehls-Id.
 let previewPauseCmdWith
     (call: string -> TargetPauseRequest -> Async<Result<PauseSource option, string>>)
-    (generation: int)
-    (monthKey: string)
-    (request: TargetPauseRequest)
+    (order: PreviewPauseOrder)
     : Cmd<Msg> =
+    let request = order.Request
     pauseCallCmdWith
         call
-        (fun result -> PreviewPauseAnswered (generation, monthKey, request.CategoryId, request.Intent, result))
-        (fun message -> PreviewPauseCallLost (generation, monthKey, request.CategoryId, request.Intent, message))
-        monthKey
+        (fun result -> PreviewPauseAnswered (order.Generation, order.Month, request.CategoryId, request.Intent, result))
+        (fun message -> PreviewPauseCallLost (order.Generation, order.Month, request.CategoryId, request.Intent, message))
+        order.Month
         request
 
-let private previewPauseCmd (generation: int) (monthKey: string) (request: TargetPauseRequest) : Cmd<Msg> =
-    previewPauseCmdWith (fun month request -> Api.budget.setTargetPause month request) generation monthKey request
+let private previewPauseCmd (order: PreviewPauseOrder) : Cmd<Msg> =
+    previewPauseCmdWith (fun month request -> Api.budget.setTargetPause month request) order
+
+/// Setzt den Fokus nach einer Antwort im Dialog (`previewPauseFocus`), aber nur, wenn er verloren ist: sein Knopf
+/// verschwand und er steht auf `body`. Hat Roman inzwischen etwas anderes fokussiert, bleibt es dort.
+let private previewFocusCmd (focus: PreviewFocus option) : Cmd<Msg> =
+    match focus with
+    | None -> Cmd.none
+    | Some focus ->
+        // Nach dem nächsten Render: erst dann ist der alte Knopf weg und der neue da.
+        Cmd.ofEffect (fun _ ->
+            Browser.Dom.window.requestAnimationFrame (fun _ ->
+                let active = Browser.Dom.document.activeElement
+                if isNull active || obj.ReferenceEquals (active, Browser.Dom.document.body) then
+                    match Browser.Dom.document.querySelector (previewFocusSelector focus) with
+                    | null -> ()
+                    | element -> (element :?> Browser.Types.HTMLElement).focus ())
+            |> ignore)
 
 /// Target ändern mit Befehls-Id (budgeting-eh8xe): eine Id je Absicht, nach Status 0 einmal wiederholt
 /// (`Retry.command`). Die Antwort trägt Kategorie und Monat des Aufrufs. Ein Aufruf, der auch im zweiten
@@ -754,29 +769,36 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         afterPauseAnswered categoryId month reread (lost, external)
     | PausePreviewLine categoryId ->
         match startPreviewPause categoryId model with
-        | model', Some (monthKey, request) -> model', previewPauseCmd model'.TargetsPreviewGeneration monthKey request, NoOp
+        | model', Some order -> model', previewPauseCmd order, NoOp
         | model', None -> model', Cmd.none, NoOp
     | UndoPreviewPause ->
         match startPreviewLift model with
-        | model', Some (monthKey, request) -> model', previewPauseCmd model'.TargetsPreviewGeneration monthKey request, NoOp
+        | model', Some order -> model', previewPauseCmd order, NoOp
         | model', None -> model', Cmd.none, NoOp
     | PreviewPauseAnswered (generation, month, categoryId, intent, result) ->
         let started = pauseStartGeneration categoryId month model
         let inDialog = previewAnswerInDialog generation categoryId intent model
         let answered = applyPreviewPauseAnswered generation month categoryId intent result model
+        let focus = previewFocusCmd (previewPauseFocus inDialog categoryId intent (Some result))
         match result with
         | Error message ->
             // Steht der Dialog nicht mehr (geschlossen oder neu geöffnet), meldet sich die Ablehnung wie im Inspektor: in
             // der Zeile im Sheet oder in der Leiste. Im Dialog steht sie an der Zeile, weder Toast noch Leiste.
-            let external = if inDialog then NoOp else lineOf LineError (pauseRejectedAwayText message)
-            answered, Cmd.none, external
-        | Ok _ -> afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
+            let external =
+                if inDialog then NoOp
+                else lineOf LineError (previewPauseRejectedAwayText intent (categoryNameOf model categoryId) message)
+            answered, focus, external
+        | Ok _ ->
+            let model', cmd, external =
+                afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
+            model', Cmd.batch [ cmd; focus ], external
     | PreviewPauseCallLost (generation, month, categoryId, intent, message) ->
         let inDialog = previewAnswerInDialog generation categoryId intent model
         let reread = pauseCallLostRereads month model
         let lost = applyPreviewPauseCallLost generation month categoryId intent reread message model
-        let external = if inDialog then NoOp else lineOf LineError (pauseCallLostText reread message)
-        afterPauseAnswered categoryId month reread (lost, external)
+        let external = if inDialog then NoOp else lineOf LineError (previewPauseLostAwayText intent reread message)
+        let model', cmd, external = afterPauseAnswered categoryId month reread (lost, external)
+        model', Cmd.batch [ cmd; previewFocusCmd (previewPauseFocus inDialog categoryId intent None) ], external
     | TargetAmountChanged text -> typeTargetAmount text model, Cmd.none, NoOp
     | TargetDateChanged entry -> typeTargetDate entry model, Cmd.none, NoOp
     | TargetRhythmChanged frequency -> chooseTargetRhythm frequency model, Cmd.none, NoOp

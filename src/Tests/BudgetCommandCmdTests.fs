@@ -13,6 +13,7 @@ open Fable.Remoting.Client
 open Shared.Domain
 open Shared.Budgeting
 open Components.Budget.Types
+open Components.Budget.TargetsPause
 open Components.Budget.State
 open Tests.CmdTiming
 
@@ -88,11 +89,11 @@ let tests =
             let categoryId = Guid.NewGuid()
             let pauseRequest : TargetPauseRequest = { CategoryId = categoryId; Intent = PauseTarget; CommandId = None }
             let pauseSeen, pauseCall = flakyCall (Ok (Some PausedInBb))
-            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, PauseTarget, Ok (Some PausedInBb))) (previewPauseCmdWith pauseCall 3 monthKey pauseRequest)
+            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, PauseTarget, Ok (Some PausedInBb))) (previewPauseCmdWith pauseCall { Generation = 3; Month = monthKey; Request = pauseRequest })
             expectSameIdTwice pauseSeen (fun (r: TargetPauseRequest) -> r.CommandId)
             let liftRequest = { pauseRequest with Intent = LiftPause }
             let liftSeen, liftCall = flakyCall (Ok None)
-            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, LiftPause, Ok None)) (previewPauseCmdWith liftCall 3 monthKey liftRequest)
+            expectAfter 400 (PreviewPauseAnswered (3, monthKey, categoryId, LiftPause, Ok None)) (previewPauseCmdWith liftCall { Generation = 3; Month = monthKey; Request = liftRequest })
             expectSameIdTwice liftSeen (fun (r: TargetPauseRequest) -> r.CommandId)
             let idOf (seen: ConcurrentQueue<string * TargetPauseRequest>) = (snd (Seq.head seen)).CommandId
             Expect.notEqual (idOf liftSeen) (idOf pauseSeen) "Rückgängig ist eine eigene Absicht"
@@ -104,7 +105,7 @@ let tests =
             let call (_: string) (_: TargetPauseRequest) : Async<Result<PauseSource option, string>> =
                 async { return raise (statusZero ()) }
             let request : TargetPauseRequest = { CategoryId = categoryId; Intent = PauseTarget; CommandId = None }
-            expectAfter 400 (PreviewPauseCallLost (2, monthKey, categoryId, PauseTarget, "Http error (0)")) (previewPauseCmdWith call 2 monthKey request)
+            expectAfter 400 (PreviewPauseCallLost (2, monthKey, categoryId, PauseTarget, "Http error (0)")) (previewPauseCmdWith call { Generation = 2; Month = monthKey; Request = request })
         }
 
         // budgeting-eh8xe: Target ändern bekommt seine Befehls-Id.

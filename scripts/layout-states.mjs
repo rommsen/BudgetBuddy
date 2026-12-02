@@ -1461,12 +1461,7 @@ export const STATES = [
     // Die Antwort kommt nie: die Zeile bleibt im Lauf stehen.
     mock: mockTargetsPause(() => {}),
     open: openTargetsAndPause('[data-testid="targets-line"][aria-busy="true"]'),
-    // Invariante 10: die laufende Zeile ist nach der Skizze gedämpft (`opacity-50`), Name und Betrag haben dort 4,41:1.
-    // Die Zeile ist während des Laufs inaktiv (Checkbox gesperrt, Symbol `aria-disabled`). Kann-Sammlung budgeting.
-    // Verengt auf Name und Betrag der laufenden ersten Zeile, die übrigen Zeilen fallen weiter auf.
-    exceptions: [HANDY_WIDTH, PC_WIDTH].flatMap((width) =>
-      ['[data-testid="targets-line"] span "Eine Kategorie', '[data-testid="targets-line"] span "12.160,00"'].map((selector) => ({ width, inv: 10, selector })),
-    ),
+    // Die laufende Zeile ist gedämpft (`opacity-60`); Name und Betrag halten dabei Invariante 10 ohne Ausnahme.
   },
   {
     name: "budget-targets-pause-fehler",

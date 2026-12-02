@@ -806,7 +806,7 @@ let private askWalkTests =
                 let reads = w.Tab = HistoryTab || expected.Tab = HistoryTab
                 if not reads || sent then
                     Expect.equal (not (List.isEmpty cmd)) sent $"{route}: gesendet"
-                Expect.isFalse ((match model'.TargetCall with TargetSaving _ -> true | TargetIdle -> false) && Components.Budget.Pause.pauseBusy model') $"{route}: Target und Pause zugleich"
+                Expect.isFalse ((match model'.TargetCall with TargetSaving _ -> true | TargetIdle -> false) && Components.Budget.Month.pauseBusy model') $"{route}: Target und Pause zugleich"
                 let form = formOf model'
                 Expect.equal (form.ConfirmingChange, form.ConfirmingRemove) (expected.WarnOpen, expected.RemoveOpen) $"{route}: Rückfragen offen"
                 let busy = expected.TargetPending || expected.PausePending
