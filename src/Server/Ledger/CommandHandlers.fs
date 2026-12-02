@@ -4525,8 +4525,10 @@ let private pushAmount
 /// Zieht die Gegenbuchung eines ganzen Übertrags nach einem erfolgreichen Update in BB nach
 /// (ADR 0092 Nachtrag 2026-11-10, ledger-t4rk8): YNAB hat ihren Betrag mit umgekehrtem Vorzeichen
 /// mitgeändert, BB schreibt dasselbe als `EntryAmountChangedInBb` (Actor `UserInBb`) auf den Partner.
-/// Steht der Partner schon dort (oder ist er aufgeteilt, also keine ganze Gegenbuchung), kein
-/// Ereignis. Liefert die Id des nachgezogenen Partners.
+/// Steht der Partner schon dort, kein Betrags-Ereignis; trägt er dann noch einen offenen
+/// Betrags-Fehlschlag, ist der mit dem Update beendet (`EntryAmountWrittenBackToYnab`, Actor
+/// `UserInBb`). Ist er aufgeteilt (keine ganze Gegenbuchung), kein Ereignis. Liefert die Id des
+/// nachgezogenen Partners.
 let private followTransferCounterpart (now: DateTime) (entry: Entry) (amount: Money) : Async<Guid option> =
     async {
         match! loadTransferPartner entry with
@@ -4538,6 +4540,12 @@ let private followTransferCounterpart (now: DateTime) (entry: Entry) (amount: Mo
                         reviewMarkEvent partner.Id now UserInBb (
                             EntryAmountChangedInBb { OldAmount = partner.Amount; NewAmount = target }
                         )
+                    ]
+            elif partner.AmountWriteBackFailure.IsSome then
+                // YNAB steht jetzt auf dem BB-Stand des Partners (Review ledger-t4rk8).
+                do!
+                    Ledger.Persistence.appendAndApply [
+                        reviewMarkEvent partner.Id now UserInBb EntryAmountWrittenBackToYnab
                     ]
             let (EntryId partnerId) = partner.Id
             return Some partnerId
@@ -4658,7 +4666,9 @@ let private amountWriteBackOf (writeBack: CategoryWriteBack) : AmountWriteBack =
 /// "Erneut senden" am Hinweis "Betrag nicht in YNAB" (ADR 0092): sendet den Betrag des aktuellen
 /// BB-Stands. Eine unaufgeteilte Buchung per Update; eine aufgeteilte als Ersatz mit ihren Zeilen
 /// (DELETE und POST, bzw. nur das POST, wenn das DELETE schon gelungen ist), was auch einen
-/// offenen Kategorie-Fehlschlag beendet. Erfolg schreibt `EntryAmountWrittenBackToYnab` (Actor
+/// offenen Kategorie-Fehlschlag beendet. Bei einem ganzen Übertrag gelten vorher dieselben Sperren
+/// wie in `setEntryAmount` (Gegenbuchung und Tracking-Konto), gesperrt ohne Aufruf und ohne
+/// Ereignis. Erfolg schreibt `EntryAmountWrittenBackToYnab` (Actor
 /// `UserInBb`), ein erneuter Fehlschlag ersetzt den Grund (die Baseline bleibt). Ohne offenen
 /// Fehlschlag tut der Befehl nichts (`AmountNotSent`).
 let retryAmountWriteBack
@@ -4679,12 +4689,26 @@ let retryAmountWriteBack
             | Some entry when entry.AmountWriteBackFailure.IsNone && not (hasOpenReplace entry) ->
                 return Ok AmountNotSent
             | Some entry when List.isEmpty entry.Splits && not (hasOpenReplace entry) ->
-                let baseline = amountBaseline entry entry.Amount
-                let! writeBack = pushAmount now push entry baseline entry.Amount
-                // Ein ganzer Übertrag: YNAB hat die Gegenbuchung jetzt mitgezogen (ledger-t4rk8).
-                if writeBack = AmountSent then
-                    do! followTransferCounterpart now entry entry.Amount |> Async.Ignore
-                return Ok writeBack
+                // Ein ganzer Übertrag: YNAB zieht die Gegenbuchung mit. Ist sie seit dem Fehlschlag
+                // abgeglichen, gelöscht oder aufgeteilt (oder liegt ein Konto außerhalb des Budgets),
+                // geht kein Update hinaus, dieselben Sperren wie in `setEntryAmount`.
+                let! lockReason =
+                    if isWholeTransfer entry then
+                        async {
+                            let! partner = loadTransferPartner entry
+                            return! amountLockReason tools.IsTrackingAccount entry partner
+                        }
+                    else
+                        async.Return None
+                match lockReason with
+                | Some reason -> return Error reason
+                | None ->
+                    let baseline = amountBaseline entry entry.Amount
+                    let! writeBack = pushAmount now push entry baseline entry.Amount
+                    // Ein ganzer Übertrag: YNAB hat die Gegenbuchung jetzt mitgezogen (ledger-t4rk8).
+                    if writeBack = AmountSent then
+                        do! followTransferCounterpart now entry entry.Amount |> Async.Ignore
+                    return Ok writeBack
             | Some entry ->
                 let baseline = categoryBaseline entry (entry.Category, entry.Splits)
                 let! writeBack =
