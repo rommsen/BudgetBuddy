@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-02 12:32 -- Review-Lauf: banking-import-pf5n2
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-pf5n2 (db8812c0)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 15, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** f386d8ed
+**Behoben:** nach unklaren Fehlern (Timeout, Dialogfehler, 400, 503, Dienst weg, unlesbare Antwort, Ausnahme vor der Antwort) kein zweiter Anmeldeversuch im selben Lauf (continuationAfter ohne Platzhalter-Zweig); Sperre im Abruf über loginBlockBehindGateWith wie im Verbindungstest; Fehler als Typ (IngAccountFailure, IngBusyGate), Kassenbuch-Grund und Ausnahmetext nur im Server-Log; der Lauf wirft nie (IngFetchFailed, Gates frei); Tests für Sperr-Matrix, Latin-1, unlesbaren Kontoauszug, Ausnahme beim Buchen, fehlende Kennung; truncateMemo, Platzhalter-AccountId; README ING-Abruf, Ablehnung und Sperre nachgezogen
+**Kann-Sammlung:** Speichern während laufendem Abruf (banking-import-asr13)
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS im Fix-Worktree (dotnet 5930, node 384), 13 Gegenproben rot; Gate auf dem kombinierten Stand folgt
+
+---
+
 ## 2026-12-02 12:10 -- Task verified and completed: banking-import-pf5n2 - "ING-Abruf mit Buchen je Konto: Sidecar, CAMT, Stichtag, 89 und 365 Tage, ein Anmeldeversuch je Lauf, keine Anmeldung nach Ablehnung"
 
 **Type:** Work / Task completion
