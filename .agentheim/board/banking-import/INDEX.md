@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 1
 - **Done:** 19
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `todo/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
 - **banking-import-qyasr** — "Netz „Bei der ING geändert?“: eine neue ING-Buchung mit Tag und Betrag einer verschwundenen wartet als unsicheres Duplikat, jeder Abruf zählt verschwundene Schlüssel" (feature) — `todo/banking-import-qyasr-bei-der-ing-geaendert.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-t7adz** — "Ein Abruflauf für beide Banken: „Abrufen“ und „Automatisch abrufen“ holen erst die ING, dann Comdirect, mit Zahlen je Bank" (feature) — `doing/banking-import-t7adz-ein-abruflauf-fuer-beide-banken.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
