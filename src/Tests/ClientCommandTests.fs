@@ -92,7 +92,7 @@ let tests =
                 let msg = firstDispatched (Components.Settings.State.disconnectBankCmd lost)
                 let model, _ = Components.Settings.State.init ()
                 let settled, _, _ = Components.Settings.State.update msg { model with BankDisconnect = Loading }
-                Expect.equal settled.BankDisconnect (Failure "Antwort auf das Trennen fehlt. Stand prüfen oder wiederholen.") "Hinweis"
+                Expect.equal settled.BankDisconnect (Failure "Antwort auf das Trennen fehlt. Die Verbindung kann trotzdem getrennt sein, BB liest den Stand neu.") "Hinweis"
             }
             test "ein gelungenes Trennen kommt als Erfolg an" {
                 let msg = firstDispatched (Components.Settings.State.disconnectBankCmd (fun () -> async { return Ok () }))

@@ -416,9 +416,10 @@ let autoFetchAnswerMissingText = "Antwort auf das Speichern fehlt. BB liest den 
 let tanAnswerLostText =
     "Antwort auf „Ich habe bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
 
-/// Der Satz, wenn die Antwort auf „Trennen“ fehlt: die Verbindung kann gelöscht sein. BB lädt den Bankstatus neu
-/// (`LoadBankStatus`); der Satz bittet, den Stand zu prüfen oder das Trennen zu wiederholen.
-let bankDisconnectAnswerMissingText = "Antwort auf das Trennen fehlt. Stand prüfen oder wiederholen."
+/// Der Satz, wenn die Antwort auf „Trennen“ fehlt: die Verbindung kann gelöscht sein, BB lädt den Bankstatus neu
+/// (`LoadBankStatus`). Gleiche Form wie die anderen Sätze bei fehlender Antwort (Roman, 2026-12-03).
+let bankDisconnectAnswerMissingText =
+    "Antwort auf das Trennen fehlt. Die Verbindung kann trotzdem getrennt sein, BB liest den Stand neu."
 
 /// Ein gescheitertes Speichern als Rückmeldung (Styleguide §2): lehnt der Server ab, ist es ein Fehler (rot, Text aus
 /// `refused`); fehlt seine Antwort, kann gespeichert sein, der Ausgang ist unsicher (gelb, `answerMissing`).
