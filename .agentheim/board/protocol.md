@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 07:04 -- Batch started: [banking-import-bf3v9, banking-import-c7y43, banking-import-j1jy8]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN", banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie", banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
+**Parallel:** yes (3 workers, MAX_PARALLEL 3) — banking-import-kksz1 zur nächsten Welle gehalten: ändert wie bf3v9 Fetch/State.fs (TanTimeout); banking-import-kqj13 wartet in backlog auf bf3v9. Merge-Reihenfolge: c7y43 und j1jy8 berühren beide BankImportTests.fs
+
+---
+
 ## 2026-12-03 06:49 -- Modeling / Promoted: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
 
 **Type:** Modeling / Promote

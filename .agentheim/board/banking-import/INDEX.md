@@ -11,21 +11,21 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 4
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 3
 - **Done:** 24
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
 - **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `todo/banking-import-kksz1-tote-typen-tautologische-tests.md`
-- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `todo/banking-import-j1jy8-invarianten-ohne-test.md`
-- **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `todo/banking-import-c7y43-rohe-ausnahmetexte.md`
-- **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `todo/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `doing/banking-import-j1jy8-invarianten-ohne-test.md`
+- **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `doing/banking-import-c7y43-rohe-ausnahmetexte.md`
+- **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `doing/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)

@@ -1,7 +1,7 @@
 ---
 id: banking-import-bf3v9
 title: "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-03
