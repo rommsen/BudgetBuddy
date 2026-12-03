@@ -304,6 +304,22 @@ let todoStateTests =
             Expect.equal stale.ImportStand (Some "vor 5 Min.") "Stand in Eintrag 1 bleibt der neuere"
             Expect.equal stale.IngLoginBlock None "die alte Sperre kommt nicht zurück"
 
+        // banking-import-kxjj1: die Antwort der Sync-Historie füllt beide Stände, je Bank für die Kopfzeile und den jüngsten
+        // für Eintrag 1.
+        testCase "Die Sync-Historie füllt den Stand je Bank und den jüngsten Stand für Eintrag 1" <| fun () ->
+            let now = DateTime(2026, 11, 7, 12, 0, 0)
+            let session (minutesAgo: float) (bank: ImportBank) : SyncSession =
+                let at = now.AddMinutes(-minutesAgo)
+                { Id = SyncSessionId (Guid.NewGuid()); StartedAt = at; CompletedAt = Some at; Status = SyncSessionStatus.Completed
+                  Trigger = Manual; Counts = emptyFetchCounts; Banks = [ { Bank = bank; Outcome = BankRan (emptyFetchCounts, None) } ] }
+            let entered = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
+            let answered =
+                Components.Overview.State.applyAnswer
+                    (SyncHistoryLoaded (entered.NotInYnabRequest, now, Ok [ session 4320.0 ImportBank.Comdirect; session 120.0 ImportBank.Ing ]))
+                    entered
+            Expect.equal answered.ImportStands [ ImportBank.Ing, "vor 2 Std."; ImportBank.Comdirect, "vor 3 Tagen" ] "je Bank, ING zuerst"
+            Expect.equal answered.ImportStand (Some "vor 2 Std.") "der jüngste über beide Banken"
+
         testCase "Der Stand des Imports: je Bank die jüngste abgeschlossene Sitzung, in der sie ohne Problem lief" <| fun () ->
             let session (minutesAgo: float) (status: SyncSessionStatus) (banks: BankFetch list) : SyncSession =
                 let at = DateTime(2026, 11, 7, 12, 0, 0).AddMinutes(-minutesAgo)
@@ -314,16 +330,18 @@ let todoStateTests =
             let sessions =
                 [ session 4320.0 SyncSessionStatus.Completed [ ran ImportBank.Ing; ran ImportBank.Comdirect ]
                   session 300.0 SyncSessionStatus.Completed [ ran ImportBank.Ing ]
-                  session 120.0 SyncSessionStatus.Completed
-                      [ ran ImportBank.Ing; { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ]
                   session 60.0 SyncSessionStatus.Completed
                       [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some "abgelehnt") }; ran ImportBank.Comdirect ]
+                  // Jünger als der letzte Lauf jeder Bank: zählte ein Überspringen als Import, stünde hier „vor 30 Min.“.
+                  session 30.0 SyncSessionStatus.Completed
+                      [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked "gesperrt") }
+                        { Bank = ImportBank.Comdirect; Outcome = BankSkipped NotConnected } ]
                   session 5.0 (SyncSessionStatus.Failed "x") [ ran ImportBank.Ing ] ]
             let stands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at)
             Expect.equal
                 stands
-                [ ImportBank.Ing, "vor 2 Std."; ImportBank.Comdirect, "vor 1 Std." ]
-                "ING ohne die Ablehnung, Comdirect ohne das Überspringen, nie eine gescheiterte Sitzung; ING zuerst"
+                [ ImportBank.Ing, "vor 5 Std."; ImportBank.Comdirect, "vor 1 Std." ]
+                "ING ohne Ablehnung und Sperre, Comdirect ohne das Überspringen, nie eine gescheiterte Sitzung; ING zuerst"
             Expect.equal (lastImportAt sessions |> Option.map (importStandText now)) (Some "vor 1 Std.") "jüngster Stand beider Banken"
             Expect.equal
                 (lastImportByBank [ session 30.0 SyncSessionStatus.Completed [ ran ImportBank.Comdirect ] ] |> List.map fst)

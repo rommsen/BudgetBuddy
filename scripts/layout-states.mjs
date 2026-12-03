@@ -940,10 +940,13 @@ const SETTINGS_BOTH_BANKS = {
     Accounts: [{ Iban: "DE00000000000000004711", Label: "Girokonto", Kind: "IngGiro", YnabAccountId: W("YnabAccountId", guid(9201)), StartDate: "2026-12-01T00:00:00" }],
   },
 };
-/// Die Übersicht mit dem Sheet „Abrufen“, beide Banken eingerichtet, `startSync` liefert die Sitzung mit `banks`.
-const mockFetchBanks = (banks) => async (page) => {
+/// Nur die ING eingerichtet, Comdirect nicht: der Untertitel des Sheets nennt „ING“.
+const SETTINGS_ING_ONLY = { ...SETTINGS_BOTH_BANKS, Comdirect: null };
+/// Die Übersicht mit dem Sheet „Abrufen“, ohne Angabe beide Banken eingerichtet, `startSync` liefert die Sitzung mit
+/// `banks`.
+const mockFetchBanks = (banks, settings = SETTINGS_BOTH_BANKS) => async (page) => {
   await mockOverview(page);
-  await page.route("**/api/SettingsApi/getSettings", (r) => json(r, SETTINGS_BOTH_BANKS));
+  await page.route("**/api/SettingsApi/getSettings", (r) => json(r, settings));
   await page.route("**/api/SyncApi/startSync", (r) => json(r, { Ok: { Fetched: syncSessionWith(banks) } }));
 };
 const fetchLayer = (page) => page.locator('[data-layer="dialog"]').or(page.locator(".bottom-sheet.active").first());
@@ -3931,7 +3934,8 @@ export const STATES = [
     name: "abrufen-nichts-neues-uebersprungen",
     route: "/",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: mockFetchBanks([bankRan("Ing", {}), { Bank: "Comdirect", Outcome: { BankSkipped: "NotSetUp" } }]),
+    // Comdirect ist nicht eingerichtet, wie der Grund „nicht eingerichtet“ sagt: der Untertitel nennt nur „ING“.
+    mock: mockFetchBanks([bankRan("Ing", {}), { Bank: "Comdirect", Outcome: { BankSkipped: "NotSetUp" } }], SETTINGS_ING_ONLY),
     open: openFetch("fetch-done"),
     primary: (page) => fetchLayer(page).getByRole("button", { name: "Schließen" }).last(),
   },
