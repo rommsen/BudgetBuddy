@@ -111,6 +111,21 @@ test("[layout] Gegenbeweis Invariante 2: ein Knopf mit 46 px meldet die Trefferf
   assert.ok(hits.some((v) => v.selector.includes("rule-move-down") && v.value === "46 × 46 px"), hits.map(formatViolation).join("\n"));
 });
 
+test("[layout] Gegenbeweis Invariante 2: ein Schieberegler mit 20 px Höhe meldet die Trefferfläche", async () => {
+  // banking-import-kqj13: der Regler „Transaktionszeitraum“ war am Handy 16 bis 20 px hoch, Invariante 2 maß nur
+  // Knöpfe, Links, Tabs und Optionen. Ohne `input[type="range"]` in ihrer Auswahl bleibt dieser Test rot.
+  const hits = await brokenRun("einstellungen-sync-bearbeiten", HANDY_WIDTH, 2, null, (page) =>
+    page.locator("[data-form-pair]").evaluate((pair) => {
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.setAttribute("data-testid", "sweep-range");
+      slider.style.cssText = "display: block; width: 100%; height: 20px; margin: 0;";
+      pair.before(slider);
+    })
+  );
+  assert.ok(hits.some((v) => v.selector.includes("sweep-range") && v.value.endsWith("× 20 px")), hits.map(formatViolation).join("\n"));
+});
+
 test("[layout] Gegenbeweis Invariante 3: ein Feld mit 15 px Schrift meldet die Schrift", async () => {
   const hits = await brokenFinds("kassenbuch-filter-kategorie", HANDY_WIDTH, 3, "input { font-size: 15px !important; }");
   assert.ok(hits.some((v) => v.value === "font-size 15px"), hits.map(formatViolation).join("\n"));

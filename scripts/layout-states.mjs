@@ -3177,8 +3177,10 @@ export const STATES = [
     },
     oneRow: (page) => page.locator("[data-form-pair] > *"),
   },
-  // banking-import-kqj13: Bearbeiten der Karte Sync-Einstellungen, Auswahlfeld „Transaktionszeitraum“ statt Regler und
-  // das Knopfpaar in einer Zeile.
+  // banking-import-kqj13 (Bug): der Schieberegler „Transaktionszeitraum“ war am Handy nur 16 bis 20 px hoch, unter der
+  // Trefferfläche von 48 px (Invariante 2, misst auch `input[type="range"]`). Gewartet wird auf das Knopfpaar statt auf
+  // das Feld, damit der Zustand auch mit dem alten Regler entsteht: mit ihm meldet er „input: 314 × 16 px“ bei 412 px.
+  // Dazu das Knopfpaar in einer Zeile.
   {
     name: "einstellungen-sync-bearbeiten",
     route: "/settings",
@@ -3186,8 +3188,9 @@ export const STATES = [
     mock: mockSettings,
     open: async (page) => {
       await openSettings(page);
-      await settingsCard(page, "Sync-Einstellungen").getByRole("button", { name: "Bearbeiten" }).click();
-      await page.locator("#sync-days").waitFor();
+      const card = settingsCard(page, "Sync-Einstellungen");
+      await card.getByRole("button", { name: "Bearbeiten" }).click();
+      await card.locator("[data-form-pair]").waitFor();
     },
     oneRow: (page) => page.locator("[data-form-pair] > *"),
   },

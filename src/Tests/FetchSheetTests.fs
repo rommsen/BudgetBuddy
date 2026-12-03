@@ -23,10 +23,9 @@ let private before = sessionWith "00000000-0000-4000-8000-0000000000b1" Complete
 let private booked = sessionWith "00000000-0000-4000-8000-0000000000b2" Completed { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2 }
 let private waitingTan = sessionWith "00000000-0000-4000-8000-0000000000b2" AwaitingTan emptyFetchCounts
 
-/// So kommt eine abgelaufene Push-TAN heute beim Client an: als `ComdirectAuthFailed` mit dem Satz aus
-/// `BankPort.comdirectErrorToString TanChallengeExpired`.
+/// So kommt eine abgelaufene Push-TAN beim Client an: als `ComdirectAuthFailed` mit der Meldung des Servers.
 let private tanExpired =
-    SyncError.ComdirectAuthFailed "TAN challenge expired. Please start a new sync and confirm within the time limit."
+    SyncError.ComdirectAuthFailed (Server.BankPort.comdirectErrorToString ComdirectError.TanChallengeExpired)
 
 let private never<'T> : Async<'T> = Async.FromContinuations(fun _ -> ())
 

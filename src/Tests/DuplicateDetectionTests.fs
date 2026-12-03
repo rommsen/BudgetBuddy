@@ -307,7 +307,7 @@ let detectDuplicateTests =
             | _ -> failwith "Expected ConfirmedDuplicate"
         }
 
-        test "detectDuplicate returns PossibleDuplicate for fuzzy match" {
+        test "ein Treffer nur über Datum, Betrag und Payee ist ein unsicheres Duplikat mit dem Payee des Treffers" {
             let today = DateTime.Today
             let bankTx = createBankTransaction "NEW_REF" (Some "AMAZON EU") "Memo" -50m today
             let ynabTransactions = [
