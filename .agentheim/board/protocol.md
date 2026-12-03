@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 07:55 -- Task verified and completed: banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
+
+**Type:** Work / Task completion
+**Task:** banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
+**Summary:** Tests für die README-Invarianten Konto-Id, Transaktion der Sync-Sitzung und runStatusOf, mit Gegenproben
+**Duration:** 55m
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 10
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 07:38 -- Modeling / Promoted: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
 
 **Type:** Modeling / Promote
