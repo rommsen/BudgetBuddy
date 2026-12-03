@@ -5,6 +5,28 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 01:08 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** ab 2026-12-02 22:38 (Batch-Start Welle 1) bis jetzt, zwei Wellen mit je einem Review-Lauf
+**Completed:** 5 (first-try PASS: 5, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** banking-import-q7vd2: 1, ledger-t4rk8: 1, banking-import-n4z2a: 1, banking-import-kxjj1: 1, infrastructure-rm6zb: 1
+**Commits:** 24 (8805df21..d23eafed)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 80% product-facing / 20% harness / 0% bookkeeping (5 tasks)
+**Carry-over:** none — working tree clean; keine Worktrees übrig; 7 RESULT-Sidecars entfernt
+**Reviews:** Welle 1 (93da8db0): 25 behoben, 2 Rückfragen; Welle 2 (d23eafed): 18 behoben, 3 Rückfragen; dazu Testfix 035da012 (wackelnder Spiegel-Test). Gate auf d5b9c890: VERIFY: PASS (dotnet 6040, node 393)
+**Rückfragen an Roman:** Kontowahl YNAB-Konto am Handy Dropdown oder Sheet; Nicht eingerichtet rot (ING) oder gelb (Comdirect); ING-Sperre im Sheet rot, sonst gelb; Ergebnis-Kopf größer als Sheet-Titel; PC-Toast mit Ansehen nach 5 s weg
+**Vorgeschlagen:** /architecture-review banking-import (noch nie ein Bestandsreview, über 25 erledigte Tasks). /review-agents für den Rest entfällt, beide Wellen sind reviewt
+**Nicht gepusht, nicht deployt.**
+
+---
+
 ## 2026-12-03 01:07 -- Review-Lauf: Welle 2 (kxjj1, rm6zb)
 
 **Type:** Review / Review-Lauf
