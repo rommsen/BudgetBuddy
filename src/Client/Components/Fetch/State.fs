@@ -135,9 +135,12 @@ let private recover (recovery: StartRecovery) (session: SyncSession option) (mod
         match recovery.Cause with
         // Der Start kam nie an, oder die Sitzung stammt aus einem früheren Abruf.
         | LostAnswer reason -> failed (interruptedStartMessage reason) model, Cmd.none, NoOp
-        // Die laufende Sitzung ist weg, etwa auf dem anderen Gerät abgebrochen.
-        | RunningSession ->
+        // Die laufende Sitzung ist weg, etwa auf dem anderen Gerät abgebrochen. Roman hat hier nichts gestartet: ist das
+        // Sheet zu, springt es nicht auf, der Satz steht beim nächsten „Abrufen“ (banking-import-gjm4f).
+        | RunningSession when model.IsOpen ->
             failed sessionGoneMessage model, Cmd.none, NoOp
+        | RunningSession ->
+            { model with Session = Failure sessionGoneMessage; Phase = FetchGoneUnseen }, Cmd.none, NoOp
 
 /// Das Lesen beim Nachlesen scheitert.
 let private recoveryReadFailed (recovery: StartRecovery) (reason: string) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
@@ -153,6 +156,10 @@ let private recoverFrom (ports: FetchPorts) (reason: string) (before: SyncSessio
 
 let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
+    // Der Satz zur verschwundenen Sitzung wartet: das Sheet zeigt ihn, gelesen wird erst beim nächsten „Abrufen“.
+    | Opened when model.Phase = FetchGoneUnseen ->
+        { model with IsOpen = true; Phase = FetchIdle }, Cmd.none, NoOp
+
     | Opened ->
         let model = { model with IsOpen = true }
         // Ein Auftrag, ein Start, eine TAN-Bestätigung oder ein Nachlesen läuft schon: das Sheet zeigt ihn. Lief eine

@@ -68,11 +68,13 @@ type FeedbackPlace =
     /// Karte ING: ein gescheiterter Verbindungstest, rot im Block der Karte.
     | IngTestBlock
 
-/// Gelungen (Erfolgsrolle) oder gescheitert (rot); der Text steht fertig darin.
+/// Gelungen (Erfolgsrolle), gescheitert (rot) oder mit unsicherem Ausgang (gelb, die Antwort des Servers fehlt,
+/// banking-import-gjm4f); der Text steht fertig darin.
 [<RequireQualifiedAccess>]
 type SettingsNote =
     | Done of string
     | Failed of string
+    | Uncertain of string
 
 /// Was nach einem Speichern kurz leuchtet.
 type FlashTarget =
@@ -351,6 +353,12 @@ let faultAt (place: FeedbackPlace) (model: Model) : string option =
     | Some (SettingsNote.Failed text) -> Some text
     | _ -> None
 
+/// Der gelbe Text an diesem Platz: der Ausgang ist unsicher.
+let uncertainAt (place: FeedbackPlace) (model: Model) : string option =
+    match feedbackAt place model with
+    | Some (SettingsNote.Uncertain text) -> Some text
+    | _ -> None
+
 /// Der Text in der Erfolgsrolle an diesem Platz.
 let doneAt (place: FeedbackPlace) (model: Model) : string option =
     match feedbackAt place model with
@@ -408,6 +416,16 @@ let autoFetchAnswerMissingText = "Antwort auf das Speichern fehlt. BB liest den 
 let tanAnswerLostText =
     "Antwort auf „Ich habe bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
 
+/// Der Satz, wenn die Antwort auf „Trennen“ fehlt: die Verbindung kann gelöscht sein, BB liest den Stand neu.
+let bankDisconnectAnswerMissingText = "Antwort auf das Trennen fehlt. Stand prüfen oder wiederholen."
+
+/// Ein gescheitertes Speichern als Rückmeldung (Styleguide §2): lehnt der Server ab, ist es ein Fehler (rot, Text aus
+/// `refused`); fehlt seine Antwort, kann gespeichert sein, der Ausgang ist unsicher (gelb, `answerMissing`).
+let saveFailureNote (refused: SettingsError -> string) (answerMissing: string) (failure: SaveFailure) : SettingsNote =
+    match failure with
+    | SaveFailure.Refused error -> SettingsNote.Failed (refused error)
+    | SaveFailure.AnswerMissing _ -> SettingsNote.Uncertain answerMissing
+
 /// Der Schalter „Automatisch abrufen“ ist gesperrt, solange die Karte Sync-Einstellungen speichert.
 let autoFetchSwitchLocked (model: Model) : bool =
     model.SyncSave.IsSome
@@ -416,7 +434,8 @@ let autoFetchSwitchLocked (model: Model) : bool =
 let autoFetchIntervalLocked (model: Model) : bool =
     not model.AutoFetchEnabledInput || model.SyncSave.IsSome
 
-/// Die Ablehnung, die an diesem Element steht.
+/// Die Ablehnung, die an diesem Element steht (rot, auch am Feld). Eine fehlende Antwort steht gelb darunter
+/// (`uncertainAt`), das Feld bleibt ohne Fehlerrahmen.
 let autoFetchErrorAt (control: AutoFetchControl) (model: Model) : string option =
     faultAt (Field (AutoFetchField control)) model
 
@@ -486,6 +505,13 @@ let bankDisconnectErrorText (error: SyncError) : string =
     match error with
     | SyncError.DatabaseError (_, message) -> message
     | _ -> "Bank trennen gescheitert. Stand prüfen oder wiederholen."
+
+/// Die Rückmeldung zu „Bank trennen“: ein Fehler des Servers rot, eine fehlende Antwort gelb (banking-import-gjm4f).
+let bankDisconnectNote (model: Model) : SettingsNote option =
+    match model.BankDisconnect with
+    | Failure reason when reason = bankDisconnectAnswerMissingText -> Some (SettingsNote.Uncertain reason)
+    | Failure reason -> Some (SettingsNote.Failed reason)
+    | _ -> None
 
 /// "Bank trennen" fehlt nur, wenn es nichts zu trennen gibt. Auch aus `Disconnected` kann ein Wert
 /// liegen, den das Löschen nicht erreicht hat: dann bleibt der Knopf für den zweiten Versuch.

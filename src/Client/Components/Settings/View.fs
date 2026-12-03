@@ -45,12 +45,19 @@ let private cardHead (title: string) (status: (string * bool) option) (saved: st
 let private sectionHeader (title: string) (isConfigured: bool) (saved: string option) =
     cardHead title (Some ("Verbunden", isConfigured)) saved
 
-/// Rückmeldung unter einem Feld oder Knopf: „✓ …“ in der Erfolgsrolle oder rot (§5).
+/// Rückmeldung unter einem Feld oder Knopf: „✓ …“ in der Erfolgsrolle, rot oder bei fehlender Antwort gelb (§2, §5).
 let private noteBelow (note: SettingsNote option) =
     match note with
     | Some (SettingsNote.Done text) -> Html.div [ Feedback.saved text ]
     | Some (SettingsNote.Failed text) -> ErrorDisplay.inline' text
+    | Some (SettingsNote.Uncertain text) -> ErrorDisplay.inlineAttention text
     | None -> Html.none
+
+/// Wie `noteBelow`, nur Fehler und unsicherer Ausgang: rot oder gelb, eine Bestätigung steht hier nicht.
+let private problemBelow (place: FeedbackPlace) (model: Model) =
+    match feedbackAt place model with
+    | Some (SettingsNote.Done _) -> Html.none
+    | note -> noteBelow note
 
 // ============================================
 // Read-Only Display Helpers
@@ -429,14 +436,15 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
             | NotAsked
             | Loading -> ()
 
-            match model.BankDisconnect with
-            | Failure reason -> ErrorDisplay.cardCompact reason None
+            // Ein Fehler des Servers rot, eine fehlende Antwort gelb (`bankDisconnectNote`).
+            match bankDisconnectNote model with
+            | Some (SettingsNote.Uncertain text) -> ErrorDisplay.notice text
+            | Some (SettingsNote.Failed reason) -> ErrorDisplay.cardCompact reason None
             | _ -> ()
 
-            // Verbindungstest und TAN gescheitert: der Grund steht hier, in Lesen und Bearbeiten.
-            match faultAt BankBlock model with
-            | Some reason -> ErrorDisplay.inline' reason
-            | None -> ()
+            // Verbindungstest und TAN gescheitert: der Grund steht hier, in Lesen und Bearbeiten. Fehlt die Antwort auf
+            // „Ich habe bestätigt“, steht der Satz gelb.
+            problemBelow BankBlock model
 
             if isTanPending model then
                 tanWaitingBlock model model.EditingSection dispatch
@@ -479,6 +487,9 @@ let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
                 })
             match doneAt (Field (AutoFetchField AutoFetchIntervalField)) model with
             | Some text -> Feedback.saved text
+            | None -> ()
+            match uncertainAt (Field (AutoFetchField AutoFetchIntervalField)) model with
+            | Some text -> ErrorDisplay.inlineAttention text
             | None -> ()
         ]
     ]
@@ -649,9 +660,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
 
                     // Der Server nennt kein Feld (`ComdirectCredentialsInvalid ("general", …)`), deshalb steht ein
                     // abgelehntes Speichern über dem Knopf statt unter einem Feld.
-                    match faultAt (FormField ComdirectSection) model with
-                    | Some reason -> ErrorDisplay.inline' reason
-                    | None -> ()
+                    problemBelow (FormField ComdirectSection) model
 
                     // Hinweis in Blau (ADR 0087 Punkt 4) als DS-Baustein, der Link am Handy 48 px hoch.
                     ErrorDisplay.hintWithLink
@@ -1089,6 +1098,10 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                     | None -> Input.Normal
                                 ClassName = Some "w-full"
                         })
+                    // Fehlt die Antwort auf das Speichern, steht der Satz gelb unter dem Feld, ohne Fehlerrahmen.
+                    match uncertainAt (FormField SyncSection) model with
+                    | Some text -> ErrorDisplay.inlineAttention text
+                    | None -> ()
 
                     // Speichern die Tage, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt, solange
                     // „Automatisch abrufen“ speichert (syncSaveLocked).
