@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 01:07 -- Review-Lauf: Welle 2 (kxjj1, rm6zb)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 93da8db0..ddeeccc6 (banking-import-kxjj1, infrastructure-rm6zb, Testfix 035da012)
+**Agents:** review-frontend, review-design, review-tests (kein Server-Code im Bereich)
+**Funde:** behoben 18, verworfen 1, Rückfrage 3, Ticket 0, Kann-Sammlung 4
+**Commits:** 6130d81a, c042d731, 47c090ce, ea9ef790, d5b9c890
+**Behoben:** späte alte Antwort setzte Stand des Imports und Sperre der ING zurück (Anfrage-Nummer); Art der Bankzeile im Typ statt im Text; Teilerfolg mit Ton Partial statt roter Zahl; keine verschachtelte Live-Region; Toast nach Abruf mit „ · “; Karte ING per Effekt mit Fokus auf den Kopf; Größen von sheetResult in Styleguide und Tokens; Tests für Stände aus der Sync-Historie, Untertitel je fehlendem Feld, Ton der Ergebniszeile; Sweep-Fixture nur ING eingerichtet; Wächter-Fixtures für (*), Blockkommentar und interpolierten String im Loch
+**Verworfen:** eigene DS-Variante für den Umbruch in Zu tun (nur eine Stelle)
+**Rückfrage:** ING-Sperre im Sheet rot, in Zu tun und Karte gelb; Ergebnis-Kopf 18 px größer als Sheet-Titel 17 px; PC-Toast mit Ansehen nach 5 s weg
+**Verifikation:** VERIFY: PASS (dotnet 6040 grün, node 393 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) im Fix-Worktree auf d5b9c890; main war seit dem Abzweig (ddeeccc6) unverändert, der ff-Merge ist identisch mit dem geprüften Stand
+
+---
+
 ## 2026-12-03 00:45 -- Task verified and completed: banking-import-kxjj1 - "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung"
 
 **Type:** Work / Task completion
