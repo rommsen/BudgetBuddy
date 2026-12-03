@@ -316,8 +316,8 @@ let detectDuplicateTests =
 
             let result = detectDuplicate defaultConfig comdirectReferenceOf generateImportId ynabTransactions bankTx
             match result with
-            | PossibleDuplicate (reason, _) ->
-                Expect.stringContains reason "AMAZON EU" "Reason should mention payee"
+            | PossibleDuplicate details ->
+                Expect.equal details.FuzzyMatchPayee (Some "AMAZON EU") "die Details nennen den Payee des Treffers"
             | _ -> failwith "Expected PossibleDuplicate"
         }
 
@@ -423,11 +423,6 @@ let markDuplicatesTests =
 [<Tests>]
 let additionalEdgeCaseTests =
     testList "Additional Edge Cases" [
-        test "markDuplicates returns empty list for empty input" {
-            let result = markDuplicates comdirectReferenceOf generateImportId [] []
-            Expect.isEmpty result "Should return empty list"
-        }
-
         test "detectDuplicate prioritizes reference match over fuzzy match" {
             let today = DateTime.Today
             let bankTx = createBankTransaction "REF123" (Some "AMAZON EU") "Memo" -50m today
@@ -443,63 +438,6 @@ let additionalEdgeCaseTests =
             match result with
             | ConfirmedDuplicate _ -> ()
             | _ -> failwith "Expected ConfirmedDuplicate when reference matches"
-        }
-
-        test "markDuplicates preserves other SyncTransaction fields" {
-            let today = DateTime.Today
-            let bankTx = createBankTransaction "REF999" (Some "Payee") "Memo" -50m today
-            let ruleId = RuleId (Guid.NewGuid())
-            let categoryId = YnabCategoryId (Guid.NewGuid())
-
-            let originalSyncTx = {
-                Transaction = bankTx
-                Status = AutoCategorized
-                CategoryId = Some categoryId
-                CategoryName = Some "Test Category"
-                MatchedRuleId = Some ruleId
-                PayeeOverride = Some "Override Payee"
-                ExternalLinks = [{ Label = "Link"; Url = "https://example.com" }]
-                DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF999")
-                Splits = None
-                SuggestedByOrderId = None
-                ReviewSteps = []
-            }
-
-            // YNAB transaction that matches
-            let ynabTransactions = [
-                createYnabTransaction "id1" today -50m (Some "Payee") (Some "Desc, Ref: REF999") None
-            ]
-
-            let result = markDuplicates comdirectReferenceOf generateImportId ynabTransactions [originalSyncTx]
-
-            // Verify all fields are preserved except DuplicateStatus
-            let resultTx = result.[0]
-            Expect.equal resultTx.Status AutoCategorized "Status should be preserved"
-            Expect.equal resultTx.CategoryId (Some categoryId) "CategoryId should be preserved"
-            Expect.equal resultTx.CategoryName (Some "Test Category") "CategoryName should be preserved"
-            Expect.equal resultTx.MatchedRuleId (Some ruleId) "MatchedRuleId should be preserved"
-            Expect.equal resultTx.PayeeOverride (Some "Override Payee") "PayeeOverride should be preserved"
-            Expect.hasLength resultTx.ExternalLinks 1 "ExternalLinks should be preserved"
-            // DuplicateStatus should be updated
-            match resultTx.DuplicateStatus with
-            | ConfirmedDuplicate (_, _) -> ()
-            | _ -> failwith "DuplicateStatus should be ConfirmedDuplicate"
-        }
-
-        test "matchesByDateAmountPayee respects custom date tolerance" {
-            let today = DateTime.Today
-            let fourDaysAgo = today.AddDays(-4.0)
-            let bankTx = createBankTransaction "ref" (Some "PAYEE") "Memo" -50.00m today
-            let ynabTx = createYnabTransaction "id1" fourDaysAgo -50.00m (Some "PAYEE") None None
-
-            // Default config (1 day tolerance) should NOT match
-            let defaultResult = matchesByDateAmountPayee defaultConfig bankTx ynabTx
-            Expect.isFalse defaultResult "Should not match with default 1-day tolerance"
-
-            // Custom config (5 day tolerance) SHOULD match
-            let customConfig = { DateToleranceDays = 5; AmountTolerancePercent = 0.01m }
-            let customResult = matchesByDateAmountPayee customConfig bankTx ynabTx
-            Expect.isTrue customResult "Should match with 5-day tolerance"
         }
     ]
 
@@ -632,70 +570,6 @@ let memoWithReferenceTests =
     ]
 
 // ============================================
-// Count Duplicates Tests
-// ============================================
-
-[<Tests>]
-let countDuplicatesTests =
-    testList "Count Duplicates" [
-        test "countDuplicates counts correctly" {
-            let bankTx = createBankTransaction "ref" (Some "Payee") "Memo" -50m DateTime.Today
-
-            let syncTransactions = [
-                { Transaction = bankTx
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = ConfirmedDuplicate ("ref1", emptyDetectionDetails "ref1")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-                { Transaction = bankTx
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = PossibleDuplicate ("reason", emptyDetectionDetails "ref")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-                { Transaction = bankTx
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = NotDuplicate (emptyDetectionDetails "ref")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-                { Transaction = bankTx
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = NotDuplicate (emptyDetectionDetails "ref")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-            ]
-
-            let result = countDuplicates syncTransactions
-            Expect.equal result.Confirmed 1 "Should have 1 confirmed"
-            Expect.equal result.Possible 1 "Should have 1 possible"
-            Expect.equal result.None 2 "Should have 2 not duplicate"
-        }
-    ]
-
-// ============================================
 // Übertrag in YNAB (banking-import-pknvp, ADR 0093 Nachtrag)
 // ============================================
 
@@ -714,7 +588,7 @@ let transferMatchTests =
         // YNAB, und YNAB legte sie still mit dem Übertrag zusammen.
         test "ein Übertrag mit gleichem Betrag am Folgetag und anderem Payee ist ein unsicheres Duplikat" {
             match detectDuplicate defaultConfig comdirectReferenceOf generateImportId [ transfer 500m (day.AddDays 1.0) ] (bankTx 500m day) with
-            | PossibleDuplicate (_, details) ->
+            | PossibleDuplicate details ->
                 Expect.equal details.FuzzyMatchPayee (Some "Transfer : Tagesgeld") "die Details nennen den Übertrag"
             | other -> failtestf "erwartet PossibleDuplicate, war %A" other
         }

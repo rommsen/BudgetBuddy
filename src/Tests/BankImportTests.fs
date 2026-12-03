@@ -1405,7 +1405,7 @@ let holdTests =
                     FuzzyMatchPayee = Some "Markt" }
             let syncTx =
                 { (Server.RulesEngine.classifyTransactions now.UtcDateTime [] [ tx ] |> Result.defaultValue [] |> List.exactlyOne) with
-                    DuplicateStatus = PossibleDuplicate ("ähnlich", details) }
+                    DuplicateStatus = PossibleDuplicate details }
             match holdOf [] Map.empty syncTx with
             | Some payload ->
                 Expect.equal

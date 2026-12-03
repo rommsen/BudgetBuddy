@@ -79,12 +79,10 @@ let sampleChallengeJson = """
 [<Tests>]
 let decoderTests =
     testList "Comdirect Decoder Tests" [
-        testCase "Can decode Challenge from JSON" <| fun () ->
-            let expected = { Id = "test-id"; Type = "P_TAN_PUSH" }
-            let json = Encode.Auto.toString(0, {| id = expected.Id; typ = expected.Type |})
-
-            Expect.isTrue (json.Contains("\"id\"")) "JSON should contain id field"
-            Expect.isTrue (json.Contains("\"typ\"")) "JSON should contain typ field"
+        // Der Header x-once-authentication-info trägt die Push-TAN-Challenge (`requestTanChallenge`).
+        testCase "die Challenge aus dem Header wird mit Id und Typ gelesen" <| fun () ->
+            let decoded = Decode.fromString challengeDecoder sampleChallengeJson
+            Expect.equal decoded (Ok { Id = "challenge-123"; Type = "P_TAN_PUSH" }) "Challenge"
     ]
 
 // ============================================
@@ -94,17 +92,14 @@ let decoderTests =
 [<Tests>]
 let requestInfoTests =
     testList "RequestInfo Tests" [
-        testCase "RequestInfo.Encode produces valid JSON" <| fun () ->
+        testCase "der Header x-http-request-info trägt Sitzung und Anfrage unter clientRequestId" <| fun () ->
             let requestInfo = {
                 RequestId = "123456789"
                 SessionId = "session-abc-123"
             }
 
-            let encoded = requestInfo.Encode()
-
-            Expect.isTrue (encoded.Contains("clientRequestId")) "Should contain clientRequestId"
-            Expect.isTrue (encoded.Contains("sessionId")) "Should contain sessionId"
-            Expect.isTrue (encoded.Contains("requestId")) "Should contain requestId"
-            Expect.isTrue (encoded.Contains(requestInfo.SessionId)) "Should contain actual session ID"
-            Expect.isTrue (encoded.Contains(requestInfo.RequestId)) "Should contain actual request ID"
+            Expect.equal
+                (requestInfo.Encode())
+                """{"clientRequestId":{"requestId":"123456789","sessionId":"session-abc-123"}}"""
+                "kodierter Header"
     ]

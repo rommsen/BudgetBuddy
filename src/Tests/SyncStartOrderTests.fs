@@ -138,7 +138,7 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
               "Start verloren", SyncStartInterrupted "Http error (0)", (fun w -> { w with PendingStart = false; Lost = w.Lost + 1 })
       if walk.PendingConfirm then
           "TAN-Antwort", TanConfirmed (Ok (bookedAs walk.Starts)), (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts) })
-          "TAN-Antwort Fehler", TanConfirmed (Error SyncError.TanTimeout), (fun w -> { w with PendingConfirm = false; Server = Some (failedAs walk.Starts) })
+          "TAN-Antwort Fehler", TanConfirmed (Error (SyncError.ComdirectAuthFailed "TAN challenge expired. Please start a new sync and confirm within the time limit.")), (fun w -> { w with PendingConfirm = false; Server = Some (failedAs walk.Starts) })
           if walk.Lost < 1 then
               "TAN verloren", TanConfirmInterrupted "Http error (0)", (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts); Lost = w.Lost + 1 })
       if walk.Model.IsOpen && walk.Confirms < 1 && sheetScreen walk.Model = TanScreen then

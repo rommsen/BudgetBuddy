@@ -23,6 +23,11 @@ let private before = sessionWith "00000000-0000-4000-8000-0000000000b1" Complete
 let private booked = sessionWith "00000000-0000-4000-8000-0000000000b2" Completed { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2 }
 let private waitingTan = sessionWith "00000000-0000-4000-8000-0000000000b2" AwaitingTan emptyFetchCounts
 
+/// So kommt eine abgelaufene Push-TAN heute beim Client an: als `ComdirectAuthFailed` mit dem Satz aus
+/// `BankPort.comdirectErrorToString TanChallengeExpired`.
+let private tanExpired =
+    SyncError.ComdirectAuthFailed "TAN challenge expired. Please start a new sync and confirm within the time limit."
+
 let private never<'T> : Async<'T> = Async.FromContinuations(fun _ -> ())
 
 type private Calls = { mutable Reads: int; mutable Starts: int; mutable Confirms: int; mutable Cancels: int }
@@ -389,8 +394,8 @@ let stateTests =
         testCase "scheitert die TAN-Bestätigung, zeigt das Sheet die Meldung und der Root lädt nach" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan ]
-            let model, ext = steps calls tan [ TanConfirmed (Error SyncError.TanTimeout) ]
-            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText SyncError.TanTimeout)) "Meldung"
+            let model, ext = steps calls tan [ TanConfirmed (Error tanExpired) ]
+            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText tanExpired)) "Meldung"
             Expect.equal ext (FetchFinished None) "die Sync-Historie hat einen Eintrag mehr"
     ]
 
@@ -413,14 +418,14 @@ let closedSheetTests =
 
         testCase "ein Fehler beim Start öffnet das Sheet wieder" <| fun () ->
             let calls = newCalls ()
-            let model, _ = steps calls (closedWhileStarting calls None) [ SyncStarted (Error SyncError.TanTimeout) ]
+            let model, _ = steps calls (closedWhileStarting calls None) [ SyncStarted (Error tanExpired) ]
             Expect.isTrue model.IsOpen "wieder offen"
-            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText SyncError.TanTimeout)) "Meldung"
+            Expect.equal (sheetScreen model) (ErrorScreen (syncErrorText tanExpired)) "Meldung"
 
         testCase "ein Fehler der TAN-Bestätigung öffnet das Sheet wieder" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan; Closed ]
-            let model, _ = steps calls tan [ TanConfirmed (Error SyncError.TanTimeout) ]
+            let model, _ = steps calls tan [ TanConfirmed (Error tanExpired) ]
             Expect.isTrue model.IsOpen "wieder offen"
 
         testCase "eine fehlgeschlagene Sitzung öffnet das Sheet wieder" <| fun () ->
