@@ -1,7 +1,7 @@
 ---
 id: infrastructure-h4q8n
 title: "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
-status: todo
+status: doing
 type: bug
 context: infrastructure
 created: 2026-12-03

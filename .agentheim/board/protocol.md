@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 16:39 -- Batch started: [infrastructure-h4q8n, banking-import-gjm4f]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen", banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
+**Parallel:** yes (2 workers, verschiedene BCs; Merge-Reihenfolge: infrastructure-h4q8n zuerst, damit die Zeitgrenze im Gate früh auf main liegt)
+
+---
+
 ## 2026-12-03 15:52 -- Review-Lauf: Welle 2 (banking-import-kksz1, kqj13)
 
 **Type:** Review / Review-Lauf
