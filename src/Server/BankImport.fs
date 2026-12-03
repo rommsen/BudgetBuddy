@@ -485,17 +485,28 @@ let private cancelledSession (ports: ImportPorts) (session: SyncSession) (banks:
 let private isCurrent (ports: ImportPorts) (sessionId: SyncSessionId) : bool =
     ports.Sessions.Current () |> Option.exists (fun session -> session.Id = sessionId)
 
+/// Der feste Satz einer Ausnahme im Abruf für Sitzung, Historie und Client. Er nennt nur den Typ: der Text der
+/// Ausnahme könnte Zugangsdaten oder einen gespeicherten Wert zitieren und geht deshalb nur ins Server-Log.
+let internalFailureText (ex: exn) : string =
+    $"Der Abruf brach mit einem internen Fehler ab ({ex.GetType().Name}). Der Grund steht im Server-Log."
+
+/// Schreibt die Ausnahme ins Server-Log und gibt den festen Satz für außen zurück.
+let private loggedInternalFailure (operation: string) (ex: exn) : string =
+    eprintfn "Abruf: %s fehlgeschlagen: %s: %s" operation (ex.GetType().Name) ex.Message
+    internalFailureText ex
+
 /// Eine Ausnahme beendet die Sitzung, sonst bliebe sie ohne Ausweg im Abruf oder im Buchen stehen.
 let private failingSessionOnException (ports: ImportPorts) (operation: string) (work: Async<SyncResult<'T>>) : Async<SyncResult<'T>> =
     async {
         try
             return! work
         with ex ->
-            ports.Sessions.Fail ex.Message
+            let message = loggedInternalFailure operation ex
+            ports.Sessions.Fail message
             match ports.Sessions.Current () with
             | Some session -> do! ports.Sessions.RecordChanged session
             | None -> ()
-            return Error (SyncError.DatabaseError (operation, ex.Message))
+            return Error (SyncError.DatabaseError (operation, message))
     }
 
 type private FetchOutcome =
@@ -641,12 +652,15 @@ let private resultOfAwaited (ports: ImportPorts) (before: SyncSession option) : 
         | _ -> Some (Error (SyncError.TransactionFetchFailed message))
     | _ -> None
 
+/// Der Satz, wenn die Comdirect-Zugangsdaten fehlen (Wort „nicht eingerichtet“ wie in den Bankeinstellungen).
+let comdirectNotSetUpText = "Comdirect ist nicht eingerichtet. Richte die Zugangsdaten in den Einstellungen ein."
+
 /// Ob Comdirect eingerichtet ist (Zugangsdaten und Konto-Id), sonst der Fehler, den „Abrufen“ ohne jede eingerichtete
 /// Bank vor der Sitzung meldet (wie vor ADR 0103).
 let private comdirectSetupOf (settings: ImportSettings) : Result<ComdirectSettings, SyncError> =
     match settings.Comdirect with
     | None ->
-        Error (SyncError.ComdirectAuthFailed "Comdirect credentials not configured. Please configure them in Settings first.")
+        Error (SyncError.ComdirectAuthFailed comdirectNotSetUpText)
     // Vor der Sitzung und vor einer Challenge: eine TAN brächte hier nichts.
     | Some _ when (configuredAccountId settings).IsNone -> Error (SyncError.TransactionFetchFailed missingAccountIdMessage)
     | Some credentials -> Ok credentials
@@ -727,7 +741,7 @@ let startSyncWith (ports: ImportPorts) : Async<SyncResult<SyncStart>> =
                         ports.LastStart.Value <- Some (session.Id, result)
                         return result
             with ex ->
-                return Error (SyncError.DatabaseError ("start_sync", ex.Message))
+                return Error (SyncError.DatabaseError ("start_sync", loggedInternalFailure "start_sync" ex))
         finally
             ports.Gate.Release() |> ignore
     }
