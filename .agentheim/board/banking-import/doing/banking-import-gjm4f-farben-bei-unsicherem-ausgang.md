@@ -1,7 +1,7 @@
 ---
 id: banking-import-gjm4f
 title: "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-03
