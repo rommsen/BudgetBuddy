@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 18:00 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h12m (16:39 bis 17:51)
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** gjm4f: 1, h4q8n: 2
+**Commits:** 3 (Batch-Start, 2 Tasks), dazu dieser
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 50% product-facing / 50% harness / 0% bookkeeping (2 tasks)
+**Carry-over:** none — working tree clean
+**Review:** Für diese Welle (banking-import-gjm4f, infrastructure-h4q8n) vorgeschlagen: review-frontend und review-design (Fetch-Sheet, Settings-Karten, neue DS-Bausteine ErrorDisplay.infoWithLead und inlineAttention), review-tests (FetchSheetTests, SettingsComdirectLockTests, ConsoleDeadlockTests, verify-lib.test.mjs). review-backend entfällt (kein src/Server).
+**Ursache Expecto-Hänger:** Verklemmung Console.Out gegen Expectos Puffer-Sperre, behoben in src/Tests/Main.fs; Zeitgrenze 15 min im Gate. Regel Wächter 20 min in CLAUDE.md zur Entscheidung bei Roman.
+**Sidecars:** 3 gelöscht, keine Worktrees übrig
+
+---
+
 ## 2026-12-03 18:00 -- Task verified and completed: infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
 
 **Type:** Work / Task completion
