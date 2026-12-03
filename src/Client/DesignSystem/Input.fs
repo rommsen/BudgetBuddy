@@ -346,6 +346,8 @@ type SelectProps = {
     State: InputState
     Disabled: bool
     ClassName: string option
+    /// Id des Felds, damit ein Label es über `groupFor` nennt (`htmlFor`).
+    Id: string option
 }
 
 let selectDefaults = {
@@ -357,6 +359,7 @@ let selectDefaults = {
     State = Normal
     Disabled = false
     ClassName = None
+    Id = None
 }
 
 /// Select dropdown
@@ -370,6 +373,9 @@ let select (props: SelectProps) =
     let invalidClass = match props.State with Error _ -> "select-invalid" | _ -> ""
 
     Html.select [
+        match props.Id with
+        | Some id -> prop.id id
+        | None -> ()
         prop.className $"select-field {sizeClass} {stateClass} {invalidClass} {disabledClass} {extraClass}"
         prop.value props.Value
         prop.onChange props.OnChange

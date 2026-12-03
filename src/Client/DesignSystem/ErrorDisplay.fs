@@ -384,6 +384,34 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Hinweis in Blau (ADR 0087 Punkt 4) mit einem Link nach außen im Satz: „Du benötigst Zugang zur Comdirect API.
+    /// Besuche **Comdirect API** ↗ um Zugang zu beantragen.“ (Karte Comdirect, banking-import-kqj13). Der Link steht
+    /// im Akzent mit `Icons.externalLink` und hat am Handy 48 px Trefferfläche (`TouchTargets.minHeight`).
+    let hintWithLink (before: string) (linkText: string) (href: string) (after: string) =
+        Html.div [
+            prop.className "flex items-start gap-3 p-3 rounded-lg bg-info/5 border border-info/20"
+            prop.children [
+                Icons.info MD Icons.Info
+                Html.p [
+                    prop.className "text-xs md:text-sm text-text-muted"
+                    prop.children [
+                        Html.text before
+                        Html.a [
+                            prop.href href
+                            prop.target "_blank"
+                            prop.rel "noopener noreferrer"
+                            prop.className $"text-accent hover:underline inline-flex items-center gap-1 align-middle {TouchTargets.minHeight} -my-4 md:my-0"
+                            prop.children [
+                                Html.span [ prop.text linkText ]
+                                Icons.externalLink XS Icons.Accent
+                            ]
+                        ]
+                        Html.text after
+                    ]
+                ]
+            ]
+        ]
+
     /// Rückmeldung in Grün: etwas ist gelungen (ADR 0087 Punkt 4), etwa eine geprüfte Verbindung.
     let success (message: string) =
         Html.div [

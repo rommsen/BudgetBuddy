@@ -718,7 +718,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         NoOp
 
     | ComdirectAuthStarted (Ok (TanChallengeStarted _)) ->
-        // Der gelbe Hinweis mit „TAN bestätigt“ steht im Abschnitt, mehr braucht es nicht.
+        // Der gelbe Hinweis mit „Ich habe bestätigt“ steht im Abschnitt, mehr braucht es nicht.
         { model with ComdirectAuthPending = true; ComdirectConnectionValid = NotAsked }, Cmd.ofMsg LoadBankStatus, NoOp
 
     | ComdirectAuthStarted (Error err) ->
@@ -759,7 +759,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         NoOp
 
     // Früher „Comdirect-Zugangsdaten ungültig“, obwohl die TAN gelungen sein kann. Der neu gelesene Stand zeigt, ob die
-    // Verbindung steht oder die TAN noch offen ist (dann wieder mit „TAN bestätigt“).
+    // Verbindung steht oder die TAN noch offen ist (dann wieder mit „Ich habe bestätigt“).
     | ComdirectTanAnswerLost _ ->
         { model with
             ComdirectTanConfirm = NotAsked

@@ -431,7 +431,8 @@ let todoActionLabel (target: TodoTarget) : string =
     | TodoReview -> "Jetzt durchgehen"
     | TodoCover _ -> "Geld holen"
     | TodoApplyTargets -> "Anwenden"
-    | TodoIngBlocked _
+    // Das Ziel steht im Namen: der Knopf führt auf eine andere Seite (banking-import-kqj13, Styleguide §8).
+    | TodoIngBlocked _ -> "Karte ING öffnen"
     | TodoAskLena
     | TodoNotInYnab _
     | TodoDistribute -> "Öffnen"

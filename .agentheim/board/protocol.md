@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 09:29 -- Task verified and completed: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
+
+**Type:** Work / Task completion
+**Task:** banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
+**Summary:** Karten Comdirect und Sync nach dem Muster der Karte ING, gelb „Nicht eingerichtet“, Zeitraum als Auswahl mit Stufen, einheitliche Texte
+**Duration:** 45m
+**Verification:** PASS (iteration 1)
+**Files changed:** 19
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 09:13 -- Task verified and completed: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
 
 **Type:** Work / Task completion

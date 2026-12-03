@@ -1,7 +1,7 @@
 ---
 id: banking-import-kqj13
 title: "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-03
@@ -103,3 +103,36 @@ Hängt an banking-import-bf3v9 (laufende Aufrufe binden): beide ändern dieselbe
 Offen in der Prüfliste Gruppe 30 und nicht Teil dieser Task: Kontowahl am Handy (Dropdown oder Sheet), ING-Sperre im Sheet rot oder gelb, Größe des Ergebnis-Kopfs, PC-Toast nach 5 s.
 
 Die README banking-import nennt Texte der Karten an mehreren Stellen; Begriffe „Nicht konfiguriert“ und „TAN bestätigt“ im README_DELTA mitziehen.
+
+## Outcome
+
+Karten Comdirect und Sync-Einstellungen nach dem Muster der Karte ING, Sheet „Abrufen“ und kleinere DS-Treue. Code in `src/Client/Components/Settings/View.fs`, reine Funktionen in `src/Client/Components/Settings/Types.fs`.
+
+Kriterien:
+- Kopf Sync-Einstellungen nur mit Titel (`cardHead … None`), nach dem Speichern weiter „✓ Gespeichert“.
+- Ohne Einrichtung steht in Comdirect, ING (und YNAB, Lena fragen, gleicher Kopf) gelb „Nicht eingerichtet“, Wort und Punkt `attention` (`notSetUpText`, `status-dot attention`). „Nicht konfiguriert“ kommt im Client nicht mehr vor. Der rote Punkt neben gelbem Wort ist damit weg.
+- Neuer Helfer `formButtonPair` (aus `ingFormButtons` gezogen, `ButtonSize.Pair`, `flex-auto md:flex-1`, Markierung `data-form-pair`): Bearbeiten Comdirect endet mit „Abbrechen“ + „Zugangsdaten speichern“ (Zustand über `Form.submitState`, gelber Pflichtfeld-Hinweis über neues `Form.missingFieldsHint`, `IsBusy` und Sperren aus banking-import-bf3v9 unverändert), Bearbeiten Sync mit „Abbrechen“ + „Einstellungen speichern“ (`syncDaysSaving`, `syncSaveLocked` unverändert). Die erste Einrichtung Comdirect behält `Form.submitButtonBusy` allein (nichts abzubrechen). Kein `ghost`-„Abbrechen“ mehr in diesen Karten.
+- Sheet „Abrufen“ (`src/Client/Components/Fetch/View.fs`): „Abbrechen“ (TAN) und „Später“ sind `Button.Outline`; ein einzelnes „Schließen“ steht in `grid-cols-1` über die volle Breite und bleibt `Secondary` (Styleguide §5: `secondary` bleibt außer neben der Hauptaktion).
+- „Bank trennen“: Rückfrage als DS-Block `BottomSheet.confirmDanger` („Bank trennen?“, Satz „BB löscht die gespeicherte Bankverbindung. Der nächste Abruf fragt wieder eine Push-TAN an.“, „Abbrechen“ / „Trennen“, `ReturnFocus` auf „Bank trennen“). Die Notiz in `/styleguide` nennt den Einsatz in der Karte. Knopftext von „Wirklich trennen“ auf „Trennen“ gekürzt, weil er bei 412 px im Block zweizeilig umbrach; der Titel trägt das „Bank“.
+- „Transaktionszeitraum“: `Input.select` mit Id `sync-days` über `Input.groupFor` (neues Feld `Id` in `Input.SelectProps`), Optionen aus `syncDaysOptions` (7, 14, 30, 60, 90; ein gespeicherter Wert wie 45 steht als „45 Tage“ dazwischen, bis eine Stufe gewählt ist). Server-Validierung unverändert. Fehler des Speicherns steht am Feld. Test: `ClientCommandTests.fs` „Transaktionszeitraum: Stufen 7 bis 90 Tage, …“ (über `SettingsLoaded`, `StartEditing`, `UpdateSyncDaysInput` im echten `update`).
+- Lesesicht: Tageswert in `Tokens.Presets.monoNumber` (`settingElementRow`).
+- TAN in Karte und Sheet mit `ErrorDisplay.noticeWithLead` und demselben Text, Knopf „Ich habe bestätigt“; die Texte liegen einmal in `src/Client/Components/BankConnectionBadge.fs` (`tanLead`, `tanText`, `tanConfirmText`). `tanAnswerLostText` sagt jetzt „Antwort auf „Ich habe bestätigt“ fehlt. …“.
+- „Wiederholen“ (Stand nicht lesbar) und „Erneut laden“ (YNAB-Konten der Karte ING) heißen „Erneut versuchen“.
+- „Zu tun“: Knopf bei „ING-Abruf gesperrt“ heißt „Karte ING öffnen“ (`todoActionLabel`, Test in `OverviewTodoTests.fs` „Marken und Knöpfe“ erweitert).
+- Blauer Hinweis „Comdirect API“ ist neuer DS-Baustein `ErrorDisplay.hintWithLink` (in `/styleguide` Abschnitt ErrorDisplay, Zeile im Styleguide §5), Link mit `TouchTargets.minHeight` plus `-my-4 md:my-0`, damit die 48 px Trefferfläche die Zeilenhöhe des Satzes nicht aufbläht.
+- Kopf „ING Verbindung“: `[&:focus:not(:focus-visible)]:outline-none` statt `focus:outline-none`.
+- „Konten für den Import“ (jetzt `h3`) und der Kontoname im Entwurf nutzen neues `Tokens.Presets.blockTitle` (16 px `text-primary`, Skizze ING `.lab`); die Zeile mit Häkchen nutzt `Tokens.TouchTargets.minHeight`.
+- Galerie `/styleguide`: „Rufe ab…“ mit `Card.sheetMessageBusy`.
+- Layout-Sweep: neue Zustände `einstellungen-comdirect-bearbeiten` und `einstellungen-sync-bearbeiten` (412 und 1440 px), beide mit `oneRow` auf das Knopfpaar; `einstellungen-ing-bearbeiten` hat jetzt auch `oneRow`. `einstellungen-comdirect-bearbeiten` trägt dieselbe Ausnahme Invariante 10 für die Hilfezeile „Gesetzt. Leer lassen …“ wie `einstellungen-fehler` (DS-Befund, steht schon in der Kann-Sammlung banking-import); ohne sie meldet der Sweep genau diese Zeile, sonst nichts. Alle Zustände `einstellungen*` und `abrufen*` liefen einzeln ohne Verletzung.
+- `scripts/settings-secrets.test.mjs` `[flow:bank-trennen]`: sucht „Abbrechen“ im `alertdialog` „Bank trennen?“ und klickt „Trennen“; ohne weiches Scrollen (`scroll-behavior: auto` per Style-Tag), weil die Rückfrage unter den Knöpfen steht und nach 3 s von selbst schließt.
+
+Screenshots (gemockte API, vorher und nachher, je Handy 412 px und PC 1440 px), Verzeichnis /private/tmp/claude-501/-Users-romansachse-src-BudgetBuddy/11a907b0-b0cb-4ba7-9144-3c8f8cecbd7c/scratchpad/shots-kqj13/:
+- vorher: before-412-{comdirect,ing,sync}-lesen.png, before-412-comdirect-bearbeiten.png, before-412-comdirect-trennen.png, before-412-ing-bearbeiten.png, before-412-sync-bearbeiten.png, dasselbe mit before-pc-…
+- nachher: after-412-{comdirect,ing,sync}-lesen.png, after-412-comdirect-bearbeiten.png, after-412-comdirect-trennen.png, after-412-ing-bearbeiten.png, after-412-sync-bearbeiten.png, after-412-comdirect-nicht-eingerichtet.png, after-412-ing-nicht-eingerichtet.png, dasselbe mit after-pc-…
+Vergleich (für Roman, Kriterium [human-eye] bleibt offen): Das Knopfpaar in Comdirect und Sync sieht aus wie in der Karte ING (am PC gleich breit, bei 412 px eine Zeile, Breite nach Text). Abweichungen: In Bearbeiten Comdirect steht „Verbindung testen“ (Secondary) über dem Paar; die erste Einrichtung hat nur „Zugangsdaten speichern“ mit Häkchen-Symbol; „Nicht eingerichtet“ gelb statt rot wie in der Skizze ING (Entscheidung Roman).
+
+Nebenbefund (Kann-Sammlung banking-import, kein eigenes Ticket): Der 3-s-Zeitgeber einer früheren Rückfrage „Bank trennen“ (`Debounce.delayed bankDisconnectConfirmMs AbortBankDisconnect`) schließt auch eine neuere Rückfrage, die innerhalb der 3 s geöffnet wurde.
+
+README_DELTA: geprüft mit `node scripts/readme-delta-check.mjs --bc banking-import` (Exit 0, Prüfung 7 ohne Treffer, „Ganz nachlesen: keine Einträge“). Ersetzt: „Karte ING“ (gelb, „Erneut versuchen“, Knopfpaar), „Karte Comdirect: Laufzustände“ und „Invariante verlorene Antwort:“ (Abschnitt Aggregates, Satz zu „Ich habe bestätigt“); neu: „Karten Comdirect und Sync-Einstellungen“.
+
+Gate: `./verify.sh` im Worktree: VERIFY: PASS (dotnet 6074 grün, node 393 grün, dotnet build, npm run build, guard:classes, guard:tokens grün).

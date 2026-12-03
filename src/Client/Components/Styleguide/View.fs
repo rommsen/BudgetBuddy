@@ -580,7 +580,8 @@ let private cardSection =
                 // sheetMessage: leerer Zustand oder Ergebnis in einem Sheet, ohne Rahmen (Sheet „Abrufen“, banking-import-d0fey);
                 // ein gelungenes Ergebnis zeigt den Kopf in Grün.
                 Primitives.Grid.two [
-                    Card.sheetMessage "styleguide-sheet-message" false "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert."
+                    // Der laufende Abruf mit Spinner wie im Sheet „Abrufen“ (`sheetMessageBusy`).
+                    Card.sheetMessageBusy "styleguide-sheet-message" "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert."
                     Card.sheetMessage "styleguide-sheet-message-success" true "3 neue Buchungen" "2 per Regel kategorisiert, 1 ohne Kategorie."
                 ]
                 // sheetResult: Ergebnis mit Rahmen und einer Zeile je Bank (Sheet „Abrufen“, banking-import-kxjj1): normal,
@@ -1192,6 +1193,12 @@ let private errorSection =
                 ErrorDisplay.notice "Stand hat sich geändert, es wurde nichts geschrieben."
                 ErrorDisplay.noticeWithLead "Push-TAN bestätigen." "Öffne die Comdirect-App und gib den Zugriff frei."
                 ErrorDisplay.success "Zugangsdaten erfolgreich verifiziert!"
+                // Blauer Hinweis mit Link nach außen (Karte Comdirect, banking-import-kqj13).
+                ErrorDisplay.hintWithLink
+                    "Du benötigst Zugang zur Comdirect API. Besuche "
+                    "Comdirect API"
+                    "https://www.comdirect.de/cms/kontakt-zugaenge-api.html"
+                    " um Zugang zu beantragen."
             ]
         ]
     ]
@@ -1769,7 +1776,7 @@ let private BottomSheetDemo () =
             ]
         ]
         subTitle "Rückfrage im Sheet (BottomSheet.confirmDanger)"
-        note "Vor einer zerstörenden Aktion am Handy, das Gegenstück zu Modal.confirmDanger. Steht als Block im Sheet, role alertdialog mit aria-labelledby, ohne aria-modal (im Fluss des Sheets, keine Fokusfalle). Beim Öffnen hat Abbrechen den Fokus, Escape bricht ab. Nach dem Schließen geht der Fokus auf den Knopf, der die Rückfrage geöffnet hat (ReturnFocus): nach Abbrechen ist er wieder bedienbar, nach dem Bestätigen dreht er mit dem laufenden Aufruf. Das nur, wenn der Fokus beim Schließen noch in der Rückfrage lag oder auf body gefallen ist; schließt sie, weil im Feld darüber getippt wurde, bleibt der Fokus im Feld. Höchstens eine Rückfrage zugleich. Beispiel: Target entfernen."
+        note "Vor einer zerstörenden Aktion am Handy, das Gegenstück zu Modal.confirmDanger. Steht als Block im Sheet, role alertdialog mit aria-labelledby, ohne aria-modal (im Fluss des Sheets, keine Fokusfalle). Beim Öffnen hat Abbrechen den Fokus, Escape bricht ab. Nach dem Schließen geht der Fokus auf den Knopf, der die Rückfrage geöffnet hat (ReturnFocus): nach Abbrechen ist er wieder bedienbar, nach dem Bestätigen dreht er mit dem laufenden Aufruf. Das nur, wenn der Fokus beim Schließen noch in der Rückfrage lag oder auf body gefallen ist; schließt sie, weil im Feld darüber getippt wurde, bleibt der Fokus im Feld. Höchstens eine Rückfrage zugleich. Beispiel: Target entfernen. Steht auch außerhalb eines Sheets im Fluss einer Karte: „Bank trennen“ der Karte Comdirect."
         Html.div [
             prop.custom ("data-ds-card-name", "BottomSheet.confirmDanger")
             prop.className "max-w-sm"

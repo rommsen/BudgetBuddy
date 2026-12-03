@@ -794,6 +794,8 @@ async function mockSettings(page) {
   );
 }
 const openSettings = async (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor();
+/// Die Karte mit dem Titel `title` (Kopf `h2` in der Karte).
+const settingsCard = (page, title) => page.getByRole("heading", { name: title, exact: true }).locator("xpath=ancestor::div[2]");
 
 /// banking-import-vwhfm: YNAB „Verbindung testen“ liefert ein Budget mit zwei Konten, so stehen im Formular die
 /// Auswahlfelder. Lena-Farbe speichern gelingt, das Quick-Add-Konto lehnt der Server ab.
@@ -3152,10 +3154,42 @@ export const STATES = [
       await ingCard(page).locator('[data-testid="settings-ing-form"]').waitFor();
     },
     primary: (page) => ingCard(page).getByRole("button", { name: "Zugangsdaten speichern" }),
+    oneRow: (page) => page.locator("[data-form-pair] > *"),
     keyboard: {
       focus: (page) => ingCard(page).locator("#ing-pin"),
       reach: (page) => ingCard(page).locator("#ing-pin"),
     },
+  },
+  // banking-import-kqj13: Bearbeiten der Karte Comdirect endet wie die Karte ING mit „Abbrechen“ (Outline) neben
+  // „Zugangsdaten speichern“, am Handy in einer Zeile; der Link „Comdirect API“ im blauen Hinweis hat 48 px.
+  {
+    name: "einstellungen-comdirect-bearbeiten",
+    route: "/settings",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    // Die Hilfezeile von `Input.group` („Gesetzt. Leer lassen …“, `text-text-muted/70`) hat 3,23:1; sie gehört dem
+    // DS und steht in der Kann-Sammlung banking-import (wie im Zustand `einstellungen-fehler`).
+    exceptions: [HANDY_WIDTH, PC_WIDTH].map((width) => ({ width, inv: 10, selector: 'p "Gesetzt. Leer lassen' })),
+    mock: mockSettings,
+    open: async (page) => {
+      await openSettings(page);
+      await settingsCard(page, "Comdirect Verbindung").getByRole("button", { name: "Bearbeiten" }).click();
+      await page.locator("[data-form-pair]").waitFor();
+    },
+    oneRow: (page) => page.locator("[data-form-pair] > *"),
+  },
+  // banking-import-kqj13: Bearbeiten der Karte Sync-Einstellungen, Auswahlfeld „Transaktionszeitraum“ statt Regler und
+  // das Knopfpaar in einer Zeile.
+  {
+    name: "einstellungen-sync-bearbeiten",
+    route: "/settings",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockSettings,
+    open: async (page) => {
+      await openSettings(page);
+      await settingsCard(page, "Sync-Einstellungen").getByRole("button", { name: "Bearbeiten" }).click();
+      await page.locator("#sync-days").waitFor();
+    },
+    oneRow: (page) => page.locator("[data-form-pair] > *"),
   },
   // banking-import-n4z2a (Board 2, Fehler am Feld): der Server lehnt das Passwort ab, rot am Feld Passwort, das Formular
   // bleibt offen, kein Toast.

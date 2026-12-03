@@ -40,6 +40,17 @@ let submitState (call: SubmitCall) (missingFields: string list) : SubmitState =
     | BusyCall (busy, locked) ->
         { IsLoading = false; IsBusy = busy; IsDisabled = not busy && (locked || missing); ShowsMissing = not busy && missing }
 
+/// Der gelbe Hinweis unter einem Absenden-Knopf, welche Pflichtfelder fehlen. Auch unter einem Knopfpaar
+/// „Abbrechen“ und Speichern (Karte Comdirect, banking-import-kqj13), dort mit `submitState` für den Knopf.
+let missingFieldsHint (missingFields: string list) =
+    Html.div [
+        prop.className "flex items-center gap-2 text-sm text-attention"
+        prop.children [
+            Icons.warning SM Warning
+            Html.span [ prop.text (missingFieldsText missingFields) ]
+        ]
+    ]
+
 /// Der gemeinsame Kern der Absenden-Knöpfe: gesperrt, solange Pflichtfelder fehlen oder der Aufruf läuft, darunter
 /// der gelbe Hinweis, was fehlt. `block`: der Knopf über die volle Breite, auch ab `md` (Raster statt Stapel).
 let private submitWith
@@ -68,14 +79,7 @@ let private submitWith
                     Icon = icon
                     FullWidth = block
             }
-            if state.ShowsMissing then
-                Html.div [
-                    prop.className "flex items-center gap-2 text-sm text-attention"
-                    prop.children [
-                        Icons.warning SM Warning
-                        Html.span [ prop.text (missingFieldsText missingFields) ]
-                    ]
-                ]
+            if state.ShowsMissing then missingFieldsHint missingFields
         ]
     ]
 
