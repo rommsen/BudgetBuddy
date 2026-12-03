@@ -33,6 +33,8 @@ let private recentCmd (request: int) : Cmd<Msg> =
 
 /// Was „Zu tun“ außer Monat und Zählern braucht: die Buchungen nicht in YNAB, den Stand des Imports, die
 /// Lena-Farbe (ledger-s1weh) und die Sperre der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen.
+/// Buchungen nicht in YNAB, Sync-Historie und Sperre tragen die Nummer der Anfrage: eine späte Antwort eines älteren
+/// Ladens überschreibt keinen neueren Stand.
 let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
@@ -43,8 +45,8 @@ let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
         Cmd.OfAsync.either
             (Retry.reading Api.sync.getSyncHistory)
             10
-            (fun sessions -> SyncHistoryLoaded (System.DateTime.UtcNow, Ok sessions))
-            (fun ex -> SyncHistoryLoaded (System.DateTime.UtcNow, Error ex.Message))
+            (fun sessions -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Ok sessions))
+            (fun ex -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Error ex.Message))
         Cmd.OfAsync.either
             (Retry.reading Api.settings.getLenaFlagSettings)
             ()
@@ -54,8 +56,8 @@ let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
         Cmd.OfAsync.either
             (Retry.reading Api.settings.getSettings)
             ()
-            (Ok >> IngSettingsLoaded)
-            (fun ex -> IngSettingsLoaded (Error ex.Message))
+            (fun settings -> IngSettingsLoaded (notInYnabRequest, Ok settings))
+            (fun ex -> IngSettingsLoaded (notInYnabRequest, Error ex.Message))
     ]
 
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
@@ -112,6 +114,8 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     match msg with
     | RecentLoaded (request, _) when request <> model.RecentRequest -> model
     | NotInYnabLoaded (request, _) when request <> model.NotInYnabRequest -> model
+    | SyncHistoryLoaded (request, _, _) when request <> model.NotInYnabRequest -> model
+    | IngSettingsLoaded (request, _) when request <> model.NotInYnabRequest -> model
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
     | MonthSynced (request, _, _) when request <> model.MonthRequest -> model
@@ -136,18 +140,18 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | BalancesLoaded (Error message) -> { model with Balances = RemoteData.lateFailure message model.Balances }
     | NotInYnabLoaded (_, Ok entries) -> { model with NotInYnab = Success entries }
     | NotInYnabLoaded (_, Error message) -> { model with NotInYnab = RemoteData.lateFailure message model.NotInYnab }
-    | SyncHistoryLoaded (now, Ok sessions) ->
+    | SyncHistoryLoaded (_, now, Ok sessions) ->
         { model with
             ImportStand = lastImportAt sessions |> Option.map (importStandText now)
             ImportStands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at) }
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
-    | SyncHistoryLoaded (_, Error _) -> model
+    | SyncHistoryLoaded (_, _, Error _) -> model
     | LenaFlagLoaded (Ok settings) -> { model with LenaFlagColor = settings.SavedColor }
     | LenaFlagLoaded (Error _) -> model
-    | IngSettingsLoaded (Ok settings) ->
+    | IngSettingsLoaded (_, Ok settings) ->
         { model with IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock) }
     // Ohne Einstellungen bleibt der letzte Stand der Sperre: kein Eintrag verschwindet wegen eines Lesefehlers.
-    | IngSettingsLoaded (Error _) -> model
+    | IngSettingsLoaded (_, Error _) -> model
     // Das erste Laden setzt den Vergleich fürs Leuchten: was schon angepinnt war, ist nicht neu.
     | PinsLoaded (_, Ok pins) ->
         { model with Pins = Success pins; PinsConfirmed = pins; PinsSeen = model.PinsSeen |> Option.orElse (Some pins) }
