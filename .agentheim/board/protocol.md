@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Capture / Captured: banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung
+
+---
+
 ## 2026-12-03 06:06 -- Capture / Captured: banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
 
 **Type:** Capture
