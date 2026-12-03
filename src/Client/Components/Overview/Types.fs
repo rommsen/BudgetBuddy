@@ -129,11 +129,13 @@ type Msg =
     | RecentLoaded of request: int * Result<LedgerEntryPage, string>
     /// Die Buchungen nicht in YNAB, mit der Nummer der Anfrage.
     | NotInYnabLoaded of request: int * Result<EntryNotInYnab list, string>
-    /// Die letzten Sync-Sitzungen, mit dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
-    | SyncHistoryLoaded of now: DateTime * Result<SyncSession list, string>
+    /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (dieselbe wie `NotInYnabRequest`, gleicher Ladezug) und
+    /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
+    | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
     | LenaFlagLoaded of Result<LenaFlagSettings, string>
-    /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1).
-    | IngSettingsLoaded of Result<AppSettingsView, string>
+    /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1), mit der Nummer der Anfrage
+    /// wie `SyncHistoryLoaded`.
+    | IngSettingsLoaded of request: int * Result<AppSettingsView, string>
     | AccountsLoaded of Result<LedgerAccountsView, string>
     | BalancesLoaded of Result<LedgerAccountBalanceView list, string>
     /// Die angepinnten Kategorien werden gebraucht: beim Start der App auf einer anderen Seite (Pin-Knopf im

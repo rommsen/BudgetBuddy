@@ -177,11 +177,14 @@ let todoTests =
                 { Comdirect = None; Ynab = None; Ing = Some ing
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let ready = { init with Month = Success quietMonth; Recent = Success []; NotInYnab = Success [] }
-            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (Ok settings)) ready
+            let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.NotInYnabRequest, Ok settings)) ready
             Expect.equal (todoState blocked) (TodosShown [ { Target = TodoIngBlocked IngLoginRefused; Title = "ING-Abruf gesperrt"; Detail = ingBlockDetail IngLoginRefused } ]) "Eintrag"
-            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (Error "weg")) blocked
+            let failed = Components.Overview.State.applyAnswer (IngSettingsLoaded (blocked.NotInYnabRequest, Error "weg")) blocked
             Expect.equal failed.IngLoginBlock (Some block) "Lesefehler: Stand bleibt"
-            let lifted = Components.Overview.State.applyAnswer (IngSettingsLoaded (Ok { settings with Ing = Some { ing with LoginBlock = None } })) blocked
+            let lifted =
+                Components.Overview.State.applyAnswer
+                    (IngSettingsLoaded (blocked.NotInYnabRequest, Ok { settings with Ing = Some { ing with LoginBlock = None } }))
+                    blocked
             Expect.equal (todoState lifted) (TodosShown []) "Sperre aufgehoben"
 
         testCase "Ohne Monat entfallen 2, 3 und 6, der Rest steht" <| fun () ->
@@ -271,6 +274,35 @@ let todoStateTests =
             // `CountsNeeded` lässt die Buchungen nicht in YNAB in Ruhe: deren laufende Antwort zählt weiter.
             let notInYnabAnswered = apply (NotInYnabLoaded (entered.NotInYnabRequest, Ok [ notInYnab ])) counting
             Expect.equal notInYnabAnswered.NotInYnab (Success [ notInYnab ]) "eigene Nummer je Strang"
+
+        // Review-Fund zu banking-import-kxjj1: Sync-Historie und Sperre der ING trugen keine Anfrage-Nummer. Kam die Antwort
+        // eines älteren Ladens nach der eines neueren (zwei Abrufe kurz hintereinander), setzte sie den Stand des Imports
+        // und die Sperre der ING zurück. Beide laden im selben Zug wie die Buchungen nicht in YNAB und tragen deren Nummer.
+        testCase "Eine späte Antwort auf ein älteres Laden setzt Stand des Imports und Sperre der ING nicht zurück" <| fun () ->
+            let apply msg model = Components.Overview.State.applyAnswer msg model
+            let now = DateTime(2026, 11, 7, 12, 0, 0)
+            let sessionAt (minutesAgo: float) : SyncSession =
+                let at = now.AddMinutes(-minutesAgo)
+                { Id = SyncSessionId (Guid.NewGuid()); StartedAt = at; CompletedAt = Some at; Status = SyncSessionStatus.Completed
+                  Trigger = Manual; Counts = emptyFetchCounts
+                  Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
+            let settings (block: IngLoginBlock option) : AppSettingsView =
+                { Comdirect = None; Ynab = None
+                  Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            let older = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
+            let newer = Components.Overview.State.beginReload older
+            let fresh =
+                newer
+                |> apply (SyncHistoryLoaded (newer.NotInYnabRequest, now, Ok [ sessionAt 5.0 ]))
+                |> apply (IngSettingsLoaded (newer.NotInYnabRequest, Ok (settings None)))
+            let stale =
+                fresh
+                |> apply (SyncHistoryLoaded (older.NotInYnabRequest, now, Ok [ sessionAt 300.0 ]))
+                |> apply (IngSettingsLoaded (older.NotInYnabRequest, Ok (settings (Some { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = now }))))
+            Expect.equal stale.ImportStands [ ImportBank.Comdirect, "vor 5 Min." ] "Stand je Bank bleibt der neuere"
+            Expect.equal stale.ImportStand (Some "vor 5 Min.") "Stand in Eintrag 1 bleibt der neuere"
+            Expect.equal stale.IngLoginBlock None "die alte Sperre kommt nicht zurück"
 
         testCase "Der Stand des Imports: je Bank die jüngste abgeschlossene Sitzung, in der sie ohne Problem lief" <| fun () ->
             let session (minutesAgo: float) (status: SyncSessionStatus) (banks: BankFetch list) : SyncSession =
