@@ -614,6 +614,23 @@ let runningSessionTests =
             Expect.equal calls.Reads (readsBefore + 1) "liest neu"
             Expect.equal (sheetScreen again) RunningScreen "Rufe ab…"
 
+        // Review zu banking-import-gjm4f: „Ansehen“ an einer älteren Ergebnis-Meldung (`ResultShown`) öffnete das Sheet
+        // mit dem Satz zur verschwundenen Sitzung, ließ aber die Phase `FetchGoneUnseen` stehen. Nach dem Schließen
+        // zeigte „Abrufen“ den Satz ein zweites Mal, ohne zu lesen.
+        // kaputt: GIVEN der Satz wartet bei geschlossenem Sheet WHEN „Ansehen“, Schließen, „Abrufen“ THEN liest das Sheet.
+        testCase "zeigt Ansehen den wartenden Satz, liest das nächste Abrufen die Sitzung neu" <| fun () ->
+            let calls = newCalls ()
+            let closed, _ = steps calls (openedOnRunning calls) [ Closed ]
+            let gone, _ = tick calls None closed
+            let readsBefore = calls.Reads
+            let shown, _ = steps calls gone [ ResultShown ]
+            Expect.isTrue shown.IsOpen "offen"
+            Expect.equal (sheetScreen shown) (ErrorScreen sessionGoneMessage) "der Satz steht da"
+            Expect.equal calls.Reads readsBefore "Ansehen liest nicht"
+            let again, _ = steps calls shown [ Closed; Opened ]
+            Expect.equal calls.Reads (readsBefore + 1) "Abrufen liest neu"
+            Expect.equal (sheetScreen again) RunningScreen "Rufe ab…"
+
         testCase "endet das Nachlesen ohne Ende der Sitzung, steht blau, dass der Abruf noch läuft, kein Fehler" <| fun () ->
             let calls = newCalls ()
             let rec poll (model: Model) (rounds: int) =

@@ -154,14 +154,21 @@ let private recoverFrom (ports: FetchPorts) (reason: string) (before: SyncSessio
     let reading, cmd = readSession ports { model with Phase = FetchRecovering recovery }
     reading, cmd, NoOp
 
+/// Jedes Öffnen (`Opened`, `ResultShown`): wartet der Satz zur verschwundenen Sitzung, ist er jetzt gezeigt und das
+/// nächste „Abrufen“ liest wieder. Sonst blieb `FetchGoneUnseen` nach „Ansehen“ stehen, und „Abrufen“ zeigte den Satz
+/// ein zweites Mal, ohne zu lesen (Review zu banking-import-gjm4f).
+let private opened (model: Model) : Model =
+    match model.Phase with
+    | FetchGoneUnseen -> { model with IsOpen = true; Phase = FetchIdle }
+    | _ -> { model with IsOpen = true }
+
 let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
     // Der Satz zur verschwundenen Sitzung wartet: das Sheet zeigt ihn, gelesen wird erst beim nächsten „Abrufen“.
-    | Opened when model.Phase = FetchGoneUnseen ->
-        { model with IsOpen = true; Phase = FetchIdle }, Cmd.none, NoOp
+    | Opened when model.Phase = FetchGoneUnseen -> opened model, Cmd.none, NoOp
 
     | Opened ->
-        let model = { model with IsOpen = true }
+        let model = opened model
         // Ein Auftrag, ein Start, eine TAN-Bestätigung oder ein Nachlesen läuft schon: das Sheet zeigt ihn. Lief eine
         // Sitzung nach der Frist noch, liest „Abrufen“ neu.
         if model.Phase <> FetchIdle && model.Phase <> FetchStillRunning then
@@ -257,7 +264,7 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | ReviewRequested -> { model with IsOpen = false }, Cmd.none, OpenReview
 
     // Das Ergebnis steht noch im Modell: das Sheet zeigt es, ohne zu lesen oder zu starten.
-    | ResultShown -> { model with IsOpen = true }, Cmd.none, NoOp
+    | ResultShown -> opened model, Cmd.none, NoOp
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     updateWith livePorts msg model
