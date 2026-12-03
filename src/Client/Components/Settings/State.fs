@@ -112,10 +112,12 @@ let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<uni
 let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
     saveCmd (call settings) (fun result -> AutoFetchSaved (settings, result))
 
-/// Die Meldung am Auswahlfeld: eine Ablehnung der Validierung steht ohne technischen Vorsatz da, eine fehlende
-/// Antwort mit eigenem Satz.
+/// Die Meldung am Schalter oder Auswahlfeld: eine Ablehnung der Validierung steht ohne technischen Vorsatz da, eine
+/// fehlende Antwort mit eigenem Satz.
 let autoFetchErrorText (failure: SaveFailure) : string =
-    saveFailureText settingsErrorToString failure
+    match failure with
+    | SaveFailure.Refused error -> settingsErrorToString error
+    | SaveFailure.AnswerMissing _ -> autoFetchAnswerMissingText
 
 /// So lange leuchtet eine Zeile (passend zu `feedbackFlash` in styles.css, wie im Tab Regeln).
 let flashDurationMs = 700
@@ -352,7 +354,8 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
 let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
-    | LoadSettings ->
+    | LoadSettings
+    | RereadSettings ->
         let cmd =
             Cmd.OfAsync.either
                 (Retry.reading Api.settings.getSettings)
@@ -366,11 +369,15 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | IngCardRevealed -> { model with RevealIngCard = false }, Cmd.none, NoOp
 
     | SettingsLoaded (Ok settings) ->
+        // Ein offenes Formular behält seine Eingabe: neu gelesen wird auch nach einer fehlenden Antwort auf
+        // „Automatisch abrufen“, während die Tage im Formular stehen können.
         let updatedModel = {
             model with
                 Settings = Success settings
-                ComdirectAccountIdInput = settings.Comdirect |> Option.bind (fun c -> c.AccountId) |> Option.defaultValue ""
-                SyncDaysInput = settings.Sync.DaysToFetch
+                ComdirectAccountIdInput =
+                    if model.EditingSection = Some ComdirectSection then model.ComdirectAccountIdInput
+                    else settings.Comdirect |> Option.bind (fun c -> c.AccountId) |> Option.defaultValue ""
+                SyncDaysInput = if model.EditingSection = Some SyncSection then model.SyncDaysInput else settings.Sync.DaysToFetch
                 AutoFetchEnabledInput = settings.Sync.AutoFetchEnabled
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
@@ -552,17 +559,23 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     // Abgelehnt: Schalter und Feld zeigen wieder, was gespeichert ist und gilt, die Meldung steht am Element,
     // das gespeichert hat (Review-Fund zu banking-import-t4raw: der Schalter blieb auf Aus, BB rief weiter ab).
+    // Fehlt die Antwort, kann der Server gespeichert haben: der geladene Stand gilt dann womöglich nicht mehr, BB liest
+    // die Einstellungen neu, damit Schalter und Feld den Stand des Servers zeigen (Review-Fund zu banking-import-bf3v9).
     | AutoFetchSaved (sent, Error err) ->
         let enabled, interval =
             match model.Settings with
             | Success settings -> settings.Sync.AutoFetchEnabled, settings.Sync.AutoFetchIntervalMinutes
             | _ -> model.AutoFetchEnabledInput, model.AutoFetchIntervalInput
+        let reread =
+            match err with
+            | SaveFailure.AnswerMissing _ -> Cmd.ofMsg RereadSettings
+            | SaveFailure.Refused _ -> Cmd.none
         { model with
             AutoFetchEnabledInput = enabled
             AutoFetchIntervalInput = interval
             SyncSave = None
             Feedback = Some (Field (AutoFetchField (autoFetchTrigger model sent)), SettingsNote.Failed (autoFetchErrorText err)) },
-        Cmd.none,
+        reread,
         NoOp
 
     | LoadLenaFlagSettings ->

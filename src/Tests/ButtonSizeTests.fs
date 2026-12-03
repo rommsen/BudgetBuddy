@@ -80,5 +80,40 @@ let private lockedTests =
         }
     ]
 
+// Review-Fund zu banking-import-bf3v9 (§5 `IsBusy`): „Zugangsdaten speichern“ setzte während des eigenen Speicherns
+// `disabled` und verlor den Fokus. `Form.submitButtonBusy` hält ihn; eine fremde Sperre und fehlende Pflichtfelder
+// setzen weiter `disabled`.
+let private submitTests =
+    let buttonOf (state: Form.SubmitState) =
+        Button.buttonState
+            { Button.defaultProps with IsLoading = state.IsLoading; IsBusy = state.IsBusy; IsDisabled = state.IsDisabled }
+    testList "Form: Absenden-Knopf" [
+        test "läuft der eigene Aufruf, dreht der Spinner ohne disabled, auch wenn ein Pflichtfeld fehlt oder gesperrt ist" {
+            for locked in [ false; true ] do
+                for missing in [ []; [ "Konto-ID" ] ] do
+                    let state = Form.submitState (Form.BusyCall (true, locked)) missing
+                    Expect.equal
+                        (buttonOf state)
+                        { Disabled = false; AriaDisabled = true; AriaBusy = true; ShowsSpinner = true }
+                        $"gesperrt {locked}, fehlt {missing}"
+                    Expect.isFalse state.ShowsMissing "kein Hinweis, solange gespeichert wird"
+        }
+        test "ohne eigenen Aufruf setzen eine fremde Sperre und ein fehlendes Pflichtfeld disabled" {
+            Expect.isTrue (buttonOf (Form.submitState (Form.BusyCall (false, true)) [])).Disabled "fremde Sperre"
+            let missing = Form.submitState (Form.BusyCall (false, false)) [ "Konto-ID" ]
+            Expect.isTrue (buttonOf missing).Disabled "Pflichtfeld fehlt"
+            Expect.isTrue missing.ShowsMissing "Hinweis"
+            Expect.equal
+                (buttonOf (Form.submitState (Form.BusyCall (false, false)) []))
+                { Disabled = false; AriaDisabled = false; AriaBusy = false; ShowsSpinner = false }
+                "frei"
+        }
+        test "der Ladezustand von submitButton setzt weiter disabled" {
+            Expect.isTrue (buttonOf (Form.submitState (Form.LoadingCall true) [])).Disabled "lädt"
+            Expect.isFalse (Form.submitState (Form.LoadingCall true) [ "Name" ]).ShowsMissing "kein Hinweis beim Laden"
+            Expect.isTrue (Form.submitState (Form.LoadingCall false) [ "Name" ]).ShowsMissing "Hinweis"
+        }
+    ]
+
 [<Tests>]
-let buttonSizeTests = testList "Button" [ tests; busyTests; lockedTests ]
+let buttonSizeTests = testList "Button" [ tests; busyTests; lockedTests; submitTests ]

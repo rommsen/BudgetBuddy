@@ -277,11 +277,14 @@ type private AutoFetchWalk = { Saved: SyncSettings; Sent: SyncPending option; Da
 let autoFetchSaveWalkTests =
     let open' = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }
     let calls = ref 0
+    // Was der Port zuletzt bekam: das Orakel vergleicht es bei jedem erwarteten Aufruf mit dem Stand, den es selbst
+    // als gesendet führt.
+    let lastSent : SyncSettings option ref = ref None
     let ports : Components.Settings.State.SettingsPorts =
         { TestComdirectConnection = fun () -> failtest "kein Verbindungstest"
           ConfirmComdirectTan = fun () -> failtest "keine TAN"
           SaveComdirectCredentials = fun _ -> failtest "keine Zugangsdaten"
-          SaveSyncSettings = fun _ -> calls.Value <- calls.Value + 1; async { return Ok () } }
+          SaveSyncSettings = fun sent -> calls.Value <- calls.Value + 1; lastSent.Value <- Some sent; async { return Ok () } }
     let update msg model = Components.Settings.State.updateWith ports msg model
     let start =
         let model, _ = Components.Settings.State.init ()
@@ -326,6 +329,8 @@ let autoFetchSaveWalkTests =
         let where = String.concat " > " (List.rev path)
         Expect.equal model.SyncSave.IsSome walk.Sent.IsSome $"speichert: {where}"
         Expect.equal (Components.Settings.Types.syncSaveLocked model) walk.Sent.IsSome $"Knopf gesperrt: {where}"
+        let daysSaving = match walk.Sent with Some (DaysSent _) -> true | _ -> false
+        Expect.equal (Components.Settings.Types.syncDaysSaving model) daysSaving $"Spinner in „Einstellungen speichern“: {where}"
         let shown = match walk.Sent with Some (AutoFetchSent sent) -> sent | _ -> walk.Saved
         Expect.equal (model.AutoFetchEnabledInput, model.AutoFetchIntervalInput) (shown.AutoFetchEnabled, shown.AutoFetchIntervalMinutes) $"Eingabe: {where}"
         Expect.equal model.SyncDaysInput walk.Days $"Tage: {where}"
@@ -342,6 +347,13 @@ let autoFetchSaveWalkTests =
                 let next, _, _ = update msg model
                 let where = String.concat " > " (List.rev path')
                 Expect.equal (calls.Value - before) (if callExpected then 1 else 0) $"Aufruf: {where}"
+                if callExpected then
+                    let expected =
+                        match after.Sent with
+                        | Some (AutoFetchSent sent)
+                        | Some (DaysSent sent) -> Some sent
+                        | None -> None
+                    Expect.equal lastSent.Value expected $"gesendet: {where}"
                 check path' next after
                 1 + walkFrom (depth - 1) path' next after)
     testList "Einstellungen: Speichern von automatisch abrufen in jeder Reihenfolge" [

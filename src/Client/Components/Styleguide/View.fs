@@ -1441,6 +1441,11 @@ let private FormDemo () =
                         Form.submitButtonBlock "Speichern" ignore false [ ("Name", nameValue) ]
                     ]
                 ]
+                note "submitButtonBusy: der eigene Aufruf läuft (IsBusy). Spinner, aria-disabled und aria-busy, aber kein disabled, der Fokus bleibt. Eine fremde Sperre setzt disabled. Beispiel: Zugangsdaten speichern der Karte Comdirect."
+                Html.div [
+                    prop.custom ("data-ds-demo", "form-submit-button-busy")
+                    prop.children [ Form.submitButtonBusy "Zugangsdaten speichern" ignore true false [ ("Name", "x") ] ]
+                ]
             ]
         ]
     ]

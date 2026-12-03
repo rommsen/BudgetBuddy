@@ -187,6 +187,9 @@ type Model = {
 /// Settings-specific messages
 type Msg =
     | LoadSettings
+    /// Wie `LoadSettings`, aber keine Aktion des Nutzers: BB liest den Stand nach einer fehlenden Antwort auf
+    /// „Automatisch abrufen“ neu, der Satz dazu bleibt stehen.
+    | RereadSettings
     /// „ING-Abruf gesperrt“ in „Zu tun“: die Seite rollt die Karte ING ins Bild, sobald sie steht.
     | RevealIngCardRequested
     /// Die Karte ING ist ins Bild gerollt.
@@ -308,6 +311,7 @@ let isNextAction (msg: Msg) : bool =
     | SaveIngAccounts -> true
     // Rollen ist keine Aktion: eine Rückmeldung bleibt stehen.
     | RevealIngCardRequested
+    | RereadSettings
     | IngCardRevealed
     | SettingsLoaded _
     | YnabTokenSaved _
@@ -378,18 +382,18 @@ let autoFetchIntervalOptions (current: int) : (int * string) list =
     if steps |> List.exists (fun (minutes, _) -> minutes = current) then steps
     else (current, $"{current} Minuten") :: steps |> List.sortBy fst
 
-/// Der Satz, wenn die Antwort auf ein Speichern fehlt: es kann gespeichert sein (wie beim Trennen der Bank).
-let saveAnswerMissingText = "Antwort auf das Speichern fehlt. Stand prüfen oder wiederholen."
+/// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. BB liest
+/// den Stand nicht neu, das verwürfe die Eingaben; ein zweites Speichern schreibt dieselben Werte.
+let saveAnswerMissingText =
+    "Antwort auf das Speichern fehlt. Es kann trotzdem gespeichert sein. Speichere noch einmal, um sicherzugehen."
 
-/// Der Satz zu einem gescheiterten Speichern ohne Vorsatz.
-let saveFailureText (errorText: SettingsError -> string) (failure: SaveFailure) : string =
-    match failure with
-    | SaveFailure.Refused error -> errorText error
-    | SaveFailure.AnswerMissing _ -> saveAnswerMissingText
+/// Der Satz am Schalter oder Feld „Automatisch abrufen“, wenn die Antwort auf das Speichern fehlt: BB liest die
+/// Einstellungen neu, Schalter und Feld zeigen danach den Stand des Servers.
+let autoFetchAnswerMissingText = "Antwort auf das Speichern fehlt. BB liest den gespeicherten Stand neu."
 
 /// Der Satz, wenn die Antwort auf „TAN bestätigt“ fehlt: die TAN kann gelungen sein, der Stand wird neu gelesen.
 let tanAnswerLostText =
-    "Die Verbindung zum Server brach ab. Die TAN kann trotzdem bestätigt sein, BB liest den Stand der Bankverbindung neu."
+    "Antwort auf „TAN bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
 
 /// Der Schalter „Automatisch abrufen“ ist gesperrt, solange die Karte Sync-Einstellungen speichert.
 let autoFetchSwitchLocked (model: Model) : bool =
@@ -492,17 +496,26 @@ let comdirectActionsLocked (model: Model) : bool =
 let comdirectAuthCallRunning (model: Model) : bool =
     RemoteData.isLoading model.ComdirectConnectionValid || RemoteData.isLoading model.ComdirectTanConfirm
 
-/// „Verbindung testen“ ist gesperrt, solange ein Anmeldeaufruf läuft oder eine TAN offen ist (banking-import-bf3v9).
+/// „Verbindung testen“ ist gesperrt beim Trennen, solange ein Anmeldeaufruf läuft, eine TAN offen ist
+/// (banking-import-bf3v9) oder die Zugangsdaten speichern: ein Test fordert sonst eine Push-TAN mit den alten
+/// Zugangsdaten an, und das Speichern trennt die Verbindung danach. View und `update` rufen nur diese Funktion.
 let comdirectTestLocked (model: Model) : bool =
-    comdirectAuthCallRunning model || model.ComdirectAuthPending
+    comdirectActionsLocked model
+    || comdirectAuthCallRunning model
+    || model.ComdirectAuthPending
+    || RemoteData.isLoading model.ComdirectCredentialsSave
 
-/// „TAN bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft.
+/// „TAN bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft oder die Bank getrennt wird: eine gelungene
+/// Bestätigung gäbe während des Trennens die Sperre des Tests frei.
 let comdirectTanConfirmLocked (model: Model) : bool =
-    comdirectAuthCallRunning model
+    comdirectActionsLocked model || comdirectAuthCallRunning model
 
-/// „Zugangsdaten speichern“ der Karte Comdirect ist gesperrt, solange es speichert.
+/// „Zugangsdaten speichern“ der Karte Comdirect ist gesperrt, solange es speichert, ein Anmeldeaufruf läuft oder eine
+/// TAN offen ist: das Speichern trennt die Bankverbindung, die der Test oder die TAN gerade aufbaut.
 let comdirectCredentialsSaveLocked (model: Model) : bool =
     RemoteData.isLoading model.ComdirectCredentialsSave
+    || comdirectAuthCallRunning model
+    || model.ComdirectAuthPending
 
 /// Der Abschnitt "Verbindung testen" im Formular. Bei offener TAN steht der Wartezustand schon über
 /// dem Formular, ein zweiter TAN-Block entfiele sonst nicht.

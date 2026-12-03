@@ -387,9 +387,10 @@ let private tanWaitingBlock (model: Model) (editing: SettingsSection option) (di
                 Button.defaultProps with
                     Text = "TAN bestätigt"
                     Variant = tanConfirmVariant editing
-                    // Gesperrt, solange ein Anmeldeaufruf läuft; der Spinner zeigt die laufende Bestätigung.
-                    IsLoading = RemoteData.isLoading model.ComdirectTanConfirm
-                    IsDisabled = comdirectTanConfirmLocked model
+                    // Läuft die eigene Bestätigung, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt
+                    // (`disabled`) nur, solange ein anderer Anmeldeaufruf läuft.
+                    IsBusy = RemoteData.isLoading model.ComdirectTanConfirm
+                    IsDisabled = comdirectTanConfirmLocked model && not (RemoteData.isLoading model.ComdirectTanConfirm)
                     OnClick = fun () -> dispatch ConfirmComdirectTan
             }
         ]
@@ -484,16 +485,17 @@ let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> uni
             IsDisabled = isLocked
     }
 
-/// „Verbindung testen“ der Karte Comdirect: gesperrt beim Trennen, während eines Anmeldeaufrufs und bei offener TAN
-/// (`comdirectTestLocked`), mit Spinner, solange der Test läuft.
+/// „Verbindung testen“ der Karte Comdirect: gesperrt, wo `comdirectTestLocked` es sagt (dieselbe Funktion wie im
+/// `update`). Läuft der eigene Test, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`).
 let private comdirectTestButton (model: Model) (dispatch: Msg -> unit) =
+    let testing = RemoteData.isLoading model.ComdirectConnectionValid
     Button.view {
         Button.defaultProps with
             Text = "Verbindung testen"
             OnClick = fun () -> dispatch TestComdirectConnection
             Variant = Button.Secondary
-            IsLoading = RemoteData.isLoading model.ComdirectConnectionValid
-            IsDisabled = comdirectActionsLocked model || comdirectTestLocked model
+            IsBusy = testing
+            IsDisabled = comdirectTestLocked model && not testing
     }
 
 let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
@@ -590,10 +592,14 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     | None -> ()
 
                     // Save button with validation feedback
-                    Form.submitButton
+                    // Läuft das eigene Speichern, dreht der Spinner und der Fokus bleibt; gesperrt, solange ein
+                    // Anmeldeaufruf läuft oder eine TAN offen ist (`comdirectCredentialsSaveLocked`).
+                    let saving = RemoteData.isLoading model.ComdirectCredentialsSave
+                    Form.submitButtonBusy
                         "Zugangsdaten speichern"
                         (fun () -> dispatch SaveComdirectCredentials)
-                        (comdirectCredentialsSaveLocked model)
+                        saving
+                        (comdirectCredentialsSaveLocked model && not saving)
                         (comdirectRequiredFields model)
 
                     // Info tip
@@ -1079,14 +1085,15 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     ]
 
                     // Save button
-                    // Gesperrt, solange „Automatisch abrufen“ oder die Tage speichern (syncSaveLocked).
+                    // Speichern die Tage, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt, solange
+                    // „Automatisch abrufen“ speichert (syncSaveLocked).
                     Button.view {
                         Button.defaultProps with
                             Text = "Einstellungen speichern"
                             Variant = Button.Primary
                             Icon = Some (Icons.check Icons.SM Icons.Primary)
-                            IsLoading = syncDaysSaving model
-                            IsDisabled = syncSaveLocked model
+                            IsBusy = syncDaysSaving model
+                            IsDisabled = syncSaveLocked model && not (syncDaysSaving model)
                             OnClick = fun () -> dispatch SaveSyncSettings
                     }
 
