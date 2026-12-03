@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 15:52 -- Review-Lauf: Welle 2 (banking-import-kksz1, kqj13)
+
+**Type:** Review / Review-Lauf
+**Bereich:** d4718e7a..7c92bbb1 (banking-import-kksz1, banking-import-kqj13)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 19, verworfen 2, Rückfrage 1 (entschieden), Ticket 0, Kann-Sammlung 2
+**Commits:** 6cc68b67 (Layout-Invariante 2 misst Schieberegler, mit Gegenbeweis; TAN-Satz aus der echten Funktion; deutscher Testname), 7932e6bf (Rückfrage Bank trennen ohne Zeitlimit und mit Fokus, Sperren bei offener Rückfrage, SelectProps.DescribedBy, Hilfetexte text-secondary, Styleguide §3 §4 §5, Aufräumen)
+**Verworfen:** Lena fragen ohne Farbe gelb (war schon vorher gelb, nur das Wort neu); 3 s Lesezeit der Rückfrage (Zeitgeber entfällt)
+**Rückfrage:** Bank trennen am PC in der Karte statt Modal (Roman: in der Karte lassen)
+**Kann-Sammlung:** banking-import-asr13 (syncErrorToString englisch), design-system-k8s2m (Trefferfläche des Links in hintWithLink); erledigte Kann-Zeile zum 3-s-Zeitgeber entfernt
+**Nebenbefund:** Gate auf main hing 3 h 51 min in Expecto (infrastructure-h4q8n, vierter Fall, ohne Last); learn: Regel Zeitgrenze für Hintergrundläufe in CLAUDE.md, h4q8n nach todo (f9157166)
+**Verifikation:** VERIFY: PASS (dotnet 6065 grün, node 394 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf main 7932e6bf
+
+---
+
 ## 2026-12-03 15:48 -- Modeling / Promoted: infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
 
 **Type:** Modeling / Promote
