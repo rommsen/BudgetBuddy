@@ -584,7 +584,7 @@ let private cardSection =
                     Card.sheetMessage "styleguide-sheet-message-success" true "3 neue Buchungen" "2 per Regel kategorisiert, 1 ohne Kategorie."
                 ]
                 // sheetResult: Ergebnis mit Rahmen und einer Zeile je Bank (Sheet „Abrufen“, banking-import-kxjj1): normal,
-                // mit Problem rot samt Satz (`role="alert"`), übersprungen gedämpft samt Grund.
+                // mit Problem rot samt Satz, Teilerfolg mit der Zahl normal und dem Satz rot, übersprungen gedämpft samt Grund.
                 Primitives.Grid.two [
                     Card.sheetResult
                         "styleguide-sheet-result"
@@ -601,6 +601,13 @@ let private cardSection =
                         [ { Label = "ING"; Value = "nicht abgerufen"; Tone = Card.ResultRowTone.Alert
                             Note = Some "Die ING hat die Anmeldung abgelehnt (Code 9800)." }
                           { Label = "Comdirect"; Value = "übersprungen"; Tone = Card.ResultRowTone.Muted; Note = Some "nicht eingerichtet" } ]
+                    Card.sheetResult
+                        "styleguide-sheet-result-partial"
+                        true
+                        "3 neue Buchungen"
+                        "3 per Regel kategorisiert."
+                        [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Partial
+                            Note = Some "Das Tagesgeldkonto ließ sich nicht abrufen." } ]
                 ]
             ]
         ]
