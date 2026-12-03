@@ -84,6 +84,18 @@ test("meldet nichts für :?>, :? und := im Loch und stürzt an Ausrichtung, eine
   assert.deepEqual(hits(text), ["8 {x:D2}"]);
 });
 
+// Review-Fund: `(*)` ist der Operator `*` in Klammern, kein Anfang eines Blockkommentars. Läse der Wächter ihn als
+// Kommentar, übersähe er alles bis zum nächsten `*)`.
+test("liest (*) als Operator und (* … *) als Blockkommentar", () => {
+  const text = ["let p = List.reduce (*) xs", 'let q = $"{x:D2}"', '(* $"{x:D2}" *)'].join("\n");
+  assert.deepEqual(hits(text), ["2 {x:D2}"]);
+});
+
+// Review-Fund: ein interpolierter String in einem Loch wird selbst auf Formatangaben geprüft.
+test("erkennt eine Formatangabe in einem interpolierten String in einem Loch", () => {
+  assert.deepEqual(hits('let a = $"{f $"{x:D2}"}"'), ["1 {x:D2}"]);
+});
+
 test("Gegenbeweis: eine eingepflanzte Formatangabe in einer Kopie von src/Client macht den Wächter rot", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "interpolation-format-guard-"));
   try {
