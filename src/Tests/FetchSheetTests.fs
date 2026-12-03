@@ -163,6 +163,34 @@ let resultTests =
                 "Comdirect ohne Konto-Id, keine ING"
             Expect.equal (fetchSubtitle None) None "Einstellungen nicht geladen"
 
+        // Review-Fund zu banking-import-kxjj1: der Untertitel prüfte nur zwei der neun Bedingungen. Je Zeile fehlt genau ein
+        // Feld, die Bank gilt dann als nicht eingerichtet und fällt aus dem Untertitel.
+        testCase "der Untertitel lässt eine Bank weg, der ein Feld der Einrichtung fehlt" <| fun () ->
+            let comdirect : ComdirectSettingsView =
+                { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto" }
+            let ing : IngSettingsView =
+                { HasUser = true; HasPin = true; LoginBlock = None; SidecarConfigured = true
+                  Accounts =
+                    [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
+                        YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
+            let settings =
+                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
+            let withIng (changed: IngSettingsView) = { settings with Ing = Some changed }
+            let withComdirect (changed: ComdirectSettingsView) = { settings with Comdirect = Some changed }
+            for name, changed, expected in
+                [ "ING ohne Kennung", withIng { ing with HasUser = false }, "Comdirect"
+                  "ING ohne PIN", withIng { ing with HasPin = false }, "Comdirect"
+                  "ING ohne FinTS-Dienst", withIng { ing with SidecarConfigured = false }, "Comdirect"
+                  "ING ohne Importkonto", withIng { ing with Accounts = [] }, "Comdirect"
+                  "Comdirect ohne Client-ID", withComdirect { comdirect with HasClientId = false }, "ING"
+                  "Comdirect ohne Secret", withComdirect { comdirect with HasClientSecret = false }, "ING"
+                  "Comdirect ohne Benutzer", withComdirect { comdirect with HasUsername = false }, "ING"
+                  "Comdirect ohne PIN", withComdirect { comdirect with HasPassword = false }, "ING"
+                  "Comdirect ohne Konto-Id", withComdirect { comdirect with AccountId = None }, "ING"
+                  "Comdirect mit leerer Konto-Id", withComdirect { comdirect with AccountId = Some "  " }, "ING" ] do
+                Expect.equal (fetchSubtitle (Some changed)) (Some expected) name
+
         // Review-Fund zu banking-import-kxjj1: Rot heißt Fehler und Minus (§2). Ein Teilerfolg zeigt die Zahl normal und nur
         // den Satz darunter rot.
         testCase "der Ton der Bankzeile im Ergebnis: nicht abgerufen rot, Teilerfolg nur der Satz rot, übersprungen gedämpft" <| fun () ->
