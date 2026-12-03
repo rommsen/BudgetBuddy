@@ -20,3 +20,4 @@ Wird nie automatisch gebaut.
 
 ## Funde
 1. **Review-Lauf 2026-11-14 (ledger-ea70s)**: `src/Server/YnabClient.fs` `createTransactionFor` (~:1271) hat keinen Aufrufer, der Kommentar an `sharedHttpClient` (~:1226) verweist noch darauf. Löschen und Kommentar anpassen.
+2. **Review-Lauf 2026-12-03 (banking-import-c7y43)**: `save_ynab_token` (`src/Server/Api.fs` ~322), `save_sync_settings` (~290) und `save_lena_flag_color` (~302) geben bei einer Ausnahme `SettingsError.DatabaseError (…, ex.Message)` an den Client. Wie in banking-import-c7y43 einen festen Satz nach außen, Text ins Server-Log; ein konkreter Leak ist nicht belegt.

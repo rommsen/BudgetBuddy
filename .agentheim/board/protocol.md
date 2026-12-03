@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 08:52 -- Review-Lauf: Welle 1 (banking-import-c7y43, bf3v9, j1jy8)
+
+**Type:** Review / Review-Lauf
+**Bereich:** d23eafed..960f0b23 (banking-import-c7y43, banking-import-bf3v9, banking-import-j1jy8)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 15, verworfen 0, Rückfrage 3, Ticket 0, Kann-Sammlung 4 (dazu 1 Rest aus dem Fix)
+**Commits:** a3193f0d (Sheet: FetchStillRunning hält Neue Version nicht zurück, Frist aus Konstanten, ohne Wort Sheet), f98437c3 (Karte Comdirect: gegenseitige Sperren, IsBusy, Form.submitButtonBusy, Nachlesen bei fehlender Antwort, unabhängige Orakel), 0c916b92 (cancelFailedText, logOperationFailure)
+**Verworfen:** keine
+**Kann-Sammlung:** banking-import-asr13 (Logzeile ohne Verhaltensbeleg, doppelte Aussage Datenbankfehler, Trennen während Test nicht gesperrt), design-system-k8s2m (role=alert bei gelben Hinweisen), ynab-sync-k9r4v 2 (ex.Message in save_ynab_token und weiteren Einstellungen)
+**Rückfragen an Roman:** Farbe von „Der Abruf läuft noch.“ (gelb oder blau); Rot bei unsicherem Ausgang (Antwort fehlt); Sheet springt bei abgebrochener fremder Sitzung ungefragt mit rotem Fehler auf
+**Nebenbefund:** Expecto-Hänger zweimal parallel (rv-fetch, rv-backend), in infrastructure-h4q8n nachgetragen
+**Verifikation:** VERIFY: PASS (dotnet 6073 grün, node 393 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf main 0c916b92
+
+---
+
 ## 2026-12-03 07:55 -- Task verified and completed: banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
 
 **Type:** Work / Task completion
