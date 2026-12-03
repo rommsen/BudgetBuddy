@@ -39,5 +39,7 @@ let main args =
     Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
 
     installConsoleWithoutLock ()
+    // Markiert den Direktaufruf: `ConsoleDeadlockTests` verlangt dann die strenge Prüfung.
+    AppContext.SetSwitch(ConsoleDeadlockTests.directRunSwitch, true)
 
     runTestsInAssemblyWithCLIArgs [] args
