@@ -1,7 +1,7 @@
 ---
 id: banking-import-kksz1
 title: "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
-status: backlog
+status: todo
 type: chore
 context: banking-import
 created: 2026-12-03

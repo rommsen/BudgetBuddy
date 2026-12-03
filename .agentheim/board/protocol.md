@@ -5,6 +5,38 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:49 -- Modeling / Promoted: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-03 06:49 -- Modeling / Promoted: banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-03 06:49 -- Modeling / Promoted: banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-03 06:49 -- Modeling / Promoted: banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-03 06:49 -- Modeling / Refined: banking-import-bf3v9, kqj13, c7y43, j1jy8, kksz1 - Bestandsreview banking-import G1 bis G5
 
 **Type:** Modeling / Refine

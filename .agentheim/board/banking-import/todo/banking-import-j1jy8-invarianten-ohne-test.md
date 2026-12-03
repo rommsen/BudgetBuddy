@@ -1,7 +1,7 @@
 ---
 id: banking-import-j1jy8
 title: "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
-status: backlog
+status: todo
 type: chore
 context: banking-import
 created: 2026-12-03

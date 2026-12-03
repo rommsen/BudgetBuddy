@@ -10,14 +10,18 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 7
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 4
 - **Doing:** 0
 - **Done:** 24
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `todo/banking-import-kksz1-tote-typen-tautologische-tests.md`
+- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `todo/banking-import-j1jy8-invarianten-ohne-test.md`
+- **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `todo/banking-import-c7y43-rohe-ausnahmetexte.md`
+- **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `todo/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -54,11 +58,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `backlog/banking-import-kksz1-tote-typen-tautologische-tests.md`
-- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `backlog/banking-import-j1jy8-invarianten-ohne-test.md`
-- **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `backlog/banking-import-c7y43-rohe-ausnahmetexte.md`
 - **banking-import-kqj13** — "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“" (bug) — `backlog/banking-import-kqj13-bankeinstellungen-nach-ds-muster.md`
-- **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `backlog/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- backlog-list:end -->
