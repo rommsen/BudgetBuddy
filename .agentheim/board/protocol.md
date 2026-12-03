@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Capture / Captured: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“
+
+---
+
 ## 2026-12-03 06:06 -- Capture / Captured: banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
 
 **Type:** Capture
