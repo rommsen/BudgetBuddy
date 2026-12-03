@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Capture / Captured: banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Rohe Ausnahmetexte erreichen Client und Historie
+
+---
+
 ## 2026-12-03 06:06 -- Capture / Captured: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
 
 **Type:** Capture
