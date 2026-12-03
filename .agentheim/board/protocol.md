@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Bestandsreview: banking-import
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 3, mittel 24, niedrig 33
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-03-banking-import.md
+**Tasks:** banking-import-bf3v9, banking-import-kqj13, banking-import-c7y43, banking-import-j1jy8, banking-import-kksz1
+
+---
+
 ## 2026-12-03 06:06 -- Capture / Captured: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
 
 **Type:** Capture
