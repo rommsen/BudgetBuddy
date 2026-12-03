@@ -490,9 +490,18 @@ let private isCurrent (ports: ImportPorts) (sessionId: SyncSessionId) : bool =
 let internalFailureText (ex: exn) : string =
     $"Der Abruf brach mit einem internen Fehler ab ({ex.GetType().Name}). Der Grund steht im Server-Log."
 
+/// Der feste Satz, wenn der Abbruch eines Abrufs scheitert. Wie `internalFailureText` nennt er nur den Typ.
+let cancelFailedText (ex: exn) : string =
+    $"Der Abruf ließ sich nicht abbrechen ({ex.GetType().Name}). Der Grund steht im Server-Log."
+
+/// Schreibt eine Ausnahme mit Typ und Text ins Server-Log, etwa „Abruf: start_sync fehlgeschlagen: …“. Nur hier steht
+/// der Text der Ausnahme, nach außen geht ein fester Satz.
+let logOperationFailure (area: string) (operation: string) (ex: exn) : unit =
+    eprintfn "%s: %s fehlgeschlagen: %s: %s" area operation (ex.GetType().Name) ex.Message
+
 /// Schreibt die Ausnahme ins Server-Log und gibt den festen Satz für außen zurück.
 let private loggedInternalFailure (operation: string) (ex: exn) : string =
-    eprintfn "Abruf: %s fehlgeschlagen: %s: %s" operation (ex.GetType().Name) ex.Message
+    logOperationFailure "Abruf" operation ex
     internalFailureText ex
 
 /// Eine Ausnahme beendet die Sitzung, sonst bliebe sie ohne Ausweg im Abruf oder im Buchen stehen.

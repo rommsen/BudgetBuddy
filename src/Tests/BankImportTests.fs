@@ -927,7 +927,8 @@ let exceptionTextTests =
                     |> run)
             match result with
             | Error (SyncError.DatabaseError ("cancel_sync", message)) ->
-                Expect.equal message "Der Abruf ließ sich nicht abbrechen (InvalidOperationException). Der Grund steht im Server-Log." "fester Satz"
+                Expect.equal message (Server.BankImport.cancelFailedText (InvalidOperationException ())) "fester Satz"
+                Expect.stringContains message "(InvalidOperationException)" "der Satz nennt den Typ"
             | other -> failtestf "DatabaseError erwartet: %A" other
             Expect.stringContains log secret "der Grund steht im Server-Log"
 

@@ -215,7 +215,7 @@ let saveComdirectCredentialsWith
             | None -> ()
             return Ok ()
     with ex ->
-        eprintfn "Comdirect: save_comdirect_credentials fehlgeschlagen: %s: %s" (ex.GetType().Name) ex.Message
+        BankImport.logOperationFailure "Comdirect" "save_comdirect_credentials" ex
         return Error (SettingsError.DatabaseError ("save_comdirect_credentials", comdirectCredentialsStorageFailedText))
 }
 
@@ -772,8 +772,8 @@ let cancelSyncWith
             do! discardPendingChallenge ()
             return Ok ()
         with ex ->
-            eprintfn "Abruf: cancel_sync fehlgeschlagen: %s: %s" (ex.GetType().Name) ex.Message
-            return Error (SyncError.DatabaseError ("cancel_sync", $"Der Abruf ließ sich nicht abbrechen ({ex.GetType().Name}). Der Grund steht im Server-Log."))
+            BankImport.logOperationFailure "Abruf" "cancel_sync" ex
+            return Error (SyncError.DatabaseError ("cancel_sync", BankImport.cancelFailedText ex))
 }
 
 /// Die gelesenen YNAB-Buchungen oder `None`. Ein YNAB-Fehler endet nach außen wie bisher ohne Ergebnis (ADR 0093
