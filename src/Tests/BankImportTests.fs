@@ -418,7 +418,7 @@ let startSyncTests =
             match startSyncWith (probe.Build()) |> run with
             | Error (SyncError.DatabaseError ("start_sync", _)) -> ()
             | other -> failtestf "DatabaseError erwartet: %A" other
-            Expect.equal probe.Sessions.Status (Some (Failed "kaputt")) "Sitzung gescheitert"
+            Expect.equal probe.Sessions.Status (Some (Failed "Der Abruf brach mit einem internen Fehler ab (Exception). Der Grund steht im Server-Log.")) "Sitzung gescheitert, fester Satz"
 
         testCase "zweiter startSync während des Abrufs: ein Abruf, beide bekommen dasselbe Ergebnis" <| fun () ->
             let probe = Probe(connected)
@@ -666,7 +666,7 @@ let confirmTanTests =
             match confirmTanWith ports session.Id |> run with
             | Error (SyncError.DatabaseError ("confirm_tan", _)) -> ()
             | other -> failtestf "DatabaseError erwartet: %A" other
-            Expect.equal probe.Sessions.Status (Some (Failed "kaputt")) "Sitzung gescheitert"
+            Expect.equal probe.Sessions.Status (Some (Failed "Der Abruf brach mit einem internen Fehler ab (Exception). Der Grund steht im Server-Log.")) "Sitzung gescheitert, fester Satz"
 
         testCase "die Konto-Id fehlt nach der TAN: konkrete Meldung, kein leerer Abruf" <| fun () ->
             let probe = Probe(pendingChallenge)
@@ -803,6 +803,107 @@ let startSyncAfterRestartTests =
             let probe = Probe(connected, StoredRead = async.Return (StoredReadable stored))
             startSyncWith (probe.Build()) |> run |> expectFetched |> ignore
             Expect.equal probe.Refreshes 0 "kein Refresh aus dem Wert, das Access-Token gilt noch"
+    ]
+
+/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
+let private serverLogOf (work: unit -> 'a) : 'a * string =
+    let original = Console.Error
+    use writer = new IO.StringWriter()
+    Console.SetError writer
+    try
+        let result = work ()
+        result, writer.ToString()
+    finally
+        Console.SetError original
+
+/// Ein erkennbarer Geheimtext je Testfall: steht er in einer Ausnahme, darf er nur ins Server-Log.
+let private secretText () = $"geheim-{Guid.NewGuid():N}"
+
+/// banking-import-c7y43: Ausnahmen in Sitzung, Einstellungen und Abbruch gaben `ex.Message` an Sitzung,
+/// `sync_sessions` und Client weiter. Nach außen geht nur ein fester Satz, der Text der Ausnahme ins Server-Log.
+[<Tests>]
+let exceptionTextTests =
+    // Geteilt: die In-Memory-DB (der Abruf bucht über `pushBankImports`) und das Server-Log über `Console.SetError`
+    // (siehe `TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Fehlertexte: Ausnahmen geben nur feste Sätze nach außen" [
+        // Bug: `failingSessionOnException` schrieb `ex.Message` in Sitzung, Historie und Antwort.
+        testCase "eine Ausnahme im Abruf: fester Satz mit Typnamen in Sitzung, Historie und Antwort" <| fun () ->
+            let secret = secretText ()
+            let probe = Probe(connected)
+            probe.DuringFetch <- fun () -> async { return raise (InvalidOperationException secret) }
+            let result, log = serverLogOf (fun () -> startSyncWith (probe.Build()) |> run)
+            let expected = "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log."
+            match result with
+            | Error (SyncError.DatabaseError ("start_sync", message)) -> Expect.equal message expected "fester Satz in der Antwort"
+            | other -> failtestf "DatabaseError erwartet: %A" other
+            Expect.equal probe.Sessions.Status (Some (Failed expected)) "fester Satz in der Sitzung"
+            let recorded = Seq.last probe.Sessions.Changed
+            Expect.equal recorded.Status (Failed expected) "fester Satz in der Historie"
+            Expect.isFalse ((sprintf "%A" recorded).Contains secret) "kein Geheimtext in der Historie"
+            Expect.stringContains log secret "der Grund steht im Server-Log"
+
+        // Bug: der äußere Fang von `startSyncWith` gab `ex.Message` an den Client.
+        testCase "eine Ausnahme vor der Sitzung: fester Satz in der Antwort, Grund im Server-Log" <| fun () ->
+            let secret = secretText ()
+            let probe = Probe(connected)
+            let ports = { probe.Build() with LoadSettings = fun () -> async { return raise (InvalidOperationException secret) } }
+            let result, log = serverLogOf (fun () -> startSyncWith ports |> run)
+            match result with
+            | Error (SyncError.DatabaseError ("start_sync", message)) ->
+                Expect.equal message "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log." "fester Satz"
+            | other -> failtestf "DatabaseError erwartet: %A" other
+            Expect.stringContains log secret "der Grund steht im Server-Log"
+
+        // Bug: der Satz ohne Comdirect-Zugangsdaten ging englisch ins Sheet.
+        testCase "ohne Comdirect-Zugangsdaten: deutscher Satz mit „nicht eingerichtet“" <| fun () ->
+            let probe = Probe(Disconnected)
+            probe.Settings <- { probe.Settings with Comdirect = None }
+            match startSyncWith (probe.Build()) |> run with
+            | Error (SyncError.ComdirectAuthFailed message) ->
+                Expect.equal message "Comdirect ist nicht eingerichtet. Richte die Zugangsdaten in den Einstellungen ein." "deutscher Satz"
+            | other -> failtestf "ComdirectAuthFailed erwartet: %A" other
+
+        // Bug: `saveComdirectCredentialsWith` gab `ex.Message` beim Schreiben verschlüsselter Zugangsdaten an den Client.
+        testCase "Zugangsdaten speichern scheitert: fester Satz, kein Geheimtext an den Client" <| fun () ->
+            let secret = secretText ()
+            let result, log =
+                serverLogOf (fun () ->
+                    Server.Api.saveComdirectCredentialsWith
+                        (fun _ -> async.Return None)
+                        (fun _ _ _ -> async { return raise (InvalidOperationException secret) })
+                        (fun () -> async.Return ())
+                        credentials
+                    |> run)
+            match result with
+            | Error (SettingsError.DatabaseError ("save_comdirect_credentials", message)) ->
+                Expect.equal message Server.Api.comdirectCredentialsStorageFailedText "fester Satz"
+            | other -> failtestf "DatabaseError erwartet: %A" other
+            Expect.isFalse ((sprintf "%A" result).Contains secret) "kein Geheimtext in der Antwort"
+            Expect.stringContains log secret "der Grund steht im Server-Log"
+
+        // Bug: `cancelSyncWith` gab `ex.Message` an den Client.
+        testCase "Abbruch scheitert: fester Satz mit Typnamen, Grund im Server-Log" <| fun () ->
+            let secret = secretText ()
+            let result, log =
+                serverLogOf (fun () ->
+                    Server.Api.cancelSyncWith
+                        Ok
+                        (fun () -> async.Return ())
+                        (fun () -> async { return raise (InvalidOperationException secret) })
+                        (SyncSessionId (Guid.NewGuid()))
+                    |> run)
+            match result with
+            | Error (SyncError.DatabaseError ("cancel_sync", message)) ->
+                Expect.equal message "Der Abruf ließ sich nicht abbrechen (InvalidOperationException). Der Grund steht im Server-Log." "fester Satz"
+            | other -> failtestf "DatabaseError erwartet: %A" other
+            Expect.stringContains log secret "der Grund steht im Server-Log"
+
+        // Bug: das Lesen der YNAB-Buchungen verwarf den `YnabError` ohne Logzeile (ADR 0093 Punkt 8).
+        testCase "YNAB-Buchungen nicht gelesen: kein Ergebnis, der Fehler steht im Server-Log" <| fun () ->
+            let result, log = serverLogOf (fun () -> Server.Api.ynabTransactionsOrLogged (Error (YnabError.NetworkError "Verbindung weg")))
+            Expect.isNone result "nach außen wie bisher: nichts gelesen"
+            Expect.stringContains log (ynabErrorText (YnabError.NetworkError "Verbindung weg")) "ynabErrorText im Server-Log"
     ]
 
 /// Nach `RetryLater` gilt weiter `Connected`: `fetchOrRequireTan` darf einen Fehler dann nicht als

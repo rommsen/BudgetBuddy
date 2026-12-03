@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 07:33 -- Task verified and completed: banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
+
+**Type:** Work / Task completion
+**Task:** banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
+**Summary:** Ausnahmen in Abruf, Abbruch und Speichern der Comdirect-Zugangsdaten geben nur feste deutsche Sätze nach außen
+**Duration:** 33m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 07:04 -- Batch started: [banking-import-bf3v9, banking-import-c7y43, banking-import-j1jy8]
 
 **Type:** Work / Batch start

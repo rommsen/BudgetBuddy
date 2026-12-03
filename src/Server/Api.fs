@@ -175,6 +175,11 @@ let mergeStoredComdirectCredentials (getSetting: string -> Async<string option>)
     return { credentials with ClientId = clientId; ClientSecret = clientSecret; Username = username; Password = password }
 }
 
+/// Fester Satz für den Client, wenn Lesen oder Schreiben der Comdirect-Zugangsdaten scheitert. Die Ausnahme steht im
+/// Server-Log, nie in der Antwort: ihr Text könnte einen gespeicherten Wert zitieren (Vorbild `IngSettings.storageFailedText`).
+let comdirectCredentialsStorageFailedText =
+    "Die Comdirect-Zugangsdaten ließen sich nicht lesen oder speichern. Der Grund steht im Server-Log."
+
 /// Speichert die Comdirect-Zugangsdaten. Validiert wird nach dem Zusammenführen mit den
 /// gespeicherten Werten: ist nichts gespeichert, bleibt es beim Validierungsfehler. Geänderte
 /// Zugangsdaten trennen die Bankverbindung (ADR 0071 Punkt 2), eine andere Konto-Id nicht. Getrennt
@@ -210,7 +215,8 @@ let saveComdirectCredentialsWith
             | None -> ()
             return Ok ()
     with ex ->
-        return Error (SettingsError.DatabaseError ("save_comdirect_credentials", ex.Message))
+        eprintfn "Comdirect: save_comdirect_credentials fehlgeschlagen: %s: %s" (ex.GetType().Name) ex.Message
+        return Error (SettingsError.DatabaseError ("save_comdirect_credentials", comdirectCredentialsStorageFailedText))
 }
 
 /// Der gespeicherte YNAB-Token für „Verbindung testen“. Fehlt er, steht der Grund deutsch auf der Seite
@@ -766,8 +772,18 @@ let cancelSyncWith
             do! discardPendingChallenge ()
             return Ok ()
         with ex ->
-            return Error (SyncError.DatabaseError ("cancel_sync", ex.Message))
+            eprintfn "Abruf: cancel_sync fehlgeschlagen: %s: %s" (ex.GetType().Name) ex.Message
+            return Error (SyncError.DatabaseError ("cancel_sync", $"Der Abruf ließ sich nicht abbrechen ({ex.GetType().Name}). Der Grund steht im Server-Log."))
 }
+
+/// Die gelesenen YNAB-Buchungen oder `None`. Ein YNAB-Fehler endet nach außen wie bisher ohne Ergebnis (ADR 0093
+/// Punkt 8), sein Satz (`ynabErrorText`) steht im Server-Log.
+let ynabTransactionsOrLogged (result: YnabResult<YnabTransaction list>) : YnabTransaction list option =
+    match result with
+    | Ok ynabTransactions -> Some ynabTransactions
+    | Error error ->
+        eprintfn "Abruf: YNAB-Buchungen nicht gelesen, der Abruf bucht nichts: %s" (ynabErrorText error)
+        None
 
 /// YNAB-Buchungen eines YNAB-Kontos, als Text genannt (ING je Importkonto, banking-import-t7adz); Comdirect liest es über
 /// `loadYnabTransactionsForImport`.
@@ -779,9 +795,8 @@ let private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: i
     | Some token, Some budgetId, Some accountIdStr ->
         match Guid.TryParse(accountIdStr: string) with
         | true, accountIdGuid ->
-            match! YnabClient.getAccountTransactions token (YnabBudgetId budgetId) (YnabAccountId accountIdGuid) (liveBerlinDay ()) days with
-            | Ok ynabTransactions -> return Some ynabTransactions
-            | Error _ -> return None
+            let! result = YnabClient.getAccountTransactions token (YnabBudgetId budgetId) (YnabAccountId accountIdGuid) (liveBerlinDay ()) days
+            return ynabTransactionsOrLogged result
         | false, _ -> return None
     | _ -> return None
 }

@@ -592,7 +592,7 @@ let cancelTests =
             Expect.equal entry.Banks waiting.Banks "die ING wie vor der TAN"
 
         // Intakt: eine Ausnahme ohne Abbruch beendet die Sitzung weiter über `failingSessionOnException`.
-        testCase "Ausnahme beim Abschluss der Anmeldung ohne Abbruch: der Eintrag endet gescheitert mit der Meldung der Ausnahme" <| fun () ->
+        testCase "Ausnahme beim Abschluss der Anmeldung ohne Abbruch: der Eintrag endet gescheitert mit dem festen Satz" <| fun () ->
             let lauf = Lauf([ importAccount giroIban IngGiro ])
             lauf.IngAnswer <- fun iban -> okFor iban [ fresh "Einkauf" ]
             lauf.Comdirect.Connected <- false
@@ -604,7 +604,8 @@ let cancelTests =
             | other -> failtestf "DatabaseError erwartet: %A" other
             let entry = Seq.last lauf.Sessions.Changed
             Expect.equal entry.Id waiting.Id "derselbe Eintrag"
-            Expect.equal entry.Status (Failed "Verbindung abgerissen") "gescheitert mit der Meldung"
+            // banking-import-c7y43: der Text der Ausnahme geht nur ins Server-Log, die Historie bekommt den festen Satz.
+            Expect.equal entry.Status (Failed "Der Abruf brach mit einem internen Fehler ab (Exception). Der Grund steht im Server-Log.") "gescheitert mit dem festen Satz"
             Expect.isSome entry.CompletedAt "beendet"
     ]
 

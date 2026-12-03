@@ -1,7 +1,7 @@
 ---
 id: banking-import-c7y43
 title: "Rohe Ausnahmetexte erreichen Client und Historie"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-03
@@ -49,3 +49,14 @@ Nicht Teil dieser Task: `WriteFailed ex.Message` in `src/Server/Ledger/CommandHa
 Hängt an banking-import-kqj13 (Bankeinstellungen nach DS-Muster) nur wegen des Worts „nicht eingerichtet“; läuft der Satz aus BankImport.fs:649 vorher, gilt das Wort trotzdem, weil Roman es am 2026-12-03 festgelegt hat. Darum kein `depends_on`.
 
 Prüfliste CLAUDE.md Security-Fallen: Comdirect-Zugangsdaten verlassen den Server nicht, auch nicht in Fehlermeldungen (Doktrin Punkt 14). Der Test für `saveComdirectCredentialsWith` belegt das mit einem Geheimtext in der Ausnahme.
+
+## Outcome
+
+Ausnahmen geben nach außen nur feste Sätze, der Text der Ausnahme steht nur im Server-Log (`eprintfn` mit Operation, Typname und Meldung).
+
+- `src/Server/BankImport.fs`: `internalFailureText` liefert „Der Abruf brach mit einem internen Fehler ab (<Typname>). Der Grund steht im Server-Log.“. `failingSessionOnException` (start_sync, confirm_tan) schreibt diesen Satz in Sitzung, `sync_sessions` (`RecordChanged`) und Antwort. Der äußere Fang von `startSyncWith` (Ausnahme vor der Sitzung) gibt denselben Satz zurück. `comdirectNotSetUpText` = „Comdirect ist nicht eingerichtet. Richte die Zugangsdaten in den Einstellungen ein.“ (Wortlaut wie in der Task) ersetzt den englischen Satz in `comdirectSetupOf`.
+- `src/Server/Api.fs`: `saveComdirectCredentialsWith` meldet `comdirectCredentialsStorageFailedText` („Die Comdirect-Zugangsdaten ließen sich nicht lesen oder speichern. Der Grund steht im Server-Log.“, Vorbild `IngSettings.storageFailedText`). `cancelSyncWith` meldet „Der Abruf ließ sich nicht abbrechen (<Typname>). Der Grund steht im Server-Log.“. Neu ist `ynabTransactionsOrLogged`: bei einem `YnabError` steht `ynabErrorText` im Server-Log, nach außen bleibt es bei `None`. Live angeschlossen ist sie an genau einer Stelle, in `loadYnabTransactionsOfAccount`, das Comdirect (`loadYnabTransactionsForImport`, `liveImportTargetWith`) und die ING (`liveIngImportTargetWith`) nutzen. Dort ersetzt sie das frühere `match` direkt, es gibt keinen zweiten Weg.
+- Tests: neue Liste „Fehlertexte: Ausnahmen geben nur feste Sätze nach außen“ (`exceptionTextTests` in `src/Tests/BankImportTests.fs`, eigener Block zwischen `startSyncAfterRestartTests` und `retryLaterSyncTests`, `testSequencedGroup TestGroups.InMemoryDb` wegen geteilter DB und `Console.SetError`). Sie hat sechs Fälle: Abruf wirft, Ausnahme vor der Sitzung, fehlende Zugangsdaten, Speichern der Zugangsdaten wirft, Abbruch wirft, YNAB-Fehler beim Lesen. Jeder Fall mit Ausnahme nutzt einen eindeutigen Geheimtext. Geprüft wird: der Text steht nicht in Antwort und Historie, der feste Satz schon, und der Geheimtext steht im Server-Log. Vor dem Fix waren alle sechs rot (Assertion, kein Compile-Fehler). Drei bestehende Tests erwarteten den rohen Ausnahmetext und prüfen jetzt den festen Satz: `BankImportTests.fs` Zeilen 421 und 669 und `FetchRunTests.fs` „Ausnahme beim Abschluss der Anmeldung ohne Abbruch …“ (Name angepasst auf „… mit dem festen Satz“).
+- Nicht angefasst: `WriteFailed ex.Message` in `src/Server/Ledger/CommandHandlers.fs` (ledger-h7de3).
+- README-Delta mit `npm run check:readme-delta -- --bc banking-import` geprüft: Exit 0, „Ganz nachlesen: keine Einträge“, kein `--keep`.
+- `./verify.sh`: VERIFY: PASS (dotnet 6046 grün, 17 opt-in übersprungen, node 393 grün, Build, npm run build, guard:classes, guard:tokens grün).
