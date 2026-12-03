@@ -283,6 +283,8 @@ let stateTests =
             let model, rounds = poll waiting 0
             Expect.equal (sheetScreen model) (ErrorScreen (interruptedStartTimeoutMessage "Http error (0)")) "Frist"
             Expect.equal rounds interruptedStartReadLimit "so viele Takte wie die Frist"
+            // Der Satz nennt die Frist, die das Nachlesen gerade wirklich gewartet hat (Takte mal Pause).
+            Expect.stringContains (interruptedStartTimeoutMessage "Http error (0)") $"auch nach {rounds * interruptedStartPollMs / 60000} Minuten" "Frist im Satz"
             Expect.equal (calls.Reads - readsBefore) interruptedStartReadLimit "je Takt ein Lesen"
             Expect.equal calls.Starts 1 "nie neu gestartet"
 
@@ -576,7 +578,7 @@ let runningSessionTests =
         for name, answer, expected in
             [ "die TAN", Some waitingTan, TanScreen
               "den Fehler", Some { booked with Status = Failed "Die Bank antwortet nicht." }, ErrorScreen "Die Bank antwortet nicht." ] do
-            testCase $"wird die Sitzung beim Nachlesen still, zeigt das Sheet {name} wie bei einem eigenen Start" <| fun () ->
+            testCase $"wartet die laufende Sitzung beim Nachlesen auf die TAN oder scheitert sie, zeigt das Sheet {name} wie bei einem eigenen Start" <| fun () ->
                 let calls = newCalls ()
                 let model, _ = tick calls answer (openedOnRunning calls)
                 Expect.equal (sheetScreen model) expected name
@@ -598,6 +600,11 @@ let runningSessionTests =
             let model, rounds = poll (openedOnRunning calls) 0
             Expect.equal (sheetScreen model) StillRunningScreen "läuft noch"
             Expect.equal rounds interruptedStartReadLimit "so viele Takte wie die Frist"
+            // Der gelbe Satz nennt die Frist, die das Nachlesen gerade wirklich gewartet hat (Takte mal Pause).
+            Expect.equal
+                stillRunningText
+                $"Er dauert länger als {rounds * interruptedStartPollMs / 60000} Minuten. Öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."
+                "Frist im Satz"
             Expect.equal calls.Starts 0 "nie gestartet"
             // Ein neues „Abrufen“ liest wieder.
             let readsBefore = calls.Reads

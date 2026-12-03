@@ -20,19 +20,13 @@ let syncErrorText (error: SyncError) : string =
     | SyncError.InvalidSessionState _ -> "Der Abruf steht nicht mehr an dieser Stelle. Bitte neu abrufen."
     | SyncError.DatabaseError (_, message) -> message
 
-/// Pause zwischen zwei Lesevorgängen, solange der Server nach verlorener Antwort noch abruft.
-let interruptedStartPollMs = 3000
-
-/// Frist für das Nachlesen: 40 Pausen sind 2 Minuten. Ein normaler Abruf endet weit davor.
-let interruptedStartReadLimit = 40
-
 /// Fehlertext, wenn nach verlorener Antwort kein Ergebnis auf dem Server liegt.
 let interruptedStartMessage (reason: string) : string =
     $"Die Verbindung zum Server brach ab ({reason}). Bitte neu abrufen."
 
 /// Fehlertext, wenn der Server bis zum Ablauf der Frist kein Ergebnis hat.
 let interruptedStartTimeoutMessage (reason: string) : string =
-    $"Die Verbindung zum Server brach ab ({reason}), und der Server hat auch nach 2 Minuten kein Ergebnis. Bitte neu abrufen."
+    $"Die Verbindung zum Server brach ab ({reason}), und der Server hat auch nach {interruptedStartLimitMinutes} Minuten kein Ergebnis. Bitte neu abrufen."
 
 /// Fehlertext, wenn das Lesen der Sitzung vor dem Start scheitert: gestartet wurde noch nichts.
 let sessionReadFailedMessage (reason: string) : string =

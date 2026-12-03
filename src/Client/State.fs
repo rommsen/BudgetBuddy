@@ -429,7 +429,7 @@ let isInputActive (model: Model) : bool =
     let captureActive = ledger.Capture |> Option.exists Components.Ledger.Capture.inputStarted
     // Ein offenes Sheet „Abrufen“ oder ein laufender Abruf: ein Neuladen verlöre Push-TAN oder Ergebnis.
     let fetchActive =
-        model.Fetch.IsOpen || model.Fetch.Phase <> Components.Fetch.Types.FetchIdle
+        model.Fetch.IsOpen || Components.Fetch.Types.fetchInFlight model.Fetch.Phase
     ledgerActive || rulesActive || settingsActive || captureActive || fetchActive
     || Components.Budget.Moves.inputActive model.Budget
 
