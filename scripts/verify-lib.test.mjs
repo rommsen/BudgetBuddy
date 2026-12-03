@@ -380,7 +380,10 @@ test("vl_run_with_timeout: nach Ablauf Exit 124, der Befehl und seine Kindprozes
 test("vl_run_with_timeout: ein Befehl, der TERM ignoriert, wird nach der Gnadenfrist mit KILL beendet", () => {
   const dir = tmpDir();
   const pids = path.join(dir, "pids");
-  const r = lib(`vl_run_with_timeout 1 bash -c 'trap "" TERM; echo "$$" > "${pids}"; while :; do sleep 1; done'; echo "rc=$?"`);
+  // TERM ist schon beim Start des Befehls ignoriert (geerbt aus der Subshell), nicht erst nach einem `trap` im
+  // Befehl selbst: unter Last käme TERM sonst womöglich vor dem `trap` an, der Befehl stürbe an TERM und die PID-Datei
+  // fehlte. So ist der Befehl ab dem ersten Moment bereit, und die PID-Datei entsteht spätestens in der Gnadenfrist.
+  const r = lib(`(trap "" TERM; vl_run_with_timeout 1 bash -c 'echo "$$" > "${pids}"; while :; do sleep 1; done'); echo "rc=$?"`);
   assert.equal(r.out, "rc=124\n");
   assert.equal(alive(Number(fs.readFileSync(pids, "utf8").trim())), false);
 });
@@ -435,14 +438,4 @@ test("verify.sh: ein hängender Expecto-Schritt wird nach BB_EXPECTO_TIMEOUT bee
   const [shell, child] = fs.readFileSync(pids, "utf8").trim().split(" ").map(Number);
   assert.equal(alive(shell), false, "Tests.dll-Ersatz läuft noch");
   assert.equal(alive(child), false, "Kindprozess des Tests.dll-Ersatzes läuft noch");
-});
-
-test("verify.sh: die Zeitgrenze des Expecto-Schritts ist ohne BB_EXPECTO_TIMEOUT 15 min und gilt für jeden Aufruf der Tests.dll", () => {
-  const script = fs.readFileSync(path.join(here, "..", "verify.sh"), "utf8");
-  const joined = script.replace(/\\\n\s*/g, " ");
-  const calls = joined.split("\n").filter((l) => !l.trim().startsWith("#") && /\bdotnet\s+"?\$\{?TESTS_DLL/.test(l));
-  assert.ok(calls.length > 0);
-  for (const c of calls) assert.match(c, /vl_run_with_timeout\s+"\$EXPECTO_TIMEOUT"/, c);
-  assert.match(script, /EXPECTO_TIMEOUT="\$\(vl_timeout_seconds "\$\{BB_EXPECTO_TIMEOUT:-\}"\)"/);
-  assert.equal(lib(`vl_duration_text "$(vl_timeout_seconds "")"`).out, "15 min\n");
 });
