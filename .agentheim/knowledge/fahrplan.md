@@ -3,7 +3,27 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-02, nach Work-Lauf mit Reviews über die ING-Kette.
+Zuletzt aktualisiert: 2026-12-03, nach dem Nachtlauf „ING fertig“ mit Reviews.
+
+- **2026-12-03 (Nachtlauf):** ING fertig für den Deploy. Zwei Wellen, nach jeder `/review-agents` mit Fixes auf
+  `main` (Override C). Erledigt, alle Verifier PASS in Iteration 1: banking-import-n4z2a (Karte ING in den
+  Einstellungen nach der Skizze: Zugangsdaten, Verbindungstest, Konten mit YNAB-Ziel und Stichtag, Sperrhinweis;
+  „Automatisch abrufen“ für beide Banken oben in Sync-Einstellungen), banking-import-kxjj1 (Sheet „Abrufen“ mit einer
+  Zeile je Bank, Meldung „ING nicht abgerufen“ mit „Ansehen“, Kopfzeile „Import: ING … · Comdirect …“, „Zu tun“-Eintrag
+  „ING-Abruf gesperrt“), banking-import-q7vd2 (confirmTan steht vor der Anmeldung schon auf „Abruf läuft“),
+  ledger-t4rk8 (Betrag eines Übertrags in BB ändern, die Gegenbuchung zieht nach; mit Tracking-Konto bleibt gesperrt),
+  infrastructure-rm6zb (Gate-Wächter gegen Formatangaben in interpolierten Strings). Wichtige Review-Fixes: „Erneut
+  senden“ an einem Übertrag prüft die Gegenbuchung; ein Abbruch während confirmTan mit Ausnahme endet als „Abruf
+  abgebrochen.“; die Karte ING zeigt nach „Konten speichern“ die gesendeten Konten; Server-Sätze sagen „Passwort“ statt
+  „PIN“; `Input.text` zeigt im Fehlerzustand überall den roten Rand; späte Antworten setzen Stand und Sperre in der
+  Übersicht nicht mehr zurück. Dazu ein wackelnder Gate-Test behoben (035da012). Letzter Code-Stand d5b9c890, Gate dort
+  VERIFY: PASS (dotnet 6040, node 393). **Nicht deployt.** Vor dem Deploy: owner-run-Schritte aus infrastructure-kdrft
+  (Prüfliste Gruppe 26). Nach dem Deploy in der Karte ING Zugangsdaten eingeben, „Verbindung testen“, Konten wählen;
+  dann YNABs eigene ING-Verbindung abschalten. Offene Rückfragen (Prüfliste): Kontowahl am Handy Dropdown oder Sheet;
+  Farbe „Nicht eingerichtet“ in beiden Karten; ING-Sperre im Sheet rot oder gelb; Ergebnis-Kopf größer als
+  Sheet-Titel; PC-Toast mit „Ansehen“ nach 5 s weg. Nächste Kandidaten: infrastructure-wn83c (Egress-Regel für den
+  Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). Vorgeschlagen:
+  `/architecture-review banking-import` (noch nie ein Bestandsreview).
 
 - **2026-12-02:** Work-Lauf über die ING-Kette (banking-import-r28hx), fünf Wellen, nach jeder Welle `/review-agents`
   mit Fixes auf `main` (Override C, Roman). Erledigt, alle Verifier PASS: banking-import-xhvs8 (FinTS-Sidecar),
