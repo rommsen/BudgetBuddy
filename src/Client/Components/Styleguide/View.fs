@@ -1198,7 +1198,7 @@ let private errorSection =
                     "Du benötigst Zugang zur Comdirect API. Besuche "
                     "Comdirect API"
                     "https://www.comdirect.de/cms/kontakt-zugaenge-api.html"
-                    " um Zugang zu beantragen."
+                    ", um Zugang zu beantragen."
             ]
         ]
     ]

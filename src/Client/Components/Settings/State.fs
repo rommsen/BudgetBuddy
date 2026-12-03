@@ -32,9 +32,6 @@ let settingsErrorToString (error: SettingsError) : string =
     | SettingsError.IngConnectionFailed reason -> reason
     | SettingsError.IngSettingsInvalid errors -> String.concat " " errors
 
-/// Nach so vielen Millisekunden fällt die Rückfrage "Bank trennen" von selbst zurück.
-let bankDisconnectConfirmMs = 3000
-
 let init () : Model * Cmd<Msg> =
     let model = {
         Settings = NotAsked
@@ -91,6 +88,7 @@ type SettingsPorts = {
     ConfirmComdirectTan: unit -> Async<SettingsResult<unit>>
     SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
     SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
+    DisconnectBank: unit -> Async<Result<unit, SyncError>>
 }
 
 let livePorts : SettingsPorts = {
@@ -98,6 +96,7 @@ let livePorts : SettingsPorts = {
     ConfirmComdirectTan = fun () -> async { return! Api.settings.confirmComdirectTan () }
     SaveComdirectCredentials = fun credentials -> async { return! Api.settings.saveComdirectCredentials credentials }
     SaveSyncSettings = fun settings -> async { return! Api.settings.saveSyncSettings settings }
+    DisconnectBank = fun () -> async { return! Api.sync.disconnectBank () }
 }
 
 /// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
@@ -788,19 +787,25 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | BankStatusLoaded (_, Error reason) ->
         { model with BankStatus = Failure reason; BankFlashPending = false }, Cmd.none, NoOp
 
-    // Die Rückfrage fällt nach drei Sekunden zurück, wie das Löschen einer Regel.
+    // Die Rückfrage hat kein Zeitlimit (Styleguide §5 `confirmDanger`): sie schließt über Abbrechen, Escape,
+    // „Bearbeiten“ oder „Trennen“. Früher fiel sie nach 3 s von selbst zurück. Während ein Anmeldeaufruf läuft, öffnet
+    // sie nicht und „Trennen“ wird abgewiesen: das Trennen löschte die Verbindung, die der Aufruf gerade aufbaut.
+    | RequestBankDisconnect when bankDisconnectLocked model ->
+        model, Cmd.none, NoOp
+
     | RequestBankDisconnect ->
-        { model with ConfirmingBankDisconnect = true }, Debounce.delayed bankDisconnectConfirmMs AbortBankDisconnect, NoOp
+        { model with ConfirmingBankDisconnect = true }, Cmd.none, NoOp
 
     | AbortBankDisconnect ->
         { model with ConfirmingBankDisconnect = false }, Cmd.none, NoOp
 
-    | ConfirmBankDisconnect when RemoteData.isLoading model.BankDisconnect ->
+    | ConfirmBankDisconnect when bankDisconnectLocked model ->
         model, Cmd.none, NoOp
 
     | ConfirmBankDisconnect ->
+        let pending = ports.DisconnectBank ()
         { model with ConfirmingBankDisconnect = false; BankDisconnect = Loading },
-        disconnectBankCmd (fun () -> Api.sync.disconnectBank ()),
+        disconnectBankCmd (fun () -> pending),
         NoOp
 
     | BankDisconnectFinished (Ok ()) ->

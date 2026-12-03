@@ -385,7 +385,7 @@ module ErrorDisplay =
         ]
 
     /// Hinweis in Blau (ADR 0087 Punkt 4) mit einem Link nach außen im Satz: „Du benötigst Zugang zur Comdirect API.
-    /// Besuche **Comdirect API** ↗ um Zugang zu beantragen.“ (Karte Comdirect, banking-import-kqj13). Der Link steht
+    /// Besuche **Comdirect API** ↗, um Zugang zu beantragen.“ (Karte Comdirect, banking-import-kqj13). Der Link steht
     /// im Akzent mit `Icons.externalLink` und hat am Handy 48 px Trefferfläche (`TouchTargets.minHeight`).
     let hintWithLink (before: string) (linkText: string) (href: string) (after: string) =
         Html.div [

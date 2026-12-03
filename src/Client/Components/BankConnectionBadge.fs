@@ -30,7 +30,6 @@ let nextSyncHint (status: BankConnectionStatus) : string =
     | BankChallengePending -> "Push-TAN wartet auf Bestätigung"
     | BankDisconnected -> "Nächster Sync braucht eine TAN"
 
-/// Für einen Stand, den der Client nicht lesen konnte: das ist eine eigene Aussage, keine leere Stelle.
 /// Die Push-TAN steht in der Karte Comdirect und im Sheet „Abrufen“ mit demselben Text und demselben Knopf
 /// (`ErrorDisplay.noticeWithLead`, Styleguide §8, banking-import-kqj13).
 let tanLead = "Push-TAN bestätigen."
@@ -39,6 +38,7 @@ let tanText = "Öffne die Comdirect-App und gib den Zugriff frei."
 
 let tanConfirmText = "Ich habe bestätigt"
 
+/// Für einen Stand, den der Client nicht lesen konnte: das ist eine eigene Aussage, keine leere Stelle.
 let unreadableHint = "Stand der Bankverbindung nicht lesbar"
 
 /// Der Hinweis zum Stand neben dem Badge: der nächste Sync, "nicht lesbar" bei einem Lesefehler,
