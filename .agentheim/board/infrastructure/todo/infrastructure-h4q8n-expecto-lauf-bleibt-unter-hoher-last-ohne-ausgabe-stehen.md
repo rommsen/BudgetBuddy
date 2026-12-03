@@ -1,7 +1,7 @@
 ---
 id: infrastructure-h4q8n
 title: "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
-status: backlog
+status: todo
 type: bug
 context: infrastructure
 created: 2026-12-03
@@ -22,10 +22,18 @@ Beobachtet mit `dotnet Tests.dll --debug`: unter den gestarteten, nie beendeten 
 
 ## Acceptance criteria
 - [ ] Ursache des Hängers benannt (etwa per Stackdump des hängenden Tests.dll-Prozesses).
-- [ ] Fix oder, falls nicht behebbar, eine Zeitgrenze im Gate, die einen hängenden Expecto-Lauf mit klarer Meldung rot beendet statt ewig zu warten.
+- [ ] Unabhängig vom Fix: `verify.sh` beendet den Expecto-Schritt nach einer Zeitgrenze (Standard 15 min,
+      überschreibbar mit `BB_EXPECTO_TIMEOUT`) und meldet `Expecto: nach 15 min ohne Ende abgebrochen
+      (Hänger, infrastructure-h4q8n)`; das Gate endet rot statt zu warten. macOS hat kein `timeout`,
+      also eine Lösung in bash oder perl. Gegenprobe: ein künstlich hängender Befehl mit Zeitgrenze 5 s wird rot.
+- [ ] Fix der Ursache, falls sie sich finden lässt.
 - [ ] Regressionstest oder reproduzierbarer Nachweis unter künstlicher Last.
 
 ## Notes
+Refinement 2026-12-03 (learn-Skill nach Romans Korrektur): Die Zeitgrenze im Gate ist die mechanische Absicherung, unabhängig davon, ob die Ursache gefunden wird. Bis sie gebaut ist, gilt die Regel in CLAUDE.md, Abschnitt Gate (Wächter mit 20 Minuten für jeden Hintergrundlauf).
+
 Gefunden in banking-import-j1jy8; Logs lagen im Scratchpad der Sitzung (nicht dauerhaft).
 
 Zweiter Fall am 2026-12-03 gegen 08:03: Im Review-Lauf nach Welle 1 hing `./verify.sh` im Worktree `rv-fetch` über 30 Minuten im Expecto-Schritt ohne Ausgabe, parallel liefen zwei weitere Gates in anderen Worktrees. Der unveränderte zweite Lauf ging grün durch. Ein Stackdump scheiterte, weil `dotnet-stack` fehlt und macOS kein `timeout` hat.
+
+Vierter Fall am 2026-12-03 gegen 11:55: Gate auf `main` (Review-Lauf Welle 2), kein paralleles Gate, Last um 7. Tests.dll hing 3 h 51 min bei 1,5 % CPU ohne Ausgabe in Schritt [2/6], bis Roman nachfragte; der Hänger tritt also auch ohne Last auf und blockiert ohne Zeitgrenze beliebig lange. Prozess beendet, Gate neu gestartet.

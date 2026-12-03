@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
-- **Todo:** 0
+- **Backlog:** 7
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 54
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **infrastructure-h4q8n** — "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen" (bug) — `todo/infrastructure-h4q8n-expecto-lauf-bleibt-unter-hoher-last-ohne-ausgabe-stehen.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -48,7 +49,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **infrastructure-h4q8n** — "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen" (bug) — `backlog/infrastructure-h4q8n-expecto-lauf-bleibt-unter-hoher-last-ohne-ausgabe-stehen.md`
 - **infrastructure-wn83c** — "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de, per Regel auf dem Host statt nur per fester URL im Code" (chore) — `backlog/infrastructure-wn83c-fints-sidecar-nur-zur-ing.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`
 - **infrastructure-hgbey** — "Kann-Sammlung infrastructure" (chore) — `backlog/infrastructure-hgbey-kann-sammlung-infrastructure.md`

@@ -86,6 +86,12 @@ JUnit-Bericht, kein `dotnet test`), npm run build, beide Wächter (`guard:classe
 `VERIFY: PASS`. Übersprungene Pflichttests zählen als rot. Schlägt ein Schritt fehl: Ursache
 beheben, nicht umgehen.
 
+Hintergrundläufe haben eine Zeitgrenze. Wer `./verify.sh` (oder einen Agent) im Hintergrund startet,
+startet im selben Schritt einen Wächter, der sich spätestens nach 20 Minuten meldet. Steht das Gate dann
+noch in Schritt [2/6] und `Tests.dll` läuft bei 0 bis 3 % CPU, hängt Expecto (infrastructure-h4q8n): nur
+den eigenen Prozess beenden, einmal neu starten, im Bericht nennen. Nie allein auf die
+Abschluss-Benachrichtigung warten, ein Hänger löst keine aus (2026-12-03: 3 h 51 min ohne Ausgabe).
+
 Ausnahme für eine Wiederholung nach Verifier-FAIL: ändert sie gegenüber der vorigen Iteration nur den
 RESULT-Block (README_DELTA, OUTCOME, ADRS, BACKLOG_ITEMS), gilt das `VERIFY: PASS` der vorigen Iteration
 weiter. Beleg: `git diff --quiet <wip-Commit der vorigen Iteration> HEAD` im Worktree endet mit Exit 0 (den
