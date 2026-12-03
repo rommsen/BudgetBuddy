@@ -108,7 +108,7 @@ let resultTests =
             Expect.equal (sheetScreen model) (DoneScreen (counts, banks)) "Summe und Banken"
             Expect.equal
                 (bankLines banks)
-                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some rejected }
+                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some rejected }
                   { Name = "Comdirect"; Status = "1 neu"; Tone = BankLineRan; Note = None } ]
                 "ING rot mit dem Satz, Comdirect mit der Zahl"
 
@@ -130,11 +130,11 @@ let resultTests =
                 "nicht eingerichtet"
             Expect.equal
                 (bankLines [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked blocked) } ])
-                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some blocked } ]
+                [ { Name = "ING"; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some blocked } ]
                 "Sperre: Roman muss handeln"
             Expect.equal
                 (bankLines [ { Bank = ImportBank.Ing; Outcome = BankRan ({ emptyFetchCounts with NewEntries = 2 }, Some "Konto 2: weg") } ])
-                [ { Name = "ING"; Status = "2 neu"; Tone = BankLineProblem; Note = Some "Konto 2: weg" } ]
+                [ { Name = "ING"; Status = "2 neu"; Tone = BankLinePartial; Note = Some "Konto 2: weg" } ]
                 "ein Konto gebucht, eines nicht"
 
         testCase "Bankzeilen: nur eine Bank in Banks, keine Zeile für die andere" <| fun () ->
@@ -162,6 +162,19 @@ let resultTests =
                 None
                 "Comdirect ohne Konto-Id, keine ING"
             Expect.equal (fetchSubtitle None) None "Einstellungen nicht geladen"
+
+        // Review-Fund zu banking-import-kxjj1: Rot heißt Fehler und Minus (§2). Ein Teilerfolg zeigt die Zahl normal und nur
+        // den Satz darunter rot.
+        testCase "der Ton der Bankzeile im Ergebnis: nicht abgerufen rot, Teilerfolg nur der Satz rot, übersprungen gedämpft" <| fun () ->
+            let tone outcome = bankLines [ { Bank = ImportBank.Ing; Outcome = outcome } ] |> List.map (fun line -> resultRowTone line.Tone)
+            Expect.equal (tone (BankRan ({ emptyFetchCounts with NewEntries = 3 }, None))) [ Client.DesignSystem.Card.ResultRowTone.Plain ] "gelaufen"
+            Expect.equal (tone (BankRan (emptyFetchCounts, Some "abgelehnt"))) [ Client.DesignSystem.Card.ResultRowTone.Alert ] "Problem"
+            Expect.equal (tone (BankSkipped (LoginBlocked "gesperrt"))) [ Client.DesignSystem.Card.ResultRowTone.Alert ] "Sperre"
+            Expect.equal
+                (tone (BankRan ({ emptyFetchCounts with NewEntries = 2 }, Some "Konto 2: weg")))
+                [ Client.DesignSystem.Card.ResultRowTone.Partial ]
+                "Teilerfolg"
+            Expect.equal (tone (BankSkipped NotSetUp)) [ Client.DesignSystem.Card.ResultRowTone.Muted ] "übersprungen"
 
         testCase "der Erklärsatz unter der TAN nennt die Tage des Abrufs" <| fun () ->
             Expect.equal
@@ -415,14 +428,14 @@ let closedSheetTests =
             let calls = newCalls ()
             let model, ext = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched booked)) ]
             Expect.isFalse model.IsOpen "bleibt zu"
-            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = false })) "Meldung mit dem Ergebnis"
+            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "2 neue Buchungen" })) "Meldung mit dem Ergebnis"
 
         testCase "ein Ergebnis nach der TAN bei geschlossenem Sheet kommt als Meldung" <| fun () ->
             let calls = newCalls ()
             let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan; Closed ]
             let model, ext = steps calls tan [ TanConfirmed (Ok { booked with Counts = emptyFetchCounts }) ]
             Expect.isFalse model.IsOpen "bleibt zu"
-            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "Nichts Neues"; ShowsResult = false })) "Meldung"
+            Expect.equal ext (FetchFinished (Some { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "Nichts Neues" })) "Meldung"
 
         testCase "resultMessage: Aktion „Abgerufen“, darunter der Titel, ohne neue Buchung kurz mit den späteren" <| fun () ->
             let comdirectOnly counts = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
@@ -439,7 +452,7 @@ let closedSheetTests =
                 ("Abgerufen", "3 neue Buchungen")
                 "mit neuen Buchungen bleibt die Zeile kurz"
             let skipped = resultMessage emptyFetchCounts [ { Bank = ImportBank.Ing; Outcome = BankSkipped NotSetUp } ]
-            Expect.equal (skipped.Tone, skipped.ShowsResult) (FeedbackOk, false) "eine übersprungene Bank ist kein Problem"
+            Expect.equal (skipped.Tone, showsResult skipped) (FeedbackOk, false) "eine übersprungene Bank ist kein Problem"
 
         // Skizze `SheetProblem`: bei geschlossenem Sheet kurz „ING nicht abgerufen“ rot, nie der lange Satz, und „Ansehen“.
         testCase "resultMessage: eine Bank mit Problem steht kurz und rot oben, darunter die Zahl, mit Ansehen" <| fun () ->
@@ -449,9 +462,10 @@ let closedSheetTests =
                 resultMessage counts
                     [ { Bank = ImportBank.Ing; Outcome = BankRan (emptyFetchCounts, Some longSentence) }
                       { Bank = ImportBank.Comdirect; Outcome = BankRan (counts, None) } ]
-            Expect.equal rejected { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = true } "Ablehnung"
+            Expect.equal rejected { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen" } "Ablehnung"
+            Expect.isTrue (showsResult rejected) "mit Ansehen"
             let blocked = resultMessage emptyFetchCounts [ { Bank = ImportBank.Ing; Outcome = BankSkipped (LoginBlocked longSentence) } ]
-            Expect.equal (blocked.Action, blocked.Detail, blocked.ShowsResult) ("ING nicht abgerufen", "Nichts Neues", true) "Sperre"
+            Expect.equal (blocked.Action, blocked.Detail, showsResult blocked) ("ING nicht abgerufen", "Nichts Neues", true) "Sperre"
             let partial =
                 resultMessage counts [ { Bank = ImportBank.Ing; Outcome = BankRan (counts, Some longSentence) } ]
             Expect.equal partial.Action "ING teilweise abgerufen" "ein Konto gebucht, eines nicht"
@@ -465,7 +479,7 @@ let closedSheetTests =
                           { Bank = ImportBank.Comdirect; Outcome = BankRan (booked.Counts, None) } ] }
             let _, ext = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched problem)) ]
             match ext with
-            | FetchFinished (Some message) -> Expect.equal (message.Action, message.ShowsResult) ("ING nicht abgerufen", true) "Problem der ING"
+            | FetchFinished (Some message) -> Expect.equal (message.Action, showsResult message) ("ING nicht abgerufen", true) "Problem der ING"
             | other -> failtest $"%A{other}"
 
         testCase "Ansehen öffnet das Sheet mit dem Ergebnis, ohne zu lesen oder zu starten" <| fun () ->

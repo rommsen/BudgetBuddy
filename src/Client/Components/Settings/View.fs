@@ -643,13 +643,22 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
 /// Anker der Karte ING: „Zu tun“ springt bei einer Sperre hierher (banking-import-kxjj1).
 let ingCardAnchor = "ing-verbindung"
 
+/// Id des Kopfs der Karte ING, den das Ziel von „Zu tun“ fokussiert.
+let private ingCardHeadId = "ing-verbindung-kopf"
+
 /// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nicht eingerichtet“ (rot) oder „Gesperrt“ (gelb).
 /// Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
     Html.div [
         prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
         prop.children [
-            Html.h2 [ prop.className "text-sm font-semibold font-display"; prop.text "ING Verbindung" ]
+            // `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`IngCardSection`).
+            Html.h2 [
+                prop.id ingCardHeadId
+                prop.tabIndex -1
+                prop.className "text-sm font-semibold font-display focus:outline-none"
+                prop.text "ING Verbindung"
+            ]
             match status with
             | Some s ->
                 let textClass, dotClass =
@@ -918,21 +927,38 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
         ]
     ]
 
-let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
-    let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
-    Html.section [
-        prop.id ingCardAnchor
-        // Ziel von „ING-Abruf gesperrt“ in „Zu tun“: die Karte rollt einmal ins Bild, sobald die Einstellungen stehen
-        // (`scroll-mt-20` hält sie unter dem Kopf).
-        if model.RevealIngCard && (match model.Settings with Success _ -> true | _ -> false) then
-            prop.ref (fun (element: Browser.Types.Element) ->
-                if not (isNull element) then
+/// Die Hülle der Karte ING. Ziel von „ING-Abruf gesperrt“ in „Zu tun“: ist `reveal` gesetzt, rollt die Karte nach dem
+/// Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem Kopf), der Fokus geht auf ihren Kopf „ING Verbindung“
+/// (Tastatur und Screenreader landen dort, `preventScroll`, damit das Rollen bleibt), danach `onRevealed`. Im Effekt,
+/// nicht im Rendern: ein `dispatch` im `ref`-Callback lief mitten im Rendern.
+[<ReactComponent>]
+let private IngCardSection (reveal: bool) (onRevealed: unit -> unit) (card: ReactElement) =
+    let section = React.useElementRef ()
+    React.useEffect (
+        (fun () ->
+            if reveal then
+                section.current
+                |> Option.iter (fun element ->
                     element?scrollIntoView (createObj [ "block" ==> "start" ]) |> ignore
-                    dispatch IngCardRevealed)
+                    let head = Browser.Dom.document.getElementById ingCardHeadId
+                    if not (isNull head) then head?focus (createObj [ "preventScroll" ==> true ]) |> ignore)
+                onRevealed ()),
+        [| box reveal |])
+    Html.section [
+        prop.ref section
+        prop.id ingCardAnchor
         prop.custom ("data-testid", "settings-ing-card")
         prop.ariaLabel "ING Verbindung"
         prop.className "scroll-mt-20"
-        prop.children [
+        prop.children [ card ]
+    ]
+
+let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
+    let view = ingSettingsView model |> Option.filter (fun v -> v.SidecarConfigured)
+    IngCardSection
+        (model.RevealIngCard && (match model.Settings with Success _ -> true | _ -> false))
+        (fun () -> dispatch IngCardRevealed)
+        (
             Card.standard [
                 ingCardHeader (view |> Option.map ingStatus)
                 match view with
@@ -947,8 +973,7 @@ let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     | Some drafts -> ingPickForm model drafts dispatch
                     | None -> ingReadView model ing dispatch
             ]
-        ]
-    ]
+        )
 
 // ============================================
 // Sync Settings Card

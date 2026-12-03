@@ -570,13 +570,14 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
         Cmd.batch [
             // Das Sheet war zu: das Ergebnis geht an den Meldungsplatz, am Handy die Leiste, am PC der Toast
             // (Review-Fund zu banking-import-d0fey, R3 seit banking-import-ns4re).
-            // Hatte eine Bank ein Problem, trägt die Meldung „Ansehen“, das das Sheet mit dem Ergebnis öffnet. Am PC steht
-            // der Toast immer als „Aktion · Detail“, auch rot („ING nicht abgerufen · 2 neue Buchungen“): das Detail ist die
-            // Zahl des Abrufs, nicht der Grund des Problems.
+            // Hatte eine Bank ein Problem (rot), trägt die Meldung „Ansehen“, das das Sheet mit dem Ergebnis öffnet. Am PC
+            // steht der Toast immer als „Aktion · Detail“, auch rot („ING nicht abgerufen · 2 neue Buchungen“): das Detail
+            // ist die Zahl des Abrufs, nicht der Grund des Problems.
             match resultMessage with
             | Some result ->
                 let message = FeedbackSlot.messageWith " · " (Guid.NewGuid()) result.Tone result.Action (Some result.Detail)
-                let act = if result.ShowsResult then Some { Label = "Ansehen"; Kind = ShowFetchResult } else None
+                let act =
+                    if Components.Fetch.Types.showsResult result then Some { Label = "Ansehen"; Kind = ShowFetchResult } else None
                 Cmd.ofMsg (ShowFeedback { message with Act = act })
             | None -> ()
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)

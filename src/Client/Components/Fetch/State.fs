@@ -47,8 +47,8 @@ let resultMessage (counts: FetchCounts) (banks: BankFetch list) : FetchResultMes
         | 0, n when n > 1 -> $"Nichts Neues, {n} folgen später"
         | _ -> resultTitle counts
     match bankProblemSummary banks with
-    | None -> { Tone = FeedbackOk; Action = "Abgerufen"; Detail = line; ShowsResult = false }
-    | Some problem -> { Tone = FeedbackError; Action = problem; Detail = line; ShowsResult = true }
+    | None -> { Tone = FeedbackOk; Action = "Abgerufen"; Detail = line }
+    | Some problem -> { Tone = FeedbackError; Action = problem; Detail = line }
 
 /// Die Aufrufe des Sheets als Funktionswerte (Doktrin Punkt 1): unter .NET wirft der Remoting-Proxy im
 /// Typinitialisierer. `update` schließt `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon

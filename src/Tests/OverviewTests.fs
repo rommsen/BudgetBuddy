@@ -179,7 +179,7 @@ let transitionTests =
         // banking-import-ns4re (R3): die Wurzel ruft keinen Toast mehr direkt, das Ergebnis geht an den Meldungsplatz.
         testCase "Nach einem Abruf bei geschlossenem Sheet kommt das Ergebnis als Meldung, dazu laden die Daten neu" <| fun () ->
             let result : Components.Fetch.Types.FetchResultMessage =
-                { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "6 neue Buchungen"; ShowsResult = false }
+                { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "6 neue Buchungen" }
             let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
             match messages with
             | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
@@ -191,7 +191,7 @@ let transitionTests =
         // Sheet mit dem Ergebnis öffnet, ohne neuen Abruf.
         testCase "Nach einem Abruf mit Problem einer Bank trägt die Meldung Ansehen, das das Sheet öffnet" <| fun () ->
             let result : Components.Fetch.Types.FetchResultMessage =
-                { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen"; ShowsResult = true }
+                { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen" }
             let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
             match messages with
             | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->

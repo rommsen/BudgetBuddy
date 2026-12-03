@@ -69,14 +69,16 @@ type Msg =
     /// Abruf.
     | ResultShown
 
-/// Die Meldung nach einem Abruf, während das Sheet zu war (`resultMessage`). `ShowsResult`: die Meldung trägt
-/// „Ansehen“, das das Sheet mit dem Ergebnis öffnet.
+/// Die Meldung nach einem Abruf, während das Sheet zu war (`resultMessage`). Rot (`FeedbackError`) heißt: eine Bank hatte
+/// ein Problem, und die Meldung trägt „Ansehen“, das das Sheet mit dem Ergebnis öffnet (`showsResult`).
 type FetchResultMessage = {
     Tone: FeedbackTone
     Action: string
     Detail: string
-    ShowsResult: bool
 }
+
+/// Trägt die Meldung „Ansehen“? Genau dann, wenn sie rot ist: nur ein Problem einer Bank färbt sie rot. Rein.
+let showsResult (message: FetchResultMessage) : bool = message.Tone = FeedbackError
 
 type ExternalMsg =
     | NoOp
@@ -93,10 +95,14 @@ type ExternalMsg =
 // Was das Sheet zeigt (rein, Doktrin Punkt 1)
 // ============================================
 
-/// Wie die Zeile einer Bank im Ergebnis steht: gelaufen, mit Problem (rot) oder übersprungen (grau).
+/// Wie die Zeile einer Bank im Ergebnis steht: gelaufen, nicht abgerufen (rot), teilweise abgerufen (Zahl, Satz rot)
+/// oder übersprungen (grau).
 type BankLineTone =
     | BankLineRan
-    | BankLineProblem
+    /// Abgelehnt, gesperrt oder gescheitert, ohne eine neue Buchung: „nicht abgerufen“.
+    | BankLineFailed
+    /// Trotz Problem gebucht (ein Konto der ING scheiterte, das andere nicht): rechts die Zahl, darunter der Satz.
+    | BankLinePartial
     | BankLineSkipped
 
 /// Die Zeile einer Bank unter Kopf und Satz des Ergebnisses (Skizze `SheetBeide`, `SheetProblem`): links der Name,
@@ -122,13 +128,12 @@ let bankLines (banks: BankFetch list) : BankLine list =
         let name = importBankName bank.Bank
         match bank.Outcome with
         | BankRan (counts, None) -> { Name = name; Status = newText counts; Tone = BankLineRan; Note = None }
+        | BankRan (counts, Some problem) when counts.NewEntries = 0 ->
+            { Name = name; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some problem }
         | BankRan (counts, Some problem) ->
-            { Name = name
-              Status = (if counts.NewEntries = 0 then "nicht abgerufen" else newText counts)
-              Tone = BankLineProblem
-              Note = Some problem }
+            { Name = name; Status = newText counts; Tone = BankLinePartial; Note = Some problem }
         | BankSkipped (LoginBlocked message) ->
-            { Name = name; Status = "nicht abgerufen"; Tone = BankLineProblem; Note = Some message }
+            { Name = name; Status = "nicht abgerufen"; Tone = BankLineFailed; Note = Some message }
         | BankSkipped NotSetUp ->
             { Name = name; Status = "übersprungen"; Tone = BankLineSkipped; Note = Some "nicht eingerichtet" }
         | BankSkipped NotConnected ->
@@ -138,12 +143,23 @@ let bankLines (banks: BankFetch list) : BankLine list =
 /// die trotz Problem gebucht hat, „ING teilweise abgerufen“. `None` ohne Problem. Nie der lange Satz. Rein.
 let bankProblemSummary (banks: BankFetch list) : string option =
     bankLines banks
-    |> List.filter (fun line -> line.Tone = BankLineProblem)
-    |> List.map (fun line ->
-        if line.Status = "nicht abgerufen" then $"{line.Name} nicht abgerufen" else $"{line.Name} teilweise abgerufen")
+    |> List.choose (fun line ->
+        match line.Tone with
+        | BankLineFailed -> Some $"{line.Name} nicht abgerufen"
+        | BankLinePartial -> Some $"{line.Name} teilweise abgerufen"
+        | BankLineRan | BankLineSkipped -> None)
     |> function
         | [] -> None
         | parts -> Some (String.concat ", " parts)
+
+/// Der Ton der Zeile im DS-Ergebnis (`Card.sheetResult`): nicht abgerufen rot (`Alert`), teilweise abgerufen mit der
+/// Zahl normal und dem Satz rot (`Partial`), übersprungen gedämpft (`Muted`). Rein.
+let resultRowTone (tone: BankLineTone) : Client.DesignSystem.Card.ResultRowTone =
+    match tone with
+    | BankLineRan -> Client.DesignSystem.Card.ResultRowTone.Plain
+    | BankLineFailed -> Client.DesignSystem.Card.ResultRowTone.Alert
+    | BankLinePartial -> Client.DesignSystem.Card.ResultRowTone.Partial
+    | BankLineSkipped -> Client.DesignSystem.Card.ResultRowTone.Muted
 
 /// Der Untertitel des Sheets: die eingerichteten Banken in der Reihenfolge des Laufs, „ING und Comdirect“, „ING“ oder
 /// „Comdirect“. Eingerichtet heißt wie beim Abruf auf dem Server: Comdirect mit Client-ID, Secret, Benutzer, PIN und

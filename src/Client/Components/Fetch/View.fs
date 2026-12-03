@@ -13,11 +13,7 @@ let private title = "Abrufen"
 let private resultRow (line: BankLine) : Card.ResultRow =
     { Label = line.Name
       Value = line.Status
-      Tone =
-        match line.Tone with
-        | BankLineRan -> Card.ResultRowTone.Plain
-        | BankLineProblem -> Card.ResultRowTone.Alert
-        | BankLineSkipped -> Card.ResultRowTone.Muted
+      Tone = resultRowTone line.Tone
       Note = line.Note }
 
 let private footerButtons (secondaryText: string) (onSecondary: unit -> unit) (primary: (string * (unit -> unit)) option) =
