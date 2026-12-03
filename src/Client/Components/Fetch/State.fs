@@ -14,7 +14,6 @@ let syncErrorText (error: SyncError) : string =
     match error with
     | SyncError.SessionNotFound _ -> sessionGoneMessage
     | SyncError.ComdirectAuthFailed reason -> reason
-    | SyncError.TanTimeout -> "Die TAN wurde nicht rechtzeitig bestätigt. Bitte neu abrufen."
     | SyncError.TransactionFetchFailed message -> message
     | SyncError.YnabImportFailed (_, message) -> message
     | SyncError.InvalidSessionState _ -> "Der Abruf steht nicht mehr an dieser Stelle. Bitte neu abrufen."

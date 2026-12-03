@@ -702,151 +702,6 @@ let transactionConversionTests =
             Expect.equal request.ImportId (generateImportId syncTransaction.Transaction.Id) "Import ID should be the deterministic one"
             Expect.stringStarts request.ImportId $"{ImportIdPrefix}:" "Import ID should use correct prefix"
             Expect.stringContains request.ImportId "tx123" "Import ID should contain transaction ID without dashes"
-
-        testCase "uses PayeeOverride when provided" <| fun () ->
-            let transactionId = TransactionId "tx-456"
-            let categoryId = YnabCategoryId (Guid.Parse("c1b2a3d4-e5f6-7890-abcd-ef1234567890"))
-
-            let bankTransaction = {
-                Id = transactionId
-                BookingDate = DateTime(2025, 11, 29)
-                Amount = { Amount = -30m; Currency = "EUR" }
-                Payee = Some "Original Payee"
-                Memo = "Test"
-                Reference = "REF456"
-                RawData = "{}"
-            }
-
-            let syncTransaction = {
-                Transaction = bankTransaction
-                Status = ManualCategorized
-                CategoryId = Some categoryId
-                CategoryName = Some "Dining"
-                MatchedRuleId = None
-                PayeeOverride = Some "Custom Payee"
-                ExternalLinks = []
-                DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF456")
-                Splits = None
-                SuggestedByOrderId = None
-                ReviewSteps = []
-            }
-
-            let payeeName =
-                syncTransaction.PayeeOverride
-                |> Option.orElse syncTransaction.Transaction.Payee
-                |> Option.defaultValue "Unknown"
-
-            Expect.equal payeeName "Custom Payee" "Should use PayeeOverride when provided"
-
-        testCase "memo with reference fits within 300 char limit" <| fun () ->
-            // New behavior: memo + ", Ref: <reference>" is constructed
-            // Limit is 300 chars, truncation happens from the beginning
-            let shortMemo = "Short memo"
-            let reference = "REF123"
-            let expectedMemo = $"{shortMemo}, Ref: {reference}"
-
-            Expect.isLessThanOrEqual expectedMemo.Length 300 "Memo with reference should fit within limit"
-            Expect.stringEnds expectedMemo $", Ref: {reference}" "Memo should end with reference"
-
-        testCase "whitespace in memo is compressed" <| fun () ->
-            // Multiple whitespaces are compressed to single space
-            let memoWithSpaces = "Payment   from    John"
-            let compressed = System.Text.RegularExpressions.Regex.Replace(memoWithSpaces, @"\s+", " ").Trim()
-
-            Expect.equal compressed "Payment from John" "Multiple spaces should be compressed"
-
-        testCase "filters out skipped transactions" <| fun () ->
-            let transactions = [
-                {
-                    Transaction = {
-                        Id = TransactionId "tx-1"
-                        BookingDate = DateTime(2025, 11, 29)
-                        Amount = { Amount = -10m; Currency = "EUR" }
-                        Payee = Some "Store"
-                        Memo = "Test"
-                        Reference = "REF1"
-                        RawData = "{}"
-                    }
-                    Status = Skipped
-                    CategoryId = Some (YnabCategoryId (Guid.NewGuid()))
-                    CategoryName = Some "Category"
-                    MatchedRuleId = None
-                    PayeeOverride = None
-                    ExternalLinks = []
-                    DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF1")
-                    Splits = None
-                    SuggestedByOrderId = None
-                    ReviewSteps = []
-                }
-            ]
-
-            let filtered =
-                transactions
-                |> List.filter (fun tx -> tx.Status <> Skipped && tx.CategoryId.IsSome)
-
-            Expect.hasLength filtered 0 "Skipped transactions should be filtered out"
-
-        testCase "uncategorized transactions pass filter (category is optional)" <| fun () ->
-            // This test ensures uncategorized transactions are NOT filtered out.
-            // Uncategorized transactions should be importable to YNAB's Uncategorized view.
-            let transactions = [
-                {
-                    Transaction = {
-                        Id = TransactionId "tx-2"
-                        BookingDate = DateTime(2025, 11, 29)
-                        Amount = { Amount = -20m; Currency = "EUR" }
-                        Payee = Some "Store"
-                        Memo = "Test"
-                        Reference = "REF2"
-                        RawData = "{}"
-                    }
-                    Status = Pending
-                    CategoryId = None
-                    CategoryName = None
-                    MatchedRuleId = None
-                    PayeeOverride = None
-                    ExternalLinks = []
-                    DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF2")
-                    Splits = None
-                    SuggestedByOrderId = None
-                    ReviewSteps = []
-                }
-            ]
-
-            // New filter: only skip Skipped transactions, category is optional
-            let filtered =
-                transactions
-                |> List.filter (fun tx -> tx.Status <> Skipped)
-
-            Expect.hasLength filtered 1 "Uncategorized transactions should pass the filter"
-
-        testCase "transaction dated today is not filtered out" <| fun () ->
-            // Edge case: a transaction booked today should be accepted
-            let today = DateTime.Today
-            let tx = {
-                Transaction = {
-                    Id = TransactionId "tx-today-edge"
-                    BookingDate = today
-                    Amount = { Amount = -25m; Currency = "EUR" }
-                    Payee = Some "Today Store"
-                    Memo = "Today purchase"
-                    Reference = "REF-TODAY"
-                    RawData = "{}"
-                }
-                Status = ManualCategorized
-                CategoryId = Some (YnabCategoryId (Guid.NewGuid()))
-                CategoryName = Some "Groceries"
-                MatchedRuleId = None
-                PayeeOverride = None
-                ExternalLinks = []
-                DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF-TODAY")
-                Splits = None
-                SuggestedByOrderId = None
-                ReviewSteps = []
-            }
-
-            let isFuture = tx.Transaction.BookingDate.Date > today
-            Expect.isFalse isFuture "Transaction dated today should not be considered future"
     ]
 
 // ============================================
@@ -1406,6 +1261,14 @@ let prepareTransactionsTests =
 
             Expect.isEmpty result.ToSend "eine übersprungene Buchung wird nicht gesendet"
             Expect.isEmpty result.FutureDatedTransactionIds "sie ist auch keine zukunftsdatierte Buchung"
+
+        testCase "der Payee einer Regel ersetzt im Request den Payee der Bank" <| fun () ->
+            let today = DateTime(2026, 9, 11)
+            let tx = { PrepareFixtures.makeTx "tx-payee" AutoCategorized today with PayeeOverride = Some "Bäckerei Muster" }
+
+            let result = prepareTransactions comdirectImportIdOf comdirectMemoOf today PrepareFixtures.accountId Map.empty [ tx ]
+
+            Expect.equal (result.ToSend |> List.map (fun prepared -> prepared.Request.PayeeName)) [ "Bäckerei Muster" ] "Payee der Regel"
     ]
 
 [<Tests>]

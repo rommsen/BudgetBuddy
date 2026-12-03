@@ -215,7 +215,7 @@ let holdOf
     (tx: SyncTransaction)
     : EntryHeldAsPossibleDuplicatePayload option =
     match tx.DuplicateStatus with
-    | PossibleDuplicate (_, details) ->
+    | PossibleDuplicate details ->
         match DuplicateDetection.possibleMatchOf ynabTransactions tx.Transaction with
         | Some matched ->
             Some

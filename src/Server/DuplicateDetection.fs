@@ -142,13 +142,8 @@ let detectDuplicate
             ConfirmedDuplicate (bankTx.Reference, details)
         | None ->
             match fuzzyMatch with
-            | Some ynabTx ->
-                let reason =
-                    sprintf "Similar transaction found: %s on %s for %.2f"
-                        (ynabTx.Payee |> Option.defaultValue "Unknown")
-                        (ynabTx.Date.ToString("yyyy-MM-dd"))
-                        ynabTx.Amount.Amount
-                PossibleDuplicate (reason, details)
+            | Some _ ->
+                PossibleDuplicate details
             | None ->
                 NotDuplicate details
 
@@ -172,23 +167,3 @@ let markDuplicates
         let status = detectDuplicate defaultConfig referenceOf importIdOf ynabTransactions syncTx.Transaction
         { syncTx with DuplicateStatus = status }
     )
-
-/// Counts duplicates in a list of sync transactions
-let countDuplicates (transactions: SyncTransaction list) : {| Confirmed: int; Possible: int; None: int |} =
-    let confirmed =
-        transactions
-        |> List.filter (fun tx ->
-            match tx.DuplicateStatus with
-            | ConfirmedDuplicate (_, _) -> true
-            | _ -> false)
-        |> List.length
-
-    let possible =
-        transactions
-        |> List.filter (fun tx ->
-            match tx.DuplicateStatus with
-            | PossibleDuplicate (_, _) -> true
-            | _ -> false)
-        |> List.length
-
-    {| Confirmed = confirmed; Possible = possible; None = transactions.Length - confirmed - possible |}

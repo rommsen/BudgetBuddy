@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 27
+- **Doing:** 1
+- **Done:** 28
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 ### Doing
 <!-- doing-list:start -->
 - **banking-import-kqj13** — "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“" (bug) — `doing/banking-import-kqj13-bankeinstellungen-nach-ds-muster.md`
-- **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `doing/banking-import-kksz1-tote-typen-tautologische-tests.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `done/banking-import-kksz1-tote-typen-tautologische-tests.md`
 - **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `done/banking-import-j1jy8-invarianten-ohne-test.md`
 - **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `done/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 - **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `done/banking-import-c7y43-rohe-ausnahmetexte.md`

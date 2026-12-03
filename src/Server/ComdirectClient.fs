@@ -83,7 +83,7 @@ let private tokensDecoderAt (now: DateTimeOffset) : Decoder<Tokens> =
             |> Option.map (fun seconds -> now.AddSeconds(float seconds))
     })
 
-let private challengeDecoder: Decoder<Challenge> =
+let internal challengeDecoder: Decoder<Challenge> =
     Decode.object (fun get -> {
         Id = get.Required.Field "id" Decode.string
         Type = get.Required.Field "typ" Decode.string

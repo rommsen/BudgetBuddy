@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 09:13 -- Task verified and completed: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
+
+**Type:** Work / Task completion
+**Task:** banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
+**Summary:** Tote Typen ComdirectAuthState, TanTimeout, countDuplicates gelöscht, tautologische Tests entfernt oder durch echte ersetzt
+**Duration:** 28m
+**Verification:** PASS (iteration 1)
+**Files changed:** 13
+**Tests added:** 1
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 08:52 -- Batch started: [banking-import-kksz1, banking-import-kqj13]
 
 **Type:** Work / Batch start

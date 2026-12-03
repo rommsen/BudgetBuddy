@@ -244,14 +244,14 @@ let emptyDetectionDetails reference = {
 /// Indicates whether a transaction is a potential duplicate (BudgetBuddy's analysis BEFORE import)
 type DuplicateStatus =
     | NotDuplicate of details: DuplicateDetectionDetails
-    | PossibleDuplicate of reason: string * details: DuplicateDetectionDetails
+    | PossibleDuplicate of details: DuplicateDetectionDetails
     | ConfirmedDuplicate of reference: string * details: DuplicateDetectionDetails
 
 /// Helper to extract details from any DuplicateStatus
 let getDuplicateDetails (status: DuplicateStatus) : DuplicateDetectionDetails =
     match status with
     | NotDuplicate details -> details
-    | PossibleDuplicate (_, details) -> details
+    | PossibleDuplicate details -> details
     | ConfirmedDuplicate (_, details) -> details
 
 // ============================================
@@ -819,15 +819,6 @@ type AppSettingsView = {
 }
 
 // ============================================
-// Comdirect Auth State (for TAN flow)
-// ============================================
-
-type ComdirectAuthState =
-    | NotAuthenticated
-    | WaitingForPushTan of challengeId: string
-    | Authenticated of accessToken: string * refreshToken: string
-
-// ============================================
 // Error Types
 // ============================================
 
@@ -920,7 +911,6 @@ type RulesError =
 type SyncError =
     | SessionNotFound of sessionId: Guid
     | ComdirectAuthFailed of reason: string
-    | TanTimeout
     | TransactionFetchFailed of message: string
     | YnabImportFailed of failedCount: int * message: string
     | InvalidSessionState of expected: string * actual: string

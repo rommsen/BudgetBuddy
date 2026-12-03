@@ -193,7 +193,7 @@ type SyncApi = {
     disconnectBank: unit -> Async<SyncResult<unit>>
 
     /// Schließt die Push-TAN ab, ruft ab und bucht.
-    /// Returns: die beendete Sitzung mit ihren Zahlen, oder SyncError (TanTimeout, TransactionFetchFailed, ...).
+    /// Returns: die beendete Sitzung mit ihren Zahlen, oder SyncError (TransactionFetchFailed, ...).
     confirmTan: SyncSessionId -> Async<SyncResult<SyncSession>>
 
     /// Retrieves recent sync sessions for history display.

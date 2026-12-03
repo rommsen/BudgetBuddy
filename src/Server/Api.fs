@@ -42,7 +42,6 @@ let private syncErrorToString (error: SyncError) : string =
     match error with
     | SyncError.SessionNotFound sessionId -> $"Session not found: {sessionId}"
     | SyncError.ComdirectAuthFailed reason -> $"Comdirect authentication failed: {reason}"
-    | SyncError.TanTimeout -> "TAN confirmation timed out"
     | SyncError.TransactionFetchFailed msg -> $"Failed to fetch transactions: {msg}"
     | SyncError.YnabImportFailed (count, msg) -> $"Failed to import {count} transactions: {msg}"
     | SyncError.InvalidSessionState (expected, actual) -> $"Invalid session state. Expected: {expected}, Actual: {actual}"
