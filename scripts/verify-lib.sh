@@ -76,6 +76,69 @@ vl_is_optional_skip() {
     return 1
 }
 
+# ── Zeitgrenze für einen Schritt (infrastructure-h4q8n) ────────────────
+#
+# Expecto blieb mehrfach ohne Ausgabe stehen (bis 3 h 51 min). macOS hat kein
+# `timeout`, deshalb perl: der Befehl läuft in einer eigenen Prozessgruppe, nach
+# Ablauf bekommt die ganze Gruppe TERM und nach 5 Sekunden KILL, so bleiben auch
+# Kindprozesse nicht stehen. Ein INT oder TERM an den Wächter geht ebenfalls an die
+# Gruppe. stdin ist /dev/null: eine Hintergrund-Prozessgruppe, die vom Terminal
+# liest, würde sonst angehalten.
+
+# Vorgabe für die Zeitgrenze des Expecto-Schritts in Sekunden (15 min).
+VL_EXPECTO_TIMEOUT_DEFAULT=900
+
+# vl_timeout_seconds <wert>: der Wert, wenn er eine positive ganze Zahl ist,
+# sonst die Vorgabe VL_EXPECTO_TIMEOUT_DEFAULT.
+vl_timeout_seconds() {
+    case "$1" in
+        ''|*[!0-9]*|0*) echo "$VL_EXPECTO_TIMEOUT_DEFAULT" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# vl_duration_text <sekunden>: "15 min" bei ganzen Minuten, sonst "5 s".
+vl_duration_text() {
+    if [ $(($1 % 60)) -eq 0 ]; then echo "$(($1 / 60)) min"; else echo "$1 s"; fi
+}
+
+# vl_run_with_timeout <sekunden> <befehl...>: Exit-Code des Befehls, 124 nach
+# Ablauf der Zeitgrenze (wie GNU timeout).
+vl_run_with_timeout() {
+    local secs="$1"
+    shift
+    perl -e '
+        use POSIX ();
+        my $secs = shift @ARGV;
+        my $pid = fork();
+        die "fork: $!" unless defined $pid;
+        if ($pid == 0) {
+            setpgrp(0, 0);
+            open(STDIN, "<", "/dev/null");
+            exec { $ARGV[0] } @ARGV or exit 127;
+        }
+        setpgrp($pid, $pid);
+        my $stop = sub {
+            kill "TERM", -$pid;
+            for (1 .. 50) {
+                waitpid($pid, POSIX::WNOHANG());
+                last unless kill(0, -$pid);
+                select(undef, undef, undef, 0.1);
+            }
+            kill "KILL", -$pid;
+            waitpid($pid, 0);
+        };
+        $SIG{ALRM} = sub { $stop->(); exit 124 };
+        $SIG{INT}  = sub { $stop->(); exit 130 };
+        $SIG{TERM} = sub { $stop->(); exit 143 };
+        alarm $secs;
+        waitpid($pid, 0);
+        my $st = $?;
+        alarm 0;
+        exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
+    ' "$secs" "$@"
+}
+
 # ── Lock um npm run test:scripts ────────────────────────────────────────
 #
 # Das Lock ist ein Verzeichnis (mkdir ist atomar) mit den Dateien pid, started
