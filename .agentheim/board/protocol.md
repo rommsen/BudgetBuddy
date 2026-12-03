@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Capture / Captured: banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN
+
+---
+
 ## 2026-12-03 01:08 -- Work session ended
 
 **Type:** Work / Session end
