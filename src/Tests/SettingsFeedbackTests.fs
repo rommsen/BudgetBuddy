@@ -227,7 +227,9 @@ let settingsNextActionTests =
               "Schalter", SetAutoFetchEnabled false
               "Intervall", SetAutoFetchInterval 240
               "Speichern der Tage", SaveSyncSettings
-              "Bank trennen", RequestBankDisconnect ] do
+              "Bank trennen", RequestBankDisconnect
+              // Die Rückfrage hat keinen Rückfall mehr (Review-Fund zu banking-import-kqj13): sie schließt nur der Nutzer.
+              "Abbrechen der Rückfrage", AbortBankDisconnect ] do
             test $"{label} ist eine Aktion" {
                 Expect.isTrue (isNextAction msg) "Aktion"
                 let next, _, _ = run msg standing
@@ -236,7 +238,6 @@ let settingsNextActionTests =
 
         for label, msg in
             [ "Ende des Leuchtens", FlashEnded BankRow
-              "Rückfall der Rückfrage", AbortBankDisconnect
               "Stand der Bank gelesen", BankStatusLoaded (standing.BankStatusReadVersion, Ok BankConnected)
               "Lena-Farbe geladen", LenaFlagSettingsLoaded (Ok { SavedColor = None; SuggestedColor = None }) ] do
             test $"{label} ist keine Aktion" {

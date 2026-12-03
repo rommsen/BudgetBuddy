@@ -12,6 +12,11 @@ module Tests.SettingsComdirectLockTests
 // Und die View sperrte den Test beim Trennen der Bank, das `update` nicht; eine gelungene TAN-Bestätigung während des
 // Trennens gab die Sperre frei.
 //
+// Review-Fund zu banking-import-kqj13: bei offener Rückfrage „Bank trennen?“ blieb „Verbindung testen“ bedienbar, ein
+// Test startete neben der Rückfrage, und „Trennen“ trennte dann während des Anmeldeaufrufs. Die Rückfrage (öffnen,
+// abbrechen, bestätigen) gehört deshalb zur Aufzählung: solange sie offen ist, warten Test, TAN und Speichern
+// (Styleguide §5 `confirmDanger`), und Rückfrage wie „Trennen“ werden abgewiesen, solange ein Anmeldeaufruf läuft.
+//
 // Die Aufzählung geht jede Reihenfolge von Test, TAN, Speichern, Änderung der Konto-Id und allen Antworten (gelungen,
 // abgelehnt, verloren) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`), einmal ab einer freien Karte
 // und einmal ab einem laufenden Trennen der Bank. Das Orakel führt die offenen Aufrufe, die offene TAN und die
@@ -30,17 +35,19 @@ type private Calls =
     { mutable Tests: int
       mutable Confirms: int
       mutable Saves: int
+      mutable Disconnects: int
       /// Was „Zugangsdaten speichern“ zuletzt an den Server gab.
       mutable LastSaved: ComdirectSettings option }
 
-let private newCalls () = { Tests = 0; Confirms = 0; Saves = 0; LastSaved = None }
+let private newCalls () = { Tests = 0; Confirms = 0; Saves = 0; Disconnects = 0; LastSaved = None }
 
 /// Ports, die zählen und sich das Gesendete merken. Die Asyncs enden nie: die Antworten schickt der Test selbst.
 let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
     { TestComdirectConnection = fun () -> calls.Tests <- calls.Tests + 1; never
       ConfirmComdirectTan = fun () -> calls.Confirms <- calls.Confirms + 1; never
       SaveComdirectCredentials = fun sent -> calls.Saves <- calls.Saves + 1; calls.LastSaved <- Some sent; never
-      SaveSyncSettings = fun _ -> failtest "kein Speichern der Sync-Einstellungen" }
+      SaveSyncSettings = fun _ -> failtest "kein Speichern der Sync-Einstellungen"
+      DisconnectBank = fun () -> calls.Disconnects <- calls.Disconnects + 1; never }
 
 /// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
 let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
@@ -50,7 +57,8 @@ let private lostPorts : SettingsState.SettingsPorts =
     { TestComdirectConnection = lost
       ConfirmComdirectTan = lost
       SaveComdirectCredentials = lost
-      SaveSyncSettings = lost }
+      SaveSyncSettings = lost
+      DisconnectBank = lost }
 
 let private view : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto-a" }
@@ -87,6 +95,8 @@ type private Walk = {
     PendingConfirm: bool
     /// Das Trennen der Bank läuft.
     Disconnecting: bool
+    /// Die Rückfrage „Bank trennen?“ ist offen.
+    Asking: bool
     /// Die Konto-Id, die ein laufendes Speichern gesendet hat.
     PendingSave: string option
     /// Die Konto-Id im Formular.
@@ -99,6 +109,8 @@ type private Walk = {
     Confirms: int
     Saves: int
     Edits: int
+    Asks: int
+    Cuts: int
 }
 
 let private fail (path: string list) (text: string) =
@@ -120,6 +132,16 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
           "Ich habe bestätigt", ConfirmComdirectTan, (fun w -> { w with Confirms = w.Confirms + 1 })
       if walk.Saves < 2 then
           "Zugangsdaten speichern", SaveComdirectCredentials, (fun w -> { w with Saves = w.Saves + 1 })
+      if walk.Asks < 2 && not walk.Asking then
+          // Offen nur, wenn weder das Trennen noch ein Anmeldeaufruf läuft.
+          "Rückfrage öffnen",
+          RequestBankDisconnect,
+          (fun w -> { w with Asks = w.Asks + 1; Asking = not (w.Disconnecting || w.PendingTest || w.PendingConfirm) })
+      if walk.Asking then
+          "Rückfrage abbrechen", AbortBankDisconnect, (fun w -> { w with Asking = false })
+      if walk.Asking && walk.Cuts < 1 then
+          // Ob „Trennen“ angenommen wird, entscheidet `apply` am Aufruf.
+          "Trennen", ConfirmBankDisconnect, (fun w -> { w with Cuts = w.Cuts + 1 })
       if walk.Edits < 1 then
           "Konto-ID b", UpdateComdirectAccountIdInput "konto-b", (fun w -> { w with Edits = w.Edits + 1; AccountInput = "konto-b" })
       if walk.Disconnecting then
@@ -153,11 +175,13 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
 let private check (path: string list) (walk: Walk) =
     let model = walk.Model
     let authRunning = walk.PendingTest || walk.PendingConfirm
-    if comdirectTestLocked model <> (walk.Disconnecting || authRunning || walk.TanOpen || walk.PendingSave.IsSome) then
+    if comdirectTestLocked model <> (walk.Disconnecting || authRunning || walk.TanOpen || walk.PendingSave.IsSome || walk.Asking) then
         fail path "Sperre „Verbindung testen“"
-    if comdirectTanConfirmLocked model <> (walk.Disconnecting || authRunning) then fail path "Sperre „Ich habe bestätigt“"
-    if comdirectCredentialsSaveLocked model <> (walk.PendingSave.IsSome || authRunning || walk.TanOpen) then
+    if comdirectTanConfirmLocked model <> (walk.Disconnecting || authRunning || walk.Asking) then fail path "Sperre „Ich habe bestätigt“"
+    if comdirectCredentialsSaveLocked model <> (walk.PendingSave.IsSome || authRunning || walk.TanOpen || walk.Asking) then
         fail path "Sperre „Zugangsdaten speichern“"
+    if bankDisconnectLocked model <> (walk.Disconnecting || authRunning) then fail path "Sperre „Bank trennen“"
+    if model.ConfirmingBankDisconnect <> walk.Asking then fail path "Rückfrage offen"
     let shownAccount =
         match model.Settings with
         | Success settings -> settings.Comdirect |> Option.bind (fun c -> c.AccountId)
@@ -166,7 +190,7 @@ let private check (path: string list) (walk: Walk) =
 
 /// Schickt eine Nachricht durch das echte `update` und gleicht die Aufrufe mit dem Orakel ab.
 let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : Walk =
-    let tests, confirms, saves = calls.Tests, calls.Confirms, calls.Saves
+    let tests, confirms, saves, disconnects = calls.Tests, calls.Confirms, calls.Saves, calls.Disconnects
     let model, _, _ = SettingsState.updateWith (portsWith calls) msg walk.Model
     let walk' =
         if calls.Tests > tests then
@@ -175,9 +199,10 @@ let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : W
             if walk.TanOpen then fail path "Verbindungstest bei offener TAN"
             if walk.PendingSave.IsSome then fail path "Verbindungstest, während die Zugangsdaten speichern"
             if walk.Disconnecting then fail path "Verbindungstest, während die Bank getrennt wird"
+            if walk.Asking then fail path "Verbindungstest bei offener Rückfrage „Bank trennen?“"
             { walk with PendingTest = true }
         elif msg = TestComdirectConnection
-             && not (walk.PendingTest || walk.PendingConfirm || walk.TanOpen || walk.PendingSave.IsSome || walk.Disconnecting) then
+             && not (walk.PendingTest || walk.PendingConfirm || walk.TanOpen || walk.PendingSave.IsSome || walk.Disconnecting || walk.Asking) then
             fail path "Verbindungstest abgewiesen, obwohl frei"
         else walk
     let walk' =
@@ -185,8 +210,9 @@ let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : W
             if walk.PendingConfirm then fail path "zweite TAN-Bestätigung, während die erste läuft"
             if walk.PendingTest then fail path "TAN-Bestätigung, während der Verbindungstest läuft"
             if walk.Disconnecting then fail path "TAN-Bestätigung, während die Bank getrennt wird"
+            if walk.Asking then fail path "TAN-Bestätigung bei offener Rückfrage „Bank trennen?“"
             { walk' with PendingConfirm = true }
-        elif msg = ConfirmComdirectTan && not (walk.PendingTest || walk.PendingConfirm || walk.Disconnecting) then
+        elif msg = ConfirmComdirectTan && not (walk.PendingTest || walk.PendingConfirm || walk.Disconnecting || walk.Asking) then
             fail path "TAN-Bestätigung abgewiesen, obwohl frei"
         else walk'
     let walk' =
@@ -195,18 +221,28 @@ let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : W
             if walk.PendingTest then fail path "Speichern, während der Verbindungstest läuft"
             if walk.PendingConfirm then fail path "Speichern, während die TAN bestätigt wird"
             if walk.TanOpen then fail path "Speichern bei offener TAN"
+            if walk.Asking then fail path "Speichern bei offener Rückfrage „Bank trennen?“"
             if calls.LastSaved <> Some (sentWith walk.AccountInput) then fail path $"gesendet %A{calls.LastSaved}"
             { walk' with PendingSave = Some walk.AccountInput }
         elif msg = SaveComdirectCredentials
-             && not (walk.PendingSave.IsSome || walk.PendingTest || walk.PendingConfirm || walk.TanOpen) then
+             && not (walk.PendingSave.IsSome || walk.PendingTest || walk.PendingConfirm || walk.TanOpen || walk.Asking) then
             fail path "Speichern abgewiesen, obwohl frei"
+        else walk'
+    let walk' =
+        if calls.Disconnects > disconnects then
+            if walk.Disconnecting then fail path "zweites Trennen, während das erste läuft"
+            if walk.PendingTest then fail path "Trennen, während der Verbindungstest läuft"
+            if walk.PendingConfirm then fail path "Trennen, während die TAN bestätigt wird"
+            { walk' with Disconnecting = true; Asking = false }
+        elif msg = ConfirmBankDisconnect && not (walk.Disconnecting || walk.PendingTest || walk.PendingConfirm) then
+            fail path "Trennen abgewiesen, obwohl frei"
         else walk'
     { walk' with Model = model }
 
 [<Tests>]
 let comdirectLockWalkTests =
     testList "Einstellungen: Karte Comdirect in jeder Reihenfolge" [
-        test "höchstens ein Aufruf je Aktion, Test und Speichern schließen sich aus, kein Test bei offener TAN oder beim Trennen, die Konto-Id aus dem Gesendeten" {
+        test "höchstens ein Aufruf je Aktion, Test und Speichern schließen sich aus, kein Test bei offener TAN, offener Rückfrage oder beim Trennen, kein Trennen während eines Anmeldeaufrufs, die Konto-Id aus dem Gesendeten" {
             let calls = newCalls ()
             let seen = System.Collections.Generic.HashSet<Walk>(HashIdentity.Structural)
             let mutable ends = 0
@@ -231,9 +267,21 @@ let comdirectLockWalkTests =
                   Tests = 0
                   Confirms = 0
                   Saves = 0
-                  Edits = 0 }
+                  Edits = 0
+                  Asking = false
+                  Asks = 0
+                  Cuts = 0 }
             visit [] start
             visit [ "Trennen läuft" ] { start with Model = { start.Model with BankDisconnect = Loading }; Disconnecting = true }
+            // Eine Rückfrage, die schon offen war, als ein Anmeldeaufruf begann (so nur ohne die Sperren erreichbar):
+            // „Trennen“ wird abgewiesen, solange der Aufruf läuft.
+            visit
+                [ "Rückfrage offen, Test läuft" ]
+                { start with
+                    Model = { start.Model with ConfirmingBankDisconnect = true; ComdirectConnectionValid = Loading }
+                    Asking = true
+                    PendingTest = true
+                    Tests = 1 }
             Expect.isGreaterThan seen.Count 1000 "die Aufzählung erreicht genug Zustände"
             Expect.isGreaterThan ends 0 "die Aufzählung erreicht Enden"
         }

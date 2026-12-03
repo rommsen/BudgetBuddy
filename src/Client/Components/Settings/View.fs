@@ -11,6 +11,18 @@ open Fable.Core.JsInterop
 // Settings Section Header
 // ============================================
 
+/// Die Status-Pille im Kopf einer Karte: grün mit Punkt, wenn `ok`, sonst gelb (braucht dich), Wort und Punkt in
+/// derselben Farbe (Styleguide §2). `attrs` für eine Testkennung.
+let private statusPill (attrs: IReactProperty list) (ok: bool) (text: string) =
+    Html.span [
+        yield! attrs
+        prop.className (if ok then "status-label text-success" else "status-label text-attention")
+        prop.children [
+            Html.span [ prop.className (if ok then "status-dot connected" else "status-dot attention") ]
+            Html.text text
+        ]
+    ]
+
 /// Kopf einer Karte. Nach dem Speichern steht „✓ Gespeichert“ an der Stelle der Statusanzeige, bis zur nächsten
 /// Aktion (Regel R3, Skizze `.mk-saved`). `status`: das Wort für „eingerichtet“ (grün) und ob die Karte es ist; sonst
 /// steht gelb „Nicht eingerichtet“, Wort und Punkt in derselben Farbe (Styleguide §2). `None`: nur der Titel.
@@ -25,23 +37,13 @@ let private cardHead (title: string) (status: (string * bool) option) (saved: st
             match saved, status with
             | Some text, _ -> Feedback.saved text
             | None, Some (configuredLabel, isConfigured) ->
-                Html.span [
-                    prop.className (if isConfigured then "status-label text-success" else "status-label text-attention")
-                    prop.children [
-                        Html.span [
-                            prop.className (if isConfigured then "status-dot connected" else "status-dot attention")
-                        ]
-                        Html.text (if isConfigured then configuredLabel else notSetUpText)
-                    ]
-                ]
+                statusPill [] isConfigured (if isConfigured then configuredLabel else notSetUpText)
             | None, None -> ()
         ]
     ]
 
-let private sectionHeaderLabeled (configuredLabel: string) (title: string) (isConfigured: bool) (saved: string option) =
-    cardHead title (Some (configuredLabel, isConfigured)) saved
-
-let private sectionHeader = sectionHeaderLabeled "Verbunden"
+let private sectionHeader (title: string) (isConfigured: bool) (saved: string option) =
+    cardHead title (Some ("Verbunden", isConfigured)) saved
 
 /// Rückmeldung unter einem Feld oder Knopf: „✓ …“ in der Erfolgsrolle oder rot (§5).
 let private noteBelow (note: SettingsNote option) =
@@ -545,7 +547,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
 
     Card.standard [
         // Gesetzte Zugangsdaten sind noch keine Bankverbindung, den Stand zeigt das Badge darunter.
-        sectionHeaderLabeled "Eingerichtet" "Comdirect Verbindung" isConfigured (doneAt (CardHead ComdirectSection) model)
+        cardHead "Comdirect Verbindung" (Some ("Eingerichtet", isConfigured)) (doneAt (CardHead ComdirectSection) model)
 
         if isConfigured then
             bankConnectionBlock model dispatch
@@ -572,16 +574,23 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 prop.children [
                                     lockableButton isDisconnecting "Bearbeiten" (fun () -> dispatch (StartEditing ComdirectSection))
                                     comdirectTestButton model dispatch
-                                    if canDisconnectBank model then
-                                        if isDisconnecting then
-                                            Loading.inlineWithText "Bank wird getrennt…"
-                                        elif not model.ConfirmingBankDisconnect then
-                                            Html.div [
-                                                prop.custom ("data-bank-disconnect", "true")
-                                                prop.children [
-                                                    Button.danger "Bank trennen" (fun () -> dispatch RequestBankDisconnect)
-                                                ]
+                                    // Während des Trennens bleibt „Bank trennen“ stehen und trägt den laufenden Aufruf
+                                    // (§5 `confirmDanger`, `IsBusy`): der Fokus kehrt nach „Trennen“ hierher zurück.
+                                    // Gesperrt, solange ein Anmeldeaufruf läuft (`bankDisconnectLocked`).
+                                    if canDisconnectBank model && not model.ConfirmingBankDisconnect then
+                                        Html.div [
+                                            prop.custom ("data-bank-disconnect", "true")
+                                            prop.children [
+                                                Button.view {
+                                                    Button.defaultProps with
+                                                        Text = "Bank trennen"
+                                                        OnClick = fun () -> dispatch RequestBankDisconnect
+                                                        Variant = Button.Danger
+                                                        IsBusy = isDisconnecting
+                                                        IsDisabled = bankDisconnectLocked model && not isDisconnecting
+                                                }
                                             ]
+                                        ]
                                 ]
                             ]
                             // Die Rückfrage als DS-Block (`BottomSheet.confirmDanger`, §5): „Abbrechen“ links hat beim
@@ -649,7 +658,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                         "Du benötigst Zugang zur Comdirect API. Besuche "
                         "Comdirect API"
                         "https://www.comdirect.de/cms/kontakt-zugaenge-api.html"
-                        " um Zugang zu beantragen."
+                        ", um Zugang zu beantragen."
 
                     // Connection test section
                     Html.div [
@@ -727,17 +736,7 @@ let private ingCardHeader (status: IngStatus option) =
                 prop.text "ING Verbindung"
             ]
             match status with
-            | Some s ->
-                let textClass, dotClass =
-                    match s with
-                    | IngReady -> "text-success", "status-dot connected"
-                    | IngNotSetUp -> "text-attention", "status-dot attention"
-                    | IngBlocked -> "text-attention", "status-dot attention"
-                Html.span [
-                    prop.custom ("data-testid", "settings-ing-status")
-                    prop.className $"status-label {textClass}"
-                    prop.children [ Html.span [ prop.className dotClass ]; Html.text (ingStatusText s) ]
-                ]
+            | Some s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)
             | None -> ()
         ]
     ]
@@ -1047,7 +1046,9 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                         "Transaktionszeitraum"
                         "Wie weit Comdirect zurückliegende Umsätze holt"
                         (Html.span [
-                            prop.className $"setting-value {Tokens.Presets.monoNumber}"
+                            // `setting-value` ist schon Mono; nur gleich breite Ziffern, nicht halbfett wie
+                            // `Presets.monoNumber`, damit alle Werte der Einstellungen gleich schwer sind.
+                            prop.className "setting-value tabular-nums"
                             prop.text $"{daysToFetch} Tage"
                         ])
 
@@ -1066,10 +1067,14 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
             Html.div [
                 prop.className "flex flex-col gap-4 p-4"
                 prop.children [
-                    Input.groupFor "sync-days" "Transaktionszeitraum" error (
+                    Input.groupForWithHelp "sync-days" "Transaktionszeitraum" "Wie weit Comdirect zurückliegende Umsätze holt" error (
                         Input.select {
                             Input.selectDefaults with
                                 Id = Some "sync-days"
+                                DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId "sync-days")
+                                // Gesperrt, solange die Tage speichern: das Gelingen schließt das Formular mit dem gesendeten
+                                // Wert, ein Wechsel in der Zwischenzeit ginge verloren.
+                                Disabled = syncDaysSaving model
                                 Value = string model.SyncDaysInput
                                 OnChange = fun value ->
                                     match System.Int32.TryParse value with

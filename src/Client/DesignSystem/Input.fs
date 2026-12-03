@@ -348,6 +348,9 @@ type SelectProps = {
     ClassName: string option
     /// Id des Felds, damit ein Label es über `groupFor` nennt (`htmlFor`).
     Id: string option
+    /// Die Id des Fehlertexts unter dem Feld (`aria-describedby`), mit `groupFor` `fieldErrorId`. Bei `State = Error`
+    /// trägt das Feld zusätzlich `aria-invalid`.
+    DescribedBy: string option
 }
 
 let selectDefaults = {
@@ -360,6 +363,7 @@ let selectDefaults = {
     Disabled = false
     ClassName = None
     Id = None
+    DescribedBy = None
 }
 
 /// Select dropdown
@@ -376,6 +380,12 @@ let select (props: SelectProps) =
         match props.Id with
         | Some id -> prop.id id
         | None -> ()
+        match props.DescribedBy with
+        | Some id -> prop.ariaDescribedBy id
+        | None -> ()
+        match props.State with
+        | Error _ -> prop.ariaInvalid true
+        | _ -> ()
         prop.className $"select-field {sizeClass} {stateClass} {invalidClass} {disabledClass} {extraClass}"
         prop.value props.Value
         prop.onChange props.OnChange
@@ -641,8 +651,10 @@ let private groupWith (fieldId: string option) (props: InputGroupProps) =
                     prop.text err
                 ]
             | Some help, None ->
+                // `text-secondary` wie der Erklärsatz einer Einstellungszeile (`.setting-description`); `text-muted/70`
+                // fiel unter den Mindestkontrast (Layout-Invariante 10).
                 Html.p [
-                    prop.className "text-xs text-text-muted/70"
+                    prop.className "text-xs text-text-secondary"
                     prop.text help
                 ]
             | None, None -> ()
@@ -660,6 +672,16 @@ let groupFor (fieldId: string) (label: string) (error: string option) (children:
         Required = false
         Error = error
         HelpText = None
+        Children = children
+    }
+
+/// Wie `groupFor`, mit einem Erklärsatz unter dem Feld. Ein Fehler steht an seiner Stelle (Karte Sync-Einstellungen).
+let groupForWithHelp (fieldId: string) (label: string) (helpText: string) (error: string option) (children: ReactElement) =
+    groupWith (Some fieldId) {
+        Label = label
+        Required = false
+        Error = error
+        HelpText = Some helpText
         Children = children
     }
 

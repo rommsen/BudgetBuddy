@@ -254,7 +254,7 @@ type Msg =
     /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
     | IngConnectionTested of today: DateTime * Result<IngBankAccount list, SettingsError>
     | IngYnabAccountsLoaded of Result<YnabAccount list, string>
-    /// „Erneut laden“ unter „Konten für den Import“ nach einem Ladefehler: nur die YNAB-Konten, kein neuer
+    /// „Erneut versuchen“ unter „Konten für den Import“ nach einem Ladefehler: nur die YNAB-Konten, kein neuer
     /// Verbindungstest (der wäre ein Anmeldeversuch bei der ING).
     | ReloadIngYnabAccounts
     | ToggleIngAccount of iban: string
@@ -297,6 +297,7 @@ let isNextAction (msg: Msg) : bool =
     | TestComdirectConnection
     | ConfirmComdirectTan
     | RequestBankDisconnect
+    | AbortBankDisconnect
     | ConfirmBankDisconnect
     | StartEditing _
     | CancelEditing
@@ -330,7 +331,6 @@ let isNextAction (msg: Msg) : bool =
     | ComdirectTanAnswerLost _
     | LoadBankStatus
     | BankStatusLoaded _
-    | AbortBankDisconnect
     | BankDisconnectFinished _
     | FlashEnded _
     | IngCredentialsSaved _
@@ -510,25 +510,35 @@ let comdirectAuthCallRunning (model: Model) : bool =
     RemoteData.isLoading model.ComdirectConnectionValid || RemoteData.isLoading model.ComdirectTanConfirm
 
 /// „Verbindung testen“ ist gesperrt beim Trennen, solange ein Anmeldeaufruf läuft, eine TAN offen ist
-/// (banking-import-bf3v9) oder die Zugangsdaten speichern: ein Test fordert sonst eine Push-TAN mit den alten
-/// Zugangsdaten an, und das Speichern trennt die Verbindung danach. View und `update` rufen nur diese Funktion.
+/// (banking-import-bf3v9), die Zugangsdaten speichern oder die Rückfrage „Bank trennen?“ offen ist: ein Test fordert
+/// sonst eine Push-TAN mit den alten Zugangsdaten an, und das Speichern trennt die Verbindung danach. Neben der offenen
+/// Rückfrage warten die übrigen Aktionen (Styleguide §5 `confirmDanger`), sonst trennte „Trennen“ während des Tests.
+/// View und `update` rufen nur diese Funktion.
 let comdirectTestLocked (model: Model) : bool =
     comdirectActionsLocked model
     || comdirectAuthCallRunning model
     || model.ComdirectAuthPending
     || RemoteData.isLoading model.ComdirectCredentialsSave
+    || model.ConfirmingBankDisconnect
 
-/// „Ich habe bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft oder die Bank getrennt wird: eine gelungene
-/// Bestätigung gäbe während des Trennens die Sperre des Tests frei.
+/// „Ich habe bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft, die Bank getrennt wird oder die Rückfrage
+/// „Bank trennen?“ offen ist: eine gelungene Bestätigung gäbe während des Trennens die Sperre des Tests frei.
 let comdirectTanConfirmLocked (model: Model) : bool =
-    comdirectActionsLocked model || comdirectAuthCallRunning model
+    comdirectActionsLocked model || comdirectAuthCallRunning model || model.ConfirmingBankDisconnect
 
-/// „Zugangsdaten speichern“ der Karte Comdirect ist gesperrt, solange es speichert, ein Anmeldeaufruf läuft oder eine
-/// TAN offen ist: das Speichern trennt die Bankverbindung, die der Test oder die TAN gerade aufbaut.
+/// „Zugangsdaten speichern“ der Karte Comdirect ist gesperrt, solange es speichert, ein Anmeldeaufruf läuft, eine
+/// TAN offen ist oder die Rückfrage „Bank trennen?“ offen ist: das Speichern trennt die Bankverbindung, die der Test
+/// oder die TAN gerade aufbaut.
 let comdirectCredentialsSaveLocked (model: Model) : bool =
     RemoteData.isLoading model.ComdirectCredentialsSave
     || comdirectAuthCallRunning model
     || model.ComdirectAuthPending
+    || model.ConfirmingBankDisconnect
+
+/// „Bank trennen“ und „Trennen“ der Rückfrage sind gesperrt, solange die Bank getrennt wird oder ein Anmeldeaufruf
+/// läuft: das Trennen löschte sonst die Verbindung, die der Test oder die TAN gerade aufbaut.
+let bankDisconnectLocked (model: Model) : bool =
+    comdirectActionsLocked model || comdirectAuthCallRunning model
 
 /// Der Abschnitt "Verbindung testen" im Formular. Bei offener TAN steht der Wartezustand schon über
 /// dem Formular, ein zweiter TAN-Block entfiele sonst nicht.

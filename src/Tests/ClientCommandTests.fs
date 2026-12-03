@@ -110,16 +110,16 @@ let tests =
                 Expect.isTrue armed.ConfirmingBankDisconnect "scharf"
                 Expect.equal armed.BankDisconnect NotAsked "noch kein Aufruf"
             }
-            // Vorher nur im Browser belegt (settings-secrets), dort mit infrastructure-t5m2b gelöscht.
-            test "die Rückfrage fällt nach der Wartezeit von selbst zurück" {
+            // Review-Fund zu banking-import-kqj13: die Rückfrage schloss nach 3 s von selbst (`Debounce.delayed`), der
+            // DS-Vertrag von `confirmDanger` kennt kein Zeitlimit (Zugänglichkeit). Sie schließt über Abbrechen, Escape,
+            // „Bearbeiten“ oder „Trennen“.
+            test "die Rückfrage startet keinen Zeitgeber und bleibt offen, bis der Nutzer sie schließt" {
                 let model, _ = Components.Settings.State.init ()
                 let armed, cmd, _ = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
-                let clock = System.Diagnostics.Stopwatch.StartNew()
-                let msg = firstDispatchedWithin (Components.Settings.State.bankDisconnectConfirmMs + 3000) cmd
-                Expect.equal msg Components.Settings.Types.AbortBankDisconnect "der Rückfall"
-                Expect.isGreaterThanOrEqual clock.ElapsedMilliseconds (int64 Components.Settings.State.bankDisconnectConfirmMs - 100L) "erst nach der Wartezeit"
-                let back, _, _ = Components.Settings.State.update msg armed
-                Expect.isFalse back.ConfirmingBankDisconnect "wieder zu"
+                Expect.isEmpty cmd "kein Zeitgeber, kein Aufruf"
+                Expect.isTrue armed.ConfirmingBankDisconnect "offen"
+                let closed, _, _ = Components.Settings.State.update Components.Settings.Types.AbortBankDisconnect armed
+                Expect.isFalse closed.ConfirmingBankDisconnect "Abbrechen schließt sie"
             }
         ]
         testList "Verbindung testen im Formular" [
@@ -305,7 +305,8 @@ let autoFetchSaveWalkTests =
         { TestComdirectConnection = fun () -> failtest "kein Verbindungstest"
           ConfirmComdirectTan = fun () -> failtest "keine TAN"
           SaveComdirectCredentials = fun _ -> failtest "keine Zugangsdaten"
-          SaveSyncSettings = fun sent -> calls.Value <- calls.Value + 1; lastSent.Value <- Some sent; async { return Ok () } }
+          SaveSyncSettings = fun sent -> calls.Value <- calls.Value + 1; lastSent.Value <- Some sent; async { return Ok () }
+          DisconnectBank = fun () -> failtest "kein Trennen" }
     let update msg model = Components.Settings.State.updateWith ports msg model
     let start =
         let model, _ = Components.Settings.State.init ()

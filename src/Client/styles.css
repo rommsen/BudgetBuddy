@@ -2378,8 +2378,7 @@ nav a:focus-visible {
 }
 
 .status-dot.connected { background: var(--color-success); }
-.status-dot.disconnected { background: var(--color-error); }
-/* Gesperrt (Karte ING): braucht dich, kein Fehler (ADR 0087 Punkt 3). */
+/* „Nicht eingerichtet“ und „Gesperrt“: braucht dich, kein Fehler (ADR 0087 Punkt 3). */
 .status-dot.attention { background: var(--color-attention); }
 
 .status-label {
