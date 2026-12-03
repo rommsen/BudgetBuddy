@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 17:03 -- Task verified and completed: banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
+
+**Type:** Work / Task completion
+**Task:** banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
+**Summary:** „Der Abruf läuft noch“ blau, fehlende Antworten in den Einstellungen und bei „Bank trennen“ gelb, fremder Abbruch öffnet das Sheet nicht
+**Duration:** 28m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 16:39 -- Batch started: [infrastructure-h4q8n, banking-import-gjm4f]
 
 **Type:** Work / Batch start

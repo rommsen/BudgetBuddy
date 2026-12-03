@@ -593,9 +593,28 @@ let runningSessionTests =
             let calls = newCalls ()
             let model, _ = tick calls None (openedOnRunning calls)
             Expect.equal (sheetScreen model) (ErrorScreen sessionGoneMessage) "nicht mehr offen"
+            Expect.isTrue model.IsOpen "offen, der Satz ist sichtbar"
             Expect.equal calls.Starts 0 "nie gestartet"
 
-        testCase "endet das Nachlesen ohne Ende der Sitzung, steht gelb, dass der Abruf noch läuft, kein Fehler" <| fun () ->
+        // kaputt: GIVEN das Sheet folgt einer laufenden Sitzung und ist zu WHEN die Sitzung auf dem anderen Gerät
+        // abgebrochen wird THEN springt das Sheet nicht auf; der Satz steht beim nächsten Öffnen (Roman, 2026-12-03).
+        testCase "verschwindet die Sitzung bei geschlossenem Sheet, bleibt es zu und zeigt den Satz beim nächsten Öffnen" <| fun () ->
+            let calls = newCalls ()
+            let closed, _ = steps calls (openedOnRunning calls) [ Closed ]
+            let gone, _ = tick calls None closed
+            Expect.isFalse gone.IsOpen "springt nicht auf"
+            let readsBefore = calls.Reads
+            let reopened, _ = steps calls gone [ Opened ]
+            Expect.isTrue reopened.IsOpen "offen"
+            Expect.equal (sheetScreen reopened) (ErrorScreen sessionGoneMessage) "der Satz steht beim Öffnen"
+            Expect.equal calls.Reads readsBefore "kein neues Lesen, der Satz bleibt stehen"
+            Expect.equal calls.Starts 0 "nie gestartet"
+            // Danach ist das Sheet wieder frei: Schließen und neu „Abrufen“ liest die Sitzung.
+            let again, _ = steps calls reopened [ Closed; Opened ]
+            Expect.equal calls.Reads (readsBefore + 1) "liest neu"
+            Expect.equal (sheetScreen again) RunningScreen "Rufe ab…"
+
+        testCase "endet das Nachlesen ohne Ende der Sitzung, steht blau, dass der Abruf noch läuft, kein Fehler" <| fun () ->
             let calls = newCalls ()
             let rec poll (model: Model) (rounds: int) =
                 match model.Phase with
@@ -604,7 +623,7 @@ let runningSessionTests =
             let model, rounds = poll (openedOnRunning calls) 0
             Expect.equal (sheetScreen model) StillRunningScreen "läuft noch"
             Expect.equal rounds interruptedStartReadLimit "so viele Takte wie die Frist"
-            // Der gelbe Satz nennt die Frist, die das Nachlesen gerade wirklich gewartet hat (Takte mal Pause).
+            // Der blaue Satz nennt die Frist, die das Nachlesen gerade wirklich gewartet hat (Takte mal Pause).
             Expect.equal
                 stillRunningText
                 $"Er dauert länger als {rounds * interruptedStartPollMs / 60000} Minuten. Öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."

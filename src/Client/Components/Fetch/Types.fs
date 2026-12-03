@@ -40,9 +40,13 @@ type FetchPhase =
     /// Die Antwort von `startSync` oder `confirmTan` ging verloren, oder eine laufende Sitzung lag beim Öffnen vor: das
     /// Sheet liest nach.
     | FetchRecovering of StartRecovery
-    /// Das Nachlesen einer laufenden Sitzung endete nach der Frist, ohne dass sie endete. Das Sheet sagt gelb, dass der
+    /// Das Nachlesen einer laufenden Sitzung endete nach der Frist, ohne dass sie endete. Das Sheet sagt blau, dass der
     /// Abruf noch läuft; ein neues „Abrufen“ liest wieder.
     | FetchStillRunning
+    /// Die laufende Sitzung verschwand beim Nachlesen (etwa auf dem anderen Gerät abgebrochen), während das Sheet zu
+    /// war. Das Sheet springt dafür nicht auf (Roman, 2026-12-03, banking-import-gjm4f); „Abrufen“ zeigt den Satz
+    /// `Session = Failure …` beim nächsten Öffnen, ohne zu lesen.
+    | FetchGoneUnseen
 
 type Model = {
     IsOpen: bool
@@ -56,7 +60,7 @@ type Model = {
 /// das Sheet liest dort nicht mehr nach, ein neues „Abrufen“ liest die Sitzung frisch.
 let fetchInFlight (phase: FetchPhase) : bool =
     match phase with
-    | FetchIdle | FetchStillRunning -> false
+    | FetchIdle | FetchStillRunning | FetchGoneUnseen -> false
     | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ -> true
 
 /// Pause zwischen zwei Lesevorgängen, solange der Server nach verlorener Antwort noch abruft.
@@ -210,7 +214,8 @@ let fetchSubtitle (settings: AppSettingsView option) : string option =
         | false, true -> Some "Comdirect"
         | false, false -> None
 
-/// Der gelbe Satz, wenn eine laufende Sitzung nach der Frist des Nachlesens noch läuft: kein Fehler (§2 Gelb).
+/// Der blaue Satz, wenn eine laufende Sitzung nach der Frist des Nachlesens noch läuft: ein Hinweis, kein Fehler und
+/// nichts zu tun (§2 Blau, banking-import-gjm4f).
 let stillRunningLead = "Der Abruf läuft noch."
 
 let stillRunningText =
@@ -219,7 +224,7 @@ let stillRunningText =
 type SheetScreen =
     | TanScreen
     | RunningScreen
-    /// Eine laufende Sitzung lief nach der Frist des Nachlesens noch (`stillRunningLead`, gelb).
+    /// Eine laufende Sitzung lief nach der Frist des Nachlesens noch (`stillRunningLead`, blau).
     | StillRunningScreen
     /// Die Summe und je Bank ihr Ergebnis (`bankLines`).
     | DoneScreen of FetchCounts * banks: BankFetch list

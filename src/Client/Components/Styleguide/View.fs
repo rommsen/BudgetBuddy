@@ -1188,10 +1188,14 @@ let private errorSection =
             prop.className "space-y-3"
             prop.children [
                 ErrorDisplay.inline' "Ungültige E-Mail-Adresse"
+                // Gelb am Ort: der Ausgang ist unsicher, die Antwort fehlt (banking-import-gjm4f).
+                ErrorDisplay.inlineAttention "Antwort auf das Speichern fehlt. BB liest den gespeicherten Stand neu."
                 ErrorDisplay.cardCompact "Einstellungen konnten nicht geladen werden" (Some ignore)
                 ErrorDisplay.warning "Diese Aktion kann nicht rückgängig gemacht werden." None
                 ErrorDisplay.notice "Stand hat sich geändert, es wurde nichts geschrieben."
                 ErrorDisplay.noticeWithLead "Push-TAN bestätigen." "Öffne die Comdirect-App und gib den Zugriff frei."
+                // Blauer Hinweis mit fettem Anfang, nichts zu tun (Sheet „Abrufen“, banking-import-gjm4f).
+                ErrorDisplay.infoWithLead "Der Abruf läuft noch." "Er dauert länger als 2 Minuten. Öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."
                 ErrorDisplay.success "Zugangsdaten erfolgreich verifiziert!"
                 // Blauer Hinweis mit Link nach außen (Karte Comdirect, banking-import-kqj13).
                 ErrorDisplay.hintWithLink

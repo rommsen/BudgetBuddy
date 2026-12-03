@@ -72,13 +72,14 @@ let init () : Model * Cmd<Msg> =
     model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings ]
 
 /// "Bank trennen" schreibt und wird nie wiederholt. `call` ist der Remoting-Aufruf, unter .NET ein
-/// Ersatz. Geht die Antwort verloren, steht ein fester Hinweis statt des technischen Fehlers.
+/// Ersatz. Geht die Antwort verloren, steht ein fester gelber Hinweis statt des technischen Fehlers
+/// (`bankDisconnectAnswerMissingText`, `bankDisconnectNote`).
 let disconnectBankCmd (call: unit -> Async<Result<unit, SyncError>>) : Cmd<Msg> =
     Cmd.OfAsync.either
         call
         ()
         BankDisconnectFinished
-        (fun _ -> Error (SyncError.DatabaseError ("disconnect_bank", "Antwort auf das Trennen fehlt. Stand prüfen oder wiederholen.")) |> BankDisconnectFinished)
+        (fun _ -> Error (SyncError.DatabaseError ("disconnect_bank", bankDisconnectAnswerMissingText)) |> BankDisconnectFinished)
 
 /// Die Aufrufe der Karten Comdirect und Sync-Einstellungen als Funktionswerte (Doktrin Punkt 1): `update` schließt
 /// `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon beim Bauen des Cmd aufgerufen; das Async startet erst
@@ -111,12 +112,10 @@ let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<uni
 let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
     saveCmd (call settings) (fun result -> AutoFetchSaved (settings, result))
 
-/// Die Meldung am Schalter oder Auswahlfeld: eine Ablehnung der Validierung steht ohne technischen Vorsatz da, eine
-/// fehlende Antwort mit eigenem Satz.
-let autoFetchErrorText (failure: SaveFailure) : string =
-    match failure with
-    | SaveFailure.Refused error -> settingsErrorToString error
-    | SaveFailure.AnswerMissing _ -> autoFetchAnswerMissingText
+/// Die Meldung am Schalter oder Auswahlfeld: eine Ablehnung der Validierung steht rot ohne technischen Vorsatz da, eine
+/// fehlende Antwort gelb mit eigenem Satz.
+let autoFetchNote (failure: SaveFailure) : SettingsNote =
+    saveFailureNote settingsErrorToString autoFetchAnswerMissingText failure
 
 /// So lange leuchtet eine Zeile (passend zu `feedbackFlash` in styles.css, wie im Tab Regeln).
 let flashDurationMs = 700
@@ -133,11 +132,10 @@ let private savedForm (section: SettingsSection) (model: Model) : Model * Cmd<Ms
 let private formFault (section: SettingsSection) (error: SettingsError) (model: Model) : Model =
     { model with Feedback = Some (FormField section, SettingsNote.Failed (notSavedText (settingsErrorToString error))) }
 
-/// Wie `formFault`; fehlt die Antwort, steht statt „Nicht gespeichert“ der Satz, dass gespeichert sein kann.
+/// Wie `formFault`; fehlt die Antwort, steht statt „Nicht gespeichert“ gelb der Satz, dass gespeichert sein kann.
 let private saveFault (section: SettingsSection) (failure: SaveFailure) (model: Model) : Model =
-    match failure with
-    | SaveFailure.Refused error -> formFault section error model
-    | SaveFailure.AnswerMissing _ -> { model with Feedback = Some (FormField section, SettingsNote.Failed saveAnswerMissingText) }
+    let note = saveFailureNote (settingsErrorToString >> notSavedText) saveAnswerMissingText failure
+    { model with Feedback = Some (FormField section, note) }
 
 /// Ein Feld, das selbst speichert: Bestätigung oder Fehler darunter. Das Feld zeigt den gespeicherten Stand.
 let private fieldNote (field: SettingsField) (result: Result<unit, YnabError>) (model: Model) : Model =
@@ -573,7 +571,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             AutoFetchEnabledInput = enabled
             AutoFetchIntervalInput = interval
             SyncSave = None
-            Feedback = Some (Field (AutoFetchField (autoFetchTrigger model sent)), SettingsNote.Failed (autoFetchErrorText err)) },
+            Feedback = Some (Field (AutoFetchField (autoFetchTrigger model sent)), autoFetchNote err) },
         reread,
         NoOp
 
@@ -763,7 +761,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         { model with
             ComdirectTanConfirm = NotAsked
             ComdirectAuthPending = false
-            Feedback = Some (BankBlock, SettingsNote.Failed tanAnswerLostText) },
+            Feedback = Some (BankBlock, SettingsNote.Uncertain tanAnswerLostText) },
         Cmd.ofMsg LoadBankStatus,
         NoOp
 

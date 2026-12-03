@@ -25,6 +25,19 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Gelb am Ort wie `inline'`: der Ausgang ist unsicher, etwa weil die Antwort des Servers fehlt (braucht dich, kein
+    /// Fehler, Styleguide §2). „Antwort auf das Speichern fehlt. …“ in den Karten Comdirect und Sync-Einstellungen
+    /// (banking-import-gjm4f). Ton und Symbol wie `Form.missingFieldsHint`.
+    let inlineAttention (message: string) =
+        Html.div [
+            prop.className "flex items-center gap-2 text-attention text-sm mt-1"
+            prop.role "alert"
+            prop.children [
+                Icons.warning SM Warning
+                Html.span [ prop.text message ]
+            ]
+        ]
+
     /// Inline error with custom icon
     let inlineWithIcon (icon: ReactElement) (message: string) =
         Html.div [
@@ -384,12 +397,33 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Fläche und Rand der blauen Hinweise `infoWithLead` und `hintWithLink` (Hinweis, ADR 0087 Punkt 4).
+    let infoBoxClass = "flex items-start gap-3 p-3 rounded-lg bg-info/5 border border-info/20"
+
+    /// Hinweis in Blau mit fettem Anfang, Aufbau wie `noticeWithLead`: nichts zu tun, nur zu wissen. „**Der Abruf läuft
+    /// noch.** Er dauert länger als 2 Minuten. …“ im Sheet „Abrufen“ (banking-import-gjm4f).
+    let infoWithLead (lead: string) (message: string) =
+        Html.div [
+            prop.className infoBoxClass
+            prop.role "status"
+            prop.children [
+                Icons.info MD Icons.Info
+                Html.p [
+                    prop.className "flex-1 text-text-secondary text-sm"
+                    prop.children [
+                        Html.strong [ prop.className "font-semibold text-text-primary"; prop.text lead ]
+                        Html.text (" " + message)
+                    ]
+                ]
+            ]
+        ]
+
     /// Hinweis in Blau (ADR 0087 Punkt 4) mit einem Link nach außen im Satz: „Du benötigst Zugang zur Comdirect API.
     /// Besuche **Comdirect API** ↗, um Zugang zu beantragen.“ (Karte Comdirect, banking-import-kqj13). Der Link steht
     /// im Akzent mit `Icons.externalLink` und hat am Handy 48 px Trefferfläche (`TouchTargets.minHeight`).
     let hintWithLink (before: string) (linkText: string) (href: string) (after: string) =
         Html.div [
-            prop.className "flex items-start gap-3 p-3 rounded-lg bg-info/5 border border-info/20"
+            prop.className infoBoxClass
             prop.children [
                 Icons.info MD Icons.Info
                 Html.p [
