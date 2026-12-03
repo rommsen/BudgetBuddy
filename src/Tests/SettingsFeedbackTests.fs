@@ -49,8 +49,8 @@ let settingsFeedbackTests =
         // Speichern über ein Formular: der Abschnitt schließt, der Kopf zeigt „✓ Gespeichert“, die Zeile leuchtet.
         for label, section, answer in
             [ "Token", YnabSection, YnabTokenSaved (Ok ())
-              "Zugangsdaten", ComdirectSection, ComdirectCredentialsSaved (Ok ())
-              "Sync-Zeitraum", SyncSection, SyncSettingsSaved (Ok ())
+              "Zugangsdaten", ComdirectSection, ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Ok ())
+              "Sync-Zeitraum", SyncSection, SyncSettingsSaved (loadedView.Sync, Ok ())
               "Lena-Farbe", LenaSection, LenaFlagColorSaved (Some "purple", Ok ()) ] do
             test $"{label} gespeichert: der Abschnitt schließt, im Kopf „✓ Gespeichert“, die Zeile leuchtet" {
                 let editing = { loaded () with EditingSection = Some section }
@@ -68,10 +68,10 @@ let settingsFeedbackTests =
               YnabTokenSaved (Error (SettingsError.YnabTokenInvalid "YNAB-Token ist erforderlich")),
               "Nicht gespeichert: YNAB-Token ungültig: YNAB-Token ist erforderlich"
               "Zugangsdaten", ComdirectSection,
-              ComdirectCredentialsSaved (Error (SettingsError.ComdirectCredentialsInvalid ("general", "PIN ist erforderlich"))),
+              ComdirectCredentialsSaved ({ ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some "konto" }, Error (SaveFailure.Refused (SettingsError.ComdirectCredentialsInvalid ("general", "PIN ist erforderlich")))),
               "Nicht gespeichert: Comdirect-Zugangsdaten ungültig: PIN ist erforderlich"
               "Sync-Zeitraum", SyncSection,
-              SyncSettingsSaved (Error (SettingsError.DatabaseError ("validation", "Tage muss zwischen 7 und 90 liegen"))),
+              SyncSettingsSaved (loadedView.Sync, Error (SaveFailure.Refused (SettingsError.DatabaseError ("validation", "Tage muss zwischen 7 und 90 liegen")))),
               "Nicht gespeichert: Tage muss zwischen 7 und 90 liegen"
               "Lena-Farbe", LenaSection,
               LenaFlagColorSaved (Some "pink", Error (SettingsError.DatabaseError ("save_lena_flag_color", "voll"))),

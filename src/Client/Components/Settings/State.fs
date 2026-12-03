@@ -49,7 +49,7 @@ let init () : Model * Cmd<Msg> =
         SyncDaysInput = 30
         AutoFetchEnabledInput = defaultAutoFetchEnabled
         AutoFetchIntervalInput = defaultAutoFetchIntervalMinutes
-        AutoFetchSaving = false
+        SyncSave = None
         Feedback = None
         Flash = None
         BankFlashPending = false
@@ -58,6 +58,8 @@ let init () : Model * Cmd<Msg> =
         LenaFlagLoadError = None
         ComdirectConnectionValid = NotAsked
         ComdirectAuthPending = false
+        ComdirectTanConfirm = NotAsked
+        ComdirectCredentialsSave = NotAsked
         BankStatus = NotAsked
         BankStatusReadVersion = 0
         ConfirmingBankDisconnect = false
@@ -81,17 +83,39 @@ let disconnectBankCmd (call: unit -> Async<Result<unit, SyncError>>) : Cmd<Msg> 
         BankDisconnectFinished
         (fun _ -> Error (SyncError.DatabaseError ("disconnect_bank", "Antwort auf das Trennen fehlt. Stand prüfen oder wiederholen.")) |> BankDisconnectFinished)
 
-/// Speichert die Sync-Einstellungen. `call` ist der Remoting-Aufruf, unter .NET bleibt er ungerufen.
-let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        call
-        settings
-        (fun result -> AutoFetchSaved (settings, result))
-        (fun ex -> AutoFetchSaved (settings, Error (SettingsError.DatabaseError ("save", ex.Message))))
+/// Die Aufrufe der Karten Comdirect und Sync-Einstellungen als Funktionswerte (Doktrin Punkt 1): `update` schließt
+/// `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon beim Bauen des Cmd aufgerufen; das Async startet erst
+/// mit dem Cmd. Die Live-Ports berühren `Client.Api` erst beim Start des Async, unter .NET also nie.
+type SettingsPorts = {
+    TestComdirectConnection: unit -> Async<SettingsResult<ComdirectConnectionTest>>
+    ConfirmComdirectTan: unit -> Async<SettingsResult<unit>>
+    SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
+    SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
+}
 
-/// Die Meldung am Auswahlfeld: eine Ablehnung der Validierung steht ohne technischen Vorsatz da.
-let autoFetchErrorText (error: SettingsError) : string =
-    settingsErrorToString error
+let livePorts : SettingsPorts = {
+    TestComdirectConnection = fun () -> async { return! Api.settings.testComdirectConnection () }
+    ConfirmComdirectTan = fun () -> async { return! Api.settings.confirmComdirectTan () }
+    SaveComdirectCredentials = fun credentials -> async { return! Api.settings.saveComdirectCredentials credentials }
+    SaveSyncSettings = fun settings -> async { return! Api.settings.saveSyncSettings settings }
+}
+
+/// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
+let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<unit, SaveFailure> -> Msg) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () -> pending)
+        ()
+        (fun result -> answered (Result.mapError SaveFailure.Refused result))
+        (fun ex -> answered (Error (SaveFailure.AnswerMissing ex.Message)))
+
+/// Speichert die Sync-Einstellungen für „Automatisch abrufen“. `call` ist der Port.
+let saveAutoFetchCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
+    saveCmd (call settings) (fun result -> AutoFetchSaved (settings, result))
+
+/// Die Meldung am Auswahlfeld: eine Ablehnung der Validierung steht ohne technischen Vorsatz da, eine fehlende
+/// Antwort mit eigenem Satz.
+let autoFetchErrorText (failure: SaveFailure) : string =
+    saveFailureText settingsErrorToString failure
 
 /// So lange leuchtet eine Zeile (passend zu `feedbackFlash` in styles.css, wie im Tab Regeln).
 let flashDurationMs = 700
@@ -108,6 +132,12 @@ let private savedForm (section: SettingsSection) (model: Model) : Model * Cmd<Ms
 let private formFault (section: SettingsSection) (error: SettingsError) (model: Model) : Model =
     { model with Feedback = Some (FormField section, SettingsNote.Failed (notSavedText (settingsErrorToString error))) }
 
+/// Wie `formFault`; fehlt die Antwort, steht statt „Nicht gespeichert“ der Satz, dass gespeichert sein kann.
+let private saveFault (section: SettingsSection) (failure: SaveFailure) (model: Model) : Model =
+    match failure with
+    | SaveFailure.Refused error -> formFault section error model
+    | SaveFailure.AnswerMissing _ -> { model with Feedback = Some (FormField section, SettingsNote.Failed saveAnswerMissingText) }
+
 /// Ein Feld, das selbst speichert: Bestätigung oder Fehler darunter. Das Feld zeigt den gespeicherten Stand.
 let private fieldNote (field: SettingsField) (result: Result<unit, YnabError>) (model: Model) : Model =
     let note =
@@ -120,13 +150,9 @@ let private fieldNote (field: SettingsField) (result: Result<unit, YnabError>) (
 let private bankFault (error: SettingsError) (model: Model) : Model =
     { model with Feedback = Some (BankBlock, SettingsNote.Failed (settingsErrorToString error)) }
 
-/// Speichert die Karte Sync-Einstellungen. `call` ist der Remoting-Aufruf, unter .NET bleibt er ungerufen.
+/// Speichert die Karte Sync-Einstellungen. `call` ist der Port; die Antwort trägt den gesendeten Stand.
 let saveSyncDaysCmd (call: SyncSettings -> Async<SettingsResult<unit>>) (settings: SyncSettings) : Cmd<Msg> =
-    Cmd.OfAsync.either
-        call
-        settings
-        SyncSettingsSaved
-        (fun ex -> Error (SettingsError.DatabaseError ("save", ex.Message)) |> SyncSettingsSaved)
+    saveCmd (call settings) (fun result -> SyncSettingsSaved (settings, result))
 
 /// Welches Element ein abgelehntes Speichern ausgelöst hat: gespeichert wird je Mal nur eine Änderung, ein
 /// anderer Schalter als gespeichert heißt, der Schalter war es.
@@ -135,10 +161,9 @@ let private autoFetchTrigger (model: Model) (sent: SyncSettings) : AutoFetchCont
     | Success settings when settings.Sync.AutoFetchEnabled <> sent.AutoFetchEnabled -> AutoFetchSwitch
     | _ -> AutoFetchIntervalField
 
-let private startAutoFetchSave (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    let saving = { model with AutoFetchSaving = true }
-    // Hinter einem Lambda: der Remoting-Proxy wirft unter .NET im Typinitialisierer.
-    saving, saveAutoFetchCmd (fun settings -> Api.settings.saveSyncSettings settings) (autoFetchSettingsToSave saving), NoOp
+let private startAutoFetchSave (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    let saving = { model with SyncSave = Some SavingAutoFetch }
+    saving, saveAutoFetchCmd ports.SaveSyncSettings (autoFetchSettingsToSave saving), NoOp
 
 // ============================================
 // Karte ING (banking-import-n4z2a)
@@ -325,7 +350,7 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
     | _ -> model, Cmd.none
 
-let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
     | LoadSettings ->
         let cmd =
@@ -433,16 +458,17 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     | UpdateComdirectAccountIdInput value ->
         { model with ComdirectAccountIdInput = value }, Cmd.none, NoOp
 
-    | SaveComdirectCredentials ->
-        let cmd =
-            Cmd.OfAsync.either
-                Api.settings.saveComdirectCredentials
-                (comdirectCredentialsFromForm model)
-                ComdirectCredentialsSaved
-                (fun ex -> Error (SettingsError.DatabaseError ("save", ex.Message)) |> ComdirectCredentialsSaved)
-        model, cmd, NoOp
+    // Ein Doppeltipp speicherte zweimal und trennte die Bankverbindung zweimal (banking-import-bf3v9).
+    | SaveComdirectCredentials when comdirectCredentialsSaveLocked model ->
+        model, Cmd.none, NoOp
 
-    | ComdirectCredentialsSaved (Ok _) ->
+    | SaveComdirectCredentials ->
+        let sent = comdirectCredentialsFromForm model
+        { model with ComdirectCredentialsSave = Loading },
+        saveCmd (ports.SaveComdirectCredentials sent) (fun result -> ComdirectCredentialsSaved (sent, result)),
+        NoOp
+
+    | ComdirectCredentialsSaved (sent, Ok _) ->
         // Der lokale Stand merkt sich nur, dass die Zugangsdaten gesetzt sind; die Eingaben werden geleert.
         let updatedSettings =
             match model.Settings with
@@ -452,7 +478,8 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                     HasClientSecret = true
                     HasUsername = true
                     HasPassword = true
-                    AccountId = (comdirectCredentialsFromForm model).AccountId
+                    // Aus den gesendeten Zugangsdaten: das Feld kann sich seit dem Speichern geändert haben.
+                    AccountId = sent.AccountId
                 }
                 Success { settings with Comdirect = Some newComdirect }
             | other -> other
@@ -461,6 +488,7 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                 ComdirectSection
                 { model with
                     Settings = updatedSettings
+                    ComdirectCredentialsSave = NotAsked
                     ComdirectClientIdInput = ""
                     ComdirectClientSecretInput = ""
                     ComdirectUsernameInput = ""
@@ -468,8 +496,8 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
                     EditingSection = None }
         saved, cmd, NoOp
 
-    | ComdirectCredentialsSaved (Error err) ->
-        formFault ComdirectSection err model, Cmd.none, NoOp
+    | ComdirectCredentialsSaved (_, Error failure) ->
+        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.none, NoOp
 
     | UpdateSyncDaysInput value ->
         { model with SyncDaysInput = value }, Cmd.none, NoOp
@@ -479,30 +507,29 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         model, Cmd.none, NoOp
 
     | SaveSyncSettings ->
-        // Hinter einem Lambda: der Remoting-Proxy wirft unter .NET im Typinitialisierer.
-        model, saveSyncDaysCmd (fun settings -> Api.settings.saveSyncSettings settings) (syncDaysSettingsToSave model), NoOp
+        { model with SyncSave = Some SavingDays }, saveSyncDaysCmd ports.SaveSyncSettings (syncDaysSettingsToSave model), NoOp
 
-    | SyncSettingsSaved (Ok _) ->
-        // Update local state with the saved sync settings
+    | SyncSettingsSaved (sent, Ok _) ->
+        // Die Tage aus dem gesendeten Stand: die Eingabe kann sich seit dem Speichern geändert haben.
         let updatedSettings =
             match model.Settings with
             | Success settings ->
-                Success { settings with Sync = { settings.Sync with DaysToFetch = model.SyncDaysInput } }
+                Success { settings with Sync = { settings.Sync with DaysToFetch = sent.DaysToFetch } }
             | other -> other
-        let saved, cmd = savedForm SyncSection { model with Settings = updatedSettings; EditingSection = None }
+        let saved, cmd = savedForm SyncSection { model with Settings = updatedSettings; SyncSave = None; EditingSection = None }
         saved, cmd, NoOp
 
-    | SyncSettingsSaved (Error err) ->
-        formFault SyncSection err model, Cmd.none, NoOp
+    | SyncSettingsSaved (_, Error failure) ->
+        saveFault SyncSection failure { model with SyncSave = None }, Cmd.none, NoOp
 
     | SetAutoFetchEnabled _
-    | SetAutoFetchInterval _ when model.AutoFetchSaving -> model, Cmd.none, NoOp
+    | SetAutoFetchInterval _ when autoFetchSwitchLocked model -> model, Cmd.none, NoOp
 
     | SetAutoFetchEnabled enabled ->
-        startAutoFetchSave { model with AutoFetchEnabledInput = enabled }
+        startAutoFetchSave ports { model with AutoFetchEnabledInput = enabled }
 
     | SetAutoFetchInterval minutes ->
-        startAutoFetchSave { model with AutoFetchIntervalInput = minutes }
+        startAutoFetchSave ports { model with AutoFetchIntervalInput = minutes }
 
     | AutoFetchSaved (saved, Ok ()) ->
         let trigger = autoFetchTrigger model saved
@@ -518,7 +545,7 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             | other -> other
         { model with
             Settings = updatedSettings
-            AutoFetchSaving = false
+            SyncSave = None
             Feedback = Some (Field (AutoFetchField trigger), SettingsNote.Done savedText) },
         Cmd.none,
         NoOp
@@ -533,7 +560,7 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         { model with
             AutoFetchEnabledInput = enabled
             AutoFetchIntervalInput = interval
-            AutoFetchSaving = false
+            SyncSave = None
             Feedback = Some (Field (AutoFetchField (autoFetchTrigger model sent)), SettingsNote.Failed (autoFetchErrorText err)) },
         Cmd.none,
         NoOp
@@ -656,10 +683,15 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         fieldNote QuickAddAccountField (Error err) model, Cmd.none, NoOp
 
     // Comdirect connection test
+    // Ein zweiter Test während des ersten oder bei offener TAN entwertete die erste Push-TAN (banking-import-bf3v9).
+    | TestComdirectConnection when comdirectTestLocked model ->
+        model, Cmd.none, NoOp
+
     | TestComdirectConnection ->
+        let pending = ports.TestComdirectConnection ()
         let cmd =
             Cmd.OfAsync.either
-                Api.settings.testComdirectConnection
+                (fun () -> pending)
                 ()
                 ComdirectAuthStarted
                 (fun ex -> Error (SettingsError.ComdirectConnectionTestFailed ex.Message) |> ComdirectAuthStarted)
@@ -681,17 +713,22 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
+    | ConfirmComdirectTan when comdirectTanConfirmLocked model ->
+        model, Cmd.none, NoOp
+
     | ConfirmComdirectTan ->
+        let pending = ports.ConfirmComdirectTan ()
         let cmd =
             Cmd.OfAsync.either
-                Api.settings.confirmComdirectTan
+                (fun () -> pending)
                 ()
                 ComdirectTanConfirmed
-                (fun ex -> Error (SettingsError.ComdirectCredentialsInvalid ("tan", ex.Message)) |> ComdirectTanConfirmed)
-        { model with ComdirectConnectionValid = Loading }, cmd, NoOp
+                (fun ex -> ComdirectTanAnswerLost ex.Message)
+        { model with ComdirectTanConfirm = Loading }, cmd, NoOp
 
     | ComdirectTanConfirmed (Ok _) ->
         { model with
+            ComdirectTanConfirm = NotAsked
             ComdirectConnectionValid = Success ()
             ComdirectAuthPending = false
             BankDisconnect = NotAsked
@@ -702,8 +739,19 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         bankFault
             err
             { model with
+                ComdirectTanConfirm = NotAsked
                 ComdirectConnectionValid = Failure (settingsErrorToString err)
                 ComdirectAuthPending = false },
+        Cmd.ofMsg LoadBankStatus,
+        NoOp
+
+    // Früher „Comdirect-Zugangsdaten ungültig“, obwohl die TAN gelungen sein kann. Der neu gelesene Stand zeigt, ob die
+    // Verbindung steht oder die TAN noch offen ist (dann wieder mit „TAN bestätigt“).
+    | ComdirectTanAnswerLost _ ->
+        { model with
+            ComdirectTanConfirm = NotAsked
+            ComdirectAuthPending = false
+            Feedback = Some (BankBlock, SettingsNote.Failed tanAnswerLostText) },
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
@@ -806,6 +854,9 @@ let private step (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         next, cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.
-let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let updateWith (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let model = if isNextAction msg then { model with Feedback = None; IngFaults = [] } else model
-    step msg model
+    step ports msg model
+
+let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    updateWith livePorts msg model

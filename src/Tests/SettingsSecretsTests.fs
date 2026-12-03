@@ -295,7 +295,7 @@ let settingsSecretsClientTests =
                     ComdirectClientSecretInput = "neues-secret"
                     ComdirectUsernameInput = "neuer-name"
                     ComdirectPasswordInput = "neue-pin" }
-            let updated = updateSettings (ComdirectCredentialsSaved (Ok ())) model
+            let updated = updateSettings (ComdirectCredentialsSaved (comdirectCredentialsFromForm model, Ok ())) model
             Expect.equal updated.ComdirectPasswordInput "" "PIN-Eingabe geleert"
             Expect.equal updated.ComdirectClientSecretInput "" "Secret-Eingabe geleert"
             Expect.equal updated.ComdirectClientIdInput "" "Client-ID-Eingabe geleert"

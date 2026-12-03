@@ -59,6 +59,13 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
     | RunningScreen ->
         [ Card.sheetMessageBusy "fetch-running" "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert." ],
         None
+    // Gelb, kein Fehler: der Abruf läuft auf dem Server weiter (banking-import-bf3v9).
+    | StillRunningScreen ->
+        [ Html.div [
+              prop.custom ("data-testid", "fetch-still-running")
+              prop.children [ ErrorDisplay.noticeWithLead stillRunningLead stillRunningText ]
+          ] ],
+        Some (footerButtons "Schließen" (fun () -> dispatch Closed) None)
     | DoneScreen (counts, banks) ->
         [ Card.sheetResult
               "fetch-done"

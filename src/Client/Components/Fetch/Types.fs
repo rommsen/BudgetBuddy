@@ -6,10 +6,17 @@ open Types
 // „Abrufen“ (banking-import-d0fey, ADR 0093): ein Sheet über der aktuellen Seite. Ein Abruf bucht neue
 // Umsätze sofort ins Kassenbuch und nach YNAB; das Sheet zeigt Push-TAN, Abruf und Ergebnis.
 
-/// Nachlesen nach verlorener Antwort von `startSync` oder `confirmTan`. Es endet spätestens, wenn
-/// `ReadsLeft` aufgebraucht ist.
+/// Warum das Sheet nachliest.
+type RecoveryCause =
+    /// Die Antwort von `startSync` oder `confirmTan` ging verloren. Trägt den Grund.
+    | LostAnswer of reason: string
+    /// „Abrufen“ las eine laufende Sitzung (zweites Gerät, Neuladen): das Sheet folgt ihr bis zum Ende, ohne zu starten.
+    | RunningSession
+
+/// Nachlesen nach verlorener Antwort von `startSync` oder `confirmTan` oder einer laufenden Sitzung beim Öffnen. Es
+/// endet spätestens, wenn `ReadsLeft` aufgebraucht ist.
 type StartRecovery = {
-    Reason: string
+    Cause: RecoveryCause
     ReadsLeft: int
     /// Ein Lesen ist schon geplant. Eine zweite Lesantwort startet dann keine zweite Kette.
     ReadPlanned: bool
@@ -30,8 +37,12 @@ type FetchPhase =
     | FetchStarting of before: SyncSessionId option
     /// „Ich habe bestätigt“: `confirmTan` ist unterwegs.
     | FetchConfirmingTan
-    /// Die Antwort von `startSync` oder `confirmTan` ging verloren, das Sheet liest nach.
+    /// Die Antwort von `startSync` oder `confirmTan` ging verloren, oder eine laufende Sitzung lag beim Öffnen vor: das
+    /// Sheet liest nach.
     | FetchRecovering of StartRecovery
+    /// Das Nachlesen einer laufenden Sitzung endete nach der Frist, ohne dass sie endete. Das Sheet sagt gelb, dass der
+    /// Abruf noch läuft; ein neues „Abrufen“ liest wieder.
+    | FetchStillRunning
 
 type Model = {
     IsOpen: bool
@@ -183,9 +194,17 @@ let fetchSubtitle (settings: AppSettingsView option) : string option =
         | false, true -> Some "Comdirect"
         | false, false -> None
 
+/// Der gelbe Satz, wenn eine laufende Sitzung nach der Frist des Nachlesens noch läuft: kein Fehler (§2 Gelb).
+let stillRunningLead = "Der Abruf läuft noch."
+
+let stillRunningText =
+    "Er dauert länger als 2 Minuten. Schließ das Sheet und öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."
+
 type SheetScreen =
     | TanScreen
     | RunningScreen
+    /// Eine laufende Sitzung lief nach der Frist des Nachlesens noch (`stillRunningLead`, gelb).
+    | StillRunningScreen
     /// Die Summe und je Bank ihr Ergebnis (`bankLines`).
     | DoneScreen of FetchCounts * banks: BankFetch list
     | ErrorScreen of string
@@ -194,6 +213,7 @@ let sheetScreen (model: Model) : SheetScreen =
     match model.Session with
     | Failure message -> ErrorScreen message
     | NotAsked | Loading -> RunningScreen
+    | _ when model.Phase = FetchStillRunning -> StillRunningScreen
     | _ when model.Phase <> FetchIdle -> RunningScreen
     | Success None -> RunningScreen
     | Success (Some session) ->

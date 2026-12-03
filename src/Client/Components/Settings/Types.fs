@@ -29,6 +29,21 @@ type AutoFetchControl =
     | AutoFetchSwitch
     | AutoFetchIntervalField
 
+/// Welches Speichern der Karte Sync-Einstellungen läuft. Beide schreiben alle drei Werte (`saveSyncSettings`), deshalb
+/// läuft höchstens eines zur Zeit: das spätere überschriebe das frühere mit dem alten Stand (banking-import-bf3v9).
+type SyncSaveCall =
+    /// „Automatisch abrufen“: Schalter oder Intervall.
+    | SavingAutoFetch
+    /// „Einstellungen speichern“: die Tage.
+    | SavingDays
+
+/// Warum ein Speichern nicht gelang: der Server lehnte ab, oder seine Antwort fehlt (Transportfehler). Fehlt die
+/// Antwort, kann gespeichert sein; der Satz sagt das (banking-import-bf3v9).
+[<RequireQualifiedAccess>]
+type SaveFailure =
+    | Refused of SettingsError
+    | AnswerMissing of reason: string
+
 /// Ein Feld, das beim Ändern selbst speichert. „✓ Gespeichert“ und Fehler stehen darunter (banking-import-vwhfm).
 type SettingsField =
     | DefaultBudgetField
@@ -119,7 +134,8 @@ type Model = {
     // zurück und steht am Element, das gespeichert hat.
     AutoFetchEnabledInput: bool
     AutoFetchIntervalInput: int
-    AutoFetchSaving: bool
+    /// Das laufende Speichern der Karte Sync-Einstellungen, „Automatisch abrufen“ oder die Tage.
+    SyncSave: SyncSaveCall option
 
     /// Die eine Rückmeldung der Seite, bis zur nächsten Aktion (`isNextAction`) oder bis man die Seite verlässt.
     Feedback: (FeedbackPlace * SettingsNote) option
@@ -138,6 +154,10 @@ type Model = {
     // Comdirect connection test state
     ComdirectConnectionValid: RemoteData<unit>
     ComdirectAuthPending: bool
+    /// „TAN bestätigt“: `confirmComdirectTan` läuft (`Loading`).
+    ComdirectTanConfirm: RemoteData<unit>
+    /// „Zugangsdaten speichern“ der Karte Comdirect: `saveComdirectCredentials` läuft (`Loading`).
+    ComdirectCredentialsSave: RemoteData<unit>
 
     // Bankverbindung (ADR 0071): "Bank trennen" fragt einmal nach. Scheitert das Löschen, bleibt die
     // Verbindung bestehen und `BankStatus` zeigt das. Die Meldung erklärt nur, warum das Trennen nicht
@@ -183,13 +203,15 @@ type Msg =
     | UpdateComdirectPasswordInput of string
     | UpdateComdirectAccountIdInput of string
     | SaveComdirectCredentials
-    | ComdirectCredentialsSaved of Result<unit, SettingsError>
+    /// Die Antwort mit den gesendeten Zugangsdaten: die Konto-Id kommt aus ihnen, nicht aus dem Feld beim Eintreffen.
+    | ComdirectCredentialsSaved of ComdirectSettings * Result<unit, SaveFailure>
     | UpdateSyncDaysInput of int
     | SaveSyncSettings
-    | SyncSettingsSaved of Result<unit, SettingsError>
+    /// Die Antwort mit dem gesendeten Stand: die Tage kommen aus ihm, nicht aus der Eingabe beim Eintreffen.
+    | SyncSettingsSaved of SyncSettings * Result<unit, SaveFailure>
     | SetAutoFetchEnabled of bool
     | SetAutoFetchInterval of int
-    | AutoFetchSaved of SyncSettings * Result<unit, SettingsError>
+    | AutoFetchSaved of SyncSettings * Result<unit, SaveFailure>
     | LoadLenaFlagSettings
     | LenaFlagSettingsLoaded of Result<LenaFlagSettings, string>
     | UpdateLenaFlagColorInput of string
@@ -206,6 +228,8 @@ type Msg =
     | ComdirectAuthStarted of Result<ComdirectConnectionTest, SettingsError>
     | ConfirmComdirectTan
     | ComdirectTanConfirmed of Result<unit, SettingsError>
+    /// Die Antwort von `confirmComdirectTan` ging verloren. Die TAN kann gelungen sein.
+    | ComdirectTanAnswerLost of reason: string
     // Bankverbindung
     | LoadBankStatus
     | BankStatusLoaded of version: int * Result<BankConnectionStatus, string>
@@ -299,6 +323,7 @@ let isNextAction (msg: Msg) : bool =
     | QuickAddAccountSet _
     | ComdirectAuthStarted _
     | ComdirectTanConfirmed _
+    | ComdirectTanAnswerLost _
     | LoadBankStatus
     | BankStatusLoaded _
     | AbortBankDisconnect
@@ -353,18 +378,39 @@ let autoFetchIntervalOptions (current: int) : (int * string) list =
     if steps |> List.exists (fun (minutes, _) -> minutes = current) then steps
     else (current, $"{current} Minuten") :: steps |> List.sortBy fst
 
+/// Der Satz, wenn die Antwort auf ein Speichern fehlt: es kann gespeichert sein (wie beim Trennen der Bank).
+let saveAnswerMissingText = "Antwort auf das Speichern fehlt. Stand prüfen oder wiederholen."
+
+/// Der Satz zu einem gescheiterten Speichern ohne Vorsatz.
+let saveFailureText (errorText: SettingsError -> string) (failure: SaveFailure) : string =
+    match failure with
+    | SaveFailure.Refused error -> errorText error
+    | SaveFailure.AnswerMissing _ -> saveAnswerMissingText
+
+/// Der Satz, wenn die Antwort auf „TAN bestätigt“ fehlt: die TAN kann gelungen sein, der Stand wird neu gelesen.
+let tanAnswerLostText =
+    "Die Verbindung zum Server brach ab. Die TAN kann trotzdem bestätigt sein, BB liest den Stand der Bankverbindung neu."
+
+/// Der Schalter „Automatisch abrufen“ ist gesperrt, solange die Karte Sync-Einstellungen speichert.
+let autoFetchSwitchLocked (model: Model) : bool =
+    model.SyncSave.IsSome
+
 /// Das Auswahlfeld ist gesperrt, solange der Schalter aus ist (sein Wert bleibt) oder gespeichert wird.
 let autoFetchIntervalLocked (model: Model) : bool =
-    not model.AutoFetchEnabledInput || model.AutoFetchSaving
+    not model.AutoFetchEnabledInput || model.SyncSave.IsSome
 
 /// Die Ablehnung, die an diesem Element steht.
 let autoFetchErrorAt (control: AutoFetchControl) (model: Model) : string option =
     faultAt (Field (AutoFetchField control)) model
 
-/// „Speichern“ der Karte Sync-Einstellungen ist gesperrt, solange „Automatisch abrufen“ speichert: beide
-/// schreiben alle drei Werte, das spätere Speichern überschriebe das frühere.
+/// „Einstellungen speichern“ der Karte Sync-Einstellungen ist gesperrt, solange „Automatisch abrufen“ oder die Tage
+/// speichern: beide schreiben alle drei Werte, das spätere Speichern überschriebe das frühere.
 let syncSaveLocked (model: Model) : bool =
-    model.AutoFetchSaving
+    model.SyncSave.IsSome
+
+/// Der Spinner in „Einstellungen speichern“: die Tage werden gespeichert.
+let syncDaysSaving (model: Model) : bool =
+    model.SyncSave = Some SavingDays
 
 /// Was „Automatisch abrufen“ speichert: Schalter und Intervall aus der Eingabe, die Tage wie gespeichert.
 /// `saveSyncSettings` speichert alle drei, die Karte Sync-Einstellungen bleibt so unberührt.
@@ -440,6 +486,23 @@ let isTanPending (model: Model) : bool =
 /// Während des Trennens sind Bearbeiten und Verbindung testen gesperrt.
 let comdirectActionsLocked (model: Model) : bool =
     RemoteData.isLoading model.BankDisconnect
+
+/// Ein Anmeldeaufruf der Karte Comdirect läuft: Verbindungstest oder TAN-Bestätigung. Höchstens einer zur Zeit, ein
+/// zweiter entwertete die erste Push-TAN (ADR 0071).
+let comdirectAuthCallRunning (model: Model) : bool =
+    RemoteData.isLoading model.ComdirectConnectionValid || RemoteData.isLoading model.ComdirectTanConfirm
+
+/// „Verbindung testen“ ist gesperrt, solange ein Anmeldeaufruf läuft oder eine TAN offen ist (banking-import-bf3v9).
+let comdirectTestLocked (model: Model) : bool =
+    comdirectAuthCallRunning model || model.ComdirectAuthPending
+
+/// „TAN bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft.
+let comdirectTanConfirmLocked (model: Model) : bool =
+    comdirectAuthCallRunning model
+
+/// „Zugangsdaten speichern“ der Karte Comdirect ist gesperrt, solange es speichert.
+let comdirectCredentialsSaveLocked (model: Model) : bool =
+    RemoteData.isLoading model.ComdirectCredentialsSave
 
 /// Der Abschnitt "Verbindung testen" im Formular. Bei offener TAN steht der Wartezustand schon über
 /// dem Formular, ein zweiter TAN-Block entfiele sonst nicht.

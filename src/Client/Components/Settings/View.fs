@@ -378,7 +378,7 @@ let tanConfirmVariant (editing: SettingsSection option) : Button.ButtonVariant =
     | None -> Button.Primary
     | Some _ -> Button.Secondary
 
-let private tanWaitingBlock (editing: SettingsSection option) (dispatch: Msg -> unit) =
+let private tanWaitingBlock (model: Model) (editing: SettingsSection option) (dispatch: Msg -> unit) =
     Html.div [
         prop.className "space-y-3"
         prop.children [
@@ -387,6 +387,9 @@ let private tanWaitingBlock (editing: SettingsSection option) (dispatch: Msg -> 
                 Button.defaultProps with
                     Text = "TAN bestätigt"
                     Variant = tanConfirmVariant editing
+                    // Gesperrt, solange ein Anmeldeaufruf läuft; der Spinner zeigt die laufende Bestätigung.
+                    IsLoading = RemoteData.isLoading model.ComdirectTanConfirm
+                    IsDisabled = comdirectTanConfirmLocked model
                     OnClick = fun () -> dispatch ConfirmComdirectTan
             }
         ]
@@ -427,7 +430,7 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
             | None -> ()
 
             if isTanPending model then
-                tanWaitingBlock model.EditingSection dispatch
+                tanWaitingBlock model model.EditingSection dispatch
         ]
     ]
 
@@ -444,7 +447,7 @@ let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
                 "Automatisch abrufen"
                 "BB ruft ING und Comdirect im Hintergrund ab und bucht neue Umsätze als zu prüfen. Eine Push-TAN fragt es nie an."
                 model.AutoFetchEnabledInput
-                model.AutoFetchSaving
+                (autoFetchSwitchLocked model)
                 (SetAutoFetchEnabled >> dispatch)
             noteBelow (feedbackAt (Field (AutoFetchField AutoFetchSwitch)) model)
             Input.groupWithError "Alle" (autoFetchErrorAt AutoFetchIntervalField model) (
@@ -479,6 +482,18 @@ let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> uni
             OnClick = onClick
             Variant = Button.Secondary
             IsDisabled = isLocked
+    }
+
+/// „Verbindung testen“ der Karte Comdirect: gesperrt beim Trennen, während eines Anmeldeaufrufs und bei offener TAN
+/// (`comdirectTestLocked`), mit Spinner, solange der Test läuft.
+let private comdirectTestButton (model: Model) (dispatch: Msg -> unit) =
+    Button.view {
+        Button.defaultProps with
+            Text = "Verbindung testen"
+            OnClick = fun () -> dispatch TestComdirectConnection
+            Variant = Button.Secondary
+            IsLoading = RemoteData.isLoading model.ComdirectConnectionValid
+            IsDisabled = comdirectActionsLocked model || comdirectTestLocked model
     }
 
 let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
@@ -518,7 +533,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 prop.className "flex flex-wrap gap-2 pt-4 mt-2 border-t border-border-subtle"
                                 prop.children [
                                     lockableButton isDisconnecting "Bearbeiten" (fun () -> dispatch (StartEditing ComdirectSection))
-                                    lockableButton isDisconnecting "Verbindung testen" (fun () -> dispatch TestComdirectConnection)
+                                    comdirectTestButton model dispatch
                                     if canDisconnectBank model then
                                         if isDisconnecting then
                                             Loading.inlineWithText "Bank wird getrennt…"
@@ -578,7 +593,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     Form.submitButton
                         "Zugangsdaten speichern"
                         (fun () -> dispatch SaveComdirectCredentials)
-                        false
+                        (comdirectCredentialsSaveLocked model)
                         (comdirectRequiredFields model)
 
                     // Info tip
@@ -620,7 +635,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 // Der Grund steht im Block Bankverbindung über dem Formular.
                                 | Failure _
                                 | NotAsked ->
-                                    Button.secondary "Verbindung testen" (fun () -> dispatch TestComdirectConnection)
+                                    comdirectTestButton model dispatch
                         ]
                     ]
 
@@ -1064,12 +1079,13 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     ]
 
                     // Save button
-                    // Gesperrt, solange „Automatisch abrufen“ speichert (syncSaveLocked).
+                    // Gesperrt, solange „Automatisch abrufen“ oder die Tage speichern (syncSaveLocked).
                     Button.view {
                         Button.defaultProps with
                             Text = "Einstellungen speichern"
                             Variant = Button.Primary
                             Icon = Some (Icons.check Icons.SM Icons.Primary)
+                            IsLoading = syncDaysSaving model
                             IsDisabled = syncSaveLocked model
                             OnClick = fun () -> dispatch SaveSyncSettings
                     }
