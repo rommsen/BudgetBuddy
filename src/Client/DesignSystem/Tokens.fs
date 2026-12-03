@@ -388,6 +388,10 @@ module Presets =
     /// Section header styling
     let sectionHeader = "text-lg md:text-2xl font-semibold font-display mb-3 md:mb-4"
 
+    /// Titel eines Abschnitts in einer Karte, 16 px in `text-primary` (Skizze ING `.lab`): „Konten für den Import“ der
+    /// Karte ING und der Name eines Kontos darin (banking-import-kqj13).
+    let blockTitle = $"{FontSizes.emphasis} text-text-primary"
+
     /// Monospace number display
     let monoNumber = "font-mono font-semibold tabular-nums"
 

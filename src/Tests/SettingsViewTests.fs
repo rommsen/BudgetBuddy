@@ -28,7 +28,7 @@ let settingsViewTests =
 
         // ADR 0087 Punkt 24: eine Hauptaktion je Ansicht. Die TAN-Box steht über Lesen und Bearbeiten;
         // ist ein Formular offen, trägt dessen Speichern den Akzent.
-        test "TAN bestätigt ist die Hauptaktion nur ohne offenes Formular" {
+        test "Ich habe bestätigt ist die Hauptaktion nur ohne offenes Formular" {
             let variant = Components.Settings.View.tanConfirmVariant
             Expect.equal (variant None) Client.DesignSystem.Button.Primary "kein Formular offen"
             for section in [ Components.Settings.Types.ComdirectSection; Components.Settings.Types.SyncSection ] do

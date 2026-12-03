@@ -154,7 +154,7 @@ type Model = {
     // Comdirect connection test state
     ComdirectConnectionValid: RemoteData<unit>
     ComdirectAuthPending: bool
-    /// „TAN bestätigt“: `confirmComdirectTan` läuft (`Loading`).
+    /// „Ich habe bestätigt“: `confirmComdirectTan` läuft (`Loading`).
     ComdirectTanConfirm: RemoteData<unit>
     /// „Zugangsdaten speichern“ der Karte Comdirect: `saveComdirectCredentials` läuft (`Loading`).
     ComdirectCredentialsSave: RemoteData<unit>
@@ -382,6 +382,19 @@ let autoFetchIntervalOptions (current: int) : (int * string) list =
     if steps |> List.exists (fun (minutes, _) -> minutes = current) then steps
     else (current, $"{current} Minuten") :: steps |> List.sortBy fst
 
+/// Die Stufen im Auswahlfeld „Transaktionszeitraum“ der Karte Sync-Einstellungen (Roman, 2026-12-03, banking-import-kqj13):
+/// 7, 14, 30, 60 und 90 Tage. Der Server nimmt jeden Wert von 1 bis 90; ein gespeicherter Wert außerhalb der Stufen
+/// (etwa 45) steht zusätzlich in der Liste, bis eine Stufe gewählt wird.
+let syncDaysOptions (current: int) : (int * string) list =
+    let label days = if days = 1 then "1 Tag" else $"{days} Tage"
+    let steps = [ 7; 14; 30; 60; 90 ] |> List.map (fun days -> days, label days)
+    if steps |> List.exists (fun (days, _) -> days = current) then steps
+    else (current, label current) :: steps |> List.sortBy fst
+
+/// Der Kopf einer Karte ohne Einrichtung, gelb (braucht dich, kein Fehler, Styleguide §2): Comdirect, ING, YNAB und
+/// Lena fragen sagen dasselbe Wort (banking-import-kqj13).
+let notSetUpText = "Nicht eingerichtet"
+
 /// Der Satz an einem offenen Formular, wenn die Antwort auf sein Speichern fehlt: es kann gespeichert sein. BB liest
 /// den Stand nicht neu, das verwürfe die Eingaben; ein zweites Speichern schreibt dieselben Werte.
 let saveAnswerMissingText =
@@ -391,9 +404,9 @@ let saveAnswerMissingText =
 /// Einstellungen neu, Schalter und Feld zeigen danach den Stand des Servers.
 let autoFetchAnswerMissingText = "Antwort auf das Speichern fehlt. BB liest den gespeicherten Stand neu."
 
-/// Der Satz, wenn die Antwort auf „TAN bestätigt“ fehlt: die TAN kann gelungen sein, der Stand wird neu gelesen.
+/// Der Satz, wenn die Antwort auf „Ich habe bestätigt“ fehlt: die TAN kann gelungen sein, der Stand wird neu gelesen.
 let tanAnswerLostText =
-    "Antwort auf „TAN bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
+    "Antwort auf „Ich habe bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
 
 /// Der Schalter „Automatisch abrufen“ ist gesperrt, solange die Karte Sync-Einstellungen speichert.
 let autoFetchSwitchLocked (model: Model) : bool =
@@ -505,7 +518,7 @@ let comdirectTestLocked (model: Model) : bool =
     || model.ComdirectAuthPending
     || RemoteData.isLoading model.ComdirectCredentialsSave
 
-/// „TAN bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft oder die Bank getrennt wird: eine gelungene
+/// „Ich habe bestätigt“ ist gesperrt, solange ein Anmeldeaufruf läuft oder die Bank getrennt wird: eine gelungene
 /// Bestätigung gäbe während des Trennens die Sperre des Tests frei.
 let comdirectTanConfirmLocked (model: Model) : bool =
     comdirectActionsLocked model || comdirectAuthCallRunning model
@@ -563,7 +576,7 @@ let ingSettingsView (model: Model) : IngSettingsView option =
 type IngStatus =
     /// Kennung und PIN gesetzt, keine Sperre: „Eingerichtet“ (grün).
     | IngReady
-    /// Kennung oder PIN fehlt: „Nicht eingerichtet“ (rot).
+    /// Kennung oder PIN fehlt: „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte Comdirect).
     | IngNotSetUp
     /// Eine Anmeldeablehnung sperrt den Aufruf: „Gesperrt“ (gelb, braucht dich).
     | IngBlocked
@@ -577,7 +590,7 @@ let ingStatus (view: IngSettingsView) : IngStatus =
 let ingStatusText (status: IngStatus) : string =
     match status with
     | IngReady -> "Eingerichtet"
-    | IngNotSetUp -> "Nicht eingerichtet"
+    | IngNotSetUp -> notSetUpText
     | IngBlocked -> "Gesperrt"
 
 /// Der unlesbare Sperr-Wert des Servers (`unreadableLoginBlock`: Passwort falsch ohne Codes, kleinster Zeitpunkt). Er

@@ -12,8 +12,9 @@ open Fable.Core.JsInterop
 // ============================================
 
 /// Kopf einer Karte. Nach dem Speichern steht „✓ Gespeichert“ an der Stelle der Statusanzeige, bis zur nächsten
-/// Aktion (Regel R3, Skizze `.mk-saved`).
-let private sectionHeaderLabeled (configuredLabel: string) (title: string) (isConfigured: bool) (saved: string option) =
+/// Aktion (Regel R3, Skizze `.mk-saved`). `status`: das Wort für „eingerichtet“ (grün) und ob die Karte es ist; sonst
+/// steht gelb „Nicht eingerichtet“, Wort und Punkt in derselben Farbe (Styleguide §2). `None`: nur der Titel.
+let private cardHead (title: string) (status: (string * bool) option) (saved: string option) =
     Html.div [
         prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
         prop.children [
@@ -21,20 +22,24 @@ let private sectionHeaderLabeled (configuredLabel: string) (title: string) (isCo
                 prop.className "text-sm font-semibold font-display"
                 prop.text title
             ]
-            match saved with
-            | Some text -> Feedback.saved text
-            | None ->
+            match saved, status with
+            | Some text, _ -> Feedback.saved text
+            | None, Some (configuredLabel, isConfigured) ->
                 Html.span [
-                    prop.className (sprintf "status-label %s" (if isConfigured then "text-success" else "text-attention"))
+                    prop.className (if isConfigured then "status-label text-success" else "status-label text-attention")
                     prop.children [
                         Html.span [
-                            prop.className (if isConfigured then "status-dot connected" else "status-dot disconnected")
+                            prop.className (if isConfigured then "status-dot connected" else "status-dot attention")
                         ]
-                        Html.text (if isConfigured then configuredLabel else "Nicht konfiguriert")
+                        Html.text (if isConfigured then configuredLabel else notSetUpText)
                     ]
                 ]
+            | None, None -> ()
         ]
     ]
+
+let private sectionHeaderLabeled (configuredLabel: string) (title: string) (isConfigured: bool) (saved: string option) =
+    cardHead title (Some (configuredLabel, isConfigured)) saved
 
 let private sectionHeader = sectionHeaderLabeled "Verbunden"
 
@@ -371,7 +376,7 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
 // Comdirect Settings Card
 // ============================================
 
-/// "TAN bestätigt" ist die Hauptaktion, solange kein Formular offen ist. Ist eines offen, trägt
+/// „Ich habe bestätigt“ ist die Hauptaktion, solange kein Formular offen ist. Ist eines offen, trägt
 /// dessen Speichern den Akzent, und dieser Knopf wird sekundär (ADR 0087 Punkt 24).
 let tanConfirmVariant (editing: SettingsSection option) : Button.ButtonVariant =
     match editing with
@@ -382,10 +387,11 @@ let private tanWaitingBlock (model: Model) (editing: SettingsSection option) (di
     Html.div [
         prop.className "space-y-3"
         prop.children [
-            ErrorDisplay.notice "Warte auf die TAN-Bestätigung: bitte bestätige die Push-TAN in deiner Comdirect App."
+            // Derselbe Text und derselbe Knopf wie im Sheet „Abrufen“ (Styleguide §8).
+            ErrorDisplay.noticeWithLead Components.BankConnectionBadge.tanLead Components.BankConnectionBadge.tanText
             Button.view {
                 Button.defaultProps with
-                    Text = "TAN bestätigt"
+                    Text = Components.BankConnectionBadge.tanConfirmText
                     Variant = tanConfirmVariant editing
                     // Läuft die eigene Bestätigung, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt
                     // (`disabled`) nur, solange ein anderer Anmeldeaufruf läuft.
@@ -415,7 +421,7 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
                         prop.className "flex items-center gap-2"
                         prop.children [
                             Components.BankConnectionBadge.unreadable ()
-                            Button.ghost "Wiederholen" (fun () -> dispatch LoadBankStatus)
+                            Button.ghost "Erneut versuchen" (fun () -> dispatch LoadBankStatus)
                         ]
                     ])
             | NotAsked
@@ -498,6 +504,36 @@ let private comdirectTestButton (model: Model) (dispatch: Msg -> unit) =
             IsDisabled = comdirectTestLocked model && not testing
     }
 
+/// Zwei Knöpfe nebeneinander am Ende eines Formulars in einer Karte (Comdirect, ING, Sync-Einstellungen): links
+/// „Abbrechen“ ohne Füllung (`Outline`, §5), rechts die Hauptaktion. Am PC gleich breit wie in der Skizze ING; am Handy
+/// wächst jeder von seinem Text aus (`flex-auto`), damit „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in
+/// der halben Breite passt es nicht).
+let private formButtonPair (saveText: string) (busy: bool) (disabled: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
+    Html.div [
+        prop.className "flex gap-3"
+        prop.custom ("data-form-pair", "true")
+        prop.children [
+            Button.view {
+                Button.defaultProps with
+                    Text = "Abbrechen"
+                    Variant = Button.Outline
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
+                    OnClick = fun () -> dispatch CancelEditing
+            }
+            Button.view {
+                Button.defaultProps with
+                    Text = saveText
+                    Variant = Button.Primary
+                    Size = Button.Pair
+                    ClassName = Some "flex-auto md:flex-1"
+                    IsBusy = busy
+                    IsDisabled = disabled
+                    OnClick = onSave
+            }
+        ]
+    ]
+
 let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let isConfigured =
         match model.Settings with
@@ -539,14 +575,31 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                     if canDisconnectBank model then
                                         if isDisconnecting then
                                             Loading.inlineWithText "Bank wird getrennt…"
-                                        elif model.ConfirmingBankDisconnect then
-                                            // "Abbrechen" steht dort, wo eben "Bank trennen" stand: ein Doppeltipp trifft ihn.
-                                            Button.ghost "Abbrechen" (fun () -> dispatch AbortBankDisconnect)
-                                            Button.danger "Wirklich trennen" (fun () -> dispatch ConfirmBankDisconnect)
-                                        else
-                                            Button.danger "Bank trennen" (fun () -> dispatch RequestBankDisconnect)
+                                        elif not model.ConfirmingBankDisconnect then
+                                            Html.div [
+                                                prop.custom ("data-bank-disconnect", "true")
+                                                prop.children [
+                                                    Button.danger "Bank trennen" (fun () -> dispatch RequestBankDisconnect)
+                                                ]
+                                            ]
                                 ]
                             ]
+                            // Die Rückfrage als DS-Block (`BottomSheet.confirmDanger`, §5): „Abbrechen“ links hat beim
+                            // Öffnen den Fokus, ein Doppeltipp auf „Bank trennen“ trifft nichts. Danach geht der Fokus
+                            // auf „Bank trennen“ zurück.
+                            if canDisconnectBank model && not isDisconnecting && model.ConfirmingBankDisconnect then
+                                Html.div [
+                                    prop.className "pt-3"
+                                    prop.children [
+                                        BottomSheet.confirmDanger
+                                            { Title = "Bank trennen?"
+                                              Message = "BB löscht die gespeicherte Bankverbindung. Der nächste Abruf fragt wieder eine Push-TAN an."
+                                              ConfirmText = "Trennen"
+                                              OnConfirm = fun () -> dispatch ConfirmBankDisconnect
+                                              OnCancel = fun () -> dispatch AbortBankDisconnect
+                                              ReturnFocus = Some "[data-bank-disconnect] button" }
+                                    ]
+                                ]
                         | None -> ()
                     | _ -> ()
                 ]
@@ -591,41 +644,12 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     | Some reason -> ErrorDisplay.inline' reason
                     | None -> ()
 
-                    // Save button with validation feedback
-                    // Läuft das eigene Speichern, dreht der Spinner und der Fokus bleibt; gesperrt, solange ein
-                    // Anmeldeaufruf läuft oder eine TAN offen ist (`comdirectCredentialsSaveLocked`).
-                    let saving = RemoteData.isLoading model.ComdirectCredentialsSave
-                    Form.submitButtonBusy
-                        "Zugangsdaten speichern"
-                        (fun () -> dispatch SaveComdirectCredentials)
-                        saving
-                        (comdirectCredentialsSaveLocked model && not saving)
-                        (comdirectRequiredFields model)
-
-                    // Info tip
-                    Html.div [
-                        // Hinweis: Blau (ADR 0087 Punkt 4)
-                        prop.className "flex items-start gap-3 p-3 rounded-lg bg-info/5 border border-info/20"
-                        prop.children [
-                            Icons.info Icons.MD Icons.Info
-                            Html.p [
-                                prop.className "text-xs md:text-sm text-text-muted"
-                                prop.children [
-                                    Html.text "Du benötigst Zugang zur Comdirect API. Besuche "
-                                    Html.a [
-                                        prop.href "https://www.comdirect.de/cms/kontakt-zugaenge-api.html"
-                                        prop.target "_blank"
-                                        prop.className "text-accent hover:underline inline-flex items-center gap-1"
-                                        prop.children [
-                                            Html.span [ prop.text "Comdirect API" ]
-                                            Icons.externalLink Icons.XS Icons.Accent
-                                        ]
-                                    ]
-                                    Html.text " um Zugang zu beantragen."
-                                ]
-                            ]
-                        ]
-                    ]
+                    // Hinweis in Blau (ADR 0087 Punkt 4) als DS-Baustein, der Link am Handy 48 px hoch.
+                    ErrorDisplay.hintWithLink
+                        "Du benötigst Zugang zur Comdirect API. Besuche "
+                        "Comdirect API"
+                        "https://www.comdirect.de/cms/kontakt-zugaenge-api.html"
+                        " um Zugang zu beantragen."
 
                     // Connection test section
                     Html.div [
@@ -645,14 +669,34 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                         ]
                     ]
 
-                    // Cancel button if editing (not for initial setup)
+                    // Speichern am Ende des Formulars. Läuft das eigene Speichern, dreht der Spinner und der Fokus
+                    // bleibt; gesperrt, solange ein Anmeldeaufruf läuft oder eine TAN offen ist
+                    // (`comdirectCredentialsSaveLocked`). Beim Bearbeiten steht „Abbrechen“ daneben wie in der Karte
+                    // ING; bei der ersten Einrichtung gibt es nichts abzubrechen.
+                    let saving = RemoteData.isLoading model.ComdirectCredentialsSave
+                    let locked = comdirectCredentialsSaveLocked model && not saving
                     if isEditing then
+                        let missing = Form.getMissingFields (comdirectRequiredFields model)
+                        let state = Form.submitState (Form.BusyCall (saving, locked)) missing
                         Html.div [
-                            prop.className "pt-2"
+                            prop.className "space-y-2"
                             prop.children [
-                                Button.ghost "Abbrechen" (fun () -> dispatch CancelEditing)
+                                formButtonPair
+                                    "Zugangsdaten speichern"
+                                    state.IsBusy
+                                    state.IsDisabled
+                                    (fun () -> dispatch SaveComdirectCredentials)
+                                    dispatch
+                                if state.ShowsMissing then Form.missingFieldsHint missing
                             ]
                         ]
+                    else
+                        Form.submitButtonBusy
+                            "Zugangsdaten speichern"
+                            (fun () -> dispatch SaveComdirectCredentials)
+                            saving
+                            locked
+                            (comdirectRequiredFields model)
                 ]
             ]
     ]
@@ -667,7 +711,8 @@ let ingCardAnchor = "ing-verbindung"
 /// Id des Kopfs der Karte ING, den das Ziel von „Zu tun“ fokussiert.
 let private ingCardHeadId = "ing-verbindung-kopf"
 
-/// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nicht eingerichtet“ (rot) oder „Gesperrt“ (gelb).
+/// Kopf der Karte ING: Titel und Status „Eingerichtet“ (grün), „Nicht eingerichtet“ (gelb, braucht dich, wie die Karte
+/// Comdirect; Abweichung von der Skizze ING, die Rot zeigt, Roman 2026-12-03) oder „Gesperrt“ (gelb).
 /// Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
     Html.div [
@@ -677,7 +722,8 @@ let private ingCardHeader (status: IngStatus option) =
             Html.h2 [
                 prop.id ingCardHeadId
                 prop.tabIndex -1
-                prop.className "text-sm font-semibold font-display focus:outline-none"
+                // Kein Rahmen nach einem Klick, ein Fokusring bei Tastatur (Styleguide §2).
+                prop.className "text-sm font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
                 prop.text "ING Verbindung"
             ]
             match status with
@@ -685,7 +731,7 @@ let private ingCardHeader (status: IngStatus option) =
                 let textClass, dotClass =
                     match s with
                     | IngReady -> "text-success", "status-dot connected"
-                    | IngNotSetUp -> "text-error", "status-dot disconnected"
+                    | IngNotSetUp -> "text-attention", "status-dot attention"
                     | IngBlocked -> "text-attention", "status-dot attention"
                 Html.span [
                     prop.custom ("data-testid", "settings-ing-status")
@@ -733,33 +779,10 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
         ]
     ]
 
-/// Zwei Knöpfe nebeneinander (Bearbeiten, Konten wählen): links „Abbrechen“ ohne Füllung (`Outline`, §5), rechts die
-/// Hauptaktion. Am PC gleich breit wie in der Skizze; am Handy wächst jeder von seinem Text aus (`flex-auto`), damit
-/// „Zugangsdaten speichern“ bei 412 px auf einer Zeile steht (in der halben Breite passt es nicht).
+/// Die Knöpfe der Karte ING beim Bearbeiten und beim Wählen der Konten: gesperrt, solange ein anderer Aufruf der Karte
+/// läuft.
 let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
-    Html.div [
-        prop.className "flex gap-3"
-        prop.children [
-            Button.view {
-                Button.defaultProps with
-                    Text = "Abbrechen"
-                    Variant = Button.Outline
-                    Size = Button.Pair
-                    ClassName = Some "flex-auto md:flex-1"
-                    OnClick = fun () -> dispatch CancelEditing
-            }
-            Button.view {
-                Button.defaultProps with
-                    Text = saveText
-                    Variant = Button.Primary
-                    Size = Button.Pair
-                    ClassName = Some "flex-auto md:flex-1"
-                    IsBusy = saving
-                    IsDisabled = model.IngCall.IsSome && not saving
-                    OnClick = onSave
-            }
-        ]
-    ]
+    formButtonPair saveText saving (model.IngCall.IsSome && not saving) onSave dispatch
 
 /// Bearbeiten: Benutzername und Passwort. Leer lassen behält den gespeicherten Wert; Fehler des Servers rot am Feld.
 let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch: Msg -> unit) =
@@ -817,13 +840,13 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
         prop.custom ("data-testid", "settings-ing-draft")
         prop.children [
             Html.label [
-                prop.className "flex items-center gap-3 min-h-[48px] cursor-pointer"
+                prop.className $"flex items-center gap-3 {Tokens.TouchTargets.minHeight} cursor-pointer"
                 prop.children [
                     Input.checkboxNative draft.Chosen (fun _ -> dispatch (ToggleIngAccount draft.Iban))
                     Html.span [
                         prop.className "flex flex-col"
                         prop.children [
-                            Html.span [ prop.className "text-base text-text-primary"; prop.text label ]
+                            Html.span [ prop.className Tokens.Presets.blockTitle; prop.text label ]
                             Html.span [ prop.className $"{Tokens.FontSizes.compact} text-text-secondary"; prop.text "importieren" ]
                         ]
                     ]
@@ -878,7 +901,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
         prop.custom ("data-testid", "settings-ing-pick")
         prop.children [
             Feedback.savedLine (Some (ingVerifiedText drafts.Length))
-            Html.span [ prop.className "text-base text-text-primary"; prop.text "Konten für den Import" ]
+            Html.h3 [ prop.className Tokens.Presets.blockTitle; prop.text "Konten für den Import" ]
             // Nach einem Ladefehler nur die YNAB-Konten neu laden; ein neuer Verbindungstest wäre ein Anmeldeversuch.
             match model.IngYnabAccounts with
             | Failure _ ->
@@ -888,7 +911,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                         ErrorDisplay.inline' "Die YNAB-Konten konnten nicht geladen werden."
                         Button.view {
                             Button.defaultProps with
-                                Text = "Erneut laden"
+                                Text = "Erneut versuchen"
                                 Variant = Button.Secondary
                                 Size = Button.Small
                                 OnClick = fun () -> dispatch ReloadIngYnabAccounts
@@ -1009,7 +1032,8 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
         | _ -> model.SyncDaysInput
 
     Card.standard [
-        sectionHeader "Sync-Einstellungen" true (doneAt (CardHead SyncSection) model)
+        // Kein Status im Kopf: die Karte hat keinen Zustand „verbunden“ (Roman 2026-12-03).
+        cardHead "Sync-Einstellungen" None (doneAt (CardHead SyncSection) model)
 
         autoFetchBlock model dispatch
 
@@ -1018,11 +1042,14 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
             Html.div [
                 prop.className "p-4"
                 prop.children [
-                    settingFlashRow
+                    settingElementRow
                         (model.Flash = Some (SectionRow SyncSection))
                         "Transaktionszeitraum"
                         "Wie weit Comdirect zurückliegende Umsätze holt"
-                        (sprintf "%d Tage" daysToFetch)
+                        (Html.span [
+                            prop.className $"setting-value {Tokens.Presets.monoNumber}"
+                            prop.text $"{daysToFetch} Tage"
+                        ])
 
                     Html.div [
                         prop.className "flex gap-2 pt-4 mt-2 border-t border-border-subtle"
@@ -1033,77 +1060,39 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                 ]
             ]
         else
-            // EDIT MODE - existing form code
+            // Auswahlfeld mit Stufen statt Schieberegler (§7.5: fünf Optionen, am Handy 48 px hoch). Der Server nimmt
+            // weiter 1 bis 90 Tage; ein gespeicherter Wert dazwischen steht zusätzlich in der Liste (`syncDaysOptions`).
+            let error = faultAt (FormField SyncSection) model
             Html.div [
-                prop.className "space-y-5 p-4"
+                prop.className "flex flex-col gap-4 p-4"
                 prop.children [
-                    // Days to fetch with visual slider
-                    Html.div [
-                        prop.className "space-y-3"
-                        prop.children [
-                            Html.div [
-                                prop.className "flex items-center justify-between"
-                                prop.children [
-                                    Html.label [
-                                        prop.className "text-sm font-medium text-text-secondary"
-                                        prop.text "Transaktionszeitraum"
-                                    ]
-                                    Html.span [
-                                        prop.className "text-xl md:text-2xl font-bold font-mono text-text-primary"
-                                        prop.text $"{model.SyncDaysInput}"
-                                    ]
-                                ]
-                            ]
-                            Html.input [
-                                // `range`/`range-sm` waren DaisyUI-Klassen (DaisyUI ist
-                                // in diesem Projekt nicht geladen, ADR 0031); ohne
-                                // Stylesheet dafür taten sie nichts. Der native
-                                // Browser-Schieberegler mit `accent-accent`
-                                // (Akzentfarbe für Spur/Griff) reicht für diesen
-                                // einzigen Slider im Projekt (design-system-fq8dn).
-                                prop.className "w-full accent-accent"
-                                prop.type'.range
-                                prop.min 7
-                                prop.max 90
-                                prop.step 1
-                                prop.value model.SyncDaysInput
-                                prop.onChange (fun (value: int) -> dispatch (UpdateSyncDaysInput value))
-                            ]
-                            Html.div [
-                                prop.className $"flex justify-between {Tokens.FontSizes.micro} md:text-xs text-text-muted px-1"
-                                prop.children [
-                                    Html.span [ prop.text "7 Tage" ]
-                                    Html.span [ prop.text "30 Tage" ]
-                                    Html.span [ prop.text "60 Tage" ]
-                                    Html.span [ prop.text "90 Tage" ]
-                                ]
-                            ]
-                            match faultAt (FormField SyncSection) model with
-                            | Some reason -> ErrorDisplay.inline' reason
-                            | None -> ()
-                        ]
-                    ]
+                    Input.groupFor "sync-days" "Transaktionszeitraum" error (
+                        Input.select {
+                            Input.selectDefaults with
+                                Id = Some "sync-days"
+                                Value = string model.SyncDaysInput
+                                OnChange = fun value ->
+                                    match System.Int32.TryParse value with
+                                    | true, days -> dispatch (UpdateSyncDaysInput days)
+                                    | false, _ -> ()
+                                Options =
+                                    syncDaysOptions model.SyncDaysInput
+                                    |> List.map (fun (days, label) -> selectOption (string days) label)
+                                State =
+                                    match error with
+                                    | Some message -> Input.Error message
+                                    | None -> Input.Normal
+                                ClassName = Some "w-full"
+                        })
 
-                    // Save button
                     // Speichern die Tage, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt, solange
                     // „Automatisch abrufen“ speichert (syncSaveLocked).
-                    Button.view {
-                        Button.defaultProps with
-                            Text = "Einstellungen speichern"
-                            Variant = Button.Primary
-                            Icon = Some (Icons.check Icons.SM Icons.Primary)
-                            IsBusy = syncDaysSaving model
-                            IsDisabled = syncSaveLocked model && not (syncDaysSaving model)
-                            OnClick = fun () -> dispatch SaveSyncSettings
-                    }
-
-                    // Cancel button
-                    Html.div [
-                        prop.className "pt-2"
-                        prop.children [
-                            Button.ghost "Abbrechen" (fun () -> dispatch CancelEditing)
-                        ]
-                    ]
+                    formButtonPair
+                        "Einstellungen speichern"
+                        (syncDaysSaving model)
+                        (syncSaveLocked model && not (syncDaysSaving model))
+                        (fun () -> dispatch SaveSyncSettings)
+                        dispatch
                 ]
             ]
     ]

@@ -148,7 +148,7 @@ let settingsFeedbackTests =
         // Comdirect: das Gelingen zeigt die Plakette, die Zeile leuchtet, sobald der neue Stand gelesen ist.
         for label, msg in
             [ "Bankverbindung aktiv", ComdirectAuthStarted (Ok BankConnectionActive)
-              "TAN bestätigt", ComdirectTanConfirmed (Ok ())
+              "Ich habe bestätigt", ComdirectTanConfirmed (Ok ())
               "Bank getrennt", BankDisconnectFinished (Ok ()) ] do
             test $"{label}: kein Text, die Zeile Bankverbindung leuchtet mit dem neuen Stand" {
                 let answered, _, external = run msg (loaded ())
@@ -166,7 +166,7 @@ let settingsFeedbackTests =
 
         test "Push-TAN gestartet: kein Toast, der gelbe Hinweis im Abschnitt steht über `isTanPending`" {
             let started, _, external = run (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
-            Expect.isTrue (isTanPending started) "der Hinweis mit „TAN bestätigt“"
+            Expect.isTrue (isTanPending started) "der Hinweis mit „Ich habe bestätigt“"
             Expect.isNone started.Feedback "kein Text"
             Expect.equal external NoOp "kein Toast"
         }

@@ -195,6 +195,8 @@ let todoTests =
                 [ TodoReview, MarkAttention, "Jetzt durchgehen"
                   TodoCover foodId, MarkError, "Geld holen"
                   TodoApplyTargets, MarkAttention, "Anwenden"
+                  // banking-import-kqj13: der Knopf nennt das Ziel statt nur „Öffnen“.
+                  TodoIngBlocked IngWrongPassword, MarkAttention, "Karte ING öffnen"
                   TodoAskLena, MarkLenaFlag, "Öffnen"
                   TodoNotInYnab entryId, MarkAttention, "Öffnen"
                   TodoDistribute, MarkAttention, "Öffnen" ] do

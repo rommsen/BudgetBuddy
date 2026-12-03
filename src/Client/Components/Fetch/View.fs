@@ -16,14 +16,16 @@ let private resultRow (line: BankLine) : Card.ResultRow =
       Tone = resultRowTone line.Tone
       Note = line.Note }
 
+/// Der Fuß des Sheets. Neben der Hauptaktion steht der zweite Knopf ohne Füllung (`Button.Outline`, §5), beide gleich
+/// breit; allein („Schließen“) nimmt er die volle Breite ein und bleibt `Secondary`.
 let private footerButtons (secondaryText: string) (onSecondary: unit -> unit) (primary: (string * (unit -> unit)) option) =
     Html.div [
-        prop.className "grid grid-cols-2 gap-3 w-full"
+        prop.className (if primary.IsSome then "grid grid-cols-2 gap-3 w-full" else "grid grid-cols-1 w-full")
         prop.children [
             Button.view
                 { Button.defaultProps with
                     Text = secondaryText
-                    Variant = Button.Secondary
+                    Variant = (if primary.IsSome then Button.Outline else Button.Secondary)
                     ClassName = Some "w-full"
                     OnClick = onSecondary }
             match primary with
@@ -46,7 +48,7 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
               prop.custom ("data-testid", "fetch-tan")
               prop.className "flex flex-col gap-4"
               prop.children [
-                  ErrorDisplay.noticeWithLead "Push-TAN bestätigen." "Öffne die Comdirect-App und gib den Zugriff frei."
+                  ErrorDisplay.noticeWithLead Components.BankConnectionBadge.tanLead Components.BankConnectionBadge.tanText
                   Html.p [
                       prop.className "text-sm text-text-secondary"
                       prop.text (tanExplanation daysToFetch)
@@ -54,7 +56,7 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
               ]
           ] ],
         Some (
-            footerButtons "Abbrechen" (fun () -> dispatch CancelSync) (Some ("Ich habe bestätigt", (fun () -> dispatch ConfirmTan)))
+            footerButtons "Abbrechen" (fun () -> dispatch CancelSync) (Some (Components.BankConnectionBadge.tanConfirmText, (fun () -> dispatch ConfirmTan)))
         )
     | RunningScreen ->
         [ Card.sheetMessageBusy "fetch-running" "Rufe ab…" "Umsätze werden geladen und mit Regeln kategorisiert." ],

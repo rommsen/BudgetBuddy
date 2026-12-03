@@ -256,6 +256,27 @@ let autoFetchSettingsClientTests =
                 [ 60; 90; 120; 180; 240; 360; 480; 720; 1440 ]
                 "90 Minuten zusätzlich"
         }
+
+        // banking-import-kqj13: das Auswahlfeld „Transaktionszeitraum“ ersetzt den Schieberegler.
+        test "Transaktionszeitraum: Stufen 7 bis 90 Tage, ein gespeicherter Wert dazwischen steht nur, bis eine Stufe gewählt ist" {
+            let model, _ = Components.Settings.State.init ()
+            let view : AppSettingsView =
+                { Comdirect = None
+                  Ynab = None
+                  Sync = { DaysToFetch = 45; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 120 }; Ing = None }
+            let stored, _ = update (Components.Settings.Types.SettingsLoaded (Ok view)) model
+            let editing, _ = update (Components.Settings.Types.StartEditing Components.Settings.Types.SyncSection) stored
+            Expect.equal editing.SyncDaysInput 45 "das Feld zeigt den gespeicherten Wert"
+            Expect.equal
+                (Components.Settings.Types.syncDaysOptions editing.SyncDaysInput)
+                [ 7, "7 Tage"; 14, "14 Tage"; 30, "30 Tage"; 45, "45 Tage"; 60, "60 Tage"; 90, "90 Tage" ]
+                "45 Tage zusätzlich, an seiner Stelle"
+            let chosen, _ = update (Components.Settings.Types.UpdateSyncDaysInput 30) editing
+            Expect.equal
+                (Components.Settings.Types.syncDaysOptions chosen.SyncDaysInput |> List.map fst)
+                [ 7; 14; 30; 60; 90 ]
+                "nach der Wahl einer Stufe nur noch die Stufen"
+        }
     ]
 
 // Review-Fund zu banking-import-t4raw (Doktrin Punkt 20): die Sperre beim Speichern von „Automatisch abrufen“

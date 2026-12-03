@@ -2,7 +2,7 @@ module Tests.SettingsComdirectLockTests
 
 // banking-import-bf3v9 (Bestandsreview G1): die Aufrufe der Karte Comdirect waren an keinen Laufzustand gebunden.
 // „Verbindung testen“ ging bei offener TAN und während des Tests ein zweites Mal raus und entwertete die erste Push-TAN
-// (ADR 0071), „TAN bestätigt“ und „Zugangsdaten speichern“ gingen bei einem Doppeltipp doppelt raus, eine verlorene
+// (ADR 0071), „Ich habe bestätigt“ und „Zugangsdaten speichern“ gingen bei einem Doppeltipp doppelt raus, eine verlorene
 // Antwort von `confirmComdirectTan` hieß „Comdirect-Zugangsdaten ungültig“, und die Konto-Id kam beim Eintreffen der
 // Antwort aus dem Feld statt aus dem Gesendeten.
 //
@@ -117,7 +117,7 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
     [ if walk.Tests < 2 then
           "Verbindung testen", TestComdirectConnection, (fun w -> { w with Tests = w.Tests + 1 })
       if walk.Confirms < 2 then
-          "TAN bestätigt", ConfirmComdirectTan, (fun w -> { w with Confirms = w.Confirms + 1 })
+          "Ich habe bestätigt", ConfirmComdirectTan, (fun w -> { w with Confirms = w.Confirms + 1 })
       if walk.Saves < 2 then
           "Zugangsdaten speichern", SaveComdirectCredentials, (fun w -> { w with Saves = w.Saves + 1 })
       if walk.Edits < 1 then
@@ -155,7 +155,7 @@ let private check (path: string list) (walk: Walk) =
     let authRunning = walk.PendingTest || walk.PendingConfirm
     if comdirectTestLocked model <> (walk.Disconnecting || authRunning || walk.TanOpen || walk.PendingSave.IsSome) then
         fail path "Sperre „Verbindung testen“"
-    if comdirectTanConfirmLocked model <> (walk.Disconnecting || authRunning) then fail path "Sperre „TAN bestätigt“"
+    if comdirectTanConfirmLocked model <> (walk.Disconnecting || authRunning) then fail path "Sperre „Ich habe bestätigt“"
     if comdirectCredentialsSaveLocked model <> (walk.PendingSave.IsSome || authRunning || walk.TanOpen) then
         fail path "Sperre „Zugangsdaten speichern“"
     let shownAccount =
@@ -244,7 +244,7 @@ let comdirectAnswerTests =
     testList "Einstellungen: fehlende Antworten der Karten Comdirect und Sync-Einstellungen" [
 
         // Früher „Comdirect-Zugangsdaten ungültig: Http error (0)“, obwohl die TAN gelungen sein kann.
-        test "fehlt die Antwort auf „TAN bestätigt“, sagt die Karte, dass die TAN gelungen sein kann, und liest den Stand neu" {
+        test "fehlt die Antwort auf „Ich habe bestätigt“, sagt die Karte, dass die TAN gelungen sein kann, und liest den Stand neu" {
             let waiting, _, _ = SettingsState.update (ComdirectAuthStarted (Ok (TanChallengeStarted "c"))) (loaded ())
             let confirming, cmd, _ = SettingsState.updateWith lostPorts ConfirmComdirectTan waiting
             let answer = firstDispatched cmd
