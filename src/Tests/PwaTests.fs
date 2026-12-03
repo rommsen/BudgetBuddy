@@ -345,4 +345,11 @@ let inputActiveTests =
             let m = baseModel ()
             let m' = { m with Fetch = { m.Fetch with Session = Success (Some (session Shared.Domain.Completed)) } }
             Expect.isFalse (State.isInputActive m') "Completed"
+        // Review zu banking-import-bf3v9: nach der Frist des Nachlesens („Der Abruf läuft noch.“) pollt das Sheet nicht
+        // mehr und hält weder Push-TAN noch Ergebnis. Die Phase `FetchStillRunning` galt trotzdem als laufender Abruf
+        // und hielt bei geschlossenem Sheet bis zum nächsten Öffnen den Hinweis „Neue Version“ zurück.
+        testCase "Abrufen: ein geschlossenes Sheet, dessen Abruf nach der Frist noch lief, ist keine Eingabe" <| fun () ->
+            let m = baseModel ()
+            let m' = { m with Fetch = { m.Fetch with Phase = Components.Fetch.Types.FetchStillRunning } }
+            Expect.isFalse (State.isInputActive m') "läuft noch, Sheet zu"
     ]

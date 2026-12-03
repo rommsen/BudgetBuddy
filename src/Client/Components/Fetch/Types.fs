@@ -25,9 +25,9 @@ type StartRecovery = {
     Before: SyncSessionId option
 }
 
-/// Wo ein Abruf steht. Solange er nicht `FetchIdle` ist, löst „Abrufen“ nichts aus und ein zweiter Tipp
-/// keinen zweiten `startSync` oder `confirmTan`, sonst kommt womöglich eine zweite Push-TAN (ADR 0071:
-/// keine Challenge ohne Roman).
+/// Wo ein Abruf steht. Solange er weder `FetchIdle` noch `FetchStillRunning` ist, löst „Abrufen“ nichts aus und ein
+/// zweiter Tipp keinen zweiten `startSync` oder `confirmTan`, sonst kommt womöglich eine zweite Push-TAN (ADR 0071:
+/// keine Challenge ohne Roman). In `FetchStillRunning` liest „Abrufen“ die Sitzung neu und startet nur ohne laufende.
 type FetchPhase =
     | FetchIdle
     /// „Abrufen“ kam als Auftrag: die Sitzung wird zuerst gelesen, gestartet wird erst bei keiner oder
@@ -51,6 +51,22 @@ type Model = {
     SessionReadVersion: int
     Phase: FetchPhase
 }
+
+/// Läuft im Sheet gerade ein Abruf, den ein Neuladen verlöre (Push-TAN, Ergebnis)? `FetchStillRunning` zählt nicht:
+/// das Sheet liest dort nicht mehr nach, ein neues „Abrufen“ liest die Sitzung frisch.
+let fetchInFlight (phase: FetchPhase) : bool =
+    match phase with
+    | FetchIdle | FetchStillRunning -> false
+    | FetchOrdered | FetchStarting _ | FetchConfirmingTan | FetchRecovering _ -> true
+
+/// Pause zwischen zwei Lesevorgängen, solange der Server nach verlorener Antwort noch abruft.
+let interruptedStartPollMs = 3000
+
+/// Frist für das Nachlesen in Pausen. Ein normaler Abruf endet weit davor.
+let interruptedStartReadLimit = 40
+
+/// Die Frist des Nachlesens in ganzen Minuten, für die Sätze nach ihrem Ablauf.
+let interruptedStartLimitMinutes = interruptedStartReadLimit * interruptedStartPollMs / 60000
 
 let init : Model = {
     IsOpen = false
@@ -198,7 +214,7 @@ let fetchSubtitle (settings: AppSettingsView option) : string option =
 let stillRunningLead = "Der Abruf läuft noch."
 
 let stillRunningText =
-    "Er dauert länger als 2 Minuten. Schließ das Sheet und öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."
+    $"Er dauert länger als {interruptedStartLimitMinutes} Minuten. Öffne „Abrufen“ später wieder, dann steht hier das Ergebnis."
 
 type SheetScreen =
     | TanScreen
