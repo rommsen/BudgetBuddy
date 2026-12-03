@@ -3,7 +3,25 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-03, nach dem Nachtlauf „ING fertig“ mit Reviews.
+Zuletzt aktualisiert: 2026-12-03, nach dem Lauf über das Bestandsreview banking-import (G1 bis G5).
+
+- **2026-12-03 (Vormittag):** Bestandsreview banking-import abgearbeitet, zwei Wellen, nach Welle 1 `/review-agents`
+  mit Fixes auf `main` (Override C). Erledigt, alle Verifier PASS in Iteration 1: banking-import-bf3v9 (Sheet
+  „Abrufen“ folgt einer laufenden Sitzung statt zu hängen; Karte Comdirect und Sync binden Test, TAN und Speichern an
+  Laufzustände, keine zweite Push-TAN mehr), banking-import-c7y43 (nur feste deutsche Fehlersätze nach außen, Text der
+  Ausnahme ins Server-Log), banking-import-j1jy8 (Tests für die README-Invarianten Konto-Id, Transaktion, Endstand),
+  banking-import-kksz1 (tote Typen und tautologische Tests weg), banking-import-kqj13 (Karten Comdirect und Sync nach
+  dem Muster der Karte ING: „Nicht eingerichtet“ gelb, Sync-Kopf ohne „Verbunden“, Zeitraum als Auswahl 7 bis 90 Tage,
+  „Ich habe bestätigt“, „Erneut versuchen“, Rückfrage „Bank trennen“ als DS-Block). Review-Fixes: gegenseitige Sperre
+  von „Zugangsdaten speichern“ und „Verbindung testen“, `IsBusy` statt `disabled` (neu `Form.submitButtonBusy`),
+  Nachlesen bei fehlender Antwort auf „Automatisch abrufen“, „läuft noch“ hält „Neue Version“ nicht zurück. Neue
+  Task infrastructure-h4q8n (Expecto hängt unter Last ohne Ausgabe, dreimal beobachtet). Letzter Code-Stand 7f63f720,
+  Gate grün (Verifier kqj13 auf dem kombinierten Stand: dotnet 6065, node 393). **Nicht deployt**, die Deploy-Hinweise
+  vom Nachtlauf darunter gelten weiter. Offene Rückfragen: Farbe von „Der Abruf läuft noch.“, Rot bei unsicherem
+  Ausgang („Antwort fehlt“), Sheet springt bei fremder abgebrochener Sitzung rot auf; dazu aus dem Nachtlauf Kontowahl
+  am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. Vorgeschlagen: `/review-agents` für Welle 2 (kksz1, kqj13)
+  mit review-frontend, review-design, review-tests, review-backend. Nächste Kandidaten: infrastructure-h4q8n,
+  infrastructure-wn83c (Egress-Regel für den Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D).
 
 - **2026-12-03 (Nachtlauf):** ING fertig für den Deploy. Zwei Wellen, nach jeder `/review-agents` mit Fixes auf
   `main` (Override C). Erledigt, alle Verifier PASS in Iteration 1: banking-import-n4z2a (Karte ING in den
@@ -22,8 +40,8 @@ Zuletzt aktualisiert: 2026-12-03, nach dem Nachtlauf „ING fertig“ mit Review
   dann YNABs eigene ING-Verbindung abschalten. Offene Rückfragen (Prüfliste): Kontowahl am Handy Dropdown oder Sheet;
   Farbe „Nicht eingerichtet“ in beiden Karten; ING-Sperre im Sheet rot oder gelb; Ergebnis-Kopf größer als
   Sheet-Titel; PC-Toast mit „Ansehen“ nach 5 s weg. Nächste Kandidaten: infrastructure-wn83c (Egress-Regel für den
-  Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). Vorgeschlagen:
-  `/architecture-review banking-import` (noch nie ein Bestandsreview).
+  Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `/architecture-review banking-import` lief
+  danach (c379c16a), die Gruppen G1 bis G5 sind am Vormittag gebaut.
 
 - **2026-12-02:** Work-Lauf über die ING-Kette (banking-import-r28hx), fünf Wellen, nach jeder Welle `/review-agents`
   mit Fixes auf `main` (Override C, Roman). Erledigt, alle Verifier PASS: banking-import-xhvs8 (FinTS-Sidecar),
