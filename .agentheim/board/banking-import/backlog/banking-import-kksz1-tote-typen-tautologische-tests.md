@@ -8,7 +8,7 @@ created: 2026-12-03
 completed:
 depends_on: []
 blocks: []
-tags: [bestandsreview, captured]
+tags: [bestandsreview, tests, aufraeumen]
 related_adrs: []
 related_research: []
 prior_art: []
@@ -34,7 +34,27 @@ Code ohne Aufrufer und Tests, die keinen Produktionscode laufen lassen.
 - src/Server/DuplicateDetection.fs:177 | .claude/rules/semantic-messaging.md | niedrig | `countDuplicates` ohne Aufrufer, englischer Grund in `PossibleDuplicate` (147) nie gezeigt; löschen bzw. weglassen.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+
+Tote Typen und Funktionen:
+
+- [ ] `ComdirectAuthState` (`src/Shared/Domain.fs:825`) ist gelöscht.
+- [ ] `SyncError.TanTimeout` (`src/Shared/Domain.fs:923`) ist gelöscht, mit seinen Zweigen in `src/Server/Api.fs:45` und `src/Client/Components/Fetch/State.fs:14`. Die Tests, die ihn als Beispielfehler nutzen (`FetchSheetTests.fs` 390, 414, 421; `SyncStartOrderTests.fs` 141), nehmen einen Fehler, den der Server wirklich erzeugt.
+- [ ] `countDuplicates` (`src/Server/DuplicateDetection.fs:177`) ist gelöscht, ebenso der englische Grund in `PossibleDuplicate` (Zeile 147), falls er nirgends gezeigt wird; sonst deutsch.
+- [ ] `src/Shared/Api.fs:196` nennt im Kommentar `TanTimeout` nicht mehr.
+
+Tautologische Tests (Doktrin Punkt 6):
+
+- [ ] Die sechs Tests in `src/Tests/YnabClientTests.fs` (706, 741, 751, 758, 789, 822), die ihr Ergebnis selbst rechnen, sind gelöscht. Vorher im Outcome belegt, dass `DuplicateDetectionTests.fs` ab 520 und `BankImportTests.fs` 1220/1234 dasselbe Verhalten decken. Hat einer davon Bugbezug, gilt Doktrin Punkt 8 (Fix zurückdrehen, neuer Ort wird rot).
+- [ ] „Can decode Challenge from JSON“ (`ComdirectClientTests.fs:82`) ruft den echten Decoder mit einem JSON-Text auf, oder ist gelöscht, falls ein anderer Test den Decoder schon so prüft.
+- [ ] `ComdirectClientTests.fs:97` vergleicht exakt statt `Contains "requestId"`, mit deutschem Namen.
+- [ ] In `DuplicateDetectionTests.fs` sind gelöscht: „countDuplicates counts correctly“ (641), „custom date tolerance“ (489), die Feldkopie (448) und `List.map` auf leer (426).
+- [ ] Kein gelöschter Test hinterlässt Verhalten ohne Test: je gelöschtem Test im Outcome der deckende Test oder „kein Produktionscode dahinter“.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-03, raw, unrefined. Needs a `modeling` refine pass before it can be promoted.
+
+Refinement 2026-12-03: Aufrufer per grep geprüft. `ComdirectAuthState` und `countDuplicates` haben keinen Aufrufer außer Tests; `TanTimeout` erzeugt der Server nirgends, er steht nur in zwei Fehlertexten und als Beispiel in Tests. Entscheidung Conductor: löschen statt verdrahten (CLAUDE.md: was nicht gebraucht wird, fliegt raus). Ein TAN-Timeout kommt heute als anderer Fehler beim Bestätigen an.
+
+Ein gelöschter Fall in `SyncError` ändert `src/Shared/`. Ältere Clients bekommen den Fall nie, deshalb kein Laufzeitrisiko; Fixtures in `scripts/*.test.mjs` trotzdem nach `TanTimeout` durchsuchen.
+
+Kann parallel zu banking-import-j1jy8 (Invarianten ohne Test) laufen: kksz1 liest `BankImportTests.fs` nur, j1jy8 ergänzt dort Tests.

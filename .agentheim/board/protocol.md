@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:49 -- Modeling / Refined: banking-import-bf3v9, kqj13, c7y43, j1jy8, kksz1 - Bestandsreview banking-import G1 bis G5
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Kriterien aus den Befunden des Bestandsreviews 2026-12-03, Befunde am Code nachgelesen. Entscheidungen Roman für kqj13: Sync-Karte ohne Status, Zeitraum als Auswahl mit Stufen 7/14/30/60/90, „Nicht eingerichtet“ gelb für Comdirect und ING (begründete Abweichung von der Skizze ING), Knopfpaar am Handy ungleich breit (beantwortet f03-nicht-eingerichtet und f03-knoepfe-breite). kqj13 hängt an bf3v9 (dieselben Knöpfe). c7y43 ohne den Befund CommandHandlers.fs:1651, der in ledger-h7de3 bleibt. kksz1: TanTimeout löschen statt verdrahten.
+
+---
+
 ## 2026-12-03 06:06 -- Bestandsreview: banking-import
 
 **Type:** Review / Bestandsreview
