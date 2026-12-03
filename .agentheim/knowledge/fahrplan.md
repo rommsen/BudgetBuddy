@@ -19,8 +19,10 @@ Zuletzt aktualisiert: 2026-12-03, nach dem Lauf über das Bestandsreview banking
   Gate grün (Verifier kqj13 auf dem kombinierten Stand: dotnet 6065, node 393). **Nicht deployt**, die Deploy-Hinweise
   vom Nachtlauf darunter gelten weiter. Rückfragen aus dem Review entschieden und als banking-import-gjm4f
   (Farben bei unsicherem Ausgang) in `todo/`: „läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet
-  nicht. Offen aus dem Nachtlauf: Kontowahl am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. Vorgeschlagen: `/review-agents` für Welle 2 (kksz1, kqj13)
-  mit review-frontend, review-design, review-tests, review-backend. Nächste Kandidaten: banking-import-gjm4f, infrastructure-h4q8n,
+  nicht. Offen aus dem Nachtlauf: Kontowahl am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. `/review-agents` für Welle 2 lief danach (b9ec24b9): Rückfrage
+  „Bank trennen?“ ohne Zeitlimit, Sperren bei offener Rückfrage, Layout-Invariante misst Schieberegler; Gate auf
+  `main` 7932e6bf grün (dotnet 6065, node 394). Neue Regel in CLAUDE.md: Hintergrundläufe mit Wächter (20 min),
+  nachdem das Gate 3 h 51 min hing; infrastructure-h4q8n (Zeitgrenze im Gate) liegt in `todo/`. Nächste Kandidaten: banking-import-gjm4f, infrastructure-h4q8n,
   infrastructure-wn83c (Egress-Regel für den Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D).
 
 - **2026-12-03 (Nachtlauf):** ING fertig für den Deploy. Zwei Wellen, nach jeder `/review-agents` mit Fixes auf
