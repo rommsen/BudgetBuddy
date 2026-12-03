@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 09:30 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h26m (07:04 bis 09:30)
+**Completed:** 5 (first-try PASS: 5, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** c7y43: 1, bf3v9: 1, j1jy8: 1, kksz1: 1, kqj13: 1
+**Commits:** 15 (2 Batch-Start, 5 Tasks, 1 Beförderung kqj13, 3 Review-Fixes, 1 Review-Lauf, 3 Bookkeeping davor: Verfeinerung, Beförderung, Amend), dazu dieser
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 60% product-facing / 40% harness / 0% bookkeeping (5 tasks)
+**Carry-over:** .agentheim/board/banking-import/backlog/banking-import-asr13-kann-sammlung-banking-import.md: committed (Kann-Zeile aus banking-import-kqj13, mit diesem Eintrag)
+**Review:** /review-agents nach Welle 1 (15 behoben, Commits a3193f0d, f98437c3, 0c916b92, d4718e7a). Für Welle 2 (banking-import-kksz1, banking-import-kqj13) vorgeschlagen: review-frontend und review-design (Karten Comdirect und Sync, DS-Bausteine hintWithLink, formButtonPair, Presets.blockTitle, Input.SelectProps.Id), review-tests (gelöschte und umgeschriebene Tests, Layout-Zustände), review-backend (gelöschte Typen in Shared und Server).
+**Neue Task:** infrastructure-h4q8n (Expecto hängt unter Last, dreimal beobachtet)
+**Sidecars:** 5 gelöscht, keine Worktrees übrig
+
+---
+
 ## 2026-12-03 09:29 -- Task verified and completed: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
 
 **Type:** Work / Task completion
