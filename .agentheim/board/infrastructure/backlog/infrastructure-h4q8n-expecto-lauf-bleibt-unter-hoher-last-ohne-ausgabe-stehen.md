@@ -27,3 +27,5 @@ Beobachtet mit `dotnet Tests.dll --debug`: unter den gestarteten, nie beendeten 
 
 ## Notes
 Gefunden in banking-import-j1jy8; Logs lagen im Scratchpad der Sitzung (nicht dauerhaft).
+
+Zweiter Fall am 2026-12-03 gegen 08:03: Im Review-Lauf nach Welle 1 hing `./verify.sh` im Worktree `rv-fetch` über 30 Minuten im Expecto-Schritt ohne Ausgabe, parallel liefen zwei weitere Gates in anderen Worktrees. Der unveränderte zweite Lauf ging grün durch. Ein Stackdump scheiterte, weil `dotnet-stack` fehlt und macOS kein `timeout` hat.

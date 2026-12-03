@@ -80,3 +80,4 @@ Geschnitten und priorisiert wird im Refinement.
 - Review-Lauf 2026-11-20: die Zeile „gelöscht“ hat zwei Hüllen (Regeln `p-2`, Kassenbuch `px-3 py-1.5`); eine Hülle im DS. Wiederholen heißt „Erneut“, „Erneut versuchen“ und (fachlich) „Erneut senden“; zwischen den ersten beiden entscheiden.
 - Review-Lauf 2026-11-20: `.review-swipe-card` hat dauerhaft `will-change: transform` (Containing Block für fixed-Kinder); nur während der Geste setzen oder Kommentar „keine fixed-Kinder“.
 - Review-Lauf 2026-11-20: `Settings.Types.ExternalMsg` hat nur noch `NoOp`; Rückgabewert und `match` in `src/Client/State.fs` entfernen (rund 70 Rückgabestellen in `Settings/State.fs`, Tests prüfen `external = NoOp`).
+- Review-Lauf 2026-12-03 (banking-import-bf3v9): `ErrorDisplay.notice` und `noticeWithLead` tragen `role="alert"`, auch für gelbe Hinweise ohne Fehler („Der Abruf läuft noch.“, „Push-TAN bestätigen.“); dort `role="status"` mit `aria-live="polite"` wie bei `Card.sheetMessage`.
