@@ -11,6 +11,11 @@ module Tests.SyncStartOrderTests
 // gescheitert) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`). Lesantworten kommen in jeder
 // Reihenfolge, auch die von vor dem Start nach dessen Antwort. Das Orakel führt einen eigenen Stand des Servers und der offenen Aufrufe, es glaubt nicht
 // dem Modell.
+//
+// Review zu banking-import-gjm4f: dazu kommen der Takt des Nachlesens und „auf anderem Gerät abgebrochen“ (der Server
+// verwirft eine laufende Sitzung, ohne dass dieses Sheet etwas tat). Folgt das Sheet so einer Sitzung bei
+// geschlossenem Sheet, springt es für den Satz `sessionGoneMessage` nicht auf (Roman, 2026-12-03); das nächste Öffnen
+// zeigt ihn ohne zu lesen, das übernächste liest.
 
 open Expecto
 open Shared.Domain
@@ -58,6 +63,15 @@ let private ports : FetchPorts =
       ConfirmTan = fun _ -> confirms <- confirms + 1; never
       CancelSync = fun _ -> cancels <- cancels + 1; never }
 
+/// Der Satz zur verschwundenen Sitzung bei geschlossenem Sheet.
+type private GoneSentence =
+    | NoGone
+    /// Er kam bei geschlossenem Sheet und wartet aufs nächste Öffnen.
+    | GoneWaiting
+    /// Das Öffnen hat ihn gezeigt; das nächste „Abrufen“ liest.
+    | GoneShown
+    | GoneDone
+
 /// Stand der Aufzählung. Alles außer `Model` führt das Orakel selbst.
 type private Walk = {
     Model: Model
@@ -74,6 +88,11 @@ type private Walk = {
     /// Aufzählung nicht auf: liest „Abrufen“ sie während des Abbruchs, steht die TAN einer abgebrochenen
     /// Sitzung da, und „Ich habe bestätigt“ scheitert am Server (Kann-Sammlung banking-import).
     PendingCancel: bool
+    /// Die Sitzung wurde auf einem anderen Gerät abgebrochen.
+    OtherCancelled: bool
+    /// Der Satz zur verschwundenen Sitzung, wie ihn das Orakel sieht.
+    Gone: GoneSentence
+    Ticks: int
     Starts: int
     Opens: int
     Closes: int
@@ -104,7 +123,9 @@ let private apply (path: string list) (msg: Msg) (walk: Walk) : Walk =
     let walk =
         if confirms > confirmsBefore then
             if walk.PendingConfirm then fail path "zweites confirmTan, während das erste läuft"
-            if walk.Server <> Some (startedAs walk.Starts) then fail path "confirmTan ohne wartende TAN auf dem Server"
+            // Nach einem Abbruch auf dem anderen Gerät weiß das Sheet nichts davon: der Server lehnt dann ab.
+            if walk.Server <> Some (startedAs walk.Starts) && not walk.OtherCancelled then
+                fail path "confirmTan ohne wartende TAN auf dem Server"
             { walk with PendingConfirm = true }
         else walk
     let walk =
@@ -118,36 +139,79 @@ let private apply (path: string list) (msg: Msg) (walk: Walk) : Walk =
         | _ -> false
     let screen = sheetScreen model
     let surfaces = match screen with TanScreen | ErrorScreen _ -> true | _ -> false
-    if isAnswer && surfaces && screen <> sheetScreen walk.Model && not model.IsOpen then
-        fail path "TAN oder Fehler bei geschlossenem Sheet"
+    // Ausnahme (Roman, 2026-12-03, banking-import-gjm4f): verschwindet eine Sitzung, der das Sheet nur folgt (auf dem
+    // anderen Gerät abgebrochen), springt ein geschlossenes Sheet nicht auf. Ein Lesen ist dann die einzige Antwort.
+    let goneWhileClosed =
+        walk.OtherCancelled
+        && not walk.Model.IsOpen
+        && (match msg with SessionReadAnswered _ -> true | _ -> false)
+        && screen = ErrorScreen sessionGoneMessage
+        && screen <> sheetScreen walk.Model
+    let walk =
+        if goneWhileClosed then
+            if model.IsOpen then fail path "das Sheet springt für den Satz zur verschwundenen Sitzung auf"
+            { walk with Gone = GoneWaiting }
+        else
+            if isAnswer && surfaces && screen <> sheetScreen walk.Model && not model.IsOpen then
+                fail path "TAN oder Fehler bei geschlossenem Sheet"
+            walk
+    // Das Öffnen im wartenden Satz zeigt ihn und liest nicht; das nächste „Abrufen“ liest.
+    let walk =
+        match msg, walk.Gone with
+        | Opened, GoneWaiting ->
+            if reads > readsBefore then fail path "Abrufen liest, obwohl der Satz zur verschwundenen Sitzung wartet"
+            if screen <> ErrorScreen sessionGoneMessage then fail path "Abrufen zeigt den wartenden Satz nicht"
+            { walk with Gone = GoneShown }
+        | Opened, GoneShown ->
+            if reads = readsBefore then fail path "Abrufen nach dem gezeigten Satz liest nicht"
+            { walk with Gone = GoneDone }
+        | _ -> walk
     { walk with Model = model }
 
-let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
-    [ if walk.Opens < 2 then
-          "Abrufen", Opened, (fun w -> { w with Opens = w.Opens + 1 })
-      if walk.Model.IsOpen && walk.Closes < 1 then
-          "Schließen", Closed, (fun w -> { w with Closes = w.Closes + 1 })
+/// Die möglichen nächsten Ereignisse. `None` ist ein Ereignis außerhalb des Sheets (anderes Gerät), ohne Nachricht.
+let private events (walk: Walk) : (string * Msg option * (Walk -> Walk)) list =
+    // Nach dem gezeigten Satz gibt es ein Schließen und ein „Abrufen“ mehr, damit das Lesen danach erreicht wird.
+    let extra = if walk.Gone = GoneShown then 1 else 0
+    [ if walk.Opens < 2 + extra then
+          "Abrufen", Some Opened, (fun w -> { w with Opens = w.Opens + 1 })
+      if walk.Model.IsOpen && walk.Closes < 1 + extra then
+          "Schließen", Some Closed, (fun w -> { w with Closes = w.Closes + 1 })
       for version, possible in walk.OpenReads do
           let drop (w: Walk) = { w with OpenReads = w.OpenReads |> List.filter (fun (v, _) -> v <> version) }
           for answer in List.distinct (possible @ [ walk.Server ]) do
-              $"Lesantwort {version}: %A{answer |> Option.map (fun s -> s.Status)}", SessionReadAnswered (version, Ok answer), drop
+              $"Lesantwort {version}: %A{answer |> Option.map (fun s -> s.Status)}", Some (SessionReadAnswered (version, Ok answer)), drop
       if walk.PendingStart then
-          "Startantwort TAN", SyncStarted (Ok (TanRequired (startedAs walk.Starts))), (fun w -> { w with PendingStart = false })
-          "Startantwort Fehler", SyncStarted (Error (SyncError.TransactionFetchFailed "Die Bank antwortet nicht.")), (fun w -> { w with PendingStart = false; Server = Some (failedAs walk.Starts) })
+          "Startantwort TAN", Some (SyncStarted (Ok (TanRequired (startedAs walk.Starts)))), (fun w -> { w with PendingStart = false })
+          "Startantwort Fehler", Some (SyncStarted (Error (SyncError.TransactionFetchFailed "Die Bank antwortet nicht."))), (fun w -> { w with PendingStart = false; Server = Some (failedAs walk.Starts) })
           if walk.Lost < 1 then
-              "Start verloren", SyncStartInterrupted "Http error (0)", (fun w -> { w with PendingStart = false; Lost = w.Lost + 1 })
-      if walk.PendingConfirm then
-          "TAN-Antwort", TanConfirmed (Ok (bookedAs walk.Starts)), (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts) })
-          "TAN-Antwort Fehler", TanConfirmed (Error (SyncError.ComdirectAuthFailed (Server.BankPort.comdirectErrorToString ComdirectError.TanChallengeExpired))), (fun w -> { w with PendingConfirm = false; Server = Some (failedAs walk.Starts) })
+              "Start verloren", Some (SyncStartInterrupted "Http error (0)"), (fun w -> { w with PendingStart = false; Lost = w.Lost + 1 })
+      if walk.PendingConfirm && walk.Server.IsNone then
+          // Auf dem anderen Gerät abgebrochen: der Server kennt die Sitzung nicht mehr.
+          "TAN-Antwort Sitzung weg", Some (TanConfirmed (Error (SyncError.SessionNotFound (System.Guid.Parse "00000000-0000-4000-8000-00000000b001")))), (fun w -> { w with PendingConfirm = false })
           if walk.Lost < 1 then
-              "TAN verloren", TanConfirmInterrupted "Http error (0)", (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts); Lost = w.Lost + 1 })
+              "TAN verloren", Some (TanConfirmInterrupted "Http error (0)"), (fun w -> { w with PendingConfirm = false; Lost = w.Lost + 1 })
+      elif walk.PendingConfirm then
+          "TAN-Antwort", Some (TanConfirmed (Ok (bookedAs walk.Starts))), (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts) })
+          "TAN-Antwort Fehler", Some (TanConfirmed (Error (SyncError.ComdirectAuthFailed (Server.BankPort.comdirectErrorToString ComdirectError.TanChallengeExpired)))), (fun w -> { w with PendingConfirm = false; Server = Some (failedAs walk.Starts) })
+          if walk.Lost < 1 then
+              "TAN verloren", Some (TanConfirmInterrupted "Http error (0)"), (fun w -> { w with PendingConfirm = false; Server = Some (bookedAs walk.Starts); Lost = w.Lost + 1 })
+      // Der Takt des Nachlesens: die Pause ist um.
+      match walk.Model.Phase with
+      | FetchRecovering recovery when recovery.ReadPlanned && walk.Ticks < 1 ->
+          "Takt", Some (InterruptedStartReadDue recovery.ReadsLeft), (fun w -> { w with Ticks = w.Ticks + 1 })
+      | _ -> ()
+      // Ein anderes Gerät bricht die laufende Sitzung ab. Nicht während eines eigenen Starts oder Abbruchs: deren
+      // Antworten zählt die Aufzählung über den Stand des Servers auf. Während `confirmTan` schon: der Server antwortet
+      // dann mit `SessionNotFound` oder die Antwort geht verloren.
+      if running walk.Server && not walk.OtherCancelled && not walk.PendingStart && not walk.PendingCancel then
+          "auf anderem Gerät abgebrochen", None, (fun w -> { w with OtherCancelled = true; Server = None })
       if walk.Model.IsOpen && walk.Confirms < 1 && sheetScreen walk.Model = TanScreen then
-          "Ich habe bestätigt", ConfirmTan, (fun w -> { w with Confirms = w.Confirms + 1 })
+          "Ich habe bestätigt", Some ConfirmTan, (fun w -> { w with Confirms = w.Confirms + 1 })
       if walk.Model.IsOpen && walk.Cancels < 1 && sheetScreen walk.Model = TanScreen && not walk.PendingConfirm then
-          "Abbrechen", CancelSync, (fun w -> { w with Cancels = w.Cancels + 1 })
+          "Abbrechen", Some CancelSync, (fun w -> { w with Cancels = w.Cancels + 1 })
       if walk.PendingCancel then
-          "Abbruch-Antwort", SyncCancelled (Ok ()), (fun w -> { w with PendingCancel = false })
-          "Abbruch-Antwort Fehler", SyncCancelled (Error (SyncError.DatabaseError ("cancel_sync", "weg"))), (fun w -> { w with PendingCancel = false }) ]
+          "Abbruch-Antwort", Some (SyncCancelled (Ok ())), (fun w -> { w with PendingCancel = false })
+          "Abbruch-Antwort Fehler", Some (SyncCancelled (Error (SyncError.DatabaseError ("cancel_sync", "weg")))), (fun w -> { w with PendingCancel = false }) ]
 
 let private check (path: string list) (walk: Walk) =
     if walk.Model.IsOpen && (walk.PendingStart || walk.PendingConfirm) && sheetScreen walk.Model <> RunningScreen then
@@ -163,19 +227,26 @@ let private checkEnd (initial: SyncSession option) (path: string list) (walk: Wa
     if waiting && sheetScreen walk.Model <> TanScreen then
         fail path "die wartende TAN ist verdeckt"
 
-let private explore (initial: SyncSession option) : int =
+/// Geht alle Reihenfolgen durch. Liefert die Zahl der Enden und ob der Satz zur verschwundenen Sitzung einmal
+/// gezeigt und danach neu gelesen wurde.
+let private explore (initial: SyncSession option) : int * bool =
     let seen = System.Collections.Generic.HashSet<Walk>(HashIdentity.Structural)
     let mutable ends = 0
+    let mutable goneDone = false
     let rec visit (path: string list) (walk: Walk) =
         if seen.Add walk then
             check path walk
+            if walk.Gone = GoneDone then goneDone <- true
             match events walk with
             | [] ->
                 checkEnd initial path walk
                 ends <- ends + 1
             | steps ->
                 for name, msg, mark in steps do
-                    let next = apply (name :: path) msg (mark walk)
+                    let next =
+                        match msg with
+                        | Some msg -> apply (name :: path) msg (mark walk)
+                        | None -> mark walk
                     visit (name :: path) next
     let start =
         { Model = { init with Session = Success initial }
@@ -184,6 +255,9 @@ let private explore (initial: SyncSession option) : int =
           PendingStart = false
           PendingConfirm = false
           PendingCancel = false
+          OtherCancelled = false
+          Gone = NoGone
+          Ticks = 0
           Starts = 0
           Opens = 0
           Closes = 0
@@ -191,21 +265,25 @@ let private explore (initial: SyncSession option) : int =
           Cancels = 0
           Lost = 0 }
     visit [] start
-    ends
+    ends, goneDone
 
 [<Tests>]
 let startOrderTests =
     // Geteilt: die Zähler `reads`, `starts`, `confirms` und `cancels` dieses Moduls, jeder Fall zählt an ihnen.
     // Billig (fünf Fälle unter 0,1 s), darum ohne eigene Gruppe.
     testSequenced <| testList "Abrufen startet erst nach dem Lesen der Sitzung" [
-        for name, initial in
-            [ "ohne Sitzung", None
-              "mit beendeter Sitzung", Some (session Completed)
-              "während die Bank verbindet", Some (session AwaitingBankAuth)
-              "während Umsätze abgerufen werden", Some (session FetchingTransactions)
-              "während auf die TAN gewartet wird", Some (startedAs 0) ] do
+        // Der letzte Wert: folgt das Sheet hier einer laufenden Sitzung, die auf dem anderen Gerät abgebrochen wird, muss
+        // die Aufzählung den wartenden Satz zeigen und danach neu lesen (sonst prüft das Orakel dazu nichts).
+        for name, initial, followsRunning in
+            [ "ohne Sitzung", None, false
+              "mit beendeter Sitzung", Some (session Completed), false
+              "während die Bank verbindet", Some (session AwaitingBankAuth), true
+              "während Umsätze abgerufen werden", Some (session FetchingTransactions), true
+              "während auf die TAN gewartet wird", Some (startedAs 0), false ] do
             test $"In jeder Reihenfolge höchstens ein Start und eine TAN-Bestätigung, nie bei laufender Sitzung ({name})" {
-                let ends = explore initial
+                let ends, goneDone = explore initial
                 Expect.isGreaterThan ends 0 "die Aufzählung erreicht Enden"
+                if followsRunning then
+                    Expect.isTrue goneDone "der Satz zur verschwundenen Sitzung wird gezeigt und danach neu gelesen"
             }
     ]

@@ -25,9 +25,11 @@ type StartRecovery = {
     Before: SyncSessionId option
 }
 
-/// Wo ein Abruf steht. Solange er weder `FetchIdle` noch `FetchStillRunning` ist, löst „Abrufen“ nichts aus und ein
-/// zweiter Tipp keinen zweiten `startSync` oder `confirmTan`, sonst kommt womöglich eine zweite Push-TAN (ADR 0071:
-/// keine Challenge ohne Roman). In `FetchStillRunning` liest „Abrufen“ die Sitzung neu und startet nur ohne laufende.
+/// Wo ein Abruf steht. Solange er weder `FetchIdle` noch `FetchStillRunning` noch `FetchGoneUnseen` ist, löst „Abrufen“
+/// nichts aus und ein zweiter Tipp keinen zweiten `startSync` oder `confirmTan`, sonst kommt womöglich eine zweite
+/// Push-TAN (ADR 0071: keine Challenge ohne Roman). In `FetchStillRunning` liest „Abrufen“ die Sitzung neu und startet
+/// nur ohne laufende. In `FetchGoneUnseen` zeigt jedes Öffnen („Abrufen“, „Ansehen“) den wartenden Satz ohne zu lesen
+/// und geht nach `FetchIdle`; erst das nächste „Abrufen“ liest.
 type FetchPhase =
     | FetchIdle
     /// „Abrufen“ kam als Auftrag: die Sitzung wird zuerst gelesen, gestartet wird erst bei keiner oder
@@ -57,7 +59,8 @@ type Model = {
 }
 
 /// Läuft im Sheet gerade ein Abruf, den ein Neuladen verlöre (Push-TAN, Ergebnis)? `FetchStillRunning` zählt nicht:
-/// das Sheet liest dort nicht mehr nach, ein neues „Abrufen“ liest die Sitzung frisch.
+/// das Sheet liest dort nicht mehr nach, ein neues „Abrufen“ liest die Sitzung frisch. `FetchGoneUnseen` zählt auch
+/// nicht: die Sitzung ist weg, das Sheet hält nur den Satz dazu zurück, und nach einem Neuladen liest „Abrufen“ frisch.
 let fetchInFlight (phase: FetchPhase) : bool =
     match phase with
     | FetchIdle | FetchStillRunning | FetchGoneUnseen -> false

@@ -324,8 +324,6 @@ let inputActiveTests =
             let model = withCapture (fun c -> { c with Form = { c.Form with AmountText = "  " } }) (baseModel ())
             Expect.isFalse (State.isInputActive model) "leer"
         active "Abrufen: das Sheet ist offen" (fun m -> { m with Fetch = { m.Fetch with IsOpen = true } })
-        active "Abrufen: ein Start läuft" (fun m -> { m with Fetch = { m.Fetch with Phase = Components.Fetch.Types.FetchStarting None } })
-        active "Abrufen: TAN-Bestätigung läuft" (fun m -> { m with Fetch = { m.Fetch with Phase = Components.Fetch.Types.FetchConfirmingTan } })
         active "Regeln: EditingRule" (fun m ->
             let rule : Shared.Domain.Rule =
                 { Id = Shared.Domain.RuleId (Guid.NewGuid())
@@ -345,11 +343,33 @@ let inputActiveTests =
             let m = baseModel ()
             let m' = { m with Fetch = { m.Fetch with Session = Success (Some (session Shared.Domain.Completed)) } }
             Expect.isFalse (State.isInputActive m') "Completed"
+        // Je Phase bei geschlossenem Sheet: hält sie einen Abruf, den ein Neuladen verlöre (Push-TAN, Ergebnis)?
         // Review zu banking-import-bf3v9: nach der Frist des Nachlesens („Der Abruf läuft noch.“) pollt das Sheet nicht
         // mehr und hält weder Push-TAN noch Ergebnis. Die Phase `FetchStillRunning` galt trotzdem als laufender Abruf
         // und hielt bei geschlossenem Sheet bis zum nächsten Öffnen den Hinweis „Neue Version“ zurück.
-        testCase "Abrufen: ein geschlossenes Sheet, dessen Abruf nach der Frist noch lief, ist keine Eingabe" <| fun () ->
-            let m = baseModel ()
-            let m' = { m with Fetch = { m.Fetch with Phase = Components.Fetch.Types.FetchStillRunning } }
-            Expect.isFalse (State.isInputActive m') "läuft noch, Sheet zu"
+        // Review zu banking-import-gjm4f: ein geschlossenes Sheet, das den Satz zur verschwundenen Sitzung zurückhält
+        // (`FetchGoneUnseen`), ist keine Eingabe.
+        let recovering : Components.Fetch.Types.StartRecovery =
+            { Cause = Components.Fetch.Types.RunningSession; ReadsLeft = 1; ReadPlanned = false; Before = None }
+        let phases =
+            [ Components.Fetch.Types.FetchIdle, false
+              Components.Fetch.Types.FetchOrdered, true
+              Components.Fetch.Types.FetchStarting None, true
+              Components.Fetch.Types.FetchConfirmingTan, true
+              Components.Fetch.Types.FetchRecovering recovering, true
+              Components.Fetch.Types.FetchStillRunning, false
+              Components.Fetch.Types.FetchGoneUnseen, false ]
+        let caseName (phase: Components.Fetch.Types.FetchPhase) =
+            (Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(phase, typeof<Components.Fetch.Types.FetchPhase>) |> fst).Name
+        testCase "Abrufen: die Tabelle der Phasen kennt jede Phase" <| fun () ->
+            let all =
+                Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<Components.Fetch.Types.FetchPhase>
+                |> Array.map (fun case -> case.Name) |> Set.ofArray
+            Expect.equal (phases |> List.map (fst >> caseName) |> Set.ofList) all "jede Phase steht in der Tabelle"
+        for phase, expected in phases do
+            let verdict = if expected then "eine Eingabe" else "keine Eingabe"
+            testCase $"Abrufen: ein geschlossenes Sheet in {caseName phase} ist {verdict}" <| fun () ->
+                let m = baseModel ()
+                let m' = { m with Fetch = { m.Fetch with Phase = phase } }
+                Expect.equal (State.isInputActive m') expected "Sheet zu"
     ]
