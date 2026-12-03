@@ -3,7 +3,22 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-03, nach dem Lauf über das Bestandsreview banking-import (G1 bis G5).
+Zuletzt aktualisiert: 2026-12-03 abends, nach dem work-Lauf über infrastructure-h4q8n und banking-import-gjm4f.
+
+- **2026-12-03 (Abend):** Eine Welle, danach `/review-agents` mit Fixes auf `main`. Erledigt:
+  banking-import-gjm4f (Farben bei unsicherem Ausgang: „Der Abruf läuft noch.“ blau, fehlende Antwort in den Karten
+  Comdirect und Sync und bei „Bank trennen“ gelb, Ablehnung rot; ein auf dem anderen Gerät abgebrochener Abruf öffnet
+  das geschlossene Sheet nicht, der Satz steht beim nächsten Öffnen), PASS in Iteration 1. infrastructure-h4q8n
+  (Expecto-Hänger): Ursache per Stackdump gefunden, Verklemmung zwischen der Sperre von Console.Out und Expectos
+  Puffer-Sperre, behoben in `src/Tests/Main.fs`; dazu Zeitgrenze 15 min für den Expecto-Schritt (`BB_EXPECTO_TIMEOUT`),
+  PASS in Iteration 2 (Iteration 1: Regressionstest unter `dotnet test` rot). Review-Fixes: „Ansehen“ beendet den
+  wartenden Satz, Phasentabelle für `fetchInFlight`, Aufzählung mit Abbruch auf anderem Gerät, blauer Hinweis mit
+  Abstand wie der gelbe, Konsolen-Test im Gate streng. Roman: Satz bei fehlender Antwort auf „Trennen“ jetzt „Die
+  Verbindung kann trotzdem getrennt sein, BB liest den Stand neu.“ Letzter Code-Stand 6b541745, Gate VERIFY: PASS
+  (dotnet 6078, node 399). **Nicht deployt**, Deploy-Hinweise vom Nachtlauf gelten weiter. Offen für Roman: Regel
+  „Wächter nach 20 min“ in CLAUDE.md lockern, jetzt wo das Gate selbst abbricht; Prüfliste: blauer und gelber Kasten im
+  Sheet bei 412 px unterscheidbar. Nächste Kandidaten: infrastructure-wn83c (Egress-Regel für den Sidecar),
+  design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `todo/` ist leer.
 
 - **2026-12-03 (Vormittag):** Bestandsreview banking-import abgearbeitet, zwei Wellen, nach Welle 1 `/review-agents`
   mit Fixes auf `main` (Override C). Erledigt, alle Verifier PASS in Iteration 1: banking-import-bf3v9 (Sheet
