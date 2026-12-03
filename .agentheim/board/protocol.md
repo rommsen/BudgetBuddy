@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 15:48 -- Modeling / Promoted: infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-03 09:49 -- Modeling / Captured: banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
 
 **Type:** Modeling / Capture
