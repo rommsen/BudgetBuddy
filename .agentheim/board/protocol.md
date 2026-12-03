@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 09:49 -- Modeling / Captured: banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Drei Rückfragen aus dem Review nach Welle 1, von Roman entschieden: läuft noch blau, Antwort fehlt gelb, fremder Abbruch öffnet das Sheet nicht.
+
+---
+
 ## 2026-12-03 09:30 -- Work session ended
 
 **Type:** Work / Session end
