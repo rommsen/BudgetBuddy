@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 07:38 -- Modeling / Promoted: banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-03 07:38 -- Task verified and completed: banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
 
 **Type:** Work / Task completion
