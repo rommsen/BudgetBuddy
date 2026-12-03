@@ -8,8 +8,8 @@ created: 2026-12-03
 completed:
 depends_on: []
 blocks: []
-tags: [bestandsreview, captured]
-related_adrs: []
+tags: [bestandsreview, security, fehlertexte]
+related_adrs: [0093]
 related_research: []
 prior_art: []
 ---
@@ -31,7 +31,21 @@ Der ING-Weg gibt nur feste Sätze nach außen; Comdirect, Sitzung und Einstellun
 - src/Server/Api.fs:784 | review-backend Punkt 7 und ADR 0093 Punkt 8 | niedrig | `loadYnabTransactionsOfAccount` verwirft den `YnabError` ohne Logzeile; mit `ynabErrorText` loggen.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+
+- [ ] `failingSessionOnException` (`src/Server/BankImport.fs:494`) schreibt in Sitzung, `sync_sessions` und Antwort an den Client einen festen deutschen Satz mit dem Typnamen der Ausnahme, etwa „Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log.“ `ex.Message` geht nur ins Server-Log. Dasselbe gilt für `start_sync` (Zeile 730).
+- [ ] `saveComdirectCredentialsWith` (`src/Server/Api.fs:213`) und `cancel_sync` (Zeile 769) geben bei einer Ausnahme einen festen Satz zurück, nach dem Vorbild `IngSettings.storageFailedText`; `ex.Message` nur ins Server-Log.
+- [ ] Fehlen die Comdirect-Zugangsdaten (`comdirectSetupOf`, BankImport.fs:649), lautet der Satz deutsch und nutzt das Wort aus banking-import-kqj13: „Comdirect ist nicht eingerichtet. Richte die Zugangsdaten in den Einstellungen ein.“ (Wortlaut im Outcome, falls angepasst).
+- [ ] `loadYnabTransactionsOfAccount` (`src/Server/Api.fs:784`) schreibt beim verworfenen `YnabError` eine Logzeile mit `ynabErrorText`; das Verhalten nach außen bleibt.
+- [ ] Je Stelle ein Test auf der billigsten Ebene (Handler mit Ports bzw. API-Adapter): ein Port wirft eine Ausnahme mit einem erkennbaren Geheimtext; der Text steht weder in der Antwort noch in der gelesenen Sitzung, der feste Satz schon, und das Server-Log enthält ihn (Log-Umleitung in `testSequencedGroup TestGroups.InMemoryDb`, Doktrin Punkt 16). Die Tests sind vor dem Fix rot.
+- [ ] README banking-import: **Invariante Fehlertexte** sagt, dass auch Ausnahmen in Sitzung, Einstellungen und Abbruch nur feste Sätze nach außen geben.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-03, raw, unrefined. Needs a `modeling` refine pass before it can be promoted. Der Befund `src/Server/Ledger/CommandHandlers.fs:1651` (`WriteFailed ex.Message`) steckt schon in ledger-h7de3 (Fehlertexte in Ereignissen); dort bauen, nicht doppelt.
+
+Refinement 2026-12-03: Befunde am Code nachgelesen, sie gelten.
+
+Nicht Teil dieser Task: `WriteFailed ex.Message` in `src/Server/Ledger/CommandHandlers.fs:1651`. Der Befund steckt in ledger-h7de3 (Fehlertexte in Ereignissen) und wird dort gebaut.
+
+Hängt an banking-import-kqj13 (Bankeinstellungen nach DS-Muster) nur wegen des Worts „nicht eingerichtet“; läuft der Satz aus BankImport.fs:649 vorher, gilt das Wort trotzdem, weil Roman es am 2026-12-03 festgelegt hat. Darum kein `depends_on`.
+
+Prüfliste CLAUDE.md Security-Fallen: Comdirect-Zugangsdaten verlassen den Server nicht, auch nicht in Fehlermeldungen (Doktrin Punkt 14). Der Test für `saveComdirectCredentialsWith` belegt das mit einem Geheimtext in der Ausnahme.
