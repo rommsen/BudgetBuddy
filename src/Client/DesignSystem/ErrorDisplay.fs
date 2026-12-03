@@ -397,14 +397,15 @@ module ErrorDisplay =
             ]
         ]
 
-    /// Fläche und Rand der blauen Hinweise `infoWithLead` und `hintWithLink` (Hinweis, ADR 0087 Punkt 4).
-    let infoBoxClass = "flex items-start gap-3 p-3 rounded-lg bg-info/5 border border-info/20"
+    /// Fläche, Rand und Aufbau der blauen Hinweise `infoWithLead` und `hintWithLink` (Hinweis, ADR 0087 Punkt 4), ohne
+    /// Innenabstand: `infoWithLead` hat den von `noticeWithLead`, `hintWithLink` seinen eigenen.
+    let private infoSurfaceClass = "rounded-lg bg-info/5 border border-info/20 flex items-start gap-3"
 
     /// Hinweis in Blau mit fettem Anfang, Aufbau wie `noticeWithLead`: nichts zu tun, nur zu wissen. „**Der Abruf läuft
     /// noch.** Er dauert länger als 2 Minuten. …“ im Sheet „Abrufen“ (banking-import-gjm4f).
     let infoWithLead (lead: string) (message: string) =
         Html.div [
-            prop.className infoBoxClass
+            prop.className $"{infoSurfaceClass} px-4 py-3"
             prop.role "status"
             prop.children [
                 Icons.info MD Icons.Info
@@ -423,7 +424,7 @@ module ErrorDisplay =
     /// im Akzent mit `Icons.externalLink` und hat am Handy 48 px Trefferfläche (`TouchTargets.minHeight`).
     let hintWithLink (before: string) (linkText: string) (href: string) (after: string) =
         Html.div [
-            prop.className infoBoxClass
+            prop.className $"{infoSurfaceClass} p-3"
             prop.children [
                 Icons.info MD Icons.Info
                 Html.p [
