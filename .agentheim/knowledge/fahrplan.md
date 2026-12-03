@@ -17,10 +17,10 @@ Zuletzt aktualisiert: 2026-12-03, nach dem Lauf über das Bestandsreview banking
   Nachlesen bei fehlender Antwort auf „Automatisch abrufen“, „läuft noch“ hält „Neue Version“ nicht zurück. Neue
   Task infrastructure-h4q8n (Expecto hängt unter Last ohne Ausgabe, dreimal beobachtet). Letzter Code-Stand 7f63f720,
   Gate grün (Verifier kqj13 auf dem kombinierten Stand: dotnet 6065, node 393). **Nicht deployt**, die Deploy-Hinweise
-  vom Nachtlauf darunter gelten weiter. Offene Rückfragen: Farbe von „Der Abruf läuft noch.“, Rot bei unsicherem
-  Ausgang („Antwort fehlt“), Sheet springt bei fremder abgebrochener Sitzung rot auf; dazu aus dem Nachtlauf Kontowahl
-  am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. Vorgeschlagen: `/review-agents` für Welle 2 (kksz1, kqj13)
-  mit review-frontend, review-design, review-tests, review-backend. Nächste Kandidaten: infrastructure-h4q8n,
+  vom Nachtlauf darunter gelten weiter. Rückfragen aus dem Review entschieden und als banking-import-gjm4f
+  (Farben bei unsicherem Ausgang) in `todo/`: „läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet
+  nicht. Offen aus dem Nachtlauf: Kontowahl am Handy, ING-Sperre im Sheet, Ergebnis-Kopf, PC-Toast. Vorgeschlagen: `/review-agents` für Welle 2 (kksz1, kqj13)
+  mit review-frontend, review-design, review-tests, review-backend. Nächste Kandidaten: banking-import-gjm4f, infrastructure-h4q8n,
   infrastructure-wn83c (Egress-Regel für den Sidecar), design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D).
 
 - **2026-12-03 (Nachtlauf):** ING fertig für den Deploy. Zwei Wellen, nach jeder `/review-agents` mit Fixes auf
