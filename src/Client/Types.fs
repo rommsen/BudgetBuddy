@@ -471,18 +471,22 @@ module FeedbackSlot =
         | Some { Kind = UndoReviewMark _ } -> Some (ReviewedBySwipe, 1)
         | _ -> None
 
-    /// Eine Meldung mit Aktion und Detail getrennt, ohne Knopf (etwa „Regel angelegt“ / Name der Regel). Der Toast am
-    /// PC zeigt „Aktion · Detail“, bei einem Fehler „Aktion: Detail“.
-    let message (id: Guid) (tone: FeedbackTone) (action: string) (detail: string option) : FeedbackMessage =
+    /// Wie `message`, mit eigenem Trenner zwischen Aktion und Detail im Toast am PC.
+    let messageWith (separator: string) (id: Guid) (tone: FeedbackTone) (action: string) (detail: string option) : FeedbackMessage =
         { Id = id
           Tone = tone
           Action = action
           Detail = detail
           Act = None
           Group = None
-          ToastSeparator = (if tone = FeedbackError then ": " else " · ")
+          ToastSeparator = separator
           ToastHidden = false
           ToastExiting = false }
+
+    /// Eine Meldung mit Aktion und Detail getrennt, ohne Knopf (etwa „Regel angelegt“ / Name der Regel). Der Toast am
+    /// PC zeigt „Aktion · Detail“, bei einem Fehler „Aktion: Detail“.
+    let message (id: Guid) (tone: FeedbackTone) (action: string) (detail: string option) : FeedbackMessage =
+        messageWith (if tone = FeedbackError then ": " else " · ") id tone action detail
 
     /// Eine Meldung aus einem Toast von heute (`ShowToast`, `ShowToastWithAction`).
     let ofToast (id: Guid) (text: string) (toastType: ToastType) (act: ToastAction option) : FeedbackMessage =

@@ -212,12 +212,13 @@ let sheetMessage (testId: string) (success: bool) (title: string) (description: 
 let sheetMessageBusy (testId: string) (title: string) (description: string) =
     sheetMessageWith testId true false title description
 
-/// Ton einer Zeile in `sheetResult`: normal, Problem (rot, der Satz darunter wird vorgelesen) oder gedämpft
-/// (übersprungen).
+/// Ton einer Zeile in `sheetResult`: normal, Problem (Wert und Satz darunter rot), Teilerfolg (Wert normal, nur der Satz
+/// darunter rot: die Zahl ist kein Fehler und kein Minus, §2) oder gedämpft (übersprungen).
 [<RequireQualifiedAccess>]
 type ResultRowTone =
     | Plain
     | Alert
+    | Partial
     | Muted
 
 /// Eine Zeile unter Kopf und Satz von `sheetResult`: links `Label`, rechts `Value` in Mono, darunter optional `Note`.
@@ -228,14 +229,23 @@ type ResultRow = {
     Note: string option
 }
 
-let private resultRowColor (tone: ResultRowTone) =
+/// Farbe des Werts rechts.
+let private resultValueColor (tone: ResultRowTone) =
+    match tone with
+    | ResultRowTone.Plain | ResultRowTone.Partial -> Colors.textPrimary
+    | ResultRowTone.Alert -> Colors.error
+    | ResultRowTone.Muted -> Colors.textSecondary
+
+/// Farbe des Satzes darunter.
+let private resultNoteColor (tone: ResultRowTone) =
     match tone with
     | ResultRowTone.Plain -> Colors.textPrimary
-    | ResultRowTone.Alert -> Colors.error
+    | ResultRowTone.Alert | ResultRowTone.Partial -> Colors.error
     | ResultRowTone.Muted -> Colors.textSecondary
 
 let private resultRow (row: ResultRow) =
     Html.div [
+        prop.key row.Label
         prop.custom ("data-testid", "sheet-result-row")
         prop.className $"flex min-h-10 flex-col gap-1 border-t {Borders.default'} pt-2.5"
         prop.children [
@@ -245,7 +255,7 @@ let private resultRow (row: ResultRow) =
                     Html.span [ prop.className $"{FontSizes.emphasis} {Colors.textPrimary} min-w-0 break-words"; prop.text row.Label ]
                     Html.span [
                         prop.custom ("data-testid", "sheet-result-value")
-                        prop.className $"{FontSizes.emphasis} {Fonts.mono} tabular-nums shrink-0 {resultRowColor row.Tone}"
+                        prop.className $"{FontSizes.emphasis} {Fonts.mono} tabular-nums shrink-0 {resultValueColor row.Tone}"
                         prop.text row.Value
                     ]
                 ]
@@ -254,8 +264,7 @@ let private resultRow (row: ResultRow) =
             | Some note ->
                 Html.p [
                     prop.custom ("data-testid", "sheet-result-note")
-                    if row.Tone = ResultRowTone.Alert then prop.role "alert"
-                    prop.className $"{FontSizes.compact} {resultRowColor row.Tone} break-words"
+                    prop.className $"{FontSizes.compact} {resultNoteColor row.Tone} break-words"
                     prop.text note
                 ]
             | None -> Html.none
@@ -264,9 +273,10 @@ let private resultRow (row: ResultRow) =
 
 /// Ergebnis in einem Sheet oder Dialog mit Zeilen darunter (Skizze ING, Board `SheetBeide`, banking-import-kxjj1): eine
 /// Karte mit Rahmen, links bündig, Kopf 18 px halbfett (gelungen in Grün, §2), darunter der Satz 14 px gedämpft, dann je
-/// Zeile links ein Name und rechts ein Wert in Mono, durch eine Linie getrennt. Eine Zeile mit Problem ist rot und ihr
-/// Satz darunter `role="alert"`, eine übersprungene gedämpft. Das Ganze ist `role status` mit `aria-live polite`, wie
-/// `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird.
+/// Zeile links ein Name und rechts ein Wert in Mono, durch eine Linie getrennt. Eine Zeile mit Problem ist rot, bei einem
+/// Teilerfolg nur ihr Satz darunter, eine übersprungene gedämpft. Das Ganze ist `role status` mit `aria-live polite`, wie
+/// `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird. Die Zeilen tragen keine eigene
+/// Live-Region (`role="alert"`): verschachtelt in der äußeren würde ihr Satz doppelt vorgelesen.
 let sheetResult (testId: string) (success: bool) (title: string) (description: string) (rows: ResultRow list) =
     Html.div [
         prop.custom ("data-testid", testId)
@@ -283,7 +293,7 @@ let sheetResult (testId: string) (success: bool) (title: string) (description: s
         ]
     ]
 
-let emptyState (icon: ReactElement)(title: string) (description: string) (action: ReactElement option) =
+let emptyState (icon: ReactElement) (title: string) (description: string) (action: ReactElement option) =
     Html.div [
         prop.className "rounded-xl bg-surface-card border border-border-default border-dashed p-8 md:p-12 text-center"
         prop.children [

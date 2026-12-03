@@ -197,6 +197,8 @@ let transitionTests =
             | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
                 Expect.equal (message.Tone, message.Action, message.Detail) (FeedbackError, "ING nicht abgerufen", Some "2 neue Buchungen") "Meldung"
                 Expect.equal (message.Act |> Option.map (fun a -> a.Label, a.Kind)) (Some ("Ansehen", ShowFetchResult)) "Ansehen"
+                // Review-Fund: das Detail ist die Zahl des Abrufs, kein Grund. Am PC „ · “ wie ohne Problem, nicht „: “.
+                Expect.equal (FeedbackSlot.toastText message) "ING nicht abgerufen · 2 neue Buchungen" "PC-Toast"
                 let shown, _ = State.update (State.ShowFeedback message) (rootModel Overview)
                 let clicked, cmd = State.update (State.FeedbackActClicked message.Id) shown
                 Expect.isNone clicked.Feedback "der Platz leert sich"
