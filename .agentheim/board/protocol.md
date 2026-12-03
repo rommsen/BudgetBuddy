@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 21:15 -- Review-Lauf: Welle 3 (banking-import-gjm4f, infrastructure-h4q8n)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 8796f8cb..b998fbdb (banking-import-gjm4f, infrastructure-h4q8n)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 14, verworfen 1, Rückfrage 1 (entschieden), Ticket 0
+**Commits:** a5a153c8 (blauer Hinweis mit Abstand wie noticeWithLead, noteBelowField, aria-describedby am Transaktionszeitraum, infoSurfaceClass privat), 24deea81 (Ansehen beendet den wartenden Satz, Phasentabelle für fetchInFlight, Aufzählung mit Abbruch auf anderem Gerät), eac90a3b (Konsolen-Test im Direktaufruf streng über AppContext-Schalter, eigener Thread, TERM-Test ohne Wettlauf, Wortlaut-Test entfernt), 6b541745 (Satz bei fehlender Antwort auf Trennen)
+**Verworfen:** Erkennung der fehlenden Antwort beim Trennen am Text (steht schon in der Kann-Sammlung banking-import-asr13)
+**Rückfrage:** Satz bei fehlender Antwort auf Trennen (Roman: in der Form der anderen Sätze)
+**Offen für die Prüfliste:** blauer und gelber Kasten im Sheet Abrufen bei 412 px unterscheidbar; gelber Kasten beim Trennen und gelber Satz im Bankblock gleichzeitig
+**Verifikation:** VERIFY: PASS (dotnet 6078 grün, node 399 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf main 6b541745
+
+---
+
 ## 2026-12-03 18:00 -- Work session ended
 
 **Type:** Work / Session end
