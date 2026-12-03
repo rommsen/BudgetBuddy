@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 2
 - **Todo:** 2
-- **Doing:** 1
-- **Done:** 26
+- **Doing:** 0
+- **Done:** 27
 <!-- task-counts:end -->
 
 ### Todo
@@ -24,11 +24,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `doing/banking-import-j1jy8-invarianten-ohne-test.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `done/banking-import-j1jy8-invarianten-ohne-test.md`
 - **banking-import-bf3v9** — "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN" (bug) — `done/banking-import-bf3v9-laufende-aufrufe-nicht-gebunden.md`
 - **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `done/banking-import-c7y43-rohe-ausnahmetexte.md`
 - **banking-import-kxjj1** — "Abrufen-Ergebnis, Meldungsplatz, Kopfzeile der Übersicht und „Zu tun“ zeigen beide Banken: Zahlen je Bank, übersprungene Bank, ING-Ablehnung" (feature) — `done/banking-import-kxjj1-abrufen-ergebnis-und-uebersicht-je-bank.md`

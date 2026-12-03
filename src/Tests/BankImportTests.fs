@@ -691,6 +691,38 @@ let confirmTanTests =
             Expect.isTrue (isConnected probe.Connection) "verbunden"
     ]
 
+[<Tests>]
+let accountIdAfterTanTests =
+    // Geteilt: die In-Memory-DB (das Kassenbuch hinter `Resolve`). Eigene Liste neben `confirmTanTests`
+    // (banking-import-j1jy8).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "confirmTan: die Konto-Id fehlt nach der TAN, die ING lief" [
+
+        // README **Invariante Konto-Id**: „Fehlt sie erst nach der TAN, fragt BB Comdirect nicht ab, Comdirect trägt diese
+        // Meldung als Satz, und die Sitzung scheitert, wenn keine andere Bank ohne Problem lief.“ Hier lief die ING ohne
+        // Problem: die Sitzung ist beendet.
+        testCase "Fehlt die Konto-Id erst nach der TAN und lief die ING ohne Problem, trägt Comdirect die Meldung und der Lauf ist beendet" <| fun () ->
+            let probe = Probe(Disconnected)
+            let ingCounts = { emptyFetchCounts with NewEntries = 2 }
+            probe.Ing <- { IsSetUp = (fun () -> async.Return true); Run = fun _ -> async.Return (BankRan (ingCounts, None)) }
+            let ports = probe.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            Expect.equal waiting.Banks [ { Bank = ImportBank.Ing; Outcome = BankRan (ingCounts, None) } ] "die ING lief vor der TAN"
+            probe.Settings <- { probe.Settings with Comdirect = Some { credentials with AccountId = None } }
+            let finished =
+                match confirmTanWith ports waiting.Id |> run with
+                | Ok session -> session
+                | Error error -> failtestf "beendet erwartet: %A" error
+            Expect.equal finished.Status Completed "beendet"
+            Expect.equal
+                finished.Banks
+                [ { Bank = ImportBank.Ing; Outcome = BankRan (ingCounts, None) }
+                  { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, Some missingAccountIdMessage) } ]
+                "Comdirect mit der Meldung zur Konto-Id"
+            Expect.equal probe.Fetches 0 "Comdirect nicht abgerufen"
+            Expect.equal (Seq.last probe.Sessions.Changed).Status Completed "beendet gespeichert"
+    ]
+
 let private storedProbe () =
     Probe(Disconnected, StoredRead = async.Return (StoredReadable stored))
 

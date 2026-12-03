@@ -880,10 +880,11 @@ module SyncSessions =
             vanished_key_count = counts.VanishedKeys
         |}
 
-    /// Schreibt die Sitzung (`sessionSql`) und ersetzt ihre Zeilen je Bank, in einer Transaktion.
-    let private writeSession (sessionSql: string) (session: SyncSession) : Async<unit> =
+    /// Schreibt die Sitzung (`sessionSql`) und ersetzt ihre Zeilen je Bank, in einer Transaktion. `connect` liefert die
+    /// Verbindung (im Server `getConnection`, im Test eine eigene Datenbank).
+    let private writeSession (connect: unit -> SqliteConnection) (sessionSql: string) (session: SyncSession) : Async<unit> =
         async {
-            use conn = getConnection()
+            use conn = connect ()
             conn.Open()
             use transaction = conn.BeginTransaction()
             let sessionParameters = parameters session
@@ -906,8 +907,9 @@ module SyncSessions =
             transaction.Commit()
         }
 
-    let createSession (session: SyncSession) : Async<unit> =
+    let createSessionOn (connect: unit -> SqliteConnection) (session: SyncSession) : Async<unit> =
         writeSession
+            connect
             """INSERT INTO sync_sessions
                (id, started_at, completed_at, status, triggered_by, new_count, by_rule_count, by_order_id_count,
                 without_category_count, safe_duplicate_count, held_count, not_in_ynab_count, future_dated_count, banks_recorded)
@@ -915,8 +917,9 @@ module SyncSessions =
                 @without_category_count, @safe_duplicate_count, @held_count, @not_in_ynab_count, @future_dated_count, 1)"""
             session
 
-    let updateSession (session: SyncSession) : Async<unit> =
+    let updateSessionOn (connect: unit -> SqliteConnection) (session: SyncSession) : Async<unit> =
         writeSession
+            connect
             """UPDATE sync_sessions
                SET completed_at = @completed_at, status = @status, triggered_by = @triggered_by,
                    new_count = @new_count, by_rule_count = @by_rule_count, by_order_id_count = @by_order_id_count,
@@ -925,6 +928,10 @@ module SyncSessions =
                    future_dated_count = @future_dated_count, banks_recorded = 1
                WHERE id = @id"""
             session
+
+    let createSession (session: SyncSession) : Async<unit> = createSessionOn getConnection session
+
+    let updateSession (session: SyncSession) : Async<unit> = updateSessionOn getConnection session
 
     /// Die Zeilen je Bank zu diesen Sitzungen, in einer Abfrage, je Sitzung in der Reihenfolge des Laufs.
     let private loadBanks (conn: Microsoft.Data.Sqlite.SqliteConnection) (ids: string list) : Async<Map<string, BankFetch list>> =
