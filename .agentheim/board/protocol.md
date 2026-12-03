@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 06:06 -- Capture / Captured: banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Tote Typen und tautologische Tests rund um Comdirect und Duplikate
+
+---
+
 ## 2026-12-03 06:06 -- Capture / Captured: banking-import-j1jy8 - "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung"
 
 **Type:** Capture

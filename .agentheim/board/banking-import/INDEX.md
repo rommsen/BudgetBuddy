@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
+- **Backlog:** 7
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 24
@@ -54,6 +54,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `backlog/banking-import-kksz1-tote-typen-tautologische-tests.md`
 - **banking-import-j1jy8** — "Invarianten der README ohne Test: Konto-Id und Transaktion der Sync-Sitzung" (chore) — `backlog/banking-import-j1jy8-invarianten-ohne-test.md`
 - **banking-import-c7y43** — "Rohe Ausnahmetexte erreichen Client und Historie" (bug) — `backlog/banking-import-c7y43-rohe-ausnahmetexte.md`
 - **banking-import-kqj13** — "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“" (bug) — `backlog/banking-import-kqj13-bankeinstellungen-nach-ds-muster.md`
