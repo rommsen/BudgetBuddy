@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 07:38 -- Task verified and completed: banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
+
+**Type:** Work / Task completion
+**Task:** banking-import-bf3v9 - "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
+**Summary:** Sheet „Abrufen“ folgt einer laufenden Sitzung, Karten Comdirect und Sync binden Aufrufe an Laufzustände
+**Duration:** 40m
+**Verification:** PASS (iteration 1)
+**Files changed:** 12
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
 ## 2026-12-03 07:33 -- Task verified and completed: banking-import-c7y43 - "Rohe Ausnahmetexte erreichen Client und Historie"
 
 **Type:** Work / Task completion

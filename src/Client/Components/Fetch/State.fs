@@ -6,10 +6,13 @@ open Types
 open Shared.Domain
 open Client
 
+/// Der Abruf liegt nicht mehr auf dem Server (abgebrochen, etwa auf dem anderen Gerät).
+let sessionGoneMessage = "Der Abruf ist nicht mehr offen. Bitte neu abrufen."
+
 /// Die Meldung eines Fehlers im Sheet. Der Server liefert deutsche Sätze, hier kommt nichts davor.
 let syncErrorText (error: SyncError) : string =
     match error with
-    | SyncError.SessionNotFound _ -> "Der Abruf ist nicht mehr offen. Bitte neu abrufen."
+    | SyncError.SessionNotFound _ -> sessionGoneMessage
     | SyncError.ComdirectAuthFailed reason -> reason
     | SyncError.TanTimeout -> "Die TAN wurde nicht rechtzeitig bestätigt. Bitte neu abrufen."
     | SyncError.TransactionFetchFailed message -> message
@@ -34,6 +37,10 @@ let interruptedStartTimeoutMessage (reason: string) : string =
 /// Fehlertext, wenn das Lesen der Sitzung vor dem Start scheitert: gestartet wurde noch nichts.
 let sessionReadFailedMessage (reason: string) : string =
     $"Der Stand des Abrufs ließ sich nicht lesen ({reason}). Es wurde nichts abgerufen. Bitte neu abrufen."
+
+/// Fehlertext, wenn das Nachlesen einer laufenden Sitzung (beim Öffnen gelesen) scheitert. Gestartet hat das Sheet nichts.
+let runningSessionReadFailedMessage (reason: string) : string =
+    $"Der Stand des laufenden Abrufs ließ sich nicht lesen ({reason}). Öffne „Abrufen“ gleich noch einmal."
 
 /// Die Meldung nach einem Abruf, während das Sheet zu war. Ohne Problem: Aktion „Abgerufen“ (das ✓ setzt die Leiste),
 /// darunter der Titel. Ohne neue Buchung, aber mit Umsätzen in der Zukunft, sagt „Nichts Neues“ allein zu wenig; der
@@ -110,7 +117,7 @@ let private settled (session: SyncSession) (model: Model) : Model * ExternalMsg 
     | AwaitingTan -> surfaced model, NoOp
     | _ -> model, NoOp
 
-/// Eine Antwort beim Nachlesen nach verlorener Antwort.
+/// Eine Antwort beim Nachlesen nach verlorener Antwort oder einer laufenden Sitzung.
 let private recover (recovery: StartRecovery) (session: SyncSession option) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let isOurs (s: SyncSession) = Some s.Id <> recovery.Before
     match session with
@@ -122,19 +129,32 @@ let private recover (recovery: StartRecovery) (session: SyncSession option) (mod
         if recovery.ReadPlanned then
             model, Cmd.none, NoOp
         elif recovery.ReadsLeft <= 0 then
-            failed (interruptedStartTimeoutMessage recovery.Reason) model, Cmd.none, NoOp
+            match recovery.Cause with
+            | LostAnswer reason -> failed (interruptedStartTimeoutMessage reason) model, Cmd.none, NoOp
+            // Die Sitzung läuft nur länger: kein Fehler, ein neues „Abrufen“ liest wieder.
+            | RunningSession -> { model with Session = Success (Some s); Phase = FetchStillRunning }, Cmd.none, NoOp
         else
             let readsLeft = recovery.ReadsLeft - 1
             { model with Phase = FetchRecovering { recovery with ReadsLeft = readsLeft; ReadPlanned = true } },
             Debounce.delayed interruptedStartPollMs (InterruptedStartReadDue readsLeft),
             NoOp
     | _ ->
+        match recovery.Cause with
         // Der Start kam nie an, oder die Sitzung stammt aus einem früheren Abruf.
-        failed (interruptedStartMessage recovery.Reason) model, Cmd.none, NoOp
+        | LostAnswer reason -> failed (interruptedStartMessage reason) model, Cmd.none, NoOp
+        // Die laufende Sitzung ist weg, etwa auf dem anderen Gerät abgebrochen.
+        | RunningSession ->
+            failed sessionGoneMessage model, Cmd.none, NoOp
+
+/// Das Lesen beim Nachlesen scheitert.
+let private recoveryReadFailed (recovery: StartRecovery) (reason: string) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+    match recovery.Cause with
+    | LostAnswer lost -> failed (interruptedStartMessage lost) model, Cmd.none, NoOp
+    | RunningSession -> failed (runningSessionReadFailedMessage reason) model, Cmd.none, NoOp
 
 /// Nachlesen nach verlorener Antwort: das erste Lesen geht sofort los.
 let private recoverFrom (ports: FetchPorts) (reason: string) (before: SyncSessionId option) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
-    let recovery = { Reason = reason; ReadsLeft = interruptedStartReadLimit; ReadPlanned = false; Before = before }
+    let recovery = { Cause = LostAnswer reason; ReadsLeft = interruptedStartReadLimit; ReadPlanned = false; Before = before }
     let reading, cmd = readSession ports { model with Phase = FetchRecovering recovery }
     reading, cmd, NoOp
 
@@ -142,8 +162,9 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     match msg with
     | Opened ->
         let model = { model with IsOpen = true }
-        // Ein Auftrag, ein Start, eine TAN-Bestätigung oder ein Nachlesen läuft schon: das Sheet zeigt ihn.
-        if model.Phase <> FetchIdle then
+        // Ein Auftrag, ein Start, eine TAN-Bestätigung oder ein Nachlesen läuft schon: das Sheet zeigt ihn. Lief eine
+        // Sitzung nach der Frist noch, liest „Abrufen“ neu.
+        if model.Phase <> FetchIdle && model.Phase <> FetchStillRunning then
             model, Cmd.none, NoOp
         else
             let reading, cmd = readSession ports { model with Phase = FetchOrdered; Session = Loading }
@@ -156,7 +177,7 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | SessionReadAnswered (_, answer) ->
         match model.Phase, answer with
         | FetchRecovering recovery, Ok session -> recover recovery session model
-        | FetchRecovering recovery, Error _ -> failed (interruptedStartMessage recovery.Reason) model, Cmd.none, NoOp
+        | FetchRecovering recovery, Error reason -> recoveryReadFailed recovery reason model
         // Das Lesen vor dem Start scheitert: es ging kein Start verloren.
         | _, Error reason -> failed (sessionReadFailedMessage reason) model, Cmd.none, NoOp
         | phase, Ok session ->
@@ -169,6 +190,11 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
             | _, Some ({ Status = AwaitingTan } as waiting) ->
                 let model', external = settled waiting model
                 model', Cmd.none, external
+            // Eine Sitzung läuft (zweites Gerät, Neuladen): das Sheet folgt ihr im Takt des Nachlesens bis zum Ende und
+            // startet nie selbst (ADR 0071). Früher stand hier `FetchIdle`, und „Rufe ab…“ blieb für immer stehen.
+            | FetchOrdered, Some running ->
+                let recovery = { Cause = RunningSession; ReadsLeft = interruptedStartReadLimit; ReadPlanned = false; Before = None }
+                recover recovery (Some running) { model with Session = Success session; Phase = FetchRecovering recovery }
             | _ -> { model with Phase = FetchIdle; Session = Success session }, Cmd.none, NoOp
 
     | SyncStarted answer ->

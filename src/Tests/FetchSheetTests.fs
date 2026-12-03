@@ -532,3 +532,88 @@ let closedSheetTests =
             let _, okExt = steps calls tan [ SyncCancelled (Ok ()) ]
             Expect.equal okExt NoOp "gelungenes Abbrechen meldet nichts"
     ]
+
+// banking-import-bf3v9 (Bestandsreview G1): las „Abrufen“ eine laufende Sitzung (zweites Gerät, Neuladen), setzte das
+// Sheet die Phase auf `FetchIdle` ohne weiterzulesen, und „Rufe ab…“ stand für immer da. Heute liest es im Takt des
+// Nachlesens nach verlorener Antwort weiter, bis die Sitzung endet, und startet nie selbst (ADR 0071).
+[<Tests>]
+let runningSessionTests =
+    let running = Some { booked with Status = FetchingTransactions }
+    /// „Abrufen“ und die Lesantwort mit einer laufenden Sitzung.
+    let openedOnRunning (calls: Calls) =
+        let opened, _ = steps calls init [ Opened ]
+        let model, _ = steps calls opened [ SessionReadAnswered (opened.SessionReadVersion, Ok running) ]
+        model
+    /// Ein Takt des Nachlesens: Pause um, Lesen, Antwort.
+    let tick (calls: Calls) (answer: SyncSession option) (model: Model) =
+        match model.Phase with
+        | FetchRecovering recovery ->
+            let read, _ = steps calls model [ InterruptedStartReadDue recovery.ReadsLeft ]
+            steps calls read [ SessionReadAnswered (read.SessionReadVersion, Ok answer) ]
+        | other -> failtestf "Nachlesen erwartet: %A" other
+    testList "Abrufen: eine laufende Sitzung beim Öffnen" [
+
+        // kaputt: GIVEN eine laufende Sitzung auf dem Server WHEN „Abrufen“ THEN liest das Sheet nach und zeigt das Ergebnis.
+        testCase "das Sheet liest nach, bis die Sitzung endet, und zeigt dann das Ergebnis" <| fun () ->
+            let calls = newCalls ()
+            let following = openedOnRunning calls
+            Expect.equal (sheetScreen following) RunningScreen "Rufe ab…"
+            let readsBefore = calls.Reads
+            let stillRunning, _ = tick calls (Some { booked with Status = ImportingToYnab }) following
+            Expect.equal (sheetScreen stillRunning) RunningScreen "weiter Rufe ab…"
+            let model, ext = tick calls (Some booked) stillRunning
+            Expect.equal (sheetScreen model) (DoneScreen (booked.Counts, booked.Banks)) "Ergebnis"
+            Expect.equal ext (FetchFinished None) "Zu tun und Zähler laden neu"
+            Expect.equal (calls.Reads - readsBefore) 2 "je Takt ein Lesen"
+            Expect.equal calls.Starts 0 "nie gestartet"
+
+        testCase "der erste Takt läuft nach derselben Pause wie das Nachlesen nach verlorener Antwort" <| fun () ->
+            let calls = newCalls ()
+            let opened, _ = steps calls init [ Opened ]
+            let _, cmd, _ = updateWith (portsWith calls) (SessionReadAnswered (opened.SessionReadVersion, Ok running)) opened
+            CmdTiming.expectAfter interruptedStartPollMs (InterruptedStartReadDue (interruptedStartReadLimit - 1)) cmd
+
+        for name, answer, expected in
+            [ "die TAN", Some waitingTan, TanScreen
+              "den Fehler", Some { booked with Status = Failed "Die Bank antwortet nicht." }, ErrorScreen "Die Bank antwortet nicht." ] do
+            testCase $"wird die Sitzung beim Nachlesen still, zeigt das Sheet {name} wie bei einem eigenen Start" <| fun () ->
+                let calls = newCalls ()
+                let model, _ = tick calls answer (openedOnRunning calls)
+                Expect.equal (sheetScreen model) expected name
+                Expect.isTrue model.IsOpen "offen"
+                Expect.equal calls.Starts 0 "nie gestartet"
+
+        testCase "verschwindet die Sitzung beim Nachlesen, sagt das Sheet, dass der Abruf nicht mehr offen ist" <| fun () ->
+            let calls = newCalls ()
+            let model, _ = tick calls None (openedOnRunning calls)
+            Expect.equal (sheetScreen model) (ErrorScreen sessionGoneMessage) "nicht mehr offen"
+            Expect.equal calls.Starts 0 "nie gestartet"
+
+        testCase "endet das Nachlesen ohne Ende der Sitzung, steht gelb, dass der Abruf noch läuft, kein Fehler" <| fun () ->
+            let calls = newCalls ()
+            let rec poll (model: Model) (rounds: int) =
+                match model.Phase with
+                | FetchRecovering _ when rounds <= interruptedStartReadLimit -> poll (fst (tick calls running model)) (rounds + 1)
+                | _ -> model, rounds
+            let model, rounds = poll (openedOnRunning calls) 0
+            Expect.equal (sheetScreen model) StillRunningScreen "läuft noch"
+            Expect.equal rounds interruptedStartReadLimit "so viele Takte wie die Frist"
+            Expect.equal calls.Starts 0 "nie gestartet"
+            // Ein neues „Abrufen“ liest wieder.
+            let readsBefore = calls.Reads
+            let reopened, _ = steps calls { model with IsOpen = false } [ Opened ]
+            Expect.equal calls.Reads (readsBefore + 1) "liest neu"
+            Expect.equal (sheetScreen reopened) RunningScreen "Rufe ab…"
+
+        testCase "scheitert das Nachlesen, sagt das Sheet, dass der Stand des laufenden Abrufs fehlt" <| fun () ->
+            let calls = newCalls ()
+            let following = openedOnRunning calls
+            let model =
+                match following.Phase with
+                | FetchRecovering recovery ->
+                    let read, _ = steps calls following [ InterruptedStartReadDue recovery.ReadsLeft ]
+                    fst (steps calls read [ SessionReadAnswered (read.SessionReadVersion, Error "Http error (0)") ])
+                | other -> failtestf "Nachlesen erwartet: %A" other
+            Expect.equal (sheetScreen model) (ErrorScreen (runningSessionReadFailedMessage "Http error (0)")) "eigener Satz"
+            Expect.equal calls.Starts 0 "nie gestartet"
+    ]

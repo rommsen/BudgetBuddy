@@ -1,7 +1,7 @@
 ---
 id: banking-import-bf3v9
 title: "Laufende Aufrufe nicht gebunden: Sheet „Abrufen“ hängt, Karte Comdirect startet eine zweite Push-TAN"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-03
@@ -72,3 +72,29 @@ Refinement 2026-12-03: Alle neun Befunde am Code auf `main` nachgelesen, sie gel
 - Bei offener TAN bleibt die Karte bedienbar über „TAN bestätigt“: scheitert die Bestätigung, ist die TAN geschlossen und „Verbindung testen“ wieder frei. Nach Neuladen kennt der Client die offene TAN nicht, dann ist der Test frei wie heute.
 - Neue Pflichtfelder in Nachrichten betreffen nur den Client. Ändert sich ein Record in `src/Shared/`, Fixtures in `scripts/*.test.mjs` im selben Schritt nachziehen (CLAUDE.md Laufzeitfallen).
 - README banking-import: **Invariante verlorene Antwort** um den Fall der Karte Comdirect ergänzen, falls dort nur das Sheet steht.
+
+## Outcome
+
+Alle neun Befunde der Gruppe G1 sind behoben. `./verify.sh` im Worktree: VERIFY: PASS (dotnet 6053 grün, 17 opt-in übersprungen, node 393 grün, Build, guard:classes, guard:tokens).
+
+**Sheet „Abrufen“** (`src/Client/Components/Fetch/State.fs`, `Types.fs`, `View.fs`)
+- Liest der Auftrag eine laufende Sitzung, geht das Sheet in `FetchRecovering` mit `Cause = RunningSession` (neuer Typ `RecoveryCause`, ersetzt das Feld `Reason`). Takt und Frist sind dieselben wie beim Nachlesen nach verlorener Antwort (`interruptedStartPollMs`, `interruptedStartReadLimit`). Es startet nie selbst. `AwaitingTan`, `Completed` und `Failed` zeigen TAN, Ergebnis oder Fehler über `settled`.
+- Sitzung verschwunden: „Der Abruf ist nicht mehr offen. Bitte neu abrufen.“ (`sessionGoneMessage`, derselbe Satz wie bei `SessionNotFound`). Lesefehler: `runningSessionReadFailedMessage`, „Der Stand des laufenden Abrufs ließ sich nicht lesen (<Grund>). Öffne „Abrufen“ gleich noch einmal.“
+- Frist abgelaufen: neue Phase `FetchStillRunning`, Screen `StillRunningScreen`, gelb über `ErrorDisplay.noticeWithLead` mit Fuß „Schließen“. Wortlaut (Styleguide §8, knapp, sagt, was zu tun ist): Kopf „Der Abruf läuft noch.“, darunter „Er dauert länger als 2 Minuten. Schließ das Sheet und öffne „Abrufen“ später wieder, dann steht hier das Ergebnis.“ Ein neues „Abrufen“ liest dann neu.
+- Regressionstest vor dem Fix rot (alle 7 neuen Fälle in „Abrufen: eine laufende Sitzung beim Öffnen“ scheiterten mit „Nachlesen erwartet: FetchIdle“). Die Intakt-Szenarien bleiben grün: Start ohne oder mit beendeter Sitzung, wartende TAN wird gezeigt (bestehende Tests in `FetchSheetTests.fs`), dazu die Aufzählung `SyncStartOrderTests` unverändert.
+
+**Karte Comdirect und Sync-Einstellungen** (`src/Client/Components/Settings/`)
+- Neue Ports `SettingsPorts` mit `updateWith`. `update = updateWith livePorts`. Die Live-Ports kapseln `Client.Api` in `async { return! … }` und berühren den Proxy erst beim Start des Async, so bleiben bestehende Tests über `update` lauffähig. Anschlussstelle des Live-Ports: nur `update` in `Settings/State.fs`.
+- Reine Sperrfunktionen in `Types.fs`, die View ruft sie nur auf: `comdirectAuthCallRunning`, `comdirectTestLocked` (Test oder TAN-Bestätigung läuft, oder `ComdirectAuthPending`), `comdirectTanConfirmLocked`, `comdirectCredentialsSaveLocked`, `autoFetchSwitchLocked`, `syncSaveLocked`, `syncDaysSaving`. `update` weist `TestComdirectConnection`, `ConfirmComdirectTan`, `SaveComdirectCredentials`, `SaveSyncSettings` und `SetAutoFetch*` in diesen Fällen ab.
+- Neue Laufzustände: `ComdirectTanConfirm: RemoteData<unit>` (die TAN-Bestätigung setzt nicht mehr `ComdirectConnectionValid = Loading`), `ComdirectCredentialsSave: RemoteData<unit>`, `SyncSave: SyncSaveCall option` (`SavingAutoFetch | SavingDays`) statt `AutoFetchSaving: bool`. Die gegenseitige Sperre (`syncSaveLocked`) bleibt und gilt jetzt auch während die Tage speichern.
+- Knöpfe: „Verbindung testen“ (Lesen und Bearbeiten, neue Hilfsfunktion `comdirectTestButton`) mit `IsLoading` während des Tests und `IsDisabled` nach `comdirectTestLocked`, „TAN bestätigt“ mit `IsLoading`/`IsDisabled`, „Zugangsdaten speichern“ über `Form.submitButton` mit `isLoading`, „Einstellungen speichern“ mit `IsLoading = syncDaysSaving`. Anordnung, Varianten und Texte unverändert (banking-import-kqj13).
+- `ComdirectCredentialsSaved of ComdirectSettings * Result<unit, SaveFailure>` nimmt die Konto-Id aus dem Gesendeten. `SyncSettingsSaved of SyncSettings * Result<unit, SaveFailure>` nimmt die Tage aus dem Gesendeten. `AutoFetchSaved` trägt ebenfalls `SaveFailure`.
+- Fehlende Antworten: neuer Typ `SaveFailure = Refused of SettingsError | AnswerMissing of reason`. Beim Speichern (Comdirect, Tage, Automatisch abrufen) steht „Antwort auf das Speichern fehlt. Stand prüfen oder wiederholen.“ (`saveAnswerMissingText`, gleiche Form wie beim Trennen der Bank), nicht mehr „Datenbankfehler beim Speichern“. Eine verlorene Antwort von `confirmComdirectTan` wird zur neuen Nachricht `ComdirectTanAnswerLost`: rot im Block Bankverbindung „Die Verbindung zum Server brach ab. Die TAN kann trotzdem bestätigt sein, BB liest den Stand der Bankverbindung neu.“ (`tanAnswerLostText`), `ComdirectAuthPending` fällt, `LoadBankStatus` folgt. Steht die TAN laut Server noch offen, erscheint der TAN-Block wieder über `isTanPending`.
+
+**Tests**
+- `src/Tests/SettingsComdirectLockTests.fs` (neu): Aufzählung aller Reihenfolgen von Test, TAN, Speichern, Änderung der Konto-Id und allen Antworten (gelungen, abgelehnt, verloren) durch das echte `updateWith` mit zählenden Ports (Doktrin Punkt 20). Das Orakel führt offene Aufrufe und die offene TAN selbst und prüft: höchstens ein Aufruf je Aktion, kein Test bei offener TAN oder laufender Bestätigung, kein Abweisen bei freier Aktion, die Sperrfunktionen und die gespeicherte Konto-Id. Dazu fünf Einzelfälle für die fehlenden Antworten (über `lost`-Ports bis zur Nachricht durchgespielt) und die Tage aus der Antwort.
+- `src/Tests/ClientCommandTests.fs`: die Aufzählung „Speichern von automatisch abrufen“ kennt jetzt auch das Speichern der Tage mit allen drei Antworten, zählt Aufrufe über Ports und prüft den ganzen gespeicherten `Sync`-Stand.
+- Gegenproben (je lokal eingesetzt, Test rot, danach zurückgesetzt): Wächter von `TestComdirectConnection` entfernt (rot: „zweiter Verbindungstest, während der erste läuft“), Wächter von `ConfirmComdirectTan` entfernt (rot: „TAN-Bestätigung, während der Verbindungstest läuft“), Konto-Id wieder aus dem Formular (rot: „gespeicherte Konto-Id Some "konto-b"“), Wächter von `SaveComdirectCredentials` entfernt (rot: „zweites Speichern, während das erste läuft“), Tage wieder aus der Eingabe (rot: Aufzählung und Einzelfall). Die Liste gilt nur für diese fünf Mutanten.
+- Angepasst an die neuen Nachrichtenformen: `SettingsFeedbackTests.fs`, `SettingsSecretsTests.fs`. `src/Shared` ist unverändert, Fixtures in `scripts/*.test.mjs` brauchten nichts.
+
+README-Delta geprüft mit `npm run check:readme-delta -- --bc banking-import --delta <datei>`: Exit 0, „Ganz nachlesen: keine Einträge“, kein `--keep`.
