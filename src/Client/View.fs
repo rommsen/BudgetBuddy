@@ -333,15 +333,14 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     Components.Overview.View.pinSheet model.Overview (OverviewMsg >> dispatch)
 
                 // „Abrufen“ (banking-import-d0fey): Sheet am Handy, Dialog ab 1024 px, über jeder Seite.
+                let fetchSettings =
+                    match model.Settings.Settings with
+                    | Success settings -> Some settings
+                    | _ -> None
                 Components.Fetch.View.view
                     model.Fetch
-                    (Components.Fetch.Types.fetchSubtitle (
-                        match model.Settings.Settings with
-                        | Success settings -> Some settings
-                        | _ -> None))
-                    (match model.Settings.Settings with
-                     | Success settings -> settings.Sync.DaysToFetch
-                     | _ -> 30)
+                    (Components.Fetch.Types.fetchSubtitle fetchSettings)
+                    (fetchSettings |> Option.map (fun settings -> settings.Sync.DaysToFetch) |> Option.defaultValue 30)
                     (FetchMsg >> dispatch)
 
                 // Der eine Meldungsplatz (Regel R3, ADR 0098): unter 1024 px die Leiste (`fixed`, außerhalb der
