@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 08:52 -- Batch started: [banking-import-kksz1, banking-import-kqj13]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-kksz1 - "Tote Typen und tautologische Tests rund um Comdirect und Duplikate", banking-import-kqj13 - "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
+**Parallel:** yes (2 workers) — ganze bereite Menge; Merge-Reihenfolge: beide berühren eventuell FetchSheetTests.fs (kksz1 ersetzt TanTimeout, kqj13 ändert Fetch/View.fs)
+
+---
+
 ## 2026-12-03 08:52 -- Review-Lauf: Welle 1 (banking-import-c7y43, bf3v9, j1jy8)
 
 **Type:** Review / Review-Lauf

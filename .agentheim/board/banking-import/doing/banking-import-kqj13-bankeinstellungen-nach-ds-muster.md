@@ -1,7 +1,7 @@
 ---
 id: banking-import-kqj13
 title: "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-03
