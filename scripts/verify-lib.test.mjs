@@ -349,3 +349,100 @@ test("Lock: vl_lock_path liegt im gemeinsamen git-Verzeichnis, für alle Worktre
   }).stdout.trim();
   assert.equal(r.out.trim(), path.join(common, "bb-verify-test-scripts.lock"));
 });
+
+// ── Zeitgrenze für den Expecto-Schritt (infrastructure-h4q8n) ──────────
+//
+// Expecto blieb mehrfach ohne Ausgabe stehen (einmal 3 h 51 min). verify.sh
+// beendet den Schritt nach BB_EXPECTO_TIMEOUT Sekunden (Vorgabe 900) samt
+// Kindprozessen und endet rot.
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+test("vl_run_with_timeout: Exit-Code und Ausgabe eines schnellen Befehls kommen unverändert durch", () => {
+  const r = lib(`vl_run_with_timeout 10 bash -c 'echo hallo; exit 3'; echo "rc=$?"`);
+  assert.equal(r.out, "hallo\nrc=3\n");
+});
+
+test("vl_run_with_timeout: nach Ablauf Exit 124, der Befehl und seine Kindprozesse sind beendet", () => {
+  const dir = tmpDir();
+  const pids = path.join(dir, "pids");
+  const started = Date.now();
+  const r = lib(`vl_run_with_timeout 2 bash -c 'sleep 300 & echo "$$ $!" > "${pids}"; wait'; echo "rc=$?"`);
+  assert.equal(r.out, "rc=124\n");
+  assert.ok(Date.now() - started < 15000, `Zeitgrenze griff zu spät: ${Date.now() - started} ms`);
+  const [shell, child] = fs.readFileSync(pids, "utf8").trim().split(" ").map(Number);
+  assert.equal(alive(shell), false, "der Befehl läuft noch");
+  assert.equal(alive(child), false, "der Kindprozess läuft noch");
+});
+
+test("vl_run_with_timeout: ein Befehl, der TERM ignoriert, wird nach der Gnadenfrist mit KILL beendet", () => {
+  const dir = tmpDir();
+  const pids = path.join(dir, "pids");
+  const r = lib(`vl_run_with_timeout 1 bash -c 'trap "" TERM; echo "$$" > "${pids}"; while :; do sleep 1; done'; echo "rc=$?"`);
+  assert.equal(r.out, "rc=124\n");
+  assert.equal(alive(Number(fs.readFileSync(pids, "utf8").trim())), false);
+});
+
+test("vl_timeout_seconds und vl_duration_text: Vorgabe 15 min, ungültige Werte fallen auf die Vorgabe zurück", () => {
+  assert.equal(lib(`vl_timeout_seconds ""`).out, "900\n");
+  assert.equal(lib(`vl_timeout_seconds 5`).out, "5\n");
+  for (const bad of ["abc", "0", "-3", "05", "1.5"]) assert.equal(lib(`vl_timeout_seconds '${bad}'`).out, "900\n", bad);
+  assert.equal(lib(`vl_duration_text 900`).out, "15 min\n");
+  assert.equal(lib(`vl_duration_text 5`).out, "5 s\n");
+});
+
+/// Kopie von verify.sh mit verify-lib.sh und junit-summary.mjs in einem Verzeichnis
+/// ohne git (das Lock liegt dann unter dem eigenen TMPDIR, nie im echten
+/// git-Verzeichnis) und falschen dotnet und npm vorn im PATH.
+function fakeGate(dotnetBody) {
+  const dir = tmpDir();
+  fs.mkdirSync(path.join(dir, "scripts"));
+  fs.mkdirSync(path.join(dir, "bin"));
+  fs.mkdirSync(path.join(dir, "tmp"));
+  fs.copyFileSync(path.join(here, "..", "verify.sh"), path.join(dir, "verify.sh"));
+  for (const f of ["verify-lib.sh", "junit-summary.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, "scripts", f));
+  const dotnet = path.join(dir, "bin", "dotnet");
+  fs.writeFileSync(dotnet, `#!/usr/bin/env bash\nif [ "$1" = build ]; then exit 0; fi\n${dotnetBody}\n`);
+  fs.chmodSync(dotnet, 0o755);
+  const npm = path.join(dir, "bin", "npm");
+  fs.writeFileSync(npm, `#!/usr/bin/env bash\nprintf 'ℹ tests 1\\nℹ pass 1\\nℹ fail 0\\nℹ cancelled 0\\nℹ skipped 0\\n'\n`);
+  fs.chmodSync(npm, 0o755);
+  return dir;
+}
+
+function runFakeGate(dir, env) {
+  const nodeDir = path.dirname(process.execPath);
+  return spawnSync("bash", [path.join(dir, "verify.sh")], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${path.join(dir, "bin")}:${nodeDir}:/usr/bin:/bin`, TMPDIR: path.join(dir, "tmp"), GIT_CEILING_DIRECTORIES: path.dirname(dir), ...env },
+    timeout: 60000,
+  });
+}
+
+test("verify.sh: ein hängender Expecto-Schritt wird nach BB_EXPECTO_TIMEOUT beendet, samt Kindprozess, und das Gate endet rot", () => {
+  const dir = fakeGate(`sleep 300 & echo "$$ $!" > "${"$"}{FAKE_PIDS}"; wait`);
+  const pids = path.join(dir, "pids");
+  const started = Date.now();
+  const r = runFakeGate(dir, { BB_EXPECTO_TIMEOUT: "5", FAKE_PIDS: pids });
+  const ms = Date.now() - started;
+  assert.notEqual(r.status, 0, r.stdout);
+  assert.ok(ms < 40000, `Gate lief ${ms} ms`);
+  assert.match(r.stdout, /Expecto: nach 5 s ohne Ende abgebrochen \(Hänger, infrastructure-h4q8n\)/);
+  assert.match(r.stdout, /VERIFY: FAIL \(rote Schritte: Expecto\)/);
+  assert.doesNotMatch(r.stdout, /VERIFY: PASS/);
+  const [shell, child] = fs.readFileSync(pids, "utf8").trim().split(" ").map(Number);
+  assert.equal(alive(shell), false, "Tests.dll-Ersatz läuft noch");
+  assert.equal(alive(child), false, "Kindprozess des Tests.dll-Ersatzes läuft noch");
+});
+
+test("verify.sh: die Zeitgrenze des Expecto-Schritts ist ohne BB_EXPECTO_TIMEOUT 15 min und gilt für jeden Aufruf der Tests.dll", () => {
+  const script = fs.readFileSync(path.join(here, "..", "verify.sh"), "utf8");
+  const joined = script.replace(/\\\n\s*/g, " ");
+  const calls = joined.split("\n").filter((l) => !l.trim().startsWith("#") && /\bdotnet\s+"?\$\{?TESTS_DLL/.test(l));
+  assert.ok(calls.length > 0);
+  for (const c of calls) assert.match(c, /vl_run_with_timeout\s+"\$EXPECTO_TIMEOUT"/, c);
+  assert.match(script, /EXPECTO_TIMEOUT="\$\(vl_timeout_seconds "\$\{BB_EXPECTO_TIMEOUT:-\}"\)"/);
+  assert.equal(lib(`vl_duration_text "$(vl_timeout_seconds "")"`).out, "15 min\n");
+});

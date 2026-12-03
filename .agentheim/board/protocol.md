@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-03 18:00 -- Task verified and completed: infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-h4q8n - "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen"
+**Summary:** Expecto-Hänger behoben (Verklemmung Console.Out gegen Expectos Puffer-Sperre) und Zeitgrenze 15 min im Gate
+**Duration:** 1h05m
+**Verification:** PASS (iteration 2)
+**Files changed:** 6
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
+## 2026-12-03 17:24 -- Verification failed: infrastructure-h4q8n - Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen
+
+**Type:** Work / Verification failure
+**Task:** infrastructure-h4q8n - Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen
+**Iteration:** 1 of 3
+**Reasons:** Regressionstest ConsoleDeadlockTests unter dotnet test (YoloDev-Adapter) dauerhaft rot, weil installConsoleWithoutLock nur im Direktaufruf läuft; README-Satz „dotnet test bleibt für IDE und Einzelaufrufe“ und „Konsole im Testlauf“ sagen das nicht
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-03 17:03 -- Task verified and completed: banking-import-gjm4f - "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht"
 
 **Type:** Work / Task completion

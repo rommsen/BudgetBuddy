@@ -3,7 +3,8 @@
 #
 # Läuft immer alle sechs Schritte, auch wenn ein früher Schritt rot ist:
 #   1. dotnet build            (BudgetBuddy.sln)
-#   2. Expecto über die Tests.dll (src/Tests, JUnit-Bericht, nur nach grünem Build)
+#   2. Expecto über die Tests.dll (src/Tests, JUnit-Bericht, nur nach grünem Build,
+#                               Zeitgrenze BB_EXPECTO_TIMEOUT Sekunden, Vorgabe 15 min)
 #   3. npm run build           (vite build, Fable; das Bundle dist/public nutzt Schritt 6 mit)
 #   4. npm run guard:classes   (Tailwind-Klassen-Wächter)
 #   5. npm run guard:tokens    (Token-Wächter)
@@ -100,7 +101,12 @@ if [[ " ${FAILED_STEPS[*]} " == *" dotnet build "* ]]; then
     echo "${YELLOW}[2/6]${NC} Expecto (Tests.dll)"
     fail_step "Expecto" "nicht gelaufen, Build rot"
 else
-    run_step 2 "Expecto (Tests.dll)" env USE_MEMORY_DB=true TZ=Europe/Berlin dotnet "$TESTS_DLL" \
+    # Zeitgrenze (infrastructure-h4q8n): Expecto blieb mehrfach ohne Ausgabe stehen,
+    # einmal 3 h 51 min. Nach BB_EXPECTO_TIMEOUT Sekunden (Vorgabe 15 min) endet der
+    # Schritt samt Kindprozessen und das Gate wird rot.
+    EXPECTO_TIMEOUT="$(vl_timeout_seconds "${BB_EXPECTO_TIMEOUT:-}")"
+    run_step 2 "Expecto (Tests.dll, Zeitgrenze $(vl_duration_text "$EXPECTO_TIMEOUT"))" \
+        vl_run_with_timeout "$EXPECTO_TIMEOUT" env USE_MEMORY_DB=true TZ=Europe/Berlin dotnet "$TESTS_DLL" \
         --junit-summary "$JUNIT" --fail-on-focused-tests
     DOTNET_EXIT=$?
     D_TOTAL="$(vl_junit_count "$JUNIT" Total)"
@@ -132,7 +138,10 @@ else
         fi
     done < <(vl_junit_tests "$JUNIT" skipped)
 
-    if grep -q "focused tests were found" "$LOG_DIR/2.log"; then
+    if [ "$DOTNET_EXIT" -eq 124 ]; then
+        show_tail "$LOG_DIR/2.log"
+        fail_step "Expecto" "nach $(vl_duration_text "$EXPECTO_TIMEOUT") ohne Ende abgebrochen (Hänger, infrastructure-h4q8n)"
+    elif grep -q "focused tests were found" "$LOG_DIR/2.log"; then
         show_tail "$LOG_DIR/2.log"
         fail_step "Expecto" "fokussierte Tests gefunden (ftestCase, ftestList), Exit $DOTNET_EXIT"
     elif [ -z "$D_TOTAL" ] || [ -z "$D_PASSED" ] || [ -z "$D_FAILED" ] || [ -z "$D_SKIPPED" ]; then
