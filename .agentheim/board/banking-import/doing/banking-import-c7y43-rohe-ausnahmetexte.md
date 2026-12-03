@@ -1,7 +1,7 @@
 ---
 id: banking-import-c7y43
 title: "Rohe Ausnahmetexte erreichen Client und Historie"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-03
