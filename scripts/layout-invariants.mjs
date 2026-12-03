@@ -9,7 +9,7 @@
 //
 // Die Invarianten (Nummern wie in der Task):
 //   1 kein seitliches Scrollen von Seite und Sheet
-//   2 Trefferflächen am Handy mindestens 48 × 48 px
+//   2 Trefferflächen am Handy mindestens 48 × 48 px (Knöpfe, Links, Tabs, Optionen, Schieberegler)
 //   3 Eingabefelder am Handy mindestens 16 px Schrift
 //   4 kein sichtbarer Text abgeschnitten (Ellipse mit `title` ist erlaubt)
 //   5 nichts verdeckt: ein offenes Sheet, Popover oder Dialog liegt ganz im Bild und in jedem Behälter, der
@@ -237,7 +237,8 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
 
   // 2 Trefferflächen am Handy.
   if (want(2) && mobile) {
-    for (const el of document.querySelectorAll('button, a[href], [role="tab"], [role="option"]')) {
+    // Der Schieberegler zählt mit: er war am Handy nur 16 bis 20 px hoch (banking-import-kqj13).
+    for (const el of document.querySelectorAll('button, a[href], [role="tab"], [role="option"], input[type="range"]')) {
       if (!shown(el) || parked(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.width < touchMin - 0.5 || r.height < touchMin - 0.5) report(2, el, `${round(r.width)} × ${round(r.height)} px`);
