@@ -53,6 +53,19 @@ let private noteBelow (note: SettingsNote option) =
     | Some (SettingsNote.Uncertain text) -> ErrorDisplay.inlineAttention text
     | None -> Html.none
 
+/// Rückmeldung unter einem Feld, das seinen Fehler selbst rot am Feld zeigt (`Input.groupWithError`,
+/// `Input.groupForWithHelp`): „✓ …“ in der Erfolgsrolle oder gelb bei fehlender Antwort, ohne Fehlerrahmen; `Failed`
+/// steht hier nicht. `noteId`: die Id des gelben Satzes, für `DescribedBy` am Feld.
+let private noteBelowField (noteId: string option) (place: FeedbackPlace) (model: Model) =
+    match feedbackAt place model with
+    | Some (SettingsNote.Done text) -> Feedback.saved text
+    | Some (SettingsNote.Uncertain text) ->
+        match noteId with
+        | Some id -> Html.div [ prop.id id; prop.children [ ErrorDisplay.inlineAttention text ] ]
+        | None -> ErrorDisplay.inlineAttention text
+    | Some (SettingsNote.Failed _)
+    | None -> Html.none
+
 /// Wie `noteBelow`, nur Fehler und unsicherer Ausgang: rot oder gelb, eine Bestätigung steht hier nicht.
 let private problemBelow (place: FeedbackPlace) (model: Model) =
     match feedbackAt place model with
@@ -485,12 +498,7 @@ let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
                         Disabled = autoFetchIntervalLocked model
                         ClassName = Some "w-full"
                 })
-            match doneAt (Field (AutoFetchField AutoFetchIntervalField)) model with
-            | Some text -> Feedback.saved text
-            | None -> ()
-            match uncertainAt (Field (AutoFetchField AutoFetchIntervalField)) model with
-            | Some text -> ErrorDisplay.inlineAttention text
-            | None -> ()
+            noteBelowField None (Field (AutoFetchField AutoFetchIntervalField)) model
         ]
     ]
 
@@ -1073,6 +1081,7 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
             // Auswahlfeld mit Stufen statt Schieberegler (§7.5: fünf Optionen, am Handy 48 px hoch). Der Server nimmt
             // weiter 1 bis 90 Tage; ein gespeicherter Wert dazwischen steht zusätzlich in der Liste (`syncDaysOptions`).
             let error = faultAt (FormField SyncSection) model
+            let syncDaysNoteId = "sync-days-note"
             Html.div [
                 prop.className "flex flex-col gap-4 p-4"
                 prop.children [
@@ -1080,7 +1089,12 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                         Input.select {
                             Input.selectDefaults with
                                 Id = Some "sync-days"
-                                DescribedBy = error |> Option.map (fun _ -> Input.fieldErrorId "sync-days")
+                                // Rot hängt der Fehler am Feld, gelb der Satz darunter (unsicherer Ausgang).
+                                DescribedBy =
+                                    match error, uncertainAt (FormField SyncSection) model with
+                                    | Some _, _ -> Some (Input.fieldErrorId "sync-days")
+                                    | None, Some _ -> Some syncDaysNoteId
+                                    | None, None -> None
                                 // Gesperrt, solange die Tage speichern: das Gelingen schließt das Formular mit dem gesendeten
                                 // Wert, ein Wechsel in der Zwischenzeit ginge verloren.
                                 Disabled = syncDaysSaving model
@@ -1098,10 +1112,9 @@ let private syncSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                     | None -> Input.Normal
                                 ClassName = Some "w-full"
                         })
-                    // Fehlt die Antwort auf das Speichern, steht der Satz gelb unter dem Feld, ohne Fehlerrahmen.
-                    match uncertainAt (FormField SyncSection) model with
-                    | Some text -> ErrorDisplay.inlineAttention text
-                    | None -> ()
+                    // Fehlt die Antwort auf das Speichern, steht der Satz gelb unter dem Feld, ohne Fehlerrahmen. Ein
+                    // „✓ Gespeichert“ steht im Kopf der Karte (`savedForm`), nie an diesem Platz.
+                    noteBelowField (Some syncDaysNoteId) (FormField SyncSection) model
 
                     // Speichern die Tage, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`); gesperrt, solange
                     // „Automatisch abrufen“ speichert (syncSaveLocked).
