@@ -6,9 +6,16 @@ module Tests.SettingsComdirectLockTests
 // Antwort von `confirmComdirectTan` hieß „Comdirect-Zugangsdaten ungültig“, und die Konto-Id kam beim Eintreffen der
 // Antwort aus dem Feld statt aus dem Gesendeten.
 //
+// Review-Fund zu banking-import-bf3v9: „Zugangsdaten speichern“ und „Verbindung testen“ sperrten sich nicht
+// gegenseitig. Während des Speicherns forderte ein Test eine Push-TAN mit den alten Zugangsdaten an, das Speichern
+// trennte danach die Verbindung; umgekehrt ließ sich speichern, während Test oder TAN liefen oder eine TAN offen war.
+// Und die View sperrte den Test beim Trennen der Bank, das `update` nicht; eine gelungene TAN-Bestätigung während des
+// Trennens gab die Sperre frei.
+//
 // Die Aufzählung geht jede Reihenfolge von Test, TAN, Speichern, Änderung der Konto-Id und allen Antworten (gelungen,
-// abgelehnt, verloren) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`). Das Orakel führt die offenen
-// Aufrufe und die offene TAN selbst, es glaubt nicht dem Modell.
+// abgelehnt, verloren) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`), einmal ab einer freien Karte
+// und einmal ab einem laufenden Trennen der Bank. Das Orakel führt die offenen Aufrufe, die offene TAN und die
+// eingegebene Konto-Id selbst, es glaubt nicht dem Modell.
 
 open Expecto
 open Shared.Domain
@@ -19,16 +26,21 @@ module SettingsState = Components.Settings.State
 
 let private never<'T> : Async<'T> = Async.FromContinuations(fun _ -> ())
 
-type private Calls = { mutable Tests: int; mutable Confirms: int; mutable Saves: int; mutable SyncSaves: int }
+type private Calls =
+    { mutable Tests: int
+      mutable Confirms: int
+      mutable Saves: int
+      /// Was „Zugangsdaten speichern“ zuletzt an den Server gab.
+      mutable LastSaved: ComdirectSettings option }
 
-let private newCalls () = { Tests = 0; Confirms = 0; Saves = 0; SyncSaves = 0 }
+let private newCalls () = { Tests = 0; Confirms = 0; Saves = 0; LastSaved = None }
 
-/// Ports, die zählen. Die Asyncs enden nie: die Antworten schickt der Test selbst.
+/// Ports, die zählen und sich das Gesendete merken. Die Asyncs enden nie: die Antworten schickt der Test selbst.
 let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
     { TestComdirectConnection = fun () -> calls.Tests <- calls.Tests + 1; never
       ConfirmComdirectTan = fun () -> calls.Confirms <- calls.Confirms + 1; never
-      SaveComdirectCredentials = fun _ -> calls.Saves <- calls.Saves + 1; never
-      SaveSyncSettings = fun _ -> calls.SyncSaves <- calls.SyncSaves + 1; never }
+      SaveComdirectCredentials = fun sent -> calls.Saves <- calls.Saves + 1; calls.LastSaved <- Some sent; never
+      SaveSyncSettings = fun _ -> failtest "kein Speichern der Sync-Einstellungen" }
 
 /// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
 let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
@@ -58,13 +70,27 @@ let private firstDispatched (cmd: Elmish.Cmd<'msg>) : 'msg =
     let mutable msg = Unchecked.defaultof<'msg>
     if collected.TryTake(&msg, 5000) then msg else failtest "keine Nachricht innerhalb von 5 s"
 
+/// Die Nachrichten, die ein Cmd sofort abschickt (`Cmd.ofMsg`).
+let private dispatchedBy (cmd: Elmish.Cmd<'msg>) : 'msg list =
+    let got = ResizeArray()
+    cmd |> List.iter (fun effect -> effect got.Add)
+    List.ofSeq got
+
+/// Ports, deren Speichern der Sync-Einstellungen nie antwortet.
+let private portsWithSync () : SettingsState.SettingsPorts =
+    { portsWith (newCalls ()) with SaveSyncSettings = fun _ -> never }
+
 /// Was die Aufzählung über die Karte weiß. Alles außer `Model` führt das Orakel selbst.
 type private Walk = {
     Model: Model
     PendingTest: bool
     PendingConfirm: bool
-    /// Die gesendeten Zugangsdaten eines laufenden Speicherns.
-    PendingSave: ComdirectSettings option
+    /// Das Trennen der Bank läuft.
+    Disconnecting: bool
+    /// Die Konto-Id, die ein laufendes Speichern gesendet hat.
+    PendingSave: string option
+    /// Die Konto-Id im Formular.
+    AccountInput: string
     /// Der Server hat dem Client eine offene TAN gemeldet (Test mit `TanChallengeStarted`), bis die Bestätigung endet.
     TanOpen: bool
     /// Die Konto-Id, die der Server zuletzt gespeichert hat.
@@ -80,6 +106,11 @@ let private fail (path: string list) (text: string) =
 
 let private failure = SettingsError.ComdirectConnectionTestFailed "Bank antwortet nicht"
 
+/// Was das Formular mit dieser Konto-Id sendet: die übrigen Felder sind leer, gesetzte Zugangsdaten bleiben so auf dem
+/// Server.
+let private sentWith (account: string) : ComdirectSettings =
+    { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = Some account }
+
 /// Alle Ereignisse in diesem Zustand: Name, Nachricht, Stand des Orakels danach ohne Aufrufe, und welche Aufrufe
 /// erwartet werden (Test, TAN, Speichern).
 let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
@@ -90,7 +121,12 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
       if walk.Saves < 2 then
           "Zugangsdaten speichern", SaveComdirectCredentials, (fun w -> { w with Saves = w.Saves + 1 })
       if walk.Edits < 1 then
-          "Konto-ID b", UpdateComdirectAccountIdInput "konto-b", (fun w -> { w with Edits = w.Edits + 1 })
+          "Konto-ID b", UpdateComdirectAccountIdInput "konto-b", (fun w -> { w with Edits = w.Edits + 1; AccountInput = "konto-b" })
+      if walk.Disconnecting then
+          "Trennen: gelungen", BankDisconnectFinished (Ok ()), (fun w -> { w with Disconnecting = false; TanOpen = false })
+          "Trennen: gescheitert",
+          BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "nicht gelöscht"))),
+          (fun w -> { w with Disconnecting = false })
       if walk.PendingTest then
           "Test: verbunden", ComdirectAuthStarted (Ok BankConnectionActive), (fun w -> { w with PendingTest = false; TanOpen = false })
           "Test: TAN", ComdirectAuthStarted (Ok (TanChallengeStarted "c")), (fun w -> { w with PendingTest = false; TanOpen = true })
@@ -102,8 +138,9 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
           (fun w -> { w with PendingConfirm = false; TanOpen = false })
           "TAN: verloren", ComdirectTanAnswerLost "Http error (0)", (fun w -> { w with PendingConfirm = false; TanOpen = false })
       match walk.PendingSave with
-      | Some sent ->
-          "Gespeichert", ComdirectCredentialsSaved (sent, Ok ()), (fun w -> { w with PendingSave = None; SavedAccount = sent.AccountId })
+      | Some account ->
+          let sent = sentWith account
+          "Gespeichert", ComdirectCredentialsSaved (sent, Ok ()), (fun w -> { w with PendingSave = None; SavedAccount = Some account })
           "Abgelehnt",
           ComdirectCredentialsSaved (sent, Error (SaveFailure.Refused (SettingsError.ComdirectCredentialsInvalid ("general", "PIN fehlt")))),
           (fun w -> { w with PendingSave = None })
@@ -116,9 +153,11 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
 let private check (path: string list) (walk: Walk) =
     let model = walk.Model
     let authRunning = walk.PendingTest || walk.PendingConfirm
-    if comdirectTestLocked model <> (authRunning || walk.TanOpen) then fail path "Sperre „Verbindung testen“"
-    if comdirectTanConfirmLocked model <> authRunning then fail path "Sperre „TAN bestätigt“"
-    if comdirectCredentialsSaveLocked model <> walk.PendingSave.IsSome then fail path "Sperre „Zugangsdaten speichern“"
+    if comdirectTestLocked model <> (walk.Disconnecting || authRunning || walk.TanOpen || walk.PendingSave.IsSome) then
+        fail path "Sperre „Verbindung testen“"
+    if comdirectTanConfirmLocked model <> (walk.Disconnecting || authRunning) then fail path "Sperre „TAN bestätigt“"
+    if comdirectCredentialsSaveLocked model <> (walk.PendingSave.IsSome || authRunning || walk.TanOpen) then
+        fail path "Sperre „Zugangsdaten speichern“"
     let shownAccount =
         match model.Settings with
         | Success settings -> settings.Comdirect |> Option.bind (fun c -> c.AccountId)
@@ -134,23 +173,32 @@ let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : W
             if walk.PendingTest then fail path "zweiter Verbindungstest, während der erste läuft"
             if walk.PendingConfirm then fail path "Verbindungstest, während die TAN bestätigt wird"
             if walk.TanOpen then fail path "Verbindungstest bei offener TAN"
+            if walk.PendingSave.IsSome then fail path "Verbindungstest, während die Zugangsdaten speichern"
+            if walk.Disconnecting then fail path "Verbindungstest, während die Bank getrennt wird"
             { walk with PendingTest = true }
-        elif msg = TestComdirectConnection && not (walk.PendingTest || walk.PendingConfirm || walk.TanOpen) then
+        elif msg = TestComdirectConnection
+             && not (walk.PendingTest || walk.PendingConfirm || walk.TanOpen || walk.PendingSave.IsSome || walk.Disconnecting) then
             fail path "Verbindungstest abgewiesen, obwohl frei"
         else walk
     let walk' =
         if calls.Confirms > confirms then
             if walk.PendingConfirm then fail path "zweite TAN-Bestätigung, während die erste läuft"
             if walk.PendingTest then fail path "TAN-Bestätigung, während der Verbindungstest läuft"
+            if walk.Disconnecting then fail path "TAN-Bestätigung, während die Bank getrennt wird"
             { walk' with PendingConfirm = true }
-        elif msg = ConfirmComdirectTan && not (walk.PendingTest || walk.PendingConfirm) then
+        elif msg = ConfirmComdirectTan && not (walk.PendingTest || walk.PendingConfirm || walk.Disconnecting) then
             fail path "TAN-Bestätigung abgewiesen, obwohl frei"
         else walk'
     let walk' =
         if calls.Saves > saves then
             if walk.PendingSave.IsSome then fail path "zweites Speichern, während das erste läuft"
-            { walk' with PendingSave = Some (comdirectCredentialsFromForm walk.Model) }
-        elif msg = SaveComdirectCredentials && walk.PendingSave.IsNone then
+            if walk.PendingTest then fail path "Speichern, während der Verbindungstest läuft"
+            if walk.PendingConfirm then fail path "Speichern, während die TAN bestätigt wird"
+            if walk.TanOpen then fail path "Speichern bei offener TAN"
+            if calls.LastSaved <> Some (sentWith walk.AccountInput) then fail path $"gesendet %A{calls.LastSaved}"
+            { walk' with PendingSave = Some walk.AccountInput }
+        elif msg = SaveComdirectCredentials
+             && not (walk.PendingSave.IsSome || walk.PendingTest || walk.PendingConfirm || walk.TanOpen) then
             fail path "Speichern abgewiesen, obwohl frei"
         else walk'
     { walk' with Model = model }
@@ -158,7 +206,7 @@ let private apply (calls: Calls) (path: string list) (msg: Msg) (walk: Walk) : W
 [<Tests>]
 let comdirectLockWalkTests =
     testList "Einstellungen: Karte Comdirect in jeder Reihenfolge" [
-        test "höchstens ein Aufruf je Aktion, kein Test bei offener TAN, die Konto-Id aus dem Gesendeten" {
+        test "höchstens ein Aufruf je Aktion, Test und Speichern schließen sich aus, kein Test bei offener TAN oder beim Trennen, die Konto-Id aus dem Gesendeten" {
             let calls = newCalls ()
             let seen = System.Collections.Generic.HashSet<Walk>(HashIdentity.Structural)
             let mutable ends = 0
@@ -175,7 +223,9 @@ let comdirectLockWalkTests =
                 { Model = loaded ()
                   PendingTest = false
                   PendingConfirm = false
+                  Disconnecting = false
                   PendingSave = None
+                  AccountInput = "konto-a"
                   TanOpen = false
                   SavedAccount = Some "konto-a"
                   Tests = 0
@@ -183,6 +233,7 @@ let comdirectLockWalkTests =
                   Saves = 0
                   Edits = 0 }
             visit [] start
+            visit [ "Trennen läuft" ] { start with Model = { start.Model with BankDisconnect = Loading }; Disconnecting = true }
             Expect.isGreaterThan seen.Count 1000 "die Aufzählung erreicht genug Zustände"
             Expect.isGreaterThan ends 0 "die Aufzählung erreicht Enden"
         }
@@ -201,50 +252,61 @@ let comdirectAnswerTests =
             let model, next, _ = SettingsState.update answer confirming
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Failed tanAnswerLostText)) "eigener Satz im Block Bankverbindung"
             Expect.isFalse (comdirectTestLocked model) "Verbindung testen wieder frei"
-            Expect.contains (next |> List.collect (fun effect -> let got = ResizeArray() in effect got.Add; List.ofSeq got)) LoadBankStatus "der Stand wird neu gelesen"
+            Expect.contains (dispatchedBy next) LoadBankStatus "der Stand wird neu gelesen"
         }
 
-        test "fehlt die Antwort auf „Zugangsdaten speichern“, steht am Formular „Antwort auf das Speichern fehlt“" {
+        test "fehlt die Antwort auf „Zugangsdaten speichern“, sagt das Formular, dass gespeichert sein kann, und behält die Eingaben" {
             let editing = { loaded () with EditingSection = Some ComdirectSection; ComdirectAccountIdInput = "konto-b" }
             let saving, cmd, _ = SettingsState.updateWith lostPorts SaveComdirectCredentials editing
             let answer = firstDispatched cmd
-            Expect.equal answer (ComdirectCredentialsSaved (comdirectCredentialsFromForm editing, Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
-            let model, _, _ = SettingsState.update answer saving
+            Expect.equal answer (ComdirectCredentialsSaved (sentWith "konto-b", Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
+            let model, next, _ = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField ComdirectSection, SettingsNote.Failed saveAnswerMissingText)) "eigener Satz, kein Datenbankfehler"
             Expect.isFalse (comdirectCredentialsSaveLocked model) "wieder frei"
             Expect.equal model.EditingSection (Some ComdirectSection) "das Formular bleibt offen"
+            Expect.equal model.ComdirectAccountIdInput "konto-b" "die Eingabe bleibt"
+            Expect.isEmpty (dispatchedBy next) "kein Neulesen, es verwürfe die Eingaben"
         }
 
-        test "fehlt die Antwort auf „Einstellungen speichern“, steht am Formular „Antwort auf das Speichern fehlt“" {
+        test "fehlt die Antwort auf „Einstellungen speichern“, sagt das Formular, dass gespeichert sein kann, und behält die Eingabe" {
             let editing = { loaded () with EditingSection = Some SyncSection; SyncDaysInput = 30 }
             let saving, cmd, _ = SettingsState.updateWith lostPorts SaveSyncSettings editing
             let answer = firstDispatched cmd
             Expect.equal answer (SyncSettingsSaved ({ view.Sync with DaysToFetch = 30 }, Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
-            let model, _, _ = SettingsState.update answer saving
+            let model, next, _ = SettingsState.update answer saving
             Expect.equal model.Feedback (Some (FormField SyncSection, SettingsNote.Failed saveAnswerMissingText)) "eigener Satz, kein Datenbankfehler"
             Expect.isFalse (syncSaveLocked model) "wieder frei"
+            Expect.equal model.SyncDaysInput 30 "die Eingabe bleibt"
+            Expect.isEmpty (dispatchedBy next) "kein Neulesen, es verwürfe die Eingabe"
         }
 
-        test "fehlt die Antwort auf „Automatisch abrufen“, steht der Satz am Schalter" {
-            let saving, cmd, _ = SettingsState.updateWith lostPorts (SetAutoFetchEnabled false) (loaded ())
-            let answer = firstDispatched cmd
-            let model, _, _ = SettingsState.update answer saving
-            Expect.equal (autoFetchErrorAt AutoFetchSwitch model) (Some saveAnswerMissingText) "eigener Satz, kein Datenbankfehler"
-            Expect.isFalse (autoFetchSwitchLocked model) "wieder frei"
-        }
-
-        test "die gespeicherten Tage kommen aus der Antwort, nicht aus der Eingabe beim Eintreffen" {
-            let calls = newCalls ()
+        // Review-Fund zu banking-import-bf3v9: der Satz hieß „Stand prüfen oder wiederholen“, aber es gab keinen Weg, den
+        // Stand zu prüfen, und der Schalter sprang auf den alten geladenen Stand, der auf dem Server womöglich nicht mehr galt.
+        test "fehlt die Antwort auf „Automatisch abrufen“, steht der Satz am Schalter, BB liest neu und der Schalter zeigt den Stand des Servers" {
             let editing = { loaded () with EditingSection = Some SyncSection; SyncDaysInput = 30 }
-            let saving, _, _ = SettingsState.updateWith (portsWith calls) SaveSyncSettings editing
-            Expect.isTrue (syncDaysSaving saving) "Spinner im Knopf"
-            let moved, _, _ = SettingsState.update (UpdateSyncDaysInput 60) saving
-            let saved, _, _ = SettingsState.update (SyncSettingsSaved ({ view.Sync with DaysToFetch = 30 }, Ok ())) moved
-            match saved.Settings with
-            | Success settings -> Expect.equal settings.Sync.DaysToFetch 30 "das Gesendete"
-            | other -> failtestf "geladen erwartet: %A" other
-            let again, _, _ = SettingsState.updateWith (portsWith calls) SaveSyncSettings moved
-            Expect.equal calls.SyncSaves 1 "während des Speicherns kein zweites"
-            Expect.isTrue (syncSaveLocked again) "gesperrt"
+            let saving, cmd, _ = SettingsState.updateWith lostPorts (SetAutoFetchEnabled false) editing
+            let answer = firstDispatched cmd
+            let model, next, _ = SettingsState.update answer saving
+            Expect.equal (autoFetchErrorAt AutoFetchSwitch model) (Some autoFetchAnswerMissingText) "eigener Satz, kein Datenbankfehler"
+            Expect.isFalse (autoFetchSwitchLocked model) "wieder frei"
+            Expect.equal (dispatchedBy next) [ RereadSettings ] "die Einstellungen werden neu gelesen"
+            // `RereadSettings` selbst berührt `Client.Api` (Doktrin Punkt 1); den Satz nimmt `updateWith` nur bei einer
+            // Aktion des Nutzers weg. Bis zur Antwort steht die Seite auf „Einstellungen werden geladen…“.
+            Expect.isFalse (isNextAction RereadSettings) "das Neulesen nimmt den Satz nicht weg"
+            let reading = { model with Settings = Loading }
+            // Der Server hat gespeichert: der Schalter steht danach auf Aus, die Tage im offenen Formular bleiben.
+            let server = { view with Sync = { view.Sync with AutoFetchEnabled = false } }
+            let reread, _, _ = SettingsState.update (SettingsLoaded (Ok server)) reading
+            Expect.isFalse reread.AutoFetchEnabledInput "der Schalter zeigt den Stand des Servers"
+            Expect.equal reread.SyncDaysInput 30 "die Eingabe im offenen Formular bleibt"
+            Expect.equal (autoFetchErrorAt AutoFetchSwitch reread) (Some autoFetchAnswerMissingText) "der Satz bleibt stehen"
+        }
+
+        test "lehnt der Server „Automatisch abrufen“ ab, liest BB nicht neu" {
+            let saving, _, _ = SettingsState.updateWith (portsWithSync ()) (SetAutoFetchEnabled false) (loaded ())
+            let sent = { view.Sync with AutoFetchEnabled = false }
+            let refused = SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))
+            let _, next, _ = SettingsState.update (AutoFetchSaved (sent, Error refused)) saving
+            Expect.isEmpty (dispatchedBy next) "kein Neulesen"
         }
     ]
