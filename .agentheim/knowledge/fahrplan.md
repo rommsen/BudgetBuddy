@@ -4,7 +4,20 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-04, nach ledger-t7k2w (Tagesköpfe entfallen) samt Review.
+Zuletzt aktualisiert: 2026-12-04, nach Etappe 4 Punkt 1, erste Welle (ledger-w3n8d, budgeting-r6c4t, budgeting-n4k8s) samt Review.
+
+- **2026-12-04 (Nacht):** Erste Welle von Etappe 4 Punkt 1, alle drei Verifier PASS in Iteration 1.
+  budgeting-n4k8s (Probe im Test-Budget): Minus auf Uncategorized am Monatsende senkt Zu verteilen des Folgemonats
+  (belegt), ein Plus wird vorgetragen (neu), Uncategorized zählt mit Vorzeichen in die Summe Verfügbar (Korrektur);
+  Nachtrag ADR 0107, Bericht `research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`. Der Conductor hat
+  budgeting-r6c4t während des Laufs nachgezogen (Abschnitt „Nachtrag aus der Probe“ in der Task). ledger-w3n8d: zwei
+  Abfragen im Kassenbuch, noch ohne Aufrufer. budgeting-r6c4t: Kette, Dienst „YNAB-Referenz“ (liest nur, 25 Monate,
+  einer je 30 s), Ein-Schritt-Rücktest nach `budget_balance_comparisons`; die Budget-Seite ändert sich nicht. Danach
+  `/review-agents` (review-backend, review-tests): kritische Lücke geschlossen (kein Test belegte, dass der Start die
+  neuen Tabellen anlegt), Lauf ohne Monat jetzt im Log, Konsistenzprüfung nur über gerechnete Felder. Gate VERIFY:
+  PASS (dotnet 6132, node 434). **Nicht deployt.** Nach dem Deploy (Ziel 12.12.) die Liste des Ein-Schritt-Rücktests
+  mit Roman durchgehen ([human-eye] in budgeting-r6c4t). Nächster Schritt: budgeting-f9m2x und budgeting-j5v7a nach
+  dem Bericht der Probe nachziehen und promoten. `todo/` ist leer.
 
 - **2026-12-04 (später Abend):** ledger-t7k2w erledigt (Roman nach Vergleich von sechs Varianten): keine Tagesköpfe
   und keine Tagessumme mehr. Am PC steht bei Sortierung nach Datum das Datum nur in der ersten Zeile eines Tages, eine
@@ -598,13 +611,14 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    `Budgeting/CommandHandlers.fs`). Ein neuer Monat beginnt mit einer Übernahme aus YNAB. Zum Vergleichen bleiben zwei
    Monatswechsel: der 1. Januar mit einem Monat zum Nachbessern und der 1. Februar mit einem einzigen Tag. Die
    Rechnung muss also vor dem 31.12.2026 stehen.
-   Verfeinert am 2026-12-04 (ADR 0107 mit Nachtrag), von Roman bestätigt. In `todo/` liegen die ersten zwei, die drei folgenden rücken aus dem Backlog nach, sobald ihre
-   Vorgänger erledigt sind (das Board lässt sie vorher nicht zu). Zuerst und
-   nebeneinander `ledger-w3n8d` (unkategorisierte Summen und Kontosalden im Kassenbuch) und `budgeting-r6c4t`
-   (reine Kette, Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12. Danach `budgeting-f9m2x`
-   (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und `budgeting-j5v7a` (Anker als Ereignis), dann `budgeting-q2h9k`
-   (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. In `todo/` liegt auch
-   `budgeting-n4k8s` (Probe im Test-Budget: unkategorisierte Buchung am Monatsende), von Roman freigegeben.
+   Verfeinert am 2026-12-04 (ADR 0107 mit Nachtrag), von Roman bestätigt. Erledigt am 2026-12-04, nicht deployt:
+   [x] `ledger-w3n8d` (unkategorisierte Summen und Kontosalden im Kassenbuch), [x] `budgeting-r6c4t` (reine Kette,
+   Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12., und [x] `budgeting-n4k8s` (Probe im
+   Test-Budget: Uncategorized ist eine Kategorie ohne Zuweisung, ein Plus wird vorgetragen; Nachtrag ADR 0107).
+   Als Nächstes `budgeting-f9m2x` (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und `budgeting-j5v7a` (Anker als
+   Ereignis), dann `budgeting-q2h9k` (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. Alle
+   drei liegen im Backlog und werden beim Promoten nach dem Bericht der Probe nachgezogen
+   (`research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`, Abschnitt „Was sich in den Tasks ändert“).
    Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
    Stufe 2, im Januar nach dem Vergleich am 1.1., bleibt eine Zeile: umschalten auf BBs Werte (die Seite liest
    Vortrag und Zu verteilen aus der Kette, Befehle ohne Lesen aus YNAB und ohne Echo, ein neuer Monat ohne Übernahme,
