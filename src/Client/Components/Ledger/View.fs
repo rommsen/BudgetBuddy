@@ -60,11 +60,6 @@ let private formatDate (d: DateTime) = formatEntryDate DateTime.Today d
 /// Jede andere Sortierung macht die Liste flach.
 let usesDayGroups (sort: LedgerSort) : bool = sort.Field = SortByDate
 
-/// Das Datum vorn in Zeile 2 der Handy-Zeile, vor Konto und Kategorie (ledger-bn913). Die
-/// Handy-Liste ist bei jeder Sortierung flach, jede Zeile trägt ihr Datum (ledger-t7k2w).
-let mobileRowDateText (today: DateTime) (entry: LedgerEntryView) : string =
-    formatEntryDate today entry.Date
-
 /// Die Sortierrichtung des Kopfs `field` für die Tabelle: nur der aktive Kopf trägt eine.
 let headerSortDirection (sort: LedgerSort) (field: LedgerSortField) : Table.SortDirection =
     if sort.Field <> field then Table.Unsorted
@@ -141,8 +136,6 @@ let tableDayRows (sort: LedgerSort) (entries: LedgerEntryView list) : (LedgerEnt
         |> List.concat
     | None -> entries |> List.map (fun entry -> entry, { ShowsDate = true; DayLine = false })
 
-/// Die Klasse der Tageslinie über der ersten Zeile eines Tages (Skizze ledger-t7k2w, Variante E).
-let dayLineClassName = $"border-t {Tokens.Borders.default'}"
 
 /// Der Satz über dem Schalter "gelöschte Buchungen zeigen" (ledger-p3n8k AC2,
 /// erweitert um Entscheidung Roman 2026-09-18 / `ledger-d4kx8`, Variante 2).
@@ -608,7 +601,8 @@ let private entryRow
             Html.div [
                 prop.className Tokens.ListRoles.mobileLine2
                 prop.children [
-                    Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (mobileRowDateText DateTime.Today entry) ]
+                    // Das Datum vorn in Zeile 2, bei jeder Sortierung: die Handy-Liste ist flach (ledger-t7k2w).
+                    Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (formatEntryDate DateTime.Today entry.Date) ]
                     // Das Konto als gedämpfter Text, nur in „Alle Konten“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
                     | Some nameOf -> Truncate.text $"{Tokens.ListRoles.muted} shrink-0 max-w-1/3" (nameOf entry.AccountId)
@@ -882,7 +876,7 @@ let private entryTableRow
                 Some (
                     "group " + selectableRowClassName selected isAnchor entry.NeedsReview
                     + (if isFilteredOut then " filtered-out-text" else "")
-                    + (if mark.DayLine then " " + dayLineClassName else "")
+                    + (if mark.DayLine then " " + Tokens.ListRoles.dayLine else "")
                 ) }
         [
             selectBoxCell dispatch selected entry
@@ -2717,21 +2711,31 @@ let private deletedEntryRowMobile (dispatch: Msg -> unit) (row: DeletedEntryRow)
         prop.children [ deletedEntryRow dispatch row ]
     ]
 
+/// Zellaufteilung der Tabellenzeile einer gelöschten Buchung (ledger-k68sd, ledger-t7k2w): ob die
+/// Spalte Datum das Datum trägt und wie viele Spalten der Hinweis überspannt. Kästchen- und
+/// Datumszelle stehen immer da (beide gibt es in jeder Spaltenstufe, `columnStages`), der Hinweis
+/// beginnt also an jedem Platz im Tag in der Spalte Payee.
+type DeletedRowLayout = { DateShown: bool; NoticeSpan: int }
+
+let deletedRowLayout (mark: DayRowMark) (columnCount: int) : DeletedRowLayout =
+    { DateShown = mark.ShowsDate; NoticeSpan = columnCount - 2 }
+
 /// Am PC: eine Tabellenzeile über alle Spalten (ledger-k68sd). Sie zählt zu ihrem Tag
 /// (ledger-t7k2w): trägt sie das Datum, steht es in der Spalte Datum, die Zeile beginnt
 /// danach; als erste Zeile eines Tages trägt sie die Tageslinie.
 let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (mark: DayRowMark) (row: DeletedEntryRow) : ReactElement =
+    let layout = deletedRowLayout mark columnCount
     Html.tr [
         prop.key ("deleted-" + string row.Entry.Id)
         prop.custom ("data-testid", "ledger-deleted-row")
-        if mark.DayLine then prop.className dayLineClassName
+        if mark.DayLine then prop.className Tokens.ListRoles.dayLine
         prop.children [
-            // Kästchen-Spalte leer, Datum in seiner Spalte, die Zeile über die übrigen Spalten.
-            if mark.ShowsDate then
-                Html.td []
-                Table.roleCell Table.DateCell [ Html.text (formatDate row.Entry.Date) ]
+            // Kästchen-Spalte leer, die Spalte Datum wie bei jeder Zeile (leer, wenn der Tag schon
+            // oben steht), der Hinweis über die übrigen Spalten.
+            Html.td []
+            Table.roleCell Table.DateCell [ if layout.DateShown then Html.text (formatDate row.Entry.Date) ]
             Html.td [
-                prop.colSpan (if mark.ShowsDate then columnCount - 2 else columnCount)
+                prop.colSpan layout.NoticeSpan
                 prop.className $"{Tokens.ListRoles.cellPaddingX} py-1.5"
                 prop.children [ deletedEntryRow dispatch row ]
             ]

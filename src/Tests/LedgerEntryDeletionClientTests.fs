@@ -256,18 +256,18 @@ let deletedRowTests =
             let _, _, ok = run (EntryRestoreFinished (idOf 1, Ok ())) started
             Expect.equal ok NoOp "Erfolg ohne Text"
 
-        // ledger-t7k2w: die Zeile am Platz zählt zu ihrem Tag. Ist sie die erste Zeile des Tages,
-        // trägt sie in der PC-Tabelle das Datum und die Tageslinie.
-        testCase "die Zeile am Platz trägt als erste Zeile ihres Tages Datum und Tageslinie" <| fun () ->
-            let yesterday = DateTime.Today.AddDays -1.0
-            let row = { deletedRowOf 2 1 (Some 3) with Entry = { entryOf 2 with Date = yesterday } }
-            let entries = [ entryOf 1; { entryOf 3 with Date = yesterday } ]
-            let placed = Components.Ledger.State.withDeletedPlaced (Some row) entries
-            let rows = Components.Ledger.View.tableDayRows { Field = SortByDate; Direction = SortDesc } placed
-            Expect.equal
-                (rows |> List.map (fun (e, m) -> e.Id, m.ShowsDate, m.DayLine))
-                [ idOf 1, true, false; idOf 2, true, true; idOf 3, false, false ]
-                "die gelöschte führt ihren Tag an, die nächste Zeile des Tages zeigt kein Datum"
+        // Review ledger-t7k2w: die Zeile am Platz begann je nach Platz im Tag an anderer Stelle. Als
+        // erste Zeile des Tages bekam sie Kästchen- und Datumszelle und der Hinweis spannte über die
+        // übrigen Spalten, als spätere Zeile fehlten beide Zellen und er spannte über alle. Jetzt
+        // stehen beide Zellen immer da, nur das Datum hängt an der Tagesmarke.
+        testCase "die Zeile am Platz beginnt an jedem Platz im Tag in der Spalte Payee" <| fun () ->
+            let layout = Components.Ledger.View.deletedRowLayout
+            let first = layout { ShowsDate = true; DayLine = true } 6
+            let later = layout { ShowsDate = false; DayLine = false } 6
+            Expect.equal first.NoticeSpan 4 "erste Zeile des Tages: alle Spalten außer Kästchen und Datum"
+            Expect.equal later.NoticeSpan first.NoticeSpan "spätere Zeile des Tages: gleiche Spannweite"
+            Expect.isTrue first.DateShown "erste Zeile trägt das Datum"
+            Expect.isFalse later.DateShown "spätere Zeile lässt die Spalte Datum leer"
 
         testCase "die Zeile nennt den Payee, ohne Payee „Buchung gelöscht“" <| fun () ->
             Expect.equal (Components.Ledger.View.deletedRowName (entryOf 1)) (Some "Payee z6sya 1") "Payee"

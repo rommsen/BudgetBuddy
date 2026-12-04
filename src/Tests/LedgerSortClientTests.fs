@@ -173,13 +173,6 @@ let sortClientTests =
             Expect.equal (groups |> List.map (snd >> List.length)) [ 2; 1 ] "Größen"
         }
 
-        // ledger-t7k2w: die Handy-Liste ist bei jeder Sortierung flach, jede Zeile trägt ihr Datum.
-        test "mobileRowDateText: jede Handy-Zeile zeigt ihr Datum" {
-            let today = DateTime(2026, 10, 20)
-            Expect.equal (mobileRowDateText today (entryOn 1 (DateTime(2026, 10, 3)) -1m)) "03.10." "Datum"
-            Expect.equal (mobileRowDateText today (entryOn 2 today -1m)) "Heute" "Heute"
-        }
-
         test "dayOrdered: Handy-Liste nach Datum in der Ordnung der Tage, sonst wie geliefert" {
             let d1, d2 = DateTime(2026, 10, 1), DateTime(2026, 10, 2)
             let a, b, c = entryOn 1 d1 -10m, entryOn 2 d2 20m, entryOn 3 d1 -5m
