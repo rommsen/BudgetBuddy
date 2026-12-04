@@ -136,7 +136,7 @@ test("scheitert der Build der App, läuft compose up nicht", () => {
   assert.equal(r.copied, false);
 });
 
-test("baut beide Images, startet den Stack und endet mit 0, wenn beide healthy sind", () => {
+test("baut alle drei Images, startet den Stack und endet mit 0, wenn alle healthy sind", () => {
   const r = run({ health: healthy });
   assert.equal(r.status, 0, r.out);
   assert.ok(r.calls.some((c) => /^build -t budgetbuddy-fints:latest .*\/fints-sidecar$/.test(c)));
@@ -191,15 +191,16 @@ test("meldet der Egress-Proxy nicht healthy, endet das Skript mit Fehler und nen
   assert.ok(!r.calls.some((c) => c.startsWith("exec")), "Probe lief trotz unhealthy Proxy");
 });
 
-test("nach der Health-Prüfung läuft die Egress-Probe im Sidecar, alle drei Fälle", () => {
+// Welche Fälle die Probe prüft, steht in fints-egress-probe.test.mjs; hier nur,
+// dass der Deploy sie im Sidecar aufruft, und zwar erst nach der Health-Prüfung.
+test("die Egress-Probe läuft im Sidecar erst nach der letzten Health-Abfrage", () => {
   const r = run({ health: healthy });
   assert.equal(r.status, 0, r.out);
-  assert.deepEqual(
-    r.calls.filter((c) => c.startsWith("exec")),
-    ["exec budgetbuddy-fints python direkt", "exec budgetbuddy-fints python fremd", "exec budgetbuddy-fints python ing"],
-  );
-  const lastInspect = r.calls.map((c) => c.startsWith("inspect")).lastIndexOf(true);
-  assert.ok(r.calls.findIndex((c) => c.startsWith("exec")) > lastInspect, "Probe vor der Health-Prüfung");
+  const firstExec = r.calls.findIndex((c) => c.startsWith("exec budgetbuddy-fints "));
+  assert.ok(firstExec >= 0, `kein exec im Sidecar:\n${r.calls.join("\n")}`);
+  const lastHealth = r.calls.map((c) => c.startsWith("inspect") && c.includes("Health")).lastIndexOf(true);
+  assert.ok(lastHealth >= 0, "keine Health-Abfrage");
+  assert.ok(firstExec > lastHealth, `Probe vor der Health-Prüfung:\n${r.calls.join("\n")}`);
 });
 
 // Die Fälle der Probe selbst prüft fints-egress-probe.test.mjs; hier nur, dass ihr

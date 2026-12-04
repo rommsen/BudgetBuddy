@@ -11,7 +11,7 @@
 // Gegenbeweis (Test-Doktrin Punkt 7). Es gibt keine YAML-Bibliothek im Repo; der
 // eigene Leser schlägt deshalb im Zweifel Alarm: eine Zeile unter `ports`,
 // `environment`, `networks`, `env_file`, `read_only`, `cap_drop` oder
-// `security_opt`, die er nicht einordnen kann, ist ein Verstoß.
+// `security_opt` oder `image`, die er nicht einordnen kann, ist ein Verstoß.
 //
 // Dazu (infrastructure-wn83c, ADR 0102 Nachtrag 2026-12-04): das Netz `fints` ist
 // `internal: true`, der Sidecar erreicht die Welt nur über den Egress-Proxy
@@ -20,6 +20,10 @@
 // niemand. Der Proxy veröffentlicht keinen Port und trägt `read_only: true`,
 // `cap_drop: [ALL]` und `security_opt: [no-new-privileges:true]`. Der Sidecar hat
 // `HTTPS_PROXY` auf den Proxy und `NO_PROXY=localhost,127.0.0.1`.
+// Der Proxy läuft genau aus dem Image `budgetbuddy-fints-egress:latest`, das
+// Konfiguration und Filter mitbringt, und trägt weder `volumes` noch `command` oder
+// `entrypoint`: jeder dieser Schlüssel könnte tinyproxy mit einer anderen
+// Konfiguration starten und den Filter umgehen.
 //
 //   node --test scripts/compose-fints-network.test.mjs
 //
@@ -50,7 +54,15 @@ const WATCHED = new Set([
   "read_only",
   "cap_drop",
   "security_opt",
+  "image",
+  "volumes",
+  "command",
+  "entrypoint",
 ]);
+// Schlüssel, bei denen schon das Vorhandensein zählt (am Proxy ein Verstoß). Ihr
+// Inhalt ist gleich welcher Form egal; erfasst wird die Schlüsselzeile selbst, die
+// der Leser auf Dienstebene immer einordnen muss (sonst Alarm).
+const PRESENCE = new Set(["volumes", "command", "entrypoint"]);
 // Schlüssel mit einer Liste einfacher Werte, etwa `cap_drop: [ALL]`.
 const LISTS = new Set(["cap_drop", "security_opt"]);
 const LIST_ITEM = /^[A-Za-z0-9_.:=-]+$/;
@@ -70,7 +82,7 @@ const flowItems = (v) =>
 /// Netze mit Optionen). Jede Zeile in einem geprüften Schlüssel, die nicht in diese
 /// Formen passt, landet in `unknown` und gilt als Verstoß.
 /// Ergebnis: { services, topNetworks, unknown, owner } mit je Dienst
-/// { networks, networkMode, ports, env, envValues, envFile, readOnly, lists, keys }
+/// { networks, networkMode, ports, env, envValues, envFile, readOnly, image, lists, keys }
 /// und je Netz { inline, options } (options: Schlüssel und Wert je Zeile).
 export function parseCompose(text) {
   const raw = text.split(/\r?\n/);
@@ -99,6 +111,8 @@ export function parseCompose(text) {
   const addKeyValue = (i, k, value) => {
     const v = value.trim();
     if (k === "network_mode") svc.networkMode = unquote(v);
+    else if (k === "image") svc.image = unquote(v);
+    else if (PRESENCE.has(k)) return;
     else if (k === "read_only") svc.readOnly = unquote(v);
     else if (k === "env_file") svc.envFile = true;
     else if (LISTS.has(k)) {
@@ -137,8 +151,8 @@ export function parseCompose(text) {
   const addChild = (i, ind, body) => {
     if (!WATCHED.has(key)) return; // Inhalt anderer Schlüssel prüft der Wächter nicht
     if (key === "ports") return void svc.ports.push(body);
-    if (key === "env_file") return;
-    if (key === "network_mode" || key === "read_only") return flag(i);
+    if (key === "env_file" || PRESENCE.has(key)) return;
+    if (key === "network_mode" || key === "read_only" || key === "image") return flag(i);
     if (childIndent === null) childIndent = ind;
     if (ind > childIndent && key === "networks" && lastChildIsMap) return; // Optionen eines Netzes
     if (ind !== childIndent) return flag(i);
@@ -184,6 +198,7 @@ export function parseCompose(text) {
           envValues: {},
           envFile: false,
           readOnly: null,
+          image: null,
           lists: {},
           keys: [],
         };
@@ -310,6 +325,11 @@ export function fintsViolations(text) {
     if (capDrop.length !== 1 || capDrop[0] !== "ALL") problems.push(`${EGRESS} trägt nicht cap_drop: [ALL]`);
     if (!(egress.lists.security_opt ?? []).includes("no-new-privileges:true"))
       problems.push(`${EGRESS} trägt nicht security_opt: [no-new-privileges:true]`);
+    // Konfiguration und Filter kommen nur aus dem eigenen Image.
+    if (egress.image !== `${EGRESS}:latest`)
+      problems.push(`${EGRESS} läuft nicht aus dem Image ${EGRESS}:latest, sondern aus: ${egress.image ?? "keinem"}`);
+    for (const k of PRESENCE)
+      if (egress.keys.includes(k)) problems.push(`${EGRESS} trägt ${k}, das könnte Konfiguration oder Filter ersetzen`);
   }
   for (const [name, svc] of Object.entries(services)) {
     if (name !== EGRESS && svc.networks.includes("fints-egress"))
@@ -650,4 +670,36 @@ test("Gegenbeweis: Sidecar ohne HTTPS_PROXY auf den Proxy oder mit anderem NO_PR
     '    environment:\n      FINTS_PRODUCT_ID: ${FINTS_PRODUCT_ID:-}\n      HTTPS_PROXY: "http://budgetbuddy-fints-egress:8888"\n      NO_PROXY: localhost,127.0.0.1\n',
   );
   assert.deepEqual(fintsViolations(mapForm), []);
+});
+
+test("Gegenbeweis: Proxy aus fremdem Image oder mit volumes, command oder entrypoint wird gemeldet", () => {
+  const IMAGE = "    image: budgetbuddy-fints-egress:latest\n";
+  for (const [from, to, text] of [
+    [IMAGE, "    image: alpine\n", "nicht aus dem Image"],
+    [IMAGE, "", "nicht aus dem Image"],
+    [IMAGE, '    image: "budgetbuddy-fints-egress:old"\n', "nicht aus dem Image"],
+    [EGRESS_NETS, `${EGRESS_NETS}    command: ["tinyproxy","-d","-c","/tmp/x.conf"]\n`, "trägt command"],
+    [EGRESS_NETS, `${EGRESS_NETS}    command:\n      - tinyproxy\n      - -c\n      - /tmp/x.conf\n`, "trägt command"],
+    [EGRESS_NETS, `${EGRESS_NETS}    command: >\n      tinyproxy -d -c /tmp/x.conf\n`, "trägt command"],
+    [EGRESS_NETS, `${EGRESS_NETS}    volumes:\n      - ./x:/etc/tinyproxy:ro\n`, "trägt volumes"],
+    [EGRESS_NETS, `${EGRESS_NETS}    volumes: ["./x:/etc/tinyproxy"]\n`, "trägt volumes"],
+    [EGRESS_NETS, `${EGRESS_NETS}    volumes:\n    - type: bind\n      source: ./x\n      target: /etc/tinyproxy\n`, "trägt volumes"],
+    [EGRESS_NETS, `${EGRESS_NETS}    entrypoint: /bin/sh\n`, "trägt entrypoint"],
+    [EGRESS_NETS, `${EGRESS_NETS}    entrypoint: ["sh", "-c", "tinyproxy -c /tmp/x.conf"]\n`, "trägt entrypoint"],
+  ]) {
+    const bad = variant(from, to);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes(text)),
+      `nicht erkannt: ${to || `ohne ${from.trim()}`}`,
+    );
+  }
+  // Ein Image als Block statt als Wert kann der Leser nicht einordnen.
+  const block = variant(IMAGE, "    image:\n      budgetbuddy-fints-egress:latest\n");
+  assert.ok(fintsViolations(block).some((p) => p.includes("Zeile nicht lesbar")));
+  // volumes und command an anderen Diensten bleiben erlaubt.
+  const elsewhere = variant(
+    "    networks: [default, fints]\n",
+    "    networks: [default, fints]\n    volumes:\n      - ./data:/app/data\n    command: >\n      sh -c \"x\"\n",
+  );
+  assert.deepEqual(fintsViolations(elsewhere), []);
 });
