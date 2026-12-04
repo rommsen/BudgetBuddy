@@ -12,11 +12,10 @@ Zuletzt aktualisiert: 2026-12-04, nach Romans Kündigung des YNAB-Abos.
   fest (Roman: ein Report, kein eigener Abgleich-Schritt, keine ETF-Bewertung bis zum Termin, kein Kreditkartenkonto,
   keine geplanten Buchungen). Die Reihenfolge ist ein Vorschlag des Conductors. Nichts gebaut. Aus Etappe 3 offen:
   Schnitt 10 Teil D (budgeting-wnkgj) und Schnitt 11 (design-system-x1abn, Logo), beide ohne Bezug zum Termin.
-  Etappe 4 Punkt 1 (Vortrag und Zu verteilen selbst rechnen) ist verfeinert: ADR 0107, fünf Tasks im Backlog
-  (ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k), er muss vor dem 31.12.2026
-  laufen. Nächster Schritt: Romans Blick auf den Schnitt und vier Fragen (Tracking-Konten und unkategorisierte
-  Buchungen in YNAB, Hinweis „BB rechnet: x“ ohne Skizze, Maß für das Umschalten, Rücktest ohne eigene Seite), dann
-  nach `todo/`.
+  Etappe 4 Punkt 1 (Vortrag und Zu verteilen selbst rechnen) ist verfeinert und von Roman bestätigt: ADR 0107 mit
+  Nachtrag, fünf Tasks in `todo/` (ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k),
+  er muss vor dem 31.12.2026 laufen. Nächster Schritt: `/agentheim:work` über diese Tasks, zuerst ledger-w3n8d und
+  budgeting-r6c4t; Romans Ok für die Probe budgeting-n4k8s (schreibt ins Test-Budget).
 
 - **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706, e1dea7ab),
   freigegeben von Roman, direkt modelliert und gebaut: infrastructure-kjbhs, Wächter `scripts/no-sudo.test.mjs`
@@ -589,11 +588,13 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    `Budgeting/CommandHandlers.fs`). Ein neuer Monat beginnt mit einer Übernahme aus YNAB. Zum Vergleichen bleiben zwei
    Monatswechsel: der 1. Januar mit einem Monat zum Nachbessern und der 1. Februar mit einem einzigen Tag. Die
    Rechnung muss also vor dem 31.12.2026 stehen.
-   Verfeinert am 2026-12-04 (ADR 0107), fünf Tasks im Backlog, Romans Blick auf den Schnitt steht aus. Zuerst und
-   nebeneinander `ledger-w3n8d` (Budget-Konten und unkategorisierte Summen im Kassenbuch) und `budgeting-r6c4t`
+   Verfeinert am 2026-12-04 (ADR 0107 mit Nachtrag), von Roman bestätigt, fünf Tasks in `todo/`. Zuerst und
+   nebeneinander `ledger-w3n8d` (unkategorisierte Summen und Kontosalden im Kassenbuch) und `budgeting-r6c4t`
    (reine Kette, Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12. Danach `budgeting-f9m2x`
    (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und `budgeting-j5v7a` (Anker als Ereignis), dann `budgeting-q2h9k`
-   (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12.
+   (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. Im Backlog wartet auf Romans Ok
+   `budgeting-n4k8s` (Probe im Test-Budget: unkategorisierte Buchung am Monatsende, schreibt in YNABs Test-Budget).
+   Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
    Stufe 2, im Januar nach dem Vergleich am 1.1., bleibt eine Zeile: umschalten auf BBs Werte (die Seite liest
    Vortrag und Zu verteilen aus der Kette, Befehle ohne Lesen aus YNAB und ohne Echo, ein neuer Monat ohne Übernahme,
    Bezugssummen des Ankers anwenden, Lesezeit messen).

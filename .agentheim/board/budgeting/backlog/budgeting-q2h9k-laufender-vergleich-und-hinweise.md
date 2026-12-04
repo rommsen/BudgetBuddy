@@ -21,7 +21,9 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
 
 ## What
 - Server: nach erfolgreichem `observeIfDueWith` in `QueryHandlers.syncMonthWithLedger` rechnet BB die Kette ab dem
-  jüngsten Anker bis zum Monat, vergleicht mit `compareMonth` gegen den frischen YNAB-Stand und schreibt Zeilen der
+  jüngsten Anker bis zum Monat. Startwert ist `balanceOfAnchor` mit den heutigen Summen (budgeting-j5v7a), damit eine
+  Buchung, die nach dem Lesen des Ankers kategorisiert oder gebucht wurde, sofort mitzählt. BB vergleicht mit
+  `compareMonth` gegen den frischen YNAB-Stand und schreibt Zeilen der
   Art `laufend` in `budget_balance_comparisons` (Vortrag je Kategorie, Zu verteilen und Kontrollsumme je Monat).
   Fehler gehen nur ins Log.
 - Das Lesen (`budgetMonthWith`) rechnet BBs Werte mit und setzt `BudgetCategory.CarryoverByBb` und
@@ -42,6 +44,10 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
       „unerklärt“ (Handler-Test, Ports als Funktionswerte).
 - [ ] GIVEN Soll und YNABs Zugewiesen weichen bei offener Rückschreibung um 5 ab, THEN trägt die Zeile die Abweichung
       bei Zugewiesen 5 und die Ursache „offene Rückschreibung“.
+- [ ] Nachträgliches Kategorisieren über den Monatswechsel: GIVEN ein Anker für den Oktober mit einer
+      unkategorisierten Buchung von −10, WHEN die Buchung danach im Kassenbuch die Kategorie K bekommt und YNABs
+      frischer November-Stand den Vortrag von K schon um 10 niedriger zeigt, THEN ist die Zeile von K gleich und die
+      Zeile für Zu verteilen gleich, ohne dass ein neuer Anker gelesen wurde (Handler-Test).
 - [ ] Ohne Anker tragen beide Felder `None`, und es entsteht keine Zeile.
 - [ ] Ein Fehler im Vergleich ändert die Antwort von `syncBudgetMonth` nicht (werfende Speicherfunktion).
 - [ ] `getBudgetMonth` ruft YNAB weiterhin nicht (der vorhandene Test bleibt grün) und schreibt keine Vergleichszeile.
@@ -66,11 +72,12 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
   Gegenüberstellung Textstufen statt Rollenfarben, Gelb hieße „braucht dich“. Vorbild ist der vorhandene Hinweis
   `detail-deviation` in `InspectorView.fs`. Keine Abweichung vom Styleguide. Der Hinweis „YNAB-Stand von …“ ist ein
   `StaleHint` mit „Neu laden“, die neuen Hinweise haben keine Aktion.
-- **Offen (Roman):** Darf der Hinweis „BB rechnet: x“ am Zu verteilen ohne Skizze gebaut werden, als Text unter dem
-  Wert, weil er mit der Umschaltung wieder entfällt? Bis zur Antwort bleibt die Task im Backlog.
-- **Offen (Roman):** Ab welcher Abweichung gilt die Rechnung als nicht bestanden? Vorschlag wie bei budgeting-hbhzf:
-  Jede Abweichung im Ein-Schritt-Rücktest und am 1. Januar hat einen bekannten Grund. Das betrifft die Umschaltung,
-  nicht diese Task.
+- Entschieden (Roman, 2026-12-04): Der Hinweis „BB rechnet: x“ wird ohne Skizze gebaut, als Text unter dem Wert, weil
+  er mit der Umschaltung wieder entfällt. Das ist die ausdrückliche Abweichung von der Regel „Skizze als Vorlage“.
+- Entschieden (Roman, 2026-12-04): Umgeschaltet wird, wenn jede Abweichung im Ein-Schritt-Rücktest und am 1. Januar
+  einen bekannten Grund hat. Das betrifft die Umschaltung, nicht diese Task.
+- Roman, 2026-12-04: Manche Buchung wird erst im Folgemonat kategorisiert, Ergebnisse und Monatsüberträge müssen
+  trotzdem stimmen, wie in YNAB. Am 1. Januar ist das der Fall, auf den es ankommt.
 - Neue Felder in Records aus `src/Shared/` brechen Playwright-Fixtures und ältere Clients erst zur Laufzeit
   (CLAUDE.md, Laufzeitfallen). Beide Felder sind deshalb `option`, die Fixtures ziehen im selben Schritt mit.
 - Die Hinweise entfallen mit der Umschaltung auf BBs Werte (eigene Stufe im Januar, noch nicht verfeinert).

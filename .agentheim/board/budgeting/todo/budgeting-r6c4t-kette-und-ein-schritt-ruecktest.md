@@ -1,7 +1,7 @@
 ---
 id: budgeting-r6c4t
 title: BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-04
@@ -58,6 +58,10 @@ Kassenbuch nicht.
 - [ ] Ausgeblendete und gelöschte Kategorien zählen in die Summe Verfügbar, `internal` zählt nicht.
 - [ ] Unkategorisiertes zählt wie eine interne Kategorie mit Überziehungsregel: GIVEN unkategorisiert −10 im Oktober,
       THEN sinkt Zu verteilen(November) um 10.
+- [ ] Nachträgliches Kategorisieren: GIVEN im Oktober eine unkategorisierte Buchung von −10, WHEN die Kette mit den
+      Eingaben nach dem Kategorisieren in K neu läuft (Aktivität von K im Oktober −10, unkategorisiert 0), THEN sind
+      Verfügbar(K, Oktober), Vortrag(K, November) und Zu verteilen(November) dieselben, als wäre die Buchung von
+      Anfang an in K gewesen. Die Kette hält keinen Zwischenstand fest.
 - [ ] Ohne oder mit doppelter Inflow-Kategorie ist Zu verteilen „nicht gerechnet“ mit Grund. Der Vortrag je Kategorie
       wird trotzdem gerechnet.
 - [ ] Eine `internal`-Kategorie mit Aktivität, die weder die Inflow- noch die Uncategorized-Kategorie ist, steht im
@@ -88,4 +92,10 @@ Kassenbuch nicht.
   auf Cent gerundet (`research/ynab-api-targets-zuweisung-2026-10-25.md`, Abschnitt 3).
 - Vor dem Deploy kann der Rücktest lokal gegen eine Kopie der Produktion laufen (nur GET bei YNAB), nur nach
   Rücksprache mit Roman.
-- Die Task wartet im Backlog auf Romans Blick auf den Schnitt (ADR 0107).
+- Roman, 2026-12-04: Manche Buchung wird erst im Folgemonat kategorisiert, Ergebnisse und Monatsüberträge müssen
+  trotzdem stimmen, wie in YNAB. Die Kette rechnet deshalb immer aus den heutigen Eingaben. Der Rücktest kann die
+  Regel für Unkategorisiertes am Monatsende nicht prüfen, weil vergangene Monate inzwischen kategorisiert sind. Das
+  klärt die Probe budgeting-n4k8s im Test-Budget; ändert sie die Regel, wird diese Task nachgezogen.
+- In Romans Budget liegt jedes Konto im Budget, Regeln für Tracking-Konten braucht die Kette nicht.
+- Roman hat den Schnitt am 2026-12-04 bestätigt. Das Maß für das spätere Umschalten: Jede Abweichung im
+  Ein-Schritt-Rücktest und am 1. Januar hat einen bekannten Grund.
