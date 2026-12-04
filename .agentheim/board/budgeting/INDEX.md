@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
-- **Todo:** 1
+- **Backlog:** 8
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 81
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-n4k8s** — "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht" (spike) — `todo/budgeting-n4k8s-probe-unkategorisiert-am-monatsende.md`
 - **budgeting-r6c4t** — BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten (feature) — `todo/budgeting-r6c4t-kette-und-ein-schritt-ruecktest.md`
 <!-- todo-list:end -->
 
@@ -46,7 +47,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-n4k8s** — "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht" (spike) — `backlog/budgeting-n4k8s-probe-unkategorisiert-am-monatsende.md`
 - **budgeting-q2h9k** — "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen" (feature) — `backlog/budgeting-q2h9k-laufender-vergleich-und-hinweise.md`
 - **budgeting-j5v7a** — "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest, mit Bezugssummen für die Zeit nach YNAB" (feature) — `backlog/budgeting-j5v7a-anker-aus-ynabs-vormonat.md`
 - **budgeting-f9m2x** — Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über die Budget-Konten (feature) — `backlog/budgeting-f9m2x-ketten-ruecktest-und-kontrollsumme.md`

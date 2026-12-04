@@ -1,7 +1,7 @@
 ---
 id: budgeting-n4k8s
 title: "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
-status: backlog
+status: todo
 type: spike
 context: budgeting
 created: 2026-12-04
@@ -46,8 +46,8 @@ und der Spike endet dort.
 - [ ] Kein Aufruf gegen Romans echtes Budget, kein Token und keine echten Daten im Bericht.
 
 ## Notes
-- **Offen (Roman):** Die Probe schreibt in YNAB, wenn auch nur ins Budget „Test“. Sie läuft erst nach Romans Ok.
-  Bis dahin bleibt die Task im Backlog.
+- Freigegeben (Roman, 2026-12-04): Die Probe darf laufen. Sie schreibt nur ins Budget „Test“, nie in Romans echtes
+  Budget.
 - Vorbild: die Probe in `research/ynab-api-targets-zuweisung-2026-10-25.md`, Abschnitt 3, im selben Test-Budget.
 - Grenze 200 Aufrufe je Stunde, die Probe braucht rund ein Dutzend.
 - Unabhängig von den anderen Tasks aus Etappe 4 Punkt 1. Am meisten nützt sie, bevor budgeting-j5v7a gebaut wird.

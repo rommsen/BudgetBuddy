@@ -24,7 +24,8 @@ Zuletzt aktualisiert: 2026-12-04, nach ledger-t7k2w (Tagesköpfe entfallen) samt
   Etappe 4 Punkt 1 (Vortrag und Zu verteilen selbst rechnen) ist verfeinert und von Roman bestätigt: ADR 0107 mit
   Nachtrag. In `todo/`: ledger-w3n8d und budgeting-r6c4t. Im Backlog, fertig verfeinert, bis die Vorgänger erledigt
   sind: budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k (dann nur noch promoten). Punkt 1 muss vor dem 31.12.2026
-  laufen. Nächster Schritt: `/agentheim:work` über ledger-w3n8d und budgeting-r6c4t; Romans Ok für die Probe budgeting-n4k8s (schreibt ins Test-Budget).
+  laufen. Nächster Schritt: `/agentheim:work` über ledger-w3n8d, budgeting-r6c4t und die Probe budgeting-n4k8s
+  (von Roman freigegeben, schreibt nur ins Test-Budget).
 
 - **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706, e1dea7ab),
   freigegeben von Roman, direkt modelliert und gebaut: infrastructure-kjbhs, Wächter `scripts/no-sudo.test.mjs`
@@ -602,8 +603,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    nebeneinander `ledger-w3n8d` (unkategorisierte Summen und Kontosalden im Kassenbuch) und `budgeting-r6c4t`
    (reine Kette, Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12. Danach `budgeting-f9m2x`
    (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und `budgeting-j5v7a` (Anker als Ereignis), dann `budgeting-q2h9k`
-   (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. Im Backlog wartet auf Romans Ok
-   `budgeting-n4k8s` (Probe im Test-Budget: unkategorisierte Buchung am Monatsende, schreibt in YNABs Test-Budget).
+   (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. In `todo/` liegt auch
+   `budgeting-n4k8s` (Probe im Test-Budget: unkategorisierte Buchung am Monatsende), von Roman freigegeben.
    Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
    Stufe 2, im Januar nach dem Vergleich am 1.1., bleibt eine Zeile: umschalten auf BBs Werte (die Seite liest
    Vortrag und Zu verteilen aus der Kette, Befehle ohne Lesen aus YNAB und ohne Echo, ein neuer Monat ohne Übernahme,
