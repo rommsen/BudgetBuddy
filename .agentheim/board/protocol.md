@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 20:56 -- Task verified and completed: ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach.
+
+**Type:** Work / Task completion
+**Task:** ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach.
+**Summary:** Tagesköpfe und Tagessumme entfallen, PC Datum einmal je Tag mit Trennlinie, Handy flach
+**Duration:** 32m
+**Verification:** PASS (iteration 2)
+**Files changed:** 10
+**Tests added:** 7
+**ADRs written:** none (Nachtrag ADR 0049)
+
+---
+
+## 2026-12-04 20:52 -- Verification failed: ledger-t7k2w - Tagesköpfe und Tagessumme entfallen
+
+**Type:** Work / Verification failure
+**Task:** ledger-t7k2w - Tagesköpfe und Tagessumme entfallen
+**Iteration:** 1 of 3
+**Reasons:** README-Absatz „Liste.“ (Zeile 703) nennt am Handy noch den Datums-Gruppenkopf; README_DELTA berührt ihn nicht
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-04 20:48 -- Modeling / Captured: Etappe 4 Punkt 1 - Vortrag und Zu verteilen selbst rechnen, fünf Tasks
 
 **Type:** Modeling / Capture

@@ -105,7 +105,8 @@ test("[flow:buchung-oeffnen] PC (1440): Klick auf die Payee-Zelle öffnet das Pa
     const aside = document.querySelector('[data-testid="ledger-detail-panel"]').getBoundingClientRect();
     return { tableRight: table.right, panelLeft: aside.left, rows: document.querySelectorAll("table tbody tr").length };
   });
-  assert.ok(geometry.rows >= 4, "die Liste bleibt sichtbar");
+  // Zwei Buchungen an zwei Tagen; Tagesköpfe gibt es seit ledger-t7k2w nicht mehr.
+  assert.ok(geometry.rows >= 2, "die Liste bleibt sichtbar");
   assert.ok(geometry.tableRight <= geometry.panelLeft + 1, `Tabelle (${geometry.tableRight}) überlappt das Panel (${geometry.panelLeft}) nicht`);
   assert.equal(await page.locator('table tbody tr button[aria-haspopup="menu"]').count(), 0, "keine Auslöser in den Zellen");
 });

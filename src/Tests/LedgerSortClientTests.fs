@@ -165,21 +165,27 @@ let sortClientTests =
                     Expect.isFalse (usesDayGroups { Field = field; Direction = dir }) $"{field} {dir}"
         }
 
-        test "groupByDate gruppiert eine aufsteigend gelieferte Liste mit Tagessumme je Gruppe" {
+        test "groupByDate gruppiert eine aufsteigend gelieferte Liste" {
             let d1, d2 = DateTime(2026, 10, 1), DateTime(2026, 10, 2)
             let entries = [ entryOn 1 d1 -10m; entryOn 2 d1 -5m; entryOn 3 d2 20m ]
             let groups = groupByDate SortAsc entries
             Expect.equal (groups |> List.map fst) [ d1; d2 ] "aufsteigende Reihenfolge bleibt"
             Expect.equal (groups |> List.map (snd >> List.length)) [ 2; 1 ] "Größen"
-            Expect.equal (groups |> List.map (fun (_, g) -> (daySum false g).Amount)) [ -15m; 20m ] "Tagessummen"
         }
 
-        test "mobileRowDateText: flache Liste zeigt das Datum, gruppierte nicht" {
+        // ledger-t7k2w: die Handy-Liste ist bei jeder Sortierung flach, jede Zeile trägt ihr Datum.
+        test "mobileRowDateText: jede Handy-Zeile zeigt ihr Datum" {
             let today = DateTime(2026, 10, 20)
-            let entry = entryOn 1 (DateTime(2026, 10, 3)) -1m
-            Expect.equal (mobileRowDateText today true entry) (Some "03.10.") "flach"
-            Expect.equal (mobileRowDateText today true (entryOn 2 today -1m)) (Some "Heute") "Heute"
-            Expect.equal (mobileRowDateText today false entry) None "gruppiert"
+            Expect.equal (mobileRowDateText today (entryOn 1 (DateTime(2026, 10, 3)) -1m)) "03.10." "Datum"
+            Expect.equal (mobileRowDateText today (entryOn 2 today -1m)) "Heute" "Heute"
+        }
+
+        test "dayOrdered: Handy-Liste nach Datum in der Ordnung der Tage, sonst wie geliefert" {
+            let d1, d2 = DateTime(2026, 10, 1), DateTime(2026, 10, 2)
+            let a, b, c = entryOn 1 d1 -10m, entryOn 2 d2 20m, entryOn 3 d1 -5m
+            Expect.equal (dayOrdered { Field = SortByDate; Direction = SortAsc } [ a; b; c ]) [ a; c; b ] "Tag für Tag, aufsteigend"
+            Expect.equal (dayOrdered { Field = SortByDate; Direction = SortDesc } [ a; b; c ]) [ b; a; c ] "Tag für Tag, absteigend"
+            Expect.equal (dayOrdered { Field = SortByAmount; Direction = SortAsc } [ a; b; c ]) [ a; b; c ] "wie geliefert"
         }
 
         test "headerSortDirection: nur der aktive Kopf trägt eine Richtung" {

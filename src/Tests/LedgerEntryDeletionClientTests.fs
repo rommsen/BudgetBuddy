@@ -256,9 +256,18 @@ let deletedRowTests =
             let _, _, ok = run (EntryRestoreFinished (idOf 1, Ok ())) started
             Expect.equal ok NoOp "Erfolg ohne Text"
 
-        testCase "die Tagessumme zählt die gelöschte Buchung nicht" <| fun () ->
-            let sum = Components.Ledger.View.daySumWithout (Some (idOf 2)) false [ entryOf 1; entryOf 2 ]
-            Expect.equal sum.Amount -42.80m "nur die eine"
+        // ledger-t7k2w: die Zeile am Platz zählt zu ihrem Tag. Ist sie die erste Zeile des Tages,
+        // trägt sie in der PC-Tabelle das Datum und die Tageslinie.
+        testCase "die Zeile am Platz trägt als erste Zeile ihres Tages Datum und Tageslinie" <| fun () ->
+            let yesterday = DateTime.Today.AddDays -1.0
+            let row = { deletedRowOf 2 1 (Some 3) with Entry = { entryOf 2 with Date = yesterday } }
+            let entries = [ entryOf 1; { entryOf 3 with Date = yesterday } ]
+            let placed = Components.Ledger.State.withDeletedPlaced (Some row) entries
+            let rows = Components.Ledger.View.tableDayRows { Field = SortByDate; Direction = SortDesc } placed
+            Expect.equal
+                (rows |> List.map (fun (e, m) -> e.Id, m.ShowsDate, m.DayLine))
+                [ idOf 1, true, false; idOf 2, true, true; idOf 3, false, false ]
+                "die gelöschte führt ihren Tag an, die nächste Zeile des Tages zeigt kein Datum"
 
         testCase "die Zeile nennt den Payee, ohne Payee „Buchung gelöscht“" <| fun () ->
             Expect.equal (Components.Ledger.View.deletedRowName (entryOf 1)) (Some "Payee z6sya 1") "Payee"

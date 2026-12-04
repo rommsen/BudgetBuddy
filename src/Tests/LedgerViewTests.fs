@@ -119,7 +119,7 @@ let private groupByDateTests =
         // Die alte Faltung trennte den Tag in zwei benachbarte Gruppen mit demselben React-Key
         // `group-<datum>`; React ließ bei doppelten Keys alte Köpfe als verwaiste DOM-Knoten stehen.
         // Unter .NET bilden zwei Uhrzeiten am selben Tag diese zwei Zeitpunkte nach.
-        test "Kaputt: Buchungen eines Tages mit verschiedenem Zeitpunkt ergeben genau einen Tageskopf" {
+        test "Kaputt: Buchungen eines Tages mit verschiedenem Zeitpunkt ergeben genau eine Tagesgruppe" {
             // GIVEN die Liste mit „Zu prüfen“ wie vom Server (Datum absteigend), der 10.11. aus Spiegel und Import
             let mirrored = DateTime(2026, 11, 10, 1, 0, 0)
             let imported = DateTime(2026, 11, 10, 0, 0, 0)
@@ -136,7 +136,7 @@ let private groupByDateTests =
                 (groups |> List.map fst)
                 [ DateTime(2026, 11, 13); DateTime(2026, 11, 10); DateTime(2026, 11, 5) ]
                 "Der 10.11. steht einmal, absteigend nach Datum"
-            Expect.isTrue (groups |> List.forall (snd >> List.isEmpty >> not)) "Kein Tageskopf ohne Zeile"
+            Expect.isTrue (groups |> List.forall (snd >> List.isEmpty >> not)) "Keine Tagesgruppe ohne Zeile"
             Expect.equal
                 (groups |> List.item 1 |> snd |> List.map (fun e -> e.Payee))
                 [ Some "Spiegel"; Some "Import 1"; Some "Import 2" ]
@@ -162,8 +162,7 @@ let private groupByDateTests =
 
         test "Intakt: eine nach Datum geordnete Liste mit gelöschter Zeile gruppiert wie vorher" {
             // ledger-pnjz3, intakt-Szenario: die Ansicht reicht alle Zeilen der Liste weiter, auch
-            // eine in YNAB gelöschte (bei „Gelöschte zeigen“). Sie behält ihren Tageskopf; die
-            // Tagessumme zählt die sichtbaren Zeilen (ADR 0049 Punkt 8).
+            // eine in YNAB gelöschte (bei „Gelöschte zeigen“). Sie bleibt unter ihrem Tag.
             let d10, d9 = DateTime(2026, 11, 10), DateTime(2026, 11, 9)
             let rewe = { entryView (accountId 1) d10 "Rewe" with Amount = eur -20m }
             let deleted = { entryView (accountId 1) d10 "Gelöscht" with Amount = eur -500m; DeletedInYnab = true }
@@ -171,8 +170,6 @@ let private groupByDateTests =
             let groups = groupByDate SortDesc [ rewe; deleted; ninth ]
             Expect.equal (groups |> List.map fst) [ d10; d9 ] "Zwei Tage wie vorher"
             Expect.equal (groups |> List.map snd) [ [ rewe; deleted ]; [ ninth ] ] "Zeilen wie vorher, die gelöschte unter ihrem Tag"
-            Expect.equal (groups |> List.map (fun (_, g) -> (daySum true g).Amount)) [ -520m; -7m ] "Gelöschte zeigen: Summe mit gelöschter"
-            Expect.equal (groups |> List.map (fun (_, g) -> (daySum false g).Amount)) [ -20m; -7m ] "Ohne: nur sichtbare Zeilen"
         }
 
         test "Leere Liste ergibt keine Gruppen" {
@@ -182,7 +179,7 @@ let private groupByDateTests =
         // Review nach ledger-pnjz3: Handy-Liste und PC-Tabelle bekommen ihre Tagesgruppen nur über
         // `dayGroups`. Reichte eine Ansicht die Richtung nicht durch, stünden bei „Datum aufsteigend“
         // die Tage verkehrt herum.
-        test "Nach Datum aufsteigend zeigen beide Ansichten die Tage aufsteigend, nach einem anderen Feld ohne Tagesköpfe" {
+        test "Nach Datum aufsteigend zeigen beide Ansichten die Tage aufsteigend, nach einem anderen Feld ohne Tagesgruppen" {
             let d10, d5 = DateTime(2026, 11, 10), DateTime(2026, 11, 5)
             let entries = [ entryView (accountId 1) d5 "A"; entryView (accountId 1) d10 "B" ]
             Expect.equal
@@ -501,43 +498,52 @@ let private entryRowClassNameTests =
 // Ruhige Listen (ledger-n4vte, ADR 0049)
 // ============================================
 
-let private daySumTests =
-    testList "daySum und daySumText (ledger-n4vte, ADR 0049 Punkt 8)" [
+let private tableDayRowsTests =
+    testList "tableDayRows: Datum einmal je Tag und Tageslinie (ledger-t7k2w, ADR 0049 Punkt 8)" [
 
-        let day = DateTime(2026, 10, 18)
-        let withAmount (amount: decimal) = { entryView (accountId 1) day "X" with Amount = eur amount }
-        let deleted (amount: decimal) = { withAmount amount with DeletedInYnab = true }
+        let d17, d15 = DateTime(2026, 2, 17), DateTime(2026, 2, 15)
+        let fiveOn17 = [ for i in 1..5 -> entryView (accountId 1) d17 $"Tag17-{i}" ]
+        let singleOn15 = entryView (accountId 1) d15 "Tag15"
+        let marks (rows: (LedgerEntryView * DayRowMark) list) =
+            rows |> List.map (fun (e, m) -> e.Payee |> Option.defaultValue "", m.ShowsDate, m.DayLine)
 
-        test "Die Tagessumme ist die Summe der Zeilen der Gruppe" {
-            let group = [ withAmount -48.12m; withAmount -6.40m ]
-            Expect.equal (daySum false group) (eur -54.52m) "Zwei Ausgaben"
+        test "Datum absteigend: Tag mit fünf Zeilen, danach ein Einzeltag" {
+            let rows = tableDayRows { Field = SortByDate; Direction = SortDesc } (fiveOn17 @ [ singleOn15 ])
+            Expect.equal
+                (marks rows)
+                [ "Tag17-1", true, false
+                  "Tag17-2", false, false
+                  "Tag17-3", false, false
+                  "Tag17-4", false, false
+                  "Tag17-5", false, false
+                  "Tag15", true, true ]
+                "Datum nur in der ersten Zeile je Tag, Linie über dem Einzeltag, oberste Zeile ohne Linie"
         }
 
-        test "Eingang und Ausgabe saldieren sich" {
-            let group = [ withAmount 3412.80m; withAmount -37.45m ]
-            Expect.equal (daySum false group) (eur 3375.35m) "Gehalt minus Amazon"
+        test "Datum aufsteigend: Einzeltag oben ohne Linie, der Tag mit fünf Zeilen danach mit Linie" {
+            let rows = tableDayRows { Field = SortByDate; Direction = SortAsc } (singleOn15 :: fiveOn17)
+            Expect.equal
+                (marks rows)
+                [ "Tag15", true, false
+                  "Tag17-1", true, true
+                  "Tag17-2", false, false
+                  "Tag17-3", false, false
+                  "Tag17-4", false, false
+                  "Tag17-5", false, false ]
+                "oberste Zeile ohne Linie, erste Zeile des nächsten Tages mit Linie"
         }
 
-        test "Eine ausgeblendete gelöschte Buchung zählt nicht mit (ledger-d4kx8)" {
-            let group = [ withAmount -10m; deleted -500m ]
-            Expect.equal (daySum false group) (eur -10m) "Gelöschte sind nicht sichtbar, also nicht in der Summe"
+        test "Jede andere Sortierung: Datum in jeder Zeile, keine Linie, Reihenfolge wie geliefert" {
+            let entries = [ singleOn15; fiveOn17.[0]; fiveOn17.[1] ]
+            for field in [ SortByAmount; SortByPayee; SortByCategory; SortByAccount ] do
+                for dir in [ SortAsc; SortDesc ] do
+                    let rows = tableDayRows { Field = field; Direction = dir } entries
+                    Expect.equal (rows |> List.map fst) entries $"{field} {dir}: Reihenfolge"
+                    Expect.all rows (fun (_, m) -> m.ShowsDate && not m.DayLine) $"{field} {dir}: Datum überall, keine Linie"
         }
 
-        test "Eine eingeblendete gelöschte Buchung zählt mit (ledger-d4kx8)" {
-            let group = [ withAmount -10m; deleted -500m ]
-            Expect.equal (daySum true group) (eur -510m) "Eingeblendet zählt sie wie in der Summenzeile"
-        }
-
-        test "Eine leere Gruppe ergibt null in Euro" {
-            Expect.equal (daySum false []) (eur 0m) "Nichts zu summieren"
-        }
-
-        test "Der Text trägt für einen Eingang ein Plus, für eine Ausgabe ein Minus und die Währung" {
-            let positive = daySumText (eur 3774m)
-            let negative = daySumText (eur -54.52m)
-            Expect.isTrue (positive.StartsWith "+") "Eingang mit +"
-            Expect.isTrue (negative.StartsWith "-") "Ausgabe mit -"
-            Expect.stringContains positive "€" "Währung"
+        test "Leere Liste ergibt keine Zeilen" {
+            Expect.isEmpty (tableDayRows { Field = SortByDate; Direction = SortDesc } []) "nichts"
         }
     ]
 
@@ -917,7 +923,7 @@ let ledgerViewTests =
           payeeLabelTests
           statusColumnTests
           entryRowClassNameTests
-          daySumTests
+          tableDayRowsTests
           mirrorRunSubtitleTests
           calmListSourceTests
           accountCardsTests

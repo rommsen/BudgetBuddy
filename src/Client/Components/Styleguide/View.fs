@@ -844,24 +844,28 @@ let private tableSection =
 let private calmListSection =
     let keyed (els: ReactElement list) =
         els |> List.mapi (fun i el -> React.keyedFragment (i, [ el ]))
-    // Gruppenkopf: Datum links, Tagessumme bündig unter den Beträgen (ADR 0049, Punkt 8).
-    // Vier Spalten (Datum, Payee, Kategorie, Memo) liegen vor dem Betrag.
-    let groupRow (title: string) (sum: string) = Table.calmGroupRow title 4 title sum
+    // Tagesgrenze ohne Kopf (ADR 0049, Punkt 8; ledger-t7k2w): bei Sortierung nach Datum steht das
+    // Datum nur in der ersten Zeile eines Tages, über ihr eine 1-px-Linie in `border`, außer ganz oben.
     // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb, Rot oder die Lena-Marke.
     let markWord (colorClass: string) (text: string) =
         Html.span [ prop.className ($"shrink-0 whitespace-nowrap {Tokens.FontSizes.xs} " + colorClass); prop.text text ]
     let noCategory =
         Table.tdContent [ Html.span [ prop.className $"text-xs {Tokens.Colors.attention}"; prop.text "Keine Kategorie" ] ]
-    let dataRow (edge: bool) (date: string) (payee: string) (marks: ReactElement list) (category: ReactElement) (memo: string) (amount: decimal) =
-        Table.calmRow edge (keyed [
-            Table.roleCell Table.DateCell [ Html.text date ]
-            Table.roleCell Table.Payee [
-                Html.div [ prop.className "flex min-w-0 items-center gap-2"; prop.children (Html.span [ prop.text payee ] :: marks) ]
+    let dataRow (dayLine: bool) (edge: bool) (date: string) (payee: string) (marks: ReactElement list) (category: ReactElement) (memo: string) (amount: decimal) =
+        let cells =
+            keyed [
+                Table.roleCell Table.DateCell [ Html.text date ]
+                Table.roleCell Table.Payee [
+                    Html.div [ prop.className "flex min-w-0 items-center gap-2"; prop.children (Html.span [ prop.text payee ] :: marks) ]
+                ]
+                category
+                Table.roleCell Table.Muted [ Html.text memo ]
+                Table.amountCell amount "EUR"
             ]
-            category
-            Table.roleCell Table.Muted [ Html.text memo ]
-            Table.amountCell amount "EUR"
-        ])
+        if dayLine then
+            Html.tr [ prop.className (Table.calmRowClass edge + " border-t " + Tokens.Borders.default'); prop.children cells ]
+        else
+            Table.calmRow edge cells
     let cat (text: string) = Table.roleCell Table.Secondary [ Html.text text ]
     // Zweizeilige Handy-Zeile: Kante links über dieselbe Klasse wie die Tabellenzeile
     let mobileRow (edge: bool) (payee: string) (amount: decimal) (second: ReactElement) =
@@ -1064,12 +1068,10 @@ let private calmListSection =
                         Table.calmHeaderCell "Betrag" (Some "right")
                     ])
                     Table.tbody (keyed [
-                        groupRow "HEUTE" "-54,52 €"
-                        dataRow true "Heute" "REWE Mitte" [ Badge.lenaMark "Lena" ] (cat "Alltag: Essen/Einkaufen") "Wocheneinkauf" -48.12m
-                        dataRow false "Heute" "Bäckerei Krause" [ markWord Tokens.Colors.attention "doppelt?" ] (cat "Alltag: Essen/Einkaufen") "" -6.40m
-                        groupRow "GESTERN" "+3.774,00 €"
-                        dataRow false "Gestern" "Arbeitgeber GmbH" [] (cat "Ready to Assign") "Gehalt Oktober" 3412.80m
-                        dataRow true "Gestern" "Amazon Marketplace" [ markWord Tokens.Colors.attention "nicht in YNAB" ] noCategory "" -37.45m
+                        dataRow false true "Heute" "REWE Mitte" [ Badge.lenaMark "Lena" ] (cat "Alltag: Essen/Einkaufen") "Wocheneinkauf" -48.12m
+                        dataRow false false "" "Bäckerei Krause" [ markWord Tokens.Colors.attention "doppelt?" ] (cat "Alltag: Essen/Einkaufen") "" -6.40m
+                        dataRow true false "Gestern" "Arbeitgeber GmbH" [] (cat "Ready to Assign") "Gehalt Oktober" 3412.80m
+                        dataRow false true "" "Amazon Marketplace" [ markWord Tokens.Colors.attention "nicht in YNAB" ] noCategory "" -37.45m
                     ])
                 ]
                 Html.div [
