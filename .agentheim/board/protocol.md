@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:04 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 54m (Batch start 18:20 bis 19:14)
+**Completed:** 2 (first-try PASS: 2, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-ejezq: 1 (plus Erweiterung nach Romans Entscheidung vor der Verifikation), infrastructure-wn83c: 1
+**Commits:** 9
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 50% product-facing / 50% harness (2 tasks)
+**Carry-over:** none — working tree clean
+**Reviews:** vor der Welle review-tests (e1dea7ab, Fix e604d621), danach review-tests und review-backend (Fixes f29b2936, ae833d31)
+
+---
+
 ## 2026-12-04 19:04 -- Review-Lauf: Welle 4 (budgeting-ejezq, infrastructure-wn83c)
 
 **Type:** Review / Review-Lauf
