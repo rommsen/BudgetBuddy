@@ -1,7 +1,7 @@
 ---
 id: ledger-w3n8d
 title: Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-04

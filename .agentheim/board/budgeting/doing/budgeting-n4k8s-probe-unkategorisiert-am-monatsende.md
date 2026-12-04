@@ -1,7 +1,7 @@
 ---
 id: budgeting-n4k8s
 title: "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
-status: todo
+status: doing
 type: spike
 context: budgeting
 created: 2026-12-04

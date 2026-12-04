@@ -1,7 +1,7 @@
 ---
 id: budgeting-r6c4t
 title: BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-04
