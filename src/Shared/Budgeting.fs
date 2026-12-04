@@ -77,8 +77,8 @@ type Target = {
     Day: int option
     /// Der Anlegemonat als "YYYY-MM-01" (budgeting-pf8n7): bei der Target-Übernahme aus `goal_creation_month`,
     /// bei einer in BB neuen Regel (Anlegen, Wechsel der Art) der Monat, ab dem sie gilt; eine Änderung behält
-    /// ihn (`TargetRules.planTargetChange`). BBs Fehlbetrag beginnt damit die erste Periode eines Ziels mit
-    /// Fälligkeit.
+    /// ihn (`TargetRules.planTargetChange`). Liegt er nach der vorigen Fälligkeit (Ziel jünger als ein
+    /// Rhythmus), beginnt BBs Fehlbetrag die Periode eines Ziels mit Fälligkeit dort (budgeting-ejezq).
     CreatedIn: string option
 }
 

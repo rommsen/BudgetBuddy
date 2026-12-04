@@ -157,7 +157,8 @@ type TargetChangePlan =
 /// laufenden Monat). Weicht das gezeigte Target davon ab, ist nichts festzuhalten (`ShownOutdated` mit BBs
 /// Stand). Die Regel nach dem Wunsch baut `targetAfter`, ihr Fehler ist eine Ablehnung. Eine neue Regel
 /// (Anlegen, Wechsel der Art) hat ihren Anlegemonat im Monat `month` ("YYYY-MM-01"), ab dem sie gilt; eine
-/// geänderte behält den bisherigen (budgeting-pf8n7, die erste Periode beginnt dort). Rein.
+/// geänderte behält den bisherigen (budgeting-pf8n7). Liegt er nach der vorigen Fälligkeit, beginnt die Periode
+/// des Fehlbetrags dort (budgeting-ejezq). Rein.
 let planTargetChange (month: string) (current: Target option) (request: TargetChangeRequest) : Result<TargetChangePlan, string> =
     if current <> request.Shown then
         Ok (ShownOutdated current)

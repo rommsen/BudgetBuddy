@@ -236,7 +236,7 @@ let private ruleTests =
         // Fälligkeit noch aussteht (F3), zählt YNAB ab dem Anlegemonat. Beträge erfunden, Verhältnisse wie im Befund.
         // Seit budgeting-ejezq beginnt die Periode im späteren von Anlegemonat und Monat nach der vorigen Fälligkeit,
         // bewusst anders als YNAB (Entscheidung Roman): F2 ist umgedreht, F3 angepasst.
-        testList "Periode ab voriger Fälligkeit und Anlegemonat" [
+        testList "Periode ab dem späteren von Anlegemonat und Monat nach der vorigen Fälligkeit" [
             testCase "GIVEN eine Ausgabe im Monat der vorigen Fälligkeit WHEN gerechnet wird THEN zählt sie nicht als gedeckt" <| fun () ->
                 // Wie F2 im Befund, umgedreht mit budgeting-ejezq. Fällig 2027-04, jährlich: vorige Fälligkeit 2026-04,
                 // die Periode beginnt im Mai, November bis April 6 Monate. Die Ausgabe im April schloss die vorige Periode ab.
