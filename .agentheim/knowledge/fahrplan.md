@@ -3,7 +3,14 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-04 abends, nach dem work-Lauf über budgeting-ejezq und infrastructure-wn83c.
+Zuletzt aktualisiert: 2026-12-04 spätabends, nach learn und dem work-Lauf über infrastructure-kjbhs.
+
+- **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706, e1dea7ab),
+  freigegeben von Roman, direkt modelliert und gebaut: infrastructure-kjbhs, Wächter `scripts/no-sudo.test.mjs`
+  (kein sudo in `scripts/` rekursiv und `compose.yaml`, auch `/usr/bin/sudo` und `"sudo"` als Argument),
+  `setup-deploy-remote.sh` ohne sudo-Fallbacks. Verifier PASS in Iteration 1, danach `/review-agents` (review-tests),
+  Fixes auf `main`. Gate VERIFY: PASS (dotnet 6084, node 433). **Nicht deployt.** Kann-Sammlung infrastructure: Layout-Sweep
+  in den ING-Einstellungen bei 412 px einmal rot im vollen Gate, allein grün. `todo/` ist leer.
 
 - **2026-12-04 (Abend):** Vor der Welle `/review-agents` über e1dea7ab (Setup ohne sudo, infrastructure-kdrft):
   Regressionstest `scripts/setup-deploy-remote.test.mjs` mit Stellvertretern für ssh, scp und sudo (e604d621). Eine
