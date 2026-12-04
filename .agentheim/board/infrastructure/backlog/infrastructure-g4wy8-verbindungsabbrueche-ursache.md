@@ -54,6 +54,18 @@ Liegt im Backlog, weil die Gegenproben Roman im echten Browser und Zugriff auf d
 
 Ruht seit 2026-11-01: Roman hat den Fehler seit den harten Reloads nicht mehr gesehen. Der Spike wird erst wieder aufgenommen, wenn er zurückkehrt, und das Retry bleibt stehen. Kommt er zurück, zuerst die Gegenprobe beim nächsten Deploy.
 
+**Gegenproben 2026-12-04 ab 17:24**, jeweils nach `docker restart tailscale_budgetbuddy` ohne Deploy (Proxy 1.102.3, gleiches Bundle):
+
+| Firefox am Mac | Ergebnis |
+|---|---|
+| normal, alter Service Worker | sofort wieder GOAWAY-Schübe, 16 abgebrochene POSTs bei 262 Anfragen |
+| privates Fenster | fehlerfrei, spürbar schneller |
+| Chrome | fehlerfrei |
+| normal, Worker über `about:serviceworkers` abgemeldet, dann Proxy-Neustart | fehlerfrei (17:28) |
+| normal, frisch registrierter Worker (`clientsClaim`), dann Proxy-Neustart | fehlerfrei, 82 Anfragen ohne GOAWAY (18:05) |
+
+Schluss daraus: Auslöser ist der Neustart des Tailscale-Proxys, nicht das neue Bundle und nicht das Update des Workers (die Hypothese oben ist damit widerlegt). Betroffen war nur der alte, lang laufende Worker im normalen Firefox-Profil; ein frisch registrierter Worker übersteht den Neustart. Warum der alte Worker die Verbindungen mit Fehler kündigt, ist offen. Je eine Beobachtung pro Zeile, also kein Beweis. Prüfstein ist der nächste Deploy: treten die Abbrüche mit dem heute registrierten Worker wieder auf, altert jeder Worker in diesen Zustand, und die Abhilfe gehört in die Worker-Konfiguration oder den Update-Ablauf (`src/Client/Pwa.fs`). Die Version 1.104.1 ist als Ursache nicht nötig und bleibt ungetestet.
+
 Das Zeitfenster ist kurz (2026-12-04: rund 20 Minuten ab Deploy). Die Gegenproben deshalb direkt nach dem nächsten Deploy machen, in dieser Reihenfolge: Firefox normal, Firefox privat, Firefox mit abgemeldetem Service Worker (`about:serviceworkers`), Chrome. Parallel `docker logs -f tailscale_budgetbuddy` auf docker-host mitlesen. Billiger Kandidat vorab: `tailscale_budgetbuddy` auf `tailscale/tailscale:v1.104.1` festlegen wie die anderen Container; tritt es danach nicht mehr auf, ist das der Beleg.
 
 Offen für diese Gegenprobe: `checkForUpdate` läuft nicht nur beim Laden, sondern höchstens alle fünf Minuten beim Wechsel in den Vordergrund. Ein Neuladen kann also auch mitten in der Nutzung kommen. Es erklärt außerdem nur einen kurzen Abbruch, denn die abgebrochene Seite ist danach weg. Dass Konten und Kategorien dauerhaft leer blieben, bis Roman hart neu lud, braucht eine zweite Erklärung, etwa das alte Bundle aus dem Precache.
