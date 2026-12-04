@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:19 -- Batch started: [budgeting-ejezq, infrastructure-wn83c]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt", infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
+**Parallel:** yes (2 workers, ganzer bereiter Satz)
+
+---
+
 ## 2026-12-04 18:19 -- Review-Lauf: e1dea7ab (infrastructure-kdrft)
 
 **Type:** Review / Review-Lauf

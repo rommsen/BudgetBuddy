@@ -1,7 +1,7 @@
 ---
 id: budgeting-ejezq
 title: "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-04
