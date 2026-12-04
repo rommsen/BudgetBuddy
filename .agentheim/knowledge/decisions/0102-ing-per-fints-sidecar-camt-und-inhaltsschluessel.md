@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-21
 supersedes: []
 superseded_by: []
-related_tasks: [banking-import-y7m4r, banking-import-r28hx, banking-import-pg8ba]
+related_tasks: [banking-import-y7m4r, banking-import-r28hx, banking-import-pg8ba, infrastructure-wn83c]
 related_adrs: [0021, 0058, 0066, 0071, 0083, 0093]
 related_research: [ing-fints-anbindung-2026-11-06]
 ---
@@ -258,3 +258,14 @@ noch für die anderen Codes.
 - „ab `:r10` kürzt `replacementImportId`“ war falsch gerechnet: 32 Zeichen Schlüssel plus `:r10` sind 36 Zeichen und
   passen. `replacementImportId` hängt `:r1` bis `:r99` ungekürzt an und kürzt den Stamm erst ab `:r100`. Ein Test mit
   festen Werten hält das fest (`src/Tests/IngCamt052Tests.fs`).
+
+## Nachtrag 2026-12-04 (infrastructure-wn83c): Egress nur über einen Proxy (zu Punkt 2)
+
+„Ausgehend erreicht der Sidecar nur die ING“ wird im Compose erzwungen, nicht nur durch die feste URL im Code. Das Netz
+`fints` ist `internal: true`, der Sidecar hat darin keine Route nach außen. Der einzige Weg führt über den Dienst
+`budgetbuddy-fints-egress`, einen CONNECT-Proxy, der nur `fints.ing.de:443` durchlässt. Er hängt in `fints` und im eigenen
+Netz `fints-egress`, nicht in `default`. Der Sidecar findet ihn über `HTTPS_PROXY`. TLS bleibt Ende zu Ende zwischen
+Sidecar und ING.
+
+Verworfen: eine Regel in `DOCKER-USER` auf dem Host. Sie arbeitet mit IP-Adressen, die die ING ändern kann, braucht root
+und Pflege außerhalb des Repos. Mit dem Proxy liegt der ganze Deploy weiter im Repo (`scripts/deploy-build.sh`).
