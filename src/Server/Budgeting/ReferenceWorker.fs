@@ -51,6 +51,8 @@ type ReferenceOutcome =
     | Fresh
     /// Die Referenz ist neu gelesen und festgehalten, mit der Zahl der Monate.
     | Refreshed of months: int
+    /// YNAB kennt keinen der Monate (jeder Aufruf 404): nichts festgehalten, nichts verglichen.
+    | NoMonths
     /// Der erneut gelesene erste Monat weicht ab: nichts festgehalten, nichts verglichen.
     | Inconsistent of month: string
     /// YNAB meldet 429, 401 oder einen anderen Fehler, oder Token und Budget fehlen (wie `TakeoverWorker`).
@@ -59,11 +61,13 @@ type ReferenceOutcome =
     | LocalFailed of cause: string
 
 /// Die Wartezeit nach einem Lauf: nach YNAB-Fehlern und fehlenden Settings wie `TakeoverWorker` (`nextDelay`), nach
-/// einem lokalen Fehler oder einer abweichenden Konsistenzprüfung 15 Minuten, sonst bis zur nächsten Prüfung.
+/// einem lokalen Fehler oder einer abweichenden Konsistenzprüfung 15 Minuten, sonst bis zur nächsten Prüfung. Ohne
+/// gelesenen Monat ebenfalls bis zur nächsten Prüfung: ein früherer Versuch kostete wieder 25 Aufrufe für dieselbe Antwort.
 let delayAfter (outcome: ReferenceOutcome) : TimeSpan =
     match outcome with
     | ReferenceOutcome.Fresh
-    | ReferenceOutcome.Refreshed _ -> checkInterval
+    | ReferenceOutcome.Refreshed _
+    | ReferenceOutcome.NoMonths -> checkInterval
     | ReferenceOutcome.Ynab takeover -> nextDelay takeover
     | ReferenceOutcome.Inconsistent _
     | ReferenceOutcome.LocalFailed _ -> TimeSpan.FromMinutes 15.0
@@ -84,6 +88,7 @@ let logLine (previous: ReferenceOutcome option) (current: ReferenceOutcome) : st
     match current with
     | ReferenceOutcome.Fresh -> None
     | ReferenceOutcome.Refreshed months -> Some $"YNAB-Referenz: {months} Monate gelesen"
+    | ReferenceOutcome.NoMonths -> Some "YNAB-Referenz: kein Monat gelesen, nichts festgehalten"
     | ReferenceOutcome.Inconsistent month ->
         Some $"YNAB-Referenz verworfen, kein Vergleich: Monat {month} hat sich während des Lesens geändert"
     | ReferenceOutcome.Ynab TakeoverOutcome.NotConfigured when repeated -> None
@@ -113,7 +118,9 @@ let backtest (port: ReferencePort) (clock: unit -> DateTime) (log: string -> uni
     }
 
 /// Liest die Monate der Referenz nacheinander, nach jedem Aufruf `delay fetchSpacing`. Ein Monat, den YNAB nicht
-/// kennt (404), fehlt in der Referenz. Jeder andere Fehler bricht den Lauf ab.
+/// kennt (404), fehlt in der Referenz. Jeder andere Fehler bricht den Lauf ab. Ein 429 oder ein anderer Fehler mitten
+/// im Lauf verwirft die bis dahin gelesenen Monate, der nächste Lauf beginnt wieder mit 26 Aufrufen. Das ist so
+/// gewollt: bei 30 Sekunden Abstand bleibt der Dienst auch mit Wiederholungen unter 200 Aufrufen je Stunde.
 let private fetchAll
     (port: ReferencePort)
     (access: YnabAccess)
@@ -155,7 +162,7 @@ let referenceStep
             | Ok _ ->
                 match! fetchAll port access delay (referenceMonths current) with
                 | Error e -> return ReferenceOutcome.Ynab (ynabOutcome e)
-                | Ok [] -> return ReferenceOutcome.Refreshed 0
+                | Ok [] -> return ReferenceOutcome.NoMonths
                 | Ok (first :: _ as months) ->
                     let! again = port.FetchMonth access.Token access.Budget first.Month
                     match again with
@@ -165,7 +172,7 @@ let referenceStep
                         match! port.HoldReference { Months = months; FetchedAt = clock () } with
                         | Error cause -> return ReferenceOutcome.LocalFailed cause
                         | Ok () ->
-                            log (Option.get (logLine None (ReferenceOutcome.Refreshed (List.length months))))
+                            logLine None (ReferenceOutcome.Refreshed (List.length months)) |> Option.iter log
                             do! backtest port clock log
                             return ReferenceOutcome.Refreshed (List.length months)
     }
