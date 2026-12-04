@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:07 -- Modeling / Refined: infrastructure-wn83c - FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Mittel mit Roman entschieden: Netz `fints` wird `internal: true`, einziger Weg nach außen über einen eigenen CONNECT-Proxy `budgetbuddy-fints-egress` (nur fints.ing.de:443) im Compose; Host-Regel verworfen. Kriterien für Compose-Wächter, Proxy-Konfiguration, Deploy-Build, Probe nach dem Deploy und Umstieg auf bestehendem Stack.
+**ADRs written:** Nachtrag 2026-12-04 zu 0102
+
+---
+
 ## 2026-12-04 18:07 -- Modeling / Captured: budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
 
 **Type:** Modeling / Capture
