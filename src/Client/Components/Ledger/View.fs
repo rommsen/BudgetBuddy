@@ -56,14 +56,14 @@ let formatEntryDate (today: DateTime) (d: DateTime) : string =
 
 let private formatDate (d: DateTime) = formatEntryDate DateTime.Today d
 
-/// Tagesgruppen und Tagessummen gibt es nur bei Sortierung nach Datum, in beiden
-/// Richtungen (ledger-bn913). Jede andere Sortierung macht die Liste flach.
+/// Tagesgruppen gibt es nur bei Sortierung nach Datum, in beiden Richtungen (ledger-bn913).
+/// Jede andere Sortierung macht die Liste flach.
 let usesDayGroups (sort: LedgerSort) : bool = sort.Field = SortByDate
 
-/// Das Datum in Zeile 2 der Handy-Zeile: nur in der flachen Liste, vorn vor Kontokürzel und
-/// Kategorie (ledger-bn913). In der gruppierten Liste steht es im Tageskopf.
-let mobileRowDateText (today: DateTime) (flat: bool) (entry: LedgerEntryView) : string option =
-    if flat then Some (formatEntryDate today entry.Date) else None
+/// Das Datum vorn in Zeile 2 der Handy-Zeile, vor Konto und Kategorie (ledger-bn913). Die
+/// Handy-Liste ist bei jeder Sortierung flach, jede Zeile trägt ihr Datum (ledger-t7k2w).
+let mobileRowDateText (today: DateTime) (entry: LedgerEntryView) : string =
+    formatEntryDate today entry.Date
 
 /// Die Sortierrichtung des Kopfs `field` für die Tabelle: nur der aktive Kopf trägt eine.
 let headerSortDirection (sort: LedgerSort) (field: LedgerSortField) : Table.SortDirection =
@@ -102,36 +102,47 @@ let entryDay (d: DateTime) : DateTime = DateTime(d.Year, d.Month, d.Day)
 /// Die Tagesgruppen der Liste bei Sortierung nach Datum, für Handy-Liste und PC-Tabelle
 /// (AC6, ledger-pnjz3): jeder Kalendertag genau einmal, die Tage in der Richtung der
 /// Sortierung, die Zeilen eines Tages in Listenreihenfolge. Jede Gruppe hat mindestens eine
-/// Zeile, es gibt also keinen leeren Tageskopf. Der Tag ist zugleich der React-Key des Kopfs
-/// (`group-yyyy-MM-dd`); trug ein Tag zwei Gruppen, ließ React bei doppeltem Key alte Köpfe
-/// als verwaiste Knoten im DOM stehen (Romans Blick 2026-11-14).
+/// Zeile. Trug ein Tag zwei Gruppen, standen früher zwei Tagesköpfe mit demselben React-Key
+/// (Romans Blick 2026-11-14); heute führt sonst ein Tag zweimal Datum und Tageslinie.
 let groupByDate (direction: LedgerSortDirection) (entries: LedgerEntryView list) : (DateTime * LedgerEntryView list) list =
     let groups = entries |> List.groupBy (fun e -> entryDay e.Date)
     match direction with
     | SortDesc -> groups |> List.sortByDescending fst
     | SortAsc -> groups |> List.sortBy fst
 
-/// Was Handy-Liste und PC-Tabelle zeigen: bei Sortierung nach Datum die Tagesgruppen in der
-/// Richtung der Sortierung, sonst `None` für die flache Liste ohne Tagesköpfe. Beide Ansichten
-/// rufen nur diese Funktion auf, damit die Richtung an einer Stelle steht.
+/// Die Tagesgruppen bei Sortierung nach Datum in der Richtung der Sortierung, sonst `None` für
+/// die flache Liste. Handy-Liste und PC-Tabelle gehen beide über diese Funktion, damit die
+/// Richtung an einer Stelle steht.
 let dayGroups (sort: LedgerSort) (entries: LedgerEntryView list) : (DateTime * LedgerEntryView list) list option =
     if usesDayGroups sort then Some (groupByDate sort.Direction entries) else None
 
-/// Die Tagessumme einer Datumsgruppe (ADR 0049, Punkt 8; `ledger-n4vte`): die Summe
-/// der *sichtbaren* Zeilen dieser Gruppe. Eine in YNAB gelöschte Buchung zählt nur
-/// mit, wenn sie eingeblendet ist (`includeDeleted`, Entscheidung `ledger-d4kx8`):
-/// dieselbe Regel wie die Summenzeile über der Liste. Rein, damit PC-Tabelle und
-/// Handy-Liste dieselbe Zahl zeigen und sie ohne DOM testbar ist.
-let daySum (includeDeleted: bool) (group: LedgerEntryView list) : Money =
-    group
-    |> List.filter (fun e -> includeDeleted || not e.DeletedInYnab)
-    |> List.map (fun e -> e.Amount)
-    |> sumMoney "EUR"
+/// Die Zeilen der Handy-Liste: bei Sortierung nach Datum Tag für Tag (`dayGroups`), sonst wie
+/// geliefert. Die Liste bleibt flach, ohne Köpfe und ohne Linien (ledger-t7k2w).
+let dayOrdered (sort: LedgerSort) (entries: LedgerEntryView list) : LedgerEntryView list =
+    match dayGroups sort entries with
+    | Some groups -> groups |> List.collect snd
+    | None -> entries
 
-/// Der Text der Tagessumme im Gruppenkopf: Eingang mit `+`, Ausgabe mit `-`
-/// (Zielbild "+3.774,00 €", "-54,52 €").
-let daySumText (sum: Money) : string =
-    Money.formatAmountText (sum.Amount > 0m) true sum.Amount sum.Currency
+/// Was eine Zeile der PC-Tabelle von ihrem Tag zeigt (ADR 0049 Punkt 8, ledger-t7k2w):
+/// `ShowsDate`, ob die Spalte Datum das Datum trägt; `DayLine`, ob über der Zeile die
+/// 1-px-Linie steht, die einen Tag vom vorigen trennt.
+type DayRowMark = { ShowsDate: bool; DayLine: bool }
+
+/// Die Zeilen der PC-Tabelle mit ihrer Tagesmarke. Bei Sortierung nach Datum steht das Datum
+/// nur in der ersten Zeile eines Tages, und jede erste Zeile außer der obersten trägt die
+/// Tageslinie. Bei jeder anderen Sortierung trägt jede Zeile ihr Datum, Linien gibt es keine.
+/// Eine gelöschte Buchung am Platz (`withDeletedPlaced`) zählt wie jede Zeile zu ihrem Tag.
+let tableDayRows (sort: LedgerSort) (entries: LedgerEntryView list) : (LedgerEntryView * DayRowMark) list =
+    match dayGroups sort entries with
+    | Some groups ->
+        groups
+        |> List.mapi (fun dayIndex (_, group) ->
+            group |> List.mapi (fun rowIndex entry -> entry, { ShowsDate = (rowIndex = 0); DayLine = (rowIndex = 0 && dayIndex > 0) }))
+        |> List.concat
+    | None -> entries |> List.map (fun entry -> entry, { ShowsDate = true; DayLine = false })
+
+/// Die Klasse der Tageslinie über der ersten Zeile eines Tages (Skizze ledger-t7k2w, Variante E).
+let dayLineClassName = $"border-t {Tokens.Borders.default'}"
 
 /// Der Satz über dem Schalter "gelöschte Buchungen zeigen" (ledger-p3n8k AC2,
 /// erweitert um Entscheidung Roman 2026-09-18 / `ledger-d4kx8`, Variante 2).
@@ -554,7 +565,6 @@ let private entryRow
     (selected: bool option)
     (mouse: MouseRowInfo option)
     (accountNameOf: (Guid -> string) option)
-    (flatDate: bool)
     (entry: LedgerEntryView)
     =
     // `mouse`: die Zeile der Kompaktliste mit Maus (ledger-m6zpd). Sie ist kein Knopf, sondern
@@ -598,9 +608,7 @@ let private entryRow
             Html.div [
                 prop.className Tokens.ListRoles.mobileLine2
                 prop.children [
-                    match mobileRowDateText DateTime.Today flatDate entry with
-                    | Some text -> Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text text ]
-                    | None -> ()
+                    Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (mobileRowDateText DateTime.Today entry) ]
                     // Das Konto als gedämpfter Text, nur in „Alle Konten“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
                     | Some nameOf -> Truncate.text $"{Tokens.ListRoles.muted} shrink-0 max-w-1/3" (nameOf entry.AccountId)
@@ -636,7 +644,6 @@ let private entryRowWithReviewMark
     (rowState: ReviewMarkRowState option)
     (selected: bool option)
     (mouse: MouseRowInfo option)
-    (flatDate: bool)
     (entry: LedgerEntryView)
     =
     // Außen ein Container: die Zeile ist ein `button` (öffnet das Detail), das Kästchen der Maus-Zeile liegt
@@ -697,7 +704,6 @@ let private entryRowWithReviewMark
                         selected
                         mouse
                         accountNameOf
-                        flatDate
                         entry
                 ]
             ]
@@ -708,18 +714,6 @@ let private entryRowWithReviewMark
                     prop.children [ reviewMarkHintView dispatch rowState entry.Id hint ]
                 ]
             | None -> ()
-        ]
-    ]
-
-/// Der Gruppenkopf eines Datums in der Handy-Liste (AC6): Datum links, Tagessumme
-/// rechts (ADR 0049 Punkt 8), bündig mit den Beträgen der Zeilen darunter.
-let private dateGroupHeader (date: DateTime) (sum: Money) =
-    Html.div [
-        prop.key ("group-" + date.ToString("yyyy-MM-dd"))
-        prop.className "flex items-center justify-between px-4 pt-4 pb-1.5"
-        prop.children [
-            Html.span [ prop.className Tokens.ListRoles.groupHeader; prop.text (formatDate date) ]
-            Html.span [ prop.className Tokens.ListRoles.date; prop.text (daySumText sum) ]
         ]
     ]
 
@@ -872,6 +866,7 @@ let private entryTableRow
     (isAnchor: bool)
     (isFocused: bool)
     (isFilteredOut: bool)
+    (mark: DayRowMark)
     (entry: LedgerEntryView)
     =
     // "Zu prüfen" ist die Statuskante (ADR 0049 Punkt 7), sichtbar ohne Wort, für Screenreader mit `sr-only`. Die Kante
@@ -887,10 +882,11 @@ let private entryTableRow
                 Some (
                     "group " + selectableRowClassName selected isAnchor entry.NeedsReview
                     + (if isFilteredOut then " filtered-out-text" else "")
+                    + (if mark.DayLine then " " + dayLineClassName else "")
                 ) }
         [
             selectBoxCell dispatch selected entry
-            Table.roleCell Table.DateCell [ Html.text (formatDate entry.Date) ]
+            Table.roleCell Table.DateCell [ if mark.ShowsDate then Html.text (formatDate entry.Date) ]
             if List.contains AccountColumn columns then
                 truncatedTextRoleCell Table.Muted (accountNameOf entry.AccountId)
             payeeCell (payeeAccountAbbreviation isAllAccounts columns (accountAbbreviationOf entry.AccountId)) entry
@@ -935,15 +931,6 @@ let private filteredOutNoteRow (columnCount: int) (entry: LedgerEntryView) : Rea
             ]
         ]
     ]
-
-/// Gruppenkopf eines Datums in der PC-Tabelle: Datum links über den ersten Spalten,
-/// Tagessumme in der Betragsspalte (`Table.calmGroupRow`, ADR 0049 Punkt 8).
-let private dateGroupRow (columnsBeforeAmount: int) (date: DateTime) (sum: Money) =
-    Table.calmGroupRow
-        ("group-" + date.ToString("yyyy-MM-dd"))
-        columnsBeforeAmount
-        (formatDate date)
-        (daySumText sum)
 
 /// Was an der Stelle des Betrags steht (ledger-vq2g8): der Stand, ein Platzhalter beim Laden
 /// oder ein Strich nach einem Fehler.
@@ -2591,10 +2578,9 @@ let private swipeableEntryRow
     (dispatch: Msg -> unit)
     (accountNameOf: (Guid -> string) option)
     (rowState: ReviewMarkRowState option)
-    (flatDate: bool)
     (entry: LedgerEntryView)
     =
-    let row = entryRowWithReviewMark dispatch accountNameOf rowState None None flatDate entry
+    let row = entryRowWithReviewMark dispatch accountNameOf rowState None None entry
     if swipeAppliesTo entry then
         Html.div [
             prop.key (string entry.Id)
@@ -2731,23 +2717,26 @@ let private deletedEntryRowMobile (dispatch: Msg -> unit) (row: DeletedEntryRow)
         prop.children [ deletedEntryRow dispatch row ]
     ]
 
-/// Am PC: eine Tabellenzeile über alle Spalten (ledger-k68sd).
-let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (row: DeletedEntryRow) : ReactElement =
+/// Am PC: eine Tabellenzeile über alle Spalten (ledger-k68sd). Sie zählt zu ihrem Tag
+/// (ledger-t7k2w): trägt sie das Datum, steht es in der Spalte Datum, die Zeile beginnt
+/// danach; als erste Zeile eines Tages trägt sie die Tageslinie.
+let private deletedEntryTableRow (dispatch: Msg -> unit) (columnCount: int) (mark: DayRowMark) (row: DeletedEntryRow) : ReactElement =
     Html.tr [
         prop.key ("deleted-" + string row.Entry.Id)
         prop.custom ("data-testid", "ledger-deleted-row")
+        if mark.DayLine then prop.className dayLineClassName
         prop.children [
+            // Kästchen-Spalte leer, Datum in seiner Spalte, die Zeile über die übrigen Spalten.
+            if mark.ShowsDate then
+                Html.td []
+                Table.roleCell Table.DateCell [ Html.text (formatDate row.Entry.Date) ]
             Html.td [
-                prop.colSpan columnCount
+                prop.colSpan (if mark.ShowsDate then columnCount - 2 else columnCount)
                 prop.className $"{Tokens.ListRoles.cellPaddingX} py-1.5"
                 prop.children [ deletedEntryRow dispatch row ]
             ]
         ]
     ]
-
-/// Die Tagessumme ohne die Zeile am Platz: die gelöschte Buchung zählt nicht mehr (ledger-k68sd).
-let daySumWithout (deletedId: Guid option) (includeDeleted: bool) (group: LedgerEntryView list) : Money =
-    daySum includeDeleted (group |> List.filter (fun e -> Some e.Id <> deletedId))
 
 let private mobileEntryRow
     (dispatch: Msg -> unit)
@@ -2758,19 +2747,18 @@ let private mobileEntryRow
     (mouse: MouseRowInfo option)
     (rowState: ReviewMarkRowState option)
     (isFilteredOut: bool)
-    (flatDate: bool)
     (entry: LedgerEntryView)
     =
     let inner =
         match mobileRowMode selectionMode mouse.IsSome selectionActive with
         | MobileSelectionRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState (Some (isSelected selection entry.Id)) None flatDate entry
+            entryRowWithReviewMark dispatch accountNameOf rowState (Some (isSelected selection entry.Id)) None entry
         | MobileMouseRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState None mouse flatDate entry
+            entryRowWithReviewMark dispatch accountNameOf rowState None mouse entry
         | MobilePlainRow ->
-            entryRowWithReviewMark dispatch accountNameOf rowState None None flatDate entry
+            entryRowWithReviewMark dispatch accountNameOf rowState None None entry
         | MobileSwipeRow ->
-            swipeableEntryRow dispatch accountNameOf rowState flatDate entry
+            swipeableEntryRow dispatch accountNameOf rowState entry
     let row = LongPressRow (mobileRowLongPress selectionMode mouse.IsSome) (fun () -> dispatch (StartSelectionMode entry.Id)) inner
     React.keyedFragment (
         string entry.Id,
@@ -2797,7 +2785,6 @@ let private entryListMobile
     (dispatch: Msg -> unit)
     (accountNameOf: (Guid -> string) option)
     (deletedRow: DeletedEntryRow option)
-    (includeDeleted: bool)
     (reviewRows: Map<Guid, ReviewMarkRowState>)
     (selectionMode: bool)
     (selectionActive: bool)
@@ -2816,9 +2803,8 @@ let private entryListMobile
     let wrap (children: ReactElement list) =
         if alwaysVisible then Html.div children else Primitives.Responsive.mobileOnly children
 
-    let deletedId = deletedRow |> Option.map (fun row -> row.Entry.Id)
     wrap [
-        let row (flat: bool) (entry: LedgerEntryView) =
+        let row (entry: LedgerEntryView) =
           match deletedRow with
           | Some deleted when deleted.Entry.Id = entry.Id -> deletedEntryRowMobile dispatch deleted
           | _ ->
@@ -2836,19 +2822,11 @@ let private entryListMobile
                      None)
                 (reviewRows |> Map.tryFind entry.Id)
                 (filteredOut.Contains entry.Id)
-                flat
                 entry
 
         Html.div [
-            prop.children (
-                match dayGroups sort entries with
-                | Some groups ->
-                    groups
-                    |> List.collect (fun (date, group) ->
-                        dateGroupHeader date (daySumWithout deletedId includeDeleted group)
-                        :: (group |> List.map (row false)))
-                | None -> entries |> List.map (row true)
-            )
+            // Flach bei jeder Sortierung, ohne Tageskopf und ohne Linie (ledger-t7k2w, Variante F).
+            prop.children (dayOrdered sort entries |> List.map row)
         ]
     ]
 
@@ -2992,7 +2970,6 @@ let private entryListDesktop
     (accountAbbreviationOf: Guid -> string)
     (accountNameOf: Guid -> string)
     (deletedRow: DeletedEntryRow option)
-    (includeDeleted: bool)
     (reviewRows: Map<Guid, ReviewMarkRowState>)
     (headerState: HeaderCheckState)
     (selection: Selection)
@@ -3002,17 +2979,14 @@ let private entryListDesktop
     (sort: LedgerSort)
     (entries: LedgerEntryView list)
     =
-    // Spalten vor dem Betrag: alle sichtbaren außer dem Betrag (der letzten).
     let visible = columns |> List.map fst
-    let columnsBeforeAmount = List.length visible - 1
 
     let sortHeader (text: string) (align: string option) (field: LedgerSortField) =
         Table.calmSortableHeaderCell text align (headerSortDirection sort field) (fun () -> dispatch (SetSort field))
 
-    let deletedId = deletedRow |> Option.map (fun row -> row.Entry.Id)
-    let bodyRows (entry: LedgerEntryView) =
+    let bodyRows (entry: LedgerEntryView, mark: DayRowMark) =
       match deletedRow with
-      | Some deleted when deleted.Entry.Id = entry.Id -> deletedEntryTableRow dispatch (List.length visible) deleted
+      | Some deleted when deleted.Entry.Id = entry.Id -> deletedEntryTableRow dispatch (List.length visible) mark deleted
       | _ ->
         let rowState = reviewRows |> Map.tryFind entry.Id
         React.keyedFragment (
@@ -3027,6 +3001,7 @@ let private entryListDesktop
                   (anchor = Some entry.Id)
                   (focusedRow = Some entry.Id)
                   (filteredOut.Contains entry.Id)
+                  mark
                   entry
               if filteredOut.Contains entry.Id then filteredOutNoteRow (List.length visible) entry
               match entryHintRow dispatch (List.length visible) rowState entry with
@@ -3064,15 +3039,9 @@ let private entryListDesktop
                         | _, Some { HeaderText = label; HeaderAlign = align; HeaderSortField = None } -> Table.calmHeaderCell label align
                         | _, None -> ()
                 ]
-                Table.tbody (
-                    match dayGroups sort entries with
-                    | Some groups ->
-                        groups
-                        |> List.collect (fun (date, group) ->
-                            dateGroupRow columnsBeforeAmount date (daySumWithout deletedId includeDeleted group)
-                            :: (group |> List.map bodyRows))
-                    | None -> entries |> List.map bodyRows
-                )
+                // Keine Tagesköpfe: bei Sortierung nach Datum das Datum einmal je Tag und die
+                // Tageslinie über der ersten Zeile jedes Tages außer dem obersten (ledger-t7k2w, Variante E).
+                Table.tbody (tableDayRows sort entries |> List.map bodyRows)
             ]
     ]
 
@@ -3180,7 +3149,6 @@ let private entryList
                 dispatch
                 (if isAllAccounts then Some accountNameOf else None)
                 model.DeletedRow
-                model.IncludeDeleted
                 model.ReviewMarkRows
                 model.SelectionMode
                 (hasSelection model)
@@ -3202,7 +3170,6 @@ let private entryList
                     abbreviationOf
                     accountNameOf
                     model.DeletedRow
-                    model.IncludeDeleted
                     model.ReviewMarkRows
                     (headerCheckState model)
                     (selectionForRows model)

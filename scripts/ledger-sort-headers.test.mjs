@@ -2,7 +2,8 @@
 //
 // Wächter für `ledger-bn913` (ADR 0051): ein Klick auf einen sortierbaren Spaltenkopf der
 // PC-Tabelle lädt die Liste mit der passenden Sortierung neu. Ohne Datumssortierung fallen
-// die Tagesköpfe weg, der Kopf trägt `aria-sort`, der Sortier-Chip fehlt. Welche Köpfe
+// die Tageslinien weg (Tagesköpfe gibt es seit ledger-t7k2w keine mehr), der Kopf trägt
+// `aria-sort`, der Sortier-Chip fehlt. Welche Köpfe
 // sortierbar sind, prüft `LedgerSortClientTests` (infrastructure-t5m2b). Gemessen am echten, per
 // Vite gestarteten Fable-Client gegen gemockte Ledger-Antworten (Muster wie
 // `ledger-detail.test.mjs`). Der Mock sortiert die Fixture nach der gesendeten
@@ -87,26 +88,30 @@ async function waitForSort(field, direction) {
   await page.waitForSelector("table tbody tr");
 }
 
-/// Beträge der Datenzeilen und Zahl der Tageskopf-Zeilen, atomar gemessen.
+/// Beträge der Datenzeilen und Zahl der Tageslinien (Rand oben, ledger-t7k2w), atomar gemessen.
 async function snapshot() {
   return page.evaluate(() => {
     const rows = [...document.querySelectorAll("table tbody tr")];
-    const groupRows = rows.filter((tr) => tr.querySelector("td[colspan]"));
     const dataRows = rows.filter((tr) => !tr.querySelector("td[colspan]"));
+    const lines = dataRows.filter((tr) => getComputedStyle(tr).borderTopWidth !== "0px");
     const amounts = dataRows.map((tr) => {
       const cells = [...tr.querySelectorAll("td")];
       const text = cells[cells.length - 2].textContent.replace(/[^\d,\-−+]/g, "").replace("−", "-").replace(",", ".");
       return parseFloat(text);
     });
-    return { groups: groupRows.length, amounts };
+    return { lines: lines.length, amounts };
   });
 }
 
-test("[flow:kassenbuch-sortieren] Klick auf Betrag sortiert aufsteigend, ohne Tagesköpfe; zweiter Klick kehrt um; Datum bringt sie zurück", async () => {
+const hasDayLine = () =>
+  [...document.querySelectorAll("table tbody tr")].some((tr) => getComputedStyle(tr).borderTopWidth !== "0px");
+
+test("[flow:kassenbuch-sortieren] Klick auf Betrag sortiert aufsteigend, ohne Tageslinien; zweiter Klick kehrt um; Datum bringt sie zurück", async () => {
   await page.waitForSelector("table tbody tr");
-  await page.waitForFunction(() => document.querySelectorAll("table tbody tr td[colspan]").length > 0);
+  await page.waitForFunction(hasDayLine);
   const before = await snapshot();
-  assert.ok(before.groups > 0, "Standard: Tagesköpfe stehen");
+  assert.ok(before.lines > 0, "Standard: Tageslinien stehen");
+  assert.equal(await page.locator("table tbody td[colspan]").count(), 0, "kein Tageskopf");
   // Am PC sortieren die Köpfe, der Sortier-Chip der Handy-Liste fehlt.
   const sortChip = page.locator(".ledger-filter-bar button").filter({ hasText: /^(Datum|Betrag|Payee|Kategorie|Konto) [↑↓]$/ });
   assert.equal(await sortChip.count(), 0, "Köpfe sortieren, der Chip fehlt");
@@ -116,7 +121,7 @@ test("[flow:kassenbuch-sortieren] Klick auf Betrag sortiert aufsteigend, ohne Ta
   assert.equal(await head("Betrag").getAttribute("aria-sort"), "ascending");
   assert.equal(await head("Datum").getAttribute("aria-sort"), "none");
   const asc = await snapshot();
-  assert.equal(asc.groups, 0, "kein Tageskopf bei Betragssortierung");
+  assert.equal(asc.lines, 0, "keine Tageslinie bei Betragssortierung");
   assert.deepEqual(asc.amounts, [...asc.amounts].sort((a, b) => a - b), "Beträge laufen vom kleinsten Wert aufwärts");
 
   await head("Betrag").locator("button").click();
@@ -127,6 +132,6 @@ test("[flow:kassenbuch-sortieren] Klick auf Betrag sortiert aufsteigend, ohne Ta
 
   await head("Datum").locator("button").click();
   await waitForSort("SortByDate", "SortDesc");
-  await page.waitForFunction(() => document.querySelectorAll("table tbody tr td[colspan]").length > 0);
+  await page.waitForFunction(hasDayLine);
   assert.equal(await head("Datum").getAttribute("aria-sort"), "descending");
 });

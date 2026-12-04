@@ -6,7 +6,7 @@ status: accepted
 date: 2026-10-18
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-q7rkm, ledger-n4vte]
+related_tasks: [design-system-q7rkm, ledger-n4vte, ledger-t7k2w]
 related_adrs: [0031, 0032]
 related_research: []
 ---
@@ -71,3 +71,12 @@ farbig, weil sie kurz und an eine Handlung gebunden sind.
 
 ## Nachtrag 2026-11-08: Farben durch ADR 0087 ersetzt (design-system-dak16)
 Die Farbangaben dieses ADR folgen jetzt ADR 0087 (Palette 2). Punkt 4: „Keine Kategorie“ ist Gelb (`attention`), nicht Orange. Punkt 7: „Zu prüfen“ ist eine 3-px-Kante in Gelb mit dem Wort, nicht Pink; Pink gibt es nicht mehr. Punkt 2: Eingänge sind neutral in `text-primary` wie jeder Listenbetrag, nicht mehr Teal; der Akzent gehört nach ADR 0087 Punkt 2 der Hauptaktion und der Auswahl. Struktur, Größen und „ein Akzent pro Zeile“ gelten weiter.
+
+## Nachtrag 2026-12-04: Datumsgruppen ohne Kopf und ohne Tagessumme (ledger-t7k2w)
+
+Punkt 8 gilt so nicht mehr (Entscheidung Roman 2026-12-04 nach dem Vergleich von sechs Varianten). Es gibt keinen
+Tageskopf und keine Tagessumme. Am PC steht bei Sortierung nach Datum das Datum nur in der ersten Zeile eines Tages,
+über jeder ersten Zeile außer der obersten eine 1-px-Linie in `border`. Bei jeder anderen Sortierung trägt jede Zeile
+ihr Datum, ohne Linie. Am Handy ist die Liste bei jeder Sortierung flach, jede Zeile trägt ihr Datum vorn in Zeile 2.
+Grund: bei Suchtreffern stand fast jeder Tag allein, die Köpfe verdoppelten die Höhe der Liste, und die Tagessumme
+wurde nicht gelesen.
