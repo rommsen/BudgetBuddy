@@ -1,9 +1,19 @@
 # Fahrplan: 95 % BB, aus einer Hand
 
-Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
+Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“. Etappe 4 seit 2026-12-04
+nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-04 spätabends, nach learn und dem work-Lauf über infrastructure-kjbhs.
+Zuletzt aktualisiert: 2026-12-04, nach Romans Kündigung des YNAB-Abos.
+
+- **2026-12-04 (Termin):** Roman hat das YNAB-Abo gekündigt. Ab dem 2. Februar 2027 ist YNAB nicht mehr nutzbar,
+  letzter Tag ist der 1. Februar (Kontoseite bei YNAB, Bild von Roman). „YNAB abschalten“ hat damit einen Termin, die Vision trägt eine Revision. Die Bestandsaufnahme, was
+  heute ohne YNAB nicht läuft, steht im neuen Abschnitt „Etappe 4 · Ohne YNAB“. Termin und Umfang hält ADR 0106
+  fest (Roman: ein Report, kein eigener Abgleich-Schritt, keine ETF-Bewertung bis zum Termin, kein Kreditkartenkonto,
+  keine geplanten Buchungen). Die Reihenfolge ist ein Vorschlag des Conductors. Nichts gebaut. Aus Etappe 3 offen:
+  Schnitt 10 Teil D (budgeting-wnkgj) und Schnitt 11 (design-system-x1abn, Logo), beide ohne Bezug zum Termin.
+  Nächster Schritt: Etappe 4 Punkt 1 verfeinern (Vortrag und Zu verteilen selbst rechnen), er muss vor dem
+  31.12.2026 laufen.
 
 - **2026-12-04 (spätabends):** `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706, e1dea7ab),
   freigegeben von Roman, direkt modelliert und gebaut: infrastructure-kjbhs, Wächter `scripts/no-sudo.test.mjs`
@@ -557,6 +567,60 @@ Die Zeilen darunter sind die Quelle der Schnitte.
 - `ledger-ayjzq` Sicht „Für mich“ (Lena-Filter)
 - `ledger-nb4tv` ETF-Konto und Abgleich (aus Etappe 2 verschoben, Roman 2026-11-10)
 
+## Etappe 4 · Ohne YNAB (Termin: 2. Februar 2027)
+Ziel: BB läuft ohne YNAB. Roman hat das Abo am 2026-12-04 gekündigt. Ab dem 2. Februar 2027 ist YNAB nicht mehr
+nutzbar, letzter Tag ist der 1. Februar. Bis dahin lässt sich das Abo auf der Kontoseite wieder aufnehmen („Resume
+Subscription“), das ist der Rückweg. Angenommen wird, dass ab dem 2. Februar jeder Aufruf der YNAB-API scheitert
+(ungeprüft).
+Termin und Umfang stehen in ADR 0106. Die Reihenfolge ist ein Vorschlag des Conductors (2026-12-04), Roman bestätigt
+sie je Punkt beim Verfeinern. Verfeinert wird nur der nächste Punkt, die übrigen bleiben Zeilen.
+
+Regel für die Reihenfolge: Was YNAB als Vergleich braucht, kommt zuerst, solange YNAB noch rechnet. Was YNAB nur
+abschaltet, kommt zuletzt.
+
+Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern):
+
+1. **Vortrag und Zu verteilen selbst rechnen**, parallel zu YNAB und mit sichtbarer Abweichung. Heute kommen beide
+   aus dem YNAB-Stand (ADR 0101 Punkt 3 und 4; selbst rechnen ist dort verworfen als „später mit Parallelrechnung“).
+   Jeder Budget-Befehl liest zuerst den Monat aus YNAB und endet ohne ihn mit einem Fehler (ADR 0084 Punkt 3,
+   `Budgeting/CommandHandlers.fs`). Ein neuer Monat beginnt mit einer Übernahme aus YNAB. Zum Vergleichen bleiben zwei
+   Monatswechsel: der 1. Januar mit einem Monat zum Nachbessern und der 1. Februar mit einem einzigen Tag. Die
+   Rechnung muss also vor dem 31.12.2026 stehen.
+2. **Stammdaten in BB führen.** Kategorien und Gruppen: Liste, Anlegen und Umbenennen laufen über YNAB (ADR 0088
+   Punkt 1), die Kategorieauswahl und die Regeln lesen ihre Liste dort (`getCategories` in `Api.fs`). Payees kommen
+   aus YNAB (`getPayees`). Jedes Konto ist YNAB-gespiegelt, ein BB-eigenes gibt es nicht (ADR 0016); Anlegen und
+   Schließen eines Kontos fehlen.
+3. **Import ohne YNAB-Abgleich.** Ein Abruf bucht nichts, wenn das Lesen der YNAB-Buchungen scheitert (ADR 0093
+   Punkt 8). Nötig ist die Duplikatprüfung allein gegen das Kassenbuch, für Comdirect und ING.
+4. **Schreibwege ohne YNAB.** Erfassen, Kategorie, Split, Memo, Payee, Prüfvermerk und Lena fragen schreiben erst ins
+   Kassenbuch und pushen dann (ADR 0021); ohne YNAB bleibt an jeder Buchung „noch nicht in YNAB“. Das Verwerfen einer
+   Erfassung geht zuerst zu YNAB und scheitert (ADR 0091). Bei einem Übertrag legt YNAB die Gegenbuchung an, das muss
+   BB selbst tun. Bob liest die Kategorien aus YNAB und pusht dorthin (`BotApi.fs`).
+5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
+   Kontostand und Bankstand reicht. Beim Verfeinern prüfen, ob BB den Bankstand heute neben dem Kontostand zeigt, und
+   was für Buchungen gilt, die YNAB als `Reconciled` markiert hat (heute sperrt das Befehle). Die Bewertung des
+   Geldmarkt-ETF braucht Roman bis zum Termin nicht, `ledger-nb4tv` bleibt hinter dem Termin. Das ETF-Konto selbst
+   bleibt ein Konto im Kassenbuch (Punkt 2).
+6. **Report „Ausgaben je Kategorie und Monat“** (Roman, 2026-12-04, Vorbild YNABs „Income v Expense“). Gewählte
+   Kategorien als Zeilen, Monate als Spalten. Je Kategorie die Summe des Zeitraums, je Monat die Summe aller gewählten
+   Kategorien, unten rechts die Gesamtsumme. Zeitraum: letzte 3, 6 oder 12 Monate, letztes Jahr, frei. Die Zelle ist
+   die Aktivität aus dem Kassenbuch, die das Budget schon rechnet (`Ledger.QueryHandlers.getMonthlyActivityByCategory`),
+   das Kassenbuch hält die ganze Historie aus YNAB (Vollabruf ab 1900-01-01). Braucht YNAB nicht, lässt sich aber bis
+   zum Termin gegen YNABs Report prüfen. Beim Verfeinern klären: Spalte Durchschnitt, Einnahmen nach Payee,
+   Kontofilter, Ort in BB (Vorschlag: Tab im Budget), Skizze. Mehr Reports baut BB bis zum Termin nicht.
+7. **Abschalten.** Ein Schalter „ohne YNAB“ (kein Spiegel, kein Push, kein Echo, kein Nachziehen, keine Hinweise
+   „noch nicht in YNAB“) und ein Probelauf im Januar, solange das Abo als Rückweg noch läuft. Vor dem Probelauf hat
+   die Übernahme im Hintergrund alle alten Budget-Monate geholt. Am 1. Februar, nach dem Monatswechsel: den Februar
+   ein letztes Mal beobachten (YNABs Vortrag als letzter Vergleichswert), letzter Vollabruf des Spiegels, Export aus
+   YNAB (der Export enthält laut YNAB keine Targets und keine Notizen). Danach Rückbau: Context `ynab-sync`, Spiegel, Echo,
+   Rückschreibung, YNAB-Felder in den Einstellungen.
+
+Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe).
+
+Entschieden (Roman, 2026-12-04, ADR 0106): ein Report (Punkt 6), kein eigener Abgleich-Schritt, keine ETF-Bewertung
+bis zum Termin. In YNAB gibt es weder ein Kreditkartenkonto noch geplante Buchungen, die Rechnung in Punkt 1 braucht
+dafür keine Regeln.
+
 ## Laufend
 Unabhängig von den Etappen, weil es im Alltag stört, eine Sicherheitsgrenze betrifft oder
 jede Arbeit bremst.
@@ -576,7 +640,9 @@ jede Arbeit bremst.
   (Sidecar nur zur ING).
 
 ## Danach, bei Bedarf
-- Reports (bis dahin in YNAB).
+- Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
+  selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) erst mit der Depot-Vermögenssicht, wenn
+  Depots und Immobilienkredit geführt werden. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
 - ETF-Bewertung. ING-Import ist nach „Laufend“ gerückt (2026-11-20).
 - ING-Depot per FinTS: Bestände kommen ohne TAN (HKWPD, Befund banking-import-y7m4r). Gehört zur Depot-Vermögenssicht,

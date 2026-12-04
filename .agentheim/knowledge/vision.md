@@ -1,5 +1,11 @@
 # Vision: BudgetBuddy
 
+> **Revision 2026-12-04.** Roman hat das YNAB-Abo gekündigt. Ab dem 2. Februar 2027 ist YNAB
+> nicht mehr nutzbar, letzter Tag ist der 1. Februar. „YNAB abschalten“ hat damit einen Termin:
+> Bis dahin läuft BB ohne YNAB. Was dafür fehlt, steht im Fahrplan unter „Etappe 4 · Ohne YNAB“. Termin und
+> Umfang hält ADR 0106 fest. Sätze weiter unten, die YNAB
+> als Spiegel, Fallback oder Ort für Reports nennen, gelten nur noch bis zum Termin.
+>
 > **Revision 2026-11-07.** Ziel ist jetzt 95 % des Alltags in BB, als ein Produkt aus einer
 > Hand (ADR 0086). Neu: der Fahrplan in drei Etappen, die drei Orte (Übersicht,
 > Kassenbuch, Budget), Kategorie-Verwaltung als Ziel. Budget-Stufe 3 rückt nach hinten.
@@ -142,8 +148,9 @@ widersprechen. Wenn Verschieben in BB langsamer ist als in YNAB. Wenn das Budget
 ist, Roman aber weiter in YNAB budgetiert.
 
 ## Non-goals
-- **YNAB abschalten an einem Datum.** Es ist die Richtung, kein Termin. Abgeschaltet wird
-  erst, wenn BB alles führt, was Roman braucht.
+- ~~**YNAB abschalten an einem Datum.** Es ist die Richtung, kein Termin. Abgeschaltet wird
+  erst, wenn BB alles führt, was Roman braucht.~~ Seit 2026-12-04 Termin: Ab dem 2. Februar
+  2027 ist YNAB nicht mehr nutzbar (Fahrplan, Etappe 4).
 - **Eine neue Budget-Methode.** "Nur verteilen, was da ist", Zu verteilen und der Vortrag
   bleiben. BB verbessert YNABs Modell und ersetzt es nicht durch ein anderes.
 - **Automatik am Monatsersten.** Ein Knopf, kein Zeitplan. Roman bestätigt.
