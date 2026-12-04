@@ -34,6 +34,13 @@ Befunde bisher:
 - Der Befund vom 2026-10-24 entstand nach einem Deploy. Zu klären ist, ob ein wartender Worker oder ein Neuladen durch `updateSW` laufende Anfragen abbricht.
 - Firefox-Konsole: "Lokaler Netzwerkzugriff erkannt" je Anfrage, `auto_allow`. Ein Zusammenhang ist nicht belegt.
 - `tailscale_budgetbuddy` läuft als `latest` (1.102.3), die meisten anderen Tailscale-Container auf 1.104.1.
+- **Wiederkehr 2026-12-04** nach dem Deploy um 16:53 (Container neu erstellt). Abbrüche von 16:57 bis 17:16, danach nicht mehr nachstellbar, weder in Firefox noch in Chrome. Zahlen aus den Docker-Logs:
+  - App: alle GET-Anfragen 200. Rund ein Drittel der POST-Anfragen 500 mit `BadHttpRequestException: Unexpected end of request content` (Rumpf unvollständig, Client hat abgebrochen). Kein fachlicher Fehler.
+  - Proxy: rund 1100 Mal `received GOAWAY` plus `context canceled`, etwa eine je Anfrage, in Schüben je Reload. Dazu `TLS handshake error ... EOF` und `CreateEndpoint error ... connection was refused` (Netstack weist Verbindungen ab, zu viele gleichzeitige Verbindungsversuche eines Clients). Alles vom MacBook (100.90.91.122). Go protokolliert `received GOAWAY` laut nur bei Fehlercode ungleich NO_ERROR: der Browser kündigt die Verbindungen.
+  - Gegenprobe vom Mac während der Störung (17:13 bis 17:15): curl mit 60 parallelen Anfragen über getrennte Verbindungen und gebündelt über eine HTTP/2-Verbindung, alle 200. Ein frisch gesteuertes Chrome (DevTools-MCP) lud ohne Fehler, allerdings mit altem Bundle aus seinem eigenen Precache.
+  - Andere Tailscale-Container auf dem Host (souls, paperless, dashboard, bb-bot): 0 GOAWAY in 48 h.
+  - Der Weg zum Mac wechselte dreimal kurz von LAN (192.168.178.132) auf WAN (92.252.95.74) und nach etwa einer Minute zurück (17:01, 17:07, 17:15). Ein Zusammenhang ist nicht belegt, der erste Schub um 16:57 lag ohne Wechsel.
+  - Gegen die Hypothese Service Worker: die Abbrüche trafen über rund 20 Minuten praktisch jede Anfrage über viele Reloads, das neue Bundle wurde schon um 16:57 geladen. Ein einmaliges Neuladen durch `updateSW` erklärt das nicht. Das Muster (viele kurz aufgebaute und vom Client gekündigte Verbindungen, nur in den ersten etwa 20 Minuten nach dem Neuerstellen des Tailscale-Containers) zeigt eher auf das Zusammenspiel von Browser und frisch gestartetem Proxy.
 
 ## Acceptance criteria
 
@@ -46,5 +53,7 @@ Befunde bisher:
 Liegt im Backlog, weil die Gegenproben Roman im echten Browser und Zugriff auf die Produktion brauchen. Ein Worker im Worktree kann das nicht.
 
 Ruht seit 2026-11-01: Roman hat den Fehler seit den harten Reloads nicht mehr gesehen. Der Spike wird erst wieder aufgenommen, wenn er zurückkehrt, und das Retry bleibt stehen. Kommt er zurück, zuerst die Gegenprobe beim nächsten Deploy.
+
+Das Zeitfenster ist kurz (2026-12-04: rund 20 Minuten ab Deploy). Die Gegenproben deshalb direkt nach dem nächsten Deploy machen, in dieser Reihenfolge: Firefox normal, Firefox privat, Firefox mit abgemeldetem Service Worker (`about:serviceworkers`), Chrome. Parallel `docker logs -f tailscale_budgetbuddy` auf docker-host mitlesen. Billiger Kandidat vorab: `tailscale_budgetbuddy` auf `tailscale/tailscale:v1.104.1` festlegen wie die anderen Container; tritt es danach nicht mehr auf, ist das der Beleg.
 
 Offen für diese Gegenprobe: `checkForUpdate` läuft nicht nur beim Laden, sondern höchstens alle fünf Minuten beim Wechsel in den Vordergrund. Ein Neuladen kann also auch mitten in der Nutzung kommen. Es erklärt außerdem nur einen kurzen Abbruch, denn die abgebrochene Seite ist danach weg. Dass Konten und Kategorien dauerhaft leer blieben, bis Roman hart neu lud, braucht eine zweite Erklärung, etwa das alte Bundle aus dem Precache.
