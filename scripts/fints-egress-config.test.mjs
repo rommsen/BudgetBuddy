@@ -127,10 +127,22 @@ test("die echte Proxy-Konfiguration lässt nur fints.ing.de:443 durch", () => {
   assert.deepEqual(egressViolations(CONF, FILTER), []);
 });
 
+/// Verstöße des Dockerfiles: Das Image muss Konfiguration und Filter nach
+/// /etc/tinyproxy/ kopieren und tinyproxy genau mit dieser Konfiguration starten.
+/// Leer heißt gut.
+export function dockerfileViolations(dockerfile) {
+  const problems = [];
+  if (!/^COPY tinyproxy\.conf filter \/etc\/tinyproxy\/$/m.test(dockerfile))
+    problems.push("Dockerfile kopiert tinyproxy.conf und filter nicht nach /etc/tinyproxy/");
+  if (!/^CMD \["tinyproxy", "-d", "-c", "\/etc\/tinyproxy\/tinyproxy\.conf"\]$/m.test(dockerfile))
+    problems.push("Dockerfile startet tinyproxy nicht mit -c /etc/tinyproxy/tinyproxy.conf");
+  return problems;
+}
+
+const DOCKERFILE = read("Dockerfile");
+
 test("das Image nutzt genau diese Konfiguration und diesen Filter", () => {
-  const dockerfile = read("Dockerfile");
-  assert.match(dockerfile, /^COPY tinyproxy\.conf filter \/etc\/tinyproxy\/$/m);
-  assert.match(dockerfile, /^CMD \["tinyproxy", "-d", "-c", "\/etc\/tinyproxy\/tinyproxy\.conf"\]$/m);
+  assert.deepEqual(dockerfileViolations(DOCKERFILE), []);
 });
 
 /// Ersetzt genau eine Stelle und bricht ab, wenn sie fehlt; sonst bliebe ein
@@ -183,6 +195,23 @@ test("Gegenbeweis: Default allow, Filter nur auf Hosts oder andere Ports werden 
     assert.ok(
       egressViolations(bad, FILTER).some((p) => p.includes(text)),
       `nicht erkannt: ${to || `ohne ${from.trim()}`}`,
+    );
+  }
+});
+
+test("Gegenbeweis: ein Dockerfile mit anderer Konfiguration oder ohne Kopie des Filters wird gemeldet", () => {
+  const COPY = "COPY tinyproxy.conf filter /etc/tinyproxy/";
+  const CMD = '"-c", "/etc/tinyproxy/tinyproxy.conf"';
+  for (const [from, to, text] of [
+    [CMD, '"-c", "/tmp/x.conf"', "startet tinyproxy nicht"],
+    [`CMD ["tinyproxy", "-d", ${CMD}]`, 'CMD ["tinyproxy", "-d"]', "startet tinyproxy nicht"],
+    [COPY, "COPY tinyproxy.conf /etc/tinyproxy/", "kopiert tinyproxy.conf und filter nicht"],
+    [COPY, "COPY tinyproxy.conf filter /tmp/", "kopiert tinyproxy.conf und filter nicht"],
+  ]) {
+    const bad = variant(DOCKERFILE, from, to);
+    assert.ok(
+      dockerfileViolations(bad).some((p) => p.includes(text)),
+      `nicht erkannt: ${to}`,
     );
   }
 });
