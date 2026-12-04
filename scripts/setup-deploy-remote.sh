@@ -7,11 +7,13 @@ set -euo pipefail
 # ändert (etwa für infrastructure-kdrft: der Hook ruft seitdem scripts/deploy-build.sh).
 # ============================================
 
-REMOTE="docker-host"
-BARE_REPO="/opt/repos/budgetbuddy.git"
-STACK_DIR="/opt/stacks/budgetbuddy"
+# Übersteuerbar per Umgebung nur für scripts/setup-deploy-remote.test.mjs, der Host nutzt die Vorgaben.
+REMOTE="${REMOTE:-docker-host}"
+BARE_REPO="${BARE_REPO:-/opt/repos/budgetbuddy.git}"
+STACK_DIR="${STACK_DIR:-/opt/stacks/budgetbuddy}"
+REMOTE_TMP="${REMOTE_TMP:-/tmp}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_DIR="$(dirname "$SCRIPT_DIR")"
+REPO_DIR="${REPO_DIR:-$(dirname "$SCRIPT_DIR")}"
 
 # sudo nur, wenn etwas fehlt: auf docker-host gibt es kein sudo, Bare-Repo und
 # compose.yaml gehören dem Deploy-Nutzer (2026-12-04).
@@ -64,8 +66,8 @@ HOOK
 ssh "$REMOTE" "chmod +x $BARE_REPO/hooks/post-receive"
 
 echo "==> Syncing initial compose.yaml to stack dir..."
-scp "$REPO_DIR/compose.yaml" "$REMOTE:/tmp/budgetbuddy-compose.yaml"
-ssh -t "$REMOTE" "if [ -w $STACK_DIR/compose.yaml ]; then cat /tmp/budgetbuddy-compose.yaml > $STACK_DIR/compose.yaml && rm /tmp/budgetbuddy-compose.yaml; else sudo mkdir -p $STACK_DIR && sudo mv /tmp/budgetbuddy-compose.yaml $STACK_DIR/compose.yaml; fi"
+scp "$REPO_DIR/compose.yaml" "$REMOTE:$REMOTE_TMP/budgetbuddy-compose.yaml"
+ssh -t "$REMOTE" "if [ -w $STACK_DIR/compose.yaml ]; then cat $REMOTE_TMP/budgetbuddy-compose.yaml > $STACK_DIR/compose.yaml && rm $REMOTE_TMP/budgetbuddy-compose.yaml; else sudo mkdir -p $STACK_DIR && sudo mv $REMOTE_TMP/budgetbuddy-compose.yaml $STACK_DIR/compose.yaml; fi"
 
 echo "==> Adding git remote 'deploy' locally..."
 cd "$REPO_DIR"
