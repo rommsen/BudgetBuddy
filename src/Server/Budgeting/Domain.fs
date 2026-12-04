@@ -492,7 +492,8 @@ let private stepsUntil (shift: DateTime -> int -> DateTime) (date: DateTime) (mo
 /// Die Fälligkeit für die Formel "Mit Fälligkeit" im gelesenen Monat `month` (budgeting-r4kqm). Bei einem
 /// Target mit Rhythmus ist es die erste Fälligkeit ab dem gelesenen Monat: das gespeicherte Datum, so oft
 /// um den Rhythmus verschoben, bis es im gelesenen Monat oder danach liegt. YNAB lässt das gespeicherte
-/// Datum eines wiederkehrenden Ziels in der Vergangenheit stehen und rechnet bis zur nächsten Fälligkeit.
+/// Datum eines wiederkehrenden Ziels oft in der Vergangenheit stehen, schiebt es bei manchen Zielen aber jedes
+/// Jahr weiter (budgeting-ejezq); `dueFrom` rechnet in beiden Fällen die erste Fälligkeit ab dem gelesenen Monat.
 /// Ohne Rhythmus oder mit unlesbarem Datum bleibt das gespeicherte Datum.
 let dueFrom (rhythm: TargetRhythm) (month: string) (due: string) : string =
     match dayOf due, rhythmShift rhythm, monthIndexOf month with
@@ -564,8 +565,9 @@ let private ceilingToCent (amount: decimal) : decimal =
 /// Übertrag = Verfügbar − Zugewiesen − Aktivität, also Verfügbar = Übertrag + Zugewiesen + Aktivität. Ein
 /// negatives Ergebnis ist 0. Eine Pause spielt hier keine Rolle, ihre Wirkung entscheidet der Aufrufer.
 /// `earlierActivity` ist die Aktivität der Kategorie in früheren Monaten ("YYYY-MM-01"). "Mit Fälligkeit" zählt
-/// wie YNAB die Ausgaben der laufenden Periode als gedeckt (budgeting-b9869): gedeckt = Übertrag + Ausgaben der
-/// Periode vor dem gelesenen Monat (`periodMonthsOf`, mit Anlegemonat). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet.
+/// die Ausgaben der laufenden Periode als gedeckt (budgeting-b9869): gedeckt = Übertrag + Ausgaben der Periode vor
+/// dem gelesenen Monat (`periodMonthsOf`; Periodenbeginn nach `periodMonthsBefore`, beim Beginn bewusst abweichend
+/// von YNAB, ADR 0084 Nachtrag 2026-12-04). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet.
 /// `movedAway` ist das Weggeschoben des Monats (budgeting-pb4wf): bei Monatlich und Wöchentlich zählt es, nicht unter 0,
 /// zum Zugewiesen, weil verschobenes Geld verwendet ist wie eine Ausgabe. Hier weicht BB bewusst von YNAB ab.
 let underfunded
