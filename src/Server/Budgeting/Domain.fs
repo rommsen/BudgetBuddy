@@ -501,20 +501,24 @@ let dueFrom (rhythm: TargetRhythm) (month: string) (due: string) : string =
     | _ -> due
 
 /// Die Monate der laufenden Periode vor dem gelesenen Monat `month` (budgeting-b9869), aufsteigend als
-/// "YYYY-MM-01". Die Periode beginnt im Monat der vorigen Fälligkeit, einschließlich (die Fälligkeit aus
-/// `dueFrom`, um einen Rhythmus-Schritt zurück, budgeting-pf8n7). Ist das gespeicherte Datum die erste
-/// Fälligkeit (`dueFrom` verschiebt es nicht) und der Anlegemonat `createdIn` ("YYYY-MM-01") lesbar, beginnt
-/// die Periode im Anlegemonat. "Nicht verschoben heißt erste Fälligkeit" ist eine Annahme über YNAB: sie gilt,
-/// solange YNAB das gespeicherte Datum eines wiederkehrenden Ziels stehen lässt (budgeting-r4kqm). Der gelesene Monat gehört nicht dazu: seine Aktivität steckt nicht im
-/// Übertrag, ihre Ausgaben zählten sonst doppelt. Ohne Rhythmus oder mit unlesbarem Datum: keine Monate.
+/// "YYYY-MM-01". Die Periode beginnt im späteren von zwei Monaten (budgeting-ejezq, Entscheidung Roman):
+/// dem Monat nach der vorigen Fälligkeit (die Fälligkeit aus `dueFrom`, um einen Rhythmus-Schritt zurück) und,
+/// wenn lesbar, dem Anlegemonat `createdIn` ("YYYY-MM-01"). Der Monat der vorigen Fälligkeit gehört zur vorigen
+/// Periode: Die Zahlung, die sie abschließt, geht meist dort ab und würde sonst die neue Periode gleich mit
+/// decken (ein Jahrestarget stand dann das ganze Jahr auf erfüllt, Fehlbetrag 0). Der Anlegemonat begrenzt nur
+/// ein Ziel, das jünger als ein Rhythmus ist; ob das gespeicherte Datum verschoben ist, spielt keine Rolle, weil
+/// YNAB es bei manchen Zielen jedes Jahr weiterschiebt. YNAB rechnet ab dem Monat der vorigen Fälligkeit und vor
+/// der ersten Fälligkeit ab dem Anlegemonat (budgeting-pf8n7); BB weicht hier bewusst ab (ADR 0084 Punkt 7,
+/// Nachtrag 2026-12-04). Der gelesene Monat gehört nicht dazu: seine Aktivität steckt nicht im Übertrag, ihre
+/// Ausgaben zählten sonst doppelt. Ohne Rhythmus oder mit unlesbarem Datum: keine Monate.
 let periodMonthsBefore (rhythm: TargetRhythm) (createdIn: string option) (month: string) (due: string) : string list =
     match dayOf due, rhythmShift rhythm, monthIndexOf month with
     | Some date, Some shift, Some monthIndex ->
-        let steps = stepsUntil shift date monthIndex
+        let afterPreviousDue = monthIndexOfDay (shift date (stepsUntil shift date monthIndex - 1)) + 1
         let start =
-            match steps, createdIn |> Option.bind monthIndexOf with
-            | 0, Some created -> created
-            | _ -> monthIndexOfDay (shift date (steps - 1))
+            match createdIn |> Option.bind monthIndexOf with
+            | Some created -> max created afterPreviousDue
+            | None -> afterPreviousDue
         [ start .. monthIndex - 1 ]
         |> List.map (fun index -> DateTime(index / 12, index % 12 + 1, 1).ToString("yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
     | _ -> []

@@ -144,7 +144,7 @@ let private ruleTests =
         testList "Ausgaben der laufenden Periode" [
             testCase "Auffüllen bis mit Fälligkeit: Übertrag plus Ausgaben der Periode decken den Monatsanteil" <| fun () ->
                 // Wie A2 im Befund.
-                // Fällig 2027-03, jährlich: Periode ab 2026-03 (vorige Fälligkeit, budgeting-pf8n7), November bis März 5 Monate.
+                // Fällig 2027-03, jährlich: Periode ab 2026-04 (Monat nach der vorigen Fälligkeit, budgeting-ejezq), November bis März 5 Monate.
                 let target = { need 60m (Years 1) with Date = Some "2026-03-15"; NeedsWholeAmount = Some false }
                 let earlier = [ for m in 3 .. 10 -> $"2026-%02d{m}-01", (if m = 6 then -10m else 0m) ]
                 // (60 − (25 + 10)) / 5 = 5, zugewiesen 5. Ohne die Ausgaben: (60 − 25) / 5 − 5 = 2.
@@ -152,7 +152,7 @@ let private ruleTests =
 
             testCase "Ausgaben über dem Ziel decken alles, ohne Übertrag und ohne Zuweisung" <| fun () ->
                 // Wie A5 im Befund.
-                // Fällig 2027-01, jährlich: Periode ab 2026-01 (vorige Fälligkeit), November bis Januar 3 Monate.
+                // Fällig 2027-01, jährlich: Periode ab 2026-02 (Monat nach der vorigen Fälligkeit), November bis Januar 3 Monate.
                 let target = { need 240m (Years 1) with Date = Some "2026-01-20" }
                 let earlier = [ for m in 1 .. 10 -> $"2026-%02d{m}-01", (if m = 3 then -130m elif m = 8 then -120m else 0m) ]
                 // Ohne die Ausgaben: 240 / 3 = 80.
@@ -160,29 +160,30 @@ let private ruleTests =
 
             testCase "Fälligkeit im gelesenen Monat, fast alles schon ausgegeben" <| fun () ->
                 // Wie A7 im Befund.
-                // Fällig 2026-11, jährlich: Periode ab 2025-11 (vorige Fälligkeit), 1 Monat.
+                // Fällig 2026-11, jährlich: Periode ab 2025-12 (Monat nach der vorigen Fälligkeit), 1 Monat.
                 let target = { need 300m (Years 1) with Date = Some "2025-11-20" }
                 let earlier =
                     [ "2025-11-01", 0m; "2025-12-01", 0m ] @ [ for m in 1 .. 10 -> $"2026-%02d{m}-01", (if m = 9 then -297.5m else 0m) ]
                 // (300 − (0 + 297,50)) / 1 − 2,50 = 0. Ohne die Ausgaben: 300 − 2,50 = 297,50.
                 Expect.equal (computeWith target november 2.5m 0m 0m earlier) (computed 0m) "gedeckt wie YNAB"
 
-            // budgeting-pf8n7: seit dem dritten Prod-Vergleich beginnt die Periode im Monat der vorigen Fälligkeit, nicht danach.
-            testCase "Die Periode beginnt im Monat der vorigen Fälligkeit und endet vor dem gelesenen Monat" <| fun () ->
+            // budgeting-ejezq: Die Periode beginnt im Monat nach der vorigen Fälligkeit. Von budgeting-pf8n7 bis
+            // budgeting-ejezq begann sie im Monat der vorigen Fälligkeit, einschließlich (wie YNAB).
+            testCase "Die Periode beginnt im Monat nach der vorigen Fälligkeit und endet vor dem gelesenen Monat" <| fun () ->
                 Expect.equal
                     (periodMonthsBefore (Years 1) None november "2026-03-15")
-                    [ for m in 3 .. 10 -> $"2026-%02d{m}-01" ]
-                    "März bis Oktober"
-                Expect.equal (periodMonthsBefore (Years 1) None november "2025-11-20") ([ "2025-11-01"; "2025-12-01" ] @ [ for m in 1 .. 10 -> $"2026-%02d{m}-01" ]) "Fälligkeit im gelesenen Monat"
-                Expect.equal (periodMonthsBefore (Months 3) None november "2026-09-30") [ "2026-09-01"; "2026-10-01" ] "vierteljährlich, fällig im Dezember"
-                Expect.equal (periodMonthsBefore (Years 1) None november "2026-10-15") [ "2026-10-01" ] "vorige Fälligkeit im Vormonat"
+                    [ for m in 4 .. 10 -> $"2026-%02d{m}-01" ]
+                    "April bis Oktober, der März der vorigen Fälligkeit gehört nicht dazu"
+                Expect.equal (periodMonthsBefore (Years 1) None november "2025-11-20") ("2025-12-01" :: [ for m in 1 .. 10 -> $"2026-%02d{m}-01" ]) "Fälligkeit im gelesenen Monat"
+                Expect.equal (periodMonthsBefore (Months 3) None november "2026-09-30") [ "2026-10-01" ] "vierteljährlich, fällig im Dezember"
+                Expect.equal (periodMonthsBefore (Years 1) None november "2026-10-15") [] "vorige Fälligkeit im Vormonat"
                 // Wöchentlich ab 2026-11-10, erste Fälligkeit: die rechnerisch vorige am 2026-11-03 liegt im gelesenen Monat.
                 Expect.equal (periodMonthsBefore (Weeks 1) None november "2026-11-10") [] "vorige Fälligkeit im gelesenen Monat"
-                Expect.equal (periodMonthsBefore (Weeks 6) None november "2026-10-30") [ "2026-10-01" ] "Wochen, vorige Fälligkeit im Oktober"
+                Expect.equal (periodMonthsBefore (Weeks 6) None november "2026-10-30") [] "Wochen, vorige Fälligkeit im Oktober"
                 Expect.equal (periodMonthsBefore NoRhythm None november "2026-03-15") [] "ohne Rhythmus"
                 // Alle 8 Wochen ab 2026-07-16: 2026-09-10, dann 2026-11-05 im gelesenen Monat. Die vorige
-                // Fälligkeit liegt im September, die Periode reicht von September bis Oktober.
-                Expect.equal (periodMonthsBefore (Weeks 8) None november "2026-07-16") [ "2026-09-01"; "2026-10-01" ] "Wochen, vorige Fälligkeit im September"
+                // Fälligkeit liegt im September, die Periode ist der Oktober.
+                Expect.equal (periodMonthsBefore (Weeks 8) None november "2026-07-16") [ "2026-10-01" ] "Wochen, vorige Fälligkeit im September"
                 Expect.equal (periodMonthsBefore (Years 1) None november "kein Datum") [] "unlesbares Datum"
 
             testCase "Ausgaben im gelesenen Monat zählen nicht als gedeckt, gerechnet wird mit dem Übertrag" <| fun () ->
@@ -197,8 +198,8 @@ let private ruleTests =
 
             testCase "Ausgaben im Monat vor der vorigen Fälligkeit zählen nicht" <| fun () ->
                 let target = { need 60m (Years 1) with Date = Some "2026-03-15" }
-                // März 2026 ist die vorige Fälligkeit und beginnt die Periode (budgeting-pf8n7), der Februar gehört
-                // zur vorigen Periode.
+                // März 2026 ist die vorige Fälligkeit, die Periode beginnt im April (budgeting-ejezq). Der Februar
+                // gehört zur vorigen Periode.
                 let earlier = ("2026-02-01", -40m) :: [ for m in 3 .. 10 -> $"2026-%02d{m}-01", 0m ]
                 Expect.equal (computeWith target november 0m 25m 0m earlier) (computed 7m) "(60 − 25) / 5"
 
@@ -233,52 +234,114 @@ let private ruleTests =
         // Fälligkeit gegen YNABs `goal_under_funded`. Mit dem Periodenbeginn im Monat nach der vorigen Fälligkeit
         // waren 26 gleich, mit dem Beginn im Monat der vorigen Fälligkeit 30. Bei einem Ziel, dessen erste
         // Fälligkeit noch aussteht (F3), zählt YNAB ab dem Anlegemonat. Beträge erfunden, Verhältnisse wie im Befund.
+        // Seit budgeting-ejezq beginnt die Periode im späteren von Anlegemonat und Monat nach der vorigen Fälligkeit,
+        // bewusst anders als YNAB (Entscheidung Roman): F2 ist umgedreht, F3 angepasst.
         testList "Periode ab voriger Fälligkeit und Anlegemonat" [
-            testCase "GIVEN eine Ausgabe im Monat der vorigen Fälligkeit WHEN gerechnet wird THEN zählt sie als gedeckt" <| fun () ->
-                // Wie F2 im Befund. Fällig 2027-04, jährlich: vorige Fälligkeit 2026-04, November bis April 6 Monate.
+            testCase "GIVEN eine Ausgabe im Monat der vorigen Fälligkeit WHEN gerechnet wird THEN zählt sie nicht als gedeckt" <| fun () ->
+                // Wie F2 im Befund, umgedreht mit budgeting-ejezq. Fällig 2027-04, jährlich: vorige Fälligkeit 2026-04,
+                // die Periode beginnt im Mai, November bis April 6 Monate. Die Ausgabe im April schloss die vorige Periode ab.
                 let target = { need 120m (Years 1) with Date = Some "2026-04-10" }
                 let earlier = [ for m in 4 .. 10 -> $"2026-%02d{m}-01", (if m = 4 then -60m else 0m) ]
-                // (120 − (30 + 60)) / 6 − 5 = 0. Ohne den April: 120 − 30 = 90, 90 / 6 − 5 = 10.
-                Expect.equal (computeWith target november 5m 30m 0m earlier) (computed 0m) "gedeckt wie YNAB"
+                // (120 − 30) / 6 − 5 = 10. Mit dem April als gedeckt (wie YNAB): (120 − (30 + 60)) / 6 − 5 = 0.
+                Expect.equal (computeWith target november 5m 30m 0m earlier) (computed 10m) "April zählt nicht"
 
-            testCase "GIVEN ein Ziel vor seiner ersten Fälligkeit WHEN gerechnet wird THEN beginnt die Periode im Anlegemonat" <| fun () ->
-                // Wie F3 im Befund. Angelegt im Mai 2026, erste Fälligkeit August 2027 (jährlich). November bis August
-                // 10 Monate, die Periode reicht von Mai bis Oktober 2026.
+            testCase "GIVEN ein Ziel vor seiner ersten Fälligkeit WHEN gerechnet wird THEN beginnt die Periode nach der rechnerisch vorigen Fälligkeit" <| fun () ->
+                // Wie F3 im Befund, angepasst mit budgeting-ejezq. Angelegt im Mai 2026, erste Fälligkeit August 2027
+                // (jährlich). Die rechnerisch vorige Fälligkeit liegt im August 2026, später als der Anlegemonat: die
+                // Periode reicht von September bis Oktober. Ob ein Datum die erste Fälligkeit ist, erkennt BB nicht
+                // sicher (YNAB schiebt es bei manchen Zielen jedes Jahr weiter); Roman nimmt in Kauf, dass die Ausgabe
+                // aus dem Mai hier nicht zählt und BB mehr verlangt als YNAB.
                 let target = { need 150m (Years 1) with Date = Some "2027-08-15"; CreatedIn = Some "2026-05-01" }
                 let earlier = [ for m in 5 .. 10 -> $"2026-%02d{m}-01", (if m = 5 then -100m else 0m) ]
-                // (150 − 100) / 10 − 5 = 0. Ab der rechnerisch vorigen Fälligkeit (August): 150 / 10 − 5 = 10.
-                Expect.equal (computeWith target november 5m 0m 0m earlier) (computed 0m) "gedeckt wie YNAB"
+                // 150 / 10 − 5 = 10. Ab dem Anlegemonat (wie YNAB): (150 − 100) / 10 − 5 = 0.
+                Expect.equal (computeWith target november 5m 0m 0m earlier) (computed 10m) "Mai zählt nicht"
+                Expect.equal (periodMonthsBefore (Years 1) (Some "2026-05-01") november "2027-08-15") [ "2026-09-01"; "2026-10-01" ] "September und Oktober"
 
-            testCase "GIVEN ein Ziel vor seiner ersten Fälligkeit ohne Anlegemonat WHEN gerechnet wird THEN gilt ab voriger Fälligkeit" <| fun () ->
+            testCase "GIVEN ein Ziel vor seiner ersten Fälligkeit ohne Anlegemonat WHEN gerechnet wird THEN gilt ab dem Monat nach der vorigen Fälligkeit" <| fun () ->
                 let target = { need 150m (Years 1) with Date = Some "2027-08-15" }
-                let earlier = [ for m in 5 .. 10 -> $"2026-%02d{m}-01", (if m = 5 then -100m elif m = 8 then -20m else 0m) ]
-                // Nur August zählt: (150 − 20) / 10 − 5 = 8.
-                Expect.equal (computeWith target november 5m 0m 0m earlier) (computed 8m) "Mai zählt nicht"
-                Expect.equal (periodMonthsBefore (Years 1) None november "2027-08-15") [ "2026-08-01"; "2026-09-01"; "2026-10-01" ] "August bis Oktober"
+                let earlier =
+                    [ for m in 5 .. 10 -> $"2026-%02d{m}-01", (if m = 5 then -100m elif m = 8 then -40m elif m = 9 then -20m else 0m) ]
+                // Nur September zählt: (150 − 20) / 10 − 5 = 8. Mai liegt vor, August im Monat der rechnerisch vorigen Fälligkeit.
+                Expect.equal (computeWith target november 5m 0m 0m earlier) (computed 8m) "Mai und August zählen nicht"
+                Expect.equal (periodMonthsBefore (Years 1) None november "2027-08-15") [ "2026-09-01"; "2026-10-01" ] "September und Oktober"
 
-            testCase "GIVEN ein verschobenes Datum WHEN gerechnet wird THEN gilt ab voriger Fälligkeit, der Anlegemonat zählt nicht" <| fun () ->
+            testCase "GIVEN ein verschobenes Datum WHEN gerechnet wird THEN gilt ab dem Monat nach der vorigen Fälligkeit, der Anlegemonat zählt nicht" <| fun () ->
                 // Gespeichert 2026-03-15, im November um ein Jahr verschoben: die erste Periode ist vorbei.
                 let target = { need 60m (Years 1) with Date = Some "2026-03-15"; CreatedIn = Some "2025-01-01" }
-                let earlier = [ for m in 3 .. 10 -> $"2026-%02d{m}-01", (if m = 3 then -10m else 0m) ]
-                // (60 − (25 + 10)) / 5 = 5. Die Monate vor März 2026 braucht die Rechnung nicht.
-                Expect.equal (computeWith target november 0m 25m 0m earlier) (computed 5m) "ab März"
+                let earlier = [ for m in 4 .. 10 -> $"2026-%02d{m}-01", (if m = 4 then -10m else 0m) ]
+                // (60 − (25 + 10)) / 5 = 5. Die Monate bis März 2026 braucht die Rechnung nicht.
+                Expect.equal (computeWith target november 0m 25m 0m earlier) (computed 5m) "ab April"
                 Expect.equal
                     (periodMonthsBefore (Years 1) (Some "2025-01-01") november "2026-03-15")
-                    [ for m in 3 .. 10 -> $"2026-%02d{m}-01" ]
-                    "März bis Oktober"
+                    [ for m in 4 .. 10 -> $"2026-%02d{m}-01" ]
+                    "April bis Oktober"
 
-            testCase "Die erste Periode beginnt im Anlegemonat, auch an den Grenzen" <| fun () ->
+            testCase "Ein Anlegemonat nach der vorigen Fälligkeit beginnt die Periode, auch an den Grenzen" <| fun () ->
                 Expect.equal (periodMonthsBefore (Years 1) (Some "2026-10-01") november "2027-08-15") [ "2026-10-01" ] "angelegt im Vormonat"
                 Expect.equal (periodMonthsBefore (Years 1) (Some "2026-11-01") november "2027-08-15") [] "angelegt im gelesenen Monat"
                 Expect.equal (periodMonthsBefore (Years 1) (Some "2026-12-01") november "2027-08-15") [] "angelegt nach dem gelesenen Monat"
-                Expect.equal (periodMonthsBefore (Years 1) (Some "kein Monat") november "2027-08-15") [ "2026-08-01"; "2026-09-01"; "2026-10-01" ] "unlesbarer Anlegemonat wie ohne"
-                // Fälligkeit im gelesenen Monat, nicht verschoben: Anlegemonat statt vorige Fälligkeit.
+                Expect.equal (periodMonthsBefore (Years 1) (Some "kein Monat") november "2027-08-15") [ "2026-09-01"; "2026-10-01" ] "unlesbarer Anlegemonat wie ohne"
+                Expect.equal (periodMonthsBefore (Years 1) (Some "2026-08-01") november "2027-08-15") [ "2026-09-01"; "2026-10-01" ] "angelegt im Monat der vorigen Fälligkeit"
+                Expect.equal (periodMonthsBefore (Years 1) (Some "2026-09-01") november "2027-08-15") [ "2026-09-01"; "2026-10-01" ] "angelegt im Monat danach"
+                // Fälligkeit im gelesenen Monat, vorige im November 2025: der Anlegemonat Juli 2026 ist später.
                 Expect.equal (periodMonthsBefore (Years 1) (Some "2026-07-01") november "2026-11-20") [ for m in 7 .. 10 -> $"2026-%02d{m}-01" ] "fällig im gelesenen Monat"
 
             testCase "Ohne Rhythmus zählen keine Ausgaben, auch mit Anlegemonat" <| fun () ->
                 let target = { need 60m NoRhythm with Date = Some "2027-03-15"; CreatedIn = Some "2026-01-01" }
                 Expect.equal (periodMonthsBefore NoRhythm (Some "2026-01-01") november "2027-03-15") [] "keine Monate"
                 Expect.equal (computeWith target november 0m 25m 0m []) (computed 7m) "(60 − 25) / 5"
+        ]
+
+        // Regressionstests budgeting-ejezq: Ein jährliches Target, fällig am 01.12., zeigte das ganze Jahr "erfüllt"
+        // mit Fehlbetrag 0, obwohl auf der Kategorie nichts lag. Die Periode begann im Monat der vorigen Fälligkeit
+        // (budgeting-pf8n7), die Zahlung der Vorjahresprämie im Dezember 2025 zählte deshalb als gedeckt und deckte
+        // die neue Periode gleich mit. Jetzt beginnt die Periode im Monat nach der vorigen Fälligkeit, bewusst anders
+        // als YNAB. Beträge erfunden.
+        testList "Die Zahlung im Monat der vorigen Fälligkeit deckt die neue Periode nicht" [
+            let premium = { need 305.81m (Years 1) with Date = Some "2026-12-01" }
+            let paidLastDecember = ("2025-12-01", -305.81m) :: [ for m in 1 .. 11 -> $"2026-%02d{m}-01", 0m ]
+
+            testCase "GIVEN die Vorjahresprämie im Dezember 2025 WHEN der Fehlbetrag für Dezember 2026 gerechnet wird THEN fehlt die ganze Prämie" <| fun () ->
+                Expect.equal (computeWith premium "2026-12-01" 0m 0m 0m paidLastDecember) (computed 305.81m) "vor dem Fix 0"
+
+            testCase "GIVEN die Vorjahresprämie im Dezember 2025 WHEN der Fehlbetrag für Juni 2026 gerechnet wird THEN fehlt ein Siebtel" <| fun () ->
+                // Juni bis Dezember 7 Monate: aufgerundet 305,81 / 7 = 43,69.
+                Expect.equal (computeWith premium "2026-06-01" 0m 0m 0m paidLastDecember) (computed 43.69m) "vor dem Fix 0"
+
+            testCase "GIVEN ein verschobenes Datum und ein früher Anlegemonat WHEN gerechnet wird THEN zählt der Monat der vorigen Fälligkeit nicht" <| fun () ->
+                // Gespeichert 2024-12-01, angelegt Juni 2024: im Dezember 2026 zweimal verschoben, die erste Periode ist vorbei.
+                let shifted = { premium with Date = Some "2024-12-01"; CreatedIn = Some "2024-06-01" }
+                Expect.equal (computeWith shifted "2026-12-01" 0m 0m 0m paidLastDecember) (computed 305.81m) "vor dem Fix 0"
+                Expect.equal
+                    (periodMonthsBefore (Years 1) (Some "2024-06-01") "2026-12-01" "2024-12-01")
+                    [ for m in 1 .. 11 -> $"2026-%02d{m}-01" ]
+                    "Januar bis November"
+
+            testCase "GIVEN ein jedes Jahr weitergeschobenes Datum und ein alter Anlegemonat WHEN Dezember 2026 gerechnet wird THEN fehlt die ganze Prämie" <| fun () ->
+                // Wie in BB nach dem ersten Lauf von budgeting-ejezq gefunden: YNAB schob das Datum jedes Jahr auf die
+                // nächste Fälligkeit, `dueFrom` verschiebt es nicht, und BB nahm die erste Periode ab dem Anlegemonat
+                // März 2022. Alle Prämien seit 2022 zählten als gedeckt, Fehlbetrag 0.
+                let createdLongAgo = { premium with CreatedIn = Some "2022-03-01" }
+                let since2022 =
+                    [ for y in 2022 .. 2026 do
+                        for m in 1 .. 12 do
+                            let month = $"%04d{y}-%02d{m}-01"
+                            if month >= "2022-03-01" && month < "2026-12-01" then
+                                yield month, (if m = 12 then -305.81m else 0m) ]
+                Expect.equal (computeWith createdLongAgo "2026-12-01" 0m 0m 0m since2022) (computed 305.81m) "vor der Entscheidung 0"
+
+            testCase "GIVEN ein Ziel jünger als ein Rhythmus WHEN gerechnet wird THEN beginnt die Periode im Anlegemonat und zählt eine Ausgabe dort" <| fun () ->
+                // Angelegt April 2026, nach der vorigen Fälligkeit im Dezember 2025: April bis November.
+                let young = { premium with CreatedIn = Some "2026-04-01" }
+                let paidInApril = [ for m in 4 .. 11 -> $"2026-%02d{m}-01", (if m = 4 then -100m else 0m) ]
+                // (305,81 − 100) / 1 = 205,81.
+                Expect.equal (computeWith young "2026-12-01" 0m 0m 0m paidInApril) (computed 205.81m) "April zählt"
+                Expect.equal (periodMonthsBefore (Years 1) (Some "2026-04-01") "2026-12-01" "2026-12-01") [ for m in 4 .. 11 -> $"2026-%02d{m}-01" ] "April bis November"
+
+            testCase "GIVEN eine Ausgabe nach dem Monat der vorigen Fälligkeit WHEN gerechnet wird THEN zählt sie weiter als gedeckt" <| fun () ->
+                let paidInMarch = ("2025-12-01", 0m) :: [ for m in 1 .. 11 -> $"2026-%02d{m}-01", (if m = 3 then -300m else 0m) ]
+                // (305,81 − 300) / 1 = 5,81.
+                Expect.equal (computeWith premium "2026-12-01" 0m 0m 0m paidInMarch) (computed 5.81m) "März zählt"
         ]
 
         testList "Auffüllen bis" [
@@ -380,8 +443,8 @@ let private ruleTests =
 let private periodTests =
     testList "Periodenmonate" [
         testCase "Gebraucht werden die Periodenmonate aller Targets mit Fälligkeit, jeder Monat einmal" <| fun () ->
-            // budgeting-b9869, Grenze nach budgeting-pf8n7. Jährlich fällig im März: März bis Oktober. Vierteljährlich
-            // fällig im Dezember: September und Oktober.
+            // budgeting-b9869, Grenze nach budgeting-ejezq. Jährlich, vorige Fälligkeit im März: April bis Oktober.
+            // Vierteljährlich, vorige Fälligkeit im September: Oktober.
             let annual, quarterly, monthly = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let targets =
                 Map.ofList
@@ -390,8 +453,8 @@ let private periodTests =
                       monthly, need 100m (Months 1) ]
             // Als Menge: die Reihenfolge hat kein beobachtbares Verhalten, das Kassenbuch fragt eine Menge ab (Review).
             let months = periodMonthsNeeded targets november
-            Expect.equal (Set.ofList months) (Set.ofList [ for m in 3 .. 10 -> $"2026-%02d{m}-01" ]) "März bis Oktober"
-            Expect.equal months.Length 8 "September und Oktober nur einmal"
+            Expect.equal (Set.ofList months) (Set.ofList [ for m in 4 .. 10 -> $"2026-%02d{m}-01" ]) "April bis Oktober, ohne März"
+            Expect.equal months.Length 7 "Oktober nur einmal"
             Expect.equal (List.sort (periodCategoriesNeeded targets november)) (List.sort [ annual; quarterly ]) "nur mit Periode"
             Expect.equal (periodMonthsNeeded (Map.ofList [ monthly, need 100m (Months 1) ]) november) [] "ohne Fälligkeit keine Monate"
     ]
