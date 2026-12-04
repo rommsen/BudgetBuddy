@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 9
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 167
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-t7k2w** — Kein Tageskopf für einen Tag mit nur einer Buchung, in PC-Tabelle und Handy-Liste (feature) — `todo/ledger-t7k2w-kein-tageskopf-bei-einzelner-buchung.md`
 <!-- todo-list:end -->
 
 ### Doing

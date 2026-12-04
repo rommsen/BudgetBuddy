@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 20:07 -- Modeling / Captured: ledger-t7k2w - Kein Tageskopf für einen Tag mit nur einer Buchung, in PC-Tabelle und Handy-Liste
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Tage mit nur einer Buchung bekommen keinen Tageskopf mehr, in PC-Tabelle und Handy-Liste; am Handy steht das Datum dann in Zeile 2. Entscheidung Roman 2026-12-04.
+
+---
+
 ## 2026-12-04 19:40 -- Work session ended
 
 **Type:** Work / Session end
