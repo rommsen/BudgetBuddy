@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:32 -- Task verified and completed: infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
+**Summary:** Wächter gegen sudo in Skripten und compose.yaml, setup-deploy-remote.sh ohne sudo-Fallbacks
+**Duration:** ~25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 5
+**ADRs written:** none
+
+---
+
 ## 2026-12-04 19:08 -- Batch started: [infrastructure-kjbhs]
 
 **Type:** Work / Batch start
