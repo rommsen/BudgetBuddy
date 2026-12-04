@@ -4,14 +4,14 @@ title: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus 
 scope: budgeting
 status: accepted
 date: 2026-12-04
-related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k]
+related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s]
 related_adrs: [0016, 0083, 0084, 0101, 0106]
 ---
 
 # ADR 0107: Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker
 
-Stand 2026-12-04: Ergebnis des Modelings (tactical-modeler, architect) zu Etappe 4 Punkt 1. Romans Blick auf den
-Schnitt steht aus, die Tasks liegen bis dahin im Backlog.
+Stand 2026-12-04: Ergebnis des Modelings (tactical-modeler, architect) zu Etappe 4 Punkt 1. Roman hat den Schnitt am
+selben Tag bestätigt, siehe Nachtrag am Ende.
 
 ## Context
 ADR 0106 setzt das Ende von YNAB auf den 2. Februar 2027. Nach ADR 0101 Punkt 3 und 4 kommen Vortrag und Zu
@@ -95,3 +95,16 @@ vergleichen, dann umschalten.
   gebuchte Buchungen des Vormonats bis zum 1. Februar auf.
 - **Vergleich in `observeUnguarded`.** Verworfen: verlängert die Sperre, ein Fehler kippte das Beobachten.
 - **Vergleich im Lesepfad.** Verworfen: ADR 0101 lässt ihn nicht schreiben.
+
+## Nachtrag 2026-12-04, Romans Antworten
+1. **Schnitt bestätigt.** Die fünf Tasks gehen nach `todo/`.
+2. **Kein Konto außerhalb des Budgets.** Punkt 2 ändert sich: Die Kontrollsumme zählt alle Konten, `on_budget` in
+   `ledger_accounts` entfällt. Kommt je ein Tracking-Konto dazu, braucht das Kassenbuch die Eigenschaft dann.
+3. **Spät kategorisierte Buchungen.** Roman kategorisiert manche Buchung erst im Folgemonat, Ergebnisse und
+   Monatsüberträge müssen trotzdem stimmen, wie in YNAB. Folgen: Die Kette rechnet immer aus den heutigen Eingaben.
+   Der Anker trägt YNABs Wert für Unkategorisiertes, und `balanceOfAnchor` führt die Differenz zwischen heutigen
+   Summen und Bezugssummen schon im laufenden Vergleich nach, nicht erst nach der Umschaltung (ändert Punkt 4). So
+   wird das Nachführen am 1. Januar gegen YNAB geprüft. Die Regel für Unkategorisiertes am Monatsende klärt vorab die
+   Probe budgeting-n4k8s im Test-Budget, der Rücktest kann sie nicht prüfen.
+4. **Hinweis „BB rechnet: x“ ohne Skizze**, als Text unter Zu verteilen, weil er mit der Umschaltung entfällt.
+5. **Maß für das Umschalten:** Jede Abweichung im Ein-Schritt-Rücktest und am 1. Januar hat einen bekannten Grund.

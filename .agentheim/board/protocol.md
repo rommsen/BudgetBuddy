@@ -5,6 +5,32 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:05 -- Modeling / Promoted: budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-04 21:05 -- Modeling / Promoted: ledger-w3n8d - Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-04 21:05 -- Modeling / Refined: Etappe 4 Punkt 1 - Romans Antworten eingearbeitet
+
+**Type:** Modeling / Refine
+**BC:** budgeting, ledger
+**Status after:** todo (ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k), backlog (budgeting-n4k8s)
+**Summary:** Roman hat den Schnitt bestätigt. Kein Konto außerhalb des Budgets: on_budget entfällt, die Kontrollsumme zählt alle Konten. Spät kategorisierte Buchungen müssen über den Monatswechsel stimmen: Kriterien dazu in Kette, Anker und laufendem Vergleich, der Anker führt Änderungen über Bezugssummen schon im Vergleich nach. Hinweis ohne Skizze und Maß für das Umschalten bestätigt. Neu: Spike budgeting-n4k8s (Probe im Test-Budget), wartet auf Romans Ok.
+**ADRs written:** Nachtrag zu 0107
+
+---
+
 ## 2026-12-04 20:56 -- Task verified and completed: ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach.
 
 **Type:** Work / Task completion

@@ -1,6 +1,6 @@
 ---
 id: budgeting-f9m2x
-title: Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über die Budget-Konten
+title: Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
 status: backlog
 type: feature
 context: budgeting
@@ -25,8 +25,9 @@ Kontrollsumme (ADR 0107 Punkt 2) ist die Prüfung, die auch ohne YNAB bleibt.
   - Soll je Monat aus `Assignments.foldMonth`,
   - Aktivität je Kategorie und Monat aus `Ledger.QueryHandlers.getMonthlyActivityByCategory`, die Zuflüsse über die
     Id der Inflow-Kategorie,
-  - unkategorisierte Summe je Monat und Salden der Budget-Konten je Monatsende aus den Abfragen von ledger-w3n8d.
-- Reine Funktion `controlSumGap` in `Domain.fs`: Salden der Budget-Konten minus Summe Verfügbar minus Zu verteilen.
+  - unkategorisierte Summe je Monat und Summe aller Kontosalden je Monatsende aus den Abfragen von ledger-w3n8d.
+- Reine Funktion `controlSumGap` in `Domain.fs`: Summe aller Kontosalden minus Summe Verfügbar minus Zu verteilen.
+  In Romans Budget liegt jedes Konto im Budget (Roman, 2026-12-04).
 - Ketten-Rücktest, bei jedem Start und nach jedem Nachlesen der Referenz, ohne YNAB-Aufruf: Startwert ist YNABs
   ältester Referenzmonat (`balanceOfYnabMonth`), danach `chainMonths` mit BBs Eingaben. Vergleich je Monat gegen die
   Referenz mit `compareMonth`.
@@ -36,7 +37,7 @@ Kontrollsumme (ADR 0107 Punkt 2) ist die Prüfung, die auch ohne YNAB bleibt.
 - Je Monat eine Log-Zeile mit Anzahlen, ohne Beträge. Fehler gehen nur ins Log.
 
 ## Acceptance criteria
-- [ ] GIVEN Salden der Budget-Konten 1000, Summe Verfügbar 900 und Zu verteilen 100, THEN ist die Lücke der
+- [ ] GIVEN Summe aller Kontosalden 1000, Summe Verfügbar 900 und Zu verteilen 100, THEN ist die Lücke der
       Kontrollsumme 0. Fehlt eine unkategorisierte Buchung von −10, ist die Lücke 10 (Domain-Test).
 - [ ] GIVEN Referenzmonate Oktober und November und ein Kassenbuch und Soll, die dazu passen, WHEN der Ketten-Rücktest
       läuft, THEN sind alle Zeilen des Novembers gleich (Handler-Test, In-Memory-SQLite, erfundene Daten).
@@ -46,7 +47,7 @@ Kontrollsumme (ADR 0107 Punkt 2) ist die Prüfung, die auch ohne YNAB bleibt.
       bei Zugewiesen 5 und die Ursache „offene Rückschreibung“.
 - [ ] Eine Kategorie, die nur im Kassenbuch vorkommt, bekommt die Ursache „Kategorie unbekannt“.
 - [ ] Fehlt für einen Monat der Kette die Übernahme, beginnt die Kette beim Monat danach, und das Log nennt den Grund.
-- [ ] Trägt ein Konto keinen Wert für `on_budget`, ist die Kontrollsumme „nicht gerechnet“ mit Grund. Vortrag und Zu
+- [ ] Scheitert das Lesen der Kontosalden, ist die Kontrollsumme „nicht gerechnet“ mit Grund. Vortrag und Zu
       verteilen werden trotzdem verglichen.
 - [ ] Der Ketten-Rücktest ruft YNAB nie auf (Handler-Test zählt die Aufrufe des Ports).
 - [ ] Ein Fehler im Vergleich oder beim Speichern lässt `getBudgetMonth` und `syncBudgetMonth` unverändert antworten.
@@ -59,4 +60,6 @@ Kontrollsumme (ADR 0107 Punkt 2) ist die Prüfung, die auch ohne YNAB bleibt.
 ## Notes
 - Deploy-Ziel 22.12.2026.
 - Datenlücken vor dem Anker blockieren die Umschaltung nicht (ADR 0107, Consequences), müssen aber erklärt sein.
-- Die Task wartet im Backlog auf Romans Blick auf den Schnitt (ADR 0107).
+- Eine Lücke in der Kontrollsumme, die sich nicht aus Vortrag und Zu verteilen erklärt, wäre ein Hinweis auf ein
+  Konto außerhalb des Budgets. Dann greift der Nachtrag in ADR 0107.
+- Roman hat den Schnitt am 2026-12-04 bestätigt.
