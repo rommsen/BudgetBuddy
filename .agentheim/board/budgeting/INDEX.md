@@ -11,13 +11,14 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 80
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-ejezq** — "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt" (bug) — `todo/budgeting-ejezq-jahrestarget-zaehlt-die-zahlung-der-vorigen-periode-als-gedeckt.md`
 <!-- todo-list:end -->
 
 ### Doing

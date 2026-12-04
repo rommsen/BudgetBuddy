@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:07 -- Modeling / Captured: budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Jahrestarget mit Fälligkeit zählt die Zahlung im Monat der vorigen Fälligkeit als gedeckt und steht so das ganze Jahr auf erfüllt. Periode beginnt künftig im Monat danach, bewusste Abweichung von YNAB.
+
+---
+
 ## 2026-12-03 21:15 -- Review-Lauf: Welle 3 (banking-import-gjm4f, infrastructure-h4q8n)
 
 **Type:** Review / Review-Lauf
