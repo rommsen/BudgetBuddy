@@ -3,7 +3,24 @@
 Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success looks like“.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-03 abends, nach dem work-Lauf über infrastructure-h4q8n und banking-import-gjm4f.
+Zuletzt aktualisiert: 2026-12-04 abends, nach dem work-Lauf über budgeting-ejezq und infrastructure-wn83c.
+
+- **2026-12-04 (Abend):** Vor der Welle `/review-agents` über e1dea7ab (Setup ohne sudo, infrastructure-kdrft):
+  Regressionstest `scripts/setup-deploy-remote.test.mjs` mit Stellvertretern für ssh, scp und sudo (e604d621). Eine
+  Welle mit zwei Tasks, beide Verifier PASS in Iteration 1. budgeting-ejezq (Bug von Roman: Jahrestarget
+  Unfallversicherung stand ein Jahr auf „erfüllt“ mit 0 € auf der Kategorie): Die Periode eines Targets mit
+  Fälligkeit beginnt jetzt im späteren von Anlegemonat und Monat nach der vorigen Fälligkeit (Entscheidung Roman nach
+  dem Befund, dass YNAB das Datum jedes Jahr weiterschiebt; F3 verlangt bewusst mehr als YNAB), Nachtrag ADR 0084.
+  infrastructure-wn83c: Netz `fints` ist `internal`, der Sidecar erreicht nur über den Egress-Proxy
+  `budgetbuddy-fints-egress` (tinyproxy) `fints.ing.de:443`; der Deploy baut den Proxy, startet Tailscale nach einem
+  Netzwechsel neu und prüft den Egress mit `scripts/fints-egress-probe.sh`. Danach `/review-agents` (review-tests,
+  review-backend): Compose-Wächter prüft Image, volumes, command, entrypoint des Proxys, Doc-Kommentare zum
+  Periodenbeginn nachgezogen. Letzter Code-Stand ae833d31, Gate VERIFY: PASS (dotnet 6084, node 428). **Nicht
+  deployt.** Beim Deploy: Tailscale startet einmal neu; Compose-Version auf docker-host ungeprüft (legt sie das Netz
+  `fints` nicht neu an, endet der Deploy mit Exit 1 aus Probe (a)). Prüfliste nach dem Deploy: Unfallversicherung im
+  Dezember 2026 mit Fehlbetrag 305,81 € minus Zugewiesen; andere Jahrestargets zeigen jetzt Fehlbeträge, Targets
+  anwenden verlangt mehr. Offen für Roman: `learn` zum zweimal aufgetretenen sudo-Fehler im Deploy-Setup (9a55d706,
+  e1dea7ab). Nächste Kandidaten: design-system-x1abn (Logo), budgeting-wnkgj (Budget Teil D). `todo/` ist leer.
 
 - **2026-12-03 (Abend):** Eine Welle, danach `/review-agents` mit Fixes auf `main`. Erledigt:
   banking-import-gjm4f (Farben bei unsicherem Ausgang: „Der Abruf läuft noch.“ blau, fehlende Antwort in den Karten
