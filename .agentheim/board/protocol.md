@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:13 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 50m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-t7k2w: 2
+**Commits:** 7
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-04 21:13 -- Review-Lauf: ledger-t7k2w
 
 **Type:** Review / Review-Lauf
