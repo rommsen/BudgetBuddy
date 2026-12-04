@@ -1717,6 +1717,50 @@ let loadFirstEntryDaysByCategory (categoryIds: Guid list) : Async<Map<Guid, Date
 let loadCategoryEntries (YnabCategoryId categoryId) (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
     loadCategoriesEntries [ categoryId ] firstDay lastDay
 
+/// Die Buchungen zwischen zwei Kalendertagen (beide einschließlich, ohne in YNAB gelöschte), die einen
+/// unkategorisierten Anteil haben können, in einer Abfrage (ledger-w3n8d): ohne Split weder Kategorie noch
+/// Übertrag, oder mit Split. Ob eine Split-Zeile unkategorisiert ist, steht nur im JSON der Splits, das SQL nicht
+/// lesen darf (ADR 0013, Punkt 8). Die Auswahl der Zeilen trifft deshalb `Ledger.Domain.uncategorizedShare`.
+let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<EntryRow>(
+                """SELECT * FROM ledger_entries
+                   WHERE deleted_in_ynab = 0
+                     AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
+                     AND ((category_id IS NULL AND transfer_account_id IS NULL AND transfer_entry_id IS NULL)
+                          OR splits <> '[]')""",
+                {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
+            )
+            |> Async.AwaitTask
+        return rows |> Seq.map rowToEntry |> Seq.toList
+    }
+
+[<CLIMutable>]
+type private DatedAmountRow = { day: string; amount: string; currency: string }
+
+/// Kalendertag und Betrag jeder Buchung aller Konten bis einschließlich `lastDay`, ohne in YNAB gelöschte, in
+/// einer Abfrage (ledger-w3n8d). Summiert wird in F# (ADR 0017: Beträge sind Dezimal-Text, kein SQL-`SUM`).
+let loadDatedAmountsUntil (lastDay: DateTime) : Async<(DateTime * Money) list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<DatedAmountRow>(
+                """SELECT substr(date, 1, 10) AS day, amount, currency FROM ledger_entries
+                   WHERE deleted_in_ynab = 0 AND substr(date, 1, 10) <= @dateTo""",
+                {| dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
+            )
+            |> Async.AwaitTask
+        return
+            rows
+            |> Seq.map (fun r ->
+                DateTime.ParseExact(r.day, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                { Amount = decimalFromText r.amount; Currency = r.currency })
+            |> Seq.toList
+    }
+
 let private safePage (offset: int) (pageSize: int) (xs: Entry list) : Entry list =
     if offset >= List.length xs then [] else xs |> List.skip offset |> List.truncate pageSize
 
