@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:04 -- Review-Lauf: Welle 4 (budgeting-ejezq, infrastructure-wn83c)
+
+**Type:** Review / Review-Lauf
+**Bereich:** eac4c926..ad4eca07
+**Agents:** review-tests, review-backend
+**Funde:** behoben 8, verworfen 2, Rückfrage 0, Ticket 0
+**Commits:** f29b2936, ae833d31
+**Verworfen:** Helfer previousDueOf (nur Lesbarkeit einer Zeile); Python-Teil der Egress-Probe im Gate (steht schon in der Kann-Sammlung infrastructure)
+**Verifikation:** VERIFY: PASS (dotnet 6084 grün, node 428 grün)
+
+---
+
 ## 2026-12-04 18:53 -- Task verified and completed: budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
 
 **Type:** Work / Task completion
