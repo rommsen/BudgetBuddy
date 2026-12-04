@@ -13,11 +13,10 @@ STACK_DIR="/opt/stacks/budgetbuddy"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 
-echo "==> Creating bare repo on $REMOTE..."
-ssh "$REMOTE" "sudo mkdir -p $BARE_REPO && sudo git init --bare $BARE_REPO"
-
-echo "==> Setting ownership (so you can push without sudo)..."
-ssh "$REMOTE" "sudo chown -R \$(whoami):\$(whoami) $BARE_REPO"
+# sudo nur, wenn etwas fehlt: auf docker-host gibt es kein sudo, Bare-Repo und
+# compose.yaml gehören dem Deploy-Nutzer (2026-12-04).
+echo "==> Creating bare repo on $REMOTE (if missing)..."
+ssh "$REMOTE" "test -d $BARE_REPO || { sudo mkdir -p $BARE_REPO && sudo git init --bare $BARE_REPO && sudo chown -R \$(whoami):\$(whoami) $BARE_REPO; }"
 
 echo "==> Creating post-receive hook..."
 ssh "$REMOTE" "cat > $BARE_REPO/hooks/post-receive" << 'HOOK'
@@ -66,7 +65,7 @@ ssh "$REMOTE" "chmod +x $BARE_REPO/hooks/post-receive"
 
 echo "==> Syncing initial compose.yaml to stack dir..."
 scp "$REPO_DIR/compose.yaml" "$REMOTE:/tmp/budgetbuddy-compose.yaml"
-ssh -t "$REMOTE" "sudo mkdir -p $STACK_DIR && sudo mv /tmp/budgetbuddy-compose.yaml $STACK_DIR/compose.yaml"
+ssh -t "$REMOTE" "if [ -w $STACK_DIR/compose.yaml ]; then cat /tmp/budgetbuddy-compose.yaml > $STACK_DIR/compose.yaml && rm /tmp/budgetbuddy-compose.yaml; else sudo mkdir -p $STACK_DIR && sudo mv /tmp/budgetbuddy-compose.yaml $STACK_DIR/compose.yaml; fi"
 
 echo "==> Adding git remote 'deploy' locally..."
 cd "$REPO_DIR"
