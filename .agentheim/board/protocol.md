@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 22:16 -- Review-Lauf: b4644e7b..ec404a5b
+
+**Type:** Review / Review-Lauf
+**Bereich:** b4644e7b..ec404a5b (ledger-w3n8d, budgeting-r6c4t, budgeting-n4k8s)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 15, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** b80d74ca, 005126e3, 38ae29f2
+**Verworfen:** ReferenceWorker logLine Zweig `Ynab other` (nicht erreichbar, die übrigen Fälle tragen keine Secrets)
+**Verifikation:** VERIFY: PASS (dotnet 6132, node 434) im Fix-Worktree; main per Fast-Forward identisch mit diesem Stand
+
+---
+
 ## 2026-12-04 21:57 -- Task verified and completed: budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
 
 **Type:** Work / Task completion
