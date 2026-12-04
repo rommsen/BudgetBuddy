@@ -1,7 +1,7 @@
 ---
 id: infrastructure-kjbhs
 title: "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
-status: todo
+status: doing
 type: chore
 context: infrastructure
 created: 2026-12-04
