@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:53 -- Task verified and completed: budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
+
+**Type:** Work / Task completion
+**Task:** budgeting-ejezq - "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt"
+**Summary:** Periode eines Targets mit Fälligkeit beginnt im späteren von Anlegemonat und Monat nach der vorigen Fälligkeit
+**Duration:** ~33m
+**Verification:** PASS (iteration 1)
+**Files changed:** 2
+**Tests added:** 6
+**ADRs written:** none (Nachtrag ADR 0084)
+
+---
+
 ## 2026-12-04 18:49 -- Task verified and completed: infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
 
 **Type:** Work / Task completion

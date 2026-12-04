@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-05
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf]
+related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf, budgeting-ejezq]
 related_adrs: [0012, 0013, 0065, 0072, 0074, 0079, 0080, 0082, 0083, 0090]
 related_research: []
 ---
@@ -515,3 +515,27 @@ legte Targets anwenden das verschobene Geld aus Zu verteilen zurück und machte 
 - Mit Fälligkeit, Auffüllen bis und Zielstand bleiben unverändert. Auffüllen bis und Zielstand messen einen
   Bestand, den Wegschieben wirklich senkt. Für Mit Fälligkeit ist nichts entschieden.
 - `TargetsApplied` hält seinen Fehlbetrag je Zeile weiter fest. Ältere Ereignisse werden nicht umgerechnet.
+
+## Nachtrag 2026-12-04 (Roman, budgeting-ejezq): Die Periode beginnt nach der vorigen Fälligkeit
+Zu Punkt 7, Ausgaben der laufenden Periode: Die laufende Periode beginnt im späteren von zwei Monaten, dem Monat nach
+der vorigen Fälligkeit und dem Anlegemonat, wenn er bekannt ist. Das nimmt die Regel aus dem Nachtrag zu
+budgeting-pf8n7 zurück („im Monat der vorigen Fälligkeit, einschließlich“, bei der ersten Fälligkeit ab dem
+Anlegemonat). Die Annahme aus budgeting-r4kqm, ein unverschobenes Datum sei die erste Fälligkeit, entfällt für den
+Periodenbeginn.
+
+Grund: Die Zahlung, die eine Periode abschließt, geht meist im Fälligkeitsmonat ab. Gehört dieser Monat zur nächsten
+Periode, deckt dieselbe Zahlung die nächste Periode gleich mit. Ein jährliches Target, fällig am 01.12., stand so ein
+ganzes Jahr auf erfüllt mit Fehlbetrag 0, Targets anwenden wies nichts zu, und zur Fälligkeit lag nichts auf der
+Kategorie (gemeldet von Roman am 2026-12-04). Bei diesem Target hatte YNAB das gespeicherte Datum jedes Jahr
+weitergeschoben; BB hielt es deshalb für die erste Fälligkeit und zählte alle Prämien seit dem Anlegemonat 2022.
+YNAB rechnet ab dem Monat der vorigen Fälligkeit, Roman sieht das dort als Fehler.
+
+- BB weicht hier bewusst von YNAB ab (`goal_overall_funded`). Die Parallelrechnung (entfallen mit budgeting-hbhzf)
+  wird dafür nicht wieder aufgenommen.
+- In Kauf genommen: Ein Ziel vor seiner ersten Fälligkeit, angelegt vor dem Monat nach der rechnerisch vorigen
+  Fälligkeit (F3 aus budgeting-pf8n7), zählt eine Ausgabe aus dieser Zeit nicht. BB verlangt dort mehr als YNAB.
+- Folge: Jedes wiederkehrende Target mit Fälligkeit, dessen letzte Zahlung im Fälligkeitsmonat lag, zeigt einen
+  Fehlbetrag, bei naher Fälligkeit einen großen. Targets anwenden verlangt danach mehr als vorher. Gewollt, das Geld
+  fehlt wirklich.
+- Offen: Eine verspätete Zahlung nach dem Fälligkeitsmonat fällt in die neue Periode und deckt sie. Kommt das vor,
+  eigene Task.
