@@ -346,6 +346,23 @@ let categoryShare (categoryId: YnabCategoryId) (entry: Entry) : CategoryShare op
         else
             Some (SplitShare { entry.Amount with Amount = shares |> List.sumBy (fun s -> s.Amount.Amount) })
 
+/// Der unkategorisierte Anteil einer Buchung (ledger-w3n8d, ADR 0107): ohne Split die ganze Buchung, wenn sie
+/// weder Kategorie noch Übertrag hat, mit Split die Summe der `Uncategorized`-Zeilen. Überträge und
+/// Übertrags-Zeilen zählen nie. `None`: nichts Unkategorisiertes.
+let uncategorizedShare (entry: Entry) : Money option =
+    match entry.Splits with
+    | [] ->
+        if entry.Category.IsNone && entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone then
+            Some entry.Amount
+        else
+            None
+    | splits ->
+        let lines = splits |> List.filter (fun s -> s.Target = Uncategorized)
+        if List.isEmpty lines then
+            None
+        else
+            Some { entry.Amount with Amount = lines |> List.sumBy (fun s -> s.Amount.Amount) }
+
 /// Die verschiedenen Konten, auf die die `ToTransfer`-Zeilen einer Buchung zeigen
 /// (ADR 0048): Schwesterfunktion zu `splitCategoryIds`, entdoppelt. Grundlage der
 /// abgeleiteten Indextabelle `ledger_entry_split_transfers`.

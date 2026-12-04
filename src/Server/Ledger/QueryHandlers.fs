@@ -977,6 +977,81 @@ let getFirstBookingDayByCategory (categoryIds: Guid list) : Async<Map<Guid, Date
     Ledger.Persistence.loadFirstEntryDaysByCategory categoryIds
 
 // ============================================
+// Unkategorisiertes je Monat und Salden je Monatsende (ledger-w3n8d, ADR 0107)
+// ============================================
+
+/// Die angefragten Monate als Monatserste, entdoppelt und aufsteigend.
+let private monthFirsts (days: DateTime list) : DateTime list =
+    days |> List.map (fun d -> DateTime(d.Year, d.Month, 1)) |> List.distinct |> List.sort
+
+let private lastDayOfMonth (first: DateTime) : DateTime =
+    DateTime(first.Year, first.Month, DateTime.DaysInMonth(first.Year, first.Month))
+
+let private zeroEur : Money = { Amount = 0m; Currency = "EUR" }
+
+/// Je angefragtem Monat die Netto-Summe der unkategorisierten Anteile (`uncategorizedShare`). Ein Monat ohne
+/// Unkategorisiertes steht mit 0 drin. Schlüssel ist der Monatserste, aufsteigend.
+let monthlyUncategorized (firstDays: DateTime list) (entries: Entry list) : (DateTime * Money) list =
+    let shares =
+        entries
+        |> List.choose (fun entry ->
+            uncategorizedShare entry |> Option.map (fun share -> DateTime(entry.Date.Year, entry.Date.Month, 1), share))
+    monthFirsts firstDays
+    |> List.map (fun month ->
+        let amounts = shares |> List.filter (fun (m, _) -> m = month) |> List.map snd
+        match amounts with
+        | [] -> month, zeroEur
+        | first :: _ -> month, { first with Amount = amounts |> List.sumBy (fun a -> a.Amount) })
+
+/// Je angefragtem Monat die Summe der unkategorisierten Buchungen und Split-Zeilen, ohne Überträge und ohne in
+/// YNAB gelöschte Buchungen, aus einem Aufruf von `load` (erster Tag des ersten, letzter Tag des letzten Monats).
+/// Es zählt die heutige Kategorie: eine später kategorisierte Buchung fehlt auch in ihrem alten Monat.
+let getUncategorizedByMonthWith
+    (load: DateTime -> DateTime -> Async<Entry list>)
+    (firstDays: DateTime list)
+    : Async<(DateTime * Money) list> =
+    async {
+        match monthFirsts firstDays with
+        | [] -> return []
+        | months ->
+            let! entries = load (List.head months) (lastDayOfMonth (List.last months))
+            return monthlyUncategorized months entries
+    }
+
+/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Noch ohne Aufrufer in der Produktion, angeschlossen mit
+/// budgeting-f9m2x und budgeting-j5v7a.
+let getUncategorizedByMonth (firstDays: DateTime list) : Async<(DateTime * Money) list> =
+    getUncategorizedByMonthWith Ledger.Persistence.loadUncategorizedCandidates firstDays
+
+/// Je angefragtem Monat die Summe aller Buchungen bis einschließlich seines letzten Tags, also die Summe der
+/// Salden aller Konten zum Monatsende. Schlüssel ist der Monatserste, aufsteigend.
+let balancesAtMonthEnds (firstDays: DateTime list) (amounts: (DateTime * Money) list) : (DateTime * Money) list =
+    monthFirsts firstDays
+    |> List.map (fun month ->
+        let lastDay = lastDayOfMonth month
+        let counted = amounts |> List.filter (fun (day, _) -> day.Date <= lastDay) |> List.map snd
+        month, sumMoney "EUR" counted)
+
+/// Die Summe der Salden aller Konten je Monatsende aus einem Aufruf von `load` (bis zum letzten Tag des letzten
+/// Monats). Alle Konten zählen, eine Unterscheidung Budget- oder Tracking-Konto gibt es nicht (ADR 0107, Nachtrag).
+let getAccountBalancesAtMonthEndsWith
+    (load: DateTime -> Async<(DateTime * Money) list>)
+    (firstDays: DateTime list)
+    : Async<(DateTime * Money) list> =
+    async {
+        match monthFirsts firstDays with
+        | [] -> return []
+        | months ->
+            let! amounts = load (lastDayOfMonth (List.last months))
+            return balancesAtMonthEnds months amounts
+    }
+
+/// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Noch ohne Aufrufer in der Produktion, angeschlossen
+/// mit budgeting-f9m2x.
+let getAccountBalancesAtMonthEnds (firstDays: DateTime list) : Async<(DateTime * Money) list> =
+    getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil firstDays
+
+// ============================================
 // Quick-Add-Konto und Kategorie einer Barbuchung (ledger-bk3q8)
 // ============================================
 

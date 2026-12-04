@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:45 -- Task verified and completed: ledger-w3n8d - Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden
+
+**Type:** Work / Task completion
+**Task:** ledger-w3n8d - Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden
+**Summary:** Kassenbuch liefert Unkategorisiertes je Monat und Saldo aller Konten zum Monatsende
+**Duration:** 21m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-04 21:31 -- Task verified and completed: budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
 
 **Type:** Work / Task completion
