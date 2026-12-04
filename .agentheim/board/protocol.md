@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:08 -- Batch started: [infrastructure-kjbhs]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
+**Parallel:** scoped — Roman: modelliere und starte den gleich; keine anderen bereiten Tasks
+
+---
+
 ## 2026-12-04 19:08 -- Modeling / Captured: infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
 
 **Type:** Modeling / Capture
