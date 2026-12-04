@@ -10,8 +10,16 @@
 // Compose-Stack startet; deshalb ein Strukturtest über `compose.yaml` mit
 // Gegenbeweis (Test-Doktrin Punkt 7). Es gibt keine YAML-Bibliothek im Repo; der
 // eigene Leser schlägt deshalb im Zweifel Alarm: eine Zeile unter `ports`,
-// `environment`, `networks` oder `env_file`, die er nicht einordnen kann, ist ein
-// Verstoß.
+// `environment`, `networks`, `env_file`, `read_only`, `cap_drop` oder
+// `security_opt`, die er nicht einordnen kann, ist ein Verstoß.
+//
+// Dazu (infrastructure-wn83c, ADR 0102 Nachtrag 2026-12-04): das Netz `fints` ist
+// `internal: true`, der Sidecar erreicht die Welt nur über den Egress-Proxy
+// `budgetbuddy-fints-egress`. Der hängt genau in `fints` und im eigenen Netz
+// `fints-egress` (ohne `internal`, `name:` und `external:`), sonst hängt dort
+// niemand. Der Proxy veröffentlicht keinen Port und trägt `read_only: true`,
+// `cap_drop: [ALL]` und `security_opt: [no-new-privileges:true]`. Der Sidecar hat
+// `HTTPS_PROXY` auf den Proxy und `NO_PROXY=localhost,127.0.0.1`.
 //
 //   node --test scripts/compose-fints-network.test.mjs
 //
@@ -27,12 +35,25 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 const SIDECAR = "budgetbuddy-fints";
 const APP = "budgetbuddy-app";
+const EGRESS = "budgetbuddy-fints-egress";
 
 const NAME = /^[A-Za-z0-9._-]+$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Schlüssel, deren Inhalt der Wächter prüft. Was darunter steht und nicht in die
 // erwartete Form passt, ist ein Verstoß (im Zweifel Alarm), kein Überspringen.
-const WATCHED = new Set(["ports", "environment", "networks", "env_file", "network_mode"]);
+const WATCHED = new Set([
+  "ports",
+  "environment",
+  "networks",
+  "env_file",
+  "network_mode",
+  "read_only",
+  "cap_drop",
+  "security_opt",
+]);
+// Schlüssel mit einer Liste einfacher Werte, etwa `cap_drop: [ALL]`.
+const LISTS = new Set(["cap_drop", "security_opt"]);
+const LIST_ITEM = /^[A-Za-z0-9_.:=-]+$/;
 
 const unquote = (s) => s.trim().replace(/^["']|["']$/g, "");
 const flowItems = (v) =>
@@ -49,7 +70,8 @@ const flowItems = (v) =>
 /// Netze mit Optionen). Jede Zeile in einem geprüften Schlüssel, die nicht in diese
 /// Formen passt, landet in `unknown` und gilt als Verstoß.
 /// Ergebnis: { services, topNetworks, unknown, owner } mit je Dienst
-/// { networks, networkMode, ports, env, envFile, keys }.
+/// { networks, networkMode, ports, env, envValues, envFile, readOnly, lists, keys }
+/// und je Netz { inline, options } (options: Schlüssel und Wert je Zeile).
 export function parseCompose(text) {
   const raw = text.split(/\r?\n/);
   const lines = raw.map((l) => (/^\s*#/.test(l) ? "" : l.replace(/\s+#.*$/, "").replace(/\s+$/, "")));
@@ -77,7 +99,14 @@ export function parseCompose(text) {
   const addKeyValue = (i, k, value) => {
     const v = value.trim();
     if (k === "network_mode") svc.networkMode = unquote(v);
+    else if (k === "read_only") svc.readOnly = unquote(v);
     else if (k === "env_file") svc.envFile = true;
+    else if (LISTS.has(k)) {
+      svc.lists[k] = [];
+      if (v === "") return;
+      if (!(v.startsWith("[") && v.endsWith("]"))) return flag(i);
+      for (const item of flowItems(v)) addItem(i, k, item, false);
+    }
     else if (k === "ports") {
       if (v !== "" && v.replace(/\s/g, "") !== "[]") svc.ports.push(v);
     } else if (k === "networks" || k === "environment") {
@@ -88,14 +117,20 @@ export function parseCompose(text) {
   };
 
   const addItem = (i, k, item, isMapEntry) => {
-    if (k === "networks") {
+    if (LISTS.has(k)) {
+      if (isMapEntry || !LIST_ITEM.test(item)) return flag(i);
+      svc.lists[k].push(item);
+    } else if (k === "networks") {
       const name = isMapEntry ? item.replace(/:.*$/, "").trim() : item;
       if (!NAME.test(name)) return flag(i);
       svc.networks.push(name);
     } else if (k === "environment") {
-      const name = unquote(item).replace(isMapEntry ? /:.*$/ : /=.*$/, "").trim();
+      const entry = unquote(item);
+      const sep = isMapEntry ? entry.indexOf(":") : entry.indexOf("=");
+      const name = (sep < 0 ? entry : entry.slice(0, sep)).trim();
       if (!ENV_NAME.test(name)) return flag(i);
       svc.env.push(name);
+      svc.envValues[name] = sep < 0 ? null : unquote(entry.slice(sep + 1));
     }
   };
 
@@ -103,7 +138,7 @@ export function parseCompose(text) {
     if (!WATCHED.has(key)) return; // Inhalt anderer Schlüssel prüft der Wächter nicht
     if (key === "ports") return void svc.ports.push(body);
     if (key === "env_file") return;
-    if (key === "network_mode") return flag(i);
+    if (key === "network_mode" || key === "read_only") return flag(i);
     if (childIndent === null) childIndent = ind;
     if (ind > childIndent && key === "networks" && lastChildIsMap) return; // Optionen eines Netzes
     if (ind !== childIndent) return flag(i);
@@ -141,7 +176,17 @@ export function parseCompose(text) {
         const m = body.match(/^([A-Za-z0-9._-]+):$/);
         if (!m) return flag(i);
         svcName = m[1];
-        svc = { networks: [], networkMode: null, ports: [], env: [], envFile: false, keys: [] };
+        svc = {
+          networks: [],
+          networkMode: null,
+          ports: [],
+          env: [],
+          envValues: {},
+          envFile: false,
+          readOnly: null,
+          lists: {},
+          keys: [],
+        };
         services[svcName] = svc;
         keyIndent = null;
         key = null;
@@ -179,9 +224,9 @@ export function parseCompose(text) {
       if (ind < netIndent || !net) return flag(i);
       if (optIndent === null) optIndent = ind;
       if (ind === optIndent) {
-        const m = body.match(/^([A-Za-z0-9._-]+):/);
+        const m = body.match(/^([A-Za-z0-9._-]+):(\s.*)?$/);
         if (!m) return flag(i);
-        net.options.push(m[1]);
+        net.options.push([m[1], unquote(m[2] ?? "")]);
       }
     }
   });
@@ -240,21 +285,70 @@ export function fintsViolations(text) {
     if (svc.networkMode === `service:${SIDECAR}`)
       problems.push(`${name} teilt den Netz-Namensraum von ${SIDECAR}`);
 
-  // `fints` muss ein eigenes Netz sein. Mit `name:` oder `external:` wäre es ein
-  // Alias auf ein anderes, etwa `budgetbuddy_default`, in dem `bb-bot` hängt.
+  // Der Weg nach außen (infrastructure-wn83c): Proxy-Adresse am Sidecar, und
+  // localhost bleibt vom Proxy unberührt (Healthcheck über urllib).
+  if (sidecar) {
+    const proxy = sidecar.envValues.HTTPS_PROXY;
+    if (proxy === undefined) problems.push(`${SIDECAR} hat kein HTTPS_PROXY`);
+    else if (!new RegExp(`^http://${EGRESS}:\\d+/?$`).test(proxy ?? ""))
+      problems.push(`HTTPS_PROXY an ${SIDECAR} zeigt nicht auf ${EGRESS}: ${proxy}`);
+    const noProxy = sidecar.envValues.NO_PROXY;
+    if (noProxy !== "localhost,127.0.0.1")
+      problems.push(`NO_PROXY an ${SIDECAR} ist nicht localhost,127.0.0.1: ${noProxy ?? "fehlt"}`);
+  }
+
+  const egress = services[EGRESS];
+  if (!egress) problems.push(`Dienst ${EGRESS} fehlt`);
+  else {
+    if (egress.networkMode !== null) problems.push(`${EGRESS} hat network_mode ${egress.networkMode}`);
+    const nets = [...egress.networks].sort();
+    if (nets.length !== 2 || nets[0] !== "fints" || nets[1] !== "fints-egress")
+      problems.push(`${EGRESS} muss genau in fints und fints-egress hängen, hängt in: ${egress.networks.join(", ") || "keinem"}`);
+    if (egress.ports.length > 0) problems.push(`${EGRESS} veröffentlicht einen Port`);
+    if (egress.readOnly !== "true") problems.push(`${EGRESS} trägt nicht read_only: true`);
+    const capDrop = egress.lists.cap_drop ?? [];
+    if (capDrop.length !== 1 || capDrop[0] !== "ALL") problems.push(`${EGRESS} trägt nicht cap_drop: [ALL]`);
+    if (!(egress.lists.security_opt ?? []).includes("no-new-privileges:true"))
+      problems.push(`${EGRESS} trägt nicht security_opt: [no-new-privileges:true]`);
+  }
+  for (const [name, svc] of Object.entries(services)) {
+    if (name !== EGRESS && svc.networks.includes("fints-egress"))
+      problems.push(`${name} hängt im Netz fints-egress, erlaubt ist dort nur ${EGRESS}`);
+    if (name !== EGRESS && svc.networkMode === `service:${EGRESS}`)
+      problems.push(`${name} teilt den Netz-Namensraum von ${EGRESS}`);
+  }
+
+  // `fints` und `fints-egress` müssen eigene Netze sein. Mit `name:` oder
+  // `external:` wären sie ein Alias auf ein anderes, etwa `budgetbuddy_default`, in
+  // dem `bb-bot` hängt. `fints` ist `internal: true`, `fints-egress` nicht.
   if (topNetworks.__inline !== undefined)
     problems.push(`networks auf oberster Ebene in Kurzform, erwartet ist ein Block`);
-  const fints = topNetworks.fints;
-  if (!fints) problems.push("Netz fints fehlt unter networks auf oberster Ebene");
-  else {
-    const inline = fints.inline;
-    if (inline !== "" && inline !== "{}" && inline !== "null" && inline !== "~") {
-      if (/\b(name|external)\s*:/.test(inline)) problems.push(`Netz fints trägt name oder external: ${inline}`);
-      else problems.push(`Netz fints in unbekannter Form: ${inline}`);
+  const EMPTY = new Set(["", "{}", "null", "~"]);
+  const options = (netName) => {
+    const net = topNetworks[netName];
+    if (!net) {
+      problems.push(`Netz ${netName} fehlt unter networks auf oberster Ebene`);
+      return null;
     }
-    for (const opt of fints.options)
-      if (opt === "name" || opt === "external") problems.push(`Netz fints trägt ${opt}, wäre damit ein fremdes Netz`);
-  }
+    const opts = new Map(net.options);
+    const inline = net.inline;
+    if (!EMPTY.has(inline)) {
+      const flow = inline.match(/^\{(.*)\}$/);
+      const pairs = flow ? flow[1].split(",").map((p) => p.trim()).filter((p) => p !== "") : null;
+      if (!pairs || pairs.some((p) => !/^[A-Za-z0-9._-]+\s*:\s*\S+$/.test(p)))
+        problems.push(`Netz ${netName} in unbekannter Form: ${inline}`);
+      else for (const p of pairs) opts.set(p.replace(/:.*$/, "").trim(), unquote(p.replace(/^[^:]*:/, "")));
+    }
+    for (const opt of ["name", "external"])
+      if (opts.has(opt)) problems.push(`Netz ${netName} trägt ${opt}, wäre damit ein fremdes Netz`);
+    return opts;
+  };
+  const fints = options("fints");
+  if (fints && fints.get("internal") !== "true")
+    problems.push("Netz fints trägt nicht internal: true und hätte eine Route nach außen");
+  const fintsEgress = options("fints-egress");
+  if (fintsEgress && fintsEgress.has("internal"))
+    problems.push("Netz fints-egress trägt internal, der Proxy käme nicht mehr nach außen");
 
   return problems;
 }
@@ -274,6 +368,15 @@ services:
     networks: [fints]
     environment:
       - FINTS_PRODUCT_ID=\${FINTS_PRODUCT_ID:-}
+      - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888
+      - NO_PROXY=localhost,127.0.0.1
+
+  budgetbuddy-fints-egress:
+    image: budgetbuddy-fints-egress:latest
+    networks: [fints, fints-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 
   tailscale-budgetbuddy:
     image: tailscale/tailscale:latest
@@ -282,7 +385,9 @@ services:
       - TS_AUTHKEY=\${TS_AUTHKEY}
 
 networks:
-  fints: {}
+  fints:
+    internal: true
+  fints-egress: {}
 `;
 
 test("die echte compose.yaml hält die Netz-Invariante des FinTS-Sidecars", () => {
@@ -402,21 +507,27 @@ test("Gegenbeweis: Produktnummer unter anderem Namen an der App wird gemeldet", 
   }
 });
 
-test("Gegenbeweis: Netz fints als Alias auf ein anderes Netz wird gemeldet", () => {
-  for (const decl of [
-    "  fints:\n    name: budgetbuddy_default\n",
-    "  fints:\n    external: true\n",
-    "  fints: {name: budgetbuddy_default}\n",
-    "  fints: {external: true}\n",
+const FINTS_NET = "  fints:\n    internal: true\n";
+const EGRESS_NET = "  fints-egress: {}\n";
+
+test("Gegenbeweis: Netz fints oder fints-egress als Alias auf ein anderes Netz wird gemeldet", () => {
+  for (const [from, decl, net, opt] of [
+    [FINTS_NET, "  fints:\n    internal: true\n    name: budgetbuddy_default\n", "fints", "name"],
+    [FINTS_NET, "  fints:\n    internal: true\n    external: true\n", "fints", "external"],
+    [FINTS_NET, "  fints: {internal: true, name: budgetbuddy_default}\n", "fints", "name"],
+    [FINTS_NET, "  fints: {internal: true, external: true}\n", "fints", "external"],
+    [EGRESS_NET, "  fints-egress:\n    name: budgetbuddy_default\n", "fints-egress", "name"],
+    [EGRESS_NET, "  fints-egress: {external: true}\n", "fints-egress", "external"],
   ]) {
-    const bad = variant("  fints: {}\n", decl);
+    const bad = variant(from, decl);
     assert.ok(
-      fintsViolations(bad).some((p) => p.includes("Netz fints trägt")),
+      fintsViolations(bad).some((p) => p.includes(`Netz ${net} trägt ${opt}`)),
       `nicht erkannt: ${decl}`,
     );
   }
-  const good = variant("  fints: {}\n", "  fints:\n    driver: bridge\n");
+  const good = variant(FINTS_NET, "  fints:\n    driver: bridge\n    internal: true\n");
   assert.deepEqual(fintsViolations(good), []);
+  assert.deepEqual(fintsViolations(variant(FINTS_NET, "  fints: {internal: true}\n")), []);
 });
 
 test("Gegenbeweis: eine Zeile, die der Leser nicht einordnen kann, ist ein Verstoß", () => {
@@ -433,4 +544,110 @@ test("Gegenbeweis: eine Zeile, die der Leser nicht einordnen kann, ist ein Verst
       `nicht erkannt: ${to}`,
     );
   }
+});
+
+// infrastructure-wn83c: Netz fints ohne Route nach außen, Weg nur über den Proxy.
+
+test("Gegenbeweis: Netz fints ohne internal: true wird gemeldet", () => {
+  for (const decl of ["  fints: {}\n", "  fints:\n    internal: false\n", "  fints:\n    driver: bridge\n"]) {
+    const bad = variant(FINTS_NET, decl);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes("Netz fints trägt nicht internal: true")),
+      `nicht erkannt: ${decl}`,
+    );
+  }
+});
+
+test("Gegenbeweis: Netz fints-egress mit internal oder ohne Deklaration wird gemeldet", () => {
+  const internal = variant(EGRESS_NET, "  fints-egress:\n    internal: true\n");
+  assert.ok(fintsViolations(internal).some((p) => p.includes("Netz fints-egress trägt internal")));
+  const missing = variant(EGRESS_NET, "");
+  assert.ok(fintsViolations(missing).some((p) => p.includes("Netz fints-egress fehlt")));
+});
+
+const EGRESS_NETS = "    networks: [fints, fints-egress]\n";
+
+test("Gegenbeweis: Proxy nicht genau in fints und fints-egress wird gemeldet", () => {
+  for (const nets of ["[fints]", "[fints-egress]", "[fints, fints-egress, default]", "[default, fints-egress]"]) {
+    const bad = variant(EGRESS_NETS, `    networks: ${nets}\n`);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes(`${EGRESS} muss genau in fints und fints-egress hängen`)),
+      `nicht erkannt: ${nets}`,
+    );
+  }
+  const none = variant(EGRESS_NETS, "");
+  assert.ok(fintsViolations(none).some((p) => p.includes(`${EGRESS} muss genau`)));
+  const block = variant(EGRESS_NETS, "    networks:\n      - fints-egress\n      - fints\n");
+  assert.deepEqual(fintsViolations(block), []);
+});
+
+test("Gegenbeweis: ein anderer Dienst im Netz fints-egress wird gemeldet", () => {
+  for (const [from, to, name] of [
+    ["    networks: [fints]\n", "    networks: [fints, fints-egress]\n", SIDECAR],
+    ["    networks: [default, fints]\n", "    networks: [default, fints, fints-egress]\n", APP],
+  ]) {
+    const bad = variant(from, to);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes(`${name} hängt im Netz fints-egress`)),
+      `nicht erkannt: ${name}`,
+    );
+  }
+  const shared = variant('network_mode: "service:budgetbuddy-app"', 'network_mode: "service:budgetbuddy-fints-egress"');
+  assert.ok(fintsViolations(shared).some((p) => p.includes(`teilt den Netz-Namensraum von ${EGRESS}`)));
+});
+
+test("Gegenbeweis: Proxy fehlt oder veröffentlicht einen Port", () => {
+  const ported = variant(EGRESS_NETS, `${EGRESS_NETS}    ports:\n      - "8888:8888"\n`);
+  assert.ok(fintsViolations(ported).some((p) => p.includes(`${EGRESS} veröffentlicht einen Port`)));
+  const renamed = variant("  budgetbuddy-fints-egress:\n", "  budgetbuddy-egress:\n");
+  assert.ok(fintsViolations(renamed).some((p) => p.includes(`Dienst ${EGRESS} fehlt`)));
+});
+
+test("Gegenbeweis: Proxy ohne read_only, cap_drop oder no-new-privileges wird gemeldet", () => {
+  for (const [from, to, text] of [
+    ["    read_only: true\n", "", "read_only: true"],
+    ["    read_only: true\n", "    read_only: false\n", "read_only: true"],
+    ["    cap_drop: [ALL]\n", "", "cap_drop: [ALL]"],
+    ["    cap_drop: [ALL]\n", "    cap_drop: [NET_RAW]\n", "cap_drop: [ALL]"],
+    ["    security_opt: [no-new-privileges:true]\n", "", "no-new-privileges:true"],
+    ["    security_opt: [no-new-privileges:true]\n", "    security_opt: [no-new-privileges:false]\n", "no-new-privileges:true"],
+  ]) {
+    const bad = variant(from, to);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes(`${EGRESS} trägt nicht`) && p.includes(text)),
+      `nicht erkannt: ${to || `ohne ${from.trim()}`}`,
+    );
+  }
+  const block = variant(
+    "    cap_drop: [ALL]\n    security_opt: [no-new-privileges:true]\n",
+    "    cap_drop:\n      - ALL\n    security_opt:\n      - no-new-privileges:true\n    tmpfs:\n      - /tmp\n",
+  );
+  assert.deepEqual(fintsViolations(block), []);
+  const unreadable = variant("    cap_drop: [ALL]\n", "    cap_drop:\n      ALL: x\n");
+  assert.ok(fintsViolations(unreadable).some((p) => p.includes("Zeile nicht lesbar")));
+});
+
+const PROXY_ENV = "      - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888\n      - NO_PROXY=localhost,127.0.0.1\n";
+
+test("Gegenbeweis: Sidecar ohne HTTPS_PROXY auf den Proxy oder mit anderem NO_PROXY wird gemeldet", () => {
+  for (const [to, text] of [
+    ["      - NO_PROXY=localhost,127.0.0.1\n", "kein HTTPS_PROXY"],
+    ["      - HTTPS_PROXY=http://example.org:8888\n      - NO_PROXY=localhost,127.0.0.1\n", "zeigt nicht auf"],
+    ["      - HTTPS_PROXY=http://budgetbuddy-fints-egress.evil:8888\n      - NO_PROXY=localhost,127.0.0.1\n", "zeigt nicht auf"],
+    ["      - HTTPS_PROXY\n      - NO_PROXY=localhost,127.0.0.1\n", "zeigt nicht auf"],
+    ["      - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888\n", "NO_PROXY"],
+    ["      - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888\n      - NO_PROXY=*\n", "NO_PROXY"],
+  ]) {
+    const bad = variant(PROXY_ENV, to);
+    assert.ok(
+      fintsViolations(bad).some((p) => p.includes(text)),
+      `nicht erkannt: ${to}`,
+    );
+  }
+  // Abbildungsform wird gelesen, nicht nur die Liste.
+  const mapForm = variant(
+    "    environment:\n      - FINTS_PRODUCT_ID=${FINTS_PRODUCT_ID:-}\n" + PROXY_ENV,
+    '    environment:\n      FINTS_PRODUCT_ID: ${FINTS_PRODUCT_ID:-}\n      HTTPS_PROXY: "http://budgetbuddy-fints-egress:8888"\n      NO_PROXY: localhost,127.0.0.1\n',
+  );
+  assert.deepEqual(fintsViolations(mapForm), []);
 });

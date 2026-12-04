@@ -2,10 +2,11 @@
 #
 # Der Post-receive-Hook auf docker-host (scripts/setup-deploy-remote.sh) ruft nach
 # dem Checkout scripts/deploy-build.sh aus dem Repo: das baut `budgetbuddy:latest`
-# (Dockerfile im Repo-Wurzelverzeichnis) und `budgetbuddy-fints:latest`
-# (fints-sidecar/), kopiert DIESE Datei ins Stack-Verzeichnis und startet
-# `docker compose up -d`. Beide Dienste nutzen deshalb fertige `image:`-Angaben
-# ohne `build:`; im Stack-Verzeichnis liegt nur diese Datei, kein Quelltext.
+# (Dockerfile im Repo-Wurzelverzeichnis), `budgetbuddy-fints:latest`
+# (fints-sidecar/) und `budgetbuddy-fints-egress:latest` (fints-egress/), kopiert
+# DIESE Datei ins Stack-Verzeichnis und startet `docker compose up -d`. Die Dienste
+# nutzen deshalb fertige `image:`-Angaben ohne `build:`; im Stack-Verzeichnis liegt
+# nur diese Datei, kein Quelltext.
 #
 # Die App hört intern auf 5081 (wie HEALTHCHECK und ASPNETCORE_URLS im Dockerfile).
 # Tailscale reicht sie per `--https=443 -> 127.0.0.1:5081` an der Wurzel des
@@ -30,6 +31,16 @@
 # `FINTS_SIDECAR_URL`. `tailscale-budgetbuddy` teilt per `network_mode: service:` den
 # Netz-Namensraum der App und sitzt damit auch im Netz `fints`, reicht aber nur 443
 # auf 5081 weiter. Geprüft von scripts/compose-fints-network.test.mjs.
+#
+# Egress des Sidecars (infrastructure-wn83c, ADR 0102 Punkt 2, Nachtrag 2026-12-04):
+# `fints` ist `internal: true`, wer nur darin hängt, hat keine Route nach außen. Die
+# App hat ihren Weg nach außen über `default`. Der Sidecar erreicht die ING nur über
+# `budgetbuddy-fints-egress` (fints-egress/, tinyproxy): Er findet ihn über
+# `HTTPS_PROXY`, der Proxy lässt nur CONNECT zu `fints.ing.de:443` durch und lehnt
+# alles andere ab, auch einfaches HTTP. TLS bleibt Ende zu Ende zwischen Sidecar und
+# ING. Der Proxy hängt in `fints` und im eigenen Netz `fints-egress` (normales
+# Bridge-Netz, nur für ihn), nie in `default`, damit `bb-bot` ihn nicht erreicht.
+# scripts/fints-egress-probe.sh prüft das nach jedem Deploy im laufenden Stack.
 name: budgetbuddy
 
 services:
@@ -77,6 +88,20 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       - FINTS_PRODUCT_ID=${FINTS_PRODUCT_ID:-}
+      # Einziger Weg nach außen, nur zu fints.ing.de:443 (Netz fints ist internal)
+      - HTTPS_PROXY=http://budgetbuddy-fints-egress:8888
+      - NO_PROXY=localhost,127.0.0.1
+
+  # Egress-Proxy des Sidecars (fints-egress/). Lässt nur CONNECT zu fints.ing.de:443
+  # durch. Kein Port nach außen, nicht im Netz default.
+  budgetbuddy-fints-egress:
+    image: budgetbuddy-fints-egress:latest
+    container_name: budgetbuddy-fints-egress
+    restart: unless-stopped
+    networks: [fints, fints-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 
   tailscale-budgetbuddy:
     image: tailscale/tailscale:latest
@@ -102,7 +127,9 @@ services:
     restart: unless-stopped
 
 networks:
-  fints: {}
+  fints:
+    internal: true
+  fints-egress: {}
 
 volumes:
   tailscale_state:

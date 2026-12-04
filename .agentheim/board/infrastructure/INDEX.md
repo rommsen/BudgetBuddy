@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 55
+- **Doing:** 0
+- **Done:** 56
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-wn83c** — "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose" (chore) — `doing/infrastructure-wn83c-fints-sidecar-nur-zur-ing.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-wn83c** — "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose" (chore) — `done/infrastructure-wn83c-fints-sidecar-nur-zur-ing.md`
 - **infrastructure-h4q8n** — "Expecto-Lauf bleibt unter hoher Last ohne Ausgabe stehen" (bug) — `done/infrastructure-h4q8n-expecto-lauf-bleibt-unter-hoher-last-ohne-ausgabe-stehen.md`
 - **infrastructure-rm6zb** — "Wächter gegen Formatangaben in interpolierten Strings unter src/Client und src/Shared" (chore) — `done/infrastructure-rm6zb-waechter-formatangaben-interpolierte-strings.md`
 - **infrastructure-kdrft** — "Sidecar `budgetbuddy-fints` im Compose-Stack mit eigenem Netz `fints`, Deploy baut beide Images über ein Skript im Repo" (chore) — `done/infrastructure-kdrft-fints-sidecar-im-compose-und-deploy.md`

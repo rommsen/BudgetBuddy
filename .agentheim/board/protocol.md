@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:49 -- Task verified and completed: infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
+**Summary:** FinTS-Sidecar erreicht nach außen nur fints.ing.de:443 über Egress-Proxy im Compose
+**Duration:** ~26m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 24
+**ADRs written:** none
+
+---
+
 ## 2026-12-04 18:19 -- Batch started: [budgeting-ejezq, infrastructure-wn83c]
 
 **Type:** Work / Batch start
