@@ -987,8 +987,6 @@ let private monthFirsts (days: DateTime list) : DateTime list =
 let private lastDayOfMonth (first: DateTime) : DateTime =
     DateTime(first.Year, first.Month, DateTime.DaysInMonth(first.Year, first.Month))
 
-let private zeroEur : Money = { Amount = 0m; Currency = "EUR" }
-
 /// Je angefragtem Monat die Netto-Summe der unkategorisierten Anteile (`uncategorizedShare`). Ein Monat ohne
 /// Unkategorisiertes steht mit 0 drin. Schlüssel ist der Monatserste, aufsteigend.
 let monthlyUncategorized (firstDays: DateTime list) (entries: Entry list) : (DateTime * Money) list =
@@ -998,10 +996,7 @@ let monthlyUncategorized (firstDays: DateTime list) (entries: Entry list) : (Dat
             uncategorizedShare entry |> Option.map (fun share -> DateTime(entry.Date.Year, entry.Date.Month, 1), share))
     monthFirsts firstDays
     |> List.map (fun month ->
-        let amounts = shares |> List.filter (fun (m, _) -> m = month) |> List.map snd
-        match amounts with
-        | [] -> month, zeroEur
-        | first :: _ -> month, { first with Amount = amounts |> List.sumBy (fun a -> a.Amount) })
+        month, shares |> List.filter (fun (m, _) -> m = month) |> List.map snd |> sumMoney "EUR")
 
 /// Je angefragtem Monat die Summe der unkategorisierten Buchungen und Split-Zeilen, ohne Überträge und ohne in
 /// YNAB gelöschte Buchungen, aus einem Aufruf von `load` (erster Tag des ersten, letzter Tag des letzten Monats).
