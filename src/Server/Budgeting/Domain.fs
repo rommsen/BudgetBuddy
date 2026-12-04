@@ -1174,10 +1174,18 @@ let referenceIsFresh (now: DateTime) (currentMonth: string) (held: YnabReference
         && reference.Months |> List.exists (fun m -> m.Month = currentMonth)
     | None -> false
 
-/// Zwei Lesungen desselben YNAB-Monats sind gleich, unabhängig von der Folge der Kategorien.
+/// Zwei Lesungen desselben YNAB-Monats sind gleich, wenn alles gleich ist, was die Referenz festhält (Monat, Zu
+/// verteilen und je Kategorie Id, Name, Gruppe, Zugewiesen, Aktivität, Verfügbar, ausgeblendet, gelöscht, intern),
+/// unabhängig von der Folge der Kategorien. Target und Gruppen-Id hält die Referenz nicht, ein Wechsel dort
+/// verwirft den Lauf nicht.
 let sameYnabMonth (a: YnabMonth) (b: YnabMonth) : bool =
-    let normalized (m: YnabMonth) = { m with Categories = m.Categories |> List.sortBy (fun c -> c.Id) }
-    normalized a = normalized b
+    let held (m: YnabMonth) =
+        m.Month,
+        m.ToBeBudgeted,
+        m.Categories
+        |> List.sortBy (fun c -> c.Id)
+        |> List.map (fun c -> c.Id, c.Name, c.GroupName, c.Assigned, c.Activity, c.Available, c.Hidden, c.Deleted, c.Internal)
+    held a = held b
 
 /// Der Ein-Schritt-Rücktest: für jedes Paar aufeinander folgender Referenzmonate YNABs Vormonat plus YNABs Eingaben
 /// des Monats gegen YNABs Monat. Je Monat die Vergleichszeilen, ältester zuerst. Ein Monat ohne Vormonat in der

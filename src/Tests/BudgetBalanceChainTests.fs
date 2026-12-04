@@ -160,7 +160,7 @@ let private chainTests =
             Expect.equal read.Inflow (Ok 0L) "Zuflüsse"
             Expect.equal read.Uncategorized 10000L "Unkategorisiertes"
 
-        testCase "nach dem Kategorisieren rechnet die Kette wie mit der Buchung von Anfang an in der Kategorie" <| fun () ->
+        testCase "eine Ausgabe in K senkt Verfügbar und Vortrag von K, Zu verteilen bleibt; unkategorisiert sinkt Zu verteilen" <| fun () ->
             let start = balance [ k, 50L ] 1000L
             let uncategorized = chainMonths start [ { inputs "2031-10-01" [ k, 0L, 0L ] 0L with Uncategorized = -10L }; inputs "2031-11-01" [ k, 0L, 0L ] 0L ]
             let categorized = chainMonths start [ inputs "2031-10-01" [ k, 0L, -10L ] 0L; inputs "2031-11-01" [ k, 0L, 0L ] 0L ]
@@ -258,6 +258,21 @@ let private compareTests =
             Expect.isFalse (referenceIsFresh at "2031-11-01" None) "ohne Referenz"
             Expect.equal (referenceMonths "2031-11-01" |> List.length) 25 "24 abgeschlossene und der laufende"
             Expect.equal (referenceMonths "2031-11-01" |> List.head) "2029-11-01" "ältester zuerst"
+
+        // Bug: `sameYnabMonth` verglich den ganzen Record samt Target und Gruppen-Id, die die Referenz nicht festhält.
+        // Ein Target-Wechsel während des Lesens verwarf alle 26 Aufrufe.
+        testCase "die Konsistenzprüfung vergleicht nur, was die Referenz festhält" <| fun () ->
+            let first = ynabMonth "2031-10-01" 1000L [ category k "Essen" 100L -50L 50L; inflowCategory 0L ]
+            let target = { Goal = eur 200L; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None }
+            let other =
+                { category k "Essen" 100L -50L 50L with
+                    GroupId = Some (Guid.Parse "00000000-0000-0000-0000-00000000b001")
+                    Target = Some target }
+            Expect.isTrue (sameYnabMonth first { first with Categories = [ inflowCategory 0L; other ] }) "nur Target, Gruppen-Id und Folge anders"
+            Expect.isFalse
+                (sameYnabMonth first { first with Categories = [ { category k "Essen" 100L -50L 60L with Target = other.Target }; inflowCategory 0L ] })
+                "anderes Verfügbar"
+            Expect.isFalse (sameYnabMonth first { first with ToBeBudgeted = eur 1001L }) "anderes Zu verteilen"
     ]
 
 // ============================================
@@ -418,6 +433,39 @@ let private workerTests =
             simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
             Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 18L "ab Januar 2030"
             Expect.equal (fake.Calls |> Seq.last |> snd) "2030-01-01" "geprüft wird der erste gelesene Monat"
+
+        // Bug: ein Lauf ohne gelesenen Monat endete als `Refreshed 0` ohne Log-Zeile, der Dienst wartete 6 Stunden stumm.
+        testCase "liest der Dienst keinen Monat, steht das im Log und nichts wird festgehalten" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            fake.Answer <- fun _ month -> Error (YnabError.MonthNotOpen month)
+            let logged = simulate (referencePortWith connect access fake.FetchMonth) sim
+            Expect.equal fake.Calls.Count 25 "alle Monate versucht, keine Konsistenzprüfung"
+            Expect.contains logged "YNAB-Referenz: kein Monat gelesen, nichts festgehalten" "Log-Zeile"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 0L "keine Referenz"
+
+        testCase "an der Monatsgrenze gilt der Berliner Kalendertag: 22:30 UTC am 30. Juni ist schon Juli" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(DateTime(2031, 6, 30, 22, 30, 0, DateTimeKind.Utc), untilRunEnds)
+            let fake = FakeYnab(sim)
+            simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
+            let months = fake.Calls |> Seq.map snd |> List.ofSeq
+            Expect.equal months[0] "2029-07-01" "erster Abruf"
+            Expect.equal months[24] "2031-07-01" "laufender Monat"
+
+        testCase "fehlende Settings und 401 stehen einmal je Zustandswechsel im Log, andere Fehler jedes Mal, nur mit Fallnamen" <| fun () ->
+            let notConfigured = ReferenceOutcome.Ynab TakeoverOutcome.NotConfigured
+            let unauthorized = ReferenceOutcome.Ynab TakeoverOutcome.Unauthorized
+            let network = ReferenceOutcome.Ynab (TakeoverOutcome.Failed (TakeoverFailure.Ynab (YnabError.NetworkError "Antwort mit Daten")))
+            Expect.isSome (logLine None notConfigured) "Wechsel nach nicht eingerichtet"
+            Expect.isNone (logLine (Some notConfigured) notConfigured) "nicht eingerichtet unverändert"
+            Expect.isSome (logLine (Some (ReferenceOutcome.Refreshed 25)) unauthorized) "Wechsel nach 401"
+            Expect.isNone (logLine (Some unauthorized) unauthorized) "401 unverändert"
+            Expect.isSome (logLine (Some network) network) "anderer Fehler jedes Mal"
+            Expect.equal (logLine None network) (Some "YNAB-Referenz gescheitert: NetworkError") "mit Fallnamen, ohne Meldung"
 
         testCase "nach 429 und 401 wartet der Dienst wie die Übernahme" <| fun () ->
             for error, outcome in [ YnabError.RateLimitExceeded 60, TakeoverOutcome.RateLimited; YnabError.Unauthorized "nein", TakeoverOutcome.Unauthorized ] do
