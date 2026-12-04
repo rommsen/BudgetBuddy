@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:19 -- Review-Lauf: e1dea7ab (infrastructure-kdrft)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 52340ca2..HEAD, relevant e1dea7ab (setup-deploy-remote.sh ohne sudo)
+**Agents:** review-tests
+**Funde:** behoben 2, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** e604d621
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6078 grün, node 402 grün)
+
+---
+
 ## 2026-12-04 18:07 -- Modeling / Promoted: infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
 
 **Type:** Modeling / Promote
