@@ -18,7 +18,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-t7k2w** — Kein Tageskopf für einen Tag mit nur einer Buchung, in PC-Tabelle und Handy-Liste (feature) — `todo/ledger-t7k2w-kein-tageskopf-bei-einzelner-buchung.md`
+- **ledger-t7k2w** — Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach. (feature) — `todo/ledger-t7k2w-tageskoepfe-entfallen.md`
 <!-- todo-list:end -->
 
 ### Doing

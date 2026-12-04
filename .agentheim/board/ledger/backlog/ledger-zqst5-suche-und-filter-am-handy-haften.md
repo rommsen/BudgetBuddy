@@ -21,12 +21,11 @@ haften bleiben.
 
 ## What
 Unter 1024 px haftet die Zeile mit Suche und Filter-Knopf samt der Chip-Zeile unter dem Seitenkopf (Kassenbuch, Tab
-Buchungen); Tageskopfzeilen verankern sich darunter.
+Buchungen). Tagesköpfe gibt es seit ledger-t7k2w nicht mehr.
 
 ## Acceptance criteria
 - [ ] GIVEN Kassenbuch am Handy (412 px) mit langer Liste, WHEN weit nach unten gescrollt, THEN stehen Suche, Filter-Knopf
       und gesetzte Chips oben im Bild, mit Hintergrund (kein Durchscheinen der Zeilen), wie §7.3.
-- [ ] Die Tageskopfzeilen haften darunter, nicht dahinter.
 - [ ] Konto-Feld und Tabs scrollen weg (nur Suche, Filter, Chips haften); fehlt die Chip-Zeile, ist die haftende Zone
       entsprechend niedriger.
 - [ ] Tastatur offen in der Suche: die haftende Zone verdeckt das Suchfeld nicht, die Liste darunter bleibt bedienbar.

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 20:19 -- Modeling / Refined: ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Nach Variantenvergleich (Skizze mit sechs Varianten) entschieden: Tagessumme entfällt, PC ohne Tagesköpfe mit Datum einmal je Tag und Trennlinie (E), Handy flache Liste mit Datum in jeder Zeile (F). ledger-zqst5 verliert das Kriterium zu haftenden Tageskopfzeilen.
+
+---
+
 ## 2026-12-04 20:07 -- Modeling / Captured: ledger-t7k2w - Kein Tageskopf für einen Tag mit nur einer Buchung, in PC-Tabelle und Handy-Liste
 
 **Type:** Modeling / Capture
