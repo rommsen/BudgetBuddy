@@ -11,8 +11,9 @@ module Tests.BudgetBalanceChainTests
 //   Settings über `ynabAccessWith`, `YnabClient.getMonth`).
 // - `Program.fs`: Wächter `isReferenceWorkerWired` mit Gegenbeweis in StructureGuardTests.fs, Registrierung nur dort
 //   (`findHostedServiceRegistrations`).
-// - `initializeBudgetingSchema` legt die Tabellen an: der Test zum API-Weg ruft sie und schreibt danach über
-//   `Persistence.getConnection`.
+// - `initializeBudgetingSchema` legt die Tabellen an: der Test zum API-Weg ruft sie und hält danach Referenz und
+//   Vergleich über die Live-Fassungen auf `Persistence.getConnection` fest; ohne `createYnabReferenceSchemaOn` im
+//   Start scheitert das Festhalten und der Test wird rot.
 
 open System
 open System.Threading
@@ -352,11 +353,35 @@ let private workerTests =
             let fake = FakeYnab(sim)
             simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
             Expect.isEmpty fake.Calls "frisch: kein Aufruf"
+            // Eine eigene Datenbank, damit erst der Lauf die alte Referenz ersetzen muss.
+            let anchor, connect = referenceDb ()
+            use _ = anchor
             Budgeting.Persistence.holdYnabReferenceOn anchor { held with FetchedAt = june.AddDays -7.0 }
             let sim = Sim(june, untilRunEnds)
             let fake = FakeYnab(sim)
             simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
             Expect.equal fake.Calls.Count 26 "veraltet: neu gelesen"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 25L "die alte Referenz ist ersetzt"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month_categories") 50L "je Monat zwei Kategorien"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons WHERE kind = 'Rücktest-Einschritt'") 48L "24 Monate mit je zwei Zeilen"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons WHERE cause <> 'gleich'") 0L "stimmige Monate"
+
+        testCase "ein zweiter Rücktest ersetzt die Zeilen eines Monats, eine verschwundene Kategorie fällt heraus" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let port = referencePortWith connect access (fun _ _ _ -> failwith "kein YNAB-Aufruf")
+            let withK2 month = ynabMonth month 0L [ category k "Essen" 0L 0L 100L; category k2 "Kino" 0L 0L 200L; inflowCategory 0L ]
+            let withoutK2 month = ynabMonth month 0L [ category k "Essen" 0L 0L 100L; inflowCategory 0L ]
+            let inJune = "SELECT COUNT(*) FROM budget_balance_comparisons WHERE month = '2031-06-01'"
+            let logged = ResizeArray<string>()
+            Budgeting.Persistence.holdYnabReferenceOn anchor { Months = [ withK2 "2031-05-01"; withK2 "2031-06-01" ]; FetchedAt = june }
+            backtest port (fun () -> june) logged.Add |> run
+            Expect.equal (count anchor inJune) 3L "K, K2 und Zu verteilen"
+            Budgeting.Persistence.holdYnabReferenceOn anchor { Months = [ withoutK2 "2031-05-01"; withoutK2 "2031-06-01" ]; FetchedAt = june }
+            backtest port (fun () -> june) logged.Add |> run
+            Expect.equal (count anchor inJune) 2L "K und Zu verteilen"
+            Expect.equal (count anchor $"SELECT COUNT(*) FROM budget_balance_comparisons WHERE key = '{k2}'") 0L "keine Zeile von K2"
+            Expect.isFalse (logged |> Seq.exists (fun l -> l.Contains "gescheitert")) "kein Fehler im Log"
 
         testCase "beim Start rechnet der Dienst den Rücktest aus der gehaltenen Referenz ohne YNAB" <| fun () ->
             let anchor, connect = referenceDb ()
@@ -427,7 +452,7 @@ let private apiTests =
     // eigene Monate (Jahr 3950) und neue Kategorie-Ids.
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "API-Weg" [
-        testCase "ein werfender Vergleich lässt getBudgetMonth und syncBudgetMonth unverändert antworten" <| fun () ->
+        testCase "nach dem Start halten Referenz und Vergleich auf der Datenbank der Anwendung, ein scheiterndes Speichern lässt getBudgetMonth und syncBudgetMonth unverändert" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let a = Guid.NewGuid()
             let month = "3950-03-01"
@@ -444,16 +469,40 @@ let private apiTests =
             // Das erste Nachziehen beobachtet den Monat, ab dem zweiten ist der Stand frisch.
             api.syncBudgetMonth month |> run |> ignore
             let syncBefore = api.syncBudgetMonth month |> run
-            let failing =
-                { referencePortWith global.Persistence.getConnection access (fun _ _ m -> async { return Ok (ynabMonth m 0L []) }) with
-                    SaveComparisons = fun _ _ _ _ -> failwith "Platte voll"
-                    LoadReference = fun () -> async { return Ok (Some { Months = [ consistentMonth "3950-02-01"; consistentMonth month ]; FetchedAt = t0 }) } }
+            // Der echte Rundlauf über die Live-Fassungen: ohne die Tabellen aus `initializeBudgetingSchema` scheitert
+            // schon das Festhalten der Referenz.
+            let port = referencePortWith global.Persistence.getConnection access (fun _ _ _ -> failwith "kein YNAB-Aufruf")
+            let reference = { Months = [ consistentMonth "3950-02-01"; consistentMonth month ]; FetchedAt = t0 }
+            Expect.equal (port.HoldReference reference |> run) (Ok ()) "Referenz festgehalten"
+            let appCount (sql: string) =
+                use conn = global.Persistence.getConnection ()
+                count conn sql
+            Expect.equal (appCount "SELECT COUNT(*) FROM ynab_reference_month WHERE month LIKE '3950-%'") 2L "zwei Monate"
+            Expect.equal (appCount "SELECT COUNT(*) FROM ynab_reference_month_categories WHERE month LIKE '3950-%'") 4L "je Monat zwei Kategorien"
             let logged = ResizeArray<string>()
-            backtest failing (fun () -> t0) logged.Add |> run
-            Expect.exists logged (fun l -> l.Contains "gescheitert") "der Fehler steht im Log"
-            Expect.equal (api.getBudgetMonth month |> run) before "getBudgetMonth unverändert"
-            Expect.equal (api.syncBudgetMonth month |> run) syncBefore "syncBudgetMonth unverändert"
-            Expect.isOk before "der Monat ist lesbar"
+            backtest port (fun () -> t0) logged.Add |> run
+            Expect.exists logged (fun l -> l.StartsWith $"Ein-Schritt-Rücktest {month}:") "Rücktest gerechnet"
+            let inMonth = $"SELECT COUNT(*) FROM budget_balance_comparisons WHERE month = '{month}'"
+            Expect.equal (appCount inMonth) 2L "Vergleich festgehalten"
+            // Das echte Speichern scheitert: ein Trigger nur für diesen Monat bricht jedes Einfügen ab. Andere Monate
+            // und andere Tests berührt er nicht, am Ende fällt er wieder weg.
+            let trigger = "bb_test_r6c4t_comparisons_fail"
+            let onApp (sql: string) =
+                use conn = global.Persistence.getConnection ()
+                conn.Execute sql |> ignore
+            onApp
+                $"""CREATE TRIGGER {trigger} BEFORE INSERT ON budget_balance_comparisons
+                    WHEN NEW.month = '{month}' BEGIN SELECT RAISE(ABORT, 'Platte voll'); END"""
+            try
+                logged.Clear()
+                backtest port (fun () -> t0) logged.Add |> run
+                Expect.exists logged (fun l -> l.StartsWith $"Ein-Schritt-Rücktest {month} gescheitert") "der Fehler steht im Log"
+                Expect.equal (appCount inMonth) 2L "die Zeilen von vorher bleiben, die Transaktion fällt zurück"
+                Expect.equal (api.getBudgetMonth month |> run) before "getBudgetMonth unverändert"
+                Expect.equal (api.syncBudgetMonth month |> run) syncBefore "syncBudgetMonth unverändert"
+                Expect.isOk before "der Monat ist lesbar"
+            finally
+                onApp $"DROP TRIGGER IF EXISTS {trigger}"
     ]
 
 // budgeting-r6c4t
