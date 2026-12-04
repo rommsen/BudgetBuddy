@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 22:16 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h00m
+**Completed:** 3 (first-try PASS: 3, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-w3n8d: 1, budgeting-r6c4t: 1, budgeting-n4k8s: 1
+**Commits:** 10
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 67% product-facing / 33% harness (3 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-04 22:16 -- Review-Lauf: b4644e7b..ec404a5b
 
 **Type:** Review / Review-Lauf
