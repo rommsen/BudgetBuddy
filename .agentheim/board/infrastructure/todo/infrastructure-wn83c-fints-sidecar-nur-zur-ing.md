@@ -1,7 +1,7 @@
 ---
 id: infrastructure-wn83c
 title: "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
-status: backlog
+status: todo
 type: chore
 context: infrastructure
 created: 2026-11-22

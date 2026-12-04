@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 18:07 -- Modeling / Promoted: infrastructure-wn83c - "Der FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443: Netz `fints` ohne Route nach außen, Weg nur über einen eigenen Egress-Proxy im Compose"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-04 18:07 -- Modeling / Refined: infrastructure-wn83c - FinTS-Sidecar erreicht ausgehend nur fints.ing.de:443
 
 **Type:** Modeling / Refine
