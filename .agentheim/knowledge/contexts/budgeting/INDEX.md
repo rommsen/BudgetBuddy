@@ -33,6 +33,7 @@ Catalog of ADRs, research, and concept synthesis pages scoped to this bounded co
 <!-- research-local:start -->
 - **ynab-reihenfolge-monate-target-schreiben-2026-11-02** — Reihenfolge kommt aus GET /categories, Monate aus GET /months, nur geänderte Target-Felder senden — `research/ynab-reihenfolge-monate-target-schreiben-2026-11-02.md`
 - **ynab-api-targets-zuweisung** — YNAB-API: Targets lesen, Fehlbetrag goal_under_funded, Zuweisen per PATCH, Verfügbar pro Monat — 2026-10-25 — `../../research/ynab-api-targets-zuweisung-2026-10-25.md`
+- **ynab-unkategorisiert-am-monatsende** — Probe im Test-Budget: Uncategorized als Kategorie ohne Zuweisung, Minus senkt Zu verteilen des Folgemonats, Plus wird vorgetragen, Neuberechnung nach dem Kategorisieren — 2026-12-04 — `../../research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`
 <!-- research-local:end -->
 
 ## Concepts (opt-in synthesis pages)

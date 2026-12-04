@@ -99,3 +99,18 @@ Kassenbuch nicht.
 - In Romans Budget liegt jedes Konto im Budget, Regeln für Tracking-Konten braucht die Kette nicht.
 - Roman hat den Schnitt am 2026-12-04 bestätigt. Das Maß für das spätere Umschalten: Jede Abweichung im
   Ein-Schritt-Rücktest und am 1. Januar hat einen bekannten Grund.
+
+## Nachtrag aus der Probe budgeting-n4k8s (Conductor, 2026-12-04)
+Die Probe im Test-Budget hat ADR 0107 Punkt 1 für Unkategorisiertes belegt und an zwei Stellen korrigiert
+(`research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`). Wie in den Notes vorgesehen, wird die Task
+nachgezogen. Diese Kriterien ersetzen bzw. ergänzen die gleichnamigen oben:
+- [ ] Ausgeblendete und gelöschte Kategorien zählen in die Summe Verfügbar. „Inflow: Ready to Assign“ zählt nicht,
+      Uncategorized zählt mit Vorzeichen.
+- [ ] `stepMonth` führt Uncategorized als eigene Kategorie ohne Zuweisung, mit Verfügbar und Vortrag
+      (`max(0, Verfügbar des Vormonats)`), nicht nur als Aktivität des Monats.
+- [ ] Fall Minus (bleibt): GIVEN unkategorisiert −10 im Oktober, THEN sinkt Zu verteilen(November) um 10.
+- [ ] Fall Plus (neu): GIVEN unkategorisiert +10 im Oktober (Verfügbar am Monatsende +10), THEN ist der Vortrag von
+      Uncategorized im November 10 und Zu verteilen(November) unverändert. Ein unkategorisierter Zufluss ist kein
+      Zufluss auf „Inflow: Ready to Assign“.
+- `internal`-Kategorien erkennt BB am Feld `internal` der Kategorie, nicht am Feld der Gruppe (das ist in
+  `GET /categories` für alle Gruppen `true`).

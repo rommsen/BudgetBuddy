@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:31 -- Task verified and completed: budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
+
+**Type:** Work / Task completion
+**Task:** budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
+**Summary:** Probe im Test-Budget: Uncategorized ist Kategorie ohne Zuweisung, Nachtrag ADR 0107
+**Duration:** 6m
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** none
+
+---
+
 ## 2026-12-04 21:24 -- Batch started: [ledger-w3n8d, budgeting-r6c4t, budgeting-n4k8s]
 
 **Type:** Work / Batch start
