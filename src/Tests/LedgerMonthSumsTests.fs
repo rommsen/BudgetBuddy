@@ -154,6 +154,40 @@ let ledgerMonthSumsTests =
     ]
 
 [<Tests>]
+let uncategorizedShareTests =
+    let entryOf (payload: EntryObservedInYnabPayload) : Entry =
+        let id = newEntryId ()
+        match replay [ observedEvent payload id ] with
+        | Some entry -> entry
+        | None -> failtest "Buchung erwartet"
+    let split (target: SplitTarget) (amount: decimal) = { Target = target; Amount = eur amount; Memo = None }
+    let transfer () = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld")
+    testList "Kassenbuch: unkategorisierter Anteil einer Buchung" [
+        testCase "Eine Buchung mit aufgelöster Gegenbuchung hat keinen unkategorisierten Anteil" <| fun () ->
+            let entry = { entryOf (observed (utc 2043 7 1) -10m) with TransferEntryId = Some (newEntryId ()) }
+            Expect.isNone (uncategorizedShare entry) "Übertrag"
+
+        testCase "Eine Buchung mit Übertragskonto ohne aufgelöste Gegenbuchung hat keinen unkategorisierten Anteil" <| fun () ->
+            let entry = { entryOf (observed (utc 2043 7 1) -10m) with TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            Expect.isNone (uncategorizedShare entry) "Übertrag"
+
+        testCase "Ein Split nur aus Übertrags- und Kategorie-Zeilen hat keinen unkategorisierten Anteil" <| fun () ->
+            let food = category "Kategorie E W3n8d"
+            let entry =
+                entryOf
+                    { observed (utc 2043 7 1) -10m with
+                        Splits = [ split (ToCategory (food.CategoryId, food.CategoryName)) -4m; split (transfer ()) -6m ] }
+            Expect.isNone (uncategorizedShare entry) "keine unkategorisierte Zeile"
+
+        testCase "Zwei unkategorisierte Split-Zeilen zählen mit ihrer Summe" <| fun () ->
+            let entry =
+                entryOf
+                    { observed (utc 2043 7 1) -10m with
+                        Splits = [ split Uncategorized -3m; split (transfer ()) -5m; split Uncategorized -2m ] }
+            Expect.equal (uncategorizedShare entry) (Some (eur -5m)) "-3 und -2"
+    ]
+
+[<Tests>]
 let singleCallTests =
     testList "Kassenbuch: Monatssummen in einem Aufruf für alle Monate" [
         testCase "Das Unkategorisierte aller angefragten Monate kommt aus einem Ladeaufruf vom ersten bis zum letzten Tag" <| fun () ->
