@@ -1,0 +1,97 @@
+---
+id: 0107
+title: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus YNABs Vormonat; Rücktest an nachgelesenen Monaten
+scope: budgeting
+status: accepted
+date: 2026-12-04
+related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k]
+related_adrs: [0016, 0083, 0084, 0101, 0106]
+---
+
+# ADR 0107: Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker
+
+Stand 2026-12-04: Ergebnis des Modelings (tactical-modeler, architect) zu Etappe 4 Punkt 1. Romans Blick auf den
+Schnitt steht aus, die Tasks liegen bis dahin im Backlog.
+
+## Context
+ADR 0106 setzt das Ende von YNAB auf den 2. Februar 2027. Nach ADR 0101 Punkt 3 und 4 kommen Vortrag und Zu
+verteilen aus dem YNAB-Stand. Das Selbstrechnen wurde dort verworfen, wegen Überziehungsregeln, Kreditkarten,
+Zuflüssen seit Beginn und fehlendem Anker, mit dem Vermerk „später mit Parallelrechnung“. Ein Kreditkartenkonto gibt
+es in Romans Budget nicht (Roman, 2026-12-04).
+
+Ein Vortrag zeigt sich erst am Monatswechsel. Bis zum Ende bleiben der 1. Januar mit einem Monat zum Nachbessern und
+der 1. Februar mit einem Tag. Die Regeln müssen deshalb vorher an vergangenen Monatswechseln geprüft werden. Die
+gespeicherten YNAB-Stände (`ynab_month_snapshot*`) taugen dafür nicht: Jeder Monat wurde zu einer anderen Zeit
+gelesen, und YNAB rechnet alte Monate neu, wenn sich Buchungen ändern.
+
+Das Vorgehen folgt dem Muster von budgeting-k5q2w und budgeting-hbhzf (Fehlbetrag): erst parallel rechnen und
+vergleichen, dann umschalten.
+
+## Decision
+1. **Regeln.** BB rechnet in Milliunits nach YNABs Modell ohne Kreditkarten:
+   - Verfügbar = Vortrag + Zugewiesen + Aktivität.
+   - Vortrag = max(0, Verfügbar des Vormonats). Ein Minus bleibt nicht in der Kategorie.
+   - Zu verteilen = Zu verteilen des Vormonats + Zuflüsse auf „Inflow: Ready to Assign“ − Summe Zugewiesen + Summe
+     der Überziehungen des Vormonats (negativ).
+   - Eine Zuweisung in einem künftigen Monat ändert nur dessen Zu verteilen (belegt für den API-Wert in
+     `research/ynab-api-targets-zuweisung-2026-10-25.md`, Abschnitt 3).
+   - Unkategorisierte Buchungen auf Budget-Konten zählen wie eine interne Kategorie mit Überziehungsregel.
+   - Ausgeblendete und gelöschte Kategorien zählen voll, `internal` zählt nicht in die Summe Verfügbar.
+   - Verfügbar wird wie in YNAB auf Cent gerundet. Eine Differenz unter 10 Milliunits gilt als Rundung.
+
+   Belegt sind davon heute die erste Zeile, die Wirkung des Zuweisens und die Rundung. Der Rest ist angenommen und
+   gilt erst als belegt, wenn der Rücktest ihn bestätigt.
+2. **Kontrollsumme.** Zu verteilen = Salden der Budget-Konten bis Monatsende − Summe Verfügbar. BB führt sie je Monat
+   mit, sie gilt auch nach YNAB als Selbstprüfung. Dafür merkt das Kassenbuch je Konto, ob es ein Budget-Konto ist
+   (`on_budget` in `ledger_accounts`, Zustand, Eigentümer `ledger`). Ein Wechsel eines Kontos zwischen Budget und
+   Tracking über die Zeit wird nicht abgebildet.
+3. **Rücktest.** Ein Hintergrunddienst liest die letzten 24 abgeschlossenen Monate und den laufenden per
+   `GET /months/{m}` in eine eigene Referenz (`ynab_reference_month*`, Zustand), gedrosselt, ohne Sperre, ohne
+   `observeMonth`. `observeUnguarded` bleibt einziger Schreiber des YNAB-Stands. Zwei Prüfungen:
+   - **Ein-Schritt:** YNABs Vormonat plus YNABs Eingaben des Monats ergibt YNABs Monat. Das prüft allein die Regeln.
+   - **Kette:** ab dem ältesten Referenzmonat mit BBs Soll und Kassenbuch. Das prüft BBs Daten.
+4. **Anker.** Ereignis `BudgetAnchoredFromYnab` im eigenen Stream `budgeting:anchor:<YYYY-MM>`. Der Dienst liest
+   täglich YNABs Vormonat und hängt einen Anker an, wenn noch keiner da ist oder sich YNABs Werte geändert haben. Es
+   gilt der jüngste Anker des jüngsten Monats. Er trägt YNABs Zu verteilen, je Kategorie YNABs Verfügbar mit
+   Vorzeichen, die Id der Inflow-Kategorie und Bezugssummen (Kassenbuch-Aktivität, Soll, Zuflüsse, Unkategorisiertes
+   bis Monatsende) für das Nachführen spät eintreffender Buchungen nach der Umschaltung.
+5. **Laufender Vergleich.** Beim Nachziehen eines Monats rechnet BB die Kette ab dem jüngsten Anker und vergleicht mit
+   dem frischen YNAB-Stand. Das Ergebnis liegt als Zustand in `budget_balance_comparisons`, je Zeile mit Zerlegung
+   (Zugewiesen, Aktivität, Vortrag, Zuflüsse) und Ursache. Sichtbar wird es im Kategorie-Detail („Vortrag BB: x,
+   YNAB: y“) und am Zu verteilen. Die Seite zeigt bis zur Umschaltung die Werte nach ADR 0101.
+6. **Umschalten** ist eine eigene Stufe im Januar und nicht Teil dieser Entscheidung: BBs Werte gelten, Befehle
+   brauchen kein Lesen aus YNAB, ein neuer Monat beginnt ohne Übernahme. Bedingung ist, dass jede Abweichung im
+   Ein-Schritt-Rücktest und am 1. Januar einen bekannten Grund hat (Vorschlag, Roman entscheidet).
+
+## Consequences
+### Positive
+- Die Regeln werden vor dem 1. Januar an 24 Monatswechseln geprüft.
+- Vor dem Ende liegt ein YNAB-Wert als Ereignis in `events`, als Startwert des Geldes, das BB danach selbst
+  weiterträgt (ADR 0083).
+- Lücken im Kassenbuch vor dem Anker wirken nicht auf die Rechnung danach.
+- Die Kontrollsumme prüft BB auch ohne YNAB.
+
+### Negative
+- Drei Zustandstabellen und ein Hintergrunddienst kommen dazu und fallen beim Rückbau nach dem Termin wieder weg
+  (die Kontrollsumme und `on_budget` bleiben).
+- Rund 26 YNAB-Aufrufe je Woche für die Referenz und einer je Tag für den Anker, neben Nachziehen und Spiegel unter
+  der Grenze von 200 je Stunde.
+- Eine Buchung mit Datum vor dem Anker, die nach dem 1. Februar eintrifft, muss die Umschaltung über die
+  Bezugssummen nachführen.
+
+### Neutral
+- Nachträge zu ADR 0101 (Vortrag und Zu verteilen aus dem Stand) und ADR 0084 („YNAB rechnet vorerst weiter“)
+  schreibt die Umschaltung.
+
+## Alternatives considered
+- **Ab Beginn des Kassenbuchs (2018) rechnen.** Verworfen: Jede alte Lücke wirkte für immer im Vortrag.
+- **Rücktest aus den gespeicherten YNAB-Ständen.** Verworfen: nicht zum selben Zeitpunkt gelesen.
+- **`GET /budgets/{id}` in einem Aufruf.** Verworfen: Der Decoder liest keine `months`, die Antwort ist groß, das
+  bräuchte einen Spike.
+- **Anker im Monats-Stream** (Vorschlag tactical-modeler). Verworfen: Er hinge an der Sperre je Monat und an der
+  Faltung des Solls.
+- **Anker als Zustand.** Verworfen: Der Startwert des Geldes gehört nach ADR 0083 in `events`.
+- **Anker einmalig beim Beobachten, wenn alle Abweichungen 0 sind.** Verworfen: Das tägliche Nachlesen fängt spät
+  gebuchte Buchungen des Vormonats bis zum 1. Februar auf.
+- **Vergleich in `observeUnguarded`.** Verworfen: verlängert die Sperre, ein Fehler kippte das Beobachten.
+- **Vergleich im Lesepfad.** Verworfen: ADR 0101 lässt ihn nicht schreiben.

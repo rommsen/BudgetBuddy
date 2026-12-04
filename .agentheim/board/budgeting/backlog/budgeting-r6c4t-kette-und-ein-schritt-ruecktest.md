@@ -1,0 +1,91 @@
+---
+id: budgeting-r6c4t
+title: BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
+status: backlog
+type: feature
+context: budgeting
+created: 2026-12-04
+completed:
+depends_on: []
+blocks: [budgeting-f9m2x, budgeting-j5v7a]
+tags: [etappe-4, ohne-ynab, vortrag, zu-verteilen, parallelrechnung, ruecktest]
+related_adrs: [0083, 0084, 0101, 0106, 0107]
+related_research: [ynab-api-targets-zuweisung-2026-10-25]
+prior_art: [budgeting-k5q2w, budgeting-hbhzf, budgeting-v7kfw, budgeting-m5pqn, budgeting-dkjc5]
+---
+
+## Why
+YNAB endet am 2. Februar 2027 (ADR 0106). Vortrag und Zu verteilen kommen heute aus dem YNAB-Stand (ADR 0101). Die
+Regeln, nach denen BB sie selbst rechnet, sind zum Teil nur angenommen (ADR 0107 Punkt 1). Ein Vortrag zeigt sich
+erst am Monatswechsel, und bis zum Termin bleibt nur der 1. Januar mit Zeit zum Nachbessern. Ein Rücktest über 24
+vergangene Monatswechsel prüft die Regeln jetzt. Er rechnet allein mit YNABs eigenen Zahlen und braucht BBs
+Kassenbuch nicht.
+
+## What
+- Reine Funktionen in `src/Server/Budgeting/Domain.fs`, in Milliunits (`int64`):
+  - `stepMonth`: aus dem Stand eines Monats und den Eingaben des Folgemonats (Zugewiesen und Aktivität je Kategorie,
+    Zuflüsse, Unkategorisiertes) den Stand des Folgemonats, nach ADR 0107 Punkt 1.
+  - `chainMonths`: `stepMonth` über eine Folge von Monaten.
+  - `balanceOfYnabMonth`: der Startwert aus einem YNAB-Monat.
+  - `compareMonth`: Vergleichszeilen je Kategorie (Vortrag) und je Monat (Zu verteilen) mit Zerlegung und Ursache.
+- Die Inflow-Kategorie ist die `internal`-Kategorie mit dem Namen „Inflow: Ready to Assign“. Fehlt sie oder gibt es
+  sie zweimal, ist Zu verteilen „nicht gerechnet“ mit Grund.
+- Hintergrunddienst „YNAB-Referenz“ nach dem Muster von `TakeoverWorker.fs`, registriert nur in `Program.fs`: liest
+  die letzten 24 abgeschlossenen Monate und den laufenden per `FetchMonth`, einen je 30 Sekunden. Er nimmt keine
+  Sperre, ruft nicht `observeMonth` auf und schreibt weder in `ynab_month_snapshot*` noch in `events`. Ablage als
+  Zustand in `ynab_reference_month` und `ynab_reference_month_categories`, neu gelesen, wenn älter als 7 Tage. Am
+  Ende liest er den ersten Monat erneut als Konsistenzprüfung.
+- Ein-Schritt-Rücktest, bei jedem Start und nach jedem Nachlesen, ohne YNAB-Aufruf: Für jedes Paar aufeinander
+  folgender Referenzmonate rechnet `stepMonth` aus YNABs Vormonat und YNABs Eingaben des Monats und vergleicht mit
+  YNABs Monat.
+- Ergebnis als Zustand in `budget_balance_comparisons` (Monat, Schlüssel Kategorie-Id oder `to-be-budgeted`, Art
+  `Rücktest-Einschritt`, Wert BB, Wert YNAB, Zerlegung, Ursache, `compared_at`), je Monat und Art in einer
+  Transaktion ersetzt. Dazu je Monat eine Log-Zeile mit Anzahlen, ohne Beträge.
+- Fehler gehen nur ins Log. Die Budget-Seite ändert sich nicht.
+
+## Acceptance criteria
+- [ ] GIVEN Verfügbar(K, Oktober) = −20 und Zu verteilen(Oktober) = 100, WHEN der November ohne Soll, Aktivität und
+      Zufluss gerechnet wird, THEN ist Vortrag(K, November) = 0 und Zu verteilen(November) = 80 (Domain-Test).
+- [ ] GIVEN Verfügbar(K, Oktober) = 30, WHEN der November Zugewiesen 10 und Aktivität −5 hat, THEN ist der Vortrag 30
+      und Verfügbar 35.
+- [ ] GIVEN Zu verteilen(Oktober) = 35,45, WHEN der November ohne Eingaben gerechnet wird, THEN bleibt es 35,45.
+- [ ] GIVEN Zugewiesen(K, Dezember) = 7, WHEN die Kette bis Dezember läuft, THEN ist Zu verteilen(November)
+      unverändert.
+- [ ] GIVEN Zufluss(November) = 500 und Summe Zugewiesen(November) = 400, THEN steigt Zu verteilen um 100.
+- [ ] Eine Verschiebung zwischen zwei Kategorien ändert Zu verteilen nicht.
+- [ ] GIVEN ein Verfügbar von 12345 Milliunits, THEN rechnet BB 12350, und eine Differenz unter 10 Milliunits trägt
+      die Ursache „Rundung“.
+- [ ] Ausgeblendete und gelöschte Kategorien zählen in die Summe Verfügbar, `internal` zählt nicht.
+- [ ] Unkategorisiertes zählt wie eine interne Kategorie mit Überziehungsregel: GIVEN unkategorisiert −10 im Oktober,
+      THEN sinkt Zu verteilen(November) um 10.
+- [ ] Ohne oder mit doppelter Inflow-Kategorie ist Zu verteilen „nicht gerechnet“ mit Grund. Der Vortrag je Kategorie
+      wird trotzdem gerechnet.
+- [ ] Eine `internal`-Kategorie mit Aktivität, die weder die Inflow- noch die Uncategorized-Kategorie ist, steht im
+      Vergleich mit eigener Ursache und fehlt nicht still.
+- [ ] Der Dienst ruft je Lauf höchstens 26 `FetchMonth` auf, im Abstand von mindestens 30 Sekunden (Port und Uhr als
+      Parameter). Er ruft nie `observeMonth` auf und schreibt nie in `ynab_month_snapshot*` oder `events`
+      (Handler-Test zählt Aufrufe und Zeilen).
+- [ ] Weicht der erneut gelesene erste Monat ab, wird nichts verglichen, und das Log nennt den Grund.
+- [ ] Nach 429 oder 401 wartet der Dienst wie `TakeoverWorker` (`nextDelay`).
+- [ ] Ein Fehler im Vergleich oder beim Speichern lässt `getBudgetMonth` und `syncBudgetMonth` unverändert antworten
+      (Handler-Test mit werfender Speicherfunktion).
+- [ ] Der Live-Anschluss jedes Ports ist benannt und per Verhalten belegt (Test-Doktrin Punkt 3).
+- [ ] Alle Zahlen und Namen in Tests sind erfunden.
+- [ ] `./verify.sh` zeigt `VERIFY: PASS`.
+- [ ] Nach dem Deploy geht der Conductor die Liste des Ein-Schritt-Rücktests mit Roman durch. Jede Abweichung hat
+      einen bekannten Grund, oder es entsteht eine Korrektur-Task vor dem 20.12.2026. Das Ergebnis steht in den
+      Notes. [human-eye]
+
+## Notes
+- Deploy-Ziel 12.12.2026. Der Rücktest ist der Beleg für die Regeln und muss vor dem 1. Januar gelesen sein.
+- Die Ketten-Prüfung mit BBs Soll und Kassenbuch und die Kontrollsumme sind budgeting-f9m2x. `compareMonth` hat in
+  dieser Task nur den Ein-Schritt-Rücktest als Aufrufer.
+- Vorbild für die Vergleichstabelle: `underfunded_comparisons` aus budgeting-v7kfw, mit budgeting-hbhzf wieder
+  entfernt. Auch diese Tabellen fallen beim Rückbau nach dem Termin weg.
+- YNAB-Aufrufe: der Lauf ist gedrosselt und bleibt neben Nachziehen und Spiegel unter 200 je Stunde. Ein normaler
+  Testlauf ruft YNAB nie auf.
+- Belegt für den API-Wert: Zuweisen in einem künftigen Monat ändert nur dessen `to_be_budgeted`, und `balance` wird
+  auf Cent gerundet (`research/ynab-api-targets-zuweisung-2026-10-25.md`, Abschnitt 3).
+- Vor dem Deploy kann der Rücktest lokal gegen eine Kopie der Produktion laufen (nur GET bei YNAB), nur nach
+  Rücksprache mit Roman.
+- Die Task wartet im Backlog auf Romans Blick auf den Schnitt (ADR 0107).

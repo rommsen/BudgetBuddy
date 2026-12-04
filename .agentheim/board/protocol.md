@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 20:48 -- Modeling / Captured: Etappe 4 Punkt 1 - Vortrag und Zu verteilen selbst rechnen, fünf Tasks
+
+**Type:** Modeling / Capture
+**BC:** budgeting, ledger
+**Filed to:** backlog
+**Tasks:** ledger-w3n8d (Budget-Konten und unkategorisierte Summen im Kassenbuch), budgeting-r6c4t (reine Kette und Ein-Schritt-Rücktest), budgeting-f9m2x (Ketten-Rücktest und Kontrollsumme), budgeting-j5v7a (Anker als Ereignis), budgeting-q2h9k (laufender Vergleich und Hinweise)
+**Summary:** Anlass ist ADR 0106: YNAB endet am 2. Februar 2027. Mit dem Orchestrator (tactical-modeler, architect) modelliert: Regeln nach YNABs Modell ohne Kreditkarten, Rücktest an 24 nachgelesenen Monaten, Anker aus YNABs Vormonat als Ereignis, laufender Vergleich beim Nachziehen. Die Aufgabe B des Orchestrators ist geteilt, damit der Ein-Schritt-Rücktest nicht auf das Kassenbuch wartet. Alle fünf bleiben im Backlog, bis Roman den Schnitt gesehen hat; budgeting-q2h9k wartet zusätzlich auf die Antwort zum Hinweis ohne Skizze.
+**ADRs written:** 0106, 0107
+
+---
+
 ## 2026-12-04 20:24 -- Batch started: [ledger-t7k2w]
 
 **Type:** Work / Batch start
