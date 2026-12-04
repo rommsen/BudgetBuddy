@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 20:24 -- Batch started: [ledger-t7k2w]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach.
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-04 20:19 -- Modeling / Refined: ledger-t7k2w - Tagesköpfe und Tagessumme entfallen im Kassenbuch
 
 **Type:** Modeling / Refine

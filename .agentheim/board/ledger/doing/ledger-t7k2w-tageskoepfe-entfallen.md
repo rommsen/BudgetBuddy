@@ -1,7 +1,7 @@
 ---
 id: ledger-t7k2w
 title: Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach.
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-04
