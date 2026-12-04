@@ -5,7 +5,8 @@
 // Zeile eines Tages, über jeder ersten Zeile außer der obersten eine 1-px-Linie in `border`
 // (Skizze Variante E). Am Handy (412 px) ist die Liste flach, jede Zeile trägt ihr Datum vorn in
 // Zeile 2, ohne Kopf und ohne Linie (Variante F). Welche Zeile Datum und Linie trägt, prüft
-// `LedgerViewTests` (tableDayRows); hier steht, dass die Seite es so zeichnet. Ein echter, per
+// `LedgerViewTests` (tableDayRows), die Zellen einer gelöschten Buchung `LedgerEntryDeletionClientTests`
+// (deletedRowLayout); hier steht nur, dass die Seite die Marken so zeichnet. Ein echter, per
 // Vite gestarteter Fable-Client gegen gemockte Ledger-Antworten.
 //
 // Ausführen: node --test scripts/ledger-day-rows.test.mjs
@@ -92,14 +93,12 @@ test("[layout] Kassenbuch nach Datum: am PC Datum einmal je Tag mit Linie zwisch
         const style = getComputedStyle(tr);
         // Die Farbe der Linie (`border`) ist ein fester Designwert und wird hier nicht geprüft (Doktrin Punkt 5).
         return {
-          colspan: tr.querySelector("td[colspan]") !== null,
           date: tr.querySelectorAll("td")[1]?.textContent.trim() ?? "",
           line: style.borderTopWidth,
         };
       })
     );
     assert.equal(rows.length, 8, "acht Buchungszeilen, keine Kopfzeile dazwischen");
-    assert.ok(rows.every((r) => !r.colspan), "keine Zeile über mehrere Spalten (Tageskopf)");
     assert.deepEqual(
       rows.map((r) => r.date !== ""),
       [true, false, false, false, false, true, true, false],
@@ -126,10 +125,7 @@ test("[layout] Kassenbuch nach Datum: am PC Datum einmal je Tag mit Linie zwisch
         const line2 = line1?.nextElementSibling;
         return line2?.firstElementChild?.textContent.trim() ?? null;
       });
-      // Ein Tageskopf trug die Rolle `groupHeader` (Mono 10 px, uppercase) direkt über den Zeilen.
-      const heads = [...document.querySelectorAll(".uppercase.tracking-\\[0\\.16em\\]")]
-        .filter((el) => visible(el) && /^(Heute|Gestern|\d\d\.\d\d\.)$/i.test(el.textContent.trim()));
-      return { lines, heads: heads.length, hasTable: [...document.querySelectorAll("table")].some(visible) };
+      return { lines, hasTable: [...document.querySelectorAll("table")].some(visible) };
     }, Array.from({ length: 8 }, (_, i) => payee(i + 1)));
     assert.equal(result.hasTable, false, "am Handy steht keine Tabelle");
     assert.deepEqual(
@@ -137,7 +133,6 @@ test("[layout] Kassenbuch nach Datum: am PC Datum einmal je Tag mit Linie zwisch
       ["17.03.", "17.03.", "17.03.", "17.03.", "17.03.", "15.03.", "12.03.", "12.03."],
       "jede Zeile trägt ihr Datum vorn in Zeile 2"
     );
-    assert.equal(result.heads, 0, "kein Tageskopf");
   } finally {
     await phone.context.close();
   }

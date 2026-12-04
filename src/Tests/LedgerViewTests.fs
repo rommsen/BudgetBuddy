@@ -116,8 +116,9 @@ let private groupByDateTests =
         // `Server/Ledger/Persistence.fs`). Im Browser macht `DateTime.Parse` aus dem Wert mit `Z`
         // Kind Local (01:00 in Berlin), der Wert ohne Suffix bleibt auf 00:00, und Fable vergleicht
         // die Wanduhrzeit: derselbe Tag ergibt zwei ungleiche Werte.
-        // Die alte Faltung trennte den Tag in zwei benachbarte Gruppen mit demselben React-Key
-        // `group-<datum>`; React ließ bei doppelten Keys alte Köpfe als verwaiste DOM-Knoten stehen.
+        // Die alte Faltung trennte den Tag in zwei benachbarte Gruppen. Damals ließ React bei doppelten
+        // Keys alte Tagesköpfe als verwaiste DOM-Knoten stehen; seit ledger-t7k2w (ohne Köpfe) trüge
+        // derselbe Tag in der PC-Tabelle zweimal Datum und Tageslinie.
         // Unter .NET bilden zwei Uhrzeiten am selben Tag diese zwei Zeitpunkte nach.
         test "Kaputt: Buchungen eines Tages mit verschiedenem Zeitpunkt ergeben genau eine Tagesgruppe" {
             // GIVEN die Liste mit „Zu prüfen“ wie vom Server (Datum absteigend), der 10.11. aus Spiegel und Import
@@ -544,6 +545,25 @@ let private tableDayRowsTests =
 
         test "Leere Liste ergibt keine Zeilen" {
             Expect.isEmpty (tableDayRows { Field = SortByDate; Direction = SortDesc } []) "nichts"
+        }
+
+        // ledger-pnjz3 im neuen Verbraucher: Spiegel-Datum (in Berlin 01:00) und Import-Datum (00:00)
+        // desselben Tages, dazu ein Tag an zwei Stellen der gelieferten Liste. Verglich `tableDayRows`
+        // Zeile für Zeile über `e.Date` statt über `dayGroups`/`entryDay`, trüge derselbe Tag zweimal
+        // Datum und Linie.
+        test "Zwei Uhrzeiten am selben Tag und ein Tag an zwei Stellen: je Tag genau einmal Datum und Linie" {
+            let d10a, d10b, d9 = DateTime(2026, 11, 10, 1, 0, 0), DateTime(2026, 11, 10, 0, 0, 0), DateTime(2026, 11, 9)
+            let entries =
+                [ entryView (accountId 1) d10a "Spiegel10"
+                  entryView (accountId 1) d9 "Tag9"
+                  entryView (accountId 1) d10b "Import10" ]
+            let rows = tableDayRows { Field = SortByDate; Direction = SortDesc } entries
+            Expect.equal
+                (marks rows)
+                [ "Spiegel10", true, false
+                  "Import10", false, false
+                  "Tag9", true, true ]
+                "der 10.11. steht zusammen, mit einem Datum und ohne Linie innerhalb des Tages"
         }
     ]
 

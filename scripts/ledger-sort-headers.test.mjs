@@ -111,7 +111,6 @@ test("[flow:kassenbuch-sortieren] Klick auf Betrag sortiert aufsteigend, ohne Ta
   await page.waitForFunction(hasDayLine);
   const before = await snapshot();
   assert.ok(before.lines > 0, "Standard: Tageslinien stehen");
-  assert.equal(await page.locator("table tbody td[colspan]").count(), 0, "kein Tageskopf");
   // Am PC sortieren die Köpfe, der Sortier-Chip der Handy-Liste fehlt.
   const sortChip = page.locator(".ledger-filter-bar button").filter({ hasText: /^(Datum|Betrag|Payee|Kategorie|Konto) [↑↓]$/ });
   assert.equal(await sortChip.count(), 0, "Köpfe sortieren, der Chip fehlt");
