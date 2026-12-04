@@ -8,7 +8,7 @@ Newest entries on top.
 ## 2026-12-04 19:04 -- Work session ended
 
 **Type:** Work / Session end
-**Duration:** 54m (Batch start 18:20 bis 19:14)
+**Duration:** 44m (Batch start 18:20 bis 19:04)
 **Completed:** 2 (first-try PASS: 2, re-dispatched: 0, skipped: 0)
 **Bounced:** 0
 **Failed:** 0
