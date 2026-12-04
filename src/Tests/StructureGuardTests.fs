@@ -598,6 +598,13 @@ let isTakeoverWorkerWired (program: string) : bool =
         fst (lex program),
         @"AddHostedService[\s\S]*?TakeoverWorker\(\s*Server\.Api\.liveTakeoverPort\s*,\s*berlinZone\s*,\s*\(fun\s*\(\)\s*->\s*System\.DateTime\.UtcNow\)\s*,\s*Server\.Budgeting\.TakeoverWorker\.sleep\s*\)")
 
+/// Der Dienst der YNAB-Referenz (budgeting-r6c4t) bekommt den Live-Port, die Berliner Zone, die echte Uhr und die
+/// echte Wartefunktion. Ein leerer Port, eine feste Uhr oder eine Wartefunktion ohne Warten kompilierten.
+let isReferenceWorkerWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"AddHostedService[\s\S]*?ReferenceWorker\(\s*Server\.Api\.liveReferencePort\s*,\s*berlinZone\s*,\s*\(fun\s*\(\)\s*->\s*System\.DateTime\.UtcNow\)\s*,\s*Server\.Budgeting\.TakeoverWorker\.sleep\s*\)")
+
 /// Der Dienst des automatischen Abrufs (banking-import-t4raw) bekommt den Takt mit den Live-Ports und den
 /// Minutentakt. Ein leerer Takt oder ein anderer Abstand kompilierten.
 let isAutoFetchWorkerWired (program: string) : bool =
@@ -693,6 +700,9 @@ let private apiWirings =
       @"\bFetchMonths\s*=\s*fun\s+token\s+budgetId\s*->\s*YnabClient\.getMonths\s+token\s+budgetId\s*\n\s*FetchMonth\s*=\s*fun\s+token\s+budgetId\s+monthKey\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+monthKey\b"
       @"\bLoadTakenOver\s*=\s*Budgeting\.Persistence\.loadTakenOverMonths\b"
       @"\bEnsureTakenOver\s*=\s*Server\.Budgeting\.CommandHandlers\.ensureTakenOver\b"
+      // YNAB-Referenz (budgeting-r6c4t): Lauf und Rücktest sind mit `referencePortWith` auf einer eigenen Datenbank
+      // getestet, hier bleibt der Anschluss an die Datenbank der Anwendung, die Settings und `GET /months/{m}`.
+      @"\bliveReferencePort\s*:\s*Server\.Budgeting\.ReferenceWorker\.ReferencePort\s*=\s*Server\.Budgeting\.ReferenceWorker\.referencePortWith\s+Persistence\.getConnection\s+\(fun\s*\(\)\s*->\s*ynabAccessWith\s+Persistence\.Settings\.getSetting\)\s+\(fun\s+token\s+budgetId\s+monthKey\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+monthKey\)"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
@@ -767,6 +777,22 @@ let hostedServiceGuardTests =
         testCase "Program.fs registriert die Übernahme im Hintergrund mit Live-Port, echter Uhr und echtem Warten" <| fun () ->
             let program = serverSources "Program.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isTakeoverWorkerWired program) "sonst übernimmt niemand die älteren Monate"
+
+        testCase "Program.fs registriert die YNAB-Referenz mit Live-Port, echter Uhr und echtem Warten" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isReferenceWorkerWired program) "sonst liest niemand die Referenz und es gibt keinen Rücktest"
+
+        testCase "Gegenbeweis: eine falsch verdrahtete YNAB-Referenz wird erkannt" <| fun () ->
+            let registered (port: string) (clock: string) (delay: string) =
+                $"builder.Services.AddHostedService(fun _ ->\n    new Server.Budgeting.ReferenceWorker.ReferenceWorker(\n        {port},\n        berlinZone,\n        {clock},\n        {delay}))"
+            let port = "Server.Api.liveReferencePort"
+            let clock = "(fun () -> System.DateTime.UtcNow)"
+            let sleep = "Server.Budgeting.TakeoverWorker.sleep"
+            Expect.isTrue (isReferenceWorkerWired (registered port clock sleep)) "richtig verdrahtet"
+            Expect.isFalse (isReferenceWorkerWired (registered "fakePort" clock sleep)) "anderer Port"
+            Expect.isFalse (isReferenceWorkerWired (registered port "(fun () -> System.DateTime.MinValue)" sleep)) "feste Uhr"
+            Expect.isFalse (isReferenceWorkerWired (registered port clock "(fun _ -> async.Return ())")) "Warten ohne Warten"
+            Expect.isFalse (isReferenceWorkerWired $"// {registered port clock sleep}") "nur im Kommentar"
 
         testCase "Program.fs registriert den automatischen Abruf mit dem Takt des Servers und dem Minutentakt" <| fun () ->
             let program = serverSources "Program.fs" |> List.exactlyOne |> snd
@@ -885,7 +911,8 @@ let hostedServiceGuardTests =
                   "{ FetchMonths = fun () -> YnabClient.getMonths token budgetId\n  FetchCategoryPlacements = fun () -> YnabClient.getCategoryPlacements token budgetId\n"
                   "let private memoPush () : Async<Ledger.CommandHandlers.MemoPush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId) refusedPush\n\n"
                   "let private payeePush () : Async<Ledger.CommandHandlers.PayeePush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId) refusedPush\n\n"
-                  "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n" ]
+                  "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n"
+                  "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n" ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
             Expect.isEmpty (findMissingApiWirings real) "richtig"
@@ -896,6 +923,8 @@ let hostedServiceGuardTests =
                   "let! settings = loadAppSettings ()", "let! settings = async.Return fakeSettings", "Zeitplan ohne Einstellungen"
                   "Enabled = settings.Sync.AutoFetchEnabled", "Enabled = true", "Schalter fest an"
                   "IntervalMinutes = settings.Sync.AutoFetchIntervalMinutes", "IntervalMinutes = 1", "Intervall fest"
+                  "referencePortWith\n        Persistence.getConnection", "referencePortWith\n        fakeConnection", "YNAB-Referenz auf fremder Datenbank"
+                  "budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)", "budgetId monthKey -> fakeMonth token budgetId monthKey)", "YNAB-Referenz ohne YNAB"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"

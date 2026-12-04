@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:57 -- Task verified and completed: budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
+
+**Type:** Work / Task completion
+**Task:** budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
+**Summary:** Kette für Vortrag und Zu verteilen, YNAB-Referenz und Ein-Schritt-Rücktest
+**Duration:** 38m
+**Verification:** PASS (iteration 1)
+**Files changed:** 9
+**Tests added:** 33
+**ADRs written:** none
+
+---
+
 ## 2026-12-04 21:45 -- Task verified and completed: ledger-w3n8d - Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden
 
 **Type:** Work / Task completion

@@ -69,6 +69,7 @@
     <Compile Include="YnabFrameSnapshotTests.fs" />
     <Compile Include="BudgetMonthSyncTests.fs" />
     <Compile Include="BudgetTakeoverTests.fs" />
+    <Compile Include="BudgetBalanceChainTests.fs" />
     <Compile Include="TargetChangeTests.fs" />
     <Compile Include="TargetToYnabTests.fs" />
     <Compile Include="TargetCheckTests.fs" />

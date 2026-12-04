@@ -1870,6 +1870,14 @@ let liveTakeoverPort : Server.Budgeting.TakeoverWorker.TakeoverPort =
       LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths
       EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }
 
+/// Die Ports der YNAB-Referenz im laufenden Server (budgeting-r6c4t, ADR 0107 Punkt 3): Datenbank der Anwendung,
+/// Settings wie die Übernahme, ein Monat per `GET /months/{m}`.
+let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =
+    Server.Budgeting.ReferenceWorker.referencePortWith
+        Persistence.getConnection
+        (fun () -> ynabAccessWith Persistence.Settings.getSetting)
+        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)
+
 /// Die Budget-Seite ohne Settings, Netz und Uhr: liest den Monat live aus YNAB. Nur "Targets
 /// anwenden" und "Verschieben" schreiben (nach YNAB und in die Budget-Bewegungen), "Target pausieren"
 /// schreibt nur in BB. "Verschieben"
