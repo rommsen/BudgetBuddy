@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:24 -- Batch started: [ledger-w3n8d, budgeting-r6c4t, budgeting-n4k8s]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-w3n8d - Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden, budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten, budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
+**Parallel:** yes (3 workers; ledger-w3n8d und budgeting-r6c4t berühren beide Persistenz und Schema, Merge nacheinander)
+
+---
+
 ## 2026-12-04 21:17 -- Modeling / Promoted: budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
 
 **Type:** Modeling / Promote
