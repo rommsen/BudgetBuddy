@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:08 -- Modeling / Captured: infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** todo
+**Summary:** learn: Wächter gegen sudo in Skripten und compose.yaml, setup-deploy-remote.sh ohne sudo-Fallbacks (zweimal aufgetreten: 9a55d706, e1dea7ab).
+
+---
+
 ## 2026-12-04 19:04 -- Work session ended
 
 **Type:** Work / Session end
