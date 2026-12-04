@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 19:40 -- Review-Lauf: infrastructure-kjbhs
+
+**Type:** Review / Review-Lauf
+**Bereich:** 4d19854e
+**Agents:** review-tests
+**Funde:** behoben 5, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** 59ffc167
+**Verworfen:** keine (Aufruf über Variable als Grenze im Kopfkommentar genannt)
+**Verifikation:** VERIFY: PASS (dotnet 6084 grün, node 433 grün)
+
+---
+
 ## 2026-12-04 19:32 -- Task verified and completed: infrastructure-kjbhs - "Wächter: kein sudo in Skripten und compose.yaml, weil docker-host kein sudo hat; setup-deploy-remote.sh ohne sudo-Fallbacks"
 
 **Type:** Work / Task completion
