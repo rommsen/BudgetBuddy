@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:17 -- Modeling / Promoted: budgeting-n4k8s - "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-04 21:13 -- Work session ended
 
 **Type:** Work / Session end
