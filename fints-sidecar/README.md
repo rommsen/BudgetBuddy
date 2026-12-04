@@ -5,6 +5,15 @@ Python-Standardbibliothek. Zustandslos: ein Aufruf ist ein Dialog und genau ein 
 nie. Bankziel (`https://fints.ing.de/fints/`, BLZ 50010517) steht fest in `bank.py`. Die Produktnummer kommt nur aus
 `FINTS_PRODUCT_ID`; fehlt sie, antworten die Bank-Endpunkte mit 503 und `/health` meldet „Produktnummer fehlt.“.
 
+## Netz
+
+Im Stack (`compose.yaml`) hängt der Sidecar nur im Netz `fints`, das `internal: true` ist und keine Route nach außen
+hat. Die ING erreicht er nur über den Egress-Proxy `budgetbuddy-fints-egress` (`fints-egress/`, tinyproxy), den er über
+`HTTPS_PROXY` findet; `NO_PROXY=localhost,127.0.0.1` hält den Healthcheck vom Proxy fern. Der Proxy lässt nur CONNECT
+zu `fints.ing.de:443` durch und lehnt alles andere ab, auch einfaches HTTP. TLS bleibt Ende zu Ende, das Zertifikat der
+ING prüft der Sidecar. Nach jedem Deploy prüft `scripts/fints-egress-probe.sh` den Weg im laufenden Stack. Lokal mit
+`npm run dev:fints` gibt es keinen Proxy.
+
 ## Endpunkte
 
 | Pfad | Anfrage | Antwort |

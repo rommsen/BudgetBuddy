@@ -1,8 +1,11 @@
 // scripts/deploy-build.test.mjs
 //
 // Verhalten von scripts/deploy-build.sh (infrastructure-kdrft): Scheitert der Build
-// eines der beiden Images, läuft `docker compose up` nicht, und das Skript endet
-// mit einem Fehler. Sonst startet es den Stack und prüft die Health beider Container.
+// eines der Images, läuft `docker compose up` nicht, und das Skript endet mit einem
+// Fehler. Sonst startet es den Stack und prüft die Health aller Container.
+// infrastructure-wn83c: dazu das Image des Egress-Proxys, dessen Health, der
+// Neustart von tailscale, wenn die App nach ihm anlief, und die Egress-Probe
+// (scripts/fints-egress-probe.sh, deren eigene Fälle in fints-egress-probe.test.mjs).
 // Statt Docker liegt ein Stellvertreter `docker` vorn im PATH, der jeden Aufruf
 // mitschreibt; kein echtes Image, kein echter Stack.
 //
@@ -28,14 +31,25 @@ const OLD_COMPOSE = "name: budgetbuddy\n# alter Stand im Stack\n";
 /// (ein Eintrag je Abfrage, danach bleibt der letzte).
 /// Bei `compose` schreibt der Stellvertreter mit, in welchem Verzeichnis er läuft
 /// und ob dort schon die neue `compose.yaml` aus `build/` liegt.
-function run({ failBuildOf = null, health = {}, timeout = "0", interval = "0" } = {}) {
+/// `started`: was `docker inspect` als StartedAt je Container meldet.
+/// `probe`: Exit-Code des Stellvertreters für `docker exec ... <fall>` je Fall der
+/// Probe (direkt, fremd, ing); Vorgabe: (a) und (b) scheitern, (c) klappt.
+function run({
+  failBuildOf = null,
+  health = {},
+  started = {},
+  probe = { direkt: 3, fremd: 3, ing: 0 },
+  timeout = "0",
+  interval = "0",
+} = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "deploy-build-")));
   const bin = path.join(root, "bin");
   const build = path.join(root, "build");
   const stack = path.join(root, "stack");
   const log = path.join(root, "docker.log");
   const composeLog = path.join(root, "compose.log");
-  for (const d of [bin, build, path.join(build, "fints-sidecar"), stack]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [bin, build, path.join(build, "fints-sidecar"), path.join(build, "fints-egress"), stack])
+    fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(build, "compose.yaml"), NEW_COMPOSE);
   fs.writeFileSync(path.join(stack, "compose.yaml"), OLD_COMPOSE);
   const healthCases = Object.entries(health)
@@ -47,10 +61,17 @@ function run({ failBuildOf = null, health = {}, timeout = "0", interval = "0" } 
         seq=(${seq}); i=$(( n < \${#seq[@]} ? n : \${#seq[@]} - 1 )); echo "\${seq[$i]}"; exit 0 ;;`;
     })
     .join("\n");
+  const startedCases = Object.entries(started)
+    .map(([c, t]) => `      *StartedAt*" ${c}") echo "${t}"; exit 0 ;;`)
+    .join("\n");
+  const probeCases = Object.entries(probe)
+    .map(([fall, code]) => `      *" ${fall}") echo "Probe ${fall}"; exit ${code} ;;`)
+    .join("\n");
   fs.writeFileSync(
     path.join(bin, "docker"),
     `#!/usr/bin/env bash
-echo "$*" >> "${log}"
+# Bei exec nur Container, Programm und Fall, nicht den Python-Text (mehrzeilig).
+if [ "$1" = exec ]; then echo "exec $2 $3 \${@: -1}" >> "${log}"; else echo "$*" >> "${log}"; fi
 case "$1" in
   build)
     ${failBuildOf ? `case "$*" in *"${failBuildOf}") echo "build kaputt" >&2; exit 1 ;; esac` : ""}
@@ -61,7 +82,14 @@ case "$1" in
     exit 0 ;;
   inspect)
     case "$*" in
+${startedCases}
+      *StartedAt*) exit 1 ;;
 ${healthCases}
+    esac
+    exit 1 ;;
+  exec)
+    case "$*" in
+${probeCases}
     esac
     exit 1 ;;
 esac
@@ -87,7 +115,11 @@ exit 0
   return { status: res.status, calls, composeCalls, copied, out: res.stdout + res.stderr, stack };
 }
 
-const healthy = { "budgetbuddy-app": "healthy", "budgetbuddy-fints": "healthy" };
+const healthy = {
+  "budgetbuddy-app": "healthy",
+  "budgetbuddy-fints": "healthy",
+  "budgetbuddy-fints-egress": "healthy",
+};
 
 test("scheitert der Build des Sidecars, läuft compose up nicht", () => {
   const r = run({ failBuildOf: "/fints-sidecar", health: healthy });
@@ -109,34 +141,104 @@ test("baut beide Images, startet den Stack und endet mit 0, wenn beide healthy s
   assert.equal(r.status, 0, r.out);
   assert.ok(r.calls.some((c) => /^build -t budgetbuddy-fints:latest .*\/fints-sidecar$/.test(c)));
   assert.ok(r.calls.some((c) => /^build -t budgetbuddy:latest .*\/build$/.test(c)));
+  assert.ok(r.calls.some((c) => /^build -t budgetbuddy-fints-egress:latest .*\/fints-egress$/.test(c)));
   assert.ok(r.calls.includes("compose up -d"));
   assert.equal(r.copied, true);
   // compose up läuft im Stack-Verzeichnis, und dort liegt da schon die neue compose.yaml.
   assert.deepEqual(r.composeCalls, [`compose up -d pwd=${r.stack} neu=ja`]);
   const up = r.calls.indexOf("compose up -d");
-  assert.ok(r.calls.slice(0, up).filter((c) => c.startsWith("build")).length === 2, "beide Builds vor compose up");
+  assert.ok(r.calls.slice(0, up).filter((c) => c.startsWith("build")).length === 3, "alle drei Builds vor compose up");
 });
 
 test("meldet der Sidecar nicht healthy, endet das Skript mit Fehler und nennt ihn", () => {
-  const r = run({ health: { "budgetbuddy-app": "healthy", "budgetbuddy-fints": "unhealthy" } });
+  const r = run({ health: { ...healthy, "budgetbuddy-fints": "unhealthy" } });
   assert.notEqual(r.status, 0);
   assert.match(r.out, /budgetbuddy-fints:unhealthy/);
   assert.doesNotMatch(r.out, /budgetbuddy-app:/);
 });
 
 test("meldet die App nicht healthy, endet das Skript mit Fehler", () => {
-  const r = run({ health: { "budgetbuddy-fints": "healthy" } });
+  const r = run({ health: { "budgetbuddy-fints": "healthy", "budgetbuddy-fints-egress": "healthy" } });
   assert.notEqual(r.status, 0);
   assert.match(r.out, /budgetbuddy-app:unbekannt/);
 });
 
 test("wartet, bis ein Container nach starting healthy meldet, und endet dann mit 0", () => {
   const r = run({
-    health: { "budgetbuddy-app": ["starting", "healthy"], "budgetbuddy-fints": "healthy" },
+    health: { ...healthy, "budgetbuddy-app": ["starting", "healthy"] },
     timeout: "1",
     interval: "1",
   });
   assert.equal(r.status, 0, r.out);
-  assert.equal(r.calls.filter((c) => c.startsWith("inspect") && c.endsWith(" budgetbuddy-app")).length, 2);
+  assert.equal(
+    r.calls.filter((c) => c.startsWith("inspect") && c.includes("Health") && c.endsWith(" budgetbuddy-app")).length,
+    2,
+  );
   assert.match(r.out, /Deploy erfolgreich/);
+});
+
+test("scheitert der Build des Egress-Proxys, läuft compose up nicht", () => {
+  const r = run({ failBuildOf: "/fints-egress", health: healthy });
+  assert.notEqual(r.status, 0);
+  assert.ok(!r.calls.some((c) => c.startsWith("compose")), r.calls.join("\n"));
+  assert.equal(r.copied, false);
+});
+
+test("meldet der Egress-Proxy nicht healthy, endet das Skript mit Fehler und nennt ihn", () => {
+  const r = run({ health: { ...healthy, "budgetbuddy-fints-egress": "unhealthy" } });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /budgetbuddy-fints-egress:unhealthy/);
+  assert.ok(!r.calls.some((c) => c.startsWith("exec")), "Probe lief trotz unhealthy Proxy");
+});
+
+test("nach der Health-Prüfung läuft die Egress-Probe im Sidecar, alle drei Fälle", () => {
+  const r = run({ health: healthy });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(
+    r.calls.filter((c) => c.startsWith("exec")),
+    ["exec budgetbuddy-fints python direkt", "exec budgetbuddy-fints python fremd", "exec budgetbuddy-fints python ing"],
+  );
+  const lastInspect = r.calls.map((c) => c.startsWith("inspect")).lastIndexOf(true);
+  assert.ok(r.calls.findIndex((c) => c.startsWith("exec")) > lastInspect, "Probe vor der Health-Prüfung");
+});
+
+// Die Fälle der Probe selbst prüft fints-egress-probe.test.mjs; hier nur, dass ihr
+// Exit 1 den Deploy rot macht.
+test("schlägt die Egress-Probe fehl, endet der Deploy mit Exit 1", () => {
+  const r = run({ health: healthy, probe: { direkt: 0, fremd: 3, ing: 0 } });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /ohne Proxy https:\/\/example\.org/);
+  assert.doesNotMatch(r.out, /Deploy erfolgreich/);
+});
+
+// Bug, den dieser Fall verhindert (beim lokalen Nachstellen von infrastructure-wn83c
+// gefunden): Legt Compose das Netz fints neu an und bleibt das App-Image gleich,
+// startet die App nur neu. tailscale_budgetbuddy bliebe im alten, leeren
+// Netz-Namensraum, BB wäre über Tailscale nicht erreichbar.
+test("lief die App nach tailscale an, startet das Skript tailscale neu", () => {
+  // Docker kürzt Nullen am Ende der Nanosekunden: .12Z ist später als .1Z, ein
+  // reiner Textvergleich sähe es umgekehrt ('Z' kommt nach '2').
+  const r = run({
+    health: healthy,
+    started: {
+      "budgetbuddy-app": "2026-12-04T17:23:53.12Z",
+      tailscale_budgetbuddy: "2026-12-04T17:23:53.1Z",
+    },
+  });
+  assert.equal(r.status, 0, r.out);
+  const restart = r.calls.indexOf("compose restart tailscale-budgetbuddy");
+  assert.ok(restart > r.calls.indexOf("compose up -d"), r.calls.join("\n"));
+});
+
+test("lief tailscale nach der App an oder fehlt eine Zeit, bleibt tailscale unberührt", () => {
+  for (const started of [
+    { "budgetbuddy-app": "2026-12-04T17:23:53.1Z", tailscale_budgetbuddy: "2026-12-04T17:23:53.12Z" },
+    { "budgetbuddy-app": "2026-12-04T17:23:53Z", tailscale_budgetbuddy: "2026-12-04T17:23:53.000000001Z" },
+    { "budgetbuddy-app": "2026-12-04T17:23:53.5Z" },
+    {},
+  ]) {
+    const r = run({ health: healthy, started });
+    assert.equal(r.status, 0, r.out);
+    assert.ok(!r.calls.some((c) => c.startsWith("compose restart")), JSON.stringify(started));
+  }
 });
