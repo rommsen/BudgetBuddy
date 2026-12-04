@@ -463,6 +463,13 @@ let calmRow (statusEdge: bool) (cells: ReactElement list) =
         prop.children cells
     ]
 
+/// Zeile der ruhigen Tabelle, auf Wunsch mit Tagesgrenze darüber (`ListRoles.dayLine`, ledger-t7k2w).
+let calmDayRow (statusEdge: bool) (dayLine: bool) (cells: ReactElement list) =
+    Html.tr [
+        prop.className (calmRowClass statusEdge + (if dayLine then " " + ListRoles.dayLine else ""))
+        prop.children cells
+    ]
+
 /// Simple table cell with text
 let td (text: string) =
     cell defaultCellProps [ Html.text text ]

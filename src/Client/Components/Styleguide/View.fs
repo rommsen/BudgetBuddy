@@ -862,13 +862,11 @@ let private calmListSection =
                 Table.roleCell Table.Muted [ Html.text memo ]
                 Table.amountCell amount "EUR"
             ]
-        if dayLine then
-            Html.tr [ prop.className (Table.calmRowClass edge + " border-t " + Tokens.Borders.default'); prop.children cells ]
-        else
-            Table.calmRow edge cells
+        Table.calmDayRow edge dayLine cells
     let cat (text: string) = Table.roleCell Table.Secondary [ Html.text text ]
     // Zweizeilige Handy-Zeile: Kante links über dieselbe Klasse wie die Tabellenzeile
-    let mobileRow (edge: bool) (payee: string) (amount: decimal) (second: ReactElement) =
+    // Zeile 2 beginnt mit dem Datum, bei jeder Sortierung (ledger-t7k2w).
+    let mobileRow (edge: bool) (date: string) (payee: string) (amount: decimal) (second: ReactElement) =
         Html.div [
             prop.className (
                 $"{Tokens.ListRoles.mobileRowPadding} border-b border-border-subtle "
@@ -882,7 +880,10 @@ let private calmListSection =
                         Money.listAmount amount "EUR"
                     ]
                 ]
-                Html.div [ prop.className Tokens.ListRoles.mobileLine2; prop.children [ second ] ]
+                Html.div [
+                    prop.className Tokens.ListRoles.mobileLine2
+                    prop.children [ Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text date ]; second ]
+                ]
             ]
         ]
     section "8a. Ruhige Listen" [
@@ -1077,7 +1078,7 @@ let private calmListSection =
                 Html.div [
                     prop.className "max-w-sm rounded-xl border border-border-subtle bg-surface-card overflow-hidden"
                     prop.children (keyed [
-                        mobileRow true "REWE Mitte" -48.12m (
+                        mobileRow true "Heute" "REWE Mitte" -48.12m (
                             Html.div [
                                 prop.className "flex gap-2"
                                 prop.children [
@@ -1085,9 +1086,9 @@ let private calmListSection =
                                     Html.span [ prop.className Tokens.ListRoles.muted; prop.text "Wocheneinkauf" ]
                                 ]
                             ])
-                        mobileRow false "Arbeitgeber GmbH" 3412.80m (
+                        mobileRow false "Gestern" "Arbeitgeber GmbH" 3412.80m (
                             Html.span [ prop.className Tokens.ListRoles.secondary; prop.text "Ready to Assign" ])
-                        mobileRow true "Amazon Marketplace" -37.45m (
+                        mobileRow true "Gestern" "Amazon Marketplace" -37.45m (
                             Html.span [ prop.className $"text-xs {Tokens.Colors.attention}"; prop.text "Keine Kategorie" ])
                     ])
                 ]

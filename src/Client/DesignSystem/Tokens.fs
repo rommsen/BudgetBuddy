@@ -128,7 +128,7 @@ module ListRoles =
     let missing = "text-xs text-attention"
     /// Datum: Mono 12px
     let date = "font-mono text-xs font-normal text-text-muted"
-    /// Datumsgruppen-Kopf: Mono 600 10px, gesperrt
+    /// Gruppenkopf ruhiger Listen (Picker, Budget, Regeln): Mono 600 10px, gesperrt
     let groupHeader = "font-mono text-[10px] font-semibold tracking-[0.16em] uppercase text-text-muted"
     /// Spaltenkopf: Mono 600 10px, gesperrt, Höhe 42px
     let columnHeader = "font-mono text-[10px] font-semibold tracking-[0.12em] uppercase text-text-muted h-[42px]"
@@ -146,6 +146,9 @@ module ListRoles =
     /// Statuskante "zu prüfen": 3px in Gelb links (braucht dich, ADR 0087 Punkt 3), als inset-Schatten,
     /// damit die Zellinhalte nicht verrutschen. Gilt für Tabellenzeile und Handy-Zeile.
     let statusEdge = "shadow-[inset_3px_0_0_0_var(--color-attention)]"
+    /// Tagesgrenze ruhiger Listen (ADR 0049 Nachtrag 2026-12-04, ledger-t7k2w): 1-px-Linie in
+    /// `border` über der ersten Zeile eines Tages, außer ganz oben. Einen Tageskopf gibt es nicht.
+    let dayLine = "border-t border-border-default"
     /// Gewählte Zeile: blasser Akzent als Grund (wie die gewählte Buchung im Kassenbuch).
     let selectedFill = "bg-accent/[0.07]"
     /// Akzentkante links, 2 px als inset-Schatten: die Zeile, deren Detail offen ist (wie der Anker der Buchungen).
@@ -157,7 +160,7 @@ module ListRoles =
     /// (`selectableRowClassName` mit Anker im Kassenbuch). Erster Nutzer: Tab „Regeln“ (categorization-n3sxw).
     let selectedRow = $"{selectedFill} {selectedEdge}"
     /// Waagerechter Zellabstand der Tabelle (liest die Variable von `Table.view`), für
-    /// Zeilen, die keine `Table.cell` sind, etwa der Datumsgruppen-Kopf
+    /// Zeilen, die keine `Table.cell` sind, etwa die Zeile einer gelöschten Buchung
     let cellPaddingX = "px-[var(--table-cell-px,0.75rem)]"
 
 /// Font weight tokens

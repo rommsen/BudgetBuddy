@@ -119,7 +119,7 @@ Lena-Flag behalten ihre Farbe (Roman, 2026-11-12).
 | Kategorie | 12px `text-secondary`; „Keine Kategorie“ Gelb | gleich |
 | Memo | 12px `text-muted`, eine Zeile | gleich |
 | Zu prüfen | 3px-Kante Gelb links, ohne sichtbares Wort; „zu prüfen“ steht als `sr-only` in der Zeile (seit ledger-cnaz3, Prototyp Version 17). Mit Anker trägt die Zeile beide Kanten in einem Schatten, Gelb außen, Akzent innen (`ListRoles.statusEdgeWithAnchor`) | 3px-Kante Gelb links |
-| Tagesgrenze | kein Kopf, keine Tagessumme; bei Sortierung nach Datum 1px-Linie `border` über der ersten Zeile jedes Tages außer der obersten (ledger-t7k2w, ADR 0049 Punkt 8) | keine, die Liste ist flach |
+| Tagesgrenze | kein Kopf, keine Tagessumme; bei Sortierung nach Datum 1px-Linie `border` über der ersten Zeile jedes Tages außer der obersten (`ListRoles.dayLine`, `Table.calmDayRow`; ledger-t7k2w, ADR 0049 Punkt 8) | keine, die Liste ist flach |
 | Spaltenkopf | Mono 600 10px, `letter-spacing:.12em`, `text-muted`, Höhe 42px | entfällt |
 | Zeilenhöhe | 44px | zweizeilig, `padding:11px 16px` |
 | Kontostand | `text-primary` (aktiv) oder `text-secondary`; negativ Rot | gleich |
