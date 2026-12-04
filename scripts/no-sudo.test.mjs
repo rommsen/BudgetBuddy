@@ -6,23 +6,27 @@
 // (scripts/setup-deploy-remote.sh legte Bare-Repo und compose.yaml mit sudo an). Beide
 // Fehler zeigten sich erst beim Lauf auf dem Host.
 //
-// Geprüft werden alle Dateien unter scripts/ außer `*.test.mjs` und Daten (`.json`, `.md`)
-// sowie compose.yaml. Ein Treffer ist `sudo` als eigenes Wort, gefolgt von Leerraum, in einer
-// Zeile, die nicht (nach Leerraum) mit `#` beginnt; bei `.mjs`, `.js` und `.fsx` zählt auch
-// `//` als Kommentar. Gegenbeweis im selben Test (Test-Doktrin Punkt 7).
+// Geprüft werden alle Dateien unter scripts/ samt Unterverzeichnissen außer `*.test.mjs` und
+// Daten (`.json`, `.md`) sowie compose.yaml. Ein Treffer ist `sudo` als eigenes Wort (auch als
+// `/usr/bin/sudo`), gefolgt von Leerraum, oder `sudo` als Wort in Anführungszeichen (etwa
+// `spawnSync("sudo", …)`), in einer Zeile, die nicht (nach Leerraum) mit `#` beginnt; bei `.mjs`,
+// `.js` und `.fsx` zählt auch `//` als Kommentar. Gegenbeweis im selben Test (Test-Doktrin Punkt 7).
+// Grenze: ein Aufruf über eine Variable (`SUDO=sudo`, dann `$SUDO mv …`) fällt nur auf, wenn
+// nach `sudo` noch Leerraum oder ein Anführungszeichen steht.
 //
 //   node --test scripts/no-sudo.test.mjs
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
 
-const SUDO = /(^|[^A-Za-z0-9_.\/-])sudo\s/;
+const SUDO = /(^|[^A-Za-z0-9_.-])sudo\s|["'`]sudo["'`]/;
 const SLASH_COMMENT = new Set([".mjs", ".js", ".fsx"]);
 
 /// Reine Funktion: liefert die Zeilennummern (ab 1) mit einem sudo-Aufruf.
@@ -37,18 +41,23 @@ export function sudoLines(text, ext) {
   return hits;
 }
 
-function watchedFiles() {
-  const files = fs
-    .readdirSync(here)
-    .filter((f) => !f.endsWith(".test.mjs") && !/\.(json|md)$/.test(f))
-    .map((f) => path.join("scripts", f))
-    .filter((f) => fs.statSync(path.join(root, f)).isFile());
+/// Alle Dateien unter `dir` (relativ zu `base`), rekursiv, ohne node_modules.
+function filesUnder(base, dir) {
+  return fs.readdirSync(path.join(base, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === "node_modules" ? [] : filesUnder(base, rel);
+    return e.isFile() ? [rel] : [];
+  });
+}
+
+function watchedFiles(base = root) {
+  const files = filesUnder(base, "scripts").filter((f) => !f.endsWith(".test.mjs") && !/\.(json|md)$/.test(f));
   return [...files, "compose.yaml"];
 }
 
-function violations(files) {
+function violations(files, base = root) {
   return files.flatMap((f) =>
-    sudoLines(fs.readFileSync(path.join(root, f), "utf8"), path.extname(f)).map((n) => `${f}:${n}`),
+    sudoLines(fs.readFileSync(path.join(base, f), "utf8"), path.extname(f)).map((n) => `${f}:${n}`),
   );
 }
 
@@ -71,22 +80,26 @@ test("Gegenbeweis: sudo am Zeilenanfang, in ssh-Anführungszeichen, nach &&, nac
   assert.deepEqual(variant("x=$(sudo cat /etc/x)"), [2]);
   assert.deepEqual(variant("if [ -w a ]; then cat a > b; else sudo mkdir -p c && sudo mv d e; fi"), [2]);
   assert.deepEqual(sudoLines("const x = 1;\nexecSync('sudo rm -rf a');\n", ".mjs"), [2]);
+  assert.deepEqual(variant("/usr/bin/sudo mkdir -p /opt/x"), [2]);
+  assert.deepEqual(sudoLines('const x = 1;\nspawnSync("sudo", ["mv", "a", "b"]);\n', ".mjs"), [2]);
 });
 
 test("Gegenbeweis: Kommentar und ein Wort wie pseudo werden nicht gemeldet", () => {
   assert.deepEqual(sudoLines("# sudo mkdir -p /opt/x\n  # sudo mv a b\n", ".sh"), []);
-  assert.deepEqual(sudoLines("echo pseudo code\necho sudoers\n", ".sh"), []);
+  assert.deepEqual(sudoLines("echo pseudo code\necho sudoers\ncat /etc/sudoers.d/x\n", ".sh"), []);
   assert.deepEqual(sudoLines("// sudo mv a b\n", ".mjs"), []);
   assert.deepEqual(sudoLines("# sudo im YAML-Kommentar\nname: x\n", ".yaml"), []);
 });
 
-test("Ein Treffer nennt Datei und Zeile", () => {
-  const dir = fs.mkdtempSync(path.join(root, ".no-sudo-"));
+test("Ein Treffer nennt Datei und Zeile, auch in einem Unterverzeichnis von scripts/", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "no-sudo-"));
   try {
-    const rel = path.join(path.basename(dir), "x.sh");
-    fs.writeFileSync(path.join(root, rel), "#!/usr/bin/env bash\n# sudo im Kommentar\nsudo mv a b\n");
-    assert.deepEqual(violations([rel]), [`${rel}:3`]);
+    fs.mkdirSync(path.join(base, "scripts", "deploy"), { recursive: true });
+    fs.writeFileSync(path.join(base, "compose.yaml"), "name: x\n");
+    fs.writeFileSync(path.join(base, "scripts", "deploy", "y.sh"), "#!/usr/bin/env bash\n# sudo im Kommentar\nsudo mv a b\n");
+    const rel = path.join("scripts", "deploy", "y.sh");
+    assert.deepEqual(violations(watchedFiles(base), base), [`${rel}:3`]);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });
