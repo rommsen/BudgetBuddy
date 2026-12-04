@@ -65,6 +65,7 @@
     <Compile Include="Budgeting/CommandHandlers.fs" />
     <Compile Include="Budgeting/QueryHandlers.fs" />
     <Compile Include="Budgeting/TakeoverWorker.fs" />
+    <Compile Include="Budgeting/ReferenceWorker.fs" />
     <Compile Include="Budgeting/Categories.fs" />
     <Compile Include="Rules/CommandHandlers.fs" />
     <Compile Include="BotApi.fs" />

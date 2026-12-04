@@ -322,6 +322,43 @@ let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
     )
     |> ignore
 
+/// Die YNAB-Referenz und der Vergleich von Vortrag und Zu verteilen (budgeting-r6c4t, ADR 0107 Punkt 3 und 5):
+/// `ynab_reference_month` und `ynab_reference_month_categories` halten die nachgelesenen Monate,
+/// `budget_balance_comparisons` die Vergleichszeilen (Milliunits). Zustand, kein Ereignis (ADR 0083). Wiederholbar.
+let createYnabReferenceSchemaOn (conn: SqliteConnection) : unit =
+    conn.Execute(
+        """CREATE TABLE IF NOT EXISTS ynab_reference_month (
+               month          TEXT    NOT NULL PRIMARY KEY,
+               to_be_budgeted INTEGER NOT NULL,
+               fetched_at     TEXT    NOT NULL
+           );
+           CREATE TABLE IF NOT EXISTS ynab_reference_month_categories (
+               month       TEXT    NOT NULL,
+               category_id TEXT    NOT NULL,
+               name        TEXT    NOT NULL,
+               group_name  TEXT    NOT NULL,
+               assigned    INTEGER NOT NULL,
+               activity    INTEGER NOT NULL,
+               available   INTEGER NOT NULL,
+               hidden      INTEGER NOT NULL,
+               deleted     INTEGER NOT NULL,
+               is_internal INTEGER NOT NULL,
+               PRIMARY KEY (month, category_id)
+           );
+           CREATE TABLE IF NOT EXISTS budget_balance_comparisons (
+               month       TEXT    NOT NULL,
+               key         TEXT    NOT NULL,
+               kind        TEXT    NOT NULL,
+               value_bb    INTEGER,
+               value_ynab  INTEGER,
+               breakdown   TEXT    NOT NULL,
+               cause       TEXT    NOT NULL,
+               compared_at TEXT    NOT NULL,
+               PRIMARY KEY (month, kind, key)
+           )"""
+    )
+    |> ignore
+
 /// Legt `events` (ADR 0083) an und überführt die früheren Budget-Tabellen nach `events` (budgeting-hyn77). Entfernt
 /// `category_month_activity` (budgeting-k5q2w: die Ausgaben der Periode kommen aus dem Kassenbuch) und
 /// `underfunded_comparisons` (budgeting-hbhzf: BB rechnet den Fehlbetrag selbst, die Parallelrechnung entfällt),
@@ -336,6 +373,7 @@ let initializeBudgetingSchema () =
     createPinnedCategoriesSchemaOn conn
     createYnabMonthSnapshotSchemaOn conn
     createYnabFrameSchemaOn conn
+    createYnabReferenceSchemaOn conn
     dropMonthActivityOn conn
     dropUnderfundedComparisonsOn conn
     Budgeting.EventMigration.migrateBudgetEventsOn conn |> ignore
@@ -1700,3 +1738,173 @@ let internal appendTargetTakeoverOn (conn: SqliteConnection) (at: DateTime) (eve
         match EventStore.appendOn conn tx request EventStore.noReadModels with
         | EventStore.Appended _ -> tx.Commit()
         | EventStore.CommandAlreadyProcessed _ -> failwith "Eine Übernahme ohne Befehls-Id kann nicht schon festgehalten sein"
+
+// ============================================
+// YNAB-Referenz und Vergleich von Vortrag und Zu verteilen (budgeting-r6c4t, ADR 0107 Punkt 3)
+// ============================================
+
+/// Hält die Referenz fest und ersetzt die bisherige ganz, in einer Transaktion. Goal und Gruppe hält sie nicht, der
+/// Rücktest braucht sie nicht.
+let holdYnabReferenceOn (conn: SqliteConnection) (reference: YnabReference) : unit =
+    if conn.State <> Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    conn.Execute("DELETE FROM ynab_reference_month_categories", transaction = tx) |> ignore
+    conn.Execute("DELETE FROM ynab_reference_month", transaction = tx) |> ignore
+    let at = timestampText reference.FetchedAt
+    for month in reference.Months do
+        conn.Execute(
+            "INSERT INTO ynab_reference_month (month, to_be_budgeted, fetched_at) VALUES (@month, @tbb, @at)",
+            {| month = month.Month; tbb = toMilliunits month.ToBeBudgeted; at = at |},
+            tx
+        )
+        |> ignore
+        for c in month.Categories do
+            conn.Execute(
+                """INSERT INTO ynab_reference_month_categories
+                       (month, category_id, name, group_name, assigned, activity, available, hidden, deleted, is_internal)
+                   VALUES (@month, @id, @name, @groupName, @assigned, @activity, @available, @hidden, @deleted, @isInternal)""",
+                {| month = month.Month
+                   id = string c.Id
+                   name = c.Name
+                   groupName = c.GroupName
+                   assigned = toMilliunits c.Assigned
+                   activity = toMilliunits c.Activity
+                   available = toMilliunits c.Available
+                   hidden = (if c.Hidden then 1L else 0L)
+                   deleted = (if c.Deleted then 1L else 0L)
+                   isInternal = (if c.Internal then 1L else 0L) |},
+                tx
+            )
+            |> ignore
+    tx.Commit()
+
+[<CLIMutable>]
+type private ReferenceMonthRow = { month: string; to_be_budgeted: int64; fetched_at: string }
+
+[<CLIMutable>]
+type private ReferenceCategoryRow = {
+    month: string
+    category_id: string
+    name: string
+    group_name: string
+    assigned: int64
+    activity: int64
+    available: int64
+    hidden: int64
+    deleted: int64
+    is_internal: int64
+}
+
+/// Die gehaltene Referenz, ohne `None`. Die Monate aufsteigend, der Zeitpunkt ist der älteste Lesezeitpunkt.
+let loadYnabReferenceOn (conn: SqliteConnection) : YnabReference option =
+    match conn.Query<ReferenceMonthRow>("SELECT month, to_be_budgeted, fetched_at FROM ynab_reference_month ORDER BY month") |> List.ofSeq with
+    | [] -> None
+    | months ->
+        let categories =
+            conn.Query<ReferenceCategoryRow>(
+                """SELECT month, category_id, name, group_name, assigned, activity, available, hidden, deleted, is_internal
+                   FROM ynab_reference_month_categories ORDER BY month, rowid"""
+            )
+            |> List.ofSeq
+            |> List.groupBy (fun r -> r.month)
+            |> Map.ofList
+        let monthOf (r: ReferenceMonthRow) : YnabMonth =
+            { Month = r.month
+              ToBeBudgeted = euroOfMilliunits r.to_be_budgeted
+              Categories =
+                categories
+                |> Map.tryFind r.month
+                |> Option.defaultValue []
+                |> List.map (fun c ->
+                    { Id = Guid.Parse c.category_id
+                      Name = c.name
+                      GroupName = c.group_name
+                      GroupId = None
+                      Assigned = euroOfMilliunits c.assigned
+                      Activity = euroOfMilliunits c.activity
+                      Available = euroOfMilliunits c.available
+                      Target = None
+                      Hidden = c.hidden <> 0L
+                      Deleted = c.deleted <> 0L
+                      Internal = c.is_internal <> 0L }) }
+        Some
+            { Months = months |> List.map monthOf
+              FetchedAt = months |> List.map (fun r -> timestampOf r.fetched_at) |> List.min }
+
+let private comparisonKeyText (key: ComparisonKey) : string =
+    match key with
+    | ComparisonKey.Category id -> string id
+    | ComparisonKey.ToBeBudgeted -> "to-be-budgeted"
+
+let private causeText (cause: ComparisonCause) : string =
+    match cause with
+    | ComparisonCause.Equal -> "gleich"
+    | ComparisonCause.Rounding -> "Rundung"
+    | ComparisonCause.Unexplained -> "abweichend"
+    | ComparisonCause.NotComputed reason -> $"nicht gerechnet: {reason}"
+    | ComparisonCause.InternalWithActivity -> "interne Kategorie mit Aktivität, nicht gezählt"
+    | ComparisonCause.MissingInYnab -> "fehlt in YNAB"
+
+/// Die Zerlegung als Text, je Teil „Name=Milliunits“, getrennt durch „; “.
+let private breakdownText (parts: (string * int64) list) : string =
+    parts |> List.map (fun (name, value) -> $"{name}={value}") |> String.concat "; "
+
+/// Ersetzt die Vergleichszeilen eines Monats und einer Art ganz, in einer Transaktion.
+let replaceBalanceComparisonsOn
+    (conn: SqliteConnection)
+    (month: string)
+    (kind: string)
+    (rows: BalanceComparison list)
+    (comparedAt: DateTime)
+    : unit =
+    if conn.State <> Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    conn.Execute(
+        "DELETE FROM budget_balance_comparisons WHERE month = @month AND kind = @kind",
+        {| month = month; kind = kind |},
+        tx
+    )
+    |> ignore
+    for r in rows do
+        conn.Execute(
+            """INSERT INTO budget_balance_comparisons (month, key, kind, value_bb, value_ynab, breakdown, cause, compared_at)
+               VALUES (@month, @key, @kind, @bb, @ynab, @breakdown, @cause, @at)""",
+            {| month = month
+               key = comparisonKeyText r.Key
+               kind = kind
+               bb = Option.toNullable r.Bb
+               ynab = Option.toNullable r.Ynab
+               breakdown = breakdownText r.Breakdown
+               cause = causeText r.Cause
+               at = timestampText comparedAt |},
+            tx
+        )
+        |> ignore
+    tx.Commit()
+
+[<Literal>]
+let YnabReferenceUnreadableText = "YNAB-Referenz nicht lesbar"
+
+[<Literal>]
+let YnabReferenceNotHeldText = "YNAB-Referenz nicht festgehalten"
+
+[<Literal>]
+let BalanceComparisonsNotHeldText = "Vergleich von Vortrag und Zu verteilen nicht festgehalten"
+
+let loadYnabReferenceWith (connect: unit -> SqliteConnection) () : Async<Result<YnabReference option, string>> =
+    onConnection connect "YNAB-Referenz lesen" YnabReferenceUnreadableText loadYnabReferenceOn
+
+let holdYnabReferenceWith (connect: unit -> SqliteConnection) (reference: YnabReference) : Async<Result<unit, string>> =
+    onConnection connect "YNAB-Referenz festhalten" YnabReferenceNotHeldText (fun conn -> holdYnabReferenceOn conn reference)
+
+let replaceBalanceComparisonsWith
+    (connect: unit -> SqliteConnection)
+    (month: string)
+    (kind: string)
+    (rows: BalanceComparison list)
+    (comparedAt: DateTime)
+    : Async<Result<unit, string>> =
+    onConnection connect "Vergleich von Vortrag und Zu verteilen festhalten" BalanceComparisonsNotHeldText (fun conn ->
+        replaceBalanceComparisonsOn conn month kind rows comparedAt)

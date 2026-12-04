@@ -1,7 +1,7 @@
 ---
 id: budgeting-r6c4t
 title: BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-04
@@ -114,3 +114,17 @@ nachgezogen. Diese Kriterien ersetzen bzw. ergänzen die gleichnamigen oben:
       Zufluss auf „Inflow: Ready to Assign“.
 - `internal`-Kategorien erkennt BB am Feld `internal` der Kategorie, nicht am Feld der Gruppe (das ist in
   `GET /categories` für alle Gruppen `true`).
+
+## Outcome
+
+BB rechnet Vortrag und Zu verteilen als reine Kette in Milliunits und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten. Der Nachtrag aus der Probe budgeting-n4k8s ist eingebaut.
+
+- Reine Regeln in `src/Server/Budgeting/Domain.fs` (Abschnitt „Vortrag und Zu verteilen als Kette“): `inputsOfYnabMonth`, `balanceOfYnabMonth`, `stepMonth`, `chainMonths`, `compareMonth`, `totalAvailable`, `roundToCent`, `oneStepBacktest`, `referenceMonths`, `referenceIsFresh`, `sameYnabMonth`, `backtestLogLine`. Uncategorized ist eine eigene Kategorie ohne Zuweisung (`UncategorizedCarryover`, `UncategorizedAvailable`): ein Minus senkt Zu verteilen im Folgemonat, ein Plus wird Vortrag und lässt Zu verteilen gleich. Die Inflow-Kategorie und Uncategorized erkennt BB am Feld `internal` der Kategorie plus Namen. Fehlt die Inflow-Kategorie oder gibt es sie mehrfach, ist Zu verteilen `NotComputed` mit Grund, der Vortrag wird trotzdem gerechnet.
+- Vergleich je Kategorie über den Vortrag. YNABs Vortrag ist zurückgerechnet (Verfügbar − Zugewiesen − Aktivität). Dazu je Monat Zu verteilen, jede Zeile mit Zerlegung und Ursache (gleich, Rundung unter 10 Milliunits, abweichend, nicht gerechnet, interne Kategorie mit Aktivität, fehlt in YNAB).
+- Zustand in `src/Server/Budgeting/Persistence.fs`: `ynab_reference_month`, `ynab_reference_month_categories` und `budget_balance_comparisons` (angelegt in `initializeBudgetingSchema`). Die Referenz wird ganz ersetzt, der Vergleich je Monat und Art, jeweils in einer Transaktion.
+- Dienst `src/Server/Budgeting/ReferenceWorker.fs` nach dem Muster von `TakeoverWorker`: Rücktest beim Start ohne YNAB. Ist die Referenz 7 Tage alt oder enthält sie den laufenden Monat nicht, liest er 25 Monate (einen je 30 s) und am Ende den ersten erneut. Weicht der ab: nichts festgehalten, nichts verglichen, der Grund steht im Log. Ein 404 lässt den Monat weg. Nach 429, 401 und anderen YNAB-Fehlern wartet er nach `nextDelay`, sonst 6 h bis zur nächsten Prüfung. Er nimmt keine Sperre, ruft nicht `observeMonth` auf und schreibt nicht in `ynab_month_snapshot*` oder `events`.
+- Live-Anschluss: `Api.liveReferencePort` (Wächter `findMissingApiWirings` mit Gegenbeweisen „YNAB-Referenz auf fremder Datenbank“ und „YNAB-Referenz ohne YNAB“), `Program.fs` (Wächter `isReferenceWorkerWired` mit Gegenbeweis), `referencePortWith` belegt per Verhalten: die Dienst-Tests bauen ihren Port damit auf einer eigenen Datenbank.
+- Tests in `src/Tests/BudgetBalanceChainTests.fs` (31 Fälle: Kette, Vergleich, Dienst mit simulierter Uhr, API-Weg mit werfender Speicherfunktion gegen `getBudgetMonth` und `syncBudgetMonth`), dazu 2 Wächter in `src/Tests/StructureGuardTests.fs`. Alle Zahlen und Namen sind erfunden. `./verify.sh`: VERIFY: PASS (dotnet 6116 grün, node 434 grün).
+- Auslegung AC 2: „Verfügbar 30, Zugewiesen 10, Aktivität −5“ wird in Euro gelesen (30000 / 10000 / −5000 Milliunits). Roh in Milliunits ergäbe die Rundung auf Cent 40 statt 35.
+- README-Gate: `npm run check:readme-delta` Exit 0, „Ganz nachlesen: keine Einträge“.
+- Offen ist das Kriterium [human-eye]: Nach dem Deploy geht der Conductor die Liste des Ein-Schritt-Rücktests (`budget_balance_comparisons`, Art `Rücktest-Einschritt`) mit Roman durch.

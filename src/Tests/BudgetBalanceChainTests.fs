@@ -1,0 +1,461 @@
+module Tests.BudgetBalanceChainTests
+
+// budgeting-r6c4t, ADR 0107 Punkt 1 und 3, Nachtrag aus der Probe budgeting-n4k8s: Vortrag und Zu verteilen als
+// reine Kette und der Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten. Alle Zahlen und Namen sind erfunden.
+//
+// Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
+// - `ReferenceWorker.referencePortWith`: die Dienst-Tests bauen ihren Port damit auf einer eigenen Datenbank. Lesen,
+//   Festhalten der Referenz und Ersetzen des Vergleichs laufen also über die Live-Fassungen aus
+//   `Budgeting.Persistence`; eine leere Fassung macht die Zeilen-Tests rot.
+// - `Api.liveReferencePort`: Wächter `findMissingApiWirings` in StructureGuardTests.fs (Datenbank der Anwendung,
+//   Settings über `ynabAccessWith`, `YnabClient.getMonth`).
+// - `Program.fs`: Wächter `isReferenceWorkerWired` mit Gegenbeweis in StructureGuardTests.fs, Registrierung nur dort
+//   (`findHostedServiceRegistrations`).
+// - `initializeBudgetingSchema` legt die Tabellen an: der Test zum API-Weg ruft sie und schreibt danach über
+//   `Persistence.getConnection`.
+
+open System
+open System.Threading
+open Microsoft.Data.Sqlite
+open Dapper
+open Expecto
+open Shared.Domain
+open Shared.Budgeting
+open Server.Budgeting.Domain
+open Server.Budgeting.TakeoverWorker
+open Server.Budgeting.ReferenceWorker
+
+let private run x = Async.RunSynchronously x
+
+let private berlin =
+    match Server.ServerConfig.tryResolveBerlinZone () with
+    | Ok zone -> zone
+    | Error message -> failwith message
+
+let private eur (milliunits: int64) : Money = { Amount = decimal milliunits / 1000m; Currency = "EUR" }
+
+let private k = Guid.Parse "00000000-0000-0000-0000-00000000a001"
+let private k2 = Guid.Parse "00000000-0000-0000-0000-00000000a002"
+
+/// Ein Stand mit Verfügbar je Kategorie und Zu verteilen, ohne Unkategorisiertes.
+let private balance (available: (Guid * int64) list) (toBeBudgeted: int64) : MonthBalance =
+    { Month = "2031-10-01"
+      Carryover = Map.empty
+      Available = Map.ofList available
+      UncategorizedCarryover = 0L
+      UncategorizedAvailable = 0L
+      ToBeBudgeted = BudgetFigure.Computed toBeBudgeted }
+
+let private inputs (month: string) (categories: (Guid * int64 * int64) list) (inflow: int64) : MonthInputs =
+    { Month = month
+      Categories = categories |> List.map (fun (id, assigned, activity) -> { Id = id; Assigned = assigned; Activity = activity })
+      Inflow = Ok inflow
+      Uncategorized = 0L }
+
+let private tbb (b: MonthBalance) : int64 =
+    match b.ToBeBudgeted with
+    | BudgetFigure.Computed v -> v
+    | BudgetFigure.NotComputed reason -> failtest $"Zu verteilen gerechnet erwartet: {reason}"
+
+let private category (id: Guid) (name: string) (assigned: int64) (activity: int64) (available: int64) : YnabMonthCategory =
+    { Id = id
+      Name = name
+      GroupName = "Alltag"
+      GroupId = None
+      Assigned = eur assigned
+      Activity = eur activity
+      Available = eur available
+      Target = None
+      Hidden = false
+      Deleted = false
+      Internal = false }
+
+let private inflowCategory (activity: int64) : YnabMonthCategory =
+    { category (Guid.Parse "00000000-0000-0000-0000-00000000f001") InflowCategoryName 0L activity 0L with
+        Internal = true
+        GroupName = "Internal Master Category" }
+
+let private uncategorizedCategory (activity: int64) (available: int64) : YnabMonthCategory =
+    { category (Guid.Parse "00000000-0000-0000-0000-00000000f002") UncategorizedCategoryName 0L activity available with
+        Internal = true
+        GroupName = "Internal Master Category" }
+
+let private ynabMonth (month: string) (toBeBudgeted: int64) (categories: YnabMonthCategory list) : YnabMonth =
+    { Month = month; ToBeBudgeted = eur toBeBudgeted; Categories = categories }
+
+let private rowOf (key: ComparisonKey) (rows: BalanceComparison list) : BalanceComparison =
+    rows |> List.find (fun r -> r.Key = key)
+
+// ============================================
+// Reine Regeln
+// ============================================
+
+let private chainTests =
+    testList "Kette" [
+        testCase "ein Minus im Oktober bleibt nicht in der Kategorie und senkt Zu verteilen im November" <| fun () ->
+            let november = stepMonth (balance [ k, -20L ] 100L) (inputs "2031-11-01" [ k, 0L, 0L ] 0L)
+            Expect.equal november.Carryover[k] 0L "Vortrag"
+            Expect.equal (tbb november) 80L "Zu verteilen"
+
+        testCase "ein Plus von 30 € mit 10 € Zugewiesen und 5 € Aktivität ergibt 35 € Verfügbar" <| fun () ->
+            let november = stepMonth (balance [ k, 30000L ] 0L) (inputs "2031-11-01" [ k, 10000L, -5000L ] 0L)
+            Expect.equal november.Carryover[k] 30000L "Vortrag"
+            Expect.equal november.Available[k] 35000L "Verfügbar"
+
+        testCase "Zu verteilen bleibt ohne Eingaben gleich" <| fun () ->
+            let november = stepMonth (balance [] 35450L) (inputs "2031-11-01" [] 0L)
+            Expect.equal (tbb november) 35450L "Zu verteilen"
+
+        testCase "eine Zuweisung im Dezember ändert Zu verteilen im November nicht" <| fun () ->
+            let start = balance [ k, 0L ] 1000L
+            let november = inputs "2031-11-01" [ k, 0L, 0L ] 0L
+            let without = chainMonths start [ november; inputs "2031-12-01" [ k, 0L, 0L ] 0L ]
+            let withDecember = chainMonths start [ november; inputs "2031-12-01" [ k, 7L, 0L ] 0L ]
+            Expect.equal (tbb withDecember[0]) (tbb without[0]) "November unverändert"
+            Expect.equal (tbb withDecember[1]) (tbb without[1] - 7L) "Gegenprobe: der Dezember sinkt"
+
+        testCase "Zufluss 500 und Zugewiesen 400 erhöhen Zu verteilen um 100" <| fun () ->
+            let november = stepMonth (balance [ k, 0L; k2, 0L ] 1000L) (inputs "2031-11-01" [ k, 250L, 0L; k2, 150L, 0L ] 500L)
+            Expect.equal (tbb november) 1100L "Zu verteilen"
+
+        testCase "eine Verschiebung zwischen zwei Kategorien ändert Zu verteilen nicht" <| fun () ->
+            let november = stepMonth (balance [ k, 50L; k2, 0L ] 1000L) (inputs "2031-11-01" [ k, -30L, 0L; k2, 30L, 0L ] 0L)
+            Expect.equal (tbb november) 1000L "Zu verteilen"
+            Expect.equal november.Available[k2] 30L "das Geld steht in der Zielkategorie"
+
+        testCase "BB rundet Verfügbar auf Cent wie YNAB" <| fun () ->
+            let november = stepMonth (balance [ k, 0L ] 0L) (inputs "2031-11-01" [ k, 12345L, 0L ] 0L)
+            Expect.equal november.Available[k] 12350L "12345 wird 12350"
+            Expect.equal (roundToCent -12345L) -12350L "ein Minus rundet weg von 0"
+
+        testCase "ausgeblendete und gelöschte Kategorien zählen in die Summe Verfügbar, Inflow nicht, Uncategorized mit Vorzeichen" <| fun () ->
+            let hidden = { category k "Versteckt" 0L 0L 4000L with Hidden = true }
+            let deleted = { category k2 "Weg" 0L 0L 3000L with Deleted = true }
+            let october =
+                ynabMonth "2031-10-01" 0L [ hidden; deleted; { inflowCategory 0L with Available = eur 99000L }; uncategorizedCategory -1000L -1000L ]
+            Expect.equal (totalAvailable (balanceOfYnabMonth october)) 6000L "4000 + 3000 − 1000, ohne Inflow"
+            let overspent = { hidden with Available = eur -4000L }
+            let november = stepMonth (balanceOfYnabMonth { october with Categories = [ overspent; deleted ]; ToBeBudgeted = eur 100000L }) (inputs "2031-11-01" [] 0L)
+            Expect.equal (tbb november) 96000L "die Überziehung der ausgeblendeten Kategorie senkt Zu verteilen"
+
+        testCase "unkategorisiert −10 im Oktober senkt Zu verteilen im November um 10" <| fun () ->
+            let october = { inputs "2031-10-01" [] 0L with Uncategorized = -10L }
+            let chain = chainMonths (balance [] 1000L) [ october; inputs "2031-11-01" [] 0L ]
+            Expect.equal chain[0].UncategorizedAvailable -10L "Verfügbar Uncategorized im Oktober"
+            Expect.equal (tbb chain[1]) 990L "Zu verteilen im November"
+            Expect.equal chain[1].UncategorizedCarryover 0L "kein Vortrag für ein Minus"
+
+        testCase "unkategorisiert +10 im Oktober wird Vortrag von Uncategorized, Zu verteilen bleibt" <| fun () ->
+            let october = { inputs "2031-10-01" [] 0L with Uncategorized = 10L }
+            let chain = chainMonths (balance [] 1000L) [ october; inputs "2031-11-01" [] 0L ]
+            Expect.equal chain[1].UncategorizedCarryover 10L "Vortrag Uncategorized im November"
+            Expect.equal chain[1].UncategorizedAvailable 10L "Verfügbar Uncategorized im November"
+            Expect.equal (tbb chain[0]) 1000L "kein Zufluss auf Inflow im Oktober"
+            Expect.equal (tbb chain[1]) 1000L "Zu verteilen im November"
+
+        testCase "ein unkategorisierter Zufluss aus YNAB ist kein Zufluss auf Inflow" <| fun () ->
+            let month = ynabMonth "2031-10-01" 0L [ inflowCategory 0L; uncategorizedCategory 10000L 10000L ]
+            let read = inputsOfYnabMonth month
+            Expect.equal read.Inflow (Ok 0L) "Zuflüsse"
+            Expect.equal read.Uncategorized 10000L "Unkategorisiertes"
+
+        testCase "nach dem Kategorisieren rechnet die Kette wie mit der Buchung von Anfang an in der Kategorie" <| fun () ->
+            let start = balance [ k, 50L ] 1000L
+            let uncategorized = chainMonths start [ { inputs "2031-10-01" [ k, 0L, 0L ] 0L with Uncategorized = -10L }; inputs "2031-11-01" [ k, 0L, 0L ] 0L ]
+            let categorized = chainMonths start [ inputs "2031-10-01" [ k, 0L, -10L ] 0L; inputs "2031-11-01" [ k, 0L, 0L ] 0L ]
+            Expect.equal categorized[0].Available[k] 40L "Verfügbar(K, Oktober)"
+            Expect.equal categorized[1].Carryover[k] 40L "Vortrag(K, November)"
+            Expect.equal (tbb categorized[1]) 1000L "Zu verteilen(November)"
+            Expect.equal (tbb uncategorized[1]) 990L "Gegenprobe: unkategorisiert sank Zu verteilen"
+
+        testCase "ohne Inflow-Kategorie ist Zu verteilen nicht gerechnet, der Vortrag schon" <| fun () ->
+            let month = ynabMonth "2031-11-01" 0L [ category k "Essen" 0L 0L 30L ]
+            let november = stepMonth (balance [ k, 30L ] 0L) (inputsOfYnabMonth month)
+            match november.ToBeBudgeted with
+            | BudgetFigure.NotComputed reason -> Expect.stringContains reason "fehlt" "Grund"
+            | other -> failtest $"nicht gerechnet erwartet: {other}"
+            Expect.equal november.Carryover[k] 30L "Vortrag"
+
+        testCase "mit doppelter Inflow-Kategorie ist Zu verteilen nicht gerechnet" <| fun () ->
+            let second = { inflowCategory 0L with Id = Guid.Parse "00000000-0000-0000-0000-00000000f003" }
+            let month = ynabMonth "2031-11-01" 0L [ inflowCategory 0L; second ]
+            match (stepMonth (balance [] 0L) (inputsOfYnabMonth month)).ToBeBudgeted with
+            | BudgetFigure.NotComputed reason -> Expect.stringContains reason "2-mal" "Grund"
+            | other -> failtest $"nicht gerechnet erwartet: {other}"
+
+        testCase "eine Inflow-Kategorie ohne internal ist keine" <| fun () ->
+            let notInternal = { inflowCategory 500L with Internal = false }
+            let read = inputsOfYnabMonth (ynabMonth "2031-11-01" 0L [ notInternal ])
+            Expect.isError read.Inflow "nur die interne Kategorie zählt"
+    ]
+
+let private compareTests =
+    testList "Vergleich" [
+        testCase "gleiche Werte tragen die Ursache gleich, mit Zerlegung" <| fun () ->
+            let previous = ynabMonth "2031-10-01" 1000L [ category k "Essen" 0L 0L 30000L; inflowCategory 0L ]
+            let month = ynabMonth "2031-11-01" 1000L [ category k "Essen" 10000L -5000L 35000L; inflowCategory 10000L ]
+            let rows = compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month
+            let row = rowOf (ComparisonKey.Category k) rows
+            Expect.equal (row.Bb, row.Ynab, row.Cause) (Some 30000L, Some 30000L, ComparisonCause.Equal) "Vortrag"
+            Expect.contains row.Breakdown ("Zugewiesen BB", 10000L) "Zerlegung"
+            Expect.equal (rowOf ComparisonKey.ToBeBudgeted rows).Cause ComparisonCause.Equal "Zu verteilen"
+
+        testCase "eine Differenz unter 10 Milliunits ist Rundung, ab 10 abweichend" <| fun () ->
+            let previous = ynabMonth "2031-10-01" 0L [ category k "Essen" 0L 0L 0L; inflowCategory 0L ]
+            let rounded = ynabMonth "2031-11-01" -12345L [ category k "Essen" 12345L 0L 12350L; inflowCategory 0L ]
+            let rows = compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth rounded) rounded
+            Expect.equal (rowOf (ComparisonKey.Category k) rows).Cause ComparisonCause.Rounding "Vortrag YNAB 5, BB 0"
+            let off = ynabMonth "2031-11-01" -12355L [ category k "Essen" 12345L 0L 12360L; inflowCategory 0L ]
+            let rows = compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth off) off
+            Expect.equal (rowOf (ComparisonKey.Category k) rows).Cause ComparisonCause.Unexplained "Vortrag YNAB 15"
+            Expect.equal (rowOf ComparisonKey.ToBeBudgeted rows).Cause ComparisonCause.Unexplained "Zu verteilen 10 daneben"
+
+        testCase "ohne Inflow-Kategorie steht Zu verteilen mit Grund im Vergleich" <| fun () ->
+            let previous = ynabMonth "2031-10-01" 0L [ category k "Essen" 0L 0L 0L ]
+            let month = ynabMonth "2031-11-01" 0L [ category k "Essen" 0L 0L 0L ]
+            let row = rowOf ComparisonKey.ToBeBudgeted (compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month)
+            Expect.isNone row.Bb "BB rechnet nicht"
+            match row.Cause with
+            | ComparisonCause.NotComputed reason -> Expect.stringContains reason InflowCategoryName "Grund"
+            | other -> failtest $"nicht gerechnet erwartet: {other}"
+
+        testCase "eine andere interne Kategorie mit Aktivität steht mit eigener Ursache im Vergleich" <| fun () ->
+            let other = { category k2 "Deferred Income" 0L -700L -700L with Internal = true }
+            let previous = ynabMonth "2031-10-01" 0L [ inflowCategory 0L ]
+            let month = ynabMonth "2031-11-01" 0L [ inflowCategory 0L; other; { other with Id = Guid.NewGuid(); Activity = eur 0L } ]
+            let rows = compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month
+            let row = rowOf (ComparisonKey.Category k2) rows
+            Expect.equal row.Cause ComparisonCause.InternalWithActivity "Ursache"
+            Expect.equal (List.length rows) 2 "ohne Aktivität keine Zeile, Inflow keine Zeile, dazu Zu verteilen"
+
+        testCase "Uncategorized steht mit seinem Vortrag im Vergleich" <| fun () ->
+            let previous = ynabMonth "2031-10-01" 0L [ inflowCategory 0L; uncategorizedCategory 10000L 10000L ]
+            let month = ynabMonth "2031-11-01" 0L [ inflowCategory 0L; uncategorizedCategory 0L 10000L ]
+            let rows = compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month
+            let row = rowOf (ComparisonKey.Category (uncategorizedCategory 0L 0L).Id) rows
+            Expect.equal (row.Bb, row.Ynab, row.Cause) (Some 10000L, Some 10000L, ComparisonCause.Equal) "Vortrag Uncategorized"
+
+        testCase "eine Kategorie, die YNABs Monat nicht kennt, steht als fehlend im Vergleich" <| fun () ->
+            let previous = ynabMonth "2031-10-01" 0L [ category k "Essen" 0L 0L 300L; inflowCategory 0L ]
+            let month = ynabMonth "2031-11-01" 0L [ inflowCategory 0L ]
+            let row = rowOf (ComparisonKey.Category k) (compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month)
+            Expect.equal (row.Bb, row.Ynab, row.Cause) (Some 300L, None, ComparisonCause.MissingInYnab) "fehlt"
+
+        testCase "der Rücktest vergleicht nur aufeinander folgende Monate" <| fun () ->
+            let months =
+                [ ynabMonth "2031-10-01" 0L [ inflowCategory 0L ]
+                  ynabMonth "2031-11-01" 0L [ inflowCategory 0L ]
+                  ynabMonth "2032-01-01" 0L [ inflowCategory 0L ] ]
+            Expect.equal (oneStepBacktest months |> List.map fst) [ "2031-11-01" ] "der Januar hat keinen Dezember"
+
+        testCase "die Referenz gilt 7 Tage und nur mit dem laufenden Monat" <| fun () ->
+            let at = DateTime(2031, 11, 10, 8, 0, 0, DateTimeKind.Utc)
+            let held = Some { Months = [ ynabMonth "2031-11-01" 0L [] ]; FetchedAt = at }
+            Expect.isTrue (referenceIsFresh (at.AddDays 6.9) "2031-11-01" held) "frisch"
+            Expect.isFalse (referenceIsFresh (at.AddDays 7.0) "2031-11-01" held) "7 Tage alt"
+            Expect.isFalse (referenceIsFresh at "2031-12-01" held) "Fenster weitergerückt"
+            Expect.isFalse (referenceIsFresh at "2031-11-01" None) "ohne Referenz"
+            Expect.equal (referenceMonths "2031-11-01" |> List.length) 25 "24 abgeschlossene und der laufende"
+            Expect.equal (referenceMonths "2031-11-01" |> List.head) "2029-11-01" "ältester zuerst"
+    ]
+
+// ============================================
+// Dienst
+// ============================================
+
+/// Die Simulation endet hier, nicht im getesteten Code.
+exception private SimulationOver
+
+/// Simulierte Zeit ab `start` (UTC). `Delay` zählt hoch und beendet die Simulation, sobald `stop` zutrifft.
+type private Sim(start: DateTime, stop: TimeSpan -> TimeSpan -> bool) =
+    member val Elapsed = TimeSpan.Zero with get, set
+    member val Delays = ResizeArray<TimeSpan>()
+    member this.Clock () : DateTime = start + this.Elapsed
+    member this.Delay (span: TimeSpan) : Async<unit> =
+        async {
+            this.Delays.Add span
+            this.Elapsed <- this.Elapsed + span
+            if stop this.Elapsed span then raise SimulationOver
+        }
+
+/// Mitte Juni 2031, 10 Uhr UTC: laufender Monat Juni, die Referenz reicht von Juni 2029 bis Juni 2031.
+let private june = DateTime(2031, 6, 15, 10, 0, 0, DateTimeKind.Utc)
+
+/// Ein YNAB-Monat mit einer Kategorie, die je Monat 10 € zugewiesen und 5 € ausgegeben hat, und 10 € Zufluss. Die
+/// Monate sind untereinander stimmig, der Rücktest findet keine Abweichung.
+let private consistentMonth (month: string) : YnabMonth =
+    let first = DateTime.ParseExact(month, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+    let n = int64 ((first.Year - 2029) * 12 + first.Month)
+    ynabMonth month 50000L [ category k "Essen" 10000L -5000L (5000L * n); inflowCategory 10000L ]
+
+/// Fake-YNAB: zählt je Monatsaufruf die simulierte Zeit und den Monat. `Answer` bestimmt die Antwort.
+type private FakeYnab(sim: Sim) =
+    member val Calls = ResizeArray<TimeSpan * string>()
+    member val Answer : int -> string -> YnabResult<YnabMonth> = (fun _ month -> Ok (consistentMonth month)) with get, set
+    member this.FetchMonth (_: string) (_: YnabBudgetId) (month: string) : Async<YnabResult<YnabMonth>> =
+        async {
+            this.Calls.Add((sim.Elapsed, month))
+            return this.Answer this.Calls.Count month
+        }
+
+let private access () = async { return Some { Token = "token"; Budget = YnabBudgetId "budget" } }
+
+let private count (conn: SqliteConnection) (sql: string) : int64 = conn.ExecuteScalar<int64> sql
+
+/// Eine eigene Datenbank mit dem Schema wie beim Start.
+let private referenceDb () =
+    let anchor, connect = BudgetEventsFixture.isolatedDb ()
+    Budgeting.Persistence.createYnabReferenceSchemaOn anchor
+    anchor, connect
+
+let private simulate (port: ReferencePort) (sim: Sim) : string list =
+    let logged = ResizeArray<string>()
+    try
+        runWith port berlin sim.Clock sim.Delay logged.Add |> run
+        failtest "die Schleife endet nicht von selbst"
+    with SimulationOver -> ()
+    List.ofSeq logged
+
+/// Bis zur ersten Wartezeit ab 15 Minuten: das Ende eines Laufs.
+let private untilRunEnds = fun (_: TimeSpan) (span: TimeSpan) -> span >= TimeSpan.FromMinutes 15.0
+
+let private workerTests =
+    testList "Dienst" [
+        testCase "ein Lauf ruft höchstens 26 Monate im Abstand von 30 Sekunden ab und schreibt nur Referenz und Vergleich" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            let logged = simulate (referencePortWith connect access fake.FetchMonth) sim
+            let calls = List.ofSeq fake.Calls
+            Expect.equal (List.length calls) 26 "25 Monate und die Konsistenzprüfung"
+            Expect.equal (snd calls[25]) "2029-06-01" "am Ende der erste Monat erneut"
+            calls |> List.pairwise |> List.iter (fun ((a, _), (b, _)) -> Expect.isGreaterThanOrEqual b (a + TimeSpan.FromSeconds 30.0) "Abstand")
+            Expect.equal (sim.Delays |> Seq.last) checkInterval "danach erst wieder zur nächsten Prüfung"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 25L "Referenz"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons WHERE kind = 'Rücktest-Einschritt'") 48L "24 Monate mit je zwei Zeilen"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons WHERE cause <> 'gleich'") 0L "stimmige Monate"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_month_snapshot") 0L "kein YNAB-Stand"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_month_snapshot_categories") 0L "kein YNAB-Stand je Kategorie"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM events") 0L "keine Ereignisse"
+            let lines = logged |> List.filter (fun l -> l.StartsWith "Ein-Schritt-Rücktest")
+            Expect.equal (List.length lines) 24 "eine Log-Zeile je Monat"
+            Expect.stringContains lines[0] "2 Zeilen, 2 gleich" "Anzahlen"
+            Expect.isFalse (lines |> List.exists (fun l -> l.Contains "10000" || l.Contains "50000")) "ohne Beträge"
+
+        testCase "eine frische Referenz wird nicht neu gelesen, eine 7 Tage alte schon" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let held = { Months = [ consistentMonth "2031-06-01" ]; FetchedAt = june.AddDays -1.0 }
+            Budgeting.Persistence.holdYnabReferenceOn anchor held
+            let sim = Sim(june, fun elapsed _ -> elapsed >= TimeSpan.FromHours 12.0)
+            let fake = FakeYnab(sim)
+            simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
+            Expect.isEmpty fake.Calls "frisch: kein Aufruf"
+            Budgeting.Persistence.holdYnabReferenceOn anchor { held with FetchedAt = june.AddDays -7.0 }
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
+            Expect.equal fake.Calls.Count 26 "veraltet: neu gelesen"
+
+        testCase "beim Start rechnet der Dienst den Rücktest aus der gehaltenen Referenz ohne YNAB" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            Budgeting.Persistence.holdYnabReferenceOn anchor { Months = [ consistentMonth "2031-05-01"; consistentMonth "2031-06-01" ]; FetchedAt = june }
+            let sim = Sim(june, fun _ _ -> true)
+            let fake = FakeYnab(sim)
+            let none () = async { return None }
+            let logged = simulate (referencePortWith connect none fake.FetchMonth) sim
+            Expect.isEmpty fake.Calls "kein YNAB-Aufruf"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons WHERE month = '2031-06-01'") 2L "Vergleich"
+            Expect.exists logged (fun l -> l.StartsWith "Ein-Schritt-Rücktest 2031-06-01") "Log-Zeile"
+
+        testCase "weicht der erneut gelesene erste Monat ab, wird nichts festgehalten und nichts verglichen" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            fake.Answer <-
+                fun call month ->
+                    let read = consistentMonth month
+                    if call = 26 then Ok { read with ToBeBudgeted = eur 1L } else Ok read
+            let logged = simulate (referencePortWith connect access fake.FetchMonth) sim
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 0L "keine Referenz"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM budget_balance_comparisons") 0L "kein Vergleich"
+            Expect.exists logged (fun l -> l.Contains "2029-06-01" && l.Contains "während des Lesens geändert") "Grund im Log"
+
+        testCase "ein Monat, den YNAB nicht kennt, fehlt in der Referenz" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            fake.Answer <- fun _ month -> if month < "2030-01-01" then Error (YnabError.MonthNotOpen month) else Ok (consistentMonth month)
+            simulate (referencePortWith connect access fake.FetchMonth) sim |> ignore
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 18L "ab Januar 2030"
+            Expect.equal (fake.Calls |> Seq.last |> snd) "2030-01-01" "geprüft wird der erste gelesene Monat"
+
+        testCase "nach 429 und 401 wartet der Dienst wie die Übernahme" <| fun () ->
+            for error, outcome in [ YnabError.RateLimitExceeded 60, TakeoverOutcome.RateLimited; YnabError.Unauthorized "nein", TakeoverOutcome.Unauthorized ] do
+                let anchor, connect = referenceDb ()
+                use _ = anchor
+                let sim = Sim(june, untilRunEnds)
+                let fake = FakeYnab(sim)
+                fake.Answer <- fun call month -> if call = 3 then Error error else Ok (consistentMonth month)
+                let logged = simulate (referencePortWith connect access fake.FetchMonth) sim
+                Expect.equal fake.Calls.Count 3 "der Lauf bricht ab"
+                Expect.equal (Seq.last sim.Delays) (nextDelay outcome) "Wartezeit wie TakeoverWorker"
+                Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 0L "nichts festgehalten"
+                Expect.isNonEmpty logged "Log-Zeile"
+
+        testCase "ein Fehler beim Speichern des Vergleichs steht im Log und beendet den Dienst nicht" <| fun () ->
+            let anchor, connect = referenceDb ()
+            use _ = anchor
+            let sim = Sim(june, untilRunEnds)
+            let fake = FakeYnab(sim)
+            let port = { referencePortWith connect access fake.FetchMonth with SaveComparisons = fun _ _ _ _ -> failwith "Platte voll" }
+            let logged = simulate port sim
+            Expect.exists logged (fun l -> l.Contains "Ein-Schritt-Rücktest gescheitert") "Log"
+            Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 25L "die Referenz bleibt"
+    ]
+
+// ============================================
+// API-Weg: getBudgetMonth und syncBudgetMonth bleiben unberührt
+// ============================================
+
+let private apiTests =
+    // Geteilt: die In-Memory-DB der Anwendung (der API-Weg liest sie, der Rücktest schreibt hinein). Isolation über
+    // eigene Monate (Jahr 3950) und neue Kategorie-Ids.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "API-Weg" [
+        testCase "ein werfender Vergleich lässt getBudgetMonth und syncBudgetMonth unverändert antworten" <| fun () ->
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            let a = Guid.NewGuid()
+            let month = "3950-03-01"
+            let t0 = DateTime(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc)
+            let ynab : Server.Budgeting.CommandHandlers.YnabPort =
+                { FetchMonth = fun key -> async { return Ok (ynabMonth key 1000L [ category a "Bücher" 2000L 0L 2000L; inflowCategory 0L ]) }
+                  SetAssigned = fun _ _ _ -> async { return Ok () }
+                  WriteGoal = fun _ _ -> async { return Ok () }
+                  FetchCategoryGoals = fun () -> async { return Ok [] } }
+            let frame = BudgetEventsFixture.framePortOf [ month ] []
+            let setting (key: string) = async { return Some $"wert-{key}" }
+            let api = Server.Api.budgetApiWith setting (fun _ _ -> ynab) (fun _ _ -> frame) (fun () -> t0) TimeZoneInfo.Utc
+            let before = api.getBudgetMonth month |> run
+            // Das erste Nachziehen beobachtet den Monat, ab dem zweiten ist der Stand frisch.
+            api.syncBudgetMonth month |> run |> ignore
+            let syncBefore = api.syncBudgetMonth month |> run
+            let failing =
+                { referencePortWith global.Persistence.getConnection access (fun _ _ m -> async { return Ok (ynabMonth m 0L []) }) with
+                    SaveComparisons = fun _ _ _ _ -> failwith "Platte voll"
+                    LoadReference = fun () -> async { return Ok (Some { Months = [ consistentMonth "3950-02-01"; consistentMonth month ]; FetchedAt = t0 }) } }
+            let logged = ResizeArray<string>()
+            backtest failing (fun () -> t0) logged.Add |> run
+            Expect.exists logged (fun l -> l.Contains "gescheitert") "der Fehler steht im Log"
+            Expect.equal (api.getBudgetMonth month |> run) before "getBudgetMonth unverändert"
+            Expect.equal (api.syncBudgetMonth month |> run) syncBefore "syncBudgetMonth unverändert"
+            Expect.isOk before "der Monat ist lesbar"
+    ]
+
+// budgeting-r6c4t
+[<Tests>]
+let tests = testList "Budget: Kette und Ein-Schritt-Rücktest" [ chainTests; compareTests; workerTests; apiTests ]
