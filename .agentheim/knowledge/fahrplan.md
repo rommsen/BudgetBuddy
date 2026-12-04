@@ -4,7 +4,16 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-04, nach Romans Kündigung des YNAB-Abos.
+Zuletzt aktualisiert: 2026-12-04, nach ledger-t7k2w (Tagesköpfe entfallen) samt Review.
+
+- **2026-12-04 (später Abend):** ledger-t7k2w erledigt (Roman nach Vergleich von sechs Varianten): keine Tagesköpfe
+  und keine Tagessumme mehr. Am PC steht bei Sortierung nach Datum das Datum nur in der ersten Zeile eines Tages, eine
+  1-px-Linie (`ListRoles.dayLine`) trennt die Tage; am Handy ist die Liste flach mit Datum vorn in Zeile 2. Nachtrag
+  zu ADR 0049 Punkt 8. Verifier PASS in Iteration 2 (Iteration 1: README-Absatz „Liste.“ nicht nachgezogen, vom
+  Conductor von Hand gesetzt). Danach `/review-agents` (frontend, design, tests): gelöschte Zeile beginnt immer in der
+  Spalte Payee (Regressionstest), Tagesgrenze als DS-Token, pnjz3-Fall für `tableDayRows`. Gate VERIFY: PASS
+  (dotnet 6083, node 434). **Nicht deployt.** Offen für Roman: Blick auf die Liste am PC ([human-eye]). Die beiden
+  Tasks in `todo/` (ledger-w3n8d, budgeting-r6c4t) kamen aus einer parallelen Sitzung und liefen hier nicht mit.
 
 - **2026-12-04 (Termin):** Roman hat das YNAB-Abo gekündigt. Ab dem 2. Februar 2027 ist YNAB nicht mehr nutzbar,
   letzter Tag ist der 1. Februar (Kontoseite bei YNAB, Bild von Roman). „YNAB abschalten“ hat damit einen Termin, die Vision trägt eine Revision. Die Bestandsaufnahme, was
