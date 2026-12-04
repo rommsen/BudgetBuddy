@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 8
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 81
+- **Doing:** 1
+- **Done:** 82
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,12 +22,12 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-n4k8s** — "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht" (spike) — `doing/budgeting-n4k8s-probe-unkategorisiert-am-monatsende.md`
 - **budgeting-r6c4t** — BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten (feature) — `doing/budgeting-r6c4t-kette-und-ein-schritt-ruecktest.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-n4k8s** — "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht" (spike) — `done/budgeting-n4k8s-probe-unkategorisiert-am-monatsende.md`
 - **budgeting-ejezq** — "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt" (bug) — `done/budgeting-ejezq-jahrestarget-zaehlt-die-zahlung-der-vorigen-periode-als-gedeckt.md`
 - **budgeting-z3we7** — "Pausieren in Targets anwenden: jede Zeile der Vorschau kann ihr Target für den Monat pausieren, die Zeile verschwindet danach" (feature) — `done/budgeting-z3we7-pausieren-in-targets-anwenden.md`
 - **budgeting-pb4wf** — "Fehlbetrag ohne Weggeschobenes: Geld, das Roman aus einer Kategorie in eine andere verschiebt, erhöht bei Monatlich und Wöchentlich den Fehlbetrag nicht" (feature) — `done/budgeting-pb4wf-fehlbetrag-ohne-weggeschobenes.md`

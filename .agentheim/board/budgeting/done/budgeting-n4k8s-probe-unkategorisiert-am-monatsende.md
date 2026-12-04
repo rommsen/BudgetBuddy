@@ -1,7 +1,7 @@
 ---
 id: budgeting-n4k8s
 title: "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht"
-status: doing
+status: done
 type: spike
 context: budgeting
 created: 2026-12-04
@@ -51,3 +51,30 @@ und der Spike endet dort.
 - Vorbild: die Probe in `research/ynab-api-targets-zuweisung-2026-10-25.md`, Abschnitt 3, im selben Test-Budget.
 - Grenze 200 Aufrufe je Stunde, die Probe braucht rund ein Dutzend.
 - Unabhängig von den anderen Tasks aus Etappe 4 Punkt 1. Am meisten nützt sie, bevor budgeting-j5v7a gebaut wird.
+
+## Outcome
+
+Probe gegen das YNAB-Budget „Test“ am 2026-12-04 (Name vor jedem Schreibaufruf geprüft, Romans Budget nicht berührt,
+rund 40 Aufrufe). Ablauf: Ausgangszustand, unkategorisierte Ausgabe −25000 mit Datum 2026-11-15, Kategorisieren in
+Groceries, zur Sichtbarkeit der Neuberechnung Zuweisung 30000 in Groceries und erneutes Ent- und Kategorisieren,
+dazu ein unkategorisierter Zufluss +10000, dann Rückbau. Stand 4 gleicht Stand 1 in November, Dezember und Januar
+in allen Monats- und Kategoriefeldern (maschinell verglichen).
+
+Ergebnis:
+- `GET /months/{m}` liefert genau zwei `internal`-Kategorien: „Inflow: Ready to Assign“ und „Uncategorized“.
+  Erkennung über das Feld der Kategorie; das Gruppenfeld `internal` ist in `GET /categories` für alle Gruppen `true`.
+- Uncategorized verhält sich wie eine Kategorie ohne Zuweisung: Minus am Monatsende wird nicht vorgetragen und
+  senkt Zu verteilen des Folgemonats, Plus wird vorgetragen und erhöht Zu verteilen nicht. Die Buchung wirkt im
+  Monat ihres Datums.
+- Nach dem Kategorisieren rechnet YNAB sofort alle Folgemonate neu (Zu verteilen Dezember −186500 auf −161500,
+  Vortrag Groceries 30000 auf 5000).
+- Abweichung von ADR 0107 Punkt 1: „`internal` zählt nicht in die Summe Verfügbar“ gilt nur für „Inflow: Ready to
+  Assign“. Uncategorized zählt mit Vorzeichen, sonst geht die Kontrollsumme nicht auf.
+- Auffälligkeit: Der Kontosaldo von „Checking 2“ stand vor der Probe 15000 über der Summe seiner Buchungen und danach
+  darauf; die Differenz stammt nicht aus der Probe (beide Probebuchungen gelöscht).
+
+Bericht: `research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`, Nachtrag am Ende von ADR 0107. Der Bericht
+nennt die geänderten Kriterien für budgeting-r6c4t, budgeting-j5v7a, budgeting-q2h9k und budgeting-f9m2x. Für
+budgeting-r6c4t hat der Conductor den Nachtrag in die Task übernommen und dem laufenden Worker weitergegeben; die
+drei übrigen Tasks liegen im Backlog und werden beim Promoten nachgezogen. Rohdaten und Skripte blieben im
+Scratchpad, nicht im Repo.

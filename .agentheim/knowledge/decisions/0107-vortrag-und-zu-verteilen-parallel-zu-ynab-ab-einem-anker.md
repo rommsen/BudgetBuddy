@@ -108,3 +108,24 @@ vergleichen, dann umschalten.
    Probe budgeting-n4k8s im Test-Budget, der Rücktest kann sie nicht prüfen.
 4. **Hinweis „BB rechnet: x“ ohne Skizze**, als Text unter Zu verteilen, weil er mit der Umschaltung entfällt.
 5. **Maß für das Umschalten:** Jede Abweichung im Ein-Schritt-Rücktest und am 1. Januar hat einen bekannten Grund.
+
+## Nachtrag 2026-12-04, Probe zu Unkategorisiertem (budgeting-n4k8s)
+Die Probe im YNAB-Budget „Test“ (`research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`) prüft Punkt 1 für
+Unkategorisiertes. Ergebnis:
+
+1. **Belegt:** Ein Minus von Uncategorized am Monatsende wird nicht vorgetragen und senkt Zu verteilen des
+   Folgemonats wie jede Überziehung. Die Buchung wirkt im Monat ihres Datums. Nach dem Kategorisieren rechnet YNAB
+   sofort alle Folgemonate neu (Zu verteilen und Vortrag).
+2. **Genauer:** Uncategorized ist eine Kategorie ohne Zuweisung mit eigenem Verfügbar und eigenem Vortrag. Ein Plus
+   am Monatsende (etwa aus einem unkategorisierten Zufluss) wird vorgetragen und erhöht Zu verteilen nicht. Ein
+   unkategorisierter Zufluss ist kein Zufluss auf „Inflow: Ready to Assign“.
+3. **Korrigiert:** Die Zeile „`internal` zählt nicht in die Summe Verfügbar“ gilt nur für „Inflow: Ready to Assign“.
+   Uncategorized zählt mit Vorzeichen in die Summe Verfügbar; nur so geht die Kontrollsumme (Punkt 2) in jedem Stand
+   der Probe auf.
+4. `GET /months/{m}` liefert genau zwei `internal`-Kategorien, „Inflow: Ready to Assign“ und „Uncategorized“.
+   Erkannt werden sie am Feld `internal` der Kategorie; das gleichnamige Feld der Gruppe ist in `GET /categories`
+   für alle Gruppen `true`.
+
+Damit gilt die Regel für Unkategorisiertes aus Punkt 1 als belegt, mit der Korrektur aus 3. Folgen für
+budgeting-r6c4t, budgeting-j5v7a, budgeting-q2h9k und budgeting-f9m2x nennt der Bericht im Abschnitt „Was sich in den
+Tasks ändert“.
