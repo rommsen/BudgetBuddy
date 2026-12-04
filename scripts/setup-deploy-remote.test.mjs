@@ -4,9 +4,13 @@
 // (infrastructure-kdrft): Auf docker-host gibt es kein sudo, das Skript rief es trotzdem
 // unbedingt auf (Bare-Repo anlegen und chown, compose.yaml verschieben) und brach ab.
 // Derselbe Fehler kam schon mit 9a55d706 vor (Hook kopierte compose.yaml mit sudo).
+// Seit infrastructure-kjbhs kommt das Skript auch in den Zweigen ohne sudo aus, in denen
+// etwas fehlt (Bare-Repo, Stack-Verzeichnis); scripts/no-sudo.test.mjs hält es für alle
+// Skripte fest.
 //
 // Statt ssh, scp und sudo liegen Stellvertreter vorn im PATH: `ssh` führt den Befehl
-// lokal aus, `scp` kopiert lokal, `sudo` fehlt oder führt aus und schreibt jeden Aufruf mit.
+// lokal aus, `scp` kopiert lokal, `sudo` scheitert immer wie auf docker-host und schreibt
+// jeden Aufruf mit.
 // Bare-Repo, Stack und Repo liegen in einem Temp-Verzeichnis (Übersteuerung per Umgebung),
 // kein Zugriff auf /opt, auf docker-host oder auf das Remote des echten Repos.
 //
@@ -26,9 +30,9 @@ const script = path.join(here, "setup-deploy-remote.sh");
 const NEW_COMPOSE = "name: budgetbuddy\n# neu aus dem Repo\n";
 const OLD_COMPOSE = "name: budgetbuddy\n# alter Stand im Stack\n";
 
-/// `sudo`: "fehlt" (wie auf docker-host) oder "da" (führt aus, chown wird nur mitgeschrieben).
 /// `bareRepo`: "fehlt", "da" oder "gesperrt" (vorhanden, hooks/ nicht beschreibbar).
-function run({ sudo, bareRepo }) {
+/// `stackCompose`: "da" (Stack mit altem compose.yaml) oder "fehlt" (kein Stack-Verzeichnis).
+function run({ bareRepo, stackCompose = "da" }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "setup-deploy-")));
   const bin = path.join(root, "bin");
   const bare = path.join(root, "repos", "budgetbuddy.git");
@@ -36,8 +40,11 @@ function run({ sudo, bareRepo }) {
   const remoteTmp = path.join(root, "remote-tmp");
   const repo = path.join(root, "repo");
   const sudoLog = path.join(root, "sudo.log");
-  for (const d of [bin, stack, remoteTmp, repo]) fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(stack, "compose.yaml"), OLD_COMPOSE);
+  for (const d of [bin, remoteTmp, repo]) fs.mkdirSync(d, { recursive: true });
+  if (stackCompose === "da") {
+    fs.mkdirSync(stack, { recursive: true });
+    fs.writeFileSync(path.join(stack, "compose.yaml"), OLD_COMPOSE);
+  }
   fs.writeFileSync(path.join(repo, "compose.yaml"), NEW_COMPOSE);
   spawnSync("git", ["init", "-q", repo]);
   if (bareRepo !== "fehlt") {
@@ -62,16 +69,10 @@ cp "$1" "\${2#*:}"
   );
   fs.writeFileSync(
     path.join(bin, "sudo"),
-    sudo === "fehlt"
-      ? `#!/usr/bin/env bash
+    `#!/usr/bin/env bash
 echo "$*" >> "${sudoLog}"
 echo "sudo: command not found" >&2
 exit 1
-`
-      : `#!/usr/bin/env bash
-echo "$*" >> "${sudoLog}"
-[ "$1" = chown ] && exit 0
-exec "$@"
 `,
     { mode: 0o755 },
   );
@@ -109,7 +110,7 @@ exec "$@"
 
 test("Ohne sudo, Bare-Repo und compose.yaml gehören dem Nutzer: Setup läuft durch und ruft sudo nie auf", () => {
   // kaputt vor e1dea7ab: GIVEN kein sudo auf dem Host, WHEN das Setup läuft, THEN Exit 0.
-  const r = run({ sudo: "fehlt", bareRepo: "da" });
+  const r = run({ bareRepo: "da" });
   assert.equal(r.status, 0, r.output);
   assert.equal(r.sudoCalls, null, `sudo aufgerufen: ${r.sudoCalls}`);
   assert.match(r.hook, /scripts\/deploy-build\.sh/);
@@ -119,18 +120,29 @@ test("Ohne sudo, Bare-Repo und compose.yaml gehören dem Nutzer: Setup läuft du
   assert.equal(r.deployRemote, `docker-host:${r.bare}`);
 });
 
-test("Fehlt das Bare-Repo, legt das Setup es mit sudo an", () => {
-  // intakt: GIVEN kein Bare-Repo und sudo vorhanden, WHEN das Setup läuft, THEN steht das Repo mit Hook.
-  const r = run({ sudo: "da", bareRepo: "fehlt" });
+test("Fehlt das Bare-Repo, legt das Setup es ohne sudo an", () => {
+  // kaputt vor infrastructure-kjbhs: GIVEN kein Bare-Repo und kein sudo, WHEN das Setup läuft,
+  // THEN steht das Repo mit Hook und sudo wurde nie aufgerufen.
+  const r = run({ bareRepo: "fehlt" });
   assert.equal(r.status, 0, r.output);
+  assert.equal(r.sudoCalls, null, `sudo aufgerufen: ${r.sudoCalls}`);
   assert.ok(r.bareHead, "Bare-Repo fehlt");
-  assert.match(r.sudoCalls, /git init --bare/);
   assert.match(r.hook, /scripts\/deploy-build\.sh/);
+});
+
+test("Fehlt compose.yaml im Stack, legt das Setup Verzeichnis und Datei ohne sudo an", () => {
+  // kaputt vor infrastructure-kjbhs: GIVEN kein Stack-Verzeichnis und kein sudo, WHEN das Setup
+  // läuft, THEN liegt das neue compose.yaml im Stack und sudo wurde nie aufgerufen.
+  const r = run({ bareRepo: "da", stackCompose: "fehlt" });
+  assert.equal(r.status, 0, r.output);
+  assert.equal(r.sudoCalls, null, `sudo aufgerufen: ${r.sudoCalls}`);
+  assert.equal(r.stackCompose, NEW_COMPOSE);
+  assert.equal(r.tmpLeft, false, "Temp-Datei liegt noch");
 });
 
 test("Ist das vorhandene Bare-Repo nicht beschreibbar, bricht das Setup mit Fehler ab", () => {
   // Seit e1dea7ab gibt es kein chown auf ein vorhandenes Repo mehr: ein fremdes Repo scheitert beim Hook.
-  const r = run({ sudo: "fehlt", bareRepo: "gesperrt" });
+  const r = run({ bareRepo: "gesperrt" });
   assert.notEqual(r.status, 0, r.output);
   assert.match(r.output, /post-receive/);
 });

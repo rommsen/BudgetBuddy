@@ -15,10 +15,11 @@ REMOTE_TMP="${REMOTE_TMP:-/tmp}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="${REPO_DIR:-$(dirname "$SCRIPT_DIR")}"
 
-# sudo nur, wenn etwas fehlt: auf docker-host gibt es kein sudo, Bare-Repo und
-# compose.yaml gehören dem Deploy-Nutzer (2026-12-04).
+# Kein sudo: auf docker-host gibt es keins, /opt/repos und /opt/stacks gehören dem
+# Deploy-Nutzer. Zweimal kam es trotzdem herein (9a55d706 im Hook, e1dea7ab hier);
+# scripts/no-sudo.test.mjs hält das für alle Skripte und compose.yaml fest.
 echo "==> Creating bare repo on $REMOTE (if missing)..."
-ssh "$REMOTE" "test -d $BARE_REPO || { sudo mkdir -p $BARE_REPO && sudo git init --bare $BARE_REPO && sudo chown -R \$(whoami):\$(whoami) $BARE_REPO; }"
+ssh "$REMOTE" "test -d $BARE_REPO || git init --bare $BARE_REPO"
 
 echo "==> Creating post-receive hook..."
 ssh "$REMOTE" "cat > $BARE_REPO/hooks/post-receive" << 'HOOK'
@@ -67,7 +68,7 @@ ssh "$REMOTE" "chmod +x $BARE_REPO/hooks/post-receive"
 
 echo "==> Syncing initial compose.yaml to stack dir..."
 scp "$REPO_DIR/compose.yaml" "$REMOTE:$REMOTE_TMP/budgetbuddy-compose.yaml"
-ssh -t "$REMOTE" "if [ -w $STACK_DIR/compose.yaml ]; then cat $REMOTE_TMP/budgetbuddy-compose.yaml > $STACK_DIR/compose.yaml && rm $REMOTE_TMP/budgetbuddy-compose.yaml; else sudo mkdir -p $STACK_DIR && sudo mv $REMOTE_TMP/budgetbuddy-compose.yaml $STACK_DIR/compose.yaml; fi"
+ssh -t "$REMOTE" "mkdir -p $STACK_DIR && cat $REMOTE_TMP/budgetbuddy-compose.yaml > $STACK_DIR/compose.yaml && rm $REMOTE_TMP/budgetbuddy-compose.yaml"
 
 echo "==> Adding git remote 'deploy' locally..."
 cd "$REPO_DIR"
