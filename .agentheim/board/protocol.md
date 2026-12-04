@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-04 21:13 -- Review-Lauf: ledger-t7k2w
+
+**Type:** Review / Review-Lauf
+**Bereich:** 8a3dc500 (ledger-t7k2w)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 10, verworfen 2, Rückfrage 0, Ticket 0
+**Commits:** bd0f2ee9, 8b16b49b
+**Verworfen:** Datum an der gelöschten Handy-Zeile (steht nur kurz für Rückgängig, Task verlangt es nicht); fehlende Kopfspalten der Styleguide-Tabelle (Kopf hat schon fünf Spalten)
+**Verifikation:** VERIFY: PASS (dotnet 6083 grün, node 434 grün)
+
+---
+
 ## 2026-12-04 21:05 -- Modeling / Promoted: budgeting-r6c4t - BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten
 
 **Type:** Modeling / Promote
