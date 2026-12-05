@@ -5,12 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 19:52 -- Task verified and completed: ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
+
+**Type:** Work / Task completion
+**Task:** ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
+**Summary:** Kassenbuch unter 1024 px: Suche, Filter-Knopf und Chips haften oben mit deckendem Hintergrund, Layout-Sweep mit Invariante 15
+**Duration:** 36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 2
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 19:48 -- Task verified and completed: budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
 
 **Type:** Work / Task completion
 **Task:** budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
 **Summary:** Budget-Seite hält den geladenen laufenden Monat beim Betreten, liest still nach und zieht danach mit YNAB nach
-**Duration:** 36m
+**Duration:** 32m
 **Verification:** PASS (iteration 1)
 **Files changed:** 5
 **Tests added:** 9

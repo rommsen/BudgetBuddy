@@ -1949,6 +1949,35 @@ export const STATES = [
       await page.getByTestId("ledger-active-filters").getByRole("button", { name: "Ohne Kategorie entfernen" }).waitFor();
     },
   },
+  // ledger-zqst5: am Handy mit langer Liste und dem Chip „Zu prüfen“ ans Ende gescrollt. Suche, Filter-Knopf und Chip
+  // haften oben mit Hintergrund, Kontowahl und Tabs sind weggescrollt, darunter bleibt die Liste bedienbar, auch mit
+  // offener Tastatur in der Suche (Invariante 15, Styleguide §7.3). Vorher scrollte die Zone mit der Liste weg.
+  {
+    name: "kassenbuch-handy-gescrollt",
+    route: "/ledger",
+    widths: [HANDY_WIDTH],
+    // Das „×“ des Chips ist 24 px breit (ChipBar), Kann-Sammlung ledger (ledger-k4n2s, Punkt 1).
+    exceptions: [{ width: HANDY_WIDTH, inv: 2, selector: '[data-testid="ledger-active-filters"] button "Zu prüfen entfernen"' }],
+    mock: mockLedger,
+    open: async (page) => {
+      await openLedger(page);
+      await openHandyFilterSheet(page);
+      await page.locator('.bottom-sheet.active [data-testid="filter-needs-review"]').click();
+      await page.locator('.bottom-sheet.active [data-testid="filter-needs-review"][aria-checked="true"]').waitFor();
+      await page.locator(".bottom-sheet.active").getByRole("button", { name: /zeigen$/ }).click();
+      await page.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
+      await page.getByTestId("ledger-active-filters").getByRole("button", { name: "Zu prüfen entfernen" }).waitFor();
+    },
+    stays: {
+      items: (page) =>
+        page
+          .getByTestId("ledger-handy-filters")
+          .locator('input[placeholder="Suchen…"], button:has-text("Filter"), [data-testid="ledger-active-filters"]'),
+      focus: (page) => page.getByTestId("ledger-handy-filters").locator('input[placeholder="Suchen…"]'),
+      under: (page) => page.locator("button").filter({ hasText: "Füllbuchung" }),
+      away: (page) => page.locator('[data-testid="ledger-account-field"], [data-testid="ledger-tabs"]').locator("visible=true"),
+    },
+  },
   // ledger-dn4vy: die ausgegraute Zeile („passt nicht mehr zum Filter“) am PC mit leerem Panel und am Handy. Vorher
   // `opacity-50`: alle Texte der Zeile fielen unter 4,5:1 (Invariante 10).
   {

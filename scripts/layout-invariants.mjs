@@ -48,6 +48,15 @@
 //     verliert, nicht mehr und bliebe still grün. Beides gilt nur für Felder, die ein Zustand des Sweeps sichtbar zeigt.
 //     Die Invariante läuft als letzte Messung eines Zustands, weil sie den Fokus setzt und nimmt (ein `OnBlur` könnte
 //     etwas auslösen, das die übrigen Messungen verfälschte).
+//  15 Suche im Bild nach Scrollen (ledger-zqst5, Styleguide §7.3): was ein Zustand über `stays.items` nennt (etwa Suche,
+//     Filter-Knopf und Chips des Kassenbuchs am Handy), steht nach dem Scrollen ans Ende ganz im Bild und ist an seiner
+//     Mitte das oberste Element, keine Zeile und keine feste Leiste liegt darüber. Der haftende Behälter darum hat einen
+//     deckenden Hintergrund (Deckkraft 1, ein Blur hinter halber Deckkraft lässt Text lesbar durch), die Zeilen
+//     darunter scheinen nicht durch.
+//     Direkt unter ihm ist das oberste Element eine Zeile aus `stays.under` (die Liste bleibt bedienbar); was
+//     `stays.away` nennt (Kontowahl, Tabs), liegt nach dem Scrollen nicht mehr im Bild. Dasselbe gilt
+//     bei offener Tastatur mit dem Fokus in `stays.focus`. Scrollt die Seite gar nicht, meldet die Invariante das,
+//     statt still grün zu bleiben. Sie greift nur in Zuständen mit `stays`.
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -909,6 +918,95 @@ export async function measureLayerSticky(page, { where = "" } = {}) {
   }, before);
 }
 
+/// Invariante 15 im Browser: misst die markierten Elemente (`data-sweep-stays`, `data-sweep-under`) im jetzigen
+/// Viewport. `prefix` steht vor jedem Messwert (etwa „bei offener Tastatur: “).
+const measureStaysInPage = (prefix) => {
+  const out = [];
+  const tol = 1;
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const describe = (el) => {
+    const holder = el.closest("[data-testid]");
+    const name = (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.textContent || "").replace(/\s+/g, " ").trim();
+    return `${holder ? `[data-testid="${holder.getAttribute("data-testid")}"] ` : ""}${el.tagName.toLowerCase()}${name ? ` "${name.length > 40 ? name.slice(0, 40) + "…" : name}"` : ""}`;
+  };
+  const report = (el, value) => out.push({ inv: 15, selector: describe(el), value: `${prefix}${value}` });
+  const items = [...document.querySelectorAll("[data-sweep-stays]")];
+  if (window.scrollY < 1) {
+    report(items[0] ?? document.body, "die Seite scrollt nicht, gemessen würde nichts");
+    return out;
+  }
+  let zone = null;
+  for (const el of items) {
+    const r = el.getBoundingClientRect();
+    if (r.top < -tol || r.bottom > vh + tol || r.left < -tol || r.right > vw + tol) {
+      report(el, `nach dem Scrollen ${Math.round(r.top)} bis ${Math.round(r.bottom)}, nicht ganz im Bild (Höhe ${vh})`);
+      continue;
+    }
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    if (hit && hit !== el && !el.contains(hit)) {
+      report(el, `verdeckt von ${describe(hit)}`);
+      continue;
+    }
+    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const position = getComputedStyle(node).position;
+      if (position === "sticky" || position === "fixed") {
+        zone = node;
+        break;
+      }
+    }
+  }
+  for (const el of document.querySelectorAll("[data-sweep-away]")) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > tol && r.top < vh - tol && el.checkVisibility()) report(el, `haftet, soll wegscrollen (${Math.round(r.top)} bis ${Math.round(r.bottom)})`);
+  }
+  if (!zone) {
+    if (out.length === 0) report(items[0], "kein haftender Behälter um die Elemente");
+    return out;
+  }
+  const s = getComputedStyle(zone);
+  const alpha = (() => {
+    const m = s.backgroundColor.match(/rgba?\(([^)]+)\)/) ?? s.backgroundColor.match(/color\(srgb ([^)]+)\)/);
+    if (!m) return 1;
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    return parts.length >= 4 ? Number(parts[3]) : 1;
+  })();
+  if (alpha < 1) report(zone, `Hintergrund nicht deckend (${s.backgroundColor}), die Zeilen scheinen durch`);
+  const z = zone.getBoundingClientRect();
+  const y = z.bottom + 8;
+  if (y >= vh) {
+    report(zone, `füllt das Bild bis ${Math.round(z.bottom)} (Höhe ${vh}), für die Liste bleibt nichts`);
+    return out;
+  }
+  const below = document.elementFromPoint(vw / 2, y);
+  if (!below || !below.closest("[data-sweep-under]")) report(zone, `8 px darunter (y ${Math.round(y)}) liegt ${below ? describe(below) : "nichts"}, keine Zeile der Liste`);
+  return out;
+};
+
+/// Invariante 15: Seite ans Ende scrollen und messen, mit `stays.focus` dazu bei offener Tastatur (halber Viewport,
+/// wie Invariante 7). Danach steht der Viewport wieder wie vorher.
+export async function measureStays(page, state, { width, height, mobile, where }) {
+  if ((await mark(state.stays.items(page), "data-sweep-stays")) === 0) throw new Error("stays.items nicht gefunden");
+  if ((await mark(state.stays.under(page), "data-sweep-under")) === 0) throw new Error("stays.under nicht gefunden");
+  if (state.stays.away && (await mark(state.stays.away(page), "data-sweep-away")) === 0) throw new Error("stays.away nicht gefunden");
+  await scrollToEndAndRest(page, { where });
+  const found = await page.evaluate(measureStaysInPage, "");
+  if (mobile && state.stays.focus) {
+    const field = state.stays.focus(page);
+    await field.focus();
+    await page.setViewportSize({ width, height: keyboardHeight(height) });
+    await settle(page, { where: `${where}, offene Tastatur` });
+    // Wie das Handy beim Öffnen der Tastatur: das fokussierte Feld rückt ins Bild, falls nötig.
+    await field.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+    await settle(page, { where: `${where}, offene Tastatur` });
+    found.push(...(await page.evaluate(measureStaysInPage, "bei offener Tastatur: ")));
+    await field.evaluate((el) => el.blur());
+    await page.setViewportSize({ width, height });
+    await settle(page, { where });
+  }
+  return found;
+}
+
 /// Invariante 9: die Lage der sichtbaren Bedienelemente und Überschriften vor einer verzögerten Antwort.
 export async function snapshotPositions(page) {
   await page.evaluate(() => {
@@ -959,7 +1057,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   page.setDefaultTimeout(20000);
   const found = [];
   const unmocked = new Set();
-  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]).includes(n);
+  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
     await page.route("**/api/**", (route) => {
@@ -1034,6 +1132,12 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
       if (want(5)) found.push(...(await measureBottomCover(page, { where })));
       // Invariante 12 auch am Ende gescrollt: dort kann nichts mehr unter der Leiste hervorkommen.
       if (want(12)) for (const v of await measure(page, { width, checks: [12] })) found.push({ ...v, value: `am Ende gescrollt: ${v.value}` });
+    }
+
+    // Invariante 15 nur mit `stays` und ohne offene Ebene; vor Invariante 14, die den Fokus setzt und nimmt.
+    if (want(15) && state.stays) {
+      if (await hasOpenLayer(page)) throw new Error("stays mit offener Ebene: die Seite dahinter scrollt nicht");
+      found.push(...(await measureStays(page, state, { width, height, mobile, where })));
     }
 
     // Invariante 14 zuletzt, hinter Tastatur, Sticky und Invariante 12: sie setzt und nimmt den Fokus, und ein künftiger

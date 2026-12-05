@@ -1374,7 +1374,10 @@ nav a:focus-visible {
    umbrechen (`md:flex-wrap`), eine feste Höhe passte dann nicht mehr zur
    echten und der Tabellenkopf überlappte die Leiste oder ließ eine Lücke
    darunter frei. */
+/* `.ledger-handy-filters` (ledger-zqst5): unter 1024 px Suche, Filter-Knopf und Chips des Kassenbuchs
+   (`handyControls` in `Components.Ledger.View`), Kontowahl und Tabs scrollen weg. Ab 1024 px gibt es die Zone nicht. */
 .ledger-filter-bar,
+.ledger-handy-filters,
 .budget-month-bar,
 .budget-filter-chips {
   position: sticky;
@@ -1386,9 +1389,17 @@ nav a:focus-visible {
 }
 @media (min-width: 768px) {
   .ledger-filter-bar,
+  .ledger-handy-filters,
   .budget-month-bar {
     top: var(--nav-height);
   }
+}
+/* Deckend statt 85 % mit Blur: unter Suche und Chips liegen Zeilen mit Text, der sonst lesbar durchscheint
+   (ledger-zqst5, Kriterium „kein Durchscheinen der Zeilen“). */
+.ledger-handy-filters {
+  background: var(--bg-app);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Die festen Zeilen der Budget-Seite stapeln sich unter der Navbar. Am PC ist es der Kopf, dann der
