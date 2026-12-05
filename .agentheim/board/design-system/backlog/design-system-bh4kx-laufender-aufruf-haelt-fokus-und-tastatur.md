@@ -26,6 +26,7 @@ Die Befunde in Befundform, wörtlich aus den Berichten `.agentheim/knowledge/rev
 - src/Client/DesignSystem/Detail.fs:297 | standards/frontend/styleguide.md §5 Button (`IsBusy`) | mittel | Die Aktion der Hinweisleiste („Erneut senden“) zeigt den eigenen Lauf über `IsLoading`, der Fokus fällt auf `body`. `IsBusy = action.Busy`.
 - src/Client/DesignSystem/Detail.fs:608 | standards/frontend/styleguide.md §5 Input (`ReadOnly`), §5 Button `IsBusy` und `KeepsFocus` | mittel | Im Memo-Editor ist das Feld beim Speichern `Disabled`, „Speichern“ (Zeile 636) läuft über `IsLoading`; die Tastatur schließt trotz `KeepsFocus`. Feld `ReadOnly`, Knopf `IsBusy`.
 - src/Client/Components/Ledger/View.fs:524 | standards/frontend/styleguide.md §5 Button (`IsBusy`) | mittel | „Erneut senden“ im Hinweis „Prüfvermerk nicht in YNAB“ nutzt `IsLoading = sending`. `IsBusy = sending`.
+- src/Client/Components/Budget/MovesView.fs:174 | standards/frontend/styleguide.md §5 Button (`IsBusy`, `KeepsFocus`) | mittel | „Fehlbetrag zuweisen“ hat `KeepsFocus`, setzt aber mit `IsLoading` `disabled`; der Fokus fällt auf `body`, am Handy schließt die Tastatur. Gleich bei MovesView.fs:335 (Verschieben), MovesView.fs:387 (Erneut senden) und TargetsView.fs:312. Überall `IsBusy` wie in PauseView.fs:37 und BalanceView.fs:231.
 
 ## Acceptance criteria
 
