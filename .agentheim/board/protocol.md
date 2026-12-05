@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:58 -- Modeling / Promoted: design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-05 07:58 -- Modeling / Promoted: budgeting-baw01 - Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-05 07:58 -- Modeling / Promoted: ledger-k7e3s - Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 07:58 -- Modeling / Refined: ledger-k7e3s, budgeting-baw01, design-system-r7kfe - drei Antworten aus der Prüfliste
 
 **Type:** Modeling / Refine

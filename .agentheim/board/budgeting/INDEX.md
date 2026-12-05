@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
-- **Todo:** 0
+- **Backlog:** 8
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 83
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-baw01** — Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“ (bug) — `todo/budgeting-baw01-monatserster-ausgleichen-bei-minus.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -47,7 +48,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **budgeting-baw01** — Leiste Monatserster bietet bei Minus „Ausgleichen“ statt ✓ (bug) — `backlog/budgeting-baw01-monatserster-ausgleichen-bei-minus.md`
 - **budgeting-q2h9k** — "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen" (feature) — `backlog/budgeting-q2h9k-laufender-vergleich-und-hinweise.md`
 - **budgeting-j5v7a** — "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest, mit Bezugssummen für die Zeit nach YNAB" (feature) — `backlog/budgeting-j5v7a-anker-aus-ynabs-vormonat.md`
 - **budgeting-f9m2x** — Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über die Budget-Konten (feature) — `backlog/budgeting-f9m2x-ketten-ruecktest-und-kontrollsumme.md`
