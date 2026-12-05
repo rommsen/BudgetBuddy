@@ -104,7 +104,7 @@ services:
     security_opt: [no-new-privileges:true]
 
   tailscale-budgetbuddy:
-    image: tailscale/tailscale:v1.106.4
+    image: tailscale/tailscale:v1.106.4@sha256:f35eb2bb8142b452a8f3bd04b163406200c3a28cb11437b539efdec9bad23a9c
     container_name: tailscale_budgetbuddy
     network_mode: "service:budgetbuddy-app"
     depends_on:
