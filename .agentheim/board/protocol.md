@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:20 -- Batch started: [budgeting-t6w3b]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-t6w3b - "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
+**Parallel:** scoped — builder named budgeting-t6w3b; keine weiteren bereiten Tasks
+
+---
+
 ## 2026-12-05 14:13 -- Modeling / Refined: budgeting-f9m2x, budgeting-j5v7a - Befund des Ein-Schritt-Rücktests zu Zu verteilen
 
 **Type:** Modeling / Refine
