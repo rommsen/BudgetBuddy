@@ -993,6 +993,12 @@ nav a:focus-visible {
 .select-field.select-invalid:focus {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-error) 30%, transparent);
 }
+/* Tastaturfokus am ungültigen Feld: Ring 3 px wie der Akzentring gültiger Felder (`.input-field:focus-visible`),
+   sonst wäre der Fokus am Fehlerfeld schwächer zu sehen als am normalen (Roman, 2026-12-05). */
+.input-field.input-invalid-edge:focus-visible,
+.select-field.select-invalid:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-error) 30%, transparent);
+}
 .select-field:disabled {
   opacity: 0.5;
   cursor: not-allowed;
