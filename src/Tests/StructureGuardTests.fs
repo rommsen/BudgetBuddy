@@ -656,6 +656,13 @@ let isSessionBoundToLivePorts (session: string) : bool =
 let private apiWirings =
     [ @"\bgetSettings\s*=\s*fun\s*\(\)\s*->\s*readSettingsForClient\s+Persistence\.Settings\.getSetting\b"
       @"\bsaveComdirectCredentials\s*=\s*saveComdirectCredentialsWith\s+Persistence\.Settings\.getSetting\s+Persistence\.Settings\.setSetting\s+ComdirectAuthSession\.disconnect\b"
+      // Speicherfehler der Einstellungen (ledger-nt03p): die `*With`-Wege sind mit werfendem Port getestet
+      // (`SettingsSaveFailureTests`), hier bleibt der Anschluss an die echten Einstellungen und YNAB.
+      @"\bsaveLenaFlagColor\s*=\s*saveLenaFlagColorWith\s+Ledger\.CommandHandlers\.saveLenaFlagColor\s*(?:\n\s*\n|\z)"
+      @"\bsaveYnabToken\s*=\s*saveYnabTokenWith\s+YnabClient\.getBudgets\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
+      @"\bsetDefaultBudget\s*=\s*setDefaultBudgetWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
+      @"\bsetDefaultAccount\s*=\s*setDefaultAccountWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
+      @"\bsetQuickAddAccount\s*=\s*setQuickAddAccountWith\s+Persistence\.Settings\.setSetting\s*\n\s*\}"
       @"\btestComdirectConnection\s*=\s*fun\s*\(\)\s*->\s*testComdirectConnectionWith\s+Persistence\.Settings\.getSetting\s+ComdirectAuthSession\.livePorts\b"
       @"\bBank\s*=\s*BankPort\.comdirectBankPort\s+ComdirectAuthSession\.livePorts\b"
       @"\bstartSync\s*=\s*fun\s*\(\)\s*->\s*BankImport\.startSyncWith\s+liveImportPorts\b"
@@ -892,6 +899,11 @@ let hostedServiceGuardTests =
                   "let private liveBerlinDay () : DateTime =\n    Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow\n\n"
                   "YnabClient.getAccountTransactions token (YnabBudgetId budgetId) (YnabAccountId accountIdGuid) (liveBerlinDay ()) days\n"
                   "Today = liveBerlinDay\n"
+                  "saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor\n"
+                  "saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting\n"
+                  "setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting\n"
+                  "setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting\n"
+                  "    setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting\n}\n"
                   "LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting\n"
                   "let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting\n"
                   "Complete = SyncSessionManager.completeSession\n"
@@ -936,6 +948,12 @@ let hostedServiceGuardTests =
             Expect.isEmpty (findMissingApiWirings real) "richtig"
             for original, replacement, label in
                 [ "readSettingsForClient Persistence.Settings.getSetting", "readSettingsForClient (fun _ -> async.Return None)", "Einstellungen aus leerem Speicher"
+                  "saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor", "saveLenaFlagColorWith (fun _ -> async.Return (Ok ()))", "Lena-Farbe speichert nichts"
+                  "saveYnabTokenWith YnabClient.getBudgets", "saveYnabTokenWith (fun _ -> async.Return (Ok []))", "Token ohne Test gegen YNAB"
+                  "getBudgets Persistence.Settings.setSetting", "getBudgets (fun _ _ _ -> async.Return ())", "Token wird nicht gespeichert"
+                  "setDefaultBudgetWith Persistence.Settings.setSetting", "setDefaultBudgetWith (fun _ _ _ -> async.Return ())", "Standard-Budget wird nicht gespeichert"
+                  "setDefaultAccountWith Persistence.Settings.setSetting", "setDefaultAccountWith (fun _ _ _ -> async.Return ())", "Import-Konto wird nicht gespeichert"
+                  "setQuickAddAccountWith Persistence.Settings.setSetting", "setQuickAddAccountWith (fun _ _ _ -> async.Return ())", "Quick-Add-Konto wird nicht gespeichert"
                   "saveSyncSettingsWith Persistence.Settings.setSetting", "saveSyncSettingsWith (fun _ _ _ -> async.Return ())", "Sync-Einstellungen schreiben nichts"
                   "Import = liveImportPorts", "Import = fakeImportPorts", "automatischer Abruf mit anderen Ports"
                   "let! settings = loadAppSettings ()", "let! settings = async.Return fakeSettings", "Zeitplan ohne Einstellungen"

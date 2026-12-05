@@ -218,6 +218,7 @@
     <Compile Include="RulesListTests.fs" />
     <Compile Include="RuleCommandHandlerTests.fs" />
     <Compile Include="SettingsSecretsTests.fs" />
+    <Compile Include="SettingsSaveFailureTests.fs" />
     <Compile Include="FintsSidecarContractTests.fs" />
     <Compile Include="IngSettingsTests.fs" />
     <Compile Include="IngImportTests.fs" />

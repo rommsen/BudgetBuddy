@@ -1790,7 +1790,7 @@ let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =
 
         match token, budget with
         | None, _ -> return Error "Kein YNAB-Token hinterlegt"
-        | _, None -> return Error "Kein Standard-Budget gewaehlt"
+        | _, None -> return Error "Kein Standard-Budget gewählt"
         | Some token, Some budget ->
             let budgetId = YnabBudgetId budget
             let fetchers = {

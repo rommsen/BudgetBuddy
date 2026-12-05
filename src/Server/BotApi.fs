@@ -322,60 +322,72 @@ let private fieldErrorsResponse (errors: BotFieldError list) : HttpHandler =
         |> List.map (fun e -> Encode.object [ "field", Encode.string e.BotField; "message", Encode.string e.BotProblem ])
     respond 400 (errorBody "invalid_request" "Die Anfrage ist ungültig" [ "fields", Encode.list fields ])
 
+/// Antwort auf eine Ausnahme in der Vorschau. Die Vorschau wird erst nach allen Prüfungen gespeichert, eine Ausnahme
+/// davor lässt nichts liegen, und gebucht wird erst beim Commit (ledger-nt03p).
+let previewFailedText = "Die Vorschau ist fehlgeschlagen, es wurde nichts gebucht. Eine neue Vorschau ist sicher."
+
+/// Antwort auf eine Ausnahme beim Laden der Kategorien (ledger-nt03p).
+let categoriesFailedText = "Die Kategorien ließen sich nicht laden. Ein erneuter Aufruf ist sicher."
+
 let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler =
     fun _ ctx ->
         task {
-            let now = deps.Now()
-            let! body = readBody ctx
-            match body |> Option.map (parseBotPreviewRequest (checkBotBookingDate (berlinDayOf deps.BerlinZone now))) with
-            | None -> return! fieldErrorsResponse [ botBodyTooLarge ] earlyReturn ctx
-            | Some (Error errors) -> return! fieldErrorsResponse errors earlyReturn ctx
-            | Some (Ok input) ->
-                match checkBotAmount maxAmountEur input.AmountEur with
-                | Error reason ->
-                    return! respond 422 (errorBody "amount_not_allowed" reason []) earlyReturn ctx
-                | Ok () ->
-                    let! usedSum, usedCount = loadDailyUsage deps.BerlinZone now |> Async.StartAsTask
-                    match checkBotDailyLimit usedSum usedCount input.AmountEur with
-                    | Error reason -> return! respond 422 (errorBody "daily_limit_reached" reason []) earlyReturn ctx
+            // Ohne diesen Fang kam in der Produktion ein leeres 500 statt JSON (ADR 0097).
+            try
+                let now = deps.Now()
+                let! body = readBody ctx
+                match body |> Option.map (parseBotPreviewRequest (checkBotBookingDate (berlinDayOf deps.BerlinZone now))) with
+                | None -> return! fieldErrorsResponse [ botBodyTooLarge ] earlyReturn ctx
+                | Some (Error errors) -> return! fieldErrorsResponse errors earlyReturn ctx
+                | Some (Ok input) ->
+                    match checkBotAmount maxAmountEur input.AmountEur with
+                    | Error reason ->
+                        return! respond 422 (errorBody "amount_not_allowed" reason []) earlyReturn ctx
                     | Ok () ->
-                        let! target = deps.ResolveTarget() |> Async.StartAsTask
-                        match target with
-                        | Error reason ->
-                            return! respond 422 (errorBody "no_quick_add_account" reason []) earlyReturn ctx
-                        | Ok target ->
-                            let! categories = cachedCategories deps |> Async.StartAsTask
-                            match categories with
+                        let! usedSum, usedCount = loadDailyUsage deps.BerlinZone now |> Async.StartAsTask
+                        match checkBotDailyLimit usedSum usedCount input.AmountEur with
+                        | Error reason -> return! respond 422 (errorBody "daily_limit_reached" reason []) earlyReturn ctx
+                        | Ok () ->
+                            let! target = deps.ResolveTarget() |> Async.StartAsTask
+                            match target with
                             | Error reason ->
-                                return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-                            | Ok categories ->
-                                let unresolved code message (candidates: YnabCategory list) =
-                                    respond
-                                        422
-                                        (errorBody code message [ "candidates", Encode.list (candidates |> List.map categoryJson) ])
-                                match resolveBotCategory categories input.Category with
-                                | BotCategoryUnknown candidates ->
-                                    return!
-                                        unresolved "category_not_found" $"Keine Kategorie passt zu '{input.Category}'" candidates earlyReturn ctx
-                                | BotCategoryAmbiguous candidates ->
-                                    return!
-                                        unresolved "category_ambiguous" $"Mehrere Kategorien passen zu '{input.Category}'" candidates earlyReturn ctx
-                                | BotCategoryResolved category ->
-                                    deps.Store.Purge now
-                                    let preview = {
-                                        Id = Guid.NewGuid()
-                                        CreatedAt = now
-                                        ExpiresAt = now + previewTtl
-                                        Target = target
-                                        AmountEur = input.AmountEur
-                                        Direction = input.Direction
-                                        Payee = input.Payee
-                                        Category = category
-                                        Date = input.Date
-                                        Memo = input.Memo
-                                    }
-                                    deps.Store.Add preview
-                                    return! respond 200 (previewJson preview) earlyReturn ctx
+                                return! respond 422 (errorBody "no_quick_add_account" reason []) earlyReturn ctx
+                            | Ok target ->
+                                let! categories = cachedCategories deps |> Async.StartAsTask
+                                match categories with
+                                | Error reason ->
+                                    return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
+                                | Ok categories ->
+                                    let unresolved code message (candidates: YnabCategory list) =
+                                        respond
+                                            422
+                                            (errorBody code message [ "candidates", Encode.list (candidates |> List.map categoryJson) ])
+                                    match resolveBotCategory categories input.Category with
+                                    | BotCategoryUnknown candidates ->
+                                        return!
+                                            unresolved "category_not_found" $"Keine Kategorie passt zu '{input.Category}'" candidates earlyReturn ctx
+                                    | BotCategoryAmbiguous candidates ->
+                                        return!
+                                            unresolved "category_ambiguous" $"Mehrere Kategorien passen zu '{input.Category}'" candidates earlyReturn ctx
+                                    | BotCategoryResolved category ->
+                                        deps.Store.Purge now
+                                        let preview = {
+                                            Id = Guid.NewGuid()
+                                            CreatedAt = now
+                                            ExpiresAt = now + previewTtl
+                                            Target = target
+                                            AmountEur = input.AmountEur
+                                            Direction = input.Direction
+                                            Payee = input.Payee
+                                            Category = category
+                                            Date = input.Date
+                                            Memo = input.Memo
+                                        }
+                                        deps.Store.Add preview
+                                        return! respond 200 (previewJson preview) earlyReturn ctx
+            with ex ->
+                eprintfn "[Bot] Vorschau fehlgeschlagen: %O" ex
+                return! respond 500 (errorBody "preview_failed" previewFailedText []) earlyReturn ctx
         }
 
 /// Was das Kassenbuch zu einer schon geschriebenen Buchung sagt (ledger-z71ka): verknüpft,
@@ -492,12 +504,16 @@ let private commitHandler (deps: BotDeps) (idText: string) : HttpHandler =
 let private categoriesHandler (deps: BotDeps) : HttpHandler =
     fun _ ctx ->
         task {
-            let! categories = cachedCategories deps |> Async.StartAsTask
-            match categories with
-            | Error reason -> return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-            | Ok categories ->
-                let items = selectableBotCategories categories |> List.map categoryJson
-                return! respond 200 (Encode.object [ "categories", Encode.list items ]) earlyReturn ctx
+            try
+                let! categories = cachedCategories deps |> Async.StartAsTask
+                match categories with
+                | Error reason -> return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
+                | Ok categories ->
+                    let items = selectableBotCategories categories |> List.map categoryJson
+                    return! respond 200 (Encode.object [ "categories", Encode.list items ]) earlyReturn ctx
+            with ex ->
+                eprintfn "[Bot] Kategorien fehlgeschlagen: %O" ex
+                return! respond 500 (errorBody "categories_failed" categoriesFailedText []) earlyReturn ctx
         }
 
 /// Wie der Proxy (Caddy `^/bot(/|$)`, ohne Groß-/Kleinschreibung): `/bot`, `/bot/…` und
