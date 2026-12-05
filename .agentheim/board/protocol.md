@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 10:59 -- Task verified and completed: budgeting-baw01 - Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
+
+**Type:** Work / Task completion
+**Task:** budgeting-baw01 - Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
+**Summary:** Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet „Minus ausgleichen“
+**Duration:** 21m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 4
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 10:37 -- Batch started: [infrastructure-r3k7w, ledger-k7e3s, budgeting-baw01]
 
 **Type:** Work / Batch start

@@ -19,11 +19,13 @@ type MonthStartField =
     | OverdrawnField
     | DistributeField
 
-/// Der Zustand eines Felds wie in der Skizze: aktiv (Filter oder Vorschau gerade offen), erledigt oder offen.
+/// Der Zustand eines Felds wie in der Skizze: aktiv (Filter oder Vorschau gerade offen), erledigt oder offen. Dazu Alarm:
+/// verteilen bei Zu verteilen unter 0, rot mit „ausgleichen“ (budgeting-baw01). Aktiv wird ein Feld im Alarm nie.
 type FieldState =
     | FieldOpen
     | FieldDone
     | FieldActive
+    | FieldAlert
 
 /// Ein Feld, wie es gezeigt wird.
 type MonthStartFieldView = {
@@ -36,7 +38,8 @@ type MonthStartFieldView = {
     /// Der Tooltip des Felds: bei nicht lesbarer Prüfung die Meldung, im kommenden Monat der Hinweis auf den laufenden,
     /// sonst keiner.
     Title: string option
-    /// Der Name für Screenreader, wenn der sichtbare Text nicht reicht (Targets prüfen im kommenden Monat), sonst keiner.
+    /// Der Name für Screenreader, wenn der sichtbare Text nicht reicht (Targets prüfen im kommenden Monat, verteilen bei
+    /// Minus), sonst keiner.
     AriaLabel: string option
 }
 
@@ -88,7 +91,8 @@ let fieldAmountText (m: Money) : string =
     Client.DesignSystem.Money.formatAmountText false false m.Amount m.Currency
 
 /// Die vier Felder im Monat der Art `kind`. `active` sind die Felder, deren Filter oder Vorschau gerade offen ist; aktiv
-/// geht vor erledigt. Erledigt zeigt "✓". Verteilen ist nur Anzeige, erledigt ab Zu verteilen 0 oder darunter.
+/// geht vor erledigt. Erledigt zeigt "✓". Verteilen ist offen bei Zu verteilen über 0, erledigt bei 0 und bei Minus im
+/// Alarm: der Betrag mit „ausgleichen“ (budgeting-baw01), der Screenreader-Name wie der Kopf-Knopf.
 let monthStartFields (kind: MonthKind) (figures: MonthStartFigures) (active: Set<MonthStartField>) : MonthStartFieldView list =
     let field kind label (value: string) isDone =
         let state =
@@ -123,9 +127,17 @@ let monthStartFields (kind: MonthKind) (figures: MonthStartFigures) (active: Set
     [ { field CheckField "Targets prüfen" checkValue checkDone with Title = checkTitle; AriaLabel = checkAria }
       field ApplyField "Targets anwenden" (fieldAmountText figures.ApplyTotal) (figures.ApplyTotal.Amount <= 0m)
       field OverdrawnField "Überzogene decken" (string figures.Overdrawn) (figures.Overdrawn = 0)
-      field DistributeField "verteilen" (fieldAmountText figures.ToBeBudgeted) (figures.ToBeBudgeted.Amount <= 0m) ]
+      if figures.ToBeBudgeted.Amount < 0m then
+          { Field = DistributeField
+            Value = fieldAmountText figures.ToBeBudgeted
+            Label = "ausgleichen"
+            State = FieldAlert
+            Title = None
+            AriaLabel = Some (Components.Budget.Balance.toBeBudgetedButtonLabel figures.ToBeBudgeted) }
+      else
+          field DistributeField "verteilen" (fieldAmountText figures.ToBeBudgeted) (figures.ToBeBudgeted.Amount = 0m) ]
 
-/// Ist eines der Felder 1 bis 3 offen? Verteilen zählt nicht. Targets prüfen zählt nur mit bekannter Zahl über 0:
+/// Ist eines der Felder 1 bis 3 offen? Verteilen zählt nicht, auch nicht bei Minus (budgeting-baw01, Roman: „Regel bleibt“). Targets prüfen zählt nur mit bekannter Zahl über 0:
 /// solange sie lädt oder nicht lesbar ist, hält sie die Leiste nicht auf (sonst stünde sie mitten im Monat nur, weil
 /// das Laden scheiterte).
 let anyFieldOpen (figures: MonthStartFigures) : bool =
@@ -198,13 +210,15 @@ let hideMonthStart (model: Model) : Model * string option =
     | _ -> model, None
 
 /// Was ein Feld tut: Targets prüfen öffnet die Seite, Targets anwenden die Vorschau, Überzogene decken setzt den Filter
-/// (am PC, `panel`, mit erster Zeile und Tab Geld), verteilen ist nur Anzeige und setzt den Filter Alle.
-let fieldMsg (panel: bool) (field: MonthStartField) : Msg =
-    match field with
-    | CheckField -> OpenTargetCheck
-    | ApplyField -> OpenTargets
-    | OverdrawnField -> CoverOverdrawn panel
-    | DistributeField -> SelectFilter AllCategories
+/// (am PC, `panel`, mit erster Zeile und Tab Geld). Verteilen im Alarm öffnet das Sheet „Minus ausgleichen“ wie der
+/// Kopf-Knopf (während eines Monatswechsels ohne Wirkung, `openBalance`), sonst setzt es den Filter Alle.
+let fieldMsg (panel: bool) (f: MonthStartFieldView) : Msg =
+    match f.Field, f.State with
+    | CheckField, _ -> OpenTargetCheck
+    | ApplyField, _ -> OpenTargets
+    | OverdrawnField, _ -> CoverOverdrawn panel
+    | DistributeField, FieldAlert -> OpenBalance
+    | DistributeField, _ -> SelectFilter AllCategories
 
 /// Die Seite wird verlassen: der Kopfknopf gilt nicht mehr.
 let leaveMonthStart (model: Model) : Model =
