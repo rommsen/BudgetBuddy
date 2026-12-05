@@ -58,9 +58,11 @@ async function brokenFinds(listName, width, inv, initScript) {
 }
 
 /// Fängt die Tasten ab, bevor sie das Dokument erreichen (außer in Feldern): so, als hinge kein Handler am Dokument.
-const noDocumentKeys = `window.addEventListener("keydown", (e) => {
-  if (!(e.target instanceof Element) || !e.target.closest("input, textarea, [role=listbox]")) e.stopImmediatePropagation();
+/// `onlyEscape`: nur Esc, die übrigen Tasten kommen an.
+const stopBeforeDocument = ({ onlyEscape = false } = {}) => `window.addEventListener("keydown", (e) => {
+  if (${onlyEscape ? 'e.key === "Escape" && ' : ""}!(e.target instanceof Element && e.target.closest("input, textarea, [role=listbox]"))) e.stopImmediatePropagation();
 }, true);`;
+const noDocumentKeys = stopBeforeDocument();
 
 test("[tastatur] Gegenbeweis T1 und T6: ohne Tasten am Dokument meldet der Sweep jede Liste", async () => {
   const { violations, errors } = await keySweep(browser, baseUrl, LISTS, { initScript: noDocumentKeys, checks: ["T1", "T6"] });
@@ -116,14 +118,15 @@ test("[tastatur] Gegenbeweis T8: eine Taste, die unter 1024 px die Zeile wählt,
   assert.deepEqual((await runWithoutPanel(browser, baseUrl, listNamed("regeln"))).map(formatKeyViolation), [], "ohne das Skript keine Meldung");
 });
 
-// Dialog-Stufen (T9, design-system-m4e7q): ein Esc, eine Stufe, auch mit Picker im Dialog.
+// Dialog-Stufen (T9, design-system-m4e7q): ein Esc, eine Stufe, auch mit Picker im Dialog; nach dem schließenden Esc
+// steht der Fokus auf dem Auslöser.
 async function dialogStepFindings(initScript = null) {
   const found = [];
   for (const dialog of DIALOG_STEPS) found.push(...(await runDialogSteps(browser, baseUrl, dialog, { initScript })));
   return found;
 }
 
-test("[tastatur] Dialog-Stufen: Esc schließt im Dialog erst den Picker oder das Feld, das nächste Esc den Dialog", async () => {
+test("[tastatur] Dialog-Stufen: Esc schließt im Dialog erst den Picker oder das Feld, das nächste Esc den Dialog und führt zum Auslöser zurück", async () => {
   assert.deepEqual((await dialogStepFindings()).map(formatKeyViolation), []);
 });
 
@@ -145,10 +148,7 @@ test("[tastatur] Gegenbeweis T9: ein Esc, das niemand als genommen markiert, mel
 
 test("[tastatur] Gegenbeweis T9: ein Esc, das das Dokument nicht erreicht, meldet den stehenden Dialog", async () => {
   // Esc außerhalb der Felder kommt nicht am Dokument an: weder `CaptureDialogEscape` noch `Modal` schließen.
-  const noDocumentEscape = `window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("input, textarea, [role=listbox]"))) e.stopImmediatePropagation();
-  }, true);`;
-  const found = await dialogStepFindings(noDocumentEscape);
+  const found = await dialogStepFindings(stopBeforeDocument({ onlyEscape: true }));
   assert.ok(
     found.some((v) => v.inv === "T9" && v.value === "nach der Stufe Betragsfeld schloss das nächste Esc den Dialog nicht"),
     found.map(formatKeyViolation).join("\n")

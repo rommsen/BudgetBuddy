@@ -27,7 +27,8 @@ let focusOf (searchSelector: string option) (target: obj) : ListKeys.Focus =
         else ListKeys.Elsewhere
 
 /// Hängt `onKey` an das Dokument, solange die Komponente steht. `onKey` bekommt immer den neuesten Wert, ohne dass
-/// der Handler neu gebunden wird.
+/// der Handler neu gebunden wird. Nutzer: die Listen-Tastenregel der Seiten (Budget, Kategorien, Targets prüfen) und
+/// `Modal`, das bei offenem Dialog nur Esc auswertet und nur, wenn niemand die Taste schon genommen hat.
 [<ReactComponent>]
 let OnDocument (onKey: Browser.Types.KeyboardEvent -> unit) =
     let latest = React.useRef onKey

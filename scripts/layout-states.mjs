@@ -3970,7 +3970,7 @@ export const STATES = [
       open: async (page, { width }) => {
         const sheet = width < 1024;
         await openFetch("fetch-running")(page);
-        await fetchLayer(page).getByRole("button", { name: sheet ? "Schließen" : "Close modal" }).first().click();
+        await fetchLayer(page).getByRole("button", { name: "Schließen" }).first().click();
         if (sheet) await page.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
         else await page.locator('[data-layer="dialog"]').waitFor({ state: "detached" });
         releases.get(page)();
@@ -4034,7 +4034,7 @@ export const STATES = [
       open: async (page, { width }) => {
         const sheet = width < 1024;
         await openFetch("fetch-running")(page);
-        await fetchLayer(page).getByRole("button", { name: sheet ? "Schließen" : "Close modal" }).first().click();
+        await fetchLayer(page).getByRole("button", { name: "Schließen" }).first().click();
         if (sheet) await page.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
         else await page.locator('[data-layer="dialog"]').waitFor({ state: "detached" });
         releases.get(page)();

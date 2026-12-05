@@ -159,7 +159,7 @@ test("[flow:targets-anwenden] Handy: über die Leiste die Vorschau öffnen, eine
     assert.equal(await page.locator('[data-testid="targets-differs"]').count(), 0, "kein Unterschied zur gesendeten Vorschau");
 
     const reread = page.waitForResponse("**/api/BudgetApi/getBudgetMonth");
-    await page.getByRole("button", { name: "Schließen" }).click();
+    await page.getByRole("button", { name: "Schließen" }).last().click(); // der Knopf im Fuß; das X im Kopf heißt ebenso
     await page.locator('[data-testid="targets-count"]').waitFor({ state: "detached" });
     await reread;
     assert.equal(calls.month, 2, "nach der Anwendung wird der Monat neu gelesen");
