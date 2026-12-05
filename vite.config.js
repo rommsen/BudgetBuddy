@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import fable from 'vite-plugin-fable';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import simpleJsonListFix from './scripts/simplejson-list-fix.mjs';
 
 // infra-jh7g9: der Backend-Port ist über ASPNETCORE_URLS konfigurierbar
 // (src/Server/Program.fs), also muss das Proxy-Ziel derselben Variable
@@ -13,12 +14,10 @@ const backendPort = process.env.BACKEND_PORT || '5081';
 
 export default defineConfig({
   plugins: [
-    fable({
-      fsproj: './src/Client/Client.fsproj',
-      babel: {
-        plugins: []
-      }
-    }),
+    fable({ fsproj: './src/Client/Client.fsproj' }),
+    // Fable.SimpleJson 3.24.0 hält F#-Listen und Optionen im Fable-5-Kompilat für Unions, Remoting bricht
+    // sonst ab (infrastructure-v8f6m, scripts/simplejson-list-fix.mjs).
+    simpleJsonListFix(),
     tailwindcss(),
     // PWA: installable, shell-only precache. NO data caching by design —
     // BudgetBuddy is a live-data companion (Comdirect -> YNAB); cached financial

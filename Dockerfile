@@ -1,31 +1,31 @@
 # Multi-stage Dockerfile for BudgetBuddy
 # Stage 1: Build frontend
-FROM node:22-alpine AS frontend-build
+# Fable übersetzt den Client über vite-plugin-fable. Das Paket bringt den Compiler vorgebaut mit,
+# braucht aber ein .NET-10-SDK im PATH, weil MSBuild die fsproj liest. Deshalb dasselbe SDK-Image
+# wie die Backend-Stufe, Node kommt per apk dazu (infrastructure-v8f6m).
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS frontend-build
 
 WORKDIR /app
 
-# Install .NET SDK for Fable compilation (needed before npm install for vite-plugin-fable)
-RUN apk add --no-cache dotnet10-sdk
+RUN apk add --no-cache nodejs npm
 
-# Copy package files
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json ./
 
-# Copy F# project files (needed for npm install - vite-plugin-fable postinstall)
-COPY src/Client/Client.fsproj ./src/Client/
-COPY src/Shared/Shared.fsproj ./src/Shared/
+# Ohne Installationsskripte: der Client-Bau braucht keins. Ein Skript, das beim Installieren
+# kompiliert, hat den Deploy vom 2026-12-05 gestoppt (FS0243 im postinstall von vite-plugin-fable 0.2.1).
+RUN npm ci --ignore-scripts
 
-# Install npm dependencies
-RUN npm install
+# Bricht ab, wenn Node aus apk die Angabe `engines.node` von Vite nicht erfüllt
+# (Vite 8: ^20.19.0 || >=22.12.0).
+COPY scripts/check-node-engine.mjs ./scripts/
+RUN node scripts/check-node-engine.mjs
 
-# Copy source files
 COPY src/Client ./src/Client
 COPY src/Shared ./src/Shared
 COPY vite.config.js ./
+# Von vite.config.js eingebunden: Ausnahme für Liste und Option in Fable.SimpleJson (infrastructure-v8f6m).
+COPY scripts/simplejson-list-fix.mjs ./scripts/
 
-# Restore .NET dependencies
-RUN dotnet restore src/Client/Client.fsproj
-
-# Build frontend
 RUN npm run build
 
 # Stage 2: Build backend

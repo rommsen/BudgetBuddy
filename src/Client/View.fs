@@ -169,7 +169,7 @@ let private feedbackBar (model: Model) (dispatch: Msg -> unit) : ReactElement =
         let onlyAddFromMd =
             message.IsNone && (add |> Option.exists (fun a -> a.HideFrom = Feedback.AddBreakpoint.FromMd))
         // Der Schlüssel bindet bei jedem Erscheinen einen neuen Knoten, damit die Messung die neue Leiste beobachtet.
-        React.keyedFragment (
+        React.KeyedFragment (
             "feedback-dock",
             [ FeedbackDock (dockAt model) onlyAddFromMd (Feedback.bar Feedback.BarPlacement.Docked message add) ]
         )
@@ -207,9 +207,8 @@ let view (model: Model) (dispatch: Msg -> unit) =
         | Review -> Navigation.pageContentFlush
         | _ -> Navigation.pageContent
 
-    React.router [
-        router.onUrlChanged (UrlChanged >> dispatch)
-        router.children [
+    UrlRouter.UrlRouter (
+        (UrlChanged >> dispatch),
             Navigation.appWrapper [
                 // Bereitschaftssignal für scripts/screenshot-route.mjs (design-system-yxrxb):
                 // ein unsichtbares, immer vorhandenes Element, dessen Attribut
@@ -351,5 +350,4 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     (fun id -> dispatch (StartDismissToast id))
                     (fun id -> dispatch (FeedbackActClicked id))
             ]
-        ]
-    ]
+    )

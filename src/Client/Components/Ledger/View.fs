@@ -1447,7 +1447,7 @@ let private detailAmountRow (dispatch: Msg -> unit) (model: Model) (entry: Ledge
                 entry.Amount.Currency
                 amountEditLabel
                 (amountEditMsg model entry |> Option.map (fun msg -> fun () -> dispatch msg))
-    React.fragment [
+    React.Fragment [
         Html.div [
             prop.className ("rounded-md" + (if noteFlashing model entry AtAmount then " " + Feedback.flash else ""))
             prop.children [
@@ -1603,7 +1603,7 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
     let arrowMsg = categoryArrowMsg model entry
     let onArrow = fun () -> arrowMsg |> Option.iter dispatch
     let pickerProps = detailPickerProps dispatch model entry
-    React.fragment [
+    React.Fragment [
         Html.div [
             // Das Popover hängt unter dieser Zeile (`position: relative`, wie bei den Chips). Nach einer Änderung
             // leuchtet die Zeile kurz (ledger-p5y9s).
@@ -1617,7 +1617,7 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                         valueColor
                         (transferCategoryLabel model entry |> Option.defaultValue (detailCategoryLabel model.DetailForm entry)))
                     (Some (
-                        React.fragment [
+                        React.Fragment [
                             // „alle zeigen“ setzt wie zuvor der Trichter den Kategorie-Filter (ADR 0053, ledger-zfj78).
                             match categoryFilterLabel entry, entry.CategoryId with
                             | Some label, Some categoryId ->
@@ -1916,7 +1916,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
                               (if muted || payeeMissing entry then Tokens.Colors.textMuted else Tokens.Colors.textPrimary)
                               (payeeLabel entry))
                           (Some (
-                              React.fragment [
+                              React.Fragment [
                                   match payeeFilterLabel entry, entry.Payee with
                                   | Some label, Some payee -> Detail.showAllLink label (fun () -> dispatch (FilterByRowPayee payee))
                                   | _ -> ()
@@ -2263,7 +2263,7 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
                             (fun () -> dispatch StartSaveSplits) ]
               ) ]
     | None ->
-        React.fragment [
+        React.Fragment [
             Detail.panel
                 $"Detail {payeeLabel entry}"
                 [ detailTitleHead today model entry (Some (fun () -> dispatch (Components.Ledger.State.detailCloseStep model entry)))
@@ -2322,12 +2322,12 @@ let private DetailBottomSheet (today: DateTime, dispatch: Msg -> unit, model: Mo
                 | _ -> ()
                 let remember (_: Browser.Types.Event) = saved.current <- entryId |> Option.map (fun id -> id, el.scrollTop)
                 el.addEventListener ("scroll", remember)
-                React.createDisposable (fun () -> el.removeEventListener ("scroll", remember))
+                FsReact.createDisposable (fun () -> el.removeEventListener ("scroll", remember))
             | Some el ->
                 // Ein anderer Inhalt beginnt oben; ein geschlossenes Sheet vergisst die Stelle.
                 if open' then el.scrollTop <- 0.0 else saved.current <- None
-                React.createDisposable ignore
-            | None -> React.createDisposable ignore),
+                FsReact.createDisposable ignore
+            | None -> FsReact.createDisposable ignore),
         [| box showsDetail; box entryId; box open' |]
     )
     BottomSheet.viewWithBody
@@ -2764,7 +2764,7 @@ let private mobileEntryRow
         | MobileSwipeRow ->
             swipeableEntryRow dispatch accountNameOf rowState entry
     let row = LongPressRow (mobileRowLongPress selectionMode mouse.IsSome) (fun () -> dispatch (StartSelectionMode entry.Id)) inner
-    React.keyedFragment (
+    React.KeyedFragment (
         string entry.Id,
         [ if isFilteredOut then
               // Ausgegraut (Filter-Nichttreffer): die Zeile bleibt stehen, der Vermerk nennt den Grund.
@@ -2993,7 +2993,7 @@ let private entryListDesktop
       | Some deleted when deleted.Entry.Id = entry.Id -> deletedEntryTableRow dispatch (List.length visible) mark deleted
       | _ ->
         let rowState = reviewRows |> Map.tryFind entry.Id
-        React.keyedFragment (
+        React.KeyedFragment (
             string entry.Id,
             [ entryTableRow
                   dispatch
@@ -3464,11 +3464,11 @@ let private sortOptionRows (dispatch: Msg -> unit) (model: Model) (isAllAccounts
     let sort = Components.Ledger.State.effectiveSort model
     let options = Components.Ledger.State.sortOptions isAllAccounts
     [ for (field, group) in options |> List.groupBy (fun ((s: LedgerSort), _) -> s.Field) do
-          React.keyedFragment (
+          React.KeyedFragment (
               Components.Ledger.State.sortFieldName field,
               [ BottomSheet.sectionTitle (Components.Ledger.State.sortFieldName field)
                 for (optionSort, label) in group do
-                    React.keyedFragment (
+                    React.KeyedFragment (
                         label,
                         [ BottomSheet.optionRow label (optionSort = sort) (fun () -> dispatch (SetSortExactly optionSort)) ]
                     ) ]
@@ -3550,7 +3550,7 @@ let private accountField
     else
         let cards = buildAccountCards accounts balances
         let active = cards |> List.tryFind (fun c -> Some c.Filter = model.SelectedFilter)
-        React.fragment [
+        React.Fragment [
             Input.selectField
                 "ledger-account-field"
                 "Konto"
@@ -3570,7 +3570,7 @@ let private accountField
                     prop.children [
                         for card in cards ->
                             let isActive = model.SelectedFilter = Some card.Filter
-                            React.keyedFragment (
+                            React.KeyedFragment (
                                 card.Label,
                                 [ Money.accountChoiceRow
                                       "ledger-account-choice"
@@ -3730,7 +3730,7 @@ let private activeFilterChipRow (dispatch: Msg -> unit) (chips: (ActiveFilter * 
             prop.className "flex flex-wrap gap-2"
             prop.children [
                 for (filter, label) in chips ->
-                    React.keyedFragment (
+                    React.KeyedFragment (
                         string filter,
                         [ ChipBar.chip
                               { Label = label
@@ -4115,12 +4115,12 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
     let category =
         categoryAction dispatch model (fun props ->
             if desktop then Some (CategoryPicker.selectionPopover model.BatchCategoryPickerOpen props) else None)
-    React.fragment [
+    React.Fragment [
         if model.SelectionMode then
             let lena, withdraw = lenaActions dispatch model true
             // Gemessen nach `--ledger-mobile-bar-height`: die Meldungsleiste steht direkt darüber
             // (`.feedback-dock-selection`, design-system-gkded).
-            React.keyedFragment (
+            React.KeyedFragment (
                 "selection-bar-mobile",
                 [ MeasuredBar
                       "--ledger-mobile-bar-height"
@@ -4144,7 +4144,7 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
         match desktopBarFor model with
         | SingleSelectionBar ->
             let lena, withdraw = lenaActions dispatch model false
-            React.keyedFragment (
+            React.KeyedFragment (
                 "selection-bar",
                 // Die Farbe des Flags an „Lena fragen“ (die Leiste steht außerhalb der Seite).
                 [ MeasuredBottomBar
@@ -4165,7 +4165,7 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           (fun () -> dispatch ClearSelection)) ]
             )
         | CompactSelectionBar ->
-            React.keyedFragment (
+            React.KeyedFragment (
                 "selection-bar-compact",
                 [ MeasuredBottomBar [] (
                       MultiSelect.barDesktopCompact
@@ -4177,14 +4177,14 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           (fun () -> dispatch ClearSelection)
                   ) ]
             )
-        | KeysBar -> React.keyedFragment ("keyboard-hint", [ MeasuredBottomBar [] (keyboardHint ()) ])
+        | KeysBar -> React.KeyedFragment ("keyboard-hint", [ MeasuredBottomBar [] (keyboardHint ()) ])
         | NoDesktopBar -> ()
     ]
 
 /// Je ein Abstandshalter in Höhe der Leiste unter der Liste, damit die letzte Zeile
 /// erreichbar bleibt: sie ist nie dauerhaft verdeckt.
 let private selectionBarSpacers (model: Model) : ReactElement =
-    React.fragment [
+    React.Fragment [
         if model.SelectionMode then Html.div [ prop.className "md:hidden h-52"; prop.ariaHidden true ]
         // Die Leiste bricht neben Seitenleiste und Panel mehrzeilig um: der Abstandshalter ist so hoch, wie
         // `MeasuredBottomBar` sie misst (`--ledger-bottom-bar-height`), vor der ersten Messung 7 rem (ledger-cnaz3).
@@ -4325,7 +4325,7 @@ let private captureAccountList (dispatch: Msg -> unit) (model: Model) (capture: 
             for account in accounts ->
                 let isActive = capture.Form.AccountId = Some account.Id
                 let pick = fun () -> dispatch (ChooseCaptureAccount account.Id)
-                React.keyedFragment (
+                React.KeyedFragment (
                     account.Id,
                     // Dieselbe Zeile wie im Sheet „Konto“ (ledger-zf6zg): Haken und Akzentrahmen am gewählten Konto,
                     // Saldo in Primärtext, negativ rot; ohne bekannten Saldo bleibt die Stelle leer.
@@ -4408,7 +4408,7 @@ let private captureFields (dispatch: Msg -> unit) (model: Model) (capture: Captu
                         prop.className "flex flex-wrap gap-2"
                         prop.children [
                             for template in recent ->
-                                React.keyedFragment (
+                                React.KeyedFragment (
                                     Capture.templateKey template,
                                     [ BottomSheet.chipButtonTouch
                                           (Capture.templateLabel template)
@@ -4672,7 +4672,7 @@ let private CaptureDialogEscape (capture: Capture.CaptureState) (dispatch: Msg -
                     | LeaveField -> target.blur ()
                     | CaptureStep step -> send step
             Browser.Dom.document.addEventListener ("keydown", onKey)
-            React.createDisposable (fun () -> Browser.Dom.document.removeEventListener ("keydown", onKey))),
+            FsReact.createDisposable (fun () -> Browser.Dom.document.removeEventListener ("keydown", onKey))),
         [||]
     )
     Html.none
@@ -4680,7 +4680,7 @@ let private CaptureDialogEscape (capture: Capture.CaptureState) (dispatch: Msg -
 /// Das Formular als Dialog in der Mitte (Übersicht ab 1024 px, ledger-s1weh). Felder, Kontoliste und Popover der
 /// Kategorie wie im Panel des Kassenbuchs; Esc, Hintergrund und Schließen schließen wie „Abbrechen“.
 let private captureDialogView (dispatch: Msg -> unit) (model: Model) (capture: Capture.CaptureState) : ReactElement =
-    React.fragment [
+    React.Fragment [
         CaptureDialogEscape capture dispatch
         Modal.view
             { Modal.defaultProps with
@@ -5456,7 +5456,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 ReviewCard.detailsLink (fun () -> dispatch ReviewShowDetails)
         ]
     let cardProps = [ prop.custom ("data-testid", "review-card") ]
-    React.fragment [
+    React.Fragment [
         if desk then ReviewCard.card false cardProps content
         else
             ReviewCard.SwipeStage
@@ -5545,7 +5545,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
     let resolved = duplicate.MatchEntryId |> Option.bind (fun id -> review.Matches |> Map.tryFind id)
     let matchPayee, matchMeta, matchAmount = reviewMatchRow today (reviewAccountName model) entry resolved duplicate
     let deciding = review.Deciding = Some entry.Id
-    React.fragment [
+    React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
             ReviewCard.metaAttention "Möglicherweise doppelt · noch nicht in YNAB"
             ReviewCard.payee (payeeLabel entry) (payeeMissing entry) "" None
@@ -5586,7 +5586,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
 /// Payee der Karte: am Handy ein Sheet, am PC ein Dialog.
 let private reviewEditors (dispatch: Msg -> unit) (model: Model) (entry: LedgerEntryView) (desk: bool) =
     let payeeEdit = payeeEditOf model entry
-    React.fragment [
+    React.Fragment [
         if desk then
             payeeDialog dispatch model entry
         else

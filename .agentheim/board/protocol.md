@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 09:24 -- Task verified and completed: infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
+**Summary:** Client baut mit vite-plugin-fable 0.6.1, Vite 8, Fable 5.21 und Feliz 3.4.0 ohne Installationsskripte, Docker-Bau mit SDK 10.0.404 geht durch
+**Duration:** 1h36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 35
+**Tests added:** 13
+**ADRs written:** 0108
+
+---
+
 ## 2026-12-05 07:58 -- Modeling / Promoted: design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
 
 **Type:** Modeling / Promote

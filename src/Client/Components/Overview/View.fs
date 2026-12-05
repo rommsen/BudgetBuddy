@@ -563,14 +563,14 @@ let private pinSheetBody (model: Model) (sheet: PinSheet) (dispatch: Msg -> unit
                   prop.className "flex flex-col gap-2.5"
                   prop.children [
                    for (name, categories), offset in List.zip groups (List.take groups.Length offsets) do
-                    React.keyedFragment (
+                    React.KeyedFragment (
                         name,
                         [ sectionHead name None
                           Html.div [
                               prop.className cardClass
                               prop.children [
                                   for i, c in List.indexed categories ->
-                                      React.keyedFragment (
+                                      React.KeyedFragment (
                                           string c.Id,
                                           [ Button.checkRow
                                                 "pin-sheet-row"
@@ -768,7 +768,7 @@ let private todoBlock (actions: Actions) (model: Model) =
             prop.children [
                 firstTodo actions first (not rest.IsEmpty)
                 for todo in rest do
-                    React.keyedFragment (todoKey todo.Target, [ todoRow actions todo ])
+                    React.KeyedFragment (todoKey todo.Target, [ todoRow actions todo ])
             ]
         ]
 

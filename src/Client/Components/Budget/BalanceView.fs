@@ -72,7 +72,7 @@ let private rowView (sheet: BalanceSheet) (withSteps: bool) (dispatch: Msg -> un
     let error = fieldError row text
     let errorId = $"balance-error-{row.CategoryId}"
     let locked = inputsLocked sheet
-    React.keyedFragment (
+    React.KeyedFragment (
         row.CategoryId,
         [ Html.div [
               prop.custom ("data-testid", "balance-row")
@@ -157,7 +157,7 @@ let private rowsView (month: BudgetMonth) (recent: System.Guid list) (sheet: Bal
                 BottomSheet.sectionTitle "Zuletzt verwendet"
                 for row in rows.Recent do rowView sheet withSteps dispatch row
             for group in rows.Groups do
-                React.keyedFragment (
+                React.KeyedFragment (
                     "group-" + group.Name,
                     [ BottomSheet.sectionTitle group.Name
                       for row in group.Rows do rowView sheet withSteps dispatch row ]

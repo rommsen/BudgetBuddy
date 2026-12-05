@@ -1,7 +1,7 @@
 ---
 id: infrastructure-v8f6m
 title: "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
-status: doing
+status: done
 type: bug
 context: infrastructure
 created: 2026-12-05
@@ -9,7 +9,7 @@ completed:
 depends_on: []
 blocks: []
 tags: [deploy, docker, fable, vite, build]
-related_adrs: ["0010", "0057"]
+related_adrs: ["0010", "0057", "0108"]
 related_research: []
 prior_art: [infrastructure-r72gd, infrastructure-shsvf]
 ---
@@ -161,3 +161,124 @@ Doku
   langsam (npm install rund 2 min, der volle Bau über 10 min). Im Hintergrund starten, Wächter dazu.
 - Deploy nur auf Romans ausdrückliche Anweisung. Nach dem Deploy läuft der Dienst „YNAB-Referenz“ aus
   budgeting-r6c4t an, danach die Liste des Ein-Schritt-Rücktests mit Roman durchgehen.
+
+## Outcome
+
+Der Client baut mit vite-plugin-fable 0.6.1 (Fable.Compiler 5.21, fable-library-js 2.9.0), Vite 8.4.1 und Feliz 3.4.0.
+Die Frontend-Stufe des Dockerfiles steht auf `mcr.microsoft.com/dotnet/sdk:10.0-alpine` (dotnet 10.0.404, Node
+24.22.3 aus apk) und installiert mit `npm ci --ignore-scripts`. Der Docker-Bau geht durch. Gate: `./verify.sh` →
+`VERIFY: PASS (dotnet 6132 grün, node 447 grün, …)` auf dem Endstand (zweiter Lauf nach den letzten Änderungen an
+`scripts/screenshot-route.mjs`, `.gitignore`, `.dockerignore`; kein Expecto-Abbruch).
+
+**Wichtig vor dem nächsten Worktree:** Nach dem Integrieren im Haupt-Repo `npm ci` ausführen. Worktrees nutzen das
+`node_modules` des Haupt-Repos per Symlink (`scripts/worktree-prep.sh`); mit dem alten Stand (Vite 7, Plugin 0.2.1)
+übersetzt der alte Compiler den Feliz-3-Code nicht.
+
+### Zwei Brüche, die die Task nicht vorhersah (ADR 0108)
+1. **Leere App:** Feliz.Router 4.0.0 (keine neuere Version) ist gegen Feliz 2 gebaut. Fable 5 machte aus seiner
+   Komponente `React.router` ohne Meldung `throw 1` (Konsolenfehler „1“, alle Browser-Tests rot). Ersatz:
+   `src/Client/UrlRouter.fs` (gleiche Ereignisse, gleiche Meldung beim Einhängen), eingebunden in `src/Client/View.fs`.
+2. **Remoting kaputt:** Fable.SimpleJson 3.24.0 hält im neuen Kompilat Listen und Optionen für Unions; Anfragen mit
+   Liste warfen „Cannot find case undefined in union type“, `None` ging als `"None"` an den Server (500). Behoben
+   durch das Vite-Plugin `scripts/simplejson-list-fix.mjs` (in `vite.config.js`). Ohne diesen Patch ist das Bündel
+   nicht auslieferbar; die Entscheidung steht in ADR 0108 mit den verworfenen Alternativen.
+
+### Je Kriterium
+- **package.json/Lock:** vite 7.2.2 → 8.4.1, vite-plugin-fable 0.2.1 → 0.6.1, @tailwindcss/vite, tailwindcss,
+  @tailwindcss/node 4.1.17 → 4.3.5 (4.1.17 erlaubt Vite 8 nicht). vite-plugin-pwa bleibt 1.3.0 (erlaubt Vite 8).
+  `npm ls vite` ohne `invalid`, `npm ls` ohne Fehler.
+- **vite.config.js:** Option `babel` weg, `fable({ fsproj: … })`, dazu `simpleJsonListFix()`. `git diff vite.config.js`
+  zeigt nur Import, Plugin-Liste und Kommentar; der Block `VitePWA({...})` ist unverändert.
+- **Dockerfile Frontend-Stufe:** `FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine`, `apk add nodejs npm`, kein
+  `apk add dotnet10-sdk`, kein frühes Kopieren der fsproj, kein `dotnet restore`, keine postinstall-Kommentare.
+  `RUN node scripts/check-node-engine.mjs` prüft gegen `engines.node` von Vite (`^20.19.0 || >=22.12.0`), Ausgabe im
+  Bau: „Node 24.22.3 erfüllt engines.node von Vite“. `scripts/simplejson-list-fix.mjs` wird mitkopiert (von
+  `vite.config.js` eingebunden).
+- **npm ci --ignore-scripts:** Pakete mit Installationsskript im Lock: `@playwright/browser-*` (Browser-Download),
+  `fsevents` (nur macOS), `esbuild` unter `tsx` (nicht im Bau benutzt). Keins wird für `npm run build` gebraucht,
+  deshalb läuft keins ausdrücklich.
+- **Docker-Bau:** `docker build --platform linux/amd64 -t budgetbuddy:v8f6m-probe .` → Exit 0 (alle Stufen).
+  `dotnet --version` in der Frontend-Stufe: 10.0.404. Container mit leerem DATA_DIR und Zufallsschlüssel, ohne
+  Zugangsdaten: `/` → 200, `/sw.js` → 200, `#/settings` im Browser bereit ohne Seitenfehler, alle `/api`-Aufrufe 200
+  (darunter `getLedgerEntriesPage` mit Listen und Optionen). Container gestoppt und entfernt; das Image
+  `budgetbuddy:v8f6m-probe` steht noch lokal.
+- **verify.sh:** `VERIFY: PASS`, dotnet 6132 (vorher 6132), node 447 (vorher 434, +13 neu). Kein Test gelöscht oder
+  abgeschwächt. `scripts/pwa-update.test.mjs` brauchte keine Anpassung.
+- **Wächter `scripts/client-build-ohne-installskripte.test.mjs`** (7 Tests, Kommentar zu FS0243 und Deploy vom
+  2026-12-05): (a) Paket ohne preinstall/install/postinstall, ohne `.fsproj`, ohne `Directory.Build.props`; (b) Dockerfile
+  mit `npm ci --ignore-scripts`, ohne `npm install`, ohne `apk add dotnet10-sdk`; dazu Node-Prüfung vor dem Bau und die
+  Regeln von `satisfiesEngine`. Gegenprobe: Wächter mit dem echten Paket vite-plugin-fable 0.2.1 (`npm pack`) und
+  `git show HEAD:Dockerfile` in einem temporären Repo-Abbild ausgeführt → 3 rot (Paket: postinstall,
+  Directory.Build.props, Fable.Daemon.fsproj; Dockerfile: kein npm ci, npm install, dotnet10-sdk; Node-Prüfung fehlt).
+- **Client.fsproj:** Feliz 2.9.0 → 3.4.0; Fable.Core 4.3.0 → 4.5.0 (Grund: Feliz 3.4.0 verlangt Fable.Core ≥ 4.5.0,
+  sonst NU1605). Übrige Pakete unverändert. `dotnet build src/Client/Client.fsproj --no-incremental`: dieselben 4
+  Warnungen FS0046 (`checked` in Budget/State.fs) wie vorher, keine NU1605/NU1608. Neu im Vite-Bau (nicht in
+  `dotnet build`): Fable-Hinweise, dass die React-Komponenten `view` (DateField) und `memoBlock` (ReviewCard) nicht
+  in PascalCase heißen (Feliz.CompilerPlugins 3.2).
+- **Umbenennungen und Aufräumen:** per Skript `React.fragment` → `React.Fragment` (31 Stellen), `React.keyedFragment`
+  → `React.KeyedFragment` (38), `React.createDisposable` → `FsReact.createDisposable` (14 Stellen, der Weg aus Feliz 3;
+  die 442 Compilerfehler der Probe zählten Folgefehler mit). Keine Typerweiterung, kein eigener Helfer. Neuer
+  Browser-Test in `scripts/budget-page.test.mjs`: „[tastatur] PC: nach dem Verlassen des Budgets hängt sein
+  Tasten-Handler nicht mehr am Dokument, beim Zurückkehren genau einmal“ (zählt `keydown`-Handler am Dokument über
+  das DevTools-Protokoll). Gegenprobe: mit `FsReact.createDisposable ignore` in `PageKeys.OnDocument` gebaut → rot
+  („nach dem Verlassen weniger Handler: 1 statt 1“).
+- **Kein Verhalten geändert:** alle 9 `[fable]`-Tests und `interpolation-format-guard.test.mjs` grün. Bildvergleich
+  altes Bündel (HEAD, mit dem alten Werkzeug neu gebaut, gleicher Hash `index-5AGfa817.js` wie in `dist/` des
+  Haupt-Repos) gegen neues, statisch ausgeliefert, nach Ende der Animationen: `/`, `/ledger`, `/budget`,
+  `/settings`, `/styleguide` (ganze Seite, 43 344 px hoch) bei 1440 und 390 px → 0 abweichende Pixel. Eine
+  Kleinigkeit: `BottomSheet` setzt `inert` jetzt per `prop.inert true` statt `prop.custom ("inert", "true")`; das
+  Attribut ist dasselbe, die React-Warnung zum String-Wert in der Konsole ist weg.
+- **Fallen aus fable-pitfalls.md** (Probe-Projekt mit beiden Werkzeugständen, dazu `dotnet fsi` als Referenz):
+  - `sprintf "%.2f"`: unverändert (2.675 → 2.67, 1.005 → 1.00, 0.125m → 0.13, 0.135m → 0.14, -0.125m → -0.13,
+    1.255m → 1.26, alt, neu und .NET gleich).
+  - Formatangaben in `$"…"`: geändert, so: `$"{3:D2}"` ergibt jetzt `03`, `{2026:D4}` `2026` (alt: `%P(D2)`, `%P(D4)`).
+    Regeltext angepasst, Wächter bleibt.
+  - `Math.Round` auf decimal: unverändert (`Math.Round(0.125m, 2, AwayFromZero)` → 0.12, `Math.Round(2.5m,
+    AwayFromZero)` → 2.5, ohne Modus zur geraden Zahl). `roundHalfUp` bleibt.
+  - `style.lineHeight 1.5`: unverändert, rendert in alt und neu `line-height:1.5` ohne Einheit.
+  - Neu in der Regel: Abschnitt „Fable 5 und Pakete aus der Zeit vor Feliz 3“ (throw-1-Falle, SimpleJson-Patch).
+- **Fable.Remoting gegen den echten Server:** neu `scripts/remoting-roundtrip.test.mjs` („[fable] Ein Remoting-Aufruf mit
+  Record, Option, decimal und DateTime geht gegen den echten Server hin und zurück“). Server per `dotnet run` mit
+  leerem temporären DATA_DIR, Konto und zwei Buchungen direkt in die Lesetabellen. Hin: `LedgerEntryPageQuery` mit
+  `DateFrom`/`DateTo` (DateTime option) und `AmountMin` (decimal option); 12,34 findet die Buchung, 12,35 nicht.
+  Zurück: Betrag `-12,34 €`, Datum `07.10.`, „ohne Kategorie“ (None), Memo „Brötchen“ (Some) im Detail. Rot mit dem
+  neuen Bündel ohne SimpleJson-Patch, grün mit dem alten Bündel und mit dem neuen samt Patch.
+- **PWA:** `pwa-update.test.mjs` grün. Gebautes `sw.js`: `skipWaiting` nur im `message`-Handler für `SKIP_WAITING`,
+  kein Aufruf beim Installieren; `navigateFallbackDenylist:[/^\/api\//]`; einzige Route ist die NavigationRoute auf
+  `/offline.html`, keine Laufzeit-Route (wie vorher). Precache 27 Einträge vorher und nachher.
+- **Bündel:** `index-*.js` 2 244 919 → 2 179 451 Byte, CSS 128 698 → 130 683 Byte (Tailwind 4.3.5; Zahl vom Verifier am frischen Bau im Gate gemessen, der Worker nannte 132 438). Unter
+  `maximumFileSizeToCacheInBytes` (4 MiB).
+- **Dev-Ablauf:** `npm run dev:all` mit eigenem leeren DATA_DIR: „VITE v8.4.1 ready“, Server auf 5081. Playwright gegen
+  5181 lädt `/`, `/ledger`, `/budget`, `/settings`, `/styleguide` ohne Konsolenfehler. Änderung am Untertitel in
+  `Components/Styleguide/View.fs` erscheint nach rund 2 s ohne Neuladen (Marker auf `window` bleibt), danach
+  zurückgenommen (Datei gleich dem Original). Nach dem HMR-Update meldet die Konsole „createRoot() … already been
+  passed“ und dreimal „The input string was not in a correct format“; mit dem alten Werkzeug genauso (geprüft, dazu
+  dort 20 Key-Warnungen beim Laden, die jetzt fehlen). `npm run dev:restart -- --stop`: „Beendet, Ports 5081 5181 sind
+  frei.“ `npm run screenshot:route -- '#/settings'` und `'#/styleguide'`: je zwei Bilder geschrieben.
+  `npm run export:design-system`: „Fertig: …/dist/design-system“.
+  Zwei Anpassungen in `scripts/screenshot-route.mjs`, damit das so bleibt: `--bypass-lock` (Vite 8 verweigert sonst
+  einen zweiten Dev-Server neben `npm run dev`) und ein Vorwärmen über `/App.fs?import` (Plugin 0.6.1 übersetzt
+  erst bei der ersten Modul-Anfrage, kalt rund 30 s, die Aufnahme hat 30 s Zeitlimit).
+- **Frischer Checkout:** `scripts/worktree-prep.sh <neuer-worktree> --dry-run` → Symlink auf `node_modules`, `.env`
+  kopieren, nichts verändert. Erster `npm run build` im Worktree nach Löschen von `obj`, `bin` und `fable_modules`
+  in `src/Client` und `src/Shared`, ohne `dotnet restore`: gebaut in 36 s. Fable 5.21 legt in `fable_modules` keine
+  eigene `.gitignore` mehr an; deshalb `fable_modules/` in `.gitignore` und `**/fable_modules/` in `.dockerignore`.
+- **Doku:** BC-README (README_DELTA: Stack, Deployment, neuer Eintrag zum Client-Bau, Formatangaben-Wächter). CLAUDE.md
+  nennt weder Versionen noch den SDK-Bezug und bleibt unverändert. `npm run check:readme-delta -- --bc infrastructure`
+  → Exit 0, „Ganz nachlesen: keine Einträge“.
+
+### Für die Kann-Sammlung
+- Kassenbuch ohne YNAB-Token und mit veraltetem oder fehlendem Spiegel-Lauf ruft `mirrorYnabBudget` und
+  `getLastMirrorRun` ohne Pause im Wechsel auf (rund 800 Aufrufe in 18 s), auch mit dem alten Kompilat. Betrifft nur
+  eine leere Datenbank.
+- Konsolenfehler nach einem HMR-Update (createRoot doppelt, „input string was not in a correct format“), schon vor
+  dieser Task.
+- `.claude/rules/fable-pitfalls.md` behauptet für `style.lineHeight 1.5` „1.5px“ und für `sprintf "%.2f"` eine andere
+  Rundung als .NET; beides war mit keinem der beiden Compiler nachstellbar. Text nicht geändert (Kriterium: nur wo sich
+  etwas geändert hat).
+- `grep -c "throw 1"` auf dem Bündel könnte ein Wächter in `test:scripts` werden.
+- `scripts/simplejson-list-fix.mjs` löschen, sobald Fable.SimpleJson Liste und Option vor Union prüft.
+- Fable meldet `view` (DateField) und `memoBlock` (ReviewCard) als React-Komponenten in camelCase.
+
+### Verifier (Iteration 1, PASS)
+Eigener Gate-Lauf im Worktree: `VERIFY: PASS` (dotnet 6132, node 447). Nicht gegen den echten Server belegt: Serialisierung von `Map`, `Set`, `Result`, `int64` und von Listen in der Anfrage; dafür gibt es infrastructure-r3k7w. Im Bündel genau ein `throw 1` (das ungenutzte `Router.router` aus Feliz.Router). Das Probe-Image entstand vor den letzten drei kleinen Änderungen (`scripts/screenshot-route.mjs`, `.gitignore`, `.dockerignore`).

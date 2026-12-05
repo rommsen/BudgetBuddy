@@ -50,7 +50,7 @@ let private pauseButton
     ]
 
 let pauseControlView (placement: PausePlacement) (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
-    React.fragment [
+    React.Fragment [
         match pauseControlFor model category, placement with
         | NoPauseControl, _
         | PauseSlotFree, PauseInTargetTab -> ()

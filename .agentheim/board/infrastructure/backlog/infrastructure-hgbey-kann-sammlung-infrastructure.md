@@ -144,3 +144,13 @@ Den Tonwert von `text-secondary` oder die betroffenen Flächen so anpassen, dass
 - work-Lauf 2026-12-03 (infrastructure-h4q8n): `dotnet test` mit Filter braucht rund 12 min, die Zeit geht in `Expecto.Impl.getSourceLocation` (Mono.Cecil je Testfall, im YoloDev-Adapter).
 - work-Lauf 2026-12-04 (infrastructure-wn83c): Der Python-Teil von `scripts/fints-egress-probe.sh` ist nur im lokalen Docker-Lauf belegt, nicht im Gate, weil ein Test dafür example.org oder die ING aufrufen müsste.
 - work-Lauf 2026-12-04 (Verifier infrastructure-kjbhs): `[layout] Sweep` (`scripts/layout-invariants.test.mjs`) einmal rot im vollen Gate mit 20-s-Timeouts in `einstellungen-ing-konten @ 412` und `einstellungen-ing @ 412`, allein 30 von 30 grün, zweiter Gate-Lauf grün. Beobachten.
+
+## Aus infrastructure-v8f6m (2026-12-05, Umstieg auf vite-plugin-fable 0.6.1, Fable 5, Feliz 3)
+- Kassenbuch ohne YNAB-Token und mit veraltetem oder fehlendem Spiegel-Lauf ruft `mirrorYnabBudget` und `getLastMirrorRun` ohne Pause im Wechsel auf (rund 800 Aufrufe in 18 s), auch mit dem alten Kompilat. Betrifft nur eine leere Datenbank.
+- Konsolenfehler nach einem HMR-Update („createRoot() … already been passed“, „The input string was not in a correct format“), schon vor dieser Task.
+- `.claude/rules/fable-pitfalls.md` behauptet für `style.lineHeight 1.5` „1.5px“ und für `sprintf "%.2f"` eine andere Rundung als .NET. Beides war weder mit dem alten noch mit dem neuen Compiler nachstellbar.
+- `grep -c "throw 1"` auf dem Bündel als Wächter in `test:scripts` (heute 1: das ungenutzte `Router.router` aus Feliz.Router). Eine erreichbare Stelle leert die App, das fangen heute nur die Browser-Tests.
+- `scripts/simplejson-list-fix.mjs` löschen, sobald Fable.SimpleJson Liste und Option vor Union prüft. Im Dev-Server bricht bei fehlendem Modul nichts ab (nur der Bau).
+- Fable meldet `view` (DateField) und `memoBlock` (ReviewCard) als React-Komponenten in camelCase (Feliz.CompilerPlugins 3.2).
+- Das Formatangaben-Verbot in `$"…"` ist mit Fable 5.21 sachlich überholt (`{x:D2}` wird übersetzt). Wächter und Regel bleiben, bis Roman anders entscheidet.
+

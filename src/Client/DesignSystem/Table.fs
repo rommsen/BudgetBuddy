@@ -605,7 +605,7 @@ let mobileCardList (cards: ReactElement list) =
 
 /// Responsive table that shows cards on mobile, table on desktop
 let responsive (mobileCards: ReactElement list) (desktopTable: ReactElement) =
-    React.fragment [
+    React.Fragment [
         // Mobile view
         Html.div [
             prop.className "md:hidden"

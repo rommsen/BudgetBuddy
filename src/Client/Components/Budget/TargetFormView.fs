@@ -210,7 +210,7 @@ let weekdayChoice (props: TargetFormProps) (inSheet: bool) =
                 prop.children [
                     PickerParts.ShortChoiceFor "target-weekday-options" (Some weekdayFieldSelector) [
                         for _, day in weekdays ->
-                            React.keyedFragment (
+                            React.KeyedFragment (
                                 day,
                                 [ PickerParts.shortChoiceRow
                                       (weekdayText day)
@@ -311,7 +311,7 @@ let view (props: TargetFormProps) =
     let form = props.Form
     let isPanel = props.IsPanel
     let save = formSaveButton shown props.Locks form
-    React.fragment [
+    React.Fragment [
         rhythmChoice props
         match targetWeekdayField shown props.Locks form with
         | Some field -> weekdayField props field

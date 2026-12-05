@@ -488,7 +488,7 @@ let categories (model: Model) (month: BudgetMonth) (shown: BudgetGroup list) (di
             prop.text (emptyListHint model.CategorySearch)
         ]
     else
-        React.fragment [
+        React.Fragment [
             // Die Tabelle braucht rund 40rem, 640 px bei 16 px Grundschrift (lange Target-Texte wie „12.160,00 € alle
             // 11 Monate“, gemessen im Layout-Sweep); in rem, weil sie mit der Schrift wächst (Zustand budget-grosse-schrift). Neben Seitenleiste (232 px) und Panel (30 % des Fensters, design-system-gcpws) ist die Liste
             // erst ab rund 1340 px Fenster so breit; darunter stehen die Zeilen wie am Handy (Container-Abfrage auf

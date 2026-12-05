@@ -36,7 +36,7 @@ let OnDocument (onKey: Browser.Types.KeyboardEvent -> unit) =
         (fun () ->
             let handler (event: Browser.Types.Event) = latest.current (event :?> Browser.Types.KeyboardEvent)
             Browser.Dom.document.addEventListener ("keydown", handler)
-            React.createDisposable (fun () -> Browser.Dom.document.removeEventListener ("keydown", handler))),
+            FsReact.createDisposable (fun () -> Browser.Dom.document.removeEventListener ("keydown", handler))),
         [||]
     )
     Html.none
