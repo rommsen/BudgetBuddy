@@ -17,7 +17,7 @@ JSON-Zahl zu YNAB. `Domain.fs`, `Assignments.fs` und `TargetRules.fs` lesen kein
 
 ## G1 Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten (hoch, 4 Befunde, budgeting)
 
-Task: offen
+Task: budgeting-vk926
 
 Das Sheet hängt an seinem Monat, die Seite rechnet aber mit dem gezeigten Monat. Rückt der gezeigte Monat weiter oder
 schließt das Sheet während eines Aufrufs, passen Rechnung, Auftrag und Rückmeldung nicht mehr zusammen.
@@ -29,7 +29,7 @@ schließt das Sheet während eines Aufrufs, passen Rechnung, Auftrag und Rückme
 
 ## G2 Kategorien an der Server-Grenze: Bob sieht deaktivierte, Ids ungeprüft, Übernahme rechnet den Monat in UTC (mittel, 4 Befunde, budgeting, ledger)
 
-Task: offen
+Task: budgeting-wyhhr
 
 Die Kategorienverwaltung (ADR 0088) kam nach Bob und nach den ersten Budget-Endpoints. Mehrere Stellen kennen ihre Regeln nicht.
 
@@ -40,7 +40,7 @@ Die Kategorienverwaltung (ADR 0088) kam nach Bob und nach den ersten Budget-Endp
 
 ## G3 Rückmeldungen im Budget: Knöpfe verlieren den Fokus, Ablehnungen am falschen Platz, Farben uneinheitlich (mittel, 5 Befunde, budgeting)
 
-Task: offen
+Task: budgeting-kyxjj
 
 „Minus ausgleichen“ (BalanceView.fs) hält das Muster des Styleguides, die älteren Ansichten nicht. Am Handy schließt
 dadurch die Tastatur beim Senden.
@@ -53,7 +53,7 @@ dadurch die Tastatur beim Senden.
 
 ## G4 Budget-Ansichten uneinheitlich: Auswahl, Köpfe, Leerzustände, Begriffe (mittel, 13 Befunde, budgeting)
 
-Task: offen
+Task: Kann-Sammlung budgeting-k7m3q
 
 Monat, Targets prüfen, Kategorien, Historie und Übersicht lösen dieselben Dinge verschieden. Überschneidet sich mit
 budgeting-wnkgj (Budget-Seite angleichen, Teil D).
@@ -74,7 +74,7 @@ budgeting-wnkgj (Budget-Seite angleichen, Teil D).
 
 ## G5 Zustand des Budget-Clients: parallele Felder für dasselbe, veraltete Kommentare (niedrig, 6 Befunde, budgeting)
 
-Task: offen
+Task: Kann-Sammlung budgeting-k7m3q
 
 - src/Client/Components/Budget/Types.fs:435 | .claude/rules/elmish-state.md (keine unmöglichen Kombinationen) | niedrig | `MoveInFlight` und `TabSend` beschreiben denselben Aufruf in zwei Feldern. `TabSend` als Nutzlast in `MoveCallRunning`/`MoveCallRunningAway`.
 - src/Client/Components/Budget/Types.fs:404 | .claude/rules/elmish-state.md | niedrig | Drei `ReturnPending`-Flags (auch Zeilen 231, 317) für eine Rückkehr, die es nur einmal gibt. Ein Feld `PendingReturn: ReturnFrom option`.
@@ -85,7 +85,7 @@ Task: offen
 
 ## G6 Tests: Verdrahtung per Teilstring, Konstanten gegen sich selbst, Schlange ohne Aufzählung (mittel, 12 Befunde, budgeting, design-system)
 
-Task: offen
+Task: Kann-Sammlung budgeting-k7m3q
 
 - src/Tests/CategoryPickerTests.fs:314 | .claude/rules/test-doctrine.md Punkt 7 | mittel | Liste „Ansicht (Quelltext)“ löschen: Teilstrings auf `CategoryPicker.fs` ohne Gegenbeweis; das Verhalten prüfen die reinen Funktionen (Zeilen 280-309) und `scripts/category-picker.test.mjs:44`.
 - src/Tests/CategoryPickerTests.fs:415 | .claude/rules/test-doctrine.md Punkt 7 und 2 | mittel | „Die Hülle zeigt Spinner und Knopf … und ruft OnRetry“ löschen, `scripts/category-picker.test.mjs:78` klickt denselben Knopf im DOM.
@@ -102,7 +102,7 @@ Task: offen
 
 ## G7 Kleinkram Server: Namen und Kommentare (niedrig, 5 Befunde, budgeting)
 
-Task: offen
+Task: Kann-Sammlung budgeting-k7m3q
 
 - src/Server/Budgeting/Categories.fs:192 | .claude/rules/semantic-messaging.md | niedrig | `writeLayout` meldet einen gescheiterten Schreibvorgang als `LocalReadFailed`. `LocalWriteFailed`.
 - src/Server/Budgeting/CommandHandlers.fs:225 | .claude/rules/semantic-messaging.md | niedrig | Gescheiterte Schreibvorgänge loggen über `logReadFailure` (auch Zeilen 1163, 1295). Ein `logWriteFailure` in Budgeting/Persistence.fs.
