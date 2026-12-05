@@ -74,11 +74,87 @@ mit Vite 7 gibt es nicht.
 - BC-README infrastructure und CLAUDE.md, wo sie Versionen oder den Ablauf nennen.
 
 ## Acceptance criteria
-Noch offen, nach der Verfeinerung mit Roman.
+Bau und Deploy-Weg
+- [ ] `package.json` und `package-lock.json`: `vite` ^8, `vite-plugin-fable` ^0.6.1, `@tailwindcss/vite` in einer
+      Version, die Vite 8 laut peerDependencies erlaubt. `npm ls vite` meldet kein `invalid`. vite-plugin-pwa bleibt
+      auf 1.x, solange nichts dagegen spricht (ein Wechsel auf 2.0.0 steht mit Grund im Outcome).
+- [ ] `vite.config.js` ohne die Option `babel`. Der Block `VitePWA({...})` ist bis auf Kommentare byteweise
+      unverändert (`git diff` im Outcome).
+- [ ] Dockerfile, Stufe `frontend-build`: Basis `mcr.microsoft.com/dotnet/sdk:10.0-alpine` wie die Backend-Stufe,
+      Node per `apk`. Ein Schritt im Dockerfile bricht den Bau ab, wenn die Node-Hauptversion kleiner ist als die,
+      die Vite 8 verlangt (`engines` von Vite). Kein `apk add dotnet10-sdk` mehr. Kommentare zum postinstall sind
+      weg, das frühe Kopieren der fsproj-Dateien nur noch, wenn es einen Grund hat (steht dann im Kommentar).
+- [ ] Das Dockerfile installiert mit `npm ci --ignore-scripts`. Braucht ein anderes Paket sein Installationsskript
+      für `npm run build`, läuft genau dieses Skript ausdrücklich im Dockerfile, mit Paketname und Grund im
+      Kommentar und im Outcome.
+- [ ] `docker build --platform linux/amd64 .` baut alle Stufen durch, mit einem SDK ab 10.0.404 in der
+      Frontend-Stufe (`dotnet --version` aus dem Image im Outcome). Im Hintergrund starten, mit Wächter nach
+      spätestens 20 Minuten (CLAUDE.md, Abschnitt Gate). Das gebaute Image startet lokal und liefert `/` mit 200
+      samt `sw.js` aus (ohne echte Zugangsdaten, mit leerem Datenverzeichnis).
+- [ ] `./verify.sh` zeigt `VERIFY: PASS`. Zahl der Tests nicht kleiner als vorher (dotnet 6132, node 434) plus die
+      neuen. Kein bestehender Test gelöscht oder abgeschwächt, um grün zu werden. Ein Test, der wegen des neuen
+      Kompilats angepasst werden muss, steht mit Grund im Outcome.
+
+Regressionstest (Test-Doktrin Punkt 8)
+- [ ] Neuer Wächter `scripts/client-build-ohne-installskripte.test.mjs` (läuft in `npm run test:scripts`), mit
+      Kommentar zum Bug (FS0243 im postinstall, Deploy vom 2026-12-05):
+      (a) `node_modules/vite-plugin-fable/package.json` hat weder `preinstall`, `install` noch `postinstall`,
+      und im Paket liegt keine `.fsproj` und kein `Directory.Build.props`;
+      (b) das Dockerfile installiert in der Frontend-Stufe mit `npm ci --ignore-scripts` und enthält kein
+      `apk add dotnet10-sdk`.
+      Gegenprobe im Outcome: gegen den Stand vor der Task (vite-plugin-fable 0.2.1, altes Dockerfile) ist der
+      Wächter rot.
+
+Kompilat und Verhalten
+- [ ] `src/Client/Client.fsproj`: Feliz 3.x. Jede weitere angehobene Paketversion steht mit Grund im Outcome.
+      `dotnet build` ohne neue Warnungen aus NuGet (NU1605, NU1608) und ohne neue Compiler-Warnungen im
+      Client außer denen, die das Outcome einzeln nennt.
+- [ ] `React.fragment` und `React.keyedFragment` sind umbenannt. `React.createDisposable` ist an allen 70 Stellen
+      durch den Weg ersetzt, den Feliz 3 vorsieht (Aufräumfunktion oder `IDisposable` aus `useEffect`). Eine eigene
+      Hilfsfunktion im DS ist erlaubt, wenn sie an einer Stelle liegt und einen Test hat; eine Typerweiterung auf
+      `Feliz.React` mit dem alten Namen nicht. Jeder Effekt räumt weiter auf: für mindestens einen Baustein mit
+      Listener am Dokument (`PageKeys.OnDocument`) belegt ein bestehender oder neuer Browser-Test, dass nach dem
+      Abbau kein Handler mehr feuert.
+- [ ] Kein Verhalten der App geändert. Alle Browser-Tests mit Kennung `[fable]` sind unverändert grün, ebenso
+      `scripts/interpolation-format-guard.test.mjs`.
+- [ ] Jede Falle aus `.claude/rules/fable-pitfalls.md`, die das Kompilat betrifft (sprintf `%.2f`, Formatangaben
+      in `$"…"`, `Math.Round` auf decimal mit und ohne `MidpointRounding`, `style.lineHeight`), ist am neuen
+      Kompilat nachgeprüft, Ergebnis je Falle im Outcome („unverändert“ oder „geändert, so: …“). Der Text der
+      Regel ist angepasst, wo sich etwas geändert hat. Wächter und `roundHalfUp` bleiben in jedem Fall.
+- [ ] Fable.Remoting: ein Browser-Test oder der vorhandene `[fable]`-Bestand belegt gegen den echten Server, dass
+      ein Aufruf mit Record, Option, `decimal` und `DateTime` hin und zurück geht (Serialisierung über Reflection
+      im neuen Kompilat). Fehlt ein solcher Test, kommt er dazu.
+- [ ] PWA unverändert (ADR 0010, ADR 0057): `scripts/pwa-update.test.mjs` grün; im gebauten `sw.js` steht kein
+      `skipWaiting`-Aufruf beim Installieren, `navigateFallbackDenylist` enthält `/api/`, es gibt keine
+      Laufzeit-Route. Zahl der Precache-Einträge vorher und nachher im Outcome.
+- [ ] Bundle-Größe vorher und nachher im Outcome (`index-*.js`, CSS; vorher 2 244 919 und 128 698 Byte). Das
+      Bündel bleibt unter `maximumFileSizeToCacheInBytes`.
+
+Dev-Ablauf
+- [ ] `npm run dev` startet mit Vite 8, die App lädt unter Port 5181 gegen einen laufenden Server ohne Fehler in
+      der Browser-Konsole. Eine Änderung an einer `.fs`-Datei (sichtbarer Text) erscheint ohne Neustart des
+      Dev-Servers im Browser. Beleg per Playwright-Skript oder Protokoll im Outcome; die Änderung wird danach
+      zurückgenommen.
+- [ ] `npm run dev:all`, `npm run dev:restart` mit `--stop`, `npm run screenshot:route` und
+      `npm run export:design-system` laufen (je ein Aufruf, Ergebnis im Outcome).
+- [ ] Ein frischer Checkout baut ohne vorheriges `dotnet restore`: `scripts/worktree-prep.sh` und der erste
+      `npm run build` in einem neuen Worktree gehen durch.
+
+Doku
+- [ ] BC-README infrastructure (Stack, Deployment) und CLAUDE.md nennen den neuen Stand, wo sie heute Versionen
+      oder den Bezug des SDK nennen. Das README_DELTA beschreibt nur, was nach der Task gilt.
 
 ## Notes
-- Offene Entscheidungen für die Verfeinerung: Zuschnitt (eine Task oder Deploy zuerst mit Notbehelf entsperren),
-  Bezug des SDK im Dockerfile, Art des Regressionstests.
+- Entschieden (Roman, 2026-12-05): eine Task für den ganzen Umstieg, kein Notbehelf zum Entsperren. Frontend-Stufe
+  auf dem Microsoft-Image wie die Backend-Stufe, Node per apk. Regressionstest als Wächter in `test:scripts` plus
+  einmaliger Docker-Bau als Beleg (der Docker-Bau dauert unter Emulation über 10 Minuten und läuft nicht im Gate).
+- Entschieden (Conductor): vite-plugin-pwa bleibt auf 1.x (erlaubt Vite 8, weniger bewegliche Teile). Die
+  Typerweiterung aus der Probe ist kein Zielzustand.
+- Keine sichtbare Änderung beabsichtigt, deshalb kein Punkt nach (a) für die Prüfliste. Fällt beim Bau doch eine
+  sichtbare Abweichung auf, steht sie im Outcome und der Conductor legt einen Punkt an.
+- Vite 8 bündelt mit Rolldown statt Rollup und esbuild. Meldet der Bau die Chunk-Größe oder `PLUGIN_TIMINGS`, ist
+  das kein Fehler.
+- Der Worker deployt nicht und pusht nicht.
 - Das Paket 0.6.1 liegt entpackt im Scratchpad der Sitzung (nicht dauerhaft). Optionen stehen in
   `node_modules/vite-plugin-fable/dist/types.d.ts`, sobald es installiert ist.
 - Lokal reproduziert (Roman): `docker build --platform linux/amd64 --target frontend-build .`, unter Emulation

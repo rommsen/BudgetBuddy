@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:52 -- Modeling / Refined: infrastructure-v8f6m - Deploy blockiert, Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** 18 Kriterien. Entschieden (Roman): eine Task für den ganzen Umstieg, Frontend-Stufe auf dem Microsoft-SDK-Image wie die Backend-Stufe, Regressionstest als Wächter in test:scripts plus einmaliger Docker-Bau als Beleg. Conductor: vite-plugin-pwa bleibt auf 1.x, keine Typerweiterung mit dem alten Namen createDisposable.
+
+---
+
 ## 2026-12-05 07:51 -- Capture / Captured: budgeting-baw01 - Leiste Monatserster bietet bei Minus „Ausgleichen“ statt ✓
 
 **Type:** Capture
