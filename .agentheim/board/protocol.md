@@ -5,12 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 19:14 -- Review-Lauf: a9827e84..12177994
+
+**Type:** Review / Review-Lauf
+**Bereich:** a9827e84..12177994 (banking-import-sw1zc in f9f2df4d, budgeting-j5v7a in eea864be, design-system-m4e7q in fcbe7c83)
+**Agents:** review-backend, review-tests (beide Server-Tasks); review-frontend, review-design, review-tests (design-system-m4e7q)
+**Funde:** behoben 28, verworfen 0, Rückfrage 1 (Prüfliste f05-fokus-nach-knopf: Rücksprung des Fokus nach Schließen per Knopf), Ticket 0, Kann-Sammlung 11
+**Commits:** be7400e1 (banking-import: Spalte target, sameKind, sieben Tests), 957de3b7 (budgeting: Befehl anchorFromYnabWith, kein stiller Zufluss 0, Kettenende geprüft, vier Tests), 12177994 (design-system: Fokus zurück auch aus Neue Buchung, Rücksprung im Tasten-Sweep geprüft, Wächter nennt Modal)
+**Verworfen:** keine
+**Kritischer Fund:** Der Rücksprung des Fokus auf den Auslöser war ungetestet (review-tests zu design-system-m4e7q, beide Verifier hatten T5 als Beleg genommen); behoben mit Gegenprobe.
+**Verifikation:** VERIFY: PASS (dotnet 6237, node 461) auf main
+
+---
+
 ## 2026-12-05 18:37 -- Task verified and completed: design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
 
 **Type:** Work / Task completion
 **Task:** design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
 **Summary:** Modal schließt bei Esc am Dokument den obersten Dialog und gibt den Fokus an den Auslöser zurück, Dialog-Stufen T9 im Tasten-Sweep
-**Duration:** 1h16m
+**Duration:** 1h05m
 **Verification:** PASS (iteration 2)
 **Files changed:** 3
 **Tests added:** 3
@@ -23,7 +36,7 @@ Newest entries on top.
 **Type:** Work / Task completion
 **Task:** budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
 **Summary:** Anker aus YNABs Vormonat als Ereignis BudgetAnchoredFromYnab, täglicher Anker-Lauf im Dienst YNAB-Referenz, Bezugssummen und balanceOfAnchor
-**Duration:** 43m
+**Duration:** 37m
 **Verification:** PASS (iteration 1)
 **Files changed:** 11
 **Tests added:** 21
@@ -36,7 +49,7 @@ Newest entries on top.
 **Type:** Work / Task completion
 **Task:** banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
 **Summary:** Abruf prüft Duplikate im Schatten gegen das Kassenbuch und schreibt Abweichungen zum YNAB-Urteil in import_duplicate_comparisons
-**Duration:** 36m
+**Duration:** 34m
 **Verification:** PASS (iteration 1)
 **Files changed:** 13
 **Tests added:** 30
