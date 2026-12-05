@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 9
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 169
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-k7e3s** — Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte (feature) — `todo/ledger-k7e3s-detail-nach-aufteilen-mitschliessen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-k7e3s** — Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte (feature) — `doing/ledger-k7e3s-detail-nach-aufteilen-mitschliessen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
