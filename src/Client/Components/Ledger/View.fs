@@ -3992,6 +3992,15 @@ let selectionPartialNote (selectedCount: int) (loadedCount: int) : string option
     else
         None
 
+/// Die Zeile unter der Karte (ledger-fp4wn): unter `Picked` „und n weitere, gerade nicht in der Liste“ für gewählte
+/// Buchungen, die das Nachladen aus dem geladenen Fenster geschoben hat; sonst `selectionPartialNote`.
+let selectionSummaryNote (model: Model) (selectedCount: int) (loadedCount: int) : string option =
+    match model.Selection with
+    | Picked _ when loadedCount < selectedCount ->
+        Some $"und {Money.formatCount (selectedCount - loadedCount)} weitere, gerade nicht in der Liste"
+    | Picked _ -> None
+    | _ -> selectionPartialNote selectedCount loadedCount
+
 /// Steht „Rückfrage zurücknehmen“ in der Zusammenfassung? Nur, wenn eine gewählte Buchung gefragt ist (BB). Unter
 /// „alle“ kennt die Liste nur die geladenen; dann reicht auch der Zähler `AskLenaCount` vom Server.
 let selectionOffersWithdraw (model: Model) : bool =
@@ -4094,7 +4103,7 @@ let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : React
             Categories =
                 summary.ByCategory
                 |> List.map (fun line -> { MultiSelect.SummaryLine.Label = line.Label; Amount = money line.Amount; Missing = line.WithoutCategory })
-            Note = selectionPartialNote totals.Count summary.Count
+            Note = selectionSummaryNote model totals.Count summary.Count
             ReviewedLabel = selectionAllReviewedLabel
             ReviewedBusy = run.ReviewBusy
             Locked = run.Locked

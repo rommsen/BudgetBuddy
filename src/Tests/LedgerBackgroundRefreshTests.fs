@@ -353,6 +353,119 @@ let refreshTests =
     ]
 
 // ============================================
+// Gewählte Buchungen außerhalb des geladenen Fensters (ledger-fp4wn)
+// ============================================
+
+/// 100 Zeilen geladen (Treffer 150), 3 und 100 per Klick aufs Kästchen gewählt, dann schiebt das Nachladen
+/// eine neue Buchung oben hinein und 100 aus dem Fenster. Die Auswahl entsteht über das echte `update`.
+let private pickedThenPushedOut (row100: LedgerEntryView) : Model =
+    let rows = [ for n in 1..99 -> entry n ] @ [ row100 ]
+    let model = loadedModel rows 150 1
+    let picked, _, _ = update (ClickRowCheckbox (idOf 3, false)) model
+    let picked, _, _ = update (ClickRowCheckbox (idOf 100, false)) picked
+    let started, answer = startRefresh picked
+    let pushed = entry 1000 :: [ for n in 1..99 -> entry n ]
+    let after, _, _ = update (answer (Ok (pageOf pushed 151 -1m))) started
+    after
+
+/// Die Antwort eines weiteren Nachladens mit `rows` im Fenster.
+let private refreshWith (rows: LedgerEntryView list) (model: Model) : Model =
+    let started, answer = startRefresh model
+    let after, _, _ = update (answer (Ok (pageOf rows 151 -1m))) started
+    after
+
+[<Tests>]
+let outsideWindowTests =
+    testList "Kassenbuch: Auswahl außerhalb des geladenen Fensters" [
+
+        // Regression ledger-fp4wn: unter `Picked` zählte `selectionTotals` nur geladene Zeilen. Rutschte eine
+        // gewählte Buchung beim Nachladen aus dem Fenster, zeigte die Leiste „1 ausgewählt“, „Geprüft“ traf
+        // aber beide.
+        test "Zwei gewählt, eine rutscht aus dem Fenster: die Leiste zeigt 2 ausgewählt und die Summe beider" {
+            let after = pickedThenPushedOut (entry 100)
+            let totals = selectionTotals after
+            Expect.equal (selectionBarCountText totals.Count) "2 ausgewählt" "beide gezählt"
+            Expect.equal totals.Amount (eur -1030m) "-30 und -1000"
+        }
+
+        test "Der Betrag einer nicht geladenen gewählten Buchung kommt aus ihrem letzten geladenen Stand" {
+            let out = pickedThenPushedOut (entry 100)
+            // 100 kommt mit neuem Betrag zurück ins Fenster (Treffer aus dem Spiegel-Lauf) …
+            let back = refreshWith ([ for n in 1..99 -> entry n ] @ [ entryWith 100 -555m ]) out
+            Expect.equal (selectionTotals back).Amount (eur -585m) "geladen: der neue Betrag"
+            // … und rutscht wieder hinaus: die Summe behält den neuen Stand.
+            let outAgain = refreshWith (entry 1000 :: [ for n in 1..99 -> entry n ]) back
+            let totals = selectionTotals outAgain
+            Expect.equal totals.Count 2 "beide gezählt"
+            Expect.equal totals.Amount (eur -585m) "-30 und der zuletzt geladene Betrag -555"
+        }
+
+        test "Eine in YNAB gelöschte gewählte Buchung außerhalb des Fensters zählt mit, aber nicht in die Summe" {
+            let after = pickedThenPushedOut { entry 100 with DeletedInYnab = true }
+            let totals = selectionTotals after
+            Expect.equal totals.Count 2 "beide gezählt"
+            Expect.equal totals.Amount (eur -30m) "nur 3"
+        }
+
+        test "Die Zusammenfassung nennt die nicht geladenen als Zeile unter den geladenen" {
+            let after = pickedThenPushedOut (entry 100)
+            let loaded = selectedEntries after
+            Expect.equal (loaded |> List.map (fun e -> e.Id)) [ idOf 3 ] "gelistet ist die geladene"
+            Expect.equal
+                (Components.Ledger.View.selectionSummaryNote after (selectionTotals after).Count (List.length loaded))
+                (Some "und 1 weitere, gerade nicht in der Liste")
+                "der Rest als Zeile"
+            let allLoaded = refreshWith ([ for n in 1..100 -> entry n ]) after
+            Expect.isNone
+                (Components.Ledger.View.selectionSummaryNote allLoaded 2 2)
+                "alle geladen: keine Zeile"
+        }
+
+        test "Bleibt nur eine nicht geladene gewählt, gibt es kein Detail und die Leiste zeigt 1 ausgewählt" {
+            let after = pickedThenPushedOut (entry 100)
+            let one, _, _ = update (ClickRowCheckbox (idOf 3, false)) after
+            Expect.equal one.Selection (Picked (Set.singleton (idOf 100))) "nur 100 gewählt"
+            Expect.isNone (singleSelectedEntry one) "kein Detail"
+            Expect.isNone one.DetailFor "kein offenes Detail"
+            Expect.equal (Components.Ledger.View.desktopBarFor one) Components.Ledger.View.SingleSelectionBar "Leiste einer Buchung"
+            Expect.equal (Components.Ledger.View.panelContentFor one) Components.Ledger.View.PanelEmpty "Panel ohne Detail"
+            Expect.equal (selectionBarCountText (selectionTotals one).Count) "1 ausgewählt" "1 ausgewählt"
+            Expect.equal (selectionTotals one).Amount (eur -1000m) "Betrag von 100"
+        }
+
+        test "Geprüft und Kategorie setzen schicken genau die gezählten Ids" {
+            let after = pickedThenPushedOut (entry 100)
+            let count = (selectionTotals after).Count
+            let _, reviewCmd, _ = update StartReviewMarkBatch after
+            match dispatched reviewCmd with
+            | [ RunReviewMarkBatch (BatchPicked ids) ] ->
+                Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) "Geprüft: 3 und 100"
+                Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
+            | other -> failtestf "Erwartet RunReviewMarkBatch mit BatchPicked, war %A" other
+            let _, categoryCmd, _ = update (StartCategoryBatch None) after
+            match dispatched categoryCmd |> List.choose (function RunCategoryBatch (s, _) -> Some s | _ -> None) with
+            | [ BatchPicked ids ] ->
+                Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) "Kategorie: 3 und 100"
+                Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
+            | other -> failtestf "Erwartet RunCategoryBatch mit BatchPicked, war %A" other
+        }
+
+        test "Auswahl aufheben und Filterwechsel leeren die Auswahl samt den gemerkten Beträgen" {
+            let after = pickedThenPushedOut (entry 100)
+            let cleared, _, _ = update ClearSelection after
+            Expect.isTrue (Map.isEmpty cleared.PickedRows) "aufgehoben: nichts gemerkt"
+            Expect.equal (selectionTotals cleared).Count 0 "aufgehoben: keine Auswahl"
+            let again, _, _ = update (ClickRowCheckbox (idOf 3, false)) cleared
+            let totals = selectionTotals again
+            Expect.equal totals.Count 1 "neu gewählt: nur 3"
+            Expect.equal totals.Amount (eur -30m) "kein Betrag der alten Auswahl"
+            let switched, _, _ = update (SelectFilter (OneAccount otherAccountId)) after
+            Expect.equal switched.Selection NoSelection "Filterwechsel: keine Auswahl"
+            Expect.isTrue (Map.isEmpty switched.PickedRows) "Filterwechsel: nichts gemerkt"
+        }
+    ]
+
+// ============================================
 // Konten-Antwort nach dem Spiegel-Lauf: wann sie doch neu aufbaut
 // ============================================
 
