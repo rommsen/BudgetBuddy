@@ -1823,15 +1823,15 @@ let private closeReviewDetail (model: Model) : Model * Cmd<Msg> =
     model', refresh
 
 /// Nach der Antwort auf Speichern im Split-Editor (ledger-k7e3s): kam der Editor über „Aufteilen“ auf der Karte
-/// (`fromCard`, vor der Antwort bestimmt), schließt das Detail mit, und die Rückmeldung geht in die Zeile unter „Passt,
-/// weiter“. Sonst bleibt das Detail, und die Rückmeldung geht dorthin, wo `detailNoteRoute` vor der Antwort hinzeigte.
+/// (bestimmt an `before`, dem Modell vor der Antwort), schließt das Detail mit, und die Rückmeldung geht in die Zeile
+/// unter „Passt, weiter“. Sonst bleibt das Detail, und die Rückmeldung geht dorthin, wo `detailNoteRoute` vor der
+/// Antwort hinzeigte. `model'` ist das Modell nach dem Eintragen der Antwort, `cmd` deren Befehle.
 let private closeSplitDetail
-    (fromCard: bool)
     (entryId: Guid)
-    (model': Model, cmd: Cmd<Msg>)
     (before: Model)
+    (model': Model, cmd: Cmd<Msg>)
     : Model * Cmd<Msg> * DetailNoteRoute =
-    if fromCard then
+    if splitClosesDetail before entryId then
         let closed, refresh = closeReviewDetail model'
         closed, Cmd.batch [ cmd; refresh ], NoteOnReviewCard
     else
@@ -4042,11 +4042,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | CloseSplitEditor ->
         match model.SplitEditor with
-        // Über „Aufteilen“ auf der Karte geöffnet (ledger-k7e3s): „Abbrechen“, × und Esc schließen das Detail mit.
-        | Some editor when not (rowBusy CategoryLock model editor.EntryId) && splitClosesDetail model editor.EntryId ->
-            let closed, refresh = closeReviewDetail model
-            closed, refresh, NoOp
-        | Some editor when not (rowBusy CategoryLock model editor.EntryId) -> { model with SplitEditor = None }, Cmd.none, NoOp
+        | Some editor when not (rowBusy CategoryLock model editor.EntryId) ->
+            // Über „Aufteilen“ auf der Karte geöffnet (ledger-k7e3s): „Abbrechen“, × und Esc schließen das Detail mit.
+            if splitClosesDetail model editor.EntryId then
+                let closed, refresh = closeReviewDetail model
+                closed, refresh, NoOp
+            else
+                { model with SplitEditor = None }, Cmd.none, NoOp
         | _ -> model, Cmd.none, NoOp
 
     | OpenCapture -> openCapture (captureFilterAccount model) model
@@ -4430,14 +4432,14 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | SplitsSaved (entryId, lines, Ok outcome) ->
         // Der Stand vor dem Speichern steht noch in der Liste: daraus kommt der Rückweg.
-        let before = findEntry model entryId
-        let fromCard = splitClosesDetail model entryId
+        let entryBefore = findEntry model entryId
         let model', cmd = applySplitResult entryId lines outcome model
+        // Erst schließen, dann die Folgebefehle am geschlossenen Modell: schließt das Detail, lädt keine Historie.
+        let model', cmd, route = closeSplitDetail entryId model (model', cmd)
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
-        let model', cmd, route = closeSplitDetail fromCard entryId (model', cmd) model
         let unsplit = SplitEditor.isUnsplitResult lines
         let field = if unsplit then AtCategory else AtSplits
-        match outcome.Change, outcome.WriteBack, before with
+        match outcome.Change, outcome.WriteBack, entryBefore with
         | CategoryUnchanged, CategorySendFailed reason, _ -> reportSplitNote route (notInYnabDetailNote entryId field reason) (model', cmd)
         | CategoryUnchanged, _, _ -> model', cmd, NoOp
         | CategoryChanged, writeBack, Some entry ->
@@ -4463,18 +4465,19 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Betrag und Aufteilung zusammen (ADR 0092 Punkt 3). Kein "Rückgängig": die alte Aufteilung
     // gehört zum alten Betrag, ein Rückweg wäre ein zweiter Ersatz (Abweichung vom Prototyp).
     | SplitsWithAmountSaved (entryId, lines, amount, Ok outcome) ->
-        let fromCard = splitClosesDetail model entryId
         let model', cmd = applySplitResult entryId lines outcome model
         let changed = outcome.Change = CategoryChanged
         let model'' =
             match findEntry model' entryId with
             | Some entry when changed -> replaceEntry { entry with Amount = amount } model'
             | _ -> model'
+        // Erst schließen, dann die Folgebefehle am geschlossenen Modell: die Salden laden immer, die Historie nur bei
+        // offenem Detail.
+        let model'', cmd, route = closeSplitDetail entryId model (model'', cmd)
         let follow = if changed then afterAmountChange entryId model'' else Cmd.none
         // Ein Fehlschlag holt die Buchung ohnehin neu (`applySplitResult`); sonst die Sperren nach dem Ersatz.
         let cmd = Cmd.batch [ cmd; follow ]
         let amountText = Client.DesignSystem.Money.formatAmountText false true amount.Amount amount.Currency
-        let model'', cmd, route = closeSplitDetail fromCard entryId (model'', cmd) model
         match outcome.WriteBack with
         | CategorySendFailed reason -> reportSplitNote route (amountChangedNote entryId amountText (Some reason) None) (model'', cmd)
         | _ when changed -> reportSplitNote route (amountChangedNote entryId amountText None None) (model'', cmd)
@@ -5707,6 +5710,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
             { model' with SplitEditor = None }
         | _ -> model'
     // Die Herkunft „Aufteilen auf der Karte“ (ledger-k7e3s) endet mit dem Editor, dem Detail oder der Karte.
+    // Diese Regel ist die maßgebliche Stelle; das Löschen in `closeReviewDetail` ist nur eine Abkürzung.
     let model' =
         match model'.Review with
         | Some ({ SplitFromCard = Some entryId } as review)
