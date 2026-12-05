@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:53 -- Modeling / Promoted: design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 16:53 -- Modeling / Promoted: budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
 
 **Type:** Modeling / Promote
