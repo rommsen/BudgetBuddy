@@ -1,7 +1,7 @@
 ---
 id: ledger-dgf6p
 title: "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-05
