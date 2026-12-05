@@ -38,6 +38,11 @@
 //     Unterkante). Bricht ein Element um, beginnt es erst unter der Unterkante der Zeile davor. Eine feste Pixelzahl
 //     braucht es dafür nicht, nur die übliche Toleranz von einem Pixel. Die Invariante greift nur in Zuständen mit
 //     `oneRow`.
+//  14 ein ungültiges Feld trägt den roten Rand (design-system-r7kfe, Styleguide §2 und §5): jedes sichtbare Element mit
+//     `aria-invalid="true"` hat an allen vier Seiten einen Rand in der Fehlerfarbe (`--color-error`), mit und ohne
+//     Fokus. Gemessen wird erst im jetzigen Fokus, dann im anderen (Fokus setzen oder nehmen), jeweils nach dem Ende
+//     des Übergangs der Randfarbe; danach steht der Fokus wieder wie vorher. Anlass: ein leerer Betrag in „Neue
+//     Buchung“ hatte nur rote Ziffern, `.input-field` ohne Layer schlug die Fehlerfarbe (Prüfliste f30-input-error).
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -631,6 +636,103 @@ export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 
   });
 }
 
+/// Invariante 14: jedes sichtbare Feld mit `aria-invalid="true"` hat den Rand in der Fehlerfarbe, mit und ohne Fokus.
+/// Liefert Verletzungen als `{ inv: 14, selector, value }`.
+export async function measureInvalidEdge(page) {
+  return page.evaluate(async () => {
+    const out = [];
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const describe = (el) => {
+      const parts = [];
+      const own = el.getAttribute("data-testid");
+      const holder = own ? null : el.closest("[data-testid]");
+      if (holder) parts.push(`[data-testid="${holder.getAttribute("data-testid")}"]`);
+      let tag = el.tagName.toLowerCase();
+      if (own) tag += `[data-testid="${own}"]`;
+      parts.push(tag);
+      const name = (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.id || "").replace(/\s+/g, " ").trim();
+      if (name) parts.push(`"${name.length > 40 ? name.slice(0, 40) + "…" : name}"`);
+      return parts.join(" ");
+    };
+    const shown = (el) => {
+      if (el.closest('[inert], [aria-hidden="true"]')) return false;
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const parked = (el) => {
+      for (let node = el; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).position === "fixed") {
+          const r = node.getBoundingClientRect();
+          return r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw;
+        }
+      }
+      return false;
+    };
+    // Jede CSS-Farbe als sRGB mit Alpha (wie Invariante 10): die Leinwand rechnet sie um.
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const rgba = (css) => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "rgba(0, 0, 0, 0)";
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].join(",");
+    };
+    // Die Fehlerfarbe dort, wo das Feld steht (ein Thema kann die Variable umsetzen).
+    const errorColor = (el) => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "color: var(--color-error); position: absolute; display: none;";
+      el.parentElement.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    // Der Rand wechselt per Übergang (`transition: border-color`): gemessen wird erst nach seinem Ende.
+    const rest = async (el) => {
+      await frame();
+      await frame();
+      const timeout = new Promise((done) => setTimeout(done, 2000));
+      await Promise.race([Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))), timeout]);
+    };
+    const check = (el, label) => {
+      const s = getComputedStyle(el);
+      const want = rgba(errorColor(el));
+      for (const side of ["Top", "Right", "Bottom", "Left"]) {
+        const width = parseFloat(s[`border${side}Width`]);
+        const color = s[`border${side}Color`];
+        if (s[`border${side}Style`] === "none" || width === 0) {
+          out.push({ inv: 14, selector: describe(el), value: `${label}: kein Rand (${side.toLowerCase()})` });
+          return;
+        }
+        if (rgba(color) !== want) {
+          out.push({ inv: 14, selector: describe(el), value: `${label}: Randfarbe ${color}, erwartet ${errorColor(el)}` });
+          return;
+        }
+      }
+    };
+    const fields = [...document.querySelectorAll('[aria-invalid="true"]')].filter((el) => shown(el) && !parked(el));
+    for (const el of fields) {
+      const before = document.activeElement;
+      const focused = before === el;
+      check(el, focused ? "mit Fokus" : "ohne Fokus");
+      if (focused) el.blur();
+      else el.focus({ preventScroll: true });
+      await rest(el);
+      // Ein Handler beim Fokuswechsel kann den Fehler auflösen: dann gibt es nichts mehr zu messen.
+      if (el.isConnected && el.getAttribute("aria-invalid") === "true" && shown(el)) check(el, focused ? "ohne Fokus" : "mit Fokus");
+      if (focused) el.focus({ preventScroll: true });
+      else if (before && before !== document.body && before.isConnected) before.focus({ preventScroll: true });
+      else el.blur();
+      await rest(el);
+    }
+    return out;
+  });
+}
+
 /// Steht ein Sheet, Popover oder Dialog offen?
 export const hasOpenLayer = (page) =>
   page.evaluate(() => [...document.querySelectorAll(".bottom-sheet.active, [data-layer]")].some((el) => el.checkVisibility()));
@@ -841,7 +943,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
   page.setDefaultTimeout(20000);
   const found = [];
   const unmocked = new Set();
-  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]).includes(n);
+  const want = (n) => (checks ?? state.checks ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]).includes(n);
   try {
     // Was nicht gemockt ist, antwortet mit 500 und wird gemeldet: ein Fehler-Toast verfälschte die Messung.
     await page.route("**/api/**", (route) => {
@@ -888,6 +990,7 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     const row = state.oneRow?.(page, { width, mobile });
     if (row && (await mark(row, "data-sweep-row")) < 2) throw new Error("oneRow nennt weniger als zwei Elemente");
     found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13].filter(want) })));
+    if (want(14)) found.push(...(await measureInvalidEdge(page)));
 
     // Mit offener Tastatur: das Feld hat den Fokus, der Viewport halbiert sich, was `keyboard.reach` nennt,
     // bleibt ohne Scrollen sichtbar.

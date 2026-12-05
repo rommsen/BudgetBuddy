@@ -199,20 +199,20 @@ let email value onChange placeholder =
 let number value onChange placeholder =
     text { textInputDefaults with Value = value; OnChange = onChange; Placeholder = placeholder; Type = "number" }
 
-/// Die Klasse eines Betragsfelds: Mono, Ziffern gleich breit, bei ungültiger Eingabe färbt `input-invalid`
-/// die Ziffern rot (`styles.css`). `hero` macht den Betrag groß (`input-amount-hero`, Formular "Neue Buchung"
-/// und Sheet "Betrag"). Zugewiesen, Holen und Abgeben, das Target und das Kassenbuch teilen sie.
+/// Die Klasse eines Betragsfelds: Mono, Ziffern gleich breit. Bei ungültiger Eingabe färbt `input-invalid` die
+/// Ziffern rot und `input-invalid-edge` den Rand, auch mit Fokus (`styles.css`, design-system-r7kfe), ohne das
+/// Schütteln von `InputState.Error`: der Fehler kommt teils schon beim Tippen. Der Aufrufer setzt dazu
+/// `AriaInvalid`. `hero` macht den Betrag groß (`input-amount-hero`, Formular "Neue Buchung" und Sheet "Betrag").
+/// Zugewiesen, Holen und Abgeben, das Target, der Split-Editor und das Kassenbuch teilen sie.
 let amountFieldClass (hero: bool) (invalid: bool) : string =
     let heroClass = if hero then " input-amount-hero" else ""
-    let invalidClass = if invalid then " input-invalid" else ""
+    let invalidClass = if invalid then " input-invalid input-invalid-edge" else ""
     $"w-full input-amount{heroClass}{invalidClass} tabular-nums"
 
 /// Ein Betrag in einer Reihe schmaler Felder (Sheet „Minus ausgleichen“, budgeting-q8m4z): wie `amountFieldClass`, dazu
-/// rechtsbündig. Ungültig zusätzlich mit rotem Rand, auch mit Fokus (`input-invalid-edge`, Skizze), ohne das Schütteln
-/// von `InputState.Error`: der Fehler kommt hier schon beim Tippen.
+/// rechtsbündig.
 let amountFieldEndClass (invalid: bool) : string =
-    let edge = if invalid then " input-invalid-edge" else ""
-    $"{amountFieldClass false invalid} input-amount-end{edge}"
+    $"{amountFieldClass false invalid} input-amount-end"
 
 // ============================================
 // Textarea

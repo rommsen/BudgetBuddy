@@ -2503,6 +2503,29 @@ export const STATES = [
     },
     primary: (page) => page.locator('[data-testid="ledger-detail-panel"]').getByRole("button", { name: "Buchung anlegen", exact: true }),
   },
+  // Bug design-system-r7kfe (Prüfliste f30-input-error): „Buchung anlegen“ mit leerem Betrag zeigte am Betragsfeld nur
+  // rote Ziffern, keinen roten Rand. Wie `kassenbuch-erfassen-feldfehler`, hier am PC im Panel; Invariante 14 prüft den
+  // Rand des Felds mit `aria-invalid`.
+  {
+    name: "kassenbuch-erfassen-panel-feldfehler",
+    route: "/ledger",
+    widths: [PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockCapture(page, { catchAll: false });
+    },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Neue Buchung" }).locator("visible=true").first().click();
+      const panel = page.locator('[data-testid="ledger-detail-panel"]');
+      await panel.locator('[data-testid="capture-recent"]').waitFor();
+      const field = panel.locator('[data-testid="capture-amount"] input');
+      await field.fill("");
+      await panel.getByRole("button", { name: "Buchung anlegen", exact: true }).click();
+      await panel.locator('[data-testid="capture-amount-error"]').waitFor();
+      if ((await field.getAttribute("aria-invalid")) !== "true") throw new Error("Betragsfeld im Panel ohne aria-invalid");
+    },
+    primary: (page) => page.locator('[data-testid="ledger-detail-panel"]').getByRole("button", { name: "Buchung anlegen", exact: true }),
+  },
   // ledger-ea70s: die Kategorie-Auswahl im Buchungs-Detail ersetzt am Handy den Inhalt des Sheets (§7.15).
   {
     name: "kassenbuch-detail-kategorie",
