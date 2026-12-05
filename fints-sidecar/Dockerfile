@@ -1,6 +1,6 @@
 # FinTS-Sidecar (ADR 0102). Bauen: npm run test:fints-sidecar (nur Tests) oder npm run dev:fints.
 # Basis per Digest fest; Abhängigkeiten nur aus dem Lockfile mit Hashes.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS base
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
