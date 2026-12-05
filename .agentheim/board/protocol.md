@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:53 -- Modeling / Refined: ledger-y67ys - Geprüft für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Auf den Sammel-Prüfvermerk geschnitten und neu betitelt. Roman: geprüft mit Hinweis wie im Einzelweg (ADR 0050 Punkt 12), die Abweichung aus ledger-nhwrt entfällt. Die vier Umrechnungen nach Milliunits gehen in die Kann-Sammlung (kein Geldfehler, gleich bis drei Nachkommastellen).
+**Split into:** ledger-nt03p (deutsche und feste Fehlertexte an der Server-Grenze), ledger-xeza9 kommt aus budgeting-wyhhr (Bob und deaktivierte Kategorien)
+
+---
+
 ## 2026-12-05 23:53 -- Modeling / Captured: ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
 
 **Type:** Modeling / Capture
