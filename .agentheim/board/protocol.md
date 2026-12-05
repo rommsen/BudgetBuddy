@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:51 -- Capture / Captured: budgeting-baw01 - Leiste Monatserster bietet bei Minus „Ausgleichen“ statt ✓
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Leiste Monatserster bietet bei Minus „Ausgleichen“ statt ✓ (Prüfliste f30-monatserster)
+
+---
+
+## 2026-12-05 07:51 -- Capture / Captured: ledger-k7e3s - Nach dem Aufteilen von der Karte das Detail mitschließen
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Nach dem Aufteilen von der Karte das Detail mitschließen (Prüfliste f21-nach-aufteilen)
+
+---
+
 ## 2026-12-05 07:50 -- Modeling / Captured: infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
 
 **Type:** Modeling / Capture
