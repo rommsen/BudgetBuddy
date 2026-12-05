@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:52 -- Modeling / Refined: budgeting-vk926 - Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Vier Befunde am Code bestätigt, dazu die Ansicht und FrameLoaded mit derselben Ursache. Kriterien: eine Prüfung am Ende von update schließt das Sheet, wenn sein Monat nicht der gezeigte ist; Balance.update prüft den Monat; eine Antwort nach dem Schließen steht in der Leiste. Roman: Schließen bleibt während eines Aufrufs möglich. Aus den Quellen entschieden: Erfolg wird gemeldet, kein Rückgängig und kein Erneut in der Leiste, Zuletzt verwendet scheitert ohne Meldung.
+
+---
+
 ## 2026-12-05 23:49 -- Modeling / Promoted: ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
 
 **Type:** Modeling / Promote
