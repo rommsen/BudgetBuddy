@@ -1,7 +1,7 @@
 ---
 id: ledger-mmh7k
 title: "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-05

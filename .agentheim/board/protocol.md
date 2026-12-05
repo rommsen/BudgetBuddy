@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:47 -- Modeling / Promoted: ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:47 -- Modeling / Refined: ledger-mmh7k - Kassenbuch zeigt nach einer Änderung den alten Stand
 
 **Type:** Modeling / Refine
