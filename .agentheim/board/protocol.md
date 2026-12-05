@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:38 -- Capture / Captured: ledger-rjzht - "Speichern im Kassenbuch: Spinner am falschen Knopf, Fokus und Tastatur gehen verloren"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bestandsreview ledger 2026-12-05, Gruppe G2: Speichern im Kassenbuch: Spinner am falschen Knopf, Fokus und Tastatur gehen verloren
+
+---
+
 ## 2026-12-05 23:38 -- Capture / Captured: ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
 
 **Type:** Capture
