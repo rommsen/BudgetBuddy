@@ -1434,6 +1434,27 @@ let private InputDemo () =
                         ]
                     ]
                 ]
+                // Dasselbe mit einem unlesbaren Wert: erst mit Eingabe sind auch die Ziffern rot (Styleguide §5).
+                Html.div [
+                    prop.custom ("data-testid", "styleguide-amount-invalid-text")
+                    prop.children [
+                        Input.text
+                            { Input.textInputDefaults with
+                                Value = "12,5x"
+                                Placeholder = "0,00 €"
+                                Size = Input.Large
+                                InputMode = Some "decimal"
+                                AriaLabel = Some "Betrag"
+                                DescribedBy = Some "styleguide-amount-invalid-text-error"
+                                AriaInvalid = true
+                                ClassName = Some (Input.amountFieldClass true true) }
+                        Html.div [
+                            prop.id "styleguide-amount-invalid-text-error"
+                            prop.children [ ErrorDisplay.inline' Components.Ledger.Capture.amountInvalidText ]
+                        ]
+                    ]
+                ]
+                note "Ungültig: amountFieldClass true true hält den Rand auch mit Fokus rot und schüttelt nicht. Leer zeigt das Feld nur Rand und Text, mit Eingabe sind auch die Ziffern rot."
                 Input.toggle toggleValue setToggleValue (Some "Auto-Kategorisierung aktiv")
                 // switchRow: Schalter als Zeile mit Erklärung (Schalter "Aktiv" der Seite Kategorien, budgeting-sn2sn).
                 Input.switchRow "styleguide-switch-row" "Aktiv" "Deaktiviert verschwindet sie aus Auswahl und Budget. Buchungen und Historie bleiben." toggleValue false setToggleValue

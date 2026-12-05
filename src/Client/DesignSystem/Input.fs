@@ -203,7 +203,8 @@ let number value onChange placeholder =
 /// Ziffern rot und `input-invalid-edge` den Rand, auch mit Fokus (`styles.css`, design-system-r7kfe), ohne das
 /// Schütteln von `InputState.Error`: der Fehler kommt teils schon beim Tippen. Der Aufrufer setzt dazu
 /// `AriaInvalid`. `hero` macht den Betrag groß (`input-amount-hero`, Formular "Neue Buchung" und Sheet "Betrag").
-/// Zugewiesen, Holen und Abgeben, das Target, der Split-Editor und das Kassenbuch teilen sie.
+/// Zugewiesen, Holen und Abgeben, das Target, der Split-Editor, das Kassenbuch und über `amountFieldEndClass` das
+/// Sheet „Minus ausgleichen“ teilen sie.
 let amountFieldClass (hero: bool) (invalid: bool) : string =
     let heroClass = if hero then " input-amount-hero" else ""
     let invalidClass = if invalid then " input-invalid input-invalid-edge" else ""
