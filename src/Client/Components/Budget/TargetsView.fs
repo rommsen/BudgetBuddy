@@ -309,7 +309,7 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
                         { Button.defaultProps with
                             Text = "Fehlgeschlagene erneut senden"
                             Variant = Button.Primary
-                            IsLoading = applied.Retrying
+                            IsBusy = applied.Retrying
                             IsDisabled = not (canStartMove model)
                             OnClick = fun () -> dispatch RetryFailed }
             ]

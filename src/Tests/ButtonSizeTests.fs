@@ -28,25 +28,18 @@ let private tests =
 // verlöre er den Fokus, sobald der eigene Aufruf läuft.
 let private busyTests =
     testList "Button: IsBusy" [
-        test "IsBusy setzt aria-disabled und aria-busy und zeigt den Spinner, ohne disabled" {
-            Expect.equal
-                (Button.buttonState { Button.defaultProps with IsBusy = true })
-                { Disabled = false; AriaDisabled = true; AriaBusy = true; ShowsSpinner = true }
-                "busy"
-        }
-        test "IsLoading und IsDisabled setzen weiter disabled" {
-            Expect.equal
-                (Button.buttonState { Button.defaultProps with IsLoading = true })
-                { Disabled = true; AriaDisabled = false; AriaBusy = true; ShowsSpinner = true }
-                "loading"
-            Expect.equal
-                (Button.buttonState { Button.defaultProps with IsDisabled = true; IsBusy = true })
-                { Disabled = true; AriaDisabled = false; AriaBusy = false; ShowsSpinner = false }
-                "gesperrt geht vor"
-            Expect.equal
-                (Button.buttonState Button.defaultProps)
-                { Disabled = false; AriaDisabled = false; AriaBusy = false; ShowsSpinner = false }
-                "frei"
+        // design-system-bh4kx: gesperrt ging vor beschäftigt. Aufrufer, die den eigenen Lauf in ihre Sperre einrechnen
+        // (Tab Geld, Split-Editor, Detail), bekamen `disabled` ohne Spinner, der Fokus fiel auf `body` und am Handy
+        // schloss die Tastatur. Jetzt geht beschäftigt vor gesperrt, alle vier Kombinationen.
+        test "Beschäftigt geht vor gesperrt, in allen vier Kombinationen" {
+            let busy : Button.ButtonState = { Disabled = false; AriaDisabled = true; AriaBusy = true; ShowsSpinner = true }
+            let free : Button.ButtonState = { Disabled = false; AriaDisabled = false; AriaBusy = false; ShowsSpinner = false }
+            let locked : Button.ButtonState = { free with Disabled = true }
+            for isBusy, isDisabled, expected in [ false, false, free; false, true, locked; true, false, busy; true, true, busy ] do
+                Expect.equal
+                    (Button.buttonState { Button.defaultProps with IsBusy = isBusy; IsDisabled = isDisabled })
+                    expected
+                    $"beschäftigt {isBusy}, gesperrt {isDisabled}"
         }
         // budgeting-c6vn4 (P3): ein beschäftigter Knopf sah beim Überfahren aus, als ließe er sich tippen.
         test "Ein beschäftigter Knopf trägt keine Hover-Klassen, ein freier schon" {
@@ -86,7 +79,7 @@ let private lockedTests =
 let private submitTests =
     let buttonOf (state: Form.SubmitState) =
         Button.buttonState
-            { Button.defaultProps with IsLoading = state.IsLoading; IsBusy = state.IsBusy; IsDisabled = state.IsDisabled }
+            { Button.defaultProps with IsBusy = state.IsBusy; IsDisabled = state.IsDisabled }
     testList "Form: Absenden-Knopf" [
         test "läuft der eigene Aufruf, dreht der Spinner ohne disabled, auch wenn ein Pflichtfeld fehlt oder gesperrt ist" {
             for locked in [ false; true ] do
@@ -107,11 +100,6 @@ let private submitTests =
                 (buttonOf (Form.submitState (Form.BusyCall (false, false)) []))
                 { Disabled = false; AriaDisabled = false; AriaBusy = false; ShowsSpinner = false }
                 "frei"
-        }
-        test "der Ladezustand von submitButton setzt weiter disabled" {
-            Expect.isTrue (buttonOf (Form.submitState (Form.LoadingCall true) [])).Disabled "lädt"
-            Expect.isFalse (Form.submitState (Form.LoadingCall true) [ "Name" ]).ShowsMissing "kein Hinweis beim Laden"
-            Expect.isTrue (Form.submitState (Form.LoadingCall false) [ "Name" ]).ShowsMissing "Hinweis"
         }
     ]
 

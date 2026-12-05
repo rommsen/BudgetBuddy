@@ -19,26 +19,23 @@ let missingFieldsText (missingFields: string list) : string =
     let fields = String.concat ", " missingFields
     $"Bitte ausfüllen: {fields}"
 
-/// Wie ein Absenden-Knopf seinen Aufruf zeigt.
+/// Wie ein Absenden-Knopf seinen Aufruf zeigt. Den früheren Ladezustand mit `disabled` gibt es nicht mehr
+/// (design-system-bh4kx): jeder Absenden-Knopf zeigt den eigenen Aufruf über `IsBusy`.
 type SubmitCall =
-    /// `IsLoading`: der Aufruf läuft, der Knopf ist `disabled` (verliert den Fokus).
-    | LoadingCall of isLoading: bool
     /// `IsBusy` (§5): der eigene Aufruf läuft, Spinner mit `aria-busy` und `aria-disabled`, kein `disabled`, der Fokus
     /// bleibt. `locked`: eine fremde Sperre, setzt `disabled`.
     | BusyCall of isBusy: bool * locked: bool
 
 /// Was ein Absenden-Knopf trägt: die Props für `Button` und ob der gelbe Hinweis auf fehlende Pflichtfelder steht.
-type SubmitState = { IsLoading: bool; IsBusy: bool; IsDisabled: bool; ShowsMissing: bool }
+type SubmitState = { IsBusy: bool; IsDisabled: bool; ShowsMissing: bool }
 
 /// Der Zustand aus Aufruf und fehlenden Pflichtfeldern. Beschäftigt bleibt der Knopf fokussierbar, auch wenn
 /// währenddessen ein Pflichtfeld geleert wird. Rein, die View ruft es nur auf.
 let submitState (call: SubmitCall) (missingFields: string list) : SubmitState =
     let missing = not (List.isEmpty missingFields)
     match call with
-    | LoadingCall loading ->
-        { IsLoading = loading; IsBusy = false; IsDisabled = loading || missing; ShowsMissing = not loading && missing }
     | BusyCall (busy, locked) ->
-        { IsLoading = false; IsBusy = busy; IsDisabled = not busy && (locked || missing); ShowsMissing = not busy && missing }
+        { IsBusy = busy; IsDisabled = not busy && (locked || missing); ShowsMissing = not busy && missing }
 
 /// Der gelbe Hinweis unter einem Absenden-Knopf, welche Pflichtfelder fehlen. Auch unter einem Knopfpaar
 /// „Abbrechen“ und Speichern (Karte Comdirect, banking-import-kqj13), dort mit `submitState` für den Knopf.
@@ -73,7 +70,6 @@ let private submitWith
                     Text = text
                     OnClick = onClick
                     Variant = variant
-                    IsLoading = state.IsLoading
                     IsBusy = state.IsBusy
                     IsDisabled = state.IsDisabled
                     Icon = icon
@@ -84,9 +80,10 @@ let private submitWith
     ]
 
 /// Submit button with validation message below
-/// Shows yellow warning when required fields are missing
-let submitButton (text: string) (onClick: unit -> unit) (isLoading: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (LoadingCall isLoading) requiredFields
+/// Shows yellow warning when required fields are missing. Läuft der eigene Aufruf (`isBusy`), dreht der Spinner nach
+/// §5 `IsBusy`, der Fokus bleibt.
+let submitButton (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
+    submitWith false Button.Primary (Some (Icons.check SM Icons.Primary)) text onClick (BusyCall (isBusy, false)) requiredFields
 
 /// Wie `submitButton` für den eigenen Aufruf nach §5 `IsBusy`: läuft er (`isBusy`), dreht der Spinner mit `aria-busy`
 /// und `aria-disabled`, ohne `disabled`, der Fokus bleibt, ein Tipp tut nichts. `isLocked` ist eine fremde Sperre und
@@ -103,13 +100,13 @@ let submitButtonBusy
 /// Wie `submitButton`, aber über die volle Breite und ohne Symbol: die rechte Hälfte eines Paars „Abbrechen“ und
 /// Speichern im Fuß von Panel und Sheet (Prototyp Version 17 `.btnrow`, Regel-Formular, categorization-n3sxw). Das
 /// Raster streckt den Knopf auch ab `md`, wo `FullWidth` zu `w-auto` wird.
-let submitButtonBlock (text: string) (onClick: unit -> unit) (isLoading: bool) (requiredFields: (string * string) list) =
-    submitWith true Button.Primary None text onClick (LoadingCall isLoading) requiredFields
+let submitButtonBlock (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
+    submitWith true Button.Primary None text onClick (BusyCall (isBusy, false)) requiredFields
 
 /// Submit button with custom icon
-let submitButtonWithIcon (text: string) (icon: ReactElement) (onClick: unit -> unit) (isLoading: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Primary (Some icon) text onClick (LoadingCall isLoading) requiredFields
+let submitButtonWithIcon (text: string) (icon: ReactElement) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
+    submitWith false Button.Primary (Some icon) text onClick (BusyCall (isBusy, false)) requiredFields
 
 /// Secondary submit button with validation message
-let submitButtonSecondary (text: string) (onClick: unit -> unit) (isLoading: bool) (requiredFields: (string * string) list) =
-    submitWith false Button.Secondary None text onClick (LoadingCall isLoading) requiredFields
+let submitButtonSecondary (text: string) (onClick: unit -> unit) (isBusy: bool) (requiredFields: (string * string) list) =
+    submitWith false Button.Secondary None text onClick (BusyCall (isBusy, false)) requiredFields

@@ -177,3 +177,40 @@ test("[flow:memo-setzen] PC: Memo hinzufügen setzt das Memo, Detail und Liste z
   await context.close();
 });
 
+// design-system-bh4kx: während das Speichern lief, war das Memo-Feld `disabled`. Der Fokus fiel auf `body`, am Handy
+// schloss die Tastatur, und nach einer Ablehnung musste man erst wieder ins Feld tippen. Jetzt ist das Feld
+// `ReadOnly` und „Speichern“ `IsBusy`: der Fokus bleibt im Feld, während die Antwort aussteht und danach.
+test("[fokus] Handy (412): Enter im Memo bei zurückgehaltener Antwort lässt den Fokus im Feld, auch nach der Ablehnung", async () => {
+  resetState();
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await open(context);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let requested = false;
+  await page.route("**/api/LedgerApi/setEntryMemo", async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB nicht erreichbar" }) });
+  });
+  await page.getByText("Rewe Memo", { exact: true }).first().tap();
+  const sheet = page.locator(".bottom-sheet.active").first();
+  await sheet.locator('[data-testid="detail-memo-action"]').tap();
+  const field = page.locator('.bottom-sheet.active [data-testid="detail-memo-editor"] textarea');
+  await field.waitFor();
+  await field.tap();
+  await page.keyboard.type("Lampe");
+  await page.keyboard.press("Enter");
+  for (let i = 0; i < 100 && !requested; i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(requested, "Enter schickt das Memo");
+  await page.locator('.bottom-sheet.active [data-testid="detail-memo-editor"] [aria-busy="true"]').waitFor();
+  const fieldActive = () =>
+    page.evaluate(() => document.activeElement?.matches('[data-testid="detail-memo-editor"] textarea') ?? false);
+  assert.ok(await fieldActive(), "der Fokus bleibt im Feld, solange die Antwort aussteht");
+
+  release();
+  await page.locator('.bottom-sheet.active [data-testid="detail-memo-problem"]').waitFor();
+  assert.ok(await fieldActive(), "der Fokus bleibt im Feld nach der Ablehnung");
+  await page.keyboard.type(" neu");
+  assert.equal(await field.inputValue(), "Lampe neu", "man tippt ohne neuen Tipp weiter");
+  await context.close();
+});

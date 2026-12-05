@@ -521,7 +521,7 @@ let private reviewMarkHintView
                         Text = label
                         Variant = Button.Ghost
                         Size = Button.Small
-                        IsLoading = sending
+                        IsBusy = sending
                         ClassName = Some "shrink-0"
                         OnClick = fun () -> dispatch (StartRetryReviewMark entryId)
                 }
@@ -2050,7 +2050,7 @@ let private splitEditorBody
                             AmountError =
                                 if SplitLogic.lineAmountInvalid line.AmountText then Some Capture.amountInvalidText else None
                             Memo = line.Memo
-                            Disabled = saving
+                            Locked = saving
                             CanRemove = lineCount > 1
                             OnPickTarget = fun () -> dispatch (OpenSplitTargetPicker index)
                             OnAmount = fun text -> dispatch (SetSplitLineAmount (index, text))
@@ -2257,7 +2257,6 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
                     yield
                         SplitUi.footer
                             editor.SaveError
-                            // Ohne `not saving`: sonst gälte `IsBusy` mit `IsDisabled` als `disabled` ohne Spinner.
                             (SplitLogic.canSave editor)
                             saving
                             (fun () -> dispatch CloseSplitEditor)

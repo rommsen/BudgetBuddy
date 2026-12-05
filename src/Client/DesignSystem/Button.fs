@@ -47,10 +47,11 @@ type ButtonProps = {
     Text: string
     Variant: ButtonVariant
     Size: ButtonSize
-    IsLoading: bool
-    /// Der eigene Aufruf läuft, und der Knopf kann den Fokus haben (budgeting-r3wq8): Spinner,
-    /// `aria-disabled` und `aria-busy`, aber kein `disabled`, sonst verlöre er den Fokus. Ein Tipp tut nichts.
+    /// Der eigene Aufruf läuft (budgeting-r3wq8, design-system-bh4kx): Spinner, `aria-disabled` und `aria-busy`, aber
+    /// kein `disabled`, sonst verlöre der Knopf den Fokus und am Handy schlösse die Tastatur. Ein Tipp tut nichts.
+    /// Geht vor `IsDisabled`: Aufrufer dürfen den eigenen Lauf in ihre Sperre einrechnen.
     IsBusy: bool
+    /// Eine fremde Sperre (Pflichtfeld fehlt, ein anderer Aufruf läuft): `disabled`.
     IsDisabled: bool
     OnClick: unit -> unit
     FullWidth: bool
@@ -77,7 +78,6 @@ let defaultProps = {
     Text = ""
     Variant = Primary
     Size = Medium
-    IsLoading = false
     IsBusy = false
     IsDisabled = false
     OnClick = ignore
@@ -144,15 +144,15 @@ type ButtonState = {
     ShowsSpinner: bool
 }
 
-/// Der Zustand aus den Props. `IsBusy` sperrt nur über ARIA, damit der Fokus bleibt; `IsLoading` und
-/// `IsDisabled` setzen `disabled`. `IsBusy` zusammen mit `IsDisabled` ergibt `disabled` ohne Spinner:
-/// gesperrt geht vor beschäftigt. Rein, die View ruft es nur auf.
+/// Der Zustand aus den Props. `IsBusy` sperrt nur über ARIA, damit der Fokus bleibt; `IsDisabled` setzt `disabled`.
+/// Beschäftigt geht vor gesperrt (design-system-bh4kx): Mehrere Aufrufer rechnen den eigenen Lauf in ihre Sperre ein,
+/// mit dem alten Vorrang ergab das `disabled` ohne Spinner, der Fokus fiel auf `body`. Rein, die View ruft es nur auf.
 let buttonState (props: ButtonProps) : ButtonState =
-    let busy = props.IsBusy && not props.IsDisabled
-    { Disabled = not busy && (props.IsLoading || props.IsDisabled)
+    let busy = props.IsBusy
+    { Disabled = not busy && props.IsDisabled
       AriaDisabled = busy
-      AriaBusy = busy || props.IsLoading
-      ShowsSpinner = busy || props.IsLoading }
+      AriaBusy = busy
+      ShowsSpinner = busy }
 
 /// Die Klassen der Variante. Beschäftigt (`IsBusy`) reagiert der Knopf nicht auf Hover: ein Tipp tut
 /// nichts, er soll nicht danach aussehen (budgeting-c6vn4, P3).
@@ -228,10 +228,6 @@ let viewBlock (props: ButtonProps) =
 let primary text onClick =
     view { defaultProps with Text = text; OnClick = onClick; Variant = Primary }
 
-/// Primary button with loading state
-let primaryLoading text isLoading onClick =
-    view { defaultProps with Text = text; OnClick = onClick; Variant = Primary; IsLoading = isLoading }
-
 /// Primary button with icon
 let primaryWithIcon text icon onClick =
     view { defaultProps with Text = text; OnClick = onClick; Variant = Primary; Icon = Some icon }
@@ -239,10 +235,6 @@ let primaryWithIcon text icon onClick =
 /// Secondary button: der neutrale Standard-Knopf (ADR 0075)
 let secondary text onClick =
     view { defaultProps with Text = text; OnClick = onClick; Variant = Secondary }
-
-/// Secondary button with loading state
-let secondaryLoading text isLoading onClick =
-    view { defaultProps with Text = text; OnClick = onClick; Variant = Secondary; IsLoading = isLoading }
 
 /// Ghost button (transparent)
 let ghost text onClick =
@@ -800,20 +792,6 @@ let heroWithIcon (text: string) (icon: ReactElement) (onClick: unit -> unit) =
                     Html.span [ prop.text text ]
                 ]
             ]
-        ]
-    ]
-
-/// Hero button with loading state
-let heroLoading (text: string) (isLoading: bool) (onClick: unit -> unit) =
-    Html.button [
-        prop.className $"{heroClass} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-        prop.disabled isLoading
-        prop.onClick (fun _ -> onClick())
-        prop.children [
-            if isLoading then
-                Html.span [ prop.className "proto-spinner" ]
-            else
-                Html.span [ prop.text text ]
         ]
     ]
 

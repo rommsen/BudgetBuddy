@@ -1,7 +1,7 @@
 ---
 id: design-system-bh4kx
 title: "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
-status: doing
+status: done
 type: chore
 context: design-system
 created: 2026-12-05
@@ -80,3 +80,53 @@ Für den Worker:
 - Läuft parallel zu ledger-rjzht (dort `Ledger/View.fs` nur 5560 bis 5615), ledger-mmh7k und ledger-dgf6p.
 
 Nicht in dieser Task, Zeilen in den Kann-Sammlungen: Regel-Formular mit `Disabled` an Name und Muster beim Speichern (`Rules/View.fs:401`, `:430`, schadet nach dieser Task nicht mehr); das Betragsfeld im Sheet „Betrag“ bleibt beim Speichern bearbeitbar (`Ledger/View.fs:2201`); „Token speichern“ ohne Laufzustand (`Settings/View.fs:269`).
+
+## Outcome
+
+Ein Knopf zeigt seinen eigenen Aufruf nur noch über `IsBusy`, und `IsBusy` geht vor `IsDisabled`. Memo und Split-Editor halten Fokus und Tastatur, solange gespeichert wird.
+
+**Knöpfe**
+- `src/Client/DesignSystem/Button.fs`: `ButtonProps.IsLoading`, `primaryLoading`, `secondaryLoading` und `heroLoading` sind entfernt. `buttonState`: beschäftigt geht vor gesperrt, ohne `IsBusy` setzt `IsDisabled` weiter `disabled`. Im Kommentar steht der Bug: Der eigene Lauf in der Sperre des Aufrufers ergab `disabled` ohne Spinner.
+- `src/Client/DesignSystem/Form.fs`: `LoadingCall` ist entfernt, `SubmitState.IsLoading` ebenso. `submitButton`, `submitButtonBlock`, `submitButtonWithIcon` und `submitButtonSecondary` zeigen ihren Aufruf über `BusyCall (isBusy, false)`. Damit läuft auch „Regel speichern“ (`Rules/View.fs:531`) über `IsBusy`.
+- Von `IsLoading` auf `IsBusy` getauscht: die Aktion der Hinweisleiste (`Detail.fs`, „Erneut senden“ im Kassenbuch und im Tab Geld), „Speichern“ im Memo (`Detail.fs`), die drei Sammelaktionen (`MultiSelect.fs`), „Erneut senden“ des Prüfvermerks (`Ledger/View.fs:524`), „Fehlbetrag zuweisen“, „Holen“/„Abgeben“ und „Erneut senden“ der offenen Verschiebungen (`MovesView.fs`), „Fehlgeschlagene erneut senden“ (`TargetsView.fs`). Nur der Tausch; welcher Knopf im Tab Geld dreht, regelt budgeting-kyxjj (Rückmeldungen im Budget).
+
+**Felder**
+- `Input.AutoGrowTextarea` hat `ReadOnly` statt `Disabled`: `readOnly`, gedämpft wie `Input.text` (`opacity-60 cursor-default`), der Fokus bleibt. Einziger Aufrufer ist das Memo im Detail: Dort ist das Feld während des Speicherns `ReadOnly` und „Speichern“ `IsBusy`.
+- `SplitEditor.LineProps.Disabled` heißt jetzt `Locked`, die Aufrufer sind nachgezogen (`Ledger/View.fs`, Panel und Sheet nutzen dieselbe Zeile, dazu die Styleguide-Demo). Beim Speichern sind Betrag und Memo `ReadOnly`. Das Ziel-Feld ist per `aria-disabled` gesperrt, gedämpft, ohne Hover, mit `preventDefault` auf `mousedown`, und ein Tipp öffnet keinen Picker. „Rest“ ist `Button.pillWhen` (Testid `split-rest-button-<i>`, Name „Rest“). „Speichern“ hat `KeepsFocus`.
+- Ein abgelehntes Speichern im Split-Editor steht als `Feedback.sheetLine` mit Ton Fehler über „Speichern“, in Panel und Sheet (`SplitEditor.saveError`). `SplitEditor.saveErrorMessage` teilt den Satz aus dem Kassenbuch („Was: Grund“) in Aktion und Grund, aufgebaut wie „Nicht geändert“ im Sheet „Betrag“. Wortlaut nach §8: **„Aufteilung nicht gespeichert“** halbfett in Rot, dahinter der Grund des Servers (etwa „YNAB nicht erreichbar“). Kommt der Fehler aus dem Betrag-Weg, lautet die Aktion „Betrag nicht geändert“.
+
+**Tests**
+- `src/Tests/ButtonSizeTests.fs`: „Beschäftigt geht vor gesperrt, in allen vier Kombinationen“ ersetzt „IsLoading und IsDisabled setzen weiter disabled“ und den alten Einzeltest zu `IsBusy`. Rot belegt: Mit der alten Zeile `let busy = props.IsBusy && not props.IsDisabled` schlägt er fehl. Der Test zu `LoadingCall` ist mit dem Fall entfallen.
+- `src/Tests/FeedbackDesignTests.fs`: zwei Fälle für `SplitEditor.saveErrorMessage` (mit Grund, ohne Grund).
+- `scripts/ledger-memo.test.mjs`: `[fokus] Handy (412): Enter im Memo bei zurückgehaltener Antwort …`. `scripts/ledger-split-editor.test.mjs`: `[fokus] Handy (412): Tipp auf Speichern bei zurückgehaltener Antwort …`. Beide halten die Antwort per `page.route` zurück und prüfen `document.activeElement` während des Wartens und nach der Ablehnung, danach tippt der Test ohne neuen Tipp weiter. Rot belegt: Mit `disabled` am Feld (und ohne `KeepsFocus` an „Speichern“ im Split-Editor) schlagen beide bei „der Fokus bleibt …, solange die Antwort aussteht“ fehl.
+- Layout-Sweep: Der Zustand `kassenbuch-aufteilen-speicherfehler` (Handy) zeigt die Zeile schon, mit `reach` auf die Zeile und `primary` auf „Speichern“. Nachgezogen ist nur der gesuchte Text, weil Aktion und Grund jetzt getrennte Spans sind.
+
+**Styleguide und /styleguide**
+- `standards/frontend/styleguide.md` §5: `*Loading` gestrichen, Vorrang von `IsBusy` vor `IsDisabled` beschrieben, `IsDisabled` als fremde Sperre, `KeepsFocus` auch für Memo und Split-Editor, `pill` auch in der Split-Zeile, `AutoGrowTextarea` mit `ReadOnly`, `Form.submitButton*` mit `IsBusy`.
+- `/styleguide`: Die Beispiele mit `primaryLoading`/`secondaryLoading` sind durch `IsBusy` ersetzt. Dazu kommt ein Beispiel „gesperrt und beschäftigt“ (dreht). Die Notiz zum Split-Editor nennt die Pille, `ReadOnly`, `IsBusy`, `KeepsFocus` und `sheetLine`.
+
+**Screenshots (Rest als Pille, für Romans Vergleich)**, Route `/styleguide`, Abschnitt 27 Split-Editor und „Pille neben einem Betragsfeld“, immer sichtbar:
+- /private/tmp/claude-501/s/046190226256/scratchpad/shots/design-system-bh4kx/split-zeile-rest-pille-handy-412.png
+- /private/tmp/claude-501/s/046190226256/scratchpad/shots/design-system-bh4kx/split-zeile-rest-pille-pc-1440.png
+- /private/tmp/claude-501/s/046190226256/scratchpad/shots/design-system-bh4kx/minus-ausgleichen-pille-handy-412.png
+- /private/tmp/claude-501/s/046190226256/scratchpad/shots/design-system-bh4kx/minus-ausgleichen-pille-pc-1440.png
+Im Kassenbuch sieht man die Pille, wenn man im Detail einer Buchung „Aufteilen“ wählt (Panel am PC, Sheet am Handy).
+
+**Vom Worker entschieden**
+- „Rest“: vorher `Button.Secondary` Small mit `title` „Restbetrag einsetzen“, nachher `Button.pillWhen` mit `aria-label` „Rest“ und ohne `title`. Grund: `pillWhen` kennt kein `title`, und die Browser-Tests suchen den Knopf über den Namen „Rest“. `restButtonTitle` ist entfernt.
+- Aktion und Grund der Ablehnung: Der Split-Editor teilt den vorhandenen Satz am ersten „: “. Den Zustand im Kassenbuch (`SaveError: string option`) wollte ich nicht umbauen, weil ledger-mmh7k (Kassenbuch-Client) parallel im Kassenbuch-Client arbeitet.
+- Das Ziel-Feld nimmt nur im gesperrten Zustand per `preventDefault` den Fokus nicht. Frei bleibt es wie bisher.
+- Die Umwege `not busy &&` in `Pause.fs:90` und `TargetFormCore.fs:463/468` bleiben stehen. Sie schaden nicht, und ihre .NET-Tests prüfen genau diese Ausgabe. Der Kommentar `SplitEditor.fs:242-243` und der Kommentar `Ledger/View.fs:2258` sind entfernt bzw. angepasst.
+
+**Offen [human-eye]**
+- Galaxy S25 Ultra: Die Tastatur bleibt offen, solange Memo („Fertig“) und Split („Speichern“) auf die Antwort warten.
+- „Rest“ als Pille in der Split-Zeile neben der Pille in „Minus ausgleichen“ vergleichen (Screenshots oben).
+- Prüfliste (b): `KeepsFocus` an „Speichern“ im Split-Editor.
+
+**README-Delta**: `npm run check:readme-delta -- --bc design-system` endet mit Exit 0. „Ganz nachlesen“ meldet keine Einträge.
+
+**Gate**: `VERIFY: PASS (dotnet 6283 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`
+
+**Für die Kann-Sammlung**
+- design-system: `Pause.pauseButtonState` und `TargetFormCore.formSaveButton`/`formRemoveButton` rechnen `not busy &&` noch selbst heraus. Seit design-system-bh4kx (Vorrang von IsBusy) ist das überflüssig und könnte samt Tests vereinfacht werden.
+- design-system: `Button.pillWhen` kennt keinen `title`.

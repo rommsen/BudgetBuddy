@@ -62,5 +62,26 @@ let private tests =
         }
     ]
 
+// design-system-bh4kx: ein abgelehntes Speichern im Split-Editor stand als `ErrorDisplay.inline'` in einem Satz, im
+// Sheet „Betrag“ dagegen als Zeile „Nicht geändert“ mit dem Grund dahinter. `saveErrorMessage` teilt den Satz des
+// Kassenbuchs („Was: Grund“) in Aktion und Grund.
+let private splitSaveErrorTests =
+    testList "Split-Editor: abgelehntes Speichern als Zeile über Speichern" [
+        test "Was nicht geschah steht vorne, der Grund dahinter, im Ton Fehler" {
+            let m = SplitEditor.saveErrorMessage "Aufteilung nicht gespeichert: YNAB nicht erreichbar: Zeitüberschreitung"
+            Expect.equal
+                (m.Tone, m.Action, m.Detail, m.Act.IsSome)
+                (Tone.Error, "Aufteilung nicht gespeichert", Some "YNAB nicht erreichbar: Zeitüberschreitung", false)
+                "mit Grund"
+        }
+        test "Ein Satz ohne Grund steht ganz vorne" {
+            let m = SplitEditor.saveErrorMessage "Aufteilung nicht gespeichert"
+            Expect.equal
+                (m.Tone, m.Action, m.Detail, m.Act.IsSome)
+                (Tone.Error, "Aufteilung nicht gespeichert", None, false)
+                "ohne Grund"
+        }
+    ]
+
 [<Tests>]
-let feedbackDesignTests = tests
+let feedbackDesignTests = testList "Feedback" [ tests; splitSaveErrorTests ]

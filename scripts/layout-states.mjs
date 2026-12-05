@@ -2179,7 +2179,7 @@ export const STATES = [
     primary: (page) => page.locator(".bottom-sheet.active").first().getByRole("button", { name: "Speichern", exact: true }),
   },
   // ledger-ng110: ein abgelehntes Speichern steht bei offenem Editor über "Speichern" im Fuß des Sheets
-  // (`ErrorDisplay.inline'`), ohne Scrollen sichtbar und ohne Toast. Der Entwurf: "Zeile entfernen" an der leeren
+  // (`Feedback.sheetLine`, design-system-bh4kx), ohne Scrollen sichtbar und ohne Toast. Der Entwurf: "Zeile entfernen" an der leeren
   // Zeile, dann "Rest" an der Kategorie-Zeile, das hebt die Aufteilung auf und lässt Speichern zu.
   {
     name: "kassenbuch-aufteilen-speicherfehler",
@@ -2199,7 +2199,8 @@ export const STATES = [
       const save = sheet.getByRole("button", { name: "Speichern", exact: true });
       await save.tap();
       await page.locator('.bottom-sheet.active [data-testid="split-save-error"]').waitFor();
-      const shown = await page.getByText("Aufteilung nicht gespeichert: YNAB nicht erreichbar").count();
+      // design-system-bh4kx: die Zeile über „Speichern“ ist `Feedback.sheetLine`, vorne was nicht geschah, dahinter der Grund.
+      const shown = await page.getByText("Aufteilung nicht gespeichert YNAB nicht erreichbar").count();
       if (shown !== 1) throw new Error(`Speicherfehler ${shown}-mal statt einmal im Editor (Toast dazu?)`);
       await page.waitForFunction((el) => !el.matches(":active"), await save.elementHandle());
     },
