@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:54 -- Modeling / Promoted: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:54 -- Modeling / Captured: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
 
 **Type:** Modeling / Capture
