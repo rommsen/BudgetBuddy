@@ -1,7 +1,7 @@
 ---
 id: design-system-r7kfe
 title: Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
-status: todo
+status: doing
 type: bug
 context: design-system
 created: 2026-11-30

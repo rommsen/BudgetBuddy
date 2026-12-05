@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 11:47 -- Batch started: [design-system-r7kfe]
+
+**Type:** Work / Batch start
+**Tasks:** design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
+**Parallel:** no (1 worker, einzige bereite Task; aus Welle 1 zurückgehalten wegen gemeinsamer Dateien mit budgeting-baw01)
+
+---
+
 ## 2026-12-05 11:46 -- Review-Lauf: e9564c03..b1176ea8
 
 **Type:** Review / Review-Lauf
