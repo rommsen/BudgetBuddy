@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:53 -- Batch started: [infrastructure-v8f6m]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
+**Parallel:** scoped — Roman nannte infrastructure-v8f6m; keine weiteren Tasks in todo
+
+---
+
 ## 2026-12-05 07:52 -- Modeling / Promoted: infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
 
 **Type:** Modeling / Promote
