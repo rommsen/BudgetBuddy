@@ -1,7 +1,7 @@
 ---
 id: design-system-bh4kx
 title: "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
-status: todo
+status: doing
 type: chore
 context: design-system
 created: 2026-12-05

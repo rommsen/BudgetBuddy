@@ -11,19 +11,19 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 1
+- **Doing:** 1
 - **Done:** 89
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-vk926** — "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten" (bug) — `todo/budgeting-vk926-minus-ausgleichen-monatswechsel.md`
 - **budgeting-wyhhr** — "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC" (bug) — `todo/budgeting-wyhhr-kategorien-an-der-server-grenze.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-vk926** — "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten" (bug) — `doing/budgeting-vk926-minus-ausgleichen-monatswechsel.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
