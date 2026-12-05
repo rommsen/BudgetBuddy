@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:48 -- Modeling / Captured: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Abgespalten aus ledger-y67ys: deutsche und feste Fehlertexte an der Server-Grenze, zwei Nachkommastellen bei Neue Buchung, JSON-Fehler für Bob.
+
+---
+
 ## 2026-12-05 23:47 -- Modeling / Promoted: ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
 
 **Type:** Modeling / Promote
