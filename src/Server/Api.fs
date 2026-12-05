@@ -1888,7 +1888,8 @@ let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
       MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab
       UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
-      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds }
+      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds
+      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
 
 /// Die Ports der YNAB-Referenz im laufenden Server (budgeting-r6c4t, budgeting-f9m2x, ADR 0107 Punkt 3): Datenbank
 /// der Anwendung, Settings wie die Übernahme, das Kettenende per `GET /months`, ein Monat per `GET /months/{m}`, das

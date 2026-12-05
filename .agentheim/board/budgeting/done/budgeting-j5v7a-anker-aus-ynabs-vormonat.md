@@ -1,7 +1,7 @@
 ---
 id: budgeting-j5v7a
 title: "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-04
@@ -172,3 +172,29 @@ budgeting-t6w3b). Der Anker trägt deshalb den Stand am Monatsende C(A), zurück
   abweicht, auch am 1. Februar 2027 für den Januar. Der Anker hängt nur an YNABs Zahlen. Die Abweichung steht in der
   Zeile `control-sum` und im Log und wird vor der Umschaltung erklärt.
 - Entschieden (Roman, 2026-12-05): budgeting-f9m2x wird nicht geteilt, diese Task läuft danach.
+
+## Outcome
+
+Gebaut: der Anker aus YNABs Vormonat als Ereignis, der tägliche Anker-Lauf im Dienst „YNAB-Referenz“, die Bezugssummen und `balanceOfAnchor`.
+
+- `src/Server/Budgeting/Domain.fs`: Typen `BudgetAnchor`, `AnchoredCategory`, `AnchorDerivation` und `AnchorTotals`. Dazu `anchorOf` (C(A) über `endOfMonthToBeBudgeted`, die fünf Werte der Rückrechnung, Kategorien außer `internal`, Unkategorisiertes), `anchorChanged`, `balanceOfAnchor` und `previousMonthKey`. Der Payload-Typ liegt in `Domain.fs`, weil `Domain.fs` vor `Events.fs` kompiliert und `balanceOfAnchor` ihn liest. `Events.fs` führt ihn als Alias.
+- `src/Server/Budgeting/Events.fs`: `AnchorStream` (`budgeting:anchor:<YYYY-MM>`), der Fall `BudgetAnchoredFromYnab` (Actor `YnabMirror`, Schema 1) mit Codec und `EventTypes.anchored`. `Assignments.applyEvent` ignoriert den Fall.
+- `src/Server/Budgeting/Persistence.fs`: `appendAnchorOn/With`, `queryLatestAnchorOfMonthOn` und `loadLatestAnchorOfMonthWith` (für den Vergleich im Lauf), `queryLatestAnchorOn` und `loadLatestAnchorWith` (der jüngste Anker des jüngsten Monats, ohne Aufrufer in der Produktion bis budgeting-q2h9k), `loadMonthEventsUntilWith` (übernommene Monate bis A).
+- `src/Server/Budgeting/QueryHandlers.fs`: `anchorTotalsWith` als Port für die Summen bis zum Ankermonat (Soll aus der Faltung, Kassenbuch-Aktivität ab der ersten Buchung, Zuflüsse, Unkategorisiertes). Neues Feld `LedgerInputPort.FirstEntryDate`, live `Ledger.Persistence.loadFirstEntryDate` in `Api.liveLedgerInputPort`.
+- `src/Server/Budgeting/ReferenceWorker.fs`: `AnchorPort` (Feld `Anchor` im `ReferencePort`, gebaut in `referencePortWith`), `anchorStep`, `AnchorOutcome`, `anchorRunComplete`, `anchorDelayAfter` und `anchorLogLine`. `runWith` führt den Anker-Lauf nach dem Lauf der Referenz aus und merkt sich den Berliner Tag des letzten vollständigen Laufs. Gewartet wird das Kürzere aus beiden Wartezeiten.
+- Tests: `src/Tests/BudgetAnchorTests.fs` mit 21 Fällen, je Kriterium mindestens einer. Domain: fünf Werte, `balanceOfAnchor` ohne Änderung, nachträgliches Kategorisieren mit Kette, späte Buchung, späte Zuweisung, Codec-Rundlauf. Handler mit In-Memory-SQLite, Fake-YNAB und Fake-Kassenbuch: erster Anker, C(A) = 300, Lesart von L mit Überziehung, gemischter Stand, kein zweiter Anker und neuer Anker, L mit Zugewiesen, L zu weit, fehlende Inflow-Kategorie, Bezugssummen-Abgrenzung, Faltung und Historie unverändert ohne YNAB-Stand, Aufrufe je Tag, 429. In `BudgetBalanceChainTests.fs` schaltet `portOf` den Anker-Lauf über fehlende Settings ab, damit die Tests der Referenz ihre Aufrufzahlen behalten. `StructureGuardTests.fs`: Wächter und Gegenbeweis für `FirstEntryDate`.
+- Live-Anschluss (Test-Doktrin Punkt 3): `referencePortWith` baut `Anchor` aus den Live-Fassungen (`loadLatestAnchorOfMonthWith`, `appendAnchorWith`, `anchorTotalsWith` mit `loadMonthEventsUntilWith`), und die Lauf-Tests laufen über `referencePortWith`. `Api.liveReferencePort` und `Program.fs` sind unverändert und weiter bewacht. `liveLedgerInputPort.FirstEntryDate` deckt der Wächter `findMissingApiWirings` mit Mutante ab.
+- Gegenproben (von Hand, danach zurückgesetzt): Ohne die Tagessperre in `runWith` wird „ein vollständiger Lauf ruft fünf Mal …“ rot. Ohne beide Abgrenzungen der Monate in `anchorTotalsWith` wird „die Bezugssummen zählen … nicht danach“ rot. Allein die Monatsliste bis A zu verlängern bleibt grün, weil `total` zusätzlich auf Tage bis zum Monatsende filtert.
+- Gate: `./verify.sh` ergab `VERIFY: PASS` (dotnet 6198 grün, node 458 grün), ohne Wiederholung.
+- README-Delta mit `npm run check:readme-delta -- --bc budgeting` geprüft: Exit 0, „Ganz nachlesen: keine Einträge“.
+
+Vom Worker entschieden (Nachtrag-Vorschläge für die Prüfliste, Punkt b):
+1. Scheitert der Lauf der Referenz an YNAB (auch 429, 401 oder fehlende Settings), läuft der Anker in dieser Prüfung nicht. Vorher: in der Task offen. Nachher: der nächste Versuch kommt mit der nächsten Prüfung. Grund: nach 429 nicht sofort weitere Aufrufe.
+2. Kein Anker wegen L zu weit hinten, nicht gerechnetem C(A) oder L ≤ A zählt als vollständiger Lauf: am selben Tag kein neuer Versuch. Die Task sagte nur für YNAB-Fehler und gemischten Stand, dass der Lauf nicht vollständig ist.
+3. Kennt YNAB einen der Monate A bis L−1 nicht (404), gilt das als YNAB-Fehler: nicht vollständig, neuer Versuch bei der nächsten Prüfung.
+4. Die Bezugssummen fragen außer den Kategorien des Ankers auch die ab, die das Kassenbuch kennt, und die aus dem Soll. So zählt auch eine Kategorie ohne Wert im Anker. `balanceOfAnchor` setzt für sie nur die Differenz an.
+5. Der Startwert aus `balanceOfAnchor` hat einen leeren Vortrag. `stepMonth` braucht vom Vormonat nur Verfügbar und den Stand am Monatsende.
+
+Kann-Sammlung:
+- `anchorTotalsWith` lädt beim Anhängen alle Kassenbuch-Buchungen ab der ersten Buchung. Das passiert höchstens einmal am Tag, die Last ist aber nicht gemessen.
+- Ist der Anker unverändert, steht täglich die Log-Zeile „YNAB-Anker für … unverändert“ im Log. Sie könnte entfallen.

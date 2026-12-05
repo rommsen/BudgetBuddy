@@ -653,6 +653,9 @@ type LedgerInputPort = {
     UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
     /// Die Salden aller Konten je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`).
     BalancesAtMonthEnds: DateTime list -> Async<(DateTime * Money) list>
+    /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn der Bezugssummen
+    /// eines Ankers (budgeting-j5v7a).
+    FirstEntryDate: unit -> Async<DateTime option>
 }
 
 [<Literal>]
@@ -730,4 +733,69 @@ let bbMonthsWith
             with ex ->
                 logReadFailure "BBs Eingaben für den Ketten-Rücktest lesen" ex
                 return Error BbInputsUnreadableText
+    }
+
+// ============================================
+// Summen bis zum Ankermonat (budgeting-j5v7a, ADR 0107 Punkt 4)
+// ============================================
+
+[<Literal>]
+let AnchorTotalsUnreadableText = "Summen bis zum Ankermonat nicht lesbar"
+
+/// Die Summen aus BBs Daten über alle Monate bis einschließlich `month` ("YYYY-MM-01") in der Form der Bezugssummen
+/// eines Ankers (`AnchorTotals`): je Kategorie das Soll aus der Faltung jedes übernommenen Monats-Streams und die
+/// Kassenbuch-Aktivität ab der ersten Buchung, die Zuflüsse als Aktivität der Kategorie `inflowId` und das
+/// Unkategorisierte (Abfrage aus ledger-w3n8d). Abgefragt werden die Kategorien aus `categoryIds`, aus dem Soll und
+/// die, die das Kassenbuch kennt; `internalIds` zählen nicht als Kategorie. Der Anker-Lauf hält damit die
+/// Bezugssummen fest; dieselbe Funktion liefert später die heutigen Summen für `balanceOfAnchor`. Ein Fehler ist ein
+/// `Error`, die Ursache steht im Server-Log.
+let anchorTotalsWith
+    (loadMonthEventsUntil: string -> Async<Result<Map<string, (Guid * Budgeting.Events.BudgetEvent) list>, string>>)
+    (ledger: LedgerInputPort)
+    (month: string)
+    (categoryIds: Guid list)
+    (inflowId: Guid)
+    (internalIds: Set<Guid>)
+    : Async<Result<AnchorTotals, string>> =
+    async {
+        match! loadMonthEventsUntil month with
+        | Error cause -> return Error cause
+        | Ok events ->
+            try
+                let counting id = id <> inflowId && not (internalIds.Contains id)
+                let assigned =
+                    events
+                    |> Map.toList
+                    |> List.filter (fun (key, stream) -> key <= month && Assignments.hasTakeover stream)
+                    |> List.collect (fun (_, stream) -> (Assignments.foldMonth stream).Categories |> Map.toList)
+                    |> List.filter (fun (id, _) -> counting id)
+                    |> List.groupBy fst
+                    |> List.map (fun (id, states) -> id, states |> List.sumBy (fun (_, s) -> s.Assigned))
+                    |> Map.ofList
+                let! known = ledger.KnownCategories ()
+                let ids = categoryIds @ known @ (Map.keys assigned |> List.ofSeq) |> List.distinct |> List.filter counting
+                let! first = ledger.FirstEntryDate ()
+                let last = DateTime.ParseExact(month, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+                let months =
+                    match first with
+                    | Some day ->
+                        let start = DateTime(day.Year, day.Month, 1)
+                        List.unfold (fun (m: DateTime) -> if m > last then None else Some (m, m.AddMonths 1)) start
+                    | None -> []
+                let! activity = ledger.MonthlyActivity (inflowId :: ids) months
+                let! uncategorized = ledger.UncategorizedByMonth months
+                let total (sums: (DateTime * Money) list) =
+                    sums |> List.filter (fun (day, _) -> day <= last) |> List.sumBy (fun (_, money) -> toMilliunits money)
+                return
+                    Ok
+                        { Activity =
+                            activity
+                            |> Map.filter (fun id _ -> counting id)
+                            |> Map.map (fun _ sums -> total sums)
+                          Assigned = assigned
+                          Inflow = activity |> Map.tryFind inflowId |> Option.map total |> Option.defaultValue 0L
+                          Uncategorized = total uncategorized }
+            with ex ->
+                logReadFailure "Summen bis zum Ankermonat lesen" ex
+                return Error AnchorTotalsUnreadableText
     }

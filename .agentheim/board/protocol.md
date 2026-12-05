@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 18:11 -- Task verified and completed: budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
+
+**Type:** Work / Task completion
+**Task:** budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
+**Summary:** Anker aus YNABs Vormonat als Ereignis BudgetAnchoredFromYnab, täglicher Anker-Lauf im Dienst YNAB-Referenz, Bezugssummen und balanceOfAnchor
+**Duration:** 43m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 21
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 18:05 -- Task verified and completed: banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
 
 **Type:** Work / Task completion
