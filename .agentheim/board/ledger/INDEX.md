@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 7
 - **Todo:** 3
-- **Doing:** 1
-- **Done:** 173
+- **Doing:** 0
+- **Done:** 174
 <!-- task-counts:end -->
 
 ### Todo
@@ -25,11 +25,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-mmh7k** — "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter" (bug) — `doing/ledger-mmh7k-alter-stand-nach-aenderung.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-mmh7k** — "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter" (bug) — `done/ledger-mmh7k-alter-stand-nach-aenderung.md`
 - **ledger-nt03p** — "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung" (chore) — `done/ledger-nt03p-server-grenze-deutsche-fehlertexte.md`
 - **ledger-fp4wn** — "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit" (bug) — `done/ledger-fp4wn-auswahl-ausserhalb-des-fensters-mitzaehlen.md`
 - **ledger-zqst5** — "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen" (feature) — `done/ledger-zqst5-suche-und-filter-am-handy-haften.md`

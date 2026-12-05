@@ -2219,8 +2219,8 @@ type Model = {
     /// ausgegraut stehen (ADR 0055, Nachtrag). Neuladen, Filter- und Sortierwechsel leeren die Menge.
     FilteredOut: Set<Guid>
 
-    /// Hat eine Änderung den Sortierschlüssel verschoben (`SortByCategory`)? Dann ruht das
-    /// Nachladen, bis "Neu laden" die Liste ab Seite 1 neu aufsetzt.
+    /// Hat eine Änderung den Schlüssel der aktiven Sortierung verschoben (Kategorie, Betrag oder Payee,
+    /// ledger-mmh7k)? Dann ruht das Nachladen, bis "Neu laden" die Liste ab Seite 1 neu aufsetzt.
     OrderStale: bool
 
     /// Zählt jeden Neuaufbau der Buchungsliste (infrastructure-r3tw7). Listenabfragen tragen
@@ -2234,6 +2234,12 @@ type Model = {
     /// späteres Nachladen oder ein Neuaufbau macht sie ungültig. Eine eigene Zahl, weil ein
     /// Hochzählen der Generation laufende Summen- und Payee-Abfragen verwerfen würde.
     RefreshGeneration: int
+
+    /// Zählt jede Summenabfrage (`RunRefreshTotals`) und jede lokale Fortschreibung von Trefferzahl oder Summe
+    /// (ledger-mmh7k). Die Antwort einer Summenabfrage trägt die Zahl ihres Starts; nur die Antwort der zuletzt
+    /// gestarteten gilt, und nur, wenn seitdem keine Einzeländerung Trefferzahl oder Summe fortgeschrieben hat
+    /// (Muster `CategoriesGeneration`).
+    TotalsGeneration: int
 
     /// Was an der Liste lädt: „Weitere laden“ oder das Nachladen im Hintergrund (ledger-ct3cx, ledger-pz028).
     /// Anders als `Entries = Loading` (Erstladen) bleibt die bisherige Liste dabei stehen.
@@ -3301,7 +3307,7 @@ type Msg =
     | RuleOfferDismissed
     /// Trefferzahl und Summe neu holen, solange die Reihenfolge veraltet ist.
     | RunRefreshTotals
-    | TotalsRefreshed of generation: int * Result<LedgerEntryPage, string>
+    | TotalsRefreshed of generation: int * totals: int * Result<LedgerEntryPage, string>
 
     // ============================================
     // Auswahl mit Summe (ledger-r1d2f)

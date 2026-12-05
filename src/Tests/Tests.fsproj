@@ -185,6 +185,7 @@
     <Compile Include="LedgerLenaFlagClientTests.fs" />
     <Compile Include="LedgerLenaFlagBatchClientTests.fs" />
     <Compile Include="LedgerRowLockWaysTests.fs" />
+    <Compile Include="LedgerEntryChangeWaysTests.fs" />
     <Compile Include="ListKeysTests.fs" />
     <Compile Include="LedgerKeyboardTests.fs" />
     <Compile Include="LedgerPcOrderTests.fs" />

@@ -1,7 +1,7 @@
 ---
 id: ledger-mmh7k
 title: "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-05
@@ -115,3 +115,66 @@ Entschieden aus den Quellen, ohne Frage an Roman:
 - Zähler „Zu prüfen“ für nicht geladene Buchungen nur im Umfang des Kontos (README ledger, `NeedsReviewCount`).
 
 Läuft parallel zu ledger-rjzht (Speichern im Kassenbuch) und der abgespaltenen Task zu den Lade-Nummern: gleiche Dateien `Ledger/State.fs` und `Ledger/Types.fs`, andere Stellen, also nur mögliche Merge-Konflikte.
+
+## Outcome
+
+Alle Einzelwege an einer Buchung laufen im Client über die reine Funktion `applyEntryChange` in
+`src/Client/Components/Ledger/State.fs`: Kategorie, Übertrag (auch zurück zur normalen Buchung), Split, Split mit
+Betrag, Flag, Memo, Betrag samt Gegenbuchung, Payee, Prüfvermerk, jedes Rückgängig, die Erneut-senden-Wege und
+die Neuholung (`EntryRefreshed`, `ReviewEntryRefreshed`). Die Funktion ersetzt Zeile und Detail in einer Schleife. Nur für
+eine geladene Zeile bucht sie die Betragsdifferenz in `TotalAmount` (ausgegraut oder in YNAB gelöscht: 0), ruft danach
+`applyFilterEffect` mit dem neuen Betrag auf und setzt `OrderStale`, wenn sich der Schlüssel der aktiven Sortierung
+ändert (`sortKeyChanged`: Kategorie, Aufteilung oder Übertrag, Betrag, Payee). Eine Buchung, die nur im Detail steht,
+ändert Treffer, Summe, `FilteredOut` und `LocallyRemoved` nicht mehr (N1).
+
+- Prüfvermerk: `applyReviewMarkResult` sucht über `findEntry`. Das Detail einer nicht geladenen Buchung oder einer
+  Buchung während des Ladens geht mit. Der Zähler „Zu prüfen“ folgt dann nur im Umfang des Kontos (`inAccountScope`).
+  Die Chip-Logik (Zeile verlässt die Liste) bleibt für geladene Zeilen bestehen; eine dabei schon ausgegraute Zeile
+  wird nicht doppelt abgezogen.
+- `applyReviewMarkBatch` schreibt `DetailFor` fort, auch für eine unter `AllExcept` nie geladene Buchung.
+  `applyCategoryBatch` schreibt das Detail unabhängig vom Laden fort (N6).
+- Betrag: `applyAmountResult` gibt jetzt `Model * Cmd` zurück. Ist die Gegenbuchung geladen, geht sie über denselben
+  Weg. Ist sie nicht geladen und im Umfang der Liste (Konto über `TransferAccountId` zu `LedgerAccountView.YnabAccountId`,
+  unbekannt zählt als im Umfang), folgt `RunRefreshTotals` ohne Hinweisleiste.
+- Split mit Betrag: `applySplitResult` bekommt den neuen Betrag (`amount: Money option`), damit Filter und Summe mit
+  ihm rechnen (N3).
+- Summenabfragen: neues Feld `TotalsGeneration` in `Model` (`Types.fs`). `startTotalsRefresh` zählt es beim Start
+  weiter, `TotalsRefreshed` trägt die Nummer (`generation * totals * Result`). Der Wrapper `update` zählt weiter, sobald
+  eine Nachricht `TotalCount` oder `TotalAmount` lokal ändert. Der Wächter `OrderStale` bei `TotalsRefreshed` entfällt,
+  `HasMoreEntries` wird nach der Antwort neu gerechnet.
+
+Tests: neue Datei `src/Tests/LedgerEntryChangeWaysTests.fs` (in `Tests.fsproj`).
+- `entryChangeWays`: 19 Wege mal „geladen/nur im Detail“ mal „ohne Filter/Filter passt danach nicht“ (74 Fälle). Das
+  Orakel rechnet Detail, Zeilen, Treffer, Summe, `FilteredOut`, `LocallyRemoved`, `Picked` und den Zähler „Zu prüfen“
+  aus den erwarteten Zeilen und einer eigenen Filterregel je Fall.
+- `lateAnswers`: Memo, Betrag und zwei Summenabfragen in allen 24 Reihenfolgen durch das echte `update`, mit eigenem
+  Orakel.
+- `regressions`: 30 Kaputt- und Intakt-Szenarien je Befund, jeder Kommentar nennt den Bug.
+
+Gegenprobe: das alte `State.fs` von HEAD, nur um die neue Schnittstelle ergänzt (`TotalsGeneration`,
+`startTotalsRefresh`, dreistelliges `TotalsRefreshed`). Darauf waren 49 der 105 neuen Tests rot, darunter alle 24
+Regressionsfälle ohne die Intakt-Szenarien und die Reihenfolgen-Aufzählung. Angepasst wurden zwei bestehende Tests an die
+neue Nachricht: `LedgerCategoryChangeClientTests.fs` („… nur für die zuletzt gestartete Abfrage“, statt „nur im
+Stale-Zustand“) und `LedgerPageTests.fs`.
+
+Gate: `VERIFY: PASS (dotnet 6388 grün, node 462 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`.
+`npm run check:readme-delta -- --bc ledger` Exit 0, „Ganz nachlesen: keine Einträge“.
+
+Keine Screenshots: Es ändert sich nur der angezeigte Stand (Detail, Summenzeile, Ausgrauen), kein Layout. Die Tests unter
+.NET belegen das Verhalten.
+
+Vom Worker entschieden:
+- Rückgängig nach dem Ausgrauen: vorher hat Kategorie/Flag eine Zeile unter `Picked` nicht wieder gewählt, nachher gilt
+  dasselbe für alle Wege. Ausgrauen, Treffer und Summe gehen zurück, das Häkchen kommt nicht zurück. Grund: so steht es
+  im bestehenden `applyFilterEffect`, und eine Sammelaktion soll keine Buchung treffen, die der Nutzer nicht sieht.
+- Gegenbuchung nicht geladen, ihr Konto unbekannt (keine Kontenliste): Der Client holt die Summe trotzdem neu. Grund: eine
+  überflüssige stille Abfrage schadet nicht, eine fehlende lässt die Summe falsch stehen.
+- Sortierschlüssel nach Kategorie umfasst jetzt auch den Wechsel zum Übertrag (`IsTransfer`).
+- Summenabfrage nach einer nicht geladenen Gegenbuchung: wird sie durch eine spätere Einzeländerung alt, bleibt die
+  Summe ohne die Gegenbuchung, bis neu geladen wird (Regel der Task: lokale Fortschreibung macht die Antwort alt).
+
+Für die Kann-Sammlung:
+- `HasMoreEntries` wird in `applyReviewMarkResult` (ohne `FilteredOut`) und `applyFilterEffect` (mit) verschieden
+  gerechnet.
+- `ReviewConfirmedNew` (Duplikat bestätigen) ersetzt die Zeile weiter direkt über `replaceEntry`. Der Weg ändert keine
+  gefilterten Felder, gehört aber nicht zu den Einzelwegen dieser Task.
