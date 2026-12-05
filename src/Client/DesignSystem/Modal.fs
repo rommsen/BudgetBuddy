@@ -163,11 +163,73 @@ type private ModalInternalProps = {
     Children: ReactElement list
 }
 
+/// Die offenen Dialoge in der Reihenfolge des Öffnens, der zuletzt geöffnete vorn. Esc gehört nur dem obersten
+/// (§7.8 Punkt 6): ohne die Liste schlösse der untere zuerst, weil sein Handler früher am Dokument hängt.
+let mutable private openDialogs: int list = []
+let mutable private nextDialogId = 0
+
+/// Was Esc am Dokument bei einem offenen Dialog tut (design-system-m4e7q). Hat ein Baustein die Taste schon genommen
+/// (Picker im Dialog, `CaptureDialogEscape`, Tasten der Seite: `defaultPrevented`), tut der Dialog nichts, so schließt
+/// ein Druck genau eine Stufe. Sonst schließt er nur, wenn er der oberste ist und `CloseOnEscape` gilt.
+let private closesOnEscape (key: string) (handled: bool) (closeOnEscape: bool) (isTopmost: bool) : bool =
+    key = "Escape" && not handled && closeOnEscape && isTopmost
+
 /// Internal modal component that tracks animation state
 [<ReactComponent>]
 let private ModalInternal (input: ModalInternalProps) =
     let props = input.Props
     let children = input.Children
+
+    // Esc am Dokument (§7.8 Punkt 6): auch wenn der Fokus nicht im Dialog steht, etwa nach dem Öffnen per Mausklick.
+    // Der Auslöser ist das Element, das beim Öffnen den Fokus hatte; gelesen beim ersten Rendern als offen, bevor ein
+    // Feld im Dialog den Fokus nimmt.
+    let latestProps = React.useRef props
+    latestProps.current <- props
+    let wasOpen = React.useRef false
+    let returnTo: IRefValue<Browser.Types.HTMLElement option> = React.useRef None
+    let closedByEscape = React.useRef false
+    if props.IsOpen && not wasOpen.current then
+        let active = Browser.Dom.document.activeElement
+        returnTo.current <-
+            if isNull active || obj.ReferenceEquals (active, Browser.Dom.document.body) then None
+            else Some (active :?> Browser.Types.HTMLElement)
+    wasOpen.current <- props.IsOpen
+
+    // Der Platz in der Liste der offenen Dialoge, solange dieser offen ist.
+    let dialogId = React.useRef 0
+    React.useEffect (
+        (fun () ->
+            if not props.IsOpen then
+                FsReact.createDisposable ignore
+            else
+                nextDialogId <- nextDialogId + 1
+                let id = nextDialogId
+                dialogId.current <- id
+                openDialogs <- id :: openDialogs
+                FsReact.createDisposable (fun () ->
+                    openDialogs <- openDialogs |> List.filter ((<>) id)
+                    // Zurück zum Auslöser nur nach Esc und nur, wenn der Fokus mit dem Dialog verloren ging (auf `body`):
+                    // hat der Aufrufer ihn schon woanders hingesetzt, bleibt er dort.
+                    if closedByEscape.current then
+                        closedByEscape.current <- false
+                        let active = Browser.Dom.document.activeElement
+                        let lost = isNull active || obj.ReferenceEquals (active, Browser.Dom.document.body)
+                        match returnTo.current with
+                        | Some trigger when lost && (trigger?isConnected: bool) -> trigger.focus ()
+                        | _ -> ())),
+        [| box props.IsOpen |]
+    )
+
+    // Hängt über `PageKeys.OnDocument` am Dokument, nur solange der Dialog offen ist. Weil er mit dem Dialog erst nach
+    // den Handlern der Seite (und nach `CaptureDialogEscape`, das vor dem Dialog steht) eingehängt wird, sieht er ein
+    // Esc, das einer von ihnen schon genommen hat, als `defaultPrevented`.
+    let onEscape (e: Browser.Types.KeyboardEvent) =
+        let current = latestProps.current
+        let isTopmost = List.tryHead openDialogs = Some dialogId.current
+        if closesOnEscape e.key e.defaultPrevented current.CloseOnEscape isTopmost then
+            e.preventDefault ()
+            closedByEscape.current <- true
+            current.OnClose ()
 
     // Track if animation has already played (prevents re-animation on re-renders)
     let hasAnimated = React.useRef false
@@ -189,6 +251,7 @@ let private ModalInternal (input: ModalInternalProps) =
             Html.div [
                 prop.className "fixed inset-0 z-50 overflow-hidden"
                 prop.children [
+                    PageKeys.OnDocument onEscape
                     // Backdrop (no animation - prevents flicker)
                     backdrop props.OnClose props.CloseOnBackdropClick
 

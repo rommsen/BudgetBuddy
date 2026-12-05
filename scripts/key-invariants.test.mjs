@@ -1,7 +1,7 @@
 // scripts/key-invariants.test.mjs
 //
 // Der Tasten-Sweep (design-system-gcpws): jede Liste mit Panel aus `key-invariants.mjs` bei 1024 und 1440 px, für jede
-// dieselben Invarianten T1 bis T7 (Styleguide §7.8), dazu der Fokus der Auswahl-Dialoge P1 bis P3 (§7.9). Die Regel
+// dieselben Invarianten T1 bis T7 (Styleguide §7.8), die Stufen in Dialogen T9, dazu der Fokus der Auswahl-Dialoge P1 bis P3 (§7.9). Die Regel
 // selbst prüft .NET als Aufzählung (`src/Tests/ListKeysTests.fs`); hier steht nur, was der echte DOM zeigt.
 //
 // Je Invariante ein Gegenbeweis: ein Skript vor dem Laden bricht die Verdrahtung (Handler am Dokument abgefangen, eine
@@ -13,7 +13,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { formatKeyViolation, keySweep, LISTS, listNamed, runList, runWithoutPanel } from "./key-invariants.mjs";
+import { DIALOG_STEPS, formatKeyViolation, keySweep, LISTS, listNamed, runDialogSteps, runList, runWithoutPanel } from "./key-invariants.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { stateNamed } from "./layout-states.mjs";
 
@@ -114,6 +114,45 @@ test("[tastatur] Gegenbeweis T8: eine Taste, die unter 1024 px die Zeile wählt,
   const hits = await runWithoutPanel(browser, baseUrl, listNamed("regeln"), { initScript: clicksRow });
   assert.ok(hits.some((v) => v.inv === "T8" && v.width === 900), hits.map(formatKeyViolation).join("\n"));
   assert.deepEqual((await runWithoutPanel(browser, baseUrl, listNamed("regeln"))).map(formatKeyViolation), [], "ohne das Skript keine Meldung");
+});
+
+// Dialog-Stufen (T9, design-system-m4e7q): ein Esc, eine Stufe, auch mit Picker im Dialog.
+async function dialogStepFindings(initScript = null) {
+  const found = [];
+  for (const dialog of DIALOG_STEPS) found.push(...(await runDialogSteps(browser, baseUrl, dialog, { initScript })));
+  return found;
+}
+
+test("[tastatur] Dialog-Stufen: Esc schließt im Dialog erst den Picker oder das Feld, das nächste Esc den Dialog", async () => {
+  assert.deepEqual((await dialogStepFindings()).map(formatKeyViolation), []);
+});
+
+test("[tastatur] Gegenbeweis T9: ein Esc, das niemand als genommen markiert, meldet je Stufe den mitgeschlossenen Dialog", async () => {
+  // So, als nähme der Picker oder `CaptureDialogEscape` die Taste, ohne es zu markieren (kein `preventDefault`, kein
+  // Anhalten): dann sieht `Modal` ein freies Esc und schließt im selben Druck den Dialog.
+  const noPrevent = `for (const name of ["preventDefault", "stopPropagation", "stopImmediatePropagation"]) {
+    const original = Event.prototype[name];
+    Event.prototype[name] = function () { if (this.key !== "Escape") original.call(this); };
+  }`;
+  const found = await dialogStepFindings(noPrevent);
+  for (const dialog of DIALOG_STEPS)
+    for (const step of dialog.steps)
+      assert.ok(
+        found.some((v) => v.list === dialog.name && v.inv === "T9" && v.value === `Esc schloss mit der Stufe ${step.name} auch den Dialog`),
+        `${dialog.name}, ${step.name}: gemeldet\n${found.map(formatKeyViolation).join("\n")}`
+      );
+});
+
+test("[tastatur] Gegenbeweis T9: ein Esc, das das Dokument nicht erreicht, meldet den stehenden Dialog", async () => {
+  // Esc außerhalb der Felder kommt nicht am Dokument an: weder `CaptureDialogEscape` noch `Modal` schließen.
+  const noDocumentEscape = `window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !(e.target instanceof Element && e.target.closest("input, textarea, [role=listbox]"))) e.stopImmediatePropagation();
+  }, true);`;
+  const found = await dialogStepFindings(noDocumentEscape);
+  assert.ok(
+    found.some((v) => v.inv === "T9" && v.value === "nach der Stufe Betragsfeld schloss das nächste Esc den Dialog nicht"),
+    found.map(formatKeyViolation).join("\n")
+  );
 });
 
 // ============================================================

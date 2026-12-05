@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 18:37 -- Task verified and completed: design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
+
+**Type:** Work / Task completion
+**Task:** design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
+**Summary:** Modal schließt bei Esc am Dokument den obersten Dialog und gibt den Fokus an den Auslöser zurück, Dialog-Stufen T9 im Tasten-Sweep
+**Duration:** 1h16m
+**Verification:** PASS (iteration 2)
+**Files changed:** 3
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 18:11 -- Task verified and completed: budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
 
 **Type:** Work / Task completion
