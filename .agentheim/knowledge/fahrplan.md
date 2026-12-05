@@ -22,8 +22,8 @@ Zuletzt aktualisiert: 2026-12-05 mittags, nach dem Work-Lauf über vier Tasks au
   `aria-invalid` und ein Feld ohne Rand und läuft am Ende des Laufs, `/styleguide` zeigt das ungültige Hero-Feld auch
   mit roten Ziffern. Entschieden (Roman): Tastaturfokus am ungültigen Feld mit 3 px Ring wie der Akzentring
   (7819827a). Letzter Code-Stand 7819827a, Gate dort VERIFY: PASS (dotnet 6145, node 458). **Deployt** auf Romans
-  Anweisung (2026-12-05, 312f9c55, vorher 99b65c5b): alle Container healthy, Egress-Probe bestanden; damit ist auch
-  alles seit dem 03.12. Offene in der Produktion (infrastructure-v8f6m, budgeting-r6c4t mit dem Dienst
+  Anweisung (2026-12-05, 312f9c55): alle Container healthy, Egress-Probe bestanden. Das Deploy-Remote stand schon auf
+  99b65c5b, dessen Bau am Morgen gescheitert war; damit läuft jetzt auch alles seit dem 03.12. Offene in der Produktion (infrastructure-v8f6m, budgeting-r6c4t mit dem Dienst
   „YNAB-Referenz“, budgeting-n4k8s, ledger-w3n8d, infrastructure-kjbhs). Nicht nach GitHub gepusht. Die Empfehlung „infrastructure-r3k7w vor dem Deploy“ ist erfüllt. Prüfliste, Gruppe „Gebaut 05.12.“: sechs Punkte,
   darunter die Entscheidung, ob die Testhilfe `RemotingProbe.fs` im ausgelieferten Bündel bleibt. Hinweise zum Deploy
   aus dem Eintrag darunter gelten weiter (`npm ci` nach dem Holen, neuer Service Worker, Liste des
