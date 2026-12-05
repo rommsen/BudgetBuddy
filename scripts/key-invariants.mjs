@@ -16,6 +16,9 @@
 //   T6 Esc ohne Ebene: erst das Panel, die Auswahl bleibt; dann die Auswahl (ADR 0096).
 //   T7 Die gewählte Zeile steht nach dem Schritt im Bild.
 //   T8 Unter 1024 px gibt es keine Seitentasten (§7.8 „Wann nicht“): ↓ wählt nichts und öffnet kein Sheet.
+//   T9 Esc in einem Dialog schließt genau eine Stufe (§7.8 Punkt 6): erst den offenen Picker oder das Feld, der Dialog
+//      bleibt (steht der Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld); das Esc danach schließt
+//      den Dialog (`DIALOG_STEPS`, eigener Läufer `runDialogSteps`).
 //
 // Auswahl-Dialoge (§7.9, eigener [fokus]-Test):
 //   P1 Beim Öffnen mit feinem Zeiger steht der Fokus in der Suche (kurze Auswahl ohne Suche: auf der gewählten Option).
@@ -166,9 +169,10 @@ export const LISTS = [
           return trigger;
         },
         isOpen: (page) => page.locator('[data-testid="targets-total"]').filter({ visible: true }).count().then((n) => n > 0),
-        // Geprüft wird hier nur, dass die Liste darunter ruht: `Modal.fs` schließt bei Esc ohne Fokus im Dialog nicht
-        // (`CloseOnEscape` ohne Wirkung) und führt den Fokus nicht zurück, Follow-up design-system-m4e7q.
-        escape: false,
+        // Regressionstest (Test-Doktrin Punkt 8, design-system-m4e7q): per Mausklick geöffnet steht der Fokus nicht im
+        // Dialog, und `Modal.fs` wertete `CloseOnEscape` nicht aus. Esc schloss den Dialog nicht, der Sweep meldete
+        // „die Ebene Targets anwenden bleibt offen“. Seit dem Fix schließt `Modal` bei Esc am Dokument und gibt den
+        // Fokus an den Auslöser zurück.
       },
       {
         // budgeting-h2brj: die kurze Auswahl des Wochentags im Tab Target, ein Dialog über dem Panel. Esc schließt nur sie,
@@ -241,6 +245,103 @@ export const LISTS = [
 ];
 
 export const listNamed = (name) => LISTS.find((l) => l.name === name);
+
+// ============================================================
+// Dialog-Stufen (T9)
+// ============================================================
+
+/// Ein Dialog mit Stufen darin: `state` aus `layout-states.mjs` öffnet den Dialog, `isOpen(page)` sagt, ob er steht.
+/// Jede Stufe öffnet sich in einer frischen Seite mit `open(page)` (Picker offen oder Fokus im Feld), `isOpen(page)`
+/// sagt, ob sie noch steht. Ein neuer Dialog mit Picker bekommt hier einen Eintrag (prose-only, kein Test merkt einen
+/// fehlenden).
+///
+/// design-system-m4e7q: Seit `Modal.view` Esc am Dokument selbst auswertet, hängen im Dialog „Neue Buchung“ der
+/// Übersicht drei Handler an Esc (Picker, `CaptureDialogEscape`, `Modal`). Jeder, der die Taste nimmt, setzt
+/// `preventDefault`, und `Modal` läuft als letzter. Fehlt das oder kippt die Reihenfolge, schließt ein Druck zwei
+/// Stufen auf einmal (Picker und Dialog) oder ruft `CloseCapture` doppelt.
+export const DIALOG_STEPS = [
+  {
+    name: "Neue Buchung auf der Übersicht",
+    state: "uebersicht-erfassen",
+    width: 1440,
+    isOpen: (page) => page.locator('[data-layer="dialog"] [data-testid="capture-recent"]').count().then((n) => n > 0),
+    steps: [
+      {
+        name: "Kontoliste",
+        open: async (page) => {
+          await page.locator('[data-layer="dialog"] [data-testid="capture-account"]').click();
+          await page.locator('[data-layer="dialog"] [data-testid="capture-account-list"]').waitFor();
+        },
+        isOpen: (page) => page.locator('[data-testid="capture-account-list"]').count().then((n) => n > 0),
+      },
+      {
+        name: "Kategorie-Picker",
+        open: async (page) => {
+          await page.locator('[data-layer="dialog"] [data-testid="capture-target"]').click();
+          await page.locator('[role="option"]').first().waitFor();
+        },
+        isOpen: (page) => page.locator('[role="option"]').count().then((n) => n > 0),
+      },
+      {
+        // Aus einem Feld verlässt Esc erst das Feld (`captureEscapeFor`), der Dialog bleibt.
+        name: "Betragsfeld",
+        open: (page) => page.locator('[data-layer="dialog"] [data-testid="capture-amount"] input').focus(),
+        isOpen: (page) => page.evaluate(() => !!document.activeElement?.closest('[data-testid="capture-amount"]')),
+      },
+    ],
+  },
+];
+
+/// T9 für einen Dialog: je Stufe eine frische Seite; Esc schließt die Stufe und lässt den Dialog stehen, steht der
+/// Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld, und das Esc danach schließt den Dialog. Liefert die Verletzungen wie `runList` (`list` ist der Name des Dialogs).
+export async function runDialogSteps(browser, baseUrl, dialog, { initScript = null } = {}) {
+  const state = stateNamed(dialog.state);
+  const width = dialog.width;
+  const found = [];
+  const report = (value) => found.push({ list: dialog.name, width, inv: "T9", key: "Escape", value });
+  for (const step of dialog.steps) {
+    const context = await browser.newContext({ viewport: { width, height: heightFor(width) } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    try {
+      await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"im Sweep nicht gemockt"}' }));
+      await state.mock(page);
+      if (initScript) await page.addInitScript(initScript);
+      await page.goto(`${baseUrl}/#${state.route}`, { waitUntil: "load" });
+      await state.open(page, { width, mobile: false });
+      await settle(page, { where: `${dialog.name} @ ${width} px` });
+      await step.open(page);
+      if (!(await step.isOpen(page))) throw new Error(`${dialog.name}: die Stufe ${step.name} ließ sich nicht öffnen`);
+      await page.keyboard.press("Escape");
+      await frames(page);
+      await frames(page);
+      if (await step.isOpen(page)) report(`Esc schloss die Stufe ${step.name} nicht`);
+      if (!(await dialog.isOpen(page))) {
+        report(`Esc schloss mit der Stufe ${step.name} auch den Dialog`);
+        continue;
+      }
+      // Geht der Fokus mit der Stufe zurück in ein Feld (etwa das Feld Kategorie), verlässt das nächste Esc erst das
+      // Feld (`captureEscapeFor`), der Dialog bleibt.
+      if (await page.evaluate(() => !!document.activeElement?.closest("input, textarea"))) {
+        await page.keyboard.press("Escape");
+        await frames(page);
+        await frames(page);
+        if (!(await dialog.isOpen(page))) {
+          report(`nach der Stufe ${step.name} schloss Esc aus dem Feld den Dialog`);
+          continue;
+        }
+        if (await page.evaluate(() => !!document.activeElement?.closest("input, textarea"))) report(`nach der Stufe ${step.name} verließ Esc das Feld nicht`);
+      }
+      await page.keyboard.press("Escape");
+      await frames(page);
+      await frames(page);
+      if (await dialog.isOpen(page)) report(`nach der Stufe ${step.name} schloss das nächste Esc den Dialog nicht`);
+    } finally {
+      await context.close();
+    }
+  }
+  return found;
+}
 
 // ============================================================
 // Läufer
