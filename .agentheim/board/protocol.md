@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 10:18 -- Review-Lauf: b9e788f9..00059280
+
+**Type:** Review / Review-Lauf
+**Bereich:** b9e788f9..00059280 (infrastructure-v8f6m)
+**Agents:** review-frontend, review-tests
+**Funde:** behoben 8, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 7ff9f905, 6246b50b, ffb4958f
+**Verworfen:** Ref-Zuweisung im Render in UrlRouter.fs (gleiches Muster wie PageKeys.OnDocument, ohne StrictMode folgenlos); Einrückung in View.fs (140 Zeilen Diff ohne Nutzen)
+**Verifikation:** VERIFY: PASS (dotnet 6132, node 451) auf main
+
+---
+
 ## 2026-12-05 10:01 -- Modeling / Promoted: infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
 
 **Type:** Modeling / Promote
