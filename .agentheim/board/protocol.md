@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:48 -- Modeling / Refined: budgeting-wyhhr - Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Drei Befunde am Code bestätigt, dazu das Verschieben der Id-Prüfung von retryFailedTargets aus der Kann-Sammlung. Das UTC-Fenster ist die erste Stunde (Sommer: zwei) am Berliner Monatsersten, Geld wird nicht falsch. Neuer Titel. Der Bob-Befund wird eine eigene Task in ledger, sie wartet auf zwei Antworten von Roman.
+
+---
+
 ## 2026-12-05 23:48 -- Modeling / Captured: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
 
 **Type:** Modeling / Capture
