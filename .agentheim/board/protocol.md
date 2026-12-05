@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 17:05 -- Modeling / Dismissed: ledger-yhemh
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- ledger-yhemh - "Neue Buchung am Handy: Memo steht neben dem Datum statt darunter" (ledger)
+
+---
+
 ## 2026-12-05 17:02 -- Modeling / Captured: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
 
 **Type:** Modeling / Capture
