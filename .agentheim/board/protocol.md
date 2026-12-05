@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 17:31 -- Batch started: [budgeting-j5v7a, banking-import-sw1zc, design-system-m4e7q]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach", banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle", design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
+**Parallel:** yes (3 workers, cap 3; ledger-zqst5, ledger-fp4wn und budgeting-vksa6 warten auf die zweite Welle, MAX_PARALLEL 3)
+
+---
+
 ## 2026-12-05 17:05 -- Modeling / Dismissed: ledger-yhemh
 
 **Type:** Modeling / Dismiss
