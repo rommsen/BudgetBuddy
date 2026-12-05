@@ -1,7 +1,7 @@
 ---
 id: budgeting-q2h9k
 title: "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-04
