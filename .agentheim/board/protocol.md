@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 00:00 -- Batch started: [budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten", ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter", ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung", design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
+**Parallel:** scoped — Roman nannte 8 Ids in zwei Wellen (MAX_PARALLEL 4 auf seine Vorgabe); Welle 1: budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx; Welle 2 wartet: ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr; danach ledger-xeza9, budgeting-kyxjj
+
+---
+
 ## 2026-12-05 23:55 -- Modeling / Refined: budgeting-kyxjj - Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben
 
 **Type:** Modeling / Refine

@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 53
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **design-system-bh4kx** — "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled" (chore) — `todo/design-system-bh4kx-laufender-aufruf-haelt-fokus-und-tastatur.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **design-system-bh4kx** — "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled" (chore) — `doing/design-system-bh4kx-laufender-aufruf-haelt-fokus-und-tastatur.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
