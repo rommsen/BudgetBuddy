@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:52 -- Modeling / Promoted: budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:52 -- Modeling / Refined: budgeting-vk926 - Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten
 
 **Type:** Modeling / Refine
