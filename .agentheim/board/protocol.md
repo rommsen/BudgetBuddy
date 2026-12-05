@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:50 -- Modeling / Captured: infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Deploy blockiert: postinstall von vite-plugin-fable 0.2.1 scheitert mit SDK 10.0.404. Probe im Scratchpad: 0.6.1 braucht Vite 8, Fable 5.21 und Feliz 3.4.0, der Client baut danach durch. Kriterien nach Verfeinerung mit Roman.
+
+---
+
 ## 2026-12-05 07:31 -- Spike closed: infrastructure-g4wy8 - "Spike: Warum brechen Anfragen zwischen Browser und Tailscale-Proxy mit Http error (0) ab?"
 
 **Type:** Spike / Closed by conductor
