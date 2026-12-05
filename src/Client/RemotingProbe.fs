@@ -81,6 +81,26 @@ let private toSplit (line: ProbeSplitLine) : TransactionSplit = {
 let private categoryIdOrNone (id: string) : YnabCategoryId option =
     Option.ofObj id |> Option.map (Guid.Parse >> YnabCategoryId)
 
+/// Die Seite des Kassenbuchs mit genau einer Kategorie im Filter: eine gefüllte Liste als Feld eines Anfrage-Records.
+let private categoryPageQuery (categoryId: string) : LedgerEntryPageQuery = {
+    AccountId = None
+    Page = 0
+    PageSize = 50
+    LocallyRemoved = 0
+    IncludeDeleted = false
+    OnlyNeedsReview = false
+    OnlyAskLena = false
+    WithoutCategory = false
+    CategoryIds = [ Guid.Parse categoryId ]
+    DateFrom = None
+    DateTo = None
+    Search = None
+    AmountMin = None
+    AmountMax = None
+    AmountDirection = AllDirections
+    Sort = LedgerSort.defaultSort
+}
+
 let private run (call: Async<'T>) : JS.Promise<obj> =
     call |> Async.StartAsPromise |> unbox
 
@@ -102,6 +122,8 @@ let private probe () : obj =
             run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
         "setEntrySplits" ==> Func<string, ProbeSplitLine[], P>(fun entryId lines ->
             run (Api.ledger.setEntrySplits (Guid.Parse entryId) (lines |> List.ofArray |> List.map toSplit)))
+        "getLedgerEntriesPageByCategory" ==> Func<string, P>(fun categoryId ->
+            run (Api.ledger.getLedgerEntriesPage (categoryPageQuery categoryId)))
         "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
         "getLastMirrorRun" ==> Func<P>(fun () -> run (Api.ledger.getLastMirrorRun ()))
         "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
