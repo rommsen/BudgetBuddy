@@ -1870,13 +1870,24 @@ let liveTakeoverPort : Server.Budgeting.TakeoverWorker.TakeoverPort =
       LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths
       EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }
 
-/// Die Ports der YNAB-Referenz im laufenden Server (budgeting-r6c4t, ADR 0107 Punkt 3): Datenbank der Anwendung,
-/// Settings wie die Übernahme, ein Monat per `GET /months/{m}`.
+/// Die Lese-Quellen des Kassenbuchs für den Ketten-Rücktest (budgeting-f9m2x).
+let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
+    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }
+      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
+      EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab
+      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
+      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds }
+
+/// Die Ports der YNAB-Referenz im laufenden Server (budgeting-r6c4t, budgeting-f9m2x, ADR 0107 Punkt 3): Datenbank
+/// der Anwendung, Settings wie die Übernahme, das Kettenende per `GET /months`, ein Monat per `GET /months/{m}`, das
+/// Kassenbuch über `liveLedgerInputPort`.
 let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =
     Server.Budgeting.ReferenceWorker.referencePortWith
         Persistence.getConnection
         (fun () -> ynabAccessWith Persistence.Settings.getSetting)
         (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)
+        (fun token budgetId -> YnabClient.getMonths token budgetId)
+        liveLedgerInputPort
 
 /// Die Budget-Seite ohne Settings, Netz und Uhr: liest den Monat live aus YNAB. Nur "Targets
 /// anwenden" und "Verschieben" schreiben (nach YNAB und in die Budget-Bewegungen), "Target pausieren"

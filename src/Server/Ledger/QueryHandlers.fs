@@ -1013,8 +1013,8 @@ let getUncategorizedByMonthWith
             return monthlyUncategorized months entries
     }
 
-/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Noch ohne Aufrufer in der Produktion, angeschlossen mit
-/// budgeting-f9m2x und budgeting-j5v7a.
+/// `getUncategorizedByMonthWith` gegen das Kassenbuch. Aufrufer ist der Ketten-Rücktest im Dienst „YNAB-Referenz“
+/// (budgeting-f9m2x, `Api.liveLedgerInputPort`).
 let getUncategorizedByMonth (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     getUncategorizedByMonthWith Ledger.Persistence.loadUncategorizedCandidates firstDays
 
@@ -1041,8 +1041,8 @@ let getAccountBalancesAtMonthEndsWith
             return balancesAtMonthEnds months amounts
     }
 
-/// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Noch ohne Aufrufer in der Produktion, angeschlossen
-/// mit budgeting-f9m2x.
+/// `getAccountBalancesAtMonthEndsWith` gegen das Kassenbuch. Aufrufer ist die Kontrollsumme des Ketten-Rücktests
+/// (budgeting-f9m2x, `Api.liveLedgerInputPort`).
 let getAccountBalancesAtMonthEnds (firstDays: DateTime list) : Async<(DateTime * Money) list> =
     getAccountBalancesAtMonthEndsWith Ledger.Persistence.loadDatedAmountsUntil firstDays
 

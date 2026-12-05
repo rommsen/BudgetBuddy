@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:28 -- Task verified and completed: budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
+
+**Type:** Work / Task completion
+**Task:** budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
+**Summary:** Zu verteilen als Stand am Monatsende mit Rückrechnung ab dem Kettenende, Ein-Schritt-Rücktest in YNABs Lesart (Bugfix), Referenz bis L, Ketten-Rücktest mit Kontrollsumme
+**Duration:** 43m
+**Verification:** PASS (iteration 1)
+**Files changed:** 8
+**Tests added:** 28
+**ADRs written:** Nachtrag zu 0107
+
+---
+
 ## 2026-12-05 15:43 -- Batch started: [budgeting-f9m2x]
 
 **Type:** Work / Batch start

@@ -635,3 +635,99 @@ let liveTargetCheckPort (port: CommandHandlers.YnabPort) (utcNow: unit -> DateTi
       LoadMonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
       LoadLastTargetChanges = Budgeting.Persistence.loadLastTargetChanges }
+
+// ============================================
+// BBs Eingaben für den Ketten-Rücktest (budgeting-f9m2x, ADR 0107 Punkt 3)
+// ============================================
+
+/// Die Lese-Quellen des Kassenbuchs für den Ketten-Rücktest, als Funktionswerte ohne Logik. Angeschlossen in
+/// `Api.liveLedgerInputPort`.
+type LedgerInputPort = {
+    /// Die Kategorien, die das Kassenbuch kennt (`ledger_categories`).
+    KnownCategories: unit -> Async<Guid list>
+    /// Die Netto-Aktivität je Kategorie und Monat (`Ledger.QueryHandlers.getMonthlyActivityByCategory`).
+    MonthlyActivity: Guid list -> DateTime list -> Async<Map<Guid, (DateTime * Money) list>>
+    /// Die Buchungen, die noch nicht in YNAB sind (`Ledger.Persistence.loadEntriesNotLinkedToYnab`).
+    EntriesNotInYnab: unit -> Async<Ledger.Domain.Entry list>
+    /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
+    UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
+    /// Die Salden aller Konten je Monatsende (`Ledger.QueryHandlers.getAccountBalancesAtMonthEnds`).
+    BalancesAtMonthEnds: DateTime list -> Async<(DateTime * Money) list>
+}
+
+[<Literal>]
+let BbInputsUnreadableText = "BBs Eingaben für den Ketten-Rücktest nicht lesbar"
+
+[<Literal>]
+let AccountBalancesUnreadableText = "Kontosalden aus dem Kassenbuch nicht lesbar"
+
+/// BBs Eingaben je Monat für den Ketten-Rücktest (`BbMonth`): das Soll aus der Faltung jedes Monats-Streams (`None`
+/// ohne Übernahme), die Aktivität je Kategorie, ihr Anteil aus Buchungen noch nicht in YNAB, das Unkategorisierte und
+/// die Salden aller Konten je Monatsende. Abgefragt werden die Kategorien aus `categoryIds` (der Referenz), aus dem
+/// Soll und die, die das Kassenbuch kennt. Scheitern die Salden, trägt jeder Monat den Grund und der Rest gilt
+/// trotzdem. Jeder andere Fehler ist ein `Error`, die Ursache steht im Server-Log.
+let bbMonthsWith
+    (loadMonthEvents: string list -> Async<Result<Map<string, (Guid * Budgeting.Events.BudgetEvent) list>, string>>)
+    (ledger: LedgerInputPort)
+    (months: string list)
+    (categoryIds: Guid list)
+    : Async<Result<Map<string, BbMonth>, string>> =
+    async {
+        match! loadMonthEvents months with
+        | Error cause -> return Error cause
+        | Ok events ->
+            try
+                let firstDayOf (key: string) = DateTime.ParseExact(key, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+                let firstDays = months |> List.map firstDayOf
+                let assignments =
+                    months
+                    |> List.map (fun key ->
+                        let stream = events |> Map.tryFind key |> Option.defaultValue []
+                        key, (if Assignments.hasTakeover stream then Some (Assignments.foldMonth stream).Categories else None))
+                    |> Map.ofList
+                let! known = ledger.KnownCategories ()
+                let inSoll = assignments |> Map.toList |> List.collect (fun (_, fold) -> fold |> Option.map (Map.keys >> List.ofSeq) |> Option.defaultValue [])
+                let ids = categoryIds @ known @ inSoll |> List.distinct
+                let! activity = ledger.MonthlyActivity ids firstDays
+                let! notLinked = ledger.EntriesNotInYnab ()
+                let! uncategorized = ledger.UncategorizedByMonth firstDays
+                let! balances =
+                    async {
+                        try
+                            let! read = ledger.BalancesAtMonthEnds firstDays
+                            return Ok (read |> List.map (fun (day, money) -> monthKeyOf day, toMilliunits money) |> Map.ofList)
+                        with ex ->
+                            logReadFailure "Kontosalden für den Ketten-Rücktest lesen" ex
+                            return Error AccountBalancesUnreadableText
+                    }
+                let byMonth (sums: (DateTime * Money) list) =
+                    sums |> List.map (fun (day, money) -> monthKeyOf day, toMilliunits money) |> Map.ofList
+                let perCategory (sums: Map<Guid, (DateTime * Money) list>) =
+                    sums |> Map.map (fun _ monthly -> byMonth monthly)
+                let activityByCategory = perCategory activity
+                let notLinkedByCategory =
+                    ids
+                    |> List.map (fun id -> id, byMonth (Ledger.QueryHandlers.monthlyActivity (YnabCategoryId id) notLinked))
+                    |> Map.ofList
+                let uncategorizedByMonth = byMonth uncategorized
+                let inMonth (key: string) (sums: Map<Guid, Map<string, int64>>) =
+                    sums |> Map.toList |> List.choose (fun (id, monthly) -> monthly |> Map.tryFind key |> Option.map (fun v -> id, v)) |> Map.ofList
+                return
+                    months
+                    |> List.map (fun key ->
+                        key,
+                        { Month = key
+                          Assignments = assignments[key]
+                          Activity = inMonth key activityByCategory
+                          NotInYnab = inMonth key notLinkedByCategory |> Map.filter (fun _ v -> v <> 0L)
+                          Uncategorized = uncategorizedByMonth |> Map.tryFind key |> Option.defaultValue 0L
+                          AccountBalances =
+                            balances
+                            |> Result.bind (fun read ->
+                                read |> Map.tryFind key |> Option.map Ok |> Option.defaultValue (Error AccountBalancesUnreadableText)) })
+                    |> Map.ofList
+                    |> Ok
+            with ex ->
+                logReadFailure "BBs Eingaben für den Ketten-Rücktest lesen" ex
+                return Error BbInputsUnreadableText
+    }

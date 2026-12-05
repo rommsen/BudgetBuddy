@@ -324,7 +324,8 @@ let createYnabFrameSchemaOn (conn: SqliteConnection) : unit =
 
 /// Die YNAB-Referenz und der Vergleich von Vortrag und Zu verteilen (budgeting-r6c4t, ADR 0107 Punkt 3 und 5):
 /// `ynab_reference_month` und `ynab_reference_month_categories` halten die nachgelesenen Monate,
-/// `budget_balance_comparisons` die Vergleichszeilen (Milliunits). Zustand, kein Ereignis (ADR 0083). Wiederholbar.
+/// `budget_balance_comparisons` die Vergleichszeilen (Milliunits), `ynab_reference_chain_end` das Kettenende der
+/// Referenz (budgeting-f9m2x, höchstens eine Zeile). Zustand, kein Ereignis (ADR 0083). Wiederholbar.
 let createYnabReferenceSchemaOn (conn: SqliteConnection) : unit =
     conn.Execute(
         """CREATE TABLE IF NOT EXISTS ynab_reference_month (
@@ -355,6 +356,10 @@ let createYnabReferenceSchemaOn (conn: SqliteConnection) : unit =
                cause       TEXT    NOT NULL,
                compared_at TEXT    NOT NULL,
                PRIMARY KEY (month, kind, key)
+           );
+           CREATE TABLE IF NOT EXISTS ynab_reference_chain_end (
+               id        INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+               chain_end TEXT    NOT NULL
            )"""
     )
     |> ignore
@@ -1751,6 +1756,11 @@ let holdYnabReferenceOn (conn: SqliteConnection) (reference: YnabReference) : un
     use tx = conn.BeginTransaction()
     conn.Execute("DELETE FROM ynab_reference_month_categories", transaction = tx) |> ignore
     conn.Execute("DELETE FROM ynab_reference_month", transaction = tx) |> ignore
+    conn.Execute("DELETE FROM ynab_reference_chain_end", transaction = tx) |> ignore
+    reference.ChainEnd
+    |> Option.iter (fun chainEnd ->
+        conn.Execute("INSERT INTO ynab_reference_chain_end (id, chain_end) VALUES (1, @chainEnd)", {| chainEnd = chainEnd |}, tx)
+        |> ignore)
     let at = timestampText reference.FetchedAt
     for month in reference.Months do
         conn.Execute(
@@ -1796,7 +1806,8 @@ type private ReferenceCategoryRow = {
     is_internal: int64
 }
 
-/// Die gehaltene Referenz, ohne `None`. Die Monate aufsteigend, der Zeitpunkt ist der älteste Lesezeitpunkt.
+/// Die gehaltene Referenz, ohne `None`. Die Monate aufsteigend, der Zeitpunkt ist der älteste Lesezeitpunkt. Ohne
+/// festgehaltenes Kettenende (Referenz von vor budgeting-f9m2x) ist `ChainEnd` `None`.
 let loadYnabReferenceOn (conn: SqliteConnection) : YnabReference option =
     match conn.Query<ReferenceMonthRow>("SELECT month, to_be_budgeted, fetched_at FROM ynab_reference_month ORDER BY month") |> List.ofSeq with
     | [] -> None
@@ -1828,14 +1839,17 @@ let loadYnabReferenceOn (conn: SqliteConnection) : YnabReference option =
                       Hidden = c.hidden <> 0L
                       Deleted = c.deleted <> 0L
                       Internal = c.is_internal <> 0L }) }
+        let chainEnd = conn.Query<string>("SELECT chain_end FROM ynab_reference_chain_end WHERE id = 1") |> Seq.tryHead
         Some
             { Months = months |> List.map monthOf
-              FetchedAt = months |> List.map (fun r -> timestampOf r.fetched_at) |> List.min }
+              FetchedAt = months |> List.map (fun r -> timestampOf r.fetched_at) |> List.min
+              ChainEnd = chainEnd }
 
 let private comparisonKeyText (key: ComparisonKey) : string =
     match key with
     | ComparisonKey.Category id -> string id
     | ComparisonKey.ToBeBudgeted -> "to-be-budgeted"
+    | ComparisonKey.ControlSum -> "control-sum"
 
 let private causeText (cause: ComparisonCause) : string =
     match cause with
@@ -1845,6 +1859,9 @@ let private causeText (cause: ComparisonCause) : string =
     | ComparisonCause.NotComputed reason -> $"nicht gerechnet: {reason}"
     | ComparisonCause.InternalWithActivity -> "interne Kategorie mit Aktivität, nicht gezählt"
     | ComparisonCause.MissingInYnab -> "fehlt in YNAB"
+    | ComparisonCause.OpenWriteBack -> "offene Rückschreibung"
+    | ComparisonCause.NotYetInYnab -> "noch nicht in YNAB"
+    | ComparisonCause.CategoryUnknown -> "Kategorie unbekannt"
 
 /// Die Zerlegung als Text, je Teil „Name=Milliunits“, getrennt durch „; “.
 let private breakdownText (parts: (string * int64) list) : string =
@@ -1898,6 +1915,13 @@ let loadYnabReferenceWith (connect: unit -> SqliteConnection) () : Async<Result<
 
 let holdYnabReferenceWith (connect: unit -> SqliteConnection) (reference: YnabReference) : Async<Result<unit, string>> =
     onConnection connect "YNAB-Referenz festhalten" YnabReferenceNotHeldText (fun conn -> holdYnabReferenceOn conn reference)
+
+[<Literal>]
+let MonthEventsUnreadableText = "Ereignisse der Monate nicht lesbar"
+
+/// `loadMonthsEventsOn` über `connect`, für das Soll des Ketten-Rücktests (budgeting-f9m2x).
+let loadMonthsEventsWith (connect: unit -> SqliteConnection) (monthKeys: string list) : Async<Result<Map<string, (Guid * BudgetEvent) list>, string>> =
+    readWith connect "Ereignisse der Monate lesen" MonthEventsUnreadableText (fun conn -> loadMonthsEventsOn conn monthKeys)
 
 let replaceBalanceComparisonsWith
     (connect: unit -> SqliteConnection)
