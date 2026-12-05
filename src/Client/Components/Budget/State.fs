@@ -24,6 +24,9 @@ let init () : Model = Components.Budget.Types.init ()
 
 // Die Aufrufe liegen hinter einem Lambda: `update` läuft so auch unter .NET, wo der Proxy beim ersten
 // Zugriff wirft. Ausgeführt werden die Cmds dort nie.
+
+/// Den Rahmen lesen. Vertrag: Wer ihn bei stehendem Monat (`Success`) anfragt, hat selbst ein Lesen des Monats
+/// gestartet. Die Antwort auf den Rahmen liest dann nichts nach (`MonthKept` in `applyFrameLoaded`).
 let private frameCmd () : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun () -> Retry.reading Api.budget.getBudgetFrame ())
@@ -42,16 +45,28 @@ let private frameRefreshCmd (due: bool) : Cmd<Msg> =
     else
         Cmd.none
 
+/// Anfrage und Antwort-Nachricht eines Lesens des Monats, wie `monthCmd` es absetzt: der gezeigte Monat und die
+/// Nachricht mit der Generation beim Start (`rereadAnswer`). `None` ohne gezeigten Monat. Rein, damit ein Test unter
+/// .NET sieht, was gefragt wird und wohin die Antwort geht.
+let monthRequest (reread: MonthReread) (model: Model) : (string * (Result<BudgetMonth, string> -> Msg)) option =
+    shownMonth model |> Option.map (fun month -> month, rereadAnswer reread model)
+
+let private monthRequestCmd (month: string, answer: Result<BudgetMonth, string> -> Msg) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun key -> Retry.reading Api.budget.getBudgetMonth key)
+        month
+        answer
+        (fun ex -> answer (Error ex.Message))
+
 let private monthCmd (reread: MonthReread) (model: Model) : Cmd<Msg> =
-    let answer = rereadAnswer reread model
-    match shownMonth model with
-    | Some month ->
-        Cmd.OfAsync.either
-            (fun key -> Retry.reading Api.budget.getBudgetMonth key)
-            month
-            answer
-            (fun ex -> answer (Error ex.Message))
-    | None -> Cmd.none
+    monthRequest reread model |> Option.map monthRequestCmd |> Option.defaultValue Cmd.none
+
+/// Das Betreten von vorn für den Monat (budgeting-vksa6): das Modell danach und, wenn der geladene laufende Monat stehen
+/// bleibt, die Anfrage seines stillen Nachlesens mit der neuen Generation. Bei `StartLoad` folgt der Monat dem Rahmen.
+let enterMonthRequest (model: Model) : Model * (string * (Result<BudgetMonth, string> -> Msg)) option =
+    match enterMonth model with
+    | entered, KeepAndReread -> entered, monthRequest QuietReread entered
+    | entered, StartLoad -> entered, None
 
 let private loadCmd (model: Model) : Cmd<Msg> = monthCmd FullReread model
 
@@ -554,8 +569,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         match enterPage checking with
         | model', FreshEntry ->
             // Ein geladener laufender Monat bleibt stehen und wird still neu gelesen (budgeting-vksa6), sonst `Loading`.
-            match enterMonth model' with
-            | entered, Some reread -> entered, Cmd.batch [ rereadCmd reread entered; frameCmd (); checkCmd ], NoOp
+            match enterMonthRequest model' with
+            | entered, Some request -> entered, Cmd.batch [ monthRequestCmd request; frameCmd (); checkCmd ], NoOp
             | entered, None -> entered, Cmd.batch [ frameCmd (); checkCmd ], NoOp
         | model', KeptPage ->
             let rereading, reread = rereadMonth model'
@@ -563,14 +578,13 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
             withRequest, Cmd.batch [ rereadCmd reread withRequest; tabDataCmd; checkCmd ], NoOp
     | Load -> beginLoad model, frameCmd (), NoOp
     | FrameLoaded result ->
-        let model', loadMonth = applyFrameLoaded result model
-        // Ohne Rahmen kommt kein Monat: der Eintrag aus „Zu tun“ verfällt, statt nach „Wiederholen“ aufzuspringen. Bleibt
-        // ein geladener Monat stehen, läuft sein Lesen schon (budgeting-vksa6), der Eintrag wartet auf dessen Antwort.
-        let settled =
-            match model'.Month with
-            | Failure _ -> { model' with EntryAction = None }
-            | _ -> model'
-        settled, (if loadMonth then loadCmd settled else Cmd.none), NoOp
+        match applyFrameLoaded result model with
+        | model', MonthFollows -> model', loadCmd model', NoOp
+        // Ein geladener Monat bleibt stehen, sein Lesen läuft schon (budgeting-vksa6): der Eintrag aus „Zu tun“ wartet
+        // auf dessen Antwort.
+        | model', MonthKept -> model', Cmd.none, NoOp
+        // Ohne Rahmen kommt kein Monat: der Eintrag aus „Zu tun“ verfällt, statt nach „Wiederholen“ aufzuspringen.
+        | model', NoMonth -> { model' with EntryAction = None }, Cmd.none, NoOp
     | FrameRefreshed result ->
         // Der Monat rückt weiter: Die Eingabe gilt dem alten und wird wie beim Verlassen gesichert.
         let left, outcome = if frameMovesMonth result model then leaveInspector model else model, NothingOpen
