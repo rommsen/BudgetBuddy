@@ -51,8 +51,12 @@
 //  15 Suche im Bild nach Scrollen (ledger-zqst5, Styleguide §7.3): was ein Zustand über `stays.items` nennt (etwa Suche,
 //     Filter-Knopf und Chips des Kassenbuchs am Handy), steht nach dem Scrollen ans Ende ganz im Bild und ist an seiner
 //     Mitte das oberste Element, keine Zeile und keine feste Leiste liegt darüber. Der haftende Behälter darum hat einen
-//     deckenden Hintergrund (Deckkraft 1, ein Blur hinter halber Deckkraft lässt Text lesbar durch), die Zeilen
-//     darunter scheinen nicht durch.
+//     Hintergrund (nicht durchsichtig); ist er durchscheinend, dann mit Unschärfe (`backdrop-filter`, Styleguide §7.3
+//     „Backdrop-Blur“). Ein Hintergrund in einem Format, das die Messung nicht lesen kann, wird gemeldet. Nennt
+//     `stays.sameAs` eine Schwesterleiste (etwa `ledger-filter-bar`), hat der Behälter denselben Hintergrund und
+//     denselben `backdrop-filter` wie sie (gemessen an einem Probe-Element mit ihrer Klasse), damit die haftenden
+//     Leisten nicht auseinanderlaufen. Sein Unterrand liegt höchstens um seinen Innenabstand unter dem untersten
+//     Element aus `stays.items` (keine leere Fläche in der Zone, ohne Chips ist sie niedriger).
 //     Direkt unter ihm ist das oberste Element eine Zeile aus `stays.under` (die Liste bleibt bedienbar); was
 //     `stays.away` nennt (Kontowahl, Tabs), liegt nach dem Scrollen nicht mehr im Bild. Dasselbe gilt
 //     bei offener Tastatur mit dem Fokus in `stays.focus`. Scrollt die Seite gar nicht, meldet die Invariante das,
@@ -919,8 +923,9 @@ export async function measureLayerSticky(page, { where = "" } = {}) {
 }
 
 /// Invariante 15 im Browser: misst die markierten Elemente (`data-sweep-stays`, `data-sweep-under`) im jetzigen
-/// Viewport. `prefix` steht vor jedem Messwert (etwa „bei offener Tastatur: “).
-const measureStaysInPage = (prefix) => {
+/// Viewport. `prefix` steht vor jedem Messwert (etwa „bei offener Tastatur: “), `sameAs` ist die Klasse der
+/// Schwesterleiste oder `null`.
+const measureStaysInPage = ({ prefix, sameAs }) => {
   const out = [];
   const tol = 1;
   const vw = document.documentElement.clientWidth;
@@ -965,14 +970,34 @@ const measureStaysInPage = (prefix) => {
     return out;
   }
   const s = getComputedStyle(zone);
+  // Deckkraft des Hintergrunds aus `rgb()`, `rgba()` oder `color(srgb …)` (so liefert Chromium `color-mix` in srgb);
+  // `null` bei einem anderen Format, das wird gemeldet statt als deckend durchgewinkt.
   const alpha = (() => {
-    const m = s.backgroundColor.match(/rgba?\(([^)]+)\)/) ?? s.backgroundColor.match(/color\(srgb ([^)]+)\)/);
-    if (!m) return 1;
+    const m = s.backgroundColor.match(/^rgba?\(([^)]+)\)$/) ?? s.backgroundColor.match(/^color\(srgb ([^)]+)\)$/);
+    if (!m) return null;
     const parts = m[1].split(/[\s,/]+/).filter(Boolean);
     return parts.length >= 4 ? Number(parts[3]) : 1;
   })();
-  if (alpha < 1) report(zone, `Hintergrund nicht deckend (${s.backgroundColor}), die Zeilen scheinen durch`);
+  const blur = (s.backdropFilter || s.webkitBackdropFilter || "none").includes("blur(");
+  if (alpha === null) report(zone, `Hintergrund in unbekanntem Format (${s.backgroundColor}), Deckkraft nicht messbar`);
+  else if (alpha === 0) report(zone, `kein Hintergrund (${s.backgroundColor}), die Zeilen scheinen ungedämpft durch`);
+  else if (alpha < 1 && !blur) report(zone, `Hintergrund durchscheinend (${s.backgroundColor}) ohne Unschärfe, die Zeilen scheinen lesbar durch`);
+  if (sameAs) {
+    const probe = document.createElement("div");
+    probe.className = sameAs;
+    zone.parentElement.append(probe);
+    const p = getComputedStyle(probe);
+    const want = { background: p.backgroundColor, filter: p.backdropFilter || p.webkitBackdropFilter || "none" };
+    probe.remove();
+    const have = { background: s.backgroundColor, filter: s.backdropFilter || s.webkitBackdropFilter || "none" };
+    if (have.background !== want.background || have.filter !== want.filter)
+      report(zone, `Hintergrund ${have.background} mit backdrop-filter ${have.filter}, anders als .${sameAs} (${want.background} mit ${want.filter})`);
+  }
   const z = zone.getBoundingClientRect();
+  const lowest = Math.max(...items.map((el) => el.getBoundingClientRect().bottom));
+  const padding = parseFloat(s.paddingBottom) || 0;
+  if (z.bottom - lowest > padding + tol)
+    report(zone, `Unterrand ${Math.round(z.bottom - lowest)} px unter dem untersten Element (Innenabstand ${Math.round(padding)} px), leere Fläche in der Zone`);
   const y = z.bottom + 8;
   if (y >= vh) {
     report(zone, `füllt das Bild bis ${Math.round(z.bottom)} (Höhe ${vh}), für die Liste bleibt nichts`);
@@ -990,7 +1015,8 @@ export async function measureStays(page, state, { width, height, mobile, where }
   if ((await mark(state.stays.under(page), "data-sweep-under")) === 0) throw new Error("stays.under nicht gefunden");
   if (state.stays.away && (await mark(state.stays.away(page), "data-sweep-away")) === 0) throw new Error("stays.away nicht gefunden");
   await scrollToEndAndRest(page, { where });
-  const found = await page.evaluate(measureStaysInPage, "");
+  const sameAs = state.stays.sameAs ?? null;
+  const found = await page.evaluate(measureStaysInPage, { prefix: "", sameAs });
   if (mobile && state.stays.focus) {
     const field = state.stays.focus(page);
     await field.focus();
@@ -999,7 +1025,7 @@ export async function measureStays(page, state, { width, height, mobile, where }
     // Wie das Handy beim Öffnen der Tastatur: das fokussierte Feld rückt ins Bild, falls nötig.
     await field.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     await settle(page, { where: `${where}, offene Tastatur` });
-    found.push(...(await page.evaluate(measureStaysInPage, "bei offener Tastatur: ")));
+    found.push(...(await page.evaluate(measureStaysInPage, { prefix: "bei offener Tastatur: ", sameAs })));
     await field.evaluate((el) => el.blur());
     await page.setViewportSize({ width, height });
     await settle(page, { where });

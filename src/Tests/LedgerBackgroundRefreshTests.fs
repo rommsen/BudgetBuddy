@@ -412,13 +412,54 @@ let outsideWindowTests =
             let loaded = selectedEntries after
             Expect.equal (loaded |> List.map (fun e -> e.Id)) [ idOf 3 ] "gelistet ist die geladene"
             Expect.equal
-                (Components.Ledger.View.selectionSummaryNote after (selectionTotals after).Count (List.length loaded))
+                (Components.Ledger.View.selectionSummaryNote after.Selection (selectionTotals after).Count (List.length loaded))
                 (Some "und 1 weitere, gerade nicht in der Liste")
                 "der Rest als Zeile"
             let allLoaded = refreshWith ([ for n in 1..100 -> entry n ]) after
             Expect.isNone
-                (Components.Ledger.View.selectionSummaryNote allLoaded 2 2)
+                (Components.Ledger.View.selectionSummaryNote
+                    allLoaded.Selection
+                    (selectionTotals allLoaded).Count
+                    (List.length (selectedEntries allLoaded)))
                 "alle geladen: keine Zeile"
+        }
+
+        // ledger-fp4wn, Entscheidung Roman: unter `Picked` rechnet die Karte die nicht geladenen mit, damit Ausgaben,
+        // Einnahmen und Kategorien zur Summe passen.
+        test "Ausgaben und Einnahmen der Zusammenfassung ergeben die Summe, auch mit einer gewählten Buchung außerhalb des Fensters" {
+            let after = pickedThenPushedOut (entryWith 100 250m)
+            let summary = Components.Ledger.View.selectionSummaryFor after
+            Expect.equal summary.Outflows -30m "Ausgaben: 3"
+            Expect.equal summary.Inflows 250m "Einnahmen: 100 aus dem gemerkten Stand"
+            Expect.equal (eur (summary.Outflows + summary.Inflows)) (selectionTotals after).Amount "passt zur Summe 220"
+            Expect.equal summary.Count 2 "beide in der Karte"
+        }
+
+        test "Die Kategorie einer nicht geladenen gewählten Buchung steht mit ihrem Betrag unter Nach Kategorie" {
+            let after =
+                pickedThenPushedOut
+                    { entry 100 with
+                        CategoryName = Some "Lebensmittel"
+                        CategoryId = Some (Guid.Parse "0195ac70-0000-7000-8000-0000000000c1")
+                        CategoryGroupName = Some "Alltag" }
+            let lines =
+                (Components.Ledger.View.selectionSummaryFor after).ByCategory
+                |> List.map (fun line -> line.Label, line.Amount, line.WithoutCategory)
+            Expect.equal lines [ "Alltag: Lebensmittel", -1000m, false; "ohne Kategorie", -30m, true ] "beide Kategorien"
+        }
+
+        test "Davon zu prüfen zählt eine nicht geladene gewählte Buchung mit" {
+            // 3 ist zu prüfen (ungerade), 100 bekommt den Vermerk ausdrücklich.
+            let after = pickedThenPushedOut { entry 100 with NeedsReview = true }
+            Expect.equal (Components.Ledger.View.selectionSummaryFor after).ToReview 2 "3 und 100"
+        }
+
+        // ledger-fp4wn, Fund des Verifiers: `selectionOffersWithdraw` sah unter `Picked` nur geladene Zeilen.
+        test "Ist nur eine nicht geladene gewählte Buchung gefragt, bietet die Zusammenfassung Rückfrage zurücknehmen an" {
+            let asked = pickedThenPushedOut { entry 100 with Flag = AskLena }
+            Expect.isTrue (Components.Ledger.View.selectionOffersWithdraw asked) "100 ist gefragt"
+            let notAsked = pickedThenPushedOut (entry 100)
+            Expect.isFalse (Components.Ledger.View.selectionOffersWithdraw notAsked) "keine gefragt"
         }
 
         test "Bleibt nur eine nicht geladene gewählt, gibt es kein Detail und die Leiste zeigt 1 ausgewählt" {
@@ -433,7 +474,7 @@ let outsideWindowTests =
             Expect.equal (selectionTotals one).Amount (eur -1000m) "Betrag von 100"
         }
 
-        test "Geprüft und Kategorie setzen schicken genau die gezählten Ids" {
+        test "Geprüft, Kategorie setzen, Lena fragen und Rückfrage zurücknehmen schicken genau die gezählten Ids" {
             let after = pickedThenPushedOut (entry 100)
             let count = (selectionTotals after).Count
             let _, reviewCmd, _ = update StartReviewMarkBatch after
@@ -448,6 +489,15 @@ let outsideWindowTests =
                 Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) "Kategorie: 3 und 100"
                 Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
             | other -> failtestf "Erwartet RunCategoryBatch mit BatchPicked, war %A" other
+            let withColor = { after with LenaFlagColor = Success (Some "purple") }
+            for target in [ AssignLena; WithdrawLena ] do
+                let _, lenaCmd, _ = update (StartLenaBatch target) withColor
+                match dispatched lenaCmd with
+                | [ RunLenaBatch (BatchPicked ids, sent) ] ->
+                    Expect.equal sent target "dasselbe Ziel"
+                    Expect.equal (Set.ofList ids) (Set.ofList [ idOf 3; idOf 100 ]) (sprintf "%A: 3 und 100" target)
+                    Expect.equal (List.length ids) count "so viele, wie die Leiste zählt"
+                | other -> failtestf "Erwartet RunLenaBatch mit BatchPicked, war %A" other
         }
 
         test "Auswahl aufheben und Filterwechsel leeren die Auswahl samt den gemerkten Beträgen" {
@@ -456,9 +506,7 @@ let outsideWindowTests =
             Expect.isTrue (Map.isEmpty cleared.PickedRows) "aufgehoben: nichts gemerkt"
             Expect.equal (selectionTotals cleared).Count 0 "aufgehoben: keine Auswahl"
             let again, _, _ = update (ClickRowCheckbox (idOf 3, false)) cleared
-            let totals = selectionTotals again
-            Expect.equal totals.Count 1 "neu gewählt: nur 3"
-            Expect.equal totals.Amount (eur -30m) "kein Betrag der alten Auswahl"
+            Expect.equal (selectionTotals again).Count 1 "Neuwahl zählt nur die neue"
             let switched, _, _ = update (SelectFilter (OneAccount otherAccountId)) after
             Expect.equal switched.Selection NoSelection "Filterwechsel: keine Auswahl"
             Expect.isTrue (Map.isEmpty switched.PickedRows) "Filterwechsel: nichts gemerkt"

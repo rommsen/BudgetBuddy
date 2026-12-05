@@ -1375,7 +1375,9 @@ nav a:focus-visible {
    echten und der Tabellenkopf überlappte die Leiste oder ließ eine Lücke
    darunter frei. */
 /* `.ledger-handy-filters` (ledger-zqst5): unter 1024 px Suche, Filter-Knopf und Chips des Kassenbuchs
-   (`handyControls` in `Components.Ledger.View`), Kontowahl und Tabs scrollen weg. Ab 1024 px gibt es die Zone nicht. */
+   (`handyControls` in `Components.Ledger.View`), Kontowahl und Tabs scrollen weg. Ab 1024 px gibt es die Zone nicht.
+   Erst `-webkit-backdrop-filter`, dann `backdrop-filter`: in umgekehrter Reihenfolge behält der Bau (Lightning CSS) nur
+   die Form mit Präfix, die Chromium nicht kennt, und die Leisten hatten in Chrome keine Unschärfe (Invariante 15). */
 .ledger-filter-bar,
 .ledger-handy-filters,
 .budget-month-bar,
@@ -1384,8 +1386,8 @@ nav a:focus-visible {
   top: env(safe-area-inset-top, 0px);
   z-index: 20;
   background: color-mix(in srgb, var(--bg-app) 85%, transparent);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 @media (min-width: 768px) {
   .ledger-filter-bar,
@@ -1393,13 +1395,6 @@ nav a:focus-visible {
   .budget-month-bar {
     top: var(--nav-height);
   }
-}
-/* Deckend statt 85 % mit Blur: unter Suche und Chips liegen Zeilen mit Text, der sonst lesbar durchscheint
-   (ledger-zqst5, Kriterium „kein Durchscheinen der Zeilen“). */
-.ledger-handy-filters {
-  background: var(--bg-app);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Die festen Zeilen der Budget-Seite stapeln sich unter der Navbar. Am PC ist es der Kopf, dann der
@@ -1429,8 +1424,9 @@ nav a:focus-visible {
     position: static;
     padding-block: 0;
     background: none;
-    backdrop-filter: none;
+    /* Reihenfolge wie in der gemeinsamen Regel oben, sonst bleibt im Bau nur die Form mit Präfix. */
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

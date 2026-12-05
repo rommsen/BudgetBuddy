@@ -3760,8 +3760,10 @@ let private handyControls
         accountField dispatch model accounts balances
         Html.div [
             prop.custom ("data-testid", "ledger-handy-filters")
-            // Die Abstände wie vorher (12 px unter der Kontowahl statt der 16 px der Spalte); 4 px Innenabstand
-            // oben und unten, damit das Suchfeld haftend nicht an der Kante klebt, ausgeglichen durch den Außenabstand.
+            // `-mt-2` zieht die Zone um 8 px in den 16-px-Abstand des umgebenden `Primitives.Stack.md`, mit `py-1`
+            // stehen Suche und Filter-Knopf 12 px unter der Kontowahl wie vorher; `-mb-1` gleicht den Innenabstand unten
+            // aus. `-mx-1 px-1` geben dem Fokusring des Suchfelds seitlich 4 px Platz in der Zone, ohne die Felder zu
+            // verschieben; oben und unten tut das `py-1`, damit das haftende Suchfeld nicht an der Bildkante klebt.
             prop.className "ledger-handy-filters flex flex-col gap-3 -mx-1 px-1 py-1 -mt-2 -mb-1"
             prop.children [
                 Html.div [
@@ -3930,8 +3932,9 @@ type SelectionCategoryLine = {
     WithoutCategory: bool
 }
 
-/// Was die Zusammenfassung über die gewählten geladenen Buchungen sagt. In YNAB gelöschte Buchungen zählen mit,
-/// gehen aber in keine Summe ein (dieselbe Regel wie `selectionTotals`).
+/// Was die Zusammenfassung über die gewählten Buchungen sagt: die geladenen, unter `Picked` dazu die nicht geladenen
+/// mit ihrem gemerkten Stand (`pickedRowsOutsideWindow`). In YNAB gelöschte Buchungen zählen mit, gehen aber in keine
+/// Summe ein (dieselbe Regel wie `selectionTotals`).
 type SelectionSummary = {
     Count: int
     Sum: decimal
@@ -3977,6 +3980,11 @@ let selectionSummaryOf (entries: LedgerEntryView list) : SelectionSummary =
       ToReview = entries |> List.filter (fun e -> e.NeedsReview) |> List.length
       ByCategory = byCategory }
 
+/// Die Zusammenfassung der laufenden Auswahl im Panel: die gewählten geladenen Buchungen und unter `Picked` die nicht
+/// geladenen mit ihrem gemerkten Stand (ledger-fp4wn), damit Ausgaben, Einnahmen und Kategorien zur Summe passen.
+let selectionSummaryFor (model: Model) : SelectionSummary =
+    selectionSummaryOf (selectedEntries model @ pickedRowsOutsideWindow model)
+
 /// Kopf der Zusammenfassung: „n Buchungen ausgewählt“.
 let selectionSummaryTitle (count: int) : string =
     $"{Money.formatCount count} Buchungen ausgewählt"
@@ -3993,21 +4001,23 @@ let selectionPartialNote (selectedCount: int) (loadedCount: int) : string option
         None
 
 /// Die Zeile unter der Karte (ledger-fp4wn): unter `Picked` „und n weitere, gerade nicht in der Liste“ für gewählte
-/// Buchungen, die das Nachladen aus dem geladenen Fenster geschoben hat; sonst `selectionPartialNote`.
-let selectionSummaryNote (model: Model) (selectedCount: int) (loadedCount: int) : string option =
-    match model.Selection with
+/// Buchungen, die das Nachladen aus dem geladenen Fenster geschoben hat (ihre Beträge und Kategorien rechnet die
+/// Karte mit); sonst `selectionPartialNote`.
+let selectionSummaryNote (selection: Selection) (selectedCount: int) (loadedCount: int) : string option =
+    match selection with
     | Picked _ when loadedCount < selectedCount ->
         Some $"und {Money.formatCount (selectedCount - loadedCount)} weitere, gerade nicht in der Liste"
     | Picked _ -> None
     | _ -> selectionPartialNote selectedCount loadedCount
 
 /// Steht „Rückfrage zurücknehmen“ in der Zusammenfassung? Nur, wenn eine gewählte Buchung gefragt ist (BB). Unter
-/// „alle“ kennt die Liste nur die geladenen; dann reicht auch der Zähler `AskLenaCount` vom Server.
+/// `Picked` zählt auch eine nicht geladene mit ihrem gemerkten Stand (`pickedRowsOutsideWindow`). Unter „alle“ kennt
+/// die Liste nur die geladenen; dann reicht auch der Zähler `AskLenaCount` vom Server.
 let selectionOffersWithdraw (model: Model) : bool =
-    let loadedAsked = selectedEntries model |> List.exists (fun e -> e.Flag = AskLena)
+    let asked = selectedEntries model @ pickedRowsOutsideWindow model |> List.exists (fun e -> e.Flag = AskLena)
     match model.Selection with
-    | AllExcept _ -> loadedAsked || model.AskLenaCount > 0
-    | _ -> loadedAsked
+    | AllExcept _ -> asked || model.AskLenaCount > 0
+    | _ -> asked
 
 /// Was das Panel am PC zeigt (ledger-cnaz3, ADR 0087 Punkte 16 und 17): „Neue Buchung“, ab zwei gewählten Buchungen
 /// die Zusammenfassung, sonst das Detail der offenen Buchung oder den leeren Zustand. Rein.
@@ -4034,17 +4044,18 @@ type DesktopBar =
     | CompactSelectionBar
     | NoDesktopBar
 
-let desktopBarFor (model: Model) : DesktopBar =
-    match (selectionTotals model).Count with
+let private desktopBarOfCount (count: int) (model: Model) : DesktopBar =
+    match count with
     | 0 -> if keyboardHintVisible model then KeysBar else NoDesktopBar
     | 1 -> SingleSelectionBar
     | _ -> CompactSelectionBar
 
+let desktopBarFor (model: Model) : DesktopBar = desktopBarOfCount (selectionTotals model).Count model
+
 /// Die Lena-Aktionen der Auswahl (ledger-y54gr): „Lena fragen“ braucht die Flag-Farbe aus den Settings, sonst ist
 /// sie gesperrt und nennt den Grund; zurücknehmen braucht sie nicht. Am PC ohne Zahl im Text (Prototyp), am Handy
-/// mit der Zahl der Auswahl.
-let private lenaActions (dispatch: Msg -> unit) (model: Model) (withCount: bool) : MultiSelect.LenaAction * MultiSelect.LenaAction =
-    let totals = selectionTotals model
+/// mit der Zahl der Auswahl. `totals` rechnet der Aufrufer einmal je Render (`selectionTotals`).
+let private lenaActions (dispatch: Msg -> unit) (model: Model) (totals: SelectionTotals) (withCount: bool) : MultiSelect.LenaAction * MultiSelect.LenaAction =
     let run = selectionBarRun model.BatchRunning
     { Label = (if withCount then selectionLenaLabel totals.Count else "Lena fragen")
       IsBusy = run.LenaBusy
@@ -4058,9 +4069,8 @@ let private lenaActions (dispatch: Msg -> unit) (model: Model) (withCount: bool)
       OnClick = fun () -> dispatch (StartLenaBatch WithdrawLena) }
 
 /// „Kategorie setzen“ der Auswahl mit seinem Picker: `popover` am PC (über der Leiste oder im Panel), sonst das
-/// Sheet am Handy.
-let private categoryAction (dispatch: Msg -> unit) (model: Model) (popover: CategoryPicker.CategoryPickerProps -> ReactElement option) : MultiSelect.CategoryAction =
-    let totals = selectionTotals model
+/// Sheet am Handy. `totals` wie bei `lenaActions`.
+let private categoryAction (dispatch: Msg -> unit) (model: Model) (totals: SelectionTotals) (popover: CategoryPicker.CategoryPickerProps -> ReactElement option) : MultiSelect.CategoryAction =
     let run = selectionBarRun model.BatchRunning
     let pickerProps = batchPickerProps dispatch model
     { Label = selectionCategoryLabel
@@ -4078,16 +4088,16 @@ let private categoryAction (dispatch: Msg -> unit) (model: Model) (popover: Cate
                 pickerProps) }
 
 /// Die Zusammenfassung der Auswahl im Panel (ledger-cnaz3, §7.7): Anzahl, Summe, Ausgaben, Einnahmen, „Davon zu
-/// prüfen“, die Aufteilung nach Kategorie und die Sammelaktionen („Alle geprüft“ primär).
+/// prüfen“, die Aufteilung nach Kategorie und die Sammelaktionen („Alle geprüft“ primär). Unter `Picked` rechnet die
+/// Karte nicht geladene gewählte Buchungen mit ihrem gemerkten Stand mit, sodass alle Zahlen zur Summe passen.
 let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : ReactElement =
     let totals = selectionTotals model
-    let entries = selectedEntries model
-    let summary = selectionSummaryOf entries
+    let summary = selectionSummaryFor model
     let currency = model.TotalAmount.Currency
     let money (amount: decimal) : Money = { Amount = amount; Currency = currency }
     let moneyText (amount: decimal) = Money.formatAmountText false true amount currency
     let run = selectionBarRun model.BatchRunning
-    let lena, withdraw = lenaActions dispatch model false
+    let lena, withdraw = lenaActions dispatch model totals false
     Detail.panel
         "Auswahl"
         (MultiSelect.summaryPanel {
@@ -4103,13 +4113,13 @@ let private selectionSummaryPanel (dispatch: Msg -> unit) (model: Model) : React
             Categories =
                 summary.ByCategory
                 |> List.map (fun line -> { MultiSelect.SummaryLine.Label = line.Label; Amount = money line.Amount; Missing = line.WithoutCategory })
-            Note = selectionSummaryNote model totals.Count summary.Count
+            Note = selectionSummaryNote model.Selection totals.Count (List.length (selectedEntries model))
             ReviewedLabel = selectionAllReviewedLabel
             ReviewedBusy = run.ReviewBusy
             Locked = run.Locked
             OnReviewed = fun () -> dispatch StartReviewMarkBatch
             Category =
-                categoryAction dispatch model (fun props -> Some (CategoryPicker.selectionPopoverInPanel model.BatchCategoryPickerOpen props))
+                categoryAction dispatch model totals (fun props -> Some (CategoryPicker.selectionPopoverInPanel model.BatchCategoryPickerOpen props))
             Lena = lena
             Withdraw = (if selectionOffersWithdraw model then Some withdraw else None)
             ClearLabel = selectionClearLabel
@@ -4131,11 +4141,11 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
     // Popover am PC, Sheet am Handy: nie beide, denn das Sheet portalt in den Body (ADR 0043).
     let desktop = Viewport.isDesktopViewport ()
     let category =
-        categoryAction dispatch model (fun props ->
+        categoryAction dispatch model totals (fun props ->
             if desktop then Some (CategoryPicker.selectionPopover model.BatchCategoryPickerOpen props) else None)
     React.Fragment [
         if model.SelectionMode then
-            let lena, withdraw = lenaActions dispatch model true
+            let lena, withdraw = lenaActions dispatch model totals true
             // Gemessen nach `--ledger-mobile-bar-height`: die Meldungsleiste steht direkt darüber
             // (`.feedback-dock-selection`, design-system-gkded).
             React.KeyedFragment (
@@ -4159,9 +4169,9 @@ let selectionBars (dispatch: Msg -> unit) (model: Model) : ReactElement =
                           selectionClearLabel
                           (fun () -> dispatch ClearSelection)) ]
             )
-        match desktopBarFor model with
+        match desktopBarOfCount totals.Count model with
         | SingleSelectionBar ->
-            let lena, withdraw = lenaActions dispatch model false
+            let lena, withdraw = lenaActions dispatch model totals false
             React.KeyedFragment (
                 "selection-bar",
                 // Die Farbe des Flags an „Lena fragen“ (die Leiste steht außerhalb der Seite).

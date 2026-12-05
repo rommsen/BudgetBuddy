@@ -2105,7 +2105,8 @@ type Model = {
 
     /// Der zuletzt geladene Stand jeder Buchung unter `Picked` (ledger-fp4wn). Rutscht eine gewählte Buchung beim
     /// Nachladen aus dem geladenen Fenster, zählen Leiste, Summenzeile und Panel sie mit diesem Stand weiter.
-    /// `rememberPickedRows` pflegt die Karte nach jeder Nachricht; ohne `Picked` ist sie leer.
+    /// `rememberPickedRows` pflegt die Karte, `update` ruft sie, wenn sich Auswahl oder Zeilen geändert haben; ohne
+    /// `Picked` ist sie leer.
     PickedRows: Map<Guid, LedgerEntryView>
 
     /// Der Anker der Shift-Klick-Spanne am PC: die zuletzt einfach angeklickte Zeile.
@@ -2383,6 +2384,17 @@ type SelectionTotals = {
     Amount: Money
 }
 
+/// Unter `Picked` die gewählten Buchungen, die nicht geladen sind, mit ihrem gemerkten Stand aus `PickedRows`
+/// (ledger-fp4wn). Eine geladene Zeile hat Vorrang vor dem gemerkten Stand, keine Buchung kommt doppelt. Unter
+/// `AllExcept` und ohne Auswahl leer.
+let pickedRowsOutsideWindow (model: Model) : LedgerEntryView list =
+    match model.Selection with
+    | Picked ids ->
+        let loadedIds = model.Entries |> RemoteData.withDefault [] |> List.map (fun e -> e.Id) |> Set.ofList
+        Set.difference ids loadedIds |> Set.toList |> List.choose (fun id -> Map.tryFind id model.PickedRows)
+    | NoSelection
+    | AllExcept _ -> []
+
 /// Anzahl und Summe der Auswahl, ohne neuen Server-Aufruf. `Picked`: jede gewählte Id, auch eine,
 /// die das Nachladen aus dem geladenen Fenster geschoben hat (ledger-fp4wn); ihr Betrag kommt aus der
 /// geladenen Zeile, sonst aus `PickedRows`. So zählt die Leiste, was „Geprüft“ und „Kategorie setzen“
@@ -2399,9 +2411,7 @@ let selectionTotals (model: Model) : SelectionTotals =
     | NoSelection -> { Count = 0; Amount = { Amount = 0m; Currency = currency } }
     | Picked ids ->
         let loaded = entries |> List.filter (fun e -> ids.Contains e.Id)
-        let loadedIds = loaded |> List.map (fun e -> e.Id) |> Set.ofList
-        let remembered =
-            Set.difference ids loadedIds |> Set.toList |> List.choose (fun id -> Map.tryFind id model.PickedRows)
+        let remembered = pickedRowsOutsideWindow model
         { Count = Set.count ids; Amount = { Amount = sumOf loaded + sumOf remembered; Currency = currency } }
     | AllExcept excluded ->
         // Eine ausgegraute Ausnahme ist schon aus `TotalCount` und `TotalAmount` heraus (`applyFilterEffect`).
@@ -2411,11 +2421,16 @@ let selectionTotals (model: Model) : SelectionTotals =
 
 /// Läuft eine nicht leere Auswahl? Nur dann zeigt die Summenzeile die Auswahl, und am PC
 /// erscheint die Leiste.
-let hasSelection (model: Model) : bool = (selectionTotals model).Count > 0
+let hasSelection (model: Model) : bool =
+    match model.Selection with
+    | NoSelection -> false
+    | Picked ids -> not ids.IsEmpty
+    | AllExcept _ -> (selectionTotals model).Count > 0
 
 /// Pflegt `PickedRows` (ledger-fp4wn): unter `Picked` der Stand jeder gewählten geladenen Zeile, für eine nicht
 /// geladene bleibt der zuletzt gemerkte. Abgewählte fallen heraus, ohne `Picked` ist die Karte leer (Auswahl
-/// aufheben, Filterwechsel, Ende einer Sammelaktion). Läuft nach jeder Nachricht in `update`. Rein.
+/// aufheben, Filterwechsel, Ende einer Sammelaktion). `update` ruft sie nach einer Nachricht, die Auswahl oder
+/// geladene Zeilen geändert hat. Rein.
 let rememberPickedRows (model: Model) : Model =
     match model.Selection with
     | Picked ids ->
@@ -2429,7 +2444,8 @@ let rememberPickedRows (model: Model) : Model =
     | AllExcept _ -> if Map.isEmpty model.PickedRows then model else { model with PickedRows = Map.empty }
 
 /// Die gewählten geladenen Buchungen in Listenreihenfolge (ledger-cnaz3): Grundlage der Zusammenfassung im Panel.
-/// Unter `AllExcept` sind es nur die geladenen; ob weitere fehlen, sagt `selectionTotals` gegen diese Liste.
+/// Unter `AllExcept` sind es nur die geladenen; ob weitere fehlen, sagt `selectionTotals` gegen diese Liste. Unter
+/// `Picked` kommen nicht geladene über `pickedRowsOutsideWindow` dazu.
 let selectedEntries (model: Model) : LedgerEntryView list =
     let selection = model.Selection
     model.Entries |> RemoteData.withDefault [] |> List.filter (fun e -> isSelected selection e.Id && not (model.FilteredOut.Contains e.Id))

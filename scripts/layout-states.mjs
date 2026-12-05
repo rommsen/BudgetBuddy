@@ -640,6 +640,16 @@ const openLedgerDetail = async (page, payee) => {
   return sheet;
 };
 
+/// Invariante 15 für das Kassenbuch unter 1024 px (ledger-zqst5): `items` in der haftenden Zone, die Zone wie die
+/// Filterleiste am PC (gemeinsame Regel in `styles.css`), Kontowahl und Tabs scrollen weg.
+const handyFilterStays = (items) => ({
+  items: (page) => page.getByTestId("ledger-handy-filters").locator(items),
+  focus: (page) => page.getByTestId("ledger-handy-filters").locator('input[placeholder="Suchen…"]'),
+  under: (page) => page.locator("button").filter({ hasText: "Füllbuchung" }),
+  away: (page) => page.locator('[data-testid="ledger-account-field"], [data-testid="ledger-tabs"]').locator("visible=true"),
+  sameAs: "ledger-filter-bar",
+});
+
 /// Unter 1024 px: der Knopf „Filter“ öffnet das Filter-Sheet (ledger-d9z3n).
 const openHandyFilterSheet = async (page) => {
   await page.getByRole("button", { name: /^Filter( \(\d+\))?$/ }).locator("visible=true").first().click();
@@ -1968,14 +1978,34 @@ export const STATES = [
       await page.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
       await page.getByTestId("ledger-active-filters").getByRole("button", { name: "Zu prüfen entfernen" }).waitFor();
     },
+    stays: handyFilterStays('input[placeholder="Suchen…"], button:has-text("Filter"), [data-testid="ledger-active-filters"]'),
+  },
+  // ledger-zqst5, Review: der häufigste Fall, ohne gesetzten Filter. Suche und Filter-Knopf haften, die Zone ist ohne
+  // Chip-Zeile niedriger (Invariante 15, Unterrand). Die übrigen Invarianten misst `kassenbuch` am selben Stand.
+  {
+    name: "kassenbuch-handy-gescrollt-ohne-filter",
+    route: "/ledger",
+    widths: [HANDY_WIDTH],
+    checks: [15],
+    mock: mockLedger,
+    open: openLedger,
+    stays: handyFilterStays('input[placeholder="Suchen…"], button:has-text("Filter")'),
+  },
+  // ledger-zqst5, Review (Kriterium „ab 1024 px unverändert“): am PC haftet die Filterleiste mit der Suche unter der
+  // Navigation, darunter der Tabellenkopf und die Zeilen. Invariante 6 sah nur Elemente, die schon `sticky` sind; ohne
+  // `.ledger-filter-bar` in der gemeinsamen Regel in `styles.css` scrollte die Leiste weg. Die übrigen Invarianten
+  // misst `kassenbuch` bei derselben Breite.
+  {
+    name: "kassenbuch-pc-gescrollt",
+    route: "/ledger",
+    widths: [PC_WIDTH],
+    checks: [15],
+    mock: mockLedger,
+    open: openLedger,
     stays: {
-      items: (page) =>
-        page
-          .getByTestId("ledger-handy-filters")
-          .locator('input[placeholder="Suchen…"], button:has-text("Filter"), [data-testid="ledger-active-filters"]'),
-      focus: (page) => page.getByTestId("ledger-handy-filters").locator('input[placeholder="Suchen…"]'),
-      under: (page) => page.locator("button").filter({ hasText: "Füllbuchung" }),
-      away: (page) => page.locator('[data-testid="ledger-account-field"], [data-testid="ledger-tabs"]').locator("visible=true"),
+      items: (page) => page.locator('.ledger-filter-bar [data-testid="ledger-search"] input'),
+      // Direkt unter der Leiste haftet der Tabellenkopf, darunter die Zeilen.
+      under: (page) => page.locator("table thead, table tbody tr"),
     },
   },
   // ledger-dn4vy: die ausgegraute Zeile („passt nicht mehr zum Filter“) am PC mit leerem Panel und am Handy. Vorher
