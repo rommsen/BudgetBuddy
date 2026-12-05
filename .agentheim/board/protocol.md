@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 22:26 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 53m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-q2h9k: 1
+**Commits:** 3 (Batch-Start, Task, Sitzungsende)
+**Review:** Vor dem Lauf kein Review fällig (seit dem letzten Review-Lauf nichts integriert). Vorgeschlagen: /review-agents über b5d715c1 mit review-backend, review-frontend, review-design, review-tests. Dazu weiter vorgeschlagen: /architecture-review budgeting (letzter Bestandsreview 07.11.) und /architecture-review ledger (letzter 19.11.).
+**Gate:** VERIFY: PASS (dotnet 6275, node 462) auf main nach der Integration
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-05 22:19 -- Task verified and completed: budgeting-q2h9k - "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
 
 **Type:** Work / Task completion
