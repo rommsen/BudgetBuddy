@@ -4,7 +4,18 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 nachmittags, nach dem Deploy und dem Befund des Ein-Schritt-Rücktests zu Zu verteilen.
+Zuletzt aktualisiert: 2026-12-05 nachmittags, nach der Probe budgeting-t6w3b zu Zu verteilen über Monatsgrenzen.
+
+- **2026-12-05 (Probe):** budgeting-t6w3b erledigt, Verifier PASS in Iteration 1 (Formel, Kontrollsumme und Rückbau
+  aus den Rohdaten nachgerechnet). Ergebnis: Die Kette aus ADR 0107 Punkt 1 ist der Stand am Monatsende, die
+  Kontrollsumme trifft sie in jedem Stand. YNAB meldet je Monat den kleineren Wert aus Kette und dem, was am Ende der
+  Kette frei ist (nie unter 0 gedeckelt, ein Monat im Minus zeigt sein eigenes Minus). Das erklärt den Befund aus der
+  Produktion für alle 25 Monate. Empfehlung für den Anker: Stand am Monatsende aus YNABs letztem Monat
+  zurückgerechnet, die Kontrollsumme als Selbstprüfung. Bericht
+  `research/ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05.md`, zweiter Nachtrag vom 05.12. in ADR 0107. Das
+  Test-Budget gleicht dem Ausgangszustand. **Offen für Roman:** Bestätigung des Startwerts für den Anker. **Nächster
+  Schritt:** budgeting-f9m2x, budgeting-j5v7a und budgeting-q2h9k mit dem Bericht nachziehen
+  (`/agentheim:modeling`), dann promoten und bauen. Deploy-Ziel dafür bleibt der 22.12.2026.
 
 - **2026-12-05 (nach dem Deploy):** Der Dienst „YNAB-Referenz“ (budgeting-r6c4t) lief in der Produktion zum ersten
   Mal: 25 Monate gelesen, Ein-Schritt-Rücktest gerechnet. Alle Kategorie-Zeilen sind gleich. In jedem Monat weicht
