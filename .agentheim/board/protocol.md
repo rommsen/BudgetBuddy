@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:52 -- Modeling / Refined: budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k - nach der Probe zu Zu verteilen
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog, budgeting-f9m2x danach todo
+**Summary:** Alle drei Tasks nach dem Bericht der Probe budgeting-t6w3b nachgezogen (Orchestrator mit tactical-modeler). Zu verteilen wird als Stand am Monatsende geführt, YNABs Lesart dient Vergleich und Anzeige; Referenz und Kette reichen bis zum letzten Monat; der Fix am Ein-Schritt-Rücktest liegt in budgeting-f9m2x; der Anker trägt den Stand am Monatsende aus der Rückrechnung ab dem letzten Monat. Entschieden (Roman): nicht teilen, Anker auch bei abweichender Kontrollsumme, Veraltet-Markierung für alle anderen Monate, Buchungen in der Zukunft kommen nicht vor. budgeting-j5v7a hängt jetzt an budgeting-f9m2x.
+**ADRs written:** Nachtrag zu 0107
+
+---
+
 ## 2026-12-05 14:34 -- Work session ended
 
 **Type:** Work / Session end

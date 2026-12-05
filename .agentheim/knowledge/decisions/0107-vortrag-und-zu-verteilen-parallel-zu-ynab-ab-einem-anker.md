@@ -206,3 +206,30 @@ Noch offen neben 5: welcher Monat in Romans Budget L ist (im Test-Budget führt 
 hinaus, die Rohdaten trennen „letzter Eintrag von `GET /months`“ nicht von „letzter Monat mit Eingaben“), und Romans
 Bestätigung für den Startwert des Ankers. Die Kontrollsumme ist für die Monate A, B und C der Stände 1 bis 9
 nachgerechnet; im Test-Budget zählt das Tracking-Konto nicht mit, in Romans Budget liegt jedes Konto im Budget.
+
+## Nachtrag 2026-12-05, Verfeinerung nach der Probe (budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k)
+1. **Stand am Monatsende und Lesart.** `MonthBalance` führt Zu verteilen als Stand am Monatsende C
+   (`EndOfMonthToBeBudgeted`, mit budgeting-f9m2x). YNABs Lesart min(C(M), max(0, C(L))) dient nur dem Vergleich und
+   der Anzeige. Ist P der letzte Monat mit Eingaben, bleibt C ab P+1 gleich. Jedes L ≥ P+1 ist deshalb gleichwertig.
+2. **Kettenende.** Für YNABs Zahlen ist L der letzte Eintrag von `GET /months`. Für BB ist es der Monat nach
+   max(laufender Monat, letzter Monat mit Eingaben). BBs Kette rechnet also immer mindestens einen Schritt über den
+   laufenden Monat hinaus, sonst fehlt die Überziehung des laufenden Monats im Kettenende.
+3. **Referenz bis L (ändert Punkt 3).** Der Dienst liest zusätzlich `GET /months` und die Monate nach dem laufenden
+   bis L, höchstens zwölf. Normalfall 28 Aufrufe je Lauf.
+4. **Anker (ändert Punkt 4).** Entschieden (Roman, 2026-12-05): Der Anker trägt C(A), zurückgerechnet aus YNABs
+   letztem Monat L, und die fünf Werte der Rückrechnung. YNABs gemeldeter Wert für A gehört nicht dazu. Der Lauf liest
+   `GET /months`, L, A bis L−1 und L erneut. Weicht die zweite Lesung von L ab, entsteht kein Anker. Normalfall fünf
+   Aufrufe je Tag (Consequences: statt einem). Ein neuer Anker entsteht nur bei geändertem C(A), Verfügbar oder
+   Unkategorisiertem.
+5. **Kontrollsumme nicht am Anker.** Sie ist Zustand aus dem Kassenbuch und steht als `control-sum` im
+   Ketten-Rücktest und im laufenden Vergleich. Entschieden (Roman, 2026-12-05): Eine Abweichung hält keinen Anker
+   auf, auch nicht am 1. Februar 2027.
+6. **Veraltet-Markierung (Nachtrag zu ADR 0101 Punkt 6).** Entschieden (Roman, 2026-12-05): Ein Budget-Befehl auf N
+   markiert die YNAB-Stände aller anderen Monate als veraltet, weil eine Zuweisung in N YNABs Wert anderer Monate
+   ändern kann.
+7. **Zuschnitt.** Entschieden (Roman, 2026-12-05): budgeting-f9m2x wird nicht geteilt. Reihenfolge: budgeting-f9m2x,
+   dann budgeting-j5v7a, dann budgeting-q2h9k.
+8. **Buchungen in der Zukunft** kommen im Kassenbuch nicht vor (Roman, 2026-12-05). Taucht eine auf, zählt sie als
+   Eingabe ihres Monats.
+
+Gebaut ist davon noch nichts. Die Punkte gelten, sobald die drei Tasks integriert sind.
