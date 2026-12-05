@@ -103,7 +103,7 @@ let private detailEntries (category: BudgetCategory) (selected: SelectedCategory
             prop.children [ ErrorDisplay.card message (Some (fun () -> dispatch LoadCategoryEntries)) ]
         ]
     | Success entries ->
-        React.fragment [
+        React.Fragment [
             if List.isEmpty entries then
                 Html.p [
                     prop.custom ("data-testid", "detail-empty")
@@ -246,7 +246,7 @@ let private moneyTab (model: Model) (month: BudgetMonth) (category: BudgetCatego
 
 /// Status mit Quelle der Pause und Fehlbetrag unter dem Target.
 let private targetStatus (category: BudgetCategory) =
-    React.fragment [
+    React.Fragment [
         match targetStatusText category with
         | Some status -> detailFigure "target-status" "Status" (Html.span [ prop.className ListRoles.secondary; prop.text status ])
         | None -> ()

@@ -106,7 +106,7 @@ let bottomBar (props: Props) =
     Html.nav [
         prop.ariaLabel "Orte"
         prop.className $"md:hidden fixed bottom-0 left-0 right-0 z-50 safe-area-pb {bottomBarClass}"
-        prop.children [ for item in navItems do React.keyedFragment (item.Label, [ bottomItem props item ]) ]
+        prop.children [ for item in navItems do React.KeyedFragment (item.Label, [ bottomItem props item ]) ]
     ]
 
 // ============================================
@@ -120,7 +120,7 @@ let reviewCountLabel (count: int) : string = $"{count} zu prüfen"
 /// der Screenreader aus einem `sr-only`-Span daneben, die sichtbare Zahl ist für ihn verborgen: ein `aria-label` an
 /// einem `span` ohne Rolle erreicht ihn nicht verlässlich (Styleguide §2, Gelb immer mit Wort).
 let private countBadge (extraClass: string) (count: int) =
-    React.fragment [
+    React.Fragment [
         Html.span [
             prop.custom ("data-testid", "nav-overview-count")
             prop.ariaHidden true
@@ -173,7 +173,7 @@ let rail (props: Props) =
         )
         prop.children [
             for item in navItems do
-                React.keyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
+                React.KeyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             Html.div [ prop.className "flex-1" ]
             railButton props.SettingsActive "Einstellungen" false gear None props.OnSettings
         ]
@@ -256,7 +256,7 @@ let private accountRow (account: SidebarAccount) =
 
 /// Die Zeilen unter „Konten“ je Zustand.
 let private accountsSection (accounts: SidebarAccounts) =
-    React.fragment [
+    React.Fragment [
         match accounts with
         | SidebarAccountsLoading ->
             for i in 1..3 do
@@ -269,7 +269,7 @@ let private accountsSection (accounts: SidebarAccounts) =
             ErrorDisplay.cardCompactWith "Erneut laden" message (Some retry)
         | SidebarAccountsEmpty (title, text) -> Card.emptyStateCompact title text
         | SidebarAccountsShown rows ->
-            for account in rows do React.keyedFragment (account.Key, [ accountRow account ])
+            for account in rows do React.KeyedFragment (account.Key, [ accountRow account ])
     ]
 
 /// Seitenleiste ab 1024 px: feste Spalte 232 px, Marke, Orte, „Konten“ und unten die Einstellungen.
@@ -286,7 +286,7 @@ let sidebar (props: Props) =
                 prop.className "flex flex-col gap-0.5"
                 prop.children [
                     for item in navItems do
-                        React.keyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
+                        React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
                 ]
             ]
             Html.div [
@@ -305,7 +305,7 @@ let sidebar (props: Props) =
 
 /// Die Navigation für jede Breite. Einmal in der Haupt-`View.fs`.
 let navigation (props: Props) =
-    React.fragment [
+    React.Fragment [
         sidebar props
         rail props
         if not props.HideBottomBar then bottomBar props
@@ -320,7 +320,7 @@ let bottomBarPreview (props: Props) =
     Html.nav [
         prop.ariaLabel "Orte (Vorschau)"
         prop.className $"relative w-full {bottomBarClass}"
-        prop.children [ for item in navItems do React.keyedFragment (item.Label, [ bottomItem props item ]) ]
+        prop.children [ for item in navItems do React.KeyedFragment (item.Label, [ bottomItem props item ]) ]
     ]
 
 /// Rail ohne `fixed`: gleiche Einträge wie `rail`, feste Höhe für die Galerie.
@@ -332,7 +332,7 @@ let railPreview (props: Props) =
         )
         prop.children [
             for item in navItems do
-                React.keyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
+                React.KeyedFragment (item.Label, [ railButton (isCurrent props item.Page) item.Label true item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             Html.div [ prop.className "flex-1" ]
             railButton props.SettingsActive "Einstellungen" false gear None props.OnSettings
         ]
@@ -345,7 +345,7 @@ let sidebarPreview (props: Props) =
         prop.children [
             brand props.OnBrand
             for item in navItems do
-                React.keyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
+                React.KeyedFragment (item.Label, [ sideRow (isCurrent props item.Page) item.Label item.Icon (countOf props item.Page) (fun () -> props.OnNavigate item.Page) ])
             Html.div [
                 prop.className $"px-2.5 pt-[18px] pb-1.5 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
                 prop.text "Konten"

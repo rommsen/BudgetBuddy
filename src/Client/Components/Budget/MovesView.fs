@@ -208,7 +208,7 @@ let private notInYnabNotice (model: Model) (category: BudgetCategory) (dispatch:
         ]
 
 let private assignMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
-    React.fragment [
+    React.Fragment [
         assignField model category tab dispatch
         notInYnabNotice model category dispatch
         previewSlot month category tab
@@ -289,7 +289,7 @@ let private counterpartSide
 
 let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     let source, target = transferEnds month tab
-    React.fragment [
+    React.Fragment [
         Input.groupSimple "Betrag" (
             Html.div [
                 prop.custom ("data-testid", "transfer-amount")
@@ -342,7 +342,7 @@ let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState
 
 /// Der Modus unter dem Umschalter. Im Modus Zuweisen steht unten der Pause-Knopf.
 let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
-    React.fragment [
+    React.Fragment [
         match tab.Mode with
         | AssignMode ->
             assignMode model month category tab dispatch
@@ -362,7 +362,7 @@ let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (ta
 
 /// Verschiebungen mit fehlgeschlagener Zeile. Die Zeile im Sheet endet mit der nächsten Aktion, dieser Hinweis nicht.
 let moveRetries (model: Model) (retries: OpenMoveRetry list) (dispatch: Msg -> unit) =
-    React.fragment (
+    React.Fragment (
         retries
         |> List.map (fun retry ->
             Html.div [

@@ -240,7 +240,7 @@ let private groupChoice (groups: ManagedCategoryGroup list) (editor: CategoryEdi
                     PickerParts.ShortChoiceFor "categories-group-choice" (Some groupFieldSelector) [
                         // Eine in BB deaktivierte Gruppe steht nicht zur Wahl (budgeting-nyx75).
                         for group in activeGroups groups ->
-                            React.keyedFragment (
+                            React.KeyedFragment (
                                 group.Id,
                                 [ PickerParts.shortChoiceRow
                                       group.Name

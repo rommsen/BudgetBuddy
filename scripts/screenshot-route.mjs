@@ -347,7 +347,9 @@ export async function startFrontend(port, backendPort) {
   }
   const child = spawn(
     "npx",
-    ["vite", "--port", String(port), "--strictPort", "--host", "127.0.0.1"],
+    // `--bypass-lock`: Vite 8 verweigert einen zweiten Dev-Server für dasselbe Projekt, solange `npm run dev`
+    // läuft. Dieser Server läuft auf eigenem Port neben dem des Entwicklers, wie mit Vite 7 (infrastructure-v8f6m).
+    ["vite", "--port", String(port), "--strictPort", "--host", "127.0.0.1", "--bypass-lock"],
     {
       cwd: ROOT,
       env: {
@@ -378,11 +380,22 @@ export async function startFrontend(port, backendPort) {
     // erfahrungsgemäß rund 14 s, kann unter Last aber deutlich länger
     // dauern; die 20 s des früheren, kaputten Timers waren schon knapp.
     await Promise.race([waitForPort(port, 60000, "Vite-Entwicklungsserver"), earlyExit]);
+    // vite-plugin-fable 0.6.1 übersetzt das ganze Projekt erst bei der ersten Anfrage an ein `.fs`-Modul
+    // (infrastructure-v8f6m), kalt rund 30 s. Ohne Vorwärmen läuft die erste Aufnahme in ihr Zeitlimit.
+    await Promise.race([warmUpFable(port), earlyExit]);
   } catch (err) {
     throw new Error(`vite konnte nicht starten: ${err.message}\n${stderrOutput}`);
   }
 
   return child;
+}
+
+/// Fordert den Einstieg `App.fs` als Modul an (`?import`, sonst liefert Vite die Datei roh aus) und wartet, bis Vite
+/// ihn ausliefert, also bis Fable fertig übersetzt hat.
+async function warmUpFable(port, timeoutMs = 180000) {
+  const response = await fetch(`http://127.0.0.1:${port}/App.fs?import`, { signal: AbortSignal.timeout(timeoutMs) });
+  await response.text();
+  if (!response.ok) throw new Error(`App.fs antwortet mit ${response.status}`);
 }
 
 /// Wartet bis `cond()` wahr ist (Polling, höchstens `timeoutMs`). Für Wächter, die

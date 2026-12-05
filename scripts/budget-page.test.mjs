@@ -377,6 +377,36 @@ test("[scroll] Sheet: viele offene Verschiebungen scrollen im festen Bereich, de
   }
 });
 
+/// Zahl der `keydown`-Handler am Dokument, gelesen über das DevTools-Protokoll.
+async function documentKeydownListeners(cdp) {
+  const { result } = await cdp.send("Runtime.evaluate", { expression: "document" });
+  const { listeners } = await cdp.send("DOMDebugger.getEventListeners", { objectId: result.objectId });
+  return listeners.filter((l) => l.type === "keydown").length;
+}
+
+// infrastructure-v8f6m: Feliz 3 kennt `React.createDisposable` nicht mehr, die Effekte räumen über
+// `FsReact.createDisposable` auf. `PageKeys.OnDocument` hängt seinen Handler ans Dokument; verlässt man die Seite,
+// muss er wieder weg sein, sonst sammeln sich bei jedem Besuch Handler an.
+test("[tastatur] PC: nach dem Verlassen des Budgets hängt sein Tasten-Handler nicht mehr am Dokument, beim Zurückkehren genau einmal", async () => {
+  const { context, page } = await openPage(1440, 900);
+  try {
+    const cdp = await context.newCDPSession(page);
+    const onBudget = await documentKeydownListeners(cdp);
+    assert.ok(onBudget >= 1, `mindestens der Handler der Seite: ${onBudget}`);
+
+    await page.evaluate(() => { window.location.hash = "#/styleguide"; });
+    await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor({ state: "detached" });
+    const away = await documentKeydownListeners(cdp);
+    assert.ok(away < onBudget, `nach dem Verlassen weniger Handler: ${away} statt ${onBudget}`);
+
+    await page.evaluate(() => { window.location.hash = "#/budget"; });
+    await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
+    assert.equal(await documentKeydownListeners(cdp), onBudget, "zurück auf dem Budget so viele wie beim ersten Besuch");
+  } finally {
+    await context.close();
+  }
+});
+
 test("[tastatur] Barrierefreiheit: Handy-Zeile mit aria-current, Monat und Suche mit Namen, Tabs mit Panel und Pfeiltasten", async () => {
   const { context, page } = await openPage(390, 844, { fixture: filterFixture });
   try {

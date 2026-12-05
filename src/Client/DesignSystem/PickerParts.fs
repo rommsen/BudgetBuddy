@@ -185,7 +185,7 @@ let ShortChoiceFor (testId: string) (returnFocusTo: string option) (children: Re
                     let target = if isNull current then el.querySelector "button" else current
                     if not (isNull target) then (target :?> Browser.Types.HTMLElement).focus ()
                 | None -> ()
-            React.createDisposable (fun () ->
+            FsReact.createDisposable (fun () ->
                 match returnFocusTo with
                 | Some selector when fine ->
                     let field = Browser.Dom.document.querySelector selector

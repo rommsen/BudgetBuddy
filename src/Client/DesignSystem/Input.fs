@@ -305,8 +305,8 @@ let AutoGrowTextarea (props: AutoGrowTextareaProps) : ReactElement =
                         e.preventDefault ()
                         onEnter.current ()
                 el.addEventListener ("beforeinput", handler)
-                React.createDisposable (fun () -> el.removeEventListener ("beforeinput", handler))
-            | None -> React.createDisposable ignore),
+                FsReact.createDisposable (fun () -> el.removeEventListener ("beforeinput", handler))
+            | None -> FsReact.createDisposable ignore),
         [||]
     )
     Html.textarea [

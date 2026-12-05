@@ -122,7 +122,7 @@ let private useBodyScrollLock (isOpen: bool) =
     React.useEffect (
         (fun () ->
             if isOpen then Viewport.lockBodyScroll ()
-            React.createDisposable (fun () -> if isOpen then Viewport.unlockBodyScroll ())),
+            FsReact.createDisposable (fun () -> if isOpen then Viewport.unlockBodyScroll ())),
         [| box isOpen |]
     )
 
@@ -157,7 +157,7 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
                     prop.className ("bottom-sheet" + heightClass + activeClass)
                     // Zu oder beim Ausfahren: nicht bedienbar, für den Screenreader nicht da.
                     if input.Held && not props.IsOpen then
-                        prop.custom ("inert", "true")
+                        prop.inert true
                         prop.custom ("aria-hidden", true)
                     prop.onClick (fun e -> e.stopPropagation())
                     prop.children [
@@ -261,7 +261,7 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, headerActions
     React.useEffect (
         (fun () ->
             if props.IsOpen then
-                React.createDisposable ignore
+                FsReact.createDisposable ignore
             else
                 let timer =
                     Fable.Core.JS.setTimeout
@@ -269,7 +269,7 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, headerActions
                             held.current <- None
                             setReleased (released + 1))
                         ExitDurationMs
-                React.createDisposable (fun () -> Fable.Core.JS.clearTimeout timer)),
+                FsReact.createDisposable (fun () -> Fable.Core.JS.clearTimeout timer)),
         [| box props.IsOpen |]
     )
     let shown =
@@ -358,7 +358,7 @@ let private ConfirmBlock (input: ConfirmBlockProps) =
                 | null -> ()
                 | cancel -> (cancel :?> Browser.Types.HTMLElement).focus ()
             | None -> ()
-            React.createDisposable (fun () ->
+            FsReact.createDisposable (fun () ->
                 // Zurück nur, wenn der Fokus beim Aushängen noch in der Rückfrage lag oder mit ihr auf `body`
                 // gefallen ist (Abbrechen, Escape, Bestätigen). Schließt sie, weil im Betrags- oder Datumsfeld
                 // getippt wurde, bleibt der Fokus dort (budgeting-f4k9n, M1).

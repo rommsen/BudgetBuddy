@@ -120,17 +120,18 @@
 
     <!-- Main application -->
     <Compile Include="State.fs" />
+    <Compile Include="UrlRouter.fs" />
     <Compile Include="View.fs" />
     <Compile Include="App.fs" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Fable.Core" Version="4.3.0" />
+    <PackageReference Include="Fable.Core" Version="4.5.0" />
     <PackageReference Include="Fable.Elmish" Version="4.2.0" />
     <PackageReference Include="Fable.Elmish.React" Version="4.0.0" />
     <PackageReference Include="Fable.Elmish.Debugger" Version="4.1.0" />
     <PackageReference Include="Fable.Elmish.HMR" Version="7.0.0" />
-    <PackageReference Include="Feliz" Version="2.9.0" />
+    <PackageReference Include="Feliz" Version="3.4.0" />
     <PackageReference Include="Feliz.Router" Version="4.0.0" />
     <PackageReference Include="Fable.Remoting.Client" Version="7.32.0" />
   </ItemGroup>

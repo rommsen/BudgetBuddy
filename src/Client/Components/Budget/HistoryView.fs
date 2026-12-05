@@ -78,7 +78,7 @@ let private filterOptions (history: GeneralHistory) (inSheet: bool) (dispatch: M
         prop.children [
             PickerParts.ShortChoiceFor "general-history-filter-options" (Some FilterFieldSelector) [
                 for filter in runFilters ->
-                    React.keyedFragment (
+                    React.KeyedFragment (
                         runFilterLabel filter,
                         [ PickerParts.shortChoiceRow
                               (runFilterLabel filter)
@@ -102,7 +102,7 @@ let private FilterChoiceTitle = "Historie zeigen"
 /// genau eine Hülle (`Viewport.isDesktopViewport`), ein Sheet portalt sonst trotz verstecktem Rahmen.
 let private filterField (history: GeneralHistory) (dispatch: Msg -> unit) =
     let close () = dispatch CloseRunFilterChoice
-    React.fragment [
+    React.Fragment [
         Input.selectField
             "general-history-filter-field"
             "Zeigen"

@@ -2,6 +2,7 @@ node_modules/
 bin/
 obj/
 dist/
+**/fable_modules/
 data/
 .git/
 .gitignore

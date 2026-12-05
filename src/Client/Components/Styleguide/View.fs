@@ -56,12 +56,12 @@ let private note (text: string) =
 /// Horizontale Zeile mit umbrechenden Demo-Elementen.
 /// Die Demo-Elemente stammen aus Design-System-Helfern (Button.*, Badge.*, Icons.*),
 /// die keinen eigenen `prop.key` durchreichen. Daher wird jedes Kind in ein
-/// `React.keyedFragment` gehüllt — das vergibt einen stabilen Index-Key, ohne einen
+/// `React.KeyedFragment` gehüllt — das vergibt einen stabilen Index-Key, ohne einen
 /// zusätzlichen DOM-Knoten einzufügen (kein visueller Unterschied).
 let private row (children: ReactElement list) =
     Html.div [
         prop.className "flex flex-wrap items-center gap-3"
-        prop.children (children |> List.mapi (fun i child -> React.keyedFragment (i, [ child ])))
+        prop.children (children |> List.mapi (fun i child -> React.KeyedFragment (i, [ child ])))
     ]
 
 /// Kleine Bezeichnung unter einem Swatch / einer Probe.
@@ -812,10 +812,10 @@ let private tableSection =
     // Hand-gebaute Tabelle: zwei verschachtelte Listen-Ebenen (Zeilen in <tbody>,
     // Zellen in jeder <tr>/<thead>). Die Table.*-Helfer (shared Design-System) reichen
     // keinen `prop.key` durch, daher wird jede Zelle und jede Zeile in ein
-    // `React.keyedFragment` gehüllt — ein Fragment erzeugt keinen DOM-Knoten, die
+    // `React.KeyedFragment` gehüllt — ein Fragment erzeugt keinen DOM-Knoten, die
     // <th>/<td>/<tr>-Struktur bleibt also unverändert (kein visueller Unterschied).
     let keyed (els: ReactElement list) =
-        els |> List.mapi (fun i el -> React.keyedFragment (i, [ el ]))
+        els |> List.mapi (fun i el -> React.KeyedFragment (i, [ el ]))
     section "8. Table" [
         note "Dichte tabellarische Daten (Desktop). Mobile Listen mit Zeilen-Aktionen → Card-Liste + Swipe. styleguide.md §5."
         // data-ds-card (s. cardSection) ist der Export-Marker für components-table.html.
@@ -843,7 +843,7 @@ let private tableSection =
 
 let private calmListSection =
     let keyed (els: ReactElement list) =
-        els |> List.mapi (fun i el -> React.keyedFragment (i, [ el ]))
+        els |> List.mapi (fun i el -> React.KeyedFragment (i, [ el ]))
     // Tagesgrenze ohne Kopf (ADR 0049, Punkt 8; ledger-t7k2w): bei Sortierung nach Datum steht das
     // Datum nur in der ersten Zeile eines Tages, über ihr eine 1-px-Linie in `border`, außer ganz oben.
     // Die Kennzeichen stehen hinter dem Payee (ledger-cnaz3): ein Wort in Gelb, Rot oder die Lena-Marke.
@@ -1594,9 +1594,9 @@ let private FeedbackDemo () =
         (fun () ->
             if flashOn > 0 then
                 let timer = Fable.Core.JS.setTimeout (fun () -> setFlashOn 0) 700
-                React.createDisposable (fun () -> Fable.Core.JS.clearTimeout timer)
+                FsReact.createDisposable (fun () -> Fable.Core.JS.clearTimeout timer)
             else
-                React.createDisposable ignore),
+                FsReact.createDisposable ignore),
         [| box flashOn |]
     )
 
@@ -1611,7 +1611,7 @@ let private FeedbackDemo () =
                 preview [ Feedback.bar Feedback.BarPlacement.Preview None (Some (add true "styleguide-feedback-add-quiet")) ]
                 subTitle "Leiste mit Meldung, „+ Buchung“ rund"
                 for label, m in examples do
-                    React.keyedFragment (label, [
+                    React.KeyedFragment (label, [
                         caption label
                         preview [ Feedback.bar Feedback.BarPlacement.Preview (Some m) (Some (add false $"styleguide-feedback-add-{label}")) ]
                     ])
@@ -1824,7 +1824,7 @@ let private BottomSheetDemo () =
             prop.className "flex flex-wrap gap-2"
             prop.children [
                 for label in [ "REWE · Lebensmittel"; "Bäcker · Lebensmittel" ] ->
-                    React.keyedFragment (label, [ BottomSheet.chipButtonTouch label ignore ])
+                    React.KeyedFragment (label, [ BottomSheet.chipButtonTouch label ignore ])
             ]
         ]
         subTitle "Fast ganzer Bildschirm (BottomSheet.tallInspector)"
@@ -1870,7 +1870,7 @@ let private BottomSheetDemo () =
                     prop.children (
                         [ "Girokonto"; "Bar"; "Kreditkarte" ]
                         |> List.map (fun acc ->
-                            React.keyedFragment (acc, [
+                            React.KeyedFragment (acc, [
                                 BottomSheet.chipButton acc false (fun () ->
                                     setChosen acc
                                     setOpen false)
@@ -2777,7 +2777,7 @@ let private DetailDemo () =
                 "Kategorie"
                 (Detail.valueText Tokens.Colors.textPrimary "Alltag: Lebensmittel")
                 (Some (
-                    React.fragment [
+                    React.Fragment [
                         Detail.showAllLink "Nur Buchungen in Alltag: Lebensmittel zeigen" ignore
                         Detail.pickerArrow "Kategorie ändern" false None ignore
                     ]
@@ -2835,7 +2835,7 @@ let private DetailDemo () =
                 "Payee"
                 (Detail.valueText Tokens.Colors.textPrimary "REWE Mitte")
                 (Some (
-                    React.fragment [
+                    React.Fragment [
                         Detail.showAllLink "Nur Buchungen von REWE Mitte zeigen" ignore
                         Detail.forwardArrow "styleguide-detail-payee-arrow" "Payee ändern" None ignore
                     ]
@@ -2972,7 +2972,7 @@ let private DetailDemo () =
                                   "Kategorie"
                                   (Detail.valueText Tokens.Colors.textPrimary "Alltag: Lebensmittel")
                                   (Some (
-                                      React.fragment [
+                                      React.Fragment [
                                           Detail.showAllLink "Nur Buchungen in Alltag: Lebensmittel zeigen" ignore
                                           Detail.pickerArrow "Kategorie ändern" false None ignore
                                       ]
@@ -3389,7 +3389,7 @@ let view (back: ReactElement) =
                 // `[<ReactComponent>]`-Aufrufen (InputDemo, FormDemo, …). Der innere
                 // `prop.key` einer Komponente propagiert NICHT auf das Komponenten-Element in
                 // der Eltern-Liste — daher jeden Eintrag hier per Index in ein
-                // `React.keyedFragment` hüllen (kein DOM-Knoten, kein visueller Unterschied).
+                // `React.KeyedFragment` hüllen (kein DOM-Knoten, kein visueller Unterschied).
                 prop.children (
                     [
                         colorSection
@@ -3429,7 +3429,7 @@ let view (back: ReactElement) =
                         CategoryMultiSelectDemo()
                         reviewCardSection
                     ]
-                    |> List.mapi (fun i sectionEl -> React.keyedFragment (i, [ sectionEl ]))
+                    |> List.mapi (fun i sectionEl -> React.KeyedFragment (i, [ sectionEl ]))
                 )
             ]
         ]

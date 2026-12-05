@@ -29,7 +29,7 @@ let private monthHint (hint: string option) =
 /// Vergangener oder künftiger Monat: Target, Rhythmus und Datum nur als Text, kein Formular. Darunter der
 /// Satz, warum (budgeting-r3wq8), nicht während eines Monatswechsels aus dem laufenden (budgeting-g2ty9, F5).
 let readOnlyTarget (model: Model) (category: BudgetCategory) (target: Target) =
-    React.fragment [
+    React.Fragment [
         // Nach gelungenem „Erneut senden“ leuchtet der Wert kurz (budgeting-sx9v5).
         Html.div [
             prop.key $"target-goal-{model.TargetFlash.Count}"
@@ -47,7 +47,7 @@ let readOnlyTarget (model: Model) (category: BudgetCategory) (target: Target) =
 /// Ohne Target außerhalb des laufenden Monats: "Kein Target" und der Satz, warum hier nicht angelegt wird
 /// (budgeting-g2ty9, X5).
 let noTarget (model: Model) (category: BudgetCategory) =
-    React.fragment [
+    React.Fragment [
         Html.p [ prop.className ListRoles.muted; prop.text "Kein Target" ]
         monthHint (targetMonthHint model category)
     ]
