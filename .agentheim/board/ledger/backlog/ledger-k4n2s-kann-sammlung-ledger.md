@@ -211,3 +211,5 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 - Refinement 2026-12-05 (budgeting-wyhhr, Bob-Teil): Die Schreibwege des Kassenbuchs („Kategorie ändern“, „Neue Buchung“) lehnen am Server eine in BB deaktivierte Kategorie nicht ab, das filtert nur der Picker.
 - Refinement 2026-12-05 (ledger-mmh7k): Eine in YNAB gelöschte Buchung trägt in `applyFilterEffect` und `selectionTotals` 0 zur Summe bei, die README sagt bei `IncludeDeleted`, gelöschte zählen mit.
 - Refinement 2026-12-05 (design-system-bh4kx): Das Betragsfeld im Sheet „Betrag“ bleibt beim Speichern bearbeitbar statt `ReadOnly` (`Ledger/View.fs:2201`).
+- Work-Lauf 2026-12-06 (ledger-mmh7k, Worker): `HasMoreEntries` wird in `applyReviewMarkResult` (ohne `FilteredOut`) und `applyFilterEffect` (mit) verschieden gerechnet.
+- Work-Lauf 2026-12-06 (ledger-mmh7k, Worker): `ReviewConfirmedNew` (Duplikat bestätigen) ersetzt die Zeile weiter direkt über `replaceEntry` statt über `applyEntryChange`. Der Weg ändert keine gefilterten Felder.
