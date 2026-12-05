@@ -358,9 +358,26 @@ let backToCardTests =
             let saved, _, external = run (SplitsWithAmountSaved (card, splitLines, eur -50.00m, changedOk)) opened
             Expect.isFalse (detailShown saved) "Detail zu"
             Expect.equal (cardId saved) (Some card) "dieselbe Karte"
-            Expect.isSome (lastLine saved) "Zeile mit der Bestätigung"
+            let line = lastLine saved
+            Expect.equal (line |> Option.map (fun l -> l.Action)) (Some "Betrag geändert") "die Bestätigung der Betragsänderung"
+            Expect.equal (line |> Option.map (fun l -> l.Detail)) (Some "-50,00 €") "mit dem neuen Betrag"
+            // ADR 0092 Punkt 3: Betrag und Aufteilung zusammen haben kein „Rückgängig“.
+            Expect.equal (line |> Option.map (fun l -> l.Button)) (Some None) "ohne „Rückgängig“"
             Expect.isNone saved.DetailNote "keine Bestätigung am Feld"
             Expect.equal external NoOp "kein Toast"
+
+        // Bug aus dem Review zu ledger-k7e3s: die Folgebefehle wurden vor dem Schließen des Details berechnet, daher
+        // ging `LoadHistory` hinaus, obwohl das Detail gerade schloss.
+        testCase "nach dem Speichern von der Karte lädt keine Historie, nach Betrag und Aufteilung laden die Salden weiter" <| fun () ->
+            let card = (splitEntry 1).Id
+            let isHistory = function LoadHistory _ -> true | _ -> false
+            let saving = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit |> step StartSaveSplits
+            let _, sent, _ = run (SplitsSaved (card, splitLines, changedOk)) saving
+            Expect.isFalse (sent |> List.exists isHistory) "Aufteilung: keine Historie bei geschlossenem Detail"
+            let opened = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit
+            let _, sent, _ = run (SplitsWithAmountSaved (card, splitLines, eur -50.00m, changedOk)) opened
+            Expect.isFalse (sent |> List.exists isHistory) "Betrag und Aufteilung: keine Historie bei geschlossenem Detail"
+            Expect.contains sent LoadBalances "Betrag und Aufteilung: die Salden laden neu"
 
         testCase "Speichern scheitert: Editor und Detail bleiben, der Fehler steht im Editor" <| fun () ->
             let card = (splitEntry 1).Id
@@ -478,6 +495,7 @@ let sequenceTests =
             let mutable savedOk = 0
             let mutable savedFromCard = 0
             let mutable leftFromCard = 0
+            let mutable failedFromCard = 0
             let rec go (left: int) (path: string list) (model: Model) (pending: Pending list) (fromCard: bool) =
                 let answers =
                     [ for i, p in List.indexed pending do
@@ -515,6 +533,13 @@ let sequenceTests =
                         if fromCard then
                             Expect.equal (after.Review |> Option.bind (fun r -> r.Last) |> Option.map (fun l -> l.EntryId)) (Some card) $"nach Erfolg steht die Bestätigung in der Zeile: {shown}"
                         Expect.equal (cardId after) (Some card) $"nach Erfolg dieselbe Karte: {shown}"
+                    | SplitsSaved (_, _, Error _) ->
+                        if fromCard && editorOpen then failedFromCard <- failedFromCard + 1
+                        // Nach einem Fehler bleibt der Entwurf: der Editor bleibt, wie er war, das Detail ebenso, auch
+                        // wenn der Editor von der Karte kam.
+                        Expect.equal after.SplitEditor.IsSome editorOpen $"nach einem Fehler bleibt der Editor, wie er war: {shown}"
+                        Expect.equal (detailShown after) (detailShown model) $"nach einem Fehler steht das Detail wie vorher: {shown}"
+                        Expect.equal (cardId after) (cardId model) $"nach einem Fehler dieselbe Karte: {shown}"
                     | CloseSplitEditor
                     | ReviewKey KeyLeave when editorOpen && not rowBusy ->
                         if fromCard then leftFromCard <- leftFromCard + 1
@@ -535,4 +560,5 @@ let sequenceTests =
             Expect.isGreaterThan savedOk 0 "die Aufzählung stellte nie eine erfolgreiche Antwort bei offenem Detail zu"
             Expect.isGreaterThan savedFromCard 0 "die Aufzählung stellte nie eine erfolgreiche Antwort nach „Aufteilen“ auf der Karte zu"
             Expect.isGreaterThan leftFromCard 0 "die Aufzählung verließ nie einen Editor, der von der Karte kam"
+            Expect.isGreaterThan failedFromCard 0 "die Aufzählung stellte nie einen Fehler nach „Aufteilen“ auf der Karte zu"
     ]
