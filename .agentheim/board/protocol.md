@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:47 -- Modeling / Captured: ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Abgespalten aus ledger-mmh7k: Lade-Nummern für Konten, Stände und Lena-Farbe in Kassenbuch und Übersicht.
+
+---
+
 ## 2026-12-05 23:38 -- Capture / Captured: ledger-y67ys - "Server: „Geprüft“ per Sammelaktion ohne Ereignis, englische und rohe Fehlertexte, vier Rundungen für Milliunits"
 
 **Type:** Capture

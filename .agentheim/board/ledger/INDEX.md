@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
+- **Backlog:** 10
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 172
@@ -37,6 +37,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-dgf6p** — "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer" (bug) — `backlog/ledger-dgf6p-lade-nummern-konten-und-uebersicht.md`
 - **ledger-y67ys** — "Server: „Geprüft“ per Sammelaktion ohne Ereignis, englische und rohe Fehlertexte, vier Rundungen für Milliunits" (chore) — `backlog/ledger-y67ys-server-wege-und-fehlertexte.md`
 - **ledger-rjzht** — "Speichern im Kassenbuch: Spinner am falschen Knopf, Fokus und Tastatur gehen verloren" (bug) — `backlog/ledger-rjzht-speichern-im-kassenbuch-fokus.md`
 - **ledger-mmh7k** — "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter" (bug) — `backlog/ledger-mmh7k-alter-stand-nach-aenderung.md`
