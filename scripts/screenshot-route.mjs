@@ -384,6 +384,9 @@ export async function startFrontend(port, backendPort) {
     // (infrastructure-v8f6m), kalt rund 30 s. Ohne Vorwärmen läuft die erste Aufnahme in ihr Zeitlimit.
     await Promise.race([warmUpFable(port), earlyExit]);
   } catch (err) {
+    // Der Prozess läuft abgekoppelt (detached). Ohne Beenden bliebe er mit belegtem Port stehen, weil der
+    // Aufrufer kein child bekommt, das er stoppen könnte.
+    await stopServer(child, port).catch(() => {});
     throw new Error(`vite konnte nicht starten: ${err.message}\n${stderrOutput}`);
   }
 
