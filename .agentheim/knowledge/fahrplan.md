@@ -4,8 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 mittags, nach dem Work-Lauf über vier Tasks aus der Prüfliste und der Remoting-Rundreise; Review für
-design-system-r7kfe steht aus.
+Zuletzt aktualisiert: 2026-12-05 mittags, nach dem Work-Lauf über vier Tasks aus der Prüfliste und der Remoting-Rundreise und dem Review über beide Wellen.
 
 - **2026-12-05 (mittags):** Work-Lauf, zwei Wellen, dazwischen `/review-agents` (review-frontend, review-design,
   review-tests) mit Fixes auf `main` (Override C). Erledigt: budgeting-baw01 (Leiste Monatserster: Feld „verteilen“
@@ -18,10 +17,12 @@ design-system-r7kfe steht aus.
   FAILs in Iteration 1 betrafen nur README-Sätze (Regel ohne Vermerk „nur Prosa“; „ohne Schütteln“ für alle Aufrufer,
   obwohl der Betragsfilter schüttelt), der Code blieb jeweils unverändert. Review-Fixes zu Welle 1 (1ed86fd0,
   05148ba2, 04dca7b0): nach dem Speichern von der Karte lädt keine Historie mehr, die rote Kachel ist beim
-  Monatswechsel gesperrt wie der Kopf-Knopf, die Rundreise belegt auch eine gefüllte Liste im Anfrage-Record. Letzter
-  Code-Stand 620e6631, Gate dort VERIFY: PASS (dotnet 6145, node 456). **Nicht deployt, nicht gepusht.** Die
-  Empfehlung „infrastructure-r3k7w vor dem Deploy“ ist erfüllt. Offen: `/review-agents` über design-system-r7kfe
-  (183ba4a9..620e6631; review-design, review-frontend, review-tests). Prüfliste, Gruppe „Gebaut 05.12.“: fünf Punkte,
+  Monatswechsel gesperrt wie der Kopf-Knopf, die Rundreise belegt auch eine gefüllte Liste im Anfrage-Record. Danach
+  `/review-agents` über design-system-r7kfe (730c2c3f, f9297899): Invariante 14 meldet auch eine Fehlerklasse ohne
+  `aria-invalid` und ein Feld ohne Rand und läuft am Ende des Laufs, `/styleguide` zeigt das ungültige Hero-Feld auch
+  mit roten Ziffern. Entschieden (Roman): Tastaturfokus am ungültigen Feld mit 3 px Ring wie der Akzentring
+  (7819827a). Letzter Code-Stand 7819827a, Gate dort VERIFY: PASS (dotnet 6145, node 458). **Nicht deployt, nicht
+  gepusht.** Die Empfehlung „infrastructure-r3k7w vor dem Deploy“ ist erfüllt. Prüfliste, Gruppe „Gebaut 05.12.“: sechs Punkte,
   darunter die Entscheidung, ob die Testhilfe `RemotingProbe.fs` im ausgelieferten Bündel bleibt. Hinweise zum Deploy
   aus dem Eintrag darunter gelten weiter (`npm ci` nach dem Holen, neuer Service Worker, Liste des
   Ein-Schritt-Rücktests). Nächster Schritt danach wie bisher: budgeting-f9m2x und budgeting-j5v7a nachziehen und
