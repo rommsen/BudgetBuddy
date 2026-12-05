@@ -1,7 +1,7 @@
 ---
 id: banking-import-sw1zc
 title: "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-05
