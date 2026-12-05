@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:55 -- Modeling / Refined: budgeting-kyxjj - Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Fünf Befunde am Code bestätigt, dazu neu: der Spinner im Tab Geld dreht an Fehlbetrag zuweisen, während Rückgängig läuft. Der Tausch IsLoading gegen IsBusy liegt in design-system-bh4kx, diese Task hängt daran und bleibt bis dahin im Backlog. Aus dem Styleguide entschieden: Holen und Abgeben mit KeepsFocus, abgelehnte Pause in der einen Zeile über dem Hauptknopf, unklarer Ausgang in Targets anwenden gelb als sheetLine.
+**Split into:** design-system-bh4kx (Laufender Aufruf hält Fokus und Tastatur), gemeinsam mit ledger-rjzht
+
+---
+
 ## 2026-12-05 23:54 -- Modeling / Promoted: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
 
 **Type:** Modeling / Promote
