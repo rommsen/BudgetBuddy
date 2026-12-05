@@ -4,7 +4,16 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 nachmittags, nach der Probe budgeting-t6w3b zu Zu verteilen über Monatsgrenzen.
+Zuletzt aktualisiert: 2026-12-05 nachmittags, nach der Verfeinerung der drei Tasks zu Zu verteilen; budgeting-f9m2x liegt in todo.
+
+- **2026-12-05 (Verfeinerung nach der Probe):** budgeting-f9m2x (Ketten-Rücktest mit Kontrollsumme, dazu der Fix am
+  Ein-Schritt-Rücktest), budgeting-j5v7a (Anker) und budgeting-q2h9k (laufender Vergleich) sind nach dem Bericht
+  nachgezogen (Orchestrator mit tactical-modeler), dritter Nachtrag vom 05.12. in ADR 0107. Entschieden (Roman):
+  f9m2x wird nicht geteilt; der Anker trägt den Stand am Monatsende aus der Rückrechnung ab YNABs letztem Monat und
+  wird auch bei abweichender Kontrollsumme geschrieben; ein Budget-Befehl markiert die YNAB-Stände aller anderen
+  Monate als veraltet; Buchungen in der Zukunft kommen nicht vor. In `todo/`: budgeting-f9m2x. Im Backlog, fertig
+  verfeinert: budgeting-j5v7a (wartet auf f9m2x), budgeting-q2h9k (wartet auf beide). **Nächster Schritt:**
+  `/agentheim:work budgeting-f9m2x`, danach j5v7a promoten und bauen, dann q2h9k. Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Probe):** budgeting-t6w3b erledigt, Verifier PASS in Iteration 1 (Formel, Kontrollsumme und Rückbau
   aus den Rohdaten nachgerechnet). Ergebnis: Die Kette aus ADR 0107 Punkt 1 ist der Stand am Monatsende, die

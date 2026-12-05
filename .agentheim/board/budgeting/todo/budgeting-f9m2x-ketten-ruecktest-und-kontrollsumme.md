@@ -1,7 +1,7 @@
 ---
 id: budgeting-f9m2x
 title: Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-04
