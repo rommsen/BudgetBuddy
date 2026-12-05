@@ -157,7 +157,7 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
     | Success month ->
         Html.div [
-            prop.className $"ml-auto flex flex-col items-end {monthChangeClass model}"
+            prop.className $"ml-auto flex flex-col items-end gap-1 {monthChangeClass model}"
             prop.children [
                 if month.ToBeBudgeted.Amount < 0m then balanceButton compact model month.ToBeBudgeted dispatch
                 else toBeBudgeted compact month.ToBeBudgeted
