@@ -201,7 +201,23 @@ let balanceCmdsWith
         | Components.Budget.Balance.SendRun (callNo, month, request) -> Some (assignManyCmdWith assignMany callNo month request)
         | Components.Budget.Balance.SendUndo (callNo, run) -> Some (balanceUndoCmdWith assignMany callNo run)
         | Components.Budget.Balance.SendRetry (callNo, applicationId) -> Some (balanceRetryCmdWith retry callNo applicationId)
-        | Components.Budget.Balance.MonthStale -> None)
+        | Components.Budget.Balance.MonthStale
+        | Components.Budget.Balance.ReportAfterClose _ -> None)
+
+/// Die Antwort an ein geschlossenes Sheet „Minus ausgleichen“ als Meldung (budgeting-vk926): `routeSheetLine` setzt sie
+/// in den offenen Inspektor, sonst in die Leiste, am PC als Toast. Beim Teilfehler stehen die gescheiterten Kategorien
+/// nach dem ersten „: “, so landen sie in der zweiten Zeile der Leiste.
+let balanceLine (result: Components.Budget.Balance.BalanceResult) : ExternalMsg =
+    match result with
+    | Components.Budget.Balance.ResultDone (text, _) -> lineOf LineOk text
+    | Components.Budget.Balance.ResultRefused text -> lineOf LineError text
+    | Components.Budget.Balance.ResultUnclear text -> lineOf LineWarning text
+    | Components.Budget.Balance.ResultPartial (head, failures, _, _) ->
+        match failures with
+        | [] -> lineOf LineWarning head
+        | _ ->
+            let reasons = failures |> List.map (fun (name, reason) -> $"{name}: {reason}") |> String.concat ", "
+            lineOf LineWarning $"{head}: {reasons}"
 
 let private retryMoveCmd (applicationId: string) : Cmd<Msg> =
     Cmd.OfAsync.either
@@ -322,12 +338,15 @@ let targetRetryCmdWith (call: System.Guid -> Async<Result<unit, string>>) (categ
 let writeAllTargetsCmdWith (call: unit -> Async<Result<TargetsToYnabReport, string>>) : Cmd<Msg> =
     Cmd.OfAsync.either call () AllTargetsWritten (fun ex -> AllTargetsWritten (Error ex.Message))
 
-let private recentCmd () : Cmd<Msg> =
+/// „Zuletzt verwendet“ lesen. Die Antwort trägt die Nummer der Abfrage (`RecentCounterpartsGeneration`): eine ältere
+/// Antwort ersetzt keine neuere (budgeting-vk926).
+let private recentCmd (model: Model) : Cmd<Msg> =
+    let generation = model.RecentCounterpartsGeneration
     Cmd.OfAsync.either
         (fun () -> Retry.reading Api.budget.getRecentMoveCategories ())
         ()
-        RecentCounterpartsLoaded
-        (fun ex -> RecentCounterpartsLoaded (Error ex.Message))
+        (fun result -> RecentCounterpartsLoaded (generation, result))
+        (fun ex -> RecentCounterpartsLoaded (generation, Error ex.Message))
 
 /// Die allgemeine Historie (budgeting-h7q4v): alle Bewegungen, lesend.
 /// Die Antwort trägt die Generation beim Start: eine späte Antwort eines früheren Ladens ersetzt nichts.
@@ -543,7 +562,7 @@ let takeEntryAction (model: Model) : Model * Cmd<Msg> =
                 selectCategory categoryId { cleared with Tab = MoneyTab } |> syncMoneyTab |> withTabData
             | BalanceFromOverview ->
                 match openBalance cleared with
-                | opened, true -> opened, recentCmd ()
+                | opened, true -> opened, recentCmd opened
                 | opened, false -> opened, Cmd.none
             | ApplyTargetsFromOverview ->
                 match openTargets cleared, shownMonth cleared with
@@ -686,11 +705,12 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         if inspectorBusy model then
             model, Cmd.none, NoOp
         else
-            updateTransfer (fun f -> { f with PickerOpen = true }) (requestRecentCounterparts model), recentCmd (), NoOp
+            let requested = requestRecentCounterparts model
+            updateTransfer (fun f -> { f with PickerOpen = true }) requested, recentCmd requested, NoOp
     | ClosePicker -> updateTransfer (fun f -> { f with PickerOpen = false }) model, Cmd.none, NoOp
     | PickCounterpart side ->
         updateTransfer (fun f -> { f with Counterpart = Some side; PickerOpen = false }) model, Cmd.none, NoOp
-    | RecentCounterpartsLoaded result -> applyRecentCounterparts result model, Cmd.none, NoOp
+    | RecentCounterpartsLoaded (generation, result) -> applyRecentCounterparts generation result model, Cmd.none, NoOp
     | ConfirmTransfer ->
         match (if canSend model then confirmTransfer model else model, None) with
         | model', Some (monthKey, request) -> model', moveCmd monthKey request, NoOp
@@ -908,7 +928,7 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | ConfirmRemoveCheckTarget -> sendTargetChange (startCheckRemove model)
     | OpenBalance ->
         match openBalance model with
-        | opened, true -> opened, recentCmd (), NoOp
+        | opened, true -> opened, recentCmd opened, NoOp
         | opened, false -> opened, Cmd.none, NoOp
     | BalanceMsg balanceMsg ->
         let ctx = balanceContext model
@@ -916,6 +936,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         let sends =
             balanceCmdsWith (fun month request -> Api.budget.assignMany month request) (fun id -> Api.budget.retryFailedTargets id) effects
         let answered = { model with Balance = sheet; BalanceCalls = (if sends.IsEmpty then model.BalanceCalls else ctx.NextCall) }
+        // Eine Antwort, deren Sheet zu ist, steht als Meldung am nächsten Platz (budgeting-vk926).
+        let external =
+            effects
+            |> List.tryPick (function Components.Budget.Balance.ReportAfterClose result -> Some (balanceLine result) | _ -> None)
+            |> Option.defaultValue NoOp
         // Ein Bericht mit geschriebener Zeile im letzten Monat kann das Fenster geöffnet haben (ADR 0074).
         let frameDue =
             match balanceMsg with
@@ -925,9 +950,9 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
             | _ -> false
         if effects |> List.contains Components.Budget.Balance.MonthStale then
             let rereading, how = rereadMonth answered
-            afterMovement (rereading, Cmd.batch (rereadCmd how rereading :: frameRefreshCmd frameDue :: sends), NoOp)
+            afterMovement (rereading, Cmd.batch (rereadCmd how rereading :: frameRefreshCmd frameDue :: sends), external)
         else
-            answered, Cmd.batch sends, NoOp
+            answered, Cmd.batch sends, external
     | MoveAnswered result ->
         let model', external, reload = applyMoveAnswered result model
         afterMovementWhen reload (model', afterAnswer reload (frameDueAfterAnswer result model) model', external)
@@ -1201,6 +1226,14 @@ let routeSheetLine (before: Model) (after: Model, external: ExternalMsg) : Model
     | ShowLine line -> kept, lineToast line
     | other -> kept, other
 
+/// Das Sheet „Minus ausgleichen“ gilt nur dem gezeigten Monat (ADR 0104, budgeting-vk926). Rückt der gezeigte Monat
+/// weiter, gleich auf welchem Weg (Rahmen über den Monatsersten, Rahmen nach „Wiederholen“), schließt es. Eine laufende
+/// Antwort kommt dann als Meldung an (`Balance.ReportAfterClose`).
+let closeBalanceOfOtherMonth (model: Model) : Model =
+    match model.Balance with
+    | Some sheet when shownMonth model <> Some sheet.Month -> { model with Balance = None }
+    | _ -> model
+
 /// Wie lange "Verfügbar" leuchtet: 0,7 s Animation (`.feedback-flash`), danach nimmt die App die Klasse ab. Mit
 /// `prefers-reduced-motion` steht der Ring so lange ohne Bewegung.
 let availableFlashMs = 900
@@ -1238,6 +1271,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let external' = if entryDropped model' synced && external = NoOp then droppedEntryLine else external
     let flushed, sendCmd = flushAssign synced
     let routed, external'' = routeSheetLine model (flushed, external')
+    let routed = closeBalanceOfOtherMonth routed
     let flashCmd =
         if routed.AvailableFlash.On && routed.AvailableFlash.Count <> model.AvailableFlash.Count then
             availableFlashCmd routed.AvailableFlash.Count

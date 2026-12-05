@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 00:40 -- Task verified and completed: budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
+
+**Type:** Work / Task completion
+**Task:** budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
+**Summary:** Das Sheet „Minus ausgleichen“ schließt, sobald der gezeigte Monat nicht mehr sein Monat ist, und nimmt Eingaben nur mit dem eigenen Monat an. Eine Antwort, deren Sheet zu ist, steht mit den Texten des Sheets im Inspektor oder in der Leiste, und „Zuletzt verwendet“ übernimmt nur die Antwort auf die jüngste Abfrage.
+**Duration:** 37m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 00:35 -- Task verified and completed: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
 
 **Type:** Work / Task completion

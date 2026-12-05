@@ -437,6 +437,8 @@ type Model = {
     Freshness: MonthFreshness
     /// "Zuletzt verwendet" im Picker der Gegenseite.
     RecentCounterparts: RemoteData<System.Guid list>
+    /// Zählt die Abfragen von `RecentCounterparts`: eine späte Antwort ersetzt keinen neueren Stand (budgeting-vk926).
+    RecentCounterpartsGeneration: int
     /// Verschiebungen, die noch erneut gesendet werden können.
     OpenRetries: OpenMoveRetry list
     /// "Erneut senden" an der Markierung "noch nicht in YNAB" läuft für diese Gruppen-Id, ohne Hinweis in
@@ -599,7 +601,7 @@ type Msg =
     | OpenPicker
     | ClosePicker
     | PickCounterpart of MoveSide
-    | RecentCounterpartsLoaded of Result<System.Guid list, string>
+    | RecentCounterpartsLoaded of generation: int * Result<System.Guid list, string>
     /// Der Knopf in Holen und Abgeben.
     | ConfirmTransfer
     /// Antwort des Servers. `Error` heißt: nichts geschrieben.
@@ -798,6 +800,7 @@ let init () : Model =
       TabSend = None
       Freshness = MonthRead
       RecentCounterparts = NotAsked
+      RecentCounterpartsGeneration = 0
       OpenRetries = []
       WriteBackRetry = None
       PauseCall = PauseIdle

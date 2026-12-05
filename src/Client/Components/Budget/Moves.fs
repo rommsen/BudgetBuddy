@@ -729,16 +729,23 @@ let recentCounterparts (model: Model) : YnabCategoryId list =
     | Success ids -> ids |> List.map YnabCategoryId
     | _ -> []
 
-/// Beim Öffnen des Pickers wird neu gelesen, eine vorhandene Liste bleibt bis zur Antwort stehen.
+/// Beim Öffnen des Pickers und des Sheets „Minus ausgleichen“ wird neu gelesen, eine vorhandene Liste bleibt bis zur
+/// Antwort stehen. Jede Abfrage bekommt eine neue Nummer (budgeting-vk926).
 let requestRecentCounterparts (model: Model) : Model =
+    let next = { model with RecentCounterpartsGeneration = model.RecentCounterpartsGeneration + 1 }
     match model.RecentCounterparts with
-    | Success _ -> model
-    | _ -> { model with RecentCounterparts = Loading }
+    | Success _ -> next
+    | _ -> { next with RecentCounterparts = Loading }
 
-let applyRecentCounterparts (result: Result<System.Guid list, string>) (model: Model) : Model =
-    match result with
-    | Ok ids -> { model with RecentCounterparts = Success ids }
-    | Error message -> { model with RecentCounterparts = Failure message }
+/// Nur die Antwort auf die zuletzt gestartete Abfrage zählt: eine ältere (etwa ein Fehler aus dem Picker nach der Liste
+/// beim Öffnen des Sheets) ersetzt nichts. Scheitert die Abfrage, fehlt der Abschnitt ohne Meldung.
+let applyRecentCounterparts (generation: int) (result: Result<System.Guid list, string>) (model: Model) : Model =
+    if generation <> model.RecentCounterpartsGeneration then
+        model
+    else
+        match result with
+        | Ok ids -> { model with RecentCounterparts = Success ids }
+        | Error message -> { model with RecentCounterparts = Failure message }
 
 /// Aus der Wahl im Picker wird die Gegenseite. Ohne Kategorie und Konto gibt es dort nicht.
 let counterpartOf (choice: CategoryPicker.PickerChoice) : MoveSide option =

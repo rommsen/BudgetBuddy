@@ -336,26 +336,35 @@ let private partial (head: string) (report: ApplyReport) (followUp: CallFailure 
 let private allWritten (report: ApplyReport) =
     not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written)
 
+let private writtenCount (report: ApplyReport) =
+    report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
+
+/// Das Ergebnis eines Laufs nach Zu verteilen, allein aus seinem Bericht.
+let private runResult (report: ApplyReport) (undo: bool) (followUp: CallFailure option) : BalanceResult =
+    let n = report.Lines.Length
+    if allWritten report then
+        ResultDone ($"{moneyText (eur (writtenSum report))} aus {categoriesText n} zurückgenommen", undo)
+    else
+        partial $"{writtenCount report} von {n} zurückgenommen, {moneyText (eur (writtenSum report))}" report followUp
+
+/// Das Ergebnis eines Rückgängig, allein aus seinem Bericht.
+let private undoResult (undo: ApplyReport) (followUp: CallFailure option) : BalanceResult =
+    if allWritten undo then
+        ResultDone ($"Rückgängig: {moneyText (eur -(writtenSum undo))} zurück in {categoriesText undo.Lines.Length}", false)
+    else
+        partial $"Rückgängig: {writtenCount undo} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo followUp
+
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
     match sheet.Run with
     | None -> sheet.Failure |> Option.map (failureLine "Nicht zurückgenommen" "zurückgenommen")
     | Some run ->
-        let n = run.Report.Lines.Length
         match run.Undo with
-        | Some undo when allWritten undo ->
-            Some (ResultDone ($"Rückgängig: {moneyText (eur -(writtenSum undo))} zurück in {categoriesText undo.Lines.Length}", false))
-        | Some undo ->
-            let k = undo.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-            Some (partial $"Rückgängig: {k} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo run.FollowUp)
+        | Some undo -> Some (undoResult undo run.FollowUp)
         // Alles geschrieben und danach ein Aufruf ohne Bericht: das kann nur das Rückgängig sein.
         | None when allWritten run.Report && run.FollowUp.IsSome ->
             run.FollowUp |> Option.map (failureLine "Nicht zurückgeholt" "zurückgeholt")
-        | None when allWritten run.Report ->
-            Some (ResultDone ($"{moneyText (eur (writtenSum run.Report))} aus {categoriesText n} zurückgenommen", undoOffered run))
-        | None ->
-            let k = run.Report.Lines |> List.filter (fun l -> l.Outcome = Written) |> List.length
-            Some (partial $"{k} von {n} zurückgenommen, {moneyText (eur (writtenSum run.Report))}" run.Report run.FollowUp)
+        | None -> Some (runResult run.Report (undoOffered run) run.FollowUp)
 
 // ============================================
 // Nachrichten
@@ -392,6 +401,9 @@ type BalanceEffect =
     | SendRetry of call: int * applicationId: string
     /// Eine Zeile ist geschrieben oder kann es sein: der Monat ist veraltet und wird still neu gelesen.
     | MonthStale
+    /// Die Antwort kam, nachdem ihr Sheet zu war (budgeting-vk926): sie steht als Meldung am nächsten Platz (Styleguide
+    /// §7.13), ohne „Rückgängig“ und ohne „Erneut senden“.
+    | ReportAfterClose of BalanceResult
 
 /// Was `update` braucht: den geladenen Monat (ohne ihn wirken nur Antworten und Schließen), „Zuletzt verwendet“ und
 /// die Nummer für den nächsten Aufruf.
@@ -402,17 +414,48 @@ let private written (result: Result<ApplyReport, string>) =
     | Ok report when hasWritten report -> [ MonthStale ]
     | _ -> []
 
-/// Eine Antwort, die zu keinem laufenden Aufruf gehört (Sheet zu, anderer Aufruf): verworfen, liest den Monat aber
-/// neu, wenn sie etwas geschrieben hat oder haben kann.
+/// Ein Bericht in die Gegenrichtung (aus Zu verteilen, also ein Rückgängig): seine Zeilen heben Zugewiesen. So erkennt
+/// eine Antwort auf „Erneut senden“ ohne Sheet, wem sie galt.
+let private undoneBy (report: ApplyReport) : bool =
+    report.Lines |> List.exists (fun l -> l.NewAssigned.Amount > l.OldAssigned.Amount)
+
+let private withoutRetry (result: BalanceResult) : BalanceResult =
+    match result with
+    | ResultPartial (head, failures, _, followUp) -> ResultPartial (head, failures, None, followUp)
+    | other -> other
+
+/// Was eine Antwort meldet, deren Sheet zu ist: dieselben Texte wie im Sheet, allein aus Bericht oder Fehler. Ohne Sheet
+/// gibt es kein „Rückgängig“ (das Angebot endet mit Schließen) und kein „Erneut senden“ (das läuft über die Markierung
+/// „noch nicht in YNAB“ an der Kategorie).
+let closedResult (msg: Msg) : BalanceResult option =
+    let shown =
+        match msg with
+        | Answered (_, Ok report) -> Some (runResult report false None)
+        | Answered (_, Error reason) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallRefused reason))
+        | CallLost (_, message) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallBroken message))
+        | UndoAnswered (_, Ok report) -> Some (undoResult report None)
+        | UndoAnswered (_, Error reason) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallRefused reason))
+        | UndoLost (_, message) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallBroken message))
+        | Retried (_, Ok report) when undoneBy report -> Some (undoResult report None)
+        | Retried (_, Ok report) -> Some (runResult report false None)
+        | Retried (_, Error reason) -> Some (failureLine "Nicht gesendet" "erneut gesendet" (CallRefused reason))
+        | RetryLost (_, message) -> Some (failureLine "Nicht gesendet" "erneut gesendet" (CallBroken message))
+        | _ -> None
+    shown |> Option.map withoutRetry
+
+/// Eine Antwort, die zu keinem laufenden Aufruf gehört (Sheet zu, anderer Aufruf): sie ändert kein Sheet, steht als
+/// Meldung am nächsten Platz (`ReportAfterClose`) und liest den Monat neu, wenn sie etwas geschrieben hat oder haben kann.
 let private discarded (msg: Msg) : BalanceEffect list =
-    match msg with
-    | Answered (_, answer)
-    | Retried (_, answer)
-    | UndoAnswered (_, answer) -> written answer
-    | CallLost _
-    | RetryLost _
-    | UndoLost _ -> [ MonthStale ]
-    | _ -> []
+    let stale =
+        match msg with
+        | Answered (_, answer)
+        | Retried (_, answer)
+        | UndoAnswered (_, answer) -> written answer
+        | CallLost _
+        | RetryLost _
+        | UndoLost _ -> [ MonthStale ]
+        | _ -> []
+    stale @ (closedResult msg |> Option.map ReportAfterClose |> Option.toList)
 
 /// Eine neue Eingabe nach dem Lauf beginnt von vorn: das Angebot endet, geschriebene Zeilen sind leer, die Zeilen
 /// kommen wieder aus dem Monat.
@@ -520,7 +563,7 @@ let private input (ctx: BalanceContext) (month: BudgetMonth) (sheet: BalanceShee
 
 /// Ein Schritt im Sheet. `None`: das Sheet ist zu. Die Sperrregel steht an einer Stelle: Antworten gelten nur ihrem
 /// Aufruf (`answer`), Fokus und Suche gehen immer, jede andere Eingabe nur ohne laufenden Aufruf und mit geladenem
-/// Monat (`input`).
+/// Monat, der der Monat des Sheets ist (`input`).
 let update (ctx: BalanceContext) (msg: Msg) (sheet: BalanceSheet option) : BalanceSheet option * BalanceEffect list =
     match sheet, msg with
     | None, _ -> None, discarded msg
@@ -530,6 +573,7 @@ let update (ctx: BalanceContext) (msg: Msg) (sheet: BalanceSheet option) : Balan
     | Some sheet, SearchChanged search -> Some { sheet with Search = search }, []
     | Some sheet, _ ->
         match sheet.Call, ctx.Month with
-        | BalanceIdle, Some month -> input ctx month sheet msg
-        // Während eines Aufrufs oder ohne Monat ändert eine Eingabe nichts.
+        | BalanceIdle, Some month when month.Month = sheet.Month -> input ctx month sheet msg
+        // Während eines Aufrufs, ohne Monat oder mit einem anderen Monat als dem des Sheets (budgeting-vk926: der gezeigte
+        // Monat rückte weiter) ändert eine Eingabe nichts.
         | _ -> Some sheet, []
