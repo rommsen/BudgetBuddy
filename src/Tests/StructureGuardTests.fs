@@ -707,14 +707,13 @@ let private apiWirings =
       @"\bliveLedgerInputPort\s*:\s*Server\.Budgeting\.QueryHandlers\.LedgerInputPort\s*=\s*\{\s*KnownCategories\s*=\s*fun\s*\(\)\s*->\s*async\s*\{\s*let!\s+names\s*=\s*Ledger\.Persistence\.loadCategoryNames\s*\(\)\s+in\s+return\s+names\s*\|>\s*Map\.keys\s*\|>\s*List\.ofSeq\s*\}\s+MonthlyActivity\s*=\s*Ledger\.QueryHandlers\.getMonthlyActivityByCategory\s+EntriesNotInYnab\s*=\s*Ledger\.Persistence\.loadEntriesNotLinkedToYnab\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth\s+BalancesAtMonthEnds\s*=\s*Ledger\.QueryHandlers\.getAccountBalancesAtMonthEnds\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}"
       // Laufender Vergleich und BBs Werte auf der Budget-Seite (budgeting-q2h9k): `runningChainPortWith`, Lesen und
       // Nachziehen mit Kette sind auf einer eigenen Datenbank mit Fake-Kassenbuch getestet
-      // (`BudgetRunningComparisonTests`). Hier bleibt der Anschluss an die Datenbank der Anwendung, das Kassenbuch, den
+      // (`BudgetRunningComparisonTests`), ebenso die Weitergabe der Kette in `Api.budgetMonthFor` und
+      // `Api.syncBudgetMonthFor`. Hier bleibt der Anschluss an die Datenbank der Anwendung, das Kassenbuch, den
       // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` und `syncBudgetMonth`.
       @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
       @"\bSome\s*\{\s*Port\s*=\s*liveRunningChainPort\s*;\s*CurrentMonth\s*=\s*Server\.Budgeting\.Domain\.currentMonthKey\s+\(today\s*\(\)\)\s*\}"
       @"\bbudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s*\(\)\)\s+\(utcNow\s*\(\)\)"
       @"\bsyncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s*\(\)\)\s+\(utcNow\s*\(\)\)"
-      @"\bQueryHandlers\.budgetMonth\s+chain\s+port\s+now\s+key\b"
-      @"\bQueryHandlers\.syncMonth\s+chain\s+port\s+framePort\s+now\s+key\b"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
@@ -958,8 +957,6 @@ let hostedServiceGuardTests =
                   "currentMonthKey (today ())", "currentMonthKey (DateOnly.FromDateTime DateTime.Today)", "Kettenende am Prozess-Tag"
                   "portFor (runningChain ()) (utcNow ())", "portFor None (utcNow ())", "Lesen ohne Kette"
                   "framePortFor (runningChain ()) (utcNow ())", "framePortFor None (utcNow ())", "Nachziehen ohne Kette"
-                  "QueryHandlers.budgetMonth chain port", "QueryHandlers.budgetMonth None port", "Lesen verwirft die Kette"
-                  "QueryHandlers.syncMonth chain port", "QueryHandlers.syncMonth None port", "Nachziehen verwirft die Kette"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"
