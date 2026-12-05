@@ -1533,6 +1533,9 @@ type ReviewSession = {
     Suggestions: YnabCategoryId list
     /// Das Buchungs-Detail („Details“) steht über der Karte.
     DetailShown: bool
+    /// Der Split-Editor dieser Buchung kam über „Aufteilen“ auf der Karte, bei geschlossenem Detail (ledger-k7e3s): jeder
+    /// Ausgang des Editors schließt das Detail mit. Endet beim Kartenwechsel und wenn Detail oder Editor schließen.
+    SplitFromCard: Guid option
     /// Die aufgelösten Treffer der Duplikat-Karten: die Buchung im Kassenbuch je `MatchEntryId`.
     Matches: Map<Guid, LedgerEntryView>
     /// Die Zeile der letzten Aktion unter „Passt, weiter“; ohne steht der Wisch-Hinweis.
@@ -1558,6 +1561,7 @@ let reviewStarting : ReviewSession =
       Deciding = None
       Suggestions = []
       DetailShown = false
+      SplitFromCard = None
       Matches = Map.empty
       Last = None
       Awaiting = Set.empty

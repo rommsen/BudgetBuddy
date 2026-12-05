@@ -250,10 +250,11 @@ test("[tastatur] Am PC passen Enter, S, K, L, Z und Esc; Esc schließt erst den 
   }
 });
 
-// ledger-cyd1t: A öffnet das Detail-Panel mit offenem Split-Editor. Esc schließt je eine Stufe: erst den Editor (das
-// Panel bleibt), dann das Panel, dann die Ansicht. Im echten DOM, weil der Editor Felder mit Fokus hat und am
-// Dokument mehrere Tasten-Hörer hängen könnten; die Kette selbst prüft `LedgerReviewSplitClientTests.fs`.
-test("[tastatur] Am PC öffnet A das Detail mit dem Split-Editor, Esc schließt erst den Editor, dann das Detail, dann die Ansicht", async () => {
+// ledger-cyd1t, ledger-k7e3s: A öffnet das Detail-Panel mit offenem Split-Editor. Esc aus einem Feld des Editors schließt
+// Editor und Panel in einem Schritt (der Editor kam von der Karte), erst das nächste Esc verlässt die Ansicht. Im echten
+// DOM, weil der Editor Felder mit Fokus hat und am Dokument mehrere Tasten-Hörer hängen könnten: ein doppelt gezählter
+// Druck verließe hier schon die Ansicht. Die Kette selbst prüft `LedgerReviewSplitClientTests.fs`.
+test("[tastatur] Am PC öffnet A das Detail mit dem Split-Editor, Esc aus dem Editor führt zur Karte, das nächste verlässt die Ansicht", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -271,18 +272,13 @@ test("[tastatur] Am PC öffnet A das Detail mit dem Split-Editor, Esc schließt 
     await editor.waitFor();
     assert.equal(await panel.count(), 1, "das Detail-Panel steht");
 
-    // Aus einem Feld des Editors: Esc schließt den Editor, nicht das Panel und nicht die Ansicht.
+    // Aus einem Feld des Editors: Esc schließt Editor und Panel, nicht die Ansicht.
     await page.locator('[data-testid="split-amount-1"] input').focus();
-    await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "detached" });
-    await page.locator('[data-testid="detail-payee"]').filter({ visible: true }).first().waitFor();
-    assert.equal(await panel.count(), 1, "Esc schloss nur den Editor");
-    assert.match(page.url(), /#\/review$/);
-
     await page.keyboard.press("Escape");
     await panel.waitFor({ state: "detached" });
     await page.locator('[data-testid="review-card"]').waitFor();
-    assert.match(page.url(), /#\/review$/, "Esc schloss nur das Detail");
+    assert.equal(await editor.count(), 0, "der Editor ist zu");
+    assert.match(page.url(), /#\/review$/, "Esc schloss nur Editor und Detail");
 
     await page.keyboard.press("Escape");
     await page.waitForURL(/#\/$/);
