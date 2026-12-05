@@ -47,6 +47,9 @@ let private pwaSubscription (_model: State.Model) : Elmish.Sub<State.Msg> =
                 member _.Dispose() = () }
     ]
 
+// Zugang des Remoting-Wächters, nur mit gesetztem Schalter (scripts/remoting-roundtrip.test.mjs, infrastructure-r3k7w).
+RemotingProbe.install ()
+
 // Start the Elmish application
 Program.mkProgram State.init State.update View.view
 |> Program.withSubscription (fun model -> visibilitySubscription model @ pwaSubscription model)

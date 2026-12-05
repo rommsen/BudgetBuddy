@@ -1,0 +1,113 @@
+module RemotingProbe
+
+// Zugang des Browser-Wächters `scripts/remoting-roundtrip.test.mjs` zu den echten Remoting-Proxys aus `Api`
+// (infrastructure-r3k7w). Der Wächter prüft, dass jede Typform der Verträge in `src/Shared/Api.fs` im Fable-Kompilat
+// richtig über die Leitung geht. Dafür muss er Aufrufe mit genau den Werten auslösen, die der Client baut: die
+// F#-Werte (Listen, Optionen, Unions, decimal) entstehen hier im Kompilat, serialisiert werden sie vom Proxy wie bei
+// jedem anderen Aufruf. Die Antwort geht als F#-Wert zurück an den Wächter.
+//
+// Eingeschaltet nur, wenn vor dem Start `window.__bbRemotingProbe === true` gesetzt ist (Playwright `addInitScript`).
+// Im normalen Betrieb setzt niemand den Schalter, es entsteht kein globales Objekt. Der Zugang kann nichts, was
+// `/api` nicht ohnehin jedem Aufrufer im Tailnet erlaubt (ADR 0010: `/api` ohne eigene Anmeldung).
+
+open System
+open Fable.Core
+open Fable.Core.JsInterop
+open Shared.Domain
+
+/// Eine Regel, wie der Wächter sie als einfaches JS-Objekt übergibt. `payeeOverride` ist `null` für `None`, die
+/// Zeitpunkte sind Millisekunden seit 1970 (UTC).
+type ProbeRule = {|
+    id: string
+    name: string
+    pattern: string
+    patternType: string
+    targetField: string
+    categoryId: string
+    categoryName: string
+    payeeOverride: string
+    priority: int
+    enabled: bool
+    createdAtMs: float
+    updatedAtMs: float
+|}
+
+/// Eine Split-Zeile als einfaches JS-Objekt. Der Betrag kommt als Text, damit er exakt als decimal entsteht.
+type ProbeSplitLine = {|
+    categoryId: string
+    categoryName: string
+    amount: string
+    memo: string
+|}
+
+let private patternType (text: string) : PatternType =
+    match text with
+    | "Regex" -> Regex
+    | "Contains" -> Contains
+    | "Exact" -> Exact
+    | other -> failwith $"Unbekannter PatternType: {other}"
+
+let private targetField (text: string) : TargetField =
+    match text with
+    | "Payee" -> Payee
+    | "Memo" -> Memo
+    | "Combined" -> Combined
+    | other -> failwith $"Unbekanntes TargetField: {other}"
+
+let private utc (ms: float) : DateTime =
+    DateTimeOffset.FromUnixTimeMilliseconds(int64 ms).UtcDateTime
+
+let private toRule (rule: ProbeRule) : Rule = {
+    Id = RuleId (Guid.Parse rule.id)
+    Name = rule.name
+    Pattern = rule.pattern
+    PatternType = patternType rule.patternType
+    TargetField = targetField rule.targetField
+    CategoryId = YnabCategoryId (Guid.Parse rule.categoryId)
+    CategoryName = rule.categoryName
+    PayeeOverride = Option.ofObj rule.payeeOverride
+    Priority = rule.priority
+    Enabled = rule.enabled
+    CreatedAt = utc rule.createdAtMs
+    UpdatedAt = utc rule.updatedAtMs
+}
+
+let private toSplit (line: ProbeSplitLine) : TransactionSplit = {
+    Target = ToCategory (YnabCategoryId (Guid.Parse line.categoryId), line.categoryName)
+    Amount = { Amount = Decimal.Parse line.amount; Currency = "EUR" }
+    Memo = Option.ofObj line.memo
+}
+
+let private categoryIdOrNone (id: string) : YnabCategoryId option =
+    Option.ofObj id |> Option.map (Guid.Parse >> YnabCategoryId)
+
+let private run (call: Async<'T>) : JS.Promise<obj> =
+    call |> Async.StartAsPromise |> unbox
+
+type private P = JS.Promise<obj>
+
+/// Die Aufrufe, die der Wächter braucht. Jeder baut seine F#-Werte und ruft den Proxy aus `Api`. Die Delegaten
+/// werden im Kompilat zu gewöhnlichen JS-Funktionen mit mehreren Argumenten.
+let private probe () : obj =
+    createObj [
+        "getAllRules" ==> Func<P>(fun () -> run (Api.rules.getAllRules ()))
+        "restoreRule" ==> Func<ProbeRule, int, P>(fun rule position ->
+            run (Api.rules.restoreRule { Rule = toRule rule; Position = position }))
+        "reorderRules" ==> Func<string[], P>(fun ids ->
+            run (Api.rules.reorderRules (ids |> List.ofArray |> List.map (Guid.Parse >> RuleId))))
+        "testRule" ==> Func<string, string, string, string, P>(fun pattern kind field input ->
+            run (Api.rules.testRule (pattern, patternType kind, targetField field, input)))
+        "ruleCategoryFor" ==> Func<string, string, P>(fun payee memo -> run (Api.rules.ruleCategoryFor (payee, memo)))
+        "setEntryCategory" ==> Func<string, string, P>(fun entryId categoryId ->
+            run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
+        "setEntrySplits" ==> Func<string, ProbeSplitLine[], P>(fun entryId lines ->
+            run (Api.ledger.setEntrySplits (Guid.Parse entryId) (lines |> List.ofArray |> List.map toSplit)))
+        "getLedgerEntry" ==> Func<string, P>(fun entryId -> run (Api.ledger.getLedgerEntry (Guid.Parse entryId)))
+        "getLastMirrorRun" ==> Func<P>(fun () -> run (Api.ledger.getLastMirrorRun ()))
+        "saveLenaFlagColor" ==> Func<string, P>(fun color -> run (Api.settings.saveLenaFlagColor (Option.ofObj color)))
+    ]
+
+/// Hängt den Zugang an `window.__bbRemoting`, wenn der Schalter gesetzt ist. Sonst passiert nichts.
+let install () : unit =
+    if Browser.Dom.window?__bbRemotingProbe = true then
+        Browser.Dom.window?__bbRemoting <- probe ()
