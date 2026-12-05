@@ -1,7 +1,7 @@
 ---
 id: budgeting-t6w3b
 title: "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
-status: todo
+status: doing
 type: spike
 context: budgeting
 created: 2026-12-05
