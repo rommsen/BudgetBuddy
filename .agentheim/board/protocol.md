@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 17:02 -- Modeling / Captured: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 3, zweiter Teil: Umstieg auf das Kassenbuch allein nach Durchsicht der Schattenprüfung im Januar. Bleibt im Backlog bis zur Freigabe.
+
+---
+
+## 2026-12-05 17:02 -- Modeling / Captured: banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Etappe 4 Punkt 3, erster Teil: Duplikatprüfung gegen das Kassenbuch im Schatten neben YNAB, Abweichungen in Tabelle und Log. Mit Orchestrator modelliert, vier Entscheidungen von Roman, ADR 0110. Direkt in todo.
+
+---
+
 ## 2026-12-05 16:53 -- Modeling / Promoted: ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
 
 **Type:** Modeling / Promote
