@@ -1,12 +1,12 @@
 ---
 id: budgeting-q2h9k
 title: "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-04
 completed:
-depends_on: [budgeting-f9m2x, budgeting-j5v7a]
+depends_on: [budgeting-f9m2x, budgeting-j5v7a, design-system-001]
 blocks: []
 tags: [etappe-4, ohne-ynab, vortrag, zu-verteilen, parallelrechnung, abweichung, budget-seite]
 related_adrs: [0101, 0106, 0107]
@@ -141,3 +141,7 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
   beantwortet. Taucht doch eine auf, zählt sie als Eingabe ihres Monats und verschiebt das Kettenende BB; dafür
   steht ein Kriterium in dieser Task (Handler-Test mit einer Buchung im Folgemonat des laufenden Monats: die Kette
   rechnet bis einen Monat dahinter, kein Fehler).
+- Stand nach dem Bau von budgeting-j5v7a (geprüft 2026-12-05): Den jüngsten Anker liest
+  `Persistence.loadLatestAnchorWith`, die heutigen Summen für `balanceOfAnchor` liefert
+  `QueryHandlers.anchorTotalsWith` (bisher nur vom Anker-Lauf aufgerufen). Alle im What genannten Funktionen stehen
+  unter diesen Namen auf `main`. UI-Task, hängt deshalb an design-system-001 (Styleguide-Gate).
