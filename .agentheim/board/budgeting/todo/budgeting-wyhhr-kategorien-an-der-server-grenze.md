@@ -1,7 +1,7 @@
 ---
 id: budgeting-wyhhr
 title: "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
-status: backlog
+status: todo
 type: bug
 context: budgeting
 created: 2026-12-05
