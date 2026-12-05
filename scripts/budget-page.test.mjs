@@ -384,6 +384,17 @@ async function documentKeydownListeners(cdp) {
   return listeners.filter((l) => l.type === "keydown").length;
 }
 
+/// Wartet bis zu 5 s, bis die Zahl der `keydown`-Handler die Bedingung erfüllt, und gibt die letzte Zahl zurück.
+async function settledListeners(cdp, ok) {
+  const deadline = Date.now() + 5000;
+  let count = await documentKeydownListeners(cdp);
+  while (!ok(count) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 25));
+    count = await documentKeydownListeners(cdp);
+  }
+  return count;
+}
+
 // infrastructure-v8f6m: Feliz 3 kennt `React.createDisposable` nicht mehr, die Effekte räumen über
 // `FsReact.createDisposable` auf. `PageKeys.OnDocument` hängt seinen Handler ans Dokument; verlässt man die Seite,
 // muss er wieder weg sein, sonst sammeln sich bei jedem Besuch Handler an.
@@ -396,12 +407,18 @@ test("[tastatur] PC: nach dem Verlassen des Budgets hängt sein Tasten-Handler n
 
     await page.evaluate(() => { window.location.hash = "#/styleguide"; });
     await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor({ state: "detached" });
-    const away = await documentKeydownListeners(cdp);
+    // React räumt Effekte nach dem Commit in einer eigenen Aufgabe auf: das DOM kann schon weg sein, bevor
+    // der Handler entfernt ist. Deshalb auf die Zahl warten statt einmal zu messen.
+    const away = await settledListeners(cdp, (n) => n < onBudget);
     assert.ok(away < onBudget, `nach dem Verlassen weniger Handler: ${away} statt ${onBudget}`);
 
     await page.evaluate(() => { window.location.hash = "#/budget"; });
     await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
-    assert.equal(await documentKeydownListeners(cdp), onBudget, "zurück auf dem Budget so viele wie beim ersten Besuch");
+    const back = await settledListeners(cdp, (n) => n === onBudget);
+    assert.equal(back, onBudget, "zurück auf dem Budget so viele wie beim ersten Besuch");
+    // Und es bleibt dabei: kein später angehängter zweiter Handler.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(await documentKeydownListeners(cdp), onBudget, "auch zwei Frames später genau so viele");
   } finally {
     await context.close();
   }

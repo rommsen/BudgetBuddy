@@ -73,6 +73,8 @@ before(async () => {
   backend = await startBackend(dataDir, backendPort);
   seedLedger(path.join(dataDir, "budgetbuddy.db"));
   frontendPort = await getFreePort();
+  // Ohne Backend-Port: im Gate (BB_GUARD_DIST gesetzt) liefert ein statischer Server das gebaute Bündel aus, der
+  // Test prüft also das Kompilat, das auch ausgeliefert wird. Einzeln ohne BB_GUARD_DIST läuft der Vite-Dev-Server.
   frontend = await startFrontend(frontendPort, undefined);
   browser = await chromium.launch();
 });
@@ -144,7 +146,7 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
     assert.match(String(exact.query.DateFrom), /^2026-10-01/, `Von: ${exact.query.DateFrom}`);
     assert.match(String(exact.query.DateTo), /^2026-10-15/, `Bis: ${exact.query.DateTo}`);
     assert.equal(Number(exact.query.AmountMin), 12.34, `Betrag von: ${exact.query.AmountMin}`);
-    assert.deepEqual(exact.page.Entries.map((e) => e.Payee ?? e.PayeeName ?? null).length, 1, "genau die Oktober-Buchung");
+    assert.deepEqual(exact.page.Entries.map((e) => e.Id), [IN_RANGE_ID], "genau die Oktober-Buchung");
     await visibleText("Bäckerei Probe").first().waitFor();
 
     // Ein Cent mehr: der Server hat den Betrag genau gelesen, die Buchung fällt heraus.

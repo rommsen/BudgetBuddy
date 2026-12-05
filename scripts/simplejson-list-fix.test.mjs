@@ -10,7 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import simpleJsonListFix, { isSimpleJsonConverter, patchUnionTypePattern } from "./simplejson-list-fix.mjs";
 
-// So übersetzt Fable 5.21 das aktive Muster `UnionType` aus Fable.SimpleJson 3.24.0 (gekürzt).
+// Vereinfachtes Muster mit derselben Signatur wie das aktive Muster `UnionType` aus Fable.SimpleJson 3.24.0 im
+// Fable-5.21-Kompilat (das echte gibt Tupel aus Name, Info und Feldtypen zurück). Den Beleg am echten Modul
+// liefern der Bau (bricht ab, wenn das Muster fehlt) und scripts/remoting-roundtrip.test.mjs.
 const FABLE_OUTPUT = `export function $007CUnionType$007C_$007C(t) {
     if (isUnion(t)) {
         return map((info) => name(info), getUnionCases(t));
@@ -42,15 +44,10 @@ test("das Modul TypeInfo.Converter aus Fable.SimpleJson wird erkannt, andere nic
 });
 
 test("nach dem Patch gelten Liste und Option nicht mehr als Union, andere Unions schon", () => {
-  const before = unionPattern(FABLE_OUTPUT);
   const after = unionPattern(patchUnionTypePattern(FABLE_OUTPUT));
   const list = { fullname: "Microsoft.FSharp.Collections.FSharpList`1", cases: ["Empty", "Cons"] };
   const option = { fullname: "Microsoft.FSharp.Core.FSharpOption`1", cases: ["None", "Some"] };
   const sort = { fullname: "Shared.Domain.LedgerSortField", cases: ["SortByDate", "SortByAmount"] };
-
-  // Gegenbeweis: ohne Patch hält das Muster Liste und Option für Unions (der Fehler im Fable-5-Kompilat).
-  assert.deepEqual(before(list), ["Empty", "Cons"]);
-  assert.deepEqual(before(option), ["None", "Some"]);
 
   assert.equal(after(list), undefined);
   assert.equal(after(option), undefined);
