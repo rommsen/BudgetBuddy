@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:53 -- Modeling / Promoted: ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 16:53 -- Modeling / Promoted: design-system-m4e7q - "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
 
 **Type:** Modeling / Promote
