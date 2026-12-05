@@ -1,15 +1,15 @@
 ---
 id: ledger-rjzht
-title: "Speichern im Kassenbuch: Spinner am falschen Knopf, Fokus und Tastatur gehen verloren"
+title: "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
 status: backlog
 type: bug
 context: ledger
 created: 2026-12-05
 completed:
-depends_on: []
+depends_on: [design-system-001]
 blocks: []
-tags: [captured, review]
-related_adrs: []
+tags: [bestandsreview, durchgehen, duplikat]
+related_adrs: [0093, 0098]
 related_research: []
 prior_art: []
 ---
@@ -25,15 +25,31 @@ Während ein Speichern läuft, setzen Felder und Knöpfe `disabled` (über `Disa
 und `IsBusy`. Am Handy schließt die Tastatur. Dasselbe Muster steht im Bericht budgeting unter G3.
 
 - src/Client/Components/Ledger/View.fs:5596 | standards/frontend/styleguide.md §5 Button (`IsBusy` am Knopf des eigenen Aufrufs) und §7.13 | hoch | `review.Deciding` wird von „Ist neu“ und von „Ist doppelt, verwerfen“ gesetzt (State.fs:5302 und :5355). Nach einem Tipp auf „Ist neu“ wird dieser Knopf `disabled`, den Spinner zeigt „Ist doppelt, verwerfen“ (Zeile 5606, `IsBusy = deciding`). Im Zustand festhalten, welche Entscheidung läuft, nur deren Knopf `IsBusy` geben, den anderen über `aria-disabled` sperren.
-- src/Client/DesignSystem/SplitEditor.fs:161 | standards/frontend/styleguide.md §5 Input/DateField (`ReadOnly` statt `disabled`), §5 Button `pillWhen` | mittel | Betrag und Memo der Split-Zeile (auch Zeile 203) setzen beim Speichern `Disabled` (aus View.fs:2053). `ReadOnly` setzen, das Ziel-Feld (Zeile 123) per `aria-disabled` sperren.
-- src/Client/DesignSystem/SplitEditor.fs:170 | standards/frontend/styleguide.md §5 Button (`pill`/`pillWhen` für „Rest“) | mittel | „Rest“ ist `Button.Secondary` klein ohne `KeepsFocus`, in „Minus ausgleichen“ `pill`. `Button.pillWhen`.
-- src/Client/DesignSystem/SplitEditor.fs:274 | standards/frontend/styleguide.md §7.13 Platz 2 (`Feedback.sheetLine` über dem Hauptknopf) | mittel | Abgelehntes Speichern als `ErrorDisplay.inline'`, im Sheet „Betrag“ (View.fs:2215) als `Feedback.sheetLine`. Angleichen.
-- src/Client/DesignSystem/Detail.fs:297 | standards/frontend/styleguide.md §5 Button (`IsBusy`) | mittel | Die Aktion der Hinweisleiste („Erneut senden“) zeigt den eigenen Lauf über `IsLoading`, der Fokus fällt auf `body`. `IsBusy = action.Busy`.
-- src/Client/DesignSystem/Detail.fs:608 | standards/frontend/styleguide.md §5 Input (`ReadOnly`), §5 Button `IsBusy` und `KeepsFocus` | mittel | Im Memo-Editor ist das Feld beim Speichern `Disabled`, „Speichern“ (Zeile 636) läuft über `IsLoading`; die Tastatur schließt trotz `KeepsFocus`. Feld `ReadOnly`, Knopf `IsBusy`.
-- src/Client/Components/Ledger/View.fs:524 | standards/frontend/styleguide.md §5 Button (`IsBusy`) | mittel | „Erneut senden“ im Hinweis „Prüfvermerk nicht in YNAB“ nutzt `IsLoading = sending`. `IsBusy = sending`.
+
+Die übrigen sechs Befunde der Gruppe (`SplitEditor.fs:161`, `:170`, `:274`, `Detail.fs:297`, `:608`, `Ledger/View.fs:524`) stehen seit dem Refinement in der DS-Task „Laufender Aufruf hält Fokus und Tastatur“.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+
+- [ ] `ReviewSession.Deciding` hält Buchung und Entscheidung fest, etwa `(Guid * DuplicateDecision) option` mit den Fällen „ist neu“ und „verwerfen“.
+- [ ] Eine reine Funktion bestimmt den Zustand beider Knöpfe (frei, beschäftigt, gesperrt), die View ruft sie nur auf (Doktrin Punkt 1).
+- [ ] Nach „Ist neu“ dreht der Spinner an „Ist neu“ (`IsBusy`, der Fokus bleibt), „Ist doppelt, verwerfen“ ist ohne Spinner gesperrt. Nach „Ist doppelt, verwerfen“ ist es umgekehrt. Läuft keine Entscheidung, sind beide frei. „Erneut“ in der Fußzeile setzt den Spinner an den Knopf der wiederholten Entscheidung.
+- [ ] Der jeweils andere Knopf ist `IsDisabled` (fremde Sperre nach Styleguide §5 `Form.submitButtonBusy`). Abweichung vom Befund, der `aria-disabled` vorschlug. Grund: der andere Knopf hat nie den Fokus, und §5 sieht für eine fremde Sperre `disabled` vor.
+- [ ] Regressionstest unter .NET, vor dem Fix rot. Kaputt: GIVEN Duplikat-Karte, WHEN `ReviewConfirmNew` durch das echte `update`, THEN „Ist neu“ ist beschäftigt und „Ist doppelt, verwerfen“ gesperrt (heute ist „verwerfen“ beschäftigt). Intakt: `ReviewDiscard` macht „verwerfen“ beschäftigt. Nach `ReviewConfirmedNew` und `ReviewDiscarded` (jeweils `Ok` und `Error`) sind beide frei. Der Kommentar nennt den Bug.
+- [ ] Die Aufzählung in `src/Tests/LedgerReviewClientTests.fs` (Walk um Zeile 366 bis 433) führt die Entscheidung im Orakel mit und prüft in jedem Schritt die Knopfzustände (Doktrin Punkt 20).
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-05, raw, unrefined. Braucht einen Refine-Lauf in `modeling`, bevor sie nach todo geht. Dasselbe Muster wie Gruppe G3 im Bericht `.agentheim/knowledge/reviews/2026-12-05-budgeting.md` (Rückmeldungen im Budget).
+
+Refinement 2026-12-05: Der Befund am Code auf `main` nachgelesen, er gilt (`View.fs:5575` `deciding = review.Deciding = Some entry.Id`, „Ist neu“ `IsDisabled`, „Ist doppelt, verwerfen“ `IsBusy`; beide Nachrichten setzen dasselbe `Deciding`, `State.fs:5302` und `:5355`; „Erneut“ in der Fußzeile läuft über beide Wege, `State.fs:5559-5560`). Keine Frage an Roman offen.
+
+Die übrigen sechs Befunde der Gruppe (Split-Editor, Memo-Editor, Hinweisleiste, „Erneut senden“ an der Zeile) sind in die DS-Task „Laufender Aufruf hält Fokus und Tastatur“ gewandert, weil sie DS-Dateien und die Knopf-Semantik ändern. Diese Task wartet nicht auf sie.
+
+Für den Worker:
+
+- Stellen: `Ledger/Types.fs:1531` und `:1561`, `Ledger/State.fs:1751`, `:1762`, `:1999` (`releaseDeciding`), `:5301`, `:5354`, `:5559-5560`, `Ledger/View.fs:5575` bis `5606`.
+- Tests: `LedgerReviewClientTests.fs` um 366 bis 433, 495 bis 501 und 685 vergleichen `Deciding` heute als `Guid option`.
+- Kein Browser-Test (Doktrin Punkt 1, die Knopfzustände sind reine Logik).
+- `IsBusy` an „Ist neu“ nutzen, nicht `IsLoading` (das Feld fällt mit der DS-Task weg).
+- `src/Shared` bleibt unverändert.
+- README_DELTA ledger nur, falls die README `Deciding` oder die Sperre der Duplikat-Karte beschreibt.
+- Läuft parallel zu ledger-mmh7k, ledger-dgf6p und der DS-Task: gleiche Dateien, andere Stellen (`Ledger/View.fs` hier nur 5560 bis 5615).

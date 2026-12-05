@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:49 -- Modeling / Refined: ledger-rjzht - Duplikat-Karte im Durchgehen: Spinner am falschen Knopf
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Auf die Duplikat-Karte geschnitten und neu betitelt: Deciding merkt sich Buchung und Entscheidung, eine reine Funktion bestimmt beide Knopfzustände, Regressionstest und Aufzählung unter .NET. Die sechs Befunde zu Split-Editor, Memo und Erneut senden wandern in eine DS-Task (Laufender Aufruf hält Fokus und Tastatur), die nach Romans Antworten angelegt wird.
+
+---
+
 ## 2026-12-05 23:48 -- Modeling / Promoted: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
 
 **Type:** Modeling / Promote
