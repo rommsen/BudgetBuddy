@@ -377,6 +377,34 @@ test("[layout] Gegenbeweis Invariante 14: verliert der Rand nur mit Fokus die Fe
   assert.ok(!hits.some((v) => v.value.startsWith("ohne Fokus")), report);
 });
 
+test("[layout] Gegenbeweis Invariante 14: ein Feld mit Randbreite 0 meldet „kein Rand“, obwohl die Randfarbe stimmt", async () => {
+  // `.input-field.input-invalid` färbt die Schrift in der Fehlerfarbe; ohne Rand ist die berechnete Randfarbe dann
+  // `currentColor`, also ebenfalls die Fehlerfarbe. Nur die Prüfung auf Breite und Stil meldet das fehlende Rot.
+  const hits = await brokenFinds(
+    "kassenbuch-erfassen-panel-feldfehler",
+    PC_WIDTH,
+    14,
+    ".input-field.input-invalid-edge { border-width: 0 !important; }"
+  );
+  const report = hits.map(formatViolation).join("\n");
+  assert.ok(hits.some((v) => v.selector.includes("capture-amount") && v.value.startsWith("ohne Fokus: kein Rand")), report);
+});
+
+test("[layout] Gegenbeweis Invariante 14: ein Feld mit Fehlerklasse ohne aria-invalid wird gemeldet", async () => {
+  // Verliert ein Aufrufer `AriaInvalid`, fände die Auswahl über `aria-invalid` das Feld nicht mehr und die Invariante
+  // bliebe still grün. Hier verliert das abgelehnte Betragsfeld im Panel das Attribut, die Klassen bleiben.
+  const hits = await brokenRun("kassenbuch-erfassen-panel-feldfehler", PC_WIDTH, 14, null, (page) =>
+    page.locator('[data-testid="capture-amount"] input').evaluate((el) => el.removeAttribute("aria-invalid"))
+  );
+  const report = hits.map(formatViolation).join("\n");
+  assert.ok(
+    hits.some((v) => v.selector.includes("capture-amount") && v.value === 'Fehlerklasse input-invalid input-invalid-edge ohne aria-invalid="true"'),
+    report
+  );
+  const clean = await runState(browser, baseUrl, stateNamed("kassenbuch-erfassen-panel-feldfehler"), PC_WIDTH, { checks: [14] });
+  assert.deepEqual(clean.map(formatViolation), [], "mit aria-invalid keine Meldung");
+});
+
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {
   const css = '[data-testid="budget-page"] { animation: sweep-paused 1s paused; } @keyframes sweep-paused { to { opacity: 0.5; } }';
   assert.deepEqual(await brokenRun("budget", HANDY_WIDTH, 1, css), []);

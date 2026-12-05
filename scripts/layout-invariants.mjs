@@ -43,6 +43,11 @@
 //     Fokus. Gemessen wird erst im jetzigen Fokus, dann im anderen (Fokus setzen oder nehmen), jeweils nach dem Ende
 //     des Übergangs der Randfarbe; danach steht der Fokus wieder wie vorher. Anlass: ein leerer Betrag in „Neue
 //     Buchung“ hatte nur rote Ziffern, `.input-field` ohne Layer schlug die Fehlerfarbe (Prüfliste f30-input-error).
+//     Gegenrichtung: jedes sichtbare Element mit einer Fehlerklasse (`input-invalid`, `input-invalid-edge`,
+//     `select-invalid`) trägt `aria-invalid="true"`. Sonst fände die Invariante ein Feld, dessen Aufrufer `AriaInvalid`
+//     verliert, nicht mehr und bliebe still grün. Beides gilt nur für Felder, die ein Zustand des Sweeps sichtbar zeigt.
+//     Die Invariante läuft als letzte Messung eines Zustands, weil sie den Fokus setzt und nimmt (ein `OnBlur` könnte
+//     etwas auslösen, das die übrigen Messungen verfälschte).
 //
 // Farbwerte selbst prüft der Sweep nicht: die entfallenen Farben verbietet der Token-Wächter überall unter
 // src/Client (`entfallene-farbe` in scripts/token-guard.mjs), den Kontrast der Token-Paare
@@ -636,8 +641,9 @@ export async function measure(page, { width, checks = [1, 2, 3, 4, 5, 7, 8, 10, 
   });
 }
 
-/// Invariante 14: jedes sichtbare Feld mit `aria-invalid="true"` hat den Rand in der Fehlerfarbe, mit und ohne Fokus.
-/// Liefert Verletzungen als `{ inv: 14, selector, value }`.
+/// Invariante 14: jedes sichtbare Feld mit `aria-invalid="true"` hat den Rand in der Fehlerfarbe, mit und ohne Fokus,
+/// und jedes sichtbare Element mit einer Fehlerklasse trägt `aria-invalid="true"`. Setzt und nimmt den Fokus, deshalb
+/// ruft `runState` sie als letzte Messung. Liefert Verletzungen als `{ inv: 14, selector, value }`.
 export async function measureInvalidEdge(page) {
   return page.evaluate(async () => {
     const out = [];
@@ -691,12 +697,16 @@ export async function measureInvalidEdge(page) {
       return color;
     };
     const frame = () => new Promise((done) => requestAnimationFrame(done));
-    // Der Rand wechselt per Übergang (`transition: border-color`): gemessen wird erst nach seinem Ende.
+    // Der Rand wechselt per Übergang (`transition: border-color`): gemessen wird erst nach seinem Ende. Gewartet wird
+    // nur auf Übergänge des Rands; eine andere Animation (das Schütteln von `animate-shake`, eine endlose) ändert die
+    // Randfarbe nicht und kostete je Feld bis zu zweimal die Zeitgrenze.
+    const borderTransitions = (el) =>
+      el.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty.startsWith("border"));
     const rest = async (el) => {
       await frame();
       await frame();
       const timeout = new Promise((done) => setTimeout(done, 2000));
-      await Promise.race([Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))), timeout]);
+      await Promise.race([Promise.all(borderTransitions(el).map((a) => a.finished.catch(() => {}))), timeout]);
     };
     const check = (el, label) => {
       const s = getComputedStyle(el);
@@ -714,6 +724,12 @@ export async function measureInvalidEdge(page) {
         }
       }
     };
+    // Gegenrichtung: eine Fehlerklasse ohne `aria-invalid` fiele aus der Auswahl unten und bliebe ungeprüft.
+    for (const el of document.querySelectorAll(".input-invalid, .input-invalid-edge, .select-invalid")) {
+      if (!shown(el) || parked(el) || el.getAttribute("aria-invalid") === "true") continue;
+      const classes = ["input-invalid", "input-invalid-edge", "select-invalid"].filter((c) => el.classList.contains(c));
+      out.push({ inv: 14, selector: describe(el), value: `Fehlerklasse ${classes.join(" ")} ohne aria-invalid="true"` });
+    }
     const fields = [...document.querySelectorAll('[aria-invalid="true"]')].filter((el) => shown(el) && !parked(el));
     for (const el of fields) {
       const before = document.activeElement;
@@ -990,7 +1006,6 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
     const row = state.oneRow?.(page, { width, mobile });
     if (row && (await mark(row, "data-sweep-row")) < 2) throw new Error("oneRow nennt weniger als zwei Elemente");
     found.push(...(await measure(page, { width, checks: [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13].filter(want) })));
-    if (want(14)) found.push(...(await measureInvalidEdge(page)));
 
     // Mit offener Tastatur: das Feld hat den Fokus, der Viewport halbiert sich, was `keyboard.reach` nennt,
     // bleibt ohne Scrollen sichtbar.
@@ -1020,6 +1035,11 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
       // Invariante 12 auch am Ende gescrollt: dort kann nichts mehr unter der Leiste hervorkommen.
       if (want(12)) for (const v of await measure(page, { width, checks: [12] })) found.push({ ...v, value: `am Ende gescrollt: ${v.value}` });
     }
+
+    // Invariante 14 zuletzt, hinter Tastatur, Sticky und Invariante 12: sie setzt und nimmt den Fokus, und ein künftiger
+    // Zustand könnte über `OnBlur` etwas auslösen (etwa Speichern beim Verlassen in Zuweisen), das die Messungen davor
+    // verfälschte.
+    if (want(14)) found.push(...(await measureInvalidEdge(page)));
   } finally {
     await context.close();
   }
