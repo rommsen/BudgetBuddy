@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 20:08 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h39m
+**Completed:** 6 (first-try PASS: 4, re-dispatched: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-j5v7a: 1, banking-import-sw1zc: 1, design-system-m4e7q: 2, budgeting-vksa6: 1, ledger-zqst5: 1, ledger-fp4wn: 2
+**Commits:** 13 (zwei Batch-Starts, sechs Tasks, drei Review-Fixes, Review-Eintrag, Sitzungsende)
+**Review:** Review-Lauf über Welle 1 vor Welle 2 gelaufen (a9827e84..12177994, 28 Funde behoben). Für Welle 2 vorgeschlagen: /review-agents über 961e7f61, bc0426ca, 28f3fc15 mit review-frontend, review-design, review-tests. Dazu vorgeschlagen: /architecture-review budgeting (letzter Bestandsreview 07.11.) und /architecture-review ledger (letzter 19.11.).
+**Gate:** VERIFY: PASS (dotnet 6253, node 462) auf main nach Welle 2
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (6 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-05 20:00 -- Task verified and completed: ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
 
 **Type:** Work / Task completion

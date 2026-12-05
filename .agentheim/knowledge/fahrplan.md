@@ -4,7 +4,32 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; in `todo/` liegen sechs Tasks.
+Zuletzt aktualisiert: 2026-12-05 20:10, nach Work-Lauf über sechs Tasks in zwei Wellen; `todo/` ist leer.
+
+- **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert, Gate auf
+  `main` danach `VERIFY: PASS` (dotnet 6253, node 462). **Nicht deployt, nicht gepusht.**
+  Welle 1, mit Review-Lauf (28 Funde behoben, keiner verworfen, Gate danach grün): budgeting-j5v7a (Anker: der Dienst
+  „YNAB-Referenz“ hält einmal je Berliner Tag YNABs Vormonat als Ereignis `BudgetAnchoredFromYnab` fest, über den
+  Befehl `anchorFromYnabWith`; `balanceOfAnchor` und der Leser des geltenden Ankers haben bis budgeting-q2h9k nur
+  Tests als Aufrufer), banking-import-sw1zc (Schattenprüfung: jeder Abruf urteilt neben YNAB gegen das Kassenbuch
+  und schreibt Abweichungen in `import_duplicate_comparisons`, gebucht wird weiter nach YNAB) und
+  design-system-m4e7q (Esc schließt jeden Dialog auch ohne Fokus darin, der Fokus geht auf den Auslöser zurück,
+  auch aus „Neue Buchung“ auf der Übersicht). design-system-m4e7q brauchte zwei Iterationen (Kriterien 2 und 3
+  hatten zuerst keinen Test im Repo); der Review fand danach, dass der Rücksprung des Fokus ungetestet war, behoben
+  mit Gegenprobe.
+  Welle 2, noch ohne Review-Lauf: ledger-zqst5 (Kassenbuch unter 1024 px: Suche, Filter-Knopf und Chips haften oben,
+  Layout-Sweep mit Invariante 15), ledger-fp4wn (Auswahl zählt auch Buchungen außerhalb des geladenen Fensters,
+  Betrag aus `PickedRows`; zwei Iterationen, die zweite nur am README-Delta) und budgeting-vksa6 (Budget-Seite hält
+  den laufenden Monat beim Betreten, liest still nach, zieht danach mit YNAB nach).
+  Prüfliste: zehn neue Punkte in der Gruppe „Gebaut 05.12.“, darunter drei Entscheidungen mit Optionen (Fokus nach
+  Schließen per Knopf, Kopf „Kassenbuch“ haftend wie in der Skizze, Aufschlüsselung im Auswahl-Panel).
+  Offen aus den Tasks [human-eye]: nach dem Deploy den Anker für November im Log suchen und mit der Zeile
+  `control-sum` vergleichen; die Tabelle der Schattenprüfung nach etwa drei Wochen mit Roman durchgehen (danach
+  banking-import-rw1j5); Seitenwechsel Kassenbuch zu Budget am Handy ansehen.
+  **Nächster Schritt:** `/review-agents` über Welle 2 (961e7f61, bc0426ca, 28f3fc15: review-frontend, review-design,
+  review-tests), dann budgeting-q2h9k (laufender Vergleich) promoten und bauen. Vorgeschlagen:
+  `/architecture-review budgeting` (letzter Bestandsreview 07.11., seither über zehn Tasks) und
+  `/architecture-review ledger` (letzter 19.11.). Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
   53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
@@ -715,9 +740,10 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    [x] `ledger-w3n8d` (unkategorisierte Summen und Kontosalden im Kassenbuch), [x] `budgeting-r6c4t` (reine Kette,
    Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12., und [x] `budgeting-n4k8s` (Probe im
    Test-Budget: Uncategorized ist eine Kategorie ohne Zuweisung, ein Plus wird vorgetragen; Nachtrag ADR 0107).
-   Als Nächstes `budgeting-f9m2x` (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und `budgeting-j5v7a` (Anker als
-   Ereignis), dann `budgeting-q2h9k` (laufender Vergleich, Hinweise auf der Budget-Seite), Deploy-Ziel 22.12. Alle
-   drei liegen im Backlog und werden beim Promoten nach dem Bericht der Probe nachgezogen
+   Erledigt am 2026-12-05, nicht deployt: [x] `budgeting-f9m2x` (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und
+   [x] `budgeting-j5v7a` (Anker als Ereignis). Als Nächstes `budgeting-q2h9k` (laufender Vergleich, Hinweise auf der
+   Budget-Seite), Deploy-Ziel 22.12. Alle drei lagen im Backlog und wurden beim Promoten nach dem Bericht der Probe
+   nachgezogen
    (`research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`, Abschnitt „Was sich in den Tasks ändert“).
    Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
    Stufe 2, im Januar nach dem Vergleich am 1.1., bleibt eine Zeile: umschalten auf BBs Werte (die Seite liest
