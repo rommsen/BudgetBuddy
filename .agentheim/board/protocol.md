@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:35 -- Bestandsreview: ledger
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 4, mittel 27, niedrig 32
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-05-ledger.md
+**Tasks:** offen
+
+---
+
+## 2026-12-05 23:35 -- Bestandsreview: budgeting
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 1, mittel 27, niedrig 29
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-05-budgeting.md
+**Tasks:** offen
+
+---
+
 ## 2026-12-05 23:13 -- Review-Lauf: eb5014f0..0adb93bd
 
 **Type:** Review / Review-Lauf
