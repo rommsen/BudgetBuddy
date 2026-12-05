@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:13 -- Review-Lauf: eb5014f0..0adb93bd
+
+**Type:** Review / Review-Lauf
+**Bereich:** eb5014f0..HEAD (budgeting-q2h9k in b5d715c1)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 15 (Client 3, Server 4, Tests 6, dazu 2 neue Tests zu den Server-Fixes), verworfen 7, Rückfrage 2 (beide von Roman am 05.12. beantwortet: Sprung des Kopfs beim Blättern wird bis zur Umschaltung hingenommen; der Hinweis bleibt am Handy mit €), Ticket 0, Kann-Sammlung budgeting 3 neue Zeilen und ein Zusatz (Übersicht zahlt die Kette mit)
+**Commits:** aa7bb90c (bug: BB rechnet fehlt nach einem Zuweisen bis zur frischen Antwort, Schwelle als Konstante, Abstand unter Zu verteilen), 8e116bf1 (refactor: geltender Anker liest nur den Stream des jüngsten Ankermonats, Ausnahmen der Kette mit Meldung und Stack im Log, runningChainBestEffort), 0adb93bd (test: Lesen ohne Stand, Fehlerpfad beim Lesen, zweites Nachziehen ersetzt nur die Zeilen laufend, API-Adapter per Verhalten statt Strukturwächter, offene Rückschreibung in A+2, zwei Testnamen)
+**Verworfen:** Vortrag-Hinweis mit Schwelle statt exakter Gleichheit (entspricht Vorbild und Kriterium); gemeinsamer Helfer für die drei Hinweise (zwei entfallen mit der Umschaltung); Kommentar zur Lage von bbToBeBudgetedHint (kein Nutzen); BB rechnet neben dem Hinweis Beträge nicht neu gelesen (beide Werte kommen aus derselben Antwort, der Vergleich bleibt stimmig); Zeilen laufend leeren, wenn der Anker den Monat überholt (die Zeilen tragen ihren Zeitpunkt und bleiben als Beleg, Kommentar ergänzt); lokaler Helfer money in Domain.fs (führt die Währung des Monats mit); eigener Handler-Test für die offene Rückschreibung (wäre doppelt zum Ketten-Rücktest)
+**Kritischer Fund:** withAssigned schrieb Zu verteilen beim optimistischen Update fort und ließ ToBeBudgetedByBb stehen; bis zum stillen Neu-Lesen stand BB rechnet mit einer Abweichung, die es nicht gab. Behoben in aa7bb90c mit Regressionstest über das echte update.
+**Prüfliste:** t05-bb-rechnet umgeschrieben (Verhalten nach dem Zuweisen, Abstand, beide Antworten)
+**Verifikation:** VERIFY: PASS (dotnet 6283, node 462) auf main
+
+---
+
 ## 2026-12-05 22:26 -- Work session ended
 
 **Type:** Work / Session end
