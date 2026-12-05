@@ -206,3 +206,45 @@ test("[flow:aufteilen] PC: Aufteilen mit Übertrag über den Picker im Panel: Ta
   await context.close();
 });
 
+
+// design-system-bh4kx: beim Speichern waren Betrag und Memo der Split-Zeilen `disabled` und „Speichern“ nahm den Fokus.
+// Der Fokus fiel auf `body`, am Handy schloss die Tastatur, nach einer Ablehnung musste man erst wieder ins Feld tippen.
+// Jetzt sind die Felder `ReadOnly`, „Speichern“ hält den Fokus (`KeepsFocus`) und dreht (`IsBusy`).
+test("[fokus] Handy (412): Tipp auf Speichern bei zurückgehaltener Antwort lässt den Fokus im Betragsfeld, auch nach der Ablehnung", async () => {
+  resetState();
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await open(context);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let requested = false;
+  await page.route("**/api/LedgerApi/setEntrySplits", async (route) => {
+    requested = true;
+    await held;
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB nicht erreichbar" }) });
+  });
+  await page.getByText("Bauhaus", { exact: true }).first().tap();
+  const sheet = page.locator(".bottom-sheet.active").first();
+  await splitAction(sheet).tap();
+  await sheet.locator('[data-testid="split-summary"]').waitFor();
+  await sheet.getByRole("button", { name: "Zeile entfernen" }).nth(1).tap();
+  await line(sheet, 1).waitFor({ state: "detached" });
+  const amount = sheet.locator('[data-testid="split-amount-0"] input');
+  await amount.tap();
+  await line(sheet, 0).getByRole("button", { name: "Rest", exact: true }).tap();
+  const amountActive = () =>
+    page.evaluate(() => document.activeElement?.matches('[data-testid="split-amount-0"] input') ?? false);
+  assert.ok(await amountActive(), "Vorbedingung: „Rest“ lässt den Fokus im Betragsfeld");
+
+  await save(sheet).tap();
+  for (let i = 0; i < 100 && !requested; i += 1) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(requested, "Speichern schickt die Aufteilung");
+  await sheet.getByRole("button", { name: "Speichern", exact: true }).and(page.locator('[aria-busy="true"]')).waitFor();
+  assert.ok(await amountActive(), "der Fokus bleibt im Betragsfeld, solange die Antwort aussteht");
+
+  release();
+  await page.locator('.bottom-sheet.active [data-testid="split-save-error"]').waitFor();
+  assert.ok(await amountActive(), "der Fokus bleibt im Betragsfeld nach der Ablehnung");
+  await page.keyboard.type("1");
+  assert.match(await amount.inputValue(), /1$/, "man tippt ohne neuen Tipp weiter");
+  await context.close();
+});

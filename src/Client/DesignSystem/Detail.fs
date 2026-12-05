@@ -294,7 +294,7 @@ let notice (props: NoticeProps) : ReactElement =
                                 Text = action.Label
                                 Variant = Button.Secondary
                                 Size = Button.Small
-                                IsLoading = action.Busy
+                                IsBusy = action.Busy
                                 IsDisabled = action.Disabled
                                 OnClick = action.OnClick
                         }
@@ -566,7 +566,8 @@ let fieldLockHint (testId: string) (text: string) : ReactElement =
 /// Das Eingabefeld des Memos im Detail (ledger-fa1fp, ADR 0062, Tafeln 5.2 und 7.8): eine Zeile
 /// mit der Bezeichnung, darunter das mitwachsende mehrzeilige Feld (`Input.AutoGrowTextarea`, design-system-x045q), der Zähler gegen die Grenze von YNAB, ein Grund
 /// bei zu langem Text und die Knöpfe "Speichern" und "Abbrechen". Enter speichert, Esc bricht ab
-/// (das Ereignis erreicht das Dokument nicht, das Detail bleibt offen). `Busy`: der Aufruf läuft.
+/// (das Ereignis erreicht das Dokument nicht, das Detail bleibt offen). `Busy`: der Aufruf läuft, das Feld ist
+/// `ReadOnly` und „Speichern“ `IsBusy`, der Fokus bleibt im Feld (design-system-bh4kx).
 type MemoEditorProps = {
     Value: string
     OnChange: string -> unit
@@ -605,7 +606,7 @@ let memoEditor (props: MemoEditorProps) : ReactElement =
                   OnChange = props.OnChange
                   Placeholder = "Memo"
                   State = (if props.Problem.IsSome then Input.Error "" else Input.Normal)
-                  Disabled = props.Busy
+                  ReadOnly = props.Busy
                   OnEnter = save
                   AriaLabel = Some "Memo" }
             Html.div [
@@ -633,7 +634,7 @@ let memoEditor (props: MemoEditorProps) : ReactElement =
                                 { Button.defaultProps with
                                     Text = "Speichern"
                                     Variant = Button.Secondary
-                                    IsLoading = props.Busy
+                                    IsBusy = props.Busy
                                     IsDisabled = props.SaveDisabled
                                     KeepsFocus = true
                                     OnClick = props.OnSave

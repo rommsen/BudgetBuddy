@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 53
+- **Doing:** 0
+- **Done:** 54
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **design-system-bh4kx** — "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled" (chore) — `doing/design-system-bh4kx-laufender-aufruf-haelt-fokus-und-tastatur.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **design-system-bh4kx** — "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled" (chore) — `done/design-system-bh4kx-laufender-aufruf-haelt-fokus-und-tastatur.md`
 - **design-system-m4e7q** — "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück" (bug) — `done/design-system-m4e7q-modal-esc-und-fokus.md`
 - **design-system-r7kfe** — Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid (bug) — `done/design-system-r7kfe-input-error-ohne-roten-rand.md`
 - **design-system-gkded** — "Rückmeldung am Handy ohne Toast (Regel R3), Teil 2: ein Meldungsplatz in der App statt Toast-Liste, Leiste unter 1024 px mit „+ Buchung“, Toast am PC höchstens einer, gleiche Wische zusammengefasst, alte Toasts übergangsweise in der Leiste, Sweep-Invariante mit Gegenbeweis" (feature) — `done/design-system-gkded-rueckmeldung-ein-platz-in-der-app.md`

@@ -41,7 +41,6 @@ let addLineLabel = "Zeile hinzufügen"
 let cashbackLabel = "Barabhebung"
 let cashbackTitle = "Zeile für einen Übertrag aufs Bar-Konto"
 let restButtonLabel = "Rest"
-let restButtonTitle = "Restbetrag einsetzen"
 let removeLineLabel = "Zeile entfernen"
 let memoPlaceholder = "Memo"
 let amountPlaceholder = "0,00"
@@ -106,7 +105,9 @@ type LineProps = {
     /// unter der Zeile, auf den das Feld per `aria-describedby` verweist. `None`: der Betrag gilt.
     AmountError: string option
     Memo: string
-    Disabled: bool
+    /// Gesperrt, solange gespeichert wird (design-system-bh4kx): Betrag und Memo sind `ReadOnly` (der Fokus bleibt,
+    /// am Handy bleibt die Tastatur offen), das Ziel-Feld und „Rest“ per `aria-disabled`, ein Tipp tut nichts.
+    Locked: bool
     CanRemove: bool
     OnPickTarget: unit -> unit
     OnAmount: string -> unit
@@ -115,18 +116,22 @@ type LineProps = {
     OnRemove: unit -> unit
 }
 
+/// Das Ziel-Feld. Gesperrt wie `Input.pickerFieldWith`: `aria-disabled`, gedämpft, ohne Hover und Zeiger, es nimmt dem
+/// Betragsfeld den Fokus nicht, ein Tipp öffnet keinen Picker.
 let private targetButton (props: LineProps) : ReactElement =
     let color = if props.TargetChosen then Colors.textPrimary else Colors.textMuted
+    let lockClass = if props.Locked then "opacity-60 cursor-default" else "hover:border-accent"
     Html.button [
         prop.type'.button
         prop.custom ("data-testid", $"split-target-{props.Index}")
-        prop.disabled props.Disabled
+        if props.Locked then
+            prop.ariaDisabled true
+            prop.onMouseDown (fun e -> e.preventDefault ())
         prop.className (
             $"flex {TouchTargets.mobileMinHeight} md:min-h-11 w-full min-w-0 items-center rounded-lg border {Borders.default'} {Backgrounds.elevated} " +
-            $"px-3 py-2 text-left {FontSizes.sm} {color} truncate transition-colors touch-manipulation " +
-            "hover:border-accent disabled:opacity-50 disabled:cursor-not-allowed"
+            $"px-3 py-2 text-left {FontSizes.sm} {color} truncate transition-colors touch-manipulation {lockClass}"
         )
-        prop.onClick (fun _ -> props.OnPickTarget ())
+        prop.onClick (fun _ -> if not props.Locked then props.OnPickTarget ())
         // Der Knopf kürzt das Ziel (`truncate`), der title trägt es ganz.
         prop.title props.TargetLabel
         prop.text props.TargetLabel
@@ -135,7 +140,8 @@ let private targetButton (props: LineProps) : ReactElement =
 /// Eine Zeile: das Ziel-Feld (Kategorie oder Konto), Betrag mit "Rest" und Entfernen,
 /// darunter das Memo. Betrag und Memo sind `Input.text` (Small: 16 px am Handy, 14 px ab md), der
 /// Betrag als Betragsfeld mit Fehlerzustand (`Input.amountFieldClass`) und der Meldung darunter
-/// (`ErrorDisplay.inline'`, wie das Betragsfeld in „Neue Buchung“).
+/// (`ErrorDisplay.inline'`, wie das Betragsfeld in „Neue Buchung“). „Rest“ ist eine Pille (`Button.pillWhen`) wie im
+/// Sheet „Minus ausgleichen“ und hält den Fokus im Betragsfeld.
 let line (props: LineProps) : ReactElement =
     let amountInvalid = props.AmountError.IsSome
     let amountErrorId = $"split-amount-error-{props.Index}"
@@ -158,7 +164,7 @@ let line (props: LineProps) : ReactElement =
                                     OnChange = props.OnAmount
                                     Placeholder = amountPlaceholder
                                     Size = Input.Small
-                                    Disabled = props.Disabled
+                                    ReadOnly = props.Locked
                                     InputMode = Some "decimal"
                                     AriaLabel = Some "Betrag"
                                     AriaInvalid = amountInvalid
@@ -167,17 +173,9 @@ let line (props: LineProps) : ReactElement =
                         ]
                     ]
                     Html.span [ prop.className $"{FontSizes.sm} {Colors.textMuted}"; prop.text "€" ]
-                    Button.view
-                        { Button.defaultProps with
-                            Text = restButtonLabel
-                            Variant = Button.Secondary
-                            Size = Button.Small
-                            IsDisabled = props.Disabled
-                            OnClick = props.OnRest
-                            Title = Some restButtonTitle
-                            ClassName = Some "shrink-0" }
+                    Button.pillWhen props.Locked $"split-rest-button-{props.Index}" restButtonLabel restButtonLabel props.OnRest
                     Button.removeIconWhen
-                        (props.Disabled || not props.CanRemove)
+                        (props.Locked || not props.CanRemove)
                         $"split-remove-{props.Index}"
                         removeLineLabel
                         props.OnRemove
@@ -200,7 +198,7 @@ let line (props: LineProps) : ReactElement =
                             OnChange = props.OnMemo
                             Placeholder = memoPlaceholder
                             Size = Input.Small
-                            Disabled = props.Disabled
+                            ReadOnly = props.Locked
                             AriaLabel = Some "Memo"
                             ClassName = Some "w-full" }
                 ]
@@ -238,10 +236,10 @@ let lineActions (addEnabled: bool) (onAdd: unit -> unit) (cashbackEnabled: bool)
         ]
     ]
 
-/// "Speichern": die einzige primäre Aktion des Editors. `saving` zeigt den Spinner, solange der Aufruf läuft, und
-/// lässt den Fokus am Knopf (`IsBusy`, ledger-gy77x); ohne speicherbaren Entwurf ist der Knopf gesperrt. `canSave`
-/// enthält deshalb `saving` nicht, sonst ergäbe `IsBusy` mit `IsDisabled` `disabled` ohne Spinner.
-/// `fullWidth` für das Handy.
+/// "Speichern": die einzige primäre Aktion des Editors. `saving` zeigt den Spinner, solange der Aufruf läuft
+/// (`IsBusy`, ledger-gy77x, geht vor der Sperre); ohne speicherbaren Entwurf ist der Knopf gesperrt. `KeepsFocus`
+/// (design-system-bh4kx): der Tipp nimmt dem Feld den Fokus nicht, am Handy bleibt die Tastatur bis zur Antwort offen,
+/// nach einer Ablehnung tippt man gleich weiter. `fullWidth` für das Handy.
 let private saveButtonWith (props: Button.ButtonProps) (canSave: bool) (saving: bool) (onSave: unit -> unit) : ReactElement =
     Button.view
         { props with
@@ -249,6 +247,7 @@ let private saveButtonWith (props: Button.ButtonProps) (canSave: bool) (saving: 
             Variant = Button.Primary
             IsBusy = saving
             IsDisabled = not canSave
+            KeepsFocus = true
             OnClick = onSave }
 
 let saveButton (fullWidth: bool) (canSave: bool) (saving: bool) (onSave: unit -> unit) : ReactElement =
@@ -264,14 +263,24 @@ let cancelButton (saving: bool) (onCancel: unit -> unit) : ReactElement =
             ClassName = Some "w-full"
             OnClick = onCancel }
 
-/// Ein abgelehntes Speichern bei offenem Editor (ledger-ng110, §7.13): `ErrorDisplay.inline'` direkt über
-/// "Speichern", im Fuß des Panels wie im Fuß des Sheets, damit es ohne Scrollen im Bild steht. Ohne Fehler nichts.
+/// Die Meldung eines abgelehnten Speicherns als Zeile über "Speichern" (§7.13 Platz 2), aufgebaut wie „Nicht
+/// geändert“ im Sheet „Betrag“: vorne, was nicht geschah („Aufteilung nicht gespeichert“), dahinter der Grund. Der
+/// Text kommt als „Was: Grund“ aus dem Kassenbuch; ohne Doppelpunkt steht er ganz vorne.
+let saveErrorMessage (text: string) : Feedback.Message =
+    match text.IndexOf ": " with
+    | i when i > 0 ->
+        { Tone = Feedback.Tone.Error; Action = text.Substring(0, i); Detail = Some (text.Substring(i + 2)); Act = None }
+    | _ -> { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None }
+
+/// Ein abgelehntes Speichern bei offenem Editor (ledger-ng110, design-system-bh4kx): `Feedback.sheetLine` mit Ton
+/// Fehler direkt über "Speichern", im Fuß des Panels wie im Fuß des Sheets, damit es ohne Scrollen im Bild steht.
+/// Ohne Fehler nichts.
 let saveError (message: string option) : ReactElement =
     match message with
     | Some text ->
         Html.div [
             prop.custom ("data-testid", "split-save-error")
-            prop.children [ ErrorDisplay.inline' text ]
+            prop.children [ Feedback.sheetLine (saveErrorMessage text) ]
         ]
     | None -> Html.none
 

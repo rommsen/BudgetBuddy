@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 00:45 -- Task verified and completed: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
+
+**Type:** Work / Task completion
+**Task:** design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
+**Summary:** A button now shows its own running call only through IsBusy (spinner, aria-busy, aria-disabled, no disabled), and IsBusy takes precedence over IsDisabled. IsLoading, the *Loading buttons and Form.LoadingCall are gone. The memo in the detail and the split rows are ReadOnly while saving. In the split editor, „Rest“ is a pill, „Speichern“ keeps the focus, and a rejected save shows as Feedback.sheetLine.
+**Duration:** 62m
+**Verification:** PASS (iteration 1)
+**Files changed:** 16
+**Tests added:** 5
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 00:40 -- Task verified and completed: budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
 
 **Type:** Work / Task completion

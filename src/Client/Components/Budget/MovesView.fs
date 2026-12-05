@@ -171,7 +171,7 @@ let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetC
                         Text = missingActionText action
                         Variant = variant
                         IsDisabled = not enabled
-                        IsLoading = (model.MoveInFlight <> NoMoveCall)
+                        IsBusy = (model.MoveInFlight <> NoMoveCall)
                         ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
                         KeepsFocus = true
                         OnClick = fun () -> dispatch CoverMissing }
@@ -332,7 +332,7 @@ let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState
                 Button.view
                     { Button.defaultProps with
                         Text = transferButtonText month tab
-                        IsLoading = (model.MoveInFlight <> NoMoveCall)
+                        IsBusy = (model.MoveInFlight <> NoMoveCall)
                         IsDisabled = not (canTransfer model month tab)
                         ClassName = Some $"w-full whitespace-normal break-words {TouchTargets.sheetMinHeight}"
                         OnClick = fun () -> dispatch ConfirmTransfer }
@@ -384,7 +384,7 @@ let moveRetries (model: Model) (retries: OpenMoveRetry list) (dispatch: Msg -> u
                                 { Button.defaultProps with
                                     Text = retryMoveLabel
                                     Variant = Button.Secondary
-                                    IsLoading = (retry.State = RetryRunning)
+                                    IsBusy = (retry.State = RetryRunning)
                                     IsDisabled = not (canStartMove model)
                                     OnClick = fun () -> dispatch (RetryMove retry.ApplicationId) }
                         ]

@@ -269,7 +269,9 @@ type AutoGrowTextareaProps = {
     OnChange: string -> unit
     Placeholder: string
     State: InputState
-    Disabled: bool
+    /// Schreibgeschützt, etwa solange gespeichert wird (design-system-bh4kx): `readOnly`, gedämpft wie `Input.text`, der
+    /// Fokus bleibt und am Handy die Tastatur offen. Ein `disabled` gibt es hier nicht, es nähme dem Feld den Fokus.
+    ReadOnly: bool
     /// Enter der Bildschirmtastatur: statt des Umbruchs. Der Aufrufer entscheidet, ob gespeichert wird.
     OnEnter: unit -> unit
     AriaLabel: string option
@@ -314,13 +316,13 @@ let AutoGrowTextarea (props: AutoGrowTextareaProps) : ReactElement =
         prop.ref fieldRef
         prop.className (
             $"{baseInputClass} block w-full text-base px-4 py-3 resize-none overflow-y-auto {autoGrowMaxHeightClass} {stateToClass props.State}"
-            + (if props.Disabled then " opacity-50 cursor-not-allowed" else "")
+            + (if props.ReadOnly then " opacity-60 cursor-default" else "")
         )
         prop.value props.Value
         prop.onChange props.OnChange
         prop.placeholder props.Placeholder
         prop.rows 1
-        prop.disabled props.Disabled
+        if props.ReadOnly then prop.readOnly true
         prop.custom ("enterKeyHint", "done")
         match props.AriaLabel with
         | Some label -> prop.ariaLabel label

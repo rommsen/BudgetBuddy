@@ -267,12 +267,13 @@ let private buttonSection =
                 ]
                 row [
                     Button.primaryWithIcon "Hinzufügen" (Icons.plus Icons.SM Icons.Primary) ignore
-                    Button.primaryLoading "Speichern…" true ignore
-                    Button.secondaryLoading "Test…" true ignore
+                    Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; IsBusy = true }
+                    Button.view { Button.defaultProps with Text = "Test"; Variant = Button.Secondary; IsBusy = true }
                 ]
-                note "IsBusy: der eigene Aufruf läuft auf einem Knopf, der den Fokus haben kann. Spinner, aria-disabled und aria-busy, aber kein disabled, der Fokus bleibt. Beispiel: Target pausieren."
+                note "IsBusy: der eigene Aufruf läuft. Spinner, aria-disabled und aria-busy, aber kein disabled, der Fokus bleibt. IsBusy geht vor IsDisabled: auch wenn der Aufrufer den eigenen Lauf in seine Sperre einrechnet, dreht der Spinner. Einen Ladezustand mit disabled gibt es nicht mehr. Beispiel: Target pausieren, gesperrt und beschäftigt."
                 row [
                     Button.view { Button.defaultProps with Text = "Target pausieren"; Variant = Button.Secondary; IsBusy = true }
+                    Button.view { Button.defaultProps with Text = "Fehlbetrag zuweisen"; Variant = Button.Primary; IsBusy = true; IsDisabled = true }
                 ]
                 note "KeepsFocus: der Knopf nimmt dem Feld daneben den Fokus nicht (preventDefault auf mousedown), am Handy bleibt die Tastatur offen. Beispiel: Speichern im Sheet Betrag, Fehlbetrag und Pause im Tab Geld."
                 row [
@@ -2351,7 +2352,7 @@ let private SplitEditorDemo () =
           AmountError =
             if Components.Ledger.SplitEditor.lineAmountInvalid amount then Some Components.Ledger.Capture.amountInvalidText else None
           Memo = ""
-          Disabled = false
+          Locked = false
           CanRemove = true
           OnPickTarget = fun () -> setTargetPopoverOpen (not targetPopoverOpen)
           OnAmount = setAmount
@@ -2361,11 +2362,11 @@ let private SplitEditorDemo () =
 
     section "27. Split-Editor (Buchung aufteilen)" [
         note "Der Editor im Buchungs-Detail (Ablauf 4): Gesamtbetrag und Rest über den Zeilen, je Zeile \
-              Kategorie oder Übertrag-Ziel, Betrag mit Rest-Knopf und Memo. Der Rest ist neutral bei \
+              Kategorie oder Übertrag-Ziel, Betrag mit Rest als Pille (pillWhen, hält den Fokus im Betragsfeld) und Memo. Der Rest ist neutral bei \
               0,00 €, gelb, solange noch etwas offen ist, und rot, wenn zu viel verteilt ist. Ein unlesbarer \
               Betrag zeigt rote Ziffern und aria-invalid. Zeile entfernen ist ein removeIcon, bei einer \
               einzigen Zeile gesperrt. Speichern ist erst bei Rest 0,00 € aktiv, Zeile hinzufügen \
-              dann ausgegraut. Ein abgelehntes Speichern steht über Speichern im Fuß, kein Toast. Genau eine primäre Aktion (Speichern). Das Ziel einer Zeile wählt ein \
+              dann ausgegraut. Ein abgelehntes Speichern steht als Feedback.sheetLine über Speichern im Fuß, kein Toast. Beim Speichern sind Betrag und Memo ReadOnly, das Ziel per aria-disabled gesperrt, Speichern dreht (IsBusy) und hält den Fokus (KeepsFocus). Genau eine primäre Aktion (Speichern). Das Ziel einer Zeile wählt ein \
               einziger Picker: Kategorien und darunter der Abschnitt Übertrag auf Konto, die Suche läuft \
               über beides, das Präfix Konto: zeigt nur Konten. Am PC als Popover, am Handy ersetzt er den \
               Inhalt des Sheets (sheetContent, §7.15). ADR 0005, ADR 0006, ADR 0049."

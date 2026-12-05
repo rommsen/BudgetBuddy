@@ -175,7 +175,7 @@ let private reviewedButton
             Size = size
             OnClick = onClick
             Variant = Button.Primary
-            IsLoading = busy
+            IsBusy = busy
             IsDisabled = locked
             ClassName = Some className
     }
@@ -188,7 +188,7 @@ let private categoryButton (action: CategoryAction) (size: Button.ButtonSize) (c
             Size = size
             OnClick = action.OnClick
             Variant = Button.Secondary
-            IsLoading = action.IsBusy
+            IsBusy = action.IsBusy
             IsDisabled = action.IsLocked
             ClassName = Some className
     }
@@ -204,7 +204,7 @@ let private lenaButtonWith (withFlag: bool) (action: LenaAction) (size: Button.B
             Size = size
             OnClick = action.OnClick
             Variant = Button.Secondary
-            IsLoading = action.IsBusy
+            IsBusy = action.IsBusy
             IsDisabled = action.IsLocked || action.Reason.IsSome
             Title = action.Reason
             ClassName = Some className
