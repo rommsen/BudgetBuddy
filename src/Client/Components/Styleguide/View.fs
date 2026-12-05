@@ -3131,6 +3131,36 @@ let private multiSelectSection =
             prop.children children
         ]
 
+    // Die Zusammenfassung im Panel mit Beispielzahlen, `note` als Satz unter „Nach Kategorie“.
+    let summaryPanelDemo (note: string option) =
+        Html.div [
+            prop.className $"flex h-[620px] {Tokens.PanelWidths.panel} max-w-full flex-col border-l border-border-default bg-surface-card"
+            prop.children (
+                MultiSelect.summaryPanel {
+                    Title = "3 Buchungen ausgewählt"
+                    Hint = "Umschalt-Klick wählt einen Bereich, Strg- oder Cmd-Klick einzelne"
+                    SumLabel = "Summe"
+                    Sum = { Amount = -96.19m; Currency = "EUR" }
+                    Figures = [ "Ausgaben", "-96,19 €"; "Einnahmen", "0,00 €"; "Davon zu prüfen", "3" ]
+                    CategoryHeading = "Nach Kategorie"
+                    Categories =
+                        [ { Label = "Lebensmittel"; Amount = { Amount = -42.80m; Currency = "EUR" }; Missing = false }
+                          { Label = "Geschenke"; Amount = { Amount = -34.99m; Currency = "EUR" }; Missing = false }
+                          { Label = "ohne Kategorie"; Amount = { Amount = -18.40m; Currency = "EUR" }; Missing = true } ]
+                    Note = note
+                    ReviewedLabel = "Alle geprüft"
+                    ReviewedBusy = false
+                    Locked = false
+                    OnReviewed = ignore
+                    Category = category
+                    Lena = demoLena
+                    Withdraw = Some demoWithdraw
+                    ClearLabel = "Auswahl aufheben"
+                    OnClear = ignore
+                }
+            )
+        ]
+
     section "28. Mehrfachauswahl in Listen" [
         note "Die Bausteine der Auswahl im Kassenbuch (`DesignSystem/MultiSelect.fs`): das Kästchen \
               mit drei Zuständen, die Summenzeile im Auswahl-Zustand und die Auswahl-Leiste am \
@@ -3183,33 +3213,13 @@ let private multiSelectSection =
         ]
 
         card "components-multiselect-summary-panel" "Mehrfachauswahl: Zusammenfassung im Panel" "Ab zwei gewählten Buchungen: Summe, Ausgaben, Einnahmen, Davon zu prüfen, nach Kategorie, Alle geprüft (§7.7, Prototyp selSummary)" [
-            Html.div [
-                prop.className $"flex h-[620px] {Tokens.PanelWidths.panel} max-w-full flex-col border-l border-border-default bg-surface-card"
-                prop.children (
-                    MultiSelect.summaryPanel {
-                        Title = "3 Buchungen ausgewählt"
-                        Hint = "Umschalt-Klick wählt einen Bereich, Strg- oder Cmd-Klick einzelne"
-                        SumLabel = "Summe"
-                        Sum = { Amount = -96.19m; Currency = "EUR" }
-                        Figures = [ "Ausgaben", "-96,19 €"; "Einnahmen", "0,00 €"; "Davon zu prüfen", "3" ]
-                        CategoryHeading = "Nach Kategorie"
-                        Categories =
-                            [ { Label = "Lebensmittel"; Amount = { Amount = -42.80m; Currency = "EUR" }; Missing = false }
-                              { Label = "Geschenke"; Amount = { Amount = -34.99m; Currency = "EUR" }; Missing = false }
-                              { Label = "ohne Kategorie"; Amount = { Amount = -18.40m; Currency = "EUR" }; Missing = true } ]
-                        Note = None
-                        ReviewedLabel = "Alle geprüft"
-                        ReviewedBusy = false
-                        Locked = false
-                        OnReviewed = ignore
-                        Category = category
-                        Lena = demoLena
-                        Withdraw = Some demoWithdraw
-                        ClearLabel = "Auswahl aufheben"
-                        OnClear = ignore
-                    }
-                )
-            ]
+            summaryPanelDemo None
+        ]
+
+        // ledger-fp4wn: unter `Picked` steht unter „Nach Kategorie“ der Hinweis auf gewählte Buchungen, die das Nachladen
+        // aus dem geladenen Fenster geschoben hat; die Zahlen der Karte rechnen sie mit.
+        card "components-multiselect-summary-panel-note" "Mehrfachauswahl: Zusammenfassung mit nicht geladenen" "Eine gewählte Buchung ist gerade nicht in der Liste: der Satz unter „Nach Kategorie“ nennt sie, Summe, Ausgaben, Einnahmen und Kategorien rechnen sie mit (ledger-fp4wn)" [
+            summaryPanelDemo (Some "und 1 weitere, gerade nicht in der Liste")
         ]
 
         card "components-detail-empty-panel" "Panel ohne gewählte Buchung" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12)" [
