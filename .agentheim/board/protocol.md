@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:53 -- Modeling / Captured: ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Abgespalten aus budgeting-wyhhr: Bob sieht und bucht keine in BB deaktivierten Kategorien, Commit prüft neu, fail-closed bei unlesbarem Layout.
+
+---
+
 ## 2026-12-05 23:52 -- Modeling / Promoted: budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
 
 **Type:** Modeling / Promote
