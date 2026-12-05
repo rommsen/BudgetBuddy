@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 16:30, nach dem Work-Lauf zu budgeting-f9m2x; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; `todo/` ist leer.
 
 - **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
   53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
@@ -20,9 +20,12 @@ Zuletzt aktualisiert: 2026-12-05 16:30, nach dem Work-Lauf zu budgeting-f9m2x; `
   Aufrufer, sechs Zeilen in der Kann-Sammlung budgeting. **Nicht deployt, nicht gepusht.** Nach dem Deploy liest der
   Dienst sofort neu (eine Referenz ohne Kettenende gilt als veraltet); dann offen aus der Task [human-eye]: Im ersten
   Referenzlauf darf keine Zeile `to-be-budgeted` des Ein-Schritt-Rücktests abweichen, danach Ketten-Liste und
-  Kontrollsumme mit Roman durchgehen und jede Datenlücke benennen. **Nächster Schritt:** `/review-agents` über
-  53d3800d (review-backend, review-tests), dann budgeting-j5v7a (Anker) promoten (`/agentheim:modeling`) und bauen,
-  danach budgeting-q2h9k. Deploy-Ziel 22.12.2026.
+  Kontrollsumme mit Roman durchgehen und jede Datenlücke benennen. `/review-agents` über 53d3800d (review-backend,
+  review-tests) ist gelaufen: Fehlte die Übernahme für das Kettenende L, schrieb der Ketten-Rücktest keine Zeile;
+  L rechnet jetzt mit leerem Soll (Regressionstest), dazu vier fehlende Tests und zwei Testnamen. Gate danach
+  `VERIFY: PASS` (dotnet 6177, node 458) auf `main`. Fünf weitere Zeilen in der Kann-Sammlung budgeting.
+  **Nächster Schritt:** budgeting-j5v7a (Anker) promoten (`/agentheim:modeling`) und bauen, danach budgeting-q2h9k.
+  Vorgeschlagen: `/architecture-review budgeting` (letzter Bestandsreview 07.11.). Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Verfeinerung nach der Probe):** budgeting-f9m2x (Ketten-Rücktest mit Kontrollsumme, dazu der Fix am
   Ein-Schritt-Rücktest), budgeting-j5v7a (Anker) und budgeting-q2h9k (laufender Vergleich) sind nach dem Bericht
