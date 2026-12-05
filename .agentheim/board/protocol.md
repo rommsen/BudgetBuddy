@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:29 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 47m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-f9m2x: 1
+**Commits:** 3
+**Result source:** budgeting-f9m2x: sidecar · layout both+sentinel · sidecar present
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**Carry-over:** none — working tree clean
+**Review vor der Welle:** entfallen, seit dem Review-Lauf von 12:50 nur budgeting-t6w3b ohne Codeänderung
+**Vorschlag:** /review-agents über 53d3800d mit review-backend und review-tests; Fahrplan-Stand neu geschrieben, ein Punkt in der Prüfliste (e05-kette-verfuegbar)
+
+---
+
 ## 2026-12-05 16:28 -- Task verified and completed: budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
 
 **Type:** Work / Task completion

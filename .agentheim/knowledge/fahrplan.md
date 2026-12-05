@@ -4,16 +4,33 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 nachmittags, nach der Verfeinerung der drei Tasks zu Zu verteilen; budgeting-f9m2x liegt in todo.
+Zuletzt aktualisiert: 2026-12-05 16:30, nach dem Work-Lauf zu budgeting-f9m2x; `todo/` ist leer.
+
+- **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
+  53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
+  Zahlen ab dem Kettenende L zurückgerechnet (`endOfMonthToBeBudgeted`). Der Ein-Schritt-Rücktest nimmt diesen Stand
+  als Startwert und vergleicht in YNABs Lesart (Bugfix zur Zeile `to-be-budgeted`, Regressionstest). Der Dienst
+  „YNAB-Referenz“ liest zuerst `GET /months` und dann bis L (im Normalfall 28 Aufrufe je Lauf, höchstens 39), das
+  Kettenende steht in der neuen Tabelle `ynab_reference_chain_end`. Neu ist der Ketten-Rücktest mit BBs Soll und
+  Kassenbuch und der Zeile `control-sum` je Monat. Gate im Worktree und beim Verifier `VERIFY: PASS` (dotnet 6172,
+  node 458); beim Worker fiel im ersten Lauf einmal `[fokus] Beim Fokus ist der Inhalt des Felds markiert`
+  (`scripts/budget-money-tab.test.mjs`), allein und im zweiten vollen Lauf grün, beim Verifier nicht aufgetreten.
+  Vom Worker entschieden (Nachtrag „Bau budgeting-f9m2x“ in ADR 0107, Prüfliste): Die Kategorie-Zeilen des
+  Ketten-Rücktests vergleichen Verfügbar statt Vortrag, der Startmonat wird nicht verglichen. Ledger-README nennt den
+  Aufrufer, sechs Zeilen in der Kann-Sammlung budgeting. **Nicht deployt, nicht gepusht.** Nach dem Deploy liest der
+  Dienst sofort neu (eine Referenz ohne Kettenende gilt als veraltet); dann offen aus der Task [human-eye]: Im ersten
+  Referenzlauf darf keine Zeile `to-be-budgeted` des Ein-Schritt-Rücktests abweichen, danach Ketten-Liste und
+  Kontrollsumme mit Roman durchgehen und jede Datenlücke benennen. **Nächster Schritt:** `/review-agents` über
+  53d3800d (review-backend, review-tests), dann budgeting-j5v7a (Anker) promoten (`/agentheim:modeling`) und bauen,
+  danach budgeting-q2h9k. Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Verfeinerung nach der Probe):** budgeting-f9m2x (Ketten-Rücktest mit Kontrollsumme, dazu der Fix am
   Ein-Schritt-Rücktest), budgeting-j5v7a (Anker) und budgeting-q2h9k (laufender Vergleich) sind nach dem Bericht
   nachgezogen (Orchestrator mit tactical-modeler), dritter Nachtrag vom 05.12. in ADR 0107. Entschieden (Roman):
   f9m2x wird nicht geteilt; der Anker trägt den Stand am Monatsende aus der Rückrechnung ab YNABs letztem Monat und
   wird auch bei abweichender Kontrollsumme geschrieben; ein Budget-Befehl markiert die YNAB-Stände aller anderen
-  Monate als veraltet; Buchungen in der Zukunft kommen nicht vor. In `todo/`: budgeting-f9m2x. Im Backlog, fertig
-  verfeinert: budgeting-j5v7a (wartet auf f9m2x), budgeting-q2h9k (wartet auf beide). **Nächster Schritt:**
-  `/agentheim:work budgeting-f9m2x`, danach j5v7a promoten und bauen, dann q2h9k. Deploy-Ziel 22.12.2026.
+  Monate als veraltet; Buchungen in der Zukunft kommen nicht vor. budgeting-f9m2x ist inzwischen gebaut (Eintrag
+  darüber). Im Backlog, fertig verfeinert: budgeting-j5v7a, budgeting-q2h9k (wartet auf j5v7a).
 
 - **2026-12-05 (Probe):** budgeting-t6w3b erledigt, Verifier PASS in Iteration 1 (Formel, Kontrollsumme und Rückbau
   aus den Rohdaten nachgerechnet). Ergebnis: Die Kette aus ADR 0107 Punkt 1 ist der Stand am Monatsende, die
