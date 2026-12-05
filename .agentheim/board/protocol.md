@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:54 -- Modeling / Captured: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Aus ledger-rjzht und budgeting-kyxjj: IsLoading verschwindet aus den Knopf-Props, IsBusy geht vor IsDisabled, Split-Editor und Memo halten Fokus und Tastatur beim Speichern.
+
+---
+
 ## 2026-12-05 23:53 -- Modeling / Promoted: ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
 
 **Type:** Modeling / Promote
