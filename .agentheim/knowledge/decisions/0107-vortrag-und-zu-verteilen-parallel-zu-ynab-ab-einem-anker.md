@@ -4,7 +4,7 @@ title: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus 
 scope: budgeting
 status: accepted
 date: 2026-12-04
-related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s]
+related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s, budgeting-t6w3b]
 related_adrs: [0016, 0083, 0084, 0101, 0106]
 ---
 
@@ -129,3 +129,27 @@ Unkategorisiertes. Ergebnis:
 Damit gilt die Regel für Unkategorisiertes aus Punkt 1 als belegt, mit der Korrektur aus 3. Folgen für
 budgeting-r6c4t, budgeting-j5v7a, budgeting-q2h9k und budgeting-f9m2x nennt der Bericht im Abschnitt „Was sich in den
 Tasks ändert“.
+
+## Nachtrag 2026-12-05, erster Lauf des Ein-Schritt-Rücktests in der Produktion (budgeting-r6c4t)
+Der Dienst „YNAB-Referenz“ hat 25 Monate gelesen und den Ein-Schritt-Rücktest gerechnet. Ergebnis:
+
+1. **Bestätigt:** Alle Kategorie-Zeilen aller 25 Monate sind gleich. Verfügbar, Vortrag, die Überziehungsregel, die
+   Rundung und die Behandlung ausgeblendeter und gelöschter Kategorien aus Punkt 1 gelten damit als belegt.
+2. **Widerlegt für den API-Wert:** Die Zeile zu Zu verteilen aus Punkt 1 trifft YNABs `to_be_budgeted` nicht. YNAB
+   meldet für jeden abgeschlossenen Monat 0, nur der laufende Monat trägt einen Wert. Die Zeile „Eine Zuweisung in
+   einem künftigen Monat ändert nur dessen Zu verteilen“ gilt deshalb nicht allgemein; der Beleg im Bericht vom
+   2026-10-25 war ein Einzelfall.
+3. **Angenommen, noch nicht belegt:** YNAB meldet je Monat nur, was auch kein späterer Monat verbraucht. Die
+   fortlaufende Kette nach der Formel aus Punkt 1 beschreibt den Stand am Monatsende; sie bleibt in den Daten in
+   jedem abgeschlossenen Monat bei 0 oder darüber und ergibt für den laufenden Monat YNABs Wert. Die genaue Regel
+   klärt die Probe budgeting-t6w3b im Test-Budget.
+4. **Entschieden (Roman, 2026-12-05):** BB zeigt als Zu verteilen eines vergangenen Monats dasselbe wie YNAB. BB
+   führt damit zwei Werte: den Stand am Monatsende für Kette, Anker und Kontrollsumme, und YNABs Lesart für Anzeige
+   und Vergleich.
+5. **Folge für Punkt 4 (Anker):** YNABs gemeldetes Zu verteilen des Vormonats taugt nicht als Startwert. Der Anker
+   trägt den Stand am Monatsende; den Weg dorthin (aus dem laufenden Monat zurückgerechnet oder über die
+   Kontrollsumme aus Punkt 2) legt der Nachtrag nach der Probe fest.
+6. **Folge für Punkt 5 und das Maß für das Umschalten:** Die Abweichung der Zeile `to-be-budgeted` im
+   Ein-Schritt-Rücktest hat einen benannten Grund, ist aber erst nach der Probe als erklärt zu werten.
+
+budgeting-f9m2x, budgeting-j5v7a und budgeting-q2h9k warten auf den Bericht der Probe.

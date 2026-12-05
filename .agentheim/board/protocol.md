@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:13 -- Modeling / Refined: budgeting-f9m2x, budgeting-j5v7a - Befund des Ein-Schritt-Rücktests zu Zu verteilen
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Erster Lauf des Ein-Schritt-Rücktests in der Produktion: alle Kategorie-Zeilen gleich, die Zeile to-be-budgeted weicht in jedem Monat ab, weil YNAB abgeschlossene Monate als 0 meldet. Befund und Folgen in budgeting-f9m2x, budgeting-j5v7a und budgeting-q2h9k festgehalten, Nachtrag in ADR 0107. Entschieden (Roman): Probe im Test-Budget zuerst, BB zeigt vergangene Monate wie YNAB. Beide Tasks hängen jetzt an der Probe und bleiben im Backlog.
+**Split into:** budgeting-t6w3b (Spike, todo)
+**ADRs written:** Nachtrag zu 0107
+
+---
+
+## 2026-12-05 14:13 -- Modeling / Captured: budgeting-t6w3b - "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Probe im Test-Budget zur Regel für Zu verteilen über Monatsgrenzen, Anlass ist der erste Lauf des Ein-Schritt-Rücktests in der Produktion. Von Roman freigegeben, direkt in todo.
+
+---
+
 ## 2026-12-05 12:50 -- Review-Lauf: 183ba4a9..620e6631
 
 **Type:** Review / Review-Lauf

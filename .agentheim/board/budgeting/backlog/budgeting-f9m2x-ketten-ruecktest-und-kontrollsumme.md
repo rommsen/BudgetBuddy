@@ -6,7 +6,7 @@ type: feature
 context: budgeting
 created: 2026-12-04
 completed:
-depends_on: [ledger-w3n8d, budgeting-r6c4t]
+depends_on: [ledger-w3n8d, budgeting-r6c4t, budgeting-t6w3b]
 blocks: [budgeting-q2h9k]
 tags: [etappe-4, ohne-ynab, vortrag, zu-verteilen, parallelrechnung, ruecktest, kontrollsumme]
 related_adrs: [0084, 0101, 0106, 0107]
@@ -63,3 +63,18 @@ Kontrollsumme (ADR 0107 Punkt 2) ist die Prüfung, die auch ohne YNAB bleibt.
 - Eine Lücke in der Kontrollsumme, die sich nicht aus Vortrag und Zu verteilen erklärt, wäre ein Hinweis auf ein
   Konto außerhalb des Budgets. Dann greift der Nachtrag in ADR 0107.
 - Roman hat den Schnitt am 2026-12-04 bestätigt.
+- **Befund aus dem ersten Lauf des Ein-Schritt-Rücktests in der Produktion (2026-12-05, budgeting-r6c4t):** 25 Monate
+  gelesen, alle Kategorie-Zeilen gleich (Vortrag, Überziehungsregel und Rundung sind damit bestätigt). In jedem Monat
+  weicht genau eine Zeile ab, immer `to-be-budgeted`: YNAB meldet `to_be_budgeted` für jeden abgeschlossenen Monat als
+  0, nur der laufende Monat trägt einen Wert. Deutung des Conductors, nicht belegt: YNAB meldet je Monat nur, was
+  auch kein späterer Monat verbraucht. Die fortlaufende Kette aus BBs Monatswerten bleibt in jedem abgeschlossenen
+  Monat bei 0 oder darüber, trifft einmal genau 0 und ergibt für den laufenden Monat genau YNABs Wert.
+- **Folge für diese Task, nach der Probe budgeting-t6w3b nachzuziehen:** Für Zu verteilen taugt der Vergleich Monat
+  gegen YNABs Monatswert nicht. Die Kette führt den Stand am Monatsende fortlaufend und vergleicht gegen YNABs
+  Monatswert erst nach der Umrechnung in YNABs Lesart (Formel aus dem Bericht der Probe). Der Startwert der Kette für
+  Zu verteilen ist nicht `to_be_budgeted` des ältesten Referenzmonats (das ist 0), der Weg dorthin kommt aus der
+  Probe. Die Kontrollsumme (`controlSumGap`) rechnet mit dem Stand am Monatsende, nicht mit YNABs Monatswert. Dazu
+  ein Kriterium: Der Ein-Schritt-Rücktest aus budgeting-r6c4t meldet `to-be-budgeted` nicht mehr jeden Monat als
+  abweichend.
+- Entschieden (Roman, 2026-12-05): Probe zuerst. BB zeigt als Zu verteilen eines vergangenen Monats dasselbe wie
+  YNAB. Diese Task bleibt im Backlog, bis der Bericht der Probe da ist; dann werden What und Kriterien nachgezogen.

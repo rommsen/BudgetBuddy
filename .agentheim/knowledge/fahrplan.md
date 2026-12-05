@@ -4,7 +4,17 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 mittags, nach dem Work-Lauf über vier Tasks aus der Prüfliste und der Remoting-Rundreise und dem Review über beide Wellen.
+Zuletzt aktualisiert: 2026-12-05 nachmittags, nach dem Deploy und dem Befund des Ein-Schritt-Rücktests zu Zu verteilen.
+
+- **2026-12-05 (nach dem Deploy):** Der Dienst „YNAB-Referenz“ (budgeting-r6c4t) lief in der Produktion zum ersten
+  Mal: 25 Monate gelesen, Ein-Schritt-Rücktest gerechnet. Alle Kategorie-Zeilen sind gleich. In jedem Monat weicht
+  genau eine Zeile ab, immer Zu verteilen: YNAB meldet abgeschlossene Monate als 0, nur der laufende trägt einen
+  Wert. Deutung (nicht belegt): YNAB zeigt je Monat nur, was auch kein späterer Monat verbraucht. Folge: YNABs
+  Monatswert taugt weder für den Ein-Schritt-Vergleich noch als Startwert des Ankers. Entschieden (Roman): eine Probe
+  im Test-Budget zuerst (budgeting-t6w3b, in `todo/`), BB zeigt vergangene Monate wie YNAB. Nachtrag in ADR 0107.
+  budgeting-f9m2x (Ketten-Rücktest), budgeting-j5v7a (Anker) und budgeting-q2h9k (laufender Vergleich) tragen den
+  Befund und warten im Backlog auf den Bericht der Probe. **Nächster Schritt:** `/agentheim:work budgeting-t6w3b`,
+  danach die drei Tasks nachziehen und promoten. Termin unverändert: Punkt 1 der Etappe 4 vor dem 31.12.2026.
 
 - **2026-12-05 (mittags):** Work-Lauf, zwei Wellen, dazwischen `/review-agents` (review-frontend, review-design,
   review-tests) mit Fixes auf `main` (Override C). Erledigt: budgeting-baw01 (Leiste Monatserster: Feld „verteilen“
