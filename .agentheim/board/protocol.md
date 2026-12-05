@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:31 -- Spike closed: infrastructure-g4wy8 - "Spike: Warum brechen Anfragen zwischen Browser und Tailscale-Proxy mit Http error (0) ab?"
+
+**Type:** Spike / Closed by conductor
+**BC:** infrastructure
+**From → To:** backlog → done
+**Summary:** Auslöser ist der Neustart des Tailscale-Proxys bei jedem Deploy zusammen mit einem alten Service Worker in Firefox. Gegenproben mit Roman am 2026-12-04 (privates Fenster, Chrome, abgemeldeter und frischer Worker fehlerfrei). Hypothese Worker-Update verworfen, Retry bleibt, kein Folge-Task.
+
+---
+
 ## 2026-12-04 22:16 -- Work session ended
 
 **Type:** Work / Session end

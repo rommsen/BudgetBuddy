@@ -1,11 +1,11 @@
 ---
 id: infrastructure-g4wy8
 title: "Spike: Warum brechen Anfragen zwischen Browser und Tailscale-Proxy mit Http error (0) ab?"
-status: backlog
+status: done
 type: spike
 context: infrastructure
 created: 2026-10-31
-completed:
+completed: 2026-12-05
 depends_on: []
 blocks: []
 tags: [laufend, netzwerk, firefox, tailscale, service-worker, pwa]
@@ -44,9 +44,9 @@ Befunde bisher:
 
 ## Acceptance criteria
 
-- [ ] Gegenproben sind im Outcome festgehalten: Firefox normal, Firefox mit Cmd+Shift+R, Firefox mit deregistriertem Service Worker, ein zweiter Browser.
-- [ ] Das Outcome nennt die Ursache mit Beleg oder die verworfenen Kandidaten samt Beleg.
-- [ ] Bei gefundener Ursache liegt ein Task mit der Abhilfe vor, oder das Outcome begründet, warum das Retry reicht.
+- [x] Gegenproben sind im Outcome festgehalten: Firefox normal, Firefox mit Cmd+Shift+R, Firefox mit deregistriertem Service Worker, ein zweiter Browser. (Statt Cmd+Shift+R das private Fenster, das ebenfalls am Service Worker vorbeigeht.)
+- [x] Das Outcome nennt die Ursache mit Beleg oder die verworfenen Kandidaten samt Beleg.
+- [x] Bei gefundener Ursache liegt ein Task mit der Abhilfe vor, oder das Outcome begründet, warum das Retry reicht.
 
 ## Notes
 
@@ -69,3 +69,17 @@ Schluss daraus: Auslöser ist der Neustart des Tailscale-Proxys, nicht das neue 
 Das Zeitfenster ist kurz (2026-12-04: rund 20 Minuten ab Deploy). Die Gegenproben deshalb direkt nach dem nächsten Deploy machen, in dieser Reihenfolge: Firefox normal, Firefox privat, Firefox mit abgemeldetem Service Worker (`about:serviceworkers`), Chrome. Parallel `docker logs -f tailscale_budgetbuddy` auf docker-host mitlesen. Billiger Kandidat vorab: `tailscale_budgetbuddy` auf `tailscale/tailscale:v1.104.1` festlegen wie die anderen Container; tritt es danach nicht mehr auf, ist das der Beleg.
 
 Offen für diese Gegenprobe: `checkForUpdate` läuft nicht nur beim Laden, sondern höchstens alle fünf Minuten beim Wechsel in den Vordergrund. Ein Neuladen kann also auch mitten in der Nutzung kommen. Es erklärt außerdem nur einen kurzen Abbruch, denn die abgebrochene Seite ist danach weg. Dass Konten und Kategorien dauerhaft leer blieben, bis Roman hart neu lud, braucht eine zweite Erklärung, etwa das alte Bundle aus dem Precache.
+
+## Outcome
+
+**Ursache (belegt durch die Gegenproben vom 2026-12-04, Tabelle unter „Befunde bisher“):** Ein Neustart des Tailscale-Proxys (bei jedem Deploy, weil `compose up -d` `tailscale_budgetbuddy` neu erstellt) lässt einen alten, lang laufenden Service Worker in Firefox die HTTP/2-Verbindungen mit Fehlercode kündigen. Der Proxy meldet dann `received GOAWAY` und `context canceled`, die App bei POST `Unexpected end of request content`, der Browser Status 0. Privates Fenster, Chrome und ein frisch registrierter Worker liefen beim selben Neustart fehlerfrei. Warum der alte Worker in diesen Zustand kam, ist nicht geklärt.
+
+**Verworfen:**
+- Neuladen durch das Worker-Update (`updateSW`): Ein Proxy-Neustart ohne Deploy und ohne neuen Worker löste die Abbrüche aus.
+- Altes Bundle aus dem Precache: Das neue Bundle war um 16:57 geladen, die Abbrüche liefen bis 17:16 weiter.
+- Server: alle GET-Anfragen 200, kein fachlicher Fehler, nur abgebrochene Rümpfe.
+- Tailscale 1.102.3 gegenüber 1.104.1: für die Erklärung nicht nötig, nicht getestet, `compose.yaml` bleibt unverändert.
+
+**Warum das Retry reicht:** Nach dem Abmelden des alten Workers gab es beim Proxy-Neustart um 18:05 und nach dem Deploy vom 2026-12-05 03:16 keinen GOAWAY und keine abgebrochene Anfrage (126 API-Anfragen). Das Retry aus infrastructure-y6atr bleibt für einzelne Abbrüche. Hilfe im Einzelfall: `about:serviceworkers`, BudgetBuddy „Abmelden“, neu laden.
+
+**Offen:** Ob jeder Worker nach Wochen in diesen Zustand altert, zeigt erst die Zeit. Kommen die Abbrüche nach einem Deploy zurück, wird ein neuer Bug mit Verweis auf diesen Spike angelegt, Abhilfe dann in der Worker-Konfiguration (`vite.config.js`) oder in `src/Client/Pwa.fs`.
