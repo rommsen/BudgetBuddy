@@ -1,7 +1,7 @@
 ---
 id: ledger-zqst5
 title: "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-11-15
