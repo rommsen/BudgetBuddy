@@ -26,7 +26,7 @@ und `IsBusy`. Am Handy schließt die Tastatur. Dasselbe Muster steht im Bericht 
 
 - src/Client/Components/Ledger/View.fs:5596 | standards/frontend/styleguide.md §5 Button (`IsBusy` am Knopf des eigenen Aufrufs) und §7.13 | hoch | `review.Deciding` wird von „Ist neu“ und von „Ist doppelt, verwerfen“ gesetzt (State.fs:5302 und :5355). Nach einem Tipp auf „Ist neu“ wird dieser Knopf `disabled`, den Spinner zeigt „Ist doppelt, verwerfen“ (Zeile 5606, `IsBusy = deciding`). Im Zustand festhalten, welche Entscheidung läuft, nur deren Knopf `IsBusy` geben, den anderen über `aria-disabled` sperren.
 
-Die übrigen sechs Befunde der Gruppe (`SplitEditor.fs:161`, `:170`, `:274`, `Detail.fs:297`, `:608`, `Ledger/View.fs:524`) stehen seit dem Refinement in der DS-Task „Laufender Aufruf hält Fokus und Tastatur“.
+Die übrigen sechs Befunde der Gruppe (`SplitEditor.fs:161`, `:170`, `:274`, `Detail.fs:297`, `:608`, `Ledger/View.fs:524`) stehen seit dem Refinement in design-system-bh4kx (Laufender Aufruf hält Fokus und Tastatur).
 
 ## Acceptance criteria
 
@@ -42,7 +42,7 @@ Die übrigen sechs Befunde der Gruppe (`SplitEditor.fs:161`, `:170`, `:274`, `De
 
 Refinement 2026-12-05: Der Befund am Code auf `main` nachgelesen, er gilt (`View.fs:5575` `deciding = review.Deciding = Some entry.Id`, „Ist neu“ `IsDisabled`, „Ist doppelt, verwerfen“ `IsBusy`; beide Nachrichten setzen dasselbe `Deciding`, `State.fs:5302` und `:5355`; „Erneut“ in der Fußzeile läuft über beide Wege, `State.fs:5559-5560`). Keine Frage an Roman offen.
 
-Die übrigen sechs Befunde der Gruppe (Split-Editor, Memo-Editor, Hinweisleiste, „Erneut senden“ an der Zeile) sind in die DS-Task „Laufender Aufruf hält Fokus und Tastatur“ gewandert, weil sie DS-Dateien und die Knopf-Semantik ändern. Diese Task wartet nicht auf sie.
+Die übrigen sechs Befunde der Gruppe (Split-Editor, Memo-Editor, Hinweisleiste, „Erneut senden“ an der Zeile) sind nach design-system-bh4kx (Laufender Aufruf hält Fokus und Tastatur) gewandert, weil sie DS-Dateien und die Knopf-Semantik ändern. Diese Task wartet nicht auf sie.
 
 Für den Worker:
 
