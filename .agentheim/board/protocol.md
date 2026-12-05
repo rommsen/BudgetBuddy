@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:53 -- Modeling / Promoted: budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 16:53 -- Modeling / Refined: budgeting-vksa6 - Budget-Seite hält den Monat beim Ortswechsel
 
 **Type:** Modeling / Refine
