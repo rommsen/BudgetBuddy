@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 21:30 -- Modeling / Promoted: budgeting-q2h9k - "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 21:15 -- Review-Lauf: 093edbc0..0b6267fe
 
 **Type:** Review / Review-Lauf

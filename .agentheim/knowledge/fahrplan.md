@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 21:16, nach Work-Lauf über sechs Tasks in zwei Wellen und Review-Lauf über beide Wellen; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-05, nach Work-Lauf über sechs Tasks in zwei Wellen, Review-Lauf über beide Wellen und dem Promoten von budgeting-q2h9k (laufender Vergleich); in `todo/` liegt diese eine Task.
 
 - **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert und reviewt, Gate auf
   `main` nach dem zweiten Review-Lauf `VERIFY: PASS` (dotnet 6258, node 462). **Nicht deployt, nicht gepusht.**
@@ -32,7 +32,8 @@ Zuletzt aktualisiert: 2026-12-05 21:16, nach Work-Lauf über sechs Tasks in zwei
   Offen aus den Tasks [human-eye]: nach dem Deploy den Anker für November im Log suchen und mit der Zeile
   `control-sum` vergleichen; die Tabelle der Schattenprüfung nach etwa drei Wochen mit Roman durchgehen (danach
   banking-import-rw1j5); Seitenwechsel Kassenbuch zu Budget am Handy ansehen.
-  **Nächster Schritt:** budgeting-q2h9k (laufender Vergleich) promoten und bauen. Vorgeschlagen:
+  **Nächster Schritt:** budgeting-q2h9k (laufender Vergleich) ist promotet (hängt jetzt auch an design-system-001,
+  Styleguide-Gate), bauen mit `/agentheim:work`. Vorgeschlagen:
   `/architecture-review budgeting` (letzter Bestandsreview 07.11., seither über zehn Tasks) und
   `/architecture-review ledger` (letzter 19.11.). Deploy-Ziel 22.12.2026.
 
