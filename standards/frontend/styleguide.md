@@ -90,7 +90,7 @@ steht nur `text-primary`, mindestens 4,5:1. Ein neuer Farbwert, der das untersch
   Formulars neben der Hauptaktion steht „Abbrechen“ ohne Füllung (`Button.Outline`, §5).
 - Navigation und Ausgewähltes: Akzent als Kante, Strich oder Fläche (aktiver Nav-Punkt, aktiver Tab,
   gewählte Zeile).
-- Fokusring: Akzent, 2 px (`*:focus-visible` in `styles.css`), wie im Prototyp. Eingabefelder zeigen den Fokus mit Rand im Akzent und einem Ring im Akzent mit 30 % Deckkraft (Roman, 2026-11-08). Ein ungültiges Feld zeigt mit Fokus Rand und Ring stattdessen in `error`, der Fehler schlägt den Akzent (`input-invalid-edge`, `select-invalid` in `styles.css`).
+- Fokusring: Akzent, 2 px (`*:focus-visible` in `styles.css`), wie im Prototyp. Eingabefelder zeigen den Fokus mit Rand im Akzent und einem Ring im Akzent mit 30 % Deckkraft (Roman, 2026-11-08). Ein ungültiges Feld zeigt mit Fokus Rand und Ring stattdessen in `error`, der Fehler schlägt den Akzent (`input-invalid-edge`, `select-invalid` in `styles.css`); bei Tastaturfokus ist der Ring 3 px breit wie der Akzentring gültiger Felder.
 - Textlinks im Akzent: ein Link gilt als Navigation (Roman, 2026-11-08).
 - Die Marke (Schriftzug „Buddy“, Rand des Logos in der Navigation) steht im Akzent. Das ist die einzige Stelle, an der der Akzent nicht Aktion, Auswahl, Link oder Fokus heißt (Roman, 2026-11-08).
 - Löschen/Zerstörendes: Rot (`Button.danger`, `Modal.confirmDanger`).
