@@ -219,6 +219,7 @@
     <Compile Include="IngSettingsTests.fs" />
     <Compile Include="IngImportTests.fs" />
     <Compile Include="FetchRunTests.fs" />
+    <Compile Include="DuplicateShadowTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
     <Compile Include="Main.fs" />

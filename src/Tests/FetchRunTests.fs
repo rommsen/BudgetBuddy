@@ -125,7 +125,8 @@ type private TargetProbe() =
     member val Ledger = Ledger.Events.newLedgerAccountId ()
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
     member this.Target (ynabAccount: YnabAccountId) : ImportTarget =
-        { LoadYnabTransactions = fun _ -> async.Return (Some [])
+        { Name = "Testziel"
+          LoadYnabTransactions = fun _ -> async.Return (Some [])
           Resolve = fun () -> async {
               return
                   Ok {
@@ -246,7 +247,13 @@ type private Lauf(ingAccounts: IngImportAccount list) =
               BookImports = Ledger.CommandHandlers.pushBankImports
               LastStart = ref None
               Clock = fun () -> now
-              Today = fun () -> today }
+              Today = fun () -> today
+              // Die Schattenprüfung prüft `BankImportTests` und `IngImportTests`, hier läuft sie still mit.
+              DuplicateShadow =
+                { LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
+                  Record = fun _ -> async.Return ()
+                  CurrentSession = fun () -> None
+                  Log = ignore } }
         let ingPorts : IngImportPorts =
             { Import = withoutIng
               Settings = settingsPorts

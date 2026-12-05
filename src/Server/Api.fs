@@ -833,6 +833,7 @@ let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccount
 /// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: seine YNAB-Buchungen und, danach
 /// gefragt, Kassenbuch-Konto und Push. Comdirect bindet `Ledger.QueryHandlers.importAccountSettingKey`.
 let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
+    Name = "Comdirect"
     LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting
     Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting
 }
@@ -842,7 +843,8 @@ let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountS
 let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget =
     let (YnabAccountId accountGuid) = account.YnabAccountId
     let accountIdOpt = Some (accountGuid.ToString())
-    { LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt
+    { Name = "ING " + Server.Ing.IngImport.kindName account.Kind
+      LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt
       Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }
 
 let private liveImportSessions : BankImport.SyncSessions = {
@@ -857,6 +859,15 @@ let private liveImportSessions : BankImport.SyncSessions = {
     Clear = SyncSessionManager.clearSession
     RecordStarted = Persistence.SyncSessions.createSession
     RecordChanged = Persistence.SyncSessions.updateSession
+}
+
+/// Die Schattenprüfung der Duplikate (ADR 0110): Kandidaten aus dem Kassenbuch, Zeilen in
+/// `import_duplicate_comparisons`, Log ins Server-Log. Comdirect und ING nutzen sie über `liveImportPortsWithoutIng`.
+let internal liveDuplicateShadow : BankImport.DuplicateShadowPorts = {
+    LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
+    Record = Persistence.DuplicateComparisons.record
+    CurrentSession = liveImportSessions.Current
+    Log = eprintfn "%s"
 }
 
 /// Die Ports des Abrufs ohne die ING: der ING-Abruf bucht über sie (`IngImportPorts.Import`), der Abruflauf
@@ -879,6 +890,7 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
     LastStart = ref None
     Clock = fun () -> DateTime.UtcNow
     Today = liveBerlinDay
+    DuplicateShadow = liveDuplicateShadow
 }
 
 /// Die Ports des ING-Abrufs, je Aufruf gebaut: der FinTS-Dienst kommt je Aufruf aus der Umgebung

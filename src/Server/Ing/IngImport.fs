@@ -100,7 +100,7 @@ let changedAtIng
     { Holds = holds; VanishedKeys = vanished.Length }
 
 /// Name der Kontoart für Logzeilen, ohne IBAN.
-let private kindName (kind: IngAccountKind) =
+let kindName (kind: IngAccountKind) =
     match kind with
     | IngGiro -> "Girokonto"
     | IngExtra -> "Extra-Konto"

@@ -1,7 +1,7 @@
 ---
 id: banking-import-sw1zc
 title: "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
-status: doing
+status: done
 type: feature
 context: banking-import
 created: 2026-12-05
@@ -98,3 +98,30 @@ sich gegen das heutige Urteil stellen. Dieser Vergleich ist die Grundlage für d
   YNAB“ (Etappe 4 Punkt 4); der Schalter „ohne YNAB“ (Punkt 7).
 - README-Delta (CLAUDE.md, Abschnitt README-Deltas): neuer Begriff „Schattenprüfung“ mit dem Satz, dass weiter nach
   dem YNAB-Urteil gebucht wird und der Umstieg erst mit banking-import-rw1j5 kommt.
+
+## Outcome
+
+Die Schattenprüfung aus ADR 0110 Punkt 2 läuft in jedem Abruf mit. Gebucht wird weiter nach dem YNAB-Urteil, der Umstieg kommt mit banking-import-rw1j5.
+
+- `src/Server/DuplicateDetection.fs`: `detectDuplicateInLedger` (Urteil und EntryId des Treffers) gegen `Ledger.Persistence.DuplicateCandidate`. Die Rangfolge (Reference vor `import_id` vor unscharf) liegt jetzt in einer gemeinsamen Funktion `judge`, die auch `detectDuplicate` nutzt. Neu ist `detectDuplicateWithMatch` (Urteil plus YNAB-Treffer). Die Payee- und Tagesregel sind als Helfer geteilt, das Verhalten von `detectDuplicate` ist unverändert.
+- `src/Server/Ledger/Persistence.fs`: `loadDuplicateCandidates` / `loadDuplicateCandidatesOn`, eine Abfrage je Ziel und Lauf (`deleted_in_ynab = 0`, `merged_into_entry_id IS NULL`, `substr(date,1,10) >= @fromDay`). Die `importid`-Verknüpfungen kommen per Unterabfrage mit `group_concat`.
+- `src/Server/Persistence.fs`: Tabelle `import_duplicate_comparisons` in `initializeDatabaseOn` (`CREATE TABLE IF NOT EXISTS`), Modul `DuplicateComparisons` mit `recordOn` und `record` (eine Transaktion).
+- `src/Server/BankImport.fs`: neuer Port `ImportPorts.DuplicateShadow` (`DuplicateShadowPorts`: `LoadCandidates`, `Record`, `CurrentSession`, `Log`), `ImportTarget.Name`, `ImportPlan.Checked` (die Menge, die `markDuplicates` sah). Dazu kommen die reinen Funktionen `compareDuplicateVerdicts` und `shadowCheckLogLine`. `runDuplicateShadow` läuft in `bookFetched` nach `planImport` und vor dem Buchen, in einem `try/with`, das nur den Typnamen loggt.
+- `src/Server/Api.fs`: `liveDuplicateShadow` (Kandidaten aus dem Kassenbuch, `Persistence.DuplicateComparisons.record`, `liveImportSessions.Current`, `eprintfn`) hängt an `liveImportPortsWithoutIng`. Darüber nutzen ihn Comdirect (`liveImportPorts`) und die ING (`liveIngImportPorts().Import`). Die Zielnamen sind „Comdirect“ und „ING “ + `kindName` (`kindName` in `IngImport.fs` ist dafür öffentlich).
+- Live-Anschluss belegt in `src/Tests/DuplicateShadowTests.fs`: Comdirect und ING halten dieselbe Instanz `liveDuplicateShadow`. Seine Kandidaten kommen aus dem In-Memory-Kassenbuch, seine Zeilen stehen in der Tabelle, und er trägt die Sitzung aus `SyncSessionManager` (`testSequenced`, weil die Sitzung prozessweit gilt). Auch die Zielnamen der drei Live-Ziele sind dort geprüft. Der Struktur-Wächter für das ING-Ziel (`ingFetchRunWirings` in `StructureGuardTests.fs`) akzeptiert jetzt das Feld `Name` vor `LoadYnabTransactions`, der Gegenbeweis ist nachgezogen.
+- Tests: `DuplicateDetectionTests.fs` mit 12 Fällen gegen das Kassenbuch, die Urteile stehen als Literale da. `DuplicateShadowTests.fs`: 2 Fälle für die Kandidaten, 1 Fall für die Tabelle, 4 für den Anschluss. `BankImportTests.fs`: 5 Handler-Fälle für Comdirect (Spiegel zurück samt Fenster 10.10. bei heute 31.10. und 14 Tagen, nur im Kassenbuch, gleich und keine Zeile, Ausnahme, YNAB liefert nichts) und 4 Fälle für die Klassen. `IngImportTests.fs`: je ein Handler-Fall für ING Girokonto und ING Extra-Konto. Alle Daten sind erfunden.
+- Gate: `./verify.sh` zeigt `VERIFY: PASS (dotnet 6207 grün, node 458 grün)`. Es gab keinen Flake.
+- README-Delta mit `npm run check:readme-delta` geprüft: Exit 0, „ganz nachlesen“ ohne Einträge.
+- Offen ist das Kriterium [human-eye]: Nach dem Deploy und etwa drei Wochen Laufzeit geht der Conductor die Tabelle mit Roman durch.
+
+Vom Worker entschieden, wo die Task nichts festlegte (für die Prüfliste, Punkt (b)/(c)):
+1. „gleich“ heißt dieselbe Art von Urteil (beide sicher oder beide unsicher). Ob beide Seiten auf dieselbe Buchung zeigen, wird nicht verglichen. Grund: Die Task definiert „gleich“ als „beide Urteile stimmen überein“. Die Zeile trägt beide Treffer-Ids, ein Unterschied bleibt also in der Tabelle sichtbar.
+2. Rangfolge der Klassen bei Abweichung: zuerst „Spiegel zurück“ (YNAB hat einen Treffer, den das Kassenbuch nicht über `ynab` kennt), dann „nur im Kassenbuch“ (der Kassenbuch-Treffer ist nicht mit YNAB verknüpft), sonst „Regel weicht ab“.
+3. In der Log-Zeile zählt „gleich“ alle Umsätze mit übereinstimmendem Urteil, auch die, bei denen beide „kein Duplikat“ sagen. So gilt geprüft = gleich + abweichend. In der Tabelle stehen diese Umsätze nicht.
+4. Die Kandidaten tragen den heutigen Stand der Buchung (Datum, Payee, Memo). Hat Roman den Payee in BB geändert, kann das Urteil deshalb von YNAB abweichen und erscheint als „Regel weicht ab“.
+5. Die Sitzung kommt über einen eigenen Port `CurrentSession`, nicht über `ImportPorts.Sessions`. Live ist es dieselbe Quelle (`liveImportSessions.Current`). Grund: Die Ports des ING-Abrufs in den Tests haben keine Sitzungen.
+6. Die Schattenprüfung läuft vor dem Buchen. Danach sähe sie die eben gebuchten Umsätze als eigene Treffer.
+
+Kann-Sammlung
+- `DuplicateDetectionDetails` heißen weiter `ReferenceFoundInYnab` und `ImportIdFoundInYnab`, beim Urteil gegen das Kassenbuch gelten sie für dessen Treffer. Umbenennen erst mit banking-import-rw1j5.
+- Für die Durchsicht im Januar gibt es keine Leseabfrage auf `import_duplicate_comparisons`. Der Conductor liest die Tabelle per sqlite direkt.

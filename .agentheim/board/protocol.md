@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 18:05 -- Task verified and completed: banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
+
+**Type:** Work / Task completion
+**Task:** banking-import-sw1zc - "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle"
+**Summary:** Abruf prüft Duplikate im Schatten gegen das Kassenbuch und schreibt Abweichungen zum YNAB-Urteil in import_duplicate_comparisons
+**Duration:** 36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 13
+**Tests added:** 30
+**ADRs written:** none
+
+---
+
+## 2026-12-05 18:04 -- Verification failed: design-system-m4e7q - Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück
+
+**Type:** Work / Verification failure
+**Task:** design-system-m4e7q - Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück
+**Iteration:** 1 of 3
+**Reasons:** Kriterien 2 (Picker im Dialog) und 3 (Neue Buchung auf der Übersicht, genau ein Schließen) nur über ein Skript im Scratchpad belegt, kein Test im Repo; Test-Doktrin Punkt 9 verlangt das intakt-Szenario als Test; im Code kein Fehler gefunden
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-05 17:31 -- Batch started: [budgeting-j5v7a, banking-import-sw1zc, design-system-m4e7q]
 
 **Type:** Work / Batch start

@@ -1341,6 +1341,81 @@ let loadIngBookedEntries (accountId: LedgerAccountId) (fromDay: DateTime) (toDay
         return loadIngBookedEntriesOn conn accountId fromDay toDay
     }
 
+/// Eine Buchung des Kassenbuchs als Kandidat der Duplikatprüfung gegen das Kassenbuch (ADR 0110 Punkt 1,
+/// banking-import-sw1zc): der heutige Stand der Buchung, ihre `import_id`-Verknüpfungen (auch abgelöste `:r<n>`), ob
+/// sie ein Übertrag ist und ob sie mit YNAB verknüpft ist.
+type DuplicateCandidate = {
+    EntryId: EntryId
+    Date: DateTime
+    Amount: Money
+    Payee: string option
+    Memo: string option
+    ImportIds: string list
+    TransferAccountId: YnabAccountId option
+    TransferEntryId: EntryId option
+    LinkedToYnab: bool
+}
+
+[<CLIMutable>]
+type private DuplicateCandidateRow = {
+    id: string
+    date: string
+    amount: string
+    currency: string
+    payee: string
+    memo: string
+    transfer_account_id: string
+    transfer_entry_id: string
+    linked_to_ynab: int64
+    import_ids: string
+}
+
+/// Die Kandidaten der Duplikatprüfung eines Kassenbuch-Kontos (ADR 0110 Punkt 1): alle Buchungen, die im Kontostand
+/// zählen, mit Datum ab `fromDay`. Nicht gelöscht oder verworfen (`deleted_in_ynab = 0`), nicht zusammengelegt; wartende,
+/// nicht mit YNAB verknüpfte und in BB erfasste zählen mit. Eine Abfrage, die `import_id`-Verknüpfungen kommen als
+/// Unterabfrage mit Zeilenumbruch getrennt.
+let internal loadDuplicateCandidatesOn
+    (conn: SqliteConnection)
+    (accountId: LedgerAccountId)
+    (fromDay: DateTime)
+    : DuplicateCandidate list =
+    let (LedgerAccountId id) = accountId
+    conn.Query<DuplicateCandidateRow>(
+        """SELECT le.id, le.date, le.amount, le.currency, le.payee, le.memo, le.transfer_account_id,
+                  le.transfer_entry_id, le.linked_to_ynab,
+                  (SELECT group_concat(l.value, char(10)) FROM ledger_entry_links l
+                   WHERE l.entry_id = le.id AND l.system = @importIdSystem) AS import_ids
+           FROM ledger_entries le
+           WHERE le.account_id = @account
+             AND le.deleted_in_ynab = 0
+             AND le.merged_into_entry_id IS NULL
+             AND substr(le.date, 1, 10) >= @fromDay""",
+        {| account = id.ToString()
+           importIdSystem = linkSystemToString ImportIdSystem
+           fromDay = fromDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
+    )
+    |> Seq.map (fun row ->
+        { EntryId = EntryId (Guid.Parse row.id)
+          Date = dateFromText row.date
+          Amount = { Amount = decimalFromText row.amount; Currency = row.currency }
+          Payee = toOption row.payee
+          Memo = toOption row.memo
+          ImportIds =
+            match toOption row.import_ids with
+            | Some text -> text.Split('\n') |> List.ofArray
+            | None -> []
+          TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> YnabAccountId)
+          TransferEntryId = toOption row.transfer_entry_id |> Option.map (Guid.Parse >> EntryId)
+          LinkedToYnab = row.linked_to_ynab = 1L })
+    |> Seq.toList
+
+/// Wie `loadDuplicateCandidatesOn`, auf der Standard-Verbindung.
+let loadDuplicateCandidates (accountId: LedgerAccountId) (fromDay: DateTime) : Async<DuplicateCandidate list> =
+    async {
+        use conn = Core.getConnection ()
+        return loadDuplicateCandidatesOn conn accountId fromDay
+    }
+
 // ============================================
 // Seitenweise Liste und Kontostaende (ledger-b1xwe)
 // ============================================
