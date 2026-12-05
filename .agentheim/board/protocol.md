@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:52 -- Modeling / Promoted: infrastructure-v8f6m - "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 07:52 -- Modeling / Refined: infrastructure-v8f6m - Deploy blockiert, Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3
 
 **Type:** Modeling / Refine
