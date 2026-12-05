@@ -289,37 +289,58 @@ let saveSyncSettingsWith (setSetting: string -> string -> bool -> Async<unit>) (
             return Error (SettingsError.DatabaseError ("save_sync_settings", ex.Message))
 }
 
+/// Fester Grund für den Client, wenn das Speichern einer Einstellung an einer Ausnahme scheitert. Die Seite zeigt
+/// „Nicht gespeichert: Datenbankfehler beim Speichern: Der Grund steht im Server-Log.“ Der Text der Ausnahme geht
+/// nie an den Client: er könnte einen gespeicherten Wert zitieren, etwa das YNAB-Token (ledger-nt03p).
+let settingsSaveFailedText = "Der Grund steht im Server-Log."
+
+/// Schreibt die ganze Ausnahme samt Stack ins Server-Log, wie `remotingErrorResult`.
+let private logSettingsSaveFailure (operation: string) (ex: exn) : unit =
+    eprintfn "[Einstellungen] %s fehlgeschlagen: %O" operation ex
+
+/// Lena-Farbe speichern über den Befehl `save` (live `Ledger.CommandHandlers.saveLenaFlagColor`).
+let saveLenaFlagColorWith
+    (save: string option -> Async<Result<unit, string>>)
+    (color: string option)
+    : Async<SettingsResult<unit>> = async {
+    try
+        match! save color with
+        | Ok () -> return Ok ()
+        | Error msg -> return Error (SettingsError.DatabaseError ("validation", msg))
+    with ex ->
+        logSettingsSaveFailure "save_lena_flag_color" ex
+        return Error (SettingsError.DatabaseError ("save_lena_flag_color", settingsSaveFailedText))
+}
+
+/// YNAB-Token prüfen, gegen YNAB testen (`getBudgets`) und verschlüsselt speichern.
+let saveYnabTokenWith
+    (getBudgets: string -> Async<YnabResult<'budgets>>)
+    (setSetting: string -> string -> bool -> Async<unit>)
+    (token: string)
+    : Async<SettingsResult<unit>> = async {
+    match validateYnabToken token with
+    | Error errors -> return Error (SettingsError.YnabTokenInvalid (String.concat "; " errors))
+    | Ok validToken ->
+        match! getBudgets validToken with
+        | Error ynabError ->
+            return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
+        | Ok _ ->
+            try
+                do! setSetting "ynab_token" validToken true
+                return Ok ()
+            with ex ->
+                logSettingsSaveFailure "save_ynab_token" ex
+                return Error (SettingsError.DatabaseError ("save_ynab_token", settingsSaveFailedText))
+}
+
 let settingsApi : SettingsApi = {
     getLenaFlagSettings = fun () -> Ledger.QueryHandlers.getLenaFlagSettings ()
 
-    saveLenaFlagColor = fun color -> async {
-        try
-            match! Ledger.CommandHandlers.saveLenaFlagColor color with
-            | Ok () -> return Ok ()
-            | Error msg -> return Error (SettingsError.DatabaseError ("validation", msg))
-        with ex ->
-            return Error (SettingsError.DatabaseError ("save_lena_flag_color", ex.Message))
-    }
+    saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor
 
     getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
 
-    saveYnabToken = fun token -> async {
-        // Validate
-        match validateYnabToken token with
-        | Error errors -> return Error (SettingsError.YnabTokenInvalid (String.concat "; " errors))
-        | Ok validToken ->
-            // Test token by fetching budgets
-            match! YnabClient.getBudgets validToken with
-            | Error ynabError ->
-                return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
-            | Ok _ ->
-                // Token is valid, save it
-                try
-                    do! Persistence.Settings.setSetting "ynab_token" validToken true
-                    return Ok ()
-                with ex ->
-                    return Error (SettingsError.DatabaseError ("save_ynab_token", ex.Message))
-    }
+    saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting
 
     saveComdirectCredentials =
         saveComdirectCredentialsWith
@@ -425,7 +446,8 @@ let addLedgerBookingWith
     : Async<Result<LedgerBookingCreated, string>> =
     async {
         match Validation.validateLedgerBooking today request with
-        | Error errors -> return Error (String.concat ", " errors)
+        // Die Sätze stehen über „Buchung anlegen“, durch ein Leerzeichen getrennt wie bei `setEntrySplitsWithAmount`.
+        | Error errors -> return Error (String.concat " " errors)
         | Ok valid ->
             match! bookingYnabAccess ports.Setting with
             | Error reason -> return Error reason
@@ -590,6 +612,35 @@ let importTargetWith
 // YNAB API Implementation
 // ============================================
 
+/// Fester Satz für den Client, wenn Standard-Budget, Import-Konto oder Quick-Add-Konto nicht gespeichert werden. Die
+/// Seite zeigt „Nicht gespeichert: Datenbankfehler, der Grund steht im Server-Log.“ (ledger-nt03p).
+let ynabSettingSaveFailedText = "Datenbankfehler, der Grund steht im Server-Log."
+
+/// Schreibt eine Einstellung der YNAB-Zuordnung (Standard-Budget, Import-Konto, Quick-Add-Konto). Eine Ausnahme geht
+/// samt Stack ins Server-Log, an den Client nur `ynabSettingSaveFailedText`.
+let private setYnabSettingWith
+    (setSetting: string -> string -> bool -> Async<unit>)
+    (operation: string)
+    (key: string)
+    (value: string)
+    : Async<YnabResult<unit>> = async {
+    try
+        do! setSetting key value false
+        return Ok ()
+    with ex ->
+        logSettingsSaveFailure operation ex
+        return Error (YnabError.LocalWriteFailed ynabSettingSaveFailedText)
+}
+
+let setDefaultBudgetWith (setSetting: string -> string -> bool -> Async<unit>) (YnabBudgetId id) : Async<YnabResult<unit>> =
+    setYnabSettingWith setSetting "set_default_budget" "ynab_default_budget_id" id
+
+let setDefaultAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
+    setYnabSettingWith setSetting "set_default_account" Ledger.QueryHandlers.importAccountSettingKey (id.ToString())
+
+let setQuickAddAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
+    setYnabSettingWith setSetting "set_quick_add_account" "ynab_quickadd_account_id" (id.ToString())
+
 let ynabApi : YnabApi = {
     getBudgets = fun () -> async {
         let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
@@ -629,32 +680,11 @@ let ynabApi : YnabApi = {
             return! YnabClient.getPayees token budgetId
     }
 
-    setDefaultBudget = fun budgetId -> async {
-        try
-            let (YnabBudgetId id) = budgetId
-            do! Persistence.Settings.setSetting "ynab_default_budget_id" id false
-            return Ok ()
-        with ex ->
-            return Error (YnabError.NetworkError $"Failed to save default budget: {ex.Message}")
-    }
+    setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting
 
-    setDefaultAccount = fun accountId -> async {
-        try
-            let (YnabAccountId id) = accountId
-            do! Persistence.Settings.setSetting Ledger.QueryHandlers.importAccountSettingKey (id.ToString()) false
-            return Ok ()
-        with ex ->
-            return Error (YnabError.NetworkError $"Failed to save default account: {ex.Message}")
-    }
+    setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting
 
-    setQuickAddAccount = fun accountId -> async {
-        try
-            let (YnabAccountId id) = accountId
-            do! Persistence.Settings.setSetting "ynab_quickadd_account_id" (id.ToString()) false
-            return Ok ()
-        with ex ->
-            return Error (YnabError.NetworkError $"Failed to save Quick Add account: {ex.Message}")
-    }
+    setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting
 }
 
 // ============================================

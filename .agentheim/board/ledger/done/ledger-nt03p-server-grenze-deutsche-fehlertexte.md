@@ -1,7 +1,7 @@
 ---
 id: ledger-nt03p
 title: "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
-status: doing
+status: done
 type: chore
 context: ledger
 created: 2026-12-05
@@ -85,3 +85,45 @@ Für den Worker:
 - Kein ADR nötig. Die zwei neuen Fehler-Codes für Bob sind Fehlerantworten, keine Grenze.
 
 Nicht gebaut, Zeile in der Kann-Sammlung ledger-k4n2s: die vier Umrechnungen Euro nach Milliunits. Sie liefern für jeden Betrag mit höchstens drei Nachkommastellen dasselbe, mit der Prüfung auf zwei Nachkommastellen ist der einzige offene Weg zu.
+
+## Outcome
+
+Alle sechs Befunde der Gruppe G3 behoben. `./verify.sh` im Worktree: `VERIFY: PASS (dotnet 6302 grün, node 462 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)` (Expecto: Total 6319, Passed 6302, Failed 0, Skipped 17, die Liste „(requires .env)“). Kein Abbruch nach 15 Minuten.
+
+Neue Buchung (`src/Server/Validation.fs`, `src/Server/Api.fs`):
+- Die Konstanten `Amount*Text` und `MaxEntryAmount` stehen jetzt in einem Abschnitt „Beträge und Buchungsdatum“ vor `validateManualTransaction`, dazu neu `DateInFutureText` („Das Datum liegt in der Zukunft.“) und `DateTooOldText` („Das Datum liegt mehr als fünf Jahre zurück.“).
+- `validateManualTransaction` liefert nur noch deutsche Sätze und prüft zusätzlich höchstens zwei Nachkommastellen (`AmountTooManyDecimalsText`, nur bei Betrag > 0, damit 0 oder negativ nicht doppelt gemeldet wird), alle Fehler gesammelt.
+- `addLedgerBookingWith` verbindet die Sätze mit einem Leerzeichen (vorher „, “).
+
+Einstellungen (`src/Server/Api.fs`):
+- Neu `setDefaultBudgetWith`, `setDefaultAccountWith`, `setQuickAddAccountWith` (gemeinsamer privater `setYnabSettingWith`), `saveLenaFlagColorWith`, `saveYnabTokenWith`. Bei einer Ausnahme: `YnabError.LocalWriteFailed ynabSettingSaveFailedText` („Datenbankfehler, der Grund steht im Server-Log.“) bzw. `SettingsError.DatabaseError (op, settingsSaveFailedText)` („Der Grund steht im Server-Log.“), `op` wie vorher (`save_lena_flag_color`, `save_ynab_token`). Die Ausnahme geht ganz (`%O`, mit Stack) per `eprintfn "[Einstellungen] <op> fehlgeschlagen: …"` ins Server-Log.
+- Live-Anschlüsse (Doktrin Punkt 3), je Feld von `settingsApi` bzw. `ynabApi`, alle belegt per Strukturwächter `apiWirings` in `src/Tests/StructureGuardTests.fs` mit Gegenbeweis (je eine Ersetzung im Test „Gegenbeweis“, die gemeldet wird):
+  - `saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor`
+  - `saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting` (zwei Mutanten: YNAB-Test ersetzt, Speichern ersetzt)
+  - `setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting`
+  - `setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting`
+  - `setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting`
+  Schlüssel und Wert jedes Schreibens prüfen Verhaltenstests in `src/Tests/SettingsSaveFailureTests.fs`.
+
+Spiegel und Bob:
+- `src/Server/Ledger/CommandHandlers.fs`: „Kein Standard-Budget gewählt“. Kein eigener Test (Doktrin Punkt 6, Konstante).
+- `src/Server/BotApi.fs`: `previewHandler` und `categoriesHandler` fangen Ausnahmen wie `commitHandler` und antworten über `respond`/`errorBody` mit 500 `preview_failed` (`previewFailedText`) bzw. `categories_failed` (`categoriesFailedText`). Log: `[Bot] Vorschau fehlgeschlagen:` bzw. `[Bot] Kategorien fehlgeschlagen:` mit der ganzen Ausnahme. Die Vorschau speichert erst nach allen Prüfungen, eine Ausnahme lässt nichts im Speicher. Bob-Grenzen (ADR 0068, 0097) unverändert.
+- `docs/bot-api.md` nennt beide Fälle.
+
+Tests (jeder vor dem Fix rot, Lauf vor dem Fix: 6 rot in „Manuelle Buchung“, 7 rot in „Buchung erfassen“, 5 rot in „Einstellungen: Speicherfehler“, 2 Errored in „Bot-Schnittstelle (Routen)“, weil die Ausnahme durchschlug):
+- `src/Tests/ManualTransactionTests.fs`: Erwartungen auf `DateInFutureText`/`DateTooOldText`; neu: 0 und negativ mit deutschem Satz, 1.000.000,00 gültig und 1.000.000,01 abgelehnt, 12,34 gültig und 12,345 sowie 0,001 abgelehnt, zu viele Nachkommastellen mit Datumsfehler gesammelt.
+- `src/Tests/LedgerBookingCaptureTests.fs`: Erwartungen auf die Konstanten; API-Adapter mit zwei Fehlern prüft „Der Betrag ist zu groß. Das Datum liegt in der Zukunft.“ und kein Ereignis.
+- `src/Tests/SettingsSaveFailureTests.fs` (neu, Gruppe `TestGroups.InMemoryDb` wegen `Console.SetError`): je Einstellung werfender `setSetting`-Port ergibt den festen Satz, Ausnahme im Log, Text nicht in der Antwort; beim YNAB-Token enthält die Ausnahme das Token, die Antwort nicht (Doktrin Punkt 14); dazu Schlüssel/Wert der Schreibvorgänge, Ablehnung der Prüfung bei der Lena-Farbe, Ablehnung durch YNAB speichert nichts.
+- `src/Tests/BotApiTests.fs`: werfender `ResolveTarget` (Vorschau) und werfender `LoadCategories`: Status 500, Content-Type JSON, Code, Meldung, Text der Ausnahme nicht im Rumpf, Log-Zeile, bei der Vorschau `Store.Count = 0`.
+- Kein Record in `src/Shared/` geändert, keine Fixtures betroffen.
+
+Vom Worker entschieden:
+- `saveLenaFlagColorWith` bekommt als Port den ganzen Befehl `save: string option -> Async<Result<unit,string>>` (live `Ledger.CommandHandlers.saveLenaFlagColor`) statt eines `setSetting`-Ports. Vorher: Befehl direkt im Feld. Nachher: Befehl als Port. Grund: der Befehl schreibt oder löscht (`deleteSetting` bei `None`) über `Core.Settings`, ein `setSetting`-Port allein deckte den Löschweg nicht; ein werfender Befehl prüft dieselbe Ausnahmebehandlung.
+- Log-Zeilen der neuen Fänge gehen über `eprintfn` (stderr) statt `printfn` wie im `commitHandler`. Grund: die Tests fangen das Server-Log über `Console.SetError` (Vorbild `BankImportTests.serverLogOf`); `Console.SetOut` umzuleiten stört den Testlauf.
+- Die Nachkommastellen-Prüfung greift nur bei Betrag > 0, damit -5,001 nur den Satz „größer als 0“ bekommt (wie `validateAmountChange`).
+
+README_DELTA, Liste „ganz nachlesen“: `## Key commands` BuchungErfassen: passt. `## Ereignisse` EntryImportedFromIng: passt (nur gemeinsame Wörter `date`, `payee`). Kein `--keep`. Für die Einstellungen beschreibt keine README (infrastructure, banking-import, ledger) Speicherfehler, dort kein Delta.
+
+Keine sichtbare UI-Änderung außer den Texten der Fehlermeldungen (Server-Sätze), daher keine Screenshots.
+
+Für die Kann-Sammlung: keine Funde.

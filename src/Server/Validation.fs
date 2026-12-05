@@ -252,21 +252,41 @@ let splitErrorText (error: SplitError) : string =
     | SumMismatch (expected, actual) -> $"Die Positionen ergeben {actual}, die Buchung beträgt aber {expected}"
 
 // ============================================
+// Beträge und Buchungsdatum (Neue Buchung, Betrag ändern)
+// ============================================
+
+let AmountMissingText = "Bitte einen Betrag eingeben."
+let AmountNotPositiveText = "Der Betrag muss größer als 0 sein, die Richtung steht in Ausgabe oder Einnahme."
+let AmountTooManyDecimalsText = "Der Betrag hat höchstens zwei Nachkommastellen."
+let AmountTooLargeText = "Der Betrag ist zu groß."
+let AmountDirectionUnknownText = $"Unbekannte Richtung, erlaubt sind '{AmountDirectionOutflow}' und '{AmountDirectionInflow}'."
+let DateInFutureText = "Das Datum liegt in der Zukunft."
+let DateTooOldText = "Das Datum liegt mehr als fünf Jahre zurück."
+
+/// Die Obergrenze eines Betrags bei "Neue Buchung" (`validateManualTransaction`) und "Betrag ändern". Sie hält
+/// auch die Milliunits im Wertebereich von `Encode.int` an der YNAB-Grenze.
+let MaxEntryAmount = 1_000_000m
+
+// ============================================
 // Transaction Validation
 // ============================================
 
-/// Validates a manually entered transaction ("Neue Buchung", via `validateLedgerBooking`) before it is sent to YNAB.
+/// Prüft eine erfasste Buchung ("Neue Buchung", über `validateLedgerBooking`), bevor sie zu YNAB geht: Betrag größer
+/// als 0, höchstens zwei Nachkommastellen und nicht über `MaxEntryAmount`, Datum nicht in der Zukunft und höchstens
+/// fünf Jahre zurück, Payee und Memo nicht zu lang. Sammelt alle Fehler als deutsche Sätze.
 /// `today` ist der Berliner Kalendertag (infrastructure-p747v): der Container läuft auf UTC.
 let validateManualTransaction (today: DateTime) (request: ManualTransactionRequest) : Result<ManualTransactionRequest, string list> =
     let errors =
         [
-            (if request.Amount <= 0m then Some "Amount must be greater than zero" else None)
-            (if request.Amount > 1_000_000m then Some "Amount is unreasonably large" else None)
+            (if request.Amount <= 0m then Some AmountNotPositiveText else None)
+            (if request.Amount > 0m && Decimal.Round(request.Amount, 2) <> request.Amount then Some AmountTooManyDecimalsText
+             else None)
+            (if request.Amount > MaxEntryAmount then Some AmountTooLargeText else None)
             // Payee is optional (YNAB allows payee-less transactions); only cap the length
             (if String.IsNullOrWhiteSpace request.PayeeName then None
              else validateLength "Payee" 1 200 request.PayeeName)
-            (if request.Date.Date > today then Some "Date cannot be in the future" else None)
-            (if request.Date.Date < today.AddYears(-5) then Some "Date is too far in the past" else None)
+            (if request.Date.Date > today then Some DateInFutureText else None)
+            (if request.Date.Date < today.AddYears(-5) then Some DateTooOldText else None)
             (match request.Memo with
              | Some m -> validateLength "Memo" 0 500 m
              | None -> None)
@@ -672,16 +692,6 @@ let validatePayeeChange (entryId: Guid) (payee: string option) : Result<string o
 // ============================================
 // Betrag ändern im Detail (ledger-m7mye, ADR 0092)
 // ============================================
-
-let AmountMissingText = "Bitte einen Betrag eingeben."
-let AmountNotPositiveText = "Der Betrag muss größer als 0 sein, die Richtung steht in Ausgabe oder Einnahme."
-let AmountTooManyDecimalsText = "Der Betrag hat höchstens zwei Nachkommastellen."
-let AmountTooLargeText = "Der Betrag ist zu groß."
-let AmountDirectionUnknownText = $"Unbekannte Richtung, erlaubt sind '{AmountDirectionOutflow}' und '{AmountDirectionInflow}'."
-
-/// Die Obergrenze eines Betrags wie bei "Neue Buchung" (`validateManualTransaction`). Sie hält auch die
-/// Milliunits im Wertebereich von `Encode.int` an der YNAB-Grenze.
-let MaxEntryAmount = 1_000_000m
 
 /// Prüft den neuen Betrag aus dem Sheet "Betrag" an der API-Grenze: ein Betrag ist da, größer als
 /// 0, höchstens zwei Nachkommastellen und nicht über der Obergrenze; die Richtung ist Ausgabe oder

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 00:35 -- Task verified and completed: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
+
+**Type:** Work / Task completion
+**Task:** ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
+**Summary:** „Neue Buchung“ prüft an der Server-Grenze auf höchstens zwei Nachkommastellen und meldet alle Fehler auf Deutsch, durch Leerzeichen getrennt; Standard-Budget, Import-Konto, Quick-Add-Konto, Lena-Farbe und YNAB-Token geben bei einem Speicherfehler nur feste Sätze zurück (Ausnahme ins Server-Log); Bobs Vorschau und Kategorien antworten bei einer Ausnahme mit 500 als JSON (`preview_failed`, `categories_failed`); „Kein Standard-Budget gewählt“ mit Umlaut.
+**Duration:** 31m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 19
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 00:00 -- Batch started: [budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx]
 
 **Type:** Work / Batch start

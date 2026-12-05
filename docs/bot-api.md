@@ -32,7 +32,9 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
   das Quick-Add-Konto. Antwort 200 mit `preview_id`, `expires_at` (15 Minuten) und der
   aufgelösten Buchung. Fehler: 400 mit `fields` (Feldnamen), 422 bei Betrag über der Grenze,
   Betrag 0 oder negativ, erreichter Tagesgrenze (Code `daily_limit_reached`), fehlendem Quick-Add-Konto sowie keiner oder mehrdeutiger Kategorie
-  (mit `candidates`).
+  (mit `candidates`). Bricht die Vorschau an einem internen Fehler ab, antwortet sie 500 mit
+  `preview_failed` und der Meldung "Die Vorschau ist fehlgeschlagen, es wurde nichts gebucht. Eine
+  neue Vorschau ist sicher." Es wird keine Vorschau gespeichert, der Grund steht nur im Server-Log.
 - `POST /bot/transactions/{preview_id}/commit` bucht genau die Vorschau. 404 unbekannt,
   410 abgelaufen, 422 mit `daily_limit_reached`, wenn die Tagesgrenze inzwischen erreicht ist
   (mehrere offene Vorschauen können zusammen darüber liegen). Ein zweiter Aufruf bucht nicht noch einmal und liefert das erste Ergebnis.
@@ -59,7 +61,10 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
   - Wurde die Vorschau inzwischen weggeworfen (eine Stunde nach Ablauf), antwortet der Commit
     404 `preview_not_found` und bucht nicht.
 - `GET /bot/categories` liefert `id`, `name`, `group` der wählbaren Kategorien (ohne interne und
-  versteckte). Vorschau und diese Route teilen einen Kategorien-Cache.
+  versteckte). Vorschau und diese Route teilen einen Kategorien-Cache. Bricht das Laden an einem
+  internen Fehler ab, antwortet die Route 500 mit `categories_failed` und der Meldung "Die
+  Kategorien ließen sich nicht laden. Ein erneuter Aufruf ist sicher." Der Grund steht nur im
+  Server-Log.
 
 ## Kategorien-Cache und Drosselung
 

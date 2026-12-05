@@ -167,13 +167,13 @@ let validationTests =
         // Dieselben Regeln wie Quick Add (Doktrin Punkt 4): jeder Fall mit der Meldung von
         // `validateManualTransaction`.
         testCase "Betrag 0 wird abgelehnt wie bei Quick Add" <| fun () ->
-            Expect.contains (errorsOf { valid with Amount = 0m }) "Amount must be greater than zero" "Betrag 0"
+            Expect.contains (errorsOf { valid with Amount = 0m }) Server.Validation.AmountNotPositiveText "Betrag 0"
 
         testCase "ein negativer Betrag wird abgelehnt, die Richtung kommt aus Ausgabe oder Einnahme" <| fun () ->
-            Expect.contains (errorsOf { valid with Amount = -5m }) "Amount must be greater than zero" "negativ"
+            Expect.contains (errorsOf { valid with Amount = -5m }) Server.Validation.AmountNotPositiveText "negativ"
 
         testCase "ein unvernünftig großer Betrag wird abgelehnt" <| fun () ->
-            Expect.contains (errorsOf { valid with Amount = 1_000_001m }) "Amount is unreasonably large" "zu groß"
+            Expect.contains (errorsOf { valid with Amount = 1_000_001m }) Server.Validation.AmountTooLargeText "zu groß"
 
         testCase "ein Payee über 200 Zeichen wird abgelehnt" <| fun () ->
             Expect.contains
@@ -182,10 +182,10 @@ let validationTests =
                 "Payee zu lang"
 
         testCase "ein Datum in der Zukunft wird abgelehnt" <| fun () ->
-            Expect.contains (errorsOf { valid with Date = today.AddDays 1.0 }) "Date cannot be in the future" "Zukunft"
+            Expect.contains (errorsOf { valid with Date = today.AddDays 1.0 }) Server.Validation.DateInFutureText "Zukunft"
 
         testCase "ein Datum mehr als fünf Jahre zurück wird abgelehnt" <| fun () ->
-            Expect.contains (errorsOf { valid with Date = today.AddYears(-5).AddDays(-1.0) }) "Date is too far in the past" "zu alt"
+            Expect.contains (errorsOf { valid with Date = today.AddYears(-5).AddDays(-1.0) }) Server.Validation.DateTooOldText "zu alt"
 
         testCase "ein Memo über 500 Zeichen wird abgelehnt" <| fun () ->
             Expect.contains
@@ -386,7 +386,32 @@ let commandTests =
             let result =
                 Server.Api.addLedgerBookingWith ports today now { request (LedgerAccountId (Guid.NewGuid())) with Amount = 0m }
                 |> Async.RunSynchronously
-            Expect.equal result (Error "Amount must be greater than zero") "Satz aus Validation.fs"
+            Expect.equal result (Error Server.Validation.AmountNotPositiveText) "Satz aus Validation.fs"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
+
+        // Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): die Sätze kamen englisch und mit Komma
+        // verbunden über „Buchung anlegen“. Jetzt deutsch, getrennt durch ein Leerzeichen wie bei
+        // `setEntrySplitsWithAmount`.
+        testCase "API-Adapter: zwei Fehler stehen deutsch, durch ein Leerzeichen getrennt, ohne Ereignis" <| fun () ->
+            setup ()
+            let entryId = newEntryId ()
+            let ports : Server.Api.LedgerBookingPorts = {
+                Setting = fun _ -> async.Return (Some "x")
+                LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
+                BudgetAccounts = fun _ _ -> failwith "kein YNAB"
+                Push = fun _ _ _ _ _ -> failwith "kein YNAB"
+                Delete = fun _ _ _ -> failwith "kein YNAB"
+                NewEntryId = fun () -> entryId
+                TriggerMirror = ignore
+            }
+            let result =
+                Server.Api.addLedgerBookingWith
+                    ports
+                    today
+                    now
+                    { request (LedgerAccountId (Guid.NewGuid())) with Amount = 1_000_000.01m; Date = today.AddDays 1.0 }
+                |> Async.RunSynchronously
+            Expect.equal result (Error "Der Betrag ist zu groß. Das Datum liegt in der Zukunft.") "beide Sätze"
             Expect.isEmpty (eventsOf entryId) "kein Ereignis"
 
         testCase "API-Adapter: der Push geht mit Token, Budget, Konto und Übertrags-Payee hinaus" <| fun () ->

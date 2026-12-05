@@ -126,6 +126,34 @@ let validationTests =
             Expect.isOk result "Memo of 500 chars must be accepted"
         }
 
+        // Bestandsreview ledger 2026-12-05, Gruppe G3 (ledger-nt03p): „Neue Buchung“ zeigte englische Sätze des
+        // Servers („Amount is unreasonably large“, „Date cannot be in the future“) und nahm über einen direkten
+        // Aufruf von `/api` Beträge mit mehr als zwei Nachkommastellen an (im Kassenbuch stünde 12,3455).
+        // Dieselben Fälle wie `validateAmountChange` (Doktrin Punkt 4).
+        test "Betrag 0 und ein negativer Betrag werden mit dem deutschen Satz abgelehnt" {
+            Expect.equal (validateManualTransaction today { validRequest with Amount = 0m }) (Error [ AmountNotPositiveText ]) "0"
+            Expect.equal (validateManualTransaction today { validRequest with Amount = -5m }) (Error [ AmountNotPositiveText ]) "negativ"
+        }
+
+        test "1.000.000,00 ist gültig, 1.000.000,01 wird als zu groß abgelehnt" {
+            Expect.isOk (validateManualTransaction today { validRequest with Amount = 1_000_000.00m }) "Obergrenze geht"
+            Expect.equal
+                (validateManualTransaction today { validRequest with Amount = 1_000_000.01m })
+                (Error [ AmountTooLargeText ])
+                "ein Cent darüber"
+        }
+
+        test "12,34 ist gültig, 12,345 und 0,001 werden wegen der Nachkommastellen abgelehnt" {
+            Expect.isOk (validateManualTransaction today { validRequest with Amount = 12.34m }) "zwei Stellen"
+            Expect.equal (validateManualTransaction today { validRequest with Amount = 12.345m }) (Error [ AmountTooManyDecimalsText ]) "drei Stellen"
+            Expect.equal (validateManualTransaction today { validRequest with Amount = 0.001m }) (Error [ AmountTooManyDecimalsText ]) "0,001"
+        }
+
+        test "zu viele Nachkommastellen werden mit einem Datumsfehler gesammelt" {
+            let result = validateManualTransaction today { validRequest with Amount = 12.345m; Date = today.AddDays 1.0 }
+            Expect.equal result (Error [ AmountTooManyDecimalsText; DateInFutureText ]) "beide Fehler in Reihenfolge"
+        }
+
         test "collects multiple errors" {
             let result = validateManualTransaction today { validRequest with Amount = 0m; Memo = Some (String('x', 501)) }
             match result with
@@ -144,14 +172,14 @@ let validationTests =
         test "kurz nach Mitternacht in Berlin bleibt der Folgetag Zukunft" {
             let result =
                 validateManualTransaction berlinDayAtHalfPastMidnight { validRequest with Date = DateTime(2026, 11, 3) }
-            Expect.equal result (Error [ "Date cannot be in the future" ]) "Morgen bleibt abgelehnt"
+            Expect.equal result (Error [ DateInFutureText ]) "Morgen bleibt abgelehnt"
         }
 
         test "die Grenze von fünf Jahren zählt ab dem Berliner Tag" {
             let boundary = DateTime(2021, 11, 2)
             Expect.isOk (validateManualTransaction berlinDayAtHalfPastMidnight { validRequest with Date = boundary }) "genau fünf Jahre"
             let result = validateManualTransaction berlinDayAtHalfPastMidnight { validRequest with Date = boundary.AddDays -1.0 }
-            Expect.equal result (Error [ "Date is too far in the past" ]) "ein Tag mehr"
+            Expect.equal result (Error [ DateTooOldText ]) "ein Tag mehr"
         }
     ]
 

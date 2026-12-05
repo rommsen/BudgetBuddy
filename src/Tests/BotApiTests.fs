@@ -115,6 +115,31 @@ let private call (deps: BotDeps) (meth: string) (path: string) (auth: string opt
         let text = (new StreamReader(responseBody)).ReadToEnd()
         ctx.Response.StatusCode, (if text = "" then None else Some (JsonDocument.Parse(text).RootElement))
 
+/// Wie `call`, liefert aber Status, Content-Type und den rohen Rumpf.
+let private callRaw (deps: BotDeps) (meth: string) (path: string) (auth: string option) (body: string) : int * string * string =
+    let ctx = DefaultHttpContext()
+    ctx.Request.Method <- meth
+    ctx.Request.Path <- PathString path
+    auth |> Option.iter (fun a -> ctx.Request.Headers["Authorization"] <- a)
+    ctx.Request.Body <- new MemoryStream(Text.Encoding.UTF8.GetBytes body)
+    let responseBody = new MemoryStream()
+    ctx.Response.Body <- responseBody
+    let next : Giraffe.Core.HttpFunc = fun c -> Task.FromResult(Some c)
+    (handler deps next ctx).GetAwaiter().GetResult() |> ignore
+    responseBody.Position <- 0L
+    ctx.Response.StatusCode, ctx.Response.ContentType, (new StreamReader(responseBody)).ReadToEnd()
+
+/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
+let private serverLogOf (work: unit -> 'a) : 'a * string =
+    let original = Console.Error
+    use writer = new StringWriter()
+    Console.SetError writer
+    try
+        let result = work ()
+        result, writer.ToString()
+    finally
+        Console.SetError original
+
 /// Wo der Buchungs-Port beim ersten Aufruf wirft (ledger-z71ka): vor dem Schreiben ins
 /// Kassenbuch, oder nachdem Buchung und Push gelaufen sind.
 type private FaultPoint =
@@ -552,6 +577,47 @@ let botApiTests =
             Expect.equal (str json "push_error") "YNAB hat abgelehnt: Buchung ungültig (HTTP 400)" "fester Satz"
             let entry = entriesFor payee |> List.exactlyOne
             Expect.equal entry.PushToYnabFailure.Value.Reason "YNAB hat abgelehnt: Buchung ungültig (HTTP 400)" "Grund im Kassenbuch"
+
+        // ---- Ausnahme in Vorschau und Kategorien (ledger-nt03p) ----
+        // Bestandsreview ledger 2026-12-05, Gruppe G3: `previewHandler` und `categoriesHandler` fingen keine
+        // Ausnahme. In der Produktion hängt `Program.fs` keine Fehlerseite ein, Bob bekam ein leeres 500 statt JSON
+        // (ADR 0097: alle Bot-Antworten als JSON).
+
+        testCase "Ausnahme in der Vorschau: 500 als JSON mit preview_failed, ohne Text der Ausnahme, nichts im Vorschau-Speicher" <| fun () ->
+            let env = Env()
+            let secret = $"geheim-{Guid.NewGuid():N}"
+            let deps = { env.Deps with ResolveTarget = fun () -> async { return raise (InvalidOperationException secret) } }
+            let (status, contentType, body), log =
+                serverLogOf (fun () -> callRaw deps "POST" "/bot/transactions/preview" bearer (bodyOf deps (uniquePayee ()) "5" "outflow"))
+            Expect.equal status 500 "Status"
+            Expect.stringStarts contentType "application/json" "JSON"
+            let json = JsonDocument.Parse(body).RootElement
+            Expect.equal (json.GetProperty("error").GetString()) "preview_failed" "Code"
+            Expect.equal
+                (json.GetProperty("message").GetString())
+                "Die Vorschau ist fehlgeschlagen, es wurde nichts gebucht. Eine neue Vorschau ist sicher."
+                "Meldung"
+            Expect.isFalse (body.Contains secret) "kein Text der Ausnahme im Rumpf"
+            Expect.equal deps.Store.Count 0 "keine Vorschau gespeichert"
+            Expect.stringContains log "[Bot] Vorschau fehlgeschlagen:" "Log-Zeile"
+            Expect.stringContains log secret "die Ausnahme steht im Server-Log"
+
+        testCase "Ausnahme beim Laden der Kategorien: 500 als JSON mit categories_failed, ohne Text der Ausnahme" <| fun () ->
+            let env = Env()
+            let secret = $"geheim-{Guid.NewGuid():N}"
+            let deps = { env.Deps with LoadCategories = fun () -> async { return raise (InvalidOperationException secret) } }
+            let (status, contentType, body), log = serverLogOf (fun () -> callRaw deps "GET" "/bot/categories" bearer "")
+            Expect.equal status 500 "Status"
+            Expect.stringStarts contentType "application/json" "JSON"
+            let json = JsonDocument.Parse(body).RootElement
+            Expect.equal (json.GetProperty("error").GetString()) "categories_failed" "Code"
+            Expect.equal
+                (json.GetProperty("message").GetString())
+                "Die Kategorien ließen sich nicht laden. Ein erneuter Aufruf ist sicher."
+                "Meldung"
+            Expect.isFalse (body.Contains secret) "kein Text der Ausnahme im Rumpf"
+            Expect.stringContains log "[Bot] Kategorien fehlgeschlagen:" "Log-Zeile"
+            Expect.stringContains log secret "die Ausnahme steht im Server-Log"
 
         // ---- Wiederholung nach einer Ausnahme im Commit (ledger-z71ka) ----
         // Vorher blieb der fehlerhafte Commit gespeichert: jede Wiederholung derselben Vorschau
