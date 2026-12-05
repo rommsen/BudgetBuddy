@@ -1,7 +1,7 @@
 ---
 id: budgeting-j5v7a
 title: "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-04
