@@ -1,7 +1,7 @@
 ---
 id: ledger-fp4wn
 title: "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-11-15

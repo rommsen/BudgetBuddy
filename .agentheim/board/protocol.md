@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 19:14 -- Batch started: [ledger-zqst5, ledger-fp4wn, budgeting-vksa6]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen", ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit", budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
+**Parallel:** yes (3 workers, zweite Welle; ledger-zqst5 und ledger-fp4wn beide im Kassenbuch-Client, Merge in der Reihenfolge der Verifier)
+
+---
+
 ## 2026-12-05 19:14 -- Review-Lauf: a9827e84..12177994
 
 **Type:** Review / Review-Lauf
