@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 07:58 -- Modeling / Refined: ledger-k7e3s, budgeting-baw01, design-system-r7kfe - drei Antworten aus der Prüfliste
+
+**Type:** Modeling / Refine
+**BC:** ledger, budgeting, design-system
+**Status after:** todo
+**Summary:** ledger-k7e3s: jeder Ausgang des Split-Editors nach „Aufteilen“ von der Karte führt zur Karte (Roman: auch Abbrechen, × und Esc). budgeting-baw01: Feld 4 der Leiste Monatserster zeigt bei Minus den Betrag rot mit „ausgleichen“ und öffnet „Minus ausgleichen“, neue Kachel-Variante; die Leiste blendet sich wegen Minus nicht ein. design-system-r7kfe: Ursache eingegrenzt auf amountFieldClass, roter Rand für alle Betragsfelder, Sweep-Invariante für aria-invalid.
+
+---
+
 ## 2026-12-05 07:53 -- Batch started: [infrastructure-v8f6m]
 
 **Type:** Work / Batch start
