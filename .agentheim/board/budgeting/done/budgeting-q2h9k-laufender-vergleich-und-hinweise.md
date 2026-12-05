@@ -1,7 +1,7 @@
 ---
 id: budgeting-q2h9k
 title: "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-04
@@ -145,3 +145,47 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
   `Persistence.loadLatestAnchorWith`, die heutigen Summen für `balanceOfAnchor` liefert
   `QueryHandlers.anchorTotalsWith` (bisher nur vom Anker-Lauf aufgerufen). Alle im What genannten Funktionen stehen
   unter diesen Namen auf `main`. UI-Task, hängt deshalb an design-system-001 (Styleguide-Gate).
+
+## Outcome
+
+BB rechnet Vortrag und Zu verteilen ab dem jüngsten Anker selbst und vergleicht beim Nachziehen gegen YNAB. Die Seite zeigt weiter die Werte nach ADR 0101, BBs Werte stehen nur in zwei Hinweisen.
+
+**Domäne** (`src/Server/Budgeting/Domain.fs`, Abschnitt „Laufender Vergleich ab dem Anker“): `RunningComparisonKind` („laufend“), `runningChainMonths` (A+1 bis zwölf Monate nach max(laufend, gezeigt)), `bbChainEnd` (Monat nach max(laufender Monat, P_BB); P_BB: Soll ≠ 0, Kassenbuch-Aktivität, Zuflüsse oder Unkategorisiertes), `RunningChain` und `runningChain` (Start `balanceOfAnchor`, dann `chainMonths` bis zum späteren von Kettenende und gezeigtem Monat, fehlende Monate ohne Eingaben), `toBeBudgetedByBb` (`toBeBudgetedAsReported` C_BB(L) C_BB(M)), `carryoverByBb`, `withRunningChain` (trägt beide Felder in den Monat der Seite ein) und `runningComparison`. Neu `inputsOfBbMonthFor` (Inflow-Id und `internal`-Ids als Parameter); `inputsOfBbMonth` des Ketten-Rücktests ruft sie jetzt auf, Verhalten unverändert.
+
+**Server** (`src/Server/Budgeting/QueryHandlers.fs`): Port `RunningChainPort` (Anker, heutige Summen, BBs Eingaben, Vergleichszeilen speichern), `RunningChainSource` (Port und laufender Monat), `loadRunningChain`, `runningChainPortWith connect ledger`. `budgetMonthWithChain` und `syncMonthWithChain` sind die neuen Wege; `budgetMonthWithLedger`, `budgetMonthWith` und `syncMonthWithLedger` rufen sie ohne Kette auf (Tests unverändert). `budgetMonth` und `syncMonth` nehmen die Quelle als Parameter. Das Lesen rechnet die Kette nach bestem Bemühen (Fehler ins Log, Felder `None`), schreibt nichts und ruft YNAB nicht. Das Nachziehen rechnet nach `MonthObserved` die Kette einmal, ersetzt die Zeilen `laufend` des Monats und trägt BBs Werte in `MonthChanged` ein; jeder Fehler und jede Ausnahme dabei geht nur ins Log. `src/Server/Budgeting/Persistence.fs`: `markMonthsAfterStaleOn` heißt jetzt `markOtherMonthsStaleOn` und markiert alle Monate außer M (`month <> @month`). `src/Server/Api.fs`: `liveRunningChainPort` (`runningChainPortWith Persistence.getConnection liveLedgerInputPort`), `budgetMonthFor` und `syncBudgetMonthFor` haben den Parameter `chain`, `budgetApiWith` übergibt `Some { Port = liveRunningChainPort; CurrentMonth = currentMonthKey (today ()) }` (Berliner Monat).
+
+**Shared** (`src/Shared/Budgeting.fs`): `BudgetCategory.CarryoverByBb: Money option`, `BudgetMonth.ToBeBudgetedByBb: Money option`. Alle Record-Konstruktionen in den Tests und die Fixtures in `scripts/*.test.mjs` und `scripts/layout-states.mjs` tragen die Felder.
+
+**Client**: `Inspector.carryoverDeviationHint` und im Detail (`InspectorView.detailTotal`) der Hinweis unter „Kassenbuch: x, YNAB: y“ (`Html.p`, `ListRoles.secondary`, `detail-carryover-deviation`). `Month.bbToBeBudgetedHint` (Abweichung ≥ 0,01 €, nie mit „YNAB-Stand von …“) und in `MonthView.assignFigure` unter Zu verteilen der Text (`ListRoles.secondary whitespace-nowrap`, `budget-to-be-budgeted-by-bb`); der Wrapper ist dafür `flex flex-col items-end`.
+
+**Tests**: `src/Tests/BudgetRunningComparisonTests.fs` (neu, 14 Fälle: 7 Domain, 7 Handler mit eigener In-Memory-DB, `runningChainPortWith` mit Fake-Kassenbuch und Fake-YNAB). Je Kriterium: Vortrag −20/0/5 (gleich, abweichend mit „Abweichung Vortrag=-5000“); offene Rückschreibung (Domain, `runningComparison`, Ursache `OpenWriteBack`, „Abweichung Zugewiesen“ 5000); nachträglich kategorisiert (K, Uncategorized und Zu verteilen gleich, ein Anker); Zu verteilen in YNABs Lesart (November 0 mit Dezember-Soll 140, sonst 100); Kettenende über den laufenden Monat (−50, mit Januar-Soll Februar und −80, November 0); Buchung im Folgemonat des laufenden (50 statt 100, kein Fehler); ohne Anker und im Ankermonat `None` und keine Zeile; werfende und scheiternde Speicherfunktion und werfender Anker ändern die Antwort nicht; `getBudgetMonth` ohne YNAB-Aufruf und ohne Zeile, Verfügbar und Zu verteilen aus dem Stand. `BudgetMonthSyncTests`: der Test „Ein Zuweisen in M markiert …“ prüft jetzt M-1, M+1, M+2 veraltet, M aktuell und je ein `FetchMonth` für M-1 und M+1. `BudgetMonthSyncClientTests`: 3 Fälle für beide Hinweise (Grenze 9/10 Milliunits, nie mit „YNAB-Stand von …“, Vortrag gleich/abweichend/`None`). Layout-Sweep: neue Zustände `budget-kopf-bb-rechnet` (mit `oneRow: budgetHeadRow`) und `budget-detail-vortrag-bb`, je 412 px und 1440 px, mit `mockBudgetByBb` als Fixture mit Abweichung.
+
+**Live-Anschluss (Test-Doktrin Punkt 3)**: `runningChainPortWith` belegen die Handler-Tests per Verhalten. `Api.liveRunningChainPort`, die Übergabe `Some { Port = liveRunningChainPort; CurrentMonth = … (today ()) }`, `budgetMonthFor … (runningChain ())`, `syncBudgetMonthFor … (runningChain ())`, `QueryHandlers.budgetMonth chain` und `QueryHandlers.syncMonth chain` prüft `findMissingApiWirings` mit acht Gegenbeweisen (`StructureGuardTests.fs`). Grund: ein Verhaltenstest über `budgetApiWith` bräuchte einen Anker in der geteilten Test-DB, der dort für alle Tests der jüngste Anker wäre.
+
+**Gegenproben** (von Hand, danach zurückgesetzt): `bbChainEnd` ohne `nextMonthKey` → 4 Tests rot (Domain-Kettenende, Folgemonat-Buchung u. a.). `markOtherMonthsStaleOn` mit `month > @month` → „Ein Zuweisen in M markiert M-1 …“ rot. `balanceOfAnchor anchor anchor.Totals` statt heutiger Summen → „Nachträglich kategorisiert …“ rot. `bbToBeBudgetedHint` ohne Prüfung auf „YNAB-Stand von …“ → „nie zusammen mit …“ rot. Laufender Vergleich nicht gespeichert → 5 Handler-Tests rot.
+
+**Gate**: `./verify.sh` → `VERIFY: PASS` (dotnet 6275 grün, 17 opt-in übersprungen, node 462 grün), erster Lauf, ohne Wiederholung. README-Delta: `npm run check:readme-delta -- --bc budgeting` Exit 0, „Ganz nachlesen: keine Einträge“. Nachgezogen sind die Bullets **Nachziehen**, **Veralteter YNAB-Stand**, **YNABs Lesart**, **Kettenende**, **Startwert aus dem Anker** (Satz aus budgeting-j5v7a) und das Ereignis **BudgetAnchoredFromYnab**.
+
+**Sichtbare Änderungen (für die Prüfliste)**:
+1. Route `/budget`, Handy 412 px und PC 1440 px: unter „Zu verteilen“ im Kopf steht „BB rechnet: x“ in grauer Sekundärschrift, rechtsbündig, nur wenn BBs Zu verteilen (YNABs Lesart) um 1 Cent oder mehr abweicht und kein „YNAB-Stand von …“ steht. Sichtbar erst mit einem Anker (der Anker-Lauf hängt täglich einen an) und für Monate nach dem Ankermonat. Screenshots: /private/tmp/claude-501/s/681002595153/scratchpad/q2h9k/budget-kopf-bb-rechnet-412.png, /private/tmp/claude-501/s/681002595153/scratchpad/q2h9k/budget-kopf-bb-rechnet-1440.png (mit Fixture-Daten). Frage zum Eindruck: steht der Hinweis unter dem roten Knopf „Ausgleichen ›“ ruhig genug?
+2. Route `/budget`, Kategorie öffnen, Tab „Buchungen“, unter „Summe“ (Handy im Sheet, PC im Panel): „Vortrag BB: x, YNAB: y“ unter dem vorhandenen Hinweis „Kassenbuch: x, YNAB: y“, nur bei abweichendem Vortrag. Screenshots: /private/tmp/claude-501/s/681002595153/scratchpad/q2h9k/budget-detail-vortrag-bb-412.png, /private/tmp/claude-501/s/681002595153/scratchpad/q2h9k/budget-detail-vortrag-bb-1440.png (Liste bis zum Hinweis gescrollt).
+
+**Vom Worker entschieden (Task offen)**:
+1. Der laufende Vergleich nutzt die Zeilen des Ketten-Rücktests (Verfügbar BB gegen YNAB mit Zerlegung und Ursachen) statt `compareMonth` (Vortrag). Vorher: Task nannte `compareMonth`. Nachher: `runningComparison` über `chainMonthRows`. Grund: das Kriterium „Abweichung bei Zugewiesen 5 und Ursache offene Rückschreibung“ gibt es nur dort; Vortrag steht als „Abweichung Vortrag“ in der Zerlegung. `control-sum` kommt so mit.
+2. BBs Eingaben lädt die Kette von A+1 bis zwölf Monate nach dem späteren von laufendem und gezeigtem Monat (wie `MaxMonthsAfterCurrent` der Referenz). Eine Buchung noch später verschiebt das Kettenende nicht.
+3. Die heutigen Summen fragt die Kette mit den Kategorien des Ankers ab, wie der Anker-Lauf beim Festhalten der Bezugssummen; die `internal`-Ids kommen aus dem YNAB-Stand des gezeigten Monats.
+4. Der Hinweis „BB rechnet“ steht als `Html.p` unter Zu verteilen in derselben rechtsbündigen Spalte, auch unter dem roten Knopf „Ausgleichen ›“; der Kopf bleibt im Sweep eine Zeile.
+5. „Vortrag BB“ vergleicht gegen den Vortrag, den der Aufbau von Verfügbar zeigt (Verfügbar − Zugewiesen − Aktivität der Seite, `availableBuildup`), Gleichheit auf den Cent.
+
+**Nachtrag ADR 0107** (Vorschlag, Überschrift „Nachtrag 2026-12-05, Bau budgeting-q2h9k“):
+1. Der laufende Vergleich (Art `laufend`) nutzt die Zeilen des Ketten-Rücktests: je Kategorie Verfügbar BB gegen YNAB mit Zerlegung nach Vortrag, Zugewiesen und Aktivität, dazu `to-be-budgeted` in YNABs Lesart mit C_BB(L) und `control-sum`. Grund: nur so ist „offene Rückschreibung“ im selben Monat als Ursache sichtbar.
+2. BBs Kette lädt die Eingaben von A+1 bis zwölf Monate nach dem späteren von laufendem und gezeigtem Monat; das Kettenende BB ist der Monat nach max(laufender Monat, P_BB) innerhalb dieses Fensters.
+3. Das Lesen der Budget-Seite rechnet die Kette bei jedem Aufruf neu (ohne Schreiben, ohne YNAB), das Nachziehen einmal je Beobachten. Der Anker wird damit seit budgeting-q2h9k in der Produktion gelesen.
+4. Ein Budget-Befehl auf N markiert die YNAB-Stände aller anderen Monate als veraltet (`markOtherMonthsStaleOn`).
+
+**Offen**: das Kriterium [human-eye] am 1. Januar 2027 (Januar und Dezember öffnen, jede Abweichung braucht einen bekannten Grund; Zeilen `laufend` in `budget_balance_comparisons`).
+
+**Für die Kann-Sammlung**:
+- Das Lesen der Seite lädt je Aufruf die Summen bis zum Ankermonat ab der ersten Buchung (`anchorTotalsWith`) und BBs Eingaben für rund 14 Monate samt Salden aller Konten (`bbMonthsWith`, die Salden braucht nur der Vergleich). Die Last ist nicht gemessen; eine Variante ohne Salden für das Lesen spart einen Ladevorgang.
+- `budget_balance_comparisons` hat keine Ansicht in BB; die Zeilen `laufend` liest man heute nur in der Datenbank.
+- Ein Verhaltenstest für `budgetApiWith` mit Kette bräuchte eine eigene Datenbank für `budgetApiWith` (heute fest `Persistence.getConnection`).

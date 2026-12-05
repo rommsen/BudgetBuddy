@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 22:19 -- Task verified and completed: budgeting-q2h9k - "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-q2h9k - "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen"
+**Summary:** Laufender Vergleich ab dem Anker: BB rechnet Vortrag und Zu verteilen beim Lesen und Nachziehen selbst, hält Zeilen laufend gegen YNAB fest und zeigt Abweichungen als Hinweis am Zu verteilen und im Kategorie-Detail
+**Duration:** 48m
+**Verification:** PASS (iteration 1)
+**Files changed:** 50
+**Tests added:** 17
+**ADRs written:** none (Nachtrag in ADR 0107)
+
+---
+
 ## 2026-12-05 21:37 -- Batch started: [budgeting-q2h9k]
 
 **Type:** Work / Batch start

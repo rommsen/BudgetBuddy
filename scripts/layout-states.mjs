@@ -92,14 +92,14 @@ const category = (n, name, assigned, activity, available, extra = {}) => ({
   Target: null,
   Pause: null,
   OpenWriteBack: null,
-  ActivityInYnab: null,
+  CarryoverByBb: null, ActivityInYnab: null,
   ...extra,
 });
 
 const budgetMonth = (key) => ({
   Month: key,
   ToBeBudgeted: eur(-12345.67),
-  CopiedAt: null,
+  CopiedAt: null, ToBeBudgetedByBb: null,
   Groups: [
     {
       Name: "Alltag",
@@ -260,6 +260,22 @@ const budgetHistory = [
 
 const emptyReport = (key) => ({ ApplicationId: guid(9), Month: key, Lines: [], ActualToBeBudgeted: null });
 
+// budgeting-q2h9k: BBs Werte aus der Kette weichen ab, bei Zu verteilen und beim Vortrag von Essen.
+const budgetMonthByBb = (key) => {
+  const month = budgetMonth(key);
+  return {
+    ...month,
+    ToBeBudgetedByBb: eur(-12000),
+    Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverByBb: eur(0) } : c)) })),
+  };
+};
+async function mockBudgetByBb(page) {
+  await mockBudget(page);
+  await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
+    const [key] = JSON.parse(r.request().postData() ?? "[]");
+    return json(r, { Ok: budgetMonthByBb(key) });
+  });
+}
 async function mockBudget(page) {
   await mockApp(page);
   await page.route("**/api/BudgetApi/getBudgetFrame", (r) => json(r, { Ok: { CurrentMonth: CURRENT, Months: MONTHS, CategoryOrder: BUDGET_ORDER, MonthStartHidden: [] } }));
@@ -1407,6 +1423,30 @@ export const STATES = [
       if ((await page.locator(".toast-layer > *").count()) > 0) throw new Error("Toast neben dem Hinweis");
     },
     primary: (page) => page.locator('[data-testid="budget-stale"] button'),
+  },
+  // budgeting-q2h9k: BBs eigenes Zu verteilen weicht ab, unter „Zu verteilen“ steht „BB rechnet: x“ (Kopf mit
+  // fünfstelligem Minus und „Ausgleichen ›“). Der Kopf bleibt eine Zeile, der Hinweis wird nicht abgeschnitten.
+  {
+    name: "budget-kopf-bb-rechnet",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockBudgetByBb,
+    open: async (page) => {
+      await openBudget(page);
+      await page.locator('[data-testid="budget-to-be-budgeted-by-bb"]:visible').waitFor();
+    },
+    oneRow: budgetHeadRow,
+  },
+  // budgeting-q2h9k: im Detail der Kategorie unter „Summe“ der Hinweis „Vortrag BB: x, YNAB: y“.
+  {
+    name: "budget-detail-vortrag-bb",
+    route: "/budget",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: mockBudgetByBb,
+    open: async (page, { mobile }) => {
+      await openInspector(page, mobile, "Essen", "Buchungen");
+      await page.locator('[data-testid="detail-carryover-deviation"]:visible').waitFor();
+    },
   },
   // budgeting-ffjk9: der Hinweis „YNAB-Stand von <Uhrzeit>“ unter „Zu verteilen“, wenn das Nachziehen nach dem Lesen
   // scheitert. Ein Zustand der Seite; dass kein Toast kommt, prüft `src/Tests/BudgetMonthSyncClientTests.fs`.

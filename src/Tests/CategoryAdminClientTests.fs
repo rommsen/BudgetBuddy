@@ -727,9 +727,9 @@ let groupDeactivationTests =
             let category id name activity : BudgetCategory =
                 { Id = id; Name = name; Assigned = { Amount = 0m; Currency = "EUR" }; Activity = { Amount = activity; Currency = "EUR" }
                   Available = { Amount = 0m; Currency = "EUR" }; Underfunded = None; Target = None; Pause = None; OpenWriteBack = None
-                  TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+                  TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
             let month : BudgetMonth =
-                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; CopiedAt = None
+                { Month = "2026-11-01"; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; ToBeBudgetedByBb = None; CopiedAt = None
                   Groups =
                     [ { Name = "Alltag"; Categories = [ category drogerie "Drogerie" 0m ] }
                       { Name = "Wohnen"; Categories = [ category miete "Miete" 0m; category strom "Strom" -30m ] } ] }

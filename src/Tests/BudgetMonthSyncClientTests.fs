@@ -21,7 +21,7 @@ let private food : BudgetCategory =
       Available = eur 80m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
 
 let private november = "2026-11-01"
 let private december = "2026-12-01"
@@ -33,12 +33,12 @@ let private today = DateTime(2026, 11, 21)
 
 /// Der Monat, wie das sofortige Lesen ihn bringt (Zugewiesen 900), und wie das Nachziehen ihn bringt (950).
 let private readMonth (key: string) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur 100m; CopiedAt = Some copiedAt; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
+    { Month = key; ToBeBudgeted = eur 100m; ToBeBudgetedByBb = None; CopiedAt = Some copiedAt; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
 
 let private syncedMonth (key: string) : BudgetMonth =
     { readMonth key with
         ToBeBudgeted = eur 50m
-        CopiedAt = Some (copiedAt.AddMinutes 1.)
+        ToBeBudgetedByBb = None; CopiedAt = Some (copiedAt.AddMinutes 1.)
         Groups = [ { Name = "Alltag"; Categories = [ { food with Assigned = eur 950m; Available = eur 130m } ] } ] }
 
 let private frame : BudgetFrame =
@@ -301,5 +301,41 @@ let private orderTests =
             Expect.isGreaterThan (count RereadInstead) 0 "nach Pause oder Target liest die Seite neu"
     ]
 
+// budgeting-q2h9k (ADR 0107 Punkt 5): BBs eigene Werte aus der Kette ab dem Anker als Text ohne Bewertung.
+let private bbHintTests =
+    testList "Hinweise „BB rechnet“ und „Vortrag BB“" [
+        testCase "„BB rechnet: x“ steht nur bei einer Abweichung von 10 Milliunits oder mehr" <| fun () ->
+            let withBb (byBb: decimal option) =
+                let framed = run [ FrameLoaded (Ok frame) ] (init ())
+                run [ Loaded (framed.MonthGeneration, Ok { readMonth november with ToBeBudgetedByBb = byBb |> Option.map eur }) ] framed
+            Expect.isNone (bbToBeBudgetedHint (withBb None)) "ohne Wert BBs"
+            Expect.isNone (bbToBeBudgetedHint (withBb (Some 100m))) "gleich"
+            Expect.isNone (bbToBeBudgetedHint (withBb (Some 100.009m))) "9 Milliunits darüber"
+            Expect.isNone (bbToBeBudgetedHint (withBb (Some 99.991m))) "9 Milliunits darunter"
+            Expect.equal (bbToBeBudgetedHint (withBb (Some 100.01m))) (Some "BB rechnet: 100,01 €") "10 Milliunits darüber"
+            Expect.equal (bbToBeBudgetedHint (withBb (Some 99.99m))) (Some "BB rechnet: 99,99 €") "10 Milliunits darunter"
+            Expect.equal (bbToBeBudgetedHint (withBb (Some -40m))) (Some "BB rechnet: -40,00 €") "im Minus"
+
+        testCase "„BB rechnet: x“ steht nie zusammen mit „YNAB-Stand von …“" <| fun () ->
+            let framed = run [ FrameLoaded (Ok frame) ] (init ())
+            let deviating = run [ Loaded (framed.MonthGeneration, Ok { readMonth november with ToBeBudgetedByBb = Some (eur 0m) }) ] framed
+            Expect.isSome (bbToBeBudgetedHint deviating) "vor dem Nachziehen"
+            let failed = run [ MonthSynced (deviating.MonthGeneration, november, Error "YNAB antwortet nicht (503)") ] deviating
+            Expect.isSome (ynabSyncHint today failed) "„YNAB-Stand von …“ steht"
+            Expect.isNone (bbToBeBudgetedHint failed) "dann kein „BB rechnet“"
+            let synced = run [ MonthSynced (failed.MonthGeneration, november, Ok (MonthChanged { syncedMonth november with ToBeBudgetedByBb = Some (eur 0m) })) ] failed
+            Expect.isSome (bbToBeBudgetedHint synced) "nach gelungenem Nachziehen wieder"
+
+        testCase "„Vortrag BB: x, YNAB: y“ steht nur bei abweichendem Vortrag" <| fun () ->
+            // Vortrag aus dem YNAB-Stand: Verfügbar 80 − Zugewiesen 900 − Aktivität 0 = −820.
+            let withBb (byBb: decimal option) = { food with CarryoverByBb = byBb |> Option.map eur }
+            Expect.isNone (Components.Budget.Inspector.carryoverDeviationHint (withBb None)) "ohne Wert BBs"
+            Expect.isNone (Components.Budget.Inspector.carryoverDeviationHint (withBb (Some -820m))) "gleich"
+            Expect.equal
+                (Components.Budget.Inspector.carryoverDeviationHint (withBb (Some 0m)))
+                (Some "Vortrag BB: 0,00 €, YNAB: -820,00 €")
+                "beide Beträge"
+    ]
+
 [<Tests>]
-let tests = testList "Nachziehen der Budget-Seite (Client)" [ startTests; hintTests; orderTests ]
+let tests = testList "Nachziehen der Budget-Seite (Client)" [ startTests; hintTests; orderTests; bbHintTests ]

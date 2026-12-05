@@ -32,13 +32,13 @@ const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const category = (n, name, available) => ({
   Id: guid(n), Name: name, Assigned: eur(available), Activity: eur(0), Available: eur(available),
-  Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, ActivityInYnab: null,
+  Underfunded: null, Target: null, Pause: null, OpenWriteBack: null, CarryoverByBb: null, ActivityInYnab: null,
 });
 const MONTH = "2026-11-01";
 const month = {
   Month: MONTH,
   ToBeBudgeted: eur(-182.9),
-  CopiedAt: null,
+  CopiedAt: null, ToBeBudgetedByBb: null,
   Groups: [
     { Name: "Lebenshaltung", Categories: [category(501, "Lebensmittel", 187.7), category(502, "Restaurant", 92)] },
     { Name: "Rücklagen", Categories: [category(503, "Urlaub", 1240)] },

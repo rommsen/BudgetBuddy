@@ -1,6 +1,6 @@
 /// Nachziehen beim Öffnen (budgeting-ffjk9, ADR 0101 Punkt 6): `syncBudgetMonth` beobachtet einen Monat, dessen Stand
 /// älter als 60 s oder veraltet ist, liest Fenster und Platzierung nach 5 min nach und liefert den Monat nur, wenn sich
-/// etwas geändert hat. Ein Budget-Befehl auf M markiert die Monate danach als veraltet.
+/// etwas geändert hat. Ein Budget-Befehl auf M markiert alle anderen Monate als veraltet (budgeting-q2h9k).
 module BudgetMonthSyncTests
 
 open System
@@ -166,7 +166,7 @@ let private handlerTests =
             calls.Clear()
 
             // Der Stand ist jetzt 61 s alt gestempelt (frisch): erst die Markierung macht ihn wieder fällig.
-            Budgeting.Persistence.markMonthsAfterStaleOn anchor (previousMonthKey key)
+            Budgeting.Persistence.markOtherMonthsStaleOn anchor (previousMonthKey key)
             Expect.equal (snapshotOn anchor key).Validity SnapshotValidity.Outdated "veraltet markiert"
             Expect.equal (sync connect port frame (t0.AddSeconds 62.) key) (Ok MonthUnchanged) "veraltet, 1 s alt, YNAB unverändert"
             Expect.equal (List.ofSeq calls) [ $"FetchMonth {key}" ] "veraltet: ein FetchMonth"
@@ -378,7 +378,10 @@ let private handlerTests =
             Expect.equal (sync connect failing frame (t0.AddMinutes 6.) key) (Error (YnabError.MonthNotOpen key)) "der Fehler"
             Expect.isNonEmpty (List.ofSeq frameCalls) "der fällige Rahmen wird nachgelesen"
 
-        testCase "Ein Zuweisen in M markiert M+1 und M+2 als veraltet, M-1 und M nicht" <| fun () ->
+        // budgeting-q2h9k (ADR 0107, Nachtrag zur Verfeinerung Punkt 6): eine Zuweisung in M senkt YNABs Zu verteilen
+        // früherer Monate. Bis dahin blieb der Stand von M-1 frisch und der Hinweis „BB rechnet“ zeigte bis zu 60 s eine
+        // falsche Abweichung.
+        testCase "Ein Zuweisen in M markiert M-1, M+1 und M+2 als veraltet, M selbst nicht" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()
             use _ = anchor
             let a = Guid.NewGuid()
@@ -392,14 +395,16 @@ let private handlerTests =
 
             Expect.equal
                 ([ before; m; after1; after2 ] |> List.map (fun key -> (snapshotOn anchor key).Validity))
-                [ SnapshotValidity.Current; SnapshotValidity.Current; SnapshotValidity.Outdated; SnapshotValidity.Outdated ]
-                "M-1 und M aktuell, M+1 und M+2 veraltet"
+                [ SnapshotValidity.Outdated; SnapshotValidity.Current; SnapshotValidity.Outdated; SnapshotValidity.Outdated ]
+                "M aktuell, M-1, M+1 und M+2 veraltet"
 
-            // Der veraltete Folgemonat wird beim nächsten Öffnen beobachtet, obwohl sein Stand erst 6 s alt ist.
+            // Der veraltete Vormonat und der veraltete Folgemonat werden beim nächsten Öffnen beobachtet, obwohl ihr
+            // Stand erst 6 s alt ist; M selbst nicht.
             calls.Clear()
             let frame, _ = heldFramePort t0
-            sync connect port frame (t0.AddSeconds 6.) after1 |> ignore
-            Expect.equal (fetches calls) [ $"FetchMonth {after1}" ] "ein FetchMonth für M+1"
+            for key in [ before; m; after1 ] do
+                sync connect port frame (t0.AddSeconds 6.) key |> ignore
+            Expect.equal (fetches calls) [ $"FetchMonth {before}"; $"FetchMonth {after1}" ] "ein FetchMonth für M-1 und M+1, keiner für M"
 
         testCase "Nachziehen zuerst, dann Befehl: der Befehl wartet, keine falsche Beobachtung, der neuere Stand bleibt" <| fun () ->
             let anchor, connect = BudgetEventsFixture.isolatedDb ()

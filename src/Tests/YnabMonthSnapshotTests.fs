@@ -355,13 +355,13 @@ let private apiTests =
             let throwing, calls = countingThrowingPort ()
             let portFor _ _ = throwing
 
-            match Server.Api.budgetMonthFor (Some "t") (Some "b") withSnapshot portFor now |> run with
+            match Server.Api.budgetMonthFor (Some "t") (Some "b") withSnapshot portFor None now |> run with
             | Ok m -> Expect.equal (m.Groups |> List.collect (fun g -> g.Categories) |> List.map (fun c -> c.Id)) [ a ] "aus dem Stand"
             | Error e -> failtest e
             Expect.equal calls.Value 0 "kein Aufruf"
 
             // Gegenbeweis: derselbe Port wird für einen Monat ohne Stand gefragt.
-            Expect.throws (fun () -> Server.Api.budgetMonthFor (Some "t") (Some "b") without portFor now |> run |> ignore) "ohne Stand fragt es YNAB"
+            Expect.throws (fun () -> Server.Api.budgetMonthFor (Some "t") (Some "b") without portFor None now |> run |> ignore) "ohne Stand fragt es YNAB"
             Expect.equal calls.Value 1 "ein Aufruf"
 
         // `budgetApiWith.getBudgetMonth`: der Endpoint der Budget-Seite und der Übersicht (`Overview/State.fs` ruft

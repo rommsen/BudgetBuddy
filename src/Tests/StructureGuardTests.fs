@@ -705,6 +705,16 @@ let private apiWirings =
       // die Settings, `GET /months/{m}`, `GET /months` und die Lese-Quellen des Kassenbuchs.
       @"\bliveReferencePort\s*:\s*Server\.Budgeting\.ReferenceWorker\.ReferencePort\s*=\s*Server\.Budgeting\.ReferenceWorker\.referencePortWith\s+Persistence\.getConnection\s+\(fun\s*\(\)\s*->\s*ynabAccessWith\s+Persistence\.Settings\.getSetting\)\s+\(fun\s+token\s+budgetId\s+monthKey\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+monthKey\)\s+\(fun\s+token\s+budgetId\s*->\s*YnabClient\.getMonths\s+token\s+budgetId\)\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
       @"\bliveLedgerInputPort\s*:\s*Server\.Budgeting\.QueryHandlers\.LedgerInputPort\s*=\s*\{\s*KnownCategories\s*=\s*fun\s*\(\)\s*->\s*async\s*\{\s*let!\s+names\s*=\s*Ledger\.Persistence\.loadCategoryNames\s*\(\)\s+in\s+return\s+names\s*\|>\s*Map\.keys\s*\|>\s*List\.ofSeq\s*\}\s+MonthlyActivity\s*=\s*Ledger\.QueryHandlers\.getMonthlyActivityByCategory\s+EntriesNotInYnab\s*=\s*Ledger\.Persistence\.loadEntriesNotLinkedToYnab\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth\s+BalancesAtMonthEnds\s*=\s*Ledger\.QueryHandlers\.getAccountBalancesAtMonthEnds\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}"
+      // Laufender Vergleich und BBs Werte auf der Budget-Seite (budgeting-q2h9k): `runningChainPortWith`, Lesen und
+      // Nachziehen mit Kette sind auf einer eigenen Datenbank mit Fake-Kassenbuch getestet
+      // (`BudgetRunningComparisonTests`). Hier bleibt der Anschluss an die Datenbank der Anwendung, das Kassenbuch, den
+      // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` und `syncBudgetMonth`.
+      @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
+      @"\bSome\s*\{\s*Port\s*=\s*liveRunningChainPort\s*;\s*CurrentMonth\s*=\s*Server\.Budgeting\.Domain\.currentMonthKey\s+\(today\s*\(\)\)\s*\}"
+      @"\bbudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s*\(\)\)\s+\(utcNow\s*\(\)\)"
+      @"\bsyncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s*\(\)\)\s+\(utcNow\s*\(\)\)"
+      @"\bQueryHandlers\.budgetMonth\s+chain\s+port\s+now\s+key\b"
+      @"\bQueryHandlers\.syncMonth\s+chain\s+port\s+framePort\s+now\s+key\b"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
@@ -915,6 +925,12 @@ let hostedServiceGuardTests =
                   "let private payeePush () : Async<Ledger.CommandHandlers.PayeePush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId) refusedPush\n\n"
                   "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
+                  "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
+                  "    let runningChain () : Server.Budgeting.QueryHandlers.RunningChainSource option =\n        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey (today ()) }\n"
+                  "        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain ()) (utcNow ())\n"
+                  "        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain ()) (utcNow ())\n"
+                  "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now key)\n"
+                  "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now key)\n"
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
@@ -936,6 +952,14 @@ let hostedServiceGuardTests =
                   "UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = (fun _ -> async.Return [])", "Ketten-Rücktest ohne Unkategorisiertes"
                   "BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds", "BalancesAtMonthEnds = (fun _ -> async.Return [])", "Kontrollsumme ohne Salden"
                   "FirstEntryDate = Ledger.Persistence.loadFirstEntryDate", "FirstEntryDate = (fun () -> async.Return None)", "Bezugssummen des Ankers ohne Beginn des Kassenbuchs"
+                  "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith fakeConnection liveLedgerInputPort", "Kette auf fremder Datenbank"
+                  "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith Persistence.getConnection fakeLedgerInputPort", "Kette mit fremdem Kassenbuch"
+                  "Port = liveRunningChainPort;", "Port = fakeRunningChainPort;", "Seite mit fremder Kette"
+                  "currentMonthKey (today ())", "currentMonthKey (DateOnly.FromDateTime DateTime.Today)", "Kettenende am Prozess-Tag"
+                  "portFor (runningChain ()) (utcNow ())", "portFor None (utcNow ())", "Lesen ohne Kette"
+                  "framePortFor (runningChain ()) (utcNow ())", "framePortFor None (utcNow ())", "Nachziehen ohne Kette"
+                  "QueryHandlers.budgetMonth chain port", "QueryHandlers.budgetMonth None port", "Lesen verwirft die Kette"
+                  "QueryHandlers.syncMonth chain port", "QueryHandlers.syncMonth None port", "Nachziehen verwirft die Kette"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"

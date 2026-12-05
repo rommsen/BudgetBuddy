@@ -105,14 +105,14 @@ let groupCheckTests =
 
 let private budgetCategory (id: Guid) (name: string) (activity: decimal) (available: decimal) : BudgetCategory =
     { Id = id; Name = name; Assigned = eur 0m; Activity = eur activity; Available = eur available; Underfunded = None
-      Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+      Target = None; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
 
 [<Tests>]
 let pageListTests =
     testList "Budget-Liste: Kategorien einer deaktivierten Gruppe" [
         testCase "ohne Aktivität und Verfügbares fehlt die Gruppe, sonst steht sie nur mit diesen Kategorien da" <| fun () ->
             let month : BudgetMonth =
-                { Month = november; ToBeBudgeted = eur 0m; CopiedAt = None
+                { Month = november; ToBeBudgeted = eur 0m; ToBeBudgetedByBb = None; CopiedAt = None
                   Groups =
                     [ { Name = "Wohnen"; Categories = [ budgetCategory miete "Miete" 0m 0m; budgetCategory strom "Strom" -30m 0m ] }
                       { Name = "Freizeit"; Categories = [ budgetCategory kino "Kino" 0m 0m; budgetCategory sportverein "Sportverein" 0m 0m ] }

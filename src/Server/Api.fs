@@ -1599,30 +1599,34 @@ let withYnabPort
         })
 
 /// Der Weg der Budget-Seite ohne Settings und Netz: Monat prüfen, dann lesen. Ein abgelehnter Monat
-/// fragt YNAB nicht. `now` stempelt Übernahme und Beobachtungen des Lesens (UTC, budgeting-dgrp7).
+/// fragt YNAB nicht. `now` stempelt Übernahme und Beobachtungen des Lesens (UTC, budgeting-dgrp7). `chain` sind die
+/// Quellen von BBs Kette ab dem Anker für die Hinweise (budgeting-q2h9k), `None` ohne sie.
 let budgetMonthFor
     (tokenOpt: string option)
     (budgetOpt: string option)
     (monthKeyText: string)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
+    (chain: Server.Budgeting.QueryHandlers.RunningChainSource option)
     (now: DateTime)
     : Async<Result<Shared.Budgeting.BudgetMonth, string>> =
     async {
         match Validation.validateMonthKey monthKeyText with
         | Error message -> return Error message
         | Ok key ->
-            return! withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth port now key)
+            return! withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now key)
     }
 
 /// Das Nachziehen der Budget-Seite ohne Settings und Netz (budgeting-ffjk9): Monat prüfen, dann
 /// `QueryHandlers.syncMonth` mit YNAB-Port und Rahmen-Port. Ein abgelehnter Monat fragt YNAB nicht. `now` ist die Uhr
-/// der Frische (UTC) und stempelt das Beobachten.
+/// der Frische (UTC) und stempelt das Beobachten. `chain` sind die Quellen des laufenden Vergleichs (budgeting-q2h9k),
+/// `None` ohne ihn.
 let syncBudgetMonthFor
     (tokenOpt: string option)
     (budgetOpt: string option)
     (monthKeyText: string)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (framePortFor: string -> YnabBudgetId -> Server.Budgeting.QueryHandlers.BudgetFramePort)
+    (chain: Server.Budgeting.QueryHandlers.RunningChainSource option)
     (now: DateTime)
     : Async<Result<Shared.Budgeting.BudgetMonthSync, string>> =
     async {
@@ -1631,7 +1635,7 @@ let syncBudgetMonthFor
         | Ok key ->
             return!
                 withYnabPort tokenOpt budgetOpt (fun token budgetId -> portFor token budgetId, framePortFor token budgetId) (fun (port, framePort) ->
-                    Server.Budgeting.QueryHandlers.syncMonth port framePort now key)
+                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now key)
     }
 
 /// Prüft den Monat von "Targets anwenden" gegen den laufenden Monat.
@@ -1902,6 +1906,11 @@ let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =
         (fun token budgetId -> YnabClient.getMonths token budgetId)
         liveLedgerInputPort
 
+/// Die Quellen von BBs Kette ab dem Anker im laufenden Server (budgeting-q2h9k, ADR 0107 Punkt 5): Datenbank der
+/// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer sind `getBudgetMonth` und `syncBudgetMonth`.
+let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
+    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort
+
 /// Die Budget-Seite ohne Settings, Netz und Uhr: liest den Monat live aus YNAB. Nur "Targets
 /// anwenden" und "Verschieben" schreiben (nach YNAB und in die Budget-Bewegungen), "Target pausieren"
 /// schreibt nur in BB. "Verschieben"
@@ -1915,6 +1924,9 @@ let budgetApiWith
     : BudgetApi =
     let ynabSettings () = ynabSettingsWith setting
     let today () = Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())
+    // BBs Kette ab dem Anker für Lesen und Nachziehen (budgeting-q2h9k): der laufende Monat bestimmt das Kettenende BB.
+    let runningChain () : Server.Budgeting.QueryHandlers.RunningChainSource option =
+        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey (today ()) }
     { getBudgetFrame = fun () -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
         return! withYnabPort tokenOpt budgetOpt framePortFor (fun port ->
@@ -1923,12 +1935,12 @@ let budgetApiWith
 
       getBudgetMonth = fun monthKeyText -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
-        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (utcNow ())
+        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain ()) (utcNow ())
       }
 
       syncBudgetMonth = fun monthKeyText -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
-        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (utcNow ())
+        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain ()) (utcNow ())
       }
 
       previewTargets = fun monthKeyText -> async {
