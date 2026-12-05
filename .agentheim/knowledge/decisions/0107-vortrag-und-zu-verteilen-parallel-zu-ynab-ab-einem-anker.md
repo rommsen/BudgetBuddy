@@ -232,4 +232,15 @@ nachgerechnet; im Test-Budget zählt das Tracking-Konto nicht mit, in Romans Bud
 8. **Buchungen in der Zukunft** kommen im Kassenbuch nicht vor (Roman, 2026-12-05). Taucht eine auf, zählt sie als
    Eingabe ihres Monats.
 
-Gebaut ist davon noch nichts. Die Punkte gelten, sobald die drei Tasks integriert sind.
+Gebaut ist davon budgeting-f9m2x (siehe den Nachtrag zum Bau). Die Punkte zu budgeting-j5v7a und budgeting-q2h9k gelten, sobald diese Tasks integriert sind.
+
+## Nachtrag 2026-12-05, Bau budgeting-f9m2x
+1. Die Kategorie-Zeilen des Ketten-Rücktests vergleichen Verfügbar BB gegen YNAB mit einer Zerlegung nach Abweichung
+   bei Vortrag, Zugewiesen und Aktivität; die Zeilen des Ein-Schritt-Rücktests vergleichen weiter den Vortrag. Grund:
+   So steht eine Abweichung schon in dem Monat, in dem sie entsteht, und eine offene Rückschreibung ist im selben
+   Monat als Ursache sichtbar. Vom Worker entschieden, weil die Task nur „Vergleich je Monat mit `compareMonth`“
+   nannte; der Verifier hält es für vereinbar mit den Kriterien.
+2. Die Referenz hält ihr Kettenende L in `ynab_reference_chain_end`. Eine Referenz ohne Kettenende gilt als
+   veraltet, damit der erste Lauf nach dem Deploy bis L liest.
+3. „Kategorie unbekannt“ prüft BB an Referenz, Soll und den Kategorien aus `ledger_categories`.
+4. Der Ketten-Rücktest vergleicht den Startmonat nicht, nur die Monate danach bis L.

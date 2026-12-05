@@ -956,14 +956,15 @@ type MonthInputs = {
 
 /// Der Stand eines Monats nach BBs Regeln (Milliunits): je zählender Kategorie Vortrag und Verfügbar (mit
 /// Vorzeichen), Uncategorized als eigene Kategorie ohne Zuweisung mit Vortrag und Verfügbar (budgeting-n4k8s) und Zu
-/// verteilen.
+/// verteilen als Stand am Monatsende C(M) (budgeting-f9m2x, ADR 0107 Nachtrag zur Probe). YNABs gemeldeten Wert
+/// liefert erst `toBeBudgetedAsReported`.
 type MonthBalance = {
     Month: string
     Carryover: Map<Guid, int64>
     Available: Map<Guid, int64>
     UncategorizedCarryover: int64
     UncategorizedAvailable: int64
-    ToBeBudgeted: BudgetFigure
+    EndOfMonthToBeBudgeted: BudgetFigure
 }
 
 let private milli (money: Money) : int64 = toMilliunits money
@@ -975,39 +976,88 @@ let roundToCent (milliunits: int64) : int64 =
 let private isInflow (c: YnabMonthCategory) = c.Internal && c.Name = InflowCategoryName
 let private isUncategorized (c: YnabMonthCategory) = c.Internal && c.Name = UncategorizedCategoryName
 
+/// Die Inflow-Kategorie eines YNAB-Monats: genau eine `internal`-Kategorie „Inflow: Ready to Assign“. Fehlt sie oder
+/// gibt es sie mehrfach, ein `Error` mit Grund.
+let inflowCategoryOf (month: YnabMonth) : Result<YnabMonthCategory, string> =
+    match month.Categories |> List.filter isInflow with
+    | [ one ] -> Ok one
+    | [] -> Error $"Inflow-Kategorie „{InflowCategoryName}“ fehlt"
+    | many -> Error $"Inflow-Kategorie „{InflowCategoryName}“ gibt es {List.length many}-mal"
+
 /// Die Eingaben eines YNAB-Monats: Zugewiesen und Aktivität der zählenden Kategorien, Zuflüsse aus der Aktivität der
 /// Inflow-Kategorie (fehlt sie oder gibt es sie mehrfach, ein `Error` mit Grund), die Aktivität ohne Kategorie.
 let inputsOfYnabMonth (month: YnabMonth) : MonthInputs =
-    let inflow =
-        match month.Categories |> List.filter isInflow with
-        | [ one ] -> Ok (milli one.Activity)
-        | [] -> Error $"Inflow-Kategorie „{InflowCategoryName}“ fehlt"
-        | many -> Error $"Inflow-Kategorie „{InflowCategoryName}“ gibt es {List.length many}-mal"
     { Month = month.Month
       Categories =
         month.Categories
         |> List.filter (fun c -> not c.Internal)
         |> List.map (fun c -> { Id = c.Id; Assigned = milli c.Assigned; Activity = milli c.Activity })
-      Inflow = inflow
+      Inflow = inflowCategoryOf month |> Result.map (fun c -> milli c.Activity)
       Uncategorized = month.Categories |> List.filter isUncategorized |> List.sumBy (fun c -> milli c.Activity) }
 
 /// YNABs Vortrag einer Kategorie, aus dem Monat zurückgerechnet: Verfügbar − Zugewiesen − Aktivität.
 let private ynabCarryover (c: YnabMonthCategory) : int64 = milli c.Available - milli c.Assigned - milli c.Activity
 
+/// YNABs Lesart von Zu verteilen (ADR 0107, Nachtrag zur Probe budgeting-t6w3b): min(C(M), max(0, C(L))), mit C(M)
+/// dem Stand am Monatsende und C(L) dem Stand am Ende der Kette. Ein Monat im Minus zeigt sein eigenes Minus, jeder
+/// andere ist durch das gedeckelt, was am Ende der Kette frei ist. Nur für den Vergleich mit YNABs `to_be_budgeted`
+/// und die Anzeige; Kette, Startwerte und Kontrollsumme rechnen mit C.
+let toBeBudgetedAsReported (chainEnd: int64) (endOfMonth: int64) : int64 =
+    min endOfMonth (max 0L chainEnd)
+
+/// Die Summe der Überziehungen eines YNAB-Monats aus YNABs Verfügbar (negativ oder 0): jedes Minus einer zählenden
+/// Kategorie, auch ausgeblendet und gelöscht, und von Uncategorized, wie `overspentOf`.
+let overspentOfYnabMonth (month: YnabMonth) : int64 =
+    month.Categories
+    |> List.filter (fun c -> not c.Internal || isUncategorized c)
+    |> List.sumBy (fun c -> min 0L (milli c.Available))
+
+/// Der Stand am Monatsende C(M) je YNAB-Monat, rückwärts gerechnet ab dem letzten Monat L (ADR 0107, Nachtrag zur
+/// Probe, Weg a): C(L) ist YNABs `to_be_budgeted` von L, dann C(K−1) = C(K) − Zuflüsse(K) + Summe Zugewiesen(K) −
+/// Überziehungen(K−1). `months` ist ältester zuerst, der letzte ist L. Jeder gegebene Monat steht im Ergebnis:
+/// gerechnet für den lückenlosen Schwanz bis L, davor nicht gerechnet mit Grund (Lücke in der Monatsfolge, doppelter
+/// Monat, keine eindeutige Inflow-Kategorie in Monat K für alle Monate vor K). Nie gerundet.
+let endOfMonthToBeBudgeted (months: YnabMonth list) : Map<string, BudgetFigure> =
+    match List.rev months with
+    | [] -> Map.empty
+    | last :: earlier ->
+        let step (later: YnabMonth, laterFigure: BudgetFigure, found: (string * BudgetFigure) list) (month: YnabMonth) =
+            let figure =
+                match laterFigure with
+                | BudgetFigure.NotComputed reason -> BudgetFigure.NotComputed reason
+                | BudgetFigure.Computed _ when month.Month = later.Month ->
+                    BudgetFigure.NotComputed $"Monat {month.Month} steht doppelt in der Referenz"
+                | BudgetFigure.Computed _ when nextMonthKey month.Month <> later.Month ->
+                    BudgetFigure.NotComputed $"Lücke in der Monatsfolge zwischen {month.Month} und {later.Month}"
+                | BudgetFigure.Computed endOfLater ->
+                    let inputs = inputsOfYnabMonth later
+                    match inputs.Inflow with
+                    | Error reason -> BudgetFigure.NotComputed $"{later.Month}: {reason}"
+                    | Ok inflow ->
+                        let assigned = inputs.Categories |> List.sumBy (fun c -> c.Assigned)
+                        BudgetFigure.Computed (endOfLater - inflow + assigned - overspentOfYnabMonth month)
+            month, figure, (month.Month, figure) :: found
+        let atEnd = BudgetFigure.Computed (milli last.ToBeBudgeted)
+        let _, _, found = earlier |> List.fold step (last, atEnd, [ last.Month, atEnd ])
+        // `found` steht ältester zuerst. Umgedreht gewinnt bei einem doppelten Monat der zuletzt gerechnete Eintrag,
+        // also "nicht gerechnet".
+        found |> List.rev |> Map.ofList
+
 /// Der Startwert aus einem YNAB-Monat: YNABs Verfügbar und Vortrag je zählender Kategorie, Verfügbar ohne Kategorie
-/// und YNABs Zu verteilen.
-let balanceOfYnabMonth (month: YnabMonth) : MonthBalance =
+/// und der Stand am Monatsende `endOfMonth` (aus `endOfMonthToBeBudgeted`). YNABs gemeldeter Wert ist nie Startwert:
+/// für abgeschlossene Monate ist er gedeckelt.
+let balanceOfYnabMonth (endOfMonth: BudgetFigure) (month: YnabMonth) : MonthBalance =
     let counting = month.Categories |> List.filter (fun c -> not c.Internal)
     { Month = month.Month
       Carryover = counting |> List.map (fun c -> c.Id, ynabCarryover c) |> Map.ofList
       Available = counting |> List.map (fun c -> c.Id, milli c.Available) |> Map.ofList
       UncategorizedCarryover = month.Categories |> List.filter isUncategorized |> List.sumBy ynabCarryover
       UncategorizedAvailable = month.Categories |> List.filter isUncategorized |> List.sumBy (fun c -> milli c.Available)
-      ToBeBudgeted = BudgetFigure.Computed (milli month.ToBeBudgeted) }
+      EndOfMonthToBeBudgeted = endOfMonth }
 
 /// Die Summe Verfügbar eines Monats (budgeting-n4k8s): alle zählenden Kategorien samt ausgeblendeten und gelöschten
-/// und Uncategorized, jeweils mit Vorzeichen. „Inflow: Ready to Assign“ zählt nicht. Aufrufer erst mit der
-/// Kontrollsumme (budgeting-f9m2x).
+/// und Uncategorized, jeweils mit Vorzeichen. „Inflow: Ready to Assign“ zählt nicht. Aufrufer ist die Kontrollsumme
+/// des Ketten-Rücktests (`controlSumGap`).
 let totalAvailable (balance: MonthBalance) : int64 =
     (balance.Available |> Map.toSeq |> Seq.sumBy snd) + balance.UncategorizedAvailable
 
@@ -1016,9 +1066,9 @@ let private overspentOf (balance: MonthBalance) : int64 =
     (balance.Available |> Map.toSeq |> Seq.sumBy (fun (_, v) -> min 0L v)) + min 0L balance.UncategorizedAvailable
 
 /// Der Folgemonat nach ADR 0107 Punkt 1: Vortrag = max(0, Verfügbar des Vormonats), Verfügbar = Vortrag + Zugewiesen
-/// + Aktivität auf Cent gerundet, Zu verteilen = Vormonat + Zuflüsse − Summe Zugewiesen + Überziehungen des Vormonats.
-/// Eine Kategorie des Vormonats ohne Eingaben trägt ihren Vortrag weiter. Ohne gerechnetes Zu verteilen im Vormonat
-/// oder ohne eindeutige Inflow-Kategorie ist Zu verteilen nicht gerechnet, der Vortrag schon.
+/// + Aktivität auf Cent gerundet, Stand am Monatsende = Vormonat + Zuflüsse − Summe Zugewiesen + Überziehungen des
+/// Vormonats. Eine Kategorie des Vormonats ohne Eingaben trägt ihren Vortrag weiter. Ohne gerechneten Stand im
+/// Vormonat oder ohne eindeutige Inflow-Kategorie ist Zu verteilen nicht gerechnet, der Vortrag schon.
 let stepMonth (previous: MonthBalance) (inputs: MonthInputs) : MonthBalance =
     let carry id = max 0L (previous.Available |> Map.tryFind id |> Option.defaultValue 0L)
     let given = inputs.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
@@ -1034,7 +1084,7 @@ let stepMonth (previous: MonthBalance) (inputs: MonthInputs) : MonthBalance =
             id, roundToCent (carryover[id] + assigned + activity))
         |> Map.ofList
     let toBeBudgeted =
-        match previous.ToBeBudgeted, inputs.Inflow with
+        match previous.EndOfMonthToBeBudgeted, inputs.Inflow with
         | BudgetFigure.NotComputed reason, _ -> BudgetFigure.NotComputed reason
         | _, Error reason -> BudgetFigure.NotComputed reason
         | BudgetFigure.Computed before, Ok inflow ->
@@ -1044,7 +1094,7 @@ let stepMonth (previous: MonthBalance) (inputs: MonthInputs) : MonthBalance =
       Available = available
       UncategorizedCarryover = max 0L previous.UncategorizedAvailable
       UncategorizedAvailable = roundToCent (max 0L previous.UncategorizedAvailable + inputs.Uncategorized)
-      ToBeBudgeted = toBeBudgeted }
+      EndOfMonthToBeBudgeted = toBeBudgeted }
 
 /// `stepMonth` über die Monate, in der gegebenen Folge. Der Stand jedes Monats, ohne `start`. Die Kette rechnet nur
 /// aus den Eingaben und hält keinen Zwischenstand fest: Nach einem Kategorisieren ergibt sie dasselbe, als hätte die
@@ -1052,11 +1102,21 @@ let stepMonth (previous: MonthBalance) (inputs: MonthInputs) : MonthBalance =
 let chainMonths (start: MonthBalance) (months: MonthInputs list) : MonthBalance list =
     List.scan stepMonth start months |> List.tail
 
-/// Wofür eine Vergleichszeile steht: Vortrag einer Kategorie (auch der unkategorisierten Buchungen) oder Zu verteilen.
+/// Die Lücke der Kontrollsumme (ADR 0107 Punkt 2, Nachtrag zur Probe): Salden aller Konten bis Monatsende − Summe
+/// Verfügbar − Stand am Monatsende C(M). Passen Kassenbuch und Stand zusammen, ist sie 0, auch im Minus. Ist C(M)
+/// nicht gerechnet, ist es die Lücke auch.
+let controlSumGap (accountBalancesAtMonthEnd: int64) (balance: MonthBalance) : BudgetFigure =
+    match balance.EndOfMonthToBeBudgeted with
+    | BudgetFigure.Computed endOfMonth -> BudgetFigure.Computed (accountBalancesAtMonthEnd - totalAvailable balance - endOfMonth)
+    | BudgetFigure.NotComputed reason -> BudgetFigure.NotComputed reason
+
+/// Wofür eine Vergleichszeile steht: eine Kategorie (auch die unkategorisierten Buchungen), Zu verteilen oder die
+/// Kontrollsumme (nur im Ketten-Rücktest).
 [<RequireQualifiedAccess>]
 type ComparisonKey =
     | Category of Guid
     | ToBeBudgeted
+    | ControlSum
 
 /// Die Ursache einer Vergleichszeile.
 [<RequireQualifiedAccess>]
@@ -1071,6 +1131,12 @@ type ComparisonCause =
     | InternalWithActivity
     /// BB kennt die Kategorie aus dem Vormonat, YNABs Monat nicht.
     | MissingInYnab
+    /// Ketten-Rücktest: das Soll weicht von YNABs Zugewiesen ab, die Rückschreibung ist offen.
+    | OpenWriteBack
+    /// Ketten-Rücktest: die Aktivität weicht um genau die Buchungen ab, die noch nicht in YNAB sind.
+    | NotYetInYnab
+    /// Ketten-Rücktest: BB kennt die Kategorie (Kassenbuch, Soll oder Vormonat), YNABs Monat nicht.
+    | CategoryUnknown
 
 /// Eine Vergleichszeile (Milliunits). `Breakdown` ist die Zerlegung als benannte Teile.
 type BalanceComparison = {
@@ -1089,16 +1155,47 @@ let private causeOf (bb: int64) (ynab: int64) : ComparisonCause =
     | diff when diff < 10L -> ComparisonCause.Rounding
     | _ -> ComparisonCause.Unexplained
 
+let private ynabParts (c: YnabMonthCategory) =
+    [ "Zugewiesen YNAB", milli c.Assigned; "Aktivität YNAB", milli c.Activity; "Verfügbar YNAB", milli c.Available ]
+
+/// Die Zeile `to-be-budgeted`: BB in YNABs Lesart aus dem Kettenende `chainEnd` und BBs Stand am Monatsende `bb`,
+/// gegen YNABs `to_be_budgeted`. Ist einer der beiden nicht gerechnet, ist es die Zeile mit dem Grund.
+let private toBeBudgetedRow (chainEnd: BudgetFigure) (previous: MonthBalance) (inputs: MonthInputs) (bb: MonthBalance) (ynab: YnabMonth) : BalanceComparison =
+    let ynabValue = milli ynab.ToBeBudgeted
+    let parts =
+        [ match previous.EndOfMonthToBeBudgeted with
+          | BudgetFigure.Computed before -> yield "Zu verteilen Vormonat", before
+          | BudgetFigure.NotComputed _ -> ()
+          match inputs.Inflow with
+          | Ok inflow -> yield "Zuflüsse", inflow
+          | Error _ -> ()
+          yield "Summe Zugewiesen", inputs.Categories |> List.sumBy (fun c -> c.Assigned)
+          yield "Überziehungen Vormonat", overspentOf previous
+          match bb.EndOfMonthToBeBudgeted with
+          | BudgetFigure.Computed endOfMonth -> yield "Zu verteilen BB am Monatsende", endOfMonth
+          | BudgetFigure.NotComputed _ -> ()
+          match chainEnd with
+          | BudgetFigure.Computed atEnd -> yield "Kettenende BB", atEnd
+          | BudgetFigure.NotComputed _ -> ()
+          yield "Zu verteilen YNAB", ynabValue ]
+    let row value cause =
+        { Month = ynab.Month; Key = ComparisonKey.ToBeBudgeted; Bb = value; Ynab = Some ynabValue; Breakdown = parts; Cause = cause }
+    match bb.EndOfMonthToBeBudgeted, chainEnd with
+    | BudgetFigure.NotComputed reason, _
+    | _, BudgetFigure.NotComputed reason -> row None (ComparisonCause.NotComputed reason)
+    | BudgetFigure.Computed endOfMonth, BudgetFigure.Computed atEnd ->
+        let value = toBeBudgetedAsReported atEnd endOfMonth
+        row (Some value) (causeOf value ynabValue)
+
 /// Vergleicht BBs Folgemonat aus `previous` und `inputs` mit YNABs Monat: je Kategorie den Vortrag (zählende
 /// Kategorien samt ausgeblendeten und gelöschten, die unkategorisierten Buchungen, jede andere `internal`-Kategorie
-/// mit Aktivität mit eigener Ursache, jede nur BB bekannte Kategorie als fehlend in YNAB) und je Monat Zu verteilen.
-let compareMonth (previous: MonthBalance) (inputs: MonthInputs) (ynab: YnabMonth) : BalanceComparison list =
+/// mit Aktivität mit eigener Ursache, jede nur BB bekannte Kategorie als fehlend in YNAB) und je Monat Zu verteilen in
+/// YNABs Lesart mit dem Kettenende `chainEnd` (budgeting-f9m2x).
+let compareMonth (chainEnd: BudgetFigure) (previous: MonthBalance) (inputs: MonthInputs) (ynab: YnabMonth) : BalanceComparison list =
     let bb = stepMonth previous inputs
     let given = inputs.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
     let row key bbValue ynabValue breakdown cause =
         { Month = ynab.Month; Key = key; Bb = bbValue; Ynab = ynabValue; Breakdown = breakdown; Cause = cause }
-    let ynabParts (c: YnabMonthCategory) =
-        [ "Zugewiesen YNAB", milli c.Assigned; "Aktivität YNAB", milli c.Activity; "Verfügbar YNAB", milli c.Available ]
     let counting =
         ynab.Categories
         |> List.filter (fun c -> not c.Internal)
@@ -1134,27 +1231,15 @@ let compareMonth (previous: MonthBalance) (inputs: MonthInputs) (ynab: YnabMonth
         |> List.filter (fun c -> c.Internal && not (isInflow c) && not (isUncategorized c) && milli c.Activity <> 0L)
         |> List.map (fun c ->
             row (ComparisonKey.Category c.Id) None (Some (ynabCarryover c)) (ynabParts c) ComparisonCause.InternalWithActivity)
-    let toBeBudgeted =
-        let ynabValue = milli ynab.ToBeBudgeted
-        let parts =
-            [ match previous.ToBeBudgeted with
-              | BudgetFigure.Computed before -> yield "Zu verteilen Vormonat", before
-              | BudgetFigure.NotComputed _ -> ()
-              match inputs.Inflow with
-              | Ok inflow -> yield "Zuflüsse", inflow
-              | Error _ -> ()
-              yield "Summe Zugewiesen", inputs.Categories |> List.sumBy (fun c -> c.Assigned)
-              yield "Überziehungen Vormonat", overspentOf previous
-              yield "Zu verteilen YNAB", ynabValue ]
-        match bb.ToBeBudgeted with
-        | BudgetFigure.Computed value -> row ComparisonKey.ToBeBudgeted (Some value) (Some ynabValue) parts (causeOf value ynabValue)
-        | BudgetFigure.NotComputed reason -> row ComparisonKey.ToBeBudgeted None (Some ynabValue) parts (ComparisonCause.NotComputed reason)
-    counting @ uncategorized @ otherInternal @ missing @ [ toBeBudgeted ]
+    counting @ uncategorized @ otherInternal @ missing @ [ toBeBudgetedRow chainEnd previous inputs bb ynab ]
 
-/// Die Referenz aus YNAB (ADR 0107 Punkt 3): die nachgelesenen Monate und der Zeitpunkt des Lesens (UTC). Zustand.
+/// Die Referenz aus YNAB (ADR 0107 Punkt 3): die nachgelesenen Monate, ältester zuerst, der Zeitpunkt des Lesens (UTC)
+/// und das Kettenende L, der späteste Monat aus `GET /months` (budgeting-f9m2x). `None` bei einer Referenz von vor
+/// budgeting-f9m2x. Zustand.
 type YnabReference = {
     Months: YnabMonth list
     FetchedAt: DateTime
+    ChainEnd: string option
 }
 
 /// Wie lange eine Referenz gilt, bevor der Dienst sie neu liest.
@@ -1165,14 +1250,58 @@ let referenceMonths (currentMonth: string) : string list =
     let first = DateTime.ParseExact(currentMonth, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
     [ for back in 24 .. -1 .. 0 -> monthKeyOf (first.AddMonths(-back)) ]
 
-/// Gilt die gehaltene Referenz noch? Nein ohne Referenz, wenn sie 7 Tage oder älter ist oder den laufenden Monat
-/// nicht enthält (das Fenster ist weitergerückt).
+/// Wie weit das Kettenende höchstens hinter dem laufenden Monat liegen darf, damit die Referenz die Monate dazwischen
+/// liest (ADR 0107, Nachtrag zur Verfeinerung Punkt 3).
+[<Literal>]
+let MaxMonthsAfterCurrent = 12
+
+/// Die Monate nach dem laufenden bis zum Kettenende L, die die Referenz zusätzlich liest, ältester zuerst. Leer, wenn
+/// L nicht nach dem laufenden Monat liegt. Liegt L mehr als zwölf Monate dahinter, ein `Error` mit Grund.
+let monthsUntilChainEnd (currentMonth: string) (chainEnd: string) : Result<string list, string> =
+    let parse (key: string) = DateTime.ParseExact(key, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+    let current = parse currentMonth
+    let last = parse chainEnd
+    let distance = (last.Year - current.Year) * 12 + last.Month - current.Month
+    if distance <= 0 then
+        Ok []
+    elif distance > MaxMonthsAfterCurrent then
+        Error $"Kettenende {chainEnd} liegt {distance} Monate nach dem laufenden Monat, höchstens {MaxMonthsAfterCurrent}"
+    else
+        Ok [ for ahead in 1 .. distance -> monthKeyOf (current.AddMonths ahead) ]
+
+/// Was der Monat am Kettenende trägt, obwohl er nach YNABs Fensterregel keine Eingaben hat (ADR 0107, offene Frage a
+/// in budgeting-f9m2x): „Zugewiesen“, „Aktivität“, „negatives Verfügbar“. Leer im Normalfall. Ohne Beträge.
+let chainEndInputs (month: YnabMonth) : string list =
+    let counting = month.Categories |> List.filter (fun c -> not c.Internal || isUncategorized c)
+    [ if counting |> List.exists (fun c -> milli c.Assigned <> 0L) then "Zugewiesen"
+      if month.Categories |> List.exists (fun c -> milli c.Activity <> 0L) then "Aktivität"
+      if counting |> List.exists (fun c -> milli c.Available < 0L) then "negatives Verfügbar" ]
+
+/// Gilt die gehaltene Referenz noch? Nein ohne Referenz, wenn sie 7 Tage oder älter ist, den laufenden Monat nicht
+/// enthält (das Fenster ist weitergerückt) oder ihr Kettenende nicht kennt (gelesen vor budgeting-f9m2x).
 let referenceIsFresh (now: DateTime) (currentMonth: string) (held: YnabReference option) : bool =
     match held with
     | Some reference ->
         now - reference.FetchedAt < referenceMaxAge
         && reference.Months |> List.exists (fun m -> m.Month = currentMonth)
+        && reference.ChainEnd.IsSome
     | None -> false
+
+/// Der Stand am Monatsende je Referenzmonat (`endOfMonthToBeBudgeted`), wenn die Referenz bis zu ihrem Kettenende
+/// reicht. Sonst ist jeder Monat nicht gerechnet, mit Grund.
+let endOfMonthOfReference (reference: YnabReference) : Map<string, BudgetFigure> =
+    let months = reference.Months |> List.sortBy (fun m -> m.Month)
+    let notComputed reason =
+        months |> List.map (fun m -> m.Month, BudgetFigure.NotComputed reason) |> Map.ofList
+    match reference.ChainEnd, List.tryLast months with
+    | Some chainEnd, Some last when last.Month = chainEnd -> endOfMonthToBeBudgeted months
+    | Some chainEnd, _ -> notComputed $"Kettenende {chainEnd} fehlt in der Referenz"
+    | None, _ -> notComputed "Kettenende der Referenz unbekannt"
+
+let private figureIn (figures: Map<string, BudgetFigure>) (month: string) : BudgetFigure =
+    figures
+    |> Map.tryFind month
+    |> Option.defaultValue (BudgetFigure.NotComputed $"Monat {month} fehlt in der Referenz")
 
 /// Zwei Lesungen desselben YNAB-Monats sind gleich, wenn alles gleich ist, was die Referenz festhält (Monat, Zu
 /// verteilen und je Kategorie Id, Name, Gruppe, Zugewiesen, Aktivität, Verfügbar, ausgeblendet, gelöscht, intern),
@@ -1188,19 +1317,225 @@ let sameYnabMonth (a: YnabMonth) (b: YnabMonth) : bool =
     held a = held b
 
 /// Der Ein-Schritt-Rücktest: für jedes Paar aufeinander folgender Referenzmonate YNABs Vormonat plus YNABs Eingaben
-/// des Monats gegen YNABs Monat. Je Monat die Vergleichszeilen, ältester zuerst. Ein Monat ohne Vormonat in der
-/// Referenz wird nicht verglichen.
-let oneStepBacktest (months: YnabMonth list) : (string * BalanceComparison list) list =
-    let byMonth = months |> List.map (fun m -> m.Month, m) |> Map.ofList
+/// des Monats gegen YNABs Monat. Zu verteilen des Vormonats ist C(M−1) aus der Rückrechnung ab dem Kettenende
+/// (`endOfMonthOfReference`), verglichen wird in YNABs Lesart mit C(L). Weil C aus denselben Eingaben rückwärts
+/// gerechnet ist, prüft die Zeile `to-be-budgeted` hier nur die Lesart, nicht die Kettenformel; die Kategorie-Zeilen
+/// prüfen die Regeln. Je Monat die Vergleichszeilen, ältester zuerst. Ein Monat ohne Vormonat wird nicht verglichen.
+let oneStepBacktest (reference: YnabReference) : (string * BalanceComparison list) list =
+    let figures = endOfMonthOfReference reference
+    let chainEnd =
+        match reference.ChainEnd with
+        | Some last -> figureIn figures last
+        | None -> BudgetFigure.NotComputed "Kettenende der Referenz unbekannt"
+    let byMonth = reference.Months |> List.map (fun m -> m.Month, m) |> Map.ofList
     byMonth
     |> Map.toList
     |> List.choose (fun (key, previous) ->
         byMonth
         |> Map.tryFind (nextMonthKey key)
-        |> Option.map (fun month -> month.Month, compareMonth (balanceOfYnabMonth previous) (inputsOfYnabMonth month) month))
+        |> Option.map (fun month ->
+            let start = balanceOfYnabMonth (figureIn figures key) previous
+            month.Month, compareMonth chainEnd start (inputsOfYnabMonth month) month))
 
-/// Die Log-Zeile eines verglichenen Monats: Anzahlen je Ursache, ohne Beträge.
-let backtestLogLine (month: string) (rows: BalanceComparison list) : string =
+// ============================================
+// Ketten-Rücktest mit BBs Soll und Kassenbuch (budgeting-f9m2x, ADR 0107 Punkt 3)
+// ============================================
+
+/// Die Art der Vergleichszeilen des Ketten-Rücktests in `budget_balance_comparisons`.
+[<Literal>]
+let ChainBacktestKind = "Rücktest-Kette"
+
+/// BBs Eingaben eines Monats für den Ketten-Rücktest (Milliunits), geladen in `QueryHandlers.bbMonthsWith`.
+type BbMonth = {
+    Month: string
+    /// Das Soll je Kategorie aus der Faltung des Monats-Streams, `None` ohne Übernahme.
+    Assignments: Map<Guid, AssignmentState> option
+    /// Die Aktivität je Kategorie aus dem Kassenbuch, auch die der Inflow-Kategorie. Eine Kategorie ohne Buchung fehlt.
+    Activity: Map<Guid, int64>
+    /// Der Teil der Aktivität je Kategorie aus Buchungen, die noch nicht in YNAB sind.
+    NotInYnab: Map<Guid, int64>
+    /// Die Aktivität ohne Kategorie aus dem Kassenbuch.
+    Uncategorized: int64
+    /// Die Salden aller Konten bis Monatsende, ein `Error` mit Grund, wenn sie nicht lesbar waren.
+    AccountBalances: Result<int64, string>
+}
+
+/// BBs Eingaben eines Monats für `stepMonth`: je Kategorie das Soll und die Aktivität aus dem Kassenbuch, die
+/// Zuflüsse als Aktivität der Inflow-Kategorie aus YNABs Monat (Id aus der Referenz, wie `inputsOfYnabMonth`), das
+/// Unkategorisierte aus dem Kassenbuch. `internal`-Kategorien aus YNABs Monat zählen nicht als Kategorie.
+let inputsOfBbMonth (ynab: YnabMonth) (bb: BbMonth) : MonthInputs =
+    let internalIds = ynab.Categories |> List.filter (fun c -> c.Internal) |> List.map (fun c -> c.Id) |> Set.ofList
+    let assignments = bb.Assignments |> Option.defaultValue Map.empty
+    let activityOf id = bb.Activity |> Map.tryFind id |> Option.defaultValue 0L
+    let ids =
+        Seq.append (Map.keys assignments) (Map.keys bb.Activity)
+        |> Seq.distinct
+        |> Seq.filter (fun id -> not (internalIds.Contains id))
+        |> List.ofSeq
+    { Month = ynab.Month
+      Categories =
+        ids
+        |> List.map (fun id ->
+            { Id = id
+              Assigned = (assignments |> Map.tryFind id |> Option.defaultValue unassigned).Assigned
+              Activity = activityOf id })
+      Inflow = inflowCategoryOf ynab |> Result.map (fun c -> activityOf c.Id)
+      Uncategorized = bb.Uncategorized }
+
+/// Die Vergleichszeilen eines Monats der Kette. Je Kategorie Verfügbar BB gegen YNAB mit der Zerlegung (Abweichung
+/// bei Vortrag, Zugewiesen und Aktivität) und einer Ursache: offene Rückschreibung, noch nicht in YNAB, Kategorie
+/// unbekannt, Rundung oder unerklärt. Dazu `to-be-budgeted` wie in `compareMonth` mit der Abweichung bei den
+/// Zuflüssen und `control-sum`: Wert BB Salden − Summe Verfügbar, Wert YNAB leer, Ursache aus der Lücke.
+let private chainMonthRows
+    (chainEnd: BudgetFigure)
+    (previous: MonthBalance)
+    (inputs: MonthInputs)
+    (bbMonth: BbMonth)
+    (ynab: YnabMonth)
+    : BalanceComparison list =
+    let bb = stepMonth previous inputs
+    let given = inputs.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
+    let assignments = bbMonth.Assignments |> Option.defaultValue Map.empty
+    let row key bbValue ynabValue breakdown cause =
+        { Month = ynab.Month; Key = key; Bb = bbValue; Ynab = ynabValue; Breakdown = breakdown; Cause = cause }
+    let bbOf id =
+        let assigned, activity =
+            match given.TryFind id with
+            | Some i -> i.Assigned, i.Activity
+            | None -> 0L, 0L
+        bb.Carryover |> Map.tryFind id |> Option.defaultValue 0L,
+        assigned,
+        activity,
+        bb.Available |> Map.tryFind id |> Option.defaultValue 0L
+    let bbParts (carry, assigned, activity, available) =
+        [ "Vortrag BB", carry; "Zugewiesen BB", assigned; "Aktivität BB", activity; "Verfügbar BB", available ]
+    let counting =
+        ynab.Categories
+        |> List.filter (fun c -> not c.Internal)
+        |> List.map (fun c ->
+            let carry, assigned, activity, available = bbOf c.Id
+            let deltaAssigned = assigned - milli c.Assigned
+            let deltaActivity = activity - milli c.Activity
+            let parts =
+                bbParts (carry, assigned, activity, available)
+                @ ynabParts c
+                @ [ "Abweichung Vortrag", carry - ynabCarryover c
+                    "Abweichung Zugewiesen", deltaAssigned
+                    "Abweichung Aktivität", deltaActivity ]
+            let notInYnab = bbMonth.NotInYnab |> Map.tryFind c.Id |> Option.defaultValue 0L
+            let cause =
+                match causeOf available (milli c.Available) with
+                | ComparisonCause.Unexplained when deltaAssigned <> 0L && (assignments |> Map.tryFind c.Id |> Option.bind (fun s -> s.Open)).IsSome ->
+                    ComparisonCause.OpenWriteBack
+                | ComparisonCause.Unexplained when deltaActivity <> 0L && deltaActivity = notInYnab -> ComparisonCause.NotYetInYnab
+                | other -> other
+            row (ComparisonKey.Category c.Id) (Some available) (Some (milli c.Available)) parts cause)
+    let inYnab = ynab.Categories |> List.map (fun c -> c.Id) |> Set.ofList
+    let unknown =
+        bb.Available
+        |> Map.toList
+        |> List.filter (fun (id, _) -> not (inYnab.Contains id))
+        |> List.choose (fun (id, available) ->
+            let values = bbOf id
+            let carry, assigned, activity, _ = values
+            if carry = 0L && assigned = 0L && activity = 0L && available = 0L then
+                None
+            else
+                Some (row (ComparisonKey.Category id) (Some available) None (bbParts values) ComparisonCause.CategoryUnknown))
+    let uncategorized =
+        ynab.Categories
+        |> List.filter isUncategorized
+        |> List.map (fun c ->
+            let parts =
+                [ "Vortrag BB", bb.UncategorizedCarryover
+                  "Aktivität BB", inputs.Uncategorized
+                  "Verfügbar BB", bb.UncategorizedAvailable ]
+                @ ynabParts c
+                @ [ "Abweichung Vortrag", bb.UncategorizedCarryover - ynabCarryover c
+                    "Abweichung Aktivität", inputs.Uncategorized - milli c.Activity ]
+            row (ComparisonKey.Category c.Id) (Some bb.UncategorizedAvailable) (Some (milli c.Available)) parts (causeOf bb.UncategorizedAvailable (milli c.Available)))
+    let otherInternal =
+        ynab.Categories
+        |> List.filter (fun c -> c.Internal && not (isInflow c) && not (isUncategorized c) && milli c.Activity <> 0L)
+        |> List.map (fun c -> row (ComparisonKey.Category c.Id) None (Some (milli c.Available)) (ynabParts c) ComparisonCause.InternalWithActivity)
+    let toBeBudgeted =
+        let plain = toBeBudgetedRow chainEnd previous inputs bb ynab
+        match inputs.Inflow, (inputsOfYnabMonth ynab).Inflow with
+        | Ok inBb, Ok inYnabMonth -> { plain with Breakdown = plain.Breakdown @ [ "Abweichung Zuflüsse", inBb - inYnabMonth ] }
+        | _ -> plain
+    let controlSum =
+        match bbMonth.AccountBalances with
+        | Error reason -> row ComparisonKey.ControlSum None None [] (ComparisonCause.NotComputed reason)
+        | Ok balances ->
+            let total = totalAvailable bb
+            let parts = [ "Salden", balances; "Summe Verfügbar", total ]
+            match bb.EndOfMonthToBeBudgeted, controlSumGap balances bb with
+            | BudgetFigure.Computed endOfMonth, BudgetFigure.Computed gap ->
+                row
+                    ComparisonKey.ControlSum
+                    (Some (balances - total))
+                    None
+                    (parts @ [ "Zu verteilen BB am Monatsende", endOfMonth; "Lücke", gap ])
+                    (causeOf gap 0L)
+            | _, BudgetFigure.NotComputed reason
+            | BudgetFigure.NotComputed reason, _ -> row ComparisonKey.ControlSum (Some (balances - total)) None parts (ComparisonCause.NotComputed reason)
+    counting @ uncategorized @ otherInternal @ unknown @ [ toBeBudgeted; controlSum ]
+
+/// Das Ergebnis des Ketten-Rücktests: Hinweise ohne Beträge, warum die Kette später oder gar nicht beginnt (fürs Log),
+/// und je verglichenem Monat die Zeilen, ältester zuerst.
+type ChainBacktest = {
+    Notes: string list
+    Months: (string * BalanceComparison list) list
+}
+
+/// Der Ketten-Rücktest (ADR 0107 Punkt 3): Startwert ist der älteste Referenzmonat mit gerechnetem Stand am
+/// Monatsende (`balanceOfYnabMonth` mit C aus `endOfMonthOfReference`). Fehlt für einen späteren Monat die Übernahme,
+/// beginnt die Kette beim Monat danach. Ab dort `chainMonths` mit BBs Eingaben bis zum Kettenende L; das Kettenende
+/// im Vergleich ist BBs C(L), damit `to-be-budgeted` BBs eigene Abweichung zeigt. Ohne YNAB-Aufruf.
+let chainBacktest (reference: YnabReference) (bbMonths: Map<string, BbMonth>) : ChainBacktest =
+    let months = reference.Months |> List.sortBy (fun m -> m.Month)
+    let figures = endOfMonthOfReference reference
+    let computed (m: YnabMonth) =
+        match figures |> Map.tryFind m.Month with
+        | Some (BudgetFigure.Computed _) -> true
+        | _ -> false
+    match months |> List.skipWhile (computed >> not) with
+    | [] ->
+        let reason =
+            match months |> List.tryLast |> Option.bind (fun m -> figures |> Map.tryFind m.Month) with
+            | Some (BudgetFigure.NotComputed reason) -> $": {reason}"
+            | _ -> ""
+        { Notes = [ $"Ketten-Rücktest rechnet nicht, kein Referenzmonat mit gerechnetem Stand am Monatsende{reason}" ]
+          Months = [] }
+    | first :: following ->
+        let withoutTakeover (m: YnabMonth) =
+            match bbMonths |> Map.tryFind m.Month with
+            | Some { Assignments = Some _ } -> false
+            | _ -> true
+        let start, chained, notes =
+            match following |> List.tryFindIndexBack withoutTakeover with
+            | Some index ->
+                let lacking = following[index]
+                lacking,
+                List.skip (index + 1) following,
+                [ $"Ketten-Rücktest: Übernahme für {lacking.Month} fehlt, die Kette beginnt danach" ]
+            | None -> first, following, []
+        match chained with
+        | [] -> { Notes = notes @ [ $"Ketten-Rücktest: kein Monat nach dem Startmonat {start.Month}" ]; Months = [] }
+        | _ ->
+            let startBalance = balanceOfYnabMonth (figureIn figures start.Month) start
+            let inputs = chained |> List.map (fun m -> inputsOfBbMonth m bbMonths[m.Month])
+            let balances = chainMonths startBalance inputs
+            let chainEnd = (List.last balances).EndOfMonthToBeBudgeted
+            let previous = startBalance :: balances |> List.take (List.length chained)
+            { Notes = notes
+              Months =
+                List.zip3 previous inputs chained
+                |> List.map (fun (before, monthInputs, ynab) ->
+                    ynab.Month, chainMonthRows chainEnd before monthInputs bbMonths[ynab.Month] ynab) }
+
+/// Die Log-Zeile eines verglichenen Monats: Anzahlen je Ursache, ohne Beträge. `label` nennt den Rücktest.
+let backtestLogLine (label: string) (month: string) (rows: BalanceComparison list) : string =
     let count predicate = rows |> List.filter (fun r -> predicate r.Cause) |> List.length
     let equal = count (fun c -> c = ComparisonCause.Equal)
     let rounding = count (fun c -> c = ComparisonCause.Rounding)
@@ -1208,4 +1543,7 @@ let backtestLogLine (month: string) (rows: BalanceComparison list) : string =
     let notComputed = count (function ComparisonCause.NotComputed _ -> true | _ -> false)
     let internalRows = count (fun c -> c = ComparisonCause.InternalWithActivity)
     let missing = count (fun c -> c = ComparisonCause.MissingInYnab)
-    $"Ein-Schritt-Rücktest {month}: {List.length rows} Zeilen, {equal} gleich, {rounding} Rundung, {unexplained} abweichend, {notComputed} nicht gerechnet, {internalRows} intern mit Aktivität, {missing} fehlt in YNAB"
+    let openWriteBack = count (fun c -> c = ComparisonCause.OpenWriteBack)
+    let notYetInYnab = count (fun c -> c = ComparisonCause.NotYetInYnab)
+    let unknown = count (fun c -> c = ComparisonCause.CategoryUnknown)
+    $"{label} {month}: {List.length rows} Zeilen, {equal} gleich, {rounding} Rundung, {unexplained} abweichend, {notComputed} nicht gerechnet, {internalRows} intern mit Aktivität, {missing} fehlt in YNAB, {openWriteBack} offene Rückschreibung, {notYetInYnab} noch nicht in YNAB, {unknown} Kategorie unbekannt"

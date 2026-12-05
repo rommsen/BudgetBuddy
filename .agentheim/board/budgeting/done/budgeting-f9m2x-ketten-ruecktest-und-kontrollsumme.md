@@ -1,7 +1,7 @@
 ---
 id: budgeting-f9m2x
 title: Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-04
@@ -199,3 +199,40 @@ Allgemein:
   erklärt (laufender Monat im Minus).
 - Entschieden (Roman, 2026-12-05): BB zeigt als Zu verteilen eines vergangenen Monats dasselbe wie YNAB.
 - Entschieden (Roman, 2026-12-05): Die Task wird nicht geteilt. budgeting-j5v7a (Anker) läuft danach.
+
+## Outcome
+
+Zu verteilen wird jetzt als Stand am Monatsende C(M) geführt (`MonthBalance.EndOfMonthToBeBudgeted`). Für YNABs Zahlen wird C ab dem Kettenende L zurückgerechnet, und YNABs Wert wird nur noch in YNABs Lesart verglichen. Die YNAB-Referenz liest bis L, und der neue Ketten-Rücktest prüft BBs Soll und Kassenbuch samt Kontrollsumme. Die Budget-Seite bleibt unverändert (ADR 0101).
+
+**Domäne** (`src/Server/Budgeting/Domain.fs`): `toBeBudgetedAsReported`, `overspentOfYnabMonth`, `endOfMonthToBeBudgeted` (Rückrechnung; Gründe für „nicht gerechnet“: Lücke, doppelter Monat, fehlende Inflow-Kategorie), `endOfMonthOfReference` (ohne erreichtes Kettenende ist jeder Monat „nicht gerechnet“), `controlSumGap`, `monthsUntilChainEnd` (Grenze 12), `chainEndInputs` (Fallnamen ohne Betrag), `inputsOfBbMonth`, `chainBacktest` mit den Ursachen `OpenWriteBack`, `NotYetInYnab` und `CategoryUnknown`, `ComparisonKey.ControlSum`. `balanceOfYnabMonth` und `compareMonth` haben den neuen Parameter. `oneStepBacktest` bekommt jetzt die ganze `YnabReference`. `YnabReference` hat das Feld `ChainEnd`, und `referenceIsFresh` verlangt es.
+
+**Bugfix Ein-Schritt-Rücktest:** Der Startwert ist C(M−1) aus der Rückrechnung, verglichen wird in YNABs Lesart mit C(L). Der Regressionstest „Ein-Schritt-Rücktest: meldet YNAB abgeschlossene Monate mit 0 und L im Minus, weicht to-be-budgeted nicht ab“ hat ein Kaputt- und ein Intakt-Szenario, dazu kommt „… mit L im Plus …“. Rot vor dem Fix: Ich habe in `oneStepBacktest` den alten Startwert `BudgetFigure.Computed (milli previous.ToBeBudgeted)` eingesetzt. Dann waren 3 Tests rot (beide Regressionstests und „liegt L mehr als zwölf Monate …“), danach habe ich den Fix wiederhergestellt.
+
+**Dienst** (`src/Server/Budgeting/ReferenceWorker.fs`): Neue Ports `FetchMonths` und `LoadBbMonths`. Ein Lauf liest `GET /months` (danach 30 s Pause), die 25 Monate, die Folgemonate bis L und den ersten Monat erneut, im Normalfall 28 Aufrufe. Das Kettenende steht in der neuen Tabelle `ynab_reference_chain_end` (`Budgeting/Persistence.fs`, `CREATE TABLE IF NOT EXISTS`). Weil eine Referenz von vor dem Deploy kein Kettenende hat, gilt sie als veraltet: Der erste Lauf nach dem Deploy liest sofort neu und wartet nicht bis zu 7 Tage. `backtest` rechnet zuerst den Ein-Schritt-Rücktest und dann den Ketten-Rücktest; ein Fehler im einen hält den anderen nicht auf.
+
+**BBs Eingaben** (`src/Server/Budgeting/QueryHandlers.fs`): `LedgerInputPort` und `bbMonthsWith`. Das Soll kommt aus `Persistence.loadMonthsEventsWith` mit `Assignments.foldMonth`, `None` ohne Übernahme. Scheitern die Salden, bekommt jeder Monat einen Grund; jeder andere Fehler ist ein `Error`. Live-Anschluss in `src/Server/Api.fs`: `liveLedgerInputPort` (`loadCategoryNames`, `getMonthlyActivityByCategory`, `loadEntriesNotLinkedToYnab`, `getUncategorizedByMonth`, `getAccountBalancesAtMonthEnds`) und `liveReferencePort` (zusätzlich `YnabClient.getMonths`). Beide prüft der Wächter `findMissingApiWirings` mit einem Gegenbeweis je Feld (`src/Tests/StructureGuardTests.fs`). Kommentare der beiden Ledger-Abfragen in `src/Server/Ledger/QueryHandlers.fs` nennen den Aufrufer.
+
+**Tests** (`src/Tests/BudgetBalanceChainTests.fs`): 28 neue Tests, alle Kriterien als Domain- oder Handler-Test (In-Memory-SQLite, Fake-Kassenbuch `ledgerOf`, echte Übernahme-Ereignisse). Die bestehenden Dienst-Tests rechnen jetzt mit 27 Monatsaufrufen und 26 Monaten in der Referenz. Der API-Test belegt, dass ein Fehler beim Speichern oder im Ketten-Rücktest `getBudgetMonth` und `syncBudgetMonth` nicht ändert. Alle Zahlen und Namen sind erfunden.
+
+**Gate:** `./verify.sh` endet mit `VERIFY: PASS` (dotnet 6172 grün, node 458 grün). Der erste Lauf war rot: `[fokus] Beim Fokus ist der Inhalt des Felds markiert` (`scripts/budget-money-tab.test.mjs`). Der Test ist allein grün, und diese Task ändert keinen Client-Code. Ein zweiter, voller Lauf war grün. README-Delta: `npm run check:readme-delta -- --bc budgeting` endet mit Exit 0, „ganz nachlesen“: keine Einträge.
+
+**Selbst entschieden (Task offen):**
+- Die Kategorie-Zeilen des Ketten-Rücktests vergleichen Verfügbar, nicht den Vortrag. Nur so trägt der Monat, in dem die Buchung oder die Zuweisung abweicht, die Abweichung und die Ursache („offene Rückschreibung“ im selben Monat). Die Zerlegung nennt die Abweichung bei Vortrag, Zugewiesen und Aktivität einzeln. `compareMonth` und der Ein-Schritt-Rücktest vergleichen weiter den Vortrag.
+- Ob eine Kategorie nur im Kassenbuch steht, prüft BB an den Kategorien, die das Kassenbuch kennt (`ledger_categories`), zusätzlich zu Referenz und Soll. Eine Buchung mit einer Kategorie-Id außerhalb von `ledger_categories` sieht der Ketten-Rücktest nicht.
+- „Noch nicht in YNAB“ gilt, wenn die Abweichung bei der Aktivität genau der Summe der Buchungen aus `loadEntriesNotLinkedToYnab` in Kategorie und Monat entspricht. Belegt ist das nur mit einem Domain-Test; das Umrechnen der Buchungen in `bbMonthsWith` nutzt `Ledger.QueryHandlers.monthlyActivity`.
+- Der Ketten-Rücktest vergleicht den Startmonat nicht, nur die Monate danach bis L.
+
+**Nachtrag für ADR 0107** (der Conductor setzt ihn ein, Überschrift „Nachtrag 2026-12-05, Bau budgeting-f9m2x“):
+1. Die Kategorie-Zeilen des Ketten-Rücktests vergleichen Verfügbar BB gegen YNAB mit einer Zerlegung nach Abweichung bei Vortrag, Zugewiesen und Aktivität; die Zeilen des Ein-Schritt-Rücktests vergleichen weiter den Vortrag. Grund: So steht eine Abweichung schon in dem Monat, in dem sie entsteht, und eine offene Rückschreibung ist im selben Monat als Ursache sichtbar.
+2. Die Referenz hält ihr Kettenende L in `ynab_reference_chain_end`. Eine Referenz ohne Kettenende gilt als veraltet, damit der erste Lauf nach dem Deploy bis L liest.
+3. „Kategorie unbekannt“ prüft BB an Referenz, Soll und den Kategorien aus `ledger_categories`.
+
+**Für den Conductor:**
+- Die Ledger-README (Zeilen zu „Unkategorisiertes je Monat“ und „Saldo aller Konten zum Monatsende“) sagt noch „Noch ohne Aufrufer in der Produktion, angeschlossen erst mit budgeting-f9m2x …“. Aufrufer ist jetzt der Ketten-Rücktest (`Api.liveLedgerInputPort`); bei `getUncategorizedByMonth` folgt budgeting-j5v7a noch. Das ist eine fremde README, ich habe sie nicht als Delta geliefert.
+- Offen ist das Kriterium [human-eye] nach dem Deploy: Im ersten Referenzlauf der Produktion darf keine Zeile `to-be-budgeted` des Ein-Schritt-Rücktests abweichen. Danach die Ketten-Liste und die Kontrollsumme mit Roman durchgehen und die Datenlücken benennen.
+
+**Für die Kann-Sammlung budgeting:**
+- Die Zeilen `control-sum` und `to-be-budgeted` im Ketten-Rücktest zeigen eine fehlende Buchung doppelt (Kategorie und Kontrollsumme), wenn die Salden aus demselben Kassenbuch kommen. Die Lücke ist dann 0, und nur die Kategorie-Zeile weicht ab. Das ist so gewollt, eine Erklärung in der späteren Anzeige (budgeting-q2h9k) würde helfen.
+- `bbMonthsWith` lädt alle Buchungen, die nicht in YNAB sind, ohne Datumsfilter. Das reicht heute, weil es wenige sind.
+
+**Verifier (Iteration 1, PASS):** eigener Lauf von `./verify.sh` im Worktree auf Anhieb `VERIFY: PASS` (dotnet 6172, node 458), der wacklige `[fokus]`-Test fiel dort nicht. Der Regressionstest ist per Lesen als rot vor dem Fix bestätigt. Der Nachtrag steht in ADR 0107 („Nachtrag 2026-12-05, Bau budgeting-f9m2x“), die Ledger-README nennt den Aufrufer, sechs Zeilen stehen in der Kann-Sammlung budgeting.
