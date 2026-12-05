@@ -183,6 +183,10 @@ type BudgetCategory = {
     /// die des Kassenbuchs; gegen dieses Feld vergleicht der Hinweis „Abweichung Kassenbuch/YNAB“ im Detail. `None`
     /// ohne Stand und bei einem älteren Server, dann gibt es keinen Hinweis.
     ActivityInYnab: Money option
+    /// BBs eigener Vortrag der Kategorie aus der Kette ab dem jüngsten Anker (budgeting-q2h9k, ADR 0107 Punkt 5). Die
+    /// Seite zeigt weiter den Vortrag aus dem YNAB-Stand; gegen ihn vergleicht der Hinweis „Vortrag BB: x, YNAB: y“ im
+    /// Detail. `None` ohne Anker, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
+    CarryoverByBb: Money option
 }
 
 /// Ist das Target der Kategorie in diesem Monat pausiert? Die einzige Frage der Fachregeln (Fehlt, Frei,
@@ -210,6 +214,10 @@ type BudgetMonth = {
     /// Vortrag, Zu verteilen und die Kategorienliste stammen aus diesem Stand. Optional, damit ein älterer Client
     /// oder Server ohne das Feld weiter liest.
     CopiedAt: DateTime option
+    /// BBs Zu verteilen in YNABs Lesart aus der Kette ab dem jüngsten Anker (budgeting-q2h9k, ADR 0107 Punkt 5): der
+    /// Wert für den Hinweis „BB rechnet: x“ unter „Zu verteilen“. Die Seite zeigt weiter `ToBeBudgeted`. `None` ohne
+    /// Anker, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
+    ToBeBudgetedByBb: Money option
 }
 
 /// Die Antwort des Nachziehens eines Monats (`syncBudgetMonth`, budgeting-ffjk9, ADR 0101 Punkt 6).

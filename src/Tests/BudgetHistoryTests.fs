@@ -160,7 +160,7 @@ let private category assigned activity available : BudgetCategory =
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
 
 [<Tests>]
 let buildupTests =

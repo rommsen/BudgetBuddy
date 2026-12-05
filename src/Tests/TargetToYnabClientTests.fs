@@ -34,7 +34,7 @@ let private category (id: Guid) (state: TargetYnabState option) : BudgetCategory
       OpenWriteBack = None
       TargetInYnab = state
       Deactivated = None
-      ActivityInYnab = None }
+      CarryoverByBb = None; ActivityInYnab = None }
 
 let private notInYnab = Some { NotInYnab = Some "Rate-Limit"; Gaps = [] }
 
@@ -42,7 +42,7 @@ let private pageWith (categories: BudgetCategory list) : Model =
     { Components.Budget.Types.init () with
         Frame = Success { CurrentMonth = current; Months = [ current ]; CategoryOrder = categories |> List.map (fun c -> c.Id); MonthStartHidden = [] }
         ChosenMonth = Some current
-        Month = Success { Month = current; ToBeBudgeted = eur 0m; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
+        Month = Success { Month = current; ToBeBudgeted = eur 0m; ToBeBudgetedByBb = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = categories } ] }
         Tab = TargetTab }
 
 let private update (msg: Msg) (model: Model) = Components.Budget.State.update msg model

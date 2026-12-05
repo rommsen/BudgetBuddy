@@ -114,6 +114,102 @@ let private foldForPage (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection
         Budgeting.Persistence.logBestEffortFailure $"Monats-Stream {monthKey} lesen" reason
         None
 
+/// Die Quellen von BBs Kette ab dem Anker (budgeting-q2h9k, ADR 0107 Punkt 5), als Funktionswerte ohne Logik.
+/// Angeschlossen in `runningChainPortWith`, in der Produktion `Api.liveRunningChainPort`.
+type RunningChainPort = {
+    /// Der Anker, der gilt (`Persistence.loadLatestAnchorWith`).
+    LoadAnchor: unit -> Async<Result<BudgetAnchor option, string>>
+    /// Die heutigen Summen bis zum Ankermonat (`anchorTotalsWith`): Monat, Kategorien, Inflow-Kategorie, `internal`.
+    LoadTotals: string -> Guid list -> Guid -> Set<Guid> -> Async<Result<AnchorTotals, string>>
+    /// BBs Eingaben je Monat (`bbMonthsWith`): Monate, Kategorien.
+    LoadBbMonths: string list -> Guid list -> Async<Result<Map<string, BbMonth>, string>>
+    /// Ersetzt die Vergleichszeilen eines Monats und einer Art (`Persistence.replaceBalanceComparisonsWith`).
+    SaveComparisons: string -> string -> BalanceComparison list -> DateTime -> Async<Result<unit, string>>
+}
+
+/// Die Kette für das Lesen oder Nachziehen eines Monats: die Quellen und der laufende Monat ("YYYY-MM-01", Berliner
+/// Kalendermonat), der das Kettenende BB mitbestimmt.
+type RunningChainSource = {
+    Port: RunningChainPort
+    CurrentMonth: string
+}
+
+/// Rechnet BBs Kette ab dem jüngsten Anker bis zum Kettenende BB für den Monat `raw` (YNAB-Stand des gezeigten
+/// Monats, er liefert die `internal`-Kategorien). Startwert ist `balanceOfAnchor` mit den heutigen Summen, damit eine
+/// nach dem Lesen des Ankers kategorisierte oder gebuchte Buchung sofort mitzählt. `Ok None` ohne Anker und für einen
+/// Monat bis einschließlich des Ankermonats. Dazu BBs Eingaben je Monat für den Vergleich. Liest nur die Datenbank,
+/// ruft YNAB nicht und schreibt nichts. Ein Fehler kommt als `Error`, eine Ausnahme mit ihrem Typnamen.
+let private loadRunningChain
+    (source: RunningChainSource)
+    (raw: YnabMonth)
+    : Async<Result<(RunningChain * Map<string, BbMonth>) option, string>> =
+    async {
+        try
+            match! source.Port.LoadAnchor () with
+            | Error cause -> return Error cause
+            | Ok None -> return Ok None
+            | Ok (Some anchor) when anchor.Month >= raw.Month -> return Ok None
+            | Ok (Some anchor) ->
+                let internalIds = raw.Categories |> List.filter (fun c -> c.Internal) |> List.map (fun c -> c.Id) |> Set.ofList
+                // Dieselben Kategorien wie beim Festhalten der Bezugssummen (`CommandHandlers.anchorFromYnabWith`),
+                // sonst zählte eine Differenz, die nur aus der Auswahl kommt.
+                let anchored = anchor.Categories |> List.map (fun c -> c.Id)
+                match! source.Port.LoadTotals anchor.Month anchored anchor.InflowCategoryId internalIds with
+                | Error cause -> return Error cause
+                | Ok totals ->
+                    let months = runningChainMonths anchor.Month source.CurrentMonth raw.Month
+                    let categoryIds =
+                        anchor.InflowCategoryId :: anchored @ (raw.Categories |> List.map (fun c -> c.Id)) |> List.distinct
+                    match! source.Port.LoadBbMonths months categoryIds with
+                    | Error cause -> return Error cause
+                    | Ok bbMonths ->
+                        let inputs =
+                            months
+                            |> List.choose (fun m -> bbMonths |> Map.tryFind m)
+                            |> List.map (inputsOfBbMonthFor anchor.InflowCategoryId internalIds)
+                        let chain = runningChain source.CurrentMonth raw.Month (balanceOfAnchor anchor totals) inputs
+                        return Ok (Some (chain, bbMonths))
+        with ex ->
+            return Error (ex.GetType().Name)
+    }
+
+/// Die Kette für die Seite nach bestem Bemühen: ohne Quelle `None`, ein Fehler steht im Server-Log und ergibt `None`
+/// (die Hinweise fehlen dann, die Seite bleibt).
+let private runningChainForPage (source: RunningChainSource option) (raw: YnabMonth) : Async<(RunningChain * Map<string, BbMonth>) option> =
+    async {
+        match source with
+        | None -> return None
+        | Some source ->
+            match! loadRunningChain source raw with
+            | Ok found -> return found
+            | Error cause ->
+                Budgeting.Persistence.logBestEffortFailure $"BBs Kette ab dem Anker für {raw.Month} rechnen" cause
+                return None
+    }
+
+/// Der laufende Vergleich nach dem Beobachten (ADR 0107 Punkt 5): die Zeilen der Art `laufend` für den frisch
+/// beobachteten Monat `raw` ersetzen. Fehler gehen nur ins Server-Log, auch eine werfende Speicherfunktion.
+let private saveRunningComparison
+    (source: RunningChainSource)
+    (running: (RunningChain * Map<string, BbMonth>) option)
+    (raw: YnabMonth)
+    (now: DateTime)
+    : Async<unit> =
+    async {
+        try
+            match running with
+            | None -> ()
+            | Some (chain, bbMonths) ->
+                match bbMonths |> Map.tryFind raw.Month with
+                | None -> Budgeting.Persistence.logBestEffortFailure $"Laufender Vergleich {raw.Month}" "BBs Eingaben des Monats fehlen"
+                | Some bbMonth ->
+                    match! source.Port.SaveComparisons raw.Month RunningComparisonKind (runningComparison chain bbMonth raw) now with
+                    | Ok () -> ()
+                    | Error cause -> Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" cause
+        with ex ->
+            Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" (ex.GetType().Name)
+    }
+
 /// Baut den Monat der Seite aus dem Stand (ADR 0101 Punkt 4): Soll aus `assignments`, Aktivität aus dem Kassenbuch,
 /// Verfügbar und Zu verteilen abgeleitet (`bbMonthOf`), dazu Pausen, Targets, Fehlbetrag, Deaktivieren und das
 /// Target gegenüber YNAB (Goal aus dem Stand). `copiedAt` ist der Zeitpunkt des gespeicherten Stands, `None`, wenn
@@ -125,6 +221,7 @@ let private pageMonthOf
     (copiedAt: DateTime option)
     (assignments: Map<Guid, AssignmentState> option)
     (targets: Map<Guid, Target>)
+    (running: RunningChain option)
     : Async<YnabResult<BudgetMonth>> =
     async {
         let monthKey = raw.Month
@@ -145,6 +242,8 @@ let private pageMonthOf
                 |> applyDeactivation deactivated
                 // YNABs Aktivität aus dem Stand für den Hinweis „Abweichung Kassenbuch/YNAB“ im Detail.
                 |> withActivityInYnab raw
+                // BBs Vortrag und Zu verteilen aus der Kette ab dem Anker für die Hinweise (budgeting-q2h9k).
+                |> withRunningChain running
             let withState = withTargetInYnab (openWrites |> Result.defaultValue Map.empty) raw month
             return Ok { withState with CopiedAt = copiedAt }
     }
@@ -162,9 +261,13 @@ let private pageMonthOf
 /// budgeting-k5q2w). Ist es nicht lesbar, kommt der Monat ohne Fehlbetrag und der Grund steht im Log.
 /// In BB deaktivierte Kategorien fehlen, außer sie haben im Monat Aktivität oder Verfügbares (`applyDeactivation`,
 /// budgeting-sn2sn).
+/// BBs Vortrag und Zu verteilen in YNABs Lesart aus der Kette ab dem Anker (`chain`, budgeting-q2h9k) stehen in
+/// `CarryoverByBb` und `ToBeBudgetedByBb`; ohne Quelle, ohne Anker, bis einschließlich des Ankermonats oder wenn die
+/// Kette nicht lesbar ist (Grund im Log), sind beide `None`. Das Lesen schreibt dafür nichts und ruft YNAB nicht.
 /// `connect` ist die Datenbank, `port` wird nur für einen Monat ohne Stand gebraucht, `now` stempelt dessen
 /// Beobachtung (UTC).
-let budgetMonthWithLedger
+let budgetMonthWithChain
+    (chain: RunningChainSource option)
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (port: CommandHandlers.YnabPort)
@@ -178,7 +281,9 @@ let budgetMonthWithLedger
             match! Budgeting.Persistence.loadTargetRulesWith connect monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
             | Ok targets ->
-                return! pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) (foldForPage connect monthKey) targets
+                let! running = runningChainForPage chain snapshot.Raw
+                return!
+                    pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) (foldForPage connect monthKey) targets (Option.map fst running)
         | Ok None ->
             let! observed = CommandHandlers.observeMonthWith connect port now monthKey
             let found =
@@ -191,8 +296,20 @@ let budgetMonthWithLedger
             | Ok (raw, assignments, copiedAt) ->
                 match! CommandHandlers.targetRulesBestEffort connect port now raw with
                 | Error message -> return Error (YnabError.LocalReadFailed message)
-                | Ok targets -> return! pageMonthOf ledger connect raw copiedAt assignments targets
+                | Ok targets ->
+                    let! running = runningChainForPage chain raw
+                    return! pageMonthOf ledger connect raw copiedAt assignments targets (Option.map fst running)
     }
+
+/// `budgetMonthWithChain` ohne Kette: die Seite ohne BBs Vortrag und Zu verteilen.
+let budgetMonthWithLedger
+    (ledger: CommandHandlers.LedgerActivityPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (port: CommandHandlers.YnabPort)
+    (now: DateTime)
+    (monthKey: string)
+    : Async<YnabResult<BudgetMonth>> =
+    budgetMonthWithChain None ledger connect port now monthKey
 
 /// `budgetMonthWithLedger` mit dem Kassenbuch der Anwendung (`CommandHandlers.liveLedgerActivityPort`).
 let budgetMonthWith
@@ -203,9 +320,10 @@ let budgetMonthWith
     : Async<YnabResult<BudgetMonth>> =
     budgetMonthWithLedger CommandHandlers.liveLedgerActivityPort connect port now monthKey
 
-/// Liest einen Monat für die Budget-Seite auf der Datenbank der Anwendung.
-let budgetMonth (port: CommandHandlers.YnabPort) (now: DateTime) (monthKey: string) : Async<YnabResult<BudgetMonth>> =
-    budgetMonthWith global.Persistence.getConnection port now monthKey
+/// Liest einen Monat für die Budget-Seite auf der Datenbank der Anwendung, mit BBs Kette aus `chain`
+/// (`Api.liveRunningChainPort` in der Produktion).
+let budgetMonth (chain: RunningChainSource option) (port: CommandHandlers.YnabPort) (now: DateTime) (monthKey: string) : Async<YnabResult<BudgetMonth>> =
+    budgetMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port now monthKey
 
 /// Wie viele Kategorien "Zuletzt verwendet" liest. Mehr als der Picker zeigt: X und ausgeblendete
 /// Kategorien fallen dort noch heraus.
@@ -382,7 +500,11 @@ let private ynabFailed (observed: Result<CommandHandlers.MonthSyncObservation, Y
 /// oder BBs Targets jetzt anders sind, sonst `MonthUnchanged`; waren BBs Targets vor dem Abgleich nicht lesbar, zählt
 /// das als anders. Scheitert das Beobachten oder das Lesen der Targets danach, ist das Ergebnis dieser Fehler; die
 /// Seite behält dann ihren Stand.
-let syncMonthWithLedger
+/// Nach einem Beobachten rechnet es BBs Kette ab dem Anker (`chain`, budgeting-q2h9k, ADR 0107 Punkt 5), ersetzt die
+/// Vergleichszeilen `laufend` des Monats gegen den frischen YNAB-Stand und trägt BBs Werte in den gelieferten Monat
+/// ein. Ein Fehler dabei steht nur im Server-Log und ändert die Antwort nicht.
+let syncMonthWithChain
+    (chain: RunningChainSource option)
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (port: CommandHandlers.YnabPort)
@@ -398,6 +520,10 @@ let syncMonthWithLedger
         | Error e -> return Error e
         | Ok CommandHandlers.SnapshotFresh -> return Ok MonthUnchanged
         | Ok (CommandHandlers.MonthObserved (before, observed)) ->
+            let! running = runningChainForPage chain observed.Raw
+            match chain with
+            | Some source -> do! saveRunningComparison source running observed.Raw now
+            | None -> ()
             let! targetsBefore = Budgeting.Persistence.loadTargetRulesWith connect monthKey
             match! CommandHandlers.targetRulesBestEffort connect port now observed.Raw with
             | Error message -> return Error (YnabError.LocalReadFailed message)
@@ -411,13 +537,32 @@ let syncMonthWithLedger
                 if sameRaw && sameTargets then
                     return Ok MonthUnchanged
                 else
-                    let! month = pageMonthOf ledger connect observed.Raw (Some now) (Some observed.Fold.Categories) targets
+                    let! month =
+                        pageMonthOf ledger connect observed.Raw (Some now) (Some observed.Fold.Categories) targets (Option.map fst running)
                     return month |> Result.map MonthChanged
     }
 
-/// `syncMonthWithLedger` mit dem Kassenbuch und der Datenbank der Anwendung.
-let syncMonth (port: CommandHandlers.YnabPort) (framePort: BudgetFramePort) (now: DateTime) (monthKey: string) : Async<YnabResult<BudgetMonthSync>> =
-    syncMonthWithLedger CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port framePort now monthKey
+/// `syncMonthWithChain` ohne Kette: kein laufender Vergleich, keine Werte BBs im Monat.
+let syncMonthWithLedger
+    (ledger: CommandHandlers.LedgerActivityPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (port: CommandHandlers.YnabPort)
+    (framePort: BudgetFramePort)
+    (now: DateTime)
+    (monthKey: string)
+    : Async<YnabResult<BudgetMonthSync>> =
+    syncMonthWithChain None ledger connect port framePort now monthKey
+
+/// `syncMonthWithChain` mit dem Kassenbuch und der Datenbank der Anwendung, BBs Kette aus `chain`
+/// (`Api.liveRunningChainPort` in der Produktion).
+let syncMonth
+    (chain: RunningChainSource option)
+    (port: CommandHandlers.YnabPort)
+    (framePort: BudgetFramePort)
+    (now: DateTime)
+    (monthKey: string)
+    : Async<YnabResult<BudgetMonthSync>> =
+    syncMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port framePort now monthKey
 
 /// Die ausgeblendeten Monate aus der Datenbank der Anwendung. Ein Lesefehler wird zum `Error` mit Text.
 let loadMonthStartHidden (fromMonth: string) : Async<Result<string list, string>> =
@@ -799,3 +944,12 @@ let anchorTotalsWith
                 logReadFailure "Summen bis zum Ankermonat lesen" ex
                 return Error AnchorTotalsUnreadableText
     }
+
+/// Die Quellen der Kette ab dem Anker (budgeting-q2h9k) auf der Datenbank hinter `connect` und dem Kassenbuch
+/// `ledger`: der geltende Anker, die heutigen Summen (`anchorTotalsWith`), BBs Eingaben je Monat (`bbMonthsWith`) und
+/// die Vergleichszeilen.
+let runningChainPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ledger: LedgerInputPort) : RunningChainPort =
+    { LoadAnchor = Budgeting.Persistence.loadLatestAnchorWith connect
+      LoadTotals = anchorTotalsWith (Budgeting.Persistence.loadMonthEventsUntilWith connect) ledger
+      LoadBbMonths = bbMonthsWith (Budgeting.Persistence.loadMonthsEventsWith connect) ledger
+      SaveComparisons = Budgeting.Persistence.replaceBalanceComparisonsWith connect }

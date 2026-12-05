@@ -38,12 +38,12 @@ let private categoryOf' (id: Guid) : BudgetCategory =
       Available = eur 0m
       Underfunded = Some (eur amounts[id])
       Target = Some target
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
 
 let private month : BudgetMonth =
     { Month = current
       ToBeBudgeted = eur 100m
-      CopiedAt = None
+      ToBeBudgetedByBb = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = [ categoryOf' food; categoryOf' clothes; categoryOf' trip ] } ] }
 
 let private frame : BudgetFrame =

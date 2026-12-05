@@ -123,7 +123,8 @@ let monthStepper (compact: bool) (frame: BudgetFrame) (month: string) (dispatch:
         ]
     ]
 
-/// Zu verteilen, solange der Monat steht. `ml-auto` rückt es in einer eigenen Zeile nach rechts.
+/// Zu verteilen, solange der Monat steht. `ml-auto` rückt es in einer eigenen Zeile nach rechts. Darunter steht bei
+/// Abweichung „BB rechnet: x“ (`bbToBeBudgetedHint`, budgeting-q2h9k).
 /// Der Name zeigt beim Blättern sofort das Ziel, Zu verteilen bleibt bis zur Antwort beim alten Monat.
 /// Zu verteilen im Minus als Knopf (budgeting-q8m4z, Skizze `Budget.dc.html`, `Pc.dc.html`): rote Kante und „Ausgleichen ›“.
 /// Am Handy wie die Skizze: „Zu verteilen“ oben, darunter Betrag und „Ausgleichen ›“ nebeneinander; Zu verteilen steht dort
@@ -156,10 +157,20 @@ let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
     | Success month ->
         Html.div [
-            prop.className $"ml-auto {monthChangeClass model}"
+            prop.className $"ml-auto flex flex-col items-end {monthChangeClass model}"
             prop.children [
                 if month.ToBeBudgeted.Amount < 0m then balanceButton compact model month.ToBeBudgeted dispatch
                 else toBeBudgeted compact month.ToBeBudgeted
+                // BBs eigenes Zu verteilen, nur bei Abweichung (budgeting-q2h9k): Text in der sekundären Stufe wie der
+                // Hinweis „Kassenbuch: x, YNAB: y“ im Detail, ohne Rollenfarbe und ohne Aktion.
+                match bbToBeBudgetedHint model with
+                | Some hint ->
+                    Html.p [
+                        prop.custom ("data-testid", "budget-to-be-budgeted-by-bb")
+                        prop.className $"{ListRoles.secondary} whitespace-nowrap"
+                        prop.text hint
+                    ]
+                | None -> ()
             ]
         ]
     | _ -> Html.none

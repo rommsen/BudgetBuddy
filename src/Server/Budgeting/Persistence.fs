@@ -505,7 +505,7 @@ let private readWith
             return Error unreadable
     }
 
-/// `SnapshotValidity` in der Spalte `stale`: 0 aktuell, 1 veraltet (`markMonthsAfterStaleOn` setzt 1).
+/// `SnapshotValidity` in der Spalte `stale`: 0 aktuell, 1 veraltet (`markOtherMonthsStaleOn` setzt 1).
 let private validityCode (validity: SnapshotValidity) : int64 =
     match validity with
     | SnapshotValidity.Current -> 0L
@@ -625,10 +625,12 @@ let internal loadYnabMonthSnapshotOn (conn: SqliteConnection) (month: string) : 
                       Validity = validity }
             )
 
-/// Markiert die Stände aller Monate nach `month` ("YYYY-MM-01") als veraltet (ADR 0101 Punkt 6, budgeting-ffjk9): ihr
-/// Vortrag hängt am Verfügbar von `month`. Ein Monat ohne Stand bleibt ohne; sein erstes Lesen beobachtet ihn ohnehin.
-let internal markMonthsAfterStaleOn (conn: SqliteConnection) (month: string) : unit =
-    conn.Execute("UPDATE ynab_month_snapshot SET stale = 1 WHERE month > @month", {| month = month |}) |> ignore
+/// Markiert die Stände aller Monate außer `month` ("YYYY-MM-01") als veraltet (ADR 0101 Punkt 6, budgeting-ffjk9; ADR
+/// 0107, Nachtrag zur Verfeinerung Punkt 6, budgeting-q2h9k): Der Vortrag späterer Monate hängt am Verfügbar von
+/// `month`, und eine Zuweisung in `month` senkt YNABs Zu verteilen früherer Monate. Ein Monat ohne Stand bleibt ohne;
+/// sein erstes Lesen beobachtet ihn ohnehin.
+let internal markOtherMonthsStaleOn (conn: SqliteConnection) (month: string) : unit =
+    conn.Execute("UPDATE ynab_month_snapshot SET stale = 1 WHERE month <> @month", {| month = month |}) |> ignore
 
 /// Die Meldung, wenn der YNAB-Stand eines Monats nicht lesbar ist. Die Ursache bleibt im Server-Log.
 [<Literal>]
@@ -1524,15 +1526,15 @@ let internal recordWriteBackOn (conn: SqliteConnection) (m: Movement) (at: DateT
         openMonthAfterWriteBackOn conn m outcome
     with ex ->
         logBestEffortFailure $"Monatsfenster nach der Zuweisung in {m.Month} erweitern" ex.Message
-    // Nach dem PATCH, nicht bei der Entscheidung (budgeting-ffjk9): erst jetzt zeigt YNAB den neuen Vortrag. Markiert
-    // bei der Entscheidung, könnte ein Nachziehen des späteren Monats vor dem PATCH lesen und die Markierung mit dem
-    // alten Stand löschen. Markiert wird nach jedem `WriteBackOutcome`, auch nach `WriteBackFailed`, `SupersededInYnab`
+    // Nach dem PATCH, nicht bei der Entscheidung (budgeting-ffjk9): erst jetzt zeigt YNAB den neuen Vortrag und das neue
+    // Zu verteilen früherer Monate (budgeting-q2h9k). Markiert bei der Entscheidung, könnte ein Nachziehen eines anderen
+    // Monats vor dem PATCH lesen und die Markierung mit dem alten Stand löschen. Markiert wird nach jedem `WriteBackOutcome`, auch nach `WriteBackFailed`, `SupersededInYnab`
     // und `Withdrawn`. Das ist gewollt breit: ob YNAB doch geschrieben hat, weiß BB nach einem Fehler nicht sicher, und
     // ein Abruf zu viel kostet weniger als ein Vortrag, der falsch stehen bleibt.
     try
-        markMonthsAfterStaleOn conn m.Month
+        markOtherMonthsStaleOn conn m.Month
     with ex ->
-        logBestEffortFailure $"Monate nach {m.Month} als veraltet markieren" ex.Message
+        logBestEffortFailure $"Monate außer {m.Month} als veraltet markieren" ex.Message
 
 /// Die Ereignisse des Monats-Streams zu "YYYY-MM-01" in Stream-Reihenfolge, je mit `event_id`, für die
 /// Faltung (budgeting-dgrp7). Ein nicht lesbares Ereignis wird gemeldet.

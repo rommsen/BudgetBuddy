@@ -23,7 +23,7 @@ let private food : BudgetCategory =
       Available = eur 180m
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
 
 let private october = "2026-10-01"
 let private november = "2026-11-01"
@@ -31,7 +31,7 @@ let private december = "2026-12-01"
 
 /// Ein Monat mit Zu verteilen als Merkmal: daran erkennt der Test, welche Antwort die Seite zeigt.
 let private monthWith (key: string) (toBeBudgeted: decimal) : BudgetMonth =
-    { Month = key; ToBeBudgeted = eur toBeBudgeted; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
+    { Month = key; ToBeBudgeted = eur toBeBudgeted; ToBeBudgetedByBb = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ food ] } ] }
 
 let private frame : BudgetFrame =
     { CurrentMonth = november
@@ -164,7 +164,7 @@ let private repair : BudgetCategory =
         Target = Some { Goal = eur 300m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = None; Day = None; CreatedIn = None } }
 
 let private gapMonth : BudgetMonth =
-    { Month = november; ToBeBudgeted = eur 500m; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ repair; food ] } ] }
+    { Month = november; ToBeBudgeted = eur 500m; ToBeBudgetedByBb = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ repair; food ] } ] }
 
 let private coverTests =
     testList "Fehlbetrag nach dem Betreten mit geladenem Monat" [

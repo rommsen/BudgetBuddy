@@ -244,3 +244,15 @@ Gebaut ist davon budgeting-f9m2x (siehe den Nachtrag zum Bau). Die Punkte zu bud
    veraltet, damit der erste Lauf nach dem Deploy bis L liest.
 3. „Kategorie unbekannt“ prüft BB an Referenz, Soll und den Kategorien aus `ledger_categories`.
 4. Der Ketten-Rücktest vergleicht den Startmonat nicht, nur die Monate danach bis L.
+
+## Nachtrag 2026-12-05, Bau budgeting-q2h9k
+1. Der laufende Vergleich (Art `laufend`) nutzt die Zeilen des Ketten-Rücktests: je Kategorie Verfügbar BB gegen YNAB
+   mit Zerlegung nach Vortrag, Zugewiesen und Aktivität, dazu `to-be-budgeted` in YNABs Lesart mit C_BB(L) und
+   `control-sum`. Grund: Nur so ist „offene Rückschreibung“ im selben Monat als Ursache sichtbar. Vom Worker
+   entschieden, weil die Task `compareMonth` nannte; der Verifier hält es für vereinbar mit den Kriterien.
+2. BBs Kette lädt die Eingaben von A+1 bis zwölf Monate nach dem späteren von laufendem und gezeigtem Monat; das
+   Kettenende BB ist der Monat nach max(laufender Monat, P_BB) innerhalb dieses Fensters.
+3. Das Lesen der Budget-Seite rechnet die Kette bei jedem Aufruf neu (ohne Schreiben, ohne YNAB), das Nachziehen
+   einmal je Beobachten. Der Anker wird damit seit budgeting-q2h9k in der Produktion gelesen.
+4. Ein Budget-Befehl auf N markiert die YNAB-Stände aller anderen Monate als veraltet (`markOtherMonthsStaleOn`).
+

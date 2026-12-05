@@ -90,6 +90,15 @@ let private detailTotal (category: BudgetCategory) (entries: CategoryMonthEntry 
                     prop.text hint
                 ]
             | None -> ()
+            // BBs Vortrag aus der Kette gegen YNABs (budgeting-q2h9k), gebaut wie der Hinweis darüber.
+            match carryoverDeviationHint category with
+            | Some hint ->
+                Html.p [
+                    prop.custom ("data-testid", "detail-carryover-deviation")
+                    prop.className ListRoles.secondary
+                    prop.text hint
+                ]
+            | None -> ()
         ]
     ]
 

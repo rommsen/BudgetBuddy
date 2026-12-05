@@ -476,6 +476,18 @@ let frameDueAfterRetry (result: Result<ApplyReport, string>) (model: Model) : bo
 /// Ein Betrag als Text: "1.600,00 €".
 let moneyText (m: Money) = Money.formatAmountText false true m.Amount m.Currency
 
+/// Der Hinweis „BB rechnet: x“ unter „Zu verteilen“ im Kopf (budgeting-q2h9k, ADR 0107 Punkt 5): BBs Zu verteilen in
+/// YNABs Lesart (`ToBeBudgetedByBb`), nur wenn es um 10 Milliunits (einen Cent) oder mehr vom gezeigten Zu verteilen
+/// abweicht. Steht der Hinweis „YNAB-Stand von …“ (gescheitertes Nachziehen), gibt es ihn nicht: Der Vergleich liefe
+/// gegen einen alten Stand, und zwei Hinweise übereinander gibt es nicht.
+let bbToBeBudgetedHint (model: Model) : string option =
+    match model.Month with
+    | Success month when (failedCopy model).IsNone ->
+        month.ToBeBudgetedByBb
+        |> Option.bind (fun byBb ->
+            if abs (byBb.Amount - month.ToBeBudgeted.Amount) >= 0.01m then Some $"BB rechnet: {moneyText byBb}" else None)
+    | _ -> None
+
 /// Der Rhythmus hinter dem Betrag: "/Monat", " alle 3 Monate", ohne Rhythmus nichts (budgeting-kjsht).
 let rhythmText (rhythm: TargetRhythm) : string =
     match rhythm with
