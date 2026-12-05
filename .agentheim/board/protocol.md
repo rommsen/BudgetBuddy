@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:47 -- Modeling / Refined: ledger-mmh7k - Kassenbuch zeigt nach einer Änderung den alten Stand
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Fünf Befunde am Code bestätigt, sechs Nachbarwege mit derselben Lücke aufgenommen (Übertrag, Split mit Betrag, Sortierschlüssel, EntryRefreshed, applyFilterEffect auf nicht geladene Buchungen, Kategorie für die Auswahl). Kriterien: eine gemeinsame reine Funktion für alle Einzelwege, Summenabfrage mit eigener Nummer, Aufzählungstest über alle Wege. Keine Frage offen, README und ADR 0051, 0055, 0096 regeln das Verhalten.
+**Split into:** ledger-dgf6p (Lade-Nummern für Konten, Stände und Lena-Farbe)
+
+---
+
 ## 2026-12-05 23:47 -- Modeling / Captured: ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
 
 **Type:** Modeling / Capture
