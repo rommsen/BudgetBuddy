@@ -4,7 +4,28 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 spät, nach dem Bau von budgeting-q2h9k (laufender Vergleich) und dem Review-Lauf darüber; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 nachts, nach den Bestandsreviews budgeting und ledger und dem Verfeinern ihrer Tasks; in `todo/` liegen acht Tasks.
+
+- **2026-12-06 nachts (Bestandsreviews budgeting und ledger, Tasks verfeinert):** Beide Reviews gelaufen (Berichte
+  `.agentheim/knowledge/reviews/2026-12-05-budgeting.md` mit 57 Befunden, hoch 1, und `2026-12-05-ledger.md` mit 63
+  Befunden, hoch 4; alle fünf hohen am Code bestätigt, Security ohne hohen Befund). Roman hat je BC die Gruppen G1 bis
+  G3 als Tasks gewählt, G4 bis G7 stehen als Zeilen in den Kann-Sammlungen. Aus den sechs Tasks sind beim Verfeinern
+  zehn geworden. **In `todo/`:** budgeting-vk926 (Minus ausgleichen: Sheet überlebt den Monatswechsel, hoch),
+  ledger-mmh7k (Kassenbuch zeigt nach einer Änderung den alten Stand, hoch), ledger-rjzht (Duplikat-Karte: Spinner am
+  falschen Knopf, hoch), ledger-dgf6p (Lade-Nummern für Konten und Übersicht), ledger-y67ys („Geprüft“ für eine
+  Auswahl bei nicht verknüpfter Buchung), ledger-nt03p (deutsche und feste Fehlertexte an der Server-Grenze),
+  budgeting-wyhhr (Kategorie-Ids ungeprüft, Übernahme in UTC), design-system-bh4kx (Laufender Aufruf hält Fokus und
+  Tastatur). **Verfeinert im Backlog, warten auf eine Abhängigkeit:** ledger-xeza9 (Bob bucht auf deaktivierte
+  Kategorien, nach ledger-nt03p), budgeting-kyxjj (Rückmeldungen im Budget, nach design-system-bh4kx); beide nach dem
+  Bau ihrer Abhängigkeit promoten. Entschieden (Roman, 2026-12-05): Schließen von „Minus ausgleichen“ bleibt während
+  eines Aufrufs möglich, die Antwort geht in die Leiste; Bob bekommt für eine deaktivierte Kategorie
+  `category_not_found`, der Commit prüft neu (`category_deactivated`); Sammel-„Geprüft“ setzt eine nicht verknüpfte
+  Buchung auf geprüft mit Hinweis (ADR 0050 Punkt 12). Prüfliste: zwei Fragen unter „Zu entscheiden (05.12.,
+  Bestandsreview)“ (Hauptknopf in „Targets anwenden“, negatives Zugewiesen am Handy). Nichts gebaut, nichts gepusht.
+  **Nächster Schritt:** `/agentheim:work`. Vorschlag für die Wellen wegen gemeinsamer Dateien: Welle 1 mit
+  budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx; Welle 2 mit ledger-rjzht, ledger-dgf6p,
+  ledger-y67ys, budgeting-wyhhr; danach ledger-xeza9 und budgeting-kyxjj. ledger-h7de3 (Fehlertexte in Ereignissen)
+  nicht in derselben Welle wie ledger-nt03p. Deploy weiter auf Romans Anweisung (Ziel 22.12.2026).
 
 - **2026-12-05 spät (laufender Vergleich gebaut):** budgeting-q2h9k erledigt, Verifier PASS in Iteration 1, integriert in
   b5d715c1, Gate auf `main` danach `VERIFY: PASS` (dotnet 6275, node 462). **Nicht deployt, nicht gepusht.** BB rechnet
