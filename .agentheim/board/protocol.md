@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:38 -- Capture / Captured: ledger-y67ys - "Server: „Geprüft“ per Sammelaktion ohne Ereignis, englische und rohe Fehlertexte, vier Rundungen für Milliunits"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Bestandsreview ledger 2026-12-05, Gruppe G3: Server: „Geprüft“ per Sammelaktion ohne Ereignis, englische und rohe Fehlertexte, vier Rundungen für Milliunits
+
+---
+
 ## 2026-12-05 23:38 -- Capture / Captured: ledger-rjzht - "Speichern im Kassenbuch: Spinner am falschen Knopf, Fokus und Tastatur gehen verloren"
 
 **Type:** Capture
