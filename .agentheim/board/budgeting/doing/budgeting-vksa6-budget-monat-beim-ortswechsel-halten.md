@@ -1,7 +1,7 @@
 ---
 id: budgeting-vksa6
 title: "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-11-20
