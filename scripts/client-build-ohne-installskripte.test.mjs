@@ -10,7 +10,12 @@
 //   (a) node_modules/vite-plugin-fable hat kein Installationsskript, keine .fsproj und kein
 //       Directory.Build.props (nichts, was beim Installieren gegen das SDK kompiliert);
 //   (b) das Dockerfile installiert in der Stufe frontend-build mit `npm ci --ignore-scripts` und
-//       holt kein SDK per `apk add dotnet10-sdk`.
+//       holt kein SDK per `apk add dotnet10-sdk`;
+//   (c) die Node-Prüfung läuft in der Stufe vor dem Bau und versteht die `engines.node`-Angabe des
+//       installierten Vite;
+//   (d) jede Datei, die `vite.config.js` relativ einbindet, wird in der Stufe vor dem Bau kopiert und
+//       steht nicht in `.dockerignore`.
+// (c) und (d) fallen sonst erst beim Deploy auf: der Docker-Bau läuft nicht im Gate.
 //
 //   npm run test:scripts -- scripts/client-build-ohne-installskripte.test.mjs
 //
@@ -151,11 +156,108 @@ test("die Node-Prüfung im Dockerfile folgt engines.node von Vite 8", () => {
   assert.equal(satisfiesEngine("24.1.0", undefined), false);
 });
 
-test("das Dockerfile ruft die Node-Prüfung in der Frontend-Stufe vor dem Bau auf", () => {
-  const stage = dockerStage(fs.readFileSync(path.join(repoRoot, "Dockerfile"), "utf8"), "frontend-build");
+/// Verstöße der Stufe frontend-build gegen "Node-Prüfung vor dem Bau".
+export function nodeCheckProblems(dockerfile) {
+  const stage = dockerStage(dockerfile, "frontend-build");
+  if (stage === null) return ["keine Stufe AS frontend-build"];
   const lines = stage.split("\n");
   const check = lines.findIndex((l) => /^\s*RUN\s+node\s+scripts\/check-node-engine\.mjs\b/.test(l));
   const build = lines.findIndex((l) => /^\s*RUN\s+npm\s+run\s+build\b/.test(l));
-  assert.ok(check >= 0, "RUN node scripts/check-node-engine.mjs fehlt");
-  assert.ok(build > check, "die Node-Prüfung muss vor npm run build laufen");
+  if (check < 0) return ["RUN node scripts/check-node-engine.mjs fehlt"];
+  if (build >= 0 && build < check) return ["die Node-Prüfung muss vor npm run build laufen"];
+  return [];
+}
+
+test("das Dockerfile ruft die Node-Prüfung in der Frontend-Stufe vor dem Bau auf", () => {
+  assert.deepEqual(nodeCheckProblems(fs.readFileSync(path.join(repoRoot, "Dockerfile"), "utf8")), []);
+});
+
+test("Gegenbeweis: fehlende oder zu späte Node-Prüfung wird gemeldet", () => {
+  const ohne = ["FROM x AS frontend-build", "RUN npm ci --ignore-scripts", "RUN npm run build"].join("\n");
+  assert.deepEqual(nodeCheckProblems(ohne), ["RUN node scripts/check-node-engine.mjs fehlt"]);
+  const spaet = ["FROM x AS frontend-build", "RUN npm run build", "RUN node scripts/check-node-engine.mjs"].join("\n");
+  assert.deepEqual(nodeCheckProblems(spaet), ["die Node-Prüfung muss vor npm run build laufen"]);
+  // Eine Prüfung in einer anderen Stufe zählt nicht.
+  const fremd = ["FROM x AS frontend-build", "RUN npm run build", "FROM y AS z", "RUN node scripts/check-node-engine.mjs"].join("\n");
+  assert.deepEqual(nodeCheckProblems(fremd), ["RUN node scripts/check-node-engine.mjs fehlt"]);
+});
+
+// Die Prüfung im Dockerfile liest `engines.node` aus dem installierten Vite. Eine Form, die
+// `satisfiesEngine` nicht versteht (etwa ">=22"), gilt als nicht erfüllt und bräche erst den Docker-Bau
+// beim Deploy ab. Deshalb hier die echte Angabe, nicht nur die fest eingetragene oben.
+test("check-node-engine versteht die engines.node-Angabe des installierten Vite", () => {
+  const range = JSON.parse(fs.readFileSync(path.join(repoRoot, "node_modules", "vite", "package.json"), "utf8")).engines?.node;
+  assert.equal(typeof range, "string", "Vite nennt engines.node");
+  for (const part of range.split("||").map((p) => p.trim())) {
+    assert.match(part, /^(\^|>=)\d+\.\d+\.\d+$/, `Form "${part}" versteht check-node-engine.mjs nicht`);
+  }
+  // Eine sehr hohe Version erfüllt jede Angabe mit einer Alternative ">=".
+  assert.equal(satisfiesEngine("999.0.0", range), true, `keine nach oben offene Alternative in "${range}"`);
+});
+
+/// Relative Importe einer Konfigurationsdatei, als Pfade ab Repo-Wurzel ("scripts/x.mjs").
+export function relativeImports(source) {
+  return [...source.matchAll(/^\s*import\s[^'"]*['"](\.{1,2}\/[^'"]+)['"]/gm)].map((m) => path.posix.normalize(m[1]));
+}
+
+/// Trifft eine Zeile aus .dockerignore den Pfad? Verstanden werden Ordner ("scripts/"), genaue Pfade
+/// und Muster mit `*` und `**`. Ausnahmen mit `!` gibt es in dieser Datei nicht; kommt eine dazu, schlägt
+/// der Test unten fehl.
+export function dockerignoreHits(ignoreText, file) {
+  return ignoreText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("#"))
+    .filter((pattern) => {
+      const bare = pattern.replace(/^\//, "").replace(/\/$/, "");
+      const rx = bare
+        .split("**/")
+        .map((seg) => seg.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*"))
+        .join("(?:.*/)?");
+      return new RegExp(`^${rx}(?:/.*)?$`).test(file);
+    });
+}
+
+/// Dateien, die vite.config.js einbindet, die aber im Bau der Stufe frontend-build fehlen würden.
+export function configImportProblems(dockerfile, viteConfig, ignoreText) {
+  const stage = dockerStage(dockerfile, "frontend-build");
+  if (stage === null) return ["keine Stufe AS frontend-build"];
+  const lines = stage.split("\n");
+  const build = lines.findIndex((l) => /^\s*RUN\s+npm\s+run\s+build\b/.test(l));
+  const copied = lines
+    .slice(0, build < 0 ? lines.length : build)
+    .filter((l) => /^\s*COPY\s/i.test(l) && !/--from=/.test(l))
+    .flatMap((l) => l.trim().split(/\s+/).slice(1, -1))
+    .map((src) => path.posix.normalize(src).replace(/\/$/, ""));
+  const problems = [];
+  for (const file of relativeImports(viteConfig)) {
+    if (!copied.some((src) => src === "." || file === src || file.startsWith(`${src}/`))) {
+      problems.push(`${file} wird vor npm run build nicht kopiert`);
+    }
+    const hits = dockerignoreHits(ignoreText, file);
+    if (hits.length > 0) problems.push(`${file} steht in .dockerignore (${hits.join(", ")})`);
+  }
+  return problems;
+}
+
+test("jede Datei, die vite.config.js einbindet, liegt beim Bau in der Frontend-Stufe", () => {
+  const read = (name) => fs.readFileSync(path.join(repoRoot, name), "utf8");
+  const ignore = read(".dockerignore");
+  assert.ok(!/^\s*!/m.test(ignore), ".dockerignore hat eine Ausnahme mit !, dockerignoreHits kennt die nicht");
+  const config = read("vite.config.js");
+  assert.ok(relativeImports(config).length >= 1, "vite.config.js bindet simplejson-list-fix.mjs relativ ein");
+  assert.deepEqual(configImportProblems(read("Dockerfile"), config, ignore), []);
+});
+
+test("Gegenbeweis: ein nicht kopierter oder ignorierter Import von vite.config.js wird gemeldet", () => {
+  const config = "import { defineConfig } from 'vite';\nimport fix from './scripts/simplejson-list-fix.mjs';\n";
+  const ohne = ["FROM x AS frontend-build", "COPY vite.config.js ./", "RUN npm run build", "COPY scripts/simplejson-list-fix.mjs ./scripts/"].join("\n");
+  assert.deepEqual(configImportProblems(ohne, config, ""), ["scripts/simplejson-list-fix.mjs wird vor npm run build nicht kopiert"]);
+  const mit = ["FROM x AS frontend-build", "COPY scripts/simplejson-list-fix.mjs ./scripts/", "RUN npm run build"].join("\n");
+  assert.deepEqual(configImportProblems(mit, config, ""), []);
+  const ordner = ["FROM x AS frontend-build", "COPY scripts ./scripts", "RUN npm run build"].join("\n");
+  assert.deepEqual(configImportProblems(ordner, config, ""), []);
+  assert.deepEqual(configImportProblems(mit, config, "scripts/\n"), ["scripts/simplejson-list-fix.mjs steht in .dockerignore (scripts/)"]);
+  assert.deepEqual(configImportProblems(mit, config, "**/*.mjs\n"), ["scripts/simplejson-list-fix.mjs steht in .dockerignore (**/*.mjs)"]);
+  assert.deepEqual(configImportProblems(mit, config, "*.md\nnode_modules/\n**/fable_modules/\n"), []);
 });
