@@ -482,14 +482,14 @@ let private buttonSection =
                             prop.children [ Button.viewBlock { Button.defaultProps with Text = "142,00 € zurücknehmen"; OnClick = ignore } ]
                         ]
                         subTitle "Kachel und leiser Textknopf"
-                        note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓), aktiv (Akzent) oder Alarm (rote Kante, Wert rot: verteilen bei Minus, öffnet Minus ausgleichen). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
+                        note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓), aktiv (Akzent) oder Alarm (rote Kante, Wert rot: verteilen bei Minus, öffnet Minus ausgleichen; während eines Monatswechsels gesperrt wie alertFigure). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
                         Html.div [
                             prop.className "grid grid-cols-4 gap-1.5 max-w-sm"
                             prop.children [
-                                Button.tile "styleguide-tile-open" "2" "Targets prüfen" None None Button.TileOpen ignore
-                                Button.tile "styleguide-tile-done" "✓" "Targets anwenden" None None Button.TileDone ignore
-                                Button.tile "styleguide-tile-active" "3" "Überzogene decken" None None Button.TileActive ignore
-                                Button.tile "styleguide-tile-alert" "-182,90" "ausgleichen" None (Some "Zu verteilen -182,90 €, ausgleichen") Button.TileAlert ignore
+                                Button.tile "styleguide-tile-open" "2" "Targets prüfen" None None Button.TileOpen false ignore
+                                Button.tile "styleguide-tile-done" "✓" "Targets anwenden" None None Button.TileDone false ignore
+                                Button.tile "styleguide-tile-active" "3" "Überzogene decken" None None Button.TileActive false ignore
+                                Button.tile "styleguide-tile-alert" "-182,90" "ausgleichen" None (Some "Zu verteilen -182,90 €, ausgleichen") Button.TileAlert false ignore
                             ]
                         ]
                         Button.quietText "styleguide-quiet-text" "Ausblenden" ignore

@@ -522,12 +522,20 @@ let private fieldTestId (field: MonthStartField) =
     | OverdrawnField -> "month-start-overdrawn"
     | DistributeField -> "month-start-distribute"
 
-let private monthStartFieldButton (panel: bool) (dispatch: Msg -> unit) (f: MonthStartFieldView) =
+let private monthStartFieldButton (model: Model) (panel: bool) (dispatch: Msg -> unit) (f: MonthStartFieldView) =
     Html.div [
         prop.key (fieldTestId f.Field)
         prop.className "grid min-w-0"
         prop.children [
-            Button.tile (fieldTestId f.Field) f.Value f.Label f.Title f.AriaLabel (tileState f.State) (fun () -> dispatch (fieldMsg panel f))
+            Button.tile
+                (fieldTestId f.Field)
+                f.Value
+                f.Label
+                f.Title
+                f.AriaLabel
+                (tileState f.State)
+                (fieldDisabled model f)
+                (fun () -> dispatch (fieldMsg panel f))
         ]
     ]
 
@@ -553,7 +561,7 @@ let monthStartBarView (bar: MonthStartFieldView list option) (model: Model) (pan
                 ]
                 Html.div [
                     prop.className "grid grid-cols-4 gap-1.5"
-                    prop.children (fields |> List.map (monthStartFieldButton panel dispatch))
+                    prop.children (fields |> List.map (monthStartFieldButton model panel dispatch))
                 ]
             ]
         ]

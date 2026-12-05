@@ -208,6 +208,23 @@ let private fieldMsgTests =
             Expect.isTrue (Components.Budget.Month.monthChanging changing) "der Wechsel läuft"
             Expect.isNone (tapDistribute true changing).Balance "kein Sheet"
         }
+        test "Während eines Monatswechsels ist nur verteilen im Alarm gesperrt, wie der Kopf-Knopf" {
+            // Review zu budgeting-baw01: die rote Kachel zeigte während des Wechsels Hover und Zeiger, obwohl der Tipp
+            // nichts tat.
+            let disabledOf model =
+                monthStartBar model |> Option.defaultValue [] |> List.map (fun f -> f.Field, fieldDisabled model f)
+            let model = step ToggleMonthStart minusPage
+            Expect.isTrue (disabledOf model |> List.forall (snd >> not)) "ohne Wechsel ist keine Kachel gesperrt"
+            let changing = step (SelectMonth next) model
+            Expect.equal
+                (disabledOf changing)
+                [ CheckField, false; ApplyField, false; OverdrawnField, false; DistributeField, true ]
+                "im Wechsel nur verteilen im Alarm"
+            let plusChanging = step (SelectMonth next) page
+            Expect.isTrue (Components.Budget.Month.monthChanging plusChanging) "Vorbedingung: der Wechsel läuft"
+            Expect.equal (disabledOf plusChanging |> List.length) 4 "Vorbedingung: die Leiste steht"
+            Expect.isFalse (disabledOf plusChanging |> List.exists snd) "verteilen ohne Alarm bleibt im Wechsel frei"
+        }
     ]
 
 let private standsTests =

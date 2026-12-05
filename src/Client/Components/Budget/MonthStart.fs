@@ -220,6 +220,11 @@ let fieldMsg (panel: bool) (f: MonthStartFieldView) : Msg =
     | DistributeField, FieldAlert -> OpenBalance
     | DistributeField, _ -> SelectFilter AllCategories
 
+/// Ist das Feld gesperrt? Nur verteilen im Alarm, solange der Monat wechselt: `openBalance` tut dann nichts, wie beim
+/// Kopf-Knopf (`alertFigure`). Die anderen Felder bleiben frei, ihr Filter wirkt auch während des Wechsels.
+let fieldDisabled (model: Model) (f: MonthStartFieldView) : bool =
+    f.State = FieldAlert && monthChanging model
+
 /// Die Seite wird verlassen: der Kopfknopf gilt nicht mehr.
 let leaveMonthStart (model: Model) : Model =
     { model with MonthStartToggle = MonthStartByRule }

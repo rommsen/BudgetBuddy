@@ -1225,7 +1225,9 @@ export const STATES = [
     oneRow: budgetHeadRow,
   },
   // budgeting-baw01: die Leiste Monatserster mit Zu verteilen im Minus. Feld 4 zeigt den fünfstelligen Betrag mit
-  // „ausgleichen“ im Alarmzustand (vorher ✓). Die vier Felder bleiben in einer Zeile, nichts wird abgeschnitten.
+  // „ausgleichen“ im Alarmzustand (vorher ✓). Der Zustand besucht den Alarm mit fünfstelligem Betrag, damit die übrigen
+  // Invarianten (Kontrast, Trefferfläche, seitliches Scrollen, abgeschnittener Text) ihn prüfen. Kein `oneRow`: ein
+  // Raster mit vier Spalten bricht nie um.
   {
     name: "budget-monatserster-minus",
     route: "/budget",
@@ -1235,7 +1237,6 @@ export const STATES = [
       await openBudget(page);
       await page.locator('[data-testid="month-start-distribute"][data-state="alert"]:visible').getByText("-12.345,67").waitFor();
     },
-    oneRow: (page) => page.locator('[data-testid="month-start-bar"]:visible > div:last-child > *'),
   },
   // budgeting-q8m4z: das Sheet „Minus ausgleichen“ in der Eingabe, ein Betrag über Verfügbar (Fehler am Feld), am
   // Handy die Schritt-Knöpfe unter der Zeile. Der Knopf unten bleibt ohne Scrollen im Bild, auch bei offener Tastatur.
