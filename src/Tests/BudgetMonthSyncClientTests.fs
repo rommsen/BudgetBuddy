@@ -326,6 +326,30 @@ let private bbHintTests =
             let synced = run [ MonthSynced (failed.MonthGeneration, november, Ok (MonthChanged { syncedMonth november with ToBeBudgetedByBb = Some (eur 0m) })) ] failed
             Expect.isSome (bbToBeBudgetedHint synced) "nach gelungenem Nachziehen wieder"
 
+        // Bug: `withAssigned` schrieb Zu verteilen beim optimistischen Zuweisen fort, ließ BBs Wert aber stehen. Bis das
+        // stille Neu-Lesen antwortete, zeigte die Seite „BB rechnet: 100,00 €“ neben 70, eine Abweichung, die es nicht gab.
+        testCase "Nach einem Zuweisen steht „BB rechnet“ erst wieder mit einer frischen Antwort" <| fun () ->
+            let framed = run [ FrameLoaded (Ok frame) ] (init ())
+            let loaded =
+                run [ Loaded (framed.MonthGeneration, Ok { readMonth november with ToBeBudgetedByBb = Some (eur 100m) }); SelectCategory food.Id ] framed
+            Expect.isNone (bbToBeBudgetedHint loaded) "gleich, vor dem Zuweisen kein Hinweis"
+            let assigned = run [ AssignTextChanged "930"; AssignFieldLeft ] loaded
+            Expect.equal (assignedOf assigned) (Some 930m) "Zuweisung optimistisch eingetragen"
+            match assigned.Month with
+            | Success month -> Expect.equal month.ToBeBudgeted.Amount 70m "Zu verteilen fortgeschrieben"
+            | other -> failtest $"Monat fehlt: {other}"
+            Expect.isNone (bbToBeBudgetedHint assigned) "kein Hinweis aus dem alten Wert BBs"
+            // Die Antwort des Nachziehens trägt schon 950 wie die Schlange: delta 0, BBs Wert der Antwort bleibt stehen.
+            let queuedSame = run [ AssignTextChanged "950"; AssignFieldLeft ] loaded
+            let synced =
+                run [ MonthSynced (queuedSame.MonthGeneration, november, Ok (MonthChanged { syncedMonth november with ToBeBudgetedByBb = Some (eur 0m) })) ] queuedSame
+            Expect.equal (bbToBeBudgetedHint synced) (Some "BB rechnet: 0,00 €") "frische Antwort mit bestätigtem Wert zeigt den Hinweis"
+
+        testCase "Ein Zuweisen mit dem schon eingetragenen Wert lässt BBs Zu verteilen stehen" <| fun () ->
+            let month = { readMonth november with ToBeBudgetedByBb = Some (eur 40m) }
+            Expect.equal (withAssigned food.Id (eur 900m) month).ToBeBudgetedByBb (Some (eur 40m)) "delta 0"
+            Expect.isNone (withAssigned food.Id (eur 910m) month).ToBeBudgetedByBb "delta 10"
+
         testCase "„Vortrag BB: x, YNAB: y“ steht nur bei abweichendem Vortrag" <| fun () ->
             // Vortrag aus dem YNAB-Stand: Verfügbar 80 − Zugewiesen 900 − Aktivität 0 = −820.
             let withBb (byBb: decimal option) = { food with CarryoverByBb = byBb |> Option.map eur }

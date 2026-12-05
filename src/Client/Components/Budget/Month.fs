@@ -165,6 +165,12 @@ let withAssigned (categoryId: System.Guid) (assigned: Money) (month: BudgetMonth
                 c
         { month with
             ToBeBudgeted = { month.ToBeBudgeted with Amount = month.ToBeBudgeted.Amount - delta }
+            // BBs Zu verteilen gilt nur für den gelesenen Stand. Um delta mitschieben geht nicht: Für einen vergangenen
+            // Monat im Plus deckelt BB den Übertrag (min(C(M), max(0, C(L)))), dort änderte das Zuweisen BBs Wert nicht
+            // eins zu eins. Bis eine frische Antwort kommt, fehlt der Wert, sonst stünde „BB rechnet“ mit einer
+            // Abweichung da, die es nicht gibt. Bei delta 0 bleibt er: `withQueue` trägt auch schon bestätigte
+            // Zuweisungen über eine frische Antwort ein. `CarryoverByBb` bleibt, der Vortrag ändert sich beim Zuweisen nicht.
+            ToBeBudgetedByBb = if delta = 0m then month.ToBeBudgetedByBb else None
             Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map written }) }
     | None -> month
 
@@ -476,6 +482,9 @@ let frameDueAfterRetry (result: Result<ApplyReport, string>) (model: Model) : bo
 /// Ein Betrag als Text: "1.600,00 €".
 let moneyText (m: Money) = Money.formatAmountText false true m.Amount m.Currency
 
+/// Ab dieser Abweichung zeigt die Seite „BB rechnet: x“: 10 Milliunits.
+let private bbHintThreshold = 0.01m
+
 /// Der Hinweis „BB rechnet: x“ unter „Zu verteilen“ im Kopf (budgeting-q2h9k, ADR 0107 Punkt 5): BBs Zu verteilen in
 /// YNABs Lesart (`ToBeBudgetedByBb`), nur wenn es um 10 Milliunits (einen Cent) oder mehr vom gezeigten Zu verteilen
 /// abweicht. Steht der Hinweis „YNAB-Stand von …“ (gescheitertes Nachziehen), gibt es ihn nicht: Der Vergleich liefe
@@ -485,7 +494,7 @@ let bbToBeBudgetedHint (model: Model) : string option =
     | Success month when (failedCopy model).IsNone ->
         month.ToBeBudgetedByBb
         |> Option.bind (fun byBb ->
-            if abs (byBb.Amount - month.ToBeBudgeted.Amount) >= 0.01m then Some $"BB rechnet: {moneyText byBb}" else None)
+            if abs (byBb.Amount - month.ToBeBudgeted.Amount) >= bbHintThreshold then Some $"BB rechnet: {moneyText byBb}" else None)
     | _ -> None
 
 /// Der Rhythmus hinter dem Betrag: "/Monat", " alle 3 Monate", ohne Rhythmus nichts (budgeting-kjsht).
