@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:34 -- Task verified and completed: budgeting-t6w3b - "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-t6w3b - "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
+**Summary:** Probe im Test-Budget: YNAB meldet Zu verteilen je Monat als min(Kette, max(0, Ende der Kette)), die Kette ist der Stand am Monatsende
+**Duration:** 14m
+**Verification:** PASS (iteration 1)
+**Files changed:** 0
+**Tests added:** 0
+**ADRs written:** Nachtrag zu 0107
+
+---
+
 ## 2026-12-05 14:20 -- Batch started: [budgeting-t6w3b]
 
 **Type:** Work / Batch start

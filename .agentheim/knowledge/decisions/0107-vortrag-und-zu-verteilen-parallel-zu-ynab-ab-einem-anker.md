@@ -153,3 +153,56 @@ Der Dienst „YNAB-Referenz“ hat 25 Monate gelesen und den Ein-Schritt-Rückte
    Ein-Schritt-Rücktest hat einen benannten Grund, ist aber erst nach der Probe als erklärt zu werten.
 
 budgeting-f9m2x, budgeting-j5v7a und budgeting-q2h9k warten auf den Bericht der Probe.
+
+## Nachtrag 2026-12-05, Probe zu Zu verteilen über Monatsgrenzen (budgeting-t6w3b)
+Die Probe im YNAB-Budget „Test“ (`research/ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05.md`) prüft, wie YNAB
+`to_be_budgeted` eines Monats bildet, wenn spätere Monate zuweisen, überziehen oder ins Minus gehen. Elf Stände in
+2026-10 bis 2027-02, 76 Aufrufe, das Test-Budget gleicht danach maschinell verglichen dem Ausgangszustand. Ergebnis:
+
+1. **Belegt:** Die Kette nach Punkt 1, C(M) = C(M−1) + Zuflüsse auf „Inflow: Ready to Assign“ − Summe Zugewiesen +
+   Überziehungen des Vormonats, ist der Stand am Monatsende. Die Kontrollsumme aus Punkt 2 (Salden der Budget-Konten
+   bis Monatsende − Summe Verfügbar mit Uncategorized, ohne „Inflow: Ready to Assign“) ergibt in jedem Stand und
+   Monat genau C(M), auch im Minus.
+2. **Korrigiert:** YNAB meldet als Zu verteilen eines Monats gemeldet(M) = min(C(M), max(0, C(L))), L = der letzte
+   Monat, den YNAB führt (letzter Eintrag von `GET /months`). Ein Monat mit C(M) < 0 zeigt sein eigenes Minus, jeder
+   andere zeigt C(M) gedeckelt durch das, was am Ende der Kette frei ist, und 0, wenn das Ende 0 oder im Minus ist.
+   Für L gilt immer gemeldet(L) = C(L). Die Zeile zu Zu verteilen aus Punkt 1 beschreibt C, nicht YNABs Wert.
+3. **Korrigiert:** „Eine Zuweisung in einem künftigen Monat ändert nur dessen Zu verteilen“ gilt für C, nicht für
+   YNABs Wert. Eine Zuweisung in einem späteren Monat senkt YNABs Wert jedes früheren Monats mit C(M) > max(0, C(L)).
+   Der Fall vom 2026-10-25 (Oktober blieb 0) passt dazu, weil der Oktober schon bei 0 stand.
+4. **Genauer:** „Inflow: Ready to Assign“ trägt die Zuflüsse als `balance` und trägt sie vor (500000 in jedem
+   Monat nach dem Zufluss). Der Ausschluss aus der Summe Verfügbar ist tragend. `GET /months` liefert dieselben
+   `to_be_budgeted`, `income`, `budgeted` und `activity` wie `GET /months/{m}`. Ein negatives `budgeted` nimmt die
+   API an.
+5. **Offen:** ob YNAB eine Überziehung im letzten Monat L schon in C(L) einrechnet (in der Probe hatte L keine).
+
+Was aus den Punkten 2 bis 6 des Nachtrags zum ersten Lauf des Ein-Schritt-Rücktests (oben, ebenfalls 2026-12-05) wird:
+- **Punkt 2** (Zeile zu Zu verteilen widerlegt für den API-Wert, „nur dessen“ nicht allgemein): bestätigt und
+  durch 2 und 3 oben ersetzt. Die Zeile bleibt als Regel für C stehen.
+- **Punkt 3** (Annahme „YNAB meldet nur, was kein späterer Monat verbraucht“): korrigiert. Es zählt nur der Wert am
+  Ende der Kette, ein tieferer Zwischenmonat senkt frühere Monate nicht, und ein Minus in einem Zwischenmonat wirkt
+  nicht zurück. Belegt ist, dass die Kette den Stand am Monatsende beschreibt (1 oben). Die Formel erklärt Romans
+  Befund, wenn sein laufender Wert im Minus liegt; das ist am gespeicherten Referenzlauf ohne neuen YNAB-Aufruf zu
+  prüfen, bevor budgeting-f9m2x gebaut wird.
+- **Punkt 4** (BB zeigt vergangene Monate wie YNAB): bleibt. BBs Lesart ist die Formel aus 2, mit L = dem letzten
+  Monat, den BB führt.
+- **Punkt 5** (Startwert des Ankers): entschieden, vorbehaltlich Romans Bestätigung. Der Anker trägt C(A),
+  zurückgerechnet aus YNABs letztem Monat L: C(A) = gemeldet(L) − Σ für K von A+1 bis L (Zuflüsse(K) − Summe
+  Zugewiesen(K)) − Σ für K von A bis L−1 Überziehungen(K). Der Weg hängt nur an YNABs Zahlen und traf in jedem Stand.
+  Zurückrechnen aus dem laufenden Monat traf in vier von zehn gerechneten Ständen nicht und fällt weg. Die Kontrollsumme traf auch
+  in jedem Stand, hängt aber an den Salden aus dem Kassenbuch und bleibt Selbstprüfung. Kosten: `GET /months` und die
+  Monate A bis L−1, im Normalfall drei Aufrufe je Tag statt einem.
+- **Punkt 6** (Abweichung `to-be-budgeted` im Ein-Schritt-Rücktest): erklärt. Der Rücktest setzt YNABs gedeckelten
+  Wert als Zu verteilen des Vormonats ein. Mit C(M−1) aus der Rückrechnung ab L und dem Vergleich in YNABs Lesart
+  verschwindet die Abweichung; die Änderung gehört zu budgeting-f9m2x.
+
+Folgen für budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a und budgeting-q2h9k nennt der Bericht im Abschnitt „Was
+sich in den Tasks ändert“.
+
+Nachgeprüft (Conductor, 2026-12-05, an den Vergleichszeilen des Referenzlaufs in der Produktion, ohne neuen
+YNAB-Aufruf): Der laufende Monat meldet Zu verteilen im Minus, alle abgeschlossenen Monate melden 0, und die Kette
+bleibt in jedem abgeschlossenen Monat bei 0 oder darüber. Die Formel aus 2 erklärt damit den Befund für alle 25 Monate.
+Noch offen neben 5: welcher Monat in Romans Budget L ist (im Test-Budget führt YNAB zwei Monate über den laufenden
+hinaus, die Rohdaten trennen „letzter Eintrag von `GET /months`“ nicht von „letzter Monat mit Eingaben“), und Romans
+Bestätigung für den Startwert des Ankers. Die Kontrollsumme ist für die Monate A, B und C der Stände 1 bis 9
+nachgerechnet; im Test-Budget zählt das Tracking-Konto nicht mit, in Romans Budget liegt jedes Konto im Budget.

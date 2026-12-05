@@ -1,7 +1,7 @@
 ---
 id: budgeting-t6w3b
 title: "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
-status: doing
+status: done
 type: spike
 context: budgeting
 created: 2026-12-05
@@ -86,3 +86,58 @@ und der Spike endet dort.
 - Grenze 200 Aufrufe je Stunde. Die Probe braucht rund drei Dutzend Aufrufe, der Dienst „YNAB-Referenz“ liest nur
   Romans Budget und zählt beim selben Token mit.
 - Punkt 1 der Etappe 4 muss vor dem 31.12.2026 laufen, Deploy-Ziel für Kette und Anker ist der 22.12.2026.
+
+## Outcome
+
+Probe gegen das YNAB-Budget „Test“ am 2026-12-05. Die Budget-Id kam aus `GET /budgets` über den Namen, das Skript
+prüfte vor jedem Schreibaufruf, dass der Pfad zu diesem Budget gehört. Romans Budget wurde weder gelesen noch
+beschrieben. 76 Aufrufe (56 GET, 3 POST, 14 PATCH, 3 DELETE), kein 429. Monate A = 2026-11, B = 2026-12 (laufend),
+C = 2027-01. Weil Zu verteilen im Test-Budget ab November bei −131500 stand (Überziehungen früherer Proben im
+Oktober), begann die Probe mit einem Zufluss von 500000 in A. Danach: Teil in B zuweisen, Rest in C zuweisen, in C
+über das Verfügbare zuweisen, in B überziehen, Zuweisung in C zurück, dazu die Sonderfälle „Minus in B bei Plus in C“
+(Stand 8) und „tieferer Zwischenmonat“ (Stand 10, eigener kurzer Lauf).
+
+Ergebnis:
+- Regel: gemeldet(M) = min(C(M), max(0, C(L))), C(M) = C(M−1) + Zuflüsse auf „Inflow: Ready to Assign“ − Summe
+  Zugewiesen + Überziehungen des Vormonats, L = letzter Monat, den YNAB führt (letzter Eintrag von `GET /months`). In
+  allen Ständen und allen Monaten 2026-10 bis 2027-02 erfüllt. Ein Monat mit C(M) < 0 zeigt sein eigenes Minus, jeder
+  andere zeigt C(M) gedeckelt durch C(L), und 0, wenn C(L) ≤ 0.
+- Die Deutung aus der Task (min über alle späteren Monate) verfehlt Stand 8 (A meldet 218500 statt 0) und Stand 10
+  (A meldet 300000 statt 100000).
+- Die Kette ist der Stand am Monatsende: Die Kontrollsumme (Salden der Budget-Konten bis Monatsende − Summe Verfügbar
+  mit Uncategorized, ohne „Inflow: Ready to Assign“) ergibt in jedem Stand genau C(M), auch im Minus.
+- Stand am Monatsende C(A): Zurückrechnen aus dem laufenden Monat B traf in den Ständen 4 bis 7 nicht (100000 statt
+  368500). Zurückrechnen aus dem letzten Monat L und die Kontrollsumme trafen in jedem Stand.
+- Empfehlung für den Anker: Rückrechnung ab L, C(A) = gemeldet(L) − Σ für K von A+1 bis L (Zuflüsse − Zugewiesen) −
+  Σ für K von A bis L−1 Überziehungen. Sie hängt nur an YNABs Zahlen; die Kontrollsumme bleibt Selbstprüfung, weil sie
+  an den Salden aus dem Kassenbuch hängt. Kosten im Normalfall drei Aufrufe je Tag statt einem.
+- Neu: „Inflow: Ready to Assign“ trägt die Zuflüsse als `balance` und trägt sie vor; der Ausschluss aus der Summe
+  Verfügbar ist tragend. `GET /months` liefert dieselben Monatswerte wie die Einzelaufrufe. Ein negatives `budgeted`
+  nimmt die API an.
+- Offen: ob eine Überziehung im letzten Monat L schon in C(L) zählt. Zu prüfen ohne neuen YNAB-Aufruf: Die Formel
+  erklärt Romans Befund aus der Produktion nur, wenn sein laufender Wert für Zu verteilen im Minus liegt (Vorzeichen
+  von `to-be-budgeted` des laufenden Monats im gespeicherten Referenzlauf), vor dem Bau von budgeting-f9m2x.
+
+Rückbau: Stand 9 (nach dem Hauptlauf) und Stand 11 (nach dem Zusatzlauf) gleichen Stand 1 maschinell verglichen in A,
+B und C über `to_be_budgeted`, `income`, `budgeted`, `activity` und jede Kategorie (budgeted, activity, balance,
+hidden, deleted, internal), dazu die Übersicht 2026-10 bis 2027-02 und alle Konten samt Saldo; 12 Buchungen wie
+vorher.
+
+Follow-ups (Hinweise, keine Backlog-Items): Der Bericht nennt im Abschnitt „Was sich in den Tasks ändert“ die
+geänderten Kriterien für budgeting-r6c4t (Ein-Schritt-Rücktest: C(M−1) aus der Rückrechnung ab L statt YNABs
+gedeckeltem Wert, Vergleich in YNABs Lesart, gegebenenfalls `GET /months` für L), budgeting-f9m2x (Startwert der
+Kette, Umrechnung in YNABs Lesart, `controlSumGap` gegen C(M)), budgeting-j5v7a (Anker trägt C(A) plus YNABs
+gemeldeten Wert, Aufrufzahl je Tag) und budgeting-q2h9k (Anzeige vergangener Monate nach der Formel, Neulesen früherer
+Monate nach jeder Zuweisung).
+
+Lieferung, vom Conductor abzulegen:
+- Bericht: `/private/tmp/claude-501/s/738755980063/scratchpad/t6w3b/bericht.md`, Ziel
+  `.agentheim/knowledge/research/ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05.md`.
+- Nachtrag ADR 0107: `/private/tmp/claude-501/s/738755980063/scratchpad/t6w3b/adr-0107-nachtrag.md`, am Ende von
+  `.agentheim/knowledge/decisions/0107-vortrag-und-zu-verteilen-parallel-zu-ynab-ab-einem-anker.md` anzuhängen. Er
+  sagt, was aus den Punkten 2 bis 6 des Nachtrags vom 2026-12-05 wird (2 bestätigt und ersetzt, 3 korrigiert, 4
+  bleibt, 5 entschieden vorbehaltlich Romans Bestätigung, 6 erklärt).
+
+Skripte und Rohdaten liegen nur im Scratchpad (`t6w3b/lib.mjs`, `probe.mjs`, `probe2.mjs`, `analyse.mjs`,
+`back.mjs`, `raw/`), kein Token in Dateien oder Ausgaben, keine Änderung im Worktree. README_DELTA leer: die
+budgeting-README beschreibt die Kette des Codes, die Probe ändert keinen Code und widerlegt dort keine Aussage.
