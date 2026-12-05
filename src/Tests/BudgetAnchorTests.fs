@@ -625,6 +625,16 @@ let private persistenceTests =
             let latest = latestAnchor conn
             Expect.equal (latest.Month, latest.EndOfMonthToBeBudgeted) ("2031-11-01", 90000L) "November, nicht der zweite Oktober-Anker"
 
+        testCase "im jüngsten Monat gilt der zuletzt festgehaltene Anker, auch wenn danach ein älterer Monat einen bekommt" <| fun () ->
+            let conn, _ = BudgetEventsFixture.isolatedDb ()
+            use _ = conn
+            let november = { octoberAnchor with Month = "2031-11-01"; EndOfMonthToBeBudgeted = 90000L }
+            Budgeting.Persistence.appendAnchorOn conn november
+            Budgeting.Persistence.appendAnchorOn conn { november with EndOfMonthToBeBudgeted = 95000L }
+            Budgeting.Persistence.appendAnchorOn conn octoberAnchor
+            let latest = latestAnchor conn
+            Expect.equal (latest.Month, latest.EndOfMonthToBeBudgeted) ("2031-11-01", 95000L) "der zweite November-Anker"
+
         testCase "ein ungültiges Kettenende in der Rückrechnung wird wie ein ungültiger Monat abgelehnt, bevor etwas geschrieben ist" <| fun () ->
             let conn, _ = BudgetEventsFixture.isolatedDb ()
             use _ = conn
