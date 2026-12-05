@@ -18,7 +18,7 @@
 //   T8 Unter 1024 px gibt es keine Seitentasten (§7.8 „Wann nicht“): ↓ wählt nichts und öffnet kein Sheet.
 //   T9 Esc in einem Dialog schließt genau eine Stufe (§7.8 Punkt 6): erst den offenen Picker oder das Feld, der Dialog
 //      bleibt (steht der Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld); das Esc danach schließt
-//      den Dialog (`DIALOG_STEPS`, eigener Läufer `runDialogSteps`).
+//      den Dialog, der Fokus steht dann auf dem Auslöser (`DIALOG_STEPS`, eigener Läufer `runDialogSteps`).
 //
 // Auswahl-Dialoge (§7.9, eigener [fokus]-Test):
 //   P1 Beim Öffnen mit feinem Zeiger steht der Fokus in der Suche (kurze Auswahl ohne Suche: auf der gewählten Option).
@@ -52,6 +52,12 @@ async function after(page, read, before, { ms = 600 } = {}) {
 const textOf = (locator) => locator.evaluateAll((els) => els.map((el) => (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim()));
 const plainTextOf = (locator) => locator.evaluateAll((els) => els.map((el) => (el.textContent || "").replace(/\s+/g, " ").trim()));
 const focusInside = (page, selector) => page.evaluate((s) => !!document.activeElement?.closest(s), selector);
+/// Setzt den Fokus auf ein Element der Ebene (`layer.focusInside`) und bricht ab, wenn er dort nicht ankommt: sonst
+/// prüfte der Rücksprung nichts.
+async function focusInLayer(page, layer) {
+  await layer.focusInside(page);
+  if (!(await page.evaluate(() => !!document.activeElement?.closest('[data-layer="dialog"]')))) throw new Error(`der Fokus steht nach focusInside nicht in der Ebene ${layer.name}`);
+}
 
 // ============================================================
 // Die Listen
@@ -173,6 +179,14 @@ export const LISTS = [
         // Dialog, und `Modal.fs` wertete `CloseOnEscape` nicht aus. Esc schloss den Dialog nicht, der Sweep meldete
         // „die Ebene Targets anwenden bleibt offen“. Seit dem Fix schließt `Modal` bei Esc am Dokument und gibt den
         // Fokus an den Auslöser zurück.
+        // Rücksprung (design-system-m4e7q, Review): `Modal` zieht den Fokus nicht in den Dialog, nach dem Klick bliebe er
+        // auf dem Auslöser und der Rücksprung liefe nie. Deshalb steht er vor dem Esc auf „Abbrechen“ im Dialog, das mit
+        // ihm verschwindet; erst `Modal` setzt ihn dann von `body` zurück auf den Auslöser.
+        focusInside: (page) => page.locator('[data-testid="targets-dialog"]').getByRole("button", { name: "Abbrechen" }).focus(),
+        // Schließen per Knopf: kein Rücksprung, der Rücksprung gilt nur nach Esc.
+        closeButton: (page) => page.locator('[data-testid="targets-dialog"]').getByRole("button", { name: "Abbrechen" }),
+        // Ein Element außerhalb des Dialogs, auf das ein Aufrufer den Fokus beim Schließen setzen könnte: dort bleibt er.
+        elsewhere: '[data-testid="budget-filter"] button',
       },
       {
         // budgeting-h2brj: die kurze Auswahl des Wochentags im Tab Target, ein Dialog über dem Panel. Esc schließt nur sie,
@@ -265,6 +279,9 @@ export const DIALOG_STEPS = [
     state: "uebersicht-erfassen",
     width: 1440,
     isOpen: (page) => page.locator('[data-layer="dialog"] [data-testid="capture-recent"]').count().then((n) => n > 0),
+    // Der Knopf, der den Dialog geöffnet hat (`state.open` klickt ihn). Nach dem schließenden Esc steht der Fokus dort
+    // (§7.8 Punkt 6), auch wenn `CaptureDialogEscape` das Esc genommen und den Dialog selbst geschlossen hat.
+    trigger: (page) => page.getByRole("button", { name: "Neue Buchung" }).locator("visible=true").first(),
     steps: [
       {
         name: "Kontoliste",
@@ -278,9 +295,9 @@ export const DIALOG_STEPS = [
         name: "Kategorie-Picker",
         open: async (page) => {
           await page.locator('[data-layer="dialog"] [data-testid="capture-target"]').click();
-          await page.locator('[role="option"]').first().waitFor();
+          await page.locator('[data-layer="dialog"] [role="option"]').first().waitFor();
         },
-        isOpen: (page) => page.locator('[role="option"]').count().then((n) => n > 0),
+        isOpen: (page) => page.locator('[data-layer="dialog"] [role="option"]').count().then((n) => n > 0),
       },
       {
         // Aus einem Feld verlässt Esc erst das Feld (`captureEscapeFor`), der Dialog bleibt.
@@ -335,7 +352,14 @@ export async function runDialogSteps(browser, baseUrl, dialog, { initScript = nu
       await page.keyboard.press("Escape");
       await frames(page);
       await frames(page);
-      if (await dialog.isOpen(page)) report(`nach der Stufe ${step.name} schloss das nächste Esc den Dialog nicht`);
+      if (await dialog.isOpen(page)) {
+        report(`nach der Stufe ${step.name} schloss das nächste Esc den Dialog nicht`);
+        continue;
+      }
+      // Regressionstest (design-system-m4e7q, Review): `CaptureDialogEscape` nahm das Esc, `Modal` sah nur
+      // `defaultPrevented` und gab den Fokus nicht zurück, er fiel auf `body`.
+      if (!(await dialog.trigger(page).evaluate((el) => el === document.activeElement)))
+        report(`nach dem schließenden Esc (Stufe ${step.name}) steht der Fokus nicht auf dem Auslöser, sondern auf ${await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName)}`);
     } finally {
       await context.close();
     }
@@ -531,6 +555,7 @@ export async function runList(browser, baseUrl, list, width, { initScript = null
       const now = await press(page, "ArrowDown");
       if (now !== rows[0]) report("T5", "ArrowDown", `bei offener Ebene ${layer.name ?? ""} wechselte die Zeile auf ${JSON.stringify(now)}`);
       if (layer.escape === false) return;
+      if (layer.focusInside) await focusInLayer(page, layer);
       await page.keyboard.press("Escape");
       await frames(page);
       await frames(page);
@@ -540,6 +565,37 @@ export async function runList(browser, baseUrl, list, width, { initScript = null
         const onTrigger = await trigger.evaluate((el) => el === document.activeElement || el.contains(document.activeElement));
         if (!onTrigger) report("T5", "Escape", `der Fokus steht nicht auf dem Auslöser, sondern auf ${await page.evaluate(() => document.activeElement?.tagName)}`);
       }
+    });
+    if (!layer.focusInside) continue;
+    // Intakt-Fälle zum Rücksprung (design-system-m4e7q, Review): nach Schließen per Knopf bleibt der Fokus, wo der Klick
+    // ihn ließ, und hat ein Aufrufer ihn beim Esc schon woanders hingesetzt, bleibt er dort.
+    await fresh(async (page) => {
+      const rows = await list.rows(page);
+      await list.click(page, rows[0]);
+      await after(page, list.current, null);
+      const trigger = await layer.open(page);
+      await focusInLayer(page, layer);
+      await layer.closeButton(page).click();
+      await frames(page);
+      await frames(page);
+      if (await layer.isOpen(page)) throw new Error(`${list.name}: der Knopf schloss die Ebene ${layer.name} nicht`);
+      if (await trigger.evaluate((el) => el === document.activeElement)) report("T5", "Klick", `nach Schließen der Ebene ${layer.name} per Knopf sprang der Fokus auf den Auslöser`);
+    });
+    await fresh(async (page) => {
+      const rows = await list.rows(page);
+      await list.click(page, rows[0]);
+      await after(page, list.current, null);
+      await layer.open(page);
+      await focusInLayer(page, layer);
+      await page.evaluate((selector) => {
+        window.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelector(selector).focus(); }, { capture: true, once: true });
+      }, layer.elsewhere);
+      await page.keyboard.press("Escape");
+      await frames(page);
+      await frames(page);
+      if (await layer.isOpen(page)) throw new Error(`${list.name}: Esc schloss die Ebene ${layer.name} nicht`);
+      const onElsewhere = await page.evaluate((selector) => document.activeElement === document.querySelector(selector), layer.elsewhere);
+      if (!onElsewhere) report("T5", "Escape", `der Fokus, den der Aufrufer beim Schließen der Ebene ${layer.name} gesetzt hatte, steht nicht mehr dort, sondern auf ${await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName)}`);
     });
   }
 

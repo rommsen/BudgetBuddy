@@ -232,8 +232,10 @@ let keyBindingTests =
             for tag in [ "INPUT"; "TEXTAREA"; "SELECT" ] do
                 Expect.equal (keyCommandFor tag false false false false false "Escape") (Some EscapePressedInField) $"Esc im Feld {tag}"
 
-        // Die Seiten stehen nie zugleich im DOM, ihre Tasten kollidieren nicht.
-        testCase "nur Kassenbuch, Tab Regeln und Budget-Seite hören auf Tasten am Dokument, kein anderes Kürzel kollidiert" <| fun () ->
+        // Die Seiten stehen nie zugleich im DOM, ihre Tasten kollidieren nicht. `Modal` hängt über `PageKeys.OnDocument`
+        // am Dokument, solange ein Dialog offen ist, und nimmt nur Esc, und nur, wenn niemand die Taste schon genommen
+        // hat (design-system-m4e7q).
+        testCase "nur Kassenbuch, Tab Regeln, Budget-Seite und Modal hören auf Tasten am Dokument, kein anderes Kürzel kollidiert" <| fun () ->
             // Repo-weite Invariante ohne Verhaltenszugang (Doktrin Punkt 7): ein Dokument-Handler
             // in einer dritten Datei fängt dieselben Tasten ab. Gegenbeweis unten. Die Einbindung
             // in die Seite prüfen die [tastatur]-Tests in scripts/ledger-selection.test.mjs.
@@ -251,10 +253,31 @@ let keyBindingTests =
             // categorization-n3sxw: der Tab „Regeln“ hört nur, solange er offen ist; die Tasten der Buchungen hängen
             // dann nicht im DOM (`Components.Ledger.View.view`, Zweig `BookingsTab`).
             // design-system-gcpws: die Budget-Seite, Kategorien und Targets prüfen hängen über `PageKeys.OnDocument` am Dokument.
+            // design-system-m4e7q: `Modal` merkt sich in der Capture-Phase nur, ob zuletzt ein Esc kam (Rücksprung auf den
+            // Auslöser), und nimmt keine Taste.
             Expect.equal
                 listeners
-                [| "Components/Ledger/View.fs"; "Components/Rules/View.fs"; "DesignSystem/PageKeys.fs" |]
+                [| "Components/Ledger/View.fs"; "Components/Rules/View.fs"; "DesignSystem/Modal.fs"; "DesignSystem/PageKeys.fs" |]
                 "die einzigen Dokument-Handler"
+            // Wer `PageKeys.OnDocument` einhängt, hört ebenfalls am Dokument, ohne `addEventListener` im eigenen Text.
+            let usesPageKeys (text: string) = text.Contains "OnDocument"
+            Expect.isTrue (usesPageKeys "PageKeys.OnDocument onEscape") "Gegenbeweis: qualifizierter Aufruf erkannt"
+            Expect.isTrue (usesPageKeys "OnDocument onKey") "Gegenbeweis: Aufruf nach open erkannt"
+            Expect.isFalse (usesPageKeys "PageKeys.focusOf selector target") "Gegenbeweis: andere Funktionen aus PageKeys zählen nicht"
+            let pageKeysUsers =
+                Directory.GetFiles(clientDir, "*.fs", SearchOption.AllDirectories)
+                |> Array.map (fun f -> Path.GetRelativePath(clientDir, f).Replace('\\', '/'), File.ReadAllText f)
+                |> Array.filter (fun (path, text) -> path <> "DesignSystem/PageKeys.fs" && usesPageKeys text)
+                |> Array.map fst
+                |> Array.sort
+            // design-system-m4e7q: `Modal` nimmt nur Esc, und nur, wenn kein Handler davor es genommen hat.
+            Expect.equal
+                pageKeysUsers
+                [| "Components/Budget/CategoriesView.fs"
+                   "Components/Budget/TargetCheckView.fs"
+                   "Components/Budget/View.fs"
+                   "DesignSystem/Modal.fs" |]
+                "die einzigen Nutzer von PageKeys.OnDocument"
 
         // ledger-hg5m5, Bug: Am PC steht das Regel-Formular im Detail-Panel. Hatte ein Segment im Formular den Fokus
         // (ein Knopf, kein Feld), wechselte ↑↓/J/K die Buchung und der Entwurf war weg, g/G setzte den Prüfvermerk
