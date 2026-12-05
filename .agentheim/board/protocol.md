@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 11:15 -- Task verified and completed: ledger-k7e3s - Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte
+
+**Type:** Work / Task completion
+**Task:** ledger-k7e3s - Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte
+**Summary:** Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte, das Detail schließt mit
+**Duration:** 38m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 10:59 -- Task verified and completed: budgeting-baw01 - Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
 
 **Type:** Work / Task completion

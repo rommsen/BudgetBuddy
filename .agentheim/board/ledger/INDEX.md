@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 9
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 169
+- **Doing:** 0
+- **Done:** 170
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-k7e3s** — Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte (feature) — `doing/ledger-k7e3s-detail-nach-aufteilen-mitschliessen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-k7e3s** — Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte (feature) — `done/ledger-k7e3s-detail-nach-aufteilen-mitschliessen.md`
 - **ledger-w3n8d** — Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden (feature) — `done/ledger-w3n8d-budget-konten-und-unkategorisierte-summen.md`
 - **ledger-t7k2w** — Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach. (feature) — `done/ledger-t7k2w-tageskoepfe-entfallen.md`
 - **ledger-t4rk8** — "Betrag eines Übertrags in BB ändern (Sperre nach Probelauf aufheben)" (feature) — `done/ledger-t4rk8-betrag-uebertrag-freigeben.md`

@@ -2245,7 +2245,8 @@ let private detailPanelView (today: DateTime) (dispatch: Msg -> unit) (model: Mo
         let saving = isSavingSplit model editor
         Detail.panel
             $"Aufteilen {payeeLabel entry}"
-            // × führt zurück ins Detail wie Esc und „Abbrechen“ (ledger-hme9k).
+            // × führt zurück ins Detail wie Esc und „Abbrechen“ (ledger-hme9k), im Durchgehen nach „Aufteilen“ auf der Karte
+            // zur Karte (ledger-k7e3s, `CloseSplitEditor`).
             [ splitEditorHead today model entry editor (Some (fun () -> dispatch (Components.Ledger.State.detailCloseStep model entry)))
               // Die Fußleiste steht im scrollenden Bereich, am unteren Rand haftend: bei wenigen Zeilen
               // folgt sie dem Inhalt, bei vielen bleibt sie sichtbar. Als eigene Zeile unter dem

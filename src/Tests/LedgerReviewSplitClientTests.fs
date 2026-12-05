@@ -267,13 +267,17 @@ let escapeTests =
 
         // Regressionstest (Doktrin Punkt 8): vorher galt bei offenem Editor keine Taste des Durchgehens (Esc tat nichts),
         // und `KeyLeave` übersprang den Editor und schloss Detail samt Entwurf in einem Schritt.
+        // Seit ledger-k7e3s schließt Esc nach „Aufteilen“ auf der Karte Editor und Detail in einem Schritt (Test in
+        // `backToCardTests`); die dreistufige Kette gilt für den Editor, der im Detail geöffnet wurde.
         testCase "Esc schließt erst den Editor, dann das Detail, erst das dritte verlässt das Durchgehen" <| fun () ->
-            let opened = reviewing [ entryOf 1 ] |> step ReviewOpenSplit
+            let fromCard = reviewing [ entryOf 1 ] |> step ReviewOpenSplit
             let key = Components.Ledger.View.reviewKeyFor
-            Expect.equal (key opened "BODY" false false "Escape") (Some KeyLeave) "Esc bei offenem Editor"
-            Expect.equal (key opened "INPUT" false false "Escape") (Some KeyLeave) "Esc aus einem Feld des Editors"
-            Expect.equal (key opened "BODY" false false "a") None "andere Tasten nicht"
-            Expect.equal (key opened "BODY" false true "Escape") None "mit Strg nicht"
+            Expect.equal (key fromCard "BODY" false false "Escape") (Some KeyLeave) "Esc bei offenem Editor"
+            Expect.equal (key fromCard "INPUT" false false "Escape") (Some KeyLeave) "Esc aus einem Feld des Editors"
+            Expect.equal (key fromCard "BODY" false false "a") None "andere Tasten nicht"
+            Expect.equal (key fromCard "BODY" false true "Escape") None "mit Strg nicht"
+            let opened = reviewing [ entryOf 1 ] |> step ReviewShowDetails |> step (OpenSplitEditor (entryOf 1).Id)
+            Expect.isSome opened.SplitEditor "Editor im Detail offen"
             let first, _, external = run (ReviewKey KeyLeave) opened
             Expect.isNone first.SplitEditor "Editor zu"
             Expect.isTrue (detailShown first) "Detail bleibt"
@@ -295,6 +299,130 @@ let escapeTests =
         testCase "während Speichern läuft, schließt Esc nichts" <| fun () ->
             let saving = reviewing [ splitEntry 1 ] |> step ReviewOpenSplit |> step StartSaveSplits
             Expect.equal (step (ReviewKey KeyLeave) saving) saving "Model unverändert"
+    ]
+
+let private changedOk : Result<CategoryChangeOutcome, string> =
+    Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }
+
+let private unchangedOk : Result<CategoryChangeOutcome, string> =
+    Ok { Previous = None; Change = CategoryUnchanged; WriteBack = CategorySent; PreviousTransferAccountId = None }
+
+/// Die Zeile unter „Passt, weiter“, wie die Karte sie zeigt.
+let private lastLine (model: Model) : ReviewLastLine option =
+    model.Review |> Option.bind (fun r -> r.Last) |> Option.map reviewLastLine
+
+/// Die drei Ausgänge ohne Speichern: „Abbrechen“ (Fußleiste), × (Kopf, `detailCloseStep`) und Esc.
+let private exitsWithoutSave (model: Model) : (string * Msg) list =
+    let entry = (reviewCardOf model).Value
+    [ "Abbrechen", CloseSplitEditor
+      "×", Components.Ledger.State.detailCloseStep model entry
+      "Esc", ReviewKey KeyLeave ]
+
+// ledger-k7e3s: Kam der Editor über „Aufteilen“ auf der Karte, führt jeder Ausgang zurück zur Karte.
+[<Tests>]
+let backToCardTests =
+    testList "Aufteilen auf der Karte: jeder Ausgang führt zur Karte" [
+
+        testCase "Speichern gelingt: kein Detail, die Karte steht, die Zeile zeigt die Bestätigung mit „Rückgängig“" <| fun () ->
+            let card = (splitEntry 1).Id
+            let saving = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit |> step StartSaveSplits
+            Expect.isTrue (detailShown saving) "während Speichern steht das Detail noch"
+            Expect.isSome saving.SplitEditor "während Speichern steht der Editor noch"
+            let saved, sent, external = run (SplitsSaved (card, splitLines, changedOk)) saving
+            Expect.isFalse (detailShown saved) "Detail zu"
+            Expect.isNone saved.SplitEditor "Editor zu"
+            Expect.equal (cardId saved) (Some card) "dieselbe Karte"
+            Expect.equal (indexOf saved) 0 "Stelle bleibt"
+            Expect.equal external NoOp "kein Toast"
+            Expect.isNone saved.DetailNote "keine Bestätigung am Feld"
+            Expect.contains sent (RunReviewRefresh card) "die Karte liest die Buchung neu wie bei „Details schließen“"
+            let line = lastLine saved
+            Expect.equal (line |> Option.map (fun l -> l.Button)) (Some (Some "Rückgängig")) "Zeile mit „Rückgängig“"
+            Expect.equal (line |> Option.map (fun l -> l.Action)) (Some "Aufgeteilt in 2 Zeilen") "die Bestätigung des Speicherns"
+            Expect.equal (saved.Review.Value.Last |> Option.map (fun l -> l.EntryId)) (Some card) "für die Karte"
+
+        testCase "Speichern ändert nichts: die Karte steht ohne Bestätigung" <| fun () ->
+            let card = (splitEntry 1).Id
+            let saving = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit |> step StartSaveSplits
+            let saved, _, external = run (SplitsSaved (card, splitLines, unchangedOk)) saving
+            Expect.isFalse (detailShown saved) "Detail zu"
+            Expect.isNone saved.SplitEditor "Editor zu"
+            Expect.equal (cardId saved) (Some card) "dieselbe Karte"
+            Expect.isNone (lastLine saved) "keine Zeile"
+            Expect.isNone saved.DetailNote "keine Bestätigung am Feld"
+            Expect.equal external NoOp "kein Toast"
+
+        testCase "Betrag und Aufteilung gespeichert: die Karte steht, die Zeile zeigt die Bestätigung" <| fun () ->
+            let card = (splitEntry 1).Id
+            let opened = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit
+            let saved, _, external = run (SplitsWithAmountSaved (card, splitLines, eur -50.00m, changedOk)) opened
+            Expect.isFalse (detailShown saved) "Detail zu"
+            Expect.equal (cardId saved) (Some card) "dieselbe Karte"
+            Expect.isSome (lastLine saved) "Zeile mit der Bestätigung"
+            Expect.isNone saved.DetailNote "keine Bestätigung am Feld"
+            Expect.equal external NoOp "kein Toast"
+
+        testCase "Speichern scheitert: Editor und Detail bleiben, der Fehler steht im Editor" <| fun () ->
+            let card = (splitEntry 1).Id
+            let saving = reviewing [ splitEntry 1; entryOf 2 ] |> step ReviewOpenSplit |> step StartSaveSplits
+            let failed, _, external = run (SplitsSaved (card, splitLines, Error "weg")) saving
+            Expect.isTrue (detailShown failed) "Detail bleibt"
+            Expect.equal (failed.SplitEditor |> Option.bind (fun e -> e.SaveError)) (Some "Aufteilung nicht gespeichert: weg") "Fehler im Editor"
+            Expect.equal external NoOp "kein Toast"
+            // Der zweite Versuch gelingt: auch dann schließt das Detail mit.
+            let saved = failed |> step StartSaveSplits |> step (SplitsSaved (card, splitLines, changedOk))
+            Expect.isFalse (detailShown saved) "nach dem zweiten Versuch Detail zu"
+            Expect.isSome (lastLine saved) "Zeile mit der Bestätigung"
+
+        testCase "„Abbrechen“, × und Esc schließen Editor und Detail in einem Schritt" <| fun () ->
+            let card = (entryOf 1).Id
+            for opener, how in [ "Link oder Feld „Aufgeteilt“", ReviewOpenSplit; "Taste A", ReviewKey KeyOpenSplit ] do
+                let opened = reviewing [ entryOf 1; entryOf 2 ] |> step how
+                for name, msg in exitsWithoutSave opened do
+                    let closed, sent, external = run msg opened
+                    Expect.isNone closed.SplitEditor $"{opener}, {name}: Editor zu"
+                    Expect.isFalse (detailShown closed) $"{opener}, {name}: Detail zu"
+                    Expect.equal (cardId closed) (Some card) $"{opener}, {name}: dieselbe Karte"
+                    Expect.equal external NoOp $"{opener}, {name}: Ansicht bleibt"
+                    Expect.contains sent (RunReviewRefresh card) $"{opener}, {name}: die Karte liest neu"
+                    // Danach verlässt das nächste Esc die Ansicht: ein Druck statt zwei.
+                    let _, _, leave = run (ReviewKey KeyLeave) closed
+                    Expect.equal leave LeaveReview $"{opener}, {name}: das nächste Esc verlässt das Durchgehen"
+                // Taste A wie der Link auch beim Speichern.
+                let saved = opened |> step StartSaveSplits |> step (SplitsSaved (card, splitLines, changedOk))
+                Expect.isFalse (detailShown saved) $"{opener}: nach dem Speichern Detail zu"
+
+        testCase "über „Details“ oder bei schon offenem Detail: Speichern und jeder Ausgang zeigen das Detail wie bisher" <| fun () ->
+            let card = (splitEntry 1).Id
+            let normal = reviewing [ splitEntry 1; entryOf 2 ]
+            let cases =
+                [ "Details, dort Aufteilen", normal |> step ReviewShowDetails |> step (OpenSplitEditor card)
+                  "Panel steht schon, dann Aufteilen auf der Karte",
+                  { normal with DetailForm = DetailPanel } |> step ReviewShowDetails |> step ReviewOpenSplit ]
+            for name, opened in cases do
+                Expect.isSome opened.SplitEditor $"{name}: Editor offen"
+                for exit, msg in exitsWithoutSave opened do
+                    let closed = step msg opened
+                    Expect.isNone closed.SplitEditor $"{name}, {exit}: Editor zu"
+                    Expect.isTrue (detailShown closed) $"{name}, {exit}: Detail bleibt"
+                let saved, _, _ = opened |> step StartSaveSplits |> run (SplitsSaved (card, splitLines, changedOk))
+                Expect.isNone saved.SplitEditor $"{name}, Speichern: Editor zu"
+                Expect.isTrue (detailShown saved) $"{name}, Speichern: Detail bleibt"
+                Expect.isSome saved.DetailNote $"{name}, Speichern: Bestätigung am Feld"
+                Expect.isNone (lastLine saved) $"{name}, Speichern: keine Zeile unter „Passt, weiter“"
+
+        testCase "die Herkunft überdauert einen Fehler und endet mit dem Detail" <| fun () ->
+            let card = (splitEntry 1).Id
+            let failed =
+                reviewing [ splitEntry 1; entryOf 2 ]
+                |> step ReviewOpenSplit
+                |> step StartSaveSplits
+                |> step (SplitsSaved (card, splitLines, Error "weg"))
+            Expect.equal (failed.Review |> Option.bind (fun r -> r.SplitFromCard)) (Some card) "nach dem Fehler gilt die Herkunft weiter"
+            // Detail schließen beendet die Herkunft; danach öffnet „Details“, dort „Aufteilen“ den Rückweg ins Detail.
+            let again = failed |> step CloseDetail |> step ReviewShowDetails |> step (OpenSplitEditor card)
+            Expect.isNone (again.Review |> Option.bind (fun r -> r.SplitFromCard)) "Herkunft endet mit dem Detail"
+            Expect.isTrue (detailShown (step CloseSplitEditor again)) "„Abbrechen“ führt ins Detail"
     ]
 
 /// Was die Aufzählung zustellen kann: eine Nachricht der Oberfläche oder die Antwort auf einen offenen Aufruf.
@@ -325,29 +453,46 @@ let private sheetContents (model: Model) : int =
 let sequenceTests =
     testList "Aufteilen auf der Karte: Zustandsfolge" [
 
-        // Doktrin Punkt 20: alle Reihenfolgen aus Aufteilen, Speichern, Antworten (Ok und Fehler), Schließen von Editor
-        // und Detail, Passt, Später und Wisch (rechts und links) bis zur Tiefe 7. Das Orakel führt die offenen Aufrufe
-        // selbst und fragt den getesteten Code nur nach dem sichtbaren Zustand.
-        testCase "höchstens ein Sheet-Inhalt, die Stelle bleibt bei offenem Editor und belegter Zeile, nach Erfolg steht das Detail" <| fun () ->
+        // Doktrin Punkt 20: alle Reihenfolgen aus Aufteilen (auf der Karte und im Detail), Details, Speichern, Antworten
+        // (Ok und Fehler), Schließen von Editor und Detail, Esc, Passt, Später und Wisch (rechts und links) bis zur Tiefe 7.
+        // Das Orakel führt die offenen Aufrufe und die Herkunft des Editors (ledger-k7e3s: über „Aufteilen“ auf der Karte
+        // bei geschlossenem Detail) selbst und fragt den getesteten Code nur nach dem sichtbaren Zustand.
+        testCase "höchstens ein Sheet-Inhalt, die Stelle bleibt bei offenem Editor und belegter Zeile, jeder Ausgang führt dorthin, woher der Editor kam" <| fun () ->
             let card = (splitEntry 1).Id
             let start = reviewing [ splitEntry 1; entryOf 2 ]
             let ui =
                 [ "Aufteilen", ReviewOpenSplit
+                  "Details", ReviewShowDetails
+                  "Aufteilen im Detail", OpenSplitEditor card
                   "Speichern", StartSaveSplits
                   "Editor schließen", CloseSplitEditor
+                  "Esc", ReviewKey KeyLeave
                   "Detail schließen", CloseDetail
                   "Passt", ReviewConfirm
                   "Später", ReviewSkip
                   "Wisch rechts", ReviewSwiped (200.0, 0.0)
                   "Wisch links", ReviewSwiped (-200.0, 0.0) ]
-            let visited = Collections.Generic.HashSet<Model * Msg list> HashIdentity.Structural
+            // Der Schlüssel trägt die verbleibende Tiefe: ein Zustand, der zuerst tief im Baum erreicht wurde, wird von
+            // einer flacheren Stelle aus noch einmal weiter verfolgt.
+            let visited = Collections.Generic.HashSet<Model * Msg list * bool * int> HashIdentity.Structural
             let mutable savedOk = 0
-            let rec go (left: int) (path: string list) (model: Model) (pending: Pending list) =
+            let mutable savedFromCard = 0
+            let mutable leftFromCard = 0
+            let rec go (left: int) (path: string list) (model: Model) (pending: Pending list) (fromCard: bool) =
                 let answers =
                     [ for i, p in List.indexed pending do
                           yield $"Antwort {i} Ok", p.Ok, Some i
                           yield $"Antwort {i} Fehler", p.Error, Some i ]
-                for name, msg, answered in [ for n, m in ui -> n, m, None ] @ answers do
+                // „Aufteilen“ im Detail und „Details schließen“ gibt es nur, solange das Detail steht. „Aufteilen“ im Detail
+                // bleibt außen vor, solange „Passt“ läuft: `OpenSplitEditor` prüft das heute nicht, und die Antwort führt
+                // dann mit offenem Editor zur nächsten Karte (bekannte Lücke aus ledger-cyd1t, Kann-Sammlung ledger).
+                let confirming = pending |> List.exists (fun p -> match p.Ok with ReviewConfirmed _ -> true | _ -> false)
+                let offered (m: Msg) =
+                    if m = CloseDetail then detailShown model
+                    elif m = OpenSplitEditor card then detailShown model && not confirming
+                    else true
+                let shownUi = [ for n, m in ui do if offered m then yield n, m, None ]
+                for name, msg, answered in shownUi @ answers do
                     let path' = name :: path
                     let shown = String.concat ", " (List.rev path')
                     let after, sent, _ = run msg model
@@ -362,13 +507,32 @@ let sequenceTests =
                     match msg with
                     | SplitsSaved (_, _, Ok _) ->
                         if detailShown model then savedOk <- savedOk + 1
+                        if fromCard then savedFromCard <- savedFromCard + 1
                         Expect.isNone after.SplitEditor $"nach Erfolg ist der Editor zu: {shown}"
-                        // Wer das Detail während des Speicherns schloss, steht auf der Karte; sonst steht das Detail.
-                        Expect.equal (detailShown after) (detailShown model) $"nach Erfolg steht das Detail, wenn es offen war: {shown}"
+                        // Kam der Editor über „Aufteilen“ auf der Karte, steht danach die Karte mit der Zeile; wer das
+                        // Detail während des Speicherns schloss, ebenso; sonst steht das Detail.
+                        Expect.equal (detailShown after) (detailShown model && not fromCard) $"nach Erfolg steht das Detail nur, wenn der Editor dort geöffnet wurde: {shown}"
+                        if fromCard then
+                            Expect.equal (after.Review |> Option.bind (fun r -> r.Last) |> Option.map (fun l -> l.EntryId)) (Some card) $"nach Erfolg steht die Bestätigung in der Zeile: {shown}"
                         Expect.equal (cardId after) (Some card) $"nach Erfolg dieselbe Karte: {shown}"
+                    | CloseSplitEditor
+                    | ReviewKey KeyLeave when editorOpen && not rowBusy ->
+                        if fromCard then leftFromCard <- leftFromCard + 1
+                        Expect.isNone after.SplitEditor $"Ausgang schließt den Editor: {shown}"
+                        Expect.equal (detailShown after) (not fromCard) $"Ausgang führt zur Karte genau dann, wenn der Editor von der Karte kam: {shown}"
+                        Expect.equal (cardId after) (cardId model) $"nach dem Ausgang dieselbe Karte: {shown}"
                     | _ -> ()
-                    let key = after, (open' |> List.map (fun p -> p.Ok))
-                    if left > 1 && visited.Add key then go (left - 1) path' after open'
-            go 7 [] start []
+                    // Die Herkunft nach dem Orakel: gesetzt, wenn „Aufteilen“ den Editor bei geschlossenem Detail öffnet,
+                    // gelöscht, wenn ein anderer Weg ihn öffnet oder Editor, Detail oder Karte enden.
+                    let fromCard' =
+                        if model.SplitEditor.IsNone && after.SplitEditor.IsSome then
+                            msg = ReviewOpenSplit && not (detailShown model)
+                        else
+                            fromCard && after.SplitEditor.IsSome && detailShown after && cardId after = cardId model
+                    let key = after, (open' |> List.map (fun p -> p.Ok)), fromCard', left
+                    if left > 1 && visited.Add key then go (left - 1) path' after open' fromCard'
+            go 7 [] start [] false
             Expect.isGreaterThan savedOk 0 "die Aufzählung stellte nie eine erfolgreiche Antwort bei offenem Detail zu"
+            Expect.isGreaterThan savedFromCard 0 "die Aufzählung stellte nie eine erfolgreiche Antwort nach „Aufteilen“ auf der Karte zu"
+            Expect.isGreaterThan leftFromCard 0 "die Aufzählung verließ nie einen Editor, der von der Karte kam"
     ]
