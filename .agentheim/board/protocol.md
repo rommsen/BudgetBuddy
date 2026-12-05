@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:48 -- Modeling / Promoted: ledger-nt03p - "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:48 -- Modeling / Promoted: budgeting-wyhhr - "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
 
 **Type:** Modeling / Promote

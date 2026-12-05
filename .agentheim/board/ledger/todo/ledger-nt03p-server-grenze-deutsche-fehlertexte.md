@@ -1,7 +1,7 @@
 ---
 id: ledger-nt03p
 title: "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung"
-status: backlog
+status: todo
 type: chore
 context: ledger
 created: 2026-12-05
