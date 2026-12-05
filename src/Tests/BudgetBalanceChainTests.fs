@@ -320,6 +320,26 @@ let private notComputedReason (figures: Map<string, BudgetFigure>) (month: strin
 let private monthWithK (month: string) (reported: int64) (assigned: int64) (activity: int64) (available: int64) (inflow: int64) : YnabMonth =
     ynabMonth month reported [ category k "Essen" assigned activity available; inflowCategory inflow ]
 
+/// BBs Eingaben, die genau zu YNABs Monat passen: Soll gleich YNABs Zugewiesen ohne offene Rückschreibung, Aktivität
+/// aus YNAB (auch die der Inflow-Kategorie), Unkategorisiertes aus Uncategorized und die gegebenen Salden.
+let private matchingBbMonth (balances: int64) (month: YnabMonth) : BbMonth =
+    let isUncategorizedCategory (c: YnabMonthCategory) = c.Internal && c.Name = UncategorizedCategoryName
+    { Month = month.Month
+      Assignments =
+        month.Categories
+        |> List.filter (fun c -> not c.Internal)
+        |> List.map (fun c -> c.Id, { unassigned with Assigned = milli c.Assigned; Confirmed = milli c.Assigned })
+        |> Map.ofList
+        |> Some
+      Activity =
+        month.Categories
+        |> List.filter (fun c -> not (isUncategorizedCategory c) && milli c.Activity <> 0L)
+        |> List.map (fun c -> c.Id, milli c.Activity)
+        |> Map.ofList
+      NotInYnab = Map.empty
+      Uncategorized = month.Categories |> List.filter isUncategorizedCategory |> List.sumBy (fun c -> milli c.Activity)
+      AccountBalances = Ok balances }
+
 /// Die Monate, deren Zeile `to-be-budgeted` im Ein-Schritt-Rücktest nicht gleich ist.
 let private deviatingToBeBudgeted (months: YnabMonth list) : string list =
     oneStepBacktest (referenceOf months)
@@ -415,7 +435,7 @@ let private endOfMonthTests =
             for balance in chain do
                 Expect.equal balance.EndOfMonthToBeBudgeted figures[balance.Month] balance.Month
 
-        testCase "Kontrollsumme: Salden − Summe Verfügbar − Stand am Monatsende" <| fun () ->
+        testCase "passen Salden, Summe Verfügbar und Stand am Monatsende zusammen, ist die Lücke 0, auch im Minus, und Inflow ändert sie nicht" <| fun () ->
             Expect.equal (controlSumGap 1000L (balance [ k, 900L ] 100L)) (figure 0L) "passt"
             let withUncategorized = { balance [ k, 900L ] 100L with UncategorizedAvailable = -10L }
             Expect.equal (controlSumGap 1000L withUncategorized) (figure 10L) "die Buchung von −10 fehlt in den Salden"
@@ -460,12 +480,27 @@ let private endOfMonthTests =
                 Expect.equal (oneStepBacktest (referenceOf months) |> List.length) 3 "drei Monate verglichen"
                 Expect.isEmpty (deviatingToBeBudgeted months) "kein Monat weicht ab"
 
-        testCase "ohne Kettenende der Referenz ist to-be-budgeted im Ein-Schritt-Rücktest nicht gerechnet" <| fun () ->
+        testCase "fehlt das Kettenende unter den Referenzmonaten, ist to-be-budgeted im Ein-Schritt-Rücktest nicht gerechnet" <| fun () ->
             let months = [ monthWithK "2031-10-01" 0L 0L 0L 0L 0L; monthWithK "2031-11-01" 0L 0L 0L 0L 0L ]
             let rows = oneStepBacktest { referenceOf months with ChainEnd = Some "2031-12-01" } |> List.exactlyOne |> snd
             match (rowOf ComparisonKey.ToBeBudgeted rows).Cause with
             | ComparisonCause.NotComputed reason -> Expect.stringContains reason "2031-12-01" "Grund nennt das Kettenende"
             | other -> failtest $"nicht gerechnet erwartet: {other}"
+
+        testCase "kennt die Referenz ihr Kettenende nicht, ist to-be-budgeted im Ein-Schritt-Rücktest nicht gerechnet" <| fun () ->
+            let months = [ monthWithK "2031-10-01" 0L 0L 0L 0L 0L; monthWithK "2031-11-01" 0L 0L 0L 0L 0L ]
+            let rows = oneStepBacktest { referenceOf months with ChainEnd = None } |> List.exactlyOne |> snd
+            Expect.equal (rowOf ComparisonKey.ToBeBudgeted rows).Cause (ComparisonCause.NotComputed "Kettenende der Referenz unbekannt") "Grund"
+
+        testCase "das Kettenende trägt Eingaben bei Zugewiesen, Aktivität oder negativem Verfügbar, ein leerer Monat keine" <| fun () ->
+            Expect.equal (chainEndInputs (monthWithK "2031-12-01" 0L 0L 0L 0L 0L)) [] "leer"
+            Expect.equal (chainEndInputs (monthWithK "2031-12-01" 0L 0L 0L 0L 3000L)) [ "Aktivität" ] "Zufluss auf Inflow"
+            Expect.equal (chainEndInputs (monthWithK "2031-12-01" 0L 0L -2000L 8000L 0L)) [ "Aktivität" ] "Ausgabe in K"
+            Expect.equal (chainEndInputs (monthWithK "2031-12-01" 0L 0L 0L -4000L 0L)) [ "negatives Verfügbar" ] "K im Minus"
+            Expect.equal
+                (chainEndInputs (monthWithK "2031-12-01" 0L 1000L -6000L -5000L 0L))
+                [ "Zugewiesen"; "Aktivität"; "negatives Verfügbar" ]
+                "alle drei"
 
         testCase "die Monate bis zum Kettenende: keiner, einer bis zwölf, ab dreizehn ein Grund" <| fun () ->
             Expect.equal (monthsUntilChainEnd "2031-06-01" "2031-06-01") (Ok []) "L ist der laufende"
@@ -488,6 +523,47 @@ let private endOfMonthTests =
                 (rowOf (ComparisonKey.Category k) (result.Months |> List.exactlyOne |> snd)).Cause
             Expect.equal (causeOfK -12000L -12000L) ComparisonCause.NotYetInYnab "die Buchung fehlt nur in YNAB"
             Expect.equal (causeOfK -12000L -5000L) ComparisonCause.Unexplained "Gegenprobe: anderer Betrag"
+
+        testCase "weicht das Soll um 5 von YNABs Zugewiesen ab, ist das nur bei offener Rückschreibung deren Ursache, sonst abweichend" <| fun () ->
+            let october = ynabMonth "2031-10-01" 0L [ category k "Essen" 0L 0L 0L; inflowCategory 0L ]
+            let november = ynabMonth "2031-11-01" 0L [ category k "Essen" 20000L 0L 20000L; inflowCategory 0L ]
+            let causeOfK (openWriteBack: Guid option) =
+                let state = { unassigned with Assigned = 25000L; Confirmed = 20000L; Open = openWriteBack }
+                let bb = { matchingBbMonth 0L november with Assignments = Some (Map.ofList [ k, state ]) }
+                let result = chainBacktest (referenceOf [ october; november ]) (Map.ofList [ "2031-11-01", bb ])
+                (rowOf (ComparisonKey.Category k) (result.Months |> List.exactlyOne |> snd)).Cause
+            Expect.equal (causeOfK None) ComparisonCause.Unexplained "ohne offene Rückschreibung abweichend"
+            Expect.equal (causeOfK (Some (Guid.Parse "00000000-0000-0000-0000-00000000b001"))) ComparisonCause.OpenWriteBack "mit offener Rückschreibung"
+
+        // Bug (Review zu budgeting-f9m2x): Fehlte die Übernahme für das Kettenende L, wurde L zum Startmonat und der
+        // Ketten-Rücktest schrieb keine Zeile. Nach YNABs Fensterregel hat L keine Eingaben, ohne Übernahme rechnet L
+        // mit leerem Soll. Fehlt die Übernahme in einem Monat vor L, beginnt die Kette weiter beim Monat danach
+        // (Ketten-Test „fehlt für einen Monat der Kette die Übernahme, beginnt die Kette beim Monat danach …“).
+        testCase "fehlt die Übernahme nur für das Kettenende, vergleicht der Ketten-Rücktest bis L und nennt L in den Hinweisen" <| fun () ->
+            let october = ynabMonth "2031-10-01" 125000L [ category k "Essen" 100000L -40000L 60000L; inflowCategory 300000L ]
+            let november = ynabMonth "2031-11-01" 125000L [ category k "Essen" 20000L -30000L 50000L; inflowCategory 0L ]
+            let december = ynabMonth "2031-12-01" 125000L [ category k "Essen" 0L 0L 50000L; inflowCategory 0L ]
+            let bbMonths =
+                Map.ofList
+                    [ "2031-11-01", matchingBbMonth 175000L november
+                      "2031-12-01", { matchingBbMonth 175000L december with Assignments = None } ]
+            let result = chainBacktest (referenceOf [ october; november; december ]) bbMonths
+            Expect.equal (result.Months |> List.map fst) [ "2031-11-01"; "2031-12-01" ] "November und Dezember verglichen"
+            let novemberRows = result.Months |> List.head |> snd
+            Expect.isTrue (novemberRows |> List.forall (fun r -> r.Cause = ComparisonCause.Equal)) $"November gleich: {novemberRows}"
+            Expect.exists result.Notes (fun n -> n.Contains "2031-12-01") "Hinweis nennt L"
+
+        testCase "fehlt das Kettenende in BBs Eingaben ganz, wirft der Ketten-Rücktest nicht und vergleicht bis L" <| fun () ->
+            let october = ynabMonth "2031-10-01" 125000L [ category k "Essen" 100000L -40000L 60000L; inflowCategory 300000L ]
+            let november = ynabMonth "2031-11-01" 125000L [ category k "Essen" 20000L -30000L 50000L; inflowCategory 0L ]
+            let december = ynabMonth "2031-12-01" 125000L [ category k "Essen" 0L 0L 50000L; inflowCategory 0L ]
+            let result = chainBacktest (referenceOf [ october; november; december ]) (Map.ofList [ "2031-11-01", matchingBbMonth 175000L november ])
+            Expect.equal (result.Months |> List.map fst) [ "2031-11-01"; "2031-12-01" ] "November und Dezember verglichen"
+            let decemberRows = result.Months |> List.last |> snd
+            Expect.equal (rowOf (ComparisonKey.Category k) decemberRows).Cause ComparisonCause.Equal "K im Dezember"
+            match (rowOf ComparisonKey.ControlSum decemberRows).Cause with
+            | ComparisonCause.NotComputed _ -> ()
+            | other -> failtest $"Kontrollsumme ohne Salden nicht gerechnet erwartet: {other}"
     ]
 
 // ============================================
@@ -524,11 +600,13 @@ let private consistentMonth (month: string) : YnabMonth =
     else
         ynabMonth month 50000L [ category k "Essen" 10000L -5000L (5000L * n); inflowCategory 10000L ]
 
-/// Fake-YNAB: zählt je Monatsaufruf die simulierte Zeit und den Monat und die Aufrufe von `GET /months`. `Answer`
-/// bestimmt die Antwort je Monat, `Known` die von `GET /months` (im Normalfall bis Juli 2031, L = laufender + 1).
+/// Fake-YNAB: hält je Monatsaufruf die simulierte Zeit und den Monat fest, dazu die Aufrufe von `GET /months` mit ihrer
+/// simulierten Zeit. `Answer` bestimmt die Antwort je Monat, `Known` die von `GET /months` (im Normalfall bis Juli
+/// 2031, L = laufender + 1).
 type private FakeYnab(sim: Sim) =
     member val Calls = ResizeArray<TimeSpan * string>()
     member val MonthsCalls = 0 with get, set
+    member val MonthsCalledAt = ResizeArray<TimeSpan>()
     member val Answer : int -> string -> YnabResult<YnabMonth> = (fun _ month -> Ok (consistentMonth month)) with get, set
     member val Known : YnabResult<string list> = Ok (referenceMonths "2031-06-01" @ [ "2031-07-01" ]) with get, set
     member this.FetchMonth (_: string) (_: YnabBudgetId) (month: string) : Async<YnabResult<YnabMonth>> =
@@ -539,6 +617,7 @@ type private FakeYnab(sim: Sim) =
     member this.FetchMonths (_: string) (_: YnabBudgetId) : Async<YnabResult<string list>> =
         async {
             this.MonthsCalls <- this.MonthsCalls + 1
+            this.MonthsCalledAt.Add sim.Elapsed
             return this.Known
         }
 
@@ -630,6 +709,7 @@ let private workerTests =
             Expect.equal (List.length calls) 27 "25 Monate, der Folgemonat und die Konsistenzprüfung"
             Expect.equal (snd calls[25]) "2031-07-01" "der Folgemonat bis L"
             Expect.equal (snd calls[26]) "2029-06-01" "am Ende der erste Monat erneut"
+            Expect.isGreaterThanOrEqual (fst calls[0]) (fake.MonthsCalledAt[0] + TimeSpan.FromSeconds 30.0) "Abstand nach GET /months"
             calls |> List.pairwise |> List.iter (fun ((a, _), (b, _)) -> Expect.isGreaterThanOrEqual b (a + TimeSpan.FromSeconds 30.0) "Abstand")
             Expect.equal (sim.Delays |> Seq.last) checkInterval "danach erst wieder zur nächsten Prüfung"
             Expect.equal (count anchor "SELECT COUNT(*) FROM ynab_reference_month") 26L "die Referenz hält 26 Monate"
@@ -642,7 +722,7 @@ let private workerTests =
             Expect.equal (List.length lines) 25 "eine Log-Zeile je Monat"
             Expect.stringContains lines[0] "2 Zeilen, 2 gleich" "Anzahlen"
             Expect.isFalse (lines |> List.exists (fun l -> l.Contains "10000" || l.Contains "50000")) "ohne Beträge"
-            Expect.isFalse (logged |> List.exists (fun l -> l.Contains "Kettenende")) "L ohne Eingaben: keine Log-Zeile dazu"
+            Expect.isFalse (logged |> List.exists (fun l -> l.StartsWith "YNAB-Referenz: Kettenende")) "L ohne Eingaben: keine Log-Zeile dazu"
 
         testCase "eine Überziehung im laufenden Monat steckt in der Rückrechnung, mit L = laufender + 1 wie mit L = laufender + 2" <| fun () ->
             // Juni ist um 15 € überzogen. YNAB meldet für L 35 €, am Ende des Juni lagen 50 € bereit.
@@ -737,7 +817,7 @@ let private workerTests =
             let port = offlinePort connect emptyLedger
             let withK2 month = ynabMonth month 0L [ category k "Essen" 0L 0L 100L; category k2 "Kino" 0L 0L 200L; inflowCategory 0L ]
             let withoutK2 month = ynabMonth month 0L [ category k "Essen" 0L 0L 100L; inflowCategory 0L ]
-            let inJune = "SELECT COUNT(*) FROM budget_balance_comparisons WHERE month = '2031-06-01'"
+            let inJune = "SELECT COUNT(*) FROM budget_balance_comparisons WHERE month = '2031-06-01' AND kind = 'Rücktest-Einschritt'"
             let logged = ResizeArray<string>()
             Budgeting.Persistence.holdYnabReferenceOn anchor (referenceOf [ withK2 "2031-05-01"; withK2 "2031-06-01" ])
             backtest port (fun () -> june) logged.Add |> run
