@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:38 -- Capture / Captured: budgeting-kyxjj - "Rückmeldungen im Budget: Knöpfe verlieren den Fokus, Ablehnungen am falschen Platz, Farben uneinheitlich"
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bestandsreview budgeting 2026-12-05, Gruppe G3: Rückmeldungen im Budget: Knöpfe verlieren den Fokus, Ablehnungen am falschen Platz, Farben uneinheitlich
+
+---
+
 ## 2026-12-05 23:38 -- Capture / Captured: budgeting-wyhhr - "Kategorien an der Server-Grenze: Bob sieht deaktivierte, Ids ungeprüft, Übernahme rechnet den Monat in UTC"
 
 **Type:** Capture
