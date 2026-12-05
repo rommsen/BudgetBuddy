@@ -1,7 +1,7 @@
 ---
 id: infrastructure-r3k7w
 title: "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
-status: backlog
+status: todo
 type: chore
 context: infrastructure
 created: 2026-12-05

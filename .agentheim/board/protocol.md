@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 10:01 -- Modeling / Promoted: infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 10:01 -- Modeling / Refined: infrastructure-r3k7w - Remoting-Rundreise gegen den echten Server für weitere Typformen im Fable-5-Kompilat
 
 **Type:** Modeling / Refine
