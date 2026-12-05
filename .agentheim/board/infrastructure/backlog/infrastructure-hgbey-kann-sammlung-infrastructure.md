@@ -153,4 +153,4 @@ Den Tonwert von `text-secondary` oder die betroffenen Flächen so anpassen, dass
 - `scripts/simplejson-list-fix.mjs` löschen, sobald Fable.SimpleJson Liste und Option vor Union prüft. Im Dev-Server bricht bei fehlendem Modul nichts ab (nur der Bau).
 - Fable meldet `view` (DateField) und `memoBlock` (ReviewCard) als React-Komponenten in camelCase (Feliz.CompilerPlugins 3.2).
 - Das Formatangaben-Verbot in `$"…"` ist mit Fable 5.21 sachlich überholt (`{x:D2}` wird übersetzt). Wächter und Regel bleiben, bis Roman anders entscheidet.
-
+- Review-Lauf 2026-12-05 (infrastructure-v8f6m): Der Seed in `scripts/remoting-roundtrip.test.mjs` hängt an der JSON-Form von `ledger_mirror_last_run` und an den Spalten von `ledger_entries` und `ledger_accounts`. Ändert sich die Form, startet der Server einen Spiegel-Lauf und der Test endet mit Timeout statt mit Klartext. Abhilfe: nach dem Seed `getLastMirrorRun` prüfen.
