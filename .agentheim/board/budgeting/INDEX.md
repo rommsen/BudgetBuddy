@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
-- **Todo:** 0
+- **Backlog:** 7
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 85
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-f9m2x** — Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten (feature) — `todo/budgeting-f9m2x-ketten-ruecktest-und-kontrollsumme.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -51,7 +52,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 <!-- backlog-list:start -->
 - **budgeting-q2h9k** — "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen" (feature) — `backlog/budgeting-q2h9k-laufender-vergleich-und-hinweise.md`
 - **budgeting-j5v7a** — "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest, mit Bezugssummen für die Zeit nach YNAB" (feature) — `backlog/budgeting-j5v7a-anker-aus-ynabs-vormonat.md`
-- **budgeting-f9m2x** — Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über die Budget-Konten (feature) — `backlog/budgeting-f9m2x-ketten-ruecktest-und-kontrollsumme.md`
 - **budgeting-vksa6** — "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach" (feature) — `backlog/budgeting-vksa6-budget-monat-beim-ortswechsel-halten.md`
 - **budgeting-k7m3q** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-k7m3q-kann-sammlung-budgeting.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`

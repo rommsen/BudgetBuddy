@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:52 -- Modeling / Promoted: budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 14:52 -- Modeling / Refined: budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k - nach der Probe zu Zu verteilen
 
 **Type:** Modeling / Refine
