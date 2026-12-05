@@ -1,7 +1,7 @@
 ---
 id: budgeting-vk926
 title: "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
-status: backlog
+status: todo
 type: bug
 context: budgeting
 created: 2026-12-05

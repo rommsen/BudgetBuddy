@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
-- **Todo:** 1
+- **Backlog:** 5
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 89
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-vk926** — "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten" (bug) — `todo/budgeting-vk926-minus-ausgleichen-monatswechsel.md`
 - **budgeting-wyhhr** — "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC" (bug) — `todo/budgeting-wyhhr-kategorien-an-der-server-grenze.md`
 <!-- todo-list:end -->
 
@@ -55,7 +56,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 ### Backlog
 <!-- backlog-list:start -->
 - **budgeting-kyxjj** — "Rückmeldungen im Budget: Knöpfe verlieren den Fokus, Ablehnungen am falschen Platz, Farben uneinheitlich" (chore) — `backlog/budgeting-kyxjj-rueckmeldungen-im-budget.md`
-- **budgeting-vk926** — "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten" (bug) — `backlog/budgeting-vk926-minus-ausgleichen-monatswechsel.md`
 - **budgeting-k7m3q** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-k7m3q-kann-sammlung-budgeting.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
