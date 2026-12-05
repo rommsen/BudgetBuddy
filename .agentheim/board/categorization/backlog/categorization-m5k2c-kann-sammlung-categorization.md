@@ -34,3 +34,4 @@ Der Abbruch durch eine unlesbare Kategorie-Id (`src/Server/OrderIdMatcher.fs:61`
 - Work-Lauf 2026-11-20 (categorization-t6j00): der Knopf „Neu laden“ am Hinweis „Regeln nicht neu geladen“ zeigt keinen Lauf (`Busy = false`), weil die Liste beim Neuladen `Success` bleibt.
 - Work-Lauf 2026-11-20 (categorization-t6j00): bei 320 px bleibt vom langen Namen in der roten Zeile „nicht wiederhergestellt“ nur „„Ein…“ stehen.
 - Work-Lauf 2026-11-20 (Verifier categorization-t6j00): der Rand unter dem Tabellenkopf der Regeln ist von `Borders.default'` auf `Borders.subtle` gewechselt, ohne Erwähnung im Outcome; beim nächsten Blick auf die Tabelle prüfen.
+- Refinement 2026-12-05 (design-system-bh4kx): Im Regel-Formular sind Name und Muster beim Speichern `Disabled` statt `ReadOnly` (`Rules/View.fs:401`, `:430`). Kein Enter zum Speichern, der Fokus liegt am Knopf, nach design-system-bh4kx schadet es nicht mehr.
