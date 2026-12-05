@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:53 -- Modeling / Promoted: ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:53 -- Modeling / Refined: ledger-y67ys - Geprüft für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg
 
 **Type:** Modeling / Refine
