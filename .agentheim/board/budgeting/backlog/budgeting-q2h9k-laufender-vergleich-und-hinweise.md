@@ -81,3 +81,8 @@ verteilen zu YNAB passen. Vorbild ist der Hinweis „Abweichung Kassenbuch/YNAB�
 - Neue Felder in Records aus `src/Shared/` brechen Playwright-Fixtures und ältere Clients erst zur Laufzeit
   (CLAUDE.md, Laufzeitfallen). Beide Felder sind deshalb `option`, die Fixtures ziehen im selben Schritt mit.
 - Die Hinweise entfallen mit der Umschaltung auf BBs Werte (eigene Stufe im Januar, noch nicht verfeinert).
+- Entschieden (Roman, 2026-12-05): BB zeigt als Zu verteilen eines vergangenen Monats dasselbe wie YNAB, also nur,
+  was auch kein späterer Monat verbraucht hat (bei Roman meist 0). Anlass ist der Befund des Ein-Schritt-Rücktests:
+  YNAB meldet `to_be_budgeted` abgeschlossener Monate als 0. Der Vergleich am Zu verteilen und der Hinweis „BB
+  rechnet: x“ stellen BBs Wert in derselben Lesart neben YNABs. Die Formel liefert die Probe budgeting-t6w3b, diese
+  Task wird danach nachgezogen (sie hängt über budgeting-f9m2x und budgeting-j5v7a ohnehin daran).

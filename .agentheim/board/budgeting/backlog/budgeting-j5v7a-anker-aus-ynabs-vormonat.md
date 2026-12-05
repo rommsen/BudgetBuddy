@@ -6,7 +6,7 @@ type: feature
 context: budgeting
 created: 2026-12-04
 completed:
-depends_on: [ledger-w3n8d, budgeting-r6c4t]
+depends_on: [ledger-w3n8d, budgeting-r6c4t, budgeting-t6w3b]
 blocks: [budgeting-q2h9k]
 tags: [etappe-4, ohne-ynab, vortrag, zu-verteilen, anker, ereignis]
 related_adrs: [0083, 0084, 0106, 0107]
@@ -88,3 +88,15 @@ Monatswechsel gegen YNAB prüfen.
 - Eigener Stream statt Monats-Stream: Der Anker soll weder an der Sperre je Monat noch an der Faltung des Solls
   hängen (ADR 0107, Alternatives).
 - Roman hat den Schnitt am 2026-12-04 bestätigt.
+- **Befund aus dem ersten Lauf des Ein-Schritt-Rücktests in der Produktion (2026-12-05, budgeting-r6c4t):** YNAB meldet
+  `to_be_budgeted` für jeden abgeschlossenen Monat als 0, nur der laufende Monat trägt einen Wert (Einzelheiten in
+  budgeting-f9m2x und budgeting-t6w3b). Der Anker liest den Vormonat, also einen abgeschlossenen Monat. „YNABs Zu
+  verteilen“ im Ereignis wäre damit 0, obwohl am Monatsende Geld bereitlag, und die Kette danach begänne falsch.
+- **Folge für diese Task, nach der Probe budgeting-t6w3b nachzuziehen:** Der Anker trägt als Startwert den Stand am
+  Monatsende. Zwei Wege stehen zur Wahl, die Probe empfiehlt einen: (a) aus YNABs laufendem Monat zurückgerechnet
+  (dessen Wert, minus die Zuflüsse und plus die Summe Zugewiesen des laufenden Monats, minus die Überziehungen des
+  Ankermonats; gilt nur, solange kein späterer Monat Zuweisungen trägt, und kostet einen zweiten `FetchMonth` je Lauf), (b) über die Kontrollsumme (Summe der Kontosalden am Monatsende minus Summe Verfügbar, ADR 0107 Punkt 2).
+  Betroffen sind der Inhalt des Ereignisses, das erste Kriterium, `balanceOfAnchor` (Zu verteilen im Startwert), das
+  Kriterium „höchstens ein `FetchMonth` je Tag“ und die Frage, ob der Anker YNABs gemeldeten Monatswert zusätzlich
+  für den Vergleich festhält.
+- Entschieden (Roman, 2026-12-05): Probe zuerst. Diese Task bleibt im Backlog, bis der Bericht der Probe da ist.
