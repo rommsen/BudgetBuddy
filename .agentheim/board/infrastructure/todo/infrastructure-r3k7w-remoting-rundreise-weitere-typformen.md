@@ -80,7 +80,7 @@ Tests.
       der `[fable]`-Tests vorher und nachher im Outcome (vorher dotnet 6132, node 447).
 
 ## Notes
-- Entschieden (Roman, 2026-12-05): vor dem ersten Deploy nach infrastructure-v8f6m bauen.
+- Empfehlung des Conductors: vor dem ersten Deploy nach infrastructure-v8f6m bauen. Roman hat die Task am 2026-12-05 zur Verfeinerung aufgerufen; ob der Deploy darauf wartet, entscheidet er.
 - Bis dahin stützt sich die Aussage „alle `/api`-Aufrufe gehen“ auf die Docker-Probe im Outcome von
   infrastructure-v8f6m mit leerer Datenbank und auf den Verifier, der den Patch im rekursiven Klassifizierer
   `createTypeInfo` gefunden hat.
