@@ -1385,7 +1385,9 @@ let inputsOfBbMonth (ynab: YnabMonth) (bb: BbMonth) : MonthInputs =
 /// Die Vergleichszeilen eines Monats der Kette. Je Kategorie Verfügbar BB gegen YNAB mit der Zerlegung (Abweichung
 /// bei Vortrag, Zugewiesen und Aktivität) und einer Ursache: offene Rückschreibung, noch nicht in YNAB, Kategorie
 /// unbekannt, Rundung oder unerklärt. Dazu `to-be-budgeted` wie in `compareMonth` mit der Abweichung bei den
-/// Zuflüssen und `control-sum`: Wert BB Salden − Summe Verfügbar, Wert YNAB leer, Ursache aus der Lücke.
+/// Zuflüssen und `control-sum`: Wert BB Salden − Summe Verfügbar, Wert YNAB leer. Die Ursache von
+/// `control-sum` kommt aus der Lücke (Wert BB minus Stand am Monatsende, `controlSumGap`), nicht aus Wert BB gegen
+/// Wert YNAB.
 let private chainMonthRows
     (chainEnd: BudgetFigure)
     (previous: MonthBalance)
@@ -1488,10 +1490,25 @@ type ChainBacktest = {
     Months: (string * BalanceComparison list) list
 }
 
+/// BBs Eingaben eines Monats aus `bbMonths`. Fehlt der Monat, sind sie leer: kein Soll, keine Aktivität, Salden nicht
+/// lesbar. Nach `chainBacktest` kann das nur das Kettenende L treffen.
+let private bbMonthIn (bbMonths: Map<string, BbMonth>) (month: string) : BbMonth =
+    bbMonths
+    |> Map.tryFind month
+    |> Option.defaultValue
+        { Month = month
+          Assignments = None
+          Activity = Map.empty
+          NotInYnab = Map.empty
+          Uncategorized = 0L
+          AccountBalances = Error $"Kontosalden für {month} nicht geladen" }
+
 /// Der Ketten-Rücktest (ADR 0107 Punkt 3): Startwert ist der älteste Referenzmonat mit gerechnetem Stand am
-/// Monatsende (`balanceOfYnabMonth` mit C aus `endOfMonthOfReference`). Fehlt für einen späteren Monat die Übernahme,
-/// beginnt die Kette beim Monat danach. Ab dort `chainMonths` mit BBs Eingaben bis zum Kettenende L; das Kettenende
-/// im Vergleich ist BBs C(L), damit `to-be-budgeted` BBs eigene Abweichung zeigt. Ohne YNAB-Aufruf.
+/// Monatsende (`balanceOfYnabMonth` mit C aus `endOfMonthOfReference`). Fehlt für einen späteren Monat vor dem
+/// Kettenende L die Übernahme, beginnt die Kette beim Monat danach. Fehlt sie nur für L, ist das kein Schnitt: nach
+/// YNABs Fensterregel hat L keine Eingaben, L rechnet mit leerem Soll (auch wenn L in `bbMonths` ganz fehlt), und
+/// `Notes` nennt den Fall. Ab dem Start `chainMonths` mit BBs Eingaben bis L; das Kettenende im Vergleich ist BBs
+/// C(L), damit `to-be-budgeted` BBs eigene Abweichung zeigt. Ohne YNAB-Aufruf.
 let chainBacktest (reference: YnabReference) (bbMonths: Map<string, BbMonth>) : ChainBacktest =
     let months = reference.Months |> List.sortBy (fun m -> m.Month)
     let figures = endOfMonthOfReference reference
@@ -1512,19 +1529,26 @@ let chainBacktest (reference: YnabReference) (bbMonths: Map<string, BbMonth>) : 
             match bbMonths |> Map.tryFind m.Month with
             | Some { Assignments = Some _ } -> false
             | _ -> true
+        // Ohne Übernahme in L rechnet L mit leerem Soll; den Schnitt nur unter den Monaten vor L suchen.
+        let beforeEnd, endNotes =
+            match List.tryLast following with
+            | Some last when withoutTakeover last ->
+                List.take (List.length following - 1) following,
+                [ $"Ketten-Rücktest: Übernahme für {last.Month} fehlt, das Kettenende rechnet mit leerem Soll" ]
+            | _ -> following, []
         let start, chained, notes =
-            match following |> List.tryFindIndexBack withoutTakeover with
+            match beforeEnd |> List.tryFindIndexBack withoutTakeover with
             | Some index ->
                 let lacking = following[index]
                 lacking,
                 List.skip (index + 1) following,
-                [ $"Ketten-Rücktest: Übernahme für {lacking.Month} fehlt, die Kette beginnt danach" ]
-            | None -> first, following, []
+                [ $"Ketten-Rücktest: Übernahme für {lacking.Month} fehlt, die Kette beginnt danach" ] @ endNotes
+            | None -> first, following, endNotes
         match chained with
         | [] -> { Notes = notes @ [ $"Ketten-Rücktest: kein Monat nach dem Startmonat {start.Month}" ]; Months = [] }
         | _ ->
             let startBalance = balanceOfYnabMonth (figureIn figures start.Month) start
-            let inputs = chained |> List.map (fun m -> inputsOfBbMonth m bbMonths[m.Month])
+            let inputs = chained |> List.map (fun m -> inputsOfBbMonth m (bbMonthIn bbMonths m.Month))
             let balances = chainMonths startBalance inputs
             let chainEnd = (List.last balances).EndOfMonthToBeBudgeted
             let previous = startBalance :: balances |> List.take (List.length chained)
@@ -1532,7 +1556,7 @@ let chainBacktest (reference: YnabReference) (bbMonths: Map<string, BbMonth>) : 
               Months =
                 List.zip3 previous inputs chained
                 |> List.map (fun (before, monthInputs, ynab) ->
-                    ynab.Month, chainMonthRows chainEnd before monthInputs bbMonths[ynab.Month] ynab) }
+                    ynab.Month, chainMonthRows chainEnd before monthInputs (bbMonthIn bbMonths ynab.Month) ynab) }
 
 /// Die Log-Zeile eines verglichenen Monats: Anzahlen je Ursache, ohne Beträge. `label` nennt den Rücktest.
 let backtestLogLine (label: string) (month: string) (rows: BalanceComparison list) : string =
