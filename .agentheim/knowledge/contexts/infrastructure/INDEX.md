@@ -1,6 +1,7 @@
 ## ADRs scoped to this BC
 
 <!-- adr-local:start -->
+- **0109** — Der Remoting-Wächter ruft den Proxy aus dem Bündel über `src/Client/RemotingProbe.fs`, aktiv nur mit `window.__bbRemotingProbe === true`; eine neue Typform braucht dort einen Aufruf (nur Prosa) — 2026-12-05 — `../../decisions/0109-remoting-waechter-ruft-den-proxy-aus-dem-buendel.md`
 - **0108** — Client-Bau mit vite-plugin-fable 0.6.1, Fable 5 und Feliz 3 ohne Installationsskripte; eigener UrlRouter statt React.router, Patch für Fable.SimpleJson im Bau — 2026-12-05 — `../../decisions/0108-client-bau-fable5-feliz3-ohne-installskripte.md`
 - **0100** — DB-Testlisten laufen als eine Expecto-Gruppe parallel zum Rest, große DB-Aufzählungen auf eigener Datenbank, ein Wächter verlangt den Grund über jeder Markierung — 2026-11-20 — `../../decisions/0100-db-testlisten-als-expecto-gruppe.md`
 - **0081** — Das Gate startet Expecto direkt über die Tests.dll mit JUnit-Bericht statt über dotnet test; USE_MEMORY_DB und TZ setzt der Aufruf selbst, ein Wächter hält sie fest — 2026-11-05 — `../../decisions/0081-gate-startet-expecto-direkt.md`

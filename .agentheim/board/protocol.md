@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 11:23 -- Task verified and completed: infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
+**Summary:** Remoting-Rundreise prüft jede Typform der Verträge gegen den echten Server über den Proxy aus dem Bündel
+**Duration:** 1h20m
+**Verification:** PASS (iteration 2)
+**Files changed:** 4
+**Tests added:** 3
+**ADRs written:** 0109
+
+---
+
+## 2026-12-05 11:20 -- Verification failed: infrastructure-r3k7w - Remoting-Rundreise gegen den echten Server für weitere Typformen
+
+**Type:** Work / Verification failure
+**Task:** infrastructure-r3k7w - Remoting-Rundreise gegen den echten Server für weitere Typformen
+**Iteration:** 1 of 3
+**Reasons:** Prüfung 6c: ADR 0109 und README-Delta stellen die Regel „neue Typform braucht einen Aufruf in RemotingProbe.fs und einen Fall im Wächter“ auf, nichts erzwingt sie, kein Vermerk „nur Prosa“; alle übrigen Prüfungen und das Gate bestanden
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-05 11:15 -- Task verified and completed: ledger-k7e3s - Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte
 
 **Type:** Work / Task completion

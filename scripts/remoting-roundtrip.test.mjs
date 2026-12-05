@@ -1,7 +1,7 @@
 // scripts/remoting-roundtrip.test.mjs
 //
-// Fable.Remoting im echten Fable-Kompilat gegen den echten Server (infrastructure-v8f6m). Der Umstieg auf
-// vite-plugin-fable 0.6.1 brachte Fable 5.21 und Feliz 3. Fable.Remoting serialisiert über Reflection im
+// Fable.Remoting im echten Fable-Kompilat gegen den echten Server (infrastructure-v8f6m, infrastructure-r3k7w). Der
+// Umstieg auf vite-plugin-fable 0.6.1 brachte Fable 5.21 und Feliz 3. Fable.Remoting serialisiert über Reflection im
 // Kompilat; geht dabei ein Typ anders über die Leitung, merken das die Wächter mit gemockten Antworten nicht,
 // weil sie das JSON des Servers selbst schreiben. Hier schreibt der Server das JSON.
 //
@@ -10,6 +10,17 @@
 // Kassenbuchs, dazu einen abgeschlossenen Spiegel-Lauf. Der Client fragt die Seite `getLedgerEntriesPage` an: hin geht ein Record mit Optionen,
 // `DateTime option` (Zeitraum) und `decimal option` (Betrag von), zurück kommt ein Record mit `decimal`
 // (Betrag, Summe), `DateTime` (Buchungsdatum) und Optionen (Memo leer und gefüllt).
+//
+// Die übrigen Typformen der Verträge in `src/Shared/Api.fs` (infrastructure-r3k7w: Liste und Tupel in der Anfrage,
+// zwei Argumente, Option ganz außen, Result mit Ok und Error, Unions, Map, int64) ruft der Test über den
+// Remoting-Proxy aus dem Bündel auf: `src/Client/RemotingProbe.fs` baut die F#-Werte im Kompilat und ruft die Proxys
+// aus `src/Client/Api.fs`, genau die, die die Seiten nutzen. Eingeschaltet wird der Zugang per `addInitScript`
+// (`window.__bbRemotingProbe = true`), er liegt dann unter `window.__bbRemoting`. Ein von Hand geschriebenes `fetch`
+// gibt es hier nicht, die Serialisierung macht immer der Proxy. Anfragen prüft der Test am Zustand des Servers
+// (SQLite-Datei oder eine zweite Abfrage), Antworten am Wert im Browser-Kontext.
+//
+// Der Push zu YNAB scheitert ohne Token vor jedem Netzaufruf (`categoryPush`, `splitWriteTools` in
+// `src/Server/Api.fs`); das ist erwartet und nicht Gegenstand des Tests.
 //
 //   npm run test:scripts -- scripts/remoting-roundtrip.test.mjs
 
@@ -32,6 +43,18 @@ import {
 const ACCOUNT_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000001";
 const IN_RANGE_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000101";
 const OUT_OF_RANGE_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000102";
+const CATEGORY_ENTRY_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000201";
+const SPLIT_ENTRY_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000202";
+const CATEGORY_A = "6f1e0c2a-5b7d-4e3f-9a10-000000000301";
+const CATEGORY_B = "6f1e0c2a-5b7d-4e3f-9a10-000000000302";
+const UNKNOWN_ID = "6f1e0c2a-5b7d-4e3f-9a10-000000000999";
+const RULE_IDS = [
+  "6f1e0c2a-5b7d-4e3f-9a10-000000000401",
+  "6f1e0c2a-5b7d-4e3f-9a10-000000000402",
+  "6f1e0c2a-5b7d-4e3f-9a10-000000000403",
+];
+// 2^53 + 1: als JavaScript-Zahl würde daraus 9007199254740992.
+const SERVER_KNOWLEDGE = "9007199254740993";
 
 let dataDir;
 let backend;
@@ -39,6 +62,9 @@ let backendPort;
 let frontend;
 let frontendPort;
 let browser;
+let probeContext;
+let probePage;
+const probeErrors = [];
 
 /// Ein BB-eigenes Barkonto (kein YNAB-Bezug) und zwei Buchungen: eine Ausgabe mit Memo im Oktober,
 /// eine Einnahme ohne Memo im September. Spalten wie `Ledger.Persistence` sie schreibt.
@@ -54,12 +80,37 @@ function seedLedger(dbFile) {
     );
     entry.run(IN_RANGE_ID, ACCOUNT_ID, "2026-10-07T00:00:00.0000000", "-12.34", "Bäckerei Probe", "Brötchen");
     entry.run(OUT_OF_RANGE_ID, ACCOUNT_ID, "2026-09-20T00:00:00.0000000", "50.05", "Gehalt Probe", null);
+    // Zwei nach YNAB übertragene Buchungen der Barkasse im August (außerhalb des Zeitraums oben) und zwei
+    // Kategorien in verschiedenen Gruppen: Ziel für Kategorie und Split. Erfundene Ids, keine echten Daten. Die
+    // Barkasse ist BB-eigen, also fragt der Split-Befehl YNAB nicht nach der Kontoart (`ynabAccountOf`).
+    const linked = db.prepare(
+      `INSERT INTO ledger_entries (id, account_id, date, amount, currency, payee, memo, splits, cleared, approved, linked_to_ynab)
+       VALUES (?, ?, ?, ?, 'EUR', ?, NULL, '[]', 'Uncleared', 1, 1)`,
+    );
+    const link = db.prepare("INSERT INTO ledger_entry_links (entry_id, system, value) VALUES (?, 'ynab', ?)");
+    linked.run(CATEGORY_ENTRY_ID, ACCOUNT_ID, "2026-08-03T00:00:00.0000000", "-5.00", "Kiosk Probe");
+    link.run(CATEGORY_ENTRY_ID, "ynab-probe-1");
+    linked.run(SPLIT_ENTRY_ID, ACCOUNT_ID, "2026-08-04T00:00:00.0000000", "-0.30", "Markt Probe");
+    link.run(SPLIT_ENTRY_ID, "ynab-probe-2");
+    const category = db.prepare(
+      "INSERT INTO ledger_categories (ynab_category_id, name, group_name, updated_at) VALUES (?, ?, ?, ?)",
+    );
+    category.run(CATEGORY_A, "Lebensmittel Probe", "Alltag Probe", "2026-08-01T00:00:00.0000000");
+    category.run(CATEGORY_B, "Kino Probe", "Freizeit Probe", "2026-08-01T00:00:00.0000000");
     // Ein frischer, gelungener Spiegel-Lauf: sonst stößt das Kassenbuch einen Lauf an und hält die Liste an
-    // („Spiegel läuft“), und ohne YNAB-Token gelingt nie einer.
+    // („Spiegel läuft“), und ohne YNAB-Token gelingt nie einer. `serverKnowledge` ist ein int64 über 2^53: als
+    // JavaScript-Zahl wäre er nicht exakt (der Server schreibt int64 als Text, wie `Encode.int64`).
     const now = new Date().toISOString();
     db.prepare("INSERT INTO settings (key, value, encrypted, updated_at) VALUES (?, ?, 0, ?)").run(
       "ledger_mirror_last_run",
-      JSON.stringify({ ranAt: now, outcome: "succeeded", newEntries: 0, changedEntries: 0, deletedEntries: 0, serverKnowledge: 0 }),
+      JSON.stringify({
+        ranAt: now,
+        outcome: "succeeded",
+        newEntries: 3,
+        changedEntries: 0,
+        deletedEntries: 0,
+        serverKnowledge: SERVER_KNOWLEDGE,
+      }),
       now,
     );
   } finally {
@@ -80,6 +131,7 @@ before(async () => {
 });
 
 after(async () => {
+  if (probeContext) await probeContext.close();
   if (browser) await browser.close();
   if (frontend) await stopServer(frontend, frontendPort);
   if (backend) await stopServer(backend, backendPort);
@@ -163,4 +215,218 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
   } finally {
     await context.close();
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Weitere Typformen über den Remoting-Proxy aus dem Bündel (infrastructure-r3k7w)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Die Seite mit eingeschaltetem Zugang `window.__bbRemoting` (src/Client/RemotingProbe.fs), einmal für alle Fälle.
+async function openProbe() {
+  if (probePage) return probePage;
+  probeContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await probeContext.addInitScript(() => {
+    window.__bbRemotingProbe = true;
+  });
+  probePage = await probeContext.newPage();
+  probePage.setDefaultTimeout(15000);
+  probePage.on("pageerror", (e) => probeErrors.push(String(e)));
+  // Jede Anfrage an /api geht unverändert an den echten Server, die Antwort unverändert zurück.
+  await probePage.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({ url: `http://127.0.0.1:${backendPort}${url.pathname}` });
+    await route.fulfill({ response });
+  });
+  await probePage.goto(`http://127.0.0.1:${frontendPort}/#/rules`, { waitUntil: "load" });
+  await probePage.waitForFunction(() => typeof window.__bbRemoting === "object" && window.__bbRemoting !== null);
+  return probePage;
+}
+
+/// Ruft `window.__bbRemoting[name](...args)` im Kompilat und gibt die Antwort als einfachen Wert zurück: Union als
+/// `{ case, fields }`, Liste, Map und Set als Array (Map-Einträge als `[Schlüssel, Wert]`), decimal als
+/// `{ decimal: "…" }`, int64 als `{ int64: "…" }`, DateTime als ISO-Text, `None` als `null`.
+async function call(name, ...args) {
+  const page = await openProbe();
+  return page.evaluate(
+    async ({ name, args }) => {
+      const plain = (v) => {
+        if (v === undefined || v === null) return null;
+        if (typeof v === "bigint") return { int64: v.toString() };
+        if (v instanceof Date) return v.toISOString();
+        if (typeof v !== "object") return v;
+        if (Array.isArray(v)) return v.map(plain);
+        if (typeof v.tag === "number" && Array.isArray(v.fields) && typeof v.cases === "function") {
+          return { case: v.cases()[v.tag], fields: v.fields.map(plain) };
+        }
+        // fable-library-js Decimal (big.js): Ziffern `c`, Exponent `e`, Vorzeichen `s`.
+        if (Array.isArray(v.c) && typeof v.e === "number" && typeof v.s === "number") return { decimal: v.toString() };
+        if (typeof v[Symbol.iterator] === "function") return [...v].map(plain);
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
+      };
+      return plain(await window.__bbRemoting[name](...args));
+    },
+    { name, args },
+  );
+}
+
+function readDb(fn) {
+  const db = new DatabaseSync(path.join(dataDir, "budgetbuddy.db"), { readOnly: true });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+const ruleOrder = () =>
+  readDb((db) => db.prepare("SELECT id FROM rules ORDER BY priority DESC, rowid ASC").all().map((r) => r.id));
+
+const ok = (value) => ({ case: "Ok", fields: [value] });
+
+test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel in Anfragen der Regel-API kommen beim echten Server richtig an", async () => {
+  const createdAtMs = Date.UTC(2026, 7, 1, 10, 20, 30);
+  const base = {
+    pattern: "Kiosk",
+    targetField: "Payee",
+    categoryId: CATEGORY_A,
+    categoryName: "Lebensmittel Probe",
+    priority: 0,
+    createdAtMs,
+    updatedAtMs: createdAtMs,
+  };
+  // restoreRule: Record `RuleRestore` mit `Rule` (Option Some und None, Union ohne Feld, Einzelfall-Union, int,
+  // bool, DateTime). `Position` (int) legt die Stelle fest.
+  const first = await call("restoreRule", { ...base, id: RULE_IDS[0], name: "Regel A", patternType: "Contains", payeeOverride: "Kiosk am Eck", enabled: true }, 0);
+  assert.equal(first.case, "Ok", JSON.stringify(first));
+  await call("restoreRule", { ...base, id: RULE_IDS[1], name: "Regel B", pattern: "^Markt", patternType: "Regex", targetField: "Memo", payeeOverride: null, enabled: false }, 1);
+  const third = await call("restoreRule", { ...base, id: RULE_IDS[2], name: "Regel C", pattern: "Kino", patternType: "Exact", targetField: "Combined", categoryId: CATEGORY_B, payeeOverride: null, enabled: true }, 0);
+  assert.equal(third.case, "Ok", JSON.stringify(third));
+  // Antwort `Rule list` im Client: die Stelle 0 setzt C vor A und B.
+  assert.deepEqual(third.fields[0].map((r) => r.Name), ["Regel C", "Regel A", "Regel B"]);
+  assert.deepEqual(third.fields[0][1].Id, { case: "RuleId", fields: [RULE_IDS[0]] });
+  assert.deepEqual(third.fields[0][1].PatternType, { case: "Contains", fields: [] });
+  assert.equal(third.fields[0][1].PayeeOverride, "Kiosk am Eck");
+  assert.equal(third.fields[0][2].PayeeOverride, null);
+  assert.equal(third.fields[0][2].Enabled, false);
+
+  const rows = readDb((db) =>
+    db.prepare("SELECT id, name, pattern_type, target_field, category_id, payee_override, enabled, created_at FROM rules ORDER BY name").all(),
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.pattern_type, r.target_field, r.category_id, r.payee_override, r.enabled]),
+    [
+      [RULE_IDS[0], "Contains", "Payee", CATEGORY_A, "Kiosk am Eck", 1],
+      [RULE_IDS[1], "Regex", "Memo", CATEGORY_A, null, 0],
+      [RULE_IDS[2], "Exact", "Combined", CATEGORY_B, null, 1],
+    ],
+  );
+  assert.equal(new Date(rows[0].created_at).getTime(), createdAtMs, `created_at: ${rows[0].created_at}`);
+  assert.deepEqual(ruleOrder(), [RULE_IDS[2], RULE_IDS[0], RULE_IDS[1]]);
+
+  // reorderRules: `RuleId list` mit drei Einträgen, die Reihenfolge steht danach so in der Datenbank.
+  const reordered = await call("reorderRules", [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
+  assert.deepEqual(reordered, ok(null), "Result<unit, RulesError> mit Ok ()");
+  assert.deepEqual(ruleOrder(), [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
+  // Zweite Abfrage `getAllRules` (unit als Anfrage, Liste als Antwort) sieht dieselbe Reihenfolge.
+  const all = await call("getAllRules");
+  assert.deepEqual(all.map((r) => r.Id.fields[0]), [RULE_IDS[1], RULE_IDS[2], RULE_IDS[0]]);
+
+  // testRule: ein Tupel aus string, PatternType, TargetField und string ist EIN Parameter.
+  assert.deepEqual(await call("testRule", "^Bäck", "Regex", "Payee", "Bäckerei Probe"), ok(true));
+  assert.deepEqual(await call("testRule", "^Bäck", "Exact", "Payee", "Bäckerei Probe"), ok(false), "Exact statt Regex kommt an");
+  // ruleCategoryFor: Tupel aus zwei strings, Antwort `YnabCategoryId option` mit Some und None. Regel A (Contains auf
+  // Payee) trifft „Kiosk“, Regel B ist abgeschaltet.
+  assert.deepEqual(await call("ruleCategoryFor", "Kiosk Probe", ""), { case: "YnabCategoryId", fields: [CATEGORY_A] });
+  assert.equal(await call("ruleCategoryFor", "Tankstelle Probe", "Markt"), null);
+  assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
+});
+
+test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen beim echten Server richtig an, die Map der Gruppen kommt zurück", async () => {
+  // setEntryCategory: zwei Argumente (Guid, YnabCategoryId option), einmal Some, einmal None.
+  const set = await call("setEntryCategory", CATEGORY_ENTRY_ID, CATEGORY_A);
+  assert.equal(set.case, "Ok", JSON.stringify(set));
+  assert.deepEqual(set.fields[0].Change, { case: "CategoryChanged", fields: [] });
+  const categoryOf = () =>
+    readDb((db) => db.prepare("SELECT category_id, category_name FROM ledger_entries WHERE id = ?").get(CATEGORY_ENTRY_ID));
+  assert.deepEqual({ ...categoryOf() }, { category_id: CATEGORY_A, category_name: "Lebensmittel Probe" });
+  const cleared = await call("setEntryCategory", CATEGORY_ENTRY_ID, null);
+  assert.equal(cleared.case, "Ok", JSON.stringify(cleared));
+  assert.deepEqual({ ...categoryOf() }, { category_id: null, category_name: null });
+
+  // setEntrySplits: Liste von Records mit Union-Feld (`ToCategory`) und decimal. 0,10 und 0,20 sind als float nicht
+  // exakt; der Server prüft die Summe gegen -0,30 und hält die Zeilen fest.
+  const split = await call("setEntrySplits", SPLIT_ENTRY_ID, [
+    { categoryId: CATEGORY_A, categoryName: "Lebensmittel Probe", amount: "-0.10", memo: "Obst" },
+    { categoryId: CATEGORY_B, categoryName: "Kino Probe", amount: "-0.20", memo: null },
+  ]);
+  assert.equal(split.case, "Ok", JSON.stringify(split));
+  const stored = JSON.parse(
+    readDb((db) => db.prepare("SELECT splits FROM ledger_entries WHERE id = ?").get(SPLIT_ENTRY_ID).splits),
+  );
+  // Die Beträge stehen als Text, so wie der Server sie als decimal gelesen hat: genau -0.10 und -0.20.
+  assert.deepEqual(
+    stored.map((line) => [line.target.kind, line.target.categoryId, line.amount.amount, line.amount.currency, line.memo ?? null]),
+    [
+      ["category", CATEGORY_A, "-0.10", "EUR", "Obst"],
+      ["category", CATEGORY_B, "-0.20", "EUR", null],
+    ],
+    JSON.stringify(stored),
+  );
+
+  // Zweite Abfrage `getLedgerEntry` (Antwort `LedgerEntryView option`): Splits mit exakten Beträgen und die Map
+  // `SplitCategoryGroupNames` mit zwei Einträgen.
+  const view = await call("getLedgerEntry", SPLIT_ENTRY_ID);
+  assert.ok(view, "Some");
+  assert.deepEqual(
+    view.Splits.map((line) => [line.Target.case, line.Target.fields[0].fields[0], line.Amount.Amount.decimal, line.Memo]),
+    [
+      ["ToCategory", CATEGORY_A, "-0.1", "Obst"],
+      ["ToCategory", CATEGORY_B, "-0.2", null],
+    ],
+  );
+  assert.deepEqual(
+    [...view.SplitCategoryGroupNames].sort((a, b) => a[0].localeCompare(b[0])),
+    [
+      [CATEGORY_A, "Alltag Probe"],
+      [CATEGORY_B, "Freizeit Probe"],
+    ],
+  );
+  // Leere Map: die Buchung ohne Split.
+  const plainEntry = await call("getLedgerEntry", CATEGORY_ENTRY_ID);
+  assert.deepEqual(plainEntry.SplitCategoryGroupNames, []);
+  assert.equal(plainEntry.Amount.Amount.decimal, "-5");
+  // Option ganz außen mit None: unbekannte Buchung.
+  assert.equal(await call("getLedgerEntry", UNKNOWN_ID), null);
+  assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
+});
+
+test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 kommen zwischen echtem Server und Client richtig an", async () => {
+  // Result<_, string> mit Error: der Text des Servers kommt im Client an.
+  assert.deepEqual(await call("setEntryCategory", UNKNOWN_ID, CATEGORY_A), { case: "Error", fields: ["Buchung nicht gefunden"] });
+  // Result<bool, RulesError> mit Error, Union-Fall mit zwei Feldern.
+  const invalid = await call("testRule", "(", "Regex", "Payee", "x");
+  assert.equal(invalid.case, "Error");
+  assert.equal(invalid.fields[0].case, "InvalidPattern");
+  assert.equal(invalid.fields[0].fields[0], "(");
+  assert.ok(invalid.fields[0].fields[1].length > 0, "Grund");
+
+  // saveLenaFlagColor: `string option` ganz außen, Some und None, geprüft in der Datenbank.
+  const lenaColor = () =>
+    readDb((db) => db.prepare("SELECT value FROM settings WHERE key = 'lena_flag_color'").get()?.value ?? null);
+  assert.deepEqual(await call("saveLenaFlagColor", "purple"), ok(null));
+  assert.equal(lenaColor(), "purple");
+  assert.deepEqual(await call("saveLenaFlagColor", null), ok(null));
+  assert.equal(lenaColor(), null);
+  // SettingsResult mit Error: Union-Fall mit zwei Feldern, Text vom Server.
+  const rejected = await call("saveLenaFlagColor", "Türkis");
+  assert.equal(rejected.case, "Error");
+  assert.equal(rejected.fields[0].case, "DatabaseError");
+  assert.deepEqual(rejected.fields[0].fields, ["validation", "Unbekannte Flag-Farbe: Türkis"]);
+
+  // getLastMirrorRun: `MirrorRunStatus option`, darin der Union-Fall `MirrorRunSucceeded` mit int und int64.
+  const run = await call("getLastMirrorRun");
+  assert.equal(run.Outcome.case, "MirrorRunSucceeded");
+  assert.equal(run.Outcome.fields[0].NewEntries, 3);
+  assert.deepEqual(run.Outcome.fields[0].ServerKnowledge, { int64: SERVER_KNOWLEDGE });
+  assert.deepEqual(probeErrors, [], "kein Fehler im Kompilat");
 });
