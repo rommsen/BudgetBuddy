@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:38 -- Capture / Captured: budgeting-vk926 - "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Bestandsreview budgeting 2026-12-05, Gruppe G1: Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten
+
+---
+
 ## 2026-12-05 23:35 -- Bestandsreview: ledger
 
 **Type:** Review / Bestandsreview
