@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:53 -- Modeling / Refined: budgeting-vksa6 - Budget-Seite hält den Monat beim Ortswechsel
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Nach dem Bau von budgeting-ffjk9 nachgezogen: das Betreten mit stehendem laufendem Monat nimmt den vorhandenen Weg des stillen Nachlesens, das Nachziehen startet danach. Neu als Kriterien: der Eintrag aus Zu tun wirkt erst nach der Antwort, ein gescheitertes Nachlesen zeigt den Hinweis wie sonst.
+
+---
+
 ## 2026-12-05 16:49 -- Modeling / Promoted: budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
 
 **Type:** Modeling / Promote
