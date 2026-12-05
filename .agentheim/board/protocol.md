@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 15:43 -- Batch started: [budgeting-f9m2x]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
+**Parallel:** nein (1 Worker, einzige bereite Task)
+
+---
+
 ## 2026-12-05 14:52 -- Modeling / Promoted: budgeting-f9m2x - Rücktest als Kette mit BBs Soll und Kassenbuch gegen die nachgelesenen YNAB-Monate, dazu die Kontrollsumme über alle Konten
 
 **Type:** Modeling / Promote
