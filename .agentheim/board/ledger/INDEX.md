@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 2
-- **Done:** 170
+- **Doing:** 1
+- **Done:** 171
 <!-- task-counts:end -->
 
 ### Todo
@@ -23,11 +23,11 @@ research touching this BC, and concept synthesis pages.
 ### Doing
 <!-- doing-list:start -->
 - **ledger-fp4wn** — "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit" (bug) — `doing/ledger-fp4wn-auswahl-ausserhalb-des-fensters-mitzaehlen.md`
-- **ledger-zqst5** — "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen" (feature) — `doing/ledger-zqst5-suche-und-filter-am-handy-haften.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-zqst5** — "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen" (feature) — `done/ledger-zqst5-suche-und-filter-am-handy-haften.md`
 - **ledger-k7e3s** — Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte (feature) — `done/ledger-k7e3s-detail-nach-aufteilen-mitschliessen.md`
 - **ledger-w3n8d** — Kassenbuch liefert je Monat die Summe unkategorisierter Buchungen und je Monatsende die Summe aller Kontosalden (feature) — `done/ledger-w3n8d-budget-konten-und-unkategorisierte-summen.md`
 - **ledger-t7k2w** — Tagesköpfe und Tagessumme entfallen im Kassenbuch. Am PC steht das Datum einmal je Tag mit Trennlinie, am Handy ist die Liste flach. (feature) — `done/ledger-t7k2w-tageskoepfe-entfallen.md`

@@ -49,7 +49,7 @@ test("[layout] Sweep: eine Ausnahme nennt Breite, Invariante und Selektor und un
     for (const e of state.exceptions ?? []) {
       const label = `${state.name}: ${JSON.stringify(e)}`;
       assert.ok(state.widths.includes(e.width), `Breite des Zustands (${label})`);
-      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 14, `Invariante 1 bis 14 (${label})`);
+      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 15, `Invariante 1 bis 15 (${label})`);
       assert.ok(typeof e.selector === "string" && e.selector.trim() !== "", `Selektor nicht leer (${label})`);
     }
   }
@@ -403,6 +403,31 @@ test("[layout] Gegenbeweis Invariante 14: ein Feld mit Fehlerklasse ohne aria-in
   );
   const clean = await runState(browser, baseUrl, stateNamed("kassenbuch-erfassen-panel-feldfehler"), PC_WIDTH, { checks: [14] });
   assert.deepEqual(clean.map(formatViolation), [], "mit aria-invalid keine Meldung");
+});
+
+// Invariante 15 (ledger-zqst5): je ein Bruch der haftenden Zone im Kassenbuch am Handy, gemessen nur für Invariante 15.
+test("[layout] Gegenbeweis Invariante 15: eine Suche, die mitscrollt, Zeilen durchscheinen lässt, mit Tastatur das Bild füllt oder die Kontowahl mitnimmt, wird gemeldet", { timeout: 180000 }, async () => {
+  const state = "kassenbuch-handy-gescrollt";
+  const cases = [
+    // Ohne `position: sticky` scrollt die Zone mit der Liste weg (der Zustand vor ledger-zqst5).
+    [".ledger-handy-filters { position: static !important; }", (v) => v.value.includes("nicht ganz im Bild")],
+    // Der Hintergrund der übrigen haftenden Leisten (85 % mit Blur) ließ die Zeilen lesbar durchscheinen.
+    [".ledger-handy-filters { background: color-mix(in srgb, var(--bg-app) 85%, transparent) !important; }", (v) => v.value.includes("nicht deckend")],
+    [".ledger-handy-filters { background: transparent !important; }", (v) => v.value.includes("nicht deckend")],
+    // Nur im halbierten Viewport der offenen Tastatur (422 px hoch) wächst die Zone über das ganze Bild.
+    ["@media (max-height: 500px) { .ledger-handy-filters { padding-bottom: 400px !important; } }", (v) => v.value.startsWith("bei offener Tastatur: ") && v.value.includes("füllt das Bild")],
+    ['[data-testid="ledger-account-field"] { position: sticky !important; top: 0; z-index: 30; }', (v) => v.value.startsWith("haftet, soll wegscrollen") || v.value.startsWith("verdeckt von")],
+    // Scrollt die Seite nicht, bliebe die Invariante sonst still grün.
+    ["body { overflow: hidden !important; } html { overflow: hidden !important; }", (v) => v.value.includes("die Seite scrollt nicht")],
+  ];
+  for (const [css, expected] of cases) {
+    const hits = await brokenRun(state, HANDY_WIDTH, 15, css);
+    const report = hits.map(formatViolation).join("\n");
+    assert.ok(hits.some(expected), `${css}\n${report}`);
+    for (const v of hits) assert.ok(v.state === state && v.width === HANDY_WIDTH && v.selector && v.value, formatViolation(v));
+  }
+  const clean = await runState(browser, baseUrl, stateNamed(state), HANDY_WIDTH, { checks: [15] });
+  assert.deepEqual(clean.map(formatViolation), [], "ohne das CSS keine Meldung");
 });
 
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {

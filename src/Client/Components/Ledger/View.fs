@@ -3743,6 +3743,10 @@ let private activeFilterChipRow (dispatch: Msg -> unit) (chips: (ActiveFilter * 
         ]
 
 /// Kontowahl, Suche mit Filter-Knopf und die gesetzten Filter unter 1024 px, samt ihrer Sheets (ledger-d9z3n).
+/// Suche, Filter-Knopf und Chips haften beim Scrollen oben (`.ledger-handy-filters` in `styles.css`, §7.3,
+/// ledger-zqst5), Kontowahl und Tabs scrollen weg. Ein Fragment statt eines umschließenden `div`: ein haftendes
+/// Element haftet nur innerhalb seines Elternelements, das muss die Spalte samt Liste sein. Die Sheets portalen nach
+/// `document.body` und nehmen in der Spalte keinen Platz.
 let private handyControls
     (dispatch: Msg -> unit)
     (model: Model)
@@ -3752,22 +3756,26 @@ let private handyControls
     (isAllAccounts: bool)
     : ReactElement =
     let chips = Components.Ledger.State.activeFilters model
-    Html.div [
-        prop.custom ("data-testid", "ledger-handy-controls")
-        prop.className "flex flex-col gap-3"
-        prop.children [
-            accountField dispatch model accounts balances
-            Html.div [
-                prop.className "flex items-center gap-2"
-                prop.children [
-                    ledgerSearchField dispatch model
-                    filterButton dispatch model (List.length chips)
+    React.Fragment [
+        accountField dispatch model accounts balances
+        Html.div [
+            prop.custom ("data-testid", "ledger-handy-filters")
+            // Die Abstände wie vorher (12 px unter der Kontowahl statt der 16 px der Spalte); 4 px Innenabstand
+            // oben und unten, damit das Suchfeld haftend nicht an der Kante klebt, ausgeglichen durch den Außenabstand.
+            prop.className "ledger-handy-filters flex flex-col gap-3 -mx-1 px-1 py-1 -mt-2 -mb-1"
+            prop.children [
+                Html.div [
+                    prop.className "flex items-center gap-2"
+                    prop.children [
+                        ledgerSearchField dispatch model
+                        filterButton dispatch model (List.length chips)
+                    ]
                 ]
+                activeFilterChipRow dispatch chips
             ]
-            activeFilterChipRow dispatch chips
-            filterSheet dispatch model categories isAllAccounts
-            sortSheet dispatch model isAllAccounts
         ]
+        filterSheet dispatch model categories isAllAccounts
+        sortSheet dispatch model isAllAccounts
     ]
 
 /// Zustand der Summenzeile: ohne Filter nichts, beim Laden ein Platzhalter, danach
