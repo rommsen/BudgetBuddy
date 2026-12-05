@@ -42,12 +42,16 @@ type BudgetStream =
     | MonthStream of monthId: string
     /// `budgeting:target:<categoryId>`: das Target einer Kategorie.
     | TargetStream of categoryId: Guid
+    /// `budgeting:anchor:<YYYY-MM>`: die Anker aus YNABs Monat (budgeting-j5v7a, ADR 0107 Punkt 4). Eigener Stream,
+    /// damit der Anker weder an der Sperre je Monat noch an der Faltung des Solls hängt.
+    | AnchorStream of monthId: string
 
 /// Aggregat und Id für `EventStore.AppendRequest`.
 let streamParts (stream: BudgetStream) : string * EventStore.AggregateId =
     match stream with
     | MonthStream monthId -> "month", EventStore.TextId monthId
     | TargetStream categoryId -> "target", EventStore.GuidId categoryId
+    | AnchorStream monthId -> "anchor", EventStore.TextId monthId
 
 /// Der Stream-Name, gebaut über `EventStore.streamIdOf` (ADR 0083 Punkt 2).
 let streamIdOf (stream: BudgetStream) : string =
@@ -184,6 +188,10 @@ type TargetRemoval = { EffectiveFrom: string }
 /// `TargetTakenOverFromYnab`. Der Stream nennt die Kategorie.
 type TargetWriteRef = { DecisionEventId: Guid }
 
+/// Der Anker aus YNABs Vormonat (budgeting-j5v7a): Payload von `BudgetAnchoredFromYnab`, der Typ steht in `Domain.fs`,
+/// weil `balanceOfAnchor` ihn liest.
+type BudgetAnchor = Server.Budgeting.Domain.BudgetAnchor
+
 /// Ein Budget-Ereignis. Qualifiziert zu benutzen: die Namen gleichen Fällen in `Shared.Budgeting`.
 [<RequireQualifiedAccess>]
 type BudgetEvent =
@@ -207,6 +215,7 @@ type BudgetEvent =
     | TargetRemoved of TargetRemoval
     | TargetWrittenToYnab of TargetWriteRef
     | TargetWriteToYnabFailed of TargetWriteRef * reason: string
+    | BudgetAnchoredFromYnab of BudgetAnchor
 
 /// Der Typname in `events.event_type` (ADR 0083 Punkt 9).
 let eventTypeName (event: BudgetEvent) : string =
@@ -231,6 +240,7 @@ let eventTypeName (event: BudgetEvent) : string =
     | BudgetEvent.TargetRemoved _ -> "TargetRemoved"
     | BudgetEvent.TargetWrittenToYnab _ -> "TargetWrittenToYnab"
     | BudgetEvent.TargetWriteToYnabFailed _ -> "TargetWriteToYnabFailed"
+    | BudgetEvent.BudgetAnchoredFromYnab _ -> "BudgetAnchoredFromYnab"
 
 /// Typnamen für Leser, die nicht den ganzen Kontext brauchen (Filter auf `event_type`, Index
 /// `idx_events_context_type`). Aus `eventTypeName` abgeleitet, damit es keine zweite Schreibweise gibt;
@@ -290,6 +300,9 @@ module EventTypes =
     let targetWrites : string list =
         [ BudgetEvent.TargetWrittenToYnab none; BudgetEvent.TargetWriteToYnabFailed (none, none) ] |> List.map eventTypeName
 
+    /// Der Anker aus YNABs Vormonat (budgeting-j5v7a).
+    let anchored : string = eventTypeName (BudgetEvent.BudgetAnchoredFromYnab none)
+
 /// Die Schema-Version, in der ein Ereignis geschrieben wird: `AssignmentChangedInBb` in Version 2 mit `lines`
 /// (ADR 0104), alle übrigen in Version 1.
 let schemaVersionOf (event: BudgetEvent) : int =
@@ -320,7 +333,8 @@ let actorKindOf (event: BudgetEvent) : string =
     | BudgetEvent.AssignmentChangeObservedInYnab _
     | BudgetEvent.TargetTakenOverFromYnab _
     | BudgetEvent.TargetWrittenToYnab _
-    | BudgetEvent.TargetWriteToYnabFailed _ -> "YnabMirror"
+    | BudgetEvent.TargetWriteToYnabFailed _
+    | BudgetEvent.BudgetAnchoredFromYnab _ -> "YnabMirror"
 
 // ============================================
 // Ausgang einer Rückschreibung
@@ -706,6 +720,94 @@ module Codec =
     let decodeTargetWriteFailed : Decoder<TargetWriteRef * string> =
         Decode.map2 (fun r reason -> r, reason) decodeTargetWrite (Decode.field "reason" Decode.string)
 
+    /// Ein Monat "YYYY-MM-01" als "YYYY-MM" (ADR 0084 Punkt 1). Ein anderer Text ist ein Programmfehler.
+    let private encodeMonthKey (monthKey: string) =
+        match monthIdOf monthKey with
+        | Ok monthId -> Encode.string monthId
+        | Error message -> failwith message
+
+    let private decodeMonthKey : Decoder<string> = decodeMonth |> Decode.map monthKeyOfId
+
+    let private encodeAmounts (amounts: Map<Guid, int64>) =
+        amounts
+        |> Map.toList
+        |> List.map (fun (id, amount) -> Encode.object [ "categoryId", encodeGuid id; "amount", encodeMilliunits amount ])
+        |> Encode.list
+
+    let private decodeAmounts : Decoder<Map<Guid, int64>> =
+        Decode.list (Decode.object (fun get -> get.Required.Field "categoryId" decodeGuid, get.Required.Field "amount" Decode.int64))
+        |> Decode.map Map.ofList
+
+    let private decodeUtc : Decoder<DateTime> =
+        Decode.string
+        |> Decode.andThen (fun s ->
+            match DateTime.TryParse(s, Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.RoundtripKind) with
+            | true, at when at.Kind = DateTimeKind.Utc -> Decode.succeed at
+            | _ -> Decode.fail $"Kein UTC-Zeitpunkt: {s}")
+
+    /// Der Anker (budgeting-j5v7a): Monate als "YYYY-MM", Beträge in Milliunits, der Zeitpunkt des Lesens als ISO 8601 in UTC.
+    let encodeAnchor (a: BudgetAnchor) =
+        Encode.object [
+            "month", encodeMonthKey a.Month
+            "readAt", Encode.string (a.ReadAt.ToString("o", Globalization.CultureInfo.InvariantCulture))
+            "inflowCategoryId", encodeGuid a.InflowCategoryId
+            "endOfMonthToBeBudgeted", encodeMilliunits a.EndOfMonthToBeBudgeted
+            "derivation",
+            Encode.object [
+                "chainEnd", encodeMonthKey a.Derivation.ChainEnd
+                "chainEndToBeBudgeted", encodeMilliunits a.Derivation.ChainEndToBeBudgeted
+                "inflow", encodeMilliunits a.Derivation.Inflow
+                "assigned", encodeMilliunits a.Derivation.Assigned
+                "overspent", encodeMilliunits a.Derivation.Overspent
+            ]
+            "categories",
+            a.Categories
+            |> List.map (fun c ->
+                Encode.object [ "categoryId", encodeGuid c.Id; "categoryName", Encode.string c.Name; "available", encodeMilliunits c.Available ])
+            |> Encode.list
+            "uncategorized", encodeMilliunits a.Uncategorized
+            "totals",
+            Encode.object [
+                "activity", encodeAmounts a.Totals.Activity
+                "assigned", encodeAmounts a.Totals.Assigned
+                "inflow", encodeMilliunits a.Totals.Inflow
+                "uncategorized", encodeMilliunits a.Totals.Uncategorized
+            ]
+        ]
+
+    let decodeAnchor : Decoder<BudgetAnchor> =
+        let derivation : Decoder<Server.Budgeting.Domain.AnchorDerivation> =
+            Decode.object (fun get -> {
+                ChainEnd = get.Required.Field "chainEnd" decodeMonthKey
+                ChainEndToBeBudgeted = get.Required.Field "chainEndToBeBudgeted" Decode.int64
+                Inflow = get.Required.Field "inflow" Decode.int64
+                Assigned = get.Required.Field "assigned" Decode.int64
+                Overspent = get.Required.Field "overspent" Decode.int64
+            })
+        let category : Decoder<Server.Budgeting.Domain.AnchoredCategory> =
+            Decode.object (fun get -> {
+                Id = get.Required.Field "categoryId" decodeGuid
+                Name = get.Required.Field "categoryName" Decode.string
+                Available = get.Required.Field "available" Decode.int64
+            })
+        let totals : Decoder<Server.Budgeting.Domain.AnchorTotals> =
+            Decode.object (fun get -> {
+                Activity = get.Required.Field "activity" decodeAmounts
+                Assigned = get.Required.Field "assigned" decodeAmounts
+                Inflow = get.Required.Field "inflow" Decode.int64
+                Uncategorized = get.Required.Field "uncategorized" Decode.int64
+            })
+        Decode.object (fun get -> ({
+            Month = get.Required.Field "month" decodeMonthKey
+            ReadAt = get.Required.Field "readAt" decodeUtc
+            InflowCategoryId = get.Required.Field "inflowCategoryId" decodeGuid
+            EndOfMonthToBeBudgeted = get.Required.Field "endOfMonthToBeBudgeted" Decode.int64
+            Derivation = get.Required.Field "derivation" derivation
+            Categories = get.Required.Field "categories" (Decode.list category)
+            Uncategorized = get.Required.Field "uncategorized" Decode.int64
+            Totals = get.Required.Field "totals" totals
+        } : BudgetAnchor))
+
 /// Die Payload als JSON-Text, Felder in camelCase.
 let encodePayload (event: BudgetEvent) : string =
     let json =
@@ -730,6 +832,7 @@ let encodePayload (event: BudgetEvent) : string =
         | BudgetEvent.TargetRemoved p -> Codec.encodeTargetRemoved p
         | BudgetEvent.TargetWrittenToYnab r -> Codec.encodeTargetWrite r
         | BudgetEvent.TargetWriteToYnabFailed (r, reason) -> Codec.encodeTargetWriteFailed (r, reason)
+        | BudgetEvent.BudgetAnchoredFromYnab a -> Codec.encodeAnchor a
     Encode.toString 0 json
 
 /// Liest eine gespeicherte Payload. Typname und Schema-Version bestimmen den Decoder; ein unbekannter
@@ -759,6 +862,7 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
     | "TargetRemoved", 1 -> decode Codec.decodeTargetRemoved BudgetEvent.TargetRemoved
     | "TargetWrittenToYnab", 1 -> decode Codec.decodeTargetWrite BudgetEvent.TargetWrittenToYnab
     | "TargetWriteToYnabFailed", 1 -> decode Codec.decodeTargetWriteFailed BudgetEvent.TargetWriteToYnabFailed
+    | "BudgetAnchoredFromYnab", 1 -> decode Codec.decodeAnchor BudgetEvent.BudgetAnchoredFromYnab
     | t, v -> Error $"Unbekannter Budget-Ereignistyp '{t}' in Schema-Version {v}"
 
 /// Ein Ereignis für `EventStore.append`. Der Zeitpunkt muss UTC sein (`EventStore.validate`).

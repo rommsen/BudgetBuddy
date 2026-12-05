@@ -64,3 +64,5 @@ Kann-Sammlung des BC nach der Regel Backlog-Disziplin in CLAUDE.md. Funde ohne G
 - Review-Lauf 2026-12-05 (budgeting-f9m2x): `ReferenceWorker` nimmt L per `List.max` über die Schlüssel aus `GET /months` und verlässt sich auf das Format `yyyy-MM-dd`; ein anderes Format endet als `FormatException` im Log.
 - Review-Lauf 2026-12-05 (budgeting-f9m2x): Wirft `SaveComparisons` (statt `Error` zu liefern), gehen in `saveAll` die restlichen Monate des Rücktests verloren; der `try` je Monat würde das trennen.
 - Review-Lauf 2026-12-05 (budgeting-f9m2x): Die Gegenprobe zum Test „… nur bei offener Rückschreibung deren Ursache, sonst abweichend“ (Bedingung auf `s.Open` in `chainMonthRows` streichen) ist nicht ausgeführt, nur durchdacht.
+- work-Lauf 2026-12-05 (budgeting-j5v7a): `anchorTotalsWith` lädt beim Anhängen eines Ankers alle Kassenbuch-Buchungen ab der ersten Buchung. Das passiert höchstens einmal am Tag, die Last ist aber nicht gemessen.
+- work-Lauf 2026-12-05 (budgeting-j5v7a): Ist der Anker unverändert, steht täglich die Zeile „YNAB-Anker für … unverändert“ im Log. Sie könnte entfallen.

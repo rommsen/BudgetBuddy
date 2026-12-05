@@ -656,7 +656,8 @@ let private ledgerOf
             }
       EntriesNotInYnab = fun () -> async { return [] }
       UncategorizedByMonth = fun _ -> async { return uncategorized |> List.map (fun (month, value) -> dayOf month, eur value) }
-      BalancesAtMonthEnds = fun _ -> async { return balances |> List.map (fun (month, value) -> dayOf month, eur value) } }
+      BalancesAtMonthEnds = fun _ -> async { return balances |> List.map (fun (month, value) -> dayOf month, eur value) }
+      FirstEntryDate = fun () -> async { return None } }
 
 /// Ein Kassenbuch ohne Buchungen.
 let private emptyLedger = ledgerOf [] [] [] []
@@ -676,8 +677,11 @@ let private uncategorizedOf (months: YnabMonth list) : (string * int64) list =
               if c.Internal && c.Name = UncategorizedCategoryName then
                   yield m.Month, milli c.Activity ]
 
+/// Der Port der Referenz ohne Anker-Lauf: die Settings des Ankers fehlen, er ruft YNAB nicht und schreibt nichts. Den
+/// Anker-Lauf prüfen die Tests in BudgetAnchorTests.fs.
 let private portOf connect settings (fake: FakeYnab) ledger : ReferencePort =
-    referencePortWith connect settings fake.FetchMonth fake.FetchMonths ledger
+    let port = referencePortWith connect settings fake.FetchMonth fake.FetchMonths ledger
+    { port with Anchor = { port.Anchor with Settings = fun () -> async { return None } } }
 
 /// Ein Port ohne YNAB: jeder Aufruf scheitert den Test.
 let private offlinePort connect ledger : ReferencePort =

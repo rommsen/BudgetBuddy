@@ -98,7 +98,9 @@ let private applyEvent (categories: Map<Guid, AssignmentState>) (eventId: Guid, 
     | BudgetEvent.TargetSet _
     | BudgetEvent.TargetRemoved _
     | BudgetEvent.TargetWrittenToYnab _
-    | BudgetEvent.TargetWriteToYnabFailed _ -> categories
+    | BudgetEvent.TargetWriteToYnabFailed _
+    // Der Anker liegt im eigenen Stream und ändert das Soll nicht (budgeting-j5v7a).
+    | BudgetEvent.BudgetAnchoredFromYnab _ -> categories
 
 /// Faltet die Ereignisse eines Monats-Streams in Stream-Reihenfolge ab dem jüngsten Übernahme-Ereignis.
 /// Alles davor ist Historie und wirkt nicht (ADR 0084 Punkt 4).

@@ -1932,3 +1932,67 @@ let replaceBalanceComparisonsWith
     : Async<Result<unit, string>> =
     onConnection connect "Vergleich von Vortrag und Zu verteilen festhalten" BalanceComparisonsNotHeldText (fun conn ->
         replaceBalanceComparisonsOn conn month kind rows comparedAt)
+
+// ============================================
+// Anker aus YNABs Vormonat (budgeting-j5v7a, ADR 0107 Punkt 4)
+// ============================================
+
+/// Hängt einen Anker an den Stream `budgeting:anchor:<YYYY-MM>` seines Monats, ohne Befehls-Id, mit dem Zeitpunkt
+/// des Lesens als `occurred_at`.
+let internal appendAnchorOn (conn: SqliteConnection) (anchor: BudgetAnchor) : unit =
+    match monthIdOf anchor.Month with
+    | Error message -> invalidArg "anchor" message
+    | Ok monthId -> appendOn conn (AnchorStream monthId) [ anchor.ReadAt, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
+
+let private anchorsOf (events: RecordedBudgetEvent list) : (RecordedBudgetEvent * BudgetAnchor) list =
+    events
+    |> List.choose (fun e ->
+        match e.Event with
+        | BudgetEvent.BudgetAnchoredFromYnab anchor -> Some (e, anchor)
+        | _ -> None)
+
+/// Der jüngste Anker des Monats "YYYY-MM-01" (höchste `stream_version` in seinem Stream), `None` ohne Anker.
+let internal queryLatestAnchorOfMonthOn (conn: SqliteConnection) (month: string) : Result<BudgetAnchor option, string> =
+    match monthIdOf month with
+    | Error message -> Error message
+    | Ok monthId ->
+        loadBudgetEventsOn conn (InStream (streamIdOf (AnchorStream monthId)))
+        |> Result.map (anchorsOf >> List.tryLast >> Option.map snd)
+
+/// Der Anker, der gilt (ADR 0107 Punkt 4): der jüngste Anker des jüngsten Monats. `None` ohne Anker.
+let internal queryLatestAnchorOn (conn: SqliteConnection) : Result<BudgetAnchor option, string> =
+    loadBudgetEventsOn conn (OfTypes [ EventTypes.anchored ])
+    |> Result.map (fun events ->
+        anchorsOf events
+        |> List.sortBy (fun (e, anchor) -> anchor.Month, e.StreamVersion)
+        |> List.tryLast
+        |> Option.map snd)
+
+[<Literal>]
+let AnchorUnreadableText = "Anker aus YNAB nicht lesbar"
+
+[<Literal>]
+let AnchorNotHeldText = "Anker aus YNAB nicht festgehalten"
+
+/// `queryLatestAnchorOfMonthOn` über `connect`.
+let loadLatestAnchorOfMonthWith (connect: unit -> SqliteConnection) (month: string) : Async<Result<BudgetAnchor option, string>> =
+    readWith connect "Anker des Monats lesen" AnchorUnreadableText (fun conn -> queryLatestAnchorOfMonthOn conn month)
+
+/// `queryLatestAnchorOn` über `connect`. Aufrufer in der Produktion gibt es erst mit dem laufenden Vergleich
+/// (budgeting-q2h9k).
+let loadLatestAnchorWith (connect: unit -> SqliteConnection) () : Async<Result<BudgetAnchor option, string>> =
+    readWith connect "Geltenden Anker lesen" AnchorUnreadableText queryLatestAnchorOn
+
+/// `appendAnchorOn` über `connect`.
+let appendAnchorWith (connect: unit -> SqliteConnection) (anchor: BudgetAnchor) : Async<Result<unit, string>> =
+    onConnection connect "Anker festhalten" AnchorNotHeldText (fun conn -> appendAnchorOn conn anchor)
+
+/// `queryTakenOverMonths` und `loadMonthsEventsOn` in einem: die Ereignisse aller übernommenen Monate bis
+/// einschließlich "YYYY-MM-01" `month`, für das Soll der Bezugssummen eines Ankers.
+let loadMonthEventsUntilWith
+    (connect: unit -> SqliteConnection)
+    (month: string)
+    : Async<Result<Map<string, (Guid * BudgetEvent) list>, string>> =
+    readWith connect "Ereignisse der Monate bis zum Ankermonat lesen" MonthEventsUnreadableText (fun conn ->
+        queryTakenOverMonths conn
+        |> Result.bind (fun months -> loadMonthsEventsOn conn (months |> Set.filter (fun m -> m <= month) |> List.ofSeq)))

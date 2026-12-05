@@ -1571,3 +1571,142 @@ let backtestLogLine (label: string) (month: string) (rows: BalanceComparison lis
     let notYetInYnab = count (fun c -> c = ComparisonCause.NotYetInYnab)
     let unknown = count (fun c -> c = ComparisonCause.CategoryUnknown)
     $"{label} {month}: {List.length rows} Zeilen, {equal} gleich, {rounding} Rundung, {unexplained} abweichend, {notComputed} nicht gerechnet, {internalRows} intern mit Aktivität, {missing} fehlt in YNAB, {openWriteBack} offene Rückschreibung, {notYetInYnab} noch nicht in YNAB, {unknown} Kategorie unbekannt"
+
+// ============================================
+// Anker aus YNABs Vormonat (budgeting-j5v7a, ADR 0107 Punkt 4 mit den Nachträgen)
+// ============================================
+
+/// Der Monat vor "YYYY-MM-01".
+let previousMonthKey (monthKey: string) : string =
+    let first = DateTime.ParseExact(monthKey, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
+    monthKeyOf (first.AddMonths -1)
+
+/// Eine Kategorie im Anker: Id, Name und YNABs Verfügbar mit Vorzeichen im Ankermonat (Milliunits).
+type AnchoredCategory = {
+    Id: Guid
+    Name: string
+    Available: int64
+}
+
+/// Die Rückrechnung des Stands am Monatsende C(A) ab YNABs letztem Monat L (ADR 0107, Nachtrag zur Probe), als fünf
+/// Werte, aus denen C(A) allein nachprüfbar ist: C(A) = `ChainEndToBeBudgeted` − `Inflow` + `Assigned` − `Overspent`.
+/// `Inflow` und `Assigned` sind die Summen von A+1 bis L, `Overspent` die Summe der Überziehungen von A bis L−1
+/// (negativ oder 0). Milliunits, Monate als "YYYY-MM-01".
+type AnchorDerivation = {
+    ChainEnd: string
+    ChainEndToBeBudgeted: int64
+    Inflow: int64
+    Assigned: int64
+    Overspent: int64
+}
+
+/// Die Bezugssummen eines Ankers aus BBs Daten, alle Monate bis einschließlich des Ankermonats (Milliunits): je
+/// Kategorie die Kassenbuch-Aktivität und das Soll, die Zuflüsse auf „Inflow: Ready to Assign“ und das
+/// Unkategorisierte. Dieselbe Form tragen die heutigen Summen, gegen die `balanceOfAnchor` nachführt. Eine Kategorie
+/// ohne Wert fehlt in der Map und zählt als 0.
+type AnchorTotals = {
+    Activity: Map<Guid, int64>
+    Assigned: Map<Guid, int64>
+    Inflow: int64
+    Uncategorized: int64
+}
+
+/// Bezugssummen ohne Wert, bis der Dienst die echten geladen hat.
+let noAnchorTotals : AnchorTotals = { Activity = Map.empty; Assigned = Map.empty; Inflow = 0L; Uncategorized = 0L }
+
+/// Der Anker (Ereignis `BudgetAnchoredFromYnab`): YNABs Stand des Vormonats A als Startwert der eigenen Rechnung.
+/// `Month` ist A als "YYYY-MM-01", `ReadAt` der Zeitpunkt des Lesens (UTC), `EndOfMonthToBeBudgeted` der Stand am
+/// Monatsende C(A) samt `Derivation`, `Categories` alle Kategorien außer `internal` (auch ausgeblendete und gelöschte),
+/// `Uncategorized` YNABs Verfügbar von „Uncategorized“ in A und `Totals` die Bezugssummen zum Lesezeitpunkt.
+type BudgetAnchor = {
+    Month: string
+    ReadAt: DateTime
+    InflowCategoryId: Guid
+    EndOfMonthToBeBudgeted: int64
+    Derivation: AnchorDerivation
+    Categories: AnchoredCategory list
+    Uncategorized: int64
+    Totals: AnchorTotals
+}
+
+/// Der Anker aus YNABs Monaten A bis L (ältester zuerst, der erste ist A, der letzte L), ohne Bezugssummen
+/// (`noAnchorTotals`, der Dienst setzt sie nach dem Vergleich mit dem jüngsten Anker). C(A) kommt aus
+/// `endOfMonthToBeBudgeted`; ist er nicht gerechnet (Lücke, keine eindeutige Inflow-Kategorie zwischen A+1 und L) oder
+/// fehlt die Inflow-Kategorie in A, ein `Error` mit Grund.
+let anchorOf (readAt: DateTime) (months: YnabMonth list) : Result<BudgetAnchor, string> =
+    match months with
+    | [] -> Error "kein YNAB-Monat gelesen"
+    | anchorMonth :: later ->
+        let last = List.last months
+        match endOfMonthToBeBudgeted months |> Map.tryFind anchorMonth.Month, inflowCategoryOf anchorMonth with
+        | None, _ -> Error $"Stand am Monatsende für {anchorMonth.Month} fehlt"
+        | Some (BudgetFigure.NotComputed reason), _ -> Error reason
+        | _, Error reason -> Error $"{anchorMonth.Month}: {reason}"
+        | Some (BudgetFigure.Computed endOfMonth), Ok inflowCategory ->
+            let laterInputs = later |> List.map inputsOfYnabMonth
+            let inflowOf (inputs: MonthInputs) = inputs.Inflow |> Result.defaultValue 0L
+            let beforeEnd = months |> List.take (List.length months - 1)
+            Ok
+                { Month = anchorMonth.Month
+                  ReadAt = readAt
+                  InflowCategoryId = inflowCategory.Id
+                  EndOfMonthToBeBudgeted = endOfMonth
+                  Derivation =
+                    { ChainEnd = last.Month
+                      ChainEndToBeBudgeted = milli last.ToBeBudgeted
+                      Inflow = laterInputs |> List.sumBy inflowOf
+                      Assigned = laterInputs |> List.sumBy (fun i -> i.Categories |> List.sumBy (fun c -> c.Assigned))
+                      Overspent = beforeEnd |> List.sumBy overspentOfYnabMonth }
+                  Categories =
+                    anchorMonth.Categories
+                    |> List.filter (fun c -> not c.Internal)
+                    |> List.map (fun c -> { Id = c.Id; Name = c.Name; Available = milli c.Available })
+                  Uncategorized = anchorMonth.Categories |> List.filter isUncategorized |> List.sumBy (fun c -> milli c.Available)
+                  Totals = noAnchorTotals }
+
+/// Braucht es einen neuen Anker? Ja, wenn es für den Monat noch keinen gibt oder C(A), ein Verfügbar je Kategorie
+/// (auch eine neue oder verschwundene Kategorie) oder das Unkategorisierte vom jüngsten Anker abweicht. Ändern sich
+/// nur L, YNABs Wert für L, die Summen der Rückrechnung, Namen oder Bezugssummen, nein.
+let anchorChanged (latest: BudgetAnchor option) (fresh: BudgetAnchor) : bool =
+    let available (a: BudgetAnchor) = a.Categories |> List.map (fun c -> c.Id, c.Available) |> Map.ofList
+    match latest with
+    | None -> true
+    | Some held ->
+        held.EndOfMonthToBeBudgeted <> fresh.EndOfMonthToBeBudgeted
+        || held.Uncategorized <> fresh.Uncategorized
+        || available held <> available fresh
+
+/// Der Startwert der Kette aus einem Anker (`MonthBalance` des Ankermonats): YNABs Werte aus dem Anker, nachgeführt um
+/// die Differenz zwischen den heutigen Summen `today` und den Bezugssummen des Ankers (ADR 0107, Nachtrag Punkt 3).
+/// Verfügbar je Kategorie ändert sich um die Differenz bei Aktivität und Soll, das Unkategorisierte um seine Differenz,
+/// der Stand am Monatsende um die Differenz bei den Zuflüssen abzüglich der Differenz beim Soll über alle Kategorien.
+/// Die Differenz wird im Ankermonat angesetzt. Vortrag kennt der Anker nicht, er bleibt leer; `stepMonth` braucht vom
+/// Vormonat nur Verfügbar und Stand am Monatsende.
+let balanceOfAnchor (anchor: BudgetAnchor) (today: AnchorTotals) : MonthBalance =
+    let valueIn (sums: Map<Guid, int64>) (id: Guid) = sums |> Map.tryFind id |> Option.defaultValue 0L
+    let reference = anchor.Totals
+    let activityDelta id = valueIn today.Activity id - valueIn reference.Activity id
+    let assignedDelta id = valueIn today.Assigned id - valueIn reference.Assigned id
+    let anchored = anchor.Categories |> List.map (fun c -> c.Id, c.Available) |> Map.ofList
+    let ids =
+        [ Map.keys anchored; Map.keys today.Activity; Map.keys today.Assigned; Map.keys reference.Activity; Map.keys reference.Assigned ]
+        |> Seq.concat
+        |> Seq.distinct
+        |> List.ofSeq
+    let available =
+        ids
+        |> List.choose (fun id ->
+            let delta = activityDelta id + assignedDelta id
+            match anchored.TryFind id with
+            | Some value -> Some (id, value + delta)
+            | None when delta <> 0L -> Some (id, delta)
+            | None -> None)
+        |> Map.ofList
+    let assignedTotal = ids |> List.sumBy assignedDelta
+    { Month = anchor.Month
+      Carryover = Map.empty
+      Available = available
+      UncategorizedCarryover = 0L
+      UncategorizedAvailable = anchor.Uncategorized + today.Uncategorized - reference.Uncategorized
+      EndOfMonthToBeBudgeted =
+        BudgetFigure.Computed (anchor.EndOfMonthToBeBudgeted + today.Inflow - reference.Inflow - assignedTotal) }
