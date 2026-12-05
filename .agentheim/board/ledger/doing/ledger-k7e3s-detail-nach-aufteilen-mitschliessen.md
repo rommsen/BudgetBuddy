@@ -1,7 +1,7 @@
 ---
 id: ledger-k7e3s
 title: Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-05

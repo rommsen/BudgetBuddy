@@ -1,7 +1,7 @@
 ---
 id: budgeting-baw01
 title: Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-05

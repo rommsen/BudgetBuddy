@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 10:37 -- Batch started: [infrastructure-r3k7w, ledger-k7e3s, budgeting-baw01]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat", ledger-k7e3s - Nach dem Aufteilen von der Karte führt jeder Ausgang des Split-Editors zurück zur Karte, budgeting-baw01 - Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“
+**Parallel:** yes (3 workers, Obergrenze 3; design-system-r7kfe in Welle 2, weil sie mit budgeting-baw01 scripts/layout-states.mjs, Styleguide §5 und /styleguide teilt und mit ledger-k7e3s den Ledger-Client)
+
+---
+
 ## 2026-12-05 10:18 -- Review-Lauf: b9e788f9..00059280
 
 **Type:** Review / Review-Lauf
