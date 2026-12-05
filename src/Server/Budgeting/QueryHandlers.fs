@@ -138,7 +138,8 @@ type RunningChainSource = {
 /// Monats, er liefert die `internal`-Kategorien). Startwert ist `balanceOfAnchor` mit den heutigen Summen, damit eine
 /// nach dem Lesen des Ankers kategorisierte oder gebuchte Buchung sofort mitzählt. `Ok None` ohne Anker und für einen
 /// Monat bis einschließlich des Ankermonats. Dazu BBs Eingaben je Monat für den Vergleich. Liest nur die Datenbank,
-/// ruft YNAB nicht und schreibt nichts. Ein Fehler kommt als `Error`, eine Ausnahme mit ihrem Typnamen.
+/// ruft YNAB nicht und schreibt nichts. Ein Fehler kommt als `Error`, eine Ausnahme mit Typ, Meldung und Stack: Sie
+/// kommt aus der reinen Rechnung, und der Aufrufer schreibt den Text ins Server-Log.
 let private loadRunningChain
     (source: RunningChainSource)
     (raw: YnabMonth)
@@ -148,6 +149,9 @@ let private loadRunningChain
             match! source.Port.LoadAnchor () with
             | Error cause -> return Error cause
             | Ok None -> return Ok None
+            // Bis einschließlich des Ankermonats rechnet BB nichts. Zeilen `laufend` aus einem früheren Nachziehen
+            // (etwa vor einem neueren Anker) bleiben stehen, sie tragen ihren Zeitpunkt; gelöscht wird nichts. Doppelt
+            // gesichert: auch `chainStepOf` liefert für diese Monate keinen Wert.
             | Ok (Some anchor) when anchor.Month >= raw.Month -> return Ok None
             | Ok (Some anchor) ->
                 let internalIds = raw.Categories |> List.filter (fun c -> c.Internal) |> List.map (fun c -> c.Id) |> Set.ofList
@@ -170,12 +174,12 @@ let private loadRunningChain
                         let chain = runningChain source.CurrentMonth raw.Month (balanceOfAnchor anchor totals) inputs
                         return Ok (Some (chain, bbMonths))
         with ex ->
-            return Error (ex.GetType().Name)
+            return Error (string ex)
     }
 
-/// Die Kette für die Seite nach bestem Bemühen: ohne Quelle `None`, ein Fehler steht im Server-Log und ergibt `None`
-/// (die Hinweise fehlen dann, die Seite bleibt).
-let private runningChainForPage (source: RunningChainSource option) (raw: YnabMonth) : Async<(RunningChain * Map<string, BbMonth>) option> =
+/// Die Kette nach bestem Bemühen, für das Lesen der Seite und das Nachziehen: ohne Quelle `None`, ein Fehler steht
+/// im Server-Log und ergibt `None` (die Hinweise und der laufende Vergleich fehlen dann, die Seite bleibt).
+let private runningChainBestEffort (source: RunningChainSource option) (raw: YnabMonth) : Async<(RunningChain * Map<string, BbMonth>) option> =
     async {
         match source with
         | None -> return None
@@ -201,13 +205,16 @@ let private saveRunningComparison
             | None -> ()
             | Some (chain, bbMonths) ->
                 match bbMonths |> Map.tryFind raw.Month with
+                // Kann nach heutiger Logik nicht eintreten: `runningChainMonths` enthält den gezeigten Monat, also
+                // lädt `loadRunningChain` BBs Eingaben dafür mit.
                 | None -> Budgeting.Persistence.logBestEffortFailure $"Laufender Vergleich {raw.Month}" "BBs Eingaben des Monats fehlen"
                 | Some bbMonth ->
                     match! source.Port.SaveComparisons raw.Month RunningComparisonKind (runningComparison chain bbMonth raw) now with
                     | Ok () -> ()
                     | Error cause -> Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" cause
         with ex ->
-            Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" (ex.GetType().Name)
+            // Typ, Meldung und Stack: die Ausnahme kommt meist aus der reinen Rechnung (`runningComparison`).
+            Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" (string ex)
     }
 
 /// Baut den Monat der Seite aus dem Stand (ADR 0101 Punkt 4): Soll aus `assignments`, Aktivität aus dem Kassenbuch,
@@ -281,7 +288,7 @@ let budgetMonthWithChain
             match! Budgeting.Persistence.loadTargetRulesWith connect monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
             | Ok targets ->
-                let! running = runningChainForPage chain snapshot.Raw
+                let! running = runningChainBestEffort chain snapshot.Raw
                 return!
                     pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) (foldForPage connect monthKey) targets (Option.map fst running)
         | Ok None ->
@@ -297,7 +304,7 @@ let budgetMonthWithChain
                 match! CommandHandlers.targetRulesBestEffort connect port now raw with
                 | Error message -> return Error (YnabError.LocalReadFailed message)
                 | Ok targets ->
-                    let! running = runningChainForPage chain raw
+                    let! running = runningChainBestEffort chain raw
                     return! pageMonthOf ledger connect raw copiedAt assignments targets (Option.map fst running)
     }
 
@@ -520,7 +527,7 @@ let syncMonthWithChain
         | Error e -> return Error e
         | Ok CommandHandlers.SnapshotFresh -> return Ok MonthUnchanged
         | Ok (CommandHandlers.MonthObserved (before, observed)) ->
-            let! running = runningChainForPage chain observed.Raw
+            let! running = runningChainBestEffort chain observed.Raw
             match chain with
             | Some source -> do! saveRunningComparison source running observed.Raw now
             | None -> ()

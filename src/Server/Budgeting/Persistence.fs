@@ -1964,13 +1964,22 @@ let internal queryLatestAnchorOfMonthOn (conn: SqliteConnection) (month: string)
         |> Result.map (anchorsOf >> List.tryLast >> Option.map snd)
 
 /// Der Anker, der gilt (ADR 0107 Punkt 4): der jüngste Anker des jüngsten Monats. `None` ohne Anker.
+/// Läuft bei jedem Lesen der Budget-Seite, darum nur der Stream des jüngsten Ankermonats: Die Stream-Id
+/// `budgeting:anchor:<YYYY-MM>` sortiert als Text wie der Monat, und `appendAnchorOn` legt jeden Anker in den Stream
+/// seines `Month`. Darin gilt die höchste `stream_version` (`queryLatestAnchorOfMonthOn`).
 let internal queryLatestAnchorOn (conn: SqliteConnection) : Result<BudgetAnchor option, string> =
-    loadBudgetEventsOn conn (OfTypes [ EventTypes.anchored ])
-    |> Result.map (fun events ->
-        anchorsOf events
-        |> List.sortBy (fun (e, anchor) -> anchor.Month, e.StreamVersion)
-        |> List.tryLast
-        |> Option.map snd)
+    let latestStream =
+        conn.QueryFirstOrDefault<string>(
+            """SELECT stream_id FROM events
+               WHERE context = @context AND event_type = @event_type
+               ORDER BY stream_id DESC
+               LIMIT 1""",
+            {| context = Context; event_type = EventTypes.anchored |}
+        )
+    if isNull latestStream then
+        Ok None
+    else
+        loadBudgetEventsOn conn (InStream latestStream) |> Result.map (anchorsOf >> List.tryLast >> Option.map snd)
 
 [<Literal>]
 let AnchorUnreadableText = "Anker aus YNAB nicht lesbar"
