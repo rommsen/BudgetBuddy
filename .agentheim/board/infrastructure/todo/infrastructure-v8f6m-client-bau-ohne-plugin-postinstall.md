@@ -1,7 +1,7 @@
 ---
 id: infrastructure-v8f6m
 title: "Deploy blockiert: Docker-Bau scheitert im postinstall von vite-plugin-fable 0.2.1 mit SDK 10.0.404. Umstieg auf vite-plugin-fable 0.6.1 mit Vite 8, Fable 5 und Feliz 3"
-status: backlog
+status: todo
 type: bug
 context: infrastructure
 created: 2026-12-05
