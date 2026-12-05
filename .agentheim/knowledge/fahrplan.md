@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 22:30, nach dem Bau von budgeting-q2h9k (laufender Vergleich); `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-05 spät, nach dem Bau von budgeting-q2h9k (laufender Vergleich) und dem Review-Lauf darüber; `todo/` ist leer.
 
 - **2026-12-05 spät (laufender Vergleich gebaut):** budgeting-q2h9k erledigt, Verifier PASS in Iteration 1, integriert in
   b5d715c1, Gate auf `main` danach `VERIFY: PASS` (dotnet 6275, node 462). **Nicht deployt, nicht gepusht.** BB rechnet
@@ -21,8 +21,15 @@ Zuletzt aktualisiert: 2026-12-05 22:30, nach dem Bau von budgeting-q2h9k (laufen
   Offen aus der Task [human-eye]: Am 1. Januar 2027 nach dem Monatswechsel Januar und Dezember öffnen, jede
   Abweichung braucht einen bekannten Grund (Zeilen `laufend` in der Datenbank), Ergebnis in die Notes der Task.
   Die offenen Punkte aus dem Eintrag darunter gelten weiter.
-  **Nächster Schritt:** `/review-agents` über b5d715c1 (review-backend, review-frontend, review-design, review-tests),
-  danach Deploy auf Romans Anweisung (Ziel 22.12.2026). Vorgeschlagen bleiben `/architecture-review budgeting`
+  Review-Lauf über b5d715c1 (aa7bb90c, 8e116bf1, 0adb93bd; 15 Funde behoben, 7 verworfen, 2 Rückfragen beantwortet):
+  „BB rechnet“ fehlt nach einem Zuweisen, Verschieben oder Targets anwenden bis zur frischen Antwort (vorher zeigte
+  es eine Abweichung aus dem alten Wert); der geltende Anker liest nur noch den Stream des jüngsten Ankermonats;
+  Ausnahmen der Kette stehen mit Meldung und Stack im Log; drei fehlende Tests ergänzt, die API-Adapter sind per
+  Verhalten belegt. Entschieden (Roman, 2026-12-05): Der Kopf wird mit dem Hinweis höher und die Liste springt beim
+  Blättern, das wird bis zur Umschaltung hingenommen; der Hinweis bleibt am Handy mit €. Gate auf `main` danach
+  `VERIFY: PASS` (dotnet 6283, node 462). Offen zum Beobachten nach dem Deploy: `getBudgetMonth` rechnet die Kette bei
+  jedem Lesen, auch für die Übersicht (Kann-Sammlung budgeting, Last nicht gemessen).
+  **Nächster Schritt:** Deploy auf Romans Anweisung (Ziel 22.12.2026). Vorgeschlagen bleiben `/architecture-review budgeting`
   (letzter Bestandsreview 07.11.) und `/architecture-review ledger` (letzter 19.11.).
 
 - **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert und reviewt, Gate auf
