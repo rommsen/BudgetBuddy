@@ -12,7 +12,7 @@
 // (Betrag, Summe), `DateTime` (Buchungsdatum) und Optionen (Memo leer und gefüllt).
 //
 // Die übrigen Typformen der Verträge in `src/Shared/Api.fs` (infrastructure-r3k7w: Liste und Tupel in der Anfrage,
-// zwei Argumente, Option ganz außen, Result mit Ok und Error, Unions, Map, int64) ruft der Test über den
+// gefüllte Liste als Feld eines Anfrage-Records (Kategoriefilter der Kassenbuch-Seite), zwei Argumente, Option ganz außen, Result mit Ok und Error, Unions, Map, int64) ruft der Test über den
 // Remoting-Proxy aus dem Bündel auf: `src/Client/RemotingProbe.fs` baut die F#-Werte im Kompilat und ruft die Proxys
 // aus `src/Client/Api.fs`, genau die, die die Seiten nutzen. Eingeschaltet wird der Zugang per `addInitScript`
 // (`window.__bbRemotingProbe = true`), er liegt dann unter `window.__bbRemoting`. Ein von Hand geschriebenes `fetch`
@@ -169,6 +169,8 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
     const visibleText = (text) => page.getByText(text, { exact: true }).filter({ visible: true });
     await visibleText("Bäckerei Probe").first().waitFor();
     await visibleText("Gehalt Probe").first().waitFor();
+    // Ohne Schalter `window.__bbRemotingProbe` entsteht kein Zugang (src/Client/RemotingProbe.fs).
+    assert.equal(await page.evaluate(() => typeof window.__bbRemoting), "undefined", "ohne Schalter kein window.__bbRemoting");
 
     // Zurück: decimal, DateTime und Option aus dem JSON des Servers, im Kompilat deutsch formatiert.
     const rowText = await visibleText("Bäckerei Probe").first().evaluate((el) => el.closest("tr")?.innerText ?? "");
@@ -284,6 +286,8 @@ const ruleOrder = () =>
 const ok = (value) => ({ case: "Ok", fields: [value] });
 
 test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel in Anfragen der Regel-API kommen beim echten Server richtig an", async () => {
+  // Jeder Fall prüft nur die Seitenfehler, die während seiner eigenen Aufrufe entstehen.
+  probeErrors.length = 0;
   const createdAtMs = Date.UTC(2026, 7, 1, 10, 20, 30);
   const base = {
     pattern: "Kiosk",
@@ -342,6 +346,8 @@ test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel
 });
 
 test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen beim echten Server richtig an, die Map der Gruppen kommt zurück", async () => {
+  // Jeder Fall prüft nur die Seitenfehler, die während seiner eigenen Aufrufe entstehen.
+  probeErrors.length = 0;
   // setEntryCategory: zwei Argumente (Guid, YnabCategoryId option), einmal Some, einmal None.
   const set = await call("setEntryCategory", CATEGORY_ENTRY_ID, CATEGORY_A);
   assert.equal(set.case, "Ok", JSON.stringify(set));
@@ -349,6 +355,12 @@ test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen 
   const categoryOf = () =>
     readDb((db) => db.prepare("SELECT category_id, category_name FROM ledger_entries WHERE id = ?").get(CATEGORY_ENTRY_ID));
   assert.deepEqual({ ...categoryOf() }, { category_id: CATEGORY_A, category_name: "Lebensmittel Probe" });
+  // getLedgerEntriesPage mit `CategoryIds = [CATEGORY_A]`: eine gefüllte Liste als Feld des Anfrage-Records. Nur die
+  // eben kategorisierte Buchung trägt die Kategorie; käme die Liste leer an, enthielte die Seite alle Buchungen.
+  const filtered = await call("getLedgerEntriesPageByCategory", CATEGORY_A);
+  assert.deepEqual(filtered.Entries.map((e) => e.Id), [CATEGORY_ENTRY_ID], "genau die Buchung der Kategorie");
+  const other = await call("getLedgerEntriesPageByCategory", CATEGORY_B);
+  assert.deepEqual(other.Entries.map((e) => e.Id), [], "keine Buchung trägt die andere Kategorie");
   const cleared = await call("setEntryCategory", CATEGORY_ENTRY_ID, null);
   assert.equal(cleared.case, "Ok", JSON.stringify(cleared));
   assert.deepEqual({ ...categoryOf() }, { category_id: null, category_name: null });
@@ -401,6 +413,8 @@ test("[fable] Record-Liste mit Beträgen und Aufrufe mit zwei Argumenten kommen 
 });
 
 test("[fable] Result mit Error, Option ganz außen in der Anfrage und int64 kommen zwischen echtem Server und Client richtig an", async () => {
+  // Jeder Fall prüft nur die Seitenfehler, die während seiner eigenen Aufrufe entstehen.
+  probeErrors.length = 0;
   // Result<_, string> mit Error: der Text des Servers kommt im Client an.
   assert.deepEqual(await call("setEntryCategory", UNKNOWN_ID, CATEGORY_A), { case: "Error", fields: ["Buchung nicht gefunden"] });
   // Result<bool, RulesError> mit Error, Union-Fall mit zwei Feldern.
