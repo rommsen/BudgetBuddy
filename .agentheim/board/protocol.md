@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 11:46 -- Review-Lauf: e9564c03..b1176ea8
+
+**Type:** Review / Review-Lauf
+**Bereich:** e9564c03..b1176ea8 (budgeting-baw01, ledger-k7e3s, infrastructure-r3k7w)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 11, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** 1ed86fd0, 05148ba2, 04dca7b0
+**Verworfen:** Alarmfeld als Inline-Record in MonthStart.fs (Geschmack, im Docstring begründet); synchroner Fehler statt abgelehnter Promise in RemotingProbe.fs (Testhilfe, der Wächter sieht den Fehler)
+**Verifikation:** VERIFY: PASS (dotnet 6145, node 454) auf main
+
+---
+
 ## 2026-12-05 11:23 -- Task verified and completed: infrastructure-r3k7w - "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat"
 
 **Type:** Work / Task completion
