@@ -200,6 +200,7 @@
     <Compile Include="MoveMoneyClientTests.fs" />
     <Compile Include="BalanceClientTests.fs" />
     <Compile Include="BudgetMonthSyncClientTests.fs" />
+    <Compile Include="BudgetPageEntryClientTests.fs" />
     <Compile Include="TargetPauseClientTests.fs" />
     <Compile Include="TargetsPreviewPauseClientTests.fs" />
     <Compile Include="TargetChangeClientTests.fs" />

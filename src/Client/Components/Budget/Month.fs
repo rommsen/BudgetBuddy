@@ -242,20 +242,38 @@ let beginLoad (model: Model) : Model =
                 | Success _ -> model.Frame
                 | _ -> Loading }
 
-/// Antwort auf den Rahmen. Der Monat folgt (`true`), außer der erste Rahmen scheiterte: dann gibt
-/// es keinen Monat zu zeigen, die Seite zeigt den Fehler mit Wiederholen. Gibt es schon einen
-/// Rahmen, bleibt er stehen und der Hinweis „Monate nicht neu gelesen“ nennt den Grund (`StaleMonths`).
-let applyFrameLoaded (result: Result<BudgetFrame, string>) (model: Model) : Model * bool =
-    match result, model.Frame with
-    | Ok frame, _ -> requestMonth { model with Frame = Success frame; Month = Loading; StaleMonths = None }, true
-    | Error message, Success _ -> requestMonth { model with Month = Loading; StaleMonths = Some (ReadFailed message) }, true
-    | Error message, _ -> { model with Frame = Failure message; Month = Failure message }, false
+/// Die Seite wird von vorn betreten (`FreshEntry`, budgeting-vksa6). Liegt der zu zeigende Monat (der laufende) schon
+/// geladen vor, bleibt er stehen und wird still neu gelesen (`Some QuietReread`, Antwort über `Reloaded`): keine
+/// Ladeanzeige beim Seitenwechsel. Sonst beginnt das Laden mit `Loading` wie bisher (`None`, `beginLoad`). Den Rahmen
+/// liest der Aufrufer in beiden Fällen.
+let enterMonth (model: Model) : Model * MonthReread option =
+    match model.Month with
+    | Success month when shownMonth model = Some month.Month ->
+        let rereading, how = rereadMonth model
+        rereading, Some how
+    | _ -> beginLoad model, None
 
 /// Rückt dieser Rahmen den gezeigten Monat weiter?
 let frameMovesMonth (result: Result<BudgetFrame, string>) (model: Model) : bool =
     match result with
     | Ok frame -> shownMonth { model with Frame = Success frame } <> shownMonth model
     | Error _ -> false
+
+/// Antwort auf den Rahmen. Der Monat folgt (`true`), außer der erste Rahmen scheiterte: dann gibt
+/// es keinen Monat zu zeigen, die Seite zeigt den Fehler mit Wiederholen. Gibt es schon einen
+/// Rahmen, bleibt er stehen und der Hinweis „Monate nicht neu gelesen“ nennt den Grund (`StaleMonths`).
+/// Steht ein geladener Monat und rückt der Rahmen den gezeigten Monat nicht weiter, bleibt der Monat stehen und es
+/// folgt kein Lesen (`false`): das Lesen läuft schon (das stille Nachlesen beim Betreten, `enterMonth`, oder ein
+/// Monatswechsel), ein zweites hieße `Loading` (budgeting-vksa6).
+let applyFrameLoaded (result: Result<BudgetFrame, string>) (model: Model) : Model * bool =
+    match result, model.Frame, model.Month with
+    | Ok frame, Success _, Success month when not (frameMovesMonth result model) ->
+        let framed = { model with Frame = Success frame; StaleMonths = None }
+        { framed with Month = Success (ordered framed month) }, false
+    | Error message, Success _, Success _ -> { model with StaleMonths = Some (ReadFailed message) }, false
+    | Ok frame, _, _ -> requestMonth { model with Frame = Success frame; Month = Loading; StaleMonths = None }, true
+    | Error message, Success _, _ -> requestMonth { model with Month = Loading; StaleMonths = Some (ReadFailed message) }, true
+    | Error message, _, _ -> { model with Frame = Failure message; Month = Failure message }, false
 
 /// Das stille Nachlesen. Scheitert es, bleibt das alte Fenster ohne Meldung, der nächste
 /// Seitenaufruf heilt es; nur wenn „Neu laden“ am Hinweis „Monate nicht neu gelesen“ es startete, steht dort der neue

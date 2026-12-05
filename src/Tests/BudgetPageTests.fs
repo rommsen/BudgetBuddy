@@ -878,8 +878,11 @@ let private returnTests =
             let failed, _, _ = Components.Budget.State.update (Loaded (model.MonthGeneration, Error "weg")) model
             Expect.equal failed.Month (Failure "weg") "Fehlerkarte mit Wiederholen"
         }
+        // Geladen ist der gewählte September, nicht der laufende Oktober: der laufende Monat kommt mit `Loading`
+        // (budgeting-vksa6; einen geladenen laufenden Monat liest das Betreten still neu, BudgetPageEntryClientTests).
         test "Ein neuer Seitenaufruf beginnt beim laufenden Monat ohne Auswahl im Tab Geld" {
-            let elsewhere = { onEntriesLoaded with ChosenMonth = Some "2026-09-01" }
+            let elsewhere =
+                { onEntriesLoaded with ChosenMonth = Some "2026-09-01"; Month = Success { detailMonth with Month = "2026-09-01" } }
             let model, _, _ = Components.Budget.State.update PageEntered elsewhere
             Expect.isNone model.ChosenMonth "laufender Monat"
             Expect.isNone model.Selected "keine Auswahl"
