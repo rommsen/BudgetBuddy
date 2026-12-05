@@ -707,6 +707,25 @@ let ledgerDuplicateTests =
             Expect.equal hit (Some transfer.EntryId) "der Übertrag ist der Treffer"
         }
 
+        test "ein Übertrag zwei Tage später ist kein Treffer" {
+            let transfer =
+                { candidate (day.AddDays 2.0) -4.20m (Some "Transfer : Tagesgeld") None [] with
+                    TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+            Expect.equal (judge [ transfer ] |> fun (status, hit) -> verdictOf status, hit) ("kein", None) "zwei Tage später"
+        }
+
+        test "ein Übertrag mit anderem Betrag ist kein Treffer" {
+            let transfer =
+                { candidate day -4.21m (Some "Transfer : Tagesgeld") None [] with
+                    TransferEntryId = Some (Ledger.Events.newEntryId ()) }
+            Expect.equal (judge [ transfer ] |> fun (status, hit) -> verdictOf status, hit) ("kein", None) "anderer Betrag"
+        }
+
+        test "ein Ref im Memo für eine andere Reference ist kein sicheres Duplikat" {
+            let otherRef = candidate (day.AddDays 9.0) -1m None (Some "Brötchen, Ref: REF-KASSENBUCH-2") []
+            Expect.equal (judge [ otherRef ] |> fun (status, hit) -> verdictOf status, hit) ("kein", None) "fremde Reference"
+        }
+
         test "die Reference geht der import_id vor und die import_id dem unscharfen Treffer" {
             let fuzzy = candidate day -4.20m (Some "Bäckerei Beispiel") None []
             let byImportId = candidate (day.AddDays 9.0) -1m None None [ generateImportId bankTx.Id ]

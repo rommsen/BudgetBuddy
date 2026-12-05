@@ -44,7 +44,7 @@ let private isolatedLedgerDb () =
 [<CLIMutable>]
 type private ComparisonRow = {
     session_id: string
-    bank: string
+    target: string
     import_id: string
     ynab_verdict: string
     ledger_verdict: string
@@ -56,7 +56,7 @@ type private ComparisonRow = {
 
 let private comparison (importId: string) : Persistence.DuplicateComparisons.DuplicateComparison =
     { SessionId = Some "sitzung-erfunden"
-      Bank = "Comdirect"
+      Target = "Comdirect"
       ImportId = importId
       YnabVerdict = "unsicheres Duplikat"
       LedgerVerdict = "kein Duplikat"
@@ -100,26 +100,33 @@ let candidateTests =
                 "nur die wartende und die nicht verknüpfte"
             Expect.isTrue (candidates |> List.forall (fun c -> not c.LinkedToYnab)) "beide nicht mit YNAB verknüpft"
 
-        testCase "eine mit YNAB verknüpfte Buchung zählt mit, mit Übertrag, Memo und allen import_id-Verknüpfungen" <| fun () ->
+        testCase "eine mit YNAB verknüpfte Buchung genau am ersten Tag des Fensters zählt mit, mit Übertrag, Gegenbuchung, Memo und allen import_id-Verknüpfungen" <| fun () ->
             let anchor, _ = isolatedLedgerDb ()
             use _anchor = anchor
             let account = newLedgerAccountId ()
             let entryId = newEntryId ()
+            let counterpart = newEntryId ()
             let transferAccount = YnabAccountId (Guid.NewGuid())
             appendOn anchor entryId YnabMirror (
                 EntryObservedInYnab
-                    { AccountId = account; YnabTransactionId = $"ynab-{Guid.NewGuid():N}"; ImportId = Some "BB:ERFUNDEN:r1"
+                    { AccountId = account; YnabTransactionId = $"ynab-{Guid.NewGuid():N}"; ImportId = Some "BB:ERFUNDEN"
                       Date = DateTime(2026, 12, 1); Amount = eur -25.5m; Payee = Some "Transfer : Tagesgeld"
                       Memo = Some "Umbuchung, Ref: ERFUNDEN"; Category = None; Splits = []; Cleared = Uncleared
                       TransferAccountId = Some transferAccount; TransferYnabTransactionId = None; Approved = true
                       FlagColor = None; FlagName = None })
+            // Die Ersatz-import_id kommt als zweite Verknüpfung dazu, die Gegenbuchung über den Spiegel.
+            appendOn anchor entryId UserInBb (
+                EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-alt-erfunden"; NewImportId = "BB:ERFUNDEN:r1" })
+            appendOn anchor entryId YnabMirror (
+                EntryTransferCounterpartObservedInYnab
+                    { CounterpartEntryId = counterpart; CounterpartYnabTransactionId = "ynab-gegen-erfunden" })
 
             match Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1)) with
             | [ c ] ->
                 Expect.equal
-                    (c.EntryId, c.Date.Date, c.Amount, c.Payee, c.Memo, c.ImportIds, c.TransferAccountId, c.LinkedToYnab)
+                    (c.EntryId, c.Date.Date, c.Amount, c.Payee, c.Memo, List.sort c.ImportIds, c.TransferAccountId, c.TransferEntryId, c.LinkedToYnab)
                     (entryId, DateTime(2026, 12, 1), eur -25.5m, Some "Transfer : Tagesgeld", Some "Umbuchung, Ref: ERFUNDEN",
-                     [ "BB:ERFUNDEN:r1" ], Some transferAccount, true)
+                     [ "BB:ERFUNDEN"; "BB:ERFUNDEN:r1" ], Some transferAccount, Some counterpart, true)
                     "der Stand der Buchung"
             | other -> failtestf "eine Buchung erwartet, waren %A" other
     ]
@@ -135,7 +142,7 @@ let comparisonTableTests =
             match rowsOf conn "BB:WIEDERHOLT" with
             | [ row ] ->
                 Expect.equal
-                    (row.session_id, row.bank, row.ynab_verdict, row.ledger_verdict, row.ynab_transaction_id, row.entry_id, row.``class``)
+                    (row.session_id, row.target, row.ynab_verdict, row.ledger_verdict, row.ynab_transaction_id, row.entry_id, row.``class``)
                     ("sitzung-erfunden", "Comdirect", "unsicheres Duplikat", "kein Duplikat", "ynab-erfunden", null, "Spiegel zurück")
                     "die Zeile steht unverändert"
             | other -> failtestf "eine Zeile erwartet, waren %A" other

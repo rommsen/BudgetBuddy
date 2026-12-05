@@ -1319,7 +1319,7 @@ let duplicateShadowIngTests =
                 match List.ofSeq probe.ShadowRows with
                 | [ row ] ->
                     Expect.equal
-                        (row.Bank, row.ImportId, row.YnabVerdict, row.LedgerVerdict, row.YnabTransactionId, row.Class)
+                        (row.Target, row.ImportId, row.YnabVerdict, row.LedgerVerdict, row.YnabTransactionId, row.Class)
                         (name, (keysOf iban [ u ]).Head, "unsicheres Duplikat", "kein Duplikat", Some "ynab-nur-in-ynab", "Spiegel zurück")
                         "eine Zeile"
                 | other -> failtestf "eine Zeile erwartet, waren %A" other
