@@ -552,7 +552,11 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         // prüfen stimmt die Zahl so bei der Rückkehr.
         let checking, checkCmd = rereadMonthStartCheck model
         match enterPage checking with
-        | model', FreshEntry -> beginLoad model', Cmd.batch [ frameCmd (); checkCmd ], NoOp
+        | model', FreshEntry ->
+            // Ein geladener laufender Monat bleibt stehen und wird still neu gelesen (budgeting-vksa6), sonst `Loading`.
+            match enterMonth model' with
+            | entered, Some reread -> entered, Cmd.batch [ rereadCmd reread entered; frameCmd (); checkCmd ], NoOp
+            | entered, None -> entered, Cmd.batch [ frameCmd (); checkCmd ], NoOp
         | model', KeptPage ->
             let rereading, reread = rereadMonth model'
             let withRequest, tabDataCmd = withTabData rereading
@@ -560,8 +564,12 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | Load -> beginLoad model, frameCmd (), NoOp
     | FrameLoaded result ->
         let model', loadMonth = applyFrameLoaded result model
-        // Ohne Rahmen kommt kein Monat: der Eintrag aus „Zu tun“ verfällt, statt nach „Wiederholen“ aufzuspringen.
-        let settled = if loadMonth then model' else { model' with EntryAction = None }
+        // Ohne Rahmen kommt kein Monat: der Eintrag aus „Zu tun“ verfällt, statt nach „Wiederholen“ aufzuspringen. Bleibt
+        // ein geladener Monat stehen, läuft sein Lesen schon (budgeting-vksa6), der Eintrag wartet auf dessen Antwort.
+        let settled =
+            match model'.Month with
+            | Failure _ -> { model' with EntryAction = None }
+            | _ -> model'
         settled, (if loadMonth then loadCmd settled else Cmd.none), NoOp
     | FrameRefreshed result ->
         // Der Monat rückt weiter: Die Eingabe gilt dem alten und wird wie beim Verlassen gesichert.

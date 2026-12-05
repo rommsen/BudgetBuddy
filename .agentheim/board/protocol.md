@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 19:48 -- Task verified and completed: budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
+
+**Type:** Work / Task completion
+**Task:** budgeting-vksa6 - "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach"
+**Summary:** Budget-Seite hält den geladenen laufenden Monat beim Betreten, liest still nach und zieht danach mit YNAB nach
+**Duration:** 36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 5
+**Tests added:** 9
+**ADRs written:** none
+
+---
+
 ## 2026-12-05 19:14 -- Batch started: [ledger-zqst5, ledger-fp4wn, budgeting-vksa6]
 
 **Type:** Work / Batch start
