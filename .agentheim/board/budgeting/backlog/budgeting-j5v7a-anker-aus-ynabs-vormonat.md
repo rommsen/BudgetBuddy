@@ -6,11 +6,11 @@ type: feature
 context: budgeting
 created: 2026-12-04
 completed:
-depends_on: [ledger-w3n8d, budgeting-r6c4t, budgeting-t6w3b]
+depends_on: [ledger-w3n8d, budgeting-r6c4t, budgeting-t6w3b, budgeting-f9m2x]
 blocks: [budgeting-q2h9k]
 tags: [etappe-4, ohne-ynab, vortrag, zu-verteilen, anker, ereignis]
 related_adrs: [0083, 0084, 0106, 0107]
-related_research: []
+related_research: [ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05]
 prior_art: [budgeting-dgrp7, budgeting-dkjc5]
 ---
 
@@ -24,20 +24,53 @@ Roman kategorisiert manche Buchung erst im Folgemonat, und die Monatsüberträge
 spätere Änderung an Buchungen und Zuweisungen bis zum Ankermonat nach. Solange YNAB läuft, lässt sich genau das am
 Monatswechsel gegen YNAB prüfen.
 
+YNABs gemeldetes Zu verteilen eines abgeschlossenen Monats ist gedeckelt und taugt nicht als Startwert (Probe
+budgeting-t6w3b). Der Anker trägt deshalb den Stand am Monatsende C(A), zurückgerechnet aus YNABs letztem Monat L.
+
 ## What
 - Ereignis `BudgetAnchoredFromYnab` im Stream `budgeting:anchor:<YYYY-MM>` (neuer Fall in `BudgetStream`, Codec in
   `Events.fs`). Inhalt:
-  - Monat, Zeitpunkt des Lesens, YNABs Zu verteilen, die Id der Inflow-Kategorie,
+  - Monat A, Zeitpunkt des Lesens, die Id der Inflow-Kategorie,
+  - `EndOfMonthToBeBudgeted`: C(A), der Stand am Monatsende (Milliunits),
+  - die Rückrechnung als fünf Werte, aus denen C(A) allein nachprüfbar ist: der letzte YNAB-Monat L, YNABs
+    `to_be_budgeted` von L, die Summe der Zuflüsse von A+1 bis L, die Summe Zugewiesen von A+1 bis L und die Summe der
+    Überziehungen von A bis L−1. Es gilt C(A) = gemeldet(L) − Zuflüsse + Zugewiesen − Überziehungen,
   - je Kategorie außer `internal` (auch ausgeblendete und gelöschte): Id, Name, YNABs Verfügbar mit Vorzeichen,
   - YNABs Wert für Unkategorisiertes im Ankermonat (die interne Kategorie, mit Vorzeichen),
   - Bezugssummen zum Lesezeitpunkt aus BBs Daten: je Kategorie die Summe der Kassenbuch-Aktivität und die Summe des
     Solls aller Monate bis einschließlich des Ankermonats, dazu die Summe der Zuflüsse und die Summe des
     Unkategorisierten bis dahin.
-- Der Dienst aus budgeting-r6c4t liest einmal täglich den Vormonat (ein `FetchMonth`, reines Lesen ohne Echo und ohne
-  Übernahme) und hängt einen Anker an, wenn für den Monat noch keiner da ist oder YNABs Werte vom jüngsten Anker des
-  Monats abweichen. Es gilt der jüngste Anker des jüngsten Monats.
-- Reine Funktion `balanceOfAnchor` in `Domain.fs`: der Startwert der Kette aus dem Anker und den heutigen Summen bis
-  zum Ankermonat. Die Differenz zwischen heutiger Summe und Bezugssumme wird nachgeführt:
+  YNABs gemeldeter Wert von A gehört nicht hinein: Niemand liest ihn, der laufende Vergleich (budgeting-q2h9k) misst
+  gegen den frischen YNAB-Stand des gezeigten Monats.
+- Ein Anker-Lauf im Dienst aus budgeting-r6c4t (`ReferenceWorker`, eigene Funktion neben `referenceStep`), höchstens
+  einmal je Kalendertag Europe/Berlin, reines Lesen ohne Echo und ohne Übernahme. A ist der Vormonat des laufenden
+  Monats. Ablauf:
+  1. `FetchMonths` (Port aus budgeting-f9m2x), L ist der späteste Monat. Liegt L mehr als zwölf Monate hinter dem
+     laufenden, kein Anker, Log-Zeile mit Grund und dem Satz, dass kein Anker entstand.
+  2. `FetchMonth` für L, dann für jeden Monat von A bis L−1, am Ende für L erneut, je mit dem Abstand
+     `fetchSpacing`. Weicht die zweite Lesung von L von der ersten ab (`sameYnabMonth`), hat sich YNAB während des
+     Laufs geändert: kein Anker, Log-Zeile, nächster Versuch bei der nächsten Prüfung. Jede Zuweisung und jede
+     Änderung einer Überziehung zwischen A und L ändert C(L) und damit YNABs Wert für L.
+  3. C(A) mit `endOfMonthToBeBudgeted` (budgeting-f9m2x) über die Monate A bis L. Ist C(A) nicht gerechnet (etwa
+     keine eindeutige Inflow-Kategorie in einem Monat zwischen A+1 und L), kein Anker, Log-Zeile mit Grund.
+  4. Anhängen, wenn für A noch kein Anker da ist oder C(A), ein Verfügbar je Kategorie oder der Wert für
+     Unkategorisiertes vom jüngsten Anker des Monats abweicht. Ändern sich nur L, gemeldet(L) oder die Summen der
+     Rückrechnung bei gleichem C(A), entsteht kein Anker; die fünf Werte im jüngsten Anker beschreiben dann den
+     Lesezeitpunkt dieses Ankers, nicht den letzten Lauf. Es gilt der jüngste Anker des jüngsten Monats.
+  5. Trägt L Zugewiesen, Aktivität oder ein negatives Verfügbar, eine Log-Zeile ohne Betrag, die den Fall nennt
+     („letzter YNAB-Monat trägt Zugewiesen, Lesart ungeprüft“); der Anker wird trotzdem geschrieben.
+  Aufrufe je Lauf: `GET /months`, L zweimal und die Monate A bis L−1, im Normalfall (L = laufender + 1) fünf,
+  höchstens 16. Der Dienst merkt sich den Berliner Tag des letzten vollständigen Anker-Laufs im Speicher der Schleife;
+  nach einem Neustart läuft er am selben Tag höchstens einmal mehr. Ein Lauf mit YNAB-Fehler oder geänderter zweiter
+  Lesung zählt nicht als vollständig und wird bei der nächsten Prüfung (`checkInterval`) wiederholt, nach 429 und 401
+  mit der Wartezeit aus `nextDelay`.
+- Die Kontrollsumme hängt nicht am Anker. Sie ist aus dem Kassenbuch abgeleitet und damit Zustand; für Monat A zeigt
+  sie die Zeile `control-sum` des Ketten-Rücktests (budgeting-f9m2x), im laufenden Betrieb die Kette ab dem Anker
+  (budgeting-q2h9k). So bleibt der Anker-Lauf ein reiner YNAB-Leser, und ein Fehler im Kassenbuch verzögert keinen
+  Anker.
+- Reine Funktion `balanceOfAnchor` in `Domain.fs`: der Startwert der Kette (`MonthBalance` des Monats A) aus dem Anker
+  und den heutigen Summen bis zum Ankermonat. `EndOfMonthToBeBudgeted` ist C(A) aus dem Anker. Die Differenz zwischen heutiger
+  Summe und Bezugssumme wird nachgeführt:
   - Verfügbar je Kategorie um die Differenz bei Aktivität und Soll,
   - Unkategorisiertes um seine Differenz,
   - Zu verteilen um die Differenz bei den Zuflüssen, abzüglich der Differenz beim Soll über alle Kategorien.
@@ -47,16 +80,32 @@ Monatswechsel gegen YNAB prüfen.
 
 ## Acceptance criteria
 - [ ] GIVEN kein Anker für den November, WHEN der Lauf den November liest, THEN entsteht genau ein
-      `BudgetAnchoredFromYnab` mit allen nicht-internen Kategorien (auch ausgeblendete und gelöschte), Zu verteilen,
-      Inflow-Id, dem Wert für Unkategorisiertes und den Bezugssummen (Handler-Test, In-Memory-SQLite, Port statt
-      YNAB).
+      `BudgetAnchoredFromYnab` mit allen nicht-internen Kategorien (auch ausgeblendete und gelöschte), C(A), den fünf
+      Werten der Rückrechnung, Inflow-Id, dem Wert für Unkategorisiertes und den Bezugssummen (Handler-Test,
+      In-Memory-SQLite, Ports statt YNAB).
+- [ ] Startwert aus der Rückrechnung (Fall aus der Probe, erfundene Zahlen): GIVEN YNAB meldet für A 0, im laufenden Monat B
+      wurden 200 zugewiesen, in B+1 140, und L = B+2 meldet −40, THEN trägt der Anker C(A) = 300. Mit einer Überziehung von −50
+      im laufenden Monat und L = laufender + 1 trägt er ebenfalls das C(A) der Kette (Handler-Test).
+- [ ] Lesart von L: Mit einer Überziehung im laufenden Monat trägt der Anker mit L = laufender + 1 und mit
+      L = laufender + 2 (leerer Zwischenmonat, gleiche übrige Monate) dasselbe C(A) (Handler-Test).
+- [ ] Die fünf Werte der Rückrechnung ergeben C(A): gemeldet(L) − Zuflüsse + Zugewiesen − Überziehungen = C(A)
+      (Domain-Test an der Funktion, die das Ereignis baut).
+- [ ] Gemischter Stand: GIVEN die zweite Lesung von L weicht von der ersten ab (Port liefert beim zweiten Aufruf ein
+      anderes `to_be_budgeted`), THEN entsteht kein Ereignis, das Log nennt den Grund, und die nächste Prüfung am
+      selben Tag läuft erneut (Handler-Test).
 - [ ] GIVEN ein Anker für den November, WHEN derselbe Stand erneut gelesen wird, THEN entsteht kein zweites Ereignis.
-      WHEN sich ein Verfügbar geändert hat, THEN entsteht ein neues Ereignis, und das Lesen des jüngsten Ankers
-      liefert dieses.
+      WHEN sich ein Verfügbar oder C(A) geändert hat, THEN entsteht ein neues Ereignis, und das Lesen des jüngsten
+      Ankers liefert dieses. WHEN sich nur YNABs Wert für L durch eine Zuweisung in L geändert hat und C(A) gleich
+      bleibt, THEN entsteht kein neues Ereignis.
+- [ ] L mit Eingaben: GIVEN L trägt ein Zugewiesen, THEN nennt eine Log-Zeile ohne Betrag den Fall, und der Anker ist
+      geschrieben.
+- [ ] L mehr als zwölf Monate hinter dem laufenden: kein Ereignis, kein `FetchMonth`, Log-Zeile mit Grund. Fehlt die
+      Inflow-Kategorie in einem Monat zwischen A+1 und L: kein Ereignis, Log-Zeile mit Grund.
 - [ ] Die Bezugssummen stimmen mit dem Kassenbuch und dem Soll zum Lesezeitpunkt überein: GIVEN Buchungen und
       Zuweisungen in zwei Monaten bis zum Ankermonat und eine Buchung danach, THEN zählen nur die bis zum Monatsende
       des Ankermonats.
-- [ ] Ohne Änderung seit dem Lesen liefert `balanceOfAnchor` genau YNABs Werte aus dem Anker (Domain-Test).
+- [ ] Ohne Änderung seit dem Lesen liefert `balanceOfAnchor` genau die Werte aus dem Anker: Verfügbar je Kategorie,
+      Unkategorisiertes und C(A) als Zu verteilen (Domain-Test).
 - [ ] Nachträgliches Kategorisieren: GIVEN ein Anker für den Oktober mit Verfügbar(K) = 50 und Unkategorisiertem −10,
       WHEN die Buchung danach die Kategorie K bekommt, THEN liefert `balanceOfAnchor` Verfügbar(K) = 40 und
       Unkategorisiertes 0, und die Kette ergibt für den November Vortrag(K) = 40 und ein um 10 höheres Zu verteilen
@@ -69,34 +118,57 @@ Monatswechsel gegen YNAB prüfen.
 - [ ] Ein Anker ändert weder das Soll noch offene Rückschreibungen noch die Allgemeine Historie (Handler-Test über
       Faltung und `getBudgetHistory`).
 - [ ] Der Lauf nimmt keine Monatssperre und ruft nie `observeMonth` auf.
-- [ ] Höchstens ein `FetchMonth` je Tag für den Anker (Uhr als Parameter).
+- [ ] Aufrufe (Uhr als Parameter): Ein vollständiger Lauf ruft `FetchMonths` einmal, `FetchMonth` für L zweimal und
+      je einmal für A bis L−1, im Normalfall fünf Aufrufe. Eine zweite Prüfung am selben Berliner Tag ruft YNAB nicht.
+      Am nächsten Tag läuft er wieder. Nach einem Lauf mit 429 läuft er am selben Tag erneut, frühestens nach
+      `nextDelay`.
 - [ ] Der Live-Anschluss jedes Ports ist benannt und per Verhalten belegt (Test-Doktrin Punkt 3).
 - [ ] Alle Zahlen und Namen in Tests sind erfunden.
 - [ ] `./verify.sh` zeigt `VERIFY: PASS`.
+- [ ] Nach dem Deploy: Der Conductor prüft am Log, dass der Anker für den November steht, und vergleicht C(A) mit der
+      Zeile `control-sum` des Novembers aus dem Ketten-Rücktest (budgeting-f9m2x). Eine Abweichung nennt er Roman mit
+      Grund. Das Ergebnis steht in den Notes. [human-eye]
 
 ## Notes
 - Deploy-Ziel 22.12.2026. Der Anker für den November muss vor dem 1. Januar liegen, der für den Dezember entsteht am
   1. Januar, der für den Januar am 1. Februar, dem letzten Tag mit YNAB.
+- **Stand nach der Probe budgeting-t6w3b** (Bericht `research/ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05.md`,
+  Abschnitt „Der Stand am Monatsende C(A) für den Anker“, ADR 0107 Nachtrag 2026-12-05 zur Probe; Roman hat der
+  Empfehlung zugestimmt): Der Anker trägt C(A), zurückgerechnet ab YNABs letztem Monat L. Das Zurückrechnen aus dem
+  laufenden Monat fällt weg (traf in vier von zehn Ständen nicht). Die Kontrollsumme bleibt Selbstprüfung, weil sie an
+  den Salden aus dem Kassenbuch seit Beginn hängt und jede alte Lücke erbt.
+- Abweichung vom Bericht: Der Bericht rechnet mit drei Aufrufen je Tag (L aus den Zahlen von `GET /months`). Diese
+  Task liest L per `GET /months/{L}`, weil `YnabClient.getMonths` nur die Monatsschlüssel dekodiert und die Zuflüsse
+  aus der Inflow-Kategorie kommen, und liest L am Ende erneut, damit kein gemischter Stand zum Startwert wird; daher
+  fünf im Normalfall. Das Kriterium „höchstens ein `FetchMonth` je Tag“ ist ersetzt. Die Grenze für L liegt bei
+  laufender + 12, weil der Anker für den Januar am 1. Februar, dem letzten Tag mit YNAB, nicht ausfallen darf.
+- Abweichung von der Anregung des Conductors: Die Kontrollsumme vergleicht nicht der Anker-Lauf, sondern wie bisher
+  der Ketten-Rücktest und der laufende Vergleich (siehe What).
+- Warum die fünf Werte der Rückrechnung im Ereignis stehen: Nach dem 1. Februar gibt es YNABs Monate nicht mehr. Mit
+  den fünf Werten ist der Startwert des Geldes aus dem Ereignis allein nachvollziehbar (ADR 0083: das Ereignis trägt,
+  was seine Folgen brauchen). Die Werte je Monat bleiben im Log und in der Referenz.
+- Welcher Monat L ist und ob eine Überziehung in L in C(L) zählt: siehe Begriffe und Notes in budgeting-f9m2x. Kurz: Ist P der
+  letzte Monat mit Eingaben, ist C ab P+1 gleich, und YNABs Fenster reicht immer bis mindestens P+1; beide Lesarten von
+  L ergeben dasselbe C(A). Im Normalfall hat L keine Eingaben. Die Kriterien zu L decken beides ab.
+- Die Funktion `endOfMonthToBeBudgeted`, das Feld `MonthBalance.EndOfMonthToBeBudgeted` und der Port `FetchMonths`
+  kommen aus budgeting-f9m2x.
+  Deshalb hängt diese Task seit dem 2026-12-05 an budgeting-f9m2x.
 - Geschrieben wird der Anker ab dieser Task. `balanceOfAnchor` hat in dieser Task nur Tests als Aufrufer, gelesen
   wird der Anker in der Produktion erst vom laufenden Vergleich (budgeting-q2h9k) und später von der Umschaltung. Das
-  README-Delta sagt das ausdrücklich.
+  README-Delta sagt das ausdrücklich (CLAUDE.md, Abschnitt README-Deltas: jeder Satz beschreibt, was der Code nach
+  dieser Task in der Produktion tut).
 - Annahme beim Nachführen: Die Differenz wird im Ankermonat angesetzt. Betrifft eine späte Änderung einen früheren
   Monat und lag die Kategorie dazwischen im Minus, weicht das von YNABs Neurechnung ab. Solange YNAB läuft, ersetzt
   der tägliche Lauf den Anker ohnehin.
-- Wie YNAB Unkategorisiertes am Monatsende führt, klärt die Probe budgeting-n4k8s im Test-Budget. Ändert sie die
-  Regel, wird diese Task nachgezogen.
+- Unkategorisiertes am Monatsende: geklärt durch die Probe budgeting-n4k8s (ADR 0107, Nachtrag 2026-12-04).
 - Eigener Stream statt Monats-Stream: Der Anker soll weder an der Sperre je Monat noch an der Faltung des Solls
   hängen (ADR 0107, Alternatives).
 - Roman hat den Schnitt am 2026-12-04 bestätigt.
 - **Befund aus dem ersten Lauf des Ein-Schritt-Rücktests in der Produktion (2026-12-05, budgeting-r6c4t):** YNAB meldet
   `to_be_budgeted` für jeden abgeschlossenen Monat als 0, nur der laufende Monat trägt einen Wert (Einzelheiten in
-  budgeting-f9m2x und budgeting-t6w3b). Der Anker liest den Vormonat, also einen abgeschlossenen Monat. „YNABs Zu
-  verteilen“ im Ereignis wäre damit 0, obwohl am Monatsende Geld bereitlag, und die Kette danach begänne falsch.
-- **Folge für diese Task, nach der Probe budgeting-t6w3b nachzuziehen:** Der Anker trägt als Startwert den Stand am
-  Monatsende. Zwei Wege stehen zur Wahl, die Probe empfiehlt einen: (a) aus YNABs laufendem Monat zurückgerechnet
-  (dessen Wert, minus die Zuflüsse und plus die Summe Zugewiesen des laufenden Monats, minus die Überziehungen des
-  Ankermonats; gilt nur, solange kein späterer Monat Zuweisungen trägt, und kostet einen zweiten `FetchMonth` je Lauf), (b) über die Kontrollsumme (Summe der Kontosalden am Monatsende minus Summe Verfügbar, ADR 0107 Punkt 2).
-  Betroffen sind der Inhalt des Ereignisses, das erste Kriterium, `balanceOfAnchor` (Zu verteilen im Startwert), das
-  Kriterium „höchstens ein `FetchMonth` je Tag“ und die Frage, ob der Anker YNABs gemeldeten Monatswert zusätzlich
-  für den Vergleich festhält.
-- Entschieden (Roman, 2026-12-05): Probe zuerst. Diese Task bleibt im Backlog, bis der Bericht der Probe da ist.
+  budgeting-f9m2x und budgeting-t6w3b). Der Anker liest den Vormonat, also einen abgeschlossenen Monat. YNABs
+  gemeldeter Wert wäre damit 0, obwohl am Monatsende Geld bereitlag. Deshalb trägt der Anker C(A).
+- Entschieden (Roman, 2026-12-05): Der Anker wird auch dann geschrieben, wenn die Kontrollsumme für den Ankermonat
+  abweicht, auch am 1. Februar 2027 für den Januar. Der Anker hängt nur an YNABs Zahlen. Die Abweichung steht in der
+  Zeile `control-sum` und im Log und wird vor der Umschaltung erklärt.
+- Entschieden (Roman, 2026-12-05): budgeting-f9m2x wird nicht geteilt, diese Task läuft danach.
