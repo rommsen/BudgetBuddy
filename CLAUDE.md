@@ -123,7 +123,8 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   (Skizze zur Freigabe, Abwägung mit Optionen, Review eines Ergebnisses). Statusmeldungen, nächste Schritte und
   Hinweise wie „Styleguide-Editor starten“ oder „Review-Agents laufen lassen“ stehen kurz in der Antwort, nie
   in einem Artifact.
-- **Prüfliste** (https://claude.ai/artifact/L6YCruuxKW9SjWJf7hsJjW, Sammlung `checks`): Ein Punkt gehört hinein,
+- **Prüfliste** (https://claude.ai/artifact/L6YCruuxKW9SjWJf7hsJjW, per `ArtifactData`: Punkte in der Sammlung
+  `items`, Romans Urteile und Notizen in `checks`, beide mit der Punkt-Id als Schlüssel): Ein Punkt gehört hinein,
   wenn er von Romans Blick auf BB oder seinem Urteil über BBs Verhalten abhängt. Also:
   (a) Sichtprüfung einer gebauten Änderung: Route, Gerät (Handy 412 px, PC), Bedingung, unter der sie sichtbar ist,
   was zu sehen sein soll, Screenshot. Eine konkrete Frage zum Eindruck darf dazu („wirkt das zu laut?“).
