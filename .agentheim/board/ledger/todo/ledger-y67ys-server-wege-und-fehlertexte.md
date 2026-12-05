@@ -1,7 +1,7 @@
 ---
 id: ledger-y67ys
 title: "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-05

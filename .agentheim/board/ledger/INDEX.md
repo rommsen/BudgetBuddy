@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
-- **Todo:** 4
+- **Backlog:** 7
+- **Todo:** 5
 - **Doing:** 0
 - **Done:** 172
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-y67ys** — "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“" (bug) — `todo/ledger-y67ys-server-wege-und-fehlertexte.md`
 - **ledger-rjzht** — "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf" (bug) — `todo/ledger-rjzht-speichern-im-kassenbuch-fokus.md`
 - **ledger-nt03p** — "Server-Grenze: deutsche und feste Fehlertexte bei Neue Buchung, Einstellungen und Bob, höchstens zwei Nachkommastellen bei Neue Buchung" (chore) — `todo/ledger-nt03p-server-grenze-deutsche-fehlertexte.md`
 - **ledger-dgf6p** — "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer" (bug) — `todo/ledger-dgf6p-lade-nummern-konten-und-uebersicht.md`
@@ -42,7 +43,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **ledger-xeza9** — "Bob bucht auf in BB deaktivierte Kategorien" (bug) — `backlog/ledger-xeza9-bob-deaktivierte-kategorien.md`
-- **ledger-y67ys** — "Server: „Geprüft“ per Sammelaktion ohne Ereignis, englische und rohe Fehlertexte, vier Rundungen für Milliunits" (chore) — `backlog/ledger-y67ys-server-wege-und-fehlertexte.md`
 - **ledger-vf5h6** — "Design-Exploration Durchgehen am Handy: Wischen mit Bewegung und sichtbarer Aktion darunter, Bestätigen ohne störenden Toast, Memo auf der Karte ganz lesbar. Ergebnis ist eine Skizze mit Optionen zur Freigabe durch Roman, danach Tasks je Teil." (spike) — `backlog/ledger-vf5h6-design-exploration-durchgehen-handy.md`
 - **ledger-h7de3** — "Fehlertexte in Ereignissen: fehlendes Token als „nicht eingerichtet“, YNAB-Rohtext nur ins Log, Token- und Budget-Zugriff an einer Stelle" (bug) — `backlog/ledger-h7de3-fehlertexte-in-ereignissen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
