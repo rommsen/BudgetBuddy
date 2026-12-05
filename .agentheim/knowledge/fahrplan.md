@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; in `todo/` liegt budgeting-j5v7a.
 
 - **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
   53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
@@ -24,7 +24,7 @@ Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f
   review-tests) ist gelaufen: Fehlte die Übernahme für das Kettenende L, schrieb der Ketten-Rücktest keine Zeile;
   L rechnet jetzt mit leerem Soll (Regressionstest), dazu vier fehlende Tests und zwei Testnamen. Gate danach
   `VERIFY: PASS` (dotnet 6177, node 458) auf `main`. Fünf weitere Zeilen in der Kann-Sammlung budgeting.
-  **Nächster Schritt:** budgeting-j5v7a (Anker) promoten (`/agentheim:modeling`) und bauen, danach budgeting-q2h9k.
+  budgeting-j5v7a (Anker) ist promotet und liegt in `todo/`. **Nächster Schritt:** `/agentheim:work budgeting-j5v7a`, danach budgeting-q2h9k promoten und bauen.
   Vorgeschlagen: `/architecture-review budgeting` (letzter Bestandsreview 07.11.). Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Verfeinerung nach der Probe):** budgeting-f9m2x (Ketten-Rücktest mit Kontrollsumme, dazu der Fix am

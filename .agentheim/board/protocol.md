@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:49 -- Modeling / Promoted: budgeting-j5v7a - "Anker: BB hält YNABs Vormonat täglich als Ereignis BudgetAnchoredFromYnab fest und führt spätere Änderungen an alten Buchungen über Bezugssummen nach"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 16:46 -- Review-Lauf: 2327d55e..ff2d3ccc
 
 **Type:** Review / Review-Lauf
