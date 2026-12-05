@@ -5,10 +5,11 @@ module Tests.BudgetAnchorTests
 // erfunden.
 //
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
-// - `ReferenceWorker.referencePortWith` baut `Anchor`: die Lauf-Tests bauen ihren Port damit auf einer eigenen
-//   Datenbank. Lesen des jüngsten Ankers (`loadLatestAnchorOfMonthWith`), Anhängen (`appendAnchorWith`) und die
-//   Bezugssummen (`QueryHandlers.anchorTotalsWith` mit `loadMonthEventsUntilWith`) laufen über die Live-Fassungen; nur
-//   YNAB und das Kassenbuch sind Fakes. Ein leeres Anhängen macht „GIVEN kein Anker …“ rot, ein leeres Lesen „derselbe
+// - `ReferenceWorker.referencePortWith` baut `Anchor` mit dem Befehl `CommandHandlers.anchorFromYnabWith`: die
+//   Lauf-Tests bauen ihren Port damit auf einer eigenen Datenbank. Der Befehl liest den jüngsten Anker
+//   (`loadLatestAnchorOfMonthWith`), hängt an (`appendAnchorWith`) und lädt die Bezugssummen
+//   (`QueryHandlers.anchorTotalsWith` mit `loadMonthEventsUntilWith`), alles über die Live-Fassungen; nur YNAB und das
+//   Kassenbuch sind Fakes. Ein leeres Anhängen macht „ohne Anker für den November …“ rot, ein leeres Lesen „derselbe
 //   Stand …“, leere Summen „Bezugssummen …“.
 // - `Api.liveReferencePort` ist unverändert (Wächter `findMissingApiWirings`), `Api.liveLedgerInputPort.FirstEntryDate`
 //   prüft derselbe Wächter mit Gegenbeweis („Bezugssummen des Ankers ohne Beginn des Kassenbuchs“).
@@ -314,7 +315,7 @@ let private domainTests =
 
 let private runTests =
     testList "Anker-Lauf" [
-        testCase "GIVEN kein Anker für den November, WHEN der Lauf ihn liest, THEN entsteht genau ein Anker mit allen Werten" <| fun () ->
+        testCase "ohne Anker für den November hängt der Lauf genau einen Anker mit allen Werten an" <| fun () ->
             let conn, connect = anchorDb ()
             use _ = conn
             let sim = Sim(december, never)
@@ -347,7 +348,7 @@ let private runTests =
                 { Activity = Map.ofList [ k, -40000L ]; Assigned = Map.ofList [ k, 100000L; k2, 0L; k3, 0L ]; Inflow = 200000L; Uncategorized = -7000L }
                 "Bezugssummen aus Kassenbuch und Soll"
 
-        testCase "Startwert aus der Rückrechnung: A meldet 0, B weist 200 zu, B+1 140, L = B+2 meldet −40, der Anker trägt C(A) = 300" <| fun () ->
+        testCase "bei L = laufender + 2 liest der Lauf L, den November bis Januar und L erneut, und die Rückrechnung im Anker endet bei L" <| fun () ->
             let conn, connect = anchorDb ()
             use _ = conn
             let sim = Sim(december, never)
@@ -360,8 +361,18 @@ let private runTests =
                     | "2031-12-01" -> Ok (ynabMonth month 0L [ category k "Essen" 200000L 0L 200000L; inflowCategory 0L ])
                     | "2032-01-01" -> Ok (ynabMonth month 0L [ category k "Essen" 140000L 0L 340000L; inflowCategory 0L ])
                     | _ -> Ok (ynabMonth month -40000L [ category k "Essen" 0L 0L 340000L; inflowCategory 0L ])
-            anchorRun (portOf connect fake emptyLedger) sim |> ignore
-            Expect.equal (latestAnchor conn).EndOfMonthToBeBudgeted 300000L "C(A)"
+            let outcome, _ = anchorRun (portOf connect fake emptyLedger) sim
+            Expect.equal outcome (AnchorOutcome.Anchored "2031-11-01") "angehängt"
+            Expect.equal
+                (fake.Calls |> Seq.map snd |> List.ofSeq)
+                [ "2032-02-01"; "2031-11-01"; "2031-12-01"; "2032-01-01"; "2032-02-01" ]
+                "L, A bis L−1, L erneut"
+            let anchor = latestAnchor conn
+            Expect.equal
+                anchor.Derivation
+                { ChainEnd = "2032-02-01"; ChainEndToBeBudgeted = -40000L; Inflow = 0L; Assigned = 340000L; Overspent = 0L }
+                "die Rückrechnung ab L = Februar"
+            Expect.equal anchor.EndOfMonthToBeBudgeted 300000L "C(A)"
 
         testCase "Lesart von L: mit einer Überziehung von −50 im laufenden Monat trägt der Anker mit L = laufender + 1 und + 2 dasselbe C(A) der Kette" <| fun () ->
             // C(November) = 300, Dezember weist 200 zu und gibt 250 aus: C(Dezember) = 100, C(Januar) = 100 − 50 = 50.
@@ -512,7 +523,9 @@ let private runTests =
             Expect.equal totals.Uncategorized -3000L "Unkategorisiertes nur bis November"
             Expect.isFalse (totals.Activity.ContainsKey inflowId) "die Inflow-Kategorie zählt als Zufluss, nicht als Kategorie"
 
-        testCase "ein Anker ändert weder das Soll noch offene Rückschreibungen noch die Allgemeine Historie, nimmt keine Sperre und schreibt keinen YNAB-Stand" <| fun () ->
+        // Eine Monatssperre kann der Lauf nicht nehmen: `AnchorPort` und `CommandHandlers.anchorFromYnabWith` bekommen
+        // keinen Sperr-Port und rufen weder `MonthGuard` noch `observeMonth`; das sichern die Typen, nicht dieser Test.
+        testCase "ein Anker ändert weder das Soll noch offene Rückschreibungen noch die Allgemeine Historie und schreibt keinen YNAB-Stand" <| fun () ->
             let conn, connect = anchorDb ()
             use _ = conn
             takeOver conn (standardMonth "2031-11-01")
@@ -576,9 +589,54 @@ let private runTests =
             Expect.contains sim.Delays (nextDelay TakeoverOutcome.RateLimited) "die Schleife wartet nextDelay"
             Expect.contains logged "YNAB-Anker: Rate-Grenze erreicht, nächster Versuch in 15 Minuten" "Log"
             Expect.equal (count conn anchorEvents) 1L "der zweite Lauf hängt an"
+
+        testCase "scheitert die fällige Referenz an YNAB mit 429, läuft in dieser Prüfung kein Anker, bei der nächsten Prüfung laufen Referenz und Anker und der Anker hängt an" <| fun () ->
+            // Ohne gehaltene Referenz ist sie fällig. Der erste Monatsaufruf ist der erste Monat der Referenz.
+            let conn, connect = anchorDb ()
+            use _ = conn
+            let sim = Sim(december, fun elapsed -> elapsed >= TimeSpan.FromHours 2.0)
+            let fake = FakeYnab(sim)
+            fake.Answer <- fun call month -> if call = 1 then Error (YnabError.RateLimitExceeded 60) else Ok (standardMonth month)
+            try
+                runWith (portOf connect fake emptyLedger) berlin sim.Clock sim.Delay ignore |> run
+            with SimulationOver -> ()
+            let wait = nextDelay TakeoverOutcome.RateLimited
+            Expect.equal
+                (fake.MonthsCalledAt |> Seq.filter (fun at -> at < wait) |> Seq.length)
+                1
+                "in der ersten Prüfung nur GET /months der Referenz, kein Anker-Lauf"
+            Expect.equal fake.MonthsCalledAt.Count 3 "nächste Prüfung: GET /months der Referenz und des Ankers"
+            Expect.equal (count conn anchorEvents) 1L "der Anker der nächsten Prüfung hängt an"
+    ]
+
+// ============================================
+// Anker festhalten und lesen
+// ============================================
+
+let private persistenceTests =
+    testList "Anker festhalten und lesen" [
+        testCase "der geltende Anker ist der jüngste des jüngsten Monats: zwei Oktober-Anker und ein November-Anker ergeben den November" <| fun () ->
+            let conn, _ = BudgetEventsFixture.isolatedDb ()
+            use _ = conn
+            let november = { octoberAnchor with Month = "2031-11-01"; EndOfMonthToBeBudgeted = 90000L }
+            Budgeting.Persistence.appendAnchorOn conn octoberAnchor
+            Budgeting.Persistence.appendAnchorOn conn november
+            Budgeting.Persistence.appendAnchorOn conn { octoberAnchor with EndOfMonthToBeBudgeted = 130000L }
+            let latest = latestAnchor conn
+            Expect.equal (latest.Month, latest.EndOfMonthToBeBudgeted) ("2031-11-01", 90000L) "November, nicht der zweite Oktober-Anker"
+
+        testCase "ein ungültiges Kettenende in der Rückrechnung wird wie ein ungültiger Monat abgelehnt, bevor etwas geschrieben ist" <| fun () ->
+            let conn, _ = BudgetEventsFixture.isolatedDb ()
+            use _ = conn
+            let badMonth = { octoberAnchor with Month = "2031-10" }
+            let badChainEnd = { octoberAnchor with Derivation = { octoberAnchor.Derivation with ChainEnd = "2031-12" } }
+            Expect.throwsT<ArgumentException> (fun () -> Budgeting.Persistence.appendAnchorOn conn badMonth) "ungültiger Monat"
+            Expect.throwsT<ArgumentException> (fun () -> Budgeting.Persistence.appendAnchorOn conn badChainEnd) "ungültiges Kettenende"
+            Expect.equal (count conn anchorEvents) 0L "nichts geschrieben"
     ]
 
 [<Tests>]
 let tests =
-    // Die Lauf-Tests arbeiten je auf einer eigenen Datenbank (`BudgetEventsFixture.isolatedDb`), die reinen Tests ohne.
-    testList "Budget: Anker aus YNABs Vormonat" [ domainTests; runTests ]
+    // Die Lauf-Tests und die Tests zum Festhalten und Lesen arbeiten je auf einer eigenen Datenbank
+    // (`BudgetEventsFixture.isolatedDb`), die reinen Tests ohne.
+    testList "Budget: Anker aus YNABs Vormonat" [ domainTests; runTests; persistenceTests ]

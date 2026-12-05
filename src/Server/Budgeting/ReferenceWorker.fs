@@ -21,16 +21,13 @@ open Server.Budgeting.Domain
 open Server.Budgeting.TakeoverWorker
 
 /// Was der Anker-Lauf braucht. `Settings`, `FetchMonths` und `FetchMonth` wie im `ReferencePort`,
-/// `LoadLatestAnchor month` liefert den jüngsten Anker des Monats, `AppendAnchor` hängt einen an, `LoadTotals month
-/// categoryIds inflowId internalIds` liefert die Bezugssummen bis einschließlich des Monats
-/// (`QueryHandlers.anchorTotalsWith`).
+/// `AnchorFromYnab internalIds anchor` hält einen frisch gerechneten Anker fest
+/// (`CommandHandlers.anchorFromYnabWith`).
 type AnchorPort = {
     Settings: unit -> Async<YnabAccess option>
     FetchMonths: string -> YnabBudgetId -> Async<YnabResult<string list>>
     FetchMonth: string -> YnabBudgetId -> string -> Async<YnabResult<YnabMonth>>
-    LoadLatestAnchor: string -> Async<Result<BudgetAnchor option, string>>
-    AppendAnchor: BudgetAnchor -> Async<Result<unit, string>>
-    LoadTotals: string -> Guid list -> Guid -> Set<Guid> -> Async<Result<AnchorTotals, string>>
+    AnchorFromYnab: Set<Guid> -> BudgetAnchor -> Async<Result<CommandHandlers.AnchorRecording, string>>
 }
 
 /// Was der Dienst braucht. `Settings` liefert Token und Standard-Budget (`None`, wenn eines fehlt), `FetchMonths` die
@@ -67,9 +64,10 @@ let referencePortWith
         { Settings = settings
           FetchMonths = fetchMonths
           FetchMonth = fetchMonth
-          LoadLatestAnchor = Budgeting.Persistence.loadLatestAnchorOfMonthWith connect
-          AppendAnchor = Budgeting.Persistence.appendAnchorWith connect
-          LoadTotals = QueryHandlers.anchorTotalsWith (Budgeting.Persistence.loadMonthEventsUntilWith connect) ledger } }
+          AnchorFromYnab =
+            CommandHandlers.anchorFromYnabWith
+                connect
+                (QueryHandlers.anchorTotalsWith (Budgeting.Persistence.loadMonthEventsUntilWith connect) ledger) } }
 
 /// Der Abstand zwischen zwei Monatsaufrufen.
 let fetchSpacing = TimeSpan.FromSeconds 30.0
@@ -337,12 +335,58 @@ let anchorLogLine (previous: AnchorOutcome option) (current: AnchorOutcome) : st
     | AnchorOutcome.Ynab other -> Some $"YNAB-Anker gescheitert: {other}"
     | AnchorOutcome.LocalFailed cause -> Some $"YNAB-Anker gescheitert: {cause}"
 
-/// Ein Anker-Lauf: A ist der Vormonat des laufenden Berliner Monats. `GET /months` für L, dann L, die Monate A bis
-/// L−1 und L erneut, nach jedem Aufruf `delay fetchSpacing` (davor einmal, als Abstand zum Lauf der Referenz). Liegt
-/// L mehr als zwölf Monate hinter dem laufenden, kein Monatsaufruf. Weicht die zweite Lesung von L ab, kein Anker.
-/// Sonst C(A) aus `anchorOf`, Vergleich mit dem jüngsten Anker des Monats (`anchorChanged`), bei Änderung die
-/// Bezugssummen laden und anhängen. Im Normalfall (L = laufender + 1) fünf Aufrufe, höchstens 16. Kein Schreiben in
-/// den YNAB-Stand, keine Sperre, kein `observeMonth`.
+/// Liest für einen Anker-Lauf YNABs Monate: `GET /months` für L, dann L, die Monate A bis L−1 und L erneut, nach
+/// jedem Aufruf `delay fetchSpacing` (davor einmal, als Abstand zum Lauf der Referenz). Liegt L mehr als zwölf Monate
+/// hinter dem laufenden oder nicht nach A, kein Monatsaufruf. `Ok` trägt die Monate A bis L (ältester zuerst, L aus
+/// der ersten Lesung), `Error` das Ergebnis, mit dem der Lauf endet (auch eine abweichende zweite Lesung von L).
+let private readAnchorMonths
+    (port: AnchorPort)
+    (access: YnabAccess)
+    (delay: TimeSpan -> Async<unit>)
+    (current: string)
+    (anchorMonth: string)
+    : Async<Result<YnabMonth list, AnchorOutcome>> =
+    let rec fetchEach (remaining: string list) (fetched: YnabMonth list) =
+        async {
+            match remaining with
+            | [] -> return Ok (List.rev fetched)
+            | month :: rest ->
+                let! result = port.FetchMonth access.Token access.Budget month
+                do! delay fetchSpacing
+                match result with
+                | Ok found -> return! fetchEach rest (found :: fetched)
+                | Error e -> return Error e
+        }
+    async {
+        do! delay fetchSpacing
+        let! known = port.FetchMonths access.Token access.Budget
+        do! delay fetchSpacing
+        match known with
+        | Error e -> return Error (AnchorOutcome.Ynab (ynabOutcome e))
+        | Ok [] -> return Error (AnchorOutcome.Refused "YNAB kennt keinen Monat")
+        | Ok keys ->
+            let last = List.max keys
+            match monthsUntilChainEnd current last with
+            | Error reason -> return Error (AnchorOutcome.Refused reason)
+            | Ok _ when last <= anchorMonth ->
+                return Error (AnchorOutcome.Refused $"Kettenende {last} liegt nicht nach dem Ankermonat {anchorMonth}")
+            | Ok _ ->
+                let between = List.unfold (fun m -> if m >= last then None else Some (m, nextMonthKey m)) anchorMonth
+                match! fetchEach (last :: between @ [ last ]) [] with
+                | Error e -> return Error (AnchorOutcome.Ynab (ynabOutcome e))
+                | Ok fetched ->
+                    let first = List.head fetched
+                    let again = List.last fetched
+                    if not (sameYnabMonth first again) then
+                        return Error (AnchorOutcome.Inconsistent last)
+                    else
+                        return Ok ((fetched |> List.tail |> List.take (List.length between)) @ [ first ])
+    }
+
+/// Ein Anker-Lauf: A ist der Vormonat des laufenden Berliner Monats. YNABs Monate A bis L lesen
+/// (`readAnchorMonths`), C(A) aus `anchorOf` rechnen und den Anker über `AnchorFromYnab` festhalten: der Befehl
+/// vergleicht mit dem jüngsten Anker des Monats und hängt nur bei Änderung an. Im Normalfall (L = laufender + 1) fünf
+/// Aufrufe, höchstens 16. Kein Schreiben in den YNAB-Stand, keine Sperre, kein `observeMonth`.
 let anchorStep
     (port: AnchorPort)
     (berlinZone: TimeZoneInfo)
@@ -350,73 +394,30 @@ let anchorStep
     (delay: TimeSpan -> Async<unit>)
     (log: string -> unit)
     : Async<AnchorOutcome> =
-    let fetch (access: YnabAccess) (month: string) =
-        async {
-            let! result = port.FetchMonth access.Token access.Budget month
-            do! delay fetchSpacing
-            return result
-        }
-    let rec fetchEach (access: YnabAccess) (remaining: string list) (fetched: YnabMonth list) =
-        async {
-            match remaining with
-            | [] -> return Ok (List.rev fetched)
-            | month :: rest ->
-                match! fetch access month with
-                | Ok found -> return! fetchEach access rest (found :: fetched)
-                | Error e -> return Error e
-        }
     async {
         match! port.Settings () with
         | None -> return AnchorOutcome.Ynab TakeoverOutcome.NotConfigured
         | Some access ->
             let current = currentMonthKey (berlinToday berlinZone (clock ()))
             let anchorMonth = previousMonthKey current
-            do! delay fetchSpacing
-            let! known = port.FetchMonths access.Token access.Budget
-            do! delay fetchSpacing
-            match known with
-            | Error e -> return AnchorOutcome.Ynab (ynabOutcome e)
-            | Ok [] -> return AnchorOutcome.Refused "YNAB kennt keinen Monat"
-            | Ok keys ->
-                let last = List.max keys
-                match monthsUntilChainEnd current last with
-                | Error reason -> return AnchorOutcome.Refused reason
-                | Ok _ when last <= anchorMonth ->
-                    return AnchorOutcome.Refused $"Kettenende {last} liegt nicht nach dem Ankermonat {anchorMonth}"
-                | Ok _ ->
-                    let between =
-                        List.unfold (fun m -> if m >= last then None else Some (m, nextMonthKey m)) anchorMonth
-                    match! fetchEach access (last :: between @ [ last ]) [] with
-                    | Error e -> return AnchorOutcome.Ynab (ynabOutcome e)
-                    | Ok fetched ->
-                        let first = List.head fetched
-                        let again = List.last fetched
-                        if not (sameYnabMonth first again) then
-                            return AnchorOutcome.Inconsistent last
-                        else
-                            let months = (fetched |> List.tail |> List.take (List.length between)) @ [ first ]
-                            match anchorOf (clock ()) months with
-                            | Error reason -> return AnchorOutcome.Refused $"Stand am Monatsende für {anchorMonth} nicht gerechnet: {reason}"
-                            | Ok fresh ->
-                                match chainEndInputs first with
-                                | [] -> ()
-                                | cases ->
-                                    let named = String.concat ", " cases
-                                    log $"YNAB-Anker {anchorMonth}: letzter YNAB-Monat trägt {named}, Lesart ungeprüft ({last})"
-                                match! port.LoadLatestAnchor anchorMonth with
-                                | Error cause -> return AnchorOutcome.LocalFailed cause
-                                | Ok latest when not (anchorChanged latest fresh) -> return AnchorOutcome.Unchanged anchorMonth
-                                | Ok _ ->
-                                    let monthA = List.head months
-                                    let internalIds =
-                                        monthA.Categories |> List.filter (fun c -> c.Internal) |> List.map (fun c -> c.Id) |> Set.ofList
-                                    let categoryIds = fresh.Categories |> List.map (fun c -> c.Id)
-                                    match! port.LoadTotals anchorMonth categoryIds fresh.InflowCategoryId internalIds with
-                                    | Error cause -> return AnchorOutcome.LocalFailed cause
-                                    | Ok totals ->
-                                        match! port.AppendAnchor { fresh with Totals = totals } with
-                                        | Error cause -> return AnchorOutcome.LocalFailed cause
-                                        | Ok () -> return AnchorOutcome.Anchored anchorMonth
+            match! readAnchorMonths port access delay current anchorMonth with
+            | Error outcome -> return outcome
+            | Ok months ->
+                match anchorOf (clock ()) months with
+                | Error reason -> return AnchorOutcome.Refused $"Stand am Monatsende für {anchorMonth} nicht gerechnet: {reason}"
+                | Ok fresh ->
+                    let last = List.last months
+                    match chainEndInputs last with
+                    | [] -> ()
+                    | cases ->
+                        let named = String.concat ", " cases
+                        log $"YNAB-Anker {anchorMonth}: letzter YNAB-Monat trägt {named}, Lesart ungeprüft ({last.Month})"
+                    let internalIds =
+                        (List.head months).Categories |> List.filter (fun c -> c.Internal) |> List.map (fun c -> c.Id) |> Set.ofList
+                    match! port.AnchorFromYnab internalIds fresh with
+                    | Error cause -> return AnchorOutcome.LocalFailed cause
+                    | Ok CommandHandlers.AnchorRecording.Unchanged -> return AnchorOutcome.Unchanged anchorMonth
+                    | Ok CommandHandlers.AnchorRecording.Appended -> return AnchorOutcome.Anchored anchorMonth
     }
 
 /// Die Schleife des Dienstes: zuerst der Rücktest aus der gehaltenen Referenz, dann Lauf der Referenz, Log, der

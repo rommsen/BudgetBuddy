@@ -1644,9 +1644,23 @@ let anchorOf (readAt: DateTime) (months: YnabMonth list) : Result<BudgetAnchor, 
         | _, Error reason -> Error $"{anchorMonth.Month}: {reason}"
         | Some (BudgetFigure.Computed endOfMonth), Ok inflowCategory ->
             let laterInputs = later |> List.map inputsOfYnabMonth
-            let inflowOf (inputs: MonthInputs) = inputs.Inflow |> Result.defaultValue 0L
+            // Die Zuflüsse von A+1 bis L, ohne stillen Default: ein Monat ohne eindeutige Inflow-Kategorie wird zum
+            // Fehlerfall von `anchorOf`, sonst stimmte die Probe C(A) = gemeldet(L) − Zuflüsse + Zugewiesen −
+            // Überziehungen im Ereignis nicht mehr. Heute ist der Zweig nicht erreichbar, weil
+            // `endOfMonthToBeBudgeted` für A in diesem Fall schon `NotComputed` liefert (oben); er sichert einen
+            // späteren Umbau dieser Funktion ab.
+            let inflow =
+                laterInputs
+                |> List.fold
+                    (fun sum inputs ->
+                        match sum, inputs.Inflow with
+                        | Error reason, _ -> Error reason
+                        | Ok _, Error reason -> Error $"{inputs.Month}: {reason}"
+                        | Ok total, Ok value -> Ok (total + value))
+                    (Ok 0L)
             let beforeEnd = months |> List.take (List.length months - 1)
-            Ok
+            inflow
+            |> Result.map (fun inflow ->
                 { Month = anchorMonth.Month
                   ReadAt = readAt
                   InflowCategoryId = inflowCategory.Id
@@ -1654,7 +1668,7 @@ let anchorOf (readAt: DateTime) (months: YnabMonth list) : Result<BudgetAnchor, 
                   Derivation =
                     { ChainEnd = last.Month
                       ChainEndToBeBudgeted = milli last.ToBeBudgeted
-                      Inflow = laterInputs |> List.sumBy inflowOf
+                      Inflow = inflow
                       Assigned = laterInputs |> List.sumBy (fun i -> i.Categories |> List.sumBy (fun c -> c.Assigned))
                       Overspent = beforeEnd |> List.sumBy overspentOfYnabMonth }
                   Categories =
@@ -1662,7 +1676,7 @@ let anchorOf (readAt: DateTime) (months: YnabMonth list) : Result<BudgetAnchor, 
                     |> List.filter (fun c -> not c.Internal)
                     |> List.map (fun c -> { Id = c.Id; Name = c.Name; Available = milli c.Available })
                   Uncategorized = anchorMonth.Categories |> List.filter isUncategorized |> List.sumBy (fun c -> milli c.Available)
-                  Totals = noAnchorTotals }
+                  Totals = noAnchorTotals })
 
 /// Braucht es einen neuen Anker? Ja, wenn es für den Monat noch keinen gibt oder C(A), ein Verfügbar je Kategorie
 /// (auch eine neue oder verschwundene Kategorie) oder das Unkategorisierte vom jüngsten Anker abweicht. Ändern sich

@@ -1504,3 +1504,41 @@ let hideMonthStartWith (connect: unit -> SqliteConnection) (now: DateTime) (mont
             eprintfn "Leiste Monatserster: Ausblenden für %s nicht gespeichert (%s)" month ex.Message
             return Error MonthStartNotHiddenText
     }
+
+// ============================================
+// Anker aus YNABs Vormonat (budgeting-j5v7a, ADR 0107 Punkt 4)
+// ============================================
+
+/// Was `anchorFromYnabWith` festhielt.
+[<RequireQualifiedAccess>]
+type AnchorRecording =
+    /// Ein neuer Anker für den Monat steht in `events`.
+    | Appended
+    /// YNABs Werte gleichen dem jüngsten Anker des Monats (`anchorChanged`), nichts angehängt.
+    | Unchanged
+
+/// Hält einen frisch aus YNAB gerechneten Anker fest (`anchorOf`, Bezugssummen noch leer): den jüngsten Anker des
+/// Monats lesen, nur bei Änderung (`anchorChanged`) die Bezugssummen laden (`loadTotals month categoryIds inflowId
+/// internalIds`, in der Produktion `QueryHandlers.anchorTotalsWith`) und `BudgetAnchoredFromYnab` anhängen.
+/// `internalIds` sind die `internal`-Kategorien des Ankermonats. Nimmt keine Monatssperre und ruft nie `observeMonth`
+/// (ADR 0107): der Anker ändert weder Soll noch YNAB-Stand. Liest und schreibt über `connect`; ein lokaler Fehler
+/// kommt als `Error` mit der Meldung, die Ursache steht im Server-Log.
+let anchorFromYnabWith
+    (connect: unit -> SqliteConnection)
+    (loadTotals: string -> Guid list -> Guid -> Set<Guid> -> Async<Result<AnchorTotals, string>>)
+    (internalIds: Set<Guid>)
+    (fresh: BudgetAnchor)
+    : Async<Result<AnchorRecording, string>> =
+    async {
+        match! loadLatestAnchorOfMonthWith connect fresh.Month with
+        | Error cause -> return Error cause
+        | Ok latest when not (anchorChanged latest fresh) -> return Ok AnchorRecording.Unchanged
+        | Ok _ ->
+            let categoryIds = fresh.Categories |> List.map (fun c -> c.Id)
+            match! loadTotals fresh.Month categoryIds fresh.InflowCategoryId internalIds with
+            | Error cause -> return Error cause
+            | Ok totals ->
+                match! appendAnchorWith connect { fresh with Totals = totals } with
+                | Error cause -> return Error cause
+                | Ok () -> return Ok AnchorRecording.Appended
+    }

@@ -1938,11 +1938,13 @@ let replaceBalanceComparisonsWith
 // ============================================
 
 /// Hängt einen Anker an den Stream `budgeting:anchor:<YYYY-MM>` seines Monats, ohne Befehls-Id, mit dem Zeitpunkt
-/// des Lesens als `occurred_at`.
+/// des Lesens als `occurred_at`. `Month` und `Derivation.ChainEnd` werden vorher geprüft: ein ungültiger Monat wirft
+/// `ArgumentException`, bevor etwas geschrieben ist (der Encoder würde sonst erst beim Kodieren werfen).
 let internal appendAnchorOn (conn: SqliteConnection) (anchor: BudgetAnchor) : unit =
-    match monthIdOf anchor.Month with
-    | Error message -> invalidArg "anchor" message
-    | Ok monthId -> appendOn conn (AnchorStream monthId) [ anchor.ReadAt, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
+    match monthIdOf anchor.Month, monthIdOf anchor.Derivation.ChainEnd with
+    | Error message, _
+    | _, Error message -> invalidArg "anchor" message
+    | Ok monthId, Ok _ -> appendOn conn (AnchorStream monthId) [ anchor.ReadAt, BudgetEvent.BudgetAnchoredFromYnab anchor ] |> ignore
 
 let private anchorsOf (events: RecordedBudgetEvent list) : (RecordedBudgetEvent * BudgetAnchor) list =
     events
