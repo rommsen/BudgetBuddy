@@ -122,3 +122,8 @@ Entschieden von Roman am 2026-11-11. Ereignisse und Zustände abgestimmt mit dem
   unsicheres Duplikat, unabhängig vom Payee (Roman, 2026-11-13). Ein von YNAB angelegter Übertrag trägt
   „Transfer : <Konto>“ statt des Bank-Payees, und YNAB legte die gesendete Buchung sonst still mit ihm zusammen.
   `detectDuplicate` und `possibleMatchOf` teilen sich ein Prädikat. Für alles andere gilt die Payee-Bedingung weiter.
+
+## Nachtrag 2026-12-05 (ADR 0110)
+- Punkt 8 und der letzte Punkt der Consequences gelten bis zum Umstieg aus ADR 0110. Danach prüft der Abruf Duplikate
+  nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist. Bis dahin läuft die neue Prüfung im
+  Schatten mit (banking-import-sw1zc).

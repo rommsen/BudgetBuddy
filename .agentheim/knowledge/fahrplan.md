@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; in `todo/` liegt budgeting-j5v7a.
+Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f9m2x; in `todo/` liegen sechs Tasks.
 
 - **2026-12-05 (Ketten-Rücktest gebaut):** budgeting-f9m2x erledigt, Verifier PASS in Iteration 1, integriert in
   53d3800d. Zu verteilen heißt im Modell jetzt Stand am Monatsende (`MonthBalance.EndOfMonthToBeBudgeted`), für YNABs
@@ -24,7 +24,14 @@ Zuletzt aktualisiert: 2026-12-05 17:00, nach Work-Lauf und Review zu budgeting-f
   review-tests) ist gelaufen: Fehlte die Übernahme für das Kettenende L, schrieb der Ketten-Rücktest keine Zeile;
   L rechnet jetzt mit leerem Soll (Regressionstest), dazu vier fehlende Tests und zwei Testnamen. Gate danach
   `VERIFY: PASS` (dotnet 6177, node 458) auf `main`. Fünf weitere Zeilen in der Kann-Sammlung budgeting.
-  budgeting-j5v7a (Anker) ist promotet und liegt in `todo/`. **Nächster Schritt:** `/agentheim:work budgeting-j5v7a`, danach budgeting-q2h9k promoten und bauen.
+  budgeting-j5v7a (Anker) ist promotet. Dazu modelliert (Roman, 2026-12-05): Etappe 4 Punkt 3 als zwei Tasks
+  nach ADR 0110, banking-import-sw1zc (Duplikatprüfung gegen das Kassenbuch im Schatten neben YNAB, in `todo/`) und
+  banking-import-rw1j5 (Umstieg auf das Kassenbuch allein, Backlog bis zur Durchsicht der Vergleichsliste im
+  Januar). Entschieden: Kandidaten sind alle Buchungen im Kontostand, Abweichungen in Tabelle und Log, kein
+  Spiegel-Lauf vor der Prüfung. Promotet sind außerdem design-system-m4e7q (Esc im Dialog), ledger-fp4wn (Auswahl
+  außerhalb des Fensters), ledger-zqst5 (Filter haften am Handy) und budgeting-vksa6 (Monat beim Ortswechsel halten,
+  nachgezogen nach budgeting-ffjk9). In `todo/` liegen sechs Tasks. **Nächster Schritt:** `/agentheim:work`, danach
+  budgeting-q2h9k promoten und bauen.
   Vorgeschlagen: `/architecture-review budgeting` (letzter Bestandsreview 07.11.). Deploy-Ziel 22.12.2026.
 
 - **2026-12-05 (Verfeinerung nach der Probe):** budgeting-f9m2x (Ketten-Rücktest mit Kontrollsumme, dazu der Fix am
@@ -722,6 +729,9 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Schließen eines Kontos fehlen.
 3. **Import ohne YNAB-Abgleich.** Ein Abruf bucht nichts, wenn das Lesen der YNAB-Buchungen scheitert (ADR 0093
    Punkt 8). Nötig ist die Duplikatprüfung allein gegen das Kassenbuch, für Comdirect und ING.
+   Verfeinert am 2026-12-05 (ADR 0110): `banking-import-sw1zc` (Schattenprüfung, Deploy-Ziel 22.12.), danach
+   `banking-import-rw1j5` (Umstieg, nach Durchsicht im Januar). Auch der Order-ID-Vorschlag liest heute YNAB und
+   zieht mit rw1j5 um.
 4. **Schreibwege ohne YNAB.** Erfassen, Kategorie, Split, Memo, Payee, Prüfvermerk und Lena fragen schreiben erst ins
    Kassenbuch und pushen dann (ADR 0021); ohne YNAB bleibt an jeder Buchung „noch nicht in YNAB“. Das Verwerfen einer
    Erfassung geht zuerst zu YNAB und scheitert (ADR 0091). Bei einem Übertrag legt YNAB die Gegenbuchung an, das muss
