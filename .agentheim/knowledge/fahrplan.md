@@ -4,7 +4,28 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05, nach infrastructure-v8f6m (Umstieg auf vite-plugin-fable 0.6.1, Deploy entsperrt), Review steht aus.
+Zuletzt aktualisiert: 2026-12-05 mittags, nach dem Work-Lauf über vier Tasks aus der Prüfliste und der Remoting-Rundreise; Review für
+design-system-r7kfe steht aus.
+
+- **2026-12-05 (mittags):** Work-Lauf, zwei Wellen, dazwischen `/review-agents` (review-frontend, review-design,
+  review-tests) mit Fixes auf `main` (Override C). Erledigt: budgeting-baw01 (Leiste Monatserster: Feld „verteilen“
+  zeigt bei Minus den Betrag rot mit „ausgleichen“ und öffnet „Minus ausgleichen“, neuer Kachel-Zustand `TileAlert`;
+  PASS in Iteration 1), ledger-k7e3s (Durchgehen: nach „Aufteilen“ auf der Karte führt jeder Ausgang des Split-Editors
+  zur Karte, das Detail schließt mit; PASS in Iteration 1), infrastructure-r3k7w (Remoting-Rundreise gegen den echten
+  Server für jede Typform der Verträge über `src/Client/RemotingProbe.fs`, ADR 0109; kein Fehler im Kompilat gefunden,
+  Gegenprobe ohne SimpleJson-Patch macht alle Fälle rot; PASS in Iteration 2), design-system-r7kfe (ungültige
+  Betragsfelder mit rotem Rand, Sweep-Invariante 14 für jedes Feld mit `aria-invalid`; PASS in Iteration 2). Beide
+  FAILs in Iteration 1 betrafen nur README-Sätze (Regel ohne Vermerk „nur Prosa“; „ohne Schütteln“ für alle Aufrufer,
+  obwohl der Betragsfilter schüttelt), der Code blieb jeweils unverändert. Review-Fixes zu Welle 1 (1ed86fd0,
+  05148ba2, 04dca7b0): nach dem Speichern von der Karte lädt keine Historie mehr, die rote Kachel ist beim
+  Monatswechsel gesperrt wie der Kopf-Knopf, die Rundreise belegt auch eine gefüllte Liste im Anfrage-Record. Letzter
+  Code-Stand 620e6631, Gate dort VERIFY: PASS (dotnet 6145, node 456). **Nicht deployt, nicht gepusht.** Die
+  Empfehlung „infrastructure-r3k7w vor dem Deploy“ ist erfüllt. Offen: `/review-agents` über design-system-r7kfe
+  (183ba4a9..620e6631; review-design, review-frontend, review-tests). Prüfliste, Gruppe „Gebaut 05.12.“: fünf Punkte,
+  darunter die Entscheidung, ob die Testhilfe `RemotingProbe.fs` im ausgelieferten Bündel bleibt. Hinweise zum Deploy
+  aus dem Eintrag darunter gelten weiter (`npm ci` nach dem Holen, neuer Service Worker, Liste des
+  Ein-Schritt-Rücktests). Nächster Schritt danach wie bisher: budgeting-f9m2x und budgeting-j5v7a nachziehen und
+  promoten. `todo/` ist leer.
 
 - **2026-12-05:** Deploy vom Morgen scheiterte im Docker-Bau (FS0243 im `postinstall` von vite-plugin-fable 0.2.1 mit
   SDK 10.0.404), die Produktion blieb auf dem alten Stand. infrastructure-v8f6m (Client-Bau ohne Installationsskripte)
