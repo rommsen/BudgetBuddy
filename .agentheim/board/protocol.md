@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 12:50 -- Review-Lauf: 183ba4a9..620e6631
+
+**Type:** Review / Review-Lauf
+**Bereich:** 183ba4a9..620e6631 (design-system-r7kfe)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 8, verworfen 2, Rückfrage 1, Ticket 0, Kann-Sammlung 1
+**Commits:** siehe git log, test(design-system) und refactor(design-system) mit Trailer design-system-r7kfe
+**Verworfen:** doppelte Klasse input-invalid-edge am Betragsfilter (folgenlos, löst sich mit Kann-Sammlung ledger Zeile 173); aria-invalid im open weiterer Zustände festhalten (durch die Gegenrichtung der Invariante abgedeckt)
+**Rückfrage:** Fokusring am ungültigen Feld (2 px Rot mit 30 Prozent gegen 3 px Akzent bei gültigen Feldern)
+**Verifikation:** VERIFY: PASS (dotnet 6145, node 458) auf main
+
+---
+
 ## 2026-12-05 12:18 -- Work session ended
 
 **Type:** Work / Session end
