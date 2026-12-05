@@ -1,7 +1,7 @@
 ---
 id: budgeting-vk926
 title: "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten"
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-05
@@ -94,3 +94,33 @@ Für den Worker:
 - Kein ADR nötig, das Verhalten folgt aus ADR 0098 und §7.13, ADR 0104 bleibt unberührt.
 - budgeting-kyxjj (Rückmeldungen im Budget) berührt ebenfalls `Budget/State.fs`: möglicher Merge-Konflikt, keine Abhängigkeit.
 - Prüfliste nach dem Bau: ein Punkt zur Leiste nach dem Schließen (Sichtprüfung am Handy).
+
+## Outcome
+
+Alle vier Befunde der Gruppe G1 sind behoben. `./verify.sh` (einmal gelaufen, kein Abbruch): `VERIFY: PASS (dotnet 6294 grün, node 462 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`.
+
+Sheet und Monat:
+- `Budget.State.closeBalanceOfOtherMonth` läuft am Ende von `update` nach `routeSheetLine`: Ist `shownMonth` nicht der Monat des Sheets, schließt es, gleich auf welchem Weg (`FrameRefreshed` über den Monatsersten, `Load` und `FrameLoaded` nach „Wiederholen“). `closesBalance` hat keinen neuen Fall bekommen.
+- `Balance.update` gibt Eingaben nur an `input` weiter, wenn `month.Month = sheet.Month`. Sonst ändert sich nichts, und es geht kein Auftrag hinaus. Schließen geht weiter.
+- `BalanceView.balanceSheet` und `balancePanel` rendern nur, wenn der geladene Monat der Monat des Sheets ist.
+
+Antwort nach dem Schließen:
+- Neue Wirkung `Balance.ReportAfterClose of BalanceResult`. `discarded` liefert sie zusätzlich zu `MonthStale` für jede Antwort, die keinem laufenden Aufruf des offenen Sheets gilt (Sheet zu oder ein früheres Sheet). `Balance.closedResult` baut den Text allein aus Bericht oder Fehler. Dafür sind `runResult` und `undoResult` aus `result` herausgezogen, `result` nutzt sie weiter. Ohne Sheet gibt es kein „Rückgängig“ und kein „Erneut senden“.
+- `Budget.State.balanceLine` macht daraus ein `ShowLine`, `routeSheetLine` wählt den Platz: offener Inspektor als Zeile im Sheet, sonst `lineToast` (Leiste, am PC Toast). Beim Teilfehler stehen die gescheiterten Kategorien nach dem ersten „: “, also in der zweiten Zeile der Leiste („1 von 2 zurückgenommen, 92,00 €: Urlaub: weg“).
+- `walkBalance` zählt jetzt nur `SendRun`, `SendUndo` und `SendRetry` als gestartete Aufrufe.
+
+Zuletzt verwendet: `RecentCounterpartsLoaded of generation * Result` und neues Feld `RecentCounterpartsGeneration`. `requestRecentCounterparts` zählt bei jeder Abfrage hoch, `applyRecentCounterparts` verwirft eine Antwort mit älterer Nummer. Scheitert die Abfrage, fehlt der Abschnitt weiter ohne Meldung (im README_DELTA als Ausnahme festgehalten).
+
+Tests in `src/Tests/BalanceClientTests.fs` (neue Listen „Sheet und gezeigter Monat“, „Antwort nach dem Schließen“, „Zuletzt verwendet“, dazu zwei Tests unter „Abläufe“). Die Fixes habe ich lokal zurückgedreht (Prüfung am Ende von `update` aus, Monatsprüfung in `Balance.update` aus, `ReportAfterClose` aus `discarded` entfernt, Nummernprüfung aus): Dann waren 8 Tests rot, die Regressionstests mit Monatswechsel, Antwort nach jedem Ende und jeder Antwortart, Inspektor-Zeile, späte Antwort eines früheren Sheets, anderer Monat im Kontext, Texte ohne Sheet, Rahmen nach „Wiederholen“ und Zuletzt verwendet. Die Intakt-Tests blieben grün: Rahmen ohne Monatswechsel, gewählter vergangener Monat und Antwort an das offene Sheet. `src/Tests/MoveMoneyClientTests.fs` ist auf die neue Form der Nachricht umgestellt, dort sind die Tests zu `FrameRefreshed` grün. Den Testnamen „Eine Antwort nach dem Monatswechsel wird verworfen …“ habe ich in „… ändert das Sheet nicht …“ umbenannt, weil die Antwort jetzt gemeldet wird.
+
+Vom Worker entschieden:
+- Grüne Meldung ohne „✓“ im Text. Vorher in der Task: „✓ <Summe> aus <n> Kategorien zurückgenommen“. Nachher ist der Text „92,00 € aus 1 Kategorie zurückgenommen“ mit Ton grün. Grund: Das ✓ setzt der Feedback-Baustein über den Ton, auch das Sheet hat es nicht im Text. Mit „✓“ im Text stünde es doppelt da.
+- Bei einer Antwort auf „Erneut senden“ nach dem Schließen erkenne ich am Bericht, ob sie einem Rückgängig galt: Hebt eine Zeile Zugewiesen, ist es ein Bericht aus Zu verteilen (`undoneBy`, Richtung wie in ADR 0104 Punkt 7). Danach richtet sich der Text („Rückgängig: …“ oder „… zurückgenommen“). Grund: Ohne Sheet gibt es keinen `Run` mehr, und eine neue Nachrichtenform wollte ich nicht einführen.
+- Mehrere gescheiterte Kategorien stehen in der Leiste mit „, “ getrennt („Urlaub: weg, Kino: in YNAB geändert“).
+
+Offen und nicht prüfbar für den Worker:
+- [human-eye] Am Handy (412 px) während „Zurücknehmen“ das Sheet herunterwischen. Die Antwort soll danach lesbar in der Leiste stehen. Die Leiste kürzt die zweite Zeile laut ADR 0098 mit „…“, beim Teilfehler mit vielen Kategorien kann das Kriterium „nicht abgeschnitten“ daran scheitern. Das bitte bei der Sichtprüfung beurteilen. Screenshots habe ich keine gemacht: Die Meldung erscheint nur mit laufendem Aufruf, und `screenshot:route` kann diesen Zustand nicht herstellen.
+
+Hand-Nachtrag README (das Delta kann diese Stelle nicht erreichen): Der Bullet **Rückgängig (Ausgleichen)** ist per `replace` nicht ansprechbar, weil drei Bullets mit dem Anker „Rückgängig“ beginnen und der erste gewinnt (Prüfung 6). Bei der Integration bitte seinen letzten Satz „Eine Antwort an ein geschlossenes Sheet oder zu einem anderen Monat wird verworfen, liest den Monat aber neu, wenn sie etwas geschrieben hat.“ von Hand ersetzen durch: „Eine Antwort, deren Sheet zu ist, ändert kein Sheet, liest den Monat neu, wenn sie etwas geschrieben hat oder haben kann, und steht als Meldung am nächsten Platz wie bei **Zurücknehmen**, ohne „Rückgängig“.“ Das Delta selbst (Zuletzt verwendet, Ausgleichen, Zurücknehmen) besteht `npm run check:readme-delta -- --bc budgeting` mit Exit 0, „Ganz nachlesen: keine Einträge“.
+
+Für die Kann-Sammlung: keine Funde.

@@ -247,8 +247,9 @@ let balanceSheet (model: Model) (dispatch: Msg -> unit) =
           Title = Title
           Subtitle = Some Subtitle
           Footer = None }
+    // Nur mit dem Monat des Sheets (budgeting-vk926): an ihn geht der Auftrag.
     match model.Balance, model.Month with
-    | Some sheet, Success month ->
+    | Some sheet, Success month when month.Month = sheet.Month ->
         BottomSheet.tallInspector
             { props true with Footer = Some [ footer month sheet dispatch ] }
             []
@@ -282,7 +283,7 @@ let private PinnedPanel (children: ReactElement list) =
 let balancePanel (model: Model) (dispatch: Msg -> unit) =
     Detail.panelWith "budget-balance" Title [
         match model.Balance, model.Month with
-        | Some sheet, Success month ->
+        | Some sheet, Success month when month.Month = sheet.Month ->
           PinnedPanel [
             Html.div [
                 prop.className "shrink-0"

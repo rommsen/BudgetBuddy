@@ -325,6 +325,38 @@ let private flowTests =
             Expect.equal (undos more) 0 "kein Rückgängig nach Erneut senden"
             Expect.isTrue (after |> Option.exists (fun s -> s.Run |> Option.exists (fun r -> r.Retried))) "Erneut gesendet"
         }
+        // budgeting-vk926: rückte der gezeigte Monat weiter, rechnete `update` mit dem neuen Monat aus dem Kontext und
+        // schickte den Auftrag an den Monat des Sheets, Beträge aus dem neuen Monat wurden im alten zurückgenommen.
+        test "Ist der Monat im Kontext nicht der des Sheets, bleibt jede Eingabe ohne Wirkung und es geht kein Auftrag hinaus" {
+            let december = { ctx with Month = Some { month with Month = "2026-12-01" } }
+            let active = Some { filled.Value with ActiveRow = Some restaurant.Id }
+            for msg in [ TextChanged (food.Id, "5"); FillRest food.Id; Stepped 10m; Submit ] do
+                Expect.equal (update december msg active) (active, []) $"%A{msg}"
+            let afterRun = fst (steps [ Submit; written ] filled)
+            let afterPartial = fst (steps [ Submit; Answered (1, Ok partialReport) ] filled)
+            Expect.equal (update december UndoRun afterRun) (afterRun, []) "kein Rückgängig"
+            Expect.equal (update december RetryFailedLines afterPartial) (afterPartial, []) "kein Erneut senden"
+            Expect.equal (update december Close active) (None, []) "Schließen geht"
+        }
+        // budgeting-vk926: eine Antwort an ein geschlossenes Sheet fiel in `discarded` und brachte nur das Neulesen,
+        // Ablehnung, Abbruch und Teilfehler erschienen nirgends.
+        test "Eine Antwort ohne Sheet meldet die Texte des Sheets, ohne Rückgängig und ohne Erneut senden" {
+            let unclear verb = $"Unklar, ob {verb} wurde: weg. Der Stand wird neu gelesen."
+            for msg, expected in
+                [ Answered (1, Error "Monat nicht lesbar"), ResultRefused "Nicht zurückgenommen: Monat nicht lesbar"
+                  CallLost (1, "weg"), ResultUnclear (unclear "zurückgenommen")
+                  Answered (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
+                  Answered (1, Ok partialReport), ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "weg" ], None, None)
+                  UndoAnswered (1, Ok undoReport), ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false)
+                  UndoAnswered (1, Error "abgelehnt"), ResultRefused "Nicht zurückgeholt: abgelehnt"
+                  UndoLost (1, "weg"), ResultUnclear (unclear "zurückgeholt")
+                  Retried (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
+                  Retried (1, Ok undoReport), ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false)
+                  Retried (1, Error "abgelehnt"), ResultRefused "Nicht gesendet: abgelehnt"
+                  RetryLost (1, "weg"), ResultUnclear (unclear "erneut gesendet") ] do
+                let _, effects = update ctx msg None
+                Expect.equal (effects |> List.choose (function ReportAfterClose r -> Some r | _ -> None)) [ expected ] $"%A{msg}"
+        }
         test "Ohne geladenen Monat wirken nur Antworten und Schließen" {
             let noMonth = { ctx with Month = None }
             let sending, _ = steps [ Submit ] filled
@@ -411,7 +443,8 @@ let private walkBalance (way: BalanceWay) (depth: int) : int =
                 | None -> way.Base, [], { walk with Opened = walk.Opened + 1; Started = 0 }
                 | Some msg ->
                     let after, effects = update (ctxAt walk.Next) msg sheet
-                    let outgoing = effects |> List.filter (fun e -> e <> MonthStale)
+                    // Neu lesen und die Meldung einer Antwort ohne ihr Sheet (`ReportAfterClose`) sind keine Aufrufe.
+                    let outgoing = effects |> List.filter (function SendRun _ | SendUndo _ | SendRetry _ -> true | _ -> false)
                     Expect.isLessThanOrEqual outgoing.Length 1 $"höchstens ein Aufruf je Nachricht: {shown}"
                     let answeredCall =
                         match msg with
@@ -493,7 +526,7 @@ let private pageTests =
                     Expect.isNone model.Balance $"%A{order}: zu"
                     Expect.equal model.Freshness Components.Budget.Types.MonthStale $"%A{order}: Monat veraltet"
         }
-        test "Eine Antwort nach dem Monatswechsel wird verworfen, auch wenn das Sheet im neuen Monat wieder offen ist" {
+        test "Eine Antwort nach dem Monatswechsel ändert das Sheet nicht, auch wenn es im neuen Monat wieder offen ist" {
             let december = { month with Month = "2026-12-01" }
             let model =
                 budgetRun [ openMsg; bm (TextChanged (restaurant.Id, "92")); bm Submit; Components.Budget.Types.SelectMonth "2026-12-01" ] loaded
@@ -519,6 +552,112 @@ let private pageTests =
         }
     ]
 
+/// Wie `budgetRun`, dazu die Meldung der letzten Nachricht.
+let private budgetSteps (msgs: Components.Budget.Types.Msg list) model =
+    msgs |> List.fold (fun (m, _) msg -> let next, _, external = Components.Budget.State.update msg m in next, external) (model, Components.Budget.Types.NoOp)
+
+let private december = { month with Month = "2026-12-01" }
+let private decemberFrame : BudgetFrame = { frame with CurrentMonth = "2026-12-01" }
+
+// budgeting-vk926: das Sheet hing an seinem Monat, die Seite rechnete mit dem gezeigten. Rückte der gezeigte Monat über
+// den Monatsersten weiter, blieb das Sheet offen, und die Antwort eines geschlossenen Sheets ging verloren.
+let private monthTests =
+    let openMsg = Components.Budget.Types.OpenBalance
+    let bm m = Components.Budget.Types.BalanceMsg m
+    let typed = [ openMsg; bm (TextChanged (restaurant.Id, "92")) ]
+    let moved = Components.Budget.Types.FrameRefreshed (Ok decemberFrame)
+    testList "Sheet und gezeigter Monat" [
+        // Regressionstest budgeting-vk926: `FrameRefreshed` rückte den Monat weiter, ohne dass `closesBalance` griff;
+        // `Submit` schickte danach Beträge aus Dezember an November.
+        test "Rückt der gezeigte Monat über den Monatsersten weiter, schließt das Sheet und kein Auftrag geht an den alten Monat" {
+            let opened = budgetRun typed loaded
+            let refreshed = budgetRun [ moved ] opened
+            let model = budgetRun [ Components.Budget.Types.Loaded (refreshed.MonthGeneration, Ok december); bm Submit ] refreshed
+            Expect.isNone model.Balance "zu"
+            Expect.equal model.BalanceCalls opened.BalanceCalls "kein assignMany"
+        }
+        test "Rückt ein Rahmen nach Wiederholen den Monat weiter, schließt das Sheet ebenso" {
+            let model = budgetRun (typed @ [ Components.Budget.Types.Load; Components.Budget.Types.FrameLoaded (Ok decemberFrame) ]) loaded
+            Expect.isNone model.Balance "zu"
+        }
+        test "Ein Rahmen, der den gezeigten Monat nicht ändert, lässt das Sheet samt Eingabe und laufendem Aufruf offen" {
+            let sending = budgetRun (typed @ [ bm Submit ]) loaded
+            let model = budgetRun [ Components.Budget.Types.FrameRefreshed (Ok frame) ] sending
+            Expect.equal model.Balance sending.Balance "unverändert offen"
+            Expect.isTrue (model.Balance |> Option.exists (fun s -> s.Call <> BalanceIdle)) "Aufruf läuft"
+        }
+        test "Mit gewähltem vergangenem Monat bleibt das Sheet über den Monatsersten offen" {
+            let past = { loaded with Frame = Success decemberFrame; ChosenMonth = Some monthKey }
+            let opened = budgetRun typed past
+            let model = budgetRun [ Components.Budget.Types.FrameRefreshed (Ok { decemberFrame with CurrentMonth = "2027-01-01" }) ] opened
+            Expect.equal model.Balance opened.Balance "offen"
+        }
+    ]
+
+let private closedAnswerTests =
+    let openMsg = Components.Budget.Types.OpenBalance
+    let bm m = Components.Budget.Types.BalanceMsg m
+    let sending = budgetRun [ openMsg; bm (TextChanged (restaurant.Id, "92")); bm Submit ] loaded
+    let call = sending.BalanceCalls
+    let toast text tone = Components.Budget.Types.ShowToast (text, tone)
+    testList "Antwort nach dem Schließen" [
+        // Regressionstest budgeting-vk926: nach dem Schließen während „Zurücknehmen“ fiel die Antwort weg (`NoOp`).
+        test "Die Antwort nach Schließen, Monatswechsel, Verlassen der Seite oder weiterrückendem Monat steht in der Leiste" {
+            for ending in
+                [ bm Close
+                  Components.Budget.Types.SelectMonth "2026-12-01"
+                  Components.Budget.Types.PageLeft
+                  Components.Budget.Types.FrameRefreshed (Ok decemberFrame) ] do
+                for answer, expected in
+                    [ Answered (call, Error "Monat nicht lesbar"), toast "Nicht zurückgenommen: Monat nicht lesbar" ToastError
+                      CallLost (call, "Http error (0)"),
+                      toast "Unklar, ob zurückgenommen wurde: Http error (0). Der Stand wird neu gelesen." ToastWarning
+                      Answered (call, Ok (reportOf [ restaurant, 92m, Written; holiday, 40m, Failed "weg" ])),
+                      toast "1 von 2 zurückgenommen, 92,00 €: Urlaub: weg" ToastWarning
+                      Answered (call, Ok (reportOf [ restaurant, 92m, Written ])), toast "92,00 € aus 1 Kategorie zurückgenommen" ToastSuccess ] do
+                    let model, external = budgetSteps [ ending; bm answer ] sending
+                    Expect.isNone model.Balance $"%A{ending}: zu"
+                    Expect.equal external expected $"%A{ending}, %A{answer}"
+        }
+        test "Ist der Inspektor offen, steht die Antwort als Zeile im Sheet" {
+            let model, external = budgetSteps [ Components.Budget.Types.SelectCategory food.Id; bm (Answered (call, Error "Monat nicht lesbar")) ] sending
+            Expect.equal external Components.Budget.Types.NoOp "nicht in der Leiste"
+            Expect.equal
+                (model.SheetLine |> Option.map (fun l -> l.Tone, l.Text))
+                (Some (Components.Budget.Types.LineError, "Nicht zurückgenommen: Monat nicht lesbar"))
+                "Zeile im Sheet"
+        }
+        test "Die späte Antwort eines früheren Sheets ändert das offene nicht und steht in der Leiste" {
+            let second = budgetRun [ bm Close; openMsg; bm (TextChanged (holiday.Id, "40")) ] sending
+            let model, external = budgetSteps [ bm (Answered (call, Ok (reportOf [ restaurant, 92m, Written ]))) ] second
+            Expect.equal model.Balance second.Balance "offenes Sheet unverändert"
+            Expect.equal external (toast "92,00 € aus 1 Kategorie zurückgenommen" ToastSuccess) "in der Leiste"
+        }
+        test "Eine Antwort an das offene Sheet steht über dem Knopf und nicht zusätzlich in der Leiste" {
+            let model, external = budgetSteps [ bm (Answered (call, Error "Monat nicht lesbar")) ] sending
+            Expect.equal external Components.Budget.Types.NoOp "keine Meldung"
+            Expect.equal (model.Balance |> Option.bind result) (Some (ResultRefused "Nicht zurückgenommen: Monat nicht lesbar")) "über dem Knopf"
+        }
+    ]
+
+// budgeting-vk926: `RecentCounterpartsLoaded` trug keine Nummer, eine ältere Antwort überschrieb eine neuere.
+let private recentTests =
+    testList "Zuletzt verwendet" [
+        test "Nur die Antwort auf die zuletzt gestartete Abfrage zählt" {
+            let picker = budgetRun [ Components.Budget.Types.SelectCategory food.Id; Components.Budget.Types.OpenPicker ] loaded
+            let first = picker.RecentCounterpartsGeneration
+            let opened = budgetRun [ Components.Budget.Types.OpenBalance ] picker
+            let second = opened.RecentCounterpartsGeneration
+            Expect.notEqual second first "neue Abfrage"
+            let model =
+                budgetRun
+                    [ Components.Budget.Types.RecentCounterpartsLoaded (second, Ok [ holiday.Id ])
+                      Components.Budget.Types.RecentCounterpartsLoaded (first, Error "weg") ]
+                    opened
+            Expect.equal model.RecentCounterparts (Success [ holiday.Id ]) "die Liste aus Abfrage 2 bleibt"
+        }
+    ]
+
 [<Tests>]
 let tests =
-    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests ]
+    testList "Minus ausgleichen" [ rowTests; statusTests; restTests; submitTests; stepTests; undoTests; flowTests; wayTests; pageTests; monthTests; closedAnswerTests; recentTests ]
