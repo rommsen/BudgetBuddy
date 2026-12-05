@@ -24,7 +24,7 @@ research touching this BC, and concept synthesis pages.
 <!-- doing-list:start -->
 <!-- doing-list:end -->
 
-### Done (most recent first; older entries kept for prior-art search)
+### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
 - **banking-import-sw1zc** — "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle" (feature) — `done/banking-import-sw1zc-schattenpruefung-duplikate-gegen-das-kassenbuch.md`
 - **banking-import-gjm4f** — "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht" (bug) — `done/banking-import-gjm4f-farben-bei-unsicherem-ausgang.md`
@@ -52,11 +52,6 @@ research touching this BC, and concept synthesis pages.
 - **banking-import-d0fey** — "Import direkt ins Kassenbuch: „Abrufen“ bucht neue Umsätze ohne Prüfsitzung sofort in Kassenbuch und YNAB als „zu prüfen“, unsichere Duplikate warten im Kassenbuch, der Sync-Ablauf schrumpft auf das Sheet „Abrufen“" (feature) — `done/banking-import-d0fey-import-direkt-ins-kassenbuch.md`
 - **banking-import-bftq0** — "Status der Bankverbindung sichtbar, Bank trennen" (feature) — `done/banking-import-bftq0-status-bankverbindung-und-verlustmeldung.md`
 - **banking-import-v8n3k** — "Verbindungstest bei Connected prüft über den Umsatzabruf, der Kontenabruf fliegt raus" (bug) — `done/banking-import-v8n3k-verbindungstest-bei-connected-scheitert-vermutlich-am-konten.md`
-- **banking-import-z4h6p** — "Bankverbindung übersteht einen Neustart über verschlüsselt gespeichertes Refresh-Token" (feature) — `done/banking-import-z4h6p-bankverbindung-uebersteht-neustart.md`
-- **banking-import-cyg94** — "Sync ohne TAN bei aktiver Bankverbindung, über einen schmalen Bank-Port" (feature) — `done/banking-import-cyg94-sync-ohne-tan-und-bank-port.md`
-- **banking-import-tshq9** — "Bankverbindung als Zustandsautomat mit Erneuern im Hintergrund. Abbruch und Verbindungstest beenden sie nicht mehr" (feature) — `done/banking-import-tshq9-bankverbindung-als-zustandsautomat.md`
-- **banking-import-p5mcp** — "Roman beobachtet die comdirect-Session live über mindestens 2 Stunden und entscheidet Go oder Stop" (spike) — `done/banking-import-p5mcp-session-live-beobachten-go-oder-stop.md`
-- **banking-import-cx4b7** — "Comdirect-Refresh im Client und Beobachtungssonde hinter RUN_INTEGRATION_TESTS" (spike) — `done/banking-import-cx4b7-comdirect-refresh-und-beobachtungssonde.md`
 <!-- done-list:end -->
 
 ### Backlog
