@@ -139,6 +139,7 @@ let init () : Model * Cmd<Msg> =
         PushRetryRows = Map.empty
         SwipedAway = Map.empty
         Selection = NoSelection
+        PickedRows = Map.empty
         SelectionAnchor = None
         SelectionMode = false
         BatchCategoryPickerOpen = false
@@ -5654,6 +5655,11 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
+    // Der Stand gewählter Buchungen für den Fall, dass das Nachladen sie aus dem Fenster schiebt (ledger-fp4wn).
+    // Nur wenn sich Auswahl oder Zeilen geändert haben, sonst bleibt `PickedRows` ohnehin gleich.
+    let model' =
+        if model'.Selection = model.Selection && LanguagePrimitives.PhysicalEquality model'.Entries model.Entries then model'
+        else rememberPickedRows model'
     // Das Durchgehen hält seine Karte in `DetailFor`. Hat ein Schritt im Detail sie geschlossen (etwa
     // „Buchung löschen“), steht die Karte wieder da; das Neulesen überspringt sie, wenn sie weg ist.
     // `showReviewCardAt` zeigt danach eine Karte oder die Endansicht (eine Buchung ohne Stand überspringt

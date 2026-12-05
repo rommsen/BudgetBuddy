@@ -2103,6 +2103,11 @@ type Model = {
     /// denn sie bezieht sich auf einen Treffer.
     Selection: Selection
 
+    /// Der zuletzt geladene Stand jeder Buchung unter `Picked` (ledger-fp4wn). Rutscht eine gewählte Buchung beim
+    /// Nachladen aus dem geladenen Fenster, zählen Leiste, Summenzeile und Panel sie mit diesem Stand weiter.
+    /// `rememberPickedRows` pflegt die Karte nach jeder Nachricht; ohne `Picked` ist sie leer.
+    PickedRows: Map<Guid, LedgerEntryView>
+
     /// Der Anker der Shift-Klick-Spanne am PC: die zuletzt einfach angeklickte Zeile.
     SelectionAnchor: Guid option
 
@@ -2378,8 +2383,10 @@ type SelectionTotals = {
     Amount: Money
 }
 
-/// Anzahl und Summe der Auswahl, ohne neuen Server-Aufruf. `Picked`: die gewählten
-/// geladenen Zeilen. `AllExcept`: `TotalCount` und `TotalAmount` des Treffers minus die
+/// Anzahl und Summe der Auswahl, ohne neuen Server-Aufruf. `Picked`: jede gewählte Id, auch eine,
+/// die das Nachladen aus dem geladenen Fenster geschoben hat (ledger-fp4wn); ihr Betrag kommt aus der
+/// geladenen Zeile, sonst aus `PickedRows`. So zählt die Leiste, was „Geprüft“ und „Kategorie setzen“
+/// schicken. `AllExcept`: `TotalCount` und `TotalAmount` des Treffers minus die
 /// Ausnahmen. In YNAB gelöschte Buchungen zählen in keinem Fall zur Summe, dieselbe
 /// Regel wie bei `TotalAmount` (siehe `applyReviewMarkResult`). Summenzeile und Leiste
 /// lesen nur diese Funktion.
@@ -2391,8 +2398,11 @@ let selectionTotals (model: Model) : SelectionTotals =
     match model.Selection with
     | NoSelection -> { Count = 0; Amount = { Amount = 0m; Currency = currency } }
     | Picked ids ->
-        let rows = entries |> List.filter (fun e -> ids.Contains e.Id)
-        { Count = List.length rows; Amount = { Amount = sumOf rows; Currency = currency } }
+        let loaded = entries |> List.filter (fun e -> ids.Contains e.Id)
+        let loadedIds = loaded |> List.map (fun e -> e.Id) |> Set.ofList
+        let remembered =
+            Set.difference ids loadedIds |> Set.toList |> List.choose (fun id -> Map.tryFind id model.PickedRows)
+        { Count = Set.count ids; Amount = { Amount = sumOf loaded + sumOf remembered; Currency = currency } }
     | AllExcept excluded ->
         // Eine ausgegraute Ausnahme ist schon aus `TotalCount` und `TotalAmount` heraus (`applyFilterEffect`).
         let rows = entries |> List.filter (fun e -> excluded.Contains e.Id && not (model.FilteredOut.Contains e.Id))
@@ -2402,6 +2412,21 @@ let selectionTotals (model: Model) : SelectionTotals =
 /// Läuft eine nicht leere Auswahl? Nur dann zeigt die Summenzeile die Auswahl, und am PC
 /// erscheint die Leiste.
 let hasSelection (model: Model) : bool = (selectionTotals model).Count > 0
+
+/// Pflegt `PickedRows` (ledger-fp4wn): unter `Picked` der Stand jeder gewählten geladenen Zeile, für eine nicht
+/// geladene bleibt der zuletzt gemerkte. Abgewählte fallen heraus, ohne `Picked` ist die Karte leer (Auswahl
+/// aufheben, Filterwechsel, Ende einer Sammelaktion). Läuft nach jeder Nachricht in `update`. Rein.
+let rememberPickedRows (model: Model) : Model =
+    match model.Selection with
+    | Picked ids ->
+        let kept = model.PickedRows |> Map.filter (fun id _ -> ids.Contains id)
+        let rows =
+            model.Entries
+            |> RemoteData.withDefault []
+            |> List.fold (fun acc e -> if ids.Contains e.Id then Map.add e.Id e acc else acc) kept
+        { model with PickedRows = rows }
+    | NoSelection
+    | AllExcept _ -> if Map.isEmpty model.PickedRows then model else { model with PickedRows = Map.empty }
 
 /// Die gewählten geladenen Buchungen in Listenreihenfolge (ledger-cnaz3): Grundlage der Zusammenfassung im Panel.
 /// Unter `AllExcept` sind es nur die geladenen; ob weitere fehlen, sagt `selectionTotals` gegen diese Liste.

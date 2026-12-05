@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 20:00 -- Task verified and completed: ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
+
+**Type:** Work / Task completion
+**Task:** ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
+**Summary:** Unter Picked zählen Leiste, Summenzeile und Panel auch gewählte Buchungen außerhalb des geladenen Fensters, Betrag aus PickedRows
+**Duration:** 44m
+**Verification:** PASS (iteration 2)
+**Files changed:** 4
+**Tests added:** 7
+**ADRs written:** none
+
+---
+
+## 2026-12-05 19:57 -- Verification failed: ledger-fp4wn - Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit
+
+**Type:** Work / Verification failure
+**Task:** ledger-fp4wn - Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA Op Auswahl übernimmt den Satz zu TotalCount und TotalAmount, der nach dem Diff nur noch für AllExcept gilt; der Satz nach jeder Nachricht gepflegt stimmt nicht mit dem Code überein; Code, Tests und Gate bestanden (VERIFY: PASS beim Verifier)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block, Gate der Iteration 1 gilt weiter bei unverändertem Code)
+
+---
+
 ## 2026-12-05 19:52 -- Task verified and completed: ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
 
 **Type:** Work / Task completion
