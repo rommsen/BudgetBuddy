@@ -1,7 +1,7 @@
 ---
 id: design-system-m4e7q
 title: "Modal: Esc schließt den Dialog auch ohne Fokus darin, der Fokus kehrt zum Auslöser zurück"
-status: backlog
+status: todo
 type: bug
 context: design-system
 created: 2026-11-15
