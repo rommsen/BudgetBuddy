@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 8
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 83
+- **Doing:** 0
+- **Done:** 84
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-baw01** — Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“ (bug) — `doing/budgeting-baw01-monatserster-ausgleichen-bei-minus.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-baw01** — Leiste Monatserster zeigt bei Minus in Zu verteilen den Betrag rot mit „ausgleichen“ und öffnet das Sheet „Minus ausgleichen“ (bug) — `done/budgeting-baw01-monatserster-ausgleichen-bei-minus.md`
 - **budgeting-r6c4t** — BB rechnet Vortrag und Zu verteilen als reine Kette und prüft die Regeln im Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten (feature) — `done/budgeting-r6c4t-kette-und-ein-schritt-ruecktest.md`
 - **budgeting-n4k8s** — "Spike: Probe im Test-Budget, wie YNAB eine unkategorisierte Buchung am Monatsende führt und was nach dem späteren Kategorisieren mit Vortrag und Zu verteilen geschieht" (spike) — `done/budgeting-n4k8s-probe-unkategorisiert-am-monatsende.md`
 - **budgeting-ejezq** — "Fehlbetrag mit Fälligkeit: die Zahlung im Monat der vorigen Fälligkeit zählt nicht mehr als gedeckt, ein Jahrestarget stand sonst das ganze Jahr auf erfüllt" (bug) — `done/budgeting-ejezq-jahrestarget-zaehlt-die-zahlung-der-vorigen-periode-als-gedeckt.md`

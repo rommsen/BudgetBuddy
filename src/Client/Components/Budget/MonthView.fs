@@ -513,6 +513,7 @@ let private tileState (state: FieldState) =
     | FieldActive -> Button.TileActive
     | FieldDone -> Button.TileDone
     | FieldOpen -> Button.TileOpen
+    | FieldAlert -> Button.TileAlert
 
 let private fieldTestId (field: MonthStartField) =
     match field with
@@ -526,7 +527,7 @@ let private monthStartFieldButton (panel: bool) (dispatch: Msg -> unit) (f: Mont
         prop.key (fieldTestId f.Field)
         prop.className "grid min-w-0"
         prop.children [
-            Button.tile (fieldTestId f.Field) f.Value f.Label f.Title f.AriaLabel (tileState f.State) (fun () -> dispatch (fieldMsg panel f.Field))
+            Button.tile (fieldTestId f.Field) f.Value f.Label f.Title f.AriaLabel (tileState f.State) (fun () -> dispatch (fieldMsg panel f))
         ]
     ]
 

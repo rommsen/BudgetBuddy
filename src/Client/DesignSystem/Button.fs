@@ -679,17 +679,20 @@ let homeLabelCompact (testId: string) (ariaLabel: string) (away: bool) (text: st
 // ============================================
 
 /// Zustand einer Kachel wie in der Skizze der Leiste Monatserster: aktiv (Akzent-Rand), erledigt (`border-subtle`,
-/// gedämpft) oder offen (`border`).
+/// gedämpft) oder offen (`border`). Alarm: rote Kante auf rot getöntem Grund wie `alertFigure`, der Wert in Rot, beim
+/// Darüberfahren `bg-error/20` (verteilen bei Zu verteilen unter 0, budgeting-baw01).
 type TileState =
     | TileOpen
     | TileDone
     | TileActive
+    | TileAlert
 
 let private tileStateClass (state: TileState) =
     match state with
-    | TileActive -> "border-accent text-text-primary"
-    | TileDone -> "border-border-subtle text-text-secondary"
-    | TileOpen -> "border-border-default text-text-primary"
+    | TileActive -> "border-accent text-text-primary hover:bg-surface-hover"
+    | TileDone -> "border-border-subtle text-text-secondary hover:bg-surface-hover"
+    | TileOpen -> "border-border-default text-text-primary hover:bg-surface-hover"
+    | TileAlert -> $"{Borders.error} {Backgrounds.errorSubtle} {Colors.error} hover:bg-error/20"
 
 /// Eine Kachel: oben ein Wert in Mono 13 px 600, darunter die Bezeichnung 11 px gedämpft, zentriert, mindestens
 /// 52 px hoch, Radius 10 px. Die Bezeichnung bricht in einer schmalen Kachel um, die Kachel wächst mit. `title`: ein
@@ -705,9 +708,9 @@ let tile (testId: string) (value: string) (label: string) (title: string option)
         match ariaLabel with
         | Some text -> prop.ariaLabel text
         | None -> ()
-        prop.custom ("data-state", (match state with TileActive -> "active" | TileDone -> "done" | TileOpen -> "open"))
+        prop.custom ("data-state", (match state with TileActive -> "active" | TileDone -> "done" | TileOpen -> "open" | TileAlert -> "alert"))
         prop.className
-            $"flex flex-col items-center justify-center min-w-0 min-h-[52px] rounded-[10px] border px-0.5 py-1 text-center cursor-pointer touch-manipulation hover:bg-surface-hover transition-colors {tileStateClass state}"
+            $"flex flex-col items-center justify-center min-w-0 min-h-[52px] rounded-[10px] border px-0.5 py-1 text-center cursor-pointer touch-manipulation transition-colors {tileStateClass state}"
         prop.onClick (fun _ -> onClick ())
         prop.children [
             Html.span [ prop.className $"block font-mono {FontSizes.compact} font-semibold tabular-nums"; prop.text value ]

@@ -133,11 +133,18 @@ let private fieldTests =
             Expect.equal (covered 0 (Set.ofList [ OverdrawnField ])).State FieldActive "aktiv geht vor erledigt"
             Expect.equal (covered 2 Set.empty).Label "Überzogene decken" "Bezeichnung"
         }
-        test "Verteilen zeigt Zu verteilen, solange positiv, sonst erledigt" {
-            let spread tbb = monthStartFields CurrentMonth (figures (HintsKnown 0) 0m 0 tbb) Set.empty |> fieldOf DistributeField
-            Expect.equal ((spread 1650m).Value, (spread 1650m).State) ("1.650,00", FieldOpen) "offen"
-            Expect.equal ((spread 0m).Value, (spread 0m).State) (DoneMark, FieldDone) "erledigt"
-            Expect.equal (spread -5m).State FieldDone "negativ"
+        test "Verteilen zeigt Zu verteilen bei Plus, erledigt bei 0, bei Minus den Betrag mit ausgleichen" {
+            // Regressionstest budgeting-baw01: bei Zu verteilen unter 0 zeigte das Feld ✓, als wäre nichts zu tun.
+            for kind in [ CurrentMonth; FutureMonth ] do
+                let spread tbb = monthStartFields kind (figures (HintsKnown 0) 0m 0 tbb) Set.empty |> fieldOf DistributeField
+                Expect.equal (spread 1650m) { Field = DistributeField; Value = "1.650,00"; Label = "verteilen"; State = FieldOpen; Title = None; AriaLabel = None } $"Plus, {kind}"
+                Expect.equal (spread 0m) { Field = DistributeField; Value = DoneMark; Label = "verteilen"; State = FieldDone; Title = None; AriaLabel = None } $"0, {kind}"
+                Expect.equal
+                    (spread -182.9m)
+                    { Field = DistributeField; Value = "-182,90"; Label = "ausgleichen"; State = FieldAlert; Title = None
+                      AriaLabel = Some "Zu verteilen -182,90 €, ausgleichen" }
+                    $"Minus, {kind}"
+                Expect.equal (spread -12345.67m).Value "-12.345,67" $"fünfstelliges Minus, {kind}"
         }
         test "Die Felder stehen in der Reihenfolge der Skizze und folgen dem Monat" {
             let fields = monthStartBar page |> Option.defaultValue []
@@ -161,13 +168,45 @@ let private fieldTests =
     ]
 
 let private fieldMsgTests =
+    let viewOf kind state = { Field = kind; Value = "1"; Label = "x"; State = state; Title = None; AriaLabel = None }
+    /// Zu verteilen -182,90, Felder 1 bis 3 erledigt: die Leiste steht nur über den Kopfknopf.
+    let minusPage = pageWith (frameAt current) (monthOf current -182.9m [ category clothesId "Kleidung" 143m None ]) (checkData false)
+    let tapDistribute panel model =
+        match monthStartBar model with
+        | Some fields -> step (fieldMsg panel (fieldOf DistributeField fields)) model
+        | None -> failwith "Vorbedingung: die Leiste steht"
     testList "Was ein Feld tut" [
         test "Jedes Feld schickt seine Nachricht, nur Überzogene decken unterscheidet PC und Handy" {
             for panel in [ true; false ] do
-                Expect.equal (fieldMsg panel CheckField) OpenTargetCheck $"Targets prüfen, panel {panel}"
-                Expect.equal (fieldMsg panel ApplyField) OpenTargets $"Targets anwenden, panel {panel}"
-                Expect.equal (fieldMsg panel OverdrawnField) (CoverOverdrawn panel) $"Überzogene decken, panel {panel}"
-                Expect.equal (fieldMsg panel DistributeField) (SelectFilter AllCategories) $"verteilen, panel {panel}"
+                Expect.equal (fieldMsg panel (viewOf CheckField FieldOpen)) OpenTargetCheck $"Targets prüfen, panel {panel}"
+                Expect.equal (fieldMsg panel (viewOf ApplyField FieldOpen)) OpenTargets $"Targets anwenden, panel {panel}"
+                Expect.equal (fieldMsg panel (viewOf OverdrawnField FieldOpen)) (CoverOverdrawn panel) $"Überzogene decken, panel {panel}"
+                for state in [ FieldOpen; FieldDone ] do
+                    Expect.equal (fieldMsg panel (viewOf DistributeField state)) (SelectFilter AllCategories) $"verteilen {state}, panel {panel}"
+                Expect.equal (fieldMsg panel (viewOf DistributeField FieldAlert)) OpenBalance $"ausgleichen, panel {panel}"
+        }
+        test "Verteilen bei Minus öffnet das Sheet Minus ausgleichen wie der Kopf, am Handy und am PC, laufend und kommend" {
+            // Regressionstest budgeting-baw01: vorher setzte der Tipp bei Minus nur den Filter Alle.
+            for month in [ current; next ] do
+                let model = step ToggleMonthStart { minusPage with Month = Success (monthOf month -182.9m [ category clothesId "Kleidung" 143m None ]); ChosenMonth = Some month }
+                let viaHead = step OpenBalance model
+                Expect.isSome viaHead.Balance $"Vorbedingung: der Kopf öffnet das Sheet, {month}"
+                for panel in [ true; false ] do
+                    Expect.equal (tapDistribute panel model) viaHead $"dasselbe wie der Kopf, panel {panel}, {month}"
+        }
+        test "Verteilen bei Plus oder 0 setzt den Filter Alle und öffnet kein Sheet" {
+            for tbb in [ 90m; 0m ] do
+                let model =
+                    step ToggleMonthStart { pageWith (frameAt current) (monthOf current tbb [ category clothesId "Kleidung" 143m None ]) (checkData false) with Filter = OverdrawnOnly }
+                for panel in [ true; false ] do
+                    let tapped = tapDistribute panel model
+                    Expect.equal (tapped.Filter, tapped.Balance) (AllCategories, None) $"{tbb}, panel {panel}"
+        }
+        test "Während eines Monatswechsels tut verteilen bei Minus nichts" {
+            let model = step ToggleMonthStart minusPage
+            let changing = step (SelectMonth next) model
+            Expect.isTrue (Components.Budget.Month.monthChanging changing) "der Wechsel läuft"
+            Expect.isNone (tapDistribute true changing).Balance "kein Sheet"
         }
     ]
 
@@ -190,6 +229,12 @@ let private standsTests =
             let settled = pageWith (frameAt current) (settledMonth current) (checkData false)
             Expect.isNone (monthStartBar settled) "Zu verteilen 90 hält sie nicht"
             Expect.isFalse (anyFieldOpen (figures (HintsKnown 0) 0m 0 1650m)) "verteilen zählt nicht"
+        }
+        test "Ein Minus in Zu verteilen allein blendet die Leiste im laufenden Monat nicht ein" {
+            // budgeting-baw01: die Regel bleibt (Roman), das Minus zeigen Kopf-Knopf und „Zu tun“.
+            Expect.isFalse (anyFieldOpen (figures (HintsKnown 0) 0m 0 -182.9m)) "verteilen zählt auch bei Minus nicht"
+            let minus = pageWith (frameAt current) (monthOf current -182.9m [ category clothesId "Kleidung" 143m None ]) (checkData false)
+            Expect.isNone (monthStartBar minus) "die Leiste steht nicht"
         }
         test "Eine Prüfung, die lädt oder nicht lesbar ist, hält die Leiste nicht auf" {
             Expect.isFalse (anyFieldOpen (figures HintsPending 0m 0 0m)) "lädt"
