@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 16:53 -- Modeling / Promoted: ledger-zqst5 - "Kassenbuch am Handy: Suche, Filter-Knopf und Chips haften oben beim Scrollen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 16:53 -- Modeling / Promoted: ledger-fp4wn - "Auswahl außerhalb des geladenen Fensters: Leiste und Panel zählen gewählte, nicht mehr geladene Buchungen mit"
 
 **Type:** Modeling / Promote
