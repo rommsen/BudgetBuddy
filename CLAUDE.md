@@ -123,6 +123,19 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   (Skizze zur Freigabe, Abwägung mit Optionen, Review eines Ergebnisses). Statusmeldungen, nächste Schritte und
   Hinweise wie „Styleguide-Editor starten“ oder „Review-Agents laufen lassen“ stehen kurz in der Antwort, nie
   in einem Artifact.
+- **Prüfliste** (https://claude.ai/artifact/L6YCruuxKW9SjWJf7hsJjW, Sammlung `checks`): Ein Punkt gehört hinein,
+  wenn er von Romans Blick auf BB oder seinem Urteil über BBs Verhalten abhängt. Also:
+  (a) Sichtprüfung einer gebauten Änderung: Route, Gerät (Handy 412 px, PC), Bedingung, unter der sie sichtbar ist,
+  was zu sehen sein soll, Screenshot. Eine konkrete Frage zum Eindruck darf dazu („wirkt das zu laut?“).
+  (b) Nachts oder vom Worker entschieden, weil die Skizze oder die Task es offen ließ: vorher und nachher, Grund,
+  Bild von Skizze und BB nebeneinander.
+  (c) Frage zum Produktverhalten, die Skizze, Task und Styleguide nicht beantworten, mit den Optionen und ihrer Folge.
+  (d) Beobachtung, die nur Roman machen kann (echte Daten, sein Gerät), mit einer Anleitung zum Nachstellen.
+  Nicht hinein gehört, was den Ablauf betrifft: welcher Lauf oder welche Kette als nächstes, ob ein
+  `/architecture-review` oder `/review-agents` laufen soll, Deploy- und Einrichtungsschritte, „los?“-Fragen. Das
+  steht kurz in der Antwort und in „Stand“ im Fahrplan. Ebenfalls nicht hinein: was ein Test oder Verifier schon
+  belegt. Nach jedem work-Lauf bekommt jede sichtbare Änderung und jede Entscheidung nach (b) einen Punkt; gibt es
+  keine, kommt kein Punkt dazu.
 - Worker und Verifier können claude.ai-Artifacts nicht öffnen. Der Conductor liest die Skizze (`Artifact`
   read), legt ihre Dateien und einen Screenshot je Ansicht in den Scratchpad und gibt Worker, Verifier und
   `review-design` die Pfade mit. Die Task trägt ein Kriterium „Seite neben der Skizze verglichen, Abweichungen
