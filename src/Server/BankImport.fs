@@ -38,6 +38,8 @@ type ResolvedTarget = {
 /// Wohin ein Abruf bucht, je Quelle und Konto ein eigenes Ziel (die ING hat zwei Zielkonten, ADR 0102
 /// Punkt 7). Das Ziel trägt die YNAB-Buchungen seines eigenen Kontos: die Duplikaterkennung sieht nur sie.
 type ImportTarget = {
+    /// Der Name des Ziels in Log und Schattenprüfung: `Comdirect`, `ING Girokonto` oder `ING Extra-Konto`.
+    Name: string
     /// Buchungen des YNAB-Kontos dieses Ziels der letzten n Tage. `None`: kein Abgleich möglich, dann
     /// bucht der Abruf nichts (ADR 0093 Punkt 8).
     LoadYnabTransactions: int -> Async<YnabTransaction list option>
@@ -115,6 +117,20 @@ let ingNotSetUp : IngFetchPort = {
     Run = fun _ -> async.Return (BankSkipped NotSetUp)
 }
 
+/// Die Schattenprüfung der Duplikate gegen das Kassenbuch (ADR 0110 Punkt 2, banking-import-sw1zc). Live
+/// `Api.liveDuplicateShadow`: `Ledger.Persistence.loadDuplicateCandidates`, `Persistence.DuplicateComparisons.record`,
+/// die Sitzung aus `SyncSessionManager` und das Server-Log.
+type DuplicateShadowPorts = {
+    /// Die Kandidaten eines Kassenbuch-Kontos mit Datum ab diesem Tag, eine Abfrage je Ziel und Lauf.
+    LoadCandidates: LedgerAccountId -> DateTime -> Async<Ledger.Persistence.DuplicateCandidate list>
+    /// Schreibt die Zeilen, bei denen eine Seite ein Duplikat sieht.
+    Record: Persistence.DuplicateComparisons.DuplicateComparison list -> Async<unit>
+    /// Die Sitzung des Laufs für die Zeilen (live dieselbe wie `SyncSessions.Current`). Der ING-Abruf fragt sie hier,
+    /// nicht über `ImportPorts.Sessions`.
+    CurrentSession: unit -> SyncSession option
+    Log: string -> unit
+}
+
 type ImportPorts = {
     /// Ein Abruf zur Zeit: Start, TAN-Bestätigung und Trennen laufen nacheinander. Ein zweiter
     /// `startSync` während eines Abrufs wartet und bekommt dessen Ergebnis.
@@ -143,6 +159,8 @@ type ImportPorts = {
     Clock: unit -> DateTime
     /// Der Berliner Kalendertag.
     Today: unit -> DateTime
+    /// Die Schattenprüfung (ADR 0110): urteilt neben YNAB gegen das Kassenbuch, ändert nichts am Buchen.
+    DuplicateShadow: DuplicateShadowPorts
 }
 
 // ============================================
@@ -174,6 +192,9 @@ type ImportPlan = {
     ToSendAgain: SyncTransaction list
     /// In YNAB über Reference oder `import_id` gefunden: übersprungen, keine Buchung.
     SafeDuplicatesSkipped: int
+    /// Alle neuen Umsätze mit dem Urteil gegen YNAB, die Menge, die `markDuplicates` sah. Die Schattenprüfung
+    /// vergleicht sie mit dem Urteil gegen das Kassenbuch.
+    Checked: SyncTransaction list
 }
 
 /// Ordnet die klassifizierten Umsätze ein. Zuerst der Abgleich mit dem Kassenbuch über die
@@ -202,6 +223,7 @@ let planImport
         ToBook = toBook
         ToSendAgain = sendAgain
         SafeDuplicatesSkipped = marked |> List.filter isSafeDuplicate |> List.length
+        Checked = marked
     }
 
 /// Das Ereignis-Payload für ein unsicheres Duplikat. `matchEntries` löst die YNAB-Id des Treffers
@@ -322,6 +344,140 @@ type CheckLedger = LedgerAccountId -> SyncTransaction list -> Async<LedgerCheck>
 let noLedgerCheck : CheckLedger = fun _ _ -> async.Return { Holds = Map.empty; VanishedKeys = 0 }
 
 // ============================================
+// Schattenprüfung gegen das Kassenbuch (ADR 0110, banking-import-sw1zc)
+// ============================================
+
+/// Warum die beiden Urteile auseinandergehen, oder dass sie übereinstimmen (ADR 0110 Punkt 2).
+type ComparisonClass =
+    /// Beide Urteile stimmen überein (sicher, unsicher).
+    | SameVerdict
+    /// Der YNAB-Treffer ist im Kassenbuch nicht über `ynab` verknüpft: der Spiegel hat ihn noch nicht geholt.
+    | MirrorBehind
+    /// Der Treffer im Kassenbuch ist nicht mit YNAB verknüpft (wartend, Push gescheitert, in BB erfasst).
+    | OnlyInLedger
+    /// Beide Seiten haben die Daten und urteilen verschieden.
+    | RuleDiffers
+
+/// Die Klasse in Tabelle und Log.
+let comparisonClassText (comparisonClass: ComparisonClass) : string =
+    match comparisonClass with
+    | SameVerdict -> "gleich"
+    | MirrorBehind -> "Spiegel zurück"
+    | OnlyInLedger -> "nur im Kassenbuch"
+    | RuleDiffers -> "Regel weicht ab"
+
+/// Ein Urteil in der Tabelle.
+let verdictText (status: DuplicateStatus) : string =
+    match status with
+    | ConfirmedDuplicate _ -> "sicheres Duplikat"
+    | PossibleDuplicate _ -> "unsicheres Duplikat"
+    | NotDuplicate _ -> "kein Duplikat"
+
+/// Der Vergleich beider Urteile für einen Umsatz, bei dem eine Seite ein Duplikat sieht.
+type DuplicateComparisonOutcome = {
+    ImportId: string
+    YnabVerdict: DuplicateStatus
+    LedgerVerdict: DuplicateStatus
+    YnabMatchId: string option
+    LedgerMatch: Ledger.Persistence.DuplicateCandidate option
+    Class: ComparisonClass
+}
+
+/// Was die Schattenprüfung eines Ziels ergab: wie viele Umsätze geprüft wurden und die Zeilen.
+type ShadowCheckResult = {
+    Checked: int
+    Comparisons: DuplicateComparisonOutcome list
+}
+
+/// Vergleicht für jeden neuen Umsatz (`ImportPlan.Checked`) das Urteil gegen YNAB mit dem gegen das Kassenbuch.
+/// `matchEntries` sind die YNAB-Ids, die BB über die `ynab`-Verknüpfung kennt. Sagen beide „kein Duplikat“, entsteht
+/// keine Zeile. Rein.
+let compareDuplicateVerdicts
+    (scheme: ImportScheme)
+    (ynabTransactions: YnabTransaction list)
+    (matchEntries: Map<string, EntryId>)
+    (candidates: Ledger.Persistence.DuplicateCandidate list)
+    (checkedTransactions: SyncTransaction list)
+    : ShadowCheckResult =
+    let kindOf (status: DuplicateStatus) =
+        match status with
+        | ConfirmedDuplicate _ -> 2
+        | PossibleDuplicate _ -> 1
+        | NotDuplicate _ -> 0
+    let config = DuplicateDetection.defaultConfig
+    let comparisons =
+        checkedTransactions
+        |> List.choose (fun tx ->
+            let bankTx = tx.Transaction
+            let ynabVerdict, ynabMatch =
+                DuplicateDetection.detectDuplicateWithMatch config scheme.ReferenceOf scheme.ImportIdOf ynabTransactions bankTx
+            let ledgerVerdict, ledgerMatchId =
+                DuplicateDetection.detectDuplicateInLedger config scheme.ReferenceOf scheme.ImportIdOf candidates bankTx
+            let ledgerMatch =
+                ledgerMatchId |> Option.bind (fun id -> candidates |> List.tryFind (fun c -> c.EntryId = id))
+            if kindOf ynabVerdict = 0 && kindOf ledgerVerdict = 0 then
+                None
+            else
+                let comparisonClass =
+                    if kindOf ynabVerdict = kindOf ledgerVerdict then SameVerdict
+                    elif ynabMatch |> Option.exists (fun y -> not (Map.containsKey y.Id matchEntries)) then MirrorBehind
+                    elif ledgerMatch |> Option.exists (fun c -> not c.LinkedToYnab) then OnlyInLedger
+                    else RuleDiffers
+                Some
+                    { ImportId = scheme.ImportIdOf bankTx.Id
+                      YnabVerdict = ynabVerdict
+                      LedgerVerdict = ledgerVerdict
+                      YnabMatchId = ynabMatch |> Option.map (fun y -> y.Id)
+                      LedgerMatch = ledgerMatch
+                      Class = comparisonClass })
+    { Checked = checkedTransactions.Length; Comparisons = comparisons }
+
+/// Die Log-Zeile eines Ziels, nur Zahlen und der Name des Ziels. „gleich“ zählt jeden Umsatz, bei dem beide Urteile
+/// übereinstimmen, auch „kein Duplikat“ auf beiden Seiten.
+let shadowCheckLogLine (targetName: string) (result: ShadowCheckResult) : string =
+    let count comparisonClass = result.Comparisons |> List.filter (fun c -> c.Class = comparisonClass) |> List.length
+    let deviating = result.Comparisons |> List.filter (fun c -> c.Class <> SameVerdict) |> List.length
+    $"Schattenprüfung {targetName}: {result.Checked} geprüft, {result.Checked - deviating} gleich, {deviating} abweichend (Spiegel zurück {count MirrorBehind}, nur im Kassenbuch {count OnlyInLedger}, Regel {count RuleDiffers})"
+
+/// Läuft die Schattenprüfung eines Ziels: Kandidaten lesen (Datum ab heute − (`DaysToFetch` + 7)), vergleichen, Zeilen
+/// schreiben, Log-Zeile. Eine Ausnahme loggt nur den Typnamen; das Buchen hängt nie davon ab.
+let private runDuplicateShadow
+    (ports: ImportPorts)
+    (scheme: ImportScheme)
+    (target: ImportTarget)
+    (ledgerAccountId: LedgerAccountId)
+    (request: FetchRequest)
+    (ynabTransactions: YnabTransaction list)
+    (matchEntries: Map<string, EntryId>)
+    (checkedTransactions: SyncTransaction list)
+    : Async<unit> =
+    async {
+        let shadow = ports.DuplicateShadow
+        try
+            let fromDay = request.Today.Date.AddDays(-(float (request.DaysToFetch + 7)))
+            let! candidates = shadow.LoadCandidates ledgerAccountId fromDay
+            let result = compareDuplicateVerdicts scheme ynabTransactions matchEntries candidates checkedTransactions
+            let sessionId =
+                shadow.CurrentSession () |> Option.map (fun session -> let (SyncSessionId id) = session.Id in id.ToString())
+            let rows =
+                result.Comparisons
+                |> List.map (fun c ->
+                    ({ SessionId = sessionId
+                       Bank = target.Name
+                       ImportId = c.ImportId
+                       YnabVerdict = verdictText c.YnabVerdict
+                       LedgerVerdict = verdictText c.LedgerVerdict
+                       YnabTransactionId = c.YnabMatchId
+                       EntryId = c.LedgerMatch |> Option.map (fun m -> let (EntryId id) = m.EntryId in id.ToString())
+                       Class = comparisonClassText c.Class
+                       RecordedAt = request.Now } : Persistence.DuplicateComparisons.DuplicateComparison))
+            do! shadow.Record rows
+            shadow.Log (shadowCheckLogLine target.Name result)
+        with ex ->
+            shadow.Log $"Schattenprüfung {target.Name} abgebrochen ({ex.GetType().Name})"
+    }
+
+// ============================================
 // Abrufen und Buchen
 // ============================================
 
@@ -367,6 +523,8 @@ let bookFetched
                     let plan = planImport scheme request.Now known ynabTransactions classified
                     let! matchEntries =
                         LedgerCommands.entriesOfYnabTransactions (ynabTransactions |> List.map (fun y -> y.Id))
+                    // Die Schattenprüfung läuft vor dem Buchen: sonst sähe sie die eben gebuchten Umsätze als Treffer.
+                    do! runDuplicateShadow ports scheme target resolved.LedgerAccountId request ynabTransactions matchEntries plan.Checked
                     let! check = checkLedger resolved.LedgerAccountId plan.ToBook
                     let holds =
                         plan.ToBook

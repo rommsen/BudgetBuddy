@@ -105,7 +105,8 @@ type private TargetProbe() =
     member val YnabLoads = ref 0
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
     member this.Target (account: IngImportAccount) : ImportTarget =
-        { LoadYnabTransactions = fun _ -> async {
+        { Name = "ING " + kindName account.Kind
+          LoadYnabTransactions = fun _ -> async {
               Interlocked.Increment this.YnabLoads |> ignore
               return this.Ynab }
           Resolve = fun () -> async {
@@ -144,6 +145,9 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     member val Today = DateTime(2026, 12, 5) with get, set
     /// Wie oft der Lauf die gebuchten ING-Buchungen eines Kontos las (eine Abfrage je Konto, kein N+1).
     member val BookedReads = ref 0
+    /// Die Zeilen und Log-Zeilen der Schattenprüfung.
+    member val ShadowRows = ResizeArray<Persistence.DuplicateComparisons.DuplicateComparison>()
+    member val ShadowLog = ResizeArray<string>()
     member _.Values = values
     member _.TargetOf (iban: string) = targets[iban]
     member this.Log = String.concat "\n" this.LogLines
@@ -174,7 +178,12 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
             BookImports = fun at push mirror ledger candidates -> this.Book at push mirror ledger candidates
             LastStart = ref None
             Clock = fun () -> now
-            Today = fun () -> this.Today }
+            Today = fun () -> this.Today
+            DuplicateShadow =
+              { LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
+                Record = fun rows -> async { lock this.ShadowRows (fun () -> this.ShadowRows.AddRange rows) }
+                CurrentSession = fun () -> None
+                Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) } }
         Settings = this.SettingsPorts
         TargetOf = fun account -> targets[account.Iban].Target account
         BookedOf = fun account days -> async {
@@ -824,10 +833,16 @@ let liveProbeTests =
                             BookImports = bookNothing
                             LastStart = ref None
                             Clock = fun () -> DateTime.UtcNow
-                            Today = fun () -> today }
+                            Today = fun () -> today
+                            DuplicateShadow =
+                              { LoadCandidates = fun _ _ -> async.Return []
+                                Record = fun _ -> async.Return ()
+                                CurrentSession = fun () -> None
+                                Log = printfn "%s" } }
                         Settings = settingsPorts
                         TargetOf = fun account ->
-                            { LoadYnabTransactions = fun _ -> async.Return (Some [])
+                            { Name = "ING " + kindName account.Kind
+                              LoadYnabTransactions = fun _ -> async.Return (Some [])
                               Resolve = fun () -> async {
                                   return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId ()
                                               YnabAccountId = account.YnabAccountId
@@ -1279,4 +1294,37 @@ let ingBookedReadTests =
             for label, entry in expected do
                 Expect.equal (byKey.TryFind entry.ImportId) (Some entry) label
             Expect.equal read.Length expected.Count "keine weiteren Buchungen"
+    ]
+
+// ============================================
+// Schattenprüfung im ING-Abruf (banking-import-sw1zc, ADR 0110)
+// ============================================
+
+[<Tests>]
+let duplicateShadowIngTests =
+    // Geteilt: die In-Memory-DB. Je Probe ein eigenes Kassenbuch-Konto, je Fall eigene Verwendungszwecke.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Schattenprüfung im ING-Abruf" [
+        for iban, kind, name in [ giroIban, IngGiro, "ING Girokonto"; extraIban, IngExtra, "ING Extra-Konto" ] do
+            testCase $"{name}: ein unsicheres Duplikat nur in YNAB wartet wie heute, die Zeile sagt Spiegel zurück" <| fun () ->
+                let day = DateTime(2026, 12, 3)
+                let u = umsatz day -18.40m "Buchhandlung Beispiel" (fresh "Schatten")
+                let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ u ])
+                (probe.TargetOf iban).Ynab <-
+                    Some [ { Id = "ynab-nur-in-ynab"; Date = day; Amount = eur -18.40m; Payee = Some "Buchhandlung Beispiel"; Memo = None
+                             ImportId = None; CategoryId = None; CategoryName = None; TransferAccountId = None } ]
+                let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
+                Expect.equal (counts.NewEntries, counts.Held) (1, 1) "wartet wie heute"
+                Expect.isEmpty (probe.TargetOf iban).Pushes "kein Push wie heute"
+                match List.ofSeq probe.ShadowRows with
+                | [ row ] ->
+                    Expect.equal
+                        (row.Bank, row.ImportId, row.YnabVerdict, row.LedgerVerdict, row.YnabTransactionId, row.Class)
+                        (name, (keysOf iban [ u ]).Head, "unsicheres Duplikat", "kein Duplikat", Some "ynab-nur-in-ynab", "Spiegel zurück")
+                        "eine Zeile"
+                | other -> failtestf "eine Zeile erwartet, waren %A" other
+                Expect.equal
+                    (List.ofSeq probe.ShadowLog)
+                    [ $"Schattenprüfung {name}: 1 geprüft, 0 gleich, 1 abweichend (Spiegel zurück 1, nur im Kassenbuch 0, Regel 0)" ]
+                    "nur Zahlen und der Name des Ziels"
     ]

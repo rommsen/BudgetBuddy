@@ -624,3 +624,105 @@ let transferMatchTests =
             Expect.equal (found |> Option.map (fun t -> t.Id)) (Some "ynab-uebertrag") "derselbe Treffer"
         }
     ]
+
+// ============================================
+// Duplikatprüfung gegen das Kassenbuch (banking-import-sw1zc, ADR 0110)
+// ============================================
+
+/// Das Urteil als Wort, damit die erwarteten Urteile als Literale im Test stehen.
+let private verdictOf (status: DuplicateStatus) =
+    match status with
+    | ConfirmedDuplicate _ -> "sicher"
+    | PossibleDuplicate _ -> "unsicher"
+    | NotDuplicate _ -> "kein"
+
+/// Eine Buchung im Kassenbuch als Kandidat, erfundene Daten. Ohne Angabe kein Übertrag und mit YNAB verknüpft.
+let private candidate (date: DateTime) (amount: decimal) (payee: string option) (memo: string option) (importIds: string list) : Ledger.Persistence.DuplicateCandidate =
+    { EntryId = Ledger.Events.newEntryId ()
+      Date = date
+      Amount = { Amount = amount; Currency = "EUR" }
+      Payee = payee
+      Memo = memo
+      ImportIds = importIds
+      TransferAccountId = None
+      TransferEntryId = None
+      LinkedToYnab = true }
+
+[<Tests>]
+let ledgerDuplicateTests =
+    // Dieselben Fälle wie oben gegen YNAB (`detectDuplicate`), die Urteile stehen als Literale da.
+    let day = DateTime(2026, 11, 20)
+    let bankTx = createBankTransaction "REF-KASSENBUCH-1" (Some "Bäckerei Beispiel") "Brötchen" -4.20m day
+    let judge candidates = detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId candidates bankTx
+    let verdict candidates = judge candidates |> fst |> verdictOf
+    let unrelated = candidate day -99m (Some "Anderer Laden") None []
+    testList "Duplikatprüfung gegen das Kassenbuch" [
+        test "die Reference im Memo ist ein sicheres Duplikat" {
+            Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None (Some "Brötchen, Ref: REF-KASSENBUCH-1") [] ]) "sicher" "Reference"
+        }
+
+        test "die import_id als Verknüpfung ist ein sicheres Duplikat" {
+            Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None None [ generateImportId bankTx.Id ] ]) "sicher" "import_id"
+        }
+
+        test "eine Ersatz-import_id mit :r1 ist ein sicheres Duplikat" {
+            Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None None [ generateImportId bankTx.Id + ":r1" ] ]) "sicher" ":r1"
+        }
+
+        test "eine fremde import_id ist kein Duplikat" {
+            Expect.equal (verdict [ candidate (day.AddDays 9.0) -1m None None [ "BB:ANDERE" ]; unrelated ]) "kein" "fremd"
+        }
+
+        test "Betrag und Payee gleich am Vortag, am selben Tag und am Folgetag sind unsichere Duplikate, zwei Tage später nicht" {
+            let at offset = verdict [ candidate (day.AddDays offset) -4.20m (Some "Bäckerei Beispiel") None [] ]
+            Expect.equal [ at -1.0; at 0.0; at 1.0; at 2.0 ] [ "unsicher"; "unsicher"; "unsicher"; "kein" ] "Tag -1, 0, +1, +2"
+        }
+
+        test "ein um 0,01 verschiedener Betrag ist kein Duplikat" {
+            Expect.equal (verdict [ candidate day -4.21m (Some "Bäckerei Beispiel") None [] ]) "kein" "Betrag"
+        }
+
+        test "der Payee passt in beide Richtungen, wenn einer den anderen enthält" {
+            Expect.equal (verdict [ candidate day -4.20m (Some "BÄCKEREI") None [] ]) "unsicher" "Kassenbuch im Bank-Payee"
+            Expect.equal (verdict [ candidate day -4.20m (Some "Bäckerei Beispiel GmbH Filiale 3") None [] ]) "unsicher" "Bank-Payee im Kassenbuch"
+        }
+
+        test "ohne Payee im Kassenbuch ist es kein Duplikat" {
+            Expect.equal (verdict [ candidate day -4.20m None None [] ]) "kein" "Payee fehlt"
+        }
+
+        test "ein Übertrag mit fremdem Payee, gleichem Betrag und Tag ist ein unsicheres Duplikat" {
+            let transfer =
+                { candidate (day.AddDays 1.0) -4.20m (Some "Transfer : Tagesgeld") None [] with
+                    TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
+            Expect.equal (verdict [ transfer ]) "unsicher" "Übertrag"
+        }
+
+        test "ein Übertrag, bei dem nur die Gegenbuchung gesetzt ist, ist am Vortag ein unsicheres Duplikat, egal welcher Payee" {
+            let transfer =
+                { candidate (day.AddDays -1.0) -4.20m (Some "Ganz anders") None [] with
+                    TransferEntryId = Some (Ledger.Events.newEntryId ()) }
+            let status, hit = judge [ transfer ]
+            Expect.equal (verdictOf status) "unsicher" "nur TransferEntryId"
+            Expect.equal hit (Some transfer.EntryId) "der Übertrag ist der Treffer"
+        }
+
+        test "die Reference geht der import_id vor und die import_id dem unscharfen Treffer" {
+            let fuzzy = candidate day -4.20m (Some "Bäckerei Beispiel") None []
+            let byImportId = candidate (day.AddDays 9.0) -1m None None [ generateImportId bankTx.Id ]
+            let byReference = candidate (day.AddDays 9.0) -2m None (Some "x, Ref: REF-KASSENBUCH-1") []
+            let status, hit = judge [ fuzzy; byImportId; byReference ]
+            Expect.equal (verdictOf status, hit) ("sicher", Some byReference.EntryId) "Reference zuerst"
+            let status, hit = judge [ fuzzy; byImportId ]
+            Expect.equal (verdictOf status, hit) ("sicher", Some byImportId.EntryId) "dann import_id"
+            let status, hit = judge [ unrelated; fuzzy ]
+            Expect.equal (verdictOf status, hit) ("unsicher", Some fuzzy.EntryId) "dann unscharf"
+        }
+
+        test "eine Quelle ohne Reference im Memo erkennt kein sicheres Duplikat über ein Ref im Memo" {
+            let withRef = candidate (day.AddDays 9.0) -1m None (Some "Text, Ref: ING:0123456789abcdef0123456789ab") []
+            let ingTx = createBankTransaction "ING:0123456789abcdef0123456789ab" (Some "Kiosk") "Text" -1m day
+            let status, hit = detectDuplicateInLedger defaultConfig (fun _ -> None) (fun (TransactionId id) -> id) [ withRef ] ingTx
+            Expect.equal (verdictOf status, hit) ("kein", None) "ING: kein Abgleich übers Memo"
+        }
+    ]

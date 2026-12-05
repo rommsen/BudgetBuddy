@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 3
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 30
+- **Doing:** 0
+- **Done:** 31
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-sw1zc** — "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle" (feature) — `doing/banking-import-sw1zc-schattenpruefung-duplikate-gegen-das-kassenbuch.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **banking-import-sw1zc** — "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle" (feature) — `done/banking-import-sw1zc-schattenpruefung-duplikate-gegen-das-kassenbuch.md`
 - **banking-import-gjm4f** — "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht" (bug) — `done/banking-import-gjm4f-farben-bei-unsicherem-ausgang.md`
 - **banking-import-kqj13** — "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“" (bug) — `done/banking-import-kqj13-bankeinstellungen-nach-ds-muster.md`
 - **banking-import-kksz1** — "Tote Typen und tautologische Tests rund um Comdirect und Duplikate" (chore) — `done/banking-import-kksz1-tote-typen-tautologische-tests.md`

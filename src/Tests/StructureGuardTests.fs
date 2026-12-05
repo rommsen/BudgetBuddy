@@ -1247,7 +1247,8 @@ let private ingFetchRunWirings =
       @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s*\}"
       // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests). Die
       // YNAB-Buchungen erreichen YNAB nur im laufenden Dienst: hier bleibt, dass sie dasselbe Konto lesen wie `Resolve`.
-      @"\{\s*LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
+      // Der Name des Ziels (banking-import-sw1zc) steht davor, sein Wert ist per Verhalten geprüft (`IngImportTests`).
+      @"\{\s*Name\s*=\s*[^\n]+\s+LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
       @"\bAddBank\s*=\s*SyncSessionManager\.addBank\b" ]
 
 /// Die Muster aus `ingFetchRunWirings`, die im Quelltext fehlen.
@@ -1268,7 +1269,8 @@ let ingFetchRunWiringGuardTests =
                     "let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget ="
                     "    let (YnabAccountId accountGuid) = account.YnabAccountId"
                     "    let accountIdOpt = Some (accountGuid.ToString())"
-                    "    { LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt"
+                    "    { Name = \"ING \" + Server.Ing.IngImport.kindName account.Kind"
+                    "      LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt"
                     "      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }"
                     ""
                     "    AddBank = SyncSessionManager.addBank"
