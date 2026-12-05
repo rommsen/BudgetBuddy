@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 14:34 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 22m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-t6w3b: 1
+**Commits:** 3
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 0% product-facing / 100% harness / 0% bookkeeping (1 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-05 14:34 -- Task verified and completed: budgeting-t6w3b - "Spike: Probe im Test-Budget, was YNAB als Zu verteilen eines Monats meldet, wenn spätere Monate Geld zuweisen oder ins Minus gehen"
 
 **Type:** Work / Task completion
