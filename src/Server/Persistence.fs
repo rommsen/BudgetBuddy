@@ -371,7 +371,7 @@ let initializeDatabaseOn (conn: SqliteConnection) =
     use cmdComparisons = new SqliteCommand("""
         CREATE TABLE IF NOT EXISTS import_duplicate_comparisons (
             session_id TEXT,
-            bank TEXT NOT NULL,
+            target TEXT NOT NULL,
             import_id TEXT NOT NULL,
             ynab_verdict TEXT NOT NULL,
             ledger_verdict TEXT NOT NULL,
@@ -1032,9 +1032,11 @@ module SyncSessions =
 module DuplicateComparisons =
     /// Eine Zeile der Schattenprüfung: Sitzung, Ziel (`Comdirect`, `ING Girokonto`, `ING Extra-Konto`), die `import_id`
     /// des Umsatzes, beide Urteile, die Treffer (YNAB-Id, Kassenbuch-Id), die Klasse und der Zeitpunkt (UTC).
+    /// Die Texte der Urteile (`BankImport.verdictText`) und der Klasse (`BankImport.comparisonClassText`) sind das
+    /// Speicherformat der Tabelle und ändern sich nicht ohne Migration der vorhandenen Zeilen.
     type DuplicateComparison = {
         SessionId: string option
-        Bank: string
+        Target: string
         ImportId: string
         YnabVerdict: string
         LedgerVerdict: string
@@ -1052,10 +1054,10 @@ module DuplicateComparisons =
             for c in comparisons do
                 conn.Execute(
                     """INSERT INTO import_duplicate_comparisons
-                         (session_id, bank, import_id, ynab_verdict, ledger_verdict, ynab_transaction_id, entry_id, class, recorded_at)
-                       VALUES (@sessionId, @bank, @importId, @ynabVerdict, @ledgerVerdict, @ynabTransactionId, @entryId, @comparisonClass, @recordedAt)""",
+                         (session_id, target, import_id, ynab_verdict, ledger_verdict, ynab_transaction_id, entry_id, class, recorded_at)
+                       VALUES (@sessionId, @target, @importId, @ynabVerdict, @ledgerVerdict, @ynabTransactionId, @entryId, @comparisonClass, @recordedAt)""",
                     {| sessionId = Option.toObj c.SessionId
-                       bank = c.Bank
+                       target = c.Target
                        importId = c.ImportId
                        ynabVerdict = c.YnabVerdict
                        ledgerVerdict = c.LedgerVerdict

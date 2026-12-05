@@ -2048,7 +2048,7 @@ let duplicateShadowTests =
                 Expect.equal
                     row
                     { SessionId = sessionIdOf probe
-                      Bank = "Comdirect"
+                      Target = "Comdirect"
                       ImportId = Booking.importIdOf reference
                       YnabVerdict = "unsicheres Duplikat"
                       LedgerVerdict = "kein Duplikat"
@@ -2174,5 +2174,31 @@ let comparisonClassTests =
 
         test "ist der Treffer im Kassenbuch mit YNAB verknüpft, kennt YNAB ihn aber nicht, weicht die Regel ab" {
             Expect.equal (classOf [] Map.empty [ ledger (Some "Bäckerei Beispiel") true ]) [ RuleDiffers ] "Regel"
+        }
+
+        test "sieht YNAB ein sicheres und das Kassenbuch ein unsicheres Duplikat, ist das nicht gleich" {
+            let ynabWithRef = { ynab with Memo = Some "Brötchen, Ref: REF-KLASSE" }
+            Expect.equal (classOf [ ynabWithRef ] (Map.ofList [ "ynab-klasse", entry ]) [ ledger (Some "Bäckerei Beispiel") true ]) [ RuleDiffers ] "sicher gegen unsicher"
+        }
+
+        test "ist der YNAB-Treffer nicht verknüpft und der Treffer im Kassenbuch nicht mit YNAB verknüpft, geht Spiegel zurück vor" {
+            // YNAB unsicher über Betrag, Tag und Payee; das Kassenbuch sicher über die Reference einer wartenden Buchung.
+            let waiting = { ledger None false with Date = day.AddDays 9.0; Amount = { Amount = -1m; Currency = "EUR" }; Memo = Some "Brötchen, Ref: REF-KLASSE" }
+            Expect.equal (classOf [ ynab ] Map.empty [ waiting ]) [ MirrorBehind ] "Spiegel zurück zuerst"
+        }
+
+        test "die Log-Zeile zählt nur im Kassenbuch und Regel getrennt" {
+            let outcome comparisonClass =
+                { ImportId = "BB:ERFUNDEN"
+                  YnabVerdict = NotDuplicate (emptyDetectionDetails "REF-KLASSE")
+                  LedgerVerdict = NotDuplicate (emptyDetectionDetails "REF-KLASSE")
+                  YnabMatchId = None
+                  LedgerMatch = None
+                  Class = comparisonClass }
+            let result = { Checked = 5; Comparisons = [ outcome OnlyInLedger; outcome OnlyInLedger; outcome RuleDiffers; outcome SameVerdict ] }
+            Expect.equal
+                (shadowCheckLogLine "ING Girokonto" result)
+                "Schattenprüfung ING Girokonto: 5 geprüft, 2 gleich, 3 abweichend (Spiegel zurück 0, nur im Kassenbuch 2, Regel 1)"
+                "Zähler je Klasse"
         }
     ]

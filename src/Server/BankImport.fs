@@ -358,7 +358,8 @@ type ComparisonClass =
     /// Beide Seiten haben die Daten und urteilen verschieden.
     | RuleDiffers
 
-/// Die Klasse in Tabelle und Log.
+/// Die Klasse in Tabelle und Log. Der Text ist das Speicherformat in `import_duplicate_comparisons`: nicht ohne
+/// Migration der vorhandenen Zeilen ändern.
 let comparisonClassText (comparisonClass: ComparisonClass) : string =
     match comparisonClass with
     | SameVerdict -> "gleich"
@@ -366,7 +367,8 @@ let comparisonClassText (comparisonClass: ComparisonClass) : string =
     | OnlyInLedger -> "nur im Kassenbuch"
     | RuleDiffers -> "Regel weicht ab"
 
-/// Ein Urteil in der Tabelle.
+/// Ein Urteil in der Tabelle. Der Text ist das Speicherformat in `import_duplicate_comparisons`: nicht ohne Migration
+/// der vorhandenen Zeilen ändern.
 let verdictText (status: DuplicateStatus) : string =
     match status with
     | ConfirmedDuplicate _ -> "sicheres Duplikat"
@@ -399,11 +401,17 @@ let compareDuplicateVerdicts
     (candidates: Ledger.Persistence.DuplicateCandidate list)
     (checkedTransactions: SyncTransaction list)
     : ShadowCheckResult =
-    let kindOf (status: DuplicateStatus) =
+    let isNotDuplicate (status: DuplicateStatus) =
         match status with
-        | ConfirmedDuplicate _ -> 2
-        | PossibleDuplicate _ -> 1
-        | NotDuplicate _ -> 0
+        | NotDuplicate _ -> true
+        | ConfirmedDuplicate _ | PossibleDuplicate _ -> false
+    /// Dieselbe Art von Urteil (sicher, unsicher, kein Duplikat), die Details zählen nicht.
+    let sameKind (a: DuplicateStatus) (b: DuplicateStatus) =
+        match a, b with
+        | ConfirmedDuplicate _, ConfirmedDuplicate _
+        | PossibleDuplicate _, PossibleDuplicate _
+        | NotDuplicate _, NotDuplicate _ -> true
+        | _ -> false
     let config = DuplicateDetection.defaultConfig
     let comparisons =
         checkedTransactions
@@ -415,11 +423,11 @@ let compareDuplicateVerdicts
                 DuplicateDetection.detectDuplicateInLedger config scheme.ReferenceOf scheme.ImportIdOf candidates bankTx
             let ledgerMatch =
                 ledgerMatchId |> Option.bind (fun id -> candidates |> List.tryFind (fun c -> c.EntryId = id))
-            if kindOf ynabVerdict = 0 && kindOf ledgerVerdict = 0 then
+            if isNotDuplicate ynabVerdict && isNotDuplicate ledgerVerdict then
                 None
             else
                 let comparisonClass =
-                    if kindOf ynabVerdict = kindOf ledgerVerdict then SameVerdict
+                    if sameKind ynabVerdict ledgerVerdict then SameVerdict
                     elif ynabMatch |> Option.exists (fun y -> not (Map.containsKey y.Id matchEntries)) then MirrorBehind
                     elif ledgerMatch |> Option.exists (fun c -> not c.LinkedToYnab) then OnlyInLedger
                     else RuleDiffers
@@ -463,7 +471,7 @@ let private runDuplicateShadow
                 result.Comparisons
                 |> List.map (fun c ->
                     ({ SessionId = sessionId
-                       Bank = target.Name
+                       Target = target.Name
                        ImportId = c.ImportId
                        YnabVerdict = verdictText c.YnabVerdict
                        LedgerVerdict = verdictText c.LedgerVerdict
