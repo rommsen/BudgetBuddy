@@ -4,7 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-04, nach Etappe 4 Punkt 1, erste Welle (ledger-w3n8d, budgeting-r6c4t, budgeting-n4k8s) samt Review.
+Zuletzt aktualisiert: 2026-12-05, nach infrastructure-v8f6m (Umstieg auf vite-plugin-fable 0.6.1, Deploy entsperrt), Review steht aus.
+
+- **2026-12-05:** Deploy vom Morgen scheiterte im Docker-Bau (FS0243 im `postinstall` von vite-plugin-fable 0.2.1 mit
+  SDK 10.0.404), die Produktion blieb auf dem alten Stand. infrastructure-v8f6m (Client-Bau ohne Installationsskripte)
+  gebaut, Verifier PASS in Iteration 1, integriert in 00059280: vite-plugin-fable 0.6.1, Vite 8.4.1, Fable 5.21,
+  Feliz 3.4.0, Tailwind 4.3.5; Frontend-Stufe des Dockerfiles auf dem Microsoft-SDK-Image mit Node per apk und
+  `npm ci --ignore-scripts`; Wächter `scripts/client-build-ohne-installskripte.test.mjs`. Entschieden (Roman): eine
+  Task ohne Notbehelf, Microsoft-Image für beide Stufen, Wächter plus einmaliger Docker-Bau als Beleg. Zwei Brüche des
+  neuen Kompilats behoben (ADR 0108): `src/Client/UrlRouter.fs` ersetzt `React.router` aus Feliz.Router 4.0.0 (im
+  Kompilat `throw 1`, leere App), `scripts/simplejson-list-fix.mjs` lässt Fable.SimpleJson Liste und Option wieder
+  richtig serialisieren (sonst scheitert jede Remoting-Anfrage mit Liste oder Option). Bildvergleich alt gegen neu auf
+  fünf Routen ohne Abweichung. Gate VERIFY: PASS (dotnet 6132, node 447), Docker-Bau lokal mit SDK 10.0.404 durch.
+  **Nicht deployt, nicht gepusht.** Vor dem Deploy empfohlen: infrastructure-r3k7w (Remoting-Rundreise gegen den
+  echten Server für Liste in der Anfrage, Map, Set, Result, int64; liegt im Backlog) und `/review-agents`
+  (review-frontend, review-tests) über 00059280. Nach dem Deploy: App am Handy und PC öffnen (neuer Service Worker,
+  Hinweis „Neue Version“), eine Buchung aufteilen und eine Kategorie ändern; der Dienst „YNAB-Referenz“ aus
+  budgeting-r6c4t läuft an, danach die Liste des Ein-Schritt-Rücktests mit Roman durchgehen. `main` braucht nach dem
+  Holen einmal `npm ci`. Die Vermerke „Nicht deployt“ weiter unten bei infrastructure-wn83c, budgeting-ejezq,
+  banking-import-gjm4f und ledger-t7k2w sind überholt: laut Roman (2026-12-05) sind sie deployt. Nächster Schritt
+  danach wie bisher: budgeting-f9m2x und budgeting-j5v7a nachziehen und promoten. `todo/` ist leer.
 
 - **2026-12-04 (Nacht):** Erste Welle von Etappe 4 Punkt 1, alle drei Verifier PASS in Iteration 1.
   budgeting-n4k8s (Probe im Test-Budget): Minus auf Uncategorized am Monatsende senkt Zu verteilen des Folgemonats
