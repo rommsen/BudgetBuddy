@@ -576,16 +576,19 @@ let listTests =
             Expect.equal reloaded.Selection NoSelection "Auswahl bleibt leer"
             Expect.equal sentReload [ RunLoadEntriesPage 0 ] "Seite 1 mit der aktiven Sortierung"
 
-        testCase "TotalsRefreshed ersetzt nur Treffer und Summe, und nur im Stale-Zustand" <| fun () ->
+        testCase "TotalsRefreshed ersetzt nur Treffer und Summe, und nur für die zuletzt gestartete Abfrage" <| fun () ->
             let page : LedgerEntryPage =
                 { Entries = []; TotalCount = 7; TotalAmount = eur -70m; DeletedCount = 1; NeedsReviewCount = 2; AskLenaCount = 0; WithoutCategoryCount = 0 }
             let stale = { defaultModel () with OrderStale = true }
-            let model, _, _ = update (TotalsRefreshed (0, Ok page)) stale
+            let started, answer = Components.Ledger.State.startTotalsRefresh stale
+            let model, _, _ = update (answer (Ok page)) started
             Expect.equal model.TotalCount 7 "Treffer"
             Expect.equal model.TotalAmount (eur -70m) "Summe"
             Expect.hasLength (entriesOf model) 2 "Zeilen unverändert"
-            let fresh, _, _ = update (TotalsRefreshed (0, Ok page)) (defaultModel ())
-            Expect.equal fresh.TotalCount 2 "ohne Stale kein Eingriff"
+            // ledger-mmh7k: eine später gestartete Abfrage macht die frühere Antwort alt.
+            let restarted, _ = Components.Ledger.State.startTotalsRefresh started
+            let superseded, _, _ = update (answer (Ok page)) restarted
+            Expect.equal superseded.TotalCount 2 "die ältere Antwort greift nicht"
 
         testCase "Die ausgegraute Zeile ist von Alle auswählen ausgenommen und nicht wählbar" <| fun () ->
             let model0 = { defaultModel () with FilteredOut = Set.singleton (idOf 1); TotalCount = 1 }

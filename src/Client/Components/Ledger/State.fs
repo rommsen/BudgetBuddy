@@ -170,6 +170,7 @@ let init () : Model * Cmd<Msg> =
         OrderStale = false
         EntriesGeneration = 0
         RefreshGeneration = 0
+        TotalsGeneration = 0
         ListActivity = ListIdle
         Review = None
         ReviewGeneration = 0
@@ -371,11 +372,145 @@ let buildPageQuery (model: Model) (accountId: Guid option) (page: int) : LedgerE
     Sort = effectiveSort model
 }
 
-/// Trägt das Ergebnis eines Prüfvermerk-Befehls in die geladene Liste ein (ledger-r777c):
-/// setzt `NeedsReview` (wenn `needsReview` gesetzt ist) und den offenen Fehlschlag der
-/// Zeile, passt den Zähler "Zu prüfen (n)" an und nimmt die Zeile aus der Liste, wenn der
-/// Chip "Zu prüfen" aktiv ist und sie nicht mehr zu prüfen ist. Der Zeilenzustand
-/// (Laden/Fehler) wird dabei zurückgesetzt. Rein, ohne Proxy.
+/// Die Buchung aus der geladenen Liste, sonst die Momentaufnahme des offenen Details.
+let private findEntry (model: Model) (entryId: Guid) : LedgerEntryView option =
+    let loaded =
+        match model.Entries with
+        | Success entries -> entries |> List.tryFind (fun e -> e.Id = entryId)
+        | _ -> None
+    loaded |> Option.orElse (model.DetailFor |> Option.filter (fun d -> d.Id = entryId))
+
+/// Ersetzt die Buchung in der geladenen Liste und im offenen Detail.
+let private replaceEntry (updated: LedgerEntryView) (model: Model) : Model =
+    let entries =
+        match model.Entries with
+        | Success list -> Success (list |> List.map (fun e -> if e.Id = updated.Id then updated else e))
+        | other -> other
+    let detail =
+        match model.DetailFor with
+        | Some d when d.Id = updated.Id -> Some updated
+        | other -> other
+    { model with Entries = entries; DetailFor = detail }
+
+/// Fällt die geänderte Zeile aus dem aktiven Filter, bleibt sie ausgegraut stehen und zählt
+/// für den Seitenversatz wie eine entfernte Zeile; Trefferzahl und Summe gehen sofort mit.
+/// Macht eine Rücknahme sie wieder zum Treffer, kehrt alles um. Rein.
+let private applyFilterEffect (updated: LedgerEntryView) (model: Model) : Model =
+    let matches = rowMatchesFilters model.Filters updated
+    let wasOut = model.FilteredOut.Contains updated.Id
+    let amount = if updated.DeletedInYnab then 0m else updated.Amount.Amount
+    let loadedCount (m: Model) =
+        (match m.Entries with Success list -> List.length list | _ -> 0) - Set.count m.FilteredOut
+    match matches, wasOut with
+    | false, false ->
+        // Eine ausgegraute Buchung trägt kein Häkchen: unter `Picked` verlässt sie die Auswahl, sonst träfe eine
+        // Sammelaktion sie unsichtbar. Unter `AllExcept` gehört sie nicht mehr zum Treffer; eine Ausnahme bleibt
+        // stehen, damit eine Rücknahme sie nicht wieder wählt (`selectionTotals` zählt sie nicht doppelt ab).
+        let selection =
+            match model.Selection with
+            | Picked _ -> removeFromSelection updated.Id model.Selection
+            | other -> other
+        let m =
+            { model with
+                Selection = selection
+                FilteredOut = Set.add updated.Id model.FilteredOut
+                LocallyRemoved = model.LocallyRemoved + 1
+                TotalCount = max 0 (model.TotalCount - 1)
+                TotalAmount = { model.TotalAmount with Amount = model.TotalAmount.Amount - amount } }
+        { m with HasMoreEntries = loadedCount m < m.TotalCount }
+    | true, true ->
+        let m =
+            { model with
+                FilteredOut = Set.remove updated.Id model.FilteredOut
+                LocallyRemoved = max 0 (model.LocallyRemoved - 1)
+                TotalCount = model.TotalCount + 1
+                TotalAmount = { model.TotalAmount with Amount = model.TotalAmount.Amount + amount } }
+        { m with HasMoreEntries = loadedCount m < m.TotalCount }
+    | _ -> model
+
+/// Ändert die Buchung den Schlüssel der aktiven Sortierung? Dann sortiert sie um: die Liste bleibt stehen und bietet
+/// "Neu laden" an (ADR 0051 Punkt 7, ADR 0055 Punkt 9). Nach Kategorie zählen Kategorie, Aufteilung und Übertrag.
+let private sortKeyChanged (field: LedgerSortField) (before: LedgerEntryView) (after: LedgerEntryView) : bool =
+    match field with
+    | SortByCategory ->
+        before.CategoryId <> after.CategoryId
+        || List.isEmpty before.Splits <> List.isEmpty after.Splits
+        || before.IsTransfer <> after.IsTransfer
+    | SortByAmount -> before.Amount.Amount <> after.Amount.Amount
+    | SortByPayee -> before.Payee <> after.Payee
+    | SortByDate
+    | SortByAccount -> false
+
+/// Was eine Einzeländerung an der Liste bewirkt hat (`applyEntryChange`).
+type private EntryChange = {
+    /// Der Zustand nach der Änderung.
+    Changed: Model
+    /// Stand die Buchung auf einer geladenen Seite? Nur dann gehen Treffer, Summe und Filter mit.
+    Loaded: bool
+    /// Hat die Änderung den Schlüssel der aktiven Sortierung verschoben (`OrderStale` ist dann gesetzt)?
+    OrderChanged: bool
+}
+
+/// Der eine Weg jeder Einzeländerung an einer Buchung (ledger-mmh7k): Kategorie, Übertrag, Split, Flag, Memo, Betrag,
+/// Payee, Prüfvermerk, jedes Rückgängig und die Neuholung. `before` ist der Stand vor der Antwort (geladene Zeile,
+/// sonst das Detail), `after` der neue. Ersetzt Zeile und Detail. Steht die Buchung auf einer geladenen Seite, bucht
+/// die Summenzeile die Differenz aus neuem und altem Betrag (eine ausgegraute oder in YNAB gelöschte Zeile trägt
+/// nichts bei), danach gilt der Filter neu (`applyFilterEffect` mit dem neuen Betrag: ausgegraut, Treffer, Summe,
+/// `Picked`), und ein verschobener Sortierschlüssel setzt `OrderStale`. Eine Buchung, die nur im Detail steht, ändert
+/// Treffer, Summe, `FilteredOut` und `LocallyRemoved` nie: sie war vielleicht nie im Treffer, und der Versatz der
+/// nächsten Seite stimmte sonst nicht mehr. Eine Schleife über die Liste, nicht mehr. Rein.
+let private applyEntryChange (before: LedgerEntryView) (after: LedgerEntryView) (model: Model) : EntryChange =
+    let loaded = ref false
+    let entries =
+        match model.Entries with
+        | Success list ->
+            Success (
+                list
+                |> List.map (fun e ->
+                    if e.Id = after.Id then
+                        loaded.Value <- true
+                        after
+                    else
+                        e)
+            )
+        | other -> other
+    let detail =
+        match model.DetailFor with
+        | Some d when d.Id = after.Id -> Some after
+        | other -> other
+    let replaced = { model with Entries = entries; DetailFor = detail }
+    if not loaded.Value then
+        { Changed = replaced; Loaded = false; OrderChanged = false }
+    else
+        let amountOf (e: LedgerEntryView) = if e.DeletedInYnab then 0m else e.Amount.Amount
+        let diff = if replaced.FilteredOut.Contains after.Id then 0m else amountOf after - amountOf before
+        let withSum =
+            if diff = 0m then replaced
+            else { replaced with TotalAmount = { replaced.TotalAmount with Amount = replaced.TotalAmount.Amount + diff } }
+        let filtered = applyFilterEffect after withSum
+        let orderChanged = sortKeyChanged (effectiveSort filtered).Field before after
+        { Changed = (if orderChanged then { filtered with OrderStale = true } else filtered)
+          Loaded = true
+          OrderChanged = orderChanged }
+
+/// `applyEntryChange`, wenn nur der neue Zustand zählt.
+let private changeEntry (before: LedgerEntryView) (after: LedgerEntryView) (model: Model) : Model =
+    (applyEntryChange before after model).Changed
+
+/// Liegt eine Buchung dieses Kontos im Umfang der Liste ("Alle Konten" oder ihr Konto)? Umfang wie
+/// `NeedsReviewCount` und die Summenzeile.
+let private inAccountScope (model: Model) (accountId: Guid) : bool =
+    match model.SelectedFilter with
+    | Some (OneAccount id) -> id = accountId
+    | Some AllAccounts
+    | None -> true
+
+/// Trägt das Ergebnis eines Prüfvermerk-Befehls ein (ledger-r777c): setzt `NeedsReview` (wenn `needsReview` gesetzt
+/// ist) und den offenen Fehlschlag in Zeile und offenem Detail, auch für eine Buchung, die nur über
+/// `#/ledger/entry/<id>` im Detail steht (ledger-mmh7k, über `applyEntryChange`). Der Zähler "Zu prüfen (n)" folgt
+/// für eine geladene Buchung immer, für eine nur im Detail stehende nur im Umfang des Kontos (`inAccountScope`).
+/// Ist der Chip "Zu prüfen" aktiv und die geladene Zeile nicht mehr zu prüfen, verlässt sie die Liste. Der
+/// Zeilenzustand (Laden/Fehler) wird dabei zurückgesetzt. Rein, ohne Proxy.
 let private applyReviewMarkResult
     (entryId: Guid)
     (needsReview: bool option)
@@ -383,51 +518,49 @@ let private applyReviewMarkResult
     (model: Model)
     : Model =
     let cleared = { model with ReviewMarkRows = model.ReviewMarkRows |> Map.remove entryId }
-
-    match cleared.Entries with
-    | Success entries ->
-        match entries |> List.tryFind (fun e -> e.Id = entryId) with
-        | None -> cleared
-        | Some entry ->
-            let newNeedsReview = needsReview |> Option.defaultValue entry.NeedsReview
-            let updated = { entry with NeedsReview = newNeedsReview; ReviewMarkWriteBackFailure = failureOf entry }
-            // Das offene Detail zeigt dieselbe Buchung: eine Zeile, die die Liste verlässt
-            // (Chip "Zu prüfen"), liest es sonst nur noch aus der Momentaufnahme.
-            let cleared =
-                match cleared.DetailFor with
-                | Some detail when detail.Id = entryId -> { cleared with DetailFor = Some updated }
-                | _ -> cleared
-            let countDelta =
-                match entry.NeedsReview, newNeedsReview with
-                | true, false -> -1
-                | false, true -> 1
-                | _ -> 0
-            // Eine Zeile mit offenem Fehlschlag bleibt stehen, auch wenn sie nicht mehr zu
-            // prüfen ist: sie trägt den Hinweis "Prüfvermerk nicht in YNAB". Der Zähler
-            // folgt trotzdem dem BB-Stand (ADR 0050, Punkt 11).
-            let leavesList = cleared.OnlyNeedsReview && not newNeedsReview && updated.ReviewMarkWriteBackFailure.IsNone
-            let remaining =
-                if leavesList then entries |> List.filter (fun e -> e.Id <> entryId)
-                else entries |> List.map (fun e -> if e.Id = entryId then updated else e)
-            let totalCount = if leavesList then max 0 (cleared.TotalCount - 1) else cleared.TotalCount
+    match findEntry cleared entryId with
+    | None -> cleared
+    | Some entry ->
+        let newNeedsReview = needsReview |> Option.defaultValue entry.NeedsReview
+        let updated = { entry with NeedsReview = newNeedsReview; ReviewMarkWriteBackFailure = failureOf entry }
+        let change = applyEntryChange entry updated cleared
+        let changed = change.Changed
+        let countDelta =
+            match entry.NeedsReview, newNeedsReview with
+            | true, false -> -1
+            | false, true -> 1
+            | _ -> 0
+        let countDelta = if change.Loaded || inAccountScope changed entry.AccountId then countDelta else 0
+        let counted = { changed with NeedsReviewCount = max 0 (changed.NeedsReviewCount + countDelta) }
+        // Eine Zeile mit offenem Fehlschlag bleibt stehen, auch wenn sie nicht mehr zu
+        // prüfen ist: sie trägt den Hinweis "Prüfvermerk nicht in YNAB". Der Zähler
+        // folgt trotzdem dem BB-Stand (ADR 0050, Punkt 11).
+        let leavesList =
+            change.Loaded && counted.OnlyNeedsReview && not newNeedsReview && updated.ReviewMarkWriteBackFailure.IsNone
+        match counted.Entries with
+        | Success entries when leavesList ->
+            let remaining = entries |> List.filter (fun e -> e.Id <> entryId)
+            // Eine ausgegraute Zeile ist schon aus Treffer, Summe und Versatz heraus (`applyFilterEffect`).
+            let wasOut = counted.FilteredOut.Contains entryId
+            let totalCount = if wasOut then counted.TotalCount else max 0 (counted.TotalCount - 1)
             let totalAmount =
-                if leavesList && not entry.DeletedInYnab then
-                    { cleared.TotalAmount with Amount = cleared.TotalAmount.Amount - entry.Amount.Amount }
+                if not wasOut && not entry.DeletedInYnab then
+                    { counted.TotalAmount with Amount = counted.TotalAmount.Amount - entry.Amount.Amount }
                 else
-                    cleared.TotalAmount
-            { cleared with
+                    counted.TotalAmount
+            { counted with
                 Entries = Success remaining
-                NeedsReviewCount = max 0 (cleared.NeedsReviewCount + countDelta)
+                FilteredOut = Set.remove entryId counted.FilteredOut
                 TotalCount = totalCount
                 TotalAmount = totalAmount
-                LocallyRemoved = (if leavesList then cleared.LocallyRemoved + 1 else cleared.LocallyRemoved)
+                LocallyRemoved = (if wasOut then counted.LocallyRemoved else counted.LocallyRemoved + 1)
                 // Eine Zeile, die die Liste verlässt, verlässt auch die Auswahl (ledger-r1d2f).
-                Selection = (if leavesList then removeFromSelection entryId cleared.Selection else cleared.Selection)
-                SelectionAnchor = (if leavesList && cleared.SelectionAnchor = Some entryId then None else cleared.SelectionAnchor)
+                Selection = removeFromSelection entryId counted.Selection
+                SelectionAnchor = (if counted.SelectionAnchor = Some entryId then None else counted.SelectionAnchor)
                 // Liegt der Fokus auf der Zeile, die geht, rückt er auf die nach (ledger-rjb8w).
-                FocusedRow = (if leavesList then focusAfterRemoval entries entryId cleared.FocusedRow else cleared.FocusedRow)
+                FocusedRow = focusAfterRemoval entries entryId counted.FocusedRow
                 HasMoreEntries = List.length remaining < totalCount }
-    | _ -> cleared
+        | _ -> counted
 
 /// Trägt das Ergebnis von "Erneut senden" am Hinweis "Noch nicht in YNAB" in die Zeile und
 /// das offene Detail ein (ledger-cks06): Erfolg verknüpft die Buchung und löscht den
@@ -539,14 +672,6 @@ let private applyUndoReviewMarkBatch
 // Kategorie ändern im Detail (ledger-sfab0, ADR 0055)
 // ============================================
 
-/// Die Buchung aus der geladenen Liste, sonst die Momentaufnahme des offenen Details.
-let private findEntry (model: Model) (entryId: Guid) : LedgerEntryView option =
-    let loaded =
-        match model.Entries with
-        | Success entries -> entries |> List.tryFind (fun e -> e.Id = entryId)
-        | _ -> None
-    loaded |> Option.orElse (model.DetailFor |> Option.filter (fun d -> d.Id = entryId))
-
 let private categoryOfId (model: Model) (id: YnabCategoryId option) : YnabCategory option =
     match model.Categories, id with
     | Success categories, Some wanted -> categories |> List.tryFind (fun c -> c.Id = wanted)
@@ -567,10 +692,18 @@ let entryRefreshAnswer (model: Model) (entryId: Guid) : Result<LedgerEntryView o
     let basis = findEntry model entryId
     fun result -> EntryRefreshed (entryId, basis, result)
 
-/// Die Antwort einer Summen-Abfrage, gebunden an die Liste beim Start der Abfrage.
+/// Die Antwort einer Summen-Abfrage, gebunden an die Liste und an die Summen-Nummer beim Start der Abfrage
+/// (ledger-mmh7k).
 let totalsRefreshAnswer (model: Model) : Result<LedgerEntryPage, string> -> Msg =
     let generation = model.EntriesGeneration
-    fun result -> TotalsRefreshed (generation, result)
+    let totals = model.TotalsGeneration
+    fun result -> TotalsRefreshed (generation, totals, result)
+
+/// Start einer Summen-Abfrage (`RunRefreshTotals`): zählt die Summen-Nummer weiter, damit nur die Antwort der zuletzt
+/// gestarteten gilt, und bindet die Antwort an sie (ledger-mmh7k). Rein, weil der Abfrage-Zweig unter .NET nicht läuft.
+let startTotalsRefresh (model: Model) : Model * (Result<LedgerEntryPage, string> -> Msg) =
+    let started = { model with TotalsGeneration = model.TotalsGeneration + 1 }
+    started, totalsRefreshAnswer started
 
 /// Die Antwort einer Seiten-Abfrage, gebunden an die Liste beim Start der Abfrage. Erfolg und
 /// Scheitern tragen dieselbe Generation: eine verspätete Wiederholung der alten Abfrage ersetzt so
@@ -609,54 +742,6 @@ let refreshRequest (model: Model) : (LedgerEntryPageQuery * (Result<LedgerEntryP
         Some (query, entriesRefreshAnswer model)
     | _ -> None
 
-/// Ersetzt die Buchung in der geladenen Liste und im offenen Detail.
-let private replaceEntry (updated: LedgerEntryView) (model: Model) : Model =
-    let entries =
-        match model.Entries with
-        | Success list -> Success (list |> List.map (fun e -> if e.Id = updated.Id then updated else e))
-        | other -> other
-    let detail =
-        match model.DetailFor with
-        | Some d when d.Id = updated.Id -> Some updated
-        | other -> other
-    { model with Entries = entries; DetailFor = detail }
-
-/// Fällt die geänderte Zeile aus dem aktiven Filter, bleibt sie ausgegraut stehen und zählt
-/// für den Seitenversatz wie eine entfernte Zeile; Trefferzahl und Summe gehen sofort mit.
-/// Macht eine Rücknahme sie wieder zum Treffer, kehrt alles um. Rein.
-let private applyFilterEffect (updated: LedgerEntryView) (model: Model) : Model =
-    let matches = rowMatchesFilters model.Filters updated
-    let wasOut = model.FilteredOut.Contains updated.Id
-    let amount = if updated.DeletedInYnab then 0m else updated.Amount.Amount
-    let loadedCount (m: Model) =
-        (match m.Entries with Success list -> List.length list | _ -> 0) - Set.count m.FilteredOut
-    match matches, wasOut with
-    | false, false ->
-        // Eine ausgegraute Buchung trägt kein Häkchen: unter `Picked` verlässt sie die Auswahl, sonst träfe eine
-        // Sammelaktion sie unsichtbar. Unter `AllExcept` gehört sie nicht mehr zum Treffer; eine Ausnahme bleibt
-        // stehen, damit eine Rücknahme sie nicht wieder wählt (`selectionTotals` zählt sie nicht doppelt ab).
-        let selection =
-            match model.Selection with
-            | Picked _ -> removeFromSelection updated.Id model.Selection
-            | other -> other
-        let m =
-            { model with
-                Selection = selection
-                FilteredOut = Set.add updated.Id model.FilteredOut
-                LocallyRemoved = model.LocallyRemoved + 1
-                TotalCount = max 0 (model.TotalCount - 1)
-                TotalAmount = { model.TotalAmount with Amount = model.TotalAmount.Amount - amount } }
-        { m with HasMoreEntries = loadedCount m < m.TotalCount }
-    | true, true ->
-        let m =
-            { model with
-                FilteredOut = Set.remove updated.Id model.FilteredOut
-                LocallyRemoved = max 0 (model.LocallyRemoved - 1)
-                TotalCount = model.TotalCount + 1
-                TotalAmount = { model.TotalAmount with Amount = model.TotalAmount.Amount + amount } }
-        { m with HasMoreEntries = loadedCount m < m.TotalCount }
-    | _ -> model
-
 /// Trägt das Ergebnis von `setEntryCategory` in den Zustand ein. `newId` ist die gewählte
 /// Kategorie, `fallbackName` der Name, falls die Kategorienliste sie nicht kennt (Rücknahme).
 /// `showCard`: die Karte "Budget nach dem Wechsel" zeigen (nicht bei der Rücknahme). Das
@@ -677,7 +762,7 @@ let private applyCategoryResult
     match findEntry cleared entryId with
     | None -> cleared, Cmd.none
     | Some entry when outcome.Change = CategoryUnchanged ->
-        replaceEntry { entry with CategorizationWriteBackFailure = categoryFailureOf outcome entry } cleared, Cmd.none
+        changeEntry entry { entry with CategorizationWriteBackFailure = categoryFailureOf outcome entry } cleared, Cmd.none
     | Some entry ->
         let oldId = entry.CategoryId |> Option.map YnabCategoryId
         let category = categoryOfId cleared newId
@@ -703,16 +788,14 @@ let private applyCategoryResult
             | _ -> cleared
         let version = cleared.CategoryCardVersion + 1
         let hasCard = showCard && not (List.isEmpty lines)
-        let withEntry = replaceEntry updated shifted
         let withCard =
-            { withEntry with
+            { shifted with
                 CategoryCard = (if hasCard then Some { EntryId = entryId; Lines = lines; Version = version } else None)
                 CategoryCardVersion = (if hasCard then version else cleared.CategoryCardVersion) }
-        let filtered = applyFilterEffect updated withCard
-        // Ändert sich der Schlüssel der aktiven Sortierung, sortiert die Zeile um: die Liste
-        // bleibt stehen und bietet "Neu laden" an (ADR 0055, Punkt 9).
-        let orderChanged = (effectiveSort filtered).Field = SortByCategory && oldId <> newId
-        let finalModel = if orderChanged then { filtered with OrderStale = true } else filtered
+        // Zeile, Detail, Summe, Filter und Sortierschlüssel (ADR 0055, Punkt 9) über den gemeinsamen Weg.
+        let change = applyEntryChange entry updated withCard
+        let finalModel = change.Changed
+        let orderChanged = change.OrderChanged
         let timer =
             if hasCard then
                 Cmd.OfAsync.perform
@@ -740,7 +823,7 @@ let private afterTransferCleared (entryId: Guid) (outcome: CategoryChangeOutcome
     | Some _, CategoryChanged ->
         let model' =
             match findEntry model entryId with
-            | Some entry -> replaceEntry { entry with IsTransfer = false; TransferAccountId = None } model
+            | Some entry -> changeEntry entry { entry with IsTransfer = false; TransferAccountId = None } model
             | None -> model
         model', Cmd.batch [ cmd; Cmd.ofMsg (RunRefreshEntry entryId) ]
     | _ -> model, cmd
@@ -769,10 +852,12 @@ let applyTransferResult (entryId: Guid) (YnabAccountId account) (outcome: Catego
             | CategorySent -> None
             | CategoryNotSent -> entry.CategorizationWriteBackFailure
         match outcome.Change with
-        | CategoryUnchanged -> replaceEntry { entry with CategorizationWriteBackFailure = failure } cleared
+        | CategoryUnchanged -> changeEntry entry { entry with CategorizationWriteBackFailure = failure } cleared
         | CategoryChanged ->
             let name = transferAccountName cleared account
-            replaceEntry
+            // Filter und Sortierung wie bei einer Kategorieänderung (ledger-mmh7k).
+            changeEntry
+                entry
                 { entry with
                     IsTransfer = true
                     TransferAccountId = Some account
@@ -802,18 +887,17 @@ let private applyFlagResult (entryId: Guid) (newState: FlagState) (outcome: Flag
     match findEntry cleared entryId with
     | None -> cleared
     | Some entry when outcome.Change = FlagUnchanged ->
-        replaceEntry { entry with FlagWriteBackFailure = flagFailureOf outcome entry } cleared
+        changeEntry entry { entry with FlagWriteBackFailure = flagFailureOf outcome entry } cleared
     | Some entry ->
         let updated =
             { entry with
                 Flag = flagOfState newState
                 FlagWriteBackFailure = flagFailureOf outcome entry }
         let isLena (e: LedgerEntryView) = if e.Flag = AskLena then 1 else 0
-        let withEntry =
-            replaceEntry
-                updated
-                { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + isLena updated - isLena entry) }
-        applyFilterEffect updated withEntry
+        changeEntry
+            entry
+            updated
+            { cleared with AskLenaCount = max 0 (cleared.AskLenaCount + isLena updated - isLena entry) }
 
 /// Der offene Fehlschlag der Buchung nach einem Memo-Befehl: der Grund aus der Antwort,
 /// `None` nach erfolgreichem Versand; ohne Änderung und ohne Versand bleibt ein bisheriger
@@ -826,7 +910,7 @@ let private memoFailureOf (outcome: MemoOutcome) (entry: LedgerEntryView) : stri
 
 /// Trägt das Ergebnis von `setEntryMemo` in den Zustand ein (ADR 0062): die Zeile bekommt das
 /// gespeicherte Memo und den Zustand des Zurückschreibens, das Eingabefeld dieser Buchung
-/// schließt. Rein, ohne Proxy.
+/// schließt. Passt die Zeile nicht mehr zur Suche, steht sie ausgegraut (`applyEntryChange`). Rein, ohne Proxy.
 let private applyMemoResult (entryId: Guid) (outcome: MemoOutcome) (model: Model) : Model =
     let cleared =
         { model with
@@ -835,9 +919,11 @@ let private applyMemoResult (entryId: Guid) (outcome: MemoOutcome) (model: Model
     match findEntry cleared entryId with
     | None -> cleared
     | Some entry when outcome.MemoChange = MemoUnchanged ->
-        replaceEntry { entry with MemoWriteBackFailure = memoFailureOf outcome entry } cleared
+        changeEntry entry { entry with MemoWriteBackFailure = memoFailureOf outcome entry } cleared
     | Some entry ->
-        replaceEntry
+        // Die Suche prüft Payee und Memo: der Filter gilt neu (ledger-mmh7k).
+        changeEntry
+            entry
             { entry with
                 Memo = outcome.CurrentMemo
                 MemoWriteBackFailure = memoFailureOf outcome entry }
@@ -868,30 +954,50 @@ let private amountFailureOf (outcome: AmountOutcome) (entry: LedgerEntryView) : 
     | AmountNotSent -> if outcome.AmountChange = AmountUnchanged then entry.AmountWriteBackFailure else None
 
 /// Trägt das Ergebnis von `setEntryAmount` in den Zustand ein (ADR 0092): die Zeile bekommt den
-/// Betrag und den Zustand des Zurückschreibens, das Sheet dieser Buchung schließt. Hat der Server
-/// die Gegenbuchung eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), zeigt auch ihre
-/// geladene Zeile den Betrag mit umgekehrtem Vorzeichen, ohne Neuladen. Rein.
-let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: Model) : Model =
+/// Betrag und den Zustand des Zurückschreibens, das Sheet dieser Buchung schließt. Summenzeile, Filter
+/// und Sortierung gehen über `applyEntryChange` mit (ledger-mmh7k). Hat der Server die Gegenbuchung
+/// eines Übertrags mitgezogen (`CounterpartEntryId`, ledger-t4rk8), gilt dasselbe für ihre geladene
+/// Zeile, mit umgekehrtem Vorzeichen, ohne Neuladen. Ist sie nicht geladen, aber im Umfang der Liste
+/// ("Alle Konten" oder ihr Konto), holt der Folgebefehl Trefferzahl und Summe still neu. Rein.
+let private applyAmountResult (entryId: Guid) (outcome: AmountOutcome) (model: Model) : Model * Cmd<Msg> =
     let cleared =
         { model with
             AmountRows = model.AmountRows |> Map.remove entryId
             AmountEdit = model.AmountEdit |> Option.filter (fun edit -> edit.AmountEntryId <> entryId) }
-    let withCounterpart (m: Model) =
-        match outcome.CounterpartEntryId |> Option.bind (findEntry m) with
-        | Some counterpart ->
-            replaceEntry
-                { counterpart with Amount = { outcome.CurrentAmount with Amount = -outcome.CurrentAmount.Amount } }
-                m
-        | None -> m
-    match findEntry cleared entryId with
-    | None -> withCounterpart cleared
-    | Some entry ->
-        replaceEntry
-            { entry with
-                Amount = outcome.CurrentAmount
-                AmountWriteBackFailure = amountFailureOf outcome entry }
-            cleared
-        |> withCounterpart
+    let entry = findEntry cleared entryId
+    let withEntry =
+        match entry with
+        | None -> cleared
+        | Some entry ->
+            changeEntry
+                entry
+                { entry with
+                    Amount = outcome.CurrentAmount
+                    AmountWriteBackFailure = amountFailureOf outcome entry }
+                cleared
+    match outcome.CounterpartEntryId with
+    | None -> withEntry, Cmd.none
+    | Some counterpartId ->
+        let counterpartAmount = { outcome.CurrentAmount with Amount = -outcome.CurrentAmount.Amount }
+        let loaded =
+            match findEntry withEntry counterpartId with
+            | Some counterpart ->
+                applyEntryChange counterpart { counterpart with Amount = counterpartAmount } withEntry
+            | None -> { Changed = withEntry; Loaded = false; OrderChanged = false }
+        // Das Konto der Gegenbuchung: das Konto des Kassenbuchs zum Übertragsziel der Buchung. Unbekannt zählt als im
+        // Umfang, eine überflüssige Summenabfrage schadet nicht.
+        let counterpartInScope () =
+            match cleared.SelectedFilter with
+            | Some (OneAccount id) ->
+                let ledgerAccount =
+                    match entry |> Option.bind (fun e -> e.TransferAccountId), cleared.Accounts with
+                    | Some ynabId, Success view ->
+                        view.Accounts |> List.tryFind (fun a -> a.YnabAccountId = Some (YnabAccountId ynabId))
+                    | _ -> None
+                ledgerAccount |> Option.forall (fun a -> a.Id = id)
+            | _ -> true
+        let refresh = if not loaded.Loaded && counterpartInScope () then Cmd.ofMsg RunRefreshTotals else Cmd.none
+        loaded.Changed, refresh
 
 /// Der offene Fehlschlag nach der Antwort von `setEntryPayee` (Muster `memoFailureOf`).
 let private payeeFailureOf (outcome: PayeeOutcome) (entry: LedgerEntryView) : string option =
@@ -901,7 +1007,8 @@ let private payeeFailureOf (outcome: PayeeOutcome) (entry: LedgerEntryView) : st
     | PayeeNotSent -> if outcome.PayeeChange = PayeeUnchanged then entry.PayeeWriteBackFailure else None
 
 /// Trägt das Ergebnis von `setEntryPayee` in den Zustand ein (ledger-fxt09): die Zeile bekommt den
-/// Payee und den Zustand des Zurückschreibens, die Auswahl dieser Buchung schließt. Nach einer
+/// Payee und den Zustand des Zurückschreibens, die Auswahl dieser Buchung schließt. Filter und
+/// Sortierung nach Payee gehen über `applyEntryChange` mit (ledger-mmh7k). Nach einer
 /// Änderung laden die Payees der Auswahl beim nächsten Öffnen neu. Rein.
 let applyPayeeResult (entryId: Guid) (outcome: PayeeOutcome) (model: Model) : Model =
     let cleared =
@@ -914,7 +1021,8 @@ let applyPayeeResult (entryId: Guid) (outcome: PayeeOutcome) (model: Model) : Mo
     match findEntry cleared entryId with
     | None -> cleared
     | Some entry ->
-        replaceEntry
+        changeEntry
+            entry
             { entry with
                 Payee = outcome.CurrentPayee
                 PayeeWriteBackFailure = payeeFailureOf outcome entry }
@@ -951,10 +1059,12 @@ let private afterAmountChange (entryId: Guid) (model: Model) : Cmd<Msg> =
 /// Kategorie), mehrere teilen auf oder ersetzen die Zeilen. Die Zeile bleibt an ihrem Platz und
 /// ungeprüft, sie wird über `LedgerEntryView.Id` ersetzt. Filter und Sortierung verhalten sich
 /// wie bei der Kategorieänderung. Scheitert der Versand nach YNAB, holt der Folgebefehl die
-/// Buchung neu (sichtbar wird so eine offene Neuanlage). Rein.
+/// Buchung neu (sichtbar wird so eine offene Neuanlage). `amount`: der neue Betrag bei "Betrag und
+/// Aufteilung" (ADR 0092 Punkt 3); Summe und Betragsfilter rechnen dann mit ihm (ledger-mmh7k). Rein.
 let private applySplitResult
     (entryId: Guid)
     (lines: TransactionSplit list)
+    (amount: Money option)
     (outcome: CategoryChangeOutcome)
     (model: Model)
     : Model * Cmd<Msg> =
@@ -979,7 +1089,7 @@ let private applySplitResult
             | CategorySent -> entry.SplitLocks |> Option.map (fun l -> { l with ReplacementPending = false })
             | _ -> entry.SplitLocks
         if outcome.Change = CategoryUnchanged then
-            replaceEntry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locks } cleared, refresh
+            changeEntry entry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locks } cleared, refresh
         else
             let liveName (id: YnabCategoryId) (name: string) =
                 categoryOfId cleared (Some id) |> Option.map (fun c -> c.Name) |> Option.defaultValue name
@@ -1021,14 +1131,10 @@ let private applySplitResult
                         CategoryGroupName = None
                         CategorizationWriteBackFailure = failure
                         SplitLocks = locks }
-            let withEntry = replaceEntry updated cleared
-            let filtered = applyFilterEffect updated withEntry
-            // Ändert sich der Schlüssel der aktiven Sortierung, sortiert die Zeile um (ADR 0055 Punkt 9).
-            let keyChanged =
-                entry.CategoryId <> updated.CategoryId || List.isEmpty entry.Splits <> List.isEmpty updated.Splits
-            let orderChanged = (effectiveSort filtered).Field = SortByCategory && keyChanged
-            let finalModel = if orderChanged then { filtered with OrderStale = true } else filtered
-            finalModel, Cmd.batch [ refresh; (if orderChanged then Cmd.ofMsg RunRefreshTotals else Cmd.none) ]
+            let updated = match amount with Some a -> { updated with Amount = a } | None -> updated
+            // Zeile, Detail, Summe, Filter und Sortierschlüssel (ADR 0055 Punkt 9) über den gemeinsamen Weg.
+            let change = applyEntryChange entry updated cleared
+            change.Changed, Cmd.batch [ refresh; (if change.OrderChanged then Cmd.ofMsg RunRefreshTotals else Cmd.none) ]
 
 /// Die Sperrgruppen je Buchung (ledger-smv1s): Befehle derselben Gruppe zur selben Buchung laufen nie
 /// gleichzeitig, sonst gewinnt die zuletzt eintreffende Antwort und die Zeile zeigt einen falschen Stand.
@@ -1226,8 +1332,8 @@ let reviewMarkBatchSelection (model: Model) : ReviewMarkBatchSelection option =
         let query = { buildPageQuery model accountId 0 with LocallyRemoved = 0 }
         Some (BatchAllExcept (query, Set.toList excluded))
 
-/// Trägt das Ergebnis von "Geprüft" für die Auswahl in die geladene Liste ein: die Auswahl
-/// endet (samt Auswahl-Modus), jede geänderte geladene Zeile ist nicht mehr zu prüfen und
+/// Trägt das Ergebnis von "Geprüft" für die Auswahl in die geladene Liste und das offene Detail ein
+/// (ledger-mmh7k): die Auswahl endet (samt Auswahl-Modus), jede geänderte Zeile ist nicht mehr zu prüfen und
 /// trägt ihren Fehlschlag, der Zähler "Zu prüfen" sinkt um die Zahl der geänderten
 /// Buchungen. Bei aktivem Chip verlassen die Zeilen ohne Fehlschlag die Liste
 /// (`LocallyRemoved` steigt um ihre Zahl, Treffer und Summe sinken). Das zweite Ergebnis
@@ -1244,13 +1350,19 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
             BatchRunning = None
             NeedsReviewCount = max 0 (model.NeedsReviewCount - changedCount)
     }
+    let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
+    let failureOf (c: ReviewMarkBatchChange) =
+        match c.WriteBack with
+        | ReviewMarkSendFailed reason -> Some reason
+        | _ -> None
+    // Das offene Detail zeigt den neuen Stand, auch für eine Buchung, die unter `AllExcept` nie geladen war oder die
+    // bei aktivem Chip die Liste verlässt (ledger-mmh7k, ADR 0096 Punkt 2).
+    let ended =
+        match ended.DetailFor |> Option.bind (fun d -> changeById |> Map.tryFind d.Id |> Option.map (fun c -> d, c)) with
+        | Some (detail, c) -> { ended with DetailFor = Some { detail with NeedsReview = false; ReviewMarkWriteBackFailure = failureOf c } }
+        | None -> ended
     match ended.Entries with
     | Success entries ->
-        let changeById = outcome.Changed |> List.map (fun c -> c.EntryId, c) |> Map.ofList
-        let failureOf (c: ReviewMarkBatchChange) =
-            match c.WriteBack with
-            | ReviewMarkSendFailed reason -> Some reason
-            | _ -> None
         let updated =
             entries
             |> List.map (fun e ->
@@ -1320,31 +1432,32 @@ let private applyCategoryBatch
         match ended.Entries with
         | Success entries -> entries |> List.filter (fun e -> changeById |> Map.containsKey e.Id)
         | _ -> []
-    let updatedById =
-        loaded
-        |> List.map (fun e ->
-            let failure =
-                match changeById.[e.Id].WriteBack with
-                | CategorySendFailed reason -> Some reason
-                | _ -> None
-            e.Id,
-            { e with
-                CategoryId = targetId |> Option.map (fun (YnabCategoryId g) -> g)
-                CategoryName =
-                    category
-                    |> Option.map (fun c -> c.Name)
-                    |> Option.orElse (target |> Option.map (fun t -> t.CategoryName))
-                CategoryGroupName = category |> Option.map (fun c -> c.GroupName)
-                CategorizationWriteBackFailure = failure })
-        |> Map.ofList
+    let update (e: LedgerEntryView) : LedgerEntryView =
+        let failure =
+            match changeById.[e.Id].WriteBack with
+            | CategorySendFailed reason -> Some reason
+            | _ -> None
+        { e with
+            CategoryId = targetId |> Option.map (fun (YnabCategoryId g) -> g)
+            CategoryName =
+                category
+                |> Option.map (fun c -> c.Name)
+                |> Option.orElse (target |> Option.map (fun t -> t.CategoryName))
+            CategoryGroupName = category |> Option.map (fun c -> c.GroupName)
+            CategorizationWriteBackFailure = failure }
+    let updatedById = loaded |> List.map (fun e -> e.Id, update e) |> Map.ofList
+    // Das Detail zieht mit, auch wenn die Zeile nicht geladen ist (wie `applyFlagBatch`, ledger-mmh7k).
+    let withDetail =
+        { ended with
+            DetailFor =
+                ended.DetailFor
+                |> Option.map (fun d -> if changeById |> Map.containsKey d.Id then update d else d) }
     let withRows =
-        match ended.Entries with
+        match withDetail.Entries with
         | Success entries ->
-            { ended with
-                Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e))
-                DetailFor =
-                    ended.DetailFor |> Option.map (fun d -> updatedById |> Map.tryFind d.Id |> Option.defaultValue d) }
-        | _ -> ended
+            { withDetail with
+                Entries = Success (entries |> List.map (fun e -> updatedById |> Map.tryFind e.Id |> Option.defaultValue e)) }
+        | _ -> withDetail
     let filtered = updatedById |> Map.toList |> List.fold (fun m (_, e) -> applyFilterEffect e m) withRows
     let unloadedChanged = changedCount - List.length loaded
     let sortKeyMoved = changedCount > 0 && (effectiveSort filtered).Field = SortByCategory
@@ -3147,7 +3260,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let model' =
             match findEntry cleared entryId with
             | Some entry ->
-                replaceEntry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locksOf entry } cleared
+                changeEntry entry { entry with CategorizationWriteBackFailure = failure; SplitLocks = locksOf entry } cleared
             | None -> cleared
         // Im offenen Detail zeigt die Hinweisleiste „Kategorie nicht in YNAB“ den neuen Grund (Zustand, keine
         // Meldung, ledger-p5y9s).
@@ -3361,7 +3474,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cleared = { model with FlagRows = model.FlagRows |> Map.remove entryId }
         let model' =
             match findEntry cleared entryId with
-            | Some entry -> replaceEntry { entry with FlagWriteBackFailure = failure } cleared
+            | Some entry -> changeEntry entry { entry with FlagWriteBackFailure = failure } cleared
             | None -> cleared
         // Im offenen Detail zeigt die Hinweisleiste „Flag nicht in YNAB“ den neuen Grund (ledger-enjex).
         let external =
@@ -3535,7 +3648,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cleared = { model with MemoRows = model.MemoRows |> Map.remove entryId }
         let model' =
             match findEntry cleared entryId with
-            | Some entry -> replaceEntry { entry with MemoWriteBackFailure = failure } cleared
+            | Some entry -> changeEntry entry { entry with MemoWriteBackFailure = failure } cleared
             | None -> cleared
         // Im offenen Detail zeigt die Hinweisleiste „Memo nicht in YNAB“ den neuen Grund (ledger-enjex).
         let external =
@@ -3636,11 +3749,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model, cmd, NoOp
 
     | AmountSet (entryId, Ok outcome) ->
-        let model' = applyAmountResult entryId outcome model
+        let model', totals = applyAmountResult entryId outcome model
         match outcome.AmountChange with
-        | AmountUnchanged -> model', Cmd.none, NoOp
+        | AmountUnchanged -> model', totals, NoOp
         | AmountChanged ->
-            let cmd = afterAmountChange entryId model'
+            let cmd = Cmd.batch [ afterAmountChange entryId model'; totals ]
             let failure = match outcome.AmountWriteBack with AmountSendFailed reason -> Some reason | _ -> None
             let undo = UndoAmount (entryId, outcome.PreviousAmount.Amount)
             // Die Karte des Durchgehens ohne „Details“ meldet wie bisher (ledger-pz5wv).
@@ -3687,7 +3800,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | AmountRestored (entryId, Ok outcome) ->
         // Der Rücknahme-Toast hat kein "Rückgängig" (eine Aktion, ein Toast, eine Rücknahme); im offenen Detail entfällt
         // er (ledger-enjex).
-        let model' = applyAmountResult entryId outcome model
+        let model', totals = applyAmountResult entryId outcome model
         let failure = match outcome.AmountWriteBack with AmountSendFailed reason -> Some reason | _ -> None
         let changed = outcome.AmountChange = AmountChanged
         restoredAtField
@@ -3698,7 +3811,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             failure
             changed
             amountRestoredToastText
-            (clearDetailNote entryId model', (if changed then afterAmountChange entryId model' else Cmd.none))
+            (clearDetailNote entryId model', Cmd.batch [ (if changed then afterAmountChange entryId model' else Cmd.none); totals ])
 
     | AmountRestored (entryId, Error message) ->
         fieldCommandFailed
@@ -3732,7 +3845,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cleared = { model with AmountRows = model.AmountRows |> Map.remove entryId }
         let model' =
             match findEntry cleared entryId with
-            | Some entry -> replaceEntry { entry with AmountWriteBackFailure = failure } cleared
+            | Some entry -> changeEntry entry { entry with AmountWriteBackFailure = failure } cleared
             | None -> cleared
         // Im offenen Detail zeigt die Hinweisleiste „Betrag nicht in YNAB“ den neuen Grund (ledger-enjex).
         let external =
@@ -4001,7 +4114,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cleared = { model with PayeeRows = model.PayeeRows |> Map.remove entryId }
         let model' =
             match findEntry cleared entryId with
-            | Some entry -> replaceEntry { entry with PayeeWriteBackFailure = failure } cleared
+            | Some entry -> changeEntry entry { entry with PayeeWriteBackFailure = failure } cleared
             | None -> cleared
         // Im offenen Detail zeigt die Hinweisleiste „Payee nicht in YNAB“ den neuen Grund (ledger-enjex).
         let external =
@@ -4434,7 +4547,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | SplitsSaved (entryId, lines, Ok outcome) ->
         // Der Stand vor dem Speichern steht noch in der Liste: daraus kommt der Rückweg.
         let entryBefore = findEntry model entryId
-        let model', cmd = applySplitResult entryId lines outcome model
+        let model', cmd = applySplitResult entryId lines None outcome model
         // Erst schließen, dann die Folgebefehle am geschlossenen Modell: schließt das Detail, lädt keine Historie.
         let model', cmd, route = closeSplitDetail entryId model (model', cmd)
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
@@ -4466,12 +4579,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Betrag und Aufteilung zusammen (ADR 0092 Punkt 3). Kein "Rückgängig": die alte Aufteilung
     // gehört zum alten Betrag, ein Rückweg wäre ein zweiter Ersatz (Abweichung vom Prototyp).
     | SplitsWithAmountSaved (entryId, lines, amount, Ok outcome) ->
-        let model', cmd = applySplitResult entryId lines outcome model
+        let model'', cmd = applySplitResult entryId lines (Some amount) outcome model
         let changed = outcome.Change = CategoryChanged
-        let model'' =
-            match findEntry model' entryId with
-            | Some entry when changed -> replaceEntry { entry with Amount = amount } model'
-            | _ -> model'
         // Erst schließen, dann die Folgebefehle am geschlossenen Modell: die Salden laden immer, die Historie nur bei
         // offenem Detail.
         let model'', cmd, route = closeSplitDetail entryId model (model'', cmd)
@@ -4507,7 +4616,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
 
     | SplitsRestored (entryId, lines, Ok outcome) ->
         // Ohne neuen Knopf: eine Aktion, eine Rücknahme. Im Detail steht die alte Aufteilung, die Bestätigung ist weg.
-        let model', cmd = applySplitResult entryId lines outcome model
+        let model', cmd = applySplitResult entryId lines None outcome model
         restoredReport
             (detailNoteRoute model entryId)
             entryId
@@ -4537,7 +4646,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Hat sich die Zeile seit dem Start der Abfrage geändert, ist die Antwort veraltet
     // (`Retry.reading` verlängert das Fenster, infrastructure-r3tw7).
     | EntryRefreshed (entryId, basis, Ok (Some view)) when findEntry model entryId = basis ->
-        replaceEntry view model, Cmd.none, NoOp
+        // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
+        let model' =
+            match basis with
+            | Some before -> changeEntry before view model
+            | None -> replaceEntry view model
+        model', Cmd.none, NoOp
     | EntryRefreshed _ -> model, Cmd.none, NoOp
 
     // Sprung aus dem Kategorie-Detail (budgeting-m1bce).
@@ -4634,26 +4748,31 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | Some filter ->
             let accountId = accountIdOf filter
             let query = { buildPageQuery model accountId 0 with LocallyRemoved = 0 }
-            let answer = totalsRefreshAnswer model
+            let started, answer = startTotalsRefresh model
             let cmd =
                 Cmd.OfAsync.either
                     (Retry.reading Api.ledger.getLedgerEntriesPage)
                     query
                     (Ok >> answer)
                     (fun ex -> answer (Error ex.Message))
-            model, cmd, NoOp
+            started, cmd, NoOp
 
-    | TotalsRefreshed (generation, Ok page) when generation = model.EntriesGeneration && model.OrderStale ->
+    // Nur die Antwort der zuletzt gestarteten Abfrage derselben Liste, und nur, wenn seitdem keine Einzeländerung
+    // Treffer oder Summe fortgeschrieben hat (ledger-mmh7k). Auch ohne veraltete Reihenfolge: nach einer nicht
+    // geladenen Gegenbuchung holt der Client die Summe still neu.
+    | TotalsRefreshed (generation, totals, Ok page) when generation = model.EntriesGeneration && totals = model.TotalsGeneration ->
         // Nur Trefferzahl und Summe: die Zeilen bleiben, wie sie sind, bis "Neu laden".
-        { model with
-            TotalCount = page.TotalCount
-            TotalAmount = page.TotalAmount
-            DeletedCount = page.DeletedCount
-            NeedsReviewCount = page.NeedsReviewCount
-            AskLenaCount = page.AskLenaCount
-            WithoutCategoryCount = page.WithoutCategoryCount },
-        Cmd.none,
-        NoOp
+        let refreshed =
+            { model with
+                TotalCount = page.TotalCount
+                TotalAmount = page.TotalAmount
+                DeletedCount = page.DeletedCount
+                NeedsReviewCount = page.NeedsReviewCount
+                AskLenaCount = page.AskLenaCount
+                WithoutCategoryCount = page.WithoutCategoryCount }
+        let loadedCount =
+            (match refreshed.Entries with Success list -> List.length list | _ -> 0) - Set.count refreshed.FilteredOut
+        { refreshed with HasMoreEntries = loadedCount < refreshed.TotalCount }, Cmd.none, NoOp
 
     | TotalsRefreshed _ -> model, Cmd.none, NoOp
 
@@ -5160,7 +5279,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             let model', cmd = advanceReview model
             model', cmd, NoOp
         else
-            replaceEntry fresh.Value model, Cmd.none, NoOp
+            // Summe und Filter wie bei einer Einzeländerung (ledger-mmh7k).
+            match basis with
+            | Some before -> changeEntry before fresh.Value model, Cmd.none, NoOp
+            | None -> replaceEntry fresh.Value model, Cmd.none, NoOp
 
     // Absichtlich still: eine Antwort für eine andere oder inzwischen geänderte Karte ist veraltet, und
     // scheitert das Neulesen (`Error`), bleibt die Karte mit dem bekannten Stand stehen. „Passt“ und die
@@ -5655,6 +5777,14 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     // Die Zeile am Platz einer gelöschten Buchung bleibt bis zur nächsten Aktion (ledger-k68sd).
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
+    // Hat eine Nachricht Trefferzahl oder Summe lokal fortgeschrieben, ist jede vorher gestartete Summenabfrage
+    // veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht.
+    let model' =
+        match msg with
+        | TotalsRefreshed _ -> model'
+        | _ when model'.TotalCount <> model.TotalCount || model'.TotalAmount <> model.TotalAmount ->
+            { model' with TotalsGeneration = model'.TotalsGeneration + 1 }
+        | _ -> model'
     // Der Stand gewählter Buchungen für den Fall, dass das Nachladen sie aus dem Fenster schiebt (ledger-fp4wn).
     // Nur wenn sich Auswahl oder Zeilen geändert haben, sonst bleibt `PickedRows` ohnehin gleich.
     let model' =

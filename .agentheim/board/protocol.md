@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 00:50 -- Task verified and completed: ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
+
+**Type:** Work / Task completion
+**Task:** ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
+**Summary:** Jede Einzeländerung an einer Buchung läuft im Client über einen Weg (`applyEntryChange`): Zeile und Detail, Summenzeile mit Differenz, Filter, Auswahl und Sortierschlüssel. Ein Prüfvermerk schreibt jetzt auch das Detail einer nicht geladenen Buchung fort, „Geprüft“ für die Auswahl auch das offene Detail. Jede Summenabfrage hat eine eigene Nummer.
+**Duration:** 75m
+**Verification:** PASS (iteration 1)
+**Files changed:** 6
+**Tests added:** 105
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 00:45 -- Task verified and completed: design-system-bh4kx - "Laufender Aufruf hält Fokus und Tastatur: IsBusy und ReadOnly statt disabled"
 
 **Type:** Work / Task completion

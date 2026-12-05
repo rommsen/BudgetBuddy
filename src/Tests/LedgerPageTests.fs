@@ -3747,7 +3747,7 @@ let private staleAnswerTests =
 
         testCase "Summen einer alten Liste erreichen die neue Liste nicht, auch wenn sie veraltet ist" <| fun () ->
             let before = { rebuilt (loaded ()) with OrderStale = true; TotalCount = 5 }
-            let after = update (TotalsRefreshed (before.EntriesGeneration - 1, Ok oldPage)) before
+            let after = update (TotalsRefreshed (before.EntriesGeneration - 1, before.TotalsGeneration, Ok oldPage)) before
             Expect.equal after.TotalCount 5 "alte Summe verworfen"
             let current = update (Components.Ledger.State.totalsRefreshAnswer before (Ok oldPage)) before
             Expect.equal current.TotalCount 99 "die Summe der aktuellen Liste gilt"
