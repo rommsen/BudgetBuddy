@@ -49,7 +49,7 @@ test("[layout] Sweep: eine Ausnahme nennt Breite, Invariante und Selektor und un
     for (const e of state.exceptions ?? []) {
       const label = `${state.name}: ${JSON.stringify(e)}`;
       assert.ok(state.widths.includes(e.width), `Breite des Zustands (${label})`);
-      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 13, `Invariante 1 bis 13 (${label})`);
+      assert.ok(Number.isInteger(e.inv) && e.inv >= 1 && e.inv <= 14, `Invariante 1 bis 14 (${label})`);
       assert.ok(typeof e.selector === "string" && e.selector.trim() !== "", `Selektor nicht leer (${label})`);
     }
   }
@@ -349,6 +349,32 @@ test("[layout] Gegenbeweis Invariante 13: ein Kopf, der umbricht oder aus dem Ra
     (await brokenRun("budget", PC_WIDTH, 13, '[data-testid="budget-month-switcher"] > :last-child { flex-basis: 100%; }')).map(formatViolation),
     []
   );
+});
+
+test("[layout] Gegenbeweis Invariante 14: ein Feld mit aria-invalid ohne roten Rand meldet den Rand", async () => {
+  // design-system-r7kfe (Prüfliste f30-input-error): der leere Betrag in „Neue Buchung“ hatte nur rote Ziffern. Hier
+  // bekommt das gültige Betragsfeld im Panel `aria-invalid`, ohne die Klasse des roten Rands.
+  const hits = await brokenRun("kassenbuch-erfassen-panel", PC_WIDTH, 14, null, (page) =>
+    page.locator('[data-testid="capture-amount"] input').evaluate((el) => el.setAttribute("aria-invalid", "true"))
+  );
+  const report = hits.map(formatViolation).join("\n");
+  assert.ok(hits.some((v) => v.selector.includes("capture-amount") && v.value.startsWith("ohne Fokus: Randfarbe")), report);
+  assert.ok(hits.some((v) => v.selector.includes("capture-amount") && v.value.startsWith("mit Fokus: Randfarbe")), report);
+  const clean = await runState(browser, baseUrl, stateNamed("kassenbuch-erfassen-panel"), PC_WIDTH, { checks: [14] });
+  assert.deepEqual(clean.map(formatViolation), [], "ohne aria-invalid keine Meldung");
+});
+
+test("[layout] Gegenbeweis Invariante 14: verliert der Rand nur mit Fokus die Fehlerfarbe, meldet sie den Fokus", async () => {
+  // Der Fokusrand im Akzent schlug früher den Fehler (budgeting-q8m4z). Nur mit Fokus kaputt: gemeldet wird nur „mit Fokus“.
+  const hits = await brokenFinds(
+    "kassenbuch-erfassen-panel-feldfehler",
+    PC_WIDTH,
+    14,
+    ".input-field.input-invalid-edge:focus { border-color: var(--color-accent) !important; }"
+  );
+  const report = hits.map(formatViolation).join("\n");
+  assert.ok(hits.some((v) => v.selector.includes("capture-amount") && v.value.startsWith("mit Fokus: Randfarbe")), report);
+  assert.ok(!hits.some((v) => v.value.startsWith("ohne Fokus")), report);
 });
 
 test("[layout] settle wartet nicht auf eine pausierte Animation", { timeout: 30000 }, async () => {

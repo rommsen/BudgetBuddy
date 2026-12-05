@@ -913,8 +913,9 @@ nav a:focus-visible {
 .input-field.input-invalid {
   color: var(--color-error);
 }
-/* Roter Rand eines abgelehnten Betrags, auch mit Fokus (`Input.amountFieldEndClass`, Sheet „Minus ausgleichen“,
-   budgeting-q8m4z): wie `.select-invalid` ohne Layer, sonst schlüge der Fokusrand im Akzent den Fehler. */
+/* Roter Rand eines abgelehnten Felds, auch mit Fokus (jedes ungültige Betragsfeld über `Input.amountFieldClass`,
+   design-system-r7kfe; Textfelder mit `State = Error`, banking-import-n4z2a): wie `.select-invalid` ohne Layer, sonst
+   schlüge der Fokusrand im Akzent den Fehler. Invariante 14 des Layout-Sweeps prüft den Rand. */
 .input-field.input-invalid-edge,
 .input-field.input-invalid-edge:focus,
 .input-field.input-invalid-edge:focus-visible {

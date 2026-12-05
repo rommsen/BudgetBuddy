@@ -1413,6 +1413,27 @@ let private InputDemo () =
                         InputMode = Some "decimal"
                         AriaLabel = Some "Betrag"
                         ClassName = Some (Input.amountFieldClass true false) }
+                // Ungültiges Hero-Betragsfeld (design-system-r7kfe): amountFieldClass true true färbt Ziffern und Rand
+                // rot, auch mit Fokus, ohne Schütteln; der Fehler steht darunter wie in „Neue Buchung“.
+                Html.div [
+                    prop.custom ("data-testid", "styleguide-amount-invalid")
+                    prop.children [
+                        Input.text
+                            { Input.textInputDefaults with
+                                Value = ""
+                                Placeholder = "0,00 €"
+                                Size = Input.Large
+                                InputMode = Some "decimal"
+                                AriaLabel = Some "Betrag"
+                                DescribedBy = Some "styleguide-amount-invalid-error"
+                                AriaInvalid = true
+                                ClassName = Some (Input.amountFieldClass true true) }
+                        Html.div [
+                            prop.id "styleguide-amount-invalid-error"
+                            prop.children [ ErrorDisplay.inline' "Betrag fehlt" ]
+                        ]
+                    ]
+                ]
                 Input.toggle toggleValue setToggleValue (Some "Auto-Kategorisierung aktiv")
                 // switchRow: Schalter als Zeile mit Erklärung (Schalter "Aktiv" der Seite Kategorien, budgeting-sn2sn).
                 Input.switchRow "styleguide-switch-row" "Aktiv" "Deaktiviert verschwindet sie aus Auswahl und Budget. Buchungen und Historie bleiben." toggleValue false setToggleValue

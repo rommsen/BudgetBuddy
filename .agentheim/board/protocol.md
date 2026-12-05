@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 12:17 -- Task verified and completed: design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
+
+**Type:** Work / Task completion
+**Task:** design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, ein Sweep-Wächter prüft den Rand jedes Felds mit aria-invalid
+**Summary:** Ungültige Betragsfelder bekommen den roten Rand wie Textfelder, Sweep-Invariante 14 prüft den Rand jedes Felds mit aria-invalid
+**Duration:** 48m
+**Verification:** PASS (iteration 2)
+**Files changed:** 7
+**Tests added:** 3
+**ADRs written:** none
+
+---
+
+## 2026-12-05 12:14 -- Verification failed: design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder
+
+**Type:** Work / Verification failure
+**Task:** design-system-r7kfe - Ungültige Betragsfelder bekommen den roten Rand wie Textfelder
+**Iteration:** 1 of 3
+**Reasons:** Prüfung 5: das README-Delta behauptet „ohne Schütteln“ für alle Aufrufer, der Betragsfilter im Kassenbuch trägt aber State = Error und schüttelt; Code, Kriterien und Gate bestanden
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-05 11:47 -- Batch started: [design-system-r7kfe]
 
 **Type:** Work / Batch start
