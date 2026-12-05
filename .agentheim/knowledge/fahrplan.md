@@ -4,10 +4,10 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05 20:10, nach Work-Lauf über sechs Tasks in zwei Wellen; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-05 21:16, nach Work-Lauf über sechs Tasks in zwei Wellen und Review-Lauf über beide Wellen; `todo/` ist leer.
 
-- **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert, Gate auf
-  `main` danach `VERIFY: PASS` (dotnet 6253, node 462). **Nicht deployt, nicht gepusht.**
+- **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert und reviewt, Gate auf
+  `main` nach dem zweiten Review-Lauf `VERIFY: PASS` (dotnet 6258, node 462). **Nicht deployt, nicht gepusht.**
   Welle 1, mit Review-Lauf (28 Funde behoben, keiner verworfen, Gate danach grün): budgeting-j5v7a (Anker: der Dienst
   „YNAB-Referenz“ hält einmal je Berliner Tag YNABs Vormonat als Ereignis `BudgetAnchoredFromYnab` fest, über den
   Befehl `anchorFromYnabWith`; `balanceOfAnchor` und der Leser des geltenden Ankers haben bis budgeting-q2h9k nur
@@ -17,17 +17,22 @@ Zuletzt aktualisiert: 2026-12-05 20:10, nach Work-Lauf über sechs Tasks in zwei
   auch aus „Neue Buchung“ auf der Übersicht). design-system-m4e7q brauchte zwei Iterationen (Kriterien 2 und 3
   hatten zuerst keinen Test im Repo); der Review fand danach, dass der Rücksprung des Fokus ungetestet war, behoben
   mit Gegenprobe.
-  Welle 2, noch ohne Review-Lauf: ledger-zqst5 (Kassenbuch unter 1024 px: Suche, Filter-Knopf und Chips haften oben,
+  Welle 2: ledger-zqst5 (Kassenbuch unter 1024 px: Suche, Filter-Knopf und Chips haften oben,
   Layout-Sweep mit Invariante 15), ledger-fp4wn (Auswahl zählt auch Buchungen außerhalb des geladenen Fensters,
   Betrag aus `PickedRows`; zwei Iterationen, die zweite nur am README-Delta) und budgeting-vksa6 (Budget-Seite hält
   den laufenden Monat beim Betreten, liest still nach, zieht danach mit YNAB nach).
-  Prüfliste: zehn neue Punkte in der Gruppe „Gebaut 05.12.“, darunter drei Entscheidungen mit Optionen (Fokus nach
-  Schließen per Knopf, Kopf „Kassenbuch“ haftend wie in der Skizze, Aufschlüsselung im Auswahl-Panel).
+  Review-Lauf über Welle 2 (334b2fff, 41c8798f, 0b6267fe; 20 Funde behoben, zwei verworfen, zwei Rückfragen von
+  Roman beantwortet): Die haftende Zone im Kassenbuch am Handy hat 85 % Hintergrund mit Unschärfe wie die anderen
+  Leisten; das Auswahl-Panel rechnet nicht geladene gewählte Buchungen in Ausgaben, Einnahmen, „Davon zu prüfen“ und
+  Kategorien ein; die Budget-Seite führt das Betreten über `FrameOutcome` und `MonthEntry`. Nebenfund: Im gebauten
+  CSS fehlte die Unschärfe aller haftenden Leisten für Chrome, behoben, Invariante 15 misst es.
+  Prüfliste: elf Punkte in der Gruppe „Gebaut 05.12.“. Offen bei Roman: zwei Entscheidungen mit Optionen (Fokus nach
+  Schließen per Knopf, Kopf „Kassenbuch“ haftend wie in der Skizze) und die Sichtprüfungen, neu darunter die
+  Unschärfe der Leisten in Kassenbuch und Budget.
   Offen aus den Tasks [human-eye]: nach dem Deploy den Anker für November im Log suchen und mit der Zeile
   `control-sum` vergleichen; die Tabelle der Schattenprüfung nach etwa drei Wochen mit Roman durchgehen (danach
   banking-import-rw1j5); Seitenwechsel Kassenbuch zu Budget am Handy ansehen.
-  **Nächster Schritt:** `/review-agents` über Welle 2 (961e7f61, bc0426ca, 28f3fc15: review-frontend, review-design,
-  review-tests), dann budgeting-q2h9k (laufender Vergleich) promoten und bauen. Vorgeschlagen:
+  **Nächster Schritt:** budgeting-q2h9k (laufender Vergleich) promoten und bauen. Vorgeschlagen:
   `/architecture-review budgeting` (letzter Bestandsreview 07.11., seither über zehn Tasks) und
   `/architecture-review ledger` (letzter 19.11.). Deploy-Ziel 22.12.2026.
 

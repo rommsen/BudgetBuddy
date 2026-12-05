@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 21:15 -- Review-Lauf: 093edbc0..0b6267fe
+
+**Type:** Review / Review-Lauf
+**Bereich:** 093edbc0..0b6267fe (budgeting-vksa6 in 28f3fc15, ledger-zqst5 in 961e7f61, ledger-fp4wn in bc0426ca)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 20 (ledger 16, budgeting 3, dazu 1 Nebenfund beim Beheben), verworfen 2, Rückfrage 2 (beide von Roman am 05.12. beantwortet: haftende Zone mit 85 % und Unschärfe wie die anderen Leisten; Auswahl-Panel rechnet nicht geladene Buchungen mit), Ticket 0, Kann-Sammlung 6 (budgeting 3, ledger 2, design-system 1), vier erledigte Zeilen aus der Kann-Sammlung ledger gestrichen
+**Commits:** 334b2fff (budgeting: FrameOutcome und MonthEntry statt Bool, Fehlbetrag-Sperre bis zur Antwort getestet, Aufzählung um Fehlantworten erweitert), 41c8798f (ledger: haftende Zone mit 85 % und Unschärfe, Invariante 15 misst Hintergrund, leere Fläche und die PC-Filterleiste, zwei neue Zustände im Layout-Sweep), 0b6267fe (ledger: Zusammenfassung der Auswahl rechnet Buchungen außerhalb des Fensters ein, Rückfrage zurücknehmen auch für nicht geladene, selectionTotals einmal je Render, fünf Tests neu oder geschärft)
+**Verworfen:** applyLoaded prüfe die Generation nur im Ok-Zweig (am Code falsch, die Prüfung steht vor dem match); fehlende Unterkante der haftenden Zone (keine der haftenden Leisten hat eine, die Skizze auch nicht, bleibt als Frage auf der Prüfliste)
+**Kritischer Fund:** Im gebauten CSS fehlte backdrop-filter ohne Präfix für alle haftenden Leisten (Reihenfolge der beiden Eigenschaften in styles.css), Chrome zeigte deshalb nie Unschärfe. Behoben in 41c8798f, Invariante 15 misst es jetzt; drei weitere Regeln mit derselben Reihenfolge stehen in der Kann-Sammlung design-system.
+**Prüfliste:** t05-filter-haften und t05-auswahl-fenster umgeschrieben, e05-auswahl-aufschluesselung beantwortet, neu t05-leisten-unschaerfe
+**Verifikation:** VERIFY: PASS (dotnet 6258, node 462) auf main
+
+---
+
 ## 2026-12-05 20:08 -- Work session ended
 
 **Type:** Work / Session end
