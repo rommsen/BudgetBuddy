@@ -4,7 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-05, nach Work-Lauf über sechs Tasks in zwei Wellen, Review-Lauf über beide Wellen und dem Promoten von budgeting-q2h9k (laufender Vergleich); in `todo/` liegt diese eine Task.
+Zuletzt aktualisiert: 2026-12-05 22:30, nach dem Bau von budgeting-q2h9k (laufender Vergleich); `todo/` ist leer.
+
+- **2026-12-05 spät (laufender Vergleich gebaut):** budgeting-q2h9k erledigt, Verifier PASS in Iteration 1, integriert in
+  b5d715c1, Gate auf `main` danach `VERIFY: PASS` (dotnet 6275, node 462). **Nicht deployt, nicht gepusht.** BB rechnet
+  beim Lesen und beim Nachziehen der Budget-Seite seine Kette ab dem jüngsten Anker bis zum Kettenende BB (der Anker
+  wird damit in der Produktion gelesen), schreibt nach jedem Beobachten Zeilen der Art `laufend` in
+  `budget_balance_comparisons` und zeigt Abweichungen als „BB rechnet: x“ unter Zu verteilen und als „Vortrag BB: x,
+  YNAB: y“ im Kategorie-Detail. Die Seite zeigt weiter die Werte nach ADR 0101. Ein Budget-Befehl auf einem Monat
+  markiert die YNAB-Stände aller anderen Monate als veraltet. Vom Worker entschieden (Nachtrag „Bau budgeting-q2h9k“
+  in ADR 0107, Prüfliste): Der Vergleich schreibt die Zeilen des Ketten-Rücktests (Verfügbar mit Zerlegung) statt
+  nur den Vortrag, die Kette lädt bis zwölf Monate voraus, „BB rechnet“ steht auch unter dem roten Feld. Der
+  Live-Anschluss in `Api.fs` ist über den Strukturwächter belegt, nicht per Verhaltenstest (Grund: geteilte Test-DB;
+  Zeile in der Kann-Sammlung budgeting, dort drei neue Zeilen). Prüfliste: drei neue Punkte in „Gebaut 05.12.“ (zwei
+  Sichtprüfungen mit Bildern, eine Entscheidung). Damit sind die drei Tasks zu Etappe 4 Punkt 1 gebaut.
+  Offen aus der Task [human-eye]: Am 1. Januar 2027 nach dem Monatswechsel Januar und Dezember öffnen, jede
+  Abweichung braucht einen bekannten Grund (Zeilen `laufend` in der Datenbank), Ergebnis in die Notes der Task.
+  Die offenen Punkte aus dem Eintrag darunter gelten weiter.
+  **Nächster Schritt:** `/review-agents` über b5d715c1 (review-backend, review-frontend, review-design, review-tests),
+  danach Deploy auf Romans Anweisung (Ziel 22.12.2026). Vorgeschlagen bleiben `/architecture-review budgeting`
+  (letzter Bestandsreview 07.11.) und `/architecture-review ledger` (letzter 19.11.).
 
 - **2026-12-05 abends (sechs Tasks gebaut, zwei Wellen):** Alle sechs Tasks aus `todo/` sind integriert und reviewt, Gate auf
   `main` nach dem zweiten Review-Lauf `VERIFY: PASS` (dotnet 6258, node 462). **Nicht deployt, nicht gepusht.**
@@ -747,8 +766,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Ein-Schritt-Rücktest an nachgelesenen YNAB-Monaten), Deploy-Ziel 12.12., und [x] `budgeting-n4k8s` (Probe im
    Test-Budget: Uncategorized ist eine Kategorie ohne Zuweisung, ein Plus wird vorgetragen; Nachtrag ADR 0107).
    Erledigt am 2026-12-05, nicht deployt: [x] `budgeting-f9m2x` (Ketten-Rücktest mit BBs Daten, Kontrollsumme) und
-   [x] `budgeting-j5v7a` (Anker als Ereignis). Als Nächstes `budgeting-q2h9k` (laufender Vergleich, Hinweise auf der
-   Budget-Seite), Deploy-Ziel 22.12. Alle drei lagen im Backlog und wurden beim Promoten nach dem Bericht der Probe
+   [x] `budgeting-j5v7a` (Anker als Ereignis). [x] `budgeting-q2h9k` (laufender Vergleich, Hinweise auf der
+   Budget-Seite; erledigt am 2026-12-05, nicht deployt), Deploy-Ziel 22.12. Alle drei lagen im Backlog und wurden beim Promoten nach dem Bericht der Probe
    nachgezogen
    (`research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`, Abschnitt „Was sich in den Tasks ändert“).
    Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
