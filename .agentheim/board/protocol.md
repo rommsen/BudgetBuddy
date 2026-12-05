@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 23:49 -- Modeling / Promoted: ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-05 23:49 -- Modeling / Refined: ledger-rjzht - Duplikat-Karte im Durchgehen: Spinner am falschen Knopf
 
 **Type:** Modeling / Refine
