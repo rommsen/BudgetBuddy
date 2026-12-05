@@ -3,7 +3,7 @@
 # Fable übersetzt den Client über vite-plugin-fable. Das Paket bringt den Compiler vorgebaut mit,
 # braucht aber ein .NET-10-SDK im PATH, weil MSBuild die fsproj liest. Deshalb dasselbe SDK-Image
 # wie die Backend-Stufe, Node kommt per apk dazu (infrastructure-v8f6m).
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS frontend-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7 AS frontend-build
 
 WORKDIR /app
 
@@ -29,7 +29,7 @@ COPY scripts/simplejson-list-fix.mjs ./scripts/
 RUN npm run build
 
 # Stage 2: Build backend
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS backend-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7 AS backend-build
 
 WORKDIR /app
 
@@ -48,7 +48,7 @@ COPY src/Server ./src/Server
 RUN dotnet publish src/Server/Server.fsproj -c Release -o /app/publish
 
 # Stage 3: Runtime
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:21c3f9798416cba4c0576a947c286231cb71ea2884896cb968253f5c9668f930 AS runtime
 
 WORKDIR /app
 
