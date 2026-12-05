@@ -25,4 +25,12 @@ In `src/Client/DesignSystem/Input.fs` (`stateToClass`, Zeile ~41) setzt der Fehl
 
 ## Notes
 Captured via `quick-capture` on 2026-11-30 — raw, unrefined. Needs a `modeling` refine pass before it can be promoted.
-Fund aus dem Review-Lauf zu budgeting-q8m4z, am Bildschirm noch nicht bestätigt. Fix vermutlich über eine Regel ohne Layer wie `.input-invalid-edge`, mit Layout-Zustand als Regressionstest.
+Fund aus dem Review-Lauf zu budgeting-q8m4z. Fix vermutlich über eine Regel ohne Layer wie `.input-invalid-edge`, mit Layout-Zustand als Regressionstest.
+
+Bestätigt (Roman, Prüfliste f30-input-error, 2026-12-05): leerer Betrag in „Neue Buchung“, „Kein roter Rand da“.
+Stand dabei: banking-import-n4z2a (de10daf5, deployt) gibt `Input.text` im Zustand `Error` schon `input-invalid-edge`.
+Offen ist das Betragsfeld: `Input.amountFieldClass` (`src/Client/DesignSystem/Input.fs`) setzt bei ungültiger
+Eingabe nur `input-invalid` (Ziffern rot), keinen Rand. Nur `amountFieldEndClass` (Sheet „Minus ausgleichen“) hängt
+`input-invalid-edge` an. Beim Verfeinern alle Aufrufer von `amountFieldClass` prüfen (Neue Buchung, Sheet „Betrag“,
+Zugewiesen, Holen und Abgeben, Target, Kassenbuch) und die übrigen Felder mit Fehlerzustand (Einstellungen, Regeln,
+DateField) am Bildschirm gegenprüfen.
