@@ -129,23 +129,23 @@ let private categoryIdForFrame = System.Guid.Parse "00000000-0000-0000-0000-0000
 let private frameLoadTests =
     testList "Rahmen lesen" [
         test "Erst der Rahmen, dann der Monat: die Antwort verlangt das Laden und setzt die Reihenfolge" {
-            let m, loadMonth = applyFrameLoaded (Ok frameK7wmd) (beginLoad (init ()))
+            let m, outcome = applyFrameLoaded (Ok frameK7wmd) (beginLoad (init ()))
             Expect.equal m.Frame (Success frameK7wmd) "Rahmen"
             Expect.equal m.Month Loading "Monat lädt"
-            Expect.isTrue loadMonth "Monat holen"
+            Expect.equal outcome MonthFollows "Monat holen"
             Expect.isNone m.StaleMonths "kein Hinweis"
         }
         test "Der erste Rahmen-Fehler zeigt die Fehlerkarte und lädt keinen Monat" {
-            let m, loadMonth = applyFrameLoaded (Error "kaputt") (beginLoad (init ()))
+            let m, outcome = applyFrameLoaded (Error "kaputt") (beginLoad (init ()))
             Expect.equal m.Month (Failure "kaputt") "Karte"
-            Expect.isFalse loadMonth "kein Monat"
+            Expect.equal outcome NoMonth "kein Monat"
             Expect.isNone m.StaleMonths "die Karte genügt, kein Hinweis"
         }
         // budgeting-gtrgk: vorher ein Toast, der nach 5 s ging, obwohl die Monate veraltet blieben.
         test "Gibt es schon einen Rahmen, bleibt er stehen, der Hinweis Monate nicht neu gelesen nennt den Grund, der Monat kommt" {
-            let m, loadMonth = applyFrameLoaded (Error "kaputt") (beginLoad framed)
+            let m, outcome = applyFrameLoaded (Error "kaputt") (beginLoad framed)
             Expect.equal m.Frame framed.Frame "bleibt"
-            Expect.isTrue loadMonth "Monat holen"
+            Expect.equal outcome MonthFollows "Monat holen"
             Expect.equal m.StaleMonths (Some (ReadFailed "kaputt")) "Hinweis mit Grund"
             Expect.equal
                 (staleHint m)
