@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-05 10:01 -- Modeling / Refined: infrastructure-r3k7w - Remoting-Rundreise gegen den echten Server für weitere Typformen im Fable-5-Kompilat
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** 11 Kriterien. Bestandsaufnahme der Typformen aus src/Shared/Api.fs als Grundlage, Liste in der Anfrage zweimal belegt (Regel-API und Splits), Tupel, mehrere Argumente, Result mit Ok und Error, Map und Set falls über die Leitung, Gegenprobe ohne SimpleJson-Patch. Aufrufe nur über den Client-Weg, kein handgeschriebenes fetch. Ein gefundener Fehler wird in der Task behoben oder kommt mit Befund zurück.
+
+---
+
 ## 2026-12-05 09:26 -- Work session ended
 
 **Type:** Work / Session end
