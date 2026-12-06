@@ -41,9 +41,10 @@ type MirrorFetchers = {
     /// (ADR 0039 Punkt 4). Liefert die flache Liste für `ledger_categories` und die Gruppen für BBs
     /// Kategorienliste aus einem Aufruf (budgeting-c4t7k).
     FetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>
-    /// BBs Kategorienliste (budgeting-c4t7k, ADR 0111): Schattenvergleich und Upsert nach einem erfolgreichen
-    /// Kategorie-Abruf.
-    CategoryList: Server.Budgeting.CategoryList.MirrorPort
+    /// Rückruf nach einem erfolgreichen Kategorie-Abruf, nachdem `ledger_categories` geschrieben ist: Zeitpunkt des
+    /// Laufs und YNABs Gruppen mit allen Kategorien. Der Spiegel kennt den Abnehmer nicht; `liveMirrorFetchers`
+    /// schließt BBs Kategorienliste an (budgeting-c4t7k, ADR 0111). Ein Wurf hier lässt den Lauf nicht scheitern.
+    OnCategoriesFetched: DateTime -> Server.YnabClient.YnabListedGroup list -> Async<unit>
 }
 
 /// Standard-Fetchers für Testfixturen: jedes Feld liefert eine leere, erfolgreiche
@@ -53,7 +54,7 @@ let emptyMirrorFetchers: MirrorFetchers = {
     FetchAccounts = fun _ -> async { return Ok { Accounts = []; ServerKnowledge = 0L } }
     FetchTransactions = fun _ -> async { return Ok { Observations = []; ServerKnowledge = 0L } }
     FetchCategories = fun () -> async { return Ok { Categories = []; Groups = [] } }
-    CategoryList = Server.Budgeting.CategoryList.inertPort
+    OnCategoriesFetched = fun _ _ -> async { return () }
 }
 
 // ============================================
@@ -203,15 +204,15 @@ let private syncAccounts
 /// Spiegelt die Kategorie-Stammdaten, bestes Bemühen (ADR 0039, Punkt 4): weder ein
 /// `Error` des Abrufs noch eine Ausnahme darf den Lauf scheitern lassen, der seine
 /// eigentliche Arbeit (Buchungen) an dieser Stelle bereits erledigt hat. Schlägt der
-/// Abruf fehl, behält `ledger_categories` ihren letzten Stand. Danach dieselben Daten in BBs Kategorienliste,
-/// Schattenvergleich vor dem Upsert (budgeting-c4t7k); ohne erfolgreichen Abruf bleibt die Liste unverändert.
+/// Abruf fehl, behält `ledger_categories` ihren letzten Stand. Danach gehen YNABs Gruppen an den Rückruf
+/// `OnCategoriesFetched` (budgeting-c4t7k); ohne erfolgreichen Abruf wird er nicht aufgerufen.
 let private refreshCategories (now: DateTime) (fetchers: MirrorFetchers) : Async<unit> =
     async {
         try
             match! fetchers.FetchCategories () with
             | Ok fetched ->
                 do! Ledger.Persistence.upsertCategories fetched.Categories
-                do! Server.Budgeting.CategoryList.mirrorWith fetchers.CategoryList now fetched.Groups
+                do! fetchers.OnCategoriesFetched now fetched.Groups
             | Error e ->
                 printfn "Kategorie-Spiegel übersprungen (bestes Bemühen, ADR 0039 Punkt 4): %s" (ynabErrorText e)
         with ex ->
@@ -1783,12 +1784,14 @@ let knownImports (importIds: string list) : Async<Map<string, KnownImportDecisio
 let entriesOfYnabTransactions (ynabTransactionIds: string list) : Async<Map<string, EntryId>> =
     Ledger.Persistence.findEntriesByLinks YnabSystem ynabTransactionIds
 
-/// Die Abrufe und Ports des Spiegel-Laufs gegen den echten YNAB-Client und die Standard-Verbindung.
+/// Die Abrufe des Spiegel-Laufs gegen den echten YNAB-Client und die Standard-Verbindung. Die einzige Stelle in ledger,
+/// die budgeting nennt: der Rückruf schließt BBs Kategorienliste an (Schattenvergleich und Upsert, budgeting-c4t7k).
+/// Sie bleibt hier, weil `mirrorYnabBudget` und `triggerMirrorInBackground` in ledger diese Abrufe bauen.
 let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers = {
     FetchAccounts = fun knowledge -> Server.YnabClient.getAccountsDelta token budgetId knowledge
     FetchTransactions = fun knowledge -> Server.YnabClient.getTransactionsDelta token budgetId knowledge
     FetchCategories = fun () -> Server.YnabClient.getMirroredCategories token budgetId
-    CategoryList = Server.Budgeting.CategoryList.livePort
+    OnCategoriesFetched = Server.Budgeting.CategoryList.mirrorWith Server.Budgeting.CategoryList.livePort
 }
 
 /// Verdrahtet den Lauf mit dem echten YNAB-Client und den gespeicherten Einstellungen.

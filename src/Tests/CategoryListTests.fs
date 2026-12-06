@@ -16,6 +16,8 @@ open Ledger.CommandHandlers
 
 let private id (n: int) = Guid.Parse(sprintf "0c47c000-0000-7000-8000-%012d" n)
 
+let private cid (n: int) = YnabCategoryId (id n)
+
 let private entry (categoryId: Guid) (name: string) : YnabListedCategoryEntry =
     { Id = categoryId; Name = name; Hidden = false; Deleted = false; Internal = false }
 
@@ -26,7 +28,7 @@ let private listedGroup (groupId: Guid) (name: string) (position: int) : ListedG
     { Id = groupId; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false }
 
 let private listed (categoryId: Guid) (groupId: Guid) (name: string) (position: int) : ListedCategory =
-    { Id = categoryId
+    { Id = YnabCategoryId categoryId
       GroupId = Some groupId
       Name = name
       Kind = Normal
@@ -57,11 +59,11 @@ let kindTests =
 
             Expect.equal
                 (categories |> List.map (fun c -> c.Id, c.Kind))
-                [ id 11, ReadyToAssign
-                  id 12, Uncategorized
-                  id 13, OtherInternal
-                  id 21, Normal
-                  id 22, Normal ]
+                [ cid 11, ReadyToAssign
+                  cid 12, Uncategorized
+                  cid 13, OtherInternal
+                  cid 21, Normal
+                  cid 22, Normal ]
                 "die Art je Kategorie"
 
         testCase "eine zweite interne Ready to Assign oder Uncategorized wird OtherInternal, beide Arten gibt es je genau einmal" <| fun () ->
@@ -127,11 +129,11 @@ let comparisonTests =
             Expect.equal
                 (Set.ofList rows)
                 (Set.ofList [
-                    { Subject = CategorySubject a; Class = NameDiffers; BbValue = Some "Alt"; YnabValue = Some "Neu" }
-                    { Subject = CategorySubject c; Class = HiddenDiffers; BbValue = Some "nein"; YnabValue = Some "ja" }
-                    { Subject = CategorySubject e; Class = MissingInBb; BbValue = None; YnabValue = None }
-                    { Subject = CategorySubject d; Class = MissingInYnab; BbValue = None; YnabValue = None }
-                    { Subject = CategorySubject f; Class = GroupDiffers; BbValue = Some (string g1); YnabValue = Some (string g2) }
+                    { Subject = CategorySubject (YnabCategoryId a); Class = NameDiffers; BbValue = Some "Alt"; YnabValue = Some "Neu" }
+                    { Subject = CategorySubject (YnabCategoryId c); Class = HiddenDiffers; BbValue = Some "nein"; YnabValue = Some "ja" }
+                    { Subject = CategorySubject (YnabCategoryId e); Class = MissingInBb; BbValue = None; YnabValue = None }
+                    { Subject = CategorySubject (YnabCategoryId d); Class = MissingInYnab; BbValue = None; YnabValue = None }
+                    { Subject = CategorySubject (YnabCategoryId f); Class = GroupDiffers; BbValue = Some (string g1); YnabValue = Some (string g2) }
                     { Subject = GroupSubject g2; Class = OrderDiffers; BbValue = None; YnabValue = None }
                 ])
                 "eine Zeile je Fall"
@@ -177,12 +179,35 @@ let comparisonTests =
 
             Expect.isEmpty (compareLists own ynab) "keine Abweichung"
 
+        testCase "eine nur auf einer Seite vorhandene Gruppe verschiebt die Reihenfolge der Gruppen nicht" <| fun () ->
+            let bb = bbList [ listedGroup (id 1) "Beide" 0, []; listedGroup (id 2) "Nur BB" 1, [] ]
+            let ynab = [ group (id 3) "Nur YNAB" []; group (id 1) "Beide" [] ]
+
+            Expect.equal
+                (Set.ofList (compareLists bb ynab))
+                (Set.ofList [
+                    { Subject = GroupSubject (id 3); Class = MissingInBb; BbValue = None; YnabValue = None }
+                    { Subject = GroupSubject (id 2); Class = MissingInYnab; BbValue = None; YnabValue = None }
+                ])
+                "nur die fehlenden Gruppen, keine Zeile zur Reihenfolge"
+
+        testCase "eine Kategorie ohne Gruppe in BB ergibt genau eine Zeile Gruppe weicht ab ohne Wert in BB" <| fun () ->
+            let bb =
+                { bbList [ listedGroup (id 1) "Erste" 0, [] ] with
+                    Ungrouped = [ { listed (id 11) (id 1) "A" 0 with GroupId = None } ] }
+            let ynab = [ group (id 1) "Erste" [ entry (id 11) "A" ] ]
+
+            Expect.equal
+                (compareLists bb ynab)
+                [ { Subject = CategorySubject (cid 11); Class = GroupDiffers; BbValue = None; YnabValue = Some (string (id 1)) } ]
+                "genau eine Zeile"
+
         testCase "die Log-Zeile nennt die Zahl je Klasse und sonst nichts" <| fun () ->
             let row subject cls = { Subject = subject; Class = cls; BbValue = Some "Name-erfunden"; YnabValue = None }
             let rows = [
-                row (CategorySubject (id 1)) MissingInBb
-                row (CategorySubject (id 2)) MissingInBb
-                row (CategorySubject (id 3)) NameDiffers
+                row (CategorySubject (cid 1)) MissingInBb
+                row (CategorySubject (cid 2)) MissingInBb
+                row (CategorySubject (cid 3)) NameDiffers
                 row GroupSequence OrderDiffers
             ]
 
@@ -190,6 +215,39 @@ let comparisonTests =
                 (comparisonLogLine rows)
                 "Kategorienliste im Schatten: fehlt in BB 2, fehlt in YNAB 0, Name 1, Gruppe 0, ausgeblendet 0, Reihenfolge 1"
                 "Zahlen je Klasse, ohne Namen"
+
+        testCase "die Log-Zeile ordnet jede Zahl ihrer Klasse zu" <| fun () ->
+            let rows =
+                [ MissingInBb, 1; MissingInYnab, 2; NameDiffers, 3; GroupDiffers, 4; HiddenDiffers, 5; OrderDiffers, 6 ]
+                |> List.collect (fun (cls, n) ->
+                    List.init n (fun i -> { Subject = CategorySubject (cid i); Class = cls; BbValue = None; YnabValue = None }))
+
+            Expect.equal
+                (comparisonLogLine rows)
+                "Kategorienliste im Schatten: fehlt in BB 1, fehlt in YNAB 2, Name 3, Gruppe 4, ausgeblendet 5, Reihenfolge 6"
+                "jede Klasse mit ihrer eigenen Zahl"
+    ]
+
+// ============================================
+// Rein: ob ein Vergleich festgehalten wird
+// ============================================
+
+[<Tests>]
+let recordDecisionTests =
+    testList "Kategorienliste: ob ein Vergleich festgehalten wird" [
+        testCase "ohne festgehaltenen Lauf, bei anderer Menge und bei einem Lauf ohne Abweichung nach Abweichungen ja, bei gleicher Menge nein" <| fun () ->
+            let missing = { Subject = CategorySubject (cid 1); Class = MissingInYnab; BbValue = None; YnabValue = None }
+            let renamed = { Subject = CategorySubject (cid 2); Class = NameDiffers; BbValue = Some "Alt"; YnabValue = Some "Neu" }
+            let stored rows = Some (List.map storedComparison rows)
+
+            Expect.isTrue (differsFromLastRecorded None []) "noch kein Lauf festgehalten"
+            Expect.isFalse (differsFromLastRecorded (stored [ missing; renamed ]) [ renamed; missing ]) "gleiche Menge, andere Folge"
+            Expect.isTrue (differsFromLastRecorded (stored [ missing ]) [ missing; renamed ]) "eine Zeile mehr"
+            Expect.isTrue
+                (differsFromLastRecorded (stored [ renamed ]) [ { renamed with YnabValue = Some "Neuer" } ])
+                "anderer Wert in YNAB"
+            Expect.isTrue (differsFromLastRecorded (stored [ missing ]) []) "keine Abweichung mehr"
+            Expect.isFalse (differsFromLastRecorded (stored []) []) "wieder keine Abweichung"
     ]
 
 // ============================================
@@ -344,12 +402,87 @@ let seedTests =
             Expect.equal (loadOn anchor) first "ein zweiter Lauf ändert nichts"
     ]
 
+[<CLIMutable>]
+type private RunRow = { recorded_at: string; deviations: int64 }
+
+[<CLIMutable>]
+type private RecordedRow = { recorded_at: string; ``class``: string }
+
+[<Tests>]
+let storageTests =
+    testList "Kategorienliste: Upsert, Befüllung beim Start und Festhalten des Vergleichs" [
+        testCase "der Upsert zieht bei Gruppen Name, Position und Merkmale nach, bei Kategorien Gruppe, Name, Art, Position und Merkmale" <| fun () ->
+            let anchor, _ = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            upsertOn
+                anchor
+                ([ listedGroup (id 1) "Alt" 0; listedGroup (id 2) "Zweite" 1 ],
+                 [ listed (id 11) (id 1) "A" 0; listed (id 12) (id 1) "B" 1 ])
+
+            let groups = [
+                { listedGroup (id 1) "Neu" 1 with HiddenInYnab = true }
+                { listedGroup (id 2) "Zweite" 0 with DeletedInYnab = true }
+            ]
+            let moved = { listed (id 11) (id 2) "A neu" 3 with Kind = OtherInternal; DeletedInYnab = true }
+            let hidden = { listed (id 12) (id 1) "B" 1 with HiddenInYnab = true }
+            upsertOn anchor (groups, [ moved; hidden ])
+
+            let list = loadOn anchor
+            Expect.equal (list.Groups |> List.map (fun g -> g.Group)) [ groups[1]; groups[0] ] "Gruppen nachgezogen, nach Position"
+            Expect.equal
+                (list.Groups |> List.map (fun g -> g.Group.Id, g.Categories))
+                [ id 2, [ moved ]; id 1, [ hidden ] ]
+                "Kategorien nachgezogen"
+
+        testCase "die Anlage des Budget-Schemas beim Start füllt die Liste" <| fun () ->
+            let anchor, _ = isolatedDb ()
+            use _anchor = anchor
+            insertLedgerCategory anchor (id 41) "Nur im Kassenbuch" "Gruppe erfunden"
+
+            Budgeting.Persistence.initializeBudgetingSchemaOn anchor
+
+            Expect.equal
+                ((loadOn anchor).Ungrouped |> List.map (fun c -> c.Id, c.Name))
+                [ cid 41, "Nur im Kassenbuch" ]
+                "die Kategorie aus ledger_categories steht in der Liste"
+
+        testCase "gleiche Läufe hält der Vergleich einmal fest, eine geänderte Menge und ein Lauf ohne Abweichung danach wieder" <| fun () ->
+            let anchor, _ = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            let missing = { Subject = CategorySubject (cid 1); Class = MissingInYnab; BbValue = None; YnabValue = None }
+            let renamed = { Subject = CategorySubject (cid 2); Class = NameDiffers; BbValue = Some "Alt"; YnabValue = Some "Neu" }
+            let hour n = DateTime(2026, 12, 6, n, 0, 0, DateTimeKind.Utc)
+            let text n = (hour n).ToString("o", Globalization.CultureInfo.InvariantCulture)
+
+            recordComparisonsOn anchor (hour 1) [ missing ]
+            recordComparisonsOn anchor (hour 2) [ missing ]
+            recordComparisonsOn anchor (hour 3) [ renamed; missing ]
+            recordComparisonsOn anchor (hour 4) [ missing; renamed ]
+            recordComparisonsOn anchor (hour 5) []
+            recordComparisonsOn anchor (hour 6) []
+
+            Expect.equal
+                (anchor.Query<RunRow>("SELECT recorded_at, deviations FROM category_list_comparison_runs ORDER BY rowid")
+                 |> Seq.map (fun r -> r.recorded_at, r.deviations)
+                 |> List.ofSeq)
+                [ text 1, 1L; text 3, 2L; text 5, 0L ]
+                "ein Lauf je Änderung, auch der ohne Abweichung"
+            Expect.equal
+                (anchor.Query<RecordedRow>("SELECT recorded_at, class FROM category_list_comparisons ORDER BY rowid")
+                 |> Seq.map (fun r -> r.recorded_at, r.``class``)
+                 |> List.ofSeq)
+                [ text 1, "fehlt in YNAB"; text 3, "Name weicht ab"; text 3, "fehlt in YNAB" ]
+                "die Zeilen nur der festgehaltenen Läufe"
+    ]
+
 // ============================================
 // Spiegel-Lauf
 // ============================================
 
-/// Ein Port, der jeden Aufruf mitschreibt. `failLoad` lässt das Laden der Liste werfen.
-type private PortProbe(failLoad: bool) =
+/// Ein Port, der jeden Aufruf mitschreibt. `failLoad` lässt das Laden der Liste werfen, `failUpsert` den Upsert.
+type private PortProbe(failLoad: bool, ?failUpsert: bool) =
     let calls = Collections.Generic.List<string>()
     let logs = Collections.Generic.List<string>()
     let upserts = Collections.Generic.List<ListedGroup list * ListedCategory list>()
@@ -370,12 +503,25 @@ type private PortProbe(failLoad: bool) =
                 async {
                     calls.Add "Upsert"
                     upserts.Add rows
+                    if defaultArg failUpsert false then
+                        raise (InvalidOperationException "Liste nicht schreibbar (simuliert)")
                 }
         Record = fun _ _ -> async { calls.Add "Record" }
         Log = fun line -> logs.Add line
     }
 
 let private at = DateTime(2026, 12, 6, 9, 0, 0, DateTimeKind.Utc)
+
+/// Das Server-Log (stderr) während `work`.
+let private serverLogOf (work: unit -> unit) : string =
+    let original = Console.Error
+    use writer = new IO.StringWriter()
+    Console.SetError writer
+    try
+        work ()
+        writer.ToString()
+    finally
+        Console.SetError original
 
 let private observation (ynabTxId: string) : YnabObservation = {
     YnabTransactionId = ynabTxId
@@ -398,14 +544,18 @@ let private observation (ynabTxId: string) : YnabObservation = {
     FlagName = None
 }
 
-let private fetchersWith (obs: YnabObservation) (categories: unit -> Async<YnabResult<MirroredCategories>>) (port: MirrorPort) =
+let private fetchersWith
+    (obs: YnabObservation)
+    (categories: unit -> Async<YnabResult<MirroredCategories>>)
+    (onFetched: DateTime -> YnabListedGroup list -> Async<unit>)
+    =
     { emptyMirrorFetchers with
         FetchAccounts =
             fun _ ->
                 async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Konto erfunden"; Closed = false; Deleted = false } ]; ServerKnowledge = 3L })
         FetchTransactions = fun _ -> async.Return (Ok { Observations = [ obs ]; ServerKnowledge = 3L })
         FetchCategories = categories
-        CategoryList = port }
+        OnCategoriesFetched = onFetched }
 
 let private runOk (budget: string) (fetchers: MirrorFetchers) =
     match runMirror at fetchers (YnabBudgetId budget) |> Async.RunSynchronously with
@@ -424,7 +574,7 @@ let mirrorTests =
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
 
-    // Geteilt: die In-Memory-DB (Kassenbuch, Spiegel-Gedächtnis, Kategorienliste) und das Server-Log.
+    // Geteilt: die In-Memory-DB (Kassenbuch, Spiegel-Gedächtnis, Kategorienliste) und das Server-Log (`Console.SetError`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Kategorienliste im Spiegel-Lauf" [
         testCase "wirft der Schattenvergleich, läuft der Upsert trotzdem, der Lauf endet wie ohne Vergleich und das Log nennt den Typnamen" <| fun () ->
@@ -433,8 +583,8 @@ let mirrorTests =
             let failing = PortProbe(true)
             let quiet = PortProbe(false)
 
-            let withFailure = runOk "liste-vergleich-wirft" (fetchersWith (observation "liste-wirft-1") categories failing.Port)
-            let withoutFailure = runOk "liste-vergleich-ruhig" (fetchersWith (observation "liste-ruhig-1") categories quiet.Port)
+            let withFailure = runOk "liste-vergleich-wirft" (fetchersWith (observation "liste-wirft-1") categories (mirrorWith failing.Port))
+            let withoutFailure = runOk "liste-vergleich-ruhig" (fetchersWith (observation "liste-ruhig-1") categories (mirrorWith quiet.Port))
 
             Expect.equal withFailure withoutFailure "dasselbe Ergebnis des Laufs"
             Expect.equal withFailure.NewEntries 1 "die Buchung ist geschrieben"
@@ -455,21 +605,61 @@ let mirrorTests =
             let rejected = PortProbe(false)
             let thrown = PortProbe(false)
 
-            runOk "liste-ynab-fehler" (fetchersWith (observation "liste-fehler-1") (fun () -> async.Return (Error (YnabError.RateLimitExceeded 30))) rejected.Port)
+            runOk "liste-ynab-fehler" (fetchersWith (observation "liste-fehler-1") (fun () -> async.Return (Error (YnabError.RateLimitExceeded 30))) (mirrorWith rejected.Port))
             |> ignore
-            runOk "liste-ynab-ausnahme" (fetchersWith (observation "liste-ausnahme-1") (fun () -> async { return failwith "YNAB nicht erreichbar (simuliert)" }) thrown.Port)
+            runOk "liste-ynab-ausnahme" (fetchersWith (observation "liste-ausnahme-1") (fun () -> async { return failwith "YNAB nicht erreichbar (simuliert)" }) (mirrorWith thrown.Port))
             |> ignore
 
             Expect.isEmpty rejected.Calls "bei einem Fehler von YNAB kein Zugriff auf die Liste"
             Expect.isEmpty thrown.Calls "bei einer Ausnahme kein Zugriff auf die Liste"
 
+        testCase "wirft der Upsert der Liste, steht ledger_categories trotzdem und das Log nennt nur den Typnamen" <| fun () ->
+            // Regressionstest (Review zu budgeting-c4t7k): ein Wurf im Upsert der Liste lief bis in den äußeren `with` von
+            // `refreshCategories` und kam mit `ex.Message` ins Log. Rot auch, wenn `refreshCategories` die Liste vor
+            // `upsertCategories` aufruft und der Wurf durchschlägt: dann fehlt die Zeile in `ledger_categories`.
+            let categoryId = Guid.NewGuid()
+            let flat: YnabCategory list = [
+                { Id = YnabCategoryId categoryId; Name = "Kategorie erfunden"; GroupName = "Gruppe erfunden"; Available = None; Hidden = false }
+            ]
+            let ynab = [ group (Guid.NewGuid()) "Gruppe erfunden" [ entry categoryId "Kategorie erfunden" ] ]
+            let probe = PortProbe(false, true)
+
+            runOk "liste-upsert-wirft" (fetchersWith (observation "liste-upsert-1") (fun () -> async.Return (Ok { Categories = flat; Groups = ynab })) (mirrorWith probe.Port))
+            |> ignore
+
+            let ledgerGroups = Ledger.Persistence.loadCategoryGroups () |> Async.RunSynchronously
+            Expect.equal (Map.tryFind categoryId ledgerGroups) (Some "Gruppe erfunden") "ledger_categories ist geschrieben"
+            Expect.equal probe.Calls [ "Load"; "Record"; "Upsert" ] "der Upsert wurde versucht"
+            Expect.equal
+                probe.Logs
+                [ "Kategorienliste im Schatten: fehlt in BB 2, fehlt in YNAB 0, Name 0, Gruppe 0, ausgeblendet 0, Reihenfolge 0"
+                  "Kategorienliste: Upsert übersprungen (InvalidOperationException)" ]
+                "nur der Typname, nicht die Meldung"
+
+        testCase "wirft die Befüllung beim Start, legt BB das Schema trotzdem an und das Log nennt nur den Typnamen" <| fun () ->
+            // Regressionstest (Review zu budgeting-c4t7k): ein Wurf in `seedOn` hielt den Start von BB an, obwohl der
+            // erste Spiegel-Lauf die Liste ohnehin füllt. Eigene DB; die Gruppe teilt nur das Server-Log.
+            let anchor, _ = isolatedDb ()
+            use _anchor = anchor
+            anchor.Execute(
+                "INSERT INTO ledger_categories (ynab_category_id, name, group_name, updated_at) VALUES ('keine-guid', 'Kaputt', 'Gruppe erfunden', '2026-12-01')"
+            )
+            |> ignore
+
+            let log = serverLogOf (fun () -> Budgeting.Persistence.initializeBudgetingSchemaOn anchor)
+
+            Expect.stringContains log "Kategorienliste: Befüllung beim Start übersprungen (FormatException)" "nur der Typname"
+            Expect.equal (loadOn anchor) { Groups = []; Ungrouped = [] } "die Liste bleibt leer, der Spiegel füllt sie"
+
+        // Belegt zugleich den Anschluss in `liveMirrorFetchers` (Rückruf `mirrorWith livePort`): mit einem No-op dort
+        // bleibt die Liste leer und die Tabelle ohne Zeilen.
         testCase "eine in YNAB umbenannte, verschobene und ausgeblendete Kategorie trägt danach Name, Gruppe und Merkmal, eine nicht mehr gelieferte bleibt" <| fun () ->
             let first, second = Guid.NewGuid(), Guid.NewGuid()
             let moved, dropped = Guid.NewGuid(), Guid.NewGuid()
             let before = [ group first "Gruppe eins" [ entry moved "Vorher"; entry dropped "Verschwindet" ]; group second "Gruppe zwei" [] ]
             let after = [ group first "Gruppe eins" []; group second "Gruppe zwei" [ { entry moved "Nachher" with Hidden = true } ] ]
             let fetchers budget (ynab: YnabListedGroup list) =
-                fetchersWith (observation (budget + "-1")) (fun () -> async.Return (Ok { Categories = []; Groups = ynab })) (liveMirrorFetchers "token-erfunden" (YnabBudgetId budget)).CategoryList
+                fetchersWith (observation (budget + "-1")) (fun () -> async.Return (Ok { Categories = []; Groups = ynab })) (liveMirrorFetchers "token-erfunden" (YnabBudgetId budget)).OnCategoriesFetched
 
             runOk "liste-live-vorher" (fetchers "liste-live-vorher" before) |> ignore
             runOk "liste-live-nachher" (fetchers "liste-live-nachher" after) |> ignore
@@ -477,7 +667,7 @@ let mirrorTests =
             use conn = global.Persistence.getConnection ()
             let list = loadOn conn
             let all = (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
-            let find categoryId = all |> List.find (fun c -> c.Id = categoryId)
+            let find categoryId = all |> List.find (fun c -> c.Id = YnabCategoryId categoryId)
             Expect.equal ((find moved).Name, (find moved).GroupId, (find moved).HiddenInYnab) ("Nachher", Some second, true) "neuer Name, neue Gruppe, ausgeblendet"
             Expect.equal (find dropped).Name "Verschwindet" "die nicht mehr gelieferte Zeile bleibt"
 
@@ -495,9 +685,4 @@ let mirrorTests =
                     "Gruppe weicht ab", string first, string second
                     "ausgeblendet weicht ab", "nein", "ja" ])
                 "der Vergleich vor jedem Upsert steht in der Tabelle"
-
-        testCase "die Live-Abrufe des Spiegels schließen den Live-Port der Kategorienliste an" <| fun () ->
-            let fetchers = liveMirrorFetchers "token-erfunden" (YnabBudgetId "budget-erfunden")
-
-            Expect.isTrue (obj.ReferenceEquals(fetchers.CategoryList, livePort)) "der Live-Port"
     ]
