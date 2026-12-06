@@ -35,6 +35,7 @@
     <Compile Include="Ledger/Bot/Domain.fs" />
     <Compile Include="Ledger/Persistence.fs" />
     <Compile Include="YnabClient.fs" />
+    <Compile Include="Budgeting/Domain.fs" />
     <Compile Include="Budgeting/CategoryList.fs" />
     <Compile Include="ComdirectClient.fs" />
     <Compile Include="Ing/Camt052.fs" />
@@ -56,7 +57,6 @@
     <Compile Include="Ledger/QueryHandlers.fs" />
     <Compile Include="Ing/IngSettings.fs" />
     <Compile Include="Ing/IngImport.fs" />
-    <Compile Include="Budgeting/Domain.fs" />
     <Compile Include="Budgeting/Events.fs" />
     <Compile Include="Budgeting/Assignments.fs" />
     <Compile Include="Budgeting/TargetRules.fs" />

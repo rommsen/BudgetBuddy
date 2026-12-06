@@ -370,8 +370,7 @@ let createYnabReferenceSchemaOn (conn: SqliteConnection) : unit =
 /// beides abgeleiteter Zustand ohne Geldentscheidung. Legt `budget_month_start_hidden` an (budgeting-m3x7f) und
 /// `budget_category_layout` (budgeting-sn2sn) und `budget_pinned_categories` (budgeting-w9yt4).
 /// Wiederholbar. Läuft beim Start hinter `Ledger.Persistence.initializeLedgerSchema`. Bricht die Migration ab, wirft der Aufruf und BB startet nicht.
-let initializeBudgetingSchema () =
-    use conn = Core.getConnection ()
+let initializeBudgetingSchemaOn (conn: SqliteConnection) =
     EventStore.createSchemaOn conn
     createMonthStartHiddenSchemaOn conn
     createCategoryLayoutSchemaOn conn
@@ -380,11 +379,21 @@ let initializeBudgetingSchema () =
     createYnabFrameSchemaOn conn
     createYnabReferenceSchemaOn conn
     // budgeting-c4t7k (ADR 0111): die Kategorienliste, einmal gefüllt aus Monat, Platzierung und `ledger_categories`.
+    // Die Anlage ist hart. Die Befüllung ist bestes Bemühen: der erste Spiegel-Lauf füllt die Liste ohnehin, ein Wurf
+    // darf BB nicht anhalten. Das Log nennt nur den Typnamen.
     Server.Budgeting.CategoryList.createSchemaOn conn
-    Server.Budgeting.CategoryList.seedOn conn
+    try
+        Server.Budgeting.CategoryList.seedOn conn
+    with ex ->
+        eprintfn "Kategorienliste: Befüllung beim Start übersprungen (%s)" (ex.GetType().Name)
     dropMonthActivityOn conn
     dropUnderfundedComparisonsOn conn
     Budgeting.EventMigration.migrateBudgetEventsOn conn |> ignore
+
+/// `initializeBudgetingSchemaOn` auf der Standard-Verbindung, beim Start.
+let initializeBudgetingSchema () =
+    use conn = Core.getConnection ()
+    initializeBudgetingSchemaOn conn
 
 // ============================================
 // Laden

@@ -515,13 +515,14 @@ let findSqlInjections (allowed: Set<string>) (source: string) : (int * string * 
                         yield k + 1, arg, "StringBuilder.Append" ]
     interpolated @ formatted @ concatenated @ appended |> List.distinct |> List.sortBy (fun (l, _, _) -> l)
 
+/// Dazu `Budgeting/CategoryList.fs`, das seine Tabellen selbst liest und schreibt (budgeting-c4t7k).
 let private sqlSources () =
-    serverSources "Persistence.fs" @ serverSources "QueryHandlers.fs"
+    serverSources "Persistence.fs" @ serverSources "QueryHandlers.fs" @ serverSources "CategoryList.fs"
 
 [<Tests>]
 let sqlInterpolationGuardTests =
     testList "Struktur-Wächter: SQL ohne eingesetzte Werte (infrastructure-ky2kh)" [
-        testCase "Persistence.fs und QueryHandlers.fs setzen keine Werte in SQL-Texte ein" <| fun () ->
+        testCase "Persistence.fs, QueryHandlers.fs und Budgeting/CategoryList.fs setzen keine Werte in SQL-Texte ein" <| fun () ->
             let sources = sqlSources ()
             Expect.isGreaterThanOrEqual sources.Length 4 "Persistence.fs, Ledger/, Budgeting/ und Ledger/QueryHandlers.fs werden gefunden"
             let found =
