@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 19:34 -- Task verified and completed: budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
+
+**Type:** Work / Task completion
+**Task:** budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
+**Summary:** Schreibwege der Seite Kategorien prüfen gegen BBs Kategorienliste und schreiben Liste und ledger_categories selbst (mit YNAB-Ziel YNABs Id, ohne nur BB mit Guid), Deaktivieren liest den gespeicherten Monatsstand
+**Duration:** 39m
+**Verification:** PASS (iteration 1)
+**Files changed:** 14
+**Tests added:** 20
+**ADRs written:** 0088 (Nachtrag ergänzt)
+
+---
+
 ## 2026-12-06 18:57 -- Batch started: [ledger-b3q6w, budgeting-w6s2a]
 
 **Type:** Work / Batch start

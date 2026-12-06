@@ -666,7 +666,7 @@ let mirrorTests =
             Expect.equal (loadOn anchor) { Groups = []; Ungrouped = [] } "die Liste bleibt leer, der Spiegel füllt sie"
 
         // Regressionstest (Review zu budgeting-h5n8x): der Spiegel-Lauf lud BBs Liste erst nach seinem Abruf. Kam eine
-        // Kategorie dazwischen in die Liste (`RefreshMirror` nach dem Anlegen auf der Seite Kategorien), fehlte sie im
+        // Kategorie dazwischen in die Liste (heute per Anlegen auf der Seite Kategorien, budgeting-w6s2a), fehlte sie im
         // älteren Abruf und wurde als in YNAB gelöscht markiert; Picker und Seite zeigten sie bis zum nächsten Lauf nicht.
         testCase "kommt eine Kategorie während des Abrufs in die Liste, markiert der Spiegel-Lauf sie nicht als in YNAB gelöscht" <| fun () ->
             let anchor, connect = isolatedDb ()
@@ -687,29 +687,6 @@ let mirrorTests =
             Expect.equal
                 (deletedFlags (loadOn anchor))
                 ([ kept, false ], [ cid 411, false; cid 412, false ])
-                "die während des Abrufs angelegte Kategorie bleibt sichtbar"
-
-        // Derselbe Wettlauf auf dem zweiten Weg: `RefreshMirror` der Seite Kategorien (`refreshMirrorWith`).
-        testCase "kommt eine Kategorie während des Abrufs nach dem Schreiben in die Liste, markiert RefreshMirror sie nicht als in YNAB gelöscht" <| fun () ->
-            let anchor, connect = isolatedDb ()
-            use _anchor = anchor
-            createSchemaOn anchor
-            let kept, a, added = id 42, id 421, id 422
-            upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0 ])
-            let ynab = [ group kept "Bleibt" [ entry a "A" ] ]
-            let fetchAndAdd () =
-                async {
-                    upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0; listed added kept "Neu" 1 ])
-                    return Ok { Categories = []; Groups = ynab }
-                }
-            let port = { portWith connect with Log = ignore }
-
-            Server.Budgeting.Categories.refreshMirrorWith fetchAndAdd (fun _ -> async.Return ()) (fun () -> prepareMirrorWith port at)
-            |> Async.RunSynchronously
-
-            Expect.equal
-                (deletedFlags (loadOn anchor))
-                ([ kept, false ], [ cid 421, false; cid 422, false ])
                 "die während des Abrufs angelegte Kategorie bleibt sichtbar"
 
         // Belegt zugleich den Anschluss in `liveMirrorFetchers` (Rückruf `prepareMirrorWith livePort`): mit einem No-op dort

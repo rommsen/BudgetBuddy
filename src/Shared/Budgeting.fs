@@ -1827,6 +1827,10 @@ type CategoryGroupSave = { GroupId: Guid option; Name: string }
 [<Literal>]
 let CategoryGroupNameMaxLength = 50
 
+/// Höchstlänge eines Kategorienamens, dieselbe Grenze wie bei Gruppen (ADR 0111 Punkt 7, budgeting-w6s2a).
+[<Literal>]
+let CategoryNameMaxLength = 50
+
 // ============================================
 // Kategorie deaktivieren und eigene Reihenfolge (budgeting-sn2sn, ADR 0088 Punkte 2 und 3)
 // ============================================

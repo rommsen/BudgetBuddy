@@ -2905,6 +2905,26 @@ let private upsertCategorySql =
           group_name = excluded.group_name,
           updated_at = excluded.updated_at"""
 
+let private categoryParameters (now: DateTime) (categories: YnabCategory list) =
+    let at = dateToText now
+    categories
+    |> List.map (fun c ->
+        let (YnabCategoryId id) = c.Id
+
+        {|
+            ynab_category_id = id.ToString()
+            name = c.Name
+            group_name = c.GroupName
+            updated_at = at
+        |})
+
+/// `upsertCategories` auf einer offenen Verbindung in der Transaktion des Aufrufers, gestempelt mit `now` (UTC). Für
+/// die Schreibwege der Seite Kategorien (budgeting-w6s2a), die Liste und `ledger_categories` in einer Transaktion
+/// schreiben.
+let upsertCategoriesOn (conn: SqliteConnection) (tx: SqliteTransaction) (now: DateTime) (categories: YnabCategory list) : unit =
+    if not (List.isEmpty categories) then
+        conn.Execute(upsertCategorySql, categoryParameters now categories, tx) |> ignore
+
 /// Schreibt die gelieferten Kategorien als Upsert: ein geänderter Gruppenname
 /// überschreibt die bestehende Zeile, es entsteht keine zweite. Kategorien, die in der
 /// übergebenen Liste fehlen (in YNAB gelöscht), bleiben unverändert stehen, diese
@@ -2915,19 +2935,6 @@ let upsertCategories (categories: YnabCategory list) : Async<unit> =
             ()
         else
             use conn = Core.getConnection ()
-            let now = dateToText DateTime.UtcNow
-
-            let parameters =
-                categories
-                |> List.map (fun c ->
-                    let (YnabCategoryId id) = c.Id
-
-                    {|
-                        ynab_category_id = id.ToString()
-                        name = c.Name
-                        group_name = c.GroupName
-                        updated_at = now
-                    |})
-
+            let parameters = categoryParameters DateTime.UtcNow categories
             do! conn.ExecuteAsync(upsertCategorySql, parameters) |> Async.AwaitTask |> Async.Ignore
     }

@@ -1,5 +1,6 @@
 /// Baustein für Tests zu Deaktivieren und Reihenfolge der Kategorien (budgeting-sn2sn): eine eigene In-Memory-Datenbank
-/// mit `events`, `budget_category_layout` und BBs Kategorienliste (budgeting-h5n8x), getrennt von der gemeinsamen
+/// mit `events`, `budget_category_layout`, BBs Kategorienliste (budgeting-h5n8x) und den Kassenbuch-Tabellen samt
+/// `ledger_categories` (Schreibwege der Seite Kategorien, budgeting-w6s2a), getrennt von der gemeinsamen
 /// Testdatenbank. Die erste Verbindung hält sie am Leben, `connect` liefert je Aufruf eine neue.
 module CategoryLayoutFixture
 
@@ -17,6 +18,8 @@ let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
     // Seite Kategorien und Picker lesen BBs Kategorienliste (budgeting-h5n8x).
     createSchemaOn anchor
+    // Die Schreibwege der Seite Kategorien ziehen `ledger_categories` nach (budgeting-w6s2a).
+    Ledger.Persistence.createLedgerSchemaOn anchor
     anchor, (fun () -> new SqliteConnection(connectionString))
 
 /// Schreibt die Gruppen der Seite Kategorien als sichtbare Gruppen mit Kategorien der Art `Normal` in BBs

@@ -1,8 +1,10 @@
-/// Kategorien verwalten (Context `budgeting`, budgeting-pscgb, ADR 0088 Punkt 1): Kategorie anlegen,
-/// umbenennen und in eine andere Gruppe schieben, Gruppen anlegen und umbenennen. Alles geht nach YNAB, danach
-/// ziehen der Kategorie-Spiegel (`ledger_categories`) und BBs Kategorienliste nach. Kein eigenes Ereignis (ADR 0083,
-/// ADR 0088). Ein Fehler aus YNAB lässt alles unverändert, der Spiegel läuft dann nicht. YNAB kommt als Port herein,
-/// damit Tests einen Fake einsetzen. Gelesen werden Seite und Picker aus BBs Kategorienliste (budgeting-h5n8x).
+/// Kategorien verwalten (Context `budgeting`, budgeting-pscgb, ADR 0088 Punkt 1, ADR 0111 Punkt 7): Kategorie anlegen,
+/// umbenennen und in eine andere Gruppe schieben, Gruppen anlegen und umbenennen. Geprüft wird gegen BBs
+/// Kategorienliste (budgeting-w6s2a). Mit YNAB-Ziel (`ynabTarget`) geht der Auftrag zuerst nach YNAB, bei Erfolg schreibt
+/// der Befehl in derselben Anfrage BBs Liste und `ledger_categories`; ein Fehler aus YNAB lässt alles unverändert. Ohne
+/// YNAB-Ziel schreibt er nur in BB, eine neue Kategorie oder Gruppe bekommt eine Guid von BB. Kein eigenes Ereignis
+/// (ADR 0083, ADR 0088). YNAB kommt als Port herein, damit Tests einen Fake einsetzen. Gelesen werden Seite und Picker
+/// aus BBs Kategorienliste (budgeting-h5n8x).
 module Server.Budgeting.Categories
 
 open System
@@ -11,46 +13,30 @@ open Shared.Budgeting
 open Server.Validation
 open Microsoft.Data.Sqlite
 
-/// Was die Seite Kategorien von YNAB braucht. Schreibwege liefern die Id des Dings. `RefreshMirror` zieht den
-/// Kategorie-Spiegel und BBs Kategorienliste nach, bestes Bemühen: er scheitert nie. `FetchGroups` lesen nur noch die
-/// Schreibwege und das Deaktivieren einer Gruppe; die Seite liest BBs Liste (`groupsWith`).
+/// Die Schreibaufrufe nach YNAB, solange ein YNAB-Ziel aktiv ist. Jeder liefert die Id des Dings.
 type CategoryPort = {
-    FetchGroups: unit -> Async<YnabResult<Server.YnabClient.YnabCategoryGroup list>>
     CreateCategory: Guid -> string -> Async<YnabResult<Guid>>
     UpdateCategory: Guid -> Server.YnabClient.CategoryPatch -> Async<YnabResult<Guid>>
     CreateGroup: string -> Async<YnabResult<Guid>>
     UpdateGroup: Guid -> string -> Async<YnabResult<Guid>>
-    RefreshMirror: unit -> Async<unit>
-    /// Ein Monat roh aus YNAB, für das Verfügbare beim Deaktivieren (budgeting-sn2sn).
-    FetchMonth: string -> Async<YnabResult<YnabMonth>>
 }
 
-/// Der Kategorie-Spiegel nach einem Schreiben, bestes Bemühen wie im Spiegel-Lauf (ADR 0039 Punkt 4): das
-/// Schreiben in YNAB ist schon gelungen, ein Fehler hier lässt `ledger_categories` und BBs Kategorienliste beim letzten
-/// Stand. Derselbe Abruf und derselbe Weg wie im Spiegel-Lauf (budgeting-h5n8x): vor dem Abruf hält `prepareList` (im
-/// Server `CategoryList.prepareMirrorWith`) BBs Liste fest, damit nur als in YNAB gelöscht gilt, was schon vor dem
-/// Abruf in der Liste stand; danach erst `ledger_categories` (`upsert`), dann die Liste, damit die Seite den neuen
-/// Stand sofort zeigt.
-let refreshMirrorWith
-    (fetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>)
-    (upsert: YnabCategory list -> Async<unit>)
-    (prepareList: unit -> Async<Server.YnabClient.YnabListedGroup list -> Async<unit>>)
-    : Async<unit> =
-    async {
-        try
-            let! mirrorList = prepareList ()
-            match! fetchCategories () with
-            | Ok fetched ->
-                do! upsert fetched.Categories
-                do! mirrorList fetched.Groups
-            | Error e -> printfn "Kategorie-Spiegel nach Kategorien verwalten übersprungen: %s" (ynabErrorText e)
-        with ex ->
-            printfn "Kategorie-Spiegel nach Kategorien verwalten übersprungen (%s)" (ex.GetType().Name)
-    }
+/// Die eine Entscheidung „YNAB-Ziel aktiv“ der Kategorie-Befehle (ADR 0111 Punkt 7, budgeting-w6s2a): bis Etappe 4
+/// Punkt 7 aktiv, wenn Token und Budget in den Einstellungen gesetzt und nicht leer sind; dann der Port zu YNAB, sonst
+/// `None` (nur BB). Punkt 7 hängt sie an den Schalter „ohne YNAB“.
+let ynabTarget
+    (tokenOpt: string option)
+    (budgetOpt: string option)
+    (portFor: string -> YnabBudgetId -> CategoryPort)
+    : CategoryPort option =
+    match tokenOpt, budgetOpt with
+    | Some token, Some budget when not (String.IsNullOrWhiteSpace token) && not (String.IsNullOrWhiteSpace budget) ->
+        Some (portFor token (YnabBudgetId budget))
+    | _ -> None
 
 /// Die Gruppen der Seite Kategorien in BBs Reihenfolge, jede Gruppe und jede Kategorie mit BBs Zustand `Active`
-/// (budgeting-nyx75). Nur hier entsteht aus YNABs Gruppe eine `ManagedCategoryGroup`: wer BBs Zustand vergisst, bekommt
-/// einen Typfehler. Die Seite zeigt eine deaktivierte Gruppe als einen Eintrag, ihre Kategorien nicht einzeln.
+/// (budgeting-nyx75). Nur hier entsteht aus einer Gruppe der Liste eine `ManagedCategoryGroup`: wer BBs Zustand vergisst,
+/// bekommt einen Typfehler. Die Seite zeigt eine deaktivierte Gruppe als einen Eintrag, ihre Kategorien nicht einzeln.
 let arrangeGroups (layout: CategoryLayout) (groups: Server.YnabClient.YnabCategoryGroup list) : ManagedCategoryGroup list =
     groups
     |> List.map (fun group ->
@@ -80,73 +66,213 @@ let groupsWith (connect: unit -> SqliteConnection) : Async<Result<ManagedCategor
             | Ok layout -> return Ok (arrangeGroups layout (CategoryList.categoryPageGroups list))
     }
 
-/// Der Schritt nach dem Prüfen: senden oder, wenn nichts geändert ist, die Id ohne Aufruf.
+let private categoryGuid (c: CategoryList.ListedCategory) : Guid =
+    let (YnabCategoryId id) = c.Id
+    id
+
+let private allCategories (list: CategoryList.CategoryList) : CategoryList.ListedCategory list =
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+
+/// Was die Prüfung der Schreibwege aus BBs Liste sieht (budgeting-w6s2a): änderbar und Ziel sind nur die Gruppen und
+/// Kategorien der Seite (`CategoryList.categoryPageGroups` mit BBs Zustand), einen Namen sperrt jede nicht gelöschte
+/// Zeile, auch eine in YNAB ausgeblendete und eine in BB deaktivierte (ADR 0111 Punkt 8).
+let checkView (layout: CategoryLayout) (list: CategoryList.CategoryList) : CategoryCheckView =
+    { Groups = arrangeGroups layout (CategoryList.categoryPageGroups list)
+      TakenInGroup =
+        list.Groups
+        |> List.map (fun g ->
+            g.Group.Id,
+            g.Categories |> List.filter (fun c -> not c.DeletedInYnab) |> List.map (fun c -> categoryGuid c, c.Name))
+        |> Map.ofList
+      TakenGroups =
+        list.Groups
+        |> List.filter (fun g -> not g.Group.DeletedInYnab)
+        |> List.map (fun g -> g.Group.Id, g.Group.Name) }
+
+/// Was ein Schreibweg lokal schreibt: Zeilen der Liste und Name samt Gruppenname für `ledger_categories`.
+type ListWrite = {
+    Groups: CategoryList.ListedGroup list
+    Categories: CategoryList.ListedCategory list
+    Ledger: YnabCategory list
+}
+
+/// Die nächste Position am Ende einer Gruppe (ADR 0111 Punkt 9): nach jeder Kategorie, die in der Liste in ihr steht.
+let private endOfGroup (list: CategoryList.CategoryList) (groupId: Guid) : int =
+    match allCategories list |> List.filter (fun c -> c.GroupId = Some groupId) with
+    | [] -> 0
+    | inGroup -> (inGroup |> List.map (fun c -> c.Position) |> List.max) + 1
+
+let private groupName (list: CategoryList.CategoryList) (groupId: Guid option) : string =
+    groupId
+    |> Option.bind (fun id -> list.Groups |> List.tryFind (fun g -> g.Group.Id = id))
+    |> Option.map (fun g -> g.Group.Name)
+    |> Option.defaultValue ""
+
+let private ledgerRow (list: CategoryList.CategoryList) (c: CategoryList.ListedCategory) : YnabCategory =
+    { Id = c.Id; Name = c.Name; GroupName = groupName list c.GroupId; Available = None; Hidden = false }
+
+/// Die lokalen Zeilen nach einer geprüften Kategorie (rein): eine neue Kategorie mit `id` am Ende ihrer Gruppe, Art
+/// `Normal`, nicht ausgeblendet, nicht gelöscht; eine bearbeitete mit neuem Namen, eine verschobene am Ende der neuen
+/// Gruppe. Dazu je die Zeile für `ledger_categories`.
+let categoryListWrite (list: CategoryList.CategoryList) (write: CategoryWrite) (id: Guid) : ListWrite =
+    let one (c: CategoryList.ListedCategory) = { Groups = []; Categories = [ c ]; Ledger = [ ledgerRow list c ] }
+    match write with
+    | CreateCategoryIn (groupId, name) ->
+        one
+            { Id = YnabCategoryId id
+              GroupId = Some groupId
+              Name = name
+              Kind = CategoryList.Normal
+              Position = endOfGroup list groupId
+              HiddenInYnab = false
+              DeletedInYnab = false }
+    | PatchCategory (categoryId, name, newGroup) ->
+        match allCategories list |> List.tryFind (fun c -> c.Id = YnabCategoryId categoryId) with
+        | None -> { Groups = []; Categories = []; Ledger = [] }
+        | Some current ->
+            let moved =
+                match newGroup with
+                | Some groupId -> { current with GroupId = Some groupId; Position = endOfGroup list groupId }
+                | None -> current
+            one { moved with Name = defaultArg name current.Name }
+    | CategoryUnchanged _ -> { Groups = []; Categories = []; Ledger = [] }
+
+/// Die lokalen Zeilen nach einer geprüften Gruppe (rein): eine neue Gruppe mit `id` am Ende der Gruppen (ADR 0111
+/// Punkt 9); eine umbenannte mit neuem Namen, dazu jede ihrer Kategorien der Liste mit dem neuen Gruppennamen für
+/// `ledger_categories`.
+let groupListWrite (list: CategoryList.CategoryList) (write: CategoryGroupWrite) (id: Guid) : ListWrite =
+    match write with
+    | CreateGroup name ->
+        let position =
+            match list.Groups with
+            | [] -> 0
+            | groups -> (groups |> List.map (fun g -> g.Group.Position) |> List.max) + 1
+        { Groups = [ { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false } ]
+          Categories = []
+          Ledger = [] }
+    | RenameGroup (groupId, name) ->
+        match list.Groups |> List.tryFind (fun g -> g.Group.Id = groupId) with
+        | None -> { Groups = []; Categories = []; Ledger = [] }
+        | Some g ->
+            { Groups = [ { g.Group with Name = name } ]
+              Categories = []
+              Ledger =
+                g.Categories
+                |> List.map (fun c -> { Id = c.Id; Name = c.Name; GroupName = name; Available = None; Hidden = false }) }
+    | GroupUnchanged _ -> { Groups = []; Categories = []; Ledger = [] }
+
+/// Die Meldung, wenn YNAB das Schreiben angenommen hat, BB seine Liste aber nicht schreiben konnte (budgeting-w6s2a).
+[<Literal>]
+let SavedOnlyInYnabText = "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach."
+
+/// Die Meldung, wenn BB ohne YNAB-Ziel seine Liste nicht schreiben konnte.
+[<Literal>]
+let CategoryListNotSavedText = "Nicht gespeichert: BB konnte die Kategorienliste nicht schreiben."
+
+/// Schreibt Liste und `ledger_categories` nacheinander in einer Transaktion, gestempelt mit `now` (UTC). Ein Wurf kommt
+/// als Satz ohne Text der Ausnahme (mit YNAB-Ziel `SavedOnlyInYnabText`), das Server-Log nennt nur ihren Typnamen.
+let private writeLocally
+    (connect: unit -> SqliteConnection)
+    (now: DateTime)
+    (target: CategoryPort option)
+    (rows: ListWrite)
+    : Result<unit, YnabError> =
+    try
+        use conn = connect ()
+        if conn.State <> Data.ConnectionState.Open then
+            conn.Open()
+        use tx = conn.BeginTransaction()
+        CategoryList.upsertInTransaction conn tx (rows.Groups, rows.Categories)
+        Ledger.Persistence.upsertCategoriesOn conn tx now rows.Ledger
+        tx.Commit()
+        Ok ()
+    with ex ->
+        eprintfn "Kategorienliste nach Kategorien verwalten schreiben gescheitert (%s)" (ex.GetType().Name)
+        Error (LocalWriteFailed (if target.IsSome then SavedOnlyInYnabText else CategoryListNotSavedText))
+
+/// Der Schritt nach dem Prüfen: schreiben (mit YNAB-Ziel `send`, sonst die Id `ownId`) oder, wenn nichts geändert ist,
+/// die Id ohne Aufruf.
 type private Step =
-    | Send of Async<YnabResult<Guid>>
+    | Write of send: (CategoryPort -> Async<YnabResult<Guid>>) * ownId: (unit -> Guid)
     | Keep of Guid
 
-/// Prüft gegen die Liste aus YNAB und schreibt. Ein abgelehnter Name fragt YNAB gar nicht, eine Ablehnung
-/// gegen die Liste schreibt nichts. Nach einem gelungenen Schreiben läuft der Spiegel, sonst nicht.
-let private checkedWrite
-    (port: CategoryPort)
-    (shape: Result<string, string list>)
-    (check: Server.YnabClient.YnabCategoryGroup list -> Result<'write, string list>)
-    (step: 'write -> Step)
+let private runStep
+    (connect: unit -> SqliteConnection)
+    (now: DateTime)
+    (target: CategoryPort option)
+    (step: Step)
+    (rowsFor: Guid -> ListWrite)
     : Async<Result<Guid, YnabError>> =
     async {
-        match shape with
-        | Error errors -> return Error (RefusedByBb (String.concat " " errors))
-        | Ok _ ->
-            match! port.FetchGroups () with
+        match step with
+        | Keep id -> return Ok id
+        | Write (send, ownId) ->
+            let! written =
+                match target with
+                | Some port -> send port
+                | None -> async.Return (Ok (ownId ()))
+            match written with
             | Error e -> return Error e
-            | Ok current ->
-                match check current with
-                | Error errors -> return Error (RefusedByBb (String.concat " " errors))
-                | Ok plan ->
-                    match step plan with
-                    | Keep id -> return Ok id
-                    | Send call ->
-                        match! call with
-                        | Error e -> return Error e
-                        | Ok id ->
-                            do! port.RefreshMirror ()
-                            return Ok id
+            | Ok id -> return writeLocally connect now target (rowsFor id) |> Result.map (fun () -> id)
     }
 
-/// Kategorie anlegen (`POST`) oder bearbeiten (`PATCH` nur mit den geänderten Feldern). Die Liste aus YNAB trägt
-/// BBs Zustand der Gruppen (`arrangeGroups`), damit `validateCategorySave` Anlegen in und Verschieben in eine in BB
-/// deaktivierte Gruppe ablehnt (budgeting-nyx75). Ist BBs Zustand nicht lesbar, wird nichts geschrieben: sonst ginge
-/// eine Kategorie in eine deaktivierte Gruppe.
+let private refused (errors: string list) : Result<'a, YnabError> = Error (RefusedByBb (String.concat " " errors))
+
+/// Kategorie anlegen oder bearbeiten (budgeting-w6s2a). Prüft Namen und Ziel in einem Schritt gegen BBs Kategorienliste
+/// mit BBs Zustand der Gruppen (`checkView`, `validateCategorySave`, alle Gründe zusammen); eine Ablehnung ruft YNAB
+/// nicht und schreibt nichts. Ist Liste oder Zustand nicht lesbar, wird nichts geschrieben. Mit YNAB-Ziel `POST` oder `PATCH` nach YNAB, ohne nur BB
+/// mit `newId`. `now` stempelt `ledger_categories` (UTC).
 let saveCategory
-    (loadLayout: unit -> Async<Result<CategoryLayout, string>>)
-    (port: CategoryPort)
+    (connect: unit -> SqliteConnection)
+    (target: CategoryPort option)
+    (newId: unit -> Guid)
+    (now: DateTime)
     (save: CategorySave)
     : Async<Result<Guid, YnabError>> =
     async {
-        match! loadLayout () with
+        match! CategoryList.loadWith connect with
         | Error message -> return Error (YnabError.LocalReadFailed message)
-        | Ok layout ->
-            return!
-                checkedWrite
-                    port
-                    (validateCategoryName save.Name)
-                    (fun current -> validateCategorySave (arrangeGroups layout current) save)
-                    (function
-                     | CreateCategoryIn (groupId, name) -> Send (port.CreateCategory groupId name)
-                     | PatchCategory (categoryId, name, groupId) -> Send (port.UpdateCategory categoryId { Name = name; GroupId = groupId })
-                     | CategoryUnchanged id -> Keep id)
+        | Ok list ->
+            match! Budgeting.Persistence.loadCategoryLayoutWith connect with
+            | Error message -> return Error (YnabError.LocalReadFailed message)
+            | Ok layout ->
+                match validateCategorySave (checkView layout list) save with
+                | Error errors -> return refused errors
+                | Ok write ->
+                    let step =
+                        match write with
+                        | CreateCategoryIn (groupId, name) -> Write ((fun port -> port.CreateCategory groupId name), newId)
+                        | PatchCategory (categoryId, name, groupId) ->
+                            Write ((fun port -> port.UpdateCategory categoryId { Name = name; GroupId = groupId }), (fun () -> categoryId))
+                        | CategoryUnchanged id -> Keep id
+                    return! runStep connect now target step (categoryListWrite list write)
     }
 
-/// Gruppe anlegen (`POST`) oder umbenennen (`PATCH`).
-let saveCategoryGroup (port: CategoryPort) (save: CategoryGroupSave) : Async<Result<Guid, YnabError>> =
-    checkedWrite
-        port
-        (validateCategoryGroupName save.Name)
-        (fun current -> validateCategoryGroupSave current save)
-        (function
-         | CreateGroup name -> Send (port.CreateGroup name)
-         | RenameGroup (groupId, name) -> Send (port.UpdateGroup groupId name)
-         | GroupUnchanged id -> Keep id)
+/// Gruppe anlegen oder umbenennen (budgeting-w6s2a), geprüft gegen BBs Kategorienliste (`validateCategoryGroupSave`);
+/// eine Ablehnung ruft YNAB nicht und schreibt nichts. Umbenennen zieht den Gruppennamen jeder ihrer Kategorien in
+/// `ledger_categories` nach.
+let saveCategoryGroup
+    (connect: unit -> SqliteConnection)
+    (target: CategoryPort option)
+    (newId: unit -> Guid)
+    (now: DateTime)
+    (save: CategoryGroupSave)
+    : Async<Result<Guid, YnabError>> =
+    async {
+        match! CategoryList.loadWith connect with
+        | Error message -> return Error (YnabError.LocalReadFailed message)
+        | Ok list ->
+            // BBs Zustand der Gruppen zählt hier nicht: auch eine deaktivierte Gruppe lässt sich umbenennen.
+            match validateCategoryGroupSave (checkView emptyCategoryLayout list) save with
+            | Error errors -> return refused errors
+            | Ok write ->
+                let step =
+                    match write with
+                    | CreateGroup name -> Write ((fun port -> port.CreateGroup name), newId)
+                    | RenameGroup (groupId, name) -> Write ((fun port -> port.UpdateGroup groupId name), (fun () -> groupId))
+                    | GroupUnchanged id -> Keep id
+                return! runStep connect now target step (groupListWrite list write)
+    }
 
 // ============================================
 // Deaktivieren und eigene Reihenfolge (budgeting-sn2sn, ADR 0088 Punkte 2 und 3)
@@ -202,19 +328,27 @@ let private writeLayout (connect: unit -> SqliteConnection) (what: string) (writ
         eprintfn "%s gescheitert: %s" what ex.Message
         Error (YnabError.LocalReadFailed CategoryLayoutNotSavedText)
 
-/// Die Meldung, wenn die Kategorie beim Deaktivieren nicht im laufenden Monat in YNAB steht (budgeting-wyhhr).
+/// Die Meldung, wenn die Kategorie beim Deaktivieren nicht änderbar in BBs Kategorienliste steht (budgeting-wyhhr,
+/// budgeting-w6s2a).
 [<Literal>]
 let CategoryNotFoundText = "Kategorie nicht gefunden."
 
-/// Aktiviert oder deaktiviert eine Kategorie in BB (ADR 0088 Punkt 2). Aktivieren prüft nichts und ruft YNAB nicht
-/// auf. Deaktivieren liest den laufenden Monat aus YNAB (Verfügbar) und BBs Soll der künftigen Monate; steht die
-/// Kategorie nicht im Monat, lehnt BB mit `CategoryNotFoundText` ab, hat sie dort Geld, mit Betrag
-/// (`deactivationCheck`), und schreibt nichts. Nach YNAB geht nichts, die API kann nicht ausblenden. Die leere Id
-/// lehnt schon die Grenze ab (`Validation.validateCategoryActiveSave`). `currentMonth` ist der laufende Monat nach
-/// Berliner Kalender, `now` der Zeitpunkt (UTC).
+/// Die Meldung, wenn der laufende Monat beim Deaktivieren keinen gespeicherten Stand hat oder er nicht lesbar ist
+/// (budgeting-w6s2a).
+[<Literal>]
+let NoCurrentMonthStateText = "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
+
+/// Aktiviert oder deaktiviert eine Kategorie in BB (ADR 0088 Punkt 2). Aktivieren prüft nichts. Deaktivieren sucht die
+/// Kategorie unter den änderbaren der Liste (die der Seite, `CategoryList.categoryPageGroups`), sonst lehnt BB mit
+/// `CategoryNotFoundText` ab. Verfügbar kommt aus dem gespeicherten Stand des laufenden Monats als BBs Zahl wie auf der
+/// Budget-Seite (`figures`, im Server `QueryHandlers.pickerFiguresWith`, budgeting-w6s2a); ohne Stand lehnt BB mit
+/// `NoCurrentMonthStateText` ab, eine Kategorie, die im Stand fehlt, hat Verfügbar 0. Dazu BBs Soll der künftigen Monate;
+/// hat sie Geld, lehnt BB mit Betrag ab (`deactivationCheck`). Eine Ablehnung schreibt nichts. Kein YNAB-Aufruf; die
+/// API kann nicht ausblenden. Die leere Id lehnt schon die Grenze ab (`Validation.validateCategoryActiveSave`).
+/// `currentMonth` ist der laufende Monat nach Berliner Kalender, `now` der Zeitpunkt (UTC).
 let setCategoryActiveWith
     (connect: unit -> SqliteConnection)
-    (port: CategoryPort)
+    (figures: unit -> Async<QueryHandlers.PickerFigures option>)
     (currentMonth: string)
     (now: DateTime)
     (save: CategoryActiveSave)
@@ -226,57 +360,65 @@ let setCategoryActiveWith
         if save.Active then
             return write ()
         else
-            match! port.FetchMonth currentMonth with
-            | Error e -> return Error e
-            | Ok month ->
-                match month.Categories |> List.tryFind (fun c -> c.Id = save.CategoryId) with
+            match! CategoryList.loadWith connect with
+            | Error message -> return Error (YnabError.LocalReadFailed message)
+            | Ok list ->
+                let found =
+                    CategoryList.categoryPageGroups list
+                    |> List.collect (fun g -> g.Categories)
+                    |> List.tryFind (fun c -> c.Id = save.CategoryId)
+                match found with
                 | None -> return Error (RefusedByBb CategoryNotFoundText)
                 | Some found ->
-                    let future =
-                        try
-                            use conn = connect ()
-                            futureAssignedOn conn currentMonth save.CategoryId
-                        with ex ->
-                            Error ex.Message
-                    match future with
-                    | Error message ->
-                        eprintfn "Künftige Monate für Deaktivieren lesen gescheitert: %s" message
-                        return Error (YnabError.LocalReadFailed FutureAssignedUnreadableText)
-                    | Ok future ->
-                        match deactivationCheck found.Name found.Available future with
-                        | Error reason -> return Error (RefusedByBb reason)
-                        | Ok () -> return write ()
+                    match! figures () with
+                    | None -> return Error (YnabError.LocalReadFailed NoCurrentMonthStateText)
+                    | Some figures ->
+                        let available =
+                            figures.Available |> Map.tryFind found.Id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
+                        let future =
+                            try
+                                use conn = connect ()
+                                futureAssignedOn conn currentMonth save.CategoryId
+                            with ex ->
+                                Error ex.Message
+                        match future with
+                        | Error message ->
+                            eprintfn "Künftige Monate für Deaktivieren lesen gescheitert: %s" message
+                            return Error (YnabError.LocalReadFailed FutureAssignedUnreadableText)
+                        | Ok future ->
+                            match deactivationCheck found.Name available future with
+                            | Error reason -> return Error (RefusedByBb reason)
+                            | Ok () -> return write ()
     }
 
 /// Die Meldung, wenn BB das Zugewiesen künftiger Monate für eine Gruppe nicht lesen kann.
 [<Literal>]
 let GroupFutureAssignedUnreadableText = "Künftige Monate nicht lesbar, Gruppe nicht deaktiviert."
 
-/// Die Meldung, wenn die Gruppe nicht in YNABs Liste steht (auch die interne und „Credit Card Payments“).
+/// Die Meldung, wenn die Gruppe nicht änderbar in BBs Kategorienliste steht (auch die interne und „Credit Card
+/// Payments“).
 [<Literal>]
 let GroupNotFoundText = "Gruppe nicht gefunden."
 
-/// Die Kategorien der Gruppe für die Prüfung beim Deaktivieren in BBs Reihenfolge: jede nicht gelöschte Kategorie, die
-/// YNAB im Monat der Gruppe zuordnet, auch einzeln deaktivierte und in YNAB ausgeblendete. Die sichtbaren stehen in
-/// YNABs Folge der Liste, ausgeblendete dahinter; darauf wirkt BBs gemerkte Reihenfolge (`orderWithin`).
-let private groupMembers (layout: CategoryLayout) (group: Server.YnabClient.YnabCategoryGroup) (month: YnabMonth) : YnabMonthCategory list =
-    let members = month.Categories |> List.filter (fun c -> c.GroupId = Some group.Id && not c.Deleted)
-    let byId = members |> List.map (fun c -> c.Id, c) |> Map.ofList
-    let listed = group.Categories |> List.map (fun c -> c.Id) |> List.filter byId.ContainsKey
-    let known = Set.ofList listed
-    let current = listed @ (members |> List.map (fun c -> c.Id) |> List.filter (known.Contains >> not))
-    let stored = layout.Orders |> Map.tryFind group.Id |> Option.defaultValue []
-    orderWithin stored current |> List.map (fun id -> byId.[id])
+/// Die Kategorien der Gruppe für die Prüfung beim Deaktivieren in BBs Reihenfolge (budgeting-w6s2a): jede nicht
+/// gelöschte Kategorie, die in BBs Liste in der Gruppe steht, auch einzeln deaktivierte und in YNAB ausgeblendete, in der
+/// Folge der Liste; darauf wirkt BBs gemerkte Reihenfolge (`orderWithin`).
+let private groupMembers (layout: CategoryLayout) (group: CategoryList.CategoryListGroup) : CategoryList.ListedCategory list =
+    let members = group.Categories |> List.filter (fun c -> not c.DeletedInYnab)
+    let byId = members |> List.map (fun c -> categoryGuid c, c) |> Map.ofList
+    let stored = layout.Orders |> Map.tryFind group.Group.Id |> Option.defaultValue []
+    orderWithin stored (members |> List.map categoryGuid) |> List.map (fun id -> byId.[id])
 
 /// Aktiviert oder deaktiviert eine Kategoriegruppe in BB (budgeting-nyx75, Nachtrag ADR 0088 vom 2026-11-20).
-/// Aktivieren prüft nichts und ruft YNAB nicht auf; der eigene Zustand der Kategorien und BBs Reihenfolge bleiben, so
-/// kommt der Stand davor zurück. Deaktivieren liest zuerst YNABs Gruppen (unbekannte Gruppe: `GroupNotFoundText`,
-/// ohne Monat), dann genau einen Monat (`currentMonth`, Berliner Kalender) und BBs Soll der künftigen Monate für alle
-/// Kategorien der Gruppe in einer Abfrage. Hält eine davon Geld, lehnt BB mit allen Gründen ab
-/// (`groupDeactivationCheck`) und schreibt nichts. Nach YNAB geht nichts. `now` stempelt den Zustand (UTC).
+/// Aktivieren prüft nichts; der eigene Zustand der Kategorien und BBs Reihenfolge bleiben, so kommt der Stand davor
+/// zurück. Deaktivieren sucht die Gruppe unter den Gruppen der Seite in BBs Liste (sonst `GroupNotFoundText`), liest
+/// dann den gespeicherten Stand des laufenden Monats (`figures`, ohne Stand `NoCurrentMonthStateText`) und BBs Soll der
+/// künftigen Monate für alle Kategorien der Gruppe in einer Abfrage (budgeting-w6s2a). Hält eine davon Geld, lehnt BB
+/// mit allen Gründen ab (`groupDeactivationCheck`) und schreibt nichts. Kein YNAB-Aufruf. `now` stempelt den Zustand
+/// (UTC).
 let setCategoryGroupActiveWith
     (connect: unit -> SqliteConnection)
-    (port: CategoryPort)
+    (figures: unit -> Async<QueryHandlers.PickerFigures option>)
     (currentMonth: string)
     (now: DateTime)
     (save: CategoryGroupActiveSave)
@@ -288,23 +430,24 @@ let setCategoryGroupActiveWith
         if save.Active then
             return write ()
         else
-            match! port.FetchGroups () with
-            | Error e -> return Error e
-            | Ok groups ->
-                match groups |> List.tryFind (fun g -> g.Id = save.GroupId) with
+            match! CategoryList.loadWith connect with
+            | Error message -> return Error (YnabError.LocalReadFailed message)
+            | Ok list ->
+                let changeable = CategoryList.categoryPageGroups list |> List.map (fun g -> g.Id) |> Set.ofList
+                match list.Groups |> List.tryFind (fun g -> g.Group.Id = save.GroupId && changeable.Contains g.Group.Id) with
                 | None -> return Error (RefusedByBb GroupNotFoundText)
                 | Some group ->
-                    match! port.FetchMonth currentMonth with
-                    | Error e -> return Error e
-                    | Ok month ->
+                    match! figures () with
+                    | None -> return Error (YnabError.LocalReadFailed NoCurrentMonthStateText)
+                    | Some figures ->
                         match! Budgeting.Persistence.loadCategoryLayoutWith connect with
                         | Error message -> return Error (YnabError.LocalReadFailed message)
                         | Ok layout ->
-                            let members = groupMembers layout group month
+                            let members = groupMembers layout group
                             let future =
                                 try
                                     use conn = connect ()
-                                    futureAssignedForOn conn currentMonth (members |> List.map (fun c -> c.Id))
+                                    futureAssignedForOn conn currentMonth (members |> List.map categoryGuid)
                                 with ex ->
                                     Error ex.Message
                             match future with
@@ -314,7 +457,11 @@ let setCategoryGroupActiveWith
                             | Ok future ->
                                 let checks =
                                     members
-                                    |> List.map (fun c -> c.Name, c.Available, future |> Map.tryFind c.Id |> Option.defaultValue [])
+                                    |> List.map (fun c ->
+                                        let id = categoryGuid c
+                                        c.Name,
+                                        figures.Available |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" },
+                                        future |> Map.tryFind id |> Option.defaultValue [])
                                 match groupDeactivationCheck checks with
                                 | Error reason -> return Error (RefusedByBb reason)
                                 | Ok () -> return write ()

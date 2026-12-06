@@ -237,7 +237,7 @@ let selectableCategories (list: CategoryList) : (ListedGroup option * ListedCate
     @ (list.Ungrouped |> List.filter offered |> List.map (fun c -> None, c))
 
 /// Die Gruppen der Seite Kategorien aus der Liste (budgeting-h5n8x), mit denselben Filtern wie früher YNABs Antwort
-/// (`interpretCategoryGroupsResponse`): ohne gelöschte und ausgeblendete Gruppen und Kategorien, ohne Kategorien mit
+/// auf `GET /categories`: ohne gelöschte und ausgeblendete Gruppen und Kategorien, ohne Kategorien mit
 /// Art ungleich `Normal`, ohne YNABs interne Gruppe und ohne die Gruppe der Kreditkarten-Zahlungen. Folge der Liste;
 /// BBs Zustand trägt erst `Categories.arrangeGroups` ein.
 let categoryPageGroups (list: CategoryList) : YnabCategoryGroup list =
@@ -441,12 +441,10 @@ let createSchemaOn (conn: SqliteConnection) : unit =
 
 let private flagValue (value: bool) = if value then 1L else 0L
 
-/// Schreibt Gruppen und Kategorien per Upsert in einer Transaktion: neue Ids kommen dazu, Name, Gruppe, Art,
-/// Position und die Merkmale werden nachgezogen. Keine Zeile wird gelöscht.
-let upsertOn (conn: SqliteConnection) (groups: ListedGroup list, categories: ListedCategory list) : unit =
-    if conn.State <> Data.ConnectionState.Open then
-        conn.Open()
-    use tx = conn.BeginTransaction()
+/// Schreibt Gruppen und Kategorien per Upsert in der Transaktion `tx` des Aufrufers: neue Ids kommen dazu, Name,
+/// Gruppe, Art, Position und die Merkmale werden nachgezogen. Keine Zeile wird gelöscht. Die Schreibwege der Seite
+/// Kategorien schreiben so Liste und `ledger_categories` in einer Transaktion (budgeting-w6s2a).
+let upsertInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (groups: ListedGroup list, categories: ListedCategory list) : unit =
     for g in groups do
         conn.Execute(
             """INSERT INTO budget_category_list_groups (group_id, name, position, hidden_in_ynab, deleted_in_ynab)
@@ -481,6 +479,13 @@ let upsertOn (conn: SqliteConnection) (groups: ListedGroup list, categories: Lis
             tx
         )
         |> ignore
+
+/// `upsertInTransaction` in einer eigenen Transaktion.
+let upsertOn (conn: SqliteConnection) (rows: ListedGroup list * ListedCategory list) : unit =
+    if conn.State <> Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    upsertInTransaction conn tx rows
     tx.Commit()
 
 [<CLIMutable>]
@@ -741,12 +746,11 @@ let private mirrorAfterFetch (port: MirrorPort) (now: DateTime) (own: CategoryLi
             port.Log $"Kategorienliste: Upsert übersprungen ({ex.GetType().Name})"
     }
 
-/// Der Teil des Spiegel-Laufs für die Liste, zweistufig (der Rückruf `PrepareCategoryMirror` des Spiegels, seit
-/// budgeting-h5n8x auch `RefreshMirror` der Seite Kategorien). Vor dem Abruf von YNAB lädt er BBs Liste und gibt den
+/// Der Teil des Spiegel-Laufs für die Liste, zweistufig (der Rückruf `PrepareCategoryMirror` des Spiegels). Vor dem Abruf von YNAB lädt er BBs Liste und gibt den
 /// Schritt nach einem erfolgreichen Abruf zurück. Der vergleicht im Schatten (Zeilen und Log-Zeile) und zieht die
 /// Liste per Upsert nach, mit YNABs Liste und den als gelöscht markierten Zeilen, die im Abruf fehlen
 /// (`rowsAfterFetch`). Vergleich und Markierung sehen nur die Liste von vor dem Abruf: was erst während des Abrufs
-/// dazukam (etwa per `RefreshMirror` nach dem Anlegen), bleibt unmarkiert (Review zu budgeting-h5n8x). Wirft das Laden
+/// dazukam (etwa per Anlegen auf der Seite Kategorien), bleibt unmarkiert (Review zu budgeting-h5n8x). Wirft das Laden
 /// oder der Vergleich, nennt das Log nur den Typnamen, und der Upsert läuft trotzdem: ohne lesbare Liste ohne
 /// Markierung, nach einem Wurf im Vergleich mit Markierung. Wirft der Upsert, nennt das Log ebenso nur den Typnamen;
 /// der Wurf erreicht den Aufrufer nicht. Scheitert der Abruf, ruft der Aufrufer den zweiten Schritt nicht.

@@ -2053,84 +2053,76 @@ let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
 // ============================================
 
-/// Der YNAB-Port der Seite Kategorien: echter Client für Lesen und Schreiben, danach der echte Kategorie-Spiegel und
-/// BBs Kategorienliste (budgeting-h5n8x), derselbe Abruf und derselbe Weg wie im Spiegel-Lauf.
-/// `internal` für den Strukturwächter der Verdrahtung (ohne YNAB-Aufruf).
+/// Der YNAB-Port der Seite Kategorien: die vier Schreibaufrufe des echten Clients (budgeting-w6s2a). Gelesen wird nur
+/// BBs Kategorienliste. `internal` für den Strukturwächter der Verdrahtung (ohne YNAB-Aufruf).
 let internal liveCategoryAdminPort (token: string) (budgetId: YnabBudgetId) : Server.Budgeting.Categories.CategoryPort =
-    { FetchGroups = fun () -> YnabClient.getCategoryGroups token budgetId
-      CreateCategory = fun groupId name -> YnabClient.createCategory token budgetId groupId name
+    { CreateCategory = fun groupId name -> YnabClient.createCategory token budgetId groupId name
       UpdateCategory = fun categoryId patch -> YnabClient.patchCategory token budgetId categoryId patch
       CreateGroup = fun name -> YnabClient.createCategoryGroup token budgetId name
-      UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name
-      RefreshMirror =
-        fun () ->
-            Server.Budgeting.Categories.refreshMirrorWith
-                (fun () -> YnabClient.getMirroredCategories token budgetId)
-                Ledger.Persistence.upsertCategories
-                (fun () -> Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow)
-      FetchMonth = fun month -> YnabClient.getMonth token budgetId month }
+      UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name }
 
-/// Die Seite Kategorien ohne Settings und Netz. Ein leerer oder zu langer Name wird an der Grenze abgelehnt,
-/// bevor Settings oder YNAB gefragt werden. `connect` ist die Datenbank für BBs Kategorienliste, aus der die Seite ohne
-/// Settings und ohne YNAB liest (budgeting-h5n8x), und für BBs Deaktivieren und Reihenfolge (budgeting-sn2sn),
-/// `utcNow` die Uhr, `berlinZone` bestimmt den laufenden Monat.
+/// Die Seite Kategorien ohne Settings und Netz. Name und Ziel prüfen die Befehle gegen BBs Kategorienliste und melden
+/// alle Gründe zusammen, bevor YNAB gefragt wird (`Validation.validateCategorySave`). `connect` ist die Datenbank für BBs Kategorienliste, `ledger_categories`, BBs Deaktivieren
+/// und Reihenfolge und den gespeicherten Stand des laufenden Monats; `ledger` liefert die Aktivität des Kassenbuchs für
+/// BBs Verfügbar beim Deaktivieren (`QueryHandlers.pickerFiguresWith`, budgeting-w6s2a). Das YNAB-Ziel der Schreibwege
+/// entscheidet allein `Categories.ynabTarget` aus Token und Budget; ohne sie schreibt BB nur lokal. `newId` vergibt die
+/// Id ohne YNAB-Ziel, `utcNow` ist die Uhr, `berlinZone` bestimmt den laufenden Monat.
 let categoryApiWith
     (setting: string -> Async<string option>)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.Categories.CategoryPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (ledger: Server.Budgeting.CommandHandlers.LedgerActivityPort)
+    (newId: unit -> Guid)
     (utcNow: unit -> DateTime)
     (berlinZone: TimeZoneInfo)
     : CategoryApi =
-    let withPort run =
+    let withTarget run =
         async {
             let! tokenOpt, budgetOpt = ynabSettingsWith setting
-            return! withYnabPort tokenOpt budgetOpt portFor run
+            match! run (Server.Budgeting.Categories.ynabTarget tokenOpt budgetOpt portFor) with
+            | Ok value -> return Ok value
+            | Error e -> return Error (ynabErrorText e)
+        }
+    let local run =
+        async {
+            match! run with
+            | Ok value -> return Ok value
+            | Error e -> return Error (ynabErrorText e)
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
     let currentMonth () = berlinMonthKey berlinZone (utcNow ())
-    { getCategoryGroups =
-        fun () ->
-            async {
-                match! Server.Budgeting.Categories.groupsWith connect with
-                | Ok groups -> return Ok groups
-                | Error e -> return Error (ynabErrorText e)
-            }
+    let figures monthKey () = Server.Budgeting.QueryHandlers.pickerFiguresWith ledger connect monthKey
+    { getCategoryGroups = fun () -> local (Server.Budgeting.Categories.groupsWith connect)
       saveCategory =
-        fun save ->
-            match Validation.validateCategoryName save.Name with
-            | Error errors -> refused errors
-            | Ok _ ->
-                withPort (fun port ->
-                    Server.Budgeting.Categories.saveCategory (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect) port save)
+        fun save -> withTarget (fun target -> Server.Budgeting.Categories.saveCategory connect target newId (utcNow ()) save)
       saveCategoryGroup =
-        fun save ->
-            match Validation.validateCategoryGroupName save.Name with
-            | Error errors -> refused errors
-            | Ok _ -> withPort (fun port -> Server.Budgeting.Categories.saveCategoryGroup port save)
+        fun save -> withTarget (fun target -> Server.Budgeting.Categories.saveCategoryGroup connect target newId (utcNow ()) save)
       setCategoryActive =
         fun save ->
             match Validation.validateCategoryActiveSave save with
             | Error errors -> refused errors
             | Ok () ->
-                withPort (fun port -> Server.Budgeting.Categories.setCategoryActiveWith connect port (currentMonth ()) (utcNow ()) save)
-      setCategoryOrder =
-        fun save ->
-            async {
-                match! Server.Budgeting.Categories.setCategoryOrderWith connect (utcNow ()) save with
-                | Ok () -> return Ok ()
-                | Error e -> return Error (ynabErrorText e)
-            }
+                let month = currentMonth ()
+                local (Server.Budgeting.Categories.setCategoryActiveWith connect (figures month) month (utcNow ()) save)
+      setCategoryOrder = fun save -> local (Server.Budgeting.Categories.setCategoryOrderWith connect (utcNow ()) save)
       setCategoryGroupActive =
         fun save ->
             match Validation.validateCategoryGroupActiveSave save with
             | Error errors -> refused errors
             | Ok () ->
-                withPort (fun port ->
-                    Server.Budgeting.Categories.setCategoryGroupActiveWith connect port (currentMonth ()) (utcNow ()) save) }
+                let month = currentMonth ()
+                local (Server.Budgeting.Categories.setCategoryGroupActiveWith connect (figures month) month (utcNow ()) save) }
 
 /// Die Seite Kategorien der laufenden App.
 let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =
-    categoryApiWith Persistence.Settings.getSetting liveCategoryAdminPort Persistence.getConnection (fun () -> DateTime.UtcNow) berlinZone
+    categoryApiWith
+        Persistence.Settings.getSetting
+        liveCategoryAdminPort
+        Persistence.getConnection
+        Server.Budgeting.CommandHandlers.liveLedgerActivityPort
+        Guid.NewGuid
+        (fun () -> DateTime.UtcNow)
+        berlinZone
 
 // ============================================
 // HTTP Handler
