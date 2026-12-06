@@ -16,7 +16,7 @@ Newest entries on top.
 **Lost-result re-dispatches:** 0
 **Lost-result escalations:** 0
 **Dispatches:** ledger-p4n7c: 1 (Result source sidecar, layout both+sentinel, sidecar present)
-**Commits:** 4 (Batch-Start, Integration, Review-Fix, dieser Eintrag mit Review-Lauf)
+**Commits:** 5 (Batch-Start, Integration, Review-Fix 3eb690fa, Review-Lauf mit diesem Eintrag, Nachtrag Fahrplan)
 **Vision-conformance:** none — batch aligns with vision
 **Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
 **README length:** ledger README 835 Zeilen (ADR-0041 trigger: ~600), modeling CONSOLIDATE erwägen
@@ -31,7 +31,7 @@ Newest entries on top.
 **Bereich:** 3a61841e..cc326977 (ledger-p4n7c)
 **Agents:** review-backend, review-tests
 **Funde:** behoben 13, verworfen 1, Kann-Sammlung 3, Rückfrage 0, Ticket 0
-**Commits:** 
+**Commits:** 3eb690fa
 **Verworfen:** ynabSettingsWith als Alias entfernen (ein Test ruft den Namen)
 **Entschieden ohne Roman (Prüfliste):** Ohne YNAB-Ziel lehnt BB den Betrag eines Übertrags und die Kategorie auf einem Übertrag vorerst ab (vorher wäre nur eine Seite des Übertrags geändert worden), bis ledger-g6x1m und ledger-t8k2h die Wege bauen
 **Verifikation:** VERIFY: PASS (dotnet 6629 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
