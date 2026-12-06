@@ -2099,7 +2099,11 @@ let private applyEntriesRefresh (page: LedgerEntryPage) (model: Model) : Model *
 /// Gibt „Ist neu“ und „Verwerfen“ frei, wenn die Antwort zur laufenden Entscheidung gehört. Die Antwort
 /// einer Entscheidung aus einem früheren Durchgehen lässt die laufende stehen (ledger-smv1s).
 let private releaseDeciding (entryId: Guid) (model: Model) : Model =
-    model |> editReview (fun r -> if r.Deciding = Some entryId then { r with Deciding = None } else r)
+    model
+    |> editReview (fun r ->
+        match r.Deciding with
+        | Some (id, _) when id = entryId -> { r with Deciding = None }
+        | _ -> r)
 
 let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
@@ -5419,7 +5423,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewConfirmNew ->
         match model.Review, reviewCardOf model with
         | Some review, Some card when review.Deciding.IsNone && reviewCardKindOf card = DuplicateCard ->
-            editReview (fun r -> { r with Deciding = Some card.Id; Last = None }) model, Cmd.ofMsg (RunReviewConfirmNew card.Id), NoOp
+            editReview (fun r -> { r with Deciding = Some (card.Id, DecisionConfirmNew); Last = None }) model, Cmd.ofMsg (RunReviewConfirmNew card.Id), NoOp
         | _ -> model, Cmd.none, NoOp
 
     | RunReviewConfirmNew entryId ->
@@ -5472,7 +5476,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | ReviewDiscard ->
         match model.Review, reviewCardOf model with
         | Some review, Some card when review.Deciding.IsNone && reviewCardKindOf card = DuplicateCard ->
-            editReview (fun r -> { r with Deciding = Some card.Id; Last = None }) model, Cmd.ofMsg (RunReviewDiscard card.Id), NoOp
+            editReview (fun r -> { r with Deciding = Some (card.Id, DecisionDiscard); Last = None }) model, Cmd.ofMsg (RunReviewDiscard card.Id), NoOp
         | _ -> model, Cmd.none, NoOp
 
     | RunReviewDiscard entryId ->

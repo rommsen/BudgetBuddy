@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 01:48 -- Task verified and completed: ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
+
+**Type:** Work / Task completion
+**Task:** ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
+**Summary:** Auf der Duplikat-Karte im Durchgehen trägt jetzt der Knopf der laufenden Entscheidung den Spinner (`IsBusy`, Fokus bleibt), der andere ist gesperrt. `Review.Deciding` hält Buchung und Entscheidung, die reine Funktion `duplicateButtons` bestimmt beide Knopfzustände.
+**Duration:** 22m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 2
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 01:27 -- Batch started: [ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr]
 
 **Type:** Work / Batch start

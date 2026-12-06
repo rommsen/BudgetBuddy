@@ -5571,7 +5571,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
     let today = DateTime.Today
     let resolved = duplicate.MatchEntryId |> Option.bind (fun id -> review.Matches |> Map.tryFind id)
     let matchPayee, matchMeta, matchAmount = reviewMatchRow today (reviewAccountName model) entry resolved duplicate
-    let deciding = review.Deciding = Some entry.Id
+    let buttons = duplicateButtons review entry.Id
     React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
             ReviewCard.metaAttention "Möglicherweise doppelt · noch nicht in YNAB"
@@ -5592,7 +5592,8 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
                         Size = Button.Choice
                         ClassName = Some "min-h-[52px]"
                         FullWidth = true
-                        IsDisabled = deciding
+                        IsBusy = (buttons.ConfirmNew = DuplicateButtonBusy)
+                        IsDisabled = (buttons.ConfirmNew = DuplicateButtonLocked)
                         OnClick = fun () -> dispatch ReviewConfirmNew }
                 Button.view
                     { Button.defaultProps with
@@ -5602,7 +5603,8 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
                         ClassName = Some "min-h-[52px]"
                         FullWidth = true
                         Glow = false
-                        IsBusy = deciding
+                        IsBusy = (buttons.Discard = DuplicateButtonBusy)
+                        IsDisabled = (buttons.Discard = DuplicateButtonLocked)
                         OnClick = fun () -> dispatch ReviewDiscard }
             ]
         ]
