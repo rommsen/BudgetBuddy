@@ -538,20 +538,28 @@ let private ledgerCategoriesFailed (reason: string) (ledger: Components.Ledger.T
     { ledger with Categories = Failure reason; CategoriesAwaitSettings = false }
 
 /// Lädt das Kassenbuch Konten oder Stände neu, ziehen Seitenleiste und Übersicht mit (design-system-k6kfw).
-/// `ledger` ist das Kassenbuch vor der Nachricht: Stände zählen nur als Antwort auf den zuletzt gestarteten
-/// Abruf, eine ältere fällt auch hier weg (ledger-pfhdq).
+/// `ledger` ist das Kassenbuch vor der Nachricht: Konten und Stände zählen nur als Antwort auf den zuletzt gestarteten
+/// Abruf des Kassenbuchs, eine ältere fällt auch hier weg (ledger-pfhdq, ledger-dgf6p). Übernimmt die Übersicht so
+/// frischere Konten oder Stände, zählt ihre Anfrage-Nummer hoch: eine vorher gestartete Antwort der Übersicht ist
+/// überholt (ledger-dgf6p).
 let syncNavAccounts
     (ledger: Components.Ledger.Types.Model)
     (ledgerMsg: Components.Ledger.Types.Msg)
     (overview: Components.Overview.Types.Model)
     =
     match ledgerMsg with
-    | Components.Ledger.Types.AccountsLoaded (Ok accounts)
-    | Components.Ledger.Types.AccountsRefreshed (Ok accounts) -> { overview with Accounts = Success accounts }
+    | Components.Ledger.Types.AccountsLoaded (generation, _)
+    | Components.Ledger.Types.AccountsRefreshed (generation, _) when generation <> ledger.AccountsGeneration -> overview
+    | Components.Ledger.Types.AccountsLoaded (_, Ok accounts)
+    | Components.Ledger.Types.AccountsRefreshed (_, Ok accounts) ->
+        { overview with Accounts = Success accounts; AccountsRequest = overview.AccountsRequest + 1 }
     | Components.Ledger.Types.BalancesLoaded (generation, _) when generation <> ledger.BalancesGeneration -> overview
-    | Components.Ledger.Types.BalancesLoaded (_, Ok balances) -> { overview with Balances = Success balances }
-    // Ein Fehler zählt nur, solange nichts geladen ist: sonst bliebe die Seitenleiste beim Platzhalter stehen.
-    | Components.Ledger.Types.AccountsLoaded (Error message) ->
+    | Components.Ledger.Types.BalancesLoaded (_, Ok balances) ->
+        { overview with Balances = Success balances; BalancesRequest = overview.BalancesRequest + 1 }
+    // Ein Fehler zählt nur, solange nichts geladen ist: sonst bliebe die Seitenleiste beim Platzhalter stehen. Er macht
+    // eine laufende Anfrage der Übersicht nicht überholt: kommt sie mit Konten, zeigt die Seitenleiste sie.
+    | Components.Ledger.Types.AccountsLoaded (_, Error message)
+    | Components.Ledger.Types.AccountsRefreshed (_, Error message) ->
         { overview with Accounts = RemoteData.lateFailure message overview.Accounts }
     | Components.Ledger.Types.BalancesLoaded (_, Error message) ->
         { overview with Balances = RemoteData.lateFailure message overview.Balances }

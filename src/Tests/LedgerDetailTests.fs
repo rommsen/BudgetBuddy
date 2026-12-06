@@ -623,7 +623,7 @@ let routeEntryTests =
         // F4: Der Filter blieb nach dem Sprung auf dem Konto der Buchung, die gemerkte Sicht fehlte.
         testCase "Wer das Kassenbuch verlässt, lässt den Filter des Sprungs zurück" <| fun () ->
             let jumped = { modelWith (rows 1) with RememberedFilter = Some AllAccounts } |> pending 7 |> step (answer 7)
-            let back = jumped |> step (LeaveRouteEntry OtherPage) |> step (AccountsLoaded (Ok accounts))
+            let back = jumped |> step (LeaveRouteEntry OtherPage) |> step (AccountsLoaded (0, Ok accounts))
             Expect.equal back.SelectedFilter (Some AllAccounts) "die gemerkte Sicht gilt wieder"
 
         testCase "Von der Route in die Liste bleibt der Filter" <| fun () ->
@@ -633,13 +633,13 @@ let routeEntryTests =
             Expect.isNone model.DetailFor "Detail zu"
 
         testCase "Die Antwort der Route kommt vor den Konten: Filter und Detail stehen" <| fun () ->
-            let model = modelWith (rows 1) |> pending 7 |> step (answer 7) |> step (AccountsLoaded (Ok accounts))
+            let model = modelWith (rows 1) |> pending 7 |> step (answer 7) |> step (AccountsLoaded (0, Ok accounts))
             Expect.equal model.SelectedFilter (Some (OneAccount (entry 7).AccountId)) "Konto der Buchung"
             Expect.equal (detailId model) (Some (idOf 7)) "Detail offen"
 
         testCase "Die Konten kommen vor der Antwort der Route: Filter und Detail stehen" <| fun () ->
             let start = { modelWith (rows 1) with RememberedFilter = Some (OneAccount otherAccount) }
-            let model = start |> pending 7 |> step (AccountsLoaded (Ok accounts)) |> step (answer 7)
+            let model = start |> pending 7 |> step (AccountsLoaded (0, Ok accounts)) |> step (answer 7)
             Expect.equal model.SelectedFilter (Some (OneAccount (entry 7).AccountId)) "Konto der Buchung"
             Expect.equal (detailId model) (Some (idOf 7)) "Detail offen"
 

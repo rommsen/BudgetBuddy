@@ -114,7 +114,7 @@ let transitionTests =
             let accounts : LedgerAccountsView =
                 { Accounts = [ { Id = accountId; Name = "Giro"; Kind = LedgerBankAccount; YnabAccountId = None; Closed = false } ]
                   DefaultAccountId = Some (Guid.NewGuid()) }
-            let entered, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (Ok accounts))) { model with CurrentPage = Ledger }
+            let entered, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (0, Ok accounts))) { model with CurrentPage = Ledger }
             Expect.equal entered.Ledger.SelectedFilter (Some (Components.Ledger.Types.OneAccount accountId)) "nicht das Standardkonto"
 
         testCase "Im Kassenbuch wechselt ein Konto aus der Seitenleiste den Filter wie die Kontenliste und lädt neu" <| fun () ->
@@ -142,7 +142,7 @@ let transitionTests =
         testCase "Lädt das Kassenbuch Konten und Stände, zieht die Seitenleiste mit" <| fun () ->
             let accounts : LedgerAccountsView = { Accounts = []; DefaultAccountId = None }
             let balances : LedgerAccountBalanceView list = [ { AccountId = accountId; Balance = eur 5m } ]
-            let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (Ok accounts))) (rootModel Ledger)
+            let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (0, Ok accounts))) (rootModel Ledger)
             let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.BalancesLoaded (0, Ok balances))) model
             Expect.equal model.Overview.Accounts (Success accounts) "Konten"
             Expect.equal model.Overview.Balances (Success balances) "Stände"
@@ -151,13 +151,13 @@ let transitionTests =
         // Seitenleiste beim Platzhalter stehen; ein geladener Stand bleibt aber stehen (`lateFailure`).
         testCase "Scheitert das Kassenbuch beim Laden, zeigt die Seitenleiste den Fehler statt ewig zu laden" <| fun () ->
             let loading = { rootModel Ledger with Overview = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) Components.Overview.Types.init }
-            let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (Error "weg"))) loading
+            let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (0, Error "weg"))) loading
             let model, _ = State.update (State.LedgerMsg (Components.Ledger.Types.BalancesLoaded (0, Error "weg"))) model
             Expect.equal model.Overview.Accounts (Failure "weg") "Konten"
             Expect.equal model.Overview.Balances (Failure "weg") "Stände"
             let accounts : LedgerAccountsView = { Accounts = []; DefaultAccountId = None }
             let loaded = { loading with Overview = { loading.Overview with Accounts = Success accounts } }
-            let late, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (Error "weg"))) loaded
+            let late, _ = State.update (State.LedgerMsg (Components.Ledger.Types.AccountsLoaded (0, Error "weg"))) loaded
             Expect.equal late.Overview.Accounts (Success accounts) "ein geladener Stand bleibt"
 
         // Review-Fund: nach dem Import standen in der Seitenleiste die Salden von vorher. Seit banking-import-d0fey
@@ -263,7 +263,7 @@ let transitionTests =
             let loading = { rootModel Overview with Overview = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) Components.Overview.Types.init }
             Expect.isFalse (State.isPageReady loading) "lädt"
             let answered =
-                [ MonthLoaded (loading.Overview.MonthRequest, Ok november); RecentLoaded (loading.Overview.RecentRequest, Ok { Entries = []; TotalCount = 0; TotalAmount = eur 0m; DeletedCount = 0; NeedsReviewCount = 0; AskLenaCount = 0; WithoutCategoryCount = 0 }); AccountsLoaded (Error "x"); BalancesLoaded (Ok []); NotInYnabLoaded (loading.Overview.NotInYnabRequest, Ok [])
+                [ MonthLoaded (loading.Overview.MonthRequest, Ok november); RecentLoaded (loading.Overview.RecentRequest, Ok { Entries = []; TotalCount = 0; TotalAmount = eur 0m; DeletedCount = 0; NeedsReviewCount = 0; AskLenaCount = 0; WithoutCategoryCount = 0 }); AccountsLoaded (loading.Overview.AccountsRequest, Error "x"); BalancesLoaded (loading.Overview.BalancesRequest, Ok []); NotInYnabLoaded (loading.Overview.NotInYnabRequest, Ok [])
                   PinsLoaded (loading.Overview.PinsRead, Ok []) ]
                 |> List.fold (fun m msg -> Components.Overview.State.applyAnswer msg m) loading.Overview
             Expect.isTrue (State.isPageReady { loading with Overview = answered }) "fertig, auch mit Fehler"

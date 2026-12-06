@@ -334,15 +334,15 @@ let lenaReducerTests =
         // zurück, der Fehler war danach von "keine Farbe gewählt" nicht zu unterscheiden.
         testCase "LenaFlagSettingsLoaded mit Fehler merkt sich den Ladefehler, eine geladene Farbe bleibt" <| fun () ->
             let fresh = { modelWith [ entryOf 1 ] with LenaFlagColor = Loading }
-            let failed, _, external = run (LenaFlagSettingsLoaded (Error "Http error (0)")) fresh
+            let failed, _, external = run (LenaFlagSettingsLoaded (0, Error "Http error (0)")) fresh
             Expect.equal failed.LenaFlagColor (Failure "Http error (0)") "Ladefehler im Zustand"
             Expect.equal external NoOp "kein Toast"
             Expect.equal (Components.Ledger.View.lenaActionMsg failed (entryOf 1)) None "Lena fragen gesperrt"
-            let kept, _, _ = run (LenaFlagSettingsLoaded (Error "x")) (modelWith [ entryOf 1 ])
+            let kept, _, _ = run (LenaFlagSettingsLoaded (0, Error "x")) (modelWith [ entryOf 1 ])
             Expect.equal kept.LenaFlagColor (Success (Some "purple")) "geladene Farbe bleibt"
 
         testCase "LenaFlagSettingsLoaded übernimmt die gespeicherte Farbe" <| fun () ->
-            let model, _, _ = run (LenaFlagSettingsLoaded (Ok { SavedColor = Some "blue"; SuggestedColor = Some "red" })) (modelWith [])
+            let model, _, _ = run (LenaFlagSettingsLoaded (0, Ok { SavedColor = Some "blue"; SuggestedColor = Some "red" })) (modelWith [])
             Expect.equal model.LenaFlagColor (Success (Some "blue")) "gespeichert, nicht der Vorschlag"
     ]
 

@@ -9,18 +9,30 @@ open Components.Overview.Types
 /// Der heutige Kalendertag in Europe/Berlin (`Client.BerlinDate.today`).
 let berlinToday () : System.DateTime = Client.BerlinDate.today ()
 
-let private loadAccountsCmd () : Cmd<Msg> =
+/// Die Antworten auf das Laden von Konten und Ständen, gebunden an die Anfrage-Nummern des Modells (ledger-dgf6p).
+type AccountsAnswers =
+    { Accounts: Result<Shared.Domain.LedgerAccountsView, string> -> Msg
+      Balances: Result<Shared.Domain.LedgerAccountBalanceView list, string> -> Msg }
+
+let accountsAnswers (model: Model) : AccountsAnswers =
+    let accounts = model.AccountsRequest
+    let balances = model.BalancesRequest
+    { Accounts = fun result -> AccountsLoaded (accounts, result)
+      Balances = fun result -> BalancesLoaded (balances, result) }
+
+/// Konten und Stände laden. Die Aufrufe liegen hinter einem Lambda, damit `update` auch unter .NET läuft.
+let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getLedgerAccounts)
+            (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
             ()
-            (Ok >> AccountsLoaded)
-            (fun ex -> AccountsLoaded (Error ex.Message))
+            (Ok >> answers.Accounts)
+            (fun ex -> answers.Accounts (Error ex.Message))
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getLedgerAccountBalances)
+            (fun () -> Retry.reading Api.ledger.getLedgerAccountBalances ())
             ()
-            (Ok >> BalancesLoaded)
-            (fun ex -> BalancesLoaded (Error ex.Message))
+            (Ok >> answers.Balances)
+            (fun ex -> answers.Balances (Error ex.Message))
     ]
 
 /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, als Anfrage `request`.
@@ -33,7 +45,7 @@ let private recentCmd (request: int) : Cmd<Msg> =
 
 /// Was „Zu tun“ außer Monat und Zählern braucht: die Buchungen nicht in YNAB, den Stand des Imports, die
 /// Lena-Farbe (ledger-s1weh) und die Sperre der ING aus den Einstellungen. Die Sync-Historie bringt höchstens zehn Sitzungen.
-/// Buchungen nicht in YNAB, Sync-Historie und Sperre tragen die Nummer der Anfrage: eine späte Antwort eines älteren
+/// Buchungen nicht in YNAB, Sync-Historie, Lena-Farbe und Sperre tragen die Nummer der Anfrage: eine späte Antwort eines älteren
 /// Ladens überschreibt keinen neueren Stand.
 let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
     Cmd.batch [
@@ -50,8 +62,8 @@ let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
         Cmd.OfAsync.either
             (Retry.reading Api.settings.getLenaFlagSettings)
             ()
-            (Ok >> LenaFlagLoaded)
-            (fun ex -> LenaFlagLoaded (Error ex.Message))
+            (fun settings -> LenaFlagLoaded (notInYnabRequest, Ok settings))
+            (fun ex -> LenaFlagLoaded (notInYnabRequest, Error ex.Message))
         // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
         Cmd.OfAsync.either
             (Retry.reading Api.settings.getSettings)
@@ -78,8 +90,8 @@ let private reloading (rd: RemoteData<'a>) : RemoteData<'a> =
 let beginPins (model: Model) : Model =
     { model with Pins = reloading model.Pins; PinsRead = model.PinsRead + 1 }
 
-/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, Buchungen nicht in YNAB und Pins
-/// bekommen eine neue Anfrage-Nummer.
+/// Der reine Teil von `Entered`: welche Stränge laden. Monat, neueste Buchungen, Buchungen nicht in YNAB, Konten,
+/// Stände und Pins bekommen eine neue Anfrage-Nummer.
 let beginEnter (today: System.DateTime) (model: Model) : Model =
     { model with
         Today = today
@@ -90,7 +102,9 @@ let beginEnter (today: System.DateTime) (model: Model) : Model =
         NotInYnab = reloading model.NotInYnab
         NotInYnabRequest = model.NotInYnabRequest + 1
         Accounts = reloading model.Accounts
+        AccountsRequest = model.AccountsRequest + 1
         Balances = reloading model.Balances
+        BalancesRequest = model.BalancesRequest + 1
         Pins = reloading model.Pins
         PinsRead = model.PinsRead + 1
         PinSheet = None }
@@ -104,8 +118,19 @@ let beginReload (model: Model) : Model =
 let beginCounts (model: Model) : Model =
     { model with Recent = reloading model.Recent; RecentRequest = model.RecentRequest + 1 }
 
+/// Der reine Teil von `SidebarNeedsAccounts`: Konten und Stände laden mit neuen Anfrage-Nummern.
 let beginAccounts (model: Model) : Model =
-    { model with Accounts = reloading model.Accounts; Balances = reloading model.Balances }
+    { model with
+        Accounts = reloading model.Accounts
+        AccountsRequest = model.AccountsRequest + 1
+        Balances = reloading model.Balances
+        BalancesRequest = model.BalancesRequest + 1 }
+
+/// Start von `SidebarNeedsAccounts`: das Modell nach `beginAccounts` und die Antworten, gebunden an dessen Nummern
+/// (ledger-dgf6p). Rein, damit die Nummer der Antworten unter .NET prüfbar ist.
+let startAccounts (model: Model) : Model * AccountsAnswers =
+    let started = beginAccounts model
+    started, accountsAnswers started
 
 /// Die Antworten, rein. Ein spätes Scheitern ersetzt keinen geladenen Stand. Eine Antwort auf eine überholte Anfrage
 /// (Nummer älter als die jüngste) bleibt ohne Wirkung. Gelesene Pins zählen nicht, solange ein Speichern läuft: die
@@ -119,6 +144,9 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
     | PinsLoaded (read, _) when read <> model.PinsRead || model.PinsSaving.IsSome -> model
     | MonthLoaded (request, _) when request <> model.MonthRequest -> model
     | MonthSynced (request, _, _) when request <> model.MonthRequest -> model
+    | AccountsLoaded (request, _) when request <> model.AccountsRequest -> model
+    | BalancesLoaded (request, _) when request <> model.BalancesRequest -> model
+    | LenaFlagLoaded (request, _) when request <> model.NotInYnabRequest -> model
     | MonthLoaded (_, Ok month) -> { model with Month = Success month }
     | MonthLoaded (_, Error message) -> { model with Month = RemoteData.lateFailure message model.Month }
     // Das Nachziehen (budgeting-ffjk9) tauscht still, nur für den gezeigten Monat. Ein Fehlschlag lässt den Stand
@@ -134,10 +162,10 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
             NeedsReviewCount = page.NeedsReviewCount
             AskLenaCount = page.AskLenaCount }
     | RecentLoaded (_, Error message) -> { model with Recent = RemoteData.lateFailure message model.Recent }
-    | AccountsLoaded (Ok accounts) -> { model with Accounts = Success accounts }
-    | AccountsLoaded (Error message) -> { model with Accounts = RemoteData.lateFailure message model.Accounts }
-    | BalancesLoaded (Ok balances) -> { model with Balances = Success balances }
-    | BalancesLoaded (Error message) -> { model with Balances = RemoteData.lateFailure message model.Balances }
+    | AccountsLoaded (_, Ok accounts) -> { model with Accounts = Success accounts }
+    | AccountsLoaded (_, Error message) -> { model with Accounts = RemoteData.lateFailure message model.Accounts }
+    | BalancesLoaded (_, Ok balances) -> { model with Balances = Success balances }
+    | BalancesLoaded (_, Error message) -> { model with Balances = RemoteData.lateFailure message model.Balances }
     | NotInYnabLoaded (_, Ok entries) -> { model with NotInYnab = Success entries }
     | NotInYnabLoaded (_, Error message) -> { model with NotInYnab = RemoteData.lateFailure message model.NotInYnab }
     | SyncHistoryLoaded (_, now, Ok sessions) ->
@@ -146,8 +174,8 @@ let applyAnswer (msg: Msg) (model: Model) : Model =
             ImportStands = lastImportByBank sessions |> List.map (fun (bank, at) -> bank, importStandText now at) }
     // Ohne Historie fehlt nur der Stand in Zeile 2 von Eintrag 1.
     | SyncHistoryLoaded (_, _, Error _) -> model
-    | LenaFlagLoaded (Ok settings) -> { model with LenaFlagColor = settings.SavedColor }
-    | LenaFlagLoaded (Error _) -> model
+    | LenaFlagLoaded (_, Ok settings) -> { model with LenaFlagColor = settings.SavedColor }
+    | LenaFlagLoaded (_, Error _) -> model
     | IngSettingsLoaded (_, Ok settings) ->
         { model with IngLoginBlock = settings.Ing |> Option.bind (fun ing -> ing.LoginBlock) }
     // Ohne Einstellungen bleibt der letzte Stand der Sperre: kein Eintrag verschwindet wegen eines Lesefehlers.
@@ -323,7 +351,7 @@ let private enterCmd (entered: Model) : Cmd<Msg> =
             (fun ex -> MonthLoaded (entered.MonthRequest, Error ex.Message))
         recentCmd entered.RecentRequest
         todoSourcesCmd entered.NotInYnabRequest
-        loadAccountsCmd ()
+        loadAccountsCmd (accountsAnswers entered)
         pinsCmd entered.PinsRead
     ]
 
@@ -346,7 +374,9 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     | Entered today ->
         let entered = beginEnter today (notePinsShown model)
         entered, Cmd.batch [ enterCmd entered; flashCmd model entered ]
-    | SidebarNeedsAccounts -> beginAccounts model, loadAccountsCmd ()
+    | SidebarNeedsAccounts ->
+        let started, answers = startAccounts model
+        started, loadAccountsCmd answers
     | CountsNeeded ->
         let counting = beginCounts model
         counting, recentCmd counting.RecentRequest

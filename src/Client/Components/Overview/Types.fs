@@ -54,6 +54,12 @@ type Model = {
     Accounts: RemoteData<LedgerAccountsView>
     /// Die Kontostände dazu. Lädt das Kassenbuch neue Stände, zieht die Wurzel sie hier nach.
     Balances: RemoteData<LedgerAccountBalanceView list>
+    /// Die Nummer der jüngsten Anfrage der Konten (ledger-dgf6p). Betreten und `SidebarNeedsAccounts` zählen hoch, ebenso
+    /// die Wurzel, wenn sie frischere Konten aus dem Kassenbuch übernimmt (`syncNavAccounts`): eine Antwort mit älterer
+    /// Nummer wird verworfen.
+    AccountsRequest: int
+    /// Dasselbe für die Kontostände.
+    BalancesRequest: int
     /// Der Kalendertag (Europe/Berlin) beim letzten Betreten. Monat und neueste Buchungen rechnen damit, die View
     /// liest keine Uhr. Vor dem ersten Betreten zeigt die Übersicht nichts, das ihn braucht.
     Today: DateTime
@@ -98,6 +104,8 @@ let init : Model =
       LenaFlagColor = None
       Accounts = NotAsked
       Balances = NotAsked
+      AccountsRequest = 0
+      BalancesRequest = 0
       Today = DateTime.MinValue
       Pins = NotAsked
       PinsRead = 0
@@ -132,12 +140,15 @@ type Msg =
     /// Die letzten Sync-Sitzungen, mit der Nummer der Anfrage (dieselbe wie `NotInYnabRequest`, gleicher Ladezug) und
     /// dem Zeitpunkt der Antwort (UTC) für „Import vor …“.
     | SyncHistoryLoaded of request: int * now: DateTime * Result<SyncSession list, string>
-    | LenaFlagLoaded of Result<LenaFlagSettings, string>
+    /// Die Lena-Farbe, mit der Nummer der Anfrage wie `SyncHistoryLoaded` (ledger-dgf6p).
+    | LenaFlagLoaded of request: int * Result<LenaFlagSettings, string>
     /// Die Einstellungen, gelesen für die Sperre der ING in „Zu tun“ (banking-import-kxjj1), mit der Nummer der Anfrage
     /// wie `SyncHistoryLoaded`.
     | IngSettingsLoaded of request: int * Result<AppSettingsView, string>
-    | AccountsLoaded of Result<LedgerAccountsView, string>
-    | BalancesLoaded of Result<LedgerAccountBalanceView list, string>
+    /// Die Konten, mit der Nummer der Anfrage (`AccountsRequest`, ledger-dgf6p).
+    | AccountsLoaded of request: int * Result<LedgerAccountsView, string>
+    /// Die Kontostände, mit der Nummer der Anfrage (`BalancesRequest`, ledger-dgf6p).
+    | BalancesLoaded of request: int * Result<LedgerAccountBalanceView list, string>
     /// Die angepinnten Kategorien werden gebraucht: beim Start der App auf einer anderen Seite (Pin-Knopf im
     /// Kategorie-Detail).
     | PinsNeeded

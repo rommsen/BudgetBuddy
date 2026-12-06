@@ -98,7 +98,7 @@ let refreshTests =
             let mirrorMsgs = dispatched mirrorCmd
             Expect.contains mirrorMsgs RefreshAccounts "die Konten laden nach dem Lauf neu"
             Expect.isFalse (List.contains LoadAccounts mirrorMsgs) "nicht über den Weg des Seitenaufrufs"
-            let after, cmd, _ = update (AccountsRefreshed (Ok accountsView)) afterMirror
+            let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) afterMirror
             Expect.equal after.Entries model.Entries "dieselben Zeilen, kein Skeleton"
             Expect.equal after.Selection model.Selection "die Auswahl bleibt"
             Expect.isTrue after.SelectionMode "der Auswahl-Modus bleibt"
@@ -524,7 +524,7 @@ let accountsTests =
         test "Ohne geladene Liste baut die Konten-Antwort die Liste neu auf" {
             // Erster Spiegel-Lauf auf leerem Kassenbuch (ledger-kt0wq): die Konten entstehen erst im Lauf.
             let model, _ = Components.Ledger.State.init ()
-            let after, cmd, _ = update (AccountsRefreshed (Ok accountsView)) model
+            let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) model
             Expect.equal after.SelectedFilter (Some (OneAccount otherAccountId)) "die Vorauswahl gilt"
             Expect.equal after.Entries Loading "Neuaufbau"
             Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
@@ -533,21 +533,21 @@ let accountsTests =
         test "Nach PresetFilter steht die Liste auf Loading, die Konten-Antwort baut neu auf" {
             let model = loadedModel [ entry 1 ] 1 1
             let preset, _, _ = update (PresetFilter AllAccounts) model
-            let after, cmd, _ = update (AccountsRefreshed (Ok accountsView)) preset
+            let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) preset
             Expect.equal after.SelectedFilter (Some AllAccounts) "der Filter bleibt"
             Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
         }
 
         test "Nach PresetQuickFilter baut die Konten-Antwort neu auf" {
             let preset = Components.Ledger.State.presetQuickFilter PresetNeedsReview (loadedModel [ entry 1 ] 1 1)
-            let _, cmd, _ = update (AccountsRefreshed (Ok accountsView)) preset
+            let _, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) preset
             Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
         }
 
         test "Verschwindet das gewählte Konto, gilt die Vorauswahl und die Liste baut neu auf" {
             let model = { loadedModel [ entry 1 ] 1 1 with Selection = Picked (Set.singleton (idOf 1)) }
             let gone = { accountsView with Accounts = accountsView.Accounts |> List.filter (fun a -> a.Id <> accountId) }
-            let after, cmd, _ = update (AccountsRefreshed (Ok gone)) model
+            let after, cmd, _ = update (AccountsRefreshed (0, Ok gone)) model
             Expect.equal after.SelectedFilter (Some (OneAccount otherAccountId)) "die Vorauswahl"
             Expect.equal after.Entries Loading "Neuaufbau"
             Expect.equal after.Selection NoSelection "die Auswahl endet mit der Liste"
@@ -556,7 +556,7 @@ let accountsTests =
 
         test "Ohne Konto bleibt die Liste leer" {
             let model, _ = Components.Ledger.State.init ()
-            let after, cmd, _ = update (AccountsRefreshed (Ok { Accounts = []; DefaultAccountId = None })) model
+            let after, cmd, _ = update (AccountsRefreshed (0, Ok { Accounts = []; DefaultAccountId = None })) model
             Expect.equal after.Entries NotAsked "nichts zu laden"
             Expect.isEmpty (dispatched cmd) "keine Abfrage"
         }
@@ -564,14 +564,14 @@ let accountsTests =
         test "Der Seitenaufruf baut wie bisher neu auf" {
             // `pageLoadCmd Ledger` schickt `LoadAccounts`; dessen Antwort beginnt oben ohne Auswahl.
             let model = { loadedModel [ entry 1 ] 1 1 with Selection = Picked (Set.singleton (idOf 1)) }
-            let after, cmd, _ = update (AccountsLoaded (Ok accountsView)) model
+            let after, cmd, _ = update (AccountsLoaded (0, Ok accountsView)) model
             Expect.equal after.Entries Loading "Neuaufbau"
             Expect.equal after.Selection NoSelection "ohne Auswahl"
             Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
         }
 
         test "Die Seitenleiste zieht die Konten nach dem Spiegel-Lauf mit" {
-            let overview = State.syncNavAccounts (loadedModel [ entry 1 ] 1 1) (AccountsRefreshed (Ok accountsView)) Components.Overview.Types.init
+            let overview = State.syncNavAccounts (loadedModel [ entry 1 ] 1 1) (AccountsRefreshed (0, Ok accountsView)) Components.Overview.Types.init
             Expect.equal overview.Accounts (Success accountsView) "Konten"
         }
     ]
@@ -783,7 +783,9 @@ let rec private send (msg: Msg) (world: World) : World =
         | Some (query, answer) -> { world with Pending = world.Pending @ [ RefreshPending (query, answer, world.Server) ] }
         | None -> world
     | RunSetReviewMark _ -> world
-    | RefreshAccounts -> send (AccountsRefreshed (Ok accountsView)) world
+    | RefreshAccounts ->
+        let started, reply = Components.Ledger.State.startAccountsRefresh world.Model
+        send (reply (Ok accountsView)) { world with Model = started }
     | LoadBalances | LoadMirrorStatus | LoadLenaFlagSettings -> world
     | _ ->
         let model', cmd, _ = update msg world.Model

@@ -78,6 +78,7 @@ let init () : Model * Cmd<Msg> =
     let model = {
         Accounts = NotAsked
         Balances = NotAsked
+        AccountsGeneration = 0
         BalancesGeneration = 0
         BalancesRefreshError = None
         SelectedFilter = None
@@ -159,6 +160,7 @@ let init () : Model * Cmd<Msg> =
         CategoryRows = Map.empty
         FlagRows = Map.empty
         LenaFlagColor = NotAsked
+        LenaFlagGeneration = 0
         AskLenaCount = 0
         WithoutCategoryCount = 0
         CategoryCard = None
@@ -693,6 +695,30 @@ let totalsRefreshAnswer (model: Model) : Result<LedgerEntryPage, string> -> Msg 
 let startTotalsRefresh (model: Model) : Model * (Result<LedgerEntryPage, string> -> Msg) =
     let started = { model with TotalsGeneration = model.TotalsGeneration + 1; TotalsPending = true }
     started, totalsRefreshAnswer started
+
+/// Start von `LoadAccounts` (Seitenaufruf): zählt die Konten-Nummer weiter, die Konten laden, und bindet die Antwort an
+/// die neue Nummer (ledger-dgf6p). Rein, damit die Nummer der Antwort unter .NET prüfbar ist.
+let startAccountsLoad (model: Model) : Model * (Result<LedgerAccountsView, string> -> Msg) =
+    let generation = model.AccountsGeneration + 1
+    { model with Accounts = Loading; AccountsGeneration = generation },
+    fun result -> AccountsLoaded (generation, result)
+
+/// Start von `RefreshAccounts` (nach einem Spiegel-Lauf): wie `startAccountsLoad` mit derselben Nummer, die geladenen
+/// Konten bleiben aber stehen, bis die neuen da sind (ledger-dgf6p).
+let startAccountsRefresh (model: Model) : Model * (Result<LedgerAccountsView, string> -> Msg) =
+    let generation = model.AccountsGeneration + 1
+    { model with AccountsGeneration = generation }, fun result -> AccountsRefreshed (generation, result)
+
+/// Start von `LoadLenaFlagSettings`: zählt die Nummer weiter und bindet die Antwort an sie (ledger-dgf6p). Eine geladene
+/// Farbe bleibt, bis die neue da ist.
+let startLenaFlagLoad (model: Model) : Model * (Result<LenaFlagSettings, string> -> Msg) =
+    let generation = model.LenaFlagGeneration + 1
+    let color =
+        match model.LenaFlagColor with
+        | Success _ -> model.LenaFlagColor
+        | _ -> Loading
+    { model with LenaFlagColor = color; LenaFlagGeneration = generation },
+    fun result -> LenaFlagSettingsLoaded (generation, result)
 
 /// Die Antwort einer Seiten-Abfrage, gebunden an die Liste beim Start der Abfrage. Erfolg und
 /// Scheitern tragen dieselbe Generation: eine verspätete Wiederholung der alten Abfrage ersetzt so
@@ -2112,16 +2138,26 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Konten
     // ============================================
     | LoadAccounts ->
+        // Der Aufruf liegt hinter einem Lambda, damit `update` auch unter .NET läuft. Die Antwort trägt die Nummer
+        // dieses Starts (ledger-dgf6p).
+        let started, answer = startAccountsLoad model
         let cmd =
             Cmd.OfAsync.either
-                (Retry.reading Api.ledger.getLedgerAccounts)
+                (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
                 ()
-                (Ok >> AccountsLoaded)
-                (fun ex -> AccountsLoaded (Error ex.Message))
+                (Ok >> answer)
+                (fun ex -> answer (Error ex.Message))
         // Die Flag-Farbe für "Lena fragen" kommt mit den Konten (ADR 0056, Punkt 1).
-        { model with Accounts = Loading }, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
+        started, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
 
-    | AccountsLoaded (Ok accounts) ->
+    | AccountsLoaded (generation, _)
+    | AccountsRefreshed (generation, _) when generation <> model.AccountsGeneration ->
+        // Antwort auf einen älteren Start von `LoadAccounts` oder `RefreshAccounts` (ledger-dgf6p): fällt weg, Erfolg
+        // wie Fehler. Sonst setzte ein spätes Scheitern die frischeren Konten auf Fehler, ein später Erfolg baute die
+        // Liste neu auf.
+        model, Cmd.none, NoOp
+
+    | AccountsLoaded (_, Ok accounts) ->
         // Die Vorauswahl kommt vom Server (YNAB-Standardkonto, sonst das erste) —
         // die Seite entscheidet das nicht selbst. Eine bereits getroffene Auswahl
         // (auch "Alle Konten") ueberlebt ein Neuladen, solange das gewaehlte Konto
@@ -2138,21 +2174,22 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             rebuilt, cmd, NoOp
         | None -> { resetEntries model' with Entries = NotAsked }, Cmd.none, NoOp
 
-    | AccountsLoaded (Error message) ->
+    | AccountsLoaded (_, Error message) ->
         { model with Accounts = Failure message }, Cmd.none, NoOp
 
     | RefreshAccounts ->
         // Wie `LoadAccounts`, nur ohne Ladezustand: die geladenen Konten bleiben stehen, bis die neuen
         // da sind. Der Aufruf liegt hinter einem Lambda, damit `update` auch unter .NET läuft.
+        let started, answer = startAccountsRefresh model
         let cmd =
             Cmd.OfAsync.either
                 (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
                 ()
-                (Ok >> AccountsRefreshed)
-                (fun ex -> AccountsRefreshed (Error ex.Message))
-        model, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
+                (Ok >> answer)
+                (fun ex -> answer (Error ex.Message))
+        started, Cmd.batch [ cmd; Cmd.ofMsg LoadLenaFlagSettings ], NoOp
 
-    | AccountsRefreshed (Ok accounts) ->
+    | AccountsRefreshed (generation, Ok accounts) ->
         // Nach einem Spiegel-Lauf (ledger-ct3cx): bleibt der aufgelöste Filter derselbe und steht eine
         // Liste, lädt sie im Hintergrund nach. Sonst (anderes Konto, keine oder noch ladende Liste)
         // gilt dasselbe wie nach einem Seitenaufruf.
@@ -2160,9 +2197,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         if filter.IsSome && filter = model.SelectedFilter && RemoteData.isSuccess model.Entries then
             withCaptureDefaultAccount { model with Accounts = Success accounts }, Cmd.ofMsg RefreshEntries, NoOp
         else
-            updateCore (AccountsLoaded (Ok accounts)) model
+            updateCore (AccountsLoaded (generation, Ok accounts)) model
 
-    | AccountsRefreshed (Error message) ->
+    | AccountsRefreshed (_, Error message) ->
         { model with Accounts = RemoteData.lateFailure message model.Accounts }, Cmd.none, NoOp
 
     // ============================================
@@ -3275,25 +3312,26 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // ============================================
 
     | LoadLenaFlagSettings ->
+        // Hinter einem Lambda wie `LoadAccounts`; die Antwort trägt die Nummer dieses Starts (ledger-dgf6p).
+        let started, answer = startLenaFlagLoad model
         let cmd =
             Cmd.OfAsync.either
-                (Retry.reading Api.settings.getLenaFlagSettings)
+                (fun () -> Retry.reading Api.settings.getLenaFlagSettings ())
                 ()
-                (Ok >> LenaFlagSettingsLoaded)
-                (fun ex -> LenaFlagSettingsLoaded (Error ex.Message))
-        // Eine geladene Farbe bleibt, bis die neue da ist.
-        let color =
-            match model.LenaFlagColor with
-            | Success _ -> model.LenaFlagColor
-            | _ -> Loading
-        { model with LenaFlagColor = color }, cmd, NoOp
+                (Ok >> answer)
+                (fun ex -> answer (Error ex.Message))
+        started, cmd, NoOp
 
-    | LenaFlagSettingsLoaded (Ok settings) ->
+    | LenaFlagSettingsLoaded (generation, _) when generation <> model.LenaFlagGeneration ->
+        // Antwort auf einen älteren Start (ledger-dgf6p): fällt weg, Erfolg wie Fehler.
+        model, Cmd.none, NoOp
+
+    | LenaFlagSettingsLoaded (_, Ok settings) ->
         { model with LenaFlagColor = Success settings.SavedColor }, Cmd.none, NoOp
 
     // Ohne die Farbe bleibt "Lena fragen" gesperrt. Ein Ladefehler ist kein Toast wert, nennt
     // aber einen eigenen Grund (`lenaColorLoadFailedReason`, ledger-vq2g8).
-    | LenaFlagSettingsLoaded (Error message) ->
+    | LenaFlagSettingsLoaded (_, Error message) ->
         { model with LenaFlagColor = RemoteData.lateFailure message model.LenaFlagColor }, Cmd.none, NoOp
 
     | StartSetLenaFlag (entryId, target) ->

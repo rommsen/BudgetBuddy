@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 08:35 -- Task verified and completed: ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
+
+**Type:** Work / Task completion
+**Task:** ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
+**Summary:** Konten, Stände und Lena-Farbe tragen im Kassenbuch und in der Übersicht eine Lade- bzw. Anfrage-Nummer. Eine späte Antwort eines älteren Ladens setzt die Konten nicht mehr auf Fehler, baut die Liste nicht neu auf und überschreibt keine frischeren Konten oder Stände, die `syncNavAccounts` gesetzt hat.
+**Duration:** 25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 14
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 08:30 -- Task verified and completed: ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
 
 **Type:** Work / Task completion

@@ -26,7 +26,7 @@ let private fresh () : Model =
     { model with RememberedFilter = None }
 
 let private loaded (remembered: AccountFilter option) : Model =
-    let model, _, _ = update (AccountsLoaded (Ok accountsView)) { fresh () with RememberedFilter = remembered }
+    let model, _, _ = update (AccountsLoaded (0, Ok accountsView)) { fresh () with RememberedFilter = remembered }
     model
 
 [<Tests>]
@@ -59,7 +59,7 @@ let tests =
 
             testCase "eine laufende Wahl schlägt die gemerkte beim Neuladen der Konten" <| fun () ->
                 let model = { fresh () with SelectedFilter = Some (OneAccount idB); RememberedFilter = Some (OneAccount idA) }
-                let model', _, _ = update (AccountsLoaded (Ok accountsView)) model
+                let model', _, _ = update (AccountsLoaded (0, Ok accountsView)) model
                 Expect.equal model'.SelectedFilter (Some (OneAccount idB)) "laufende Wahl"
         ]
 
