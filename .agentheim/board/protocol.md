@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 14:20 -- Modeling / Refined: Etappe 4 Punkt 2 - Stammdaten in BB führen
+
+**Type:** Modeling / Refine
+**BC:** budgeting, ledger
+**Status after:** backlog (fünf Tasks), zwei davon gleich promotet
+**Summary:** Bestandsaufnahme am Code durch den Orchestrator (tactical-modeler, architect). Roman hat vier Fragen entschieden: neue Konten bis zum Termin in YNAB anlegen, Leser sofort auf BBs Kategorienliste umstellen, in YNAB ausgeblendete Kategorien werden beim Schalter deaktiviert, Bobs Lesen zieht jetzt um. Ohne Widerspruch übernommen: YNABs Ids weiterführen, Payees abgeleitet, Reihenfolge der Gruppen eingefroren. Payees brauchen keine Task. Konto anlegen und schließen bleibt eine Zeile im Fahrplan nach Punkt 4.
+**Split into:** budgeting-c4t7k (Kategorienliste mit Schattenvergleich), budgeting-h5n8x (Picker, Seite Kategorien, Regeln lesen die Liste), ledger-b3q6w (Bob liest die Liste), budgeting-w6s2a (Schreibwege in die Liste), ledger-a7k4t (Kontenwahl aus dem Kassenbuch)
+**ADRs written:** 0111 (BB führt die Stammdaten), Nachträge in 0088, 0016, 0101
+
+---
+
 ## 2026-12-06 10:35 -- Work session ended
 
 **Type:** Work / Session end
