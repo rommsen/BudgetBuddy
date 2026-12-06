@@ -593,26 +593,26 @@ let reducerTests =
     testList "Kassenbuch-Seite: Reduzierer" [
 
         test "Geladene Konten waehlen das Standardkonto vor" {
-            let updated, _, _ = Components.Ledger.State.update (AccountsLoaded (Ok accountsView)) (freshModel ())
+            let updated, _, _ = Components.Ledger.State.update (AccountsLoaded (0, Ok accountsView)) (freshModel ())
             Expect.equal updated.SelectedFilter (Some (OneAccount (accountGuid 2))) "Die Vorauswahl des Servers gilt"
             Expect.isTrue (RemoteData.isSuccess updated.Accounts) "Konten sind geladen"
         }
 
         test "Ein leeres Kassenbuch waehlt nichts vor und laedt keine Buchungen" {
             let empty = { Accounts = []; DefaultAccountId = None }
-            let updated, _, _ = Components.Ledger.State.update (AccountsLoaded (Ok empty)) (freshModel ())
+            let updated, _, _ = Components.Ledger.State.update (AccountsLoaded (0, Ok empty)) (freshModel ())
             Expect.equal updated.SelectedFilter None "Es gibt keinen Filter zu zeigen"
             Expect.equal updated.Entries NotAsked "Ohne Konto gibt es nichts zu laden"
         }
 
         test "Fehlgeschlagenes Laden der Konten bleibt sichtbar" {
             let updated, _, _ =
-                Components.Ledger.State.update (AccountsLoaded (Error "keine Verbindung")) (freshModel ())
+                Components.Ledger.State.update (AccountsLoaded (0, Error "keine Verbindung")) (freshModel ())
             Expect.equal updated.Accounts (Failure "keine Verbindung") "Der Fehler wird nicht geschluckt"
         }
 
         test "Kontowechsel waehlt das Konto und laedt dessen Buchungen ab Seite 0" {
-            let loaded, _, _ = Components.Ledger.State.update (AccountsLoaded (Ok accountsView)) (freshModel ())
+            let loaded, _, _ = Components.Ledger.State.update (AccountsLoaded (0, Ok accountsView)) (freshModel ())
             let updated, _, _ = Components.Ledger.State.update (SelectFilter (OneAccount (accountGuid 1))) loaded
             Expect.equal updated.SelectedFilter (Some (OneAccount (accountGuid 1))) "Der gewaehlte Filter"
             Expect.equal updated.Entries Loading "Die Buchungen des neuen Filters werden geholt"
@@ -620,7 +620,7 @@ let reducerTests =
         }
 
         test "Ein Klick auf 'Alle Konten' ist ein eigener Filter, kein Konto" {
-            let loaded, _, _ = Components.Ledger.State.update (AccountsLoaded (Ok accountsView)) (freshModel ())
+            let loaded, _, _ = Components.Ledger.State.update (AccountsLoaded (0, Ok accountsView)) (freshModel ())
             let updated, _, _ = Components.Ledger.State.update (SelectFilter AllAccounts) loaded
             Expect.equal updated.SelectedFilter (Some AllAccounts) "Gesamtsicht ist ein eigener Filterwert"
         }
@@ -1442,19 +1442,19 @@ let private erstlaufTests =
             // ledger-ct3cx als `AccountsRefreshed`; der Seitenaufruf (`AccountsLoaded`) löst denselben
             // Filter auf (`resolveInitialFilter`).
             let model = { freshModel () with SelectedFilter = Some (OneAccount (accountGuid 1)) }
-            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (Ok accountsView)) model
+            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (0, Ok accountsView)) model
             Expect.equal updated.SelectedFilter (Some (OneAccount (accountGuid 1))) "Die eigene Auswahl ueberlebt"
         }
 
         test "Geladene Konten behalten die Gesamtsicht als Auswahl" {
             let model = { freshModel () with SelectedFilter = Some AllAccounts }
-            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (Ok accountsView)) model
+            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (0, Ok accountsView)) model
             Expect.equal updated.SelectedFilter (Some AllAccounts) "Auch die Gesamtsicht ueberlebt ein Neuladen"
         }
 
         test "Verschwindet das gewaehlte Konto, greift wieder die Vorauswahl" {
             let model = { freshModel () with SelectedFilter = Some (OneAccount (accountGuid 9)) }
-            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (Ok accountsView)) model
+            let updated, _, _ = Components.Ledger.State.update (AccountsRefreshed (0, Ok accountsView)) model
             Expect.equal updated.SelectedFilter (Some (OneAccount (accountGuid 2))) "Faellt auf das Standardkonto zurueck"
         }
     ]
@@ -3740,7 +3740,7 @@ let private staleAnswerTests =
             Expect.isGreaterThan (rebuilt start).EntriesGeneration start.EntriesGeneration "Filterwechsel"
             Expect.isGreaterThan (update (SetSort SortByAmount) start).EntriesGeneration start.EntriesGeneration "Sortierung"
             let empty = { Accounts = []; DefaultAccountId = None }
-            let gone = update (AccountsLoaded (Ok empty)) { start with ListActivity = LoadingMorePage }
+            let gone = update (AccountsLoaded (0, Ok empty)) { start with ListActivity = LoadingMorePage }
             Expect.isGreaterThan gone.EntriesGeneration start.EntriesGeneration "kein Konto mehr"
             Expect.equal gone.Entries NotAsked "keine Liste"
             Expect.isFalse (nextPageLoading gone) "kein Spinner"

@@ -1888,6 +1888,11 @@ type Model = {
     /// Die Konten samt Vorauswahl des Servers.
     Accounts: RemoteData<LedgerAccountsView>
 
+    /// Zählt die Starts von `LoadAccounts` und `RefreshAccounts`, gemeinsam (ledger-dgf6p). `AccountsLoaded` und
+    /// `AccountsRefreshed` tragen die Nummer ihres Starts; eine Antwort auf einen älteren Start fällt weg, Erfolg wie
+    /// Fehler. Sonst setzte ein spät scheiterndes `LoadAccounts` die Konten nach einem gelungenen Neuladen auf Fehler.
+    AccountsGeneration: int
+
     /// Die Kontostaende aller Konten in einem Aufruf (ledger-b1xwe AC2). Unabhaengig
     /// von `Entries`: sie kommen nie aus der geladenen Liste.
     Balances: RemoteData<LedgerAccountBalanceView list>
@@ -2221,6 +2226,10 @@ type Model = {
     /// Einstellung (`Success None`: keine Farbe gewählt). Ohne Farbe ist "Lena fragen" gesperrt,
     /// ein Ladefehler nennt einen eigenen Grund (ledger-vq2g8).
     LenaFlagColor: RemoteData<string option>
+
+    /// Zählt die Starts von `LoadLenaFlagSettings` (ledger-dgf6p). Nur die Antwort des zuletzt gestarteten Ladens
+    /// setzt die Farbe.
+    LenaFlagGeneration: int
 
     /// Die Zahl der Buchungen mit Flag "Lena" im aktiven Konto-Filter, wie die zuletzt geladene
     /// Seite sie gemeldet hat (unabhängig vom Chip "Rückfrage Lena").
@@ -2894,12 +2903,14 @@ let isActivatable (tagName: string) : bool =
 type Msg =
     // Konten
     | LoadAccounts
-    | AccountsLoaded of Result<LedgerAccountsView, string>
+    /// Antwort auf `LoadAccounts` mit der `AccountsGeneration` ihres Starts (ledger-dgf6p).
+    | AccountsLoaded of generation: int * Result<LedgerAccountsView, string>
     /// Konten nach einem Spiegel-Lauf neu laden (ledger-ct3cx). Anders als `LoadAccounts`
     /// (Seitenaufruf) baut die Antwort die Liste nur neu auf, wenn sich der aufgelöste
     /// Konto-Filter ändert oder noch keine Liste geladen ist; sonst lädt sie im Hintergrund nach.
     | RefreshAccounts
-    | AccountsRefreshed of Result<LedgerAccountsView, string>
+    /// Antwort auf `RefreshAccounts` mit der `AccountsGeneration` ihres Starts (ledger-dgf6p).
+    | AccountsRefreshed of generation: int * Result<LedgerAccountsView, string>
 
     // Kontostaende
     | LoadBalances
@@ -3301,7 +3312,8 @@ type Msg =
     | ToggleOnlyAskLena
     /// Lädt die Flag-Farbe aus den Settings (ein Aufruf beim Betreten der Seite).
     | LoadLenaFlagSettings
-    | LenaFlagSettingsLoaded of Result<LenaFlagSettings, string>
+    /// Antwort auf `LoadLenaFlagSettings` mit der `LenaFlagGeneration` ihres Starts (ledger-dgf6p).
+    | LenaFlagSettingsLoaded of generation: int * Result<LenaFlagSettings, string>
     /// "Lena fragen" bzw. "Rückfrage zurücknehmen" im Detail.
     | StartSetLenaFlag of Guid * LenaFlagTarget
     | RunSetLenaFlag of Guid * LenaFlagTarget

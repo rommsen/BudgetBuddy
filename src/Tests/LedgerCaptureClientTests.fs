@@ -165,7 +165,7 @@ let openTests =
             Expect.isNone (formOf model).AccountId "noch keine Konten"
             match accounts with
             | Success view ->
-                let model' = step (AccountsLoaded (Ok view)) model
+                let model' = step (AccountsLoaded (0, Ok view)) model
                 Expect.equal (formOf model').AccountId (Some bar) "nachgesetzt"
             | _ -> failtest "Konten erwartet"
 

@@ -195,6 +195,7 @@
     <Compile Include="OverviewTests.fs" />
     <Compile Include="OverviewTodoTests.fs" />
     <Compile Include="OverviewPinsTests.fs" />
+    <Compile Include="AccountsLoadOrderTests.fs" />
     <Compile Include="BudgetHistoryClientTests.fs" />
     <Compile Include="AmountMathTests.fs" />
     <Compile Include="TargetsApplyClientTests.fs" />
