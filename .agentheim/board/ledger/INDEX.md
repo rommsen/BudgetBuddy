@@ -11,20 +11,20 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 7
-- **Todo:** 3
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 3
 - **Done:** 174
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-y67ys** — "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“" (bug) — `todo/ledger-y67ys-server-wege-und-fehlertexte.md`
-- **ledger-rjzht** — "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf" (bug) — `todo/ledger-rjzht-speichern-im-kassenbuch-fokus.md`
-- **ledger-dgf6p** — "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer" (bug) — `todo/ledger-dgf6p-lade-nummern-konten-und-uebersicht.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-y67ys** — "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“" (bug) — `doing/ledger-y67ys-server-wege-und-fehlertexte.md`
+- **ledger-dgf6p** — "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer" (bug) — `doing/ledger-dgf6p-lade-nummern-konten-und-uebersicht.md`
+- **ledger-rjzht** — "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf" (bug) — `doing/ledger-rjzht-speichern-im-kassenbuch-fokus.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

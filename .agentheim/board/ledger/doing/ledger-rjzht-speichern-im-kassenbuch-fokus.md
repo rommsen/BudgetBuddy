@@ -1,7 +1,7 @@
 ---
 id: ledger-rjzht
 title: "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-05
