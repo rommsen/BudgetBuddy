@@ -699,7 +699,7 @@ let mirrorRunTests =
             ]
             let fetchers =
                 { Run.fetchers 1L [] with
-                    FetchCategories = fun () -> async.Return (Ok categories) }
+                    FetchCategories = fun () -> async.Return (Ok { Categories = categories; Groups = [] }) }
 
             let summary = Run.run 4 budgetId fetchers |> Run.expectOk
 
@@ -721,7 +721,7 @@ let mirrorRunTests =
             ]
             let fetchers =
                 { Run.fetchers 1L [ obs ] with
-                    FetchCategories = fun () -> async.Return (Ok categories) }
+                    FetchCategories = fun () -> async.Return (Ok { Categories = categories; Groups = [] }) }
 
             let summary = Run.run 4 budgetId fetchers |> Run.expectOk
 

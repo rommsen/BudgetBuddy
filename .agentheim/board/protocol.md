@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 15:17 -- Task verified and completed: budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
+
+**Type:** Work / Task completion
+**Task:** budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
+**Summary:** BB führt eine eigene Kategorienliste (Gruppen und Kategorien mit Art), beim Start einmal gefüllt, je Spiegel-Lauf per Upsert nachgezogen, davor Schattenvergleich gegen YNAB (Tabelle category_list_comparisons und Log-Zeile). Kein Leser nutzt die Liste vor budgeting-h5n8x.
+**Duration:** 44m
+**Verification:** PASS (iteration 2)
+**Files changed:** 8
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
+## 2026-12-06 15:01 -- Verification failed: budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
+
+**Type:** Work / Verification failure
+**Task:** budgeting-c4t7k - Kategorienliste in BB mit Schattenvergleich
+**Iteration:** 1 of 3
+**Reasons:** Kein Test belegt, dass der Spiegel-Lauf die Log-Zeile des Schattenvergleichs schreibt (der Aufruf port.Log in mirrorWith lässt sich löschen, alle Tests bleiben grün)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-06 14:34 -- Batch started: [budgeting-c4t7k]
 
 **Type:** Work / Batch start

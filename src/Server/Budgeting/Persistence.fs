@@ -379,6 +379,9 @@ let initializeBudgetingSchema () =
     createYnabMonthSnapshotSchemaOn conn
     createYnabFrameSchemaOn conn
     createYnabReferenceSchemaOn conn
+    // budgeting-c4t7k (ADR 0111): die Kategorienliste, einmal gefüllt aus Monat, Platzierung und `ledger_categories`.
+    Server.Budgeting.CategoryList.createSchemaOn conn
+    Server.Budgeting.CategoryList.seedOn conn
     dropMonthActivityOn conn
     dropUnderfundedComparisonsOn conn
     Budgeting.EventMigration.migrateBudgetEventsOn conn |> ignore

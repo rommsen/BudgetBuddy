@@ -2710,6 +2710,64 @@ let getCategoryPlacements (token: string) (budgetId: YnabBudgetId) : Async<YnabR
         return placed |> Result.map snd
     }
 
+// ============================================
+// Kategorienliste für den Spiegel-Lauf (budgeting-c4t7k, ADR 0111 Punkt 1 und 4)
+// ============================================
+
+/// Eine Kategorie aus `GET /budgets/{id}/categories`, wie sie die Kategorienliste in BB braucht. `Internal` ist YNABs
+/// Merkmal `internal` oder die Lage in YNABs interner Gruppe (`internalMasterGroupName`).
+type YnabListedCategoryEntry = { Id: Guid; Name: string; Hidden: bool; Deleted: bool; Internal: bool }
+
+/// Eine Gruppe aus `GET /budgets/{id}/categories` mit allen Kategorien in YNABs Folge, auch ausgeblendete, gelöschte
+/// und interne.
+type YnabListedGroup = { Id: Guid; Name: string; Hidden: bool; Deleted: bool; Categories: YnabListedCategoryEntry list }
+
+/// Was der Spiegel-Lauf aus einem Aufruf von `GET /categories` liest: die flache Liste für `ledger_categories` (wie
+/// `getCategories`) und die Gruppen für BBs Kategorienliste.
+type MirroredCategories = { Categories: YnabCategory list; Groups: YnabListedGroup list }
+
+/// Die Gruppen mit allen Kategorien aus `GET /budgets/{id}/categories`, in YNABs Folge (budgeting-c4t7k).
+let categoryListDecoder : Decoder<YnabListedGroup list> =
+    let flag (get: Decode.IGetters) name = get.Optional.Field name Decode.bool |> Option.defaultValue false
+    let category (inInternalGroup: bool) =
+        Decode.object (fun get ->
+            ({ Id = get.Required.Field "id" Decode.guid
+               Name = get.Required.Field "name" Decode.string
+               Hidden = flag get "hidden"
+               Deleted = flag get "deleted"
+               Internal = flag get "internal" || inInternalGroup } : YnabListedCategoryEntry))
+    let group =
+        Decode.object (fun get ->
+            let name = get.Required.Field "name" Decode.string
+            ({ Id = get.Required.Field "id" Decode.guid
+               Name = name
+               Hidden = flag get "hidden"
+               Deleted = flag get "deleted"
+               Categories =
+                   get.Optional.Field "categories" (Decode.list (category (name = internalMasterGroupName)))
+                   |> Option.defaultValue [] } : YnabListedGroup))
+    Decode.field "data" (Decode.field "category_groups" (Decode.list group))
+
+/// Kategorien und Gruppen aus einem Aufruf (Naht für Tests wie `getCategoriesWith`). Die flache Liste entsteht wie in
+/// `getCategoriesWith`, damit `ledger_categories` genau wie bisher gefüllt wird.
+let getMirroredCategoriesWith (fetch: unit -> Async<int * string>) (budgetId: string) : Async<YnabResult<MirroredCategories>> =
+    async {
+        try
+            let! status, bodyText = fetch ()
+            match interpretCategoriesResponse budgetId status bodyText with
+            | Error e -> return Error e
+            | Ok categories ->
+                match Decode.fromString categoryListDecoder bodyText with
+                | Ok groups -> return Ok { Categories = categories; Groups = groups }
+                | Error err -> return Error (unreadableResponse "categories" err)
+        with ex ->
+            return Error (fetchFailure "categories" ex)
+    }
+
+/// Kategorien und Gruppen für den Spiegel-Lauf, ein Aufruf von `GET /categories`.
+let getMirroredCategories (token: string) (YnabBudgetId budgetId: YnabBudgetId) : Async<YnabResult<MirroredCategories>> =
+    getMirroredCategoriesWith (fetchCategoriesText token budgetId) budgetId
+
 /// Der Pfad der Kategorien (`POST`) oder einer Kategorie (`PATCH`), wie der übrige Client unter `/budgets/`.
 let categoriesUrl (budgetId: string) (categoryId: Guid option) : string =
     match categoryId with
