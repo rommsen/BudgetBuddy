@@ -64,3 +64,13 @@ Alles nur für den Fall ohne YNAB-Ziel (Entscheidung aus ledger-p4n7c); mit Ziel
   (Kontoprüfung 3767), `deleteEntry` 3997, `restoreDeletedEntry` 4053, `setEntryTransfer` 2619, `clearTransfer` 2827,
   Übertrags-Payee 2465. In `Api.fs`: Abbrüche 455, 482, 525, 543, `splitWriteTools` 1184, `transferWriteTools` 1223.
 - `Reconciled` sperrt weiter Split, Betrag, Löschen und Verwerfen; ohne YNAB friert der letzte Stand ein (Punkt 5).
+- Aus dem Review-Lauf über ledger-p4n7c (2026-12-06), als Kriterien aufnehmen beim Verfeinern:
+  - Split ohne Ziel schreibt heute das Ereignis und danach einen Fehlschlag aus den abgelehnten `splitWriteTools`;
+    „Erneut senden“ tut ohne Ziel nichts, der Fehlschlag bleibt. Ohne Ziel darf beim Split kein Fehlschlag entstehen.
+  - Kategorie auf einem Übertrag (`clearTransfer`) lehnt seit dem Review ohne Ziel ausdrücklich ab. Diese Task hebt
+    die Ablehnung auf und baut den Weg.
+  - Betrag eines ganzen Übertrags lehnt seit dem Review ohne Ziel ausdrücklich ab (vorher nur über den Nebeneffekt
+    von `IsTrackingAccount`). Fällt hier die Tracking-Prüfung, bleibt diese Ablehnung stehen, bis ledger-g6x1m die
+    Gegenbuchung nachzieht.
+  - `splitWriteTools` und `transferWriteTools` lesen seit dem Review über `YnabTarget.readWith`, lehnen ohne Ziel aber
+    noch ab; hier werden sie zur Option.

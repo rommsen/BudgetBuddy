@@ -5,6 +5,39 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 23:20 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h14m (22:27 bis 23:41, mit Review-Lauf)
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-p4n7c: 1 (Result source sidecar, layout both+sentinel, sidecar present)
+**Commits:** 4 (Batch-Start, Integration, Review-Fix, dieser Eintrag mit Review-Lauf)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**README length:** ledger README 835 Zeilen (ADR-0041 trigger: ~600), modeling CONSOLIDATE erwägen
+**Reviews:** /review-agents über ledger-p4n7c gelaufen (review-backend, review-tests: 13 behoben, 1 verworfen, 3 Kann-Zeilen). Kein weiterer Review-Lauf offen. Vorgeschlagen bleibt /architecture-review design-system.
+**Carry-over:** none — working tree clean
+
+---
+
+## 2026-12-06 23:20 -- Review-Lauf: ledger-p4n7c
+
+**Type:** Review / Review-Lauf
+**Bereich:** 3a61841e..cc326977 (ledger-p4n7c)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 13, verworfen 1, Kann-Sammlung 3, Rückfrage 0, Ticket 0
+**Commits:** 
+**Verworfen:** ynabSettingsWith als Alias entfernen (ein Test ruft den Namen)
+**Entschieden ohne Roman (Prüfliste):** Ohne YNAB-Ziel lehnt BB den Betrag eines Übertrags und die Kategorie auf einem Übertrag vorerst ab (vorher wäre nur eine Seite des Übertrags geändert worden), bis ledger-g6x1m und ledger-t8k2h die Wege bauen
+**Verifikation:** VERIFY: PASS (dotnet 6629 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 22:55 -- Task verified and completed: ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
 
 **Type:** Work / Task completion
