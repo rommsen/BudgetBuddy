@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 10:34 -- Review-Lauf: Welle 3 (ledger-xeza9, budgeting-kyxjj)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 5c1b6445..002a1f69 (ledger-xeza9, budgeting-kyxjj)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 14, verworfen 0, Kann-Sammlung 8, Rückfrage 0, Ticket 0
+**Commits:** bda5e966, 8e2d1926
+**Verworfen:** keine
+**Entschieden ohne Roman (Prüfliste):** Bob-Commit liest den Kategorie-Zustand ein zweites Mal unter der Buchungssperre und nimmt die Gruppe aus dem gültigen Cache; die Absage beim Target-Speichern geht als jüngste Zeile ins Sheet; fehlende Antwort bei Targets anwenden mit festem Satz „keine Antwort vom Server“
+**Verifikation:** VERIFY: PASS (dotnet 6523 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 10:00 -- Task verified and completed: budgeting-kyxjj - "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
 
 **Type:** Work / Task completion

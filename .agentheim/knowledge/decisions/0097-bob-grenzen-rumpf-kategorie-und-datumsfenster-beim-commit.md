@@ -95,18 +95,15 @@ angeboten und konnte darauf buchen.
    - Die Vorschau behandelt sie wie eine unbekannte: 422 `category_not_found` mit „Keine Kategorie passt zu '…'“, sie
      steht in keiner Kandidatenliste. Haben eine deaktivierte und eine aktive denselben Namen, löst die Vorschau auf
      die aktive auf. Entschieden von Roman am 2026-12-05.
-   - Der Commit prüft neu, nach dem Blick ins Kassenbuch (`bookedFromLedger`) und vor dem Datumsfenster: Wurde die
+   - Der Commit prüft neu, unter `bookingGate` nach dem Blick ins Kassenbuch (`bookedFromLedger`) und vor dem Datumsfenster, mit BBs dort frisch gelesenem Zustand: Wurde die
      Kategorie oder ihre Gruppe nach der Vorschau deaktiviert, antwortet er 422 `category_deactivated` mit „Die
      Kategorie '<Name>' ist in BB deaktiviert, bitte eine neue Vorschau anlegen“, ohne Buchung und Push. Das Ergebnis
-     bleibt im Commit-Slot wie bei `date_not_allowed` (Punkt 3). Die Gruppe merkt sich die Vorschau, der Commit ruft
-     YNAB nicht auf. Entschieden von Roman am 2026-12-05.
+     bleibt im Commit-Slot wie bei `date_not_allowed` (Punkt 3). Die Gruppe nimmt er aus dem noch gültigen Kategorien-Cache, sonst die, die sich die Vorschau gemerkt hat (`botCommitGroupOf`). Er ruft YNAB nicht auf und lädt den Cache nicht nach. Entschieden von Roman am 2026-12-05.
    - BBs Kategorie-Zustand wird je Anfrage frisch gelesen und nicht gecacht; Kategorien und ihre Zuordnung zu Gruppen
      kommen weiter aus einem YNAB-Aufruf, 5 Minuten gecacht (ADR 0068 Punkt 4).
    - **Nicht lesbar heißt gesperrt (fail-closed).** Ist BBs Kategorie-Zustand nicht lesbar, antworten Vorschau, Commit
      und `GET /bot/categories` 503 `category_state_unavailable` mit „BBs Kategorie-Zustand ist nicht lesbar, Bob kann
-     gerade nicht buchen“. Es entsteht keine Vorschau, keine Buchung, kein Push. Der Commit liest den Zustand, bevor er
-     beginnt; mit 503 hat er nicht begonnen, ein späterer Aufruf derselben `preview_id` prüft neu, nach Ablauf der
-     15 Minuten gilt 410.
+     gerade nicht buchen“. Es entsteht keine Vorschau, keine Buchung, kein Push. Der Commit liest den Zustand zweimal: vor dem Start (frühes Sperren) und unter `bookingGate` vor dem Buchen, weil dort auch der YNAB-Push eines anderen Commits läuft. Ist er unter der Sperre nicht lesbar, endet der Versuch ohne Buchung mit 503 (`BotCategoryStateUnavailable`); `CommitOnce` ersetzt ihn beim nächsten Aufruf mit derselben `EntryId`, und er zählt nicht als begonnener Commit. In beiden Fällen prüft ein späterer Aufruf derselben `preview_id` neu, nach Ablauf der 15 Minuten gilt 410.
    - Fest im Code wie Punkt 4, nicht konfigurierbar.
 
 Gründe:
@@ -118,8 +115,9 @@ Gründe:
   gesperrt, und ein Neustart des Slots nach Ablauf der 15 Minuten buchte eine veraltete Vorschau. So gilt für einen
   Commit, der nie begann, weiter die Ablaufzeit. Folge: Eine schon gebuchte Vorschau meldet bei unlesbarem Zustand
   503 statt 200, nach der Wiederherstellung wieder 200 mit derselben Buchung.
+- **Zweites Lesen unter der Sperre.** Ein Commit, der auf `bookingGate` wartet, prüfte sonst gegen einen Zustand, der so alt sein kann wie der YNAB-Push eines anderen Commits (Review-Lauf 2026-12-06).
 - **Keine Ausnahme bei Aktivität oder Verfügbarem.** Die Budget-Liste zeigt eine deaktivierte Kategorie mit Geld
   wieder an; das ist Anzeige. Für Bob ist es Auswahl (ADR 0088 Punkt 2).
 
 Belegt durch Tests in `src/Tests/BotDomainTests.fs` (Liste „Bot Kategorien: in BB wirksam deaktiviert“) und
-`src/Tests/BotApiTests.fs` (Abschnitt ledger-xeza9, dazu der Live-Port `LoadCategoryLayout` gegen die Datenbank).
+`src/Tests/BotApiTests.fs` (Abschnitt ledger-xeza9, dazu der Live-Port `LoadCategoryLayout` gegen die Datenbank und der Live-Anschluss der Gruppen über `botCategoriesVia`, per Verhalten und im Strukturwächter).
