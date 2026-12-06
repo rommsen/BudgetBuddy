@@ -590,7 +590,7 @@ let mirrorTests =
     // Geteilt: die In-Memory-DB (Kassenbuch, Spiegel-Gedächtnis, Kategorienliste) und das Server-Log (`Console.SetError`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Kategorienliste im Spiegel-Lauf" [
-        testCase "wirft der Schattenvergleich, läuft der Upsert trotzdem, der Lauf endet wie ohne Vergleich und das Log nennt den Typnamen" <| fun () ->
+        testCase "ist die Liste nicht lesbar, läuft der Upsert mit YNABs Liste ohne Markierung, der Lauf endet wie ohne Fehler und das Log nennt den Typnamen" <| fun () ->
             let ynab = [ group (Guid.NewGuid()) "Gruppe erfunden" [ entry (Guid.NewGuid()) "Kategorie erfunden" ] ]
             let categories () = async.Return (Ok { Categories = []; Groups = ynab })
             let failing = PortProbe(true)
@@ -831,6 +831,28 @@ let missingInYnabTests =
                 (deletedFlags (loadOn anchor))
                 ([ kept, false; gone, true ], [ YnabCategoryId a, false; YnabCategoryId b, false ])
                 "liefert YNAB die Kategorie wieder, gilt YNABs Wert"
+
+        testCase "wirft im Spiegel-Lauf der Vergleich, markiert der Upsert die im Abruf fehlende Kategorie trotzdem" <| fun () ->
+            let kept, a, gone = id 51, id 511, id 512
+            let own = bbList [ listedGroup kept "Bleibt" 0, [ listed a kept "A" 0; listed gone kept "Fehlt" 1 ] ]
+            let upserts = Collections.Generic.List<ListedGroup list * ListedCategory list>()
+            let logs = Collections.Generic.List<string>()
+            let port: MirrorPort =
+                { Load = fun () -> async.Return own
+                  Upsert = fun rows -> async { upserts.Add rows }
+                  Record = fun _ _ -> async { return raise (InvalidOperationException "Vergleich nicht schreibbar (simuliert)") }
+                  Log = logs.Add }
+
+            mirrorOnce port [ group kept "Bleibt" [ entry a "A" ] ]
+
+            Expect.equal
+                (List.ofSeq upserts)
+                [ [ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0; { listed gone kept "Fehlt" 1 with DeletedInYnab = true } ] ]
+                "der Upsert markiert die fehlende Kategorie"
+            Expect.equal
+                (List.ofSeq logs)
+                [ "Kategorienliste: Schattenvergleich übersprungen (InvalidOperationException)" ]
+                "nur der Typname"
 
         testCase "im Spiegel-Lauf markiert ein Abruf ohne Gruppen nichts" <| fun () ->
             let anchor, connect = isolatedDb ()
