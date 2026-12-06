@@ -67,3 +67,4 @@ Nicht in dieser Task: Bob (ledger-b3q6w). Schreibwege der Seite Kategorien (budg
   `Budgeting/Categories.fs`, `Rules/CommandHandlers.fs:18-45`, Client `State.fs:1100`.
 - Gemeinsame Dateien mit budgeting-w6s2a (`Budgeting/Categories.fs`, `Api.fs`) und ledger-b3q6w (`Api.fs`): nicht in
   derselben Welle.
+- Aus dem Review-Lauf zu budgeting-c4t7k (2026-12-06, review-backend): Eine Kategorie, die YNAB nicht mehr liefert, behält in der Liste ihre alte `position` und teilt sie danach mit einer neuen Kategorie; `loadOn` sortiert dann nach dem Namen. Für die Leser dieser Task ist die Reihenfolge an der Stelle nicht festgelegt. Beim Bauen eine Regel setzen, etwa: was in YNAB fehlt, steht am Ende der Gruppe.
