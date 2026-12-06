@@ -138,3 +138,6 @@ Angenommen von Roman am 2026-11-20 mit allen Empfehlungen: Vortrag und Zu vertei
 - **Nur ein Client-Cache.** Verworfen: Der erste Aufruf bliebe langsam, die Übersicht hätte nichts davon.
 - **Verfügbar nach einer Entscheidung unverändert lassen, nur markieren.** Verworfen: Holen und Abgeben rechneten
   sichtbar mit falschen Beträgen.
+
+## Nachtrag 2026-12-06, Kategorienliste als Quelle der Namen (ADR 0111)
+Zu Punkt 3: Der Kategorie-Picker liest Verfügbar und Zu verteilen über den Lesepfad der Budget-Seite, Kategorien und Reihenfolge aus BBs Kategorienliste (budgeting-h5n8x). Die Budget-Seite selbst nimmt Namen, Gruppen und Reihenfolge erst mit Etappe 4 Punkt 1 Stufe 2 aus der Liste; bis dahin bleiben Snapshot und Placements ihre Quelle. Danach hält der Snapshot nur noch die Monatszahlen.

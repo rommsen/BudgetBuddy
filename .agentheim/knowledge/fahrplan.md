@@ -852,11 +852,21 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Roman: kein Konto außerhalb des Budgets; spät kategorisierte Buchungen müssen über den Monatswechsel stimmen.
    Stufe 2, im Januar nach dem Vergleich am 1.1., bleibt eine Zeile: umschalten auf BBs Werte (die Seite liest
    Vortrag und Zu verteilen aus der Kette, Befehle ohne Lesen aus YNAB und ohne Echo, ein neuer Monat ohne Übernahme,
-   Bezugssummen des Ankers anwenden, Lesezeit messen).
+   Bezugssummen des Ankers anwenden, Lesezeit messen). Stufe 2 braucht die Kategorienliste aus `budgeting-c4t7k`
+   (Punkt 2): die Budget-Seite nimmt Namen, Gruppen und Reihenfolge dann aus ihr, die Kette erkennt die internen
+   Kategorien an der Art (ADR 0111 Punkt 3 und 5).
 2. **Stammdaten in BB führen.** Kategorien und Gruppen: Liste, Anlegen und Umbenennen laufen über YNAB (ADR 0088
    Punkt 1), die Kategorieauswahl und die Regeln lesen ihre Liste dort (`getCategories` in `Api.fs`). Payees kommen
    aus YNAB (`getPayees`). Jedes Konto ist YNAB-gespiegelt, ein BB-eigenes gibt es nicht (ADR 0016); Anlegen und
    Schließen eines Kontos fehlen.
+   Verfeinert am 2026-12-06 (ADR 0111, Roman hat vier Fragen entschieden): [ ] `budgeting-c4t7k` (Kategorienliste in
+   BB mit Schattenvergleich, Deploy-Ziel 22.12.), [ ] `budgeting-h5n8x` (Picker, Seite Kategorien und Regeln lesen die
+   Liste), [ ] `ledger-b3q6w` (Bob liest die Liste, Cache entfällt), [ ] `budgeting-w6s2a` (Schreibwege schreiben in
+   die Liste, ohne YNAB-Ziel mit eigener Id), [ ] `ledger-a7k4t` (Kontenwahl aus `ledger_accounts`, Schattenvergleich
+   der Konten). Payees sind erledigt: die Vorschläge kommen schon aus den Buchungen. Neue Konten legt Roman bis zum
+   Termin in YNAB an. Bleibt eine Zeile, nach Punkt 4, mit Skizze: Konto anlegen (Art, Anfangssaldo als Buchung),
+   schließen bei Saldo 0 und wieder öffnen. In YNAB ausgeblendete Kategorien werden beim Schalter (Punkt 7)
+   deaktiviert.
 3. **Import ohne YNAB-Abgleich.** Ein Abruf bucht nichts, wenn das Lesen der YNAB-Buchungen scheitert (ADR 0093
    Punkt 8). Nötig ist die Duplikatprüfung allein gegen das Kassenbuch, für Comdirect und ING.
    Verfeinert am 2026-12-05 (ADR 0110): `banking-import-sw1zc` (Schattenprüfung, Deploy-Ziel 22.12.), danach
@@ -865,7 +875,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
 4. **Schreibwege ohne YNAB.** Erfassen, Kategorie, Split, Memo, Payee, Prüfvermerk und Lena fragen schreiben erst ins
    Kassenbuch und pushen dann (ADR 0021); ohne YNAB bleibt an jeder Buchung „noch nicht in YNAB“. Das Verwerfen einer
    Erfassung geht zuerst zu YNAB und scheitert (ADR 0091). Bei einem Übertrag legt YNAB die Gegenbuchung an, das muss
-   BB selbst tun. Bob liest die Kategorien aus YNAB und pusht dorthin (`BotApi.fs`).
+   BB selbst tun. Bob liest die Kategorien aus YNAB und pusht dorthin (`BotApi.fs`). Bobs Lesen ist nach Punkt 2 gezogen
+   (`ledger-b3q6w`), hier bleibt sein Push.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
    Kontostand und Bankstand reicht. Beim Verfeinern prüfen, ob BB den Bankstand heute neben dem Kontostand zeigt, und
    was für Buchungen gilt, die YNAB als `Reconciled` markiert hat (heute sperrt das Befehle). Die Bewertung des
