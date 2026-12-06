@@ -2086,16 +2086,18 @@ type private BatchCandidate = {
     EntryId: EntryId
     Previous: bool * ClearedState
     Target: bool * ClearedState
-    YnabTransactionId: string
+    YnabTransactionId: string option
 }
 
 /// Gemeinsamer Ablauf für `setReviewMarkBatch` und `restoreReviewMarkBatch`: prüft jede
-/// Buchung wie `changeReviewMark` (gelöscht oder nicht verknüpft: gescheitert, ohne
-/// Ereignis; Ziel gleich Ist: unverändert, ohne Ereignis), schreibt für jede geänderte
-/// Buchung ein eigenes `EntryReviewMarkChangedInBb` und sendet danach EINEN Sammel-PATCH.
-/// Scheitert er, trägt jede Buchung des PATCH `EntryReviewMarkWriteBackFailed` mit
-/// demselben Grund; nennt die Antwort einzelne nicht gespeicherte Buchungen, gelten nur
-/// diese als gescheitert. Ohne geänderte Buchung geht kein PATCH hinaus. Läuft unter der
+/// Buchung wie `changeReviewMark` (gelöscht oder unbekannt: gescheitert, ohne Ereignis;
+/// Ziel gleich Ist: unverändert, ohne Ereignis), schreibt für jede geänderte Buchung ein
+/// eigenes `EntryReviewMarkChangedInBb` und sendet danach EINEN Sammel-PATCH mit den
+/// verknüpften Buchungen. Eine nicht verknüpfte geänderte Buchung bekommt wie im Einzelweg
+/// `EntryReviewMarkWriteBackFailed` mit `reviewMarkNotLinkedReason` (ADR 0050 Punkt 12,
+/// ledger-y67ys). Scheitert der PATCH, trägt jede Buchung darin denselben Grund; nennt die
+/// Antwort einzelne nicht gespeicherte Buchungen, gelten nur diese als gescheitert. Ohne
+/// geänderte verknüpfte Buchung geht kein PATCH hinaus. Läuft unter der
 /// Schreib-Sperre (`WriteGuard`, ledger-kfd5m): Laden der Buchungen, Ereignisse und PATCH
 /// liegen im selben gesperrten Abschnitt.
 let private changeReviewMarkBatch
@@ -2124,15 +2126,12 @@ let private changeReviewMarkBatch
                     if target = previous then
                         unchanged <- unchanged + 1
                     else
-                        match ynabTransactionIdIn links entryId with
-                        | None -> failed <- failed + 1
-                        | Some ynabId ->
-                            candidates.Add {
-                                EntryId = entryId
-                                Previous = previous
-                                Target = target
-                                YnabTransactionId = ynabId
-                            }
+                        candidates.Add {
+                            EntryId = entryId
+                            Previous = previous
+                            Target = target
+                            YnabTransactionId = ynabTransactionIdIn links entryId
+                        }
 
             let changed = candidates |> Seq.toList
 
@@ -2153,18 +2152,23 @@ let private changeReviewMarkBatch
                     ]
 
                 let items : Ynab.ReviewMarkBatchItem list =
-                    [ for c in changed ->
-                        { YnabTransactionId = c.YnabTransactionId
-                          Approved = fst c.Target
-                          Cleared = clearedForPush (snd c.Previous) (snd c.Target) } ]
+                    changed
+                    |> List.choose (fun c ->
+                        c.YnabTransactionId
+                        |> Option.map (fun ynabId ->
+                            ({ YnabTransactionId = ynabId
+                               Approved = fst c.Target
+                               Cleared = clearedForPush (snd c.Previous) (snd c.Target) }: Ynab.ReviewMarkBatchItem)))
 
-                let! pushed = push items
+                let! pushed =
+                    if List.isEmpty items then async { return Ok [] } else push items
 
                 let reasonOf (c: BatchCandidate) : string option =
-                    match pushed with
-                    | Ok notSaved when notSaved |> List.contains c.YnabTransactionId -> Some reviewMarkNotSavedReason
-                    | Ok _ -> None
-                    | Error err -> Some (ynabErrorText err)
+                    match c.YnabTransactionId, pushed with
+                    | None, _ -> Some reviewMarkNotLinkedReason
+                    | Some ynabId, Ok notSaved when notSaved |> List.contains ynabId -> Some reviewMarkNotSavedReason
+                    | Some _, Ok _ -> None
+                    | Some _, Error err -> Some (ynabErrorText err)
 
                 let writeBacks = changed |> List.map (fun c -> c, reasonOf c)
 

@@ -1,7 +1,7 @@
 ---
 id: ledger-y67ys
 title: "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-05
@@ -64,3 +64,36 @@ Für den Worker:
 - README_DELTA ledger: **PrüfvermerkFürAuswahlSetzen**, der Satz „in YNAB gelöschte oder nicht verknüpfte Buchungen scheitern ohne Ereignis (`FailedCount`)“ wird ersetzt. Prüfung 7 beachten.
 - Kein ADR nötig, die Task stellt ADR 0050 Punkt 12 wieder her.
 - Überschneidung mit ledger-nt03p nur in `CommandHandlers.fs` (dort Zeile 1793), weit getrennt. Kann parallel laufen. Mit ledger-h7de3 keine Überschneidung.
+
+## Outcome
+
+„Geprüft“ für eine Auswahl behandelt eine nicht mit YNAB verknüpfte Buchung jetzt wie der Einzelweg (ADR 0050 Punkt 12, Entscheidung Roman 2026-12-05).
+
+**Server** (`src/Server/Ledger/CommandHandlers.fs`, `changeReviewMarkBatch`):
+- `BatchCandidate.YnabTransactionId` ist `string option`. Die Prüfung auf Verknüpfung liegt nicht mehr vor dem Ereignis: jede geänderte Buchung bekommt `EntryReviewMarkChangedInBb`, danach entscheidet `reasonOf`. Ohne Verknüpfung ist der Grund `reviewMarkNotLinkedReason` („noch nicht in YNAB verknüpft“), es folgt `EntryReviewMarkWriteBackFailed`, die Antwort führt die Buchung in `Changed` mit ihrem Vorzustand und `ReviewMarkSendFailed`, `FailedCount` zählt sie nicht.
+- Der Sammel-PATCH enthält nur verknüpfte Buchungen (`List.choose`). Ist keine geänderte Buchung verknüpft, geht kein PATCH hinaus, die Ereignisse stehen trotzdem.
+- `restoreReviewMarkBatch` läuft über denselben Ablauf: Vorzustand in BB per `EntryReviewMarkChangedInBb`, erneut `EntryReviewMarkWriteBackFailed` mit demselben Grund.
+- Unverändert: gelöschte und unbekannte Buchungen in `FailedCount` ohne Ereignis, wartende Duplikate in `HeldCount`, Ziel gleich Ist in `UnchangedCount`, ein gescheiterter PATCH gibt allen verknüpften Buchungen darin den Grund. Ein offener früherer Fehlschlag wird ohne Sonderfall durch das neue Änderungsereignis zurückgesetzt (ADR 0050 Punkt 8).
+- Doc-Kommentar über `changeReviewMarkBatch` angepasst. Keine Änderung in `src/Shared/`, `reviewBatchFeedback` im Client unverändert.
+
+**Tests** (`src/Tests/LedgerReviewMarkBatchTests.fs`, Handler-Ebene mit dem vorhandenen `BatchProbe`, Kommentar nennt den Bug ledger-y67ys):
+- Der frühere Test „eine nicht mit YNAB verknüpfte Buchung scheitert ohne Ereignis“ ist das Kaputt-Szenario: unverknüpfte plus verknüpfte Buchung, erwartet `[CashExpenseAdded; EntryReviewMarkChangedInBb; EntryReviewMarkWriteBackFailed]`, Grund am Zustand, `FailedCount = 0`, `Changed` mit Vorzustand und `ReviewMarkSendFailed "noch nicht in YNAB verknüpft"`, ein PATCH mit genau der verknüpften.
+- Neu: nur unverknüpfte Buchungen (kein Aufruf am Probe-Push, Ereignisse geschrieben, in BB geprüft); Lese-Sicht über `Ledger.QueryHandlers.getLedgerEntriesPage` (`NeedsReview = false`, `NeedsReviewCount = 0`, `ReviewMarkWriteBackFailure = Some "noch nicht in YNAB verknüpft"`); Sammel-Rückgängig über eine unverknüpfte Buchung (kein PATCH, Vorzustand in BB, erneut Failed mit Grund, Ereignisfolge geprüft).
+- Intakt: „eine in YNAB gelöschte Buchung scheitert ohne Ereignis“ und „ein Stapel ohne geänderte Buchung schickt keinen PATCH“ bleiben grün.
+
+**Gegenprobe:** Mit dem alten Zweig (`match ynabTransactionIdIn links entryId with | None -> failed <- failed + 1 | Some _ -> candidates.Add …`) im Worktree eingesetzt: 4 von 15 Tests der Liste „Ledger Prüfvermerk für die Auswahl (Befehle)“ rot, genau die vier neuen bzw. umgebauten. Vor dem Fix ebenso 4 rot, nach dem Fix 15 von 15 grün. Danach wiederhergestellt.
+
+**Gate:** `VERIFY: PASS (dotnet 6458 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`, erster Lauf, kein Zeitabbruch.
+
+**README_DELTA:** ersetzt **Geprüft für die Auswahl** in „Ubiquitous language“, geprüft mit `npm run check:readme-delta -- --bc ledger --delta <datei>`: Exit 0, ohne `--keep`, „Ganz nachlesen: keine Einträge“.
+
+**README ledger, von Hand zu platzieren** (Bullet ohne fetten Kopf unter `## Key commands`, per Delta nicht erreichbar, Gate Prüfung 6): im Bullet *PrüfvermerkFürAuswahlSetzen*
+- „in YNAB gelöschte oder nicht verknüpfte Buchungen scheitern ohne Ereignis (`FailedCount`).“ ersetzen durch: „in YNAB gelöschte oder unbekannte Buchungen scheitern ohne Ereignis (`FailedCount`). Eine nicht mit YNAB verknüpfte geänderte Buchung wird wie im Einzelweg in BB gesetzt: `EntryReviewMarkChangedInBb`, danach `EntryReviewMarkWriteBackFailed` mit „noch nicht in YNAB verknüpft“ (`reviewMarkNotLinkedReason`, ADR 0050 Punkt 12, ledger-y67ys); sie steht nicht im PATCH, zählt nicht in `FailedCount` und steht in `Changed` mit `ReviewMarkSendFailed`, also in der Meldung unter „nicht an YNAB gesendet“ und im gemeinsamen Rückgängig, das bei ihr ebenso den Vorzustand in BB herstellt und den Grund erneut schreibt.“
+- „Ohne geänderte Buchung geht kein PATCH hinaus.“ ersetzen durch: „Ohne geänderte verknüpfte Buchung geht kein PATCH hinaus, die Ereignisse werden trotzdem geschrieben.“
+Andere Stellen geprüft: **Prüfvermerk nicht in YNAB** (passt, nennt „noch nicht mit YNAB verknüpft“ schon), **Schreib-Sperre** (passt).
+
+**Sichtbar:** Nach „Geprüft“ für eine Auswahl mit einer Buchung „Noch nicht in YNAB“ verlässt diese die Liste „Zu prüfen“ und trägt den Hinweis „Prüfvermerk nicht in YNAB“; der Toast zählt sie unter „n nicht an YNAB gesendet“ (Ton Warnung) statt unter „nicht in YNAB“. Die Client-Logik dafür ist unverändert (ledger-mmh7k, ledger-nhwrt), deshalb keine Screenshots: der Unterschied entsteht nur mit einer echten unverknüpften Buchung in der Auswahl. Für Romans Blick: Kassenbuch, Chip „Zu prüfen“, eine Buchung mit „Noch nicht in YNAB“ plus eine normale wählen, „Geprüft“.
+
+**Vom Worker entschieden:** keine offene Frage; die Task gab Verhalten und Tests vor.
+
+**Für die Kann-Sammlung:** nichts.

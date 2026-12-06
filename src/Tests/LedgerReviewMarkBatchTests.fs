@@ -220,18 +220,94 @@ let batchCommandTests =
                 (probe.Calls.Head |> List.exists (fun i -> i.YnabTransactionId = deletedYnab))
                 "nicht im PATCH"
 
-        testCase "eine nicht mit YNAB verknüpfte Buchung scheitert ohne Ereignis" <| fun () ->
+        // Regression ledger-y67ys: die Sammelaktion zählte eine nicht verknüpfte Buchung als gescheitert,
+        // ohne Ereignis. Sie blieb in BB ungeprüft, ohne Hinweis und außerhalb von „Rückgängig“. Wie der
+        // Einzelweg (ADR 0050 Punkt 12) wird sie in BB geprüft und trägt den Grund „noch nicht in YNAB verknüpft“.
+        testCase "eine nicht mit YNAB verknüpfte Buchung wird in BB geprüft und trägt den Grund, nur die verknüpfte im PATCH" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
-            let good, _ = seedLinkedOn account false Uncleared
+            let good, goodYnab = seedLinkedOn account false Uncleared
             let probe = okProbe ()
             let outcome =
                 setReviewMarkBatch at probe.Push (BatchPicked [ guidOf unlinked; guidOf good ])
                 |> Async.RunSynchronously
                 |> unwrap
-            Expect.equal outcome.FailedCount 1 "eine gescheitert"
-            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis"
-            Expect.equal (List.length probe.Calls.Head) 1 "nur die verknüpfte im PATCH"
+            Expect.equal outcome.FailedCount 0 "die nicht verknüpfte zählt nicht als gescheitert"
+            Expect.equal
+                (eventTypesOf unlinked)
+                [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
+                "Changed, danach Failed, wie im Einzelweg"
+            Expect.equal
+                (entryOf unlinked).ReviewMarkWriteBackFailure
+                (Some reviewMarkNotLinkedReason)
+                "Grund am Zustand"
+            let change = outcome.Changed |> List.find (fun c -> c.EntryId = guidOf unlinked)
+            Expect.equal change.Previous { IsApproved = false; ClearedState = ReviewUncleared } "Vorzustand"
+            Expect.equal change.WriteBack (ReviewMarkSendFailed reviewMarkNotLinkedReason) "nicht gesendet, mit Grund"
+            Expect.equal (List.length probe.Calls) 1 "ein PATCH"
+            Expect.equal (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId)) [ goodYnab ] "nur die verknüpfte im PATCH"
+
+        // Regression ledger-y67ys: nur nicht verknüpfte Buchungen geben keinen PATCH, die Ereignisse stehen trotzdem.
+        testCase "nur nicht verknüpfte Buchungen: kein PATCH, die Ereignisse werden geschrieben" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = [ seedUnlinked account; seedUnlinked account ]
+            let probe = okProbe ()
+            let outcome =
+                setReviewMarkBatch at probe.Push (BatchPicked (unlinked |> List.map guidOf))
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.isEmpty probe.Calls "kein Aufruf am Sammel-Push"
+            Expect.equal (List.length outcome.Changed) 2 "beide geändert"
+            Expect.equal outcome.FailedCount 0 "keine gescheitert"
+            for entryId in unlinked do
+                Expect.equal
+                    (eventTypesOf entryId)
+                    [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
+                    "Changed und Failed"
+                Expect.isTrue (entryOf entryId).Approved "in BB geprüft"
+
+        // Regression ledger-y67ys: die Lese-Sicht zeigt die nicht verknüpfte Buchung als geprüft, mit Hinweis.
+        testCase "Lese-Sicht nach dem Befehl: nicht verknüpfte Buchung nicht mehr zu prüfen, mit Grund" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            setReviewMarkBatch at (okProbe ()).Push (BatchPicked [ guidOf unlinked ])
+            |> Async.RunSynchronously
+            |> unwrap
+            |> ignore
+            let page =
+                Ledger.QueryHandlers.getLedgerEntriesPage { pageQueryOn account with Page = 0; LocallyRemoved = 0; OnlyNeedsReview = false }
+                |> Async.RunSynchronously
+            let view = page.Entries |> List.find (fun e -> e.Id = guidOf unlinked)
+            Expect.isFalse view.NeedsReview "nicht mehr zu prüfen"
+            Expect.equal page.NeedsReviewCount 0 "zählt nicht in „Zu prüfen“"
+            Expect.equal view.ReviewMarkWriteBackFailure (Some "noch nicht in YNAB verknüpft") "Hinweis trägt den Grund"
+
+        // Regression ledger-y67ys: Sammel-Rückgängig stellt bei einer nicht verknüpften Buchung den Vorzustand
+        // in BB her und schreibt den Fehlschlag erneut, wie `restoreReviewMark`.
+        testCase "Sammel-Rückgängig über eine nicht verknüpfte Buchung: Vorzustand in BB, erneut Failed mit Grund" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            let batch =
+                setReviewMarkBatch at (okProbe ()).Push (BatchPicked [ guidOf unlinked ])
+                |> Async.RunSynchronously
+                |> unwrap
+            let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
+            let undoProbe = okProbe ()
+            let undo =
+                restoreReviewMarkBatch at undoProbe.Push restoreItems |> Async.RunSynchronously |> unwrap
+            Expect.isEmpty undoProbe.Calls "kein PATCH"
+            Expect.equal (List.length undo.Changed) 1 "zurückgestellt"
+            Expect.equal undo.FailedCount 0 "nicht gescheitert"
+            Expect.equal undo.Changed.Head.WriteBack (ReviewMarkSendFailed reviewMarkNotLinkedReason) "Grund"
+            let e = entryOf unlinked
+            Expect.equal (e.Approved, e.Cleared) (false, Uncleared) "Vorzustand in BB"
+            Expect.equal e.ReviewMarkWriteBackFailure (Some reviewMarkNotLinkedReason) "Grund am Zustand"
+            Expect.equal
+                (eventTypesOf unlinked)
+                [ "CashExpenseAdded"
+                  "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed"
+                  "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
+                "Rückgängig schreibt Changed und erneut Failed"
 
         testCase "Reconciled steht im PATCH nur mit approved, ohne cleared" <| fun () ->
             let account = freshAccount ()
