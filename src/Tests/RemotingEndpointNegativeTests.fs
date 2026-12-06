@@ -653,9 +653,11 @@ let private rows : Row list = [
           let api = unconfiguredCategoryApiOn connect
           match api.saveCategory { CategoryId = Some (Guid.NewGuid()); Name = " "; GroupId = Guid.NewGuid() } |> run with
           | Error message ->
-              Expect.stringContains message Server.Validation.CategoryNameMissingText "leerer Name"
-              Expect.stringContains message Server.Validation.UnknownCategoryText "unbekannte Kategorie"
-              Expect.stringContains message Server.Validation.UnknownGroupText "unbekannte Gruppe"
+              // Review budgeting-w6s2a: fehlen Kategorie und Gruppe, steht „Seite neu laden.“ nur einmal da.
+              Expect.equal
+                  message
+                  "Bitte einen Namen eingeben. Die Kategorie und die Gruppe gibt es nicht mehr. Seite neu laden."
+                  "alle Gründe in einem Satz"
           | Ok id -> failtestf "Ablehnung erwartet, bekam %A" id
           Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM budget_category_list_categories")) 0L "nichts geschrieben"
           let group = Guid.NewGuid()

@@ -312,7 +312,7 @@ let handlerTests =
             use _ = anchor
             Expect.equal
                 (setCategoryGroupActiveWith connect (fun () -> async { return None }) november now { GroupId = wohnen; Active = false } |> run)
-                (Error (YnabError.LocalReadFailed NoCurrentMonthStateText))
+                (Error (RefusedByBb NoCurrentMonthStateText))
                 "abgelehnt"
             Expect.isTrue (groupIn (readGroups connect) wohnen).Active "nichts geschrieben"
 
@@ -526,7 +526,7 @@ let apiTests =
     testList "Gruppe deaktivieren: Endpoint" [
         // budgeting-w6s2a: der Endpoint liest den gespeicherten Stand des laufenden Berliner Monats über
         // `QueryHandlers.pickerFiguresWith` auf der übergebenen Datenbank.
-        testCase "der Endpoint prüft den Stand des Berliner Monats und hält die Gruppe auf der übergebenen Datenbank fest" <| fun () ->
+        testCase "der Endpoint prüft den Stand des Berliner Monats für Kategorie und Gruppe und hält die Gruppe auf der übergebenen Datenbank fest" <| fun () ->
             let anchor, connect = isolatedWithList ()
             use _ = anchor
             let ynab : CommandHandlers.YnabPort =
@@ -554,8 +554,13 @@ let apiTests =
                 ((api (DateTime(2026, 11, 30, 22, 30, 0, DateTimeKind.Utc))).setCategoryGroupActive { GroupId = wohnen; Active = false } |> run)
                 (Error "Miete hat noch 20,00 €. Erst verschieben, dann deaktivieren.")
                 "23:30 in Berlin am 30. November: der November"
+            Expect.equal
+                ((api (DateTime(2026, 11, 30, 22, 30, 0, DateTimeKind.Utc))).setCategoryActive { CategoryId = miete; Active = false } |> run)
+                (Error "Miete hat noch 20,00 €. Erst verschieben, dann deaktivieren.")
+                "Kategorie um 23:30 in Berlin am 30. November: der November"
             // 23:30 UTC am 30. November ist in Berlin schon der 1. Dezember.
             let december = api (DateTime(2026, 11, 30, 23, 30, 0, DateTimeKind.Utc))
+            Expect.equal (december.setCategoryActive { CategoryId = miete; Active = false } |> run) (Ok ()) "Kategorie im Dezember deaktiviert"
             Expect.equal (december.setCategoryGroupActive { GroupId = wohnen; Active = false } |> run) (Ok ()) "deaktiviert"
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout -> Expect.equal layout.DeactivatedGroups (Set.ofList [ wohnen ]) "auf der übergebenen Datenbank"

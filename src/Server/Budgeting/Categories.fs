@@ -165,9 +165,10 @@ let groupListWrite (list: CategoryList.CategoryList) (write: CategoryGroupWrite)
 [<Literal>]
 let SavedOnlyInYnabText = "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach."
 
-/// Die Meldung, wenn BB ohne YNAB-Ziel seine Liste nicht schreiben konnte.
+/// Die Meldung, wenn BB ohne YNAB-Ziel seine Liste nicht schreiben konnte. Ohne Vorsatz: „Nicht gespeichert: “ setzt
+/// der Client selbst davor.
 [<Literal>]
-let CategoryListNotSavedText = "Nicht gespeichert: BB konnte die Kategorienliste nicht schreiben."
+let CategoryListNotSavedText = "BB konnte die Kategorienliste nicht schreiben. Noch einmal speichern."
 
 /// Schreibt Liste und `ledger_categories` nacheinander in einer Transaktion, gestempelt mit `now` (UTC). Ein Wurf kommt
 /// als Satz ohne Text der Ausnahme (mit YNAB-Ziel `SavedOnlyInYnabText`), das Server-Log nennt nur ihren Typnamen.
@@ -218,6 +219,31 @@ let private runStep
 
 let private refused (errors: string list) : Result<'a, YnabError> = Error (RefusedByBb (String.concat " " errors))
 
+/// Die Kategorie-Befehle laufen nacheinander (Review budgeting-w6s2a): Anlegen, Bearbeiten, Gruppe anlegen oder
+/// umbenennen, Aktivieren und Deaktivieren lesen BBs Liste, prüfen dagegen, rufen mit YNAB-Ziel YNAB und schreiben
+/// dann. Ohne Sperre bestanden zwei gleichzeitige Anlagen desselben Namens beide die Prüfung (Doppelklick auf
+/// „Speichern“), und eine Gruppe ließ sich zwischen Prüfen und Schreiben einer neuen Kategorie deaktivieren. Ein Schlüssel
+/// für alle, weil jeder Befehl die ganze Liste liest. Kein Befehl unter der Sperre nimmt sie ein zweites Mal
+/// (`SemaphoreSlim` ist nicht wiedereintrittsfähig). `internal`, damit ein Test das Warten belegen kann.
+module internal CategoryCommandGuard =
+    let private gate = new Threading.SemaphoreSlim(1, 1)
+    let private waiting = ref 0
+
+    /// Wie viele Befehle gerade an der Sperre stehen. Damit belegt ein Test, dass ein Befehl wartet, ohne eine feste
+    /// Zeit abzuwarten.
+    let waitingCount () : int = Threading.Volatile.Read(&waiting.contents)
+
+    let exclusive (work: Async<'a>) : Async<'a> =
+        async {
+            Threading.Interlocked.Increment(&waiting.contents) |> ignore
+            do! gate.WaitAsync() |> Async.AwaitTask
+            Threading.Interlocked.Decrement(&waiting.contents) |> ignore
+            try
+                return! work
+            finally
+                gate.Release() |> ignore
+        }
+
 /// Kategorie anlegen oder bearbeiten (budgeting-w6s2a). Prüft Namen und Ziel in einem Schritt gegen BBs Kategorienliste
 /// mit BBs Zustand der Gruppen (`checkView`, `validateCategorySave`, alle Gründe zusammen); eine Ablehnung ruft YNAB
 /// nicht und schreibt nichts. Ist Liste oder Zustand nicht lesbar, wird nichts geschrieben. Mit YNAB-Ziel `POST` oder `PATCH` nach YNAB, ohne nur BB
@@ -229,7 +255,7 @@ let saveCategory
     (now: DateTime)
     (save: CategorySave)
     : Async<Result<Guid, YnabError>> =
-    async {
+    CategoryCommandGuard.exclusive <| async {
         match! CategoryList.loadWith connect with
         | Error message -> return Error (YnabError.LocalReadFailed message)
         | Ok list ->
@@ -258,7 +284,7 @@ let saveCategoryGroup
     (now: DateTime)
     (save: CategoryGroupSave)
     : Async<Result<Guid, YnabError>> =
-    async {
+    CategoryCommandGuard.exclusive <| async {
         match! CategoryList.loadWith connect with
         | Error message -> return Error (YnabError.LocalReadFailed message)
         | Ok list ->
@@ -334,7 +360,7 @@ let private writeLayout (connect: unit -> SqliteConnection) (what: string) (writ
 let CategoryNotFoundText = "Kategorie nicht gefunden."
 
 /// Die Meldung, wenn der laufende Monat beim Deaktivieren keinen gespeicherten Stand hat oder er nicht lesbar ist
-/// (budgeting-w6s2a).
+/// (budgeting-w6s2a). Kommt als Ablehnung (`RefusedByBb`), ohne Vorsatz „BB-Daten nicht lesbar“: meist fehlt nur der Stand.
 [<Literal>]
 let NoCurrentMonthStateText = "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
 
@@ -356,7 +382,7 @@ let setCategoryActiveWith
     let write () =
         writeLayout connect "Kategorie aktiv oder deaktiviert festhalten" (fun conn ->
             Budgeting.Persistence.setCategoryActiveOn conn save.CategoryId save.Active now)
-    async {
+    CategoryCommandGuard.exclusive <| async {
         if save.Active then
             return write ()
         else
@@ -371,7 +397,7 @@ let setCategoryActiveWith
                 | None -> return Error (RefusedByBb CategoryNotFoundText)
                 | Some found ->
                     match! figures () with
-                    | None -> return Error (YnabError.LocalReadFailed NoCurrentMonthStateText)
+                    | None -> return Error (RefusedByBb NoCurrentMonthStateText)
                     | Some figures ->
                         let available =
                             figures.Available |> Map.tryFind found.Id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
@@ -426,7 +452,7 @@ let setCategoryGroupActiveWith
     let write () =
         writeLayout connect "Gruppe aktiv oder deaktiviert festhalten" (fun conn ->
             Budgeting.Persistence.setCategoryGroupActiveOn conn save.GroupId save.Active now)
-    async {
+    CategoryCommandGuard.exclusive <| async {
         if save.Active then
             return write ()
         else
@@ -438,7 +464,7 @@ let setCategoryGroupActiveWith
                 | None -> return Error (RefusedByBb GroupNotFoundText)
                 | Some group ->
                     match! figures () with
-                    | None -> return Error (YnabError.LocalReadFailed NoCurrentMonthStateText)
+                    | None -> return Error (RefusedByBb NoCurrentMonthStateText)
                     | Some figures ->
                         match! Budgeting.Persistence.loadCategoryLayoutWith connect with
                         | Error message -> return Error (YnabError.LocalReadFailed message)

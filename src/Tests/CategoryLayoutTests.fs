@@ -287,7 +287,7 @@ let handlerTests =
             let anchor, connect = isolatedWithList ()
             use _ = anchor
             let result = setCategoryActiveWith connect (fun () -> async { return None }) november now { CategoryId = restaurant; Active = false } |> run
-            Expect.equal result (Error (YnabError.LocalReadFailed NoCurrentMonthStateText)) "abgelehnt"
+            Expect.equal result (Error (RefusedByBb NoCurrentMonthStateText)) "abgelehnt"
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "bleibt aktiv"
 
         testCase "die Reihenfolge überlebt einen neuen Lese-Durchgang, Deaktivieren bleibt dabei" <| fun () ->

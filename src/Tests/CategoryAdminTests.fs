@@ -5,6 +5,8 @@ module CategoryAdminTests
 // seine Aufrufe, die Liste und `ledger_categories` liegen in `CategoryLayoutFixture.isolated`.
 
 open System
+open System.Threading
+open System.Threading.Tasks
 open Expecto
 open Thoth.Json.Net
 open Shared.Domain
@@ -201,7 +203,7 @@ let validationTests =
             let save = { CategoryId = Some (Guid.NewGuid()); Name = ""; GroupId = Guid.NewGuid() }
             Expect.equal
                 (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) save)
-                (Error [ CategoryNameMissingText; UnknownCategoryText; UnknownGroupText ])
+                (Error [ CategoryNameMissingText; "Die Kategorie und die Gruppe gibt es nicht mehr. Seite neu laden." ])
                 "alle Gründe"
 
         testCase "Bearbeiten nennt nur, was sich geändert hat" <| fun () ->
@@ -226,8 +228,7 @@ let validationTests =
         // budgeting-w6s2a: BB prüft die Länge des Kategorienamens selbst, dieselbe Grenze wie bei Gruppen.
         testCase "ein Kategoriename hat höchstens 50 Zeichen" <| fun () ->
             Expect.equal (validateCategoryName (String('a', 50))) (Ok (String('a', 50))) "50 geht"
-            Expect.equal (validateCategoryName (String('a', 51))) (Error [ CategoryNameTooLongText ]) "51 nicht"
-            Expect.equal CategoryNameTooLongText "Der Name einer Kategorie hat höchstens 50 Zeichen." "Satz"
+            Expect.equal (validateCategoryName (String('a', 51))) (Error [ "Der Name einer Kategorie hat höchstens 50 Zeichen." ]) "51 nicht"
 
         // budgeting-w6s2a, ADR 0111 Punkt 8: eine in YNAB ausgeblendete Kategorie sperrt ihren Namen, eine in YNAB gelöschte nicht.
         testCase "ein ausgeblendeter Name sperrt in seiner Gruppe, ein gelöschter nicht" <| fun () ->
@@ -281,13 +282,13 @@ let validationTests =
             let check save = validateCategorySave (viewOf list) save
             Expect.equal (check { CategoryId = Some rta; Name = "Geld"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "interne Kategorie"
             Expect.equal (check { CategoryId = None; Name = "Karte"; GroupId = cards }) (Error [ UnknownGroupText ]) "Kreditkarten als Ziel"
-            Expect.equal (check { CategoryId = Some visa; Name = "Visa"; GroupId = cards }) (Error [ UnknownCategoryText; UnknownGroupText ]) "Kreditkarte selbst"
+            Expect.equal (check { CategoryId = Some visa; Name = "Visa"; GroupId = cards }) (Error [ UnknownCategoryAndGroupText ]) "Kreditkarte selbst"
             Expect.equal (check { CategoryId = Some hiddenOne; Name = "Neu"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "ausgeblendete Kategorie"
 
         testCase "mehrere Gründe einer Anfrage kommen zusammen" <| fun () ->
             Expect.equal
                 (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) { CategoryId = Some (Guid.NewGuid()); Name = String('x', 51); GroupId = Guid.NewGuid() })
-                (Error [ CategoryNameTooLongText; UnknownCategoryText; UnknownGroupText ])
+                (Error [ CategoryNameTooLongText; UnknownCategoryAndGroupText ])
                 "Länge, Kategorie und Gruppe"
     ]
 
@@ -342,6 +343,7 @@ let handlerTests =
             for label, settings in
                 [ "ohne Einstellungen", []
                   "Token leer", [ "ynab_token", " "; "ynab_default_budget_id", "budget" ]
+                  "Budget leer", [ "ynab_token", "eingerichtet"; "ynab_default_budget_id", " " ]
                   "ohne Budget", [ "ynab_token", "eingerichtet" ] ] do
                 let anchor, connect = filledDb ()
                 use _ = anchor
@@ -429,7 +431,7 @@ let handlerTests =
                 Expect.equal (attempt |> run) (Error expected) expected
             Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
             Expect.equal (storedList connect) listBefore "nichts geschrieben"
-            // Derselbe Name in einer anderen Gruppe und ein nur gelöschter Name sind erlaubt.
+            // Derselbe Name in einer anderen Gruppe ist erlaubt.
             Expect.equal (api.saveCategory { CategoryId = None; Name = "Alt"; GroupId = alltag } |> run) (Ok newId) "in einer anderen Gruppe erlaubt"
 
         // budgeting-w6s2a: gelingt YNAB, scheitert aber das lokale Schreiben, meldet BB es ohne Text der Ausnahme.
@@ -445,13 +447,86 @@ let handlerTests =
             let probe = okProbe ()
             let withYnab = apiWith configured probe.Port connect [ Guid.NewGuid() ]
             let created = withYnab.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run
-            Expect.equal created (Error SavedOnlyInYnabText) "der Satz"
-            Expect.equal SavedOnlyInYnabText "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach." "Wortlaut"
+            Expect.equal created (Error "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach.") "der Satz"
             Expect.isFalse ((message created).Contains "Geheimer") "kein Text der Ausnahme"
             Expect.equal probe.Calls.Length 1 "YNAB hat angenommen"
             let alone = apiWith [] probe.Port connect [ Guid.NewGuid() ]
-            Expect.equal (alone.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) (Error CategoryListNotSavedText) "ohne YNAB-Ziel"
+            Expect.equal (alone.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) (Error "BB konnte die Kategorienliste nicht schreiben. Noch einmal speichern.") "ohne YNAB-Ziel"
             Expect.equal (ledgerRows connect) ledgerBefore "ledger_categories unverändert"
+
+        // Review budgeting-w6s2a: Liste und `ledger_categories` gehen in einer Transaktion. Scheitert erst das zweite
+        // Schreiben, bleibt auch die schon geschriebene Liste unverändert.
+        testCase "scheitert ledger_categories nach gelungenem YNAB-Aufruf, bleibt auch BBs Liste unverändert" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            Dapper.SqlMapper.Execute(
+                anchor,
+                "CREATE TRIGGER no_ledger_write BEFORE UPDATE ON ledger_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END;
+                 CREATE TRIGGER no_ledger_insert BEFORE INSERT ON ledger_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END")
+            |> ignore
+            let probe = okProbe ()
+            let api = apiWith configured probe.Port connect []
+            let savedOnlyInYnab = Error "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach."
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) savedOnlyInYnab "anlegen"
+            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) savedOnlyInYnab "umbenennen"
+            Expect.equal probe.Calls.Length 2 "YNAB hat beide angenommen"
+            Expect.equal
+                ((storedList connect).Groups |> List.map (fun g -> g.Group.Name, g.Categories |> List.map (fun c -> c.Name)))
+                [ "Alltag", [ "Lebensmittel"; "Drogerie" ]; "Kinder", [ "Kinderkram" ] ]
+                "keine neue Kategorie, kein neuer Name in der Liste"
+
+        // Review budgeting-w6s2a: ohne Sperre bestanden zwei gleichzeitige Anlagen desselben Namens in derselben Gruppe
+        // beide die Prüfung (Doppelklick auf „Speichern“), beide gingen zu YNAB und standen an derselben Stelle der Liste.
+        testCase "zwei gleichzeitige Anlagen desselben Namens in derselben Gruppe: eine entsteht, die zweite wird abgelehnt" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let entered = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let calls = ref 0
+            let first, second = Guid.NewGuid(), Guid.NewGuid()
+            let port =
+                { (okProbe ()).Port with
+                    CreateCategory =
+                        fun _ _ ->
+                            async {
+                                if Interlocked.Increment(&calls.contents) = 1 then
+                                    entered.SetResult()
+                                    do! release.Task |> Async.AwaitTask
+                                    return Ok first
+                                else
+                                    return Ok second
+                            } }
+            let save () =
+                saveCategory connect (Some port) (fun () -> failwith "keine eigene Id") now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
+                |> Async.StartAsTask
+            let one = save ()
+            Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der erste Befehl ist bei YNAB"
+            let two = save ()
+            // Auf eine Bedingung warten: der zweite Befehl steht an der Sperre oder ist (ohne Sperre) schon durch.
+            Expect.isTrue
+                (SpinWait.SpinUntil((fun () -> two.IsCompleted || CategoryCommandGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
+                "der zweite Befehl wartet oder ist fertig"
+            release.SetResult()
+            Expect.equal one.Result (Ok first) "die erste Anlage"
+            Expect.equal two.Result (Error (RefusedByBb "In der Gruppe Kinder gibt es schon eine Kategorie Haustier.")) "die zweite abgelehnt"
+            Expect.equal calls.Value 1 "YNAB einmal gerufen"
+            let inKinder = (storedList connect).Groups |> List.find (fun g -> g.Group.Id = kinder)
+            Expect.equal
+                (inKinder.Categories |> List.map (fun c -> c.Name, c.Position))
+                [ "Kinderkram", 0; "Haustier", 1 ]
+                "genau eine Haustier am Ende von Kinder"
+
+        testCase "nach einem Wurf von YNAB ist die Sperre wieder frei und der nächste Befehl läuft durch" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let throwing = { (okProbe ()).Port with CreateCategory = fun _ _ -> async { return failwith "YNAB weg" } }
+            let save port =
+                saveCategory connect (Some port) (fun () -> failwith "keine eigene Id") now { CategoryId = None; Name = "Haustier"; GroupId = kinder }
+                |> Async.StartAsTask
+            Expect.throws (fun () -> (save throwing).Wait()) "der Wurf kommt durch"
+            let next = save (okProbe ()).Port
+            Expect.isTrue (next.Wait(TimeSpan.FromSeconds 10.)) "der nächste Befehl wartet nicht ewig"
+            Expect.equal next.Result (Ok newId) "angelegt"
 
         // budgeting-w6s2a: was der Befehl mit YNAB-Ziel schreibt, ist das, was der nächste Spiegel-Lauf von YNAB bekommt.
         testCase "nach Anlegen, Umbenennen und Verschieben mit YNAB-Ziel meldet der Schattenvergleich des nächsten Spiegel-Laufs keine Abweichung" <| fun () ->
@@ -644,13 +719,9 @@ let storedStateTests =
             // Nur der November hat einen Stand, laufend ist der Dezember.
             observe connect (observedMonth "2026-11-01" 0m)
             let api = apiWith configured (okProbe ()).Port connect []
-            let expected = Error $"BB-Daten nicht lesbar: {NoCurrentMonthStateText}"
+            let expected = Error "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
             Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = false } |> run) expected "Kategorie"
             Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = false } |> run) expected "Gruppe"
-            Expect.equal
-                NoCurrentMonthStateText
-                "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
-                "Wortlaut"
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout -> Expect.isTrue (layout.Deactivated.IsEmpty && layout.DeactivatedGroups.IsEmpty) "nichts geschrieben"
             | Error message -> failtest message
