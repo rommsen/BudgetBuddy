@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:31 -- Review-Lauf: budgeting-h5n8x
+
+**Type:** Review / Review-Lauf
+**Bereich:** c6144116..a7993437 (budgeting-h5n8x)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 10, verworfen 1, Kann-Sammlung 2, Rückfrage 0, Ticket 0
+**Commits:** 3c85b498, 017d0c01, a01804ac
+**Verworfen:** withoutInternalCategories löschen (hat einen Aufrufer im Client)
+**Entschieden ohne Roman (Prüfliste):** Der Spiegel-Lauf markiert nur als in YNAB gelöscht, was schon vor dem Abruf in der Liste stand (eine während des Abrufs angelegte Kategorie verschwand sonst bis zum nächsten Lauf)
+**Verifikation:** VERIFY: PASS (dotnet 6578 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 18:09 -- Task verified and completed: budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
 
 **Type:** Work / Task completion
