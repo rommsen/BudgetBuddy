@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 22:27 -- Batch started: [ledger-p4n7c]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
+**Parallel:** scoped — builder named ledger-p4n7c; keine weiteren ready tasks
+
+---
+
 ## 2026-12-06 22:27 -- Modeling / Promoted: ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
 
 **Type:** Modeling / Promote
