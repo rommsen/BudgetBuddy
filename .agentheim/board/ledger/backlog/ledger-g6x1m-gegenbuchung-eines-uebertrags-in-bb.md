@@ -60,3 +60,6 @@ Saldo des Zielkontos stimmt nicht.
   Betrag der Gegenbuchung erst nach dem YNAB-Update (4673, 4784).
 - Risiko (ADR 0112): ein Fehler in der Verknüpfung zeigt sich als doppelte Buchung im Zielkonto mit echten Daten.
   Prüfliste nach dem Bau: einen Übertrag setzen, spiegeln, beide Konten ansehen.
+- Aus dem Review-Lauf über ledger-p4n7c (2026-12-06): `setEntryAmount` lehnt den Betrag eines ganzen Übertrags ohne
+  YNAB-Ziel ausdrücklich ab, weil `followTransferCounterpart` nur bei `AmountSent` läuft. Kriterium für diese Task: Ohne
+  Ziel zieht der Betrag die Gegenbuchung in BB nach, die Ablehnung entfällt.
