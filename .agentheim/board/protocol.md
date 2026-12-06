@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 17:30 -- Modeling / Promoted: budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 17:30 -- Modeling / Refined: budgeting-h5n8x - Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf
 
 **Type:** Modeling / Refine
