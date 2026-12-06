@@ -1,12 +1,12 @@
 ---
 id: budgeting-w6s2a
 title: "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-06
 completed:
-depends_on: [budgeting-c4t7k, budgeting-h5n8x, ledger-b3q6w]
+depends_on: [budgeting-c4t7k, budgeting-h5n8x]
 blocks: []
 tags: [etappe-4, ohne-ynab, stammdaten, kategorien, schreibweg, server]
 related_adrs: ["0111", "0088", "0106", "0101"]
@@ -131,4 +131,4 @@ umlegt.
   (`pickerFiguresWith`), `Validation.fs` 840-930, `Api.fs` (`liveCategoryAdminPort` 2058-2072, `categoryApiWith`),
   `Ledger/Persistence.fs` (`upsertCategories` 2912). Tests heute: `CategoryAdminTests.fs`,
   `CategoryGroupLayoutTests.fs`, `CategoryLayoutTests.fs`.
-- Nacheinander mit ledger-b3q6w bauen, erst ledger-b3q6w.
+- Mit ledger-b3q6w teilt die Task keine Server-Datei (dort `BotApi.fs` und `Ledger/Bot/Domain.fs`, hier `Api.fs`, `Budgeting/Categories.fs`, `Validation.fs`); beide können in dieselbe Welle. Bob nutzt `Categories.pickerEntries` nur lesend.

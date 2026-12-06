@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:40 -- Modeling / Promoted: budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 18:40 -- Modeling / Promoted: ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
 
 **Type:** Modeling / Promote

@@ -95,5 +95,4 @@ Gruppe verschoben, kann Bob sie bis zu fünf Minuten lang noch buchen (ADR 0097 
 - Fundstellen: `src/Server/BotApi.fs` (Cache 171-265, Vorschau 420-455, Commit 487-505, Liste 611-628, Verdrahtung
   708-735), `src/Server/Ledger/Bot/Domain.fs:95-175`, `src/Tests/BotApiTests.fs` (acht Stellen zum Cache).
 - Bob selbst merkt keinen Unterschied in der Form der Antworten.
-- Gemeinsame Dateien mit budgeting-w6s2a: keine im Server außer `Budgeting/Categories.fs`, falls dort ein Helfer
-  dazukommt. Trotzdem nacheinander bauen, erst diese Task.
+- Mit budgeting-w6s2a teilt die Task keine Server-Datei (hier `BotApi.fs` und `Ledger/Bot/Domain.fs`, dort `Api.fs`, `Budgeting/Categories.fs`, `Validation.fs`); beide können in dieselbe Welle. `Categories.pickerEntries` nur aufrufen, nicht ändern.
