@@ -35,6 +35,7 @@
     <Compile Include="Ledger/Bot/Domain.fs" />
     <Compile Include="Ledger/Persistence.fs" />
     <Compile Include="YnabClient.fs" />
+    <Compile Include="Budgeting/CategoryList.fs" />
     <Compile Include="ComdirectClient.fs" />
     <Compile Include="Ing/Camt052.fs" />
     <Compile Include="Ing/IngImportKey.fs" />
