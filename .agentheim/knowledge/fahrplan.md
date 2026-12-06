@@ -4,7 +4,37 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachmittags, nach dem Deploy des Stands c7691236; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 abends, nach dem work-Lauf über budgeting-c4t7k und ledger-a7k4t; `todo/` ist leer.
+
+- **2026-12-06 abends (Etappe 4 Punkt 2, die ersten zwei Tasks gebaut):** budgeting-c4t7k (Kategorienliste in BB mit
+  Schattenvergleich) und ledger-a7k4t (Kontenwahl aus dem Kassenbuch) sind integriert, beide mit Verifier PASS in
+  Iteration 2, ohne Merge-Konflikt. Gate im Worktree von ledger-a7k4t auf dem Stand, der jetzt `main` ist:
+  `VERIFY: PASS` (dotnet 6555, node 465). **Nicht deployt, nicht gepusht.**
+  budgeting-c4t7k (59971a6d, Review-Fixes d6a7870b): BB führt eine eigene Liste der Gruppen und Kategorien mit Art
+  (`budget_category_list_groups`, `budget_category_list_categories`), beim Start einmal gefüllt, je Spiegel-Lauf per
+  Upsert nachgezogen. Davor vergleicht BB sie im Schatten mit YNAB (`category_list_comparisons`, festgehalten nur bei
+  geänderter Menge, Läufe in `category_list_comparison_runs`, Log-Zeile in jedem Lauf). Kein Leser nutzt die Liste vor
+  budgeting-h5n8x. Verifier-FAIL in Iteration 1: kein Test belegte die Log-Zeile im Lauf.
+  ledger-a7k4t (a48979fd): Übertragsziele, Kontowahl in „Neue Buchung“, ING-Kontenauswahl und die Zielprüfung lesen
+  `ledger_accounts` ohne YNAB-Aufruf, in YNABs Reihenfolge (`ynab_position`). Der Spiegel schreibt die
+  `transfer_payee_id` je Konto, der Split-Push nimmt sie von dort. Schattenvergleich der Konten je Spiegel-Lauf
+  (`ledger_account_comparisons`). Cache `budgetAccounts` und `withTrackingLocks` sind weg. Verifier-FAIL in
+  Iteration 1: die Konten kamen nach Name statt in der heutigen Reihenfolge.
+  Review-Lauf nach Welle 1 (review-backend, review-tests): 14 Funde behoben, keiner verworfen, 5 Kann-Zeilen. Die
+  wichtigsten: ledger hing an einem budgeting-Typ (jetzt der Rückruf `MirrorFetchers.OnCategoriesFetched`), die
+  Vergleichstabelle hätte je Lauf dieselben Zeilen geschrieben, ein Wurf im Upsert der Liste loggte `ex.Message`.
+  **Über ledger-a7k4t lief noch kein Review-Lauf.**
+  Nach dem Deploy zu beachten: Bis zum ersten Spiegel-Lauf (startet beim Laden des Kassenbuchs) stehen die Konten der
+  Kontenwahl nach Name, und BB lehnt das Setzen und Erfassen eines Übertrags ab („Für das Zielkonto gibt es in YNAB
+  keinen Übertrags-Payee“), weil die Spalte noch leer ist. Der erste Lauf ist auch der, der zeigt, ob der
+  Kategorienliste etwas fehlt; spätere Läufe zeigen nur noch Änderungen in YNAB.
+  Prüfliste: Gruppe „Gebaut 06.12. nachmittags (nicht deployt)“ mit drei Punkten (zwei Entscheidungen, eine
+  Sichtprüfung nach dem Deploy).
+  **Nächster Schritt:** `/review-agents ledger-a7k4t` (review-backend, review-tests), danach budgeting-h5n8x (Leser
+  auf die Kategorienliste umstellen) promoten und bauen; ledger-b3q6w und budgeting-w6s2a hängen daran. Deploy auf
+  Romans Anweisung (Ziel 22.12.2026, damit beide Vergleiche über den Jahreswechsel laufen). Offen bleiben die 200 €
+  aus dem Ketten-Rücktest (Eintrag darunter) und `/architecture-review design-system`.
+
 
 - **2026-12-06 (Deploy):** Roman hat den Stand c7691236 deployt (Deploy-Remote `deploy/main` steht auf c7691236,
   geprüft per `git fetch deploy`). Damit laufen die Läufe vom 05.12. und 06.12. in der Produktion. Nicht nach GitHub
@@ -859,10 +889,10 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Punkt 1), die Kategorieauswahl und die Regeln lesen ihre Liste dort (`getCategories` in `Api.fs`). Payees kommen
    aus YNAB (`getPayees`). Jedes Konto ist YNAB-gespiegelt, ein BB-eigenes gibt es nicht (ADR 0016); Anlegen und
    Schließen eines Kontos fehlen.
-   Verfeinert am 2026-12-06 (ADR 0111, Roman hat vier Fragen entschieden): [ ] `budgeting-c4t7k` (Kategorienliste in
+   Verfeinert am 2026-12-06 (ADR 0111, Roman hat vier Fragen entschieden): [x] `budgeting-c4t7k` (Kategorienliste in
    BB mit Schattenvergleich, Deploy-Ziel 22.12.), [ ] `budgeting-h5n8x` (Picker, Seite Kategorien und Regeln lesen die
    Liste), [ ] `ledger-b3q6w` (Bob liest die Liste, Cache entfällt), [ ] `budgeting-w6s2a` (Schreibwege schreiben in
-   die Liste, ohne YNAB-Ziel mit eigener Id), [ ] `ledger-a7k4t` (Kontenwahl aus `ledger_accounts`, Schattenvergleich
+   die Liste, ohne YNAB-Ziel mit eigener Id), [x] `ledger-a7k4t` (Kontenwahl aus `ledger_accounts`, Schattenvergleich
    der Konten). Payees sind erledigt: die Vorschläge kommen schon aus den Buchungen. Neue Konten legt Roman bis zum
    Termin in YNAB an. Bleibt eine Zeile, nach Punkt 4, mit Skizze: Konto anlegen (Art, Anfangssaldo als Buchung),
    schließen bei Saldo 0 und wieder öffnen. In YNAB ausgeblendete Kategorien werden beim Schalter (Punkt 7)
