@@ -4,8 +4,28 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 später Abend, nach dem work-Lauf über budgeting-h5n8x und seinem Review-Lauf; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide steht aus.
 
+- **2026-12-06 nachts (Etappe 4 Punkt 2, Kategorien fertig gebaut):** ledger-b3q6w (Bob liest Kategorien aus BBs
+  Kategorienliste) und budgeting-w6s2a (Schreibwege der Seite Kategorien schreiben in BBs Liste) sind integriert
+  (68651a0f, a11769c2), beide Verifier PASS in Iteration 1, parallel gebaut, ohne Merge-Konflikt. Gate auf dem
+  zusammengeführten `main`: `VERIFY: PASS` (dotnet 6585, node 465). **Nicht deployt, nicht gepusht, noch kein
+  Review-Lauf.**
+  Gebaut, Bob: `GET /bot/categories`, Vorschau und Commit lesen Kategorien und Gruppen je Anfrage aus der Liste, ohne
+  YNAB-Aufruf und ohne Cache. Der Commit nimmt die Gruppe unter `bookingGate` aus der Liste, die Lücke von fünf
+  Minuten ist zu. Nicht lesbare Liste heißt 503 `category_state_unavailable` statt 502 `ynab_unavailable`. Die
+  Bob-Grenzen (ADR 0068) sind unverändert, eigens geprüft. Nachtrag in ADR 0097.
+  Gebaut, Seite Kategorien: Anlegen, Umbenennen, Verschieben und die Gruppen-Befehle prüfen gegen die Liste und
+  schreiben Liste und `ledger_categories` in derselben Anfrage, mit YNAB-Ziel nach YNABs Antwort mit dessen Id. Ohne
+  YNAB-Ziel (Token oder Budget fehlt) schreibt nur BB mit eigener Guid; das hat in der Produktion bis Punkt 7 keinen
+  Aufrufer. `Categories.ynabTarget` ist die eine Stelle für diese Entscheidung, Punkt 7 hängt sie an den Schalter.
+  `RefreshMirror`, `FetchGroups` und `FetchMonth` sind aus `CategoryPort` weg. Deaktivieren liest Verfügbar aus dem
+  gespeicherten Stand des laufenden Monats und lehnt ohne Stand ab. Nachtrag in ADR 0088.
+  Damit ist Punkt 2 bis auf die Zeile „Konto anlegen, schließen, wieder öffnen“ (nach Punkt 4, mit Skizze) gebaut.
+  Prüfliste: Gruppe „Gebaut 06.12. spätabends (nicht deployt)“ mit vier Punkten. Kann-Zeilen: drei in budgeting,
+  zwei in ledger. README ledger hat 834 Zeilen (Schwelle für `modeling` CONSOLIDATE rund 600).
+  **Nächster Schritt:** `/review-agents` über ledger-b3q6w und budgeting-w6s2a (review-backend, review-tests), vor
+  jeder weiteren Welle. Danach Etappe 4 Punkt 4 (Schreibwege ohne YNAB) modellieren, oder Punkt 7 vorbereiten.
 - **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
   Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
   auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
@@ -26,8 +46,7 @@ Zuletzt aktualisiert: 2026-12-06 später Abend, nach dem work-Lauf über budgeti
   Kategorien ohne Gruppe am Ende des Pickers; der erste Lauf markiert sie und meldet sie einmal im Log als „fehlt in
   YNAB“. Am Monatsersten zeigt der Picker kein Verfügbar, bis der neue Monat einen Stand hat.
   Prüfliste: Gruppe „Gebaut 06.12. abends (nicht deployt)“ mit den Punkten zu dieser Task.
-  **Nächster Schritt:** budgeting-w6s2a (Schreibwege der Seite Kategorien in BBs Liste) und ledger-b3q6w (Bob liest
-  Kategorien aus BBs Liste) verfeinern und nacheinander bauen (gemeinsame Dateien `Api.fs`, `Budgeting/Categories.fs`).
+  Die beiden Folge-Tasks budgeting-w6s2a und ledger-b3q6w sind im Lauf danach gebaut (Eintrag darüber).
   Deploy auf Romans Anweisung (Ziel 22.12.2026). Offen bleiben die 200 € aus dem Ketten-Rücktest und
   `/architecture-review design-system`.
 
@@ -919,7 +938,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Schließen eines Kontos fehlen.
    Verfeinert am 2026-12-06 (ADR 0111, Roman hat vier Fragen entschieden): [x] `budgeting-c4t7k` (Kategorienliste in
    BB mit Schattenvergleich, Deploy-Ziel 22.12.), [x] `budgeting-h5n8x` (Picker, Seite Kategorien und Regeln lesen die
-   Liste), [ ] `ledger-b3q6w` (Bob liest die Liste, Cache entfällt), [ ] `budgeting-w6s2a` (Schreibwege schreiben in
+   Liste), [x] `ledger-b3q6w` (Bob liest die Liste, Cache entfällt), [x] `budgeting-w6s2a` (Schreibwege schreiben in
    die Liste, ohne YNAB-Ziel mit eigener Id), [x] `ledger-a7k4t` (Kontenwahl aus `ledger_accounts`, Schattenvergleich
    der Konten). Payees sind erledigt: die Vorschläge kommen schon aus den Buchungen. Neue Konten legt Roman bis zum
    Termin in YNAB an. Bleibt eine Zeile, nach Punkt 4, mit Skizze: Konto anlegen (Art, Anfangssaldo als Buchung),
