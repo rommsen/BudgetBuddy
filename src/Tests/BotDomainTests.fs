@@ -7,6 +7,7 @@ module BotDomainTests
 open System
 open Expecto
 open Shared.Domain
+open Shared.Budgeting
 open Ledger.Bot.Domain
 
 /// Europe/Berlin wie in der App, einmal aufgelöst über `Server.ServerConfig`.
@@ -57,38 +58,115 @@ let botCategoryTests =
     testList "Bot Vorschau: Kategorie-Auflösung" [
 
         testCase "genau ein Namenstreffer, ohne Beachtung der Groß-/Kleinschreibung" <| fun () ->
-            match resolveBotCategory all "  haushaltshilfe " with
+            match resolveBotCategory Set.empty all "  haushaltshilfe " with
             | BotCategoryResolved c -> Expect.equal c.Id haushalt.Id "Haushaltshilfe"
             | other -> failtest $"{other}"
 
         testCase "die Id löst auf" <| fun () ->
             let (YnabCategoryId g) = haushalt.Id
-            match resolveBotCategory all (g.ToString()) with
+            match resolveBotCategory Set.empty all (g.ToString()) with
             | BotCategoryResolved c -> Expect.equal c.Id haushalt.Id "per Id"
             | other -> failtest $"{other}"
 
         testCase "mehrere Namenstreffer ergeben Kandidaten, BB rät nicht" <| fun () ->
-            match resolveBotCategory all "WÄSCHE" with
+            match resolveBotCategory Set.empty all "WÄSCHE" with
             | BotCategoryAmbiguous candidates ->
                 Expect.equal (candidates |> List.map (fun c -> c.GroupName) |> List.sort) [ "Haushalt"; "Kleidung" ] "beide Gruppen"
             | other -> failtest $"{other}"
 
         testCase "kein Treffer: Kandidaten sind Kategorien mit ähnlichem Namen" <| fun () ->
-            match resolveBotCategory all "Wäsche waschen" with
+            match resolveBotCategory Set.empty all "Wäsche waschen" with
             | BotCategoryUnknown candidates -> Expect.equal (candidates.Length) 2 "beide Wäsche"
             | other -> failtest $"{other}"
-            match resolveBotCategory all "Gibt es nicht" with
+            match resolveBotCategory Set.empty all "Gibt es nicht" with
             | BotCategoryUnknown candidates -> Expect.isEmpty candidates "keine Kandidaten"
             | other -> failtest $"{other}"
 
         testCase "interne und versteckte Kategorien sind nicht wählbar" <| fun () ->
-            match resolveBotCategory all "Inflow: Ready to Assign" with
+            match resolveBotCategory Set.empty all "Inflow: Ready to Assign" with
             | BotCategoryResolved _ -> failtest "interne Kategorie darf nicht wählbar sein"
             | _ -> ()
-            match resolveBotCategory all "Altlast" with
+            match resolveBotCategory Set.empty all "Altlast" with
             | BotCategoryResolved _ -> failtest "versteckte Kategorie darf nicht wählbar sein"
             | _ -> ()
-            Expect.equal (selectableBotCategories all |> List.length) 3 "drei wählbare"
+            Expect.equal (selectableBotCategories Set.empty all |> List.length) 3 "drei wählbare"
+    ]
+
+let private guidOf (c: YnabCategory) = let (YnabCategoryId g) = c.Id in g
+
+/// Gruppen-Ids zu den Gruppennamen oben, wie YNAB sie heute zuordnet.
+let private haushaltGroup = Guid.NewGuid()
+let private kleidungGroup = Guid.NewGuid()
+let private placements =
+    [ haushaltGroup, guidOf haushalt
+      haushaltGroup, guidOf haushaltWaesche
+      kleidungGroup, guidOf waescheZwei
+      haushaltGroup, guidOf versteckt ]
+
+let private layoutWith (categories: YnabCategory list) (groups: Guid list) : CategoryLayout =
+    { emptyCategoryLayout with
+        Deactivated = categories |> List.map guidOf |> Set.ofList
+        DeactivatedGroups = Set.ofList groups }
+
+// Bug ledger-xeza9: Bob bekam in BB deaktivierte Kategorien angeboten und konnte darauf buchen, weil
+// `selectableBotCategories` und `resolveBotCategory` nur interne und versteckte Kategorien ausließen.
+[<Tests>]
+let botDeactivatedCategoryTests =
+    let deactivated layout = effectiveDeactivated layout placements
+    testList "Bot Kategorien: in BB wirksam deaktiviert" [
+
+        testCase "eine selbst deaktivierte Kategorie ist weder wählbar noch per Id oder Name auflösbar" <| fun () ->
+            let off = deactivated (layoutWith [ haushalt ] [])
+            Expect.isFalse (selectableBotCategories off all |> List.exists (fun c -> c.Id = haushalt.Id)) "nicht in der Liste"
+            match resolveBotCategory off all "Haushaltshilfe" with
+            | BotCategoryUnknown candidates -> Expect.isEmpty candidates "auch nicht unter den Kandidaten"
+            | other -> failtest $"per Name: {other}"
+            match resolveBotCategory off all (string (guidOf haushalt)) with
+            | BotCategoryResolved _ -> failtest "per Id darf sie nicht auflösen"
+            | _ -> ()
+
+        testCase "die Kategorie einer deaktivierten Gruppe ist nicht wählbar, auch wenn sie selbst aktiv ist" <| fun () ->
+            let off = deactivated (layoutWith [] [ haushaltGroup ])
+            Expect.equal
+                (selectableBotCategories off all |> List.map (fun c -> c.Id))
+                [ waescheZwei.Id ]
+                "nur die Kategorie der aktiven Gruppe bleibt"
+            match resolveBotCategory off all "Haushaltshilfe" with
+            | BotCategoryResolved _ -> failtest "Kategorie einer deaktivierten Gruppe darf nicht auflösen"
+            | _ -> ()
+
+        testCase "ein leeres Layout lässt alle Kategorien außer intern und versteckt wählbar" <| fun () ->
+            let off = deactivated emptyCategoryLayout
+            Expect.equal (selectableBotCategories off all |> List.length) 3 "drei wählbare wie ohne Layout"
+
+        testCase "gleicher Name aktiv und deaktiviert: die aktive wird gewählt, ohne Mehrdeutigkeit" <| fun () ->
+            let off = deactivated (layoutWith [ haushaltWaesche ] [])
+            match resolveBotCategory off all "Wäsche" with
+            | BotCategoryResolved c -> Expect.equal c.Id waescheZwei.Id "die aktive in Kleidung"
+            | other -> failtest $"{other}"
+
+        testCase "die Kandidaten einer Mehrdeutigkeit enthalten keine deaktivierte Kategorie" <| fun () ->
+            let dritte = category "Wäsche" "Reinigung" false
+            let off = Set.ofList [ guidOf haushaltWaesche ]
+            match resolveBotCategory off (dritte :: all) "Wäsche" with
+            | BotCategoryAmbiguous candidates ->
+                Expect.equal (candidates |> List.map (fun c -> c.Id) |> Set.ofList) (Set.ofList [ waescheZwei.Id; dritte.Id ]) "nur die aktiven"
+            | other -> failtest $"{other}"
+
+        testCase "eine Kategorie, die die deaktivierte Gruppe verlassen hat, ist wieder wählbar" <| fun () ->
+            // YNAB ordnet Haushaltshilfe heute der Gruppe Kleidung zu; deaktiviert ist nur die Gruppe Haushalt.
+            let moved = placements |> List.map (fun (g, c) -> if c = guidOf haushalt then kleidungGroup, c else g, c)
+            let off = effectiveDeactivated (layoutWith [] [ haushaltGroup ]) moved
+            match resolveBotCategory off all "Haushaltshilfe" with
+            | BotCategoryResolved c -> Expect.equal c.Id haushalt.Id "wieder auflösbar"
+            | other -> failtest $"{other}"
+
+        testCase "der Commit lehnt eine deaktivierte Kategorie mit ihrem Namen ab und lässt eine aktive durch" <| fun () ->
+            Expect.equal
+                (checkBotCategoryActive (Set.ofList [ guidOf haushalt ]) haushalt)
+                (Error "Die Kategorie 'Haushaltshilfe' ist in BB deaktiviert, bitte eine neue Vorschau anlegen")
+                "deaktiviert"
+            Expect.isOk (checkBotCategoryActive (Set.ofList [ guidOf waescheZwei ]) haushalt) "andere deaktiviert"
     ]
 
 [<Tests>]

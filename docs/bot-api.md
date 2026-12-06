@@ -32,12 +32,16 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
   das Quick-Add-Konto. Antwort 200 mit `preview_id`, `expires_at` (15 Minuten) und der
   aufgelösten Buchung. Fehler: 400 mit `fields` (Feldnamen), 422 bei Betrag über der Grenze,
   Betrag 0 oder negativ, erreichter Tagesgrenze (Code `daily_limit_reached`), fehlendem Quick-Add-Konto sowie keiner oder mehrdeutiger Kategorie
-  (mit `candidates`). Bricht die Vorschau an einem internen Fehler ab, antwortet sie 500 mit
+  (mit `candidates`). Eine in BB deaktivierte Kategorie gilt wie eine unbekannte: 422
+  `category_not_found` mit "Keine Kategorie passt zu '…'", sie steht auch nicht in `candidates`. Bricht die Vorschau an einem internen Fehler ab, antwortet sie 500 mit
   `preview_failed` und der Meldung "Die Vorschau ist fehlgeschlagen, es wurde nichts gebucht. Eine
   neue Vorschau ist sicher." Es wird keine Vorschau gespeichert, der Grund steht nur im Server-Log.
 - `POST /bot/transactions/{preview_id}/commit` bucht genau die Vorschau. 404 unbekannt,
   410 abgelaufen, 422 mit `daily_limit_reached`, wenn die Tagesgrenze inzwischen erreicht ist
-  (mehrere offene Vorschauen können zusammen darüber liegen). Ein zweiter Aufruf bucht nicht noch einmal und liefert das erste Ergebnis.
+  (mehrere offene Vorschauen können zusammen darüber liegen), 422 mit `category_deactivated`, wenn die Kategorie
+  oder ihre Gruppe nach der Vorschau in BB deaktiviert wurde ("Die Kategorie '<Name>' ist in BB deaktiviert, bitte
+  eine neue Vorschau anlegen"). Ein zweiter Aufruf bucht nicht noch einmal und liefert das erste Ergebnis, auch eine
+  dieser Ablehnungen.
   Die Antwort nennt `entry_id`, `pushed_to_ynab` und bei einem Fehlschlag `push_error`.
   `push_error` ist ein fester deutscher Satz, etwa "YNAB hat abgelehnt: Buchung ungültig (HTTP 400)"
   oder "Netzwerkfehler: YNAB nicht erreichbar"; YNABs Antworttext steht nur im Server-Log.
@@ -60,15 +64,24 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
     bucht dann nicht neu; den Abgleich mit YNAB übernimmt der Spiegel (ADR 0021).
   - Wurde die Vorschau inzwischen weggeworfen (eine Stunde nach Ablauf), antwortet der Commit
     404 `preview_not_found` und bucht nicht.
-- `GET /bot/categories` liefert `id`, `name`, `group` der wählbaren Kategorien (ohne interne und
-  versteckte). Vorschau und diese Route teilen einen Kategorien-Cache. Bricht das Laden an einem
+- `GET /bot/categories` liefert `id`, `name`, `group` der wählbaren Kategorien (ohne interne,
+  in YNAB versteckte und in BB deaktivierte, auch nicht die Kategorien einer in BB deaktivierten Gruppe). Vorschau und diese Route teilen einen Kategorien-Cache. Bricht das Laden an einem
   internen Fehler ab, antwortet die Route 500 mit `categories_failed` und der Meldung "Die
   Kategorien ließen sich nicht laden. Ein erneuter Aufruf ist sicher." Der Grund steht nur im
   Server-Log.
 
+## Deaktivierte Kategorien
+
+Was in BB deaktiviert ist (die Kategorie selbst oder ihre Gruppe, ADR 0088), kann Bob nicht wählen und nicht buchen
+(ADR 0097, Nachtrag 2026-12-06). BBs Zustand wird bei jeder Anfrage frisch gelesen, nicht gecacht: Eine eben
+deaktivierte Kategorie fehlt ab der nächsten Anfrage. Ist der Zustand nicht lesbar, sperrt die Schnittstelle:
+Vorschau, Commit und `GET /bot/categories` antworten 503 `category_state_unavailable` mit "BBs Kategorie-Zustand ist
+nicht lesbar, Bob kann gerade nicht buchen". Es entsteht keine Vorschau und keine Buchung. Ein Commit mit dieser
+Antwort hat nicht begonnen: Bob kann ihn später mit derselben `preview_id` wiederholen, nach den 15 Minuten gilt 410.
+
 ## Kategorien-Cache und Drosselung
 
-Die YNAB-Kategorien für die Bot-Schnittstelle bleiben 5 Minuten im Speicher. Vorschau und
+Die YNAB-Kategorien und ihre Zuordnung zu Gruppen bleiben für die Bot-Schnittstelle 5 Minuten im Speicher. Vorschau und
 `GET /bot/categories` teilen den Cache, ein Abruf kostet also höchstens eine YNAB-Anfrage je
 5 Minuten. Schlägt der Abruf ohne gültigen Cache fehl, bleibt es bei 502 `ynab_unavailable`
 mit einem festen deutschen Satz als `message`; Fehler werden nicht gecacht. Quick Add und Sync nutzen den Cache nicht.
