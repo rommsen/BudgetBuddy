@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 14:34 -- Batch started: [budgeting-c4t7k]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
+**Parallel:** no (1 worker; ledger-a7k4t in die nächste Welle gehalten: beide Tasks ändern den Spiegel-Lauf in Ledger/CommandHandlers.fs, die Task-Notizen verlangen getrennte Wellen, dazwischen läuft /review-agents)
+
+---
+
 ## 2026-12-06 14:20 -- Modeling / Promoted: ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
 
 **Type:** Modeling / Promote
