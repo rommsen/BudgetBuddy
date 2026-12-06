@@ -18,6 +18,17 @@ let firstDispatchedAfter (ms: int) (cmd: Elmish.Cmd<'msg>) : 'msg * int64 =
     if collected.TryTake(&msg, ms) then msg, clock.ElapsedMilliseconds
     else failtest $"keine Nachricht innerhalb von {ms} ms"
 
+/// Führt die Effekte eines Cmd aus und gibt die erste abgeschickte Nachricht zurück, auf die `choose` passt; andere
+/// überspringt sie. Für Cmds mit Remoting-Aufrufen im Async (ledger-dgf6p): unter .NET wirft der Proxy im
+/// Typinitialisierer, ohne zu senden, und `Cmd.OfAsync.either` macht daraus die Antwort mit Fehler. Scheitert, wenn
+/// innerhalb von `ms` keine passende kommt.
+let firstMatching (ms: int) (choose: 'msg -> 'a option) (cmd: Elmish.Cmd<'msg>) : 'a =
+    let collected = new BlockingCollection<'a>()
+    cmd |> List.iter (fun effect -> effect (fun msg -> choose msg |> Option.iter collected.Add))
+    let mutable found = Unchecked.defaultof<'a>
+    if collected.TryTake(&found, ms) then found
+    else failtest $"keine passende Nachricht innerhalb von {ms} ms"
+
 /// Erwartet genau `expected` nach frühestens `delayMs` (100 ms Spielraum für die Uhr).
 let expectAfter (delayMs: int) (expected: 'msg) (cmd: Elmish.Cmd<'msg>) =
     let msg, elapsed = firstDispatchedAfter (delayMs + 3000) cmd

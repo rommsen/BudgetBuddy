@@ -4,8 +4,10 @@ module AccountsLoadOrderTests
 // 2026-12-05, Gruppe G1). Vorher trugen `AccountsLoaded` und `AccountsRefreshed` des Kassenbuchs, `AccountsLoaded`,
 // `BalancesLoaded` und `LenaFlagLoaded` der Übersicht sowie `LenaFlagSettingsLoaded` des Kassenbuchs keine Nummer:
 // eine späte Antwort eines älteren Ladens überschrieb frischere Konten oder Stände oder setzte die Konten auf Fehler.
-// Die Antworten kommen aus den reinen Start-Funktionen (`startAccountsLoad`, `startAccountsRefresh`,
-// `startLenaFlagLoad`, `Overview.State.startAccounts`), wie der echte Aufruf sie bindet.
+// Dass die Cmds aus `update` mit den Nummern nach dem Start antworten, belegen Tests, die den Cmd ausführen (der Proxy
+// wirft unter .NET im Typinitialisierer, ohne zu senden, die Antwort kommt mit Fehler). Die übrigen Tests nehmen die
+// Antworten aus den reinen Start-Funktionen (`startAccountsLoad`, `startAccountsRefresh`, `startLenaFlagLoad`) oder aus
+// den Nummern im Modell nach dem Start (`Overview.State.accountsAnswers`).
 
 open System
 open Expecto
@@ -86,14 +88,38 @@ let ledgerAccountsTests =
             let failed, _ = update (answer (Error "weg")) refreshing
             Expect.equal failed.Accounts shown.Accounts "bleibt nach dem Fehler"
 
-        testCase "LoadAccounts, RefreshAccounts und LoadLenaFlagSettings starten wie ihre reine Start-Funktion" <| fun () ->
-            let model = { freshLedger () with Accounts = Success (accountsNamed "alt"); LenaFlagColor = Failure "x" }
-            Expect.equal (fst (update LoadAccounts model)) (fst (Components.Ledger.State.startAccountsLoad model)) "LoadAccounts"
-            Expect.equal (fst (update RefreshAccounts model)) (fst (Components.Ledger.State.startAccountsRefresh model)) "RefreshAccounts"
-            Expect.equal
-                (fst (update LoadLenaFlagSettings model))
-                (fst (Components.Ledger.State.startLenaFlagLoad model))
-                "LoadLenaFlagSettings"
+        // Die Antwort kommt aus dem Cmd, den `update` baut (Review-Fund zu ledger-dgf6p): der Proxy wirft unter .NET im
+        // Typinitialisierer, ohne zu senden, und der Cmd schickt die Antwort mit Fehler. Die Nummern im Modell stehen
+        // nicht auf dem Startwert, damit eine Antwort mit der Nummer vor dem Start auffällt.
+        testCase "LoadAccounts, RefreshAccounts und LoadLenaFlagSettings starten wie ihre reine Start-Funktion, die Antwort aus dem Cmd trägt deren Nummer" <| fun () ->
+            let model =
+                { freshLedger () with
+                    Accounts = Success (accountsNamed "alt")
+                    AccountsGeneration = 4
+                    LenaFlagColor = Failure "x"
+                    LenaFlagGeneration = 7 }
+            let accountsAnswer msg =
+                match msg with
+                | AccountsLoaded (_, Error e)
+                | AccountsRefreshed (_, Error e) -> Some (msg, e)
+                | _ -> None
+            for msg, (started: Model, answer) in
+                [ LoadAccounts, Components.Ledger.State.startAccountsLoad model
+                  RefreshAccounts, Components.Ledger.State.startAccountsRefresh model ] do
+                let m, cmd = update msg model
+                Expect.equal m started $"{msg}: Modell wie die Start-Funktion"
+                let sent, error = Tests.CmdTiming.firstMatching 3000 accountsAnswer cmd
+                Expect.equal sent (answer (Error error)) $"{msg}: die Antwort aus dem Cmd"
+            let started, answer = Components.Ledger.State.startLenaFlagLoad model
+            let m, cmd = update LoadLenaFlagSettings model
+            Expect.equal m started "LoadLenaFlagSettings: Modell wie die Start-Funktion"
+            let sent, error =
+                cmd
+                |> Tests.CmdTiming.firstMatching 3000 (fun msg ->
+                    match msg with
+                    | LenaFlagSettingsLoaded (_, Error e) -> Some (msg, e)
+                    | _ -> None)
+            Expect.equal sent (answer (Error error)) "LoadLenaFlagSettings: die Antwort aus dem Cmd"
     ]
 
 [<Tests>]
@@ -122,6 +148,22 @@ let ledgerLenaFlagTests =
 // ============================================
 // Übersicht: Konten, Stände, Lena-Farbe
 // ============================================
+
+/// Die Nummer einer Antwort aus einem Cmd der Übersicht.
+let private accountsRequest (msg: Components.Overview.Types.Msg) =
+    match msg with
+    | Components.Overview.Types.AccountsLoaded (request, _) -> Some request
+    | _ -> None
+
+let private balancesRequest (msg: Components.Overview.Types.Msg) =
+    match msg with
+    | Components.Overview.Types.BalancesLoaded (request, _) -> Some request
+    | _ -> None
+
+let private lenaRequest (msg: Components.Overview.Types.Msg) =
+    match msg with
+    | Components.Overview.Types.LenaFlagLoaded (request, _) -> Some request
+    | _ -> None
 
 [<Tests>]
 let overviewTests =
@@ -172,29 +214,60 @@ let overviewTests =
             Expect.equal after.Balances (Success (balancesOf 20m)) "Stände"
 
         // Regression ledger-dgf6p: `LenaFlagLoaded` trug keine Nummer, eine späte Antwort eines früheren Betretens
-        // überschrieb die Farbe des jüngeren.
+        // überschrieb die Farbe des jüngeren. Die Nummer kommt aus dem Cmd des echten `Entered`, die Farbe setzt der Test.
         testCase "Die Lena-Farbe der Übersicht kommt aus dem zuletzt gestarteten Betreten" <| fun () ->
             let today = DateTime(2026, 12, 5)
-            let first = Components.Overview.State.beginEnter today Components.Overview.Types.init
-            let second = Components.Overview.State.beginEnter today first
-            let color (request: int) (name: string) =
-                Components.Overview.Types.LenaFlagLoaded (request, Ok { SavedColor = Some name; SuggestedColor = None })
-            let after =
-                second
-                |> Components.Overview.State.applyAnswer (color second.NotInYnabRequest "blue")
-                |> Components.Overview.State.applyAnswer (color first.NotInYnabRequest "red")
+            let enter (model: Components.Overview.Types.Model) =
+                let entered, cmd = Components.Overview.State.update (Components.Overview.Types.Entered today) model
+                let request = Tests.CmdTiming.firstMatching 3000 lenaRequest cmd
+                entered, fun (name: string) -> Components.Overview.Types.LenaFlagLoaded (request, Ok { SavedColor = Some name; SuggestedColor = None })
+            let first, firstColor = enter Components.Overview.Types.init
+            let second, secondColor = enter first
+            let after, _ = Components.Overview.State.update (secondColor "blue") second
+            let after, _ = Components.Overview.State.update (firstColor "red") after
             Expect.equal after.LenaFlagColor (Some "blue") "die jüngere Antwort bleibt"
+
+        // Die Antworten kommen aus dem Cmd, den `update` baut (Review-Fund zu ledger-dgf6p): der Proxy wirft unter .NET im
+        // Typinitialisierer, ohne zu senden, und der Cmd schickt die Antwort mit Fehler. Jede Nummer im Modell hat einen
+        // eigenen Wert, damit eine Antwort mit der Nummer vor dem Start oder eines anderen Strangs auffällt.
+        testCase "Konten, Stände und Lena-Farbe antworten aus dem Cmd mit den Nummern nach dem Start" <| fun () ->
+            let model =
+                { Components.Overview.Types.init with
+                    MonthRequest = 11
+                    RecentRequest = 12
+                    NotInYnabRequest = 13
+                    AccountsRequest = 14
+                    BalancesRequest = 15
+                    PinsRead = 16 }
+            let today = DateTime(2026, 12, 5)
+            let sidebar, sidebarCmd = Components.Overview.State.update Components.Overview.Types.SidebarNeedsAccounts model
+            let entered, enterCmd = Components.Overview.State.update (Components.Overview.Types.Entered today) model
+            let reloaded, reloadCmd = Components.Overview.State.update Components.Overview.Types.ReloadRequested model
+            Expect.equal sidebar (fst (Components.Overview.State.startAccounts model)) "SidebarNeedsAccounts wie `startAccounts`"
+            for name, (started: Components.Overview.Types.Model), cmd, withLena in
+                [ "SidebarNeedsAccounts", sidebar, sidebarCmd, false
+                  "Entered", entered, enterCmd, true
+                  "ReloadRequested", reloaded, reloadCmd, true ] do
+                Expect.equal started.AccountsRequest 15 $"{name}: neue Konten-Nummer"
+                Expect.equal started.BalancesRequest 16 $"{name}: neue Stände-Nummer"
+                Expect.equal (Tests.CmdTiming.firstMatching 3000 accountsRequest cmd) 15 $"{name}: Konten antworten mit der neuen Nummer"
+                Expect.equal (Tests.CmdTiming.firstMatching 3000 balancesRequest cmd) 16 $"{name}: Stände antworten mit der neuen Nummer"
+                if withLena then
+                    Expect.equal started.NotInYnabRequest 14 $"{name}: neue Nummer der Zu-tun-Quellen"
+                    Expect.equal (Tests.CmdTiming.firstMatching 3000 lenaRequest cmd) 14 $"{name}: Lena-Farbe mit der Nummer der Zu-tun-Quellen"
     ]
 
 // ============================================
 // Aufzählung aller Reihenfolgen (Doktrin Punkt 20)
 // ============================================
 
-/// Wer lädt: zwei Starts im Kassenbuch (ein gemeinsamer Strang) und einer der Übersicht.
+/// Wer lädt: zwei Starts im Kassenbuch (ein gemeinsamer Strang) und zwei der Übersicht (ein gemeinsamer Strang), über
+/// die Seitenleiste und über das Betreten.
 type private Source =
     | LedgerFirst
     | LedgerSecond
-    | OverviewLoad
+    | OverviewSidebar
+    | OverviewEnter
 
 type private Step =
     | Start of Source
@@ -210,10 +283,12 @@ let rec private orderings (xs: 'a list) : 'a list list =
             let rest = xs |> List.indexed |> List.filter (fun (j, _) -> j <> i) |> List.map snd
             orderings rest |> List.map (fun p -> x :: p))
 
-let private sources = [ LedgerFirst; LedgerSecond; OverviewLoad ]
+let private sources = [ LedgerFirst; LedgerSecond; OverviewSidebar; OverviewEnter ]
 
-/// Alle Reihenfolgen der drei Starts und ihrer Antworten, jede Antwort nach ihrem Start. Die Starts im Kassenbuch
-/// sind unterscheidbar (Seitenaufruf, Neuladen), deshalb zählt auch ihre Folge.
+let private isOverview (source: Source) = source = OverviewSidebar || source = OverviewEnter
+
+/// Alle Reihenfolgen der vier Starts und ihrer Antworten, jede Antwort nach ihrem Start. Die Starts sind unterscheidbar
+/// (Seitenaufruf, Neuladen, Seitenleiste, Betreten), deshalb zählt auch ihre Folge.
 let private stepOrders : Step list list =
     orderings [ for s in sources do yield Start s; yield Answer s ]
     |> List.filter (fun order ->
@@ -223,7 +298,8 @@ let private resultCases : Map<Source, bool> list =
     [ for a in [ true; false ] do
         for b in [ true; false ] do
             for c in [ true; false ] do
-                yield Map [ LedgerFirst, a; LedgerSecond, b; OverviewLoad, c ] ]
+                for d in [ true; false ] do
+                    yield Map [ LedgerFirst, a; LedgerSecond, b; OverviewSidebar, c; OverviewEnter, d ] ]
 
 let private lateFailure (message: string) (shown: RemoteData<'a>) =
     match shown with
@@ -233,12 +309,12 @@ let private lateFailure (message: string) (shown: RemoteData<'a>) =
 /// Das Orakel, hergeleitet aus der Regel, nicht aus dem Code: Im Kassenbuch zählt nur die Antwort auf den zuletzt
 /// gestarteten Start, ein Erfolg setzt den Wert, ein Fehler gilt nur ohne geladenen Wert. Die Übersicht übernimmt
 /// jede zählende Antwort des Kassenbuchs ebenso; ein Erfolg daraus macht ihr eigenes, vorher gestartetes Laden
-/// überholt. Ihr eigenes Laden zählt sonst wie eine Antwort des Kassenbuchs. `ledgerStart` sagt, was ein Start im
-/// Kassenbuch mit dem gezeigten Wert macht.
+/// überholt. Von ihrem eigenen Laden zählt nur das zuletzt gestartete, sonst wie eine Antwort des Kassenbuchs.
+/// `ledgerStart` sagt, was ein Start im Kassenbuch mit dem gezeigten Wert macht.
 type private Oracle<'v> =
     { LedgerLatest: Source option
       Ledger: RemoteData<'v>
-      OverviewValid: bool
+      OverviewLatest: Source option
       Overview: RemoteData<'v> }
 
 let private oracle
@@ -254,69 +330,82 @@ let private oracle
     |> List.fold
         (fun state step ->
             match step with
-            | Start OverviewLoad ->
+            | Start source when isOverview source ->
                 { state with
-                    OverviewValid = true
+                    OverviewLatest = Some source
                     Overview = match state.Overview with Success _ -> state.Overview | _ -> Loading }
             | Start source -> { state with LedgerLatest = Some source; Ledger = ledgerStart source state.Ledger }
-            | Answer OverviewLoad when state.OverviewValid -> { state with Overview = apply state.Overview OverviewLoad }
-            | Answer OverviewLoad -> state
+            | Answer source when isOverview source && state.OverviewLatest = Some source ->
+                { state with Overview = apply state.Overview source }
+            | Answer source when isOverview source -> state
             | Answer source when state.LedgerLatest = Some source ->
                 { state with
                     Ledger = apply state.Ledger source
                     Overview = apply state.Overview source
-                    OverviewValid = state.OverviewValid && not succeeds[source] }
+                    OverviewLatest = if succeeds[source] then None else state.OverviewLatest }
             | Answer _ -> state)
-        { LedgerLatest = None; Ledger = initial; OverviewValid = false; Overview = initial }
+        { LedgerLatest = None; Ledger = initial; OverviewLatest = None; Overview = initial }
 
 let private nameOf (source: Source) =
     match source with
     | LedgerFirst -> "Seitenaufruf"
     | LedgerSecond -> "Neuladen"
-    | OverviewLoad -> "Übersicht"
+    | OverviewSidebar -> "Seitenleiste"
+    | OverviewEnter -> "Betreten"
 
 let private resultOf (succeeds: Map<Source, bool>) (source: Source) (value: 'v) : Result<'v, string> =
     if succeeds[source] then Ok value else Error $"{source}"
+
+let private enterToday = DateTime(2026, 12, 5)
+
+/// Startet das Laden der Übersicht über das echte `update` der Wurzel und gibt die Antworten zurück, gebunden an die
+/// Nummern im Modell nach dem Start. Dass der Cmd mit genau diesen Nummern antwortet, belegt der Test „Konten, Stände
+/// und Lena-Farbe antworten aus dem Cmd mit den Nummern nach dem Start“.
+let private startOverview (source: Source) (m: State.Model) : State.Model * Components.Overview.State.AccountsAnswers =
+    let msg =
+        match source with
+        | OverviewSidebar -> Components.Overview.Types.SidebarNeedsAccounts
+        | _ -> Components.Overview.Types.Entered enterToday
+    let m', _ = State.update (State.OverviewMsg msg) m
+    m', Components.Overview.State.accountsAnswers m'.Overview
+
+/// Prüft ohne teure Beschriftung je Fall; die Beschriftung entsteht erst bei einer Abweichung.
+let private expectSame (actual: 'v) (expected: 'v) (label: unit -> string) =
+    if actual <> expected then failtest $"{label ()}: erwartet {expected}, war {actual}"
 
 [<Tests>]
 let orderTests =
     testList "Reihenfolgen von Konten und Ständen in Kassenbuch und Übersicht (ledger-dgf6p)" [
 
         testCase "Konten: Kassenbuch und Übersicht zeigen die Antwort der zuletzt gestarteten gültigen Abfrage" <| fun () ->
-            Expect.hasLength stepOrders 90 "90 zulässige Reihenfolgen"
+            Expect.hasLength stepOrders 2520 "2520 zulässige Reihenfolgen"
             for initial in [ NotAsked; Success (accountsNamed "vorher") ] do
                 for order in stepOrders do
                     for succeeds in resultCases do
                         let start = rootModel Ledger
                         let start = { start with Ledger = { start.Ledger with Accounts = initial }; Overview = { start.Overview with Accounts = initial } }
-                        let final, _, _ =
+                        let final, _ =
                             order
                             |> List.fold
-                                (fun (m: State.Model, ledgerAnswers: Map<Source, Result<LedgerAccountsView, string> -> Msg>, overviewAnswer) step ->
+                                (fun (m: State.Model, answers: Map<Source, Result<LedgerAccountsView, string> -> State.Msg>) step ->
                                     match step with
                                     | Start LedgerFirst ->
                                         let started, answer = Components.Ledger.State.startAccountsLoad m.Ledger
                                         let m', _ = State.update (State.LedgerMsg LoadAccounts) m
-                                        Expect.equal m'.Ledger.AccountsGeneration started.AccountsGeneration "Nummer wie `startAccountsLoad`"
-                                        m', ledgerAnswers |> Map.add LedgerFirst answer, overviewAnswer
+                                        expectSame m'.Ledger.AccountsGeneration started.AccountsGeneration (fun () -> "Nummer wie `startAccountsLoad`")
+                                        m', answers |> Map.add LedgerFirst (answer >> State.LedgerMsg)
                                     | Start LedgerSecond ->
                                         let started, answer = Components.Ledger.State.startAccountsRefresh m.Ledger
                                         let m', _ = State.update (State.LedgerMsg RefreshAccounts) m
-                                        Expect.equal m'.Ledger.AccountsGeneration started.AccountsGeneration "Nummer wie `startAccountsRefresh`"
-                                        m', ledgerAnswers |> Map.add LedgerSecond answer, overviewAnswer
-                                    | Start OverviewLoad ->
-                                        let started, answers = Components.Overview.State.startAccounts m.Overview
-                                        let m', _ = State.update (State.OverviewMsg Components.Overview.Types.SidebarNeedsAccounts) m
-                                        Expect.equal m'.Overview.AccountsRequest started.AccountsRequest "Nummer wie `startAccounts`"
-                                        m', ledgerAnswers, Some answers.Accounts
-                                    | Answer OverviewLoad ->
-                                        let answer = overviewAnswer |> Option.get
-                                        let r = resultOf succeeds OverviewLoad (accountsNamed (nameOf OverviewLoad))
-                                        fst (State.update (State.OverviewMsg (answer r)) m), ledgerAnswers, overviewAnswer
+                                        expectSame m'.Ledger.AccountsGeneration started.AccountsGeneration (fun () -> "Nummer wie `startAccountsRefresh`")
+                                        m', answers |> Map.add LedgerSecond (answer >> State.LedgerMsg)
+                                    | Start source ->
+                                        let m', started = startOverview source m
+                                        m', answers |> Map.add source (started.Accounts >> State.OverviewMsg)
                                     | Answer source ->
                                         let r = resultOf succeeds source (accountsNamed (nameOf source))
-                                        fst (State.update (State.LedgerMsg (ledgerAnswers[source] r)) m), ledgerAnswers, overviewAnswer)
-                                (start, Map.empty, None)
+                                        fst (State.update (answers[source] r) m), answers)
+                                (start, Map.empty)
                         let expected =
                             oracle
                                 (fun source shown -> if source = LedgerFirst then Loading else shown)
@@ -324,42 +413,38 @@ let orderTests =
                                 succeeds
                                 initial
                                 order
-                        let label = $"{initial} {order} {succeeds |> Map.toList}"
-                        Expect.equal final.Ledger.Accounts expected.Ledger $"{label}: Kassenbuch"
-                        Expect.equal final.Overview.Accounts expected.Overview $"{label}: Übersicht"
+                        let label () = $"{initial} {order} {succeeds |> Map.toList}"
+                        expectSame final.Ledger.Accounts expected.Ledger (fun () -> $"{label ()}: Kassenbuch")
+                        expectSame final.Overview.Accounts expected.Overview (fun () -> $"{label ()}: Übersicht")
 
         testCase "Stände: die Übersicht zeigt die Antwort der zuletzt gestarteten gültigen Abfrage" <| fun () ->
             let amountOf source =
                 match source with
                 | LedgerFirst -> 10m
                 | LedgerSecond -> 20m
-                | OverviewLoad -> 30m
+                | OverviewSidebar -> 30m
+                | OverviewEnter -> 40m
             for initial in [ NotAsked; Success (balancesOf 5m) ] do
                 for order in stepOrders do
                     for succeeds in resultCases do
                         let start = rootModel Ledger
                         let start = { start with Ledger = { start.Ledger with Balances = initial }; Overview = { start.Overview with Balances = initial } }
-                        let final, _, _ =
+                        let final, _ =
                             order
                             |> List.fold
-                                (fun (m: State.Model, generations: Map<Source, int>, overviewAnswer) step ->
+                                (fun (m: State.Model, answers: Map<Source, Result<LedgerAccountBalanceView list, string> -> State.Msg>) step ->
                                     match step with
-                                    | Start OverviewLoad ->
-                                        let started, answers = Components.Overview.State.startAccounts m.Overview
-                                        let m', _ = State.update (State.OverviewMsg Components.Overview.Types.SidebarNeedsAccounts) m
-                                        Expect.equal m'.Overview.BalancesRequest started.BalancesRequest "Nummer wie `startAccounts`"
-                                        m', generations, Some answers.Balances
+                                    | Start source when isOverview source ->
+                                        let m', started = startOverview source m
+                                        m', answers |> Map.add source (started.Balances >> State.OverviewMsg)
                                     | Start source ->
                                         let m', _ = State.update (State.LedgerMsg LoadBalances) m
-                                        m', generations |> Map.add source m'.Ledger.BalancesGeneration, overviewAnswer
-                                    | Answer OverviewLoad ->
-                                        let answer = overviewAnswer |> Option.get
-                                        let r = resultOf succeeds OverviewLoad (balancesOf (amountOf OverviewLoad))
-                                        fst (State.update (State.OverviewMsg (answer r)) m), generations, overviewAnswer
+                                        let generation = m'.Ledger.BalancesGeneration
+                                        m', answers |> Map.add source (fun r -> State.LedgerMsg (BalancesLoaded (generation, r)))
                                     | Answer source ->
                                         let r = resultOf succeeds source (balancesOf (amountOf source))
-                                        fst (State.update (State.LedgerMsg (BalancesLoaded (generations[source], r))) m), generations, overviewAnswer)
-                                (start, Map.empty, None)
+                                        fst (State.update (answers[source] r) m), answers)
+                                (start, Map.empty)
                         let expected =
                             oracle
                                 (fun _ shown -> match shown with Success _ -> shown | _ -> Loading)
@@ -367,7 +452,7 @@ let orderTests =
                                 succeeds
                                 initial
                                 order
-                        let label = $"{initial} {order} {succeeds |> Map.toList}"
-                        Expect.equal final.Ledger.Balances expected.Ledger $"{label}: Leiste"
-                        Expect.equal final.Overview.Balances expected.Overview $"{label}: Übersicht"
+                        let label () = $"{initial} {order} {succeeds |> Map.toList}"
+                        expectSame final.Ledger.Balances expected.Ledger (fun () -> $"{label ()}: Leiste")
+                        expectSame final.Overview.Balances expected.Overview (fun () -> $"{label ()}: Übersicht")
     ]
