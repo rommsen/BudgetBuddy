@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:40 -- Modeling / Refined: ledger-b3q6w und budgeting-w6s2a
+
+**Type:** Modeling / Refine
+**BC:** ledger, budgeting
+**Status after:** todo
+**Summary:** Beide am Code nach budgeting-h5n8x geprüft. ledger-b3q6w (Bob liest Kategorien aus BBs Liste): wählbare Menge wie heute festgelegt (ohne Inflow: Ready to Assign, mit Credit Card Payments), Gruppe beim Commit aus der Liste, nicht lesbare Liste ergibt 503 category_state_unavailable statt 502 ynab_unavailable, Cache und botCommitGroupOf entfallen. budgeting-w6s2a (Schreibwege der Seite Kategorien): Prüfen gegen BBs Liste mit den vorhandenen Sätzen, direkte Zeile in Liste und ledger_categories statt RefreshMirror, Deaktivieren liest den gespeicherten Stand und lehnt ohne Stand ab, CategoryPort behält nur die vier Schreibaufrufe. budgeting-w6s2a hängt jetzt an budgeting-h5n8x und ledger-b3q6w (Reihenfolge).
+
+---
+
 ## 2026-12-06 18:31 -- Work session ended
 
 **Type:** Work / Session end
