@@ -4,7 +4,33 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 abends, nach dem work-Lauf über budgeting-c4t7k und ledger-a7k4t und beiden Review-Läufen; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 später Abend, nach dem work-Lauf über budgeting-h5n8x und seinem Review-Lauf; `todo/` ist leer.
+
+- **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
+  Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
+  auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
+  Gebaut: `YnabApi.getCategories`, `CategoryApi.getCategoryGroups` und das Anlegen und Ändern einer Regel lesen die
+  Liste, ohne Token und ohne YNAB-Aufruf. Verfügbar und Zu verteilen im Picker sind BBs Zahlen wie auf der
+  Budget-Seite, gelesen nur aus dem gespeicherten Stand des laufenden Berliner Monats (ohne Stand keine Zahl, kein
+  Beobachten). Was YNAB in einem Abruf nicht mehr liefert, gilt als in YNAB gelöscht (Nachtrag in ADR 0111, BB führt
+  die Stammdaten); ein Abruf ohne Gruppen markiert nichts. Nach einem Schreiben auf der Seite Kategorien zieht
+  `RefreshMirror` auch die Liste nach. `YnabApi.getPayees` und `YnabClient.getReadyToAssign` sind weg.
+  Beim Verfeinern am Code gefunden und in die Task geschrieben: alte Kategorien aus der Historie wären sonst im
+  Picker gelandet, die Seite Kategorien hätte Neues erst nach dem Spiegel-Lauf gezeigt, „Inflow: Ready to Assign“
+  wäre aus dem Picker gefallen.
+  Review-Lauf (review-backend, review-tests): 10 Funde behoben (3c85b498, 017d0c01, a01804ac), einer verworfen, 2
+  Kann-Zeilen. Der wichtigste: Ein Spiegel-Lauf konnte eine während seines Abrufs angelegte Kategorie als gelöscht
+  markieren; markiert wird jetzt nur, was vor dem Abruf in der Liste stand. Dazu fehlte ein Test für die Berliner
+  Monatsgrenze im Picker.
+  Nach dem Deploy zu beachten: Bis zum ersten Spiegel-Lauf stehen alte, nur aus `ledger_categories` übernommene
+  Kategorien ohne Gruppe am Ende des Pickers; der erste Lauf markiert sie und meldet sie einmal im Log als „fehlt in
+  YNAB“. Am Monatsersten zeigt der Picker kein Verfügbar, bis der neue Monat einen Stand hat.
+  Prüfliste: Gruppe „Gebaut 06.12. abends (nicht deployt)“ mit den Punkten zu dieser Task.
+  **Nächster Schritt:** budgeting-w6s2a (Schreibwege der Seite Kategorien in BBs Liste) und ledger-b3q6w (Bob liest
+  Kategorien aus BBs Liste) verfeinern und nacheinander bauen (gemeinsame Dateien `Api.fs`, `Budgeting/Categories.fs`).
+  Deploy auf Romans Anweisung (Ziel 22.12.2026). Offen bleiben die 200 € aus dem Ketten-Rücktest und
+  `/architecture-review design-system`.
+
 
 - **2026-12-06 abends (Etappe 4 Punkt 2, die ersten zwei Tasks gebaut):** budgeting-c4t7k (Kategorienliste in BB mit
   Schattenvergleich) und ledger-a7k4t (Kontenwahl aus dem Kassenbuch) sind integriert, beide mit Verifier PASS in
@@ -892,7 +918,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    aus YNAB (`getPayees`). Jedes Konto ist YNAB-gespiegelt, ein BB-eigenes gibt es nicht (ADR 0016); Anlegen und
    Schließen eines Kontos fehlen.
    Verfeinert am 2026-12-06 (ADR 0111, Roman hat vier Fragen entschieden): [x] `budgeting-c4t7k` (Kategorienliste in
-   BB mit Schattenvergleich, Deploy-Ziel 22.12.), [ ] `budgeting-h5n8x` (Picker, Seite Kategorien und Regeln lesen die
+   BB mit Schattenvergleich, Deploy-Ziel 22.12.), [x] `budgeting-h5n8x` (Picker, Seite Kategorien und Regeln lesen die
    Liste), [ ] `ledger-b3q6w` (Bob liest die Liste, Cache entfällt), [ ] `budgeting-w6s2a` (Schreibwege schreiben in
    die Liste, ohne YNAB-Ziel mit eigener Id), [x] `ledger-a7k4t` (Kontenwahl aus `ledger_accounts`, Schattenvergleich
    der Konten). Payees sind erledigt: die Vorschläge kommen schon aus den Buchungen. Neue Konten legt Roman bis zum
