@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 08:30 -- Task verified and completed: ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
+
+**Type:** Work / Task completion
+**Task:** ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“"
+**Summary:** „Geprüft“ für eine Auswahl setzt eine nicht mit YNAB verknüpfte Buchung wie der Einzelweg in BB auf geprüft (EntryReviewMarkChangedInBb, danach EntryReviewMarkWriteBackFailed mit „noch nicht in YNAB verknüpft“), führt sie in Changed mit ReviewMarkSendFailed statt in FailedCount und lässt sie aus dem Sammel-PATCH; Sammel-Rückgängig verhält sich wie restoreReviewMark.
+**Duration:** 28m
+**Verification:** PASS (iteration 1)
+**Files changed:** 2
+**Tests added:** 4
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 01:48 -- Task verified and completed: ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
 
 **Type:** Work / Task completion
