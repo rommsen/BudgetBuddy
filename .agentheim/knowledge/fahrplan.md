@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide ist gelaufen.
+Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide ist gelaufen, Punkt 4 ist geschnitten.
 
 - **2026-12-06 nachts (Etappe 4 Punkt 2, Kategorien fertig gebaut):** ledger-b3q6w (Bob liest Kategorien aus BBs
   Kategorienliste) und budgeting-w6s2a (Schreibwege der Seite Kategorien schreiben in BBs Liste) sind integriert
@@ -30,8 +30,11 @@ Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w u
   Kategorien desselben Namens. Bobs zweites Lesen der Kategorienliste unter `bookingGate` hatte keinen Test. Der
   Satz beim Deaktivieren ohne Monatsstand steht ohne den Vorsatz „BB-Daten nicht lesbar“. Für Punkt 7 vermerkt: Der
   Spiegel-Lauf würde eine nur in BB angelegte Kategorie als gelöscht markieren.
-  **Nächster Schritt:** Etappe 4 Punkt 4 (Schreibwege ohne YNAB) modellieren. Offen in der Prüfliste: die Frage zum
-  Satz „In YNAB gespeichert, in BB noch nicht sichtbar“ (rot oder gelb, Warnung vor erneutem Speichern).
+  Danach modelliert: Etappe 4 Punkt 4 (Schreibwege ohne YNAB) ist in sieben Tasks geschnitten (ADR 0112, Liste bei
+  Punkt 4 unten), alle im Backlog.
+  **Nächster Schritt:** `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel) am Code verfeinern
+  und promoten, dann bauen. Offen in der Prüfliste: die Frage zum Satz „In YNAB gespeichert, in BB noch nicht
+  sichtbar“ (rot oder gelb, Warnung vor erneutem Speichern).
 - **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
   Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
   auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
@@ -960,6 +963,14 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Erfassung geht zuerst zu YNAB und scheitert (ADR 0091). Bei einem Übertrag legt YNAB die Gegenbuchung an, das muss
    BB selbst tun. Bob liest die Kategorien aus YNAB und pusht dorthin (`BotApi.fs`). Bobs Lesen ist nach Punkt 2 gezogen
    (`ledger-b3q6w`), hier bleibt sein Push.
+   Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
+   Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
+   Sieben Tasks im Backlog, in dieser Folge: [ ] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
+   Ziel), [ ] `ledger-t8k2h` (Neue Buchung, Split, Übertrag setzen, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
+   [ ] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“, neben t8k2h baubar), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
+   Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [ ] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
+   bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
    Kontostand und Bankstand reicht. Beim Verfeinern prüfen, ob BB den Bankstand heute neben dem Kontostand zeigt, und
    was für Buchungen gilt, die YNAB als `Reconciled` markiert hat (heute sperrt das Befehle). Die Bewertung des
