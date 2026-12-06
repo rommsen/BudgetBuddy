@@ -769,13 +769,13 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | model', None -> model', Cmd.none, NoOp
     | TargetsApplied result ->
         let applied = applyApplied result model
-        // Nur ein angewendeter Lauf bewegt Geld. Ein Probelauf ändert nichts, und nach einem Fehler
-        // fragt der Dialog erneut senden an; die Historie bleibt, wie sie ist.
+        // Nur ein angewendeter Lauf bewegt Geld. Ein Probelauf ändert nichts, und eine Ablehnung schrieb nichts: der
+        // Dialog zeigt sie rot über „Schließen“ (`applyFailureLine`), die Historie bleibt, wie sie ist.
         match result with
         | Ok (Applied report) -> afterMovement (applied, frameRefreshCmd (frameDueAfterReport report model), NoOp)
         | Ok (PreviewChanged _) -> applied, Cmd.none, NoOp
         | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), NoOp
-    | TargetsApplyLost message -> applyLost message model, frameRefreshCmd (frameDueAfterLostCall model), NoOp
+    | TargetsApplyLost _ -> applyLost model, frameRefreshCmd (frameDueAfterLostCall model), NoOp
     | RetryFailed ->
         match retryFailed model with
         | model', Some applicationId -> model', retryCmd applicationId, NoOp
@@ -798,7 +798,7 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | Error message ->
             // Rot in der Zeile über dem Hauptknopf des Tabs, bei geschlossenem Sheet in der Leiste (budgeting-gtrgk,
             // budgeting-kyxjj: eine Meldung je Sheet, auch wenn der Pause-Knopf im offenen Tab steht).
-            answered, Cmd.none, lineOf LineError (pauseRejectedAwayText message)
+            answered, Cmd.none, lineOf LineError (pauseRejectedText message)
         | Ok _ ->
             // Ein Lesen, das die Pause verpasst haben kann, nähme sie zurück: dann noch einmal lesen.
             afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)

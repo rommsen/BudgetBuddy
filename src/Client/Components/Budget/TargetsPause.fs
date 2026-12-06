@@ -93,11 +93,11 @@ let previewLiftLostText (rereads: bool) (message: string) : string =
     else $"Ob die Pause aufgehoben ist, ist unklar: {reason}."
 
 /// Die Meldung in der Zeile im Sheet oder in der Leiste, wenn der Server ablehnte und der Dialog nicht mehr steht
-/// (geschlossen oder neu geöffnet). Pausieren wie im Inspektor (`pauseRejectedAwayText`), Aufheben wie die Zeile über den
+/// (geschlossen oder neu geöffnet). Pausieren wie im Inspektor (`pauseRejectedText`), Aufheben wie die Zeile über den
 /// Knöpfen, mit dem Namen aus dem geladenen Monat.
 let previewPauseRejectedAwayText (intent: PauseIntent) (categoryName: string option) (message: string) : string =
     match intent, categoryName with
-    | PauseTarget, _ -> pauseRejectedAwayText message
+    | PauseTarget, _ -> pauseRejectedText message
     | LiftPause, Some name -> $"Pause bei {name} nicht aufgehoben: {message}"
     | LiftPause, None -> $"Pause nicht aufgehoben: {message}"
 

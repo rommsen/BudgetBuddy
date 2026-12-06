@@ -23,7 +23,7 @@ let private amountWith (minus: bool) (testId: string option) (m: Money) =
         match testId with
         | Some id -> prop.custom ("data-testid", id)
         | None -> ()
-        prop.className (if minus then "font-mono tabular-nums text-error" else "font-mono tabular-nums")
+        prop.className (if minus then $"font-mono tabular-nums {Colors.error}" else "font-mono tabular-nums")
         prop.text (Money.formatAmountText false false m.Amount m.Currency)
     ]
 
@@ -303,16 +303,11 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
     | ApplyFailed (preview, failure) ->
         // Platz 2 aus §7.13: die Zeile über "Schließen", rot die Ablehnung, gelb der unklare Ausgang (budgeting-kyxjj).
         let tone, text = applyFailureLine failure
-        let feedbackTone =
-            match tone with
-            | LineOk -> Feedback.Tone.Ok
-            | LineWarning -> Feedback.Tone.Warning
-            | LineError -> Feedback.Tone.Error
         card [
             summary preview
             Html.div [
                 prop.custom ("data-testid", "targets-apply-failed")
-                prop.children [ Feedback.sheetLineWrapping { Tone = feedbackTone; Action = text; Detail = None; Act = None } ]
+                prop.children [ Feedback.sheetLineWrapping { Tone = feedbackToneOf tone; Action = text; Detail = None; Act = None } ]
             ]
             footer [ Button.secondary "Schließen" close ]
         ]

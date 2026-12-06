@@ -174,7 +174,7 @@ let pauseAnswerShown (categoryId: System.Guid) (month: string) (model: Model) : 
 
 /// Die rote Zeile, wenn der Server die Pause ablehnte: über dem Hauptknopf des Tabs, bei geschlossenem Sheet in der
 /// Leiste (budgeting-kyxjj, Styleguide §7.13 Platz 2).
-let pauseRejectedAwayText (message: string) : string =
+let pauseRejectedText (message: string) : string =
     $"Pause nicht gespeichert: {message}"
 
 /// Die Monatsgeneration beim Start des Aufrufs für Kategorie und Monat, solange er läuft.

@@ -32,14 +32,9 @@ type private RowView = {
 
 /// Die Rückmeldung als Zeile (Baustein der Zeile im Sheet, Skizze `.mk-msg`): ✓ grün, ! gelb, ! rot.
 let private noteLine (testId: string) (tone: SheetLineTone) (text: string) =
-    let feedbackTone =
-        match tone with
-        | LineOk -> Feedback.Tone.Ok
-        | LineWarning -> Feedback.Tone.Warning
-        | LineError -> Feedback.Tone.Error
     Html.div [
         prop.custom ("data-testid", testId)
-        prop.children [ Feedback.sheetLine { Tone = feedbackTone; Action = text; Detail = None; Act = None } ]
+        prop.children [ Feedback.sheetLine { Tone = feedbackToneOf tone; Action = text; Detail = None; Act = None } ]
     ]
 
 let private rowViewOf (model: Model) (data: TargetCheckData) (selected: System.Guid option) (inRow: CheckRowNote option) (row: TargetCheckRow) : RowView =

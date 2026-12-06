@@ -42,8 +42,9 @@ type PreviewShown = {
 type ApplyFailure =
     /// Der Server lehnte ab, mit Grund. Er prüft vor dem Schreiben (`applyTargetsWith`).
     | ApplyRefused of message: string
-    /// Die Antwort fehlt (Transportfehler): ob etwas geschrieben wurde, ist unbekannt.
-    | ApplyLost of message: string
+    /// Die Antwort fehlt (Transportfehler): ob etwas geschrieben wurde, ist unbekannt. Der Text der Ausnahme
+    /// (etwa „Http error (0) from server …“) steht nicht im Dialog, die Zeile nennt einen festen Grund (`ApplyLostText`).
+    | ApplyLost
 
 /// Ausgang einer Anwendung im Dialog (budgeting-m3x7f, vorher ein Tupel).
 type AppliedTargets = {
@@ -86,8 +87,8 @@ type MonthStartToggle =
 type Submission =
     | Editing
     /// Eine Absage kam, während die Seite verlassen war, mit dem Text der Zeile: Sie hält den Tab beim Wiederkommen
-    /// einmal fest und steht dann in der Zeile über dem Hauptknopf (`enterPage`). Jede Änderung der Form und jeder
-    /// Moduswechsel nimmt sie weg.
+    /// einmal fest und steht dann in der Zeile über dem Hauptknopf (`backOnPage`, aufgerufen von `enterPage`). Jede
+    /// Änderung der Form und jeder Moduswechsel nimmt sie weg.
     | RejectedAway of string
 
 /// Ein Aufruf aus dem Tab. Liegt auf `Model`, denn er überlebt Kategorie, Monat und Seite: am Tab
@@ -243,6 +244,13 @@ type SheetLineTone =
     | LineOk
     | LineWarning
     | LineError
+
+/// Der Ton der Zeile als Ton des DS-Bausteins (`Feedback.sheetLine`, `Feedback.sheetLineWrapping`).
+let feedbackToneOf (tone: SheetLineTone) : Feedback.Tone =
+    match tone with
+    | LineOk -> Feedback.Tone.Ok
+    | LineWarning -> Feedback.Tone.Warning
+    | LineError -> Feedback.Tone.Error
 
 /// Eine Verschiebung aus dem Tab, wie sie gesendet wurde: Monat und Auftrag (budgeting-y1kkr, ADR 0099). Quelle für
 /// „Rückgängig“; der Client rechnet sie nicht aus dem Bericht zurück, der Zu verteilen nur am Vorzeichen erkennt.
@@ -577,7 +585,7 @@ type Msg =
     | ConfirmTargets
     /// Antwort des Servers auf "Übernehmen"; `Error` ist eine Ablehnung.
     | TargetsApplied of Result<ApplyResult, string>
-    /// Die Antwort auf "Übernehmen" fehlt (Transportfehler, budgeting-kyxjj).
+    /// Die Antwort auf "Übernehmen" fehlt (Transportfehler, budgeting-kyxjj), mit dem Text der Ausnahme.
     | TargetsApplyLost of message: string
     /// "Fehlgeschlagene erneut senden".
     | RetryFailed
