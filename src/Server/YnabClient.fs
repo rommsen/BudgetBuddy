@@ -52,13 +52,6 @@ module Decoders =
     let private categoryHidden (get: Decode.IGetters) : bool =
         get.Optional.Field "hidden" Decode.bool |> Option.defaultValue false
 
-    /// Decodes the month's real "Ready to Assign" (YNAB `to_be_budgeted`, milliunits)
-    /// from GET /budgets/{id}/months/current as Money. This is the authoritative
-    /// Ready-to-Assign, unlike the internal Inflow category's own `balance`.
-    let monthToBeBudgetedDecoder : Decoder<Money> =
-        Decode.field "data" (Decode.field "month" (Decode.field "to_be_budgeted" Decode.int64))
-        |> Decode.map (fun milliunits -> { Amount = decimal milliunits / 1000m; Currency = "EUR" })
-
     /// Milliunits aus YNAB als Money (EUR).
     let private milliunitsMoney (milliunits: int64) : Money =
         { Amount = decimal milliunits / 1000m; Currency = "EUR" }

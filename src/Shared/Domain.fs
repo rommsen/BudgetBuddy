@@ -436,12 +436,9 @@ type YnabCategory = {
     Id: YnabCategoryId
     Name: string
     GroupName: string
-    /// Current YNAB "Available" of this category. `Some` carries the value (YNAB
-    /// `balance`, current month) shown right-aligned in the category picker; `None`
-    /// means there is no meaningful value to show. The internal "Inflow: Ready to
-    /// Assign" category stays `None` until overridden with the month's real
-    /// Ready-to-Assign (`to_be_budgeted`) via `applyReadyToAssign` — its own
-    /// `balance` is an internal accumulator, not a real per-category Available.
+    /// Verfügbar der Kategorie im laufenden Monat (Berliner Kalender), rechts im Kategorie-Picker: BBs Wert wie auf der
+    /// Budget-Seite, aus dem gespeicherten Stand des Monats (budgeting-h5n8x). `None`, wenn es für den Monat keinen
+    /// lesbaren Stand gibt. „Inflow: Ready to Assign“ trägt BBs Zu verteilen.
     Available: Money option
     /// YNAB's own `hidden` flag (ledger-j8xq4): a category Roman hid in YNAB. The
     /// Kassenbuch-Filterleiste keeps hidden categories collapsed under "Versteckt (n)"
@@ -462,17 +459,6 @@ let internalMasterGroupName = "Internal Master Category"
 [<Literal>]
 let readyToAssignCategoryName = "Inflow: Ready to Assign"
 
-/// Overrides the "Inflow: Ready to Assign" category's Available with the month's
-/// real Ready-to-Assign (`to_be_budgeted`). `toBeBudgeted = None` (e.g. the month
-/// fetch failed) leaves that row without a number rather than showing the garbage
-/// category balance. Every other category passes through unchanged.
-let applyReadyToAssign (toBeBudgeted: Money option) (categories: YnabCategory list) : YnabCategory list =
-    categories
-    |> List.map (fun c ->
-        if c.GroupName = internalMasterGroupName && c.Name = readyToAssignCategoryName then
-            { c with Available = toBeBudgeted }
-        else c)
-
 /// Blendet die YNAB-Interna aus der Kategorieauswahl aus: eine Kategorie der Gruppe
 /// "Internal Master Category" bleibt nur, wenn sie "Inflow: Ready to Assign" ist.
 /// Erkennung über die Gruppe, nicht über den Namen allein. Reihenfolge unverändert.
@@ -480,11 +466,6 @@ let withoutInternalCategories (categories: YnabCategory list) : YnabCategory lis
     categories
     |> List.filter (fun c ->
         c.GroupName <> internalMasterGroupName || c.Name = readyToAssignCategoryName)
-
-/// Nachbearbeitung der Kategorien für die Auswahlen (Endpunkt `getCategories`):
-/// Ready to Assign bekommt den echten Monatswert, danach fallen die YNAB-Interna weg.
-let categoriesForPicker (toBeBudgeted: Money option) (categories: YnabCategory list) : YnabCategory list =
-    categories |> applyReadyToAssign toBeBudgeted |> withoutInternalCategories
 
 /// YNAB payee for transaction assignment.
 /// Purpose: Used in payee dropdown for transaction editing.
