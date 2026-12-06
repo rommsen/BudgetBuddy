@@ -843,20 +843,24 @@ let getPayeeCategorySuggestions (payee: string) (current: YnabCategoryId option)
             return ids |> List.map YnabCategoryId
     }
 
+/// Der Stand je Konto über alle gespeicherten Buchungen, in EUR.
+let private loadBalancesByAccount () : Async<Map<Guid, Money>> =
+    async {
+        let! raw = Ledger.Persistence.loadAmountsForBalances ()
+        return
+            raw
+            |> List.map (fun (accountId, amount, deleted) ->
+                { AccountId = accountId; Amount = amount; DeletedInYnab = deleted })
+            |> ledgerBalancesByAccount "EUR"
+    }
+
 /// Die Kontostaende aller Konten in einem Durchlauf (ledger-b1xwe AC2): unabhaengig
 /// davon, welche Seite der Buchungsliste gerade geladen ist, weil sie ueber alle
 /// gespeicherten Buchungen gebildet werden, nicht ueber den geladenen Ausschnitt.
 let getLedgerAccountBalances () : Async<LedgerAccountBalanceView list> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        let! raw = Ledger.Persistence.loadAmountsForBalances ()
-
-        let inputs =
-            raw
-            |> List.map (fun (accountId, amount, deleted) ->
-                { AccountId = accountId; Amount = amount; DeletedInYnab = deleted })
-
-        let balances = ledgerBalancesByAccount "EUR" inputs
+        let! balances = loadBalancesByAccount ()
 
         return
             accounts
@@ -875,12 +879,7 @@ let getLedgerAccountBalances () : Async<LedgerAccountBalanceView list> =
 let getBudgetAccounts () : Async<Result<YnabAccount list, string>> =
     async {
         let! accounts = Ledger.Persistence.loadAccounts ()
-        let! raw = Ledger.Persistence.loadAmountsForBalances ()
-        let balances =
-            raw
-            |> List.map (fun (accountId, amount, deleted) ->
-                { AccountId = accountId; Amount = amount; DeletedInYnab = deleted })
-            |> ledgerBalancesByAccount "EUR"
+        let! balances = loadBalancesByAccount ()
         let! positions = Ledger.Persistence.loadYnabPositions ()
         return Ok (ReadModel.budgetAccountsOf accounts positions balances)
     }

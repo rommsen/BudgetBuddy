@@ -724,7 +724,6 @@ let bookingAccountClosedText = "Das Konto ist geschlossen."
 let bookingAccountNotInYnabText = "Das Konto ist nicht mit YNAB verbunden."
 let bookingImportAccountText =
     "Auf dem Import-Konto erfasst BB noch nicht, diese Buchungen kommen mit dem Comdirect-Import."
-let bookingAccountNotBudgetText = "Das Konto ist kein offenes Budget-Konto."
 
 /// Der YNAB-Request (`ManualTransactionRequest`), auf den eine erfasste Buchung abgebildet wird: dieselben Felder, die
 /// Kategorie nur bei einer Kategorie als Ziel. Rein.
@@ -799,17 +798,16 @@ let checkTransferTarget
             | Some payeeId -> Ok { TargetAccountId = target; TargetName = account.Name; TransferPayeeId = payeeId }
 
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten und die
-/// Übertrags-Ziele aus `ledger_accounts` (ledger-a7k4t, ohne YNAB-Aufruf): das Konto ist bekannt, offen, mit YNAB verbunden, nicht das
-/// Import-Konto und ein offenes Budget-Konto; ein Ziel-Konto ist nicht das eigene, ein offenes
-/// Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler. Rein.
+/// Übertrags-Ziele aus `ledger_accounts` (ledger-a7k4t, ohne YNAB-Aufruf): das Konto ist bekannt, offen, mit YNAB verbunden
+/// und nicht das Import-Konto (jedes gespiegelte Konto gilt als Budget-Konto, ADR 0107 Nachtrag Punkt 2); ein Ziel-Konto
+/// ist nicht das eigene, ein offenes Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler.
+/// Rein.
 let resolveLedgerBookingAccounts
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (budget: Server.YnabClient.TransferAccount list)
     (importAccount: YnabAccountId option)
     (request: LedgerBookingRequest)
     : Result<LedgerBookingAccount * LedgerBookingTransfer option, string> =
-    let openBudget (id: YnabAccountId) =
-        budget |> List.tryFind (fun a -> a.Id = id && a.OnBudget && not a.Closed)
     match ledgerAccounts |> List.tryFind (fun a -> a.Id = Ledger.Events.LedgerAccountId request.AccountId) with
     | None -> Error bookingAccountUnknownText
     | Some account when account.Closed -> Error bookingAccountClosedText
@@ -818,14 +816,11 @@ let resolveLedgerBookingAccounts
         | Ledger.Domain.BbOwned -> Error bookingAccountNotInYnabText
         | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
         | Ledger.Domain.YnabMirrored ynabId ->
-            match openBudget ynabId with
-            | None -> Error bookingAccountNotBudgetText
-            | Some _ ->
-                let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }
-                match request.Target with
-                | Some (BookAsTransfer target) ->
-                    checkTransferTarget budget (Some ynabId) target |> Result.map (fun t -> resolved, Some t)
-                | _ -> Ok (resolved, None)
+            let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }
+            match request.Target with
+            | Some (BookAsTransfer target) ->
+                checkTransferTarget budget (Some ynabId) target |> Result.map (fun t -> resolved, Some t)
+            | _ -> Ok (resolved, None)
 
 // ============================================
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
