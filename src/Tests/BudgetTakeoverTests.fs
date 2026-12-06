@@ -234,6 +234,10 @@ let private settingsTests =
                 "Übernahme"
             Expect.isNone (Server.Api.ynabAccessWith (from [ "ynab_token", "das-token" ]) |> run) "ohne Budget"
             Expect.isNone (Server.Api.ynabAccessWith (from [ "ynab_default_budget_id", "das-budget" ]) |> run) "ohne Token"
+            // Review ledger-p4n7c: ein Budget nur aus Leerzeichen ist kein YNAB-Ziel (`YnabTarget.readWith`).
+            Expect.isNone
+                (Server.Api.ynabAccessWith (from [ "ynab_token", "das-token"; "ynab_default_budget_id", "  " ]) |> run)
+                "Budget nur aus Leerzeichen"
     ]
 
 // ============================================

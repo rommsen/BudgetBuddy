@@ -563,6 +563,20 @@ let commandTests =
             Expect.equal (setEntryAmount at None noTracking unlinked -4.00m |> Async.RunSynchronously) (Error amountNotInYnabReason) "nicht verknüpft"
             Expect.equal (eventTypesOf unlinked) before "kein Ereignis (nicht verknüpft)"
 
+        // Review ledger-p4n7c: ohne YNAB-Ziel schrieb der Betrag eines ganzen Übertrags sein Ereignis nur auf einer
+        // Seite (das Nachziehen der Gegenbuchung läuft nur nach `AmountSent`), sobald der Tracking-Port `Ok false`
+        // liefert. Das Paar wäre in BB unausgeglichen. Bis ledger-g6x1m lehnt der Befehl ohne Ereignis ab.
+        testCase "ohne YNAB-Ziel: Betrag eines ganzen Übertrags abgelehnt, kein Ereignis auf beiden Seiten" <| fun () ->
+            let pair = seedTransferPair ()
+            let beforeA, beforeB = eventTypesOf pair.A, eventTypesOf pair.B
+            for entryId in [ pair.A; pair.B ] do
+                Expect.equal
+                    (setEntryAmount at None noTracking entryId -20.00m |> Async.RunSynchronously)
+                    (Error "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern.")
+                    "abgelehnt"
+            Expect.equal (eventTypesOf pair.A) beforeA "kein Ereignis auf A"
+            Expect.equal (eventTypesOf pair.B) beforeB "kein Ereignis auf B"
+
         testCase "ohne YNAB-Ziel: Erneut senden tut nichts, ruft keine Split-Werkzeuge und keinen Spiegel, der Fehlschlag bleibt" <| fun () ->
             let account = freshAccount ()
             let entryId, _ = seedPlain account
@@ -584,6 +598,31 @@ let commandTests =
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
             Expect.equal mirrors.Value 0 "kein Spiegel"
             Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
+
+        // Review ledger-p4n7c: der Fall oben endet auch ohne den Wächter „ohne Ziel“ in `pushAmount None`. Eine
+        // aufgeteilte Buchung ginge ohne ihn in den Split-Ersatz, ein ganzer Übertrag in die Tracking-Prüfung.
+        for name, seed in
+            [ "einer aufgeteilten Buchung", (fun () -> fst (seedSplit (freshAccount ()) [ line catA -5.00m; line catB -7.00m ]))
+              "eines ganzen Übertrags", (fun () -> (seedTransferPair ()).A) ] do
+            testCase $"ohne YNAB-Ziel: Erneut senden {name} ruft keine Werkzeuge und keinen Spiegel" <| fun () ->
+                let entryId = seed ()
+                appendAndApply [ eventOn entryId UserInBb failedBody ] |> Async.RunSynchronously
+                let before = eventTypesOf entryId
+                let failure = (entryOf entryId).AmountWriteBackFailure
+                Expect.isSome failure "offener Fehlschlag"
+                let mirrors = ref 0
+                let throwing : SplitWriteTools = {
+                    IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
+                    PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
+                    PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
+                    Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
+                    Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
+                    TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
+                }
+                Expect.equal (retryAmountWriteBack at None throwing entryId |> Async.RunSynchronously) (Ok AmountNotSent) "nicht gesendet"
+                Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+                Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
+                Expect.equal mirrors.Value 0 "kein Spiegel"
 
         // ledger-t4rk8: die Sperrgründe nach dem Probelauf (ADR 0092, Nachtrag 2026-11-10). Ein ganzer Übertrag mit
         // Partner und ein Split mit Übertrags-Zeile sind änderbar; jede Ablehnungsregel hat eine Zeile.

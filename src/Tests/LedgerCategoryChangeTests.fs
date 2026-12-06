@@ -341,6 +341,35 @@ let private choice (c: CategoryRef) : CategoryChoice = { CategoryId = c.Category
 let private setCategory (push: CategoryPush) (entryId: EntryId) (target: CategoryRef option) =
     setEntryCategory at (Some push) noTransfer entryId (target |> Option.map idOf) |> Async.RunSynchronously
 
+/// Offene Zustände aus der Zeit mit YNAB-Ziel, die „Erneut senden“ ohne den Wächter „ohne Ziel“ in den Split- oder
+/// Übertrags-Weg schickten (Review ledger-p4n7c): Name und Vorbereitung einer verknüpften Buchung (Id, YNAB-Id).
+let private retryWithoutTargetCases : (string * (EntryId -> string -> unit)) list =
+    let failedWith (entryId: EntryId) (splits: TransactionSplit list) (transfer: YnabAccountId option) =
+        appendAndApply [
+            eventOn entryId UserInBb (
+                EntryCategorizationWriteBackFailed {
+                    Reason = "Timeout"; BaselineCategory = Some catA; BaselineSplits = splits
+                    YnabDeletedTransactionId = None; BaselineTransferAccountId = transfer }
+            )
+        ]
+        |> Async.RunSynchronously
+    [ "offenem Split-Fehlschlag",
+      fun entryId _ ->
+          failedWith
+              entryId
+              [ { Target = ToCategory (catA.CategoryId, catA.CategoryName); Amount = eur -5.00m; Memo = None }
+                { Target = ToCategory (catB.CategoryId, catB.CategoryName); Amount = eur -7.00m; Memo = None } ]
+              None
+      "offenem Ersatz",
+      fun entryId ynabId ->
+          appendAndApply [
+              eventOn entryId UserInBb (
+                  EntryReplacementSentToYnab { OldYnabTransactionId = ynabId; NewImportId = $"BB:p4n7c:{Guid.NewGuid():N}" }
+              )
+          ]
+          |> Async.RunSynchronously
+      "offenem Übertrags-Fehlschlag", fun entryId _ -> failedWith entryId [] (Some (YnabAccountId (Guid.NewGuid()))) ]
+
 [<Tests>]
 let categoryCommandTests =
     // Schema erst beim Ausführen eines Testfalls anlegen, nie beim Modul-Laden (ADR 0030).
@@ -486,6 +515,33 @@ let categoryCommandTests =
                 Expect.equal (entryOf entryId).Category (Some catB) "Kategorie in BB"
                 Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlschlag"
 
+        // Review ledger-p4n7c: ohne YNAB-Ziel lief eine Kategorie auf einem Übertrag in `clearTransfer`, schrieb
+        // `EntryTransferTargetClearedInBb` und danach über die abgelehnten Übertrags-Werkzeuge einen Fehlschlag, den
+        // „Erneut senden“ ohne Ziel nicht beheben kann. Bis ledger-t8k2h lehnt der Befehl ohne Ereignis ab.
+        testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag abgelehnt, kein Ereignis" <| fun () ->
+            let entryId, _ = seedLinked (Some catA)
+            appendAndApply [
+                eventOn entryId UserInBb (
+                    EntryTransferTargetSetInBb {
+                        OldCategory = Some catA
+                        OldPayee = Some "Rewe"
+                        OldTransferAccountId = None
+                        NewTransferAccountId = YnabAccountId (Guid.NewGuid())
+                        NewTransferAccountName = "Tagesgeld"
+                        TransferPayeeId = "payee"
+                        NewPayee = Some "Transfer : Tagesgeld"
+                    }
+                )
+            ]
+            |> Async.RunSynchronously
+            let before = eventTypesOf entryId
+            Expect.equal
+                (setEntryCategory at None noTransfer entryId (Some (idOf catB)) |> Async.RunSynchronously)
+                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben.")
+                "abgelehnt"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.isSome (entryOf entryId).TransferAccountId "bleibt ein Übertrag"
+
         testCase "ohne YNAB-Ziel: Erneut senden ruft weder Split- noch Übertrags-Werkzeuge noch den Spiegel, der Fehlschlag bleibt" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
@@ -514,6 +570,35 @@ let categoryCommandTests =
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
             Expect.equal mirrors.Value 0 "kein Spiegel"
             Expect.equal (entryOf entryId).CategorizationWriteBackFailure failure "Fehlschlag bleibt"
+
+        // Review ledger-p4n7c: der Fall oben endet auch ohne den Wächter „ohne Ziel“ in `pushCategory None`. Diese
+        // Buchungen gingen ohne ihn in den Split- oder Übertrags-Weg und riefen die werfenden Werkzeuge.
+        for name, prepare in retryWithoutTargetCases do
+            testCase $"ohne YNAB-Ziel: Erneut senden mit {name} ruft keine Werkzeuge und keinen Spiegel" <| fun () ->
+                let entryId, ynabId = seedLinked (Some catA)
+                prepare entryId ynabId
+                let before = eventTypesOf entryId
+                let entryBefore = entryOf entryId
+                let mirrors = ref 0
+                let throwingSplit : SplitWriteTools = {
+                    IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
+                    PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
+                    PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
+                    Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
+                    Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
+                    TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
+                }
+                let throwingTransfer : TransferWriteTools =
+                    { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
+                      FetchPayees = fun () -> failwith "Payees ohne YNAB-Ziel gelesen" }
+                let result =
+                    retryCategorizationOrSplitWriteBack at None throwingSplit throwingTransfer entryId
+                    |> Async.RunSynchronously
+                Expect.equal result (Ok CategoryNotSent) "nicht gesendet"
+                Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+                Expect.equal (entryOf entryId).CategorizationWriteBackFailure entryBefore.CategorizationWriteBackFailure "Fehlschlag bleibt"
+                Expect.equal (entryOf entryId).PendingReplacement entryBefore.PendingReplacement "Ersatz bleibt offen"
+                Expect.equal mirrors.Value 0 "kein Spiegel"
 
         testCase "zweite Änderung bei offenem Fehlschlag behält die erste Baseline, ein Erfolg beendet den Fehlschlag" <| fun () ->
             let entryId, _ = seedLinked (Some catA)

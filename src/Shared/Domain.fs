@@ -1296,7 +1296,8 @@ type ReviewMarkChange =
 
 /// Was mit dem Zurückschreiben nach YNAB passiert ist.
 type ReviewMarkWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | ReviewMarkNotSent
     /// YNAB hat den Prüfvermerk angenommen.
     | ReviewMarkSent
@@ -1451,7 +1452,8 @@ type FlagChange =
 
 /// Was mit dem Zurückschreiben des Flags nach YNAB passiert ist.
 type FlagWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | FlagNotSent
     /// YNAB hat das Flag angenommen.
     | FlagSent
@@ -1537,7 +1539,8 @@ type MemoChange =
 
 /// Was mit dem Zurückschreiben des Memos nach YNAB passiert ist.
 type MemoWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | MemoNotSent
     /// YNAB hat das Memo angenommen.
     | MemoSent
@@ -1616,7 +1619,8 @@ type PayeeChange =
 
 /// Was mit dem Zurückschreiben des Payees nach YNAB passiert ist.
 type PayeeWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | PayeeNotSent
     /// YNAB hat den Payee angenommen.
     | PayeeSent
@@ -1669,7 +1673,8 @@ type AmountChange =
 
 /// Was mit dem Zurückschreiben des Betrags nach YNAB passiert ist.
 type AmountWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | AmountNotSent
     /// YNAB hat den Betrag angenommen.
     | AmountSent
@@ -1710,7 +1715,8 @@ type CategoryChange =
 
 /// Was mit dem Zurückschreiben der Kategorie nach YNAB passiert ist.
 type CategoryWriteBack =
-    /// Nichts zu senden (Ziel gleich Ist, oder kein offener Fehlschlag beim erneuten Senden).
+    /// Nichts zu senden (Ziel gleich Ist, kein offener Fehlschlag beim erneuten Senden, oder ohne YNAB-Ziel: BB schreibt
+    /// nur sein Ereignis, ADR 0112).
     | CategoryNotSent
     /// YNAB hat die Kategorie angenommen.
     | CategorySent
