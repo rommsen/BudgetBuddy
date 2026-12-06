@@ -79,6 +79,11 @@ Vorschau, Commit und `GET /bot/categories` antworten 503 `category_state_unavail
 nicht lesbar, Bob kann gerade nicht buchen". Es entsteht keine Vorschau und keine Buchung. Ein Commit mit dieser
 Antwort hat nicht begonnen: Bob kann ihn später mit derselben `preview_id` wiederholen, nach den 15 Minuten gilt 410.
 
+Der Commit liest BBs Zustand zweimal: vor dem Start und noch einmal direkt vor dem Buchen, wenn kein anderer Commit
+mehr bucht. Geprüft wird mit dem zweiten Stand, eine in der Wartezeit deaktivierte Kategorie wird nicht gebucht. Die
+Gruppe der Kategorie nimmt der Commit aus dem noch gültigen Kategorien-Cache, sonst die Gruppe, die bei der Vorschau
+galt. Er ruft YNAB dafür nicht auf und lädt den Cache nicht nach.
+
 ## Kategorien-Cache und Drosselung
 
 Die YNAB-Kategorien und ihre Zuordnung zu Gruppen bleiben für die Bot-Schnittstelle 5 Minuten im Speicher. Vorschau und
