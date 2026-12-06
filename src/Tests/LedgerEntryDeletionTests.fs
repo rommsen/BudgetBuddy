@@ -694,7 +694,7 @@ let deletionMirrorTests =
             emptyMirrorFetchers with
                 FetchAccounts =
                     fun _ ->
-                        async { return Ok { Accounts = [ { AccountId = account.Ynab; Name = "Girokonto"; Closed = false; Deleted = false } ]; ServerKnowledge = 1L } }
+                        async { return Ok { Accounts = [ { AccountId = account.Ynab; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
                 FetchTransactions = fun _ -> async { return Ok { Observations = observations; ServerKnowledge = 1L } }
         }
         match runMirror at fetchers (YnabBudgetId "budget-z6sya") |> Async.RunSynchronously with

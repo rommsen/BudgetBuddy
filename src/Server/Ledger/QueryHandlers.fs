@@ -170,8 +170,7 @@ module ReadModel =
             PayeeWriteBackFailure = entry.PayeeWriteBackFailure |> Option.map (fun f -> f.Reason)
             LinkedToYnab = entry.LinkedToYnab
             PushToYnabFailure = entry.PushToYnabFailure
-            // Ohne Konten-Abruf und ohne Verknüpfungen: Tracking-Konto und Fremd-`import_id`
-            // ergänzen `withImportIdLock` und `withTrackingLock` (ledger-pafkp).
+            // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
             SplitLocks = Ledger.CommandHandlers.splitLocksOf false None entry
             ExternalLinks = Server.RulesEngine.detectSpecialLinksFromText entry.Payee (entry.Memo |> Option.defaultValue "")
             PossibleDuplicate = entry.PossibleDuplicate |> Option.map possibleDuplicateViewOf
@@ -185,7 +184,7 @@ module ReadModel =
 
     /// Setzt die Sperren neu, sobald die `import_id` der Buchung bekannt ist (ledger-pafkp):
     /// eine aufgeteilte Buchung mit einer `import_id` ohne Präfix `BB:` lässt sich nicht
-    /// ändern oder aufheben. Der Tracking-Anteil bleibt, wie `withTrackingLock` ihn setzt.
+    /// ändern oder aufheben.
     let withImportIdLock (entry: Entry) (importId: string option) (view: LedgerEntryView) : LedgerEntryView =
         { view with SplitLocks = Ledger.CommandHandlers.splitLocksOf false importId entry }
 
@@ -195,62 +194,35 @@ module ReadModel =
         let partner = entry.TransferEntryId |> Option.bind (fun id -> Map.tryFind id partners)
         { view with AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason entry partner }
 
-    /// Ergänzt die Betrags-Sperre für einen Übertrag mit einem Tracking-Konto (Roman, 2026-12-02,
-    /// ledger-t4rk8): liegt die Buchung (`trackingLedgerAccounts`, Kassenbuch-Ids) oder ihre
-    /// Gegenseite (`trackingYnabAccounts`, YNAB-Ids, über `TransferAccountId`) auf einem Konto
-    /// außerhalb des Budgets. Ein schon gesetzter Grund bleibt.
-    let withTransferTrackingLock
-        (trackingLedgerAccounts: Set<Guid>)
-        (trackingYnabAccounts: Set<Guid>)
-        (view: LedgerEntryView)
-        : LedgerEntryView =
-        let tracked =
-            trackingLedgerAccounts.Contains view.AccountId
-            || view.TransferAccountId |> Option.exists trackingYnabAccounts.Contains
-        if view.IsTransfer && view.AmountLockReason.IsNone && tracked then
-            { view with AmountLockReason = Some Ledger.CommandHandlers.amountTrackingTransferReason }
-        else
-            view
-
-    /// Ergänzt die Sperre für Buchungen auf einem Tracking-Konto (ledger-pafkp): Aufteilen,
-    /// Ändern und Aufheben sind dort gesperrt (ADR 0058 Punkt 6). `trackingAccounts` sind die
-    /// Kassenbuch-Konto-Ids der Tracking-Konten.
-    let withTrackingLock (trackingAccounts: Set<Guid>) (view: LedgerEntryView) : LedgerEntryView =
-        if not (trackingAccounts.Contains view.AccountId) then
-            view
-        else
-            let current =
-                view.SplitLocks
-                |> Option.defaultValue { CannotSplitReason = None; CannotChangeReason = None; ReplacementPending = false }
-            let reasonOf (existing: string option) =
-                existing |> Option.orElse (Some Ledger.CommandHandlers.trackingSplitReason)
-            { view with
-                SplitLocks =
-                    Some {
-                        current with
-                            CannotSplitReason = reasonOf current.CannotSplitReason
-                            CannotChangeReason = reasonOf current.CannotChangeReason
-                    } }
-
-    /// Die Kassenbuch-Konten, die in YNAB Tracking-Konten sind (`on_budget` falsch). Rein:
-    /// die YNAB-Kontenliste und die gespiegelten Konten kommen von außen.
-    let trackingLedgerAccounts (ynabAccounts: YnabAccount list) (ledgerAccounts: LedgerAccount list) : Set<Guid> =
-        let tracking =
-            ynabAccounts |> List.filter (fun a -> not a.OnBudget) |> List.map (fun a -> a.Id) |> Set.ofList
-        ledgerAccounts
+    /// Die Kontenwahl (`getBudgetAccounts`, ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten des
+    /// Kassenbuchs in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf (`positions`), Konten ohne Stelle
+    /// (seit dem Bau noch nicht gespiegelt) dahinter in der Folge von `accounts` (nach Name). Mit dem Stand aus dem
+    /// Kassenbuch. Jedes Konto gilt als Budget-Konto (ADR 0107 Nachtrag Punkt 2). Ein BB-eigenes Konto hat keine
+    /// YNAB-Konto-Id und fehlt. Rein.
+    let budgetAccountsOf
+        (accounts: LedgerAccount list)
+        (positions: Map<LedgerAccountId, int>)
+        (balances: Map<Guid, Money>)
+        : YnabAccount list =
+        accounts
+        |> List.filter (fun a -> not a.Closed)
+        // `List.sortBy` ist stabil: Konten ohne Stelle behalten die Namensfolge.
+        |> List.sortBy (fun a ->
+            match Map.tryFind a.Id positions with
+            | Some position -> 0, position
+            | None -> 1, 0)
         |> List.choose (fun a ->
             match a.Link with
-            | YnabMirrored id when tracking.Contains id -> Some (let (LedgerAccountId g) = a.Id in g)
-            | _ -> None)
-        |> Set.ofList
-
-    /// Die YNAB-Ids der Tracking-Konten (`on_budget` falsch), für die Gegenseite eines Übertrags
-    /// (`withTransferTrackingLock`, ledger-t4rk8). Rein.
-    let trackingYnabAccounts (ynabAccounts: YnabAccount list) : Set<Guid> =
-        ynabAccounts
-        |> List.filter (fun a -> not a.OnBudget)
-        |> List.map (fun a -> let (YnabAccountId g) = a.Id in g)
-        |> Set.ofList
+            | YnabMirrored ynabId ->
+                let (LedgerAccountId id) = a.Id
+                Some {
+                    Id = ynabId
+                    Name = a.Name
+                    Balance = balances |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
+                    OnBudget = true
+                    Closed = false
+                }
+            | BbOwned -> None)
 
     // --- Die Sprache der Historie ---
 
@@ -894,6 +866,23 @@ let getLedgerAccountBalances () : Async<LedgerAccountBalanceView list> =
                     AccountId = id
                     Balance = balances |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
                 })
+    }
+
+/// Die Kontenwahl für Übertragsziele, „Neue Buchung“ und die ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
+/// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
+/// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.
+/// Immer `Ok`; der Vertrag in `Shared.Api` behält das `Result`, damit Client und Fixtures unverändert bleiben.
+let getBudgetAccounts () : Async<Result<YnabAccount list, string>> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let! raw = Ledger.Persistence.loadAmountsForBalances ()
+        let balances =
+            raw
+            |> List.map (fun (accountId, amount, deleted) ->
+                { AccountId = accountId; Amount = amount; DeletedInYnab = deleted })
+            |> ledgerBalancesByAccount "EUR"
+        let! positions = Ledger.Persistence.loadYnabPositions ()
+        return Ok (ReadModel.budgetAccountsOf accounts positions balances)
     }
 
 /// Die Historie einer Buchung, aelteste Zeile zuerst. Das ist die eine Stelle, an der

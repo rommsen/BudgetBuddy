@@ -3,8 +3,8 @@ module LedgerSplitReadTests
 // Lesepfad der Split-Sperren (ledger-pafkp, ADR 0058 Punkt 2, 6 und 7): `LedgerEntryView.SplitLocks`
 // trägt, wann Aufteilen und Ändern/Aufheben gesperrt sind und ob eine Neuanlage in YNAB offen ist.
 // Gruppen: die reine Regel (`splitLocksOf`), die Sichten gegen In-Memory-SQLite
-// (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030) und der Tracking-Anteil
-// (`withTrackingLock`, `trackingLedgerAccounts`).
+// (Gruppe `TestGroups.InMemoryDb`, Schema-Init je Testfall, ADR 0030). Der Tracking-Anteil im Lesepfad
+// entfiel mit ledger-a7k4t (keine Tracking-Konten mehr, ADR 0107 Nachtrag Punkt 2).
 
 open System
 
@@ -250,79 +250,4 @@ let splitLocksViewTests =
             let page = Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously
             let view = page.Entries |> List.find (fun v -> v.Id = id)
             Expect.isSome (blockedSplit view.SplitLocks) "Aufteilen gesperrt"
-    ]
-
-[<Tests>]
-let trackingLockTests =
-    let ynabAccount (id: YnabAccountId) (onBudget: bool) : YnabAccount =
-        { Id = id; Name = "Konto"; Balance = eur 0m; OnBudget = onBudget; Closed = false }
-
-    let ledgerAccount (guid: Guid) (ynab: YnabAccountId) : LedgerAccount =
-        { Id = LedgerAccountId guid; Name = "Konto"; Kind = BankAccount; Link = YnabMirrored ynab; Closed = false }
-
-    let viewWith (accountGuid: Guid) : LedgerEntryView =
-        { Id = Guid.NewGuid()
-          AccountId = accountGuid
-          Date = DateTime(2026, 10, 1)
-          Amount = eur -12m
-          Payee = None
-          Memo = None
-          CategoryName = None
-          CategoryId = None
-          CategoryGroupName = None
-          Reconciled = false
-          SplitCategoryGroupNames = Map.empty
-          Splits = []
-          Origin = MirroredFromYnab
-          DeletedInYnab = false
-          NeedsReview = false
-          Flag = NoFlag
-          IsTransfer = false
-          TransferAccountId = None
-          ReviewMarkWriteBackFailure = None
-          CategorizationWriteBackFailure = None
-          FlagWriteBackFailure = None
-          MemoWriteBackFailure = None
-          AmountWriteBackFailure = None
-          AmountLockReason = None
-          PayeeWriteBackFailure = None
-          LinkedToYnab = true
-          PushToYnabFailure = None
-          SplitLocks = None
-          ExternalLinks = []
-          PossibleDuplicate = None; CategoryFromOrderId = false }
-
-    testList "Ledger Split-Sperren (Tracking-Konten)" [
-
-        testCase "trackingLedgerAccounts nennt nur gespiegelte Konten mit on_budget falsch" <| fun () ->
-            let budgetYnab = YnabAccountId (Guid.NewGuid())
-            let trackingYnab = YnabAccountId (Guid.NewGuid())
-            let budgetLedger = Guid.NewGuid()
-            let trackingLedger = Guid.NewGuid()
-            let own = { ledgerAccount (Guid.NewGuid()) budgetYnab with Link = BbOwned }
-            let result =
-                Ledger.QueryHandlers.ReadModel.trackingLedgerAccounts
-                    [ ynabAccount budgetYnab true; ynabAccount trackingYnab false ]
-                    [ ledgerAccount budgetLedger budgetYnab; ledgerAccount trackingLedger trackingYnab; own ]
-            Expect.equal result (Set.ofList [ trackingLedger ]) "nur das Tracking-Konto"
-
-        testCase "withTrackingLock sperrt Aufteilen und Ändern auf einem Tracking-Konto und lässt andere in Ruhe" <| fun () ->
-            let trackingLedger = Guid.NewGuid()
-            let other = viewWith (Guid.NewGuid())
-            let tracked = viewWith trackingLedger
-            let tracking = Set.ofList [ trackingLedger ]
-            let lockedView = Ledger.QueryHandlers.ReadModel.withTrackingLock tracking tracked
-            Expect.equal (lockedView.SplitLocks |> Option.bind (fun l -> l.CannotSplitReason)) (Some trackingSplitReason) "Aufteilen"
-            Expect.equal (lockedView.SplitLocks |> Option.bind (fun l -> l.CannotChangeReason)) (Some trackingSplitReason) "Ändern"
-            Expect.equal (Ledger.QueryHandlers.ReadModel.withTrackingLock tracking other) other "anderes Konto unverändert"
-
-        testCase "withTrackingLock behält den ersten Grund und die offene Neuanlage" <| fun () ->
-            let trackingLedger = Guid.NewGuid()
-            let existing =
-                { CannotSplitReason = Some "Abgeglichene Buchungen lassen sich nicht aufteilen"
-                  CannotChangeReason = Some "Abgeglichene Buchungen lassen sich nicht aufteilen"
-                  ReplacementPending = true }
-            let view = { viewWith trackingLedger with SplitLocks = Some existing }
-            let result = Ledger.QueryHandlers.ReadModel.withTrackingLock (Set.ofList [ trackingLedger ]) view
-            Expect.equal result.SplitLocks (Some existing) "bleibt, wie es war"
     ]

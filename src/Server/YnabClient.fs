@@ -2179,42 +2179,73 @@ let sendCreateTransaction
             return Error (fetchFailureOf "POST" "transactions" ex)
     }
 
-let private transferPayeesFor
-    (token: string)
-    (budgetId: YnabBudgetId)
-    (splits: TransactionSplit list)
+/// Die Übertrags-Payees für die Zielkonten `targets` (ledger-a7k4t, ADR 0111 Punkt 11): zuerst aus dem Kassenbuch
+/// (`known`, `transfer_payee_id` aus `ledger_accounts`). Nur wenn ein Ziel dort fehlt (Konto seit dem Bau noch nicht
+/// gespiegelt), holt `fetchPayees` YNABs Payee-Liste als Rückfall; deren Payees gehen dann vor. Ohne Ziel kein Aufruf.
+let transferPayeesWith
+    (known: Map<YnabAccountId, YnabPayeeId>)
+    (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
+    (targets: YnabAccountId list)
     : Async<YnabResult<Map<YnabAccountId, YnabPayeeId>>> =
     async {
-        let hasTransfer = splits |> List.exists (fun s -> match s.Target with ToTransfer _ -> true | _ -> false)
-        if hasTransfer then
-            match! getPayees token budgetId with
-            | Ok payees -> return Ok (transferPayeeByAccount payees)
-            | Error e -> return Error e
+        if targets |> List.forall known.ContainsKey then
+            return Ok known
         else
-            return Ok Map.empty
+            match! fetchPayees () with
+            | Ok payees ->
+                return Ok (Map.fold (fun acc account payee -> Map.add account payee acc) known (transferPayeeByAccount payees))
+            | Error e -> return Error e
     }
+
+/// Die Zielkonten der Übertrags-Zeilen eines Splits.
+let private splitTransferTargets (splits: TransactionSplit list) : YnabAccountId list =
+    splits |> List.choose (fun s -> match s.Target with ToTransfer (account, _) -> Some account | _ -> None)
 
 let private noTransferPayee (YnabAccountId accountGuid) =
     YnabError.InvalidResponse $"Für das Zielkonto {accountGuid} gibt es in YNAB keinen Übertrags-Payee"
 
-/// Teilt eine unaufgeteilte Buchung in YNAB auf (ADR 0058, Punkt 1). Holt die Payees nur,
-/// wenn eine Übertrags-Zeile dabei ist.
+/// Der Body des Aufteilens (`buildSplitBody`) mit den Übertrags-Payees aus `transferPayeesWith`.
+let splitBodyWith
+    (known: Map<YnabAccountId, YnabPayeeId>)
+    (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
+    (splits: TransactionSplit list)
+    : Async<YnabResult<string>> =
+    async {
+        match! transferPayeesWith known fetchPayees (splitTransferTargets splits) with
+        | Error e -> return Error e
+        | Ok payees -> return buildSplitBody payees splits |> Result.mapError noTransferPayee
+    }
+
+/// Der Body der Neuanlage (`buildReplacementBody`) mit den Übertrags-Payees aus `transferPayeesWith`, für das Ziel
+/// eines ganzen Übertrags und die Übertrags-Zeilen.
+let replacementBodyWith
+    (known: Map<YnabAccountId, YnabPayeeId>)
+    (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
+    (replacement: SplitReplacement)
+    : Async<YnabResult<string>> =
+    async {
+        let targets = Option.toList replacement.TransferAccountId @ splitTransferTargets replacement.Splits
+        match! transferPayeesWith known fetchPayees targets with
+        | Error e -> return Error e
+        | Ok payees -> return buildReplacementBody payees replacement |> Result.mapError noTransferPayee
+    }
+
+/// Teilt eine unaufgeteilte Buchung in YNAB auf (ADR 0058, Punkt 1). Die Übertrags-Payees kommen aus `known`
+/// (Kassenbuch), YNABs Payee-Liste nur als Rückfall (`transferPayeesWith`).
 let updateSplits
+    (known: Map<YnabAccountId, YnabPayeeId>)
     (token: string)
     (budgetId: YnabBudgetId)
     (ynabTransactionId: string)
     (splits: TransactionSplit list)
     : Async<YnabResult<unit>> =
     async {
-        match! transferPayeesFor token budgetId splits with
+        match! splitBodyWith known (fun () -> getPayees token budgetId) splits with
         | Error e -> return Error e
-        | Ok payees ->
-            match buildSplitBody payees splits with
-            | Error account -> return Error (noTransferPayee account)
-            | Ok body ->
-                use httpClient = new System.Net.Http.HttpClient()
-                httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}")
-                return! sendSplits httpClient budgetId ynabTransactionId body
+        | Ok body ->
+            use httpClient = new System.Net.Http.HttpClient()
+            httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}")
+            return! sendSplits httpClient budgetId ynabTransactionId body
     }
 
 /// Löscht eine Buchung in YNAB (ADR 0058, Punkt 2, erster Schritt).
@@ -2234,35 +2265,25 @@ let deleteTransaction
 /// dieses POST; sie sind getrennt, damit ein gescheitertes POST den Zustand "in YNAB
 /// gelöscht, Neuanlage offen" tragen kann.
 let createReplacement
+    (known: Map<YnabAccountId, YnabPayeeId>)
     (token: string)
     (budgetId: YnabBudgetId)
     (replacement: SplitReplacement)
     : Async<YnabResult<string>> =
     async {
-        let! payeesResult =
-            match replacement.TransferAccountId with
-            | Some _ ->
-                async {
-                    match! getPayees token budgetId with
-                    | Ok payees -> return Ok (transferPayeeByAccount payees)
-                    | Error e -> return Error e
-                }
-            | None -> transferPayeesFor token budgetId replacement.Splits
-        match payeesResult with
+        match! replacementBodyWith known (fun () -> getPayees token budgetId) replacement with
         | Error e -> return Error e
-        | Ok payees ->
-            match buildReplacementBody payees replacement with
-            | Error account -> return Error (noTransferPayee account)
-            | Ok body ->
-                use httpClient = new System.Net.Http.HttpClient()
-                httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}")
-                return! sendCreateTransaction httpClient budgetId body
+        | Ok body ->
+            use httpClient = new System.Net.Http.HttpClient()
+            httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}")
+            return! sendCreateTransaction httpClient budgetId body
     }
 
 /// Ersetzt eine Split-Buchung in YNAB: DELETE, danach POST (ADR 0058, Punkt 2). Liefert die
 /// neue YNAB-Id. Der Befehl in `Ledger.CommandHandlers` ruft die beiden Schritte einzeln auf,
 /// damit er zwischen ihnen den Zustand festhalten kann.
 let replaceSplitTransaction
+    (known: Map<YnabAccountId, YnabPayeeId>)
     (token: string)
     (budgetId: YnabBudgetId)
     (oldYnabTransactionId: string)
@@ -2271,7 +2292,7 @@ let replaceSplitTransaction
     async {
         match! deleteTransaction token budgetId oldYnabTransactionId with
         | Error e -> return Error e
-        | Ok () -> return! createReplacement token budgetId replacement
+        | Ok () -> return! createReplacement known token budgetId replacement
     }
 
 /// Liest `data.accounts` einer Konten-Antwort als `YnabAccount`-Liste (mit `on_budget`).
@@ -2279,7 +2300,7 @@ let parseAccountsResponse (bodyText: string) : Result<YnabAccount list, string> 
     Decode.fromString (Decode.field "data" (Decode.field "accounts" (Decode.list Decoders.accountDecoder))) bodyText
 
 /// Der eine Abruf `GET .../accounts`; `parse` liest die Antwort in die Form, die der Aufrufer
-/// braucht (`parseAccountsResponse` oder `parseTransferAccountsResponse`).
+/// braucht (`parseAccountsResponse`).
 let private getAccountsWith
     (parse: string -> Result<'Account list, string>)
     (token: string)
@@ -2303,8 +2324,8 @@ let private getAccountsWith
             return Error (YnabError.NetworkError $"Failed to fetch accounts: {ex.Message}")
     }
 
-/// Alle Konten des Budgets mit `on_budget` und `closed` (ledger-pafkp): speist im Kassenbuch die
-/// Sperre für Tracking-Konten und die Ziel-Liste der Übertrags-Zeilen im Split-Editor.
+/// Alle Konten des Budgets mit `on_budget` und `closed` (ledger-pafkp). Seit ledger-a7k4t nur noch für
+/// `isTrackingAccount`, die Prüfung der Befehle beim Speichern.
 let fetchBudgetAccounts (token: string) (budgetId: YnabBudgetId) : Async<YnabResult<YnabAccount list>> =
     getAccountsWith parseAccountsResponse token budgetId
 
@@ -2330,8 +2351,9 @@ let isTrackingAccount
 // Buchung zum Übertrag machen und zurück (ledger-qvjvs)
 // ============================================
 
-/// Ein YNAB-Konto als mögliches Übertrags-Ziel: mit `on_budget`, `closed` und der Payee,
-/// über die eine Buchung zum Übertrag auf dieses Konto wird (`transfer_payee_id`).
+/// Ein Konto als mögliches Übertrags-Ziel: mit `on_budget`, `closed` und der Payee, über die eine
+/// Buchung zum Übertrag auf dieses Konto wird (`transfer_payee_id`). Seit ledger-a7k4t aus
+/// `ledger_accounts` gebaut (`Ledger.CommandHandlers.loadTransferAccounts`), ohne YNAB-Abruf.
 type TransferAccount = {
     Id: YnabAccountId
     Name: string
@@ -2339,23 +2361,6 @@ type TransferAccount = {
     Closed: bool
     TransferPayeeId: string option
 }
-
-let private transferAccountDecoder : Decoder<TransferAccount> =
-    Decode.object (fun get -> {
-        Id = get.Required.Field "id" Decode.guid |> YnabAccountId
-        Name = get.Required.Field "name" Decode.string
-        OnBudget = get.Optional.Field "on_budget" Decode.bool |> Option.defaultValue true
-        Closed = get.Optional.Field "closed" Decode.bool |> Option.defaultValue false
-        TransferPayeeId = get.Optional.Field "transfer_payee_id" Decode.string
-    })
-
-/// Liest `data.accounts` einer Konten-Antwort samt `transfer_payee_id`.
-let parseTransferAccountsResponse (bodyText: string) : Result<TransferAccount list, string> =
-    Decode.fromString (Decode.field "data" (Decode.field "accounts" (Decode.list transferAccountDecoder))) bodyText
-
-/// Alle Konten des Budgets mit ihrer Übertrags-Payee (`GET .../accounts`).
-let fetchTransferAccounts (token: string) (budgetId: YnabBudgetId) : Async<YnabResult<TransferAccount list>> =
-    getAccountsWith parseTransferAccountsResponse token budgetId
 
 /// Was der PUT einer Buchung ändert. `MakeTransfer`: `payee_id` ist die Übertrags-Payee des
 /// Zielkontos, keine `category_id` (wie `encodeSubtransaction` für Split-Ziele). YNAB legt

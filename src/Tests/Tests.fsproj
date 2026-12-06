@@ -227,6 +227,7 @@
     <Compile Include="FetchRunTests.fs" />
     <Compile Include="DuplicateShadowTests.fs" />
     <Compile Include="CategoryListTests.fs" />
+    <Compile Include="LedgerAccountSourceTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
     <Compile Include="Main.fs" />

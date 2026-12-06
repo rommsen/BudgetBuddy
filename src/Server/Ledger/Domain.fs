@@ -41,6 +41,94 @@ type LedgerAccount = {
 }
 
 // ============================================
+// Schattenvergleich der Konten (ADR 0111 Punkt 4 und 11, ledger-a7k4t)
+// ============================================
+
+/// Die Klassen des Schattenvergleichs der Konten.
+type AccountComparisonClass =
+    | AccountMissingInBb
+    | AccountMissingInYnab
+    | AccountNameDiffers
+    | AccountClosedDiffers
+
+/// Eine Zeile des Schattenvergleichs der Konten. Die Werte stehen nur bei Name und geschlossen.
+type AccountComparison = {
+    Account: YnabAccountId
+    Deviation: AccountComparisonClass
+    ValueInBb: string option
+    ValueInYnab: string option
+}
+
+let private accountYesNo (value: bool) = if value then "ja" else "nein"
+
+/// Der Schattenvergleich der Konten (ADR 0111 Punkt 4): YNABs Kontenliste gegen `ledger_accounts`, je Konto eine Zeile
+/// je Abweichung (fehlt in BB, fehlt in YNAB, Name, geschlossen). Verglichen werden nur gespiegelte Konten, über die
+/// YNAB-Konto-Id; ein BB-eigenes Konto hat kein Gegenstück in YNAB. Ein in YNAB gelöschtes Konto gilt als geschlossen,
+/// wie im Spiegel. Gleiche Konten ergeben keine Zeile. Rein.
+let compareAccounts (bb: LedgerAccount list) (ynab: YnabAccountObservation list) : AccountComparison list =
+    let row id cls bbValue ynabValue = { Account = id; Deviation = cls; ValueInBb = bbValue; ValueInYnab = ynabValue }
+    let mirrored =
+        bb
+        |> List.choose (fun a ->
+            match a.Link with
+            | YnabMirrored id -> Some (id, a)
+            | BbOwned -> None)
+    let bbById = Map.ofList mirrored
+    let ynabIds = ynab |> List.map (fun a -> a.AccountId) |> Set.ofList
+    [ for observed in ynab do
+          match Map.tryFind observed.AccountId bbById with
+          | None -> row observed.AccountId AccountMissingInBb None None
+          | Some own ->
+              let ynabClosed = observed.Closed || observed.Deleted
+              if own.Name <> observed.Name then
+                  row observed.AccountId AccountNameDiffers (Some own.Name) (Some observed.Name)
+              if own.Closed <> ynabClosed then
+                  row observed.AccountId AccountClosedDiffers (Some (accountYesNo own.Closed)) (Some (accountYesNo ynabClosed))
+      for (id, _) in mirrored do
+          if not (ynabIds.Contains id) then
+              row id AccountMissingInYnab None None ]
+
+/// Die Log-Zeile des Kontenvergleichs: die Zahl je Klasse, ohne Namen, ohne Token, ohne Betrag.
+let accountComparisonLogLine (rows: AccountComparison list) : string =
+    let count cls = rows |> List.filter (fun r -> r.Deviation = cls) |> List.length
+    $"Konten im Schatten: fehlt in BB {count AccountMissingInBb}, fehlt in YNAB {count AccountMissingInYnab}, "
+    + $"Name {count AccountNameDiffers}, geschlossen {count AccountClosedDiffers}"
+
+/// Die Texte der Klassen sind das Speicherformat von `ledger_account_comparisons` und ändern sich nicht ohne Migration.
+let accountComparisonClassText =
+    function
+    | AccountMissingInBb -> "fehlt in BB"
+    | AccountMissingInYnab -> "fehlt in YNAB"
+    | AccountNameDiffers -> "Name weicht ab"
+    | AccountClosedDiffers -> "geschlossen weicht ab"
+
+/// Eine Zeile des Kontenvergleichs im Speicherformat von `ledger_account_comparisons`: YNAB-Konto-Id, Klasse, Wert in
+/// BB, Wert in YNAB.
+type StoredAccountComparison = {
+    StoredAccount: string
+    StoredDeviation: string
+    StoredValueInBb: string option
+    StoredValueInYnab: string option
+}
+
+let storedAccountComparison (r: AccountComparison) : StoredAccountComparison =
+    let (YnabAccountId id) = r.Account
+    { StoredAccount = string id
+      StoredDeviation = accountComparisonClassText r.Deviation
+      StoredValueInBb = r.ValueInBb
+      StoredValueInYnab = r.ValueInYnab }
+
+/// Ob die Zeilen eines Laufs festgehalten werden: ohne bisher festgehaltenen Lauf immer, sonst nur, wenn sich ihre
+/// Menge von der des zuletzt festgehaltenen Laufs unterscheidet (Muster der Kategorienliste, budgeting-c4t7k).
+let accountComparisonsDifferFromLastRecorded
+    (lastRecorded: StoredAccountComparison list option)
+    (rows: AccountComparison list)
+    : bool =
+    match lastRecorded with
+    | None -> true
+    | Some last -> Set.ofList last <> Set.ofList (List.map storedAccountComparison rows)
+
+// ============================================
 // Fremd-Ids als Verknuepfungen (ADR 0015)
 // ============================================
 

@@ -123,3 +123,7 @@ Diese Regel bleibt für den Fall bestehen, dass künftig eine BB-eigene Kontoins
 
 ## Nachtrag 2026-12-06, Kontenwahl aus dem Kassenbuch (ADR 0111 Punkt 11)
 Die Kontenwahl (Übertragsziele, Neue Buchung, ING-Kontenauswahl) liest `ledger_accounts` statt YNAB, der Spiegel schreibt die `transfer_payee_id` mit (ledger-a7k4t). `BbOwned` bekommt bis zum 2. Februar 2027 keine Instanz: neue Konten legt Roman in YNAB an, auch das ETF-Konto, der Spiegel bringt sie. Anlegen, Schließen (nur bei Saldo 0) und Wiedereröffnen eines Kontos in BB kommen nach Etappe 4 Punkt 4. Die Regel „ein BB-eigenes Konto wird nie gepusht“ bleibt.
+
+### Nach dem Bau (ledger-a7k4t)
+
+In der Kontenwahl gibt es keine Tracking-Konten: jedes gespiegelte Konto gilt dort als Budget-Konto (ADR 0107 Nachtrag Punkt 2), die Kontenwahl liest die On-Budget-Eigenschaft nicht mehr aus YNAB. Die Befehle zum Aufteilen und zum Betrag eines Übertrags prüfen sie weiter live (`IsTrackingAccount`). Ein BB-eigenes Konto steht nicht in der Kontenwahl, weil es keine YNAB-Konto-Id hat. Die Reihenfolge der Kontenwahl ist die von YNABs Kontenliste beim letzten Spiegel-Lauf (`ledger_accounts.ynab_position`). Jeder Spiegel-Lauf vergleicht YNABs Kontenliste mit `ledger_accounts` im Schatten (fehlt in BB, fehlt in YNAB, Name, geschlossen; Tabelle `ledger_account_comparisons`, eine Log-Zeile), ohne Anzeige.

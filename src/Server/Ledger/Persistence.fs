@@ -379,11 +379,29 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             kind TEXT NOT NULL,
             link_kind TEXT NOT NULL,
             ynab_account_id TEXT,
-            closed INTEGER NOT NULL DEFAULT 0
+            closed INTEGER NOT NULL DEFAULT 0,
+            transfer_payee_id TEXT,
+            ynab_position INTEGER
         );
 
         CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_accounts_ynab
             ON ledger_accounts(ynab_account_id) WHERE ynab_account_id IS NOT NULL;
+
+        CREATE TABLE IF NOT EXISTS ledger_account_comparisons (
+            recorded_at TEXT NOT NULL,
+            ynab_account_id TEXT NOT NULL,
+            class TEXT NOT NULL,
+            bb_value TEXT,
+            ynab_value TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_ledger_account_comparisons_recorded_at
+            ON ledger_account_comparisons(recorded_at);
+
+        CREATE TABLE IF NOT EXISTS ledger_account_comparison_runs (
+            recorded_at TEXT NOT NULL,
+            deviations INTEGER NOT NULL
+        );
 
         CREATE TABLE IF NOT EXISTS ledger_entries (
             id TEXT PRIMARY KEY,
@@ -462,6 +480,19 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
 
     cmd.ExecuteNonQuery() |> ignore
 
+    // ledger-a7k4t (ADR 0111 Punkt 11): YNABs `transfer_payee_id` je gespiegeltem Konto, geschrieben vom Spiegel,
+    // gelesen vom Push eines Übertrags. NULL heißt: seit dieser Spalte noch nicht gespiegelt. Für Tabellen von vor
+    // dieser Spalte; SQLite kennt kein "ADD COLUMN IF NOT EXISTS".
+    // Ebenso `ynab_position`: die Stelle des Kontos in YNABs Kontenliste beim letzten Spiegel-Lauf, nach der die
+    // Kontenwahl sortiert (ledger-a7k4t, Iteration 2). NULL heißt: seit dieser Spalte noch nicht gespiegelt.
+    for sql in [ "ALTER TABLE ledger_accounts ADD COLUMN transfer_payee_id TEXT NULL"
+                 "ALTER TABLE ledger_accounts ADD COLUMN ynab_position INTEGER NULL" ] do
+        try
+            use migrateCmd = new SqliteCommand(sql, conn)
+            migrateCmd.ExecuteNonQuery() |> ignore
+        with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
+            ()
+
     // Das Kassenbuch-Log liegt in `events` (ADR 0083). Reihenfolge: Schema, Migration des
     // früheren Logs, dann die Spalten-Migrationen mit ihren Backfills, die das Log lesen.
     EventStore.createSchemaOn conn
@@ -515,6 +546,7 @@ type private AccountRow = {
     link_kind: string
     ynab_account_id: string
     closed: int64
+    transfer_payee_id: string
 }
 
 [<CLIMutable>]
@@ -2688,7 +2720,10 @@ let internal probeLedgerEventMigrationOn (conn: SqliteConnection) : LedgerEventM
 // Konten (reiner Zustand, keine Historie in v1)
 // ============================================
 
-let saveAccount (account: LedgerAccount) : Async<unit> =
+/// Schreibt ein Konto als Upsert. `transferPayeeId` ist YNABs Übertrags-Payee des Kontos (ADR 0111 Punkt 11),
+/// `ynabPosition` seine Stelle in YNABs Kontenliste (ab 0, Reihenfolge der Kontenwahl); `None` lässt einen schon
+/// gespeicherten Wert stehen.
+let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option) (ynabPosition: int option) : Async<unit> =
     async {
         let (LedgerAccountId id) = account.Id
         let linkKind, ynabAccountId =
@@ -2699,14 +2734,16 @@ let saveAccount (account: LedgerAccount) : Async<unit> =
         use conn = Core.getConnection ()
         do!
             conn.ExecuteAsync(
-                """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed)
-                   VALUES (@id, @name, @kind, @link_kind, @ynab_account_id, @closed)
+                """INSERT INTO ledger_accounts (id, name, kind, link_kind, ynab_account_id, closed, transfer_payee_id, ynab_position)
+                   VALUES (@id, @name, @kind, @link_kind, @ynab_account_id, @closed, @transfer_payee_id, @ynab_position)
                    ON CONFLICT(id) DO UPDATE SET
                      name = excluded.name,
                      kind = excluded.kind,
                      link_kind = excluded.link_kind,
                      ynab_account_id = excluded.ynab_account_id,
-                     closed = excluded.closed""",
+                     closed = excluded.closed,
+                     transfer_payee_id = COALESCE(excluded.transfer_payee_id, ledger_accounts.transfer_payee_id),
+                     ynab_position = COALESCE(excluded.ynab_position, ledger_accounts.ynab_position)""",
                 {|
                     id = id.ToString()
                     name = account.Name
@@ -2714,10 +2751,48 @@ let saveAccount (account: LedgerAccount) : Async<unit> =
                     link_kind = linkKind
                     ynab_account_id = ynabAccountId
                     closed = (if account.Closed then 1 else 0)
+                    transfer_payee_id = Option.toObj transferPayeeId
+                    ynab_position = ynabPosition |> Option.map int64 |> Option.toNullable
                 |}
             )
             |> Async.AwaitTask
             |> Async.Ignore
+    }
+
+/// `saveMirroredAccount` ohne Stelle in YNABs Kontenliste.
+let saveAccountWithTransferPayee (account: LedgerAccount) (transferPayeeId: string option) : Async<unit> =
+    saveMirroredAccount account transferPayeeId None
+
+let saveAccount (account: LedgerAccount) : Async<unit> = saveMirroredAccount account None None
+
+[<CLIMutable>]
+type private AccountPositionRow = { id: string; ynab_position: int64 }
+
+/// Die Stelle je Kassenbuch-Konto in YNABs Kontenliste beim letzten Spiegel-Lauf (ledger-a7k4t), soweit gespiegelt.
+let loadYnabPositions () : Async<Map<LedgerAccountId, int>> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<AccountPositionRow>(
+                "SELECT id, ynab_position FROM ledger_accounts WHERE ynab_position IS NOT NULL"
+            )
+            |> Async.AwaitTask
+        return rows |> Seq.map (fun r -> LedgerAccountId (Guid.Parse r.id), int r.ynab_position) |> Map.ofSeq
+    }
+
+/// YNABs Übertrags-Payee je gespiegeltem Konto, soweit der Spiegel sie schon geschrieben hat (ADR 0111 Punkt 11).
+let loadTransferPayees () : Async<Map<YnabAccountId, string>> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<AccountRow>(
+                "SELECT * FROM ledger_accounts WHERE ynab_account_id IS NOT NULL AND transfer_payee_id IS NOT NULL"
+            )
+            |> Async.AwaitTask
+        return
+            rows
+            |> Seq.map (fun r -> YnabAccountId (Guid.Parse r.ynab_account_id), r.transfer_payee_id)
+            |> Map.ofSeq
     }
 
 let loadAccounts () : Async<LedgerAccount list> =
@@ -2738,6 +2813,72 @@ let findAccountByYnabAccountId (YnabAccountId ynabId: YnabAccountId) : Async<Led
             )
             |> Async.AwaitTask
         return if isNull (box row) then None else Some (rowToAccount row)
+    }
+
+[<CLIMutable>]
+type private StoredAccountComparisonRow = {
+    ynab_account_id: string
+    ``class``: string
+    bb_value: string
+    ynab_value: string
+}
+
+/// Hält einen Kontenvergleich (ADR 0111 Punkt 4, ledger-a7k4t) in einer Transaktion fest, Zeitpunkt in UTC, aber nur,
+/// wenn seine Zeilen sich von denen des zuletzt festgehaltenen Laufs unterscheiden
+/// (`accountComparisonsDifferFromLastRecorded`). Dann kommt eine Zeile in `ledger_account_comparison_runs` (auch ohne
+/// Abweichung) und je Abweichung eine Zeile in `ledger_account_comparisons`.
+let recordAccountComparisonsOn (conn: SqliteConnection) (recordedAt: DateTime) (rows: AccountComparison list) : unit =
+    if conn.State <> System.Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    let lastRecorded =
+        conn.ExecuteScalar<string>(
+            "SELECT recorded_at FROM ledger_account_comparison_runs ORDER BY rowid DESC LIMIT 1",
+            null,
+            tx
+        )
+        |> Option.ofObj
+        |> Option.map (fun lastAt ->
+            conn.Query<StoredAccountComparisonRow>(
+                """SELECT ynab_account_id, class, bb_value, ynab_value
+                   FROM ledger_account_comparisons WHERE recorded_at = @lastAt""",
+                {| lastAt = lastAt |},
+                tx
+            )
+            |> Seq.map (fun r ->
+                { StoredAccount = r.ynab_account_id
+                  StoredDeviation = r.``class``
+                  StoredValueInBb = toOption r.bb_value
+                  StoredValueInYnab = toOption r.ynab_value })
+            |> List.ofSeq)
+    if accountComparisonsDifferFromLastRecorded lastRecorded rows then
+        let at = recordedAt.ToString("o", Globalization.CultureInfo.InvariantCulture)
+        conn.Execute(
+            "INSERT INTO ledger_account_comparison_runs (recorded_at, deviations) VALUES (@recordedAt, @deviations)",
+            {| recordedAt = at; deviations = int64 rows.Length |},
+            tx
+        )
+        |> ignore
+        for r in rows do
+            let stored = storedAccountComparison r
+            conn.Execute(
+                """INSERT INTO ledger_account_comparisons (recorded_at, ynab_account_id, class, bb_value, ynab_value)
+                   VALUES (@recordedAt, @account, @deviation, @bbValue, @ynabValue)""",
+                {| recordedAt = at
+                   account = stored.StoredAccount
+                   deviation = stored.StoredDeviation
+                   bbValue = Option.toObj stored.StoredValueInBb
+                   ynabValue = Option.toObj stored.StoredValueInYnab |},
+                tx
+            )
+            |> ignore
+    tx.Commit()
+
+/// `recordAccountComparisonsOn` auf der Standard-Verbindung.
+let recordAccountComparisons (recordedAt: DateTime) (rows: AccountComparison list) : Async<unit> =
+    async {
+        use conn = Core.getConnection ()
+        recordAccountComparisonsOn conn recordedAt rows
     }
 
 // ============================================

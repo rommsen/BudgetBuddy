@@ -31,8 +31,9 @@ let private today = DateTime(2026, 11, 8)
 let private food : CategoryRef =
     { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000ab01"); CategoryName = "Lebensmittel" }
 
-/// Konten je Testfall: Bar (wählbar), Tagesgeld (wählbar, Ziel), das Import-Konto (Girokonto),
-/// ein geschlossenes, ein Tracking-Konto und ein BB-eigenes Konto.
+/// Konten je Testfall in `ledger_accounts` samt Übertrags-Payee (ledger-a7k4t: Konto und Ziel prüft BB gegen das
+/// Kassenbuch): Bar (wählbar), Tagesgeld (wählbar, Ziel), das Import-Konto (Girokonto), ein geschlossenes und ein
+/// BB-eigenes Konto.
 type private Accounts = {
     Bar: LedgerAccountId
     BarYnab: YnabAccountId
@@ -41,32 +42,27 @@ type private Accounts = {
     Import: LedgerAccountId
     ImportYnab: YnabAccountId
     Closed: LedgerAccountId
-    Tracking: LedgerAccountId
-    TrackingYnab: YnabAccountId
+    ClosedYnab: YnabAccountId
     BbOwned: LedgerAccountId
     Ledger: LedgerAccount list
-    Budget: TransferAccount list
 }
 
 let private freshAccounts () : Accounts =
     let ynab () = YnabAccountId (Guid.NewGuid())
     let ledger () = LedgerAccountId (Guid.NewGuid())
-    let barY, tagY, impY, closedY, trackY = ynab (), ynab (), ynab (), ynab (), ynab ()
-    let bar, tag, imp, closed, track, own = ledger (), ledger (), ledger (), ledger (), ledger (), ledger ()
+    let barY, tagY, impY, closedY = ynab (), ynab (), ynab (), ynab ()
+    let bar, tag, imp, closed, own = ledger (), ledger (), ledger (), ledger (), ledger ()
     let account id name link isClosed : LedgerAccount =
         { Id = id; Name = name; Kind = BankAccount; Link = link; Closed = isClosed }
     let ledgerAccounts = [
-        account bar "Bar" (YnabMirrored barY) false
-        account tag "Tagesgeld ING" (YnabMirrored tagY) false
-        account imp "Girokonto" (YnabMirrored impY) false
-        account closed "Altes Konto" (YnabMirrored closedY) true
-        account track "Depot" (YnabMirrored trackY) false
-        account own "Sparschwein" BbOwned false
+        account bar "Bar" (YnabMirrored barY) false, Some "payee-bar"
+        account tag "Tagesgeld ING" (YnabMirrored tagY) false, Some "payee-tagesgeld"
+        account imp "Girokonto" (YnabMirrored impY) false, Some "payee-giro"
+        account closed "Altes Konto" (YnabMirrored closedY) true, Some "payee-alt"
+        account own "Sparschwein" BbOwned false, None
     ]
-    for a in ledgerAccounts do
-        saveAccount a |> Async.RunSynchronously
-    let budget (id: YnabAccountId) name onBudget isClosed payee : TransferAccount =
-        { Id = id; Name = name; OnBudget = onBudget; Closed = isClosed; TransferPayeeId = payee }
+    for a, payee in ledgerAccounts do
+        saveAccountWithTransferPayee a payee |> Async.RunSynchronously
     {
         Bar = bar
         BarYnab = barY
@@ -75,17 +71,9 @@ let private freshAccounts () : Accounts =
         Import = imp
         ImportYnab = impY
         Closed = closed
-        Tracking = track
-        TrackingYnab = trackY
+        ClosedYnab = closedY
         BbOwned = own
-        Ledger = ledgerAccounts
-        Budget = [
-            budget barY "Bar" true false (Some "payee-bar")
-            budget tagY "Tagesgeld ING" true false (Some "payee-tagesgeld")
-            budget impY "Girokonto" true false (Some "payee-giro")
-            budget closedY "Altes Konto" true true (Some "payee-alt")
-            budget trackY "Depot" false false (Some "payee-depot")
-        ]
+        Ledger = List.map fst ledgerAccounts
     }
 
 let private guidOf (LedgerAccountId id) = id
@@ -104,12 +92,11 @@ let private request (account: LedgerAccountId) : LedgerBookingRequest = {
 type private BookingProbe(accounts: Accounts, pushResult: YnabResult<string>) =
     member val Pushes : (YnabAccountId * string option * ManualTransactionRequest) list = [] with get, set
     member val Mirrors = 0 with get, set
-    member val BudgetResult : YnabResult<TransferAccount list> = Ok accounts.Budget with get, set
     member val CategoryResult : Result<CategoryRef, string> = Ok food with get, set
     member this.Tools : LedgerBookingTools =
         { LedgerAccounts = fun () -> async.Return accounts.Ledger
           ImportAccount = fun () -> async.Return (Some accounts.ImportYnab)
-          BudgetAccounts = fun () -> async.Return this.BudgetResult
+          TransferAccounts = loadTransferAccounts
           ResolveCategory = fun _ -> async.Return this.CategoryResult
           Push =
             fun account transferPayee request ->
@@ -335,10 +322,9 @@ let commandTests =
             [ "das Import-Konto", (fun (a: Accounts) (r: LedgerBookingRequest) -> { r with AccountId = guidOf a.Import }), Server.Validation.bookingImportAccountText
               "ein geschlossenes Konto", (fun a r -> { r with AccountId = guidOf a.Closed }), Server.Validation.bookingAccountClosedText
               "ein unbekanntes Konto", (fun _ r -> { r with AccountId = Guid.NewGuid() }), Server.Validation.bookingAccountUnknownText
-              "ein Tracking-Konto", (fun a r -> { r with AccountId = guidOf a.Tracking }), Server.Validation.bookingAccountNotBudgetText
               "ein BB-eigenes Konto", (fun a r -> { r with AccountId = guidOf a.BbOwned }), Server.Validation.bookingAccountNotInYnabText
               "ein Übertrag auf das eigene Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.BarYnab) }), Server.Validation.transferOwnAccountText
-              "ein Übertrag auf ein Tracking-Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.TrackingYnab) }), Server.Validation.transferTargetNotBudgetText ] do
+              "ein Übertrag auf ein geschlossenes Konto", (fun a r -> { r with Target = Some (BookAsTransfer a.ClosedYnab) }), Server.Validation.transferTargetNotBudgetText ] do
             testCase $"Ablehnung ohne Ereignis und ohne Push: {label}" <| fun () ->
                 setup ()
                 let accounts = freshAccounts ()
@@ -348,18 +334,6 @@ let commandTests =
                 Expect.equal result (Error expected) "konkrete Meldung"
                 Expect.isEmpty (eventsOf entryId) "kein Ereignis"
                 Expect.isEmpty probe.Pushes "kein Push"
-
-        testCase "Ablehnung ohne Ereignis und ohne Push: Konten nicht ladbar" <| fun () ->
-            setup ()
-            let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
-            probe.BudgetResult <- Error (YnabError.NetworkError "weg")
-            let entryId = newEntryId ()
-            match book probe entryId (request accounts.Bar) with
-            | Error message -> Expect.stringStarts message "Die Konten konnten nicht geladen werden" "Satz"
-            | Ok _ -> failtest "Ablehnung erwartet"
-            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
-            Expect.isEmpty probe.Pushes "kein Push"
 
         testCase "Ablehnung ohne Ereignis und ohne Push: Kategorie unbekannt" <| fun () ->
             setup ()
@@ -377,7 +351,6 @@ let commandTests =
             let ports : Server.Api.LedgerBookingPorts = {
                 Setting = fun _ -> async.Return (Some "x")
                 LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
-                BudgetAccounts = fun _ _ -> failwith "kein YNAB"
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
                 Delete = fun _ _ _ -> failwith "kein YNAB"
                 NewEntryId = fun () -> entryId
@@ -398,7 +371,6 @@ let commandTests =
             let ports : Server.Api.LedgerBookingPorts = {
                 Setting = fun _ -> async.Return (Some "x")
                 LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
-                BudgetAccounts = fun _ _ -> failwith "kein YNAB"
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
                 Delete = fun _ _ _ -> failwith "kein YNAB"
                 NewEntryId = fun () -> entryId
@@ -425,7 +397,6 @@ let commandTests =
             let ports : Server.Api.LedgerBookingPorts = {
                 Setting = fun key -> async.Return (Map.tryFind key settings)
                 LoadYnabCategories = fun _ _ -> failwith "nicht gebraucht"
-                BudgetAccounts = fun token budget -> async { calls.Add $"konten {token} {budget}"; return Ok accounts.Budget }
                 Push =
                     fun transferPayee token budget account _ ->
                         async {
@@ -445,13 +416,43 @@ let commandTests =
             let payee = Some "payee-tagesgeld"
             Expect.equal
                 (List.ofSeq calls)
-                [ $"konten tok {budget}"
-                  $"push {payee} tok {budget} {accounts.BarYnab}" ]
-                "Aufrufe"
+                [ $"push {payee} tok {budget} {accounts.BarYnab}" ]
+                "nur der Push, die Übertrags-Payee aus ledger_accounts"
             // Das Import-Konto aus den Settings wird abgelehnt.
             let refused =
                 Server.Api.addLedgerBookingWith ports today now (request accounts.Import) |> Async.RunSynchronously
             Expect.equal refused (Error Server.Validation.bookingImportAccountText) "Import-Konto aus den Settings"
+
+        // ledger-a7k4t (ADR 0111 Punkt 11): Konto und Ziel kommen aus `ledger_accounts`. Jeder YNAB-Port scheitert; vorher
+        // lehnte BB ohne Kontenliste von YNAB jede Buchung ab („Die Konten konnten nicht geladen werden“).
+        testCase "API-Adapter: mit scheiterndem YNAB steht ein Übertrag auf ein offenes Konto im Kassenbuch, geschlossen und unbekannt lehnt BB ab" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let ynabCalls = ResizeArray<string>()
+            let failing what = async { ynabCalls.Add what; return Error (YnabError.NetworkError "YNAB nicht erreichbar") }
+            let entryId = newEntryId ()
+            let ports : Server.Api.LedgerBookingPorts = {
+                Setting = fun key -> async.Return (Map.tryFind key (Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]))
+                LoadYnabCategories = fun _ _ -> failing "Kategorien"
+                Push = fun _ _ _ _ _ -> failing "Push"
+                Delete = fun _ _ _ -> failing "Löschen"
+                NewEntryId = fun () -> entryId
+                TriggerMirror = ignore
+            }
+            let transferTo target = { request accounts.Bar with Target = Some (BookAsTransfer target) }
+            let book target = Server.Api.addLedgerBookingWith ports today now (transferTo target) |> Async.RunSynchronously
+
+            match book accounts.TagesgeldYnab with
+            | Ok created -> Expect.isSome created.PushFailure "der Push scheitert wie heute"
+            | Error e -> failtest $"Buchung erwartet: {e}"
+            Expect.equal
+                (eventsOf entryId |> List.map (fun r -> r.EventType))
+                [ "CashExpenseAdded"; "EntryTransferTargetSetInBb"; "EntryPushToYnabFailed" ]
+                "im Kassenbuch, noch nicht in YNAB"
+            Expect.equal (List.ofSeq ynabCalls) [ "Push" ] "YNAB nur für den Push gefragt"
+            Expect.equal (book accounts.ClosedYnab) (Error Server.Validation.transferTargetNotBudgetText) "geschlossen"
+            Expect.equal (book (YnabAccountId (Guid.NewGuid()))) (Error Server.Validation.transferTargetNotBudgetText) "unbekannt"
+            Expect.equal (List.ofSeq ynabCalls) [ "Push" ] "die Ablehnungen fragen YNAB nicht"
     ]
 
 // ============================================

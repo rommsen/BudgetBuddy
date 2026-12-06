@@ -45,6 +45,11 @@ type MirrorFetchers = {
     /// Laufs und YNABs Gruppen mit allen Kategorien. Der Spiegel kennt den Abnehmer nicht; `liveMirrorFetchers`
     /// schließt BBs Kategorienliste an (budgeting-c4t7k, ADR 0111). Ein Wurf hier lässt den Lauf nicht scheitern.
     OnCategoriesFetched: DateTime -> Server.YnabClient.YnabListedGroup list -> Async<unit>
+    /// Der Schattenvergleich der Konten (ADR 0111 Punkt 4 und 11, ledger-a7k4t) nach einem erfolgreichen Konten-Abruf,
+    /// bevor der Spiegel `ledger_accounts` nachzieht: Zeitpunkt des Laufs und YNABs Kontenliste. Live
+    /// `compareAccountsInShadow liveAccountShadowPort`; injiziert, damit ein Test einen Wurf einsetzen kann. Ein Wurf
+    /// hier lässt den Lauf nicht scheitern.
+    CompareAccounts: DateTime -> YnabAccountObservation list -> Async<unit>
 }
 
 /// Standard-Fetchers für Testfixturen: jedes Feld liefert eine leere, erfolgreiche
@@ -55,6 +60,7 @@ let emptyMirrorFetchers: MirrorFetchers = {
     FetchTransactions = fun _ -> async { return Ok { Observations = []; ServerKnowledge = 0L } }
     FetchCategories = fun () -> async { return Ok { Categories = []; Groups = [] } }
     OnCategoriesFetched = fun _ _ -> async { return () }
+    CompareAccounts = fun _ _ -> async { return () }
 }
 
 // ============================================
@@ -168,16 +174,17 @@ let private saveLastMirrorRun (status: MirrorRunStatus) : Async<unit> =
 // Der Lauf
 // ============================================
 
-/// Legt die gespiegelten Konten an oder zieht Name und Status nach und liefert die
-/// Auflösung YNAB-Konto -> Kassenbuch-Konto. Ein in YNAB geloeschtes Konto gilt als
-/// geschlossen; das Kassenbuch loescht auch hier nichts.
+/// Legt die gespiegelten Konten an oder zieht Name, Status, YNABs `transfer_payee_id` und die Stelle in YNABs
+/// Kontenliste nach (ADR 0111 Punkt 11, Reihenfolge der Kontenwahl) und
+/// liefert die Auflösung YNAB-Konto -> Kassenbuch-Konto. Ein in YNAB geloeschtes Konto gilt als geschlossen; das
+/// Kassenbuch loescht auch hier nichts.
 let private syncAccounts
     (accounts: YnabAccountObservation list)
     : Async<Map<YnabAccountId, LedgerAccountId>> =
     async {
         let mutable resolution = Map.empty
 
-        for observed in accounts do
+        for position, observed in List.indexed accounts do
             let! existing = Ledger.Persistence.findAccountByYnabAccountId observed.AccountId
 
             let account =
@@ -195,10 +202,39 @@ let private syncAccounts
                         Closed = observed.Closed || observed.Deleted
                     }
 
-            do! Ledger.Persistence.saveAccount account
+            do! Ledger.Persistence.saveMirroredAccount account observed.TransferPayeeId (Some position)
             resolution <- Map.add observed.AccountId account.Id resolution
 
         return resolution
+    }
+
+/// Was der Schattenvergleich der Konten braucht, als Port, damit Tests einen Fake einsetzen.
+type AccountShadowPort = {
+    Load: unit -> Async<LedgerAccount list>
+    Record: DateTime -> AccountComparison list -> Async<unit>
+    Log: string -> unit
+}
+
+/// Der Live-Port: `ledger_accounts` und `ledger_account_comparisons` auf der Standard-Verbindung, Log ins Server-Log
+/// (stderr, wie der Vergleich der Kategorienliste und der Dubletten nach ADR 0110).
+let liveAccountShadowPort: AccountShadowPort = {
+    Load = Ledger.Persistence.loadAccounts
+    Record = Ledger.Persistence.recordAccountComparisons
+    Log = fun line -> eprintfn "%s" line
+}
+
+/// Der Schattenvergleich der Konten im Spiegel-Lauf (ADR 0111 Punkt 4, ledger-a7k4t): `ledger_accounts` gegen YNABs
+/// Kontenliste (`compareAccounts`), festhalten, eine Log-Zeile. Ohne Anzeige. Wirft etwas, nennt das Log nur den
+/// Typnamen; der Wurf erreicht den Spiegel-Lauf nicht.
+let compareAccountsInShadow (port: AccountShadowPort) (now: DateTime) (ynab: YnabAccountObservation list) : Async<unit> =
+    async {
+        try
+            let! own = port.Load ()
+            let rows = compareAccounts own ynab
+            do! port.Record now rows
+            port.Log (accountComparisonLogLine rows)
+        with ex ->
+            port.Log $"Konten: Schattenvergleich übersprungen ({ex.GetType().Name})"
     }
 
 /// Spiegelt die Kategorie-Stammdaten, bestes Bemühen (ADR 0039, Punkt 4): weder ein
@@ -691,6 +727,11 @@ let runMirrorWith
             match! fetchers.FetchAccounts None with
             | Error error -> return! finish (Error (ynabErrorText error))
             | Ok accountBatch ->
+                // Erst der Schattenvergleich gegen den Stand vor diesem Lauf, dann das Nachziehen (ADR 0111 Punkt 4).
+                try
+                    do! fetchers.CompareAccounts now accountBatch.Accounts
+                with ex ->
+                    eprintfn "Konten: Schattenvergleich übersprungen (%s)" (ex.GetType().Name)
                 let! resolution = syncAccounts accountBatch.Accounts
 
                 match! fetchers.FetchTransactions knowledge with
@@ -1792,6 +1833,7 @@ let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers
     FetchTransactions = fun knowledge -> Server.YnabClient.getTransactionsDelta token budgetId knowledge
     FetchCategories = fun () -> Server.YnabClient.getMirroredCategories token budgetId
     OnCategoriesFetched = Server.Budgeting.CategoryList.mirrorWith Server.Budgeting.CategoryList.livePort
+    CompareAccounts = compareAccountsInShadow liveAccountShadowPort
 }
 
 /// Verdrahtet den Lauf mit dem echten YNAB-Client und den gespeicherten Einstellungen.
@@ -2366,12 +2408,45 @@ let private categoryNotChangeableReason (entry: Entry) : string option =
 // Buchung zum Übertrag machen und zurück (ledger-qvjvs)
 // ============================================
 
-/// Die YNAB-Seite des Übertrags-Schreibwegs, injiziert wie `SplitWriteTools`: die Konten des
-/// Budgets mit ihrer Übertrags-Payee und der PUT einer Buchung (`Ynab.updateTransfer`).
+/// Die YNAB-Seite des Übertrags-Schreibwegs, injiziert wie `SplitWriteTools`: der PUT einer Buchung
+/// (`Ynab.updateTransfer`). Die Ziele prüft BB gegen die Kassenbuch-Konten (`loadTransferAccounts`, ledger-a7k4t).
 type TransferWriteTools = {
-    Accounts: unit -> Async<YnabResult<Ynab.TransferAccount list>>
     Push: string -> Ynab.TransferWrite -> Async<YnabResult<unit>>
 }
+
+/// Die Konten des Kassenbuchs als mögliche Übertrags-Ziele (ADR 0111 Punkt 11, ledger-a7k4t): jedes gespiegelte Konto
+/// mit Name, geschlossen und der Übertrags-Payee aus `ledger_accounts`. Jedes Konto gilt als Budget-Konto (ADR 0107
+/// Nachtrag Punkt 2). Ein BB-eigenes Konto hat keine YNAB-Konto-Id und ist kein Ziel. Rein.
+let transferAccountsOf (accounts: LedgerAccount list) (payees: Map<YnabAccountId, string>) : Ynab.TransferAccount list =
+    accounts
+    |> List.choose (fun a ->
+        match a.Link with
+        | YnabMirrored id ->
+            Some { Id = id; Name = a.Name; OnBudget = true; Closed = a.Closed; TransferPayeeId = Map.tryFind id payees }
+        | BbOwned -> None)
+
+/// `transferAccountsOf` aus `ledger_accounts`, ohne YNAB-Aufruf.
+let loadTransferAccounts () : Async<Ynab.TransferAccount list> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let! payees = Ledger.Persistence.loadTransferPayees ()
+        return transferAccountsOf accounts payees
+    }
+
+/// Die Übertrags-Payees aus `ledger_accounts` als YNAB-Payee-Ids, für den Push eines Splits und einer Neuanlage
+/// (`Ynab.transferPayeesWith`, ledger-a7k4t). Eine nicht lesbare Id fehlt, dann greift dort der Rückfall.
+let loadKnownTransferPayees () : Async<Map<YnabAccountId, YnabPayeeId>> =
+    async {
+        let! payees = Ledger.Persistence.loadTransferPayees ()
+        return
+            payees
+            |> Map.toList
+            |> List.choose (fun (account, text) ->
+                match Guid.TryParse text with
+                | true, id -> Some (account, YnabPayeeId id)
+                | false, _ -> None)
+            |> Map.ofList
+    }
 
 /// Der Payee, den YNAB einem Übertrag gibt: "Transfer : <Kontoname>". BB schreibt ihn mit dem
 /// Ereignis, damit der Spiegel nach dem Push keine Payee-Änderung sieht.
@@ -2458,11 +2533,10 @@ let private ynabAccountOf (accountId: LedgerAccountId) : Async<YnabAccountId opt
                 | BbOwned -> None)
     }
 
-/// Lädt die Konten von YNAB und prüft das Ziel mit `Validation.checkTransferTarget`: nicht das
-/// eigene Konto, ein offenes Budget-Konto, mit Übertrags-Payee. Liefert Name und
+/// Prüft das Ziel mit `Validation.checkTransferTarget` gegen die Kassenbuch-Konten (`loadTransferAccounts`, ohne
+/// YNAB-Aufruf, ledger-a7k4t): nicht das eigene Konto, ein offenes Konto, mit Übertrags-Payee. Liefert Name und
 /// `transfer_payee_id`. Beim Setzen und beim Erneut senden dieselbe Prüfung.
 let private resolveTransferTarget
-    (tools: TransferWriteTools)
     (entry: Entry)
     (target: YnabAccountId)
     : Async<Result<string * string, string>> =
@@ -2471,12 +2545,10 @@ let private resolveTransferTarget
         if ownAccount = Some target then
             return Error Server.Validation.transferOwnAccountText
         else
-            match! tools.Accounts () with
-            | Error err -> return Error $"Die Konten konnten nicht geladen werden: {describeTransferPushError err}"
-            | Ok accounts ->
-                return
-                    Server.Validation.checkTransferTarget accounts ownAccount target
-                    |> Result.map (fun t -> t.TargetName, t.TransferPayeeId)
+            let! accounts = loadTransferAccounts ()
+            return
+                Server.Validation.checkTransferTarget accounts ownAccount target
+                |> Result.map (fun t -> t.TargetName, t.TransferPayeeId)
     }
 
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
@@ -2505,7 +2577,7 @@ let setEntryTransfer
                     if (currentYnabTransactionId links).IsNone then
                         return Error transferNotLinkedReason
                     else
-                        match! resolveTransferTarget tools entry target with
+                        match! resolveTransferTarget entry target with
                         | Error reason -> return Error reason
                         | Ok (accountName, payeeId) ->
                             let! names = Ledger.Persistence.loadCategoryNames ()
@@ -2550,22 +2622,19 @@ let setEntryTransfer
 // Buchung im Kassenbuch erfassen (ledger-at63w)
 // ============================================
 
-/// Die Umgebung des Erfassens: Kassenbuch-Konten, das Import-Konto, die Konten des
-/// YNAB-Budgets (offen, Budget-Konto, Übertrags-Payee), die Kategorie-Auflösung, der Einzel-Post
-/// und der Spiegel-Auslöser. Tests setzen Fälschungen ein.
+/// Die Umgebung des Erfassens: Kassenbuch-Konten, das Import-Konto, die Übertrags-Ziele (offen, Übertrags-Payee, aus
+/// `ledger_accounts`, `loadTransferAccounts`), die Kategorie-Auflösung, der Einzel-Post und der Spiegel-Auslöser. Tests
+/// setzen Fälschungen ein.
 type LedgerBookingTools = {
     LedgerAccounts: unit -> Async<LedgerAccount list>
     ImportAccount: unit -> Async<YnabAccountId option>
-    BudgetAccounts: unit -> Async<YnabResult<Ynab.TransferAccount list>>
+    TransferAccounts: unit -> Async<Ynab.TransferAccount list>
     ResolveCategory: YnabCategoryId -> Async<Result<CategoryRef, string>>
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j): YNAB-Konto, Übertrags-Payee (`None` ohne
     /// Übertrag), Request.
     Push: YnabAccountId -> string option -> ManualTransactionRequest -> Async<YnabResult<string>>
     TriggerMirror: unit -> unit
 }
-
-let bookingAccountsFailedText (error: YnabError) =
-    $"Die Konten konnten nicht geladen werden: {ynabErrorText error}"
 
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit
 /// Actor `UserInBb`. `request` ist an der API-Grenze geprüft (`Validation.validateLedgerBooking`).
@@ -2584,58 +2653,56 @@ let addLedgerBooking
     async {
         let! ledgerAccounts = tools.LedgerAccounts ()
         let! importAccount = tools.ImportAccount ()
-        match! tools.BudgetAccounts () with
-        | Error err -> return Error (bookingAccountsFailedText err)
-        | Ok budget ->
-            match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request with
-            | Error reason -> return Error reason
-            | Ok (account, transfer) ->
-                let! category =
-                    match request.Target with
-                    | Some (BookOnCategory categoryId) ->
-                        async {
-                            let! resolved = tools.ResolveCategory categoryId
-                            return resolved |> Result.map Some
-                        }
-                    | _ -> async.Return (Ok None)
-                match category with
-                | Error reason -> return Error reason
-                | Ok category ->
-                    let booking : CashBooking = {
-                        AccountId = account.LedgerAccountId
-                        Date = request.Date
-                        Amount = request.Amount
-                        IsOutflow = request.IsOutflow
-                        Payee = request.PayeeName
-                        Memo = request.Memo
-                        Category = category
+        let! budget = tools.TransferAccounts ()
+        match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request with
+        | Error reason -> return Error reason
+        | Ok (account, transfer) ->
+            let! category =
+                match request.Target with
+                | Some (BookOnCategory categoryId) ->
+                    async {
+                        let! resolved = tools.ResolveCategory categoryId
+                        return resolved |> Result.map Some
                     }
-                    let input, manualRequest = cashBookingParts booking
-                    let followUps =
-                        match transfer with
-                        | None -> []
-                        | Some t ->
-                            [ EntryTransferTargetSetInBb {
-                                  OldCategory = None
-                                  OldPayee = input.Payee
-                                  OldTransferAccountId = None
-                                  NewTransferAccountId = t.TargetAccountId
-                                  NewTransferAccountName = t.TargetName
-                                  TransferPayeeId = t.TransferPayeeId
-                                  NewPayee = Some (transferPayeeName t.TargetName) } ]
-                    let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
-                    let push () = tools.Push account.YnabAccountId transferPayee manualRequest
-                    let! result = addCashExpenseWith followUps UserInBb now entryId push tools.TriggerMirror input
-                    let (EntryId id) = entryId
-                    return
-                        Ok {
-                            EntryId = id
-                            AccountName = account.Name
-                            PushFailure =
-                                match result with
-                                | Ok _ -> None
-                                | Error err -> Some (ynabErrorText err)
-                        }
+                | _ -> async.Return (Ok None)
+            match category with
+            | Error reason -> return Error reason
+            | Ok category ->
+                let booking : CashBooking = {
+                    AccountId = account.LedgerAccountId
+                    Date = request.Date
+                    Amount = request.Amount
+                    IsOutflow = request.IsOutflow
+                    Payee = request.PayeeName
+                    Memo = request.Memo
+                    Category = category
+                }
+                let input, manualRequest = cashBookingParts booking
+                let followUps =
+                    match transfer with
+                    | None -> []
+                    | Some t ->
+                        [ EntryTransferTargetSetInBb {
+                              OldCategory = None
+                              OldPayee = input.Payee
+                              OldTransferAccountId = None
+                              NewTransferAccountId = t.TargetAccountId
+                              NewTransferAccountName = t.TargetName
+                              TransferPayeeId = t.TransferPayeeId
+                              NewPayee = Some (transferPayeeName t.TargetName) } ]
+                let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
+                let push () = tools.Push account.YnabAccountId transferPayee manualRequest
+                let! result = addCashExpenseWith followUps UserInBb now entryId push tools.TriggerMirror input
+                let (EntryId id) = entryId
+                return
+                    Ok {
+                        EntryId = id
+                        AccountName = account.Name
+                        PushFailure =
+                            match result with
+                            | Ok _ -> None
+                            | Error err -> Some (ynabErrorText err)
+                    }
     }
 
 let discardNotCapturedText = "Nur eine in BB erfasste Buchung lässt sich so zurücknehmen"
@@ -3775,7 +3842,7 @@ let retryCategorizationOrSplitWriteBack
                     let baseline = transferBaseline entry
                     match entry.TransferAccountId with
                     | Some target when isBudgetTransfer entry ->
-                        match! resolveTransferTarget transfer entry target with
+                        match! resolveTransferTarget entry target with
                         | Error reason -> return Error reason
                         | Ok (_, payeeId) ->
                             let! writeBack = pushTransfer now transfer entryId baseline true (Ynab.MakeTransfer payeeId)

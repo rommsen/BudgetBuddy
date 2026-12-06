@@ -239,7 +239,7 @@ let private mirrorSeeing (ynab: YnabAccountId) (observations: Server.YnabObserva
     let fetchers = {
         emptyMirrorFetchers with
             FetchAccounts =
-                fun _ -> async.Return (Ok { Accounts = [ { AccountId = ynab; Name = "Bar"; Closed = false; Deleted = false } ]; ServerKnowledge = 3L })
+                fun _ -> async.Return (Ok { Accounts = [ { AccountId = ynab; Name = "Bar"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 3L })
             FetchTransactions = fun _ -> async.Return (Ok { Observations = observations; ServerKnowledge = 3L })
     }
     runMirror (at.AddHours 1.0) fetchers (YnabBudgetId $"budget-ay81j-{Guid.NewGuid()}")

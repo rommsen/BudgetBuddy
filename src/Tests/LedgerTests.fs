@@ -2434,7 +2434,7 @@ let ledgerImportPushCommandTests =
                 emptyMirrorFetchers with
                     FetchAccounts =
                         fun _ ->
-                            async.Return (Ok { Accounts = [ { AccountId = ynabAccount; Name = account.Name; Closed = false; Deleted = false } ]; ServerKnowledge = 7L })
+                            async.Return (Ok { Accounts = [ { AccountId = ynabAccount; Name = account.Name; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 7L })
                     FetchTransactions = fun _ -> async.Return (Ok { Observations = [ observation ]; ServerKnowledge = 7L })
             }
             match runMirror (DateTime(2026, 3, 10, 12, 0, 0, DateTimeKind.Utc)) fetchers (YnabBudgetId $"budget-xqqnv-{Guid.NewGuid()}") |> Async.RunSynchronously with

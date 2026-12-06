@@ -63,7 +63,7 @@ let private fetchersFor (accounts: YnabAccountId list) (observations: YnabObserv
                     Ok {
                         Accounts =
                             accounts
-                            |> List.mapi (fun i a -> { AccountId = a; Name = $"Konto r8h19 {i + 1}"; Closed = false; Deleted = false })
+                            |> List.mapi (fun i a -> { AccountId = a; Name = $"Konto r8h19 {i + 1}"; Closed = false; Deleted = false; TransferPayeeId = None })
                         ServerKnowledge = 1L
                     })
         FetchTransactions = fun _ -> async.Return (Ok { Observations = observations; ServerKnowledge = 1L })

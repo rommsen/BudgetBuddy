@@ -552,7 +552,7 @@ let private fetchersWith
     { emptyMirrorFetchers with
         FetchAccounts =
             fun _ ->
-                async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Konto erfunden"; Closed = false; Deleted = false } ]; ServerKnowledge = 3L })
+                async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Konto erfunden"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 3L })
         FetchTransactions = fun _ -> async.Return (Ok { Observations = [ obs ]; ServerKnowledge = 3L })
         FetchCategories = categories
         OnCategoriesFetched = onFetched }

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 16:44 -- Task verified and completed: ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
+
+**Type:** Work / Task completion
+**Task:** ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
+**Summary:** Kontenwahl (Übertragsziele, Neue Buchung, ING-Kontenauswahl, Zielprüfung) liest ledger_accounts ohne YNAB-Aufruf in YNABs Reihenfolge, der Spiegel schreibt transfer_payee_id und ynab_position, Schattenvergleich der Konten je Spiegel-Lauf
+**Duration:** 1h03m
+**Verification:** PASS (iteration 2)
+**Files changed:** 29
+**Tests added:** 16
+**ADRs written:** 0016 (Nachtrag ergänzt)
+
+---
+
+## 2026-12-06 16:23 -- Verification failed: ledger-a7k4t - "Kontenwahl aus dem Kassenbuch"
+
+**Type:** Work / Verification failure
+**Task:** ledger-a7k4t - Kontenwahl aus dem Kassenbuch
+**Iteration:** 1 of 3
+**Reasons:** getBudgetAccounts liefert die Konten nach Name statt in der heutigen Reihenfolge (YNABs Folge); die Task verlangt gleiche Reihenfolge, kein Test deckt sie
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-06 15:43 -- Batch started: [ledger-a7k4t]
 
 **Type:** Work / Batch start

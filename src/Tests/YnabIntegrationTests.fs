@@ -410,7 +410,7 @@ let integrationTests =
                 try
                     // Teil 1: ein Übertrag A -> B über -12,34 €.
                     let transferId =
-                        match createReplacement token budget (replacement -12.34m (Some accountB.Id) []) |> Async.RunSynchronously with
+                        match createReplacement Map.empty token budget (replacement -12.34m (Some accountB.Id) []) |> Async.RunSynchronously with
                         | Ok id -> id
                         | Error e -> failtest $"Übertrag nicht angelegt: {e}"
                     created.Add transferId
@@ -440,7 +440,7 @@ let integrationTests =
                         [ { Target = ToCategory (category.Id, category.Name); Amount = eur categoryPart; Memo = None }
                           { Target = ToTransfer (accountB.Id, accountB.Name); Amount = eur transferPart; Memo = None } ]
                     let splitId =
-                        match createReplacement token budget (replacement -15m None (splitLines -10m -5m)) |> Async.RunSynchronously with
+                        match createReplacement Map.empty token budget (replacement -15m None (splitLines -10m -5m)) |> Async.RunSynchronously with
                         | Ok id -> id
                         | Error e -> failtest $"Split nicht angelegt: {e}"
                     created.Add splitId
@@ -451,7 +451,7 @@ let integrationTests =
                     printfn "[Probelauf] Split %s: %A, Gegenbuchung der Zeile %A" splitId split (readLive oldLineCounterpart)
 
                     let newSplitId =
-                        match replaceSplitTransaction token budget splitId (replacement -25m None (splitLines -10m -15m)) |> Async.RunSynchronously with
+                        match replaceSplitTransaction Map.empty token budget splitId (replacement -25m None (splitLines -10m -15m)) |> Async.RunSynchronously with
                         | Ok id -> id
                         | Error e -> failtest $"Ersatz gescheitert: {e}"
                     created.Remove splitId |> ignore
@@ -550,7 +550,7 @@ let integrationTests =
                       Splits = []
                       TransferAccountId = None }
                 let id =
-                    match createReplacement token budget replacement |> Async.RunSynchronously with
+                    match createReplacement Map.empty token budget replacement |> Async.RunSynchronously with
                     | Ok id -> id
                     | Error e -> failtest $"Buchung nicht angelegt: {e}"
                 try
@@ -660,7 +660,7 @@ let integrationTests =
                       Splits = []
                       TransferAccountId = None }
                 let id =
-                    match createReplacement token budget replacement |> Async.RunSynchronously with
+                    match createReplacement Map.empty token budget replacement |> Async.RunSynchronously with
                     | Ok id -> id
                     | Error e -> failtest $"Buchung nicht angelegt: {e}"
                 try
