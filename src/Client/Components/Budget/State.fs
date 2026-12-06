@@ -205,8 +205,10 @@ let balanceCmdsWith
         | Components.Budget.Balance.ReportAfterClose _ -> None)
 
 /// Die Antwort an ein geschlossenes Sheet „Minus ausgleichen“ als Meldung (budgeting-vk926): `routeSheetLine` setzt sie
-/// in den offenen Inspektor, sonst in die Leiste, am PC als Toast. Beim Teilfehler stehen die gescheiterten Kategorien
-/// nach dem ersten „: “, so landen sie in der zweiten Zeile der Leiste.
+/// in den offenen Inspektor, sonst in die Leiste, am PC als Toast. Die Leiste teilt den Text am ersten „: “
+/// (`FeedbackSlot.splitText`): beim Teilfehler steht der Kopf oben („1 von 2 zurückgenommen, 92,00 €“ für den Lauf,
+/// „1 von 2 zurückgeholt, 92,00 €“ für das Rückgängig), die gescheiterten Kategorien darunter. Ein voller Erfolg des
+/// Rückgängig beginnt mit „Zurückgeholt: “, oben steht dann „Zurückgeholt“, darunter Summe und Zahl der Kategorien.
 let balanceLine (result: Components.Budget.Balance.BalanceResult) : ExternalMsg =
     match result with
     | Components.Budget.Balance.ResultDone (text, _) -> lineOf LineOk text
@@ -338,15 +340,14 @@ let targetRetryCmdWith (call: System.Guid -> Async<Result<unit, string>>) (categ
 let writeAllTargetsCmdWith (call: unit -> Async<Result<TargetsToYnabReport, string>>) : Cmd<Msg> =
     Cmd.OfAsync.either call () AllTargetsWritten (fun ex -> AllTargetsWritten (Error ex.Message))
 
-/// „Zuletzt verwendet“ lesen. Die Antwort trägt die Nummer der Abfrage (`RecentCounterpartsGeneration`): eine ältere
-/// Antwort ersetzt keine neuere (budgeting-vk926).
-let private recentCmd (model: Model) : Cmd<Msg> =
-    let generation = model.RecentCounterpartsGeneration
+/// „Zuletzt verwendet“ lesen. Die Antwort baut der Konstruktor aus `startRecentRead`, er trägt die Nummer der Abfrage:
+/// eine ältere Antwort ersetzt keine neuere (budgeting-vk926).
+let private recentCmd (answer: Result<System.Guid list, string> -> Msg) : Cmd<Msg> =
     Cmd.OfAsync.either
         (fun () -> Retry.reading Api.budget.getRecentMoveCategories ())
         ()
-        (fun result -> RecentCounterpartsLoaded (generation, result))
-        (fun ex -> RecentCounterpartsLoaded (generation, Error ex.Message))
+        answer
+        (fun ex -> answer (Error ex.Message))
 
 /// Die allgemeine Historie (budgeting-h7q4v): alle Bewegungen, lesend.
 /// Die Antwort trägt die Generation beim Start: eine späte Antwort eines früheren Ladens ersetzt nichts.
@@ -509,14 +510,16 @@ let private balanceContext (model: Model) : Components.Budget.Balance.BalanceCon
 
 /// Öffnet das Sheet „Minus ausgleichen“ (budgeting-q8m4z): nur bei Zu verteilen unter 0 im gezeigten Monat und nicht
 /// während eines Monatswechsels. Der Inspektor schließt, „Zuletzt verwendet“ wird neu gelesen.
-let openBalance (model: Model) : Model * bool =
+/// Öffnet es, kommt der Antwort-Konstruktor der neuen Abfrage „Zuletzt verwendet“ mit (`startRecentRead`).
+let openBalance (model: Model) : Model * (Result<System.Guid list, string> -> Msg) option =
     match model.Month with
     | Success month when month.ToBeBudgeted.Amount < 0m && not (monthChanging model) ->
-        { requestRecentCounterparts model with
+        let requested, answer = startRecentRead model
+        { requested with
             Balance = Some (Components.Budget.Balance.openSheet month.Month)
             Selected = None },
-        true
-    | _ -> model, false
+        Some answer
+    | _ -> model, None
 
 /// Schließt die Nachricht das Sheet „Minus ausgleichen“? Monatswechsel, Verlassen der Seite und jeder Weg, der den
 /// Inspektor oder eine andere Ansicht öffnet.
@@ -562,8 +565,8 @@ let takeEntryAction (model: Model) : Model * Cmd<Msg> =
                 selectCategory categoryId { cleared with Tab = MoneyTab } |> syncMoneyTab |> withTabData
             | BalanceFromOverview ->
                 match openBalance cleared with
-                | opened, true -> opened, recentCmd opened
-                | opened, false -> opened, Cmd.none
+                | opened, Some answer -> opened, recentCmd answer
+                | opened, None -> opened, Cmd.none
             | ApplyTargetsFromOverview ->
                 match openTargets cleared, shownMonth cleared with
                 | (opened, true), Some month -> opened, previewCmd month opened.TargetsPreviewGeneration
@@ -705,8 +708,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         if inspectorBusy model then
             model, Cmd.none, NoOp
         else
-            let requested = requestRecentCounterparts model
-            updateTransfer (fun f -> { f with PickerOpen = true }) requested, recentCmd requested, NoOp
+            let requested, answer = startRecentRead model
+            updateTransfer (fun f -> { f with PickerOpen = true }) requested, recentCmd answer, NoOp
     | ClosePicker -> updateTransfer (fun f -> { f with PickerOpen = false }) model, Cmd.none, NoOp
     | PickCounterpart side ->
         updateTransfer (fun f -> { f with Counterpart = Some side; PickerOpen = false }) model, Cmd.none, NoOp
@@ -928,8 +931,8 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | ConfirmRemoveCheckTarget -> sendTargetChange (startCheckRemove model)
     | OpenBalance ->
         match openBalance model with
-        | opened, true -> opened, recentCmd opened, NoOp
-        | opened, false -> opened, Cmd.none, NoOp
+        | opened, Some answer -> opened, recentCmd answer, NoOp
+        | opened, None -> opened, Cmd.none, NoOp
     | BalanceMsg balanceMsg ->
         let ctx = balanceContext model
         let sheet, effects = Components.Budget.Balance.update ctx balanceMsg model.Balance

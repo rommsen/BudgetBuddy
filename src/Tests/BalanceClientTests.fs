@@ -347,11 +347,19 @@ let private flowTests =
                   CallLost (1, "weg"), ResultUnclear (unclear "zurückgenommen")
                   Answered (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
                   Answered (1, Ok partialReport), ResultPartial ("1 von 2 zurückgenommen, 92,00 €", [ "Urlaub", "weg" ], None, None)
-                  UndoAnswered (1, Ok undoReport), ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false)
+                  UndoAnswered (1, Ok undoReport), ResultDone ("Zurückgeholt: 132,00 € in 2 Kategorien", false)
+                  UndoAnswered (1, Ok { undoReport with Lines = [ undoReport.Lines.Head; { undoReport.Lines.[1] with Outcome = Failed "weg" } ] }),
+                  ResultPartial ("1 von 2 zurückgeholt, 92,00 €", [ "Urlaub", "weg" ], None, None)
                   UndoAnswered (1, Error "abgelehnt"), ResultRefused "Nicht zurückgeholt: abgelehnt"
                   UndoLost (1, "weg"), ResultUnclear (unclear "zurückgeholt")
                   Retried (1, Ok allWrittenReport), ResultDone ("132,00 € aus 2 Kategorien zurückgenommen", false)
-                  Retried (1, Ok undoReport), ResultDone ("Rückgängig: 132,00 € zurück in 2 Kategorien", false)
+                  Retried (1, Ok undoReport), ResultDone ("Zurückgeholt: 132,00 € in 2 Kategorien", false)
+                  // Auch ein Bericht aus lauter gescheiterten Zeilen gilt am Vorzeichen als Rückgängig: der Server setzt
+                  // `NewAssigned` je Zeile auf den Zielwert, auch wenn das Schreiben scheitert (`undoneBy`).
+                  Retried (1, Ok { undoReport with Lines = undoReport.Lines |> List.map (fun l -> { l with Outcome = Failed "weg" }) }),
+                  ResultPartial ("0 von 2 zurückgeholt, 0,00 €", [ "Restaurant", "weg"; "Urlaub", "weg" ], None, None)
+                  Retried (1, Ok { allWrittenReport with Lines = allWrittenReport.Lines |> List.map (fun l -> { l with Outcome = Failed "weg" }) }),
+                  ResultPartial ("0 von 2 zurückgenommen, 0,00 €", [ "Restaurant", "weg"; "Urlaub", "weg" ], None, None)
                   Retried (1, Error "abgelehnt"), ResultRefused "Nicht gesendet: abgelehnt"
                   RetryLost (1, "weg"), ResultUnclear (unclear "erneut gesendet") ] do
                 let _, effects = update ctx msg None
@@ -619,6 +627,50 @@ let private closedAnswerTests =
                     Expect.isNone model.Balance $"%A{ending}: zu"
                     Expect.equal external expected $"%A{ending}, %A{answer}"
         }
+        // Review-Fund budgeting-vk926: ohne Sheet stand „Rückgängig: 132,00 € zurück in 2 Kategorien“ in der Leiste,
+        // `splitText` ließ oben nur „Rückgängig“ stehen, das liest sich wie der Knopf der Leiste (§7.13).
+        test "Die Antwort auf Rückgängig nach dem Schließen nennt oben, was zurückgeholt wurde" {
+            let undoing = budgetRun [ bm (Answered (call, Ok (reportOf [ restaurant, 92m, Written; holiday, 40m, Written ]))); bm UndoRun ] sending
+            let undoCall = undoing.BalanceCalls
+            Expect.notEqual undoCall call "Rückgängig läuft mit eigener Nummer"
+            for answer, expected, lines in
+                [ UndoAnswered (undoCall, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Written ])),
+                  toast "Zurückgeholt: 132,00 € in 2 Kategorien" ToastSuccess,
+                  ("Zurückgeholt", Some "132,00 € in 2 Kategorien")
+                  UndoAnswered (undoCall, Ok (reportOf [ restaurant, -92m, Written ])),
+                  toast "Zurückgeholt: 92,00 € in 1 Kategorie" ToastSuccess,
+                  ("Zurückgeholt", Some "92,00 € in 1 Kategorie")
+                  UndoAnswered (undoCall, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Failed "weg" ])),
+                  toast "1 von 2 zurückgeholt, 92,00 €: Urlaub: weg" ToastWarning,
+                  ("1 von 2 zurückgeholt, 92,00 €", Some "Urlaub: weg") ] do
+                let _, external = budgetSteps [ bm Close; bm answer ] undoing
+                Expect.equal external expected $"%A{answer}"
+                match external with
+                | Components.Budget.Types.ShowToast (text, _) -> Expect.equal (FeedbackSlot.splitText text) lines $"Zeilen %A{answer}"
+                | other -> failtest $"keine Meldung: %A{other}"
+        }
+        test "Die Antwort auf „Erneut senden“ nach einem Rückgängig nennt nach dem Schließen ebenso, was zurückgeholt wurde" {
+            let retrying =
+                budgetRun
+                    [ bm (Answered (call, Ok (reportOf [ restaurant, 92m, Written; holiday, 40m, Written ])))
+                      bm UndoRun ]
+                    sending
+            let undone = budgetRun [ bm (UndoAnswered (retrying.BalanceCalls, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Failed "weg" ]))); bm RetryFailedLines ] retrying
+            let retryCall = undone.BalanceCalls
+            Expect.notEqual retryCall retrying.BalanceCalls "Erneut senden läuft mit eigener Nummer"
+            for answer, expected, lines in
+                [ Retried (retryCall, Ok (reportOf [ holiday, -40m, Written ])),
+                  toast "Zurückgeholt: 40,00 € in 1 Kategorie" ToastSuccess,
+                  ("Zurückgeholt", Some "40,00 € in 1 Kategorie")
+                  Retried (retryCall, Ok (reportOf [ restaurant, -92m, Written; holiday, -40m, Failed "weg" ])),
+                  toast "1 von 2 zurückgeholt, 92,00 €: Urlaub: weg" ToastWarning,
+                  ("1 von 2 zurückgeholt, 92,00 €", Some "Urlaub: weg") ] do
+                let _, external = budgetSteps [ bm Close; bm answer ] undone
+                Expect.equal external expected $"%A{answer}"
+                match external with
+                | Components.Budget.Types.ShowToast (text, _) -> Expect.equal (FeedbackSlot.splitText text) lines $"Zeilen %A{answer}"
+                | other -> failtest $"keine Meldung: %A{other}"
+        }
         test "Ist der Inspektor offen, steht die Antwort als Zeile im Sheet" {
             let model, external = budgetSteps [ Components.Budget.Types.SelectCategory food.Id; bm (Answered (call, Error "Monat nicht lesbar")) ] sending
             Expect.equal external Components.Budget.Types.NoOp "nicht in der Leiste"
@@ -643,18 +695,25 @@ let private closedAnswerTests =
 // budgeting-vk926: `RecentCounterpartsLoaded` trug keine Nummer, eine ältere Antwort überschrieb eine neuere.
 let private recentTests =
     testList "Zuletzt verwendet" [
+        // Die Antworten baut der Konstruktor, den auch der Aufruf bekommt (`startRecentRead`, `openBalance`): bände er
+        // die Nummer vor dem Hochzählen, verwürfe der Client jede Antwort, und dieser Test würde rot.
         test "Nur die Antwort auf die zuletzt gestartete Abfrage zählt" {
-            let picker = budgetRun [ Components.Budget.Types.SelectCategory food.Id; Components.Budget.Types.OpenPicker ] loaded
-            let first = picker.RecentCounterpartsGeneration
-            let opened = budgetRun [ Components.Budget.Types.OpenBalance ] picker
-            let second = opened.RecentCounterpartsGeneration
-            Expect.notEqual second first "neue Abfrage"
+            let selected = budgetRun [ Components.Budget.Types.SelectCategory food.Id ] loaded
+            let picker, firstAnswer = Components.Budget.Moves.startRecentRead selected
+            let opened, secondAnswer = Components.Budget.State.openBalance picker
+            Expect.isSome opened.Balance "Sheet offen"
             let model =
                 budgetRun
-                    [ Components.Budget.Types.RecentCounterpartsLoaded (second, Ok [ holiday.Id ])
-                      Components.Budget.Types.RecentCounterpartsLoaded (first, Error "weg") ]
+                    [ (Option.get secondAnswer) (Ok [ holiday.Id ])
+                      firstAnswer (Error "weg") ]
                     opened
             Expect.equal model.RecentCounterparts (Success [ holiday.Id ]) "die Liste aus Abfrage 2 bleibt"
+        }
+        test "Die Antwort auf die Abfrage beim Öffnen des Pickers zählt" {
+            let picker, answer = Components.Budget.Moves.startRecentRead loaded
+            Expect.equal picker.RecentCounterparts Loading "liest"
+            let model = budgetRun [ answer (Ok [ holiday.Id ]) ] picker
+            Expect.equal model.RecentCounterparts (Success [ holiday.Id ]) "Ergebnis"
         }
     ]
 

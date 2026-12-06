@@ -1191,15 +1191,15 @@ let private pickerTests =
             Expect.equal (shown |> List.map (fun c -> c.Name)) [ "K0"; "K1"; "K2"; "K3"; "K4" ] "die ersten fünf"
         }
         test "Scheitert die Abfrage, gibt es keinen Abschnitt und keine Meldung" {
-            let opened = run [ OpenPicker ] onFood
-            let model, external = update (RecentCounterpartsLoaded (opened.RecentCounterpartsGeneration, Error "kaputt")) opened
+            let opened, answer = Components.Budget.Moves.startRecentRead (run [ OpenPicker ] onFood)
+            let model, external = update (answer (Error "kaputt")) opened
             Expect.isEmpty (recentCounterparts model) "ohne Abschnitt"
             Expect.equal external NoOp "still"
         }
         test "Beim Öffnen wird neu gelesen, das Ergebnis geht an den Picker" {
-            let opened = fst (update OpenPicker onFood)
-            Expect.equal opened.RecentCounterparts Loading "liest"
-            let model, _ = update (RecentCounterpartsLoaded (opened.RecentCounterpartsGeneration, Ok [ trip.Id ])) opened
+            Expect.equal (fst (update OpenPicker onFood)).RecentCounterparts Loading "liest"
+            let opened, answer = Components.Budget.Moves.startRecentRead onFood
+            let model, _ = update (answer (Ok [ trip.Id ])) opened
             Expect.equal (recentCounterparts model) [ YnabCategoryId trip.Id ] "Ergebnis"
             let _, cmd, _ = Components.Budget.State.update OpenPicker model
             Expect.isNonEmpty cmd "auch beim zweiten Öffnen"

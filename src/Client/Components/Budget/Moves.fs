@@ -729,13 +729,17 @@ let recentCounterparts (model: Model) : YnabCategoryId list =
     | Success ids -> ids |> List.map YnabCategoryId
     | _ -> []
 
-/// Beim Öffnen des Pickers und des Sheets „Minus ausgleichen“ wird neu gelesen, eine vorhandene Liste bleibt bis zur
-/// Antwort stehen. Jede Abfrage bekommt eine neue Nummer (budgeting-vk926).
-let requestRecentCounterparts (model: Model) : Model =
+/// Start einer Abfrage „Zuletzt verwendet“ beim Öffnen des Pickers und des Sheets „Minus ausgleichen“: eine vorhandene
+/// Liste bleibt bis zur Antwort stehen. Jede Abfrage bekommt eine neue Nummer, der Antwort-Konstruktor trägt die neue
+/// (budgeting-vk926). Rein, weil der Aufruf selbst (`Api`) unter .NET nicht läuft: die Tests führen die Antwort mit
+/// diesem Konstruktor.
+let startRecentRead (model: Model) : Model * (Result<System.Guid list, string> -> Msg) =
     let next = { model with RecentCounterpartsGeneration = model.RecentCounterpartsGeneration + 1 }
+    let generation = next.RecentCounterpartsGeneration
+    let answer result = RecentCounterpartsLoaded (generation, result)
     match model.RecentCounterparts with
-    | Success _ -> next
-    | _ -> { next with RecentCounterparts = Loading }
+    | Success _ -> next, answer
+    | _ -> { next with RecentCounterparts = Loading }, answer
 
 /// Nur die Antwort auf die zuletzt gestartete Abfrage zählt: eine ältere (etwa ein Fehler aus dem Picker nach der Liste
 /// beim Öffnen des Sheets) ersetzt nichts. Scheitert die Abfrage, fehlt der Abschnitt ohne Meldung.
