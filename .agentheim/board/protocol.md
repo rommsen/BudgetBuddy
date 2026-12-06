@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 22:27 -- Modeling / Promoted: ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 22:27 -- Modeling / Refined: ledger-p4n7c - Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch, Feld-Schreibwege ohne Ziel
 
 **Type:** Modeling / Refine

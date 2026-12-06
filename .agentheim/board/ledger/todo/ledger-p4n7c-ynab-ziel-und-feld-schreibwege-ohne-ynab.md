@@ -1,7 +1,7 @@
 ---
 id: ledger-p4n7c
 title: "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-06
