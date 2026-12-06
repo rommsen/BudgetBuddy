@@ -13,6 +13,13 @@ Zuletzt aktualisiert: 2026-12-06 nachmittags, nach dem Deploy des Stands c769123
   Erst jetzt prüfbar: „BB rechnet: x“ im Budget-Kopf und „Vortrag BB: x, YNAB: y“ im Kategorie-Detail (brauchen den
   Anker, den der tägliche Lauf in der Produktion schreibt), der Anker für November im Log neben der Zeile `control-sum`
   des Ketten-Rücktests, die Schattenprüfung der Duplikate (`import_duplicate_comparisons`).
+  Nach dem Deploy in der Produktion nachgesehen (nur gelesen, Log und Datenbank): alle Container healthy. Die
+  Referenz wurde neu gelesen (26 Monate, Kettenende 2027-01). Ketten-Rücktest: bis Oktober 2026 jede Zeile gleich,
+  Kontrollsumme in allen Monaten gleich. Ab November weicht eine Zeile ab: YNABs interne Kategorie „Uncategorized“
+  trägt im November eine Aktivität, BB keine; im Kassenbuch steht am 09.11. ein Übertrag gleichen Betrags, dessen
+  Gegenbuchung ein Split ist. Ursache offen (Roman sieht die Buchung in YNAB nach). Der Anker für 2026-11 ist
+  festgehalten, sein Stand am Monatsende gleicht der Zeile `control-sum` des Ketten-Rücktests für November.
+  `import_duplicate_comparisons` ist leer bis zum nächsten Abruf.
   **Nächster Schritt:** Roman geht die Prüfliste am Gerät durch, danach die Antworten lesen und über
   `/agentheim:modeling` Tasks ableiten. Vorgeschlagen bleibt `/architecture-review design-system`.
 
