@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 17:24 -- Review-Lauf: ledger-a7k4t
+
+**Type:** Review / Review-Lauf
+**Bereich:** 703c882c..4c7a3fbf (ledger-a7k4t)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 14, verworfen 1, Kann-Sammlung 8, Rückfrage 0, Ticket 0
+**Commits:** 6a250205, 3d832c51
+**Verworfen:** Payees in Api.fs nur bei vorhandener Übertrags-Zeile laden (ein Zugriff auf sieben Zeilen, ohne praktische Folge)
+**Entschieden ohne Roman (Prüfliste):** Übertrag setzen und erfassen holt eine fehlende Übertrags-Payee einmal aus YNABs Payee-Liste statt abzulehnen (die Task verlangt den Rückfall für den Push eines Übertrags); ein Konto, das aus YNABs Kontenliste fällt, verliert seine Stelle und steht hinter den anderen
+**Verifikation:** VERIFY: PASS (dotnet 6565 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 16:45 -- Work session ended
 
 **Type:** Work / Session end
