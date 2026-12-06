@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 19:46 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 51m (18:57 bis 19:48)
+**Completed:** 2 (first-try PASS: 2, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-b3q6w: 1, budgeting-w6s2a: 1 (Result source je sidecar, layout both+sentinel, sidecar present)
+**Commits:** 5 (Batch-Start, 2 Integrationen, Fahrplan und Kann-Zeilen, dieser Eintrag)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Gate:** VERIFY: PASS auf dem zusammengeführten main (dotnet 6585 grün, node 465 grün)
+**README length:** ledger README 834 Zeilen (ADR-0041 trigger: ~600), modeling CONSOLIDATE erwägen
+**Reviews:** kein Review-Lauf in dieser Sitzung. Vorgeschlagen: /review-agents über ledger-b3q6w und budgeting-w6s2a mit review-backend und review-tests, vor jeder weiteren Welle. Offen bleibt /architecture-review design-system.
+**Carry-over:** none — working tree clean (2 RESULT-Sidecars entfernt)
+
+---
+
 ## 2026-12-06 19:39 -- Task verified and completed: ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
 
 **Type:** Work / Task completion
