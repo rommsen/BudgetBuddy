@@ -111,3 +111,6 @@ Kann-Sammlung des BC nach der Regel Backlog-Disziplin in CLAUDE.md. Funde ohne G
 - Review-Lauf 2026-12-06 (budgeting-h5n8x, review-backend): `categoryPickerWith` in `Api.fs` bestimmt den Berliner Monat selbst. Zöge das nach `Categories.fs` oder `Budgeting/QueryHandlers.fs`, bliebe der Endpunkt ein Einzeiler.
 - Review-Lauf 2026-12-06 (budgeting-h5n8x): Zwei Abgleiche der Kategorienliste können weiter in falscher Folge schreiben (ein älterer Abruf überschreibt Namen eines jüngeren bis zum nächsten Lauf). Gelöscht markiert wird dabei nichts mehr fälschlich.
 - Work-Lauf 2026-12-06 (budgeting-h5n8x): Zwischen Deploy und erstem Spiegel-Lauf stehen die nur aus `ledger_categories` übernommenen alten Kategorien ohne Gruppe am Ende des Pickers; der erste Lauf markiert sie.
+- Work-Lauf 2026-12-06 (budgeting-w6s2a, Worker): `YnabCategoryGroup` und `YnabListedCategory` stehen weiter in `YnabClient.fs`, obwohl sie nur noch die Seitensicht aus der Kategorienliste tragen. Umzug nach `CategoryList` beim Rückbau.
+- Work-Lauf 2026-12-06 (budgeting-w6s2a, Worker): Bei unlesbarer Kategorienliste meldet `saveCategory` mit leerem Namen den Lesefehler statt „Bitte einen Namen eingeben.“.
+- Work-Lauf 2026-12-06 (budgeting-w6s2a, Verifier): Das Umbenennen einer Gruppe schreibt auch für in YNAB gelöschte Kategorien der Gruppe eine Zeile nach `ledger_categories`.
