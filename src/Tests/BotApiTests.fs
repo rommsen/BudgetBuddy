@@ -1211,6 +1211,89 @@ let botApiTests =
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
 
+        // Review zu ledger-b3q6w: Der Commit liest BBs Kategorienliste zweimal, vor dem Start (frühes Sperren) und unter
+        // `bookingGate`. Der Fake liefert beim ersten Lesen des Commits die Liste, beim zweiten (unter der Sperre) einen
+        // Fehler, danach wieder die Liste. Hält die Sperre die frühe Liste fest oder bucht sie ohne Liste, kommt 200.
+        testCase "Kategorienliste unter der Sperre nicht lesbar: 503 ohne Buchung, nach der Wiederherstellung bucht derselbe Commit" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let reads = ref 0
+            let deps =
+                { env.Deps with
+                    LoadCategoryList =
+                        fun () ->
+                            async {
+                                let read = Interlocked.Increment(&reads.contents)
+                                return if read = 2 then Error "Kategorienliste nicht lesbar" else Ok bbList
+                            } }
+            let status, json = commit deps id
+            Expect.equal status 503 "gesperrt"
+            Expect.equal (str json "error") "category_state_unavailable" "Code"
+            Expect.equal (str json "message") "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen" "Satz"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+            Expect.isFalse (env.Deps.Store.HasCommitStarted id) "gilt nicht als begonnen"
+            Expect.equal reads.Value 2 "vor dem Start und unter der Sperre gelesen"
+            let againStatus, _ = commit deps id
+            Expect.equal againStatus 200 "wieder lesbar: bucht"
+            Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
+            Expect.equal env.Pushes 1 "ein Push"
+
+        // Review zu ledger-b3q6w: Beim ersten Lesen des Commits steht die Kategorie in der aktiven Gruppe „Haushalt“, beim
+        // zweiten (unter der Sperre) in der in BB deaktivierten Gruppe „Abgelegt“. Maßgeblich ist die Liste unter der Sperre.
+        testCase "Kategorie zwischen Start des Commits und Buchen in eine deaktivierte Gruppe verschoben: 422 category_deactivated, ohne Buchung" <| fun () ->
+            let env = Env()
+            let movedTo = Guid.Parse "0195c000-0000-7000-8000-0000000000c1"
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let withoutIt =
+                bbList.Groups
+                |> List.map (fun g -> { g with CategoryList.Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
+            let moved : CategoryList.CategoryList =
+                { Groups = withoutIt @ [ listedGroup movedTo "Abgelegt" [ haushaltshilfe, CategoryList.Normal ] ]; Ungrouped = [] }
+            env.Layout <- Ok (layoutOff [] [ movedTo ])
+            let reads = ref 0
+            let deps =
+                { env.Deps with
+                    LoadCategoryList =
+                        fun () ->
+                            async {
+                                let read = Interlocked.Increment(&reads.contents)
+                                return Ok (if read = 1 then bbList else moved)
+                            } }
+            let status, json = commit deps id
+            Expect.equal status 422 "abgelehnt"
+            Expect.equal (str json "error") "category_deactivated" "Code"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+
+        // Review zu ledger-b3q6w: Steht die Kategorie beim Commit nicht mehr in BBs Liste, hat sie keine Gruppe
+        // (`botCategoryGroupIn` liefert `None`), und nur ihr eigener Zustand zählt. Ihre frühere, inzwischen
+        // deaktivierte Gruppe sperrt sie nicht.
+        testCase "Kategorie beim Commit nicht mehr in der Liste, ihre frühere Gruppe deaktiviert: der Commit bucht" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            env.List <- Ok (listOf groupIdOf [ waescheHaushalt; waescheKleidung ])
+            env.Layout <- Ok (layoutOff [] [ haushaltGroup ])
+            let status, _ = commit env.Deps id
+            Expect.equal status 200 "bucht"
+            Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
+            Expect.equal env.Pushes 1 "ein Push"
+
+        testCase "Kategorie beim Commit nicht mehr in der Liste und selbst deaktiviert: 422 category_deactivated, ohne Buchung" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            env.List <- Ok (listOf groupIdOf [ waescheHaushalt; waescheKleidung ])
+            env.Layout <- Ok (layoutOff [ haushaltshilfe ] [])
+            let status, json = commit env.Deps id
+            Expect.equal status 422 "abgelehnt"
+            Expect.equal (str json "error") "category_deactivated" "Code"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+
         // ledger-b3q6w: Wählbar für Bob aus BBs Liste ist, was er heute aus YNAB bekam: Art `Normal`, nicht ausgeblendet,
         // nicht gelöscht (auch nicht über die Gruppe), in BB nicht wirksam deaktiviert. „Inflow: Ready to Assign“ nicht,
         // anders als im Picker; die Kategorien von „Credit Card Payments“ ja.
@@ -1228,6 +1311,10 @@ let botApiTests =
             let readyToAssign = cat "Inflow: Ready to Assign" internalMasterGroupName false
             let uncategorized = cat "Uncategorized" internalMasterGroupName false
             let card = cat "Visa" "Credit Card Payments" false
+            // Art ungleich `Normal` in einer gewöhnlichen Gruppe: fängt nur der Filter auf `Normal` in `botCategoriesOf` ab,
+            // nicht der Gruppenname in `selectableBotCategories` (Review zu ledger-b3q6w). `ReadyToAssign`, weil
+            // `CategoryList.selectableCategories` die Arten `Uncategorized` und `OtherInternal` schon selbst weglässt.
+            let otherKind = cat "Sonderart" "Alltag" false
             let entry (c: YnabCategory) groupId kind deletedInYnab position : CategoryList.ListedCategory =
                 { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = position; HiddenInYnab = c.Hidden; DeletedInYnab = deletedInYnab }
             let group id name deletedInYnab position (members: CategoryList.ListedCategory list) : CategoryList.CategoryListGroup =
@@ -1242,7 +1329,8 @@ let botApiTests =
                               [ entry bbOff mainGroup CategoryList.Normal false 0
                                 entry normal mainGroup CategoryList.Normal false 1
                                 entry hidden mainGroup CategoryList.Normal false 2
-                                entry deleted mainGroup CategoryList.Normal true 3 ]
+                                entry deleted mainGroup CategoryList.Normal true 3
+                                entry otherKind mainGroup CategoryList.ReadyToAssign false 4 ]
                           group offGroup "Aus" false 2 [ entry inOffGroup offGroup CategoryList.Normal false 0 ]
                           group deletedGroup "Gelöscht" true 3 [ entry inDeletedGroup deletedGroup CategoryList.Normal false 0 ]
                           group ccpGroup "Credit Card Payments" false 4 [ entry card ccpGroup CategoryList.Normal false 0 ] ]
@@ -1259,7 +1347,7 @@ let botApiTests =
                 [ string (guidOf normal), "Lebensmittel", "Alltag"
                   string (guidOf card), "Visa", "Credit Card Payments" ]
                 "genau die normale und die Kreditkarten-Kategorie"
-            for other in [ bbOff; inOffGroup; hidden; deleted; inDeletedGroup; readyToAssign; uncategorized ] do
+            for other in [ bbOff; inOffGroup; hidden; deleted; inDeletedGroup; readyToAssign; uncategorized; otherKind ] do
                 let previewStatus, previewJson = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env (string (guidOf other)))
                 Expect.equal previewStatus 422 $"{other.Name}: abgelehnt"
                 Expect.equal (str previewJson "error") "category_not_found" $"{other.Name}: Code"
@@ -1405,4 +1493,26 @@ let botPreviewStoreTests =
             let second = store.CommitOnce(p.Id, work).GetAwaiter().GetResult()
             Expect.equal calls.Value 1 "keine zweite Buchung gestartet"
             Expect.equal second BotPreviewGone "als verschwunden gemeldet"
+    ]
+
+// Die Gruppe einer Kategorie für den Commit aus BBs Kategorienliste (Review zu ledger-b3q6w), rein, ohne Datenbank.
+[<Tests>]
+let botCategoryGroupTests =
+    let groupId = Guid.Parse "0195c000-0000-7000-8000-0000000000c2"
+    let inGroup = cat "Gärtner" "Garten" false
+    let ungrouped = cat "Ohne Gruppe" "" false
+    let missing = cat "Nicht in der Liste" "Garten" false
+    let list : CategoryList.CategoryList =
+        { Groups = [ listedGroup groupId "Garten" [ inGroup, CategoryList.Normal ] ]
+          Ungrouped =
+            [ { Id = ungrouped.Id; GroupId = None; Name = ungrouped.Name; Kind = CategoryList.Normal; Position = 0; HiddenInYnab = false; DeletedInYnab = false } ] }
+    testList "Bot-Schnittstelle (Gruppe aus BBs Kategorienliste)" [
+        testCase "eine Kategorie in einer Gruppe der Liste hat diese Gruppe" <| fun () ->
+            Expect.equal (botCategoryGroupIn list inGroup.Id) (Some (Guid.Parse "0195c000-0000-7000-8000-0000000000c2")) "Gruppe Garten"
+
+        testCase "eine Kategorie nur unter den Kategorien ohne Gruppe hat keine Gruppe" <| fun () ->
+            Expect.equal (botCategoryGroupIn list ungrouped.Id) None "keine Gruppe"
+
+        testCase "eine Kategorie, die nicht in der Liste steht, hat keine Gruppe" <| fun () ->
+            Expect.equal (botCategoryGroupIn list missing.Id) None "keine Gruppe"
     ]
