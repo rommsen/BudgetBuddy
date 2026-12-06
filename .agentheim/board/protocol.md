@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 17:36 -- Batch started: [budgeting-h5n8x]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-06 17:30 -- Modeling / Promoted: budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
 
 **Type:** Modeling / Promote
