@@ -175,8 +175,10 @@ type private Probe(months: Map<string, YnabMonth>) =
 
 let private quietProbe () = Probe(Map.ofList [ november, quietMonth november ])
 
+/// Die Seite Kategorien liest BBs Kategorienliste (budgeting-h5n8x): die Gruppen aus `ynabGroups` stehen darin.
 let private readGroups (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
-    match groupsWith connect (quietProbe ()).Port |> run with
+    CategoryLayoutFixture.fillList connect ynabGroups
+    match groupsWith connect |> run with
     | Ok groups -> groups
     | Error e -> failtest $"Gruppen erwartet: {e}"
 
@@ -314,7 +316,7 @@ let mirrorTests =
                 Budgeting.Persistence.setCategoryGroupActiveOn conn groupId false now
             let mirrored : YnabCategory list =
                 [ { Id = YnabCategoryId categoryId; Name = "Neu"; GroupName = "G"; Available = None; Hidden = false } ]
-            refreshMirrorWith (fun () -> async { return Ok mirrored }) Ledger.Persistence.upsertCategories |> run
+            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun _ -> async.Return ()) |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout -> Expect.isTrue (layout.DeactivatedGroups.Contains groupId) "bleibt deaktiviert"
             | Error message -> failtest message
@@ -324,9 +326,6 @@ let mirrorTests =
 // Abfragen: Picker und Budget-Seite
 // ============================================
 
-let private ynabCategory (id: Guid) (name: string) (group: string) : YnabCategory =
-    { Id = YnabCategoryId id; Name = name; GroupName = group; Available = Some (eur 1m); Hidden = false }
-
 [<Tests>]
 let queryTests =
     testList "Gruppe deaktivieren: Picker und Budget-Seite" [
@@ -334,12 +333,13 @@ let queryTests =
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
             setGroup connect (quietProbe ()) wohnen false |> ignore
-            let placed =
-                [ ynabCategory miete "Miete" "Wohnen"; ynabCategory strom "Strom" "Wohnen"; ynabCategory kino "Kino" "Freizeit" ],
-                [ wohnen, miete; wohnen, strom; freizeit, kino ]
+            CategoryLayoutFixture.fillList
+                connect
+                [ { Id = wohnen; Name = "Wohnen"; Categories = [ { Id = miete; Name = "Miete" }; { Id = strom; Name = "Strom" } ] }
+                  { Id = freizeit; Name = "Freizeit"; Categories = [ { Id = kino; Name = "Kino" } ] } ]
             let options =
                 pickerOptionsWith
-                    (fun () -> async { return Ok placed })
+                    (fun () -> Server.Budgeting.CategoryList.loadWith connect)
                     (fun () -> async { return None })
                     (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
                 |> run

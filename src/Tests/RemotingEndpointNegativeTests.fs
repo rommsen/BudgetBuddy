@@ -207,10 +207,18 @@ let private rows : Row list = [
       Run = fun () -> ynabApi.getBudgets () |> run |> expectError "Budgets" }
     { Endpoint = "YnabApi.getBudgetDetails"; Case = "ohne Token Fehler"
       Run = fun () -> ynabApi.getBudgetDetails (YnabBudgetId "unbekannt") |> run |> expectError "Details" }
-    { Endpoint = "YnabApi.getCategories"; Case = "ohne Token Fehler"
-      Run = fun () -> ynabApi.getCategories (YnabBudgetId "unbekannt") |> run |> expectError "Kategorien" }
-    { Endpoint = "YnabApi.getPayees"; Case = "ohne Token Fehler"
-      Run = fun () -> ynabApi.getPayees (YnabBudgetId "unbekannt") |> run |> expectError "Empfänger" }
+    // budgeting-h5n8x: der Picker liest BBs Kategorienliste ohne Token. Ohne Einrichtung kommt kein Fehler, eine nicht
+    // lesbare Liste kommt als deutscher Satz ohne Text der Ausnahme.
+    { Endpoint = "YnabApi.getCategories"; Case = "ohne Token kein Absturz, nicht lesbare Liste als deutscher Satz"
+      Run = fun () ->
+          match ynabApi.getCategories (YnabBudgetId "unbekannt") |> run with
+          | Ok _ -> ()
+          | Error e -> failtestf "ohne Token Optionen aus der Liste erwartet: %A" e
+          let broken () : Microsoft.Data.Sqlite.SqliteConnection = failwith "Text der Ausnahme"
+          Expect.equal
+              (categoryPickerWith broken Server.Budgeting.CommandHandlers.liveLedgerActivityPort DateTime.UtcNow (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") |> run)
+              (Error (YnabError.LocalReadFailed "Kategorienliste nicht lesbar."))
+              "deutscher Satz" }
     { Endpoint = "YnabApi.setDefaultBudget"; Case = "schwach: unbekannte Budget-Id wird ohne Prüfung gespeichert"
       Run = fun () ->
         restoringSetting "ynab_default_budget_id" (fun () ->
@@ -620,10 +628,21 @@ let private rows : Row list = [
               ((budgetWithSettings [ "ynab_token", "t" ]).writeAllTargetsToYnab () |> run)
               (Error "Kein Standard-Budget konfiguriert (Settings)") "ohne Budget" }
     // ---------------- CategoryApi (budgeting-pscgb) ----------------
-    { Endpoint = "CategoryApi.getCategoryGroups"; Case = "ohne Einrichtung: Fehler statt Ausnahme"
+    // budgeting-h5n8x: die Seite liest BBs Kategorienliste ohne Einrichtung; eine nicht lesbare Liste ist ein Satz.
+    { Endpoint = "CategoryApi.getCategoryGroups"; Case = "ohne Einrichtung kein Absturz, nicht lesbare Liste: Fehler statt Ausnahme"
       Run = fun () ->
           let unconfigured = unconfiguredCategoryApi ()
-          unconfigured.getCategoryGroups () |> run |> expectError "Gruppen" }
+          match unconfigured.getCategoryGroups () |> run with
+          | Ok _ -> ()
+          | Error e -> failtestf "ohne Einrichtung Gruppen aus der Liste erwartet: %s" e
+          let unreadable =
+              categoryApiWith
+                  (fun _ -> async { return None })
+                  (fun _ _ -> failwith "ohne Einrichtung kein Port")
+                  (fun () -> failwith "Text der Ausnahme")
+                  (fun () -> DateTime.UtcNow)
+                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+          Expect.equal (unreadable.getCategoryGroups () |> run) (Error "BB-Daten nicht lesbar: Kategorienliste nicht lesbar.") "deutscher Satz" }
     { Endpoint = "CategoryApi.saveCategory"; Case = "leerer Name und unbekannte Gruppe ohne Einrichtung: Fehler, kein YNAB"
       Run = fun () ->
           liveCategoryApi.saveCategory { CategoryId = None; Name = " "; GroupId = Guid.NewGuid() } |> run |> expectError "leerer Name"

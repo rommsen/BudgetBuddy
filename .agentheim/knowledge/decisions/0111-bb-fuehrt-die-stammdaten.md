@@ -100,3 +100,34 @@ Bestandsaufnahme am Code vom 2026-12-06 (Orchestrator mit tactical-modeler und a
 - **Payee-Liste mit Umbenennen und Zusammenführen.** Verworfen bis zum Termin, nicht gebraucht.
 - **Konto anlegen und schließen vor dem Termin.** Verworfen (Roman): ein BB-eigenes Konto fehlte in YNAB, die
   Kontrollsumme des Vergleichs wiche um seinen Saldo ab, und Buchungen darauf lehnt BB bis Punkt 4 ab.
+
+## Nachtrag 2026-12-06 (budgeting-h5n8x): Was YNAB nicht mehr liefert, gilt als in YNAB gelöscht
+### Context
+Bis budgeting-h5n8x behielt eine Kategorie, die YNAB im Abruf `GET /categories` nicht mehr lieferte, in der
+Kategorienliste `deleted_in_ynab = 0`. Ebenso jede beim Start nur aus `ledger_categories` übernommene Kategorie (alte, in
+YNAB längst gelöschte Kategorien aus der Historie). Seit Picker, Seite Kategorien und Regeln die Liste lesen (Punkt 5),
+stünden sie dort zur Auswahl. Ihre geteilte `position` (Fund aus dem Review-Lauf zu budgeting-c4t7k) störte zudem die
+Reihenfolge.
+
+### Decision
+- Nach einem erfolgreichen Abruf mit mindestens einer Gruppe setzt der Upsert `deleted_in_ynab = 1` für jede Gruppe und
+  Kategorie der Liste, die im Abruf fehlt (`CategoryList.rowsAfterFetch`). Name, Gruppe, Art und Position bleiben. Liefert
+  YNAB sie wieder, gilt YNABs Wert.
+- Ein Abruf ohne eine einzige Gruppe markiert nichts, ebenso ein Lauf, in dem BBs eigene Liste nicht lesbar ist. Ein
+  kaputter oder leerer Abruf löscht so nicht die ganze Liste.
+- Der Schattenvergleich meldet „fehlt in YNAB“ nur für Zeilen, die noch nicht als gelöscht markiert sind: der Lauf, in dem
+  eine Zeile zuerst fehlt, meldet sie einmal, spätere nicht mehr.
+- Punkt 1 bleibt: BB löscht nie eine Zeile.
+- Was in YNAB gelöscht ist, steht in keiner Auswahl (`CategoryList.selectableCategories`) und nicht auf der Seite
+  Kategorien.
+
+### Alternatives considered
+- **Zeilen löschen.** Verworfen: widerspricht Punkt 1, Namen alter Buchungen gingen verloren.
+- **Zeitpunkt „zuletzt in YNAB gesehen“ und Filter beim Lesen.** Verworfen: neue Spalte für dieselbe Aussage.
+- **Beim Lesen gegen `ledger_categories` filtern.** Verworfen: die Kopien sollen mit dem Rückbau verschwinden, nicht neue
+  Leser bekommen.
+
+### Consequences
+- Der erste Spiegel-Lauf nach dem Deploy markiert die nur aus `ledger_categories` übernommenen Kategorien und meldet sie
+  einmal als „fehlt in YNAB“.
+- Ab dem Schalter (ohne YNAB-Abruf) friert das Merkmal ein; es entfällt mit dem Rückbau (Etappe 4 Punkt 7).

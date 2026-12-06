@@ -49,7 +49,6 @@ async function mockApp(page) {
   // budgeting-ffjk9: das stille Nachziehen nach jedem gelesenen Monat (Budget-Seite und Übersicht).
   await page.route("**/api/BudgetApi/syncBudgetMonth", (r) => json(r, { Ok: "MonthUnchanged" }));
   await page.route("**/api/BudgetApi/getTargetCheck", (r) => json(r, { Ok: { Month: "2026-11-01", Today: "2026-11-06", Categories: [] } }));
-  await page.route("**/api/YnabApi/getPayees", (r) => json(r, { Ok: [] }));
   await page.route("**/api/YnabApi/getCategories", (r) =>
     json(r, { Ok: [...buildCategoriesFixture(), { Id: { YnabCategoryId: guid(2) }, Name: LONG_CATEGORY, GroupName: "Alltag", Available: eur(12345.67), Hidden: false }] })
   );

@@ -1,8 +1,8 @@
 /// Kategorien verwalten (Context `budgeting`, budgeting-pscgb, ADR 0088 Punkt 1): Kategorie anlegen,
 /// umbenennen und in eine andere Gruppe schieben, Gruppen anlegen und umbenennen. Alles geht nach YNAB, danach
-/// zieht der Kategorie-Spiegel (`ledger_categories`) die Liste nach. Kein eigenes Ereignis: YNAB bleibt die
-/// Quelle der Liste und der Namen (ADR 0083, ADR 0088). Ein Fehler aus YNAB lässt alles unverändert, der
-/// Spiegel läuft dann nicht. YNAB kommt als Port herein, damit Tests einen Fake einsetzen.
+/// ziehen der Kategorie-Spiegel (`ledger_categories`) und BBs Kategorienliste nach. Kein eigenes Ereignis (ADR 0083,
+/// ADR 0088). Ein Fehler aus YNAB lässt alles unverändert, der Spiegel läuft dann nicht. YNAB kommt als Port herein,
+/// damit Tests einen Fake einsetzen. Gelesen werden Seite und Picker aus BBs Kategorienliste (budgeting-h5n8x).
 module Server.Budgeting.Categories
 
 open System
@@ -12,7 +12,8 @@ open Server.Validation
 open Microsoft.Data.Sqlite
 
 /// Was die Seite Kategorien von YNAB braucht. Schreibwege liefern die Id des Dings. `RefreshMirror` zieht den
-/// Kategorie-Spiegel nach, bestes Bemühen: er scheitert nie.
+/// Kategorie-Spiegel und BBs Kategorienliste nach, bestes Bemühen: er scheitert nie. `FetchGroups` lesen nur noch die
+/// Schreibwege und das Deaktivieren einer Gruppe; die Seite liest BBs Liste (`groupsWith`).
 type CategoryPort = {
     FetchGroups: unit -> Async<YnabResult<Server.YnabClient.YnabCategoryGroup list>>
     CreateCategory: Guid -> string -> Async<YnabResult<Guid>>
@@ -25,18 +26,23 @@ type CategoryPort = {
 }
 
 /// Der Kategorie-Spiegel nach einem Schreiben, bestes Bemühen wie im Spiegel-Lauf (ADR 0039 Punkt 4): das
-/// Schreiben in YNAB ist schon gelungen, ein Fehler hier lässt `ledger_categories` beim letzten Stand.
+/// Schreiben in YNAB ist schon gelungen, ein Fehler hier lässt `ledger_categories` und BBs Kategorienliste beim letzten
+/// Stand. Derselbe Abruf und derselbe Weg wie im Spiegel-Lauf (budgeting-h5n8x): erst `ledger_categories` (`upsert`),
+/// dann die Liste (`mirrorList`, im Server `CategoryList.mirrorWith`), damit die Seite den neuen Stand sofort zeigt.
 let refreshMirrorWith
-    (fetchCategories: unit -> Async<YnabResult<YnabCategory list>>)
+    (fetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>)
     (upsert: YnabCategory list -> Async<unit>)
+    (mirrorList: Server.YnabClient.YnabListedGroup list -> Async<unit>)
     : Async<unit> =
     async {
         try
             match! fetchCategories () with
-            | Ok categories -> do! upsert categories
+            | Ok fetched ->
+                do! upsert fetched.Categories
+                do! mirrorList fetched.Groups
             | Error e -> printfn "Kategorie-Spiegel nach Kategorien verwalten übersprungen: %s" (ynabErrorText e)
         with ex ->
-            printfn "Kategorie-Spiegel nach Kategorien verwalten übersprungen: %s" ex.Message
+            printfn "Kategorie-Spiegel nach Kategorien verwalten übersprungen (%s)" (ex.GetType().Name)
     }
 
 /// Die Gruppen der Seite Kategorien in BBs Reihenfolge, jede Gruppe und jede Kategorie mit BBs Zustand `Active`
@@ -57,16 +63,18 @@ let arrangeGroups (layout: CategoryLayout) (groups: Server.YnabClient.YnabCatego
                  ({ Id = id; Name = byId.[id].Name; Active = not (layout.Deactivated.Contains id) } : ManagedCategory)) }
         : ManagedCategoryGroup))
 
-/// Die Gruppen der Seite, live aus YNAB, in BBs Reihenfolge und mit BBs Zustand `Active` (budgeting-sn2sn).
-/// Ist BBs Zustand nicht lesbar, kommt ein Fehler: die Seite zeigte sonst deaktivierte Kategorien als aktiv.
-let groupsWith (connect: unit -> SqliteConnection) (port: CategoryPort) : Async<Result<ManagedCategoryGroup list, YnabError>> =
+/// Die Gruppen der Seite aus BBs Kategorienliste (budgeting-h5n8x, `CategoryList.categoryPageGroups`), ohne YNAB, in
+/// BBs Reihenfolge und mit BBs Zustand `Active` (budgeting-sn2sn). Ist die Liste nicht lesbar, kommt
+/// `CategoryList.CategoryListUnreadableText`. Ist BBs Zustand nicht lesbar, kommt ein Fehler: die Seite zeigte sonst
+/// deaktivierte Kategorien als aktiv.
+let groupsWith (connect: unit -> SqliteConnection) : Async<Result<ManagedCategoryGroup list, YnabError>> =
     async {
-        match! port.FetchGroups () with
-        | Error e -> return Error e
-        | Ok groups ->
+        match! CategoryList.loadWith connect with
+        | Error message -> return Error (YnabError.LocalReadFailed message)
+        | Ok list ->
             match! Budgeting.Persistence.loadCategoryLayoutWith connect with
             | Error message -> return Error (YnabError.LocalReadFailed message)
-            | Ok layout -> return Ok (arrangeGroups layout groups)
+            | Ok layout -> return Ok (arrangeGroups layout (CategoryList.categoryPageGroups list))
     }
 
 /// Der Schritt nach dem Prüfen: senden oder, wenn nichts geändert ist, die Id ohne Aufruf.
@@ -334,23 +342,59 @@ let private layoutBestEffort (loadLayout: unit -> Async<Result<CategoryLayout, s
         | Error _ -> return emptyCategoryLayout
     }
 
-/// Die Optionen der Kategorie-Picker (Endpunkt `getCategories`): Ready to Assign mit dem echten Monatswert, ohne
-/// YNAB-Interna (`categoriesForPicker`), ohne in BB wirksam deaktivierte Kategorien (auch die Kategorien einer
-/// deaktivierten Gruppe, `effectiveDeactivated`, budgeting-nyx75) und in BBs Reihenfolge.
+/// Die Einträge der Picker aus BBs Kategorienliste (budgeting-h5n8x), vor BBs Deaktivieren und Reihenfolge: die
+/// Kategorien aus `CategoryList.selectableCategories` mit Gruppenname (ohne Gruppe leer) und YNABs Merkmal
+/// „ausgeblendet“, Verfügbar aus `figures`, an „Inflow: Ready to Assign“ Zu verteilen. Ohne Zahlen oder für eine
+/// Kategorie ohne Wert `None`. Dazu Gruppe und Kategorie in der Folge der Liste für `effectiveDeactivated` und
+/// `flatCategoryOrder`. Rein.
+let pickerEntries
+    (figures: QueryHandlers.PickerFigures option)
+    (list: CategoryList.CategoryList)
+    : YnabCategory list * (Guid * Guid) list =
+    let selectable = CategoryList.selectableCategories list
+    let entries =
+        selectable
+        |> List.map (fun (group, c) ->
+            let (YnabCategoryId id) = c.Id
+            let available =
+                figures
+                |> Option.bind (fun f ->
+                    match c.Kind with
+                    | CategoryList.ReadyToAssign -> Some f.ToBeBudgeted
+                    | _ -> f.Available |> Map.tryFind id)
+            { Id = c.Id
+              Name = c.Name
+              GroupName = group |> Option.map (fun g -> g.Name) |> Option.defaultValue ""
+              Available = available
+              Hidden = c.HiddenInYnab })
+    let placements =
+        selectable
+        |> List.choose (fun (group, c) ->
+            let (YnabCategoryId id) = c.Id
+            group |> Option.map (fun g -> g.Id, id))
+    entries, placements
+
+/// Die Optionen der Kategorie-Picker (Endpunkt `getCategories`) aus BBs Kategorienliste, ohne YNAB (budgeting-h5n8x,
+/// ADR 0111 Punkt 5): `pickerEntries`, ohne in BB wirksam deaktivierte Kategorien (auch die Kategorien einer
+/// deaktivierten Gruppe, `effectiveDeactivated`, budgeting-nyx75), Gruppen in der Folge der Liste, in der Gruppe BBs
+/// Reihenfolge (`flatCategoryOrder`), Kategorien ohne Gruppe am Ende. `figures` liefert Verfügbar und Zu verteilen
+/// (`QueryHandlers.pickerFiguresWith`). Ist BBs Zustand nicht lesbar, gilt nichts als deaktiviert
+/// (`layoutBestEffort`). Ist die Liste nicht lesbar, kommt `LocalReadFailed` mit ihrem Satz.
 let pickerOptionsWith
-    (fetchPlaced: unit -> Async<YnabResult<YnabCategory list * (Guid * Guid) list>>)
-    (readyToAssign: unit -> Async<Money option>)
+    (loadList: unit -> Async<Result<CategoryList.CategoryList, string>>)
+    (figures: unit -> Async<QueryHandlers.PickerFigures option>)
     (loadLayout: unit -> Async<Result<CategoryLayout, string>>)
     : Async<YnabResult<YnabCategory list>> =
     async {
-        match! fetchPlaced () with
-        | Error e -> return Error e
-        | Ok (categories, placements) ->
-            let! toBeBudgeted = readyToAssign ()
+        match! loadList () with
+        | Error message -> return Error (YnabError.LocalReadFailed message)
+        | Ok list ->
+            let! figures = figures ()
             let! layout = layoutBestEffort loadLayout
+            let categories, placements = pickerEntries figures list
             return
                 Ok (
-                    categoriesForPicker toBeBudgeted categories
+                    categories
                     |> pickerCategories (effectiveDeactivated layout placements) (flatCategoryOrder layout placements)
                 )
     }

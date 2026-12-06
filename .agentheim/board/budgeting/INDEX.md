@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 93
+- **Doing:** 0
+- **Done:** 94
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-h5n8x** — "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf" (feature) — `doing/budgeting-h5n8x-leser-auf-die-kategorienliste-umstellen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-h5n8x** — "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf" (feature) — `done/budgeting-h5n8x-leser-auf-die-kategorienliste-umstellen.md`
 - **budgeting-c4t7k** — "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf" (feature) — `done/budgeting-c4t7k-kategorienliste-in-bb-mit-schattenvergleich.md`
 - **budgeting-kyxjj** — "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich" (chore) — `done/budgeting-kyxjj-rueckmeldungen-im-budget.md`
 - **budgeting-wyhhr** — "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC" (bug) — `done/budgeting-wyhhr-kategorien-an-der-server-grenze.md`

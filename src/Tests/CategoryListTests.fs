@@ -653,7 +653,7 @@ let mirrorTests =
 
         // Belegt zugleich den Anschluss in `liveMirrorFetchers` (Rückruf `mirrorWith livePort`): mit einem No-op dort
         // bleibt die Liste leer und die Tabelle ohne Zeilen.
-        testCase "eine in YNAB umbenannte, verschobene und ausgeblendete Kategorie trägt danach Name, Gruppe und Merkmal, eine nicht mehr gelieferte bleibt" <| fun () ->
+        testCase "eine in YNAB umbenannte, verschobene und ausgeblendete Kategorie trägt danach Name, Gruppe und Merkmal, eine nicht mehr gelieferte bleibt als gelöscht" <| fun () ->
             let first, second = Guid.NewGuid(), Guid.NewGuid()
             let moved, dropped = Guid.NewGuid(), Guid.NewGuid()
             let before = [ group first "Gruppe eins" [ entry moved "Vorher"; entry dropped "Verschwindet" ]; group second "Gruppe zwei" [] ]
@@ -670,6 +670,8 @@ let mirrorTests =
             let find categoryId = all |> List.find (fun c -> c.Id = YnabCategoryId categoryId)
             Expect.equal ((find moved).Name, (find moved).GroupId, (find moved).HiddenInYnab) ("Nachher", Some second, true) "neuer Name, neue Gruppe, ausgeblendet"
             Expect.equal (find dropped).Name "Verschwindet" "die nicht mehr gelieferte Zeile bleibt"
+            // budgeting-h5n8x: was YNAB nicht mehr liefert, gilt als in YNAB gelöscht.
+            Expect.isTrue (find dropped).DeletedInYnab "die nicht mehr gelieferte Zeile gilt als in YNAB gelöscht"
 
             let rows =
                 conn.Query<ComparisonRow>(
@@ -685,4 +687,148 @@ let mirrorTests =
                     "Gruppe weicht ab", string first, string second
                     "ausgeblendet weicht ab", "nein", "ja" ])
                 "der Vergleich vor jedem Upsert steht in der Tabelle"
+    ]
+
+// ============================================
+// Was in YNAB fehlt, gilt als gelöscht (budgeting-h5n8x)
+// ============================================
+
+/// Die Merkmale „in YNAB gelöscht“ je Gruppe und Kategorie der Liste.
+let private deletedFlags (list: CategoryList) =
+    (list.Groups |> List.map (fun g -> g.Group.Id, g.Group.DeletedInYnab)),
+    ((list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped |> List.map (fun c -> c.Id, c.DeletedInYnab))
+
+[<Tests>]
+let missingInYnabTests =
+    testList "Kategorienliste: was YNAB nicht mehr liefert, gilt als in YNAB gelöscht" [
+        testCase "nach einem Abruf trägt jede fehlende Gruppe und Kategorie das Merkmal, YNABs Zeilen behalten YNABs Wert" <| fun () ->
+            let own =
+                bbList [
+                    listedGroup (id 1) "Bleibt" 0, [ listed (id 11) (id 1) "Geliefert" 0; listed (id 12) (id 1) "Fehlt" 1 ]
+                    listedGroup (id 2) "Fehlt ganz" 1, [ listed (id 21) (id 2) "Darin" 0 ]
+                ]
+            let own = { own with Ungrouped = [ { listed (id 31) (id 9) "Ohne Gruppe" 0 with GroupId = None } ] }
+            let ynab = [ group (id 1) "Bleibt" [ entry (id 11) "Geliefert" ] ]
+
+            let groups, categories = rowsAfterFetch (Some own) ynab
+
+            Expect.equal
+                groups
+                [ listedGroup (id 1) "Bleibt" 0; { listedGroup (id 2) "Fehlt ganz" 1 with DeletedInYnab = true } ]
+                "Gruppen"
+            Expect.equal
+                categories
+                [ listed (id 11) (id 1) "Geliefert" 0
+                  { listed (id 12) (id 1) "Fehlt" 1 with DeletedInYnab = true }
+                  { listed (id 21) (id 2) "Darin" 0 with DeletedInYnab = true }
+                  { listed (id 31) (id 9) "Ohne Gruppe" 0 with GroupId = None; DeletedInYnab = true } ]
+                "Kategorien"
+
+        testCase "ein Abruf ohne eine einzige Gruppe markiert nichts, ohne lesbare Liste kommt nur YNABs Liste" <| fun () ->
+            let own = bbList [ listedGroup (id 1) "Bleibt" 0, [ listed (id 11) (id 1) "Bleibt" 0 ] ]
+            let ynab = [ group (id 1) "Bleibt" [] ]
+            Expect.equal (rowsAfterFetch (Some own) []) ([], []) "leerer Abruf"
+            Expect.equal (rowsAfterFetch None ynab) (listOfYnab ynab) "ohne eigene Liste nichts markiert"
+
+        testCase "der Vergleich meldet fehlt in YNAB nur für noch nicht als gelöscht markierte Zeilen" <| fun () ->
+            let own =
+                bbList [
+                    listedGroup (id 1) "Da" 0,
+                    [ listed (id 11) (id 1) "Da" 0
+                      listed (id 12) (id 1) "Neu weg" 1
+                      { listed (id 13) (id 1) "Längst weg" 2 with DeletedInYnab = true } ]
+                    { listedGroup (id 2) "Gruppe längst weg" 1 with DeletedInYnab = true }, []
+                    listedGroup (id 3) "Gruppe neu weg" 2, []
+                ]
+            let rows = compareLists own [ group (id 1) "Da" [ entry (id 11) "Da" ] ]
+            Expect.equal
+                (rows |> List.filter (fun r -> r.Class = MissingInYnab) |> List.map (fun r -> r.Subject) |> Set.ofList)
+                (Set.ofList [ GroupSubject (id 3); CategorySubject (cid 12) ])
+                "nur die neu fehlenden"
+
+        testCase "im Spiegel-Lauf wird die fehlende Zeile markiert, der Vergleich meldet sie einmal, YNABs Rückkehr hebt das Merkmal auf" <| fun () ->
+            let anchor, connect = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            let kept, gone = id 1, id 2
+            let a, b = id 11, id 12
+            upsertOn anchor ([ listedGroup kept "Bleibt" 0; listedGroup gone "Fehlt" 1 ], [ listed a kept "A" 0; listed b kept "B" 1 ])
+            let logs = Collections.Generic.List<string>()
+            let port = { portWith connect with Log = logs.Add }
+            let mirror ynab = mirrorWith port at ynab |> Async.RunSynchronously
+
+            mirror [ group kept "Bleibt" [ entry a "A" ] ]
+            Expect.equal
+                (deletedFlags (loadOn anchor))
+                ([ kept, false; gone, true ], [ YnabCategoryId a, false; YnabCategoryId b, true ])
+                "Gruppe und Kategorie sind als gelöscht markiert"
+            mirror [ group kept "Bleibt" [ entry a "A" ] ]
+            mirror [ group kept "Bleibt" [ entry a "A"; entry b "B" ] ]
+
+            Expect.equal
+                (List.ofSeq logs)
+                [ "Kategorienliste im Schatten: fehlt in BB 0, fehlt in YNAB 2, Name 0, Gruppe 0, ausgeblendet 0, Reihenfolge 0"
+                  "Kategorienliste im Schatten: fehlt in BB 0, fehlt in YNAB 0, Name 0, Gruppe 0, ausgeblendet 0, Reihenfolge 0"
+                  "Kategorienliste im Schatten: fehlt in BB 0, fehlt in YNAB 0, Name 0, Gruppe 0, ausgeblendet 0, Reihenfolge 0" ]
+                "fehlt in YNAB nur im ersten Lauf"
+            Expect.equal
+                (deletedFlags (loadOn anchor))
+                ([ kept, false; gone, true ], [ YnabCategoryId a, false; YnabCategoryId b, false ])
+                "liefert YNAB die Kategorie wieder, gilt YNABs Wert"
+
+        testCase "im Spiegel-Lauf markiert ein Abruf ohne Gruppen nichts" <| fun () ->
+            let anchor, connect = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            upsertOn anchor ([ listedGroup (id 1) "Bleibt" 0 ], [ listed (id 11) (id 1) "A" 0 ])
+            let port = { portWith connect with Log = ignore }
+
+            mirrorWith port at [] |> Async.RunSynchronously
+
+            Expect.equal (deletedFlags (loadOn anchor)) ([ id 1, false ], [ cid 11, false ]) "nichts markiert"
+    ]
+
+// ============================================
+// Was Auswahl und Seite Kategorien aus der Liste anbieten (budgeting-h5n8x)
+// ============================================
+
+/// Eine Liste mit jedem Fall: interne Kategorien, ausgeblendet, gelöscht, gelöschte und ausgeblendete Gruppe, die
+/// Gruppe der Kreditkarten und eine Kategorie ohne Gruppe.
+let private everyCase : CategoryList =
+    let inGroup groupId n name = listed (id n) groupId name 0
+    let list =
+        bbList [
+            listedGroup (id 1) "Internal Master Category" 0,
+            [ { inGroup (id 1) 11 "Inflow: Ready to Assign" with Kind = ReadyToAssign }
+              { inGroup (id 1) 12 "Uncategorized" with Kind = Uncategorized }
+              { inGroup (id 1) 13 "Deferred Income SubCategory" with Kind = OtherInternal } ]
+            listedGroup (id 2) "Alltag" 1,
+            [ inGroup (id 2) 21 "Lebensmittel"
+              { inGroup (id 2) 22 "Ausgeblendet" with HiddenInYnab = true }
+              { inGroup (id 2) 23 "Gelöscht" with DeletedInYnab = true } ]
+            { listedGroup (id 3) "Gelöschte Gruppe" 2 with DeletedInYnab = true }, [ inGroup (id 3) 31 "In gelöschter Gruppe" ]
+            listedGroup (id 4) "Credit Card Payments" 3, [ inGroup (id 4) 41 "Visa" ]
+            { listedGroup (id 5) "Ausgeblendete Gruppe" 4 with HiddenInYnab = true }, [ inGroup (id 5) 51 "In ausgeblendeter Gruppe" ]
+        ]
+    { list with Ungrouped = [ { listed (id 61) (id 9) "Ohne Gruppe" 0 with GroupId = None } ] }
+
+[<Tests>]
+let selectionTests =
+    testList "Kategorienliste: was Auswahl und Seite Kategorien anbieten" [
+        testCase "eine Auswahl bietet Normal und Ready to Assign an, nichts in YNAB Gelöschtes, ohne Gruppe am Ende" <| fun () ->
+            Expect.equal
+                (selectableCategories everyCase |> List.map (fun (g, c) -> g |> Option.map (fun g -> g.Name), c.Name, c.HiddenInYnab))
+                [ Some "Internal Master Category", "Inflow: Ready to Assign", false
+                  Some "Alltag", "Lebensmittel", false
+                  Some "Alltag", "Ausgeblendet", true
+                  Some "Credit Card Payments", "Visa", false
+                  Some "Ausgeblendete Gruppe", "In ausgeblendeter Gruppe", false
+                  None, "Ohne Gruppe", false ]
+                "die Einträge in der Folge der Liste"
+
+        testCase "die Seite Kategorien zeigt nur sichtbare, nicht gelöschte Gruppen und Kategorien der Art Normal" <| fun () ->
+            Expect.equal
+                (categoryPageGroups everyCase)
+                [ { Id = id 2; Name = "Alltag"; Categories = [ { Id = id 21; Name = "Lebensmittel" } ] } ]
+                "nur Alltag mit Lebensmittel"
     ]

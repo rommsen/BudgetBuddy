@@ -1,5 +1,6 @@
-/// Regeln anlegen, ändern und wiederherstellen (Context `categorization`). YNAB kommt als Port
-/// herein, damit Tests die Fehlerfälle ohne Live-Dienst durchspielen; Uhr und Ids als Parameter.
+/// Regeln anlegen, ändern und wiederherstellen (Context `categorization`). Der Name der Kategorie kommt aus BBs
+/// Kategorienliste (budgeting-h5n8x, ADR 0111 Punkt 5), ohne YNAB; die Liste kommt als Port herein, damit Tests die
+/// Fehlerfälle ohne Datenbank durchspielen. Uhr und Ids als Parameter.
 module Server.Rules.CommandHandlers
 
 open System
@@ -7,47 +8,45 @@ open Shared.Domain
 open Server.RulesEngine
 open Server.Validation
 
-/// Was die Abläufe von YNAB brauchen. Der Fehler ist der Grund als Satz für den Nutzer, auch
-/// wenn YNAB gar nicht eingerichtet ist.
-type YnabPort = {
-    FetchCategories: unit -> Async<Result<YnabCategory list, string>>
+/// Woher die Abläufe die Kategorien kennen: Id und Name jeder Kategorie, die eine Regel tragen darf. Der Fehler ist
+/// der Grund als Satz für den Nutzer.
+type CategorySource = {
+    LoadCategories: unit -> Async<Result<(YnabCategoryId * string) list, string>>
 }
 
-/// Baut den Port aus Einstellungen und YNAB-Client. Ohne Token oder Budget gibt es einen Grund
-/// statt eines stillen Ersatzwerts.
-let ynabPort
-    (getSetting: string -> Async<string option>)
-    (getCategories: string -> YnabBudgetId -> Async<YnabResult<YnabCategory list>>)
-    : YnabPort =
-    { FetchCategories = fun () -> async {
-        let! token = getSetting "ynab_token"
-        let! budgetId = getSetting "ynab_default_budget_id"
-
-        match token, budgetId with
-        | Some token, Some budgetId ->
-            let! categories = getCategories token (YnabBudgetId budgetId)
-            return categories |> Result.mapError ynabErrorText
-        | _ -> return Error "YNAB ist nicht eingerichtet (Token oder Budget fehlt)"
+/// Baut die Quelle aus BBs Kategorienliste (`load`, im Server `CategoryList.loadWith`). Gültig ist eine Kategorie, die
+/// ein Picker anbieten könnte (`CategoryList.selectableCategories`: Art `Normal` oder `ReadyToAssign`, nicht in YNAB
+/// gelöscht); in YNAB ausgeblendete und in BB deaktivierte bleiben gültig, damit sich eine bestehende Regel weiter
+/// ändern lässt. Ist die Liste nicht lesbar, kommt ihr Satz als Grund.
+let categoryListSource
+    (load: unit -> Async<Result<Server.Budgeting.CategoryList.CategoryList, string>>)
+    : CategorySource =
+    { LoadCategories = fun () -> async {
+        let! list = load ()
+        return
+            list
+            |> Result.map (fun list ->
+                Server.Budgeting.CategoryList.selectableCategories list |> List.map (fun (_, c) -> c.Id, c.Name))
       } }
 
-/// Der Name einer Kategorie aus YNAB. Es gibt keinen Platzhalter: scheitert das Nachschlagen
+/// Der Name einer Kategorie aus der Quelle. Es gibt keinen Platzhalter: scheitert das Nachschlagen
 /// oder fehlt die Kategorie, ist das ein Fehler.
-let lookupCategoryName (port: YnabPort) (YnabCategoryId id as categoryId) : Async<RulesResult<string>> =
+let lookupCategoryName (source: CategorySource) (YnabCategoryId id as categoryId) : Async<RulesResult<string>> =
     async {
-        match! port.FetchCategories () with
+        match! source.LoadCategories () with
         | Error reason -> return Error (RulesError.CategoryLookupFailed reason)
         | Ok categories ->
-            match categories |> List.tryFind (fun category -> category.Id = categoryId) with
-            | Some category -> return Ok category.Name
+            match categories |> List.tryFind (fun (candidate, _) -> candidate = categoryId) with
+            | Some (_, name) -> return Ok name
             | None -> return Error (RulesError.CategoryNotFound id)
     }
 
 let private compileError (rule: Rule) (reason: string) =
     RulesError.InvalidPattern (rule.Pattern, reason)
 
-/// Legt eine Regel an. Name und Muster werden vor dem YNAB-Aufruf geprüft, die Priorität
+/// Legt eine Regel an. Name und Muster werden vor dem Nachschlagen der Kategorie geprüft, die Priorität
 /// vergibt der Server, die neue Regel steht am Ende (categorization-m47g8).
-let createRule (port: YnabPort) (now: DateTime) (request: NewRule) : Async<RulesResult<Rule>> =
+let createRule (port: CategorySource) (now: DateTime) (request: NewRule) : Async<RulesResult<Rule>> =
     async {
         match validateNewRule request with
         | Error errors -> return Error (RulesError.ValidationFailed errors)
@@ -88,9 +87,9 @@ let private applyPayeeOverride (change: PayeeOverrideChange) (current: string op
     | PayeeOverrideChange.Set payee -> Some payee
     | PayeeOverrideChange.Remove -> None
 
-/// Ändert eine Regel. Der Dialog schickt die Kategorie immer mit; YNAB wird nur gefragt, wenn
-/// sie sich wirklich ändert, sonst ließe sich bei einem YNAB-Ausfall nicht mal der Name ändern.
-let changeRule (port: YnabPort) (now: DateTime) (request: RuleChange) : Async<RulesResult<Rule>> =
+/// Ändert eine Regel. Der Dialog schickt die Kategorie immer mit; die Liste wird nur gefragt, wenn
+/// sie sich wirklich ändert, sonst ließe sich bei einer unlesbaren Liste nicht mal der Name ändern.
+let changeRule (port: CategorySource) (now: DateTime) (request: RuleChange) : Async<RulesResult<Rule>> =
     async {
         match validateRuleChange request with
         | Error errors -> return Error (RulesError.ValidationFailed errors)
@@ -136,7 +135,7 @@ let changeRule (port: YnabPort) (now: DateTime) (request: RuleChange) : Async<Ru
     }
 
 /// Legt eine gelöschte Regel an ihrer alten Stelle wieder an („Rückgängig“, categorization-n3sxw). Kategorie und
-/// Name kommen aus der Regel, YNAB wird nicht gefragt. Einfügen und neue Reihenfolge laufen in einer Transaktion:
+/// Name kommen aus der Regel, die Kategorienliste wird nicht gefragt. Einfügen und neue Reihenfolge laufen in einer Transaktion:
 /// es gibt keinen Zwischenstand, in dem die Regel an falscher Stelle steht. Die Antwort ist die ganze Liste, gelesen
 /// vor dem Commit: ein DatabaseError heißt damit immer, dass nichts gespeichert wurde.
 let restoreRule (request: RuleRestore) : Async<RulesResult<Rule list>> =

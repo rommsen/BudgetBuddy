@@ -240,14 +240,22 @@ let handlerTests =
             Expect.equal (saveCategory noLayout probe.Port { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) (Error (RateLimitExceeded 60)) "Fehler"
             Expect.equal probe.Calls [ "fetch" ] "nur gelesen"
 
-        testCase "der Spiegel nach dem Schreiben scheitert nie und schreibt die gelesenen Kategorien" <| fun () ->
-            let written = Collections.Generic.List<YnabCategory list>()
-            let upsert cs = async { written.Add cs }
+        testCase "der Spiegel nach dem Schreiben scheitert nie und schreibt die gelesenen Kategorien und Gruppen" <| fun () ->
+            let written = Collections.Generic.List<string>()
+            let upsert (cs: YnabCategory list) = async { written.Add $"ledger {cs.Length}" }
+            let mirrorList (groups: Server.YnabClient.YnabListedGroup list) = async { written.Add $"liste {groups.Length}" }
             let one : YnabCategory = { Id = YnabCategoryId drogerie; Name = "Drogerie"; GroupName = "Alltag"; Available = None; Hidden = false }
-            refreshMirrorWith (fun () -> async { return Ok [ one ] }) upsert |> run
-            refreshMirrorWith (fun () -> async { return Error (RateLimitExceeded 60) }) upsert |> run
-            refreshMirrorWith (fun () -> async { return failwith "weg" }) upsert |> run
-            Expect.equal (List.ofSeq written) [ [ one ] ] "nur der gelungene Abruf schreibt"
+            let group : Server.YnabClient.YnabListedGroup =
+                { Id = alltag
+                  Name = "Alltag"
+                  Hidden = false
+                  Deleted = false
+                  Categories = [ { Id = drogerie; Name = "Drogerie"; Hidden = false; Deleted = false; Internal = false } ] }
+            let fetched : Server.YnabClient.MirroredCategories = { Categories = [ one ]; Groups = [ group ] }
+            refreshMirrorWith (fun () -> async { return Ok fetched }) upsert mirrorList |> run
+            refreshMirrorWith (fun () -> async { return Error (RateLimitExceeded 60) }) upsert mirrorList |> run
+            refreshMirrorWith (fun () -> async { return failwith "weg" }) upsert mirrorList |> run
+            Expect.equal (List.ofSeq written) [ "ledger 1"; "liste 1" ] "nur der gelungene Abruf schreibt, erst ledger_categories, dann die Liste"
     ]
 
 [<Tests>]
@@ -268,6 +276,7 @@ let apiTests =
             let probe = Probe(fun () -> Error (RateLimitExceeded 60))
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
+            CategoryLayoutFixture.fillList connect ynabGroupsFixture
             let api =
                 Server.Api.categoryApiWith
                     (fun _ -> async { return Some "eingerichtet" })
@@ -280,6 +289,105 @@ let apiTests =
                 (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run)
                 (Error "Rate-Limit (HTTP 429), erneut in 60 Sekunden")
                 "Meldung"
+
+        // budgeting-h5n8x: die Seite liest BBs Kategorienliste, ohne Settings und ohne YNAB, mit denselben Filtern wie
+        // früher YNABs Antwort und BBs Zustand und Reihenfolge.
+        testCase "ohne Token und mit scheiterndem YNAB zeigt die Seite die Gruppen aus BBs Liste mit BBs Zustand und Reihenfolge" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let settingsAsked = ref 0
+            let failing = Probe((fun () -> failwith "kein Schreiben"), Error (YnabError.NetworkError "YNAB nicht erreichbar"))
+            let group (id: Guid) (name: string) (position: int) : Server.Budgeting.CategoryList.ListedGroup =
+                { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false }
+            let category (groupId: Guid) (position: int) (id: Guid) (name: string) : Server.Budgeting.CategoryList.ListedCategory =
+                { Id = YnabCategoryId id
+                  GroupId = Some groupId
+                  Name = name
+                  Kind = Server.Budgeting.CategoryList.Normal
+                  Position = position
+                  HiddenInYnab = false
+                  DeletedInYnab = false }
+            let internalGroup, creditCards, hiddenGroup, deletedGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let hidden, deleted, rta, visa = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            do
+                use conn = connect ()
+                Server.Budgeting.CategoryList.upsertOn
+                    conn
+                    ([ group internalGroup "Internal Master Category" 0
+                       group alltag "Alltag" 1
+                       group kinder "Kinder" 2
+                       group creditCards "Credit Card Payments" 3
+                       { group hiddenGroup "Ausgeblendete Gruppe" 4 with HiddenInYnab = true }
+                       { group deletedGroup "Gelöschte Gruppe" 5 with DeletedInYnab = true } ],
+                     [ { category internalGroup 0 rta "Inflow: Ready to Assign" with Kind = Server.Budgeting.CategoryList.ReadyToAssign }
+                       category alltag 0 lebensmittel "Lebensmittel"
+                       category alltag 1 drogerie "Drogerie"
+                       { category alltag 2 hidden "Ausgeblendet" with HiddenInYnab = true }
+                       { category alltag 3 deleted "Gelöscht" with DeletedInYnab = true }
+                       category kinder 0 kinderkram "Kinderkram"
+                       category creditCards 0 visa "Visa"
+                       category hiddenGroup 0 (Guid.NewGuid()) "In ausgeblendeter Gruppe"
+                       category deletedGroup 0 (Guid.NewGuid()) "In gelöschter Gruppe" ])
+                Budgeting.Persistence.saveCategoryOrderOn conn alltag [ drogerie; lebensmittel ] DateTime.UtcNow
+                Budgeting.Persistence.setCategoryActiveOn conn kinderkram false DateTime.UtcNow
+            let api =
+                Server.Api.categoryApiWith
+                    (fun _ -> async { settingsAsked.Value <- settingsAsked.Value + 1; return None })
+                    (fun _ _ -> failing.Port)
+                    connect
+                    (fun () -> DateTime.UtcNow)
+                    TimeZoneInfo.Utc
+            Expect.equal
+                (api.getCategoryGroups () |> run)
+                (Ok
+                    [ { Id = alltag
+                        Name = "Alltag"
+                        Active = true
+                        Categories = [ { Id = drogerie; Name = "Drogerie"; Active = true }; { Id = lebensmittel; Name = "Lebensmittel"; Active = true } ] }
+                      { Id = kinder; Name = "Kinder"; Active = true; Categories = [ { Id = kinderkram; Name = "Kinderkram"; Active = false } ] } ])
+                "Alltag in BBs Reihenfolge, Kinderkram deaktiviert, alles andere fehlt"
+            Expect.isEmpty failing.Calls "YNAB nicht gefragt"
+            Expect.equal settingsAsked.Value 0 "Settings nicht gefragt"
+
+        // budgeting-h5n8x: nach einem gelungenen Anlegen zieht `RefreshMirror` auch BBs Liste nach, die Seite zeigt die neue
+        // Kategorie ohne Spiegel-Lauf des Kassenbuchs. Der Port ist wie `liveCategoryAdminPort` gebaut, nur mit Fake-Abruf
+        // und der Liste auf der eigenen Datenbank; die Verdrahtung dort belegt der Strukturwächter in StructureGuardTests.
+        testCase "nach dem Anlegen einer Kategorie steht sie ohne Spiegel-Lauf auf der Seite" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            CategoryLayoutFixture.fillList connect ynabGroupsFixture
+            let listed (id: Guid) (name: string) : Server.YnabClient.YnabListedCategoryEntry =
+                { Id = id; Name = name; Hidden = false; Deleted = false; Internal = false }
+            let afterCreate : Server.YnabClient.MirroredCategories =
+                { Categories = []
+                  Groups =
+                    [ { Id = alltag; Name = "Alltag"; Hidden = false; Deleted = false; Categories = [ listed lebensmittel "Lebensmittel"; listed drogerie "Drogerie" ] }
+                      { Id = kinder; Name = "Kinder"; Hidden = false; Deleted = false; Categories = [ listed kinderkram "Kinderkram"; listed newId "Haustier" ] } ] }
+            let listPort = { Server.Budgeting.CategoryList.portWith connect with Log = ignore }
+            let probe = okProbe ()
+            let port =
+                { probe.Port with
+                    RefreshMirror =
+                        fun () ->
+                            refreshMirrorWith
+                                (fun () -> async { return Ok afterCreate })
+                                (fun _ -> async.Return ())
+                                (fun groups -> Server.Budgeting.CategoryList.mirrorWith listPort DateTime.UtcNow groups) }
+            let api =
+                Server.Api.categoryApiWith
+                    (fun _ -> async { return Some "eingerichtet" })
+                    (fun _ _ -> port)
+                    connect
+                    (fun () -> DateTime.UtcNow)
+                    TimeZoneInfo.Utc
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) (Ok newId) "angelegt"
+            match api.getCategoryGroups () |> run with
+            | Ok groups ->
+                Expect.equal
+                    ((groups |> List.find (fun g -> g.Id = kinder)).Categories |> List.map (fun c -> c.Name))
+                    [ "Kinderkram"; "Haustier" ]
+                    "die neue Kategorie steht in ihrer Gruppe"
+            | Error message -> failtest message
     ]
 
 /// Die Zeilen in BBs Zustand der Kategorien (`budget_category_layout`).
