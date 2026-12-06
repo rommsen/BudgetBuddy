@@ -2076,18 +2076,16 @@ let categoryApiWith
     (utcNow: unit -> DateTime)
     (berlinZone: TimeZoneInfo)
     : CategoryApi =
-    let withTarget run =
-        async {
-            let! tokenOpt, budgetOpt = ynabSettingsWith setting
-            match! run (Server.Budgeting.Categories.ynabTarget tokenOpt budgetOpt portFor) with
-            | Ok value -> return Ok value
-            | Error e -> return Error (ynabErrorText e)
-        }
     let local run =
         async {
             match! run with
             | Ok value -> return Ok value
             | Error e -> return Error (ynabErrorText e)
+        }
+    let withTarget run =
+        async {
+            let! tokenOpt, budgetOpt = ynabSettingsWith setting
+            return! local (run (Server.Budgeting.Categories.ynabTarget tokenOpt budgetOpt portFor))
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
     let currentMonth () = berlinMonthKey berlinZone (utcNow ())
