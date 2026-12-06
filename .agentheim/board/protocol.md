@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 09:10 -- Review-Lauf: Welle 2 (ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr)
+
+**Type:** Review / Review-Lauf
+**Bereich:** cda1a579..d2232abf (ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 7, verworfen 1, Kann-Sammlung 5, Rückfrage 3 (in der Prüfliste, Roman nicht am Rechner), Ticket 0
+**Commits:** 8f716827, 9f35cc75
+**Verworfen:** „Keine Kategorie angegeben.“ ändern (für Nutzer kaum erreichbar, passt zu „Keine Gruppe angegeben.“)
+**Rückfragen (Prüfliste, Gruppe Gebaut 06.12.):** Vorsatz „Target weiter nicht in YNAB“ vor „Für diese Kategorie hat BB kein Target.“; „Kategorie nicht gefunden.“ ohne Ort; Toast „nicht in YNAB“ neben „nicht an YNAB gesendet“
+**Verifikation:** VERIFY: PASS (dotnet 6491 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 08:45 -- Modeling / Promoted: budgeting-kyxjj - "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
 
 **Type:** Modeling / Promote
