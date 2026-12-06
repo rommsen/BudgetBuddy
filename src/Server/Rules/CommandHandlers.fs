@@ -8,10 +8,13 @@ open Shared.Domain
 open Server.RulesEngine
 open Server.Validation
 
-/// Woher die Abläufe die Kategorien kennen: Id und Name jeder Kategorie, die eine Regel tragen darf. Der Fehler ist
-/// der Grund als Satz für den Nutzer.
+/// Eine Kategorie, die eine Regel tragen darf.
+type RuleCategory = { Id: YnabCategoryId; Name: string }
+
+/// Woher die Abläufe die Kategorien kennen: jede Kategorie, die eine Regel tragen darf. Der Fehler ist der Grund als
+/// Satz für den Nutzer.
 type CategorySource = {
-    LoadCategories: unit -> Async<Result<(YnabCategoryId * string) list, string>>
+    LoadCategories: unit -> Async<Result<RuleCategory list, string>>
 }
 
 /// Baut die Quelle aus BBs Kategorienliste (`load`, im Server `CategoryList.loadWith`). Gültig ist eine Kategorie, die
@@ -26,7 +29,7 @@ let categoryListSource
         return
             list
             |> Result.map (fun list ->
-                Server.Budgeting.CategoryList.selectableCategories list |> List.map (fun (_, c) -> c.Id, c.Name))
+                Server.Budgeting.CategoryList.selectableCategories list |> List.map (fun (_, c) -> { Id = c.Id; Name = c.Name }))
       } }
 
 /// Der Name einer Kategorie aus der Quelle. Es gibt keinen Platzhalter: scheitert das Nachschlagen
@@ -36,8 +39,8 @@ let lookupCategoryName (source: CategorySource) (YnabCategoryId id as categoryId
         match! source.LoadCategories () with
         | Error reason -> return Error (RulesError.CategoryLookupFailed reason)
         | Ok categories ->
-            match categories |> List.tryFind (fun (candidate, _) -> candidate = categoryId) with
-            | Some (_, name) -> return Ok name
+            match categories |> List.tryFind (fun candidate -> candidate.Id = categoryId) with
+            | Some found -> return Ok found.Name
             | None -> return Error (RulesError.CategoryNotFound id)
     }
 
@@ -46,7 +49,7 @@ let private compileError (rule: Rule) (reason: string) =
 
 /// Legt eine Regel an. Name und Muster werden vor dem Nachschlagen der Kategorie geprüft, die Priorität
 /// vergibt der Server, die neue Regel steht am Ende (categorization-m47g8).
-let createRule (port: CategorySource) (now: DateTime) (request: NewRule) : Async<RulesResult<Rule>> =
+let createRule (source: CategorySource) (now: DateTime) (request: NewRule) : Async<RulesResult<Rule>> =
     async {
         match validateNewRule request with
         | Error errors -> return Error (RulesError.ValidationFailed errors)
@@ -69,7 +72,7 @@ let createRule (port: CategorySource) (now: DateTime) (request: NewRule) : Async
             match compileRule draft with
             | Error reason -> return Error (compileError draft reason)
             | Ok _ ->
-                match! lookupCategoryName port valid.CategoryId with
+                match! lookupCategoryName source valid.CategoryId with
                 | Error error -> return Error error
                 | Ok categoryName ->
                     try
@@ -89,7 +92,7 @@ let private applyPayeeOverride (change: PayeeOverrideChange) (current: string op
 
 /// Ändert eine Regel. Der Dialog schickt die Kategorie immer mit; die Liste wird nur gefragt, wenn
 /// sie sich wirklich ändert, sonst ließe sich bei einer unlesbaren Liste nicht mal der Name ändern.
-let changeRule (port: CategorySource) (now: DateTime) (request: RuleChange) : Async<RulesResult<Rule>> =
+let changeRule (source: CategorySource) (now: DateTime) (request: RuleChange) : Async<RulesResult<Rule>> =
     async {
         match validateRuleChange request with
         | Error errors -> return Error (RulesError.ValidationFailed errors)
@@ -119,7 +122,7 @@ let changeRule (port: CategorySource) (now: DateTime) (request: RuleChange) : As
                 | Ok () ->
                     let! categoryName =
                         if changed.CategoryId <> existing.CategoryId then
-                            lookupCategoryName port changed.CategoryId
+                            lookupCategoryName source changed.CategoryId
                         else
                             async { return Ok existing.CategoryName }
 

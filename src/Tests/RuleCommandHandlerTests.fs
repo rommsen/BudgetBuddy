@@ -24,12 +24,12 @@ let private now = DateTime(2026, 10, 30, 12, 0, 0, DateTimeKind.Utc)
 let private run (work: Async<'T>) : 'T = Async.RunSynchronously work
 
 /// Eine gefälschte Kategorien-Quelle mit fester Antwort; der Zähler belegt, ob sie gefragt wurde.
-let private portAnswering (answer: Result<(YnabCategoryId * string) list, string>) =
+let private portAnswering (answer: Result<RuleCategory list, string>) =
     let calls = ref 0
     let port = { LoadCategories = fun () -> async { calls.Value <- calls.Value + 1; return answer } }
     port, calls
 
-let private category (id: YnabCategoryId) (name: string) : YnabCategoryId * string = id, name
+let private category (id: YnabCategoryId) (name: string) : RuleCategory = { Id = id; Name = name }
 
 let private savedRule (name: string) (priority: int) (payeeOverride: string option) : Rule =
     { Id = RuleId (Guid.NewGuid())

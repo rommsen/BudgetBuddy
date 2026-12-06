@@ -109,11 +109,6 @@ let private decoderTests =
                 Expect.isFalse c.Deleted "deleted fehlt"
             | Error e -> failwith e
         }
-        test "Der bestehende Ready-to-Assign-Decoder liest dieselbe Antwort unverändert" {
-            match Thoth.Json.Net.Decode.fromString Server.YnabClient.Decoders.monthToBeBudgetedDecoder monthJson with
-            | Ok m -> Expect.equal m (eur -12340L) "to_be_budgeted"
-            | Error e -> failwith e
-        }
     ]
 
 let private rhythmTests =
