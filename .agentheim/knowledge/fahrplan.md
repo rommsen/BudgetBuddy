@@ -4,7 +4,17 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 mittags, nach dem work-Lauf über die zehn Tasks aus den Bestandsreviews budgeting und ledger, mit Review nach jeder Welle; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 nachmittags, nach dem Deploy des Stands c7691236; `todo/` ist leer.
+
+- **2026-12-06 (Deploy):** Roman hat den Stand c7691236 deployt (Deploy-Remote `deploy/main` steht auf c7691236,
+  geprüft per `git fetch deploy`). Damit laufen die Läufe vom 05.12. und 06.12. in der Produktion. Nicht nach GitHub
+  gepusht (`main` 58 Commits vor `origin/main`). Prüfliste: die Gruppen „Gebaut 05.12.“ und „Gebaut 06.12.“ heißen
+  jetzt „(deployt 06.12.)“; offen sind dort 15 Punkte vom 06.12. und 21 vom 05.12.
+  Erst jetzt prüfbar: „BB rechnet: x“ im Budget-Kopf und „Vortrag BB: x, YNAB: y“ im Kategorie-Detail (brauchen den
+  Anker, den der tägliche Lauf in der Produktion schreibt), der Anker für November im Log neben der Zeile `control-sum`
+  des Ketten-Rücktests, die Schattenprüfung der Duplikate (`import_duplicate_comparisons`).
+  **Nächster Schritt:** Roman geht die Prüfliste am Gerät durch, danach die Antworten lesen und über
+  `/agentheim:modeling` Tasks ableiten. Vorgeschlagen bleibt `/architecture-review design-system`.
 
 - **2026-12-06 (zehn Tasks aus den Bestandsreviews gebaut, drei Wellen, drei Review-Läufe):** Alle zehn Tasks sind
   integriert, jede mit Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate auf `main` nach dem letzten Review-Lauf
