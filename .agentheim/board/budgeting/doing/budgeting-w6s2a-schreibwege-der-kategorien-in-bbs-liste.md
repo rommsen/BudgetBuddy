@@ -1,7 +1,7 @@
 ---
 id: budgeting-w6s2a
 title: "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-06

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:57 -- Batch started: [ledger-b3q6w, budgeting-w6s2a]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache", budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
+**Parallel:** yes (2 workers, Merge-Reihenfolge ledger-b3q6w vor budgeting-w6s2a; keine gemeinsame Server-Datei)
+
+---
+
 ## 2026-12-06 18:40 -- Modeling / Promoted: budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
 
 **Type:** Modeling / Promote
