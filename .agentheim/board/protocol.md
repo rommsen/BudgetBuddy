@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 15:43 -- Review-Lauf: Welle 1 (budgeting-c4t7k)
+
+**Type:** Review / Review-Lauf
+**Bereich:** ac8cec50..59971a6d (budgeting-c4t7k)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 14, verworfen 0, Kann-Sammlung 5, Rückfrage 0, Ticket 0
+**Commits:** d6a7870b
+**Verworfen:** keine
+**Entschieden ohne Roman (Prüfliste):** Ein Lauf des Schattenvergleichs wird nur festgehalten, wenn sich die Menge seiner Zeilen gegenüber dem zuletzt festgehaltenen Lauf ändert (neue Tabelle category_list_comparison_runs); die Befüllung beim Start ist bestes Bemühen und hält BB bei einem Wurf nicht an
+**Verifikation:** VERIFY: PASS (dotnet 6546 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 15:17 -- Task verified and completed: budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
 
 **Type:** Work / Task completion
