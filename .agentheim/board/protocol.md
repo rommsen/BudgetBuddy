@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 20:52 -- Review-Lauf: ledger-b3q6w, budgeting-w6s2a
+
+**Type:** Review / Review-Lauf
+**Bereich:** 67d832eb..6af28b74 (ledger-b3q6w, budgeting-w6s2a)
+**Agents:** review-backend, review-tests, review-design (nur Meldungstexte)
+**Funde:** behoben 14, verworfen 0, Kann-Sammlung 1, Rückfrage 1, Ticket 0
+**Commits:** 1c18fd2f, 346e200f, 2b3c44ad
+**Verworfen:** keine
+**Rückfrage (Prüfliste, f06d-nur-in-ynab-gespeichert):** Der Satz „In YNAB gespeichert, in BB noch nicht sichtbar“ steht rot am Feld und warnt nicht vor erneutem Speichern; Optionen so lassen, Satz ergänzen, gelb mit eigenem Fall
+**Entschieden ohne Roman (Prüfliste):** Kategorie-Befehle laufen unter einer Sperre (zweite gleichzeitige Anlage desselben Namens wird abgelehnt); Deaktivieren ohne Monatsstand meldet den Satz ohne den Vorsatz „BB-Daten nicht lesbar“; ohne YNAB-Ziel heißt der Schreibfehler „BB konnte die Kategorienliste nicht schreiben. Noch einmal speichern.“; fehlen Kategorie und Gruppe zugleich, kommt ein Satz
+**Für Etappe 4 Punkt 7 im Fahrplan vermerkt:** Der Spiegel-Lauf würde eine nur in BB angelegte Kategorie als in YNAB gelöscht markieren
+**Verifikation:** VERIFY: PASS (dotnet 6595 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 19:46 -- Work session ended
 
 **Type:** Work / Session end
