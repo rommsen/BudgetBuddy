@@ -316,7 +316,7 @@ let mirrorTests =
                 Budgeting.Persistence.setCategoryGroupActiveOn conn groupId false now
             let mirrored : YnabCategory list =
                 [ { Id = YnabCategoryId categoryId; Name = "Neu"; GroupName = "G"; Available = None; Hidden = false } ]
-            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun _ -> async.Return ()) |> run
+            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun () -> async.Return (fun _ -> async.Return ())) |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout -> Expect.isTrue (layout.DeactivatedGroups.Contains groupId) "bleibt deaktiviert"
             | Error message -> failtest message

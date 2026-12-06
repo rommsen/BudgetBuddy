@@ -358,7 +358,7 @@ let mirrorTests =
             let mirrored : YnabCategory list =
                 [ { Id = YnabCategoryId first; Name = "Erste neu"; GroupName = "G"; Available = None; Hidden = false }
                   { Id = YnabCategoryId second; Name = "Zweite neu"; GroupName = "G"; Available = None; Hidden = false } ]
-            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun _ -> async.Return ()) |> run
+            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun () -> async.Return (fun _ -> async.Return ())) |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout ->
                 Expect.equal (layout.Orders |> Map.tryFind groupId) (Some [ second; first ]) "Reihenfolge bleibt"

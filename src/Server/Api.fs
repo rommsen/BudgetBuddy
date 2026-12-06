@@ -2067,7 +2067,7 @@ let internal liveCategoryAdminPort (token: string) (budgetId: YnabBudgetId) : Se
             Server.Budgeting.Categories.refreshMirrorWith
                 (fun () -> YnabClient.getMirroredCategories token budgetId)
                 Ledger.Persistence.upsertCategories
-                (fun groups -> Server.Budgeting.CategoryList.mirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow groups)
+                (fun () -> Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow)
       FetchMonth = fun month -> YnabClient.getMonth token budgetId month }
 
 /// Die Seite Kategorien ohne Settings und Netz. Ein leerer oder zu langer Name wird an der Grenze abgelehnt,

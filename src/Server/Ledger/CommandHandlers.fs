@@ -41,10 +41,12 @@ type MirrorFetchers = {
     /// (ADR 0039 Punkt 4). Liefert die flache Liste für `ledger_categories` und die Gruppen für BBs
     /// Kategorienliste aus einem Aufruf (budgeting-c4t7k).
     FetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>
-    /// Rückruf nach einem erfolgreichen Kategorie-Abruf, nachdem `ledger_categories` geschrieben ist: Zeitpunkt des
-    /// Laufs und YNABs Gruppen mit allen Kategorien. Der Spiegel kennt den Abnehmer nicht; `liveMirrorFetchers`
-    /// schließt BBs Kategorienliste an (budgeting-c4t7k, ADR 0111). Ein Wurf hier lässt den Lauf nicht scheitern.
-    OnCategoriesFetched: DateTime -> Server.YnabClient.YnabListedGroup list -> Async<unit>
+    /// Rückruf in zwei Schritten für BBs Kategorienliste: vor `FetchCategories` mit dem Zeitpunkt des Laufs gerufen, damit
+    /// der Abnehmer seinen Stand von vor dem Abruf festhält; der zurückgegebene Schritt bekommt nach einem erfolgreichen
+    /// Abruf, nachdem `ledger_categories` geschrieben ist, YNABs Gruppen mit allen Kategorien. Der Spiegel kennt den
+    /// Abnehmer nicht; `liveMirrorFetchers` schließt BBs Kategorienliste an (budgeting-c4t7k, ADR 0111, zweistufig seit
+    /// dem Review zu budgeting-h5n8x). Ein Wurf hier lässt den Lauf nicht scheitern.
+    PrepareCategoryMirror: DateTime -> Async<Server.YnabClient.YnabListedGroup list -> Async<unit>>
     /// Der Schattenvergleich der Konten (ADR 0111 Punkt 4 und 11, ledger-a7k4t) nach einem erfolgreichen Konten-Abruf,
     /// bevor der Spiegel `ledger_accounts` nachzieht: Zeitpunkt des Laufs und YNABs Kontenliste. Live
     /// `compareAccountsInShadow liveAccountShadowPort`; injiziert, damit ein Test einen Wurf einsetzen kann. Ein Wurf
@@ -59,7 +61,7 @@ let emptyMirrorFetchers: MirrorFetchers = {
     FetchAccounts = fun _ -> async { return Ok { Accounts = []; ServerKnowledge = 0L } }
     FetchTransactions = fun _ -> async { return Ok { Observations = []; ServerKnowledge = 0L } }
     FetchCategories = fun () -> async { return Ok { Categories = []; Groups = [] } }
-    OnCategoriesFetched = fun _ _ -> async { return () }
+    PrepareCategoryMirror = fun _ -> async { return fun _ -> async { return () } }
     CompareAccounts = fun _ _ -> async { return () }
 }
 
@@ -242,15 +244,17 @@ let compareAccountsInShadow (port: AccountShadowPort) (now: DateTime) (ynab: Yna
 /// Spiegelt die Kategorie-Stammdaten, bestes Bemühen (ADR 0039, Punkt 4): weder ein
 /// `Error` des Abrufs noch eine Ausnahme darf den Lauf scheitern lassen, der seine
 /// eigentliche Arbeit (Buchungen) an dieser Stelle bereits erledigt hat. Schlägt der
-/// Abruf fehl, behält `ledger_categories` ihren letzten Stand. Danach gehen YNABs Gruppen an den Rückruf
-/// `OnCategoriesFetched` (budgeting-c4t7k); ohne erfolgreichen Abruf wird er nicht aufgerufen.
+/// Abruf fehl, behält `ledger_categories` ihren letzten Stand. Vor dem Abruf hält `PrepareCategoryMirror` BBs
+/// Kategorienliste fest, nach einem erfolgreichen Abruf bekommt der zurückgegebene Schritt YNABs Gruppen
+/// (budgeting-c4t7k); ohne erfolgreichen Abruf wird er nicht aufgerufen.
 let private refreshCategories (now: DateTime) (fetchers: MirrorFetchers) : Async<unit> =
     async {
         try
+            let! mirrorList = fetchers.PrepareCategoryMirror now
             match! fetchers.FetchCategories () with
             | Ok fetched ->
                 do! Ledger.Persistence.upsertCategories fetched.Categories
-                do! fetchers.OnCategoriesFetched now fetched.Groups
+                do! mirrorList fetched.Groups
             | Error e ->
                 printfn "Kategorie-Spiegel übersprungen (bestes Bemühen, ADR 0039 Punkt 4): %s" (ynabErrorText e)
         with ex ->
@@ -1834,7 +1838,7 @@ let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers
     FetchAccounts = fun knowledge -> Server.YnabClient.getAccountsDelta token budgetId knowledge
     FetchTransactions = fun knowledge -> Server.YnabClient.getTransactionsDelta token budgetId knowledge
     FetchCategories = fun () -> Server.YnabClient.getMirroredCategories token budgetId
-    OnCategoriesFetched = Server.Budgeting.CategoryList.mirrorWith Server.Budgeting.CategoryList.livePort
+    PrepareCategoryMirror = Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort
     CompareAccounts = compareAccountsInShadow liveAccountShadowPort
 }
 

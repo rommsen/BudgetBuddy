@@ -6,8 +6,8 @@
 /// „Deaktiviert“ und BBs eigene Reihenfolge bleiben in `budget_category_layout` und `budget_category_group_layout`.
 /// Leser sind seit budgeting-h5n8x die Kategorie-Picker (`selectableCategories`), die Seite Kategorien
 /// (`categoryPageGroups`) und die Regeln; Bob folgt mit ledger-b3q6w. Die Datei steht vor `Ledger/CommandHandlers.fs`,
-/// weil `liveMirrorFetchers` dort `mirrorWith livePort` als Rückruf des Spiegel-Laufs anschließt; der Spiegel-Lauf
-/// selbst kennt nur den Rückruf.
+/// weil `liveMirrorFetchers` dort `prepareMirrorWith livePort` als Rückruf des Spiegel-Laufs anschließt; der
+/// Spiegel-Lauf selbst kennt nur den Rückruf.
 module Server.Budgeting.CategoryList
 
 open System
@@ -200,7 +200,9 @@ let seedList
 /// Die Zeilen des Upserts nach einem erfolgreichen Abruf (budgeting-h5n8x): YNABs Liste (`listOfYnab`) und dazu jede
 /// Gruppe und Kategorie aus BBs Liste (`own`), die im Abruf fehlt und noch nicht als gelöscht markiert ist, mit dem
 /// Merkmal „in YNAB gelöscht“; Name, Gruppe, Art und Position bleiben. Liefert YNAB eine Zeile wieder, gilt YNABs Wert.
-/// Ein Abruf ohne eine einzige Gruppe markiert nichts, ebenso ohne lesbare eigene Liste (`None`).
+/// `own` ist BBs Liste von vor dem Abruf (`prepareMirrorWith`): was erst während des Abrufs in die Liste kam, kann der
+/// ältere Abruf nicht kennen und wird deshalb nicht markiert. Ein Abruf ohne eine einzige Gruppe markiert nichts,
+/// ebenso ohne lesbare eigene Liste (`None`).
 let rowsAfterFetch (own: CategoryList option) (ynab: YnabListedGroup list) : ListedGroup list * ListedCategory list =
     let groups, categories = listOfYnab ynab
     match own with
@@ -718,24 +720,12 @@ let portWith (connect: unit -> SqliteConnection) : MirrorPort = {
 /// Der Live-Port: `portWith` auf der Standard-Verbindung.
 let livePort: MirrorPort = portWith Core.getConnection
 
-/// Der Teil des Spiegel-Laufs für die Liste, nach einem erfolgreichen Abruf von YNAB (der Rückruf
-/// `OnCategoriesFetched` des Spiegels, seit budgeting-h5n8x auch `RefreshMirror` der Seite Kategorien): erst der
-/// Schattenvergleich (Zeilen und Log-Zeile), dann der Upsert mit YNABs Liste und den als gelöscht markierten Zeilen, die
-/// im Abruf fehlen (`rowsAfterFetch`). Wirft das Laden oder der Vergleich, nennt das Log nur den Typnamen, und der
-/// Upsert läuft trotzdem (ohne lesbare Liste ohne Markierung, nach einem Wurf im Vergleich mit Markierung). Wirft der Upsert, nennt das Log ebenso nur den
-/// Typnamen; der Wurf erreicht den Spiegel-Lauf nicht.
-let mirrorWith (port: MirrorPort) (now: DateTime) (ynab: YnabListedGroup list) : Async<unit> =
+let private skippedComparison (port: MirrorPort) (ex: exn) =
+    port.Log $"Kategorienliste: Schattenvergleich übersprungen ({ex.GetType().Name})"
+
+/// Der Schritt nach einem erfolgreichen Abruf (`prepareMirrorWith`), mit der vor dem Abruf geladenen Liste `own`.
+let private mirrorAfterFetch (port: MirrorPort) (now: DateTime) (own: CategoryList option) (ynab: YnabListedGroup list) : Async<unit> =
     async {
-        let skipped (ex: exn) = port.Log $"Kategorienliste: Schattenvergleich übersprungen ({ex.GetType().Name})"
-        let! own =
-            async {
-                try
-                    let! own = port.Load ()
-                    return Some own
-                with ex ->
-                    skipped ex
-                    return None
-            }
         match own with
         | None -> ()
         | Some own ->
@@ -744,9 +734,32 @@ let mirrorWith (port: MirrorPort) (now: DateTime) (ynab: YnabListedGroup list) :
                 do! port.Record now rows
                 port.Log (comparisonLogLine rows)
             with ex ->
-                skipped ex
+                skippedComparison port ex
         try
             do! port.Upsert (rowsAfterFetch own ynab)
         with ex ->
             port.Log $"Kategorienliste: Upsert übersprungen ({ex.GetType().Name})"
+    }
+
+/// Der Teil des Spiegel-Laufs für die Liste, zweistufig (der Rückruf `PrepareCategoryMirror` des Spiegels, seit
+/// budgeting-h5n8x auch `RefreshMirror` der Seite Kategorien). Vor dem Abruf von YNAB lädt er BBs Liste und gibt den
+/// Schritt nach einem erfolgreichen Abruf zurück. Der vergleicht im Schatten (Zeilen und Log-Zeile) und zieht die
+/// Liste per Upsert nach, mit YNABs Liste und den als gelöscht markierten Zeilen, die im Abruf fehlen
+/// (`rowsAfterFetch`). Vergleich und Markierung sehen nur die Liste von vor dem Abruf: was erst während des Abrufs
+/// dazukam (etwa per `RefreshMirror` nach dem Anlegen), bleibt unmarkiert (Review zu budgeting-h5n8x). Wirft das Laden
+/// oder der Vergleich, nennt das Log nur den Typnamen, und der Upsert läuft trotzdem: ohne lesbare Liste ohne
+/// Markierung, nach einem Wurf im Vergleich mit Markierung. Wirft der Upsert, nennt das Log ebenso nur den Typnamen;
+/// der Wurf erreicht den Aufrufer nicht. Scheitert der Abruf, ruft der Aufrufer den zweiten Schritt nicht.
+let prepareMirrorWith (port: MirrorPort) (now: DateTime) : Async<YnabListedGroup list -> Async<unit>> =
+    async {
+        let! own =
+            async {
+                try
+                    let! own = port.Load ()
+                    return Some own
+                with ex ->
+                    skippedComparison port ex
+                    return None
+            }
+        return fun ynab -> mirrorAfterFetch port now own ynab
     }

@@ -27,15 +27,18 @@ type CategoryPort = {
 
 /// Der Kategorie-Spiegel nach einem Schreiben, bestes Bemühen wie im Spiegel-Lauf (ADR 0039 Punkt 4): das
 /// Schreiben in YNAB ist schon gelungen, ein Fehler hier lässt `ledger_categories` und BBs Kategorienliste beim letzten
-/// Stand. Derselbe Abruf und derselbe Weg wie im Spiegel-Lauf (budgeting-h5n8x): erst `ledger_categories` (`upsert`),
-/// dann die Liste (`mirrorList`, im Server `CategoryList.mirrorWith`), damit die Seite den neuen Stand sofort zeigt.
+/// Stand. Derselbe Abruf und derselbe Weg wie im Spiegel-Lauf (budgeting-h5n8x): vor dem Abruf hält `prepareList` (im
+/// Server `CategoryList.prepareMirrorWith`) BBs Liste fest, damit nur als in YNAB gelöscht gilt, was schon vor dem
+/// Abruf in der Liste stand; danach erst `ledger_categories` (`upsert`), dann die Liste, damit die Seite den neuen
+/// Stand sofort zeigt.
 let refreshMirrorWith
     (fetchCategories: unit -> Async<YnabResult<Server.YnabClient.MirroredCategories>>)
     (upsert: YnabCategory list -> Async<unit>)
-    (mirrorList: Server.YnabClient.YnabListedGroup list -> Async<unit>)
+    (prepareList: unit -> Async<Server.YnabClient.YnabListedGroup list -> Async<unit>>)
     : Async<unit> =
     async {
         try
+            let! mirrorList = prepareList ()
             match! fetchCategories () with
             | Ok fetched ->
                 do! upsert fetched.Categories

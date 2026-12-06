@@ -547,7 +547,7 @@ let private observation (ynabTxId: string) : YnabObservation = {
 let private fetchersWith
     (obs: YnabObservation)
     (categories: unit -> Async<YnabResult<MirroredCategories>>)
-    (onFetched: DateTime -> YnabListedGroup list -> Async<unit>)
+    (prepareList: DateTime -> Async<YnabListedGroup list -> Async<unit>>)
     =
     { emptyMirrorFetchers with
         FetchAccounts =
@@ -555,12 +555,25 @@ let private fetchersWith
                 async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Konto erfunden"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 3L })
         FetchTransactions = fun _ -> async.Return (Ok { Observations = [ obs ]; ServerKnowledge = 3L })
         FetchCategories = categories
-        OnCategoriesFetched = onFetched }
+        PrepareCategoryMirror = prepareList }
 
 let private runOk (budget: string) (fetchers: MirrorFetchers) =
     match runMirror at fetchers (YnabBudgetId budget) |> Async.RunSynchronously with
     | Ok summary -> summary
     | Error err -> failtestf "Lauf sollte gelingen, war: %s" err
+
+/// Die Merkmale „in YNAB gelöscht“ je Gruppe und Kategorie der Liste.
+let private deletedFlags (list: CategoryList) =
+    (list.Groups |> List.map (fun g -> g.Group.Id, g.Group.DeletedInYnab)),
+    ((list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped |> List.map (fun c -> c.Id, c.DeletedInYnab))
+
+/// Beide Schritte des Spiegel-Laufs für die Liste ohne Abruf dazwischen: Liste laden, dann mit `ynab` nachziehen.
+let private mirrorOnce (port: MirrorPort) (ynab: YnabListedGroup list) =
+    async {
+        let! afterFetch = prepareMirrorWith port at
+        do! afterFetch ynab
+    }
+    |> Async.RunSynchronously
 
 [<CLIMutable>]
 type private ComparisonRow = { subject: string; item_id: string; ``class``: string; bb_value: string; ynab_value: string }
@@ -583,8 +596,8 @@ let mirrorTests =
             let failing = PortProbe(true)
             let quiet = PortProbe(false)
 
-            let withFailure = runOk "liste-vergleich-wirft" (fetchersWith (observation "liste-wirft-1") categories (mirrorWith failing.Port))
-            let withoutFailure = runOk "liste-vergleich-ruhig" (fetchersWith (observation "liste-ruhig-1") categories (mirrorWith quiet.Port))
+            let withFailure = runOk "liste-vergleich-wirft" (fetchersWith (observation "liste-wirft-1") categories (prepareMirrorWith failing.Port))
+            let withoutFailure = runOk "liste-vergleich-ruhig" (fetchersWith (observation "liste-ruhig-1") categories (prepareMirrorWith quiet.Port))
 
             Expect.equal withFailure withoutFailure "dasselbe Ergebnis des Laufs"
             Expect.equal withFailure.NewEntries 1 "die Buchung ist geschrieben"
@@ -605,13 +618,14 @@ let mirrorTests =
             let rejected = PortProbe(false)
             let thrown = PortProbe(false)
 
-            runOk "liste-ynab-fehler" (fetchersWith (observation "liste-fehler-1") (fun () -> async.Return (Error (YnabError.RateLimitExceeded 30))) (mirrorWith rejected.Port))
+            runOk "liste-ynab-fehler" (fetchersWith (observation "liste-fehler-1") (fun () -> async.Return (Error (YnabError.RateLimitExceeded 30))) (prepareMirrorWith rejected.Port))
             |> ignore
-            runOk "liste-ynab-ausnahme" (fetchersWith (observation "liste-ausnahme-1") (fun () -> async { return failwith "YNAB nicht erreichbar (simuliert)" }) (mirrorWith thrown.Port))
+            runOk "liste-ynab-ausnahme" (fetchersWith (observation "liste-ausnahme-1") (fun () -> async { return failwith "YNAB nicht erreichbar (simuliert)" }) (prepareMirrorWith thrown.Port))
             |> ignore
 
-            Expect.isEmpty rejected.Calls "bei einem Fehler von YNAB kein Zugriff auf die Liste"
-            Expect.isEmpty thrown.Calls "bei einer Ausnahme kein Zugriff auf die Liste"
+            // Die Liste wird vor dem Abruf gelesen (Review zu budgeting-h5n8x), geschrieben wird nach einem Fehler nichts.
+            Expect.equal rejected.Calls [ "Load" ] "bei einem Fehler von YNAB nur gelesen, kein Vergleich, kein Upsert"
+            Expect.equal thrown.Calls [ "Load" ] "bei einer Ausnahme nur gelesen, kein Vergleich, kein Upsert"
 
         testCase "wirft der Upsert der Liste, steht ledger_categories trotzdem und das Log nennt nur den Typnamen" <| fun () ->
             // Regressionstest (Review zu budgeting-c4t7k): ein Wurf im Upsert der Liste lief bis in den äußeren `with` von
@@ -624,7 +638,7 @@ let mirrorTests =
             let ynab = [ group (Guid.NewGuid()) "Gruppe erfunden" [ entry categoryId "Kategorie erfunden" ] ]
             let probe = PortProbe(false, true)
 
-            runOk "liste-upsert-wirft" (fetchersWith (observation "liste-upsert-1") (fun () -> async.Return (Ok { Categories = flat; Groups = ynab })) (mirrorWith probe.Port))
+            runOk "liste-upsert-wirft" (fetchersWith (observation "liste-upsert-1") (fun () -> async.Return (Ok { Categories = flat; Groups = ynab })) (prepareMirrorWith probe.Port))
             |> ignore
 
             let ledgerGroups = Ledger.Persistence.loadCategoryGroups () |> Async.RunSynchronously
@@ -651,7 +665,54 @@ let mirrorTests =
             Expect.stringContains log "Kategorienliste: Befüllung beim Start übersprungen (FormatException)" "nur der Typname"
             Expect.equal (loadOn anchor) { Groups = []; Ungrouped = [] } "die Liste bleibt leer, der Spiegel füllt sie"
 
-        // Belegt zugleich den Anschluss in `liveMirrorFetchers` (Rückruf `mirrorWith livePort`): mit einem No-op dort
+        // Regressionstest (Review zu budgeting-h5n8x): der Spiegel-Lauf lud BBs Liste erst nach seinem Abruf. Kam eine
+        // Kategorie dazwischen in die Liste (`RefreshMirror` nach dem Anlegen auf der Seite Kategorien), fehlte sie im
+        // älteren Abruf und wurde als in YNAB gelöscht markiert; Picker und Seite zeigten sie bis zum nächsten Lauf nicht.
+        testCase "kommt eine Kategorie während des Abrufs in die Liste, markiert der Spiegel-Lauf sie nicht als in YNAB gelöscht" <| fun () ->
+            let anchor, connect = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            let kept, a, added = id 41, id 411, id 412
+            upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0 ])
+            let ynab = [ group kept "Bleibt" [ entry a "A" ] ]
+            let fetchAndAdd () =
+                async {
+                    upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0; listed added kept "Neu" 1 ])
+                    return Ok { Categories = []; Groups = ynab }
+                }
+            let port = { portWith connect with Log = ignore }
+
+            runOk "liste-wettlauf" (fetchersWith (observation "liste-wettlauf-1") fetchAndAdd (prepareMirrorWith port)) |> ignore
+
+            Expect.equal
+                (deletedFlags (loadOn anchor))
+                ([ kept, false ], [ cid 411, false; cid 412, false ])
+                "die während des Abrufs angelegte Kategorie bleibt sichtbar"
+
+        // Derselbe Wettlauf auf dem zweiten Weg: `RefreshMirror` der Seite Kategorien (`refreshMirrorWith`).
+        testCase "kommt eine Kategorie während des Abrufs nach dem Schreiben in die Liste, markiert RefreshMirror sie nicht als in YNAB gelöscht" <| fun () ->
+            let anchor, connect = isolatedDb ()
+            use _anchor = anchor
+            createSchemaOn anchor
+            let kept, a, added = id 42, id 421, id 422
+            upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0 ])
+            let ynab = [ group kept "Bleibt" [ entry a "A" ] ]
+            let fetchAndAdd () =
+                async {
+                    upsertOn anchor ([ listedGroup kept "Bleibt" 0 ], [ listed a kept "A" 0; listed added kept "Neu" 1 ])
+                    return Ok { Categories = []; Groups = ynab }
+                }
+            let port = { portWith connect with Log = ignore }
+
+            Server.Budgeting.Categories.refreshMirrorWith fetchAndAdd (fun _ -> async.Return ()) (fun () -> prepareMirrorWith port at)
+            |> Async.RunSynchronously
+
+            Expect.equal
+                (deletedFlags (loadOn anchor))
+                ([ kept, false ], [ cid 421, false; cid 422, false ])
+                "die während des Abrufs angelegte Kategorie bleibt sichtbar"
+
+        // Belegt zugleich den Anschluss in `liveMirrorFetchers` (Rückruf `prepareMirrorWith livePort`): mit einem No-op dort
         // bleibt die Liste leer und die Tabelle ohne Zeilen.
         testCase "eine in YNAB umbenannte, verschobene und ausgeblendete Kategorie trägt danach Name, Gruppe und Merkmal, eine nicht mehr gelieferte bleibt als gelöscht" <| fun () ->
             let first, second = Guid.NewGuid(), Guid.NewGuid()
@@ -659,7 +720,7 @@ let mirrorTests =
             let before = [ group first "Gruppe eins" [ entry moved "Vorher"; entry dropped "Verschwindet" ]; group second "Gruppe zwei" [] ]
             let after = [ group first "Gruppe eins" []; group second "Gruppe zwei" [ { entry moved "Nachher" with Hidden = true } ] ]
             let fetchers budget (ynab: YnabListedGroup list) =
-                fetchersWith (observation (budget + "-1")) (fun () -> async.Return (Ok { Categories = []; Groups = ynab })) (liveMirrorFetchers "token-erfunden" (YnabBudgetId budget)).OnCategoriesFetched
+                fetchersWith (observation (budget + "-1")) (fun () -> async.Return (Ok { Categories = []; Groups = ynab })) (liveMirrorFetchers "token-erfunden" (YnabBudgetId budget)).PrepareCategoryMirror
 
             runOk "liste-live-vorher" (fetchers "liste-live-vorher" before) |> ignore
             runOk "liste-live-nachher" (fetchers "liste-live-nachher" after) |> ignore
@@ -692,11 +753,6 @@ let mirrorTests =
 // ============================================
 // Was in YNAB fehlt, gilt als gelöscht (budgeting-h5n8x)
 // ============================================
-
-/// Die Merkmale „in YNAB gelöscht“ je Gruppe und Kategorie der Liste.
-let private deletedFlags (list: CategoryList) =
-    (list.Groups |> List.map (fun g -> g.Group.Id, g.Group.DeletedInYnab)),
-    ((list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped |> List.map (fun c -> c.Id, c.DeletedInYnab))
 
 [<Tests>]
 let missingInYnabTests =
@@ -755,7 +811,7 @@ let missingInYnabTests =
             upsertOn anchor ([ listedGroup kept "Bleibt" 0; listedGroup gone "Fehlt" 1 ], [ listed a kept "A" 0; listed b kept "B" 1 ])
             let logs = Collections.Generic.List<string>()
             let port = { portWith connect with Log = logs.Add }
-            let mirror ynab = mirrorWith port at ynab |> Async.RunSynchronously
+            let mirror ynab = mirrorOnce port ynab
 
             mirror [ group kept "Bleibt" [ entry a "A" ] ]
             Expect.equal
@@ -783,7 +839,7 @@ let missingInYnabTests =
             upsertOn anchor ([ listedGroup (id 1) "Bleibt" 0 ], [ listed (id 11) (id 1) "A" 0 ])
             let port = { portWith connect with Log = ignore }
 
-            mirrorWith port at [] |> Async.RunSynchronously
+            mirrorOnce port []
 
             Expect.equal (deletedFlags (loadOn anchor)) ([ id 1, false ], [ cid 11, false ]) "nichts markiert"
     ]
