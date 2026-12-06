@@ -2,7 +2,8 @@ module LedgerEntryChangeWaysTests
 
 // ledger-mmh7k: Jede Einzeländerung an einer Buchung läuft über einen Weg (`applyEntryChange`): Zeile und Detail,
 // Summenzeile, Trefferzahl, ausgegraute Zeilen, Auswahl und Sortierschlüssel. Die Aufzählung geht jeden Weg mal
-// "Buchung geladen oder nur im Detail" mal "Filter passt danach oder nicht" durch das echte `update`. Das Orakel
+// "Buchung geladen oder nur im Detail" mal "Filter passt danach oder nicht oder passt danach wieder" durch das echte
+// `update`. Das Orakel
 // rechnet Treffer, Summe, `FilteredOut`, `LocallyRemoved` und `Picked` selbst aus den erwarteten Zeilen und einer
 // eigenen Filterregel je Fall, nicht aus `rowMatchesFilters` oder dem Modell nach der Antwort.
 
@@ -157,17 +158,33 @@ let private categoryFood =
       OnlyNeedsReview = false
       Fits = fun e -> e.CategoryId = Some foodId }
 
+let private categoryHome =
+    { Name = "Kategorie Haushalt"
+      Filters = { noFilters with CategoryIds = Set.singleton homeId }
+      OnlyNeedsReview = false
+      Fits = fun e -> e.CategoryId = Some homeId }
+
 let private amountUpTo50 =
     { Name = "Betrag bis 50"
       Filters = { noFilters with AmountMax = Some 50m }
       OnlyNeedsReview = false
       Fits = fun e -> abs e.Amount.Amount <= 50m }
 
+let private amountFrom50 =
+    { Name = "Betrag ab 50"
+      Filters = { noFilters with AmountMin = Some 50m }
+      OnlyNeedsReview = false
+      Fits = fun e -> abs e.Amount.Amount >= 50m }
+
 let private searchFor (text: string) =
     { Name = $"Suche {text}"
       Filters = { noFilters with Search = Some text }
       OnlyNeedsReview = false
-      Fits = fun e -> contains text e.Payee || contains text e.Memo || contains text e.CategoryName }
+      Fits =
+        fun e ->
+            let splitNames = e.Splits |> List.choose (fun s -> match s.Target with ToCategory (_, name) -> Some name | _ -> None)
+            contains text e.Payee || contains text e.Memo || contains text e.CategoryName
+            || splitNames |> List.exists (Some >> contains text) }
 
 let private onlyLena =
     { Name = "Chip Rückfrage Lena"
@@ -180,87 +197,113 @@ let private reviewChip = { noFilter with Name = "Chip Zu prüfen"; OnlyNeedsRevi
 // --- Die Wege ----------------------------------------------------------------------------------------------
 
 /// Ein Einzelweg: die Antwort des Servers für die Buchung und der erwartete Stand danach. `Miss`: ein Filter, zu dem
-/// die Buchung vorher passt und danach nicht (`None`: der Weg ändert nichts, was ein Filter prüft).
-type private Way = { Name: string; Answer: LedgerEntryView -> Msg; After: LedgerEntryView -> LedgerEntryView; Miss: Scenario option }
+/// die Buchung vorher passt und danach nicht (`None`: der Weg ändert nichts, was ein Filter prüft). `Hit`: ein Filter,
+/// zu dem sie vorher nicht passt (ausgegraut) und danach wieder (`None`: kein Filter trifft den neuen Stand gezielt,
+/// es gibt keinen für Übertrag, ohne Flag oder geprüft).
+type private Way =
+    { Name: string
+      Answer: LedgerEntryView -> Msg
+      After: LedgerEntryView -> LedgerEntryView
+      Miss: Scenario option
+      Hit: Scenario option }
 
 let private ways : Way list =
     let notLena (e: LedgerEntryView) = { e with Flag = NoFlag }
     [ { Name = "Kategorie"
         Answer = fun e -> EntryCategorySet (e.Id, Some home.CategoryId, Ok changedCategory)
         After = withHome
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = Some categoryHome }
       { Name = "Kategorie Rückgängig"
         Answer = fun e -> EntryCategoryRestored (e.Id, Some home, Ok changedCategory)
         After = withHome
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = Some categoryHome }
       { Name = "Übertrag"
         Answer = fun e -> EntryTransferSet (e.Id, YnabAccountId transferYnabAccount, false, Ok changedCategory)
         After = asTransfer
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = None }
       { Name = "Übertrag Rückgängig"
         Answer = fun e -> EntryTransferSet (e.Id, YnabAccountId transferYnabAccount, true, Ok changedCategory)
         After = asTransfer
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = None }
       { Name = "Split"
         Answer = fun e -> SplitsSaved (e.Id, splitLines, Ok changedCategory)
         After = asSplit
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = Some (searchFor "haushalt") }
       { Name = "Split Rückgängig"
         Answer = fun e -> SplitsRestored (e.Id, splitLines, Ok changedCategory)
         After = asSplit
-        Miss = Some categoryFood }
+        Miss = Some categoryFood
+        Hit = Some (searchFor "haushalt") }
       { Name = "Split mit Betrag"
         Answer = fun e -> SplitsWithAmountSaved (e.Id, splitLines, eur -60m, Ok changedCategory)
         After = fun e -> { asSplit e with Amount = eur -60m }
-        Miss = Some amountUpTo50 }
+        Miss = Some amountUpTo50
+        Hit = Some amountFrom50 }
       { Name = "Flag"
         Answer = fun e -> LenaFlagSet (e.Id, WithdrawLena, Ok flagOutcome)
         After = notLena
-        Miss = Some onlyLena }
+        Miss = Some onlyLena
+        Hit = None }
       { Name = "Flag Rückgängig"
         Answer = fun e -> FlagRestored (e.Id, { Color = None; Name = None }, Ok flagOutcome)
         After = notLena
-        Miss = Some onlyLena }
+        Miss = Some onlyLena
+        Hit = None }
       { Name = "Memo"
         Answer = fun e -> MemoSet (e.Id, Ok memoOutcome)
         After = fun e -> { e with Memo = Some "Milch" }
-        Miss = Some (searchFor "brot") }
+        Miss = Some (searchFor "brot")
+        Hit = Some (searchFor "milch") }
       { Name = "Memo Rückgängig"
         Answer = fun e -> MemoRestored (e.Id, Ok memoOutcome)
         After = fun e -> { e with Memo = Some "Milch" }
-        Miss = Some (searchFor "brot") }
+        Miss = Some (searchFor "brot")
+        Hit = Some (searchFor "milch") }
       { Name = "Betrag"
         Answer = fun e -> AmountSet (e.Id, Ok (amountOutcome e.Amount.Amount -80m))
         After = fun e -> { e with Amount = eur -80m }
-        Miss = Some amountUpTo50 }
+        Miss = Some amountUpTo50
+        Hit = Some amountFrom50 }
       { Name = "Betrag Rückgängig"
         Answer = fun e -> AmountRestored (e.Id, Ok (amountOutcome e.Amount.Amount -80m))
         After = fun e -> { e with Amount = eur -80m }
-        Miss = Some amountUpTo50 }
+        Miss = Some amountUpTo50
+        Hit = Some amountFrom50 }
       { Name = "Payee"
         Answer = fun e -> PayeeSet (e.Id, Ok payeeOutcome)
         After = fun e -> { e with Payee = Some "Aldi" }
-        Miss = Some (searchFor "rewe") }
+        Miss = Some (searchFor "rewe")
+        Hit = Some (searchFor "aldi") }
       { Name = "Payee Rückgängig"
         Answer = fun e -> PayeeRestored (e.Id, Ok payeeOutcome)
         After = fun e -> { e with Payee = Some "Aldi" }
-        Miss = Some (searchFor "rewe") }
+        Miss = Some (searchFor "rewe")
+        Hit = Some (searchFor "aldi") }
       { Name = "Prüfvermerk"
         Answer = fun e -> ReviewMarkSet (e.Id, Reviewed, Ok reviewOutcome)
         After = fun e -> { e with NeedsReview = false }
-        Miss = Some reviewChip }
+        Miss = Some reviewChip
+        Hit = None }
       { Name = "Prüfvermerk Rückgängig"
         Answer = fun e -> ReviewMarkRestored (e.Id, { IsApproved = true; ClearedState = ReviewCleared }, Ok reviewOutcome)
         After = fun e -> { e with NeedsReview = false }
-        Miss = Some reviewChip }
+        Miss = Some reviewChip
+        Hit = None }
       { Name = "Prüfvermerk erneut senden"
         Answer = fun e -> ReviewMarkRetried (e.Id, Ok ReviewMarkSent)
         After = id
-        Miss = None }
+        Miss = None
+        Hit = None }
       { Name = "Neuholung"
         Answer = fun e -> EntryRefreshed (e.Id, Some e, Ok (Some { e with Amount = eur -80m; Memo = Some "Milch" }))
         After = fun e -> { e with Amount = eur -80m; Memo = Some "Milch" }
-        Miss = Some amountUpTo50 } ]
+        Miss = Some amountUpTo50
+        Hit = Some amountFrom50 } ]
 
 /// Was das Orakel nach der Antwort erwartet, aus den Zeilen gerechnet.
 type private Expected =
@@ -275,6 +318,7 @@ type private Expected =
 
 let private oracle (scenario: Scenario) (baseModel: Model) (target: LedgerEntryView) (after: LedgerEntryView) : Expected =
     let loadedBefore = entriesOf baseModel
+    let visibleBefore = loadedBefore |> List.filter scenario.Fits
     let loaded = loadedBefore |> List.exists (fun e -> e.Id = target.Id)
     let leaves = loaded && scenario.OnlyNeedsReview && not after.NeedsReview
     let rows =
@@ -285,6 +329,7 @@ let private oracle (scenario: Scenario) (baseModel: Model) (target: LedgerEntryV
             else Some after)
     let visible = rows |> List.filter scenario.Fits
     let sum (list: LedgerEntryView list) = list |> List.sumBy (fun e -> e.Amount.Amount)
+    let ids (list: LedgerEntryView list) = list |> List.map (fun e -> e.Id) |> Set.ofList
     let reviewDelta =
         match target.NeedsReview, after.NeedsReview with
         | true, false -> -1
@@ -292,19 +337,28 @@ let private oracle (scenario: Scenario) (baseModel: Model) (target: LedgerEntryV
         | _ -> 0
     { Rows = rows
       Detail = after
-      TotalCount = baseModel.TotalCount - List.length loadedBefore + List.length visible
-      TotalAmount = baseModel.TotalAmount.Amount - sum loadedBefore + sum visible
+      TotalCount = baseModel.TotalCount - List.length visibleBefore + List.length visible
+      TotalAmount = baseModel.TotalAmount.Amount - sum visibleBefore + sum visible
       FilteredOut = rows |> List.filter (scenario.Fits >> not) |> List.map (fun e -> e.Id) |> Set.ofList
-      LocallyRemoved = List.length loadedBefore - List.length visible
-      Picked = visible |> List.map (fun e -> e.Id) |> Set.ofList
+      LocallyRemoved = baseModel.LocallyRemoved + List.length visibleBefore - List.length visible
+      // Eine wieder passende Zeile bekommt kein Häkchen zurück: gewählt bleibt, was vorher sichtbar und gewählt war.
+      Picked = Set.intersect (ids visibleBefore) (ids visible)
       NeedsReviewCount = baseModel.NeedsReviewCount + reviewDelta }
 
+/// Ausgangslage: geladene Zeilen, die nicht zum Filter passen, stehen schon ausgegraut (aus Treffer, Summe und
+/// Auswahl heraus, im Versatz gezählt), gewählt sind die sichtbaren.
 let private checkWay (way: Way) (scenario: Scenario) (target: LedgerEntryView) =
+    let loaded = entriesOf (ledger target)
+    let outBefore = loaded |> List.filter (scenario.Fits >> not)
     let baseModel =
         { ledger target with
             Filters = scenario.Filters
             OnlyNeedsReview = scenario.OnlyNeedsReview
-            Selection = Picked (Set.ofList [ rowA.Id; rowB.Id ]) }
+            FilteredOut = outBefore |> List.map (fun e -> e.Id) |> Set.ofList
+            LocallyRemoved = List.length outBefore
+            TotalCount = 10 - List.length outBefore
+            TotalAmount = eur (-500m - (outBefore |> List.sumBy (fun e -> e.Amount.Amount)))
+            Selection = Picked (loaded |> List.filter scenario.Fits |> List.map (fun e -> e.Id) |> Set.ofList) }
     let after = way.After target
     let model = step (way.Answer target) baseModel
     let expected = oracle scenario baseModel target after
@@ -321,15 +375,19 @@ let private checkWay (way: Way) (scenario: Scenario) (target: LedgerEntryView) =
     Expect.equal model.Selection (Picked expected.Picked) $"Auswahl: {where}"
     Expect.equal model.NeedsReviewCount expected.NeedsReviewCount $"Zähler Zu prüfen: {where}"
 
+// ledger-mmh7k
 [<Tests>]
 let entryChangeWays =
-    testList "Einzeländerung: Zeile, Detail, Summe, Filter und Auswahl über einen Weg (ledger-mmh7k)" [
+    testList "Einzeländerung: Zeile, Detail, Summe, Filter und Auswahl über einen Weg" [
         for way in ways do
             for target in [ rowA; rowD ] do
-                let scenarios = noFilter :: (way.Miss |> Option.toList)
-                for scenario in scenarios do
+                let scenarios =
+                    [ yield "ohne Filter", noFilter
+                      for s in Option.toList way.Miss -> "passt danach nicht", s
+                      for s in Option.toList way.Hit -> "vorher ausgegraut, passt danach wieder", s ]
+                for case, scenario in scenarios do
                     let where = if target.Id = rowD.Id then "nur im Detail" else "geladen"
-                    testCase $"{way.Name}, {where}, {scenario.Name}: Orakel stimmt" <| fun () -> checkWay way scenario target
+                    testCase $"{way.Name}, {where}, {case} ({scenario.Name}): Orakel stimmt" <| fun () -> checkWay way scenario target
     ]
 
 // --- Späte Antworten: alle Reihenfolgen (Doktrin Punkt 20) -------------------------------------------------
@@ -351,9 +409,10 @@ type private LateEvent =
 let private page (count: int) (amount: decimal) : LedgerEntryPage =
     { Entries = []; TotalCount = count; TotalAmount = eur amount; DeletedCount = 0; NeedsReviewCount = 5; AskLenaCount = 5; WithoutCategoryCount = 0 }
 
+// ledger-mmh7k
 [<Tests>]
 let lateAnswers =
-    testList "Späte Antworten: Memo, Betrag und zwei Summenabfragen in jeder Reihenfolge (ledger-mmh7k)" [
+    testList "Späte Antworten: Memo, Betrag und zwei Summenabfragen in jeder Reihenfolge" [
         // Bug: `TotalsRefreshed` prüfte nur die Liste, nicht die Abfrage; eine ältere Antwort überschrieb Treffer und
         // Summe einer neueren oder einer lokalen Fortschreibung.
         testCase "Detail, Summe und Treffer stimmen nach jeder Reihenfolge mit dem Orakel" <| fun () ->
@@ -370,7 +429,14 @@ let lateAnswers =
                 | FirstTotals -> firstAnswer (Ok firstPage)
                 | SecondTotals -> secondAnswer (Ok secondPage)
             for order in permutations [ MemoAnswer; AmountAnswer; FirstTotals; SecondTotals ] do
-                let model = order |> List.fold (fun m e -> step (msgOf e) m) started
+                // Die gesendeten Folgenachrichten je Schritt, für den Neustart der offenen Abfrage.
+                let model, sentPerStep =
+                    order
+                    |> List.fold
+                        (fun (m, sent) e ->
+                            let m', s = run (msgOf e) m
+                            m', sent @ [ s ])
+                        (started, [])
                 // Orakel: Zeile A (Memo, Betrag), Trefferzahl und Summe; die zweite Abfrage gilt nur, solange keine
                 // Einzeländerung Treffer oder Summe fortgeschrieben hat, die erste nie.
                 let mutable memo = Some "Brot"
@@ -378,8 +444,13 @@ let lateAnswers =
                 let mutable count = start.TotalCount
                 let mutable sum = start.TotalAmount.Amount
                 let mutable secondValid = true
+                // Eine Abfrage ist offen, bis die zweite Antwort angenommen ist. Schreibt eine Einzeländerung Treffer
+                // oder Summe fort, solange eine offen ist, startet der Client sie neu.
+                let mutable pending = true
+                let restarts = Collections.Generic.List<bool>()
                 let visible () = search.Fits { rowA with Memo = memo; Amount = eur amount }
                 for event in order do
+                    let mutable changed = false
                     match event with
                     | MemoAnswer ->
                         let was = visible ()
@@ -388,17 +459,25 @@ let lateAnswers =
                             count <- count - 1
                             sum <- sum - amount
                             secondValid <- false
+                            changed <- true
                     | AmountAnswer ->
                         if visible () then
                             sum <- sum + (-80m - amount)
                             secondValid <- false
+                            changed <- true
                         amount <- -80m
                     | FirstTotals -> ()
                     | SecondTotals ->
                         if secondValid then
                             count <- secondPage.TotalCount
                             sum <- secondPage.TotalAmount.Amount
+                            pending <- false
+                    restarts.Add (changed && pending)
                 let where = order |> List.map string |> String.concat ", "
+                Expect.equal
+                    (sentPerStep |> List.map (List.contains RunRefreshTotals))
+                    (List.ofSeq restarts)
+                    $"Neustart der offenen Summenabfrage je Schritt: {where}"
                 let detail = model.DetailFor |> Option.get
                 Expect.equal (detail.Memo, detail.Amount.Amount) (Some "Milch", -80m) $"Detail: {where}"
                 Expect.equal model.TotalCount count $"Trefferzahl: {where}"
@@ -411,9 +490,10 @@ let lateAnswers =
 let private single (target: LedgerEntryView) (msg: Msg) (prepare: Model -> Model) : Model * Msg list =
     run msg (prepare (ledger target))
 
+// ledger-mmh7k
 [<Tests>]
 let regressions =
-    testList "Kassenbuch zeigt nach einer Änderung den neuen Stand (ledger-mmh7k)" [
+    testList "Kassenbuch zeigt nach einer Änderung den neuen Stand" [
         // Bug: `applyReviewMarkResult` suchte nur in `Entries`. Ein Detail über `#/ledger/entry/<id>` zeigte nach
         // „Geprüft“ weiter „zu prüfen“, obwohl der Server den Vermerk gesetzt hatte.
         testCase "Geprüft am Detail einer nicht geladenen Buchung schreibt das Detail und den Zähler fort" <| fun () ->
@@ -426,6 +506,12 @@ let regressions =
             let model, _ = single rowD (ReviewMarkSet (rowD.Id, Reviewed, Ok reviewOutcome)) (fun m -> { m with SelectedFilter = Some (OneAccount otherAccount) })
             Expect.isFalse model.DetailFor.Value.NeedsReview "Detail zeigt geprüft"
             Expect.equal model.NeedsReviewCount 5 "anderes Konto: Zähler bleibt"
+
+        // Gegenprobe zu `inAccountScope`: das eigene Konto als Filter zählt wie „Alle Konten“.
+        testCase "Geprüft am Detail einer nicht geladenen Buchung des gewählten Kontos schreibt den Zähler fort" <| fun () ->
+            let model, _ = single rowD (ReviewMarkSet (rowD.Id, Reviewed, Ok reviewOutcome)) (fun m -> { m with SelectedFilter = Some (OneAccount account) })
+            Expect.isFalse model.DetailFor.Value.NeedsReview "Detail zeigt geprüft"
+            Expect.equal model.NeedsReviewCount 4 "eigenes Konto: Zähler folgt"
 
         testCase "Geprüft am Detail, während die Liste noch lädt, schreibt das Detail fort" <| fun () ->
             let model, _ = single rowA (ReviewMarkSet (rowA.Id, Reviewed, Ok reviewOutcome)) (fun m -> { m with Entries = Loading })
@@ -455,6 +541,24 @@ let regressions =
             Expect.equal (entriesOf model |> List.map (fun e -> e.Id)) [ rowB.Id ] "Zeile verlässt die Liste"
             Expect.equal (model.TotalCount, model.TotalAmount.Amount) (9, -500m + 42.80m) "Treffer und Summe"
             Expect.isFalse model.DetailFor.Value.NeedsReview "Detail zeigt geprüft"
+
+        // Zweig `wasOut` in `applyReviewMarkResult`: eine ausgegraute Zeile ist schon aus Treffer, Summe und Versatz
+        // heraus; verlässt sie mit „Geprüft“ die Liste, zählt sie nicht ein zweites Mal ab.
+        testCase "Geprüft an einer ausgegrauten Zeile mit Chip Zu prüfen lässt Treffer, Summe und Versatz stehen" <| fun () ->
+            let out = { rowA with Memo = Some "Milch" }
+            let model, _ =
+                single out (ReviewMarkSet (rowA.Id, Reviewed, Ok reviewOutcome)) (fun m ->
+                    { m with
+                        Entries = Success [ out; rowB ]
+                        Filters = (searchFor "brot").Filters
+                        OnlyNeedsReview = true
+                        FilteredOut = Set.singleton rowA.Id
+                        LocallyRemoved = 1
+                        TotalCount = 9
+                        TotalAmount = eur (-500m + 42.80m) })
+            Expect.equal (entriesOf model |> List.map (fun e -> e.Id)) [ rowB.Id ] "Zeile verlässt die Liste"
+            Expect.isEmpty model.FilteredOut "nicht mehr ausgegraut"
+            Expect.equal (model.TotalCount, model.TotalAmount.Amount, model.LocallyRemoved) (9, -500m + 42.80m, 1) "Treffer, Summe und Versatz"
 
         // Bug: `applyReviewMarkBatch` schrieb `DetailFor` nie fort. Am PC zeigte das Panel nach „Geprüft“ für die
         // Auswahl weiter „zu prüfen“ und den Knopf „Geprüft“.
@@ -593,6 +697,54 @@ let regressions =
             let changed = step (AmountSet (rowA.Id, Ok (amountOutcome -42.80m -80m))) started
             let model = step (answer (Ok (page 7 -70m))) changed
             Expect.equal (model.TotalCount, model.TotalAmount.Amount) (10, -500m - 37.20m) "die lokale Fortschreibung bleibt"
+
+        // Bug: eine lokale Fortschreibung machte die offene Summenabfrage alt, ohne sie neu zu starten. Nach einem
+        // Betrag an einem Übertrag mit nicht geladener Gegenbuchung verwarf der Client die Antwort, sobald eine andere
+        // Zeile aus der Suche fiel; der Summenzeile fehlte der Anteil der Gegenbuchung bis „Neu laden“.
+        testCase "Offene Summenabfrage, danach fällt eine Zeile aus der Suche: die Abfrage startet neu und gilt" <| fun () ->
+            let transfer = { rowA with IsTransfer = true; TransferAccountId = Some transferYnabAccount }
+            let outcome = { amountOutcome -42.80m -80m with CounterpartEntryId = Some (Guid.NewGuid ()) }
+            let changed, sent =
+                single transfer (AmountSet (rowA.Id, Ok outcome)) (fun m -> { m with Entries = Success [ transfer; rowB ]; Filters = (searchFor "brot").Filters })
+            Expect.contains sent RunRefreshTotals "Summenabfrage für die Gegenbuchung"
+            let started, staleAnswer = Components.Ledger.State.startTotalsRefresh changed
+            let memoOnB = { memoOutcome with PreviousMemo = Some "Brot"; CurrentMemo = Some "Milch" }
+            let fallen, restart = run (MemoSet (rowB.Id, Ok memoOnB)) started
+            Expect.equal fallen.FilteredOut (Set.singleton rowB.Id) "B ausgegraut"
+            Expect.contains restart RunRefreshTotals "die offene Abfrage startet neu"
+            let restarted, freshAnswer = Components.Ledger.State.startTotalsRefresh fallen
+            let ignored = step (staleAnswer (Ok (page 10 -580m))) restarted
+            Expect.equal (ignored.TotalCount, ignored.TotalAmount.Amount) (fallen.TotalCount, fallen.TotalAmount.Amount) "die alte Antwort gilt nicht"
+            let answered = step (freshAnswer (Ok (page 9 -570m))) ignored
+            Expect.equal (answered.TotalCount, answered.TotalAmount.Amount) (9, -570m) "die neu gestartete gilt"
+            // Danach ist keine Abfrage mehr offen: eine weitere Fortschreibung startet keine.
+            let _, after = run (MemoSet (rowA.Id, Ok memoOutcome)) answered
+            Expect.isFalse (after |> List.contains RunRefreshTotals) "keine offene Abfrage, kein Neustart"
+
+        testCase "Ohne offene Summenabfrage startet eine Fortschreibung keine" <| fun () ->
+            let _, sent = single rowA (MemoSet (rowA.Id, Ok memoOutcome)) (fun m -> { m with Filters = (searchFor "brot").Filters })
+            Expect.isFalse (sent |> List.contains RunRefreshTotals) "keine Summenabfrage"
+
+        // Bug: eine gescheiterte Summenabfrage fiel still durch. Nach einer nicht geladenen Gegenbuchung blieb die
+        // Summenzeile ohne Hinweis falsch.
+        testCase "Die zuletzt gestartete Summenabfrage scheitert: Leiste Neu laden, das Nachladen ruht" <| fun () ->
+            let started, answer = Components.Ledger.State.startTotalsRefresh (ledger rowA)
+            let failed = step (answer (Error "weg")) started
+            Expect.isTrue failed.OrderStale "Leiste Neu laden"
+            Expect.equal (failed.TotalCount, failed.TotalAmount.Amount) (10, -500m) "Treffer und Summe bleiben"
+            let _, more = run LoadMoreEntries failed
+            Expect.isEmpty more "keine weitere Seite vor Neu laden"
+            // Danach ist keine Abfrage mehr offen.
+            let _, sent = run (AmountSet (rowA.Id, Ok (amountOutcome -42.80m -80m))) failed
+            Expect.isFalse (sent |> List.contains RunRefreshTotals) "kein Neustart"
+
+        testCase "Eine ältere Summenabfrage scheitert, die neuere läuft: keine Leiste" <| fun () ->
+            let first, firstAnswer = Components.Ledger.State.startTotalsRefresh (ledger rowA)
+            let started, secondAnswer = Components.Ledger.State.startTotalsRefresh first
+            let failed = step (firstAnswer (Error "weg")) started
+            Expect.isFalse failed.OrderStale "keine Leiste"
+            let answered = step (secondAnswer (Ok (page 7 -70m))) failed
+            Expect.equal (answered.TotalCount, answered.TotalAmount.Amount) (7, -70m) "die neuere gilt"
 
         // Bug N2: ein Übertrag lief weder durch den Filter noch setzte er `OrderStale`.
         testCase "Übertrag bei Chip Ohne Kategorie und Sortierung nach Kategorie: ausgegraut und Leiste Neu laden" <| fun () ->
