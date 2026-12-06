@@ -92,10 +92,25 @@ let checkBotDailyLimit (usedSumEur: decimal) (usedCount: int) (amountEur: decima
 // Kategorie-Auflösung
 // ============================================
 
-/// Kategorien, die Bob wählen darf: nicht die internen YNAB-Kategorien, nicht versteckte.
-let selectableBotCategories (categories: YnabCategory list) : YnabCategory list =
+/// Kategorien, die Bob wählen darf: nicht die internen YNAB-Kategorien, nicht versteckte und nicht die in BB wirksam
+/// deaktivierten (ledger-xeza9, ADR 0088 Nachtrag 2026-11-20 Punkt 2, ADR 0097 Nachtrag 2026-12-06). `deactivated` ist das Set
+/// aus `Shared.Budgeting.effectiveDeactivated`: selbst deaktiviert oder in einer deaktivierten Gruppe. Die Ausnahme
+/// der Budget-Liste (wieder sichtbar bei Aktivität oder Verfügbarem) gilt hier nicht, das ist Auswahl.
+let selectableBotCategories (deactivated: Set<Guid>) (categories: YnabCategory list) : YnabCategory list =
     categories
-    |> List.filter (fun c -> c.GroupName <> internalMasterGroupName && not c.Hidden)
+    |> List.filter (fun c ->
+        let (YnabCategoryId id) = c.Id
+        c.GroupName <> internalMasterGroupName && not c.Hidden && not (deactivated.Contains id))
+
+/// Die Meldung des Commits, wenn die Kategorie der Vorschau inzwischen in BB wirksam deaktiviert ist (ledger-xeza9).
+let botCategoryDeactivatedText (name: string) =
+    $"Die Kategorie '{name}' ist in BB deaktiviert, bitte eine neue Vorschau anlegen"
+
+/// Prüft beim Commit, ob die Kategorie der Vorschau noch wählbar ist (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06). `deactivated`
+/// kommt aus `effectiveDeactivated` mit BBs frisch gelesenem Zustand und der Gruppe, die die Vorschau sich gemerkt hat.
+let checkBotCategoryActive (deactivated: Set<Guid>) (category: YnabCategory) : Result<unit, string> =
+    let (YnabCategoryId id) = category.Id
+    if deactivated.Contains id then Error (botCategoryDeactivatedText category.Name) else Ok ()
 
 /// Ergebnis der Kategorie-Auflösung. BB rät nicht: bei keinem oder mehreren Treffern
 /// kommt eine Kandidatenliste statt einer Wahl.
@@ -105,10 +120,10 @@ type BotCategoryResolution =
     | BotCategoryAmbiguous of candidates: YnabCategory list
 
 /// Löst `query` (Id oder Name, ohne Beachtung der Groß-/Kleinschreibung) gegen die wählbaren
-/// Kategorien auf. Genau ein Treffer wird übernommen. Ohne Treffer sind die Kandidaten die
+/// Kategorien auf (`selectableBotCategories`, also ohne die in BB wirksam deaktivierten). Genau ein Treffer wird übernommen. Ohne Treffer sind die Kandidaten die
 /// Kategorien, deren Name den Suchtext enthält (oder umgekehrt).
-let resolveBotCategory (categories: YnabCategory list) (query: string) : BotCategoryResolution =
-    let selectable = selectableBotCategories categories
+let resolveBotCategory (deactivated: Set<Guid>) (categories: YnabCategory list) (query: string) : BotCategoryResolution =
+    let selectable = selectableBotCategories deactivated categories
     let q = query.Trim()
     let byId =
         match Guid.TryParse q with

@@ -6,8 +6,8 @@ status: accepted
 date: 2026-11-19
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-b7k2q]
-related_adrs: [0066, 0068]
+related_tasks: [ledger-b7k2q, ledger-xeza9]
+related_adrs: [0066, 0068, 0088]
 related_research: []
 ---
 
@@ -81,3 +81,45 @@ Schnittstelle:
   8192 und 8193 Bytes, 401 ohne Token) und `src/Tests/BotValidationTests.fs` (Kategorie mit 200
   und 201 Zeichen).
 - Kein Client-Code und keine UI betroffen.
+
+## Nachtrag 2026-12-06, in BB deaktivierte Kategorien (ledger-xeza9, Roman 2026-12-05)
+
+Das Bestandsreview budgeting vom 2026-12-05 (Gruppe G2) fand: Die Kategorienverwaltung (ADR 0088) kam nach Bob.
+`selectableBotCategories` ließ nur interne und versteckte Kategorien weg, Bob bekam in BB deaktivierte Kategorien
+angeboten und konnte darauf buchen.
+
+5. **Kategorie in BB wirksam deaktiviert.** Wirksam deaktiviert heißt wie in ADR 0088 Nachtrag 2026-11-20 Punkt 2:
+   selbst deaktiviert oder in einer deaktivierten Gruppe nach YNABs heutiger Zuordnung (`effectiveDeactivated`, eine
+   Stelle in `src/Shared`).
+   - `GET /bot/categories` liefert keine solche Kategorie.
+   - Die Vorschau behandelt sie wie eine unbekannte: 422 `category_not_found` mit „Keine Kategorie passt zu '…'“, sie
+     steht in keiner Kandidatenliste. Haben eine deaktivierte und eine aktive denselben Namen, löst die Vorschau auf
+     die aktive auf. Entschieden von Roman am 2026-12-05.
+   - Der Commit prüft neu, nach dem Blick ins Kassenbuch (`bookedFromLedger`) und vor dem Datumsfenster: Wurde die
+     Kategorie oder ihre Gruppe nach der Vorschau deaktiviert, antwortet er 422 `category_deactivated` mit „Die
+     Kategorie '<Name>' ist in BB deaktiviert, bitte eine neue Vorschau anlegen“, ohne Buchung und Push. Das Ergebnis
+     bleibt im Commit-Slot wie bei `date_not_allowed` (Punkt 3). Die Gruppe merkt sich die Vorschau, der Commit ruft
+     YNAB nicht auf. Entschieden von Roman am 2026-12-05.
+   - BBs Kategorie-Zustand wird je Anfrage frisch gelesen und nicht gecacht; Kategorien und ihre Zuordnung zu Gruppen
+     kommen weiter aus einem YNAB-Aufruf, 5 Minuten gecacht (ADR 0068 Punkt 4).
+   - **Nicht lesbar heißt gesperrt (fail-closed).** Ist BBs Kategorie-Zustand nicht lesbar, antworten Vorschau, Commit
+     und `GET /bot/categories` 503 `category_state_unavailable` mit „BBs Kategorie-Zustand ist nicht lesbar, Bob kann
+     gerade nicht buchen“. Es entsteht keine Vorschau, keine Buchung, kein Push. Der Commit liest den Zustand, bevor er
+     beginnt; mit 503 hat er nicht begonnen, ein späterer Aufruf derselben `preview_id` prüft neu, nach Ablauf der
+     15 Minuten gilt 410.
+   - Fest im Code wie Punkt 4, nicht konfigurierbar.
+
+Gründe:
+
+- **Fail-closed statt bestem Bemühen.** Vorbild ist Targets anwenden (ADR 0088 Nachtrag 2026-11-09): es geht um Geld,
+  und ADR 0068 und dieser ADR erlauben nur strengere Grenzen. `layoutBestEffort` der Picker hätte bei unlesbarem
+  Zustand alles freigegeben.
+- **Zustand vor dem Start des Commits lesen.** Läge die 503 im Commit-Slot, bliebe die Vorschau bis zum Wegwerfen
+  gesperrt, und ein Neustart des Slots nach Ablauf der 15 Minuten buchte eine veraltete Vorschau. So gilt für einen
+  Commit, der nie begann, weiter die Ablaufzeit. Folge: Eine schon gebuchte Vorschau meldet bei unlesbarem Zustand
+  503 statt 200, nach der Wiederherstellung wieder 200 mit derselben Buchung.
+- **Keine Ausnahme bei Aktivität oder Verfügbarem.** Die Budget-Liste zeigt eine deaktivierte Kategorie mit Geld
+  wieder an; das ist Anzeige. Für Bob ist es Auswahl (ADR 0088 Punkt 2).
+
+Belegt durch Tests in `src/Tests/BotDomainTests.fs` (Liste „Bot Kategorien: in BB wirksam deaktiviert“) und
+`src/Tests/BotApiTests.fs` (Abschnitt ledger-xeza9, dazu der Live-Port `LoadCategoryLayout` gegen die Datenbank).

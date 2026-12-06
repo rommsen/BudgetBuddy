@@ -648,7 +648,8 @@ let botCashBookingTests =
                 MaxAmountEur = fun () -> Server.ServerConfig.Default
                 Now = fun () -> today.AddHours 10.0
                 BerlinZone = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-                LoadCategories = fun () -> async.Return (Ok [ category ])
+                LoadCategories = fun () -> async.Return (Ok ([ category ], []))
+                LoadCategoryLayout = fun () -> async.Return (Ok Shared.Budgeting.emptyCategoryLayout)
                 ResolveTarget =
                     fun () ->
                         async.Return (Ok { LedgerAccountId = ledgerAccount; YnabAccountId = ynabAccount; AccountName = "Bar" } : Result<Server.BotApi.BotTarget, string>)

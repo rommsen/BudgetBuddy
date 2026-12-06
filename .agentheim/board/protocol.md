@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 09:42 -- Task verified and completed: ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
+
+**Type:** Work / Task completion
+**Task:** ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
+**Summary:** Bob sieht und bucht keine in BB wirksam deaktivierten Kategorien mehr: GET /bot/categories lässt sie weg, die Vorschau meldet 422 category_not_found, der Commit prüft neu (422 category_deactivated), und bei unlesbarem Kategorie-Zustand sperrt die Schnittstelle mit 503 category_state_unavailable.
+**Duration:** 38m
+**Verification:** PASS (iteration 1)
+**Files changed:** 6
+**Tests added:** 17
+**ADRs written:** 0097 (Nachtrag), 0088 (Verweis)
+
+---
+
 ## 2026-12-06 09:10 -- Batch started: [ledger-xeza9, budgeting-kyxjj]
 
 **Type:** Work / Batch start

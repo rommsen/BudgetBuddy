@@ -39,6 +39,10 @@ type BotPreview = {
     Direction: BotDirection
     Payee: string
     Category: YnabCategory
+    /// Die Gruppe der Kategorie, wie YNAB sie bei der Vorschau zuordnete (ledger-xeza9). Damit prüft der Commit
+    /// ohne YNAB-Aufruf, ob Kategorie oder Gruppe inzwischen in BB deaktiviert ist. `None`, wenn YNAB keine Gruppe
+    /// nannte; dann zählt nur der eigene Zustand der Kategorie.
+    CategoryGroupId: Guid option
     Date: DateTime
     Memo: string option
 }
@@ -56,11 +60,13 @@ type BotCommitResult = {
 let unknownPushStateText = "Ob der Push zu YNAB gelang, ist unbekannt; der Spiegel gleicht ab"
 
 /// Ausgang eines Commits: gebucht, wegen der Tagesgrenze oder wegen des Datumsfensters am
-/// Berliner Tag des Commits abgelehnt (ADR 0068), oder die Vorschau ist weg.
+/// Berliner Tag des Commits abgelehnt (ADR 0068), wegen einer inzwischen in BB deaktivierten
+/// Kategorie abgelehnt (ledger-xeza9), oder die Vorschau ist weg.
 type BotCommitOutcome =
     | BotBooked of BotCommitResult
     | BotDailyLimitReached of message: string
     | BotDateNotAllowed of message: string
+    | BotCategoryDeactivated of message: string
     | BotPreviewGone
 
 /// Der Commit einer Vorschau: die beim ersten Aufruf festgelegte `EntryId` und der laufende
@@ -167,13 +173,17 @@ type BotRateLimiter(limit: int, window: TimeSpan) =
                 let wait = hits.Peek() + window - now
                 Some (max 1 (int (Math.Ceiling wait.TotalSeconds))))
 
-/// Kategorien-Cache der Bot-Schnittstelle. Nur Erfolge werden gehalten; ein Fehler ohne
-/// gültigen Cache geht an den Aufrufer.
+/// Die Kategorien aus YNAB und ihre Zuordnung zu Gruppen (Gruppe, Kategorie), aus einem Aufruf (ledger-xeza9).
+type BotCategories = YnabCategory list * (Guid * Guid) list
+
+/// Kategorien-Cache der Bot-Schnittstelle: Kategorien und Zuordnung. Nur Erfolge werden gehalten; ein Fehler ohne
+/// gültigen Cache geht an den Aufrufer. BBs Kategorie-Zustand gehört nicht hinein, er wird je Anfrage frisch
+/// gelesen (`LoadCategoryLayout`).
 type BotCategoryCache() =
     let gate = new Threading.SemaphoreSlim(1, 1)
-    let mutable cached : (DateTime * YnabCategory list) option = None
+    let mutable cached : (DateTime * BotCategories) option = None
 
-    member _.Get(now: DateTime, load: unit -> Async<Result<YnabCategory list, string>>) : Async<Result<YnabCategory list, string>> =
+    member _.Get(now: DateTime, load: unit -> Async<Result<BotCategories, string>>) : Async<Result<BotCategories, string>> =
         async {
             do! gate.WaitAsync() |> Async.AwaitTask
             try
@@ -198,7 +208,11 @@ type BotDeps = {
     Now: unit -> DateTime
     /// Europe/Berlin, einmal beim Start aufgelöst: Kalendertag für Datumsfenster und Tagesgrenze.
     BerlinZone: TimeZoneInfo
-    LoadCategories: unit -> Async<Result<YnabCategory list, string>>
+    /// Kategorien und ihre Zuordnung zu Gruppen aus YNAB, über `BotCategoryCache` 5 Minuten gehalten.
+    LoadCategories: unit -> Async<Result<BotCategories, string>>
+    /// BBs Kategorie-Zustand (deaktivierte Kategorien und Gruppen, ADR 0088), je Anfrage frisch gelesen, nie gecacht
+    /// (ledger-xeza9). Ein Fehler sperrt Vorschau, Commit und Kategorienliste (fail-closed, 503).
+    LoadCategoryLayout: unit -> Async<Result<Shared.Budgeting.CategoryLayout, string>>
     ResolveTarget: unit -> Async<Result<BotTarget, string>>
     /// Der Push nach YNAB auf das Konto der Vorschau, mit dem Request, den die Barbuchung
     /// (`Ledger.CommandHandlers.addCashBookingWith`) aus denselben Werten wie die
@@ -218,6 +232,10 @@ type BotDeps = {
 /// Kategorien über den Cache; Vorschau und `GET /bot/categories` teilen ihn.
 let private cachedCategories (deps: BotDeps) =
     deps.Categories.Get(deps.Now(), deps.LoadCategories)
+
+/// Die Antwort, wenn BBs Kategorie-Zustand nicht lesbar ist (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06): fail-closed,
+/// wie `deactivatedForTargets` (ADR 0088 Nachtrag 2026-11-09), nicht wie `layoutBestEffort`.
+let categoryStateUnavailableText = "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen"
 
 // ============================================
 // Antworten
@@ -316,6 +334,10 @@ let private readBody (ctx: HttpContext) : Task<string option> =
             return Some text
     }
 
+/// 503 `category_state_unavailable`: BBs Kategorie-Zustand ist nicht lesbar (ledger-xeza9).
+let private categoryStateUnavailable : HttpHandler =
+    respond 503 (errorBody "category_state_unavailable" categoryStateUnavailableText [])
+
 let private fieldErrorsResponse (errors: BotFieldError list) : HttpHandler =
     let fields =
         errors
@@ -357,37 +379,49 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
                                 match categories with
                                 | Error reason ->
                                     return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-                                | Ok categories ->
-                                    let unresolved code message (candidates: YnabCategory list) =
-                                        respond
-                                            422
-                                            (errorBody code message [ "candidates", Encode.list (candidates |> List.map categoryJson) ])
-                                    match resolveBotCategory categories input.Category with
-                                    | BotCategoryUnknown candidates ->
-                                        return!
-                                            unresolved "category_not_found" $"Keine Kategorie passt zu '{input.Category}'" candidates earlyReturn ctx
-                                    | BotCategoryAmbiguous candidates ->
-                                        return!
-                                            unresolved "category_ambiguous" $"Mehrere Kategorien passen zu '{input.Category}'" candidates earlyReturn ctx
-                                    | BotCategoryResolved category ->
-                                        deps.Store.Purge now
-                                        let preview = {
-                                            Id = Guid.NewGuid()
-                                            CreatedAt = now
-                                            ExpiresAt = now + previewTtl
-                                            Target = target
-                                            AmountEur = input.AmountEur
-                                            Direction = input.Direction
-                                            Payee = input.Payee
-                                            Category = category
-                                            Date = input.Date
-                                            Memo = input.Memo
-                                        }
-                                        // Erst den Rumpf bauen, dann speichern: scheitert der Rumpf, antwortet der
-                                        // Catch mit `preview_failed`, und es liegt keine Vorschau im Speicher.
-                                        let body = previewJson preview
-                                        deps.Store.Add preview
-                                        return! respond 200 body earlyReturn ctx
+                                | Ok (categories, placements) ->
+                                    // BBs Zustand frisch, nicht aus dem Cache: eine eben deaktivierte Kategorie fehlt ab der
+                                    // nächsten Anfrage (ledger-xeza9).
+                                    let! layout = deps.LoadCategoryLayout() |> Async.StartAsTask
+                                    match layout with
+                                    | Error reason ->
+                                        eprintfn "[Bot] Kategorie-Zustand nicht lesbar: %s" reason
+                                        return! categoryStateUnavailable earlyReturn ctx
+                                    | Ok layout ->
+                                        let deactivated = Shared.Budgeting.effectiveDeactivated layout placements
+                                        let unresolved code message (candidates: YnabCategory list) =
+                                            respond
+                                                422
+                                                (errorBody code message [ "candidates", Encode.list (candidates |> List.map categoryJson) ])
+                                        match resolveBotCategory deactivated categories input.Category with
+                                        | BotCategoryUnknown candidates ->
+                                            return!
+                                                unresolved "category_not_found" $"Keine Kategorie passt zu '{input.Category}'" candidates earlyReturn ctx
+                                        | BotCategoryAmbiguous candidates ->
+                                            return!
+                                                unresolved "category_ambiguous" $"Mehrere Kategorien passen zu '{input.Category}'" candidates earlyReturn ctx
+                                        | BotCategoryResolved category ->
+                                            deps.Store.Purge now
+                                            let preview = {
+                                                Id = Guid.NewGuid()
+                                                CreatedAt = now
+                                                ExpiresAt = now + previewTtl
+                                                Target = target
+                                                AmountEur = input.AmountEur
+                                                Direction = input.Direction
+                                                Payee = input.Payee
+                                                Category = category
+                                                CategoryGroupId =
+                                                    let (YnabCategoryId categoryId) = category.Id
+                                                    placements |> List.tryFind (fun (_, c) -> c = categoryId) |> Option.map fst
+                                                Date = input.Date
+                                                Memo = input.Memo
+                                            }
+                                            // Erst den Rumpf bauen, dann speichern: scheitert der Rumpf, antwortet der
+                                            // Catch mit `preview_failed`, und es liegt keine Vorschau im Speicher.
+                                            let body = previewJson preview
+                                            deps.Store.Add preview
+                                            return! respond 200 body earlyReturn ctx
             with ex ->
                 eprintfn "[Bot] Vorschau fehlgeschlagen: %O" ex
                 return! respond 500 (errorBody "preview_failed" previewFailedText []) earlyReturn ctx
@@ -411,14 +445,28 @@ let private bookedFromLedger (entryId: Ledger.Events.EntryId) : Async<BotCommitR
                     { EntryId = id; PushedToYnab = false; PushError = Some unknownPushStateText })
     }
 
-/// Prüft Datumsfenster und Tagesgrenze am Zeitpunkt des Commits und bucht. Das Fenster wird neu
+/// Prüft die Kategorie gegen BBs Zustand (ledger-xeza9), dann Datumsfenster und Tagesgrenze am Zeitpunkt des Commits
+/// und bucht. Das Fenster wird neu
 /// geprüft, weil der Commit nach Berliner Mitternacht an einem anderen Tag liegen kann als die
 /// Vorschau (ledger-b7k2q, ADR 0068 Punkt 3). Ein `now` für Prüfung, Zählung und Buchung.
-let private bookWithinBotLimits (deps: BotDeps) (p: BotPreview) (entryId: Ledger.Events.EntryId) : Async<BotCommitOutcome> =
+let private bookWithinBotLimits
+    (deps: BotDeps)
+    (layout: Shared.Budgeting.CategoryLayout)
+    (p: BotPreview)
+    (entryId: Ledger.Events.EntryId)
+    : Async<BotCommitOutcome> =
     async {
         let now = deps.Now()
-        match checkBotBookingDate (berlinDayOf deps.BerlinZone now) p.Date with
-        | Error reason -> return BotDateNotAllowed reason
+        // Kategorie oder Gruppe nach der Vorschau in BB deaktiviert (ledger-xeza9): gegen BBs frisch gelesenen Zustand
+        // und die Gruppe, die die Vorschau sich gemerkt hat, ohne YNAB-Aufruf.
+        let (YnabCategoryId categoryId) = p.Category.Id
+        let placement = p.CategoryGroupId |> Option.map (fun groupId -> groupId, categoryId) |> Option.toList
+        let rejection =
+            checkBotCategoryActive (Shared.Budgeting.effectiveDeactivated layout placement) p.Category
+            |> Result.mapError BotCategoryDeactivated
+            |> Result.bind (fun () -> checkBotBookingDate (berlinDayOf deps.BerlinZone now) p.Date |> Result.mapError BotDateNotAllowed)
+        match rejection with
+        | Error outcome -> return outcome
         | Ok () ->
             let! usedSum, usedCount = loadDailyUsage deps.BerlinZone now
             match checkBotDailyLimit usedSum usedCount p.AmountEur with
@@ -461,13 +509,18 @@ let private bookWithinBotLimits (deps: BotDeps) (p: BotPreview) (entryId: Ledger
 /// Spiegel sind dafür zuständig), auch wenn der Commit inzwischen am nächsten Berliner Tag liegt.
 /// Sonst bucht der Versuch mit derselben `entryId`, wieder unter Prüfung von Datumsfenster und
 /// Tagesgrenze am Zeitpunkt des Commits (ADR 0068).
-let private bookPreview (deps: BotDeps) (p: BotPreview) (entryId: Ledger.Events.EntryId) : Async<BotCommitOutcome> =
+let private bookPreview
+    (deps: BotDeps)
+    (layout: Shared.Budgeting.CategoryLayout)
+    (p: BotPreview)
+    (entryId: Ledger.Events.EntryId)
+    : Async<BotCommitOutcome> =
     async {
         do! bookingGate.WaitAsync() |> Async.AwaitTask
         try
             match! bookedFromLedger entryId with
             | Some booked -> return BotBooked booked
-            | None -> return! bookWithinBotLimits deps p entryId
+            | None -> return! bookWithinBotLimits deps layout p entryId
         finally
             bookingGate.Release() |> ignore
     }
@@ -487,15 +540,25 @@ let private commitHandler (deps: BotDeps) (idText: string) : HttpHandler =
                         respond 410 (errorBody "preview_expired" "Die Vorschau ist abgelaufen, bitte neu anlegen" []) earlyReturn ctx
                 | Some preview ->
                     try
-                        let! outcome = deps.Store.CommitOnce(id, bookPreview deps preview)
-                        match outcome with
-                        | BotBooked result -> return! respond 200 (commitJson id result) earlyReturn ctx
-                        | BotDailyLimitReached message ->
-                            return! respond 422 (errorBody "daily_limit_reached" message []) earlyReturn ctx
-                        | BotDateNotAllowed message ->
-                            return! respond 422 (errorBody "date_not_allowed" message []) earlyReturn ctx
-                        | BotPreviewGone ->
-                            return! respond 404 (errorBody "preview_not_found" "Unbekannte Vorschau" []) earlyReturn ctx
+                        // BBs Kategorie-Zustand vor dem Start des Commits lesen (ledger-xeza9). Ist er nicht lesbar, startet
+                        // kein Commit: Ein späterer Aufruf derselben Vorschau prüft neu, nach Ablauf der 15 Minuten gilt 410.
+                        let! layout = deps.LoadCategoryLayout() |> Async.StartAsTask
+                        match layout with
+                        | Error reason ->
+                            eprintfn "[Bot] Kategorie-Zustand nicht lesbar: %s" reason
+                            return! categoryStateUnavailable earlyReturn ctx
+                        | Ok layout ->
+                            let! outcome = deps.Store.CommitOnce(id, bookPreview deps layout preview)
+                            match outcome with
+                            | BotBooked result -> return! respond 200 (commitJson id result) earlyReturn ctx
+                            | BotDailyLimitReached message ->
+                                return! respond 422 (errorBody "daily_limit_reached" message []) earlyReturn ctx
+                            | BotDateNotAllowed message ->
+                                return! respond 422 (errorBody "date_not_allowed" message []) earlyReturn ctx
+                            | BotCategoryDeactivated message ->
+                                return! respond 422 (errorBody "category_deactivated" message []) earlyReturn ctx
+                            | BotPreviewGone ->
+                                return! respond 404 (errorBody "preview_not_found" "Unbekannte Vorschau" []) earlyReturn ctx
                     with ex ->
                         printfn "[Bot] Commit %O fehlgeschlagen: %s" id ex.Message
                         let message =
@@ -511,9 +574,15 @@ let private categoriesHandler (deps: BotDeps) : HttpHandler =
                 let! categories = cachedCategories deps |> Async.StartAsTask
                 match categories with
                 | Error reason -> return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-                | Ok categories ->
-                    let items = selectableBotCategories categories |> List.map categoryJson
-                    return! respond 200 (Encode.object [ "categories", Encode.list items ]) earlyReturn ctx
+                | Ok (categories, placements) ->
+                    match! deps.LoadCategoryLayout() |> Async.StartAsTask with
+                    | Error reason ->
+                        eprintfn "[Bot] Kategorie-Zustand nicht lesbar: %s" reason
+                        return! categoryStateUnavailable earlyReturn ctx
+                    | Ok layout ->
+                        let deactivated = Shared.Budgeting.effectiveDeactivated layout placements
+                        let items = selectableBotCategories deactivated categories |> List.map categoryJson
+                        return! respond 200 (Encode.object [ "categories", Encode.list items ]) earlyReturn ctx
             with ex ->
                 eprintfn "[Bot] Kategorien fehlgeschlagen: %O" ex
                 return! respond 500 (errorBody "categories_failed" categoriesFailedText []) earlyReturn ctx
@@ -609,10 +678,11 @@ let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : B
                     match! ynabContext () with
                     | Error reason -> return Error reason
                     | Ok (token, budgetId) ->
-                        match! Server.YnabClient.getCategories token budgetId with
-                        | Ok categories -> return Ok categories
+                        match! Server.YnabClient.getCategoriesPlaced token budgetId with
+                        | Ok placed -> return Ok placed
                         | Error err -> return Error (ynabErrorText err)
                 }
+        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout
         ResolveTarget =
             fun () ->
                 async {

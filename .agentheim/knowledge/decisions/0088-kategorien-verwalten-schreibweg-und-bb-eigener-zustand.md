@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-08
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-pscgb, budgeting-sn2sn, budgeting-t7dka, budgeting-nyx75]
+related_tasks: [budgeting-pscgb, budgeting-sn2sn, budgeting-t7dka, budgeting-nyx75, ledger-xeza9]
 related_adrs: [0083, 0084, 0086]
 related_research: []
 ---
@@ -60,7 +60,7 @@ Zu Punkt 2: Targets anwenden lässt in BB deaktivierte Kategorien ganz weg, auch
 Zu Punkt 2 und 4: Roman will Kategoriegruppen loswerden ("Ich kann keine Budget-Gruppen löschen") und hat am 2026-11-20 "In BB ausblenden" gewählt. Die YNAB-API kann eine Gruppe weder ausblenden noch löschen: `SaveCategoryGroup` hat nur `name`, ein `DELETE` gibt es nur für Buchungen und geplante Buchungen (OpenAPI-Spezifikation Version 1.91.0, gelesen 2026-11-20, Bericht `.agentheim/knowledge/research/ynab-api-kategoriegruppen-ausblenden-2026-11-20.md`). Punkt 4 (kein Löschen) bleibt.
 
 1. **Eigener Zustand je Gruppe.** BB merkt eine deaktivierte Gruppe in einer eigenen Tabelle (`budget_category_group_layout`), nicht als Flag an jeder ihrer Kategorien. Zustand, kein Ereignis (ADR 0083). Nach YNAB geht nichts; BB zeigt wie bei Kategorien den Hinweis, sie dort von Hand auszublenden.
-2. **Wirksam deaktiviert** ist eine Kategorie, wenn sie selbst oder ihre Gruppe deaktiviert ist. Die Regel steht an einer Stelle (rein in `src/Shared`) und gilt überall, wo heute das Deaktivieren einer Kategorie gilt: Picker, Budget-Liste (mit derselben Ausnahme bei Aktivität oder Verfügbarem), Targets anwenden, angepinnte Kategorien, Seite Kategorien. Eine Kategorie, die YNAB neu in der Gruppe anlegt oder in sie verschiebt, ist damit ohne Zutun deaktiviert; eine, die die Gruppe verlässt, gilt wieder nach ihrem eigenen Zustand.
+2. **Wirksam deaktiviert** ist eine Kategorie, wenn sie selbst oder ihre Gruppe deaktiviert ist. Die Regel steht an einer Stelle (rein in `src/Shared`) und gilt überall, wo heute das Deaktivieren einer Kategorie gilt: Picker, Budget-Liste (mit derselben Ausnahme bei Aktivität oder Verfügbarem), Targets anwenden, angepinnte Kategorien, Seite Kategorien, seit ledger-xeza9 auch Bobs Kategorienliste, Vorschau und Commit (ADR 0097 Nachtrag 2026-12-06, ohne die Ausnahme der Budget-Liste). Eine Kategorie, die YNAB neu in der Gruppe anlegt oder in sie verschiebt, ist damit ohne Zutun deaktiviert; eine, die die Gruppe verlässt, gilt wieder nach ihrem eigenen Zustand.
 3. **Aktivieren der Gruppe** bringt genau den Stand davor zurück: einzeln deaktivierte Kategorien bleiben deaktiviert, BBs Reihenfolge je Gruppe bleibt erhalten.
 4. **Deaktivieren nur ohne Geld in der Gruppe:** jede nicht gelöschte Kategorie der Gruppe (auch einzeln deaktivierte und in YNAB ausgeblendete) hat im laufenden Monat kein Verfügbares und in keinem übernommenen künftigen Monat BB-Zuweisung. Sonst lehnt BB mit allen Gründen und Beträgen ab und schreibt nichts. Eine leere Gruppe lässt sich deaktivieren.
 5. **In eine deaktivierte Gruppe** legt BB keine Kategorie an und verschiebt keine dorthin (Auswahl ohne sie, Prüfung an der API-Grenze).
