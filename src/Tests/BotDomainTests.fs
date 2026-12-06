@@ -163,10 +163,28 @@ let botDeactivatedCategoryTests =
 
         testCase "der Commit lehnt eine deaktivierte Kategorie mit ihrem Namen ab und lässt eine aktive durch" <| fun () ->
             Expect.equal
-                (checkBotCategoryActive (Set.ofList [ guidOf haushalt ]) haushalt)
+                (checkBotCategoryActive (layoutWith [ haushalt ] []) None haushalt)
                 (Error "Die Kategorie 'Haushaltshilfe' ist in BB deaktiviert, bitte eine neue Vorschau anlegen")
                 "deaktiviert"
-            Expect.isOk (checkBotCategoryActive (Set.ofList [ guidOf waescheZwei ]) haushalt) "andere deaktiviert"
+            Expect.isOk (checkBotCategoryActive (layoutWith [ waescheZwei ] []) None haushalt) "andere deaktiviert"
+
+        testCase "der Commit lehnt die Kategorie einer deaktivierten Gruppe ab, ohne Gruppe zählt nur ihr eigener Zustand" <| fun () ->
+            let off = layoutWith [] [ haushaltGroup ]
+            Expect.isError (checkBotCategoryActive off (Some haushaltGroup) haushalt) "Gruppe deaktiviert"
+            Expect.isOk (checkBotCategoryActive off (Some kleidungGroup) haushalt) "in einer aktiven Gruppe"
+            Expect.isOk (checkBotCategoryActive off None haushalt) "ohne bekannte Gruppe"
+
+        // Review zu ledger-xeza9: Der Commit prüfte mit der Gruppe der Vorschau. Verschob YNAB die Kategorie danach in
+        // eine in BB deaktivierte Gruppe, buchte er.
+        testCase "der Commit nimmt die Gruppe aus dem gültigen Cache, sonst die der Vorschau" <| fun () ->
+            let id = guidOf haushalt
+            Expect.equal (botCommitGroupOf (Some [ kleidungGroup, id ]) (Some haushaltGroup) id) (Some kleidungGroup) "Cache vor Vorschau"
+            Expect.equal (botCommitGroupOf None (Some haushaltGroup) id) (Some haushaltGroup) "ohne Cache die Vorschau"
+            Expect.equal
+                (botCommitGroupOf (Some [ kleidungGroup, guidOf waescheZwei ]) (Some haushaltGroup) id)
+                (Some haushaltGroup)
+                "Kategorie fehlt im Cache: die Vorschau"
+            Expect.equal (botCommitGroupOf None None id) None "keine Gruppe bekannt"
     ]
 
 [<Tests>]

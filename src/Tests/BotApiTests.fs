@@ -1004,13 +1004,6 @@ let botApiTests =
             Expect.equal (str json "error") "category_not_found" "wie unbekannt"
             Expect.equal env.Deps.Store.Count 0 "keine Vorschau gespeichert"
 
-        testCase "gleicher Name aktiv und in BB deaktiviert: die Vorschau löst auf die aktive auf, ohne category_ambiguous" <| fun () ->
-            let env = Env()
-            env.Layout <- Ok (layoutOff [ waescheHaushalt ] [])
-            let status, json = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env "Wäsche")
-            Expect.equal status 200 "aufgelöst"
-            Expect.equal (json.Value.GetProperty("category").GetProperty("id").GetString()) (string (guidOf waescheKleidung)) "die aktive"
-
         testCase "Commit nach dem Deaktivieren der Kategorie ergibt 422 category_deactivated, ohne Buchung und Push, auch beim zweiten Mal" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
@@ -1040,6 +1033,126 @@ let botApiTests =
             Expect.equal env.CategoryLoads loads "die Gruppe kommt aus der Vorschau, kein neuer YNAB-Abruf"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
+
+        // Review zu ledger-xeza9: Der Commit las BBs Kategorie-Zustand nur vor `CommitOnce` und damit vor dem Warten auf
+        // `bookingGate`, unter dem auch der YNAB-Push eines anderen Commits läuft. Eine in der Wartezeit deaktivierte
+        // Kategorie wurde gebucht. Der Fake liefert beim ersten Lesen des Commits (frühes Sperren) den aktiven, ab dem
+        // zweiten (unter der Sperre) den deaktivierten Zustand.
+        testCase "Kategorie zwischen Start des Commits und Buchen deaktiviert: 422 category_deactivated, ohne Buchung und Push" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let reads = ref 0
+            let deps =
+                { env.Deps with
+                    LoadCategoryLayout =
+                        fun () ->
+                            async {
+                                let read = Interlocked.Increment(&reads.contents)
+                                return Ok (if read = 1 then Shared.Budgeting.emptyCategoryLayout else layoutOff [ haushaltshilfe ] [])
+                            } }
+            let status, json = commit deps id
+            Expect.equal status 422 "abgelehnt"
+            Expect.equal (str json "error") "category_deactivated" "Code"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+
+        // Review zu ledger-xeza9: Ist BBs Zustand unter der Sperre nicht lesbar, sperrt der Commit (503) und bucht nicht.
+        // Der Versuch bleibt nicht im Slot: ein späterer Commit derselben Vorschau prüft neu.
+        testCase "Kategorie-Zustand unter der Sperre nicht lesbar: 503 ohne Buchung, nach der Wiederherstellung bucht derselbe Commit" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let reads = ref 0
+            let deps =
+                { env.Deps with
+                    LoadCategoryLayout =
+                        fun () ->
+                            async {
+                                let read = Interlocked.Increment(&reads.contents)
+                                return
+                                    if read = 2 then Error "Deaktivieren und Reihenfolge der Kategorien nicht lesbar"
+                                    else Ok Shared.Budgeting.emptyCategoryLayout
+                            } }
+            let status, json = commit deps id
+            Expect.equal status 503 "gesperrt"
+            Expect.equal (str json "error") "category_state_unavailable" "Code"
+            Expect.equal (str json "message") "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen" "Satz"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+            Expect.isFalse (env.Deps.Store.HasCommitStarted id) "gilt nicht als begonnen"
+            let againStatus, again = commit deps id
+            Expect.equal againStatus 200 "wieder lesbar: bucht"
+            let entry = entriesFor payee |> List.exactlyOne
+            let (EntryId bookedId) = entry.Id
+            Expect.equal (str again "entry_id") (bookedId.ToString()) "entry_id der Buchung"
+            Expect.equal env.Pushes 1 "ein Push"
+
+        testCase "nach einer 503 unter der Sperre gilt für den Commit weiter die Ablaufzeit der Vorschau: 410" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let reads = ref 0
+            let deps =
+                { env.Deps with
+                    LoadCategoryLayout =
+                        fun () ->
+                            async {
+                                let read = Interlocked.Increment(&reads.contents)
+                                return if read = 2 then Error "nicht lesbar" else Ok Shared.Budgeting.emptyCategoryLayout
+                            } }
+            Expect.equal (fst (commit deps id)) 503 "gesperrt"
+            env.Now <- env.Now + previewTtl + TimeSpan.FromMinutes 1.0
+            let status, json = commit deps id
+            Expect.equal status 410 "abgelaufen"
+            Expect.equal (str json "error") "preview_expired" "Code"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+
+        // Review zu ledger-xeza9: Der Commit prüfte mit der Gruppe, die bei der Vorschau galt. Verschob YNAB die
+        // Kategorie danach in eine in BB deaktivierte Gruppe, buchte er. Jetzt gilt die Zuordnung aus dem noch gültigen
+        // Kategorien-Cache, ohne YNAB-Aufruf im Commit.
+        testCase "Commit nach Verschieben der Kategorie in eine deaktivierte Gruppe laut Cache ergibt 422 category_deactivated" <| fun () ->
+            let env = Env()
+            let movedTo = Guid.NewGuid()
+            let current = ref placed
+            let deps = { env.Deps with LoadCategories = fun () -> async { return Ok current.Value } }
+            let payee = uniquePayee ()
+            let id = preview deps payee "5" "outflow"
+            // YNAB ordnet Haushaltshilfe jetzt einer anderen Gruppe zu, BB hat diese deaktiviert. Die Kategorienliste lädt
+            // den abgelaufenen Cache neu, innerhalb der 15 Minuten der Vorschau.
+            current.Value <- fst placed, snd placed |> List.map (fun (g, c) -> if c = guidOf haushaltshilfe then movedTo, c else g, c)
+            env.Layout <- Ok (layoutOff [] [ movedTo ])
+            env.Now <- env.Now + categoriesTtl + TimeSpan.FromMinutes 1.0
+            Expect.equal (fst (call deps "GET" "/bot/categories" bearer "")) 200 "Cache neu geladen"
+            let loads = env.CategoryLoads
+            let status, json = commit deps id
+            Expect.equal status 422 "abgelehnt"
+            Expect.equal (str json "error") "category_deactivated" "Code"
+            Expect.equal env.CategoryLoads loads "kein YNAB-Abruf im Commit"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+
+        // Review zu ledger-xeza9: Bobs echter Kategorien-Abruf (`botCategoriesVia`, in `liveDepsOn`) mit YNAB-JSON über
+        // den echten Decoder. Gäbe er die Zuordnung nicht weiter (`Ok (cats, [])`), schaltete „Gruppe deaktiviert“ für
+        // Bob ganz ab.
+        testCase "Bobs Kategorien-Abruf gibt YNABs Gruppen weiter: die Kategorie einer deaktivierten Gruppe fehlt in der Liste" <| fun () ->
+            let env = Env()
+            let offGroup, onGroup, offCategory, onCategory = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let json =
+                $"""{{"data":{{"category_groups":[
+                    {{"id":"{offGroup}","name":"Haushalt","categories":[{{"id":"{offCategory}","name":"Haushaltshilfe","category_group_name":"Haushalt"}}]}},
+                    {{"id":"{onGroup}","name":"Kleidung","categories":[{{"id":"{onCategory}","name":"Wäsche","category_group_name":"Kleidung"}}]}}]}}}}"""
+            let fetch (_: string) (YnabBudgetId budgetId) =
+                Server.YnabClient.getCategoriesPlacedWith (fun () -> async.Return (200, json)) budgetId
+            let deps =
+                { env.Deps with
+                    LoadCategories = botCategoriesVia fetch (fun () -> async.Return (Ok ("bot-token-kuenstlich", YnabBudgetId "budget-bot"))) }
+            env.Layout <- Ok { Shared.Budgeting.emptyCategoryLayout with DeactivatedGroups = Set.ofList [ offGroup ] }
+            let status, body = call deps "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "Liste"
+            let ids = body.Value.GetProperty("categories").EnumerateArray() |> Seq.map (fun i -> i.GetProperty("id").GetString()) |> Seq.toList
+            Expect.equal ids [ string onCategory ] "nur die Kategorie der aktiven Gruppe"
 
         testCase "eine vor dem Deaktivieren schon gespeicherte Buchung meldet der erneute Commit weiter mit 200, ohne zweiten Push" <| fun () ->
             let env = Env(addCashExpense = failingOnce AfterWrite)

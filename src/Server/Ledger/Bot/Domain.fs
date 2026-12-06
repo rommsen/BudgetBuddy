@@ -106,11 +106,29 @@ let selectableBotCategories (deactivated: Set<Guid>) (categories: YnabCategory l
 let botCategoryDeactivatedText (name: string) =
     $"Die Kategorie '{name}' ist in BB deaktiviert, bitte eine neue Vorschau anlegen"
 
-/// Prüft beim Commit, ob die Kategorie der Vorschau noch wählbar ist (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06). `deactivated`
-/// kommt aus `effectiveDeactivated` mit BBs frisch gelesenem Zustand und der Gruppe, die die Vorschau sich gemerkt hat.
-let checkBotCategoryActive (deactivated: Set<Guid>) (category: YnabCategory) : Result<unit, string> =
+/// Die Gruppe, mit der der Commit prüft (ledger-xeza9, Review): YNABs Zuordnung aus dem noch gültigen Kategorien-Cache
+/// (`cachedPlacements`, `None` ohne gültigen Cache), sonst die Gruppe, die die Vorschau sich gemerkt hat. So fällt eine
+/// Kategorie auf, die YNAB nach der Vorschau in eine in BB deaktivierte Gruppe verschoben hat, ohne YNAB-Aufruf.
+let botCommitGroupOf (cachedPlacements: (Guid * Guid) list option) (previewGroup: Guid option) (categoryId: Guid) : Guid option =
+    cachedPlacements
+    |> Option.bind (List.tryFind (fun (_, c) -> c = categoryId))
+    |> Option.map fst
+    |> Option.orElse previewGroup
+
+/// Prüft beim Commit, ob die Kategorie der Vorschau noch wählbar ist (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06): gegen
+/// BBs frisch gelesenen Zustand und die Gruppe aus `botCommitGroupOf`, über `effectiveDeactivated`. Ohne Gruppe zählt
+/// nur der eigene Zustand der Kategorie.
+let checkBotCategoryActive
+    (layout: Shared.Budgeting.CategoryLayout)
+    (groupId: Guid option)
+    (category: YnabCategory)
+    : Result<unit, string> =
     let (YnabCategoryId id) = category.Id
-    if deactivated.Contains id then Error (botCategoryDeactivatedText category.Name) else Ok ()
+    let placement = groupId |> Option.map (fun g -> g, id) |> Option.toList
+    if (Shared.Budgeting.effectiveDeactivated layout placement).Contains id then
+        Error (botCategoryDeactivatedText category.Name)
+    else
+        Ok ()
 
 /// Ergebnis der Kategorie-Auflösung. BB rät nicht: bei keinem oder mehreren Treffern
 /// kommt eine Kandidatenliste statt einer Wahl.
