@@ -1515,6 +1515,13 @@ type ReviewReturnSide =
     | ReturnFromLeft
     | ReturnFromRight
 
+/// Die Entscheidung auf der Duplikat-Karte, deren Antwort aussteht (ledger-rjzht).
+type DuplicateDecision =
+    /// „Ist neu“ (`confirmEntryIsNew`).
+    | DecisionConfirmNew
+    /// „Ist doppelt, verwerfen“ (`discardDuplicateEntry`).
+    | DecisionDiscard
+
 /// Das laufende Durchgehen. Die gezeigte Karte ist die Buchung in `DetailFor`: so laufen Kategorie,
 /// Übertrag, Payee, Memo und Lena über dieselben Befehle wie im Detail.
 type ReviewSession = {
@@ -1527,8 +1534,9 @@ type ReviewSession = {
     Index: int
     /// „Passt, weiter“ läuft für diese Buchung.
     Confirming: Guid option
-    /// „Ist neu“ oder „Ist doppelt, verwerfen“ läuft für diese Buchung.
-    Deciding: Guid option
+    /// „Ist neu“ oder „Ist doppelt, verwerfen“ läuft für diese Buchung, mit der Entscheidung: nur deren Knopf
+    /// zeigt den Spinner (`duplicateButtons`).
+    Deciding: (Guid * DuplicateDecision) option
     /// Die Vorschläge zum Payee der Karte, ohne die aktuelle Kategorie.
     Suggestions: YnabCategoryId list
     /// Das Buchungs-Detail („Details“) steht über der Karte.
@@ -1662,6 +1670,25 @@ type ReviewCardKind =
 
 let reviewCardKindOf (entry: LedgerEntryView) : ReviewCardKind =
     if entry.PossibleDuplicate.IsSome then DuplicateCard else NormalCard
+
+/// Der Zustand eines Knopfs der Duplikat-Karte.
+type DuplicateButtonState =
+    | DuplicateButtonFree
+    /// Die eigene Entscheidung läuft: `IsBusy`, der Fokus bleibt.
+    | DuplicateButtonBusy
+    /// Die andere Entscheidung läuft: `IsDisabled` (fremde Sperre, Styleguide §5).
+    | DuplicateButtonLocked
+
+/// Die Knöpfe „Ist neu“ und „Ist doppelt, verwerfen“ der Duplikat-Karte.
+type DuplicateButtons = { ConfirmNew: DuplicateButtonState; Discard: DuplicateButtonState }
+
+/// Die Knöpfe der Duplikat-Karte für die Buchung `entryId`: den Spinner trägt der Knopf der laufenden Entscheidung, der
+/// andere ist gesperrt; läuft für diese Buchung keine, sind beide frei (ledger-rjzht). Rein.
+let duplicateButtons (review: ReviewSession) (entryId: Guid) : DuplicateButtons =
+    match review.Deciding with
+    | Some (id, DecisionConfirmNew) when id = entryId -> { ConfirmNew = DuplicateButtonBusy; Discard = DuplicateButtonLocked }
+    | Some (id, DecisionDiscard) when id = entryId -> { ConfirmNew = DuplicateButtonLocked; Discard = DuplicateButtonBusy }
+    | _ -> { ConfirmNew = DuplicateButtonFree; Discard = DuplicateButtonFree }
 
 /// Der Grund, aus dem Aufteilen gesperrt ist, im Detail wie auf der Karte: eine wartende Buchung nennt die Sperre
 /// „doppelt?“, eine in YNAB gelöschte ihren eigenen Hinweis, sonst kommt der Grund aus den Sperren, die der Lesepfad

@@ -1,7 +1,7 @@
 ---
 id: ledger-rjzht
 title: "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf"
-status: doing
+status: done
 type: bug
 context: ledger
 created: 2026-12-05
@@ -53,3 +53,17 @@ Für den Worker:
 - `src/Shared` bleibt unverändert.
 - README_DELTA ledger nur, falls die README `Deciding` oder die Sperre der Duplikat-Karte beschreibt.
 - Läuft parallel zu ledger-mmh7k, ledger-dgf6p und der DS-Task: gleiche Dateien, andere Stellen (`Ledger/View.fs` hier nur 5560 bis 5615).
+
+## Outcome
+
+Auf der Duplikat-Karte im Durchgehen dreht der Spinner jetzt am Knopf der laufenden Entscheidung. Vorher setzten „Ist neu“ und „Ist doppelt, verwerfen“ dasselbe `Deciding` ohne Entscheidung, nach „Ist neu“ wurde dieser Knopf `disabled` (Fokus und Tastatur weg) und „verwerfen“ zeigte den Spinner.
+
+- `src/Client/Components/Ledger/Types.fs`: neuer Typ `DuplicateDecision` (`DecisionConfirmNew`, `DecisionDiscard`), `ReviewSession.Deciding: (Guid * DuplicateDecision) option`. Reine Funktion `duplicateButtons review entryId` liefert `DuplicateButtons { ConfirmNew; Discard }` mit `DuplicateButtonFree | DuplicateButtonBusy | DuplicateButtonLocked`.
+- `src/Client/Components/Ledger/State.fs`: `ReviewConfirmNew` und `ReviewDiscard` halten ihre Entscheidung fest, `releaseDeciding` vergleicht nur die Buchung. „Erneut“ (`RetryConfirmNew`, `RetryDiscard`) geht weiter über diese beiden Nachrichten und setzt so den Spinner an den richtigen Knopf.
+- `src/Client/Components/Ledger/View.fs` (`reviewDuplicateCard`): ruft nur `duplicateButtons` auf. Busy wird `IsBusy`, Locked wird `IsDisabled` (fremde Sperre nach Styleguide §5, wie in der Task festgelegt).
+- `src/Tests/LedgerReviewClientTests.fs`: Regressionstest „der Spinner dreht am Knopf der laufenden Entscheidung, der andere ist gesperrt“ (kaputt: `ReviewConfirmNew` durch das echte `update`, „Ist neu“ beschäftigt, „verwerfen“ gesperrt; intakt: `ReviewDiscard`; nach `ReviewConfirmedNew`/`ReviewDiscarded` mit `Ok` und `Error` beide frei) und „Erneut setzt den Spinner an den Knopf der wiederholten Entscheidung“. Die Aufzählung `walkTests` führt im Orakel `Deciding` mit der Entscheidung (`DuplicateDecision` statt des privaten `Decision`) und prüft in jedem Schritt die Knopfzustände (`observedButtons`/`expectedButtons`). Rot vor dem Fix nachgewiesen: mit der alten Zuordnung in `duplicateButtons` (Spinner immer an „verwerfen“) schlugen beide neuen Tests und die Aufzählung fehl, danach wiederhergestellt.
+- Gate: `VERIFY: PASS (dotnet 6457 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`.
+- README-Delta geprüft mit `npm run check:readme-delta` (Exit 0). Ganz nachlesen: `## Key commands` WartendeVerwerfen passt, `## Key events` EntryHeldAsPossibleDuplicate passt. Der Satz in **Zeilen-Sperre** zu `Review.Deciding` gilt unverändert.
+- Screenshots: keine. Der Zustand ist nur sichtbar, solange die Antwort auf „Ist neu“ oder „verwerfen“ aussteht, `npm run screenshot:route` hält diesen Moment nicht fest. Kein Browser-Test nach Task (Doktrin Punkt 1).
+
+Vom Worker entschieden: keine offenen Punkte, die Task legte Typ, Funktion und Sperrart fest.

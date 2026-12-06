@@ -335,11 +335,6 @@ let private cardC = entryOf 4
 let private queue = [ dupD; cardA; cardB; cardC ]
 let private ids = queue |> List.map idOf
 
-/// Eine Entscheidung auf der Duplikat-Karte, deren Antwort aussteht.
-type private Decision =
-    | DecideDiscard
-    | DecideNew
-
 /// Was „Rückgängig“ in der Zeile der letzten Aktion zurücknimmt (ledger-pz5wv), aus Sicht des Orakels.
 type private WalkUndo =
     | WConfirm of Guid
@@ -362,10 +357,11 @@ type private Walk =
       LenaAsked: Guid list
       /// Lena wurde für die Karte gefragt (sperrt ein zweites „Lena fragen“ im Orakel).
       FlagSending: Set<Guid>
-      /// „Ist neu“ oder „Verwerfen“ wartet auf die Antwort für die gezeigte Karte (sperrt beide Knöpfe).
-      Deciding: Guid option
+      /// „Ist neu“ oder „Verwerfen“ wartet auf die Antwort für die gezeigte Karte, mit der Entscheidung: deren Knopf
+      /// dreht, der andere ist gesperrt (ledger-rjzht).
+      Deciding: (Guid * DuplicateDecision) option
       /// Gesendete Entscheidungen, deren Antwort noch aussteht (auch nach dem Weitergehen).
-      Decisions: (Guid * Decision) list
+      Decisions: (Guid * DuplicateDecision) list
       /// Das Rückgängig, das die Zeile anbietet.
       LastUndo: WalkUndo option
       /// Die Rücknahme nach „Passt“ läuft für diese Buchung (sperrt „Passt“, das Neulesen überspringt sie nicht).
@@ -420,8 +416,8 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
       | Some id ->
           "Später", always [ ReviewSkip ], { moveTo (w.Index + 1) w with LastUndo = Some (WSkip id) }
           if w.Deciding.IsNone then
-              "Verwerfen", always [ ReviewDiscard ], { w with Deciding = Some id; Decisions = w.Decisions @ [ id, DecideDiscard ]; LastUndo = None }
-              "Ist neu", always [ ReviewConfirmNew ], { w with Deciding = Some id; Decisions = w.Decisions @ [ id, DecideNew ]; LastUndo = None }
+              "Verwerfen", always [ ReviewDiscard ], { w with Deciding = Some (id, DecisionDiscard); Decisions = w.Decisions @ [ id, DecisionDiscard ]; LastUndo = None }
+              "Ist neu", always [ ReviewConfirmNew ], { w with Deciding = Some (id, DecisionConfirmNew); Decisions = w.Decisions @ [ id, DecisionConfirmNew ]; LastUndo = None }
       | None -> ()
       for id in List.distinct w.InFlight do
           let answered = { w with InFlight = removeFirst id w.InFlight; Pending = (if w.Pending = Some id then None else w.Pending) }
@@ -430,15 +426,16 @@ let private events (w: Walk) : (string * (Model -> Msg list) * Walk) list =
           { (if current w = Some id then moveTo (w.Index + 1) answered else answered) with LastUndo = Some (WConfirm id) }
           $"Passt-Fehler {id}", always [ ReviewConfirmed (id, Error "Netz") ], { answered with LastUndo = None }
       for (id, decision) in List.distinct w.Decisions do
-          let answered = { w with Decisions = removeFirst (id, decision) w.Decisions; Deciding = (if w.Deciding = Some id then None else w.Deciding) }
+          let stillDeciding = match w.Deciding with Some (d, _) when d = id -> None | other -> other
+          let answered = { w with Decisions = removeFirst (id, decision) w.Decisions; Deciding = stillDeciding }
           match decision with
-          | DecideDiscard ->
+          | DecisionDiscard ->
               "Verwerfen-Antwort",
               always [ ReviewDiscarded (id, Ok ()) ],
               (let after = { answered with LastUndo = Some WDiscard }
                if current w = Some id then moveTo (w.Index + 1) after else after)
               "Verwerfen-Fehler", always [ ReviewDiscarded (id, Error "Netz") ], { answered with LastUndo = None }
-          | DecideNew ->
+          | DecisionConfirmNew ->
               "Ist-neu-Antwort", always [ ReviewConfirmedNew (id, Ok PushToYnabSent) ], { answered with DupHeld = false; LastUndo = None }
               "Ist-neu-Fehler", always [ ReviewConfirmedNew (id, Error "Netz") ], { answered with LastUndo = None }
       for id in w.LenaAsked do
@@ -490,9 +487,32 @@ let private offeredUndo (model: Model) : WalkUndo option =
         | UndoDiscarded _ -> WDiscard
         | UndoPayeeChanged _ -> failwith "kein Payee im Orakel")
 
+/// Die Knöpfe „Ist neu“ und „Ist doppelt, verwerfen“, solange die Duplikat-Karte steht.
+let private observedButtons (model: Model) =
+    match model.Review, reviewCardOf model with
+    | Some review, Some card when reviewCardKindOf card = DuplicateCard ->
+        let buttons = duplicateButtons review card.Id
+        Some (buttons.ConfirmNew, buttons.Discard)
+    | _ -> None
+
 let private observe (model: Model) =
     let review = model.Review.Value
-    review.Index, cardId model, review.Confirming, review.Deciding, (reviewCardOf model |> Option.map reviewCardKindOf), offeredUndo model
+    review.Index,
+    cardId model,
+    review.Confirming,
+    review.Deciding,
+    (reviewCardOf model |> Option.map reviewCardKindOf),
+    offeredUndo model,
+    observedButtons model
+
+/// Die Knöpfe nach dem Orakel: nur der Knopf der laufenden Entscheidung dreht, der andere ist gesperrt.
+let private expectedButtons (w: Walk) =
+    if not (isDup w) then None
+    else
+        match w.Deciding with
+        | Some (_, DecisionConfirmNew) -> Some (DuplicateButtonBusy, DuplicateButtonLocked)
+        | Some (_, DecisionDiscard) -> Some (DuplicateButtonLocked, DuplicateButtonBusy)
+        | None -> Some (DuplicateButtonFree, DuplicateButtonFree)
 
 let private expected (w: Walk) =
     w.Index,
@@ -500,7 +520,8 @@ let private expected (w: Walk) =
     w.Pending,
     w.Deciding,
     current w |> Option.map (fun id -> if id = idOf dupD && w.DupHeld then DuplicateCard else NormalCard),
-    w.LastUndo
+    w.LastUndo,
+    expectedButtons w
 
 [<Tests>]
 let walkTests =
@@ -682,9 +703,35 @@ let caseTests =
                     |> step (ReviewQueueLoaded (reopened.ReviewGeneration, Ok [ dupE ]))
                     |> step ReviewConfirmNew
                 let after = step answer deciding
-                Expect.equal (after.Review |> Option.bind (fun r -> r.Deciding)) (Some (idOf dupE)) $"{answer}: Entscheidung läuft weiter"
+                Expect.equal (after.Review |> Option.bind (fun r -> r.Deciding)) (Some (idOf dupE, DecisionConfirmNew)) $"{answer}: Entscheidung läuft weiter"
                 let _, msgs, _ = run ReviewConfirmNew after
                 Expect.isEmpty msgs $"{answer}: kein zweiter Aufruf"
+
+        // ledger-rjzht: Nach „Ist neu“ drehte der Spinner an „Ist doppelt, verwerfen“, „Ist neu“ selbst wurde `disabled`
+        // und verlor den Fokus. Beide Entscheidungen setzten dasselbe `Deciding` ohne die Entscheidung.
+        testCase "der Spinner dreht am Knopf der laufenden Entscheidung, der andere ist gesperrt" <| fun () ->
+            let buttonsOf (model: Model) =
+                let buttons = duplicateButtons model.Review.Value (idOf dupD)
+                buttons.ConfirmNew, buttons.Discard
+            let fresh = reviewing [ dupD; cardA ]
+            Expect.equal (buttonsOf fresh) (DuplicateButtonFree, DuplicateButtonFree) "ohne Entscheidung beide frei"
+            let confirming = fresh |> step ReviewConfirmNew
+            Expect.equal (buttonsOf confirming) (DuplicateButtonBusy, DuplicateButtonLocked) "Ist neu dreht, verwerfen gesperrt"
+            let discarding = fresh |> step ReviewDiscard
+            Expect.equal (buttonsOf discarding) (DuplicateButtonLocked, DuplicateButtonBusy) "verwerfen dreht, Ist neu gesperrt"
+            for answer in [ ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent); ReviewConfirmedNew (idOf dupD, Error "Netz") ] do
+                Expect.equal (buttonsOf (step answer confirming)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
+            for answer in [ ReviewDiscarded (idOf dupD, Ok ()); ReviewDiscarded (idOf dupD, Error "Netz") ] do
+                Expect.equal (buttonsOf (step answer discarding)) (DuplicateButtonFree, DuplicateButtonFree) $"{answer}: beide frei"
+
+        testCase "Erneut setzt den Spinner an den Knopf der wiederholten Entscheidung" <| fun () ->
+            let buttonsOf (model: Model) =
+                let buttons = duplicateButtons model.Review.Value (idOf dupD)
+                buttons.ConfirmNew, buttons.Discard
+            let newFailed = reviewing [ dupD; cardA ] |> step ReviewConfirmNew |> step (ReviewConfirmedNew (idOf dupD, Error "Netz"))
+            Expect.equal (buttonsOf (step ReviewRetryLast newFailed)) (DuplicateButtonBusy, DuplicateButtonLocked) "Erneut nach Ist neu"
+            let discardFailed = reviewing [ dupD; cardA ] |> step ReviewDiscard |> step (ReviewDiscarded (idOf dupD, Error "Netz"))
+            Expect.equal (buttonsOf (step ReviewRetryLast discardFailed)) (DuplicateButtonLocked, DuplicateButtonBusy) "Erneut nach verwerfen"
 
         // ledger-mf2bg: die Bestätigung steht am Feld, nicht mehr im Toast.
         testCase "die Kategorie auf der Karte meldet Name und Verfügbares" <| fun () ->
