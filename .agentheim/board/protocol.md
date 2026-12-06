@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 22:27 -- Modeling / Refined: ledger-p4n7c - Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch, Feld-Schreibwege ohne Ziel
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code verfeinert. Die Entscheidung liegt in einer neuen Datei YnabTarget.fs (Record mit Token und Budget), ynabPushWith liefert eine Option, alle neun Fabriken laufen darüber. Ohne Ziel schreiben Einzel- und Auswahl-Befehle nur ihr Ereignis und antworten mit der vorhandenen Variante NotSent, Erneut senden tut nichts. Betrag und Payee auf nicht verknüpften Buchungen und alles rund um Überträge bleiben bei den Folge-Tasks.
+
+---
+
 ## 2026-12-06 22:15 -- Modeling / Captured: Etappe 4 Punkt 4 in sieben Tasks (ADR 0112)
 
 **Type:** Modeling / Capture
