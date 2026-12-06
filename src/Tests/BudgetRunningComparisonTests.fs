@@ -157,7 +157,7 @@ let private sourceOf connect (ledger: QueryHandlers.LedgerInputPort) (currentMon
 let private frame () = BudgetEventsFixture.framePortOf [] []
 
 let private sync (source: QueryHandlers.RunningChainSource option) connect port (at: DateTime) key =
-    QueryHandlers.syncMonthWithChain source noLedger connect port (frame ()) at key |> run
+    QueryHandlers.syncMonthWithChain source noLedger connect port (frame ()) at (Server.Budgeting.Domain.monthKeyOf at) key |> run
 
 let private changed (result: YnabResult<BudgetMonthSync>) : BudgetMonth =
     match result with
@@ -390,7 +390,7 @@ let private handlerTests =
             // Der Stand ohne Kette, damit keine Zeile entsteht.
             sync None connect port t0 november |> changed |> ignore
             calls.Clear()
-            match QueryHandlers.budgetMonthWithChain source noLedger connect port (t0.AddSeconds 5.) november |> run with
+            match QueryHandlers.budgetMonthWithChain source noLedger connect port (t0.AddSeconds 5.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 5.))) november |> run with
             | Ok month ->
                 Expect.equal (categoryIn month k).CarryoverByBb (Some (eur 0L)) "BBs Vortrag"
                 Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "BBs Zu verteilen"
@@ -408,7 +408,7 @@ let private handlerTests =
             use _ = conn
             let port, calls = ynabOf [ ynabMonth november 80000L 0L 0L 5000L ]
             let source = Some (sourceOf connect (ledgerOf []) november)
-            match QueryHandlers.budgetMonthWithChain source noLedger connect port t0 november |> run with
+            match QueryHandlers.budgetMonthWithChain source noLedger connect port t0 (Server.Budgeting.Domain.monthKeyOf t0) november |> run with
             | Ok month ->
                 Expect.equal (categoryIn month k).CarryoverByBb (Some (eur 0L)) "BBs Vortrag"
                 Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "BBs Zu verteilen"
@@ -427,7 +427,7 @@ let private handlerTests =
                 sync None connect port t0 november |> changed |> ignore
                 let source =
                     change |> Option.map (fun c -> let s = sourceOf connect (ledgerOf []) november in { s with Port = c s.Port })
-                QueryHandlers.budgetMonthWithChain source noLedger connect port (t0.AddSeconds 5.) november |> run
+                QueryHandlers.budgetMonthWithChain source noLedger connect port (t0.AddSeconds 5.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 5.))) november |> run
             let withoutChain = read None
             Expect.isOk withoutChain "ohne Kette gelesen"
             for name, change in
@@ -498,11 +498,11 @@ let private sharedTests =
             use _ = conn
             let port, _ = ynabOf [ ynabMonth sharedMonth 80000L 0L 0L 0L ]
             let source = Some (sourceOf connect (ledgerOf []) sharedMonth)
-            match Server.Api.syncBudgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source t0 |> run with
+            match Server.Api.syncBudgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source (DateOnly.FromDateTime t0) t0 |> run with
             | Ok (MonthChanged month) -> Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "Nachziehen"
             | other -> failtest $"geändert erwartet: {other}"
             Expect.isGreaterThan (runningRows conn) 0L "Nachziehen hält den Vergleich fest"
-            match Server.Api.budgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) source (t0.AddSeconds 5.) |> run with
+            match Server.Api.budgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) source (DateOnly.FromDateTime (t0.AddSeconds 5.)) (t0.AddSeconds 5.) |> run with
             | Ok month -> Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "Lesen"
             | Error e -> failtest e
 

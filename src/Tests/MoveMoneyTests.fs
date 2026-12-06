@@ -189,7 +189,7 @@ let private fake () =
     FakeYnab([ a, "Lebensmittel", 100000L; b, "Urlaub", 20000L ]), a, b
 
 let private moveOk (f: FakeYnab) req : ApplyReport =
-    match run (moveMoney f.Port now monthKey req) with
+    match run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey req) with
     | Ok (Ok report) -> report
     | other -> failtest $"Bericht erwartet: {other}"
 
@@ -325,7 +325,7 @@ let private flowTests =
         testCase "Scheitert das Lesen, ist nichts geschrieben und nichts festgehalten" <| fun () ->
             let f, a, b = fake ()
             f.FailRead <- true
-            match run (moveMoney f.Port now monthKey (request (CategorySide a) (CategorySide b) 30000L)) with
+            match run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (request (CategorySide a) (CategorySide b) 30000L)) with
             | Error (YnabError.NetworkError _) -> ()
             | other -> failtest $"Lesefehler erwartet: {other}"
             Expect.isEmpty f.Attempts "kein PATCH"
@@ -333,7 +333,7 @@ let private flowTests =
 
         testCase "Ein abgelehnter Auftrag schreibt nichts und hält nichts fest" <| fun () ->
             let f, a, b = fake ()
-            match run (moveMoney f.Port now monthKey (request (CategorySide a) (CategorySide (Guid.NewGuid())) 30000L)) with
+            match run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (request (CategorySide a) (CategorySide (Guid.NewGuid())) 30000L)) with
             | Ok (Error message) -> Expect.equal message Domain.CategoryNotVisibleText "Grund"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.isEmpty f.Attempts "kein PATCH"
@@ -521,7 +521,7 @@ let private flowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let moving = moveMoney f.Port now key (request (CategorySide a) (CategorySide b) 30000L) |> Async.StartAsTask
+            let moving = moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) key (request (CategorySide a) (CategorySide b) 30000L) |> Async.StartAsTask
             Threading.Thread.Sleep 50
             Expect.equal f.Reads 0 "gelesen wird erst unter der Sperre, sonst wäre der Stand veraltet"
             Expect.isEmpty f.Attempts "Verschieben wartet auf die Sperre"
@@ -606,7 +606,7 @@ let private originTests =
 // budgeting-nfrds: die API-Grenze von "Verschieben", ohne Settings und Netz.
 let private boundaryTests =
     let moveWith (f: FakeYnab) (monthKeyText: string) req =
-        Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) now monthKeyText req |> run
+        Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
 
     let rejected (f: FakeYnab) (ids: Guid list) monthKeyText req : string =
         match moveWith f monthKeyText req with
@@ -637,7 +637,7 @@ let private boundaryTests =
                             months.Add month
                             f.Port.SetAssigned month id value }
             match
-                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
+                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
                 |> run
             with
             | Ok report ->
@@ -651,7 +651,7 @@ let private boundaryTests =
             let port : YnabPort =
                 { f.Port with FetchMonth = fun key -> async { return Error (YnabError.MonthNotOpen key) } }
             match
-                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
+                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
                 |> run
             with
             | Error message -> Expect.equal message "Monat nicht offen" "Grund"
@@ -720,8 +720,8 @@ let private boundaryTests =
         testCase "Ohne Token und ohne Budget kommt ein deutscher Hinweis" <| fun () ->
             let f, a, b = fake ()
             let req = request (CategorySide a) (CategorySide b) 30000L
-            let noToken = Server.Api.moveMoneyWith None (Some "b") (fun _ _ -> f.Port) now monthKey req |> run
-            let noBudget = Server.Api.moveMoneyWith (Some "t") None (fun _ _ -> f.Port) now monthKey req |> run
+            let noToken = Server.Api.moveMoneyWith None (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
+            let noBudget = Server.Api.moveMoneyWith (Some "t") None (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
             Expect.equal noToken (Error "Kein YNAB-Token eingerichtet (Settings)") "Token"
             Expect.equal noBudget (Error "Kein Standard-Budget konfiguriert (Settings)") "Budget"
 
@@ -778,7 +778,7 @@ let private assignPlanTests =
     ]
 
 let private assignOk (f: FakeYnab) req : ApplyReport =
-    match run (assignMoney f.Port now monthKey req) with
+    match run (assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey req) with
     | Ok (Ok report) -> report
     | other -> failtest $"Bericht erwartet: {other}"
 
@@ -823,7 +823,7 @@ let private assignFlowTests =
         testCase "Monat nicht lesbar: außen Error, nichts festgehalten" <| fun () ->
             let f, a, b = fake ()
             f.FailRead <- true
-            match run (assignMoney f.Port now monthKey (assign a 120000L)) with
+            match run (assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (assign a 120000L)) with
             | Error (YnabError.NetworkError _) -> ()
             | other -> failtest $"Lesefehler erwartet: {other}"
             Expect.equal (movementRows [ a; b ]) 0 "keine Bewegung"
@@ -832,7 +832,7 @@ let private assignFlowTests =
             let f, a, b = fake ()
             let port : YnabPort =
                 { f.Port with FetchMonth = fun key -> async { return Error (YnabError.MonthNotOpen key) } }
-            match run (assignMoney port now monthKey (assign a 120000L)) with
+            match run (assignMoney port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (assign a 120000L)) with
             | Error (YnabError.MonthNotOpen _) -> ()
             | other -> failtest $"404 erwartet: {other}"
             Expect.isEmpty f.Attempts "nichts gesendet"
@@ -840,7 +840,7 @@ let private assignFlowTests =
 
         testCase "Abgelehnt: innen Error, nichts festgehalten, nichts gesendet" <| fun () ->
             let f, a, b = fake ()
-            match run (assignMoney f.Port now monthKey (assign (Guid.NewGuid()) 120000L)) with
+            match run (assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (assign (Guid.NewGuid()) 120000L)) with
             | Ok (Error message) -> Expect.equal message Domain.CategoryNotVisibleText "Grund"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.isEmpty f.Attempts "kein PATCH"
@@ -885,8 +885,8 @@ let private assignFlowTests =
                 })
                 |> Async.StartAsTask
             holder.Wait()
-            let assigning = assignMoney f.Port now key (assign a 120000L) |> Async.StartAsTask
-            let moving = moveMoney f.Port now key (request (CategorySide a) (CategorySide b) 30000L) |> Async.StartAsTask
+            let assigning = assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) key (assign a 120000L) |> Async.StartAsTask
+            let moving = moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) key (request (CategorySide a) (CategorySide b) 30000L) |> Async.StartAsTask
             Threading.Thread.Sleep 50
             Expect.equal f.Reads 0 "gelesen wird erst unter der Sperre"
             Expect.isEmpty f.Attempts "beide warten"
@@ -926,7 +926,7 @@ let private assignFlowTests =
 
 let private assignBoundaryTests =
     let assignWith (f: FakeYnab) (monthKeyText: string) req =
-        Server.Api.assignMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) now monthKeyText req |> run
+        Server.Api.assignMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
     let rejected (f: FakeYnab) (ids: Guid list) monthKeyText req : string =
         match assignWith f monthKeyText req with
         | Ok report -> failtest $"Ablehnung erwartet: {report}"
@@ -986,8 +986,8 @@ let private assignBoundaryTests =
         testCase "Ohne Token und ohne Budget kommt ein deutscher Hinweis" <| fun () ->
             let f, a, _ = fake ()
             let req = assign a 120000L
-            let noToken = Server.Api.assignMoneyWith None (Some "b") (fun _ _ -> f.Port) now monthKey req |> run
-            let noBudget = Server.Api.assignMoneyWith (Some "t") None (fun _ _ -> f.Port) now monthKey req |> run
+            let noToken = Server.Api.assignMoneyWith None (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
+            let noBudget = Server.Api.assignMoneyWith (Some "t") None (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
             Expect.equal noToken (Error "Kein YNAB-Token eingerichtet (Settings)") "Token"
             Expect.equal noBudget (Error "Kein Standard-Budget konfiguriert (Settings)") "Budget"
     ]
@@ -1044,7 +1044,7 @@ let private recentTests =
         testCase "Der Weg über die Abfrage liest die Bewegungen aus jedem Monat und kein YNAB" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let f, a, b = fake ()
-            let other = run (moveMoney f.Port now "2031-05-01" (request (CategorySide a) (CategorySide b) 30000L))
+            let other = run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) "2031-05-01" (request (CategorySide a) (CategorySide b) 30000L))
             Expect.isOk other "verschoben"
             let reads = f.Reads
             let recent = run (QueryHandlers.recentMoveCategories ()) |> Result.defaultValue []
@@ -1074,7 +1074,7 @@ let private commandTests =
             Budgeting.Persistence.initializeBudgetingSchema ()
             body ())
     let withId (id: Guid) (req: AssignRequest) = { req with CommandId = Some id }
-    let assignWithId (f: FakeYnab) (id: Guid) (req: AssignRequest) = run (assignMoney f.Port now monthKey (withId id req))
+    let assignWithId (f: FakeYnab) (id: Guid) (req: AssignRequest) = run (assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey (withId id req))
     let assignIdOk f id req =
         match assignWithId f id req with
         | Ok (Ok report) -> report
@@ -1180,7 +1180,7 @@ let private commandTests =
             moveOk f { request (CategorySide a) (CategorySide b) 30000L with CommandId = Some x } |> ignore
             let events = BudgetEventsFixture.eventsMentioning [ a; b ]
             forget f
-            match run (moveMoney f.Port now monthKey { request (CategorySide b) (CategorySide a) 10000L with CommandId = Some x }) with
+            match run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey { request (CategorySide b) (CategorySide a) 10000L with CommandId = Some x }) with
             | Ok (Error message) -> Expect.equal message ForeignCommandText "innen abgelehnt"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.equal (BudgetEventsFixture.eventsMentioning [ a; b ]) events "kein Ereignis"
@@ -1193,7 +1193,7 @@ let private commandTests =
             assignIdOk f x (assign a 120000L) |> ignore
             let events = BudgetEventsFixture.eventsMentioning [ a; b ]
             forget f
-            match run (assignMoney f.Port now "2026-12-01" (withId x (assign a 120000L))) with
+            match run (assignMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) "2026-12-01" (withId x (assign a 120000L))) with
             | Ok (Error message) -> Expect.equal message ForeignCommandText "innen abgelehnt"
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.equal (BudgetEventsFixture.eventsMentioning [ a; b ]) events "kein Ereignis"
@@ -1206,7 +1206,7 @@ let private commandTests =
             f.Failures[b] <- networkDown
             // Ein eigener Monat: die Übernahme vor dem Befehl (budgeting-dgrp7) nennt dann genau a und b, und es gibt
             // keine Beobachtung neuer Kategorien in einem schon übernommenen Monat.
-            match run (moveMoney f.Port now "2033-05-01" { request (CategorySide a) (CategorySide b) 30000L with CommandId = Some x }) with
+            match run (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) "2033-05-01" { request (CategorySide a) (CategorySide b) 30000L with CommandId = Some x }) with
             | Ok (Ok _) -> ()
             | other -> failtest $"Bericht erwartet: {other}"
             Expect.equal

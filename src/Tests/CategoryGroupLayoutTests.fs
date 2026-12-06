@@ -364,7 +364,7 @@ let queryTests =
                   LoadFirstEntryDate = fun () -> async { return None } }
             // Erst ohne Stand (beobachtet einmal), dann aus dem gespeicherten Stand: die Gruppe muss den Stand überleben.
             for pass in [ "beobachtet"; "aus dem Stand" ] do
-                match QueryHandlers.budgetMonthWithLedger ledger connect ynab now november |> run with
+                match QueryHandlers.budgetMonthWithLedger ledger connect ynab now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
                 | Ok month ->
                     let all = month.Groups |> List.collect (fun g -> g.Categories)
                     Expect.equal (all |> List.map (fun c -> c.Id)) [ strom; kino ] $"{pass}: Miete fehlt"
@@ -416,12 +416,12 @@ let targetsTests =
             Budgeting.Persistence.setCategoryGroupActiveOn conn wohnen false now
             let port, writes = targetPort ()
             let shown =
-                match CommandHandlers.previewWithLedger quietLedger connect port now november |> run with
+                match CommandHandlers.previewWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ kino ] "nur Kino"
             Expect.isEmpty shown.Skipped "Miete steht nicht unter übersprungen"
-            match CommandHandlers.applyWithLedger quietLedger connect port now november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            match CommandHandlers.applyWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (writes |> Seq.map fst |> List.ofSeq) [ kino ] "nur Kino geht nach YNAB"

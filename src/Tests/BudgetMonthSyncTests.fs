@@ -95,7 +95,7 @@ let private heldFramePort (at: DateTime) : QueryHandlers.BudgetFramePort * Resiz
     port, calls
 
 let private sync connect port framePort (at: DateTime) key =
-    QueryHandlers.syncMonthWithLedger noLedger connect port framePort at key |> run
+    QueryHandlers.syncMonthWithLedger noLedger connect port framePort at (Server.Budgeting.Domain.monthKeyOf at) key |> run
 
 let private observe connect port (at: DateTime) key =
     match CommandHandlers.observeMonthWith connect port at key |> run with
@@ -122,7 +122,7 @@ let private assignedIn (month: BudgetMonth) (id: Guid) : Money =
     (month.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun c -> c.Id = id)).Assigned
 
 let private assign connect port (at: DateTime) key (a: Guid) (amount: decimal) =
-    match CommandHandlers.assignMoneyWith connect port at key { CategoryId = a; Assigned = eur amount; CommandId = None } |> run with
+    match CommandHandlers.assignMoneyWith connect port at (Server.Budgeting.Domain.monthKeyOf at) key { CategoryId = a; Assigned = eur amount; CommandId = None } |> run with
     | Ok (Ok _) -> ()
     | other -> failtest $"Bericht erwartet: {other}"
 
@@ -426,10 +426,10 @@ let private handlerTests =
                                 do! Async.AwaitTask gate.Task
                                 return! port.FetchMonth k
                             } }
-            let syncing = Async.StartAsTask (QueryHandlers.syncMonthWithLedger noLedger connect gated frame (t0.AddSeconds 61.) key)
+            let syncing = Async.StartAsTask (QueryHandlers.syncMonthWithLedger noLedger connect gated frame (t0.AddSeconds 61.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 61.))) key)
             Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "das Nachziehen liest YNAB"
             let assigning =
-                Async.StartAsTask (CommandHandlers.assignMoneyWith connect port (t0.AddSeconds 62.) key { CategoryId = a; Assigned = eur 40m; CommandId = None })
+                Async.StartAsTask (CommandHandlers.assignMoneyWith connect port (t0.AddSeconds 62.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 62.))) key { CategoryId = a; Assigned = eur 40m; CommandId = None })
             Expect.isTrue (atGate key) "der Befehl wartet an der Sperre"
             Expect.equal assigned.Value 30m "noch nichts geschrieben"
             gate.SetResult()
@@ -465,10 +465,10 @@ let private handlerTests =
                                 return! port.SetAssigned k id milliunits
                             } }
             let assigning =
-                Async.StartAsTask (CommandHandlers.assignMoneyWith connect gated (t0.AddSeconds 100.) key { CategoryId = a; Assigned = eur 40m; CommandId = None })
+                Async.StartAsTask (CommandHandlers.assignMoneyWith connect gated (t0.AddSeconds 100.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 100.))) key { CategoryId = a; Assigned = eur 40m; CommandId = None })
             Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der Befehl schreibt nach YNAB"
             calls.Clear()
-            let syncing = Async.StartAsTask (QueryHandlers.syncMonthWithLedger noLedger connect port frame (t0.AddSeconds 200.) key)
+            let syncing = Async.StartAsTask (QueryHandlers.syncMonthWithLedger noLedger connect port frame (t0.AddSeconds 200.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 200.))) key)
             Expect.isTrue (atGate key) "das Nachziehen wartet an der Sperre"
             Expect.isEmpty (fetches calls) "das Nachziehen hat YNAB noch nicht gelesen"
             gate.SetResult()

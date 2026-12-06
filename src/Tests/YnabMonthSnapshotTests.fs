@@ -164,7 +164,7 @@ let private monthWith (categories: YnabMonthCategory list) (key: string) : YnabM
     { Month = key; ToBeBudgeted = eur 100m; Categories = categories }
 
 let private read ledger connect port key =
-    QueryHandlers.budgetMonthWithLedger ledger connect port now key |> run
+    QueryHandlers.budgetMonthWithLedger ledger connect port now (Server.Budgeting.Domain.monthKeyOf now) key |> run
 
 let private shownIn (result: YnabResult<BudgetMonth>) (id: Guid) : BudgetCategory =
     match result with
@@ -225,7 +225,7 @@ let private handlerTests =
             Expect.equal (snapshotOn anchor observedMonth) (Some { Raw = raw observedMonth; FetchedAt = now; Validity = SnapshotValidity.Current }) "nach dem Beobachten"
 
             Expect.isNone (snapshotOn anchor assignedMonth) "vorher kein Stand"
-            match CommandHandlers.assignMoneyWith connect port now assignedMonth { CategoryId = a; Assigned = eur 40m; CommandId = None } |> run with
+            match CommandHandlers.assignMoneyWith connect port now (Server.Budgeting.Domain.monthKeyOf now) assignedMonth { CategoryId = a; Assigned = eur 40m; CommandId = None } |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Bericht erwartet: {other}"
             Expect.equal (snapshotOn anchor assignedMonth) (Some { Raw = raw assignedMonth; FetchedAt = now; Validity = SnapshotValidity.Current }) "nach dem Zuweisen, gelesen vor dem PATCH"
@@ -355,13 +355,13 @@ let private apiTests =
             let throwing, calls = countingThrowingPort ()
             let portFor _ _ = throwing
 
-            match Server.Api.budgetMonthFor (Some "t") (Some "b") withSnapshot portFor None now |> run with
+            match Server.Api.budgetMonthFor (Some "t") (Some "b") withSnapshot portFor None (DateOnly.FromDateTime now) now |> run with
             | Ok m -> Expect.equal (m.Groups |> List.collect (fun g -> g.Categories) |> List.map (fun c -> c.Id)) [ a ] "aus dem Stand"
             | Error e -> failtest e
             Expect.equal calls.Value 0 "kein Aufruf"
 
             // Gegenbeweis: derselbe Port wird für einen Monat ohne Stand gefragt.
-            Expect.throws (fun () -> Server.Api.budgetMonthFor (Some "t") (Some "b") without portFor None now |> run |> ignore) "ohne Stand fragt es YNAB"
+            Expect.throws (fun () -> Server.Api.budgetMonthFor (Some "t") (Some "b") without portFor None (DateOnly.FromDateTime now) now |> run |> ignore) "ohne Stand fragt es YNAB"
             Expect.equal calls.Value 1 "ein Aufruf"
 
         // `budgetApiWith.getBudgetMonth`: der Endpoint der Budget-Seite und der Übersicht (`Overview/State.fs` ruft

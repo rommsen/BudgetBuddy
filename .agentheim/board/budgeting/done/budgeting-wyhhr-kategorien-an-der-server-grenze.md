@@ -1,7 +1,7 @@
 ---
 id: budgeting-wyhhr
 title: "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-05
@@ -73,3 +73,39 @@ Für den Worker:
 - Kein ADR nötig, Validierung nach `standards/backend/overview.md`.
 - Kein Record in `src/Shared/` ändert sich.
 - Kann-Sammlung budgeting-h9c3w: der Teilsatz zum `Guid.TryParse` der Anwendungs-Id ist mit dieser Task erledigt (der Conductor streicht ihn beim Integrieren).
+
+## Outcome
+
+Ids an der Grenze:
+- `src/Server/Validation.fs`: neu `CategoryMissingText` („Keine Kategorie angegeben.“), `validateCategoryActiveSave`, `validateTargetRetry` und `parseApplicationId` (Text unverändert „Ungültige Anwendung: '…'“, kein Vertragswechsel, keine Umbenennung).
+- `src/Server/Api.fs`: `retryTargetToYnab` und `setCategoryActive` prüfen die Id, bevor Settings oder YNAB gefragt werden. `retryFailedTargets` nutzt `parseApplicationId`.
+- `src/Server/Budgeting/CommandHandlers.fs`: `retryTargetWriteWith` antwortet ohne Target-Stream `Error NoTargetInBbText` („Für diese Kategorie hat BB kein Target.“), ohne YNAB-Aufruf und ohne Ereignis. Mit Entscheidungen, aber ohne offenes Schreiben bleibt es `Ok ()`.
+- `src/Server/Budgeting/Categories.fs`: `setCategoryActiveWith` lehnt beim Deaktivieren eine Kategorie, die im laufenden Berliner Monat in YNAB fehlt, mit `CategoryNotFoundText` („Kategorie nicht gefunden.“) ab und schreibt keine Zeile. Der Ersatzname „Die Kategorie“ entfällt. Aktivieren ruft YNAB weiter nicht auf.
+
+Target-Übernahme am Berliner Monat:
+- `takeOverIfAwaited`, `targetRulesBestEffort`, `targetRulesForCommand` und `preparedMonth` bekommen `currentMonth` (Berliner Kalender, "YYYY-MM-01"). `now` stempelt nur noch. Der Kommentar über `takeOverIfAwaited` ist neu geschrieben.
+- Weitergereicht über `previewWithLedger`/`previewWith`/`preview`, `applyWithLedger`/`applyWith`/`apply`, `moveMoneyWith`/`moveMoney`, `assignMoneyWith`/`assignMoney`, `assignManyWith`/`assignMany`, `setTargetPauseWith` (hatte `currentMonth` schon), `QueryHandlers.budgetMonthWithChain`/`budgetMonthWithLedger`/`budgetMonthWith`/`budgetMonth`, `syncMonthWithChain`/`syncMonthWithLedger`/`syncMonth` und `liveTargetCheckPort` (neuer Parameter `currentMonth: unit -> string`).
+- Live-Anschlüsse (Doktrin Punkt 3), alle in `Api.budgetApiWith` aus `today ()` über `Server.Budgeting.Domain.currentMonthKey`: `budgetMonthFor` und `syncBudgetMonthFor` (neuer Parameter `today`), `previewTargetsWith`, `applyTargetsWith` (der geprüfte `current`), `moveMoneyWith`, `assignMoneyWith`, `assignManyWith` (je neuer Parameter `today`), `setTargetPauseWith` (unverändert `current`) und `getTargetCheck` (`liveTargetCheckPort … utcNow (fun () -> currentMonthKey (today ()))`). Belegt per Verhalten: Lesen, Nachziehen, Verschieben, Zuweisen und Ausgleichen über `budgetApiWith` mit Berliner Zone und `utcNow` = 30.11. 23:30Z (Tests „GIVEN Berlin am Monatsersten 00:30 WHEN … im Vormonat über budgetApiWith …“ in `src/Tests/TargetChangeTests.fs`, mit Gegenbeweis im laufenden Monat). Vorschau, Anwenden, Pausieren und Targets prüfen laufen nur im laufenden Monat: dort hätten UTC-Monat und gezeigter Monat dieselbe Wirkung, kein unterscheidender Test möglich. Strukturwächter `apiWirings` in `src/Tests/StructureGuardTests.fs` für `budgetMonthFor`/`syncBudgetMonthFor` um `(today ())` nachgezogen, samt Gegenbeweis-Text.
+- Mutante geprüft: `awaitingTakeover … (monthKeyOf now)` statt `currentMonth` macht 7 Tests rot (die beiden Handler-Regressionstests Winter und Sommer und die fünf API-Tests). Mutantenliste nur diese eine. Zusätzlich: Ohne `validateCategoryActiveSave` und `validateTargetRetry` in `Api.fs` werden die beiden erweiterten Zeilen der Negativtabelle rot.
+
+Tests (jeder vor dem Fix rot gesehen, Kommentar nennt den Bug):
+- `src/Tests/TargetChangeTests.fs`: „GIVEN Berlin steht schon im neuen Monat, UTC noch im alten (Winter/Sommer) …“ auf `targetRulesBestEffort` mit Zähler für `FetchCategoryGoals` (Winter 2026-11-30T23:30Z, Sommer 2026-07-31T22:30Z; Vormonat 0 Abrufe, kein `TargetTakenOverFromYnab`; laufender Monat übernimmt). Vor dem Fix rot mit „expected 0, actual 1“.
+- `src/Tests/TargetToYnabTests.fs`: „Erneut senden für eine Kategorie ohne Target in BB …“ (vor dem Fix `Ok ()`) und „Erneut senden ohne offenes Schreiben antwortet Ok …“.
+- `src/Tests/CategoryAdminTests.fs`: neue Liste „Kategorien verwalten: Aktivieren und Deaktivieren“ (unbekannte Kategorie deaktivieren ohne Layout-Zeile, vor dem Fix `Ok ()`; Aktivieren ohne YNAB-Aufruf).
+- `src/Tests/ValidationTests.fs`: „Kategorie-Id an der Grenze“, beide neuen Funktionen mit leerer und gültiger Id, dazu `parseApplicationId`.
+- `src/Tests/RemotingEndpointNegativeTests.fs`: die bestehenden Zeilen `BudgetApi.retryTargetToYnab` (leere Id mit Einrichtung) und `CategoryApi.setCategoryActive` (leere Id beim Aktivieren und beim Deaktivieren, mit Einrichtung, keine Zeile in `budget_category_layout`) erweitert. Die Zeile `retryFailedTargets` ist unverändert grün.
+- Mitgezogen: `CategoryLayoutTests` „der Kategorie-Spiegel überschreibt Deaktivieren …“ deaktivierte eine Kategorie, die im Monat fehlte. Der Monat enthält sie jetzt.
+
+Gate: `VERIFY: PASS (dotnet 6470 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`, Expecto Total 6487, Passed 6470, Failed 0, Skipped 17. Zwei Läufe, beide PASS: der erste vor der Unterbrechung durch das API-Limit, der zweite auf Bitte des Conductors.
+
+README-Delta: `npm run check:readme-delta -- --bc budgeting` mit Exit 0, „Ganz nachlesen: keine Einträge“, kein `--keep`. Der Satz „Aktivieren prüft nichts weiter“ gilt jetzt nur für eine nicht leere Id.
+
+Vom Worker entschieden:
+- Vorher fehlte die Kette `currentMonth` in allen Befehls- und Lese-Handlern. Nachher hat jede Funktion zwischen `now` und `monthKey` einen eigenen Parameter `currentMonth`, in der Reihenfolge wie bei `setTargetPauseWith`. Grund: Die Task verlangt den Monat als Parameter. Ein Rückgriff auf die Zone im Handler hätte wieder eine versteckte Uhr gebracht.
+- Bestehende Tests bekommen mechanisch `(Server.Budgeting.Domain.monthKeyOf now)` als laufenden Monat. Grund: Das Verhalten dieser Tests bleibt so gleich, ihre `now` liegen mitten im Monat.
+- Vorher prüfte `retryTargetWriteWith` nicht, ob es einen Stream gibt. Nachher liest es den Target-Stream vor `sendOpenDecision` einmal für die Existenzprüfung (`hasTargetStream`), `sendOpenDecision` bleibt unverändert. Grund: Der Weg von `changeTargetWith` bleibt unberührt.
+- Die Negativtabelle bekommt keine neuen Zeilen. Die bestehende Zeile je Endpoint ist erweitert, weil die Tabelle eine Zeile je Endpoint führt.
+
+Für die Kann-Sammlung:
+- budgeting: `retryTargetWriteWith` liest den Target-Stream zweimal (`hasTargetStream`, dann `sendOpenDecision`). Ein Lesen reicht, wenn `sendOpenDecision` die Ereignisse übergeben bekommt.
+- budgeting: Ältere Tests reichen `monthKeyOf now` (UTC) als laufenden Monat. Ein Helfer mit Berliner Monat wäre klarer.

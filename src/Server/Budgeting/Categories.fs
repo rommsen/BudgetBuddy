@@ -191,10 +191,16 @@ let private writeLayout (connect: unit -> SqliteConnection) (what: string) (writ
         eprintfn "%s gescheitert: %s" what ex.Message
         Error (YnabError.LocalReadFailed CategoryLayoutNotSavedText)
 
-/// Aktiviert oder deaktiviert eine Kategorie in BB (ADR 0088 Punkt 2). Aktivieren geht immer. Deaktivieren liest
-/// den laufenden Monat aus YNAB (Verfügbar) und BBs Soll der künftigen Monate; hat die Kategorie dort Geld, lehnt
-/// BB mit Betrag ab (`deactivationCheck`) und schreibt nichts. Nach YNAB geht nichts, die API kann nicht
-/// ausblenden. `currentMonth` ist der laufende Monat nach Berliner Kalender, `now` der Zeitpunkt (UTC).
+/// Die Meldung, wenn die Kategorie beim Deaktivieren nicht im laufenden Monat in YNAB steht (budgeting-wyhhr).
+[<Literal>]
+let CategoryNotFoundText = "Kategorie nicht gefunden."
+
+/// Aktiviert oder deaktiviert eine Kategorie in BB (ADR 0088 Punkt 2). Aktivieren prüft nichts und ruft YNAB nicht
+/// auf. Deaktivieren liest den laufenden Monat aus YNAB (Verfügbar) und BBs Soll der künftigen Monate; steht die
+/// Kategorie nicht im Monat, lehnt BB mit `CategoryNotFoundText` ab, hat sie dort Geld, mit Betrag
+/// (`deactivationCheck`), und schreibt nichts. Nach YNAB geht nichts, die API kann nicht ausblenden. Die leere Id
+/// lehnt schon die Grenze ab (`Validation.validateCategoryActiveSave`). `currentMonth` ist der laufende Monat nach
+/// Berliner Kalender, `now` der Zeitpunkt (UTC).
 let setCategoryActiveWith
     (connect: unit -> SqliteConnection)
     (port: CategoryPort)
@@ -212,23 +218,23 @@ let setCategoryActiveWith
             match! port.FetchMonth currentMonth with
             | Error e -> return Error e
             | Ok month ->
-                let found = month.Categories |> List.tryFind (fun c -> c.Id = save.CategoryId)
-                let name = found |> Option.map (fun c -> c.Name) |> Option.defaultValue "Die Kategorie"
-                let available = found |> Option.map (fun c -> c.Available) |> Option.defaultValue (euroOfMilliunits 0L)
-                let future =
-                    try
-                        use conn = connect ()
-                        futureAssignedOn conn currentMonth save.CategoryId
-                    with ex ->
-                        Error ex.Message
-                match future with
-                | Error message ->
-                    eprintfn "Künftige Monate für Deaktivieren lesen gescheitert: %s" message
-                    return Error (YnabError.LocalReadFailed FutureAssignedUnreadableText)
-                | Ok future ->
-                    match deactivationCheck name available future with
-                    | Error reason -> return Error (RefusedByBb reason)
-                    | Ok () -> return write ()
+                match month.Categories |> List.tryFind (fun c -> c.Id = save.CategoryId) with
+                | None -> return Error (RefusedByBb CategoryNotFoundText)
+                | Some found ->
+                    let future =
+                        try
+                            use conn = connect ()
+                            futureAssignedOn conn currentMonth save.CategoryId
+                        with ex ->
+                            Error ex.Message
+                    match future with
+                    | Error message ->
+                        eprintfn "Künftige Monate für Deaktivieren lesen gescheitert: %s" message
+                        return Error (YnabError.LocalReadFailed FutureAssignedUnreadableText)
+                    | Ok future ->
+                        match deactivationCheck found.Name found.Available future with
+                        | Error reason -> return Error (RefusedByBb reason)
+                        | Ok () -> return write ()
     }
 
 /// Die Meldung, wenn BB das Zugewiesen künftiger Monate für eine Gruppe nicht lesen kann.

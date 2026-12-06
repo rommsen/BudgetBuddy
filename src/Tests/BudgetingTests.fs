@@ -304,7 +304,7 @@ let private apiPathTests =
               FetchCategoryGoals = fun () -> async { return Ok [] } }
         // Das Lesen sucht zuerst den YNAB-Stand (budgeting-m5pqn), die Tabelle muss stehen wie nach dem Start.
         Budgeting.Persistence.initializeBudgetingSchema ()
-        Server.Api.budgetMonthFor token budget key portFor None (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
+        Server.Api.budgetMonthFor token budget key portFor None (DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))) (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
     testList "Weg der Budget-Seite (k7wmd)" [
         test "429 kommt als lesbare Meldung an" {
             // Ein Monat ohne YNAB-Stand, den kein anderer Test liest: nur dann fragt das Lesen YNAB (budgeting-m5pqn).

@@ -133,7 +133,7 @@ let ledgerTests =
                       SetAssigned = fun _ _ _ -> async { return failwith "Targets prüfen schreibt nicht" }
                       WriteGoal = (fun _ _ -> async { return Ok () })
                       FetchCategoryGoals = fun () -> async { return Ok [] } }
-                { Server.Budgeting.QueryHandlers.liveTargetCheckPort ynab (fun () -> DateTime(2026, 11, 5, 8, 0, 0, DateTimeKind.Utc)) with
+                { Server.Budgeting.QueryHandlers.liveTargetCheckPort ynab (fun () -> DateTime(2026, 11, 5, 8, 0, 0, DateTimeKind.Utc)) (fun () -> "2026-11-01") with
                     LoadLastTargetChanges = fun () -> async { return Ok Map.empty } }
             match Server.Budgeting.QueryHandlers.targetCheck port today |> run with
             | Error message -> failtest message
@@ -431,6 +431,7 @@ let handlerTests =
                       WriteGoal = (fun _ _ -> async { return Ok () })
                       FetchCategoryGoals = fun () -> async { return Ok [] } }
                     (DateTime(2093, 4, 15, 8, 0, 0, DateTimeKind.Utc))
+                    "2093-04-01"
                     monthKey
             Expect.equal
                 (read |> run |> Result.isError)

@@ -702,7 +702,7 @@ let private ledgerHandlerTests =
             booked id (utc 2034 6 14) -10m
             let port, calls, _ = countingPort (fun key -> annualMonth id key 5m 0m 30m)
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt november |> run |> pageRow
+            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
 
             // (60 − (25 + 10)) / 5 − 5 = 0; ohne die Ausgaben wären es 2.
             Expect.equal row.Underfunded (Some (eur 0m)) "gedeckt"
@@ -717,12 +717,12 @@ let private ledgerHandlerTests =
             booked id (utc 2038 2 10) -1m
             let port, _, _ = countingPort (fun key -> if key = november then annualMonth id key 5m 0m 30m else annualMonth id key 0m 0m 0m)
             for m in 3 .. 10 do
-                QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt $"2038-%02d{m}-01"
+                QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) $"2038-%02d{m}-01"
                 |> run
                 |> ignore
             booked id (utc 2038 10 30) -10m
 
-            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt november |> run |> pageRow
+            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
 
             Expect.equal row.Underfunded (Some (eur 0m)) "die späte Ausgabe im Oktober zählt"
 
@@ -734,10 +734,10 @@ let private ledgerHandlerTests =
             let november = "2040-11-01"
             booked id (utc 2040 1 10) -1m
             let port, _, _ = countingPort (fun key -> annualMonth id key 5m 0m 30m)
-            let before = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt november |> run |> pageRow
+            let before = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
             booked id (utc 2040 11 14) -12m
 
-            let after = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt november |> run |> pageRow
+            let after = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
 
             Expect.equal (before.Activity, before.Available) (eur 0m, eur 30m) "vorher wie YNAB"
             Expect.equal (after.Activity, after.Available) (eur -12m, eur 18m) "die Buchung zählt sofort"
@@ -757,7 +757,7 @@ let private ledgerHandlerTests =
             let port, _, _ = countingPort withMonthly
 
             let result, log =
-                stderrOf (fun () -> QueryHandlers.budgetMonthWithLedger brokenLedger global.Persistence.getConnection port readAt november |> run)
+                stderrOf (fun () -> QueryHandlers.budgetMonthWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
 
             match result with
             | Ok month ->
@@ -810,7 +810,7 @@ let private ledgerHandlerTests =
                 { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
                   LoadFirstEntryDate = fun () -> async { return Some (DateTime(2039, 5, 2)) } }
 
-            let row = QueryHandlers.budgetMonthWithLedger ledger global.Persistence.getConnection port readAt november |> run |> pageRow
+            let row = QueryHandlers.budgetMonthWithLedger ledger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run |> pageRow
 
             Expect.equal row.Underfunded None "März und April fehlen"
     ]
@@ -828,12 +828,12 @@ let private applyTests =
             booked id (utc 2035 6 14) -10m
             let port, _, writes = countingPort (fun key -> annualMonth id key 0m 0m 25m)
             let shown =
-                match CommandHandlers.previewWith global.Persistence.getConnection port readAt november |> run with
+                match CommandHandlers.previewWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             // Übertrag 25, Ausgaben im Juni 10: (60 − 35) / 5 = 5. Ohne die Ausgaben wären es 7.
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 5m ] "Vorschau"
-            match CommandHandlers.applyWith global.Persistence.getConnection port readAt november shown |> run with
+            match CommandHandlers.applyWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run with
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (List.ofSeq writes) [ id, 5000L ] "zugewiesen"
@@ -854,9 +854,9 @@ let private applyTests =
                   CommandId = Some (Guid.NewGuid()) }
 
             let preview, previewLog =
-                stderrOf (fun () -> CommandHandlers.previewWithLedger brokenLedger global.Persistence.getConnection port readAt november |> run)
+                stderrOf (fun () -> CommandHandlers.previewWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november |> run)
             let applied, applyLog =
-                stderrOf (fun () -> CommandHandlers.applyWithLedger brokenLedger global.Persistence.getConnection port readAt november shown |> run)
+                stderrOf (fun () -> CommandHandlers.applyWithLedger brokenLedger global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) november shown |> run)
 
             Expect.equal preview unreadable "Vorschau abgelehnt"
             Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"

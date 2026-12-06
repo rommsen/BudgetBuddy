@@ -195,7 +195,7 @@ let private fakePortWith (result: YnabResult<unit>) : YnabPort =
       FetchCategoryGoals = fun () -> async { return Ok [] } }
 
 let private apiTests =
-    let run port = async { return! Server.Budgeting.CommandHandlers.preview port DateTime.UtcNow "2026-11-01" }
+    let run port = async { return! Server.Budgeting.CommandHandlers.preview port DateTime.UtcNow (Server.Budgeting.Domain.monthKeyOf DateTime.UtcNow) "2026-11-01" }
     let call token budget =
         Server.Api.withYnabPort token budget (fun _ _ -> fakePortWith (Ok ())) run |> Async.RunSynchronously
     testList "Weg von Targets anwenden im Api (h2zfn)" [
@@ -329,12 +329,12 @@ let private now = DateTime(2026, 10, 26, 9, 0, 0, DateTimeKind.Utc)
 let private run x = Async.RunSynchronously x
 
 let private previewOf (f: FakeYnab) =
-    match run (preview f.Port now monthKey) with
+    match run (preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey) with
     | Ok p -> p
     | Error e -> failtest $"Vorschau erwartet: {e}"
 
 let private applyOk (f: FakeYnab) (shown: TargetPreview) : ApplyReport =
-    match run (apply f.Port now monthKey shown) with
+    match run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown) with
     | Ok (Applied r) -> r
     | other -> failtest $"Applied erwartet: {other}"
 
@@ -391,7 +391,7 @@ let private flowTests =
         // budgeting-b5n8q: BB lehnt die Planung selbst ab, die Meldung schob die Ablehnung YNAB zu.
         testCase "Lehnt BB die Planung ab, meldet die Vorschau eine Ablehnung durch BB ohne YNAB im Text" <| fun () ->
             let f = FakeYnab([ Guid.NewGuid(), "Essen k", 0L, 12345L, false ], 100000L)
-            match run (preview f.Port now monthKey) with
+            match run (preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey) with
             | Error ((YnabError.RefusedByBb message) as e) ->
                 Expect.stringContains message "Essen k" "nennt die Kategorie"
                 Expect.isFalse ((ynabErrorText e).Contains "YNAB") $"Nutzertext ohne YNAB: {ynabErrorText e}"
@@ -410,7 +410,7 @@ let private flowTests =
             let f, (a, b, c, d, e) = fake 200000L
             let shown = previewOf f
             f.Assigned[a] <- 10000L // Roman hat in YNAB inzwischen selbst zugewiesen
-            match run (apply f.Port now monthKey shown) with
+            match run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown) with
             | Ok (PreviewChanged fresh) ->
                 Expect.equal (fresh.Lines.Head.OldAssigned) (eur 10000L) "die frische Vorschau kennt den neuen Stand"
             | other -> failtest $"PreviewChanged erwartet: {other}"
@@ -537,7 +537,7 @@ let private flowTests =
             f.WriteDelayMs <- 30
             let shown = previewOf f
             let results =
-                [ apply f.Port now monthKey shown; apply f.Port now monthKey shown ]
+                [ apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown; apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown ]
                 |> Async.Parallel
                 |> run
             let applied = results |> Array.filter (function Ok (Applied _) -> true | _ -> false)
@@ -891,7 +891,7 @@ let private commandTests =
             let ids = [ a; b; c; d; e ]
             let events = BudgetEventsFixture.eventsMentioning ids
             f.Reads <- 0
-            Expect.equal (run (apply f.Port now monthKey shown)) (Error (YnabError.RefusedByBb ForeignCommandText)) "außen abgelehnt"
+            Expect.equal (run (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey shown)) (Error (YnabError.RefusedByBb ForeignCommandText)) "außen abgelehnt"
             Expect.equal f.Reads 0 "kein FetchMonth"
             Expect.isEmpty f.Attempts "kein SetAssigned"
             Expect.equal (BudgetEventsFixture.eventsMentioning ids) events "kein Ereignis"

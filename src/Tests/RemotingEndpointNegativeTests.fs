@@ -598,8 +598,12 @@ let private rows : Row list = [
       Run = fun () -> budget.retryFailedTargets "keine-guid" |> run |> expectError "Wiederholen" }
     // budgeting-e2z7v: Targets nach YNAB.
     // Ohne Token oder Budget je ein deutscher Satz (wie `withYnabPort`), kein Port, kein YNAB.
-    { Endpoint = "BudgetApi.retryTargetToYnab"; Case = "unbekannte Kategorie ohne Token oder Budget: der deutsche Satz, kein YNAB"
+    // budgeting-wyhhr: die leere Id lehnt die Grenze ab, bevor Settings oder YNAB gefragt werden.
+    { Endpoint = "BudgetApi.retryTargetToYnab"; Case = "leere Id an der Grenze, unbekannte Kategorie ohne Token oder Budget: der deutsche Satz, kein YNAB"
       Run = fun () ->
+          Expect.equal
+              ((budgetWithSettings [ "ynab_token", "t"; "ynab_default_budget_id", "b" ]).retryTargetToYnab Guid.Empty |> run)
+              (Error Server.Validation.CategoryMissingText) "leere Id"
           Expect.equal
               ((budgetWithSettings []).retryTargetToYnab (Guid.NewGuid()) |> run)
               (Error "Kein YNAB-Token eingerichtet (Settings)") "ohne Token"
@@ -630,8 +634,27 @@ let private rows : Row list = [
           let unconfigured = unconfiguredCategoryApi ()
           unconfigured.saveCategoryGroup { GroupId = Some (Guid.NewGuid()); Name = "Neu" } |> run |> expectError "unbekannt" }
     // ---------------- CategoryApi (budgeting-sn2sn) ----------------
-    { Endpoint = "CategoryApi.setCategoryActive"; Case = "ohne Einrichtung: Fehler statt Ausnahme, nichts gespeichert"
+    // budgeting-wyhhr: mit Einrichtung entstand für die leere Id beim Aktivieren eine Zeile in BBs Zustand.
+    { Endpoint = "CategoryApi.setCategoryActive"; Case = "leere Id an der Grenze und ohne Einrichtung: Fehler statt Ausnahme, nichts gespeichert"
       Run = fun () ->
+          let anchor, connect = CategoryLayoutFixture.isolated ()
+          use _ = anchor
+          let configured =
+              categoryApiWith
+                  (fun _ -> async { return Some "eingerichtet" })
+                  (fun _ _ -> failwith "leere Id: kein Port")
+                  connect
+                  (fun () -> DateTime.UtcNow)
+                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+          for active in [ true; false ] do
+              Expect.equal
+                  (configured.setCategoryActive { CategoryId = Guid.Empty; Active = active } |> run)
+                  (Error Server.Validation.CategoryMissingText)
+                  $"leere Id, aktiv {active}"
+          Expect.equal
+              (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM budget_category_layout"))
+              0L
+              "keine Zeile gespeichert"
           let unconfigured = unconfiguredCategoryApi ()
           unconfigured.setCategoryActive { CategoryId = Guid.NewGuid(); Active = false } |> run |> expectError "deaktivieren" }
     { Endpoint = "CategoryApi.setCategoryOrder"; Case = "Reihenfolge ohne Gruppe und mit doppelter Kategorie: Fehler mit beiden Gründen"

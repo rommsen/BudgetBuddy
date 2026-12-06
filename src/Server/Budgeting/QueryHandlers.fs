@@ -272,13 +272,14 @@ let private pageMonthOf
 /// `CarryoverByBb` und `ToBeBudgetedByBb`; ohne Quelle, ohne Anker, bis einschließlich des Ankermonats oder wenn die
 /// Kette nicht lesbar ist (Grund im Log), sind beide `None`. Das Lesen schreibt dafür nichts und ruft YNAB nicht.
 /// `connect` ist die Datenbank, `port` wird nur für einen Monat ohne Stand gebraucht, `now` stempelt dessen
-/// Beobachtung (UTC).
+/// Beobachtung (UTC), `currentMonth` ist der laufende Monat nach Berliner Kalender für die Target-Übernahme.
 let budgetMonthWithChain
     (chain: RunningChainSource option)
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (port: CommandHandlers.YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonth>> =
     async {
@@ -301,7 +302,7 @@ let budgetMonthWithChain
             match found with
             | Error e -> return Error e
             | Ok (raw, assignments, copiedAt) ->
-                match! CommandHandlers.targetRulesBestEffort connect port now raw with
+                match! CommandHandlers.targetRulesBestEffort connect port now currentMonth raw with
                 | Error message -> return Error (YnabError.LocalReadFailed message)
                 | Ok targets ->
                     let! running = runningChainBestEffort chain raw
@@ -314,23 +315,25 @@ let budgetMonthWithLedger
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (port: CommandHandlers.YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonth>> =
-    budgetMonthWithChain None ledger connect port now monthKey
+    budgetMonthWithChain None ledger connect port now currentMonth monthKey
 
 /// `budgetMonthWithLedger` mit dem Kassenbuch der Anwendung (`CommandHandlers.liveLedgerActivityPort`).
 let budgetMonthWith
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (port: CommandHandlers.YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonth>> =
-    budgetMonthWithLedger CommandHandlers.liveLedgerActivityPort connect port now monthKey
+    budgetMonthWithLedger CommandHandlers.liveLedgerActivityPort connect port now currentMonth monthKey
 
 /// Liest einen Monat für die Budget-Seite auf der Datenbank der Anwendung, mit BBs Kette aus `chain`
 /// (`Api.liveRunningChainPort` in der Produktion).
-let budgetMonth (chain: RunningChainSource option) (port: CommandHandlers.YnabPort) (now: DateTime) (monthKey: string) : Async<YnabResult<BudgetMonth>> =
-    budgetMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port now monthKey
+let budgetMonth (chain: RunningChainSource option) (port: CommandHandlers.YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) : Async<YnabResult<BudgetMonth>> =
+    budgetMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port now currentMonth monthKey
 
 /// Wie viele Kategorien "Zuletzt verwendet" liest. Mehr als der Picker zeigt: X und ausgeblendete
 /// Kategorien fallen dort noch heraus.
@@ -517,6 +520,7 @@ let syncMonthWithChain
     (port: CommandHandlers.YnabPort)
     (framePort: BudgetFramePort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonthSync>> =
     async {
@@ -532,7 +536,7 @@ let syncMonthWithChain
             | Some source -> do! saveRunningComparison source running observed.Raw now
             | None -> ()
             let! targetsBefore = Budgeting.Persistence.loadTargetRulesWith connect monthKey
-            match! CommandHandlers.targetRulesBestEffort connect port now observed.Raw with
+            match! CommandHandlers.targetRulesBestEffort connect port now currentMonth observed.Raw with
             | Error message -> return Error (YnabError.LocalReadFailed message)
             | Ok targets ->
                 let sameRaw = before |> Option.exists (fun s -> s.Raw = observed.Raw)
@@ -556,9 +560,10 @@ let syncMonthWithLedger
     (port: CommandHandlers.YnabPort)
     (framePort: BudgetFramePort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonthSync>> =
-    syncMonthWithChain None ledger connect port framePort now monthKey
+    syncMonthWithChain None ledger connect port framePort now currentMonth monthKey
 
 /// `syncMonthWithChain` mit dem Kassenbuch und der Datenbank der Anwendung, BBs Kette aus `chain`
 /// (`Api.liveRunningChainPort` in der Produktion).
@@ -567,9 +572,10 @@ let syncMonth
     (port: CommandHandlers.YnabPort)
     (framePort: BudgetFramePort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<YnabResult<BudgetMonthSync>> =
-    syncMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port framePort now monthKey
+    syncMonthWithChain chain CommandHandlers.liveLedgerActivityPort global.Persistence.getConnection port framePort now currentMonth monthKey
 
 /// Die ausgeblendeten Monate aus der Datenbank der Anwendung. Ein Lesefehler wird zum `Error` mit Text.
 let loadMonthStartHidden (fromMonth: string) : Async<Result<string list, string>> =
@@ -780,10 +786,11 @@ let targetCheck (port: TargetCheckPort) (today: DateOnly) : Async<Result<TargetC
     }
 
 /// Die echten Lese-Quellen von Targets prüfen: der Monat über den YNAB-Port, BBs Targets, Kassenbuch und die
-/// Target-Änderungen aus `events`.
-let liveTargetCheckPort (port: CommandHandlers.YnabPort) (utcNow: unit -> DateTime) : TargetCheckPort =
+/// Target-Änderungen aus `events`. `currentMonth` liefert den laufenden Monat nach Berliner Kalender für die
+/// Target-Übernahme, `utcNow` stempelt sie.
+let liveTargetCheckPort (port: CommandHandlers.YnabPort) (utcNow: unit -> DateTime) (currentMonth: unit -> string) : TargetCheckPort =
     { FetchMonth = port.FetchMonth
-      LoadTargets = fun raw -> CommandHandlers.targetRulesBestEffort global.Persistence.getConnection port (utcNow ()) raw
+      LoadTargets = fun raw -> CommandHandlers.targetRulesBestEffort global.Persistence.getConnection port (utcNow ()) (currentMonth ()) raw
       LoadMonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
       LoadLastTargetChanges = Budgeting.Persistence.loadLastTargetChanges }
