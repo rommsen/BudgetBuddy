@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 09:10 -- Batch started: [ledger-xeza9, budgeting-kyxjj]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien", budgeting-kyxjj - "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
+**Parallel:** scoped — Welle 3 von Romans Vorgabe: ledger-xeza9, budgeting-kyxjj (beide in dieser Session promotet, ihre Abhängigkeiten ledger-nt03p und design-system-bh4kx sind gebaut)
+
+---
+
 ## 2026-12-06 09:10 -- Review-Lauf: Welle 2 (ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr)
 
 **Type:** Review / Review-Lauf

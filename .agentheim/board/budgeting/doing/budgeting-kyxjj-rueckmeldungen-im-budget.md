@@ -1,7 +1,7 @@
 ---
 id: budgeting-kyxjj
 title: "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
-status: todo
+status: doing
 type: chore
 context: budgeting
 created: 2026-12-05
