@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 01:27 -- Review-Lauf: Welle 1 (budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 28056143..5559c946 (budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 20, verworfen 2, Kann-Sammlung 7, Rückfrage 0, Ticket 0
+**Commits:** 741d1bfe, 67e059e0, a4eb144c, 943073cf
+**Verworfen:** Wortlaut „höchstens zwei Nachkommastellen“ (der Satz bestand schon und gilt auch für Betrag ändern); saveErrorMessage auf FeedbackSlot.splitText umstellen (SplitEditor.fs wird vor Types.fs kompiliert, splitText trennt zusätzlich an „ · “; nur IndexOf mit Ordinal)
+**Entschieden ohne Roman (Prüfliste):** Rückgängig ohne Sheet meldet „Zurückgeholt: Summe in n Kategorien“ statt „Rückgängig: …“; eine gescheiterte Summenabfrage im Kassenbuch zeigt die Leiste „Neu laden“
+**Verifikation:** VERIFY: PASS (dotnet 6455 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-06 00:50 -- Task verified and completed: ledger-mmh7k - "Kassenbuch zeigt nach einer Änderung den alten Stand: Prüfstand im Detail, Summenzeile, Filter"
 
 **Type:** Work / Task completion
