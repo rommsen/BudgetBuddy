@@ -907,6 +907,28 @@ let private reviewTests =
             Expect.isSome once.Selected "zu sehen"
             Expect.isNone (run [ PageLeft; PageEntered ] once).TabMoney "beim nächsten Mal nicht mehr"
         }
+        // Review zu budgeting-kyxjj: hält fest, was heute geschieht, wenn sich die Lage ändert, während die Seite verlassen
+        // ist und eine Absage wartet. `syncMoneyTab` ersetzt den Tab, sobald Kategorie oder Monat nicht mehr passen.
+        // Heutiger Stand, kein Sollverhalten: die Absage geht ohne Meldung verloren (Kann-Sammlung budgeting).
+        test "Fällt die Kategorie weg oder rückt der Monat weiter, während die Seite verlassen ist, geht die wartende Absage heute ohne Meldung verloren" {
+            let away = run [ ConfirmTransfer; PageLeft; MoveAnswered (Error "abgelehnt") ] takeReady
+            Expect.equal (submission away) (RejectedAway "Nicht verschoben: abgelehnt") "Vorbedingung: die Absage wartet"
+            let dropped, droppedExternal = update (Reloaded (away.MonthGeneration, Ok (monthOf 100m [ trip; clothes ]))) away
+            Expect.isNone dropped.TabMoney "Kategorie weg: der Tab ist fort"
+            Expect.equal droppedExternal NoOp "keine Meldung beim Neu-Lesen"
+            let backDropped, backDroppedExternal = update PageEntered dropped
+            Expect.equal (backDropped.SheetLine, backDroppedExternal) (None, NoOp) "keine Meldung beim Wiederkommen"
+            let moved, movedExternal =
+                run [ FrameRefreshed (Ok { frame with CurrentMonth = "2026-12-01" }) ] away
+                |> fun m -> update (Loaded (m.MonthGeneration, Ok { month with Month = "2026-12-01" })) m
+            Expect.equal (submission moved) Editing "Monat weiter: der Tab beginnt neu"
+            Expect.equal movedExternal NoOp "keine Meldung beim Monatswechsel"
+            let backMoved, backMovedExternal = update PageEntered moved
+            Expect.equal (backMoved.SheetLine, backMovedExternal) (None, NoOp) "keine Meldung beim Wiederkommen"
+            // Kommt Roman zurück, bevor der neue Monat steht, ist die Absage noch da.
+            let early = run [ FrameRefreshed (Ok { frame with CurrentMonth = "2026-12-01" }); PageEntered ] away
+            Expect.equal (early.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineError, "Nicht verschoben: abgelehnt")) "vor dem neuen Monat noch in der Zeile"
+        }
         // A6: `ReturnAbandoned` fiel unter die Sperre, die Auswahl wartete für immer auf die Rückkehr.
         test "ReturnAbandoned speichert die Eingabe" {
             let model = run [ typed "+20"; ReturnAbandoned ] onFood
@@ -1850,6 +1872,16 @@ let private undoFlowTests =
             Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Undo)) (Some (LineError, None)) "Abbruch"
             Expect.isNone lost.TabSend "nichts mehr unterwegs"
         }
+        // budgeting-kyxjj (vom Worker entschieden): ein abgelehntes Rückgängig, während die Seite verlassen war, ging beim
+        // Wiederkommen verloren. Jetzt hält es den Tab fest wie jede Absage und steht beim Wiederkommen in der Zeile.
+        test "Wird das Rückgängig abgelehnt, während die Seite verlassen ist, steht die Absage beim Wiederkommen rot in der Zeile" {
+            let back = run [ UndoMove; PageLeft; MoveAnswered (Error "abgelehnt"); PageEntered ] afterGive
+            Expect.equal
+                (back.SheetLine |> Option.map (fun l -> l.Tone, l.Text))
+                (Some (LineError, "Nicht verschoben: abgelehnt"))
+                "in der Zeile"
+            Expect.isSome back.Selected "zu sehen"
+        }
     ]
 
 /// Ein Schritt der Aufzählung zur Lebensdauer des Angebots.
@@ -1973,6 +2005,12 @@ let private busyEvents (model: Model) (pending: RunningCall option) : (string * 
       "Modus Zuweisen", [ SwitchMoneyMode AssignMode ], None
       "Modus Holen", [ SwitchMoneyMode TakeMode ], None
       "Neu-Lesen", [ Reloaded (model.MonthGeneration, Ok rentMonth) ], None
+      // Ein Aufruf, der beim Verlassen lief, läuft weiter (`MoveCallRunningAway`) und dreht beim Wiederkommen weiter.
+      "Seite verlassen", [ PageLeft ], None
+      "Seite betreten", [ PageEntered ], None
+      // Während eines Aufrufs ist der Kategoriewechsel gesperrt (`inspectorBusy`), der laufende Auftrag bleibt.
+      "Kategorie Lebensmittel", [ SelectCategory food.Id ], None
+      "Kategorie Miete", [ SelectCategory rent.Id ], None
       if pending.IsSome then
           "Antwort", [ written ], None
           "Absage", [ MoveAnswered (Error "abgelehnt") ], None
@@ -2012,6 +2050,8 @@ let private busyTabTests =
                         | None when List.contains name [ "Antwort"; "Absage"; "Abbruch" ] -> None
                         | None -> pending
                     pending' |> Option.iter (seen.Add >> ignore)
+                    if pending.IsSome && name.StartsWith "Kategorie" then
+                        Expect.equal after.Selected model.Selected $"Kategorie gesperrt, solange ein Aufruf läuft: {shown}"
                     let cover, transfer = buttonStates after
                     Expect.equal cover.Busy (pending' = Some CoverCall) $"Fehlbetrag dreht nur beim eigenen Auftrag: {shown}"
                     Expect.equal transfer.Busy (pending' = Some TransferCall) $"Holen/Abgeben dreht nur beim eigenen Auftrag: {shown}"
@@ -2019,7 +2059,7 @@ let private busyTabTests =
                         if pending' <> Some CoverCall then Expect.isTrue cover.Disabled $"Fehlbetrag gesperrt: {shown}"
                         if pending' <> Some TransferCall then Expect.isTrue transfer.Disabled $"Holen/Abgeben gesperrt: {shown}"
                     if left > 1 && visited.Add((after, pending')) then go (left - 1) (name :: path) after pending'
-            go 5 [] onRent None
+            go 6 [] onRent None
             Expect.equal (Set.ofSeq seen) (Set.ofList [ CoverCall; TransferCall; UndoCall ]) "die Aufzählung erreicht jeden Aufruf"
         }
     ]

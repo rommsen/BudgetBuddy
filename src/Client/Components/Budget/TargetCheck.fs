@@ -577,25 +577,29 @@ let checkNoteMovedText (note: CheckRowNote) : string =
 let takeAnswerNote (result: Result<TargetChangeResult, string>) : SheetLineTone * string =
     match result with
     | Ok (TargetWritten target) -> LineOk, targetWrittenRowText target
-    | Ok (TargetChangedMeanwhile _) -> LineWarning, targetRejectedAwayText TargetChangedMeanwhileText
-    | Error message -> LineError, targetRejectedAwayText message
+    | Ok (TargetChangedMeanwhile _) -> LineWarning, targetRejectedText TargetChangedMeanwhileText
+    | Error message -> LineError, targetRejectedText message
 
 /// Wo eine Target-Antwort steht. Festgehalten von der Seite (Zeile und Panel): grün in der Zeile, auch aus dem Panel,
-/// das dabei schließt. Sonst: `formOpen`, das Formular des Aufrufs (Tab oder Panel) steht noch offen und zeigt die
-/// Antwort selbst, dann nichts. Aufrufe von der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), alle
-/// anderen eine Ablehnung gelb in der Zeile im Sheet (bei geschlossenem Sheet die Leiste).
+/// das dabei schließt. Eine Ablehnung im offenen Tab Target steht rot in der Zeile des Sheets über „Target speichern“,
+/// eine Meldung je Sheet, die jüngste (budgeting-kyxjj, wie die Pause). Sonst: `formOpen`, das Formular des Aufrufs
+/// (Panel, im Tab Target inzwischen geändert) steht noch offen und zeigt die Antwort selbst, dann nichts. Aufrufe von
+/// der Seite melden in der Zeile wie "übernehmen" (`takeAnswerNote`), alle anderen eine Ablehnung gelb in der Zeile im
+/// Sheet (bei geschlossenem Sheet die Leiste).
 let targetAnswerFeedback (origin: TargetOrigin option) (formOpen: bool) (result: Result<TargetChangeResult, string>) : TargetFeedback =
     match result with
     | Ok (TargetWritten _) when fromCheckPage origin -> InCheckRow (takeAnswerNote result)
+    | Error message when formOpen && origin = Some FromTargetTab -> FeedbackLine (LineError, targetRejectedText message)
     | _ when formOpen -> NoFeedback
     | _ when fromCheckPage origin -> InCheckRow (takeAnswerNote result)
-    | Error message -> FeedbackLine (LineWarning, targetRejectedAwayText message)
-    | Ok (TargetChangedMeanwhile _) -> FeedbackLine (LineWarning, targetRejectedAwayText TargetChangedMeanwhileText)
+    | Error message -> FeedbackLine (LineWarning, targetRejectedText message)
+    | Ok (TargetChangedMeanwhile _) -> FeedbackLine (LineWarning, targetRejectedText TargetChangedMeanwhileText)
     | Ok (TargetWritten _) -> NoFeedback
 
-/// Wo ein abgebrochener Target-Aufruf steht: bei offenem Formular dort, von der Seite rot in der Zeile, sonst rot in der
-/// Zeile im Sheet (bei geschlossenem Sheet die Leiste). Der Satz verspricht das Neulesen nur, wenn es läuft: von der
-/// Seite das Neuladen der Prüfung (`checkReads`), sonst auch das Neulesen des Monats (`monthRereads`).
+/// Wo ein abgebrochener Target-Aufruf steht: im offenen Panel dort, von der Seite rot in der Zeile, sonst rot in der
+/// Zeile im Sheet (bei geschlossenem Sheet die Leiste), auch bei offenem Tab Target: dort steht die Zeile über
+/// „Target speichern“ (budgeting-kyxjj). Der Satz verspricht das Neulesen nur, wenn es läuft: von der Seite das
+/// Neuladen der Prüfung (`checkReads`), sonst auch das Neulesen des Monats (`monthRereads`).
 let targetCallLostFeedback
     (origin: TargetOrigin option)
     (formOpen: bool)
@@ -603,7 +607,7 @@ let targetCallLostFeedback
     (monthRereads: bool)
     (message: string)
     : TargetFeedback =
-    if formOpen then NoFeedback
+    if formOpen && origin <> Some FromTargetTab then NoFeedback
     elif fromCheckPage origin then InCheckRow (LineError, targetCallLostText checkReads message)
     else FeedbackLine (LineError, targetCallLostText (checkReads || monthRereads) message)
 

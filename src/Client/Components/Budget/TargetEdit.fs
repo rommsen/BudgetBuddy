@@ -325,10 +325,6 @@ let applyTargetCallLost (categoryId: System.Guid) (month: string) (message: stri
     |> onOwnForm origin categoryId month (formTakeCallLost (targetCallLostText rereads message)),
     rereads
 
-/// Der Toast, wenn eine Ablehnung kam, während ihre Kategorie nicht mehr gezeigt wird.
-let targetRejectedAwayText (message: string) : string =
-    $"Target nicht gespeichert: {message}"
-
 // ============================================
 // Targets nach YNAB (budgeting-e2z7v, Nachtrag ADR 0084 vom 2026-11-08)
 // ============================================

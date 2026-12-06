@@ -125,11 +125,11 @@ let private confirmTests =
             let m = applyApplied (Ok (PreviewChanged fresh)) applying
             Expect.equal m.Targets (PreviewReady { Components.Budget.Targets.previewShownOf fresh with Changed = true }) "neue Vorschau, changed = true"
         }
-        test "Der Ausgang wird gezeigt, ein Aufruffehler bleibt sichtbar" {
+        test "Der Ausgang wird gezeigt, eine Ablehnung des Servers bleibt sichtbar" {
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let report = reportOf [ Written; Written ] (Some preview.ToBeBudgetedAfter)
             Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None }) "fertig"
-            Expect.equal (applyApplied (Error "Netz weg") applying).Targets (ApplyFailed (preview, ApplyRefused "Netz weg")) "Fehler"
+            Expect.equal (applyApplied (Error "Kein Budget eingerichtet.") applying).Targets (ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.")) "Ablehnung"
         }
         // budgeting-kyxjj: `ApplyFailed` warf die Ablehnung des Servers und die fehlende Antwort zusammen, beide standen
         // rot mit „unklar“. Die Ablehnung ist rot mit Grund (der Server prüft vor dem Schreiben), die fehlende Antwort gelb
@@ -142,7 +142,7 @@ let private confirmTests =
             let refused = stateAfter (TargetsApplied (Error "Kein Budget eingerichtet."))
             let lost = stateAfter (TargetsApplyLost "Http error (0)")
             Expect.equal refused (ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.")) "Ablehnung"
-            Expect.equal lost (ApplyFailed (preview, ApplyLost "Http error (0)")) "fehlende Antwort"
+            Expect.equal lost (ApplyFailed (preview, ApplyLost)) "fehlende Antwort"
             let lineOf targets =
                 match targets with
                 | ApplyFailed (_, failure) -> applyFailureLine failure
@@ -150,8 +150,21 @@ let private confirmTests =
             Expect.equal (lineOf refused) (LineError, "Nicht angewendet: Kein Budget eingerichtet.") "rot, ohne unklar"
             Expect.equal
                 (lineOf lost)
-                (LineWarning, "Ob etwas geschrieben wurde, ist unklar: Http error (0). Beim Schließen wird der Monat neu gelesen.")
+                (LineWarning, "Ob etwas geschrieben wurde, ist unklar: keine Antwort vom Server. Beim Schließen wird der Monat neu gelesen.")
                 "gelb, unklar"
+        }
+        // Review zu budgeting-kyxjj: die gelbe Zeile zeigte den Text der Ausnahme („Http error (0) from server occured
+        // while making request to /api/BudgetApi/applyTargets. …“), am Handy vier Zeilen hoch (§7.13, §8).
+        test "Fehlt die Antwort, nennt die Zeile einen festen Grund, nie den Text der Ausnahme" {
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
+            let raw = "Http error (0) from server occured while making request to /api/BudgetApi/applyTargets."
+            let m, _, _ = Components.Budget.State.update (TargetsApplyLost raw) applying
+            match m.Targets with
+            | ApplyFailed (_, failure) ->
+                let _, text = applyFailureLine failure
+                Expect.equal text "Ob etwas geschrieben wurde, ist unklar: keine Antwort vom Server. Beim Schließen wird der Monat neu gelesen." "fester Grund"
+                Expect.isFalse (text.Contains "Http") "kein roher Text"
+            | other -> failtest $"kein Fehler: {other}"
         }
         test "Der Transportfehler des Aufrufs kommt als fehlende Antwort an" {
             let call (_: string) (_: TargetPreview) : Async<Result<ApplyResult, string>> = async { return failwith "Netz weg" }
@@ -204,8 +217,10 @@ let private retryTests =
             let report = reportOf [ Written ] None
             let _, reload = closeTargets { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None } }
             Expect.isSome reload "nach Anwendung neu laden"
-            let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost "x") }
+            let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost) }
             Expect.isSome reloadFailed "auch nach unklarem Ausgang"
+            let _, reloadRefused = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.") }
+            Expect.isSome reloadRefused "auch nach einer Ablehnung"
             let m, reloadPreview = closeTargets { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             Expect.equal m.Targets TargetsClosed "geschlossen"
             Expect.isNone reloadPreview "Abbrechen schreibt nichts, kein Neuladen"
@@ -258,10 +273,13 @@ let private retryTests =
             Expect.equal (assigned essen) 30m "geschrieben"
             Expect.equal (assigned kino) 0m "fehlgeschlagen"
         }
-        test "Ist der Ausgang des Laufs unklar, lädt Schließen den Monat wie bisher" {
-            let closed, reread = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost "weg") }
+        test "Ist der Ausgang des Laufs unklar oder abgelehnt, lädt Schließen den Monat wie bisher" {
+            let closed, reread = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost) }
             Expect.equal closed.Month Loading "kein alter Stand als Rechengrundlage"
             Expect.equal reread (Some FullReread) "über Loaded mit Fehlerkarte"
+            let closedRefused, rereadRefused = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.") }
+            Expect.equal closedRefused.Month Loading "nach einer Ablehnung ebenso"
+            Expect.equal rereadRefused (Some FullReread) "über Loaded"
             let lostRetry = { loaded with Targets = ApplyDone { Sent = preview; Report = reportOf [ Failed "x" ] None; Retrying = false; RetryError = Some "weg" } }
             let closedAfterRetry, rereadAfterRetry = closeTargets lostRetry
             Expect.equal closedAfterRetry.Month Loading "erneutes Senden mit unklarem Ausgang"

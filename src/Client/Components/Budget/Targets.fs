@@ -115,10 +115,15 @@ let toBeBudgetedAfterTone (amount: decimal) : AfterTone =
     if amount < 0m then AfterMinus else AfterPlain
 
 /// Die Antwort auf "Übernehmen" fehlt (budgeting-kyxjj): ob etwas geschrieben wurde, ist unbekannt.
-let applyLost (message: string) (model: Model) : Model =
+let applyLost (model: Model) : Model =
     match model.Targets with
-    | Applying shown -> { model with Targets = ApplyFailed (selectedPreview shown, ApplyLost message) }
+    | Applying shown -> { model with Targets = ApplyFailed (selectedPreview shown, ApplyLost) }
     | _ -> model
+
+/// Die gelbe Zeile, wenn die Antwort auf „Übernehmen“ fehlt. Ein fester deutscher Grund statt des Texts der Ausnahme
+/// (Styleguide §8, Vorbild `ruleTestLostText`): der rohe Text ist englisch und machte die Zeile am Handy vier Zeilen hoch.
+[<Literal>]
+let ApplyLostText = "Ob etwas geschrieben wurde, ist unklar: keine Antwort vom Server. Beim Schließen wird der Monat neu gelesen."
 
 /// Die Zeile über "Schließen" nach einem gescheiterten Übernehmen (budgeting-kyxjj, Styleguide §7.13): eine Ablehnung des
 /// Servers rot mit Grund, er schreibt dann nichts (`applyTargetsWith` prüft vorher); eine fehlende Antwort gelb wie der
@@ -126,9 +131,7 @@ let applyLost (message: string) (model: Model) : Model =
 let applyFailureLine (failure: ApplyFailure) : SheetLineTone * string =
     match failure with
     | ApplyRefused message -> LineError, $"Nicht angewendet: {message}"
-    | ApplyLost message ->
-        // Wie `pauseCallLostText`: ein Punkt am Ende der Meldung fällt weg, sonst stünden zwei.
-        LineWarning, $"Ob etwas geschrieben wurde, ist unklar: {message.TrimEnd('.')}. Beim Schließen wird der Monat neu gelesen."
+    | ApplyLost -> LineWarning, ApplyLostText
 
 /// "Fehlgeschlagene erneut senden". Gibt die Anwendung zurück, die der Server erneut senden
 /// soll; ohne fehlgeschlagene Zeile oder während eines Laufs `None`.

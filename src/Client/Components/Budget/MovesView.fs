@@ -150,14 +150,9 @@ let private RevealedLine (line: SheetLine, content: ReactElement) =
 let sheetLineView (model: Model) (dispatch: Msg -> unit) =
     match model.SheetLine with
     | Some line ->
-        let tone =
-            match line.Tone with
-            | LineOk -> Feedback.Tone.Ok
-            | LineWarning -> Feedback.Tone.Warning
-            | LineError -> Feedback.Tone.Error
         let act : Feedback.Act option =
             sheetLineAction line |> Option.map (fun (label, msg) -> { Label = label; OnClick = fun () -> dispatch msg })
-        RevealedLine (line, Feedback.sheetLine ({ Tone = tone; Action = line.Text; Detail = None; Act = act } : Feedback.Message))
+        RevealedLine (line, Feedback.sheetLine ({ Tone = feedbackToneOf line.Tone; Action = line.Text; Detail = None; Act = act } : Feedback.Message))
     | None -> Html.none
 
 let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =

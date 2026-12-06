@@ -135,7 +135,7 @@ let private flowTests =
                 Expect.equal (categoryOf answered paused).Pause None $"{tab}: unverändert"
                 Expect.equal
                     (answered.SheetLine, external)
-                    (Some { Tone = LineError; Text = pauseRejectedAwayText "Ausflug hat kein Target."; Retry = None; Undo = None }, NoOp)
+                    (Some { Tone = LineError; Text = pauseRejectedText "Ausflug hat kein Target."; Retry = None; Undo = None }, NoOp)
                     $"{tab}: rote Zeile"
                 Expect.equal answered.PauseCall PauseIdle $"{tab}: nichts läuft"
                 Expect.isNone (answered |> step (SelectCategory other) |> step (SelectCategory paused)).SheetLine $"{tab}: gilt nur, solange gezeigt"

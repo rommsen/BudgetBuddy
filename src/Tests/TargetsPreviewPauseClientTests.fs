@@ -216,7 +216,7 @@ let private flowTests =
             Expect.equal (pauseOf ok clothes) (Some PausedInBb) "Pause im Monat"
             Expect.equal ok.Targets TargetsClosed "Dialog bleibt zu"
             let _, _, rejected = update (PreviewPauseAnswered (1, current, clothes, PauseTarget, Error "nein")) closed
-            Expect.equal rejected (ShowToast (pauseRejectedAwayText "nein", ToastError)) "Ablehnung in der Leiste"
+            Expect.equal rejected (ShowToast (pauseRejectedText "nein", ToastError)) "Ablehnung in der Leiste"
             let _, _, lost = update (PreviewPauseCallLost (1, current, clothes, PauseTarget, "weg")) closed
             Expect.equal lost (ShowToast (pauseCallLostText true "weg", ToastError)) "Abbruch in der Leiste"
         }

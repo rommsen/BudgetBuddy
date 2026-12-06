@@ -237,7 +237,8 @@ let private flowTests =
         test "Ein Fehler zeigt die Meldung, die Eingabe bleibt, der Monat wird nicht neu gelesen, ein zweites Speichern geht" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
             let answered, cmd, external = update (TargetChangeAnswered (tripId, current, Error "Targets nicht lesbar")) running
-            Expect.equal ((formOf answered).AmountInput, (formOf answered).Notice) (Some "60", Some (TargetRejectedNotice "Targets nicht lesbar")) "Meldung"
+            Expect.equal ((formOf answered).AmountInput, (formOf answered).Notice) (Some "60", Some (TargetRejectedNotice "Target nicht gespeichert: Targets nicht lesbar")) "Meldung"
+            Expect.equal (sheetLineOf answered) (Some (LineError, "Target nicht gespeichert: Targets nicht lesbar")) "rot in der Zeile über dem Knopf"
             Expect.equal (categoryOf answered tripId).Target (Some (targetOf 50m)) "Target unverändert"
             Expect.equal answered.MonthGeneration running.MonthGeneration "kein Neulesen"
             Expect.isEmpty cmd "kein Aufruf"
@@ -246,17 +247,35 @@ let private flowTests =
         }
         // budgeting-kyxjj: die Absage stand als Karte unter „Target speichern“, eine abgelehnte Pause als zweite Karte
         // unter dem Pause-Knopf. Jetzt steht eine Zeile über „Target speichern“ (Styleguide §7.13 Platz 2).
-        test "Über „Target speichern“ steht eine Zeile: die Absage des Formulars, die Zeile des Sheets geht vor" {
+        test "Über „Target speichern“ steht eine Zeile: die Absage in der Zeile des Sheets, ist sie beendet, die Absage des Formulars" {
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
             let refused = running |> step (TargetChangeAnswered (tripId, current, Error "Targets nicht lesbar"))
             let category = categoryOf refused tripId
             Expect.isTrue (sheetLineAboveSave refused category) "im Tab Target steht die Zeile des Sheets über dem Knopf"
             Expect.isFalse (sheetLineAboveSave (refused |> step (SelectInspectorTab MoneyTab)) category) "im Tab Geld nicht"
-            Expect.equal (formSaveLine refused.SheetLine.IsSome (formOf refused).Notice) (RejectionAbove "Targets nicht lesbar") "rot über dem Knopf"
+            Expect.equal (formSaveLine refused.SheetLine.IsSome (formOf refused).Notice) SheetLineAbove "die Absage steht in der Zeile"
+            Expect.equal (formSaveLine false (formOf refused).Notice) (RejectionAbove "Target nicht gespeichert: Targets nicht lesbar") "ohne Zeile rot über dem Knopf"
             let withPauseRefused = { refused with SheetLine = Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Retry = None; Undo = None } }
             Expect.equal (formSaveLine withPauseRefused.SheetLine.IsSome (formOf withPauseRefused).Notice) SheetLineAbove "eine Meldung: die jüngere"
             Expect.equal (formSaveLine false (Some TargetChangedMeanwhileNotice)) NothingAbove "inzwischen geändert bleibt gelber Hinweis unter dem Knopf"
             Expect.equal (formSaveLine false None) NothingAbove "ohne Meldung"
+        }
+        // Review zu budgeting-kyxjj: die grüne Zeile nach „Fehlbetrag zuweisen“ verdeckte die spätere Absage des Targets,
+        // bis sie mit der nächsten Aktion endete. Eine Meldung je Sheet, die jüngste.
+        test "GIVEN Speichern läuft, im Tab Geld wird der Fehlbetrag zugewiesen WHEN zurück im Tab Target die Ablehnung kommt THEN steht sie rot über dem Knopf" {
+            let covered =
+                onTrip
+                |> step (TargetAmountChanged "60")
+                |> step SaveTarget
+                |> step (SelectInspectorTab MoneyTab)
+                |> step CoverMissing
+                |> step (MoveAnswered (Ok { ApplicationId = "app-1"; Month = current; Lines = [ { CategoryId = tripId; CategoryName = "Ausflug"; OldAssigned = eur 0m; NewAssigned = eur 50m; Outcome = Written } ]; ActualToBeBudgeted = None }))
+            Expect.equal (covered.SheetLine |> Option.map (fun l -> l.Tone)) (Some LineOk) "Vorbedingung: grüne Zeile"
+            let back = covered |> step (SelectInspectorTab TargetTab)
+            Expect.equal back.TargetCall (TargetSaving (tripId, current, SavingTarget, FromTargetTab)) "Vorbedingung: Speichern läuft"
+            let refused = back |> step (TargetChangeAnswered (tripId, current, Error "Targets nicht lesbar"))
+            Expect.equal (sheetLineOf refused) (Some (LineError, "Target nicht gespeichert: Targets nicht lesbar")) "rot in der Zeile"
+            Expect.equal (formSaveLine refused.SheetLine.IsSome (formOf refused).Notice) SheetLineAbove "die Zeile steht über dem Knopf"
         }
         // Review-Fund eh8xe (Frontend W1): brach der Aufruf zweimal mit Status 0 ab, galt das als Ablehnung,
         // und der Monat wurde nicht neu gelesen, obwohl das Target gespeichert sein konnte.
@@ -310,8 +329,8 @@ let private flowTests =
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectInspectorTab HistoryTab)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedAwayText "kaputt")) "Zeile im Sheet"
-            Expect.equal (formOf answered).Notice (Some (TargetRejectedNotice "kaputt")) "Meldung im Formular"
+            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedText "kaputt")) "Zeile im Sheet"
+            Expect.equal (formOf answered).Notice (Some (TargetRejectedNotice (targetRejectedText "kaputt"))) "Meldung im Formular"
         }
         test "Target entfernen ist gesperrt, solange die Bestätigung offen ist" {
             let asked = onTrip |> step AskRemoveTarget
@@ -325,9 +344,9 @@ let private flowTests =
             let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget |> step (SelectCategory holidayId)
             let answered, _, external = update (TargetChangeAnswered (tripId, current, Error "kaputt")) running
             Expect.equal external NoOp "kein Toast"
-            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedAwayText "kaputt")) "Zeile im Sheet"
+            Expect.equal (sheetLineOf answered) (Some (LineWarning, targetRejectedText "kaputt")) "Zeile im Sheet"
             let _, _, away = update (TargetChangeAnswered (tripId, current, Error "kaputt")) (running |> step CloseInspector)
-            Expect.equal away (ShowToast (targetRejectedAwayText "kaputt", ToastWarning)) "Sheet zu: Leiste, am PC Toast"
+            Expect.equal away (ShowToast (targetRejectedText "kaputt", ToastWarning)) "Sheet zu: Leiste, am PC Toast"
         }
     ]
 

@@ -1589,7 +1589,7 @@ export const STATES = [
       const scope = await openInspector(page, mobile, "Essen", "Target");
       await scope.locator('[data-testid="target-amount"] input').fill("120");
       await scope.getByRole("button", { name: "Target speichern" }).click();
-      await page.locator('[data-testid="target-error"]:visible [data-testid="feedback-sheet-line"]').waitFor();
+      await page.locator('.bottom-sheet.active [data-testid="feedback-sheet-line"][data-tone="error"]').waitFor();
     },
     primary: (page) => page.locator('[data-testid="target-save"] button:visible'),
   },

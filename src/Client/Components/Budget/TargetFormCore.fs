@@ -432,13 +432,18 @@ let formCancelRemove (form: TargetForm) : TargetForm = { form with ConfirmingRem
 let formConfirmRemove (shown: Target option) (locks: TargetFormLocks) (form: TargetForm) : TargetForm * TargetFormSend option =
     start RemovingTarget (fun shown form -> if form.ConfirmingRemove && shown.IsSome then Some None else None) shown locks form
 
+/// Der Satz zu einer Ablehnung: vorn die Handlung, dann der Grund (Styleguide §8). Steht über „Target speichern“,
+/// in der Zeile im Sheet, in der Leiste und an der Zeile auf Targets prüfen (budgeting-kyxjj).
+let targetRejectedText (message: string) : string =
+    $"Target nicht gespeichert: {message}"
+
 /// Nimmt die Antwort auf den Aufruf dieses Formulars ein. Festgehalten: das Formular ist leer. Inzwischen
 /// geändert oder abgelehnt: die Eingabe bleibt, mit dem Hinweis.
 let formTakeAnswer (result: Result<TargetChangeResult, string>) (form: TargetForm) : TargetForm =
     match result with
     | Ok (TargetWritten _) -> emptyTargetForm form.CategoryId form.Month
     | Ok (TargetChangedMeanwhile _) -> { form with Notice = Some TargetChangedMeanwhileNotice }
-    | Error message -> { form with Notice = Some (TargetRejectedNotice message) }
+    | Error message -> { form with Notice = Some (TargetRejectedNotice (targetRejectedText message)) }
 
 /// Der Satz, wenn der Aufruf auch im zweiten Versuch abbrach (budgeting-eh8xe, Vorbild `pauseCallLostText`): ob
 /// das Target gespeichert ist, ist unbekannt. Nur bei `rereads` verspricht er das Neulesen. Ein Punkt am Ende
@@ -496,8 +501,10 @@ type SaveLine =
     | RejectionAbove of text: string
     | NothingAbove
 
-/// Die Zeile des Sheets geht der Absage des Formulars vor: Sie ist die jüngere. Speichern beendet die Zeile beim Start
-/// (`endsSheetLine`), und solange ein Aufruf des Formulars läuft, wartet die Pause derselben Kategorie (`pauseLocked`).
+/// Die Zeile des Sheets geht der Absage des Formulars vor: Sie ist nie älter. Im Tab Target geht die Absage selbst als
+/// Zeile des Sheets hinaus (`targetAnswerFeedback`, `targetCallLostFeedback`), eine spätere Meldung ersetzt sie, und
+/// Speichern beendet die Zeile beim Start (`endsSheetLine`). Die Absage im Formular bleibt für die Zeit danach stehen,
+/// bis zur nächsten Eingabe. Auf Targets prüfen gibt es keine Zeile des Sheets, dort steht die Absage des Panels.
 /// "Inzwischen geändert" ist ein Zustand und steht als gelber Hinweis unter dem Knopf, nicht hier.
 let formSaveLine (sheetLineShown: bool) (notice: TargetNotice option) : SaveLine =
     match sheetLineShown, notice with
