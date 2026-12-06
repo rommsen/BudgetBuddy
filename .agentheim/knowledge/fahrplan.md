@@ -4,12 +4,12 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 abends, nach dem work-Lauf über budgeting-c4t7k und ledger-a7k4t; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-06 abends, nach dem work-Lauf über budgeting-c4t7k und ledger-a7k4t und beiden Review-Läufen; `todo/` ist leer.
 
 - **2026-12-06 abends (Etappe 4 Punkt 2, die ersten zwei Tasks gebaut):** budgeting-c4t7k (Kategorienliste in BB mit
   Schattenvergleich) und ledger-a7k4t (Kontenwahl aus dem Kassenbuch) sind integriert, beide mit Verifier PASS in
-  Iteration 2, ohne Merge-Konflikt. Gate im Worktree von ledger-a7k4t auf dem Stand, der jetzt `main` ist:
-  `VERIFY: PASS` (dotnet 6555, node 465). **Nicht deployt, nicht gepusht.**
+  Iteration 2, ohne Merge-Konflikt. Gate auf `main` nach dem letzten Review-Lauf:
+  `VERIFY: PASS` (dotnet 6565, node 465). **Nicht deployt, nicht gepusht.**
   budgeting-c4t7k (59971a6d, Review-Fixes d6a7870b): BB führt eine eigene Liste der Gruppen und Kategorien mit Art
   (`budget_category_list_groups`, `budget_category_list_categories`), beim Start einmal gefüllt, je Spiegel-Lauf per
   Upsert nachgezogen. Davor vergleicht BB sie im Schatten mit YNAB (`category_list_comparisons`, festgehalten nur bei
@@ -23,15 +23,17 @@ Zuletzt aktualisiert: 2026-12-06 abends, nach dem work-Lauf über budgeting-c4t7
   Review-Lauf nach Welle 1 (review-backend, review-tests): 14 Funde behoben, keiner verworfen, 5 Kann-Zeilen. Die
   wichtigsten: ledger hing an einem budgeting-Typ (jetzt der Rückruf `MirrorFetchers.OnCategoriesFetched`), die
   Vergleichstabelle hätte je Lauf dieselben Zeilen geschrieben, ein Wurf im Upsert der Liste loggte `ex.Message`.
-  **Über ledger-a7k4t lief noch kein Review-Lauf.**
+  Review-Lauf über ledger-a7k4t (review-backend, review-tests): 14 Funde behoben (6a250205, 3d832c51), einer
+  verworfen, 8 Kann-Zeilen. Gate auf `main` danach `VERIFY: PASS` (dotnet 6565, node 465). Die wichtigsten: Übertrag
+  setzen und erfassen holt eine fehlende Übertrags-Payee jetzt aus YNABs Payee-Liste (die Task verlangte den Rückfall,
+  gebaut war er nur beim Split); ein Konto, das aus YNABs Kontenliste fällt, verliert seine Stelle; der gemischte Fall
+  beim Push (ein Ziel bekannt, eines nicht) war nicht getestet.
   Nach dem Deploy zu beachten: Bis zum ersten Spiegel-Lauf (startet beim Laden des Kassenbuchs) stehen die Konten der
-  Kontenwahl nach Name, und BB lehnt das Setzen und Erfassen eines Übertrags ab („Für das Zielkonto gibt es in YNAB
-  keinen Übertrags-Payee“), weil die Spalte noch leer ist. Der erste Lauf ist auch der, der zeigt, ob der
+  Kontenwahl nach Name; ein Übertrag geht in dieser Zeit über YNABs Payee-Liste. Der erste Lauf ist auch der, der zeigt, ob der
   Kategorienliste etwas fehlt; spätere Läufe zeigen nur noch Änderungen in YNAB.
   Prüfliste: Gruppe „Gebaut 06.12. nachmittags (nicht deployt)“ mit drei Punkten (zwei Entscheidungen, eine
   Sichtprüfung nach dem Deploy).
-  **Nächster Schritt:** `/review-agents ledger-a7k4t` (review-backend, review-tests), danach budgeting-h5n8x (Leser
-  auf die Kategorienliste umstellen) promoten und bauen; ledger-b3q6w und budgeting-w6s2a hängen daran. Deploy auf
+  **Nächster Schritt:** budgeting-h5n8x (Leser auf die Kategorienliste umstellen) promoten und bauen; ledger-b3q6w und budgeting-w6s2a hängen daran. Deploy auf
   Romans Anweisung (Ziel 22.12.2026, damit beide Vergleiche über den Jahreswechsel laufen). Offen bleiben die 200 €
   aus dem Ketten-Rücktest (Eintrag darunter) und `/architecture-review design-system`.
 
