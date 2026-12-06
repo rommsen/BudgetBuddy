@@ -104,7 +104,7 @@ let applyCmdWith
         (fun () -> Retry.command (fun id -> call preview.Month { preview with CommandId = Some id }))
         ()
         TargetsApplied
-        (fun ex -> TargetsApplied (Error ex.Message))
+        (fun ex -> TargetsApplyLost ex.Message)
 
 let private applyCmd (preview: TargetPreview) : Cmd<Msg> =
     applyCmdWith (fun month preview -> Api.budget.applyTargets month preview) preview
@@ -775,6 +775,7 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         | Ok (Applied report) -> afterMovement (applied, frameRefreshCmd (frameDueAfterReport report model), NoOp)
         | Ok (PreviewChanged _) -> applied, Cmd.none, NoOp
         | Error _ -> applied, frameRefreshCmd (frameDueAfterLostCall model), NoOp
+    | TargetsApplyLost message -> applyLost message model, frameRefreshCmd (frameDueAfterLostCall model), NoOp
     | RetryFailed ->
         match retryFailed model with
         | model', Some applicationId -> model', retryCmd applicationId, NoOp
@@ -795,22 +796,18 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
         let answered = applyPauseAnswered categoryId month result model
         match result with
         | Error message ->
-            // Steht der Pause-Knopf nicht im offenen Tab, sähe niemand die Meldung: dann rot in der Zeile im Sheet, bei
-            // geschlossenem Sheet in der Leiste (budgeting-gtrgk).
-            let external =
-                if pauseAnswerInTab categoryId month model then NoOp
-                else lineOf LineError (pauseRejectedAwayText message)
-            answered, Cmd.none, external
+            // Rot in der Zeile über dem Hauptknopf des Tabs, bei geschlossenem Sheet in der Leiste (budgeting-gtrgk,
+            // budgeting-kyxjj: eine Meldung je Sheet, auch wenn der Pause-Knopf im offenen Tab steht).
+            answered, Cmd.none, lineOf LineError (pauseRejectedAwayText message)
         | Ok _ ->
             // Ein Lesen, das die Pause verpasst haben kann, nähme sie zurück: dann noch einmal lesen.
             afterPauseAnswered categoryId month (pauseNeedsReread month started answered) (answered, NoOp)
     | TargetPauseCallLost (categoryId, month, message) ->
-        let inTab = pauseAnswerInTab categoryId month model
         let reread = pauseCallLostRereads month model
-        let lost = applyPauseCallLost categoryId month message model
-        // Steht der Pause-Knopf im offenen Tab, steht die Meldung dort, sonst in der Zeile im Sheet oder der Leiste. Der
-        // Monat wird still neu gelesen, wenn er gewählt ist (`pauseCallLostRereads`).
-        let external = if inTab then NoOp else lineOf LineError (pauseCallLostText reread message)
+        let lost = applyPauseCallLost categoryId month model
+        // Die Meldung steht in der Zeile im Sheet oder in der Leiste. Der Monat wird still neu gelesen, wenn er gewählt
+        // ist (`pauseCallLostRereads`).
+        let external = lineOf LineError (pauseCallLostText reread message)
         afterPauseAnswered categoryId month reread (lost, external)
     | PausePreviewLine categoryId ->
         match startPreviewPause categoryId model with
@@ -1058,6 +1055,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | MonthStartCheckLoaded _
     | PreviewLoaded _
     | TargetsApplied _
+    | TargetsApplyLost _
     | TargetsRetried _
     | CloseTargets
     | CategorySearchChanged _
@@ -1270,7 +1268,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
         | MsgRoute.Left -> leaveThen msg model
         | MsgRoute.TouchesField
         | MsgRoute.Free -> transition msg model
-    let synced = syncTargetForm (syncMoneyTab (syncPause model'))
+    let synced = syncTargetForm (syncMoneyTab model')
     let external' = if entryDropped model' synced && external = NoOp then droppedEntryLine else external
     let flushed, sendCmd = flushAssign synced
     let routed, external'' = routeSheetLine model (flushed, external')

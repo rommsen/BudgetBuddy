@@ -1,7 +1,7 @@
 ---
 id: budgeting-kyxjj
 title: "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
-status: doing
+status: done
 type: chore
 context: budgeting
 created: 2026-12-05
@@ -86,3 +86,43 @@ Für den Worker:
 - Prüfliste nach dem Bau: Platz der Ablehnungen (Sichtprüfung am Handy), gelb und rot in Targets anwenden, „Zu verteilen danach“ rot.
 
 Promote: bereit, sobald design-system-bh4kx erledigt ist (beide ändern `MovesView.fs:174`, `:335`, `:387` und `TargetsView.fs:312`).
+
+## Outcome
+
+Alle fünf Befunde der Gruppe G3 sind behoben. Gate: `VERIFY: PASS (dotnet 6495 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)`. Ein erster Gate-Lauf wurde von Hand abgebrochen, weil danach noch ein Test dazukam. Der zweite Lauf ging komplett durch, ohne Zeitabbruch.
+
+**Spinner am eigenen Knopf (Tab Geld).** `TabSend.ForwardMove` trägt jetzt den Knopf (`MoveButton`: `CoverButton`, `TransferButton`, in `Types.fs`). Die reine Funktion `Moves.moveButtonState` liefert `{ Busy; Disabled }` nach dem Vorbild von `pauseButtonState`. `MovesView` ruft sie für „Fehlbetrag zuweisen“ und „Holen“/„Abgeben“ auf. „Holen“/„Abgeben“ hat `KeepsFocus = true`. Regressionstest: die Aufzählung „Tab Geld: Spinner am eigenen Knopf“ in `src/Tests/MoveMoneyClientTests.fs`. Sie geht Fehlbetrag, Holen, Abgeben, Rückgängig, Antwort, Absage, Abbruch, Moduswechsel und Neu-Lesen in jeder Reihenfolge bis Tiefe 5 durch das echte `update`. Das Orakel führt den laufenden Aufruf selbst mit. Vor dem Fix (`busy = MoveInFlight <> NoMoveCall`) rot, gemeldet als „Holen/Abgeben dreht nur beim eigenen Auftrag: Fehlbetrag“. Der Test `[fokus]` in `scripts/budget-money-tab.test.mjs` ist um den Tipp auf „Holen“ ergänzt. Mit `KeepsFocus = false` war er rot.
+
+**Feld Name (Kategorien).** `CategoriesView.fs`: `ReadOnly = form.IsSaving` statt `Disabled`. Ein zweites Enter sendet nicht, das verhindert `canSave`. Neuer Test `[fokus]` in `scripts/budget-categories.test.mjs` bei 412 px mit zurückgehaltener Antwort. Mit `Disabled` war er rot („der Fokus bleibt im Feld, solange gespeichert wird“). Nach der Ablehnung bleibt der Fokus im Feld.
+
+**Ablehnungen am festen Platz (§7.13 Platz 2).**
+- Verschiebung: `applyMoveAnswered` meldet eine Absage als rote `ShowLine`. Der Text kommt aus `rejectedMoveText`: „Nicht verschoben: …“ nach Holen, Abgeben und Rückgängig, „Nicht zugewiesen: …“ nach dem Fehlbetrag-Knopf. Die Karte `transfer-error` ist weg, ebenso der Fall `Submission.Rejected`. Kam die Absage, während die Seite verlassen war, merkt sich `RejectedAway` den Text. `Inspector.backOnPage` setzt ihn beim Wiederkommen als `SheetLine`.
+- Pause: Eine Ablehnung oder ein Abbruch geht immer als rote Zeile hinaus. Entfernt sind `PauseRejected`, `pauseError`, `pauseAnswerInTab`, `syncPause` und die Karte `target-pause-error`. Im Tab Geld steht die Zeile über „Fehlbetrag zuweisen“.
+- Target speichern: `TargetFormView` zeigt über „Target speichern“ genau eine Zeile. Welche, entscheidet `TargetFormCore.formSaveLine`: die Zeile des Sheets geht vor, sonst kommt die Absage des Formulars als rote `Feedback.sheetLine` (`target-error`). „Inzwischen geändert“ bleibt gelbe `ErrorDisplay.notice` unter dem Knopf. Wann die Zeile des Sheets über dem Knopf steht statt oben im Tab, entscheidet `TargetEdit.sheetLineAboveSave` (`InspectorView`, `TargetEditView`). Auf Targets prüfen steht die Absage im Panel ebenfalls über dem Knopf.
+- Targets anwenden: Der Transportfehler ist eine eigene Nachricht `TargetsApplyLost` (`applyCmdWith`), der Zustand heißt jetzt `ApplyFailed of TargetPreview * ApplyFailure` (`ApplyRefused`, `ApplyLost`). `Targets.applyFailureLine` liefert rot „Nicht angewendet: <Grund>“ oder gelb „Ob etwas geschrieben wurde, ist unklar: <Grund>. Beim Schließen wird der Monat neu gelesen.“. Die Zeile steht als `Feedback.sheetLineWrapping` über „Schließen“ (`targets-apply-failed`). Tests in `src/Tests/TargetsApplyClientTests.fs`: beide Fälle durch `update`, dazu der echte Cmd bei einer Ausnahme.
+
+**Farbe.** `Targets.toBeBudgetedAfterTone` (`AfterMinus`/`AfterPlain`). In `TargetsView` ist „Zu verteilen danach“ im Minus `text-error`, ohne Währungszeichen. .NET-Test für negativ, null und positiv.
+
+**Layout-Sweep.** Neue Zustände in `scripts/layout-states.mjs`: `budget-geld-abgelehnt` (Handy, mit Tastatur) und `budget-target-abgelehnt` (Handy). Beide sind in einem Einzellauf grün, ebenso `budget-geld-fehler` und `budget-target`. Im Gate läuft der volle Sweep.
+
+**Screenshots** unter `/private/tmp/claude-501/s/046190226256/scratchpad/shots/budgeting-kyxjj/`, je `-handy.png` (412 px) und `-pc.png` (1440 px), Route `#/budget`:
+- `geld-verschiebung-abgelehnt`: Essen, Tab Geld, Abgeben 5 € nach Reise, der Server lehnt ab. Rote Zeile über dem Knopf.
+- `target-speichern-abgelehnt`: Essen, Tab Target, Betrag 120, Speichern abgelehnt. Rote Zeile über „Target speichern“.
+- `geld-pause-abgelehnt`: Essen, Tab Geld, Zuweisen, „Target pausieren“ abgelehnt. Zeile über „Fehlbetrag zuweisen“.
+- `target-pause-abgelehnt`: Essen, Tab Target, Pause abgelehnt. Zeile über „Target speichern“.
+- `targets-anwenden-vorschau-minus`: Vorschau Targets anwenden, „Zu verteilen danach“ rot.
+- `targets-anwenden-abgelehnt`: Anwenden, der Server lehnt ab. Rote Zeile über „Schließen“.
+- `targets-anwenden-unklar`: Anwenden, Netzabbruch. Gelbe Zeile über „Schließen“.
+Kein Bild gibt es vom laufenden Spinner, weil der Zustand nur während eines Aufrufs besteht. Er ist durch die Aufzählung unter .NET belegt.
+
+**Offen [human-eye]:** Tab Geld am Galaxy: Die abgelehnte Verschiebung steht über dem Knopf, die Tastatur bleibt offen.
+
+**Vom Worker entschieden** (Punkte (b) für die Prüfliste):
+- Texte der Zeilen. Vorher stand der rohe Grund in einer Karte. Jetzt steht „Nicht verschoben: <Grund>“ bzw. „Nicht zugewiesen: <Grund>“ (Fehlbetrag-Knopf), bei der Pause „Pause nicht gespeichert: <Grund>“, bei Targets anwenden „Nicht angewendet: <Grund>“. Grund: gleiche Form wie die vorhandenen roten Zeilen (§8).
+- Der unklare Satz in Targets anwenden. Vorher: „<Grund> Ob etwas geschrieben wurde, ist unklar. …“ ohne Satzzeichen nach dem Grund. Jetzt: „Ob etwas geschrieben wurde, ist unklar: <Grund>. Beim Schließen wird der Monat neu gelesen.“ Grund: so ist `pauseCallLostText` gebaut, und vorher fehlte der Punkt.
+- Die Ablehnung durch den Server ist rot. Geprüft wurde `applyTargetsWith`: Validierung, Einrichtung, das Lesen des Monats und das Planen lehnen ab, bevor etwas geschrieben wird. Ein einziger Fall ist anders: `reportOf` kann nach dem Senden mit `LocalReadFailed` scheitern, wenn das Lesen der eigenen Datenbank fehlschlägt. Das kommt dann ebenfalls rot an. Das nehme ich hin, weil Schließen den Monat in jedem Fall neu liest.
+- Eine abgelehnte Pause endet jetzt wie jede Zeile im Sheet, mit der nächsten Aktion. Vorher blieb sie stehen, solange Kategorie und Monat gezeigt wurden.
+- Ein abgelehntes Rückgängig, während die Seite verlassen war, hält den Tab jetzt auch fest und steht beim Wiederkommen in der Zeile. Vorher ging die Meldung beim Neubetreten verloren.
+
+**Für die Kann-Sammlung:**
+- budgeting: Targets anwenden kann eine Ablehnung nach dem Senden (`LocalReadFailed` in `reportOf`) nicht vom Fall „nichts geschrieben“ unterscheiden. Dafür bräuchte `ApplyResult` in `src/Shared` einen eigenen Fall.

@@ -25,6 +25,9 @@ type TargetFormProps = {
     Status: ReactElement
     /// Der Pause-Knopf vor "Target entfernen", `Html.none` ohne.
     Pause: ReactElement
+    /// Die Zeile des Sheets über "Target speichern" (budgeting-kyxjj), `None` ohne. Sie geht einer Absage des Formulars
+    /// vor (`formSaveLine`).
+    SheetLine: ReactElement option
     /// Ein Satz unter Betrag und Datum über die volle Breite, etwa der Vorschlag auf der Seite Targets prüfen
     /// (budgeting-c4ve4).
     AmountNote: string option
@@ -303,7 +306,7 @@ let private waitHint (testId: string) (text: string option) : ReactElement =
 
 /// Laufender Monat (budgeting-k8wq3, Reihenfolge budgeting-r3wq8): der gelbe Hinweis zu YNAB oben, dann
 /// der Rhythmus als `Segmented` (budgeting-xp46a), Betrag und Datum, die Art, Status und Fehlbetrag
-/// (`status`), "Target speichern" mit der Fehlermeldung darunter, der Pause-Knopf (`pause`) und "Target
+/// (`status`), die Zeile mit einer Absage, "Target speichern" mit dem Hinweis "Inzwischen geändert" darunter, der Pause-Knopf (`pause`) und "Target
 /// entfernen" am Ende. Ohne Target (`shown = None`, budgeting-xp46a) dieselben Felder mit "Target anlegen",
 /// ohne Entfernen. Status und Pause gibt der Nutzer als fertige Elemente hinein, `Html.none` ohne.
 let view (props: TargetFormProps) =
@@ -361,6 +364,15 @@ let view (props: TargetFormProps) =
         | Some target -> refillFact target
         | None -> ()
         props.Status
+        // Platz 2 aus §7.13: die eine Zeile über dem Hauptknopf, rot eine Absage (budgeting-kyxjj).
+        match formSaveLine props.SheetLine.IsSome form.Notice with
+        | SheetLineAbove -> props.SheetLine |> Option.defaultValue Html.none
+        | RejectionAbove text ->
+            Html.div [
+                prop.custom ("data-testid", "target-error")
+                prop.children [ Feedback.sheetLine { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None } ]
+            ]
+        | NothingAbove -> ()
         // Am Handy steht die Warnung an der Stelle des Knopfs, damit sie nach dem Tipp im Bild liegt.
         if form.ConfirmingChange && not isPanel then
             changeConfirm props
@@ -379,11 +391,6 @@ let view (props: TargetFormProps) =
                             OnClick = props.OnSave }
                     waitHint "target-save-wait" (formSaveWaitHint shown props.Locks form)
                     match form.Notice with
-                    | Some (TargetRejectedNotice _ as notice) ->
-                        Html.div [
-                            prop.custom ("data-testid", "target-error")
-                            prop.children [ ErrorDisplay.cardCompact (targetNoticeText notice) None ]
-                        ]
                     // Inzwischen geändert ist kein Fehler: der Tab zeigt BBs Stand, gelb wie andere offene Hinweise
                     // der Budget-Seite (ADR 0075).
                     | Some TargetChangedMeanwhileNotice ->
@@ -391,6 +398,7 @@ let view (props: TargetFormProps) =
                             prop.custom ("data-testid", "target-changed-meanwhile")
                             prop.children [ ErrorDisplay.notice (targetNoticeText TargetChangedMeanwhileNotice) ]
                         ]
+                    | Some (TargetRejectedNotice _)
                     | None -> ()
                 ]
             ]

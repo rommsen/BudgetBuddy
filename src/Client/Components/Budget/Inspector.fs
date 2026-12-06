@@ -405,16 +405,19 @@ type PageEntry =
     /// Buchungen, kein YNAB-Aufruf für den Rahmen.
     | KeptPage
 
-/// Roman kehrt zurück: Ein Aufruf läuft weiter unter seinen Augen, eine ungelesene Absage gilt ab jetzt
-/// als gelesen. `true`: es gab eine, sie hält den Tab fest.
+/// Roman kehrt zurück: Ein Aufruf läuft weiter unter seinen Augen, eine ungelesene Absage steht ab jetzt als rote Zeile
+/// über dem Hauptknopf (budgeting-kyxjj) und gilt als gelesen. `true`: es gab eine, sie hält den Tab fest.
 let private backOnPage (model: Model) : Model * bool =
     let watched =
         match model.MoveInFlight with
         | MoveCallRunningAway -> { model with MoveInFlight = MoveCallRunning }
         | _ -> model
     match watched.TabMoney with
-    | Some ({ Transfer = { Submission = RejectedAway message } } as tab) ->
-        { watched with TabMoney = Some { tab with Transfer = { tab.Transfer with Submission = Rejected message } } }, true
+    | Some ({ Transfer = { Submission = RejectedAway text } } as tab) ->
+        { watched with
+            TabMoney = Some { tab with Transfer = { tab.Transfer with Submission = Editing } }
+            SheetLine = Some { Tone = LineError; Text = text; Retry = None; Undo = None } },
+        true
     | _ -> watched, false
 
 /// Die Seite wird betreten. Der Tab Geld überlebt den Seitenwechsel nicht, außer eine Absage kam,

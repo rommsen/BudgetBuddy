@@ -337,6 +337,13 @@ const mockBudgetMove = (outcome) => async (page) => {
   await page.route("**/api/BudgetApi/moveMoney", (r) => json(r, { Ok: moveReport(outcome) }));
 };
 
+// budgeting-kyxjj: der Server lehnt Verschiebung und Target ab, nichts geschrieben.
+async function mockBudgetRefused(page) {
+  await mockBudget(page);
+  await page.route("**/api/BudgetApi/moveMoney", (r) => json(r, { Error: "Die Kategorie ist in YNAB ausgeblendet, nichts verschoben." }));
+  await page.route("**/api/BudgetApi/changeCategoryTarget", (r) => json(r, { Error: "Das Target ist zu groß für eine Kategorie dieser Art." }));
+}
+
 /// Der Monat liest beim ersten Mal, danach scheitert jedes Lesen (Hinweis „Beträge nicht neu gelesen“).
 async function mockBudgetRereadFails(page) {
   await mockBudget(page);
@@ -1408,6 +1415,22 @@ export const STATES = [
     },
     primary: (page) => page.locator('[data-testid="transfer-submit"]:visible button'),
   },
+  // budgeting-kyxjj: die abgelehnte Verschiebung steht als rote Zeile über dem Knopf (Styleguide §7.13 Platz 2), der
+  // Knopf bleibt ohne Scrollen erreichbar, auch bei offener Tastatur.
+  {
+    name: "budget-geld-abgelehnt",
+    route: "/budget",
+    widths: [HANDY_WIDTH],
+    mock: mockBudgetRefused,
+    open: async (page, { mobile }) => {
+      await giveToTrip(page, mobile, "Nicht verschoben");
+    },
+    primary: (page) => page.locator('[data-testid="transfer-submit"]:visible button'),
+    keyboard: {
+      focus: (page) => page.locator('[data-testid="transfer-amount"]:visible input'),
+      reach: (page) => page.locator('[data-testid="transfer-amount"]:visible input'),
+    },
+  },
   // budgeting-gtrgk: der Hinweis „Beträge nicht neu gelesen“ unter „Zu verteilen“, nach der Rückkehr aus der
   // allgemeinen Historie, deren stilles Neu-Lesen scheitert. Am PC genauso, ohne Toast.
   {
@@ -1555,6 +1578,20 @@ export const STATES = [
       focus: (page) => page.locator('.bottom-sheet.active [data-testid="target-amount"] input'),
       reach: (page) => page.locator('.bottom-sheet.active [data-testid="target-amount"] input'),
     },
+  },
+  // budgeting-kyxjj: das abgelehnte Speichern steht als rote Zeile über „Target speichern“, der Knopf ohne Scrollen.
+  {
+    name: "budget-target-abgelehnt",
+    route: "/budget",
+    widths: [HANDY_WIDTH],
+    mock: mockBudgetRefused,
+    open: async (page, { mobile }) => {
+      const scope = await openInspector(page, mobile, "Essen", "Target");
+      await scope.locator('[data-testid="target-amount"] input').fill("120");
+      await scope.getByRole("button", { name: "Target speichern" }).click();
+      await page.locator('[data-testid="target-error"]:visible [data-testid="feedback-sheet-line"]').waitFor();
+    },
+    primary: (page) => page.locator('[data-testid="target-save"] button:visible'),
   },
   // budgeting-xp46a, budgeting-g2ty9: Target anlegen ohne Scrollen, Platzhalter des Datums ganz im Feld.
   {

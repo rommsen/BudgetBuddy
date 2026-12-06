@@ -55,8 +55,7 @@ let pauseRunningFor (model: Model) (categoryId: System.Guid) : bool =
 let pauseCallFor (model: Model) (categoryId: System.Guid) : bool =
     match model.PauseCall with
     | PauseRunning (c, _, _) -> c = categoryId
-    | PauseIdle
-    | PauseRejected _ -> false
+    | PauseIdle -> false
 
 /// Steht im Tab Target eine Rückfrage zur Kategorie offen (Warnung vor dem Wechsel der Art, Bestätigung von
 /// "Target entfernen")? Dann ist der Pause-Knopf gesperrt: höchstens eine Sache im Tab wartet auf eine
@@ -125,12 +124,6 @@ let pauseWaitHint (model: Model) (category: BudgetCategory) : string option =
         | None -> None
     | _ -> None
 
-/// Die Meldung zur Kategorie im dargestellten Monat, wenn der letzte Aufruf scheiterte.
-let pauseError (model: Model) (categoryId: System.Guid) : string option =
-    match model.PauseCall, displayedMonth model with
-    | PauseRejected (c, m, message), Some shown when c = categoryId && m = shown -> Some message
-    | _ -> None
-
 /// Der Tipp auf den Knopf. Gesendet wird nur, was `pauseControlFor` gerade anbietet, nie solange der Knopf
 /// gesperrt ist (`pauseLocked`: ein Aufruf läuft oder im Tab Target ist eine Rückfrage offen) und nie in
 /// einen wechselnden Monat. Ergebnis: Monat und Auftrag für den Aufruf.
@@ -158,8 +151,8 @@ let withPause (categoryId: System.Guid) (month: string) (pause: PauseSource opti
         { model with Month = Success { shown with Groups = groups }; LocalSinceSync = LocalChangeSinceSync }
     | _ -> model
 
-/// Nimmt die Antwort ein. Sie wirkt nur auf ihre Kategorie und ihren Monat. Ein Fehler lässt die Pause,
-/// wie sie war, und steht im Tab, solange Kategorie und Monat gezeigt werden.
+/// Nimmt die Antwort ein. Sie wirkt nur auf ihre Kategorie und ihren Monat. Ein Fehler lässt die Pause, wie sie war;
+/// die Meldung geht als rote Zeile über den Hauptknopf oder in die Leiste (`pauseRejectedText`, budgeting-kyxjj).
 let applyPauseAnswered
     (categoryId: System.Guid)
     (month: string)
@@ -168,10 +161,7 @@ let applyPauseAnswered
     : Model =
     let call =
         match model.PauseCall with
-        | PauseRunning (c, m, _) when c = categoryId && m = month ->
-            match result with
-            | Ok _ -> PauseIdle
-            | Error message -> PauseRejected (c, m, message)
+        | PauseRunning (c, m, _) when c = categoryId && m = month -> PauseIdle
         | call -> call
     let answered = { model with PauseCall = call }
     match result with
@@ -182,17 +172,8 @@ let applyPauseAnswered
 let pauseAnswerShown (categoryId: System.Guid) (month: string) (model: Model) : bool =
     model.Selected |> Option.exists (fun s -> s.CategoryId = categoryId) && displayedMonth model = Some month
 
-/// Steht der Pause-Knopf der Kategorie im offenen Tab? Nur dann ist eine Meldung dort zu sehen: im Tab
-/// Target und im Tab Geld im Modus Zuweisen (budgeting-c6vn4, P2; Vorbild `targetAnswerInTab`).
-let pauseAnswerInTab (categoryId: System.Guid) (month: string) (model: Model) : bool =
-    pauseAnswerShown categoryId month model
-    && (match model.Tab with
-        | TargetTab -> true
-        | MoneyTab -> model.TabMoney |> Option.forall (fun tab -> tab.Mode = AssignMode)
-        | EntriesTab
-        | HistoryTab -> false)
-
-/// Der Toast, wenn der Server die Pause ablehnte und die Meldung nicht im offenen Tab steht.
+/// Die rote Zeile, wenn der Server die Pause ablehnte: über dem Hauptknopf des Tabs, bei geschlossenem Sheet in der
+/// Leiste (budgeting-kyxjj, Styleguide §7.13 Platz 2).
 let pauseRejectedAwayText (message: string) : string =
     $"Pause nicht gespeichert: {message}"
 
@@ -223,7 +204,7 @@ let pauseNeedsReread (month: string) (startGeneration: int option) (model: Model
     shownMonth model = Some month
     && (model.Freshness = MonthStale || generationMoved || notLoaded)
 
-/// Der Aufruf brach ab: ob die Pause gespeichert ist, ist unbekannt. Die Meldung steht im Tab wie eine
+/// Der Aufruf brach ab: ob die Pause gespeichert ist, ist unbekannt. Die Meldung steht in der Zeile wie eine
 /// Ablehnung, der Aufrufer liest den Monat still neu, wenn er ihn zeigt (Vorbild `applyMoveCallLost`).
 /// Nur dann verspricht der Text das Neu-Lesen (budgeting-c6vn4, P2). Ein Punkt am Ende der Meldung
 /// fällt weg, sonst stünden zwei.
@@ -237,14 +218,7 @@ let pauseCallLostText (rereads: bool) (message: string) : string =
 let pauseCallLostRereads (month: string) (model: Model) : bool =
     shownMonth model = Some month
 
-let applyPauseCallLost (categoryId: System.Guid) (month: string) (message: string) (model: Model) : Model =
+let applyPauseCallLost (categoryId: System.Guid) (month: string) (model: Model) : Model =
     match model.PauseCall with
-    | PauseRunning (c, m, _) when c = categoryId && m = month ->
-        { model with PauseCall = PauseRejected (c, m, pauseCallLostText (pauseCallLostRereads month model) message) }
-    | _ -> model
-
-/// Eine Meldung gilt nur, solange ihre Kategorie und ihr Monat gezeigt werden.
-let syncPause (model: Model) : Model =
-    match model.PauseCall with
-    | PauseRejected (c, m, _) when not (pauseAnswerShown c m model) -> { model with PauseCall = PauseIdle }
+    | PauseRunning (c, m, _) when c = categoryId && m = month -> { model with PauseCall = PauseIdle }
     | _ -> model

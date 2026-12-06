@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 10:00 -- Task verified and completed: budgeting-kyxjj - "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
+
+**Type:** Work / Task completion
+**Task:** budgeting-kyxjj - "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich"
+**Summary:** Im Tab Geld dreht nur der Knopf des laufenden Auftrags, „Holen“/„Abgeben“ behält den Fokus, das Feld Name in Kategorien bleibt beim Speichern fokussiert. Ablehnungen von Verschiebung, Pause und Target-Speichern stehen als rote Zeile über dem Hauptknopf, Targets anwenden trennt Ablehnung (rot) und fehlende Antwort (gelb), „Zu verteilen danach“ ist im Minus rot.
+**Duration:** 58m
+**Verification:** PASS (iteration 1)
+**Files changed:** 25
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 09:42 -- Task verified and completed: ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
 
 **Type:** Work / Task completion

@@ -497,7 +497,7 @@ let private moveWays : MoveWay list =
         Arm = fun model -> { model with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
         Start = ConfirmTargets
         Landed = fun stand -> TargetsApplied (Ok (Applied (reportFrom stand)))
-        Lost = TargetsApplied (Error "weg") }
+        Lost = TargetsApplyLost "weg" }
       { Name = "Fehlgeschlagene erneut senden"
         Base = onRent
         Arm = fun model -> { model with Targets = ApplyDone { Sent = preview; Report = failedReport; Retrying = false; RetryError = None } }
@@ -872,24 +872,38 @@ let private reviewTests =
         }
         // A5: `Rejected` hatte keinen Ausgang, die Karte blieb stehen, auch im Modus Zuweisen und
         // über jeden Seitenwechsel: `keepsTab` hielt die Seite an einer längst gelesenen Absage fest.
-        test "Jede Änderung der Form und jeder Moduswechsel nimmt die Absage weg" {
-            Expect.equal (submission rejected) (Rejected "abgelehnt") "Vorbedingung"
-            for msg in [ TransferAmountChanged "21"; TransferAmountReset; PickCounterpart ToBeBudgetedSide; SwitchMoneyMode AssignMode; SwitchMoneyMode GiveMode ] do
-                Expect.equal (submission (run [ msg ] rejected)) Editing $"{msg}"
+        // budgeting-kyxjj: die Absage steht als rote Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2), nicht mehr als
+        // Karte darunter, und endet wie jede Zeile im Sheet: mit der nächsten Eingabe, nicht beim Moduswechsel.
+        test "Eine abgelehnte Verschiebung steht als rote Zeile über dem Hauptknopf und endet wie jede Zeile im Sheet" {
+            let refusedLine = Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Retry = None; Undo = None }
+            Expect.equal rejected.SheetLine refusedLine "rote Zeile"
+            Expect.equal (submission rejected) Editing "die Form merkt sich keine Absage"
+            for msg in [ TransferAmountChanged "21"; TransferAmountReset; PickCounterpart ToBeBudgetedSide ] do
+                Expect.isNone (run [ msg ] rejected).SheetLine $"{msg} beendet sie"
+            for msg in [ SwitchMoneyMode AssignMode; SwitchMoneyMode GiveMode ] do
+                Expect.equal (run [ msg ] rejected).SheetLine refusedLine $"{msg} lässt sie stehen"
         }
-        test "Ein erneuter Tipp auf den Fehlbetrag-Knopf nimmt die Absage weg" {
+        test "Eine Absage des Fehlbetrag-Knopfs heißt „Nicht zugewiesen“, ein erneuter Tipp beendet sie" {
             let refused = run [ CoverMissing; MoveAnswered (Error "abgelehnt") ] onRent
-            Expect.equal (submission refused) (Rejected "abgelehnt") "Vorbedingung"
-            Expect.equal (submission (run [ CoverMissing ] refused)) Editing "der Knopf läuft wieder"
+            Expect.equal
+                refused.SheetLine
+                (Some { Tone = LineError; Text = "Nicht zugewiesen: abgelehnt"; Retry = None; Undo = None })
+                "rote Zeile"
+            Expect.isNone (run [ CoverMissing ] refused).SheetLine "der Knopf läuft wieder"
         }
         test "Eine gelesene Absage hält die Seite beim Wiederkommen nicht fest" {
             let model = run [ PageLeft; PageEntered ] rejected
             Expect.isNone model.TabMoney "weg"
             Expect.isNone model.Selected "die Seite beginnt neu"
         }
-        test "Eine Absage, die kam, während die Seite verlassen war, steht beim Wiederkommen einmal da" {
+        // budgeting-kyxjj: beim Wiederkommen in der Zeile über dem Hauptknopf, wie eine Absage bei offener Seite.
+        test "Eine Absage, die kam, während die Seite verlassen war, steht beim Wiederkommen einmal in der Zeile" {
             let once = run [ ConfirmTransfer; PageLeft; MoveAnswered (Error "abgelehnt"); PageEntered ] takeReady
-            Expect.equal (submission once) (Rejected "abgelehnt") "im Tab"
+            Expect.equal
+                once.SheetLine
+                (Some { Tone = LineError; Text = "Nicht verschoben: abgelehnt"; Retry = None; Undo = None })
+                "in der Zeile"
+            Expect.equal (submission once) Editing "gelesen"
             Expect.isSome once.Selected "zu sehen"
             Expect.isNone (run [ PageLeft; PageEntered ] once).TabMoney "beim nächsten Mal nicht mehr"
         }
@@ -1124,12 +1138,11 @@ let private transferTests =
             Expect.equal external (ShowLine { Tone = LineOk; Text = "20,00 € von Urlaub"; Retry = None; Undo = offer }) "aus Sicht von Lebensmittel, mit Rückgängig"
             Expect.isTrue model.AvailableFlash.On "Verfügbar leuchtet"
         }
-        test "Error: der Grund steht im Tab, die Eingaben bleiben" {
+        test "Error: der Grund steht in der roten Zeile, die Eingaben bleiben" {
             let model, external, reload = applyMoveAnswered (Error "YNAB antwortet nicht") (sending ())
-            Expect.equal (tabOf model).Transfer.Submission (Rejected "YNAB antwortet nicht") "Grund"
+            Expect.equal external (ShowLine { Tone = LineError; Text = "Nicht verschoben: YNAB antwortet nicht"; Retry = None; Undo = None }) "Grund"
             Expect.equal (tabOf model).Transfer.AmountInput (Some "20,00") "Betrag"
             Expect.isTrue (canTransfer model month (tabOf model)) "wieder bedienbar"
-            Expect.equal external NoOp "kein Toast"
             Expect.isFalse reload "nichts geändert"
         }
         test "Aufruf abgebrochen: Formular zurückgesetzt, rote Zeile, Monat neu lesen" {
@@ -1695,7 +1708,7 @@ let private undoRequestTests =
 let private undoOfferTests =
     let written = { report [ "Lebensmittel", 900m, 895m, Written; "Urlaub", 0m, 5m, Written ] with ApplicationId = "app-2" }
     let withSecond outcome = { written with Lines = [ written.Lines.Head; { written.Lines[1] with Outcome = outcome } ] }
-    let forward = Some (ForwardMove gaveOffer)
+    let forward = Some (ForwardMove (TransferButton, gaveOffer))
     testList "Rückgängig: Angebot" [
         test "Nach Holen, Abgeben oder Fehlbetrag mit jeder Zeile geschrieben steht das Angebot" {
             Expect.equal (undoOffer forward written) (Some gaveOffer) "angeboten"
@@ -1930,7 +1943,7 @@ let private undoLifeTests =
                         | _ -> Expect.isNone now $"kein Angebot: {shown}"
                         state' <- { Pending = None; Used = false }
                     match step, sentBy name with
-                    | Ends, Some forward when after.TabSend = Some (ForwardMove forward) ->
+                    | Ends, Some forward when after.TabSend = Some (ForwardMove (TransferButton, forward)) ->
                         state' <- { state' with Pending = Some (Some forward) }
                     | _ -> ()
                     if left > 1 && visited.Add((after, state')) then go (left - 1) (name :: path) after state'
@@ -1943,6 +1956,74 @@ let private undoLifeTests =
         }
     ]
 
+/// Welcher Knopf einen Aufruf gestartet hat, wie die Aufzählung es selbst weiß (budgeting-kyxjj).
+type private RunningCall =
+    | CoverCall
+    | TransferCall
+    | UndoCall
+
+/// Die Ereignisse der Aufzählung: die vier Knöpfe, alle Antworten und was dazwischen passieren kann. Ein Eintrag mit
+/// `Some` startet einen Aufruf, wenn seine letzte Nachricht einen Befehl ergibt.
+let private busyEvents (model: Model) (pending: RunningCall option) : (string * Msg list * RunningCall option) list =
+    let written = answered [ line rent 900m 912.3m Written ]
+    [ "Fehlbetrag", [ SwitchMoneyMode AssignMode; CoverMissing ], Some CoverCall
+      "Holen", [ SwitchMoneyMode TakeMode; PickCounterpart ToBeBudgetedSide; ConfirmTransfer ], Some TransferCall
+      "Abgeben", [ SwitchMoneyMode GiveMode; TransferAmountChanged "5"; PickCounterpart ToBeBudgetedSide; ConfirmTransfer ], Some TransferCall
+      "Rückgängig", [ UndoMove ], Some UndoCall
+      "Modus Zuweisen", [ SwitchMoneyMode AssignMode ], None
+      "Modus Holen", [ SwitchMoneyMode TakeMode ], None
+      "Neu-Lesen", [ Reloaded (model.MonthGeneration, Ok rentMonth) ], None
+      if pending.IsSome then
+          "Antwort", [ written ], None
+          "Absage", [ MoveAnswered (Error "abgelehnt") ], None
+          "Abbruch", [ MoveCallLost "weg" ], None ]
+
+/// Die beiden Knöpfe, wie die View sie liest.
+let private buttonStates (model: Model) : MoveButtonState * MoveButtonState =
+    let cover = moveButtonState CoverButton (canCover model) model
+    let transfer =
+        match model.Month, model.TabMoney with
+        | Success month, Some tab -> moveButtonState TransferButton (canTransfer model month tab) model
+        | _ -> moveButtonState TransferButton false model
+    cover, transfer
+
+let private busyTabTests =
+    testList "Tab Geld: Spinner am eigenen Knopf" [
+        // budgeting-kyxjj, Bug: `IsBusy = (MoveInFlight <> NoMoveCall)` war auch wahr, während „Rückgängig“ oder der
+        // Auftrag des anderen Knopfs lief. Der Spinner drehte dann an „Fehlbetrag zuweisen“ bzw. „Holen“, obwohl dort
+        // nichts lief (Rückgängig läuft, „Fehlbetrag zuweisen“ zeigt den Spinner).
+        test "Aufzählung der Reihenfolgen: genau der Knopf des laufenden Aufrufs dreht, die anderen sind ohne Spinner gesperrt" {
+            let visited = Collections.Generic.HashSet<Model * RunningCall option> HashIdentity.Structural
+            let seen = Collections.Generic.HashSet<RunningCall> ()
+            let rec go (left: int) (path: string list) (model: Model) (pending: RunningCall option) =
+                for name, msgs, starts in busyEvents model pending do
+                    let shown = String.concat ", " (List.rev (name :: path))
+                    let after, lastCmd =
+                        msgs
+                        |> List.fold
+                            (fun (current, _) msg ->
+                                let next, cmd, _ = Components.Budget.State.update msg current
+                                next, cmd)
+                            (model, Elmish.Cmd.none)
+                    let pending' =
+                        match starts with
+                        | Some call when pending.IsNone && not lastCmd.IsEmpty -> Some call
+                        | Some _ -> pending
+                        | None when List.contains name [ "Antwort"; "Absage"; "Abbruch" ] -> None
+                        | None -> pending
+                    pending' |> Option.iter (seen.Add >> ignore)
+                    let cover, transfer = buttonStates after
+                    Expect.equal cover.Busy (pending' = Some CoverCall) $"Fehlbetrag dreht nur beim eigenen Auftrag: {shown}"
+                    Expect.equal transfer.Busy (pending' = Some TransferCall) $"Holen/Abgeben dreht nur beim eigenen Auftrag: {shown}"
+                    if pending'.IsSome then
+                        if pending' <> Some CoverCall then Expect.isTrue cover.Disabled $"Fehlbetrag gesperrt: {shown}"
+                        if pending' <> Some TransferCall then Expect.isTrue transfer.Disabled $"Holen/Abgeben gesperrt: {shown}"
+                    if left > 1 && visited.Add((after, pending')) then go (left - 1) (name :: path) after pending'
+            go 5 [] onRent None
+            Expect.equal (Set.ofSeq seen) (Set.ofList [ CoverCall; TransferCall; UndoCall ]) "die Aufzählung erreicht jeden Aufruf"
+        }
+    ]
+
 [<Tests>]
 let tests =
     testList
@@ -1950,4 +2031,4 @@ let tests =
         [ fieldTests; leaveTests; queueTests; busyTests; unclearTests; settledTests; reviewTests; activeTests; missingTests; modeTests; transferTests; pickerTests
           keyTests; fieldKeyTests; openRetryTests; pageChangeTests; summaryTests; reloadTests; retryTests
           sheetLineRouteTests; sheetLineLifeTests; availableFlashTests; staleHintTests
-          undoRequestTests; undoOfferTests; undoFlowTests; undoLifeTests ]
+          undoRequestTests; undoOfferTests; undoFlowTests; undoLifeTests; busyTabTests ]

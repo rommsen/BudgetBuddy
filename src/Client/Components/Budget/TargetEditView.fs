@@ -69,6 +69,7 @@ let formProps
       IsPanel = Viewport.isInspectorPanelViewport ()
       Status = status
       Pause = pause
+      SheetLine = None
       AmountNote = None
       AmountFlash = Some model.TargetFlash
       OnAmountChanged = TargetAmountChanged >> dispatch
@@ -94,7 +95,12 @@ let editableTarget
     (pause: ReactElement)
     (dispatch: Msg -> unit)
     =
-    TargetFormView.view (formProps model category shown form status pause dispatch)
+    let props = formProps model category shown form status pause dispatch
+    // Im Tab Target steht die Zeile des Sheets über "Target speichern" (budgeting-kyxjj, `sheetLineAboveSave`).
+    let line =
+        if model.SheetLine.IsSome && sheetLineAboveSave model category then Some (Components.Budget.MovesView.sheetLineView model dispatch)
+        else None
+    TargetFormView.view { props with SheetLine = line }
 
 /// Die Auswahl des Wochentags, wenn sie am Handy offen steht (budgeting-h2brj): dann ersetzt sie den Inhalt des
 /// Sheets (§7.15). `None` sonst.

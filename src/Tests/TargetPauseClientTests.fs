@@ -123,12 +123,22 @@ let private flowTests =
             let answered = inMoney |> step (SetTargetPause PauseTarget) |> step (TargetPauseAnswered (paused, current, Ok (Some PausedInBb)))
             Expect.equal (answered.Selected |> Option.map (fun s -> s.History)) (Some NotAsked) "wieder fällig"
         }
-        test "GIVEN Fehler vom Server THEN Meldung im Tab, Pause unverändert" {
-            let answered =
-                onTrip |> step (SetTargetPause PauseTarget) |> step (TargetPauseAnswered (paused, current, Error "Ausflug hat kein Target."))
-            Expect.equal (categoryOf answered paused).Pause None "unverändert"
-            Expect.equal (pauseError answered paused) (Some "Ausflug hat kein Target.") "Meldung"
-            Expect.equal (answered |> step (SelectCategory other) |> step (SelectCategory paused) |> fun m -> pauseError m paused) None "gilt nur, solange gezeigt"
+        // budgeting-kyxjj: die Ablehnung stand als Karte unter dem Pause-Knopf, im Tab Geld neben der Zeile über
+        // „Fehlbetrag zuweisen“. Jetzt ist sie die eine rote Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2).
+        test "GIVEN Fehler vom Server THEN rote Zeile über dem Hauptknopf, in Tab Geld und Tab Target, Pause unverändert" {
+            for tab in [ MoneyTab; TargetTab ] do
+                let shown = onTrip |> step (SelectInspectorTab tab)
+                let answered, _, external =
+                    Components.Budget.State.update
+                        (TargetPauseAnswered (paused, current, Error "Ausflug hat kein Target."))
+                        (shown |> step (SetTargetPause PauseTarget))
+                Expect.equal (categoryOf answered paused).Pause None $"{tab}: unverändert"
+                Expect.equal
+                    (answered.SheetLine, external)
+                    (Some { Tone = LineError; Text = pauseRejectedAwayText "Ausflug hat kein Target."; Retry = None; Undo = None }, NoOp)
+                    $"{tab}: rote Zeile"
+                Expect.equal answered.PauseCall PauseIdle $"{tab}: nichts läuft"
+                Expect.isNone (answered |> step (SelectCategory other) |> step (SelectCategory paused)).SheetLine $"{tab}: gilt nur, solange gezeigt"
         }
         test "Ein Neu-Lesen, das vor der Pause begann, wird nach der Antwort wiederholt" {
             let stale = { onTrip with Freshness = MonthStale }
@@ -217,10 +227,10 @@ let private flowTests =
         }
         // budgeting-r3wq8: ein abgebrochener Aufruf ist keine Ablehnung. Ob die Pause steht, ist offen:
         // Meldung im Tab, der Monat wird still neu gelesen, die Pause bleibt, wie sie war.
-        test "GIVEN Pause läuft WHEN der Aufruf abbricht THEN Meldung im Tab, der Monat wird still neu gelesen" {
+        test "GIVEN Pause läuft WHEN der Aufruf abbricht THEN rote Zeile, der Monat wird still neu gelesen" {
             let running = onTrip |> step (SetTargetPause PauseTarget)
             let lost, cmd = update (TargetPauseCallLost (paused, current, "Netz weg")) running
-            Expect.equal (pauseError lost paused) (Some (pauseCallLostText true "Netz weg")) "Meldung"
+            Expect.equal (lost.SheetLine |> Option.map (fun l -> l.Tone, l.Text)) (Some (LineError, pauseCallLostText true "Netz weg")) "Meldung"
             Expect.equal (categoryOf lost paused).Pause None "unverändert"
             Expect.isGreaterThan lost.MonthGeneration running.MonthGeneration "neu gelesen"
             Expect.equal lost.Freshness MonthStale "still, die Liste bleibt"
@@ -259,24 +269,20 @@ let private flowTests =
                 (Some { Tone = LineError; Text = "Pause nicht gespeichert: Ausflug hat kein Target."; Retry = None; Undo = None }, NoOp)
                 "Zeile"
         }
-        test "Die Meldung steht im Tab Target und im Tab Geld beim Zuweisen, in den anderen Tabs und Modi als rote Zeile" {
-            let answerIn (prepare: Model -> Model) =
-                let running = onTrip |> prepare |> step (SetTargetPause PauseTarget)
-                let r, _, rejected = Components.Budget.State.update (TargetPauseAnswered (paused, current, Error "nein")) running
-                let l, _, lost = Components.Budget.State.update (TargetPauseCallLost (paused, current, "weg")) running
-                (r.SheetLine, rejected), (l.SheetLine, lost)
-            for name, prepare in [ "Tab Target", step (SelectInspectorTab TargetTab); "Tab Geld, Zuweisen", id ] do
-                Expect.equal (answerIn prepare) ((None, NoOp), (None, NoOp)) $"{name}: im Tab"
-            // Der Tipp geht im Tab Geld nur beim Zuweisen hinaus; danach Holen gewählt, steht der Knopf nicht mehr da.
+        // budgeting-kyxjj: im Tab Target und im Tab Geld beim Zuweisen stand die Meldung als Karte unter dem Pause-Knopf.
+        // Jetzt steht sie in jedem Tab und Modus in der einen Zeile über dem Hauptknopf (Styleguide §7.13 Platz 2).
+        test "Die Meldung steht in jedem Tab und Modus als rote Zeile" {
             let running = onTrip |> step (SetTargetPause PauseTarget)
-            for name, moved in [ "Tab Historie", running |> step (SelectInspectorTab HistoryTab)
+            for name, moved in [ "Tab Target", onTrip |> step (SelectInspectorTab TargetTab) |> step (SetTargetPause PauseTarget)
+                                 "Tab Geld, Zuweisen", running
+                                 "Tab Historie", running |> step (SelectInspectorTab HistoryTab)
                                  "Tab Geld, Holen", running |> step (SwitchMoneyMode TakeMode) ] do
-                let r, _, _ = Components.Budget.State.update (TargetPauseAnswered (paused, current, Error "nein")) moved
-                Expect.equal r.SheetLine (Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Retry = None; Undo = None }) $"{name}: Ablehnung in der Zeile"
-                let l, _, _ = Components.Budget.State.update (TargetPauseCallLost (paused, current, "weg")) moved
+                let r, _, rejected = Components.Budget.State.update (TargetPauseAnswered (paused, current, Error "nein")) moved
+                Expect.equal (r.SheetLine, rejected) (Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Retry = None; Undo = None }, NoOp) $"{name}: Ablehnung in der Zeile"
+                let l, _, lost = Components.Budget.State.update (TargetPauseCallLost (paused, current, "weg")) moved
                 Expect.equal
-                    l.SheetLine
-                    (Some { Tone = LineError; Text = "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen."; Retry = None; Undo = None })
+                    (l.SheetLine, lost)
+                    (Some { Tone = LineError; Text = "Ob die Pause gespeichert ist, ist unklar: weg. Der Stand wird gleich neu gelesen."; Retry = None; Undo = None }, NoOp)
                     $"{name}: Abbruch in der Zeile"
         }
     ]

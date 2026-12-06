@@ -129,7 +129,40 @@ let private confirmTests =
             let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
             let report = reportOf [ Written; Written ] (Some preview.ToBeBudgetedAfter)
             Expect.equal (applyApplied (Ok (Applied report)) applying).Targets (ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None }) "fertig"
-            Expect.equal (applyApplied (Error "Netz weg") applying).Targets (ApplyFailed (preview, "Netz weg")) "Fehler"
+            Expect.equal (applyApplied (Error "Netz weg") applying).Targets (ApplyFailed (preview, ApplyRefused "Netz weg")) "Fehler"
+        }
+        // budgeting-kyxjj: `ApplyFailed` warf die Ablehnung des Servers und die fehlende Antwort zusammen, beide standen
+        // rot mit „unklar“. Die Ablehnung ist rot mit Grund (der Server prüft vor dem Schreiben), die fehlende Antwort gelb
+        // wie der unklare Ausgang in „Minus ausgleichen“ (Styleguide §7.13).
+        test "Lehnt der Server ab, steht der Grund rot ohne „unklar“; fehlt die Antwort, steht der unklare Ausgang gelb" {
+            let applying = { loaded with Targets = Applying (Components.Budget.Targets.previewShownOf preview) }
+            let stateAfter msg =
+                let m, _, _ = Components.Budget.State.update msg applying
+                m.Targets
+            let refused = stateAfter (TargetsApplied (Error "Kein Budget eingerichtet."))
+            let lost = stateAfter (TargetsApplyLost "Http error (0)")
+            Expect.equal refused (ApplyFailed (preview, ApplyRefused "Kein Budget eingerichtet.")) "Ablehnung"
+            Expect.equal lost (ApplyFailed (preview, ApplyLost "Http error (0)")) "fehlende Antwort"
+            let lineOf targets =
+                match targets with
+                | ApplyFailed (_, failure) -> applyFailureLine failure
+                | other -> failtest $"kein Fehler: {other}"
+            Expect.equal (lineOf refused) (LineError, "Nicht angewendet: Kein Budget eingerichtet.") "rot, ohne unklar"
+            Expect.equal
+                (lineOf lost)
+                (LineWarning, "Ob etwas geschrieben wurde, ist unklar: Http error (0). Beim Schließen wird der Monat neu gelesen.")
+                "gelb, unklar"
+        }
+        test "Der Transportfehler des Aufrufs kommt als fehlende Antwort an" {
+            let call (_: string) (_: TargetPreview) : Async<Result<ApplyResult, string>> = async { return failwith "Netz weg" }
+            let msg, _ = Tests.CmdTiming.firstDispatchedAfter 3000 (Components.Budget.State.applyCmdWith call preview)
+            Expect.equal msg (TargetsApplyLost "Netz weg") "fehlende Antwort, keine Ablehnung"
+        }
+        // budgeting-kyxjj: „Zu verteilen danach“ war in der Vorschau immer neutral, im Tab Geld im Minus rot (§2).
+        test "Zu verteilen danach ist nur im Minus rot" {
+            Expect.equal (toBeBudgetedAfterTone -0.01m) AfterMinus "negativ"
+            Expect.equal (toBeBudgetedAfterTone 0m) AfterPlain "null"
+            Expect.equal (toBeBudgetedAfterTone 12.3m) AfterPlain "positiv"
         }
     ]
 
@@ -171,7 +204,7 @@ let private retryTests =
             let report = reportOf [ Written ] None
             let _, reload = closeTargets { loaded with Targets = ApplyDone { Sent = preview; Report = report; Retrying = false; RetryError = None } }
             Expect.isSome reload "nach Anwendung neu laden"
-            let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, "x") }
+            let _, reloadFailed = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost "x") }
             Expect.isSome reloadFailed "auch nach unklarem Ausgang"
             let m, reloadPreview = closeTargets { loaded with Targets = PreviewReady (Components.Budget.Targets.previewShownOf preview) }
             Expect.equal m.Targets TargetsClosed "geschlossen"
@@ -226,7 +259,7 @@ let private retryTests =
             Expect.equal (assigned kino) 0m "fehlgeschlagen"
         }
         test "Ist der Ausgang des Laufs unklar, lädt Schließen den Monat wie bisher" {
-            let closed, reread = closeTargets { loaded with Targets = ApplyFailed (preview, "weg") }
+            let closed, reread = closeTargets { loaded with Targets = ApplyFailed (preview, ApplyLost "weg") }
             Expect.equal closed.Month Loading "kein alter Stand als Rechengrundlage"
             Expect.equal reread (Some FullReread) "über Loaded mit Fehlerkarte"
             let lostRetry = { loaded with Targets = ApplyDone { Sent = preview; Report = reportOf [ Failed "x" ] None; Retrying = false; RetryError = Some "weg" } }

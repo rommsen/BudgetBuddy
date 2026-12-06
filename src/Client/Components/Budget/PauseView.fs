@@ -1,5 +1,6 @@
-/// Der Pause-Knopf mit dem Satz zur YNAB-Pause und der Fehlermeldung (budgeting-t6p8z, budgeting-r3wq8).
-/// Steht im Tab Geld (Modus Zuweisen) und im Tab Target. Was erscheint, sagt `pauseControlFor`.
+/// Der Pause-Knopf mit dem Satz zur YNAB-Pause (budgeting-t6p8z, budgeting-r3wq8). Steht im Tab Geld (Modus Zuweisen)
+/// und im Tab Target. Was erscheint, sagt `pauseControlFor`. Eine Ablehnung steht als rote Zeile über dem Hauptknopf
+/// des Tabs (`SheetLine`, budgeting-kyxjj).
 module Components.Budget.PauseView
 
 open Feliz
@@ -69,12 +70,4 @@ let pauseControlView (placement: PausePlacement) (model: Model) (category: Budge
                     prop.text text
                 ]
             | None -> ()
-        match pauseError model category.Id with
-        | Some message ->
-            Html.div [
-                prop.key "pause-error"
-                prop.custom ("data-testid", "target-pause-error")
-                prop.children [ ErrorDisplay.cardCompact message None ]
-            ]
-        | None -> ()
     ]

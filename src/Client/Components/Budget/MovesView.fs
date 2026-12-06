@@ -163,6 +163,7 @@ let sheetLineView (model: Model) (dispatch: Msg -> unit) =
 let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     let action = missingAction month category
     let button variant enabled =
+        let state = moveButtonState CoverButton enabled model
         Html.div [
             prop.custom ("data-testid", "assign-missing")
             prop.children [
@@ -170,8 +171,8 @@ let private missingButton (model: Model) (month: BudgetMonth) (category: BudgetC
                     { Button.defaultProps with
                         Text = missingActionText action
                         Variant = variant
-                        IsDisabled = not enabled
-                        IsBusy = (model.MoveInFlight <> NoMoveCall)
+                        IsDisabled = state.Disabled
+                        IsBusy = state.Busy
                         ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
                         KeepsFocus = true
                         OnClick = fun () -> dispatch CoverMissing }
@@ -326,21 +327,25 @@ let private transferMode (model: Model) (month: BudgetMonth) (tab: MoneyTabState
             ]
         | None -> ()
         sheetLineView model dispatch
+        let state = moveButtonState TransferButton (canTransfer model month tab) model
         Html.div [
             prop.custom ("data-testid", "transfer-submit")
             prop.children [
                 Button.view
                     { Button.defaultProps with
                         Text = transferButtonText month tab
-                        IsBusy = (model.MoveInFlight <> NoMoveCall)
-                        IsDisabled = not (canTransfer model month tab)
+                        IsBusy = state.Busy
+                        IsDisabled = state.Disabled
                         ClassName = Some $"w-full whitespace-normal break-words {TouchTargets.sheetMinHeight}"
+                        // Der Tipp nimmt dem Betragsfeld den Fokus nicht, die Tastatur bleibt offen (ADR 0005 Punkt 2).
+                        KeepsFocus = true
                         OnClick = fun () -> dispatch ConfirmTransfer }
             ]
         ]
     ]
 
-/// Der Modus unter dem Umschalter. Im Modus Zuweisen steht unten der Pause-Knopf.
+/// Der Modus unter dem Umschalter. Im Modus Zuweisen steht unten der Pause-Knopf. Eine Absage steht in der Zeile über
+/// dem Hauptknopf (`sheetLineView`, budgeting-kyxjj).
 let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (tab: MoneyTabState) (dispatch: Msg -> unit) =
     React.Fragment [
         match tab.Mode with
@@ -349,14 +354,6 @@ let moneyMode (model: Model) (month: BudgetMonth) (category: BudgetCategory) (ta
             PauseView.pauseControlView PauseInMoneyTab model category dispatch
         | TakeMode
         | GiveMode -> transferMode model month tab dispatch
-        match tab.Transfer.Submission with
-        | Rejected message
-        | RejectedAway message ->
-            Html.div [
-                prop.custom ("data-testid", "transfer-error")
-                prop.children [ ErrorDisplay.cardCompact message None ]
-            ]
-        | Editing -> ()
     ]
 
 

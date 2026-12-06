@@ -488,6 +488,24 @@ let targetWaitsForTargetText (categoryName: string option) : string =
     | Some name -> $"Wartet, bis das Target bei {name} gespeichert ist."
     | None -> "Wartet, bis das laufende Target gespeichert ist."
 
+/// Was als Zeile über "Target speichern" steht (budgeting-kyxjj, Styleguide §7.13 Platz 2, eine Meldung je Sheet).
+type SaveLine =
+    /// Die Zeile des Sheets (`Model.SheetLine`, etwa eine abgelehnte Pause).
+    | SheetLineAbove
+    /// Die Absage des Formulars, rot.
+    | RejectionAbove of text: string
+    | NothingAbove
+
+/// Die Zeile des Sheets geht der Absage des Formulars vor: Sie ist die jüngere. Speichern beendet die Zeile beim Start
+/// (`endsSheetLine`), und solange ein Aufruf des Formulars läuft, wartet die Pause derselben Kategorie (`pauseLocked`).
+/// "Inzwischen geändert" ist ein Zustand und steht als gelber Hinweis unter dem Knopf, nicht hier.
+let formSaveLine (sheetLineShown: bool) (notice: TargetNotice option) : SaveLine =
+    match sheetLineShown, notice with
+    | true, _ -> SheetLineAbove
+    | false, Some (TargetRejectedNotice text) -> RejectionAbove text
+    | false, Some TargetChangedMeanwhileNotice
+    | false, None -> NothingAbove
+
 /// Der Hinweis über dem Formular oder unter dem Speichern-Knopf.
 let targetNoticeText (notice: TargetNotice) : string =
     match notice with

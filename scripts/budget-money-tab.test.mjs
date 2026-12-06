@@ -187,7 +187,7 @@ test("[flow:geld-zuweisen] Handy, Hauptablauf: Zeile wählen, +20 tippen, weiter
 });
 
 // Trefferflächen, Feldschrift und dass die Schritte passen, prüft der Layout-Sweep (Zustände budget-geld-*).
-test("[fokus] Handy: ein Tipp auf Schritt, Fehlbetrag- oder Pause-Knopf lässt den Fokus im Feld", async () => {
+test("[fokus] Handy: ein Tipp auf Schritt, Fehlbetrag-, Pause- oder Holen-Knopf lässt den Fokus im Feld", async () => {
   const { context, page, calls } = await openPage(360, 800);
   try {
     await row(page, "Rot c5w2n").click();
@@ -204,6 +204,20 @@ test("[fokus] Handy: ein Tipp auf Schritt, Fehlbetrag- oder Pause-Knopf lässt d
     await page.locator('[data-testid="target-pause"] button').tap();
     await until(page, () => calls.pause.length === 1);
     assert.ok(await isFieldActive(page), "Pause-Knopf: der Fokus bleibt");
+
+    // budgeting-kyxjj: „Holen“ nahm dem Betragsfeld den Fokus, am Handy schloss die Tastatur.
+    await mode(page, "Holen").tap();
+    await page.locator('[data-testid="transfer-from"]').tap();
+    await page.locator('.bottom-sheet.active [role="option"]').filter({ hasText: "Zu verteilen" }).first().click();
+    // Nach dem Picker schluckt das Sheet einen Klick (ADR 0005 Punkt 2), wie in `move-money.test.mjs`.
+    await page.locator('.bottom-sheet.active [data-testid="detail-activity"]').click();
+    await page.locator('[data-testid="transfer-amount"] input').focus();
+    await page.locator('[data-testid="transfer-submit"] button').tap();
+    await until(page, () => calls.move.length === 2);
+    assert.ok(
+      await page.evaluate(() => document.activeElement === document.querySelector('[data-testid="transfer-amount"] input')),
+      "Holen: der Fokus bleibt im Betragsfeld"
+    );
   } finally {
     await context.close();
   }
