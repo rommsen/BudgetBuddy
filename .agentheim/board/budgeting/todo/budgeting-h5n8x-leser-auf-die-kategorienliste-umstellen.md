@@ -1,7 +1,7 @@
 ---
 id: budgeting-h5n8x
 title: "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-06
