@@ -137,6 +137,11 @@ let private targetButton (props: LineProps) : ReactElement =
         prop.text props.TargetLabel
     ]
 
+/// Der zugängliche Name von „Rest“ nennt die Zeile, sonst hieße der Knopf in jeder Zeile gleich (wie „Rest für …“ im
+/// Sheet „Minus ausgleichen“): „Rest für {Ziel}“, ohne gewähltes Ziel „Rest für Zeile {n}“. Sichtbar bleibt „Rest“.
+let restButtonAriaLabel (props: LineProps) : string =
+    if props.TargetChosen then $"Rest für {props.TargetLabel}" else $"Rest für Zeile {props.Index + 1}"
+
 /// Eine Zeile: das Ziel-Feld (Kategorie oder Konto), Betrag mit "Rest" und Entfernen,
 /// darunter das Memo. Betrag und Memo sind `Input.text` (Small: 16 px am Handy, 14 px ab md), der
 /// Betrag als Betragsfeld mit Fehlerzustand (`Input.amountFieldClass`) und der Meldung darunter
@@ -173,7 +178,7 @@ let line (props: LineProps) : ReactElement =
                         ]
                     ]
                     Html.span [ prop.className $"{FontSizes.sm} {Colors.textMuted}"; prop.text "€" ]
-                    Button.pillWhen props.Locked $"split-rest-button-{props.Index}" restButtonLabel restButtonLabel props.OnRest
+                    Button.pillWhen props.Locked $"split-rest-button-{props.Index}" (restButtonAriaLabel props) restButtonLabel props.OnRest
                     Button.removeIconWhen
                         (props.Locked || not props.CanRemove)
                         $"split-remove-{props.Index}"
@@ -267,7 +272,7 @@ let cancelButton (saving: bool) (onCancel: unit -> unit) : ReactElement =
 /// geändert“ im Sheet „Betrag“: vorne, was nicht geschah („Aufteilung nicht gespeichert“), dahinter der Grund. Der
 /// Text kommt als „Was: Grund“ aus dem Kassenbuch; ohne Doppelpunkt steht er ganz vorne.
 let saveErrorMessage (text: string) : Feedback.Message =
-    match text.IndexOf ": " with
+    match text.IndexOf(": ", System.StringComparison.Ordinal) with
     | i when i > 0 ->
         { Tone = Feedback.Tone.Error; Action = text.Substring(0, i); Detail = Some (text.Substring(i + 2)); Act = None }
     | _ -> { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None }

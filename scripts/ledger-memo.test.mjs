@@ -186,9 +186,7 @@ test("[fokus] Handy (412): Enter im Memo bei zurückgehaltener Antwort lässt de
   const page = await open(context);
   let release;
   const held = new Promise((resolve) => (release = resolve));
-  let requested = false;
   await page.route("**/api/LedgerApi/setEntryMemo", async (route) => {
-    requested = true;
     await held;
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB nicht erreichbar" }) });
   });
@@ -199,9 +197,9 @@ test("[fokus] Handy (412): Enter im Memo bei zurückgehaltener Antwort lässt de
   await field.waitFor();
   await field.tap();
   await page.keyboard.type("Lampe");
+  const request = page.waitForRequest("**/api/LedgerApi/setEntryMemo");
   await page.keyboard.press("Enter");
-  for (let i = 0; i < 100 && !requested; i += 1) await new Promise((r) => setTimeout(r, 20));
-  assert.ok(requested, "Enter schickt das Memo");
+  await request;
   await page.locator('.bottom-sheet.active [data-testid="detail-memo-editor"] [aria-busy="true"]').waitFor();
   const fieldActive = () =>
     page.evaluate(() => document.activeElement?.matches('[data-testid="detail-memo-editor"] textarea') ?? false);

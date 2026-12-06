@@ -2401,6 +2401,27 @@ let private SplitEditorDemo () =
             if chosenTarget <> "" then Badge.info chosenTarget
         ]
         CategoryPicker.sheet targetSheetOpen None (targetProps (fun () -> setTargetSheetOpen false))
+        // design-system-bh4kx: der Editor beim Speichern. Die Zeile ist gesperrt (Betrag und Memo ReadOnly, Ziel und
+        // „Rest“ per aria-disabled), „Speichern“ dreht (IsBusy).
+        Html.div [
+            prop.custom ("data-ds-demo", "split-editor-saving")
+            prop.className "max-w-md rounded-xl border border-border-subtle overflow-hidden"
+            prop.children [
+                SplitEditor.line
+                    { lineProps 0 "Wohnen: Möbel" true "23,40" ignore with
+                        Memo = "Regal"
+                        Locked = true }
+                SplitEditor.footer None true true ignore ignore
+            ]
+        ]
+        // design-system-bh4kx: ein abgelehntes Speichern als Feedback.sheetLine über „Speichern“ im Fuß des Panels (PC).
+        Html.div [
+            prop.custom ("data-ds-demo", "split-editor-save-error")
+            prop.className "max-w-md rounded-xl border border-border-subtle overflow-hidden"
+            prop.children [
+                SplitEditor.footer (Some "Aufteilung nicht gespeichert: YNAB nicht erreichbar") true false ignore ignore
+            ]
+        ]
         Html.div [
             prop.custom ("data-ds-demo", "split-editor-mobile-save")
             prop.className "max-w-sm"
@@ -2910,7 +2931,7 @@ let private DetailDemo () =
             Detail.originLine "Herkunft: Comdirect-Import"
         ]
 
-        card "components-detail-memo" "Detail: Memo bearbeiten" "Mehrzeiliges Feld, wächst mit dem Text, mit Zähler, Abbrechen und Speichern; kurzer, langer und zu langer Text; Hinweis Memo nicht in YNAB" [
+        card "components-detail-memo" "Detail: Memo bearbeiten" "Mehrzeiliges Feld, wächst mit dem Text, mit Zähler, Abbrechen und Speichern; kurzer, langer und zu langer Text, beim Speichern; Hinweis Memo nicht in YNAB" [
             Detail.memoEditor
                 { Value = "Werkzeug + Lampe"
                   OnChange = ignore
@@ -2938,6 +2959,16 @@ let private DetailDemo () =
                   Problem = Some memoTooLongReason
                   MaxLength = ynabMemoMaxLength
                   SaveDisabled = true }
+            // design-system-bh4kx: beim Speichern ist das Feld ReadOnly (der Fokus bleibt, am Handy die Tastatur), Speichern dreht.
+            Detail.memoEditor
+                { Value = "Werkzeug + Lampe"
+                  OnChange = ignore
+                  OnSave = ignore
+                  OnCancel = ignore
+                  Busy = true
+                  Problem = None
+                  MaxLength = ynabMemoMaxLength
+                  SaveDisabled = false }
             Detail.notice
                 { Tone = Detail.NoticeYellow
                   Badge = "Memo nicht in YNAB"

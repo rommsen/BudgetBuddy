@@ -769,6 +769,18 @@ let viewTests =
             Expect.equal (SplitEditor.restRowLabel SplitEditor.RestOpen) "Rest" "offen"
             Expect.equal (SplitEditor.restRowLabel SplitEditor.RestOver) "Rest" "zu viel"
 
+        // Review zu design-system-bh4kx: „Rest“ hieß für den Screenreader in jeder Zeile gleich.
+        testCase "„Rest“ nennt im zugänglichen Namen das Ziel, ohne Ziel die Zeile" <| fun () ->
+            let props: SplitEditor.LineProps =
+                { Index = 1; TargetLabel = "→ Bargeld"; TargetChosen = true; AmountText = ""; AmountError = None; Memo = ""
+                  Locked = false; CanRemove = true; OnPickTarget = ignore; OnAmount = ignore; OnMemo = ignore
+                  OnRest = ignore; OnRemove = ignore }
+            Expect.equal (SplitEditor.restButtonAriaLabel props) "Rest für → Bargeld" "mit Ziel"
+            Expect.equal
+                (SplitEditor.restButtonAriaLabel { props with TargetLabel = "Kategorie oder Konto wählen"; TargetChosen = false })
+                "Rest für Zeile 2"
+                "ohne Ziel"
+
         // ledger-ng110: ein unlesbarer Zeilenbetrag zählte still als 0, niemand sagte, welche Zeile schuld ist.
         testCase "lineAmountInvalid: leer und lesbar gültig, Unlesbares ungültig" <| fun () ->
             Expect.isFalse (lineAmountInvalid "") "leer"
