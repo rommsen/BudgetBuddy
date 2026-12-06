@@ -195,8 +195,10 @@ let private portWith (months: Map<string, YnabMonth>) : CategoryPort =
 
 let private quietPort = portWith (Map.ofList [ november, quietMonth november ])
 
+/// Die Seite Kategorien liest BBs Kategorienliste (budgeting-h5n8x): die Gruppen aus `ynabGroups` stehen darin.
 let private readGroups (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
-    match groupsWith connect quietPort |> run with
+    CategoryLayoutFixture.fillList connect ynabGroups
+    match groupsWith connect |> run with
     | Ok groups -> groups
     | Error e -> failtest $"Gruppen erwartet: {e}"
 
@@ -356,7 +358,7 @@ let mirrorTests =
             let mirrored : YnabCategory list =
                 [ { Id = YnabCategoryId first; Name = "Erste neu"; GroupName = "G"; Available = None; Hidden = false }
                   { Id = YnabCategoryId second; Name = "Zweite neu"; GroupName = "G"; Available = None; Hidden = false } ]
-            refreshMirrorWith (fun () -> async { return Ok mirrored }) Ledger.Persistence.upsertCategories |> run
+            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun _ -> async.Return ()) |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout ->
                 Expect.equal (layout.Orders |> Map.tryFind groupId) (Some [ second; first ]) "Reihenfolge bleibt"
@@ -369,16 +371,26 @@ let mirrorTests =
 // Abfragen: Picker und Rahmen
 // ============================================
 
-let private ynabCategory (id: Guid) (name: string) (group: string) : YnabCategory =
-    { Id = YnabCategoryId id; Name = name; GroupName = group; Available = Some (eur 1m); Hidden = false }
-
-let private placed : YnabCategory list * (Guid * Guid) list =
-    [ ynabCategory lebensmittel "Lebensmittel" "Alltag"
-      ynabCategory drogerie "Drogerie" "Alltag"
-      ynabCategory apotheke "Apotheke" "Alltag"
-      ynabCategory restaurant "Restaurant" "Freizeit"
-      { ynabCategory hobby "Hobby" "Freizeit" with Hidden = true } ],
-    [ alltag, lebensmittel; alltag, drogerie; alltag, apotheke; freizeit, restaurant; freizeit, hobby ]
+/// BBs Kategorienliste für den Picker (budgeting-h5n8x): Alltag mit Lebensmittel, Drogerie, Apotheke, Freizeit mit
+/// Restaurant und der in YNAB ausgeblendeten Hobby.
+let private pickerList : CategoryList.CategoryList =
+    let group (id: Guid) (name: string) (position: int) : CategoryList.ListedGroup =
+        { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false }
+    let category (groupId: Guid) (position: int) (id: Guid) (name: string) : CategoryList.ListedCategory =
+        { Id = YnabCategoryId id
+          GroupId = Some groupId
+          Name = name
+          Kind = CategoryList.Normal
+          Position = position
+          HiddenInYnab = false
+          DeletedInYnab = false }
+    { Groups =
+        [ { Group = group alltag "Alltag" 0
+            Categories =
+              [ category alltag 0 lebensmittel "Lebensmittel"; category alltag 1 drogerie "Drogerie"; category alltag 2 apotheke "Apotheke" ] }
+          { Group = group freizeit "Freizeit" 1
+            Categories = [ category freizeit 0 restaurant "Restaurant"; { category freizeit 1 hobby "Hobby" with HiddenInYnab = true } ] } ]
+      Ungrouped = [] }
 
 [<Tests>]
 let queryTests =
@@ -391,7 +403,7 @@ let queryTests =
             setCategoryOrderWith connect now { GroupId = freizeit; CategoryIds = [ hobby; restaurant ] } |> run |> ignore
             let options =
                 pickerOptionsWith
-                    (fun () -> async { return Ok placed })
+                    (fun () -> async { return Ok pickerList })
                     (fun () -> async { return None })
                     (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
                 |> run
@@ -403,17 +415,17 @@ let queryTests =
                     "ohne Drogerie, BBs Reihenfolge, die in YNAB versteckte bleibt für Versteckt"
             | Error e -> failtest $"Optionen erwartet: {e}"
 
-        testCase "ist BBs Zustand nicht lesbar, kommen die Optionen wie aus YNAB" <| fun () ->
+        testCase "ist BBs Zustand nicht lesbar, kommen die Optionen in der Folge der Liste" <| fun () ->
             let options =
                 pickerOptionsWith
-                    (fun () -> async { return Ok placed })
+                    (fun () -> async { return Ok pickerList })
                     (fun () -> async { return None })
                     (fun () -> async { return Error "kaputt" })
                 |> run
             Expect.equal
                 (options |> Result.map (List.map (fun c -> c.Name)))
                 (Ok [ "Lebensmittel"; "Drogerie"; "Apotheke"; "Restaurant"; "Hobby" ])
-                "YNABs Folge, nichts weg"
+                "Folge der Liste, nichts weg"
 
         testCase "der YNAB-Decoder liefert Gruppe und Kategorie in YNABs Folge, auch ausgeblendete" <| fun () ->
             let body =

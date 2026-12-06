@@ -293,29 +293,6 @@ let getBudgetWithAccounts (token: string) (YnabBudgetId budgetId: YnabBudgetId) 
             return Error (YnabError.NetworkError $"Failed to fetch budget details: {ex.Message}")
     }
 
-/// Fetches the budget's real "Ready to Assign" (the current month's `to_be_budgeted`).
-/// Returns `None` on any failure so a failed month fetch degrades to "no value"
-/// rather than surfacing the internal Inflow category's garbage balance.
-let getReadyToAssign (token: string) (YnabBudgetId budgetId: YnabBudgetId) : Async<Money option> =
-    async {
-        try
-            let! response =
-                http {
-                    GET $"{baseUrl}/budgets/{budgetId}/months/current"
-                    Authorization $"Bearer {token}"
-                }
-                |> Request.sendAsync
-
-            let! bodyText = response |> Response.toTextAsync
-            if (response.statusCode |> int) = 200 then
-                match Decode.fromString Decoders.monthToBeBudgetedDecoder bodyText with
-                | Ok money -> return Some money
-                | Error _ -> return None
-            else
-                return None
-        with _ -> return None
-    }
-
 // Antworttext und Ausnahmen bleiben im Server-Log (budgeting-p4n6r, infrastructure-vp308): der Fehler
 // geht bis zur Oberfläche, an Bob und als Grund in `events`, dort steht nur ein fester deutscher Satz.
 // `ynabErrorText` setzt "Netzwerkfehler: " bzw. "YNAB hat abgelehnt: " davor, die Sätze tragen deshalb

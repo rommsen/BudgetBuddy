@@ -1,9 +1,10 @@
 /// Baustein für Tests zu Deaktivieren und Reihenfolge der Kategorien (budgeting-sn2sn): eine eigene In-Memory-Datenbank
-/// mit `events` und `budget_category_layout`, getrennt von der gemeinsamen Testdatenbank. Die erste Verbindung hält
-/// sie am Leben, `connect` liefert je Aufruf eine neue.
+/// mit `events`, `budget_category_layout` und BBs Kategorienliste (budgeting-h5n8x), getrennt von der gemeinsamen
+/// Testdatenbank. Die erste Verbindung hält sie am Leben, `connect` liefert je Aufruf eine neue.
 module CategoryLayoutFixture
 
 open Microsoft.Data.Sqlite
+open Server.Budgeting.CategoryList
 
 let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     let connectionString = $"Data Source=category-layout-{System.Guid.NewGuid():N};Mode=Memory;Cache=Shared"
@@ -14,4 +15,25 @@ let isolated () : SqliteConnection * (unit -> SqliteConnection) =
     // Das Beobachten hält den YNAB-Stand in derselben Transaktion fest (budgeting-m5pqn).
     Budgeting.Persistence.createYnabMonthSnapshotSchemaOn anchor
     Budgeting.Persistence.createYnabFrameSchemaOn anchor
+    // Seite Kategorien und Picker lesen BBs Kategorienliste (budgeting-h5n8x).
+    createSchemaOn anchor
     anchor, (fun () -> new SqliteConnection(connectionString))
+
+/// Schreibt die Gruppen der Seite Kategorien als sichtbare Gruppen mit Kategorien der Art `Normal` in BBs
+/// Kategorienliste, in ihrer Folge (wiederholbar per Upsert).
+let fillList (connect: unit -> SqliteConnection) (groups: Server.YnabClient.YnabCategoryGroup list) : unit =
+    use conn = connect ()
+    upsertOn
+        conn
+        (groups |> List.mapi (fun i g -> { Id = g.Id; Name = g.Name; Position = i; HiddenInYnab = false; DeletedInYnab = false }),
+         groups
+         |> List.collect (fun g ->
+             g.Categories
+             |> List.mapi (fun i c ->
+                 { Id = Shared.Domain.YnabCategoryId c.Id
+                   GroupId = Some g.Id
+                   Name = c.Name
+                   Kind = Normal
+                   Position = i
+                   HiddenInYnab = false
+                   DeletedInYnab = false })))

@@ -2,10 +2,12 @@
 /// eigener Zustand (ADR 0083, kein Ereignis). Die Ids sind YNABs Ids (ADR 0111 Punkt 2). Beim Start füllt `seedOn` die
 /// Liste einmal aus dem, was BB schon hält. Jeder Spiegel-Lauf vergleicht zuerst YNABs Liste mit BBs Liste im Schatten
 /// (Zeilen in `category_list_comparisons`, eine Log-Zeile) und zieht danach die Liste per Upsert nach; keine Zeile wird
-/// gelöscht. „Deaktiviert“ und BBs eigene Reihenfolge bleiben in `budget_category_layout` und
-/// `budget_category_group_layout`. Bis budgeting-h5n8x und ledger-b3q6w liest außer dem Schattenvergleich niemand die
-/// Liste. Die Datei steht vor `Ledger/CommandHandlers.fs`, weil `liveMirrorFetchers` dort `mirrorWith livePort` als
-/// Rückruf des Spiegel-Laufs anschließt; der Spiegel-Lauf selbst kennt nur den Rückruf.
+/// gelöscht; was YNAB nach einem erfolgreichen Abruf nicht mehr liefert, gilt als in YNAB gelöscht (budgeting-h5n8x).
+/// „Deaktiviert“ und BBs eigene Reihenfolge bleiben in `budget_category_layout` und `budget_category_group_layout`.
+/// Leser sind seit budgeting-h5n8x die Kategorie-Picker (`selectableCategories`), die Seite Kategorien
+/// (`categoryPageGroups`) und die Regeln; Bob folgt mit ledger-b3q6w. Die Datei steht vor `Ledger/CommandHandlers.fs`,
+/// weil `liveMirrorFetchers` dort `mirrorWith livePort` als Rückruf des Spiegel-Laufs anschließt; der Spiegel-Lauf
+/// selbst kennt nur den Rückruf.
 module Server.Budgeting.CategoryList
 
 open System
@@ -195,10 +197,69 @@ let seedList
                   DeletedInYnab = deleted }))
     groups, categories
 
+/// Die Zeilen des Upserts nach einem erfolgreichen Abruf (budgeting-h5n8x): YNABs Liste (`listOfYnab`) und dazu jede
+/// Gruppe und Kategorie aus BBs Liste (`own`), die im Abruf fehlt und noch nicht als gelöscht markiert ist, mit dem
+/// Merkmal „in YNAB gelöscht“; Name, Gruppe, Art und Position bleiben. Liefert YNAB eine Zeile wieder, gilt YNABs Wert.
+/// Ein Abruf ohne eine einzige Gruppe markiert nichts, ebenso ohne lesbare eigene Liste (`None`).
+let rowsAfterFetch (own: CategoryList option) (ynab: YnabListedGroup list) : ListedGroup list * ListedCategory list =
+    let groups, categories = listOfYnab ynab
+    match own with
+    | Some own when not ynab.IsEmpty ->
+        let groupIds = groups |> List.map (fun g -> g.Id) |> Set.ofList
+        let categoryIds = categories |> List.map (fun c -> c.Id) |> Set.ofList
+        let missingGroups =
+            own.Groups
+            |> List.map (fun g -> g.Group)
+            |> List.filter (fun g -> not g.DeletedInYnab && not (groupIds.Contains g.Id))
+            |> List.map (fun g -> { g with DeletedInYnab = true })
+        let missingCategories =
+            (own.Groups |> List.collect (fun g -> g.Categories)) @ own.Ungrouped
+            |> List.filter (fun c -> not c.DeletedInYnab && not (categoryIds.Contains c.Id))
+            |> List.map (fun c -> { c with DeletedInYnab = true })
+        groups @ missingGroups, categories @ missingCategories
+    | _ -> groups, categories
+
+/// Die Kategorien, die eine Auswahl anbieten kann (budgeting-h5n8x, ADR 0111 Punkt 3 und 5): Art `Normal` und die eine
+/// `ReadyToAssign`, ohne in YNAB gelöschte und ohne Kategorien einer in YNAB gelöschten Gruppe. In YNAB ausgeblendete
+/// bleiben drin. Je Kategorie ihre Gruppe, in der Folge der Liste, Kategorien ohne Gruppe am Ende. BBs Deaktivieren
+/// wirkt hier nicht: das entscheidet der Leser (Picker ja, Regeln nein).
+let selectableCategories (list: CategoryList) : (ListedGroup option * ListedCategory) list =
+    let offered (c: ListedCategory) =
+        not c.DeletedInYnab
+        && (match c.Kind with
+            | Normal | ReadyToAssign -> true
+            | Uncategorized | OtherInternal -> false)
+    (list.Groups
+     |> List.filter (fun g -> not g.Group.DeletedInYnab)
+     |> List.collect (fun g -> g.Categories |> List.filter offered |> List.map (fun c -> Some g.Group, c)))
+    @ (list.Ungrouped |> List.filter offered |> List.map (fun c -> None, c))
+
+/// Die Gruppen der Seite Kategorien aus der Liste (budgeting-h5n8x), mit denselben Filtern wie früher YNABs Antwort
+/// (`interpretCategoryGroupsResponse`): ohne gelöschte und ausgeblendete Gruppen und Kategorien, ohne Kategorien mit
+/// Art ungleich `Normal`, ohne YNABs interne Gruppe und ohne die Gruppe der Kreditkarten-Zahlungen. Folge der Liste;
+/// BBs Zustand trägt erst `Categories.arrangeGroups` ein.
+let categoryPageGroups (list: CategoryList) : YnabCategoryGroup list =
+    list.Groups
+    |> List.filter (fun g ->
+        not (g.Group.DeletedInYnab || g.Group.HiddenInYnab)
+        && g.Group.Name <> internalMasterGroupName
+        && g.Group.Name <> CreditCardPaymentsGroupName)
+    |> List.map (fun g ->
+        { Id = g.Group.Id
+          Name = g.Group.Name
+          Categories =
+            g.Categories
+            |> List.filter (fun c -> c.Kind = Normal && not (c.DeletedInYnab || c.HiddenInYnab))
+            |> List.map (fun c ->
+                let (YnabCategoryId id) = c.Id
+                ({ Id = id; Name = c.Name } : YnabListedCategory)) })
+
 let private yesNo (value: bool) = if value then "ja" else "nein"
 
 /// Der Schattenvergleich (ADR 0111 Punkt 4): YNABs Liste gegen BBs Liste. Je Gruppe und Kategorie eine Zeile je
-/// Abweichung (fehlt in BB, fehlt in YNAB, Name, Gruppe, ausgeblendet). Die Reihenfolge vergleicht nur, was auf beiden
+/// Abweichung (fehlt in BB, fehlt in YNAB, Name, Gruppe, ausgeblendet). „Fehlt in YNAB“ steht nur für Zeilen, die noch
+/// nicht als in YNAB gelöscht markiert sind (budgeting-h5n8x): so meldet der Lauf eine fehlende Zeile einmal, bevor der
+/// Upsert sie markiert (`rowsAfterFetch`). Die Reihenfolge vergleicht nur, was auf beiden
 /// Seiten steht: eine Zeile für die Folge der Gruppen, je Gruppe eine Zeile für die Folge ihrer Kategorien, die auf
 /// beiden Seiten in ihr stehen. Eine neue oder fehlende Kategorie verschiebt so keine Reihenfolge. Gleiche Einträge
 /// ergeben keine Zeile.
@@ -222,7 +283,7 @@ let compareLists (bb: CategoryList) (ynab: YnabListedGroup list) : CategoryListC
                   if own.HiddenInYnab <> g.Hidden then
                       row (GroupSubject g.Id) HiddenDiffers (Some (yesNo own.HiddenInYnab)) (Some (yesNo g.Hidden))
           for own in bbGroups do
-              if not (ynabGroupById.ContainsKey own.Id) then
+              if not own.DeletedInYnab && not (ynabGroupById.ContainsKey own.Id) then
                   row (GroupSubject own.Id) MissingInYnab None None ]
 
     let categoryRows =
@@ -238,7 +299,7 @@ let compareLists (bb: CategoryList) (ynab: YnabListedGroup list) : CategoryListC
                   if own.HiddenInYnab <> c.Hidden then
                       row (CategorySubject categoryId) HiddenDiffers (Some (yesNo own.HiddenInYnab)) (Some (yesNo c.Hidden))
           for own in bbCategories do
-              if not (ynabCategoryById.ContainsKey own.Id) then
+              if not own.DeletedInYnab && not (ynabCategoryById.ContainsKey own.Id) then
                   row (CategorySubject own.Id) MissingInYnab None None ]
 
     let groupOrderRows =
@@ -441,8 +502,7 @@ type private ListCategoryRow = {
 }
 
 /// Der Lesezugriff (ADR 0111 Punkt 5): Gruppen mit ihren Kategorien in der Reihenfolge der Liste, dazu die Art.
-/// Kategorien ohne Gruppe in der Liste stehen in `Ungrouped`. Aufrufer sind bis budgeting-h5n8x und ledger-b3q6w nur
-/// der Schattenvergleich und Tests.
+/// Kategorien ohne Gruppe in der Liste stehen in `Ungrouped`. Aufrufer sind der Schattenvergleich und `loadWith`.
 let loadOn (conn: SqliteConnection) : CategoryList =
     let groups =
         conn.Query<ListGroupRow>(
@@ -476,6 +536,22 @@ let loadOn (conn: SqliteConnection) : CategoryList =
       Ungrouped =
         categories
         |> List.filter (fun c -> c.GroupId |> Option.forall (fun id -> not (groupIds.Contains id))) }
+
+/// Die Meldung, wenn BBs Kategorienliste nicht lesbar ist. Die Ursache bleibt im Server-Log.
+[<Literal>]
+let CategoryListUnreadableText = "Kategorienliste nicht lesbar."
+
+/// `loadOn` über `connect` für die Leser (budgeting-h5n8x): eine Ausnahme kommt als `CategoryListUnreadableText`, das
+/// Server-Log nennt nur ihren Typnamen.
+let loadWith (connect: unit -> SqliteConnection) : Async<Result<CategoryList, string>> =
+    async {
+        try
+            use conn = connect ()
+            return Ok (loadOn conn)
+        with ex ->
+            eprintfn "Kategorienliste lesen gescheitert (%s)" (ex.GetType().Name)
+            return Error CategoryListUnreadableText
+    }
 
 [<CLIMutable>]
 type private StoredComparisonRow = {
@@ -615,45 +691,62 @@ type MirrorPort = {
     Log: string -> unit
 }
 
-/// Der Live-Port: Liste und Vergleich auf der Standard-Verbindung, Log ins Server-Log (stderr, wie der Vergleich der
+/// Der Port auf der Datenbank hinter `connect`: Liste und Vergleich, Log ins Server-Log (stderr, wie der Vergleich der
 /// Dubletten nach ADR 0110).
-let livePort: MirrorPort = {
+let portWith (connect: unit -> SqliteConnection) : MirrorPort = {
     Load =
         fun () ->
             async {
-                use conn = Core.getConnection ()
+                use conn = connect ()
                 return loadOn conn
             }
     Upsert =
         fun rows ->
             async {
-                use conn = Core.getConnection ()
+                use conn = connect ()
                 upsertOn conn rows
             }
     Record =
         fun recordedAt rows ->
             async {
-                use conn = Core.getConnection ()
+                use conn = connect ()
                 recordComparisonsOn conn recordedAt rows
             }
     Log = fun line -> eprintfn "%s" line
 }
 
+/// Der Live-Port: `portWith` auf der Standard-Verbindung.
+let livePort: MirrorPort = portWith Core.getConnection
+
 /// Der Teil des Spiegel-Laufs für die Liste, nach einem erfolgreichen Abruf von YNAB (der Rückruf
-/// `OnCategoriesFetched` des Spiegels): erst der Schattenvergleich (Zeilen und Log-Zeile), dann der Upsert. Wirft der
-/// Vergleich, nennt das Log nur den Typnamen, und der Upsert läuft trotzdem. Wirft der Upsert, nennt das Log ebenso nur
-/// den Typnamen; der Wurf erreicht den Spiegel-Lauf nicht.
+/// `OnCategoriesFetched` des Spiegels, seit budgeting-h5n8x auch `RefreshMirror` der Seite Kategorien): erst der
+/// Schattenvergleich (Zeilen und Log-Zeile), dann der Upsert mit YNABs Liste und den als gelöscht markierten Zeilen, die
+/// im Abruf fehlen (`rowsAfterFetch`). Wirft das Laden oder der Vergleich, nennt das Log nur den Typnamen, und der
+/// Upsert läuft trotzdem (ohne lesbare Liste ohne Markierung, nach einem Wurf im Vergleich mit Markierung). Wirft der Upsert, nennt das Log ebenso nur den
+/// Typnamen; der Wurf erreicht den Spiegel-Lauf nicht.
 let mirrorWith (port: MirrorPort) (now: DateTime) (ynab: YnabListedGroup list) : Async<unit> =
     async {
+        let skipped (ex: exn) = port.Log $"Kategorienliste: Schattenvergleich übersprungen ({ex.GetType().Name})"
+        let! own =
+            async {
+                try
+                    let! own = port.Load ()
+                    return Some own
+                with ex ->
+                    skipped ex
+                    return None
+            }
+        match own with
+        | None -> ()
+        | Some own ->
+            try
+                let rows = compareLists own ynab
+                do! port.Record now rows
+                port.Log (comparisonLogLine rows)
+            with ex ->
+                skipped ex
         try
-            let! own = port.Load ()
-            let rows = compareLists own ynab
-            do! port.Record now rows
-            port.Log (comparisonLogLine rows)
-        with ex ->
-            port.Log $"Kategorienliste: Schattenvergleich übersprungen ({ex.GetType().Name})"
-        try
-            do! port.Upsert (listOfYnab ynab)
+            do! port.Upsert (rowsAfterFetch own ynab)
         with ex ->
             port.Log $"Kategorienliste: Upsert übersprungen ({ex.GetType().Name})"
     }

@@ -657,6 +657,22 @@ let setDefaultAccountWith (setSetting: string -> string -> bool -> Async<unit>) 
 let setQuickAddAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
     setYnabSettingWith setSetting "set_quick_add_account" "ynab_quickadd_account_id" (id.ToString())
 
+/// Die Optionen der Kategorie-Picker (budgeting-h5n8x, ADR 0111 Punkt 5): BBs Kategorienliste auf `connect`, BBs
+/// Deaktivieren und Reihenfolge, Verfügbar und Zu verteilen aus dem gespeicherten Stand des laufenden Monats nach
+/// Berliner Kalender (`QueryHandlers.pickerFiguresWith`, Kassenbuch über `ledger`). Kein Token, kein YNAB: ohne Stand
+/// fehlen nur die Zahlen. `now` ist der Zeitpunkt (UTC).
+let categoryPickerWith
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (ledger: Server.Budgeting.CommandHandlers.LedgerActivityPort)
+    (now: DateTime)
+    (berlinZone: TimeZoneInfo)
+    : Async<YnabResult<YnabCategory list>> =
+    let monthKey = Server.Budgeting.Domain.currentMonthKey (Server.Budgeting.Domain.berlinToday berlinZone now)
+    Server.Budgeting.Categories.pickerOptionsWith
+        (fun () -> Server.Budgeting.CategoryList.loadWith connect)
+        (fun () -> Server.Budgeting.QueryHandlers.pickerFiguresWith ledger connect monthKey)
+        (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
+
 let ynabApi : YnabApi = {
     getBudgets = fun () -> async {
         let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
@@ -674,27 +690,14 @@ let ynabApi : YnabApi = {
             return! YnabClient.getBudgetWithAccounts token budgetId
     }
 
-    getCategories = fun budgetId -> async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        match tokenOpt with
-        | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
-        | Some token ->
-            // Ready to Assign bekommt den echten Monatswert, deaktivierte Kategorien fehlen, BBs Reihenfolge gilt
-            // (budgeting-sn2sn, ADR 0088).
-            return!
-                Server.Budgeting.Categories.pickerOptionsWith
-                    (fun () -> YnabClient.getCategoriesPlaced token budgetId)
-                    (fun () -> YnabClient.getReadyToAssign token budgetId)
-                    Budgeting.Persistence.loadCategoryLayout
-    }
-
-    getPayees = fun budgetId -> async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        match tokenOpt with
-        | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
-        | Some token ->
-            return! YnabClient.getPayees token budgetId
-    }
+    // Aus BBs Kategorienliste, ohne Token und ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5). Die Budget-Id bleibt im
+    // Vertrag, damit Client und Fixtures unverändert bleiben.
+    getCategories = fun _ ->
+        categoryPickerWith
+            Persistence.getConnection
+            Server.Budgeting.CommandHandlers.liveLedgerActivityPort
+            DateTime.UtcNow
+            liveBerlinZone.Value
 
     setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting
 
@@ -707,15 +710,9 @@ let ynabApi : YnabApi = {
 // Rules API Implementation
 // ============================================
 
-let private liveCategoryPort : RuleCommands.YnabPort =
-    RuleCommands.ynabPort Persistence.Settings.getSetting YnabClient.getCategories
-
-/// Der Kategoriename für die Sync-Abläufe: ein gescheitertes Nachschlagen ergibt keinen Namen.
-let private categoryNameIfKnown (categoryId: YnabCategoryId) : Async<string option> =
-    async {
-        let! name = RuleCommands.lookupCategoryName liveCategoryPort categoryId
-        return Result.toOption name
-    }
+/// Die Kategorien der Regeln aus BBs Kategorienliste auf der Datenbank der Anwendung (budgeting-h5n8x).
+let private liveRuleCategories : RuleCommands.CategorySource =
+    RuleCommands.categoryListSource (fun () -> Server.Budgeting.CategoryList.loadWith Persistence.getConnection)
 
 let rulesApi : RulesApi = {
     getAllRules = fun () -> async {
@@ -733,9 +730,9 @@ let rulesApi : RulesApi = {
             return Error (RulesError.DatabaseError ("get_rule", ex.Message))
     }
 
-    createRule = fun request -> RuleCommands.createRule liveCategoryPort DateTime.UtcNow request
+    createRule = fun request -> RuleCommands.createRule liveRuleCategories DateTime.UtcNow request
 
-    updateRule = fun request -> RuleCommands.changeRule liveCategoryPort DateTime.UtcNow request
+    updateRule = fun request -> RuleCommands.changeRule liveRuleCategories DateTime.UtcNow request
 
     deleteRule = fun ruleId -> async {
         try
@@ -2056,7 +2053,8 @@ let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
 // ============================================
 
-/// Der YNAB-Port der Seite Kategorien: echter Client für Lesen und Schreiben, danach der echte Kategorie-Spiegel.
+/// Der YNAB-Port der Seite Kategorien: echter Client für Lesen und Schreiben, danach der echte Kategorie-Spiegel und
+/// BBs Kategorienliste (budgeting-h5n8x), derselbe Abruf und derselbe Weg wie im Spiegel-Lauf.
 /// `internal` für den Strukturwächter der Verdrahtung (ohne YNAB-Aufruf).
 let internal liveCategoryAdminPort (token: string) (budgetId: YnabBudgetId) : Server.Budgeting.Categories.CategoryPort =
     { FetchGroups = fun () -> YnabClient.getCategoryGroups token budgetId
@@ -2064,12 +2062,18 @@ let internal liveCategoryAdminPort (token: string) (budgetId: YnabBudgetId) : Se
       UpdateCategory = fun categoryId patch -> YnabClient.patchCategory token budgetId categoryId patch
       CreateGroup = fun name -> YnabClient.createCategoryGroup token budgetId name
       UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name
-      RefreshMirror = fun () -> Server.Budgeting.Categories.refreshMirrorWith (fun () -> YnabClient.getCategories token budgetId) Ledger.Persistence.upsertCategories
+      RefreshMirror =
+        fun () ->
+            Server.Budgeting.Categories.refreshMirrorWith
+                (fun () -> YnabClient.getMirroredCategories token budgetId)
+                Ledger.Persistence.upsertCategories
+                (fun groups -> Server.Budgeting.CategoryList.mirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow groups)
       FetchMonth = fun month -> YnabClient.getMonth token budgetId month }
 
 /// Die Seite Kategorien ohne Settings und Netz. Ein leerer oder zu langer Name wird an der Grenze abgelehnt,
-/// bevor Settings oder YNAB gefragt werden. `connect` ist die Datenbank für BBs Deaktivieren und Reihenfolge
-/// (budgeting-sn2sn), `utcNow` die Uhr, `berlinZone` bestimmt den laufenden Monat.
+/// bevor Settings oder YNAB gefragt werden. `connect` ist die Datenbank für BBs Kategorienliste, aus der die Seite ohne
+/// Settings und ohne YNAB liest (budgeting-h5n8x), und für BBs Deaktivieren und Reihenfolge (budgeting-sn2sn),
+/// `utcNow` die Uhr, `berlinZone` bestimmt den laufenden Monat.
 let categoryApiWith
     (setting: string -> Async<string option>)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.Categories.CategoryPort)
@@ -2084,7 +2088,13 @@ let categoryApiWith
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
     let currentMonth () = berlinMonthKey berlinZone (utcNow ())
-    { getCategoryGroups = fun () -> withPort (Server.Budgeting.Categories.groupsWith connect)
+    { getCategoryGroups =
+        fun () ->
+            async {
+                match! Server.Budgeting.Categories.groupsWith connect with
+                | Ok groups -> return Ok groups
+                | Error e -> return Error (ynabErrorText e)
+            }
       saveCategory =
         fun save ->
             match Validation.validateCategoryName save.Name with

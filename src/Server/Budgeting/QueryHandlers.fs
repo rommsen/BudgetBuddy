@@ -309,6 +309,45 @@ let budgetMonthWithChain
                     return! pageMonthOf ledger connect raw copiedAt assignments targets (Option.map fst running)
     }
 
+/// Verfügbar je Kategorie und Zu verteilen eines Monats für die Kategorie-Picker (budgeting-h5n8x, ADR 0111 Punkt 5).
+type PickerFigures = { Available: Map<Guid, Money>; ToBeBudgeted: Money }
+
+/// Die Zahlen der Kategorie-Picker aus dem Lesepfad der Budget-Seite (budgeting-h5n8x): aus dem gespeicherten Stand
+/// des Monats BBs abgeleitetes Verfügbar je Kategorie und Zu verteilen (`bbMonthOf` mit BBs Faltung und der Aktivität
+/// aus dem Kassenbuch), dieselben Zahlen wie `budgetMonthWithChain`. Jede Kategorie des Stands bekommt ihren Wert,
+/// auch eine ausgeblendete und eine in BB deaktivierte. Ohne Stand kommt `None`: der Picker beobachtet nicht, ruft
+/// YNAB nicht und schreibt nichts. Ist der Stand nicht lesbar, ebenso `None`; das Server-Log nennt den Grund, bei
+/// einer Ausnahme nur ihren Typnamen.
+let pickerFiguresWith
+    (ledger: CommandHandlers.LedgerActivityPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (monthKey: string)
+    : Async<PickerFigures option> =
+    async {
+        try
+            let loaded =
+                use conn = connect ()
+                Budgeting.Persistence.loadYnabMonthSnapshotOn conn monthKey
+            match loaded with
+            | Error reason ->
+                Budgeting.Persistence.logBestEffortFailure $"YNAB-Stand {monthKey} für die Kategorie-Picker lesen" reason
+                return None
+            | Ok None -> return None
+            | Ok (Some snapshot) ->
+                let! first = firstEntryForPage ledger
+                let! activity = monthActivityForPage ledger first snapshot.Raw
+                let month = bbMonthOf (foldForPage connect monthKey) activity snapshot.Raw
+                return
+                    Some
+                        { Available = month.Categories |> List.map (fun c -> c.Id, c.Available) |> Map.ofList
+                          ToBeBudgeted = month.ToBeBudgeted }
+        with ex ->
+            Budgeting.Persistence.logBestEffortFailure
+                $"Verfügbar {monthKey} für die Kategorie-Picker lesen"
+                (ex.GetType().Name)
+            return None
+    }
+
 /// `budgetMonthWithChain` ohne Kette: die Seite ohne BBs Vortrag und Zu verteilen.
 let budgetMonthWithLedger
     (ledger: CommandHandlers.LedgerActivityPort)

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:09 -- Task verified and completed: budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
+
+**Type:** Work / Task completion
+**Task:** budgeting-h5n8x - "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf"
+**Summary:** Kategorie-Picker, Seite Kategorien und Regeln lesen BBs Kategorienliste ohne YNAB-Aufruf, Verfügbar im Picker aus dem Lesepfad der Budget-Seite, was YNAB nicht mehr liefert gilt als in YNAB gelöscht, YnabApi.getPayees entfernt
+**Duration:** 32m
+**Verification:** PASS (iteration 1)
+**Files changed:** 18
+**Tests added:** 17
+**ADRs written:** 0111 (Nachtrag ergänzt)
+
+---
+
 ## 2026-12-06 17:36 -- Batch started: [budgeting-h5n8x]
 
 **Type:** Work / Batch start

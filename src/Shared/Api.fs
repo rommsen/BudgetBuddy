@@ -85,15 +85,10 @@ type YnabApi = {
     /// Returns: Budget details or YnabError (BudgetNotFound, Unauthorized).
     getBudgetDetails: YnabBudgetId -> Async<YnabResult<YnabBudgetWithAccounts>>
 
-    /// Fetches all categories for categorization rules.
-    /// Purpose: Validates rules engine can map patterns to valid categories.
-    /// Returns: Category list or YnabError (BudgetNotFound, NetworkError).
+    /// Die Optionen der Kategorie-Picker aus BBs Kategorienliste, ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5).
+    /// Die Budget-Id wird nicht mehr gebraucht und bleibt, damit der Vertrag gleich bleibt.
+    /// Returns: Kategorien oder `LocalReadFailed`, wenn die Liste nicht lesbar ist.
     getCategories: YnabBudgetId -> Async<YnabResult<YnabCategory list>>
-
-    /// Fetches all payees for transaction editing.
-    /// Purpose: Populates payee dropdown for transaction payee override.
-    /// Returns: Payee list or YnabError (BudgetNotFound, NetworkError).
-    getPayees: YnabBudgetId -> Async<YnabResult<YnabPayee list>>
 
     /// Persists the default budget selection for sync operations.
     /// Purpose: Simplifies UX by pre-selecting budget for imports.

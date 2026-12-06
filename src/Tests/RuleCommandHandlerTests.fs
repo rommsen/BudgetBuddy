@@ -1,7 +1,8 @@
 module Tests.RuleCommandHandlerTests
 
 // Regeln speichern, wiederherstellen und sortieren (categorization-msep5, categorization-n3sxw): Befehle gegen
-// In-Memory-SQLite mit gefälschtem YNAB-Port, der nie YNAB erreicht und seine Aufrufe zählt.
+// In-Memory-SQLite mit gefälschter Kategorien-Quelle, die ihre Aufrufe zählt. Seit budgeting-h5n8x kommen die Namen
+// aus BBs Kategorienliste, ohne YNAB.
 // Die In-Memory-DB ist geteilt: jeder Test sieht nur seine eigenen Regeln (eindeutige Ids
 // und Namen) und schreibt keine kaputte Zeile, die `getAllRules` anderer Tests stören würde.
 
@@ -22,14 +23,13 @@ let private now = DateTime(2026, 10, 30, 12, 0, 0, DateTimeKind.Utc)
 
 let private run (work: Async<'T>) : 'T = Async.RunSynchronously work
 
-/// Ein gefälschter YNAB-Port mit fester Antwort; der Zähler belegt, ob YNAB gefragt wurde.
-let private portAnswering (answer: Result<YnabCategory list, string>) =
+/// Eine gefälschte Kategorien-Quelle mit fester Antwort; der Zähler belegt, ob sie gefragt wurde.
+let private portAnswering (answer: Result<(YnabCategoryId * string) list, string>) =
     let calls = ref 0
-    let port = { FetchCategories = fun () -> async { calls.Value <- calls.Value + 1; return answer } }
+    let port = { LoadCategories = fun () -> async { calls.Value <- calls.Value + 1; return answer } }
     port, calls
 
-let private category (id: YnabCategoryId) (name: string) : YnabCategory =
-    { Id = id; Name = name; GroupName = "Test"; Available = None; Hidden = false }
+let private category (id: YnabCategoryId) (name: string) : YnabCategoryId * string = id, name
 
 let private savedRule (name: string) (priority: int) (payeeOverride: string option) : Rule =
     { Id = RuleId (Guid.NewGuid())
@@ -66,7 +66,7 @@ let private rulesNamed (prefix: string) : Rule list =
 
 let private uniquePrefix () = $"Test {Guid.NewGuid()}"
 
-let private neverCalledPort () = portAnswering (Error "YNAB darf nicht gefragt werden")
+let private neverCalledPort () = portAnswering (Error "Die Liste darf nicht gefragt werden")
 
 [<Tests>]
 let payeeOverrideTests =
@@ -186,33 +186,19 @@ let createTests =
             Expect.equal result (Error (RulesError.CategoryLookupFailed "Rate-Limit")) "Grund genannt"
             Expect.isEmpty (rulesNamed name) "keine Zeile"
 
-        testCase "fehlende Einstellungen: Fehler mit Grund, keine Zeile, YNAB nicht gefragt" <| fun () ->
+        testCase "ist die Kategorienliste nicht lesbar, kommt ihr Satz als Grund, keine Zeile" <| fun () ->
             Persistence.initializeDatabase ()
             let name = uniquePrefix ()
-            let mutable asked = false
-            let port =
-                ynabPort
-                    (fun _ -> async { return None })
-                    (fun _ _ -> async { asked <- true; return Ok [] })
+            let source =
+                categoryListSource (fun () -> async { return Error Server.Budgeting.CategoryList.CategoryListUnreadableText })
 
-            let result = createRule port now (newRule name (YnabCategoryId (Guid.NewGuid()))) |> run
+            let result = createRule source now (newRule name (YnabCategoryId (Guid.NewGuid()))) |> run
 
-            match result with
-            | Error (RulesError.CategoryLookupFailed reason) ->
-                Expect.stringContains reason "nicht eingerichtet" "Grund genannt"
-            | other -> failtest $"Erwartet CategoryLookupFailed, war {other}"
-            Expect.isFalse asked "YNAB nicht gefragt"
+            Expect.equal
+                result
+                (Error (RulesError.CategoryLookupFailed "Kategorienliste nicht lesbar."))
+                "Grund genannt"
             Expect.isEmpty (rulesNamed name) "keine Zeile"
-
-        testCase "ein YNAB-Fehler aus dem Client kommt als deutscher Grund an" <| fun () ->
-            let port =
-                ynabPort
-                    (fun _ -> async { return Some "wert" })
-                    (fun _ _ -> async { return Error (YnabError.NetworkError "weg") })
-
-            let result = lookupCategoryName port (YnabCategoryId (Guid.NewGuid())) |> run
-
-            Expect.equal result (Error (RulesError.CategoryLookupFailed "Netzwerkfehler: weg")) "Grund"
 
         // Bug categorization-m47g8: seit categorization-msep5 vergab der Server `MAX(priority) + 1`, jede neue Regel
         // stand vorn und stach alle älteren aus. Entschieden (Roman, 2026-11-14): eine neue Regel steht am Ende.
@@ -529,4 +515,60 @@ let errorMessageTests =
               RulesError.ValidationFailed [ "a"; "b" ], "a; b"
               RulesError.DatabaseError ("import_rules", "voll"), "Datenbankfehler bei import_rules: voll" ] do
             testCase expected <| fun () -> Expect.equal (rulesErrorToString error) expected "Meldung"
+    ]
+
+[<Tests>]
+let categoryListTests =
+    // Geteilt: die In-Memory-DB (Regeln, BBs Kategorienliste, BBs Zustand der Kategorien). Die DB-Listen laufen
+    // nacheinander in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`). Jeder Fall schreibt seine Zeilen der
+    // Liste mit eigenen Ids direkt vor dem Aufruf: ein Spiegel-Lauf eines anderen Tests markiert fremde Zeilen als
+    // in YNAB gelöscht.
+    testSequencedGroup TestGroups.InMemoryDb <| testList "Regeln: Kategorie aus BBs Kategorienliste (budgeting-h5n8x)" [
+        // Belegt zugleich den Anschluss in `Api.rulesApi` (`liveRuleCategories` auf der Datenbank der Anwendung): ohne Token
+        // in den Einstellungen und ohne YNAB.
+        testCase "ohne Token gelingen Anlegen und Ändern mit einer Kategorie der Liste, auch ausgeblendet oder deaktiviert; fremde, gelöschte und Uncategorized werden abgelehnt" <| fun () ->
+            Persistence.initializeDatabase ()
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            Expect.isNone (Persistence.Settings.getSetting "ynab_token" |> run) "kein Token in der Test-Datenbank"
+            let groupId = Guid.NewGuid()
+            let normal, hidden, deactivated, deleted, uncategorized, changed =
+                Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let listed (position: int) (id: Guid) (name: string) : Server.Budgeting.CategoryList.ListedCategory =
+                { Id = YnabCategoryId id
+                  GroupId = Some groupId
+                  Name = name
+                  Kind = Server.Budgeting.CategoryList.Normal
+                  Position = position
+                  HiddenInYnab = false
+                  DeletedInYnab = false }
+            do
+                use conn = Persistence.getConnection ()
+                Server.Budgeting.CategoryList.upsertOn
+                    conn
+                    ([ { Id = groupId; Name = "Gruppe erfunden"; Position = 0; HiddenInYnab = false; DeletedInYnab = false } ],
+                     [ listed 0 normal "Lebensmittel erfunden"
+                       { listed 1 hidden "Ausgeblendet erfunden" with HiddenInYnab = true }
+                       listed 2 deactivated "Deaktiviert erfunden"
+                       { listed 3 deleted "Gelöscht erfunden" with DeletedInYnab = true }
+                       { listed 4 uncategorized "Uncategorized" with Kind = Server.Budgeting.CategoryList.Uncategorized }
+                       listed 5 changed "Drogerie erfunden" ])
+                Budgeting.Persistence.setCategoryActiveOn conn deactivated false now
+            let create (categoryId: Guid) =
+                Server.Api.rulesApi.createRule (newRule (uniquePrefix ()) (YnabCategoryId categoryId)) |> run
+
+            for categoryId, name in [ normal, "Lebensmittel erfunden"; hidden, "Ausgeblendet erfunden"; deactivated, "Deaktiviert erfunden" ] do
+                match create categoryId with
+                | Ok rule -> Expect.equal rule.CategoryName name $"angelegt mit dem Namen aus der Liste: {name}"
+                | Error error -> failtest $"{name}: {error}"
+            for categoryId in [ Guid.NewGuid(); deleted; uncategorized ] do
+                Expect.equal (create categoryId) (Error (RulesError.CategoryNotFound categoryId)) "abgelehnt wie heute"
+
+            let rule = insert (savedRule (uniquePrefix ()) 1 None)
+            let changedRule =
+                Server.Api.rulesApi.updateRule { unchangedApart rule.Id with CategoryId = Some (YnabCategoryId changed) } |> run
+            Expect.equal (changedRule |> Result.map (fun r -> r.CategoryName)) (Ok "Drogerie erfunden") "geändert mit dem Namen aus der Liste"
+            Expect.equal
+                (Server.Api.rulesApi.updateRule { unchangedApart rule.Id with CategoryId = Some (YnabCategoryId deleted) } |> run)
+                (Error (RulesError.CategoryNotFound deleted))
+                "Ändern auf eine gelöschte abgelehnt"
     ]
