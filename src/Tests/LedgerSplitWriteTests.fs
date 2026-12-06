@@ -30,8 +30,7 @@ module Ynab = Server.YnabClient
 
 /// Übertrags-Werkzeuge, die in diesen Tests nie gebraucht werden (ledger-qvjvs).
 let private noTransfer : TransferWriteTools =
-    { Accounts = fun () -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") }
-      Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
+    { Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 
@@ -480,7 +479,7 @@ let private mirrorWith (observations: YnabObservation list) : MirrorRunSummary =
         emptyMirrorFetchers with
             FetchAccounts =
                 fun _ ->
-                    async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false } ]; ServerKnowledge = 1L } }
+                    async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
             FetchTransactions = fun _ -> async { return Ok { Observations = observations; ServerKnowledge = 1L } }
     }
     match runMirror at fetchers (YnabBudgetId "budget-f8bjm") |> Async.RunSynchronously with
@@ -819,7 +818,7 @@ let splitCommandTests =
                     emptyMirrorFetchers with
                         FetchAccounts =
                             fun _ ->
-                                async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false } ]; ServerKnowledge = 1L } }
+                                async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
                         FetchTransactions = fun _ -> async { return Ok { Observations = observations; ServerKnowledge = 1L } }
                 }
                 runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap
@@ -851,7 +850,7 @@ let splitCommandTests =
                 emptyMirrorFetchers with
                     FetchAccounts =
                         fun _ ->
-                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false } ]; ServerKnowledge = 1L } }
+                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
                     FetchTransactions =
                         fun _ ->
                             async {
@@ -1340,7 +1339,7 @@ let splitCommandTests =
                 emptyMirrorFetchers with
                     FetchAccounts =
                         fun _ ->
-                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false } ]; ServerKnowledge = 1L } }
+                            async { return Ok { Accounts = [ { AccountId = ynabAccount; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 1L } }
                     FetchTransactions = fun _ -> async { return Ok { Observations = [ observation ]; ServerKnowledge = 1L } }
             }
             runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap |> ignore

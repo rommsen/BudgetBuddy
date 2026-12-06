@@ -87,6 +87,9 @@ type YnabAccountObservation = {
     Name: string
     Closed: bool
     Deleted: bool
+    /// YNABs `transfer_payee_id`: die Payee, über die eine Buchung zum Übertrag auf dieses Konto wird. Der Spiegel
+    /// schreibt sie nach `ledger_accounts`, gebraucht nur vom Push bis Etappe 4 Punkt 4 (ADR 0111 Punkt 11).
+    TransferPayeeId: string option
 }
 
 /// Das Ergebnis eines Konten-Abrufs.
@@ -259,6 +262,7 @@ module Decoders =
             Name = get.Required.Field "name" Decode.string
             Closed = get.Optional.Field "closed" Decode.bool |> Option.defaultValue false
             Deleted = get.Optional.Field "deleted" Decode.bool |> Option.defaultValue false
+            TransferPayeeId = get.Optional.Field "transfer_payee_id" Decode.string
         })
 
     /// `GET /budgets/{id}/accounts[?last_knowledge_of_server=N]`

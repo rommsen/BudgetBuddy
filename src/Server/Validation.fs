@@ -780,9 +780,9 @@ let transferOwnAccountText = "Ein Übertrag auf das eigene Konto geht nicht"
 let transferTargetNotBudgetText = "Das Zielkonto ist kein offenes Budget-Konto"
 let transferNoPayeeText = "Für das Zielkonto gibt es in YNAB keinen Übertrags-Payee"
 
-/// Prüft das Ziel eines Übertrags gegen die Konten des YNAB-Budgets: nicht das eigene Konto
-/// (`own`), ein offenes Budget-Konto, mit Übertrags-Payee. Die erste verletzte Regel ist der
-/// Fehler. Rein.
+/// Prüft das Ziel eines Übertrags gegen die Konten (seit ledger-a7k4t die Kassenbuch-Konten aus `ledger_accounts`,
+/// `Ledger.CommandHandlers.loadTransferAccounts`): nicht das eigene Konto (`own`), ein offenes Budget-Konto, mit
+/// Übertrags-Payee. Die erste verletzte Regel ist der Fehler. Rein.
 let checkTransferTarget
     (budget: Server.YnabClient.TransferAccount list)
     (own: YnabAccountId option)
@@ -799,7 +799,7 @@ let checkTransferTarget
             | Some payeeId -> Ok { TargetAccountId = target; TargetName = account.Name; TransferPayeeId = payeeId }
 
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten und die
-/// Konten des YNAB-Budgets: das Konto ist bekannt, offen, mit YNAB verbunden, nicht das
+/// Übertrags-Ziele aus `ledger_accounts` (ledger-a7k4t, ohne YNAB-Aufruf): das Konto ist bekannt, offen, mit YNAB verbunden, nicht das
 /// Import-Konto und ein offenes Budget-Konto; ein Ziel-Konto ist nicht das eigene, ein offenes
 /// Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler. Rein.
 let resolveLedgerBookingAccounts

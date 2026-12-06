@@ -316,10 +316,10 @@ type LedgerApi = {
     /// failure state and "Erneut senden" (retryCategorizationWriteBack) as setEntryCategory.
     setEntrySplits: Guid -> TransactionSplit list -> Async<Result<CategoryChangeOutcome, string>>
 
-    /// The accounts of the configured YNAB budget (ledger-pafkp): open and closed, budget and
-    /// tracking ones, with `OnBudget` and `Closed`. The split editor offers
-    /// `openOnBudgetAccounts` of it as transfer targets. Cached on the server for a few
-    /// minutes. Error text when no token or budget is configured or YNAB cannot be reached.
+    /// Die Kontenwahl (ledger-a7k4t, ADR 0111 Punkt 11): die offenen gespiegelten Konten aus
+    /// `ledger_accounts` in der Folge von YNABs Kontenliste beim letzten Spiegel-Lauf, mit dem Stand aus dem
+    /// Kassenbuch, ohne YNAB-Aufruf. Jedes gilt als
+    /// Budget-Konto (`OnBudget` wahr). Übertragsziele, „Neue Buchung“ und die ING-Kontenauswahl lesen sie.
     getBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
 
     /// One booking as the Kassenbuch shows it (ledger-pafkp), None for an unknown id. The client

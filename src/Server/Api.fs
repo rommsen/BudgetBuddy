@@ -410,12 +410,12 @@ let settingsApi : SettingsApi = {
 // ============================================
 
 /// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen, die YNAB-Aufrufe
-/// (Kategorien als Rückfall, Konten, Einzel-Post, Löschen), die Id der neuen Buchung und der
-/// Spiegel-Auslöser. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht.
+/// (Kategorien als Rückfall, Einzel-Post, Löschen), die Id der neuen Buchung und der
+/// Spiegel-Auslöser. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht. Konto und
+/// Übertrags-Ziel kommen aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t).
 type LedgerBookingPorts = {
     Setting: string -> Async<string option>
     LoadYnabCategories: string -> YnabBudgetId -> Async<YnabResult<YnabCategory list>>
-    BudgetAccounts: string -> YnabBudgetId -> Async<YnabResult<YnabClient.TransferAccount list>>
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j, in BB erfasst): Übertrags-Payee, Token,
     /// Budget, Konto, Request.
     Push: string option -> string -> YnabBudgetId -> YnabAccountId -> ManualTransactionRequest -> Async<YnabResult<string>>
@@ -456,7 +456,7 @@ let addLedgerBookingWith
                 let tools : Ledger.CommandHandlers.LedgerBookingTools = {
                     LedgerAccounts = Ledger.Persistence.loadAccounts
                     ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
-                    BudgetAccounts = fun () -> ports.BudgetAccounts token budget
+                    TransferAccounts = Ledger.CommandHandlers.loadTransferAccounts
                     ResolveCategory =
                         Ledger.QueryHandlers.resolveCategoryRefWith
                             Ledger.Persistence.loadCategoryNames
@@ -493,7 +493,6 @@ let discardCapturedBookingWith (ports: LedgerBookingPorts) (now: DateTime) (entr
 let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {
     Setting = Persistence.Settings.getSetting
     LoadYnabCategories = YnabClient.getCategories
-    BudgetAccounts = YnabClient.fetchTransferAccounts
     Push = YnabClient.createTransactionOn http None None
     Delete = YnabClient.deleteTransaction
     NewEntryId = Ledger.Events.newEntryId
@@ -548,11 +547,23 @@ let restoreDeletedEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId
                         (Ledger.Events.EntryId entryId)
     }
 
+/// Die Neuanlage in YNAB mit den Übertrags-Payees aus `ledger_accounts`; YNABs Payee-Liste nur als Rückfall
+/// (ledger-a7k4t, `YnabClient.transferPayeesWith`).
+let private createReplacementWithLedgerPayees
+    (token: string)
+    (budget: YnabBudgetId)
+    (replacement: YnabClient.SplitReplacement)
+    : Async<YnabResult<string>> =
+    async {
+        let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
+        return! YnabClient.createReplacement known token budget replacement
+    }
+
 /// Die Umgebung des laufenden Servers für "Buchung löschen" und dessen "Rückgängig".
 let liveEntryDeletionPorts : EntryDeletionPorts = {
     Setting = Persistence.Settings.getSetting
     Delete = YnabClient.deleteTransaction
-    Create = YnabClient.createReplacement
+    Create = createReplacementWithLedgerPayees
     TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
 }
 
@@ -1180,9 +1191,14 @@ let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools> =
             return {
                 IsTrackingAccount = fun account -> YnabClient.isTrackingAccount token budget account
                 PutCategory = fun ynabTransactionId categoryId -> YnabClient.updateCategory token budget ynabTransactionId categoryId
-                PutSplits = fun ynabTransactionId splits -> YnabClient.updateSplits token budget ynabTransactionId splits
+                PutSplits =
+                    fun ynabTransactionId splits ->
+                        async {
+                            let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
+                            return! YnabClient.updateSplits known token budget ynabTransactionId splits
+                        }
                 Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId
-                Create = fun replacement -> YnabClient.createReplacement token budget replacement
+                Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement
                 TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
             }
         | _ ->
@@ -1200,8 +1216,9 @@ let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools> =
             }
     }
 
-/// Die YNAB-Aufrufe des Übertrags-Schreibwegs (ledger-qvjvs) mit Token und Standard-Budget aus
-/// den Settings, mit denselben Fehlerfällen wie `splitWriteTools`.
+/// Der YNAB-Aufruf des Übertrags-Schreibwegs (ledger-qvjvs) mit Token und Standard-Budget aus
+/// den Settings, mit denselben Fehlerfällen wie `splitWriteTools`. Die Ziele prüft der Befehl gegen
+/// `ledger_accounts` (ledger-a7k4t).
 let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools> =
     async {
         let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
@@ -1211,7 +1228,6 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
         | Some token, Some budgetId ->
             let budget = YnabBudgetId budgetId
             return {
-                Accounts = fun () -> YnabClient.fetchTransferAccounts token budget
                 Push = fun ynabTransactionId write -> YnabClient.updateTransfer token budget ynabTransactionId write
             }
         | _ ->
@@ -1220,7 +1236,6 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
                 | None -> YnabError.Unauthorized "No YNAB token configured"
                 | Some _ -> YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
             return {
-                Accounts = fun () -> async { return Error error }
                 Push = fun _ _ -> async { return Error error }
             }
     }
@@ -1240,56 +1255,6 @@ let private reviewMarkBatchPush () : Async<Ledger.CommandHandlers.ReviewMarkBatc
         | _, None ->
             return fun _ ->
                 async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
-
-/// Die YNAB-Kontenliste des Standard-Budgets, einige Minuten gemerkt (ledger-pafkp). Sie speist
-/// die Tracking-Sperre in den Buchungs-Sichten und die Übertrags-Ziele des Split-Editors; ein
-/// Abruf je Seitenanfrage wäre zu teuer (Ratenbegrenzung). Fehlschläge werden nicht gemerkt.
-let private budgetAccountsCache : (DateTime * YnabAccount list) option ref = ref None
-let private budgetAccountsTtl = TimeSpan.FromMinutes 5.0
-
-let private budgetAccounts () : Async<Result<YnabAccount list, string>> =
-    async {
-        match budgetAccountsCache.Value with
-        | Some (at, accounts) when DateTime.UtcNow - at < budgetAccountsTtl -> return Ok accounts
-        | _ ->
-            let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-            let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-            match tokenOpt, budgetOpt with
-            | Some token, Some budgetId ->
-                match! YnabClient.fetchBudgetAccounts token (YnabBudgetId budgetId) with
-                | Ok accounts ->
-                    budgetAccountsCache.Value <- Some (DateTime.UtcNow, accounts)
-                    return Ok accounts
-                | Error err -> return Error (Ledger.CommandHandlers.describeSplitPushError err)
-            | None, _ -> return Error "Kein YNAB-Token eingerichtet"
-            | _, None -> return Error "Kein Standard-Budget konfiguriert (Settings)"
-    }
-
-/// Ergänzt die Sperre für Tracking-Konten an den Buchungs-Sichten. Ohne Kontenliste (kein Token,
-/// YNAB nicht erreichbar) bleibt es bei den lokalen Sperren; der Befehl prüft beim Speichern
-/// selbst noch einmal live.
-let private withTrackingLocks (views: LedgerEntryView list) : Async<LedgerEntryView list> =
-    async {
-        if List.isEmpty views then
-            return views
-        else
-            match! budgetAccounts () with
-            | Error _ -> return views
-            | Ok ynabAccounts ->
-                let! ledgerAccounts = Ledger.Persistence.loadAccounts ()
-                let tracking = Ledger.QueryHandlers.ReadModel.trackingLedgerAccounts ynabAccounts ledgerAccounts
-                let trackingYnab = Ledger.QueryHandlers.ReadModel.trackingYnabAccounts ynabAccounts
-                if Set.isEmpty tracking && Set.isEmpty trackingYnab then
-                    return views
-                else
-                    return
-                        views
-                        |> List.map (
-                            Ledger.QueryHandlers.ReadModel.withTrackingLock tracking
-                            >> Ledger.QueryHandlers.ReadModel.withTransferTrackingLock tracking trackingYnab
-                        )
     }
 
 /// Der Sammel-Push der Kategorie (ledger-w29y6), mit denselben Fehlerfällen wie
@@ -1320,16 +1285,9 @@ let ledgerApi : LedgerApi = {
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
 
-    getLedgerEntriesForAccount = fun accountId -> async {
-        let! views = Ledger.QueryHandlers.getLedgerEntriesForAccount accountId
-        return! withTrackingLocks views
-    }
+    getLedgerEntriesForAccount = fun accountId -> Ledger.QueryHandlers.getLedgerEntriesForAccount accountId
 
-    getLedgerEntriesPage = fun query -> async {
-        let! page = Ledger.QueryHandlers.getLedgerEntriesPage query
-        let! entries = withTrackingLocks page.Entries
-        return { page with Entries = entries }
-    }
+    getLedgerEntriesPage = fun query -> Ledger.QueryHandlers.getLedgerEntriesPage query
 
     getLedgerPayeeSuggestions = fun query -> Ledger.QueryHandlers.getLedgerPayeeSuggestions query
     getPayeeCategorySuggestions = fun payee current -> Ledger.QueryHandlers.getPayeeCategorySuggestions payee current
@@ -1388,20 +1346,12 @@ let ledgerApi : LedgerApi = {
             Ledger.CommandHandlers.setEntrySplits DateTime.UtcNow tools (Ledger.Events.EntryId entryId) lines
     }
 
-    getBudgetAccounts = fun () -> budgetAccounts ()
+    // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
+    getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
 
-    getLedgerEntry = fun entryId -> async {
-        match! Ledger.QueryHandlers.getLedgerEntry entryId with
-        | None -> return None
-        | Some view ->
-            let! locked = withTrackingLocks [ view ]
-            return List.tryHead locked
-    }
+    getLedgerEntry = fun entryId -> Ledger.QueryHandlers.getLedgerEntry entryId
 
-    getReviewQueue = fun () -> async {
-        let! views = Ledger.QueryHandlers.getReviewQueue ()
-        return! withTrackingLocks views
-    }
+    getReviewQueue = fun () -> Ledger.QueryHandlers.getReviewQueue ()
 
     getCategoryMonthEntries = fun query -> async {
         match Validation.validateCategoryMonthQuery query with

@@ -331,8 +331,9 @@ let private rows : Row list = [
       Run = fun () -> ledgerApi.setEntryTransfer (Guid.NewGuid()) (YnabAccountId Guid.Empty) |> run |> expectError "Zielkonto" }
     { Endpoint = "LedgerApi.setEntrySplits"; Case = "unbekannte Buchung: Fehler"
       Run = fun () -> ledgerApi.setEntrySplits (Guid.NewGuid()) [] |> run |> expectError "Aufteilung" }
-    { Endpoint = "LedgerApi.getBudgetAccounts"; Case = "ohne Token Fehler"
-      Run = fun () -> ledgerApi.getBudgetAccounts () |> run |> expectError "Konten" }
+    // ledger-a7k4t: die Kontenwahl liest `ledger_accounts`, ohne YNAB; ohne Token gibt es keinen Fehler mehr.
+    { Endpoint = "LedgerApi.getBudgetAccounts"; Case = "ohne Einrichtung: die offenen Konten aus dem Kassenbuch, kein Fehler"
+      Run = fun () -> Expect.isOk (ledgerApi.getBudgetAccounts () |> run) "Konten aus dem Kassenbuch" }
     { Endpoint = "LedgerApi.getLedgerEntry"; Case = "unbekannte Buchung: None"
       Run = fun () -> Expect.isNone (ledgerApi.getLedgerEntry (Guid.NewGuid()) |> run) "keine Buchung" }
     { Endpoint = "LedgerApi.getReviewQueue"; Case = "ohne Einrichtung: liefert eine Liste ohne Fehler"

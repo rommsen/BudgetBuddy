@@ -503,12 +503,6 @@ let adapterTests =
 // Versand ohne import_id über den echten Einzel-Post (ledger-ay81j, Fake-Handler)
 // ============================================
 
-/// Die Konten des Budgets für „Neue Buchung“: jedes gespiegelte Konto mit seiner Übertrags-Payee.
-let private budgetAccountsOf (accounts: LedgerAccount list) : Server.YnabClient.TransferAccount list =
-    accounts
-    |> List.map (fun a ->
-        { Id = ynabIdOf a; Name = a.Name; OnBudget = true; Closed = false; TransferPayeeId = Some $"payee-{a.Name}" })
-
 /// Legt eine Buchung mit ihrem ersten Ereignis und einer `importid`-Verknüpfung an, wie vor
 /// ledger-ay81j: eine Barbuchung mit `BB:<EntryId>` oder ein Comdirect-Import mit `BB:<Reference>`.
 let private seedUnlinked (first: EntryId -> LedgerEvent) : EntryId =
@@ -552,13 +546,14 @@ let liveSinglePostTests =
         // dieser Rümpfe `import_id` `BB:<EntryId>`.
         testCase "Neue Buchung sendet über den echten Einzel-Post ohne import_id, auch mit Übertrag" <| fun () ->
             let bar, tagesgeld = mirroredAccount (), mirroredAccount ()
+            // Die Übertrags-Payee des Ziels steht in `ledger_accounts` (ledger-a7k4t).
+            saveAccountWithTransferPayee tagesgeld (Some $"payee-{tagesgeld.Name}") |> Async.RunSynchronously
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
             let importAccount = Guid.NewGuid().ToString()
             let ports = {
                 Server.Api.ledgerBookingPortsOn http with
                     Setting = settingsFrom (fakeYnab @ [ importAccountSettingKey, importAccount ])
-                    BudgetAccounts = fun _ _ -> async.Return (Ok (budgetAccountsOf [ bar; tagesgeld ]))
                     LoadYnabCategories = fun _ _ -> async.Return (Ok [])
                     NewEntryId = newEntryId
                     TriggerMirror = noTrigger
@@ -736,7 +731,7 @@ let private mirrorSees (obs: Server.YnabObservations.YnabObservation) : MirrorRu
         emptyMirrorFetchers with
             FetchAccounts =
                 fun _ ->
-                    async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Bar"; Closed = false; Deleted = false } ]; ServerKnowledge = 7L })
+                    async.Return (Ok { Accounts = [ { AccountId = obs.AccountId; Name = "Bar"; Closed = false; Deleted = false; TransferPayeeId = None } ]; ServerKnowledge = 7L })
             FetchTransactions = fun _ -> async.Return (Ok { Observations = [ obs ]; ServerKnowledge = 7L })
     }
     match runMirror (at.AddHours 3.0) fetchers (YnabBudgetId $"budget-p3vq8-{Guid.NewGuid()}") |> Async.RunSynchronously with

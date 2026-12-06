@@ -328,8 +328,7 @@ let private okProbe () = PushProbe(Ok ())
 
 /// Übertrags-Werkzeuge, die in diesen Tests nie gebraucht werden (ledger-qvjvs).
 let private noTransfer : TransferWriteTools =
-    { Accounts = fun () -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") }
-      Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
+    { Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
 
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with

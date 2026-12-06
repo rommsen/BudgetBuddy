@@ -534,7 +534,7 @@ module private Run =
         observations
         |> List.map (fun o -> o.AccountId)
         |> List.distinct
-        |> List.mapi (fun i accountId -> { AccountId = accountId; Name = $"Konto {i + 1}"; Closed = false; Deleted = false })
+        |> List.mapi (fun i accountId -> { AccountId = accountId; Name = $"Konto {i + 1}"; Closed = false; Deleted = false; TransferPayeeId = None })
 
     let fetchers (knowledge: int64) (observations: YnabObservation list) : MirrorFetchers = {
         emptyMirrorFetchers with

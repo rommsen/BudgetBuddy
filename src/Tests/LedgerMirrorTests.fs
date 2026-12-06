@@ -586,6 +586,7 @@ module private Run =
             Name = $"Konto {i + 1}"
             Closed = false
             Deleted = false
+            TransferPayeeId = None
         })
 
     /// Abrufe, die genau die uebergebenen Beobachtungen liefern, samt der Konten, die

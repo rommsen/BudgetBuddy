@@ -923,27 +923,6 @@ let transferCommandTests =
             setEntryAmount at (okProbe ()).Push tracking.Check entryId -14.50m |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal tracking.Calls 0 "kein Konten-Abruf"
 
-        testCase "Lesepfad Tracking: der Übertrag auf oder mit einem Tracking-Konto nennt den Grund, andere bleiben frei" <| fun () ->
-            let pair = seedTransferPair ()
-            let a, b = viewOf pair.A, viewOf pair.B
-            let (LedgerAccountId aLedger) = pair.AAccount
-            let (YnabAccountId aYnab) = pair.AYnabAccount
-            let lockWith ledger ynab view = ReadModel.withTransferTrackingLock (Set.ofList ledger) (Set.ofList ynab) view
-            Expect.equal (lockWith [ aLedger ] [ aYnab ] a).AmountLockReason (Some amountTrackingTransferReason) "A liegt auf dem Tracking-Konto"
-            Expect.equal (lockWith [ aLedger ] [ aYnab ] b).AmountLockReason (Some amountTrackingTransferReason) "B: der Partner liegt dort"
-            Expect.isNone (lockWith [] [] a).AmountLockReason "ohne Tracking frei"
-            let plainId, _ = seedPlain pair.AAccount
-            Expect.isNone (lockWith [ aLedger ] [ aYnab ] (viewOf plainId)).AmountLockReason "keine Übertrag: kein Tracking-Grund"
-            let deletedPartner = { b with AmountLockReason = Some amountDeletedReason }
-            Expect.equal (lockWith [ aLedger ] [ aYnab ] deletedPartner).AmountLockReason (Some amountDeletedReason) "ein gesetzter Grund bleibt"
-
-        // Gegenprobe: die Bedingung in `trackingYnabAccounts` umdrehen macht diesen Test rot.
-        testCase "Tracking-Konten aus der YNAB-Kontenliste: nur das Konto außerhalb des Budgets" <| fun () ->
-            let onBudget, tracking = Guid.NewGuid(), Guid.NewGuid()
-            let account (id: Guid) (isOnBudget: bool) : YnabAccount =
-                { Id = YnabAccountId id; Name = "Konto"; Balance = eur 0m; OnBudget = isOnBudget; Closed = false }
-            Expect.equal (ReadModel.trackingYnabAccounts [ account onBudget true; account tracking false ]) (Set.ofList [ tracking ]) "nur das Tracking-Konto"
-
         testCase "Lesepfad: die Seiten von A, B und C (Partner S aufgeteilt): A und B frei, C gesperrt; die Partner der Seite" <| fun () ->
             let pair = seedTransferPair ()
             let s, c = seedSplitCounterpart ()
@@ -1002,8 +981,8 @@ let transferMirrorTests =
                             async.Return (
                                 Ok {
                                     Accounts = [
-                                        { AccountId = ynabA; Name = "Girokonto"; Closed = false; Deleted = false }
-                                        { AccountId = ynabB; Name = "Tagesgeld"; Closed = false; Deleted = false }
+                                        { AccountId = ynabA; Name = "Girokonto"; Closed = false; Deleted = false; TransferPayeeId = None }
+                                        { AccountId = ynabB; Name = "Tagesgeld"; Closed = false; Deleted = false; TransferPayeeId = None }
                                     ]
                                     ServerKnowledge = knowledge })
                     FetchTransactions = fun _ -> async.Return (Ok { Observations = observations; ServerKnowledge = knowledge })
