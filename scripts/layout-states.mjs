@@ -2195,7 +2195,7 @@ export const STATES = [
       await sheet.locator('[data-testid="split-summary"]').waitFor();
       await sheet.getByRole("button", { name: "Zeile entfernen" }).nth(1).tap();
       await sheet.locator('[data-testid="split-line-1"]').waitFor({ state: "detached" });
-      await sheet.locator('[data-testid="split-line-0"]').getByRole("button", { name: "Rest", exact: true }).tap();
+      await sheet.locator('[data-testid="split-rest-button-0"]').tap();
       const save = sheet.getByRole("button", { name: "Speichern", exact: true });
       await save.tap();
       await page.locator('.bottom-sheet.active [data-testid="split-save-error"]').waitFor();

@@ -185,7 +185,9 @@ test("[flow:aufteilen] PC: Aufteilen mit Übertrag über den Picker im Panel: Ta
   await page.keyboard.press("Enter");
   await panel(page).locator('[data-testid="split-target-1"]', { hasText: "→ Bargeld" }).waitFor();
 
-  await line(panel(page), 1).getByRole("button", { name: "Rest", exact: true }).click();
+  // Der zugängliche Name von „Rest“ nennt das Ziel der Zeile, sichtbar bleibt „Rest“ (Review zu design-system-bh4kx).
+  const restButton = line(panel(page), 1).getByRole("button", { name: "Rest für → Bargeld", exact: true });
+  await restButton.click();
   assert.equal((await restOf(panel(page)).textContent()).trim(), "0,00 €");
   await save(panel(page)).click();
   // ledger-p5y9s: „✓ Aufgeteilt in 2 Zeilen“ und „Rückgängig“ unter den Split-Zeilen im Panel, kein Toast.
@@ -216,9 +218,7 @@ test("[fokus] Handy (412): Tipp auf Speichern bei zurückgehaltener Antwort läs
   const page = await open(context);
   let release;
   const held = new Promise((resolve) => (release = resolve));
-  let requested = false;
   await page.route("**/api/LedgerApi/setEntrySplits", async (route) => {
-    requested = true;
     await held;
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ Error: "YNAB nicht erreichbar" }) });
   });
@@ -230,14 +230,14 @@ test("[fokus] Handy (412): Tipp auf Speichern bei zurückgehaltener Antwort läs
   await line(sheet, 1).waitFor({ state: "detached" });
   const amount = sheet.locator('[data-testid="split-amount-0"] input');
   await amount.tap();
-  await line(sheet, 0).getByRole("button", { name: "Rest", exact: true }).tap();
+  await sheet.locator('[data-testid="split-rest-button-0"]').tap();
   const amountActive = () =>
     page.evaluate(() => document.activeElement?.matches('[data-testid="split-amount-0"] input') ?? false);
   assert.ok(await amountActive(), "Vorbedingung: „Rest“ lässt den Fokus im Betragsfeld");
 
+  const request = page.waitForRequest("**/api/LedgerApi/setEntrySplits");
   await save(sheet).tap();
-  for (let i = 0; i < 100 && !requested; i += 1) await new Promise((r) => setTimeout(r, 20));
-  assert.ok(requested, "Speichern schickt die Aufteilung");
+  await request;
   await sheet.getByRole("button", { name: "Speichern", exact: true }).and(page.locator('[aria-busy="true"]')).waitFor();
   assert.ok(await amountActive(), "der Fokus bleibt im Betragsfeld, solange die Antwort aussteht");
 
