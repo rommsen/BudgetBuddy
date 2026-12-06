@@ -183,25 +183,25 @@ let readTests =
 /// Ereignis, kein YNAB-Aufruf (die Ports scheitern sonst laut).
 let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list =
     let ignoreOk (work: Async<Result<'T, string>>) = async { let! r = work in return r |> Result.map ignore }
-    [ "setReviewMark", fun id -> setReviewMark at (fun _ _ _ -> noYnab "ReviewMarkPush") id Reviewed |> ignoreOk
-      "setEntryCategory", fun id -> setEntryCategory at (fun _ _ -> noYnab "CategoryPush") transferTools id None |> ignoreOk
+    [ "setReviewMark", fun id -> setReviewMark at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id Reviewed |> ignoreOk
+      "setEntryCategory", fun id -> setEntryCategory at (Some (fun _ _ -> noYnab "CategoryPush")) transferTools id None |> ignoreOk
       "setEntrySplits", fun id -> setEntrySplits at splitTools id [] |> ignoreOk
       "setEntryTransfer", fun id -> setEntryTransfer at transferTools id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
-      "setLenaFlag", fun id -> setLenaFlag at (fun _ _ -> noYnab "FlagPush") (Some "purple") id AssignLena |> ignoreOk
-      "setEntryMemo", fun id -> setEntryMemo at (fun _ _ -> noYnab "MemoPush") id "neu" |> ignoreOk
-      "setEntryAmount", fun id -> setEntryAmount at (fun _ _ -> noYnab "AmountPush") (fun _ -> noYnab "IsTrackingAccount") id -40m |> ignoreOk
+      "setLenaFlag", fun id -> setLenaFlag at (Some (fun _ _ -> noYnab "FlagPush")) (Some "purple") id AssignLena |> ignoreOk
+      "setEntryMemo", fun id -> setEntryMemo at (Some (fun _ _ -> noYnab "MemoPush")) id "neu" |> ignoreOk
+      "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (fun _ -> noYnab "IsTrackingAccount") id -40m |> ignoreOk
       "deleteEntry", fun id -> deleteEntry at (fun _ -> noYnab "Delete") ignore id |> ignoreOk
       "retryPushToYnab", fun id -> retryPushToYnab at loadEntryOrigin (fun () -> noYnab "Spiegel") (fun _ -> noYnab "EntryPush") ignore id |> ignoreOk
-      "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (fun _ _ _ -> noYnab "ReviewMarkPush") id |> ignoreOk
-      "retryCategorizationWriteBack", fun id -> retryCategorizationWriteBack at (fun _ _ -> noYnab "CategoryPush") id |> ignoreOk
+      "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id |> ignoreOk
+      "retryCategorizationWriteBack", fun id -> retryCategorizationWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) id |> ignoreOk
       "retryCategorizationOrSplitWriteBack", fun id ->
-          retryCategorizationOrSplitWriteBack at (fun _ _ -> noYnab "CategoryPush") splitTools transferTools id |> ignoreOk
-      "retryFlagWriteBack", fun id -> retryFlagWriteBack at (fun _ _ -> noYnab "FlagPush") id |> ignoreOk
-      "retryMemoWriteBack", fun id -> retryMemoWriteBack at (fun _ _ -> noYnab "MemoPush") id |> ignoreOk
-      "retryAmountWriteBack", fun id -> retryAmountWriteBack at (fun _ _ -> noYnab "AmountPush") splitTools id |> ignoreOk
+          retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) splitTools transferTools id |> ignoreOk
+      "retryFlagWriteBack", fun id -> retryFlagWriteBack at (Some (fun _ _ -> noYnab "FlagPush")) id |> ignoreOk
+      "retryMemoWriteBack", fun id -> retryMemoWriteBack at (Some (fun _ _ -> noYnab "MemoPush")) id |> ignoreOk
+      "retryAmountWriteBack", fun id -> retryAmountWriteBack at (Some (fun _ _ -> noYnab "AmountPush")) splitTools id |> ignoreOk
       // ledger-fxt09 (Payee ändern): ADR 0093 Punkt 6 nennt den Payee ausdrücklich.
-      "setEntryPayee", fun id -> setEntryPayee at (fun _ _ -> noYnab "PayeePush") id (Some "Neuer Payee") |> ignoreOk
-      "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (fun _ _ -> noYnab "PayeePush") id |> ignoreOk ]
+      "setEntryPayee", fun id -> setEntryPayee at (Some (fun _ _ -> noYnab "PayeePush")) id (Some "Neuer Payee") |> ignoreOk
+      "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (Some (fun _ _ -> noYnab "PayeePush")) id |> ignoreOk ]
 
 [<Tests>]
 let commandTests =
@@ -225,7 +225,7 @@ let batchTests =
         testCase "setReviewMarkBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setReviewMarkBatch at (fun _ -> noYnab "ReviewMarkBatchPush") (BatchPicked [ id ]) |> run with
+            match setReviewMarkBatch at (Some (fun _ -> noYnab "ReviewMarkBatchPush")) (BatchPicked [ id ]) |> run with
             | Ok outcome ->
                 Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
@@ -234,7 +234,7 @@ let batchTests =
         testCase "setEntryCategoryBatch überspringt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setEntryCategoryBatch at (fun _ -> noYnab "CategoryBatchPush") (BatchPicked [ id ]) None |> run with
+            match setEntryCategoryBatch at (Some (fun _ -> noYnab "CategoryBatchPush")) (BatchPicked [ id ]) None |> run with
             | Ok outcome -> Expect.equal (outcome.Skipped, outcome.Changed) ([ SkipPossibleDuplicate ], []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"
@@ -242,7 +242,7 @@ let batchTests =
         testCase "setLenaFlagBatch zählt sie als vielleicht doppelt" <| fun () ->
             let _, entryId = seedHeld ()
             let (EntryId id) = entryId
-            match setLenaFlagBatch at (fun _ -> noYnab "FlagBatchPush") (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
+            match setLenaFlagBatch at (Some (fun _ -> noYnab "FlagBatchPush")) (Some "purple") (BatchPicked [ id ]) AssignLena |> run with
             | Ok outcome -> Expect.equal (outcome.HeldCount, outcome.FailedCount, outcome.Changed) (1, 0, []) "eigener Grund"
             | Error e -> failtest e
             Expect.equal (eventCount entryId) 3 "kein Ereignis"

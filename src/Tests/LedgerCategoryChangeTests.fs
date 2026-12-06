@@ -339,7 +339,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private choice (c: CategoryRef) : CategoryChoice = { CategoryId = c.CategoryId; CategoryName = c.CategoryName }
 
 let private setCategory (push: CategoryPush) (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at push noTransfer entryId (target |> Option.map idOf) |> Async.RunSynchronously
+    setEntryCategory at (Some push) noTransfer entryId (target |> Option.map idOf) |> Async.RunSynchronously
 
 [<Tests>]
 let categoryCommandTests =
@@ -472,6 +472,49 @@ let categoryCommandTests =
                 "Ereignis und Fehlschlag"
             Expect.equal (entryOf entryId).Category (Some catA) "Kategorie in BB"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, auch auf einer nicht verknüpften Buchung
+        // entsteht kein Fehlschlag „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryRecategorized, kein Fehlschlag, CategoryNotSent" <| fun () ->
+            let linked, _ = seedLinked (Some catA)
+            let unlinked = seedUnlinked ()
+            for entryId in [ linked; unlinked ] do
+                let before = eventTypesOf entryId
+                let outcome = setEntryCategory at None noTransfer entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
+                Expect.equal outcome.Change CategoryChanged "geändert"
+                Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
+                Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
+                Expect.equal (entryOf entryId).Category (Some catB) "Kategorie in BB"
+                Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlschlag"
+
+        testCase "ohne YNAB-Ziel: Erneut senden ruft weder Split- noch Übertrags-Werkzeuge noch den Spiegel, der Fehlschlag bleibt" <| fun () ->
+            let entryId, _ = seedLinked (Some catA)
+            let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
+            setCategory failing.Push entryId (Some catB) |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).CategorizationWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
+            let mirrors = ref 0
+            let throwingSplit : SplitWriteTools = {
+                IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne YNAB-Ziel gerufen"
+                PutCategory = fun _ _ -> failwith "PutCategory ohne YNAB-Ziel gerufen"
+                PutSplits = fun _ _ -> failwith "PutSplits ohne YNAB-Ziel gerufen"
+                Delete = fun _ -> failwith "Delete ohne YNAB-Ziel gerufen"
+                Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
+                TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
+            }
+            let throwingTransfer : TransferWriteTools =
+                { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
+                  FetchPayees = fun () -> failwith "Payees ohne YNAB-Ziel gelesen" }
+            let result =
+                retryCategorizationOrSplitWriteBack at None throwingSplit throwingTransfer entryId
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal result CategoryNotSent "nicht gesendet"
+            Expect.equal (retryCategorizationWriteBack at None entryId |> Async.RunSynchronously |> unwrap) CategoryNotSent "nicht gesendet (Kategorie-Weg)"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal mirrors.Value 0 "kein Spiegel"
+            Expect.equal (entryOf entryId).CategorizationWriteBackFailure failure "Fehlschlag bleibt"
+
         testCase "zweite Änderung bei offenem Fehlschlag behält die erste Baseline, ein Erfolg beendet den Fehlschlag" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let failing = PushProbe(Error (YnabError.NetworkError "x"))
@@ -556,7 +599,7 @@ let categoryCommandTests =
             Expect.isSome (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag offen"
 
             let probe = okProbe ()
-            let result = retryCategorizationWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let result = retryCategorizationWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result CategorySent "gesendet"
             Expect.equal probe.Calls [ ynabId, Some (idOf catB) ] "aktueller BB-Stand geht hinaus"
             Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag geleert"
@@ -569,7 +612,7 @@ let categoryCommandTests =
             let first = PushProbe(Error (YnabError.NetworkError "erster"))
             setCategory first.Push entryId (Some catB) |> unwrap |> ignore
             let second = PushProbe(Error (YnabError.NetworkError "zweiter"))
-            match retryCategorizationWriteBack at second.Push entryId |> Async.RunSynchronously |> unwrap with
+            match retryCategorizationWriteBack at (Some second.Push) entryId |> Async.RunSynchronously |> unwrap with
             | CategorySendFailed reason -> Expect.stringContains reason "zweiter" "neuer Grund"
             | other -> failtest $"erwartet Fehlschlag, war {other}"
             let failure = (entryOf entryId).CategorizationWriteBackFailure |> Option.get
@@ -580,7 +623,7 @@ let categoryCommandTests =
         testCase "retry ohne offenen Fehlschlag tut nichts" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let probe = okProbe ()
-            let result = retryCategorizationWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let result = retryCategorizationWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result CategoryNotSent "nichts gesendet"
             Expect.isEmpty probe.Calls "kein Push"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
@@ -590,7 +633,7 @@ let categoryCommandTests =
             let failing = PushProbe(Error (YnabError.NetworkError "x"))
             setCategory failing.Push entryId None |> unwrap |> ignore
             let probe = okProbe ()
-            retryCategorizationWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap |> ignore
+            retryCategorizationWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal probe.Calls [ ynabId, None ] "None geht hinaus"
 
         testCase "Spiegel-Lauf-Beobachtung mit offenem Fehlschlag und gleichem YNAB-Stand beendet ihn (YnabMirror)" <| fun () ->
@@ -639,7 +682,7 @@ let categoryWriteGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryCategory at probe.Push noTransfer entryId (Some (idOf catB)))
+                (setEntryCategory at (Some probe.Push) noTransfer entryId (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
             Expect.equal (entryOf entryId).Category (Some catB) "Kategorie gesetzt"
@@ -657,7 +700,7 @@ let categoryWriteGuardTests =
                     (fun () ->
                         Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
                         Expect.isEmpty probe.Calls "noch kein Push")
-                    (retryCategorizationWriteBack at probe.Push entryId)
+                    (retryCategorizationWriteBack at (Some probe.Push) entryId)
             Expect.equal (unwrap result) CategorySent "gesendet"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"

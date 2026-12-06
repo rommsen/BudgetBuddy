@@ -117,10 +117,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private purple = Some "purple"
 
 let private assign (push: FlagPush) (color: string option) (entryId: EntryId) =
-    setLenaFlag at push color entryId AssignLena |> Async.RunSynchronously
+    setLenaFlag at (Some push) color entryId AssignLena |> Async.RunSynchronously
 
 let private withdraw (push: FlagPush) (entryId: EntryId) =
-    setLenaFlag at push purple entryId WithdrawLena |> Async.RunSynchronously
+    setLenaFlag at (Some push) purple entryId WithdrawLena |> Async.RunSynchronously
 
 let private none : FlagState = { Color = None; Name = None }
 
@@ -251,7 +251,7 @@ let flagCommandTests =
             Expect.equal outcome.Previous { Color = Some "orange"; Name = Some "Markiert" } "Vorzustand aus der Antwort"
             Expect.equal (entryOf entryId).FlagName (Some "Lena") "überschrieben"
 
-            let restored = restoreFlag at probe.Push entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+            let restored = restoreFlag at (Some probe.Push) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
             Expect.equal restored.Change FlagChanged "zurückgesetzt"
             let entry = entryOf entryId
             Expect.equal (entry.FlagColor, entry.FlagName) (Some "orange", Some "Markiert") "Farbe und Name wie vorher"
@@ -323,6 +323,37 @@ let flagCommandTests =
                 [ "EntryFlagChangedInBb"; "EntryFlagWriteBackFailed" ]
                 "Ereignis, dann Fehlschlag"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, auch auf einer nicht verknüpften Buchung
+        // entsteht kein Fehlschlag „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: Lena fragen und Rückgängig verknüpft und nicht verknüpft nur EntryFlagChangedInBb, FlagNotSent" <| fun () ->
+            let account = freshAccount ()
+            let linked, _ = seedLinked account None None
+            let unlinked = seedUnlinked account
+            for entryId in [ linked; unlinked ] do
+                let before = eventTypesOf entryId
+                let outcome = setLenaFlag at None purple entryId AssignLena |> Async.RunSynchronously |> unwrap
+                Expect.equal outcome.Change FlagChanged "geändert"
+                Expect.equal outcome.WriteBack FlagNotSent "nicht gesendet"
+                let restored = restoreFlag at None entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+                Expect.equal restored.Change FlagChanged "zurückgenommen"
+                Expect.equal restored.WriteBack FlagNotSent "nicht gesendet (Rückgängig)"
+                Expect.equal
+                    (eventTypesOf entryId)
+                    (before @ [ "EntryFlagChangedInBb"; "EntryFlagChangedInBb" ])
+                    "nur die Entscheidungs-Ereignisse"
+                Expect.isNone (entryOf entryId).FlagWriteBackFailure "kein Fehlschlag"
+
+        testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
+            let account = freshAccount ()
+            let entryId, _ = seedLinked account None None
+            assign (FlagProbe(Error (YnabError.NetworkError "weg"))).Push purple entryId |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).FlagWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
+            Expect.equal (retryFlagWriteBack at None entryId |> Async.RunSynchronously |> unwrap) FlagNotSent "nicht gesendet"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal (entryOf entryId).FlagWriteBackFailure failure "Fehlschlag bleibt"
+
         testCase "eine weitere Geste bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
             let account = freshAccount ()
             let entryId, _ = seedLinked account None None
@@ -340,7 +371,7 @@ let flagCommandTests =
             let failing = FlagProbe(Error (YnabError.NetworkError "weg"))
             assign failing.Push purple entryId |> unwrap |> ignore
             let probe = okProbe ()
-            let writeBack = retryFlagWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let writeBack = retryFlagWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal writeBack FlagSent "angekommen"
             Expect.equal probe.Calls [ ynabId, purple ] "BB-Stand geht hinaus"
             Expect.isNone (entryOf entryId).FlagWriteBackFailure "Fehlschlag beendet"
@@ -354,7 +385,7 @@ let flagCommandTests =
             let first = FlagProbe(Error (YnabError.NetworkError "eins"))
             assign first.Push purple entryId |> unwrap |> ignore
             let second = FlagProbe(Error (YnabError.NetworkError "zwei"))
-            let writeBack = retryFlagWriteBack at second.Push entryId |> Async.RunSynchronously |> unwrap
+            let writeBack = retryFlagWriteBack at (Some second.Push) entryId |> Async.RunSynchronously |> unwrap
             match writeBack with
             | FlagSendFailed _ -> ()
             | other -> failtest $"erwartet FlagSendFailed, war {other}"
@@ -366,7 +397,7 @@ let flagCommandTests =
             let account = freshAccount ()
             let entryId, _ = seedLinked account None None
             let probe = okProbe ()
-            let writeBack = retryFlagWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let writeBack = retryFlagWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal writeBack FlagNotSent "nichts zu senden"
             Expect.isEmpty probe.Calls "kein Push"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
@@ -424,7 +455,7 @@ let flagWriteGuardTests =
         testCase "Lena fragen während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None None
             let probe = okProbe ()
-            waitsForMirror entryId probe (setLenaFlag at probe.Push purple entryId AssignLena) |> unwrap |> ignore
+            waitsForMirror entryId probe (setLenaFlag at (Some probe.Push) purple entryId AssignLena) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
@@ -433,7 +464,7 @@ let flagWriteGuardTests =
             let failing = FlagProbe(Error (YnabError.NetworkError "weg"))
             assign failing.Push purple entryId |> unwrap |> ignore
             let probe = okProbe ()
-            let writeBack = waitsForMirror entryId probe (retryFlagWriteBack at probe.Push entryId) |> unwrap
+            let writeBack = waitsForMirror entryId probe (retryFlagWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal writeBack FlagSent "angekommen"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryFlagWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
@@ -662,10 +693,10 @@ let flagQueryTests =
             assign probe.Push purple entryId |> unwrap |> ignore
             withdraw probe.Push entryId |> unwrap |> ignore
             // Rückgängig auf ein anderes Flag als Vorzustand.
-            restoreFlag at probe.Push entryId { Color = Some "orange"; Name = Some "Markiert" } |> Async.RunSynchronously |> unwrap |> ignore
+            restoreFlag at (Some probe.Push) entryId { Color = Some "orange"; Name = Some "Markiert" } |> Async.RunSynchronously |> unwrap |> ignore
             let failing = FlagProbe(Error (YnabError.NetworkError "weg"))
             assign failing.Push purple entryId |> unwrap |> ignore
-            retryFlagWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap |> ignore
+            retryFlagWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap |> ignore
 
             let lines = getEntryHistory (guidOf entryId) |> Async.RunSynchronously |> List.map (fun l -> l.Description)
             Expect.equal

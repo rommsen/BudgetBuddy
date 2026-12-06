@@ -1004,126 +1004,52 @@ let syncApi : SyncApi = {
 // Ledger API (Kassenbuch)
 // ============================================
 
-/// Der Push des Prüfvermerks mit Token und Standard-Budget aus den Settings. Fehlt eines
-/// von beiden, liefert der Push einen Fehler statt zu werfen: der Befehl hat das Ereignis
-/// dann schon geschrieben und meldet den Fehlschlag als Zustand (ADR 0050, Punkt 7).
-let private reviewMarkPush () : Async<Ledger.CommandHandlers.ReviewMarkPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun ynabTransactionId approved cleared ->
-                YnabClient.updateReviewMark token (YnabBudgetId budgetId) ynabTransactionId approved cleared
-        | None, _ ->
-            return fun _ _ _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ _ _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
-
-/// Der Push der Kategorie (ledger-k2rbn, ADR 0055) mit Token und Standard-Budget aus den
-/// Settings, mit denselben Fehlerfällen wie `reviewMarkPush`.
-let private categoryPush () : Async<Ledger.CommandHandlers.CategoryPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun ynabTransactionId categoryId ->
-                YnabClient.updateCategory token (YnabBudgetId budgetId) ynabTransactionId categoryId
-        | None, _ ->
-            return fun _ _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
-
-/// Der Push des Flags (ledger-xfjcp, ADR 0056) mit Token und Standard-Budget aus den
-/// Settings, mit denselben Fehlerfällen wie `categoryPush`. Sendet nur die Farbe.
-let private flagPush () : Async<Ledger.CommandHandlers.FlagPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun ynabTransactionId flagColor ->
-                YnabClient.updateFlag token (YnabBudgetId budgetId) ynabTransactionId flagColor
-        | None, _ ->
-            return fun _ _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
-
-/// Token und Standard-Budget aus den Settings für einen Push nach YNAB: mit beiden baut `connected` den
-/// Push, fehlt eins, baut `refused` einen Push, der mit dem Fehler antwortet statt zu werfen. Der Grund
-/// im Hinweis kommt aus `ynabErrorText`, der Text in `Unauthorized` erscheint dort nicht.
+/// Der Push nach YNAB, wenn ein YNAB-Ziel aktiv ist (`YnabTarget.readWith`, ADR 0112 Punkt 1): mit Ziel baut
+/// `connected` den Push aus Token und Budget, ohne Ziel `None`. Der Befehl schreibt dann nur in BB (ADR 0112 Punkt 3).
 let ynabPushWith
     (setting: string -> Async<string option>)
     (connected: string -> YnabBudgetId -> 'push)
-    (refused: YnabError -> 'push)
-    : Async<'push> =
+    : Async<'push option> =
     async {
-        let! tokenOpt = setting "ynab_token"
-        let! budgetOpt = setting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId -> return connected token (YnabBudgetId budgetId)
-        | None, _ -> return refused (YnabError.Unauthorized "No YNAB token configured")
-        | _, None -> return refused (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)")
+        let! target = YnabTarget.readWith setting
+        return target |> Option.map (fun t -> connected t.Token t.Budget)
     }
 
-/// Ein Push mit Buchung und Wert, der nur mit dem Fehler antwortet.
-let private refusedPush (error: YnabError) : 'id -> 'value -> Async<Result<unit, YnabError>> =
-    fun _ _ -> async { return Error error }
+/// Der Push des Prüfvermerks (ADR 0050). Ohne YNAB-Ziel `None`, der Befehl schreibt dann nur in BB (ADR 0112).
+let private reviewMarkPush () : Async<Ledger.CommandHandlers.ReviewMarkPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMark token budgetId)
 
-/// Der Push des Memos (ledger-fa1fp, ADR 0062) mit Token und Standard-Budget aus den Settings.
-/// Sendet nur `memo`.
-let private memoPush () : Async<Ledger.CommandHandlers.MemoPush> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId) refusedPush
+/// Der Push der Kategorie (ledger-k2rbn, ADR 0055), wie `reviewMarkPush`.
+let private categoryPush () : Async<Ledger.CommandHandlers.CategoryPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateCategory token budgetId)
 
-/// Der Push des Payees (ledger-fxt09) mit Token und Standard-Budget aus den Settings. Sendet nur
-/// `payee_id` (null) und `payee_name`.
-let private payeePush () : Async<Ledger.CommandHandlers.PayeePush> =
-    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId) refusedPush
+/// Der Push des Flags (ledger-xfjcp, ADR 0056), wie `reviewMarkPush`. Sendet nur die Farbe.
+let private flagPush () : Async<Ledger.CommandHandlers.FlagPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateFlag token budgetId)
 
-/// Der Push des Betrags (ledger-m7mye, ADR 0092) mit Token und Standard-Budget aus den
-/// Settings, mit denselben Fehlerfällen wie `memoPush`. Sendet nur `amount`.
-let private amountPush () : Async<Ledger.CommandHandlers.AmountPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
+/// Der Push des Memos (ledger-fa1fp, ADR 0062), wie `reviewMarkPush`. Sendet nur `memo`.
+let private memoPush () : Async<Ledger.CommandHandlers.MemoPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId)
 
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun ynabTransactionId amount ->
-                YnabClient.updateAmount token (YnabBudgetId budgetId) ynabTransactionId amount
-        | None, _ ->
-            return fun _ _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
+/// Der Push des Payees (ledger-fxt09), wie `reviewMarkPush`. Sendet nur `payee_id` (null) und `payee_name`.
+let private payeePush () : Async<Ledger.CommandHandlers.PayeePush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId)
 
-/// Der Sammel-Push des Flags (ledger-y54gr), mit denselben Fehlerfällen wie `flagPush`.
-let private flagBatchPush () : Async<Ledger.CommandHandlers.FlagBatchPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
+/// Der Push des Betrags (ledger-m7mye, ADR 0092), wie `reviewMarkPush`. Sendet nur `amount`.
+let private amountPush () : Async<Ledger.CommandHandlers.AmountPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateAmount token budgetId)
 
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun items -> YnabClient.updateFlagBatch token (YnabBudgetId budgetId) items
-        | None, _ ->
-            return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
+/// Der Sammel-Push des Flags (ledger-y54gr), wie `reviewMarkPush`.
+let private flagBatchPush () : Async<Ledger.CommandHandlers.FlagBatchPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateFlagBatch token budgetId)
+
+/// Der Sammel-Push des Prüfvermerks (ledger-nhwrt), wie `reviewMarkPush`.
+let private reviewMarkBatchPush () : Async<Ledger.CommandHandlers.ReviewMarkBatchPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMarkBatch token budgetId)
+
+/// Der Sammel-Push der Kategorie (ledger-w29y6), wie `reviewMarkPush`.
+let private categoryBatchPush () : Async<Ledger.CommandHandlers.CategoryBatchPush option> =
+    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateCategoryBatch token budgetId)
 
 /// Der YNAB-Aufruf des Einzel-Pushs: `import_id`, Flag-Farbe, Übertrags-Payee, Token, Budget,
 /// Konto, Request.
@@ -1241,40 +1167,6 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
                 Push = fun _ _ -> async { return Error error }
                 FetchPayees = fun () -> async { return Error error }
             }
-    }
-
-/// Der Sammel-Push des Prüfvermerks (ledger-nhwrt), mit denselben Fehlerfällen wie
-/// `reviewMarkPush`.
-let private reviewMarkBatchPush () : Async<Ledger.CommandHandlers.ReviewMarkBatchPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun items -> YnabClient.updateReviewMarkBatch token (YnabBudgetId budgetId) items
-        | None, _ ->
-            return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-    }
-
-/// Der Sammel-Push der Kategorie (ledger-w29y6), mit denselben Fehlerfällen wie
-/// `categoryPush`.
-let private categoryBatchPush () : Async<Ledger.CommandHandlers.CategoryBatchPush> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun items -> YnabClient.updateCategoryBatch token (YnabBudgetId budgetId) items
-        | None, _ ->
-            return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
-            return fun _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
     }
 
 let ledgerApi : LedgerApi = {
@@ -1855,11 +1747,7 @@ let unconfiguredPort : Server.Budgeting.CommandHandlers.YnabPort =
 /// Token und Standard-Budget aus den Settings, je `None`, wenn nicht eingerichtet. Budget-Seite und Übernahme im
 /// Hintergrund lesen dieselben Schlüssel.
 let ynabSettingsWith (setting: string -> Async<string option>) : Async<string option * string option> =
-    async {
-        let! tokenOpt = setting "ynab_token"
-        let! budgetOpt = setting "ynab_default_budget_id"
-        return tokenOpt, budgetOpt
-    }
+    YnabTarget.settingsWith setting
 
 /// Token und Budget der Übernahme im Hintergrund aus denselben Schlüsseln, `None`, wenn eines fehlt.
 let ynabAccessWith (setting: string -> Async<string option>) : Async<Server.Budgeting.TakeoverWorker.YnabAccess option> =

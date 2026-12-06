@@ -651,6 +651,18 @@ let isSessionBoundToLivePorts (session: string) : bool =
       "discardPendingChallenge", @"discardPendingChallengeWith\s+livePorts" ]
     |> List.forall (fun (name, body) -> isBoundExactlyTo name body session)
 
+/// Die Feld-Push-Fabriken in `Api.fs`: Name, Typ des Pushs im Kassenbuch und der Aufruf in `YnabClient`.
+let ynabPushFactories =
+    [ "reviewMarkPush", "ReviewMarkPush", "updateReviewMark"
+      "reviewMarkBatchPush", "ReviewMarkBatchPush", "updateReviewMarkBatch"
+      "categoryPush", "CategoryPush", "updateCategory"
+      "categoryBatchPush", "CategoryBatchPush", "updateCategoryBatch"
+      "flagPush", "FlagPush", "updateFlag"
+      "flagBatchPush", "FlagBatchPush", "updateFlagBatch"
+      "memoPush", "MemoPush", "updateMemo"
+      "payeePush", "PayeePush", "updatePayee"
+      "amountPush", "AmountPush", "updateAmount" ]
+
 /// Die Endpoints sind Record-Felder in `Api.fs` und reichen Funktionswerte gleichen Typs durch. Ein
 /// leerer Ersatz kompilierte, und der laufende Server ließe etwa bei geänderten Zugangsdaten den
 /// gespeicherten Wert liegen. Jeder Eintrag ist die ganze Verdrahtung eines Felds.
@@ -771,16 +783,18 @@ let private apiWirings =
       // Port des Servers nur ohne YNAB-Stand. Die Felder, die die Datenbank lesen, belegt ein Verhaltenstest.
       @"\bFetchMonths\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getMonths\s+token\s+budgetId\b"
       @"\bFetchCategoryPlacements\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getCategoryPlacements\s+token\s+budgetId\b"
-      // Memo und Payee nach YNAB (Review-Fund zu ledger-fxt09): `ynabPushWith` ist mit Fake-Settings getestet,
-      // die Befehle mit Fake-Push; der Push des Servers erreicht YNAB nur im laufenden Dienst.
-      @"\bmemoPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.MemoPush>\s*=\s*ynabPushWith\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s+budgetId\s*->\s*YnabClient\.updateMemo\s+token\s+budgetId\)\s+refusedPush\s*(?:\n\s*\n|\z)"
       // Automatisch abrufen (banking-import-t4raw): `runAutoFetchWith` ist mit Fake-Ports für Bank und YNAB und dem
       // In-Memory-Kassenbuch getestet, `latestFinishedStartedAt` auf der In-Memory-SQLite, `saveSyncSettingsWith` mit
       // einem Fake-Speicher. Die Ports des Servers erreichen Comdirect und YNAB nur im laufenden Dienst.
       @"\bsaveSyncSettings\s*=\s*saveSyncSettingsWith\s+Persistence\.Settings\.setSetting\b"
       @"\bliveAutoFetchPorts\s*:\s*BankImport\.AutoFetchPorts\s*=\s*\{\s*Import\s*=\s*liveImportPorts\s+LoadSchedule\s*=\s*fun\s*\(\)\s*->\s*async\s*\{\s*let!\s+settings\s*=\s*loadAppSettings\s*\(\)\s*return\s*\{\s*Enabled\s*=\s*settings\.Sync\.AutoFetchEnabled\s*;\s*IntervalMinutes\s*=\s*settings\.Sync\.AutoFetchIntervalMinutes\s*\}\s*\}\s*LatestFetch\s*=\s*Persistence\.SyncSessions\.latestFinishedStartedAt\s+Log\s*=\s*eprintfn\s+\x01\d+\x02\s*\}"
-      @"\brunAutoFetch\s*\(\)\s*:\s*Async<unit>\s*=\s*BankImport\.runAutoFetchWith\s+liveAutoFetchPorts\s*\|>\s*Async\.Ignore\s*(?:\n\s*\n|\z)"
-      @"\bpayeePush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.PayeePush>\s*=\s*ynabPushWith\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s+budgetId\s*->\s*YnabClient\.updatePayee\s+token\s+budgetId\)\s+refusedPush\s*(?:\n\s*\n|\z)" ]
+      @"\brunAutoFetch\s*\(\)\s*:\s*Async<unit>\s*=\s*BankImport\.runAutoFetchWith\s+liveAutoFetchPorts\s*\|>\s*Async\.Ignore\s*(?:\n\s*\n|\z)" ]
+    // Die neun Feld-Push-Fabriken des Kassenbuchs (ledger-p4n7c, ADR 0112; vorher Memo und Payee, Review-Fund zu
+    // ledger-fxt09): `ynabPushWith` ist mit Fake-Settings getestet, die Befehle mit Fake-Push und ohne YNAB-Ziel; der
+    // Push des Servers erreicht YNAB nur im laufenden Dienst. Jede Fabrik liest die echten Einstellungen über
+    // `ynabPushWith` und ruft genau ihren `YnabClient.update*`.
+    @ [ for name, pushType, call in ynabPushFactories ->
+          $@"\b{name}\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{pushType}\s+option>\s*=\s*ynabPushWith\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s+budgetId\s*->\s*YnabClient\.{call}\s+token\s+budgetId\)\s*(?:\n\s*\n|\z)" ]
 
 /// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j): `botPushOn` mit dem Client der Fabrik und den
 /// echten Einstellungen (`ynabContext`), `liveDeps` mit dem gemeinsamen Client. Den Push selbst (Konto, Request, ohne
@@ -949,8 +963,6 @@ let hostedServiceGuardTests =
                   "|> Remoting.fromValue (categoryApi berlinZone)\n"
                   "    getCategories = fun _ ->\n        categoryPickerWith\n            Persistence.getConnection\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "{ FetchMonths = fun () -> YnabClient.getMonths token budgetId\n  FetchCategoryPlacements = fun () -> YnabClient.getCategoryPlacements token budgetId\n"
-                  "let private memoPush () : Async<Ledger.CommandHandlers.MemoPush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId) refusedPush\n\n"
-                  "let private payeePush () : Async<Ledger.CommandHandlers.PayeePush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updatePayee token budgetId) refusedPush\n\n"
                   "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
@@ -961,6 +973,8 @@ let hostedServiceGuardTests =
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
+                @ [ for name, pushType, call in ynabPushFactories ->
+                      $"let private {name} () : Async<Ledger.CommandHandlers.{pushType} option> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.{call} token budgetId)\n\n" ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
             Expect.isEmpty (findMissingApiWirings real) "richtig"
@@ -1086,11 +1100,18 @@ let hostedServiceGuardTests =
                   "FetchPayees = fun () -> YnabClient.getPayees token budget", "FetchPayees = fun () -> async.Return (Ok [])", "Übertrag setzen ohne Payee-Rückfall"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
                   "Persistence.Rules.getAllRules\n            payee", "(fun () -> async.Return [])\n            payee", "Kategorie zum Payee ohne Regeln"
-                  "YnabClient.updatePayee token budgetId", "YnabClient.updateCategory token budgetId", "Payee über einen anderen Schreibweg"
-                  "YnabClient.updateMemo token budgetId", "(fun _ _ -> async.Return (Ok ()))", "Memo ohne YNAB"
-                  "MemoPush> =\n    ynabPushWith Persistence.Settings.getSetting", "MemoPush> =\n    ynabPushWith (fun _ -> async.Return None)", "Memo ohne Settings"
-                  "PayeePush> =\n    ynabPushWith Persistence.Settings.getSetting", "PayeePush> =\n    ynabPushWith (fun _ -> async.Return None)", "Payee ohne Settings"
-                  "updatePayee token budgetId) refusedPush", "updatePayee token budgetId) (fun _ -> fun _ _ -> async.Return (Ok ()))", "Payee ohne Einrichtung gilt als gesendet" ] do
+                  "YnabClient.updatePayee token budgetId", "YnabClient.updateCategory token budgetId", "Payee über einen anderen Schreibweg" ]
+                // Je Feld-Push-Fabrik (ledger-p4n7c): ohne echte Einstellungen, ohne YNAB, über einen anderen Schreibweg
+                // und als Push ohne Option (ein Ersatz, der ohne YNAB-Ziel trotzdem einen Push baut).
+                @ [ for name, pushType, call in ynabPushFactories do
+                      let other = if call = "updateMemo" then "updateFlag" else "updateMemo"
+                      yield
+                          $"{pushType} option> =\n    ynabPushWith Persistence.Settings.getSetting",
+                          $"{pushType} option> =\n    ynabPushWith (fun _ -> async.Return None)",
+                          $"{name} ohne Settings"
+                      yield $"YnabClient.{call} token budgetId)", "(fun _ _ -> async.Return (Ok ())))", $"{name} ohne YNAB"
+                      yield $"YnabClient.{call} token budgetId)", $"YnabClient.{other} token budgetId)", $"{name} über einen anderen Schreibweg"
+                      yield $"{name} () : Async<Ledger.CommandHandlers.{pushType} option>", $"{name} () : Async<Ledger.CommandHandlers.{pushType}>", $"{name} ohne Option" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 

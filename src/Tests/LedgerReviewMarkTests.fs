@@ -319,7 +319,7 @@ let reviewMarkCommandTests =
         testCase "Reviewed schreibt genau ein Changed-Ereignis (UserInBb) und setzt approved und Cleared" <| fun () ->
             let entryId, ynabId = seedLinked false Uncleared
             let probe = okProbe ()
-            let outcome = setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap
 
             Expect.equal outcome.Change ReviewMarkChanged "geändert"
             Expect.equal outcome.WriteBack ReviewMarkSent "gesendet"
@@ -347,7 +347,7 @@ let reviewMarkCommandTests =
         testCase "Reviewed auf Reconciled: nur approved, kein cleared im Push" <| fun () ->
             let entryId, ynabId = seedLinked false Reconciled
             let probe = okProbe ()
-            setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (true, Reconciled) "Reconciled bleibt"
             Expect.equal probe.Calls [ ynabId, true, None ] "kein cleared im Push"
@@ -361,14 +361,14 @@ let reviewMarkCommandTests =
         testCase "Unreviewed auf Reconciled setzt nur approved, auf Cleared setzt Uncleared" <| fun () ->
             let reconciledId, _ = seedLinked true Reconciled
             let probe1 = okProbe ()
-            setReviewMark at probe1.Push reconciledId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some probe1.Push) reconciledId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
             let r = entryOf reconciledId
             Expect.equal (r.Approved, r.Cleared) (false, Reconciled) "Reconciled bleibt"
             Expect.equal (probe1.Calls |> List.map (fun (_, a, c) -> a, c)) [ false, None ] "kein cleared"
 
             let clearedId, _ = seedLinked true Cleared
             let probe2 = okProbe ()
-            setReviewMark at probe2.Push clearedId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some probe2.Push) clearedId Unreviewed |> Async.RunSynchronously |> unwrap |> ignore
             let c = entryOf clearedId
             Expect.equal (c.Approved, c.Cleared) (false, Uncleared) "Cleared wird Uncleared"
             Expect.equal (probe2.Calls |> List.map (fun (_, a, c) -> a, c)) [ false, Some SendUncleared ] "cleared uncleared"
@@ -376,14 +376,14 @@ let reviewMarkCommandTests =
         testCase "restoreReviewMark stellt den Vorzustand exakt her (Rundreise)" <| fun () ->
             let entryId, _ = seedLinked true Uncleared
             let probe = okProbe ()
-            let outcome = setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal
                 outcome.Previous
                 { IsApproved = true; ClearedState = ReviewUncleared }
                 "Vorzustand approved true, Uncleared"
             Expect.equal (entryOf entryId).Cleared Cleared "nach Reviewed bestätigt"
 
-            let restored = restoreReviewMark at probe.Push entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+            let restored = restoreReviewMark at (Some probe.Push) entryId outcome.Previous |> Async.RunSynchronously |> unwrap
             Expect.equal restored.Change ReviewMarkChanged "Rückgängig ändert"
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (true, Uncleared) "Ausgangszustand wieder da"
@@ -392,14 +392,14 @@ let reviewMarkCommandTests =
             let entryId, ynabId = seedLinked true Reconciled
             let probe = okProbe ()
             let previous = { IsApproved = false; ClearedState = ReviewCleared }
-            restoreReviewMark at probe.Push entryId previous |> Async.RunSynchronously |> unwrap |> ignore
+            restoreReviewMark at (Some probe.Push) entryId previous |> Async.RunSynchronously |> unwrap |> ignore
             let e = entryOf entryId
             Expect.equal (e.Approved, e.Cleared) (false, Reconciled) "Reconciled bleibt, approved zurück"
             Expect.equal probe.Calls [ ynabId, false, None ] "kein cleared im Push"
 
             let toReconciledId, _ = seedLinked true Cleared
             let probe2 = okProbe ()
-            restoreReviewMark at probe2.Push toReconciledId { IsApproved = true; ClearedState = ReviewReconciled }
+            restoreReviewMark at (Some probe2.Push) toReconciledId { IsApproved = true; ClearedState = ReviewReconciled }
             |> Async.RunSynchronously
             |> unwrap
             |> fun o -> Expect.equal o.Change ReviewMarkUnchanged "Vorzustand Reconciled: nichts zu tun"
@@ -409,7 +409,7 @@ let reviewMarkCommandTests =
         testCase "Ziel gleich Ist: kein Ereignis, kein Push, NoChange" <| fun () ->
             let entryId, _ = seedLinked true Cleared
             let probe = okProbe ()
-            let outcome = setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.Change ReviewMarkUnchanged "keine Änderung"
             Expect.equal outcome.WriteBack ReviewMarkNotSent "nichts gesendet"
             Expect.isEmpty probe.Calls "Push wird nicht aufgerufen"
@@ -424,7 +424,7 @@ let reviewMarkCommandTests =
                         typesAtPush <- eventTypesOf entryId
                         return Ok ()
                     }
-            setReviewMark at push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal typesAtPush [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis vor Push"
 
         testCase "ein gescheiterter Push (401, 429, Netz) hinterlässt den Fehlschlag und lässt den Vermerk in BB" <| fun () ->
@@ -436,7 +436,7 @@ let reviewMarkCommandTests =
             for error, marker in cases do
                 let entryId, _ = seedLinked false Uncleared
                 let probe = PushProbe(Error error)
-                let outcome = setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap
+                let outcome = setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap
                 match outcome.WriteBack with
                 | ReviewMarkSendFailed reason ->
                     Expect.stringContains reason marker $"Grund nennt {marker}"
@@ -453,7 +453,7 @@ let reviewMarkCommandTests =
         testCase "ohne YNAB-Verknüpfung: Ereignis und Fehlschlag, kein Push" <| fun () ->
             let entryId = seedUnlinked ()
             let probe = okProbe ()
-            let outcome = setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.WriteBack (ReviewMarkSendFailed "noch nicht in YNAB verknüpft") "Grund"
             Expect.isEmpty probe.Calls "kein Push versucht"
             Expect.equal
@@ -462,11 +462,41 @@ let reviewMarkCommandTests =
                 "Ereignis und Fehlschlag"
             Expect.equal (entryOf entryId).ReviewMarkWriteBackFailure (Some "noch nicht in YNAB verknüpft") "Zustand"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, auch auf einer nicht verknüpften Buchung
+        // entsteht kein Fehlschlag „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: Setzen und Rückgängig verknüpft und nicht verknüpft nur EntryReviewMarkChangedInBb, ReviewMarkNotSent" <| fun () ->
+            let linked, _ = seedLinked false Uncleared
+            let unlinked = seedUnlinked ()
+            for entryId in [ linked; unlinked ] do
+                let before = eventTypesOf entryId
+                let outcome = setReviewMark at None entryId Reviewed |> Async.RunSynchronously |> unwrap
+                Expect.equal outcome.Change ReviewMarkChanged "geändert"
+                Expect.equal outcome.WriteBack ReviewMarkNotSent "nicht gesendet"
+                let restored = restoreReviewMark at None entryId outcome.Previous |> Async.RunSynchronously |> unwrap
+                Expect.equal restored.Change ReviewMarkChanged "zurückgenommen"
+                Expect.equal restored.WriteBack ReviewMarkNotSent "nicht gesendet (Rückgängig)"
+                Expect.equal
+                    (eventTypesOf entryId)
+                    (before @ [ "EntryReviewMarkChangedInBb"; "EntryReviewMarkChangedInBb" ])
+                    "nur die Entscheidungs-Ereignisse"
+                Expect.isNone (entryOf entryId).ReviewMarkWriteBackFailure "kein Fehlschlag"
+
+        testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
+            let entryId, _ = seedLinked false Uncleared
+            let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
+            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).ReviewMarkWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
+            Expect.equal (retryReviewMarkWriteBack at None entryId |> Async.RunSynchronously |> unwrap) ReviewMarkNotSent "nicht gesendet"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal (entryOf entryId).ReviewMarkWriteBackFailure failure "Fehlschlag bleibt"
+
         testCase "eine in YNAB gelöschte Buchung wird abgelehnt, ohne Ereignis" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let probe = okProbe ()
-            match setReviewMark at probe.Push entryId Reviewed |> Async.RunSynchronously with
+            match setReviewMark at (Some probe.Push) entryId Reviewed |> Async.RunSynchronously with
             | Error _ -> ()
             | Ok _ -> failtest "gelöschte Buchung muss abgelehnt werden"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis"
@@ -475,11 +505,11 @@ let reviewMarkCommandTests =
         testCase "retry mit Erfolg schreibt WrittenBackToYnab (UserInBb) und leert den Fehlschlag" <| fun () ->
             let entryId, ynabId = seedLinked false Uncleared
             let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
-            setReviewMark at failing.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             Expect.isSome (entryOf entryId).ReviewMarkWriteBackFailure "Fehlschlag offen"
 
             let probe = okProbe ()
-            let result = retryReviewMarkWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let result = retryReviewMarkWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result ReviewMarkSent "gesendet"
             Expect.equal probe.Calls [ ynabId, true, Some SendCleared ] "aktueller Stand geht hinaus"
             Expect.isNone (entryOf entryId).ReviewMarkWriteBackFailure "Fehlschlag geleert"
@@ -490,9 +520,9 @@ let reviewMarkCommandTests =
         testCase "retry mit erneutem Fehler ersetzt den Grund" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let first = PushProbe(Error (YnabError.NetworkError "erster"))
-            setReviewMark at first.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some first.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             let second = PushProbe(Error (YnabError.NetworkError "zweiter"))
-            match retryReviewMarkWriteBack at second.Push entryId |> Async.RunSynchronously |> unwrap with
+            match retryReviewMarkWriteBack at (Some second.Push) entryId |> Async.RunSynchronously |> unwrap with
             | ReviewMarkSendFailed reason -> Expect.stringContains reason "zweiter" "neuer Grund"
             | other -> failtest $"erwartet Fehlschlag, war {other}"
             let failure = (entryOf entryId).ReviewMarkWriteBackFailure |> Option.get
@@ -502,7 +532,7 @@ let reviewMarkCommandTests =
         testCase "retry ohne offenen Fehlschlag tut nichts" <| fun () ->
             let entryId, _ = seedLinked true Cleared
             let probe = okProbe ()
-            let result = retryReviewMarkWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap
+            let result = retryReviewMarkWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result ReviewMarkNotSent "nichts gesendet"
             Expect.isEmpty probe.Calls "kein Push"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "kein Ereignis"
@@ -510,15 +540,15 @@ let reviewMarkCommandTests =
         testCase "retry auf einer Reconciled-Buchung sendet kein cleared" <| fun () ->
             let entryId, ynabId = seedLinked false Reconciled
             let failing = PushProbe(Error (YnabError.NetworkError "x"))
-            setReviewMark at failing.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             let probe = okProbe ()
-            retryReviewMarkWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap |> ignore
+            retryReviewMarkWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal probe.Calls [ ynabId, true, None ] "nur approved"
 
         testCase "Spiegel-Lauf mit offenem Fehlschlag und gleichem YNAB-Stand schreibt WrittenBackToYnab (YnabMirror)" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let failing = PushProbe(Error (YnabError.NetworkError "x"))
-            setReviewMark at failing.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             let entry = entryOf entryId
             let events = observe (contextOf entry) (Some entry) (observationOf entry true Cleared)
             appendAndApply events |> Async.RunSynchronously
@@ -640,7 +670,7 @@ let reviewMarkWriteGuardTests =
         testCase "Geprüft während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let probe = okProbe ()
-            let outcome = waitsForMirror entryId probe (setReviewMark at probe.Push entryId Reviewed) |> unwrap
+            let outcome = waitsForMirror entryId probe (setReviewMark at (Some probe.Push) entryId Reviewed) |> unwrap
             Expect.equal outcome.WriteBack ReviewMarkSent "gesendet"
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
@@ -649,7 +679,7 @@ let reviewMarkWriteGuardTests =
             let entryId, _ = seedLinked true Cleared
             let probe = okProbe ()
             let previous = { IsApproved = false; ClearedState = ReviewUncleared }
-            waitsForMirror entryId probe (restoreReviewMark at probe.Push entryId previous) |> unwrap |> ignore
+            waitsForMirror entryId probe (restoreReviewMark at (Some probe.Push) entryId previous) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
             Expect.isFalse (entryOf entryId).Approved "Vorzustand hergestellt"
@@ -657,10 +687,10 @@ let reviewMarkWriteGuardTests =
         testCase "Erneut senden des Prüfvermerks während eines Spiegel-Laufs pusht erst nach dem Lauf" <| fun () ->
             let entryId, _ = seedLinked false Uncleared
             let failing = PushProbe(Error (YnabError.NetworkError "Timeout"))
-            setReviewMark at failing.Push entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
+            setReviewMark at (Some failing.Push) entryId Reviewed |> Async.RunSynchronously |> unwrap |> ignore
             Expect.isSome (entryOf entryId).ReviewMarkWriteBackFailure "offener Fehlschlag"
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryReviewMarkWriteBack at probe.Push entryId)
+            let result = waitsForMirror entryId probe (retryReviewMarkWriteBack at (Some probe.Push) entryId)
             Expect.equal result (Ok ReviewMarkSent) "gesendet"
             Expect.equal
                 (eventTypesOf entryId |> List.last)

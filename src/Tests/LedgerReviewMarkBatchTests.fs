@@ -136,7 +136,7 @@ let batchCommandTests =
             let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
             let probe = okProbe ()
             let ids = seeded |> List.map (fst >> guidOf)
-            let outcome = setReviewMarkBatch at probe.Push (BatchPicked ids) |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch at (Some probe.Push) (BatchPicked ids) |> Async.RunSynchronously |> unwrap
 
             Expect.equal (List.length probe.Calls) 1 "genau ein Sammel-PATCH"
             Expect.equal (List.length probe.Calls.Head) 3 "mit drei Buchungen"
@@ -166,7 +166,7 @@ let batchCommandTests =
             let kept = seeded |> List.take 2 |> List.map fst
             let probe = okProbe ()
             let selection = BatchAllExcept (pageQueryOn account, kept |> List.map guidOf)
-            let outcome = setReviewMarkBatch at probe.Push selection |> Async.RunSynchronously |> unwrap
+            let outcome = setReviewMarkBatch at (Some probe.Push) selection |> Async.RunSynchronously |> unwrap
 
             Expect.equal (List.length outcome.Changed) 23 "alle 25 minus die zwei Ausnahmen"
             Expect.equal (List.length probe.Calls.Head) 23 "ein PATCH mit 23 Buchungen"
@@ -182,7 +182,7 @@ let batchCommandTests =
             let inHit = seedLinkedOn account false Uncleared |> fst
             let outside = seedLinkedOn other false Uncleared |> fst
             let probe = okProbe ()
-            setReviewMarkBatch at probe.Push (BatchAllExcept (pageQueryOn account, []))
+            setReviewMarkBatch at (Some probe.Push) (BatchAllExcept (pageQueryOn account, []))
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -195,7 +195,7 @@ let batchCommandTests =
             let todo, todoYnab = seedLinkedOn account false Uncleared
             let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf done_; guidOf todo ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf done_; guidOf todo ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.UnchangedCount 1 "eine ohne Änderung"
@@ -210,7 +210,7 @@ let batchCommandTests =
             let good, _ = seedLinkedOn account false Uncleared
             let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf deleted; guidOf good ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf deleted; guidOf good ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.FailedCount 1 "eine gescheitert"
@@ -229,7 +229,7 @@ let batchCommandTests =
             let good, goodYnab = seedLinkedOn account false Uncleared
             let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf unlinked; guidOf good ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf unlinked; guidOf good ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal outcome.FailedCount 0 "die nicht verknüpfte zählt nicht als gescheitert"
@@ -247,13 +247,34 @@ let batchCommandTests =
             Expect.equal (List.length probe.Calls) 1 "ein PATCH"
             Expect.equal (probe.Calls.Head |> List.map (fun i -> i.YnabTransactionId)) [ goodYnab ] "nur die verknüpfte im PATCH"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Der Fehlvermerk „nicht verknüpft“ entstand
+        // im selben Schreiben wie die Änderung und darf ohne Ziel nicht entstehen.
+        testCase "ohne YNAB-Ziel: Auswahl und Sammel-Rückgängig je Buchung nur EntryReviewMarkChangedInBb, alles NotSent, kein Fehlvermerk" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            let linked, _ = seedLinkedOn account false Uncleared
+            let ids = [ unlinked; linked ]
+            let befores = ids |> List.map eventTypesOf
+            let batch = setReviewMarkBatch at None (BatchPicked (ids |> List.map guidOf)) |> Async.RunSynchronously |> unwrap
+            Expect.equal (batch.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet"
+            Expect.equal batch.FailedCount 0 "keine gescheitert"
+            let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
+            let undo = restoreReviewMarkBatch at None restoreItems |> Async.RunSynchronously |> unwrap
+            Expect.equal (undo.Changed |> List.map (fun c -> c.WriteBack)) [ ReviewMarkNotSent; ReviewMarkNotSent ] "nicht gesendet (Rückgängig)"
+            for entryId, before in List.zip ids befores do
+                Expect.equal
+                    (eventTypesOf entryId)
+                    (before @ [ "EntryReviewMarkChangedInBb"; "EntryReviewMarkChangedInBb" ])
+                    "nur die Entscheidungs-Ereignisse"
+                Expect.isNone (entryOf entryId).ReviewMarkWriteBackFailure "kein Fehlvermerk"
+
         // Regression ledger-y67ys: nur nicht verknüpfte Buchungen geben keinen PATCH, die Ereignisse stehen trotzdem.
         testCase "nur nicht verknüpfte Buchungen: kein PATCH, die Ereignisse werden geschrieben" <| fun () ->
             let account = freshAccount ()
             let unlinked = [ seedUnlinked account; seedUnlinked account ]
             let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked (unlinked |> List.map guidOf))
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked (unlinked |> List.map guidOf))
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.isEmpty probe.Calls "kein Aufruf am Sammel-Push"
@@ -270,7 +291,7 @@ let batchCommandTests =
         testCase "Lese-Sicht nach dem Befehl: nicht verknüpfte Buchung nicht mehr zu prüfen, mit Grund" <| fun () ->
             let account = freshAccount ()
             let unlinked = seedUnlinked account
-            setReviewMarkBatch at (okProbe ()).Push (BatchPicked [ guidOf unlinked ])
+            setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf unlinked ])
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -288,13 +309,13 @@ let batchCommandTests =
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let batch =
-                setReviewMarkBatch at (okProbe ()).Push (BatchPicked [ guidOf unlinked ])
+                setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf unlinked ])
                 |> Async.RunSynchronously
                 |> unwrap
             let restoreItems = batch.Changed |> List.map (fun ch -> { EntryId = ch.EntryId; Previous = ch.Previous })
             let undoProbe = okProbe ()
             let undo =
-                restoreReviewMarkBatch at undoProbe.Push restoreItems |> Async.RunSynchronously |> unwrap
+                restoreReviewMarkBatch at (Some undoProbe.Push) restoreItems |> Async.RunSynchronously |> unwrap
             Expect.isEmpty undoProbe.Calls "kein PATCH"
             Expect.equal (List.length undo.Changed) 1 "zurückgestellt"
             Expect.equal undo.FailedCount 0 "nicht gescheitert"
@@ -314,7 +335,7 @@ let batchCommandTests =
             let reconciled, _ = seedLinkedOn account false Reconciled
             let uncleared, _ = seedLinkedOn account false Uncleared
             let probe = okProbe ()
-            setReviewMarkBatch at probe.Push (BatchPicked [ guidOf reconciled; guidOf uncleared ])
+            setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf reconciled; guidOf uncleared ])
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -329,7 +350,7 @@ let batchCommandTests =
             let seeded = [ for _ in 1..3 -> seedLinkedOn account false Uncleared ]
             let probe = BatchProbe(Error (YnabError.NetworkError "Timeout"))
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked (seeded |> List.map (fst >> guidOf)))
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked (seeded |> List.map (fst >> guidOf)))
                 |> Async.RunSynchronously
                 |> unwrap
             for entryId, _ in seeded do
@@ -354,7 +375,7 @@ let batchCommandTests =
             let linked, _ = seedLinkedOn account false Uncleared
             let probe = BatchProbe(Error (YnabError.NetworkError "Timeout"))
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf unlinked; guidOf linked ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf unlinked; guidOf linked ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal
@@ -379,7 +400,7 @@ let batchCommandTests =
                 fun _ -> async { return failwith "Push abgebrochen" }
             let thrown =
                 try
-                    setReviewMarkBatch at throwingPush (BatchPicked [ guidOf unlinked; guidOf linked ])
+                    setReviewMarkBatch at (Some throwingPush) (BatchPicked [ guidOf unlinked; guidOf linked ])
                     |> Async.RunSynchronously
                     |> ignore
                     false
@@ -402,7 +423,7 @@ let batchCommandTests =
             let account = freshAccount ()
             let seeded = [ for _ in 1..2 -> seedLinkedOn account false Uncleared ]
             let probe = BatchProbe(Error (YnabError.RateLimitExceeded 60))
-            setReviewMarkBatch at probe.Push (BatchPicked (seeded |> List.map (fst >> guidOf)))
+            setReviewMarkBatch at (Some probe.Push) (BatchPicked (seeded |> List.map (fst >> guidOf)))
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -416,7 +437,7 @@ let batchCommandTests =
             let bad, badYnab = seedLinkedOn account false Uncleared
             let probe = BatchProbe(Ok [ badYnab ])
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf ok1; guidOf bad ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf ok1; guidOf bad ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.isNone (entryOf ok1).ReviewMarkWriteBackFailure "gespeicherte Buchung ohne Fehlschlag"
@@ -433,7 +454,7 @@ let batchCommandTests =
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let probe = okProbe ()
             let outcome =
-                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf done_; guidOf deleted ])
+                setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf done_; guidOf deleted ])
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.isEmpty probe.Calls "kein PATCH"
@@ -447,7 +468,7 @@ let batchCommandTests =
             let b, bYnab = seedLinkedOn account false Cleared
             let c, cYnab = seedLinkedOn account false Reconciled
             let batch =
-                setReviewMarkBatch at (okProbe ()).Push (BatchPicked [ guidOf a; guidOf b; guidOf c ])
+                setReviewMarkBatch at (Some (okProbe ()).Push) (BatchPicked [ guidOf a; guidOf b; guidOf c ])
                 |> Async.RunSynchronously
                 |> unwrap
             let restoreItems =
@@ -458,7 +479,7 @@ let batchCommandTests =
 
             let undoProbe = okProbe ()
             let undo =
-                restoreReviewMarkBatch at undoProbe.Push (restoreItems @ [ dItem ])
+                restoreReviewMarkBatch at (Some undoProbe.Push) (restoreItems @ [ dItem ])
                 |> Async.RunSynchronously
                 |> unwrap
 
@@ -588,7 +609,7 @@ let reviewMarkBatchWriteGuardTests =
         testCase "Geprüft für die Auswahl während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let a, _ = seedLinkedOn (freshAccount ()) false Uncleared
             let probe = okProbe ()
-            let outcome = waitsForMirror a probe (setReviewMarkBatch at probe.Push (BatchPicked [ guidOf a ])) |> unwrap
+            let outcome = waitsForMirror a probe (setReviewMarkBatch at (Some probe.Push) (BatchPicked [ guidOf a ])) |> unwrap
             Expect.equal (List.length outcome.Changed) 1 "geändert"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein PATCH"
@@ -597,7 +618,7 @@ let reviewMarkBatchWriteGuardTests =
             let a, _ = seedLinkedOn (freshAccount ()) true Cleared
             let probe = okProbe ()
             let items = [ { EntryId = guidOf a; Previous = { IsApproved = false; ClearedState = ReviewUncleared } } ]
-            waitsForMirror a probe (restoreReviewMarkBatch at probe.Push items) |> unwrap |> ignore
+            waitsForMirror a probe (restoreReviewMarkBatch at (Some probe.Push) items) |> unwrap |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein PATCH"
             Expect.isFalse (entryOf a).Approved "Vorzustand hergestellt"

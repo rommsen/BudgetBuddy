@@ -119,7 +119,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private runBatch (push: CategoryBatchPush) (selection: ReviewMarkBatchSelection) (target: CategoryRef option) =
-    setEntryCategoryBatch at push selection (target |> Option.map idOf) |> Async.RunSynchronously
+    setEntryCategoryBatch at (Some push) selection (target |> Option.map idOf) |> Async.RunSynchronously
 
 let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
     let (LedgerAccountId id) = account
@@ -267,6 +267,23 @@ let categoryBatchCommandTests =
             let wb = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf unlinked)).WriteBack
             Expect.equal wb (CategorySendFailed categoryNotLinkedReason) "Grund wie im Einzelweg"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, kein Fehlvermerk „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: je Buchung nur EntryRecategorized, alles NotSent, kein Fehlvermerk" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            let linked, _ = seedLinked account None []
+            let ids = [ unlinked; linked ]
+            let befores = ids |> List.map eventTypesOf
+            let outcome =
+                setEntryCategoryBatch at None (BatchPicked (ids |> List.map guidOf)) (Some (idOf catA))
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ CategoryNotSent; CategoryNotSent ] "nicht gesendet"
+            for entryId, before in List.zip ids befores do
+                Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
+                Expect.equal (entryOf entryId).Category (Some catA) "Kategorie in BB"
+                Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlvermerk"
+
         testCase "Erfolg bei offenem Fehlschlag schreibt EntryCategorizationWrittenBackToYnab" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
@@ -281,7 +298,7 @@ let categoryBatchCommandTests =
             let account = freshAccount ()
             let a, _ = seedLinked account (Some catA) []
             let probe = okProbe ()
-            let result = setEntryCategoryBatch at probe.Push (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
+            let result = setEntryCategoryBatch at (Some probe.Push) (BatchPicked [ guidOf a ]) (Some (YnabCategoryId (Guid.NewGuid()))) |> Async.RunSynchronously
             Expect.isTrue (Result.isError result) "abgelehnt"
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "kein Ereignis"
             Expect.isEmpty probe.Calls "kein PATCH"
@@ -333,7 +350,7 @@ let categoryBatchWriteGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf a) [ "EntryObservedInYnab" ] "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryCategoryBatch at probe.Push (BatchPicked [ guidOf a ]) (Some (idOf catB)))
+                (setEntryCategoryBatch at (Some probe.Push) (BatchPicked [ guidOf a ]) (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf a) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
