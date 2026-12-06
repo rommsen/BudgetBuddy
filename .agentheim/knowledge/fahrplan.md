@@ -4,13 +4,13 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide steht aus.
+Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide ist gelaufen.
 
 - **2026-12-06 nachts (Etappe 4 Punkt 2, Kategorien fertig gebaut):** ledger-b3q6w (Bob liest Kategorien aus BBs
   Kategorienliste) und budgeting-w6s2a (Schreibwege der Seite Kategorien schreiben in BBs Liste) sind integriert
   (68651a0f, a11769c2), beide Verifier PASS in Iteration 1, parallel gebaut, ohne Merge-Konflikt. Gate auf dem
-  zusammengeführten `main`: `VERIFY: PASS` (dotnet 6585, node 465). **Nicht deployt, nicht gepusht, noch kein
-  Review-Lauf.**
+  zusammengeführten `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6595, node 465). **Nicht deployt, nicht
+  gepusht.**
   Gebaut, Bob: `GET /bot/categories`, Vorschau und Commit lesen Kategorien und Gruppen je Anfrage aus der Liste, ohne
   YNAB-Aufruf und ohne Cache. Der Commit nimmt die Gruppe unter `bookingGate` aus der Liste, die Lücke von fünf
   Minuten ist zu. Nicht lesbare Liste heißt 503 `category_state_unavailable` statt 502 `ynab_unavailable`. Die
@@ -24,8 +24,14 @@ Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w u
   Damit ist Punkt 2 bis auf die Zeile „Konto anlegen, schließen, wieder öffnen“ (nach Punkt 4, mit Skizze) gebaut.
   Prüfliste: Gruppe „Gebaut 06.12. spätabends (nicht deployt)“ mit vier Punkten. Kann-Zeilen: drei in budgeting,
   zwei in ledger. README ledger hat 834 Zeilen (Schwelle für `modeling` CONSOLIDATE rund 600).
-  **Nächster Schritt:** `/review-agents` über ledger-b3q6w und budgeting-w6s2a (review-backend, review-tests), vor
-  jeder weiteren Welle. Danach Etappe 4 Punkt 4 (Schreibwege ohne YNAB) modellieren, oder Punkt 7 vorbereiten.
+  Review-Lauf (review-backend, review-tests, review-design): 14 Funde behoben (1c18fd2f, 346e200f, 2b3c44ad), keiner
+  verworfen, eine Rückfrage in der Prüfliste, eine Kann-Zeile. Die wichtigsten: Die Befehle der Seite Kategorien
+  laufen jetzt unter einer Sperre (`CategoryCommandGuard`), vorher ergab ein Doppelklick auf „Speichern“ zwei
+  Kategorien desselben Namens. Bobs zweites Lesen der Kategorienliste unter `bookingGate` hatte keinen Test. Der
+  Satz beim Deaktivieren ohne Monatsstand steht ohne den Vorsatz „BB-Daten nicht lesbar“. Für Punkt 7 vermerkt: Der
+  Spiegel-Lauf würde eine nur in BB angelegte Kategorie als gelöscht markieren.
+  **Nächster Schritt:** Etappe 4 Punkt 4 (Schreibwege ohne YNAB) modellieren. Offen in der Prüfliste: die Frage zum
+  Satz „In YNAB gespeichert, in BB noch nicht sichtbar“ (rot oder gelb, Warnung vor erneutem Speichern).
 - **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
   Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
   auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
@@ -972,6 +978,11 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    ein letztes Mal beobachten (YNABs Vortrag als letzter Vergleichswert), letzter Vollabruf des Spiegels, Export aus
    YNAB (der Export enthält laut YNAB keine Targets und keine Notizen). Danach Rückbau: Context `ynab-sync`, Spiegel, Echo,
    Rückschreibung, YNAB-Felder in den Einstellungen.
+   Vor dem Schalter zu klären (Review-Lauf 2026-12-06 über budgeting-w6s2a): Der Spiegel-Lauf markiert jede Zeile der
+   Kategorienliste als in YNAB gelöscht, die vor seinem Abruf in der Liste stand und in YNABs Antwort fehlt
+   (`CategoryList.rowsAfterFetch`). Eine ohne YNAB-Ziel in BB angelegte Kategorie oder Gruppe (eigene Guid) verschwände
+   so aus Seite, Picker und Bobs Liste, sobald noch einmal gespiegelt wird (Probelauf mit Rückweg). Der Spiegel darf
+   Zeilen, die nur BB kennt, dann nicht markieren.
 
 Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe).
 
