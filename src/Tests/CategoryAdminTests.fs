@@ -252,9 +252,10 @@ let handlerTests =
                   Deleted = false
                   Categories = [ { Id = drogerie; Name = "Drogerie"; Hidden = false; Deleted = false; Internal = false } ] }
             let fetched : Server.YnabClient.MirroredCategories = { Categories = [ one ]; Groups = [ group ] }
-            refreshMirrorWith (fun () -> async { return Ok fetched }) upsert mirrorList |> run
-            refreshMirrorWith (fun () -> async { return Error (RateLimitExceeded 60) }) upsert mirrorList |> run
-            refreshMirrorWith (fun () -> async { return failwith "weg" }) upsert mirrorList |> run
+            let prepareList () = async.Return mirrorList
+            refreshMirrorWith (fun () -> async { return Ok fetched }) upsert prepareList |> run
+            refreshMirrorWith (fun () -> async { return Error (RateLimitExceeded 60) }) upsert prepareList |> run
+            refreshMirrorWith (fun () -> async { return failwith "weg" }) upsert prepareList |> run
             Expect.equal (List.ofSeq written) [ "ledger 1"; "liste 1" ] "nur der gelungene Abruf schreibt, erst ledger_categories, dann die Liste"
     ]
 
@@ -372,7 +373,7 @@ let apiTests =
                             refreshMirrorWith
                                 (fun () -> async { return Ok afterCreate })
                                 (fun _ -> async.Return ())
-                                (fun groups -> Server.Budgeting.CategoryList.mirrorWith listPort DateTime.UtcNow groups) }
+                                (fun () -> Server.Budgeting.CategoryList.prepareMirrorWith listPort DateTime.UtcNow) }
             let api =
                 Server.Api.categoryApiWith
                     (fun _ -> async { return Some "eingerichtet" })
