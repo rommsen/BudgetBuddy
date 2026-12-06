@@ -218,15 +218,48 @@ let pickerTests =
                 [ "Kino"; "Sport"; "Apotheke"; "Lebensmittel"; "Drogerie"; "Ohne Gruppe" ]
                 "Freizeit wie die Liste, Alltag nach BB, ohne Gruppe am Ende"
 
-        testCase "ist die Liste nicht lesbar, kommt LocalReadFailed mit einem deutschen Satz ohne Text der Ausnahme" <| fun () ->
-            let now, _ = freshNow ()
+        // Der laufende Monat ist der Berliner Kalendermonat: am letzten Tag eines Monats um 23:30 UTC ist in Berlin schon
+        // der Folgemonat. Eigenes Jahr 3999, damit `MonthGuard` keinen Monat mit `freshNow` teilt.
+        testCase "kurz vor Mitternacht UTC am Monatsende zeigt der Picker das Verfügbar des Berliner Folgemonats" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let now = DateTime(3999, 1, 31, 23, 30, 0, DateTimeKind.Utc)
+            let raw : YnabMonth =
+                { Month = "3999-02-01"
+                  ToBeBudgeted = eur 100m
+                  Categories =
+                    [ { Id = lebensmittel
+                        Name = "Lebensmittel"
+                        GroupName = "Alltag"
+                        GroupId = Some alltag
+                        Assigned = eur 0m
+                        Activity = eur 0m
+                        Available = eur 45m
+                        Target = None
+                        Hidden = false
+                        Deleted = false
+                        Internal = false } ] }
+            let ynab : CommandHandlers.YnabPort =
+                { FetchMonth = fun _ -> async { return Ok raw }
+                  SetAssigned = fun _ _ _ -> async { return Ok () }
+                  WriteGoal = fun _ _ -> async { return Ok () }
+                  FetchCategoryGoals = fun () -> async { return Ok [] } }
+            match CommandHandlers.observeMonthWith connect ynab now "3999-02-01" |> run with
+            | Ok _ -> ()
+            | Error e -> failtest $"Beobachtung erwartet: {e}"
+            fill
+                connect
+                ([ group internalGroup "Internal Master Category" 0; group alltag "Alltag" 1 ],
+                 [ { category internalGroup 0 rta "Inflow: Ready to Assign" with Kind = ReadyToAssign }
+                   category alltag 0 lebensmittel "Lebensmittel" ])
             let ledger, _ = emptyLedger ()
-            let broken () : Microsoft.Data.Sqlite.SqliteConnection = failwith "Geheimer Text der Ausnahme"
+
+            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
 
             Expect.equal
-                (Server.Api.categoryPickerWith broken ledger now berlin |> run)
-                (Error (YnabError.LocalReadFailed "Kategorienliste nicht lesbar."))
-                "deutscher Satz"
+                (options |> List.map (fun c -> c.Name, c.Available))
+                [ "Inflow: Ready to Assign", Some (eur 100m); "Lebensmittel", Some (eur 45m) ]
+                "der Stand des Februars, nicht der fehlende des Januars"
 
         testCase "eine leere Liste ergibt keine Optionen" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
@@ -234,4 +267,78 @@ let pickerTests =
             let now, _ = freshNow ()
             let ledger, _ = emptyLedger ()
             Expect.equal (Server.Api.categoryPickerWith connect ledger now berlin |> run) (Ok []) "leer"
+    ]
+
+/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
+let private serverLogOf (work: unit -> 'a) : 'a * string =
+    let original = Console.Error
+    use writer = new IO.StringWriter()
+    Console.SetError writer
+    try
+        let result = work ()
+        result, writer.ToString()
+    finally
+        Console.SetError original
+
+/// Eine Liste mit Ready to Assign und einer Kategorie und ein Stand des Monats mit einer Kategorie, deren Goal `goal`
+/// trägt (`null` für keins).
+let private listWithSnapshot (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (monthKey: string) (goal: string) =
+    fill
+        connect
+        ([ group internalGroup "Internal Master Category" 0; group alltag "Alltag" 1 ],
+         [ { category internalGroup 0 rta "Inflow: Ready to Assign" with Kind = ReadyToAssign }
+           category alltag 0 lebensmittel "Lebensmittel" ])
+    use conn = connect ()
+    Dapper.SqlMapper.Execute(
+        conn,
+        """INSERT INTO ynab_month_snapshot (month, to_be_budgeted, fetched_at, stale) VALUES (@month, 100000, '2026-12-01', 0);
+           INSERT INTO ynab_month_snapshot_categories
+               (month, category_id, name, group_name, group_id, assigned, activity, available, goal, hidden, deleted, is_internal)
+           VALUES (@month, @id, 'Lebensmittel', 'Alltag', @groupId, 0, 0, 45000, @goal, 0, 0, 0)""",
+        {| month = monthKey; id = string lebensmittel; groupId = string alltag; goal = goal |}
+    )
+    |> ignore
+
+/// Ohne Zahlen: jede Option der Liste mit `Available = None`.
+let private withoutFigures =
+    [ "Inflow: Ready to Assign", None; "Lebensmittel", None ]
+
+[<Tests>]
+let unreadableFiguresTests =
+    // Geteilt: das Server-Log (`Console.SetError`); die Datenbank ist je Fall eigen.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Kategorie-Picker: Stand des Monats nicht lesbar" [
+        testCase "wirft das Lesen des Stands, kommen alle Optionen ohne Verfügbar und das Log nennt nur den Typnamen" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let now, monthKey = freshNow ()
+            listWithSnapshot connect monthKey null
+            do
+                use conn = connect ()
+                Dapper.SqlMapper.Execute(conn, "DROP TABLE ynab_month_snapshot_categories") |> ignore
+            let ledger, _ = emptyLedger ()
+
+            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect ledger now berlin |> run)
+
+            Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
+            Expect.stringContains
+                log
+                $"Verfügbar {monthKey} für die Kategorie-Picker lesen gescheitert, es geht ohne weiter: SqliteException"
+                "Log-Zeile mit dem Typnamen"
+            Expect.isFalse (log.Contains "no such table") "kein Text der Ausnahme im Log"
+
+        testCase "liefert das Lesen des Stands einen Fehler, kommen alle Optionen ohne Verfügbar und das Log nennt den Grund" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let now, monthKey = freshNow ()
+            listWithSnapshot connect monthKey "kein Goal"
+            let ledger, _ = emptyLedger ()
+
+            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect ledger now berlin |> run)
+
+            Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
+            Expect.stringContains
+                log
+                $"YNAB-Stand {monthKey} für die Kategorie-Picker lesen gescheitert, es geht ohne weiter: Goal von {lebensmittel} im YNAB-Stand {monthKey} nicht lesbar"
+                "Log-Zeile mit dem Grund"
     ]
