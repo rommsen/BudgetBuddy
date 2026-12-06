@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:40 -- Modeling / Promoted: ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 18:40 -- Modeling / Refined: ledger-b3q6w und budgeting-w6s2a
 
 **Type:** Modeling / Refine
