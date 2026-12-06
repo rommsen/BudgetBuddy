@@ -383,8 +383,11 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
                                             Date = input.Date
                                             Memo = input.Memo
                                         }
+                                        // Erst den Rumpf bauen, dann speichern: scheitert der Rumpf, antwortet der
+                                        // Catch mit `preview_failed`, und es liegt keine Vorschau im Speicher.
+                                        let body = previewJson preview
                                         deps.Store.Add preview
-                                        return! respond 200 (previewJson preview) earlyReturn ctx
+                                        return! respond 200 body earlyReturn ctx
             with ex ->
                 eprintfn "[Bot] Vorschau fehlgeschlagen: %O" ex
                 return! respond 500 (errorBody "preview_failed" previewFailedText []) earlyReturn ctx

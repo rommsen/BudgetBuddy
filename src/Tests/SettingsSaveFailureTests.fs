@@ -84,6 +84,23 @@ let tests =
                 "fester Satz"
             Expect.isFalse ((sprintf "%A" result).Contains secret) "kein Text der Ausnahme in der Antwort"
             Expect.stringContains log secret "die Ausnahme steht im Server-Log"
+            Expect.stringContains log "InvalidOperationException" "samt Typ und Stack"
+
+        testCase "Sync-Einstellungen: eine Ausnahme beim Speichern ergibt den festen Satz, die Ausnahme steht im Server-Log" <| fun () ->
+            let secret = secretText ()
+            let result, log =
+                serverLogOf (fun () ->
+                    saveSyncSettingsWith
+                        (throwingSetSetting secret)
+                        { DaysToFetch = 21; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 60 }
+                    |> run)
+            Expect.equal
+                result
+                (Error (SettingsError.DatabaseError ("save_sync_settings", "Der Grund steht im Server-Log.")))
+                "fester Satz"
+            Expect.isFalse ((sprintf "%A" result).Contains secret) "kein Text der Ausnahme in der Antwort"
+            Expect.stringContains log secret "die Ausnahme steht im Server-Log"
+            Expect.stringContains log "InvalidOperationException" "samt Typ und Stack"
 
         testCase "Lena-Farbe: eine Ablehnung der Prüfung bleibt der Satz der Prüfung" <| fun () ->
             let result = saveLenaFlagColorWith (fun _ -> async.Return (Error "Unbekannte Farbe")) (Some "lila") |> run
