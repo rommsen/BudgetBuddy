@@ -1,7 +1,7 @@
 ---
 id: budgeting-c4t7k
 title: "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-06
