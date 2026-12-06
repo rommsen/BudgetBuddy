@@ -2094,8 +2094,8 @@ type private BatchCandidate = {
 /// Ziel gleich Ist: unverändert, ohne Ereignis), schreibt für jede geänderte Buchung ein
 /// eigenes `EntryReviewMarkChangedInBb` und sendet danach EINEN Sammel-PATCH mit den
 /// verknüpften Buchungen. Eine nicht verknüpfte geänderte Buchung bekommt wie im Einzelweg
-/// `EntryReviewMarkWriteBackFailed` mit `reviewMarkNotLinkedReason` (ADR 0050 Punkt 12,
-/// ledger-y67ys). Scheitert der PATCH, trägt jede Buchung darin denselben Grund; nennt die
+/// `EntryReviewMarkWriteBackFailed` mit `reviewMarkNotLinkedReason`, im selben Schreiben wie
+/// ihr Ereignis und vor dem PATCH (ADR 0050 Punkt 12, ledger-y67ys). Scheitert der PATCH, trägt jede Buchung darin denselben Grund; nennt die
 /// Antwort einzelne nicht gespeicherte Buchungen, gelten nur diese als gescheitert. Ohne
 /// geänderte verknüpfte Buchung geht kein PATCH hinaus. Läuft unter der
 /// Schreib-Sperre (`WriteGuard`, ledger-kfd5m): Laden der Buchungen, Ereignisse und PATCH
@@ -2138,17 +2138,26 @@ let private changeReviewMarkBatch
             if List.isEmpty changed then
                 return Ok { Changed = []; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
             else
+                // Ein Schreiben, eine Transaktion: eine nicht verknüpfte Buchung bekommt ihren Fehlvermerk direkt
+                // hinter ihrem `EntryReviewMarkChangedInBb`. Bricht der Ablauf danach ab (Push wirft, Neustart),
+                // steht sie nie geprüft ohne Grund da, und „Erneut senden“ greift (ADR 0050 Punkt 12).
                 do!
                     Ledger.Persistence.appendAndApply [
-                        for c in changed ->
-                            reviewMarkEvent c.EntryId now UserInBb (
-                                EntryReviewMarkChangedInBb {
-                                    OldApproved = fst c.Previous
-                                    NewApproved = fst c.Target
-                                    OldCleared = snd c.Previous
-                                    NewCleared = snd c.Target
-                                }
-                            )
+                        for c in changed do
+                            yield
+                                reviewMarkEvent c.EntryId now UserInBb (
+                                    EntryReviewMarkChangedInBb {
+                                        OldApproved = fst c.Previous
+                                        NewApproved = fst c.Target
+                                        OldCleared = snd c.Previous
+                                        NewCleared = snd c.Target
+                                    }
+                                )
+                            if c.YnabTransactionId.IsNone then
+                                yield
+                                    reviewMarkEvent c.EntryId now UserInBb (
+                                        EntryReviewMarkWriteBackFailed { Reason = reviewMarkNotLinkedReason }
+                                    )
                     ]
 
                 let items : Ynab.ReviewMarkBatchItem list =
@@ -2172,12 +2181,13 @@ let private changeReviewMarkBatch
 
                 let writeBacks = changed |> List.map (fun c -> c, reasonOf c)
 
+                // Nur die Fehler aus dem PATCH; der Fehlvermerk einer nicht verknüpften Buchung steht schon.
                 do!
                     Ledger.Persistence.appendAndApply [
                         for c, reason in writeBacks do
-                            match reason with
-                            | Some r -> reviewMarkEvent c.EntryId now UserInBb (EntryReviewMarkWriteBackFailed { Reason = r })
-                            | None -> ()
+                            match c.YnabTransactionId, reason with
+                            | Some _, Some r -> reviewMarkEvent c.EntryId now UserInBb (EntryReviewMarkWriteBackFailed { Reason = r })
+                            | _ -> ()
                     ]
 
                 let (outcomes: ReviewMarkBatchChange list) =

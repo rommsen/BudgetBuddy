@@ -1950,6 +1950,10 @@ let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =
 let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
     Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort
 
+/// Der laufende Monat am Berliner Kalendertag des Zeitpunkts `now` (UTC). Gemeinsam für Budget-Seite und Kategorien.
+let private berlinMonthKey (berlinZone: TimeZoneInfo) (now: DateTime) : string =
+    Server.Budgeting.Domain.currentMonthKey (Server.Budgeting.Domain.berlinToday berlinZone now)
+
 /// Die Budget-Seite ohne Settings, Netz und Uhr: liest den Monat live aus YNAB. Nur "Targets
 /// anwenden" und "Verschieben" schreiben (nach YNAB und in die Budget-Bewegungen), "Target pausieren"
 /// schreibt nur in BB. "Verschieben"
@@ -1963,9 +1967,14 @@ let budgetApiWith
     : BudgetApi =
     let ynabSettings () = ynabSettingsWith setting
     let today () = Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())
+    // Liest die Uhr einmal: UTC-Zeitpunkt und Berliner Tag aus demselben Aufruf. So fallen in der Sekunde des
+    // Berliner Monatswechsels Kettenende und Monat der Target-Übernahme nicht auseinander.
+    let clock () =
+        let now = utcNow ()
+        Server.Budgeting.Domain.berlinToday berlinZone now, now
     // BBs Kette ab dem Anker für Lesen und Nachziehen (budgeting-q2h9k): der laufende Monat bestimmt das Kettenende BB.
-    let runningChain () : Server.Budgeting.QueryHandlers.RunningChainSource option =
-        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey (today ()) }
+    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource option =
+        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey day }
     { getBudgetFrame = fun () -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
         return! withYnabPort tokenOpt budgetOpt framePortFor (fun port ->
@@ -1974,12 +1983,14 @@ let budgetApiWith
 
       getBudgetMonth = fun monthKeyText -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
-        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain ()) (today ()) (utcNow ())
+        let day, now = clock ()
+        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain day) day now
       }
 
       syncBudgetMonth = fun monthKeyText -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
-        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain ()) (today ()) (utcNow ())
+        let day, now = clock ()
+        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain day) day now
       }
 
       previewTargets = fun monthKeyText -> async {
@@ -2058,7 +2069,7 @@ let budgetApiWith
       getTargetCheck = fun () -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()
         let portFor token budgetId =
-            Server.Budgeting.QueryHandlers.liveTargetCheckPort (portFor token budgetId) utcNow (fun () -> Server.Budgeting.Domain.currentMonthKey (today ()))
+            Server.Budgeting.QueryHandlers.liveTargetCheckPort (portFor token budgetId) utcNow (fun () -> berlinMonthKey berlinZone (utcNow ()))
         return! targetCheckWith tokenOpt budgetOpt portFor (today ())
       }
 
@@ -2116,8 +2127,7 @@ let categoryApiWith
             return! withYnabPort tokenOpt budgetOpt portFor run
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
-    let currentMonth () =
-        Server.Budgeting.Domain.currentMonthKey (Server.Budgeting.Domain.berlinToday berlinZone (utcNow ()))
+    let currentMonth () = berlinMonthKey berlinZone (utcNow ())
     { getCategoryGroups = fun () -> withPort (Server.Budgeting.Categories.groupsWith connect)
       saveCategory =
         fun save ->

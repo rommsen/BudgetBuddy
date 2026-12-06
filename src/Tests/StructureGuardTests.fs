@@ -716,11 +716,13 @@ let private apiWirings =
       // Nachziehen mit Kette sind auf einer eigenen Datenbank mit Fake-Kassenbuch getestet
       // (`BudgetRunningComparisonTests`), ebenso die Weitergabe der Kette in `Api.budgetMonthFor` und
       // `Api.syncBudgetMonthFor`. Hier bleibt der Anschluss an die Datenbank der Anwendung, das Kassenbuch, den
-      // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` und `syncBudgetMonth`.
+      // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` und `syncBudgetMonth`. Beide lesen die Uhr je Aufruf
+      // einmal (`clock`), Kettenende und Monat der Target-Übernahme kommen aus demselben Zeitpunkt.
       @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
-      @"\bSome\s*\{\s*Port\s*=\s*liveRunningChainPort\s*;\s*CurrentMonth\s*=\s*Server\.Budgeting\.Domain\.currentMonthKey\s+\(today\s*\(\)\)\s*\}"
-      @"\bbudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s*\(\)\)\s+\(today\s*\(\)\)\s+\(utcNow\s*\(\)\)"
-      @"\bsyncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s*\(\)\)\s+\(today\s*\(\)\)\s+\(utcNow\s*\(\)\)"
+      @"\blet\s+clock\s*\(\)\s*=\s*let\s+now\s*=\s*utcNow\s*\(\)\s+Server\.Budgeting\.Domain\.berlinToday\s+berlinZone\s+now\s*,\s*now\b"
+      @"\brunningChain\s*\(day:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s+option\s*=\s*Some\s*\{\s*Port\s*=\s*liveRunningChainPort\s*;\s*CurrentMonth\s*=\s*Server\.Budgeting\.Domain\.currentMonthKey\s+day\s*\}"
+      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
+      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
@@ -937,9 +939,10 @@ let hostedServiceGuardTests =
                   "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
-                  "    let runningChain () : Server.Budgeting.QueryHandlers.RunningChainSource option =\n        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey (today ()) }\n"
-                  "        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain ()) (today ()) (utcNow ())\n"
-                  "        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain ()) (today ()) (utcNow ())\n"
+                  "    let clock () =\n        let now = utcNow ()\n        Server.Budgeting.Domain.berlinToday berlinZone now, now\n"
+                  "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource option =\n        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey day }\n"
+                  "        let day, now = clock ()\n        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain day) day now\n"
+                  "        let day, now = clock ()\n        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain day) day now\n"
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
@@ -972,9 +975,12 @@ let hostedServiceGuardTests =
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith fakeConnection liveLedgerInputPort", "Kette auf fremder Datenbank"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith Persistence.getConnection fakeLedgerInputPort", "Kette mit fremdem Kassenbuch"
                   "Port = liveRunningChainPort;", "Port = fakeRunningChainPort;", "Seite mit fremder Kette"
-                  "currentMonthKey (today ())", "currentMonthKey (DateOnly.FromDateTime DateTime.Today)", "Kettenende am Prozess-Tag"
-                  "portFor (runningChain ()) (today ()) (utcNow ())", "portFor None (today ()) (utcNow ())", "Lesen ohne Kette"
-                  "framePortFor (runningChain ()) (today ()) (utcNow ())", "framePortFor None (today ()) (utcNow ())", "Nachziehen ohne Kette"
+                  "currentMonthKey day }", "currentMonthKey (DateOnly.FromDateTime DateTime.Today) }", "Kettenende am Prozess-Tag"
+                  "berlinToday berlinZone now, now", "berlinToday berlinZone (utcNow ()), now", "Berliner Tag aus einem zweiten Uhr-Aufruf"
+                  "portFor (runningChain day) day now", "portFor None day now", "Lesen ohne Kette"
+                  "framePortFor (runningChain day) day now", "framePortFor None day now", "Nachziehen ohne Kette"
+                  "clock ()\n        return! budgetMonthFor", "clock ()\n        let day = today ()\n        return! budgetMonthFor", "Lesen mit zweitem Uhr-Aufruf für den Tag"
+                  "clock ()\n        return! syncBudgetMonthFor", "clock ()\n        let now = utcNow ()\n        return! syncBudgetMonthFor", "Nachziehen mit zweitem Uhr-Aufruf für den Zeitpunkt"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"

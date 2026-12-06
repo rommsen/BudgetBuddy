@@ -346,6 +346,58 @@ let batchCommandTests =
                 | ReviewMarkSendFailed _ -> ()
                 | other -> failtest $"erwartet SendFailed, war {other}"
 
+        // Mischfall: der Netzfehler trifft nur die verknüpfte Buchung, die nicht verknüpfte behält ihren
+        // eigenen Grund. Gegenprobe: ein Fall `| _, Error err` vor `| None, _` in `reasonOf` macht ihn rot.
+        testCase "Netzfehler im Mischfall: nicht verknüpfte trägt den Verknüpfungsgrund, verknüpfte den YNAB-Fehler" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            let linked, _ = seedLinkedOn account false Uncleared
+            let probe = BatchProbe(Error (YnabError.NetworkError "Timeout"))
+            let outcome =
+                setReviewMarkBatch at probe.Push (BatchPicked [ guidOf unlinked; guidOf linked ])
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal
+                (entryOf unlinked).ReviewMarkWriteBackFailure
+                (Some reviewMarkNotLinkedReason)
+                "nicht verknüpfte: Verknüpfungsgrund"
+            let linkedReason = (entryOf linked).ReviewMarkWriteBackFailure
+            Expect.isSome linkedReason "verknüpfte: Grund am Zustand"
+            Expect.stringContains linkedReason.Value "Timeout" "verknüpfte: YNAB-Fehlertext"
+            let writeBackOf id = (outcome.Changed |> List.find (fun c -> c.EntryId = guidOf id)).WriteBack
+            Expect.equal (writeBackOf unlinked) (ReviewMarkSendFailed reviewMarkNotLinkedReason) "Antwort: Verknüpfungsgrund"
+            Expect.equal (writeBackOf linked) (ReviewMarkSendFailed linkedReason.Value) "Antwort: YNAB-Fehlertext"
+
+        // Regression (Review zu ledger-y67ys): der Fehlvermerk der nicht verknüpften Buchung stand erst im
+        // zweiten Schreiben nach dem PATCH. Warf der Push, blieb sie in BB geprüft ohne Grund, und „Erneut
+        // senden“ griff nicht. Er gehört ins selbe Schreiben wie ihr `EntryReviewMarkChangedInBb` (ADR 0050 Punkt 12).
+        testCase "wirft der Sammel-Push, trägt die nicht verknüpfte Buchung trotzdem den Grund" <| fun () ->
+            let account = freshAccount ()
+            let unlinked = seedUnlinked account
+            let linked, _ = seedLinkedOn account false Uncleared
+            let throwingPush : ReviewMarkBatchPush =
+                fun _ -> async { return failwith "Push abgebrochen" }
+            let thrown =
+                try
+                    setReviewMarkBatch at throwingPush (BatchPicked [ guidOf unlinked; guidOf linked ])
+                    |> Async.RunSynchronously
+                    |> ignore
+                    false
+                with _ -> true
+            Expect.isTrue thrown "der Push wirft"
+            Expect.equal
+                (entryOf unlinked).ReviewMarkWriteBackFailure
+                (Some reviewMarkNotLinkedReason)
+                "Grund steht schon vor dem PATCH"
+            Expect.equal
+                (eventTypesOf unlinked)
+                [ "CashExpenseAdded"; "EntryReviewMarkChangedInBb"; "EntryReviewMarkWriteBackFailed" ]
+                "Changed und Failed im ersten Schreiben"
+            Expect.equal
+                (eventTypesOf linked)
+                [ "EntryObservedInYnab"; "EntryReviewMarkChangedInBb" ]
+                "verknüpfte: Ereignis vor dem PATCH, Fehlvermerk erst aus dem PATCH"
+
         testCase "HTTP 429 trifft alle Buchungen des PATCH mit demselben Grund" <| fun () ->
             let account = freshAccount ()
             let seeded = [ for _ in 1..2 -> seedLinkedOn account false Uncleared ]
