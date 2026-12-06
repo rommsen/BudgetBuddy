@@ -272,13 +272,32 @@ let categoryBatchCommandTests =
             let account = freshAccount ()
             let unlinked = seedUnlinked account
             let linked, _ = seedLinked account None []
+            // Review ledger-p4n7c: ein Übertrag in der Auswahl bleibt auch ohne Ziel übersprungen, ohne Ereignis.
+            let transfer, _ = seedLinked account None []
+            appendAndApply [
+                eventOn transfer UserInBb (
+                    EntryTransferTargetSetInBb {
+                        OldCategory = None
+                        OldPayee = Some "Rewe"
+                        OldTransferAccountId = None
+                        NewTransferAccountId = YnabAccountId (Guid.NewGuid())
+                        NewTransferAccountName = "Tagesgeld"
+                        TransferPayeeId = "payee"
+                        NewPayee = Some "Transfer : Tagesgeld"
+                    }
+                )
+            ]
+            |> Async.RunSynchronously
+            let transferBefore = eventTypesOf transfer
             let ids = [ unlinked; linked ]
             let befores = ids |> List.map eventTypesOf
             let outcome =
-                setEntryCategoryBatch at None (BatchPicked (ids |> List.map guidOf)) (Some (idOf catA))
+                setEntryCategoryBatch at None (BatchPicked ((ids @ [ transfer ]) |> List.map guidOf)) (Some (idOf catA))
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ CategoryNotSent; CategoryNotSent ] "nicht gesendet"
+            Expect.equal outcome.Skipped [ SkipTransfer ] "der Übertrag ist übersprungen"
+            Expect.equal (eventTypesOf transfer) transferBefore "kein Ereignis auf dem Übertrag"
             for entryId, before in List.zip ids befores do
                 Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
                 Expect.equal (entryOf entryId).Category (Some catA) "Kategorie in BB"

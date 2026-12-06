@@ -1850,8 +1850,8 @@ let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers
 /// dafür, dass zwei gleichzeitige Auslöser nur einen YNAB-Abruf auslösen.
 let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =
     async {
-        let! token = Core.Settings.getSetting "ynab_token"
-        let! budget = Core.Settings.getSetting "ynab_default_budget_id"
+        let! token = Core.Settings.getSetting Server.YnabTarget.TokenSettingKey
+        let! budget = Core.Settings.getSetting Server.YnabTarget.BudgetSettingKey
 
         match token, budget with
         | None, _ -> return Error "Kein YNAB-Token hinterlegt"
@@ -2071,15 +2071,15 @@ let retryReviewMarkWriteBack
     : Async<Result<ReviewMarkWriteBack, string>> =
     WriteGuard.exclusive (
         async {
-            match! Ledger.Persistence.loadEntry entryId with
-            | None -> return Error "Buchung nicht gefunden"
-            | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
-            | Some entry when entry.ReviewMarkWriteBackFailure.IsNone -> return Ok ReviewMarkNotSent
+            let! loaded = Ledger.Persistence.loadEntry entryId
+            match loaded, push with
+            | None, _ -> return Error "Buchung nicht gefunden"
+            | Some entry, _ when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
+            | Some entry, _ when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some entry, _ when entry.ReviewMarkWriteBackFailure.IsNone -> return Ok ReviewMarkNotSent
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, der alte Fehlschlag bleibt stehen.
-            | Some _ when push.IsNone -> return Ok ReviewMarkNotSent
-            | Some entry ->
-                let push = push.Value
+            | Some _, None -> return Ok ReviewMarkNotSent
+            | Some entry, Some push ->
                 // Der Ist-Stand geht hinaus; `cleared` nur, wenn er nicht Reconciled ist.
                 let cleared =
                     match entry.Cleared with
@@ -2159,9 +2159,10 @@ type private BatchCandidate = {
 /// Buchung wie `changeReviewMark` (gelöscht oder unbekannt: gescheitert, ohne Ereignis;
 /// Ziel gleich Ist: unverändert, ohne Ereignis), schreibt für jede geänderte Buchung ein
 /// eigenes `EntryReviewMarkChangedInBb` und sendet danach EINEN Sammel-PATCH mit den
-/// verknüpften Buchungen. Eine nicht verknüpfte geänderte Buchung bekommt wie im Einzelweg
-/// `EntryReviewMarkWriteBackFailed` mit `reviewMarkNotLinkedReason`, im selben Schreiben wie
-/// ihr Ereignis und vor dem PATCH (ADR 0050 Punkt 12, ledger-y67ys). Scheitert der PATCH, trägt jede Buchung darin denselben Grund; nennt die
+/// verknüpften Buchungen. Mit YNAB-Ziel bekommt eine nicht verknüpfte geänderte Buchung wie im
+/// Einzelweg `EntryReviewMarkWriteBackFailed` mit `reviewMarkNotLinkedReason`, im selben Schreiben
+/// wie ihr Ereignis und vor dem PATCH (ADR 0050 Punkt 12, ledger-y67ys); ohne Ziel nur die
+/// Ereignisse, jede Buchung `ReviewMarkNotSent` (ADR 0112 Punkt 3). Scheitert der PATCH, trägt jede Buchung darin denselben Grund; nennt die
 /// Antwort einzelne nicht gespeicherte Buchungen, gelten nur diese als gescheitert. Ohne
 /// geänderte verknüpfte Buchung geht kein PATCH hinaus. Läuft unter der
 /// Schreib-Sperre (`WriteGuard`, ledger-kfd5m): Laden der Buchungen, Ereignisse und PATCH
@@ -2204,8 +2205,8 @@ let private changeReviewMarkBatch
             if List.isEmpty changed then
                 return Ok { Changed = []; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
             else
-                // Ein Schreiben, eine Transaktion: eine nicht verknüpfte Buchung bekommt ihren Fehlvermerk direkt
-                // hinter ihrem `EntryReviewMarkChangedInBb`. Bricht der Ablauf danach ab (Push wirft, Neustart),
+                // Ein Schreiben, eine Transaktion: mit YNAB-Ziel bekommt eine nicht verknüpfte Buchung ihren Fehlvermerk
+                // direkt hinter ihrem `EntryReviewMarkChangedInBb` (ohne Ziel keinen, ADR 0112 Punkt 3). Bricht der Ablauf danach ab (Push wirft, Neustart),
                 // steht sie nie geprüft ohne Grund da, und „Erneut senden“ greift (ADR 0050 Punkt 12).
                 do!
                     Ledger.Persistence.appendAndApply [
@@ -2513,6 +2514,9 @@ let transferPayeeName (accountName: string) : string = $"Transfer : {accountName
 let transferSplitReason = "Die Buchung ist aufgeteilt, ein Übertrag geht nur für eine einzelne Buchung"
 let transferNotLinkedReason = "Die Buchung ist noch nicht mit YNAB verknüpft"
 let transferUnknownPayeeReason = "BB kennt den Payee vor dem Übertrag nicht, bitte in YNAB ändern"
+/// Die Kategorie auf einem Übertrag ohne YNAB-Ziel (Review ledger-p4n7c): `clearTransfer` braucht heute YNAB, ohne
+/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-t8k2h.
+let transferClearWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
 let describeTransferPushError (error: YnabError) : string =
@@ -2878,7 +2882,8 @@ let private clearTransfer
 /// (Actor `UserInBb`) und ruft danach den Push. Ziel gleich Ist (`categorizationIdentity`):
 /// kein Ereignis, kein Push, `CategoryUnchanged`. Läuft unter der Schreib-Sperre
 /// (`WriteGuard`), nie während eines Spiegel-Laufs. Bei einem Übertrag zwischen
-/// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs).
+/// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs); ohne
+/// YNAB-Ziel lehnt der Befehl ihn ohne Ereignis ab (`transferClearWithoutYnabReason`, bis ledger-t8k2h).
 let setEntryCategory
     (now: DateTime)
     (push: CategoryPush option)
@@ -2908,6 +2913,8 @@ let setEntryCategory
 
                     match targetRef with
                     | Error reason -> return Error reason
+                    | Ok _ when blocked = Some SkipTransfer && push.IsNone ->
+                        return Error transferClearWithoutYnabReason
                     | Ok newCategory when blocked = Some SkipTransfer ->
                         return! clearTransfer now transfer entry names newCategory
                     | Ok newCategory ->
@@ -2953,9 +2960,10 @@ let categoryNotSavedReason = "YNAB hat die Buchung im Sammelaufruf nicht gespeic
 /// `setEntryCategory`: nicht änderbar (`categoryNotChangeable`) oder Ziel gleich Ist
 /// (`categorizationIdentity`) wird übersprungen, ohne Ereignis und ohne PATCH. Für jede
 /// geänderte Buchung steht ein eigenes `EntryRecategorized`, danach geht EIN Sammel-PATCH
-/// mit den verknüpften hinaus (ohne verknüpfte kein PATCH). Eine nicht verknüpfte Buchung
-/// bekommt `EntryCategorizationWriteBackFailed` (Grund `categoryNotLinkedReason`), scheitert
-/// der PATCH, trägt jede Buchung darin einen Fehlschlag mit der Baseline aus
+/// mit den verknüpften hinaus (ohne verknüpfte kein PATCH). Mit YNAB-Ziel bekommt eine nicht
+/// verknüpfte Buchung `EntryCategorizationWriteBackFailed` (Grund `categoryNotLinkedReason`);
+/// ohne Ziel bleibt es bei den Ereignissen, jedes `WriteBack` ist `CategoryNotSent` (ADR 0112
+/// Punkt 3). Scheitert der PATCH, trägt jede Buchung darin einen Fehlschlag mit der Baseline aus
 /// `categoryBaseline`; nennt die Antwort einzelne nicht gespeicherte Ids, gelten nur diese
 /// als gescheitert. Erfolg bei offenem früheren Fehlschlag schreibt
 /// `EntryCategorizationWrittenBackToYnab`. Läuft unter der Schreib-Sperre (`WriteGuard`).
@@ -3674,6 +3682,9 @@ let amountSplitCounterpartReason =
 /// Ein Übertrag mit einem Tracking-Konto auf einer der beiden Seiten (Roman, 2026-12-02).
 let amountTrackingTransferReason =
     "Übertrag mit einem Tracking-Konto, der Betrag lässt sich vorerst nur in YNAB ändern"
+/// Der Betrag eines ganzen Übertrags ohne YNAB-Ziel (Review ledger-p4n7c): BB zieht die Gegenbuchung heute
+/// nur nach einem erfolgreichen Update nach, ohne Ziel bliebe das Paar unausgeglichen. Den Weg baut ledger-g6x1m.
+let amountTransferWithoutYnabReason = "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern."
 let amountSplitPendingReason =
     "Die Aufteilung ist noch nicht in YNAB, bitte zuerst erneut senden"
 /// `setEntrySplitsWithAmount` für eine unaufgeteilte Buchung: ihr Betrag geht über `setEntryAmount`.
@@ -4788,7 +4799,8 @@ let private amountLockReason
 /// Befehl mit dem alten Betrag). `newAmount` trägt das Vorzeichen (geprüft an der API-Grenze,
 /// `Server.Validation.validateAmountChange`). Abgelehnt ohne Ereignis und ohne Push: unbekannte
 /// Buchung, was `amountNotChangeableReason` sperrt, ein Übertrag mit einem Tracking-Konto auf
-/// einer der beiden Seiten (`isTrackingAccount`, live geprüft) und eine aufgeteilte Buchung (ihr
+/// einer der beiden Seiten (`isTrackingAccount`, live geprüft), ohne YNAB-Ziel jeder ganze Übertrag
+/// (`amountTransferWithoutYnabReason`, ohne Tracking-Prüfung) und eine aufgeteilte Buchung (ihr
 /// Betrag geht mit der Aufteilung, `setEntrySplitsWithAmount`). Ziel gleich Ist: weder Ereignis
 /// noch Push (`AmountUnchanged`). Sonst zuerst `EntryAmountChangedInBb`, danach der Push
 /// (Reihenfolge wie ADR 0050, Punkt 5). Bei einem ganzen Übertrag zieht YNAB die Gegenbuchung mit;
@@ -4810,7 +4822,16 @@ let setEntryAmount
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
                 let! partner = loadTransferPartner entry
-                let! lockReason = amountLockReason isTrackingAccount entry partner
+                let! lockReason =
+                    match push with
+                    // Ohne YNAB-Ziel ein ganzer Übertrag: abgelehnt vor der Tracking-Prüfung, die übrigen Sperrgründe
+                    // gehen vor (Review ledger-p4n7c, bis ledger-g6x1m).
+                    | None when isWholeTransfer entry ->
+                        async.Return (
+                            amountNotChangeableReason entry partner
+                            |> Option.orElse (Some amountTransferWithoutYnabReason)
+                        )
+                    | _ -> amountLockReason isTrackingAccount entry partner
                 match lockReason with
                 | Some reason -> return Error reason
                 | None when not (List.isEmpty entry.Splits) -> return Error amountSplitRouteReason

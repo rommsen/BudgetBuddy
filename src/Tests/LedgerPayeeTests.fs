@@ -970,13 +970,7 @@ let ynabPushSettingsTests =
             | Some push -> Expect.equal (send push) (Ok ("t-1", YnabBudgetId "b-1")) "Token und Budget"
             | None -> failtest "erwartet einen Push"
 
-        testCase "ohne Token gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
-            Expect.isNone (withoutTarget [ "ynab_default_budget_id", "b-1" ]) "kein YNAB-Ziel"
-
-        testCase "ohne Budget gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
+        // Welche Einstellungen ein Ziel ergeben, prüft `YnabTargetTests` an `YnabTarget.decide`; hier nur ein Fall.
+        testCase "ohne YNAB-Ziel gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
             Expect.isNone (withoutTarget [ "ynab_token", "t-1" ]) "kein YNAB-Ziel"
-
-        testCase "Token oder Budget nur aus Leerzeichen gilt als kein YNAB-Ziel" <| fun () ->
-            Expect.isNone (withoutTarget [ "ynab_token", "   "; "ynab_default_budget_id", "b-1" ]) "Token leer"
-            Expect.isNone (withoutTarget [ "ynab_token", "t-1"; "ynab_default_budget_id", " " ]) "Budget leer"
     ]

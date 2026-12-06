@@ -663,6 +663,29 @@ let ynabPushFactories =
       "payeePush", "PayeePush", "updatePayee"
       "amountPush", "AmountPush", "updateAmount" ]
 
+/// Die Endpoints des Kassenbuchs mit Feld-Push (Review ledger-p4n7c): Endpoint, Fabrik und Befehl. Ein `None` statt
+/// `push` kompilierte, und der Befehl schriebe still nur in BB.
+let ledgerPushEndpoints =
+    [ "setReviewMark", "reviewMarkPush", "setReviewMark"
+      "restoreReviewMark", "reviewMarkPush", "restoreReviewMark"
+      "retryReviewMarkWriteBack", "reviewMarkPush", "retryReviewMarkWriteBack"
+      "setReviewMarkBatch", "reviewMarkBatchPush", "setReviewMarkBatch"
+      "restoreReviewMarkBatch", "reviewMarkBatchPush", "restoreReviewMarkBatch"
+      "setEntryCategory", "categoryPush", "setEntryCategory"
+      "retryCategorizationWriteBack", "categoryPush", "retryCategorizationOrSplitWriteBack"
+      "setEntryCategoryBatch", "categoryBatchPush", "setEntryCategoryBatch"
+      "setLenaFlag", "flagPush", "setLenaFlag"
+      "restoreFlag", "flagPush", "restoreFlag"
+      "retryFlagWriteBack", "flagPush", "retryFlagWriteBack"
+      "setLenaFlagBatch", "flagBatchPush", "setLenaFlagBatch"
+      "restoreFlagBatch", "flagBatchPush", "restoreFlagBatch"
+      "setEntryMemo", "memoPush", "setEntryMemo"
+      "retryMemoWriteBack", "memoPush", "retryMemoWriteBack"
+      "setEntryPayee", "payeePush", "setEntryPayee"
+      "retryPayeeWriteBack", "payeePush", "retryPayeeWriteBack"
+      "setEntryAmount", "amountPush", "setEntryAmount"
+      "retryAmountWriteBack", "amountPush", "retryAmountWriteBack" ]
+
 /// Die Endpoints sind Record-Felder in `Api.fs` und reichen Funktionswerte gleichen Typs durch. Ein
 /// leerer Ersatz kompilierte, und der laufende Server ließe etwa bei geänderten Zugangsdaten den
 /// gespeicherten Wert liegen. Jeder Eintrag ist die ganze Verdrahtung eines Felds.
@@ -795,6 +818,14 @@ let private apiWirings =
     // `ynabPushWith` und ruft genau ihren `YnabClient.update*`.
     @ [ for name, pushType, call in ynabPushFactories ->
           $@"\b{name}\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{pushType}\s+option>\s*=\s*ynabPushWith\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s+budgetId\s*->\s*YnabClient\.{call}\s+token\s+budgetId\)\s*(?:\n\s*\n|\z)" ]
+    // Je Endpoint mit Feld-Push (Review ledger-p4n7c): der Push kommt aus seiner Fabrik und geht als `push` an den
+    // Befehl. Die Befehle sind mit und ohne YNAB-Ziel getestet, die Übergabe im Endpoint erreicht kein Test.
+    @ [ for endpoint, factory, command in ledgerPushEndpoints ->
+          $@"\b{endpoint}\s*=\s*fun\b[^{{}}]*\{{[^{{}}]*?\blet!\s+push\s*=\s*{factory}\s*\(\)[^{{}}]*?\bLedger\.CommandHandlers\.{command}\s+DateTime\.UtcNow\s+push\b" ]
+    // Split- und Übertrags-Werkzeuge (Review ledger-p4n7c): `ynabWriteToolsWith` ist mit Fake-Einstellungen und
+    // werfendem `connected` getestet (YnabTargetTests), hier bleibt der Anschluss an die echten Einstellungen.
+    @ [ for kind in [ "Split"; "Transfer" ] ->
+          $@"\b{kind.ToLowerInvariant()}WriteTools\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{kind}WriteTools>\s*=\s*ynabWriteToolsWith\s+Persistence\.Settings\.getSetting\s+connected{kind}WriteTools\s+refused{kind}WriteTools\s*(?:\n\s*\n|\z)" ]
 
 /// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j): `botPushOn` mit dem Client der Fabrik und den
 /// echten Einstellungen (`ynabContext`), `liveDeps` mit dem gemeinsamen Client. Den Push selbst (Konto, Request, ohne
@@ -975,6 +1006,10 @@ let hostedServiceGuardTests =
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
                 @ [ for name, pushType, call in ynabPushFactories ->
                       $"let private {name} () : Async<Ledger.CommandHandlers.{pushType} option> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.{call} token budgetId)\n\n" ]
+                @ [ for endpoint, factory, command in ledgerPushEndpoints ->
+                      $"    {endpoint} = fun entryId -> async {{\n        let! push = {factory} ()\n        return! Ledger.CommandHandlers.{command} DateTime.UtcNow push (Ledger.Events.EntryId entryId)\n    }}\n" ]
+                @ [ for kind in [ "Split"; "Transfer" ] ->
+                      $"let private {kind.ToLowerInvariant()}WriteTools () : Async<Ledger.CommandHandlers.{kind}WriteTools> =\n    ynabWriteToolsWith Persistence.Settings.getSetting connected{kind}WriteTools refused{kind}WriteTools\n\n" ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
             Expect.isEmpty (findMissingApiWirings real) "richtig"
@@ -1111,7 +1146,27 @@ let hostedServiceGuardTests =
                           $"{name} ohne Settings"
                       yield $"YnabClient.{call} token budgetId)", "(fun _ _ -> async.Return (Ok ())))", $"{name} ohne YNAB"
                       yield $"YnabClient.{call} token budgetId)", $"YnabClient.{other} token budgetId)", $"{name} über einen anderen Schreibweg"
-                      yield $"{name} () : Async<Ledger.CommandHandlers.{pushType} option>", $"{name} () : Async<Ledger.CommandHandlers.{pushType}>", $"{name} ohne Option" ] do
+                      yield $"{name} () : Async<Ledger.CommandHandlers.{pushType} option>", $"{name} () : Async<Ledger.CommandHandlers.{pushType}>", $"{name} ohne Option" ]
+                // Je Endpoint mit Feld-Push (Review ledger-p4n7c): `None` statt `push` und ein Push ohne Fabrik.
+                @ [ for endpoint, factory, command in ledgerPushEndpoints do
+                      yield
+                          $"{command} DateTime.UtcNow push (",
+                          $"{command} DateTime.UtcNow None (",
+                          $"{endpoint}: None statt push"
+                      yield
+                          $"push = {factory} ()\n        return! Ledger.CommandHandlers.{command} ",
+                          $"push = async.Return None\n        return! Ledger.CommandHandlers.{command} ",
+                          $"{endpoint}: Push ohne Fabrik" ]
+                // Split- und Übertrags-Werkzeuge: ohne echte Einstellungen und immer abgelehnt.
+                @ [ for kind in [ "Split"; "Transfer" ] do
+                      yield
+                          $"ynabWriteToolsWith Persistence.Settings.getSetting connected{kind}",
+                          $"ynabWriteToolsWith (fun _ -> async.Return None) connected{kind}",
+                          $"{kind}-Werkzeuge ohne Settings"
+                      yield
+                          $"connected{kind}WriteTools refused{kind}WriteTools",
+                          $"refused{kind}WriteTools refused{kind}WriteTools",
+                          $"{kind}-Werkzeuge nie verbunden" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 

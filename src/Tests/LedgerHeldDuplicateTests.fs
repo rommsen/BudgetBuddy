@@ -201,7 +201,15 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       "retryAmountWriteBack", fun id -> retryAmountWriteBack at (Some (fun _ _ -> noYnab "AmountPush")) splitTools id |> ignoreOk
       // ledger-fxt09 (Payee ändern): ADR 0093 Punkt 6 nennt den Payee ausdrücklich.
       "setEntryPayee", fun id -> setEntryPayee at (Some (fun _ _ -> noYnab "PayeePush")) id (Some "Neuer Payee") |> ignoreOk
-      "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (Some (fun _ _ -> noYnab "PayeePush")) id |> ignoreOk ]
+      "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (Some (fun _ _ -> noYnab "PayeePush")) id |> ignoreOk
+      // Review ledger-p4n7c: auch ohne YNAB-Ziel geht die Ablehnung einer wartenden Buchung vor „ohne Ziel“.
+      "retryReviewMarkWriteBack ohne YNAB-Ziel", fun id -> retryReviewMarkWriteBack at None id |> ignoreOk
+      "retryCategorizationOrSplitWriteBack ohne YNAB-Ziel", fun id ->
+          retryCategorizationOrSplitWriteBack at None splitTools transferTools id |> ignoreOk
+      "retryFlagWriteBack ohne YNAB-Ziel", fun id -> retryFlagWriteBack at None id |> ignoreOk
+      "retryMemoWriteBack ohne YNAB-Ziel", fun id -> retryMemoWriteBack at None id |> ignoreOk
+      "retryAmountWriteBack ohne YNAB-Ziel", fun id -> retryAmountWriteBack at None splitTools id |> ignoreOk
+      "retryPayeeWriteBack ohne YNAB-Ziel", fun id -> retryPayeeWriteBack at None id |> ignoreOk ]
 
 [<Tests>]
 let commandTests =

@@ -73,8 +73,8 @@ let autoFetchIntervalFromStored (stored: string option) : int * string option =
 /// Ein Lesefehler läuft zum Aufrufer durch: er darf nicht wie "nichts gesetzt" aussehen.
 let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<AppSettings> = async {
     // Load all settings from database
-    let! ynabToken = getSetting "ynab_token"
-    let! ynabDefaultBudgetId = getSetting "ynab_default_budget_id"
+    let! ynabToken = getSetting YnabTarget.TokenSettingKey
+    let! ynabDefaultBudgetId = getSetting YnabTarget.BudgetSettingKey
     let! ynabDefaultAccountId = getSetting Ledger.QueryHandlers.importAccountSettingKey
     let! ynabQuickAddAccountId = getSetting "ynab_quickadd_account_id"
     let! comdirectClientId = getSetting "comdirect_client_id"
@@ -221,7 +221,7 @@ let saveComdirectCredentialsWith
 /// Der gespeicherte YNAB-Token für „Verbindung testen“. Fehlt er, steht der Grund deutsch auf der Seite
 /// (banking-import-vwhfm); der Token selbst geht nie an den Client.
 let storedYnabToken (getSetting: string -> Async<string option>) : Async<Result<string, SettingsError>> = async {
-    match! getSetting "ynab_token" with
+    match! getSetting YnabTarget.TokenSettingKey with
     | Some token -> return Ok token
     | None -> return Error (SettingsError.NotConfigured "YNAB-Token")
 }
@@ -327,7 +327,7 @@ let saveYnabTokenWith
             return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
         | Ok _ ->
             try
-                do! setSetting "ynab_token" validToken true
+                do! setSetting YnabTarget.TokenSettingKey validToken true
                 return Ok ()
             with ex ->
                 logSettingsSaveFailure "save_ynab_token" ex
@@ -649,7 +649,7 @@ let private setYnabSettingWith
 }
 
 let setDefaultBudgetWith (setSetting: string -> string -> bool -> Async<unit>) (YnabBudgetId id) : Async<YnabResult<unit>> =
-    setYnabSettingWith setSetting "set_default_budget" "ynab_default_budget_id" id
+    setYnabSettingWith setSetting "set_default_budget" YnabTarget.BudgetSettingKey id
 
 let setDefaultAccountWith (setSetting: string -> string -> bool -> Async<unit>) (YnabAccountId id) : Async<YnabResult<unit>> =
     setYnabSettingWith setSetting "set_default_account" Ledger.QueryHandlers.importAccountSettingKey (id.ToString())
@@ -675,7 +675,7 @@ let categoryPickerWith
 
 let ynabApi : YnabApi = {
     getBudgets = fun () -> async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
+        let! tokenOpt = Persistence.Settings.getSetting YnabTarget.TokenSettingKey
         match tokenOpt with
         | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
         | Some token ->
@@ -683,7 +683,7 @@ let ynabApi : YnabApi = {
     }
 
     getBudgetDetails = fun budgetId -> async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
+        let! tokenOpt = Persistence.Settings.getSetting YnabTarget.TokenSettingKey
         match tokenOpt with
         | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
         | Some token ->
@@ -1105,69 +1105,77 @@ let retryPushToYnabWith
                 (Ledger.Events.EntryId entryId)
     }
 
-/// Die YNAB-Aufrufe des Split-Schreibwegs (ledger-kxme4, ADR 0058) mit Token und
-/// Standard-Budget aus den Settings, mit denselben Fehlerfällen wie `categoryPush`.
+/// Die Werkzeuge eines YNAB-Schreibwegs nach der einen Entscheidung „YNAB-Ziel“ (`YnabTarget.decide`, ADR 0112
+/// Punkt 1): mit Ziel baut `connected` sie aus Token und Budget, ohne Ziel baut `refused` sie aus dem Fehler. Ohne
+/// Token (fehlt, leer oder nur Leerzeichen) ist es `Unauthorized`, sonst `BudgetNotFound`. Die Befehle rufen die
+/// Werkzeuge ohne Ziel heute nicht mehr (ledger-p4n7c); der Fehler bleibt der Rückfall.
+let ynabWriteToolsWith
+    (setting: string -> Async<string option>)
+    (connected: string -> YnabBudgetId -> 'tools)
+    (refused: YnabError -> 'tools)
+    : Async<'tools> =
+    async {
+        let! tokenOpt, budgetOpt = YnabTarget.settingsWith setting
+        match YnabTarget.decide tokenOpt budgetOpt with
+        | Some target -> return connected target.Token target.Budget
+        | None ->
+            let error =
+                match tokenOpt with
+                | Some token when not (String.IsNullOrWhiteSpace token) ->
+                    YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
+                | _ -> YnabError.Unauthorized "No YNAB token configured"
+            return refused error
+    }
+
+/// Die YNAB-Aufrufe des Split-Schreibwegs (ledger-kxme4, ADR 0058) für ein YNAB-Ziel.
+let private connectedSplitWriteTools (token: string) (budget: YnabBudgetId) : Ledger.CommandHandlers.SplitWriteTools =
+    {
+        IsTrackingAccount = fun account -> YnabClient.isTrackingAccount token budget account
+        PutCategory = fun ynabTransactionId categoryId -> YnabClient.updateCategory token budget ynabTransactionId categoryId
+        PutSplits =
+            fun ynabTransactionId splits ->
+                async {
+                    let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
+                    return! YnabClient.updateSplits known token budget ynabTransactionId splits
+                }
+        Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId
+        Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement
+        TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
+    }
+
+/// Die Split-Werkzeuge ohne YNAB-Ziel: jeder Aufruf scheitert mit `error`, kein Spiegel.
+let private refusedSplitWriteTools (error: YnabError) : Ledger.CommandHandlers.SplitWriteTools =
+    {
+        IsTrackingAccount = fun _ -> async { return Error error }
+        PutCategory = fun _ _ -> async { return Error error }
+        PutSplits = fun _ _ -> async { return Error error }
+        Delete = fun _ -> async { return Error error }
+        Create = fun _ -> async { return Error error }
+        TriggerMirror = ignore
+    }
+
+/// Die Split-Werkzeuge mit den echten Einstellungen (`ynabWriteToolsWith`).
 let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
+    ynabWriteToolsWith Persistence.Settings.getSetting connectedSplitWriteTools refusedSplitWriteTools
 
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            let budget = YnabBudgetId budgetId
-            return {
-                IsTrackingAccount = fun account -> YnabClient.isTrackingAccount token budget account
-                PutCategory = fun ynabTransactionId categoryId -> YnabClient.updateCategory token budget ynabTransactionId categoryId
-                PutSplits =
-                    fun ynabTransactionId splits ->
-                        async {
-                            let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()
-                            return! YnabClient.updateSplits known token budget ynabTransactionId splits
-                        }
-                Delete = fun ynabTransactionId -> YnabClient.deleteTransaction token budget ynabTransactionId
-                Create = fun replacement -> createReplacementWithLedgerPayees token budget replacement
-                TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
-            }
-        | _ ->
-            let error =
-                match tokenOpt with
-                | None -> YnabError.Unauthorized "No YNAB token configured"
-                | Some _ -> YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
-            return {
-                IsTrackingAccount = fun _ -> async { return Error error }
-                PutCategory = fun _ _ -> async { return Error error }
-                PutSplits = fun _ _ -> async { return Error error }
-                Delete = fun _ -> async { return Error error }
-                Create = fun _ -> async { return Error error }
-                TriggerMirror = ignore
-            }
-    }
-
-/// Der YNAB-Aufruf des Übertrags-Schreibwegs (ledger-qvjvs) mit Token und Standard-Budget aus
-/// den Settings, mit denselben Fehlerfällen wie `splitWriteTools`. Die Ziele prüft der Befehl gegen
+/// Der YNAB-Aufruf des Übertrags-Schreibwegs (ledger-qvjvs) für ein YNAB-Ziel. Die Ziele prüft der Befehl gegen
 /// `ledger_accounts` (ledger-a7k4t).
-let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            let budget = YnabBudgetId budgetId
-            return {
-                Push = fun ynabTransactionId write -> YnabClient.updateTransfer token budget ynabTransactionId write
-                FetchPayees = fun () -> YnabClient.getPayees token budget
-            }
-        | _ ->
-            let error =
-                match tokenOpt with
-                | None -> YnabError.Unauthorized "No YNAB token configured"
-                | Some _ -> YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
-            return {
-                Push = fun _ _ -> async { return Error error }
-                FetchPayees = fun () -> async { return Error error }
-            }
+let private connectedTransferWriteTools (token: string) (budget: YnabBudgetId) : Ledger.CommandHandlers.TransferWriteTools =
+    {
+        Push = fun ynabTransactionId write -> YnabClient.updateTransfer token budget ynabTransactionId write
+        FetchPayees = fun () -> YnabClient.getPayees token budget
     }
+
+/// Die Übertrags-Werkzeuge ohne YNAB-Ziel: jeder Aufruf scheitert mit `error`.
+let private refusedTransferWriteTools (error: YnabError) : Ledger.CommandHandlers.TransferWriteTools =
+    {
+        Push = fun _ _ -> async { return Error error }
+        FetchPayees = fun () -> async { return Error error }
+    }
+
+/// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabWriteToolsWith`).
+let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools> =
+    ynabWriteToolsWith Persistence.Settings.getSetting connectedTransferWriteTools refusedTransferWriteTools
 
 let ledgerApi : LedgerApi = {
     // Der manuelle Ausloeser "Jetzt spiegeln" (ADR 0014, Punkt 3). Frische-Kriterium
@@ -1194,8 +1202,8 @@ let ledgerApi : LedgerApi = {
     getEntryHistory = fun entryId -> Ledger.QueryHandlers.getEntryHistory entryId
 
     // Prüfvermerk setzen und nach YNAB zurückschreiben (ledger-r777c, ADR 0050).
-    // Kassenbuch zuerst, dann der Push; der Push braucht Token und Budget aus den
-    // Settings, fehlen sie, scheitert er mit Grund und der Befehl meldet den Fehlschlag.
+    // Kassenbuch zuerst, dann der Push; ohne YNAB-Ziel (`reviewMarkPush` liefert `None`)
+    // schreibt der Befehl nur in BB und antwortet `ReviewMarkNotSent` (ADR 0112).
     setReviewMark = fun entryId target -> async {
         let! push = reviewMarkPush ()
         return!
@@ -1749,12 +1757,12 @@ let unconfiguredPort : Server.Budgeting.CommandHandlers.YnabPort =
 let ynabSettingsWith (setting: string -> Async<string option>) : Async<string option * string option> =
     YnabTarget.settingsWith setting
 
-/// Token und Budget der Übernahme im Hintergrund aus denselben Schlüsseln, `None`, wenn eines fehlt.
+/// Token und Budget der Übernahme im Hintergrund nach der einen Entscheidung „YNAB-Ziel“ (`YnabTarget.readWith`),
+/// `None` ohne Ziel (fehlt, leer oder nur Leerzeichen).
 let ynabAccessWith (setting: string -> Async<string option>) : Async<Server.Budgeting.TakeoverWorker.YnabAccess option> =
     async {
-        match! ynabSettingsWith setting with
-        | Some token, Some budget -> return Some { Token = token; Budget = YnabBudgetId budget }
-        | _ -> return None
+        let! target = YnabTarget.readWith setting
+        return target |> Option.map (fun t -> { Token = t.Token; Budget = t.Budget } : Server.Budgeting.TakeoverWorker.YnabAccess)
     }
 
 /// Die Ports der Übernahme im Hintergrund (budgeting-dkjc5): echte Settings, echter Client für Monatsfenster und

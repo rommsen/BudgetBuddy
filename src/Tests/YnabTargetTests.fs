@@ -1,7 +1,8 @@
 module YnabTargetTests
 
 // Die eine Entscheidung „YNAB-Ziel aktiv“ (ledger-p4n7c, ADR 0112 Punkt 1): `YnabTarget.decide` rein,
-// `YnabTarget.readWith` mit Fake-Einstellungen. Kein Netz, keine Datenbank.
+// `YnabTarget.readWith` mit Fake-Einstellungen, dazu `Api.ynabWriteToolsWith` (Split- und Übertrags-Werkzeuge) mit
+// werfenden Ports. Kein Netz, keine Datenbank.
 
 open Expecto
 open Shared.Domain
@@ -41,4 +42,31 @@ let ynabTargetTests =
             Expect.isNone (read [ "ynab_default_budget_id", "b-2" ]) "ohne Token"
             Expect.isNone (read [ "ynab_token", "t-2" ]) "ohne Budget"
             Expect.isNone (read [ "ynab_token", " "; "ynab_default_budget_id", "b-2" ]) "Token aus Leerzeichen"
+    
+        // Review ledger-p4n7c: die Split- und Übertrags-Werkzeuge prüften Token und Budget mit `Some _, Some _` und
+        // hielten ein Budget nur aus Leerzeichen für verbunden, während die Feld-Pushs schon „kein Ziel“ sahen.
+        testCase "Schreib-Werkzeuge: ein Budget nur aus Leerzeichen gilt als kein Ziel, connected wird nicht gerufen" <| fun () ->
+            let tools settings =
+                Server.Api.ynabWriteToolsWith
+                    (lookupOf settings)
+                    (fun (_: string) (_: YnabBudgetId) -> failwith "connected ohne YNAB-Ziel gerufen")
+                    Error
+                |> Async.RunSynchronously
+            Expect.equal
+                (tools [ "ynab_token", "t-3"; "ynab_default_budget_id", "  " ])
+                (Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"))
+                "Budget aus Leerzeichen: abgelehnt wie ohne Budget"
+            Expect.equal
+                (tools [ "ynab_token", " "; "ynab_default_budget_id", "b-3" ])
+                (Error (YnabError.Unauthorized "No YNAB token configured"))
+                "Token aus Leerzeichen: abgelehnt wie ohne Token"
+
+        testCase "Schreib-Werkzeuge: mit Ziel baut connected sie aus genau Token und Budget" <| fun () ->
+            let tools =
+                Server.Api.ynabWriteToolsWith
+                    (lookupOf [ "ynab_token", "t-4"; "ynab_default_budget_id", "b-4" ])
+                    (fun token budget -> Ok (token, budget))
+                    Error
+                |> Async.RunSynchronously
+            Expect.equal tools (Ok ("t-4", YnabBudgetId "b-4")) "Token und Budget"
     ]
