@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 18:31 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 55m (17:36 bis 18:31)
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-h5n8x: 1 (Result source sidecar)
+**Commits:** 7 (Batch-Start, Integration, 3 Review-Fixes, Review-Lauf, dieser Eintrag)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**Reviews:** /review-agents über budgeting-h5n8x gelaufen (review-backend, review-tests: 10 behoben, 1 verworfen, 2 Kann-Zeilen). Kein weiterer Review-Lauf offen. Vorgeschlagen bleibt /architecture-review design-system.
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-06 18:31 -- Review-Lauf: budgeting-h5n8x
 
 **Type:** Review / Review-Lauf
