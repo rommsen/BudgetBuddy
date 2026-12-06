@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 15:43 -- Batch started: [ledger-a7k4t]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
+**Parallel:** no (1 worker; Welle 2 nach dem Review-Lauf über budgeting-c4t7k, getrennt wegen des gemeinsamen Spiegel-Laufs in Ledger/CommandHandlers.fs)
+
+---
+
 ## 2026-12-06 15:43 -- Review-Lauf: Welle 1 (budgeting-c4t7k)
 
 **Type:** Review / Review-Lauf
