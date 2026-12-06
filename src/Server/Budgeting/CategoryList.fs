@@ -636,7 +636,7 @@ let livePort: MirrorPort = {
                 use conn = Core.getConnection ()
                 recordComparisonsOn conn recordedAt rows
             }
-    Log = eprintfn "%s"
+    Log = fun line -> eprintfn "%s" line
 }
 
 /// Der Teil des Spiegel-Laufs für die Liste, nach einem erfolgreichen Abruf von YNAB (der Rückruf
