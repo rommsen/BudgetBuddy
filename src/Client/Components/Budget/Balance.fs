@@ -354,6 +354,14 @@ let private undoResult (undo: ApplyReport) (followUp: CallFailure option) : Bala
     else
         partial $"Rückgängig: {writtenCount undo} von {undo.Lines.Length} zurück, {moneyText (eur -(writtenSum undo))}" undo followUp
 
+/// Das Ergebnis eines Rückgängig als Meldung ohne Sheet. Leiste und Toast teilen den Text am ersten „: “ (`FeedbackSlot`):
+/// oben stünde sonst nur „Rückgängig“, das liest sich wie der Knopf der Leiste (Styleguide §7.13).
+let private closedUndoResult (undo: ApplyReport) : BalanceResult =
+    if allWritten undo then
+        ResultDone ($"Zurückgeholt: {moneyText (eur -(writtenSum undo))} in {categoriesText undo.Lines.Length}", false)
+    else
+        partial $"{writtenCount undo} von {undo.Lines.Length} zurückgeholt, {moneyText (eur -(writtenSum undo))}" undo None
+
 /// Die Zeile über dem Knopf.
 let result (sheet: BalanceSheet) : BalanceResult option =
     match sheet.Run with
@@ -415,7 +423,8 @@ let private written (result: Result<ApplyReport, string>) =
     | _ -> []
 
 /// Ein Bericht in die Gegenrichtung (aus Zu verteilen, also ein Rückgängig): seine Zeilen heben Zugewiesen. So erkennt
-/// eine Antwort auf „Erneut senden“ ohne Sheet, wem sie galt.
+/// eine Antwort auf „Erneut senden“ ohne Sheet, wem sie galt. Das gilt auch, wenn keine Zeile geschrieben ist: der Server
+/// trägt in `NewAssigned` je Zeile den Zielwert, nicht den erreichten.
 let private undoneBy (report: ApplyReport) : bool =
     report.Lines |> List.exists (fun l -> l.NewAssigned.Amount > l.OldAssigned.Amount)
 
@@ -424,7 +433,8 @@ let private withoutRetry (result: BalanceResult) : BalanceResult =
     | ResultPartial (head, failures, _, followUp) -> ResultPartial (head, failures, None, followUp)
     | other -> other
 
-/// Was eine Antwort meldet, deren Sheet zu ist: dieselben Texte wie im Sheet, allein aus Bericht oder Fehler. Ohne Sheet
+/// Was eine Antwort meldet, deren Sheet zu ist: dieselben Texte wie im Sheet, allein aus Bericht oder Fehler, nur das
+/// Rückgängig mit eigenem Kopf („Zurückgeholt: …“, `closedUndoResult`). Ohne Sheet
 /// gibt es kein „Rückgängig“ (das Angebot endet mit Schließen) und kein „Erneut senden“ (das läuft über die Markierung
 /// „noch nicht in YNAB“ an der Kategorie).
 let closedResult (msg: Msg) : BalanceResult option =
@@ -433,10 +443,10 @@ let closedResult (msg: Msg) : BalanceResult option =
         | Answered (_, Ok report) -> Some (runResult report false None)
         | Answered (_, Error reason) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallRefused reason))
         | CallLost (_, message) -> Some (failureLine "Nicht zurückgenommen" "zurückgenommen" (CallBroken message))
-        | UndoAnswered (_, Ok report) -> Some (undoResult report None)
+        | UndoAnswered (_, Ok report) -> Some (closedUndoResult report)
         | UndoAnswered (_, Error reason) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallRefused reason))
         | UndoLost (_, message) -> Some (failureLine "Nicht zurückgeholt" "zurückgeholt" (CallBroken message))
-        | Retried (_, Ok report) when undoneBy report -> Some (undoResult report None)
+        | Retried (_, Ok report) when undoneBy report -> Some (closedUndoResult report)
         | Retried (_, Ok report) -> Some (runResult report false None)
         | Retried (_, Error reason) -> Some (failureLine "Nicht gesendet" "erneut gesendet" (CallRefused reason))
         | RetryLost (_, message) -> Some (failureLine "Nicht gesendet" "erneut gesendet" (CallBroken message))
