@@ -135,6 +135,11 @@ let validationTests =
             Expect.equal (validateManualTransaction today { validRequest with Amount = -5m }) (Error [ AmountNotPositiveText ]) "negativ"
         }
 
+        test "ein negativer Betrag mit drei Nachkommastellen bekommt nur den Satz „größer als 0“" {
+            // Ein Grund genügt: die Nachkommastellen prüft erst ein Betrag größer als 0 (ledger-nt03p).
+            Expect.equal (validateManualTransaction today { validRequest with Amount = -5.001m }) (Error [ AmountNotPositiveText ]) "-5,001"
+        }
+
         test "1.000.000,00 ist gültig, 1.000.000,01 wird als zu groß abgelehnt" {
             Expect.isOk (validateManualTransaction today { validRequest with Amount = 1_000_000.00m }) "Obergrenze geht"
             Expect.equal

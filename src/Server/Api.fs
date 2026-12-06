@@ -274,6 +274,15 @@ let testComdirectConnectionWith
             return Error (SettingsError.NotConfigured "Comdirect-Zugangsdaten")
 }
 
+/// Fester Grund für den Client, wenn das Speichern einer Einstellung an einer Ausnahme scheitert. Die Seite zeigt
+/// „Nicht gespeichert: Datenbankfehler beim Speichern: Der Grund steht im Server-Log.“ Der Text der Ausnahme geht
+/// nie an den Client: er könnte einen gespeicherten Wert zitieren, etwa das YNAB-Token (ledger-nt03p).
+let settingsSaveFailedText = "Der Grund steht im Server-Log."
+
+/// Schreibt die ganze Ausnahme samt Stack ins Server-Log, wie `remotingErrorResult`.
+let private logSettingsSaveFailure (operation: string) (ex: exn) : unit =
+    eprintfn "[Einstellungen] %s fehlgeschlagen: %O" operation ex
+
 /// Speichert die Sync-Einstellungen nach der Validierung (alle Fehler gesammelt). Die Schlüssel liest
 /// `loadAppSettingsFrom` wieder.
 let saveSyncSettingsWith (setSetting: string -> string -> bool -> Async<unit>) (settings: SyncSettings) : Async<SettingsResult<unit>> = async {
@@ -286,17 +295,9 @@ let saveSyncSettingsWith (setSetting: string -> string -> bool -> Async<unit>) (
             do! setSetting "sync_auto_fetch_interval_minutes" (string valid.AutoFetchIntervalMinutes) false
             return Ok ()
         with ex ->
-            return Error (SettingsError.DatabaseError ("save_sync_settings", ex.Message))
+            logSettingsSaveFailure "save_sync_settings" ex
+            return Error (SettingsError.DatabaseError ("save_sync_settings", settingsSaveFailedText))
 }
-
-/// Fester Grund für den Client, wenn das Speichern einer Einstellung an einer Ausnahme scheitert. Die Seite zeigt
-/// „Nicht gespeichert: Datenbankfehler beim Speichern: Der Grund steht im Server-Log.“ Der Text der Ausnahme geht
-/// nie an den Client: er könnte einen gespeicherten Wert zitieren, etwa das YNAB-Token (ledger-nt03p).
-let settingsSaveFailedText = "Der Grund steht im Server-Log."
-
-/// Schreibt die ganze Ausnahme samt Stack ins Server-Log, wie `remotingErrorResult`.
-let private logSettingsSaveFailure (operation: string) (ex: exn) : unit =
-    eprintfn "[Einstellungen] %s fehlgeschlagen: %O" operation ex
 
 /// Lena-Farbe speichern über den Befehl `save` (live `Ledger.CommandHandlers.saveLenaFlagColor`).
 let saveLenaFlagColorWith
