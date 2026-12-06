@@ -1,7 +1,7 @@
 ---
 id: ledger-xeza9
 title: "Bob bucht auf in BB deaktivierte Kategorien"
-status: backlog
+status: todo
 type: bug
 context: ledger
 created: 2026-12-05
