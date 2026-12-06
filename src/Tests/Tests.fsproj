@@ -132,6 +132,7 @@
     <Compile Include="BotDomainTests.fs" />
     <Compile Include="BotApiTests.fs" />
     <Compile Include="CategoryLayoutFixture.fs" />
+    <Compile Include="YnabTargetTests.fs" />
     <Compile Include="CategoryAdminTests.fs" />
     <Compile Include="CategoryLayoutTests.fs" />
     <Compile Include="CategoryGroupLayoutTests.fs" />

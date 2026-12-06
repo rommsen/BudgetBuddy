@@ -112,14 +112,14 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setPayee (push: PayeePush) (entryId: EntryId) (text: string) =
-    setEntryPayee at push entryId (Some text) |> Async.RunSynchronously
+    setEntryPayee at (Some push) entryId (Some text) |> Async.RunSynchronously
 
 /// "Payee entfernen" (ledger-pkrwd): derselbe Befehl mit `None`.
 let private removePayee (push: PayeePush) (entryId: EntryId) =
-    setEntryPayee at push entryId None |> Async.RunSynchronously
+    setEntryPayee at (Some push) entryId None |> Async.RunSynchronously
 
 let private retry (push: PayeePush) (entryId: EntryId) =
-    retryPayeeWriteBack at push entryId |> Async.RunSynchronously
+    retryPayeeWriteBack at (Some push) entryId |> Async.RunSynchronously
 
 // ============================================
 // Regeln
@@ -365,6 +365,31 @@ let commandTests =
             Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis (nicht verknüpft)"
             Expect.equal (eventTypesOf transfer) [ "EntryObservedInYnab" ] "kein Ereignis (Übertrag)"
             Expect.isEmpty probe.Calls "kein Push"
+
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Die Sperre einer nicht verknüpften
+        // Buchung bleibt bis ledger-w3r9d.
+        testCase "ohne YNAB-Ziel: verknüpft nur EntryPayeeChangedInBb, PayeeNotSent; nicht verknüpft abgelehnt wie bisher" <| fun () ->
+            let account = freshAccount ()
+            let linked, _ = seedLinked account (Some bankPayee)
+            let outcome = setEntryPayee at None linked (Some "Rewe") |> Async.RunSynchronously |> unwrap
+            Expect.equal outcome.PayeeWriteBack PayeeNotSent "nicht gesendet"
+            Expect.equal outcome.PayeeChange PayeeChanged "geändert"
+            Expect.equal (eventTypesOf linked) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "nur das Entscheidungs-Ereignis"
+            Expect.isNone (entryOf linked).PayeeWriteBackFailure "kein Fehlschlag"
+            let unlinked = seedUnlinked account
+            Expect.equal (setEntryPayee at None unlinked (Some "Rewe") |> Async.RunSynchronously) (Error payeeNotInYnabReason) "nicht verknüpft"
+            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis (nicht verknüpft)"
+
+        testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
+            let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
+            let failing = PayeeProbe(Error (YnabError.NetworkError "weg"))
+            setPayee failing.Push entryId "Rewe" |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).PayeeWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
+            Expect.equal (retryPayeeWriteBack at None entryId |> Async.RunSynchronously |> unwrap) PayeeNotSent "nicht gesendet"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal (entryOf entryId).PayeeWriteBackFailure failure "Fehlschlag bleibt"
 
         testCase "eine abgeglichene Buchung bleibt änderbar" <| fun () ->
             let entryId, ynabId = seedWith { observedPayload (freshAccount ()) (Some bankPayee) with Cleared = Reconciled }
@@ -659,7 +684,7 @@ let payeeWriteGuardTests =
         testCase "Payee ändern während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
             let probe = okProbe ()
-            waitsForMirror entryId probe (setEntryPayee at probe.Push entryId (Some "Rewe")) |> unwrap |> ignore
+            waitsForMirror entryId probe (setEntryPayee at (Some probe.Push) entryId (Some "Rewe")) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
@@ -667,7 +692,7 @@ let payeeWriteGuardTests =
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
             setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryPayeeWriteBack at probe.Push entryId) |> unwrap
+            let result = waitsForMirror entryId probe (retryPayeeWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal result PayeeSent "gesendet"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryPayeeWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
@@ -922,30 +947,36 @@ let ynabClientTests =
 
 [<Tests>]
 let ynabPushSettingsTests =
-    // `memoPush` und `payeePush` holen Token und Budget über `Server.Api.ynabPushWith`; die Verdrahtung
-    // mit `Persistence.Settings.getSetting` und `YnabClient.updatePayee` prüft `apiWirings`.
+    // Alle Feld-Push-Fabriken holen Token und Budget über `Server.Api.ynabPushWith` (ledger-p4n7c, ADR 0112); die
+    // Verdrahtung mit `Persistence.Settings.getSetting` und dem richtigen `YnabClient.update*` prüft `apiWirings`.
+    let lookupOf (settings: (string * string) list) =
+        fun key -> async.Return (settings |> List.tryFind (fun (k, _) -> k = key) |> Option.map snd)
     let pushWith (settings: (string * string) list) =
-        let lookup key = async.Return (settings |> List.tryFind (fun (k, _) -> k = key) |> Option.map snd)
         Server.Api.ynabPushWith
-            lookup
+            (lookupOf settings)
             (fun token budgetId -> fun (_: string) (_: string option) -> async.Return (Ok (token, budgetId)))
-            (fun error -> fun _ _ -> async.Return (Error error))
+        |> Async.RunSynchronously
+    // Ohne YNAB-Ziel darf `connected` nicht gerufen werden: ein Port, der wirft, belegt es.
+    let withoutTarget (settings: (string * string) list) =
+        Server.Api.ynabPushWith
+            (lookupOf settings)
+            (fun (_: string) (_: YnabBudgetId) -> (failwith "connected ohne YNAB-Ziel gerufen" : string -> string option -> Async<YnabResult<unit>>))
         |> Async.RunSynchronously
     let send push = push "tx-1" (Some "Rewe") |> Async.RunSynchronously
     let both = [ "ynab_token", "t-1"; "ynab_default_budget_id", "b-1" ]
     testList "Payee: Token und Budget aus den Settings" [
         testCase "mit Token und Budget geht der Push mit genau diesen an YNAB" <| fun () ->
-            Expect.equal (send (pushWith both)) (Ok ("t-1", YnabBudgetId "b-1")) "Token und Budget"
+            match pushWith both with
+            | Some push -> Expect.equal (send push) (Ok ("t-1", YnabBudgetId "b-1")) "Token und Budget"
+            | None -> failtest "erwartet einen Push"
 
-        testCase "ohne Token antwortet der Push mit Unauthorized, der Grund im Hinweis ist deutsch" <| fun () ->
-            match send (pushWith [ "ynab_default_budget_id", "b-1" ]) with
-            | Error (YnabError.Unauthorized _ as error) ->
-                Expect.equal (describePayeePushError error) "YNAB-Token ungültig (HTTP 401)" "Grund"
-            | other -> failtest $"erwartet Unauthorized, war {other}"
+        testCase "ohne Token gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
+            Expect.isNone (withoutTarget [ "ynab_default_budget_id", "b-1" ]) "kein YNAB-Ziel"
 
-        testCase "ohne Budget antwortet der Push mit BudgetNotFound" <| fun () ->
-            match send (pushWith [ "ynab_token", "t-1" ]) with
-            | Error (YnabError.BudgetNotFound _ as error) ->
-                Expect.equal (describePayeePushError error) "Budget in YNAB nicht gefunden" "Grund"
-            | other -> failtest $"erwartet BudgetNotFound, war {other}"
+        testCase "ohne Budget gibt es keinen Push, connected wird nicht gerufen" <| fun () ->
+            Expect.isNone (withoutTarget [ "ynab_token", "t-1" ]) "kein YNAB-Ziel"
+
+        testCase "Token oder Budget nur aus Leerzeichen gilt als kein YNAB-Ziel" <| fun () ->
+            Expect.isNone (withoutTarget [ "ynab_token", "   "; "ynab_default_budget_id", "b-1" ]) "Token leer"
+            Expect.isNone (withoutTarget [ "ynab_token", "t-1"; "ynab_default_budget_id", " " ]) "Budget leer"
     ]

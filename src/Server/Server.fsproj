@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="ServerConfig.fs" />
     <Compile Include="Persistence.fs" />
+    <Compile Include="YnabTarget.fs" />
     <Compile Include="EventStore.fs" />
     <Compile Include="Ledger/Events.fs" />
     <!-- Der Spiegel-Contract (ADR 0014) liegt bewusst zwischen Events und Domain:

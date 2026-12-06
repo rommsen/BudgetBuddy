@@ -683,7 +683,7 @@ let splitCommandTests =
                 "Log"
 
             probe.PutResult <- Ok ()
-            let retry = retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
+            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
             Expect.equal retry CategorySent "erneut gesendet"
             Expect.equal probe.Puts [ ynabId, twoLines; ynabId, twoLines ] "zweiter PUT"
             Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag beendet"
@@ -890,7 +890,7 @@ let splitCommandTests =
             retryProbe.DeleteResult <- Error (YnabError.NetworkError "darf nicht aufgerufen werden")
             retryProbe.CreateResult <- Some (Ok "ynab-recreated")
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -937,7 +937,7 @@ let splitCommandTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- Some (HttpStatusCode.Conflict, """{"error":{"id":"409","name":"conflict","detail":"same import_id"}}""")
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
@@ -958,7 +958,7 @@ let splitCommandTests =
                 "der offene Ersatz bleibt"
             let againProbe = ToolsProbe()
             againProbe.CreateHttp <- retryProbe.CreateHttp
-            retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) againProbe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) againProbe.Tools noTransfer entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1079,7 +1079,7 @@ let splitCommandTests =
             let probe = ToolsProbe()
             probe.CreateResult <- Some (Ok "ynab-nach-absturz")
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -1110,7 +1110,7 @@ let splitCommandTests =
             |> Async.RunSynchronously
             let probe = ToolsProbe()
             probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1125,7 +1125,7 @@ let splitCommandTests =
             let again = ToolsProbe()
             again.CreateResult <- Some (Ok "ynab-neu")
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) again.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) again.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -1143,7 +1143,7 @@ let splitCommandTests =
             let probe = ToolsProbe()
             let mutable amountPushes = 0
             let push = fun _ _ -> async { amountPushes <- amountPushes + 1; return Ok () }
-            let result = retryAmountWriteBack at push probe.Tools entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some push) probe.Tools entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
             Expect.equal amountPushes 0 "kein Update des Betrags"
             Expect.isEmpty probe.Deletes "kein DELETE"
@@ -1161,7 +1161,7 @@ let splitCommandTests =
             |> ignore
             let probe = ToolsProbe()
             probe.CreateHttp <- Some (HttpStatusCode.BadRequest, """{"error":{"id":"400"}}""")
-            match retryAmountWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools entryId |> Async.RunSynchronously |> unwrap with
+            match retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools entryId |> Async.RunSynchronously |> unwrap with
             | AmountSendFailed reason ->
                 Expect.equal reason "YNAB hat den Betrag abgelehnt: Ersatzbuchung ungültig (HTTP 400)" "Betrag als Gegenstand"
             | other -> failtest $"erwartet Fehlschlag, war {other}"
@@ -1170,11 +1170,11 @@ let splitCommandTests =
             let entryId, _, _ = seedSplit ()
             let probe = ToolsProbe()
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategoryNotSent "nichts zu senden"
-            let amount = retryAmountWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools entryId |> Async.RunSynchronously |> unwrap
+            let amount = retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools entryId |> Async.RunSynchronously |> unwrap
             Expect.equal amount AmountNotSent "nichts zu senden"
             Expect.equal probe.WriteCalls 0 "kein Aufruf"
             Expect.isNone (splitLocksOf false (Some (freshImportId ())) (entryOf entryId)) "keine Sperre"
@@ -1234,7 +1234,7 @@ let splitCommandTests =
             Expect.equal probe.MirrorTriggers 0 "kein Spiegel-Anstoß"
             let retryProbe = ToolsProbe()
             retryProbe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) retryProbe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1259,7 +1259,7 @@ let splitCommandTests =
             Expect.equal failure.BaselineSplits twoLines "Baseline"
 
             probe.DeleteResult <- Ok ()
-            let retry = retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
+            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
             Expect.equal retry CategorySent "gesendet"
             Expect.equal probe.Deletes [ oldId; oldId ] "DELETE wiederholt"
             Expect.equal probe.Creates.Length 1 "ein POST"
@@ -1271,7 +1271,7 @@ let splitCommandTests =
             setSplits probe entryId [ line catC -12.00m ] |> unwrap |> ignore
             Expect.isEmpty (entryOf entryId).Splits "BB hat keinen Split mehr"
             let result =
-                setEntryCategory at (fun _ _ -> async { return Ok () }) noTransfer entryId (Some catA.CategoryId)
+                setEntryCategory at (Some (fun _ _ -> async { return Ok () })) noTransfer entryId (Some catA.CategoryId)
                 |> Async.RunSynchronously
             match result with
             | Error msg -> Expect.stringContains msg "erneut senden" "Hinweis"
@@ -1411,7 +1411,7 @@ let splitWriteGuardTests =
                 waitsForMirror
                     entryId
                     probe
-                    (retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) probe.Tools noTransfer entryId)
+                    (retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId)
             Expect.equal (unwrap result) CategorySent "gesendet"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Puts.Length 2 "zweiter PUT erst nach dem Lauf"
@@ -1671,7 +1671,7 @@ let capturedReplacementTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- conflict
             let retry =
-                retryCategorizationOrSplitWriteBack at (fun _ _ -> async { return Ok () }) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
@@ -1697,7 +1697,7 @@ let capturedReplacementTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- conflict
             let retry =
-                retryAmountWriteBack at (fun _ _ -> async { return Ok () }) retryProbe.Tools entryId
+                retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry AmountSent "angekommen, kein Fehlschlag"

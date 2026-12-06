@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 22:55 -- Task verified and completed: ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
+
+**Type:** Work / Task completion
+**Task:** ledger-p4n7c - "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB"
+**Summary:** Eine Entscheidung YNAB-Ziel (YnabTarget.decide) steuert alle neun Feld-Push-Fabriken des Kassenbuchs und Categories.ynabTarget; ohne Ziel schreiben die Feld-Befehle nur ihr Ereignis und antworten NotSent
+**Duration:** 29m
+**Verification:** PASS (iteration 1)
+**Files changed:** 20
+**Tests added:** 23
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 22:27 -- Batch started: [ledger-p4n7c]
 
 **Type:** Work / Batch start

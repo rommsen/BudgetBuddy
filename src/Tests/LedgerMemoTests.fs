@@ -107,7 +107,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setMemo (push: MemoPush) (entryId: EntryId) (text: string) =
-    setEntryMemo at push entryId text |> Async.RunSynchronously
+    setEntryMemo at (Some push) entryId text |> Async.RunSynchronously
 
 // ============================================
 // Regel: normalizeMemo
@@ -316,6 +316,33 @@ let commandTests =
                 [ "EntryMemoChangedInBb"; "EntryMemoWriteBackFailed" ]
                 "Ereignis, dann Fehlschlag"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, auch auf einer nicht verknüpften Buchung
+        // entsteht kein Fehlschlag „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryMemoChangedInBb, kein Fehlschlag, MemoNotSent" <| fun () ->
+            let account = freshAccount ()
+            let linked, _ = seedLinked account (Some "alt")
+            let unlinked = seedUnlinked account
+            for entryId in [ linked; unlinked ] do
+                let before = eventTypesOf entryId
+                let outcome = setEntryMemo at None entryId "Notiz" |> Async.RunSynchronously |> unwrap
+                Expect.equal outcome.MemoWriteBack MemoNotSent "nicht gesendet"
+                Expect.equal outcome.MemoChange MemoChanged "geändert"
+                Expect.equal (eventTypesOf entryId) (before @ [ "EntryMemoChangedInBb" ]) "nur das Entscheidungs-Ereignis"
+                Expect.equal (entryOf entryId).Memo (Some "Notiz") "BB trägt das Memo"
+                Expect.isNone (entryOf entryId).MemoWriteBackFailure "kein Fehlschlag"
+
+        testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
+            let account = freshAccount ()
+            let entryId, _ = seedLinked account (Some "alt")
+            let failing = MemoProbe(Error (YnabError.NetworkError "weg"))
+            setMemo failing.Push entryId "neu" |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).MemoWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag aus der Zeit mit Ziel"
+            Expect.equal (retryMemoWriteBack at None entryId |> Async.RunSynchronously |> unwrap) MemoNotSent "nicht gesendet"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal (entryOf entryId).MemoWriteBackFailure failure "Fehlschlag bleibt"
+
         testCase "eine weitere Geste bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
             let account = freshAccount ()
             let entryId, _ = seedLinked account (Some "start")
@@ -343,7 +370,7 @@ let commandTests =
             let failing = MemoProbe(Error (YnabError.NetworkError "weg"))
             setMemo failing.Push entryId "Notiz" |> unwrap |> ignore
             let ok = okProbe ()
-            let result = retryMemoWriteBack at ok.Push entryId |> Async.RunSynchronously |> unwrap
+            let result = retryMemoWriteBack at (Some ok.Push) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result MemoSent "gesendet"
             Expect.equal ok.Calls [ ynabId, Some "Notiz" ] "das Memo des BB-Stands"
             Expect.isNone (entryOf entryId).MemoWriteBackFailure "Fehlschlag beendet"
@@ -357,7 +384,7 @@ let commandTests =
             let first = MemoProbe(Error (YnabError.NetworkError "eins"))
             setMemo first.Push entryId "neu" |> unwrap |> ignore
             let second = MemoProbe(Error (YnabError.InvalidResponse "abgelehnt"))
-            match retryMemoWriteBack at second.Push entryId |> Async.RunSynchronously |> unwrap with
+            match retryMemoWriteBack at (Some second.Push) entryId |> Async.RunSynchronously |> unwrap with
             | MemoSendFailed reason -> Expect.stringContains reason "abgelehnt" "neuer Grund"
             | other -> failtest $"{other}"
             let failure = (entryOf entryId).MemoWriteBackFailure |> Option.get
@@ -368,10 +395,10 @@ let commandTests =
             let account = freshAccount ()
             let entryId, _ = seedLinked account (Some "x")
             let probe = okProbe ()
-            Expect.equal (retryMemoWriteBack at probe.Push entryId |> Async.RunSynchronously |> unwrap) MemoNotSent "nichts offen"
+            Expect.equal (retryMemoWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously |> unwrap) MemoNotSent "nichts offen"
             Expect.isEmpty probe.Calls "kein Push"
             appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            match retryMemoWriteBack at probe.Push entryId |> Async.RunSynchronously with
+            match retryMemoWriteBack at (Some probe.Push) entryId |> Async.RunSynchronously with
             | Error message -> Expect.stringContains message "gelöscht" "abgelehnt"
             | Ok _ -> failtest "gelöscht muss abgelehnt werden"
 
@@ -419,7 +446,7 @@ let memoWriteGuardTests =
         testCase "Memo ändern während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) None
             let probe = okProbe ()
-            waitsForMirror entryId probe (setEntryMemo at probe.Push entryId "Notiz") |> unwrap |> ignore
+            waitsForMirror entryId probe (setEntryMemo at (Some probe.Push) entryId "Notiz") |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId |> List.length) 2 "ein neues Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"
 
@@ -428,7 +455,7 @@ let memoWriteGuardTests =
             let failing = MemoProbe(Error (YnabError.NetworkError "weg"))
             setMemo failing.Push entryId "Notiz" |> unwrap |> ignore
             let probe = okProbe ()
-            let result = waitsForMirror entryId probe (retryMemoWriteBack at probe.Push entryId) |> unwrap
+            let result = waitsForMirror entryId probe (retryMemoWriteBack at (Some probe.Push) entryId) |> unwrap
             Expect.equal result MemoSent "gesendet"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryMemoWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Calls.Length 1 "ein Push"

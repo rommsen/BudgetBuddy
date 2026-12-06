@@ -99,10 +99,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private purple = Some "purple"
 
 let private assignBatch (push: FlagBatchPush) (color: string option) (ids: EntryId list) =
-    setLenaFlagBatch at push color (BatchPicked (ids |> List.map guidOf)) AssignLena |> Async.RunSynchronously
+    setLenaFlagBatch at (Some push) color (BatchPicked (ids |> List.map guidOf)) AssignLena |> Async.RunSynchronously
 
 let private withdrawBatch (push: FlagBatchPush) (color: string option) (ids: EntryId list) =
-    setLenaFlagBatch at push color (BatchPicked (ids |> List.map guidOf)) WithdrawLena |> Async.RunSynchronously
+    setLenaFlagBatch at (Some push) color (BatchPicked (ids |> List.map guidOf)) WithdrawLena |> Async.RunSynchronously
 
 [<Tests>]
 let lenaFlagBatchCommandTests =
@@ -240,6 +240,28 @@ let lenaFlagBatchCommandTests =
             let change = outcome.Changed |> List.find (fun c -> c.EntryId = guidOf unlinked)
             Expect.equal change.WriteBack (FlagSendFailed flagNotLinkedReason) "Grund nicht verknüpft"
 
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB, kein Fehlvermerk „nicht verknüpft“.
+        testCase "ohne YNAB-Ziel: Auswahl und Sammel-Rückgängig je Buchung nur EntryFlagChangedInBb, alles NotSent, kein Fehlvermerk" <| fun () ->
+            let account = freshAccount ()
+            let linked, _ = seedLinked account None None
+            let unlinked = seedUnlinked account
+            let ids = [ linked; unlinked ]
+            let befores = ids |> List.map eventTypesOf
+            let outcome =
+                setLenaFlagBatch at None purple (BatchPicked (ids |> List.map guidOf)) AssignLena
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal (outcome.Changed |> List.map (fun c -> c.WriteBack)) [ FlagNotSent; FlagNotSent ] "nicht gesendet"
+            let items : FlagRestoreItem list = outcome.Changed |> List.map (fun c -> { EntryId = c.EntryId; Previous = c.Previous })
+            let undone = restoreFlagBatch at None items |> Async.RunSynchronously |> unwrap
+            Expect.equal (undone.Changed |> List.map (fun c -> c.WriteBack)) [ FlagNotSent; FlagNotSent ] "nicht gesendet (Rückgängig)"
+            for entryId, before in List.zip ids befores do
+                Expect.equal
+                    (eventTypesOf entryId)
+                    (before @ [ "EntryFlagChangedInBb"; "EntryFlagChangedInBb" ])
+                    "nur die Entscheidungs-Ereignisse"
+                Expect.isNone (entryOf entryId).FlagWriteBackFailure "kein Fehlvermerk"
+
         testCase "ein früherer offener Fehlschlag endet mit dem Erfolg des Stapels" <| fun () ->
             let account = freshAccount ()
             let a, _ = seedLinked account None None
@@ -276,7 +298,7 @@ let lenaFlagBatchCommandTests =
             }
             let probe = okProbe ()
             let outcome =
-                setLenaFlagBatch at probe.Push purple (BatchAllExcept (query, [ guidOf c ])) AssignLena
+                setLenaFlagBatch at (Some probe.Push) purple (BatchAllExcept (query, [ guidOf c ])) AssignLena
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal (outcome.Changed |> List.map (fun x -> x.EntryId) |> List.sort) ([ a; b ] |> List.map guidOf |> List.sort) "alle Seiten ohne Ausnahme"
@@ -291,7 +313,7 @@ let lenaFlagBatchCommandTests =
                 [ for c in outcome.Changed -> { EntryId = c.EntryId; Previous = c.Previous } ]
 
             let probe = okProbe ()
-            let undone = restoreFlagBatch at probe.Push items |> Async.RunSynchronously |> unwrap
+            let undone = restoreFlagBatch at (Some probe.Push) items |> Async.RunSynchronously |> unwrap
 
             Expect.equal undone.Changed.Length 2 "beide zurückgestellt"
             Expect.equal (entryOf plain).FlagColor None "kein Flag"
@@ -305,7 +327,7 @@ let lenaFlagBatchCommandTests =
             let a, _ = seedLinked account None None
             let probe = okProbe ()
             let undone =
-                restoreFlagBatch at probe.Push [ { EntryId = guidOf a; Previous = { Color = None; Name = None } } ]
+                restoreFlagBatch at (Some probe.Push) [ { EntryId = guidOf a; Previous = { Color = None; Name = None } } ]
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.isEmpty probe.Calls "kein Push"
@@ -342,7 +364,7 @@ let lenaFlagBatchWriteGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf a) before "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein PATCH")
-                (setLenaFlagBatch at probe.Push purple (BatchPicked [ guidOf a ]) AssignLena)
+                (setLenaFlagBatch at (Some probe.Push) purple (BatchPicked [ guidOf a ]) AssignLena)
             |> unwrap
             |> ignore
             Expect.equal (eventTypesOf a |> List.length) (before.Length + 1) "ein neues Ereignis erst nach dem Lauf"

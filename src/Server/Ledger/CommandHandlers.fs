@@ -1958,7 +1958,7 @@ let private reviewMarkEvent (entryId: EntryId) (now: DateTime) (actor: Actor) (b
 /// (ADR 0050, Punkt 5), das tut nur das erneute Senden (`retryReviewMarkWriteBack`).
 let private sendReviewMark
     (now: DateTime)
-    (push: ReviewMarkPush)
+    (push: ReviewMarkPush option)
     (entryId: EntryId)
     (approved: bool)
     (cleared: Ynab.ReviewMarkCleared option)
@@ -1973,12 +1973,17 @@ let private sendReviewMark
                 return ReviewMarkSendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail reviewMarkNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId approved cleared with
-            | Ok () -> return ReviewMarkSent
-            | Error err -> return! fail (ynabErrorText err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3): vor der Verknüpfung geprüft, sonst entstünde
+        // der Fehlschlag „nicht verknüpft“.
+        match push with
+        | None -> return ReviewMarkNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail reviewMarkNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId approved cleared with
+                | Ok () -> return ReviewMarkSent
+                | Error err -> return! fail (ynabErrorText err)
     }
 
 /// Gemeinsamer Ablauf für `setReviewMark` und `restoreReviewMark`: lädt die Buchung,
@@ -1989,7 +1994,7 @@ let private sendReviewMark
 /// und PATCH sähe das alte `approved` in YNAB als Änderung und drehte den Haken zurück.
 let private changeReviewMark
     (now: DateTime)
-    (push: ReviewMarkPush)
+    (push: ReviewMarkPush option)
     (entryId: EntryId)
     (resolveTarget: Entry -> bool * ClearedState)
     : Async<Result<ReviewMarkOutcome, string>> =
@@ -2038,7 +2043,7 @@ let private changeReviewMark
 /// "Geprüft" / "Ungeprüft" (ADR 0050). Kassenbuch zuerst, dann der Push; kein Rollback.
 let setReviewMark
     (now: DateTime)
-    (push: ReviewMarkPush)
+    (push: ReviewMarkPush option)
     (entryId: EntryId)
     (target: ReviewMarkTarget)
     : Async<Result<ReviewMarkOutcome, string>> =
@@ -2048,7 +2053,7 @@ let setReviewMark
 /// nie an (ADR 0050, Punkt 2 und 10).
 let restoreReviewMark
     (now: DateTime)
-    (push: ReviewMarkPush)
+    (push: ReviewMarkPush option)
     (entryId: EntryId)
     (previous: ReviewMarkState)
     : Async<Result<ReviewMarkOutcome, string>> =
@@ -2061,7 +2066,7 @@ let restoreReviewMark
 /// der Befehl nichts. Läuft unter der Schreib-Sperre (`WriteGuard`, ledger-kfd5m).
 let retryReviewMarkWriteBack
     (now: DateTime)
-    (push: ReviewMarkPush)
+    (push: ReviewMarkPush option)
     (entryId: EntryId)
     : Async<Result<ReviewMarkWriteBack, string>> =
     WriteGuard.exclusive (
@@ -2071,7 +2076,10 @@ let retryReviewMarkWriteBack
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
             | Some entry when entry.ReviewMarkWriteBackFailure.IsNone -> return Ok ReviewMarkNotSent
+            // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, der alte Fehlschlag bleibt stehen.
+            | Some _ when push.IsNone -> return Ok ReviewMarkNotSent
             | Some entry ->
+                let push = push.Value
                 // Der Ist-Stand geht hinaus; `cleared` nur, wenn er nicht Reconciled ist.
                 let cleared =
                     match entry.Cleared with
@@ -2160,7 +2168,7 @@ type private BatchCandidate = {
 /// liegen im selben gesperrten Abschnitt.
 let private changeReviewMarkBatch
     (now: DateTime)
-    (push: ReviewMarkBatchPush)
+    (push: ReviewMarkBatchPush option)
     (targets: (EntryId * (Entry -> bool * ClearedState)) list)
     : Async<Result<ReviewMarkBatchOutcome, string>> =
     WriteGuard.exclusive (
@@ -2211,54 +2219,64 @@ let private changeReviewMarkBatch
                                         NewCleared = snd c.Target
                                     }
                                 )
-                            if c.YnabTransactionId.IsNone then
+                            // Ohne YNAB-Ziel kein Fehlvermerk (ADR 0112 Punkt 3).
+                            if c.YnabTransactionId.IsNone && push.IsSome then
                                 yield
                                     reviewMarkEvent c.EntryId now UserInBb (
                                         EntryReviewMarkWriteBackFailed { Reason = reviewMarkNotLinkedReason }
                                     )
                     ]
 
-                let items : Ynab.ReviewMarkBatchItem list =
-                    changed
-                    |> List.choose (fun c ->
-                        c.YnabTransactionId
-                        |> Option.map (fun ynabId ->
-                            ({ YnabTransactionId = ynabId
-                               Approved = fst c.Target
-                               Cleared = clearedForPush (snd c.Previous) (snd c.Target) }: Ynab.ReviewMarkBatchItem)))
+                match push with
+                | None ->
+                    let (outcomes: ReviewMarkBatchChange list) =
+                        [ for c in changed ->
+                            let (EntryId id) = c.EntryId
+                            { EntryId = id; Previous = toReviewMarkState c.Previous; WriteBack = ReviewMarkNotSent } ]
 
-                let! pushed =
-                    if List.isEmpty items then async { return Ok [] } else push items
+                    return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
+                | Some push ->
+                    let items : Ynab.ReviewMarkBatchItem list =
+                        changed
+                        |> List.choose (fun c ->
+                            c.YnabTransactionId
+                            |> Option.map (fun ynabId ->
+                                ({ YnabTransactionId = ynabId
+                                   Approved = fst c.Target
+                                   Cleared = clearedForPush (snd c.Previous) (snd c.Target) }: Ynab.ReviewMarkBatchItem)))
 
-                let reasonOf (c: BatchCandidate) : string option =
-                    match c.YnabTransactionId, pushed with
-                    | None, _ -> Some reviewMarkNotLinkedReason
-                    | Some ynabId, Ok notSaved when notSaved |> List.contains ynabId -> Some reviewMarkNotSavedReason
-                    | Some _, Ok _ -> None
-                    | Some _, Error err -> Some (ynabErrorText err)
+                    let! pushed =
+                        if List.isEmpty items then async { return Ok [] } else push items
 
-                let writeBacks = changed |> List.map (fun c -> c, reasonOf c)
+                    let reasonOf (c: BatchCandidate) : string option =
+                        match c.YnabTransactionId, pushed with
+                        | None, _ -> Some reviewMarkNotLinkedReason
+                        | Some ynabId, Ok notSaved when notSaved |> List.contains ynabId -> Some reviewMarkNotSavedReason
+                        | Some _, Ok _ -> None
+                        | Some _, Error err -> Some (ynabErrorText err)
 
-                // Nur die Fehler aus dem PATCH; der Fehlvermerk einer nicht verknüpften Buchung steht schon.
-                do!
-                    Ledger.Persistence.appendAndApply [
-                        for c, reason in writeBacks do
-                            match c.YnabTransactionId, reason with
-                            | Some _, Some r -> reviewMarkEvent c.EntryId now UserInBb (EntryReviewMarkWriteBackFailed { Reason = r })
-                            | _ -> ()
-                    ]
+                    let writeBacks = changed |> List.map (fun c -> c, reasonOf c)
 
-                let (outcomes: ReviewMarkBatchChange list) =
-                    [ for c, reason in writeBacks ->
-                        let (EntryId id) = c.EntryId
-                        { EntryId = id
-                          Previous = toReviewMarkState c.Previous
-                          WriteBack =
-                            (match reason with
-                             | Some r -> ReviewMarkSendFailed r
-                             | None -> ReviewMarkSent) } ]
+                    // Nur die Fehler aus dem PATCH; der Fehlvermerk einer nicht verknüpften Buchung steht schon.
+                    do!
+                        Ledger.Persistence.appendAndApply [
+                            for c, reason in writeBacks do
+                                match c.YnabTransactionId, reason with
+                                | Some _, Some r -> reviewMarkEvent c.EntryId now UserInBb (EntryReviewMarkWriteBackFailed { Reason = r })
+                                | _ -> ()
+                        ]
 
-                return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
+                    let (outcomes: ReviewMarkBatchChange list) =
+                        [ for c, reason in writeBacks ->
+                            let (EntryId id) = c.EntryId
+                            { EntryId = id
+                              Previous = toReviewMarkState c.Previous
+                              WriteBack =
+                                (match reason with
+                                 | Some r -> ReviewMarkSendFailed r
+                                 | None -> ReviewMarkSent) } ]
+
+                    return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
         }
     )
 
@@ -2266,7 +2284,7 @@ let private changeReviewMarkBatch
 /// und setzt `Reviewed` je Buchung, mit einem Sammel-PATCH.
 let setReviewMarkBatch
     (now: DateTime)
-    (push: ReviewMarkBatchPush)
+    (push: ReviewMarkBatchPush option)
     (selection: ReviewMarkBatchSelection)
     : Async<Result<ReviewMarkBatchOutcome, string>> =
     async {
@@ -2285,7 +2303,7 @@ let setReviewMarkBatch
 /// unangetastet.
 let restoreReviewMarkBatch
     (now: DateTime)
-    (push: ReviewMarkBatchPush)
+    (push: ReviewMarkBatchPush option)
     (items: ReviewMarkRestoreItem list)
     : Async<Result<ReviewMarkBatchOutcome, string>> =
     changeReviewMarkBatch now push [
@@ -2346,7 +2364,7 @@ let private categoryBaseline (entry: Entry) (before: CategoryRef option * Transa
 /// Erfolg beendet (`EntryCategorizationWrittenBackToYnab`).
 let private pushCategory
     (now: DateTime)
-    (push: CategoryPush)
+    (push: CategoryPush option)
     (entry: Entry)
     (baseline: CategoryRef option * TransactionSplit list)
     (target: YnabCategoryId option)
@@ -2360,18 +2378,22 @@ let private pushCategory
                 return CategorySendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail categoryNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId target with
-            | Ok () ->
-                if entry.CategorizationWriteBackFailure.IsSome then
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb EntryCategorizationWrittenBackToYnab
-                        ]
-                return CategorySent
-            | Error err -> return! fail (describeCategoryPushError err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3), vor der Verknüpfung geprüft.
+        match push with
+        | None -> return CategoryNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail categoryNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId target with
+                | Ok () ->
+                    if entry.CategorizationWriteBackFailure.IsSome then
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                reviewMarkEvent entryId now UserInBb EntryCategorizationWrittenBackToYnab
+                            ]
+                    return CategorySent
+                | Error err -> return! fail (describeCategoryPushError err)
     }
 
 let private categoryChoiceOf (names: Map<Guid, string>) (category: CategoryRef) : CategoryChoice =
@@ -2859,7 +2881,7 @@ let private clearTransfer
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs).
 let setEntryCategory
     (now: DateTime)
-    (push: CategoryPush)
+    (push: CategoryPush option)
     (transfer: TransferWriteTools)
     (entryId: EntryId)
     (target: YnabCategoryId option)
@@ -2939,7 +2961,7 @@ let categoryNotSavedReason = "YNAB hat die Buchung im Sammelaufruf nicht gespeic
 /// `EntryCategorizationWrittenBackToYnab`. Läuft unter der Schreib-Sperre (`WriteGuard`).
 let setEntryCategoryBatch
     (now: DateTime)
-    (push: CategoryBatchPush)
+    (push: CategoryBatchPush option)
     (selection: ReviewMarkBatchSelection)
     (target: YnabCategoryId option)
     : Async<Result<CategoryBatchOutcome, string>> =
@@ -2999,58 +3021,70 @@ let setEntryCategoryBatch
                                 )
                         ]
 
-                    let linked = ResizeArray<Entry * string>()
-                    let unlinked = ResizeArray<Entry>()
-                    let! links = Ledger.Persistence.linksForEntries [ for entry in changed -> entry.Id ]
+                    // Ohne YNAB-Ziel nur die Ereignisse, kein Aufruf und kein Fehlvermerk (ADR 0112 Punkt 3).
+                    match push with
+                    | None ->
+                        let outcomes : CategoryBatchChange list =
+                            [ for entry in changed ->
+                                let (EntryId id) = entry.Id
+                                { EntryId = id
+                                  Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                                  WriteBack = CategoryNotSent } ]
 
-                    for entry in changed do
-                        match ynabTransactionIdIn links entry.Id with
-                        | Some ynabId -> linked.Add((entry, ynabId))
-                        | None -> unlinked.Add entry
+                        return Ok { Changed = outcomes; UnchangedCount = unchanged; Skipped = skipped |> Seq.toList }
+                    | Some push ->
+                        let linked = ResizeArray<Entry * string>()
+                        let unlinked = ResizeArray<Entry>()
+                        let! links = Ledger.Persistence.linksForEntries [ for entry in changed -> entry.Id ]
 
-                    let linked = linked |> Seq.toList
+                        for entry in changed do
+                            match ynabTransactionIdIn links entry.Id with
+                            | Some ynabId -> linked.Add((entry, ynabId))
+                            | None -> unlinked.Add entry
 
-                    let! pushed =
-                        if List.isEmpty linked then
-                            async { return Ok [] }
-                        else
-                            push [ for _, ynabId in linked -> ({ YnabTransactionId = ynabId; CategoryId = target }: Ynab.CategoryBatchItem) ]
+                        let linked = linked |> Seq.toList
 
-                    let reasonOfLinked (ynabId: string) : string option =
-                        match pushed with
-                        | Ok notSaved when notSaved |> List.contains ynabId -> Some categoryNotSavedReason
-                        | Ok _ -> None
-                        | Error err -> Some (describeCategoryPushError err)
+                        let! pushed =
+                            if List.isEmpty linked then
+                                async { return Ok [] }
+                            else
+                                push [ for _, ynabId in linked -> ({ YnabTransactionId = ynabId; CategoryId = target }: Ynab.CategoryBatchItem) ]
 
-                    let results : (Entry * string option) list =
-                        [ for entry in changed ->
-                            match linked |> List.tryFind (fun (e, _) -> e.Id = entry.Id) with
-                            | Some (_, ynabId) -> entry, reasonOfLinked ynabId
-                            | None -> entry, Some categoryNotLinkedReason ]
+                        let reasonOfLinked (ynabId: string) : string option =
+                            match pushed with
+                            | Ok notSaved when notSaved |> List.contains ynabId -> Some categoryNotSavedReason
+                            | Ok _ -> None
+                            | Error err -> Some (describeCategoryPushError err)
 
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            for entry, reason in results do
-                                match reason with
-                                | Some r ->
-                                    let baseline = categoryBaseline entry (entry.Category, entry.Splits)
-                                    categoryFailureEvent entry.Id now r baseline
-                                | None ->
-                                    if entry.CategorizationWriteBackFailure.IsSome then
-                                        reviewMarkEvent entry.Id now UserInBb EntryCategorizationWrittenBackToYnab
-                        ]
+                        let results : (Entry * string option) list =
+                            [ for entry in changed ->
+                                match linked |> List.tryFind (fun (e, _) -> e.Id = entry.Id) with
+                                | Some (_, ynabId) -> entry, reasonOfLinked ynabId
+                                | None -> entry, Some categoryNotLinkedReason ]
 
-                    let outcomes : CategoryBatchChange list =
-                        [ for entry, reason in results ->
-                            let (EntryId id) = entry.Id
-                            { EntryId = id
-                              Previous = entry.Category |> Option.map (categoryChoiceOf names)
-                              WriteBack =
-                                (match reason with
-                                 | Some r -> CategorySendFailed r
-                                 | None -> CategorySent) } ]
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                for entry, reason in results do
+                                    match reason with
+                                    | Some r ->
+                                        let baseline = categoryBaseline entry (entry.Category, entry.Splits)
+                                        categoryFailureEvent entry.Id now r baseline
+                                    | None ->
+                                        if entry.CategorizationWriteBackFailure.IsSome then
+                                            reviewMarkEvent entry.Id now UserInBb EntryCategorizationWrittenBackToYnab
+                            ]
 
-                    return Ok { Changed = outcomes; UnchangedCount = unchanged; Skipped = skipped |> Seq.toList }
+                        let outcomes : CategoryBatchChange list =
+                            [ for entry, reason in results ->
+                                let (EntryId id) = entry.Id
+                                { EntryId = id
+                                  Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                                  WriteBack =
+                                    (match reason with
+                                     | Some r -> CategorySendFailed r
+                                     | None -> CategorySent) } ]
+
+                        return Ok { Changed = outcomes; UnchangedCount = unchanged; Skipped = skipped |> Seq.toList }
         }
     )
 
@@ -3060,7 +3094,7 @@ let setEntryCategoryBatch
 /// offenen Fehlschlag tut der Befehl nichts (`CategoryNotSent`).
 let retryCategorizationWriteBack
     (now: DateTime)
-    (push: CategoryPush)
+    (push: CategoryPush option)
     (entryId: EntryId)
     : Async<Result<CategoryWriteBack, string>> =
     WriteGuard.exclusive (
@@ -3070,6 +3104,8 @@ let retryCategorizationWriteBack
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
             | Some entry when entry.CategorizationWriteBackFailure.IsNone -> return Ok CategoryNotSent
+            // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, der alte Fehlschlag bleibt stehen.
+            | Some _ when push.IsNone -> return Ok CategoryNotSent
             | Some entry when not (List.isEmpty entry.Splits) ->
                 return Error "Die Buchung ist aufgeteilt, die Kategorien ändert der Split-Editor"
             | Some entry ->
@@ -3862,7 +3898,7 @@ let setEntrySplitsWithAmount
 /// POST, wenn das DELETE schon gelungen ist.
 let retryCategorizationOrSplitWriteBack
     (now: DateTime)
-    (categoryPush: CategoryPush)
+    (categoryPush: CategoryPush option)
     (tools: SplitWriteTools)
     (transfer: TransferWriteTools)
     (entryId: EntryId)
@@ -3874,6 +3910,9 @@ let retryCategorizationOrSplitWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, Split- und
+            // Übertrags-Werkzeuge bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
+            | Some _ when categoryPush.IsNone -> return Ok CategoryNotSent
             | Some entry ->
                 let openReplacement = hasOpenReplace entry
                 let subject = if entry.AmountWriteBackFailure.IsSome then splitAndAmountPushSubject else splitPushSubject
@@ -4161,7 +4200,7 @@ let private flagBaseline (entry: Entry) (before: string option * string option) 
 /// (`EntryFlagWrittenBackToYnab`).
 let private pushFlag
     (now: DateTime)
-    (push: FlagPush)
+    (push: FlagPush option)
     (entry: Entry)
     (baseline: string option * string option)
     (color: string option)
@@ -4185,18 +4224,22 @@ let private pushFlag
                 return FlagSendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail flagNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId color with
-            | Ok () ->
-                if entry.FlagWriteBackFailure.IsSome then
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb EntryFlagWrittenBackToYnab
-                        ]
-                return FlagSent
-            | Error err -> return! fail (describeFlagPushError err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3), vor der Verknüpfung geprüft.
+        match push with
+        | None -> return FlagNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail flagNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId color with
+                | Ok () ->
+                    if entry.FlagWriteBackFailure.IsSome then
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                reviewMarkEvent entryId now UserInBb EntryFlagWrittenBackToYnab
+                            ]
+                    return FlagSent
+                | Error err -> return! fail (describeFlagPushError err)
     }
 
 /// Gemeinsamer Ablauf für `setLenaFlag` und `restoreFlag`: lädt die Buchung, lehnt gelöschte
@@ -4206,7 +4249,7 @@ let private pushFlag
 /// Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs.
 let private changeFlag
     (now: DateTime)
-    (push: FlagPush)
+    (push: FlagPush option)
     (entryId: EntryId)
     (resolveTarget: Entry -> Result<(string option * string option) option, string>)
     : Async<Result<FlagOutcome, string>> =
@@ -4270,7 +4313,7 @@ let private lenaFlagTargetOf
 /// bleibt stehen, weil "Rückfrage zurücknehmen" nur die Lena-Rückfrage meint.
 let setLenaFlag
     (now: DateTime)
-    (push: FlagPush)
+    (push: FlagPush option)
     (lenaColor: string option)
     (entryId: EntryId)
     (target: LenaFlagTarget)
@@ -4281,7 +4324,7 @@ let setLenaFlag
 /// *Markiert* (ADR 0056, Punkt 2). Der Push sendet nur die Farbe.
 let restoreFlag
     (now: DateTime)
-    (push: FlagPush)
+    (push: FlagPush option)
     (entryId: EntryId)
     (previous: FlagState)
     : Async<Result<FlagOutcome, string>> =
@@ -4293,7 +4336,7 @@ let restoreFlag
 /// der Befehl nichts (`FlagNotSent`).
 let retryFlagWriteBack
     (now: DateTime)
-    (push: FlagPush)
+    (push: FlagPush option)
     (entryId: EntryId)
     : Async<Result<FlagWriteBack, string>> =
     WriteGuard.exclusive (
@@ -4340,7 +4383,7 @@ let private memoBaseline (entry: Entry) (before: string option) : string option 
 /// Fehlschlag war offen: dann ist er mit dem Erfolg beendet (`EntryMemoWrittenBackToYnab`).
 let private pushMemo
     (now: DateTime)
-    (push: MemoPush)
+    (push: MemoPush option)
     (entry: Entry)
     (baseline: string option)
     (memo: string option)
@@ -4359,18 +4402,22 @@ let private pushMemo
                 return MemoSendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail memoNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId memo with
-            | Ok () ->
-                if entry.MemoWriteBackFailure.IsSome then
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb EntryMemoWrittenBackToYnab
-                        ]
-                return MemoSent
-            | Error err -> return! fail (describeMemoPushError err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3), vor der Verknüpfung geprüft.
+        match push with
+        | None -> return MemoNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail memoNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId memo with
+                | Ok () ->
+                    if entry.MemoWriteBackFailure.IsSome then
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                reviewMarkEvent entryId now UserInBb EntryMemoWrittenBackToYnab
+                            ]
+                    return MemoSent
+                | Error err -> return! fail (describeMemoPushError err)
     }
 
 /// Memo setzen, ändern oder leeren (ADR 0062) und "Rückgängig" (derselbe Befehl mit dem alten
@@ -4381,7 +4428,7 @@ let private pushMemo
 /// Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs.
 let setEntryMemo
     (now: DateTime)
-    (push: MemoPush)
+    (push: MemoPush option)
     (entryId: EntryId)
     (text: string)
     : Async<Result<MemoOutcome, string>> =
@@ -4430,7 +4477,7 @@ let setEntryMemo
 /// nichts (`MemoNotSent`).
 let retryMemoWriteBack
     (now: DateTime)
-    (push: MemoPush)
+    (push: MemoPush option)
     (entryId: EntryId)
     : Async<Result<MemoWriteBack, string>> =
     WriteGuard.exclusive (
@@ -4481,7 +4528,7 @@ let private payeeBaseline (entry: Entry) (before: string option) : string option
 /// Fehlschlag war offen: dann ist er mit dem Erfolg beendet (`EntryPayeeWrittenBackToYnab`).
 let private pushPayee
     (now: DateTime)
-    (push: PayeePush)
+    (push: PayeePush option)
     (entry: Entry)
     (baseline: string option)
     (payee: string option)
@@ -4500,18 +4547,22 @@ let private pushPayee
                 return PayeeSendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail reviewMarkNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId payee with
-            | Ok () ->
-                if entry.PayeeWriteBackFailure.IsSome then
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb EntryPayeeWrittenBackToYnab
-                        ]
-                return PayeeSent
-            | Error err -> return! fail (describePayeePushError err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3), vor der Verknüpfung geprüft.
+        match push with
+        | None -> return PayeeNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail reviewMarkNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId payee with
+                | Ok () ->
+                    if entry.PayeeWriteBackFailure.IsSome then
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                reviewMarkEvent entryId now UserInBb EntryPayeeWrittenBackToYnab
+                            ]
+                    return PayeeSent
+                | Error err -> return! fail (describePayeePushError err)
     }
 
 /// Den Payee einer Buchung ändern (ledger-fxt09) und "Rückgängig" (derselbe Befehl mit dem alten
@@ -4527,7 +4578,7 @@ let private pushPayee
 /// `payee_name`.
 let setEntryPayee
     (now: DateTime)
-    (push: PayeePush)
+    (push: PayeePush option)
     (entryId: EntryId)
     (target: string option)
     : Async<Result<PayeeOutcome, string>> =
@@ -4578,7 +4629,7 @@ let setEntryPayee
 /// nichts (`PayeeNotSent`). Abgelehnt wie `setEntryPayee`.
 let retryPayeeWriteBack
     (now: DateTime)
-    (push: PayeePush)
+    (push: PayeePush option)
     (entryId: EntryId)
     : Async<Result<PayeeWriteBack, string>> =
     WriteGuard.exclusive (
@@ -4630,7 +4681,7 @@ let private amountBaseline (entry: Entry) (before: Money) : Money =
 /// (`EntryAmountWrittenBackToYnab`).
 let private pushAmount
     (now: DateTime)
-    (push: AmountPush)
+    (push: AmountPush option)
     (entry: Entry)
     (baseline: Money)
     (amount: Money)
@@ -4649,18 +4700,22 @@ let private pushAmount
                 return AmountSendFailed reason
             }
 
-        match! tryYnabTransactionId entryId with
-        | None -> return! fail reviewMarkNotLinkedReason
-        | Some ynabTransactionId ->
-            match! push ynabTransactionId amount with
-            | Ok () ->
-                if entry.AmountWriteBackFailure.IsSome then
-                    do!
-                        Ledger.Persistence.appendAndApply [
-                            reviewMarkEvent entryId now UserInBb EntryAmountWrittenBackToYnab
-                        ]
-                return AmountSent
-            | Error err -> return! fail (describeAmountPushError err)
+        // Ohne YNAB-Ziel schreibt nur BB (ADR 0112 Punkt 3), vor der Verknüpfung geprüft.
+        match push with
+        | None -> return AmountNotSent
+        | Some push ->
+            match! tryYnabTransactionId entryId with
+            | None -> return! fail reviewMarkNotLinkedReason
+            | Some ynabTransactionId ->
+                match! push ynabTransactionId amount with
+                | Ok () ->
+                    if entry.AmountWriteBackFailure.IsSome then
+                        do!
+                            Ledger.Persistence.appendAndApply [
+                                reviewMarkEvent entryId now UserInBb EntryAmountWrittenBackToYnab
+                            ]
+                    return AmountSent
+                | Error err -> return! fail (describeAmountPushError err)
     }
 
 /// Zieht die Gegenbuchung eines ganzen Übertrags nach einem erfolgreichen Update in BB nach
@@ -4743,7 +4798,7 @@ let private amountLockReason
 /// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`.
 let setEntryAmount
     (now: DateTime)
-    (push: AmountPush)
+    (push: AmountPush option)
     (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
     (entryId: EntryId)
     (newAmount: decimal)
@@ -4814,7 +4869,7 @@ let private amountWriteBackOf (writeBack: CategoryWriteBack) : AmountWriteBack =
 /// Fehlschlag tut der Befehl nichts (`AmountNotSent`).
 let retryAmountWriteBack
     (now: DateTime)
-    (push: AmountPush)
+    (push: AmountPush option)
     (tools: SplitWriteTools)
     (entryId: EntryId)
     : Async<Result<AmountWriteBack, string>> =
@@ -4825,6 +4880,9 @@ let retryAmountWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry when entry.DeletedInYnab -> return Error amountDeletedReason
+            // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, die Split-Werkzeuge
+            // bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
+            | Some _ when push.IsNone -> return Ok AmountNotSent
             // ledger-f8bjm: ein offener Ersatz (auch ohne Fehlschlag, nach einem Absturz zwischen
             // Senden und Fehlschlag) ist ein halber Ersatz; er geht nur als POST, nie als Update.
             | Some entry when entry.AmountWriteBackFailure.IsNone && not (hasOpenReplace entry) ->
@@ -4890,7 +4948,7 @@ let flagNotSavedReason = "YNAB hat die Buchung im Sammelaufruf nicht gespeichert
 /// Ohne geänderte Buchung geht kein PATCH hinaus. Läuft unter der Schreib-Sperre.
 let private changeFlagBatch
     (now: DateTime)
-    (push: FlagBatchPush)
+    (push: FlagBatchPush option)
     (targets: (EntryId * (Entry -> (string option * string option) option)) list)
     : Async<Result<FlagBatchOutcome, string>> =
     WriteGuard.exclusive (
@@ -4930,63 +4988,73 @@ let private changeFlagBatch
                             )
                     ]
 
-                let linked = ResizeArray<Entry * string option * string>()
-                let! links = Ledger.Persistence.linksForEntries [ for entry, _ in changed -> entry.Id ]
+                // Ohne YNAB-Ziel nur die Ereignisse, kein Aufruf und kein Fehlvermerk (ADR 0112 Punkt 3).
+                match push with
+                | None ->
+                    let outcomes : FlagBatchChange list =
+                        [ for entry, _ in changed ->
+                            let (EntryId id) = entry.Id
+                            { EntryId = id; Previous = flagStateOf entry; WriteBack = FlagNotSent } ]
 
-                for entry, (newColor, _) in changed do
-                    match ynabTransactionIdIn links entry.Id with
-                    | Some ynabId -> linked.Add((entry, newColor, ynabId))
-                    | None -> ()
+                    return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
+                | Some push ->
+                    let linked = ResizeArray<Entry * string option * string>()
+                    let! links = Ledger.Persistence.linksForEntries [ for entry, _ in changed -> entry.Id ]
 
-                let linked = linked |> Seq.toList
+                    for entry, (newColor, _) in changed do
+                        match ynabTransactionIdIn links entry.Id with
+                        | Some ynabId -> linked.Add((entry, newColor, ynabId))
+                        | None -> ()
 
-                let! pushed =
-                    if List.isEmpty linked then
-                        async { return Ok [] }
-                    else
-                        push [ for _, color, ynabId in linked -> ({ YnabTransactionId = ynabId; FlagColor = color }: Ynab.FlagBatchItem) ]
+                    let linked = linked |> Seq.toList
 
-                let reasonOfLinked (ynabId: string) : string option =
-                    match pushed with
-                    | Ok notSaved when notSaved |> List.contains ynabId -> Some flagNotSavedReason
-                    | Ok _ -> None
-                    | Error err -> Some (describeFlagPushError err)
+                    let! pushed =
+                        if List.isEmpty linked then
+                            async { return Ok [] }
+                        else
+                            push [ for _, color, ynabId in linked -> ({ YnabTransactionId = ynabId; FlagColor = color }: Ynab.FlagBatchItem) ]
 
-                let results : (Entry * string option) list =
-                    [ for entry, _ in changed ->
-                        match linked |> List.tryFind (fun (e, _, _) -> e.Id = entry.Id) with
-                        | Some (_, _, ynabId) -> entry, reasonOfLinked ynabId
-                        | None -> entry, Some flagNotLinkedReason ]
+                    let reasonOfLinked (ynabId: string) : string option =
+                        match pushed with
+                        | Ok notSaved when notSaved |> List.contains ynabId -> Some flagNotSavedReason
+                        | Ok _ -> None
+                        | Error err -> Some (describeFlagPushError err)
 
-                do!
-                    Ledger.Persistence.appendAndApply [
-                        for entry, reason in results do
-                            match reason with
-                            | Some r ->
-                                let baselineColor, baselineName = flagBaseline entry (flagPairOf entry)
-                                reviewMarkEvent entry.Id now UserInBb (
-                                    EntryFlagWriteBackFailed {
-                                        Reason = r
-                                        BaselineFlagColor = baselineColor
-                                        BaselineFlagName = baselineName
-                                    }
-                                )
-                            | None ->
-                                if entry.FlagWriteBackFailure.IsSome then
-                                    reviewMarkEvent entry.Id now UserInBb EntryFlagWrittenBackToYnab
-                    ]
+                    let results : (Entry * string option) list =
+                        [ for entry, _ in changed ->
+                            match linked |> List.tryFind (fun (e, _, _) -> e.Id = entry.Id) with
+                            | Some (_, _, ynabId) -> entry, reasonOfLinked ynabId
+                            | None -> entry, Some flagNotLinkedReason ]
 
-                let outcomes : FlagBatchChange list =
-                    [ for entry, reason in results ->
-                        let (EntryId id) = entry.Id
-                        { EntryId = id
-                          Previous = flagStateOf entry
-                          WriteBack =
-                            (match reason with
-                             | Some r -> FlagSendFailed r
-                             | None -> FlagSent) } ]
+                    do!
+                        Ledger.Persistence.appendAndApply [
+                            for entry, reason in results do
+                                match reason with
+                                | Some r ->
+                                    let baselineColor, baselineName = flagBaseline entry (flagPairOf entry)
+                                    reviewMarkEvent entry.Id now UserInBb (
+                                        EntryFlagWriteBackFailed {
+                                            Reason = r
+                                            BaselineFlagColor = baselineColor
+                                            BaselineFlagName = baselineName
+                                        }
+                                    )
+                                | None ->
+                                    if entry.FlagWriteBackFailure.IsSome then
+                                        reviewMarkEvent entry.Id now UserInBb EntryFlagWrittenBackToYnab
+                        ]
 
-                return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
+                    let outcomes : FlagBatchChange list =
+                        [ for entry, reason in results ->
+                            let (EntryId id) = entry.Id
+                            { EntryId = id
+                              Previous = flagStateOf entry
+                              WriteBack =
+                                (match reason with
+                                 | Some r -> FlagSendFailed r
+                                 | None -> FlagSent) } ]
+
+                    return Ok { Changed = outcomes; UnchangedCount = unchanged; FailedCount = failed; HeldCount = held }
         }
     )
 
@@ -4996,7 +5064,7 @@ let private changeFlagBatch
 /// `lena_flag_color`.
 let setLenaFlagBatch
     (now: DateTime)
-    (push: FlagBatchPush)
+    (push: FlagBatchPush option)
     (lenaColor: string option)
     (selection: ReviewMarkBatchSelection)
     (target: LenaFlagTarget)
@@ -5019,7 +5087,7 @@ let setLenaFlagBatch
 /// Buchungen, die schon im Vorzustand stehen, bleiben unangetastet.
 let restoreFlagBatch
     (now: DateTime)
-    (push: FlagBatchPush)
+    (push: FlagBatchPush option)
     (items: FlagRestoreItem list)
     : Async<Result<FlagBatchOutcome, string>> =
     changeFlagBatch now push [

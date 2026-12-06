@@ -21,18 +21,15 @@ type CategoryPort = {
     UpdateGroup: Guid -> string -> Async<YnabResult<Guid>>
 }
 
-/// Die eine Entscheidung „YNAB-Ziel aktiv“ der Kategorie-Befehle (ADR 0111 Punkt 7, budgeting-w6s2a): bis Etappe 4
-/// Punkt 7 aktiv, wenn Token und Budget in den Einstellungen gesetzt und nicht leer sind; dann der Port zu YNAB, sonst
-/// `None` (nur BB). Punkt 7 hängt sie an den Schalter „ohne YNAB“.
+/// Das YNAB-Ziel der Kategorie-Befehle (ADR 0111 Punkt 7, budgeting-w6s2a): entschieden von `YnabTarget.decide`
+/// (ADR 0112 Punkt 1, ledger-p4n7c); mit Ziel der Port zu YNAB, sonst `None` (nur BB).
 let ynabTarget
     (tokenOpt: string option)
     (budgetOpt: string option)
     (portFor: string -> YnabBudgetId -> CategoryPort)
     : CategoryPort option =
-    match tokenOpt, budgetOpt with
-    | Some token, Some budget when not (String.IsNullOrWhiteSpace token) && not (String.IsNullOrWhiteSpace budget) ->
-        Some (portFor token (YnabBudgetId budget))
-    | _ -> None
+    Server.YnabTarget.decide tokenOpt budgetOpt
+    |> Option.map (fun target -> portFor target.Token target.Budget)
 
 /// Die Gruppen der Seite Kategorien in BBs Reihenfolge, jede Gruppe und jede Kategorie mit BBs Zustand `Active`
 /// (budgeting-nyx75). Nur hier entsteht aus einer Gruppe der Liste eine `ManagedCategoryGroup`: wer BBs Zustand vergisst,

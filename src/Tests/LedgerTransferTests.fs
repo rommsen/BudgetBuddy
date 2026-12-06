@@ -144,7 +144,7 @@ let private setTransfer (probe: TransferProbe) (entryId: EntryId) (target: YnabA
     setEntryTransfer at probe.Tools entryId target |> Async.RunSynchronously
 
 let private setCategory (probe: TransferProbe) (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at okCategoryPush probe.Tools entryId (target |> Option.map (fun c -> c.CategoryId))
+    setEntryCategory at (Some okCategoryPush) probe.Tools entryId (target |> Option.map (fun c -> c.CategoryId))
     |> Async.RunSynchronously
 
 // ============================================
@@ -423,7 +423,7 @@ let transferCommandTests =
             Expect.equal view.CategorizationWriteBackFailure (Some reason) "das Detail zeigt den Grund"
             let ok = TransferProbe(Ok ())
             let retried =
-                retryCategorizationOrSplitWriteBack at okCategoryPush noSplit ok.Tools entryId
+                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) noSplit ok.Tools entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retried CategorySent "gesendet"
@@ -444,7 +444,7 @@ let transferCommandTests =
             let probe = TransferProbe(Ok ())
             let before = eventTypesOf entryId
             let retried =
-                retryCategorizationOrSplitWriteBack at okCategoryPush noSplit probe.Tools entryId
+                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) noSplit probe.Tools entryId
                 |> Async.RunSynchronously
             Expect.equal retried (Error Server.Validation.transferTargetNotBudgetText) "abgelehnt"
             Expect.isEmpty probe.Calls "kein PUT"
