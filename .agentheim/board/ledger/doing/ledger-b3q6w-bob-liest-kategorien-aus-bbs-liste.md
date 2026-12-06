@@ -1,7 +1,7 @@
 ---
 id: ledger-b3q6w
 title: "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-06
