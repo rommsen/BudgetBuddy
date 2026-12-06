@@ -857,6 +857,8 @@ let CategoryNameTooLongText = $"Der Name einer Kategorie hat höchstens {Shared.
 let GroupNameTooLongText = $"Der Name einer Gruppe hat höchstens {Shared.Budgeting.CategoryGroupNameMaxLength} Zeichen."
 let UnknownGroupText = "Die Gruppe gibt es nicht mehr. Seite neu laden."
 let UnknownCategoryText = "Die Kategorie gibt es nicht mehr. Seite neu laden."
+/// Fehlen Kategorie und Gruppe zugleich, ein Satz statt zwei: sonst stünde „Seite neu laden.“ doppelt in der Meldung.
+let UnknownCategoryAndGroupText = "Die Kategorie und die Gruppe gibt es nicht mehr. Seite neu laden."
 
 let private sameName (a: string) (b: string) =
     String.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase)
@@ -888,14 +890,17 @@ let validateCategorySave (view: CategoryCheckView) (save: Shared.Budgeting.Categ
         |> Option.map (fun id ->
             view.Groups
             |> List.tryPick (fun g -> g.Categories |> List.tryFind (fun c -> c.Id = id) |> Option.map (fun c -> g, c)))
+    let unknownCategory =
+        match current with
+        | Some None -> true
+        | _ -> false
     let errors =
         [ match validateCategoryName save.Name with
           | Error own -> yield! own
           | Ok _ -> ()
-          match current with
-          | Some None -> UnknownCategoryText
-          | _ -> ()
+          if unknownCategory && target.IsSome then UnknownCategoryText
           match target with
+          | None when unknownCategory -> UnknownCategoryAndGroupText
           | None -> UnknownGroupText
           | Some group ->
               let taken =
