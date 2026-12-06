@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 01:27 -- Batch started: [ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-rjzht - "Duplikat-Karte im Durchgehen: Spinner am falschen Knopf", ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer", ledger-y67ys - "„Geprüft“ für eine Auswahl: nicht verknüpfte Buchung wie im Einzelweg geprüft, mit Hinweis „Prüfvermerk nicht in YNAB“", budgeting-wyhhr - "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
+**Parallel:** scoped — Welle 2 von Romans Vorgabe (MAX_PARALLEL 4): ledger-rjzht, ledger-dgf6p, ledger-y67ys, budgeting-wyhhr; danach ledger-xeza9, budgeting-kyxjj (noch im Backlog)
+
+---
+
 ## 2026-12-06 01:27 -- Review-Lauf: Welle 1 (budgeting-vk926, ledger-mmh7k, ledger-nt03p, design-system-bh4kx)
 
 **Type:** Review / Review-Lauf
