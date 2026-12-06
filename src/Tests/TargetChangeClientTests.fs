@@ -244,6 +244,20 @@ let private flowTests =
             Expect.equal external NoOp "kein Toast, die Meldung steht im Tab"
             Expect.isTrue (sends SaveTarget answered) "erneut speichern"
         }
+        // budgeting-kyxjj: die Absage stand als Karte unter „Target speichern“, eine abgelehnte Pause als zweite Karte
+        // unter dem Pause-Knopf. Jetzt steht eine Zeile über „Target speichern“ (Styleguide §7.13 Platz 2).
+        test "Über „Target speichern“ steht eine Zeile: die Absage des Formulars, die Zeile des Sheets geht vor" {
+            let running = onTrip |> step (TargetAmountChanged "60") |> step SaveTarget
+            let refused = running |> step (TargetChangeAnswered (tripId, current, Error "Targets nicht lesbar"))
+            let category = categoryOf refused tripId
+            Expect.isTrue (sheetLineAboveSave refused category) "im Tab Target steht die Zeile des Sheets über dem Knopf"
+            Expect.isFalse (sheetLineAboveSave (refused |> step (SelectInspectorTab MoneyTab)) category) "im Tab Geld nicht"
+            Expect.equal (formSaveLine refused.SheetLine.IsSome (formOf refused).Notice) (RejectionAbove "Targets nicht lesbar") "rot über dem Knopf"
+            let withPauseRefused = { refused with SheetLine = Some { Tone = LineError; Text = "Pause nicht gespeichert: nein"; Retry = None; Undo = None } }
+            Expect.equal (formSaveLine withPauseRefused.SheetLine.IsSome (formOf withPauseRefused).Notice) SheetLineAbove "eine Meldung: die jüngere"
+            Expect.equal (formSaveLine false (Some TargetChangedMeanwhileNotice)) NothingAbove "inzwischen geändert bleibt gelber Hinweis unter dem Knopf"
+            Expect.equal (formSaveLine false None) NothingAbove "ohne Meldung"
+        }
         // Review-Fund eh8xe (Frontend W1): brach der Aufruf zweimal mit Status 0 ab, galt das als Ablehnung,
         // und der Monat wurde nicht neu gelesen, obwohl das Target gespeichert sein konnte.
         test "GIVEN Speichern läuft WHEN der Aufruf abbricht THEN ist der Aufruf frei, die Eingabe bleibt, der Monat wird still gelesen" {

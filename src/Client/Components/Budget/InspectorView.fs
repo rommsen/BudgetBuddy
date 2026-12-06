@@ -340,10 +340,11 @@ let private targetTab (model: Model) (category: BudgetCategory) (dispatch: Msg -
 /// Der Inhalt des gewählten Tabs, in Panel und Sheet derselbe.
 let private inspectorContent (model: Model) (month: BudgetMonth) (selected: SelectedCategory) (category: BudgetCategory) (dispatch: Msg -> unit) =
     let activeIndex = inspectorTabs |> List.findIndex (fun (_, tab) -> tab = model.Tab)
-    // Im Tab Geld steht die Zeile über dem Hauptknopf (`MovesView`); kommt sie, während ein anderer Tab offen ist (etwa
-    // eine abgelehnte Pause), steht sie oben im Tab.
+    // Im Tab Geld steht die Zeile über dem Hauptknopf (`MovesView`), im Tab Target mit Formular über "Target speichern"
+    // (`sheetLineAboveSave`, budgeting-kyxjj); in den anderen Tabs steht sie oben.
     let lineOnTop =
-        if model.Tab <> MoneyTab && model.SheetLine.IsSome then
+        if model.Tab <> MoneyTab && model.SheetLine.IsSome
+           && not (Components.Budget.TargetEdit.sheetLineAboveSave model category) then
             Html.div [ prop.className "px-4 pt-3"; prop.children [ sheetLineView model dispatch ] ]
         else
             Html.none

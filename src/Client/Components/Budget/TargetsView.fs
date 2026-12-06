@@ -16,15 +16,22 @@ open Client.DesignSystem.Tokens
 open Components.Budget.MonthView
 open Components.Budget.TargetsPause
 
-/// Ein Betrag im Dialog ohne Währungszeichen, in Mono, wie die Skizze.
-let private dialogAmount (testId: string option) (m: Money) =
+/// Ein Betrag im Dialog ohne Währungszeichen, in Mono, wie die Skizze. `minus`: rot (Styleguide §2), sonst im Ton der
+/// Zeile.
+let private amountWith (minus: bool) (testId: string option) (m: Money) =
     Html.span [
         match testId with
         | Some id -> prop.custom ("data-testid", id)
         | None -> ()
-        prop.className "font-mono tabular-nums"
+        prop.className (if minus then "font-mono tabular-nums text-error" else "font-mono tabular-nums")
         prop.text (Money.formatAmountText false false m.Amount m.Currency)
     ]
+
+let private dialogAmount (testId: string option) (m: Money) = amountWith false testId m
+
+/// "Zu verteilen danach": im Minus rot (`toBeBudgetedAfterTone`), sonst im Ton der Zeile.
+let private afterAmount (m: Money) =
+    amountWith (toBeBudgetedAfterTone m.Amount = AfterMinus) (Some "targets-after") m
 
 /// Eine Zeile der Vorschau (Skizze Zeile 186): Checkbox links vor dem Namen, der Betrag, den die Zeile zuweist, rechts,
 /// ganz rechts das Pause-Symbol (Skizze budgeting-z3we7, Variante A). Die Checkbox ist die native der Skizze
@@ -111,7 +118,7 @@ let private summary (preview: TargetPreview) =
             ]
             Html.div [
                 prop.className $"flex items-center justify-between gap-3 min-h-7 {FontSizes.compact} text-text-secondary"
-                prop.children [ Html.span [ prop.text "Zu verteilen danach" ]; dialogAmount (Some "targets-after") preview.ToBeBudgetedAfter ]
+                prop.children [ Html.span [ prop.text "Zu verteilen danach" ]; afterAmount preview.ToBeBudgetedAfter ]
             ]
         ]
     ]
@@ -293,10 +300,20 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
     | PreviewReady shown -> card (previewBody (categoryOrder model) model shown dispatch)
     | Applying shown ->
         card [ summary (selectedPreview shown); Loading.centered "Schreibe nach YNAB ..." ]
-    | ApplyFailed (preview, message) ->
+    | ApplyFailed (preview, failure) ->
+        // Platz 2 aus §7.13: die Zeile über "Schließen", rot die Ablehnung, gelb der unklare Ausgang (budgeting-kyxjj).
+        let tone, text = applyFailureLine failure
+        let feedbackTone =
+            match tone with
+            | LineOk -> Feedback.Tone.Ok
+            | LineWarning -> Feedback.Tone.Warning
+            | LineError -> Feedback.Tone.Error
         card [
             summary preview
-            ErrorDisplay.cardCompact $"{message} Ob etwas geschrieben wurde, ist unklar. Beim Schließen wird der Monat neu gelesen." None
+            Html.div [
+                prop.custom ("data-testid", "targets-apply-failed")
+                prop.children [ Feedback.sheetLineWrapping { Tone = feedbackTone; Action = text; Detail = None; Act = None } ]
+            ]
             footer [ Button.secondary "Schließen" close ]
         ]
     | ApplyDone applied ->

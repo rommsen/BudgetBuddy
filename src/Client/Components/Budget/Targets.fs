@@ -101,8 +101,34 @@ let applyApplied (result: Result<ApplyResult, string>) (model: Model) : Model =
                           Paused = Set.difference shown.Paused stillShown
                           LastPause = lastPause
                           PauseCall = PreviewPauseIdle } }
-        | Error message -> { model with Targets = ApplyFailed (sent, message) }
+        | Error message -> { model with Targets = ApplyFailed (sent, ApplyRefused message) }
     | _ -> model
+
+/// Wie "Zu verteilen danach" in der Vorschau steht (budgeting-kyxjj, Styleguide §2 „Rot heißt Minus“).
+type AfterTone =
+    /// Im Minus: rot, wie im Tab Geld.
+    | AfterMinus
+    /// Null oder im Plus: im Ton der Zeile.
+    | AfterPlain
+
+let toBeBudgetedAfterTone (amount: decimal) : AfterTone =
+    if amount < 0m then AfterMinus else AfterPlain
+
+/// Die Antwort auf "Übernehmen" fehlt (budgeting-kyxjj): ob etwas geschrieben wurde, ist unbekannt.
+let applyLost (message: string) (model: Model) : Model =
+    match model.Targets with
+    | Applying shown -> { model with Targets = ApplyFailed (selectedPreview shown, ApplyLost message) }
+    | _ -> model
+
+/// Die Zeile über "Schließen" nach einem gescheiterten Übernehmen (budgeting-kyxjj, Styleguide §7.13): eine Ablehnung des
+/// Servers rot mit Grund, er schreibt dann nichts (`applyTargetsWith` prüft vorher); eine fehlende Antwort gelb wie der
+/// unklare Ausgang in "Minus ausgleichen".
+let applyFailureLine (failure: ApplyFailure) : SheetLineTone * string =
+    match failure with
+    | ApplyRefused message -> LineError, $"Nicht angewendet: {message}"
+    | ApplyLost message ->
+        // Wie `pauseCallLostText`: ein Punkt am Ende der Meldung fällt weg, sonst stünden zwei.
+        LineWarning, $"Ob etwas geschrieben wurde, ist unklar: {message.TrimEnd('.')}. Beim Schließen wird der Monat neu gelesen."
 
 /// "Fehlgeschlagene erneut senden". Gibt die Anwendung zurück, die der Server erneut senden
 /// soll; ohne fehlgeschlagene Zeile oder während eines Laufs `None`.

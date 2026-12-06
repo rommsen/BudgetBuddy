@@ -107,8 +107,7 @@ let previewPauseLostAwayText (intent: PauseIntent) (rereads: bool) (message: str
     | PauseTarget -> pauseCallLostText rereads message
     | LiftPause -> previewLiftLostText rereads message
 
-/// Gibt das globale `PauseCall` frei, wenn es dieser Aufruf ist. Nie `PauseRejected`: die Meldung steht im Dialog oder
-/// geht als Zeile hinaus, `syncPause` löschte sie sonst.
+/// Gibt das globale `PauseCall` frei, wenn es dieser Aufruf ist. Die Meldung steht im Dialog oder geht als Zeile hinaus.
 let private release (categoryId: System.Guid) (month: string) (model: Model) : Model =
     match model.PauseCall with
     | PauseRunning (c, m, _) when c = categoryId && m = month -> { model with PauseCall = PauseIdle }

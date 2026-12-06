@@ -37,6 +37,14 @@ type PreviewShown = {
     PauseCall: PreviewPauseCall
 }
 
+/// Warum Übernehmen scheiterte (budgeting-kyxjj). Die beiden Fälle stehen im Dialog verschieden da: rot die Ablehnung,
+/// gelb der unklare Ausgang (Styleguide §7.13).
+type ApplyFailure =
+    /// Der Server lehnte ab, mit Grund. Er prüft vor dem Schreiben (`applyTargetsWith`).
+    | ApplyRefused of message: string
+    /// Die Antwort fehlt (Transportfehler): ob etwas geschrieben wurde, ist unbekannt.
+    | ApplyLost of message: string
+
 /// Ausgang einer Anwendung im Dialog (budgeting-m3x7f, vorher ein Tupel).
 type AppliedTargets = {
     /// Die gesendete Vorschau, nur mit den gewählten Zeilen.
@@ -58,8 +66,8 @@ type TargetsState =
     | PreviewReady of PreviewShown
     /// Übernehmen läuft, mit der Vorschau und ihrer Auswahl. Gesendet sind nur die gewählten Zeilen (`selectedPreview`).
     | Applying of PreviewShown
-    /// Der Aufruf selbst scheiterte: ob etwas geschrieben wurde, ist unbekannt.
-    | ApplyFailed of preview: TargetPreview * message: string
+    /// Übernehmen scheiterte: der Server lehnte ab, oder die Antwort fehlt (`ApplyFailure`).
+    | ApplyFailed of preview: TargetPreview * failure: ApplyFailure
     /// Ausgang der Anwendung.
     | ApplyDone of AppliedTargets
 
@@ -73,14 +81,13 @@ type MonthStartToggle =
     /// Über den Kopfknopf geschlossen.
     | MonthStartClosed
 
-/// Wo der Auftrag im Tab steht. Ob er läuft, sagt `Model.MoveInFlight`.
+/// Wo der Auftrag im Tab steht. Ob er läuft, sagt `Model.MoveInFlight`. Eine Absage bei offener Seite steht als rote
+/// Zeile über dem Hauptknopf (`SheetLine`, budgeting-kyxjj), die Form merkt sie sich nicht.
 type Submission =
     | Editing
-    /// Nichts geschrieben (Monat nicht lesbar, Auftrag abgelehnt), mit Grund. Jede Änderung der Form
-    /// und jeder Moduswechsel nimmt die Absage weg.
-    | Rejected of string
-    /// Dieselbe Absage, nur kam sie, während die Seite verlassen war: Sie hält den Tab beim
-    /// Wiederkommen einmal fest, damit Roman sie lesen kann.
+    /// Eine Absage kam, während die Seite verlassen war, mit dem Text der Zeile: Sie hält den Tab beim Wiederkommen
+    /// einmal fest und steht dann in der Zeile über dem Hauptknopf (`enterPage`). Jede Änderung der Form und jeder
+    /// Moduswechsel nimmt sie weg.
     | RejectedAway of string
 
 /// Ein Aufruf aus dem Tab. Liegt auf `Model`, denn er überlebt Kategorie, Monat und Seite: am Tab
@@ -179,9 +186,6 @@ type PauseCall =
     /// `generation` ist `MonthGeneration` beim Start: hat sie sich bis zur Antwort geändert, kann ein
     /// Lesen des Monats die Pause verpasst haben (budgeting-r3wq8).
     | PauseRunning of categoryId: System.Guid * month: string * generation: int
-    /// Der Server lehnte ab oder der Aufruf brach ab, mit Meldung. Gilt, solange Kategorie und Monat
-    /// gezeigt werden.
-    | PauseRejected of categoryId: System.Guid * month: string * message: string
 
 /// Wo ein Target-Aufruf ausgelöst wurde (budgeting-q4v8n): nur das Formular der Herkunft nimmt die Antwort
 /// ein, nur ihr Knopf dreht.
@@ -244,10 +248,18 @@ type SheetLineTone =
 /// „Rückgängig“; der Client rechnet sie nicht aus dem Bericht zurück, der Zu verteilen nur am Vorzeichen erkennt.
 type SentMove = { Month: string; Request: MoveRequest }
 
+/// Welcher Knopf im Tab Geld einen Auftrag hinausschickte (budgeting-kyxjj): nur er dreht, solange der Aufruf läuft.
+/// Steht im Zustand, weil der Modus während des Laufs wechseln kann.
+type MoveButton =
+    /// „Fehlbetrag zuweisen“.
+    | CoverButton
+    /// „Holen“ oder „Abgeben“.
+    | TransferButton
+
 /// Was der laufende Aufruf aus dem Tab ist (`Model.TabSend`).
 type TabSend =
     /// Holen, Abgeben oder der Fehlbetrag-Knopf: ist danach jede Zeile geschrieben, bietet die Zeile „Rückgängig“ an.
-    | ForwardMove of SentMove
+    | ForwardMove of button: MoveButton * sent: SentMove
     /// Das Rückgängig selbst. Ein Rückgängig des Rückgängig gibt es nicht.
     | UndoingMove
 
@@ -563,7 +575,10 @@ type Msg =
     | PreviewLoaded of month: string * generation: int * Result<TargetPreview, string>
     /// "Übernehmen".
     | ConfirmTargets
+    /// Antwort des Servers auf "Übernehmen"; `Error` ist eine Ablehnung.
     | TargetsApplied of Result<ApplyResult, string>
+    /// Die Antwort auf "Übernehmen" fehlt (Transportfehler, budgeting-kyxjj).
+    | TargetsApplyLost of message: string
     /// "Fehlgeschlagene erneut senden".
     | RetryFailed
     | TargetsRetried of Result<ApplyReport, string>

@@ -39,8 +39,7 @@ let monthChanging (model: Model) : bool =
 let pauseBusy (model: Model) : bool =
     match model.PauseCall with
     | PauseRunning _ -> true
-    | PauseIdle
-    | PauseRejected _ -> false
+    | PauseIdle -> false
 
 /// Der Monat ist bis zur Antwort einer neuen Abfrage veraltet (`MonthFreshness`).
 let awaitFreshMonth (model: Model) : Model =

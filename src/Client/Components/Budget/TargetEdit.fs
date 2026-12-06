@@ -47,6 +47,16 @@ let targetTabMode (model: Model) (category: BudgetCategory) : TargetTabMode =
     | None, _ -> NoTargetShown
     | Some target, _ -> TargetReadOnly target
 
+/// Steht die Zeile des Sheets über "Target speichern" (budgeting-kyxjj)? Im Tab Target, solange das Formular steht.
+/// Sonst steht sie oben im Tab (`InspectorView`), im Tab Geld über dessen Hauptknopf.
+let sheetLineAboveSave (model: Model) (category: BudgetCategory) : bool =
+    model.Tab = TargetTab
+    && (match targetTabMode model category with
+        | TargetEditable _
+        | TargetCreatable _ -> true
+        | NoTargetShown
+        | TargetReadOnly _ -> false)
+
 /// Der Satz, warum der Tab nur Text zeigt: in einem vergangenen oder künftigen Monat, mit Target "Target
 /// ändern geht nur im laufenden Monat.", ohne "Target anlegen geht nur im laufenden Monat." (budgeting-g2ty9,
 /// X5). Während eines Monatswechsels aus dem laufenden Monat steht er nicht: dort ginge es (F5).

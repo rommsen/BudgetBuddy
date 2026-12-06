@@ -309,7 +309,10 @@ let private formBody (model: Model) (groups: ManagedCategoryGroup list) (form: F
                         OnChange = fun (value: string) -> dispatch (NameChanged value)
                         Placeholder = placeholder
                         AriaLabel = Some "Name"
-                        Disabled = form.IsSaving
+                        // Nur lesbar statt gesperrt: Fokus und Tastatur bleiben bis zur Antwort im Feld, nach einer
+                        // Ablehnung tippt man weiter (Styleguide §5, budgeting-kyxjj). Ein zweites Enter sendet nicht
+                        // (`canSave`).
+                        ReadOnly = form.IsSaving
                         OnKeyDown = Some (fun e -> if e.key = "Enter" then dispatch Save) })
             match form.Editor with
             | EditingCategory editor ->

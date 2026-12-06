@@ -445,7 +445,7 @@ let undoRequest (commandId: System.Guid) (sent: SentMove) : string * MoveRequest
 /// „in BB zurückgezogen“ gibt es keins, ebenso nach dem Rückgängig selbst.
 let undoOffer (send: TabSend option) (report: ApplyReport) : SentMove option =
     match send with
-    | Some (ForwardMove sent) when not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written) ->
+    | Some (ForwardMove (_, sent)) when not report.Lines.IsEmpty && report.Lines |> List.forall (fun l -> l.Outcome = Written) ->
         Some sent
     | _ -> None
 
@@ -602,7 +602,7 @@ let confirmMissing (model: Model) : Model * (string * MoveRequest) option =
             let request = { Source = ToBeBudgetedSide; Target = CategorySide tab.CategoryId; Amount = amount; CommandId = None }
             { model with
                 MoveInFlight = MoveCallRunning
-                TabSend = Some (ForwardMove { Month = month.Month; Request = request })
+                TabSend = Some (ForwardMove (CoverButton, { Month = month.Month; Request = request }))
                 TabMoney = Some { tab with Entry = None; Transfer = { tab.Transfer with Submission = Editing } } },
             Some (month.Month, request)
         | _ -> model, None
@@ -684,6 +684,21 @@ let transferRequest (month: BudgetMonth) (tab: MoneyTabState) : MoveRequest opti
 /// Darf der Knopf gedrückt werden?
 let canTransfer (model: Model) (month: BudgetMonth) (tab: MoneyTabState) : bool =
     canSend model && (transferRequest month tab).IsSome
+
+/// Wie ein Knopf im Tab Geld aussieht (budgeting-kyxjj, Vorbild `pauseButtonState`): `Busy` dreht und behält den Fokus
+/// (`Button.IsBusy`), `Disabled` sperrt.
+type MoveButtonState = { Busy: bool; Disabled: bool }
+
+/// Dreht nur, solange der eigene Auftrag läuft. Läuft „Rückgängig“ oder der Auftrag des anderen Knopfs, ist er ohne
+/// Spinner gesperrt, wie immer, wenn `allowed` (die Sperre des Knopfs, etwa `canCover`) nein sagt.
+let moveButtonState (button: MoveButton) (allowed: bool) (model: Model) : MoveButtonState =
+    let busy =
+        model.MoveInFlight <> NoMoveCall
+        && (match model.TabSend with
+            | Some (ForwardMove (sentBy, _)) -> sentBy = button
+            | Some UndoingMove
+            | None -> false)
+    { Busy = busy; Disabled = not busy && not allowed }
 
 /// "20,00 € aus Kleidung holen", "20,00 € an Kleidung abgeben". Solange etwas fehlt, die bloße Handlung.
 let transferButtonText (month: BudgetMonth) (tab: MoneyTabState) : string =
@@ -773,7 +788,7 @@ let confirmTransfer (model: Model) : Model * (string * MoveRequest) option =
         | Some request ->
             { model with
                 MoveInFlight = MoveCallRunning
-                TabSend = Some (ForwardMove { Month = month.Month; Request = request })
+                TabSend = Some (ForwardMove (TransferButton, { Month = month.Month; Request = request }))
                 TabMoney = Some { tab with Transfer = { tab.Transfer with Submission = Editing } } },
             Some (month.Month, request)
         | None -> model, None
@@ -782,10 +797,16 @@ let confirmTransfer (model: Model) : Model * (string * MoveRequest) option =
 let private resetTransfer (model: Model) : Model =
     withTab (fun tab -> { tab with Transfer = emptyTransfer }) model
 
-/// Antwort auf einen Auftrag aus dem Tab. `Error`: nichts geschrieben, die Eingaben bleiben und der Tab
-/// nennt den Grund. Ist er weg (neu betreten, Kategorie weggefallen), nennt die Zeile im Sheet oder die Leiste den Grund.
-/// Mit Bericht ist die Form zurückgesetzt, der Modus bleibt, der Monat wird neu gelesen (`true`).
-/// Nach dem Rückgängig nennt eine Ablehnung die rote Zeile, der Tab hat dazu keine Form.
+/// Die rote Zeile einer Absage: „Nicht zugewiesen“ nach dem Fehlbetrag-Knopf, sonst „Nicht verschoben“.
+let rejectedMoveText (send: TabSend option) (message: string) : string =
+    match send with
+    | Some (ForwardMove (CoverButton, _)) -> $"Nicht zugewiesen: {message}"
+    | _ -> $"Nicht verschoben: {message}"
+
+/// Antwort auf einen Auftrag aus dem Tab. `Error`: nichts geschrieben, die Eingaben bleiben, die rote Zeile über dem
+/// Hauptknopf nennt den Grund (Styleguide §7.13 Platz 2, budgeting-kyxjj), bei geschlossenem Sheet die Leiste. Kam die
+/// Absage, während die Seite verlassen war, merkt die Form sie sich (`RejectedAway`): beim Wiederkommen steht sie in der
+/// Zeile. Mit Bericht ist die Form zurückgesetzt, der Modus bleibt, der Monat wird neu gelesen (`true`).
 let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Model * ExternalMsg * bool =
     let finished = { model with MoveInFlight = NoMoveCall; TabSend = None }
     match result, model.TabMoney with
@@ -793,13 +814,12 @@ let applyMoveAnswered (result: Result<ApplyReport, string>) (model: Model) : Mod
         awaitFreshMonth (flashAfterReport report (noteMoveReport report.Month report (resetTransfer (withReport report finished)))),
         tabMoveLine model.TabSend (perspectiveOf model) report,
         true
-    | Error message, _ when model.TabSend = Some UndoingMove -> finished, lineOf LineError $"Nicht verschoben: {message}", false
-    | Error message, Some _ ->
-        let rejection = if model.MoveInFlight = MoveCallRunningAway then RejectedAway message else Rejected message
-        withTab (fun tab -> { tab with Transfer = { tab.Transfer with Submission = rejection } }) finished,
+    | Error message, Some _ when model.MoveInFlight = MoveCallRunningAway ->
+        let text = rejectedMoveText model.TabSend message
+        withTab (fun tab -> { tab with Transfer = { tab.Transfer with Submission = RejectedAway text } }) finished,
         NoOp,
         false
-    | Error message, None -> finished, lineOf LineError $"Nicht verschoben: {message}", false
+    | Error message, _ -> finished, lineOf LineError (rejectedMoveText model.TabSend message), false
 
 /// Der Aufruf brach ab. Weil der Server relativ rechnet, wäre ein zweiter Versuch im Formular
 /// gefährlich: es wird zurückgesetzt, und der Monat wird neu gelesen.
