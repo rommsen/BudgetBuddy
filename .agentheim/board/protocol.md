@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 22:15 -- Modeling / Captured: Etappe 4 Punkt 4 in sieben Tasks (ADR 0112)
+
+**Type:** Modeling / Capture
+**BC:** ledger, banking-import
+**Filed to:** backlog
+**Tasks:** ledger-p4n7c (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel), ledger-t8k2h (Neue Buchung, Split, Übertrag setzen, Verwerfen, Löschen, Wiederherstellen ohne Ziel), ledger-w3r9d (Lesesicht „wartet auf YNAB“), ledger-g6x1m (Gegenbuchung eines Übertrags in BB, Spiegel verknüpft), ledger-s2f8v (Übertragszeilen im Split), ledger-c9j4q (Bobs Push ohne Ziel), banking-import-m7b3z (Import-Push ohne Ziel)
+**Summary:** Schreibwege ohne YNAB nach einer Bestandsaufnahme am Code geschnitten. Roman hat entschieden: ohne Ziel schreibt nur BB ohne Vormerkung für den Rückweg, die Gegenbuchung legt BB ab sofort immer selbst an, Übertragszeilen im Split werden mitgebaut, Bob meldet pushed_to_ynab false ohne push_error. Reconciled-Sperren bleiben bei Punkt 5.
+**ADRs written:** 0112
+
+---
+
 ## 2026-12-06 20:52 -- Review-Lauf: ledger-b3q6w, budgeting-w6s2a
 
 **Type:** Review / Review-Lauf

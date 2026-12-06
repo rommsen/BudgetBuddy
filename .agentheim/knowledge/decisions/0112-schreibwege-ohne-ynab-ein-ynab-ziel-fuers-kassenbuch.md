@@ -1,0 +1,93 @@
+---
+id: ADR-0112
+title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch, ohne Ziel schreibt nur BB, die Gegenbuchung eines Übertrags legt BB ab sofort selbst an
+scope: global
+status: accepted
+date: 2026-12-06
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z]
+related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
+---
+
+# ADR-0112: Schreibwege ohne YNAB
+
+## Context
+Etappe 4 Punkt 4 (ADR 0106): Ab dem 2. Februar 2027 gibt es YNAB nicht mehr. Die Bestandsaufnahme vom 2026-12-06 am
+Code zeigt drei Gruppen von Schreibwegen im Kassenbuch:
+
+- **Feld-Push auf eine verknüpfte Buchung** (Kategorie, Memo, Payee, Betrag, Prüfvermerk, Lena fragen, Übertrag
+  setzen, je einzeln, für eine Auswahl, als Rückgängig und als „Erneut senden“). BB schreibt das Ereignis und pusht
+  dann. Scheitert der Push oder fehlt die Verknüpfung, entsteht ein Fehlschlag-Ereignis und die Buchung zeigt „nicht in
+  YNAB“.
+- **YNAB zuerst** (Verwerfen einer Erfassung nach ADR 0091, Löschen, Wiederherstellen, Split). Ohne YNAB lehnt BB ab.
+  Die Ereignisse `EntryDiscardedInBb` und `EntryDeletedInBb` tragen YNABs Buchungs-Id als Pflichtfeld.
+- **Neuanlage** (Neue Buchung, Bob, „Ist neu“, Import-Sammelpush) über den Kern `addCashExpenseWith`: Ereignis, Push,
+  dann Verknüpfung oder Fehlschlag.
+
+Eine gemeinsame Stelle, die über das YNAB-Ziel entscheidet, gibt es im Kassenbuch nicht: Rund ein Dutzend
+Push-Fabriken in `Api.fs` und `BotApi.fs` lesen Token und Budget je selbst. Der Zustand „noch nicht in YNAB“ folgt aus
+`Entry.LinkedToYnab` und sperrt Betrag, Payee, Split, Übertrag, Löschen und Verwerfen.
+
+Die Gegenbuchung eines Übertrags legt heute YNAB an. Der Spiegel bringt sie als neue Buchung ins Zielkonto und
+verknüpft beide Seiten über YNABs `transfer_transaction_id` (`EntryTransferCounterpartObservedInYnab`).
+
+Für die Seite Kategorien gilt das Muster schon (ADR 0111 Punkt 7, budgeting-w6s2a): `Categories.ynabTarget`
+entscheidet an einer Stelle, mit Ziel bleibt alles wie heute, ohne Ziel schreibt nur BB.
+
+## Decision
+1. **Eine Entscheidung „YNAB-Ziel aktiv“ für alle Schreibwege.** Eine Funktion in einem eigenen Modul entscheidet es,
+   heute aus Token und Budget in den Einstellungen. Die Kategorie-Befehle (`Categories.ynabTarget`), alle
+   Push-Fabriken des Kassenbuchs, Bob und der Import-Push fragen nur sie. Etappe 4 Punkt 7 hängt sie an den Schalter
+   „ohne YNAB“.
+2. **Mit YNAB-Ziel bleibt jeder Schreibweg unverändert**, mit einer Ausnahme (Punkt 5). YNAB ist bis zum 1. Februar
+   Rückweg und Vergleich.
+3. **Ohne YNAB-Ziel schreibt nur BB (Roman, 2026-12-06).** Der Befehl schreibt sein Ereignis, es gibt keinen Push,
+   kein Fehlschlag-Ereignis, keinen Spiegel-Auslöser und keine Vormerkung für ein späteres Senden. Folge für den
+   Rückweg nach dem Probelauf: Schaltet Roman zurück, kennt YNAB die Änderungen aus dem Probelauf nicht, und der
+   nächste Spiegel-Lauf überschreibt sie an verknüpften Buchungen mit YNABs Stand. Das ist hingenommen.
+4. **Ohne YNAB-Ziel ist keine Buchung „offen“.** Der abgeleitete Begriff heißt „wartet auf YNAB“: nicht verknüpft und
+   YNAB-Ziel aktiv. Er ersetzt `not LinkedToYnab` in den Sperren und in der Lesesicht (Zeilenmarke, Detailleiste,
+   „Zu tun“, Zähler nach dem Abruf). Befehle, die heute zuerst YNAB brauchen, schreiben ohne Ziel direkt: Verwerfen,
+   Löschen und Wiederherstellen ohne YNAB-Aufruf (die Ereignisse tragen YNABs Id dann nicht, neue Schema-Version),
+   Split ohne Verknüpfungszwang, die Prüfung auf ein Tracking-Konto entfällt, ein Übertragsziel braucht keine
+   Übertrags-Payee, eine unbekannte Kategorie wird nicht mehr bei YNAB nachgeschlagen.
+5. **Die Gegenbuchung eines Übertrags legt BB ab sofort selbst an, auch mit YNAB-Ziel (Roman, 2026-12-06).** Ein
+   Entscheidungs-Ereignis legt sie als eigene Buchung im Zielkonto an, mit Verweis auf die Quelle. BB führt sie bei
+   jeder Folgeänderung der Quelle nach (Betrag, Ziel wechseln, Übertrag aufheben, Löschen, Wiederherstellen). Eine
+   Gegenbuchung wird nie selbst gepusht. Mit YNAB-Ziel legt YNAB weiter seine eigene an: Der Spiegel verknüpft YNABs
+   Gegenbuchung über `transfer_transaction_id` und die Quelle mit der von BB angelegten, statt eine zweite Buchung
+   anzulegen. Der neue Weg läuft damit vor dem Termin mit echten Daten.
+6. **Übertragszeilen in einem Split gehören dazu (Roman, 2026-12-06).** Jede Übertragszeile bekommt ihre eigene
+   Gegenbuchung im Zielkonto und wird bei einer Änderung des Splits nachgezogen. Das kommt als eigene Task nach dem
+   einfachen Übertrag.
+7. **Bob ohne YNAB-Ziel (Roman, 2026-12-06).** Der Commit bucht ohne Push und antwortet `pushed_to_ynab: false` und
+   `push_error: null`. Der Vertrag aus ADR 0066 bleibt, die Grenzen aus ADR 0068 bleiben unberührt.
+8. **Der Import-Push gehört zu diesem Punkt**, nicht zu Punkt 3: `banking-import-rw1j5` ersetzt nur das Lesen für die
+   Duplikatprüfung. Der Import-Push ohne Ziel kommt nach rw1j5, weil beide dieselben Dateien ändern.
+9. **Nicht Teil dieses Punkts:** die Sperren durch YNABs `Reconciled` und ein eigener Abgleich (Punkt 5), der Schalter
+   selbst und der Rückbau (Punkt 7), Konto anlegen und schließen (Rest von Punkt 2).
+
+## Consequences
+### Positive
+- Punkt 7 legt für die Schreibwege nur einen Schalter um.
+- Die Gegenbuchung ist vor dem Termin im echten Betrieb erprobt, ein Übertrag steht sofort in beiden Konten.
+- Bob und der Client behalten ihre Verträge.
+
+### Negative
+- Ein Fehler in der Verknüpfung von BBs und YNABs Gegenbuchung zeigt sich als doppelte Buchung im Zielkonto, mit
+  echten Daten.
+- Änderungen aus dem Probelauf gehen beim Zurückschalten an verknüpften Buchungen verloren.
+- `Ledger/CommandHandlers.fs` und `Api.fs` stecken in fast jeder Task, parallel baubar ist wenig.
+
+### Neutral
+- Der Fall „ohne YNAB-Ziel“ hat in der Produktion bis Punkt 7 keinen Aufrufer, außer bei der Gegenbuchung (Punkt 5),
+  die in beiden Fällen gleich angelegt wird.
+- Nach dem Rückbau entfallen Fehlschlag-Ereignisse, „Erneut senden“ und der Begriff „wartet auf YNAB“.
+
+## Alternatives considered
+- **Änderungen ohne Ziel vormerken** (ausgeblendeter Fehlschlag, beim Zurückschalten „Erneut senden“). Verworfen
+  (Roman): mehr Bau und tote Zustände nach dem Termin für einen Rückweg, der nicht der Plan ist.
+- **Gegenbuchung nur ohne YNAB-Ziel anlegen.** Verworfen (Roman): Der Weg wäre bis zum Probelauf nur per Test belegt.
+- **Übertragszeilen im Split ohne YNAB sperren.** Verworfen (Roman).
+- **Ein neues Feld in Bobs Antwort.** Verworfen (Roman): ändert den Vertrag, Bob müsste es kennen.
+- **Den Schalter zuerst bauen und die Schreibwege danach.** Verworfen: Ohne die Schreibwege ließe sich mit dem
+  Schalter nichts buchen.
