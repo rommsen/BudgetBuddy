@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 16:45 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h17m (14:34 bis 16:51)
+**Completed:** 2 (first-try PASS: 0, re-dispatched: 2, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-c4t7k: 2, ledger-a7k4t: 2 (beide Nachbesserungen im selben Worker und Worktree fortgesetzt, Result source jeweils sidecar)
+**Commits:** 7 (2 Batch-Starts, 2 Integrationen, 1 Review-Fix-Commit, 1 Review-Lauf, dieser Eintrag)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Reviews:** /review-agents nach Welle 1 gelaufen (budgeting-c4t7k: 14 behoben, 0 verworfen, 5 Kann-Zeilen). Über ledger-a7k4t noch kein Review-Lauf, vorgeschlagen: /review-agents ledger-a7k4t mit review-backend und review-tests. Weiter vorgeschlagen: /architecture-review design-system.
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-06 16:44 -- Task verified and completed: ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
 
 **Type:** Work / Task completion
