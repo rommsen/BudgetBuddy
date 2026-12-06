@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 17:30 -- Modeling / Refined: budgeting-h5n8x - Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Am Code geprüft und vier Lücken geschlossen. Was YNAB nicht mehr liefert, gilt nach einem erfolgreichen Abruf als in YNAB gelöscht (sonst stünden alte Kategorien aus der Historie im Picker). RefreshMirror zieht nach einem Schreiben auf der Seite Kategorien auch die Liste nach, bis budgeting-w6s2a das ersetzt. „Inflow: Ready to Assign“ bleibt im Picker, „Credit Card Payments“ fehlt auf der Seite Kategorien. Der Picker liest Verfügbar nur aus dem gespeicherten Stand und beobachtet nie. Kriterien je Leser mit Literalen ergänzt.
+
+---
+
 ## 2026-12-06 17:24 -- Review-Lauf: ledger-a7k4t
 
 **Type:** Review / Review-Lauf
