@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 19:39 -- Task verified and completed: ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
+
+**Type:** Work / Task completion
+**Task:** ledger-b3q6w - "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache"
+**Summary:** Bob liest Kategorien und Gruppen für Liste, Vorschau und Commit aus BBs Kategorienliste, ohne YNAB-Aufruf und ohne Cache; nicht lesbare Liste sperrt mit 503, Bob-Grenzen unverändert
+**Duration:** 43m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 6
+**ADRs written:** 0097 (Nachtrag ergänzt)
+
+---
+
 ## 2026-12-06 19:34 -- Task verified and completed: budgeting-w6s2a - "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
 
 **Type:** Work / Task completion

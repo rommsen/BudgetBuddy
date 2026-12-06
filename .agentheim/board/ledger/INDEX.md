@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 6
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 179
+- **Doing:** 0
+- **Done:** 180
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-b3q6w** — "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache" (feature) — `doing/ledger-b3q6w-bob-liest-kategorien-aus-bbs-liste.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-b3q6w** — "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache" (feature) — `done/ledger-b3q6w-bob-liest-kategorien-aus-bbs-liste.md`
 - **ledger-a7k4t** — "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten" (feature) — `done/ledger-a7k4t-kontenwahl-aus-dem-kassenbuch.md`
 - **ledger-xeza9** — "Bob bucht auf in BB deaktivierte Kategorien" (bug) — `done/ledger-xeza9-bob-deaktivierte-kategorien.md`
 - **ledger-dgf6p** — "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer" (bug) — `done/ledger-dgf6p-lade-nummern-konten-und-uebersicht.md`

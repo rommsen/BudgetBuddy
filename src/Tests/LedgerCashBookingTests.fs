@@ -643,7 +643,18 @@ let botCashBookingTests =
                 MaxAmountEur = fun () -> Server.ServerConfig.Default
                 Now = fun () -> today.AddHours 10.0
                 BerlinZone = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-                LoadCategories = fun () -> async.Return (Ok ([ category ], []))
+                LoadCategoryList =
+                    fun () ->
+                        let groupId = Guid.NewGuid()
+                        async.Return (
+                            Ok
+                                ({ Groups =
+                                    [ { Group = { Id = groupId; Name = "Haushalt"; Position = 0; HiddenInYnab = false; DeletedInYnab = false }
+                                        Categories =
+                                          [ { Id = category.Id; GroupId = Some groupId; Name = category.Name; Kind = Server.Budgeting.CategoryList.Normal
+                                              Position = 0; HiddenInYnab = false; DeletedInYnab = false } ] } ]
+                                   Ungrouped = [] } : Server.Budgeting.CategoryList.CategoryList)
+                        )
                 LoadCategoryLayout = fun () -> async.Return (Ok Shared.Budgeting.emptyCategoryLayout)
                 ResolveTarget =
                     fun () ->
@@ -656,7 +667,6 @@ let botCashBookingTests =
                 TriggerMirror = noTrigger
                 Store = Server.BotApi.BotPreviewStore()
                 Limiter = Server.BotApi.BotRateLimiter(1000, Server.BotApi.rateLimitWindow)
-                Categories = Server.BotApi.BotCategoryCache()
             }
             let call (path: string) (body: string) =
                 let ctx = Microsoft.AspNetCore.Http.DefaultHttpContext()

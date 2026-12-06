@@ -40,11 +40,32 @@ let private categories =
 
 let private guidOf (c: YnabCategory) = let (YnabCategoryId g) = c.Id in g
 
-/// Gruppen-Ids zu den Gruppennamen, wie YNAB sie zuordnet (ledger-xeza9).
+module CategoryList = Server.Budgeting.CategoryList
+
+/// Eine Gruppe von BBs Kategorienliste mit ihren Kategorien in dieser Folge und mit der genannten Art (ledger-b3q6w).
+let private listedGroup (groupId: Guid) (name: string) (members: (YnabCategory * CategoryList.CategoryKind) list) : CategoryList.CategoryListGroup =
+    { Group = { Id = groupId; Name = name; Position = 0; HiddenInYnab = false; DeletedInYnab = false }
+      Categories =
+        members
+        |> List.mapi (fun i (c, kind) ->
+            { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = i; HiddenInYnab = c.Hidden; DeletedInYnab = false }) }
+
+let private kindOf (c: YnabCategory) =
+    if c.Name = "Inflow: Ready to Assign" then CategoryList.ReadyToAssign else CategoryList.Normal
+
+/// BBs Kategorienliste aus Kategorien, je Gruppenname eine Gruppe in der Folge des ersten Auftretens (ledger-b3q6w).
+let private listOf (groupIdOf: string -> Guid) (cats: YnabCategory list) : CategoryList.CategoryList =
+    { Groups =
+        cats
+        |> List.groupBy (fun c -> c.GroupName)
+        |> List.map (fun (name, members) -> listedGroup (groupIdOf name) name (members |> List.map (fun c -> c, kindOf c)))
+      Ungrouped = [] }
+
+/// Gruppen-Ids zu den Gruppennamen der Liste (ledger-xeza9).
 let private haushaltGroup = Guid.NewGuid()
-let private groupIdOf (name: string) = if name = "Haushalt" then haushaltGroup else Guid.NewGuid()
-let private placed : BotCategories =
-    categories, categories |> List.map (fun c -> groupIdOf c.GroupName, guidOf c)
+let private otherGroups = Collections.Concurrent.ConcurrentDictionary<string, Guid>()
+let private groupIdOf (name: string) = if name = "Haushalt" then haushaltGroup else otherGroups.GetOrAdd(name, fun _ -> Guid.NewGuid())
+let private bbList : CategoryList.CategoryList = listOf groupIdOf categories
 
 /// Die Tagesgrenze zählt alle Bob-Buchungen eines Berliner Kalendertags in der geteilten
 /// In-Memory-Datenbank. Damit kein Test vom Kalendertag eines anderen abhängt, bekommt jede
@@ -59,14 +80,18 @@ let private nextTestDay () =
 
 /// Eine Testumgebung mit zählbarem Push und verstellbarer Uhr. Die Uhr startet um 10:00 UTC
 /// am eigenen Tag D (in Berlin derselbe Kalendertag).
-type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?loadCategories: Async<Result<BotCategories, string>>, ?addCashExpense) =
+type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?addCashExpense) =
     let day = nextTestDay ()
     let mutable now = day.AddHours 10.0
     let mutable pushes = 0
     let mutable categoryLoads = 0
+    let mutable list : Result<CategoryList.CategoryList, string> = Ok bbList
     let mutable layout : Result<Shared.Budgeting.CategoryLayout, string> = Ok Shared.Budgeting.emptyCategoryLayout
     let mutable layoutLoads = 0
+    /// Wie oft BBs Kategorienliste gelesen wurde (ledger-b3q6w).
     member _.CategoryLoads = categoryLoads
+    /// BBs Kategorienliste, wie `LoadCategoryList` sie bei der nächsten Anfrage liest (ledger-b3q6w).
+    member _.List with get () = list and set v = list <- v
     /// BBs Kategorie-Zustand, wie `LoadCategoryLayout` ihn bei der nächsten Anfrage liest (ledger-xeza9).
     member _.Layout with get () = layout and set v = layout <- v
     member _.LayoutLoads = layoutLoads
@@ -84,10 +109,10 @@ type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarg
           MaxAmountEur = fun () -> Server.ServerConfig.Default
           Now = fun () -> now
           BerlinZone = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-          LoadCategories =
+          LoadCategoryList =
             fun () ->
                 Interlocked.Increment(&categoryLoads) |> ignore
-                defaultArg loadCategories (async.Return (Ok placed))
+                async.Return list
           LoadCategoryLayout =
             fun () ->
                 Interlocked.Increment(&layoutLoads) |> ignore
@@ -111,8 +136,7 @@ type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarg
           AddCashExpense = defaultArg addCashExpense Ledger.CommandHandlers.addCashExpense
           TriggerMirror = ignore
           Store = BotPreviewStore()
-          Limiter = BotRateLimiter(defaultArg rateLimit 100000, rateLimitWindow)
-          Categories = BotCategoryCache() }
+          Limiter = BotRateLimiter(defaultArg rateLimit 100000, rateLimitWindow) }
 
 /// Ruft den Handler auf. Liefert Status und Rumpf, oder -1, wenn der Handler den Pfad nicht
 /// beansprucht (None zurückgibt, damit `choose` den nächsten Handler probiert). Ruft er
@@ -256,24 +280,66 @@ let botApiTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bot-Schnittstelle (Routen)" [
 
-        testCase "zwei Vorschauen und eine Kategorienliste innerhalb von 5 Minuten laden die Kategorien genau einmal, danach erneut" <| fun () ->
-            let env = Env()
-            preview env.Deps (uniquePayee ()) "1.00" "outflow" |> ignore
-            preview env.Deps (uniquePayee ()) "1.00" "outflow" |> ignore
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 200 "Kategorien"
-            Expect.equal env.CategoryLoads 1 "ein YNAB-Abruf"
-            env.Now <- env.Now.AddMinutes 4.9
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 200 "noch im Cache"
-            Expect.equal env.CategoryLoads 1 "weiter ein Abruf"
-            env.Now <- env.Now.AddMinutes 0.2
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 200 "nach Ablauf"
-            Expect.equal env.CategoryLoads 2 "zweiter Abruf nach 5 Minuten"
+        // ledger-b3q6w (ADR 0111 Punkt 6): Bob las seine Kategorien aus YNAB, ohne YNAB scheiterten Liste, Vorschau und
+        // Commit. Jetzt liest er BBs Kategorienliste je Anfrage; der einzige YNAB-Port ist der Push, und der scheitert hier.
+        testCase "ohne YNAB-Token liefern Liste und Vorschau die Kategorien aus BBs Liste, der Commit bucht und meldet nur den Push" <| fun () ->
+            let env = Env(pushResult = async.Return (Error (YnabError.Unauthorized "Kein YNAB-Token eingerichtet")))
+            let status, json = call env.Deps "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "Liste"
+            let names =
+                json.Value.GetProperty("categories").EnumerateArray()
+                |> Seq.map (fun i -> i.GetProperty("name").GetString(), i.GetProperty("group").GetString())
+                |> Seq.toList
+            Expect.equal names [ "Haushaltshilfe", "Haushalt"; "Wäsche", "Haushalt"; "Wäsche", "Kleidung" ] "Kategorien der Liste"
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let commitStatus, committed = commit env.Deps id
+            Expect.equal commitStatus 200 "gebucht"
+            Expect.isFalse (committed.Value.GetProperty("pushed_to_ynab").GetBoolean()) "Push gescheitert"
+            Expect.equal (entriesFor payee |> List.length) 1 "im Kassenbuch"
+            Expect.equal env.Pushes 1 "ein YNAB-Aufruf, der Push"
+            // Liste 1, Vorschau 1, Commit 2 (vor dem Start und unter der Sperre): je Anfrage gelesen, kein Cache.
+            Expect.equal env.CategoryLoads 4 "BBs Liste je Anfrage gelesen"
 
-        testCase "ein YNAB-Fehler ohne Cache bleibt 502 und wird nicht gecacht" <| fun () ->
-            let env = Env(loadCategories = async.Return (Error "YNAB down"))
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 502 "erster Fehler"
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 502 "zweiter Fehler"
-            Expect.equal env.CategoryLoads 2 "Fehler wird erneut abgefragt"
+        // ledger-b3q6w: Ist BBs Kategorienliste nicht lesbar, sperren Liste, Vorschau und Commit wie beim Kategorie-Zustand
+        // (503), statt wie früher bei YNAB 502 `ynab_unavailable` mit dem Grund im Rumpf.
+        testCase "BBs Kategorienliste nicht lesbar: Liste, Vorschau und Commit antworten 503 ohne Text der Ausnahme, derselbe Commit bucht danach" <| fun () ->
+            let env = Env()
+            let payee = uniquePayee ()
+            let id = preview env.Deps payee "5" "outflow"
+            let secret = $"geheim-{Guid.NewGuid():N}"
+            let throwing = Server.Budgeting.CategoryList.loadWith (fun () -> raise (InvalidOperationException secret))
+            let expect503 label (status, json: JsonElement option) =
+                Expect.equal status 503 $"{label}: gesperrt"
+                Expect.equal (str json "error") "category_state_unavailable" $"{label}: Code"
+                Expect.equal (str json "message") "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen" $"{label}: Satz"
+                Expect.isFalse (json.Value.GetRawText().Contains secret) $"{label}: kein Text der Ausnahme"
+            for label, unreadable in [ "Lader wirft", throwing; "Lader meldet Fehler", async.Return (Error secret) ] do
+                let deps = { env.Deps with LoadCategoryList = fun () -> unreadable }
+                let before = deps.Store.Count
+                let (), log =
+                    serverLogOf (fun () ->
+                        expect503 $"{label}, Liste" (call deps "GET" "/bot/categories" bearer "")
+                        expect503 $"{label}, Vorschau" (call deps "POST" "/bot/transactions/preview" bearer (bodyOf deps (uniquePayee ()) "5" "outflow"))
+                        expect503 $"{label}, Commit" (commit deps id))
+                Expect.stringContains log "nicht lesbar" $"{label}: Grund im Log"
+                Expect.equal deps.Store.Count before $"{label}: keine neue Vorschau"
+                Expect.isFalse (deps.Store.HasCommitStarted id) $"{label}: kein Commit begonnen"
+            Expect.isEmpty (entriesFor payee) "keine Buchung"
+            Expect.equal env.Pushes 0 "kein Push"
+            Expect.equal (fst (commit env.Deps id)) 200 "wieder lesbar: derselbe Commit bucht"
+            Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
+
+        // ledger-b3q6w: Kurz nach der Einrichtung, vor dem ersten Spiegel-Lauf, ist BBs Liste leer.
+        testCase "leere Kategorienliste: die Liste ist 200 und leer, die Vorschau 422 category_not_found" <| fun () ->
+            let env = Env()
+            env.List <- Ok ({ Groups = []; Ungrouped = [] } : CategoryList.CategoryList)
+            let status, json = call env.Deps "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "200"
+            Expect.equal (json.Value.GetProperty("categories").GetArrayLength()) 0 "leer"
+            let previewStatus, previewJson = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env "Haushaltshilfe")
+            Expect.equal previewStatus 422 "Vorschau"
+            Expect.equal (str previewJson "error") "category_not_found" "Code"
 
         testCase "die 11. Anfrage innerhalb einer Minute bekommt 429 rate_limited mit Retry-After, danach geht es wieder" <| fun () ->
             let env = Env(rateLimit = 10)
@@ -634,7 +700,7 @@ let botApiTests =
         testCase "Ausnahme beim Laden der Kategorien: 500 als JSON mit categories_failed, ohne Text der Ausnahme" <| fun () ->
             let env = Env()
             let secret = $"geheim-{Guid.NewGuid():N}"
-            let deps = { env.Deps with LoadCategories = fun () -> async { return raise (InvalidOperationException secret) } }
+            let deps = { env.Deps with LoadCategoryList = fun () -> async { return raise (InvalidOperationException secret) } }
             let (status, contentType, body), log = serverLogOf (fun () -> callRaw deps "GET" "/bot/categories" bearer "")
             Expect.equal status 500 "Status"
             Expect.stringStarts contentType "application/json" "JSON"
@@ -809,6 +875,23 @@ let botApiTests =
                 Expect.isTrue (layout.Deactivated.Contains categoryId) "deaktivierte Kategorie"
                 Expect.isTrue (layout.DeactivatedGroups.Contains groupId) "deaktivierte Gruppe"
             | Error reason -> failtest $"lesbar erwartet, war: {reason}"
+
+        testCase "die echte Umgebung liest BBs Kategorienliste aus der Datenbank" <| fun () ->
+            // Belegt den Live-Port `LoadCategoryList` in `liveDepsOn` (Test-Doktrin Punkt 3, ledger-b3q6w): ein Stub mit
+            // leerer Liste oder der frühere YNAB-Abruf ohne Token ließe die Kategorie fehlen.
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            let groupId = Guid.NewGuid()
+            let fresh = cat $"Bob-Liste-{Guid.NewGuid():N}" "Bob-Gruppe" false
+            do
+                use conn = global.Persistence.getConnection ()
+                CategoryList.createSchemaOn conn
+                let group = listedGroup groupId "Bob-Gruppe" [ fresh, CategoryList.Normal ]
+                CategoryList.upsertOn conn ([ group.Group ], group.Categories)
+            let live = { liveDeps (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") with Token = fun () -> Some token }
+            let status, json = call live "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "Liste"
+            let ids = json.Value.GetProperty("categories").EnumerateArray() |> Seq.map (fun i -> i.GetProperty("id").GetString()) |> Seq.toList
+            Expect.contains ids (string (guidOf fresh)) "die Kategorie aus BBs Liste"
 
         // ---- Tagesgrenze und Datumsfenster (ledger-ssmp3, ADR 0068) ----
         // Jeder Test rechnet relativ zum eigenen Tag D seiner Umgebung (`Env`, `nextTestDay`),
@@ -1020,17 +1103,15 @@ let botApiTests =
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
 
-        testCase "Commit nach dem Deaktivieren der Gruppe ergibt 422 category_deactivated, ohne YNAB-Aufruf, ohne Buchung und Push" <| fun () ->
+        testCase "Commit nach dem Deaktivieren der Gruppe ergibt 422 category_deactivated, ohne Buchung und Push" <| fun () ->
             let env = Env()
             let payee = uniquePayee ()
             let id = preview env.Deps payee "5" "outflow"
-            let loads = env.CategoryLoads
             env.Layout <- Ok (layoutOff [] [ haushaltGroup ])
             env.Now <- env.Now.AddMinutes 10.0
             let status, json = commit env.Deps id
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
-            Expect.equal env.CategoryLoads loads "die Gruppe kommt aus der Vorschau, kein neuer YNAB-Abruf"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
 
@@ -1109,50 +1190,79 @@ let botApiTests =
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
 
-        // Review zu ledger-xeza9: Der Commit prüfte mit der Gruppe, die bei der Vorschau galt. Verschob YNAB die
-        // Kategorie danach in eine in BB deaktivierte Gruppe, buchte er. Jetzt gilt die Zuordnung aus dem noch gültigen
-        // Kategorien-Cache, ohne YNAB-Aufruf im Commit.
-        testCase "Commit nach Verschieben der Kategorie in eine deaktivierte Gruppe laut Cache ergibt 422 category_deactivated" <| fun () ->
+        // ledger-b3q6w (ADR 0097 Nachtrag 2026-12-06 Punkt 4): Der Commit nahm die Gruppe aus dem Kategorien-Cache oder
+        // der Vorschau. Wechselte die Kategorie danach in eine in BB deaktivierte Gruppe, buchte er bis zu fünf Minuten
+        // lang. Vor der Änderung rot: 200 statt 422.
+        testCase "Commit sofort nach dem Wechsel der Kategorie in eine deaktivierte Gruppe ergibt 422 category_deactivated" <| fun () ->
             let env = Env()
             let movedTo = Guid.NewGuid()
-            let current = ref placed
-            let deps = { env.Deps with LoadCategories = fun () -> async { return Ok current.Value } }
             let payee = uniquePayee ()
-            let id = preview deps payee "5" "outflow"
-            // YNAB ordnet Haushaltshilfe jetzt einer anderen Gruppe zu, BB hat diese deaktiviert. Die Kategorienliste lädt
-            // den abgelaufenen Cache neu, innerhalb der 15 Minuten der Vorschau.
-            current.Value <- fst placed, snd placed |> List.map (fun (g, c) -> if c = guidOf haushaltshilfe then movedTo, c else g, c)
+            let id = preview env.Deps payee "5" "outflow"
+            let withoutIt =
+                bbList.Groups
+                |> List.map (fun g -> { g with CategoryList.Categories = g.Categories |> List.filter (fun c -> c.Id <> haushaltshilfe.Id) })
+            let moved : CategoryList.CategoryList =
+                { Groups = withoutIt @ [ listedGroup movedTo "Abgelegt" [ haushaltshilfe, CategoryList.Normal ] ]; Ungrouped = [] }
+            env.List <- Ok moved
             env.Layout <- Ok (layoutOff [] [ movedTo ])
-            env.Now <- env.Now + categoriesTtl + TimeSpan.FromMinutes 1.0
-            Expect.equal (fst (call deps "GET" "/bot/categories" bearer "")) 200 "Cache neu geladen"
-            let loads = env.CategoryLoads
-            let status, json = commit deps id
+            let status, json = commit env.Deps id
             Expect.equal status 422 "abgelehnt"
             Expect.equal (str json "error") "category_deactivated" "Code"
-            Expect.equal env.CategoryLoads loads "kein YNAB-Abruf im Commit"
             Expect.isEmpty (entriesFor payee) "keine Buchung"
             Expect.equal env.Pushes 0 "kein Push"
 
-        // Review zu ledger-xeza9: Bobs echter Kategorien-Abruf (`botCategoriesVia`, in `liveDepsOn`) mit YNAB-JSON über
-        // den echten Decoder. Gäbe er die Zuordnung nicht weiter (`Ok (cats, [])`), schaltete „Gruppe deaktiviert“ für
-        // Bob ganz ab.
-        testCase "Bobs Kategorien-Abruf gibt YNABs Gruppen weiter: die Kategorie einer deaktivierten Gruppe fehlt in der Liste" <| fun () ->
+        // ledger-b3q6w: Wählbar für Bob aus BBs Liste ist, was er heute aus YNAB bekam: Art `Normal`, nicht ausgeblendet,
+        // nicht gelöscht (auch nicht über die Gruppe), in BB nicht wirksam deaktiviert. „Inflow: Ready to Assign“ nicht,
+        // anders als im Picker; die Kategorien von „Credit Card Payments“ ja.
+        testCase "GET /bot/categories bietet aus BBs Liste nur die normale und die Kreditkarten-Kategorie, in der Folge der Liste" <| fun () ->
             let env = Env()
-            let offGroup, onGroup, offCategory, onCategory = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
-            let json =
-                $"""{{"data":{{"category_groups":[
-                    {{"id":"{offGroup}","name":"Haushalt","categories":[{{"id":"{offCategory}","name":"Haushaltshilfe","category_group_name":"Haushalt"}}]}},
-                    {{"id":"{onGroup}","name":"Kleidung","categories":[{{"id":"{onCategory}","name":"Wäsche","category_group_name":"Kleidung"}}]}}]}}}}"""
-            let fetch (_: string) (YnabBudgetId budgetId) =
-                Server.YnabClient.getCategoriesPlacedWith (fun () -> async.Return (200, json)) budgetId
-            let deps =
-                { env.Deps with
-                    LoadCategories = botCategoriesVia fetch (fun () -> async.Return (Ok ("bot-token-kuenstlich", YnabBudgetId "budget-bot"))) }
-            env.Layout <- Ok { Shared.Budgeting.emptyCategoryLayout with DeactivatedGroups = Set.ofList [ offGroup ] }
-            let status, body = call deps "GET" "/bot/categories" bearer ""
-            Expect.equal status 200 "Liste"
-            let ids = body.Value.GetProperty("categories").EnumerateArray() |> Seq.map (fun i -> i.GetProperty("id").GetString()) |> Seq.toList
-            Expect.equal ids [ string onCategory ] "nur die Kategorie der aktiven Gruppe"
+            let groupOf name = Guid.NewGuid(), name
+            let (offGroup, _), (deletedGroup, _) = groupOf "Aus", groupOf "Gelöscht"
+            let mainGroup, ccpGroup, internalGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let normal = cat "Lebensmittel" "Alltag" false
+            let bbOff = cat "Abgeschaltet" "Alltag" false
+            let inOffGroup = cat "In abgeschalteter Gruppe" "Aus" false
+            let hidden = cat "Ausgeblendet" "Alltag" true
+            let deleted = cat "Gelöscht in YNAB" "Alltag" false
+            let inDeletedGroup = cat "In gelöschter Gruppe" "Gelöscht" false
+            let readyToAssign = cat "Inflow: Ready to Assign" internalMasterGroupName false
+            let uncategorized = cat "Uncategorized" internalMasterGroupName false
+            let card = cat "Visa" "Credit Card Payments" false
+            let entry (c: YnabCategory) groupId kind deletedInYnab position : CategoryList.ListedCategory =
+                { Id = c.Id; GroupId = Some groupId; Name = c.Name; Kind = kind; Position = position; HiddenInYnab = c.Hidden; DeletedInYnab = deletedInYnab }
+            let group id name deletedInYnab position (members: CategoryList.ListedCategory list) : CategoryList.CategoryListGroup =
+                { Group = { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = deletedInYnab }; Categories = members }
+            env.List <-
+                Ok
+                    { CategoryList.CategoryList.Groups =
+                        [ group internalGroup internalMasterGroupName false 0
+                              [ entry readyToAssign internalGroup CategoryList.ReadyToAssign false 0
+                                entry uncategorized internalGroup CategoryList.Uncategorized false 1 ]
+                          group mainGroup "Alltag" false 1
+                              [ entry bbOff mainGroup CategoryList.Normal false 0
+                                entry normal mainGroup CategoryList.Normal false 1
+                                entry hidden mainGroup CategoryList.Normal false 2
+                                entry deleted mainGroup CategoryList.Normal true 3 ]
+                          group offGroup "Aus" false 2 [ entry inOffGroup offGroup CategoryList.Normal false 0 ]
+                          group deletedGroup "Gelöscht" true 3 [ entry inDeletedGroup deletedGroup CategoryList.Normal false 0 ]
+                          group ccpGroup "Credit Card Payments" false 4 [ entry card ccpGroup CategoryList.Normal false 0 ] ]
+                      Ungrouped = [] }
+            env.Layout <- Ok (layoutOff [ bbOff ] [ offGroup ])
+            let status, json = call env.Deps "GET" "/bot/categories" bearer ""
+            Expect.equal status 200 "200"
+            let items =
+                json.Value.GetProperty("categories").EnumerateArray()
+                |> Seq.map (fun i -> i.GetProperty("id").GetString(), i.GetProperty("name").GetString(), i.GetProperty("group").GetString())
+                |> Seq.toList
+            Expect.equal
+                items
+                [ string (guidOf normal), "Lebensmittel", "Alltag"
+                  string (guidOf card), "Visa", "Credit Card Payments" ]
+                "genau die normale und die Kreditkarten-Kategorie"
+            for other in [ bbOff; inOffGroup; hidden; deleted; inDeletedGroup; readyToAssign; uncategorized ] do
+                let previewStatus, previewJson = call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env (string (guidOf other)))
+                Expect.equal previewStatus 422 $"{other.Name}: abgelehnt"
+                Expect.equal (str previewJson "error") "category_not_found" $"{other.Name}: Code"
 
         testCase "eine vor dem Deaktivieren schon gespeicherte Buchung meldet der erneute Commit weiter mit 200, ohne zweiten Push" <| fun () ->
             let env = Env(addCashExpense = failingOnce AfterWrite)
@@ -1186,16 +1296,16 @@ let botApiTests =
             Expect.equal (fst (commit env.Deps id)) 200 "wieder lesbar: bucht"
             Expect.equal (entriesFor payee |> List.length) 1 "eine Buchung"
 
-        testCase "eine in BB deaktivierte Kategorie fehlt ab der nächsten Anfrage, obwohl die YNAB-Kategorien gecacht sind" <| fun () ->
+        testCase "eine in BB deaktivierte Kategorie fehlt ab der nächsten Anfrage, Liste und Zustand werden je Anfrage gelesen" <| fun () ->
             let env = Env()
-            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 200 "füllt den Cache"
+            Expect.equal (fst (call env.Deps "GET" "/bot/categories" bearer "")) 200 "erste Anfrage"
             env.Layout <- Ok (layoutOff [ haushaltshilfe ] [])
             env.Now <- env.Now.AddMinutes 1.0
             let _, json = call env.Deps "GET" "/bot/categories" bearer ""
             let ids = json.Value.GetProperty("categories").EnumerateArray() |> Seq.map (fun i -> i.GetProperty("id").GetString()) |> Seq.toList
             Expect.isFalse (ids |> List.contains (string (guidOf haushaltshilfe))) "fehlt sofort"
             Expect.equal (fst (call env.Deps "POST" "/bot/transactions/preview" bearer (withCategory env "Haushaltshilfe"))) 422 "Vorschau auch"
-            Expect.equal env.CategoryLoads 1 "YNAB nicht neu gelesen"
+            Expect.equal env.CategoryLoads 3 "BBs Liste je Anfrage gelesen"
             Expect.equal env.LayoutLoads 3 "BBs Zustand je Anfrage gelesen"
 
         // ---- Rumpfgrenze der Vorschau (ledger-b7k2q) ----
@@ -1267,7 +1377,6 @@ let private storePreview (now: DateTime) : BotPreview =
       Direction = Ledger.Bot.Domain.BotOutflow
       Payee = "Speicher"
       Category = haushaltshilfe
-      CategoryGroupId = None
       Date = now.Date
       Memo = None }
 

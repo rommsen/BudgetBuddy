@@ -65,7 +65,10 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
   - Wurde die Vorschau inzwischen weggeworfen (eine Stunde nach Ablauf), antwortet der Commit
     404 `preview_not_found` und bucht nicht.
 - `GET /bot/categories` liefert `id`, `name`, `group` der wählbaren Kategorien (ohne interne,
-  in YNAB versteckte und in BB deaktivierte, auch nicht die Kategorien einer in BB deaktivierten Gruppe). Vorschau und diese Route teilen einen Kategorien-Cache. Bricht das Laden an einem
+  in YNAB versteckte, in YNAB gelöschte und in BB deaktivierte, auch nicht die Kategorien einer in YNAB gelöschten oder
+  in BB deaktivierten Gruppe), in der Reihenfolge von BBs Kategorienliste. Vorschau und diese Route lesen die Liste bei
+  jeder Anfrage, ohne Cache und ohne YNAB-Aufruf. Ist die Liste leer (frische Installation vor dem ersten Spiegel-Lauf),
+  antwortet die Route 200 mit leerer Liste und die Vorschau 422 `category_not_found`. Bricht das Laden an einem
   internen Fehler ab, antwortet die Route 500 mit `categories_failed` und der Meldung "Die
   Kategorien ließen sich nicht laden. Ein erneuter Aufruf ist sicher." Der Grund steht nur im
   Server-Log.
@@ -73,23 +76,27 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
 ## Deaktivierte Kategorien
 
 Was in BB deaktiviert ist (die Kategorie selbst oder ihre Gruppe, ADR 0088), kann Bob nicht wählen und nicht buchen
-(ADR 0097, Nachtrag 2026-12-06). BBs Zustand wird bei jeder Anfrage frisch gelesen, nicht gecacht: Eine eben
-deaktivierte Kategorie fehlt ab der nächsten Anfrage. Ist der Zustand nicht lesbar, sperrt die Schnittstelle:
+(ADR 0097, Nachtrag 2026-12-06). BBs Kategorienliste und BBs Zustand werden bei jeder Anfrage frisch gelesen, nicht
+gecacht: Eine eben deaktivierte Kategorie fehlt ab der nächsten Anfrage. Ist die Liste oder der Zustand nicht lesbar,
+sperrt die Schnittstelle:
 Vorschau, Commit und `GET /bot/categories` antworten 503 `category_state_unavailable` mit "BBs Kategorie-Zustand ist
 nicht lesbar, Bob kann gerade nicht buchen". Es entsteht keine Vorschau und keine Buchung. Ein Commit mit dieser
 Antwort hat nicht begonnen: Bob kann ihn später mit derselben `preview_id` wiederholen, nach den 15 Minuten gilt 410.
 
-Der Commit liest BBs Zustand zweimal: vor dem Start und noch einmal direkt vor dem Buchen, wenn kein anderer Commit
-mehr bucht. Geprüft wird mit dem zweiten Stand, eine in der Wartezeit deaktivierte Kategorie wird nicht gebucht. Die
-Gruppe der Kategorie nimmt der Commit aus dem noch gültigen Kategorien-Cache, sonst die Gruppe, die bei der Vorschau
-galt. Er ruft YNAB dafür nicht auf und lädt den Cache nicht nach.
+Der Commit liest BBs Kategorienliste und BBs Zustand zweimal: vor dem Start und noch einmal direkt vor dem Buchen, wenn
+kein anderer Commit mehr bucht. Geprüft wird mit dem zweiten Stand, eine in der Wartezeit deaktivierte Kategorie wird
+nicht gebucht. Die Gruppe der Kategorie kommt aus diesem zweiten Lesen der Liste: Wechselt die Kategorie nach der
+Vorschau in eine in BB deaktivierte Gruppe, lehnt schon der nächste Commit ab. Steht die Kategorie nicht mehr in der
+Liste, zählt nur ihr eigener Zustand. Eine nach der Vorschau in YNAB gelöschte oder ausgeblendete Kategorie prüft der
+Commit nicht (die Vorschau gilt 15 Minuten).
 
-## Kategorien-Cache und Drosselung
+## Herkunft der Kategorien
 
-Die YNAB-Kategorien und ihre Zuordnung zu Gruppen bleiben für die Bot-Schnittstelle 5 Minuten im Speicher. Vorschau und
-`GET /bot/categories` teilen den Cache, ein Abruf kostet also höchstens eine YNAB-Anfrage je
-5 Minuten. Schlägt der Abruf ohne gültigen Cache fehl, bleibt es bei 502 `ynab_unavailable`
-mit einem festen deutschen Satz als `message`; Fehler werden nicht gecacht. Quick Add und Sync nutzen den Cache nicht.
+Bob liest seine Kategorien aus BBs Kategorienliste (ADR 0111 Punkt 6), nicht aus YNAB. Eine direkt in YNAB angelegte
+Kategorie kennt Bob nach dem nächsten Spiegel-Lauf. Für das Lesen der Kategorien braucht BB weder YNAB-Token noch
+Budget; ist YNAB nicht erreichbar, scheitert nur der Push einer Buchung (`pushed_to_ynab: false`).
+
+## Drosselung
 
 Auf `/bot/` sind höchstens 10 Anfragen pro Minute erlaubt, gezählt über alle Bot-Anfragen vor
 der Anmeldung, auch die mit 401 (so wird das Raten des Tokens gebremst). Darüber antwortet die

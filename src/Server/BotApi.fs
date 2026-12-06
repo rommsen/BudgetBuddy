@@ -39,10 +39,6 @@ type BotPreview = {
     Direction: BotDirection
     Payee: string
     Category: YnabCategory
-    /// Die Gruppe der Kategorie, wie YNAB sie bei der Vorschau zuordnete (ledger-xeza9). Damit prüft der Commit
-    /// ohne YNAB-Aufruf, ob Kategorie oder Gruppe inzwischen in BB deaktiviert ist. `None`, wenn YNAB keine Gruppe
-    /// nannte; dann zählt nur der eigene Zustand der Kategorie.
-    CategoryGroupId: Guid option
     Date: DateTime
     Memo: string option
 }
@@ -168,9 +164,6 @@ let private loadDailyUsage (berlinZone: TimeZoneInfo) (now: DateTime) : Async<de
         return (amounts |> List.sumBy (fun m -> abs m.Amount)), amounts.Length
     }
 
-/// Wie lange die YNAB-Kategorien für die Bot-Schnittstelle im Speicher bleiben (ADR 0068, Punkt 4).
-let categoriesTtl = TimeSpan.FromMinutes 5.0
-
 /// Anfragen je Zeitfenster auf `/bot/` (ADR 0068, Punkt 4).
 let rateLimitPerWindow = 10
 
@@ -196,39 +189,27 @@ type BotRateLimiter(limit: int, window: TimeSpan) =
                 let wait = hits.Peek() + window - now
                 Some (max 1 (int (Math.Ceiling wait.TotalSeconds))))
 
-/// Die Kategorien aus YNAB und ihre Zuordnung zu Gruppen (Gruppe, Kategorie), aus einem Aufruf (ledger-xeza9).
+/// Bobs Kategorien und ihre Zuordnung zu Gruppen (Gruppe, Kategorie), aus BBs Kategorienliste (ledger-b3q6w).
 type BotCategories = YnabCategory list * (Guid * Guid) list
 
-/// Kategorien-Cache der Bot-Schnittstelle: Kategorien und Zuordnung. Nur Erfolge werden gehalten; ein Fehler ohne
-/// gültigen Cache geht an den Aufrufer. BBs Kategorie-Zustand gehört nicht hinein, er wird je Anfrage frisch
-/// gelesen (`LoadCategoryLayout`).
-type BotCategoryCache() =
-    let gate = new Threading.SemaphoreSlim(1, 1)
-    [<VolatileField>]
-    let mutable cached : (DateTime * BotCategories) option = None
+/// Die Kategorien, aus denen Bob wählt, aus BBs Kategorienliste (ledger-b3q6w, ADR 0111 Punkt 6): nur Art `Normal`,
+/// ohne in YNAB gelöschte und ohne die Kategorien einer gelöschten Gruppe (`Categories.pickerEntries`), in der Folge
+/// der Liste. „Inflow: Ready to Assign“ fehlt anders als im Picker. Ausgeblendete und in BB deaktivierte filtert
+/// danach `selectableBotCategories`.
+let botCategoriesOf (list: Budgeting.CategoryList.CategoryList) : BotCategories =
+    let normal (categories: Budgeting.CategoryList.ListedCategory list) =
+        categories |> List.filter (fun c -> c.Kind = Budgeting.CategoryList.Normal)
+    let onlyNormal : Budgeting.CategoryList.CategoryList =
+        { Groups = list.Groups |> List.map (fun g -> { g with Categories = normal g.Categories })
+          Ungrouped = normal list.Ungrouped }
+    Budgeting.Categories.pickerEntries None onlyNormal
 
-    member _.Get(now: DateTime, load: unit -> Async<Result<BotCategories, string>>) : Async<Result<BotCategories, string>> =
-        async {
-            do! gate.WaitAsync() |> Async.AwaitTask
-            try
-                match cached with
-                | Some (at, categories) when at + categoriesTtl > now -> return Ok categories
-                | _ ->
-                    let! loaded = load ()
-                    match loaded with
-                    | Ok categories -> cached <- Some (now, categories)
-                    | Error _ -> ()
-                    return loaded
-            finally
-                gate.Release() |> ignore
-        }
-
-    /// Der gehaltene Stand, solange er gilt, ohne zu laden und ohne auf ein laufendes Laden zu warten. Für den
-    /// Commit, der YNAB nicht aufruft (ledger-xeza9, Review).
-    member _.TryGetValid(now: DateTime) : BotCategories option =
-        match cached with
-        | Some (at, categories) when at + categoriesTtl > now -> Some categories
-        | _ -> None
+/// Die Gruppe einer Kategorie in BBs Kategorienliste, für den Commit (ledger-b3q6w). `None`, wenn die Kategorie in
+/// keiner Gruppe der Liste steht; dann zählt nur ihr eigener Zustand.
+let botCategoryGroupIn (list: Budgeting.CategoryList.CategoryList) (category: YnabCategoryId) : Guid option =
+    list.Groups
+    |> List.tryFind (fun g -> g.Categories |> List.exists (fun c -> c.Id = category))
+    |> Option.map (fun g -> g.Group.Id)
 
 /// Alles, was von außen kommt.
 type BotDeps = {
@@ -239,8 +220,9 @@ type BotDeps = {
     Now: unit -> DateTime
     /// Europe/Berlin, einmal beim Start aufgelöst: Kalendertag für Datumsfenster und Tagesgrenze.
     BerlinZone: TimeZoneInfo
-    /// Kategorien und ihre Zuordnung zu Gruppen aus YNAB, über `BotCategoryCache` 5 Minuten gehalten.
-    LoadCategories: unit -> Async<Result<BotCategories, string>>
+    /// BBs Kategorienliste (`Budgeting.CategoryList.loadWith`), je Anfrage gelesen, ohne Cache und ohne YNAB
+    /// (ledger-b3q6w). Ein Fehler sperrt Vorschau, Commit und Kategorienliste wie der Kategorie-Zustand (503).
+    LoadCategoryList: unit -> Async<Result<Budgeting.CategoryList.CategoryList, string>>
     /// BBs Kategorie-Zustand (deaktivierte Kategorien und Gruppen, ADR 0088), je Anfrage frisch gelesen, nie gecacht
     /// (ledger-xeza9). Ein Fehler sperrt Vorschau, Commit und Kategorienliste (fail-closed, 503).
     LoadCategoryLayout: unit -> Async<Result<Shared.Budgeting.CategoryLayout, string>>
@@ -257,15 +239,11 @@ type BotDeps = {
     TriggerMirror: unit -> unit
     Store: BotPreviewStore
     Limiter: BotRateLimiter
-    Categories: BotCategoryCache
 }
 
-/// Kategorien über den Cache; Vorschau und `GET /bot/categories` teilen ihn.
-let private cachedCategories (deps: BotDeps) =
-    deps.Categories.Get(deps.Now(), deps.LoadCategories)
-
-/// Die Antwort, wenn BBs Kategorie-Zustand nicht lesbar ist (ledger-xeza9, ADR 0097 Nachtrag 2026-12-06): fail-closed,
-/// wie `deactivatedForTargets` (ADR 0088 Nachtrag 2026-11-09), nicht wie `layoutBestEffort`.
+/// Die Antwort, wenn BBs Kategorienliste oder Kategorie-Zustand nicht lesbar ist (ledger-xeza9, ledger-b3q6w, ADR 0097
+/// Nachtrag 2026-12-06): fail-closed, wie `deactivatedForTargets` (ADR 0088 Nachtrag 2026-11-09), nicht wie
+/// `layoutBestEffort`.
 let categoryStateUnavailableText = "BBs Kategorie-Zustand ist nicht lesbar, Bob kann gerade nicht buchen"
 
 // ============================================
@@ -365,7 +343,8 @@ let private readBody (ctx: HttpContext) : Task<string option> =
             return Some text
     }
 
-/// 503 `category_state_unavailable`: BBs Kategorie-Zustand ist nicht lesbar (ledger-xeza9).
+/// 503 `category_state_unavailable`: BBs Kategorienliste oder Kategorie-Zustand ist nicht lesbar (ledger-xeza9,
+/// ledger-b3q6w).
 let private categoryStateUnavailable : HttpHandler =
     respond 503 (errorBody "category_state_unavailable" categoryStateUnavailableText [])
 
@@ -378,6 +357,21 @@ let private readCategoryLayout (deps: BotDeps) : Async<Shared.Budgeting.Category
         | Error reason ->
             eprintfn "[Bot] Kategorie-Zustand nicht lesbar: %s" reason
             return None
+    }
+
+/// BBs Kategorienliste und Kategorie-Zustand, beide frisch gelesen (ledger-b3q6w). `None` heißt gesperrt, wenn eins
+/// davon nicht lesbar ist: der Grund steht nur im Log, nie in der Antwort.
+let private readCategoryState
+    (deps: BotDeps)
+    : Async<(Budgeting.CategoryList.CategoryList * Shared.Budgeting.CategoryLayout) option> =
+    async {
+        match! deps.LoadCategoryList() with
+        | Error reason ->
+            eprintfn "[Bot] Kategorienliste nicht lesbar: %s" reason
+            return None
+        | Ok list ->
+            let! layout = readCategoryLayout deps
+            return layout |> Option.map (fun layout -> list, layout)
     }
 
 let private fieldErrorsResponse (errors: BotFieldError list) : HttpHandler =
@@ -417,16 +411,12 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
                             | Error reason ->
                                 return! respond 422 (errorBody "no_quick_add_account" reason []) earlyReturn ctx
                             | Ok target ->
-                                let! categories = cachedCategories deps |> Async.StartAsTask
-                                match categories with
-                                | Error reason ->
-                                    return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-                                | Ok (categories, placements) ->
-                                    // BBs Zustand frisch, nicht aus dem Cache: eine eben deaktivierte Kategorie fehlt ab der
-                                    // nächsten Anfrage (ledger-xeza9).
-                                    match! readCategoryLayout deps |> Async.StartAsTask with
-                                    | None -> return! categoryStateUnavailable earlyReturn ctx
-                                    | Some layout ->
+                                // Liste und Zustand frisch, ohne Cache: eine eben deaktivierte oder in eine deaktivierte
+                                // Gruppe verschobene Kategorie fehlt ab der nächsten Anfrage (ledger-xeza9, ledger-b3q6w).
+                                match! readCategoryState deps |> Async.StartAsTask with
+                                | None -> return! categoryStateUnavailable earlyReturn ctx
+                                | Some (list, layout) ->
+                                        let categories, placements = botCategoriesOf list
                                         let deactivated = Shared.Budgeting.effectiveDeactivated layout placements
                                         let unresolved code message (candidates: YnabCategory list) =
                                             respond
@@ -450,9 +440,6 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
                                                 Direction = input.Direction
                                                 Payee = input.Payee
                                                 Category = category
-                                                CategoryGroupId =
-                                                    let (YnabCategoryId categoryId) = category.Id
-                                                    placements |> List.tryFind (fun (_, c) -> c = categoryId) |> Option.map fst
                                                 Date = input.Date
                                                 Memo = input.Memo
                                             }
@@ -484,12 +471,13 @@ let private bookedFromLedger (entryId: Ledger.Events.EntryId) : Async<BotCommitR
                     { EntryId = id; PushedToYnab = false; PushError = Some unknownPushStateText })
     }
 
-/// Prüft die Kategorie gegen BBs unter der Sperre gelesenen Zustand (ledger-xeza9), dann Datumsfenster und Tagesgrenze
+/// Prüft die Kategorie gegen BBs unter der Sperre gelesene Liste und Zustand (ledger-xeza9, ledger-b3q6w), dann Datumsfenster und Tagesgrenze
 /// am Zeitpunkt des Commits und bucht. Das Fenster wird neu geprüft, weil der Commit nach Berliner Mitternacht an einem
 /// anderen Tag liegen kann als die Vorschau (ledger-b7k2q, ADR 0068 Punkt 3). Ein `now` für Prüfung, Zählung und
 /// Buchung.
 let private bookWithinBotLimits
     (deps: BotDeps)
+    (list: Budgeting.CategoryList.CategoryList)
     (layout: Shared.Budgeting.CategoryLayout)
     (p: BotPreview)
     (entryId: Ledger.Events.EntryId)
@@ -497,9 +485,8 @@ let private bookWithinBotLimits
     async {
         let now = deps.Now()
         // Kategorie oder Gruppe nach der Vorschau in BB deaktiviert (ledger-xeza9): gegen BBs frisch gelesenen Zustand
-        // und YNABs Gruppe aus dem noch gültigen Kategorien-Cache, sonst die der Vorschau, ohne YNAB-Aufruf.
-        let (YnabCategoryId categoryId) = p.Category.Id
-        let groupId = botCommitGroupOf (deps.Categories.TryGetValid now |> Option.map snd) p.CategoryGroupId categoryId
+        // und die Gruppe aus BBs eben gelesener Kategorienliste (ledger-b3q6w), ohne YNAB-Aufruf.
+        let groupId = botCategoryGroupIn list p.Category.Id
         let rejection =
             checkBotCategoryActive layout groupId p.Category
             |> Result.mapError BotCategoryDeactivated
@@ -546,7 +533,7 @@ let private bookWithinBotLimits
 /// `bookingGate`). Steht unter `entryId` schon eine Buchung (ein früherer Versuch warf danach),
 /// gilt sie als das Ergebnis, ohne neue Buchung und ohne neuen Push (ADR 0021: Erneut senden und
 /// Spiegel sind dafür zuständig), auch wenn der Commit inzwischen am nächsten Berliner Tag liegt.
-/// Sonst liest der Versuch BBs Kategorie-Zustand unter der Sperre: Unter `bookingGate` läuft auch der
+/// Sonst liest der Versuch BBs Kategorienliste und Kategorie-Zustand unter der Sperre: Unter `bookingGate` läuft auch der
 /// YNAB-Push eines anderen Commits, ein vor dem Warten gelesener Zustand kann so alt sein wie dieser
 /// Aufruf (ledger-xeza9, Review). Ist er nicht lesbar, endet der Versuch mit
 /// `BotCategoryStateUnavailable`, ohne Buchung; `CommitOnce` ersetzt ihn beim nächsten Aufruf. Sonst
@@ -559,9 +546,9 @@ let private bookPreview (deps: BotDeps) (p: BotPreview) (entryId: Ledger.Events.
             match! bookedFromLedger entryId with
             | Some booked -> return BotBooked booked
             | None ->
-                match! readCategoryLayout deps with
+                match! readCategoryState deps with
                 | None -> return BotCategoryStateUnavailable
-                | Some layout -> return! bookWithinBotLimits deps layout p entryId
+                | Some (list, layout) -> return! bookWithinBotLimits deps list layout p entryId
         finally
             bookingGate.Release() |> ignore
     }
@@ -581,11 +568,11 @@ let private commitHandler (deps: BotDeps) (idText: string) : HttpHandler =
                         respond 410 (errorBody "preview_expired" "Die Vorschau ist abgelaufen, bitte neu anlegen" []) earlyReturn ctx
                 | Some preview ->
                     try
-                        // BBs Kategorie-Zustand vor dem Start des Commits lesen (ledger-xeza9), als frühes Sperren. Ist er
-                        // nicht lesbar, startet kein Commit: Ein späterer Aufruf derselben Vorschau prüft neu, nach Ablauf
-                        // der 15 Minuten gilt 410. Geprüft wird die Kategorie mit dem Zustand, den `bookPreview` unter der
-                        // Sperre liest.
-                        match! readCategoryLayout deps |> Async.StartAsTask with
+                        // BBs Kategorienliste und Kategorie-Zustand vor dem Start des Commits lesen (ledger-xeza9,
+                        // ledger-b3q6w), als frühes Sperren. Ist eins nicht lesbar, startet kein Commit: Ein späterer Aufruf
+                        // derselben Vorschau prüft neu, nach Ablauf der 15 Minuten gilt 410. Geprüft wird die Kategorie mit
+                        // dem Stand, den `bookPreview` unter der Sperre liest.
+                        match! readCategoryState deps |> Async.StartAsTask with
                         | None -> return! categoryStateUnavailable earlyReturn ctx
                         | Some _ ->
                             let! outcome = deps.Store.CommitOnce(id, bookPreview deps preview)
@@ -612,13 +599,10 @@ let private categoriesHandler (deps: BotDeps) : HttpHandler =
     fun _ ctx ->
         task {
             try
-                let! categories = cachedCategories deps |> Async.StartAsTask
-                match categories with
-                | Error reason -> return! respond 502 (errorBody "ynab_unavailable" reason []) earlyReturn ctx
-                | Ok (categories, placements) ->
-                    match! readCategoryLayout deps |> Async.StartAsTask with
-                    | None -> return! categoryStateUnavailable earlyReturn ctx
-                    | Some layout ->
+                match! readCategoryState deps |> Async.StartAsTask with
+                | None -> return! categoryStateUnavailable earlyReturn ctx
+                | Some (list, layout) ->
+                        let categories, placements = botCategoriesOf list
                         let deactivated = Shared.Budgeting.effectiveDeactivated layout placements
                         let items = selectableBotCategories deactivated categories |> List.map categoryJson
                         return! respond 200 (Encode.object [ "categories", Encode.list items ]) earlyReturn ctx
@@ -702,23 +686,6 @@ let botPushOn
                 return! Server.YnabClient.createTransactionOn http None None None token budgetId ynabAccountId request
         }
 
-/// Bobs Kategorien mit ihrer Zuordnung zu Gruppen (ledger-xeza9, Review): Token und Budget aus `context`, der Abruf
-/// über `fetch`. Die Zuordnung geht unverändert weiter; ohne sie schaltete „Gruppe deaktiviert“ für Bob ganz ab (Liste,
-/// Vorschau, Commit).
-let botCategoriesVia
-    (fetch: string -> YnabBudgetId -> Async<YnabResult<BotCategories>>)
-    (context: unit -> Async<Result<string * YnabBudgetId, string>>)
-    : unit -> Async<Result<BotCategories, string>> =
-    fun () ->
-        async {
-            match! context () with
-            | Error reason -> return Error reason
-            | Ok (token, budgetId) ->
-                match! fetch token budgetId with
-                | Ok placed -> return Ok placed
-                | Error err -> return Error (ynabErrorText err)
-        }
-
 /// Die Umgebung der laufenden App mit dem `HttpClient` des Einzel-Posts. Eine Instanz teilt sich
 /// einen Vorschau-Speicher.
 let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =
@@ -728,7 +695,7 @@ let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : B
             fun () -> Server.ServerConfig.resolveBotMaxAmountEur (Environment.GetEnvironmentVariable Server.ServerConfig.botMaxAmountVariable)
         Now = fun () -> DateTime.UtcNow
         BerlinZone = berlinZone
-        LoadCategories = botCategoriesVia Server.YnabClient.getCategoriesPlaced ynabContext
+        LoadCategoryList = fun () -> Budgeting.CategoryList.loadWith Persistence.getConnection
         LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout
         ResolveTarget =
             fun () ->
@@ -744,7 +711,6 @@ let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : B
         TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
         Store = BotPreviewStore()
         Limiter = BotRateLimiter(rateLimitPerWindow, rateLimitWindow)
-        Categories = BotCategoryCache()
     }
 
 /// Die Umgebung der laufenden App mit dem gemeinsamen Client des Servers.
