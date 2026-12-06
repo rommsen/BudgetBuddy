@@ -4,8 +4,25 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w und budgeting-w6s2a; `todo/` ist leer, der Review-Lauf über beide ist gelaufen, Punkt 4 ist geschnitten.
+Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-p4n7c und seinem Review-Lauf; `todo/` ist leer.
 
+- **2026-12-06 nachts (Etappe 4 Punkt 4, erste Task gebaut):** Punkt 4 ist in sieben Tasks geschnitten (ADR 0112,
+  Liste bei Punkt 4 unten). ledger-p4n7c (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel) ist integriert
+  (cc326977), Verifier PASS in Iteration 1. Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6629,
+  node 465). **Nicht deployt, nicht gepusht.**
+  Gebaut: `Server.YnabTarget.decide` entscheidet an einer Stelle, ob es ein YNAB-Ziel gibt. Die neun Feld-Fabriken
+  (Prüfvermerk, Kategorie, Lena fragen, Memo, Payee, Betrag, je einzeln und für eine Auswahl), die Kategorie-Befehle,
+  die Split- und Übertrags-Werkzeuge und die Budget-Übernahme lesen sie. Ohne Ziel schreiben die Feld-Befehle nur ihr
+  Ereignis und antworten `…NotSent`, „Erneut senden“ tut nichts. Mit Ziel ist nichts geändert, außer dass ein Token
+  oder Budget nur aus Leerzeichen als kein Ziel gilt.
+  Review-Lauf (review-backend, review-tests): 13 Funde behoben (3eb690fa), einer verworfen, 3 Kann-Zeilen. Die
+  wichtigsten: Ohne Ziel hätte der Betrag eines Übertrags nur eine Seite geändert; er und die Kategorie auf einem
+  Übertrag lehnen jetzt ab, bis ledger-g6x1m und ledger-t8k2h sie bauen (in beiden Tasks vermerkt). Zwei Retry-Tests
+  erreichten ihren Wächter nicht.
+  Prüfliste: Gruppe „Gebaut 06.12. nachts (nicht deployt)“ mit einem Punkt.
+  **Nächster Schritt:** ledger-t8k2h (Neue Buchung, Split, Übertrag setzen, Verwerfen, Löschen, Wiederherstellen ohne
+  Ziel) am Code verfeinern, dabei prüfen, ob sie geteilt wird, und ledger-w3r9d (Lesesicht „wartet auf YNAB“)
+  daneben. Offen in der Prüfliste: die Frage zum Satz „In YNAB gespeichert, in BB noch nicht sichtbar“.
 - **2026-12-06 nachts (Etappe 4 Punkt 2, Kategorien fertig gebaut):** ledger-b3q6w (Bob liest Kategorien aus BBs
   Kategorienliste) und budgeting-w6s2a (Schreibwege der Seite Kategorien schreiben in BBs Liste) sind integriert
   (68651a0f, a11769c2), beide Verifier PASS in Iteration 1, parallel gebaut, ohne Merge-Konflikt. Gate auf dem
@@ -32,9 +49,7 @@ Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-b3q6w u
   Spiegel-Lauf würde eine nur in BB angelegte Kategorie als gelöscht markieren.
   Danach modelliert: Etappe 4 Punkt 4 (Schreibwege ohne YNAB) ist in sieben Tasks geschnitten (ADR 0112, Liste bei
   Punkt 4 unten), alle im Backlog.
-  **Nächster Schritt:** `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel) am Code verfeinern
-  und promoten, dann bauen. Offen in der Prüfliste: die Frage zum Satz „In YNAB gespeichert, in BB noch nicht
-  sichtbar“ (rot oder gelb, Warnung vor erneutem Speichern).
+  Die erste davon, ledger-p4n7c, ist im Lauf danach gebaut (Eintrag darüber).
 - **2026-12-06 später Abend (Etappe 4 Punkt 2, dritte Task gebaut):** budgeting-h5n8x (Picker, Seite Kategorien und
   Regeln lesen BBs Kategorienliste) ist integriert (a7993437), Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate
   auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6578, node 465). **Nicht deployt, nicht gepusht.**
@@ -965,7 +980,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    (`ledger-b3q6w`), hier bleibt sein Push.
    Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
-   Sieben Tasks im Backlog, in dieser Folge: [ ] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
+   Sieben Tasks im Backlog, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [ ] `ledger-t8k2h` (Neue Buchung, Split, Übertrag setzen, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
    [ ] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“, neben t8k2h baubar), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
    Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [ ] `ledger-c9j4q` (Bobs Push ohne Ziel),
