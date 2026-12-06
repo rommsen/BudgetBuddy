@@ -1,7 +1,7 @@
 ---
 id: ledger-a7k4t
 title: "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-06

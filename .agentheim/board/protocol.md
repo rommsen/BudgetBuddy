@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 14:20 -- Modeling / Promoted: ledger-a7k4t - "Kontenwahl aus dem Kassenbuch: Übertragsziele, Neue Buchung und ING-Kontenauswahl lesen `ledger_accounts`, ohne YNAB-Aufruf, mit Schattenvergleich der Konten"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-06 14:20 -- Modeling / Promoted: budgeting-c4t7k - "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 14:20 -- Modeling / Refined: Etappe 4 Punkt 2 - Stammdaten in BB führen
 
 **Type:** Modeling / Refine
