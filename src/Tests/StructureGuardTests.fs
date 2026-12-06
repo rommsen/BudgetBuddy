@@ -752,22 +752,17 @@ let private apiWirings =
       @"\bFetchPayees\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getPayees\s+token\s+budget\b"
       @"\bgetLedgerBookingDefaultsWith\s+Persistence\.Settings\.getSetting\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\b"
       @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+Persistence\.Rules\.getAllRules\s+payee\b"
-      // Kategorien verwalten (budgeting-pscgb): `categoryApiWith` und der Befehl sind mit Fake-Ports getestet, der Port des
-      // Servers erreicht YNAB nur im laufenden Dienst.
-      @"\bFetchGroups\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getCategoryGroups\s+token\s+budgetId\b"
+      // Kategorien verwalten (budgeting-pscgb, budgeting-w6s2a): `categoryApiWith` und die Befehle sind mit Fake-Port auf
+      // eigener Datenbank getestet (CategoryAdminTests), der Port des Servers erreicht YNAB nur im laufenden Dienst. Er hat
+      // nur noch die vier Schreibaufrufe; gelesen wird BBs Kategorienliste.
       @"\bCreateCategory\s*=\s*fun\s+groupId\s+name\s*->\s*YnabClient\.createCategory\s+token\s+budgetId\s+groupId\s+name\b"
       @"\bUpdateCategory\s*=\s*fun\s+categoryId\s+patch\s*->\s*YnabClient\.patchCategory\s+token\s+budgetId\s+categoryId\s+patch\b"
       @"\bCreateGroup\s*=\s*fun\s+name\s*->\s*YnabClient\.createCategoryGroup\s+token\s+budgetId\s+name\b"
       @"\bUpdateGroup\s*=\s*fun\s+groupId\s+name\s*->\s*YnabClient\.updateCategoryGroup\s+token\s+budgetId\s+groupId\s+name\b"
-      // budgeting-h5n8x: nach einem gelungenen Schreiben zieht `RefreshMirror` auch BBs Kategorienliste nach, derselbe Abruf
-      // und derselbe Weg wie im Spiegel-Lauf (die Liste vor dem Abruf geladen, `prepareMirrorWith`, Review zu budgeting-h5n8x). `refreshMirrorWith` samt Liste ist mit Fake-Abruf auf eigener Datenbank
-      // getestet (CategoryAdminTests), hier bleibt der Anschluss an YNAB, `ledger_categories` und die Liste der Anwendung.
-      @"\bRefreshMirror\s*=\s*fun\s*\(\)\s*->\s*Server\.Budgeting\.Categories\.refreshMirrorWith\s+\(fun\s*\(\)\s*->\s*YnabClient\.getMirroredCategories\s+token\s+budgetId\)\s+Ledger\.Persistence\.upsertCategories\s+\(fun\s*\(\)\s*->\s*Server\.Budgeting\.CategoryList\.prepareMirrorWith\s+Server\.Budgeting\.CategoryList\.livePort\s+DateTime\.UtcNow\)"
-      @"\bcategoryApi\s*\(berlinZone:[^)]*\)\s*:\s*CategoryApi\s*=\s*categoryApiWith\s+Persistence\.Settings\.getSetting\s+liveCategoryAdminPort\s+Persistence\.getConnection\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
+      // budgeting-w6s2a: die Seite der laufenden App auf der Datenbank der Anwendung, mit dem Kassenbuch für BBs Verfügbar
+      // beim Deaktivieren, Guids von BB ohne YNAB-Ziel, der echten Uhr und dem Berliner Kalender.
+      @"\bcategoryApi\s*\(berlinZone:[^)]*\)\s*:\s*CategoryApi\s*=\s*categoryApiWith\s+Persistence\.Settings\.getSetting\s+liveCategoryAdminPort\s+Persistence\.getConnection\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+Guid\.NewGuid\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s*(?:\n\s*\n|\z)"
       @"\bRemoting\.fromValue\s+\(categoryApi\s+berlinZone\)"
-      // Deaktivieren und Reihenfolge (budgeting-sn2sn): die `*With`-Wege sind mit Fake-Ports und In-Memory-SQLite
-      // getestet, die Live-Verdrahtung erreicht YNAB und die echte Datenbank nur im laufenden Dienst.
-      @"\bFetchMonth\s*=\s*fun\s+month\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+month\b"
       // Kategorie-Picker aus BBs Kategorienliste (budgeting-h5n8x): `categoryPickerWith` ist auf eigener Datenbank mit
       // Fake-Kassenbuch getestet (CategoryPickerListTests), hier bleibt der Anschluss an die Datenbank der Anwendung, das
       // Kassenbuch, die Uhr und den Berliner Kalender.
@@ -950,11 +945,9 @@ let hostedServiceGuardTests =
                   "FetchPayees = fun () -> YnabClient.getPayees token budget\n"
                   "Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow\n"
                   "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            Persistence.Rules.getAllRules\n            payee\n"
-                  "{ FetchGroups = fun () -> YnabClient.getCategoryGroups token budgetId\n  CreateCategory = fun groupId name -> YnabClient.createCategory token budgetId groupId name\n  UpdateCategory = fun categoryId patch -> YnabClient.patchCategory token budgetId categoryId patch\n  CreateGroup = fun name -> YnabClient.createCategoryGroup token budgetId name\n  UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name\n  RefreshMirror =\n    fun () ->\n        Server.Budgeting.Categories.refreshMirrorWith\n            (fun () -> YnabClient.getMirroredCategories token budgetId)\n            Ledger.Persistence.upsertCategories\n            (fun () -> Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow)\n  FetchMonth = fun month -> YnabClient.getMonth token budgetId month }\n"
-                  "let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith Persistence.Settings.getSetting liveCategoryAdminPort Persistence.getConnection (fun () -> DateTime.UtcNow) berlinZone\n\n"
+                  "{ CreateCategory = fun groupId name -> YnabClient.createCategory token budgetId groupId name\n  UpdateCategory = fun categoryId patch -> YnabClient.patchCategory token budgetId categoryId patch\n  CreateGroup = fun name -> YnabClient.createCategoryGroup token budgetId name\n  UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name }\n"
+                  "let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith\n        Persistence.Settings.getSetting\n        liveCategoryAdminPort\n        Persistence.getConnection\n        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)\n        berlinZone\n\n"
                   "|> Remoting.fromValue (categoryApi berlinZone)\n"
-                  "withPort (fun port ->\n    Server.Budgeting.Categories.setCategoryGroupActiveWith connect port (currentMonth ()) (utcNow ()) save) }\n"
-                  "withPort (fun port ->\n    Server.Budgeting.Categories.saveCategory (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect) port save)\n"
                   "    getCategories = fun _ ->\n        categoryPickerWith\n            Persistence.getConnection\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "{ FetchMonths = fun () -> YnabClient.getMonths token budgetId\n  FetchCategoryPlacements = fun () -> YnabClient.getCategoryPlacements token budgetId\n"
                   "let private memoPush () : Async<Ledger.CommandHandlers.MemoPush> =\n    ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateMemo token budgetId) refusedPush\n\n"
@@ -1037,27 +1030,22 @@ let hostedServiceGuardTests =
                   "YnabClient.setAssigned token budgetId monthKey categoryId milliunits", "async.Return (Ok ())", "Zuweisen ohne YNAB"
                   "YnabClient.getCategoryGoals token budgetId", "async.Return (Ok [])", "Übernahme ohne Goals"
                   "YnabClient.patchCategoryGoal token budgetId categoryId patch", "async.Return (Ok ())", "Goal schreiben ohne YNAB"
-                  "YnabClient.getCategoryGroups token budgetId", "async.Return (Ok [])", "Kategorien-Seite ohne YNAB"
                   "YnabClient.createCategory token budgetId groupId name", "async.Return (Ok groupId)", "Anlegen ohne YNAB"
                   "YnabClient.patchCategory token budgetId categoryId patch", "async.Return (Ok categoryId)", "Bearbeiten ohne YNAB"
                   "YnabClient.createCategoryGroup token budgetId name", "async.Return (Ok Guid.Empty)", "Gruppe anlegen ohne YNAB"
                   "YnabClient.updateCategoryGroup token budgetId groupId name", "async.Return (Ok groupId)", "Gruppe umbenennen ohne YNAB"
-                  "Ledger.Persistence.upsertCategories", "(fun _ -> async.Return ())", "Spiegel schreibt nichts"
-                  "categoryApiWith Persistence.Settings.getSetting", "categoryApiWith (fun _ -> async.Return None)", "Kategorien ohne Settings"
+                  "categoryApiWith\n        Persistence.Settings.getSetting", "categoryApiWith\n        (fun _ -> async.Return None)", "Kategorien ohne Settings"
                   "Remoting.fromValue (categoryApi berlinZone)", "Remoting.fromValue fakeCategoryApi", "anderer Kategorien-Server"
-                  "liveCategoryAdminPort Persistence.getConnection", "liveCategoryAdminPort fakeConnect", "Kategorien auf anderer Datenbank"
-                  "Persistence.getConnection (fun () -> DateTime.UtcNow)", "Persistence.getConnection (fun () -> DateTime.MinValue)", "Kategorien mit fester Uhr"
-                  "Persistence.getConnection (fun () -> DateTime.UtcNow) berlinZone", "Persistence.getConnection (fun () -> DateTime.UtcNow) TimeZoneInfo.Utc", "Kategorien in UTC"
-                  "fun month -> YnabClient.getMonth token budgetId month", "fun month -> async.Return (Error fehler)", "Deaktivieren ohne YNAB-Monat"
+                  "liveCategoryAdminPort\n        Persistence.getConnection", "liveCategoryAdminPort\n        fakeConnect", "Kategorien auf anderer Datenbank"
+                  "        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid", "        emptyLedger\n        Guid.NewGuid", "Deaktivieren ohne Kassenbuch"
+                  "        Guid.NewGuid\n", "        (fun () -> Guid.Empty)\n", "Kategorien mit fester Id"
+                  "        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)", "        Guid.NewGuid\n        (fun () -> DateTime.MinValue)", "Kategorien mit fester Uhr"
+                  "        (fun () -> DateTime.UtcNow)\n        berlinZone\n", "        (fun () -> DateTime.UtcNow)\n        TimeZoneInfo.Utc\n", "Kategorien in UTC"
                   "            Persistence.getConnection\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "            fakeConnect\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "Picker auf anderer Datenbank"
                   "Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow", "emptyLedger\n            DateTime.UtcNow", "Picker ohne Kassenbuch"
                   "            DateTime.UtcNow\n            liveBerlinZone.Value", "            DateTime.MinValue\n            liveBerlinZone.Value", "Picker mit fester Uhr"
                   "            liveBerlinZone.Value\n\n", "            TimeZoneInfo.Utc\n\n", "Picker in UTC"
                   "getCategories = fun _ ->\n        categoryPickerWith", "getCategories = fun _ ->\n        fakePicker", "Picker ohne Liste"
-                  "(fun () -> YnabClient.getMirroredCategories token budgetId)", "(fun () -> async.Return (Ok emptyMirrored))", "Nachziehen nach dem Schreiben ohne YNAB"
-                  "(fun () -> Server.Budgeting.CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort DateTime.UtcNow)", "(fun () -> async.Return (fun _ -> async.Return ()))", "Liste nach dem Schreiben nicht nachgezogen"
-                  "CategoryList.prepareMirrorWith Server.Budgeting.CategoryList.livePort", "CategoryList.prepareMirrorWith fakeListPort", "Liste nach dem Schreiben auf anderer Datenbank"
-                  "CategoryList.livePort DateTime.UtcNow)", "CategoryList.livePort DateTime.MinValue)", "Liste nach dem Schreiben mit fester Uhr"
                   "FetchCategoryPlacements = fun () -> YnabClient.getCategoryPlacements token budgetId", "FetchCategoryPlacements = fun () -> async.Return (Ok [])", "Rahmen ohne YNAB-Platzierung"
                   "{ FetchMonths = fun () -> YnabClient.getMonths token budgetId", "{ FetchMonths = fun () -> async.Return (Ok [])", "Rahmen ohne YNAB-Fenster"
                   "budgetApiWith setting livePort", "budgetApiWith (fun _ -> async.Return None) livePort", "Budget-Seite ohne Settings"

@@ -1,7 +1,7 @@
 ---
 id: budgeting-w6s2a
 title: "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id"
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-06
@@ -132,3 +132,51 @@ umlegt.
   `Ledger/Persistence.fs` (`upsertCategories` 2912). Tests heute: `CategoryAdminTests.fs`,
   `CategoryGroupLayoutTests.fs`, `CategoryLayoutTests.fs`.
 - Mit ledger-b3q6w teilt die Task keine Server-Datei (dort `BotApi.fs` und `Ledger/Bot/Domain.fs`, hier `Api.fs`, `Budgeting/Categories.fs`, `Validation.fs`); beide können in dieselbe Welle. Bob nutzt `Categories.pickerEntries` nur lesend.
+
+## Outcome
+
+Die Schreibwege der Seite Kategorien prüfen und schreiben in BBs Kategorienliste (ADR 0111 Punkt 7). `VERIFY: PASS` (dotnet 6584 grün, node 465 grün). Der Lauf wartete etwa 60 s auf die Sperre von `test:scripts` aus dem Geschwister-Worktree ledger-b3q6w, ohne Neustart.
+
+**Code**
+- `src/Server/Budgeting/Categories.fs`: `CategoryPort` hat nur noch `CreateCategory`, `UpdateCategory`, `CreateGroup`, `UpdateGroup`. `FetchGroups`, `FetchMonth`, `RefreshMirror` und `refreshMirrorWith` sind entfallen. Neu sind `ynabTarget` (die eine Entscheidung „YNAB-Ziel aktiv“: Token und Budget gesetzt und nicht leer), `checkView` (Prüfsicht aus der Liste), die reinen `categoryListWrite` und `groupListWrite` (Position am Ende der Gruppe bzw. der Gruppen, Art `Normal`) und `writeLocally` (Liste und `ledger_categories` nacheinander in einer Transaktion). `saveCategory` und `saveCategoryGroup` nehmen `connect`, `target: CategoryPort option`, `newId` und `now`. `setCategoryActiveWith` und `setCategoryGroupActiveWith` nehmen `figures` (gespeicherter Stand) statt Port. Neu sind `NoCurrentMonthStateText`, `SavedOnlyInYnabText` und `CategoryListNotSavedText`.
+- `src/Server/Validation.fs`: `CategoryCheckView`. `validateCategorySave` und `validateCategoryGroupSave` prüfen gegen die Liste, eindeutig gegen jede nicht gelöschte Zeile. Neu ist `CategoryNameTooLongText`. Die Sätze zu `GroupNameTooLongText`, `UnknownGroupText` und `UnknownCategoryText` haben keinen YNAB-Bezug mehr.
+- `src/Shared/Budgeting.fs`: `CategoryNameMaxLength = 50` (Literal, kein Record-Feld, Fixtures unberührt).
+- `src/Server/Budgeting/CategoryList.fs`: neu ist `upsertInTransaction`, `upsertOn` ruft es auf. `src/Server/Ledger/Persistence.fs`: neu ist `upsertCategoriesOn` (in der Transaktion des Aufrufers).
+- `src/Server/Api.fs`: `liveCategoryAdminPort` hat nur die vier Schreibaufrufe. `categoryApiWith` bekommt `ledger` (für `QueryHandlers.pickerFiguresWith`) und `newId`. Die Name-Vorprüfung entfällt, damit alle Gründe zusammenkommen. Ohne Token wird nichts mehr abgelehnt. `categoryApi` verdrahtet `liveLedgerActivityPort` und `Guid.NewGuid`.
+- `src/Server/YnabClient.fs`: `getCategoryGroups`, `getCategoryGroupsWith` und `interpretCategoryGroupsResponse` sind entfernt (kein Aufrufer mehr), samt ihren zwei Decoder-Tests.
+
+**Entscheidungen, die die Task offen ließ**
+- Liste und `ledger_categories` gehen in **einer** Transaktion (nacheinander, wie verlangt). Grund ist die Regel „mehrere Tabellen, eine Transaktion“ (`.claude/rules/query-safety.md`). Ein Wurf lässt beide unverändert.
+- Ohne YNAB-Ziel meldet ein Wurf beim lokalen Schreiben „Nicht gespeichert: BB konnte die Kategorienliste nicht schreiben.“
+- Die Namensprüfung an der Grenze (`categoryApiWith`) entfällt. Name, Länge, Kategorie und Gruppe prüft `validateCategorySave` in einem Schritt, damit mehrere Gründe einer Anfrage zusammenkommen. Folge: bei unlesbarer Liste meldet ein leerer Name die Liste, nicht den Namen.
+- Für die Eindeutigkeit von Gruppennamen zählen auch „Internal Master Category“ und „Credit Card Payments“.
+
+**Belege je Kriterium** (`src/Tests/CategoryAdminTests.fs`, sofern nicht anders genannt)
+- Anlegen mit YNAB-Ziel: Id, Gruppe, Art, Position, `ledger_categories`, ein Port-Aufruf, `getCategoryGroups`: „mit YNAB-Ziel steht eine neue Kategorie …“.
+- Ein YNAB-Fehler lässt Liste und `ledger_categories` unverändert, für alle fünf Wege.
+- Ohne YNAB-Ziel (ohne Einstellungen, Token leer, ohne Budget): Guid von BB, am Ende, kein Port-Aufruf. Dazu Umbenennen und Verschieben ohne YNAB-Ziel.
+- Umbenannte Gruppe: `ledger_categories` trägt den neuen Gruppennamen.
+- Doppelte Namen, ausgeblendet und gelöscht, Länge, deaktivierte Gruppe, interne Kategorie, Kreditkarten-Gruppe, mehrere Gründe zusammen: Validierungstests und der Handler-Test „BB lehnt … ohne YNAB-Aufruf ab“.
+- Deaktivieren aus dem gespeicherten Stand bei scheiterndem YNAB, Kategorie und Gruppe, mit Betrag: `storedStateTests`. Ohne Stand: Ablehnung, nichts geschrieben, Aktivieren geht. Die Fälle mit Gruppe in `CategoryGroupLayoutTests.fs`. Den Berliner Monat über `pickerFiguresWith` belegt dort der Endpoint-Test mit einem Gegenbeweis aus dem November-Stand.
+- Wurf nach YNAB-Erfolg: ein SQLite-Trigger mit „Geheimer Grund“ auf `budget_category_list_categories` liefert `SavedOnlyInYnabText`, ohne den Text der Ausnahme.
+- Schattenvergleich nach Anlegen, Umbenennen, Verschieben und Umbenennen einer Gruppe, dann Spiegel-Lauf mit YNABs Stand danach: **keine** Zeile, auch kein „Reihenfolge weicht ab“. Der Fake setzt neue und verschobene Kategorien wie BB ans Ende. Legt YNAB sie anders ab, käme „Reihenfolge weicht ab“, das ADR 0111 Punkt 9 hinnimmt.
+- Live-Verdrahtung: `StructureGuardTests` (Muster für die vier Schreibaufrufe und `categoryApi` mit `liveLedgerActivityPort`, `Guid.NewGuid`, Uhr, Zone; Gegenbeweise für fremde Datenbank, fehlendes Kassenbuch, feste Id, feste Uhr, UTC, leere Settings). `RemotingEndpointNegativeTests`: ohne Token wird angelegt, abgelehnt werden ungültige Eingabe und unbekannte Id.
+- Gegenprobe von Hand: Ohne `upsertCategoriesOn` in `writeLocally` werden 4 Tests rot. Das ist die einzige ausgeführte Mutante.
+- grep: `ynab_token`, `ynab_default_budget_id`, `ynabSettingsWith` und `tokenOpt` stehen in `Categories.fs` nur in `ynabTarget`. In `categoryApiWith` steht nur der eine Aufruf `ynabSettingsWith` und dann `Categories.ynabTarget`. `FetchGroups`, `FetchMonth` und `RefreshMirror` kommen in `src/Server` nicht mehr vor.
+
+**Entfernte Tests**
+- `CategoryListTests`: „… markiert RefreshMirror sie nicht als in YNAB gelöscht“. Der Weg `refreshMirrorWith` ist entfallen. Der Wettlauf über den Spiegel-Lauf bleibt durch den Test davor belegt.
+- `CategoryAdminTests`: die zwei Decoder-Tests zu `interpretCategoryGroupsResponse` (Funktion entfernt) und der Test zu `refreshMirrorWith`.
+
+**README-Delta**: `npm run check:readme-delta -- --bc budgeting` endet mit Exit 0. Prüfung 7 ohne Treffer, kein `--keep`. „Ganz nachlesen: keine Einträge“.
+
+**Für die Prüfliste**
+- Route `#/budget/categories`, Handy und PC, Bedingung: ein Kategoriename mit mehr als 50 Zeichen. Vorher hat BB ihn an YNAB geschickt, jetzt steht am Feld Name „Der Name einer Kategorie hat höchstens 50 Zeichen.“
+- Gleiche Route, Gruppenname über 50 Zeichen. Vorher „… höchstens 50 Zeichen (YNAB-Grenze).“, jetzt ohne den Zusatz. Ebenso „Die Gruppe/Kategorie gibt es nicht mehr. Seite neu laden.“ ohne „in YNAB“.
+- Gleiche Route, Deaktivieren am Monatsersten, bevor die Budget-Seite im Monat geöffnet war. Jetzt steht am Schalter „BB-Daten nicht lesbar: Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen.“ Vorher las BB YNAB. Frage an Roman: Wirkt der Vorsatz „BB-Daten nicht lesbar:“ hier passend? Er kommt vom selben Weg wie `FutureAssignedUnreadableText`, wie die Task es verlangt.
+- (b) Mehrere Gründe kommen jetzt zusammen, etwa leerer Name und unbekannte Gruppe in einem Satz am Feld Name. Ein Name, der in YNAB ausgeblendet in derselben Gruppe steht, sperrt jetzt („In der Gruppe … gibt es schon eine Kategorie …“), obwohl die Seite ihn nicht zeigt.
+- (d) Nach dem Deploy einmal auf der Seite Kategorien eine Kategorie anlegen und verschieben, dann im nächsten Spiegel-Lauf das Server-Log „Kategorienliste im Schatten: …“ ansehen. Erwartet: keine Abweichung, höchstens „Reihenfolge“, falls YNAB neue Kategorien anders einordnet.
+
+**Für die Kann-Sammlung budgeting**
+- Der Typ `YnabCategoryGroup` und `YnabListedCategory` stehen weiter in `YnabClient.fs`, obwohl sie nur noch die Seitensicht aus der Liste tragen. Umzug nach `CategoryList` beim Rückbau.
+- Bei unlesbarer Liste meldet `saveCategory` mit leerem Namen den Lesefehler statt des Namens.

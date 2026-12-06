@@ -142,12 +142,19 @@ let private budgetWithSettings (settings: (string * string) list) =
 /// Die Seite Kategorien der laufenden App (budgeting-sn2sn: mit Berliner Monat).
 let private liveCategoryApi = categoryApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
-/// Die Seite Kategorien ohne Einrichtung: Settings leer, ein Port wäre ein Fehler.
-let private unconfiguredCategoryApi () =
+/// Das Kassenbuch der Seite Kategorien ohne Aktivität (Verfügbar beim Deaktivieren, budgeting-w6s2a).
+let private emptyLedgerActivity : Server.Budgeting.CommandHandlers.LedgerActivityPort =
+    { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
+
+/// Die Seite Kategorien ohne Einrichtung auf `connect`: Settings leer, ein Port wäre ein Fehler. Seit budgeting-w6s2a
+/// schreibt sie ohne YNAB-Ziel nur in BB.
+let private unconfiguredCategoryApiOn (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
     categoryApiWith
         (fun _ -> async { return None })
         (fun _ _ -> failwith "ohne Einrichtung kein Port")
-        Persistence.getConnection
+        connect
+        emptyLedgerActivity
+        Guid.NewGuid
         (fun () -> DateTime.UtcNow)
         (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
@@ -631,31 +638,47 @@ let private rows : Row list = [
     // budgeting-h5n8x: die Seite liest BBs Kategorienliste ohne Einrichtung; eine nicht lesbare Liste ist ein Satz.
     { Endpoint = "CategoryApi.getCategoryGroups"; Case = "ohne Einrichtung kein Absturz, nicht lesbare Liste: Fehler statt Ausnahme"
       Run = fun () ->
-          let unconfigured = unconfiguredCategoryApi ()
-          match unconfigured.getCategoryGroups () |> run with
+          let anchor, connect = CategoryLayoutFixture.isolated ()
+          use _ = anchor
+          match (unconfiguredCategoryApiOn connect).getCategoryGroups () |> run with
           | Ok _ -> ()
           | Error e -> failtestf "ohne Einrichtung Gruppen aus der Liste erwartet: %s" e
-          let unreadable =
-              categoryApiWith
-                  (fun _ -> async { return None })
-                  (fun _ _ -> failwith "ohne Einrichtung kein Port")
-                  (fun () -> failwith "Text der Ausnahme")
-                  (fun () -> DateTime.UtcNow)
-                  (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+          let unreadable = unconfiguredCategoryApiOn (fun () -> failwith "Text der Ausnahme")
           Expect.equal (unreadable.getCategoryGroups () |> run) (Error "BB-Daten nicht lesbar: Kategorienliste nicht lesbar.") "deutscher Satz" }
-    { Endpoint = "CategoryApi.saveCategory"; Case = "leerer Name und unbekannte Gruppe ohne Einrichtung: Fehler, kein YNAB"
+    // budgeting-w6s2a: ohne Token ist kein Fehler mehr, BB schreibt allein; abgelehnt werden ungültige Eingabe und unbekannte Id.
+    { Endpoint = "CategoryApi.saveCategory"; Case = "leerer Name, unbekannte Kategorie und unbekannte Gruppe: alle Gründe, nichts geschrieben; ohne Token angelegt"
       Run = fun () ->
-          liveCategoryApi.saveCategory { CategoryId = None; Name = " "; GroupId = Guid.NewGuid() } |> run |> expectError "leerer Name"
-          let unconfigured = unconfiguredCategoryApi ()
-          unconfigured.saveCategory { CategoryId = Some (Guid.NewGuid()); Name = "Neu"; GroupId = Guid.NewGuid() } |> run |> expectError "unbekannt" }
-    { Endpoint = "CategoryApi.saveCategoryGroup"; Case = "Name über 50 Zeichen und unbekannte Gruppe ohne Einrichtung: Fehler, kein YNAB"
+          let anchor, connect = CategoryLayoutFixture.isolated ()
+          use _ = anchor
+          let api = unconfiguredCategoryApiOn connect
+          match api.saveCategory { CategoryId = Some (Guid.NewGuid()); Name = " "; GroupId = Guid.NewGuid() } |> run with
+          | Error message ->
+              Expect.stringContains message Server.Validation.CategoryNameMissingText "leerer Name"
+              Expect.stringContains message Server.Validation.UnknownCategoryText "unbekannte Kategorie"
+              Expect.stringContains message Server.Validation.UnknownGroupText "unbekannte Gruppe"
+          | Ok id -> failtestf "Ablehnung erwartet, bekam %A" id
+          Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM budget_category_list_categories")) 0L "nichts geschrieben"
+          let group = Guid.NewGuid()
+          CategoryLayoutFixture.fillList connect [ { Id = group; Name = "Alltag"; Categories = [] } ]
+          match api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = group } |> run with
+          | Ok _ -> ()
+          | Error e -> failtestf "ohne Token angelegt erwartet: %s" e }
+    { Endpoint = "CategoryApi.saveCategoryGroup"; Case = "Name über 50 Zeichen und unbekannte Gruppe: beide Gründe; ohne Token angelegt"
       Run = fun () ->
-          liveCategoryApi.saveCategoryGroup { GroupId = None; Name = String('x', 51) } |> run |> expectError "zu lang"
-          let unconfigured = unconfiguredCategoryApi ()
-          unconfigured.saveCategoryGroup { GroupId = Some (Guid.NewGuid()); Name = "Neu" } |> run |> expectError "unbekannt" }
+          let anchor, connect = CategoryLayoutFixture.isolated ()
+          use _ = anchor
+          let api = unconfiguredCategoryApiOn connect
+          match api.saveCategoryGroup { GroupId = Some (Guid.NewGuid()); Name = String('x', 51) } |> run with
+          | Error message ->
+              Expect.stringContains message Server.Validation.GroupNameTooLongText "zu lang"
+              Expect.stringContains message Server.Validation.UnknownGroupText "unbekannt"
+          | Ok id -> failtestf "Ablehnung erwartet, bekam %A" id
+          match api.saveCategoryGroup { GroupId = None; Name = "Freizeit" } |> run with
+          | Ok _ -> ()
+          | Error e -> failtestf "ohne Token angelegt erwartet: %s" e }
     // ---------------- CategoryApi (budgeting-sn2sn) ----------------
     // budgeting-wyhhr: mit Einrichtung entstand für die leere Id beim Aktivieren eine Zeile in BBs Zustand.
-    { Endpoint = "CategoryApi.setCategoryActive"; Case = "leere Id an der Grenze und ohne Einrichtung: Fehler statt Ausnahme, nichts gespeichert"
+    { Endpoint = "CategoryApi.setCategoryActive"; Case = "leere Id an der Grenze und unbekannte Id: Fehler statt Ausnahme, nichts gespeichert"
       Run = fun () ->
           let anchor, connect = CategoryLayoutFixture.isolated ()
           use _ = anchor
@@ -664,6 +687,8 @@ let private rows : Row list = [
                   (fun _ -> async { return Some "eingerichtet" })
                   (fun _ _ -> failwith "leere Id: kein Port")
                   connect
+                  emptyLedgerActivity
+                  Guid.NewGuid
                   (fun () -> DateTime.UtcNow)
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
           for active in [ true; false ] do
@@ -672,11 +697,13 @@ let private rows : Row list = [
                   (Error Server.Validation.CategoryMissingText)
                   $"leere Id, aktiv {active}"
           Expect.equal
+              ((unconfiguredCategoryApiOn connect).setCategoryActive { CategoryId = Guid.NewGuid(); Active = false } |> run)
+              (Error Server.Budgeting.Categories.CategoryNotFoundText)
+              "unbekannte Id"
+          Expect.equal
               (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM budget_category_layout"))
               0L
-              "keine Zeile gespeichert"
-          let unconfigured = unconfiguredCategoryApi ()
-          unconfigured.setCategoryActive { CategoryId = Guid.NewGuid(); Active = false } |> run |> expectError "deaktivieren" }
+              "keine Zeile gespeichert" }
     { Endpoint = "CategoryApi.setCategoryOrder"; Case = "Reihenfolge ohne Gruppe und mit doppelter Kategorie: Fehler mit beiden Gründen"
       Run = fun () ->
           let twice = Guid.NewGuid()
@@ -686,13 +713,21 @@ let private rows : Row list = [
               Expect.stringContains message Server.Validation.OrderCategoryInvalidText "doppelt"
           | Ok () -> failtest "Reihenfolge hätte abgelehnt werden müssen" }
     // ---------------- CategoryApi (budgeting-nyx75) ----------------
-    { Endpoint = "CategoryApi.setCategoryGroupActive"; Case = "leere Gruppe an der Grenze und ohne Einrichtung: Fehler statt Ausnahme, nichts gespeichert"
+    { Endpoint = "CategoryApi.setCategoryGroupActive"; Case = "leere Gruppe an der Grenze und unbekannte Gruppe: Fehler statt Ausnahme, nichts gespeichert"
       Run = fun () ->
           match liveCategoryApi.setCategoryGroupActive { GroupId = Guid.Empty; Active = false } |> run with
           | Error message -> Expect.stringContains message Server.Validation.GroupActiveGroupMissingText "leere Gruppe"
           | Ok () -> failtest "leere Gruppe hätte abgelehnt werden müssen"
-          let unconfigured = unconfiguredCategoryApi ()
-          unconfigured.setCategoryGroupActive { GroupId = Guid.NewGuid(); Active = false } |> run |> expectError "deaktivieren" }
+          let anchor, connect = CategoryLayoutFixture.isolated ()
+          use _ = anchor
+          Expect.equal
+              ((unconfiguredCategoryApiOn connect).setCategoryGroupActive { GroupId = Guid.NewGuid(); Active = false } |> run)
+              (Error Server.Budgeting.Categories.GroupNotFoundText)
+              "unbekannte Gruppe"
+          Expect.equal
+              (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM budget_category_group_layout"))
+              0L
+              "keine Zeile gespeichert" }
 ]
 
 /// Endpoints aus der Reflection, als "Interface.methode".

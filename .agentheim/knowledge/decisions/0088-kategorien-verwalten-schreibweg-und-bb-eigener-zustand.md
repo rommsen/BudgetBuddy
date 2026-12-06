@@ -1,3 +1,4 @@
+<!-- Bestehende Datei: der ganze Inhalt mit dem neuen Abschnitt „Nachtrag 2026-12-06, Schreibwege und Deaktivieren in BBs Kategorienliste umgesetzt (budgeting-w6s2a …)“ am Ende und budgeting-w6s2a in related_tasks. Nur dieser Abschnitt und related_tasks sind neu. -->
 ---
 id: 0088
 title: Kategorien verwalten: Anlegen und Umbenennen über YNAB, Deaktivieren und Reihenfolge nur in BB
@@ -6,7 +7,7 @@ status: accepted
 date: 2026-11-08
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-pscgb, budgeting-sn2sn, budgeting-t7dka, budgeting-nyx75, ledger-xeza9]
+related_tasks: [budgeting-pscgb, budgeting-sn2sn, budgeting-t7dka, budgeting-nyx75, ledger-xeza9, budgeting-w6s2a]
 related_adrs: [0083, 0084, 0086]
 related_research: []
 ---
@@ -67,3 +68,12 @@ Zu Punkt 2 und 4: Roman will Kategoriegruppen loswerden ("Ich kann keine Budget-
 
 ## Nachtrag 2026-12-06, BB führt die Kategorienliste (ADR 0111)
 Punkt 1 ändert sich: YNAB ist nicht mehr die Quelle der Liste und der Namen. BB hält eine eigene Kategorienliste als Zustand (budgeting-c4t7k), alle Leser lesen nur sie (budgeting-h5n8x, ledger-b3q6w). Bis zum Schalter aus Etappe 4 Punkt 7 bleibt YNAB Schreibziel: zuerst YNAB, bei Erfolg die Zeile in BBs Liste in derselben Anfrage; ohne YNAB-Ziel vergibt BB die Id (budgeting-w6s2a). „Kategorien als BB-eigene Ereignisse“ bleibt verworfen. In YNAB ausgeblendete Kategorien werden beim Schalter deaktiviert, YNABs Reihenfolge der Gruppen wird eingefroren (ADR 0111 Punkt 8 und 9).
+
+## Nachtrag 2026-12-06, Schreibwege und Deaktivieren in BBs Kategorienliste umgesetzt (budgeting-w6s2a, ADR 0111 Punkt 7)
+Zu Punkt 1: Anlegen, Umbenennen und Verschieben einer Kategorie und Anlegen und Umbenennen einer Gruppe prüfen gegen BBs Kategorienliste, nicht mehr gegen YNABs Liste, und sammeln alle Gründe einer Anfrage (Name nicht leer, Kategorie- und Gruppenname höchstens 50 Zeichen, eindeutig in der Gruppe bzw. unter den Gruppen ohne Unterschied der Schreibweise gegen jede nicht gelöschte Zeile, auch in YNAB ausgeblendete und in BB deaktivierte, nie in eine deaktivierte Gruppe; änderbar und Ziel nur, was die Seite zeigt). Ob ein YNAB-Ziel aktiv ist, entscheidet allein `Categories.ynabTarget` (bis Etappe 4 Punkt 7: Token und Budget gesetzt). Mit YNAB-Ziel geht zuerst der Aufruf zu YNAB; bei Erfolg schreibt der Befehl in derselben Anfrage die Zeile in die Liste (mit YNABs Id) und Name samt Gruppenname in `ledger_categories`, in einer Transaktion, ohne zweiten Abruf. Das Nachziehen über den Kategorie-Spiegel nach dem Schreiben (`RefreshMirror`) entfällt. Ohne YNAB-Ziel schreibt BB allein und vergibt eine Guid. Neue Kategorien stehen am Ende ihrer Gruppe, verschobene am Ende der neuen Gruppe, neue Gruppen am Ende der Gruppen (ADR 0111 Punkt 9). Scheitert das lokale Schreiben nach einem gelungenen YNAB-Aufruf, meldet BB „In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach.“; der Spiegel-Lauf trägt die Zeile nach.
+
+Zu Punkt 2 und zum Nachtrag vom 2026-11-08: Das Verfügbare des laufenden Monats beim Deaktivieren (Kategorie und Gruppe) kommt nicht mehr aus YNAB, sondern aus BBs gespeichertem Stand des laufenden Berliner Monats als BBs Zahl wie auf der Budget-Seite (`QueryHandlers.pickerFiguresWith`). Hat der laufende Monat keinen Stand oder ist er nicht lesbar, lehnt BB ab („Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen.“) und fragt YNAB nicht. Eine Kategorie, die in der Liste steht, aber nicht im Stand, hat Verfügbar 0. Die Kategorien einer Gruppe für die Prüfung sind die nicht gelöschten der Liste.
+
+### Alternatives considered
+- **Ohne Stand YNAB fragen.** Verworfen bei der Verfeinerung: ein zweiter Lesepfad, der mit dem Schalter wieder entfiele; der Stand entsteht beim ersten Öffnen der Budget-Seite im Monat.
+- **Liste und `ledger_categories` in zwei Transaktionen.** Verworfen: ein Wurf zwischen beiden ließe Liste und Kassenbuch-Namen auseinander laufen; eine Transaktion auf derselben Verbindung kostet nichts.

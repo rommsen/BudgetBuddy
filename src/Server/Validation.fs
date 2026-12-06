@@ -826,32 +826,46 @@ let resolveLedgerBookingAccounts
 // Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1)
 // ============================================
 
-/// Was nach dem Prüfen einer Kategorie nach YNAB geht.
+/// Was nach dem Prüfen einer Kategorie geschrieben wird (mit YNAB-Ziel auch nach YNAB, budgeting-w6s2a).
 type CategoryWrite =
-    /// `POST` in die Gruppe.
+    /// Neu in die Gruppe (`POST` mit YNAB-Ziel).
     | CreateCategoryIn of groupId: Guid * name: string
-    /// `PATCH` nur mit den geänderten Feldern.
+    /// Nur die geänderten Felder (`PATCH` mit YNAB-Ziel).
     | PatchCategory of categoryId: Guid * name: string option * groupId: Guid option
-    /// Nichts geändert: kein Aufruf.
+    /// Nichts geändert: kein Aufruf, nichts geschrieben.
     | CategoryUnchanged of categoryId: Guid
 
-/// Was nach dem Prüfen einer Gruppe nach YNAB geht.
+/// Was nach dem Prüfen einer Gruppe geschrieben wird.
 type CategoryGroupWrite =
     | CreateGroup of name: string
     | RenameGroup of groupId: Guid * name: string
     | GroupUnchanged of groupId: Guid
 
+/// Was die Prüfung der Schreibwege aus BBs Kategorienliste braucht (budgeting-w6s2a, ADR 0111 Punkt 7).
+type CategoryCheckView = {
+    /// Die Gruppen der Seite Kategorien mit BBs Zustand: nur sie und ihre Kategorien sind änderbar und Ziel.
+    Groups: Shared.Budgeting.ManagedCategoryGroup list
+    /// Je Gruppe die Namen aller nicht gelöschten Kategorien (Id, Name), auch in YNAB ausgeblendete und in BB
+    /// deaktivierte: sie sperren einen Namen.
+    TakenInGroup: Map<Guid, (Guid * string) list>
+    /// Alle nicht gelöschten Gruppen (Id, Name), auch ausgeblendete und interne: sie sperren einen Gruppennamen.
+    TakenGroups: (Guid * string) list
+}
+
 let CategoryNameMissingText = "Bitte einen Namen eingeben."
-let GroupNameTooLongText = $"Der Name einer Gruppe hat höchstens {Shared.Budgeting.CategoryGroupNameMaxLength} Zeichen (YNAB-Grenze)."
-let UnknownGroupText = "Die Gruppe gibt es in YNAB nicht mehr. Seite neu laden."
-let UnknownCategoryText = "Die Kategorie gibt es in YNAB nicht mehr. Seite neu laden."
+let CategoryNameTooLongText = $"Der Name einer Kategorie hat höchstens {Shared.Budgeting.CategoryNameMaxLength} Zeichen."
+let GroupNameTooLongText = $"Der Name einer Gruppe hat höchstens {Shared.Budgeting.CategoryGroupNameMaxLength} Zeichen."
+let UnknownGroupText = "Die Gruppe gibt es nicht mehr. Seite neu laden."
+let UnknownCategoryText = "Die Kategorie gibt es nicht mehr. Seite neu laden."
 
 let private sameName (a: string) (b: string) =
     String.Equals(a.Trim(), b.Trim(), StringComparison.CurrentCultureIgnoreCase)
 
-/// Der Name einer Kategorie ohne Liste: nicht leer. Ok trägt ihn ohne Leerraum am Rand.
+/// Der Name einer Kategorie ohne Liste: nicht leer, höchstens 50 Zeichen. Ok trägt ihn ohne Leerraum am Rand.
 let validateCategoryName (name: string) : Result<string, string list> =
-    if String.IsNullOrWhiteSpace name then Error [ CategoryNameMissingText ] else Ok (name.Trim())
+    if String.IsNullOrWhiteSpace name then Error [ CategoryNameMissingText ]
+    elif name.Trim().Length > Shared.Budgeting.CategoryNameMaxLength then Error [ CategoryNameTooLongText ]
+    else Ok (name.Trim())
 
 /// Der Name einer Gruppe ohne Liste: nicht leer, höchstens 50 Zeichen.
 let validateCategoryGroupName (name: string) : Result<string, string list> =
@@ -862,22 +876,22 @@ let validateCategoryGroupName (name: string) : Result<string, string list> =
 /// Die Meldung, wenn eine Kategorie in eine in BB deaktivierte Gruppe soll (budgeting-nyx75).
 let categoryGroupDeactivatedText (groupName: string) : string = $"Gruppe {groupName} ist in BB deaktiviert."
 
-/// Kategorie anlegen oder bearbeiten gegen die Liste aus YNAB mit BBs Zustand der Gruppen. Sammelt alle Gründe: leerer
-/// Name, unbekannte Kategorie, unbekannte Gruppe, Name schon in derselben Gruppe, Anlegen in oder Verschieben in eine
-/// in BB deaktivierte Gruppe (budgeting-nyx75). Ok trägt, was nach YNAB geht.
-let validateCategorySave
-    (groups: Shared.Budgeting.ManagedCategoryGroup list)
-    (save: Shared.Budgeting.CategorySave)
-    : Result<CategoryWrite, string list> =
+/// Kategorie anlegen oder bearbeiten gegen BBs Kategorienliste (budgeting-w6s2a). Sammelt alle Gründe: Name leer oder
+/// zu lang, unbekannte oder nicht änderbare Kategorie, unbekannte Gruppe oder keine Gruppe der Seite, Name schon in der
+/// Gruppe (jede nicht gelöschte Kategorie zählt, ohne Unterschied der Schreibweise), Anlegen in oder Verschieben in eine
+/// in BB deaktivierte Gruppe (budgeting-nyx75). Ok trägt, was geschrieben wird.
+let validateCategorySave (view: CategoryCheckView) (save: Shared.Budgeting.CategorySave) : Result<CategoryWrite, string list> =
     let name = save.Name.Trim()
-    let target = groups |> List.tryFind (fun g -> g.Id = save.GroupId)
+    let target = view.Groups |> List.tryFind (fun g -> g.Id = save.GroupId)
     let current =
         save.CategoryId
         |> Option.map (fun id ->
-            groups
+            view.Groups
             |> List.tryPick (fun g -> g.Categories |> List.tryFind (fun c -> c.Id = id) |> Option.map (fun c -> g, c)))
     let errors =
-        [ if String.IsNullOrWhiteSpace save.Name then CategoryNameMissingText
+        [ match validateCategoryName save.Name with
+          | Error own -> yield! own
+          | Ok _ -> ()
           match current with
           | Some None -> UnknownCategoryText
           | _ -> ()
@@ -885,8 +899,11 @@ let validateCategorySave
           | None -> UnknownGroupText
           | Some group ->
               let taken =
-                  group.Categories
-                  |> List.exists (fun c -> Some c.Id <> save.CategoryId && not (String.IsNullOrWhiteSpace name) && sameName c.Name name)
+                  view.TakenInGroup
+                  |> Map.tryFind group.Id
+                  |> Option.defaultValue []
+                  |> List.exists (fun (id, existing) ->
+                      Some id <> save.CategoryId && not (String.IsNullOrWhiteSpace name) && sameName existing name)
               if taken then $"In der Gruppe {group.Name} gibt es schon eine Kategorie {name}."
               // budgeting-nyx75: in eine in BB deaktivierte Gruppe legt BB nichts an und verschiebt nichts dorthin.
               // Eine Kategorie, die schon darin steht, bleibt unberührt.
@@ -904,14 +921,12 @@ let validateCategorySave
         else Ok (PatchCategory (category.Id, newName, newGroup))
     | _ -> Error errors
 
-/// Gruppe anlegen oder umbenennen gegen die Liste aus YNAB: Name nicht leer und höchstens 50 Zeichen, keine
-/// zweite Gruppe mit dem Namen, beim Umbenennen eine bekannte Gruppe.
-let validateCategoryGroupSave
-    (groups: Server.YnabClient.YnabCategoryGroup list)
-    (save: Shared.Budgeting.CategoryGroupSave)
-    : Result<CategoryGroupWrite, string list> =
+/// Gruppe anlegen oder umbenennen gegen BBs Kategorienliste (budgeting-w6s2a): Name nicht leer und höchstens 50
+/// Zeichen, keine zweite nicht gelöschte Gruppe mit dem Namen (ohne Unterschied der Schreibweise), beim Umbenennen eine
+/// Gruppe der Seite.
+let validateCategoryGroupSave (view: CategoryCheckView) (save: Shared.Budgeting.CategoryGroupSave) : Result<CategoryGroupWrite, string list> =
     let name = save.Name.Trim()
-    let current = save.GroupId |> Option.map (fun id -> groups |> List.tryFind (fun g -> g.Id = id))
+    let current = save.GroupId |> Option.map (fun id -> view.Groups |> List.tryFind (fun g -> g.Id = id))
     let errors =
         [ match validateCategoryGroupName save.Name with
           | Error own -> yield! own
@@ -920,7 +935,7 @@ let validateCategoryGroupSave
           | Some None -> UnknownGroupText
           | _ -> ()
           if not (String.IsNullOrWhiteSpace name)
-             && groups |> List.exists (fun g -> Some g.Id <> save.GroupId && sameName g.Name name) then
+             && view.TakenGroups |> List.exists (fun (id, existing) -> Some id <> save.GroupId && sameName existing name) then
               $"Eine Gruppe {name} gibt es schon." ]
     match errors, current with
     | [], None -> Ok (CreateGroup name)

@@ -1,8 +1,8 @@
 module CategoryAdminTests
 
-// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1): Encoder und Decoder des YNAB-Clients, die
-// Validierung an der Grenze und der Befehl mit Fake-Port. Kein Netz: die Schreibwege laufen über die
-// `*With`-Nähte, der Port zählt seine Aufrufe.
+// Kategorien verwalten (budgeting-pscgb, ADR 0088 Punkt 1, budgeting-w6s2a): Encoder und Decoder des YNAB-Clients, die
+// Prüfung gegen BBs Kategorienliste und die Schreibwege mit Fake-Port auf eigener Datenbank. Kein Netz: der Port zählt
+// seine Aufrufe, die Liste und `ledger_categories` liegen in `CategoryLayoutFixture.isolated`.
 
 open System
 open Expecto
@@ -12,49 +12,113 @@ open Shared.Budgeting
 open Server.Validation
 open Server.Budgeting.Categories
 
+module CL = Server.Budgeting.CategoryList
+
 let private alltag = Guid.Parse "11111111-0000-0000-0000-000000000001"
 let private kinder = Guid.Parse "11111111-0000-0000-0000-000000000002"
 let private lebensmittel = Guid.Parse "22222222-0000-0000-0000-000000000001"
 let private drogerie = Guid.Parse "22222222-0000-0000-0000-000000000002"
 let private kinderkram = Guid.Parse "22222222-0000-0000-0000-000000000003"
 
-/// Die Gruppen, wie YNAB sie liefert (ohne BBs Zustand).
+/// Die Gruppen der Seite (Alltag mit Lebensmittel und Drogerie, Kinder mit Kinderkram).
 let private ynabGroupsFixture : Server.YnabClient.YnabCategoryGroup list =
     [ { Id = alltag
         Name = "Alltag"
         Categories = [ { Id = lebensmittel; Name = "Lebensmittel" }; { Id = drogerie; Name = "Drogerie" } ] }
       { Id = kinder; Name = "Kinder"; Categories = [ { Id = kinderkram; Name = "Kinderkram" } ] } ]
 
-/// Dieselben Gruppen auf der Seite, ohne etwas deaktiviert: alles aktiv.
-let private groupsFixture : ManagedCategoryGroup list =
-    [ { Id = alltag
-        Name = "Alltag"
-        Active = true
-        Categories = [ { Id = lebensmittel; Name = "Lebensmittel"; Active = true }; { Id = drogerie; Name = "Drogerie"; Active = true } ] }
-      { Id = kinder; Name = "Kinder"; Active = true; Categories = [ { Id = kinderkram; Name = "Kinderkram"; Active = true } ] } ]
-
 let private run (a: Async<'T>) = Async.RunSynchronously a
 
-/// BBs Zustand ohne deaktivierte Gruppe oder Kategorie (budgeting-nyx75): alles wie in YNAB.
-let private noLayout () = async { return Ok emptyCategoryLayout }
+let private listedGroup (id: Guid) (name: string) (position: int) : CL.ListedGroup =
+    { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false }
+
+let private listedCategory (groupId: Guid) (position: int) (id: Guid) (name: string) : CL.ListedCategory =
+    { Id = YnabCategoryId id
+      GroupId = Some groupId
+      Name = name
+      Kind = CL.Normal
+      Position = position
+      HiddenInYnab = false
+      DeletedInYnab = false }
+
+/// Die Liste der Seite als reiner Wert, wie `CategoryLayoutFixture.fillList` sie schreibt.
+let private listOf (groups: Server.YnabClient.YnabCategoryGroup list) (extra: CL.ListedCategory list) : CL.CategoryList =
+    { Groups =
+        groups
+        |> List.mapi (fun i g ->
+            ({ Group = listedGroup g.Id g.Name i
+               Categories =
+                 (g.Categories |> List.mapi (fun j c -> listedCategory g.Id j c.Id c.Name))
+                 @ (extra |> List.filter (fun c -> c.GroupId = Some g.Id)) }
+            : CL.CategoryListGroup))
+      Ungrouped = [] }
+
+/// Die Prüfsicht der Seite ohne BBs Zustand.
+let private viewOf (list: CL.CategoryList) = checkView emptyCategoryLayout list
 
 /// Ein Fake-Port, der jeden Aufruf mitschreibt. `answer` liefert die Antwort jedes Schreibens.
-type private Probe(answer: unit -> YnabResult<Guid>, ?fetched: YnabResult<Server.YnabClient.YnabCategoryGroup list>) =
+type private Probe(answer: unit -> YnabResult<Guid>) =
     let calls = Collections.Generic.List<string>()
     member _.Calls = List.ofSeq calls
-    member _.Count(prefix: string) = calls |> Seq.filter (fun c -> c.StartsWith prefix) |> Seq.length
     member _.Port : CategoryPort =
-        { FetchGroups = fun () -> async { calls.Add "fetch"; return defaultArg fetched (Ok ynabGroupsFixture) }
-          CreateCategory = fun groupId name -> async { calls.Add $"create-category {groupId} {name}"; return answer () }
+        { CreateCategory = fun groupId name -> async { calls.Add $"create-category {groupId} {name}"; return answer () }
           UpdateCategory =
             fun categoryId patch -> async { calls.Add $"patch-category {categoryId} {patch.Name} {patch.GroupId}"; return answer () }
           CreateGroup = fun name -> async { calls.Add $"create-group {name}"; return answer () }
-          UpdateGroup = fun groupId name -> async { calls.Add $"patch-group {groupId} {name}"; return answer () }
-          RefreshMirror = fun () -> async { calls.Add "mirror" }
-          FetchMonth = fun month -> async { calls.Add $"month {month}"; return Error (BudgetNotFound "kein Monat im Fake") } }
+          UpdateGroup = fun groupId name -> async { calls.Add $"patch-group {groupId} {name}"; return answer () } }
 
 let private newId = Guid.Parse "33333333-0000-0000-0000-000000000001"
 let private okProbe () = Probe(fun () -> Ok newId)
+let private now = DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc)
+
+/// Eine eigene Datenbank mit den Gruppen der Seite in BBs Liste.
+let private filledDb () =
+    let anchor, connect = CategoryLayoutFixture.isolated ()
+    CategoryLayoutFixture.fillList connect ynabGroupsFixture
+    anchor, connect
+
+/// BBs Liste neu gelesen.
+let private storedList (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) : CL.CategoryList =
+    use conn = connect ()
+    CL.loadOn conn
+
+/// `ledger_categories` als (Id, Name, Gruppenname), nach Id sortiert.
+let private ledgerRows (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) : (Guid * string * string) list =
+    use conn = connect ()
+    Dapper.SqlMapper.Query<string>(
+        conn,
+        "SELECT ynab_category_id || '|' || name || '|' || group_name FROM ledger_categories ORDER BY ynab_category_id")
+    |> Seq.map (fun row ->
+        match row.Split '|' with
+        | [| id; name; group |] -> Guid.Parse id, name, group
+        | _ -> failwith $"Zeile {row}")
+    |> List.ofSeq
+
+let private ledgerRowOf connect (id: Guid) = ledgerRows connect |> List.tryFind (fun (i, _, _) -> i = id)
+
+let private storedCategory connect (id: Guid) =
+    let list = storedList connect
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped |> List.find (fun c -> c.Id = YnabCategoryId id)
+
+/// Die Seite Kategorien auf `connect` mit festen Settings, `portFor` als YNAB und `ids` als Folge neuer Ids.
+let private apiWith
+    (settings: (string * string) list)
+    (port: CategoryPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (ids: Guid list)
+    =
+    let known = Map.ofList settings
+    let pending = Collections.Generic.Queue<Guid>(ids)
+    Server.Api.categoryApiWith
+        (fun key -> async { return known |> Map.tryFind key })
+        (fun _ _ -> port)
+        connect
+        { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }
+        (fun () -> pending.Dequeue())
+        (fun () -> now)
+        TimeZoneInfo.Utc
+
+let private configured = [ "ynab_token", "eingerichtet"; "ynab_default_budget_id", "budget" ]
 
 [<Tests>]
 let encoderTests =
@@ -112,33 +176,6 @@ let encoderTests =
     ]
 
 [<Tests>]
-let decoderTests =
-    testList "Kategorien verwalten: Gruppen aus YNAB lesen" [
-        testCase "gelöschte, ausgeblendete und interne Gruppen und Kategorien fallen weg" <| fun () ->
-            let category (id: Guid) name extra = $"""{{"id":"{id}","name":"{name}"{extra}}}"""
-            let group (id: Guid) name extra (categories: string list) =
-                $"""{{"id":"{id}","name":"{name}"{extra},"categories":[{String.Join(",", categories)}]}}"""
-            let body =
-                let groups =
-                    [ group alltag "Alltag" "" [
-                          category lebensmittel "Lebensmittel" ""
-                          category drogerie "Alt" ",\"deleted\":true"
-                          category kinderkram "Versteckt" ",\"hidden\":true" ]
-                      group kinder "Weg" ",\"deleted\":true" []
-                      group (Guid.NewGuid()) "Aus" ",\"hidden\":true" []
-                      group (Guid.NewGuid()) "Internal Master Category" "" [ category (Guid.NewGuid()) "Inflow: Ready to Assign" "" ]
-                      group (Guid.NewGuid()) "Credit Card Payments" "" [ category (Guid.NewGuid()) "Visa" "" ] ]
-                $"""{{"data":{{"category_groups":[{String.Join(",", groups)}]}}}}"""
-            let expected : Server.YnabClient.YnabCategoryGroup list =
-                [ { Id = alltag; Name = "Alltag"; Categories = [ { Id = lebensmittel; Name = "Lebensmittel" } ] } ]
-            Expect.equal (Server.YnabClient.interpretCategoryGroupsResponse "bud" 200 body) (Ok expected) "nur das Sichtbare"
-
-        testCase "Fehler beim Lesen kommen als YNAB-Fehler" <| fun () ->
-            Expect.equal (Server.YnabClient.interpretCategoryGroupsResponse "bud" 429 "") (Error (RateLimitExceeded 60)) "429"
-            Expect.isError (Server.YnabClient.interpretCategoryGroupsResponse "bud" 200 "kein json") "unlesbar"
-    ]
-
-[<Tests>]
 let validationTests =
     testList "Kategorien verwalten: Validierung" [
         testCase "leerer Name wird abgelehnt, für Kategorie und Gruppe" <| fun () ->
@@ -152,23 +189,23 @@ let validationTests =
         testCase "ein Name, den die Gruppe schon hat, wird abgelehnt, auch in anderer Schreibweise" <| fun () ->
             let save = { CategoryId = None; Name = " drogerie "; GroupId = alltag }
             Expect.equal
-                (validateCategorySave groupsFixture save)
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) save)
                 (Error [ "In der Gruppe Alltag gibt es schon eine Kategorie drogerie." ])
                 "Duplikat"
             Expect.equal
-                (validateCategorySave groupsFixture { save with GroupId = kinder })
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) { save with GroupId = kinder })
                 (Ok (CreateCategoryIn (kinder, "drogerie")))
                 "in einer anderen Gruppe geht es"
 
         testCase "unbekannte Gruppe und unbekannte Kategorie werden zusammen gemeldet" <| fun () ->
             let save = { CategoryId = Some (Guid.NewGuid()); Name = ""; GroupId = Guid.NewGuid() }
             Expect.equal
-                (validateCategorySave groupsFixture save)
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) save)
                 (Error [ CategoryNameMissingText; UnknownCategoryText; UnknownGroupText ])
                 "alle Gründe"
 
         testCase "Bearbeiten nennt nur, was sich geändert hat" <| fun () ->
-            let edit name group = validateCategorySave groupsFixture { CategoryId = Some drogerie; Name = name; GroupId = group }
+            let edit name group = validateCategorySave (viewOf (listOf ynabGroupsFixture [])) { CategoryId = Some drogerie; Name = name; GroupId = group }
             Expect.equal (edit "Drogerie" alltag) (Ok (CategoryUnchanged drogerie)) "nichts"
             Expect.equal (edit "Bad" alltag) (Ok (PatchCategory (drogerie, Some "Bad", None))) "nur Name"
             Expect.equal (edit "Drogerie" kinder) (Ok (PatchCategory (drogerie, None, Some kinder))) "nur Gruppe"
@@ -176,168 +213,307 @@ let validationTests =
 
         testCase "Gruppen: Duplikat, unbekannte Gruppe und Länge" <| fun () ->
             Expect.equal
-                (validateCategoryGroupSave ynabGroupsFixture { GroupId = None; Name = "kinder" })
+                (validateCategoryGroupSave (viewOf (listOf ynabGroupsFixture [])) { GroupId = None; Name = "kinder" })
                 (Error [ "Eine Gruppe kinder gibt es schon." ])
                 "Duplikat"
             Expect.equal
-                (validateCategoryGroupSave ynabGroupsFixture { GroupId = Some (Guid.NewGuid()); Name = String('a', 51) })
+                (validateCategoryGroupSave (viewOf (listOf ynabGroupsFixture [])) { GroupId = Some (Guid.NewGuid()); Name = String('a', 51) })
                 (Error [ GroupNameTooLongText; UnknownGroupText ])
                 "alle Gründe"
-            Expect.equal (validateCategoryGroupSave ynabGroupsFixture { GroupId = Some kinder; Name = "Kinder" }) (Ok (GroupUnchanged kinder)) "unverändert"
-            Expect.equal (validateCategoryGroupSave ynabGroupsFixture { GroupId = None; Name = " Freizeit " }) (Ok (CreateGroup "Freizeit")) "anlegen"
+            Expect.equal (validateCategoryGroupSave (viewOf (listOf ynabGroupsFixture [])) { GroupId = Some kinder; Name = "Kinder" }) (Ok (GroupUnchanged kinder)) "unverändert"
+            Expect.equal (validateCategoryGroupSave (viewOf (listOf ynabGroupsFixture [])) { GroupId = None; Name = " Freizeit " }) (Ok (CreateGroup "Freizeit")) "anlegen"
+
+        // budgeting-w6s2a: BB prüft die Länge des Kategorienamens selbst, dieselbe Grenze wie bei Gruppen.
+        testCase "ein Kategoriename hat höchstens 50 Zeichen" <| fun () ->
+            Expect.equal (validateCategoryName (String('a', 50))) (Ok (String('a', 50))) "50 geht"
+            Expect.equal (validateCategoryName (String('a', 51))) (Error [ CategoryNameTooLongText ]) "51 nicht"
+            Expect.equal CategoryNameTooLongText "Der Name einer Kategorie hat höchstens 50 Zeichen." "Satz"
+
+        // budgeting-w6s2a, ADR 0111 Punkt 8: eine in YNAB ausgeblendete Kategorie sperrt ihren Namen, eine in YNAB gelöschte nicht.
+        testCase "ein ausgeblendeter Name sperrt in seiner Gruppe, ein gelöschter nicht" <| fun () ->
+            let urlaub = Guid.NewGuid()
+            let hidden = { listedCategory alltag 5 urlaub "Urlaub" with HiddenInYnab = true }
+            let deleted = { listedCategory alltag 5 urlaub "Urlaub" with DeletedInYnab = true }
+            let create = { CategoryId = None; Name = "urlaub"; GroupId = alltag }
+            Expect.equal
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [ hidden ])) create)
+                (Error [ "In der Gruppe Alltag gibt es schon eine Kategorie urlaub." ])
+                "ausgeblendet sperrt"
+            Expect.equal
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [ deleted ])) create)
+                (Ok (CreateCategoryIn (alltag, "urlaub")))
+                "gelöscht sperrt nicht"
+            Expect.equal
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [ hidden ])) { create with GroupId = kinder })
+                (Ok (CreateCategoryIn (kinder, "urlaub")))
+                "in einer anderen Gruppe erlaubt"
+
+        testCase "ausgeblendete und interne Gruppen sperren einen Gruppennamen, eine gelöschte nicht" <| fun () ->
+            let withGroups (extra: CL.ListedGroup list) : CL.CategoryList =
+                let list = listOf ynabGroupsFixture []
+                { list with Groups = list.Groups @ (extra |> List.map (fun g -> ({ Group = g; Categories = [] } : CL.CategoryListGroup))) }
+            let hidden = { listedGroup (Guid.NewGuid()) "Urlaub" 7 with HiddenInYnab = true }
+            let deleted = { listedGroup (Guid.NewGuid()) "Urlaub" 7 with DeletedInYnab = true }
+            let internalGroup = listedGroup (Guid.NewGuid()) "Internal Master Category" 8
+            let create name = { GroupId = None; Name = name }
+            Expect.equal (validateCategoryGroupSave (viewOf (withGroups [ hidden ])) (create "urlaub")) (Error [ "Eine Gruppe urlaub gibt es schon." ]) "ausgeblendet"
+            Expect.equal (validateCategoryGroupSave (viewOf (withGroups [ deleted ])) (create "urlaub")) (Ok (CreateGroup "urlaub")) "gelöscht"
+            Expect.equal
+                (validateCategoryGroupSave (viewOf (withGroups [ internalGroup ])) (create "Internal Master Category"))
+                (Error [ "Eine Gruppe Internal Master Category gibt es schon." ])
+                "intern"
+            Expect.equal
+                (validateCategoryGroupSave (viewOf (withGroups [ internalGroup ])) { GroupId = Some internalGroup.Id; Name = "Neu" })
+                (Error [ UnknownGroupText ])
+                "die interne Gruppe ist nicht änderbar"
+
+        testCase "nicht änderbar gilt wie unbekannt: interne Kategorie, Kreditkarten-Gruppe, ausgeblendete Kategorie" <| fun () ->
+            let internalGroup, cards = Guid.NewGuid(), Guid.NewGuid()
+            let rta, visa, hiddenOne = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let list =
+                let page = listOf ynabGroupsFixture [ { listedCategory alltag 5 hiddenOne "Alt" with HiddenInYnab = true } ]
+                { page with
+                    Groups =
+                        page.Groups
+                        @ [ { Group = listedGroup internalGroup "Internal Master Category" 2
+                              Categories = [ { listedCategory internalGroup 0 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign } ] }
+                            { Group = listedGroup cards "Credit Card Payments" 3; Categories = [ listedCategory cards 0 visa "Visa" ] } ] }
+            let check save = validateCategorySave (viewOf list) save
+            Expect.equal (check { CategoryId = Some rta; Name = "Geld"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "interne Kategorie"
+            Expect.equal (check { CategoryId = None; Name = "Karte"; GroupId = cards }) (Error [ UnknownGroupText ]) "Kreditkarten als Ziel"
+            Expect.equal (check { CategoryId = Some visa; Name = "Visa"; GroupId = cards }) (Error [ UnknownCategoryText; UnknownGroupText ]) "Kreditkarte selbst"
+            Expect.equal (check { CategoryId = Some hiddenOne; Name = "Neu"; GroupId = alltag }) (Error [ UnknownCategoryText ]) "ausgeblendete Kategorie"
+
+        testCase "mehrere Gründe einer Anfrage kommen zusammen" <| fun () ->
+            Expect.equal
+                (validateCategorySave (viewOf (listOf ynabGroupsFixture [])) { CategoryId = Some (Guid.NewGuid()); Name = String('x', 51); GroupId = Guid.NewGuid() })
+                (Error [ CategoryNameTooLongText; UnknownCategoryText; UnknownGroupText ])
+                "Länge, Kategorie und Gruppe"
     ]
+
+/// Die Antwort eines Schreibwegs als Satz.
+let private message (result: Result<'a, string>) : string =
+    match result with
+    | Error message -> message
+    | Ok value -> failtestf "Ablehnung erwartet, bekam %A" value
 
 [<Tests>]
 let handlerTests =
-    testList "Kategorien verwalten: Befehl nach YNAB" [
-        testCase "Kategorie anlegen schickt POST mit Name und Gruppe und stößt danach den Spiegel an" <| fun () ->
+    testList "Kategorien verwalten: Schreibwege in BBs Kategorienliste" [
+        testCase "mit YNAB-Ziel steht eine neue Kategorie mit YNABs Id am Ende ihrer Gruppe in Liste und ledger_categories" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
             let probe = okProbe ()
-            let result = saveCategory noLayout probe.Port { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run
-            Expect.equal result (Ok newId) "Id der neuen Kategorie"
-            Expect.equal probe.Calls [ "fetch"; $"create-category {kinder} Haustier"; "mirror" ] "Aufrufe in Reihenfolge"
-
-        testCase "Umbenennen und Gruppe wechseln schicken PATCH nur mit den geänderten Feldern" <| fun () ->
-            let patched name group =
-                let probe = okProbe ()
-                saveCategory noLayout probe.Port { CategoryId = Some drogerie; Name = name; GroupId = group } |> run |> ignore
-                probe.Calls
-            Expect.equal (patched "Bad" alltag) [ "fetch"; $"patch-category {drogerie} Some(Bad) "; "mirror" ] "nur Name"
-            Expect.equal (patched "Drogerie" kinder) [ "fetch"; $"patch-category {drogerie}  Some({kinder})"; "mirror" ] "nur Gruppe"
-            Expect.equal (patched "Drogerie" alltag) [ "fetch" ] "nichts geändert: kein Schreiben, kein Spiegel"
-
-        testCase "Gruppe anlegen und umbenennen schicken POST und PATCH auf category_groups" <| fun () ->
-            let probe = okProbe ()
-            Expect.equal (saveCategoryGroup probe.Port { GroupId = None; Name = "Freizeit" } |> run) (Ok newId) "anlegen"
-            Expect.equal (saveCategoryGroup probe.Port { GroupId = Some kinder; Name = "Familie" } |> run) (Ok newId) "umbenennen"
+            let api = apiWith configured probe.Port connect []
+            Expect.equal (api.saveCategory { CategoryId = None; Name = " Haustier "; GroupId = kinder } |> run) (Ok newId) "Id aus YNAB"
+            Expect.equal probe.Calls [ $"create-category {kinder} Haustier" ] "genau ein Aufruf, kein Lesen"
             Expect.equal
-                probe.Calls
-                [ "fetch"; "create-group Freizeit"; "mirror"; "fetch"; $"patch-group {kinder} Familie"; "mirror" ]
-                "Aufrufe"
+                (storedCategory connect newId)
+                (listedCategory kinder 1 newId "Haustier")
+                "Gruppe, Art Normal, nach Kinderkram, nicht ausgeblendet, nicht gelöscht"
+            Expect.equal (ledgerRowOf connect newId) (Some (newId, "Haustier", "Kinder")) "Name und Gruppenname im Kassenbuch"
+            match api.getCategoryGroups () |> run with
+            | Ok groups ->
+                Expect.equal
+                    ((groups |> List.find (fun g -> g.Id = kinder)).Categories |> List.map (fun c -> c.Name))
+                    [ "Kinderkram"; "Haustier" ]
+                    "die Seite zeigt sie ohne Spiegel-Lauf"
+            | Error message -> failtest message
 
-        testCase "eine Ablehnung der Validierung ruft YNAB nicht zum Schreiben auf" <| fun () ->
-            let refused (call: CategoryPort -> Async<Result<Guid, YnabError>>) (expected: string) (fetches: int) =
+        testCase "mit YNAB-Ziel und scheiterndem YNAB bleiben Liste und ledger_categories unverändert, die Meldung ist YNABs" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let probe = Probe(fun () -> Error (RateLimitExceeded 60))
+            let api = apiWith configured probe.Port connect []
+            let listBefore, ledgerBefore = storedList connect, ledgerRows connect
+            let attempts =
+                [ "anlegen", api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder }
+                  "umbenennen", api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag }
+                  "verschieben", api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = kinder }
+                  "Gruppe anlegen", api.saveCategoryGroup { GroupId = None; Name = "Freizeit" }
+                  "Gruppe umbenennen", api.saveCategoryGroup { GroupId = Some kinder; Name = "Familie" } ]
+            for label, attempt in attempts do
+                Expect.equal (attempt |> run) (Error "Rate-Limit (HTTP 429), erneut in 60 Sekunden") label
+            Expect.equal probe.Calls.Length 5 "jeder Versuch ging zu YNAB"
+            Expect.equal (storedList connect) listBefore "Liste unverändert"
+            Expect.equal (ledgerRows connect) ledgerBefore "ledger_categories unverändert"
+
+        testCase "ohne YNAB-Ziel bekommen Kategorie und Gruppe eine Guid von BB, stehen am Ende, YNAB wird nicht gerufen" <| fun () ->
+            for label, settings in
+                [ "ohne Einstellungen", []
+                  "Token leer", [ "ynab_token", " "; "ynab_default_budget_id", "budget" ]
+                  "ohne Budget", [ "ynab_token", "eingerichtet" ] ] do
+                let anchor, connect = filledDb ()
+                use _ = anchor
                 let probe = okProbe ()
-                match call probe.Port |> run with
-                | Error (RefusedByBb message) -> Expect.stringContains message expected "konkrete Meldung"
-                | other -> failtestf "Ablehnung erwartet, bekam %A" other
-                Expect.equal probe.Calls (List.replicate fetches "fetch") "kein Schreiben, kein Spiegel"
-            refused (fun p -> saveCategory noLayout p { CategoryId = None; Name = " "; GroupId = alltag }) CategoryNameMissingText 0
-            refused (fun p -> saveCategoryGroup p { GroupId = None; Name = String('x', 51) }) GroupNameTooLongText 0
-            refused (fun p -> saveCategory noLayout p { CategoryId = None; Name = "Drogerie"; GroupId = alltag }) "schon eine Kategorie Drogerie" 1
-            refused (fun p -> saveCategory noLayout p { CategoryId = None; Name = "Neu"; GroupId = Guid.NewGuid() }) UnknownGroupText 1
-            refused (fun p -> saveCategory noLayout p { CategoryId = Some (Guid.NewGuid()); Name = "Neu"; GroupId = alltag }) UnknownCategoryText 1
-            refused (fun p -> saveCategoryGroup p { GroupId = Some (Guid.NewGuid()); Name = "Neu" }) UnknownGroupText 1
+                let category, group = Guid.NewGuid(), Guid.NewGuid()
+                let api = apiWith settings probe.Port connect [ category; group ]
+                Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = alltag } |> run) (Ok category) $"{label}: Kategorie"
+                Expect.equal (api.saveCategoryGroup { GroupId = None; Name = "Freizeit" } |> run) (Ok group) $"{label}: Gruppe"
+                Expect.isEmpty probe.Calls $"{label}: kein YNAB-Aufruf"
+                Expect.equal (storedCategory connect category) (listedCategory alltag 2 category "Haustier") $"{label}: am Ende von Alltag"
+                Expect.equal (ledgerRowOf connect category) (Some (category, "Haustier", "Alltag")) $"{label}: Kassenbuch"
+                Expect.equal
+                    (storedList connect).Groups.[2].Group
+                    (listedGroup group "Freizeit" 2)
+                    $"{label}: die neue Gruppe am Ende der Gruppen"
 
-        testCase "YNAB antwortet mit Fehler: Meldung an den Aufrufer, kein Spiegel-Lauf" <| fun () ->
-            for error in [ YnabError.InvalidResponse "Kategorie ungültig (HTTP 400)"; YnabError.RateLimitExceeded 60; YnabError.NetworkError "YNAB nicht erreichbar" ] do
-                let probe = Probe(fun () -> Error error)
-                Expect.equal (saveCategory noLayout probe.Port { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) (Error error) "Fehler durchgereicht"
-                Expect.equal (saveCategoryGroup probe.Port { GroupId = Some kinder; Name = "Familie" } |> run) (Error error) "Fehler bei Gruppe"
-                Expect.equal (probe.Count "mirror") 0 "kein Spiegel, die Liste bleibt"
+        testCase "ohne YNAB-Ziel tragen Liste und ledger_categories nach Umbenennen und Verschieben den neuen Stand" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let probe = okProbe ()
+            let api = apiWith [] probe.Port connect []
+            Expect.equal (api.saveCategory { CategoryId = Some lebensmittel; Name = "Essen"; GroupId = alltag } |> run) (Ok lebensmittel) "umbenannt"
+            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = kinder } |> run) (Ok drogerie) "umbenannt und verschoben"
+            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
+            Expect.equal (storedCategory connect lebensmittel) (listedCategory alltag 0 lebensmittel "Essen") "Name neu, Stelle bleibt"
+            Expect.equal (storedCategory connect drogerie) (listedCategory kinder 1 drogerie "Bad") "am Ende der neuen Gruppe"
+            Expect.equal (ledgerRowOf connect lebensmittel) (Some (lebensmittel, "Essen", "Alltag")) "Name im Kassenbuch"
+            Expect.equal (ledgerRowOf connect drogerie) (Some (drogerie, "Bad", "Kinder")) "Name und Gruppenname im Kassenbuch"
 
-        testCase "die Liste nicht lesbar: nichts geschrieben" <| fun () ->
-            let probe = Probe((fun () -> Ok newId), Error (RateLimitExceeded 60))
-            Expect.equal (saveCategory noLayout probe.Port { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) (Error (RateLimitExceeded 60)) "Fehler"
-            Expect.equal probe.Calls [ "fetch" ] "nur gelesen"
+        testCase "eine umbenannte Gruppe zieht den Gruppennamen aller ihrer Kategorien in ledger_categories nach" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let probe = okProbe ()
+            let api = apiWith configured probe.Port connect []
+            Expect.equal (api.saveCategoryGroup { GroupId = Some alltag; Name = "Haushalt" } |> run) (Ok newId) "umbenannt"
+            Expect.equal probe.Calls [ $"patch-group {alltag} Haushalt" ] "ein Aufruf zu YNAB"
+            Expect.equal (storedList connect).Groups.[0].Group (listedGroup alltag "Haushalt" 0) "Name in der Liste, Stelle bleibt"
+            Expect.equal
+                (ledgerRows connect |> List.filter (fun (_, _, group) -> group = "Haushalt") |> List.map (fun (id, _, _) -> id) |> List.sort)
+                (List.sort [ lebensmittel; drogerie ])
+                "beide Kategorien mit neuem Gruppennamen"
+            Expect.equal (ledgerRowOf connect kinderkram) None "Kategorien anderer Gruppen unberührt"
 
-        testCase "der Spiegel nach dem Schreiben scheitert nie und schreibt die gelesenen Kategorien und Gruppen" <| fun () ->
-            let written = Collections.Generic.List<string>()
-            let upsert (cs: YnabCategory list) = async { written.Add $"ledger {cs.Length}" }
-            let mirrorList (groups: Server.YnabClient.YnabListedGroup list) = async { written.Add $"liste {groups.Length}" }
-            let one : YnabCategory = { Id = YnabCategoryId drogerie; Name = "Drogerie"; GroupName = "Alltag"; Available = None; Hidden = false }
-            let group : Server.YnabClient.YnabListedGroup =
-                { Id = alltag
-                  Name = "Alltag"
-                  Hidden = false
-                  Deleted = false
-                  Categories = [ { Id = drogerie; Name = "Drogerie"; Hidden = false; Deleted = false; Internal = false } ] }
-            let fetched : Server.YnabClient.MirroredCategories = { Categories = [ one ]; Groups = [ group ] }
-            let prepareList () = async.Return mirrorList
-            refreshMirrorWith (fun () -> async { return Ok fetched }) upsert prepareList |> run
-            refreshMirrorWith (fun () -> async { return Error (RateLimitExceeded 60) }) upsert prepareList |> run
-            refreshMirrorWith (fun () -> async { return failwith "weg" }) upsert prepareList |> run
-            Expect.equal (List.ofSeq written) [ "ledger 1"; "liste 1" ] "nur der gelungene Abruf schreibt, erst ledger_categories, dann die Liste"
+        testCase "nichts geändert: kein Aufruf, nichts geschrieben" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let probe = okProbe ()
+            let api = apiWith configured probe.Port connect []
+            Expect.equal (api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = alltag } |> run) (Ok drogerie) "Kategorie"
+            Expect.equal (api.saveCategoryGroup { GroupId = Some kinder; Name = "Kinder" } |> run) (Ok kinder) "Gruppe"
+            Expect.isEmpty probe.Calls "kein YNAB"
+            Expect.isEmpty (ledgerRows connect) "nichts geschrieben"
+
+        // budgeting-w6s2a: BB prüft gegen seine Liste, bevor YNAB gefragt wird; ein in YNAB ausgeblendeter Name sperrt.
+        testCase "BB lehnt doppelte Namen, leere und zu lange Namen, deaktivierte Ziele und nicht änderbare Kategorien ohne YNAB-Aufruf ab" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let urlaub, alt, rta, internalGroup, cards = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let hiddenUrlaub = Guid.NewGuid()
+            do
+                use conn = connect ()
+                CL.upsertOn
+                    conn
+                    ([ listedGroup internalGroup "Internal Master Category" 2; listedGroup cards "Credit Card Payments" 3 ],
+                     [ listedCategory alltag 2 urlaub "Urlaub"
+                       { listedCategory kinder 1 hiddenUrlaub "Urlaub" with HiddenInYnab = true }
+                       { listedCategory kinder 2 alt "Alt" with DeletedInYnab = true }
+                       { listedCategory internalGroup 0 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign } ])
+                Budgeting.Persistence.setCategoryGroupActiveOn conn kinder false now
+            let probe = okProbe ()
+            let api = apiWith configured probe.Port connect []
+            let listBefore = storedList connect
+            let cases =
+                [ api.saveCategory { CategoryId = None; Name = "urlaub"; GroupId = alltag }, "In der Gruppe Alltag gibt es schon eine Kategorie urlaub."
+                  api.saveCategory { CategoryId = Some drogerie; Name = "urlaub"; GroupId = alltag }, "In der Gruppe Alltag gibt es schon eine Kategorie urlaub."
+                  api.saveCategory { CategoryId = Some kinderkram; Name = "urlaub"; GroupId = kinder }, "In der Gruppe Kinder gibt es schon eine Kategorie urlaub."
+                  api.saveCategory { CategoryId = None; Name = " "; GroupId = alltag }, CategoryNameMissingText
+                  api.saveCategory { CategoryId = None; Name = String('x', 51); GroupId = alltag }, CategoryNameTooLongText
+                  api.saveCategoryGroup { GroupId = None; Name = String('x', 51) }, GroupNameTooLongText
+                  api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = kinder }, "Gruppe Kinder ist in BB deaktiviert."
+                  api.saveCategory { CategoryId = Some rta; Name = "Geld"; GroupId = alltag }, UnknownCategoryText
+                  api.saveCategory { CategoryId = None; Name = "Visa"; GroupId = cards }, UnknownGroupText
+                  api.saveCategory { CategoryId = None; Name = ""; GroupId = cards }, $"{CategoryNameMissingText} {UnknownGroupText}" ]
+            for attempt, expected in cases do
+                Expect.equal (attempt |> run) (Error expected) expected
+            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
+            Expect.equal (storedList connect) listBefore "nichts geschrieben"
+            // Derselbe Name in einer anderen Gruppe und ein nur gelöschter Name sind erlaubt.
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Alt"; GroupId = alltag } |> run) (Ok newId) "in einer anderen Gruppe erlaubt"
+
+        // budgeting-w6s2a: gelingt YNAB, scheitert aber das lokale Schreiben, meldet BB es ohne Text der Ausnahme.
+        testCase "ein Wurf beim Schreiben der Liste nach gelungenem YNAB-Aufruf kommt als Satz ohne Text der Ausnahme" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            Dapper.SqlMapper.Execute(
+                anchor,
+                "CREATE TRIGGER no_list_write BEFORE UPDATE ON budget_category_list_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END;
+                 CREATE TRIGGER no_list_insert BEFORE INSERT ON budget_category_list_categories BEGIN SELECT RAISE(ABORT, 'Geheimer Grund'); END")
+            |> ignore
+            let ledgerBefore = ledgerRows connect
+            let probe = okProbe ()
+            let withYnab = apiWith configured probe.Port connect [ Guid.NewGuid() ]
+            let created = withYnab.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run
+            Expect.equal created (Error SavedOnlyInYnabText) "der Satz"
+            Expect.equal SavedOnlyInYnabText "In YNAB gespeichert, in BB noch nicht sichtbar. Der nächste Spiegel-Lauf zieht es nach." "Wortlaut"
+            Expect.isFalse ((message created).Contains "Geheimer") "kein Text der Ausnahme"
+            Expect.equal probe.Calls.Length 1 "YNAB hat angenommen"
+            let alone = apiWith [] probe.Port connect [ Guid.NewGuid() ]
+            Expect.equal (alone.saveCategory { CategoryId = Some drogerie; Name = "Bad"; GroupId = alltag } |> run) (Error CategoryListNotSavedText) "ohne YNAB-Ziel"
+            Expect.equal (ledgerRows connect) ledgerBefore "ledger_categories unverändert"
+
+        // budgeting-w6s2a: was der Befehl mit YNAB-Ziel schreibt, ist das, was der nächste Spiegel-Lauf von YNAB bekommt.
+        testCase "nach Anlegen, Umbenennen und Verschieben mit YNAB-Ziel meldet der Schattenvergleich des nächsten Spiegel-Laufs keine Abweichung" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let probe = Probe(fun () -> Ok newId)
+            let api = apiWith configured probe.Port connect []
+            api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run |> ignore
+            api.saveCategory { CategoryId = Some lebensmittel; Name = "Essen"; GroupId = alltag } |> run |> ignore
+            api.saveCategory { CategoryId = Some drogerie; Name = "Drogerie"; GroupId = kinder } |> run |> ignore
+            api.saveCategoryGroup { GroupId = Some kinder; Name = "Familie" } |> run |> ignore
+            Expect.equal probe.Calls.Length 4 "vier Aufrufe zu YNAB"
+            let entry (id: Guid) (name: string) : Server.YnabClient.YnabListedCategoryEntry =
+                { Id = id; Name = name; Hidden = false; Deleted = false; Internal = false }
+            // YNABs Stand nach den Aufrufen: neue und verschobene Kategorien am Ende ihrer Gruppe.
+            let ynabAfter : Server.YnabClient.YnabListedGroup list =
+                [ { Id = alltag; Name = "Alltag"; Hidden = false; Deleted = false; Categories = [ entry lebensmittel "Essen" ] }
+                  { Id = kinder
+                    Name = "Familie"
+                    Hidden = false
+                    Deleted = false
+                    Categories = [ entry kinderkram "Kinderkram"; entry newId "Haustier"; entry drogerie "Drogerie" ] } ]
+            let recorded = Collections.Generic.List<CL.CategoryListComparison>()
+            let port = { CL.portWith connect with Record = (fun _ rows -> async { recorded.AddRange rows }); Log = ignore }
+            let mirror = CL.prepareMirrorWith port now |> run
+            mirror ynabAfter |> run
+            Expect.isEmpty (List.ofSeq recorded) "keine Abweichung, auch keine in der Reihenfolge"
     ]
 
 [<Tests>]
 let apiTests =
     testList "Kategorien verwalten: Endpoint" [
-        testCase "ein leerer Name wird an der Grenze abgelehnt, ohne Settings und ohne YNAB" <| fun () ->
-            let api =
-                Server.Api.categoryApiWith
-                    (fun _ -> failwith "Settings nicht fragen")
-                    (fun _ _ -> failwith "kein Port")
-                    (fun () -> failwith "keine Datenbank")
-                    (fun () -> DateTime.UtcNow)
-                    TimeZoneInfo.Utc
-            Expect.equal (api.saveCategory { CategoryId = None; Name = ""; GroupId = alltag } |> run) (Error CategoryNameMissingText) "Kategorie"
-            Expect.equal (api.saveCategoryGroup { GroupId = None; Name = String('x', 51) } |> run) (Error GroupNameTooLongText) "Gruppe"
-
-        testCase "mit Einrichtung geht der Auftrag an den Port, der YNAB-Fehler kommt als Satz zurück" <| fun () ->
-            let probe = Probe(fun () -> Error (RateLimitExceeded 60))
-            let anchor, connect = CategoryLayoutFixture.isolated ()
-            use _ = anchor
-            CategoryLayoutFixture.fillList connect ynabGroupsFixture
-            let api =
-                Server.Api.categoryApiWith
-                    (fun _ -> async { return Some "eingerichtet" })
-                    (fun _ _ -> probe.Port)
-                    connect
-                    (fun () -> DateTime.UtcNow)
-                    TimeZoneInfo.Utc
-            Expect.equal (api.getCategoryGroups () |> run) (Ok groupsFixture) "Liste"
-            Expect.equal
-                (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run)
-                (Error "Rate-Limit (HTTP 429), erneut in 60 Sekunden")
-                "Meldung"
-
         // budgeting-h5n8x: die Seite liest BBs Kategorienliste, ohne Settings und ohne YNAB, mit denselben Filtern wie
         // früher YNABs Antwort und BBs Zustand und Reihenfolge.
         testCase "ohne Token und mit scheiterndem YNAB zeigt die Seite die Gruppen aus BBs Liste mit BBs Zustand und Reihenfolge" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
-            let settingsAsked = ref 0
-            let failing = Probe((fun () -> failwith "kein Schreiben"), Error (YnabError.NetworkError "YNAB nicht erreichbar"))
-            let group (id: Guid) (name: string) (position: int) : Server.Budgeting.CategoryList.ListedGroup =
-                { Id = id; Name = name; Position = position; HiddenInYnab = false; DeletedInYnab = false }
-            let category (groupId: Guid) (position: int) (id: Guid) (name: string) : Server.Budgeting.CategoryList.ListedCategory =
-                { Id = YnabCategoryId id
-                  GroupId = Some groupId
-                  Name = name
-                  Kind = Server.Budgeting.CategoryList.Normal
-                  Position = position
-                  HiddenInYnab = false
-                  DeletedInYnab = false }
+            let failing = Probe(fun () -> failwith "kein Schreiben")
             let internalGroup, creditCards, hiddenGroup, deletedGroup = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             let hidden, deleted, rta, visa = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
             do
                 use conn = connect ()
-                Server.Budgeting.CategoryList.upsertOn
+                CL.upsertOn
                     conn
-                    ([ group internalGroup "Internal Master Category" 0
-                       group alltag "Alltag" 1
-                       group kinder "Kinder" 2
-                       group creditCards "Credit Card Payments" 3
-                       { group hiddenGroup "Ausgeblendete Gruppe" 4 with HiddenInYnab = true }
-                       { group deletedGroup "Gelöschte Gruppe" 5 with DeletedInYnab = true } ],
-                     [ { category internalGroup 0 rta "Inflow: Ready to Assign" with Kind = Server.Budgeting.CategoryList.ReadyToAssign }
-                       category alltag 0 lebensmittel "Lebensmittel"
-                       category alltag 1 drogerie "Drogerie"
-                       { category alltag 2 hidden "Ausgeblendet" with HiddenInYnab = true }
-                       { category alltag 3 deleted "Gelöscht" with DeletedInYnab = true }
-                       category kinder 0 kinderkram "Kinderkram"
-                       category creditCards 0 visa "Visa"
-                       category hiddenGroup 0 (Guid.NewGuid()) "In ausgeblendeter Gruppe"
-                       category deletedGroup 0 (Guid.NewGuid()) "In gelöschter Gruppe" ])
+                    ([ listedGroup internalGroup "Internal Master Category" 0
+                       listedGroup alltag "Alltag" 1
+                       listedGroup kinder "Kinder" 2
+                       listedGroup creditCards "Credit Card Payments" 3
+                       { listedGroup hiddenGroup "Ausgeblendete Gruppe" 4 with HiddenInYnab = true }
+                       { listedGroup deletedGroup "Gelöschte Gruppe" 5 with DeletedInYnab = true } ],
+                     [ { listedCategory internalGroup 0 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign }
+                       listedCategory alltag 0 lebensmittel "Lebensmittel"
+                       listedCategory alltag 1 drogerie "Drogerie"
+                       { listedCategory alltag 2 hidden "Ausgeblendet" with HiddenInYnab = true }
+                       { listedCategory alltag 3 deleted "Gelöscht" with DeletedInYnab = true }
+                       listedCategory kinder 0 kinderkram "Kinderkram"
+                       listedCategory creditCards 0 visa "Visa"
+                       listedCategory hiddenGroup 0 (Guid.NewGuid()) "In ausgeblendeter Gruppe"
+                       listedCategory deletedGroup 0 (Guid.NewGuid()) "In gelöschter Gruppe" ])
                 Budgeting.Persistence.saveCategoryOrderOn conn alltag [ drogerie; lebensmittel ] DateTime.UtcNow
                 Budgeting.Persistence.setCategoryActiveOn conn kinderkram false DateTime.UtcNow
-            let api =
-                Server.Api.categoryApiWith
-                    (fun _ -> async { settingsAsked.Value <- settingsAsked.Value + 1; return None })
-                    (fun _ _ -> failing.Port)
-                    connect
-                    (fun () -> DateTime.UtcNow)
-                    TimeZoneInfo.Utc
+            let api = apiWith [] failing.Port connect []
             Expect.equal
                 (api.getCategoryGroups () |> run)
                 (Ok
@@ -348,47 +524,18 @@ let apiTests =
                       { Id = kinder; Name = "Kinder"; Active = true; Categories = [ { Id = kinderkram; Name = "Kinderkram"; Active = false } ] } ])
                 "Alltag in BBs Reihenfolge, Kinderkram deaktiviert, alles andere fehlt"
             Expect.isEmpty failing.Calls "YNAB nicht gefragt"
-            Expect.equal settingsAsked.Value 0 "Settings nicht gefragt"
 
-        // budgeting-h5n8x: nach einem gelungenen Anlegen zieht `RefreshMirror` auch BBs Liste nach, die Seite zeigt die neue
-        // Kategorie ohne Spiegel-Lauf des Kassenbuchs. Der Port ist wie `liveCategoryAdminPort` gebaut, nur mit Fake-Abruf
-        // und der Liste auf der eigenen Datenbank; die Verdrahtung dort belegt der Strukturwächter in StructureGuardTests.
-        testCase "nach dem Anlegen einer Kategorie steht sie ohne Spiegel-Lauf auf der Seite" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
-            use _ = anchor
-            CategoryLayoutFixture.fillList connect ynabGroupsFixture
-            let listed (id: Guid) (name: string) : Server.YnabClient.YnabListedCategoryEntry =
-                { Id = id; Name = name; Hidden = false; Deleted = false; Internal = false }
-            let afterCreate : Server.YnabClient.MirroredCategories =
-                { Categories = []
-                  Groups =
-                    [ { Id = alltag; Name = "Alltag"; Hidden = false; Deleted = false; Categories = [ listed lebensmittel "Lebensmittel"; listed drogerie "Drogerie" ] }
-                      { Id = kinder; Name = "Kinder"; Hidden = false; Deleted = false; Categories = [ listed kinderkram "Kinderkram"; listed newId "Haustier" ] } ] }
-            let listPort = { Server.Budgeting.CategoryList.portWith connect with Log = ignore }
-            let probe = okProbe ()
-            let port =
-                { probe.Port with
-                    RefreshMirror =
-                        fun () ->
-                            refreshMirrorWith
-                                (fun () -> async { return Ok afterCreate })
-                                (fun _ -> async.Return ())
-                                (fun () -> Server.Budgeting.CategoryList.prepareMirrorWith listPort DateTime.UtcNow) }
+        testCase "die Seite ohne lesbare Liste: Satz statt Ausnahme, ohne Settings" <| fun () ->
             let api =
                 Server.Api.categoryApiWith
-                    (fun _ -> async { return Some "eingerichtet" })
-                    (fun _ _ -> port)
-                    connect
-                    (fun () -> DateTime.UtcNow)
+                    (fun _ -> failwith "Settings nicht fragen")
+                    (fun _ _ -> failwith "kein Port")
+                    (fun () -> failwith "keine Datenbank")
+                    { LoadMonthlyActivity = (fun _ _ -> failwith "kein Kassenbuch"); LoadFirstEntryDate = (fun () -> failwith "kein Kassenbuch") }
+                    (fun () -> failwith "keine Id")
+                    (fun () -> now)
                     TimeZoneInfo.Utc
-            Expect.equal (api.saveCategory { CategoryId = None; Name = "Haustier"; GroupId = kinder } |> run) (Ok newId) "angelegt"
-            match api.getCategoryGroups () |> run with
-            | Ok groups ->
-                Expect.equal
-                    ((groups |> List.find (fun g -> g.Id = kinder)).Categories |> List.map (fun c -> c.Name))
-                    [ "Kinderkram"; "Haustier" ]
-                    "die neue Kategorie steht in ihrer Gruppe"
-            | Error message -> failtest message
+            Expect.equal (api.getCategoryGroups () |> run) (Error "BB-Daten nicht lesbar: Kategorienliste nicht lesbar.") "Satz"
     ]
 
 /// Die Zeilen in BBs Zustand der Kategorien (`budget_category_layout`).
@@ -396,35 +543,117 @@ let private layoutRows (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     use conn = connect ()
     Dapper.SqlMapper.ExecuteScalar<int64>(conn, "SELECT COUNT(*) FROM budget_category_layout")
 
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+/// Ein Monat in YNAB, wie ihn das Beobachten speichert: Drogerie mit `drogerieAvailable` verfügbar, der Rest leer.
+let private observedMonth (month: string) (drogerieAvailable: decimal) : YnabMonth =
+    let category (id: Guid) (name: string) (groupId: Guid) (group: string) (available: decimal) : YnabMonthCategory =
+        { Id = id; Name = name; GroupName = group; GroupId = Some groupId
+          Assigned = eur available; Activity = eur 0m; Available = eur available
+          Target = None; Hidden = false; Deleted = false; Internal = false }
+    { Month = month
+      ToBeBudgeted = eur 0m
+      Categories =
+        [ category lebensmittel "Lebensmittel" alltag "Alltag" 0m
+          category drogerie "Drogerie" alltag "Alltag" drogerieAvailable
+          category kinderkram "Kinderkram" kinder "Kinder" 0m ] }
+
+/// Hält den Stand eines Monats in BB fest, wie die Budget-Seite beim Öffnen (`observeMonthWith`).
+let private observe (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (month: YnabMonth) =
+    let ynab : Server.Budgeting.CommandHandlers.YnabPort =
+        { FetchMonth = fun _ -> async { return Ok month }
+          SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
+          WriteGoal = fun _ _ -> failwith "kein Schreiben"
+          FetchCategoryGoals = fun () -> async { return Ok [] } }
+    match Server.Budgeting.CommandHandlers.observeMonthWith connect ynab now month.Month |> run with
+    | Ok _ -> ()
+    | Error e -> failtest $"Beobachten erwartet: {e}"
+
 [<Tests>]
 let activeTests =
     testList "Kategorien verwalten: Aktivieren und Deaktivieren" [
-        // Bug budgeting-wyhhr: Deaktivieren einer Kategorie, die YNAB im laufenden Monat nicht kennt, ging durch, mit
-        // dem Namen „Die Kategorie“ und 0 € Verfügbar; es entstand eine Layout-Zeile für eine unbekannte Id.
-        testCase "eine Kategorie, die im laufenden Monat in YNAB fehlt, wird nicht deaktiviert und nichts gespeichert" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+        // Bug budgeting-wyhhr: Deaktivieren einer unbekannten Kategorie ging durch, mit dem Namen „Die Kategorie“ und 0 €
+        // Verfügbar; es entstand eine Layout-Zeile für eine unbekannte Id. Seit budgeting-w6s2a gilt BBs Liste.
+        testCase "eine Kategorie, die nicht änderbar in BBs Liste steht, wird nicht deaktiviert und nichts gespeichert" <| fun () ->
+            let anchor, connect = filledDb ()
             use _ = anchor
-            let months = Collections.Generic.List<string>()
-            let port =
-                { (okProbe ()).Port with
-                    FetchMonth =
-                        fun month ->
-                            async {
-                                months.Add month
-                                return Ok { Month = month; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = [] }
-                            } }
-            let result =
-                setCategoryActiveWith connect port "2026-12-01" DateTime.UtcNow { CategoryId = Guid.NewGuid(); Active = false } |> run
-            Expect.equal result (Error (RefusedByBb "Kategorie nicht gefunden.")) "abgelehnt"
-            Expect.equal (List.ofSeq months) [ "2026-12-01" ] "der laufende Monat gelesen"
+            let rta, hidden = Guid.NewGuid(), Guid.NewGuid()
+            do
+                use conn = connect ()
+                CL.upsertOn
+                    conn
+                    ([ listedGroup (Guid.NewGuid()) "Internal Master Category" 2 ],
+                     [ { listedCategory alltag 3 rta "Inflow: Ready to Assign" with Kind = CL.ReadyToAssign }
+                       { listedCategory alltag 4 hidden "Alt" with HiddenInYnab = true } ])
+            let figuresAsked = ref 0
+            let figures () = async { figuresAsked.Value <- figuresAsked.Value + 1; return None }
+            for id in [ Guid.NewGuid(); rta; hidden ] do
+                Expect.equal
+                    (setCategoryActiveWith connect figures "2026-12-01" now { CategoryId = id; Active = false } |> run)
+                    (Error (RefusedByBb "Kategorie nicht gefunden."))
+                    "abgelehnt"
+            Expect.equal figuresAsked.Value 0 "kein Stand gelesen"
             Expect.equal (layoutRows connect) 0L "keine Layout-Zeile"
 
-        testCase "Aktivieren fragt YNAB nicht" <| fun () ->
+        testCase "Aktivieren liest nichts" <| fun () ->
             let anchor, connect = CategoryLayoutFixture.isolated ()
             use _ = anchor
-            let probe = okProbe ()
             let result =
-                setCategoryActiveWith connect probe.Port "2026-12-01" DateTime.UtcNow { CategoryId = Guid.NewGuid(); Active = true } |> run
+                setCategoryActiveWith connect (fun () -> failwith "kein Stand") "2026-12-01" now { CategoryId = Guid.NewGuid(); Active = true } |> run
             Expect.equal result (Ok ()) "aktiviert"
-            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
+    ]
+
+// budgeting-w6s2a: Deaktivieren liest Verfügbar aus dem gespeicherten Stand des laufenden Monats als BBs Zahl, nicht aus YNAB.
+[<Tests>]
+let storedStateTests =
+    testList "Kategorien verwalten: Deaktivieren aus dem gespeicherten Stand" [
+        testCase "mit gespeichertem Stand und scheiterndem YNAB: 0 verfügbar geht, Verfügbares lehnt mit Betrag ab, auch für die Gruppe" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            observe connect (observedMonth "2026-12-01" 30m)
+            let failing = Probe(fun () -> Error (YnabError.NetworkError "YNAB nicht erreichbar"))
+            let api = apiWith configured failing.Port connect []
+            Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = false } |> run) (Ok ()) "Lebensmittel ohne Geld"
+            Expect.equal
+                (api.setCategoryActive { CategoryId = drogerie; Active = false } |> run)
+                (Error "Drogerie hat noch 30,00 €. Erst verschieben, dann deaktivieren.")
+                "Drogerie mit Geld"
+            Expect.equal
+                (api.setCategoryGroupActive { GroupId = alltag; Active = false } |> run)
+                (Error "Drogerie hat noch 30,00 €. Erst verschieben, dann deaktivieren.")
+                "Gruppe mit Drogerie"
+            Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = false } |> run) (Ok ()) "Gruppe ohne Geld"
+            Expect.isEmpty failing.Calls "kein YNAB-Aufruf"
+            match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
+            | Ok layout ->
+                Expect.equal layout.Deactivated (Set.ofList [ lebensmittel ]) "nur Lebensmittel"
+                Expect.equal layout.DeactivatedGroups (Set.ofList [ kinder ]) "nur Kinder"
+            | Error message -> failtest message
+
+        testCase "eine heute angelegte Kategorie fehlt im Stand und hat Verfügbar 0" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            observe connect (observedMonth "2026-12-01" 30m)
+            let api = apiWith [] (okProbe ()).Port connect [ newId ]
+            Expect.equal (api.saveCategory { CategoryId = None; Name = "Neu"; GroupId = kinder } |> run) (Ok newId) "angelegt"
+            Expect.equal (api.setCategoryActive { CategoryId = newId; Active = false } |> run) (Ok ()) "deaktiviert"
+
+        testCase "ohne Stand des laufenden Monats lehnt BB Deaktivieren ab und schreibt nichts, Aktivieren geht" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            // Nur der November hat einen Stand, laufend ist der Dezember.
+            observe connect (observedMonth "2026-11-01" 0m)
+            let api = apiWith configured (okProbe ()).Port connect []
+            let expected = Error $"BB-Daten nicht lesbar: {NoCurrentMonthStateText}"
+            Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = false } |> run) expected "Kategorie"
+            Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = false } |> run) expected "Gruppe"
+            Expect.equal
+                NoCurrentMonthStateText
+                "Der laufende Monat hat in BB noch keinen Stand, nicht deaktiviert. Die Budget-Seite einmal öffnen."
+                "Wortlaut"
+            match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
+            | Ok layout -> Expect.isTrue (layout.Deactivated.IsEmpty && layout.DeactivatedGroups.IsEmpty) "nichts geschrieben"
+            | Error message -> failtest message
+            Expect.equal (api.setCategoryActive { CategoryId = lebensmittel; Active = true } |> run) (Ok ()) "Aktivieren"
+            Expect.equal (api.setCategoryGroupActive { GroupId = kinder; Active = true } |> run) (Ok ()) "Gruppe aktivieren"
     ]

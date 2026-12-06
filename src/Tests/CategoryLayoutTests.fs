@@ -183,17 +183,18 @@ let private quietMonth (month: string) =
           rawCategory apotheke "Apotheke" "Alltag" 0m 0m 0m
           rawCategory restaurant "Restaurant" "Freizeit" 0m 0m 0m ]
 
-/// Ein Port, der YNAB nur liest: Gruppen und Monate aus den Vorgaben, jedes Schreiben ist ein Fehler.
-let private portWith (months: Map<string, YnabMonth>) : CategoryPort =
-    { FetchGroups = fun () -> async { return Ok ynabGroups }
-      CreateCategory = fun _ _ -> failwith "kein Schreiben nach YNAB"
-      UpdateCategory = fun _ _ -> failwith "kein Schreiben nach YNAB"
-      CreateGroup = fun _ -> failwith "kein Schreiben nach YNAB"
-      UpdateGroup = fun _ _ -> failwith "kein Schreiben nach YNAB"
-      RefreshMirror = fun () -> failwith "kein Spiegel"
-      FetchMonth = fun month -> async { return months |> Map.tryFind month |> Option.map Ok |> Option.defaultValue (Error (BudgetNotFound month)) } }
+/// Verfügbar aus dem gespeicherten Stand des laufenden Monats (budgeting-w6s2a, im Server
+/// `QueryHandlers.pickerFiguresWith`), hier als Fake: die genannten Kategorien mit Betrag, alle anderen fehlen (0).
+let private figuresWith (available: (Guid * decimal) list) () : Async<QueryHandlers.PickerFigures option> =
+    async { return Some { Available = available |> List.map (fun (id, a) -> id, eur a) |> Map.ofList; ToBeBudgeted = eur 0m } }
 
-let private quietPort = portWith (Map.ofList [ november, quietMonth november ])
+let private quietFigures = figuresWith []
+
+/// Eine eigene Datenbank mit den Gruppen aus `ynabGroups` in BBs Kategorienliste: Deaktivieren sucht die Kategorie dort.
+let private isolatedWithList () =
+    let anchor, connect = CategoryLayoutFixture.isolated ()
+    CategoryLayoutFixture.fillList connect ynabGroups
+    anchor, connect
 
 /// Die Seite Kategorien liest BBs Kategorienliste (budgeting-h5n8x): die Gruppen aus `ynabGroups` stehen darin.
 let private readGroups (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) =
@@ -212,28 +213,27 @@ let private idsOf (groups: ManagedCategoryGroup list) (groupId: Guid) =
 let handlerTests =
     testList "Deaktivieren und Reihenfolge: Handler mit In-Memory-SQLite" [
         testCase "Deaktivieren und Aktivieren überleben einen neuen Lese-Durchgang" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "vorher aktiv"
-            let deactivated = setCategoryActiveWith connect quietPort november now { CategoryId = restaurant; Active = false } |> run
+            let deactivated = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal deactivated (Ok ()) "deaktiviert"
             Expect.isFalse (categoryIn (readGroups connect) restaurant).Active "neu gelesen deaktiviert"
             Expect.isTrue (categoryIn (readGroups connect) lebensmittel).Active "die anderen bleiben aktiv"
-            let activated = setCategoryActiveWith connect quietPort november now { CategoryId = restaurant; Active = true } |> run
+            let activated = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = true } |> run
             Expect.equal activated (Ok ()) "aktiviert"
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "neu gelesen wieder aktiv"
 
         testCase "Verfügbares im laufenden Monat: abgelehnt mit Betrag, nichts gespeichert" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
-            let port =
-                portWith (Map.ofList [ november, rawMonth november [ rawCategory restaurant "Restaurant" "Freizeit" 30m -5.5m 24.5m ] ])
-            let result = setCategoryActiveWith connect port november now { CategoryId = restaurant; Active = false } |> run
+            let figures = figuresWith [ restaurant, 24.5m ]
+            let result = setCategoryActiveWith connect figures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal result (Error (RefusedByBb "Restaurant hat noch 24,50 €. Erst verschieben, dann deaktivieren.")) "abgelehnt"
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "bleibt aktiv"
 
         testCase "Zuweisung in einem künftigen Monat (BBs Soll): abgelehnt mit Monat und Betrag" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
             // Der Dezember ist übernommen, darin hat Restaurant 50 € zugewiesen.
             let decemberRaw = rawMonth december [ rawCategory restaurant "Restaurant" "Freizeit" 50m 0m 50m ]
@@ -245,7 +245,7 @@ let handlerTests =
             match CommandHandlers.observeMonthWith connect ynab now december |> run with
             | Ok _ -> ()
             | Error e -> failtest $"Übernahme erwartet: {e}"
-            let result = setCategoryActiveWith connect quietPort november now { CategoryId = restaurant; Active = false } |> run
+            let result = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal
                 result
                 (Error (RefusedByBb "Restaurant hat im Dezember 2026 50,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."))
@@ -253,7 +253,7 @@ let handlerTests =
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "bleibt aktiv"
 
         testCase "mehrere künftige Monate: je Monat gefaltet, ein Monat ohne Zuweisung der Kategorie fehlt" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
             // Dezember: Restaurant 0, eine andere Kategorie 40. Januar: Restaurant 20. Alle Monate kommen aus einer
             // Abfrage; gemischt gefaltet stünde ein falscher Monat oder Betrag in der Meldung.
@@ -272,29 +272,29 @@ let handlerTests =
                 match CommandHandlers.observeMonthWith connect ynab now month |> run with
                 | Ok _ -> ()
                 | Error e -> failtest $"Übernahme {month} erwartet: {e}"
-            let result = setCategoryActiveWith connect quietPort november now { CategoryId = restaurant; Active = false } |> run
+            let result = setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run
             Expect.equal
                 result
                 (Error (RefusedByBb "Restaurant hat im Januar 2027 20,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."))
                 "nur der Januar"
-            let others = setCategoryActiveWith connect quietPort november now { CategoryId = lebensmittel; Active = false } |> run
+            let others = setCategoryActiveWith connect quietFigures november now { CategoryId = lebensmittel; Active = false } |> run
             Expect.equal
                 others
                 (Error (RefusedByBb "Lebensmittel hat im Dezember 2026 40,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."))
                 "die andere Kategorie nur im Dezember"
 
-        testCase "YNAB nicht lesbar: kein Deaktivieren" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+        testCase "ohne gespeicherten Stand des laufenden Monats: kein Deaktivieren" <| fun () ->
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
-            let result = setCategoryActiveWith connect (portWith Map.empty) november now { CategoryId = restaurant; Active = false } |> run
-            Expect.equal result (Error (BudgetNotFound november)) "YNAB-Fehler"
+            let result = setCategoryActiveWith connect (fun () -> async { return None }) november now { CategoryId = restaurant; Active = false } |> run
+            Expect.equal result (Error (YnabError.LocalReadFailed NoCurrentMonthStateText)) "abgelehnt"
             Expect.isTrue (categoryIn (readGroups connect) restaurant).Active "bleibt aktiv"
 
         testCase "die Reihenfolge überlebt einen neuen Lese-Durchgang, Deaktivieren bleibt dabei" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
             Expect.equal (idsOf (readGroups connect) alltag) [ lebensmittel; drogerie; apotheke ] "vorher YNAB"
-            setCategoryActiveWith connect quietPort november now { CategoryId = drogerie; Active = false } |> run |> ignore
+            setCategoryActiveWith connect quietFigures november now { CategoryId = drogerie; Active = false } |> run |> ignore
             let saved = setCategoryOrderWith connect now { GroupId = alltag; CategoryIds = [ apotheke; drogerie; lebensmittel ] } |> run
             Expect.equal saved (Ok ()) "gemerkt"
             let groups = readGroups connect
@@ -305,17 +305,17 @@ let handlerTests =
             Expect.equal (idsOf (readGroups connect) alltag) [ lebensmittel; apotheke; drogerie ] "nicht genannt steht am Ende"
 
         testCase "eine ungültige Reihenfolge wird abgelehnt und nicht gespeichert" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
             let result = setCategoryOrderWith connect now { GroupId = alltag; CategoryIds = [ apotheke; apotheke ] } |> run
             Expect.isError result "doppelt"
             Expect.equal (idsOf (readGroups connect) alltag) [ lebensmittel; drogerie; apotheke ] "unverändert"
 
         testCase "die Budget-Seite lässt eine deaktivierte Kategorie ohne Geld weg und zeigt eine mit Aktivität markiert" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
-            setCategoryActiveWith connect quietPort november now { CategoryId = restaurant; Active = false } |> run |> ignore
-            setCategoryActiveWith connect quietPort november now { CategoryId = drogerie; Active = false } |> run |> ignore
+            setCategoryActiveWith connect quietFigures november now { CategoryId = restaurant; Active = false } |> run |> ignore
+            setCategoryActiveWith connect quietFigures november now { CategoryId = drogerie; Active = false } |> run |> ignore
             let raw =
                 rawMonth november
                     [ rawCategory lebensmittel "Lebensmittel" "Alltag" 100m -20m 80m
@@ -351,14 +351,14 @@ let mirrorTests =
             let groupId = Guid.NewGuid()
             let first, second = Guid.NewGuid(), Guid.NewGuid()
             setCategoryOrderWith connect now { GroupId = groupId; CategoryIds = [ second; first ] } |> run |> ignore
-            setCategoryActiveWith connect quietPort november now { CategoryId = first; Active = true } |> run |> ignore
-            setCategoryActiveWith connect (portWith (Map.ofList [ november, rawMonth november [ rawCategory second "Zweite" "G" 0m 0m 0m ] ])) november now { CategoryId = second; Active = false }
-            |> run
-            |> ignore
+            do
+                use conn = connect ()
+                Budgeting.Persistence.setCategoryActiveOn conn first true now
+                Budgeting.Persistence.setCategoryActiveOn conn second false now
             let mirrored : YnabCategory list =
                 [ { Id = YnabCategoryId first; Name = "Erste neu"; GroupName = "G"; Available = None; Hidden = false }
                   { Id = YnabCategoryId second; Name = "Zweite neu"; GroupName = "G"; Available = None; Hidden = false } ]
-            refreshMirrorWith (fun () -> async { return Ok { Categories = mirrored; Groups = [] } }) Ledger.Persistence.upsertCategories (fun () -> async.Return (fun _ -> async.Return ())) |> run
+            Ledger.Persistence.upsertCategories mirrored |> run
             match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
             | Ok layout ->
                 Expect.equal (layout.Orders |> Map.tryFind groupId) (Some [ second; first ]) "Reihenfolge bleibt"
@@ -396,9 +396,9 @@ let private pickerList : CategoryList.CategoryList =
 let queryTests =
     testList "Kategorie-Picker und Rahmen in BBs Reihenfolge ohne deaktivierte" [
         testCase "die Picker-Optionen enthalten keine deaktivierte Kategorie und folgen der BB-Reihenfolge" <| fun () ->
-            let anchor, connect = CategoryLayoutFixture.isolated ()
+            let anchor, connect = isolatedWithList ()
             use _ = anchor
-            setCategoryActiveWith connect quietPort november now { CategoryId = drogerie; Active = false } |> run |> ignore
+            setCategoryActiveWith connect quietFigures november now { CategoryId = drogerie; Active = false } |> run |> ignore
             setCategoryOrderWith connect now { GroupId = alltag; CategoryIds = [ apotheke; drogerie; lebensmittel ] } |> run |> ignore
             setCategoryOrderWith connect now { GroupId = freizeit; CategoryIds = [ hobby; restaurant ] } |> run |> ignore
             let options =

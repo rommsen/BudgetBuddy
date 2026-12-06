@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 94
+- **Doing:** 0
+- **Done:** 95
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-w6s2a** — "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id" (feature) — `doing/budgeting-w6s2a-schreibwege-der-kategorien-in-bbs-liste.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-w6s2a** — "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id" (feature) — `done/budgeting-w6s2a-schreibwege-der-kategorien-in-bbs-liste.md`
 - **budgeting-h5n8x** — "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf" (feature) — `done/budgeting-h5n8x-leser-auf-die-kategorienliste-umstellen.md`
 - **budgeting-c4t7k** — "Kategorienliste in BB: Gruppen und Kategorien als eigener Zustand, gefüllt aus YNAB, mit Schattenvergleich je Spiegel-Lauf" (feature) — `done/budgeting-c4t7k-kategorienliste-in-bb-mit-schattenvergleich.md`
 - **budgeting-kyxjj** — "Rückmeldungen im Budget: Spinner am falschen Knopf, Ablehnungen am falschen Platz, Farben uneinheitlich" (chore) — `done/budgeting-kyxjj-rueckmeldungen-im-budget.md`

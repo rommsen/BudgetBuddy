@@ -2594,55 +2594,10 @@ let CreditCardPaymentsGroupName = "Credit Card Payments"
 /// Eine Kategorie der Seite Kategorien, wie YNAB sie liefert: Id und Name, ohne BBs Zustand.
 type YnabListedCategory = { Id: Guid; Name: string }
 
-/// Eine Gruppe der Seite Kategorien, wie YNAB sie liefert: Id, Name und die sichtbaren Kategorien in YNABs Folge,
-/// ohne BBs Zustand (budgeting-nyx75). Erst `arrangeGroups` macht daraus mit BBs Zustand eine `ManagedCategoryGroup`.
+/// Eine Gruppe der Seite Kategorien: Id, Name und die sichtbaren Kategorien in der Folge von BBs Kategorienliste
+/// (`CategoryList.categoryPageGroups`), ohne BBs Zustand (budgeting-nyx75). Erst `arrangeGroups` macht daraus mit BBs
+/// Zustand eine `ManagedCategoryGroup`. Seit budgeting-w6s2a liest kein Weg diese Gruppen mehr aus YNAB.
 type YnabCategoryGroup = { Id: Guid; Name: string; Categories: YnabListedCategory list }
-
-/// Die Gruppen mit Id aus `GET /budgets/{id}/categories` für die Seite Kategorien. Gelöschte und
-/// ausgeblendete Gruppen und Kategorien fallen weg, ebenso YNABs interne Gruppe und die Gruppe der
-/// Kreditkarten-Zahlungen.
-let interpretCategoryGroupsResponse (budgetId: string) (status: int) (bodyText: string) : YnabResult<YnabCategoryGroup list> =
-    let flag (get: Decode.IGetters) name = get.Optional.Field name Decode.bool |> Option.defaultValue false
-    let category =
-        Decode.object (fun get ->
-            let shown = not (flag get "deleted" || flag get "hidden")
-            shown, ({ Id = get.Required.Field "id" Decode.guid; Name = get.Required.Field "name" Decode.string } : YnabListedCategory))
-    let group =
-        Decode.object (fun get ->
-            let name = get.Required.Field "name" Decode.string
-            let shown =
-                not (flag get "deleted" || flag get "hidden")
-                && name <> internalMasterGroupName
-                && name <> CreditCardPaymentsGroupName
-            let categories =
-                get.Optional.Field "categories" (Decode.list category)
-                |> Option.defaultValue []
-                |> List.filter fst
-                |> List.map snd
-            shown, ({ Id = get.Required.Field "id" Decode.guid; Name = name; Categories = categories } : YnabCategoryGroup))
-    match status with
-    | 200 ->
-        match Decode.fromString (Decode.field "data" (Decode.field "category_groups" (Decode.list group))) bodyText with
-        | Ok groups -> Ok (groups |> List.filter fst |> List.map snd)
-        | Error err -> Error (unreadableResponse "category groups" err)
-    | 401 -> Error (YnabError.Unauthorized "Invalid YNAB token")
-    | 404 -> Error (YnabError.BudgetNotFound budgetId)
-    | 429 -> Error (YnabError.RateLimitExceeded 60)
-    | other -> Error (statusFailure "category groups" other bodyText)
-
-/// Naht für Tests wie `getCategoriesWith`.
-let getCategoryGroupsWith (fetch: unit -> Async<int * string>) (budgetId: string) : Async<YnabResult<YnabCategoryGroup list>> =
-    async {
-        try
-            let! status, bodyText = fetch ()
-            return interpretCategoryGroupsResponse budgetId status bodyText
-        with ex ->
-            return Error (fetchFailure "category groups" ex)
-    }
-
-/// Die Gruppen mit ihren Kategorien für die Seite Kategorien (ein Aufruf).
-let getCategoryGroups (token: string) (YnabBudgetId budgetId: YnabBudgetId) : Async<YnabResult<YnabCategoryGroup list>> =
-    getCategoryGroupsWith (fetchCategoriesText token budgetId) budgetId
 
 /// Gruppe und Kategorie je Kategorie in YNABs Folge aus `GET /budgets/{id}/categories` (budgeting-sn2sn): daran
 /// hängt BBs Reihenfolge je Gruppe (ADR 0088 Punkt 3). Alle Gruppen und Kategorien, auch ausgeblendete.
