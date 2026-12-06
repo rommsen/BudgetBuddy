@@ -940,6 +940,26 @@ let GroupActiveGroupMissingText = "Keine Gruppe angegeben."
 let validateCategoryGroupActiveSave (save: Shared.Budgeting.CategoryGroupActiveSave) : Result<unit, string list> =
     if save.GroupId = Guid.Empty then Error [ GroupActiveGroupMissingText ] else Ok ()
 
+/// Die Meldung, wenn Aktivieren, Deaktivieren oder Erneut senden keine Kategorie nennt (budgeting-wyhhr).
+[<Literal>]
+let CategoryMissingText = "Keine Kategorie angegeben."
+
+/// Kategorie aktivieren oder deaktivieren an der Grenze (budgeting-wyhhr): die Kategorie muss genannt sein, sonst
+/// entstünde eine Zeile für die leere Id.
+let validateCategoryActiveSave (save: Shared.Budgeting.CategoryActiveSave) : Result<unit, string list> =
+    if save.CategoryId = Guid.Empty then Error [ CategoryMissingText ] else Ok ()
+
+/// "Erneut senden" am Target an der Grenze (budgeting-wyhhr): die Kategorie muss genannt sein.
+let validateTargetRetry (categoryId: Guid) : Result<unit, string list> =
+    if categoryId = Guid.Empty then Error [ CategoryMissingText ] else Ok ()
+
+/// Die Anwendungs-Id von "Erneut senden" bei Targets anwenden an der Grenze: eine Guid, sonst die Meldung mit dem
+/// gesendeten Text.
+let parseApplicationId (text: string) : Result<Guid, string> =
+    match Guid.TryParse text with
+    | true, id -> Ok id
+    | false, _ -> Error $"Ungültige Anwendung: '{text}'"
+
 /// Die Meldung, wenn die Reihenfolge keine Gruppe nennt.
 [<Literal>]
 let OrderGroupMissingText = "Die Reihenfolge nennt keine Gruppe."

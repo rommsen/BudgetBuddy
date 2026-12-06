@@ -281,3 +281,41 @@ let apiTests =
                 (Error "Rate-Limit (HTTP 429), erneut in 60 Sekunden")
                 "Meldung"
     ]
+
+/// Die Zeilen in BBs Zustand der Kategorien (`budget_category_layout`).
+let private layoutRows (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) : int64 =
+    use conn = connect ()
+    Dapper.SqlMapper.ExecuteScalar<int64>(conn, "SELECT COUNT(*) FROM budget_category_layout")
+
+[<Tests>]
+let activeTests =
+    testList "Kategorien verwalten: Aktivieren und Deaktivieren" [
+        // Bug budgeting-wyhhr: Deaktivieren einer Kategorie, die YNAB im laufenden Monat nicht kennt, ging durch, mit
+        // dem Namen „Die Kategorie“ und 0 € Verfügbar; es entstand eine Layout-Zeile für eine unbekannte Id.
+        testCase "eine Kategorie, die im laufenden Monat in YNAB fehlt, wird nicht deaktiviert und nichts gespeichert" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let months = Collections.Generic.List<string>()
+            let port =
+                { (okProbe ()).Port with
+                    FetchMonth =
+                        fun month ->
+                            async {
+                                months.Add month
+                                return Ok { Month = month; ToBeBudgeted = { Amount = 0m; Currency = "EUR" }; Categories = [] }
+                            } }
+            let result =
+                setCategoryActiveWith connect port "2026-12-01" DateTime.UtcNow { CategoryId = Guid.NewGuid(); Active = false } |> run
+            Expect.equal result (Error (RefusedByBb "Kategorie nicht gefunden.")) "abgelehnt"
+            Expect.equal (List.ofSeq months) [ "2026-12-01" ] "der laufende Monat gelesen"
+            Expect.equal (layoutRows connect) 0L "keine Layout-Zeile"
+
+        testCase "Aktivieren fragt YNAB nicht" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let probe = okProbe ()
+            let result =
+                setCategoryActiveWith connect probe.Port "2026-12-01" DateTime.UtcNow { CategoryId = Guid.NewGuid(); Active = true } |> run
+            Expect.equal result (Ok ()) "aktiviert"
+            Expect.isEmpty probe.Calls "kein YNAB-Aufruf"
+    ]

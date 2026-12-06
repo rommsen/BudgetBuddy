@@ -327,7 +327,7 @@ let handlerTests =
             let ledger : CommandHandlers.LedgerActivityPort =
                 { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
                   LoadFirstEntryDate = fun () -> async { return None } }
-            match QueryHandlers.budgetMonthWithLedger ledger connect ynab now november |> run with
+            match QueryHandlers.budgetMonthWithLedger ledger connect ynab now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
             | Ok month ->
                 let all = month.Groups |> List.collect (fun g -> g.Categories)
                 Expect.equal (all |> List.map (fun c -> c.Id)) [ lebensmittel; drogerie ] "Restaurant fehlt"
@@ -350,7 +350,7 @@ let mirrorTests =
             let first, second = Guid.NewGuid(), Guid.NewGuid()
             setCategoryOrderWith connect now { GroupId = groupId; CategoryIds = [ second; first ] } |> run |> ignore
             setCategoryActiveWith connect quietPort november now { CategoryId = first; Active = true } |> run |> ignore
-            setCategoryActiveWith connect (portWith (Map.ofList [ november, rawMonth november [] ])) november now { CategoryId = second; Active = false }
+            setCategoryActiveWith connect (portWith (Map.ofList [ november, rawMonth november [ rawCategory second "Zweite" "G" 0m 0m 0m ] ])) november now { CategoryId = second; Active = false }
             |> run
             |> ignore
             let mirrored : YnabCategory list =
@@ -490,14 +490,14 @@ let targetsHandlerTests =
             Budgeting.Persistence.setCategoryActiveOn conn restaurant false now
             let port, writes = targetPort ()
             let shown =
-                match CommandHandlers.previewWithLedger quietLedger connect port now november |> run with
+                match CommandHandlers.previewWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november |> run with
                 | Ok p -> p
                 | Error e -> failtest $"Vorschau erwartet: {e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ lebensmittel ] "nur Lebensmittel"
             Expect.isEmpty shown.Skipped "Restaurant steht nicht unter übersprungen"
             // Fester Wert statt Summe der Zeilen: `Total` ist selbst die Summe der Zeilen und bliebe sonst immer grün.
             Expect.equal shown.Total (eur 50m) "Summe ohne Restaurant: nur der Fehlbetrag von Lebensmittel"
-            match CommandHandlers.applyWithLedger quietLedger connect port now november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
+            match CommandHandlers.applyWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november { shown with CommandId = Some (Guid.NewGuid()) } |> run with
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (writes |> Seq.map fst |> List.ofSeq) [ lebensmittel ] "nur Lebensmittel geht nach YNAB"
@@ -512,8 +512,8 @@ let targetsHandlerTests =
             Dapper.SqlMapper.Execute(conn, "DROP TABLE budget_category_layout") |> ignore
             let port, writes = targetPort ()
             let unreadable = Error (YnabError.LocalReadFailed Budgeting.Persistence.CategoryLayoutUnreadableText)
-            Expect.equal (CommandHandlers.previewWithLedger quietLedger connect port now november |> run) unreadable "Vorschau abgelehnt"
-            let applied = CommandHandlers.applyWithLedger quietLedger connect port now november emptyShown |> run
+            Expect.equal (CommandHandlers.previewWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november |> run) unreadable "Vorschau abgelehnt"
+            let applied = CommandHandlers.applyWithLedger quietLedger connect port now (Server.Budgeting.Domain.monthKeyOf now) november emptyShown |> run
             Expect.equal (applied |> Result.map ignore) unreadable "Anwenden abgelehnt"
             Expect.isEmpty writes "nichts nach YNAB"
             Expect.isEmpty (decisionsFor connect lebensmittel) "keine Entscheidung festgehalten"
@@ -526,7 +526,7 @@ let targetsHandlerTests =
             let port, writes = targetPort ()
             let request : MoveRequest =
                 { Source = CategorySide restaurant; Target = CategorySide lebensmittel; Amount = eur 10m; CommandId = Some (Guid.NewGuid()) }
-            match CommandHandlers.moveMoneyWith connect port now november request |> run with
+            match CommandHandlers.moveMoneyWith connect port now (Server.Budgeting.Domain.monthKeyOf now) november request |> run with
             | Ok (Ok _) -> ()
             | other -> failtest $"Verschieben erwartet: {other}"
             Expect.equal (writes |> Seq.map fst |> Set.ofSeq) (Set.ofList [ restaurant; lebensmittel ]) "beide Seiten nach YNAB"

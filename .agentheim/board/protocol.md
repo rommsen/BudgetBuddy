@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 08:40 -- Task verified and completed: budgeting-wyhhr - "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
+
+**Type:** Work / Task completion
+**Task:** budgeting-wyhhr - "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
+**Summary:** Die Budget-Grenze lehnt leere Kategorie-Ids bei Erneut senden und Kategorie aktiv setzen ab, Erneut senden ohne Target in BB antwortet mit Fehler, Deaktivieren einer in YNAB fehlenden Kategorie mit „Kategorie nicht gefunden.“, und die Target-Übernahme entscheidet „vergangen“ am Berliner Monat, der als Parameter von budgetApiWith kommt.
+**Duration:** 7h (davon 6h20m Pause durch API-Limit)
+**Verification:** PASS (iteration 1)
+**Files changed:** 24
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
 ## 2026-12-06 08:35 -- Task verified and completed: ledger-dgf6p - "Späte Antworten: Konten, Stände und Lena-Farbe im Kassenbuch und in der Übersicht ohne Lade-Nummer"
 
 **Type:** Work / Task completion

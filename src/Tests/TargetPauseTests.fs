@@ -207,7 +207,7 @@ let private eventRows (id: Guid) : (string * string) list =
 /// Monats kann also von einem anderen Fake stammen. Erst beobachten, dann lesen (budgeting-m5pqn).
 let private monthOk (f: FakeYnab) (month: string) : BudgetMonth =
     CommandHandlers.observeMonth f.Port now month |> run |> ignore
-    match QueryHandlers.budgetMonth None f.Port now month |> run with
+    match QueryHandlers.budgetMonth None f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run with
     | Ok m -> m
     | Error e -> failtest $"Monat erwartet: {e}"
 
@@ -282,12 +282,12 @@ let private flowTests =
         testCase "Eine Pause zwischen Vorschau und Übernehmen ergibt PreviewChanged, die neue Vorschau überspringt K" <| fun () ->
             let f, k = fakeWith ()
             let shown =
-                match preview f.Port now current |> run with
+                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId)) [ k ] "K in den Zeilen"
             pauseOk f current k PauseTarget |> ignore
-            match apply f.Port now current shown |> run with
+            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) current shown |> run with
             | Ok (PreviewChanged fresh) ->
                 Expect.isEmpty fresh.Lines "nichts anzuwenden"
                 Expect.equal (fresh.Skipped |> List.map (fun l -> l.CategoryId)) [ k ] "K übersprungen"
@@ -300,13 +300,13 @@ let private flowTests =
             let a, b = Guid.NewGuid(), Guid.NewGuid()
             let f = FakeYnab([ a, "Essen", 50m, true, false; b, "Kleidung", 50m, true, false ])
             let shown =
-                match preview f.Port now current |> run with
+                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) current |> run with
                 | Ok p -> p
                 | Error e -> failtest $"{e}"
             Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId) |> Set.ofList) (Set.ofList [ a; b ]) "A und B in den Zeilen"
             pauseOk f current b PauseTarget |> ignore
             let onlyA = previewWithLines shown (shown.Lines |> List.filter (fun l -> l.CategoryId = a))
-            match apply f.Port now current onlyA |> run with
+            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) current onlyA |> run with
             | Ok (Applied report) ->
                 Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.Outcome)) [ a, Written ] "nur A geschrieben"
             | other -> failtest $"Applied erwartet: {other}"
@@ -426,7 +426,7 @@ let private flowTests =
             BudgetEventsFixture.appendUnknown anchor (Budgeting.Events.MonthStream "2093-07")
             let loadPaused = Budgeting.Persistence.loadPausedCategoriesWith connect
             let unreadable = YnabError.LocalReadFailed "Pausen nicht lesbar"
-            Expect.equal (QueryHandlers.budgetMonthWith connect f.Port now month |> run) (Error unreadable) "Monat"
+            Expect.equal (QueryHandlers.budgetMonthWith connect f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run) (Error unreadable) "Monat"
             Expect.equal (ynabErrorText unreadable) "BB-Daten nicht lesbar: Pausen nicht lesbar" "Text für den Nutzer"
             Expect.equal
                 (setTargetPauseWith global.Persistence.getConnection loadPaused f.Port now current month { CategoryId = k; Intent = PauseTarget; CommandId = None } |> run)

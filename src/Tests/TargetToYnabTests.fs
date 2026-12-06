@@ -376,6 +376,28 @@ let private flowTests =
                 "Grund"
             Expect.isSome (openTargetWrite (stream connect k)) "offen"
 
+        // Bug budgeting-wyhhr: Erneut senden für eine Kategorie, zu der BB nie ein Target entschieden hat, antwortete
+        // `Ok ()`, der Client zeigte „in YNAB“ für nichts.
+        testCase "Erneut senden für eine Kategorie ohne Target in BB antwortet mit Fehler, ohne YNAB und ohne Ereignis" <| fun connect ->
+            let k = Guid.NewGuid()
+            let f = FakeGoals [ k, "Urlaub", Some fifty ]
+            Expect.equal
+                (CommandHandlers.retryTargetWriteWith connect f.Port now k |> run)
+                (Error "Für diese Kategorie hat BB kein Target.")
+                "kein Target in BB"
+            Expect.equal f.Fetches 0 "kein Lesen in YNAB"
+            Expect.isEmpty f.Calls "kein Schreiben in YNAB"
+            Expect.isEmpty (types connect k) "kein Ereignis"
+
+        testCase "Erneut senden ohne offenes Schreiben antwortet Ok, ohne YNAB und ohne Ereignis" <| fun connect ->
+            let k = Guid.NewGuid()
+            takeOver connect k fifty
+            let f = FakeGoals [ k, "Urlaub", Some fifty ]
+            Expect.equal (CommandHandlers.retryTargetWriteWith connect f.Port now k |> run) (Ok ()) "schon in YNAB"
+            Expect.equal f.Fetches 0 "kein Lesen in YNAB"
+            Expect.isEmpty f.Calls "kein Schreiben in YNAB"
+            Expect.equal (types connect k) [ "TargetTakenOverFromYnab" ] "kein neues Ereignis"
+
         testCase "Target entfernen sendet goal_target null" <| fun connect ->
             let k = Guid.NewGuid()
             takeOver connect k fifty

@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 90
+- **Doing:** 0
+- **Done:** 91
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-wyhhr** — "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC" (bug) — `doing/budgeting-wyhhr-kategorien-an-der-server-grenze.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-wyhhr** — "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC" (bug) — `done/budgeting-wyhhr-kategorien-an-der-server-grenze.md`
 - **budgeting-vk926** — "Minus ausgleichen: Sheet überlebt den Monatswechsel und verliert Antworten" (bug) — `done/budgeting-vk926-minus-ausgleichen-monatswechsel.md`
 - **budgeting-q2h9k** — "Laufender Vergleich beim Nachziehen: BBs Vortrag und Zu verteilen gegen YNAB, die Abweichung steht im Kategorie-Detail und am Zu verteilen" (feature) — `done/budgeting-q2h9k-laufender-vergleich-und-hinweise.md`
 - **budgeting-vksa6** — "Budget-Seite hält den Monat beim Ortswechsel: Rückkehr aus Kassenbuch, Übersicht oder Einstellungen zeigt den geladenen Monat sofort und liest still nach" (feature) — `done/budgeting-vksa6-budget-monat-beim-ortswechsel-halten.md`

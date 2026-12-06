@@ -242,12 +242,13 @@ let takeOverTargetsWith
 /// Läuft die Target-Übernahme, wenn eine Kategorie des gelesenen Monats auf sie wartet (`awaitingTakeover`):
 /// nicht für einen vergangenen Monat, nicht für geführte und nicht für gemerkte Kategorien (`TakeoverDeclined`).
 /// Was danach noch wartete und nicht übernommen wurde, merkt sich der Prozess, so fragt das nächste Lesen nicht
-/// erneut. Vergangen heißt: vor dem Monat von `now` (UTC). Am Monatsersten bis 01:00 oder 02:00 Uhr Berliner Zeit
-/// zählt der Vormonat damit noch nicht als vergangen; das kostet höchstens einen Abruf, den das Merken abfängt.
+/// erneut. Vergangen heißt: vor `currentMonth`, dem laufenden Monat nach Berliner Kalender ("YYYY-MM-01",
+/// budgeting-wyhhr); am Berliner Monatsersten ist der Vormonat damit schon vergangen. `now` stempelt nur die Ereignisse.
 let private takeOverIfAwaited
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (raw: YnabMonth)
     : Async<Result<unit, YnabError>> =
     async {
@@ -262,7 +263,7 @@ let private takeOverIfAwaited
             logReadFailure "Geführte Targets lesen" reason
             return Error (YnabError.LocalReadFailed TargetRulesUnreadableText)
         | Ok led ->
-            let awaiting = awaitingTakeover (Set.union led (TakeoverDeclined.all ())) (monthKeyOf now) raw
+            let awaiting = awaitingTakeover (Set.union led (TakeoverDeclined.all ())) currentMonth raw
             if Set.isEmpty awaiting then
                 return Ok ()
             else
@@ -276,14 +277,16 @@ let private takeOverIfAwaited
 /// BBs Targets im gelesenen Monat für Lesen und Vorschau (budgeting-eh8xe): wartet eine Kategorie des Monats noch
 /// auf die Übernahme, läuft sie zuerst (`takeOverIfAwaited`). Best-Effort: scheitert die Übernahme, steht der
 /// Grund im Server-Log und die Regeln kommen ohne sie. Scheitert das Lesen der Regeln, kommt `Error`.
+/// `currentMonth` ist der laufende Monat nach Berliner Kalender, `now` stempelt die Übernahme.
 let targetRulesBestEffort
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (raw: YnabMonth)
     : Async<Result<Map<Guid, Target>, string>> =
     async {
-        match! takeOverIfAwaited connect port now raw with
+        match! takeOverIfAwaited connect port now currentMonth raw with
         | Ok () -> ()
         | Error e -> logReadFailure "Target-Übernahme" (ynabErrorText e)
         return! loadTargetRulesWith connect raw.Month
@@ -296,10 +299,11 @@ let private targetRulesForCommand
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (raw: YnabMonth)
     : Async<Result<Map<Guid, Target>, YnabError>> =
     async {
-        match! takeOverIfAwaited connect port now raw with
+        match! takeOverIfAwaited connect port now currentMonth raw with
         | Error e -> return Error e
         | Ok () ->
             let! rules = loadTargetRulesWith connect raw.Month
@@ -481,12 +485,14 @@ let ensureTakenOver
 /// Lesen der Pausen oder Targets, kommt außen ein `Error`, und der Befehl entscheidet nichts. Neben dem Monat kommen die gespeicherten BB-Pausen (auch ohne Target, `planPause`) und die Faltung.
 /// `ledger` ist die Quelle der Ausgaben der Periode für BBs Fehlbetrag (Targets anwenden). `None` plant ohne
 /// Fehlbetrag: Verschieben, Zuweisen und Pausieren lesen ihn nicht, ein Lesefehler im Kassenbuch hält sie nicht auf.
+/// `currentMonth` ist der laufende Monat nach Berliner Kalender, an ihm entscheidet die Target-Übernahme „vergangen“.
 let private preparedMonth
     (ledger: LedgerActivityPort option)
     (connect: unit -> SqliteConnection)
     (loadPaused: string -> Async<Result<Set<Guid>, string>>)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<Result<BudgetMonth * Set<Guid> * MonthFold * YnabMonth, YnabError>> =
     async {
@@ -497,7 +503,7 @@ let private preparedMonth
             match! loadPaused monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
             | Ok paused ->
-                match! targetRulesForCommand connect port now observed.Raw with
+                match! targetRulesForCommand connect port now currentMonth observed.Raw with
                 | Error e -> return Error e
                 | Ok targets ->
                     let! activity =
@@ -553,7 +559,8 @@ let private planWithoutDeactivated
 
 /// Die Vorschau: liest den Monat unter der Sperre und plant auf BBs Soll. Übernahme und Echo-Regel laufen nur im
 /// Speicher; die Vorschau schreibt nicht nach YNAB und hält höchstens die einmalige Target-Übernahme fest, wenn
-/// eine Kategorie des Monats noch darauf wartet (budgeting-eh8xe, Best-Effort wie das Lesen: `targetRulesBestEffort`). Liest über `connect`, `now` stempelt sie.
+/// eine Kategorie des Monats noch darauf wartet (budgeting-eh8xe, Best-Effort wie das Lesen: `targetRulesBestEffort`). Liest über `connect`, `now` stempelt sie,
+/// `currentMonth` (Berliner Kalender) entscheidet, ob der Monat für die Übernahme vergangen ist.
 /// Der Fehlbetrag ist BBs, die Ausgaben der Periode kommen aus `ledger` (budgeting-hbhzf); ist es nicht lesbar,
 /// kommt `PeriodActivityUnreadableText` und keine Vorschau. In BB deaktivierte Kategorien fehlen
 /// (`deactivatedForTargets`, budgeting-t7dka); ist ihr Zustand nicht lesbar, kommt keine Vorschau.
@@ -562,6 +569,7 @@ let previewWithLedger
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<Result<TargetPreview, YnabError>> =
     MonthGuard.exclusive monthKey (async {
@@ -576,7 +584,7 @@ let previewWithLedger
                 match! loadPausedCategoriesWith connect monthKey with
                 | Error message -> return Error (YnabError.LocalReadFailed message)
                 | Ok paused ->
-                    match! targetRulesBestEffort connect port now raw with
+                    match! targetRulesBestEffort connect port now currentMonth raw with
                     | Error message -> return Error (YnabError.LocalReadFailed message)
                     | Ok targets ->
                         match! periodActivityForCommand ledger targets monthKey with
@@ -592,13 +600,14 @@ let previewWith
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     : Async<Result<TargetPreview, YnabError>> =
-    previewWithLedger liveLedgerActivityPort connect port now monthKey
+    previewWithLedger liveLedgerActivityPort connect port now currentMonth monthKey
 
 /// `previewWith` auf der Datenbank der Anwendung.
-let preview (port: YnabPort) (now: DateTime) (monthKey: string) : Async<Result<TargetPreview, YnabError>> =
-    previewWith global.Persistence.getConnection port now monthKey
+let preview (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) : Async<Result<TargetPreview, YnabError>> =
+    previewWith global.Persistence.getConnection port now currentMonth monthKey
 
 // ============================================
 // Berichte
@@ -822,6 +831,7 @@ let applyWithLedger
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     (shown: TargetPreview)
     : Async<Result<ApplyResult, YnabError>> =
@@ -834,7 +844,7 @@ let applyWithLedger
             | None -> return Error (YnabError.RefusedByBb (foreignCommand recorded))
         }
     MonthGuard.exclusive monthKey (onceFor connect shown.CommandId answer (async {
-        match! preparedMonth (Some ledger) connect (loadPausedCategoriesWith connect) port now monthKey with
+        match! preparedMonth (Some ledger) connect (loadPausedCategoriesWith connect) port now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, raw) ->
             // In BB deaktivierte Kategorien bekommen kein Geld über Targets (budgeting-t7dka), auch nicht die einer
@@ -874,14 +884,15 @@ let applyWith
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     (shown: TargetPreview)
     : Async<Result<ApplyResult, YnabError>> =
-    applyWithLedger liveLedgerActivityPort connect port now monthKey shown
+    applyWithLedger liveLedgerActivityPort connect port now currentMonth monthKey shown
 
 /// `applyWith` auf der Datenbank der Anwendung.
-let apply (port: YnabPort) (now: DateTime) (monthKey: string) (shown: TargetPreview) : Async<Result<ApplyResult, YnabError>> =
-    applyWith global.Persistence.getConnection port now monthKey shown
+let apply (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) (shown: TargetPreview) : Async<Result<ApplyResult, YnabError>> =
+    applyWith global.Persistence.getConnection port now currentMonth monthKey shown
 
 // ============================================
 // Verschieben (budgeting-afd8h, ADR 0069)
@@ -961,12 +972,13 @@ let moveMoneyWith
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     (request: MoveRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
     let answer = decisionAnswer connect monthKey (moveEventTypes request) (moveCategories request)
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now monthKey with
+        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planMove month request with
@@ -975,8 +987,8 @@ let moveMoneyWith
     }))
 
 /// `moveMoneyWith` auf der Datenbank der Anwendung.
-let moveMoney (port: YnabPort) (now: DateTime) (monthKey: string) (request: MoveRequest) =
-    moveMoneyWith global.Persistence.getConnection port now monthKey request
+let moveMoney (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) (request: MoveRequest) =
+    moveMoneyWith global.Persistence.getConnection port now currentMonth monthKey request
 
 /// Zuweisen (ADR 0078): setzt das Zugewiesen absolut. Wie `moveMoney` unter der Monats-Sperre und
 /// mit denselben Fehlerwegen. Der gelesene Wert ist der alte, ein Vergleich mit dem gezeigten Stand
@@ -986,12 +998,13 @@ let assignMoneyWith
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     (request: AssignRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
     let answer = decisionAnswer connect monthKey [ EventTypes.decisionOf MoneyAssigned ] [ request.CategoryId ]
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now monthKey with
+        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planAssign month request with
@@ -1007,8 +1020,8 @@ let assignMoneyWith
     }))
 
 /// `assignMoneyWith` auf der Datenbank der Anwendung.
-let assignMoney (port: YnabPort) (now: DateTime) (monthKey: string) (request: AssignRequest) =
-    assignMoneyWith global.Persistence.getConnection port now monthKey request
+let assignMoney (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) (request: AssignRequest) =
+    assignMoneyWith global.Persistence.getConnection port now currentMonth monthKey request
 
 // ============================================
 // Ausgleichen (budgeting-q8m4z, ADR 0104)
@@ -1037,6 +1050,7 @@ let assignManyWith
     (connect: unit -> SqliteConnection)
     (port: YnabPort)
     (now: DateTime)
+    (currentMonth: string)
     (monthKey: string)
     (request: AssignManyRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
@@ -1057,7 +1071,7 @@ let assignManyWith
                 return Ok (Error (foreignCommand recorded))
         }
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now monthKey with
+        match! preparedMonth None connect (loadPausedCategoriesWith connect) port now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planAssignMany month request with
@@ -1066,8 +1080,8 @@ let assignManyWith
     }))
 
 /// `assignManyWith` auf der Datenbank der Anwendung.
-let assignMany (port: YnabPort) (now: DateTime) (monthKey: string) (request: AssignManyRequest) =
-    assignManyWith global.Persistence.getConnection port now monthKey request
+let assignMany (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) (request: AssignManyRequest) =
+    assignManyWith global.Persistence.getConnection port now currentMonth monthKey request
 
 // ============================================
 // Target pausieren (budgeting-t6p8z, ADR 0073, ADR 0079)
@@ -1101,7 +1115,7 @@ let setTargetPauseWith
                 else return Ok (Error (foreignCommand recorded))
             }
         MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-            match! preparedMonth None connect loadPaused port now monthKey with
+            match! preparedMonth None connect loadPaused port now currentMonth monthKey with
             | Error e -> return Error e
             | Ok (month, pausedInBbRaw, _, _) ->
                 match planPause month pausedInBbRaw request with
@@ -1316,9 +1330,29 @@ let changeTargetWith
 let changeTarget (goals: YnabPort) (now: DateTime) (currentMonth: string) (monthKey: string) (request: TargetChangeRequest) =
     changeTargetWith global.Persistence.getConnection goals now currentMonth monthKey request
 
+/// Die Antwort von "Erneut senden", wenn BB zur Kategorie nie ein Target entschieden hat (budgeting-wyhhr).
+[<Literal>]
+let NoTargetInBbText = "Für diese Kategorie hat BB kein Target."
+
+/// Ob der Target-Stream der Kategorie überhaupt ein Ereignis trägt. `Error`: nicht lesbar, Grund im Server-Log.
+let private hasTargetStream (connect: unit -> SqliteConnection) (categoryId: Guid) : Result<bool, string> =
+    let stream =
+        try
+            use conn = connect ()
+            loadTargetStreamWithIdsOn conn categoryId
+        with ex ->
+            Error ex.Message
+    match stream with
+    | Error reason ->
+        logReadFailure "Target-Stream lesen" reason
+        Error TargetRulesUnreadableText
+    | Ok events -> Ok (not (List.isEmpty events))
+
 /// "Erneut senden" am Target (budgeting-e2z7v): sendet die offene Target-Entscheidung der Kategorie unter
-/// `TargetGuard` noch einmal, gegen YNABs heutigen Goal-Stand. `Ok ()`: in YNAB (auch wenn nichts offen war).
-/// `Error`: der Grund, warum sie weiter nicht in YNAB ist, oder BBs Stand war nicht lesbar.
+/// `TargetGuard` noch einmal, gegen YNABs heutigen Goal-Stand. `Ok ()`: in YNAB (auch wenn nichts offen war, etwa
+/// nach Erneut senden in einem zweiten Tab). `Error`: BB hat zur Kategorie kein Target (`NoTargetInBbText`, ohne
+/// YNAB-Aufruf und ohne Ereignis, budgeting-wyhhr), der Grund, warum sie weiter nicht in YNAB ist, oder BBs Stand
+/// war nicht lesbar. Die leere Id lehnt schon die Grenze ab (`Validation.validateTargetRetry`).
 let retryTargetWriteWith
     (connect: unit -> SqliteConnection)
     (goals: YnabPort)
@@ -1326,10 +1360,14 @@ let retryTargetWriteWith
     (categoryId: Guid)
     : Async<Result<unit, string>> =
     TargetGuard.exclusive categoryId (async {
-        match! sendOpenDecision connect goals now categoryId with
+        match hasTargetStream connect categoryId with
         | Error message -> return Error message
-        | Ok (Some { Outcome = GoalWriteFailed reason }) -> return Error reason
-        | Ok _ -> return Ok ()
+        | Ok false -> return Error NoTargetInBbText
+        | Ok true ->
+            match! sendOpenDecision connect goals now categoryId with
+            | Error message -> return Error message
+            | Ok (Some { Outcome = GoalWriteFailed reason }) -> return Error reason
+            | Ok _ -> return Ok ()
     })
 
 /// `retryTargetWriteWith` auf der Datenbank der Anwendung.

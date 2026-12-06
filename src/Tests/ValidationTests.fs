@@ -658,6 +658,28 @@ let splitErrorTextTests =
             Expect.equal (splitErrorText (SumMismatch (50m, 40m))) "Die Positionen ergeben 40, die Buchung beträgt aber 50" "Text"
     ]
 
+// budgeting-wyhhr: Kategorie-Ids und Anwendungs-Id der Budget-Endpoints an der Grenze.
+let categoryIdTests =
+    let id = Guid.NewGuid()
+    testList "Kategorie-Id an der Grenze" [
+        test "Aktivieren und Deaktivieren ohne Kategorie wird abgelehnt" {
+            Expect.equal (validateCategoryActiveSave { CategoryId = Guid.Empty; Active = true }) (Error [ "Keine Kategorie angegeben." ]) "aktivieren"
+            Expect.equal (validateCategoryActiveSave { CategoryId = Guid.Empty; Active = false }) (Error [ "Keine Kategorie angegeben." ]) "deaktivieren"
+        }
+        test "Aktivieren und Deaktivieren mit Kategorie geht durch" {
+            Expect.equal (validateCategoryActiveSave { CategoryId = id; Active = true }) (Ok ()) "aktivieren"
+            Expect.equal (validateCategoryActiveSave { CategoryId = id; Active = false }) (Ok ()) "deaktivieren"
+        }
+        test "Erneut senden ohne Kategorie wird abgelehnt, mit Kategorie geht es durch" {
+            Expect.equal (validateTargetRetry Guid.Empty) (Error [ "Keine Kategorie angegeben." ]) "leer"
+            Expect.equal (validateTargetRetry id) (Ok ()) "gültig"
+        }
+        test "Die Anwendungs-Id ist eine Guid, sonst nennt die Meldung den Text" {
+            Expect.equal (parseApplicationId (string id)) (Ok id) "gültig"
+            Expect.equal (parseApplicationId "keine-guid") (Error "Ungültige Anwendung: 'keine-guid'") "ungültig"
+        }
+    ]
+
 // ============================================
 // All Tests
 // ============================================
@@ -714,6 +736,7 @@ let commandIdTests =
 let tests =
     testList "Validation Tests" [
         commandIdTests
+        categoryIdTests
         reusableValidatorTests
         settingsValidationTests
         rulesValidationTests

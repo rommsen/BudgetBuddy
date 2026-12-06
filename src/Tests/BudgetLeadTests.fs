@@ -193,7 +193,7 @@ let private unclosedLinesOn connect (monthKey: string) : Map<Guid, (Guid * int64
     |> Map.ofList
 
 let private readWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (f: FakeYnab) (monthKey: string) =
-    QueryHandlers.budgetMonthWith connect f.Port now monthKey |> run
+    QueryHandlers.budgetMonthWith connect f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey |> run
 
 /// Nur Lesen: ohne YNAB-Stand beobachtet es einmal, mit Stand ruft es YNAB nicht (ADR 0101 Punkt 1 und 7).
 let private readOnly (f: FakeYnab) (monthKey: string) : BudgetMonth =
@@ -266,7 +266,7 @@ let private checkOracles f monthKey violations expected =
     checkOraclesOn f monthKey violations expected |> ignore
 
 let private assign (f: FakeYnab) (monthKey: string) (category: Guid) (value: int64) (commandId: Guid option) =
-    assignMoneyWith f.Connect f.Port now monthKey { CategoryId = category; Assigned = eur value; CommandId = commandId } |> run
+    assignMoneyWith f.Connect f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey { CategoryId = category; Assigned = eur value; CommandId = commandId } |> run
 
 let private assignOk f monthKey category value =
     match assign f monthKey category value None with
@@ -274,7 +274,7 @@ let private assignOk f monthKey category value =
     | other -> failtest $"Bericht erwartet: {other}"
 
 let private moveOk (f: FakeYnab) (monthKey: string) (source: Guid) (target: Guid) (amount: int64) =
-    match moveMoneyWith f.Connect f.Port now monthKey { Source = CategorySide source; Target = CategorySide target; Amount = eur amount; CommandId = None } |> run with
+    match moveMoneyWith f.Connect f.Port now (Server.Budgeting.Domain.monthKeyOf now) monthKey { Source = CategorySide source; Target = CategorySide target; Amount = eur amount; CommandId = None } |> run with
     | Ok (Ok report) -> report
     | other -> failtest $"Bericht erwartet: {other}"
 
@@ -797,13 +797,13 @@ let private takeoverTests =
                 | _ -> false
             Expect.isTrue (assign f month a 120000L None |> isOuterError) "Zuweisen"
             Expect.isTrue
-                (moveMoney f.Port now month { Source = CategorySide a; Target = CategorySide b; Amount = eur 10000L; CommandId = None }
+                (moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) month { Source = CategorySide a; Target = CategorySide b; Amount = eur 10000L; CommandId = None }
                  |> run
                  |> isOuterError)
                 "Verschieben"
             let shownPreview : TargetPreview =
                 { Month = month; Lines = []; Skipped = []; Total = eur 0L; ToBeBudgeted = eur 100000L; ToBeBudgetedAfter = eur 100000L; CommandId = None }
-            Expect.isTrue (apply f.Port now month shownPreview |> run |> isOuterError) "Anwenden"
+            Expect.isTrue (apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) month shownPreview |> run |> isOuterError) "Anwenden"
             Expect.isTrue
                 (setTargetPause f.Port now month month { CategoryId = a; Intent = PauseTarget; CommandId = None } |> run |> isOuterError)
                 "Pause"
@@ -842,14 +842,14 @@ let private readTests =
             f.CrashOnWrite <- false
             f.Attempts.Clear()
             let shownPreview =
-                match preview f.Port now month |> run with
+                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run with
                 | Ok p -> p
                 | other -> failtest $"Vorschau erwartet: {other}"
             Expect.equal
                 (shownPreview.Lines |> List.map (fun l -> l.CategoryId, l.OldAssigned, l.Underfunded, l.NewAssigned))
                 [ a, eur 120000L, eur 5000L, eur 125000L ]
                 "vom Soll aus: 125 − 120"
-            match apply f.Port now month shownPreview |> run with
+            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) month shownPreview |> run with
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (List.ofSeq f.Attempts) [ a, 125000L ] "Soll plus BBs Fehlbetrag"
@@ -865,14 +865,14 @@ let private readTests =
             Expect.equal f.Assigned[beate] -606750L "Verschiebung geschrieben"
             f.Attempts.Clear()
             let shownPreview =
-                match preview f.Port now month |> run with
+                match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run with
                 | Ok p -> p
                 | other -> failtest $"Vorschau erwartet: {other}"
             Expect.equal
                 (shownPreview.Lines |> List.map (fun l -> l.CategoryId, l.OldAssigned, l.Underfunded, l.NewAssigned))
                 [ beate, eur -606750L, eur 60000L, eur -546750L ]
                 "60 €, nicht 666,75 €"
-            match apply f.Port now month shownPreview |> run with
+            match apply f.Port now (Server.Budgeting.Domain.monthKeyOf now) month shownPreview |> run with
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (List.ofSeq f.Attempts) [ beate, -546750L ] "Soll plus 60 €"
@@ -988,18 +988,18 @@ let private commandTests =
                 | Error (YnabError.LocalReadFailed message) -> message = ObservationNotRecordedText
                 | _ -> false
             Expect.isTrue
-                (assignMoneyWith (failingFirst ()) f.Port now month { CategoryId = a; Assigned = eur 120000L; CommandId = None }
+                (assignMoneyWith (failingFirst ()) f.Port now (Server.Budgeting.Domain.monthKeyOf now) month { CategoryId = a; Assigned = eur 120000L; CommandId = None }
                  |> run
                  |> notRecorded)
                 "Zuweisen"
             Expect.isTrue
-                (moveMoneyWith (failingFirst ()) f.Port now month { Source = CategorySide a; Target = CategorySide b; Amount = eur 10000L; CommandId = None }
+                (moveMoneyWith (failingFirst ()) f.Port now (Server.Budgeting.Domain.monthKeyOf now) month { Source = CategorySide a; Target = CategorySide b; Amount = eur 10000L; CommandId = None }
                  |> run
                  |> notRecorded)
                 "Verschieben"
             let shownPreview : TargetPreview =
                 { Month = month; Lines = []; Skipped = []; Total = eur 0L; ToBeBudgeted = eur 100000L; ToBeBudgetedAfter = eur 100000L; CommandId = None }
-            Expect.isTrue (applyWith (failingFirst ()) f.Port now month shownPreview |> run |> notRecorded) "Anwenden"
+            Expect.isTrue (applyWith (failingFirst ()) f.Port now (Server.Budgeting.Domain.monthKeyOf now) month shownPreview |> run |> notRecorded) "Anwenden"
             Expect.isTrue
                 (setTargetPauseWith (failingFirst ()) Budgeting.Persistence.loadPausedCategories f.Port now month month { CategoryId = a; Intent = PauseTarget; CommandId = None }
                  |> run
@@ -1015,7 +1015,7 @@ let private commandTests =
             let month = freshMonth ()
             read f month |> ignore
             f.Assigned[b] <- 25000L
-            match moveMoney f.Port now month { Source = CategorySide a; Target = CategorySide b; Amount = eur 12345L; CommandId = None } |> run with
+            match moveMoney f.Port now (Server.Budgeting.Domain.monthKeyOf now) month { Source = CategorySide a; Target = CategorySide b; Amount = eur 12345L; CommandId = None } |> run with
             | Ok (Error _) -> ()
             | other -> failtest $"Ablehnung erwartet: {other}"
             Expect.equal (observations month) [ b, 20000L, 25000L ] "beobachtet"
@@ -1030,7 +1030,7 @@ let private commandTests =
             read f month |> ignore
             f.Assigned[a] <- 110000L
             let before = recordedEvents month
-            match preview f.Port now month |> run with
+            match preview f.Port now (Server.Budgeting.Domain.monthKeyOf now) month |> run with
             | Ok shown ->
                 Expect.equal
                     (shown.Lines |> List.map (fun l -> l.CategoryId, l.OldAssigned, l.NewAssigned))
