@@ -171,6 +171,7 @@ let init () : Model * Cmd<Msg> =
         EntriesGeneration = 0
         RefreshGeneration = 0
         TotalsGeneration = 0
+        TotalsPending = false
         ListActivity = ListIdle
         Review = None
         ReviewGeneration = 0
@@ -203,6 +204,8 @@ let private resetEntries (model: Model) : Model = {
         // Laufende Abfragen der alten Liste verlieren hier ihre Gültigkeit (infrastructure-r3tw7).
         // Die Antwort der neuen Liste läuft unabhängig davon.
         EntriesGeneration = model.EntriesGeneration + 1
+        // Eine offene Summenabfrage gehört zur alten Liste; die neue bringt Treffer und Summe mit ihrer ersten Seite.
+        TotalsPending = false
         // „Weitere laden“ und ein laufendes oder wartendes Nachladen gehören zur alten Liste (ledger-ct3cx).
         ListActivity = ListIdle
 }
@@ -458,28 +461,14 @@ type private EntryChange = {
 /// nichts bei), danach gilt der Filter neu (`applyFilterEffect` mit dem neuen Betrag: ausgegraut, Treffer, Summe,
 /// `Picked`), und ein verschobener Sortierschlüssel setzt `OrderStale`. Eine Buchung, die nur im Detail steht, ändert
 /// Treffer, Summe, `FilteredOut` und `LocallyRemoved` nie: sie war vielleicht nie im Treffer, und der Versatz der
-/// nächsten Seite stimmte sonst nicht mehr. Eine Schleife über die Liste, nicht mehr. Rein.
+/// nächsten Seite stimmte sonst nicht mehr. Rein.
 let private applyEntryChange (before: LedgerEntryView) (after: LedgerEntryView) (model: Model) : EntryChange =
-    let loaded = ref false
-    let entries =
+    let loaded =
         match model.Entries with
-        | Success list ->
-            Success (
-                list
-                |> List.map (fun e ->
-                    if e.Id = after.Id then
-                        loaded.Value <- true
-                        after
-                    else
-                        e)
-            )
-        | other -> other
-    let detail =
-        match model.DetailFor with
-        | Some d when d.Id = after.Id -> Some after
-        | other -> other
-    let replaced = { model with Entries = entries; DetailFor = detail }
-    if not loaded.Value then
+        | Success list -> list |> List.exists (fun e -> e.Id = after.Id)
+        | _ -> false
+    let replaced = replaceEntry after model
+    if not loaded then
         { Changed = replaced; Loaded = false; OrderChanged = false }
     else
         let amountOf (e: LedgerEntryView) = if e.DeletedInYnab then 0m else e.Amount.Amount
@@ -702,7 +691,7 @@ let totalsRefreshAnswer (model: Model) : Result<LedgerEntryPage, string> -> Msg 
 /// Start einer Summen-Abfrage (`RunRefreshTotals`): zählt die Summen-Nummer weiter, damit nur die Antwort der zuletzt
 /// gestarteten gilt, und bindet die Antwort an sie (ledger-mmh7k). Rein, weil der Abfrage-Zweig unter .NET nicht läuft.
 let startTotalsRefresh (model: Model) : Model * (Result<LedgerEntryPage, string> -> Msg) =
-    let started = { model with TotalsGeneration = model.TotalsGeneration + 1 }
+    let started = { model with TotalsGeneration = model.TotalsGeneration + 1; TotalsPending = true }
     started, totalsRefreshAnswer started
 
 /// Die Antwort einer Seiten-Abfrage, gebunden an die Liste beim Start der Abfrage. Erfolg und
@@ -4498,7 +4487,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | LoadQuickAddAccount -> model, Cmd.none, NoOp
 
     | OpenSplitTargetPicker index ->
-        editSplit (fun e -> { e with Picker = SplitEditor.SplitTargetPickerFor index }) model, Cmd.ofMsg EnsureCategoriesFresh, NoOp
+        // Während des Speicherns ist das Ziel-Feld gesperrt (`editSplit`): dann bleibt auch die Kategorienliste ruhig.
+        let edited = editSplit (fun e -> { e with Picker = SplitEditor.SplitTargetPickerFor index }) model
+        if LanguagePrimitives.PhysicalEquality edited model then model, Cmd.none, NoOp
+        else edited, Cmd.ofMsg EnsureCategoriesFresh, NoOp
 
     | CloseSplitPicker -> editSplit (fun e -> { e with Picker = SplitEditor.NoSplitPicker }) model, Cmd.none, NoOp
 
@@ -4772,7 +4764,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 WithoutCategoryCount = page.WithoutCategoryCount }
         let loadedCount =
             (match refreshed.Entries with Success list -> List.length list | _ -> 0) - Set.count refreshed.FilteredOut
-        { refreshed with HasMoreEntries = loadedCount < refreshed.TotalCount }, Cmd.none, NoOp
+        { refreshed with HasMoreEntries = loadedCount < refreshed.TotalCount; TotalsPending = false }, Cmd.none, NoOp
+
+    // Scheitert die zuletzt gestartete Abfrage, stimmen Trefferzahl oder Summe womöglich nicht mehr (nach einer nicht
+    // geladenen Gegenbuchung ist sie die einzige Quelle): die Leiste „Neu laden“ erscheint, das Nachladen ruht. Eine
+    // ältere gescheiterte Antwort bleibt ohne Wirkung.
+    | TotalsRefreshed (generation, totals, Error _) when generation = model.EntriesGeneration && totals = model.TotalsGeneration ->
+        { model with OrderStale = true; TotalsPending = false }, Cmd.none, NoOp
 
     | TotalsRefreshed _ -> model, Cmd.none, NoOp
 
@@ -5778,13 +5776,15 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     let model = if model.DeletedRow.IsSome && endsDeletedRow msg then { model with DeletedRow = None } else model
     let model', cmd, external = updateCore msg model
     // Hat eine Nachricht Trefferzahl oder Summe lokal fortgeschrieben, ist jede vorher gestartete Summenabfrage
-    // veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht.
-    let model' =
+    // veraltet (ledger-mmh7k, Muster `CategoriesGeneration`). Die Antwort selbst zählt nicht. Ist eine Abfrage noch
+    // offen, startet sie neu: sie lief gerade für Anteile, die lokal fehlen, und ihre Antwort gilt sonst nie.
+    let model', cmd =
         match msg with
-        | TotalsRefreshed _ -> model'
+        | TotalsRefreshed _ -> model', cmd
         | _ when model'.TotalCount <> model.TotalCount || model'.TotalAmount <> model.TotalAmount ->
-            { model' with TotalsGeneration = model'.TotalsGeneration + 1 }
-        | _ -> model'
+            let staled = { model' with TotalsGeneration = model'.TotalsGeneration + 1 }
+            staled, (if staled.TotalsPending then Cmd.batch [ cmd; Cmd.ofMsg RunRefreshTotals ] else cmd)
+        | _ -> model', cmd
     // Der Stand gewählter Buchungen für den Fall, dass das Nachladen sie aus dem Fenster schiebt (ledger-fp4wn).
     // Nur wenn sich Auswahl oder Zeilen geändert haben, sonst bleibt `PickedRows` ohnehin gleich.
     let model' =

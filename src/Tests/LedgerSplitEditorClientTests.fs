@@ -536,6 +536,18 @@ let reducerTests =
             Expect.isSome stays.SplitEditor "während des Speicherns bleibt der Editor"
             Expect.isSome stays.DetailFor "und das Detail"
 
+        // Das Ziel-Feld ist während des Speicherns gesperrt: der Tipp darauf öffnet keine Auswahl und frischt keine
+        // Kategorien auf.
+        testCase "Ziel wählen während des Speicherns ändert nichts und schickt nichts" <| fun () ->
+            let entry = entryOf 1
+            let saving = { opened entry with CategoryRows = Map.ofList [ entry.Id, CategorySending ] }
+            let after, sent, external = run (OpenSplitTargetPicker 1) saving
+            Expect.equal after saving "Modell unverändert"
+            Expect.isEmpty sent "kein Auftrag"
+            Expect.equal external NoOp "keine Meldung"
+            let _, idle, _ = run (OpenSplitTargetPicker 1) (opened entry)
+            Expect.equal idle [ EnsureCategoriesFresh ] "ohne Speichern frischt die Auswahl die Kategorien auf"
+
         testCase "Esc schließt erst die Auswahl, dann den Editor" <| fun () ->
             let model, _, _ = update (OpenSplitTargetPicker 1) (opened (entryOf 1))
             let first, _, _ = update EscapePressed model
