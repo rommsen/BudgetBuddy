@@ -412,10 +412,12 @@ let settingsApi : SettingsApi = {
 /// Die Umgebung von "Neue Buchung" und "Rückgängig": Einstellungen, die YNAB-Aufrufe
 /// (Kategorien als Rückfall, Einzel-Post, Löschen), die Id der neuen Buchung und der
 /// Spiegel-Auslöser. Tests setzen hier Fälschungen ein, damit kein Fall YNAB erreicht. Konto und
-/// Übertrags-Ziel kommen aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t).
+/// Übertrags-Ziel kommen aus `ledger_accounts` (ledger-a7k4t); YNABs Payee-Liste nur als Rückfall für ein Ziel ohne
+/// gespeicherte Übertrags-Payee.
 type LedgerBookingPorts = {
     Setting: string -> Async<string option>
     LoadYnabCategories: string -> YnabBudgetId -> Async<YnabResult<YnabCategory list>>
+    LoadYnabPayees: string -> YnabBudgetId -> Async<YnabResult<YnabPayee list>>
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j, in BB erfasst): Übertrags-Payee, Token,
     /// Budget, Konto, Request.
     Push: string option -> string -> YnabBudgetId -> YnabAccountId -> ManualTransactionRequest -> Async<YnabResult<string>>
@@ -457,6 +459,7 @@ let addLedgerBookingWith
                     LedgerAccounts = Ledger.Persistence.loadAccounts
                     ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
                     TransferAccounts = Ledger.CommandHandlers.loadTransferAccounts
+                    FetchPayees = fun () -> ports.LoadYnabPayees token budget
                     ResolveCategory =
                         Ledger.QueryHandlers.resolveCategoryRefWith
                             Ledger.Persistence.loadCategoryNames
@@ -493,6 +496,7 @@ let discardCapturedBookingWith (ports: LedgerBookingPorts) (now: DateTime) (entr
 let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {
     Setting = Persistence.Settings.getSetting
     LoadYnabCategories = YnabClient.getCategories
+    LoadYnabPayees = YnabClient.getPayees
     Push = YnabClient.createTransactionOn http None None
     Delete = YnabClient.deleteTransaction
     NewEntryId = Ledger.Events.newEntryId
@@ -1229,6 +1233,7 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
             let budget = YnabBudgetId budgetId
             return {
                 Push = fun ynabTransactionId write -> YnabClient.updateTransfer token budget ynabTransactionId write
+                FetchPayees = fun () -> YnabClient.getPayees token budget
             }
         | _ ->
             let error =
@@ -1237,6 +1242,7 @@ let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTo
                 | Some _ -> YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
             return {
                 Push = fun _ _ -> async { return Error error }
+                FetchPayees = fun () -> async { return Error error }
             }
     }
 

@@ -51,7 +51,7 @@ type private Accounts = {
 }
 
 let private saveMirrored (ledger: LedgerAccountId) (acc: YnabAccountId) (name: string) (closed: bool) (payee: string option) =
-    saveAccountWithTransferPayee { Id = ledger; Name = name; Kind = BankAccount; Link = YnabMirrored acc; Closed = closed } payee
+    saveMirroredAccount { Id = ledger; Name = name; Kind = BankAccount; Link = YnabMirrored acc; Closed = closed } payee None
     |> Async.RunSynchronously
 
 let private freshAccounts () : Accounts =
@@ -103,15 +103,24 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun r -> r.EventType)
 
-/// Werkzeuge, die jeden PUT aufzeichnen und ein festes Ergebnis liefern.
+/// Werkzeuge, die jeden PUT aufzeichnen und ein festes Ergebnis liefern. YNABs Payee-Liste (Rückfall für ein Ziel ohne
+/// gespeicherte Übertrags-Payee) zählt ihre Aufrufe und scheitert, bis ein Test sie setzt.
 type private TransferProbe(result: YnabResult<unit>) =
     member val Calls : (string * TransferWrite) list = [] with get, set
+    member val PayeesResult : YnabResult<YnabPayee list> = Error (YnabError.NetworkError "keine Payees im Test") with get, set
+    member val PayeeCalls = 0 with get, set
     member this.Tools : TransferWriteTools =
         { Push =
             fun ynabId write ->
                 async {
                     this.Calls <- this.Calls @ [ ynabId, write ]
                     return result
+                }
+          FetchPayees =
+            fun () ->
+                async {
+                    this.PayeeCalls <- this.PayeeCalls + 1
+                    return this.PayeesResult
                 } }
 
 /// Split-Werkzeuge, die der Übertrags-Weg nie braucht.
@@ -278,6 +287,7 @@ let transferCommandTests =
             Expect.isNone outcome.PreviousTransferAccountId "vorher kein Übertrag"
             Expect.equal typesAtPush [ "EntryObservedInYnab"; "EntryTransferTargetSetInBb" ] "Ereignis vor dem Push"
             Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "PUT mit der Übertrags-Payee, ohne Kategorie"
+            Expect.equal probe.PayeeCalls 0 "mit gespeicherter Übertrags-Payee fragt BB YNABs Payee-Liste nicht"
             let recorded = loadEventsForEntry entryId |> Async.RunSynchronously |> List.last
             Expect.equal recorded.Event.Actor UserInBb "Actor"
             match recorded.Event.Body with
@@ -303,6 +313,9 @@ let transferCommandTests =
                 | Ok o -> failtest $"sollte abgelehnt werden ({expected}), war {o}"
                 Expect.isEmpty probe.Calls $"kein PUT ({expected})"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
+                // Nur die fehlende Übertrags-Payee fragt YNAB (Rückfall, hier scheiternd); jede andere Ablehnung vorher.
+                let expectedPayeeCalls = if expected = Server.Validation.transferNoPayeeText then 1 else 0
+                Expect.equal probe.PayeeCalls expectedPayeeCalls $"YNABs Payee-Liste ({expected})"
 
             // unbekannte Buchung
             let probe = TransferProbe(Ok ())
@@ -346,6 +359,37 @@ let transferCommandTests =
             ]
             |> Async.RunSynchronously
             expectRejected split accounts.Target transferSplitReason
+
+        // Review ledger-a7k4t (A6): Ein Ziel, dessen Übertrags-Payee der Spiegel noch nicht geschrieben hat (zwischen
+        // Deploy und erstem Spiegel-Lauf), lehnte BB mit „Für das Zielkonto gibt es in YNAB keinen Übertrags-Payee“ ab,
+        // obwohl YNAB sie kennt. Jetzt holt BB sie einmal aus YNABs Payee-Liste.
+        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: liefert YNAB sie, geht der Übertrag mit ihr hinaus" <| fun () ->
+            let accounts = freshAccounts ()
+            let entryId, ynabId = seedLinked accounts
+            let fetched = Guid.NewGuid()
+            let probe = TransferProbe(Ok ())
+            probe.PayeesResult <-
+                Ok [ { Id = YnabPayeeId (Guid.NewGuid()); Name = "Transfer : Tagesgeld ING"; TransferAccountId = Some accounts.Target }
+                     { Id = YnabPayeeId fetched; Name = "Transfer : Ohne Payee"; TransferAccountId = Some accounts.NoPayee } ]
+            let outcome = setTransfer probe entryId accounts.NoPayee |> unwrap
+            Expect.equal outcome.Change CategoryChanged "geändert"
+            Expect.equal probe.PayeeCalls 1 "YNABs Payee-Liste genau einmal"
+            Expect.equal probe.Calls [ ynabId, MakeTransfer (string fetched) ] "PUT mit der Übertrags-Payee aus YNAB"
+            match (loadEventsForEntry entryId |> Async.RunSynchronously |> List.last).Event.Body with
+            | EntryTransferTargetSetInBb p -> Expect.equal p.TransferPayeeId (string fetched) "das Ereignis trägt sie"
+            | other -> failtest $"{other}"
+
+        testCase "ein Ziel ohne gespeicherte Übertrags-Payee: scheitert YNAB oder kennt sie nicht, bleibt die heutige Ablehnung" <| fun () ->
+            let accounts = freshAccounts ()
+            let entryId, _ = seedLinked accounts
+            for label, payees in [ "YNAB scheitert", Error (YnabError.NetworkError "weg"); "YNAB kennt sie nicht", Ok [] ] do
+                let before = eventTypesOf entryId
+                let probe = TransferProbe(Ok ())
+                probe.PayeesResult <- payees
+                Expect.equal (setTransfer probe entryId accounts.NoPayee) (Error Server.Validation.transferNoPayeeText) $"{label}: der heutige Satz"
+                Expect.equal probe.PayeeCalls 1 $"{label}: einmal gefragt"
+                Expect.isEmpty probe.Calls $"{label}: kein PUT"
+                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
 
         testCase "dasselbe Ziel noch einmal: kein Ereignis, kein PUT" <| fun () ->
             let accounts = freshAccounts ()
