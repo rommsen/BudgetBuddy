@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-06 08:45 -- Modeling / Promoted: ledger-xeza9 - "Bob bucht auf in BB deaktivierte Kategorien"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-06 08:40 -- Task verified and completed: budgeting-wyhhr - "Budget-Grenze: Kategorie-Ids ungeprüft, Target-Übernahme rechnet den Monat in UTC"
 
 **Type:** Work / Task completion
