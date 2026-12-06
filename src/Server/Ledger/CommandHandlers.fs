@@ -175,7 +175,7 @@ let private saveLastMirrorRun (status: MirrorRunStatus) : Async<unit> =
 // ============================================
 
 /// Legt die gespiegelten Konten an oder zieht Name, Status, YNABs `transfer_payee_id` und die Stelle in YNABs
-/// Kontenliste nach (ADR 0111 Punkt 11, Reihenfolge der Kontenwahl) und
+/// Kontenliste nach (ADR 0111 Punkt 11, Reihenfolge der Kontenwahl; ein Konto außerhalb der Liste verliert seine Stelle) und
 /// liefert die Auflösung YNAB-Konto -> Kassenbuch-Konto. Ein in YNAB geloeschtes Konto gilt als geschlossen; das
 /// Kassenbuch loescht auch hier nichts.
 let private syncAccounts
@@ -205,6 +205,8 @@ let private syncAccounts
             do! Ledger.Persistence.saveMirroredAccount account observed.TransferPayeeId (Some position)
             resolution <- Map.add observed.AccountId account.Id resolution
 
+        // `accounts` ist YNABs volle Kontenliste: ein Konto, das dort fehlt, verliert seine alte Stelle.
+        do! Ledger.Persistence.clearYnabPositionsExcept (resolution |> Map.values |> List.ofSeq)
         return resolution
     }
 
@@ -2409,9 +2411,12 @@ let private categoryNotChangeableReason (entry: Entry) : string option =
 // ============================================
 
 /// Die YNAB-Seite des Übertrags-Schreibwegs, injiziert wie `SplitWriteTools`: der PUT einer Buchung
-/// (`Ynab.updateTransfer`). Die Ziele prüft BB gegen die Kassenbuch-Konten (`loadTransferAccounts`, ledger-a7k4t).
+/// (`Ynab.updateTransfer`) und YNABs Payee-Liste (`Ynab.getPayees`) als Rückfall für ein Ziel ohne gespeicherte
+/// Übertrags-Payee (`withTransferPayeeFallback`). Die Ziele prüft BB gegen die Kassenbuch-Konten
+/// (`loadTransferAccounts`, ledger-a7k4t).
 type TransferWriteTools = {
     Push: string -> Ynab.TransferWrite -> Async<YnabResult<unit>>
+    FetchPayees: unit -> Async<YnabResult<YnabPayee list>>
 }
 
 /// Die Konten des Kassenbuchs als mögliche Übertrags-Ziele (ADR 0111 Punkt 11, ledger-a7k4t): jedes gespiegelte Konto
@@ -2446,6 +2451,33 @@ let loadKnownTransferPayees () : Async<Map<YnabAccountId, YnabPayeeId>> =
                 | true, id -> Some (account, YnabPayeeId id)
                 | false, _ -> None)
             |> Map.ofList
+    }
+
+/// Prüft ein Übertrags-Ziel mit `check` gegen die Kassenbuch-Konten `accounts`. Scheitert die Prüfung nur an der
+/// fehlenden Übertrags-Payee eines offenen Ziels (Konto seit dem Bau noch nicht gespiegelt,
+/// `Validation.transferNoPayeeText`), holt BB sie einmal über YNABs Payee-Liste (`Ynab.transferPayeesWith`, derselbe
+/// Rückfall wie beim Push eines Splits) und prüft erneut. Scheitert der Abruf oder kennt YNAB die Payee nicht, bleibt
+/// die Ablehnung. Jede andere Ablehnung und ein Ziel mit gespeicherter Payee fragen YNAB nicht (ledger-a7k4t).
+let private withTransferPayeeFallback
+    (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
+    (target: YnabAccountId)
+    (check: Ynab.TransferAccount list -> Result<'T, string>)
+    (accounts: Ynab.TransferAccount list)
+    : Async<Result<'T, string>> =
+    async {
+        match check accounts with
+        | Error reason when reason = Server.Validation.transferNoPayeeText ->
+            match! Ynab.transferPayeesWith Map.empty fetchPayees [ target ] with
+            | Ok payees ->
+                match Map.tryFind target payees with
+                | Some (YnabPayeeId payee) ->
+                    let filled =
+                        accounts
+                        |> List.map (fun a -> if a.Id = target then { a with TransferPayeeId = Some (string payee) } else a)
+                    return check filled
+                | None -> return Error reason
+            | Error _ -> return Error reason
+        | result -> return result
     }
 
 /// Der Payee, den YNAB einem Übertrag gibt: "Transfer : <Kontoname>". BB schreibt ihn mit dem
@@ -2533,10 +2565,12 @@ let private ynabAccountOf (accountId: LedgerAccountId) : Async<YnabAccountId opt
                 | BbOwned -> None)
     }
 
-/// Prüft das Ziel mit `Validation.checkTransferTarget` gegen die Kassenbuch-Konten (`loadTransferAccounts`, ohne
-/// YNAB-Aufruf, ledger-a7k4t): nicht das eigene Konto, ein offenes Konto, mit Übertrags-Payee. Liefert Name und
-/// `transfer_payee_id`. Beim Setzen und beim Erneut senden dieselbe Prüfung.
+/// Prüft das Ziel mit `Validation.checkTransferTarget` gegen die Kassenbuch-Konten (`loadTransferAccounts`,
+/// ledger-a7k4t): nicht das eigene Konto, ein offenes Konto, mit Übertrags-Payee. Fehlt nur die Payee, holt
+/// `withTransferPayeeFallback` sie aus YNAB; sonst kein YNAB-Aufruf. Liefert Name und `transfer_payee_id`. Beim Setzen
+/// und beim Erneut senden dieselbe Prüfung.
 let private resolveTransferTarget
+    (fetchPayees: unit -> Async<YnabResult<YnabPayee list>>)
     (entry: Entry)
     (target: YnabAccountId)
     : Async<Result<string * string, string>> =
@@ -2546,9 +2580,13 @@ let private resolveTransferTarget
             return Error Server.Validation.transferOwnAccountText
         else
             let! accounts = loadTransferAccounts ()
-            return
-                Server.Validation.checkTransferTarget accounts ownAccount target
-                |> Result.map (fun t -> t.TargetName, t.TransferPayeeId)
+            let! checkedTarget =
+                withTransferPayeeFallback
+                    fetchPayees
+                    target
+                    (fun accounts -> Server.Validation.checkTransferTarget accounts ownAccount target)
+                    accounts
+            return checkedTarget |> Result.map (fun t -> t.TargetName, t.TransferPayeeId)
     }
 
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
@@ -2577,7 +2615,7 @@ let setEntryTransfer
                     if (currentYnabTransactionId links).IsNone then
                         return Error transferNotLinkedReason
                     else
-                        match! resolveTransferTarget entry target with
+                        match! resolveTransferTarget tools.FetchPayees entry target with
                         | Error reason -> return Error reason
                         | Ok (accountName, payeeId) ->
                             let! names = Ledger.Persistence.loadCategoryNames ()
@@ -2623,12 +2661,14 @@ let setEntryTransfer
 // ============================================
 
 /// Die Umgebung des Erfassens: Kassenbuch-Konten, das Import-Konto, die Übertrags-Ziele (offen, Übertrags-Payee, aus
-/// `ledger_accounts`, `loadTransferAccounts`), die Kategorie-Auflösung, der Einzel-Post und der Spiegel-Auslöser. Tests
-/// setzen Fälschungen ein.
+/// `ledger_accounts`, `loadTransferAccounts`), YNABs Payee-Liste als Rückfall für ein Ziel ohne gespeicherte Payee
+/// (`withTransferPayeeFallback`), die Kategorie-Auflösung, der Einzel-Post und der Spiegel-Auslöser. Tests setzen
+/// Fälschungen ein.
 type LedgerBookingTools = {
     LedgerAccounts: unit -> Async<LedgerAccount list>
     ImportAccount: unit -> Async<YnabAccountId option>
     TransferAccounts: unit -> Async<Ynab.TransferAccount list>
+    FetchPayees: unit -> Async<YnabResult<YnabPayee list>>
     ResolveCategory: YnabCategoryId -> Async<Result<CategoryRef, string>>
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j): YNAB-Konto, Übertrags-Payee (`None` ohne
     /// Übertrag), Request.
@@ -2654,7 +2694,13 @@ let addLedgerBooking
         let! ledgerAccounts = tools.LedgerAccounts ()
         let! importAccount = tools.ImportAccount ()
         let! budget = tools.TransferAccounts ()
-        match Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request with
+        let resolve budget =
+            Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request
+        let! resolved =
+            match request.Target with
+            | Some (BookAsTransfer target) -> withTransferPayeeFallback tools.FetchPayees target resolve budget
+            | _ -> async.Return (resolve budget)
+        match resolved with
         | Error reason -> return Error reason
         | Ok (account, transfer) ->
             let! category =
@@ -3842,7 +3888,7 @@ let retryCategorizationOrSplitWriteBack
                     let baseline = transferBaseline entry
                     match entry.TransferAccountId with
                     | Some target when isBudgetTransfer entry ->
-                        match! resolveTransferTarget entry target with
+                        match! resolveTransferTarget transfer.FetchPayees entry target with
                         | Error reason -> return Error reason
                         | Ok (_, payeeId) ->
                             let! writeBack = pushTransfer now transfer entryId baseline true (Ynab.MakeTransfer payeeId)

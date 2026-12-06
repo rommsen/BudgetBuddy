@@ -30,7 +30,8 @@ module Ynab = Server.YnabClient
 
 /// Übertrags-Werkzeuge, die in diesen Tests nie gebraucht werden (ledger-qvjvs).
 let private noTransfer : TransferWriteTools =
-    { Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
+    { Push = fun _ _ -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") }
+      FetchPayees = fun () -> async { return Error (YnabError.NetworkError "kein Übertrag im Test") } }
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 

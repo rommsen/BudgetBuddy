@@ -2722,7 +2722,8 @@ let internal probeLedgerEventMigrationOn (conn: SqliteConnection) : LedgerEventM
 
 /// Schreibt ein Konto als Upsert. `transferPayeeId` ist YNABs Übertrags-Payee des Kontos (ADR 0111 Punkt 11),
 /// `ynabPosition` seine Stelle in YNABs Kontenliste (ab 0, Reihenfolge der Kontenwahl); `None` lässt einen schon
-/// gespeicherten Wert stehen.
+/// gespeicherten Wert stehen. Die Stelle eines Kontos, das aus YNABs Kontenliste fällt, leert der Spiegel-Lauf danach
+/// mit `clearYnabPositionsExcept`, sonst trüge es eine Stelle, die inzwischen ein anderes Konto hat.
 let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option) (ynabPosition: int option) : Async<unit> =
     async {
         let (LedgerAccountId id) = account.Id
@@ -2759,9 +2760,20 @@ let saveMirroredAccount (account: LedgerAccount) (transferPayeeId: string option
             |> Async.Ignore
     }
 
-/// `saveMirroredAccount` ohne Stelle in YNABs Kontenliste.
-let saveAccountWithTransferPayee (account: LedgerAccount) (transferPayeeId: string option) : Async<unit> =
-    saveMirroredAccount account transferPayeeId None
+/// Leert die Stelle in YNABs Kontenliste bei jedem Konto außer `keep` (ledger-a7k4t). Der Spiegel-Lauf ruft das nach
+/// einem vollen Abruf der Kontenliste, wenn er die Stellen der aktuellen Liste geschrieben hat; ein Abbruch vorher lässt
+/// die alten Stellen stehen, nie eine leere Reihenfolge.
+let clearYnabPositionsExcept (keep: LedgerAccountId list) : Async<unit> =
+    async {
+        use conn = Core.getConnection ()
+        do!
+            conn.ExecuteAsync(
+                "UPDATE ledger_accounts SET ynab_position = NULL WHERE ynab_position IS NOT NULL AND id NOT IN @ids",
+                {| ids = keep |> List.map (fun (LedgerAccountId id) -> id.ToString()) |}
+            )
+            |> Async.AwaitTask
+            |> Async.Ignore
+    }
 
 let saveAccount (account: LedgerAccount) : Async<unit> = saveMirroredAccount account None None
 

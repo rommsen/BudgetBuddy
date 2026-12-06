@@ -547,7 +547,7 @@ let liveSinglePostTests =
         testCase "Neue Buchung sendet über den echten Einzel-Post ohne import_id, auch mit Übertrag" <| fun () ->
             let bar, tagesgeld = mirroredAccount (), mirroredAccount ()
             // Die Übertrags-Payee des Ziels steht in `ledger_accounts` (ledger-a7k4t).
-            saveAccountWithTransferPayee tagesgeld (Some $"payee-{tagesgeld.Name}") |> Async.RunSynchronously
+            saveMirroredAccount tagesgeld (Some $"payee-{tagesgeld.Name}") None |> Async.RunSynchronously
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
             let importAccount = Guid.NewGuid().ToString()

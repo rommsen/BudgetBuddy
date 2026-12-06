@@ -80,7 +80,8 @@ let private splitTools : SplitWriteTools =
       TriggerMirror = ignore }
 
 let private transferTools : TransferWriteTools =
-    { Push = fun _ _ -> noYnab "TransferPush" }
+    { Push = fun _ _ -> noYnab "TransferPush"
+      FetchPayees = fun () -> noYnab "Payees" }
 
 [<Tests>]
 let domainTests =
