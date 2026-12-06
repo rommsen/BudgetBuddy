@@ -4,7 +4,41 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachts, nach den Bestandsreviews budgeting und ledger und dem Verfeinern ihrer Tasks; in `todo/` liegen acht Tasks.
+Zuletzt aktualisiert: 2026-12-06 mittags, nach dem work-Lauf über die zehn Tasks aus den Bestandsreviews budgeting und ledger, mit Review nach jeder Welle; `todo/` ist leer.
+
+- **2026-12-06 (zehn Tasks aus den Bestandsreviews gebaut, drei Wellen, drei Review-Läufe):** Alle zehn Tasks sind
+  integriert, jede mit Verifier PASS in Iteration 1, ohne Merge-Konflikt. Gate auf `main` nach dem letzten Review-Lauf
+  `VERIFY: PASS` (dotnet 6523, node 465). **Nicht deployt, nicht gepusht.**
+  Welle 1: budgeting-vk926 (Sheet „Minus ausgleichen“ schließt, wenn der gezeigte Monat weiterrückt, die Antwort nach dem
+  Schließen steht in der Leiste), ledger-mmh7k (jede Einzeländerung im Kassenbuch läuft über `applyEntryChange`: Detail,
+  Summenzeile, Filter und Sortierhinweis stimmen danach; Summenabfrage mit eigener Nummer), ledger-nt03p (deutsche, feste
+  Fehlertexte bei Neue Buchung, Einstellungen und Bob; höchstens zwei Nachkommastellen), design-system-bh4kx (ein Knopf
+  zeigt seinen Aufruf nur über `IsBusy`, Felder bleiben beim Speichern `ReadOnly`, „Rest“ im Split-Editor als Pille).
+  Welle 2: ledger-rjzht (Duplikat-Karte: der Spinner dreht am getippten Knopf), ledger-dgf6p (Lade-Nummern für Konten,
+  Stände und Lena-Farbe in Kassenbuch und Übersicht), ledger-y67ys (Sammel-„Geprüft“ setzt eine nicht verknüpfte Buchung
+  wie der Einzelweg, mit Hinweis), budgeting-wyhhr (leere Kategorie-Ids an der Grenze abgelehnt, Target-Übernahme
+  entscheidet am Berliner Monat).
+  Welle 3 (in dieser Session promotet): ledger-xeza9 (Bob sieht und bucht keine in BB deaktivierten Kategorien, ein
+  unlesbarer Zustand sperrt mit 503; Nachtrag 2026-12-06 in ADR 0097, Bob-Grenzen), budgeting-kyxjj (Ablehnungen im Budget
+  stehen rot über dem Hauptknopf, nur der getippte Knopf dreht, „Zu verteilen danach“ im Minus rot).
+  Review-Läufe (alle vier Agents je Welle): Welle 1 mit 20 behobenen Funden, Welle 2 mit 7, Welle 3 mit 14; drei
+  verworfen, 29 neue Zeilen in den Kann-Sammlungen (budgeting, ledger, design-system, categorization; aus Reviews und
+  von den Workern), kein Ticket. Die
+  wichtigsten Funde: Die Summenzeile im Kassenbuch verlor den Anteil einer nicht geladenen Gegenbuchung, wenn eine zweite
+  Änderung die Abfrage überholte (jetzt startet sie neu); der Sammel-Prüfvermerk schrieb den Fehlvermerk einer nicht
+  verknüpften Buchung erst nach dem PATCH (jetzt im selben Schreiben davor); Bobs Commit prüfte gegen einen Zustand, der
+  vor dem Warten auf die Buchungssperre gelesen war (jetzt zweites Lesen unter der Sperre).
+  Prüfliste: 15 Punkte in der Gruppe „Gebaut 06.12.“ (acht Sichtprüfungen, fünf Entscheidungen, zwei Fragen mit
+  Optionen zu Fehlertexten). Offen bei Roman aus den Tasks [human-eye]: Tastatur am Galaxy bei Memo, Split und im Tab
+  Geld; „Rest“-Pille neben der in „Minus ausgleichen“; Herunterwischen bei laufendem „Zurücknehmen“.
+  Beobachtet: Der Test „Target pausieren … gilt sie dort nicht“ war im vollen Lauf eines Workers einmal rot
+  (`KeyNotFoundException` in `categoryIn`), in allen späteren vollen Läufen grün (Zeile in der Kann-Sammlung ledger,
+  gehört fachlich zu budgeting).
+  Unterbrechung: Der Lauf stand von 01:55 bis 08:18 wegen eines Nutzungslimits, der Worker von budgeting-wyhhr wurde
+  danach im selben Worktree fortgesetzt.
+  **Nächster Schritt:** Prüfliste durchgehen, dann Deploy auf Romans Anweisung (Ziel 22.12.2026). Vorgeschlagen:
+  `/architecture-review design-system` (noch kein Bestandsreview, über 50 erledigte Tasks). Die offenen Punkte aus den
+  Einträgen darunter gelten weiter.
 
 - **2026-12-06 nachts (Bestandsreviews budgeting und ledger, Tasks verfeinert):** Beide Reviews gelaufen (Berichte
   `.agentheim/knowledge/reviews/2026-12-05-budgeting.md` mit 57 Befunden, hoch 1, und `2026-12-05-ledger.md` mit 63
