@@ -20,16 +20,18 @@ let accountsAnswers (model: Model) : AccountsAnswers =
     { Accounts = fun result -> AccountsLoaded (accounts, result)
       Balances = fun result -> BalancesLoaded (balances, result) }
 
-/// Konten und Stände laden. Die Aufrufe liegen hinter einem Lambda, damit `update` auch unter .NET läuft.
+/// Konten und Stände laden. Die Aufrufe liegen hinter einem Lambda, damit `update` auch unter .NET läuft, und im Async:
+/// wirft der Proxy (unter .NET im Typinitialisierer), kommt die Antwort mit Fehler, so ist ihre Nummer prüfbar
+/// (ledger-dgf6p). Ebenso alle Aufrufe, die `Entered` startet.
 let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
-            (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
+            (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
             ()
             (Ok >> answers.Accounts)
             (fun ex -> answers.Accounts (Error ex.Message))
         Cmd.OfAsync.either
-            (fun () -> Retry.reading Api.ledger.getLedgerAccountBalances ())
+            (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccountBalances () })
             ()
             (Ok >> answers.Balances)
             (fun ex -> answers.Balances (Error ex.Message))
@@ -38,7 +40,7 @@ let private loadAccountsCmd (answers: AccountsAnswers) : Cmd<Msg> =
 /// Die neuesten Buchungen samt den Zählern „zu prüfen“ und „Lena“ über alle Konten, als Anfrage `request`.
 let private recentCmd (request: int) : Cmd<Msg> =
     Cmd.OfAsync.either
-        (Retry.reading Api.ledger.getLedgerEntriesPage)
+        (fun query -> async { return! Retry.reading Api.ledger.getLedgerEntriesPage query })
         recentQuery
         (fun page -> RecentLoaded (request, Ok page))
         (fun ex -> RecentLoaded (request, Error ex.Message))
@@ -50,23 +52,23 @@ let private recentCmd (request: int) : Cmd<Msg> =
 let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
-            (Retry.reading Api.ledger.getEntriesNotInYnab)
+            (fun () -> async { return! Retry.reading Api.ledger.getEntriesNotInYnab () })
             ()
             (fun entries -> NotInYnabLoaded (notInYnabRequest, Ok entries))
             (fun ex -> NotInYnabLoaded (notInYnabRequest, Error ex.Message))
         Cmd.OfAsync.either
-            (Retry.reading Api.sync.getSyncHistory)
+            (fun count -> async { return! Retry.reading Api.sync.getSyncHistory count })
             10
             (fun sessions -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Ok sessions))
             (fun ex -> SyncHistoryLoaded (notInYnabRequest, System.DateTime.UtcNow, Error ex.Message))
         Cmd.OfAsync.either
-            (Retry.reading Api.settings.getLenaFlagSettings)
+            (fun () -> async { return! Retry.reading Api.settings.getLenaFlagSettings () })
             ()
             (fun settings -> LenaFlagLoaded (notInYnabRequest, Ok settings))
             (fun ex -> LenaFlagLoaded (notInYnabRequest, Error ex.Message))
         // Die Sperre der ING (banking-import-kxjj1): nach jedem Abruf neu, weil eine Ablehnung sie dort setzt.
         Cmd.OfAsync.either
-            (Retry.reading Api.settings.getSettings)
+            (fun () -> async { return! Retry.reading Api.settings.getSettings () })
             ()
             (fun settings -> IngSettingsLoaded (notInYnabRequest, Ok settings))
             (fun ex -> IngSettingsLoaded (notInYnabRequest, Error ex.Message))
@@ -75,7 +77,7 @@ let private todoSourcesCmd (notInYnabRequest: int) : Cmd<Msg> =
 /// Die angepinnten Kategorien (budgeting-w9yt4), nur BBs Datenbank, als Lesen Nummer `read`.
 let private pinsCmd (read: int) : Cmd<Msg> =
     Cmd.OfAsync.either
-        (Retry.reading Api.budget.getPinnedCategories)
+        (fun () -> async { return! Retry.reading Api.budget.getPinnedCategories () })
         ()
         (fun result -> PinsLoaded (read, result))
         (fun ex -> PinsLoaded (read, Error ex.Message))
@@ -345,7 +347,7 @@ let private flashCmd (before: Model) (after: Model) : Cmd<Msg> =
 let private enterCmd (entered: Model) : Cmd<Msg> =
     Cmd.batch [
         Cmd.OfAsync.either
-            (Retry.reading Api.budget.getBudgetMonth)
+            (fun key -> async { return! Retry.reading Api.budget.getBudgetMonth key })
             (monthKey entered.Today)
             (fun result -> MonthLoaded (entered.MonthRequest, result))
             (fun ex -> MonthLoaded (entered.MonthRequest, Error ex.Message))

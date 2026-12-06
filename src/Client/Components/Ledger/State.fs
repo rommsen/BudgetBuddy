@@ -2138,12 +2138,13 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Konten
     // ============================================
     | LoadAccounts ->
-        // Der Aufruf liegt hinter einem Lambda, damit `update` auch unter .NET läuft. Die Antwort trägt die Nummer
-        // dieses Starts (ledger-dgf6p).
+        // Der Aufruf liegt hinter einem Lambda, damit `update` auch unter .NET läuft, und im Async: wirft der Proxy (unter
+        // .NET im Typinitialisierer), kommt die Antwort mit Fehler, so ist ihre Nummer prüfbar. Die Antwort trägt die
+        // Nummer dieses Starts (ledger-dgf6p).
         let started, answer = startAccountsLoad model
         let cmd =
             Cmd.OfAsync.either
-                (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
+                (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
                 ()
                 (Ok >> answer)
                 (fun ex -> answer (Error ex.Message))
@@ -2183,7 +2184,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let started, answer = startAccountsRefresh model
         let cmd =
             Cmd.OfAsync.either
-                (fun () -> Retry.reading Api.ledger.getLedgerAccounts ())
+                (fun () -> async { return! Retry.reading Api.ledger.getLedgerAccounts () })
                 ()
                 (Ok >> answer)
                 (fun ex -> answer (Error ex.Message))
@@ -3316,7 +3317,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let started, answer = startLenaFlagLoad model
         let cmd =
             Cmd.OfAsync.either
-                (fun () -> Retry.reading Api.settings.getLenaFlagSettings ())
+                (fun () -> async { return! Retry.reading Api.settings.getLenaFlagSettings () })
                 ()
                 (Ok >> answer)
                 (fun ex -> answer (Error ex.Message))
