@@ -784,13 +784,12 @@ let private apiWirings =
 
 /// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j): `botPushOn` mit dem Client der Fabrik und den
 /// echten Einstellungen (`ynabContext`), `liveDeps` mit dem gemeinsamen Client. Den Push selbst (Konto, Request, ohne
-/// import_id) belegt ein Fake-Handler am Rumpf (LedgerCashBookingTests); hier nur die Verdrahtung. Ebenso Bobs
-/// Kategorien (Review zu ledger-xeza9): `botCategoriesVia` mit YNABs Abruf samt Gruppen und den echten Einstellungen;
-/// dass er die Gruppen weitergibt, belegt BotApiTests über den echten Decoder.
+/// import_id) belegt ein Fake-Handler am Rumpf (LedgerCashBookingTests); hier nur die Verdrahtung. Bobs Kategorien
+/// kommen seit ledger-b3q6w aus BBs Kategorienliste ohne YNAB; diesen Anschluss belegt BotApiTests per Verhalten gegen
+/// die Datenbank („die echte Umgebung liest BBs Kategorienliste aus der Datenbank“).
 let isBotPushWired (bot: string) : bool =
     let code = fst (lex bot)
     Regex.IsMatch(code, @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=[\s\S]*?\bPush\s*=\s*botPushOn\s+http\s+ynabContext\s+AddCashExpense\b")
-    && Regex.IsMatch(code, @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=[\s\S]*?\bLoadCategories\s*=\s*botCategoriesVia\s+Server\.YnabClient\.getCategoriesPlaced\s+ynabContext\s+LoadCategoryLayout\b")
     && Regex.IsMatch(code, @"\bliveDeps\s*\(berlinZone:\s*TimeZoneInfo\)\s*:\s*BotDeps\s*=\s*liveDepsOn\s+berlinZone\s+Server\.YnabClient\.sharedHttpClient\s*(?:\n|\z)")
 
 /// Die Muster aus `apiWirings`, die im Quelltext fehlen.
@@ -1095,23 +1094,20 @@ let hostedServiceGuardTests =
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 
-        testCase "Bobs Push und Kategorien des Servers gehen über botPushOn und botCategoriesVia mit den echten Einstellungen" <| fun () ->
+        testCase "Bobs Push des Servers geht über botPushOn mit den echten Einstellungen" <| fun () ->
             let bot = serverSources "BotApi.fs" |> List.exactlyOne |> snd
-            Expect.isTrue (isBotPushWired bot) "sonst pusht Bob nichts oder etwas anderes, oder sieht keine Gruppen"
+            Expect.isTrue (isBotPushWired bot) "sonst pusht Bob nichts oder etwas anderes"
 
         testCase "Gegenbeweis: ein falsch verdrahteter Push für Bob wird gemeldet" <| fun () ->
             let real =
-                "let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =\n    {\n        Token = fun () -> None\n        LoadCategories = botCategoriesVia Server.YnabClient.getCategoriesPlaced ynabContext\n        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n        Push = botPushOn http ynabContext\n        AddCashExpense = Ledger.CommandHandlers.addCashExpense\n    }\n\nlet liveDeps (berlinZone: TimeZoneInfo) : BotDeps = liveDepsOn berlinZone Server.YnabClient.sharedHttpClient\n"
+                "let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =\n    {\n        Token = fun () -> None\n        LoadCategoryList = fun () -> Budgeting.CategoryList.loadWith Persistence.getConnection\n        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n        Push = botPushOn http ynabContext\n        AddCashExpense = Ledger.CommandHandlers.addCashExpense\n    }\n\nlet liveDeps (berlinZone: TimeZoneInfo) : BotDeps = liveDepsOn berlinZone Server.YnabClient.sharedHttpClient\n"
             Expect.isTrue (isBotPushWired real) "richtig"
             for original, replacement, label in
                 [ "Push = botPushOn http ynabContext", "Push = (fun _ -> async.Return (Ok \"x\"))", "kein Push"
                   "botPushOn http ynabContext", "botPushOn http fakeContext", "andere Einstellungen"
                   "botPushOn http ynabContext", "botPushOn fakeHttp ynabContext", "anderer Client in der Fabrik"
                   "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn berlinZone fakeHttp", "anderer Client im Server"
-                  "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn TimeZoneInfo.Utc Server.YnabClient.sharedHttpClient", "andere Zone"
-                  "LoadCategories = botCategoriesVia Server.YnabClient.getCategoriesPlaced ynabContext", "LoadCategories = fun () -> async.Return (Ok ([], []))", "Kategorien ohne YNAB"
-                  "Server.YnabClient.getCategoriesPlaced ynabContext", "(fun t b -> Server.YnabClient.getCategoriesPlaced t b |> withoutGroups) ynabContext", "Kategorien ohne Gruppen"
-                  "botCategoriesVia Server.YnabClient.getCategoriesPlaced ynabContext", "botCategoriesVia Server.YnabClient.getCategoriesPlaced fakeContext", "Kategorien mit anderen Einstellungen" ] do
+                  "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn TimeZoneInfo.Utc Server.YnabClient.sharedHttpClient", "andere Zone" ] do
                 Expect.isFalse (isBotPushWired (real.Replace(original, replacement))) label
             Expect.isFalse (isBotPushWired $"// {real}") "nur im Kommentar"
 

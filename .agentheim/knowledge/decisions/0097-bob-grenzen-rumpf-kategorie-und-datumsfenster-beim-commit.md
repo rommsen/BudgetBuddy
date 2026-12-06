@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-19
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-b7k2q, ledger-xeza9]
+related_tasks: [ledger-b7k2q, ledger-xeza9, ledger-b3q6w]
 related_adrs: [0066, 0068, 0088]
 related_research: []
 ---
@@ -121,3 +121,42 @@ Gründe:
 
 Belegt durch Tests in `src/Tests/BotDomainTests.fs` (Liste „Bot Kategorien: in BB wirksam deaktiviert“) und
 `src/Tests/BotApiTests.fs` (Abschnitt ledger-xeza9, dazu der Live-Port `LoadCategoryLayout` gegen die Datenbank und der Live-Anschluss der Gruppen über `botCategoriesVia`, per Verhalten und im Strukturwächter).
+
+## Nachtrag 2026-12-06 (2), Kategorien aus BBs Kategorienliste (ledger-b3q6w, ADR 0111 Punkt 6)
+
+Ersetzt im Nachtrag vom 2026-12-06 (in BB deaktivierte Kategorien) den Satz zur Gruppe beim Commit („Die Gruppe nimmt
+er aus dem noch gültigen Kategorien-Cache, sonst die, die sich die Vorschau gemerkt hat (`botCommitGroupOf`). Er ruft
+YNAB nicht auf und lädt den Cache nicht nach.“) und den Punkt „Kategorien und ihre Zuordnung zu Gruppen kommen weiter
+aus einem YNAB-Aufruf, 5 Minuten gecacht (ADR 0068 Punkt 4)“. Der Cache-Teil von ADR 0068 Punkt 4 gilt für Bob damit
+nicht mehr; die Drosselung auf 10 Anfragen pro Minute bleibt.
+
+- **Quelle.** `GET /bot/categories`, Vorschau und Commit lesen Kategorien und ihre Gruppen bei jeder Anfrage aus BBs
+  Kategorienliste (`Budgeting.CategoryList.loadWith`), ohne Cache und ohne YNAB-Aufruf. Wählbar ist wie bisher: Art
+  `Normal`, in YNAB nicht ausgeblendet und nicht gelöscht (auch nicht über eine gelöschte Gruppe), in BB nicht wirksam
+  deaktiviert. „Inflow: Ready to Assign“ steht anders als im Picker nicht darin, die Kategorien von „Credit Card
+  Payments“ bleiben wählbar. Reihenfolge der Liste. Eine direkt in YNAB angelegte Kategorie kennt Bob nach dem
+  nächsten Spiegel-Lauf.
+- **Gruppe beim Commit.** Der Commit liest die Liste unter `bookingGate` zusammen mit dem zweiten Lesen von BBs
+  Kategorie-Zustand und nimmt die Gruppe der Kategorie daraus (`botCategoryGroupIn`). Wechselt eine Kategorie nach der
+  Vorschau in eine in BB deaktivierte Gruppe, lehnt schon der nächste Commit mit 422 `category_deactivated` ab; die
+  Lücke von bis zu fünf Minuten entfällt. Steht die Kategorie in keiner Gruppe der Liste mehr, zählt nur ihr eigener
+  Zustand. Eine nach der Vorschau in YNAB gelöschte oder ausgeblendete Kategorie prüft der Commit weiter nicht (die
+  Vorschau gilt 15 Minuten). `BotPreview.CategoryGroupId`, `botCommitGroupOf` und der Kategorien-Cache sind entfernt.
+- **Nicht lesbar heißt gesperrt, auch für die Liste.** Ist BBs Kategorienliste nicht lesbar, gilt dasselbe wie beim
+  Kategorie-Zustand: 503 `category_state_unavailable` mit dem bisherigen Satz für Liste, Vorschau und Commit, keine
+  Vorschau, keine Buchung, ein so gescheiterter Commit gilt nicht als begonnen. Der Grund steht nur im Server-Log. 502
+  `ynab_unavailable` gibt es beim Lesen der Kategorien nicht mehr; 500 `categories_failed` bleibt für einen
+  unerwarteten Wurf.
+- Der Push von Bobs Buchungen zu YNAB bleibt unverändert (ADR 0111 Punkt 4), ebenso die Grenzen aus ADR 0068.
+
+Gründe:
+
+- **BB führt die Stammdaten** (ADR 0111). Ohne YNAB scheiterten Liste, Vorschau und Commit; Picker, Seite Kategorien
+  und Regeln lesen die Liste schon seit budgeting-h5n8x.
+- **Kein Cache.** Die Liste ist eine lokale Datenbankabfrage; ein Cache spart dort nichts und öffnete wieder die
+  Lücke beim Wechsel der Gruppe.
+- **Gleiche Antwort wie beim Zustand.** Liste und Zustand sind beide BBs eigene Daten; ein eigener Code für die Liste
+  hätte Bob nichts genützt.
+
+Belegt durch Tests in `src/Tests/BotApiTests.fs` (Abschnitt ledger-b3q6w: ohne YNAB-Token, Liste nicht lesbar, leere
+Liste, Wechsel der Gruppe, Auswahlmatrix, Live-Port `LoadCategoryList` gegen die Datenbank).
