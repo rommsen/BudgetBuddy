@@ -1229,7 +1229,8 @@ type LedgerEntryView = {
     /// der das Feld nicht kennt).
     PayeeWriteBackFailure: string option
     /// Die Buchung trägt eine YNAB-Verknüpfung: vom Spiegel gesehene Buchungen immer,
-    /// BB-geführte (Comdirect-Import, Quick Add) nach `EntryLinkedToYnab` (ADR 0021).
+    /// BB-geführte (Comdirect-Import, Quick Add) nach `EntryLinkedToYnab` (ADR 0021). Der Client liest das Feld
+    /// nicht mehr: Anzeige und Sperren laufen über `AwaitsYnab` (ledger-w3r9d).
     LinkedToYnab: bool
     /// Die Buchung wartet auf YNAB: nicht verknüpft und YNAB-Ziel aktiv (ADR 0112 Punkt 4, ledger-w3r9d).
     /// Vom Server gerechnet. Ohne YNAB-Ziel `false`, auch an einer nicht verknüpften Buchung. Zeilenmarke,
@@ -1607,7 +1608,7 @@ let payeeTransferReason = "Ein Übertrag, der Payee ist dort das Zielkonto"
 /// Warum sich der Payee einer Buchung nicht ändern lässt, oder `None`. Die eine Quelle der Regel:
 /// der Befehl `setEntryPayee` (mit dem Zustand der Buchung) und das Detail im Client (mit
 /// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind in YNAB gelöschte, auf YNAB wartende
-/// (nicht verknüpft bei aktivem YNAB-Ziel, ADR 0112 Punkt 4; auch eine wartende nach ADR 0093) und
+/// (nicht verknüpft bei aktivem YNAB-Ziel, ADR 0112 Punkt 4; auch ein gehaltenes mögliches Duplikat nach ADR 0093) und
 /// Überträge (ADR 0089). Abgeglichene bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
 let payeeLockReason (deletedInYnab: bool) (awaitsYnab: bool) (isTransfer: bool) : string option =
     if deletedInYnab then Some payeeDeletedReason

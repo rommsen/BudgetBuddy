@@ -699,11 +699,15 @@ let entriesNotInYnab (ynabTargetActive: bool) (entries: Entry list) : EntryNotIn
           Date = e.Date
           Reason = NotInYnabReason.ofPushFailure e.PushToYnabFailure })
 
-/// Die Buchungen, die nicht in YNAB sind, über alle Konten (ledger-s1weh). Liest nur die Zustandstabelle.
+/// Die Buchungen, die nicht in YNAB sind, über alle Konten (ledger-s1weh). Liest nur die Zustandstabelle; ohne
+/// YNAB-Ziel ist die Liste leer, ohne zu lesen.
 let getEntriesNotInYnab (ynabTargetActive: bool) : Async<EntryNotInYnab list> =
     async {
-        let! entries = Ledger.Persistence.loadEntriesNotLinkedToYnab ()
-        return entriesNotInYnab ynabTargetActive entries
+        if not ynabTargetActive then
+            return []
+        else
+            let! entries = Ledger.Persistence.loadEntriesNotLinkedToYnab ()
+            return entriesNotInYnab ynabTargetActive entries
     }
 
 /// Die Zeilen des Kategorie-Details aus den Buchungen: der Anteil dieser Kategorie je Buchung, in der

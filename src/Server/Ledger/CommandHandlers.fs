@@ -2719,6 +2719,11 @@ type LedgerBookingTools = {
 let replacementPendingText =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
 
+/// Derselbe offene Ersatz ohne YNAB-Ziel: „Erneut senden“ und der Spiegel bewirken dann nichts, Verwerfen, Löschen
+/// und Wiederherstellen lehnen mit diesem Satz ab.
+let replacementPendingWithoutYnabReason =
+    "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
+
 /// Ohne YNAB-Ziel lehnen die Wege, die einen Übertrag anfassen, bis ledger-g6x1m ab (ledger-t8k2h): ohne
 /// Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, oder eine von YNAB gebrachte Gegenbuchung bliebe
 /// verwaist stehen. Vorbild `amountTransferWithoutYnabReason`.
@@ -2872,7 +2877,7 @@ let discardCapturedBooking
                                 }
                             match deleteInYnab with
                             | _ when entry.Cleared = Reconciled -> return Error discardReconciledText
-                            | None when entry.PendingReplacement.IsSome -> return Error replacementPendingText
+                            | None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
                             | None when touchesTransfer entry -> return Error discardTransferWithoutYnabReason
                             | None -> return! record None
                             | Some deleteInYnab ->
@@ -2937,7 +2942,7 @@ let private clearTransfer
 /// kein Ereignis, kein Push, `CategoryUnchanged`. Läuft unter der Schreib-Sperre
 /// (`WriteGuard`), nie während eines Spiegel-Laufs. Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs); ohne
-/// YNAB-Ziel lehnt der Befehl ihn ohne Ereignis ab (`transferClearWithoutYnabReason`, bis ledger-t8k2h).
+/// YNAB-Ziel lehnt der Befehl ihn ohne Ereignis ab (`transferClearWithoutYnabReason`, bis ledger-g6x1m).
 let setEntryCategory
     (now: DateTime)
     (push: CategoryPush option)
@@ -3806,7 +3811,8 @@ let private changeSplits
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits ->
                         Some amountNotSplitReason
-                    // Bis ledger-t8k2h mit YNAB-Ziel: der Split-Schreibweg ohne Ziel kommt dort.
+                    // Bis ledger-h5d2n mit YNAB-Ziel: der Split-Schreibweg ohne Ziel kommt dort, dann ersetzt das Ziel
+                    // das feste `true`.
                     | Some _ -> amountNotChangeableReason true entry partner
                 match amountLock, splitNotChangeableReason entry with
                 | Some reason, _ -> return Error reason
@@ -4094,8 +4100,9 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// das POST offen (`YnabDeletedTransactionId` am Kategorie-Fehlschlag), geht kein DELETE mehr
 /// hinaus: `EntryDeletedInBb` hält die schon gelöschte Id fest, Rückgängig legt den BB-Stand neu an.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
-/// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel. Eine Buchung mit Übertrag lehnt dann ab
-/// (`deleteTransferWithoutYnabReason`, bis ledger-g6x1m).
+/// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel; bei halbem Split-Ersatz mit der in YNAB schon
+/// gelöschten Id. Eine Buchung mit Übertrag lehnt dann ab (`deleteTransferWithoutYnabReason`, bis ledger-g6x1m), ein
+/// offener Ersatz mit `replacementPendingWithoutYnabReason`.
 let deleteEntry
     (now: DateTime)
     (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
@@ -4111,7 +4118,8 @@ let deleteEntry
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                     | Some entry when entry.DeletedInYnab -> return Error entryDeleteDeletedText
                     | Some entry when entry.Cleared = Reconciled -> return Error entryDeleteReconciledText
-                    | Some entry when entry.PendingReplacement.IsSome -> return Error replacementPendingText
+                    | Some entry when entry.PendingReplacement.IsSome ->
+                        return Error (if deleteInYnab.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
                     | Some entry ->
                         let! links = Ledger.Persistence.linksForEntry entryId
                         let record (ynabTransactionId: string option) =
@@ -4132,7 +4140,10 @@ let deleteEntry
                             entry.CategorizationWriteBackFailure |> Option.bind (fun f -> f.YnabDeletedTransactionId)
                         match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
                         | None, _, _ when touchesTransfer entry -> return Error deleteTransferWithoutYnabReason
-                        | None, _, _ -> return! record None
+                        // Halber Split-Ersatz ohne Ziel: YNAB hat die Buchung schon gelöscht. Das Ereignis hält die
+                        // Id fest, damit ein späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
+                        | None, Some deletedId, _ -> return! record (Some deletedId)
+                        | None, None, _ -> return! record None
                         // Halber Split-Ersatz (ADR 0058 Punkt 3): das DELETE ist schon gelungen, in
                         // YNAB ist die Buchung weg. Ein zweites DELETE scheiterte nur an YNABs 404.
                         | Some _, Some deletedId, _ -> return! record (Some deletedId)
@@ -4155,9 +4166,11 @@ let deleteEntry
 /// lehnt der erste Zweig mit dem Satz der Wartesperre ab (ADR 0093 Punkt 6). Scheitert der POST,
 /// bleibt die Buchung gelöscht, kein Ereignis.
 /// Ohne YNAB-Ziel (`createInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) schreibt BB `EntryRestoredInBb` ohne
-/// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel; ein offener Ersatz und
-/// eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis ledger-g6x1m) lehnen dann ab. Mit Ziel und
-/// einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST: YNAB hat die Buchung nie gelöscht.
+/// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
+/// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
+/// (`replacementPendingWithoutYnabReason`) und eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis
+/// ledger-g6x1m) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
+/// und ohne Spiegel: YNAB hat die Buchung nie gelöscht.
 let restoreDeletedEntry
     (now: DateTime)
     (createInYnab: (Ynab.SplitReplacement -> Async<YnabResult<string>>) option)
@@ -4165,6 +4178,8 @@ let restoreDeletedEntry
     (entryId: EntryId)
     : Async<Result<unit, string>> =
     async {
+        // Ging ein POST zu YNAB hinaus? Nur dann hat der Spiegel etwas nachzuziehen.
+        let sentToYnab = ref false
         let! result =
             WriteGuard.exclusive (
                 async {
@@ -4196,7 +4211,10 @@ let restoreDeletedEntry
                             }
                         match pendingDeletionIn events, createInYnab with
                         | None, _ -> return Error entryRestoreNotDeletedInBbText
-                        | Some _, None when entry.PendingReplacement.IsSome -> return Error replacementPendingText
+                        | Some _, None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+                        // Zustand und Lösch-Ereignis können sich unterscheiden: nach einem Löschen ohne YNAB hält YNAB die
+                        // Buchung noch, ein späterer Spiegel-Lauf mit Ziel ändert dann Kategorie, Aufteilung oder Übertrag
+                        // der gelöschten Buchung (`observe` läuft auch auf ihr). Deshalb beide Prüfungen.
                         | Some deleted, None when
                             touchesTransfer entry
                             || deleted.TransferAccountId.IsSome
@@ -4233,6 +4251,7 @@ let restoreDeletedEntry
                                             ]
                                     | _ -> ()
                                     let! created = createInYnab request
+                                    sentToYnab.Value <- true
                                     match created, singlePushArrival created with
                                     // YNAB kennt die Ersatz-import_id: ein früherer POST kam an, nur seine
                                     // Antwort nicht. Angekommen; der Spiegel findet die neue Buchung über die
@@ -4255,7 +4274,7 @@ let restoreDeletedEntry
                                         return Ok ()
                 }
             )
-        if Result.isOk result && createInYnab.IsSome then triggerMirror ()
+        if Result.isOk result && sentToYnab.Value then triggerMirror ()
         return result
     }
 
@@ -5003,6 +5022,7 @@ let retryAmountWriteBack
                     if isWholeTransfer entry then
                         async {
                             let! partner = loadTransferPartner entry
+                            // `push.IsSome` ist hier immer `true`: ohne Ziel kehrt der Befehl oben schon zurück.
                             return! amountLockReason push.IsSome tools.IsTrackingAccount entry partner
                         }
                     else

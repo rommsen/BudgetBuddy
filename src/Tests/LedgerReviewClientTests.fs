@@ -691,6 +691,26 @@ let caseTests =
             let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"
 
+        // ledger-w3r9d: ohne YNAB-Ziel wartet die gehaltene Karte nicht auf YNAB; ein gescheiterter Push macht sie
+        // nicht zu einer wartenden.
+        testCase "Ist neu mit gescheitertem Push lässt eine Karte, die nicht auf YNAB wartet, ohne Warten auf YNAB" <| fun () ->
+            let notAwaiting = { dupD with AwaitsYnab = false }
+            let newOne = reviewing [ notAwaiting; cardA ] |> step ReviewConfirmNew
+            let warned, _, _ = run (ReviewConfirmedNew (idOf notAwaiting, Ok (PushToYnabFailed "Timeout"))) newOne
+            Expect.equal (reviewCardOf warned |> Option.map (fun e -> e.AwaitsYnab)) (Some false) "wartet weiter nicht"
+
+        // Bug (Review ledger-w3r9d): nach „Ist neu“ mit verlassenem Durchgehen setzte der Client nur `AwaitsYnab`
+        // zurück; die Betragssperre des Servers blieb bis zum nächsten Laden stehen. Jetzt holt er die Buchung neu.
+        testCase "Ist neu angekommen nach verlassenem Durchgehen holt die Buchung neu vom Server" <| fun () ->
+            let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
+            let _, sent, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
+            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach"
+            let _, failedSent, _ = run (ReviewConfirmedNew (idOf dupD, Ok (PushToYnabFailed "Timeout"))) (newOne |> step ReviewLeft)
+            Expect.isFalse (failedSent |> List.contains (RunRefreshEntry (idOf dupD))) "gescheitert: nichts nachzuladen"
+            let _, inReview, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) newOne
+            Expect.contains inReview (RunReviewRefresh (idOf dupD)) "im Durchgehen lädt die Karte nach"
+            Expect.isFalse (inReview |> List.contains (RunRefreshEntry (idOf dupD))) "im Durchgehen nicht doppelt"
+
         // ledger-smv1s: Die Antwort einer Entscheidung aus einem verlassenen Durchgehen löste die laufende
         // Entscheidung einer anderen Karte; ein zweites „Ist neu“ schickte einen zweiten Aufruf.
         testCase "die späte Antwort zu einer verlassenen Karte gibt die Entscheidung der neuen Karte nicht frei" <| fun () ->

@@ -191,9 +191,9 @@ test("[fable] Ein Remoting-Aufruf mit Record, Option, decimal und DateTime geht 
     await popover.waitFor({ state: "detached" });
     await waitForNoRow("Gehalt Probe");
 
-    // Der Filter „Betrag“, nicht „Betrag bearbeiten“ im offenen Detail: der Server hier hat kein YNAB-Ziel, die nicht
-    // verknüpfte Buchung wartet nicht auf YNAB und ihr Betrag ist änderbar (ledger-w3r9d).
-    await page.getByRole("button", { name: /^Betrag(?! bearbeiten)/ }).first().click();
+    // Der Chip „Betrag“ in der Filterleiste. Das offene Detail hat einen eigenen Knopf „Betrag bearbeiten“ (der Server
+    // hier hat kein YNAB-Ziel, die Buchung wartet nicht auf YNAB, ledger-w3r9d), daher die Leiste als Behälter.
+    await page.locator(".ledger-filter-bar").getByRole("button", { name: "Betrag", exact: true }).click();
     await page.getByRole("textbox", { name: "Betrag von" }).fill("12,34");
     await pollUntil(() => exchanges.some((x) => x.query.AmountMin !== null && x.query.AmountMin !== undefined), 10000);
     const exact = exchanges.find((x) => x.query.AmountMin !== null && x.query.AmountMin !== undefined);

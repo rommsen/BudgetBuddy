@@ -365,8 +365,8 @@ type EntryTransferTargetClearedInBbPayload = {
 }
 
 /// Roman hat eine in BB erfasste Buchung mit "Rückgängig" verworfen (ledger-at63w, Actor
-/// `UserInBb`). Erst nachdem YNAB sie gelöscht hat, steht das Ereignis im Log; die Buchung gilt
-/// danach als gelöscht. Trägt die gelöschte YNAB-Id für die Nachvollziehbarkeit; `None`, wenn BB ohne YNAB-Ziel
+/// `UserInBb`). Mit YNAB-Ziel steht das Ereignis erst im Log, nachdem YNAB sie gelöscht hat; ohne Ziel schreibt BB
+/// es allein. Die Buchung gilt danach als gelöscht. Trägt die gelöschte YNAB-Id für die Nachvollziehbarkeit; `None`, wenn BB ohne YNAB-Ziel
 /// verworfen hat (ADR 0112 Punkt 4, ledger-t8k2h, Version 2) und YNAB nichts davon erfuhr.
 type EntryDiscardedInBbPayload = {
     YnabTransactionId: string option
@@ -402,13 +402,15 @@ type EntryDiscardedAsDuplicateInBbPayload = {
 }
 
 /// Roman hat im Buchungs-Detail "Buchung löschen" gewählt (ledger-z6sya, ADR 0092, Actor
-/// `UserInBb`). Erst nachdem YNAB die Buchung gelöscht hat, steht das Ereignis im Log; die
-/// Buchung gilt danach als gelöscht. Trägt die gelöschte YNAB-Id und den Stand vor dem Löschen,
-/// den "Rückgängig" (`EntryRestoredInBb`) für die Neuanlage in YNAB braucht. Das Konto ist das
+/// `UserInBb`). Mit YNAB-Ziel steht das Ereignis erst im Log, nachdem YNAB die Buchung gelöscht hat; ohne Ziel
+/// schreibt BB es allein, ohne YNAB-Id. Die Buchung gilt danach als gelöscht. Trägt die in YNAB gelöschte Id (falls
+/// es eine gibt) und den Stand vor dem Löschen, den "Rückgängig" (`EntryRestoredInBb`) für die Neuanlage in YNAB braucht. Das Konto ist das
 /// der Buchung, es ändert sich nie.
 type EntryDeletedInBbPayload = {
     /// Die in YNAB gelöschte Id; `None`, wenn BB ohne YNAB-Ziel gelöscht hat (ADR 0112 Punkt 4, ledger-t8k2h,
-    /// Version 2). Dann hat YNAB die Buchung nie gelöscht.
+    /// Version 2). Dann hat YNAB die Buchung nie gelöscht. Ausnahme ohne Ziel: ist ein halber Split-Ersatz offen
+    /// (YNAB hat die Buchung schon gelöscht, `YnabDeletedTransactionId`), steht die gelöschte Id hier, damit ein
+    /// späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
     YnabTransactionId: string option
     Date: DateTime
     Amount: Money
@@ -427,11 +429,11 @@ type EntryDeletedInBbPayload = {
 }
 
 /// Roman hat das Löschen mit "Rückgängig" zurückgenommen (ledger-z6sya, ADR 0092 Punkt 2, Actor
-/// `UserInBb`). YNAB hat die Buchung unter neuer Id neu angelegt; das Ereignis hebt die Löschung
-/// auf, stiftet die neue YNAB-Id (und die Ersatz-`import_id`) und hält die alte als abgelöst fest
-/// (ADR 0058 Punkt 5).
+/// `UserInBb`). Das Ereignis hebt die Löschung auf. Hat YNAB die Buchung unter neuer Id neu angelegt, stiftet es
+/// die neue YNAB-Id (und die Ersatz-`import_id`) und hält die alte als abgelöst fest (ADR 0058 Punkt 5); ohne
+/// neue Id (nur in BB wiederhergestellt) stiftet es nichts.
 type EntryRestoredInBbPayload = {
-    /// Die im Lösch-Ereignis festgehaltene YNAB-Id; `None`, wenn das Löschen ohne YNAB lief (Version 2).
+    /// Die im Lösch-Ereignis festgehaltene YNAB-Id; `None`, wenn BB nur in BB wiederhergestellt hat (Version 2).
     OldYnabTransactionId: string option
     /// Die Id der Neuanlage in YNAB; `None`, wenn BB ohne YNAB wiederhergestellt hat (ohne YNAB-Ziel oder nach
     /// einem Löschen ohne YNAB, ledger-t8k2h). Dann stiftet das Ereignis keine Verknüpfung.

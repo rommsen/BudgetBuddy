@@ -517,7 +517,7 @@ let categoryCommandTests =
 
         // Review ledger-p4n7c: ohne YNAB-Ziel lief eine Kategorie auf einem Übertrag in `clearTransfer`, schrieb
         // `EntryTransferTargetClearedInBb` und danach über die abgelehnten Übertrags-Werkzeuge einen Fehlschlag, den
-        // „Erneut senden“ ohne Ziel nicht beheben kann. Bis ledger-t8k2h lehnt der Befehl ohne Ereignis ab.
+        // „Erneut senden“ ohne Ziel nicht beheben kann. Bis ledger-g6x1m lehnt der Befehl ohne Ereignis ab.
         testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag abgelehnt, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             appendAndApply [

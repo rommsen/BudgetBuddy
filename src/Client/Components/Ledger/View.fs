@@ -242,7 +242,7 @@ let private deletedBadge () =
     }
 
 /// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: in YNAB
-/// gelöscht vor wartend („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
+/// gelöscht vor gehaltenem möglichem Duplikat („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
 /// YNAB-Ziel nie, ADR 0112 Punkt 4) vor den übrigen Zuständen (Zu prüfen, Flag).
 type RowStatusMark =
     | RowDeleted
