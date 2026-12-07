@@ -1,7 +1,7 @@
 ---
 id: ledger-c9j4q
 title: "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-06

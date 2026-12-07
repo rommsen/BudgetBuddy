@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 09:21 -- Batch started: [ledger-h5d2n, ledger-c9j4q]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m", ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
+**Parallel:** scoped — Conductor nannte ledger-h5d2n und ledger-c9j4q; 2 Worker parallel, gemeinsame Stellen nur StructureGuardTests.fs und das README-Bullet YNAB-Ziel, Merge in Reihenfolge der Verifier
+
+---
+
 ## 2026-12-07 09:21 -- Modeling / Promoted: ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
 
 **Type:** Modeling / Promote
