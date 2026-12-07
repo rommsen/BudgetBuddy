@@ -600,6 +600,40 @@ let categoryCommandTests =
                 Expect.equal (entryOf entryId).PendingReplacement entryBefore.PendingReplacement "Ersatz bleibt offen"
                 Expect.equal mirrors.Value 0 "kein Spiegel"
 
+        // Review ledger-h5d2n: gemischte Lage, der Push ist da, die Werkzeuge nicht (der Endpoint liest sie getrennt).
+        // Der Wächter `| None, _ | _, None` gibt `CategoryNotSent` ohne Aufruf zurück.
+        testCase "mit Push, aber ohne Split- oder Übertrags-Werkzeuge: Erneut senden bei offenem Split-Fehlschlag tut nichts" <| fun () ->
+            let _, prepareSplitFailure = List.head retryWithoutTargetCases
+            let entryId, ynabId = seedLinked (Some catA)
+            prepareSplitFailure entryId ynabId
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).CategorizationWriteBackFailure
+            Expect.isSome failure "offener Split-Fehlschlag"
+            let mirrors = ref 0
+            let throwingSplit : SplitWriteTools = {
+                IsTrackingAccount = fun _ -> failwith "IsTrackingAccount ohne Werkzeuge gerufen"
+                PutCategory = fun _ _ -> failwith "PutCategory ohne Werkzeuge gerufen"
+                PutSplits = fun _ _ -> failwith "PutSplits ohne Werkzeuge gerufen"
+                Delete = fun _ -> failwith "Delete ohne Werkzeuge gerufen"
+                Create = fun _ -> failwith "Create ohne Werkzeuge gerufen"
+                TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
+            }
+            let throwingTransfer : TransferWriteTools =
+                { Push = fun _ _ -> failwith "Übertrags-Push ohne Werkzeuge gerufen"
+                  FetchPayees = fun () -> failwith "Payees ohne Werkzeuge gelesen" }
+            for label, tools, transfer in
+                [ "ohne Split-Werkzeuge", None, Some throwingTransfer
+                  "ohne Übertrags-Werkzeuge", Some throwingSplit, None ] do
+                let probe = okProbe ()
+                let result =
+                    retryCategorizationOrSplitWriteBack at (Some probe.Push) tools transfer entryId
+                    |> Async.RunSynchronously
+                Expect.equal result (Ok CategoryNotSent) $"{label}: nicht gesendet"
+                Expect.isEmpty probe.Calls $"{label}: kein Push"
+                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
+                Expect.equal (entryOf entryId).CategorizationWriteBackFailure failure $"{label}: Fehlschlag bleibt"
+            Expect.equal mirrors.Value 0 "kein Spiegel"
+
         testCase "zweite Änderung bei offenem Fehlschlag behält die erste Baseline, ein Erfolg beendet den Fehlschlag" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             let failing = PushProbe(Error (YnabError.NetworkError "x"))

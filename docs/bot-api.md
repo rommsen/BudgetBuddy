@@ -62,8 +62,8 @@ großzügigere Regel in BB greift nur, wenn eine Anfrage auf einem anderen Weg a
     Kassenbuch. Die Wiederholung liefert 200 `booked` mit `pushed_to_ynab: false` und
     `push_error: "Ob der Push zu YNAB gelang, ist unbekannt; der Spiegel gleicht ab"`. Bob
     bucht dann nicht neu; den Abgleich mit YNAB übernimmt der Spiegel (ADR 0021).
-  - Ohne YNAB-Ziel (in den Einstellungen fehlen YNAB-Token oder Standard-Budget, ADR 0112 Punkt 7): Der Commit bucht
-    nur ins Kassenbuch, ohne Push. Antwort 200 `booked` mit `pushed_to_ynab: false` und `push_error: null`, auch bei
+  - Ohne YNAB-Ziel (in den Einstellungen fehlen YNAB-Token oder Standard-Budget oder sind leer, auch nur aus
+    Leerzeichen, ADR 0112 Punkt 7): Der Commit bucht nur ins Kassenbuch, ohne Push. Antwort 200 `booked` mit `pushed_to_ynab: false` und `push_error: null`, auch bei
     einer Wiederholung. `pushed_to_ynab: false` ohne `push_error` heißt: ohne YNAB gebucht, nichts zu tun. Tagesgrenze,
     Datumsfenster und Kategorieprüfung gelten unverändert. In der Produktion sind Token und Budget eingerichtet; der
     Fall tritt dort erst mit dem Schalter „ohne YNAB“ (Etappe 4 Punkt 7) auf.

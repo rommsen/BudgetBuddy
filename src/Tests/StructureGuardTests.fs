@@ -890,7 +890,11 @@ let private apiWirings =
 /// Verhalten gegen die Datenbank („die echte Umgebung liest BBs Kategorienliste aus der Datenbank“).
 let isBotPushWired (bot: string) : bool =
     let code = fst (lex bot)
-    let liveDepsOn = @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=[\s\S]*?"
+    // Nur innerhalb des Records von `liveDepsOn`: bis zur schließenden Klammer auf der Einrückung der öffnenden. Ein
+    // Eintrag in einem späteren Record zählt nicht (Review ledger-c9j4q). Innere Klammern wie `Ok { … }` stehen nicht
+    // am Zeilenanfang und beenden die Suche nicht.
+    let liveDepsOn =
+        @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=\s*\n([ \t]*)\{(?:(?!\n\1\})[\s\S])*?"
     Regex.IsMatch(code, liveDepsOn + @"\bSetting\s*=\s*Persistence\.Settings\.getSetting[ \t]*\n")
     && Regex.IsMatch(code, liveDepsOn + @"\bPush\s*=\s*botPushOn\s+http[ \t]*\n")
     && Regex.IsMatch(code, @"\bliveDeps\s*\(berlinZone:\s*TimeZoneInfo\)\s*:\s*BotDeps\s*=\s*liveDepsOn\s+berlinZone\s+Server\.YnabClient\.sharedHttpClient\s*(?:\n|\z)")
@@ -1285,6 +1289,12 @@ let hostedServiceGuardTests =
                   "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn TimeZoneInfo.Utc Server.YnabClient.sharedHttpClient", "andere Zone" ] do
                 Expect.isFalse (isBotPushWired (real.Replace(original, replacement))) label
             Expect.isFalse (isBotPushWired $"// {real}") "nur im Kommentar"
+            // Der Eintrag steht nur in einem zweiten Record nach `liveDepsOn`.
+            for line, label in
+                [ "        Setting = Persistence.Settings.getSetting\n", "Einstellungen in einem späteren Record"
+                  "        Push = botPushOn http\n", "Push in einem späteren Record" ] do
+                let moved = real.Replace(line, "") + $"\nlet otherDeps : BotDeps =\n    {{\n{line}    }}\n"
+                Expect.isFalse (isBotPushWired moved) label
 
         testCase "Gegenbeweis: ein Speicher ohne echte Umgebung wird gemeldet" <| fun () ->
             let bound (body: string) = $"let liveConnectionStore: ConnectionStore =\n    {body}\n\nlet weiter = 1\n"

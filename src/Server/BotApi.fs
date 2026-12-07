@@ -59,20 +59,27 @@ let unknownPushStateText = "Ob der Push zu YNAB gelang, ist unbekannt; der Spieg
 /// 0112 Punkt 7). Mit YNAB-Ziel wie bisher (ledger-z71ka): verknüpft `true` ohne Fehler, offener Fehlschlag mit
 /// seinem Grund, unbekannter Ausgang mit `unknownPushStateText`. Ohne Ziel ist keine Buchung offen (ADR 0112 Punkt 4):
 /// nicht verknüpft heißt `false` ohne Fehler, „ohne YNAB gebucht, nichts zu tun“.
-let botPushAnswerOf (hasYnabTarget: bool) (state: Ledger.QueryHandlers.YnabPushState) : bool * string option =
-    match hasYnabTarget, state with
+let botPushAnswerOf
+    (ynabTarget: Server.YnabTarget.YnabTarget option)
+    (state: Ledger.QueryHandlers.YnabPushState)
+    : bool * string option =
+    match ynabTarget, state with
     | _, Ledger.QueryHandlers.LinkedInYnab -> true, None
-    | false, Ledger.QueryHandlers.NotLinkedToYnab _ -> false, None
-    | true, Ledger.QueryHandlers.NotLinkedToYnab (PushFailed failure) -> false, Some failure.Reason
-    | true, Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown -> false, Some unknownPushStateText
+    | None, Ledger.QueryHandlers.NotLinkedToYnab _ -> false, None
+    | Some _, Ledger.QueryHandlers.NotLinkedToYnab (PushFailed failure) -> false, Some failure.Reason
+    | Some _, Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown -> false, Some unknownPushStateText
 
 /// `pushed_to_ynab` und `push_error` eines frischen Commits, rein (ledger-c9j4q). Mit Ziel aus dem Ergebnis des
-/// Push, ohne Ziel `false` ohne Fehler: der Kern hat nur ins Kassenbuch geschrieben.
-let botFreshPushAnswerOf (hasYnabTarget: bool) (booked: YnabResult<'a>) : bool * string option =
-    match hasYnabTarget, booked with
-    | false, _ -> false, None
-    | true, Ok _ -> true, None
-    | true, Error err -> false, Some (ynabErrorText err)
+/// Push. Ohne Ziel hat der Kern nur ins Kassenbuch geschrieben: `Ok` heißt `false` ohne Fehler. Ein `Error` ohne Ziel
+/// liefert der Kern heute nicht; käme er, meldet die Antwort seinen Satz wie mit Ziel, statt ihn zu verschlucken.
+let botFreshPushAnswerOf
+    (ynabTarget: Server.YnabTarget.YnabTarget option)
+    (booked: YnabResult<'a>)
+    : bool * string option =
+    match ynabTarget, booked with
+    | None, Ok _ -> false, None
+    | Some _, Ok _ -> true, None
+    | _, Error err -> false, Some (ynabErrorText err)
 
 /// Ausgang eines Commits: gebucht, wegen der Tagesgrenze oder wegen des Datumsfensters am
 /// Berliner Tag des Commits abgelehnt (ADR 0068), wegen einer inzwischen in BB deaktivierten
@@ -477,14 +484,14 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
 
 /// Was das Kassenbuch zu einer schon geschriebenen Buchung sagt (ledger-z71ka), abgebildet über `botPushAnswerOf`
 /// mit dem Ziel dieses Versuchs (ledger-c9j4q). `None`, wenn unter der Id nichts steht.
-let private bookedFromLedger (hasYnabTarget: bool) (entryId: Ledger.Events.EntryId) : Async<BotCommitResult option> =
+let private bookedFromLedger (ynabTarget: Server.YnabTarget.YnabTarget option) (entryId: Ledger.Events.EntryId) : Async<BotCommitResult option> =
     async {
         let! state = Ledger.QueryHandlers.getYnabPushState entryId
         let (Ledger.Events.EntryId id) = entryId
         return
             state
             |> Option.map (fun state ->
-                let pushed, pushError = botPushAnswerOf hasYnabTarget state
+                let pushed, pushError = botPushAnswerOf ynabTarget state
                 { EntryId = id; PushedToYnab = pushed; PushError = pushError })
     }
 
@@ -538,7 +545,7 @@ let private bookWithinBotLimits
                         (ynabTarget |> Option.map (fun target request -> deps.Push target (p.Target.YnabAccountId, request)))
                         deps.TriggerMirror
                         booking
-                let pushed, pushError = botFreshPushAnswerOf ynabTarget.IsSome booked
+                let pushed, pushError = botFreshPushAnswerOf ynabTarget booked
                 return BotBooked { EntryId = id; PushedToYnab = pushed; PushError = pushError }
     }
 
@@ -558,7 +565,7 @@ let private bookPreview (deps: BotDeps) (p: BotPreview) (entryId: Ledger.Events.
         do! bookingGate.WaitAsync() |> Async.AwaitTask
         try
             let! ynabTarget = Server.YnabTarget.readWith deps.Setting
-            match! bookedFromLedger ynabTarget.IsSome entryId with
+            match! bookedFromLedger ynabTarget entryId with
             | Some booked -> return BotBooked booked
             | None ->
                 match! readCategoryState deps with

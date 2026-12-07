@@ -1604,33 +1604,42 @@ let botCategoryGroupTests =
 let botPushAnswerTests =
     let failed = Ledger.QueryHandlers.NotLinkedToYnab (PushFailed { Reason = "Netzwerkfehler: Timeout"; FailedAt = DateTime(2030, 1, 1, 9, 0, 0, DateTimeKind.Utc) })
     let unknown = Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown
+    let target : Server.YnabTarget.YnabTarget option = Some { Token = "ynab-token-kuenstlich"; Budget = YnabBudgetId "budget-kuenstlich" }
+    let noTarget : Server.YnabTarget.YnabTarget option = None
     testList "Bot-Schnittstelle (Antwort zum Push)" [
         testCase "mit YNAB-Ziel: verknüpft ist gepusht ohne Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf true Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
+            Expect.equal (botPushAnswerOf target Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
 
         testCase "mit YNAB-Ziel: ein offener Fehlschlag meldet seinen Grund" <| fun () ->
-            Expect.equal (botPushAnswerOf true failed) (false, Some "Netzwerkfehler: Timeout") "Grund des Fehlschlags"
+            Expect.equal (botPushAnswerOf target failed) (false, Some "Netzwerkfehler: Timeout") "Grund des Fehlschlags"
 
         testCase "mit YNAB-Ziel: ein unbekannter Ausgang meldet den unbekannten Stand" <| fun () ->
-            Expect.equal (botPushAnswerOf true unknown) (false, Some unknownPushStateText) "unbekannter Stand"
+            Expect.equal (botPushAnswerOf target unknown) (false, Some unknownPushStateText) "unbekannter Stand"
 
         testCase "ohne YNAB-Ziel: verknüpft ist gepusht ohne Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf false Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
+            Expect.equal (botPushAnswerOf noTarget Ledger.QueryHandlers.LinkedInYnab) (true, None) "verknüpft"
 
         testCase "ohne YNAB-Ziel: ein offener Fehlschlag meldet keinen Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf false failed) (false, None) "nichts offen"
+            Expect.equal (botPushAnswerOf noTarget failed) (false, None) "nichts offen"
 
         testCase "ohne YNAB-Ziel: ein unbekannter Ausgang meldet keinen Fehler" <| fun () ->
-            Expect.equal (botPushAnswerOf false unknown) (false, None) "nichts offen"
+            Expect.equal (botPushAnswerOf noTarget unknown) (false, None) "nichts offen"
 
         testCase "frischer Commit mit YNAB-Ziel: gelungener Push ist gepusht, gescheiterter meldet den Satz zum Fehler" <| fun () ->
-            Expect.equal (botFreshPushAnswerOf true (Ok "ynab-1")) (true, None) "gelungen"
+            Expect.equal (botFreshPushAnswerOf target (Ok "ynab-1")) (true, None) "gelungen"
             Expect.equal
-                (botFreshPushAnswerOf true (Error (YnabError.NetworkError "Timeout") : YnabResult<string>))
+                (botFreshPushAnswerOf target (Error (YnabError.NetworkError "Timeout") : YnabResult<string>))
                 (false, Some (ynabErrorText (YnabError.NetworkError "Timeout")))
                 "gescheitert"
 
-        testCase "frischer Commit ohne YNAB-Ziel: nicht gepusht und kein Fehler, auch wenn ein Ergebnis Error wäre" <| fun () ->
-            Expect.equal (botFreshPushAnswerOf false (Ok "ynab-1")) (false, None) "nur Kassenbuch"
-            Expect.equal (botFreshPushAnswerOf false (Error (YnabError.NetworkError "Timeout") : YnabResult<string>)) (false, None) "kein Fehler"
+        testCase "frischer Commit ohne YNAB-Ziel: gelungen ist nicht gepusht und ohne Fehler" <| fun () ->
+            Expect.equal (botFreshPushAnswerOf noTarget (Ok "ynab-1")) (false, None) "nur Kassenbuch"
+
+        // Review ledger-c9j4q: der Zweig ohne Ziel verwarf ein `Error` still. Heute liefert der Kern ohne Ziel immer `Ok`;
+        // käme doch ein Fehler, sieht Bob seinen Satz.
+        testCase "frischer Commit ohne YNAB-Ziel: ein Fehler des Kerns verschwindet nicht, Bob liest seinen Satz" <| fun () ->
+            Expect.equal
+                (botFreshPushAnswerOf noTarget (Error (YnabError.LocalWriteFailed "Kassenbuch nicht beschreibbar") : YnabResult<string>))
+                (false, Some "Kassenbuch nicht beschreibbar")
+                "Fehler gemeldet"
     ]
