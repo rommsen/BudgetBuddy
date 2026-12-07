@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 09:21 -- Modeling / Refined: ledger-c9j4q - Bobs Commit bucht ohne YNAB-Ziel ohne Push
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code verfeinert (Plan-Agent, Stand 5d5852a0). BotDeps bekommt Setting, Push nimmt das Ziel, ynabContext entfällt; das Ziel wird einmal je Versuch unter bookingGate gelesen; None geht bis addCashExpenseWith. Antwort über eine reine Abbildung in BotApi.fs (Ziel mal Zustand), getYnabPushState bleibt unverändert. Ohne Ziel und offener Fehlschlag ergibt push_error null (ADR 0112 Punkt 4). ledger-h5d2n am selben Tag an den neuen Zeilen nachgesehen.
+
+---
+
 ## 2026-12-07 08:54 -- Work session ended
 
 **Type:** Work / Session end
