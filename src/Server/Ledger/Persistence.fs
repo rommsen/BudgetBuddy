@@ -237,6 +237,9 @@ let migrateLedgerEntryColumns (conn: SqliteConnection) =
     // einer anderen zusammengelegt hat. NULL heißt: nicht aufgenommen. Vor dieser Spalte gab es
     // keine Zusammenlegung.
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN merged_into_entry_id TEXT NULL" |> ignore
+    // ledger-g6x1m: die Buchung wartet als Gegenbuchung aus BB auf YNABs Gegenbuchung. 0 ist für jede
+    // Bestandsbuchung richtig, vor dieser Spalte legte BB keine Gegenbuchung an.
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN awaits_counterpart_link INTEGER NOT NULL DEFAULT 0" |> ignore
 
 // ============================================
 // Übergang des Kassenbuch-Logs nach `events` (ADR 0083 Abschnitt 6, ledger-k9tm2)
@@ -434,7 +437,8 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             payee_before_transfer TEXT,
             possible_duplicate TEXT,
             pending_replacement TEXT,
-            merged_into_entry_id TEXT NULL
+            merged_into_entry_id TEXT NULL,
+            awaits_counterpart_link INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE INDEX IF NOT EXISTS idx_ledger_entries_account ON ledger_entries(account_id);
@@ -536,6 +540,7 @@ type private EntryRow = {
     possible_duplicate: string
     pending_replacement: string
     merged_into_entry_id: string
+    awaits_counterpart_link: int64
 }
 
 [<CLIMutable>]
@@ -741,6 +746,7 @@ let private rowToEntry (row: EntryRow) : Entry =
                 | Ok p -> p
                 | Error e -> failwith $"Offener Ersatz der Buchung {row.id} nicht lesbar: {e}")
         MergedIntoEntryId = toOption row.merged_into_entry_id |> Option.map (Guid.Parse >> EntryId)
+        AwaitsCounterpartLink = row.awaits_counterpart_link = 1L
     }
 
 let private rowToAccount (row: AccountRow) : LedgerAccount =
@@ -861,6 +867,7 @@ let private entryParams (entry: Entry) =
             match entry.MergedIntoEntryId with
             | Some (EntryId survivor) -> box (survivor.ToString())
             | None -> null
+        awaits_counterpart_link = (if entry.AwaitsCounterpartLink then 1 else 0)
         transfer_account_id =
             match entry.TransferAccountId with
             | Some (YnabAccountId a) -> box (a.ToString())
@@ -875,12 +882,12 @@ let private upsertEntrySql =
          (id, account_id, date, amount, currency, payee, memo, category_id, category_name,
           splits, cleared, transfer_entry_id, deleted_in_ynab, approved, flag_color, flag_name,
           transfer_account_id, split_transfer_counterparts, review_mark_write_back_failure,
-          categorization_write_back_failure, flag_write_back_failure, memo_write_back_failure, amount_write_back_failure, payee_write_back_failure, push_failure_reason, push_failure_at, linked_to_ynab, payee_before_transfer, possible_duplicate, pending_replacement, merged_into_entry_id)
+          categorization_write_back_failure, flag_write_back_failure, memo_write_back_failure, amount_write_back_failure, payee_write_back_failure, push_failure_reason, push_failure_at, linked_to_ynab, payee_before_transfer, possible_duplicate, pending_replacement, merged_into_entry_id, awaits_counterpart_link)
        VALUES
          (@id, @account_id, @date, @amount, @currency, @payee, @memo, @category_id,
           @category_name, @splits, @cleared, @transfer_entry_id, @deleted_in_ynab, @approved,
           @flag_color, @flag_name, @transfer_account_id, @split_transfer_counterparts,
-          @review_mark_write_back_failure, @categorization_write_back_failure, @flag_write_back_failure, @memo_write_back_failure, @amount_write_back_failure, @payee_write_back_failure, @push_failure_reason, @push_failure_at, @linked_to_ynab, @payee_before_transfer, @possible_duplicate, @pending_replacement, @merged_into_entry_id)
+          @review_mark_write_back_failure, @categorization_write_back_failure, @flag_write_back_failure, @memo_write_back_failure, @amount_write_back_failure, @payee_write_back_failure, @push_failure_reason, @push_failure_at, @linked_to_ynab, @payee_before_transfer, @possible_duplicate, @pending_replacement, @merged_into_entry_id, @awaits_counterpart_link)
        ON CONFLICT(id) DO UPDATE SET
           account_id = excluded.account_id,
           date = excluded.date,
@@ -911,7 +918,8 @@ let private upsertEntrySql =
           payee_before_transfer = excluded.payee_before_transfer,
           possible_duplicate = excluded.possible_duplicate,
           pending_replacement = excluded.pending_replacement,
-          merged_into_entry_id = excluded.merged_into_entry_id"""
+          merged_into_entry_id = excluded.merged_into_entry_id,
+          awaits_counterpart_link = excluded.awaits_counterpart_link"""
 
 /// Führt die abgeleitete Indextabelle `ledger_entry_split_categories` einer Buchung
 /// nach (ADR 0038): erst `DELETE` aller Zeilen dieser Buchung, dann `INSERT` je

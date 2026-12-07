@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-08
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-qvjvs, ledger-h5d2n]
+related_tasks: [ledger-qvjvs, ledger-h5d2n, ledger-g6x1m]
 related_adrs: [0021, 0048, 0055, 0087]
 related_research: []
 ---
@@ -35,3 +35,13 @@ ADR 0055 Punkt 7 sperrt Überträge zwischen Budget-Konten für den Kategorie-Pi
 
 ## Nachtrag 2026-12-07 (ledger-h5d2n)
 Ohne YNAB-Ziel (ADR 0112) sind die Übertrags-Werkzeuge `None` (`TransferWriteTools option`). `setEntryTransfer` lehnt dann nach den Sperren der Buchung ohne Ereignis und ohne Fehlschlag ab („Ein Übertrag lässt sich ohne YNAB noch nicht setzen.“), vor Verknüpfung, Ziel-Prüfung und dem Rückfall auf YNABs Payee-Liste; der Weg zurück über `setEntryCategory` lehnt wie seit ledger-p4n7c ab („Ein Übertrag lässt sich ohne YNAB noch nicht aufheben.“). Grund: ohne Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, und ein Ziel ohne Übertrags-Payee bräuchte eine neue Schema-Version von `EntryTransferTargetSetInBb`. ADR 0112 Punkt 5 und ledger-g6x1m heben die Ablehnung auf. Mit YNAB-Ziel bleibt der Weg dieses ADR unverändert. In der Produktion sind Token und Budget eingerichtet, der Fall ohne Ziel hat dort bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.
+
+## Nachtrag 2026-12-07 (ledger-g6x1m)
+Punkt 3 fällt (Roman, F3 und R1, 2026-12-07): Kennt BB die andere Seite eines Übertrags, geht der Weg zurück an jeder der
+beiden Seiten, auch ohne Payee vor dem Übertrag; die Buchung wird dann „ohne Payee“ (`NewPayee = None`, PUT mit
+`category_id`, `payee_id` und `payee_name` null), und BB nimmt die andere Seite im selben Schritt weg
+(`TransferCounterpartRemovedInBb`). Ist die andere Seite ein Bankimport, lehnt BB ab („Die andere Seite ist ein Bankimport.
+Ziel und Kategorie bitte dort ändern.“). Nur ohne bekannte andere Seite und ohne Payee davor bleibt die Ablehnung „BB kennt
+den Payee vor dem Übertrag nicht, bitte in YNAB ändern“. `EntryTransferTargetSetInBb` schreibt Version 2 mit
+`CounterpartEntryId` und `TransferPayeeId` als Option; Version 1 bleibt lesbar. Das Setzen legt die Gegenbuchung in BB an,
+ein Zielwechsel verschiebt sie (ADR 0113). Ohne YNAB-Ziel (ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7) lehnen Setzen und Aufheben weiter ab, bis ledger-n2c7d.

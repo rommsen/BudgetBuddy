@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 16:15 -- Task verified and completed: ledger-g6x1m - "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
+
+**Type:** Work / Task completion
+**Task:** ledger-g6x1m - "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
+**Summary:** BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar (Anlegen, Ziel wechseln als Verschieben, Memo, Aufheben, Löschen, Verwerfen); der Spiegel verknüpft YNABs Gegenbuchung über die Stufe Gegenbuchung aus BB statt eine zweite anzulegen; Ziel wechseln und Aufheben lehnen ab, wenn die andere Seite ein Bankimport ist
+**Duration:** 56m
+**Verification:** PASS (iteration 2)
+**Files changed:** 19
+**Tests added:** 21
+**ADRs written:** 0113 (Nachträge in ADR 0016, ADR 0089 und ADR 0112)
+
+---
+
+## 2026-12-07 16:03 -- Verification failed: ledger-g6x1m - Gegenbuchung eines Übertrags in BB, Kern mit YNAB-Ziel
+
+**Type:** Work / Verification failure
+**Task:** ledger-g6x1m - Gegenbuchung eines Übertrags in BB, Kern mit YNAB-Ziel
+**Iteration:** 1 of 3
+**Reasons:** ADR 0113 und zwei Kann-Zeilen behaupten, der nächste Spiegel-Lauf ziehe die andere Seite nach einem gescheiterten Zielwechsel oder Memo-Push zurück; der Code tut das nicht, sie bleibt bis zum gelungenen Erneut senden. Ein Satz im README-Bullet Wartet auf YNABs Gegenbuchung nennt den falschen Zeitpunkt. Code, Tests, Scope und Gate des Verifiers (VERIFY: PASS) in Ordnung
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-07 15:09 -- Batch started: [ledger-g6x1m]
 
 **Type:** Work / Batch start

@@ -46,7 +46,7 @@ let private capture (payee: string option) : Entry = {
     LinkedToYnab = false
     PushToYnabFailure = Some { Reason = "Zeitüberschreitung"; FailedAt = day }
     PayeeBeforeTransfer = None
-    PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None
+    PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false
 }
 
 let private observation (ynabId: string) (payee: string option) : YnabObservation = {

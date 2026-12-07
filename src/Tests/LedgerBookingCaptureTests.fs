@@ -1080,7 +1080,7 @@ let private entryWith (account: Guid) (payee: string) (amount: decimal) (categor
       LinkedToYnab = true
       PushToYnabFailure = None
       PayeeBeforeTransfer = None
-      PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None }
+      PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false }
 
 [<Tests>]
 let defaultsTests =

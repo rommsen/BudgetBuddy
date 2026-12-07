@@ -528,7 +528,8 @@ let categoryCommandTests =
                         OldTransferAccountId = None
                         NewTransferAccountId = YnabAccountId (Guid.NewGuid())
                         NewTransferAccountName = "Tagesgeld"
-                        TransferPayeeId = "payee"
+                        TransferPayeeId = Some "payee"
+                        CounterpartEntryId = None
                         NewPayee = Some "Transfer : Tagesgeld"
                     }
                 )

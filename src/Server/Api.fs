@@ -1128,7 +1128,7 @@ let private connectedTransferWriteTools (token: string) (budget: YnabBudgetId) :
     }
 
 /// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`:
-/// Übertrag setzen und aufheben lehnen dann ab (ledger-h5d2n, bis ledger-g6x1m).
+/// Übertrag setzen und aufheben lehnen dann ab (ledger-h5d2n, bis ledger-n2c7d).
 let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools option> =
     ynabPushWith Persistence.Settings.getSetting connectedTransferWriteTools
 
@@ -1196,14 +1196,19 @@ let ledgerApi : LedgerApi = {
     }
 
     // Buchung zum Übertrag machen oder das Ziel wechseln (ledger-qvjvs): Kassenbuch zuerst,
-    // dann der PUT, unter der Schreib-Sperre.
+    // dann der PUT, unter der Schreib-Sperre. Nach erfolgreichem PUT der Spiegel (F4, ledger-g6x1m).
     setEntryTransfer = fun entryId target -> async {
         match Validation.validateTransferRequest entryId target with
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             let! transfer = transferWriteTools ()
             return!
-                Ledger.CommandHandlers.setEntryTransfer DateTime.UtcNow transfer (Ledger.Events.EntryId entryId) target
+                Ledger.CommandHandlers.setEntryTransfer
+                    DateTime.UtcNow
+                    transfer
+                    Ledger.CommandHandlers.triggerMirrorInBackground
+                    (Ledger.Events.EntryId entryId)
+                    target
     }
 
     // Split setzen oder aufheben und nach YNAB zurückschreiben (ledger-kxme4, ADR 0058).

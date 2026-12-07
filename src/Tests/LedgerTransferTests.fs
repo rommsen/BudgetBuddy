@@ -141,7 +141,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setTransfer (probe: TransferProbe) (entryId: EntryId) (target: YnabAccountId) =
-    setEntryTransfer at (Some probe.Tools) entryId target |> Async.RunSynchronously
+    setEntryTransfer at (Some probe.Tools) ignore entryId target |> Async.RunSynchronously
 
 let private setCategory (probe: TransferProbe) (entryId: EntryId) (target: CategoryRef option) =
     setEntryCategory at (Some okCategoryPush) (Some probe.Tools) entryId (target |> Option.map (fun c -> c.CategoryId))
@@ -168,7 +168,8 @@ let private setBody (oldTarget: YnabAccountId option) (target: YnabAccountId) (n
         OldTransferAccountId = oldTarget
         NewTransferAccountId = target
         NewTransferAccountName = name
-        TransferPayeeId = "payee"
+        TransferPayeeId = Some "payee"
+        CounterpartEntryId = None
         NewPayee = Some (transferPayeeName name)
     }
 
@@ -280,7 +281,7 @@ let transferCommandTests =
             let tools =
                 { probe.Tools with
                     Push = fun id write -> typesAtPush <- eventTypesOf entryId; probe.Tools.Push id write }
-            let outcome = setEntryTransfer at (Some tools) entryId accounts.Target |> Async.RunSynchronously |> unwrap
+            let outcome = setEntryTransfer at (Some tools) ignore entryId accounts.Target |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.WriteBack CategorySent "gesendet"
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
@@ -293,7 +294,7 @@ let transferCommandTests =
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p ->
                 Expect.equal p.NewTransferAccountId accounts.Target "Ziel"
-                Expect.equal p.TransferPayeeId "payee-tagesgeld" "Payee-Id"
+                Expect.equal p.TransferPayeeId (Some "payee-tagesgeld") "Payee-Id"
                 Expect.equal p.OldCategory (Some catA) "alte Kategorie"
             | other -> failtest $"{other}"
             let entry = entryOf entryId
@@ -376,7 +377,7 @@ let transferCommandTests =
             Expect.equal probe.PayeeCalls 1 "YNABs Payee-Liste genau einmal"
             Expect.equal probe.Calls [ ynabId, MakeTransfer (string fetched) ] "PUT mit der Übertrags-Payee aus YNAB"
             match (loadEventsForEntry entryId |> Async.RunSynchronously |> List.last).Event.Body with
-            | EntryTransferTargetSetInBb p -> Expect.equal p.TransferPayeeId (string fetched) "das Ereignis trägt sie"
+            | EntryTransferTargetSetInBb p -> Expect.equal p.TransferPayeeId (Some (string fetched)) "das Ereignis trägt sie"
             | other -> failtest $"{other}"
 
         testCase "ein Ziel ohne gespeicherte Übertrags-Payee: scheitert YNAB oder kennt sie nicht, bleibt die heutige Ablehnung" <| fun () ->
@@ -511,7 +512,7 @@ let transferCommandTests =
                 for target, targetName in [ accounts.Target, "mit Übertrags-Payee"; accounts.NoPayee, "ohne Übertrags-Payee" ] do
                     let before = eventTypesOf entryId
                     Expect.equal
-                        (setEntryTransfer at None entryId target |> Async.RunSynchronously)
+                        (setEntryTransfer at None ignore entryId target |> Async.RunSynchronously)
                         (Error "Ein Übertrag lässt sich ohne YNAB noch nicht setzen.")
                         $"{name}, {targetName}: abgelehnt mit dem Satz"
                     Expect.equal (eventTypesOf entryId) before $"{name}, {targetName}: kein Ereignis"
@@ -539,7 +540,7 @@ let transferCommandTests =
                   deleted, "Die Buchung ist in YNAB gelöscht" ] do
                 let before = eventTypesOf entryId
                 Expect.equal
-                    (setEntryTransfer at None entryId accounts.Target |> Async.RunSynchronously)
+                    (setEntryTransfer at None ignore entryId accounts.Target |> Async.RunSynchronously)
                     (Error expected)
                     $"abgelehnt mit „{expected}“"
                 Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
@@ -575,7 +576,7 @@ let transferWriteGuardTests =
                     (fun () ->
                         Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
                         Expect.isEmpty probe.Calls "noch kein PUT")
-                    (setEntryTransfer at (Some probe.Tools) entryId accounts.Target)
+                    (setEntryTransfer at (Some probe.Tools) ignore entryId accounts.Target)
             Expect.equal (unwrap result).WriteBack CategorySent "gesendet"
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach dem Lauf"
             Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "ein PUT nach dem Lauf"
@@ -629,8 +630,10 @@ let transferMirrorTests =
             // Die Übertrags-Payee des Ziels kommt aus dem Spiegel-Lauf nach `ledger_accounts` (ledger-a7k4t).
             setTransfer (TransferProbe(Ok ())) entryId target |> unwrap |> ignore
             let eventsAfterCommand = eventTypesOf entryId
+            // Seit ledger-g6x1m legt BB die Gegenbuchung beim Setzen selbst an; der Spiegel verknüpft YNABs mit ihr.
+            let bbCounterpart = (entryOf entryId).TransferEntryId |> Option.get
 
-            // So liefert YNAB beide Seiten nach dem PUT.
+            // So liefert YNAB beide Seiten nach dem PUT (Gegenbuchung `uncleared`, Probelauf ledger-q5p0v).
             let afterPush =
                 { observation with
                     Payee = Some "Transfer : Tagesgeld ING"
@@ -644,18 +647,20 @@ let transferMirrorTests =
                     Amount = eur 500m
                     Payee = Some "Transfer : Girokonto"
                     Category = None
+                    Cleared = Uncleared
                     TransferAccountId = Some own
                     TransferYnabTransactionId = Some ynabId }
             let summary = runMirror at (fetchers 2L [ afterPush; counterpart ]) budgetId |> Async.RunSynchronously |> unwrap
-            Expect.equal summary.NewEntries 1 "nur die Gegenbuchung ist neu"
+            Expect.equal summary.NewEntries 0 "keine neue Buchung: die Gegenbuchung hat BB schon angelegt"
             Expect.equal summary.ChangedEntries 0 "die eigene Buchung zeigt keinen geänderten Stand"
 
             let counterpartEntryId = findEntryByLink YnabSystem counterpartId |> Async.RunSynchronously |> Option.get
+            Expect.equal counterpartEntryId bbCounterpart "YNABs Gegenbuchung ist mit der von BB angelegten verknüpft"
             Expect.notEqual counterpartEntryId entryId "eigene Buchung für die Gegenseite"
             Expect.equal (entryOf entryId).TransferEntryId (Some counterpartEntryId) "unsere Buchung kennt die Gegenbuchung"
             Expect.equal (entryOf counterpartEntryId).TransferEntryId (Some entryId) "die Gegenbuchung kennt unsere"
             let newOnOurs = eventTypesOf entryId |> List.skip eventsAfterCommand.Length
-            Expect.equal newOnOurs [ "EntryTransferCounterpartObservedInYnab" ] "nur die Verknüpfung, keine Beobachtung einer Änderung"
+            Expect.isEmpty newOnOurs "keine Verknüpfung und keine Beobachtung einer Änderung nötig"
 
             // Ein zweiter Lauf mit denselben Daten legt nichts doppelt an.
             let again = runMirror at (fetchers 3L [ afterPush; counterpart ]) budgetId |> Async.RunSynchronously |> unwrap
