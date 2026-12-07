@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 06:55 -- Batch started: [ledger-t8k2h, ledger-w3r9d]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-t8k2h - "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB", ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
+**Parallel:** scoped — Roman/Conductor nannte ledger-t8k2h und ledger-w3r9d; 2 Worker parallel, gemeinsame Stellen nur CommandHandlers.fs changeSplits und StructureGuardTests.apiWirings, Merge in Reihenfolge der Verifier
+
+---
+
 ## 2026-12-07 06:54 -- Modeling / Promoted: ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
 
 **Type:** Modeling / Promote

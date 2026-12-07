@@ -1,7 +1,7 @@
 ---
 id: ledger-w3r9d
 title: "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-06
