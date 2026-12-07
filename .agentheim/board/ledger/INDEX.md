@@ -11,19 +11,19 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 8
-- **Todo:** 2
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 183
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-c9j4q** — "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error" (feature) — `todo/ledger-c9j4q-bobs-push-ohne-ynab-ziel.md`
-- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `todo/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-c9j4q** — "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error" (feature) — `doing/ledger-c9j4q-bobs-push-ohne-ynab-ziel.md`
+- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `doing/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

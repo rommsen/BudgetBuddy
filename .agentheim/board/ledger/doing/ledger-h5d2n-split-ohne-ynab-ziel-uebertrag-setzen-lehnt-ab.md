@@ -1,7 +1,7 @@
 ---
 id: ledger-h5d2n
 title: "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-07
