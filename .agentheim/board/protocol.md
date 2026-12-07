@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 09:21 -- Modeling / Promoted: ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-07 09:21 -- Modeling / Promoted: ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-07 09:21 -- Modeling / Refined: ledger-c9j4q - Bobs Commit bucht ohne YNAB-Ziel ohne Push
 
 **Type:** Modeling / Refine
