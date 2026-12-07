@@ -667,7 +667,7 @@ let discardTests =
             let entryId = newEntryId ()
             let input : CashExpenseInput =
                 { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-            addCashExpense QuickAdd now entryId (fun () -> async.Return (Ok "ynab-qa")) ignore input
+            addCashExpense QuickAdd now entryId (Some (fun () -> async.Return (Ok "ynab-qa"))) ignore input
             |> Async.RunSynchronously |> ignore
             let deletes = ResizeArray()
             Expect.equal (discardWith deletes (Ok ()) entryId) (Error discardNotCapturedText) "abgelehnt"
@@ -735,7 +735,7 @@ let discardTests =
                     let id = newEntryId ()
                     let input : CashExpenseInput =
                         { AccountId = accounts.Bar; Date = today; Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-                    addCashExpense QuickAdd now id (fun () -> async.Return (Ok "ynab-discard-t-qa")) ignore input
+                    addCashExpense QuickAdd now id (Some (fun () -> async.Return (Ok "ynab-discard-t-qa"))) ignore input
                     |> Async.RunSynchronously |> ignore
                     id),
                 discardNotCapturedText
@@ -1228,7 +1228,7 @@ let private seedCash (actor: Actor) (account: LedgerAccountId) (date: DateTime) 
     let entryId = newEntryId ()
     let input : CashExpenseInput =
         { AccountId = account; Date = date; Amount = eur amount; Payee = Some payee; Memo = None; Category = Some food }
-    addCashExpense actor now entryId (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}")) ignore input
+    addCashExpense actor now entryId (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) ignore input
     |> Async.RunSynchronously
     |> ignore
     entryId
@@ -1386,7 +1386,7 @@ let payeeCategoryTests =
             let add (date: DateTime) (category: CategoryRef) =
                 let input : CashExpenseInput =
                     { AccountId = accounts.Bar; Date = date; Amount = eur -1m; Payee = Some payee; Memo = None; Category = Some category }
-                addCashExpense UserInBb now (newEntryId ()) (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}")) ignore input
+                addCashExpense UserInBb now (newEntryId ()) (Some (fun () -> async.Return (Ok $"y-{Guid.NewGuid()}"))) ignore input
                 |> Async.RunSynchronously |> ignore
             add (today.AddDays -1.0) food
             add (today.AddDays -10.0) other

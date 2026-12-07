@@ -6,7 +6,7 @@ status: accepted
 date: 2026-10-27
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-b0b7q, ledger-ay81j]
+related_tasks: [ledger-b0b7q, ledger-ay81j, ledger-c9j4q]
 related_adrs: [0004, 0013, 0067, 0068]
 related_research: []
 ---
@@ -54,3 +54,14 @@ Bob-Buchungen gehen ohne `import_id` an YNAB (ADR 0004, Nachtrag 2026-11-13). De
 `pushed_to_ynab: true`“ entfällt. Bei einer verlorenen Antwort meldet der Commit `pushed_to_ynab: false` mit `push_error`,
 und der Spiegel verknüpft die Buchung später. Ein erneuter Commit derselben `preview_id` liest den Stand aus dem
 Kassenbuch und pusht nicht. Texte und Grenzen (ADR 0068) sind unverändert.
+
+## Nachtrag 2026-12-07 (ledger-c9j4q, ADR 0112 Punkt 7)
+
+Ohne YNAB-Ziel (`YnabTarget.readWith`: Token oder Standard-Budget fehlen oder bestehen nur aus Leerzeichen) bucht der
+Commit nur ins Kassenbuch, ohne Push, ohne Fehlschlag-Ereignis und ohne Spiegel-Auslöser. Die Antwort ist 200 `booked`
+mit `pushed_to_ynab: false` und `push_error: null`, auch bei einem erneuten Commit derselben `preview_id`;
+`pushed_to_ynab: false` ohne `push_error` heißt „ohne YNAB gebucht, nichts zu tun“. Das Ziel liest jeder Versuch einmal
+unter der Buchungssperre, vor dem Blick ins Kassenbuch; es entscheidet keine Prüfung. Mit Ziel bleibt die Antwort wie
+bisher. Der Vertrag (Vorschau und Commit, Felder der Antwort, keine Lese-Route) und die Grenzen aus ADR 0068 sind
+unverändert, eine ohne Ziel gebuchte Buchung zählt in Tagessumme und Tageszahl wie jede andere. In der Produktion sind
+Token und Budget eingerichtet; der Fall ohne YNAB-Ziel hat dort bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.

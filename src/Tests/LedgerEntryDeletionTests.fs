@@ -487,7 +487,7 @@ let deletionCommandTests =
             let entryId = newEntryId ()
             let input : CashExpenseInput =
                 { AccountId = account.Ledger; Date = DateTime(2026, 11, 9); Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-            addCashExpense UserInBb at entryId (fun () -> async.Return (Error (YnabError.NetworkError "weg"))) ignore input
+            addCashExpense UserInBb at entryId (Some (fun () -> async.Return (Error (YnabError.NetworkError "weg")))) ignore input
             |> Async.RunSynchronously
             |> ignore
             let before = eventsOf entryId |> List.length
@@ -736,7 +736,7 @@ let private seedUnlinked (account: Account) : EntryId =
     let entryId = newEntryId ()
     let input : CashExpenseInput =
         { AccountId = account.Ledger; Date = DateTime(2026, 11, 9); Amount = eur -3m; Payee = Some "Kiosk"; Memo = None; Category = None }
-    addCashExpense UserInBb at entryId (fun () -> async.Return (Error (YnabError.NetworkError "weg"))) ignore input
+    addCashExpense UserInBb at entryId (Some (fun () -> async.Return (Error (YnabError.NetworkError "weg")))) ignore input
     |> Async.RunSynchronously
     |> ignore
     entryId

@@ -1901,7 +1901,7 @@ let ledgerQuickAddCommandTests =
             let push () : Async<YnabResult<string>> = async.Return (Ok ynabTxId)
 
             match
-                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) push noTrigger input
+                addCashExpense QuickAdd (DateTime(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) noTrigger input
                 |> Async.RunSynchronously
             with
             | Error err -> failtest $"addCashExpense sollte gelingen, war: {err}"
@@ -1933,7 +1933,7 @@ let ledgerQuickAddCommandTests =
                 async.Return (Error (YnabError.NetworkError "Timeout"))
 
             let result =
-                addCashExpense QuickAdd (DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) push noTrigger input
+                addCashExpense QuickAdd (DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) noTrigger input
                 |> Async.RunSynchronously
 
             match result with
@@ -1975,7 +1975,7 @@ let ledgerQuickAddCommandTests =
             let mutable triggerCount = 0
             let triggerMirror () = triggerCount <- triggerCount + 1
 
-            addCashExpense QuickAdd (DateTime(2026, 3, 8, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) push triggerMirror input
+            addCashExpense QuickAdd (DateTime(2026, 3, 8, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
             |> Async.RunSynchronously
             |> ignore
 
@@ -2011,7 +2011,7 @@ let ledgerQuickAddCommandTests =
                     |> Option.map (fun id ->
                         loadEventsForEntry id |> Async.RunSynchronously |> List.map (fun r -> r.EventType))
 
-            addCashExpense QuickAdd (DateTime(2026, 3, 10, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) push triggerMirror input
+            addCashExpense QuickAdd (DateTime(2026, 3, 10, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
             |> Async.RunSynchronously
             |> ignore
 
@@ -2037,7 +2037,7 @@ let ledgerQuickAddCommandTests =
             let mutable triggerCount = 0
             let triggerMirror () = triggerCount <- triggerCount + 1
 
-            addCashExpense QuickAdd (DateTime(2026, 3, 9, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) push triggerMirror input
+            addCashExpense QuickAdd (DateTime(2026, 3, 9, 9, 0, 0, DateTimeKind.Utc)) (newEntryId ()) (Some push) triggerMirror input
             |> Async.RunSynchronously
             |> ignore
 
@@ -2091,7 +2091,7 @@ let ledgerQuickAddWriteGuardTests =
                     (fun () ->
                         Expect.isEmpty (eventTypes ()) "noch kein CashExpenseAdded während des Laufs"
                         Expect.equal pushCalls 0 "noch kein Push")
-                    (addCashExpense Bob now entryId push noTrigger (freshInput "gesperrt"))
+                    (addCashExpense Bob now entryId (Some push) noTrigger (freshInput "gesperrt"))
 
             Expect.equal result (Ok entryId) "gebucht"
             Expect.equal (eventTypes ()) [ "CashExpenseAdded"; "EntryLinkedToYnab" ] "Ereignisse erst nach dem Lauf"
@@ -2105,7 +2105,7 @@ let ledgerQuickAddWriteGuardTests =
             let push () : Async<YnabResult<string>> = async.Return (Ok $"ynab-kfd5m-{Guid.NewGuid()}")
 
             LedgerWriteGuardProbe.serialized (fun () ->
-                let run = Async.StartAsTask(addCashExpense QuickAdd now (newEntryId ()) push trigger.Trigger (freshInput "auslöser"))
+                let run = Async.StartAsTask(addCashExpense QuickAdd now (newEntryId ()) (Some push) trigger.Trigger (freshInput "auslöser"))
                 Expect.isTrue (run.Wait 10000) "Befehl beendet")
 
             Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"

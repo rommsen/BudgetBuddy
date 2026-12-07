@@ -55,6 +55,25 @@ type BotCommitResult = {
 /// Push-Fehlschlag trägt: der Push lief nicht zu Ende (ledger-z71ka, Review).
 let unknownPushStateText = "Ob der Push zu YNAB gelang, ist unbekannt; der Spiegel gleicht ab"
 
+/// `pushed_to_ynab` und `push_error` einer schon gebuchten Buchung beim wiederholten Commit, rein (ledger-c9j4q, ADR
+/// 0112 Punkt 7). Mit YNAB-Ziel wie bisher (ledger-z71ka): verknüpft `true` ohne Fehler, offener Fehlschlag mit
+/// seinem Grund, unbekannter Ausgang mit `unknownPushStateText`. Ohne Ziel ist keine Buchung offen (ADR 0112 Punkt 4):
+/// nicht verknüpft heißt `false` ohne Fehler, „ohne YNAB gebucht, nichts zu tun“.
+let botPushAnswerOf (hasYnabTarget: bool) (state: Ledger.QueryHandlers.YnabPushState) : bool * string option =
+    match hasYnabTarget, state with
+    | _, Ledger.QueryHandlers.LinkedInYnab -> true, None
+    | false, Ledger.QueryHandlers.NotLinkedToYnab _ -> false, None
+    | true, Ledger.QueryHandlers.NotLinkedToYnab (PushFailed failure) -> false, Some failure.Reason
+    | true, Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown -> false, Some unknownPushStateText
+
+/// `pushed_to_ynab` und `push_error` eines frischen Commits, rein (ledger-c9j4q). Mit Ziel aus dem Ergebnis des
+/// Push, ohne Ziel `false` ohne Fehler: der Kern hat nur ins Kassenbuch geschrieben.
+let botFreshPushAnswerOf (hasYnabTarget: bool) (booked: YnabResult<'a>) : bool * string option =
+    match hasYnabTarget, booked with
+    | false, _ -> false, None
+    | true, Ok _ -> true, None
+    | true, Error err -> false, Some (ynabErrorText err)
+
 /// Ausgang eines Commits: gebucht, wegen der Tagesgrenze oder wegen des Datumsfensters am
 /// Berliner Tag des Commits abgelehnt (ADR 0068), wegen einer inzwischen in BB deaktivierten
 /// Kategorie abgelehnt (ledger-xeza9), nicht begonnen, weil BBs Kategorie-Zustand unter der
@@ -227,11 +246,14 @@ type BotDeps = {
     /// (ledger-xeza9). Ein Fehler sperrt Vorschau, Commit und Kategorienliste (fail-closed, 503).
     LoadCategoryLayout: unit -> Async<Result<Shared.Budgeting.CategoryLayout, string>>
     ResolveTarget: unit -> Async<Result<BotTarget, string>>
-    /// Der Push nach YNAB auf das Konto der Vorschau, mit dem Request, den die Barbuchung
-    /// (`Ledger.CommandHandlers.addCashBookingWith`) aus denselben Werten wie die
+    /// Eine Einstellung (live `Persistence.Settings.getSetting`), aus der `bookPreview` je Versuch das YNAB-Ziel liest
+    /// (`YnabTarget.readWith`, ledger-c9j4q, ADR 0112 Punkt 7).
+    Setting: string -> Async<string option>
+    /// Der Push nach YNAB an Token und Budget des Ziels, auf das Konto der Vorschau, mit dem Request, den die
+    /// Barbuchung (`Ledger.CommandHandlers.addCashBookingWith`) aus denselben Werten wie die
     /// Kassenbuch-Eingabe baut (ledger-bk3q8), ohne `import_id` (ledger-ay81j, ADR 0066
-    /// Nachtrag 2026-11-13).
-    Push: YnabAccountId * ManualTransactionRequest -> Async<YnabResult<string>>
+    /// Nachtrag 2026-11-13). Ohne Ziel wird er nicht aufgerufen (ledger-c9j4q).
+    Push: Server.YnabTarget.YnabTarget -> YnabAccountId * ManualTransactionRequest -> Async<YnabResult<string>>
     /// Das Buchen ins Kassenbuch mit anschließendem Push. Live ist das
     /// `Ledger.CommandHandlers.addCashExpense`; Tests lösen hier Ausnahmen vor und nach dem
     /// Schreiben aus (ledger-z71ka).
@@ -453,30 +475,27 @@ let private previewHandler (deps: BotDeps) (maxAmountEur: decimal) : HttpHandler
                 return! respond 500 (errorBody "preview_failed" previewFailedText []) earlyReturn ctx
         }
 
-/// Was das Kassenbuch zu einer schon geschriebenen Buchung sagt (ledger-z71ka): verknüpft,
-/// mit dem Grund des offenen Push-Fehlschlags, oder mit `unknownPushStateText`, wenn der Push
-/// nicht zu Ende lief. `None`, wenn unter der Id nichts steht.
-let private bookedFromLedger (entryId: Ledger.Events.EntryId) : Async<BotCommitResult option> =
+/// Was das Kassenbuch zu einer schon geschriebenen Buchung sagt (ledger-z71ka), abgebildet über `botPushAnswerOf`
+/// mit dem Ziel dieses Versuchs (ledger-c9j4q). `None`, wenn unter der Id nichts steht.
+let private bookedFromLedger (hasYnabTarget: bool) (entryId: Ledger.Events.EntryId) : Async<BotCommitResult option> =
     async {
         let! state = Ledger.QueryHandlers.getYnabPushState entryId
         let (Ledger.Events.EntryId id) = entryId
         return
             state
             |> Option.map (fun state ->
-                match state with
-                | Ledger.QueryHandlers.LinkedInYnab -> { EntryId = id; PushedToYnab = true; PushError = None }
-                | Ledger.QueryHandlers.NotLinkedToYnab (PushFailed failure) ->
-                    { EntryId = id; PushedToYnab = false; PushError = Some failure.Reason }
-                | Ledger.QueryHandlers.NotLinkedToYnab PushOutcomeUnknown ->
-                    { EntryId = id; PushedToYnab = false; PushError = Some unknownPushStateText })
+                let pushed, pushError = botPushAnswerOf hasYnabTarget state
+                { EntryId = id; PushedToYnab = pushed; PushError = pushError })
     }
 
 /// Prüft die Kategorie gegen BBs unter der Sperre gelesene Liste und Zustand (ledger-xeza9, ledger-b3q6w), dann Datumsfenster und Tagesgrenze
 /// am Zeitpunkt des Commits und bucht. Das Fenster wird neu geprüft, weil der Commit nach Berliner Mitternacht an einem
 /// anderen Tag liegen kann als die Vorschau (ledger-b7k2q, ADR 0068 Punkt 3). Ein `now` für Prüfung, Zählung und
-/// Buchung.
+/// Buchung. Ohne YNAB-Ziel (`ynabTarget = None`, ledger-c9j4q) bucht der Kern ohne Push; Prüfungen und ihre Reihenfolge
+/// hängen nicht am Ziel.
 let private bookWithinBotLimits
     (deps: BotDeps)
+    (ynabTarget: Server.YnabTarget.YnabTarget option)
     (list: Budgeting.CategoryList.CategoryList)
     (layout: Shared.Budgeting.CategoryLayout)
     (p: BotPreview)
@@ -510,23 +529,17 @@ let private bookWithinBotLimits
                     Memo = p.Memo
                     Category = Some ({ CategoryId = p.Category.Id; CategoryName = p.Category.Name } : Ledger.Events.CategoryRef)
                 }
-                match!
+                let! booked =
                     Ledger.CommandHandlers.addCashBookingWith
                         deps.AddCashExpense
                         Ledger.Events.Bob
                         now
                         entryId
-                        (fun request -> deps.Push (p.Target.YnabAccountId, request))
+                        (ynabTarget |> Option.map (fun target request -> deps.Push target (p.Target.YnabAccountId, request)))
                         deps.TriggerMirror
                         booking
-                with
-                | Ok _ -> return BotBooked { EntryId = id; PushedToYnab = true; PushError = None }
-                | Error err ->
-                    return
-                        BotBooked
-                            { EntryId = id
-                              PushedToYnab = false
-                              PushError = Some (ynabErrorText err) }
+                let pushed, pushError = botFreshPushAnswerOf ynabTarget.IsSome booked
+                return BotBooked { EntryId = id; PushedToYnab = pushed; PushError = pushError }
     }
 
 /// Prüfung von Kategorie, Datumsfenster und Tagesgrenze und Buchung unter einer Sperre (siehe
@@ -538,17 +551,19 @@ let private bookWithinBotLimits
 /// Aufruf (ledger-xeza9, Review). Ist er nicht lesbar, endet der Versuch mit
 /// `BotCategoryStateUnavailable`, ohne Buchung; `CommitOnce` ersetzt ihn beim nächsten Aufruf. Sonst
 /// bucht er mit derselben `entryId`, wieder unter Prüfung von Datumsfenster und Tagesgrenze am
-/// Zeitpunkt des Commits (ADR 0068).
+/// Zeitpunkt des Commits (ADR 0068). Das YNAB-Ziel liest der Versuch einmal unter der Sperre, vor dem Blick ins
+/// Kassenbuch (ledger-c9j4q, ADR 0112 Punkt 7); es entscheidet nur Push und Antwort, keine Prüfung.
 let private bookPreview (deps: BotDeps) (p: BotPreview) (entryId: Ledger.Events.EntryId) : Async<BotCommitOutcome> =
     async {
         do! bookingGate.WaitAsync() |> Async.AwaitTask
         try
-            match! bookedFromLedger entryId with
+            let! ynabTarget = Server.YnabTarget.readWith deps.Setting
+            match! bookedFromLedger ynabTarget.IsSome entryId with
             | Some booked -> return BotBooked booked
             | None ->
                 match! readCategoryState deps with
                 | None -> return BotCategoryStateUnavailable
-                | Some (list, layout) -> return! bookWithinBotLimits deps list layout p entryId
+                | Some (list, layout) -> return! bookWithinBotLimits deps ynabTarget list layout p entryId
         finally
             bookingGate.Release() |> ignore
     }
@@ -661,30 +676,13 @@ let handler (deps: BotDeps) : HttpHandler =
 // Echte Umgebung
 // ============================================
 
-let private ynabContext () : Async<Result<string * YnabBudgetId, string>> =
-    async {
-        let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-        let! budgetOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-        match tokenOpt, budgetOpt with
-        | None, _ -> return Error "Kein YNAB-Token eingerichtet"
-        | _, None -> return Error "Kein Standard-Budget eingerichtet"
-        | Some token, Some budgetId -> return Ok (token, YnabBudgetId budgetId)
-    }
-
-/// Bobs Push mit dem `HttpClient` des Einzel-Posts (ledger-ay81j): Token und Budget aus
-/// `context`, die Barbuchung ohne `import_id`, ohne Flag und ohne Übertrag auf das Konto der
-/// Vorschau.
+/// Bobs Push mit dem `HttpClient` des Einzel-Posts (ledger-ay81j): Token und Budget aus dem YNAB-Ziel
+/// (ledger-c9j4q), die Barbuchung ohne `import_id`, ohne Flag und ohne Übertrag auf das Konto der Vorschau.
 let botPushOn
     (http: System.Net.Http.HttpClient)
-    (context: unit -> Async<Result<string * YnabBudgetId, string>>)
-    : YnabAccountId * ManualTransactionRequest -> Async<YnabResult<string>> =
-    fun (ynabAccountId, request) ->
-        async {
-            match! context () with
-            | Error reason -> return Error (YnabError.Unauthorized reason)
-            | Ok (token, budgetId) ->
-                return! Server.YnabClient.createTransactionOn http None None None token budgetId ynabAccountId request
-        }
+    : Server.YnabTarget.YnabTarget -> YnabAccountId * ManualTransactionRequest -> Async<YnabResult<string>> =
+    fun target (ynabAccountId, request) ->
+        Server.YnabClient.createTransactionOn http None None None target.Token target.Budget ynabAccountId request
 
 /// Die Umgebung der laufenden App mit dem `HttpClient` des Einzel-Posts. Eine Instanz teilt sich
 /// einen Vorschau-Speicher.
@@ -706,7 +704,8 @@ let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : B
                         return
                             Ok { LedgerAccountId = account.LedgerAccountId; YnabAccountId = account.YnabAccountId; AccountName = account.AccountName }
                 }
-        Push = botPushOn http ynabContext
+        Setting = Persistence.Settings.getSetting
+        Push = botPushOn http
         AddCashExpense = Ledger.CommandHandlers.addCashExpense
         TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
         Store = BotPreviewStore()
