@@ -702,9 +702,13 @@ let integrationTests =
         // ledger-q5p0v (Teil 0 von ledger-g6x1m): was YNAB bei Übertrag setzen (PUT und POST), Ziel wechseln,
         // Aufheben und Löschen an beiden Seiten eines Übertrags liefert, auch mit einer Quelle mit `import_id`,
         // und was der Delta-Abruf (`last_knowledge_of_server`) nach jeder Handlung zeigt. Schreibt nur in das
-        // Budget "Test" (Name vor dem ersten Schreiben geprüft) und löscht jede Buchung, die es anlegt oder die
-        // YNAB dazu anlegt, auch bei Fehlschlag. Die Ausgabe nennt Rollen statt Ids und Konten A, B, C statt
-        // Kontonamen. Die Erwartungen geben wieder, was der Lauf am 2026-12-07 beobachtet hat.
+        // Budget "Test" (Name vor dem ersten Schreiben geprüft), löscht vorher Reste abgebrochener Läufe (Memo
+        // beginnt mit der Marke) und danach jede Buchung, die es anlegt oder die YNAB dazu anlegt, auch bei
+        // Fehlschlag und bei 429. Höchstens 80 Anfragen je Lauf, das Aufräumen ausgenommen. Was der Test selbst
+        // ausgibt, auch in einer gescheiterten Erwartung, nennt Rollen statt Ids, Konten A, B, C statt Kontonamen
+        // und bei einem Fehler von YNAB nur Statuscode oder Fehlerart, nie den Antwortrumpf (die Zeilen "[YNAB]"
+        // aus `Server.YnabClient` nennen weiter Ids). Die Erwartungen geben wieder, was der Lauf am 2026-12-07
+        // beobachtet hat.
         testCase "Probelauf: was YNAB an beiden Seiten eines Übertrags anlegt, verschiebt und löscht (Budget Test)" <| fun () ->
             if not (shouldRunIntegrationTests()) then
                 Tests.skiptest "RUN_INTEGRATION_TESTS not set to 'true' - skipping integration test (set RUN_INTEGRATION_TESTS=true in .env to enable)"
@@ -713,14 +717,41 @@ let integrationTests =
             | None -> Tests.skiptest "YNAB_TOKEN not set in .env - skipping integration test"
             | Some token ->
                 let log (text: string) = printfn "[Probelauf q5p0v] %s" text
-                // Jede Anfrage an YNAB zählt (Rate-Limit 200 je Stunde).
+                // Jede Anfrage an YNAB zählt (Rate-Limit 200 je Stunde). Ab `requestLimit` bricht der Test vor der
+                // nächsten Handlung ab; das Aufräumen zählt getrennt und ist von der Grenze ausgenommen.
+                let requestLimit = 80
                 let requests = ref 0
-                let write (what: string) (call: Async<YnabResult<'T>>) : 'T =
+                let cleanupRequests = ref 0
+                let limited (what: string) =
+                    if requests.Value >= requestLimit then
+                        failtest $"{what}: Obergrenze von {requestLimit} Anfragen je Lauf erreicht, Abbruch vor dieser Handlung"
                     requests.Value <- requests.Value + 1
+                // Nur Statuscode oder Fehlerart, nie der Text aus YNABs Antwort (er kann Ids und Namen enthalten).
+                let errorKind (e: YnabError) =
+                    let status (message: string) =
+                        let found = System.Text.RegularExpressions.Regex.Match(message, @"HTTP (\d{3})")
+                        if found.Success then Some $"HTTP {found.Groups.[1].Value}" else None
+                    match e with
+                    | YnabError.RateLimitExceeded _ -> "HTTP 429"
+                    | YnabError.Unauthorized _ -> "HTTP 401"
+                    | YnabError.InvalidResponse "Transaction not found" -> "HTTP 404"
+                    | YnabError.InvalidResponse m when m.StartsWith "Bad request" -> "HTTP 400"
+                    | YnabError.InvalidResponse m when m.StartsWith "Conflict" -> "HTTP 409"
+                    | YnabError.InvalidResponse m -> status m |> Option.defaultValue "abgelehnte oder unlesbare Antwort"
+                    | YnabError.NetworkError m -> status m |> Option.defaultValue "Netzwerkfehler"
+                    | YnabError.ImportIdAlreadyInYnab -> "HTTP 409 (import_id schon vorhanden)"
+                    | YnabError.ReplacementRejectedByYnab _ -> "Anlage abgelehnt (HTTP 400 oder 404)"
+                    | _ -> "anderer Fehler"
+                let isNotFound (e: YnabError) =
+                    match e with
+                    | YnabError.InvalidResponse "Transaction not found" -> true
+                    | _ -> false
+                let write (what: string) (call: Async<YnabResult<'T>>) : 'T =
+                    limited what
                     match call |> Async.RunSynchronously with
                     | Ok value -> value
                     | Error (YnabError.RateLimitExceeded _) -> failtest $"{what}: YNAB meldet 429, Abbruch"
-                    | Error e -> failtest $"{what} gescheitert: {e}"
+                    | Error e -> failtest $"{what} gescheitert: {errorKind e}"
 
                 let budget =
                     write "Budgets lesen" (getBudgets token)
@@ -746,19 +777,17 @@ let integrationTests =
                     match Map.tryFind account.Id transferPayees with
                     | Some (YnabPayeeId id) -> string id
                     | None -> failtest "Konto ohne Übertrags-Payee, nichts angelegt"
-                let letterOf =
-                    [ accountA, "A"; accountB, "B"; accountC, "C" ]
-                    |> List.map (fun (a, letter) -> (let (YnabAccountId id) = a.Id in string id), letter)
-                    |> Map.ofList
-                let mask (text: string) =
-                    [ accountA, "A"; accountB, "B"; accountC, "C" ]
-                    |> List.fold (fun (t: string) (a, letter) -> t.Replace(a.Name, letter)) text
+                let accountIdText (account: YnabAccount) = let (YnabAccountId id) = account.Id in string id
+                let categoryIdText = let (YnabCategoryId id) = category.Id in string id
+                let lettered = [ accountA, "A"; accountB, "B"; accountC, "C" ]
+                let letterOf = lettered |> List.map (fun (a, letter) -> accountIdText a, letter) |> Map.ofList
+                let accountLetter (accountId: string) = Map.tryFind accountId letterOf |> Option.defaultValue "anderes Konto"
+                let letter (account: YnabAccount) = accountLetter (accountIdText account)
 
-                // Roher Abruf mit Zähler; 429 bricht ab.
+                // Roher Abruf. `fetch` zählt nicht, `get` zählt gegen die Obergrenze, `cleanupGet` getrennt.
                 use http = new System.Net.Http.HttpClient()
                 http.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}")
-                let get (path: string) =
-                    requests.Value <- requests.Value + 1
+                let fetch (path: string) =
                     let response =
                         http.GetAsync($"https://api.youneedabudget.com/v1/budgets/{budgetIdText}{path}")
                         |> Async.AwaitTask |> Async.RunSynchronously
@@ -766,6 +795,12 @@ let integrationTests =
                     if int response.StatusCode = 429 then failtest "GET: YNAB meldet 429, Abbruch"
                     if int response.StatusCode <> 200 then failtest $"GET: HTTP {int response.StatusCode}"
                     body
+                let get (path: string) =
+                    limited "GET"
+                    fetch path
+                let cleanupGet (path: string) =
+                    cleanupRequests.Value <- cleanupRequests.Value + 1
+                    fetch path
 
                 let parse (body: string) =
                     use doc = System.Text.Json.JsonDocument.Parse body
@@ -794,6 +829,25 @@ let integrationTests =
 
                 let suffix = Guid.NewGuid().ToString("N").Substring(0, 8)
                 let marker = "Probelauf ledger-q5p0v"
+                let ownMemo (t: ProbeTransaction) = t.Memo |> Option.exists (fun m -> m.StartsWith marker)
+
+                // Reste abgebrochener Läufe: jede lebende Buchung der letzten 30 Tage, deren Memo mit der Marke
+                // beginnt, vor dem ersten Schreiben löschen. Die Gegenbuchung trägt dasselbe Memo und geht mit der
+                // ersten Seite mit, ihr DELETE antwortet dann 404. Jeder andere Fehler bricht hier ab.
+                let stale =
+                    let since = DateTime.Today.AddDays(-30.0).ToString("yyyy-MM-dd")
+                    get $"/transactions?since_date={since}" |> parse |> snd
+                    |> List.filter (fun t -> not t.Deleted && ownMemo t)
+                let mutable staleDeleted = 0
+                let mutable staleGoneAlready = 0
+                for t in stale do
+                    limited "Reste löschen"
+                    match deleteTransaction token budget t.Id |> Async.RunSynchronously with
+                    | Ok () -> staleDeleted <- staleDeleted + 1
+                    | Error e when isNotFound e -> staleGoneAlready <- staleGoneAlready + 1
+                    | Error e -> failtest $"Reste früherer Läufe: DELETE gescheitert ({errorKind e}), Abbruch vor dem ersten Schreiben"
+                log $"Reste früherer Läufe: {List.length stale} gefunden, {staleDeleted} gelöscht, {staleGoneAlready} schon mitgelöscht (404)"
+
                 let roles = Collections.Generic.Dictionary<string, string>()
                 let latest = Collections.Generic.Dictionary<string, ProbeTransaction>()
                 let idOf (role: string) =
@@ -804,21 +858,47 @@ let integrationTests =
                     | true, role -> role
                     | _ -> "fremd"
                 let ofRole (role: string) = latest.[idOf role]
-                let render (o: ProbeTransaction) =
-                    let opt = Option.defaultValue "-"
-                    let account = Map.tryFind o.Account letterOf |> Option.defaultValue "anderes Konto"
+                // Eine Beobachtung ohne Ids und Kontonamen: Rollen, Konten A, B, C, Kategorie K, Lauf-Kennung als
+                // "<lauf>". Erwartungen vergleichen nur diese Sicht, damit auch ein roter Lauf nichts davon zeigt.
+                let view (o: ProbeTransaction) =
+                    let payee =
+                        match o.Payee with
+                        | None -> None
+                        | Some p when p.StartsWith marker -> Some p
+                        | Some p ->
+                            match lettered |> List.tryFind (fun (a, _) -> p = $"Transfer : {a.Name}") with
+                            | Some (_, l) -> Some $"Transfer : {l}"
+                            | None -> Some "anderer Payee"
                     let importId =
                         match o.ImportId with
-                        | Some i when i.Contains "q5p0v" -> i.Replace(suffix, "<lauf>")
-                        | Some _ -> "andere"
-                        | None -> "-"
+                        | Some i when i.Contains "q5p0v" -> Some (i.Replace(suffix, "<lauf>"))
+                        | Some _ -> Some "andere"
+                        | None -> None
                     let categoryText =
                         match o.CategoryId with
-                        | Some c when c = string (let (YnabCategoryId g) = category.Id in g) -> "K"
-                        | Some _ -> "andere"
-                        | None -> "-"
-                    let memo = o.Memo |> Option.map (fun m -> m.Replace(suffix, "<lauf>"))
-                    $"{roleOf o.Id}: Konto {account}, Datum {o.Date}, Betrag {o.Amount}, Payee {o.Payee |> Option.map mask |> opt}, Memo {opt memo}, cleared {o.Cleared}, approved {o.Approved}, Flag {opt o.Flag}, import_id {importId}, Kategorie {categoryText}, Gegenbuchung {o.Transfer |> Option.map roleOf |> opt}, gelöscht {o.Deleted}"
+                        | Some c when c = categoryIdText -> Some "K"
+                        | Some _ -> Some "andere"
+                        | None -> None
+                    {| Role = roleOf o.Id
+                       Account = accountLetter o.Account
+                       Date = o.Date
+                       Amount = o.Amount
+                       Payee = payee
+                       Memo = o.Memo |> Option.map (fun m -> m.Replace(suffix, "<lauf>"))
+                       Cleared = o.Cleared
+                       Approved = o.Approved
+                       Flag = o.Flag
+                       ImportId = importId
+                       Category = categoryText
+                       Transfer = o.Transfer |> Option.map roleOf
+                       Deleted = o.Deleted |}
+                let seen (role: string) = view (ofRole role)
+                let render (o: ProbeTransaction) =
+                    let v = view o
+                    let opt = Option.defaultValue "-"
+                    $"{v.Role}: Konto {v.Account}, Datum {v.Date}, Betrag {v.Amount}, Payee {opt v.Payee}, Memo {opt v.Memo}, cleared {v.Cleared}, approved {v.Approved}, Flag {opt v.Flag}, import_id {opt v.ImportId}, Kategorie {opt v.Category}, Gegenbuchung {opt v.Transfer}, gelöscht {v.Deleted}"
+                // Das gesendete Memo in derselben Sicht wie `view`.
+                let sentMemo (text: string) = Some (text.Replace(suffix, "<lauf>"))
 
                 let created (role: string) (id: string) = roles.[id] <- role
                 // Neue Ids im Delta bekommen eine Rolle, wenn sie auf eine bekannte zeigen, eine bekannte auf sie
@@ -848,12 +928,15 @@ let integrationTests =
                                     changed <- true
                                 | _ -> ()
 
+                // Erst nach dem Löschen der Reste, sonst stünden deren Löschungen im ersten Delta.
                 let knowledge =
                     let today = DateTime.Today.ToString("yyyy-MM-dd")
                     get $"/transactions?since_date={today}" |> parse |> fst
                 let start = knowledge
                 let knowledgeNow = ref knowledge
-                let delta (after: string) =
+                // Liefert die Rollen im Delta. Beobachtet am 2026-12-07: jedes Delta enthielt genau die berührten
+                // Seiten und keine fremden Einträge; beides ist Erwartung (fremde hier, die Rollen am Aufrufer).
+                let delta (after: string) : Set<string> =
                     let k, transactions = get $"/transactions?last_knowledge_of_server={knowledgeNow.Value}" |> parse
                     knowledgeNow.Value <- k
                     assignRoles transactions
@@ -862,6 +945,10 @@ let integrationTests =
                     for o in own do
                         latest.[o.Id] <- o
                         log $"  {render o}"
+                    Expect.equal (List.length foreign) 0 $"Delta nach {after}: keine fremden Einträge"
+                    own |> List.map (fun o -> roleOf o.Id) |> Set.ofList
+                let expectTouched (touched: Set<string>) (expected: string list) (after: string) =
+                    Expect.equal touched (Set.ofList expected) $"Delta nach {after}: genau die berührten Seiten"
 
                 let source (account: YnabAccount) (amount: decimal) (memo: string) (transferTo: YnabAccount option) (importId: string option) : SplitReplacement =
                     { AccountId = account.Id
@@ -887,144 +974,220 @@ let integrationTests =
                     write $"DELETE {role}" (deleteTransaction token budget (idOf role))
                 let partnerOf (role: string) = (ofRole role).Transfer |> Option.map roleOf
                 let alive (role: string) = not (ofRole role).Deleted
-                let accountIdText (account: YnabAccount) = let (YnabAccountId id) = account.Id in string id
-                let categoryIdText = let (YnabCategoryId id) = category.Id in string id
+                // Was die andere Seite beim Zielwechsel behält (Lauf 2026-12-07): Payee, Betrag, Memo, Prüfvermerk,
+                // Flag, `import_id`.
+                let kept (role: string) =
+                    let v = seen role
+                    (v.Payee, v.Amount, v.Memo, v.Cleared, v.Flag, v.ImportId)
                 // Wie YNAB die Gegenbuchung `counterpart` einer Quelle `origin` in `account` anlegt (Lauf 2026-12-07).
                 let expectCounterpart (origin: string) (counterpart: string) (originAccount: YnabAccount) (account: YnabAccount) =
-                    let o, c = ofRole origin, ofRole counterpart
-                    Expect.equal o.Transfer (Some c.Id) $"{origin} zeigt auf {counterpart}"
-                    Expect.equal c.Transfer (Some o.Id) $"{counterpart} zeigt auf {origin}"
-                    Expect.equal c.Account (accountIdText account) $"{counterpart} liegt im Zielkonto"
+                    let o, c = seen origin, seen counterpart
+                    Expect.equal o.Transfer (Some counterpart) $"{origin} zeigt auf {counterpart}"
+                    Expect.equal c.Transfer (Some origin) $"{counterpart} zeigt auf {origin}"
+                    Expect.equal c.Account (letter account) $"{counterpart} liegt im Zielkonto"
                     Expect.equal (c.Date, c.Amount, c.Memo) (o.Date, -o.Amount, o.Memo) $"{counterpart}: Datum und Memo der Quelle, Gegenbetrag"
-                    Expect.equal c.Payee (Some $"Transfer : {originAccount.Name}") $"{counterpart}: Payee Transfer : Konto der Quelle"
-                    Expect.equal (c.Cleared, c.Approved, c.Flag, c.ImportId, c.CategoryId) ("uncleared", true, None, None, None)
+                    Expect.equal c.Payee (Some $"Transfer : {letter originAccount}") $"{counterpart}: Payee Transfer : Konto der Quelle"
+                    Expect.equal (c.Cleared, c.Approved, c.Flag, c.ImportId, c.Category) ("uncleared", true, None, None, None)
                         $"{counterpart}: uncleared, approved, ohne Flag, ohne import_id, ohne Kategorie"
-                    Expect.equal (o.Cleared, o.Approved, o.Flag, o.CategoryId) ("cleared", true, Some "purple", None)
+                    Expect.equal (o.Cleared, o.Approved, o.Flag, o.Category) ("cleared", true, Some "purple", None)
                         $"{origin} behält cleared, approved und Flag und verliert die Kategorie"
 
                 let cKind = if accountC.OnBudget then "Budget-Konto" else "Tracking-Konto"
                 log $"Konten: A und B offene Budget-Konten, C offenes {cKind}; Kategorie K"
-                try
-                    // P1, PUT-Weg: normale Buchung in A mit Kategorie, Flag, cleared, dann Übertrags-Payee nach B.
-                    post "Q1" (source accountA -11.11m "Q1" None None)
-                    delta "POST Q1 (normale Buchung)"
-                    putTransfer "Q1" accountB
-                    delta "PUT Übertrags-Payee B auf Q1"
-                    let g1 = partnerOf "Q1" |> Option.defaultWith (fun () -> failtest "PUT: Q1 ohne Gegenbuchung")
-                    expectCounterpart "Q1" g1 accountA accountB
-
-                    // P2 bis P5 per POST-Weg, P6 und P7 mit import_id per PUT-Weg, ein gemeinsamer Delta-Abruf.
-                    post "Q2" (source accountA -22.22m "Q2" (Some accountB) None)
-                    post "Q3" (source accountA -33.33m "Q3" (Some accountB) None)
-                    post "Q4" (source accountA -44.44m "Q4" (Some accountB) None)
-                    post "Q5" (source accountA -55.55m "Q5" (Some accountB) None)
-                    post "I6" (source accountA -66.66m "I6" None (Some $"BB:q5p0v-{suffix}-6"))
-                    post "I7" (source accountA -77.77m "I7" None (Some $"BB:q5p0v-{suffix}-7"))
-                    putTransfer "I6" accountB
-                    putTransfer "I7" accountB
-                    delta "POST Q2 bis Q5 als Übertrag nach B, POST I6 und I7 mit import_id, PUT Übertrags-Payee B auf I6 und I7"
-                    let g2 = partnerOf "Q2" |> Option.defaultWith (fun () -> failtest "POST: Q2 ohne Gegenbuchung")
-                    let g3 = partnerOf "Q3" |> Option.get
-                    let g5 = partnerOf "Q5" |> Option.get
-                    let g6 = partnerOf "I6" |> Option.defaultWith (fun () -> failtest "PUT: I6 ohne Gegenbuchung")
-                    let g7 = partnerOf "I7" |> Option.get
-                    for origin, counterpart in [ "Q2", g2; "Q3", g3; "Q5", g5; "I6", g6; "I7", g7 ] do
-                        expectCounterpart origin counterpart accountA accountB
-                    Expect.equal (ofRole "I6").ImportId (Some $"BB:q5p0v-{suffix}-6") "die Quelle behält ihre import_id"
-
-                    // Memo an einer Seite.
-                    write "Memo Q1" (updateMemo token budget (idOf "Q1") (Some $"{marker} {suffix} Q1 Memo neu an der Quelle"))
-                    delta "Memo an Q1 geändert"
-                    Expect.equal (ofRole g1).Memo (ofRole "Q1").Memo "YNAB zieht das Memo der Quelle an der Gegenbuchung nach"
-                    write "Memo Gegenbuchung Q2" (updateMemo token budget (idOf g2) (Some $"{marker} {suffix} Memo neu an der Gegenbuchung"))
-                    delta $"Memo an {g2} geändert"
-                    Expect.equal (ofRole "Q2").Memo (ofRole g2).Memo "YNAB zieht das Memo der Gegenbuchung an der Quelle nach"
-
-                    // Ziel wechseln: von der Ursprungsseite (Q1, B -> C) und von der Gegenseite (Gegenbuchung von Q2, A -> C).
-                    putTransfer "Q1" accountC
-                    delta "PUT Übertrags-Payee C auf Q1 (Ziel wechseln an der Ursprungsseite)"
-                    Expect.equal ((ofRole g1).Account, alive g1, partnerOf "Q1") (accountIdText accountC, true, Some g1)
-                        "die Gegenbuchung behält ihre Id und zieht ins neue Zielkonto"
-                    putTransfer g2 accountC
-                    delta $"PUT Übertrags-Payee C auf {g2} (Ziel wechseln an der Gegenseite)"
-                    Expect.equal ((ofRole "Q2").Account, alive "Q2", partnerOf g2) (accountIdText accountC, true, Some "Q2")
-                        "die Quelle behält ihre Id und zieht aus A ins neue Zielkonto"
-
-                    // Aufheben mit Kategorie und ohne Payee: Ursprungsseite Q1, Gegenseite Gegenbuchung von Q3.
-                    clear "Q1"
-                    delta "PUT Kategorie K ohne Payee auf Q1 (Aufheben an der Ursprungsseite)"
-                    Expect.isFalse (alive g1) "Aufheben löscht die Gegenbuchung"
-                    Expect.equal ((ofRole "Q1").CategoryId, (ofRole "Q1").Payee, (ofRole "Q1").Transfer) (Some categoryIdText, None, None)
-                        "Q1 hat Kategorie K, keinen Payee, keine Gegenbuchung"
-                    clear g3
-                    delta $"PUT Kategorie K ohne Payee auf {g3} (Aufheben an der Gegenseite)"
-                    Expect.isFalse (alive "Q3") "Aufheben an der Gegenbuchung löscht die Quelle"
-                    Expect.equal ((ofRole g3).CategoryId, (ofRole g3).Payee, (ofRole g3).Transfer, alive g3) (Some categoryIdText, None, None, true)
-                        "die Gegenbuchung lebt mit Kategorie K, ohne Payee und ohne Gegenbuchung"
-
-                    // Löschen: Ursprungsseite Q4, Gegenseite Gegenbuchung von Q5.
-                    delete "Q4"
-                    delta "DELETE Q4 (Ursprungsseite)"
-                    Expect.isFalse (alive (partnerOf "Q4" |> Option.defaultValue "Gegen(Q4)")) "DELETE der Quelle löscht die Gegenbuchung"
-                    delete g5
-                    delta $"DELETE {g5} (Gegenseite)"
-                    Expect.isFalse (alive "Q5") "DELETE der Gegenbuchung löscht die Quelle"
-
-                    // Quelle mit import_id: Ziel wechseln an der Gegenseite (I6), Löschen an der Gegenseite (I7).
-                    putTransfer g6 accountC
-                    delta $"PUT Übertrags-Payee C auf {g6} (Ziel wechseln an der Gegenseite einer Quelle mit import_id)"
-                    Expect.equal ((ofRole "I6").Account, alive "I6", (ofRole "I6").ImportId) (accountIdText accountC, true, Some $"BB:q5p0v-{suffix}-6")
-                        "die Quelle mit import_id zieht samt import_id aus A ins neue Zielkonto"
-                    delete g7
-                    delta $"DELETE {g7} (Gegenseite einer Quelle mit import_id)"
-                    Expect.isFalse (alive "I7") "DELETE der Gegenbuchung löscht auch eine Quelle mit import_id"
-
-                    // Ziel wechseln in ein Budget-Konto (oben war C das neue Ziel): Übertrag A -> C, dann Ziel B,
-                    // einmal an der Quelle (Q8), einmal an der Gegenbuchung in C (Q9).
-                    post "Q8" (source accountA -88.88m "Q8" (Some accountC) None)
-                    post "Q9" (source accountA -99.99m "Q9" (Some accountC) None)
-                    delta "POST Q8 und Q9 als Übertrag nach C"
-                    let g8 = partnerOf "Q8" |> Option.get
-                    let g9 = partnerOf "Q9" |> Option.get
-                    putTransfer "Q8" accountB
-                    putTransfer g9 accountB
-                    delta $"PUT Übertrags-Payee B auf Q8 (Ursprungsseite) und auf {g9} (Gegenseite)"
-                    Expect.equal ((ofRole g8).Account, alive g8, partnerOf "Q8") (accountIdText accountB, true, Some g8)
-                        "die Gegenbuchung zieht mit ihrer Id ins Budget-Konto B"
-                    Expect.equal ((ofRole "Q9").Account, alive "Q9", partnerOf g9) (accountIdText accountB, true, Some "Q9")
-                        "die Quelle zieht mit ihrer Id aus A ins Budget-Konto B"
-
-                    let summary (role: string) =
-                        let partner = partnerOf role |> Option.defaultValue "keine"
-                        $"{role} lebt {alive role}, Gegenbuchung {partner}"
-                    for role in [ "Q1"; g1; "Q2"; g2; "Q3"; g3; "Q4"; "Q5"; g5; "I6"; g6; "I7"; g7; "Q8"; g8; "Q9"; g9 ] do
-                        log $"Zusammenfassung: {summary role}"
-                finally
-                    // Aufräumen: jede eigene Buchung, die laut letztem Delta lebt, löschen (die andere Seite geht
-                    // dabei meist mit, ein zweites DELETE darauf darf scheitern). Dann prüfen, dass nichts übrig ist.
+                let failure =
                     try
-                        delta "Lauf (vor dem Aufräumen)"
-                        for id in List.ofSeq roles.Keys do
-                            let knownDeleted = match latest.TryGetValue id with | true, o -> o.Deleted | _ -> false
-                            if not knownDeleted then
-                                requests.Value <- requests.Value + 1
-                                let result = deleteTransaction token budget id |> Async.RunSynchronously
-                                let resultText = match result with Ok () -> "ok" | Error e -> string e
-                                log $"Aufräumen DELETE {roleOf id}: {resultText}"
-                                match result with
-                                | Ok () -> if latest.ContainsKey id then latest.[id] <- { latest.[id] with Deleted = true }
-                                | Error (YnabError.RateLimitExceeded _) -> failtest "Aufräumen: 429"
-                                | Error _ -> ()
+                        // P1, PUT-Weg: normale Buchung in A mit Kategorie, Flag, cleared, dann Übertrags-Payee nach B.
+                        post "Q1" (source accountA -11.11m "Q1" None None)
+                        let d = delta "POST Q1 (normale Buchung)"
+                        expectTouched d [ "Q1" ] "POST Q1"
+                        putTransfer "Q1" accountB
+                        let d = delta "PUT Übertrags-Payee B auf Q1"
+                        let g1 = partnerOf "Q1" |> Option.defaultWith (fun () -> failtest "PUT: Q1 ohne Gegenbuchung")
+                        expectTouched d [ "Q1"; g1 ] "PUT Übertrags-Payee B auf Q1"
+                        expectCounterpart "Q1" g1 accountA accountB
+
+                        // P2 bis P5 per POST-Weg, P6 und P7 mit import_id per PUT-Weg, ein gemeinsamer Delta-Abruf.
+                        post "Q2" (source accountA -22.22m "Q2" (Some accountB) None)
+                        post "Q3" (source accountA -33.33m "Q3" (Some accountB) None)
+                        post "Q4" (source accountA -44.44m "Q4" (Some accountB) None)
+                        post "Q5" (source accountA -55.55m "Q5" (Some accountB) None)
+                        post "I6" (source accountA -66.66m "I6" None (Some $"BB:q5p0v-{suffix}-6"))
+                        post "I7" (source accountA -77.77m "I7" None (Some $"BB:q5p0v-{suffix}-7"))
+                        putTransfer "I6" accountB
+                        putTransfer "I7" accountB
+                        let d = delta "POST Q2 bis Q5 als Übertrag nach B, POST I6 und I7 mit import_id, PUT Übertrags-Payee B auf I6 und I7"
+                        let g2 = partnerOf "Q2" |> Option.defaultWith (fun () -> failtest "POST: Q2 ohne Gegenbuchung")
+                        let g3 = partnerOf "Q3" |> Option.defaultWith (fun () -> failtest "POST: Q3 ohne Gegenbuchung")
+                        // Rolle der Gegenbuchung von Q4 jetzt festhalten: nach dem DELETE zeigt Q4 auf nichts mehr.
+                        let g4 = partnerOf "Q4" |> Option.defaultWith (fun () -> failtest "POST: Q4 ohne Gegenbuchung")
+                        let g5 = partnerOf "Q5" |> Option.defaultWith (fun () -> failtest "POST: Q5 ohne Gegenbuchung")
+                        let g6 = partnerOf "I6" |> Option.defaultWith (fun () -> failtest "PUT: I6 ohne Gegenbuchung")
+                        let g7 = partnerOf "I7" |> Option.defaultWith (fun () -> failtest "PUT: I7 ohne Gegenbuchung")
+                        expectTouched d [ "Q2"; g2; "Q3"; g3; "Q4"; g4; "Q5"; g5; "I6"; g6; "I7"; g7 ] "POST Q2 bis Q5, I6, I7"
+                        for origin, counterpart in [ "Q2", g2; "Q3", g3; "Q4", g4; "Q5", g5; "I6", g6; "I7", g7 ] do
+                            expectCounterpart origin counterpart accountA accountB
+                        Expect.equal (seen "I6").ImportId (Some "BB:q5p0v-<lauf>-6") "die Quelle behält ihre import_id"
+
+                        // Memo an einer Seite: beide Seiten tragen danach genau den gesendeten Text.
+                        let memoAtSource = $"{marker} {suffix} Q1 Memo neu an der Quelle"
+                        write "Memo Q1" (updateMemo token budget (idOf "Q1") (Some memoAtSource))
+                        let d = delta "Memo an Q1 geändert"
+                        expectTouched d [ "Q1"; g1 ] "Memo an Q1"
+                        Expect.equal ((seen "Q1").Memo, (seen g1).Memo) (sentMemo memoAtSource, sentMemo memoAtSource)
+                            "Q1 trägt das gesendete Memo, YNAB zieht es an der Gegenbuchung nach"
+                        let memoAtCounterpart = $"{marker} {suffix} Memo neu an der Gegenbuchung"
+                        write "Memo Gegenbuchung Q2" (updateMemo token budget (idOf g2) (Some memoAtCounterpart))
+                        let d = delta $"Memo an {g2} geändert"
+                        expectTouched d [ "Q2"; g2 ] $"Memo an {g2}"
+                        Expect.equal ((seen g2).Memo, (seen "Q2").Memo) (sentMemo memoAtCounterpart, sentMemo memoAtCounterpart)
+                            "die Gegenbuchung trägt das gesendete Memo, YNAB zieht es an der Quelle nach"
+
+                        // Ziel wechseln: von der Ursprungsseite (Q1, B -> C) und von der Gegenseite (Gegenbuchung von Q2, A -> C).
+                        // Die andere Seite behält ihre Id und zieht um; Payee, Betrag, Memo, Prüfvermerk, Flag, import_id bleiben.
+                        let before = kept g1
+                        putTransfer "Q1" accountC
+                        let d = delta "PUT Übertrags-Payee C auf Q1 (Ziel wechseln an der Ursprungsseite)"
+                        expectTouched d [ "Q1"; g1 ] "Ziel wechseln an Q1"
+                        Expect.equal ((seen g1).Account, alive g1, partnerOf "Q1", (seen "Q1").Payee) ("C", true, Some g1, Some "Transfer : C")
+                            "die Gegenbuchung behält ihre Id und zieht ins neue Zielkonto, Q1 hat Payee Transfer : C"
+                        Expect.equal (kept g1) before "die Gegenbuchung behält Payee, Betrag, Memo, Prüfvermerk, Flag und import_id"
+                        let before = kept "Q2"
+                        putTransfer g2 accountC
+                        let d = delta $"PUT Übertrags-Payee C auf {g2} (Ziel wechseln an der Gegenseite)"
+                        expectTouched d [ "Q2"; g2 ] $"Ziel wechseln an {g2}"
+                        Expect.equal ((seen "Q2").Account, alive "Q2", partnerOf g2, (seen g2).Payee) ("C", true, Some "Q2", Some "Transfer : C")
+                            "die Quelle behält ihre Id und zieht aus A ins neue Zielkonto, die Gegenbuchung hat Payee Transfer : C"
+                        Expect.equal (kept "Q2") before "die Quelle behält Payee, Betrag, Memo, Prüfvermerk, Flag und import_id"
+
+                        // Aufheben mit Kategorie und ohne Payee: Ursprungsseite Q1, Gegenseite Gegenbuchung von Q3.
+                        clear "Q1"
+                        let d = delta "PUT Kategorie K ohne Payee auf Q1 (Aufheben an der Ursprungsseite)"
+                        expectTouched d [ "Q1"; g1 ] "Aufheben an Q1"
+                        Expect.equal ((seen g1).Deleted, (seen g1).Payee, (seen g1).Transfer) (true, None, None)
+                            "Aufheben löscht die Gegenbuchung, gelöscht ohne Payee und ohne transfer_transaction_id"
+                        Expect.equal ((seen "Q1").Category, (seen "Q1").Payee, (seen "Q1").Transfer, alive "Q1") (Some "K", None, None, true)
+                            "Q1 lebt mit Kategorie K, ohne Payee, ohne Gegenbuchung"
+                        clear g3
+                        let d = delta $"PUT Kategorie K ohne Payee auf {g3} (Aufheben an der Gegenseite)"
+                        expectTouched d [ "Q3"; g3 ] $"Aufheben an {g3}"
+                        // transfer_transaction_id der gelöschten Q3: beobachtet am 2026-12-07, nicht geprüft.
+                        Expect.isFalse (alive "Q3") "Aufheben an der Gegenbuchung löscht die Quelle"
+                        Expect.equal ((seen g3).Category, (seen g3).Payee, (seen g3).Transfer, alive g3) (Some "K", None, None, true)
+                            "die Gegenbuchung lebt mit Kategorie K, ohne Payee und ohne Gegenbuchung"
+
+                        // Löschen: Ursprungsseite Q4, Gegenseite Gegenbuchung von Q5. Gelöschte Datensätze tragen
+                        // `transfer_transaction_id` uneinheitlich (die direkt gelöschte Seite ohne, die mitgelöschte mit).
+                        // Erwartet ist genau das, was der Lauf am 2026-12-07 zeigte; der Spiegel darf sich bei
+                        // gelöschten Beobachtungen nicht auf `transfer_transaction_id` stützen.
+                        delete "Q4"
+                        let d = delta "DELETE Q4 (Ursprungsseite)"
+                        expectTouched d [ "Q4"; g4 ] "DELETE Q4"
+                        Expect.equal ((seen "Q4").Deleted, (seen "Q4").Transfer, (seen g4).Deleted, (seen g4).Transfer) (true, None, true, Some "Q4")
+                            "DELETE der Quelle löscht die Gegenbuchung; Q4 ohne, die Gegenbuchung mit Verweis auf Q4"
+                        delete g5
+                        let d = delta $"DELETE {g5} (Gegenseite)"
+                        expectTouched d [ "Q5"; g5 ] $"DELETE {g5}"
+                        Expect.equal ((seen g5).Deleted, (seen g5).Transfer, (seen "Q5").Deleted, (seen "Q5").Transfer) (true, None, true, Some g5)
+                            "DELETE der Gegenbuchung löscht die Quelle; die Gegenbuchung ohne, Q5 mit Verweis"
+
+                        // Quelle mit import_id: Ziel wechseln an der Gegenseite (I6), Löschen an der Gegenseite (I7).
+                        let before = kept "I6"
+                        putTransfer g6 accountC
+                        let d = delta $"PUT Übertrags-Payee C auf {g6} (Ziel wechseln an der Gegenseite einer Quelle mit import_id)"
+                        expectTouched d [ "I6"; g6 ] $"Ziel wechseln an {g6}"
+                        Expect.equal ((seen "I6").Account, alive "I6", partnerOf g6, (seen "I6").ImportId) ("C", true, Some "I6", Some "BB:q5p0v-<lauf>-6")
+                            "die Quelle mit import_id zieht mit ihrer Id samt import_id aus A ins neue Zielkonto"
+                        Expect.equal (kept "I6") before "die Quelle mit import_id behält Payee, Betrag, Memo, Prüfvermerk, Flag und import_id"
+                        delete g7
+                        let d = delta $"DELETE {g7} (Gegenseite einer Quelle mit import_id)"
+                        expectTouched d [ "I7"; g7 ] $"DELETE {g7}"
+                        Expect.equal ((seen "I7").Deleted, (seen "I7").ImportId) (true, Some "BB:q5p0v-<lauf>-7")
+                            "DELETE der Gegenbuchung löscht auch eine Quelle mit import_id, die import_id steht im gelöschten Datensatz"
+                        Expect.equal ((seen g7).Transfer, (seen "I7").Transfer) (None, Some g7)
+                            "wie bei Q5: die direkt gelöschte Gegenbuchung ohne, die mitgelöschte Quelle mit Verweis"
+
+                        // Ziel wechseln in ein Budget-Konto (oben war C das neue Ziel): Übertrag A -> C, dann Ziel B,
+                        // einmal an der Quelle (Q8), einmal an der Gegenbuchung in C (Q9).
+                        post "Q8" (source accountA -88.88m "Q8" (Some accountC) None)
+                        post "Q9" (source accountA -99.99m "Q9" (Some accountC) None)
+                        let d = delta "POST Q8 und Q9 als Übertrag nach C"
+                        let g8 = partnerOf "Q8" |> Option.defaultWith (fun () -> failtest "POST: Q8 ohne Gegenbuchung")
+                        let g9 = partnerOf "Q9" |> Option.defaultWith (fun () -> failtest "POST: Q9 ohne Gegenbuchung")
+                        expectTouched d [ "Q8"; g8; "Q9"; g9 ] "POST Q8 und Q9"
+                        let beforeG8, beforeQ9 = kept g8, kept "Q9"
+                        putTransfer "Q8" accountB
+                        putTransfer g9 accountB
+                        let d = delta $"PUT Übertrags-Payee B auf Q8 (Ursprungsseite) und auf {g9} (Gegenseite)"
+                        expectTouched d [ "Q8"; g8; "Q9"; g9 ] "Ziel wechseln an Q8 und an der Gegenbuchung von Q9"
+                        Expect.equal ((seen g8).Account, alive g8, partnerOf "Q8") ("B", true, Some g8)
+                            "die Gegenbuchung zieht mit ihrer Id ins Budget-Konto B"
+                        Expect.equal (kept g8) beforeG8 "die Gegenbuchung von Q8 behält Payee, Betrag, Memo, Prüfvermerk, Flag und import_id"
+                        Expect.equal ((seen "Q9").Account, alive "Q9", partnerOf g9) ("B", true, Some "Q9")
+                            "die Quelle zieht mit ihrer Id aus A ins Budget-Konto B"
+                        Expect.equal (kept "Q9") beforeQ9 "Q9 behält Payee, Betrag, Memo, Prüfvermerk, Flag und import_id"
+
+                        let summary (role: string) =
+                            let partner = partnerOf role |> Option.defaultValue "keine"
+                            $"{role} lebt {alive role}, Gegenbuchung {partner}"
+                        for role in [ "Q1"; g1; "Q2"; g2; "Q3"; g3; "Q4"; g4; "Q5"; g5; "I6"; g6; "I7"; g7; "Q8"; g8; "Q9"; g9 ] do
+                            log $"Zusammenfassung: {summary role}"
+                        None
                     with ex ->
-                        log $"Aufräumen abgebrochen: {ex.Message}"
-                    let _, sinceStart = get $"/transactions?last_knowledge_of_server={start}" |> parse
-                    assignRoles sinceStart
-                    let left = sinceStart |> List.filter (fun t -> roles.ContainsKey t.Id && not t.Deleted)
-                    let today = DateTime.Today.AddDays(-1.0).ToString("yyyy-MM-dd")
-                    let _, recent = get $"/transactions?since_date={today}" |> parse
-                    let leftRecent =
-                        recent |> List.filter (fun t -> not t.Deleted && (roles.ContainsKey t.Id || (t.Memo |> Option.exists (fun m -> m.Contains marker))))
-                    log $"Nach dem Aufräumen: {List.length left} eigene lebende Buchungen im Delta seit Start, {List.length leftRecent} im Abruf seit gestern; {roles.Count} Rollen; {requests.Value} Anfragen an YNAB"
-                    for o in left @ leftRecent do log $"  übrig: {render o}"
-                    Expect.isEmpty (left @ leftRecent) "keine Buchung des Probelaufs bleibt im Budget Test"
+                        Some (System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture ex)
+
+                // Aufräumen, ohne Obergrenze. Schritt 1: jede eigene Rolle löschen, die nicht als gelöscht bekannt
+                // ist, auch ohne vorherigen Abruf (nach einem 429 scheitert jeder GET). Ein Fehler wird geloggt, die
+                // Schleife macht weiter; 404 heißt, YNAB hat die Seite mit der anderen schon gelöscht (beobachtet am
+                // 2026-12-07, hier nur geloggt).
+                let attempted = Collections.Generic.HashSet<string>()
+                let cleanupDelete (id: string) =
+                    attempted.Add id |> ignore
+                    cleanupRequests.Value <- cleanupRequests.Value + 1
+                    let resultText =
+                        try
+                            match deleteTransaction token budget id |> Async.RunSynchronously with
+                            | Ok () ->
+                                if latest.ContainsKey id then latest.[id] <- { latest.[id] with Deleted = true }
+                                "ok"
+                            | Error e -> errorKind e
+                        with ex -> $"Ausnahme {ex.GetType().Name}"
+                    log $"Aufräumen DELETE {roleOf id}: {resultText}"
+                let knownDeleted (id: string) =
+                    match latest.TryGetValue id with
+                    | true, o -> o.Deleted
+                    | _ -> false
+                for id in List.ofSeq roles.Keys do
+                    if not (knownDeleted id) then cleanupDelete id
+                // Schritt 2: Delta nur als Ergänzung, für Gegenbuchungen, die noch keine Rolle hatten.
+                try
+                    let _, transactions = cleanupGet $"/transactions?last_knowledge_of_server={knowledgeNow.Value}" |> parse
+                    assignRoles transactions
+                    for o in transactions do
+                        if roles.ContainsKey o.Id then latest.[o.Id] <- o
+                    for o in transactions do
+                        if roles.ContainsKey o.Id && not o.Deleted && not (attempted.Contains o.Id) then cleanupDelete o.Id
+                with ex ->
+                    log $"Aufräumen: Ergänzung per Delta abgebrochen ({ex.GetType().Name})"
+                // Schritt 3: Schlussprüfung. Ist der Hauptteil gescheitert, bleibt dessen Fehler der gemeldete, die
+                // Schlussprüfung loggt dann nur.
+                let leftover =
+                    try
+                        let _, sinceStart = cleanupGet $"/transactions?last_knowledge_of_server={start}" |> parse
+                        assignRoles sinceStart
+                        let since = DateTime.Today.AddDays(-1.0).ToString("yyyy-MM-dd")
+                        let _, recent = cleanupGet $"/transactions?since_date={since}" |> parse
+                        let left =
+                            sinceStart @ recent
+                            |> List.filter (fun t -> not t.Deleted && (roles.ContainsKey t.Id || ownMemo t))
+                            |> List.distinctBy (fun t -> t.Id)
+                        log $"Nach dem Aufräumen: {List.length left} lebende Buchungen des Probelaufs (Delta seit Start und Abruf seit gestern); {roles.Count} Rollen; {requests.Value} Anfragen im Lauf, {cleanupRequests.Value} beim Aufräumen"
+                        for o in left do log $"  übrig: {render o}"
+                        Ok left
+                    with ex ->
+                        log $"Schlussprüfung abgebrochen ({ex.GetType().Name})"
+                        Error ex
+                match failure, leftover with
+                | Some original, _ -> original.Throw()
+                | None, Error ex -> System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw()
+                | None, Ok left -> Expect.isEmpty (left |> List.map (fun o -> (view o).Role)) "keine Buchung des Probelaufs bleibt im Budget Test"
     ]
