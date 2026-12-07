@@ -17,7 +17,7 @@ open Ledger.QueryHandlers
 open Client.DesignSystem
 
 let private entry (n: int) : LedgerEntryView =
-    { LedgerSelectionTests.entryOf n (-10m * decimal n) true false with LinkedToYnab = true }
+    { LedgerSelectionTests.entryOf n (-10m * decimal n) true false with LinkedToYnab = true; AwaitsYnab = false }
 
 let private idOf (n: int) = (entry n).Id
 
@@ -310,6 +310,7 @@ let noticeTests =
                 { linked with
                     DeletedInYnab = true
                     LinkedToYnab = false
+                    AwaitsYnab = true
                     ReviewMarkWriteBackFailure = Some "YNAB 500" }
             match noticeOf None NotAsked everything with
             | Some (DeletedNotice _) -> ()
@@ -318,7 +319,7 @@ let noticeTests =
             match noticeOf None NotAsked notLinked with
             | Some (NotInYnabNotice _) -> ()
             | other -> failtestf "Erwartet NotInYnabNotice, war %A" other
-            let markOnly = { notLinked with LinkedToYnab = true }
+            let markOnly = { notLinked with LinkedToYnab = true; AwaitsYnab = false }
             match noticeOf None NotAsked markOnly with
             | Some (ReviewMarkNotice hint) -> Expect.equal hint.Reason "YNAB 500" "Grund des Prüfvermerks"
             | other -> failtestf "Erwartet ReviewMarkNotice, war %A" other
@@ -334,7 +335,7 @@ let noticeTests =
                 text
                 "Push gescheitert am 10.09.2026 18:02: Netzwerkfehler. Erneut senden schickt die Buchung sofort."
                 "Satz mit Zeitpunkt und Grund"
-            let notice = noticeOf None NotAsked { linked with LinkedToYnab = false; PushToYnabFailure = Some failure }
+            let notice = noticeOf None NotAsked { linked with LinkedToYnab = false; AwaitsYnab = true; PushToYnabFailure = Some failure }
             Expect.equal
                 (notice |> Option.bind (detailNoticeActionMsg linked.Id))
                 (Some (StartRetryPush linked.Id))

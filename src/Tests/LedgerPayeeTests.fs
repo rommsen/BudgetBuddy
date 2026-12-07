@@ -148,11 +148,18 @@ let ruleTests =
             Expect.equal (payeeKey (Some "  ")) None "Leerraum"
             Expect.equal (payeeKey None) None "kein Payee"
 
-        testCase "gesperrt sind gelöscht, nicht verknüpft und Übertrag, je mit eigenem Satz" <| fun () ->
-            Expect.equal (payeeLockReason true true false) (Some payeeDeletedReason) "gelöscht"
-            Expect.equal (payeeLockReason false false false) (Some payeeNotInYnabReason) "nicht verknüpft"
-            Expect.equal (payeeLockReason false true true) (Some payeeTransferReason) "Übertrag"
-            Expect.equal (payeeLockReason false true false) None "änderbar"
+        // ledger-w3r9d: der zweite Parameter ist „wartet auf YNAB“ (ADR 0112 Punkt 4), nicht die Verknüpfung.
+        testCase "gesperrt sind gelöscht, wartend auf YNAB und Übertrag, je mit eigenem Satz" <| fun () ->
+            Expect.equal
+                (payeeLockReason true true false)
+                (Some "In YNAB gelöscht, der Payee lässt sich nicht ändern")
+                "gelöscht"
+            Expect.equal
+                (payeeLockReason false true false)
+                (Some "Noch nicht mit YNAB verknüpft, der Payee lässt sich erst danach ändern")
+                "wartet auf YNAB"
+            Expect.equal (payeeLockReason false false true) (Some "Ein Übertrag, der Payee ist dort das Zielkonto") "Übertrag"
+            Expect.equal (payeeLockReason false false false) None "frei"
 
         testCase "API-Grenze: leer, zu lang und fehlende Buchung, alle Fehler gesammelt" <| fun () ->
             let id = Guid.NewGuid()
@@ -366,9 +373,9 @@ let commandTests =
             Expect.equal (eventTypesOf transfer) [ "EntryObservedInYnab" ] "kein Ereignis (Übertrag)"
             Expect.isEmpty probe.Calls "kein Push"
 
-        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Die Sperre einer nicht verknüpften
-        // Buchung bleibt bis ledger-w3r9d.
-        testCase "ohne YNAB-Ziel: verknüpft nur EntryPayeeChangedInBb, PayeeNotSent; nicht verknüpft abgelehnt wie bisher" <| fun () ->
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Seit ledger-w3r9d (Punkt 4) wartet ohne Ziel
+        // keine Buchung auf YNAB: auch eine nicht verknüpfte ist änderbar.
+        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryPayeeChangedInBb, PayeeNotSent, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedLinked account (Some bankPayee)
             let outcome = setEntryPayee at None linked (Some "Rewe") |> Async.RunSynchronously |> unwrap
@@ -377,8 +384,12 @@ let commandTests =
             Expect.equal (eventTypesOf linked) [ "EntryObservedInYnab"; "EntryPayeeChangedInBb" ] "nur das Entscheidungs-Ereignis"
             Expect.isNone (entryOf linked).PayeeWriteBackFailure "kein Fehlschlag"
             let unlinked = seedUnlinked account
-            Expect.equal (setEntryPayee at None unlinked (Some "Rewe") |> Async.RunSynchronously) (Error payeeNotInYnabReason) "nicht verknüpft"
-            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded" ] "kein Ereignis (nicht verknüpft)"
+            let unlinkedOutcome = setEntryPayee at None unlinked (Some "Rewe") |> Async.RunSynchronously |> unwrap
+            Expect.equal unlinkedOutcome.PayeeChange PayeeChanged "nicht verknüpft: geändert"
+            Expect.equal unlinkedOutcome.PayeeWriteBack PayeeNotSent "nicht verknüpft: nicht gesendet"
+            Expect.equal (eventTypesOf unlinked) [ "CashExpenseAdded"; "EntryPayeeChangedInBb" ] "nicht verknüpft: nur das Entscheidungs-Ereignis"
+            Expect.isNone (entryOf unlinked).PayeeWriteBackFailure "nicht verknüpft: kein Fehlschlag"
+            Expect.equal (entryOf unlinked).Payee (Some "Rewe") "nicht verknüpft: Payee gesetzt"
 
         testCase "ohne YNAB-Ziel: Erneut senden tut nichts, der alte Fehlschlag bleibt stehen" <| fun () ->
             let entryId, _ = seedLinked (freshAccount ()) (Some bankPayee)
@@ -448,7 +459,7 @@ let commandTests =
             let entry = entryOf entryId
             Expect.equal entry.Payee None "BB bleibt ohne Payee"
             Expect.equal (entry.PayeeWriteBackFailure |> Option.map (fun f -> f.BaselinePayee)) (Some (Some "Rewe")) "Baseline"
-            let view = ReadModel.toEntryView Map.empty Map.empty DecidedInBb entry
+            let view = ReadModel.toEntryView true Map.empty Map.empty DecidedInBb entry
             Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Hinweisleiste hat ihren Grund"
             let ok = okProbe ()
             Expect.equal (retry ok.Push entryId |> unwrap) PayeeSent "erneut gesendet"
@@ -574,7 +585,7 @@ let commandTests =
             setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
             let loaded = entryOf entryId
             Expect.equal loaded.PayeeWriteBackFailure.Value.BaselinePayee (Some bankPayee) "Baseline aus der Datenbank"
-            let view = ReadModel.toEntryView Map.empty Map.empty DecidedInBb loaded
+            let view = ReadModel.toEntryView true Map.empty Map.empty DecidedInBb loaded
             Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Sicht trägt den Grund"
             Expect.equal view.Payee (Some "Rewe") "die Sicht trägt den neuen Payee"
             let replayed = eventsOf entryId |> List.map (fun r -> r.Event) |> replay |> Option.get

@@ -1148,7 +1148,7 @@ let payeeHintFor (rowState: PayeeRowState option) (entry: LedgerEntryView) : Pay
 let payeeLockFor (entry: LedgerEntryView) : string option =
     match heldLockReason entry with
     | Some reason -> Some reason
-    | None -> payeeLockReason entry.DeletedInYnab entry.LinkedToYnab entry.IsTransfer
+    | None -> payeeLockReason entry.DeletedInYnab entry.AwaitsYnab entry.IsTransfer
 
 /// Die Beschriftung des Pfeils an der Payee-Zeile (Screenreader und Tooltip).
 let payeeEditLabel = "Payee ändern"

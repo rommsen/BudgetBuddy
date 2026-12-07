@@ -47,6 +47,7 @@ let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEnt
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
@@ -447,7 +448,7 @@ let private payeeLabelTests =
 let private statusColumnTests =
     testList "Kennzeichen in der Payee-Zelle statt Spalte Status (ledger-cnaz3)" [
 
-        let linked = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe" with LinkedToYnab = true }
+        let linked = { entryView (accountId 1) (DateTime(2026, 3, 10)) "Rewe" with LinkedToYnab = true; AwaitsYnab = false }
 
         test "eine verknüpfte Buchung ohne Flag trägt kein Kennzeichen, auch wenn sie zu prüfen ist" {
             Expect.isEmpty (payeeMarks { linked with NeedsReview = false }) "geprüft"
@@ -456,7 +457,7 @@ let private statusColumnTests =
 
         test "das Flag steht vor dem Zustand" {
             Expect.equal (payeeMarks { linked with Flag = AskLena }) [ PayeeFlag AskLena ] "Lena"
-            Expect.equal (payeeMarks { linked with Flag = Marked; LinkedToYnab = false }) [ PayeeFlag Marked; PayeeNotInYnab ] "Flag, dann nicht in YNAB"
+            Expect.equal (payeeMarks { linked with Flag = Marked; LinkedToYnab = false; AwaitsYnab = true }) [ PayeeFlag Marked; PayeeNotInYnab ] "Flag, dann nicht in YNAB"
         }
 
         test "gelöscht vor doppelt? vor nicht in YNAB" {
@@ -467,10 +468,10 @@ let private statusColumnTests =
                   MatchPayee = Some "Rewe"
                   MatchCategoryName = None
                   MatchEntryId = None }
-            let unsure = { linked with PossibleDuplicate = Some duplicate; LinkedToYnab = false }
+            let unsure = { linked with PossibleDuplicate = Some duplicate; LinkedToYnab = false; AwaitsYnab = true }
             Expect.equal (payeeMarks { unsure with DeletedInYnab = true }) [ PayeeDeleted ] "gelöscht vor doppelt?"
             Expect.equal (payeeMarks unsure) [ PayeePossibleDuplicate ] "doppelt? vor nicht in YNAB"
-            Expect.equal (payeeMarks { linked with LinkedToYnab = false }) [ PayeeNotInYnab ] "nicht in YNAB"
+            Expect.equal (payeeMarks { linked with LinkedToYnab = false; AwaitsYnab = true }) [ PayeeNotInYnab ] "nicht in YNAB"
         }
     ]
 

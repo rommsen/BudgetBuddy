@@ -1015,6 +1015,14 @@ let ynabPushWith
         return target |> Option.map (fun t -> connected t.Token t.Budget)
     }
 
+/// Ist ein YNAB-Ziel aktiv (`YnabTarget.readWith`, ADR 0112 Punkt 1)? Die Lese-Endpoints des Kassenbuchs fragen es
+/// je Anfrage einmal: nur mit Ziel wartet eine nicht verknüpfte Buchung auf YNAB (Punkt 4, ledger-w3r9d).
+let private ynabTargetActive () : Async<bool> =
+    async {
+        let! target = YnabTarget.readWith Persistence.Settings.getSetting
+        return target.IsSome
+    }
+
 /// Der Push des Prüfvermerks (ADR 0050). Ohne YNAB-Ziel `None`, der Befehl schreibt dann nur in BB (ADR 0112).
 let private reviewMarkPush () : Async<Ledger.CommandHandlers.ReviewMarkPush option> =
     ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMark token budgetId)
@@ -1188,16 +1196,25 @@ let ledgerApi : LedgerApi = {
     // nur die Historie einer einzelnen Buchung greift auf das Ereignis-Log zu.
     getLedgerAccounts = fun () -> Ledger.QueryHandlers.getLedgerAccounts ()
 
-    getLedgerEntriesForAccount = fun accountId -> Ledger.QueryHandlers.getLedgerEntriesForAccount accountId
+    getLedgerEntriesForAccount = fun accountId -> async {
+        let! active = ynabTargetActive ()
+        return! Ledger.QueryHandlers.getLedgerEntriesForAccount active accountId
+    }
 
-    getLedgerEntriesPage = fun query -> Ledger.QueryHandlers.getLedgerEntriesPage query
+    getLedgerEntriesPage = fun query -> async {
+        let! active = ynabTargetActive ()
+        return! Ledger.QueryHandlers.getLedgerEntriesPage active query
+    }
 
     getLedgerPayeeSuggestions = fun query -> Ledger.QueryHandlers.getLedgerPayeeSuggestions query
     getPayeeCategorySuggestions = fun payee current -> Ledger.QueryHandlers.getPayeeCategorySuggestions payee current
 
     getLedgerAccountBalances = fun () -> Ledger.QueryHandlers.getLedgerAccountBalances ()
 
-    getEntriesNotInYnab = fun () -> Ledger.QueryHandlers.getEntriesNotInYnab ()
+    getEntriesNotInYnab = fun () -> async {
+        let! active = ynabTargetActive ()
+        return! Ledger.QueryHandlers.getEntriesNotInYnab active
+    }
 
     getEntryHistory = fun entryId -> Ledger.QueryHandlers.getEntryHistory entryId
 
@@ -1252,9 +1269,15 @@ let ledgerApi : LedgerApi = {
     // Die Kontenwahl aus `ledger_accounts`, ohne YNAB-Aufruf (ledger-a7k4t, ADR 0111 Punkt 11).
     getBudgetAccounts = fun () -> Ledger.QueryHandlers.getBudgetAccounts ()
 
-    getLedgerEntry = fun entryId -> Ledger.QueryHandlers.getLedgerEntry entryId
+    getLedgerEntry = fun entryId -> async {
+        let! active = ynabTargetActive ()
+        return! Ledger.QueryHandlers.getLedgerEntry active entryId
+    }
 
-    getReviewQueue = fun () -> Ledger.QueryHandlers.getReviewQueue ()
+    getReviewQueue = fun () -> async {
+        let! active = ynabTargetActive ()
+        return! Ledger.QueryHandlers.getReviewQueue active
+    }
 
     getCategoryMonthEntries = fun query -> async {
         match Validation.validateCategoryMonthQuery query with

@@ -87,7 +87,7 @@ let private balanceOf (account: LedgerAccountId) : Money option =
     |> Map.tryFind accountGuid
 
 let private isNotInYnab (EntryId id) =
-    Ledger.QueryHandlers.getEntriesNotInYnab () |> run |> List.exists (fun e -> e.EntryId = id)
+    Ledger.QueryHandlers.getEntriesNotInYnab true |> run |> List.exists (fun e -> e.EntryId = id)
 
 let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid list =
     let (LedgerAccountId id) = account
@@ -108,7 +108,7 @@ let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid l
           AmountMax = None
           AmountDirection = AllDirections
           Sort = LedgerSort.defaultSort }
-    (Ledger.QueryHandlers.getLedgerEntriesPage query |> run).Entries |> List.map (fun e -> e.Id)
+    (Ledger.QueryHandlers.getLedgerEntriesPage true query |> run).Entries |> List.map (fun e -> e.Id)
 
 let private discardedPayload : EntryDiscardedAsDuplicateInBbPayload =
     { MatchedYnabTransactionId = Some heldPayload.MatchYnabTransactionId; MatchedEntryId = heldPayload.MatchEntryId }

@@ -256,7 +256,7 @@ let categoryReadModelTests =
     testList "Ledger Kategorie ändern (Lesemodell)" [
 
         testCase "LedgerEntryView trägt den Grund bei offenem Fehlschlag, sonst None" <| fun () ->
-            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView Map.empty Map.empty MirroredFromYnab e
+            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e
             Expect.isNone (viewOf (entryWith (Some catA))).CategorizationWriteBackFailure "nichts offen"
             Expect.equal
                 (viewOf (entryWithOpenFailure ())).CategorizationWriteBackFailure

@@ -40,6 +40,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []

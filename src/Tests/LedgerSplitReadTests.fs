@@ -71,7 +71,7 @@ let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> Async.RunS
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId id) = entryId
-    Ledger.QueryHandlers.getLedgerEntriesForAccount ledgerGuidPafkp
+    Ledger.QueryHandlers.getLedgerEntriesForAccount true ledgerGuidPafkp
     |> Async.RunSynchronously
     |> List.find (fun v -> v.Id = id)
 
@@ -222,10 +222,10 @@ let splitLocksViewTests =
         testCase "getLedgerEntry liefert die einzelne Buchung mit ihren Sperren, eine unbekannte Id None" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
             let (EntryId id) = entryId
-            let single = Ledger.QueryHandlers.getLedgerEntry id |> Async.RunSynchronously
+            let single = Ledger.QueryHandlers.getLedgerEntry true id |> Async.RunSynchronously
             Expect.equal (single |> Option.map (fun v -> v.Id)) (Some id) "die Buchung"
             Expect.isSome (blockedSplit (single |> Option.bind (fun v -> v.SplitLocks))) "Aufteilen gesperrt"
-            Expect.isNone (Ledger.QueryHandlers.getLedgerEntry (Guid.NewGuid()) |> Async.RunSynchronously) "unbekannt"
+            Expect.isNone (Ledger.QueryHandlers.getLedgerEntry true (Guid.NewGuid()) |> Async.RunSynchronously) "unbekannt"
 
         testCase "Seitenabfrage trägt dieselben Sperren" <| fun () ->
             let entryId = seed { observedPayload (freshYnabId ()) None with Cleared = Reconciled }
@@ -247,7 +247,7 @@ let splitLocksViewTests =
                   AmountMax = None
                   AmountDirection = AllDirections
                   Sort = LedgerSort.defaultSort }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
             let view = page.Entries |> List.find (fun v -> v.Id = id)
             Expect.isSome (blockedSplit view.SplitLocks) "Aufteilen gesperrt"
     ]

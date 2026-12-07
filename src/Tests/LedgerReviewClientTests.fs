@@ -45,6 +45,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountWriteBackFailure = None
       AmountLockReason = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
@@ -57,6 +58,7 @@ let private withoutCategory (e: LedgerEntryView) = { e with CategoryName = None;
 let private held (n: int) : LedgerEntryView =
     { withoutCategory (entryOf n) with
         LinkedToYnab = false
+        AwaitsYnab = true
         PossibleDuplicate =
             Some { Reason = "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
                    MatchDate = DateTime(2026, 11, 1)
@@ -679,9 +681,12 @@ let caseTests =
             Expect.equal external NoOp "kein Toast"
             Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "ohne Rückgängig"
             Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte an derselben Stelle"
+            // ledger-w3r9d: in YNAB angekommen, die Karte wartet nicht mehr auf YNAB.
+            Expect.equal (reviewCardOf confirmed |> Option.map (fun e -> e.AwaitsYnab)) (Some false) "wartet nicht mehr"
             let warned, _, external = run (ReviewConfirmedNew (idOf dupD, Ok (PushToYnabFailed "Timeout"))) newOne
             Expect.equal external NoOp "auch die Warnung ohne Toast"
             Expect.equal (lineOf warned) (Some (FeedbackWarning, "Als neu übernommen, nicht in YNAB", "Timeout", None)) "gelb mit Grund"
+            Expect.equal (reviewCardOf warned |> Option.map (fun e -> e.AwaitsYnab)) (Some true) "gescheitert: wartet weiter"
             // Nach dem Verlassen bleibt der Toast (es gibt keine Zeile mehr).
             let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"

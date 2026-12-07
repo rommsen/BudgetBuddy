@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 07:44 -- Task verified and completed: ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
+
+**Type:** Work / Task completion
+**Task:** ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
+**Summary:** Wartet auf YNAB (nicht verknüpft und YNAB-Ziel aktiv) ersetzt not LinkedToYnab in Zeilenmarke, Detailleiste, Löschen-Knopf, Zu tun und den Sperren für Betrag und Payee; der Server rechnet LedgerEntryView.AwaitsYnab je Anfrage
+**Duration:** 59m
+**Verification:** PASS (iteration 2)
+**Files changed:** 59
+**Tests added:** 10
+**ADRs written:** none
+
+---
+
+## 2026-12-07 07:42 -- Verification failed: ledger-w3r9d - Lesesicht wartet auf YNAB
+
+**Type:** Work / Verification failure
+**Task:** ledger-w3r9d - Lesesicht wartet auf YNAB
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA nennt bei fünf der acht Bullets (Betrag bearbeiten, Payee ändern, Zu tun, Erneut senden, LinkedToYnab) nicht, dass der Fall ohne YNAB-Ziel bis Etappe 4 Punkt 7 keinen Aufrufer hat; Code, Tests und Scope in Ordnung; Gate des Verifiers mit einem Ausfall unter Last bei parallelem Gate
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-07 06:55 -- Batch started: [ledger-t8k2h, ledger-w3r9d]
 
 **Type:** Work / Batch start

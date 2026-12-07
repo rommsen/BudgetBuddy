@@ -242,8 +242,8 @@ let private deletedBadge () =
     }
 
 /// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: in YNAB
-/// gelöscht vor wartend („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB vor den
-/// übrigen Zuständen (Zu prüfen, Flag).
+/// gelöscht vor wartend („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
+/// YNAB-Ziel nie, ADR 0112 Punkt 4) vor den übrigen Zuständen (Zu prüfen, Flag).
 type RowStatusMark =
     | RowDeleted
     | RowPossibleDuplicate
@@ -253,7 +253,7 @@ type RowStatusMark =
 let rowStatusMark (entry: LedgerEntryView) : RowStatusMark =
     if entry.DeletedInYnab then RowDeleted
     elif entry.PossibleDuplicate.IsSome then RowPossibleDuplicate
-    elif not entry.LinkedToYnab then RowNotInYnab
+    elif entry.AwaitsYnab then RowNotInYnab
     else RowOtherStates
 
 /// Die Kennzeichen hinter dem Namen in der Payee-Zelle der PC-Tabelle (ledger-cnaz3, Prototyp Version 17
@@ -1105,7 +1105,7 @@ let detailNoticeFor
         Some (DeletedNotice (deletedNoticeReason history))
     elif entry.PossibleDuplicate.IsSome then
         Some PossibleDuplicateNotice
-    elif not entry.LinkedToYnab then
+    elif entry.AwaitsYnab then
         Some (NotInYnabNotice (notInYnabNoticeReason entry.PushToYnabFailure))
     else
         reviewMarkHintFor rowState entry |> Option.map ReviewMarkNotice
@@ -1363,9 +1363,9 @@ let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
     not (detailReadOnly entry) && (heldLockReason entry).IsNone
 
 /// Bietet das Detail "Buchung löschen" an (ledger-z6sya, ADR 0092 Punkt 1)? Nicht bei
-/// abgeglichenen, schon gelöschten und Noch nicht in YNAB verknüpften Buchungen (ADR 0091 Punkt 3).
+/// abgeglichenen, schon gelöschten und auf YNAB wartenden Buchungen (ADR 0091 Punkt 3, ADR 0112 Punkt 4).
 let detailDeleteVisible (entry: LedgerEntryView) : bool =
-    not entry.DeletedInYnab && not entry.Reconciled && entry.LinkedToYnab
+    not entry.DeletedInYnab && not entry.Reconciled && not entry.AwaitsYnab
 
 /// Der Grund, aus dem „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
 let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =

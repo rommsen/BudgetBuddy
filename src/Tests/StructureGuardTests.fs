@@ -686,6 +686,31 @@ let ledgerPushEndpoints =
       "setEntryAmount", "amountPush", "setEntryAmount"
       "retryAmountWriteBack", "amountPush", "retryAmountWriteBack" ]
 
+/// Die Lese-Endpoints des Kassenbuchs mit „wartet auf YNAB“ (ledger-w3r9d, ADR 0112 Punkt 4): jeder liest je Anfrage
+/// einmal `ynabTargetActive ()` und gibt den Wert als ersten Parameter an seine Abfrage gleichen Namens. Ein festes
+/// `true` oder `false` kompilierte, und ohne YNAB-Ziel stünde jede Buchung wieder als „noch nicht in YNAB“ da (oder mit
+/// Ziel keine). Die Abfragen sind mit und ohne Ziel getestet, die Übergabe im Endpoint erreicht kein Test.
+let ledgerReadEndpoints =
+    [ "getLedgerEntriesForAccount"; "getLedgerEntriesPage"; "getEntriesNotInYnab"; "getLedgerEntry"; "getReviewQueue" ]
+
+/// Die Muster zu `ledgerReadEndpoints` samt der Hilfe `ynabTargetActive` über die echten Einstellungen.
+let private ledgerReadWirings =
+    @"\bynabTargetActive\s*\(\)\s*:\s*Async<bool>\s*=\s*async\s*\{\s*let!\s+target\s*=\s*YnabTarget\.readWith\s+Persistence\.Settings\.getSetting\s+return\s+target\.IsSome\s*\}"
+    :: [ for endpoint in ledgerReadEndpoints ->
+           $@"\b{endpoint}\s*=\s*fun\s+(?:\w+|\(\))\s*->\s*async\s*\{{\s*let!\s+active\s*=\s*ynabTargetActive\s*\(\)\s+return!\s+Ledger\.QueryHandlers\.{endpoint}\s+active\b" ]
+
+/// Ein Quelltext, der `ledgerReadWirings` erfüllt, für die Gegenbeweise.
+let private ledgerReadWiringSource =
+    "let private ynabTargetActive () : Async<bool> =\n    async {\n        let! target = YnabTarget.readWith Persistence.Settings.getSetting\n        return target.IsSome\n    }\n\n"
+    + ([ for endpoint in ledgerReadEndpoints ->
+           $"    {endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        return! Ledger.QueryHandlers.{endpoint} active query\n    }}\n" ]
+       |> String.concat "\n")
+
+/// Die Muster aus `ledgerReadWirings`, die im Quelltext fehlen.
+let findMissingLedgerReadWirings (api: string) : string list =
+    let code = fst (lex api)
+    ledgerReadWirings |> List.filter (fun pattern -> not (Regex.IsMatch(code, pattern)))
+
 /// Die Endpoints sind Record-Felder in `Api.fs` und reichen Funktionswerte gleichen Typs durch. Ein
 /// leerer Ersatz kompilierte, und der laufende Server ließe etwa bei geänderten Zugangsdaten den
 /// gespeicherten Wert liegen. Jeder Eintrag ist die ganze Verdrahtung eines Felds.
@@ -826,6 +851,8 @@ let private apiWirings =
     // werfendem `connected` getestet (YnabTargetTests), hier bleibt der Anschluss an die echten Einstellungen.
     @ [ for kind in [ "Split"; "Transfer" ] ->
           $@"\b{kind.ToLowerInvariant()}WriteTools\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{kind}WriteTools>\s*=\s*ynabWriteToolsWith\s+Persistence\.Settings\.getSetting\s+connected{kind}WriteTools\s+refused{kind}WriteTools\s*(?:\n\s*\n|\z)" ]
+    // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d).
+    @ ledgerReadWirings
 
 /// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j): `botPushOn` mit dem Client der Fabrik und den
 /// echten Einstellungen (`ynabContext`), `liveDeps` mit dem gemeinsamen Client. Den Push selbst (Konto, Request, ohne
@@ -1010,6 +1037,8 @@ let hostedServiceGuardTests =
                       $"    {endpoint} = fun entryId -> async {{\n        let! push = {factory} ()\n        return! Ledger.CommandHandlers.{command} DateTime.UtcNow push (Ledger.Events.EntryId entryId)\n    }}\n" ]
                 @ [ for kind in [ "Split"; "Transfer" ] ->
                       $"let private {kind.ToLowerInvariant()}WriteTools () : Async<Ledger.CommandHandlers.{kind}WriteTools> =\n    ynabWriteToolsWith Persistence.Settings.getSetting connected{kind}WriteTools refused{kind}WriteTools\n\n" ]
+                // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d), Gegenbeweise im eigenen Test.
+                @ [ ledgerReadWiringSource ]
                 |> String.concat "\n"
             let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
             Expect.isEmpty (findMissingApiWirings real) "richtig"
@@ -1169,6 +1198,27 @@ let hostedServiceGuardTests =
                           $"{kind}-Werkzeuge nie verbunden" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
+
+        testCase "Gegenbeweis: Lese-Endpoints des Kassenbuchs ohne das echte YNAB-Ziel werden gemeldet (ledger-w3r9d)" <| fun () ->
+            let real = ledgerReadWiringSource
+            let replaced (original: string) (replacement: string) = real.Replace(original, replacement)
+            Expect.isEmpty (findMissingLedgerReadWirings real) "richtig"
+            Expect.isEmpty
+                (findMissingLedgerReadWirings (real.Replace("fun query ->", "fun () ->")))
+                "auch mit `fun () ->`"
+            for original, replacement, label in
+                [ "YnabTarget.readWith Persistence.Settings.getSetting", "YnabTarget.readWith (fun _ -> async.Return None)", "Ziel aus leerem Speicher"
+                  "return target.IsSome", "return true", "Ziel immer aktiv"
+                  "return target.IsSome", "return target.IsNone", "Ziel verkehrt" ]
+                @ [ for endpoint in ledgerReadEndpoints do
+                      yield $"QueryHandlers.{endpoint} active", $"QueryHandlers.{endpoint} true", $"{endpoint}: festes true"
+                      yield $"QueryHandlers.{endpoint} active", $"QueryHandlers.{endpoint} false", $"{endpoint}: festes false"
+                      yield
+                          $"let! active = ynabTargetActive ()\n        return! Ledger.QueryHandlers.{endpoint} ",
+                          $"let! active = async.Return true\n        return! Ledger.QueryHandlers.{endpoint} ",
+                          $"{endpoint}: ohne die Hilfe" ] do
+                Expect.isNonEmpty (findMissingLedgerReadWirings (replaced original replacement)) label
+            Expect.isNonEmpty (findMissingLedgerReadWirings $"// {real}") "nur im Kommentar"
 
         testCase "Bobs Push des Servers geht über botPushOn mit den echten Einstellungen" <| fun () ->
             let bot = serverSources "BotApi.fs" |> List.exactlyOne |> snd

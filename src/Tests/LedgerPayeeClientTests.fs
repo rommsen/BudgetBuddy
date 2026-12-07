@@ -41,6 +41,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountLockReason = None
       PayeeWriteBackFailure = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false }
 
@@ -184,7 +185,7 @@ let buildingBlockTests =
 
         testCase "Sperre: gelöscht, nicht verknüpft und Übertrag; abgeglichen bleibt änderbar" <| fun () ->
             Expect.equal (payeeLockFor { entryOf 1 with DeletedInYnab = true }) (Some payeeDeletedReason) "gelöscht"
-            Expect.equal (payeeLockFor { entryOf 1 with LinkedToYnab = false }) (Some payeeNotInYnabReason) "nicht verknüpft"
+            Expect.equal (payeeLockFor { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }) (Some payeeNotInYnabReason) "nicht verknüpft"
             Expect.equal (payeeLockFor { entryOf 1 with IsTransfer = true }) (Some payeeTransferReason) "Übertrag"
             Expect.isNone (payeeLockFor { entryOf 1 with Reconciled = true }) "abgeglichen"
 
@@ -232,7 +233,7 @@ let reducerTests =
             Expect.isEmpty again "geladen: kein zweiter Abruf"
 
         testCase "eine gesperrte Buchung öffnet keine Auswahl" <| fun () ->
-            let locked = { entryOf 1 with LinkedToYnab = false }
+            let locked = { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }
             let model, msgs, _ = run (OpenPayeeEdit locked.Id) (modelWith [ locked ])
             Expect.isNone model.PayeeEdit "zu"
             Expect.isEmpty msgs "kein Abruf"
