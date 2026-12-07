@@ -4,8 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-07, nach dem work-Lauf über ledger-h5d2n und ledger-c9j4q und seinem Review-Lauf; `todo/`
-ist leer.
+Zuletzt aktualisiert: 2026-12-07, nach dem Probelauf ledger-q5p0v und seinem Review-Lauf; `todo/` ist leer.
 
 - **2026-12-07 (Etappe 4 Punkt 4, dritte Welle gebaut):** ledger-h5d2n (Split ohne YNAB-Ziel allein in BB, Übertrag
   setzen lehnt ab) und ledger-c9j4q (Bobs Commit ohne YNAB-Ziel) sind integriert (da865b68, 59ff98d2), parallel gebaut,
@@ -36,9 +35,19 @@ ist leer.
   folgt (gegen die Empfehlung, ein Übertrag ist damit ein Paar gleichrangiger Buchungen); nach dem Setzen den Spiegel
   anstoßen; Ziel wechseln und Aufheben lehnen ab, wenn die wegfallende Seite ein Bankimport ist; Wiederherstellen holt
   die mit weggenommene Seite zurück. Bei Punkt 4 sind damit fünf von elf Tasks erledigt.
-  **Nächster Schritt:** ledger-q5p0v (Probelauf). Er braucht Romans Go, weil er mit `RUN_INTEGRATION_TESTS` in das
-  Budget „Test“ des echten YNAB-Kontos schreibt. Danach ledger-g6x1m mit dem Ergebnis des Probelaufs promoten, dann
-  ledger-r8b3k, ledger-n2c7d und ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
+  **Probelauf gelaufen (ledger-q5p0v, 07a4ec71, Verifier PASS in Iteration 1, Romans Go):** YNAB legt die
+  Gegenbuchung bei PUT und POST gleich an (Datum und Memo der Quelle, Gegenbetrag, „Transfer : <Quellkonto>“,
+  ungeprüft). Ziel wechseln verschiebt die andere Seite mit derselben Id ins neue Konto (das Modell nahm „weg und neu“
+  an), Aufheben und DELETE nehmen die andere Seite mit, auch einen Import. Laut Log des ersten Laufs führt YNAB ein
+  geändertes Memo an der anderen Seite nach. Das Ergebnis steht in der Research-Datei („Probelauf 2026-12“) und ist in
+  ledger-g6x1m eingearbeitet. Bei Punkt 4 sind sechs von elf Tasks erledigt.
+  Review-Lauf (review-tests): 7 Funde behoben (3cede344), 1 Kann-Zeile. Der wichtigste: Die Memo-Erwartung verglich
+  nur beide Seiten miteinander und hätte auch ohne Nachführen bestanden. Die nachgeschärften Erwartungen und das
+  umgebaute Aufräumen sind kompiliert, aber noch nicht gegen YNAB gelaufen: Roman hat einen zweiten Lauf freigegeben,
+  die Prüfung im Auto-Modus hat ihn dem Agent abgelehnt.
+  **Nächster Schritt:** Roman startet den zweiten Lauf selbst (Befehl in der Sitzung genannt) oder entscheidet, ohne
+  Beleg für das Memo weiterzugehen. Danach ledger-g6x1m promoten und bauen, dann ledger-r8b3k, ledger-n2c7d und
+  ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
   ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vorgeschlagen: `/architecture-review ledger` (13 erledigte
   ledger-Tasks seit dem letzten Bestandsreview) und `/architecture-review design-system`.
 
@@ -1053,7 +1062,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Acht Tasks, seit dem 2026-12-07 elf (ledger-g6x1m in vier geschnitten), in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
    [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [x] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
-   g6x1m; abgeteilt aus t8k2h), [ ] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [ ] `ledger-g6x1m`
+   g6x1m; abgeteilt aus t8k2h), [x] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [ ] `ledger-g6x1m`
    (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), [ ] `ledger-r8b3k`
    (Wiederherstellen holt die andere Seite zurück), [ ] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen),
    [ ] `ledger-s2f8v` (Übertragszeilen im Split), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
