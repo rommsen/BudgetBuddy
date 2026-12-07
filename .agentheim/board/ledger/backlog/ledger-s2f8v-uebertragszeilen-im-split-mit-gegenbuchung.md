@@ -42,3 +42,7 @@ ein anderes Konto, legt heute YNAB je Übertragszeile eine Gegenbuchung an. Ohne
   `pushSplitState` (3463).
 - Wie oft Roman den Fall nutzt, ist nicht bekannt; ein Blick in die echten Daten beim Verfeinern klärt, welche
   Änderungen am Split wirklich vorkommen.
+- 2026-12-07: ledger-g6x1m ist in vier Tasks geschnitten (ledger-q5p0v Probelauf, ledger-g6x1m Kern mit YNAB-Ziel,
+  ledger-r8b3k Wiederherstellen, ledger-n2c7d ohne YNAB-Ziel). Roman hat entschieden, dass ein Übertrag ein Paar
+  gleichrangiger Buchungen ist (Modell: `.agentheim/knowledge/research/ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07.md`).
+  Beim Verfeinern prüfen, ob diese Task auch an ledger-n2c7d hängt (Übertragszeile ohne Ziel).

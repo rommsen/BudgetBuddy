@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 12:32 -- Modeling / Captured: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Überträge ohne YNAB-Ziel, Ablehnungen fallen (abgeteilt aus ledger-g6x1m)
+
+---
+
+## 2026-12-07 12:32 -- Modeling / Captured: ledger-r8b3k - "Wiederherstellen einer Seite eines Übertrags holt die mit weggenommene andere Seite zurück, mit Bank-Referenz und import_id"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Wiederherstellen holt die andere Seite eines Übertrags zurück (abgeteilt aus ledger-g6x1m)
+
+---
+
+## 2026-12-07 12:32 -- Modeling / Captured: ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Probelauf gegen YNAB für Überträge (abgeteilt aus ledger-g6x1m)
+
+---
+
 ## 2026-12-07 10:38 -- Work session ended
 
 **Type:** Work / Session end

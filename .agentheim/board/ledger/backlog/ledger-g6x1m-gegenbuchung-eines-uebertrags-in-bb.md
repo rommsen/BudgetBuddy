@@ -1,65 +1,105 @@
 ---
 id: ledger-g6x1m
-title: "BB legt die Gegenbuchung eines Übertrags selbst an und führt sie nach, auch mit YNAB-Ziel; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
+title: "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
 status: backlog
 type: feature
 context: ledger
 created: 2026-12-06
 completed:
-depends_on: [ledger-h5d2n]
+depends_on: [ledger-h5d2n, ledger-q5p0v]
 blocks: []
 tags: [etappe-4, ohne-ynab, uebertrag, gegenbuchung, spiegel, server]
-related_adrs: ["0112", "0016", "0021", "0106"]
-related_research: []
-prior_art: [ledger-a7k4t]
+related_adrs: ["0112", "0016", "0021", "0089", "0091", "0092", "0106"]
+related_research: ["ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07"]
+prior_art: [ledger-a7k4t, ledger-h5d2n]
 ---
 
 ## Why
 Etappe 4 Punkt 4 (ADR 0112 Punkt 5, Roman 2026-12-06: ab sofort immer). Setzt BB einen Übertrag, entsteht nur die
 Quelle. Die zweite Seite legt YNAB an, der Spiegel bringt sie als neue Buchung ins Zielkonto. Ohne YNAB fehlt sie, der
-Saldo des Zielkontos stimmt nicht.
+Saldo des Zielkontos stimmt nicht. Diese Task baut den Kern mit YNAB-Ziel (Teil 1 des Schnitts im Modell). Das
+Wiederherstellen folgt in ledger-r8b3k, der Fall ohne YNAB-Ziel in ledger-n2c7d.
 
 ## What
-- **Anlegen:** Beim Setzen eines Übertrags (im Detail und über „Neue Buchung“) schreibt BB ein Entscheidungs-Ereignis,
-  das die Gegenbuchung als eigene Buchung im Zielkonto anlegt: Datum der Quelle, Betrag mit umgekehrtem Vorzeichen,
-  Verweis auf die Quelle. Mit und ohne YNAB-Ziel gleich. Die Gegenbuchung wird nie selbst gepusht.
-- **Nachführen:** Betrag der Quelle ändern zieht sie sofort nach; Ziel wechseln verwirft die alte und legt eine neue
-  an; Übertrag aufheben und Löschen der Quelle markieren sie als gelöscht; Wiederherstellen legt sie wieder an.
-- **Spiegel mit YNAB-Ziel:** YNAB legt weiter seine eigene Gegenbuchung an. Eine Beobachtung mit
-  `transfer_transaction_id`, die auf eine Quelle mit einer in BB angelegten, nicht verknüpften Gegenbuchung zeigt,
-  wird mit dieser verknüpft (`EntryLinkedToYnab`), statt eine neue Buchung anzulegen. Liegt die Quelle im selben Lauf
-  noch unverknüpft, greift ein Nachlauf.
-- Übertragszeilen in einem Split: nicht hier (ledger-s2f8v).
+- **Paar:** Ein Übertrag ist ein Paar gleichrangiger Buchungen. Die Seite, an der Roman handelt, ist für diese Handlung
+  die Ursprungsbuchung, die andere wird im selben Anhängen nachgeführt. Eine reine Funktion (`transferPairEvents` im
+  Modell) plant beide Richtungen.
+- **Ereignisse:** `TransferCounterpartAddedInBb` (BB legt die Gegenbuchung als neuen Stream an, Actor `UserInBb`,
+  Gegenbetrag, Datum der Quelle, `PartnerEntryId`) und `TransferCounterpartRemovedInBb` (BB nimmt die andere Seite weg,
+  mit Grund). `EntryTransferTargetSetInBb` Version 2 mit `CounterpartEntryId` und `TransferPayeeId` als Option; Version 1
+  liest sich unverändert. Zustandsfeld `AwaitsCounterpartLink` samt Spalte. Nicht `CashExpenseAdded` mit Verweis.
+- **Anlegen:** in `setEntryTransfer` und in „Neue Buchung“ als Übertrag (`addLedgerBooking`). Die Gegenbuchung wird nie
+  selbst gepusht.
+- **Wegnehmen:** Ziel wechseln, Aufheben, Löschen, Verwerfen an jeder der beiden Seiten nehmen die andere im selben
+  Schritt weg (beim Zielwechsel entsteht im neuen Konto eine neue). Aufheben an einer Seite ohne Payee vor dem
+  Übertrag setzt „ohne Payee“ (ADR 0089 Punkt 3 fällt, Nachtrag). R1 wie entschieden.
+- **Spiegel:** vierte Match-Stufe „Gegenbuchung aus BB“ in `resolveEntry` (kein Nachlauf): Eine Beobachtung mit
+  `transfer_transaction_id`, deren andere Seite eine in BB angelegte, noch nicht verknüpfte Gegenbuchung hat, wird mit
+  dieser verknüpft. Die Quelle findet die Stufe über die Verknüpfungen oder über die vor der Schleife geplanten Treffer
+  des Laufs.
+- **Wartende Gegenbuchung:** hat die Sperren jeder Buchung, die auf YNAB wartet, wird aber nie gepusht:
+  kein „Erneut senden“, nicht in „Buchung nicht in YNAB“ und „Zu tun“, `retryPushToYnab` lehnt ohne Push ab.
+- **Spiegel anstoßen:** nach erfolgreichem `setEntryTransfer` (F4).
+- Nicht hier: Wiederherstellen bleibt wie heute (ledger-r8b3k). Alle Ablehnungen ohne YNAB-Ziel bleiben stehen
+  (ledger-n2c7d). Übertragszeilen im Split (ledger-s2f8v).
 
 ## Acceptance criteria
-- [ ] GIVEN ein Übertrag von Konto A nach B wird gesetzt (mit und ohne YNAB-Ziel), THEN steht in B sofort eine Buchung
-      mit dem Gegenbetrag und demselben Datum, beide Seiten sind verknüpft, die Salden von A und B stimmen.
-- [ ] GIVEN ein YNAB-Ziel und danach ein Spiegel-Lauf mit YNABs Gegenbuchung, THEN gibt es in B genau eine Buchung,
-      sie ist mit YNAB verknüpft (Handler-Test über beide Schritte; auch für die Reihenfolge „Quelle erst im selben
-      Lauf verknüpft“).
-- [ ] GIVEN Betrag ändern, Ziel wechseln, Aufheben, Löschen, Wiederherstellen der Quelle, THEN folgt die Gegenbuchung
-      wie in „What“; mit YNAB-Ziel entsteht nach dem nächsten Spiegel-Lauf keine Dublette und keine verwaiste Buchung.
-- [ ] GIVEN ein vor dieser Task gesetzter Übertrag (Gegenbuchung vom Spiegel), THEN verhält er sich unverändert.
-- [ ] Die Historie beider Buchungen nennt das Anlegen und jede Folgeänderung.
-- [ ] ADR-Nachtrag in ADR 0016 (Kontenmodell) oder ein eigener ADR beschreibt Ereignis, Verknüpfung und die neue
-      Stufe im Spiegel; README ledger und ynab-sync sind nachgezogen.
+- [ ] GIVEN ein Übertrag von A nach B wird mit YNAB-Ziel gesetzt (Detail und „Neue Buchung“), THEN steht in B sofort eine
+      Buchung mit Gegenbetrag, Datum der Quelle, Payee „Transfer : A“, Memo der Quelle, ungeprüft; beide Seiten sind
+      verknüpft, die Salden von A und B stimmen.
+- [ ] GIVEN danach ein Spiegel-Lauf mit YNABs Gegenbuchung, THEN gibt es in B genau eine Buchung, sie ist mit YNAB
+      verknüpft; auch wenn YNABs Gegenbuchung im Batch vor der Quelle kommt und wenn die Quelle erst im selben Lauf
+      verknüpft wird (POST-Antwort verloren).
+- [ ] GIVEN YNABs Gegenbuchung weicht in Betrag oder Datum ab, THEN wird sie trotzdem verknüpft, YNABs Stand steht als
+      Beobachtung in der Historie, das Log nennt die Abweichung.
+- [ ] GIVEN Ziel wechseln, Aufheben, Löschen oder Verwerfen an einer der beiden Seiten, THEN ist die andere Seite im
+      selben Schritt weggenommen (beim Zielwechsel im neuen Konto neu angelegt); nach dem nächsten Spiegel-Lauf gibt es
+      keine Dublette und keine lebende verwaiste Buchung.
+- [ ] GIVEN Aufheben an einer Seite ohne Payee vor dem Übertrag, THEN wird sie eine normale Buchung „ohne Payee“ mit der
+      gewählten Kategorie.
+- [ ] GIVEN Ziel wechseln oder Aufheben an einer Seite, deren andere Seite ein Bankimport ist, THEN lehnt BB ohne
+      Ereignis und ohne YNAB-Aufruf ab: „Die andere Seite ist ein Bankimport. Ziel und Kategorie bitte dort ändern.“
+      Löschen bleibt erlaubt.
+- [ ] GIVEN eine Seite wartet auf YNABs Gegenbuchung, THEN bietet BB kein „Erneut senden“, sie fehlt in „Buchung nicht in
+      YNAB“ und „Zu tun“, und `retryPushToYnab` lehnt ohne Push ab.
+- [ ] GIVEN `setEntryTransfer` gelingt, THEN stößt BB den Spiegel an.
+- [ ] GIVEN ein vor dieser Task gesetzter Übertrag (Gegenbuchung vom Spiegel), THEN verhält er sich bis zur nächsten
+      Handlung unverändert.
+- [ ] Ein Handler-Test zählt Folgen von Handlungen an wahlweise einer der beiden Seiten mit Spiegel-Läufen dazwischen
+      gegen ein kleines Fake-YNAB auf und prüft je Konto, dass Zahl und Saldo der lebenden Buchungen mit dem Fake
+      übereinstimmen (Abschnitt 6 im Modell).
+- [ ] Die Historie beider Buchungen nennt Anlegen und Wegnehmen.
+- [ ] Sichtbares: Die Gegenbuchung erscheint sofort im Zielkonto. Screenshot beider Konten vor und nach dem Spiegel-Lauf
+      im Outcome (Handy 412 px und PC), für die Prüfliste.
+- [ ] Neuer ADR (scope ledger) mit Ereignissen, Stufe und Invarianten; Nachträge in ADR 0016, ADR 0089 (Punkt 3) und
+      ADR 0112; README ledger und ynab-sync nachgezogen.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
-- Angelegt am 2026-12-06, braucht Verfeinern mit taktischem Modell vor dem Bau. Offen:
-  - Name und Form des Ereignisses (etwa `TransferCounterpartCreatedInBb`, Actor `UserInBb`), ein Ereignis oder
-    `CashExpenseAdded` mit Verweis.
-  - Aussehen der Gegenbuchung im Zielkonto: Payee („Transfer : <Quellkonto>“ wie YNAB?), Memo übernehmen, geprüft oder
-    ungeprüft. Vorschlag: so, wie der Spiegel YNABs Gegenbuchung heute bringt, damit die Verknüpfung nichts ändert. Am
-    Code und an echten Daten prüfen, sonst Rückfrage an Roman.
-  - Was der Spiegel tut, wenn YNABs Gegenbuchung von BBs abweicht (Betrag, Datum).
-  - Ob YNAB eine nachträglich gepushte Quelle mit Übertrags-Payee immer mit `transfer_transaction_id` liefert (heute
-    vorausgesetzt, `linkTransferCounterpart` um `CommandHandlers.fs:465`); bei Zweifel ein Integrationstest hinter
-    `RUN_INTEGRATION_TESTS`.
-- Heute: `EntryTransferTargetSetInBb` mit leerem `TransferEntryId`, `resolveEntry` (`CommandHandlers.fs` 422 bis 437),
-  Betrag der Gegenbuchung erst nach dem YNAB-Update (4673, 4784).
-- Risiko (ADR 0112): ein Fehler in der Verknüpfung zeigt sich als doppelte Buchung im Zielkonto mit echten Daten.
+- Angelegt am 2026-12-06. Verfeinert am 2026-12-07 mit taktischem Modell und sechs Antworten von Roman, in vier Tasks
+  geschnitten: ledger-q5p0v (Probelauf), diese (Kern mit YNAB-Ziel), ledger-r8b3k (Wiederherstellen beider Seiten),
+  ledger-n2c7d (ohne YNAB-Ziel).
+- Vor dem Promoten: Ergebnis von ledger-q5p0v einarbeiten (S5 Zielwechsel, M7 DELETE, Aussehen der Gegenbuchung). Muss
+  in einem Stück kommen: Anlegen ohne die Stufe erzeugt Dubletten, Anlegen ohne Wegnehmen verwaiste Buchungen.
+- Risiko (ADR 0112): Ein Fehler in der Verknüpfung zeigt sich als doppelte Buchung im Zielkonto mit echten Daten.
   Prüfliste nach dem Bau: einen Übertrag setzen, spiegeln, beide Konten ansehen.
-- Aus dem Review-Lauf über ledger-p4n7c (2026-12-06): `setEntryAmount` lehnt den Betrag eines ganzen Übertrags ohne
-  YNAB-Ziel ausdrücklich ab, weil `followTransferCounterpart` nur bei `AmountSent` läuft. Kriterium für diese Task: Ohne
-  Ziel zieht der Betrag die Gegenbuchung in BB nach, die Ablehnung entfällt.
+- Bekanntes Restrisiko, nicht Teil dieser Task: S10 (Lena hebt in YNAB einen Übertrag auf, bevor die Gegenbuchung
+  verknüpft ist; die Lücke gibt es heute schon, Kann-Sammlung), M5 (Betrag an einer Seite ändert den Betrag eines
+  Bankimports; gibt es heute schon).
+- Modell: `.agentheim/knowledge/research/ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07.md` (Ist-Befund mit
+`datei:zeile`, Ereignisse, Invarianten, Spiegel-Stufe, Szenarien S1 bis S16, Risiken M1 bis M7, Tests in Abschnitt 6).
+Der Worker liest es ganz. Zeilennummern gelten für `main` bei 23197a8c, Funktionen per Namen suchen.
+
+Entschieden von Roman am 2026-12-07:
+- F1: Die Gegenbuchung sieht aus wie YNABs: Payee „Transfer : <Konto der anderen Seite>“, Memo der Ursprungsbuchung,
+  ungeprüft, sie zählt in „Zu prüfen“.
+- F2: Weicht YNABs Gegenbuchung beim Verknüpfen in Betrag oder Datum ab, verknüpft BB trotzdem, YNABs Stand gilt, mit
+  Beobachtung in der Historie und Log-Zeile.
+- F3: An der Gegenbuchung geht alles wie an der Ursprungsbuchung, die andere Seite folgt (wie YNAB). Ein Übertrag ist
+  ein Paar gleichrangiger Buchungen. Löschen einer Seite nimmt die andere mit, auch einen Bankimport.
+- F4: Nach dem Setzen eines Übertrags stößt BB den Spiegel an.
+- R1: Ziel wechseln und Aufheben gehen an beiden Seiten, außer die wegfallende Seite ist ein Bankimport (Comdirect,
+  ING). Dann lehnt BB ohne Ereignis ab: „Die andere Seite ist ein Bankimport. Ziel und Kategorie bitte dort ändern.“
+  Ausdrückliches Löschen bleibt erlaubt.
+- R2: Beim Wiederherstellen kommt die mit weggenommene Seite zurück, mit Bank-Referenz, `import_id`, Payee und
+  Prüfvermerk.
