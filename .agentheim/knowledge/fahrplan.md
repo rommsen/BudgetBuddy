@@ -1015,7 +1015,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    (`ledger-b3q6w`), hier bleibt sein Push.
    Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
-   Sieben Tasks im Backlog, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
+   Acht Tasks, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
    [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [ ] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
    g6x1m; abgeteilt aus t8k2h), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
