@@ -97,3 +97,25 @@ Nur für den Fall ohne YNAB-Ziel; mit Ziel bleibt jeder Weg unverändert.
 - Reihenfolge: nach ledger-t8k2h und ledger-w3r9d. w3r9d gibt `amountNotChangeableReason` einen Parameter
   `ynabTargetActive` und übergibt in `changeSplits` vorläufig `true`; diese Task ersetzt das durch `tools.IsSome`.
   ledger-g6x1m hängt an dieser Task.
+- Nachgesehen am 2026-12-07 nach ledger-t8k2h und ledger-w3r9d (Stand 6e3271d8). Die Zeilen in den beiden
+  Fundstellen-Bullets oben sind verschoben; Funktionen per Namen suchen. Aktuell: `Api.fs` `ynabPushWith` 994,
+  `ynabWriteToolsWith` 1105, `connectedSplitWriteTools` 1124, `refusedSplitWriteTools` 1140,
+  `connectedTransferWriteTools` 1156, `refusedTransferWriteTools` 1163. `Ledger/CommandHandlers.fs`
+  `TransferWriteTools` 2450, `transferClearWithoutYnabReason` 2525, `pushTransfer` 2549, `resolveTransferTarget` 2608,
+  `setEntryTransfer` 2634, `SplitWriteTools` 3192, `splitLocksOf` 3450, `withMirrorAfterArrival` 3487,
+  `accountCheckFailedText` 3527, `amountTransferWithoutYnabReason` 3739, `amountNotChangeableReason` 3762,
+  `changeSplits` 3794 (`amountNotChangeableReason true` in 3816, Kommentar nennt diese Task),
+  `retryCategorizationOrSplitWriteBack` 3965, `transferTrackingLock` 4870, `setEntryAmount` 4917,
+  `retryAmountWriteBack` 4997. README ledger: **Übertrag in BB setzen** und *ÜbertragSetzen* per grep suchen,
+  **Split-Schreibweg** 245, *SplitSetzen* 418.
+- Aus ledger-t8k2h vorhanden und wiederzuverwenden: `touchesTransfer` (2744) und `hasTransferLine` für „trägt einen
+  Übertrag“, die festen Sätze `bookingTransferWithoutYnabReason`, `discardTransferWithoutYnabReason`,
+  `deleteTransferWithoutYnabReason`, `restoreTransferWithoutYnabReason`, `replacementPendingWithoutYnabReason` (2724).
+  Neue Sätze für Übertrag setzen und Übertragszeile im Split im selben Stil daneben. Ein offener Ersatz lehnt ohne Ziel
+  auch eine Änderung der Aufteilung mit `replacementPendingWithoutYnabReason` ab (mit Ziel bleibt
+  `replacementPendingText`).
+- Aus ledger-w3r9d: `amountNotChangeableReason` nimmt `ynabTargetActive` als ersten Parameter; in `changeSplits` wird
+  `true` zum Ziel (`tools.IsSome`). Damit ist Split mit Betrag an einer nicht verknüpften Buchung ohne Ziel nicht mehr
+  über „Noch nicht in YNAB“ gesperrt (Kriterium 2 gilt für verknüpft und nicht verknüpft).
+- Kann-Zeile dazu (Kann-Sammlung ledger): `addLedgerBooking` hat einen nicht erreichbaren Zweig `FetchPayees = None`
+  bei `BookAsTransfer`; fällt er beim Umbau der Werkzeuge zur Option von selbst weg, mitnehmen, sonst lassen.
