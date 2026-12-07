@@ -28,10 +28,17 @@ ist leer.
   Bobs Antwort-Abbildung.
   Prüfliste: Gruppe „Gebaut 07.12. (nicht deployt)“ mit zwei weiteren Punkten (Bob ohne Ziel mit der Frage, ob Bob
   `pushed_to_ynab: false` als Problem wertet; Aufteilen ohne Ziel und die Ablehnungssätze).
-  **Nächster Schritt:** ledger-g6x1m (Gegenbuchung eines Übertrags in BB, der Spiegel verknüpft YNABs). Braucht vor
-  dem Bau ein taktisches Modell (Ereignis, Aussehen der Gegenbuchung im Zielkonto, Nachführen bei Betrag, Zielwechsel,
-  Aufheben, Löschen, Wiederherstellen) und vermutlich eine Rückfrage an Roman. Sie hebt alle Ablehnungen „… ohne YNAB
-  noch nicht …“ für Überträge auf. Danach ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
+  **Verfeinert am selben Tag:** ledger-g6x1m (Gegenbuchung eines Übertrags in BB) hat ein taktisches Modell
+  (`knowledge/research/ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07.md`) und ist in vier Tasks geschnitten:
+  ledger-q5p0v (Probelauf gegen YNAB), ledger-g6x1m (Kern mit YNAB-Ziel), ledger-r8b3k (Wiederherstellen beider
+  Seiten), ledger-n2c7d (ohne YNAB-Ziel). Roman hat sechs Fragen entschieden: Die Gegenbuchung sieht aus wie YNABs;
+  bei Abweichung verknüpfen, YNAB gilt; an der Gegenbuchung geht alles wie an der Ursprungsbuchung, die andere Seite
+  folgt (gegen die Empfehlung, ein Übertrag ist damit ein Paar gleichrangiger Buchungen); nach dem Setzen den Spiegel
+  anstoßen; Ziel wechseln und Aufheben lehnen ab, wenn die wegfallende Seite ein Bankimport ist; Wiederherstellen holt
+  die mit weggenommene Seite zurück. Bei Punkt 4 sind damit fünf von elf Tasks erledigt.
+  **Nächster Schritt:** ledger-q5p0v (Probelauf). Er braucht Romans Go, weil er mit `RUN_INTEGRATION_TESTS` in das
+  Budget „Test“ des echten YNAB-Kontos schreibt. Danach ledger-g6x1m mit dem Ergebnis des Probelaufs promoten, dann
+  ledger-r8b3k, ledger-n2c7d und ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
   ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vorgeschlagen: `/architecture-review ledger` (13 erledigte
   ledger-Tasks seit dem letzten Bestandsreview) und `/architecture-review design-system`.
 
@@ -1043,11 +1050,13 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    (`ledger-b3q6w`), hier bleibt sein Push.
    Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
-   Acht Tasks, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
+   Acht Tasks, seit dem 2026-12-07 elf (ledger-g6x1m in vier geschnitten), in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
    [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [x] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
-   g6x1m; abgeteilt aus t8k2h), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
-   Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   g6x1m; abgeteilt aus t8k2h), [ ] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [ ] `ledger-g6x1m`
+   (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), [ ] `ledger-r8b3k`
+   (Wiederherstellen holt die andere Seite zurück), [ ] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen),
+   [ ] `ledger-s2f8v` (Übertragszeilen im Split), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
    [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von

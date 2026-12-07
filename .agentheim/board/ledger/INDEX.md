@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 8
+- **Backlog:** 11
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 185
@@ -50,8 +50,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-n2c7d** — "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen" (feature) — `backlog/ledger-n2c7d-uebertrag-ohne-ynab-ziel.md`
+- **ledger-r8b3k** — "Wiederherstellen einer Seite eines Übertrags holt die mit weggenommene andere Seite zurück, mit Bank-Referenz und import_id" (feature) — `backlog/ledger-r8b3k-uebertrag-wiederherstellen-beide-seiten.md`
+- **ledger-q5p0v** — "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert" (feature) — `backlog/ledger-q5p0v-probelauf-uebertrag-gegen-ynab.md`
 - **ledger-s2f8v** — "Übertragszeilen in einem Split bekommen je eine Gegenbuchung in BB und werden bei einer Änderung des Splits nachgezogen" (feature) — `backlog/ledger-s2f8v-uebertragszeilen-im-split-mit-gegenbuchung.md`
-- **ledger-g6x1m** — "BB legt die Gegenbuchung eines Übertrags selbst an und führt sie nach, auch mit YNAB-Ziel; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen" (feature) — `backlog/ledger-g6x1m-gegenbuchung-eines-uebertrags-in-bb.md`
+- **ledger-g6x1m** — "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen" (feature) — `backlog/ledger-g6x1m-gegenbuchung-eines-uebertrags-in-bb.md`
 - **ledger-vf5h6** — "Design-Exploration Durchgehen am Handy: Wischen mit Bewegung und sichtbarer Aktion darunter, Bestätigen ohne störenden Toast, Memo auf der Karte ganz lesbar. Ergebnis ist eine Skizze mit Optionen zur Freigabe durch Roman, danach Tasks je Teil." (spike) — `backlog/ledger-vf5h6-design-exploration-durchgehen-handy.md`
 - **ledger-h7de3** — "Fehlertexte in Ereignissen: fehlendes Token als „nicht eingerichtet“, YNAB-Rohtext nur ins Log, Token- und Budget-Zugriff an einer Stelle" (bug) — `backlog/ledger-h7de3-fehlertexte-in-ereignissen.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
