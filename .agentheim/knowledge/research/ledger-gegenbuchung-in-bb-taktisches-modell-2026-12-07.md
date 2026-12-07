@@ -590,3 +590,13 @@ Einschränkungen des Probelaufs (Verifier, 2026-12-07):
   Budget- und Buchungs-Id in die lokale Konsole; ins Repo ist davon nichts gelangt.
 - Die Abschnitte 1 bis 6 oben sind der Stand vor dem Probelauf. Wo dieser Abschnitt widerspricht (Ziel wechseln
   verschiebt mit derselben Id, Memo wird nachgeführt, M7 und S16 entfallen), gilt dieser Abschnitt.
+
+Zweiter Lauf am 2026-12-07 (von Roman selbst gestartet, nach den Review-Fixes 3cede344): grün, 45 Anfragen im Lauf
+und 13 beim Aufräumen, kein 429, danach keine Buchung des Probelaufs im Budget „Test“. Jetzt als Erwartung belegt,
+vorher nur geloggt:
+- Memo: Nach dem PUT an einer Seite tragen beide Seiten den gesendeten Text, an der Ursprungsseite und an der
+  Gegenbuchung ausgelöst. YNAB führt das Memo an der anderen Seite nach.
+- Nach dem Zielwechsel behält die andere Seite Payee-Bezug, Betrag, Memo, Prüfvermerk, Flag und `import_id`.
+- Jedes Delta nach einer Handlung enthielt genau die berührten Seiten des Paars, keine fremden Einträge.
+- Verweis und `import_id` in gelöschten Datensätzen wie im ersten Lauf (die direkt gelöschte Seite ohne Verweis, die
+  mitgelöschte mit).

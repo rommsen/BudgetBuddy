@@ -45,8 +45,9 @@ Zuletzt aktualisiert: 2026-12-07, nach dem Probelauf ledger-q5p0v und seinem Rev
   nur beide Seiten miteinander und hätte auch ohne Nachführen bestanden. Die nachgeschärften Erwartungen und das
   umgebaute Aufräumen sind kompiliert, aber noch nicht gegen YNAB gelaufen: Roman hat einen zweiten Lauf freigegeben,
   die Prüfung im Auto-Modus hat ihn dem Agent abgelehnt.
-  **Nächster Schritt:** Roman startet den zweiten Lauf selbst (Befehl in der Sitzung genannt) oder entscheidet, ohne
-  Beleg für das Memo weiterzugehen. Danach ledger-g6x1m promoten und bauen, dann ledger-r8b3k, ledger-n2c7d und
+  Zweiter Lauf, von Roman selbst gestartet: grün (45 Anfragen, 13 beim Aufräumen, nichts übrig). Das Memo ist jetzt
+  als Erwartung belegt: YNAB führt es an der anderen Seite nach, in beiden Richtungen.
+  **Nächster Schritt:** ledger-g6x1m (Kern mit YNAB-Ziel) promoten und bauen, dann ledger-r8b3k, ledger-n2c7d und
   ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
   ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vorgeschlagen: `/architecture-review ledger` (13 erledigte
   ledger-Tasks seit dem letzten Bestandsreview) und `/architecture-review design-system`.
