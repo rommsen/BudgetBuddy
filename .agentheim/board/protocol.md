@@ -5,12 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 13:43 -- Review-Lauf: 863bc11f..07a4ec71 (ledger-q5p0v)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 863bc11f..07a4ec71 (ledger-q5p0v), 1 Datei
+**Agents:** review-tests (nur ein Integrationstest geändert)
+**Funde:** behoben 7, verworfen 0, Rückfrage 1 (zweiter echter Lauf, von Roman freigegeben), Ticket 0; 1 Kann-Zeile in der Kann-Sammlung ledger (gemeinsame Helfer der vier Probeläufe)
+**Commits:** 3cede344
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6694 grün, node 465 grün) auf main vor dem Commit; die geänderten Erwartungen sind noch nicht gegen YNAB gelaufen, der freigegebene zweite Lauf wurde von der Prüfung im Auto-Modus abgelehnt und steht bei Roman
+
+---
+
 ## 2026-12-07 13:09 -- Task verified and completed: ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
 
 **Type:** Work / Task completion
 **Task:** ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
 **Summary:** Probelauf gegen YNAB im Budget Test belegt, was YNAB an beiden Seiten eines Übertrags anlegt, verschiebt und löscht: Ziel wechseln verschiebt die andere Seite mit derselben Id, Aufheben und DELETE nehmen sie mit, das Memo wird nachgeführt
-**Duration:** 1h05m
+**Duration:** 25m
 **Verification:** PASS (iteration 1)
 **Files changed:** 1
 **Tests added:** 1
