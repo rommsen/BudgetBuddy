@@ -4,7 +4,17 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-06 nachts, nach dem work-Lauf über ledger-p4n7c und seinem Review-Lauf; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-07, nach Romans Deploy des Stands 7e8dbafe; `todo/` ist leer.
+
+- **2026-12-07 (Deploy):** Roman hat den Stand 7e8dbafe deployt und nach GitHub gepusht (`deploy/main` und
+  `origin/main` stehen auf 7e8dbafe, geprüft per `git fetch`). Damit laufen in der Produktion: die Kategorienliste und
+  die Kontenwahl aus BB, ihre Leser (Picker, Seite Kategorien, Regeln, Bob), die Schreibwege der Seite Kategorien und
+  die Entscheidung „YNAB-Ziel“ (ledger-p4n7c). Die Vermerke „Nicht deployt, nicht gepusht“ in den Einträgen vom 06.12.
+  darunter sind damit überholt. Prüfliste: die Gruppen „Gebaut 06.12. nachmittags“, „abends“, „spätabends“ und „nachts“
+  heißen jetzt „(deployt 07.12.)“, elf Punkte. Erst jetzt prüfbar, jeweils nach einem ersten „Jetzt spiegeln“: die
+  Sichtprüfungen zu Kontenwahl, Picker, Seite Kategorien und Bob, und im Server-Log die erste Zeile des
+  Schattenvergleichs von Kategorienliste und Konten.
+  **Nächster Schritt:** unverändert, ledger-t8k2h und ledger-w3r9d am Code verfeinern (siehe Eintrag darunter).
 
 - **2026-12-06 nachts (Etappe 4 Punkt 4, erste Task gebaut):** Punkt 4 ist in sieben Tasks geschnitten (ADR 0112,
   Liste bei Punkt 4 unten). ledger-p4n7c (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne Ziel) ist integriert
