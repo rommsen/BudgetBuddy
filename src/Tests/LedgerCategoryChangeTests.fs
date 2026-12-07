@@ -339,7 +339,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private choice (c: CategoryRef) : CategoryChoice = { CategoryId = c.CategoryId; CategoryName = c.CategoryName }
 
 let private setCategory (push: CategoryPush) (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at (Some push) noTransfer entryId (target |> Option.map idOf) |> Async.RunSynchronously
+    setEntryCategory at (Some push) (Some noTransfer) entryId (target |> Option.map idOf) |> Async.RunSynchronously
 
 /// Offene Zustände aus der Zeit mit YNAB-Ziel, die „Erneut senden“ ohne den Wächter „ohne Ziel“ in den Split- oder
 /// Übertrags-Weg schickten (Review ledger-p4n7c): Name und Vorbereitung einer verknüpften Buchung (Id, YNAB-Id).
@@ -508,7 +508,7 @@ let categoryCommandTests =
             let unlinked = seedUnlinked ()
             for entryId in [ linked; unlinked ] do
                 let before = eventTypesOf entryId
-                let outcome = setEntryCategory at None noTransfer entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
+                let outcome = setEntryCategory at None None entryId (Some (idOf catB)) |> Async.RunSynchronously |> unwrap
                 Expect.equal outcome.Change CategoryChanged "geändert"
                 Expect.equal outcome.WriteBack CategoryNotSent "nicht gesendet"
                 Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) "nur das Entscheidungs-Ereignis"
@@ -536,7 +536,7 @@ let categoryCommandTests =
             |> Async.RunSynchronously
             let before = eventTypesOf entryId
             Expect.equal
-                (setEntryCategory at None noTransfer entryId (Some (idOf catB)) |> Async.RunSynchronously)
+                (setEntryCategory at None None entryId (Some (idOf catB)) |> Async.RunSynchronously)
                 (Error "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben.")
                 "abgelehnt"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
@@ -562,7 +562,7 @@ let categoryCommandTests =
                 { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
                   FetchPayees = fun () -> failwith "Payees ohne YNAB-Ziel gelesen" }
             let result =
-                retryCategorizationOrSplitWriteBack at None throwingSplit throwingTransfer entryId
+                retryCategorizationOrSplitWriteBack at None (Some throwingSplit) (Some throwingTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal result CategoryNotSent "nicht gesendet"
@@ -592,7 +592,7 @@ let categoryCommandTests =
                     { Push = fun _ _ -> failwith "Übertrags-Push ohne YNAB-Ziel gerufen"
                       FetchPayees = fun () -> failwith "Payees ohne YNAB-Ziel gelesen" }
                 let result =
-                    retryCategorizationOrSplitWriteBack at None throwingSplit throwingTransfer entryId
+                    retryCategorizationOrSplitWriteBack at None (Some throwingSplit) (Some throwingTransfer) entryId
                     |> Async.RunSynchronously
                 Expect.equal result (Ok CategoryNotSent) "nicht gesendet"
                 Expect.equal (eventTypesOf entryId) before "kein Ereignis"
@@ -767,7 +767,7 @@ let categoryWriteGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab" ] "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryCategory at (Some probe.Push) noTransfer entryId (Some (idOf catB)))
+                (setEntryCategory at (Some probe.Push) (Some noTransfer) entryId (Some (idOf catB)))
             |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
             Expect.equal (entryOf entryId).Category (Some catB) "Kategorie gesetzt"

@@ -207,7 +207,7 @@ let private unwrap (r: Result<'a, string>) : 'a =
 let private noTracking : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> async { return Ok false }
 
 let private setAmount (push: AmountPush) (entryId: EntryId) (amount: decimal) =
-    setEntryAmount at (Some push) noTracking entryId amount |> Async.RunSynchronously
+    setEntryAmount at (Some push) (Some noTracking) entryId amount |> Async.RunSynchronously
 
 // ============================================
 // Überträge (ledger-t4rk8)
@@ -530,7 +530,7 @@ let commandTests =
             let entryId, ynabId = seedPlain account
             setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push entryId -14.50m |> unwrap |> ignore
             let probe = okProbe ()
-            let result = retryAmountWriteBack at (Some probe.Push) (SplitProbe()).Tools entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some probe.Push) (Some (SplitProbe()).Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
             Expect.equal probe.Calls [ ynabId, eur -14.50m ] "der aktuelle Betrag"
             match lastEvent entryId with
@@ -542,7 +542,7 @@ let commandTests =
             let account = freshAccount ()
             let entryId, _ = seedPlain account
             let probe = okProbe ()
-            let result = retryAmountWriteBack at (Some probe.Push) (SplitProbe()).Tools entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some probe.Push) (Some (SplitProbe()).Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountNotSent "nichts zu senden"
             Expect.isEmpty probe.Calls "kein Push"
 
@@ -551,7 +551,7 @@ let commandTests =
         testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryAmountChangedInBb, AmountNotSent, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedPlain account
-            let outcome = setEntryAmount at None noTracking linked -14.50m |> Async.RunSynchronously |> unwrap
+            let outcome = setEntryAmount at None None linked -14.50m |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.AmountWriteBack AmountNotSent "nicht gesendet"
             Expect.equal outcome.AmountChange AmountChanged "geändert"
             Expect.equal outcome.CounterpartEntryId None "keine Gegenbuchung"
@@ -560,7 +560,7 @@ let commandTests =
             Expect.isNone (entryOf linked).AmountWriteBackFailure "kein Fehlschlag"
             let unlinked = seedUnlinked account
             let before = eventTypesOf unlinked
-            let unlinkedOutcome = setEntryAmount at None noTracking unlinked -4.00m |> Async.RunSynchronously |> unwrap
+            let unlinkedOutcome = setEntryAmount at None None unlinked -4.00m |> Async.RunSynchronously |> unwrap
             Expect.equal unlinkedOutcome.AmountChange AmountChanged "nicht verknüpft: geändert"
             Expect.equal unlinkedOutcome.AmountWriteBack AmountNotSent "nicht verknüpft: nicht gesendet"
             Expect.equal (eventTypesOf unlinked) (before @ [ "EntryAmountChangedInBb" ]) "nicht verknüpft: nur das Entscheidungs-Ereignis"
@@ -575,7 +575,7 @@ let commandTests =
             let beforeA, beforeB = eventTypesOf pair.A, eventTypesOf pair.B
             for entryId in [ pair.A; pair.B ] do
                 Expect.equal
-                    (setEntryAmount at None noTracking entryId -20.00m |> Async.RunSynchronously)
+                    (setEntryAmount at None None entryId -20.00m |> Async.RunSynchronously)
                     (Error "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern.")
                     "abgelehnt"
             Expect.equal (eventTypesOf pair.A) beforeA "kein Ereignis auf A"
@@ -597,7 +597,7 @@ let commandTests =
                 Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
                 TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
             }
-            let result = retryAmountWriteBack at None throwing entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at None (Some throwing) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountNotSent "nicht gesendet"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
             Expect.equal mirrors.Value 0 "kein Spiegel"
@@ -623,7 +623,7 @@ let commandTests =
                     Create = fun _ -> failwith "Create ohne YNAB-Ziel gerufen"
                     TriggerMirror = fun () -> mirrors.Value <- mirrors.Value + 1
                 }
-                Expect.equal (retryAmountWriteBack at None throwing entryId |> Async.RunSynchronously) (Ok AmountNotSent) "nicht gesendet"
+                Expect.equal (retryAmountWriteBack at None (Some throwing) entryId |> Async.RunSynchronously) (Ok AmountNotSent) "nicht gesendet"
                 Expect.equal (eventTypesOf entryId) before "kein Ereignis"
                 Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
                 Expect.equal mirrors.Value 0 "kein Spiegel"
@@ -715,7 +715,7 @@ let writeGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (setEntryAmount at (Some probe.Push) noTracking entryId -14.50m)
+                (setEntryAmount at (Some probe.Push) (Some noTracking) entryId -14.50m)
             |> unwrap
             |> ignore
             Expect.equal probe.Calls.Length 1 "ein Push nach dem Lauf"
@@ -729,7 +729,7 @@ let writeGuardTests =
                 (fun () ->
                     Expect.equal (eventTypesOf entryId) before "noch kein EntryAmountWrittenBackToYnab während des Laufs"
                     Expect.isEmpty probe.Calls "noch kein Push")
-                (retryAmountWriteBack at (Some probe.Push) (SplitProbe()).Tools entryId)
+                (retryAmountWriteBack at (Some probe.Push) (Some (SplitProbe()).Tools) entryId)
             |> unwrap
             |> ignore
             Expect.equal probe.Calls.Length 1 "ein Push nach dem Lauf"
@@ -750,7 +750,7 @@ let splitCommandTests =
             body ())
 
     let setWithAmount (probe: SplitProbe) (entryId: EntryId) (lines: TransactionSplit list) (amount: decimal) =
-        setEntrySplitsWithAmount at probe.Tools entryId lines amount |> Async.RunSynchronously
+        setEntrySplitsWithAmount at (Some probe.Tools) entryId lines amount |> Async.RunSynchronously
 
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
     // (`TestGroups.InMemoryDb`).
@@ -826,7 +826,7 @@ let splitCommandTests =
             Expect.equal (entry.AmountWriteBackFailure |> Option.map (fun f -> f.BaselineAmount)) (Some (eur -12.00m)) "Baseline"
 
             let probe = SplitProbe()
-            let result = retryAmountWriteBack at (Some (okProbe ()).Push) probe.Tools entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some (okProbe ()).Push) (Some probe.Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
             Expect.isEmpty probe.Deletes "kein zweites DELETE"
             Expect.equal (probe.Creates |> List.map (fun c -> c.Amount)) [ eur -14.50m ] "nur das POST mit dem neuen Betrag"
@@ -908,13 +908,13 @@ let transferCommandTests =
 
             // Ein zweiter, ebenfalls scheiternder Versuch zieht B nicht nach.
             let failing = AmountProbe(Error (YnabError.NetworkError "wieder weg"))
-            let again = retryAmountWriteBack at (Some failing.Push) (SplitProbe()).Tools pair.A |> Async.RunSynchronously |> unwrap
+            let again = retryAmountWriteBack at (Some failing.Push) (Some (SplitProbe()).Tools) pair.A |> Async.RunSynchronously |> unwrap
             Expect.equal again (AmountSendFailed (describeAmountPushError (YnabError.NetworkError "wieder weg"))) "wieder gescheitert"
             Expect.equal (eventTypesOf pair.B) bEventsBefore "B nach dem zweiten Fehlschlag ohne neues Ereignis"
             Expect.equal (entryOf pair.B).Amount (eur 12.00m) "B weiter auf dem alten Betrag"
 
             let probe = okProbe ()
-            let result = retryAmountWriteBack at (Some probe.Push) (SplitProbe()).Tools pair.A |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some probe.Push) (Some (SplitProbe()).Tools) pair.A |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
             Expect.equal probe.Calls [ pair.AYnabId, eur -20.00m ] "Update mit der Id von A"
             Expect.equal (lastAmountEvent pair.B) (UserInBb, eur 12.00m, eur 20.00m) "B zieht nach"
@@ -945,7 +945,7 @@ let transferCommandTests =
                 change pair
                 let before = eventTypesOf pair.A, eventTypesOf pair.B
                 let probe = okProbe ()
-                let result = retryAmountWriteBack at (Some probe.Push) (tools pair) pair.A |> Async.RunSynchronously
+                let result = retryAmountWriteBack at (Some probe.Push) (Some (tools pair)) pair.A |> Async.RunSynchronously
                 Expect.equal result (Error expected) $"{name}: abgelehnt"
                 Expect.isEmpty probe.Calls $"{name}: kein Update"
                 Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before $"{name}: kein Ereignis"
@@ -982,7 +982,7 @@ let transferCommandTests =
             let probe = okProbe ()
             let before = eventTypesOf pair.A, eventTypesOf pair.B
             let failing : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> async { return Error (YnabError.NetworkError "weg") }
-            let result = setEntryAmount at (Some probe.Push) failing pair.A -20.00m |> Async.RunSynchronously
+            let result = setEntryAmount at (Some probe.Push) (Some failing) pair.A -20.00m |> Async.RunSynchronously
             Expect.equal result (Error (accountCheckFailedText (YnabError.NetworkError "weg"))) "abgelehnt mit Grund"
             Expect.stringStarts (accountCheckFailedText (YnabError.NetworkError "weg")) "Das Konto konnte nicht geprüft werden: " "Satz"
             Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before "kein Ereignis"
@@ -994,7 +994,7 @@ let transferCommandTests =
                 let tracking = TrackingProbe(Set.ofList [ (if side = "A" then pair.AYnabAccount else pair.BYnabAccount) ])
                 let probe = okProbe ()
                 let before = eventTypesOf pair.A, eventTypesOf pair.B
-                let result = setEntryAmount at (Some probe.Push) tracking.Check pair.A -20.00m |> Async.RunSynchronously
+                let result = setEntryAmount at (Some probe.Push) (Some tracking.Check) pair.A -20.00m |> Async.RunSynchronously
                 Expect.equal result (Error amountTrackingTransferReason) $"Tracking auf {side}"
                 Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before $"{side}: kein Ereignis"
                 Expect.isEmpty probe.Calls $"{side}: kein Update"
@@ -1002,7 +1002,7 @@ let transferCommandTests =
         testCase "eine gewöhnliche Buchung fragt den Tracking-Port nicht" <| fun () ->
             let entryId, _ = seedPlain (freshAccount ())
             let tracking = TrackingProbe(Set.empty)
-            setEntryAmount at (Some (okProbe ()).Push) tracking.Check entryId -14.50m |> Async.RunSynchronously |> unwrap |> ignore
+            setEntryAmount at (Some (okProbe ()).Push) (Some tracking.Check) entryId -14.50m |> Async.RunSynchronously |> unwrap |> ignore
             Expect.equal tracking.Calls 0 "kein Konten-Abruf"
 
         testCase "Lesepfad: die Seiten von A, B und C (Partner S aufgeteilt): A und B frei, C gesperrt; die Partner der Seite" <| fun () ->

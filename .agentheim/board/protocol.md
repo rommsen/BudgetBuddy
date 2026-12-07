@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 10:12 -- Task verified and completed: ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
+
+**Type:** Work / Task completion
+**Task:** ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
+**Summary:** Split und Split mit Betrag schreiben ohne YNAB-Ziel nur in BB (kein Verknüpfungszwang, keine Tracking-Prüfung, kein Push, kein Fehlschlag); Übertrag setzen und Übertragszeilen im Split lehnen ohne Ziel mit festem Satz ab; Split- und Übertrags-Werkzeuge als Option über ynabPushWith
+**Duration:** 49m
+**Verification:** PASS (iteration 2)
+**Files changed:** 12
+**Tests added:** 10
+**ADRs written:** none (Nachträge in ADR 0058 und ADR 0089)
+
+---
+
+## 2026-12-07 10:02 -- Verification failed: ledger-h5d2n - Split ohne YNAB-Ziel, Übertrag setzen lehnt ab
+
+**Type:** Work / Verification failure
+**Task:** ledger-h5d2n - Split ohne YNAB-Ziel, Übertrag setzen lehnt ab
+**Iteration:** 1 of 3
+**Reasons:** README-Bullet Betrag bearbeiten sagt noch „setEntrySplitsWithAmount prüft bis ledger-h5d2n wie mit Ziel“, das README_DELTA fasst es nicht an; Code, Tests, Scope und Gate des Verifiers (VERIFY: PASS) in Ordnung
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-07 09:49 -- Task verified and completed: ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
 
 **Type:** Work / Task completion

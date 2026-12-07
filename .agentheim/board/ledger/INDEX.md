@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 8
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 184
+- **Doing:** 0
+- **Done:** 185
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `doing/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `done/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
 - **ledger-c9j4q** — "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error" (feature) — `done/ledger-c9j4q-bobs-push-ohne-ynab-ziel.md`
 - **ledger-t8k2h** — "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB" (feature) — `done/ledger-t8k2h-neue-buchung-split-verwerfen-loeschen-ohne-ynab.md`
 - **ledger-w3r9d** — "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“" (feature) — `done/ledger-w3r9d-lesesicht-wartet-auf-ynab.md`

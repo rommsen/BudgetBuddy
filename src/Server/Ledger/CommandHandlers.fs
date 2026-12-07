@@ -2525,6 +2525,10 @@ let transferUnknownPayeeReason = "BB kennt den Payee vor dem Übertrag nicht, bi
 /// Die Kategorie auf einem Übertrag ohne YNAB-Ziel (Review ledger-p4n7c): `clearTransfer` braucht heute YNAB, ohne
 /// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-g6x1m.
 let transferClearWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben."
+/// Übertrag setzen ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da,
+/// und ein Ziel ohne Übertrags-Payee bräuchte eine neue Schema-Version von `EntryTransferTargetSetInBb`. Den Weg baut
+/// ledger-g6x1m.
+let transferTargetWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht setzen."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
 let describeTransferPushError (error: YnabError) : string =
@@ -2632,10 +2636,12 @@ let private resolveTransferTarget
 /// (unbekannt, in YNAB gelöscht, Split), dazu: nicht verknüpft, das eigene Konto, kein offenes
 /// Budget-Konto. Jede Ablehnung ohne Ereignis und ohne Push. Ziel gleich Ist: kein Ereignis,
 /// kein Push. Sonst zuerst `EntryTransferTargetSetInBb`, dann der PUT mit der
-/// `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre.
+/// `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre. Ohne YNAB-Ziel (`tools = None`,
+/// ledger-h5d2n) lehnt der Befehl nach den Sperren der Buchung ab (`transferTargetWithoutYnabReason`), vor Verknüpfung,
+/// Ziel-Prüfung und Payee-Rückfall, bis ledger-g6x1m.
 let setEntryTransfer
     (now: DateTime)
-    (tools: TransferWriteTools)
+    (tools: TransferWriteTools option)
     (entryId: EntryId)
     (target: YnabAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -2649,6 +2655,9 @@ let setEntryTransfer
                 | Some SkipSplit -> return Error transferSplitReason
                 | Some SkipTransfer
                 | None ->
+                  match tools with
+                  | None -> return Error transferTargetWithoutYnabReason
+                  | Some tools ->
                     let! links = Ledger.Persistence.linksForEntry entryId
                     if (currentYnabTransactionId links).IsNone then
                         return Error transferNotLinkedReason
@@ -2944,11 +2953,12 @@ let private clearTransfer
 /// kein Ereignis, kein Push, `CategoryUnchanged`. Läuft unter der Schreib-Sperre
 /// (`WriteGuard`), nie während eines Spiegel-Laufs. Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs); ohne
-/// YNAB-Ziel lehnt der Befehl ihn ohne Ereignis ab (`transferClearWithoutYnabReason`, bis ledger-g6x1m).
+/// YNAB-Ziel (`push` oder `transfer` ist `None`) lehnt der Befehl ihn ohne Ereignis ab
+/// (`transferClearWithoutYnabReason`, bis ledger-g6x1m).
 let setEntryCategory
     (now: DateTime)
     (push: CategoryPush option)
-    (transfer: TransferWriteTools)
+    (transfer: TransferWriteTools option)
     (entryId: EntryId)
     (target: YnabCategoryId option)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -2974,10 +2984,10 @@ let setEntryCategory
 
                     match targetRef with
                     | Error reason -> return Error reason
-                    | Ok _ when blocked = Some SkipTransfer && push.IsNone ->
-                        return Error transferClearWithoutYnabReason
                     | Ok newCategory when blocked = Some SkipTransfer ->
-                        return! clearTransfer now transfer entry names newCategory
+                        match push, transfer with
+                        | Some _, Some transfer -> return! clearTransfer now transfer entry names newCategory
+                        | _ -> return Error transferClearWithoutYnabReason
                     | Ok newCategory ->
                         let previous = entry.Category |> Option.map (categoryChoiceOf names)
 
@@ -3190,7 +3200,8 @@ let retryCategorizationWriteBack
 // ============================================
 
 /// Die YNAB-Aufrufe des Split-Schreibwegs, injiziert wie `CategoryPush`. Der Aufrufer
-/// (`Server.Api`) bindet Token und Budget ein; ein Test ersetzt sie durch Aufzeichner.
+/// (`Server.Api`) bindet Token und Budget ein; ein Test ersetzt sie durch Aufzeichner. Ohne YNAB-Ziel bekommen die
+/// Befehle `None` (ADR 0112 Punkt 3, ledger-h5d2n).
 type SplitWriteTools = {
     /// Ist das Konto (YNAB-Id) ein Tracking-Konto? Auf Tracking-Konten gibt es keine Splits.
     IsTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>
@@ -3485,12 +3496,12 @@ let replacementRejected (error: YnabError) : bool = Ynab.replacementRejectedByYn
 
 /// Führt einen Befehl des Split-Schreibwegs aus und stößt danach, nach Freigabe der
 /// Schreib-Sperre, den Spiegel an, wenn YNAB die Ersatzbuchung schon kannte (409, ledger-f8bjm).
-/// `command` bekommt die Meldung, die `pushSplitState` in diesem Fall ruft.
-let private withMirrorAfterArrival (tools: SplitWriteTools) (command: (unit -> unit) -> Async<'a>) : Async<'a> =
+/// `command` bekommt die Meldung, die `pushSplitState` in diesem Fall ruft. Ohne YNAB-Ziel (`None`) kein Spiegel.
+let private withMirrorAfterArrival (tools: SplitWriteTools option) (command: (unit -> unit) -> Async<'a>) : Async<'a> =
     async {
         let arrived = ref false
         let! result = command (fun () -> arrived.Value <- true)
-        if arrived.Value then tools.TriggerMirror ()
+        if arrived.Value then tools |> Option.iter (fun t -> t.TriggerMirror ())
         return result
     }
 
@@ -3524,6 +3535,10 @@ let describeSplitPushErrorOf (subject: string) (error: YnabError) : string =
 /// Der Grund-Text für Fehler um den Split-Schreibweg herum (Konto-Prüfung, Budget-Konten), ohne
 /// den Satz zum Spiegel: dort geht keine Buchung hinaus.
 let describeSplitPushError (error: YnabError) : string = rejectionText splitPushSubject error
+
+/// Eine Aufteilung mit Übertragszeile ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto
+/// falsch da, und eine geänderte Zeile ließe YNABs alte Gegenbuchung verwaist stehen. Den Weg baut ledger-s2f8v.
+let splitTransferWithoutYnabReason = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
 
 /// Der Grund, wenn die Prüfung auf ein Tracking-Konto scheitert (Split und Betrag eines Übertrags).
 let accountCheckFailedText (error: YnabError) : string =
@@ -3792,10 +3807,14 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 /// Der gemeinsame Ablauf von `setEntrySplits` und `setEntrySplitsWithAmount`. `newAmount`: der
 /// neue Betrag mit Vorzeichen (ADR 0092 Punkt 3), dann gelten zusätzlich die Betrags-Sperren, die
 /// Zeilen werden gegen den neuen Betrag geprüft, und vor `EntryRecategorized` steht
-/// `EntryAmountChangedInBb`; beides geht als ein Ersatz nach YNAB.
+/// `EntryAmountChangedInBb`; beides geht als ein Ersatz nach YNAB. Ohne YNAB-Ziel (`tools = None`, ADR 0112 Punkt 3
+/// und 4, ledger-h5d2n) schreibt der Befehl nur seine Ereignisse: kein Verknüpfungszwang, keine Prüfung auf ein
+/// Tracking-Konto, kein Push, kein Fehlschlag, `CategoryNotSent`. Eine Übertragszeile in den alten oder neuen Zeilen
+/// lehnt er dann ab (`splitTransferWithoutYnabReason`, bis ledger-s2f8v), einen offenen Ersatz mit
+/// `replacementPendingWithoutYnabReason`.
 let private changeSplits
     (now: DateTime)
-    (tools: SplitWriteTools)
+    (tools: SplitWriteTools option)
     (entryId: EntryId)
     (lines: TransactionSplit list)
     (newAmount: decimal option)
@@ -3813,12 +3832,12 @@ let private changeSplits
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits ->
                         Some amountNotSplitReason
-                    // Bis ledger-h5d2n mit YNAB-Ziel: der Split-Schreibweg ohne Ziel kommt dort, dann ersetzt das Ziel
-                    // das feste `true`.
-                    | Some _ -> amountNotChangeableReason true entry partner
+                    | Some _ -> amountNotChangeableReason tools.IsSome entry partner
                 match amountLock, splitNotChangeableReason entry with
                 | Some reason, _ -> return Error reason
                 | None, Some reason -> return Error reason
+                | None, None when tools.IsNone && (hasTransferLine entry.Splits || hasTransferLine lines) ->
+                    return Error splitTransferWithoutYnabReason
                 | None, None ->
                     let total =
                         match newAmount with
@@ -3836,9 +3855,10 @@ let private changeSplits
                             let! links = Ledger.Persistence.linksForEntry entryId
                             let previous = entry.Category |> Option.map (categoryChoiceOf names)
 
-                            match currentYnabTransactionId links with
-                            | None -> return Error "Die Buchung ist noch nicht mit YNAB verknüpft"
-                            | Some _ ->
+                            // Ohne YNAB-Ziel gibt es keinen Verknüpfungszwang (ADR 0112 Punkt 4).
+                            if tools.IsSome && (currentYnabTransactionId links).IsNone then
+                                return Error "Die Buchung ist noch nicht mit YNAB verknüpft"
+                            else
                                 let baseline = categoryBaseline entry (entry.Category, entry.Splits)
                                 let pendingDeleted =
                                     entry.CategorizationWriteBackFailure
@@ -3856,7 +3876,7 @@ let private changeSplits
                                     // ledger-f8bjm: YNAB hält unter der Ersatz-import_id vielleicht schon
                                     // den gesendeten Stand. Ein anderer Inhalt bekäme 409 und gälte als
                                     // angekommen, der Spiegel überschriebe ihn danach mit dem gesendeten.
-                                    return Error replacementPendingText
+                                    return Error (if tools.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
                                 else
                                     let foreignImportId =
                                         match currentImportId links with
@@ -3866,12 +3886,16 @@ let private changeSplits
                                     if replaceRoute && pendingDeleted.IsNone && foreignImportId.IsSome then
                                         return Error foreignImportIdChangeReason
                                     else
-                                        let! ynabAccount = ynabAccountOf entry.AccountId
-
+                                        // Ohne YNAB-Ziel gilt kein Konto als Tracking-Konto (ADR 0112 Punkt 4).
                                         let! tracking =
-                                            match ynabAccount with
-                                            | Some account -> tools.IsTrackingAccount account
+                                            match tools with
                                             | None -> async.Return (Ok false)
+                                            | Some tools ->
+                                                async {
+                                                    match! ynabAccountOf entry.AccountId with
+                                                    | Some account -> return! tools.IsTrackingAccount account
+                                                    | None -> return Ok false
+                                                }
 
                                         match tracking with
                                         | Ok true -> return Error trackingSplitReason
@@ -3915,18 +3939,25 @@ let private changeSplits
                                                 else
                                                     openAmountWrite entry
 
-                                            let! updated = Ledger.Persistence.loadEntry entryId
+                                            // Ohne YNAB-Ziel kein Push und kein Fehlschlag (ADR 0112 Punkt 3).
                                             let! writeBack =
-                                                pushSplitState
-                                                    now
-                                                    tools
-                                                    (Option.get updated)
-                                                    baseline
-                                                    entry.CategorizationWriteBackFailure.IsSome
-                                                    pendingDeleted
-                                                    amountWrite
-                                                    (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
-                                                    arrived
+                                                match tools with
+                                                | None -> async.Return CategoryNotSent
+                                                | Some tools ->
+                                                    async {
+                                                        let! updated = Ledger.Persistence.loadEntry entryId
+                                                        return!
+                                                            pushSplitState
+                                                                now
+                                                                tools
+                                                                (Option.get updated)
+                                                                baseline
+                                                                entry.CategorizationWriteBackFailure.IsSome
+                                                                pendingDeleted
+                                                                amountWrite
+                                                                (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
+                                                                arrived
+                                                    }
                                             return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None }
         }
       ))
@@ -3935,10 +3966,11 @@ let private changeSplits
 /// kein Ereignis, kein Schreib-Aufruf an YNAB), schreibt bei einer Änderung zuerst
 /// `EntryRecategorized` (Actor `UserInBb`, mit `NewSplits` bzw. beim Aufheben `NewCategory`)
 /// und ruft danach den Push (`pushSplitState`). Ziel gleich Ist: kein Ereignis, kein Push.
-/// Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs.
+/// Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs. Ohne YNAB-Ziel (`None`) nur in BB
+/// (`changeSplits`, ledger-h5d2n).
 let setEntrySplits
     (now: DateTime)
-    (tools: SplitWriteTools)
+    (tools: SplitWriteTools option)
     (entryId: EntryId)
     (lines: TransactionSplit list)
     : Async<Result<CategoryChangeOutcome, string>> =
@@ -3949,10 +3981,11 @@ let setEntrySplits
 /// (`mkSplits`). Zuerst `EntryAmountChangedInBb`, dann `EntryRecategorized`, danach ein Ersatz in
 /// YNAB (DELETE und POST mit neuem Betrag und neuen Zeilen, Ersatz-`import_id`, ADR 0058 Punkt 2).
 /// Abgelehnt ohne Ereignis und ohne Aufruf, was `amountNotChangeableReason` sperrt, und eine
-/// unaufgeteilte Buchung (ihr Betrag geht über `setEntryAmount`).
+/// unaufgeteilte Buchung (ihr Betrag geht über `setEntryAmount`). Ohne YNAB-Ziel (`None`) nur in BB, ohne
+/// `EntryAmountWriteBackFailed` (`changeSplits`, ledger-h5d2n).
 let setEntrySplitsWithAmount
     (now: DateTime)
-    (tools: SplitWriteTools)
+    (tools: SplitWriteTools option)
     (entryId: EntryId)
     (lines: TransactionSplit list)
     (newAmount: decimal)
@@ -3963,12 +3996,13 @@ let setEntrySplitsWithAmount
 /// (ADR 0055 Punkt 4, ADR 0058 Punkt 3). Hält YNAB (laut Baseline) keinen Split und trägt die
 /// Buchung keinen, ist es der Kategorie-Weg (`retryCategorizationWriteBack`); sonst der
 /// Split-Weg: PUT zum Aufteilen, oder bei einem Split in YNAB DELETE und POST, bzw. nur das
-/// POST, wenn das DELETE schon gelungen ist.
+/// POST, wenn das DELETE schon gelungen ist. Ohne YNAB-Ziel (ein `None` unter Push und Werkzeugen) tut der Befehl
+/// nichts (`CategoryNotSent`).
 let retryCategorizationOrSplitWriteBack
     (now: DateTime)
     (categoryPush: CategoryPush option)
-    (tools: SplitWriteTools)
-    (transfer: TransferWriteTools)
+    (tools: SplitWriteTools option)
+    (transfer: TransferWriteTools option)
     (entryId: EntryId)
     : Async<Result<CategoryWriteBack, string>> =
     withMirrorAfterArrival tools (fun arrived ->
@@ -3982,6 +4016,10 @@ let retryCategorizationOrSplitWriteBack
             // Übertrags-Werkzeuge bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
             | Some _ when categoryPush.IsNone -> return Ok CategoryNotSent
             | Some entry ->
+              match tools, transfer with
+              | None, _
+              | _, None -> return Ok CategoryNotSent
+              | Some tools, Some transfer ->
                 let openReplacement = hasOpenReplace entry
                 let subject = if entry.AmountWriteBackFailure.IsSome then splitAndAmountPushSubject else splitPushSubject
                 match entry.CategorizationWriteBackFailure with
@@ -4892,16 +4930,17 @@ let private transferTrackingLock
     }
 
 /// Der Sperrgrund für den Betrag samt Tracking-Sperre eines ganzen Übertrags: erst
-/// `amountNotChangeableReason`, nur ohne Grund dort fragt `transferTrackingLock` den Port.
+/// `amountNotChangeableReason`, nur ohne Grund dort fragt `transferTrackingLock` den Port. Ohne Port (ohne YNAB-Ziel,
+/// ledger-h5d2n) gilt kein Konto als Tracking-Konto.
 let private amountLockReason
     (ynabTargetActive: bool)
-    (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
+    (isTrackingAccount: (YnabAccountId -> Async<YnabResult<bool>>) option)
     (entry: Entry)
     (partner: Entry option)
     : Async<string option> =
-    match amountNotChangeableReason ynabTargetActive entry partner, partner with
-    | None, Some p when isWholeTransfer entry -> transferTrackingLock isTrackingAccount entry p
-    | reason, _ -> async.Return reason
+    match amountNotChangeableReason ynabTargetActive entry partner, partner, isTrackingAccount with
+    | None, Some p, Some isTracking when isWholeTransfer entry -> transferTrackingLock isTracking entry p
+    | reason, _, _ -> async.Return reason
 
 /// Den Betrag einer unaufgeteilten Buchung ändern (ADR 0092 Punkt 3) und "Rückgängig" (derselbe
 /// Befehl mit dem alten Betrag). `newAmount` trägt das Vorzeichen (geprüft an der API-Grenze,
@@ -4915,11 +4954,12 @@ let private amountLockReason
 /// erst nach dem erfolgreichen Update bekommt sie in BB ihr eigenes `EntryAmountChangedInBb`
 /// (ledger-t4rk8). Scheitert das Update, bleibt sie unverändert, sonst setzte der Spiegel sie auf
 /// YNABs alten Betrag zurück. Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und
-/// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`.
+/// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`. `isTrackingAccount` ist ohne
+/// YNAB-Ziel `None` (ledger-h5d2n): dann gilt kein Konto als Tracking-Konto.
 let setEntryAmount
     (now: DateTime)
     (push: AmountPush option)
-    (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
+    (isTrackingAccount: (YnabAccountId -> Async<YnabResult<bool>>) option)
     (entryId: EntryId)
     (newAmount: decimal)
     : Async<Result<AmountOutcome, string>> =
@@ -4999,7 +5039,7 @@ let private amountWriteBackOf (writeBack: CategoryWriteBack) : AmountWriteBack =
 let retryAmountWriteBack
     (now: DateTime)
     (push: AmountPush option)
-    (tools: SplitWriteTools)
+    (tools: SplitWriteTools option)
     (entryId: EntryId)
     : Async<Result<AmountWriteBack, string>> =
     withMirrorAfterArrival tools (fun arrived ->
@@ -5011,7 +5051,7 @@ let retryAmountWriteBack
             | Some entry when entry.DeletedInYnab -> return Error amountDeletedReason
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, die Split-Werkzeuge
             // bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
-            | Some _ when push.IsNone -> return Ok AmountNotSent
+            | Some _ when push.IsNone || tools.IsNone -> return Ok AmountNotSent
             // ledger-f8bjm: ein offener Ersatz (auch ohne Fehlschlag, nach einem Absturz zwischen
             // Senden und Fehlschlag) ist ein halber Ersatz; er geht nur als POST, nie als Update.
             | Some entry when entry.AmountWriteBackFailure.IsNone && not (hasOpenReplace entry) ->
@@ -5024,8 +5064,8 @@ let retryAmountWriteBack
                     if isWholeTransfer entry then
                         async {
                             let! partner = loadTransferPartner entry
-                            // `push.IsSome` ist hier immer `true`: ohne Ziel kehrt der Befehl oben schon zurück.
-                            return! amountLockReason push.IsSome tools.IsTrackingAccount entry partner
+                            // `push` und `tools` sind hier immer `Some`: ohne Ziel kehrt der Befehl oben schon zurück.
+                            return! amountLockReason push.IsSome (tools |> Option.map (fun t -> t.IsTrackingAccount)) entry partner
                         }
                     else
                         async.Return None
@@ -5039,19 +5079,22 @@ let retryAmountWriteBack
                         do! followTransferCounterpart now entry entry.Amount |> Async.Ignore
                     return Ok writeBack
             | Some entry ->
-                let baseline = categoryBaseline entry (entry.Category, entry.Splits)
-                let! writeBack =
-                    pushSplitState
-                        now
-                        tools
-                        entry
-                        baseline
-                        entry.CategorizationWriteBackFailure.IsSome
-                        None
-                        (openAmountWrite entry)
-                        amountPushSubject
-                        arrived
-                return Ok (amountWriteBackOf writeBack)
+                match tools with
+                | None -> return Ok AmountNotSent
+                | Some tools ->
+                    let baseline = categoryBaseline entry (entry.Category, entry.Splits)
+                    let! writeBack =
+                        pushSplitState
+                            now
+                            tools
+                            entry
+                            baseline
+                            entry.CategorizationWriteBackFailure.IsSome
+                            None
+                            (openAmountWrite entry)
+                            amountPushSubject
+                            arrived
+                    return Ok (amountWriteBackOf writeBack)
         }
       ))
 

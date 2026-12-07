@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-08
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-qvjvs]
+related_tasks: [ledger-qvjvs, ledger-h5d2n]
 related_adrs: [0021, 0048, 0055, 0087]
 related_research: []
 ---
@@ -32,3 +32,6 @@ ADR 0055 Punkt 7 sperrt Überträge zwischen Budget-Konten für den Kategorie-Pi
 - `EntryRecategorized` erweitern: verworfen, die Faltung bestehender Ereignisse auf Tracking-Überträgen würde sich ändern.
 - Payee vor dem Übertrag aus der Historie lesen statt als Feld: verworfen, `apply` soll den Zustand allein tragen.
 - `category_id: null` beim Übertrag mitsenden: verworfen, die Task verlangt den Body wie bei Split-Zielen (nur die Payee).
+
+## Nachtrag 2026-12-07 (ledger-h5d2n)
+Ohne YNAB-Ziel (ADR 0112) sind die Übertrags-Werkzeuge `None` (`TransferWriteTools option`). `setEntryTransfer` lehnt dann nach den Sperren der Buchung ohne Ereignis und ohne Fehlschlag ab („Ein Übertrag lässt sich ohne YNAB noch nicht setzen.“), vor Verknüpfung, Ziel-Prüfung und dem Rückfall auf YNABs Payee-Liste; der Weg zurück über `setEntryCategory` lehnt wie seit ledger-p4n7c ab („Ein Übertrag lässt sich ohne YNAB noch nicht aufheben.“). Grund: ohne Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, und ein Ziel ohne Übertrags-Payee bräuchte eine neue Schema-Version von `EntryTransferTargetSetInBb`. ADR 0112 Punkt 5 und ledger-g6x1m heben die Ablehnung auf. Mit YNAB-Ziel bleibt der Weg dieses ADR unverändert. In der Produktion sind Token und Budget eingerichtet, der Fall ohne Ziel hat dort bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.

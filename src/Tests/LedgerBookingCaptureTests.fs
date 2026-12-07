@@ -821,8 +821,7 @@ let withoutTargetBookingTests =
             let probe = BookingProbe(accounts, Ok "nie")
             let entryId = newEntryId ()
             addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously |> ignore
-            let noTracking : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> failwith "keine Tracking-Prüfung ohne Ziel"
-            Expect.isOk (setEntryAmount now None noTracking entryId -7.50m |> Async.RunSynchronously) "Betrag"
+            Expect.isOk (setEntryAmount now None None entryId -7.50m |> Async.RunSynchronously) "Betrag"
             Expect.isOk (setEntryPayee now None entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
             Expect.isOk (deleteEntry now None ignore entryId |> Async.RunSynchronously) "Löschen"
             Expect.isOk (restoreDeletedEntry now None ignore entryId |> Async.RunSynchronously) "Wiederherstellen"

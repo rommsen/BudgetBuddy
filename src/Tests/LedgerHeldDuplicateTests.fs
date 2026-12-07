@@ -184,31 +184,36 @@ let readTests =
 let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list =
     let ignoreOk (work: Async<Result<'T, string>>) = async { let! r = work in return r |> Result.map ignore }
     [ "setReviewMark", fun id -> setReviewMark at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id Reviewed |> ignoreOk
-      "setEntryCategory", fun id -> setEntryCategory at (Some (fun _ _ -> noYnab "CategoryPush")) transferTools id None |> ignoreOk
-      "setEntrySplits", fun id -> setEntrySplits at splitTools id [] |> ignoreOk
-      "setEntryTransfer", fun id -> setEntryTransfer at transferTools id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setEntryCategory", fun id -> setEntryCategory at (Some (fun _ _ -> noYnab "CategoryPush")) (Some transferTools) id None |> ignoreOk
+      "setEntrySplits", fun id -> setEntrySplits at (Some splitTools) id [] |> ignoreOk
+      "setEntryTransfer", fun id -> setEntryTransfer at (Some transferTools) id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
       "setLenaFlag", fun id -> setLenaFlag at (Some (fun _ _ -> noYnab "FlagPush")) (Some "purple") id AssignLena |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo at (Some (fun _ _ -> noYnab "MemoPush")) id "neu" |> ignoreOk
-      "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (fun _ -> noYnab "IsTrackingAccount") id -40m |> ignoreOk
+      "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (Some (fun _ -> noYnab "IsTrackingAccount")) id -40m |> ignoreOk
       "deleteEntry", fun id -> deleteEntry at (Some (fun _ -> noYnab "Delete")) ignore id |> ignoreOk
       "retryPushToYnab", fun id -> retryPushToYnab at loadEntryOrigin (fun () -> noYnab "Spiegel") (fun _ -> noYnab "EntryPush") ignore id |> ignoreOk
       "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id |> ignoreOk
       "retryCategorizationWriteBack", fun id -> retryCategorizationWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) id |> ignoreOk
       "retryCategorizationOrSplitWriteBack", fun id ->
-          retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) splitTools transferTools id |> ignoreOk
+          retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) (Some splitTools) (Some transferTools) id |> ignoreOk
       "retryFlagWriteBack", fun id -> retryFlagWriteBack at (Some (fun _ _ -> noYnab "FlagPush")) id |> ignoreOk
       "retryMemoWriteBack", fun id -> retryMemoWriteBack at (Some (fun _ _ -> noYnab "MemoPush")) id |> ignoreOk
-      "retryAmountWriteBack", fun id -> retryAmountWriteBack at (Some (fun _ _ -> noYnab "AmountPush")) splitTools id |> ignoreOk
+      "retryAmountWriteBack", fun id -> retryAmountWriteBack at (Some (fun _ _ -> noYnab "AmountPush")) (Some splitTools) id |> ignoreOk
       // ledger-fxt09 (Payee ändern): ADR 0093 Punkt 6 nennt den Payee ausdrücklich.
       "setEntryPayee", fun id -> setEntryPayee at (Some (fun _ _ -> noYnab "PayeePush")) id (Some "Neuer Payee") |> ignoreOk
       "retryPayeeWriteBack", fun id -> retryPayeeWriteBack at (Some (fun _ _ -> noYnab "PayeePush")) id |> ignoreOk
       // Review ledger-p4n7c: auch ohne YNAB-Ziel geht die Ablehnung einer wartenden Buchung vor „ohne Ziel“.
       "retryReviewMarkWriteBack ohne YNAB-Ziel", fun id -> retryReviewMarkWriteBack at None id |> ignoreOk
       "retryCategorizationOrSplitWriteBack ohne YNAB-Ziel", fun id ->
-          retryCategorizationOrSplitWriteBack at None splitTools transferTools id |> ignoreOk
+          retryCategorizationOrSplitWriteBack at None None None id |> ignoreOk
       "retryFlagWriteBack ohne YNAB-Ziel", fun id -> retryFlagWriteBack at None id |> ignoreOk
       "retryMemoWriteBack ohne YNAB-Ziel", fun id -> retryMemoWriteBack at None id |> ignoreOk
-      "retryAmountWriteBack ohne YNAB-Ziel", fun id -> retryAmountWriteBack at None splitTools id |> ignoreOk
+      "retryAmountWriteBack ohne YNAB-Ziel", fun id -> retryAmountWriteBack at None None id |> ignoreOk
+      // ledger-h5d2n: Split und Übertrag ohne YNAB-Ziel, die wartende Buchung geht vor „ohne Ziel“.
+      "setEntrySplits ohne YNAB-Ziel", fun id -> setEntrySplits at None id [] |> ignoreOk
+      "setEntrySplitsWithAmount ohne YNAB-Ziel", fun id -> setEntrySplitsWithAmount at None id [] -40m |> ignoreOk
+      "setEntryTransfer ohne YNAB-Ziel", fun id -> setEntryTransfer at None id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setEntryCategory ohne YNAB-Ziel", fun id -> setEntryCategory at None None id None |> ignoreOk
       "retryPayeeWriteBack ohne YNAB-Ziel", fun id -> retryPayeeWriteBack at None id |> ignoreOk ]
 
 [<Tests>]
