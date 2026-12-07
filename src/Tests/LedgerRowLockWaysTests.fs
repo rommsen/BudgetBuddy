@@ -48,6 +48,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountWriteBackFailure = None
       AmountLockReason = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
@@ -325,7 +326,7 @@ let private amountGroup : LockGroup =
 
 let private pushGroup : LockGroup =
     let notInYnab (n: int) =
-        { entryOf n with LinkedToYnab = false; PushToYnabFailure = Some { Reason = "Timeout"; FailedAt = DateTime(2026, 11, 1) } }
+        { entryOf n with LinkedToYnab = false; AwaitsYnab = true; PushToYnabFailure = Some { Reason = "Timeout"; FailedAt = DateTime(2026, 11, 1) } }
     { Name = "Noch nicht in YNAB"
       Base = ledgerWith [ notInYnab 1; notInYnab 2 ]
       Starts =

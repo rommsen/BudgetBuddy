@@ -673,7 +673,7 @@ let private visibleEntriesOnAccount (i: Incident) : int =
         OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []
         DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
         Sort = LedgerSort.defaultSort }
-    (Ledger.QueryHandlers.getLedgerEntriesPage query |> Async.RunSynchronously).TotalCount
+    (Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously).TotalCount
 
 let private balanceOf (account: LedgerAccountId) : decimal =
     let (LedgerAccountId id) = account

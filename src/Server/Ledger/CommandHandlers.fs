@@ -3698,7 +3698,8 @@ let private isWholeTransfer (entry: Entry) : bool =
 /// 2026-11-10), oder `None`. Die eine Quelle der Regel: die Befehle (`setEntryAmount`,
 /// `setEntrySplitsWithAmount`) und der Lesepfad (`LedgerEntryView.AmountLockReason`) lesen beide
 /// diese Funktion. `partner` ist die Gegenbuchung eines Übertrags (`TransferEntryId` aufgelöst).
-/// Gesperrt sind in YNAB gelöschte, abgeglichene und noch nicht verknüpfte Buchungen; bei einem
+/// Gesperrt sind in YNAB gelöschte, abgeglichene und auf YNAB wartende Buchungen (nicht verknüpft bei
+/// aktivem YNAB-Ziel, `ynabTargetActive`, ADR 0112 Punkt 4); bei einem
 /// Übertrag zusätzlich: Gegenbuchung nicht im Kassenbuch, Gegenbuchung einer Aufteilung (der
 /// Partner ist aufgeteilt, YNAB antwortet 400), Gegenbuchung in YNAB gelöscht oder abgeglichen
 /// (YNAB änderte ihren Betrag mit); zuletzt eine Buchung, deren Kategorie oder Aufteilung noch
@@ -3706,7 +3707,7 @@ let private isWholeTransfer (entry: Entry) : bool =
 /// Betrag einer Split-Buchung still, ADR 0058). Die Sperre für Überträge mit einem Tracking-Konto
 /// braucht die YNAB-Kontenliste und sitzt deshalb im Befehl (`setEntryAmount`) und im Lesepfad
 /// (`ReadModel.withTransferTrackingLock`). Rein.
-let amountNotChangeableReason (entry: Entry) (partner: Entry option) : string option =
+let amountNotChangeableReason (ynabTargetActive: bool) (entry: Entry) (partner: Entry option) : string option =
     let splitPending =
         match entry.CategorizationWriteBackFailure with
         | Some failure -> not (List.isEmpty entry.Splits) || not (List.isEmpty failure.BaselineSplits)
@@ -3723,7 +3724,7 @@ let amountNotChangeableReason (entry: Entry) (partner: Entry option) : string op
             | Some _ -> None
     if entry.DeletedInYnab then Some amountDeletedReason
     elif entry.Cleared = Reconciled then Some amountReconciledReason
-    elif not entry.LinkedToYnab then Some amountNotInYnabReason
+    elif ynabTargetActive && not entry.LinkedToYnab then Some amountNotInYnabReason
     elif partnerReason.IsSome then partnerReason
     elif splitPending then Some amountSplitPendingReason
     else None
@@ -3758,7 +3759,8 @@ let private changeSplits
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits ->
                         Some amountNotSplitReason
-                    | Some _ -> amountNotChangeableReason entry partner
+                    // Bis ledger-t8k2h mit YNAB-Ziel: der Split-Schreibweg ohne Ziel kommt dort.
+                    | Some _ -> amountNotChangeableReason true entry partner
                 match amountLock, splitNotChangeableReason entry with
                 | Some reason, _ -> return Error reason
                 | None, Some reason -> return Error reason
@@ -4520,11 +4522,12 @@ let describePayeePushError (error: YnabError) : string =
     | YnabError.InvalidResponse msg -> $"YNAB hat den Payee abgelehnt: {msg}"
     | other -> ynabErrorText other
 
-/// Warum sich der Payee dieser Buchung nicht ändern lässt (`Shared.Domain.payeeLockReason`).
-let payeeNotChangeableReason (entry: Entry) : string option =
+/// Warum sich der Payee dieser Buchung nicht ändern lässt (`Shared.Domain.payeeLockReason`). Auf YNAB
+/// wartet sie nur mit YNAB-Ziel (`ynabTargetActive`, ADR 0112 Punkt 4).
+let payeeNotChangeableReason (ynabTargetActive: bool) (entry: Entry) : string option =
     payeeLockReason
         entry.DeletedInYnab
-        entry.LinkedToYnab
+        (ynabTargetActive && not entry.LinkedToYnab)
         (entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome)
 
 /// Die Baseline eines neuen Fehlschlags: bei einem schon offenen die erste, sonst der Stand vor
@@ -4581,7 +4584,7 @@ let private pushPayee
 /// werden abgelehnt; `None` entfernt den Payee (ledger-pkrwd, Ziel gleich Ist, wenn die Buchung
 /// schon keinen hat).
 /// Abgelehnt ohne Ereignis und ohne Push: unbekannte Buchung und was `payeeNotChangeableReason`
-/// sperrt (in YNAB gelöscht, nicht mit YNAB verknüpft, Übertrag). Abgeglichene Buchungen bleiben
+/// sperrt (in YNAB gelöscht, wartet auf YNAB, Übertrag). Abgeglichene Buchungen bleiben
 /// änderbar. Ziel gleich Ist (getrimmt, ohne Groß- und Kleinschreibung, `payeeKey`): weder Ereignis
 /// noch Push (`PayeeUnchanged`). Sonst zuerst `EntryPayeeChangedInBb`, danach der Push (Reihenfolge
 /// wie ADR 0021 Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und die
@@ -4602,7 +4605,7 @@ let setEntryPayee
                 | None -> return Error "Buchung nicht gefunden"
                 | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                 | Some entry ->
-                    match payeeNotChangeableReason entry with
+                    match payeeNotChangeableReason push.IsSome entry with
                     | Some reason -> return Error reason
                     | None ->
                         let previous = entry.Payee
@@ -4649,7 +4652,7 @@ let retryPayeeWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                match payeeNotChangeableReason entry with
+                match payeeNotChangeableReason push.IsSome entry with
                 | Some reason -> return Error reason
                 | None when entry.PayeeWriteBackFailure.IsNone -> return Ok PayeeNotSent
                 | None ->
@@ -4787,11 +4790,12 @@ let private transferTrackingLock
 /// Der Sperrgrund für den Betrag samt Tracking-Sperre eines ganzen Übertrags: erst
 /// `amountNotChangeableReason`, nur ohne Grund dort fragt `transferTrackingLock` den Port.
 let private amountLockReason
+    (ynabTargetActive: bool)
     (isTrackingAccount: YnabAccountId -> Async<YnabResult<bool>>)
     (entry: Entry)
     (partner: Entry option)
     : Async<string option> =
-    match amountNotChangeableReason entry partner, partner with
+    match amountNotChangeableReason ynabTargetActive entry partner, partner with
     | None, Some p when isWholeTransfer entry -> transferTrackingLock isTrackingAccount entry p
     | reason, _ -> async.Return reason
 
@@ -4828,10 +4832,10 @@ let setEntryAmount
                     // gehen vor (Review ledger-p4n7c, bis ledger-g6x1m).
                     | None when isWholeTransfer entry ->
                         async.Return (
-                            amountNotChangeableReason entry partner
+                            amountNotChangeableReason push.IsSome entry partner
                             |> Option.orElse (Some amountTransferWithoutYnabReason)
                         )
-                    | _ -> amountLockReason isTrackingAccount entry partner
+                    | _ -> amountLockReason push.IsSome isTrackingAccount entry partner
                 match lockReason with
                 | Some reason -> return Error reason
                 | None when not (List.isEmpty entry.Splits) -> return Error amountSplitRouteReason
@@ -4916,7 +4920,7 @@ let retryAmountWriteBack
                     if isWholeTransfer entry then
                         async {
                             let! partner = loadTransferPartner entry
-                            return! amountLockReason tools.IsTrackingAccount entry partner
+                            return! amountLockReason push.IsSome tools.IsTrackingAccount entry partner
                         }
                     else
                         async.Return None

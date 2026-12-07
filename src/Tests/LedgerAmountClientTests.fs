@@ -41,6 +41,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountLockReason = None
       PayeeWriteBackFailure = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []

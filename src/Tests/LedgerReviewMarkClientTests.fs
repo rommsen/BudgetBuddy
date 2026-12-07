@@ -39,6 +39,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []

@@ -1231,6 +1231,10 @@ type LedgerEntryView = {
     /// Die Buchung trägt eine YNAB-Verknüpfung: vom Spiegel gesehene Buchungen immer,
     /// BB-geführte (Comdirect-Import, Quick Add) nach `EntryLinkedToYnab` (ADR 0021).
     LinkedToYnab: bool
+    /// Die Buchung wartet auf YNAB: nicht verknüpft und YNAB-Ziel aktiv (ADR 0112 Punkt 4, ledger-w3r9d).
+    /// Vom Server gerechnet. Ohne YNAB-Ziel `false`, auch an einer nicht verknüpften Buchung. Zeilenmarke,
+    /// Detailleiste, „Zu tun“ und die Sperren für Betrag und Payee lesen dieses Feld, nicht `LinkedToYnab`.
+    AwaitsYnab: bool
     /// Der offene Fehlschlag des Push nach YNAB mit Grund und Zeitpunkt (ADR 0021,
     /// Punkt 2, Nachtrag ledger-rynk5). `None`, wenn nichts offen ist; die Verknüpfung
     /// mit YNAB löst ihn auf.
@@ -1602,12 +1606,12 @@ let payeeTransferReason = "Ein Übertrag, der Payee ist dort das Zielkonto"
 
 /// Warum sich der Payee einer Buchung nicht ändern lässt, oder `None`. Die eine Quelle der Regel:
 /// der Befehl `setEntryPayee` (mit dem Zustand der Buchung) und das Detail im Client (mit
-/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind in YNAB gelöschte, noch nicht mit
-/// YNAB verknüpfte (auch eine wartende nach ADR 0093) und Überträge (ADR 0089). Abgeglichene
-/// bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
-let payeeLockReason (deletedInYnab: bool) (linkedToYnab: bool) (isTransfer: bool) : string option =
+/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind in YNAB gelöschte, auf YNAB wartende
+/// (nicht verknüpft bei aktivem YNAB-Ziel, ADR 0112 Punkt 4; auch eine wartende nach ADR 0093) und
+/// Überträge (ADR 0089). Abgeglichene bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
+let payeeLockReason (deletedInYnab: bool) (awaitsYnab: bool) (isTransfer: bool) : string option =
     if deletedInYnab then Some payeeDeletedReason
-    elif not linkedToYnab then Some payeeNotInYnabReason
+    elif awaitsYnab then Some payeeNotInYnabReason
     elif isTransfer then Some payeeTransferReason
     else None
 

@@ -39,6 +39,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountWriteBackFailure = None
       AmountLockReason = None
       LinkedToYnab = false
+      AwaitsYnab = true
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []; PayeeWriteBackFailure = None
       PossibleDuplicate = None; CategoryFromOrderId = false }
 
@@ -89,7 +90,7 @@ let tests =
             Expect.isFalse (detailDeleteVisible entry) "kein Löschen"
 
         testCase "ohne Wartemarke bleiben die Aktionen frei" <| fun () ->
-            let entry = { entryOf 1 with LinkedToYnab = true }
+            let entry = { entryOf 1 with LinkedToYnab = true; AwaitsYnab = false }
             Expect.equal (heldLockReason entry) None "kein Grund"
             Expect.equal (categoryLockFor entry) CategoryEditable "Kategorie"
             Expect.equal (lenaActionFor lenaColor entry).DisabledReason None "Lena"

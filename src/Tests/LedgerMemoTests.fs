@@ -410,7 +410,7 @@ let commandTests =
             let loaded = entryOf entryId
             Expect.equal loaded.MemoWriteBackFailure.Value.BaselineMemo (Some "alt") "Baseline aus der Datenbank"
             Expect.equal (loaded.MemoWriteBackFailure |> Option.map (fun f -> f.Reason)) (Some "Netzwerkfehler: weg") "Grund"
-            let view = ReadModel.toEntryView Map.empty Map.empty DecidedInBb loaded
+            let view = ReadModel.toEntryView true Map.empty Map.empty DecidedInBb loaded
             Expect.equal view.MemoWriteBackFailure (Some "Netzwerkfehler: weg") "die Sicht trägt den Grund"
     ]
 

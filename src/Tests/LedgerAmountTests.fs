@@ -307,7 +307,7 @@ let private balanceOf (account: LedgerAccountId) : Money =
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId guid) = entryId
-    getLedgerEntry guid |> Async.RunSynchronously |> Option.get
+    getLedgerEntry true guid |> Async.RunSynchronously |> Option.get
 
 let private amountEventsOf (entryId: EntryId) : LedgerEvent list =
     loadEventsForEntry entryId
@@ -506,7 +506,7 @@ let commandTests =
             let entry = entryOf entryId
             Expect.equal entry.Amount (eur -14.50m) "BB behält den Betrag"
             Expect.equal entry.AmountWriteBackFailure (Some { Reason = reason; BaselineAmount = eur -12.00m }) "Fehlschlag"
-            let view = getLedgerEntry (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
+            let view = getLedgerEntry true (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.equal view.AmountWriteBackFailure (Some reason) "der Lesepfad zeigt den Grund"
 
         testCase "eine weitere Änderung bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
@@ -546,9 +546,9 @@ let commandTests =
             Expect.equal result AmountNotSent "nichts zu senden"
             Expect.isEmpty probe.Calls "kein Push"
 
-        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Die Sperre einer nicht verknüpften
-        // Buchung bleibt bis ledger-w3r9d.
-        testCase "ohne YNAB-Ziel: verknüpft nur EntryAmountChangedInBb, AmountNotSent; nicht verknüpft abgelehnt wie bisher" <| fun () ->
+        // ledger-p4n7c (ADR 0112 Punkt 3): ohne YNAB-Ziel schreibt nur BB. Seit ledger-w3r9d (Punkt 4) wartet ohne Ziel
+        // keine Buchung auf YNAB: auch eine nicht verknüpfte ist änderbar.
+        testCase "ohne YNAB-Ziel: verknüpft und nicht verknüpft nur EntryAmountChangedInBb, AmountNotSent, kein Fehlschlag" <| fun () ->
             let account = freshAccount ()
             let linked, _ = seedPlain account
             let outcome = setEntryAmount at None noTracking linked -14.50m |> Async.RunSynchronously |> unwrap
@@ -560,8 +560,12 @@ let commandTests =
             Expect.isNone (entryOf linked).AmountWriteBackFailure "kein Fehlschlag"
             let unlinked = seedUnlinked account
             let before = eventTypesOf unlinked
-            Expect.equal (setEntryAmount at None noTracking unlinked -4.00m |> Async.RunSynchronously) (Error amountNotInYnabReason) "nicht verknüpft"
-            Expect.equal (eventTypesOf unlinked) before "kein Ereignis (nicht verknüpft)"
+            let unlinkedOutcome = setEntryAmount at None noTracking unlinked -4.00m |> Async.RunSynchronously |> unwrap
+            Expect.equal unlinkedOutcome.AmountChange AmountChanged "nicht verknüpft: geändert"
+            Expect.equal unlinkedOutcome.AmountWriteBack AmountNotSent "nicht verknüpft: nicht gesendet"
+            Expect.equal (eventTypesOf unlinked) (before @ [ "EntryAmountChangedInBb" ]) "nicht verknüpft: nur das Entscheidungs-Ereignis"
+            Expect.equal (entryOf unlinked).Amount (eur -4.00m) "nicht verknüpft: BB trägt den Betrag"
+            Expect.isNone (entryOf unlinked).AmountWriteBackFailure "nicht verknüpft: kein Fehlschlag"
 
         // Review ledger-p4n7c: ohne YNAB-Ziel schrieb der Betrag eines ganzen Übertrags sein Ereignis nur auf einer
         // Seite (das Nachziehen der Gegenbuchung läuft nur nach `AmountSent`), sobald der Tracking-Port `Ok false`
@@ -685,7 +689,7 @@ let commandTests =
             let account = freshAccount ()
             let entryId, _ = seedPlain account
             let (EntryId guid) = entryId
-            let view = getLedgerEntry guid |> Async.RunSynchronously |> Option.get
+            let view = getLedgerEntry true guid |> Async.RunSynchronously |> Option.get
             Expect.isNone view.AmountLockReason "kein Sperrgrund"
             Expect.isNone view.AmountWriteBackFailure "nichts offen"
     ]
@@ -1006,7 +1010,7 @@ let transferCommandTests =
             let s, c = seedSplitCounterpart ()
             let pageWith (account: LedgerAccountId) =
                 let (LedgerAccountId id) = account
-                getLedgerEntriesPage {
+                getLedgerEntriesPage true {
                     AccountId = Some id; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
                     OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []
                     DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None
@@ -1023,9 +1027,9 @@ let transferCommandTests =
             let (EntryId cGuid), (EntryId aGuid) = c, pair.A
             let (LedgerAccountId cAccount), (LedgerAccountId aAccount) = (entryOf c).AccountId, pair.AAccount
             let lockIn (views: LedgerEntryView list) (id: Guid) = (views |> List.find (fun v -> v.Id = id)).AmountLockReason
-            Expect.equal (lockIn (getLedgerEntriesForAccount cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
-            Expect.isNone (lockIn (getLedgerEntriesForAccount aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
-            Expect.equal (lockIn (getReviewQueue () |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
+            Expect.equal (lockIn (getLedgerEntriesForAccount true cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
+            Expect.isNone (lockIn (getLedgerEntriesForAccount true aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
+            Expect.equal (lockIn (getReviewQueue true |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
             let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
             Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner der Seite"
     ]

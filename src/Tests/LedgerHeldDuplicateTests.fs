@@ -164,10 +164,10 @@ let readTests =
             let activity =
                 Ledger.QueryHandlers.getCategoryMonthlyActivity own.CategoryId [ DateTime(2026, 11, 1) ] |> run
             Expect.equal activity [ DateTime(2026, 11, 1), eur -50m ] "Aktivität der Kategorie"
-            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab () |> run
+            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
             Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = entryGuid)) "nicht unter Buchung nicht in YNAB"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "zu prüfen"
-            let view = Ledger.QueryHandlers.getLedgerEntry entryGuid |> run |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry true entryGuid |> run |> Option.get
             Expect.equal
                 view.PossibleDuplicate
                 (Some { Reason = heldPayload.Reason

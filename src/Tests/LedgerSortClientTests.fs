@@ -42,6 +42,7 @@ let private entryOn (n: int) (date: DateTime) (amount: decimal) : LedgerEntryVie
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []

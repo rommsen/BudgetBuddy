@@ -1328,7 +1328,7 @@ let bookingTests =
             Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; NotInYnab = 1 } "1 nicht in YNAB"
             let entryId = Booking.entryOf reference |> Option.get
             Expect.equal (Booking.typesOf entryId) [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ] "Fehlschlag festgehalten"
-            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab () |> run
+            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
             Expect.isTrue (notInYnab |> List.exists (fun e -> Ledger.Events.EntryId e.EntryId = entryId)) "Zu-tun-Eintrag 5 zeigt sie"
 
         testCase "ohne YNAB-Abgleich wird nichts gebucht, die Sitzung scheitert mit der Meldung" <| fun () ->

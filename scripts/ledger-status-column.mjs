@@ -75,6 +75,8 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     ReviewMarkWriteBackFailure: null,
     PayeeWriteBackFailure: null,
     LinkedToYnab: true,
+    // ledger-w3r9d: die Fixturen zeigen den Fall mit YNAB-Ziel, eine nicht verknüpfte Buchung wartet auf YNAB.
+    AwaitsYnab: !(overrides.LinkedToYnab ?? true),
     PushToYnabFailure: null,
     ExternalLinks: [],
     PossibleDuplicate: null,

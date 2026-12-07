@@ -53,6 +53,7 @@ let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
       AmountWriteBackFailure = None
       AmountLockReason = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []

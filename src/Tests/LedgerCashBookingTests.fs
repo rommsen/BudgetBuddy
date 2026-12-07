@@ -900,7 +900,7 @@ let entriesNotInYnabTests =
             let deleted = { entry account -2m with DeletedInYnab = true; PushToYnabFailure = failure 0 }
             let failed = { entry account -3m with PushToYnabFailure = failure 0 }
             let unknown = entry account -4m
-            let ids = entriesNotInYnab [ linked; deleted; failed; unknown ] |> List.map (fun e -> e.EntryId)
+            let ids = entriesNotInYnab true [ linked; deleted; failed; unknown ] |> List.map (fun e -> e.EntryId)
             Expect.equal ids [ idOf failed; idOf unknown ] "verknüpfte und gelöschte fehlen"
 
         testCase "Erst die Fehlschläge, der neueste zuerst, dann die ohne Ausgang nach Datum" <| fun () ->
@@ -908,7 +908,7 @@ let entriesNotInYnabTests =
             let newer = { entry account -2m with PushToYnabFailure = failure 5 }
             let earlyDay = { entry account -3m with Date = day.AddDays -3.0 }
             let lateDay = { entry account -4m with Date = day }
-            let ids = entriesNotInYnab [ earlyDay; older; lateDay; newer ] |> List.map (fun e -> e.EntryId)
+            let ids = entriesNotInYnab true [ earlyDay; older; lateDay; newer ] |> List.map (fun e -> e.EntryId)
             Expect.equal ids [ idOf newer; idOf older; idOf lateDay; idOf earlyDay ] "Reihenfolge"
 
         // Review-Fund: das Buchungsdatum ist ein Tag und das SQL sortiert nicht. Zwei Buchungen am selben Tag (oder
@@ -919,17 +919,17 @@ let entriesNotInYnabTests =
             let first = withId 1 (entry account -1m)
             let second = withId 2 (entry account -2m)
             for input in [ [ first; second ]; [ second; first ] ] do
-                let ids = entriesNotInYnab input |> List.map (fun e -> e.EntryId)
+                let ids = entriesNotInYnab true input |> List.map (fun e -> e.EntryId)
                 Expect.equal ids [ idOf second; idOf first ] "gleicher Tag"
             let failedFirst = withId 3 { entry account -3m with PushToYnabFailure = failure 2 }
             let failedSecond = withId 4 { entry account -4m with PushToYnabFailure = failure 2 }
             for input in [ [ failedFirst; failedSecond ]; [ failedSecond; failedFirst ] ] do
-                let ids = entriesNotInYnab input |> List.map (fun e -> e.EntryId)
+                let ids = entriesNotInYnab true input |> List.map (fun e -> e.EntryId)
                 Expect.equal ids [ idOf failedSecond; idOf failedFirst ] "gleicher Fehlschlag"
 
         testCase "Payee, Betrag, Konto und Fehlschlag gehen mit" <| fun () ->
             let failed = { entry account -8.60m with PushToYnabFailure = failure 0 }
-            match entriesNotInYnab [ failed ] with
+            match entriesNotInYnab true [ failed ] with
             | [ shown ] ->
                 let (LedgerAccountId accountGuid) = account
                 Expect.equal shown.Payee (Some "Kiosk") "Payee"
@@ -939,9 +939,17 @@ let entriesNotInYnabTests =
             | other -> failtestf "eine Zeile erwartet, bekam %A" other
 
         testCase "Ohne Fehlschlag ist der Ausgang des Push unbekannt" <| fun () ->
-            match entriesNotInYnab [ entry account -1m ] with
+            match entriesNotInYnab true [ entry account -1m ] with
             | [ shown ] -> Expect.equal shown.Reason PushOutcomeUnknown "Ausgang unbekannt"
             | other -> failtestf "eine Zeile erwartet, bekam %A" other
+
+        // ledger-w3r9d (ADR 0112 Punkt 4): ohne YNAB-Ziel wartet keine Buchung auf YNAB, „Zu tun“ bleibt leer.
+        testCase "Ohne YNAB-Ziel ist die Liste leer, mit Ziel stehen dieselben Buchungen in der heutigen Folge" <| fun () ->
+            let failed = { entry account -3m with PushToYnabFailure = failure 0 }
+            let unknown = entry account -4m
+            Expect.isEmpty (entriesNotInYnab false [ failed; unknown ]) "ohne Ziel leer"
+            let ids = entriesNotInYnab true [ unknown; failed ] |> List.map (fun e -> e.EntryId)
+            Expect.equal ids [ idOf failed; idOf unknown ] "mit Ziel: Fehlschlag, dann unbekannt"
     ]
 
 /// Eine in BB erfasste Barbuchung auf `account`, danach die Ereignisse aus `after` (verknüpft, gelöscht, Fehlschlag).
@@ -985,14 +993,81 @@ let entriesNotInYnabQueryTests =
                 |> List.map (fun e -> let (EntryId id) = e.Id in id)
             Expect.equal (Set.ofList loaded) (Set.ofList [ failed; unknown ]) "das SQL lässt verknüpfte und gelöschte weg"
             let shown =
-                getEntriesNotInYnab ()
+                getEntriesNotInYnab true
                 |> Async.RunSynchronously
                 |> List.filter (fun e -> e.AccountId = accountGuid)
             Expect.equal (shown |> List.map (fun e -> e.EntryId)) [ failed; unknown ] "ohne verknüpfte und gelöschte"
+            // ledger-w3r9d: dieselbe Datenbank ohne YNAB-Ziel, keine Buchung wartet.
+            let withoutTarget =
+                getEntriesNotInYnab false
+                |> Async.RunSynchronously
+                |> List.filter (fun e -> e.AccountId = accountGuid)
+            Expect.isEmpty withoutTarget "ohne Ziel leer"
             Expect.isFalse (shown |> List.exists (fun e -> e.EntryId = linked || e.EntryId = deleted)) "beide fehlen"
             match shown with
             | [ f; u ] ->
                 Expect.equal (match f.Reason with PushFailed p -> Some p.Reason | PushOutcomeUnknown -> None) (Some "YNAB antwortet nicht") "Grund"
                 Expect.equal u.Reason PushOutcomeUnknown "Ausgang unbekannt"
             | other -> failtestf "zwei Zeilen erwartet, bekam %A" other
+    ]
+
+// ============================================
+// Wartet auf YNAB in den Lesern des Kassenbuchs (ledger-w3r9d, ADR 0112 Punkt 4)
+// ============================================
+
+/// Eine Seite nur dieses Kontos.
+let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
+    let (LedgerAccountId id) = account
+    {
+        AccountId = Some id
+        Page = 0
+        PageSize = 100
+        LocallyRemoved = 0
+        IncludeDeleted = false
+        OnlyNeedsReview = false
+        OnlyAskLena = false
+        WithoutCategory = false
+        CategoryIds = []
+        DateFrom = None
+        DateTo = None
+        Search = None
+        AmountMin = None
+        AmountMax = None
+        AmountDirection = AllDirections
+        Sort = LedgerSort.defaultSort
+    }
+
+[<Tests>]
+let awaitsYnabReaderTests =
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Wartet auf YNAB: die Leser des Kassenbuchs" [
+        // Je Leser dieselbe nicht verknüpfte, zu prüfende Barbuchung, nur das YNAB-Ziel wechselt.
+        let readers : (string * (bool -> LedgerAccount -> Guid -> LedgerEntryView option)) list =
+            [ "getLedgerEntriesPage",
+              fun active account id ->
+                  (getLedgerEntriesPage active (pageQueryOn account.Id) |> Async.RunSynchronously).Entries
+                  |> List.tryFind (fun e -> e.Id = id)
+              "getLedgerEntry", fun active _ id -> getLedgerEntry active id |> Async.RunSynchronously
+              "getLedgerEntriesForAccount",
+              fun active account id ->
+                  let (LedgerAccountId accountGuid) = account.Id
+                  getLedgerEntriesForAccount active accountGuid |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id)
+              "getReviewQueue",
+              fun active _ id -> getReviewQueue active |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id) ]
+        for name, read in readers ->
+            testCase $"{name}: ohne Ziel wartet die nicht verknüpfte Buchung nicht, mit Ziel schon" <| fun () ->
+                initialize ()
+                let account = mirroredAccount ()
+                let unlinked = seedCashEntry account []
+                let linked = seedCashEntry account [ EntryLinkedToYnab { YnabTransactionId = $"ynab-w3r9d-{Guid.NewGuid()}" } ]
+                let without = read false account unlinked |> Option.get
+                let withTarget = read true account unlinked |> Option.get
+                Expect.isFalse without.LinkedToYnab "nicht verknüpft"
+                Expect.isFalse without.AwaitsYnab "ohne Ziel: wartet nicht"
+                Expect.isNone without.AmountLockReason "ohne Ziel: Betrag frei"
+                Expect.isTrue withTarget.AwaitsYnab "mit Ziel: wartet"
+                Expect.equal withTarget.AmountLockReason (Some amountNotInYnabReason) "mit Ziel: Betrag gesperrt"
+                Expect.isFalse (read true account linked |> Option.get).AwaitsYnab "verknüpft: wartet nicht"
     ]

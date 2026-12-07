@@ -47,6 +47,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
@@ -170,7 +171,7 @@ let private query (page: int) (removed: int) : LedgerEntryPageQuery = {
 }
 
 let private idsOf (q: LedgerEntryPageQuery) =
-    (getLedgerEntriesPage q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
+    (getLedgerEntriesPage true q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
 
 [<Tests>]
 let serverTests =

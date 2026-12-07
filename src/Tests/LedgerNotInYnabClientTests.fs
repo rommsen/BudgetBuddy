@@ -12,8 +12,13 @@ open Types
 open Components.Ledger.Types
 open Components.Ledger.View
 
+/// Eine Buchung mit YNAB-Ziel: nicht verknüpft heißt dann „wartet auf YNAB“ (ledger-w3r9d).
 let private entry (n: int) (linked: bool) : LedgerEntryView =
-    { LedgerSelectionTests.entryOf n (-10m * decimal n) false false with LinkedToYnab = linked }
+    { LedgerSelectionTests.entryOf n (-10m * decimal n) false false with LinkedToYnab = linked; AwaitsYnab = not linked }
+
+/// Dieselbe nicht verknüpfte Buchung ohne YNAB-Ziel: sie wartet nicht (ADR 0112 Punkt 4, ledger-w3r9d).
+let private withoutTarget (n: int) : LedgerEntryView =
+    { entry n false with AwaitsYnab = false }
 
 let private modelWith (loaded: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()
@@ -70,12 +75,12 @@ let retryPushTests =
             let sending, _, _ = run (StartRetryPush e.Id) start
             let model, _, external = run (PushRetried (e.Id, Ok PushToYnabSent)) sending
             let updated = entryOf model e.Id
-            Expect.isTrue updated.LinkedToYnab "verknüpft"
+            Expect.isFalse updated.AwaitsYnab "wartet nicht mehr"
             Expect.isNone updated.PushToYnabFailure "Fehlschlag gelöscht"
             Expect.isEmpty model.PushRetryRows "Sende-Zustand weg"
             Expect.isNone (detailNoticeFor None NotAsked updated) "keine Leiste mehr"
             Expect.equal (rowStatusMark updated) RowOtherStates "kein Kennzeichen mehr"
-            Expect.equal (model.DetailFor |> Option.map (fun d -> d.LinkedToYnab)) (Some true) "Detail folgt"
+            Expect.equal (model.DetailFor |> Option.map (fun d -> d.AwaitsYnab)) (Some false) "Detail folgt"
             // ledger-enjex: im offenen Detail entfällt „Buchung an YNAB gesendet“, Hinweisleiste und Marke verschwinden.
             Expect.equal external NoOp "kein Toast"
             let _, _, closedExternal = run (PushRetried (e.Id, Ok PushToYnabSent)) { sending with DetailFor = None }
@@ -103,7 +108,7 @@ let retryPushTests =
             let applied =
                 Components.Ledger.State.applyPushRetryResult e.Id later (PushToYnabFailed "Netzwerkfehler: Timeout") sending
             let updated = entryOf applied e.Id
-            Expect.isFalse updated.LinkedToYnab "weiter nicht verknüpft"
+            Expect.isTrue updated.AwaitsYnab "wartet weiter"
             Expect.equal updated.PushToYnabFailure (Some { Reason = "Netzwerkfehler: Timeout"; FailedAt = later }) "neuer Grund und Zeitpunkt"
             Expect.isEmpty applied.PushRetryRows "Sende-Zustand weg"
             match detailNoticeFor None NotAsked updated with
@@ -134,3 +139,37 @@ let retryPushTests =
             Expect.isFalse ((notInYnabNoticeReason (Some failure)).Contains "nächsten Lauf") "mit Fehlschlag"
             Expect.isFalse ((notInYnabNoticeReason None).Contains "nächsten Lauf") "ohne Fehlschlag"
     ]
+
+// ledger-w3r9d (ADR 0112 Punkt 4): Zeilenmarke, Payee-Kennzeichen, Detailleiste, Löschen-Knopf und Payee-Sperre lesen
+// „wartet auf YNAB“ (`AwaitsYnab`), nicht die Verknüpfung. Gegenprobe gegen „liest noch `LinkedToYnab`“: dieselbe nicht
+// verknüpfte Buchung, nur `AwaitsYnab` wechselt.
+[<Tests>]
+let awaitsYnabTests =
+    testList "Wartet auf YNAB: die Lesesicht folgt AwaitsYnab, nicht LinkedToYnab" [
+        testCase "ohne YNAB-Ziel trägt eine nicht verknüpfte Buchung keine Marke, keine Leiste und keine Sperre" <| fun () ->
+            let e = withoutTarget 1
+            Expect.isFalse e.LinkedToYnab "nicht verknüpft"
+            Expect.equal (rowStatusMark e) RowOtherStates "Zeilenmarke"
+            Expect.isFalse (payeeMarks e |> List.contains PayeeNotInYnab) "Payee-Kennzeichen"
+            Expect.isNone (detailNoticeFor None NotAsked e) "Detailleiste"
+            Expect.isTrue (detailDeleteVisible e) "Löschen-Knopf"
+            Expect.isNone (payeeLockFor e) "Payee-Sperre"
+
+        testCase "mit YNAB-Ziel trägt dieselbe Buchung Marke, Leiste und Sperre wie bisher" <| fun () ->
+            let e = { withoutTarget 1 with AwaitsYnab = true }
+            Expect.equal (rowStatusMark e) RowNotInYnab "Zeilenmarke"
+            Expect.isTrue (payeeMarks e |> List.contains PayeeNotInYnab) "Payee-Kennzeichen"
+            match detailNoticeFor None NotAsked e with
+            | Some (NotInYnabNotice _) -> ()
+            | other -> failtestf "Erwartet NotInYnabNotice, war %A" other
+            Expect.isFalse (detailDeleteVisible e) "Löschen-Knopf"
+            Expect.equal (payeeLockFor e) (Some payeeNotInYnabReason) "Payee-Sperre"
+
+        testCase "Erfolg von Erneut senden setzt AwaitsYnab auf false und lässt LinkedToYnab unberührt" <| fun () ->
+            let e = entry 1 false
+            let applied = Components.Ledger.State.applyPushRetryResult e.Id later PushToYnabSent (modelWith [ e ])
+            let updated = entryOf applied e.Id
+            Expect.isFalse updated.AwaitsYnab "wartet nicht mehr"
+            Expect.isFalse updated.LinkedToYnab "der Client schreibt LinkedToYnab nicht"
+    ]
+

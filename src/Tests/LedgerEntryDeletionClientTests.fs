@@ -39,6 +39,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountLockReason = None
       PayeeWriteBackFailure = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
       PossibleDuplicate = None; CategoryFromOrderId = false }
 
@@ -72,7 +73,7 @@ let deleteVisibilityTests =
         testCase "nicht bei gelöscht" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with DeletedInYnab = true }) "gelöscht"
         testCase "nicht bei Noch nicht in YNAB" <| fun () ->
-            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with LinkedToYnab = false }) "nicht verknüpft"
+            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }) "nicht verknüpft"
     ]
 
 [<Tests>]

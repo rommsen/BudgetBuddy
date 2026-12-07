@@ -83,6 +83,7 @@ let private anEntry : Shared.Domain.LedgerEntryView = {
     AmountLockReason = None
     PayeeWriteBackFailure = None
     LinkedToYnab = false
+    AwaitsYnab = true
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []

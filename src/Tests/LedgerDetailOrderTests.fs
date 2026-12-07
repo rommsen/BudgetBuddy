@@ -14,7 +14,7 @@ open Components.Ledger.Types
 open Components.Ledger.View
 
 let private entry (n: int) (needsReview: bool) : LedgerEntryView =
-    { LedgerSelectionTests.entryOf n (-10m * decimal n) needsReview false with LinkedToYnab = true }
+    { LedgerSelectionTests.entryOf n (-10m * decimal n) needsReview false with LinkedToYnab = true; AwaitsYnab = false }
 
 let private modelWith (loaded: LedgerEntryView list) : Model =
     let model, _ = Components.Ledger.State.init ()

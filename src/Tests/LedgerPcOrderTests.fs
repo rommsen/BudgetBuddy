@@ -16,7 +16,7 @@ open Components.Ledger.View
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 let private entry (n: int) (amount: decimal) : LedgerEntryView =
-    { LedgerSelectionTests.entryOf n amount true false with LinkedToYnab = true }
+    { LedgerSelectionTests.entryOf n amount true false with LinkedToYnab = true; AwaitsYnab = false }
 
 let private idOf (n: int) = (entry n 0m).Id
 

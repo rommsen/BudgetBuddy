@@ -45,6 +45,7 @@ let private entryOf (n: int) : LedgerEntryView =
       AmountWriteBackFailure = None
       AmountLockReason = None
       LinkedToYnab = true
+      AwaitsYnab = false
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
@@ -63,6 +64,7 @@ let private splitEntry (n: int) : LedgerEntryView =
 let private held (e: LedgerEntryView) : LedgerEntryView =
     { e with
         LinkedToYnab = false
+        AwaitsYnab = true
         PossibleDuplicate =
             Some { Reason = "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
                    MatchDate = DateTime(2026, 11, 1)

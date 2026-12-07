@@ -560,7 +560,7 @@ let private applyReviewMarkResult
 let applyPushRetryResult (entryId: Guid) (now: DateTime) (result: PushToYnabWriteBack) (model: Model) : Model =
     let update (entry: LedgerEntryView) =
         match result with
-        | PushToYnabSent -> { entry with LinkedToYnab = true; PushToYnabFailure = None }
+        | PushToYnabSent -> { entry with AwaitsYnab = false; PushToYnabFailure = None }
         | PushToYnabFailed reason ->
             { entry with PushToYnabFailure = Some { Reason = reason; FailedAt = now } }
     let cleared = { model with PushRetryRows = model.PushRetryRows |> Map.remove entryId }
@@ -5484,7 +5484,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 replaceEntry
                     { entry with
                         PossibleDuplicate = None
-                        LinkedToYnab = entry.LinkedToYnab || linked
+                        AwaitsYnab = entry.AwaitsYnab && not linked
                         PushToYnabFailure =
                             match writeBack with
                             | PushToYnabFailed reason -> Some { Reason = reason; FailedAt = DateTime.UtcNow }
