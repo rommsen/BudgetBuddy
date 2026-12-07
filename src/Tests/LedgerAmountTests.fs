@@ -603,6 +603,22 @@ let commandTests =
             Expect.equal mirrors.Value 0 "kein Spiegel"
             Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
 
+        // Review ledger-h5d2n: gemischte Lage, der Push ist da, die Split-Werkzeuge nicht (der Endpoint liest sie
+        // getrennt). Der Wächter `push.IsNone || tools.IsNone` gibt `AmountNotSent` ohne Aufruf zurück; ohne den
+        // zweiten Teil ginge das Update einer unaufgeteilten Buchung hinaus.
+        testCase "mit Push, aber ohne Split-Werkzeuge: Erneut senden bei offenem Betrags-Fehlschlag tut nichts" <| fun () ->
+            let entryId, _ = seedPlain (freshAccount ())
+            setAmount (AmountProbe(Error (YnabError.NetworkError "weg"))).Push entryId -14.50m |> unwrap |> ignore
+            let before = eventTypesOf entryId
+            let failure = (entryOf entryId).AmountWriteBackFailure
+            Expect.isSome failure "offener Fehlschlag"
+            let probe = okProbe ()
+            let result = retryAmountWriteBack at (Some probe.Push) None entryId |> Async.RunSynchronously
+            Expect.equal result (Ok AmountNotSent) "nicht gesendet"
+            Expect.isEmpty probe.Calls "kein Push"
+            Expect.equal (eventTypesOf entryId) before "kein Ereignis"
+            Expect.equal (entryOf entryId).AmountWriteBackFailure failure "Fehlschlag bleibt"
+
         // Review ledger-p4n7c: der Fall oben endet auch ohne den Wächter „ohne Ziel“ in `pushAmount None`. Eine
         // aufgeteilte Buchung ginge ohne ihn in den Split-Ersatz, ein ganzer Übertrag in die Tracking-Prüfung.
         for name, seed in
@@ -985,6 +1001,22 @@ let transferCommandTests =
             let result = setEntryAmount at (Some probe.Push) (Some failing) pair.A -20.00m |> Async.RunSynchronously
             Expect.equal result (Error (accountCheckFailedText (YnabError.NetworkError "weg"))) "abgelehnt mit Grund"
             Expect.stringStarts (accountCheckFailedText (YnabError.NetworkError "weg")) "Das Konto konnte nicht geprüft werden: " "Satz"
+            Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before "kein Ereignis"
+            Expect.isEmpty probe.Calls "kein Update"
+
+        // Bug (Review ledger-h5d2n): der Endpoint liest Push und Split-Werkzeuge getrennt. Ändert sich die
+        // Einstellung zwischen beiden Lesungen, kommt `Some push` mit Tracking-Port `None`. `amountLockReason` nahm
+        // das als „kein Tracking-Konto“, ein ganzer Übertrag mit Tracking-Konto bekam das Update an YNAB ohne die
+        // Sperre aus ledger-t4rk8. Jetzt lehnt der Befehl geschlossen ab, mit dem Satz von vor ledger-h5d2n.
+        testCase "mit Push, aber ohne Tracking-Port: Betrag eines ganzen Übertrags abgelehnt, ohne Ereignis und ohne Update" <| fun () ->
+            let pair = seedTransferPair ()
+            let probe = okProbe ()
+            let before = eventTypesOf pair.A, eventTypesOf pair.B
+            let result = setEntryAmount at (Some probe.Push) None pair.A -20.00m |> Async.RunSynchronously
+            Expect.equal
+                result
+                (Error "Das Konto konnte nicht geprüft werden: YNAB-Token ungültig (HTTP 401)")
+                "geschlossen abgelehnt"
             Expect.equal (eventTypesOf pair.A, eventTypesOf pair.B) before "kein Ereignis"
             Expect.isEmpty probe.Calls "kein Update"
 

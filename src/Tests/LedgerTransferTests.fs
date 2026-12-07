@@ -518,6 +518,31 @@ let transferCommandTests =
                     let entry = entryOf entryId
                     Expect.isNone entry.TransferAccountId $"{name}, {targetName}: kein Übertrag"
                     Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
+
+        // Review ledger-h5d2n: ohne YNAB-Ziel gehen die Sperren der Buchung der Ablehnung „ohne YNAB“ vor (README). Eine
+        // aufgeteilte oder in YNAB gelöschte Buchung nennt ihren eigenen Grund.
+        testCase "ohne YNAB-Ziel: aufgeteilte und in YNAB gelöschte Buchung nennen zuerst ihren eigenen Sperrgrund" <| fun () ->
+            let accounts = freshAccounts ()
+            let split = newEntryId ()
+            let splitPayload =
+                { observedPayload accounts $"ynab-h5d2n-{Guid.NewGuid()}" with
+                    Category = None
+                    Splits = [
+                        { Target = ToCategory (catA.CategoryId, catA.CategoryName); Amount = eur -200.00m; Memo = None }
+                        { Target = ToCategory (catB.CategoryId, catB.CategoryName); Amount = eur -300.00m; Memo = None }
+                    ] }
+            appendAndApply [ eventOn split YnabMirror (EntryObservedInYnab splitPayload) ] |> Async.RunSynchronously
+            let deleted, _ = seedLinked accounts
+            appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
+            for entryId, expected in
+                [ split, "Die Buchung ist aufgeteilt, ein Übertrag geht nur für eine einzelne Buchung"
+                  deleted, "Die Buchung ist in YNAB gelöscht" ] do
+                let before = eventTypesOf entryId
+                Expect.equal
+                    (setEntryTransfer at None entryId accounts.Target |> Async.RunSynchronously)
+                    (Error expected)
+                    $"abgelehnt mit „{expected}“"
+                Expect.equal (eventTypesOf entryId) before $"kein Ereignis ({expected})"
     ]
 
 // ============================================

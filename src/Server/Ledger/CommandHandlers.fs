@@ -4931,7 +4931,9 @@ let private transferTrackingLock
 
 /// Der Sperrgrund für den Betrag samt Tracking-Sperre eines ganzen Übertrags: erst
 /// `amountNotChangeableReason`, nur ohne Grund dort fragt `transferTrackingLock` den Port. Ohne Port (ohne YNAB-Ziel,
-/// ledger-h5d2n) gilt kein Konto als Tracking-Konto.
+/// ledger-h5d2n) gilt kein Konto als Tracking-Konto. Mit YNAB-Ziel, aber ohne Port (der Endpoint liest Push und
+/// Werkzeuge getrennt, dazwischen kann die Einstellung wechseln) sperrt ein ganzer Übertrag geschlossen mit
+/// `accountCheckFailedText`, wie vor ledger-h5d2n der Rückfall ohne Token (Review ledger-h5d2n).
 let private amountLockReason
     (ynabTargetActive: bool)
     (isTrackingAccount: (YnabAccountId -> Async<YnabResult<bool>>) option)
@@ -4940,6 +4942,8 @@ let private amountLockReason
     : Async<string option> =
     match amountNotChangeableReason ynabTargetActive entry partner, partner, isTrackingAccount with
     | None, Some p, Some isTracking when isWholeTransfer entry -> transferTrackingLock isTracking entry p
+    | None, Some _, None when ynabTargetActive && isWholeTransfer entry ->
+        async.Return (Some (accountCheckFailedText (YnabError.Unauthorized "No YNAB token configured")))
     | reason, _, _ -> async.Return reason
 
 /// Den Betrag einer unaufgeteilten Buchung ändern (ADR 0092 Punkt 3) und "Rückgängig" (derselbe
