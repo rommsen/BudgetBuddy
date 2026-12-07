@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 10
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 182
+- **Doing:** 0
+- **Done:** 183
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-t8k2h** — "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB" (feature) — `doing/ledger-t8k2h-neue-buchung-split-verwerfen-loeschen-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-t8k2h** — "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB" (feature) — `done/ledger-t8k2h-neue-buchung-split-verwerfen-loeschen-ohne-ynab.md`
 - **ledger-w3r9d** — "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“" (feature) — `done/ledger-w3r9d-lesesicht-wartet-auf-ynab.md`
 - **ledger-p4n7c** — "Eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch: Kategorie, Memo, Payee, Betrag, Prüfvermerk und Lena fragen schreiben ohne YNAB-Ziel nur in BB" (feature) — `done/ledger-p4n7c-ynab-ziel-und-feld-schreibwege-ohne-ynab.md`
 - **ledger-b3q6w** — "Bob liest Kategorien aus BBs Kategorienliste: Liste, Vorschau und Commit ohne YNAB-Aufruf und ohne Cache" (feature) — `done/ledger-b3q6w-bob-liest-kategorien-aus-bbs-liste.md`

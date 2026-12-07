@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-09
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-z6sya, ledger-m7mye, ledger-m7a9q, ledger-t4rk8, ledger-f8bjm, ledger-ay81j]
+related_tasks: [ledger-z6sya, ledger-m7mye, ledger-m7a9q, ledger-t4rk8, ledger-f8bjm, ledger-ay81j, ledger-t8k2h]
 related_adrs: [0021, 0053, 0055, 0058, 0083, 0086, 0091]
 related_research: []
 ---
@@ -100,3 +100,6 @@ deshalb wieder mit Ersatz-`import_id`: Hat die Buchung keine eigene `import_id`,
 (`replacementBaseImportId`), mit Sende-Ereignis vor dem POST, und ein 409 heißt angekommen. Restrisiko angenommen: YNAB
 kann die Ersatzbuchung im Abgleichfenster mit einer Handbuchung gleichen Betrags abgleichen. Nur der erste Push und das
 Erneut senden einer Erfassung gehen ohne `import_id` (ADR 0004 Nachtrag 2026-11-13).
+
+## Nachtrag 2026-12-07 (ledger-t8k2h)
+Ohne YNAB-Ziel (ADR 0112 Punkte 3 und 4) laufen Löschen und Wiederherstellen allein in BB: `EntryDeletedInBb` mit `YnabTransactionId = None`, `EntryRestoredInBb` mit `OldYnabTransactionId = None` und `NewYnabTransactionId = None` (beide Schema-Version 2, Version 1 liest sich als `Some`), ohne DELETE, ohne POST, ohne `EntryRestoreSentToYnab`, ohne Verknüpfungszwang und ohne Spiegel-Auslöser. Ein Wiederherstellen ohne neue Id setzt nur `DeletedInYnab` zurück; Gegenbuchung, Split-Gegenbuchungen und Fehlschläge bleiben, die bisherige `ynab`-Verknüpfung bleibt die aktuelle. Gesperrt bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz (ohne Ziel auch beim Wiederherstellen), dazu jede Buchung mit Übertrag, ganz oder als Zeile einer Aufteilung, beim Wiederherstellen auch nach dem Ziel im Lösch-Ereignis („Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen.“, „Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen.“, bis ledger-g6x1m). Mit YNAB-Ziel bleiben Punkt 1 und 2 unverändert, mit einer Ergänzung: trägt das Lösch-Ereignis keine YNAB-Id, stellt BB nur in BB wieder her, ohne POST, denn YNAB hat die Buchung nie gelöscht; ein solches Lösch-Ereignis entsteht in der Produktion heute nicht, weil dort nur mit YNAB-Ziel gelöscht wird. Rückweg: YNAB erfährt vom Löschen und Wiederherstellen ohne Ziel nichts. Schaltet Roman zurück, steht eine so gelöschte, verknüpfte Buchung in YNAB weiter, in BB bleibt sie gelöscht, und die Salden weichen ab, bis Roman sie in YNAB löscht; eine ohne Ziel wiederhergestellte Buchung, die YNAB schon gelöscht hatte, fehlt in YNAB. In der Produktion hat der Fall ohne YNAB-Ziel bis Etappe 4 Punkt 7 keinen Aufrufer.

@@ -128,7 +128,7 @@ let domainTests =
             let decide events = replay events |> Option.get |> knownImportDecision
             Expect.equal (decide (heldLog account entryId)) SkipKnownImport "wartend"
             Expect.equal
-                (decide (base' @ [ ev entryId UserInBb (EntryDiscardedInBb { YnabTransactionId = "nie" }) ]))
+                (decide (base' @ [ ev entryId UserInBb (EntryDiscardedInBb { YnabTransactionId = Some "nie" }) ]))
                 SkipKnownImport
                 "verworfen"
             Expect.equal
@@ -190,7 +190,7 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       "setLenaFlag", fun id -> setLenaFlag at (Some (fun _ _ -> noYnab "FlagPush")) (Some "purple") id AssignLena |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo at (Some (fun _ _ -> noYnab "MemoPush")) id "neu" |> ignoreOk
       "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (fun _ -> noYnab "IsTrackingAccount") id -40m |> ignoreOk
-      "deleteEntry", fun id -> deleteEntry at (fun _ -> noYnab "Delete") ignore id |> ignoreOk
+      "deleteEntry", fun id -> deleteEntry at (Some (fun _ -> noYnab "Delete")) ignore id |> ignoreOk
       "retryPushToYnab", fun id -> retryPushToYnab at loadEntryOrigin (fun () -> noYnab "Spiegel") (fun _ -> noYnab "EntryPush") ignore id |> ignoreOk
       "retryReviewMarkWriteBack", fun id -> retryReviewMarkWriteBack at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id |> ignoreOk
       "retryCategorizationWriteBack", fun id -> retryCategorizationWriteBack at (Some (fun _ _ -> noYnab "CategoryPush")) id |> ignoreOk

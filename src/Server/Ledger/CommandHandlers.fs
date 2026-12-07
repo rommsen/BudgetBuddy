@@ -628,8 +628,8 @@ let importIdMatchEvents (now: DateTime) (existing: Entry option) (entryId: Entry
             [
                 event (
                     EntryRestoredInBb {
-                        OldYnabTransactionId = pending.OldYnabTransactionId
-                        NewYnabTransactionId = obs.YnabTransactionId
+                        OldYnabTransactionId = Some pending.OldYnabTransactionId
+                        NewYnabTransactionId = Some obs.YnabTransactionId
                         NewImportId = Some pending.NewImportId
                     }
                 )
@@ -1099,12 +1099,15 @@ let arrivalTriggersMirror (arrival: PushArrival) : bool =
 ///
 /// `followUps` (ledger-at63w): Ereignisse, die mit `CashExpenseAdded` im selben Schritt vor dem
 /// Push stehen, etwa `EntryTransferTargetSetInBb` für eine erfasste Buchung auf ein anderes Konto.
+///
+/// Ohne YNAB-Ziel (`push = None`, ADR 0112 Punkt 3, ledger-t8k2h) schreibt der Befehl nur die Ereignisse: kein
+/// Push, kein Fehlschlag, kein Spiegel-Auslöser, `Ok entryId`.
 let private addCashExpenseWith
     (followUps: LedgerEventBody list)
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
-    (push: unit -> Async<YnabResult<string>>)
+    (push: (unit -> Async<YnabResult<string>>) option)
     (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
@@ -1140,22 +1143,25 @@ let private addCashExpenseWith
                         followUps |> List.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
                     do! Ledger.Persistence.appendAndApply (cashExpenseAdded :: followUpEvents)
 
-                    let! pushed = push ()
-                    let arrival = singlePushArrival pushed
-                    match arrivalEvent arrival with
-                    | Some body ->
-                        do! Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body } ]
-                    | None -> ()
-                    // Angekommen ohne Id (409) meldet wie „Erneut senden“ Erfolg (ledger-xqqnv); ohne
-                    // `import_id` kommt der Fall hier nicht mehr vor (ledger-ay81j).
-                    match pushed, arrival with
-                    | Error err, PushFailedBecause _ -> return Error err
-                    | _ -> return Ok entryId
+                    match push with
+                    | None -> return Ok entryId
+                    | Some push ->
+                        let! pushed = push ()
+                        let arrival = singlePushArrival pushed
+                        match arrivalEvent arrival with
+                        | Some body ->
+                            do! Ledger.Persistence.appendAndApply [ { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body } ]
+                        | None -> ()
+                        // Angekommen ohne Id (409) meldet wie „Erneut senden“ Erfolg (ledger-xqqnv); ohne
+                        // `import_id` kommt der Fall hier nicht mehr vor (ledger-ay81j).
+                        match pushed, arrival with
+                        | Error err, PushFailedBecause _ -> return Error err
+                        | _ -> return Ok entryId
                 }
             )
 
-        // Der Auslöser erst nach der Freigabe: der Lauf nimmt dieselbe Sperre.
-        if Result.isOk result then triggerMirror ()
+        // Der Auslöser erst nach der Freigabe: der Lauf nimmt dieselbe Sperre. Ohne Ziel gibt es keinen Lauf.
+        if Result.isOk result && push.IsSome then triggerMirror ()
         return result
     }
 
@@ -1168,7 +1174,7 @@ let addCashExpense
     (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
-    addCashExpenseWith [] actor now entryId push triggerMirror input
+    addCashExpenseWith [] actor now entryId (Some push) triggerMirror input
 
 // ============================================
 // Barbuchung: Befehl für Bob (ledger-bk3q8)
@@ -2515,7 +2521,7 @@ let transferSplitReason = "Die Buchung ist aufgeteilt, ein Übertrag geht nur f�
 let transferNotLinkedReason = "Die Buchung ist noch nicht mit YNAB verknüpft"
 let transferUnknownPayeeReason = "BB kennt den Payee vor dem Übertrag nicht, bitte in YNAB ändern"
 /// Die Kategorie auf einem Übertrag ohne YNAB-Ziel (Review ledger-p4n7c): `clearTransfer` braucht heute YNAB, ohne
-/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-t8k2h.
+/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-g6x1m.
 let transferClearWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
@@ -2693,18 +2699,48 @@ let setEntryTransfer
 /// Die Umgebung des Erfassens: Kassenbuch-Konten, das Import-Konto, die Übertrags-Ziele (offen, Übertrags-Payee, aus
 /// `ledger_accounts`, `loadTransferAccounts`), YNABs Payee-Liste als Rückfall für ein Ziel ohne gespeicherte Payee
 /// (`withTransferPayeeFallback`), die Kategorie-Auflösung, der Einzel-Post und der Spiegel-Auslöser. Tests setzen
-/// Fälschungen ein.
+/// Fälschungen ein. Ohne YNAB-Ziel (ADR 0112 Punkt 3, ledger-t8k2h) sind `FetchPayees` und `Push` `None`.
 type LedgerBookingTools = {
     LedgerAccounts: unit -> Async<LedgerAccount list>
     ImportAccount: unit -> Async<YnabAccountId option>
     TransferAccounts: unit -> Async<Ynab.TransferAccount list>
-    FetchPayees: unit -> Async<YnabResult<YnabPayee list>>
+    FetchPayees: (unit -> Async<YnabResult<YnabPayee list>>) option
     ResolveCategory: YnabCategoryId -> Async<Result<CategoryRef, string>>
     /// Der Einzel-Post ohne `import_id` (ledger-ay81j): YNAB-Konto, Übertrags-Payee (`None` ohne
     /// Übertrag), Request.
-    Push: YnabAccountId -> string option -> ManualTransactionRequest -> Async<YnabResult<string>>
+    Push: (YnabAccountId -> string option -> ManualTransactionRequest -> Async<YnabResult<string>>) option
     TriggerMirror: unit -> unit
 }
+
+/// Solange ein Ersatz offen ist (ledger-f8bjm), kann die Ersatzbuchung in YNAB schon leben. Ein
+/// Löschen ohne DELETE und ein späteres Rückgängig legten dort eine zweite Buchung an; ein anderer
+/// Inhalt ginge mit derselben Ersatz-`import_id` hinaus, bekäme 409 und gälte fälschlich als
+/// angekommen. Gesperrt sind deshalb Löschen und jede Änderung von Aufteilung oder Betrag.
+let replacementPendingText =
+    "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
+
+/// Ohne YNAB-Ziel lehnen die Wege, die einen Übertrag anfassen, bis ledger-g6x1m ab (ledger-t8k2h): ohne
+/// Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, oder eine von YNAB gebrachte Gegenbuchung bliebe
+/// verwaist stehen. Vorbild `amountTransferWithoutYnabReason`.
+let bookingTransferWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen."
+let discardTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen."
+let deleteTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen."
+let restoreTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
+
+/// Hat eine Aufteilung eine Übertragszeile?
+let private hasTransferLine (splits: TransactionSplit list) : bool =
+    splits
+    |> List.exists (fun split ->
+        match split.Target with
+        | ToTransfer _ -> true
+        | _ -> false)
+
+/// Fasst die Buchung einen Übertrag an: ganz (Ziel oder Gegenbuchung) oder als Zeile einer Aufteilung?
+let private touchesTransfer (entry: Entry) : bool =
+    entry.TransferAccountId.IsSome
+    || entry.TransferEntryId.IsSome
+    || hasTransferLine entry.Splits
+    || not entry.SplitTransferCounterparts.IsEmpty
 
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit
 /// Actor `UserInBb`. `request` ist an der API-Grenze geprüft (`Validation.validateLedgerBooking`).
@@ -2713,7 +2749,9 @@ type LedgerBookingTools = {
 /// `CashExpenseAdded` ohne `import_id` (ledger-ay81j), der Push, `EntryLinkedToYnab`. Ist das Ziel
 /// ein Konto, steht `EntryTransferTargetSetInBb` im selben Schritt hinter `CashExpenseAdded`, und
 /// der Push trägt `payee_id` gleich der Übertrags-Payee, ohne `category_id`. Ein gescheiterter
-/// Push ist kein Fehler: die Buchung steht im Kassenbuch, `PushFailure` nennt den Grund.
+/// Push ist kein Fehler: die Buchung steht im Kassenbuch, `PushFailure` nennt den Grund. Ohne YNAB-Ziel
+/// (`tools.Push = None`, ledger-t8k2h) steht die Buchung nur in BB, `PushFailure = None`; ein Übertrag wird dann
+/// ohne Aufruf abgelehnt (`bookingTransferWithoutYnabReason`).
 let addLedgerBooking
     (now: DateTime)
     (entryId: EntryId)
@@ -2721,64 +2759,71 @@ let addLedgerBooking
     (request: LedgerBookingRequest)
     : Async<Result<LedgerBookingCreated, string>> =
     async {
-        let! ledgerAccounts = tools.LedgerAccounts ()
-        let! importAccount = tools.ImportAccount ()
-        let! budget = tools.TransferAccounts ()
-        let resolve budget =
-            Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request
-        let! resolved =
-            match request.Target with
-            | Some (BookAsTransfer target) -> withTransferPayeeFallback tools.FetchPayees target resolve budget
-            | _ -> async.Return (resolve budget)
-        match resolved with
-        | Error reason -> return Error reason
-        | Ok (account, transfer) ->
-            let! category =
+        match request.Target, tools.Push with
+        | Some (BookAsTransfer _), None -> return Error bookingTransferWithoutYnabReason
+        | _ ->
+            let! ledgerAccounts = tools.LedgerAccounts ()
+            let! importAccount = tools.ImportAccount ()
+            let! budget = tools.TransferAccounts ()
+            let resolve budget =
+                Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request
+            let! resolved =
                 match request.Target with
-                | Some (BookOnCategory categoryId) ->
-                    async {
-                        let! resolved = tools.ResolveCategory categoryId
-                        return resolved |> Result.map Some
-                    }
-                | _ -> async.Return (Ok None)
-            match category with
+                | Some (BookAsTransfer target) ->
+                    match tools.FetchPayees with
+                    | Some fetchPayees -> withTransferPayeeFallback fetchPayees target resolve budget
+                    // Nicht erreichbar: ohne Ziel lehnt der Befehl einen Übertrag oben ab.
+                    | None -> async.Return (resolve budget)
+                | _ -> async.Return (resolve budget)
+            match resolved with
             | Error reason -> return Error reason
-            | Ok category ->
-                let booking : CashBooking = {
-                    AccountId = account.LedgerAccountId
-                    Date = request.Date
-                    Amount = request.Amount
-                    IsOutflow = request.IsOutflow
-                    Payee = request.PayeeName
-                    Memo = request.Memo
-                    Category = category
-                }
-                let input, manualRequest = cashBookingParts booking
-                let followUps =
-                    match transfer with
-                    | None -> []
-                    | Some t ->
-                        [ EntryTransferTargetSetInBb {
-                              OldCategory = None
-                              OldPayee = input.Payee
-                              OldTransferAccountId = None
-                              NewTransferAccountId = t.TargetAccountId
-                              NewTransferAccountName = t.TargetName
-                              TransferPayeeId = t.TransferPayeeId
-                              NewPayee = Some (transferPayeeName t.TargetName) } ]
-                let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
-                let push () = tools.Push account.YnabAccountId transferPayee manualRequest
-                let! result = addCashExpenseWith followUps UserInBb now entryId push tools.TriggerMirror input
-                let (EntryId id) = entryId
-                return
-                    Ok {
-                        EntryId = id
-                        AccountName = account.Name
-                        PushFailure =
-                            match result with
-                            | Ok _ -> None
-                            | Error err -> Some (ynabErrorText err)
+            | Ok (account, transfer) ->
+                let! category =
+                    match request.Target with
+                    | Some (BookOnCategory categoryId) ->
+                        async {
+                            let! resolved = tools.ResolveCategory categoryId
+                            return resolved |> Result.map Some
+                        }
+                    | _ -> async.Return (Ok None)
+                match category with
+                | Error reason -> return Error reason
+                | Ok category ->
+                    let booking : CashBooking = {
+                        AccountId = account.LedgerAccountId
+                        Date = request.Date
+                        Amount = request.Amount
+                        IsOutflow = request.IsOutflow
+                        Payee = request.PayeeName
+                        Memo = request.Memo
+                        Category = category
                     }
+                    let input, manualRequest = cashBookingParts booking
+                    let followUps =
+                        match transfer with
+                        | None -> []
+                        | Some t ->
+                            [ EntryTransferTargetSetInBb {
+                                  OldCategory = None
+                                  OldPayee = input.Payee
+                                  OldTransferAccountId = None
+                                  NewTransferAccountId = t.TargetAccountId
+                                  NewTransferAccountName = t.TargetName
+                                  TransferPayeeId = t.TransferPayeeId
+                                  NewPayee = Some (transferPayeeName t.TargetName) } ]
+                    let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
+                    let push = tools.Push |> Option.map (fun push () -> push account.YnabAccountId transferPayee manualRequest)
+                    let! result = addCashExpenseWith followUps UserInBb now entryId push tools.TriggerMirror input
+                    let (EntryId id) = entryId
+                    return
+                        Ok {
+                            EntryId = id
+                            AccountName = account.Name
+                            PushFailure =
+                                match result with
+                                | Ok _ -> None
+                                | Error err -> Some (ynabErrorText err)
+                        }
     }
 
 let discardNotCapturedText = "Nur eine in BB erfasste Buchung lässt sich so zurücknehmen"
@@ -2793,10 +2838,13 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// Eine wartende Buchung lehnt der erste Zweig mit dem Satz der Wartesperre ab (ADR 0093 Punkt 6).
 /// Scheitert das Löschen, bleibt alles, wie es war. Unter der Schreib-Sperre, der Spiegel danach.
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
+/// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
+/// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel. Ein offener Ersatz und eine Buchung mit Übertrag
+/// (`discardTransferWithoutYnabReason`, bis ledger-g6x1m) lehnen dann ab.
 let discardCapturedBooking
     (now: DateTime)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
-    (deleteInYnab: string -> Async<YnabResult<unit>>)
+    (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
     (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
@@ -2811,28 +2859,34 @@ let discardCapturedBooking
                     | Some entry ->
                         match! origin entryId with
                         | Some (UserInBb, CashExpenseAdded _) ->
-                            if entry.Cleared = Reconciled then
-                                return Error discardReconciledText
-                            else
+                            let record (ynabTransactionId: string option) =
+                                async {
+                                    do!
+                                        Ledger.Persistence.appendAndApply [
+                                            { EntryId = entryId
+                                              OccurredAt = now
+                                              Actor = UserInBb
+                                              Body = EntryDiscardedInBb { YnabTransactionId = ynabTransactionId } }
+                                        ]
+                                    return Ok ()
+                                }
+                            match deleteInYnab with
+                            | _ when entry.Cleared = Reconciled -> return Error discardReconciledText
+                            | None when entry.PendingReplacement.IsSome -> return Error replacementPendingText
+                            | None when touchesTransfer entry -> return Error discardTransferWithoutYnabReason
+                            | None -> return! record None
+                            | Some deleteInYnab ->
                                 let! links = Ledger.Persistence.linksForEntry entryId
                                 match currentYnabTransactionId links with
                                 | None -> return Error discardNotLinkedText
                                 | Some ynabTransactionId ->
                                     match! deleteInYnab ynabTransactionId with
                                     | Error err -> return Error (ynabErrorText err)
-                                    | Ok () ->
-                                        do!
-                                            Ledger.Persistence.appendAndApply [
-                                                { EntryId = entryId
-                                                  OccurredAt = now
-                                                  Actor = UserInBb
-                                                  Body = EntryDiscardedInBb { YnabTransactionId = ynabTransactionId } }
-                                            ]
-                                        return Ok ()
+                                    | Ok () -> return! record (Some ynabTransactionId)
                         | _ -> return Error discardNotCapturedText
                 }
             )
-        if Result.isOk result then triggerMirror ()
+        if Result.isOk result && deleteInYnab.IsSome then triggerMirror ()
         return result
     }
 
@@ -3374,13 +3428,6 @@ let deletedForReplacement (entry: Entry) : string option =
 /// Steht ein Split- oder Betrags-Ersatz offen (`PendingReplacement` der Art `Replace`)? Rein.
 let hasOpenReplace (entry: Entry) : bool =
     entry.PendingReplacement |> Option.exists (fun p -> p.Kind = Replace)
-
-/// Solange ein Ersatz offen ist (ledger-f8bjm), kann die Ersatzbuchung in YNAB schon leben. Ein
-/// Löschen ohne DELETE und ein späteres Rückgängig legten dort eine zweite Buchung an; ein anderer
-/// Inhalt ginge mit derselben Ersatz-`import_id` hinaus, bekäme 409 und gälte fälschlich als
-/// angekommen. Gesperrt sind deshalb Löschen und jede Änderung von Aufteilung oder Betrag.
-let replacementPendingText =
-    "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
 
 /// Die Texte der Sperren, vom Befehl und vom Lesepfad gemeinsam benutzt.
 let trackingSplitReason = "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen"
@@ -3986,7 +4033,7 @@ let entryRestoreNotDeletedInBbText = "Nur eine in BB gelöschte Buchung lässt s
 let entryRestoreMergedText = "Die Buchung ist in YNAB mit einer anderen zusammengelegt."
 
 /// Der Stand einer Buchung vor dem Löschen, wie ihn `EntryDeletedInBb` festhält. Rein.
-let deletedInBbPayloadOf (entry: Entry) (ynabTransactionId: string) (importId: string option) : EntryDeletedInBbPayload =
+let deletedInBbPayloadOf (entry: Entry) (ynabTransactionId: string option) (importId: string option) : EntryDeletedInBbPayload =
     { YnabTransactionId = ynabTransactionId
       Date = entry.Date
       Amount = entry.Amount
@@ -4046,9 +4093,12 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// nichts, der Fehler trägt den Grund. Ist das DELETE eines Split-Ersatzes schon gelungen und nur
 /// das POST offen (`YnabDeletedTransactionId` am Kategorie-Fehlschlag), geht kein DELETE mehr
 /// hinaus: `EntryDeletedInBb` hält die schon gelöschte Id fest, Rückgängig legt den BB-Stand neu an.
+/// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
+/// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel. Eine Buchung mit Übertrag lehnt dann ab
+/// (`deleteTransferWithoutYnabReason`, bis ledger-g6x1m).
 let deleteEntry
     (now: DateTime)
-    (deleteInYnab: string -> Async<YnabResult<unit>>)
+    (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
     (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
@@ -4064,7 +4114,7 @@ let deleteEntry
                     | Some entry when entry.PendingReplacement.IsSome -> return Error replacementPendingText
                     | Some entry ->
                         let! links = Ledger.Persistence.linksForEntry entryId
-                        let record (ynabTransactionId: string) =
+                        let record (ynabTransactionId: string option) =
                             async {
                                 do!
                                     Ledger.Persistence.appendAndApply [
@@ -4080,18 +4130,20 @@ let deleteEntry
                             }
                         let alreadyDeleted =
                             entry.CategorizationWriteBackFailure |> Option.bind (fun f -> f.YnabDeletedTransactionId)
-                        match alreadyDeleted, currentYnabTransactionId links with
+                        match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
+                        | None, _, _ when touchesTransfer entry -> return Error deleteTransferWithoutYnabReason
+                        | None, _, _ -> return! record None
                         // Halber Split-Ersatz (ADR 0058 Punkt 3): das DELETE ist schon gelungen, in
                         // YNAB ist die Buchung weg. Ein zweites DELETE scheiterte nur an YNABs 404.
-                        | Some deletedId, _ -> return! record deletedId
-                        | None, None -> return Error entryDeleteNotLinkedText
-                        | None, Some ynabTransactionId ->
+                        | Some _, Some deletedId, _ -> return! record (Some deletedId)
+                        | Some _, None, None -> return Error entryDeleteNotLinkedText
+                        | Some deleteInYnab, None, Some ynabTransactionId ->
                             match! deleteInYnab ynabTransactionId with
                             | Error err -> return Error (ynabErrorText err)
-                            | Ok () -> return! record ynabTransactionId
+                            | Ok () -> return! record (Some ynabTransactionId)
                 }
             )
-        if Result.isOk result then triggerMirror ()
+        if Result.isOk result && deleteInYnab.IsSome then triggerMirror ()
         return result
     }
 
@@ -4102,9 +4154,13 @@ let deleteEntry
 /// letztes Löschen ein `EntryDeletedInBb` ist und die noch als gelöscht gilt; eine wartende Buchung
 /// lehnt der erste Zweig mit dem Satz der Wartesperre ab (ADR 0093 Punkt 6). Scheitert der POST,
 /// bleibt die Buchung gelöscht, kein Ereignis.
+/// Ohne YNAB-Ziel (`createInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) schreibt BB `EntryRestoredInBb` ohne
+/// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel; ein offener Ersatz und
+/// eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis ledger-g6x1m) lehnen dann ab. Mit Ziel und
+/// einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST: YNAB hat die Buchung nie gelöscht.
 let restoreDeletedEntry
     (now: DateTime)
-    (createInYnab: Ynab.SplitReplacement -> Async<YnabResult<string>>)
+    (createInYnab: (Ynab.SplitReplacement -> Async<YnabResult<string>>) option)
     (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<unit, string>> =
@@ -4122,57 +4178,84 @@ let restoreDeletedEntry
                         let! recorded = Ledger.Persistence.loadEventsForEntry entryId
                         let events = recorded |> List.map (fun r -> r.Event)
                         let capturedInBb = isCapturedInBb (originOf events)
-                        match pendingDeletionIn events with
-                        | None -> return Error entryRestoreNotDeletedInBbText
-                        | Some deleted ->
-                            match! ynabAccountOf entry.AccountId with
-                            | None -> return Error pushNotPossibleReason
-                            | Some ynabAccount ->
-                                // ledger-f8bjm: steht das Wiederherstellen schon offen, gilt seine
-                                // Ersatz-import_id; sonst steht sie vor dem POST im Kassenbuch.
-                                let request =
-                                    let fresh = restoreRequestOf capturedInBb entryId ynabAccount deleted
-                                    match entry.PendingReplacement with
-                                    | Some pending when pending.Kind = Restore -> { fresh with ImportId = Some pending.NewImportId }
-                                    | _ -> fresh
-                                match request.ImportId, entry.PendingReplacement with
-                                | Some importId, None ->
-                                    do!
-                                        Ledger.Persistence.appendAndApply [
-                                            { EntryId = entryId
-                                              OccurredAt = now
-                                              Actor = UserInBb
-                                              Body =
-                                                EntryRestoreSentToYnab {
-                                                    OldYnabTransactionId = deleted.YnabTransactionId
-                                                    NewImportId = importId
-                                                } }
-                                        ]
-                                | _ -> ()
-                                let! created = createInYnab request
-                                match created, singlePushArrival created with
-                                // YNAB kennt die Ersatz-import_id: ein früherer POST kam an, nur seine
-                                // Antwort nicht. Angekommen; der Spiegel findet die neue Buchung über die
-                                // import_id und schreibt `EntryRestoredInBb`.
-                                | _, ArrivedWithoutId when request.ImportId.IsSome -> return Ok ()
-                                | Error err, _ -> return Error (ynabErrorText err)
-                                | Ok newId, _ ->
-                                    do!
-                                        Ledger.Persistence.appendAndApply [
-                                            { EntryId = entryId
-                                              OccurredAt = now
-                                              Actor = UserInBb
-                                              Body =
-                                                EntryRestoredInBb {
-                                                    OldYnabTransactionId = deleted.YnabTransactionId
-                                                    NewYnabTransactionId = newId
-                                                    NewImportId = request.ImportId
-                                                } }
-                                        ]
-                                    return Ok ()
+                        let restoredInBbOnly () =
+                            async {
+                                do!
+                                    Ledger.Persistence.appendAndApply [
+                                        { EntryId = entryId
+                                          OccurredAt = now
+                                          Actor = UserInBb
+                                          Body =
+                                            EntryRestoredInBb {
+                                                OldYnabTransactionId = None
+                                                NewYnabTransactionId = None
+                                                NewImportId = None
+                                            } }
+                                    ]
+                                return Ok ()
+                            }
+                        match pendingDeletionIn events, createInYnab with
+                        | None, _ -> return Error entryRestoreNotDeletedInBbText
+                        | Some _, None when entry.PendingReplacement.IsSome -> return Error replacementPendingText
+                        | Some deleted, None when
+                            touchesTransfer entry
+                            || deleted.TransferAccountId.IsSome
+                            || hasTransferLine deleted.Splits
+                            ->
+                            return Error restoreTransferWithoutYnabReason
+                        | Some _, None -> return! restoredInBbOnly ()
+                        | Some deleted, Some createInYnab ->
+                            match deleted.YnabTransactionId with
+                            | None -> return! restoredInBbOnly ()
+                            | Some oldYnabTransactionId ->
+                                match! ynabAccountOf entry.AccountId with
+                                | None -> return Error pushNotPossibleReason
+                                | Some ynabAccount ->
+                                    // ledger-f8bjm: steht das Wiederherstellen schon offen, gilt seine
+                                    // Ersatz-import_id; sonst steht sie vor dem POST im Kassenbuch.
+                                    let request =
+                                        let fresh = restoreRequestOf capturedInBb entryId ynabAccount deleted
+                                        match entry.PendingReplacement with
+                                        | Some pending when pending.Kind = Restore -> { fresh with ImportId = Some pending.NewImportId }
+                                        | _ -> fresh
+                                    match request.ImportId, entry.PendingReplacement with
+                                    | Some importId, None ->
+                                        do!
+                                            Ledger.Persistence.appendAndApply [
+                                                { EntryId = entryId
+                                                  OccurredAt = now
+                                                  Actor = UserInBb
+                                                  Body =
+                                                    EntryRestoreSentToYnab {
+                                                        OldYnabTransactionId = oldYnabTransactionId
+                                                        NewImportId = importId
+                                                    } }
+                                            ]
+                                    | _ -> ()
+                                    let! created = createInYnab request
+                                    match created, singlePushArrival created with
+                                    // YNAB kennt die Ersatz-import_id: ein früherer POST kam an, nur seine
+                                    // Antwort nicht. Angekommen; der Spiegel findet die neue Buchung über die
+                                    // import_id und schreibt `EntryRestoredInBb`.
+                                    | _, ArrivedWithoutId when request.ImportId.IsSome -> return Ok ()
+                                    | Error err, _ -> return Error (ynabErrorText err)
+                                    | Ok newId, _ ->
+                                        do!
+                                            Ledger.Persistence.appendAndApply [
+                                                { EntryId = entryId
+                                                  OccurredAt = now
+                                                  Actor = UserInBb
+                                                  Body =
+                                                    EntryRestoredInBb {
+                                                        OldYnabTransactionId = Some oldYnabTransactionId
+                                                        NewYnabTransactionId = Some newId
+                                                        NewImportId = request.ImportId
+                                                    } }
+                                            ]
+                                        return Ok ()
                 }
             )
-        if Result.isOk result then triggerMirror ()
+        if Result.isOk result && createInYnab.IsSome then triggerMirror ()
         return result
     }
 

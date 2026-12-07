@@ -816,6 +816,13 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         let e = requireExisting ()
         { e with DeletedInYnab = true }
 
+    | EntryRestoredInBb p when p.NewYnabTransactionId.IsNone ->
+        // ledger-t8k2h (ADR 0112 Punkt 4): ohne YNAB wiederhergestellt. YNAB hat die Buchung nicht neu angelegt,
+        // Gegenbuchung, Split-Zuordnungen und Fehlschläge gelten weiter; `linksFrom` stiftet nichts, die alte
+        // `ynab`-Verknüpfung bleibt die aktuelle.
+        let e = requireExisting ()
+        { e with DeletedInYnab = false }
+
     | EntryRestoredInBb _ ->
         // ledger-z6sya (ADR 0092 Punkt 2): YNAB hat die Buchung unter neuer Id neu angelegt, mit
         // neuen Subtransaction-Ids und neuer Übertrags-Gegenbuchung. Die alten Zuordnungen gelten
@@ -1092,10 +1099,16 @@ let linksFrom (event: LedgerEvent) : EntryLink list =
         [ { EntryId = event.EntryId; System = ImportIdSystem; Value = p.NewImportId } ]
     | EntryRestoredInBb p ->
         [
-            { EntryId = event.EntryId; System = YnabSystem; Value = p.NewYnabTransactionId }
-            { EntryId = event.EntryId; System = YnabSupersededSystem; Value = p.OldYnabTransactionId }
-            match p.NewImportId with
-            | Some importId -> { EntryId = event.EntryId; System = ImportIdSystem; Value = importId }
+            // Ohne neue Id (ohne YNAB wiederhergestellt, ledger-t8k2h) stiftet das Ereignis nichts.
+            match p.NewYnabTransactionId with
+            | Some newId ->
+                { EntryId = event.EntryId; System = YnabSystem; Value = newId }
+                match p.OldYnabTransactionId with
+                | Some oldId -> { EntryId = event.EntryId; System = YnabSupersededSystem; Value = oldId }
+                | None -> ()
+                match p.NewImportId with
+                | Some importId -> { EntryId = event.EntryId; System = ImportIdSystem; Value = importId }
+                | None -> ()
             | None -> ()
         ]
     | _ -> []

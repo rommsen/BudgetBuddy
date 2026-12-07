@@ -101,18 +101,18 @@ type private BookingProbe(accounts: Accounts, pushResult: YnabResult<string>) =
           ImportAccount = fun () -> async.Return (Some accounts.ImportYnab)
           TransferAccounts = loadTransferAccounts
           FetchPayees =
-            fun () ->
+            Some (fun () ->
                 async {
                     this.PayeeCalls <- this.PayeeCalls + 1
                     return this.PayeesResult
-                }
+                })
           ResolveCategory = fun _ -> async.Return this.CategoryResult
           Push =
-            fun account transferPayee request ->
+            Some (fun account transferPayee request ->
                 async {
                     this.Pushes <- this.Pushes @ [ account, transferPayee, request ]
                     return pushResult
-                }
+                })
           TriggerMirror = fun () -> this.Mirrors <- this.Mirrors + 1 }
 
 let private eventsOf (entryId: EntryId) : RecordedLedgerEvent list =
@@ -610,7 +610,7 @@ let private captured (accounts: Accounts) (ynabId: string) : EntryId =
 [<Tests>]
 let discardTests =
     let discardCounting (deletes: ResizeArray<string>) (triggers: int ref) (result: YnabResult<unit>) (entryId: EntryId) =
-        discardCapturedBooking now loadEntryOrigin (deleteVia deletes result) (fun () -> triggers.Value <- triggers.Value + 1) entryId
+        discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes result)) (fun () -> triggers.Value <- triggers.Value + 1) entryId
         |> Async.RunSynchronously
     let discardWith (deletes: ResizeArray<string>) (result: YnabResult<unit>) (entryId: EntryId) =
         discardCounting deletes (ref 0) result entryId
@@ -636,7 +636,7 @@ let discardTests =
             Expect.equal (discardWith deletes (Ok ()) entryId) (Ok ()) "verworfen"
             Expect.equal (List.ofSeq deletes) [ "ynab-discard-1" ] "DELETE mit der YNAB-Id"
             let last = eventsOf entryId |> List.last
-            Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = "ynab-discard-1" }) "Ereignis"
+            Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = Some "ynab-discard-1" }) "Ereignis"
             Expect.equal last.Event.Actor UserInBb "Actor"
             Expect.isTrue (entryOf entryId).DeletedInYnab "gilt als gelöscht"
 
@@ -770,6 +770,219 @@ let discardTests =
     ]
 
 // ============================================
+// Ohne YNAB-Ziel (ledger-t8k2h, ADR 0112 Punkte 3 und 4)
+// ============================================
+
+/// Die Ports des API-Adapters ohne YNAB-Ziel: Token und Budget fehlen, jeder YNAB-Aufruf und der Spiegel werfen.
+/// Nur das Import-Konto steht in den Settings.
+let private portsWithoutTarget (accounts: Accounts) (entryId: EntryId) : Server.Api.LedgerBookingPorts =
+    let settings = Map [ Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ]
+    {
+        Setting = fun key -> async.Return (Map.tryFind key settings)
+        LoadYnabCategories = fun _ _ -> failwith "YNAB-Kategorien dürfen nicht geladen werden"
+        LoadYnabPayees = fun _ _ -> failwith "YNAB-Payees dürfen nicht geladen werden"
+        Push = fun _ _ _ _ _ -> failwith "kein Push ohne Ziel"
+        Delete = fun _ _ _ -> failwith "kein DELETE ohne Ziel"
+        NewEntryId = fun () -> entryId
+        TriggerMirror = fun () -> failwith "kein Spiegel ohne Ziel"
+    }
+
+/// Eine Kategorie, die nur in BBs Kategorienliste steht (`ledger_categories`).
+let private freshListedCategory (name: string) : CategoryRef =
+    let category = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = name }
+    upsertCategories [ { Id = category.CategoryId; Name = name; GroupName = "Alltag"; Available = None; Hidden = false } ]
+    |> Async.RunSynchronously
+    category
+
+[<Tests>]
+let withoutTargetBookingTests =
+    let withoutTarget (probe: BookingProbe) = { probe.Tools with Push = None; FetchPayees = None }
+    let created (entryId: EntryId) name = Ok { EntryId = (let (EntryId g) = entryId in g); AccountName = name; PushFailure = None }
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Buchung erfassen ohne YNAB-Ziel (ledger-t8k2h)" [
+        testCase "ohne YNAB-Ziel steht eine Neue Buchung nur im Kassenbuch: kein Push, kein Fehlschlag, kein Spiegel" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let probe = BookingProbe(accounts, Ok "nie")
+            let entryId = newEntryId ()
+            let result = addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously
+            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
+            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "nur CashExpenseAdded"
+            Expect.equal probe.Mirrors 0 "kein Spiegel"
+            Expect.isEmpty probe.Pushes "kein Push"
+            Expect.equal (entryOf entryId).Category (Some food) "im Kassenbuch mit Kategorie"
+
+        testCase "API-Adapter ohne YNAB-Ziel: die Buchung steht im Kassenbuch, keiner der werfenden YNAB-Ports läuft" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let listed = freshListedCategory "Nur in BB"
+            let entryId = newEntryId ()
+            let result =
+                Server.Api.addLedgerBookingWith
+                    (portsWithoutTarget accounts entryId)
+                    today
+                    now
+                    { request accounts.Bar with Target = Some (BookOnCategory listed.CategoryId) }
+                |> Async.RunSynchronously
+            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
+            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed, kein EntryLinkedToYnab"
+            Expect.equal (entryOf entryId).Category (Some listed) "mit dem Namen aus BBs Kategorienliste"
+            Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
+
+        testCase "API-Adapter ohne YNAB-Ziel: eine Kategorie, die BBs Liste nicht kennt, wird ohne YNAB abgelehnt" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let entryId = newEntryId ()
+            let result =
+                Server.Api.addLedgerBookingWith
+                    (portsWithoutTarget accounts entryId)
+                    today
+                    now
+                    { request accounts.Bar with Target = Some (BookOnCategory (YnabCategoryId (Guid.NewGuid()))) }
+                |> Async.RunSynchronously
+            Expect.equal result (Error "Die Kategorie gibt es nicht mehr.") "der Satz ohne YNAB-Bezug"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
+
+        testCase "API-Adapter mit YNAB-Ziel: fehlt die Kategorie in BBs Liste, fragt der Rückfall YNAB" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let entryId = newEntryId ()
+            let fresh = { CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "Neu in YNAB" }
+            let mutable categoryCalls = 0
+            let ports =
+                { portsWithoutTarget accounts entryId with
+                    Setting =
+                        fun key ->
+                            async.Return (
+                                Map.tryFind key (Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud"
+                                                       Ledger.QueryHandlers.importAccountSettingKey, (let (YnabAccountId g) = accounts.ImportYnab in string g) ])
+                            )
+                    LoadYnabCategories =
+                        fun _ _ ->
+                            categoryCalls <- categoryCalls + 1
+                            async.Return (Ok [ { Id = fresh.CategoryId; Name = fresh.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false } ])
+                    Push = fun _ _ _ _ _ -> async.Return (Ok "ynab-t8k2h-rueckfall")
+                    TriggerMirror = ignore }
+            let result =
+                Server.Api.addLedgerBookingWith ports today now { request accounts.Bar with Target = Some (BookOnCategory fresh.CategoryId) }
+                |> Async.RunSynchronously
+            Expect.isOk result "angelegt"
+            Expect.equal categoryCalls 1 "YNAB einmal gefragt"
+            Expect.equal (entryOf entryId).Category (Some fresh) "Name von YNAB"
+
+        testCase "ohne YNAB-Ziel lehnt Neue Buchung einen Übertrag ab, ohne Ereignis und ohne YNAB" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let probe = BookingProbe(accounts, Ok "nie")
+            let entryId = newEntryId ()
+            let transfer = { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
+            Expect.equal
+                (addLedgerBooking now entryId (withoutTarget probe) transfer |> Async.RunSynchronously)
+                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen.")
+                "Befehl"
+            Expect.equal
+                (Server.Api.addLedgerBookingWith (portsWithoutTarget accounts entryId) today now transfer |> Async.RunSynchronously)
+                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen.")
+                "API-Adapter, FetchPayees wirft und läuft nicht"
+            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
+    ]
+
+[<Tests>]
+let withoutTargetDiscardTests =
+    let discardWithoutTarget (triggers: int ref) (entryId: EntryId) =
+        discardCapturedBooking now loadEntryOrigin None (fun () -> triggers.Value <- triggers.Value + 1) entryId
+        |> Async.RunSynchronously
+    let expectRefused (expected: string) (label: string) (entryId: EntryId) =
+        let before = eventsOf entryId |> List.length
+        let triggers = ref 0
+        Expect.equal (discardWithoutTarget triggers entryId) (Error expected) label
+        Expect.equal (eventsOf entryId |> List.length) before $"{label}: kein Ereignis"
+        Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
+    let withoutTarget (probe: BookingProbe) = { probe.Tools with Push = None; FetchPayees = None }
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Buchung erfassen: Rückgängig ohne YNAB-Ziel (ledger-t8k2h)" [
+        for label, arrange in
+            [ "verknüpft", (fun (accounts: Accounts) -> captured accounts $"ynab-t8k2h-{Guid.NewGuid()}")
+              "nicht verknüpft, ohne Ziel erfasst",
+              (fun accounts ->
+                  let id = newEntryId ()
+                  addLedgerBooking now id (withoutTarget (BookingProbe(accounts, Ok "nie"))) (request accounts.Bar)
+                  |> Async.RunSynchronously |> ignore
+                  id) ] do
+            testCase $"ohne YNAB-Ziel verwirft Rückgängig nur in BB ({label})" <| fun () ->
+                setup ()
+                let accounts = freshAccounts ()
+                let entryId = arrange accounts
+                let triggers = ref 0
+                Expect.equal (discardWithoutTarget triggers entryId) (Ok ()) "verworfen"
+                let last = eventsOf entryId |> List.last
+                Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
+                Expect.equal last.Event.Actor UserInBb "Actor"
+                Expect.isTrue (entryOf entryId).DeletedInYnab "gilt als gelöscht"
+                Expect.equal triggers.Value 0 "kein Spiegel"
+
+        testCase "API-Adapter ohne YNAB-Ziel: Rückgängig gelingt, DELETE und Spiegel werfen und laufen nicht" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let entryId = captured accounts "ynab-t8k2h-adapter"
+            let (EntryId id) = entryId
+            Expect.equal
+                (Server.Api.discardCapturedBookingWith (portsWithoutTarget accounts (newEntryId ())) now id |> Async.RunSynchronously)
+                (Ok ())
+                "verworfen"
+            Expect.equal (eventsOf entryId |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
+
+        testCase "ohne YNAB-Ziel lehnt Rückgängig einen erfassten Übertrag und eine Aufteilung mit Übertragszeile ab" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let transfer = newEntryId ()
+            book (BookingProbe(accounts, Ok $"ynab-t8k2h-{Guid.NewGuid()}")) transfer
+                { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
+            |> ignore
+            expectRefused "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen." "Übertrag" transfer
+            let split = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
+            appendAndApply [
+                { EntryId = split; OccurredAt = now; Actor = YnabMirror
+                  Body =
+                    EntryCategorizationChangeObservedInYnab {
+                        OldCategory = Some food; NewCategory = None; OldSplits = []
+                        NewSplits = [
+                            { Target = ToCategory (food.CategoryId, food.CategoryName); Amount = eur -4.60m; Memo = None }
+                            { Target = ToTransfer (accounts.TagesgeldYnab, "Tagesgeld ING"); Amount = eur -4m; Memo = None } ] } }
+            ]
+            |> Async.RunSynchronously
+            expectRefused "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen." "Übertragszeile im Split" split
+
+        testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz gesperrt" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let reconciled = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
+            appendAndApply [
+                { EntryId = reconciled; OccurredAt = now; Actor = YnabMirror
+                  Body = EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled } }
+            ]
+            |> Async.RunSynchronously
+            expectRefused discardReconciledText "abgeglichen" reconciled
+            let deleted = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
+            appendAndApply [ { EntryId = deleted; OccurredAt = now; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ]
+            |> Async.RunSynchronously
+            expectRefused discardDeletedText "schon gelöscht" deleted
+            expectRefused possibleDuplicateLockedText "wartend" (seedHeld accounts.Bar)
+            let oldId = $"ynab-t8k2h-{Guid.NewGuid()}"
+            let replacing = captured accounts oldId
+            appendAndApply [
+                { EntryId = replacing; OccurredAt = now; Actor = UserInBb
+                  Body = EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"BB:t8k2h-{Guid.NewGuid():N}:r1" } }
+            ]
+            |> Async.RunSynchronously
+            expectRefused replacementPendingText "offener Ersatz" replacing
+    ]
+
+// ============================================
 // Rückgängig unter der Schreib-Sperre (ADR 0055 Punkt 6, ledger-vfr4h)
 // ============================================
 //
@@ -793,7 +1006,7 @@ let discardWriteGuardTests =
                     (fun () ->
                         Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) before "noch kein Ereignis während des Laufs"
                         Expect.isEmpty deletes "noch kein DELETE")
-                    (discardCapturedBooking now loadEntryOrigin (deleteVia deletes (Ok ())) ignore entryId)
+                    (discardCapturedBooking now loadEntryOrigin (Some (deleteVia deletes (Ok ()))) ignore entryId)
             Expect.equal result (Ok ()) "verworfen"
             Expect.equal (List.ofSeq deletes) [ "ynab-discard-guard" ] "ein DELETE nach dem Lauf"
             Expect.equal
@@ -808,7 +1021,7 @@ let discardWriteGuardTests =
             let trigger = LedgerWriteGuardProbe.SyncMirrorTrigger(2000)
             LedgerWriteGuardProbe.serialized (fun () ->
                 let run =
-                    Async.StartAsTask(discardCapturedBooking now loadEntryOrigin (deleteVia (ResizeArray()) (Ok ())) trigger.Trigger entryId)
+                    Async.StartAsTask(discardCapturedBooking now loadEntryOrigin (Some (deleteVia (ResizeArray()) (Ok ()))) trigger.Trigger entryId)
                 Expect.isTrue (run.Wait 10000) "Befehl beendet"
                 Expect.equal run.Result (Ok ()) "verworfen")
             Expect.equal trigger.FinishedInTime (Some true) "der Lauf des Auslösers endet in der Frist, die Sperre ist schon frei"

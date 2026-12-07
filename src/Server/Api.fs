@@ -426,21 +426,10 @@ type LedgerBookingPorts = {
     TriggerMirror: unit -> unit
 }
 
-let bookingYnabMissingText = "YNAB ist nicht vollständig eingerichtet. Token und Budget in den Settings unter YNAB setzen."
-
-/// Token und Budget aus den Settings, sonst der feste Satz.
-let private bookingYnabAccess (setting: string -> Async<string option>) : Async<Result<string * YnabBudgetId, string>> =
-    async {
-        let! tokenOpt = setting "ynab_token"
-        let! budgetOpt = setting "ynab_default_budget_id"
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId -> return Ok (token, YnabBudgetId budgetId)
-        | _ -> return Error bookingYnabMissingText
-    }
-
 /// "Neue Buchung" nach der Prüfung an der API-Grenze (`Validation.validateLedgerBooking`, alle
-/// Fehler gesammelt): Token und Budget, dann `Ledger.CommandHandlers.addLedgerBooking` mit der
-/// Kategorie-Auflösung aus den gespiegelten Stammdaten (YNAB nur als Rückfall, `resolveCategoryRefWith`).
+/// Fehler gesammelt): das YNAB-Ziel (`YnabTarget.readWith`), dann `Ledger.CommandHandlers.addLedgerBooking` mit der
+/// Kategorie-Auflösung aus den gespiegelten Stammdaten (YNAB nur als Rückfall, `resolveCategoryRefWith`). Ohne Ziel
+/// (ADR 0112 Punkt 3, ledger-t8k2h) bekommt der Befehl keine YNAB-Werkzeuge und schreibt nur in BB.
 let addLedgerBookingWith
     (ports: LedgerBookingPorts)
     (today: DateTime)
@@ -452,43 +441,41 @@ let addLedgerBookingWith
         // Die Sätze stehen über „Buchung anlegen“, durch ein Leerzeichen getrennt wie bei `setEntrySplitsWithAmount`.
         | Error errors -> return Error (String.concat " " errors)
         | Ok valid ->
-            match! bookingYnabAccess ports.Setting with
-            | Error reason -> return Error reason
-            | Ok (token, budget) ->
-                let tools : Ledger.CommandHandlers.LedgerBookingTools = {
-                    LedgerAccounts = Ledger.Persistence.loadAccounts
-                    ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
-                    TransferAccounts = Ledger.CommandHandlers.loadTransferAccounts
-                    FetchPayees = fun () -> ports.LoadYnabPayees token budget
-                    ResolveCategory =
-                        Ledger.QueryHandlers.resolveCategoryRefWith
-                            Ledger.Persistence.loadCategoryNames
-                            (fun () -> ports.LoadYnabCategories token budget)
-                    Push =
-                        fun account transferPayee request ->
-                            ports.Push transferPayee token budget account request
-                    TriggerMirror = ports.TriggerMirror
-                }
-                return! Ledger.CommandHandlers.addLedgerBooking now (ports.NewEntryId ()) tools valid
+            let! target = YnabTarget.readWith ports.Setting
+            let ynab (withTarget: string -> YnabBudgetId -> 'a) : 'a option =
+                target |> Option.map (fun t -> withTarget t.Token t.Budget)
+            let tools : Ledger.CommandHandlers.LedgerBookingTools = {
+                LedgerAccounts = Ledger.Persistence.loadAccounts
+                ImportAccount = fun () -> Ledger.QueryHandlers.importYnabAccountWith ports.Setting
+                TransferAccounts = Ledger.CommandHandlers.loadTransferAccounts
+                FetchPayees = ynab (fun token budget () -> ports.LoadYnabPayees token budget)
+                ResolveCategory =
+                    Ledger.QueryHandlers.resolveCategoryRefWith
+                        Ledger.Persistence.loadCategoryNames
+                        (ynab (fun token budget () -> ports.LoadYnabCategories token budget))
+                Push =
+                    ynab (fun token budget account transferPayee request ->
+                        ports.Push transferPayee token budget account request)
+                TriggerMirror = ports.TriggerMirror
+            }
+            return! Ledger.CommandHandlers.addLedgerBooking now (ports.NewEntryId ()) tools valid
     }
 
 /// "Rückgängig" nach dem Erfassen: `Ledger.CommandHandlers.discardCapturedBooking` mit dem
-/// YNAB-Löschen aus Token und Budget der Settings.
+/// YNAB-Löschen aus dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h).
 let discardCapturedBookingWith (ports: LedgerBookingPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            match! bookingYnabAccess ports.Setting with
-            | Error reason -> return Error reason
-            | Ok (token, budget) ->
-                return!
-                    Ledger.CommandHandlers.discardCapturedBooking
-                        now
-                        Ledger.Persistence.loadEntryOrigin
-                        (ports.Delete token budget)
-                        ports.TriggerMirror
-                        (Ledger.Events.EntryId entryId)
+            let! target = YnabTarget.readWith ports.Setting
+            return!
+                Ledger.CommandHandlers.discardCapturedBooking
+                    now
+                    Ledger.Persistence.loadEntryOrigin
+                    (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
+                    ports.TriggerMirror
+                    (Ledger.Events.EntryId entryId)
     }
 
 /// Die Umgebung von "Neue Buchung" und "Rückgängig" mit dem `HttpClient` des Einzel-Posts
@@ -516,39 +503,37 @@ type EntryDeletionPorts = {
 }
 
 /// "Buchung löschen" im Detail: `Ledger.CommandHandlers.deleteEntry` mit dem YNAB-Löschen aus
-/// Token und Budget der Settings. Eine leere Buchungs-Id ist ein Fehler ohne Aufruf.
+/// dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h). Eine leere Buchungs-Id ist ein
+/// Fehler ohne Aufruf.
 let deleteEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            match! bookingYnabAccess ports.Setting with
-            | Error reason -> return Error reason
-            | Ok (token, budget) ->
-                return!
-                    Ledger.CommandHandlers.deleteEntry
-                        now
-                        (ports.Delete token budget)
-                        ports.TriggerMirror
-                        (Ledger.Events.EntryId entryId)
+            let! target = YnabTarget.readWith ports.Setting
+            return!
+                Ledger.CommandHandlers.deleteEntry
+                    now
+                    (target |> Option.map (fun t -> ports.Delete t.Token t.Budget))
+                    ports.TriggerMirror
+                    (Ledger.Events.EntryId entryId)
     }
 
 /// "Rückgängig" nach "Buchung löschen": `Ledger.CommandHandlers.restoreDeletedEntry` mit der
-/// Neuanlage in YNAB aus Token und Budget der Settings. Eine leere Buchungs-Id ist ein Fehler.
+/// Neuanlage in YNAB aus dem YNAB-Ziel (`YnabTarget.readWith`); ohne Ziel ohne YNAB (ledger-t8k2h). Eine leere
+/// Buchungs-Id ist ein Fehler.
 let restoreDeletedEntryWith (ports: EntryDeletionPorts) (now: DateTime) (entryId: Guid) : Async<Result<unit, string>> =
     async {
         if entryId = Guid.Empty then
             return Error "Die Buchung fehlt."
         else
-            match! bookingYnabAccess ports.Setting with
-            | Error reason -> return Error reason
-            | Ok (token, budget) ->
-                return!
-                    Ledger.CommandHandlers.restoreDeletedEntry
-                        now
-                        (ports.Create token budget)
-                        ports.TriggerMirror
-                        (Ledger.Events.EntryId entryId)
+            let! target = YnabTarget.readWith ports.Setting
+            return!
+                Ledger.CommandHandlers.restoreDeletedEntry
+                    now
+                    (target |> Option.map (fun t -> ports.Create t.Token t.Budget))
+                    ports.TriggerMirror
+                    (Ledger.Events.EntryId entryId)
     }
 
 /// Die Neuanlage in YNAB mit den Übertrags-Payees aus `ledger_accounts`; YNABs Payee-Liste nur als Rückfall

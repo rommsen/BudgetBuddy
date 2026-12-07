@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-08
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-at63w]
+related_tasks: [ledger-at63w, ledger-t8k2h]
 related_adrs: [0004, 0013, 0021, 0058, 0087]
 related_research: []
 ---
@@ -42,3 +42,6 @@ ADR 0021 verlangt für Entscheidungen in BB: erst das Ereignis im Kassenbuch, da
 ## Note on ADR numbering
 
 Minted provisionally as ADR-0090 in its worker worktree. A sibling task's ADR already claimed that number (or the guess overshot the true count) by the time this task's conductor finalized numbering at squash-merge integration (`lib/adr-allocation.mjs`'s `finalizeAdrNumbering`, ADR-0058) — this ADR was renumbered to **ADR-0091**, the true next-free number on `main` at that moment. No content besides this identity changed.
+
+## Nachtrag 2026-12-07 (ledger-t8k2h)
+Ohne YNAB-Ziel (ADR 0112 Punkte 3 und 4) gilt „YNAB zuerst“ nicht: „Rückgängig“ nach dem Erfassen schreibt `EntryDiscardedInBb` ohne YNAB-Id (Schema-Version 2, `YnabTransactionId = None`), ohne DELETE, ohne Verknüpfungszwang und ohne Spiegel-Auslöser. Gesperrt bleiben abgeglichen, gelöscht, wartend und „nur in BB erfasst“, dazu ein offener Ersatz und jede Buchung mit Übertrag, ganz oder als Zeile einer Aufteilung („Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen.“, bis ledger-g6x1m die Gegenbuchung in BB nachführt). Mit YNAB-Ziel bleibt alles wie oben. Rückweg: YNAB erfährt vom Verwerfen ohne Ziel nichts. Schaltet Roman zurück, steht eine so verworfene, verknüpfte Buchung in YNAB weiter, in BB bleibt sie gelöscht (der Spiegel hebt ein Löschen nicht auf), und die Salden weichen ab, bis Roman sie in YNAB löscht. In der Produktion hat der Fall ohne YNAB-Ziel bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.

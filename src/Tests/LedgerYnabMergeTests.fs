@@ -288,10 +288,10 @@ let domainTests =
             let deletedInBb =
                 applyBody absorbed UserInBb (
                     EntryDeletedInBb {
-                        YnabTransactionId = "ynab-b"; Date = day 6; Amount = eur -250.00m; Payee = None; Memo = None
+                        YnabTransactionId = Some "ynab-b"; Date = day 6; Amount = eur -250.00m; Payee = None; Memo = None
                         Category = None; Splits = []; TransferAccountId = None; FlagColor = None; Cleared = Uncleared
                         Approved = false; ImportId = Some "BB:ref-0001" })
-            let discarded = applyBody absorbed UserInBb (EntryDiscardedInBb { YnabTransactionId = "ynab-b" })
+            let discarded = applyBody absorbed UserInBb (EntryDiscardedInBb { YnabTransactionId = Some "ynab-b" })
             for gone, label in [ deletedInYnab, "in YNAB"; deletedInBb, "in BB"; discarded, "verworfen" ] do
                 Expect.equal (rejectionOf obs survivor (Some { candidate with Entry = gone })) (Some AbsorbedNotEligible) label
 
@@ -798,7 +798,7 @@ let mirrorRunTests =
                 { EntryId = i.E1; OccurredAt = at 7; Actor = UserInBb
                   Body =
                     EntryDeletedInBb {
-                        YnabTransactionId = i.A.YnabTransactionId; Date = day 5; Amount = eur -250.00m
+                        YnabTransactionId = Some i.A.YnabTransactionId; Date = day 5; Amount = eur -250.00m
                         Payee = Some "Transfer : Sparkonto"; Memo = None; Category = None; Splits = []
                         TransferAccountId = i.A.TransferAccountId; FlagColor = None; Cleared = Cleared
                         Approved = true; ImportId = None } }
@@ -868,8 +868,8 @@ let mirrorRunTests =
             let mutable triggers = 0
             let trigger () = triggers <- triggers + 1
 
-            let deleted = deleteEntry (at 9) deleteInYnab trigger i.E2 |> Async.RunSynchronously
-            let restored = restoreDeletedEntry (at 9) createInYnab trigger i.E2 |> Async.RunSynchronously
+            let deleted = deleteEntry (at 9) (Some deleteInYnab) trigger i.E2 |> Async.RunSynchronously
+            let restored = restoreDeletedEntry (at 9) (Some createInYnab) trigger i.E2 |> Async.RunSynchronously
 
             Expect.equal deleted (Error entryDeleteDeletedText) "Löschen: schon gelöscht"
             Expect.equal restored (Error "Die Buchung ist in YNAB mit einer anderen zusammengelegt.") "Wiederherstellen"
