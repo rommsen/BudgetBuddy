@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 06:54 -- Modeling / Promoted: ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-07 06:54 -- Modeling / Promoted: ledger-t8k2h - "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-07 06:54 -- Modeling / Refined: ledger-w3r9d - Lesesicht wartet auf YNAB
 
 **Type:** Modeling / Refine

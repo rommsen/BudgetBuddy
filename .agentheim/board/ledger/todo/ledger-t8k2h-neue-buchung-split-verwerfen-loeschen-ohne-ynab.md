@@ -1,7 +1,7 @@
 ---
 id: ledger-t8k2h
 title: "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-06
