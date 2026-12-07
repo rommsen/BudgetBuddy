@@ -4,7 +4,32 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-07, nach Romans Deploy des Stands 7e8dbafe; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-07, nach dem work-Lauf über ledger-t8k2h und ledger-w3r9d und seinem Review-Lauf; `todo/`
+ist leer.
+
+- **2026-12-07 (Etappe 4 Punkt 4, zweite Welle gebaut):** ledger-t8k2h (Neue Buchung, Verwerfen, Löschen,
+  Wiederherstellen ohne YNAB-Ziel allein in BB) und ledger-w3r9d (Lesesicht „wartet auf YNAB“) sind integriert
+  (cdc53f71, 7be334eb), parallel gebaut, ohne Merge-Konflikt im Code. t8k2h: Verifier PASS in Iteration 1. w3r9d: PASS
+  in Iteration 2 (Iteration 1 scheiterte nur am README-Delta, fünf Bullets ohne den Satz „ohne Aufrufer bis Punkt 7“).
+  Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6670, node 465). **Nicht deployt, nicht gepusht.**
+  Beim Verfeinern geteilt: Split ohne Ziel und Übertrag setzen sind die neue Task ledger-h5d2n (Backlog), ledger-g6x1m
+  hängt jetzt an ihr. Vom Conductor entschieden, Roman per Prüfliste informiert: Alles, was ohne Ziel einen Übertrag
+  anfasst (Neue Buchung als Übertrag, Verwerfen, Löschen, Wiederherstellen, später Setzen und Aufheben), lehnt mit
+  festem Satz ab, bis ledger-g6x1m die Gegenbuchung baut; Übertragszeilen im Split bis ledger-s2f8v.
+  Gebaut: Die vier Befehle lesen `YnabTarget.readWith`, ohne Ziel schreiben sie nur ihr Ereignis.
+  `EntryDiscardedInBb`, `EntryDeletedInBb` und `EntryRestoredInBb` haben Schema-Version 2 mit optionaler YNAB-Id,
+  Version 1 liest sich unverändert. `LedgerEntryView.AwaitsYnab` (nicht verknüpft und YNAB-Ziel aktiv) speist Marke,
+  Detailleiste, Löschen-Knopf, „Zu tun“ und die Sperren für Betrag und Payee; der Client liest `LinkedToYnab` nicht
+  mehr. Mit Ziel ist sichtbar nichts geändert (Screenshots vorher und nachher gleich).
+  Review-Lauf (review-backend, review-frontend, review-tests): kein kritischer Fund, 21 Funde behoben (74c44fa7), 2 als
+  Kriterien in banking-import-m7b3z, 4 Kann-Zeilen. Die wichtigsten: Löschen ohne Ziel bei halbem Split-Ersatz verlor
+  die in YNAB schon gelöschte Id; nach „Ist neu“ blieb die Betragssperre stehen, wenn das Durchgehen schon zu war; vier
+  fehlende Tests (darunter Konten ohne YNAB-Konto) und ein Replay-Test mit dem neuen Code als Maßstab.
+  Zwei Browser-Tests fielen je einmal aus, während zwei Gates parallel liefen (Kann-Zeile, bei Wiederholung Ticket).
+  Prüfliste: Gruppe „Gebaut 07.12. (nicht deployt)“ mit zwei Punkten (Entscheidungen, nichts zu sehen).
+  **Nächster Schritt:** ledger-h5d2n (Split ohne Ziel, Übertrag setzen lehnt ab) vor dem Promoten an den neuen Zeilen
+  nachsehen und bauen. Danach ledger-g6x1m (Gegenbuchung eines Übertrags in BB): braucht vorher ein taktisches Modell
+  und vermutlich eine Rückfrage. ledger-c9j4q (Bobs Push ohne Ziel) kann neben ledger-h5d2n laufen.
 
 - **2026-12-07 (Deploy):** Roman hat den Stand 7e8dbafe deployt und nach GitHub gepusht (`deploy/main` und
   `origin/main` stehen auf 7e8dbafe, geprüft per `git fetch`). Damit laufen in der Produktion: die Kategorienliste und
@@ -991,8 +1016,9 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
    Sieben Tasks im Backlog, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
-   Ziel), [ ] `ledger-t8k2h` (Neue Buchung, Split, Übertrag setzen, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
-   [ ] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“, neben t8k2h baubar), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
+   Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
+   [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [ ] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
+   g6x1m; abgeteilt aus t8k2h), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
    Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [ ] `ledger-c9j4q` (Bobs Push ohne Ziel),
    [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
