@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 15:09 -- Batch started: [ledger-g6x1m]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-g6x1m - "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
+**Parallel:** scoped — Conductor nannte ledger-g6x1m nach dem Probelauf ledger-q5p0v; 1 Worker, Kern muss in einem Stück kommen
+
+---
+
+## 2026-12-07 15:09 -- Modeling / Promoted: ledger-g6x1m - "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-07 13:43 -- Review-Lauf: 863bc11f..07a4ec71 (ledger-q5p0v)
 
 **Type:** Review / Review-Lauf

@@ -1,7 +1,7 @@
 ---
 id: ledger-g6x1m
 title: "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
-status: backlog
+status: doing
 type: feature
 context: ledger
 created: 2026-12-06
