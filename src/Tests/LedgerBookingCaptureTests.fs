@@ -814,6 +814,29 @@ let withoutTargetBookingTests =
             Expect.isEmpty probe.Pushes "kein Push"
             Expect.equal (entryOf entryId).Category (Some food) "im Kassenbuch mit Kategorie"
 
+        // Ein Weg über ledger-t8k2h (Schreiben ohne Ziel) und ledger-w3r9d (Lesesicht „wartet auf YNAB“).
+        testCase "ohne YNAB-Ziel: erfassen, Betrag und Payee ändern, löschen und wiederherstellen, danach wartet die Buchung nicht auf YNAB" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let probe = BookingProbe(accounts, Ok "nie")
+            let entryId = newEntryId ()
+            addLedgerBooking now entryId (withoutTarget probe) (request accounts.Bar) |> Async.RunSynchronously |> ignore
+            let noTracking : YnabAccountId -> Async<YnabResult<bool>> = fun _ -> failwith "keine Tracking-Prüfung ohne Ziel"
+            Expect.isOk (setEntryAmount now None noTracking entryId -7.50m |> Async.RunSynchronously) "Betrag"
+            Expect.isOk (setEntryPayee now None entryId (Some "Bäcker Nord") |> Async.RunSynchronously) "Payee"
+            Expect.isOk (deleteEntry now None ignore entryId |> Async.RunSynchronously) "Löschen"
+            Expect.isOk (restoreDeletedEntry now None ignore entryId |> Async.RunSynchronously) "Wiederherstellen"
+            Expect.isEmpty probe.Pushes "kein Push"
+            Expect.equal probe.Mirrors 0 "kein Spiegel"
+            let (EntryId guid) = entryId
+            let view = Ledger.QueryHandlers.getLedgerEntry false guid |> Async.RunSynchronously |> Option.get
+            Expect.equal view.Amount.Amount -7.50m "Betrag in BB"
+            Expect.equal view.Payee (Some "Bäcker Nord") "Payee in BB"
+            Expect.isFalse view.AwaitsYnab "wartet nicht auf YNAB"
+            Expect.isNone view.AmountLockReason "Betrag nicht gesperrt"
+            let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab false |> Async.RunSynchronously
+            Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = guid)) "nicht unter „Nicht in YNAB“"
+
         testCase "API-Adapter ohne YNAB-Ziel: die Buchung steht im Kassenbuch, keiner der werfenden YNAB-Ports läuft" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
@@ -979,7 +1002,8 @@ let withoutTargetDiscardTests =
                   Body = EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"BB:t8k2h-{Guid.NewGuid():N}:r1" } }
             ]
             |> Async.RunSynchronously
-            expectRefused replacementPendingText "offener Ersatz" replacing
+            // Ohne Ziel bewirken „Erneut senden“ und der Spiegel nichts, der Satz sagt das.
+            expectRefused "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz" replacing
     ]
 
 // ============================================

@@ -41,3 +41,11 @@ Kassenbuch, pusht die neuen Buchungen aber weiter zu YNAB. Das Importziel verlan
   Kassenbuch, wartet auf die Durchsicht der Schattenprüfung im Januar), weil beide `Api.fs` (Import-Abschnitt) und
   `BankImport.fs` ändern. rw1j5 sagt selbst, dass der Push nicht sein Thema ist.
 - Der Order-ID-Vorschlag liest heute YNAB und zieht mit rw1j5 um.
+- Aus dem Review-Lauf über ledger-t8k2h und ledger-w3r9d (2026-12-07), beim Verfeinern als Kriterien aufnehmen:
+  - „Ist neu“ ohne YNAB-Ziel: `confirmEntryIsNew` (`Ledger/CommandHandlers.fs` um 1406) pusht ohne Blick auf das Ziel,
+    `entryPushWith` (`Api.fs` um 1072) liefert ohne Token einen Fehlschlag, und der Client meldet „Als neu übernommen.
+    Noch nicht in YNAB: No YNAB token configured“ (im Durchgehen gelb `LastNotInYnab`). Ohne Ziel darf „Ist neu“ nicht
+    pushen und keinen Fehlschlag melden. Eine gehaltene Buchung entsteht ohne Ziel erst mit dieser Task.
+  - Texte der gehaltenen Buchung ohne Ziel prüfen: „Möglicherweise doppelt · noch nicht in YNAB“ (Karte im
+    Durchgehen) und „Geht erst nach deiner Entscheidung nach YNAB.“ (Leiste im Detail) hängen an `PossibleDuplicate`
+    und blieben in ledger-w3r9d unverändert.

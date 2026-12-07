@@ -182,9 +182,10 @@ let private deletedPayload : EntryDeletedInBbPayload = {
     ImportId = Some "BB:abc"
 }
 
-/// `EntryDeletedInBb` und `EntryRestoredInBb`, wie Version 1 sie gespeichert hat (vor ledger-t8k2h).
+/// `EntryDeletedInBb` und `EntryRestoredInBb`, wie Version 1 sie gespeichert hat (vor ledger-t8k2h). Der Betrag
+/// steht als String: `encodeMoney` schrieb ihn mit `Encode.decimal`.
 let private deletedV1Json =
-    """{"ynabTransactionId":"ynab-alt","date":"2026-11-03T00:00:00.0000000Z","amount":{"amount":-42.80,"currency":"EUR"},"""
+    """{"ynabTransactionId":"ynab-alt","date":"2026-11-03T00:00:00.0000000Z","amount":{"amount":"-42.80","currency":"EUR"},"""
     + """"payee":"Rewe Markt","memo":"Wocheneinkauf","""
     + """"category":{"categoryId":"0195c000-0000-7000-8000-00000000e601","categoryName":"Lebensmittel"},"""
     + """"splits":[],"transferAccountId":null,"flagColor":"purple","cleared":"Cleared","approved":true,"importId":"BB:abc"}"""
@@ -240,8 +241,11 @@ let deletionDomainTests =
                 "Wiederherstellen"
             Expect.isError (decodePayload "EntryDeletedInBb" 1 (deletedV1Json.Replace("\"ynab-alt\"", "null"))) "Version 1 ohne Id gibt es nicht"
 
-        testCase "Replay eines alten Logs der Version 1 ergibt denselben Zustand und dieselben Verknüpfungen wie vorher" <| fun () ->
+        testCase "Replay eines alten Logs der Version 1: wiederhergestellt mit neuer Id, Gegenbuchung und Fehlschläge gelöst, Verknüpfungen wie vor Version 2" <| fun () ->
+            // Das Wiederherstellen mit neuer Id leert Gegenbuchung und Fehlschläge; die Gegenbuchung im Log sorgt dafür,
+            // dass der Zweig mit etwas zu leeren besucht wird.
             let entryId = newEntryId ()
+            let counterpart = newEntryId ()
             let ev actor body = { EntryId = entryId; OccurredAt = at; Actor = actor; Body = body }
             let decoded name json =
                 match decodePayload name 1 json with
@@ -249,23 +253,22 @@ let deletionDomainTests =
                 | Error e -> failtest $"Version 1 von {name} nicht lesbar: {e}"
             let observedPayload : EntryObservedInYnabPayload = {
                 AccountId = LedgerAccountId (Guid.NewGuid()); YnabTransactionId = "ynab-alt"; ImportId = Some "BB:abc"
-                Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Rewe Markt"; Memo = Some "Wocheneinkauf"
-                Category = Some food; Splits = []; Cleared = Cleared
-                TransferAccountId = None; TransferYnabTransactionId = None
+                Date = deletedPayload.Date; Amount = eur -42.80m; Payee = Some "Transfer : Tagesgeld"; Memo = Some "Wocheneinkauf"
+                Category = None; Splits = []; Cleared = Cleared
+                TransferAccountId = Some (YnabAccountId (Guid.NewGuid())); TransferYnabTransactionId = Some "ynab-gegen"
                 Approved = true; FlagColor = Some "purple"; FlagName = None
             }
             let fromOldLog = [
                 ev YnabMirror (EntryObservedInYnab observedPayload)
+                ev YnabMirror (EntryTransferCounterpartObservedInYnab { CounterpartEntryId = counterpart; CounterpartYnabTransactionId = "ynab-gegen" })
+                ev UserInBb (EntryMemoWriteBackFailed { Reason = "weg"; BaselineMemo = None })
                 ev UserInBb (decoded "EntryDeletedInBb" deletedV1Json)
                 ev UserInBb (decoded "EntryRestoredInBb" restoredV1Json)
             ]
-            let asWrittenBefore = [
-                ev YnabMirror (EntryObservedInYnab observedPayload)
-                ev UserInBb (EntryDeletedInBb deletedPayload)
-                ev UserInBb (EntryRestoredInBb { OldYnabTransactionId = Some "ynab-alt"; NewYnabTransactionId = Some "ynab-neu"; NewImportId = Some "BB:abc:r1" })
-            ]
-            Expect.equal (replay fromOldLog) (replay asWrittenBefore) "derselbe Zustand"
-            Expect.equal (fromOldLog |> List.collect linksFrom) (asWrittenBefore |> List.collect linksFrom) "dieselben Verknüpfungen"
+            let entry = replay fromOldLog |> Option.get
+            Expect.isFalse entry.DeletedInYnab "nicht mehr gelöscht"
+            Expect.isNone entry.TransferEntryId "Gegenbuchung gelöst"
+            Expect.isNone entry.MemoWriteBackFailure "Fehlschlag beendet"
             Expect.equal
                 (fromOldLog |> List.collect linksFrom |> List.map (fun l -> l.System, l.Value) |> Set.ofList)
                 (Set.ofList [ ImportIdSystem, "BB:abc"; YnabSystem, "ynab-alt"; YnabSystem, "ynab-neu"; YnabSupersededSystem, "ynab-alt"; ImportIdSystem, "BB:abc:r1" ])
@@ -623,7 +626,10 @@ let deletionCommandTests =
             |> Async.RunSynchronously
             let before = eventsOf entryId |> List.length
             let probe = Probe()
-            Expect.equal (delete probe entryId) (Error replacementPendingText) "abgelehnt"
+            Expect.equal
+                (delete probe entryId)
+                (Error "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten.")
+                "abgelehnt mit dem Satz mit YNAB-Ziel"
             Expect.isEmpty probe.Deletes "kein DELETE"
             Expect.equal (eventsOf entryId |> List.length) before "kein Ereignis"
 
@@ -817,7 +823,7 @@ let withoutTargetCommandTests =
                 "Wiederherstellen"
                 entryId
 
-        testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz mit den heutigen Sätzen gesperrt" <| fun () ->
+        testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz gesperrt, der offene Ersatz mit eigenem Satz" <| fun () ->
             let account = freshAccount ()
             let reconciled = seed { observed account (freshYnabId ()) None with Cleared = Reconciled }
             expectRefused deleteWithoutTarget entryDeleteReconciledText "abgeglichen" reconciled
@@ -838,7 +844,7 @@ let withoutTargetCommandTests =
                   Body = EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"BB:t8k2h-{Guid.NewGuid():N}:r1" } }
             ]
             |> Async.RunSynchronously
-            expectRefused deleteWithoutTarget replacementPendingText "offener Ersatz, Löschen" replacing
+            expectRefused deleteWithoutTarget "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz, Löschen" replacing
             // Offenes Wiederherstellen: der POST ging hinaus, YNAB lehnte ab; ohne Ziel kein zweites Senden und
             // kein Wiederherstellen nur in BB, der Spiegel fände die Ersatzbuchung später noch.
             let restoring = seed (observed account (freshYnabId ()) (Some $"BB:{Guid.NewGuid():N}"))
@@ -846,20 +852,124 @@ let withoutTargetCommandTests =
             delete probe restoring |> expectOk "Löschen mit Ziel"
             Expect.isError (restore probe restoring) "POST abgelehnt"
             Expect.isSome (entryOf restoring).PendingReplacement "Wiederherstellen offen"
-            expectRefused restoreWithoutTarget replacementPendingText "offener Ersatz, Wiederherstellen" restoring
+            expectRefused restoreWithoutTarget "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz, Wiederherstellen" restoring
 
         testCase "mit YNAB-Ziel stellt BB eine ohne YNAB gelöschte Buchung nur in BB wieder her, ohne POST" <| fun () ->
             let account = freshAccount ()
             let ynabId = freshYnabId ()
             let entryId = seed (observed account ynabId (Some $"BB:{Guid.NewGuid():N}"))
             deleteWithoutTarget (ref 0) entryId |> expectOk "Löschen ohne Ziel"
-            restoreDeletedEntry at (Some throwingCreate) ignore entryId |> Async.RunSynchronously |> expectOk "Wiederherstellen mit Ziel"
+            let triggers = ref 0
+            restoreDeletedEntry at (Some throwingCreate) (fun () -> triggers.Value <- triggers.Value + 1) entryId
+            |> Async.RunSynchronously
+            |> expectOk "Wiederherstellen mit Ziel"
             Expect.equal
                 (eventsOf entryId |> List.last).Event.Body
                 (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
                 "ohne neue Id"
             Expect.isFalse (eventsOf entryId |> List.exists (fun r -> r.EventType = "EntryRestoreSentToYnab")) "nichts gesendet"
             Expect.equal (currentYnabTransactionId (linksForEntry entryId |> Async.RunSynchronously)) (Some ynabId) "die alte Id gilt"
+            // Nichts ging zu YNAB hinaus, der Spiegel hat nichts nachzuziehen.
+            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        testCase "ohne YNAB-Ziel hält Löschen bei halbem Split-Ersatz die in YNAB schon gelöschte Id fest, Wiederherstellen mit Ziel legt neu an" <| fun () ->
+            // Bug (Review ledger-t8k2h): bei halbem Split-Ersatz (DELETE gelungen, POST offen) schrieb das
+            // Löschen ohne Ziel `EntryDeletedInBb` ohne YNAB-Id. Ein späteres Wiederherstellen mit Ziel nahm
+            // dann den Weg ohne POST, die Buchung fehlte in YNAB.
+            let account = freshAccount ()
+            let ynabId = freshYnabId ()
+            let splits = [ line food -20m; line drug -22.80m ]
+            let entryId = seed { observed account ynabId (Some $"BB:{Guid.NewGuid():N}") with Category = None; Splits = splits }
+            appendAndApply [
+                { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                  Body =
+                    EntryCategorizationWriteBackFailed {
+                        Reason = "POST gescheitert"; BaselineCategory = None; BaselineSplits = splits
+                        YnabDeletedTransactionId = Some ynabId; BaselineTransferAccountId = None } }
+            ]
+            |> Async.RunSynchronously
+            let triggers = ref 0
+            deleteWithoutTarget triggers entryId |> expectOk "Löschen ohne Ziel"
+            match (eventsOf entryId |> List.last).Event.Body with
+            | EntryDeletedInBb p -> Expect.equal p.YnabTransactionId (Some ynabId) "gelöschte Id im Ereignis"
+            | other -> failtest $"EntryDeletedInBb erwartet, war {eventTypeName other}"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+            let probe = Probe()
+            restore probe entryId |> expectOk "Wiederherstellen mit Ziel"
+            Expect.equal (List.exactlyOne probe.Creates).Splits splits "Neuanlage per POST mit den BB-Zeilen"
+            Expect.isTrue
+                (eventsOf entryId |> List.exists (fun r -> r.EventType = "EntryRestoreSentToYnab"))
+                "das Senden steht im Log"
+            Expect.isFalse (entryOf entryId).DeletedInYnab "wiederhergestellt"
+
+        testCase "ohne YNAB-Ziel lehnt Wiederherstellen ab, wenn nur das Lösch-Ereignis einen Übertrag trägt" <| fun () ->
+            // Zustand und Lösch-Ereignis unterscheiden sich, wenn der Spiegel eine ohne YNAB gelöschte Buchung
+            // danach noch ändert. Die Prüfung am Ereignis greift dann allein.
+            let account = freshAccount ()
+            let deletedWith (payload: EntryDeletedInBbPayload) =
+                let entryId = seed (observed account (freshYnabId ()) None)
+                appendAndApply [ { EntryId = entryId; OccurredAt = at; Actor = UserInBb; Body = EntryDeletedInBb payload } ]
+                |> Async.RunSynchronously
+                entryId
+            let wholeTransfer =
+                deletedWith { deletedPayload with YnabTransactionId = None; Category = None; TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
+            let transferLine =
+                deletedWith
+                    { deletedPayload with
+                        YnabTransactionId = None; Category = None
+                        Splits = [ line food -20.00m; { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ] }
+            for label, entryId in [ "Übertrag im Ereignis", wholeTransfer; "Übertragszeile im Ereignis", transferLine ] do
+                let entry = entryOf entryId
+                Expect.isTrue
+                    (entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone && entry.SplitTransferCounterparts.IsEmpty
+                     && List.isEmpty entry.Splits)
+                    $"{label}: Zustand ohne Übertrag"
+                expectRefused restoreWithoutTarget restoreTransferWithoutYnabReason label entryId
+                Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
+
+        testCase "ohne YNAB-Ziel lehnt Löschen die Gegenseite einer Split-Übertragszeile ab" <| fun () ->
+            let account = freshAccount ()
+            let entryId = seed (observed account (freshYnabId ()) None)
+            appendAndApply [
+                { EntryId = entryId; OccurredAt = at; Actor = YnabMirror
+                  Body =
+                    EntrySplitTransferCounterpartObservedInYnab {
+                        YnabSubtransactionId = "sub-t8k2h"; CounterpartEntryId = newEntryId ()
+                        CounterpartYnabTransactionId = freshYnabId (); SplitAmount = eur -10m } }
+            ]
+            |> Async.RunSynchronously
+            expectRefused deleteWithoutTarget deleteTransferWithoutYnabReason "Löschen" entryId
+
+        testCase "ohne YNAB-Ziel gehen Verwerfen, Löschen und Wiederherstellen auch auf einem Konto ohne YNAB-Konto" <| fun () ->
+            // Das künftige Normalkonto (`BbOwned`): BB fragt nach keinem YNAB-Konto.
+            let ledger = LedgerAccountId (Guid.NewGuid())
+            saveAccount { Id = ledger; Name = "Haushaltskasse"; Kind = BankAccount; Link = BbOwned; Closed = false }
+            |> Async.RunSynchronously
+            // In BB erfasst, wie `addLedgerBooking` ohne Ziel schreibt (das Erfassen selbst verlangt heute ein Konto mit
+            // YNAB-Konto, `resolveLedgerBookingAccounts`).
+            let captured () =
+                let entryId = newEntryId ()
+                appendAndApply [
+                    { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                      Body =
+                        CashExpenseAdded {
+                            AccountId = ledger; Date = DateTime(2026, 11, 9); Amount = eur -3m; Payee = Some "Kiosk"; Memo = None
+                            Category = None; Cleared = Uncleared; Approved = false; ImportId = None } }
+                ]
+                |> Async.RunSynchronously
+                entryId
+            let triggers = ref 0
+            let toDiscard = captured ()
+            discardCapturedBooking at loadEntryOrigin None (fun () -> triggers.Value <- triggers.Value + 1) toDiscard
+            |> Async.RunSynchronously
+            |> expectOk "Verwerfen"
+            Expect.equal (eventsOf toDiscard |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "verworfen"
+            let toDelete = captured ()
+            deleteWithoutTarget triggers toDelete |> expectOk "Löschen"
+            Expect.isTrue (entryOf toDelete).DeletedInYnab "gelöscht"
+            restoreWithoutTarget triggers toDelete |> expectOk "Wiederherstellen"
+            Expect.isFalse (entryOf toDelete).DeletedInYnab "wiederhergestellt"
+            Expect.equal triggers.Value 0 "kein Spiegel"
     ]
 
 // ============================================

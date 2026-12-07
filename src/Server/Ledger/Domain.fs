@@ -804,15 +804,17 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         e
 
     | EntryDiscardedInBb _ ->
-        // ledger-at63w: YNAB hat die Buchung schon gelöscht, BB verwirft sie danach. Sie gilt wie
-        // eine in YNAB gelöschte; eine spätere Lösch-Beobachtung des Spiegels ändert nichts mehr.
+        // ledger-at63w: mit YNAB-Ziel hat YNAB die Buchung schon gelöscht, BB verwirft sie danach; ohne Ziel
+        // (keine YNAB-Id, ledger-t8k2h) verwirft BB sie allein. Sie gilt wie eine in YNAB gelöschte; eine
+        // spätere Lösch-Beobachtung des Spiegels ändert nichts mehr.
         let e = requireExisting ()
         { e with DeletedInYnab = true }
 
     | EntryDeletedInBb _ ->
-        // ledger-z6sya (ADR 0092): YNAB hat die Buchung schon gelöscht, BB hält das Löschen danach
-        // fest. Sie gilt wie eine in YNAB gelöschte; eine spätere Lösch-Beobachtung des Spiegels
-        // ändert nichts mehr. Der übrige Zustand bleibt, der Stand steht zusätzlich im Ereignis.
+        // ledger-z6sya (ADR 0092): mit YNAB-Id hat YNAB die Buchung schon gelöscht, BB hält das Löschen
+        // danach fest; ohne Id (ohne YNAB-Ziel, ledger-t8k2h) löscht BB sie allein. Sie gilt wie eine in
+        // YNAB gelöschte; eine spätere Lösch-Beobachtung des Spiegels ändert nichts mehr. Der übrige
+        // Zustand bleibt, der Stand steht zusätzlich im Ereignis.
         let e = requireExisting ()
         { e with DeletedInYnab = true }
 
@@ -824,8 +826,8 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         { e with DeletedInYnab = false }
 
     | EntryRestoredInBb _ ->
-        // ledger-z6sya (ADR 0092 Punkt 2): YNAB hat die Buchung unter neuer Id neu angelegt, mit
-        // neuen Subtransaction-Ids und neuer Übertrags-Gegenbuchung. Die alten Zuordnungen gelten
+        // ledger-z6sya (ADR 0092 Punkt 2): YNAB hat die Buchung unter der neuen Id neu angelegt (ohne
+        // neue Id der Zweig davor), mit neuen Subtransaction-Ids und neuer Übertrags-Gegenbuchung. Die alten Zuordnungen gelten
         // nicht mehr, der Spiegel verknüpft die neuen (ADR 0046, ADR 0058 Punkt 5). Die
         // Verknüpfungen stiftet `linksFrom`. Die Neuanlage schickt den ganzen BB-Stand, damit ist
         // jeder offene Fehlschlag beim Zurückschreiben beendet; ein stehender Split-Fehlschlag mit

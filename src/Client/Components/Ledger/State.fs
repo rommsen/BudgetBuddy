@@ -554,7 +554,7 @@ let private applyReviewMarkResult
         | _ -> counted
 
 /// Trägt das Ergebnis von "Erneut senden" am Hinweis "Noch nicht in YNAB" in die Zeile und
-/// das offene Detail ein (ledger-cks06): Erfolg verknüpft die Buchung und löscht den
+/// das offene Detail ein (ledger-cks06): Erfolg nimmt die Buchung aus „wartet auf YNAB“ und löscht den
 /// Fehlschlag, ein neuer Fehlschlag ersetzt Grund und Zeitpunkt. Der Sende-Zustand wird
 /// zurückgesetzt. Rein, ohne Proxy; `now` kommt von außen.
 let applyPushRetryResult (entryId: Guid) (now: DateTime) (result: PushToYnabWriteBack) (model: Model) : Model =
@@ -5480,11 +5480,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let withoutHold =
             match findEntry released entryId with
             | Some entry ->
-                let linked = (writeBack = PushToYnabSent)
+                let sent = (writeBack = PushToYnabSent)
                 replaceEntry
                     { entry with
                         PossibleDuplicate = None
-                        AwaitsYnab = entry.AwaitsYnab && not linked
+                        AwaitsYnab = entry.AwaitsYnab && not sent
                         PushToYnabFailure =
                             match writeBack with
                             | PushToYnabFailed reason -> Some { Reason = reason; FailedAt = DateTime.UtcNow }
@@ -5500,7 +5500,12 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | None, PushToYnabSent -> withoutHold, ShowToast (reviewConfirmedNewText, ToastSuccess)
             | None, PushToYnabFailed reason ->
                 withoutHold, ShowToast ($"Als neu übernommen. {pushRetryFailedToastTitle}: {reason}", ToastWarning)
-        let refresh = if isReviewCard withoutHold entryId then Cmd.ofMsg (RunReviewRefresh entryId) else Cmd.none
+        // Angekommen außerhalb der Karte: die Sperren (etwa `AmountLockReason`) rechnet der Server, die Buchung kommt
+        // neu (Review ledger-w3r9d, vorher blieb die Betragssperre bis zum nächsten Laden).
+        let refresh =
+            if isReviewCard withoutHold entryId then Cmd.ofMsg (RunReviewRefresh entryId)
+            elif writeBack = PushToYnabSent then Cmd.ofMsg (RunRefreshEntry entryId)
+            else Cmd.none
         withoutHold, refresh, toast
 
     | ReviewConfirmedNew (entryId, Error message) ->
