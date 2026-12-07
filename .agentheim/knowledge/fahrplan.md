@@ -4,8 +4,36 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-07, nach dem work-Lauf über ledger-t8k2h und ledger-w3r9d und seinem Review-Lauf; `todo/`
+Zuletzt aktualisiert: 2026-12-07, nach dem work-Lauf über ledger-h5d2n und ledger-c9j4q und seinem Review-Lauf; `todo/`
 ist leer.
+
+- **2026-12-07 (Etappe 4 Punkt 4, dritte Welle gebaut):** ledger-h5d2n (Split ohne YNAB-Ziel allein in BB, Übertrag
+  setzen lehnt ab) und ledger-c9j4q (Bobs Commit ohne YNAB-Ziel) sind integriert (da865b68, 59ff98d2), parallel gebaut,
+  ohne Merge-Konflikt im Code. c9j4q: Verifier PASS in Iteration 1, die Bob-Grenzen (ADR 0068) am Diff geprüft.
+  h5d2n: PASS in Iteration 2 (Iteration 1 scheiterte nur am README: das Bullet „Betrag bearbeiten“ sagte noch „prüft
+  bis ledger-h5d2n wie mit Ziel“ und stand nicht im Delta). Damit sind bei Punkt 4 fünf von acht Tasks erledigt.
+  Gate auf `main` nach dem Review-Lauf: `VERIFY: PASS` (dotnet 6694, node 465). **Nicht deployt, nicht gepusht**
+  (`deploy/main` und `origin/main` stehen weiter auf 7e8dbafe).
+  Gebaut: `splitWriteTools` und `transferWriteTools` sind eine Option über `ynabPushWith`, `ynabWriteToolsWith` und
+  die abgelehnten Werkzeuge sind weg. Ohne Ziel schreiben `setEntrySplits` und `setEntrySplitsWithAmount` nur ihre
+  Ereignisse, auch an einer nicht verknüpften Buchung, ohne Tracking-Prüfung und ohne Fehlschlag. Übertrag setzen lehnt
+  ab („Ein Übertrag lässt sich ohne YNAB noch nicht setzen.“, bis ledger-g6x1m), eine Übertragszeile im Split ebenso
+  („Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern.“, bis ledger-s2f8v). Bobs Commit liest das
+  Ziel je Versuch unter der Buchungssperre; ohne Ziel bucht er nur `CashExpenseAdded` und antwortet
+  `pushed_to_ynab: false`, `push_error: null`. Mit Ziel ist nichts geändert, sichtbar ist nichts.
+  Review-Lauf (review-backend, review-tests): kein kritischer Fund, 7 Funde behoben (1a9651e4), 1 Kann-Zeile. Der
+  wichtigste: Hat der Betragsweg einen Push, aber keinen Tracking-Port (die Einstellung wechselt zwischen zwei
+  Lesungen im Endpoint), ließ er den Betrag eines Übertrags mit Tracking-Konto durch; jetzt lehnt er geschlossen ab.
+  Dazu drei fehlende Tests, ein zu weites Muster im Strukturwächter für Bobs Anschluss und der Fachtyp statt Bool in
+  Bobs Antwort-Abbildung.
+  Prüfliste: Gruppe „Gebaut 07.12. (nicht deployt)“ mit zwei weiteren Punkten (Bob ohne Ziel mit der Frage, ob Bob
+  `pushed_to_ynab: false` als Problem wertet; Aufteilen ohne Ziel und die Ablehnungssätze).
+  **Nächster Schritt:** ledger-g6x1m (Gegenbuchung eines Übertrags in BB, der Spiegel verknüpft YNABs). Braucht vor
+  dem Bau ein taktisches Modell (Ereignis, Aussehen der Gegenbuchung im Zielkonto, Nachführen bei Betrag, Zielwechsel,
+  Aufheben, Löschen, Wiederherstellen) und vermutlich eine Rückfrage an Roman. Sie hebt alle Ablehnungen „… ohne YNAB
+  noch nicht …“ für Überträge auf. Danach ledger-s2f8v (Übertragszeilen im Split). banking-import-m7b3z (Import-Push
+  ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vorgeschlagen: `/architecture-review ledger` (13 erledigte
+  ledger-Tasks seit dem letzten Bestandsreview) und `/architecture-review design-system`.
 
 - **2026-12-07 (Etappe 4 Punkt 4, zweite Welle gebaut):** ledger-t8k2h (Neue Buchung, Verwerfen, Löschen,
   Wiederherstellen ohne YNAB-Ziel allein in BB) und ledger-w3r9d (Lesesicht „wartet auf YNAB“) sind integriert
@@ -1017,9 +1045,9 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
    Acht Tasks, in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
-   [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [ ] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
+   [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [x] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
    g6x1m; abgeteilt aus t8k2h), [ ] `ledger-g6x1m` (Gegenbuchung in BB, der
-   Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [ ] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   Spiegel verknüpft YNABs), [ ] `ledger-s2f8v` (Übertragszeilen im Split), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
    [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von

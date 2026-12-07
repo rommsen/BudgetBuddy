@@ -5,6 +5,39 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 10:38 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** rund 1h20m (Batch-Start 09:21 bis Sitzungsende, Uhr des Rechners)
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-c9j4q: 1, ledger-h5d2n: 2
+**Commits:** 5 (Batch-Start, 2 Integrationen, Review-Fixes, Review-Lauf mit Fahrplan und Sitzungsende)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Carry-over:** none — working tree clean
+**Result source:** beide Tasks sidecar, layout both+sentinel, keine Reparaturen
+**Review:** /review-agents lief über 88ede49d..da865b68 (review-backend, review-tests), Fixes in 1a9651e4, Gate auf main VERIFY: PASS (dotnet 6694, node 465). Für den Rest ist kein weiterer Review-Lauf offen. Vorgeschlagen: /architecture-review ledger (13 erledigte ledger-Tasks seit dem Bestandsreview vom 2026-12-05) und /architecture-review design-system.
+**Hinweis:** ledger-h5d2n in Iteration 2 nur mit geändertem RESULT-Block, das VERIFY: PASS aus Iteration 1 galt weiter (git diff --quiet eafd225d HEAD). Das README-Bullet YNAB-Ziel wurde von beiden Tasks ersetzt und von Hand zusammengeführt.
+
+---
+
+## 2026-12-07 10:38 -- Review-Lauf: 88ede49d..da865b68 (ledger-h5d2n, ledger-c9j4q)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 88ede49d..da865b68 (ledger-h5d2n, ledger-c9j4q), 20 Dateien
+**Agents:** review-backend, review-tests (review-frontend und review-design ausgelassen: kein Client geändert)
+**Funde:** behoben 7, verworfen 0, Rückfrage 0, Ticket 0; 1 Kann-Zeile in der Kann-Sammlung ledger (nicht erreichbarer Zweig in retryAmountWriteBack)
+**Commits:** 1a9651e4
+**Verworfen:** keine; der Vorschlag [^}]*? für isBotPushWired ging nicht (inneres Ok { … } im Record), gelöst über die Einrückung der schließenden Klammer
+**Verifikation:** VERIFY: PASS (dotnet 6694 grün, node 465 grün) auf main vor dem Commit
+
+---
+
 ## 2026-12-07 10:12 -- Task verified and completed: ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
 
 **Type:** Work / Task completion
