@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 09:49 -- Task verified and completed: ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
+
+**Type:** Work / Task completion
+**Task:** ledger-c9j4q - "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error"
+**Summary:** Bobs Commit liest das YNAB-Ziel je Versuch unter bookingGate; ohne Ziel bucht er nur CashExpenseAdded ohne Push, Fehlschlag und Spiegel und antwortet pushed_to_ynab false mit push_error null; Bob-Grenzen unberührt
+**Duration:** 35m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 11
+**ADRs written:** none (Nachtrag in ADR 0066)
+
+---
+
 ## 2026-12-07 09:21 -- Batch started: [ledger-h5d2n, ledger-c9j4q]
 
 **Type:** Work / Batch start

@@ -855,14 +855,17 @@ let private apiWirings =
     // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d).
     @ ledgerReadWirings
 
-/// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j): `botPushOn` mit dem Client der Fabrik und den
-/// echten Einstellungen (`ynabContext`), `liveDeps` mit dem gemeinsamen Client. Den Push selbst (Konto, Request, ohne
-/// import_id) belegt ein Fake-Handler am Rumpf (LedgerCashBookingTests); hier nur die Verdrahtung. Bobs Kategorien
-/// kommen seit ledger-b3q6w aus BBs Kategorienliste ohne YNAB; diesen Anschluss belegt BotApiTests per Verhalten gegen
-/// die Datenbank („die echte Umgebung liest BBs Kategorienliste aus der Datenbank“).
+/// Bobs Push in `BotApi.liveDepsOn` (ledger-bk3q8, ledger-ay81j, ledger-c9j4q): `botPushOn` mit dem Client der Fabrik,
+/// das YNAB-Ziel aus den echten Einstellungen (`Setting = Persistence.Settings.getSetting`), `liveDeps` mit dem
+/// gemeinsamen Client. Den Push selbst (Konto, Request, ohne import_id, Token und Budget aus dem Ziel) belegt ein
+/// Fake-Handler am Rumpf (LedgerCashBookingTests), den Fall ohne Ziel BotApiTests; hier nur die Verdrahtung. Bobs
+/// Kategorien kommen seit ledger-b3q6w aus BBs Kategorienliste ohne YNAB; diesen Anschluss belegt BotApiTests per
+/// Verhalten gegen die Datenbank („die echte Umgebung liest BBs Kategorienliste aus der Datenbank“).
 let isBotPushWired (bot: string) : bool =
     let code = fst (lex bot)
-    Regex.IsMatch(code, @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=[\s\S]*?\bPush\s*=\s*botPushOn\s+http\s+ynabContext\s+AddCashExpense\b")
+    let liveDepsOn = @"\bliveDepsOn\s*\(berlinZone:\s*TimeZoneInfo\)\s*\(http:\s*System\.Net\.Http\.HttpClient\)\s*:\s*BotDeps\s*=[\s\S]*?"
+    Regex.IsMatch(code, liveDepsOn + @"\bSetting\s*=\s*Persistence\.Settings\.getSetting[ \t]*\n")
+    && Regex.IsMatch(code, liveDepsOn + @"\bPush\s*=\s*botPushOn\s+http[ \t]*\n")
     && Regex.IsMatch(code, @"\bliveDeps\s*\(berlinZone:\s*TimeZoneInfo\)\s*:\s*BotDeps\s*=\s*liveDepsOn\s+berlinZone\s+Server\.YnabClient\.sharedHttpClient\s*(?:\n|\z)")
 
 /// Die Muster aus `apiWirings`, die im Quelltext fehlen.
@@ -1221,18 +1224,18 @@ let hostedServiceGuardTests =
                 Expect.isNonEmpty (findMissingLedgerReadWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingLedgerReadWirings $"// {real}") "nur im Kommentar"
 
-        testCase "Bobs Push des Servers geht über botPushOn mit den echten Einstellungen" <| fun () ->
+        testCase "Bobs Push des Servers geht über botPushOn, das YNAB-Ziel kommt aus den echten Einstellungen" <| fun () ->
             let bot = serverSources "BotApi.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isBotPushWired bot) "sonst pusht Bob nichts oder etwas anderes"
 
         testCase "Gegenbeweis: ein falsch verdrahteter Push für Bob wird gemeldet" <| fun () ->
             let real =
-                "let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =\n    {\n        Token = fun () -> None\n        LoadCategoryList = fun () -> Budgeting.CategoryList.loadWith Persistence.getConnection\n        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n        Push = botPushOn http ynabContext\n        AddCashExpense = Ledger.CommandHandlers.addCashExpense\n    }\n\nlet liveDeps (berlinZone: TimeZoneInfo) : BotDeps = liveDepsOn berlinZone Server.YnabClient.sharedHttpClient\n"
+                "let liveDepsOn (berlinZone: TimeZoneInfo) (http: System.Net.Http.HttpClient) : BotDeps =\n    {\n        Token = fun () -> None\n        LoadCategoryList = fun () -> Budgeting.CategoryList.loadWith Persistence.getConnection\n        LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n        Setting = Persistence.Settings.getSetting\n        Push = botPushOn http\n        AddCashExpense = Ledger.CommandHandlers.addCashExpense\n    }\n\nlet liveDeps (berlinZone: TimeZoneInfo) : BotDeps = liveDepsOn berlinZone Server.YnabClient.sharedHttpClient\n"
             Expect.isTrue (isBotPushWired real) "richtig"
             for original, replacement, label in
-                [ "Push = botPushOn http ynabContext", "Push = (fun _ -> async.Return (Ok \"x\"))", "kein Push"
-                  "botPushOn http ynabContext", "botPushOn http fakeContext", "andere Einstellungen"
-                  "botPushOn http ynabContext", "botPushOn fakeHttp ynabContext", "anderer Client in der Fabrik"
+                [ "Push = botPushOn http", "Push = (fun _ _ -> async.Return (Ok \"x\"))", "kein Push"
+                  "Setting = Persistence.Settings.getSetting", "Setting = fun _ -> async.Return None", "feste Einstellungen"
+                  "botPushOn http", "botPushOn fakeHttp", "anderer Client in der Fabrik"
                   "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn berlinZone fakeHttp", "anderer Client im Server"
                   "liveDepsOn berlinZone Server.YnabClient.sharedHttpClient", "liveDepsOn TimeZoneInfo.Utc Server.YnabClient.sharedHttpClient", "andere Zone" ] do
                 Expect.isFalse (isBotPushWired (real.Replace(original, replacement))) label

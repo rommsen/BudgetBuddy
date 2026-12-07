@@ -1165,16 +1165,17 @@ let private addCashExpenseWith
         return result
     }
 
-/// Die Barbuchung ohne Folge-Ereignisse (Bob). "Neue Buchung" nimmt `addCashExpenseWith`.
+/// Die Barbuchung ohne Folge-Ereignisse (Bob). "Neue Buchung" nimmt `addCashExpenseWith`. `push = None` heißt ohne
+/// YNAB-Ziel (ADR 0112 Punkt 7, ledger-c9j4q): reicht nur durch, der Kern schreibt dann nur `CashExpenseAdded`.
 let addCashExpense
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
-    (push: unit -> Async<YnabResult<string>>)
+    (push: (unit -> Async<YnabResult<string>>) option)
     (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
-    addCashExpenseWith [] actor now entryId (Some push) triggerMirror input
+    addCashExpenseWith [] actor now entryId push triggerMirror input
 
 // ============================================
 // Barbuchung: Befehl für Bob (ledger-bk3q8)
@@ -1231,7 +1232,7 @@ type AddCashExpense =
     Actor
         -> DateTime
         -> EntryId
-        -> (unit -> Async<YnabResult<string>>)
+        -> (unit -> Async<YnabResult<string>>) option
         -> (unit -> unit)
         -> CashExpenseInput
         -> Async<YnabResult<EntryId>>
@@ -1242,19 +1243,20 @@ type AddCashExpense =
 /// nicht selbst. Bobs Umgebung reicht `addExpense` als Port durch (`AddCashExpense`). `push`
 /// bekommt nur den Request, keine `import_id` (ledger-ay81j), und bindet Token, Budget und das
 /// YNAB-Konto an. Die `entryId` gilt wie bei `addCashExpense` auch nach einem Push-Fehler
-/// (ledger-z71ka).
+/// (ledger-z71ka). `push = None` heißt ohne YNAB-Ziel (ADR 0112 Punkt 7, ledger-c9j4q): kein Push, kein
+/// Fehlschlag-Ereignis, kein Spiegel-Auslöser.
 let addCashBookingWith
     (addExpense: AddCashExpense)
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
-    (push: ManualTransactionRequest -> Async<YnabResult<string>>)
+    (push: (ManualTransactionRequest -> Async<YnabResult<string>>) option)
     (triggerMirror: unit -> unit)
     (booking: CashBooking)
     : Async<YnabResult<EntryId>> =
     let input, request = cashBookingParts booking
     // Ohne `import_id` (ledger-ay81j): `push` kennt keine.
-    addExpense actor now entryId (fun () -> push request) triggerMirror input
+    addExpense actor now entryId (push |> Option.map (fun push -> fun () -> push request)) triggerMirror input
 
 // ============================================
 // Erneut senden: Push einer nicht verknüpften Buchung (ledger-cks06, ADR 0021)
