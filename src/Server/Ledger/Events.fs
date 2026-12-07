@@ -351,8 +351,62 @@ type EntryTransferTargetSetInBbPayload = {
     OldTransferAccountId: YnabAccountId option
     NewTransferAccountId: YnabAccountId
     NewTransferAccountName: string
-    TransferPayeeId: string
+    /// YNABs `transfer_payee_id` des Ziels. Version 1 trug sie immer; seit Version 2 (ledger-g6x1m) eine Option, damit
+    /// ein Übertrag ohne YNAB-Ziel sie nicht braucht (geschrieben ohne sie erst mit ledger-n2c7d).
+    TransferPayeeId: string option
     NewPayee: string option
+    /// Die andere Seite des Übertrags in BB (ledger-g6x1m, Version 2): die von BB im selben Schritt angelegte
+    /// Gegenbuchung oder die beim Zielwechsel mit verschobene andere Seite. `None`, wenn BB die andere Seite nicht
+    /// kennt, und in jedem Ereignis der Version 1.
+    CounterpartEntryId: EntryId option
+}
+
+/// Warum BB die andere Seite eines Übertrags weggenommen hat (ledger-g6x1m).
+type TransferCounterpartRemovalReason =
+    /// Roman hat die Seite gelöscht, an der er gehandelt hat.
+    | PartnerDeleted
+    /// Roman hat die erfasste Seite verworfen („Rückgängig“).
+    | PartnerDiscarded
+    /// Roman hat den Übertrag an der Seite aufgehoben, an der er gehandelt hat.
+    | TransferCleared
+
+/// BB hat die Gegenbuchung eines Übertrags selbst angelegt (ledger-g6x1m, ADR 0112 Punkt 5, Actor `UserInBb`):
+/// Entstehungs-Ereignis der neuen Seite im Konto des Ziels, im selben Schritt wie `EntryTransferTargetSetInBb` an der
+/// Seite, an der Roman gehandelt hat (`PartnerEntryId`). Die Werte folgen YNABs Gegenbuchung (Probelauf ledger-q5p0v):
+/// Gegenbetrag, Datum und Memo der Partnerseite, Payee „Transfer : <Konto der Partnerseite>“, `uncleared`, `approved`.
+type TransferCounterpartAddedInBbPayload = {
+    AccountId: LedgerAccountId
+    PartnerEntryId: EntryId
+    /// Das YNAB-Konto der Partnerseite, wird `TransferAccountId` der neuen Seite.
+    PartnerYnabAccountId: YnabAccountId option
+    /// Der Name des Kontos der Partnerseite, für den Payee und die Historie.
+    PartnerAccountName: string
+    Date: DateTime
+    Amount: Money
+    Payee: string option
+    Memo: string option
+    Cleared: ClearedState
+    Approved: bool
+}
+
+/// BB hat die andere Seite eines Übertrags weggenommen, weil Roman an ihrer Partnerseite gelöscht, verworfen oder den
+/// Übertrag aufgehoben hat (ledger-g6x1m, Actor `UserInBb`). Die Seite gilt danach als gelöscht. Betrag und Datum
+/// stehen für die Historie im Ereignis.
+type TransferCounterpartRemovedInBbPayload = {
+    PartnerEntryId: EntryId
+    Reason: TransferCounterpartRemovalReason
+    Amount: Money
+    Date: DateTime
+}
+
+/// BB hat die andere Seite eines Übertrags in ein anderes Konto verschoben, weil Roman an ihrer Partnerseite das Ziel
+/// gewechselt hat (ledger-g6x1m, Actor `UserInBb`). YNAB verschiebt sie mit derselben Id (Probelauf ledger-q5p0v); sie
+/// bleibt dieselbe Buchung mit derselben Verknüpfung.
+type TransferCounterpartMovedInBbPayload = {
+    PartnerEntryId: EntryId
+    OldAccountId: LedgerAccountId
+    NewAccountId: LedgerAccountId
+    NewAccountName: string
 }
 
 /// Roman hat einen Übertrag in BB wieder zur normalen Buchung gemacht (ledger-qvjvs, Actor
@@ -658,6 +712,12 @@ type LedgerEventBody =
     /// Roman hat das Verwerfen zurückgenommen, die Buchung wartet wieder (ledger-r7h2w, ADR 0093
     /// Punkt 4). Entscheidung, kein Payload.
     | EntryDiscardRevokedInBb
+    /// BB hat die Gegenbuchung eines Übertrags selbst angelegt (ledger-g6x1m). Entstehung, Entscheidung.
+    | TransferCounterpartAddedInBb of TransferCounterpartAddedInBbPayload
+    /// BB hat die andere Seite eines Übertrags mit weggenommen (ledger-g6x1m). Entscheidung.
+    | TransferCounterpartRemovedInBb of TransferCounterpartRemovedInBbPayload
+    /// BB hat die andere Seite eines Übertrags beim Zielwechsel ins neue Konto verschoben (ledger-g6x1m). Entscheidung.
+    | TransferCounterpartMovedInBb of TransferCounterpartMovedInBbPayload
 
 // ============================================
 // Entscheidungs-Familie: noch reservierter Name
@@ -744,6 +804,9 @@ let eventTypeName (body: LedgerEventBody) : string =
     | EntryConfirmedAsNewInBb -> "EntryConfirmedAsNewInBb"
     | EntryDiscardedAsDuplicateInBb _ -> "EntryDiscardedAsDuplicateInBb"
     | EntryDiscardRevokedInBb -> "EntryDiscardRevokedInBb"
+    | TransferCounterpartAddedInBb _ -> "TransferCounterpartAddedInBb"
+    | TransferCounterpartRemovedInBb _ -> "TransferCounterpartRemovedInBb"
+    | TransferCounterpartMovedInBb _ -> "TransferCounterpartMovedInBb"
 
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
 /// (ledger-v6s7c, Lesepfad „aus Bestellnummer“): das jüngste davon nennt, woher die heutige
@@ -758,7 +821,9 @@ let categorySettingEventTypes : string list =
       EntryCategorizedByRule Unchecked.defaultof<_>
       EntryRecategorized Unchecked.defaultof<_>
       EntryTransferTargetSetInBb Unchecked.defaultof<_>
-      EntryTransferTargetClearedInBb Unchecked.defaultof<_> ]
+      EntryTransferTargetClearedInBb Unchecked.defaultof<_>
+      // ledger-g6x1m: Entstehung der Gegenbuchung, legt wie jedes Entstehungs-Ereignis die erste Kategorisierung fest.
+      TransferCounterpartAddedInBb Unchecked.defaultof<_> ]
     |> List.map eventTypeName
 
 /// Die Schema-Version, mit der ein Ereignis heute geschrieben wird. Aendert sich die
@@ -769,7 +834,8 @@ let categorySettingEventTypes : string list =
 /// `CashExpenseAdded` schreibt seit ledger-p3vq8 Version 3 (`importId`). `EntryPayeeChangedInBb`
 /// schreibt seit ledger-pkrwd Version 2 (`newPayee` darf `null` sein, "Payee entfernt"). `EntryDiscardedInBb`,
 /// `EntryDeletedInBb` und `EntryRestoredInBb` schreiben seit ledger-t8k2h Version 2 (YNAB-Ids dürfen `null` sein,
-/// ohne YNAB-Ziel).
+/// ohne YNAB-Ziel). `EntryTransferTargetSetInBb` schreibt seit ledger-g6x1m Version 2 (`counterpartEntryId`,
+/// `transferPayeeId` darf `null` sein).
 let schemaVersion (body: LedgerEventBody) : int =
     match body with
     | EntryObservedInYnab _ -> 2
@@ -808,7 +874,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryPayeeWrittenBackToYnab -> 1
     | EntryReplacedInYnab _ -> 1
     | EntryPushToYnabFailed _ -> 1
-    | EntryTransferTargetSetInBb _ -> 1
+    | EntryTransferTargetSetInBb _ -> 2
     | EntryTransferTargetClearedInBb _ -> 1
     | EntryDiscardedInBb _ -> 2
     | EntryDeletedInBb _ -> 2
@@ -820,6 +886,9 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryConfirmedAsNewInBb -> 1
     | EntryDiscardedAsDuplicateInBb _ -> 1
     | EntryDiscardRevokedInBb -> 1
+    | TransferCounterpartAddedInBb _ -> 1
+    | TransferCounterpartRemovedInBb _ -> 1
+    | TransferCounterpartMovedInBb _ -> 1
 
 // ============================================
 // JSON-Codecs
@@ -1399,10 +1468,25 @@ module Codec =
             "oldTransferAccountId", encodeOption encodeYnabAccountId p.OldTransferAccountId
             "newTransferAccountId", encodeYnabAccountId p.NewTransferAccountId
             "newTransferAccountName", Encode.string p.NewTransferAccountName
-            "transferPayeeId", Encode.string p.TransferPayeeId
+            "transferPayeeId", encodeOptionalString p.TransferPayeeId
             "newPayee", encodeOptionalString p.NewPayee
+            "counterpartEntryId", encodeOption encodeEntryId p.CounterpartEntryId
         ]
 
+    /// Version 1 (ledger-qvjvs): die Übertrags-Payee ist immer ein Text, eine Gegenbuchung in BB gab es nicht.
+    let decodeTransferTargetSetInBbV1 : Decoder<EntryTransferTargetSetInBbPayload> =
+        Decode.object (fun get -> {
+            OldCategory = get.Optional.Field "oldCategory" decodeCategory
+            OldPayee = get.Optional.Field "oldPayee" Decode.string
+            OldTransferAccountId = get.Optional.Field "oldTransferAccountId" decodeYnabAccountId
+            NewTransferAccountId = get.Required.Field "newTransferAccountId" decodeYnabAccountId
+            NewTransferAccountName = get.Required.Field "newTransferAccountName" Decode.string
+            TransferPayeeId = Some (get.Required.Field "transferPayeeId" Decode.string)
+            NewPayee = get.Optional.Field "newPayee" Decode.string
+            CounterpartEntryId = None
+        })
+
+    /// Version 2 (ledger-g6x1m): Übertrags-Payee und andere Seite dürfen `null` sein.
     let decodeTransferTargetSetInBb : Decoder<EntryTransferTargetSetInBbPayload> =
         Decode.object (fun get -> {
             OldCategory = get.Optional.Field "oldCategory" decodeCategory
@@ -1410,8 +1494,85 @@ module Codec =
             OldTransferAccountId = get.Optional.Field "oldTransferAccountId" decodeYnabAccountId
             NewTransferAccountId = get.Required.Field "newTransferAccountId" decodeYnabAccountId
             NewTransferAccountName = get.Required.Field "newTransferAccountName" Decode.string
-            TransferPayeeId = get.Required.Field "transferPayeeId" Decode.string
+            TransferPayeeId = get.Optional.Field "transferPayeeId" Decode.string
             NewPayee = get.Optional.Field "newPayee" Decode.string
+            CounterpartEntryId = get.Optional.Field "counterpartEntryId" decodeEntryId
+        })
+
+    let private encodeRemovalReason (reason: TransferCounterpartRemovalReason) =
+        match reason with
+        | PartnerDeleted -> "PartnerDeleted"
+        | PartnerDiscarded -> "PartnerDiscarded"
+        | TransferCleared -> "TransferCleared"
+        |> Encode.string
+
+    let private decodeRemovalReason : Decoder<TransferCounterpartRemovalReason> =
+        Decode.string
+        |> Decode.andThen (fun text ->
+            match text with
+            | "PartnerDeleted" -> Decode.succeed PartnerDeleted
+            | "PartnerDiscarded" -> Decode.succeed PartnerDiscarded
+            | "TransferCleared" -> Decode.succeed TransferCleared
+            | other -> Decode.fail $"Unbekannter Grund für das Wegnehmen: {other}")
+
+    let encodeCounterpartAddedInBb (p: TransferCounterpartAddedInBbPayload) =
+        Encode.object [
+            "accountId", encodeAccountId p.AccountId
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "partnerYnabAccountId", encodeOption encodeYnabAccountId p.PartnerYnabAccountId
+            "partnerAccountName", Encode.string p.PartnerAccountName
+            "date", encodeDate p.Date
+            "amount", encodeMoney p.Amount
+            "payee", encodeOptionalString p.Payee
+            "memo", encodeOptionalString p.Memo
+            "cleared", encodeClearedState p.Cleared
+            "approved", Encode.bool p.Approved
+        ]
+
+    let decodeCounterpartAddedInBb : Decoder<TransferCounterpartAddedInBbPayload> =
+        Decode.object (fun get -> {
+            AccountId = get.Required.Field "accountId" decodeAccountId
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            PartnerYnabAccountId = get.Optional.Field "partnerYnabAccountId" decodeYnabAccountId
+            PartnerAccountName = get.Required.Field "partnerAccountName" Decode.string
+            Date = get.Required.Field "date" decodeDate
+            Amount = get.Required.Field "amount" decodeMoney
+            Payee = get.Optional.Field "payee" Decode.string
+            Memo = get.Optional.Field "memo" Decode.string
+            Cleared = get.Required.Field "cleared" decodeClearedState
+            Approved = get.Required.Field "approved" Decode.bool
+        })
+
+    let encodeCounterpartRemovedInBb (p: TransferCounterpartRemovedInBbPayload) =
+        Encode.object [
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "reason", encodeRemovalReason p.Reason
+            "amount", encodeMoney p.Amount
+            "date", encodeDate p.Date
+        ]
+
+    let decodeCounterpartRemovedInBb : Decoder<TransferCounterpartRemovedInBbPayload> =
+        Decode.object (fun get -> {
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            Reason = get.Required.Field "reason" decodeRemovalReason
+            Amount = get.Required.Field "amount" decodeMoney
+            Date = get.Required.Field "date" decodeDate
+        })
+
+    let encodeCounterpartMovedInBb (p: TransferCounterpartMovedInBbPayload) =
+        Encode.object [
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "oldAccountId", encodeAccountId p.OldAccountId
+            "newAccountId", encodeAccountId p.NewAccountId
+            "newAccountName", Encode.string p.NewAccountName
+        ]
+
+    let decodeCounterpartMovedInBb : Decoder<TransferCounterpartMovedInBbPayload> =
+        Decode.object (fun get -> {
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            OldAccountId = get.Required.Field "oldAccountId" decodeAccountId
+            NewAccountId = get.Required.Field "newAccountId" decodeAccountId
+            NewAccountName = get.Required.Field "newAccountName" Decode.string
         })
 
     let encodeTransferTargetClearedInBb (p: EntryTransferTargetClearedInBbPayload) =
@@ -1733,6 +1894,9 @@ let encodePayload (body: LedgerEventBody) : string =
         | EntryConfirmedAsNewInBb -> Encode.object []
         | EntryDiscardedAsDuplicateInBb p -> Codec.encodeDiscardedAsDuplicateInBb p
         | EntryDiscardRevokedInBb -> Encode.object []
+        | TransferCounterpartAddedInBb p -> Codec.encodeCounterpartAddedInBb p
+        | TransferCounterpartRemovedInBb p -> Codec.encodeCounterpartRemovedInBb p
+        | TransferCounterpartMovedInBb p -> Codec.encodeCounterpartMovedInBb p
     Encode.toString 0 json
 
 /// Liest eine gespeicherte Payload zurueck. Typname und Schema-Version zusammen
@@ -1818,7 +1982,15 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
     | "EntryPushToYnabFailed", 1 ->
         Decode.fromString Codec.decodePushToYnabFailed payload |> Result.map EntryPushToYnabFailed
     | "EntryTransferTargetSetInBb", 1 ->
+        Decode.fromString Codec.decodeTransferTargetSetInBbV1 payload |> Result.map EntryTransferTargetSetInBb
+    | "EntryTransferTargetSetInBb", 2 ->
         Decode.fromString Codec.decodeTransferTargetSetInBb payload |> Result.map EntryTransferTargetSetInBb
+    | "TransferCounterpartAddedInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartAddedInBb payload |> Result.map TransferCounterpartAddedInBb
+    | "TransferCounterpartRemovedInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartRemovedInBb payload |> Result.map TransferCounterpartRemovedInBb
+    | "TransferCounterpartMovedInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartMovedInBb payload |> Result.map TransferCounterpartMovedInBb
     | "EntryTransferTargetClearedInBb", 1 ->
         Decode.fromString Codec.decodeTransferTargetClearedInBb payload |> Result.map EntryTransferTargetClearedInBb
     | "EntryDiscardedInBb", 1 ->

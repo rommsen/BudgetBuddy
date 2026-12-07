@@ -271,6 +271,10 @@ type private EntryMatch =
     /// noch offene Buchung mit gleichem Konto, Tag, Betrag und Payee. Der Lauf hängt
     /// `EntryLinkedToYnab` an.
     | MatchedByOpenCapture of EntryId
+    /// Über die Gegenbuchung aus BB (ledger-g6x1m, vierte Stufe): die Beobachtung ist YNABs Gegenbuchung eines Übertrags,
+    /// dessen andere Seite BB kennt, und BB hat dazu schon eine Gegenbuchung angelegt, die auf YNABs wartet. Der Lauf
+    /// hängt `EntryLinkedToYnab` an.
+    | MatchedByBbCounterpart of EntryId
     /// Kein Treffer: eine neue Buchung mit frischer Id.
     | NewEntry of EntryId
 
@@ -292,6 +296,14 @@ type private MirrorBatchState = {
     /// Die Verknüpfungen offener Erfassungen (ledger-ay81j, `planOpenCaptureLinks`), einmal vor der
     /// Schleife geplant: YNAB-Id der Beobachtung auf die Buchung.
     OpenCaptureLinks: Map<string, EntryId>
+    /// Die `import_id` je YNAB-Id der Beobachtungen des Batches (ledger-g6x1m): die vierte Stufe findet über sie die
+    /// andere Seite, die der Lauf erst über die ImportId verknüpft, auch wenn sie im Batch später kommt.
+    BatchImportIds: Map<string, string>
+    /// YNAB-Konto auf Kassenbuch-Konto, aus dem Konten-Abruf des Laufs.
+    Resolution: Map<YnabAccountId, LedgerAccountId>
+    /// Die Gegenbuchungen aus BB, die die vierte Stufe in diesem Lauf verknüpft hat (für die Log-Zeile bei zwei
+    /// Kandidaten).
+    mutable CounterpartsLinkedInRun: Set<EntryId>
 }
 
 module private MirrorBatchState =
@@ -368,11 +380,28 @@ module private MirrorBatchState =
                         | Some e when not (Map.containsKey entryId acc) -> Map.add entryId e acc
                         | _ -> acc)
                     entries
+            // Vierte Stufe (ledger-g6x1m): die anderen Seiten der geladenen Buchungen, gebündelt. Eine Gegenbuchung aus
+            // BB, die auf YNABs wartet, hat keine Verknüpfung, über die der Batch sie fände.
+            let partnerIds =
+                entries
+                |> Map.toList
+                |> List.choose (fun (_, e) -> e.TransferEntryId)
+                |> List.filter (fun id -> not (Map.containsKey id entries))
+                |> List.distinct
+            let! partners =
+                if List.isEmpty partnerIds then async.Return Map.empty else Ledger.Persistence.loadEntries partnerIds
+            let entries = partners |> Map.fold (fun acc id e -> Map.add id e acc) entries
             return {
                 Links = links
                 Entries = entries
                 MatchedEntryLinks = matchedEntryLinks
                 OpenCaptureLinks = openCapturePlan.Links
+                BatchImportIds =
+                    observations
+                    |> List.choose (fun obs -> obs.ImportId |> Option.map (fun importId -> obs.YnabTransactionId, importId))
+                    |> Map.ofList
+                Resolution = resolution
+                CounterpartsLinkedInRun = Set.empty
             }
         }
 
@@ -415,9 +444,40 @@ let private isHiddenByMerge (state: MirrorBatchState) (absorbedYnabIds: Set<stri
         absorbedYnabIds.Contains obs.YnabTransactionId
         || (MirrorBatchState.entry state entryId |> Option.exists (fun e -> e.MergedIntoEntryId.IsSome))
 
+/// Die Buchung in BB zur YNAB-Id `ynabId`: schon verknüpft, sonst die für diesen Lauf vor der Schleife geplante
+/// (offene Erfassung oder ImportId einer Beobachtung des Batches), auch wenn ihre Beobachtung im Batch später kommt
+/// (ledger-g6x1m).
+let private sideOfYnabId (state: MirrorBatchState) (ynabId: string) : EntryId option =
+    MirrorBatchState.find state YnabSystem ynabId
+    |> Option.orElse (Map.tryFind ynabId state.OpenCaptureLinks)
+    |> Option.orElse (Map.tryFind ynabId state.BatchImportIds |> Option.bind (MirrorBatchState.find state ImportIdSystem))
+
+/// Die andere Seite in BB, die zu YNABs Gegenbuchung `obs` gehört: die Seite zu `transfer_transaction_id` zeigt per
+/// `TransferEntryId` auf sie. `None` für eine gelöschte Beobachtung (dort ist `transfer_transaction_id` uneinheitlich,
+/// Probelauf ledger-q5p0v), eine mit `import_id` und eine ohne Übertrag. Rein über den Stand des Laufs.
+let private bbCounterpartCandidate (state: MirrorBatchState) (obs: YnabObservation) : Entry option =
+    if obs.Deleted || obs.ImportId.IsSome then
+        None
+    else
+        obs.TransferYnabTransactionId
+        |> Option.bind (sideOfYnabId state)
+        |> Option.bind (MirrorBatchState.entry state)
+        |> Option.bind (fun side -> side.TransferEntryId)
+        |> Option.bind (MirrorBatchState.entry state)
+
+/// Vierte Stufe (ledger-g6x1m): die Gegenbuchung aus BB, die noch auf YNABs wartet, nicht gelöscht ist und im
+/// Kassenbuch-Konto der Beobachtung liegt. Eine schon verknüpfte wartet nicht mehr, so gewinnt bei zwei Beobachtungen
+/// die erste.
+let private bbCounterpartOf (state: MirrorBatchState) (obs: YnabObservation) : EntryId option =
+    match bbCounterpartCandidate state obs, Map.tryFind obs.AccountId state.Resolution with
+    | Some counterpart, Some account when
+        counterpart.AwaitsCounterpartLink && not counterpart.DeletedInYnab && counterpart.AccountId = account ->
+        Some counterpart.Id
+    | _ -> None
+
 /// Sucht die Buchung zu einer Beobachtung: erst über die YNAB-Id, dann über die
-/// ImportId, dann über die offene Erfassung (ledger-ay81j), sonst ist sie neu. Eine offene
-/// Erfassung, die der Lauf schon anders verknüpft hat, zählt nicht mehr. Liest nur, das
+/// ImportId, dann über die offene Erfassung (ledger-ay81j), dann über die Gegenbuchung aus BB (ledger-g6x1m), sonst
+/// ist sie neu. Eine offene Erfassung, die der Lauf schon anders verknüpft hat, zählt nicht mehr. Liest nur, das
 /// Anhängen übernimmt `runMirror`.
 let private resolveEntry (state: MirrorBatchState) (obs: YnabObservation) : EntryMatch =
     match MirrorBatchState.find state YnabSystem obs.YnabTransactionId with
@@ -434,7 +494,10 @@ let private resolveEntry (state: MirrorBatchState) (obs: YnabObservation) : Entr
                     MirrorBatchState.entry state entryId |> Option.exists isOpenCapture)
             match stillOpen with
             | Some entryId -> MatchedByOpenCapture entryId
-            | None -> NewEntry (newEntryId ())
+            | None ->
+                match bbCounterpartOf state obs with
+                | Some entryId -> MatchedByBbCounterpart entryId
+                | None -> NewEntry (newEntryId ())
 
 /// Das Ereignis der dritten Match-Stufe (ledger-ay81j): `EntryLinkedToYnab` mit Actor
 /// `YnabMirror`, wie im Standardzweig von `importIdMatchEvents`. Es beendet einen offenen
@@ -670,7 +733,8 @@ let private survivorBeforeRun (now: DateTime) (state: MirrorBatchState) (obs: Yn
             |> List.fold (fun st ev -> apply (Some st) ev) entry
             |> ExistingSurvivor)
         |> Option.defaultValue NewSurvivor
-    | MatchedByOpenCapture entryId ->
+    | MatchedByOpenCapture entryId
+    | MatchedByBbCounterpart entryId ->
         existing entryId
         |> Option.map (fun entry ->
             openCaptureMatchEvents now entryId obs
@@ -789,7 +853,27 @@ let runMirrorWith
                                         importIdMatchEvents now (MirrorBatchState.entry state id) id obs
                                     // ledger-ay81j: offene Erfassung, gleiche Verknüpfung wie über die ImportId.
                                     | MatchedByOpenCapture id -> id, true, openCaptureMatchEvents now id obs
-                                    | NewEntry id -> id, false, []
+                                    // ledger-g6x1m: Gegenbuchung aus BB, dieselbe Verknüpfung. Weicht YNABs Stand in
+                                    // Betrag oder Datum ab, gilt er (F2): `observe` schreibt ihn als Beobachtung.
+                                    | MatchedByBbCounterpart id ->
+                                        match MirrorBatchState.entry state id with
+                                        | Some counterpart when counterpart.Amount <> obs.Amount || counterpart.Date <> obs.Date ->
+                                            let day (d: DateTime) = d.ToString("yyyy-MM-dd")
+                                            log
+                                                $"Gegenbuchung aus BB mit Abweichung verknüpft: YNAB-Buchung {obs.YnabTransactionId}, in BB {counterpart.Amount.Amount} am {day counterpart.Date}, in YNAB {obs.Amount.Amount} am {day obs.Date}"
+                                        | _ -> ()
+                                        state.CounterpartsLinkedInRun <- Set.add id state.CounterpartsLinkedInRun
+                                        id, true, openCaptureMatchEvents now id obs
+                                    | NewEntry id ->
+                                        // ledger-g6x1m: zwei Beobachtungen zeigen auf dieselbe andere Seite, die erste
+                                        // hat die Gegenbuchung aus BB schon verknüpft; diese wird neu angelegt.
+                                        match bbCounterpartCandidate state obs with
+                                        | Some taken when state.CounterpartsLinkedInRun.Contains taken.Id ->
+                                            let (EntryId takenId) = taken.Id
+                                            log
+                                                $"Gegenbuchung aus BB schon verknüpft: YNAB-Buchung {obs.YnabTransactionId} wird neu angelegt, Buchung {takenId} trägt schon eine andere"
+                                        | _ -> ()
+                                        id, false, []
 
                                 // `observe` vergleicht mit dem Stand nach den Verknüpfungs-Ereignissen
                                 // (ledger-f8bjm: nach dem Abschluss eines Wiederherstellens ist die
@@ -1098,12 +1182,15 @@ let arrivalTriggersMirror (arrival: PushArrival) : bool =
 /// Buchung schon steht.
 ///
 /// `followUps` (ledger-at63w): Ereignisse, die mit `CashExpenseAdded` im selben Schritt vor dem
-/// Push stehen, etwa `EntryTransferTargetSetInBb` für eine erfasste Buchung auf ein anderes Konto.
+/// Push stehen, etwa `EntryTransferTargetSetInBb` für eine erfasste Buchung auf ein anderes Konto. `pairEventsOf`
+/// (ledger-g6x1m): Ereignisse an anderen Buchungen im selben Anhängen, aus dem Stand der neuen Buchung nach den
+/// Folge-Ereignissen, etwa die Gegenbuchung eines Übertrags (`transferPairEvents`).
 ///
 /// Ohne YNAB-Ziel (`push = None`, ADR 0112 Punkt 3, ledger-t8k2h) schreibt der Befehl nur die Ereignisse: kein
 /// Push, kein Fehlschlag, kein Spiegel-Auslöser, `Ok entryId`.
 let private addCashExpenseWith
     (followUps: LedgerEventBody list)
+    (pairEventsOf: Entry -> LedgerEvent list)
     (actor: Actor)
     (now: DateTime)
     (entryId: EntryId)
@@ -1141,7 +1228,12 @@ let private addCashExpenseWith
                     }
                     let followUpEvents =
                         followUps |> List.map (fun body -> { EntryId = entryId; OccurredAt = now; Actor = actor; Body = body })
-                    do! Ledger.Persistence.appendAndApply (cashExpenseAdded :: followUpEvents)
+                    let ownEvents = cashExpenseAdded :: followUpEvents
+                    let pairEvents =
+                        match replay ownEvents with
+                        | Some entry -> pairEventsOf entry
+                        | None -> []
+                    do! Ledger.Persistence.appendAndApply (ownEvents @ pairEvents)
 
                     match push with
                     | None -> return Ok entryId
@@ -1175,7 +1267,7 @@ let addCashExpense
     (triggerMirror: unit -> unit)
     (input: CashExpenseInput)
     : Async<YnabResult<EntryId>> =
-    addCashExpenseWith [] actor now entryId push triggerMirror input
+    addCashExpenseWith [] (fun _ -> []) actor now entryId push triggerMirror input
 
 // ============================================
 // Barbuchung: Befehl für Bob (ledger-bk3q8)
@@ -1297,6 +1389,10 @@ let private pushEntryAndRecord (now: DateTime) (push: EntryPush) (entry: Entry) 
 /// (ledger-ay81j). Er erscheint im Toast „Noch nicht in YNAB: …“.
 let retryMirrorUnavailableText = "BB konnte YNAB gerade nicht abfragen. Nichts gesendet, bitte später erneut senden."
 
+/// Der Satz, wenn „Erneut senden“ eine Gegenbuchung aus BB trifft, die auf YNABs wartet (ledger-g6x1m): sie geht nie
+/// selbst nach YNAB, ein Push legte dort eine zweite Buchung samt zweiter Gegenbuchung an.
+let retryCounterpartAwaitsText = "Die Gegenbuchung kommt mit dem Übertrag aus YNAB, sie wird nicht selbst gesendet"
+
 /// Die Ablehnungen von „Erneut senden“ vor jedem Push, `Ok` heißt: senden.
 let private retryRefusal (entry: Entry option) : Result<Entry, string> =
     match entry with
@@ -1304,6 +1400,7 @@ let private retryRefusal (entry: Entry option) : Result<Entry, string> =
     | Some entry when isHeldAsPossibleDuplicate entry -> Error possibleDuplicateLockedText
     | Some entry when entry.DeletedInYnab -> Error "Die Buchung ist in YNAB gelöscht"
     | Some entry when entry.LinkedToYnab -> Error "Die Buchung ist schon in YNAB"
+    | Some entry when entry.AwaitsCounterpartLink -> Error retryCounterpartAwaitsText
     | Some entry -> Ok entry
 
 /// "Erneut senden" am Hinweis "Noch nicht in YNAB" (ledger-cks06): pusht genau diese
@@ -2517,17 +2614,20 @@ let private withTransferPayeeFallback
 
 /// Der Payee, den YNAB einem Übertrag gibt: "Transfer : <Kontoname>". BB schreibt ihn mit dem
 /// Ereignis, damit der Spiegel nach dem Push keine Payee-Änderung sieht.
-let transferPayeeName (accountName: string) : string = $"Transfer : {accountName}"
+let transferPayeeName (accountName: string) : string = transferPayeeOf accountName
 
 let transferSplitReason = "Die Buchung ist aufgeteilt, ein Übertrag geht nur für eine einzelne Buchung"
 let transferNotLinkedReason = "Die Buchung ist noch nicht mit YNAB verknüpft"
 let transferUnknownPayeeReason = "BB kennt den Payee vor dem Übertrag nicht, bitte in YNAB ändern"
+/// R1 (Roman, 2026-12-07, ledger-g6x1m): Ziel wechseln und Aufheben verschöben bzw. löschten die andere Seite mit.
+/// Ist sie ein Bankimport, wiche ihr Konto danach von der Bank ab, und der Abruf brächte ihn nicht wieder.
+let transferPartnerBankImportReason = "Die andere Seite ist ein Bankimport. Ziel und Kategorie bitte dort ändern."
 /// Die Kategorie auf einem Übertrag ohne YNAB-Ziel (Review ledger-p4n7c): `clearTransfer` braucht heute YNAB, ohne
-/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-g6x1m.
+/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-n2c7d.
 let transferClearWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben."
 /// Übertrag setzen ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da,
-/// und ein Ziel ohne Übertrags-Payee bräuchte eine neue Schema-Version von `EntryTransferTargetSetInBb`. Den Weg baut
-/// ledger-g6x1m.
+/// und ein Ziel ohne Übertrags-Payee braucht Version 2 von `EntryTransferTargetSetInBb` (seit ledger-g6x1m). Den Weg
+/// baut ledger-n2c7d.
 let transferTargetWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht setzen."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
@@ -2631,77 +2731,149 @@ let private resolveTransferTarget
             return checkedTarget |> Result.map (fun t -> t.TargetName, t.TransferPayeeId)
     }
 
+/// Die andere Seite eines ganzen Übertrags aus dem Kassenbuch (`wholeTransferPartner`, ledger-g6x1m), oder `None`.
+let private loadPairPartner (entry: Entry) : Async<Entry option> =
+    async {
+        match entry.TransferEntryId with
+        | None -> return None
+        | Some partnerId ->
+            let! partner = Ledger.Persistence.loadEntry partnerId
+            return wholeTransferPartner entry partner
+    }
+
+/// Ist die andere Seite ein Bankimport (R1, ledger-g6x1m)? Ohne bekannte andere Seite nein.
+let private partnerIsBankImport (partner: Entry option) : Async<bool> =
+    async {
+        match partner with
+        | None -> return false
+        | Some p ->
+            let! links = Ledger.Persistence.linksForEntry p.Id
+            return isBankImport links
+    }
+
+/// Das Kassenbuch-Konto zu einem YNAB-Konto.
+let private ledgerAccountOfYnab (accounts: LedgerAccount list) (ynabAccount: YnabAccountId) : LedgerAccount option =
+    accounts |> List.tryFind (fun a -> a.Link = YnabMirrored ynabAccount)
+
+/// Die Ereignisse an der anderen Seite beim Setzen oder Wechseln eines Ziels (ledger-g6x1m) und die andere Seite, auf
+/// die das Ereignis an `entry` zeigt: Kennt BB die andere Seite, zieht sie ins Konto des neuen Ziels; ist `entry` noch
+/// kein Übertrag, legt BB im Konto des Ziels eine neue an (`newCounterpartId`). Ein Übertrag, dessen andere Seite BB
+/// nicht kennt, bleibt ohne (wie vor ledger-g6x1m, der Spiegel verknüpft YNABs).
+let private targetPairEvents
+    (now: DateTime)
+    (accounts: LedgerAccount list)
+    (entry: Entry)
+    (partner: Entry option)
+    (target: YnabAccountId)
+    (newCounterpartId: EntryId)
+    : EntryId option * LedgerEvent list =
+    let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
+    match partner, ledgerAccountOfYnab accounts target, accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
+    | Some p, Some targetAccount, _ ->
+        Some p.Id, transferPairEvents now entry (Some p) (CounterpartMoved (targetAccount.Id, targetAccount.Name))
+    | None, Some targetAccount, Some own when not isTransfer ->
+        let ownYnab =
+            match own.Link with
+            | YnabMirrored id -> Some id
+            | BbOwned -> None
+        Some newCounterpartId,
+        transferPairEvents now entry None (CounterpartAdded (newCounterpartId, targetAccount.Id, ownYnab, own.Name))
+    | _ -> None, []
+
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
 /// anderes Budget-Konto oder wechselt das Ziel. Dieselben Ablehnungen wie `setEntryCategory`
 /// (unbekannt, in YNAB gelöscht, Split), dazu: nicht verknüpft, das eigene Konto, kein offenes
 /// Budget-Konto. Jede Ablehnung ohne Ereignis und ohne Push. Ziel gleich Ist: kein Ereignis,
-/// kein Push. Sonst zuerst `EntryTransferTargetSetInBb`, dann der PUT mit der
-/// `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre. Ohne YNAB-Ziel (`tools = None`,
-/// ledger-h5d2n) lehnt der Befehl nach den Sperren der Buchung ab (`transferTargetWithoutYnabReason`), vor Verknüpfung,
-/// Ziel-Prüfung und Payee-Rückfall, bis ledger-g6x1m.
+/// kein Push. Sonst zuerst `EntryTransferTargetSetInBb` (Version 2) und im selben Anhängen die andere Seite
+/// (`targetPairEvents`, ledger-g6x1m): eine neu angelegte Gegenbuchung im Konto des Ziels oder die bekannte andere Seite
+/// ins neue Konto verschoben. Ist diese ein Bankimport, lehnt der Befehl ab (R1, `transferPartnerBankImportReason`).
+/// Dann der PUT mit der `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre; nach
+/// erfolgreichem PUT stößt `triggerMirror` den Spiegel an (F4). Ohne YNAB-Ziel (`tools = None`, ledger-h5d2n) lehnt der
+/// Befehl nach den Sperren der Buchung ab (`transferTargetWithoutYnabReason`), vor Verknüpfung, Ziel-Prüfung und
+/// Payee-Rückfall, bis ledger-n2c7d.
 let setEntryTransfer
     (now: DateTime)
     (tools: TransferWriteTools option)
+    (triggerMirror: unit -> unit)
     (entryId: EntryId)
     (target: YnabAccountId)
     : Async<Result<CategoryChangeOutcome, string>> =
-    WriteGuard.exclusive (
-        async {
-            match! Ledger.Persistence.loadEntry entryId with
-            | None -> return Error "Buchung nicht gefunden"
-            | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry ->
-                match categoryNotChangeable entry with
-                | Some SkipSplit -> return Error transferSplitReason
-                | Some SkipTransfer
-                | None ->
-                  match tools with
-                  | None -> return Error transferTargetWithoutYnabReason
-                  | Some tools ->
-                    let! links = Ledger.Persistence.linksForEntry entryId
-                    if (currentYnabTransactionId links).IsNone then
-                        return Error transferNotLinkedReason
-                    else
-                        match! resolveTransferTarget tools.FetchPayees entry target with
-                        | Error reason -> return Error reason
-                        | Ok (accountName, payeeId) ->
-                            let! names = Ledger.Persistence.loadCategoryNames ()
-                            let previous = entry.Category |> Option.map (categoryChoiceOf names)
-                            let outcome change writeBack =
-                                { Previous = previous
-                                  Change = change
-                                  WriteBack = writeBack
-                                  PreviousTransferAccountId = entry.TransferAccountId }
-                            if entry.TransferAccountId = Some target && isBudgetTransfer entry then
-                                return Ok (outcome CategoryUnchanged CategoryNotSent)
+    async {
+        let! result =
+            WriteGuard.exclusive (
+                async {
+                    match! Ledger.Persistence.loadEntry entryId with
+                    | None -> return Error "Buchung nicht gefunden"
+                    | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
+                    | Some entry ->
+                        match categoryNotChangeable entry with
+                        | Some SkipSplit -> return Error transferSplitReason
+                        | Some SkipTransfer
+                        | None ->
+                          match tools with
+                          | None -> return Error transferTargetWithoutYnabReason
+                          | Some tools ->
+                            let! links = Ledger.Persistence.linksForEntry entryId
+                            let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
+                            let! partner = loadPairPartner entry
+                            let! partnerIsImport = if unchanged then async.Return false else partnerIsBankImport partner
+                            if (currentYnabTransactionId links).IsNone then
+                                return Error transferNotLinkedReason
+                            elif partnerIsImport then
+                                return Error transferPartnerBankImportReason
                             else
-                                let baseline = transferBaseline entry
-                                do!
-                                    Ledger.Persistence.appendAndApply [
-                                        reviewMarkEvent entryId now UserInBb (
-                                            EntryTransferTargetSetInBb {
-                                                OldCategory = entry.Category
-                                                OldPayee = entry.Payee
-                                                OldTransferAccountId = entry.TransferAccountId
-                                                NewTransferAccountId = target
-                                                NewTransferAccountName = accountName
-                                                TransferPayeeId = payeeId
-                                                NewPayee = Some (transferPayeeName accountName)
-                                            }
-                                        )
-                                    ]
-                                let! writeBack =
-                                    pushTransfer
-                                        now
-                                        tools
-                                        entryId
-                                        baseline
-                                        entry.CategorizationWriteBackFailure.IsSome
-                                        (Ynab.MakeTransfer payeeId)
-                                return Ok (outcome CategoryChanged writeBack)
-                | Some reason -> return Error (categoryNotChangeableText reason)
-        }
-    )
+                                match! resolveTransferTarget tools.FetchPayees entry target with
+                                | Error reason -> return Error reason
+                                | Ok (accountName, payeeId) ->
+                                    let! names = Ledger.Persistence.loadCategoryNames ()
+                                    let previous = entry.Category |> Option.map (categoryChoiceOf names)
+                                    let outcome change writeBack =
+                                        { Previous = previous
+                                          Change = change
+                                          WriteBack = writeBack
+                                          PreviousTransferAccountId = entry.TransferAccountId }
+                                    if unchanged then
+                                        return Ok (outcome CategoryUnchanged CategoryNotSent)
+                                    else
+                                        let baseline = transferBaseline entry
+                                        let! accounts = Ledger.Persistence.loadAccounts ()
+                                        let counterpartId, pairEvents =
+                                            targetPairEvents now accounts entry partner target (newEntryId ())
+                                        do!
+                                            Ledger.Persistence.appendAndApply (
+                                                reviewMarkEvent entryId now UserInBb (
+                                                    EntryTransferTargetSetInBb {
+                                                        OldCategory = entry.Category
+                                                        OldPayee = entry.Payee
+                                                        OldTransferAccountId = entry.TransferAccountId
+                                                        NewTransferAccountId = target
+                                                        NewTransferAccountName = accountName
+                                                        TransferPayeeId = Some payeeId
+                                                        NewPayee = Some (transferPayeeName accountName)
+                                                        CounterpartEntryId = counterpartId
+                                                    }
+                                                )
+                                                :: pairEvents
+                                            )
+                                        let! writeBack =
+                                            pushTransfer
+                                                now
+                                                tools
+                                                entryId
+                                                baseline
+                                                entry.CategorizationWriteBackFailure.IsSome
+                                                (Ynab.MakeTransfer payeeId)
+                                        return Ok (outcome CategoryChanged writeBack)
+                        | Some reason -> return Error (categoryNotChangeableText reason)
+                }
+            )
+        // F4 (ledger-g6x1m): nach erfolgreichem PUT den Spiegel anstoßen, erst nach der Freigabe (der Lauf nimmt
+        // dieselbe Sperre). Er verknüpft YNABs Gegenbuchung mit der von BB angelegten.
+        match result with
+        | Ok { Change = CategoryChanged; WriteBack = CategorySent } -> triggerMirror ()
+        | _ -> ()
+        return result
+    }
 
 // ============================================
 // Buchung im Kassenbuch erfassen (ledger-at63w)
@@ -2735,7 +2907,7 @@ let replacementPendingText =
 let replacementPendingWithoutYnabReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
 
-/// Ohne YNAB-Ziel lehnen die Wege, die einen Übertrag anfassen, bis ledger-g6x1m ab (ledger-t8k2h): ohne
+/// Ohne YNAB-Ziel lehnen die Wege, die einen Übertrag anfassen, bis ledger-n2c7d ab (ledger-t8k2h): ohne
 /// Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, oder eine von YNAB gebrachte Gegenbuchung bliebe
 /// verwaist stehen. Vorbild `amountTransferWithoutYnabReason`.
 let bookingTransferWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen."
@@ -2815,6 +2987,11 @@ let addLedgerBooking
                         Category = category
                     }
                     let input, manualRequest = cashBookingParts booking
+                    // ledger-g6x1m: die Gegenbuchung eines Übertrags legt BB im selben Schritt im Konto des Ziels an.
+                    let counterpart =
+                        transfer
+                        |> Option.bind (fun t -> ledgerAccountOfYnab ledgerAccounts t.TargetAccountId)
+                        |> Option.map (fun targetAccount -> newEntryId (), targetAccount)
                     let followUps =
                         match transfer with
                         | None -> []
@@ -2825,11 +3002,21 @@ let addLedgerBooking
                                   OldTransferAccountId = None
                                   NewTransferAccountId = t.TargetAccountId
                                   NewTransferAccountName = t.TargetName
-                                  TransferPayeeId = t.TransferPayeeId
-                                  NewPayee = Some (transferPayeeName t.TargetName) } ]
+                                  TransferPayeeId = Some t.TransferPayeeId
+                                  NewPayee = Some (transferPayeeName t.TargetName)
+                                  CounterpartEntryId = counterpart |> Option.map fst } ]
+                    let pairEventsOf (side: Entry) =
+                        match counterpart with
+                        | Some (counterpartId, targetAccount) ->
+                            transferPairEvents
+                                now
+                                side
+                                None
+                                (CounterpartAdded (counterpartId, targetAccount.Id, Some account.YnabAccountId, account.Name))
+                        | None -> []
                     let transferPayee = transfer |> Option.map (fun t -> t.TransferPayeeId)
                     let push = tools.Push |> Option.map (fun push () -> push account.YnabAccountId transferPayee manualRequest)
-                    let! result = addCashExpenseWith followUps UserInBb now entryId push tools.TriggerMirror input
+                    let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId push tools.TriggerMirror input
                     let (EntryId id) = entryId
                     return
                         Ok {
@@ -2856,7 +3043,7 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel. Ein offener Ersatz und eine Buchung mit Übertrag
-/// (`discardTransferWithoutYnabReason`, bis ledger-g6x1m) lehnen dann ab.
+/// (`discardTransferWithoutYnabReason`, bis ledger-n2c7d) lehnen dann ab.
 let discardCapturedBooking
     (now: DateTime)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
@@ -2875,15 +3062,18 @@ let discardCapturedBooking
                     | Some entry ->
                         match! origin entryId with
                         | Some (UserInBb, CashExpenseAdded _) ->
+                            // ledger-g6x1m: die andere Seite eines Übertrags fällt im selben Schritt weg.
+                            let! partner = loadPairPartner entry
                             let record (ynabTransactionId: string option) =
                                 async {
                                     do!
-                                        Ledger.Persistence.appendAndApply [
+                                        Ledger.Persistence.appendAndApply (
                                             { EntryId = entryId
                                               OccurredAt = now
                                               Actor = UserInBb
                                               Body = EntryDiscardedInBb { YnabTransactionId = ynabTransactionId } }
-                                        ]
+                                            :: transferPairEvents now entry partner (CounterpartRemoved PartnerDiscarded)
+                                        )
                                     return Ok ()
                                 }
                             match deleteInYnab with
@@ -2907,8 +3097,10 @@ let discardCapturedBooking
     }
 
 /// Der Weg zurück (ledger-qvjvs): ein Übertrag zwischen Budget-Konten wird wieder eine
-/// normale Buchung mit Kategorie und dem Payee aus BB vor dem Übertrag. Ohne diesen Payee
-/// (ein Übertrag aus YNAB) lehnt der Befehl ab. Läuft innerhalb von `setEntryCategory`.
+/// normale Buchung mit Kategorie und dem Payee aus BB vor dem Übertrag. Kennt BB die andere Seite (ledger-g6x1m), fällt
+/// sie im selben Schritt weg (`TransferCounterpartRemovedInBb`), und ohne Payee davor wird die Buchung „ohne Payee“ (ADR
+/// 0089 Punkt 3 fällt); ist die andere Seite ein Bankimport, lehnt der Befehl ab (R1). Ohne bekannte andere Seite und
+/// ohne Payee davor lehnt er wie bisher ab. Läuft innerhalb von `setEntryCategory`.
 let private clearTransfer
     (now: DateTime)
     (tools: TransferWriteTools)
@@ -2917,25 +3109,32 @@ let private clearTransfer
     (newCategory: CategoryRef option)
     : Async<Result<CategoryChangeOutcome, string>> =
     async {
-        match entry.TransferAccountId, entry.PayeeBeforeTransfer with
-        | Some oldTarget, Some payee ->
+        let! partner = loadPairPartner entry
+        match entry.TransferAccountId, entry.PayeeBeforeTransfer, partner with
+        | None, _, _
+        | _, None, None -> return Error transferUnknownPayeeReason
+        | Some oldTarget, payee, _ ->
+            let! partnerIsImport = partnerIsBankImport partner
             let! links = Ledger.Persistence.linksForEntry entry.Id
-            if (currentYnabTransactionId links).IsNone then
+            if partnerIsImport then
+                return Error transferPartnerBankImportReason
+            elif (currentYnabTransactionId links).IsNone then
                 return Error transferNotLinkedReason
             else
                 let baseline = transferBaseline entry
                 do!
-                    Ledger.Persistence.appendAndApply [
+                    Ledger.Persistence.appendAndApply (
                         reviewMarkEvent entry.Id now UserInBb (
                             EntryTransferTargetClearedInBb {
                                 OldTransferAccountId = oldTarget
                                 NewCategory = newCategory
                                 OldPayee = entry.Payee
-                                NewPayee = Some payee
+                                NewPayee = payee
                             }
                         )
-                    ]
-                let write = Ynab.BackToCategory (newCategory |> Option.map (fun c -> c.CategoryId), Some payee)
+                        :: transferPairEvents now entry partner (CounterpartRemoved TransferCleared)
+                    )
+                let write = Ynab.BackToCategory (newCategory |> Option.map (fun c -> c.CategoryId), payee)
                 let! writeBack =
                     pushTransfer now tools entry.Id baseline entry.CategorizationWriteBackFailure.IsSome write
                 return
@@ -2944,7 +3143,6 @@ let private clearTransfer
                           Change = CategoryChanged
                           WriteBack = writeBack
                           PreviousTransferAccountId = Some oldTarget }
-        | _ -> return Error transferUnknownPayeeReason
     }
 
 /// Der Befehl `setEntryCategory` (ADR 0055): lädt die Buchung, lehnt Unzulässiges ab
@@ -2954,7 +3152,7 @@ let private clearTransfer
 /// (`WriteGuard`), nie während eines Spiegel-Laufs. Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs); ohne
 /// YNAB-Ziel (`push` oder `transfer` ist `None`) lehnt der Befehl ihn ohne Ereignis ab
-/// (`transferClearWithoutYnabReason`, bis ledger-g6x1m).
+/// (`transferClearWithoutYnabReason`, bis ledger-n2c7d).
 let setEntryCategory
     (now: DateTime)
     (push: CategoryPush option)
@@ -3260,7 +3458,7 @@ let transferPayeeIdFor (events: LedgerEvent list) (target: YnabAccountId) : stri
     events
     |> List.choose (fun e ->
         match e.Body with
-        | EntryTransferTargetSetInBb p when p.NewTransferAccountId = target -> Some p.TransferPayeeId
+        | EntryTransferTargetSetInBb p when p.NewTransferAccountId = target -> p.TransferPayeeId
         | _ -> None)
     |> List.tryLast
 
@@ -3752,7 +3950,7 @@ let amountSplitCounterpartReason =
 let amountTrackingTransferReason =
     "Übertrag mit einem Tracking-Konto, der Betrag lässt sich vorerst nur in YNAB ändern"
 /// Der Betrag eines ganzen Übertrags ohne YNAB-Ziel (Review ledger-p4n7c): BB zieht die Gegenbuchung heute
-/// nur nach einem erfolgreichen Update nach, ohne Ziel bliebe das Paar unausgeglichen. Den Weg baut ledger-g6x1m.
+/// nur nach einem erfolgreichen Update nach, ohne Ziel bliebe das Paar unausgeglichen. Den Weg baut ledger-n2c7d.
 let amountTransferWithoutYnabReason = "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern."
 let amountSplitPendingReason =
     "Die Aufteilung ist noch nicht in YNAB, bitte zuerst erneut senden"
@@ -4141,7 +4339,7 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// hinaus: `EntryDeletedInBb` hält die schon gelöschte Id fest, Rückgängig legt den BB-Stand neu an.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel; bei halbem Split-Ersatz mit der in YNAB schon
-/// gelöschten Id. Eine Buchung mit Übertrag lehnt dann ab (`deleteTransferWithoutYnabReason`, bis ledger-g6x1m), ein
+/// gelöschten Id. Eine Buchung mit Übertrag lehnt dann ab (`deleteTransferWithoutYnabReason`, bis ledger-n2c7d), ein
 /// offener Ersatz mit `replacementPendingWithoutYnabReason`.
 let deleteEntry
     (now: DateTime)
@@ -4162,10 +4360,13 @@ let deleteEntry
                         return Error (if deleteInYnab.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
                     | Some entry ->
                         let! links = Ledger.Persistence.linksForEntry entryId
+                        // ledger-g6x1m: die andere Seite eines Übertrags fällt im selben Schritt weg, auch ein Bankimport
+                        // (F3). Mit YNAB-Ziel löscht YNAB sie mit, ein zweites DELETE bekäme 404 (Probelauf ledger-q5p0v).
+                        let! partner = loadPairPartner entry
                         let record (ynabTransactionId: string option) =
                             async {
                                 do!
-                                    Ledger.Persistence.appendAndApply [
+                                    Ledger.Persistence.appendAndApply (
                                         { EntryId = entryId
                                           OccurredAt = now
                                           Actor = UserInBb
@@ -4173,7 +4374,8 @@ let deleteEntry
                                             EntryDeletedInBb (
                                                 deletedInBbPayloadOf entry ynabTransactionId (currentImportId links)
                                             ) }
-                                    ]
+                                        :: transferPairEvents now entry partner (CounterpartRemoved PartnerDeleted)
+                                    )
                                 return Ok ()
                             }
                         let alreadyDeleted =
@@ -4607,12 +4809,16 @@ let setEntryMemo
                                 MemoWriteBack = MemoNotSent
                             }
                     else
+                        // ledger-g6x1m: die andere Seite eines Übertrags trägt im selben Schritt dasselbe Memo; YNAB führt
+                        // es ebenso nach (Probelauf ledger-q5p0v), der Spiegel sieht danach keine Änderung.
+                        let! partner = loadPairPartner entry
                         do!
-                            Ledger.Persistence.appendAndApply [
+                            Ledger.Persistence.appendAndApply (
                                 reviewMarkEvent entryId now UserInBb (
                                     EntryMemoChangedInBb { OldMemo = previous; NewMemo = newMemo }
                                 )
-                            ]
+                                :: transferPairEvents now entry partner (MemoFollowed newMemo)
+                            )
 
                         let baseline = memoBaseline entry previous
                         let! writeBack = pushMemo now push entry baseline newMemo
@@ -4977,7 +5183,7 @@ let setEntryAmount
                 let! lockReason =
                     match push with
                     // Ohne YNAB-Ziel ein ganzer Übertrag: abgelehnt vor der Tracking-Prüfung, die übrigen Sperrgründe
-                    // gehen vor (Review ledger-p4n7c, bis ledger-g6x1m).
+                    // gehen vor (Review ledger-p4n7c, bis ledger-n2c7d).
                     | None when isWholeTransfer entry ->
                         async.Return (
                             amountNotChangeableReason push.IsSome entry partner

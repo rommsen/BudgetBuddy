@@ -141,7 +141,7 @@ let private entry (accountId: LedgerAccountId) (amount: decimal) : Entry = {
     LinkedToYnab = false
     PushToYnabFailure = None
     PayeeBeforeTransfer = None
-    PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None
+    PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false
 }
 
 let private linkedAccountId = LedgerAccountId (Guid.Parse "0195c000-0000-7000-8000-00000000bc01")
@@ -225,7 +225,7 @@ let planEntryPushTests =
                     EntryTransferTargetSetInBb {
                         OldCategory = None; OldPayee = None; OldTransferAccountId = None
                         NewTransferAccountId = account; NewTransferAccountName = "Ziel"
-                        TransferPayeeId = payeeId; NewPayee = Some "Transfer : Ziel" } }
+                        TransferPayeeId = Some payeeId; NewPayee = Some "Transfer : Ziel"; CounterpartEntryId = None } }
             let events = [ setTo target "payee-alt"; setTo other "payee-anderes"; setTo target "payee-neu" ]
             match planEntryPush accounts None [] events e with
             | Ok plan -> Expect.equal plan.TransferPayeeId (Some "payee-neu") "Payee des letzten Setzens auf dieses Ziel"

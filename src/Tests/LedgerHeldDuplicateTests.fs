@@ -186,7 +186,7 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
     [ "setReviewMark", fun id -> setReviewMark at (Some (fun _ _ _ -> noYnab "ReviewMarkPush")) id Reviewed |> ignoreOk
       "setEntryCategory", fun id -> setEntryCategory at (Some (fun _ _ -> noYnab "CategoryPush")) (Some transferTools) id None |> ignoreOk
       "setEntrySplits", fun id -> setEntrySplits at (Some splitTools) id [] |> ignoreOk
-      "setEntryTransfer", fun id -> setEntryTransfer at (Some transferTools) id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setEntryTransfer", fun id -> setEntryTransfer at (Some transferTools) ignore id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
       "setLenaFlag", fun id -> setLenaFlag at (Some (fun _ _ -> noYnab "FlagPush")) (Some "purple") id AssignLena |> ignoreOk
       "setEntryMemo", fun id -> setEntryMemo at (Some (fun _ _ -> noYnab "MemoPush")) id "neu" |> ignoreOk
       "setEntryAmount", fun id -> setEntryAmount at (Some (fun _ _ -> noYnab "AmountPush")) (Some (fun _ -> noYnab "IsTrackingAccount")) id -40m |> ignoreOk
@@ -212,7 +212,7 @@ let private commands : (string * (EntryId -> Async<Result<unit, string>>)) list 
       // ledger-h5d2n: Split und Übertrag ohne YNAB-Ziel, die wartende Buchung geht vor „ohne Ziel“.
       "setEntrySplits ohne YNAB-Ziel", fun id -> setEntrySplits at None id [] |> ignoreOk
       "setEntrySplitsWithAmount ohne YNAB-Ziel", fun id -> setEntrySplitsWithAmount at None id [] -40m |> ignoreOk
-      "setEntryTransfer ohne YNAB-Ziel", fun id -> setEntryTransfer at None id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
+      "setEntryTransfer ohne YNAB-Ziel", fun id -> setEntryTransfer at None ignore id (YnabAccountId (Guid.NewGuid())) |> ignoreOk
       "setEntryCategory ohne YNAB-Ziel", fun id -> setEntryCategory at None None id None |> ignoreOk
       "retryPayeeWriteBack ohne YNAB-Ziel", fun id -> retryPayeeWriteBack at None id |> ignoreOk ]
 

@@ -91,3 +91,13 @@ entscheidet an einer Stelle, mit Ziel bleibt alles wie heute, ohne Ziel schreibt
 - **Ein neues Feld in Bobs Antwort.** Verworfen (Roman): ändert den Vertrag, Bob müsste es kennen.
 - **Den Schalter zuerst bauen und die Schreibwege danach.** Verworfen: Ohne die Schreibwege ließe sich mit dem
   Schalter nichts buchen.
+
+## Nachtrag 2026-12-07 (ledger-g6x1m)
+Punkt 5 ist mit YNAB-Ziel gebaut (ADR 0113): BB legt die Gegenbuchung beim Setzen und bei „Neue Buchung“ als Übertrag
+selbst an, pusht sie nie, und der Spiegel verknüpft YNABs Gegenbuchung über die vierte Match-Stufe „Gegenbuchung aus BB“.
+Nachgeführt werden Ziel wechseln (die andere Seite wird verschoben, YNAB behält die Id, Probelauf ledger-q5p0v), Aufheben,
+Löschen, Verwerfen und das Memo, an jeder der beiden Seiten; der Betrag wie bisher nach erfolgreichem Update. Mit YNAB-Ziel
+geht genau ein Aufruf an die Seite, an der Roman handelt. Wiederherstellen folgt mit ledger-r8b3k, der Fall ohne YNAB-Ziel
+mit ledger-n2c7d, Übertragszeilen im Split mit ledger-s2f8v. Die Ausnahme von Punkt 2 („mit YNAB-Ziel bleibt jeder
+Schreibweg unverändert“) umfasst damit auch R1 (Ziel wechseln und Aufheben lehnen ab, wenn die andere Seite ein Bankimport
+ist) und F4 (`setEntryTransfer` stößt nach erfolgreichem PUT den Spiegel an).

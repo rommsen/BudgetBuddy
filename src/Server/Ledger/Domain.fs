@@ -311,6 +311,10 @@ type Entry = {
     /// 2026-11-13), aus `EntryMergedIntoOtherObservedInYnab`. Die Buchung gilt dann auch als
     /// `DeletedInYnab`. `None`, wenn sie nicht aufgenommen ist.
     MergedIntoEntryId: EntryId option
+    /// Die Buchung wartet auf YNABs Gegenbuchung (ledger-g6x1m): BB hat sie als Gegenbuchung eines Übertrags angelegt
+    /// (`TransferCounterpartAddedInBb`), mit YNAB verknüpft ist sie noch nicht. Sie geht nie selbst nach YNAB; der
+    /// Spiegel verknüpft sie mit YNABs Gegenbuchung (Stufe „Gegenbuchung aus BB“), `EntryLinkedToYnab` beendet das Warten.
+    AwaitsCounterpartLink: bool
 }
 
 /// Wartet die Buchung als unsicheres Duplikat (ADR 0093 Punkt 6)? Erster Zweig jeder Sperre
@@ -474,7 +478,8 @@ let private isCreationEvent (body: LedgerEventBody) : bool =
     | EntryObservedInYnab _
     | EntryImportedFromComdirect _
     | EntryImportedFromIng _
-    | CashExpenseAdded _ -> true
+    | CashExpenseAdded _
+    | TransferCounterpartAddedInBb _ -> true
     | _ -> false
 
 /// Kategorie und Splits schliessen sich aus (ADR 0006/0019 gelten auch fuer die
@@ -540,6 +545,7 @@ let private newImportedEntry
         PossibleDuplicate = None
         PendingReplacement = None
         MergedIntoEntryId = None
+        AwaitsCounterpartLink = false
     }
 
 /// Faltet ein Ereignis auf den Zustand einer Buchung. Rein, ohne I/O.
@@ -609,6 +615,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             PossibleDuplicate = None
             PendingReplacement = None
             MergedIntoEntryId = None
+            AwaitsCounterpartLink = false
         }
 
     | EntryDetailsChangeObservedInYnab p ->
@@ -918,6 +925,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             PossibleDuplicate = None
             PendingReplacement = None
             MergedIntoEntryId = None
+            AwaitsCounterpartLink = false
         }
 
     | EntryLinkedToYnab _ when existing |> Option.exists isHeldAsPossibleDuplicate ->
@@ -964,8 +972,9 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         // dass die Buchung schon entstanden ist.
         // Die Verknüpfung löst einen offenen Push-Fehlschlag auf, gleich ob sie aus der
         // Push-Antwort oder vom Spiegel über die ImportId kommt (ADR 0021, Nachtrag).
+        // ledger-g6x1m: eine in BB angelegte Gegenbuchung wartet danach nicht mehr auf YNABs.
         let e = requireExisting ()
-        { e with LinkedToYnab = true; PushToYnabFailure = None }
+        { e with LinkedToYnab = true; PushToYnabFailure = None; AwaitsCounterpartLink = false }
 
     | EntryPushToYnabFailed p ->
         // Ein zweiter Fehlschlag ersetzt den ersten.
@@ -1021,18 +1030,66 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
 
     | EntryTransferTargetSetInBb p ->
         // ledger-qvjvs: die Buchung wird ein Übertrag zwischen Budget-Konten, ohne Kategorie
-        // und ohne Split. Die Gegenbuchung legt YNAB an, der Spiegel verknüpft sie neu. Nur eine
-        // Buchung, die noch kein Übertrag ist, liefert einen Payee "davor"; ein Zielwechsel
-        // behält ihn.
+        // und ohne Split. Nur eine Buchung, die noch kein Übertrag ist, liefert einen Payee
+        // "davor"; ein Zielwechsel behält ihn. ledger-g6x1m (Version 2): die andere Seite ist die im
+        // selben Schritt angelegte oder verschobene Buchung in BB; ohne sie (Version 1, andere Seite
+        // unbekannt) bleibt die Seite ohne Gegenbuchung, bis der Spiegel YNABs verknüpft.
         let e = requireExisting ()
         let before = if e.TransferAccountId.IsNone && e.TransferEntryId.IsNone then e.Payee else e.PayeeBeforeTransfer
         { e with
             Category = None
             Splits = []
             TransferAccountId = Some p.NewTransferAccountId
-            TransferEntryId = None
+            TransferEntryId = p.CounterpartEntryId
             Payee = p.NewPayee
             PayeeBeforeTransfer = before }
+
+    | TransferCounterpartAddedInBb p ->
+        // ledger-g6x1m: die Gegenbuchung, die BB selbst anlegt. Mit der Partnerseite verknüpft, mit YNAB noch nicht;
+        // sie wartet auf YNABs Gegenbuchung.
+        {
+            Id = event.EntryId
+            AccountId = p.AccountId
+            Date = p.Date
+            Amount = p.Amount
+            Payee = p.Payee
+            Memo = p.Memo
+            Category = None
+            Splits = []
+            Cleared = p.Cleared
+            TransferEntryId = Some p.PartnerEntryId
+            TransferAccountId = p.PartnerYnabAccountId
+            SplitTransferCounterparts = Map.empty
+            DeletedInYnab = false
+            Approved = p.Approved
+            FlagColor = None
+            FlagName = None
+            ReviewMarkWriteBackFailure = None
+            CategorizationWriteBackFailure = None
+            FlagWriteBackFailure = None
+            MemoWriteBackFailure = None
+            AmountWriteBackFailure = None
+            PayeeWriteBackFailure = None
+            LinkedToYnab = false
+            PushToYnabFailure = None
+            PayeeBeforeTransfer = None
+            PossibleDuplicate = None
+            PendingReplacement = None
+            MergedIntoEntryId = None
+            AwaitsCounterpartLink = true
+        }
+
+    | TransferCounterpartRemovedInBb _ ->
+        // ledger-g6x1m: BB hat die andere Seite mit weggenommen. Sie gilt wie eine gelöschte; eine spätere
+        // Lösch-Beobachtung des Spiegels ändert nichts mehr.
+        let e = requireExisting ()
+        { e with DeletedInYnab = true }
+
+    | TransferCounterpartMovedInBb p ->
+        // ledger-g6x1m: Zielwechsel an der Partnerseite. Dieselbe Buchung im neuen Konto, Verknüpfung und Gegenkonto
+        // bleiben (YNAB verschiebt sie mit derselben Id).
+        let e = requireExisting ()
+        { e with AccountId = p.NewAccountId }
 
     | EntryTransferTargetClearedInBb p ->
         // ledger-qvjvs: zurück zur normalen Buchung, mit Kategorie und dem Payee aus BB.
@@ -1119,6 +1176,83 @@ let linksFrom (event: LedgerEvent) : EntryLink list =
 /// gespeicherten Reihenfolge kommen.
 let replay (events: LedgerEvent list) : Entry option =
     events |> List.fold (fun state ev -> Some (apply state ev)) None
+
+// ============================================
+// Übertrag als Paar (ledger-g6x1m, ADR 0112 Punkt 5)
+// ============================================
+
+/// Der Payee, den YNAB einem Übertrag gibt: "Transfer : <Kontoname>". Rein.
+let transferPayeeOf (accountName: string) : string = $"Transfer : {accountName}"
+
+/// Die andere Seite eines ganzen Übertrags, wenn BB sie als Partner führt: beide Seiten zeigen per `TransferEntryId`
+/// aufeinander, keine ist aufgeteilt (die Gegenbuchung einer Split-Zeile ist kein Partner), und sie ist nicht
+/// gelöscht. Sonst `None`, dann behandelt BB die Seite wie vor ledger-g6x1m (andere Seite unbekannt). Rein.
+let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
+    partner
+    |> Option.filter (fun p ->
+        p.Id <> entry.Id
+        && List.isEmpty entry.Splits
+        && List.isEmpty p.Splits
+        && entry.TransferEntryId = Some p.Id
+        && p.TransferEntryId = Some entry.Id
+        && not p.DeletedInYnab)
+
+/// Ist die Buchung ein Bankimport (Comdirect oder ING)? An ihren Verknüpfungen erkannt (ADR 0015, ADR 0102). Rein.
+let isBankImport (links: EntryLink list) : bool =
+    links |> List.exists (fun l -> l.System = ComdirectSystem || l.System = IngSystem)
+
+/// Was eine Handlung an einer Seite eines Übertrags an der anderen Seite ändert (ledger-g6x1m).
+type TransferPairChange =
+    /// Übertrag gesetzt: BB legt die Gegenbuchung neu an, im Kassenbuch-Konto des Ziels. Dazu das YNAB-Konto und der
+    /// Name des Kontos der Seite, an der Roman handelt.
+    | CounterpartAdded of
+        counterpartId: EntryId *
+        account: LedgerAccountId *
+        partnerYnabAccount: YnabAccountId option *
+        partnerAccountName: string
+    /// Ziel gewechselt: die andere Seite zieht ins Kassenbuch-Konto des neuen Ziels.
+    | CounterpartMoved of account: LedgerAccountId * accountName: string
+    /// Gelöscht, verworfen oder aufgehoben: die andere Seite fällt weg.
+    | CounterpartRemoved of TransferCounterpartRemovalReason
+    /// Memo geändert: die andere Seite trägt dasselbe Memo (YNAB führt es ebenso nach, Probelauf ledger-q5p0v).
+    | MemoFollowed of memo: string option
+
+/// Die Ereignisse an der anderen Seite eines Übertrags, wenn Roman an `side` handelt (ledger-g6x1m). Die Regel ist
+/// symmetrisch: `side` kann die ursprünglich gesetzte Seite oder die Gegenbuchung sein. `other` ist die andere Seite
+/// (`wholeTransferPartner`); beim Anlegen gibt es sie noch nicht. Ändert die Handlung an ihr nichts (gleiches Konto,
+/// gleiches Memo) oder fehlt sie, entsteht kein Ereignis. Actor `UserInBb`. Rein.
+let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (change: TransferPairChange) : LedgerEvent list =
+    let on (entryId: EntryId) (body: LedgerEventBody) =
+        { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = body }
+    match change, other with
+    | CounterpartAdded (counterpartId, account, partnerYnabAccount, partnerAccountName), _ ->
+        [ on counterpartId (
+              TransferCounterpartAddedInBb {
+                  AccountId = account
+                  PartnerEntryId = side.Id
+                  PartnerYnabAccountId = partnerYnabAccount
+                  PartnerAccountName = partnerAccountName
+                  Date = side.Date
+                  Amount = { side.Amount with Amount = -side.Amount.Amount }
+                  Payee = Some (transferPayeeOf partnerAccountName)
+                  Memo = side.Memo
+                  // Wie YNABs Gegenbuchung (Probelauf ledger-q5p0v): ungeprüft über `uncleared`, `approved`.
+                  Cleared = Uncleared
+                  Approved = true
+              }) ]
+    | CounterpartMoved (account, accountName), Some o when o.AccountId <> account ->
+        [ on o.Id (
+              TransferCounterpartMovedInBb {
+                  PartnerEntryId = side.Id
+                  OldAccountId = o.AccountId
+                  NewAccountId = account
+                  NewAccountName = accountName
+              }) ]
+    | CounterpartRemoved reason, Some o ->
+        [ on o.Id (TransferCounterpartRemovedInBb { PartnerEntryId = side.Id; Reason = reason; Amount = o.Amount; Date = o.Date }) ]
+    | MemoFollowed memo, Some o when o.Memo <> memo ->
+        [ on o.Id (EntryMemoChangedInBb { OldMemo = o.Memo; NewMemo = memo }) ]
+    | _ -> []
 
 // ============================================
 // Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer

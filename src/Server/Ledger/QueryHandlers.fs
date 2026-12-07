@@ -173,7 +173,9 @@ module ReadModel =
             AmountLockReason = Ledger.CommandHandlers.amountNotChangeableReason ynabTargetActive entry None
             PayeeWriteBackFailure = entry.PayeeWriteBackFailure |> Option.map (fun f -> f.Reason)
             LinkedToYnab = entry.LinkedToYnab
-            AwaitsYnab = ynabTargetActive && not entry.LinkedToYnab
+            // ledger-g6x1m: eine in BB angelegte Gegenbuchung, die auf YNABs wartet, geht nie selbst nach YNAB. Sie zeigt
+            // keine Marke „nicht in YNAB“ und kein „Erneut senden“; der Spiegel verknüpft sie.
+            AwaitsYnab = ynabTargetActive && not entry.LinkedToYnab && not entry.AwaitsCounterpartLink
             PushToYnabFailure = entry.PushToYnabFailure
             // Ohne Verknüpfungen: die Fremd-`import_id` ergänzt `withImportIdLock` (ledger-pafkp).
             SplitLocks = Ledger.CommandHandlers.splitLocksOf false None entry
@@ -503,6 +505,13 @@ module ReadModel =
         | EntryConfirmedAsNewInBb -> "Als neu übernommen"
         | EntryDiscardedAsDuplicateInBb _ -> "Als doppelt verworfen"
         | EntryDiscardRevokedInBb -> "Verwerfen zurückgenommen"
+        | TransferCounterpartAddedInBb p -> $"In BB als Gegenbuchung angelegt: Übertrag mit {p.PartnerAccountName}"
+        | TransferCounterpartRemovedInBb p ->
+            match p.Reason with
+            | PartnerDeleted -> "In BB weggenommen: die andere Seite des Übertrags ist gelöscht"
+            | PartnerDiscarded -> "In BB weggenommen: die andere Seite des Übertrags ist verworfen"
+            | TransferCleared -> "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben"
+        | TransferCounterpartMovedInBb p -> $"In BB verschoben nach {p.NewAccountName}: Ziel an der anderen Seite gewechselt"
 
     /// Der Betrag, den ein Ereignis der Buchung gibt (ledger-zfj78, rechte Spalte der Historie nach §7.11): beim
     /// Anlegen der Betrag, bei einer Betragsänderung in BB oder in YNAB der neue. Ereignisse ohne eigenen Betrag der
@@ -513,6 +522,7 @@ module ReadModel =
         | EntryImportedFromComdirect p -> Some p.Amount
         | EntryImportedFromIng p -> Some p.Amount
         | CashExpenseAdded p -> Some p.Amount
+        | TransferCounterpartAddedInBb p -> Some p.Amount
         | EntryAmountChangedInBb p -> Some p.NewAmount
         | EntryDetailsChangeObservedInYnab p when p.OldAmount <> p.NewAmount -> Some p.NewAmount
         | _ -> None
@@ -677,7 +687,12 @@ let getYnabPushState (entryId: EntryId) : Async<YnabPushState option> =
 let entriesNotInYnab (ynabTargetActive: bool) (entries: Entry list) : EntryNotInYnab list =
     let notInYnab =
         if not ynabTargetActive then []
-        else entries |> List.filter (fun e -> not e.LinkedToYnab && not e.DeletedInYnab && not (isHeldAsPossibleDuplicate e))
+        else
+            // ledger-g6x1m: eine Gegenbuchung aus BB, die auf YNABs wartet, ist nicht gescheitert und geht nie selbst
+            // nach YNAB, sie fehlt in „Buchung nicht in YNAB“ und „Zu tun“.
+            entries
+            |> List.filter (fun e ->
+                not e.LinkedToYnab && not e.DeletedInYnab && not (isHeldAsPossibleDuplicate e) && not e.AwaitsCounterpartLink)
     let idOf (e: Entry) = let (EntryId id) = e.Id in id
     let failed =
         notInYnab

@@ -6,7 +6,7 @@ status: accepted
 date: 2026-09-06
 supersedes: []
 superseded_by: []
-related_tasks: [ledger-zm0zx]
+related_tasks: [ledger-zm0zx, ledger-g6x1m]
 related_research: []
 ---
 
@@ -127,3 +127,10 @@ Die Kontenwahl (Übertragsziele, Neue Buchung, ING-Kontenauswahl) liest `ledger_
 ### Nach dem Bau (ledger-a7k4t)
 
 In der Kontenwahl gibt es keine Tracking-Konten: jedes gespiegelte Konto gilt dort als Budget-Konto (ADR 0107 Nachtrag Punkt 2), die Kontenwahl liest die On-Budget-Eigenschaft nicht mehr aus YNAB. Die Befehle zum Aufteilen und zum Betrag eines Übertrags prüfen sie weiter live (`IsTrackingAccount`). Ein BB-eigenes Konto steht nicht in der Kontenwahl, weil es keine YNAB-Konto-Id hat. Die Reihenfolge der Kontenwahl ist die von YNABs Kontenliste beim letzten Spiegel-Lauf (`ledger_accounts.ynab_position`); ein Konto, das dort fehlt, steht dahinter nach Name. Fehlt einem offenen Ziel die gespeicherte Übertrags-Payee, holt BB sie beim Setzen und Erfassen eines Übertrags einmal aus YNABs Payee-Liste. Jeder Spiegel-Lauf vergleicht YNABs Kontenliste mit `ledger_accounts` im Schatten (fehlt in BB, fehlt in YNAB, Name, geschlossen; Tabelle `ledger_account_comparisons`, eine Log-Zeile), ohne Anzeige.
+
+## Nachtrag 2026-12-07 (ledger-g6x1m)
+Ein Übertrag ist im Kassenbuch ein Paar gleichrangiger Buchungen in zwei Konten (ADR 0113). Die Gegenbuchung eines in BB
+gesetzten Übertrags legt BB selbst im Kassenbuch-Konto des Ziels an (`TransferCounterpartAddedInBb`); das Ziel löst BB über
+`ledger_accounts` auf (Konto mit `YnabMirrored` auf das Ziel). Ziel wechseln verschiebt die andere Seite in das Kassenbuch-Konto
+des neuen Ziels (`TransferCounterpartMovedInBb`); eine Buchung wechselt damit erstmals durch eine Entscheidung in BB das Konto,
+bisher nur durch eine Beobachtung aus YNAB. Ein BB-eigenes Konto ist weiter kein Übertragsziel.
