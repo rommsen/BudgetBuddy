@@ -10,14 +10,16 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 10
-- **Todo:** 0
+- **Backlog:** 8
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 183
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-c9j4q** — "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error" (feature) — `todo/ledger-c9j4q-bobs-push-ohne-ynab-ziel.md`
+- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `todo/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -48,8 +50,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-h5d2n** — "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m" (feature) — `backlog/ledger-h5d2n-split-ohne-ynab-ziel-uebertrag-setzen-lehnt-ab.md`
-- **ledger-c9j4q** — "Bobs Commit bucht ohne YNAB-Ziel ohne Push und antwortet pushed_to_ynab false ohne push_error" (feature) — `backlog/ledger-c9j4q-bobs-push-ohne-ynab-ziel.md`
 - **ledger-s2f8v** — "Übertragszeilen in einem Split bekommen je eine Gegenbuchung in BB und werden bei einer Änderung des Splits nachgezogen" (feature) — `backlog/ledger-s2f8v-uebertragszeilen-im-split-mit-gegenbuchung.md`
 - **ledger-g6x1m** — "BB legt die Gegenbuchung eines Übertrags selbst an und führt sie nach, auch mit YNAB-Ziel; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen" (feature) — `backlog/ledger-g6x1m-gegenbuchung-eines-uebertrags-in-bb.md`
 - **ledger-vf5h6** — "Design-Exploration Durchgehen am Handy: Wischen mit Bewegung und sichtbarer Aktion darunter, Bestätigen ohne störenden Toast, Memo auf der Karte ganz lesbar. Ergebnis ist eine Skizze mit Optionen zur Freigabe durch Roman, danach Tasks je Teil." (spike) — `backlog/ledger-vf5h6-design-exploration-durchgehen-handy.md`
