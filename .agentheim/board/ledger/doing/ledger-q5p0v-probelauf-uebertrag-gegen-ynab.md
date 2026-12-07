@@ -1,7 +1,7 @@
 ---
 id: ledger-q5p0v
 title: "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
-status: backlog
+status: doing
 type: feature
 context: ledger
 created: 2026-12-07

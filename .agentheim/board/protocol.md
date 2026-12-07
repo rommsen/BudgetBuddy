@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 12:37 -- Batch started: [ledger-q5p0v]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
+**Parallel:** scoped — Conductor nannte ledger-q5p0v nach Romans Go für den Probelauf gegen das YNAB-Budget Test; 1 Worker
+
+---
+
+## 2026-12-07 12:37 -- Modeling / Promoted: ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-07 12:32 -- Modeling / Captured: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen"
 
 **Type:** Modeling / Capture
