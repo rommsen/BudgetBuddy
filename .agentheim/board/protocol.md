@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 08:54 -- Review-Lauf: 1ec4d202..cdc53f71 (ledger-t8k2h, ledger-w3r9d)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 1ec4d202..cdc53f71 (ledger-t8k2h, ledger-w3r9d), 65 Dateien
+**Agents:** review-backend, review-frontend, review-tests (review-design ausgelassen: mit YNAB-Ziel nichts Sichtbares geändert, Screenshots gleich)
+**Funde:** behoben 21, verworfen 0, Rückfrage 0, Ticket 0; 2 als Kriterien in banking-import-m7b3z (Ist neu ohne Ziel, Texte der gehaltenen Buchung), 4 Kann-Zeilen in der Kann-Sammlung ledger
+**Commits:** 74c44fa7
+**Verworfen:** keine; der tote Zweig FetchPayees = None stand schon als Kann-Zeile, der uneinheitliche Punkt an categoryUnknownText ist Kann-Zeile, weil das Angleichen einen sichtbaren Satz mit YNAB-Ziel ändert
+**Verifikation:** VERIFY: PASS (dotnet 6670 grün, node 465 grün) auf main vor dem Commit
+
+---
+
 ## 2026-12-07 07:52 -- Task verified and completed: ledger-t8k2h - "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB"
 
 **Type:** Work / Task completion
