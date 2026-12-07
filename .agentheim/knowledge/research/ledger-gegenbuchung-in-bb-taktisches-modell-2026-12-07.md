@@ -507,3 +507,86 @@ YNABs Verhalten nirgends belegt ist.
 Eigener ADR mit `scope: ledger`; Nachträge in ADR 0016 (Verweis), ADR 0089 (Punkt 3 fällt: Aufheben ohne Payee davor
 ergibt „ohne Payee“; Handlungen an der Gegenseite führen die andere Seite nach) und ADR 0112 Punkt 5. Inhalt:
 Abschnitte 2 und 3, das Ergebnis von Teil 0, die Entscheidungen F1 bis F4 und R1, R2. README ynab-sync: die neue Stufe.
+
+---
+
+## Probelauf 2026-12 (ledger-q5p0v)
+
+Probelauf ledger-q5p0v am 2026-12-07 im YNAB-Budget „Test“ (`src/Tests/YnabIntegrationTests.fs`, Test „Probelauf: was YNAB an
+beiden Seiten eines Übertrags anlegt, verschiebt und löscht (Budget Test)“), zwei Läufe mit gleichem Ergebnis. A und B sind
+Budget-Konten, C ein Tracking-Konto (das Budget hat nur zwei offene Budget-Konten); Q8 und Q9 belegen den Zielwechsel in das
+Budget-Konto B. Quellen: Datum heute, `cleared`, `approved` true, Flag `purple`, Memo mit Marke; Q1, I6, I7 vorher mit
+Kategorie K und Payee; I6 und I7 mit eigener `import_id`. Jede Handlung ist von einem Delta-Abruf
+(`last_knowledge_of_server`) gefolgt.
+
+| Handlung | was YNAB lieferte (Delta danach) |
+|---|---|
+| PUT Übertrags-Payee B auf Q1 (bestehende Buchung in A) | Q1: Payee „Transfer : B“, Kategorie leer, `cleared`, `approved`, Flag und Memo bleiben, `transfer_transaction_id` = neue Gegenbuchung. Gegenbuchung in B: Datum der Quelle, Gegenbetrag, Payee „Transfer : A“, Memo der Quelle, `uncleared`, `approved` true, kein Flag, keine `import_id`, keine Kategorie, `transfer_transaction_id` = Q1. Beide Seiten im Delta. |
+| POST Q2 bis Q5 als Übertrag A nach B | Gegenbuchung genau wie beim PUT-Weg (alle Felder gleich). |
+| PUT Übertrags-Payee B auf I6, I7 (Quelle mit `import_id`) | wie PUT-Weg; die Quelle behält ihre `import_id`, die Gegenbuchung hat keine. |
+| Memo an Q1 (Quelle) geändert | Gegenbuchung trägt danach dasselbe neue Memo; beide Seiten im Delta. |
+| Memo an der Gegenbuchung von Q2 geändert | Q2 trägt danach dasselbe neue Memo; beide Seiten im Delta. |
+| Ziel wechseln an der Ursprungsseite (PUT Payee C auf Q1, vorher Ziel B) | Gegenbuchung behält ihre Id und liegt jetzt in C; Payee „Transfer : A“, Betrag, Memo, `uncleared` bleiben; nichts gelöscht, nichts neu. Q1: Payee „Transfer : C“, zeigt auf dieselbe Id. |
+| Ziel wechseln an der Gegenseite (PUT Payee C auf die Gegenbuchung von Q2 in B) | Q2 behält ihre Id und zieht von A nach C, mit Payee „Transfer : B“, Betrag, Memo, `cleared`, Flag unverändert. Die Gegenbuchung in B: Payee „Transfer : C“. Nichts gelöscht, nichts neu. |
+| Ziel wechseln an der Gegenseite einer Quelle mit `import_id` (PUT Payee C auf die Gegenbuchung von I6) | I6 zieht mit Id und `import_id` von A nach C. |
+| Ziel wechseln in ein Budget-Konto (Q8: PUT Payee B an der Quelle; Q9: PUT Payee B an der Gegenbuchung in C) | Gegenbuchung von Q8 zieht mit ihrer Id von C nach B; Q9 zieht mit ihrer Id von A nach B. Wie oben. |
+| Aufheben an der Ursprungsseite (PUT `category_id` K, `payee_id` und `payee_name` null auf Q1) | Q1: Kategorie K, kein Payee, keine Gegenbuchung. Gegenbuchung `deleted: true` (im Delta ohne Payee und ohne `transfer_transaction_id`). |
+| Aufheben an der Gegenseite (dasselbe auf die Gegenbuchung von Q3) | Gegenbuchung lebt mit Kategorie K, ohne Payee, ohne Gegenbuchung. Q3 (die Quelle) `deleted: true`. |
+| DELETE Q4 (Ursprungsseite) | beide Seiten `deleted: true`. Q4 ohne `transfer_transaction_id`, die Gegenbuchung zeigt weiter auf Q4. |
+| DELETE der Gegenbuchung von Q5 | beide Seiten `deleted: true`. Die Gegenbuchung ohne `transfer_transaction_id`, Q5 zeigt weiter auf sie. |
+| DELETE der Gegenbuchung von I7 (Quelle mit `import_id`) | I7 mit gelöscht, `import_id` steht im gelöschten Datensatz. |
+| Aufräumen: DELETE auf die schon mit gelöschte andere Seite | 404 „Transaction not found“. |
+
+Jedes Delta enthielt genau die berührten Seiten (beide Seiten eines Paars), keine fremden Einträge.
+
+Annahmen des Modells:
+- Abschnitt 1 „Wie die Gegenbuchung vom Spiegel aussieht“ (Payee „Transfer : <Quellkonto>“, Memo, keine Kategorie, keine
+  `import_id`; `approved`, `cleared`, Flag „wie YNAB sie liefert, nicht belegt“): bestätigt und jetzt belegt, für PUT und POST
+  gleich: `uncleared`, `approved` true, kein Flag (Flag und `cleared` der Quelle werden nicht übernommen). `approved` nur mit
+  einer Quelle `approved` true geprüft.
+- F1 (Payee „Transfer : <Konto der Ursprungsbuchung>“, Memo der Ursprungsbuchung, ungeprüft) und Teil 1 „Datum der Quelle,
+  Gegenbetrag“: bestätigt.
+- F2 (Abweichung in Betrag oder Datum beim Verknüpfen): im Lauf keine Abweichung; die Regel bleibt als Schutz.
+- Stufe 4, Bedingung 1 (Beobachtung ohne `import_id`, mit `transfer_transaction_id` = s): bestätigt, auch wenn die Quelle eine
+  `import_id` trägt.
+- Tabelle „Was heute an der Gegenseite geht“, Zeile Ziel wechseln („YNAB entfernt die bisherige andere Seite und legt im neuen
+  Konto eine neue an“): widerlegt. Folge für das Modell: YNAB verschiebt die andere Seite mit derselben Id ins neue Konto,
+  Payee, Betrag, Memo, Prüfvermerk, Flag und `import_id` bleiben.
+- S5: beantwortet, die Variante „YNAB behält die Id und verschiebt“ trifft zu, von der Ursprungsseite und von der Gegenseite,
+  in ein Tracking- und in ein Budget-Konto. Folge für das Modell: Ziel wechseln braucht kein Wegnehmen plus Neuanlage, kein
+  `AwaitsCounterpartLink` und keine Stufe 4; die andere Seite wechselt in BB das Konto und bleibt mit ihrer YNAB-Id verknüpft
+  (Ereignis an der anderen Seite statt `TransferCounterpartRemovedInBb` plus `TransferCounterpartAddedInBb`, Umverknüpfung
+  entfällt). Der Spiegel zieht den Kontowechsel heute schon nach (`observe` vergleicht `AccountId`).
+- S13 („YNAB löscht die andere Seite und legt eine neue an“): widerlegt, Folge wie bei S5; „Stufe 4 findet Y'“ entfällt für
+  den Zielwechsel.
+- Aufheben („YNAB entfernt die Gegenbuchung“, Delta mit gelöschter anderer Seite), von beiden Seiten, und Aufheben ohne Payee
+  per PUT mit `payee_id` null: bestätigt.
+- Löschen (ADR 0092 Punkt 4, bisher nur für eine Seite belegt): bestätigt für beide Seiten, auch mit einer Quelle mit
+  `import_id`.
+- M7 (YNAB löscht die andere Seite nicht mit): widerlegt, das Risiko tritt nicht ein. Folge für das Modell: S16 entfällt, BB
+  pusht an der anderen Seite kein zweites DELETE (YNAB antwortet darauf 404).
+- M1 (Löschen an der Gegenbuchung nimmt einen Bankimport mit): bestätigt (Quelle mit `import_id`).
+- M2 (Ziel wechseln an der Gegenbuchung, „Import weg“): widerlegt in der Form, bestätigt im Schaden. Folge für das Modell: der
+  Bankimport wird nicht gelöscht, sondern samt `import_id` ins neue Zielkonto verschoben; das Bankkonto weicht trotzdem von der
+  Bank ab, R1 bleibt richtig, die Begründung lautet „verschoben“ statt „gelöscht“. Gilt heute schon in der Produktion, weil Ziel
+  wechseln an der Gegenseite erlaubt ist.
+- M3 (Aufheben an der Gegenbuchung nimmt die Quelle weg): bestätigt, belegt mit einer Quelle ohne `import_id`.
+- Memo („YNAB führt sie je Seite“, „Memo wird nicht nachgeführt“): widerlegt. Folge für das Modell: YNAB zieht das Memo an der
+  anderen Seite nach, von beiden Seiten. BB führt das Memo an der anderen Seite im selben Anhängen nach (wie den Betrag), sonst
+  bringt der nächste Spiegel-Lauf es dort als Änderung aus YNAB. Flag und Prüfvermerk einer bestehenden Seite hat der Lauf nicht
+  geändert, für sie bleibt „je Seite“ unbelegt.
+- S4 (Wegnehmen vor dem Verknüpfen, YNAB löscht seine Gegenbuchung, der Spiegel kennt sie nicht): YNAB liefert die Löschung im
+  Delta; der Spiegel muss eine gelöschte, unbekannte Id ohne Ereignis übergehen (wie modelliert).
+- Delta-Abruf: nach jeder Handlung beide Seiten. Gelöschte Datensätze tragen `transfer_transaction_id` uneinheitlich (die direkt
+  gelöschte oder aufgehobene Seite ohne, die mit gelöschte Seite beim DELETE mit). Folge für das Modell: Spiegel und Stufe 4
+  stützen sich bei gelöschten Beobachtungen nicht auf `transfer_transaction_id`.
+
+Einschränkungen des Probelaufs (Verifier, 2026-12-07):
+- Das Budget „Test“ hat nur zwei offene Budget-Konten, das dritte Konto C war ein Tracking-Konto. Nicht direkt
+  beobachtet ist ein Zielwechsel an der Ursprungsseite, bei dem Start- und Zielkonto der anderen Seite beide
+  Budget-Konten sind. Sechs gleiche Beobachtungen in den anderen Kombinationen sprechen dafür, dass YNAB die Id auch
+  dort behält.
+- „Keine Ids in der Ausgabe“ gilt für die Zeilen des Tests. Der YNAB-Client loggt bei jedem DELETE den Pfad mit
+  Budget- und Buchungs-Id in die lokale Konsole; ins Repo ist davon nichts gelangt.
+- Die Abschnitte 1 bis 6 oben sind der Stand vor dem Probelauf. Wo dieser Abschnitt widerspricht (Ziel wechseln
+  verschiebt mit derselben Id, Memo wird nachgeführt, M7 und S16 entfallen), gilt dieser Abschnitt.

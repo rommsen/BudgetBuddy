@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 13:09 -- Task verified and completed: ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
+
+**Type:** Work / Task completion
+**Task:** ledger-q5p0v - "Probelauf gegen YNAB: was YNAB bei Übertrag setzen, Ziel wechseln, Aufheben und Löschen an beiden Seiten liefert"
+**Summary:** Probelauf gegen YNAB im Budget Test belegt, was YNAB an beiden Seiten eines Übertrags anlegt, verschiebt und löscht: Ziel wechseln verschiebt die andere Seite mit derselben Id, Aufheben und DELETE nehmen sie mit, das Memo wird nachgeführt
+**Duration:** 1h05m
+**Verification:** PASS (iteration 1)
+**Files changed:** 1
+**Tests added:** 1
+**ADRs written:** none (Abschnitt Probelauf 2026-12 in der Research-Datei)
+
+---
+
 ## 2026-12-07 12:37 -- Batch started: [ledger-q5p0v]
 
 **Type:** Work / Batch start

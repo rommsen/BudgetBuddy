@@ -30,8 +30,13 @@ Wiederherstellen folgt in ledger-r8b3k, der Fall ohne YNAB-Ziel in ledger-n2c7d.
   liest sich unverändert. Zustandsfeld `AwaitsCounterpartLink` samt Spalte. Nicht `CashExpenseAdded` mit Verweis.
 - **Anlegen:** in `setEntryTransfer` und in „Neue Buchung“ als Übertrag (`addLedgerBooking`). Die Gegenbuchung wird nie
   selbst gepusht.
-- **Wegnehmen:** Ziel wechseln, Aufheben, Löschen, Verwerfen an jeder der beiden Seiten nehmen die andere im selben
-  Schritt weg (beim Zielwechsel entsteht im neuen Konto eine neue). Aufheben an einer Seite ohne Payee vor dem
+- **Ziel wechseln:** YNAB verschiebt die andere Seite mit derselben Id ins neue Konto (Probelauf ledger-q5p0v). BB
+  führt das an jeder der beiden Seiten als Kontowechsel der anderen Seite im selben Anhängen nach, sie bleibt
+  verknüpft; kein Wegnehmen und Neuanlegen, kein `AwaitsCounterpartLink` und keine Spiegel-Stufe für den Zielwechsel.
+- **Memo:** Ändert Roman das Memo an einer Seite, führt BB es an der anderen im selben Anhängen nach (YNAB tut es
+  ebenso, Probelauf).
+- **Wegnehmen:** Aufheben, Löschen, Verwerfen an jeder der beiden Seiten nehmen die andere im selben Schritt weg; mit
+  YNAB-Ziel ein DELETE bzw. PUT an der Seite, an der Roman handelt, kein zweiter Aufruf an der anderen (404). Aufheben an einer Seite ohne Payee vor dem
   Übertrag setzt „ohne Payee“ (ADR 0089 Punkt 3 fällt, Nachtrag). R1 wie entschieden.
 - **Spiegel:** vierte Match-Stufe „Gegenbuchung aus BB“ in `resolveEntry` (kein Nachlauf): Eine Beobachtung mit
   `transfer_transaction_id`, deren andere Seite eine in BB angelegte, noch nicht verknüpfte Gegenbuchung hat, wird mit
@@ -52,9 +57,13 @@ Wiederherstellen folgt in ledger-r8b3k, der Fall ohne YNAB-Ziel in ledger-n2c7d.
       verknüpft wird (POST-Antwort verloren).
 - [ ] GIVEN YNABs Gegenbuchung weicht in Betrag oder Datum ab, THEN wird sie trotzdem verknüpft, YNABs Stand steht als
       Beobachtung in der Historie, das Log nennt die Abweichung.
-- [ ] GIVEN Ziel wechseln, Aufheben, Löschen oder Verwerfen an einer der beiden Seiten, THEN ist die andere Seite im
-      selben Schritt weggenommen (beim Zielwechsel im neuen Konto neu angelegt); nach dem nächsten Spiegel-Lauf gibt es
-      keine Dublette und keine lebende verwaiste Buchung.
+- [ ] GIVEN Aufheben, Löschen oder Verwerfen an einer der beiden Seiten, THEN ist die andere Seite im selben Schritt
+      weggenommen; nach dem nächsten Spiegel-Lauf gibt es keine Dublette und keine lebende verwaiste Buchung.
+- [ ] GIVEN Ziel wechseln an einer der beiden Seiten, THEN steht die andere Seite im selben Schritt im neuen Konto,
+      dieselbe Buchung, weiter mit YNAB verknüpft; nach dem nächsten Spiegel-Lauf (YNAB liefert dieselbe Id im neuen
+      Konto) gibt es keine Dublette, die Salden aller drei Konten stimmen.
+- [ ] GIVEN das Memo einer Seite wird geändert, THEN trägt die andere Seite im selben Schritt dasselbe Memo; der
+      nächste Spiegel-Lauf schreibt dazu kein weiteres Ereignis.
 - [ ] GIVEN Aufheben an einer Seite ohne Payee vor dem Übertrag, THEN wird sie eine normale Buchung „ohne Payee“ mit der
       gewählten Kategorie.
 - [ ] GIVEN Ziel wechseln oder Aufheben an einer Seite, deren andere Seite ein Bankimport ist, THEN lehnt BB ohne
@@ -79,7 +88,12 @@ Wiederherstellen folgt in ledger-r8b3k, der Fall ohne YNAB-Ziel in ledger-n2c7d.
 - Angelegt am 2026-12-06. Verfeinert am 2026-12-07 mit taktischem Modell und sechs Antworten von Roman, in vier Tasks
   geschnitten: ledger-q5p0v (Probelauf), diese (Kern mit YNAB-Ziel), ledger-r8b3k (Wiederherstellen beider Seiten),
   ledger-n2c7d (ohne YNAB-Ziel).
-- Vor dem Promoten: Ergebnis von ledger-q5p0v einarbeiten (S5 Zielwechsel, M7 DELETE, Aussehen der Gegenbuchung). Muss
+- Ergebnis von ledger-q5p0v am 2026-12-07 eingearbeitet (Abschnitt „Probelauf 2026-12“ in der Research-Datei; er geht
+  den Abschnitten 1 bis 6 des Modells vor): Ziel wechseln verschiebt mit derselben Id (S5 „verschiebt“, S13
+  widerlegt), Memo wird nachgeführt, DELETE und Aufheben nehmen die andere Seite mit (M7 und S16 entfallen), die
+  Gegenbuchung ist `uncleared`, `approved` true, ohne Flag, ohne `import_id`, ohne Kategorie. Test 5 und das Fake-YNAB
+  in Test 11 des Modells entsprechend bauen. Heute schon in der Produktion: Ziel wechseln an der Gegenseite eines
+  Bankimports verschiebt den Import samt `import_id` in ein anderes Konto; R1 schließt das. Muss
   in einem Stück kommen: Anlegen ohne die Stufe erzeugt Dubletten, Anlegen ohne Wegnehmen verwaiste Buchungen.
 - Risiko (ADR 0112): Ein Fehler in der Verknüpfung zeigt sich als doppelte Buchung im Zielkonto mit echten Daten.
   Prüfliste nach dem Bau: einen Übertrag setzen, spiegeln, beide Konten ansehen.
