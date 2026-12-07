@@ -19,8 +19,8 @@
 // gibt es hier nicht, die Serialisierung macht immer der Proxy. Anfragen prüft der Test am Zustand des Servers
 // (SQLite-Datei oder eine zweite Abfrage), Antworten am Wert im Browser-Kontext.
 //
-// Der Push zu YNAB scheitert ohne Token vor jedem Netzaufruf (`categoryPush`, `splitWriteTools` in
-// `src/Server/Api.fs`); das ist erwartet und nicht Gegenstand des Tests.
+// Ohne Token gibt es kein YNAB-Ziel, die Befehle schreiben nur in BB und rufen YNAB nicht (`categoryPush`,
+// `splitWriteTools` in `src/Server/Api.fs`, ADR 0112); das ist erwartet und nicht Gegenstand des Tests.
 //
 //   npm run test:scripts -- scripts/remoting-roundtrip.test.mjs
 

@@ -686,6 +686,25 @@ let ledgerPushEndpoints =
       "setEntryAmount", "amountPush", "setEntryAmount"
       "retryAmountWriteBack", "amountPush", "retryAmountWriteBack" ]
 
+/// Die Endpoints des Kassenbuchs mit Split- oder Übertrags-Werkzeugen (ledger-h5d2n): Endpoint, die Bindungen
+/// (Name und Fabrik), der Befehl, die Argumente nach `DateTime.UtcNow` und je Bindung die Argumente mit `None` an ihrer
+/// Stelle. Ein `None` statt der Werkzeuge kompilierte, und der Befehl schriebe mit YNAB-Ziel still nur in BB.
+let ledgerToolEndpoints =
+    let split = "tools", "splitWriteTools"
+    let transfer = "transfer", "transferWriteTools"
+    [ "setEntryCategory", [ transfer ], "setEntryCategory", "push transfer", [ "push None" ]
+      "setEntryTransfer", [ transfer ], "setEntryTransfer", "transfer", [ "None" ]
+      "setEntrySplits", [ split ], "setEntrySplits", "tools", [ "None" ]
+      "setEntrySplitsWithAmount", [ split ], "setEntrySplitsWithAmount", "tools", [ "None" ]
+      "retryCategorizationWriteBack", [ split; transfer ], "retryCategorizationOrSplitWriteBack", "push tools transfer", [ "push None transfer"; "push tools None" ]
+      "setEntryAmount", [ split ], "setEntryAmount", "push (tools |> Option.map (fun t -> t.IsTrackingAccount))", [ "push None" ]
+      "retryAmountWriteBack", [ split ], "retryAmountWriteBack", "push tools", [ "push None" ] ]
+
+/// Ein Quelltext-Stück, das das Muster zu `ledgerToolEndpoints` erfüllt, mit den Argumenten `args`.
+let private ledgerToolEndpointSource (endpoint: string) (bindings: (string * string) list) (command: string) (args: string) =
+    let lets = bindings |> List.map (fun (name, factory) -> $"        let! {name} = {factory} ()\n") |> String.concat ""
+    $"    {endpoint} = fun entryId -> async {{\n{lets}        return! Ledger.CommandHandlers.{command} DateTime.UtcNow {args} (Ledger.Events.EntryId entryId)\n    }}\n"
+
 /// Die Lese-Endpoints des Kassenbuchs mit „wartet auf YNAB“ (ledger-w3r9d, ADR 0112 Punkt 4): jeder liest je Anfrage
 /// einmal `ynabTargetActive ()` und gibt den Wert als ersten Parameter an seine Abfrage gleichen Namens. Ein festes
 /// `true` oder `false` kompilierte, und ohne YNAB-Ziel stünde jede Buchung wieder als „noch nicht in YNAB“ da (oder mit
@@ -848,10 +867,18 @@ let private apiWirings =
     // Befehl. Die Befehle sind mit und ohne YNAB-Ziel getestet, die Übergabe im Endpoint erreicht kein Test.
     @ [ for endpoint, factory, command in ledgerPushEndpoints ->
           $@"\b{endpoint}\s*=\s*fun\b[^{{}}]*\{{[^{{}}]*?\blet!\s+push\s*=\s*{factory}\s*\(\)[^{{}}]*?\bLedger\.CommandHandlers\.{command}\s+DateTime\.UtcNow\s+push\b" ]
-    // Split- und Übertrags-Werkzeuge (Review ledger-p4n7c): `ynabWriteToolsWith` ist mit Fake-Einstellungen und
-    // werfendem `connected` getestet (YnabTargetTests), hier bleibt der Anschluss an die echten Einstellungen.
+    // Split- und Übertrags-Werkzeuge (ledger-h5d2n): `ynabPushWith` ist mit Fake-Einstellungen und werfendem
+    // `connected` getestet (LedgerPayeeTests), die Befehle mit und ohne YNAB-Ziel. Hier bleibt der Anschluss an die
+    // echten Einstellungen, der Typ `option` und je Endpoint die Übergabe der Werkzeuge an den Befehl.
     @ [ for kind in [ "Split"; "Transfer" ] ->
-          $@"\b{kind.ToLowerInvariant()}WriteTools\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{kind}WriteTools>\s*=\s*ynabWriteToolsWith\s+Persistence\.Settings\.getSetting\s+connected{kind}WriteTools\s+refused{kind}WriteTools\s*(?:\n\s*\n|\z)" ]
+          $@"\b{kind.ToLowerInvariant()}WriteTools\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.{kind}WriteTools\s+option>\s*=\s*ynabPushWith\s+Persistence\.Settings\.getSetting\s+connected{kind}WriteTools\s*(?:\n\s*\n|\z)" ]
+    @ [ for endpoint, bindings, command, args, _ in ledgerToolEndpoints ->
+          let lets =
+              bindings
+              |> List.map (fun (name, factory) -> $@"[^{{}}]*?\blet!\s+{name}\s*=\s*{factory}\s*\(\)")
+              |> String.concat ""
+          let argsPattern = Regex.Escape(args).Replace(@"\ ", @"\s+")
+          $@"\b{endpoint}\s*=\s*fun\b[^{{}}]*\{{{lets}[^{{}}]*?\bLedger\.CommandHandlers\.{command}\s+DateTime\.UtcNow\s+{argsPattern}(?=\s)" ]
     // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d).
     @ ledgerReadWirings
 
@@ -1040,7 +1067,9 @@ let hostedServiceGuardTests =
                 @ [ for endpoint, factory, command in ledgerPushEndpoints ->
                       $"    {endpoint} = fun entryId -> async {{\n        let! push = {factory} ()\n        return! Ledger.CommandHandlers.{command} DateTime.UtcNow push (Ledger.Events.EntryId entryId)\n    }}\n" ]
                 @ [ for kind in [ "Split"; "Transfer" ] ->
-                      $"let private {kind.ToLowerInvariant()}WriteTools () : Async<Ledger.CommandHandlers.{kind}WriteTools> =\n    ynabWriteToolsWith Persistence.Settings.getSetting connected{kind}WriteTools refused{kind}WriteTools\n\n" ]
+                      $"let private {kind.ToLowerInvariant()}WriteTools () : Async<Ledger.CommandHandlers.{kind}WriteTools option> =\n    ynabPushWith Persistence.Settings.getSetting connected{kind}WriteTools\n\n" ]
+                @ [ for endpoint, bindings, command, args, _ in ledgerToolEndpoints ->
+                      ledgerToolEndpointSource endpoint bindings command args ]
                 // Lese-Endpoints mit „wartet auf YNAB“ (ledger-w3r9d), Gegenbeweise im eigenen Test.
                 @ [ ledgerReadWiringSource ]
                 |> String.concat "\n"
@@ -1190,16 +1219,32 @@ let hostedServiceGuardTests =
                           $"push = {factory} ()\n        return! Ledger.CommandHandlers.{command} ",
                           $"push = async.Return None\n        return! Ledger.CommandHandlers.{command} ",
                           $"{endpoint}: Push ohne Fabrik" ]
-                // Split- und Übertrags-Werkzeuge: ohne echte Einstellungen und immer abgelehnt.
+                // Split- und Übertrags-Werkzeuge (ledger-h5d2n): ohne echte Einstellungen, nie verbunden, ohne Option.
                 @ [ for kind in [ "Split"; "Transfer" ] do
                       yield
-                          $"ynabWriteToolsWith Persistence.Settings.getSetting connected{kind}",
-                          $"ynabWriteToolsWith (fun _ -> async.Return None) connected{kind}",
+                          $"ynabPushWith Persistence.Settings.getSetting connected{kind}",
+                          $"ynabPushWith (fun _ -> async.Return None) connected{kind}",
                           $"{kind}-Werkzeuge ohne Settings"
                       yield
-                          $"connected{kind}WriteTools refused{kind}WriteTools",
-                          $"refused{kind}WriteTools refused{kind}WriteTools",
-                          $"{kind}-Werkzeuge nie verbunden" ] do
+                          $"getSetting connected{kind}WriteTools\n",
+                          $"getSetting (fun _ _ -> fake{kind}WriteTools)\n",
+                          $"{kind}-Werkzeuge nie verbunden"
+                      yield
+                          $"CommandHandlers.{kind}WriteTools option> =",
+                          $"CommandHandlers.{kind}WriteTools> =",
+                          $"{kind}-Werkzeuge ohne Option" ]
+                // Je Endpoint mit Werkzeugen (ledger-h5d2n): `None` statt der Werkzeuge und Werkzeuge ohne Fabrik.
+                @ [ for endpoint, bindings, command, args, noneArgs in ledgerToolEndpoints do
+                      for mutated in noneArgs do
+                          yield
+                              $"{command} DateTime.UtcNow {args} (",
+                              $"{command} DateTime.UtcNow {mutated} (",
+                              $"{endpoint}: {mutated}"
+                      for name, factory in bindings do
+                          yield
+                              $"let! {name} = {factory} ()\n",
+                              $"let! {name} = async.Return None\n",
+                              $"{endpoint}: {name} ohne Fabrik" ] do
                 Expect.isNonEmpty (findMissingApiWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingApiWirings $"// {real}") "nur im Kommentar"
 

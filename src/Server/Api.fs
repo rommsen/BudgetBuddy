@@ -1098,28 +1098,6 @@ let retryPushToYnabWith
                 (Ledger.Events.EntryId entryId)
     }
 
-/// Die Werkzeuge eines YNAB-Schreibwegs nach der einen Entscheidung „YNAB-Ziel“ (`YnabTarget.decide`, ADR 0112
-/// Punkt 1): mit Ziel baut `connected` sie aus Token und Budget, ohne Ziel baut `refused` sie aus dem Fehler. Ohne
-/// Token (fehlt, leer oder nur Leerzeichen) ist es `Unauthorized`, sonst `BudgetNotFound`. Die Befehle rufen die
-/// Werkzeuge ohne Ziel heute nicht mehr (ledger-p4n7c); der Fehler bleibt der Rückfall.
-let ynabWriteToolsWith
-    (setting: string -> Async<string option>)
-    (connected: string -> YnabBudgetId -> 'tools)
-    (refused: YnabError -> 'tools)
-    : Async<'tools> =
-    async {
-        let! tokenOpt, budgetOpt = YnabTarget.settingsWith setting
-        match YnabTarget.decide tokenOpt budgetOpt with
-        | Some target -> return connected target.Token target.Budget
-        | None ->
-            let error =
-                match tokenOpt with
-                | Some token when not (String.IsNullOrWhiteSpace token) ->
-                    YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)"
-                | _ -> YnabError.Unauthorized "No YNAB token configured"
-            return refused error
-    }
-
 /// Die YNAB-Aufrufe des Split-Schreibwegs (ledger-kxme4, ADR 0058) für ein YNAB-Ziel.
 let private connectedSplitWriteTools (token: string) (budget: YnabBudgetId) : Ledger.CommandHandlers.SplitWriteTools =
     {
@@ -1136,20 +1114,10 @@ let private connectedSplitWriteTools (token: string) (budget: YnabBudgetId) : Le
         TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground
     }
 
-/// Die Split-Werkzeuge ohne YNAB-Ziel: jeder Aufruf scheitert mit `error`, kein Spiegel.
-let private refusedSplitWriteTools (error: YnabError) : Ledger.CommandHandlers.SplitWriteTools =
-    {
-        IsTrackingAccount = fun _ -> async { return Error error }
-        PutCategory = fun _ _ -> async { return Error error }
-        PutSplits = fun _ _ -> async { return Error error }
-        Delete = fun _ -> async { return Error error }
-        Create = fun _ -> async { return Error error }
-        TriggerMirror = ignore
-    }
-
-/// Die Split-Werkzeuge mit den echten Einstellungen (`ynabWriteToolsWith`).
-let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools> =
-    ynabWriteToolsWith Persistence.Settings.getSetting connectedSplitWriteTools refusedSplitWriteTools
+/// Die Split-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`, die
+/// Befehle schreiben dann nur in BB (ledger-h5d2n).
+let private splitWriteTools () : Async<Ledger.CommandHandlers.SplitWriteTools option> =
+    ynabPushWith Persistence.Settings.getSetting connectedSplitWriteTools
 
 /// Der YNAB-Aufruf des Übertrags-Schreibwegs (ledger-qvjvs) für ein YNAB-Ziel. Die Ziele prüft der Befehl gegen
 /// `ledger_accounts` (ledger-a7k4t).
@@ -1159,16 +1127,10 @@ let private connectedTransferWriteTools (token: string) (budget: YnabBudgetId) :
         FetchPayees = fun () -> YnabClient.getPayees token budget
     }
 
-/// Die Übertrags-Werkzeuge ohne YNAB-Ziel: jeder Aufruf scheitert mit `error`.
-let private refusedTransferWriteTools (error: YnabError) : Ledger.CommandHandlers.TransferWriteTools =
-    {
-        Push = fun _ _ -> async { return Error error }
-        FetchPayees = fun () -> async { return Error error }
-    }
-
-/// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabWriteToolsWith`).
-let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools> =
-    ynabWriteToolsWith Persistence.Settings.getSetting connectedTransferWriteTools refusedTransferWriteTools
+/// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`:
+/// Übertrag setzen und aufheben lehnen dann ab (ledger-h5d2n, bis ledger-g6x1m).
+let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools option> =
+    ynabPushWith Persistence.Settings.getSetting connectedTransferWriteTools
 
 let ledgerApi : LedgerApi = {
     // Der manuelle Ausloeser "Jetzt spiegeln" (ADR 0014, Punkt 3). Frische-Kriterium
@@ -1405,7 +1367,7 @@ let ledgerApi : LedgerApi = {
                 Ledger.CommandHandlers.setEntryAmount
                     DateTime.UtcNow
                     push
-                    tools.IsTrackingAccount
+                    (tools |> Option.map (fun t -> t.IsTrackingAccount))
                     (Ledger.Events.EntryId entryId)
                     amount
     }

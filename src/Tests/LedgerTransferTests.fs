@@ -141,10 +141,10 @@ let private unwrap (r: Result<'a, string>) : 'a =
     | Error e -> failtest $"Befehl sollte gelingen, war: {e}"
 
 let private setTransfer (probe: TransferProbe) (entryId: EntryId) (target: YnabAccountId) =
-    setEntryTransfer at probe.Tools entryId target |> Async.RunSynchronously
+    setEntryTransfer at (Some probe.Tools) entryId target |> Async.RunSynchronously
 
 let private setCategory (probe: TransferProbe) (entryId: EntryId) (target: CategoryRef option) =
-    setEntryCategory at (Some okCategoryPush) probe.Tools entryId (target |> Option.map (fun c -> c.CategoryId))
+    setEntryCategory at (Some okCategoryPush) (Some probe.Tools) entryId (target |> Option.map (fun c -> c.CategoryId))
     |> Async.RunSynchronously
 
 // ============================================
@@ -280,7 +280,7 @@ let transferCommandTests =
             let tools =
                 { probe.Tools with
                     Push = fun id write -> typesAtPush <- eventTypesOf entryId; probe.Tools.Push id write }
-            let outcome = setEntryTransfer at tools entryId accounts.Target |> Async.RunSynchronously |> unwrap
+            let outcome = setEntryTransfer at (Some tools) entryId accounts.Target |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.WriteBack CategorySent "gesendet"
             Expect.equal outcome.Previous (Some { CategoryId = catA.CategoryId; CategoryName = catA.CategoryName }) "vorher Kategorie A"
@@ -423,7 +423,7 @@ let transferCommandTests =
             Expect.equal view.CategorizationWriteBackFailure (Some reason) "das Detail zeigt den Grund"
             let ok = TransferProbe(Ok ())
             let retried =
-                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) noSplit ok.Tools entryId
+                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) (Some noSplit) (Some ok.Tools) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retried CategorySent "gesendet"
@@ -444,7 +444,7 @@ let transferCommandTests =
             let probe = TransferProbe(Ok ())
             let before = eventTypesOf entryId
             let retried =
-                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) noSplit probe.Tools entryId
+                retryCategorizationOrSplitWriteBack at (Some okCategoryPush) (Some noSplit) (Some probe.Tools) entryId
                 |> Async.RunSynchronously
             Expect.equal retried (Error Server.Validation.transferTargetNotBudgetText) "abgelehnt"
             Expect.isEmpty probe.Calls "kein PUT"
@@ -483,6 +483,41 @@ let transferCommandTests =
             Expect.equal outcome.PreviousTransferAccountId (Some accounts.Second) "vorher Bar"
             Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "neues Ziel"
             Expect.isNone (entryOf entryId).PayeeBeforeTransfer "kein Payee davor"
+
+        // Regressionstest (ledger-h5d2n): ohne YNAB-Ziel schrieb `setEntryTransfer` über die abgelehnten Werkzeuge
+        // `EntryTransferTargetSetInBb` und danach einen Fehlschlag, den „Erneut senden“ ohne Ziel nicht behebt. Bis
+        // ledger-g6x1m (Gegenbuchung in BB) lehnt der Befehl ohne Ziel ab, vor Verknüpfung, Ziel-Prüfung und Payee-Rückfall.
+        testCase "ohne YNAB-Ziel: Übertrag setzen abgelehnt, verknüpft und nicht verknüpft, Ziel mit und ohne Übertrags-Payee" <| fun () ->
+            let accounts = freshAccounts ()
+            let linked, _ = seedLinked accounts
+            let unlinked = newEntryId ()
+            appendAndApply [
+                eventOn unlinked UserInBb (
+                    CashExpenseAdded {
+                        AccountId = accounts.Ledger
+                        Date = DateTime(2026, 11, 4, 0, 0, 0, DateTimeKind.Utc)
+                        Amount = eur -500.00m
+                        Payee = Some "Rewe"
+                        Memo = None
+                        Category = Some catA
+                        Cleared = Uncleared
+                        Approved = false
+                        ImportId = None
+                    }
+                )
+            ]
+            |> Async.RunSynchronously
+            for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
+                for target, targetName in [ accounts.Target, "mit Übertrags-Payee"; accounts.NoPayee, "ohne Übertrags-Payee" ] do
+                    let before = eventTypesOf entryId
+                    Expect.equal
+                        (setEntryTransfer at None entryId target |> Async.RunSynchronously)
+                        (Error "Ein Übertrag lässt sich ohne YNAB noch nicht setzen.")
+                        $"{name}, {targetName}: abgelehnt mit dem Satz"
+                    Expect.equal (eventTypesOf entryId) before $"{name}, {targetName}: kein Ereignis"
+                    let entry = entryOf entryId
+                    Expect.isNone entry.TransferAccountId $"{name}, {targetName}: kein Übertrag"
+                    Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
     ]
 
 // ============================================
@@ -515,7 +550,7 @@ let transferWriteGuardTests =
                     (fun () ->
                         Expect.equal (eventTypesOf entryId) before "noch kein Ereignis während des Laufs"
                         Expect.isEmpty probe.Calls "noch kein PUT")
-                    (setEntryTransfer at probe.Tools entryId accounts.Target)
+                    (setEntryTransfer at (Some probe.Tools) entryId accounts.Target)
             Expect.equal (unwrap result).WriteBack CategorySent "gesendet"
             Expect.equal (eventTypesOf entryId) (before @ [ "EntryTransferTargetSetInBb" ]) "ein Ereignis nach dem Lauf"
             Expect.equal probe.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "ein PUT nach dem Lauf"

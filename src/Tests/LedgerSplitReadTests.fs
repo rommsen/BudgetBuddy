@@ -210,7 +210,7 @@ let splitLocksViewTests =
                 TriggerMirror = ignore
             }
             let outcome =
-                setEntrySplits at tools entryId [ line catA -4.00m; line catB -8.00m ] |> Async.RunSynchronously
+                setEntrySplits at (Some tools) entryId [ line catA -4.00m; line catB -8.00m ] |> Async.RunSynchronously
             match outcome with
             | Ok o -> Expect.equal (o.WriteBack |> function CategorySendFailed _ -> true | _ -> false) true "POST gescheitert"
             | Error e -> failtest e

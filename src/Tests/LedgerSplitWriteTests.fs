@@ -436,7 +436,7 @@ type private ToolsProbe() =
     }
 
 let private setSplits (probe: ToolsProbe) (entryId: EntryId) (lines: TransactionSplit list) =
-    setEntrySplits at probe.Tools entryId lines |> Async.RunSynchronously
+    setEntrySplits at (Some probe.Tools) entryId lines |> Async.RunSynchronously
 
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
@@ -683,7 +683,7 @@ let splitCommandTests =
                 "Log"
 
             probe.PutResult <- Ok ()
-            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
+            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal retry CategorySent "erneut gesendet"
             Expect.equal probe.Puts [ ynabId, twoLines; ynabId, twoLines ] "zweiter PUT"
             Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "Fehlschlag beendet"
@@ -890,7 +890,7 @@ let splitCommandTests =
             retryProbe.DeleteResult <- Error (YnabError.NetworkError "darf nicht aufgerufen werden")
             retryProbe.CreateResult <- Some (Ok "ynab-recreated")
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -937,7 +937,7 @@ let splitCommandTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- Some (HttpStatusCode.Conflict, """{"error":{"id":"409","name":"conflict","detail":"same import_id"}}""")
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
@@ -958,7 +958,7 @@ let splitCommandTests =
                 "der offene Ersatz bleibt"
             let againProbe = ToolsProbe()
             againProbe.CreateHttp <- retryProbe.CreateHttp
-            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) againProbe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some againProbe.Tools) (Some noTransfer) entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1057,7 +1057,7 @@ let splitCommandTests =
             probe.CreateHttp <- Some (HttpStatusCode.Conflict, """{"error":{"id":"409","name":"conflict","detail":"same import_id"}}""")
             let before = eventTypesOf entryId
             let result =
-                setEntrySplitsWithAmount at probe.Tools entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
+                setEntrySplitsWithAmount at (Some probe.Tools) entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
                 |> Async.RunSynchronously
             Expect.equal result (Error replacementPendingText) "abgelehnt mit dem Satz"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
@@ -1079,7 +1079,7 @@ let splitCommandTests =
             let probe = ToolsProbe()
             probe.CreateResult <- Some (Ok "ynab-nach-absturz")
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -1110,7 +1110,7 @@ let splitCommandTests =
             |> Async.RunSynchronously
             let probe = ToolsProbe()
             probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1125,7 +1125,7 @@ let splitCommandTests =
             let again = ToolsProbe()
             again.CreateResult <- Some (Ok "ynab-neu")
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) again.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some again.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "gesendet"
@@ -1143,7 +1143,7 @@ let splitCommandTests =
             let probe = ToolsProbe()
             let mutable amountPushes = 0
             let push = fun _ _ -> async { amountPushes <- amountPushes + 1; return Ok () }
-            let result = retryAmountWriteBack at (Some push) probe.Tools entryId |> Async.RunSynchronously |> unwrap
+            let result = retryAmountWriteBack at (Some push) (Some probe.Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal result AmountSent "gesendet"
             Expect.equal amountPushes 0 "kein Update des Betrags"
             Expect.isEmpty probe.Deletes "kein DELETE"
@@ -1155,13 +1155,13 @@ let splitCommandTests =
             let entryId, _, _ = seedSplit ()
             let failing = ToolsProbe()
             failing.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            setEntrySplitsWithAmount at failing.Tools entryId [ line catA -5.00m; line catB -9.50m ] -14.50m
+            setEntrySplitsWithAmount at (Some failing.Tools) entryId [ line catA -5.00m; line catB -9.50m ] -14.50m
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
             let probe = ToolsProbe()
             probe.CreateHttp <- Some (HttpStatusCode.BadRequest, """{"error":{"id":"400"}}""")
-            match retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools entryId |> Async.RunSynchronously |> unwrap with
+            match retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) entryId |> Async.RunSynchronously |> unwrap with
             | AmountSendFailed reason ->
                 Expect.equal reason "YNAB hat den Betrag abgelehnt: Ersatzbuchung ungültig (HTTP 400)" "Betrag als Gegenstand"
             | other -> failtest $"erwartet Fehlschlag, war {other}"
@@ -1170,11 +1170,11 @@ let splitCommandTests =
             let entryId, _, _ = seedSplit ()
             let probe = ToolsProbe()
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategoryNotSent "nichts zu senden"
-            let amount = retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools entryId |> Async.RunSynchronously |> unwrap
+            let amount = retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal amount AmountNotSent "nichts zu senden"
             Expect.equal probe.WriteCalls 0 "kein Aufruf"
             Expect.isNone (splitLocksOf false (Some (freshImportId ())) (entryOf entryId)) "keine Sperre"
@@ -1234,7 +1234,7 @@ let splitCommandTests =
             Expect.equal probe.MirrorTriggers 0 "kein Spiegel-Anstoß"
             let retryProbe = ToolsProbe()
             retryProbe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
+            retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1259,7 +1259,7 @@ let splitCommandTests =
             Expect.equal failure.BaselineSplits twoLines "Baseline"
 
             probe.DeleteResult <- Ok ()
-            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId |> Async.RunSynchronously |> unwrap
+            let retry = retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal retry CategorySent "gesendet"
             Expect.equal probe.Deletes [ oldId; oldId ] "DELETE wiederholt"
             Expect.equal probe.Creates.Length 1 "ein POST"
@@ -1271,7 +1271,7 @@ let splitCommandTests =
             setSplits probe entryId [ line catC -12.00m ] |> unwrap |> ignore
             Expect.isEmpty (entryOf entryId).Splits "BB hat keinen Split mehr"
             let result =
-                setEntryCategory at (Some (fun _ _ -> async { return Ok () })) noTransfer entryId (Some catA.CategoryId)
+                setEntryCategory at (Some (fun _ _ -> async { return Ok () })) (Some noTransfer) entryId (Some catA.CategoryId)
                 |> Async.RunSynchronously
             match result with
             | Error msg -> Expect.stringContains msg "erneut senden" "Hinweis"
@@ -1362,6 +1362,147 @@ let splitCommandTests =
     ]
 
 // ============================================
+// Split ohne YNAB-Ziel (ledger-h5d2n, ADR 0112 Punkt 3 und 4)
+// ============================================
+//
+// Ohne Ziel bekommt der Befehl keine Werkzeuge (`None`): kein Push, kein Spiegel-Anstoß (der Anstoß hängt an den
+// Werkzeugen), kein Fehlschlag. Vor ledger-h5d2n scheiterte eine nicht verknüpfte Buchung am Verknüpfungszwang und
+// eine verknüpfte auf einem gespiegelten Konto an der Prüfung auf ein Tracking-Konto (`accountCheckFailedText`).
+
+/// Eine nicht verknüpfte Buchung über 12 € auf `account` (in BB erfasst, ohne `import_id`).
+let private seedUnlinkedOn (account: LedgerAccountId) : EntryId =
+    let entryId = newEntryId ()
+    appendAndApply [
+        eventOn entryId UserInBb (
+            CashExpenseAdded {
+                AccountId = account
+                Date = DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc)
+                Amount = eur -12.00m
+                Payee = Some "Kiosk"
+                Memo = None
+                Category = None
+                Cleared = Uncleared
+                Approved = false
+                ImportId = None
+            }
+        )
+    ]
+    |> Async.RunSynchronously
+    entryId
+
+/// Ein BB-eigenes Konto ohne YNAB-Konto (`BbOwned`), je Aufruf neu.
+let private seedBbOwnedAccount () : LedgerAccountId =
+    let id = LedgerAccountId (Guid.NewGuid())
+    saveAccount { Id = id; Name = "Haushaltskasse"; Kind = BankAccount; Link = BbOwned; Closed = false }
+    |> Async.RunSynchronously
+    id
+
+let private splitsWithoutTarget (entryId: EntryId) (lines: TransactionSplit list) =
+    setEntrySplits at None entryId lines |> Async.RunSynchronously
+
+/// Ein Schritt ohne Ziel: geändert, nicht gesendet, genau ein `EntryRecategorized` dazu, kein Fehlschlag.
+let private expectWrittenOnlyInBb (entryId: EntryId) (lines: TransactionSplit list) (what: string) =
+    let before = eventTypesOf entryId
+    let outcome = splitsWithoutTarget entryId lines |> unwrap
+    Expect.equal outcome.Change CategoryChanged $"{what}: geändert"
+    Expect.equal outcome.WriteBack CategoryNotSent $"{what}: nicht gesendet"
+    Expect.equal (eventTypesOf entryId) (before @ [ "EntryRecategorized" ]) $"{what}: nur das Entscheidungs-Ereignis"
+    Expect.isNone (entryOf entryId).CategorizationWriteBackFailure $"{what}: kein Fehlschlag"
+
+/// Abgelehnt mit genau `reason`, ohne Ereignis.
+let private expectRejectedWithoutTarget (entryId: EntryId) (lines: TransactionSplit list) (reason: string) (what: string) =
+    let before = eventTypesOf entryId
+    Expect.equal (splitsWithoutTarget entryId lines) (Error reason) $"{what}: abgelehnt mit dem Satz"
+    Expect.equal (eventTypesOf entryId) before $"{what}: kein Ereignis"
+
+[<Tests>]
+let splitWithoutYnabTests =
+    // Schema erst beim Ausführen eines Testfalls anlegen, nie beim Modul-Laden (ADR 0030).
+    let testCase name body =
+        testCase name (fun () ->
+            initializeLedgerSchema ()
+            global.Persistence.initializeDatabase ()
+            seedCategories ()
+            seedAccount ()
+            body ())
+
+    // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest
+    // (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Ledger Split-Schreibweg ohne YNAB-Ziel (ledger-h5d2n)" [
+
+        // Review-Hinweis 1 aus ledger-p4n7c: ohne Ziel entstand beim Split ein Fehlschlag oder eine Ablehnung.
+        testCase "aufteilen, ändern und aufheben auf einem gespiegelten Konto, verknüpft und nicht verknüpft: nur EntryRecategorized" <| fun () ->
+            let linked, _, _ = seedPlain ()
+            let unlinked = seedUnlinkedOn accountId
+            for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
+                expectWrittenOnlyInBb entryId twoLines $"{name}, aufteilen"
+                Expect.equal (entryOf entryId).Splits twoLines $"{name}: Zeilen in BB"
+                expectWrittenOnlyInBb entryId [ line catA -4.00m; line catC -8.00m ] $"{name}, ändern"
+                expectWrittenOnlyInBb entryId [ line catB -12.00m ] $"{name}, aufheben"
+                Expect.equal (entryOf entryId).Category (Some catB) $"{name}: Kategorie in BB"
+                Expect.isEmpty (entryOf entryId).Splits $"{name}: keine Zeilen mehr"
+
+        testCase "aufteilen auf einem BB-eigenen Konto ohne YNAB-Konto: nur EntryRecategorized" <| fun () ->
+            let entryId = seedUnlinkedOn (seedBbOwnedAccount ())
+            expectWrittenOnlyInBb entryId twoLines "aufteilen"
+            expectWrittenOnlyInBb entryId [ line catA -12.00m ] "aufheben"
+
+        testCase "Betrag und Aufteilung zusammen, verknüpft und nicht verknüpft: EntryAmountChangedInBb und EntryRecategorized" <| fun () ->
+            let linked, _, _ = seedSplit ()
+            let unlinked = seedUnlinkedOn accountId
+            expectWrittenOnlyInBb unlinked twoLines "nicht verknüpft, aufteilen"
+            for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
+                let before = eventTypesOf entryId
+                let outcome =
+                    setEntrySplitsWithAmount at None entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
+                    |> Async.RunSynchronously
+                    |> unwrap
+                Expect.equal outcome.WriteBack CategoryNotSent $"{name}: nicht gesendet"
+                Expect.equal
+                    (eventTypesOf entryId)
+                    (before @ [ "EntryAmountChangedInBb"; "EntryRecategorized" ])
+                    $"{name}: Betrag und Aufteilung, kein EntryAmountWriteBackFailed"
+                let entry = entryOf entryId
+                Expect.equal entry.Amount (eur -15.00m) $"{name}: Betrag in BB"
+                Expect.isNone entry.AmountWriteBackFailure $"{name}: kein Betrags-Fehlschlag"
+                Expect.isNone entry.CategorizationWriteBackFailure $"{name}: kein Fehlschlag"
+
+        // Bis ledger-s2f8v: ohne Gegenbuchung in BB stünde das Zielkonto falsch da, oder YNABs alte Gegenbuchung bliebe
+        // verwaist stehen.
+        testCase "eine Übertragszeile, neu oder schon vorhanden, wird mit dem Satz abgelehnt" <| fun () ->
+            let sentence = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
+            let plain, _, _ = seedPlain ()
+            expectRejectedWithoutTarget plain [ line catA -5.00m; transferLine -7.00m ] sentence "neue Übertragszeile"
+            let unlinked = seedUnlinkedOn (seedBbOwnedAccount ())
+            expectRejectedWithoutTarget unlinked [ line catA -5.00m; transferLine -7.00m ] sentence "neue Übertragszeile, BB-eigenes Konto"
+            let withTransfer =
+                seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Splits = [ line catA -5.00m; transferLine -7.00m ] }
+            expectRejectedWithoutTarget withTransfer twoLines sentence "vorhandene Übertragszeile, ändern"
+            expectRejectedWithoutTarget withTransfer [ line catA -12.00m ] sentence "vorhandene Übertragszeile, aufheben"
+            let result =
+                setEntrySplitsWithAmount at None withTransfer [ line catA -5.00m; line catB -10.00m ] -15.00m
+                |> Async.RunSynchronously
+            Expect.equal result (Error sentence) "mit Betrag: abgelehnt mit dem Satz"
+
+        testCase "es bleiben gesperrt: abgeglichen, fremde import_id, offener Ersatz" <| fun () ->
+            let reconciled = seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Cleared = Reconciled }
+            expectRejectedWithoutTarget reconciled twoLines "Abgeglichene Buchungen lassen sich nicht aufteilen" "abgeglichen"
+            let foreign = seed { observedPayload (freshYnabId ()) (Some $"YNAB:-12000:2026-10-01:{Guid.NewGuid():N}") with Splits = twoLines }
+            expectRejectedWithoutTarget foreign [ line catA -4.00m; line catC -8.00m ] foreignImportIdChangeReason "fremde import_id"
+            let pending, oldId, importId = seedSplit ()
+            appendAndApply [
+                eventOn pending UserInBb (EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"{importId}:r1" })
+            ]
+            |> Async.RunSynchronously
+            expectRejectedWithoutTarget
+                pending
+                [ line catA -4.00m; line catC -8.00m ]
+                "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
+                "offener Ersatz"
+    ]
+
+// ============================================
 // Schreib-Sperre gegen den Spiegel-Lauf (ADR 0055 Punkt 6, ledger-kfd5m)
 // ============================================
 //
@@ -1396,7 +1537,7 @@ let splitWriteGuardTests =
         testCase "Aufteilen während eines Spiegel-Laufs schreibt und pusht erst nach dem Lauf" <| fun () ->
             let entryId, _, _ = seedPlain ()
             let probe = ToolsProbe()
-            waitsForMirror entryId probe (setEntrySplits at probe.Tools entryId twoLines) |> unwrap |> ignore
+            waitsForMirror entryId probe (setEntrySplits at (Some probe.Tools) entryId twoLines) |> unwrap |> ignore
             Expect.equal (eventTypesOf entryId) [ "EntryObservedInYnab"; "EntryRecategorized" ] "Ereignis erst nach dem Lauf"
             Expect.equal probe.Puts.Length 1 "ein PUT"
 
@@ -1411,7 +1552,7 @@ let splitWriteGuardTests =
                 waitsForMirror
                     entryId
                     probe
-                    (retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) probe.Tools noTransfer entryId)
+                    (retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) (Some noTransfer) entryId)
             Expect.equal (unwrap result) CategorySent "gesendet"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Ereignis erst nach dem Lauf"
             Expect.equal probe.Puts.Length 2 "zweiter PUT erst nach dem Lauf"
@@ -1626,7 +1767,7 @@ let private seedCapturedSplit (oldImportId: bool) : EntryId * string =
         eventOn entryId QuickAdd (EntryLinkedToYnab { YnabTransactionId = ynabId })
     ]
     |> Async.RunSynchronously
-    setEntrySplits at (ToolsProbe()).Tools entryId twoLines |> Async.RunSynchronously |> ignore
+    setEntrySplits at (Some (ToolsProbe()).Tools) entryId twoLines |> Async.RunSynchronously |> ignore
     entryId, ynabId
 
 [<Tests>]
@@ -1671,7 +1812,7 @@ let capturedReplacementTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- conflict
             let retry =
-                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools noTransfer entryId
+                retryCategorizationOrSplitWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) (Some noTransfer) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry CategorySent "angekommen, kein Fehlschlag"
@@ -1688,7 +1829,7 @@ let capturedReplacementTests =
             let replacementId = firstReplacementIdOf entryId
             let probe = ToolsProbe()
             probe.CreateResult <- Some (Error (YnabError.NetworkError "Timeout"))
-            setEntrySplitsWithAmount at probe.Tools entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
+            setEntrySplitsWithAmount at (Some probe.Tools) entryId [ line catA -5.00m; line catC -10.00m ] -15.00m
             |> Async.RunSynchronously
             |> unwrap
             |> ignore
@@ -1697,7 +1838,7 @@ let capturedReplacementTests =
             let retryProbe = ToolsProbe()
             retryProbe.CreateHttp <- conflict
             let retry =
-                retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) retryProbe.Tools entryId
+                retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some retryProbe.Tools) entryId
                 |> Async.RunSynchronously
                 |> unwrap
             Expect.equal retry AmountSent "angekommen, kein Fehlschlag"
