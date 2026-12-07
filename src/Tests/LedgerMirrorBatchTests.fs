@@ -283,7 +283,7 @@ let openCaptureTests =
                 { EntryId = holder; OccurredAt = at 3; Actor = UserInBb
                   Body =
                     EntryRestoredInBb {
-                        OldYnabTransactionId = supersededId; NewYnabTransactionId = $"ay81j-{tag}-neu"; NewImportId = None } }
+                        OldYnabTransactionId = Some supersededId; NewYnabTransactionId = Some $"ay81j-{tag}-neu"; NewImportId = None } }
             ]
             |> Async.RunSynchronously
             runOk 3 budget (fetchersFor [ giro ] [ observationOn giro supersededId ]) |> ignore

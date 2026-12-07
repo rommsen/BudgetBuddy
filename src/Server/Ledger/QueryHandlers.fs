@@ -489,7 +489,11 @@ module ReadModel =
             match p.NewCategory with
             | Some c -> $"Übertrag in BB aufgehoben: Kategorie {c.CategoryName}"
             | None -> "Übertrag in BB aufgehoben: ohne Kategorie"
-        | EntryDiscardedInBb _ -> "In BB verworfen (Rückgängig), in YNAB gelöscht"
+        | EntryDiscardedInBb p ->
+            match p.YnabTransactionId with
+            | Some _ -> "In BB verworfen (Rückgängig), in YNAB gelöscht"
+            // Ohne YNAB-Ziel verworfen (ledger-t8k2h): YNAB erfuhr nichts davon.
+            | None -> "In BB verworfen (Rückgängig)"
         | EntryDeletedInBb _ -> "In BB gelöscht"
         | EntryRestoredInBb _ -> "In BB wiederhergestellt"
         | EntryReplacementSentToYnab _ -> "Ersatz an YNAB gesendet"
@@ -1212,15 +1216,18 @@ let getBookingCategoryForPayeeWith
 
 let categoryLoadFailedText = "Die Kategorie konnte nicht geladen werden, bitte erneut versuchen"
 let categoryUnknownText = "Die Kategorie gibt es in YNAB nicht mehr"
+/// Ohne YNAB-Ziel (ledger-t8k2h): BBs Kategorienliste kennt die Id nicht, YNAB wird nicht gefragt.
+let categoryUnknownWithoutYnabText = "Die Kategorie gibt es nicht mehr."
 
 /// Der Name zu einer Kategorie-Id für "Neue Buchung" (ledger-bk3q8, Entscheidung Roman
 /// 2026-11-07): zuerst aus den gespiegelten Stammdaten (`ledger_categories`, ADR 0044), ohne
 /// YNAB-Aufruf. Fehlt die Id dort (in YNAB neu, noch nicht gespiegelt), fragt `fromYnab`
 /// nach. Scheitert der Abruf, ist das `categoryLoadFailedText`; kennt auch YNAB die Id
-/// nicht, `categoryUnknownText`.
+/// nicht, `categoryUnknownText`. Ohne YNAB-Ziel (`fromYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) gilt nur BBs
+/// Liste, eine unbekannte Id ist `categoryUnknownWithoutYnabText` ohne Aufruf.
 let resolveCategoryRefWith
     (mirroredNames: unit -> Async<Map<Guid, string>>)
-    (fromYnab: unit -> Async<YnabResult<YnabCategory list>>)
+    (fromYnab: (unit -> Async<YnabResult<YnabCategory list>>) option)
     (categoryId: YnabCategoryId)
     : Async<Result<CategoryRef, string>> =
     async {
@@ -1229,13 +1236,16 @@ let resolveCategoryRefWith
         match names |> Map.tryFind id with
         | Some name -> return Ok { CategoryId = categoryId; CategoryName = name }
         | None ->
-            match! fromYnab () with
-            | Error err ->
-                // Die Ursache bleibt im Server-Log, der Nutzer bekommt den festen Satz.
-                eprintfn "Kategorie für Neue Buchung nicht geladen: %s" (ynabErrorText err)
-                return Error categoryLoadFailedText
-            | Ok categories ->
-                match categories |> List.tryFind (fun c -> c.Id = categoryId) with
-                | Some c -> return Ok { CategoryId = categoryId; CategoryName = c.Name }
-                | None -> return Error categoryUnknownText
+            match fromYnab with
+            | None -> return Error categoryUnknownWithoutYnabText
+            | Some fromYnab ->
+                match! fromYnab () with
+                | Error err ->
+                    // Die Ursache bleibt im Server-Log, der Nutzer bekommt den festen Satz.
+                    eprintfn "Kategorie für Neue Buchung nicht geladen: %s" (ynabErrorText err)
+                    return Error categoryLoadFailedText
+                | Ok categories ->
+                    match categories |> List.tryFind (fun c -> c.Id = categoryId) with
+                    | Some c -> return Ok { CategoryId = categoryId; CategoryName = c.Name }
+                    | None -> return Error categoryUnknownText
     }

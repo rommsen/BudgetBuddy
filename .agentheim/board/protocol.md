@@ -5,12 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 07:52 -- Task verified and completed: ledger-t8k2h - "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB"
+
+**Type:** Work / Task completion
+**Task:** ledger-t8k2h - "Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB"
+**Summary:** Neue Buchung, Verwerfen, Löschen und Wiederherstellen lesen YnabTarget und schreiben ohne Ziel nur in BB; EntryDiscardedInBb, EntryDeletedInBb, EntryRestoredInBb in Schema-Version 2 mit optionaler YNAB-Id; Übertrag ohne Ziel lehnt bis ledger-g6x1m ab
+**Duration:** 57m
+**Verification:** PASS (iteration 1)
+**Files changed:** 13
+**Tests added:** 24
+**ADRs written:** none (Nachträge in ADR 0091 und 0092)
+
+---
+
 ## 2026-12-07 07:44 -- Task verified and completed: ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
 
 **Type:** Work / Task completion
 **Task:** ledger-w3r9d - "Ohne YNAB-Ziel ist keine Buchung „noch nicht in YNAB“: Marke, Detailleiste, Zu tun, Zähler und Sperren folgen „wartet auf YNAB“"
 **Summary:** Wartet auf YNAB (nicht verknüpft und YNAB-Ziel aktiv) ersetzt not LinkedToYnab in Zeilenmarke, Detailleiste, Löschen-Knopf, Zu tun und den Sperren für Betrag und Payee; der Server rechnet LedgerEntryView.AwaitsYnab je Anfrage
-**Duration:** 59m
+**Duration:** 49m
 **Verification:** PASS (iteration 2)
 **Files changed:** 59
 **Tests added:** 10

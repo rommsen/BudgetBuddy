@@ -362,7 +362,9 @@ type private CategorySources(mirrored: Map<Guid, string>, ynab: YnabResult<YnabC
     member _.FromYnab () =
         ynabCalls <- ynabCalls + 1
         async.Return ynab
-    member this.Resolve(categoryId) = resolveCategoryRefWith this.Mirrored this.FromYnab categoryId
+    member this.Resolve(categoryId) = resolveCategoryRefWith this.Mirrored (Some this.FromYnab) categoryId
+    /// Ohne YNAB-Ziel (ledger-t8k2h): kein Rückfall auf YNAB.
+    member this.ResolveWithoutTarget(categoryId) = resolveCategoryRefWith this.Mirrored None categoryId
 
 let private ynabCategory (category: CategoryRef) : YnabCategory =
     { Id = category.CategoryId; Name = category.CategoryName; GroupName = "Alltag"; Available = None; Hidden = false }
@@ -397,6 +399,23 @@ let categoryResolutionTests =
                 (sources.Resolve (freshCategory "x").CategoryId |> Async.RunSynchronously)
                 (Error categoryUnknownText)
                 "unbekannt"
+
+        // ledger-t8k2h (ADR 0112 Punkt 4): ohne YNAB-Ziel gilt nur BBs Kategorienliste.
+        testCase "ohne YNAB-Ziel kommt der Name aus BBs Kategorienliste" <| fun () ->
+            let category = freshCategory "Kaffee"
+            let sources = CategorySources(Map.ofList [ guidOf category.CategoryId, "Kaffee" ], Error (YnabError.RateLimitExceeded 60))
+            Expect.equal (sources.ResolveWithoutTarget category.CategoryId |> Async.RunSynchronously) (Ok category) "aus der Liste"
+            Expect.equal sources.YnabCalls 0 "YNAB nicht gefragt"
+
+        testCase "ohne YNAB-Ziel ist eine Kategorie, die BBs Liste nicht kennt, ohne YNAB-Abruf abgelehnt" <| fun () ->
+            let category = freshCategory "Neu"
+            // YNAB kennte sie: ohne Ziel darf BB nicht fragen.
+            let sources = CategorySources(Map.empty, Ok [ ynabCategory category ])
+            Expect.equal
+                (sources.ResolveWithoutTarget category.CategoryId |> Async.RunSynchronously)
+                (Error "Die Kategorie gibt es nicht mehr.")
+                "der Satz ohne YNAB-Bezug"
+            Expect.equal sources.YnabCalls 0 "YNAB nicht gefragt"
     ]
 
 // ============================================

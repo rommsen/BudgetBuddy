@@ -366,9 +366,10 @@ type EntryTransferTargetClearedInBbPayload = {
 
 /// Roman hat eine in BB erfasste Buchung mit "Rückgängig" verworfen (ledger-at63w, Actor
 /// `UserInBb`). Erst nachdem YNAB sie gelöscht hat, steht das Ereignis im Log; die Buchung gilt
-/// danach als gelöscht. Trägt die gelöschte YNAB-Id für die Nachvollziehbarkeit.
+/// danach als gelöscht. Trägt die gelöschte YNAB-Id für die Nachvollziehbarkeit; `None`, wenn BB ohne YNAB-Ziel
+/// verworfen hat (ADR 0112 Punkt 4, ledger-t8k2h, Version 2) und YNAB nichts davon erfuhr.
 type EntryDiscardedInBbPayload = {
-    YnabTransactionId: string
+    YnabTransactionId: string option
 }
 
 /// Der Treffer in YNAB, wie er beim Abruf aussah (ADR 0093 Punkt 3): Datum, Betrag, Payee und
@@ -406,7 +407,9 @@ type EntryDiscardedAsDuplicateInBbPayload = {
 /// den "Rückgängig" (`EntryRestoredInBb`) für die Neuanlage in YNAB braucht. Das Konto ist das
 /// der Buchung, es ändert sich nie.
 type EntryDeletedInBbPayload = {
-    YnabTransactionId: string
+    /// Die in YNAB gelöschte Id; `None`, wenn BB ohne YNAB-Ziel gelöscht hat (ADR 0112 Punkt 4, ledger-t8k2h,
+    /// Version 2). Dann hat YNAB die Buchung nie gelöscht.
+    YnabTransactionId: string option
     Date: DateTime
     Amount: Money
     Payee: string option
@@ -428,8 +431,11 @@ type EntryDeletedInBbPayload = {
 /// auf, stiftet die neue YNAB-Id (und die Ersatz-`import_id`) und hält die alte als abgelöst fest
 /// (ADR 0058 Punkt 5).
 type EntryRestoredInBbPayload = {
-    OldYnabTransactionId: string
-    NewYnabTransactionId: string
+    /// Die im Lösch-Ereignis festgehaltene YNAB-Id; `None`, wenn das Löschen ohne YNAB lief (Version 2).
+    OldYnabTransactionId: string option
+    /// Die Id der Neuanlage in YNAB; `None`, wenn BB ohne YNAB wiederhergestellt hat (ohne YNAB-Ziel oder nach
+    /// einem Löschen ohne YNAB, ledger-t8k2h). Dann stiftet das Ereignis keine Verknüpfung.
+    NewYnabTransactionId: string option
     /// Die Ersatz-`import_id` (`replacementImportId`); `None`, wenn die Buchung keine hatte.
     NewImportId: string option
 }
@@ -759,7 +765,9 @@ let categorySettingEventTypes : string list =
 /// `EntryImportedFromComdirect` und `CashExpenseAdded` schreiben seit ADR 0032 Version 2
 /// (`approved`, bei `EntryObservedInYnab` zusätzlich Flag); Version 1 bleibt lesbar.
 /// `CashExpenseAdded` schreibt seit ledger-p3vq8 Version 3 (`importId`). `EntryPayeeChangedInBb`
-/// schreibt seit ledger-pkrwd Version 2 (`newPayee` darf `null` sein, "Payee entfernt").
+/// schreibt seit ledger-pkrwd Version 2 (`newPayee` darf `null` sein, "Payee entfernt"). `EntryDiscardedInBb`,
+/// `EntryDeletedInBb` und `EntryRestoredInBb` schreiben seit ledger-t8k2h Version 2 (YNAB-Ids dürfen `null` sein,
+/// ohne YNAB-Ziel).
 let schemaVersion (body: LedgerEventBody) : int =
     match body with
     | EntryObservedInYnab _ -> 2
@@ -800,9 +808,9 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryPushToYnabFailed _ -> 1
     | EntryTransferTargetSetInBb _ -> 1
     | EntryTransferTargetClearedInBb _ -> 1
-    | EntryDiscardedInBb _ -> 1
-    | EntryDeletedInBb _ -> 1
-    | EntryRestoredInBb _ -> 1
+    | EntryDiscardedInBb _ -> 2
+    | EntryDeletedInBb _ -> 2
+    | EntryRestoredInBb _ -> 2
     | EntryReplacementSentToYnab _ -> 1
     | EntryRestoreSentToYnab _ -> 1
     | EntryReplacementRejectedByYnab _ -> 1
@@ -1421,10 +1429,16 @@ module Codec =
         })
 
     let encodeDiscardedInBb (p: EntryDiscardedInBbPayload) =
-        Encode.object [ "ynabTransactionId", Encode.string p.YnabTransactionId ]
+        Encode.object [ "ynabTransactionId", encodeOptionalString p.YnabTransactionId ]
 
+    /// Version 1 (ledger-at63w): die YNAB-Id ist immer ein Text.
+    let decodeDiscardedInBbV1 : Decoder<EntryDiscardedInBbPayload> =
+        Decode.object (fun get -> { YnabTransactionId = Some (get.Required.Field "ynabTransactionId" Decode.string) })
+
+    /// Version 2 (ledger-t8k2h): `null` ohne YNAB-Ziel. Das Feld ist Pflicht, wie bei `decodePayeeChangedInBb`.
     let decodeDiscardedInBb : Decoder<EntryDiscardedInBbPayload> =
-        Decode.object (fun get -> { YnabTransactionId = get.Required.Field "ynabTransactionId" Decode.string })
+        Decode.object (fun get ->
+            { YnabTransactionId = get.Required.Field "ynabTransactionId" (Decode.option Decode.string) })
 
     let encodeHeldAsPossibleDuplicate (p: EntryHeldAsPossibleDuplicatePayload) =
         Encode.object [
@@ -1464,7 +1478,7 @@ module Codec =
 
     let encodeDeletedInBb (p: EntryDeletedInBbPayload) =
         Encode.object [
-            "ynabTransactionId", Encode.string p.YnabTransactionId
+            "ynabTransactionId", encodeOptionalString p.YnabTransactionId
             "date", encodeDate p.Date
             "amount", encodeMoney p.Amount
             "payee", encodeOptionalString p.Payee
@@ -1478,9 +1492,10 @@ module Codec =
             "importId", encodeOptionalString p.ImportId
         ]
 
-    let decodeDeletedInBb : Decoder<EntryDeletedInBbPayload> =
+    /// Version 1 und 2 unterscheiden sich nur in der YNAB-Id (Version 2: `null` ohne YNAB-Ziel, ledger-t8k2h).
+    let private decodeDeletedInBbWith (ynabTransactionId: Decoder<string option>) : Decoder<EntryDeletedInBbPayload> =
         Decode.object (fun get -> {
-            YnabTransactionId = get.Required.Field "ynabTransactionId" Decode.string
+            YnabTransactionId = get.Required.Field "ynabTransactionId" ynabTransactionId
             Date = get.Required.Field "date" decodeDate
             Amount = get.Required.Field "amount" decodeMoney
             Payee = get.Optional.Field "payee" Decode.string
@@ -1494,19 +1509,32 @@ module Codec =
             ImportId = get.Optional.Field "importId" Decode.string
         })
 
+    /// Version 1 (ledger-z6sya): die YNAB-Id ist immer ein Text.
+    let decodeDeletedInBbV1 : Decoder<EntryDeletedInBbPayload> = decodeDeletedInBbWith (Decode.map Some Decode.string)
+
+    /// Version 2 (ledger-t8k2h): `null` ohne YNAB-Ziel.
+    let decodeDeletedInBb : Decoder<EntryDeletedInBbPayload> = decodeDeletedInBbWith (Decode.option Decode.string)
+
     let encodeRestoredInBb (p: EntryRestoredInBbPayload) =
         Encode.object [
-            "oldYnabTransactionId", Encode.string p.OldYnabTransactionId
-            "newYnabTransactionId", Encode.string p.NewYnabTransactionId
+            "oldYnabTransactionId", encodeOptionalString p.OldYnabTransactionId
+            "newYnabTransactionId", encodeOptionalString p.NewYnabTransactionId
             "newImportId", encodeOptionalString p.NewImportId
         ]
 
-    let decodeRestoredInBb : Decoder<EntryRestoredInBbPayload> =
+    /// Version 1 und 2 unterscheiden sich nur in den YNAB-Ids (Version 2: `null` ohne YNAB, ledger-t8k2h).
+    let private decodeRestoredInBbWith (ynabTransactionId: Decoder<string option>) : Decoder<EntryRestoredInBbPayload> =
         Decode.object (fun get -> {
-            OldYnabTransactionId = get.Required.Field "oldYnabTransactionId" Decode.string
-            NewYnabTransactionId = get.Required.Field "newYnabTransactionId" Decode.string
+            OldYnabTransactionId = get.Required.Field "oldYnabTransactionId" ynabTransactionId
+            NewYnabTransactionId = get.Required.Field "newYnabTransactionId" ynabTransactionId
             NewImportId = get.Optional.Field "newImportId" Decode.string
         })
+
+    /// Version 1 (ledger-z6sya): beide YNAB-Ids sind immer Text.
+    let decodeRestoredInBbV1 : Decoder<EntryRestoredInBbPayload> = decodeRestoredInBbWith (Decode.map Some Decode.string)
+
+    /// Version 2 (ledger-t8k2h): `null` ohne YNAB.
+    let decodeRestoredInBb : Decoder<EntryRestoredInBbPayload> = decodeRestoredInBbWith (Decode.option Decode.string)
 
     let encodeReplacementSent (p: EntryReplacementSentPayload) =
         Encode.object [
@@ -1792,10 +1820,16 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
     | "EntryTransferTargetClearedInBb", 1 ->
         Decode.fromString Codec.decodeTransferTargetClearedInBb payload |> Result.map EntryTransferTargetClearedInBb
     | "EntryDiscardedInBb", 1 ->
+        Decode.fromString Codec.decodeDiscardedInBbV1 payload |> Result.map EntryDiscardedInBb
+    | "EntryDiscardedInBb", 2 ->
         Decode.fromString Codec.decodeDiscardedInBb payload |> Result.map EntryDiscardedInBb
     | "EntryDeletedInBb", 1 ->
+        Decode.fromString Codec.decodeDeletedInBbV1 payload |> Result.map EntryDeletedInBb
+    | "EntryDeletedInBb", 2 ->
         Decode.fromString Codec.decodeDeletedInBb payload |> Result.map EntryDeletedInBb
     | "EntryRestoredInBb", 1 ->
+        Decode.fromString Codec.decodeRestoredInBbV1 payload |> Result.map EntryRestoredInBb
+    | "EntryRestoredInBb", 2 ->
         Decode.fromString Codec.decodeRestoredInBb payload |> Result.map EntryRestoredInBb
     | "EntryReplacementSentToYnab", 1 ->
         Decode.fromString Codec.decodeReplacementSent payload |> Result.map EntryReplacementSentToYnab

@@ -808,7 +808,8 @@ let private apiWirings =
       @"\blet!\s+known\s*=\s*Ledger\.CommandHandlers\.loadKnownTransferPayees\s*\(\)\s+return!\s+YnabClient\.updateSplits\s+known\s+token\s+budget\s+ynabTransactionId\s+splits\b"
       // Rückfall für ein Übertrags-Ziel ohne gespeicherte Payee beim Setzen, Erneut senden und Erfassen (Review
       // ledger-a7k4t): `withTransferPayeeFallback` ist mit zählendem Payee-Port getestet, hier bleibt der Anschluss.
-      @"\bFetchPayees\s*=\s*fun\s*\(\)\s*->\s*ports\.LoadYnabPayees\s+token\s+budget\b"
+      // Seit ledger-t8k2h nur mit YNAB-Ziel (`ynab` in `addLedgerBookingWith`).
+      @"\bFetchPayees\s*=\s*ynab\s*\(fun\s+token\s+budget\s*\(\)\s*->\s*ports\.LoadYnabPayees\s+token\s+budget\)"
       @"\bFetchPayees\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getPayees\s+token\s+budget\b"
       @"\bgetLedgerBookingDefaultsWith\s+Persistence\.Settings\.getSetting\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\b"
       @"\bgetBookingCategoryForPayeeWith\s+Ledger\.Persistence\.loadLastPayeeCategory\s+Persistence\.Rules\.getAllRules\s+payee\b"
@@ -1012,7 +1013,7 @@ let hostedServiceGuardTests =
                   "let liveEntryDeletionPorts : EntryDeletionPorts = {\n    Setting = Persistence.Settings.getSetting\n    Delete = YnabClient.deleteTransaction\n    Create = createReplacementWithLedgerPayees\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n}\n"
                   "        let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n        return! YnabClient.createReplacement known token budget replacement\n"
                   "                            let! known = Ledger.CommandHandlers.loadKnownTransferPayees ()\n                            return! YnabClient.updateSplits known token budget ynabTransactionId splits\n"
-                  "FetchPayees = fun () -> ports.LoadYnabPayees token budget\n"
+                  "FetchPayees = ynab (fun token budget () -> ports.LoadYnabPayees token budget)\n"
                   "FetchPayees = fun () -> YnabClient.getPayees token budget\n"
                   "Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow\n"
                   "Ledger.QueryHandlers.getBookingCategoryForPayeeWith\n            Ledger.Persistence.loadLastPayeeCategory\n            Persistence.Rules.getAllRules\n            payee\n"
@@ -1160,7 +1161,7 @@ let hostedServiceGuardTests =
                   "YnabClient.updateSplits known token", "YnabClient.updateSplits Map.empty token", "Aufteilen mit leerer Payee-Liste"
                   "YnabClient.createReplacement known token", "YnabClient.createReplacement Map.empty token", "Neuanlage mit leerer Payee-Liste"
                   "LoadYnabPayees = YnabClient.getPayees", "LoadYnabPayees = (fun _ _ -> async.Return (Ok []))", "Erfassen ohne YNAB-Payees"
-                  "FetchPayees = fun () -> ports.LoadYnabPayees token budget", "FetchPayees = fun () -> async.Return (Ok [])", "Erfassen ohne Payee-Rückfall"
+                  "FetchPayees = ynab (fun token budget () -> ports.LoadYnabPayees token budget)", "FetchPayees = ynab (fun token budget () -> async.Return (Ok []))", "Erfassen ohne Payee-Rückfall"
                   "FetchPayees = fun () -> YnabClient.getPayees token budget", "FetchPayees = fun () -> async.Return (Ok [])", "Übertrag setzen ohne Payee-Rückfall"
                   "getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value", "getLedgerBookingDefaultsWith Persistence.Settings.getSetting TimeZoneInfo.Utc", "Vorbelegung in UTC"
                   "Persistence.Rules.getAllRules\n            payee", "(fun () -> async.Return [])\n            payee", "Kategorie zum Payee ohne Regeln"

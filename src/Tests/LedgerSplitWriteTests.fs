@@ -159,7 +159,7 @@ let splitDomainTests =
             let restored =
                 apply (Some restorePending) (
                     eventOn entryId YnabMirror (
-                        EntryRestoredInBb { OldYnabTransactionId = "alt"; NewYnabTransactionId = "neu"; NewImportId = Some "BB:abc:r1" }
+                        EntryRestoredInBb { OldYnabTransactionId = Some "alt"; NewYnabTransactionId = Some "neu"; NewImportId = Some "BB:abc:r1" }
                     )
                 )
             Expect.isNone restored.PendingReplacement "EntryRestoredInBb schließt ab"
