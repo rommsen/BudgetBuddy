@@ -6,7 +6,7 @@ type: feature
 context: ledger
 created: 2026-12-06
 completed:
-depends_on: [ledger-t8k2h]
+depends_on: [ledger-h5d2n]
 blocks: []
 tags: [etappe-4, ohne-ynab, uebertrag, gegenbuchung, spiegel, server]
 related_adrs: ["0112", "0016", "0021", "0106"]

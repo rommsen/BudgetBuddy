@@ -5,6 +5,34 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 06:54 -- Modeling / Refined: ledger-w3r9d - Lesesicht wartet auf YNAB
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code verfeinert (Plan-Agent, Stand 55e78f43). Feldform entschieden: Pflicht-Bool AwaitsYnab je Buchung in LedgerEntryView, vom Server gerechnet; der Client liest LinkedToYnab nicht mehr. Sperren für Betrag und Payee hier, Abbrüche der übrigen Befehle in ledger-t8k2h und ledger-h5d2n. getYnabPushState bleibt bei ledger-c9j4q, der Zähler nach dem Abruf bei banking-import-m7b3z. Texte der Duplikat-Karte bleiben bis Punkt 7. Browser-Test für die Zeile entfällt (reine Funktion, unter .NET geprüft).
+
+---
+
+## 2026-12-07 06:54 -- Modeling / Refined: ledger-t8k2h - Neue Buchung, Verwerfen, Löschen und Wiederherstellen laufen ohne YNAB-Ziel allein in BB
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code verfeinert (Plan-Agent, Stand 55e78f43) und geteilt. Diese Task behält Neuanlage, Verwerfen, Löschen, Wiederherstellen, unbekannte Kategorie und Schema-Version 2 von EntryDiscardedInBb, EntryDeletedInBb, EntryRestoredInBb. Ports als Option wie ledger-p4n7c, kein neuer Vertrag in src/Shared. Entschieden: Alles, was einen Übertrag ohne Ziel anfasst, lehnt bis ledger-g6x1m mit festem Satz ab (Abweichung vom ersten Task-Text, Roman informiert). ledger-g6x1m hängt jetzt an ledger-h5d2n.
+**Split into:** ledger-h5d2n
+
+---
+
+## 2026-12-07 06:54 -- Modeling / Captured: ledger-h5d2n - "Split ohne YNAB-Ziel allein in BB; Übertrag setzen und aufheben lehnen ohne Ziel ausdrücklich ab bis ledger-g6x1m"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Abgeteilt aus ledger-t8k2h beim Verfeinern: Split ohne YNAB-Ziel allein in BB, Werkzeuge als Option, Übertrag setzen und aufheben lehnen ohne Ziel bis ledger-g6x1m ab.
+
+---
+
 ## 2026-12-06 23:20 -- Work session ended
 
 **Type:** Work / Session end
