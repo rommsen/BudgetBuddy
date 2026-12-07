@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-07 08:54 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** rund 1h30m (Batch-Start 06:55 bis Sitzungsende, Uhr des Rechners)
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-t8k2h: 1, ledger-w3r9d: 2
+**Commits:** 7 (Batch-Start, 2 Integrationen, Kann-Zeilen, Review-Fixes, Review-Lauf mit Fahrplan, Sitzungsende)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (2 tasks)
+**Carry-over:** none — working tree clean
+**Result source:** beide Tasks sidecar, layout both+sentinel, keine Reparaturen
+**Review:** /review-agents lief über 1ec4d202..cdc53f71 (review-backend, review-frontend, review-tests), Fixes in 74c44fa7, Gate auf main VERIFY: PASS (dotnet 6670, node 465). Für den Rest ist kein weiterer Review-Lauf offen.
+**Hinweis:** Zwei Browser-Tests fielen je einmal aus, während zwei Gates parallel liefen; README-Bullets Buchung löschen und YNAB-Ziel wurden von beiden Tasks ersetzt und von Hand zusammengeführt.
+
+---
+
 ## 2026-12-07 08:54 -- Review-Lauf: 1ec4d202..cdc53f71 (ledger-t8k2h, ledger-w3r9d)
 
 **Type:** Review / Review-Lauf
