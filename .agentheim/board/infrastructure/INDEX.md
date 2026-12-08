@@ -10,9 +10,9 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
+- **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 0
+- **Doing:** 1
 - **Done:** 61
 <!-- task-counts:end -->
 
@@ -22,6 +22,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-s4w7k** — "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg" (chore) — `doing/infrastructure-s4w7k-zustandsliste-des-sweeps-zusammenstreichen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
@@ -56,7 +57,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **infrastructure-b2d9t** — "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist" (chore) — `backlog/infrastructure-b2d9t-browser-tests-ausduennen.md`
-- **infrastructure-s4w7k** — "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg" (chore) — `backlog/infrastructure-s4w7k-zustandsliste-des-sweeps-zusammenstreichen.md`
 - **infrastructure-p4wa4** — README-Delta-Gate, Liste „ganz nachlesen“ über die ganze README (chore) — `backlog/infrastructure-p4wa4-readme-nachlesen-ganze-readme.md`
 - **infrastructure-hgbey** — "Kann-Sammlung infrastructure" (chore) — `backlog/infrastructure-hgbey-kann-sammlung-infrastructure.md`
 - **infrastructure-phadg** — "Altlasten nach der Test-Doktrin: nachgebaute Tests und Quelltext-Tests auf View-Verdrahtung ersetzen" (chore) — `backlog/infrastructure-phadg-altlasten-test-doktrin.md`

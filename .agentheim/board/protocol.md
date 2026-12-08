@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 21:08 -- Batch started: [infrastructure-s4w7k]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
+**Parallel:** false
+
+---
+
+## 2026-12-08 21:08 -- Modeling / Promoted: infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-08 21:08 -- Review-Lauf: 01a38f99..cb4b8fea
 
 **Type:** Review / Review-Lauf
