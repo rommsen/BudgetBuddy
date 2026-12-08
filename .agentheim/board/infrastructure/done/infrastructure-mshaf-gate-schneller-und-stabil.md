@@ -1,7 +1,7 @@
 ---
 id: infrastructure-mshaf
 title: "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
-status: doing
+status: done
 type: chore
 context: infrastructure
 created: 2026-11-06
@@ -240,3 +240,71 @@ it can be promoted. Herkunft: nicht blockierender Hinweis des Verifiers von ledg
 ## Nachtrag 2026-11-20
 - Expecto braucht wieder 65 s statt 14 s. Messung und Hebel stehen in infrastructure-x7p2e (eigene Task, von Roman bestellt). Die Annahme bei pgpb6 („nur noch rund 14 s wert“) ist damit überholt.
 - Der Layout-Sweep läuft nur noch bei 412 und 1440 px (512a1cf0, Romans Entscheidung): test:scripts 204 statt 288 s.
+
+## Outcome
+
+Das Gate läuft ohne Sweeps, mit zwei Strängen, und bei einem Diff ohne Client-Pfade ohne Browser-Tests außer `[fable]`.
+
+**Gewählter Trennmechanismus**
+- Sweeps: über den Dateinamen. `scripts/*-invariants.test.mjs` (heute `layout-invariants.test.mjs` und `key-invariants.test.mjs`) läuft nur in `npm run test:sweeps` (`run-guards.mjs --sweeps`), `npm run test:scripts` lässt diese Dateien aus. Keine Datei wurde umbenannt, die Namen passen schon auf das Muster; die vielen Verweise in Doku und Kommentaren bleiben gültig. Ein Namensmuster für Tests (`--test-skip-pattern`) allein reicht nicht: node:test führt `before`-Hooks (Frontend und Chromium starten) auch aus, wenn alle Tests einer Datei übersprungen werden (nachgemessen mit Node 26.12.1).
+- Browser-Tests nur bei Client-Änderungen: `verify.sh` ruft vor Schritt 6 `node scripts/gate-scope.mjs` (`changedPaths` plus die reine Funktion `selectScope`) und setzt `BB_GUARD_SCOPE`. `changedPaths` ruft git mit `-c core.quotePath=false`, `-z` und beim Diff mit `--no-renames`: eine Umbenennung zählt mit altem und neuem Pfad, Pfade mit Umlaut oder Leerzeichen bleiben ganz. Bei `ohne-browser` lässt `run-guards.mjs` (`planRun`, `reducedFiles`) jede Datei mit echtem Playwright-Import (Import-Zeile am Zeilenanfang oder `import(…)` ohne Anführungszeichen davor; ein Import als Text in Testdaten zählt nicht) ohne `[fable]`-Test ganz weg (heute 35 Dateien) und überspringt in den übrigen per `--test-skip-pattern` die Tests mit `[layout]`, `[fokus]`, `[tastatur]`, `[scroll]`, `[flow:…]`. Übersprungene Tests erscheinen in der node-Zusammenfassung nicht als `skipped`, das Gate bleibt bei „Übersprungene Pflichttests zählen als rot“. Ausgabe von `verify.sh`: Umfang und Grund, die ausgelassenen Dateien, die Sweep-Dateien; Schlusszeile `VERIFY: PASS (…, node N grün, Browser-Tests außer [fable] übersprungen, …)`.
+
+**Vorher und nachher** (vorher: Messung vom 2026-12-08 aus der Task und Zählung; nachher: Läufe auf dem Endstand)
+
+| | vorher (4 Stränge) | nachher, Diff mit Client-Pfaden | nachher, Diff nur `src/Server` und `src/Tests` |
+|---|---|---|---|
+| dotnet build | | 1 bis 2 s (inkrementell) | 48 s (frische Kopie ohne `obj/`) |
+| Expecto | | 48 bis 53 s | 52 s |
+| npm run build | | 34 bis 36 s | 38 s |
+| guard:classes, guard:tokens | | je 0 bis 1 s | je 0 bis 1 s |
+| test:scripts | 350 s, 465 Tests | 243 bis 249 s, 438 (Iteration 1) und 441 Tests (Iteration 2) | 83 s, 354 Tests (Iteration 1) |
+| ganzes Gate | rund 8 min | 331, 335, 332 s (Iteration 1), 339 s (Iteration 2) | 223 s (Iteration 1) |
+| test:sweeps | im Gate (Sweeps 167 + 72 s, Gegenbeweise rund 215 s Summe über Stränge) | 300 s, 48 Tests, eigener Lauf | |
+
+Zählung test:scripts vorher: 441 nach Iteration 2, minus 24 neue Tests (19 in `gate-scope.test.mjs`, 3 in `deploy-sweeps.test.mjs`, 2 in `run-guards.test.mjs`), plus 48 Sweep-Tests = 465. In `test:sweeps` laufen 48 Tests (35 aus `layout-invariants.test.mjs`, 13 aus `key-invariants.test.mjs`, je Kennung: layout 35, fokus 2, tastatur 11); das sind genau die 48 `test(`-Aufrufe beider Dateien, keiner geht verloren, keiner läuft doppelt (der Wächter belegt, dass jede Testdatei in genau einem Lauf steht).
+
+**Ziele der Task**
+- Diff nur Server und Tests: 223 s, Ziel unter 2,5 min (150 s) verfehlt. Die festen Schritte allein (dotnet build 48 s in der frischen Kopie, Expecto 52 s, npm run build 38 s) brauchen 138 s; test:scripts davon unabhängig 83 s. In einem Worktree mit gebautem `obj/` fällt der dotnet build auf rund 2 s, dann geschätzt (nicht gemessen) rund 175 s. Gemessen in einer Kopie des Worktrees unter dem Scratchpad mit eigenem Wegwerf-Git (Commit des Endstands als `main`, Branch mit je einer Kommentarzeile in `src/Server/Program.fs` und `src/Tests/Main.fs`), `VERIFY: PASS`, Lastschnitt 4,37 bis 4,89. Die Kopie ist gelöscht.
+- Diff mit Client-Pfaden (dieser Worktree, `scripts/` geändert): 331 bis 335 s, Ziel unter 4 min verfehlt. test:scripts allein 244 s mit 438 Tests. Den Rest holen infrastructure-s4w7k und infrastructure-b2d9t (weniger Browser-Tests); mehr Parallelität ist nach der Task keine Option.
+
+**Drei volle `./verify.sh`-Läufe hintereinander auf dem Stand von Iteration 1** (Umfang `alle`, weil der Diff `scripts/` berührt)
+1. `VERIFY: PASS`, 331 s, dotnet 6720 grün, node 438 grün; `uptime` vorher 4,22 4,09 5,01, nachher 3,06 4,21 4,83.
+2. `VERIFY: PASS`, 335 s, dotnet 6720 grün, node 438 grün; vorher 3,06 4,21 4,83, nachher 5,40 4,39 4,67.
+3. `VERIFY: PASS`, 332 s, dotnet 6720 grün, node 438 grün; vorher 5,40 4,39 4,67, nachher 4,77 4,78 4,85.
+Dazu ein erster Lauf vor dem Feinschliff: `VERIFY: PASS`, 386 s (Lastschnitt 4,89 bis 5,07).
+
+**`npm run test:sweeps` auf dem Stand von Iteration 1** (Iteration 2 ändert an Sweep-Dateien und `run-guards.mjs` nichts): grün, 48 von 48, 300 s (eigener vite build eingeschlossen), `uptime` vorher 2,87 4,41 5,42, nachher 4,37 4,11 5,02.
+
+**Weitere Kriterien**
+- Wächter ohne Browser in `scripts/gate-scope.test.mjs`: kein Sweep-, Gegenbeweis- oder Werkzeug-Test im Gate-Lauf, jede Testdatei in genau einem Lauf, keine Datei mit `node:test` und Browser außerhalb von `*.test.mjs`. Gegenbeweise: vier Sweep-Dateien, die das Muster verfehlen (Sweep-, Gegenbeweis-, `settle`- und P1-Test), werden je gemeldet; eine Sweep-Datei ohne Browser und eine `.sweep.mjs` ebenso.
+- Pfadauswahl als reine Funktion `selectScope` getestet: nur Server und Tests, nur Doku, Client, Shared, `scripts/`, Styles, `vite.config.js`, `index.html`, Paketdateien, ähnliche Namen außerhalb, leerer Diff, unbestimmbarer Diff, `BB_VERIFY_FULL=1`. `changedPaths` gegen echte Wegwerf-Repos unter `os.tmpdir()` (git nur mit `-C`): Umbenennung aus `src/Client/` heraus (committet im Worktree und gestaged auf `main`), neue Client-Datei mit Umlaut (neu und committet), Client-Datei mit Leerzeichen, gelöschte Client-Datei ergeben je `alle`; nur `src/Server/` ergibt `ohne-browser` mit den genauen Pfaden; ohne Zweig `main` ist der Diff unbestimmbar. Gegenprobe ohne `--no-renames`, `-z` und `core.quotePath=false`: Umbenennung und Umlaut ergeben `ohne-browser` (rot gegenüber dem Soll).
+- `TEST_CONCURRENCY` 2 (`DEFAULT_CONCURRENCY`, `concurrencyFrom`), `BB_GUARD_CONCURRENCY` überschreibt (auch im Kindprozess geprüft). Kopplungswächter: CLAUDE.md nennt „mit 2 Testdateien parallel (`TEST_CONCURRENCY`“, `run-guards.test.mjs` vergleicht die Zahl.
+- Zustandszähler: `MAX_LAYOUT_STATES = 165` in `scripts/gate-scope.mjs` (heutiger Stand, 165 Zustände), `stateLimitViolation`; Gegenbeweis mit 166 Zuständen ist rot und nennt Zahl und Konstante.
+- `scripts/deploy.sh` ruft vor dem Push `npm run test:sweeps`, bricht bei Rot mit „Deploy abgebrochen“ und dem Schalter `--skip-sweeps` ab; `--skip-sweeps` meldet „Sweeps übersprungen (--skip-sweeps)“. Belegt in `scripts/deploy-sweeps.test.mjs` mit `git`- und `npm`-Attrappen im PATH (kein echter Push, kein Deploy).
+- Doktrin Punkt 5 und 8 (`.claude/rules/test-doctrine.md`), Kopfsatz der Doktrin, `CLAUDE.md` (Abschnitt „Gate“ und der Absatz zu den Browser-Kennungen) und `.claude/agents/review-tests.md` nachgezogen; `review-design.md` nennt den Sweep nicht. `grep -i sweep` in `CLAUDE.md`, `.claude/`, `standards/` findet keinen Satz mehr, der den Sweep als Teil des Gates beschreibt (der Treffer im Styleguide §5 beschreibt nur Invariante 14).
+
+**Vom Worker entschieden**
+- Die ganzen Dateien `layout-invariants.test.mjs` und `key-invariants.test.mjs` gehen nach test:sweeps, auch die Positivtests „[tastatur] Dialog-Stufen“ und „[fokus] Auswahl-Dialoge“. Beide prüfen die Sweep-Invarianten T9 und P1 bis P3 über alle Dialoge und gehören zu den Gegenbeweisen T9 und P1, die die Task nennt; der Dateikopf zählt sie zum Tasten-Sweep.
+- Der Schalter heißt `--skip-sweeps` (Argument, keine Umgebungsvariable), damit er im Aufruf sichtbar ist; ein unbekanntes Argument bricht ab.
+- „Nur Doku“ (etwa `.agentheim/`, `CLAUDE.md`) zählt wie „nur Server“: dotnet build, Expecto und npm build laufen weiter, test:scripts ohne Browser außer `[fable]`. Ein Weglassen ganzer Schritte war nicht Teil der Task.
+- `.css` an jeder Stelle zählt als Style-Änderung (auch unter `docs/`), lieber einmal zu viel voll laufen.
+- Bei `ohne-browser` laufen Dateien ohne Playwright-Import ganz, auch wenn sie `startFrontend` oder den statischen Server nutzen (`static-serve.test.mjs`); sie starten keinen Browser.
+
+**Iteration 2** (Verifier-FAIL wegen der Pfadauswahl)
+- `changedPaths` (`scripts/gate-scope.mjs`): `DIFF_ARGS` mit `--no-renames -z` und `UNTRACKED_ARGS` mit `-z`, beide mit `-c core.quotePath=false`, Trennung an NUL. Vorher fiel eine Umbenennung aus `src/Client/` heraus und jeder Pfad mit Umlaut aus der Client-Erkennung.
+- Die git-Attrappe für Worktree und `main` ist durch Tests mit echten Wegwerf-Repos ersetzt (4 Tests statt 2, samt Gegenprobe); die Attrappe bleibt nur für „git scheitert“.
+- `usesBrowser` erkennt nur echte Import-Zeilen; neuer Test mit Positiv- und Negativfällen (Import als String in Testdaten, als Kommentar, lokales Modul), dazu die echten Dateien `gate-scope.test.mjs` (kein Browser), `settings-secrets.test.mjs` und `export-design-system-run.test.mjs` (Browser).
+- CLAUDE.md (Abschnitt „Gate“ und Push-Absatz), Doktrin Punkt 5 und README_DELTA: Sweeps laufen vor einem Deploy über `scripts/deploy.sh`, ein direkter `git push deploy` läuft ohne Sweeps. Kein Hook.
+- CLAUDE.md, Absatz zu den Kennungen: „von den Browser-Tests nur die mit `[fable]`, die Tests ohne Browser laufen alle“.
+- Zahlen je Sweep-Datei richtiggestellt (35 und 13).
+- Gate auf dem Stand von Iteration 2: `VERIFY: PASS`, 339 s, dotnet 6720 grün, node 441 grün, test:scripts 249 s; `uptime` vorher 4,50 5,93 5,70, nachher 7,16 7,08 6,28. `npm run check:readme-delta -- --bc infrastructure` Exit 0, „ganz nachlesen“: keine Einträge.
+
+**Hinweis zum Vorgehen:** Ein Befehl für die Messkopie lief nach einem gescheiterten `cd` im Haupt-Repo an: `git init` (Re-Init, ändert nichts) und `git add` expliziter Pfade auf sauberem Baum, `git commit` scheiterte mit „nothing to commit“. Danach geprüft: `git status` sauber, nichts gestaged, `HEAD` unverändert (efb8ae73).
+
+**README-Delta:** `npm run check:readme-delta -- --bc infrastructure` endet mit Exit 0, „ganz nachlesen“: keine Einträge.
+
+**Für die Prüfliste:** nichts. Keine sichtbare Änderung an BB; die Zielverfehlungen bei der Dauer stehen oben und sind Ablaufthema.
+
+**Kann-Zeilen (Kann-Sammlung infrastructure)**
+- Bei Umfang `ohne-browser` braucht test:scripts noch 83 s für 354 Tests, meist Prozessstart je Datei bei zwei Strängen; die Tests ohne Browser könnten in einem eigenen Strang mit höherer Parallelität laufen, ohne die Browser-Tests mehr zu belasten.
+- Bei Umfang `ohne-browser` könnte `npm run build` entfallen, wenn keine `[fable]`-Datei läuft; heute läuft immer mindestens `remoting-roundtrip.test.mjs`.

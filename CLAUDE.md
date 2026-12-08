@@ -62,7 +62,10 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
 - Browser-Tests tragen eine Kennung im Namen (`[layout]`, `[fokus]`, `[tastatur]`, `[scroll]`,
   `[fable]`, `[flow:<name>]`), je Flow höchstens einer; Flows stehen in `FLOWS` in
   `scripts/browser-usage.mjs`. Keine feste Obergrenze, das Gate meldet die Zahl je Kennung
-  (Doktrin Punkt 5).
+  (Doktrin Punkt 5). Bei einem Diff ohne Client-Pfade laufen im Gate von den Browser-Tests nur die mit
+  `[fable]`, die Tests ohne Browser laufen alle; die Sweeps laufen nie im Gate, nur über
+  `npm run test:sweeps` (Abschnitt „Gate“). Die Zahl der Zustände in `scripts/layout-states.mjs` hat
+  eine Obergrenze im Gate (`MAX_LAYOUT_STATES`).
 - UI-Gate ist `standards/frontend/styleguide.md`; die Route `/styleguide` zeigt die echten
   DS-Komponenten aus `src/Client/DesignSystem/`. Werte dort nachschlagen, nie erfinden.
 
@@ -85,6 +88,18 @@ JUnit-Bericht, kein `dotnet test`), npm run build, beide Wächter (`guard:classe
 `guard:tokens`) und `npm run test:scripts`. Fertig ist eine Änderung erst bei
 `VERIFY: PASS`. Übersprungene Pflichttests zählen als rot. Schlägt ein Schritt fehl: Ursache
 beheben, nicht umgehen.
+
+`npm run test:scripts` läuft mit 2 Testdateien parallel (`TEST_CONCURRENCY` in `scripts/run-guards.mjs`,
+`BB_GUARD_CONCURRENCY` überschreibt) und ohne die Sweeps. Berührt der Diff (im Worktree gegen die Merge-Basis mit
+`main`, auf `main` das Uncommittete, jeweils samt neuer Dateien) weder `src/Client/`, `src/Shared/`, `scripts/`,
+Styles, `vite.config.js`, `index.html` noch `package*.json`, laufen dort nur die Tests ohne Browser und die mit
+`[fable]`; die Ausgabe nennt, was übersprungen wurde. Ist der Diff leer oder unbestimmbar oder steht
+`BB_VERIFY_FULL=1`, läuft alles aus `test:scripts` (Auswahl in `scripts/gate-scope.mjs`).
+
+Layout-Sweep und Tasten-Sweep samt Gegenbeweisen und Werkzeug-Tests (`scripts/*-invariants.test.mjs`) laufen nicht
+im Gate, sondern über `npm run test:sweeps`: bei einer Task mit sichtbarer UI-Änderung einmal im Verifier und vor
+einem Deploy über `scripts/deploy.sh` (bricht bei Rot ab, `--skip-sweeps` überspringt). Ein direkter `git push deploy`
+läuft ohne Sweeps.
 
 Hintergrundläufe haben eine Zeitgrenze. `./verify.sh` bricht den Expecto-Schritt selbst nach 15 Minuten ab
 und endet rot (`BB_EXPECTO_TIMEOUT`, infrastructure-h4q8n); die Ursache des früheren Hängers ist behoben. Ein
@@ -149,8 +164,9 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
 - Agents (Worker, Verifier, Reviewer) ohne `name` starten. Der Hook `.claude/hooks/agent-guard.sh`
   lehnt `name` ab, weil ein Teammate nach seiner Arbeit als Prozess stehen bleibt. Fortsetzen per
   SendMessage an die Agent-Id.
-- Push nur auf ausdrückliche Anweisung. `git push deploy` (oder `scripts/deploy.sh`) baut und
-  startet die Produktion; das passiert nie ohne Auftrag.
+- Push nur auf ausdrückliche Anweisung. `scripts/deploy.sh` (oder direkt `git push deploy`) baut und
+  startet die Produktion; das passiert nie ohne Auftrag. Nur `scripts/deploy.sh` läuft vorher die Sweeps
+  (`npm run test:sweeps`), ein direkter `git push deploy` läuft ohne sie.
 - `scripts/deploy-rules.sh --clear` löscht alle Regeln der Live-Datenbank und importiert neu:
   nur nach Rückfrage.
 - `diary/development.md` ist eingefroren, es kommen keine Einträge mehr dazu.

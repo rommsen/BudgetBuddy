@@ -29,6 +29,7 @@ Nach infrastructure-mshaf bleiben rund 102 Browser-Tests in `test:scripts` (`[fl
 - Feste Wartezeiten (`waitForTimeout`) in bleibenden Tests werden durch Warten auf eine Bedingung ersetzt (aus dem
   Bündel vom 2026-11-06: `ledger-split-cashback`, `ledger-read-retry`).
 - `FLOWS` in `scripts/browser-usage.mjs` und die Zählung je Kennung bleiben stimmig.
+- Die Tests ohne Browser laufen bei Umfang `ohne-browser` in einem eigenen Strang mit höherer Parallelität (heute 83 s für 354 Tests, fast nur Prozessstart je Datei bei zwei Strängen); die Browser-Tests bleiben bei zwei Strängen. Dauer vorher und nachher im Outcome.
 
 ## Acceptance criteria
 - [ ] Im Outcome steht je gestrichenem Test eine Zeile: Name, Datei, Grund, und welcher Test die Aussage jetzt trägt

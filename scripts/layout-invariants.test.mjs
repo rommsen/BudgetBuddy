@@ -8,7 +8,8 @@
 // Je Invariante ein Gegenbeweis: eine absichtlich kaputte Seite (injiziertes CSS) zeigt, dass der Sweep die
 // Verletzung mit Zustand, Breite, Selektor und Messwert meldet.
 //
-// Ausführen: npm run test:scripts -- scripts/layout-invariants.test.mjs
+// Läuft nicht im Gate (infrastructure-mshaf). Ausführen: npm run test:sweeps (beide Sweeps) oder
+// npm run test:scripts -- scripts/layout-invariants.test.mjs
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

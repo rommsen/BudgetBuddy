@@ -7,7 +7,8 @@
 // Je Invariante ein Gegenbeweis: ein Skript vor dem Laden bricht die Verdrahtung (Handler am Dokument abgefangen, eine
 // Taste doppelt, Scrollen aus, Fokus weg), und der Sweep meldet die Verletzung mit Liste, Breite, Invariante und Taste.
 //
-// Ausführen: npm run test:scripts -- scripts/key-invariants.test.mjs
+// Läuft nicht im Gate (infrastructure-mshaf). Ausführen: npm run test:sweeps (beide Sweeps) oder
+// npm run test:scripts -- scripts/key-invariants.test.mjs
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

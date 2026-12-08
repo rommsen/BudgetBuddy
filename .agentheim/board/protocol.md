@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 20:51 -- Task verified and completed: infrastructure-mshaf - "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-mshaf - "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
+**Summary:** Gate ohne Sweeps: test:scripts mit zwei Strängen, bei Diff ohne Client-Pfade nur Tests ohne Browser und [fable], Sweeps über npm run test:sweeps und vor dem Deploy über scripts/deploy.sh, Obergrenze MAX_LAYOUT_STATES
+**Duration:** 1h 32m
+**Verification:** PASS in Iteration 2 (Iteration 1 FAIL wegen der Pfadauswahl); Gate auf main VERIFY: PASS in 370 s, dotnet 6720, node 441
+**Files changed:** 13
+**Tests added:** 22
+**ADRs written:** 0
+
+---
+
 ## 2026-12-08 19:21 -- Batch started: [infrastructure-mshaf]
 
 **Type:** Work / Batch start
