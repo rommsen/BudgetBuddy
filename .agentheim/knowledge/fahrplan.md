@@ -4,8 +4,41 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-08, nach ledger-g6x1m, seinem Review-Lauf und Romans Entscheidung „neue Fähigkeiten nur
-noch ohne YNAB-Ziel“; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-09, nach der Gate-Kette (infrastructure-mshaf, infrastructure-s4w7k, infrastructure-b2d9t)
+und ihren Review-Läufen; `todo/` ist leer.
+
+- **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
+  Review-Lauf (`review-tests`). **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf
+  7e8dbafe).
+  infrastructure-mshaf (Gate ohne Sweeps, cb4b8fea, Verifier PASS in Iteration 2): Layout- und Tasten-Sweep samt
+  Gegenbeweisen laufen nicht mehr in `./verify.sh`, sondern über `npm run test:sweeps` und vor einem Deploy über
+  `scripts/deploy.sh` (`--skip-sweeps` überspringt); zwei Stränge statt vier; bei einem Diff ohne Client-Pfade laufen
+  von den Browser-Tests nur die mit `[fable]`; Obergrenze `MAX_LAYOUT_STATES`. Review: 5 Funde behoben (44f33495).
+  infrastructure-s4w7k (Zustandsliste des Sweeps, 09b6aef1, PASS in Iteration 2): 61 statt 165 Zustände, 109 statt
+  271 Läufe, `npm run test:sweeps` rund 228 s statt 302 s. Iteration 1 scheiterte an fünf Zuständen mit Bugbezug, die
+  ohne Ersatz gestrichen waren; jeder Umzug mit Bugbezug hat jetzt eine Gegenprobe mit zurückgedrehtem Fix. Review:
+  7 Funde behoben (958e90e5), darunter Meldungen mit Bug-Id an den umgezogenen Wartebedingungen.
+  infrastructure-b2d9t (Browser-Tests ausdünnen, 4f14015a, PASS in Iteration 2): 77 statt 96 Browser-Tests (erwartet
+  waren 60 bis 70; geblieben sind Tests mit Bugbezug und die täglichen Abläufe), 25 Flows; `test:scripts` läuft in
+  zwei Teilen nacheinander, ohne Browser mit 6 Strängen, mit Browser mit 2. Iteration 1 scheiterte an zwei
+  gestrichenen Tests mit Bugbezug (design-system-ytgnc, c819eebe). Review: 8 Funde behoben (2ce06074), darunter:
+  ein Signal im ersten Teil startete noch den Browser-Teil, ein abgestürzter Teil verschwand still aus der
+  Zusammenfassung.
+  **Gemessen:** `./verify.sh` auf `main` bei vollem Umfang rund 315 s (vorher rund 366 s, unter Last mehrfach rot);
+  `test:scripts` 192 s statt 251 s bei vollem Umfang und 71 s statt 86 s ohne Browser; ein reiner Server-Diff brauchte
+  nach infrastructure-mshaf 223 s im kalten Worktree und ist seitdem nicht neu gemessen. Die Ziele aus dem Verfeinern
+  (unter 4 und unter 2,5 Minuten) sind nicht erreicht; die festen Schritte (dotnet build, Expecto, `npm run build`)
+  kosten über zwei Minuten.
+  Prüfliste: zwei Punkte in „Gebaut 08.12. (nicht deployt)“ (fünf Lagen, die der Sweep nicht mehr meldet; neun
+  Klicks, die kein Browser-Test mehr prüft).
+  **Nächster Schritt:** ledger-n2c7d (Überträge ohne YNAB-Ziel, mit Wiederherstellen ohne Ziel) verfeinern und bauen,
+  danach ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel). Vor dem Promoten am Code nach ledger-g6x1m nachsehen,
+  was Wiederherstellen und Split mit Ziel heute tun. banking-import-m7b3z (Import-Push ohne Ziel) wartet auf
+  banking-import-rw1j5 (Januar). Empfohlen vor weiteren Übertrags-Tasks: Deploy über `scripts/deploy.sh` (fährt jetzt
+  vorher die Sweeps, rund 4 Minuten) und den Punkt „Übertrag nach dem Deploy mit echten Daten“ prüfen. Vorgeschlagen:
+  `/architecture-review ledger` (rund 15 erledigte ledger-Tasks seit dem Bestandsreview vom 2026-12-05, Funde nur zum
+  Betrieb mit YNAB aussortieren), `/architecture-review design-system` und `/architecture-review infrastructure`,
+  falls dort zehn erledigte Tasks seit dem letzten Bestandsreview zusammenkommen.
 
 - **2026-12-08 (Etappe 4 Punkt 4, Gegenbuchung gebaut, Kurswechsel):** ledger-g6x1m (BB legt die Gegenbuchung eines
   Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung über eine
@@ -28,7 +61,7 @@ noch ohne YNAB-Ziel“; `todo/` ist leer.
   Bei Punkt 4 sind damit sieben von zehn Tasks erledigt.
   Prüfliste: zwei Punkte in „Gebaut 07.12. (nicht deployt)“ (Gegenbuchung mit Bildern und Entscheidungen; Kontrolle
   nach dem Deploy mit echten Daten).
-  **Nächster Schritt:** infrastructure-mshaf (Gate schneller und stabil) ist vorgezogen, Roman will die Browser-Tests
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** infrastructure-mshaf (Gate schneller und stabil) ist vorgezogen, Roman will die Browser-Tests
   wirklich reduzieren, nicht nur anders verteilen. Danach ledger-n2c7d (Überträge ohne YNAB-Ziel), dann ledger-s2f8v.
   banking-import-m7b3z (Import-Push ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vor weiteren Übertrags-Tasks
   empfohlen: deployen und den Punkt „Übertrag nach dem Deploy mit echten Daten“ prüfen. Vorgeschlagen:
