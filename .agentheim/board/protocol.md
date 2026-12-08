@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 23:01 -- Review-Lauf: 231abed7..09b6aef1
+
+**Type:** Review / Review-Lauf
+**Bereich:** 231abed7..09b6aef1 (infrastructure-s4w7k, Zustandsliste des Layout-Sweeps von 165 auf 61)
+**Agents:** review-tests
+**Funde:** behoben 7, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** 958e90e5
+**Behoben:** Gegenprobe für die umgezogene Prüfung der ungültigen Split-Zeile (ledger-ng110) nachgeholt, rot; Speicherfehler im Split-Editor (derselbe Fix) in durchgehen-aufteilen-editor mitgetragen, Gegenproben rot; Wartebedingungen mit Bugbezug werfen eine Meldung mit Bug-Id, sweep nennt bei einer Zeitgrenze den Selektor; tote Reste in REVIEW_QUEUE und mockLedger gelöscht; drei Kommentare auf den heutigen Messumfang gekürzt. Nachtrag mit den korrigierten Tabellenzeilen steht im Outcome der Task.
+**Bewusst aufgegeben (im Nachtrag genannt):** Meldung rollt bei offener Tastatur ins Bild nur noch im Erfassen-Sheet; die beiden hme9k-Wege messen nur Invariante 11.
+**Verworfen:** keine
+**Befund des Reviews:** Die umgezogenen Prüfungen bleiben nicht still grün.
+**Verifikation:** npm run test:sweeps 49 grün in 229 s; VERIFY: PASS (dotnet 6720 grün, node 443 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-08 22:33 -- Task verified and completed: infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
 
 **Type:** Work / Task completion

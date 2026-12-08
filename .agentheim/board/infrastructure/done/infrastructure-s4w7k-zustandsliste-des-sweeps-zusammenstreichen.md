@@ -314,3 +314,15 @@ Invariante 14 jetzt in `durchgehen-aufteilen-editor` (Probe-Lauf: Feld mit `aria
 README: der Abschnitt zum Layout-Sweep nennt jetzt 61 statt 165, alle 15 Invarianten statt neun, und streicht zwei
 veraltete Sätze (die eine Ausnahme bei 320 px, die Farbregel `measurePink`, die es im Code nicht mehr gibt).
 `npm run check:readme-delta -- --bc infrastructure` endet mit Exit 0, „Ganz nachlesen: keine Einträge“.
+
+### Nachtrag Review-Lauf 2026-12-08 (review-tests)
+
+Die Tabelle oben gilt mit diesen Korrekturen:
+- `kassenbuch-aufteilen-ungueltig` (ledger-ng110): Die Prüfungen laufen in `durchgehen-aufteilen-editor`, der Zustand nutzt jetzt `REVIEW_QUEUE.plain` statt `REVIEW_QUEUE.open`. Gegenprobe nachgeholt: Fix 7e77acda zurückgedreht (`AmountError = None` in `src/Client/Components/Ledger/View.fs`), `durchgehen-aufteilen-editor @ 412` rot mit „Bug ledger-ng110: unlesbarer Zeilenbetrag ohne aria-invalid“; ohne den Satz im DS-Baustein (`SplitEditor.fs`) rot mit „… fehlt „Betrag nicht lesbar, etwa 12,50““.
+- `kassenbuch-aufteilen-speicherfehler` (ledger-ng110, derselbe Fix, oben als „–“ geführt): Bugbezug. Mitgetragen in `durchgehen-aufteilen-editor`: abgelehntes Speichern beim Herstellen, Meldung genau einmal im Editor, kein Toast und keine Leiste, bei 412 und 1440 px. Gegenprobe: `splitSaveFailed` in `State.fs` nur mit Toast, rot mit „abgelehntes Speichern steht nicht im Split-Editor“; mit Toast zusätzlich rot mit „Speicherfehler 2-mal statt einmal“.
+- `kassenbuch-betrag-eingabefehler` (ledger-q42pg): Die Fokus-Prüfungen laufen in `kassenbuch-betrag-feldfehler`. Der Teil „Meldung rollt bei offener Tastatur ins Bild“ gilt nur noch im Erfassen-Sheet (`kassenbuch-erfassen-feldfehler`), weil `kassenbuch-betrag-feldfehler` ohne Feldfehler endet. Bewusst aufgegeben für das Sheet „Betrag“.
+- `durchgehen-details-payee-karte` und `durchgehen-details-regel` (ledger-hme9k): Beide Wege messen beim Herstellen von `durchgehen-details-payee` nur Invariante 11 (eine Ebene). Die übrigen Invarianten, die die gestrichenen Zustände maßen (Trefferflächen, Abschneiden, Erreichbarkeit von „Regel anlegen“), gelten für diese Lagen nicht mehr.
+- Damit hat jeder Umzug mit Bugbezug eine Gegenprobe mit zurückgedrehtem Fix (qh9qx mit dem Befund, dass der Sweep den Fix nie zeigte).
+- Wartebedingungen mit Bugbezug werfen jetzt eine eigene Meldung mit Bug-Id (`orFail`), `sweep` hängt bei einer Zeitgrenze die erste „waiting for“-Zeile an (`errorLine` in `scripts/layout-invariants.mjs`, neuer Werkzeug-Test; `npm run test:sweeps` hat damit 49 Tests).
+- Tote Reste entfernt: sechs Einträge in `REVIEW_QUEUE`, drei Optionen von `mockLedger` samt Zweigen in `ledgerEntries`.
+
