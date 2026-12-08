@@ -19,6 +19,11 @@ function runDeploy(args, npmExit) {
     fs.writeFileSync(path.join(dir, "git"),
       `#!/bin/sh\necho "git $*" >> "${log}"\nif [ "$1" = "rev-parse" ]; then echo main; fi\nexit 0\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(dir, "npm"), `#!/bin/sh\necho "npm $*" >> "${log}"\nexit ${npmExit}\n`, { mode: 0o755 });
+    // Attrappen für ssh und curl (Review-Lauf 2026-12-08): ruft deploy.sh später einen Host auf, landet der Aufruf
+    // im Protokoll und endet mit Exit 1, statt ans echte Netz zu gehen.
+    for (const tool of ["ssh", "curl"]) {
+      fs.writeFileSync(path.join(dir, tool), `#!/bin/sh\necho "${tool} $*" >> "${log}"\nexit 1\n`, { mode: 0o755 });
+    }
     const result = spawnSync("bash", [DEPLOY, ...args], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
       encoding: "utf8",
@@ -51,4 +56,13 @@ test("--skip-sweeps überspringt die Sweeps und sagt es in der Ausgabe", () => {
   assert.equal(status, 0);
   assert.ok(!calls.some((c) => c.startsWith("npm")), calls.join("\n"));
   assert.match(out, /Sweeps übersprungen \(--skip-sweeps\)/);
+});
+
+// Review-Lauf 2026-12-08 (infrastructure-mshaf): ein Tippfehler im Schalter darf weder Sweeps noch Push auslösen.
+test("Ein unbekanntes Argument bricht den Deploy vor Sweeps und Push ab und nennt den richtigen Schalter", () => {
+  const { status, out, calls } = runDeploy(["--skip-sweep"], 0);
+  assert.notEqual(status, 0);
+  assert.match(out, /'--skip-sweep'/);
+  assert.match(out, /--skip-sweeps/);
+  assert.deepEqual(calls, []);
 });

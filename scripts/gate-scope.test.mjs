@@ -148,27 +148,33 @@ function withRepo({ onBranch, change }, fn) {
 
 const scopeIn = (dir, git) => selectScope({ paths: changedPaths(dir, git ?? repoGit(dir)) }).scope;
 
+// `expect` ist der Client-Pfad, den changedPaths liefern muss. Ohne diese Prüfung bliebe der Test grün, wenn der Pfad
+// verloren geht: die Liste wäre leer, und „Diff leer“ ergibt ebenfalls `alle` (Review-Lauf 2026-12-08, infrastructure-mshaf).
 const CASES = {
-  "Umbenennung aus src/Client/ heraus, committet im Worktree": { onBranch: "wt/x", change: ({ git }) => {
+  "Umbenennung aus src/Client/ heraus, committet im Worktree": { onBranch: "wt/x", expect: "src/Client/Moved.fs", change: ({ git }) => {
     git(["mv", "src/Client/Moved.fs", "src/Server/Moved.fs"]); git(["commit", "-q", "-m", "mv"]);
   } },
-  "Umbenennung aus src/Client/ heraus, gestaged auf main": { onBranch: null, change: ({ git }) => {
+  "Umbenennung aus src/Client/ heraus, gestaged auf main": { onBranch: null, expect: "src/Client/Moved.fs", change: ({ git }) => {
     git(["mv", "src/Client/Moved.fs", "src/Server/Moved.fs"]);
   } },
-  "neue Client-Datei mit Umlaut, nicht eingecheckt": { onBranch: "wt/x", change: ({ write }) => write("src/Client/Ä b.fs") },
-  "neue Client-Datei mit Umlaut, committet": { onBranch: "wt/x", change: ({ write, git }) => {
+  "neue Client-Datei mit Umlaut, nicht eingecheckt": { onBranch: "wt/x", expect: "src/Client/Ä b.fs", change: ({ write }) => write("src/Client/Ä b.fs") },
+  "neue Client-Datei mit Umlaut, committet": { onBranch: "wt/x", expect: "src/Client/Übersicht.fs", change: ({ write, git }) => {
     write("src/Client/Übersicht.fs"); git(["add", "--", "src/Client/Übersicht.fs"]); git(["commit", "-q", "-m", "neu"]);
   } },
-  "Client-Datei mit Leerzeichen, geändert auf main": { onBranch: null, change: ({ write, git }) => {
+  "Client-Datei mit Leerzeichen, geändert auf main": { onBranch: null, expect: "src/Client/mit leer.fs", change: ({ write, git }) => {
     write("src/Client/mit leer.fs"); git(["add", "--", "src/Client/mit leer.fs"]); git(["commit", "-q", "-m", "leer"]);
     write("src/Client/mit leer.fs", "// geändert\n");
   } },
-  "gelöschte Client-Datei": { onBranch: "wt/x", change: ({ git }) => { git(["rm", "-q", "src/Client/Alt.fs"]); git(["commit", "-q", "-m", "rm"]); } },
+  "gelöschte Client-Datei": { onBranch: "wt/x", expect: "src/Client/Alt.fs", change: ({ git }) => { git(["rm", "-q", "src/Client/Alt.fs"]); git(["commit", "-q", "-m", "rm"]); } },
 };
 
 test("Geänderte Pfade im echten Repo: Umbenennung, Umlaut, Leerzeichen und Löschung unter src/Client/ laufen alles", () => {
   for (const [name, setup] of Object.entries(CASES)) {
-    withRepo(setup, (dir) => assert.equal(scopeIn(dir), "alle", name));
+    withRepo(setup, (dir) => {
+      const paths = changedPaths(dir, repoGit(dir));
+      assert.ok(paths?.includes(setup.expect), `${name}: ${setup.expect} fehlt in ${JSON.stringify(paths)}`);
+      assert.equal(scopeIn(dir), "alle", name);
+    });
   }
 });
 
@@ -197,6 +203,22 @@ test("Gegenprobe: ohne --no-renames, -z und core.quotePath=false werden Umbenenn
   });
   withRepo(CASES["neue Client-Datei mit Umlaut, nicht eingecheckt"], (dir) => {
     assert.equal(scopeIn(dir, withoutOptions(dir)), "ohne-browser");
+  });
+});
+
+// Der Aufruf aus verify.sh liest BB_VERIFY_FULL aus der Umgebung (Review-Lauf 2026-12-08, infrastructure-mshaf).
+// GIT_DIR, GIT_INDEX_FILE und GIT_WORK_TREE werden entfernt, damit git im Kindprozess nur das Wegwerf-Repo sieht.
+const runScopeScript = (cwd, extraEnv) => {
+  const env = { ...process.env, ...extraEnv };
+  for (const key of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"]) delete env[key];
+  if (!("BB_VERIFY_FULL" in extraEnv)) delete env.BB_VERIFY_FULL;
+  return execFileSync(process.execPath, [path.join(here, "gate-scope.mjs")], { cwd, env, encoding: "utf8" }).split("\n")[0];
+};
+
+test("Aufruf aus verify.sh: BB_VERIFY_FULL=1 läuft bei einem Diff nur unter src/Server/ alles, ohne die Variable ohne Browser", () => {
+  withRepo({ onBranch: null, change: ({ write }) => write("src/Server/A.fs", "// geändert\n") }, (dir) => {
+    assert.equal(runScopeScript(dir, {}), "ohne-browser");
+    assert.equal(runScopeScript(dir, { BB_VERIFY_FULL: "1" }), "alle");
   });
 });
 

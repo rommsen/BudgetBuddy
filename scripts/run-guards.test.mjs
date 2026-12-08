@@ -54,7 +54,6 @@ test("reicht Dateiargumente durch, sonst alle *.test.mjs unter scripts/ außer d
 
 // infrastructure-mshaf: zwei Stränge statt vier.
 test("zwei Dateien parallel, BB_GUARD_CONCURRENCY überschreibt", () => {
-  assert.equal(DEFAULT_CONCURRENCY, 2);
   assert.equal(concurrencyFrom({}), 2);
   assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "1" }), 1);
   assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "6" }), 6);
