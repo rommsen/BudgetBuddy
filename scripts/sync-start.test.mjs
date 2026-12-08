@@ -5,8 +5,7 @@
 //
 // Hier bleiben der eine Happy Path am Handy (412 px, Touch: TAN bestätigen, Ergebnis lesen) und eine verlorene
 // Antwort mit abgebrochenem Neulesen (Status 0 gibt es nur im Fable-Kompilat). Zustände und Reihenfolgen prüfen
-// `FetchSheetTests.fs` und `SyncStartOrderTests.fs` unter .NET, das Layout der Sweep (Zustände `abrufen-tan` und
-// `abrufen-fertig`), das Inventar der lesenden Aufrufe `RetryTests.fs`.
+// `FetchSheetTests.fs` und `SyncStartOrderTests.fs` unter .NET, das Layout der Sweep (Zustand `abrufen-tan`), das Inventar der lesenden Aufrufe `RetryTests.fs`.
 //
 // Ausführen: node --test scripts/sync-start.test.mjs
 // (Teil von `npm run test:scripts`.)

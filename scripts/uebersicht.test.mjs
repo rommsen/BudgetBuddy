@@ -4,7 +4,7 @@
 // ungeprüften Buchung steht „1 neue Buchung durchgehen“ oben mit dem Knopf „Jetzt durchgehen“, „+ Buchung“ ist ruhig,
 // und der Knopf öffnet das Durchgehen. Welche Einträge in welcher Reihenfolge erscheinen, wohin sie führen, wann
 // „+ Buchung“ ruhig ist und was die Zeile zum Import sagt, prüfen die .NET-Tests (`OverviewTodoTests.fs`); die
-// Flag-Farbe `FarbrollenTests.fs`; Layout der Sweep (Zustand `uebersicht-zu-tun`). Feste Designwerte (Glow, Größe
+// Flag-Farbe `FarbrollenTests.fs`; Layout der Sweep (Zustand `uebersicht-zu-tun-minus`). Feste Designwerte (Glow, Größe
 // und Form der Marken) stehen im Styleguide, nicht hier.
 //
 // Ausführen: npm run test:scripts -- scripts/uebersicht.test.mjs

@@ -4,7 +4,7 @@
 // am echten, per Vite gestarteten Fable-Client gegen gemockte Ledger-Antworten (Muster wie
 // `ledger-category-change.test.mjs`, nie die echte Entwicklungsdatenbank): das Feld Split mit dem
 // festen Knopf "Aufteilen" bzw. "Ändern", der Editor im Panel (PC; das Sheet am Handy prüft der
-// Layout-Sweep, Zustand kassenbuch-aufteilen), Rest und Speichern-Sperre, die Auswahl je Zeile, das Übertrag-Ziel, der Toast mit Rückgängig, die
+// Layout-Sweep, Zustand durchgehen-aufteilen-editor), Rest und Speichern-Sperre, die Auswahl je Zeile, das Übertrag-Ziel, der Toast mit Rückgängig, die
 // gesperrten Fälle aus `SplitLocks` und die Hinweisleiste "Neuanlage offen". Die Fixtures tragen
 // `SplitLocks` nur dort, wo ein Fall gesperrt ist: ihr Fehlen ist der Fall "älterer Server".
 //

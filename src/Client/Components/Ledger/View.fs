@@ -3874,7 +3874,7 @@ let keyboardHintVisible (model: Model) : bool =
 /// `--ledger-bottom-bar-height` auf das Dokument; die Rückmeldungen stehen darüber (`.toast-above-bar` in
 /// `styles.css`, §7.13, ledger-cnaz3). Die
 /// Leiste bricht um und wächst mit der Schrift, eine feste Höhe passte dann nicht (Layout-Sweep, Zustand
-/// kassenbuch-viele-konten-auswahl). Gemessen wird das erste Kind der Hülle, die Hülle selbst hat keine Höhe,
+/// kassenbuch-grosse-schrift). Gemessen wird das erste Kind der Hülle, die Hülle selbst hat keine Höhe,
 /// weil die Leiste `fixed` ist. Der Aufrufer gibt jeder Leiste einen eigenen Schlüssel, damit ein Wechsel
 /// einen neuen Knoten bindet.
 [<ReactComponent>]

@@ -5,8 +5,8 @@
 // wird sie gelöst, danach steht die Leer-Karte da. Seit budgeting-p3sk0 (R3, ADR 0098) ohne Meldung: der Knopf zeigt den
 // neuen Stand, auf der Übersicht leuchtet die neu angepinnte Zeile kurz (`data-flash`). Welche Zeilen in welcher Folge erscheinen, die Rechnung von Anteil,
 // ausgegeben und von, Ordnen, Suche, Markierung und der Rücksprung bei einem Speicherfehler prüfen die .NET-Tests
-// (`OverviewPinsTests.fs`, `PinnedCategoriesTests.fs`); das Layout der Sweep (Zustände `uebersicht-angepinnt` und
-// `uebersicht-angepinnt-sheet`).
+// (`OverviewPinsTests.fs`, `PinnedCategoriesTests.fs`); das Layout der Sweep (Zustand `uebersicht` mit der
+// Leer-Karte, `uebersicht-meldung` am PC mit dem offenen Dialog „Angepinnt“).
 //
 // Ausführen: npm run test:scripts -- scripts/kategorie-anpinnen.test.mjs
 

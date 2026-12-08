@@ -278,7 +278,8 @@ type AutoGrowTextareaProps = {
 }
 
 /// Die Höchsthöhe des mitwachsenden Felds (Spacing-Skala von Tailwind, 128 px): „Speichern“ bleibt bei offener
-/// Tastatur und 500 Zeichen bei 320 px im Bild (Invariante 7, Sweep `kassenbuch-detail-memo`).
+/// Tastatur und 500 Zeichen bei 320 px im Bild (Invariante 7, gemessen bis infrastructure-s4w7k im Sweep-Zustand
+/// `kassenbuch-detail-memo`; seitdem besucht der Sweep den Memo-Editor nicht mehr).
 let autoGrowMaxHeightClass = "max-h-32"
 
 [<ReactComponent>]

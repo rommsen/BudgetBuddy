@@ -3,8 +3,9 @@
 // ledger-hg5m5: Regel aus der Buchung. Hier steht nur der Happy Path am Handy mit Touch: Kassenbuch, Buchung öffnen,
 // „Regel anlegen“, die Vorbelegung steht im Formular, anlegen, zurück im Detail derselben Buchung. Vorbelegung,
 // Angebot, Urteil „passt schon“ und das Schließen prüfen die .NET-Tests (`src/Tests/LedgerRuleOfferClientTests.fs`,
-// `src/Tests/RulesListTests.fs`, `src/Tests/RulesEngineTests.fs`), Trefferflächen und Verdecken der Layout-Sweep
-// (Zustände `kassenbuch-regel-formular`, `kassenbuch-regel-angebot`).
+// `src/Tests/RulesListTests.fs`, `src/Tests/RulesEngineTests.fs`), Trefferflächen und Verdecken des Formulars der
+// Layout-Sweep im Durchgehen (Zustand `durchgehen-regel`); Formular und Angebot im Kassenbuch besucht er seit
+// infrastructure-s4w7k nicht mehr.
 //
 // ledger-hme9k: das Formular ersetzt den Inhalt desselben Detail-Sheets, nach Schließen steht das Detail an derselben
 // Stelle ([scroll]); im Durchgehen hängt das Detail-Sheet immer im DOM und fährt über `.active` ein und aus ([layout]).

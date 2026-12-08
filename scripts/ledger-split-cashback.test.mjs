@@ -116,7 +116,7 @@ test("[flow:barabhebung-aufteilen] Handy (390x844): Barabhebung im Editor-Sheet,
   await sheet.locator('[data-testid="split-summary"]').waitFor();
   await loaded;
   const button = sheet.getByRole("button", { name: "Barabhebung", exact: true });
-  // Trefferfläche und Lage im Sheet prüft der Layout-Sweep (Zustand kassenbuch-aufteilen).
+  // Trefferfläche und Lage im Sheet prüft der Layout-Sweep (Zustand durchgehen-aufteilen-editor, derselbe Editor im Sheet).
   await button.scrollIntoViewIfNeeded();
   await button.tap();
   assert.match(await sheet.locator('[data-testid="split-target-1"]').textContent(), /→ Bargeld s8t3s/);
