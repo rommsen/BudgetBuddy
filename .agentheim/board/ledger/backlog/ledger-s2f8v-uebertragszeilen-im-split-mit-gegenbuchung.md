@@ -6,7 +6,7 @@ type: feature
 context: ledger
 created: 2026-12-06
 completed:
-depends_on: [ledger-g6x1m]
+depends_on: [ledger-n2c7d]
 blocks: []
 tags: [etappe-4, ohne-ynab, uebertrag, gegenbuchung, split, server]
 related_adrs: ["0112", "0016"]
@@ -23,20 +23,27 @@ ein anderes Konto, legt heute YNAB je Übertragszeile eine Gegenbuchung an. Ohne
   ledger-g6x1m (Betrag der Zeile mit umgekehrtem Vorzeichen, Datum der Buchung, Verweis auf Buchung und Zeile).
 - Ändert sich der Split (Zeile dazu, Zeile weg, Betrag oder Ziel einer Zeile, Split aufgelöst), folgen die
   Gegenbuchungen. Löschen und Wiederherstellen der Buchung wie beim einfachen Übertrag.
-- Mit YNAB-Ziel verknüpft der Spiegel YNABs Gegenbuchungen je Zeile, statt neue anzulegen.
+- Nur ohne YNAB-Ziel (Roman, 2026-12-08). Mit Ziel bleibt der heutige Weg: BB pusht den Split (`pushSplitState`), YNAB
+  legt die Gegenbuchung an, der Spiegel holt und verknüpft sie (`linkSplitTransferCounterparts`). Die Ablehnung
+  `splitTransferWithoutYnabReason` fällt.
+- Romans einziger Fall im Alltag: Einkauf mit Bargeld. Eine Kartenzahlung, eine Zeile mit Kategorie, eine Zeile als
+  Übertrag nach Bar.
 
 ## Acceptance criteria
 - [ ] GIVEN ein Split mit zwei Übertragszeilen auf zwei Konten und einer Kategoriezeile, THEN steht in jedem Zielkonto
-      genau eine Gegenbuchung mit dem Gegenbetrag der Zeile; die Salden stimmen (mit und ohne YNAB-Ziel).
+      genau eine Gegenbuchung mit dem Gegenbetrag der Zeile; die Salden stimmen (ohne YNAB-Ziel).
 - [ ] GIVEN der Split wird geändert (Betrag einer Übertragszeile, Ziel gewechselt, Zeile entfernt, Split aufgelöst),
       THEN folgen die Gegenbuchungen; es bleibt keine verwaiste.
-- [ ] GIVEN ein YNAB-Ziel und ein Spiegel-Lauf mit YNABs Gegenbuchungen, THEN gibt es je Zeile genau eine Buchung im
-      Zielkonto.
+- [ ] GIVEN kein YNAB-Ziel und der Einkauf mit Bargeld (Kartenzahlung im Giro, eine Kategoriezeile, eine Übertragszeile
+      nach Bar), THEN steht im Barkonto genau eine Gegenbuchung mit dem Gegenbetrag der Zeile.
+- [ ] Mit YNAB-Ziel ändert sich nichts (bestehende Tests nur im Aufbau geändert).
 - [ ] GIVEN ein vor dieser Task gespeicherter Split mit Übertragszeile, THEN verhält er sich unverändert.
 - [ ] README ledger ist nachgezogen.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
+- 2026-12-08 (Roman): Der Teil mit YNAB-Ziel ist gestrichen (ADR 0112, Nachtrag 2026-12-08). Der Weg über YNAB und den
+  Spiegel funktioniert heute und fällt am Schalter weg. Prüfliste: der erste echte Einkauf mit Bargeld nach dem Schalter.
 - Angelegt am 2026-12-06, braucht Verfeinern nach ledger-g6x1m (Ereignis und Verknüpfung stehen erst dann fest).
 - Heute: Split-Zeilen verknüpft der Spiegel über einen Nachlauf (`CommandHandlers.fs` um 543), Push über
   `pushSplitState` (3463).

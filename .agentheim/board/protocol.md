@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 11:05 -- Entscheidung Roman: neue Fähigkeiten nur noch ohne YNAB-Ziel, Backlog bereinigt
+
+**Type:** Modeling / Entscheidung
+**Anlass:** Review-Lauf über ledger-g6x1m, fast alle Funde im Zwischenzustand BB geschrieben, YNAB noch nicht.
+**Regel:** Für den Rest von Etappe 4 wird eine neue Fähigkeit nur für den Fall ohne YNAB-Ziel gebaut, mit Ziel bleibt der heutige Stand (ADR 0112, Nachtrag 2026-12-08). ledger-g6x1m bleibt, wie gebaut.
+**Geschlossen ohne Bau:** ledger-r8b3k (Wiederherstellen mit Ziel; BB-Teil nach ledger-n2c7d gezogen), ledger-h7de3 (Fehlertexte YNAB), ynab-sync-c7aag (Payee-Zuordnung), ledger-v7h3c (jetzt Kann-Zeile).
+**Umgeschnitten:** ledger-n2c7d (dazu Wiederherstellen ohne Ziel), ledger-s2f8v (nur ohne Ziel, hängt an ledger-n2c7d).
+**Reihenfolge:** ledger-n2c7d, dann ledger-s2f8v.
+
+---
+
 ## 2026-12-08 10:33 -- Capture / Captured: ledger-v7h3c - "Übertrag aufheben mit gescheitertem PUT: die andere Seite ist in BB schon weg, erneutes Setzen legt eine dritte Buchung an"
 
 **Type:** Capture

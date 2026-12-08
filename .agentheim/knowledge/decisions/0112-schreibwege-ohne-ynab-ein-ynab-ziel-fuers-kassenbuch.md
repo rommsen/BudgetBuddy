@@ -101,3 +101,28 @@ geht genau ein Aufruf an die Seite, an der Roman handelt. Wiederherstellen folgt
 mit ledger-n2c7d, Übertragszeilen im Split mit ledger-s2f8v. Die Ausnahme von Punkt 2 („mit YNAB-Ziel bleibt jeder
 Schreibweg unverändert“) umfasst damit auch R1 (Ziel wechseln und Aufheben lehnen ab, wenn die andere Seite ein Bankimport
 ist) und F4 (`setEntryTransfer` stößt nach erfolgreichem PUT den Spiegel an).
+
+## Nachtrag 2026-12-08 (Roman): neue Fähigkeiten nur noch ohne YNAB-Ziel
+Anlass: Der Review-Lauf über ledger-g6x1m fand fast nur Fehler im Zwischenzustand „BB hat geschrieben, YNAB noch nicht“
+(gescheiterter PUT, „Erneut senden“, Verknüpfen über den Spiegel). Diesen Zustand gibt es ohne YNAB-Ziel nicht, und
+alles, was ihn absichert, fällt am Schalter (Etappe 4 Punkt 7) weg. Roman will bis zum Schalter in YNAB nichts mehr
+tun, außer BB hat einen Fehler gemacht.
+
+Regel für den Rest von Etappe 4: Eine neue Fähigkeit wird nur für den Fall ohne YNAB-Ziel gebaut. Mit YNAB-Ziel bleibt
+der Stand, der heute in der Produktion läuft. Ein Weg, der mit YNAB funktioniert, wird nicht durch einen ersetzt, der
+am Schalter wegfällt.
+
+Folgen:
+- Punkt 5 bleibt, wie mit ledger-g6x1m gebaut (ADR 0113); zurückgebaut wird nichts. Die verworfene Alternative
+  „Gegenbuchung nur ohne YNAB-Ziel anlegen“ gilt damit für alles Weitere.
+- Punkt 6 (Übertragszeilen im Split) gilt nur ohne YNAB-Ziel. Mit Ziel bleibt der Weg über `pushSplitState`, YNABs
+  Gegenbuchung und `linkSplitTransferCounterparts` (ledger-s2f8v umgeschnitten).
+- ledger-r8b3k (Wiederherstellen holt die andere Seite zurück, mit Ziel) ist gestrichen. Der BB-Teil steht in
+  ledger-n2c7d, nur ohne Ziel. Mit Ziel bringt der Spiegel die andere Seite weiter als neue Buchung; die Bank-Referenz
+  eines mit weggenommenen Imports geht dabei verloren, hingenommen bis zum Schalter.
+- Geschlossen ohne Bau, weil sie nur den Betrieb mit YNAB betreffen: ledger-h7de3 (Fehlertexte für Token und rohe
+  YNAB-Antworten), ynab-sync-c7aag (YNABs Payee-Zuordnung), ledger-v7h3c (Aufheben mit gescheitertem PUT, jetzt
+  Kann-Zeile).
+- Gilt auch für noch nicht verfeinerte Punkte: Konto anlegen und schließen nur ohne Ziel; die Sperren durch
+  `Reconciled` (Punkt 5 des Fahrplans) nur ohne Ziel aufheben.
+- Preis: Diese Wege laufen vor dem Schalter nicht mit echten Daten gegen YNAB, sie sind nur durch Tests belegt.
