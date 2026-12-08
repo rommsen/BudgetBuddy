@@ -1181,6 +1181,18 @@ export async function runState(browser, baseUrl, state, width, { inject = null, 
 export const withoutExceptions = (exceptions, width, found) =>
   found.filter((v) => !(exceptions ?? []).some((e) => e.width === width && e.inv === v.inv && v.selector.startsWith(e.selector)));
 
+/// Die Zeile, mit der `sweep` einen abgebrochenen Lauf meldet: die erste Zeile der Meldung. Bei einer Zeitgrenze von
+/// Playwright steht dort nur „locator.waitFor: Timeout 20000ms exceeded.“ ohne Selektor; dann kommt die erste Zeile
+/// „waiting for …“ aus dem Call-Log dazu, auch aus `cause`, wenn ein Zustand die Zeitgrenze mit eigener Meldung
+/// umhüllt (Review-Lauf über infrastructure-s4w7k). Playwright färbt das Call-Log mit ANSI-Codes, die fallen weg.
+export const errorLine = (error) => {
+  const first = String(error?.message ?? error).split("\n")[0];
+  // eslint-disable-next-line no-control-regex
+  const log = [error, error?.cause].map((e) => String(e?.message ?? "").replace(/\u001b\[\d+m/g, "")).join("\n");
+  const waiting = /Timeout \d+ms exceeded/.test(log) ? log.match(/^\s*- (waiting for .*)$/m) : null;
+  return waiting ? `${first} (${waiting[1].trim()})` : first;
+};
+
 /// Alle Zustände bei allen ihren Breiten, mit mehreren Seiten zugleich.
 export async function sweep(browser, baseUrl, states, { concurrency = 4 } = {}) {
   const jobs = states.flatMap((state) => state.widths.map((width) => ({ state, width })));
@@ -1193,7 +1205,7 @@ export async function sweep(browser, baseUrl, states, { concurrency = 4 } = {}) 
       try {
         violations.push(...(await runState(browser, baseUrl, state, width)));
       } catch (error) {
-        errors.push(`${state.name} @ ${width}: ${error.message.split("\n")[0]}`);
+        errors.push(`${state.name} @ ${width}: ${errorLine(error)}`);
       }
     }
   };

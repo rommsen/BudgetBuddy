@@ -15,7 +15,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { formatViolation, HANDY_WIDTH, PC_WIDTH, runState, sweep, withoutExceptions } from "./layout-invariants.mjs";
+import { errorLine, formatViolation, HANDY_WIDTH, PC_WIDTH, runState, sweep, withoutExceptions } from "./layout-invariants.mjs";
 import { STATES, stateNamed } from "./layout-states.mjs";
 
 let frontend;
@@ -464,4 +464,17 @@ test("[layout] settle wirft, wenn die Lage nicht zur Ruhe kommt", { timeout: 300
     assert.match(error.message, /sweep-grow/);
     return true;
   });
+});
+
+// Review-Lauf über infrastructure-s4w7k: eine Zeitgrenze meldet `sweep` mit dem Selektor aus dem Call-Log, eine
+// Wartebedingung mit Bugbezug mit ihrem eigenen Satz und dem Selektor aus `cause`.
+test("[layout] Sweep-Meldung nennt bei einer Zeitgrenze den Selektor und behält den Satz eines Bugs", () => {
+  // So steht es in Playwright: das Call-Log ist mit ANSI-Codes gedimmt.
+  const timeout = new Error(
+    "locator.waitFor: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"x\"]') to be visible\u001b[22m\n\u001b[2m  - waiting for more\u001b[22m\n"
+  );
+  assert.equal(errorLine(timeout), `locator.waitFor: Timeout 20000ms exceeded. (waiting for locator('[data-testid="x"]') to be visible)`);
+  const wrapped = new Error("Bug ledger-vf6z5: kein Ladetext", { cause: timeout });
+  assert.equal(errorLine(wrapped), `Bug ledger-vf6z5: kein Ladetext (waiting for locator('[data-testid="x"]') to be visible)`);
+  assert.equal(errorLine(new Error("Lage steht nach 300 Frames nicht\nmehr")), "Lage steht nach 300 Frames nicht");
 });
