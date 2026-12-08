@@ -89,6 +89,9 @@ Roman entschied am 2026-12-07 F1 bis F4 sowie R1 und R2 (Task ledger-g6x1m).
   Grund im Delta, zieht `observe` sie auf YNABs Konto zurück, nach dem „Erneut senden“ wandert sie wieder. Ebenso beim Memo: die
   andere Seite behält das neue Memo, YNAB das alte.
 - Zwischen Setzen und Spiegel-Lauf zeigt die wartende Gegenbuchung den Löschen-Knopf, der Befehl lehnt dort ab.
+- Scheitert der PUT eines Aufhebens, ist die andere Seite in BB schon weggenommen, in YNAB lebt sie weiter, bis „Erneut senden“ an
+  der handelnden Seite gelingt. Wird davor dasselbe Ziel neu gesetzt, legt BB eine weitere Gegenbuchung an, die dauerhaft wartet
+  (Review-Lauf 2026-12-08, am Code nachgelesen, offen in ledger-v7h3c).
 
 ### Neutral
 - Wiederherstellen holt die mit weggenommene andere Seite noch nicht zurück (ledger-r8b3k, R2); YNABs neue Gegenbuchung bringt

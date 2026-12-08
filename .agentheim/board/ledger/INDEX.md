@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 9
+- **Backlog:** 10
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 187
@@ -52,6 +52,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-v7h3c** — "Übertrag aufheben mit gescheitertem PUT: die andere Seite ist in BB schon weg, erneutes Setzen legt eine dritte Buchung an" (bug) — `backlog/ledger-v7h3c-uebertrag-aufheben-gescheiterter-put-andere-seite.md`
 - **ledger-n2c7d** — "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen" (feature) — `backlog/ledger-n2c7d-uebertrag-ohne-ynab-ziel.md`
 - **ledger-r8b3k** — "Wiederherstellen einer Seite eines Übertrags holt die mit weggenommene andere Seite zurück, mit Bank-Referenz und import_id" (feature) — `backlog/ledger-r8b3k-uebertrag-wiederherstellen-beide-seiten.md`
 - **ledger-s2f8v** — "Übertragszeilen in einem Split bekommen je eine Gegenbuchung in BB und werden bei einer Änderung des Splits nachgezogen" (feature) — `backlog/ledger-s2f8v-uebertragszeilen-im-split-mit-gegenbuchung.md`

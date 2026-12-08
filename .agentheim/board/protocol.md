@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 10:33 -- Capture / Captured: ledger-v7h3c - "Übertrag aufheben mit gescheitertem PUT: die andere Seite ist in BB schon weg, erneutes Setzen legt eine dritte Buchung an"
+
+**Type:** Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Übertrag aufheben mit gescheitertem PUT: andere Seite in BB schon weg, erneutes Setzen legt eine dritte Buchung an (Fund aus dem Review-Lauf über ledger-g6x1m)
+
+---
+
 ## 2026-12-07 16:15 -- Task verified and completed: ledger-g6x1m - "BB legt die Gegenbuchung eines Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung statt eine zweite anzulegen"
 
 **Type:** Work / Task completion
