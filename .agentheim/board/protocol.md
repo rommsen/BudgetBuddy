@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 23:01 -- Batch started: [infrastructure-b2d9t]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
+**Parallel:** false
+
+---
+
+## 2026-12-08 23:01 -- Modeling / Promoted: infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-08 23:01 -- Review-Lauf: 231abed7..09b6aef1
 
 **Type:** Review / Review-Lauf

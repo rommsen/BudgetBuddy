@@ -1,7 +1,7 @@
 ---
 id: infrastructure-b2d9t
 title: "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
-status: backlog
+status: doing
 type: chore
 context: infrastructure
 created: 2026-12-08
@@ -43,5 +43,15 @@ Nach infrastructure-mshaf bleiben rund 102 Browser-Tests in `test:scripts` (`[fl
 
 ## Notes
 - Verfeinert am 2026-12-08 mit Roman. Vor dem Promoten an infrastructure-mshaf nachsehen.
+- Am Ergebnis von infrastructure-mshaf und infrastructure-s4w7k nachgesehen (2026-12-08): `test:scripts` hat im Gate
+  443 Tests in zwei Strängen (`DEFAULT_CONCURRENCY` in `scripts/run-guards.mjs`), das Gate auf `main` braucht bei
+  vollem Umfang rund 366 s. Welche Datei einen Browser nutzt, entscheidet `usesBrowser` in `scripts/gate-scope.mjs`,
+  die Auswahl bei Umfang `ohne-browser` trifft `reducedFiles` dort und `planRun` in `scripts/run-guards.mjs`; der
+  eigene Strang für Tests ohne Browser setzt an dieser Stelle an. Die Zahl je Kennung meldet `test:scripts` in der
+  Zeile „Browser-Tests je Kennung“; der Worker nimmt die Zahl aus einem Lauf vorher, nicht aus dem „Why“ oben.
+- Zustände, die Tests über `stateNamed` aus `scripts/layout-states.mjs` holen, dürfen nicht ins Leere zeigen; fällt ein
+  solcher Test weg, bleibt der Zustand (er gehört dem Sweep). Die Sweep-Dateien `scripts/*-invariants.test.mjs` sind
+  nicht Teil dieser Task.
+- Heute stehen vier `waitForTimeout` in Testdateien außerhalb der Sweeps.
 - Nachträge aus dem alten Bündel in infrastructure-mshaf, die hierher gehören: `[flow:bank-trennen]` („element not
   stable“ unter Last), `scripts/budget-page.test.mjs` Suche 117 statt 120 px unter Last.
