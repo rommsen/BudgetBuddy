@@ -2,8 +2,9 @@ module LedgerHandyFilterTests
 
 // ledger-d9z3n: Kassenbuch unter 1024 px. Reine Funktionen und der Reducer ohne DOM: die gesetzten
 // Filter als Chips (Text, Reihenfolge, „×“), „Filter löschen“, die Zahl am Filter-Knopf, das Filter-Sheet
-// und die Suche. Das offene Sheet im Browser prüfen der Layout-Sweep und die Flows in
-// scripts/ledger-filter-bar.test.mjs und scripts/ledger-account-switch.test.mjs.
+// und die Suche. Das offene Filter-Sheet und die ausgegraute Zeile nach dem Filtern prüft im Browser der Layout-Sweep
+// (Zustände kassenbuch-filter-kategorie und kassenbuch-ausgegraut über `openFilteredOut` in
+// scripts/layout-states.mjs), den Kontowechsel `[flow:konto-wechseln]` in scripts/ledger-account-choice.test.mjs.
 
 open System
 open Expecto

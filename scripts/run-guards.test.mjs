@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   runWithDist, resolveTestFiles, nodeTestArgs, TEST_TIMEOUT_MS, concurrencyFrom, DEFAULT_CONCURRENCY,
   DEFAULT_PLAIN_CONCURRENCY, plainConcurrencyFrom, runParts, planRun, parseTail, combinedTail, splitTail,
@@ -61,6 +61,8 @@ test("zwei Dateien parallel, BB_GUARD_CONCURRENCY überschreibt", () => {
   assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "1" }), 1);
   assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "6" }), 6);
   assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "x" }), 2);
+  // Review-Lauf über infrastructure-b2d9t: "-1" brachte node --test zum Absturz, "2.5" wurde angenommen.
+  for (const bad of ["0", "-1", "2.5"]) assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: bad }), 2, bad);
   const result = spawnSync(process.execPath, ["--input-type=module", "-e",
     `const m = await import(${JSON.stringify(path.join(import.meta.dirname, "run-guards.mjs"))}); console.log(m.TEST_CONCURRENCY);`], {
     env: { ...process.env, BB_GUARD_CONCURRENCY: "3" }, encoding: "utf8", timeout: 30000,
@@ -190,7 +192,7 @@ const SOURCES = {
 };
 const readSource = (f) => SOURCES[f];
 
-test("runParts: erst die Dateien ohne Browser mit mehr Strängen, dann die mit Browser mit zwei, Reihenfolge bleibt", () => {
+test("Die Dateien ohne Browser laufen zuerst und mit mehr Strängen, dann die mit Browser mit zwei, die Reihenfolge bleibt", () => {
   const parts = runParts(Object.keys(SOURCES), readSource, { plain: 6, browser: 2 });
   assert.deepEqual(parts, [
     { name: "ohne Browser", files: ["scripts/a-plain.test.mjs", "scripts/c-plain.test.mjs"], concurrency: 6 },
@@ -198,18 +200,18 @@ test("runParts: erst die Dateien ohne Browser mit mehr Strängen, dann die mit B
   ]);
 });
 
-test("runParts: ein leerer Teil fällt weg, nur Dateien mit Browser ergeben einen Teil mit zwei Strängen", () => {
+test("Ein leerer Teil fällt weg, nur Dateien mit Browser ergeben einen Teil mit zwei Strängen", () => {
   assert.deepEqual(runParts(["scripts/b-browser.test.mjs"], readSource), [
     { name: "mit Browser", files: ["scripts/b-browser.test.mjs"], concurrency: DEFAULT_CONCURRENCY },
   ]);
   assert.deepEqual(runParts([], readSource), []);
 });
 
-test("ohne Browser laufen mehr Dateien parallel als mit Browser, BB_GUARD_PLAIN_CONCURRENCY überschreibt", () => {
-  assert.ok(DEFAULT_PLAIN_CONCURRENCY > DEFAULT_CONCURRENCY, `${DEFAULT_PLAIN_CONCURRENCY} > ${DEFAULT_CONCURRENCY}`);
+test("Ohne Browser laufen sechs Dateien parallel, BB_GUARD_PLAIN_CONCURRENCY überschreibt nur mit ganzen Zahlen ab 1", () => {
   assert.equal(plainConcurrencyFrom({}), DEFAULT_PLAIN_CONCURRENCY);
   assert.equal(plainConcurrencyFrom({ BB_GUARD_PLAIN_CONCURRENCY: "3" }), 3);
   assert.equal(plainConcurrencyFrom({ BB_GUARD_PLAIN_CONCURRENCY: "x" }), DEFAULT_PLAIN_CONCURRENCY);
+  for (const bad of ["0", "-1", "2.5"]) assert.equal(plainConcurrencyFrom({ BB_GUARD_PLAIN_CONCURRENCY: bad }), DEFAULT_PLAIN_CONCURRENCY, bad);
   assert.ok(nodeTestArgs(["scripts/x.test.mjs"], null, { concurrency: 6 }).includes("--test-concurrency=6"));
 });
 
@@ -254,7 +256,7 @@ const PART_TWO = `ℹ tests 3
 ℹ duration_ms 200.25
 `;
 
-test("splitTail beginnt die Zusammenfassung an der letzten Zeile ℹ tests, eine frühere aus einem Test bleibt Ausgabe", () => {
+test("Die Zusammenfassung eines Teils beginnt an der letzten Zeile ℹ tests, eine frühere aus einem Test bleibt Ausgabe", () => {
   const text = `ℹ tests 99\n✔ danach (1ms)\n${PART_TWO}`;
   const { before, summary } = splitTail(text);
   assert.equal(before, "ℹ tests 99\n✔ danach (1ms)\n");
@@ -262,7 +264,7 @@ test("splitTail beginnt die Zusammenfassung an der letzten Zeile ℹ tests, eine
   assert.deepEqual(splitTail("✔ ohne Zusammenfassung\n"), { before: "✔ ohne Zusammenfassung\n", summary: "" });
 });
 
-test("parseTail liest Zahlen und den Abschnitt der roten Tests", () => {
+test("Aus der Zusammenfassung eines Teils werden die Zahlen und die roten Tests gelesen", () => {
   const { counts, failing } = parseTail(PART_ONE);
   assert.equal(counts.tests, 2);
   assert.equal(counts.fail, 1);
@@ -295,6 +297,28 @@ test("die gemeinsame Zusammenfassung liest verify.sh wie einen einzigen Lauf: Su
   assert.match(combined, /^ℹ duration_ms 300\.750$/m);
 });
 
+// Review-Lauf über infrastructure-b2d9t: stürzte node --test in einem Teil vor der Zusammenfassung ab, zeigte die
+// gemeinsame Zusammenfassung nur die Zahlen des anderen Teils, und verify.sh meldete „0 rot, 0 abgebrochen“.
+test("Ein Teil ohne Zusammenfassung zählt als abgebrochen und nennt die letzten Zeilen seiner Fehlerausgabe", () => {
+  const part = (name, files, concurrency) => ({ name, files, concurrency });
+  const combined = combinedTail([
+    { part: part("ohne Browser", ["a"], 6), tail: "", errTail: ["RangeError: kaputt", "    at run (runner:1:1)", ""], seconds: 0.1 },
+    { part: part("mit Browser", ["b", "c"], 2), tail: PART_TWO, seconds: 2 },
+  ]);
+  assert.match(combined, /^Teile von test:scripts: ohne Browser: 1 Dateien mit 6 Strängen, 0\.1 s, ohne Zusammenfassung \(abgebrochen\); mit Browser: 2 Dateien mit 2 Strängen, 2\.0 s$/m);
+  assert.match(combined, /^ {2}RangeError: kaputt$/m, combined);
+  const d = makeDir();
+  try {
+    const file = path.join(d, "6.log");
+    fs.writeFileSync(file, combined);
+    const lib = (script) => spawnSync("bash", ["-c", `source "${path.join(import.meta.dirname, "verify-lib.sh")}"; ${script}`], { encoding: "utf8", timeout: 30000 }).stdout;
+    assert.equal(lib(`vl_node_count "${file}" tests`), "3");
+    assert.equal(lib(`vl_node_count "${file}" cancelled`), "1", "verify.sh muss den abgestürzten Teil als abgebrochen sehen");
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
 test("zwei echte Teile nacheinander: ein roter Test im ersten Teil steht einmal in der Zusammenfassung, der Exit ist rot", () => {
   const d = makeDir();
   try {
@@ -323,6 +347,61 @@ process.exit(gateCode);
     assert.equal(out.split("\n").filter((l) => l === "✖ failing tests:").length, 1, out);
     assert.ok(out.indexOf("✔ grün in Teil zwei") > out.indexOf("rot in Teil eins"), "Teil zwei läuft nach Teil eins");
   } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+});
+
+// Review-Lauf über infrastructure-b2d9t: runNodeTest fing SIGINT und SIGTERM ab und reichte sie ans Kind weiter, danach
+// startete runCounted den nächsten Teil. Ctrl+C im ersten Teil startete so noch den Browser-Teil.
+test("SIGTERM während des ersten Teils beendet den Lauf rot, der zweite Teil startet nicht", async () => {
+  const d = makeDir();
+  const started = path.join(d, "eins-laeuft");
+  const release = path.join(d, "freigabe");
+  const secondRan = path.join(d, "zwei-lief");
+  try {
+    // Teil eins meldet seinen Start und wartet auf die Freigabe (höchstens 60 s), Teil zwei schreibt seine Marke.
+    fs.writeFileSync(path.join(d, "eins.test.mjs"), `import { test } from "node:test";
+import fs from "node:fs";
+test("wartet auf die Freigabe", async () => {
+  fs.writeFileSync(${JSON.stringify(started)}, "ja");
+  const end = Date.now() + 60000;
+  while (!fs.existsSync(${JSON.stringify(release)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+});
+`);
+    fs.writeFileSync(path.join(d, "zwei.test.mjs"), `import { test } from "node:test";
+import fs from "node:fs";
+test("schreibt die Marke", () => fs.writeFileSync(${JSON.stringify(secondRan)}, "ja"));
+`);
+    const runner = path.join(d, "lauf.mjs");
+    fs.writeFileSync(runner, `import { runCounted } from ${JSON.stringify(path.join(import.meta.dirname, "run-guards.mjs"))};
+const parts = [
+  { name: "ohne Browser", files: [${JSON.stringify(path.join(d, "eins.test.mjs"))}], concurrency: 6 },
+  { name: "mit Browser", files: [${JSON.stringify(path.join(d, "zwei.test.mjs"))}], concurrency: 2 },
+];
+const { gateCode } = await runCounted([], process.env, { parts });
+process.exit(gateCode);
+`);
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawn(process.execPath, [runner], { env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (c) => { out += c; });
+    child.stderr.on("data", (c) => { out += c; });
+    const exited = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })));
+    const deadline = Date.now() + 60000;
+    while (!fs.existsSync(started)) {
+      assert.ok(Date.now() < deadline, `Teil eins hat nicht begonnen:\n${out}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    child.kill("SIGTERM");
+    const { code, signal } = await exited;
+    // Gibt das wartende Kind frei, falls node --test es nicht beendet hat.
+    fs.writeFileSync(release, "ja");
+    assert.equal(fs.existsSync(secondRan), false, `Teil zwei lief nach SIGTERM:\n${out}`);
+    assert.equal(signal, null, `der Lauf endete durch das Signal selbst statt mit Exit-Code:\n${out}`);
+    assert.equal(code, 143, out);
+  } finally {
+    fs.writeFileSync(release, "ja");
     fs.rmSync(d, { recursive: true, force: true });
   }
 });

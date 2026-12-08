@@ -314,8 +314,9 @@ let viewTests =
             Expect.isFalse (plain.Contains fill) "ungewählt"
 
         testCase "Kästchen: drei Zustände in Teal, blassem Teal und ohne Teal" <| fun () ->
-            // ledger-r8h19: die Größen (20 px Handy, 17 px PC) misst der Browser
-            // (`[tastatur] PC 1440x900: Kästchen, …` in scripts/ledger-selection.test.mjs).
+            // ledger-r8h19: die Größen (20 px Handy, 17 px PC) misst seit infrastructure-b2d9t kein eigener
+            // Browser-Test mehr; die Auswahl am Handy prüft der Layout-Sweep (Zustand kassenbuch-auswahl-handy),
+            // Umschalt-Klick und Leiste `[flow:mehrfachauswahl]` in scripts/ledger-selection.test.mjs.
             let cls = Client.DesignSystem.MultiSelect.boxClassName
             Expect.stringContains (cls Client.DesignSystem.MultiSelect.Checked true) "bg-accent" "gesetzt in Teal"
             Expect.stringContains (cls Client.DesignSystem.MultiSelect.Partial false) "bg-accent/20" "Teilauswahl auf blassem Teal"

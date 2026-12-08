@@ -166,16 +166,18 @@ test("[flow:kategorie-aendern] PC (1440) und Handy (412): Pfeil öffnet den Pick
   const page = await open(context);
   await row(page, "REWE Mitte").locator("td").nth(2).click();
   await panel(page).waitFor();
-  assert.match(await categoryRow(panel(page)).textContent(), /Alltag: Lebensmittel/);
+  // Assert-Meldungen beginnen mit „PC:“ bzw. „Handy:“, damit ein roter Lauf die Hälfte nennt (Review-Lauf über
+  // infrastructure-b2d9t).
+  assert.match(await categoryRow(panel(page)).textContent(), /Alltag: Lebensmittel/, "PC: Detail zeigt vorher die alte Kategorie");
 
   await arrow(panel(page)).click();
   const listbox = panel(page).locator('[role="listbox"]');
   await listbox.waitFor();
   // Vorschläge: genau ein Aufruf mit Payee und aktueller Kategorie.
   await listbox.getByText(/Vorgeschlagen/i).first().waitFor();
-  assert.equal(state.suggestionCalls.length, 1, "ein Aufruf je Öffnung");
-  assert.deepEqual(state.suggestionCalls[0], ["REWE Mitte", { YnabCategoryId: CAT.lebensmittel.id }]);
-  assert.match(await listbox.textContent(), /Vorgeschlagen/i, "Abschnitt VORGESCHLAGEN");
+  assert.equal(state.suggestionCalls.length, 1, "PC: ein Vorschlagsaufruf je Öffnung");
+  assert.deepEqual(state.suggestionCalls[0], ["REWE Mitte", { YnabCategoryId: CAT.lebensmittel.id }], "PC: Vorschläge mit Payee und aktueller Kategorie");
+  assert.match(await listbox.textContent(), /Vorgeschlagen/i, "PC: Abschnitt VORGESCHLAGEN");
 
   // Das Popover liegt ganz im Panel, nicht abgeschnitten.
   const geometry = await page.evaluate(() => {
@@ -183,30 +185,31 @@ test("[flow:kategorie-aendern] PC (1440) und Handy (412): Pfeil öffnet den Pick
     const box = document.querySelector('[data-testid="ledger-detail-panel"] [role="listbox"]').closest(".absolute").getBoundingClientRect();
     return { asideLeft: aside.left, asideRight: aside.right, left: box.left, right: box.right };
   });
-  assert.ok(geometry.left >= geometry.asideLeft - 0.5 && geometry.right <= geometry.asideRight + 0.5, `Popover (${geometry.left}..${geometry.right}) im Panel (${geometry.asideLeft}..${geometry.asideRight})`);
+  assert.ok(geometry.left >= geometry.asideLeft - 0.5 && geometry.right <= geometry.asideRight + 0.5, `PC: Popover (${geometry.left}..${geometry.right}) im Panel (${geometry.asideLeft}..${geometry.asideRight})`);
 
   await listbox.locator('[role="option"]', { hasText: "Nebenkosten" }).last().click();
   await page.locator('[data-testid="category-change-card"]').waitFor();
-  assert.deepEqual(state.setCalls.map((c) => c.choice), [{ YnabCategoryId: CAT.nebenkosten.id }]);
-  assert.equal(await panel(page).locator('[role="listbox"]').count(), 0, "Picker zu");
-  assert.match(await categoryRow(panel(page)).textContent(), /Wohnen: Nebenkosten/, "Detail zeigt die neue Kategorie");
-  assert.match(await row(page, "REWE Mitte").textContent(), /Wohnen: Nebenkosten/, "Liste ebenso");
+  assert.deepEqual(state.setCalls.map((c) => c.choice), [{ YnabCategoryId: CAT.nebenkosten.id }], "PC: ein Aufruf mit der neuen Kategorie");
+  assert.equal(await panel(page).locator('[role="listbox"]').count(), 0, "PC: Picker zu");
+  assert.match(await categoryRow(panel(page)).textContent(), /Wohnen: Nebenkosten/, "PC: Detail zeigt die neue Kategorie");
+  assert.match(await row(page, "REWE Mitte").textContent(), /Wohnen: Nebenkosten/, "PC: Liste ebenso");
   const card = panel(page).locator('[data-testid="category-change-card"]');
-  assert.match(await card.textContent(), /Budget nach dem Wechsel/);
-  assert.match(await card.textContent(), /120,50/, "alter Wert der alten Kategorie");
+  assert.match(await card.textContent(), /Budget nach dem Wechsel/, "PC: Karte „Budget nach dem Wechsel“");
+  assert.match(await card.textContent(), /120,50/, "PC: alter Wert der alten Kategorie");
   // ledger-p5y9s: „✓ Geändert“ und „Rückgängig“ unter „Kategorie“ im Panel, kein Toast.
   const note = panel(page).locator('[data-testid="detail-note"][data-note-field="category"]');
   await note.waitFor();
-  assert.match(await note.textContent(), /✓\s*Geändert\s*Rückgängig/, "Bestätigung am Feld");
+  assert.match(await note.textContent(), /✓\s*Geändert\s*Rückgängig/, "PC: Bestätigung am Feld");
   // Ein Toast ohne Bezug (nicht gemockte Einstellungen) darf stehen, keiner zur Kategorie oder Aufteilung.
-  assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig/, "kein Toast");
+  assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig/, "PC: kein Toast");
   await note.getByRole("button", { name: "Rückgängig" }).click();
   await pollUntil(() => state.setCalls.length >= 2);
-  assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "Rückgängig sendet die alte Kategorie");
+  assert.equal(state.setCalls.length, 2, "PC: „Rückgängig“ hat setEntryCategory nicht genau ein zweites Mal aufgerufen");
+  assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "PC: Rückgängig sendet die alte Kategorie");
   await page.waitForFunction(() => /Alltag: Lebensmittel/.test(document.querySelector('[data-testid="detail-category"]')?.textContent ?? ""));
-  assert.equal(await page.locator('[data-testid="category-change-card"]').count(), 0, "Rücknahme zeigt keine neue Karte");
+  assert.equal(await page.locator('[data-testid="category-change-card"]').count(), 0, "PC: Rücknahme zeigt keine neue Karte");
   await note.waitFor({ state: "detached" });
-  assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig|zurück/, "kein Rücknahme-Toast");
+  assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig|zurück/, "PC: kein Rücknahme-Toast");
   await context.close();
 
   // Handy (412, Touch): der Picker ersetzt den Inhalt des Detail-Sheets, die Bestätigung steht am Feld im Sheet und
@@ -230,13 +233,20 @@ test("[flow:kategorie-aendern] PC (1440) und Handy (412): Pfeil öffnet den Pick
   });
   assert.ok(onTop, "Handy: nichts liegt über der Bestätigung am Feld");
   // `Viewport.swallowNextClick` schluckt nach der Wahl im Picker 350 ms lang den nächsten Tipp (ADR 0005); der Tipp
-  // wird wiederholt, bis er ankommt (wie `closeLedgerSheet` in layout-states.mjs).
+  // wird wiederholt, bis er ankommt (wie `closeLedgerSheet` in layout-states.mjs). Ein fester Abstand vor dem ersten
+  // Tipp hinge an der Maschinenlast; die Wiederholung bleibt unter Last stabil.
   for (let attempt = 0; attempt < 5 && state.setCalls.length < 2; attempt += 1) {
     await sheetNote.getByRole("button", { name: "Rückgängig" }).tap();
     await pollUntil(() => state.setCalls.length >= 2, 500);
   }
+  assert.equal(state.setCalls.length, 2, "Handy: „Rückgängig“ hat setEntryCategory nach fünf Tipps nicht genau ein zweites Mal aufgerufen");
   assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "Handy: Rückgängig sendet die alte Kategorie");
   await sheetNote.waitFor({ state: "detached" });
+  // Endzustand: das Sheet zeigt wieder die alte Kategorie. Erst danach wird gezählt; ein doppelt gesendetes
+  // „Rückgängig“ (zwei Tipps der Schleife kamen an) wäre spätestens hier als dritter Aufruf da.
+  await mobile.waitForFunction(() => /Lebensmittel/.test(document.querySelector('.bottom-sheet.active [data-testid="detail-category"]')?.textContent ?? ""));
+  await pollUntil(() => state.setCalls.length > 2, 300);
+  assert.equal(state.setCalls.length, 2, "Handy: nach dem Rückgängig kam ein weiterer Aufruf von setEntryCategory");
   await phone.close();
 });
 

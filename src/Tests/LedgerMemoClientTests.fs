@@ -5,7 +5,7 @@ module LedgerMemoClientTests
 // Styleguide). Der Reducer und die reinen Bausteine der Ansicht laufen ohne Proxy: `Start...`
 // setzt den Zustand, der Aufruf steckt hinter `Run...` (ADR 0020). Feliz-Elemente lassen sich
 // unter .NET nicht inspizieren; die Verdrahtung der Ansicht prüfen Quelltext-Zusicherungen,
-// die Darstellung am echten Element prüft der Playwright-Wächter `scripts/ledger-memo.test.mjs`.
+// den Fokus im echten Memo-Feld prüft der `[fokus]`-Test in `scripts/ledger-memo.test.mjs`.
 
 open System
 open Expecto
