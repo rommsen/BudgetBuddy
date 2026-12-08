@@ -254,6 +254,54 @@ let transferDomainTests =
             Expect.isEmpty stillA "YNAB hat den Push nie gesehen, Fehlschlag bleibt"
             let arrived = observe ctx (Some failed) (obs b "Transfer : B")
             Expect.equal (arrived |> List.map (fun e -> eventTypeName e.Body)) [ "EntryCategorizationWrittenBackToYnab" ] "angekommen"
+
+        // Regressionstest (Review nach ledger-g6x1m): Ein in BB gesetzter Übertrag an einer Buchung ohne Payee hat weder
+        // `PayeeBeforeTransfer` noch ein Ziel in der Baseline. `observe` verglich deshalb nur die Kategorie und las eine
+        // Beobachtung ohne Kategorie und ohne Ziel als „angekommen“, obwohl YNAB keinen Übertrag hat.
+        testCase "observe bei offenem Fehlschlag eines Übertrags ohne Payee: eine Beobachtung ohne Ziel gilt nicht als geschrieben" <| fun () ->
+            let entry = { baseEntry () with Payee = None }
+            let b = YnabAccountId (Guid.NewGuid())
+            let onB = apply (Some entry) (eventOn entry.Id UserInBb (setBody None b "B" None))
+            let failed =
+                apply (Some onB) (
+                    eventOn entry.Id UserInBb (
+                        EntryCategorizationWriteBackFailed
+                            { Reason = "weg"; BaselineCategory = Some catA; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None }))
+            Expect.isNone failed.PayeeBeforeTransfer "ohne Payee davor"
+            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+            let obs (category: CategoryRef option) (target: YnabAccountId option) : YnabObservation = {
+                YnabTransactionId = "ynab-pure"; AccountId = YnabAccountId (Guid.NewGuid()); ImportId = None
+                Date = entry.Date; Amount = entry.Amount; Payee = failed.Payee; Memo = entry.Memo; Category = category
+                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = target
+                TransferYnabTransactionId = None; Deleted = false; Approved = true; FlagColor = None; FlagName = None }
+            let types events = events |> List.map (fun (e: LedgerEvent) -> eventTypeName e.Body)
+            Expect.isFalse
+                (types (observe ctx (Some failed) (obs None None)) |> List.contains "EntryCategorizationWrittenBackToYnab")
+                "ohne Kategorie und ohne Ziel ist der Übertrag nicht angekommen"
+            Expect.isEmpty (observe ctx (Some failed) (obs (Some catA) None)) "Baseline: YNAB hat den Push nie gesehen"
+            Expect.equal (types (observe ctx (Some failed) (obs None (Some b)))) [ "EntryCategorizationWrittenBackToYnab" ] "mit Ziel angekommen"
+
+        // Die bewusste Ausnahme in `observe`: ein Übertrag ins Tracking-Konto trägt eine Kategorie. Sein offener
+        // Kategorie-Fehlschlag vergleicht nur die Kategorie; das Ziel, das YNAB unverändert zeigt, zählt nicht.
+        testCase "observe bei offenem Kategorie-Fehlschlag eines Übertrags mit Kategorie: nur die Kategorie zählt" <| fun () ->
+            let tracking = YnabAccountId (Guid.NewGuid())
+            let entry = { baseEntry () with TransferAccountId = Some tracking }
+            let failed =
+                apply (Some { entry with Category = Some catB }) (
+                    eventOn entry.Id UserInBb (
+                        EntryCategorizationWriteBackFailed
+                            { Reason = "weg"; BaselineCategory = Some catA; BaselineSplits = []; YnabDeletedTransactionId = None; BaselineTransferAccountId = None }))
+            let ctx = { EntryId = entry.Id; AccountId = entry.AccountId; ObservedAt = at }
+            let obs (category: CategoryRef) : YnabObservation = {
+                YnabTransactionId = "ynab-pure"; AccountId = YnabAccountId (Guid.NewGuid()); ImportId = None
+                Date = entry.Date; Amount = entry.Amount; Payee = entry.Payee; Memo = entry.Memo; Category = Some category
+                Splits = []; MatchedYnabTransactionId = None; SplitTransfers = []; Cleared = entry.Cleared; TransferAccountId = Some tracking
+                TransferYnabTransactionId = None; Deleted = false; Approved = true; FlagColor = None; FlagName = None }
+            Expect.isEmpty (observe ctx (Some failed) (obs catA)) "Baseline: kein Ereignis, Fehlschlag bleibt"
+            Expect.equal
+                (observe ctx (Some failed) (obs catB) |> List.map (fun e -> eventTypeName e.Body))
+                [ "EntryCategorizationWrittenBackToYnab" ]
+                "angekommen"
     ]
 
 // ============================================
@@ -431,6 +479,32 @@ let transferCommandTests =
             Expect.equal ok.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "Erneut senden schickt den Übertrag"
             Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "aufgelöst"
             Expect.equal (eventTypesOf entryId |> List.last) "EntryCategorizationWrittenBackToYnab" "Erfolg im Log"
+
+        // Regressionstest (Review nach ledger-g6x1m): An einer Buchung ohne Payee blieb `PayeeBeforeTransfer` nach dem
+        // Setzen `None`, der gescheiterte PUT schrieb die Baseline ohne Ziel. „Erneut senden“ hielt den Fehlschlag
+        // deshalb für einen Kategorie-Fehlschlag und schickte `category_id = null` statt des Übertrags; YNAB hatte danach
+        // keinen Übertrag, die Gegenbuchung in BB wartete für immer.
+        testCase "scheitert der PUT an einer Buchung ohne Payee, schickt Erneut senden den Übertrag und keine Kategorie" <| fun () ->
+            let accounts = freshAccounts ()
+            let entryId = newEntryId ()
+            let ynabId = $"ynab-qvjvs-{Guid.NewGuid()}"
+            appendAndApply [ eventOn entryId YnabMirror (EntryObservedInYnab { observedPayload accounts ynabId with Payee = None }) ]
+            |> Async.RunSynchronously
+            let failing = TransferProbe(Error (YnabError.InvalidResponse "kaputt"))
+            setTransfer failing entryId accounts.Target |> unwrap |> ignore
+            Expect.isNone (entryOf entryId).PayeeBeforeTransfer "ohne Payee davor"
+            Expect.isNone ((entryOf entryId).CategorizationWriteBackFailure |> Option.bind (fun f -> f.BaselineTransferAccountId)) "Baseline ohne Ziel"
+            let ok = TransferProbe(Ok ())
+            let mutable categoryPushes = []
+            let categoryPush : CategoryPush = fun id category -> async { categoryPushes <- categoryPushes @ [ id, category ]; return Ok () }
+            let retried =
+                retryCategorizationOrSplitWriteBack at (Some categoryPush) (Some noSplit) (Some ok.Tools) entryId
+                |> Async.RunSynchronously
+                |> unwrap
+            Expect.equal retried CategorySent "gesendet"
+            Expect.isEmpty categoryPushes "keine Kategorie"
+            Expect.equal ok.Calls [ ynabId, MakeTransfer "payee-tagesgeld" ] "Erneut senden schickt den Übertrag"
+            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "aufgelöst"
 
         // Regressionstest (Review nach ledger-qvjvs): "Erneut senden" nach einem gescheiterten
         // Übertrag prüfte nur die Übertrags-Payee. Ein inzwischen geschlossenes Zielkonto ging

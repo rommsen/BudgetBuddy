@@ -30,8 +30,10 @@ let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc)
 let private day = DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc)
 
+/// Eigene Kategorie-Id, sonst nirgends in `src/Tests`: die In-Memory-DB ist geteilt, eine gleiche Id mit anderem Namen
+/// (vorher die von `food` in LedgerBookingCaptureTests) überschriebe den Namen.
 let private catK : CategoryRef =
-    { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-00000000ab01"); CategoryName = "Haushalt Paar" }
+    { CategoryId = YnabCategoryId (Guid.Parse "0195c000-0000-7000-8000-0000000067e1"); CategoryName = "Haushalt Paar" }
 
 let private unwrap (r: Result<'a, string>) : 'a =
     match r with
@@ -315,7 +317,7 @@ let pairDomainTests =
         // Replay-Test mit echtem Version-1-Literal: so steht ein vor ledger-g6x1m gesetzter Übertrag im Log.
         testCase "Version 1 von EntryTransferTargetSetInBb liest sich unverändert, ohne andere Seite in BB" <| fun () ->
             let v1 =
-                """{"oldCategory":{"categoryId":"0195c000-0000-7000-8000-00000000ab01","categoryName":"Haushalt Paar"},"oldPayee":"Automat","oldTransferAccountId":null,"newTransferAccountId":"0195c000-0000-7000-8000-0000000000b1","newTransferAccountName":"Bar","transferPayeeId":"payee-bar","newPayee":"Transfer : Bar"}"""
+                """{"oldCategory":{"categoryId":"0195c000-0000-7000-8000-0000000067e1","categoryName":"Haushalt Paar"},"oldPayee":"Automat","oldTransferAccountId":null,"newTransferAccountId":"0195c000-0000-7000-8000-0000000000b1","newTransferAccountName":"Bar","transferPayeeId":"payee-bar","newPayee":"Transfer : Bar"}"""
             match decodePayload "EntryTransferTargetSetInBb" 1 v1 with
             | Ok (EntryTransferTargetSetInBb p as body) ->
                 Expect.equal p.TransferPayeeId (Some "payee-bar") "Übertrags-Payee"
@@ -410,6 +412,14 @@ let pairDomainTests =
             let lines = [ { Target = ToCategory (catK.CategoryId, catK.CategoryName); Amount = eur -20m; Memo = None }
                           { Target = ToCategory (catK.CategoryId, catK.CategoryName); Amount = eur -30m; Memo = None } ]
             Expect.isNone (wholeTransferPartner { x with Splits = lines } (Some y)) "Gegenbuchung einer Split-Zeile ist kein Partner"
+
+        // R1 gilt für beide Banken: der Befehlstest deckt Comdirect, hier die ING.
+        testCase "Bankimport ist eine Buchung mit Comdirect- oder ING-Verknüpfung, eine nur mit YNAB verknüpfte nicht" <| fun () ->
+            let id = newEntryId ()
+            let link system value = { EntryId = id; System = system; Value = value }
+            Expect.isTrue (isBankImport [ link YnabSystem "ynab-1"; link IngSystem "ing-ref" ]) "ING"
+            Expect.isTrue (isBankImport [ link ComdirectSystem "comdirect-ref" ]) "Comdirect"
+            Expect.isFalse (isBankImport [ link YnabSystem "ynab-1"; link ImportIdSystem "YNAB:1" ]) "nur YNAB"
     ]
 
 // ============================================
@@ -474,6 +484,51 @@ let pairCommandTests =
             setEntryTransfer at (Some ok) (fun () -> triggered <- triggered + 1) x setup.B |> run |> unwrap |> ignore
             Expect.equal triggered 0 "dasselbe Ziel: kein Ereignis, kein Anstoß"
 
+        // Regressionstest (Review nach ledger-g6x1m): Ohne Payee an der Quelle hielt „Erneut senden“ den Fehlschlag für
+        // einen Kategorie-Fehlschlag und schickte `category_id = null`; YNAB legte keine Gegenbuchung an, die in BB wartete
+        // für immer, der Saldo von B war falsch. Mit Payee deckt der Fall den Zustand der Gegenbuchung nach gescheitertem PUT.
+        testCase "scheitert der PUT beim Setzen, wartet die Gegenbuchung; nach Erneut senden und dem Lauf genau eine, verknüpft" <| fun () ->
+            for withPayee in [ true; false ] do
+                let label = if withPayee then "mit Payee" else "ohne Payee"
+                let setup = freshSetup ()
+                let payee = if withPayee then Some $"Automat {Guid.NewGuid()}" else None
+                let xYnab = setup.Fake.Create(setup.A, -50m, payee, Some "Bargeld", Some catK, None)
+                mirror setup |> ignore
+                let x = findEntryByLink YnabSystem xYnab |> run |> Option.get
+                let failing = { setup.Fake.TransferTools with Push = fun _ _ -> async { return Error (YnabError.NetworkError "weg") } }
+                match (setEntryTransfer at (Some failing) ignore x setup.B |> run |> unwrap).WriteBack with
+                | CategorySendFailed _ -> ()
+                | other -> failtest $"{label}: erwartet Fehlschlag, war {other}"
+                let y = (entryOf x).TransferEntryId |> Option.get
+                Expect.equal (liveIn setup.B |> List.map (fun e -> e.Id)) [ y ] $"{label}: die Gegenbuchung steht in B"
+                Expect.isTrue (entryOf y).AwaitsCounterpartLink $"{label}: sie wartet auf YNABs"
+                Expect.isEmpty (setup.Fake.Live setup.B) $"{label}: YNAB hat keine Gegenbuchung"
+                mirror setup |> ignore
+                Expect.isTrue (entryOf y).AwaitsCounterpartLink $"{label}: der Lauf ändert daran nichts"
+                let categoryPush : CategoryPush =
+                    fun id category ->
+                        async {
+                            setup.Fake.Edit(id, fun t -> { t with Category = category |> Option.map (fun c -> { catK with CategoryId = c }) })
+                            return Ok ()
+                        }
+                let error = YnabError.NetworkError "kein Split im Test"
+                let noSplit : SplitWriteTools =
+                    { IsTrackingAccount = fun _ -> async { return Error error }
+                      PutCategory = fun _ _ -> async { return Error error }
+                      PutSplits = fun _ _ -> async { return Error error }
+                      Delete = fun _ -> async { return Error error }
+                      Create = fun _ -> async { return Error error }
+                      TriggerMirror = ignore }
+                let retried =
+                    retryCategorizationOrSplitWriteBack at (Some categoryPush) (Some noSplit) (Some setup.Fake.TransferTools) x
+                    |> run |> unwrap
+                Expect.equal retried CategorySent $"{label}: gesendet"
+                Expect.isSome (setup.Fake.Tx xYnab).TransferTx $"{label}: YNAB hat den Übertrag"
+                mirror setup |> ignore
+                Expect.equal (liveIn setup.B |> List.map (fun e -> e.Id)) [ y ] $"{label}: genau eine in B"
+                Expect.equal (ynabIdOf y) (setup.Fake.Tx xYnab).TransferTx $"{label}: mit YNABs Gegenbuchung verknüpft"
+                expectMatchesYnab setup label
+
         testCase "Neue Buchung als Übertrag: Gegenbuchung sofort; Lauf mit Gegenbuchung vor der Quelle und verlorener POST-Antwort ergibt eine" <| fun () ->
             for lostAnswer in [ false; true ] do
                 let setup = freshSetup ()
@@ -504,6 +559,9 @@ let pairCommandTests =
                 Expect.equal inB.Length 1 $"{label}: sofort eine Buchung in B"
                 Expect.equal inB.Head.Amount (eur 20m) $"{label}: Gegenbetrag"
                 Expect.equal inB.Head.Memo (Some "Automat") $"{label}: Memo"
+                Expect.equal inB.Head.Payee (Some $"Transfer : {nameOf setup setup.A}") $"{label}: Payee Transfer : A"
+                Expect.equal inB.Head.Date day $"{label}: Datum der Quelle"
+                Expect.isTrue (needsReview inB.Head) $"{label}: ungeprüft"
                 Expect.equal (entryOf x).TransferEntryId (Some inB.Head.Id) $"{label}: verknüpft"
                 Expect.equal (eventTypesOf x) ([ "CashExpenseAdded"; "EntryTransferTargetSetInBb" ] @ (if lostAnswer then [ "EntryPushToYnabFailed" ] else [ "EntryLinkedToYnab" ])) $"{label}: Quelle"
                 mirror setup |> ignore
@@ -533,8 +591,12 @@ let pairCommandTests =
                 mirror setup |> ignore
                 let y = (entryOf x).TransferEntryId |> Option.get
                 let actor, other = if atCounterpart then y, x else x, y
-                delete setup actor |> unwrap
                 let label = if atCounterpart then "an der Gegenbuchung" else "an der Quelle"
+                let actorYnab = ynabIdOf actor |> Option.get
+                let mutable deletes = []
+                deleteEntry at (Some (fun id -> async { deletes <- deletes @ [ id ]; return setup.Fake.Delete id })) ignore actor
+                |> run |> unwrap
+                Expect.equal deletes [ actorYnab ] $"{label}: genau ein DELETE an der handelnden Seite"
                 Expect.isTrue (entryOf other).DeletedInYnab $"{label}: andere Seite weggenommen"
                 Expect.equal (eventTypesOf other |> List.last) "TransferCounterpartRemovedInBb" $"{label}: Ereignis"
                 Expect.contains (historyOf other) "In BB weggenommen: die andere Seite des Übertrags ist gelöscht" $"{label}: Historie"
@@ -581,8 +643,11 @@ let pairCommandTests =
                 let y = (entryOf x).TransferEntryId |> Option.get
                 let actor, other = if atCounterpart then y, x else x, y
                 let otherYnab = ynabIdOf other
-                setTarget setup actor setup.C |> unwrap |> ignore
                 let label = if atCounterpart then "an der Gegenbuchung" else "an der Quelle"
+                let mutable pushed = []
+                let tools = { setup.Fake.TransferTools with Push = fun id write -> pushed <- pushed @ [ id, write ]; setup.Fake.TransferTools.Push id write }
+                setEntryTransfer at (Some tools) ignore actor setup.C |> run |> unwrap |> ignore
+                Expect.equal pushed [ ynabIdOf actor |> Option.get, MakeTransfer (setup.Fake.PayeeIdOf setup.C) ] $"{label}: genau ein PUT an der handelnden Seite"
                 Expect.equal (entryOf other).AccountId (ledgerOf setup.C) $"{label}: andere Seite in C"
                 Expect.isFalse (entryOf other).DeletedInYnab $"{label}: nicht weggenommen"
                 Expect.equal (ynabIdOf other) otherYnab $"{label}: dieselbe Verknüpfung"
@@ -600,8 +665,11 @@ let pairCommandTests =
                 mirror setup |> ignore
                 let y = (entryOf x).TransferEntryId |> Option.get
                 let actor, other = if atCounterpart then y, x else x, y
-                setMemo setup actor "Taschengeld" |> unwrap |> ignore
                 let label = if atCounterpart then "an der Gegenbuchung" else "an der Quelle"
+                let mutable pushed = []
+                let push : MemoPush = fun id memo -> pushed <- pushed @ [ id, memo ]; memoPush setup id memo
+                setEntryMemo at (Some push) actor "Taschengeld" |> run |> unwrap |> ignore
+                Expect.equal pushed [ ynabIdOf actor |> Option.get, Some "Taschengeld" ] $"{label}: genau ein Aufruf an der handelnden Seite"
                 Expect.equal (entryOf other).Memo (Some "Taschengeld") $"{label}: andere Seite trägt das Memo"
                 let before = eventTypesOf x @ eventTypesOf y
                 mirror setup |> ignore
@@ -629,13 +697,17 @@ let pairCommandTests =
 
         testCase "Aufheben an der Quelle mit Payee davor: Payee zurück, die Gegenbuchung ist weggenommen" <| fun () ->
             let setup = freshSetup ()
-            let x, _ = seedSource setup
+            let x, xYnab = seedSource setup
             let payee = (entryOf x).Payee
             setTarget setup x setup.B |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
-            clear setup x |> unwrap |> ignore
+            let mutable pushed = []
+            let tools = { setup.Fake.TransferTools with Push = fun id write -> pushed <- pushed @ [ id, write ]; setup.Fake.TransferTools.Push id write }
+            setEntryCategory at (Some (fun _ _ -> async { return Ok () })) (Some tools) x (Some catK.CategoryId) |> run |> unwrap |> ignore
+            Expect.equal pushed [ xYnab, BackToCategory (Some catK.CategoryId, payee) ] "PUT mit Kategorie und dem Payee davor"
             Expect.equal (entryOf x).Payee payee "Payee davor"
             Expect.isTrue (entryOf y).DeletedInYnab "Gegenbuchung weggenommen, schon vor dem Verknüpfen"
+            Expect.contains (historyOf y) "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben" "Historie"
             mirror setup |> ignore
             expectMatchesYnab setup "aufgehoben vor dem Lauf"
 
@@ -762,28 +834,30 @@ let private actName (act: Act) =
     | Mirror -> "Spiegel"
 
 /// Führt eine Handlung aus. Abgelehnte Befehle zählen mit (sie dürfen nichts ändern); eine Seite, die BB nicht mehr
-/// kennt, überspringt die Handlung.
-let private perform (setup: Setup) (x: EntryId) (label: string) (act: Act) =
+/// kennt, überspringt die Handlung. Liefert, ob der Befehl angenommen wurde (`None` beim Spiegel und beim Überspringen).
+let private perform (setup: Setup) (x: EntryId) (label: string) (act: Act) : bool option =
     let sideOf (side: Side) =
         match side with
         | Origin -> Some x
         | Other -> (entryOf x).TransferEntryId
+    let accepted (result: Result<'a, string>) = Result.isOk result
     match act with
     | Mirror ->
         mirror setup |> ignore
         expectMatchesYnab setup label
+        None
     | SetTarget side ->
         sideOf side
-        |> Option.iter (fun id ->
+        |> Option.map (fun id ->
             let e = entryOf id
             let ownYnab = [ setup.A; setup.B; setup.C ] |> List.find (fun a -> ledgerOf a = e.AccountId)
             let target =
                 [ setup.A; setup.B; setup.C ]
                 |> List.find (fun a -> a <> ownYnab && Some a <> e.TransferAccountId)
-            setTarget setup id target |> ignore)
-    | Clear side -> sideOf side |> Option.iter (fun id -> clear setup id |> ignore)
-    | Delete side -> sideOf side |> Option.iter (fun id -> delete setup id |> ignore)
-    | Memo side -> sideOf side |> Option.iter (fun id -> setMemo setup id $"Memo {Guid.NewGuid()}" |> ignore)
+            setTarget setup id target |> accepted)
+    | Clear side -> sideOf side |> Option.map (fun id -> clear setup id |> accepted)
+    | Delete side -> sideOf side |> Option.map (fun id -> delete setup id |> accepted)
+    | Memo side -> sideOf side |> Option.map (fun id -> setMemo setup id $"Memo {Guid.NewGuid()}" |> accepted)
 
 [<Tests>]
 let pairSequenceTests =
@@ -812,6 +886,9 @@ let pairSequenceTests =
             initializeLedgerSchema ()
             global.Persistence.initializeDatabase ()
             seedCategories ()
+            // Unabhängiges Urteil neben dem Orakel: ein Befehl, der immer ablehnte, ließe BB und das Fake gleich. Deshalb
+            // muss jede Handlung in der Aufzählung mindestens einmal angenommen werden.
+            let mutable acceptedCount : Map<string, int> = Map.empty
             for start in [ "Detail"; "Neue Buchung" ] do
                 for sequence in sequences do
                     let label = $"""{start}: {sequence |> List.map actName |> String.concat " → "}"""
@@ -837,6 +914,11 @@ let pairSequenceTests =
                                 Target = Some (BookAsTransfer setup.B); Date = day; Memo = None }
                             EntryId (addLedgerBooking at (newEntryId ()) tools request |> run |> unwrap).EntryId
                     for act in sequence do
-                        perform setup x label act
-                    perform setup x $"{label} → Spiegel" Mirror
+                        match perform setup x label act with
+                        | Some true ->
+                            acceptedCount <- acceptedCount |> Map.change (actName act) (fun n -> Some ((defaultArg n 0) + 1))
+                        | _ -> ()
+                    perform setup x $"{label} → Spiegel" Mirror |> ignore
+            for act in acts |> List.filter (fun a -> a <> Mirror) do
+                Expect.isGreaterThan (acceptedCount |> Map.tryFind (actName act) |> Option.defaultValue 0) 0 $"{actName act} mindestens einmal angenommen"
     ]

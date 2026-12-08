@@ -301,8 +301,8 @@ type private MirrorBatchState = {
     BatchImportIds: Map<string, string>
     /// YNAB-Konto auf Kassenbuch-Konto, aus dem Konten-Abruf des Laufs.
     Resolution: Map<YnabAccountId, LedgerAccountId>
-    /// Die Gegenbuchungen aus BB, die die vierte Stufe in diesem Lauf verknüpft hat (für die Log-Zeile bei zwei
-    /// Kandidaten).
+    /// Die Gegenbuchungen aus BB, die die vierte Stufe in diesem Lauf verknüpft hat. Nur für die Log-Zeile bei zwei
+    /// Kandidaten („schon verknüpft“); ob die Stufe greift, entscheidet der Zustand der Gegenbuchung, nicht diese Menge.
     mutable CounterpartsLinkedInRun: Set<EntryId>
 }
 
@@ -2778,6 +2778,11 @@ let private targetPairEvents
             | BbOwned -> None
         Some newCounterpartId,
         transferPairEvents now entry None (CounterpartAdded (newCounterpartId, targetAccount.Id, ownYnab, own.Name))
+    // Ein Übertrag, dessen andere Seite BB nicht kennt: wie vor ledger-g6x1m. Fehlt dagegen das Kassenbuch-Konto des
+    // Ziels oder der Buchung, entstünde ein halb verknüpftes Paar; das ist nicht erreichbar. `setEntryTransfer` ruft die
+    // Funktion erst, nachdem `resolveTransferTarget` das Ziel gegen `loadTransferAccounts` geprüft hat, und die kennt nur
+    // gespiegelte Kassenbuch-Konten aus derselben Tabelle wie `accounts`. Beides liest der Befehl unter der Schreib-Sperre,
+    // die auch der Spiegel-Lauf nimmt; die Buchung steht in einem Kassenbuch-Konto, Konten löscht BB nicht.
     | _ -> None, []
 
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
@@ -4229,9 +4234,10 @@ let retryCategorizationOrSplitWriteBack
                         pushSplitState now tools entry baseline false None (openAmountWrite entry) subject arrived
                     return Ok writeBack
                 | None -> return Ok CategoryNotSent
-                // Ein Übertrag betrifft den Fehlschlag (ledger-qvjvs): gesendet wird der BB-Stand,
-                // der Übertrag mit der Payee des Ziels oder der Weg zurück mit Kategorie und Payee.
-                | Some failure when failure.BaselineTransferAccountId.IsSome || entry.PayeeBeforeTransfer.IsSome ->
+                // Ein Übertrag betrifft den Fehlschlag (ledger-qvjvs, `categorizationFailureConcernsTransfer`, dieselbe
+                // Frage wie in `observe`): gesendet wird der BB-Stand, der Übertrag mit der Payee des Ziels oder der Weg
+                // zurück mit Kategorie und Payee.
+                | Some failure when categorizationFailureConcernsTransfer failure entry ->
                     let baseline = transferBaseline entry
                     match entry.TransferAccountId with
                     | Some target when isBudgetTransfer entry ->
@@ -4411,7 +4417,7 @@ let deleteEntry
 /// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
 /// (`replacementPendingWithoutYnabReason`) und eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis
-/// ledger-g6x1m) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
+/// ledger-n2c7d) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
 /// und ohne Spiegel: YNAB hat die Buchung nie gelöscht.
 let restoreDeletedEntry
     (now: DateTime)

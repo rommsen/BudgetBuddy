@@ -687,13 +687,16 @@ let ledgerPushEndpoints =
       "retryAmountWriteBack", "amountPush", "retryAmountWriteBack" ]
 
 /// Die Endpoints des Kassenbuchs mit Split- oder Übertrags-Werkzeugen (ledger-h5d2n): Endpoint, die Bindungen
-/// (Name und Fabrik), der Befehl, die Argumente nach `DateTime.UtcNow` und je Bindung die Argumente mit `None` an ihrer
-/// Stelle. Ein `None` statt der Werkzeuge kompilierte, und der Befehl schriebe mit YNAB-Ziel still nur in BB.
+/// (Name und Fabrik), der Befehl, die Argumente nach `DateTime.UtcNow` und die Gegenbeweise, je Bindung die Argumente
+/// mit `None` an ihrer Stelle. Ein `None` statt der Werkzeuge kompilierte, und der Befehl schriebe mit YNAB-Ziel still nur
+/// in BB. `setEntryTransfer` bekommt dazu den Spiegel-Anstoß (F4, ledger-g6x1m): mit `ignore` an seiner Stelle
+/// kompilierte er, der Befehl ist mit zählendem Anstoß getestet, die Übergabe im Endpoint erreicht kein Test.
 let ledgerToolEndpoints =
     let split = "tools", "splitWriteTools"
     let transfer = "transfer", "transferWriteTools"
     [ "setEntryCategory", [ transfer ], "setEntryCategory", "push transfer", [ "push None" ]
-      "setEntryTransfer", [ transfer ], "setEntryTransfer", "transfer", [ "None" ]
+      "setEntryTransfer", [ transfer ], "setEntryTransfer", "transfer Ledger.CommandHandlers.triggerMirrorInBackground",
+      [ "None Ledger.CommandHandlers.triggerMirrorInBackground"; "transfer ignore" ]
       "setEntrySplits", [ split ], "setEntrySplits", "tools", [ "None" ]
       "setEntrySplitsWithAmount", [ split ], "setEntrySplitsWithAmount", "tools", [ "None" ]
       "retryCategorizationWriteBack", [ split; transfer ], "retryCategorizationOrSplitWriteBack", "push tools transfer", [ "push None transfer"; "push tools None" ]
