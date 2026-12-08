@@ -181,7 +181,7 @@ test("[layout] Am Handy scrollt das Durchgehen nicht, langer Inhalt scrollt in d
     await release();
     await page.getByRole("button", { name: "Später", exact: true }).tap();
     await page.locator('[data-testid="review-duplicate-card"]').waitFor();
-    await settle(page, { where: "durchgehen-duplikat @ 412 px" });
+    await settle(page, { where: "Duplikat-Karte @ 412 px" });
     // Unter der Duplikat-Karte steht die letzte Aktion („Später“, ledger-pz5wv); Knopf und Zeile springen nicht.
     const last = await where();
     await foot.getByText("Später", { exact: true }).waitFor();

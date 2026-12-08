@@ -337,7 +337,7 @@ const moneyMode = (page, name) => page.locator('[data-testid="money-mode"]:visib
 const TODAY = new Date().toISOString().slice(0, 10) + "T00:00:00.0000000";
 export const LONG_PAYEE = "Ein Zahlungsempfänger mit einem sehr langen Namen, der in keine Spalte passt";
 
-/// Eine Buchung, die als unsicheres Duplikat wartet (banking-import-d0fey, ADR 0093): „doppelt?“ in der Zeile.
+/// Eine Buchung, die als unsicheres Duplikat wartet (banking-import-d0fey, ADR 0093), als Karte `REVIEW_QUEUE.held`.
 export const HELD_PAYEE = "Vielleicht doppelt mit einem langen Zahlungsempfänger";
 export const POSSIBLE_DUPLICATE = {
   Reason: "In YNAB steht eine Buchung mit gleichem Betrag am 10.11.2026 bei Markt.",
@@ -348,16 +348,11 @@ export const POSSIBLE_DUPLICATE = {
   MatchEntryId: null,
 };
 
-function ledgerEntries(accountId, { held = false, withoutPayee = false } = {}) {
+function ledgerEntries(accountId) {
   const entry = (n, extra) => buildEntryFixture(accountId, n, { Date: TODAY, LinkedToYnab: true, CategorizationWriteBackFailure: null, ...extra });
   const lebensmittel = { CategoryId: CATEGORY_IDS.lebensmittel, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" };
   return [
-    ...(held
-      ? [entry(10, { Payee: HELD_PAYEE, NeedsReview: true, LinkedToYnab: false, Amount: eur(-12345.67), PossibleDuplicate: POSSIBLE_DUPLICATE, ...lebensmittel })]
-      : []),
     entry(1, { Payee: "Bauhaus", NeedsReview: true, Amount: eur(-81.9), ...lebensmittel }),
-    // ledger-pkrwd: eine Buchung ohne Payee (aus YNAB oder nach „Payee entfernen“).
-    ...(withoutPayee ? [entry(11, { Payee: null, Amount: eur(-4.5), ...lebensmittel })] : []),
     entry(2, {
       Payee: "AMAZON PAYMENTS",
       // design-system-x045q: so lang, dass der Memo-Block im Detail bei 412 px über mindestens drei Zeilen umbricht.
@@ -392,16 +387,14 @@ const DETAIL_HISTORY = [
   { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", Description: "In BB als geprüft markiert", Amount: null },
 ];
 
-async function mockLedger(page, { accounts = 3, held = false, withoutPayee = false, hiddenPayees = null } = {}) {
+async function mockLedger(page, { accounts = 3 } = {}) {
   await mockApp(page);
   const accountsFixture = buildAccountsFixture(accounts);
   accountsFixture.Accounts[2].Name = "Gemeinschaftskonto mit einem sehr langen Kontonamen";
   await mockFilterBarApi(page, {
     accountsFixture,
     balancesFixture: buildBalancesFixture(accountsFixture.Accounts).map((b, i) => (i === 2 ? { ...b, Balance: eur(-12345.67) } : b)),
-    // ledger-k68sd: `hiddenPayees` (ein Set) nimmt Buchungen aus jeder späteren Antwort, etwa nach dem Löschen.
-    resolveEntries: () =>
-      ledgerEntries(accountsFixture.DefaultAccountId, { held, withoutPayee }).filter((e) => !(hiddenPayees && hiddenPayees.has(e.Payee))),
+    resolveEntries: () => ledgerEntries(accountsFixture.DefaultAccountId),
   });
   for (const [name, body] of [
     ["getEntryHistory", []],
@@ -458,6 +451,14 @@ const mockReviewMark = (page) =>
   page.route("**/api/LedgerApi/setReviewMark", (r) =>
     json(r, { Ok: { Previous: { IsApproved: false, ClearedState: "ReviewUncleared" }, Change: "ReviewMarkChanged", WriteBack: "ReviewMarkSent" } })
   );
+
+/// Eine Wartebedingung mit Bugbezug meldet ihren Bug (Review-Lauf über infrastructure-s4w7k): `sweep` zeigt je Lauf
+/// nur die erste Zeile der Meldung, bei einer Zeitgrenze sonst nur „Timeout … exceeded“. Der ursprüngliche Fehler
+/// bleibt als `cause`, `errorLine` hängt seinen Selektor an.
+const orFail = (promise, message) =>
+  promise.catch((cause) => {
+    throw new Error(message, { cause });
+  });
 
 const openLedger = async (page) => page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
 const ledgerSheet = (page) => page.locator(".bottom-sheet.active").first();
@@ -827,53 +828,8 @@ export const REVIEW_QUEUE = (() => {
       ],
     }),
     open: buildEntryFixture(accountId, 64, { ...base, Payee: "Markt ohne Kategorie", Amount: eur(-42.8), CategoryId: null, CategoryName: null, CategoryGroupName: null }),
-    // ledger-gy77x: eine gefragte Buchung mit langem Payee, der Knopf heißt „Rückfrage zurücknehmen“.
-    lena: buildEntryFixture(accountId, 65, { ...base, Payee: LONG_PAYEE, Amount: eur(-123456.78), Flag: "AskLena", ...lebensmittel }),
-    // design-system-x045q: ein Memo über drei Zeilen für den mehrzeiligen Editor im Detail.
-    memo: buildEntryFixture(accountId, 66, {
-      ...base,
-      Payee: "AMAZON PAYMENTS",
-      Amount: eur(-21.5),
-      Memo: "Wocheneinkauf fürs Grillfest am Samstag, dazu Getränke, Kohle, Servietten und die Torte für den Geburtstag von Oma am Sonntagnachmittag",
-      ...lebensmittel,
-    }),
-    // ledger-wg42w: das Memo auf der Karte nur zum Lesen, so lang, wie Platz ist. Kurz, mittel (Skizze ledger-vf5h6
-    // Bild 01, ohne Bestell-Link und Lena-Hinweis) und lang (500 Zeichen mit langem Payee, gekürzt).
-    memoShort: buildEntryFixture(accountId, 67, { ...base, Payee: "Stadtwerke", Amount: eur(-86), Memo: "Abschlag November", ...lebensmittel }),
-    memoMedium: buildEntryFixture(accountId, 68, {
-      ...base,
-      Payee: "AMAZON PAYMENTS",
-      Origin: "MirroredFromYnab",
-      Amount: eur(-21.5),
-      Memo: "Wocheneinkauf fürs Grillfest am Samstag, dazu Getränke, Kohle und die Torte für den Geburtstag",
-      ...lebensmittel,
-    }),
+    // ledger-wg42w: das Memo auf der Karte nur zum Lesen, so lang, wie Platz ist: 500 Zeichen mit langem Payee, gekürzt.
     memoLong: buildEntryFixture(accountId, 69, { ...base, Payee: LONG_PAYEE, Amount: eur(-123456.78), Memo: LONG_MEMO, ...lebensmittel }),
-    // ledger-cyd1t: „Aufteilen“ gesperrt (Tracking-Konto, Grund unter dem Link) und eine aufgeteilte Buchung („Aufgeteilt“
-    // mit Pfeil).
-    splitLocked: buildEntryFixture(accountId, 70, {
-      ...base,
-      Payee: "Sparplan ETF",
-      Amount: eur(-150),
-      ...lebensmittel,
-      SplitLocks: {
-        CannotSplitReason: "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen",
-        CannotChangeReason: "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen",
-        ReplacementPending: false,
-      },
-    }),
-    split: buildEntryFixture(accountId, 71, {
-      ...base,
-      Payee: "Frischemarkt Nord",
-      Amount: eur(-86.4),
-      CategoryId: null,
-      CategoryName: null,
-      CategoryGroupName: null,
-      Splits: [
-        { Target: { ToCategory: [{ YnabCategoryId: CATEGORY_IDS.lebensmittel }, "Lebensmittel"] }, Amount: eur(-61.4), Memo: null },
-        { Target: "Uncategorized", Amount: eur(-25), Memo: null },
-      ],
-    }),
   };
 })();
 
@@ -1477,10 +1433,11 @@ export const STATES = [
       await scope.locator('[data-testid="history-row"]').first().waitFor();
     },
   },
-  // ledger-q42pg: Speichern mit leerem Betrag zeigt den Feldfehler unter dem Feld. Das Feld verliert beim Speichern den
-  // Fokus nicht, auch nicht bei "Einnahme" und "Ausgabe" (design-system-ak97z); hat es ihn verloren, bekommt es ihn
-  // beim Speichern zurück, und es verweist per
-  // `aria-describedby` auf die Meldung. Geht die Tastatur danach auf, rollt die Meldung ins Bild.
+  // ledger-q42pg: beim Herstellen zeigt Speichern mit leerem Betrag den Feldfehler unter dem Feld. Das Feld verliert
+  // beim Speichern den Fokus nicht, auch nicht bei "Einnahme" und "Ausgabe" (design-system-ak97z); hat es ihn verloren,
+  // bekommt es ihn beim Speichern zurück, und es verweist per `aria-describedby` auf die Meldung. Am Ende steht der
+  // Feldfehler nicht mehr (der Betrag ist danach gefüllt): dass die Meldung bei offener Tastatur ins Bild rollt, trägt
+  // seit infrastructure-s4w7k nur noch `kassenbuch-erfassen-feldfehler` (Erfassen-Sheet), hier nicht mehr.
   // ledger-enjex (R3 Platz 2): lehnt der Server das Speichern ab, steht der Grund rot im Sheet über dem Fuß, das Sheet
   // bleibt mit dem Entwurf offen, kein Toast, nichts in der Leiste.
   {
@@ -1569,8 +1526,8 @@ export const STATES = [
   },
   // Bug ledger-vf6z5: "Buchung anlegen" mit leerem Betrag sammelte den Fehler am Formularende, das Betragsfeld bekam
   // weder Fokus noch `aria-invalid`. Jetzt steht die Meldung unter dem Feld, das Feld hat den Fokus und verweist per
-  // `aria-describedby` darauf; geht die Tastatur danach auf, rollt die Meldung ins Bild (Muster
-  // `kassenbuch-betrag-feldfehler`). Seit infrastructure-s4w7k trägt der Zustand auch die Prüfungen der früheren Zustände
+  // `aria-describedby` darauf; geht die Tastatur danach auf, rollt die Meldung ins Bild (ledger-q42pg; seit
+  // infrastructure-s4w7k nur noch hier, `kassenbuch-betrag-feldfehler` endet ohne Feldfehler). Seit infrastructure-s4w7k trägt der Zustand auch die Prüfungen der früheren Zustände
   // `kassenbuch-erfassen` (design-system-ak97z, Fokus bleibt bei Einnahme und Ausgabe) und
   // `kassenbuch-erfassen-memo-unter-datum` (Bug ledger-yhemh, Memo unter dem Datum) und
   // `kassenbuch-erfassen-konten-laden` (Bug ledger-vf6z5, Ladetext der Konto-Auswahl).
@@ -1598,9 +1555,12 @@ export const STATES = [
       // laden (`State.captureAccountChoice` wartet auf sie), zeigt die Auswahl den Ladetext; danach die Konten, und Esc
       // schließt nur die Auswahl.
       await page.locator('.bottom-sheet.active [data-testid="capture-account"]').tap();
-      await page
-        .locator('.bottom-sheet.active [data-testid="capture-account-list"] [role="status"]', { hasText: "Konten werden geladen" })
-        .waitFor();
+      await orFail(
+        page
+          .locator('.bottom-sheet.active [data-testid="capture-account-list"] [role="status"]', { hasText: "Konten werden geladen" })
+          .waitFor(),
+        "Bug ledger-vf6z5: Konto-Auswahl in „Neue Buchung“ zeigt beim Laden der Konten keinen Ladetext"
+      );
       budgetAccountsGate.get(page)();
       await page.locator('.bottom-sheet.active [data-testid="capture-account-list"]').getByText("Tagesgeld ING").waitFor();
       await page.keyboard.press("Escape");
@@ -2063,29 +2023,56 @@ export const STATES = [
     primary: reviewPrimary("Passt, weiter"),
     reach: reviewFoot,
   },
-  // Nach dem Tipp auf „Aufteilen“: am Handy das Detail-Sheet mit dem Editor als Inhalt, am PC das Panel daneben.
+  // Nach dem Tipp auf „Aufteilen“: am Handy das Detail-Sheet mit dem Editor als Inhalt, am PC das Panel daneben. Die
+  // Buchung hat eine Kategorie, damit die erste Zeile ein Ziel trägt und Speichern ohne Picker möglich ist.
   {
     name: "durchgehen-aufteilen-editor",
     route: "/review",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: (page) => mockReview(page, [REVIEW_QUEUE.open]),
+    mock: async (page) => {
+      await mockReview(page, [REVIEW_QUEUE.plain]);
+      await page.route("**/api/LedgerApi/setEntrySplits", (r) => json(r, { Error: "YNAB nicht erreichbar" }));
+    },
     open: async (page) => {
       await page.locator('[data-testid="review-split"]').first().click();
       await page.locator('[data-testid="split-summary"]').filter({ visible: true }).first().waitFor();
+      const editor = (testId) => page.locator(`[data-testid="${testId}"]`).filter({ visible: true }).first();
+      // ledger-ng110, Speicherfehler (Review-Lauf über infrastructure-s4w7k, bis dahin `kassenbuch-aufteilen-speicherfehler`
+      // im Kassenbuch): ein abgelehntes Speichern bei offenem Editor steht über „Speichern“ im Fuß (`split-save-error`),
+      // genau einmal auf der Seite, ohne Toast und ohne Leiste dazu. Vor dem Fix kam es nur als Toast. Der Entwurf:
+      // „Zeile entfernen“ an der leeren Zeile, „Rest“ an der Kategorie-Zeile, das hebt die Aufteilung auf und lässt
+      // Speichern zu. Danach leert die nächste Eingabe die Meldung, und „Zeile hinzufügen“ stellt den Start wieder her.
+      await editor("split-remove-1").click();
+      await page.locator('[data-testid="split-line-1"]').filter({ visible: true }).waitFor({ state: "detached" });
+      await editor("split-rest-button-0").click();
+      await page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first().click();
+      await orFail(editor("split-save-error").waitFor(), "Bug ledger-ng110: abgelehntes Speichern steht nicht im Split-Editor");
+      const shown = await page.evaluate(() => document.body.innerText.split("YNAB nicht erreichbar").length - 1);
+      if (shown !== 1) throw new Error(`Bug ledger-ng110: Speicherfehler ${shown}-mal statt einmal im Editor (Toast oder Leiste dazu?)`);
+      await editor("split-amount-0").locator("input").fill("");
+      await editor("split-save-error").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Zeile hinzufügen" }).locator("visible=true").first().click();
+      await editor("split-line-1").waitFor();
       // ledger-ng110 (bis infrastructure-s4w7k im Zustand `kassenbuch-aufteilen-ungueltig`, derselbe Editor im Kassenbuch):
       // ein unlesbarer Zeilenbetrag zeigt rote Ziffern (`input-invalid`) und trägt `aria-invalid`, Invariante 14 misst
       // seinen Rand. Review-Fund: die Zeile hatte nur rote Ziffern, keinen Satz; jetzt steht „Betrag nicht lesbar, etwa
       // 12,50“ unter der Zeile, das Feld verweist per `aria-describedby` darauf.
-      const field = page.locator('[data-testid="split-amount-1"] input').filter({ visible: true }).first();
+      const field = editor("split-amount-1").locator("input");
       await field.fill("abc");
-      await page.waitForFunction((el) => el.getAttribute("aria-invalid") === "true", await field.elementHandle());
+      await orFail(
+        page.waitForFunction((el) => el.getAttribute("aria-invalid") === "true", await field.elementHandle(), { timeout: 5000 }),
+        "Bug ledger-ng110: unlesbarer Zeilenbetrag ohne aria-invalid"
+      );
       if (!(await field.evaluate((el) => el.classList.contains("input-invalid"))))
-        throw new Error("Ungültiger Zeilenbetrag ohne input-invalid");
+        throw new Error("Bug ledger-ng110: unlesbarer Zeilenbetrag ohne input-invalid");
       const describedBy = await field.getAttribute("aria-describedby");
-      if (!describedBy) throw new Error("Ungültiger Zeilenbetrag ohne aria-describedby");
-      await page.locator(`[id="${describedBy}"]`).getByText("Betrag nicht lesbar, etwa 12,50").waitFor();
-      const valid = page.locator('[data-testid="split-amount-0"] input').filter({ visible: true }).first();
-      if ((await valid.getAttribute("aria-invalid")) !== null) throw new Error("Leerer Zeilenbetrag gilt als ungültig");
+      if (!describedBy) throw new Error("Bug ledger-ng110: unlesbarer Zeilenbetrag ohne aria-describedby");
+      await orFail(
+        page.locator(`[id="${describedBy}"]`).getByText("Betrag nicht lesbar, etwa 12,50").waitFor(),
+        "Bug ledger-ng110: unter dem unlesbaren Zeilenbetrag fehlt „Betrag nicht lesbar, etwa 12,50“"
+      );
+      if ((await editor("split-amount-0").locator("input").getAttribute("aria-invalid")) !== null)
+        throw new Error("Leerer Zeilenbetrag gilt als ungültig");
       await field.blur();
     },
     primary: (page) => page.getByRole("button", { name: "Speichern", exact: true }).locator("visible=true").first(),
@@ -2117,7 +2104,8 @@ export const STATES = [
   // ledger-wg42w nur in „Details“, auf der Karte steht es nur zum Lesen. Seit infrastructure-s4w7k misst der Zustand beim
   // Herstellen zwei weitere Wege derselben Lage mit Invariante 11 (bis dahin eigene Zustände): am Handy „Regel anlegen“
   // aus „Details“ (ledger-hme9k Befund 2, `durchgehen-details-regel`), am PC der Payee der Karte neben dem offenen Panel
-  // (`durchgehen-details-payee-karte`).
+  // (`durchgehen-details-payee-karte`). Diese beiden Wege messen nur Invariante 11 (eine Ebene); die gestrichenen
+  // Zustände maßen dort alle Invarianten, die übrigen misst der Sweep nur am Endstand (Payee aus „Details“).
   {
     name: "durchgehen-details-payee",
     route: "/review",
