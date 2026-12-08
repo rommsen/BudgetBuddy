@@ -1,7 +1,9 @@
 // scripts/target-change.test.mjs
 //
-// Wächter für `budgeting-k8wq3`, `budgeting-xp46a` und `budgeting-g2ty9`: Target ändern und anlegen im Tab
-// Target. Die Hauptabläufe gegen eine gemockte BudgetApi und der Fokus nach einer Rückfrage im Sheet. Dass
+// Wächter für `budgeting-k8wq3`, `budgeting-xp46a` und `budgeting-g2ty9`: Target ändern im Tab Target. Der
+// Hauptablauf gegen eine gemockte BudgetApi und der Fokus nach einer Rückfrage im Sheet. Anlegen läuft über
+// dasselbe Formular; was es sendet, prüft `TargetChangeClientTests.fs` („Anlegen geht erst mit Betrag …“), seit
+// infrastructure-b2d9t ohne eigenen Browser-Test. Dass
 // Speichern, Anlegen und die Warnung ohne Scrollen im Bild liegen und der Platzhalter des Datums ganz im Feld
 // steht, prüft der Layout-Sweep (`scripts/layout-states.mjs`, Zustände budget-target*).
 // Die Regeln selbst liegen in `src/Tests/TargetChangeClientTests.fs`.
@@ -45,8 +47,8 @@ const monthFixture = (key, goal) => ({
           Assigned: eur(0),
           Activity: eur(0),
           Available: eur(0),
-          Underfunded: goal === null ? null : eur(goal),
-          Target: goal === null ? null : target(goal),
+          Underfunded: eur(goal),
+          Target: target(goal),
           Pause: null,
           OpenWriteBack: null,
           CarryoverByBb: null, ActivityInYnab: null,
@@ -56,13 +58,12 @@ const monthFixture = (key, goal) => ({
   ],
 });
 
-/// `initialGoal = null`: die Kategorie hat kein Target (budgeting-xp46a).
-async function openPage(width, height, initialGoal = 50) {
+async function openPage(width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 768 });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const calls = { change: [] };
-  let goal = initialGoal;
+  let goal = 50;
   const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
@@ -77,7 +78,7 @@ async function openPage(width, height, initialGoal = 50) {
   await page.route("**/api/BudgetApi/changeCategoryTarget", (route) => {
     const body = JSON.parse(route.request().postData() ?? "[]");
     calls.change.push(body);
-    goal = initialGoal === null ? 50 : 60;
+    goal = 60;
     json(route, { Ok: { TargetWritten: target(goal) } });
   });
   await page.goto(`http://127.0.0.1:${frontendPort}/#/budget`, { waitUntil: "load" });
@@ -196,24 +197,6 @@ test("[fokus] Handy: bei offener Warnung bleibt der Fokus beim Tippen im Betrags
     );
     assert.equal(await amount.inputValue(), "755", "alle Zeichen sind im Feld");
     assert.equal(calls.change.length, 0, "nichts gesendet");
-  } finally {
-    await context.close();
-  }
-});
-
-test("[flow:target-anlegen] Handy: für eine Kategorie ohne Target 50 € monatlich anlegen", async () => {
-  const { context, page, calls } = await openPage(390, 844, null);
-  try {
-    await openTargetTab(page);
-    await sheet(page).locator('[data-testid="target-amount"] input').fill("50");
-    await sheet(page).getByRole("button", { name: "Target anlegen" }).click();
-    await until(page, () => calls.change.length === 1);
-    const [[month, request]] = calls.change;
-    assert.equal(month, "2026-11-01");
-    assert.equal(request.Shown, null);
-    assert.equal(String(request.Wanted.NewGoal.Amount), "50");
-    assert.deepEqual(request.Wanted.NewRhythm, { SetRhythm: "Monthly" });
-    await sheet(page).getByRole("button", { name: "Target speichern" }).waitFor();
   } finally {
     await context.close();
   }

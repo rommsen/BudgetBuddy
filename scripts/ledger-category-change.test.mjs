@@ -2,10 +2,11 @@
 //
 // Wächter für `ledger-sfab0` (ADR 0055 und Nachtrag): Kategorie ändern im Kassenbuch-Detail.
 // Gemessen am echten, per Vite gestarteten Fable-Client gegen gemockte Ledger-Antworten
-// (Muster wie `ledger-detail.test.mjs`, nie die echte Entwicklungsdatenbank): der Pfeil an der
-// Kategorie, der Picker als Popover im Panel und als zweites Sheet über dem Detail-Sheet, die
-// Karte "Budget nach dem Wechsel", der Toast mit Rückgängig, die gesperrten Fälle, die
-// Hinweisleiste "Kategorie nicht in YNAB", die ausgegraute Zeile und die Leiste "Neu laden".
+// (nie die echte Entwicklungsdatenbank): der Happy Path am PC mit Pfeil an der Kategorie, Picker als Popover im
+// Panel, Karte "Budget nach dem Wechsel", Bestätigung und Rückgängig am Feld, danach derselbe Weg am Handy im Sheet
+// (Bestätigung oben, Tipp auf „Rückgängig“). Dass „Rückgängig“ am Handy ohne Scrollen erreichbar ist und kein Toast
+// kommt, prüft der Layout-Sweep (Zustand kassenbuch-kategorie-rueckgaengig in `scripts/layout-states.mjs`). Sperren,
+// Hinweisleiste, ausgegraute Zeile und Rückmeldung je Fall prüft `src/Tests/LedgerCategoryChangeClientTests.fs`.
 //
 // Ausführen: node --test scripts/ledger-category-change.test.mjs
 // (Teil von `npm run test:scripts`.)
@@ -159,7 +160,7 @@ const panel = (p) => p.locator('[data-testid="ledger-detail-panel"]');
 const categoryRow = (scope) => scope.locator('[data-testid="detail-category"]');
 const arrow = (scope) => scope.locator('[data-testid="detail-category-arrow"]');
 
-test("[flow:kategorie-aendern] PC (1440): Pfeil öffnet den Picker im Panel, Auswahl ändert, Karte und Bestätigung am Feld erscheinen, Rückgängig stellt zurück", async () => {
+test("[flow:kategorie-aendern] PC (1440) und Handy (412): Pfeil öffnet den Picker, Auswahl ändert, Karte und Bestätigung am Feld erscheinen, Rückgängig stellt zurück", async () => {
   resetState();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await open(context);
@@ -200,47 +201,42 @@ test("[flow:kategorie-aendern] PC (1440): Pfeil öffnet den Picker im Panel, Aus
   // Ein Toast ohne Bezug (nicht gemockte Einstellungen) darf stehen, keiner zur Kategorie oder Aufteilung.
   assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig/, "kein Toast");
   await note.getByRole("button", { name: "Rückgängig" }).click();
-  for (let i = 0; i < 50 && state.setCalls.length < 2; i += 1) await new Promise((r) => setTimeout(r, 40));
+  await pollUntil(() => state.setCalls.length >= 2);
   assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "Rückgängig sendet die alte Kategorie");
   await page.waitForFunction(() => /Alltag: Lebensmittel/.test(document.querySelector('[data-testid="detail-category"]')?.textContent ?? ""));
   assert.equal(await page.locator('[data-testid="category-change-card"]').count(), 0, "Rücknahme zeigt keine neue Karte");
   await note.waitFor({ state: "detached" });
   assert.doesNotMatch(await page.locator(".toast-layer").textContent(), /Kategorie|Aufgeteilt|Aufteilung|Rückgängig|zurück/, "kein Rücknahme-Toast");
   await context.close();
+
+  // Handy (412, Touch): der Picker ersetzt den Inhalt des Detail-Sheets, die Bestätigung steht am Feld im Sheet und
+  // liegt oben, der Tipp auf „Rückgängig“ sendet die alte Kategorie. Bug c819eebe (Fix design-system: Toasts über allen
+  // Sheets): am Handy verdeckte das Detail-Sheet die Rückmeldung samt „Rückgängig“; seit ledger-p5y9s steht sie am Feld
+  // im Sheet, geprüft wird, dass nichts über ihr liegt. Stand bis infrastructure-b2d9t in einem eigenen [layout]-Test;
+  // dass „Rückgängig“ ohne Scrollen erreichbar ist, prüft der Sweep (Zustand kassenbuch-kategorie-rueckgaengig).
+  resetState();
+  const phone = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const mobile = await open(phone);
+  await mobile.getByText("REWE Mitte", { exact: true }).first().tap();
+  const sheet = mobile.locator(".bottom-sheet.active").first();
+  await sheet.locator('[data-testid="detail-category-arrow"]').tap();
+  await mobile.locator('.bottom-sheet.active [role="option"]', { hasText: "Nebenkosten" }).last().tap();
+  const sheetNote = mobile.locator('.bottom-sheet.active [data-testid="detail-note"][data-note-field="category"]');
+  await sheetNote.waitFor();
+  assert.deepEqual(state.setCalls.map((c) => c.choice), [{ YnabCategoryId: CAT.nebenkosten.id }], "Handy: die neue Kategorie");
+  const onTop = await sheetNote.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + 8, r.top + r.height / 2));
+  });
+  assert.ok(onTop, "Handy: nichts liegt über der Bestätigung am Feld");
+  // `Viewport.swallowNextClick` schluckt nach der Wahl im Picker 350 ms lang den nächsten Tipp (ADR 0005); der Tipp
+  // wird wiederholt, bis er ankommt (wie `closeLedgerSheet` in layout-states.mjs).
+  for (let attempt = 0; attempt < 5 && state.setCalls.length < 2; attempt += 1) {
+    await sheetNote.getByRole("button", { name: "Rückgängig" }).tap();
+    await pollUntil(() => state.setCalls.length >= 2, 500);
+  }
+  assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "Handy: Rückgängig sendet die alte Kategorie");
+  await sheetNote.waitFor({ state: "detached" });
+  await phone.close();
 });
 
-test("[layout] Handy (412): Kategorie ändern im Sheet, Bestätigung am Feld ohne Scrollen sichtbar, Rückgängig stellt zurück", async () => {
-  resetState();
-  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
-  const page = await open(context);
-  await page.getByText("REWE Mitte", { exact: true }).first().tap();
-  const sheet = page.locator(".bottom-sheet.active").first();
-  await sheet.locator('[data-testid="detail-category-arrow"]').tap();
-  await page.locator('.bottom-sheet.active [role="option"]', { hasText: "Nebenkosten" }).last().tap();
-  const note = page.locator('.bottom-sheet.active [data-testid="detail-note"][data-note-field="category"]');
-  await note.waitFor();
-  assert.match(await note.textContent(), /✓\s*Geändert\s*Rückgängig/, "Bestätigung am Feld");
-  // Sichtbar ohne Scrollen: ganz im Viewport und nicht unter einer anderen Ebene.
-  const box = await note.boundingBox();
-  assert.ok(box && box.y >= 0 && box.y + box.height <= 915, `Bestätigung im Bild (${box?.y}..${box && box.y + box.height})`);
-  const onTop = await note.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const hit = document.elementFromPoint(r.left + 8, r.top + r.height / 2);
-    return el.contains(hit);
-  });
-  assert.ok(onTop, "nichts liegt über der Bestätigung");
-  // Eine Meldung ohne Bezug (nicht gemockte Einstellungen) darf in der Leiste stehen, keine zur Kategorie.
-  assert.doesNotMatch(await page.locator('[data-testid="feedback-bar"]').textContent(), /Kategorie|Rückgängig/, "nicht in der Leiste");
-  // Gezählt ohne Sichtbarkeit: unter 1024 px ist der Behälter `hidden`, ein sichtbares Kind gäbe es nie.
-  assert.equal(await page.locator(".toast-layer > *").filter({ hasText: /Kategorie|Rückgängig/ }).count(), 0, "kein Toast");
-  // Wie `closeLedgerSheet` (layout-states.mjs): `Viewport.swallowNextClick` schluckt einen Tipp innerhalb von 350 ms
-  // nach der Wahl im Picker; dann gilt der nächste.
-  for (let attempt = 0; attempt < 5 && state.setCalls.length < 2; attempt += 1) {
-    await note.getByRole("button", { name: "Rückgängig" }).tap();
-    for (let i = 0; i < 10 && state.setCalls.length < 2; i += 1) await new Promise((r) => setTimeout(r, 40));
-  }
-  assert.deepEqual(state.setCalls[1].choice, { YnabCategoryId: CAT.lebensmittel.id }, "Rückgängig sendet die alte Kategorie");
-  await note.waitFor({ state: "detached" });
-  await page.waitForFunction(() => /Lebensmittel/.test(document.querySelector('.bottom-sheet.active [data-testid="detail-category"]')?.textContent ?? ""));
-  await context.close();
-});

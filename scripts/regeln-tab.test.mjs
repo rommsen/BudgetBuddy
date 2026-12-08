@@ -1,12 +1,14 @@
 // scripts/regeln-tab.test.mjs
 //
-// categorization-n3sxw: der Tab „Regeln“ im Kassenbuch. Hier steht nur, was der Browser misst: der Happy Path
-// „Regel anlegen“ am Handy mit Touch, der Fokus beim Tipp auf einen Umschalter, der Scrollstand der Buchungen beim
+// categorization-n3sxw: der Tab „Regeln“ im Kassenbuch. Hier steht nur, was der Browser misst: der Fokus beim Tipp auf
+// einen Umschalter, der Scrollstand der Buchungen beim
 // Wechsel der Tabs und drei Bug-Regressionen aus der früheren Regelseite (`rules-page-mobile.test.mjs`), die nur im
 // echten DOM auftreten: Klick und Enter auf einem Prioritätspfeil, Leertaste auf der Zeile, Mausdruck auf den Auslöser
 // des Kategorie-Popovers. Liste, Formular, Muster-Test, Löschen mit Rückgängig und Tasten im Modell prüfen die
 // .NET-Tests (`src/Tests/RulesListTests.fs`), Trefferflächen, Picker im Sheet und die Zeile „gelöscht“ am Platz der
-// Layout-Sweep (Zustände `regeln`, `regeln-panel`, `regeln-sheet-picker`, `regeln-geloescht`).
+// Layout-Sweep (Zustände `regeln`, `regeln-panel`, `regeln-sheet-picker`, `regeln-geloescht`). Eine Regel über das
+// Formular anlegen trägt `[flow:regel-aus-buchung]` (regel-aus-buchung.test.mjs); den eigenen Flow „Regel anlegen“ auf
+// dem Tab gibt es seit infrastructure-b2d9t nicht mehr.
 //
 // Ausführen: npm run test:scripts -- scripts/regeln-tab.test.mjs
 
@@ -50,15 +52,14 @@ const rule = (n, name, category) => ({
   UpdatedAt: TIME,
 });
 
-/// Das Kassenbuch aus dem Layout-Sweep, dazu Regeln und Anlegen.
+/// Das Kassenbuch aus dem Layout-Sweep, dazu Regeln.
 async function openLedger(width, height, touch) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
   await stateNamed("kassenbuch").mock(page);
-  const created = [];
-  let rules = [rule(1, "Regel eins", 1), rule(2, "Regel zwei", 2)];
+  const rules = [rule(1, "Regel eins", 1), rule(2, "Regel zwei", 2)];
   await page.route("**/api/RulesApi/getAllRules", (r) => json(r, rules));
   await page.route("**/api/RulesApi/testRule", (r) => json(r, { Ok: false }));
   const reordered = [];
@@ -66,73 +67,14 @@ async function openLedger(width, height, touch) {
     reordered.push(JSON.parse(r.request().postData()));
     json(r, { Ok: null });
   });
-  await page.route("**/api/RulesApi/createRule", (r) => {
-    const [request] = JSON.parse(r.request().postData());
-    created.push(request);
-    const saved = { ...rule(3, request.Name, 0), Pattern: request.Pattern, CategoryId: request.CategoryId, CategoryName: "Neu", Enabled: request.Enabled };
-    rules = [...rules, saved];
-    json(r, { Ok: saved });
-  });
   await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
   await page.getByText("Bauhaus", { exact: true }).locator("visible=true").first().waitFor();
   await settle(page);
-  return { context, page, created, reordered };
+  return { context, page, reordered };
 }
 
 const tab = (page, name) => page.getByRole("tab", { name, exact: true });
 const sheet = (page) => page.locator(".bottom-sheet.active");
-
-test("[flow:regel-anlegen] Am Handy auf dem Tab Regeln eine neue Regel mit Kategorie anlegen, sie steht am Ende der Liste", async () => {
-  const { context, page, created } = await openLedger(412, 915, true);
-  try {
-    await tab(page, "Regeln").tap();
-    await page.locator('[data-testid="rule-row"]:visible').first().waitFor();
-
-    await page.locator('[data-testid="rule-new-block"] button').tap();
-    await sheet(page).getByText("Neue Regel", { exact: true }).waitFor();
-    await sheet(page).getByLabel("Muster", { exact: true }).fill("baeckerei");
-    await sheet(page).locator('[data-testid="rule-category"]').tap();
-    // Die Auswahl ersetzt den Inhalt des Sheets (§7.15): kein zweites Sheet darüber.
-    const option = sheet(page).locator('[role="option"]').first();
-    await option.waitFor();
-    assert.equal(await page.locator(".bottom-sheet.active").count(), 1, "ein Sheet");
-    const chosen = (await option.innerText()).split("\n")[0].trim();
-    await option.tap();
-    await sheet(page).locator('[data-testid="rule-form"]').waitFor();
-
-    // Nach der Wahl schluckt das Sheet bis zu 350 ms lang den nächsten Klick (ADR 0005, `swallowNextClick`). Gewartet
-    // wird, bis ein Probeklick wieder ankommt: ein geschluckter Probeklick beendet die Sperre, danach ist sie weg.
-    await page.waitForFunction(() => {
-      const probe = document.createElement("span");
-      document.body.append(probe);
-      let arrived = false;
-      probe.addEventListener("click", () => (arrived = true));
-      probe.click();
-      probe.remove();
-      return arrived;
-    });
-    await Promise.all([
-      page.waitForResponse("**/api/RulesApi/createRule"),
-      sheet(page).getByRole("button", { name: "Regel anlegen" }).tap(),
-    ]);
-    await page.locator(".bottom-sheet.active").waitFor({ state: "detached" });
-    assert.equal(created.length, 1, "angelegt");
-    assert.ok(chosen.length > 0, "Kategorie gewählt");
-    const last = page.locator('[data-testid="rule-row"]:visible').last();
-    assert.match(await last.innerText(), /baeckerei/, "am Ende der Liste");
-    // design-system-ytgnc: die Karte schneidet ihren Inhalt ab, das Leuchten einer Zeile liegt deshalb innen
-    // (`feedbackFlashInset`); der Ring außen wäre abgeschnitten.
-    const flashName = await last.evaluate((el) => {
-      el.classList.add("feedback-flash");
-      const name = getComputedStyle(el).animationName;
-      el.classList.remove("feedback-flash");
-      return name;
-    });
-    assert.equal(flashName, "feedbackFlashInset", "das Leuchten liegt innen");
-  } finally {
-    await context.close();
-  }
-});
 
 // ADR 0005 Punkt 2: am Handy schließt ein Tipp auf einen Umschalter die Tastatur nicht (`Segment.KeepsFocus`), der
 // Wechsel zwischen den Textfeldern lässt den Fokus in einem Feld.

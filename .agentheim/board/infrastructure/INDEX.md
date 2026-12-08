@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 62
+- **Doing:** 0
+- **Done:** 63
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **infrastructure-b2d9t** — "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist" (chore) — `doing/infrastructure-b2d9t-browser-tests-ausduennen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **infrastructure-b2d9t** — "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist" (chore) — `done/infrastructure-b2d9t-browser-tests-ausduennen.md`
 - **infrastructure-s4w7k** — "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg" (chore) — `done/infrastructure-s4w7k-zustandsliste-des-sweeps-zusammenstreichen.md`
 - **infrastructure-mshaf** — "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste" (chore) — `done/infrastructure-mshaf-gate-schneller-und-stabil.md`
 - **infrastructure-r3k7w** — "Remoting-Rundreise gegen den echten Server für Liste in der Anfrage, Map, Set, Result und int64 im Fable-5-Kompilat" (chore) — `done/infrastructure-r3k7w-remoting-rundreise-weitere-typformen.md`

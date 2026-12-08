@@ -4,7 +4,8 @@ module LedgerDetailTests
 // den Pfeiltasten, Sperren, Sortierwechsel), die reinen Entscheidungen der Ansicht (Form,
 // Spalten neben dem Panel, Hinweisleiste, Historie, Split-Zeilen) und Quelltext-Zusicherungen
 // für das, was `dotnet test` nicht rendern kann (Feliz-Elemente laufen nur im Browser).
-// Die gerenderte Fassung prüft `scripts/ledger-detail.test.mjs`.
+// Im Browser öffnen `[flow:kategorie-aendern]` und `[flow:lena-fragen]` das Detail per Klick auf die Zeile, das Sheet
+// mit Bestell-Link besucht der Layout-Sweep (Zustand kassenbuch-detail).
 
 open System
 open Expecto

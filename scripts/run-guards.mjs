@@ -8,6 +8,9 @@
 // Sweep-Dateien scripts/*-invariants.test.mjs, mit `--sweeps` (npm run test:sweeps)
 // nur diese (infrastructure-mshaf). BB_GUARD_SCOPE=ohne-browser (verify.sh bei einem
 // Diff ohne Client-Pfade) lässt die Browser-Tests außer [fable] aus (gate-scope.mjs).
+// Die Dateien laufen in zwei Teilen nacheinander (infrastructure-b2d9t): erst die ohne Browser mit
+// PLAIN_CONCURRENCY Strängen, dann die mit Browser mit TEST_CONCURRENCY (zwei) Strängen; am Ende steht eine
+// gemeinsame Zusammenfassung im Format des spec-Reporters, die verify.sh liest.
 // Das Build-Verzeichnis wird auch bei rotem Lauf, Fehler und Abbruch entfernt.
 // Ist BB_GUARD_DIST beim Start schon gesetzt (verify.sh, Bundle aus Schritt 3),
 // baut das Skript nicht selbst und lässt das Verzeichnis liegen (infrastructure-shsvf).
@@ -26,18 +29,39 @@ import {
   tagSummary,
   summaryLine,
 } from "./browser-usage.mjs";
-import { BROWSER_SKIP_PATTERN, gateTestFiles, reducedFiles, sweepTestFiles } from "./gate-scope.mjs";
+import { BROWSER_SKIP_PATTERN, gateTestFiles, reducedFiles, sweepTestFiles, usesBrowser } from "./gate-scope.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
 
-/// Test-Parallelität des Gesamtlaufs: zwei Dateien gleichzeitig (infrastructure-mshaf). Mit vier Strängen fielen
+/// Test-Parallelität der Dateien mit Browser: zwei Dateien gleichzeitig (infrastructure-mshaf). Mit vier Strängen fielen
 /// Browser-Tests unter fremder Last (Docker-VM, Browser) mit Timeouts aus; mehr Parallelität ist keine Antwort auf Last.
 /// Parallel ist sicher, weil der statische Server keine Fable-Kompilierung startet.
 /// BB_GUARD_CONCURRENCY=<n> überschreibt den Wert (1 = seriell). CLAUDE.md nennt den Wert (Wächter in run-guards.test.mjs).
 export const DEFAULT_CONCURRENCY = 2;
 export const concurrencyFrom = (env) => Number(env.BB_GUARD_CONCURRENCY) || DEFAULT_CONCURRENCY;
 export const TEST_CONCURRENCY = concurrencyFrom(process.env);
+
+/// Test-Parallelität der Dateien ohne Browser (infrastructure-b2d9t). Ihre Laufzeit ist fast nur der Start eines
+/// Node-Prozesses je Datei; sie laufen deshalb in einem eigenen Teil vor den Dateien mit Browser, mit mehr Strängen.
+/// Die Teile laufen nacheinander: ein Browser-Test teilt sich die Maschine nie mit diesem Teil.
+/// BB_GUARD_PLAIN_CONCURRENCY=<n> überschreibt den Wert. CLAUDE.md nennt ihn (Wächter in run-guards.test.mjs).
+export const DEFAULT_PLAIN_CONCURRENCY = 6;
+export const plainConcurrencyFrom = (env) => Number(env.BB_GUARD_PLAIN_CONCURRENCY) || DEFAULT_PLAIN_CONCURRENCY;
+export const PLAIN_CONCURRENCY = plainConcurrencyFrom(process.env);
+
+/// Die Teile eines Laufs: erst die Dateien ohne Browser mit `plain` Strängen, dann die mit Browser mit `browser`
+/// Strängen. Mit Browser heißt mit Playwright-Import (`usesBrowser`, gate-scope.mjs, dieselbe Auswahl wie beim Umfang
+/// `ohne-browser`). Leere Teile fallen weg; die Reihenfolge der Dateien bleibt in jedem Teil.
+export function runParts(files, read, { plain = PLAIN_CONCURRENCY, browser = TEST_CONCURRENCY } = {}) {
+  const withoutBrowser = [];
+  const withBrowser = [];
+  for (const file of files) (usesBrowser(read(file)) ? withBrowser : withoutBrowser).push(file);
+  return [
+    { name: "ohne Browser", files: withoutBrowser, concurrency: plain },
+    { name: "mit Browser", files: withBrowser, concurrency: browser },
+  ].filter((part) => part.files.length > 0);
+}
 
 /// Höchstdauer je Test in Millisekunden. Ohne sie hing ein Lauf drei Stunden ohne Ausgabe
 /// (infrastructure-t5m2b): ein hängender Test wird damit rot, statt das Gate anzuhalten.
@@ -46,13 +70,14 @@ export const TEST_TIMEOUT_MS = 120000;
 /// Die Argumente für `node --test`. Mit `countFile` schreibt ein zweiter Reporter je Test eine
 /// Zeile dorthin (Zählung der Browser-Tests), die Ausgabe auf stdout bleibt `spec`.
 /// Mit `skipPattern` überspringt node --test die Tests mit passendem Namen (Umfang `ohne-browser`, gate-scope.mjs).
-export function nodeTestArgs(files, countFile, { skipPattern } = {}) {
+/// `concurrency` ist die Zahl der Stränge dieses Teils (ohne Angabe `TEST_CONCURRENCY`).
+export function nodeTestArgs(files, countFile, { skipPattern, concurrency = TEST_CONCURRENCY } = {}) {
   const reporters = countFile
     ? ["--test-reporter=spec", "--test-reporter-destination=stdout",
        `--test-reporter=${path.join(here, "test-count-reporter.mjs")}`, `--test-reporter-destination=${countFile}`]
     : [];
   const skip = skipPattern ? [`--test-skip-pattern=${skipPattern}`] : [];
-  return ["--test", `--test-concurrency=${TEST_CONCURRENCY}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...skip, ...reporters, ...files];
+  return ["--test", `--test-concurrency=${concurrency}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...skip, ...reporters, ...files];
 }
 
 /// Umgebung für einen gezählten Lauf: der Hook landet in jedem Node-Prozess darunter.
@@ -67,15 +92,29 @@ export function countingEnv(env, usageDir) {
 }
 
 /// Lässt `node --test` laufen, prüft die Kennungen der Browser-Tests und zählt sie je Kennung. Gibt
-/// Exit-Code, Zusammenfassung und Verstöße zurück.
-export async function runCounted(files, env, { flows, stdio = "inherit", skipPattern } = {}) {
+/// Exit-Code, Zusammenfassung und Verstöße zurück. Mit `parts` (`runParts`) läuft je Teil ein eigenes
+/// `node --test` mit eigener Zahl von Strängen, nacheinander; gezählt wird über alle Teile.
+export async function runCounted(files, env, { flows, stdio = "inherit", skipPattern, parts } = {}) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "bb-browser-usage-"));
   const usageDir = path.join(work, "marks");
-  const countFile = path.join(work, "tests.jsonl");
   fs.mkdirSync(usageDir);
+  const plan = parts ?? [{ name: "alle", files, concurrency: TEST_CONCURRENCY }];
+  const split = plan.length > 1 && stdio === "inherit";
   try {
-    const code = await runNodeTest(files, countingEnv(env, usageDir), { countFile, stdio, skipPattern });
-    const lines = fs.existsSync(countFile) ? fs.readFileSync(countFile, "utf8").split("\n") : [];
+    let code = 0;
+    const lines = [];
+    const outputs = [];
+    for (const [index, part] of plan.entries()) {
+      const countFile = path.join(work, `tests-${index}.jsonl`);
+      const started = Date.now();
+      const result = await runNodeTest(part.files, countingEnv(env, usageDir), {
+        countFile, stdio, skipPattern, concurrency: part.concurrency, holdTail: split,
+      });
+      code = code || result.code;
+      outputs.push({ part, tail: result.tail, seconds: (Date.now() - started) / 1000 });
+      if (fs.existsSync(countFile)) lines.push(...fs.readFileSync(countFile, "utf8").split("\n"));
+    }
+    if (split) process.stdout.write(combinedTail(outputs));
     const leaves = browserLeaves(leafTests(lines), markedFiles(usageDir));
     const summary = tagSummary(leaves);
     const violations = tagViolations(leaves, flows);
@@ -85,6 +124,48 @@ export async function runCounted(files, env, { flows, stdio = "inherit", skipPat
   }
 }
 
+/// Die Zeilen ab der Zusammenfassung des spec-Reporters (`ℹ tests N`): Zahlen und der Abschnitt `✖ failing tests:`.
+/// `{ counts, failing }`, `failing` sind die Zeilen nach der Überschrift.
+export function parseTail(text) {
+  const counts = {};
+  const failing = [];
+  let inFailing = false;
+  for (const line of text.split("\n")) {
+    if (/^✖ failing tests:$/.test(line)) { inFailing = true; continue; }
+    if (inFailing) { failing.push(line); continue; }
+    const match = /^ℹ (\w+) ([0-9.]+)$/.exec(line);
+    if (match) counts[match[1]] = Number(match[2]);
+  }
+  return { counts, failing };
+}
+
+/// Die eine Zusammenfassung über alle Teile im Format des spec-Reporters: Zahlen summiert, die roten Tests aller
+/// Teile unter einer Überschrift. verify.sh liest die letzte `ℹ tests`-Zeile und den Abschnitt `✖ failing tests:`.
+export function combinedTail(outputs) {
+  const parsed = outputs.map((o) => ({ ...o, ...parseTail(o.tail ?? "") }));
+  const parts = parsed.map((o) => `${o.part.name}: ${o.part.files.length} Dateien mit ${o.part.concurrency} Strängen, ${o.seconds.toFixed(1)} s`);
+  const sum = (key) => parsed.reduce((total, o) => total + (o.counts[key] ?? 0), 0);
+  const keys = ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo"];
+  const out = [`Teile von test:scripts: ${parts.join("; ")}`];
+  for (const key of keys) out.push(`ℹ ${key} ${sum(key)}`);
+  out.push(`ℹ duration_ms ${sum("duration_ms").toFixed(3)}`);
+  const failing = parsed.flatMap((o) => o.failing);
+  if (failing.some((line) => line.trim() !== "")) out.push("", "✖ failing tests:", ...failing);
+  return out.join("\n") + "\n";
+}
+
+/// Beginn der Zusammenfassung des spec-Reporters.
+const SUMMARY_START = /^ℹ tests \d+$/m;
+
+/// Teilt den gehaltenen Rest eines Teils an der letzten Zeile `ℹ tests N`: `before` sind Zeilen davor (etwa die
+/// Ausgabe eines Tests, der selbst eine solche Zeile druckt), `summary` die Zusammenfassung des Teils.
+export function splitTail(text) {
+  const all = [...text.matchAll(/^ℹ tests \d+$/gm)];
+  if (all.length === 0) return { before: text, summary: "" };
+  const start = all.at(-1).index;
+  return { before: text.slice(0, start), summary: text.slice(start) };
+}
+
 /// Exit-Code des Gates: rot, wenn ein Test rot ist oder ein Browser-Test gegen die Kennungsregel
 /// verstößt (Doktrin Punkt 5). Die Zahl der Browser-Tests macht das Gate nicht rot.
 export function gateExitCode(code, violations) {
@@ -92,8 +173,8 @@ export function gateExitCode(code, violations) {
 }
 
 /// Der Lauf im Gate: meldet die Zahl je Kennung und jeden Verstoß.
-async function runGate(files, env, { skipPattern } = {}) {
-  const { summary, violations, gateCode } = await runCounted(files, env, { skipPattern });
+async function runGate(files, env, { skipPattern, parts } = {}) {
+  const { summary, violations, gateCode } = await runCounted(files, env, { skipPattern, parts });
   console.log(summaryLine(summary));
   for (const violation of violations) console.error(`Browser-Wächter rot: ${violation}`);
   return gateCode;
@@ -106,19 +187,32 @@ export function resolveTestFiles(args, dir = here, { sweeps = false } = {}) {
   return sweeps ? sweepTestFiles(dir) : gateTestFiles(dir);
 }
 
-/// Der Plan eines Laufs: Dateien, Skip-Muster und die Zeilen, die nennen, was ausgelassen wird. `scope` kommt aus
-/// BB_GUARD_SCOPE (verify.sh); `ohne-browser` gilt nur für den Gate-Lauf ohne Dateiargumente.
+/// Der Plan eines Laufs: Dateien, Skip-Muster, Teile (`runParts`) und die Zeilen, die nennen, was ausgelassen wird.
+/// `scope` kommt aus BB_GUARD_SCOPE (verify.sh); `ohne-browser` gilt nur für den Gate-Lauf ohne Dateiargumente. Eine
+/// Datei, die sich nicht lesen lässt, zählt zum Teil ohne Browser (node --test meldet sie dann selbst).
 export function planRun({ args = [], sweeps = false, scope, dir = here, read = (f) => fs.readFileSync(path.join(dir, path.basename(f)), "utf8") }) {
   const files = resolveTestFiles(args, dir, { sweeps });
   const notes = [];
+  const safeRead = (f) => {
+    try {
+      return read(f);
+    } catch {
+      return "";
+    }
+  };
+  const plan = (run, skipPattern) => {
+    const parts = runParts(run, safeRead);
+    notes.push(`Teile: ${parts.map((p) => `${p.name} ${p.files.length} Dateien mit ${p.concurrency} Strängen`).join(", danach ")}`);
+    return { files: run, skipPattern, notes, parts };
+  };
   if (!sweeps && args.length === 0) {
     notes.push(`Nicht in diesem Lauf: ${sweepTestFiles(dir).join(", ")} (Sweeps, Gegenbeweise und Werkzeug-Tests, npm run test:sweeps)`);
   }
-  if (scope !== "ohne-browser" || sweeps || args.length > 0) return { files, skipPattern: undefined, notes };
+  if (scope !== "ohne-browser" || sweeps || args.length > 0) return plan(files, undefined);
   const { run, skipped } = reducedFiles(files, read);
   notes.push(`Umfang ohne-browser: ${skipped.length} Dateien mit Browser ohne [fable]-Test übersprungen: ${skipped.map((f) => path.basename(f)).join(", ")}`);
   notes.push("Umfang ohne-browser: in den übrigen Dateien übersprungen sind Tests mit [layout], [fokus], [tastatur], [scroll] und [flow:…]; es laufen die Tests ohne Browser und die mit [fable]");
-  return { files: run, skipPattern: BROWSER_SKIP_PATTERN, notes };
+  return plan(run, BROWSER_SKIP_PATTERN);
 }
 
 export function buildClient(outDir) {
@@ -129,24 +223,54 @@ export function buildClient(outDir) {
   });
 }
 
-function runNodeTest(files, env, { countFile, stdio = "inherit", skipPattern } = {}) {
+/// Startet `node --test` und gibt `{ code, tail }` zurück. Mit `holdTail` geht die Ausgabe bis zur ersten Zeile
+/// `ℹ tests N` gleich auf stdout; ab dort wird sie gehalten, weil auch ein Test diese Zeile ausgeben kann. Am Ende
+/// beginnt die Zusammenfassung an der letzten solchen Zeile (`splitTail`): was davor steht, geht noch auf stdout, der
+/// Rest (Zahlen und rote Tests) kommt als `tail` zurück. Mehrere Teile bekommen so eine gemeinsame Zusammenfassung.
+function runNodeTest(files, env, { countFile, stdio = "inherit", skipPattern, concurrency, holdTail = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
-      nodeTestArgs(files, countFile, { skipPattern }),
-      { cwd: repoRoot, env, stdio }
+      nodeTestArgs(files, countFile, { skipPattern, concurrency }),
+      { cwd: repoRoot, env, stdio: holdTail ? ["inherit", "pipe", "inherit"] : stdio }
     );
+    let pending = "";
+    let tail = null;
+    if (holdTail) {
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        if (tail !== null) { tail += chunk; return; }
+        pending += chunk;
+        const start = pending.search(SUMMARY_START);
+        if (start >= 0) {
+          process.stdout.write(pending.slice(0, start));
+          tail = pending.slice(start);
+          pending = "";
+          return;
+        }
+        const cut = pending.lastIndexOf("\n") + 1;
+        process.stdout.write(pending.slice(0, cut));
+        pending = pending.slice(cut);
+      });
+    }
     const forward = (sig) => () => child.kill(sig);
     const onInt = forward("SIGINT");
     const onTerm = forward("SIGTERM");
     process.on("SIGINT", onInt);
     process.on("SIGTERM", onTerm);
-    child.on("error", () => resolve(1));
-    child.on("exit", (code, signal) => {
+    let finished = false;
+    const done = (code) => {
+      if (finished) return;
+      finished = true;
       process.off("SIGINT", onInt);
       process.off("SIGTERM", onTerm);
-      resolve(code ?? (signal ? 1 : 0));
-    });
+      if (holdTail && tail === null && pending) process.stdout.write(pending);
+      const { before, summary } = splitTail(tail ?? "");
+      if (before) process.stdout.write(before);
+      resolve({ code, tail: summary });
+    };
+    child.on("error", () => done(1));
+    child.on("close", (code, signal) => done(code ?? (signal ? 1 : 0)));
   });
 }
 
@@ -189,11 +313,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2).filter((a) => a !== "--");
   const sweeps = argv.includes("--sweeps");
   const args = argv.filter((a) => a !== "--sweeps");
-  const { files, skipPattern, notes } = planRun({ args, sweeps, scope: process.env.BB_GUARD_SCOPE });
+  const { files, skipPattern, notes, parts } = planRun({ args, sweeps, scope: process.env.BB_GUARD_SCOPE });
   for (const note of notes) console.log(note);
   let code = 1;
   try {
-    code = await runWithDist({ files, run: (f, env) => runGate(f, env, { skipPattern }) });
+    code = await runWithDist({ files, run: (f, env) => runGate(f, env, { skipPattern, parts }) });
   } catch (err) {
     console.error(err.message);
   }

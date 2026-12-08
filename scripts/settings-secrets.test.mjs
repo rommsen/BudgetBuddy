@@ -5,10 +5,10 @@
 // gegen gemockte Settings-API (erfundene Werte). Dass der Server die leeren Felder als "alten
 // Wert behalten" liest, belegt `src/Tests/SettingsSecretsTests.fs`.
 //
-// infrastructure-t5m2b: hier bleiben das Speichern als Happy Path (was Fable.Remoting wirklich
-// schickt) und "Bank trennen" am Handy mit Lage der Knöpfe und ohne seitliches Scrollen. Sperre,
-// verlorene Antwort, Rückfrage, TAN-Block und "nicht lesbar" prüfen `ClientCommandTests.fs` und
-// `BankConnectionTests.fs` ("Einstellungen: Stand, Trennen und Rückfrage im Client").
+// infrastructure-t5m2b: hier bleibt das Speichern als Happy Path (was Fable.Remoting wirklich schickt). Sperre,
+// verlorene Antwort, Rückfrage, Trennen samt gescheitertem ersten Versuch, TAN-Block und "nicht lesbar" prüfen
+// `ClientCommandTests.fs` und `BankConnectionTests.fs` ("Einstellungen: Stand, Trennen und Rückfrage im Client");
+// den Browser-Test „Bank trennen“ am Handy gibt es seit infrastructure-b2d9t nicht mehr.
 //
 // Ausführen: node --test scripts/settings-secrets.test.mjs
 // (Teil von `npm run test:scripts`.)
@@ -72,48 +72,6 @@ test("[flow:zugangsdaten-speichern] Speichern schickt den neuen Benutzernamen un
   assert.equal(credentials.ClientSecret, "");
   assert.equal(credentials.Password, "");
   assert.equal(await card.getByText("gesetzt", { exact: true }).count(), 4, "nach dem Speichern weiter gesetzt");
-  await page.close();
-});
-
-// banking-import-bftq0: Das Badge zeigt den Stand, "Bank trennen" fragt einmal nach, ein Fehler bleibt stehen.
-test("[flow:bank-trennen] Bank trennen am Handy: erst scheitert das Löschen sichtbar, der zweite Versuch trennt", async () => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  page.setDefaultTimeout(30000);
-  let status = "BankConnected";
-  const failed = { Error: { DatabaseError: ["disconnect_bank", "Gespeicherte Bankverbindung nicht gelöscht (SqliteException). Bank trennen wiederholen."] } };
-  let answers = [failed, { Ok: null }];
-  let calls = 0;
-  await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked"}' }));
-  await page.route("**/api/SettingsApi/getSettings", (r) => r.fulfill(json(settings)));
-  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
-  await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json(status)));
-  await page.route("**/api/SyncApi/disconnectBank", (r) => {
-    calls += 1;
-    const answer = answers.shift();
-    // Wie der Server: scheitert das Löschen, bleibt die Verbindung bestehen.
-    if (answer.Ok !== undefined) status = "BankDisconnected";
-    r.fulfill(json(answer));
-  });
-
-  await page.goto(`http://localhost:${port}/#/settings`);
-  const card = page.getByRole("heading", { name: "Comdirect Verbindung" }).locator("xpath=ancestor::div[2]");
-  await card.getByText("Verbunden", { exact: true }).waitFor();
-  await card.getByText("Nächster Sync ohne TAN").waitFor();
-  await card.getByRole("button", { name: "Bank trennen" }).click();
-  assert.equal(calls, 0, "erst nach der Rückfrage");
-  // Die Rückfrage ist der DS-Block `BottomSheet.confirmDanger` (banking-import-kqj13).
-  await card.getByRole("alertdialog", { name: "Bank trennen?" }).waitFor();
-  await card.getByRole("button", { name: "Trennen", exact: true }).click();
-  await card.getByText("Gespeicherte Bankverbindung nicht gelöscht", { exact: false }).first().waitFor();
-  await card.getByText("Verbunden", { exact: true }).waitFor();
-
-  await card.getByRole("button", { name: "Bank trennen" }).click();
-  await card.getByRole("button", { name: "Trennen", exact: true }).click();
-  await card.getByRole("alert").waitFor({ state: "detached" });
-  await card.getByText("Nicht verbunden", { exact: true }).waitFor();
-  assert.equal(await card.getByRole("button", { name: "Bank trennen" }).count(), 0, "nichts mehr zu trennen");
-  assert.equal(calls, 2);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein seitliches Scrollen");
   await page.close();
 });
 

@@ -1,7 +1,7 @@
 module LedgerSortClientTests
 
 // ledger-bn913 (ADR 0051): Sortierzustand im Client. Reine Funktionen und der Reducer ohne
-// DOM. Die Kopfzellen im echten Browser prüft `scripts/ledger-sort-headers.test.mjs`.
+// DOM. Einen Browser-Test für den Klick auf die Kopfzellen gibt es seit infrastructure-b2d9t nicht mehr.
 
 open System
 open Expecto

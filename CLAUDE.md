@@ -89,9 +89,11 @@ JUnit-Bericht, kein `dotnet test`), npm run build, beide Wächter (`guard:classe
 `VERIFY: PASS`. Übersprungene Pflichttests zählen als rot. Schlägt ein Schritt fehl: Ursache
 beheben, nicht umgehen.
 
-`npm run test:scripts` läuft mit 2 Testdateien parallel (`TEST_CONCURRENCY` in `scripts/run-guards.mjs`,
-`BB_GUARD_CONCURRENCY` überschreibt) und ohne die Sweeps. Berührt der Diff (im Worktree gegen die Merge-Basis mit
-`main`, auf `main` das Uncommittete, jeweils samt neuer Dateien) weder `src/Client/`, `src/Shared/`, `scripts/`,
+`npm run test:scripts` läuft ohne die Sweeps in zwei Teilen nacheinander: erst die Dateien ohne Browser
+mit 6 Testdateien parallel (`PLAIN_CONCURRENCY`, `BB_GUARD_PLAIN_CONCURRENCY` überschreibt), dann die mit Browser
+mit 2 Testdateien parallel (`TEST_CONCURRENCY` in `scripts/run-guards.mjs`, `BB_GUARD_CONCURRENCY` überschreibt); am
+Ende steht eine gemeinsame Zusammenfassung. Berührt der Diff (im Worktree gegen die Merge-Basis mit `main`, auf `main`
+das Uncommittete, jeweils samt neuer Dateien) weder `src/Client/`, `src/Shared/`, `scripts/`,
 Styles, `vite.config.js`, `index.html` noch `package*.json`, laufen dort nur die Tests ohne Browser und die mit
 `[fable]`; die Ausgabe nennt, was übersprungen wurde. Ist der Diff leer oder unbestimmbar oder steht
 `BB_VERIFY_FULL=1`, läuft alles aus `test:scripts` (Auswahl in `scripts/gate-scope.mjs`).
