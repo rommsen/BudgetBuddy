@@ -5,6 +5,21 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 21:08 -- Review-Lauf: 01a38f99..cb4b8fea
+
+**Type:** Review / Review-Lauf
+**Bereich:** 01a38f99..cb4b8fea (infrastructure-mshaf, Gate ohne Sweeps)
+**Agents:** review-tests
+**Funde:** behoben 5, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** 44f33495
+**Behoben:** Tests der Pfadauswahl belegen den Client-Pfad selbst (vorher verdeckte „Diff leer“ einen verlorenen Pfad, Mutant mit verworfenen Nicht-ASCII-Pfaden überlebte); BB_VERIFY_FULL=1 im Aufruf von gate-scope.mjs getestet; Abbruch von deploy.sh bei unbekanntem Argument getestet; Attrappen für ssh und curl im Deploy-Test; Assert auf eine Konstante gelöscht. Alle drei Gegenproben rot.
+**Verworfen:** keine
+**Kann-Zeile:** worktree-teardown.sh löscht nur Branches mit Präfix aw/ (infrastructure-hgbey)
+**Befund des Reviews:** Die Pfadauswahl stuft heute keinen Diff fälschlich als „ohne Browser“ ein; keine Testdatei läuft in keinem der beiden Läufe.
+**Verifikation:** VERIFY: PASS (dotnet 6720 grün, node 443 grün), 367 s, uptime vorher 3,43 nachher 1,78
+
+---
+
 ## 2026-12-08 20:51 -- Task verified and completed: infrastructure-mshaf - "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
 
 **Type:** Work / Task completion
