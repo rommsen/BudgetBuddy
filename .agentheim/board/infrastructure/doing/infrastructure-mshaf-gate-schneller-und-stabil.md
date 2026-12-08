@@ -1,24 +1,96 @@
 ---
 id: infrastructure-mshaf
-title: "Gate schneller und stabil: parallele Stränge, gezielter Lauf, Kernbudget, flackernde Wächter, veraltete Referenz-Assembly"
-status: backlog
+title: "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
+status: doing
 type: chore
 context: infrastructure
 created: 2026-11-06
 completed:
 depends_on: []
-blocks: []
-tags: [laufend, verify, gate, laufzeit, worktree, test-scripts, build, test, tests, playwright, flackern, captured]
+blocks: [infrastructure-s4w7k, infrastructure-b2d9t]
+tags: [laufend, verify, gate, laufzeit, test-scripts, playwright, flackern, sweep, doktrin]
 related_adrs: []
 related_research: []
-prior_art: []
+prior_art: [infrastructure-nx14s, infrastructure-d1dwb, infrastructure-shsvf]
 ---
 
 ## Why
-Das Gate dauert rund 220 s und flackert gelegentlich. Beides bremst jeden work-Lauf. Die Triage vom 2026-11-06 hat sechs Einzeltickets zum Gate hier gebündelt.
+Das Gate dauert rund 8 Minuten, davon 6 in `npm run test:scripts`, und war am 2026-12-08 in drei Läufen hintereinander
+rot, jedes Mal durch andere Browser-Timeouts unter Last (Lastschnitt 11 bis 13), bei einem Diff, der `src/Client` und
+`src/Shared` nicht anfasst. Roman (2026-12-08): Er will das Gate so nicht, die Browser-Tests sollen wirklich weniger
+werden; mehr Parallelität ist nicht die Antwort, wenn es schon unter Last bricht.
+
+Messung vom 2026-12-08 (erster Lauf auf `main`, Summe der Laufzeiten über vier Stränge): 144 Browser-Tests, rund
+700 s. Der Layout-Sweep 167 s, der Tasten-Sweep 72 s, die 40 Gegenbeweise zu den Sweeps rund 215 s; die übrigen 102
+Tests zusammen rund 150 s. Die Zustandsliste `scripts/layout-states.mjs` ist seit dem 2026-11-10 von 1100 auf 4220
+Zeilen gewachsen (rund 165 Zustände, etwa 300 Browser-Läufe in einem Test), weil die Doktrin (Punkt 5 und 8) jeden
+Layoutbug als neuen Zustand anhängt und nichts herausfällt.
 
 ## What
-Die aufgenommenen Tickets stehen unten vollständig. Geschnitten und priorisiert wird im Refinement.
+Drei Tasks, diese ist die erste. Sie baut das Gate um; infrastructure-s4w7k streicht danach die Zustandsliste
+zusammen, infrastructure-b2d9t dünnt die übrigen Browser-Tests aus.
+
+1. **Sweeps und Gegenbeweise raus aus dem Gate.** `[layout] Sweep`, `[tastatur] Tasten-Sweep`, alle `Gegenbeweis`-Tests
+   zu den Invarianten beider Sweeps (auch `[fokus] Gegenbeweis P1`) und die Tests der Sweep-Werkzeuge (`settle`,
+   Ausnahmen) laufen nicht mehr in `npm run test:scripts` und damit nicht mehr in `./verify.sh`. Sie laufen über
+   `npm run test:sweeps`. Vorschlag für die Trennung: eigene Dateien nach einem Muster, das `run-guards.mjs` ausschließt
+   und `test:sweeps` einschließt; der Worker darf einen anderen Weg wählen und begründet ihn.
+2. **`scripts/deploy.sh` ruft vor dem Deploy `npm run test:sweeps`** und bricht bei Rot ab, mit einem ausdrücklichen
+   Schalter zum Überspringen, der in der Ausgabe genannt wird.
+3. **Browser-Tests nur bei Client-Änderungen.** `./verify.sh` bestimmt die geänderten Pfade (im Worktree gegen die
+   Merge-Basis mit `main` samt uncommitteten und neuen Dateien; auf `main` die uncommitteten und neuen Dateien gegen
+   `HEAD`). Berührt der Diff `src/Client/**`, `src/Shared/**`, `scripts/**`, Styles, `vite.config.js`, `index.html` oder
+   `package*.json`, laufen alle Tests aus `test:scripts`. Sonst laufen nur die Tests ohne Browser und die mit Kennung
+   `[fable]` (Vertrag zwischen Server und Client). Lässt sich der Diff nicht bestimmen oder ist er leer, läuft alles.
+   Die Ausgabe nennt, was übersprungen wurde und warum. `BB_VERIFY_FULL=1` erzwingt alles aus `test:scripts`.
+4. **Zwei Stränge statt vier** (`TEST_CONCURRENCY` in `scripts/run-guards.mjs`), samt dem Wächter für die Kopplung.
+5. **Obergrenze für die Zustandsliste.** Ein Test ohne Browser in `test:scripts` zählt die Zustände in
+   `scripts/layout-states.mjs` und wird rot, wenn es mehr sind als eine Konstante. Die Konstante steht in dieser Task auf
+   dem heutigen Stand; infrastructure-s4w7k senkt sie.
+6. **Doktrin und CLAUDE.md nachziehen** (von Roman am 2026-12-08 freigegeben):
+   - `.claude/rules/test-doctrine.md` Punkt 5 und 8: Ein Layoutbug bekommt nur dann einen neuen Zustand, wenn der Sweep
+     seine Lage noch nicht zeigt (Seite, Art der Ebene, Breite); sonst wird ein bestehender Zustand erweitert. Wer einen
+     Zustand hinzufügt, nennt in der Task, welcher dafür wegfällt, oder warum keiner. Die Obergrenze steht im Gate.
+     Die Sweeps laufen nicht im Gate, sondern über `npm run test:sweeps`: bei einer Task mit sichtbarer UI-Änderung
+     einmal im Verifier, und vor jedem Deploy.
+   - `CLAUDE.md` Abschnitt „Gate“ und der Absatz zu den Browser-Kennungen: was `./verify.sh` jetzt läuft, was nicht,
+     und wann `test:sweeps` läuft.
+   - `.claude/agents/review-tests.md` und `review-design.md`, falls sie den Sweep als Teil des Gates nennen.
+
+## Acceptance criteria
+- [ ] `./verify.sh` auf einem Diff nur unter `src/Server/**` und `src/Tests/**` startet keinen Browser-Test außer denen
+      mit `[fable]`, nennt die übersprungenen Gruppen und endet mit `VERIFY: PASS`. Dauer im Outcome, Ziel unter 2,5 min.
+- [ ] `./verify.sh` auf einem Diff, der `src/Client/**` berührt, läuft alle Tests aus `test:scripts` ohne Sweeps und
+      Gegenbeweise. Dauer im Outcome, Ziel unter 4 min.
+- [ ] `npm run test:sweeps` läuft beide Sweeps, alle Gegenbeweise und die Werkzeug-Tests; die Zahl der Tests steht im
+      Outcome und stimmt mit dem Stand vor der Task überein (keiner geht verloren, keiner läuft doppelt).
+- [ ] Ein Wächter (ohne Browser, in `test:scripts`) belegt: kein Sweep- oder Gegenbeweis-Test wird von `test:scripts`
+      gewählt, und jeder Test mit Browser gehört zu genau einem der beiden Läufe. Mit Gegenbeweis (eine Sweep-Datei, die
+      das Muster verfehlt, macht ihn rot).
+- [ ] Die Pfadauswahl ist als reine Funktion getestet (Pfadliste rein, Auswahl raus): nur Server, nur Doku, Client,
+      Shared, `scripts/`, leerer Diff, unbestimmbarer Diff, `BB_VERIFY_FULL=1`.
+- [ ] `TEST_CONCURRENCY` steht auf 2; `BB_GUARD_CONCURRENCY` überschreibt weiter.
+- [ ] Der Zustandszähler ist rot, wenn `layout-states.mjs` einen Zustand mehr hat als die Konstante (Gegenbeweis).
+- [ ] `scripts/deploy.sh` ruft `test:sweeps` vor dem Deploy, bricht bei Rot ab, der Schalter zum Überspringen ist in
+      der Ausgabe genannt. Der Deploy selbst wird in dieser Task nicht ausgeführt.
+- [ ] Doktrin Punkt 5 und 8, `CLAUDE.md` und die Agent-Definitionen sind nachgezogen; `grep` nach „Sweep“ in
+      `CLAUDE.md`, `.claude/` und `standards/` findet keinen Satz mehr, der den Sweep als Teil des Gates beschreibt.
+- [ ] Drei volle `./verify.sh`-Läufe hintereinander auf dem Endstand, Ergebnis und Dauer je Lauf im Outcome. Ist einer
+      rot, stehen Test, Datei, Zeile und Fehlermeldung im Outcome und der Lastschnitt (`uptime`) dazu.
+- [ ] `npm run test:sweeps` einmal auf dem Endstand, Ergebnis und Dauer im Outcome.
+
+## Notes
+- Verfeinert am 2026-12-08 mit Roman. Die Task war seit dem 2026-11-06 ein Bündel aus sechs Tickets; Parallelität
+  (hwfkn, pgpb6) ist verworfen (Roman: nicht die Antwort), der gezielte Lauf (ztgge) ist Punkt 3 dieser Task, die
+  übrigen stehen unten als Archiv und gehen in die Kann-Sammlung infrastructure oder in infrastructure-b2d9t.
+- Der Preis, von Roman hingenommen: Ein Layout- oder Tastenfehler fällt nicht mehr bei der Task auf, die ihn einbaut,
+  wenn der Verifier den Sweep nicht laufen lässt, sondern erst vor dem Deploy.
+- 13 Testdateien importieren `stateNamed` aus `layout-states.mjs` (budget-page, durchgehen, kategorie-anpinnen,
+  ledger-capture, ledger-category-change, ledger-filter-bar, ledger-no-toast, minus-ausgleichen, navigation,
+  regel-aus-buchung, regeln-tab, sync-start, target-change, uebersicht). Sie bleiben in `test:scripts`.
+- Der Worker ändert keine Zustände und löscht keine Tests; das tun infrastructure-s4w7k und infrastructure-b2d9t.
+
+## Archiv: das Bündel vom 2026-11-06 (nicht Teil dieser Task)
 
 ## Aufgenommen aus infrastructure-hwfkn (Triage 2026-11-06)
 **Spike: Kernbudget für gleichzeitige Gate-Läufe messen. Parallelität je Lauf, Sperre um test:scripts und Zahl gleichzeitiger Worktrees zusammen entscheiden** (spike, erfasst 2026-11-05)

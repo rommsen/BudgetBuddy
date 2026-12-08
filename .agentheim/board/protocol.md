@@ -5,6 +5,40 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 19:21 -- Batch started: [infrastructure-mshaf]
+
+**Type:** Work / Batch start
+**Tasks:** infrastructure-mshaf - "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
+**Parallel:** false
+
+---
+
+## 2026-12-08 19:21 -- Modeling / Promoted: infrastructure-mshaf - "Gate ohne Sweeps: Layout- und Tasten-Sweep samt Gegenbeweisen laufen nur noch auf Aufruf und vor dem Deploy, Browser-Tests nur bei Client-Änderungen, zwei Stränge statt vier, Obergrenze für die Zustandsliste"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-08 19:21 -- Modeling / Captured: infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** aus dem Verfeinern von infrastructure-mshaf am 2026-12-08
+
+---
+
+## 2026-12-08 19:21 -- Modeling / Captured: infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** aus dem Verfeinern von infrastructure-mshaf am 2026-12-08
+
+---
+
 ## 2026-12-08 11:44 -- Work session ended
 
 **Type:** Work / Session-End
