@@ -1,7 +1,7 @@
 ---
 id: infrastructure-s4w7k
 title: "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
-status: backlog
+status: doing
 type: chore
 context: infrastructure
 created: 2026-12-08
@@ -41,4 +41,14 @@ Drittel. Der Sweep läuft seit infrastructure-mshaf nur noch auf Aufruf und vor 
 
 ## Notes
 - Verfeinert am 2026-12-08 mit Roman. Der Preis ist hingenommen: Mit einem Drittel der Zustände findet der Sweep weniger.
-- Vor dem Promoten an infrastructure-mshaf nachsehen (Dateinamen, Befehl `test:sweeps`, Name der Konstante).
+- Am Ergebnis von infrastructure-mshaf nachgesehen (2026-12-08): Der Sweep läuft über `npm run test:sweeps` (300 s,
+  48 Tests in `scripts/layout-invariants.test.mjs` und `scripts/key-invariants.test.mjs`), nicht mehr in `./verify.sh`.
+  Die Obergrenze ist `MAX_LAYOUT_STATES = 165` in `scripts/gate-scope.mjs`, geprüft in `scripts/gate-scope.test.mjs`
+  (läuft im Gate).
+- Tests im Gate holen Zustände über `stateNamed` aus `scripts/layout-states.mjs` (`durchgehen`, `navigation`,
+  `kategorie-anpinnen`, `regel-aus-buchung`, `regeln-tab`, `sync-start`, `uebersicht`, `minus-ausgleichen`, je
+  `.test.mjs`), fest benannt sind `uebersicht`, `kassenbuch`, `kassenbuch-detail`, `uebersicht-zu-tun-minus`,
+  `kassenbuch-erfassen-panel`, `kassenbuch-erfassen-panel-feldfehler` und `abrufen-tan`. Diese bleiben oder der Test
+  zieht um; `key-invariants.mjs` nennt weitere über `list.state` und `dialog.state`.
+- Der Diff berührt `scripts/`, das Gate läuft also mit vollem Umfang. Der Worker lässt `npm run test:sweeps` selbst
+  laufen (vorher und nachher), nie gleichzeitig mit `./verify.sh`.
