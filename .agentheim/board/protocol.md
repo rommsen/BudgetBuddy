@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 11:44 -- Work session ended
+
+**Type:** Work / Session-End
+**Completed:** 2 (ledger-q5p0v, ledger-g6x1m)
+**Dispatches:** ledger-q5p0v: 1, ledger-g6x1m: 2
+**Result source:** sidecar
+**Review:** /review-agents über beide gelaufen (a160994d und 01a38f99). Über ledger-g6x1m: 13 Funde behoben (66d76322), Gate nur in test:scripts rot (Browser-Timeouts unter Last), Commit von Roman freigegeben.
+**Entscheidung:** neue Fähigkeiten nur noch ohne YNAB-Ziel (ADR 0112 Nachtrag); ledger-r8b3k, ledger-h7de3, ynab-sync-c7aag geschlossen.
+**Nächstes:** infrastructure-mshaf vorgezogen (Browser-Tests reduzieren), dann ledger-n2c7d, ledger-s2f8v. Vorgeschlagen: /architecture-review ledger und design-system. Nicht gepusht, nicht deployt.
+
+---
+
 ## 2026-12-08 11:44 -- Review-Lauf: a160994d..31a217b9
 
 **Type:** Review / Review-Lauf

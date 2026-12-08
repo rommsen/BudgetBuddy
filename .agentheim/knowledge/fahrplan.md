@@ -4,7 +4,36 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-07, nach dem Probelauf ledger-q5p0v und seinem Review-Lauf; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-08, nach ledger-g6x1m, seinem Review-Lauf und Romans Entscheidung „neue Fähigkeiten nur
+noch ohne YNAB-Ziel“; `todo/` ist leer.
+
+- **2026-12-08 (Etappe 4 Punkt 4, Gegenbuchung gebaut, Kurswechsel):** ledger-g6x1m (BB legt die Gegenbuchung eines
+  Übertrags mit YNAB-Ziel selbst an und führt beide Seiten als Paar; der Spiegel verknüpft YNABs Gegenbuchung über eine
+  eigene Stufe) ist integriert (31a217b9, Verifier PASS in Iteration 2, Iteration 1 scheiterte nur an Sätzen in ADR und
+  Kann-Zeilen; ADR 0113). Gate auf `main` nach der Integration: `VERIFY: PASS` (dotnet 6715, node 465).
+  Review-Lauf (review-backend, review-tests): 13 Funde behoben (66d76322), 1 verworfen, 3 Kann-Zeilen. Der wichtigste:
+  Scheiterte das Setzen eines Übertrags an einer Buchung ohne Payee, schickte „Erneut senden“ eine leere Kategorie
+  statt des Übertrags; YNAB hatte dann keinen Übertrag, die Gegenbuchung in BB wartete dauerhaft, der Saldo des
+  Zielkontos war falsch. Jetzt fragen Befehl und `observe` dieselbe Funktion.
+  **Gate nach dem Review: Expecto 6720 grün, `test:scripts` in drei Läufen rot** durch wechselnde Browser-Timeouts unter
+  Last (Lastschnitt 11 bis 13), `src/Client` und `src/Shared` unberührt. Roman hat den Commit ausdrücklich
+  freigegeben. **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf 7e8dbafe).
+  **Entscheidung Roman (ADR 0112, Nachtrag 2026-12-08):** Für den Rest von Etappe 4 wird eine neue Fähigkeit nur für
+  den Fall ohne YNAB-Ziel gebaut; mit Ziel bleibt, was heute in der Produktion läuft. Anlass: Fast alle Funde des
+  Review-Laufs lagen im Zwischenzustand „BB hat geschrieben, YNAB noch nicht“, den es ohne Ziel nicht gibt.
+  ledger-g6x1m bleibt, wie gebaut. Geschlossen ohne Bau: ledger-r8b3k (Wiederherstellen mit Ziel; der BB-Teil steht in
+  ledger-n2c7d), ledger-h7de3 (Fehlertexte für YNAB), ynab-sync-c7aag (YNABs Payee-Zuordnung). ledger-s2f8v
+  (Übertragszeilen im Split) gilt nur ohne Ziel; mit Ziel bleibt der heutige Weg über YNAB und den Spiegel, Romans
+  Einkauf mit Bargeld ist das Kriterium. Gilt auch für Konto anlegen und für die Sperren durch `Reconciled`.
+  Bei Punkt 4 sind damit sieben von zehn Tasks erledigt.
+  Prüfliste: zwei Punkte in „Gebaut 07.12. (nicht deployt)“ (Gegenbuchung mit Bildern und Entscheidungen; Kontrolle
+  nach dem Deploy mit echten Daten).
+  **Nächster Schritt:** infrastructure-mshaf (Gate schneller und stabil) ist vorgezogen, Roman will die Browser-Tests
+  wirklich reduzieren, nicht nur anders verteilen. Danach ledger-n2c7d (Überträge ohne YNAB-Ziel), dann ledger-s2f8v.
+  banking-import-m7b3z (Import-Push ohne Ziel) wartet auf banking-import-rw1j5 (Januar). Vor weiteren Übertrags-Tasks
+  empfohlen: deployen und den Punkt „Übertrag nach dem Deploy mit echten Daten“ prüfen. Vorgeschlagen:
+  `/architecture-review ledger` (rund 15 erledigte ledger-Tasks seit dem Bestandsreview vom 2026-12-05, Funde nur zum
+  Betrieb mit YNAB aussortieren) und `/architecture-review design-system`.
 
 - **2026-12-07 (Etappe 4 Punkt 4, dritte Welle gebaut):** ledger-h5d2n (Split ohne YNAB-Ziel allein in BB, Übertrag
   setzen lehnt ab) und ledger-c9j4q (Bobs Commit ohne YNAB-Ziel) sind integriert (da865b68, 59ff98d2), parallel gebaut,
@@ -1060,13 +1089,14 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    (`ledger-b3q6w`), hier bleibt sein Push.
    Geschnitten am 2026-12-06 (ADR 0112, Roman hat vier Fragen entschieden: ohne Ziel nur BB ohne Vormerkung,
    Gegenbuchung ab sofort immer, Übertragszeilen im Split mitbauen, Bob meldet `pushed_to_ynab: false` ohne Fehler).
-   Acht Tasks, seit dem 2026-12-07 elf (ledger-g6x1m in vier geschnitten), in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
+   Acht Tasks, seit dem 2026-12-07 elf (ledger-g6x1m in vier geschnitten), seit dem 2026-12-08 zehn (ledger-r8b3k
+   gestrichen, Nachtrag ADR 0112: neue Fähigkeiten nur noch ohne YNAB-Ziel), in dieser Folge: [x] `ledger-p4n7c` (eine Entscheidung „YNAB-Ziel“, Feld-Schreibwege ohne
    Ziel), [x] `ledger-t8k2h` (Neue Buchung, Verwerfen, Löschen, Wiederherstellen ohne Ziel),
    [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [x] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
-   g6x1m; abgeteilt aus t8k2h), [x] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [ ] `ledger-g6x1m`
-   (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), [ ] `ledger-r8b3k`
-   (Wiederherstellen holt die andere Seite zurück), [ ] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen),
-   [ ] `ledger-s2f8v` (Übertragszeilen im Split), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   g6x1m; abgeteilt aus t8k2h), [x] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [x] `ledger-g6x1m`
+   (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), ~~`ledger-r8b3k`~~
+   (Wiederherstellen mit Ziel, gestrichen), [ ] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen,
+   Wiederherstellen holt ohne Ziel die andere Seite zurück), [ ] `ledger-s2f8v` (Übertragszeilen im Split, nur ohne Ziel), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
    [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
@@ -1093,7 +1123,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    so aus Seite, Picker und Bobs Liste, sobald noch einmal gespiegelt wird (Probelauf mit Rückweg). Der Spiegel darf
    Zeilen, die nur BB kennt, dann nicht markieren.
 
-Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe).
+Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe), geschlossen am 2026-12-08.
 
 Entschieden (Roman, 2026-12-04, ADR 0106): ein Report (Punkt 6), kein eigener Abgleich-Schritt, keine ETF-Bewertung
 bis zum Termin. In YNAB gibt es weder ein Kreditkartenkonto noch geplante Buchungen, die Rechnung in Punkt 1 braucht
