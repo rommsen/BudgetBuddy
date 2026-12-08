@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 00:33 -- Task verified and completed: infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
+**Summary:** Browser-Tests in test:scripts von 96 auf 77 ausgedünnt (19 gestrichen, Bugbezüge belegt), test:scripts läuft in zwei Teilen nacheinander: ohne Browser mit 6 Strängen, mit Browser mit 2
+**Duration:** 1h 35m
+**Verification:** PASS in Iteration 2 (Iteration 1 FAIL: zwei gestrichene Tests mit Bugbezug ohne Ersatz); Gate auf main VERIFY: PASS, dotnet 6720, node 433
+**Files changed:** 27
+**Tests added:** 9
+**ADRs written:** 0
+
+---
+
 ## 2026-12-08 23:01 -- Batch started: [infrastructure-b2d9t]
 
 **Type:** Work / Batch start

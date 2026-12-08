@@ -1,9 +1,11 @@
 // scripts/ledger-filter-bar.test.mjs
 //
 // Die Filterleiste des Kassenbuchs im echten Fable-Client gegen gemockte Antworten
-// (`scripts/ledger-filter-bar.mjs`). Hier steht nur, was der Browser allein messen kann:
-// der Happy Path am Handy (Filter-Sheet und Chips, ledger-d9z3n), die Datumsrechnung im Fable-Kompilat und der
-// native Kalender am PC.
+// (`scripts/ledger-filter-bar.mjs`). Hier steht nur, was der Browser allein messen kann: die Datumsrechnung im
+// Fable-Kompilat und der native Kalender am PC. Den Weg am Handy (Filter-Sheet, Übernehmen, „n zeigen“, Chip mit „×“,
+// ledger-d9z3n) geht der Layout-Sweep (`openFilteredOut` und Zustand kassenbuch-handy-gescrollt in
+// `scripts/layout-states.mjs`), Entwurf und Anfrage `LedgerHandyFilterTests.fs`; den eigenen Flow gibt es seit
+// infrastructure-b2d9t nicht mehr.
 // Sheet am Handy, Feldschrift und die sticky Leiste prüft der Layout-Sweep (`scripts/layout-states.mjs`,
 // Zustände kassenbuch, kassenbuch-filter-*, kassenbuch-spiegel-*, kassenbuch-gefiltert). Entwurf,
 // Übernehmen, Sperren, Summenzeile, Leerzustand und Chip-Reihenfolge prüft `dotnet test`
@@ -73,42 +75,6 @@ beforeEach(async () => {
   if (await clearAll.count()) await clearAll.click();
   if (await popover().count()) await page.getByRole("heading", { name: "Kassenbuch" }).click();
   await popover().waitFor({ state: "detached" });
-});
-
-// ledger-d9z3n: unter 1024 px öffnet der Knopf „Filter“ ein Sheet; gesetzte Filter stehen als Chips mit „×“.
-test("[flow:kassenbuch-filtern] Handy: Filter-Sheet, Kategorien wählen, „n zeigen“, Chip mit „×“ nimmt den Filter zurück", async () => {
-  const { context, page: phone } = await openLedger({ width: 412, height: 915 }, { hasTouch: true, isMobile: true });
-  try {
-    const active = () => phone.locator(".bottom-sheet.active");
-    await phone.getByText("Stadtwerke Musterstadt", { exact: true }).first().waitFor();
-    assert.equal(await phone.getByTestId("ledger-active-filters").count(), 0, "ohne Filter keine Chip-Zeile");
-
-    await phone.getByRole("button", { name: "Filter", exact: true }).click();
-    await active().getByTestId("ledger-filter-sheet").waitFor();
-
-    await active().getByTestId("filter-category").click();
-    await active().getByText("Lebensmittel", { exact: true }).last().waitFor();
-    await active().getByText("Lebensmittel", { exact: true }).last().click();
-    await active().getByText("Bahn", { exact: true }).last().click();
-    await active().getByRole("button", { name: "Übernehmen (2)" }).click();
-
-    // Zurück im Filter-Sheet: die Liste ist schon gefiltert, „3 zeigen“ schließt.
-    await active().getByTestId("ledger-filter-sheet").waitFor();
-    await active().getByRole("button", { name: "3 zeigen" }).click();
-    await phone.waitForFunction(() => document.querySelectorAll(".bottom-sheet.active").length === 0);
-
-    const chips = phone.getByTestId("ledger-active-filters");
-    assert.match(await chips.innerText(), /Kategorie: 2/);
-    assert.equal(await phone.getByRole("button", { name: "Filter (1)", exact: true }).count(), 1, "Filter-Knopf mit Zahl");
-    await phone.getByText("REWE Mitte", { exact: true }).first().waitFor();
-    assert.equal(await phone.getByText("Stadtwerke Musterstadt", { exact: true }).count(), 0, "Nebenkosten fällt heraus");
-
-    await phone.getByRole("button", { name: "Kategorie: 2 entfernen" }).click();
-    await phone.getByText("Stadtwerke Musterstadt", { exact: true }).first().waitFor();
-    assert.equal(await phone.getByTestId("ledger-active-filters").count(), 0, "die Chip-Zeile ist weg");
-  } finally {
-    await context.close();
-  }
 });
 
 // Datum und ISO-Text laufen hier durch das Fable-Kompilat, unter .NET rechnet eine andere Laufzeit.

@@ -171,31 +171,3 @@ test("[tastatur] Maus 900 px: Klick und Umschalt-Klick wählen, Esc hebt auf, Pf
   }
 });
 
-test("[tastatur] Maus 900 px: nach einem Klick auf die Zeile wählt die Leertaste die markierte Zeile", async () => {
-  const { page, context } = await openLedger({ viewport: { width: 900, height: 800 } });
-  try {
-    await page.getByText(label(2), { exact: true }).first().click();
-    const dialog = page.locator(".bottom-sheet.active");
-    await dialog.waitFor();
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
-    assert.notEqual(
-      await page.evaluate(() => document.activeElement && document.activeElement.tagName),
-      "BUTTON",
-      "die Zeile hält keinen Knopf-Fokus"
-    );
-
-    await page.keyboard.press("ArrowDown");
-    const marked = page.locator("[data-keyboard-focus='true']");
-    await marked.waitFor();
-    const markedText = await marked.innerText();
-    await page.keyboard.press(" ");
-    await visibleBar(page).waitFor();
-    assert.match(await visibleBar(page).innerText(), /1 ausgewählt/);
-    const selected = await page.getByRole("checkbox", { checked: true }).first().getAttribute("aria-label");
-    assert.ok(markedText.includes(selected.replace(" auswählen", "")), "gewählt ist die markierte Zeile");
-    assert.equal(await page.locator(".bottom-sheet.active").count(), 0, "kein Detail");
-  } finally {
-    await context.close();
-  }
-});

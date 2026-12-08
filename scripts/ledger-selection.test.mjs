@@ -1,9 +1,10 @@
 // scripts/ledger-selection.test.mjs
 //
 // Gerenderter Beleg für `ledger-r1d2f` (Auswahl-Modus mit Summe): am Handy (390x844) langes
-// Drücken, Kästchen, "Alle", die zweireihige Leiste statt der Tab-Bar; am PC (1440x900) die
-// Kästchen-Spalte, das Kopfzeilen-Kästchen, die Spanne per Shift-Klick mit sichtbarem Anker
-// und die einreihige Leiste. Ein echter, per Vite gestarteter Fable-Client gegen gemockte
+// Drücken, Kästchen, "Alle", die zweireihige Leiste statt der Tab-Bar; am PC (1440x900) Strg- und
+// Umschalt-Klick, die Zusammenfassung im Panel, die Leertaste und Esc bei offenem Popover. Kopfzeilen-Kästchen und
+// Spanne mit Anker prüft `LedgerSelectionTests.fs`, Kästchen-Klick und Umschalt-Klick auf das Kästchen
+// `ledger-compact-mouse.test.mjs` (infrastructure-b2d9t). Ein echter, per Vite gestarteter Fable-Client gegen gemockte
 // Ledger-Antworten (erfundene Werte, nie die Entwicklungsdatenbank). Die Liste meldet 34
 // Treffer, geladen werden aber nur zwölf je Seite, damit "Alle" über den ganzen Treffer
 // geprüft wird.
@@ -254,56 +255,6 @@ async function mobileSelectionFlow() {
     await context.close();
   }
 }
-
-test("[tastatur] PC 1440x900: Kästchen, Shift-Spanne mit Anker, Kopfzeilen-Kästchen und Leiste", async () => {
-  const { page, context } = await openLedger({ width: 1440, height: 900 }, false);
-  try {
-    const box = (n) =>
-      page.getByRole("checkbox", { name: `Auswahlzeile ${String(n).padStart(2, "0")} auswählen` }).filter({ visible: true });
-    const header = page.getByRole("checkbox", { name: "Alle Buchungen des Treffers auswählen" }).filter({ visible: true });
-    assert.equal(await visibleBar(page).count(), 0, "ohne Auswahl keine Leiste");
-    assert.equal(await header.getAttribute("aria-checked"), "false", "Kopfzeilen-Kästchen leer");
-
-    await box(1).click();
-    const bar = visibleBar(page);
-    await bar.waitFor();
-    const text = await bar.innerText();
-    assert.match(text, /1 ausgewählt/);
-    assert.ok(text.includes("Auswahl aufheben"), "Ausstieg");
-    assert.ok(!text.includes("Alle"), "kein Alle in der PC-Leiste");
-    for (const word of ["Kategorie ändern", "Flag", "Ungeprüft"]) {
-      assert.ok(!text.includes(word), `keine weitere schreibende Aktion '${word}'`);
-    }
-    // Geprüft (ledger-nhwrt): die einzige primäre Aktion, rechts in der einreihigen Leiste.
-    const reviewedButton = bar.getByRole("button", { name: "Geprüft", exact: true });
-    assert.equal(await reviewedButton.count(), 1, "Geprüft steht in der PC-Leiste");
-    assert.equal(await bar.getByRole("button", { name: "Kategorie setzen", exact: true }).count(), 1, "Kategorie setzen steht in der PC-Leiste");
-    assert.equal(await header.getAttribute("aria-checked"), "mixed", "Teilauswahl: Strich");
-
-    await box(5).click({ modifiers: ["Shift"] });
-    assert.match(await visibleBar(page).innerText(), /5 ausgewählt/, "Spanne von 1 bis 5");
-
-    await screenshotIfRequested(page, "pc-1440x900-3.7-spanne");
-
-    // Kopfzeilen-Kästchen: Strich wählt den ganzen Treffer, Haken leert.
-    await header.click();
-    assert.match(await visibleBar(page).innerText(), /34 ausgewählt/, "ganzer Treffer");
-    assert.equal(await header.getAttribute("aria-checked"), "true", "Haken");
-    assert.equal(await page.getByText("Auswahl: 34 von 34 Buchungen").filter({ visible: true }).count(), 1, "Summenzeile");
-    assert.ok((await visibleBar(page).innerText()).includes(TOTAL_TEXT), "Summe des ganzen Treffers");
-    await screenshotIfRequested(page, "pc-1440x900-3.6-alle");
-    await header.click();
-    assert.equal(await visibleBar(page).count(), 0, "Haken leert, Leiste weg");
-
-    // Auswahl aufheben.
-    await box(2).click();
-    await visibleBar(page).getByRole("button", { name: "Auswahl aufheben" }).click();
-    assert.equal(await visibleBar(page).count(), 0, "Leiste weg nach Auswahl aufheben");
-    assert.equal(await header.getAttribute("aria-checked"), "false", "Kopfzeilen-Kästchen leer");
-  } finally {
-    await context.close();
-  }
-});
 
 const countIn = async (page) => {
   const bar = visibleBar(page);

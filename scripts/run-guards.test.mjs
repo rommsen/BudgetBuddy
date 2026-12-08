@@ -5,7 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { runWithDist, resolveTestFiles, nodeTestArgs, TEST_TIMEOUT_MS, concurrencyFrom, DEFAULT_CONCURRENCY } from "./run-guards.mjs";
+import {
+  runWithDist, resolveTestFiles, nodeTestArgs, TEST_TIMEOUT_MS, concurrencyFrom, DEFAULT_CONCURRENCY,
+  DEFAULT_PLAIN_CONCURRENCY, plainConcurrencyFrom, runParts, planRun, parseTail, combinedTail, splitTail,
+} from "./run-guards.mjs";
 
 const makeDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "bb-run-guards-test-"));
 
@@ -70,6 +73,13 @@ test("CLAUDE.md nennt die Zahl der Stränge, die run-guards.mjs nutzt", () => {
   const match = /mit (\d+) Testdateien parallel \(`TEST_CONCURRENCY`/.exec(claude);
   assert.ok(match, "CLAUDE.md: Satz „mit <n> Testdateien parallel (`TEST_CONCURRENCY`“ fehlt");
   assert.equal(Number(match[1]), DEFAULT_CONCURRENCY);
+});
+
+test("CLAUDE.md nennt die Zahl der Stränge ohne Browser, die run-guards.mjs nutzt", () => {
+  const claude = fs.readFileSync(path.join(import.meta.dirname, "..", "CLAUDE.md"), "utf8");
+  const match = /mit (\d+) Testdateien parallel \(`PLAIN_CONCURRENCY`/.exec(claude);
+  assert.ok(match, "CLAUDE.md: Satz „mit <n> Testdateien parallel (`PLAIN_CONCURRENCY`“ fehlt");
+  assert.equal(Number(match[1]), DEFAULT_PLAIN_CONCURRENCY);
 });
 
 test("jeder Test hat eine Zeitgrenze, ein hängender Test hält das Gate nicht an", () => {
@@ -166,4 +176,153 @@ test("verify.sh reicht das Bundle aus Schritt 3 nur bei grünem Build an Schritt
   // build.outDir in vite.config.js zeigt auf dasselbe Verzeichnis.
   const vite = fs.readFileSync(path.join(import.meta.dirname, "..", "vite.config.js"), "utf8");
   assert.match(vite, /outDir:\s*['"]\.\.\/\.\.\/dist\/public['"]/);
+});
+
+// ============================================================
+// Zwei Teile: ohne Browser mit mehr Strängen, dann mit Browser mit zwei (infrastructure-b2d9t)
+// ============================================================
+
+const SOURCES = {
+  "scripts/a-plain.test.mjs": 'import { test } from "node:test";\n',
+  "scripts/b-browser.test.mjs": 'import { chromium } from "playwright";\n',
+  "scripts/c-plain.test.mjs": 'import fs from "node:fs";\n',
+  "scripts/d-browser.test.mjs": 'import { chromium } from "playwright";\n',
+};
+const readSource = (f) => SOURCES[f];
+
+test("runParts: erst die Dateien ohne Browser mit mehr Strängen, dann die mit Browser mit zwei, Reihenfolge bleibt", () => {
+  const parts = runParts(Object.keys(SOURCES), readSource, { plain: 6, browser: 2 });
+  assert.deepEqual(parts, [
+    { name: "ohne Browser", files: ["scripts/a-plain.test.mjs", "scripts/c-plain.test.mjs"], concurrency: 6 },
+    { name: "mit Browser", files: ["scripts/b-browser.test.mjs", "scripts/d-browser.test.mjs"], concurrency: 2 },
+  ]);
+});
+
+test("runParts: ein leerer Teil fällt weg, nur Dateien mit Browser ergeben einen Teil mit zwei Strängen", () => {
+  assert.deepEqual(runParts(["scripts/b-browser.test.mjs"], readSource), [
+    { name: "mit Browser", files: ["scripts/b-browser.test.mjs"], concurrency: DEFAULT_CONCURRENCY },
+  ]);
+  assert.deepEqual(runParts([], readSource), []);
+});
+
+test("ohne Browser laufen mehr Dateien parallel als mit Browser, BB_GUARD_PLAIN_CONCURRENCY überschreibt", () => {
+  assert.ok(DEFAULT_PLAIN_CONCURRENCY > DEFAULT_CONCURRENCY, `${DEFAULT_PLAIN_CONCURRENCY} > ${DEFAULT_CONCURRENCY}`);
+  assert.equal(plainConcurrencyFrom({}), DEFAULT_PLAIN_CONCURRENCY);
+  assert.equal(plainConcurrencyFrom({ BB_GUARD_PLAIN_CONCURRENCY: "3" }), 3);
+  assert.equal(plainConcurrencyFrom({ BB_GUARD_PLAIN_CONCURRENCY: "x" }), DEFAULT_PLAIN_CONCURRENCY);
+  assert.ok(nodeTestArgs(["scripts/x.test.mjs"], null, { concurrency: 6 }).includes("--test-concurrency=6"));
+});
+
+test("planRun teilt den echten Gate-Lauf: jede Datei mit Playwright im Teil mit Browser, in beiden Umfängen", () => {
+  for (const scope of ["alle", "ohne-browser"]) {
+    const { files, parts, notes } = planRun({ scope });
+    assert.deepEqual(parts.flatMap((p) => p.files).sort(), [...files].sort(), `${scope}: jede Datei in genau einem Teil`);
+    const browser = parts.find((p) => p.name === "mit Browser");
+    const plain = parts.find((p) => p.name === "ohne Browser");
+    assert.ok(browser && plain, `${scope}: zwei Teile`);
+    assert.equal(browser.concurrency, DEFAULT_CONCURRENCY);
+    assert.ok(browser.files.includes(path.join("scripts", "durchgehen.test.mjs")), `${scope}: Datei mit Browser und [fable]-Test`);
+    assert.ok(browser.files.includes(path.join("scripts", "remoting-roundtrip.test.mjs")), `${scope}: [fable]-Datei mit Browser`);
+    assert.ok(plain.files.includes(path.join("scripts", "run-guards.test.mjs")), `${scope}: Datei ohne Browser`);
+    assert.ok(notes.some((n) => n.startsWith("Teile: ohne Browser")), notes.join("\n"));
+  }
+});
+
+// Ausgabe zweier Teile wie vom spec-Reporter, der erste mit einem roten Test.
+const PART_ONE = `ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 100.5
+
+✖ failing tests:
+
+test at scripts/a.test.mjs:3:1
+✖ rot im ersten Teil (1.2ms)
+  AssertionError [ERR_ASSERTION]: 1 == 2
+`;
+const PART_TWO = `ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 200.25
+`;
+
+test("splitTail beginnt die Zusammenfassung an der letzten Zeile ℹ tests, eine frühere aus einem Test bleibt Ausgabe", () => {
+  const text = `ℹ tests 99\n✔ danach (1ms)\n${PART_TWO}`;
+  const { before, summary } = splitTail(text);
+  assert.equal(before, "ℹ tests 99\n✔ danach (1ms)\n");
+  assert.equal(summary, PART_TWO);
+  assert.deepEqual(splitTail("✔ ohne Zusammenfassung\n"), { before: "✔ ohne Zusammenfassung\n", summary: "" });
+});
+
+test("parseTail liest Zahlen und den Abschnitt der roten Tests", () => {
+  const { counts, failing } = parseTail(PART_ONE);
+  assert.equal(counts.tests, 2);
+  assert.equal(counts.fail, 1);
+  assert.equal(counts.duration_ms, 100.5);
+  assert.ok(failing.includes("✖ rot im ersten Teil (1.2ms)"));
+  assert.deepEqual(parseTail(PART_TWO).failing, []);
+});
+
+test("die gemeinsame Zusammenfassung liest verify.sh wie einen einzigen Lauf: Summen und jeder rote Test einmal", () => {
+  const part = (name, files, concurrency) => ({ name, files, concurrency });
+  const combined = combinedTail([
+    { part: part("ohne Browser", ["a"], 6), tail: PART_ONE, seconds: 1 },
+    { part: part("mit Browser", ["b", "c"], 2), tail: PART_TWO, seconds: 2 },
+  ]);
+  // Davor stehen die Zeilen der Teile bis zu ihrer Zusammenfassung, der rote Test auch im Strom des ersten Teils.
+  const log = `✖ rot im ersten Teil (1.2ms)\n✔ grün (1ms)\n${combined}`;
+  const d = makeDir();
+  try {
+    const file = path.join(d, "6.log");
+    fs.writeFileSync(file, log);
+    const lib = (script) => spawnSync("bash", ["-c", `source "${path.join(import.meta.dirname, "verify-lib.sh")}"; ${script}`], { encoding: "utf8", timeout: 30000 }).stdout;
+    assert.equal(lib(`vl_node_count "${file}" tests`), "5");
+    assert.equal(lib(`vl_node_count "${file}" fail`), "1");
+    assert.equal(lib(`vl_node_count "${file}" pass`), "4");
+    assert.deepEqual(lib(`vl_node_failed_tests "${file}"`).trim().split("\n"), ["rot im ersten Teil (scripts/a.test.mjs:3:1)"]);
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+  assert.match(combined, /^Teile von test:scripts: ohne Browser: 1 Dateien mit 6 Strängen, 1\.0 s; mit Browser: 2 Dateien mit 2 Strängen, 2\.0 s$/m);
+  assert.match(combined, /^ℹ duration_ms 300\.750$/m);
+});
+
+test("zwei echte Teile nacheinander: ein roter Test im ersten Teil steht einmal in der Zusammenfassung, der Exit ist rot", () => {
+  const d = makeDir();
+  try {
+    // Ein Test des ersten Teils druckt selbst eine Zeile wie die Zusammenfassung; was danach kommt, geht nicht verloren.
+    fs.writeFileSync(path.join(d, "eins.test.mjs"), 'import { test } from "node:test";\nimport assert from "node:assert";\ntest("druckt eine falsche Zusammenfassung", () => { console.log("ℹ tests 99"); });\ntest("rot in Teil eins", () => assert.equal(1, 2));\ntest("grün nach der falschen Zeile", () => {});\n');
+    fs.writeFileSync(path.join(d, "zwei.test.mjs"), 'import { test } from "node:test";\ntest("grün in Teil zwei", () => {});\ntest("noch grün in Teil zwei", () => {});\n');
+    const runner = path.join(d, "lauf.mjs");
+    fs.writeFileSync(runner, `import { runCounted } from ${JSON.stringify(path.join(import.meta.dirname, "run-guards.mjs"))};
+const parts = [
+  { name: "ohne Browser", files: [${JSON.stringify(path.join(d, "eins.test.mjs"))}], concurrency: 6 },
+  { name: "mit Browser", files: [${JSON.stringify(path.join(d, "zwei.test.mjs"))}], concurrency: 2 },
+];
+const { gateCode } = await runCounted([], process.env, { parts });
+process.exit(gateCode);
+`);
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync(process.execPath, [runner], { encoding: "utf8", env, timeout: 60000 });
+    assert.notEqual(result.status, 0, result.stdout + result.stderr);
+    const out = result.stdout;
+    const last = (label) => out.split("\n").filter((l) => new RegExp(`^ℹ ${label} [0-9.]+$`).test(l)).at(-1);
+    assert.equal(last("tests"), "ℹ tests 5");
+    assert.equal(last("fail"), "ℹ fail 1");
+    assert.equal(last("pass"), "ℹ pass 4");
+    assert.ok(out.includes("✔ grün nach der falschen Zeile"), `die Ausgabe nach der falschen Zeile fehlt:\n${out}`);
+    assert.equal(out.split("\n").filter((l) => l === "✖ failing tests:").length, 1, out);
+    assert.ok(out.indexOf("✔ grün in Teil zwei") > out.indexOf("rot in Teil eins"), "Teil zwei läuft nach Teil eins");
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
 });

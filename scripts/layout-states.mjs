@@ -1407,7 +1407,7 @@ export const STATES = [
     mock: mockLedger,
     open: (page, { mobile }) => openFilteredOut(page, { mobile }),
   },
-  // ledger-external-links: das Detail-Sheet mit Bestell-Link. ledger-zfj78: das Detail nach Prototyp Version 17 mit
+  // ledger-rjhwp: das Detail-Sheet mit Bestell-Link (seit infrastructure-b2d9t der einzige Browser-Beleg dafür). ledger-zfj78: das Detail nach Prototyp Version 17 mit
   // aufgeklappter Historie (§7.11), am Handy als Sheet, bei 1440 px im Panel.
   {
     name: "kassenbuch-detail",
@@ -1893,12 +1893,25 @@ export const STATES = [
     },
   },
   // categorization-cgq35, categorization-n3sxw: der Tab Regeln im Kassenbuch, Prioritätspfeile am Handy, lange Namen.
+  // Bug design-system-ytgnc (Fix 26dc663e): die Regelkarte schneidet ihren Inhalt ab (`overflow-hidden`), das Leuchten
+  // einer Zeile lag als Ring außen und war abgeschnitten. Seit dem Fix trägt die Karte `Feedback.flashInside`, die Zeile
+  // leuchtet innen (`feedbackFlashInset`). Bis infrastructure-b2d9t prüfte das `[flow:regel-anlegen]`.
   {
     name: "regeln",
     route: "/ledger/rules",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockRules,
-    open: openRules,
+    open: async (page) => {
+      await openRules(page);
+      const flash = await page.locator('[data-testid="rule-row"]:visible').last().evaluate((el) => {
+        el.classList.add("feedback-flash");
+        const name = getComputedStyle(el).animationName;
+        el.classList.remove("feedback-flash");
+        return name;
+      });
+      if (flash !== "feedbackFlashInset")
+        throw new Error(`Bug design-system-ytgnc: das Leuchten einer Regelzeile liegt nicht innen (Animation ${flash}), die Karte schnitte den Ring ab`);
+    },
   },
   // categorization-n3sxw: am PC steht eine Regel rechts im Panel, der Picker hängt als Popover ganz im Bild.
   {

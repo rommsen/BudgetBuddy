@@ -1,11 +1,11 @@
 // scripts/kategorie-anpinnen.test.mjs
 //
-// budgeting-w9yt4: angepinnte Kategorien. Der eine Happy Path am Handy (412 px): im Budget das Kategorie-Detail öffnen
-// und über den Pin-Knopf anpinnen, auf der Übersicht steht die Kategorie im Block „Angepinnt“, im Sheet „Angepinnt“
-// wird sie gelöst, danach steht die Leer-Karte da. Seit budgeting-p3sk0 (R3, ADR 0098) ohne Meldung: der Knopf zeigt den
-// neuen Stand, auf der Übersicht leuchtet die neu angepinnte Zeile kurz (`data-flash`). Welche Zeilen in welcher Folge erscheinen, die Rechnung von Anteil,
-// ausgegeben und von, Ordnen, Suche, Markierung und der Rücksprung bei einem Speicherfehler prüfen die .NET-Tests
-// (`OverviewPinsTests.fs`, `PinnedCategoriesTests.fs`); das Layout der Sweep (Zustand `uebersicht` mit der
+// budgeting-w9yt4: angepinnte Kategorien. Hier bleibt die Tastatur im Sheet „Angepinnt“ am PC: Fokus in der Suche,
+// ↓ markiert, Enter pinnt an und speichert, Esc schließt, danach steht die Kategorie auf der Übersicht. Den Happy Path
+// am Handy über den Pin-Knopf im Kategorie-Detail gibt es seit infrastructure-b2d9t nicht mehr als eigenen
+// Browser-Test (Anpinnen ist kein täglicher Ablauf). Welche Zeilen in welcher Folge erscheinen, die Rechnung von
+// Anteil, ausgegeben und von, Ordnen, Suche, Markierung und der Rücksprung bei einem Speicherfehler prüfen die
+// .NET-Tests (`OverviewPinsTests.fs`, `PinnedCategoriesTests.fs`); das Layout der Sweep (Zustand `uebersicht` mit der
 // Leer-Karte, `uebersicht-meldung` am PC mit dem offenen Dialog „Angepinnt“).
 //
 // Ausführen: npm run test:scripts -- scripts/kategorie-anpinnen.test.mjs
@@ -31,56 +31,6 @@ after(async () => {
 });
 
 const json = (route, body) => route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
-
-test("[flow:kategorie-anpinnen] Am Handy eine Kategorie im Detail anpinnen, auf der Übersicht sehen und im Sheet lösen", async () => {
-  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  try {
-    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
-    await stateNamed("uebersicht").mock(page);
-    // Die Pins wie der Server: gelesen wird, was zuletzt gesetzt wurde.
-    let pins = [];
-    await page.route("**/api/BudgetApi/getPinnedCategories", (r) => json(r, { Ok: pins }));
-    await page.route("**/api/BudgetApi/setPinnedCategories", (r) => {
-      [pins] = JSON.parse(r.request().postData() ?? "[[]]");
-      return json(r, { Ok: null });
-    });
-
-    await page.goto(`http://127.0.0.1:${port}/#/budget`, { waitUntil: "load" });
-    await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
-    await page.locator('[data-testid="budget-category-row"]:visible').filter({ has: page.getByText("Kleidung", { exact: true }) }).tap();
-    const sheet = page.locator(".bottom-sheet.fixed-height.active");
-    const pin = sheet.locator('[data-testid="inspector-pin"]');
-    await pin.waitFor();
-    assert.equal(await pin.getAttribute("aria-label"), "Auf der Übersicht anpinnen");
-    const pinned = page.waitForRequest("**/api/BudgetApi/setPinnedCategories");
-    await pin.tap();
-    await page.locator('[data-testid="inspector-pin"][aria-label="Von der Übersicht lösen"]').waitFor();
-    assert.equal(JSON.parse((await pinned).postData())[0].length, 1, "die eine Kategorie gespeichert");
-    assert.equal(await page.locator(".toast-layer > *").count(), 0, "kein Toast im DOM");
-    assert.equal(await page.getByTestId("feedback-message").count(), 0, "keine Meldung in der Leiste");
-
-    await sheet.getByRole("button", { name: "Schließen" }).first().tap();
-    await page.getByRole("button", { name: "Übersicht", exact: true }).locator("visible=true").first().tap();
-    const row = page.locator('[data-testid="overview-pinned"]');
-    // Das Leuchten dauert 0,9 s: gleich nach dem Betreten warten.
-    await row.filter({ hasText: "Kleidung" }).and(page.locator('[data-flash="true"]')).waitFor({ timeout: 5000 });
-    assert.equal(await row.count(), 1, "genau die angepinnte Kategorie");
-    await row.and(page.locator('[data-flash="false"]')).waitFor();
-
-    await page.locator('[data-testid="overview-pins-edit"]').tap();
-    const pinSheet = page.locator(".bottom-sheet.active");
-    await pinSheet.getByText("Angepinnt (1)").waitFor();
-    const released = page.waitForRequest("**/api/BudgetApi/setPinnedCategories");
-    await pinSheet.getByRole("button", { name: "Kleidung lösen" }).tap();
-    assert.deepEqual(JSON.parse((await released).postData())[0], [], "gelöst gespeichert");
-    await pinSheet.getByRole("button", { name: "Fertig", exact: true }).tap();
-    await page.locator('[data-testid="overview-pins-empty"]').waitFor();
-  } finally {
-    await context.close();
-  }
-});
 
 test("[tastatur] Am PC steht der Fokus in der Suche des Sheets, Pfeile markieren, Enter schaltet um, Esc schließt", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });

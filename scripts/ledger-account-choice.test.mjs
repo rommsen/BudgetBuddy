@@ -4,7 +4,7 @@
 // komplettem Neuladen, gemerkt je Gerät in localStorage), und am Handy (412x915) steht das
 // Auswahlfeld „Konto“ mit Saldo, das ein BottomSheet „Konto“ mit „Alle Konten“ und allen Konten
 // öffnet (ledger-d9z3n). Gemessen am echten, per Vite gestarteten Fable-Client gegen gemockte
-// Ledger-Antworten (Muster wie `ledger-sort-headers.test.mjs`).
+// Ledger-Antworten.
 //
 // Ausführen: node --test scripts/ledger-account-choice.test.mjs
 // (Teil von `npm run test:scripts`.)
