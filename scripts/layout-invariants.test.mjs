@@ -35,9 +35,9 @@ after(async () => {
   await stopServer(frontend, frontendPort);
 });
 
-// Der Sweep ist ein Test mit rund 300 Browser-Läufen (design-system-x045q: 294). Unter der Last paralleler Worktrees
-// brauchte er knapp über die 120 s, die `run-guards.mjs` je Test setzt, und brach ohne Verletzung ab. Er bekommt deshalb
-// eine eigene Höchstdauer; ein hängender Lauf wird weiter rot.
+// Der Sweep ist ein Test mit rund 100 Browser-Läufen (infrastructure-s4w7k: 109, vorher 271). Mit rund 300 Läufen
+// (design-system-x045q: 294) brauchte er unter der Last paralleler Worktrees knapp über die 120 s, die `run-guards.mjs`
+// je Test setzt, und brach ohne Verletzung ab. Er behält deshalb eine eigene Höchstdauer; ein hängender Lauf wird weiter rot.
 test("[layout] Sweep: jeder Zustand hält bei jeder Breite alle Layout-Invarianten", { timeout: 360000 }, async () => {
   const { violations, errors, runs } = await sweep(browser, baseUrl, STATES);
   assert.deepEqual(errors, [], "jeder Zustand ließ sich herstellen");

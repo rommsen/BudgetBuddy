@@ -1,7 +1,8 @@
 module LedgerSortSheetTests
 
 // ledger-skpcx: Sortier-Chip und Sheet am Handy. Reine Funktionen und der Reducer ohne
-// DOM. Das offene Sheet im echten Browser prüft der Layout-Sweep (Zustand kassenbuch-sortieren).
+// DOM. Das offene Sheet im echten Browser besucht der Layout-Sweep seit infrastructure-s4w7k nicht mehr;
+// das Filter-Sheet, aus dem es kommt, steht im Zustand kassenbuch-filter-kategorie.
 
 open System
 open Expecto

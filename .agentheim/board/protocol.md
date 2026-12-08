@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 22:33 -- Task verified and completed: infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-s4w7k - "Zustandsliste des Layout-Sweeps auf rund ein Drittel zusammenstreichen: je Lage ein Zustand, Varianten fallen weg"
+**Summary:** Zustandsliste des Layout-Sweeps von 165 auf 61 Zustände gekürzt (109 statt 271 Läufe), Prüfungen mit Bugbezug in bleibende Zustände umgezogen, MAX_LAYOUT_STATES 61
+**Duration:** 1h 25m
+**Verification:** PASS in Iteration 2 (Iteration 1 FAIL: fünf Zustände mit Bugbezug ohne Ersatz gestrichen); test:sweeps 48 grün in 224 s (vorher 302 s); Gate auf main VERIFY: PASS in 366 s, dotnet 6720, node 443
+**Files changed:** 15
+**Tests added:** 0
+**ADRs written:** 0
+
+---
+
 ## 2026-12-08 21:08 -- Batch started: [infrastructure-s4w7k]
 
 **Type:** Work / Batch start
