@@ -1197,6 +1197,16 @@ let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
         && p.TransferEntryId = Some entry.Id
         && not p.DeletedInYnab)
 
+/// Betrifft der offene Kategorie-Fehlschlag einen Übertrag (ledger-qvjvs, Review ledger-g6x1m)? Ja, wenn YNAB laut
+/// Baseline einen Übertrag hat, wenn BB den Payee vor einem in BB gesetzten Übertrag kennt, oder wenn die Buchung in BB
+/// ein Übertrag zwischen Budget-Konten ist (mit Ziel, ohne Kategorie, ohne Split). Der letzte Fall deckt den in BB
+/// gesetzten Übertrag an einer Buchung ohne Payee: dort bleiben die ersten beiden leer. Ein Übertrag ins Tracking-Konto
+/// trägt eine Kategorie und bleibt beim Kategorie-Vergleich. „Erneut senden“ und `observe` fragen beide hier. Rein.
+let categorizationFailureConcernsTransfer (failure: CategorizationWriteBackFailure) (entry: Entry) : bool =
+    failure.BaselineTransferAccountId.IsSome
+    || entry.PayeeBeforeTransfer.IsSome
+    || (entry.TransferAccountId.IsSome && entry.Category.IsNone && List.isEmpty entry.Splits)
+
 /// Ist die Buchung ein Bankimport (Comdirect oder ING)? An ihren Verknüpfungen erkannt (ADR 0015, ADR 0102). Rein.
 let isBankImport (links: EntryLink list) : bool =
     links |> List.exists (fun l -> l.System = ComdirectSystem || l.System = IngSystem)
@@ -1897,10 +1907,10 @@ let observe (ctx: ObservationContext) (existing: Entry option) (obs: YnabObserva
             match entry.CategorizationWriteBackFailure with
             | None -> current <> observed, false
             | Some failure ->
-                // Das Ziel zählt nur, wenn der Fehlschlag einen Übertrag betrifft: die Baseline
-                // war einer, oder der BB-Stand ist ein in BB gesetzter Übertrag. Sonst (etwa ein
-                // Übertrag ins Tracking-Konto mit Kategorie) bleibt es beim Kategorie-Vergleich.
-                let withTransfer = failure.BaselineTransferAccountId.IsSome || entry.PayeeBeforeTransfer.IsSome
+                // Das Ziel zählt nur, wenn der Fehlschlag einen Übertrag betrifft
+                // (`categorizationFailureConcernsTransfer`, dieselbe Frage wie „Erneut senden“). Sonst
+                // (etwa ein Übertrag ins Tracking-Konto mit Kategorie) bleibt es beim Kategorie-Vergleich.
+                let withTransfer = categorizationFailureConcernsTransfer failure entry
                 let transferOf (account: YnabAccountId option) = if withTransfer then account else None
                 let observedFull = observed, transferOf obs.TransferAccountId
                 let baseline =
