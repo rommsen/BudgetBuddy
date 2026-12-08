@@ -9,7 +9,10 @@
 #   4. npm run guard:classes   (Tailwind-Klassen-Wächter)
 #   5. npm run guard:tokens    (Token-Wächter)
 #   6. npm run test:scripts    (node --test, Playwright-Wächter; BB_GUARD_DIST=dist/public,
-#                               wenn Schritt 3 grün war, sonst eigener Build)
+#                               wenn Schritt 3 grün war, sonst eigener Build; ohne die Sweeps,
+#                               die über npm run test:sweeps laufen; ohne Browser-Tests außer
+#                               [fable], wenn der Diff keine Client-Pfade berührt, siehe
+#                               scripts/gate-scope.mjs, BB_VERIFY_FULL=1 erzwingt alle)
 # Am Ende steht genau eine Zeile "VERIFY: PASS" oder "VERIFY: FAIL", bei FAIL mit
 # den roten Schritten und den Namen der roten Tests. Exit 0 nur bei PASS.
 #
@@ -187,17 +190,29 @@ else
 fi
 
 # ── 6. npm run test:scripts (unter Lock) ────────────────────────────────
+# Umfang nach den geänderten Pfaden (infrastructure-mshaf): erste Zeile "alle" oder
+# "ohne-browser", zweite der Grund. Scheitert die Auswahl, läuft alles.
+SCOPE_OUT="$(node scripts/gate-scope.mjs 2>/dev/null)"
+GUARD_SCOPE="$(printf '%s\n' "$SCOPE_OUT" | sed -n 1p)"
+SCOPE_REASON="$(printf '%s\n' "$SCOPE_OUT" | sed -n 2p)"
+if [ "$GUARD_SCOPE" != "ohne-browser" ]; then
+    GUARD_SCOPE="alle"
+    SCOPE_REASON="${SCOPE_REASON:-Auswahl gescheitert}"
+fi
 echo ""
+echo "Umfang test:scripts: $GUARD_SCOPE ($SCOPE_REASON); Sweeps nicht im Gate (npm run test:sweeps)"
 echo "Lock für test:scripts: $LOCK_DIR"
 if vl_lock_acquire "$LOCK_DIR"; then
     # Bei grünem Schritt 3 nutzen run-guards.mjs und der Design-System-Export dessen Bundle,
     # sonst baut test:scripts selbst (infrastructure-shsvf).
     if [ -n "$BUILD_DIST" ]; then
-        run_step 6 "npm run test:scripts" env BB_GUARD_DIST="$BUILD_DIST" npm run test:scripts
+        run_step 6 "npm run test:scripts" env BB_GUARD_SCOPE="$GUARD_SCOPE" BB_GUARD_DIST="$BUILD_DIST" npm run test:scripts
     else
-        run_step 6 "npm run test:scripts" env -u BB_GUARD_DIST npm run test:scripts
+        run_step 6 "npm run test:scripts" env -u BB_GUARD_DIST BB_GUARD_SCOPE="$GUARD_SCOPE" npm run test:scripts
     fi
     NODE_EXIT=$?
+    # Was der Lauf ausgelassen hat (Sweeps, bei ohne-browser die Browser-Dateien), steht im Log von run-guards.mjs.
+    grep -E "^(Nicht in diesem Lauf|Umfang ohne-browser):" "$LOG_DIR/6.log" | sed 's/^/  /'
     vl_lock_release "$LOCK_DIR"
     N_TESTS="$(vl_node_count "$LOG_DIR/6.log" tests)"
     N_PASS="$(vl_node_count "$LOG_DIR/6.log" pass)"
@@ -228,7 +243,11 @@ if vl_lock_acquire "$LOCK_DIR"; then
         fail_step "test:scripts" "$N_SKIPPED Pflichttests übersprungen"
     else
         ok_step "test:scripts: $N_PASS grün"
-        SUMMARY+=("node $N_PASS grün")
+        if [ "$GUARD_SCOPE" = "ohne-browser" ]; then
+            SUMMARY+=("node $N_PASS grün, Browser-Tests außer [fable] übersprungen")
+        else
+            SUMMARY+=("node $N_PASS grün")
+        fi
     fi
 else
     fail_step "test:scripts" "Lock $LOCK_DIR nicht erhalten, Schritt nicht gelaufen"

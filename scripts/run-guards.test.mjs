@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { runWithDist, resolveTestFiles, nodeTestArgs, TEST_TIMEOUT_MS } from "./run-guards.mjs";
+import { runWithDist, resolveTestFiles, nodeTestArgs, TEST_TIMEOUT_MS, concurrencyFrom, DEFAULT_CONCURRENCY } from "./run-guards.mjs";
 
 const makeDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "bb-run-guards-test-"));
 
@@ -44,11 +44,33 @@ test("räumt auch auf, wenn der Build oder der Lauf wirft", async () => {
   assert.equal(fs.existsSync(dist), false);
 });
 
-test("reicht Dateiargumente durch, sonst alle *.test.mjs unter scripts/", () => {
+test("reicht Dateiargumente durch, sonst alle *.test.mjs unter scripts/ außer den Sweep-Dateien", () => {
   assert.deepEqual(resolveTestFiles(["scripts/x.test.mjs"]), ["scripts/x.test.mjs"]);
   const all = resolveTestFiles([]);
   assert.ok(all.includes(path.join("scripts", "run-guards.test.mjs")));
   assert.ok(all.every((f) => f.endsWith(".test.mjs")));
+  assert.ok(!all.includes(path.join("scripts", "layout-invariants.test.mjs")));
+});
+
+// infrastructure-mshaf: zwei Stränge statt vier.
+test("zwei Dateien parallel, BB_GUARD_CONCURRENCY überschreibt", () => {
+  assert.equal(DEFAULT_CONCURRENCY, 2);
+  assert.equal(concurrencyFrom({}), 2);
+  assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "1" }), 1);
+  assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "6" }), 6);
+  assert.equal(concurrencyFrom({ BB_GUARD_CONCURRENCY: "x" }), 2);
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e",
+    `const m = await import(${JSON.stringify(path.join(import.meta.dirname, "run-guards.mjs"))}); console.log(m.TEST_CONCURRENCY);`], {
+    env: { ...process.env, BB_GUARD_CONCURRENCY: "3" }, encoding: "utf8", timeout: 30000,
+  });
+  assert.equal(result.stdout.trim(), "3", result.stderr);
+});
+
+test("CLAUDE.md nennt die Zahl der Stränge, die run-guards.mjs nutzt", () => {
+  const claude = fs.readFileSync(path.join(import.meta.dirname, "..", "CLAUDE.md"), "utf8");
+  const match = /mit (\d+) Testdateien parallel \(`TEST_CONCURRENCY`/.exec(claude);
+  assert.ok(match, "CLAUDE.md: Satz „mit <n> Testdateien parallel (`TEST_CONCURRENCY`“ fehlt");
+  assert.equal(Number(match[1]), DEFAULT_CONCURRENCY);
 });
 
 test("jeder Test hat eine Zeitgrenze, ein hängender Test hält das Gate nicht an", () => {
@@ -140,8 +162,8 @@ test("verify.sh reicht das Bundle aus Schritt 3 nur bei grünem Build an Schritt
   assert.match(okBranch, /BUILD_DIST="\$ROOT\/dist\/public"/);
   // Schritt 6 setzt BB_GUARD_DIST nur mit dem Flag, sonst ohne Variable.
   assert.match(step6, /if \[ -n "\$BUILD_DIST" \]/);
-  assert.match(step6, /env BB_GUARD_DIST="\$BUILD_DIST" npm run test:scripts/);
-  assert.match(step6, /env -u BB_GUARD_DIST npm run test:scripts/);
+  assert.match(step6, /env BB_GUARD_SCOPE="\$GUARD_SCOPE" BB_GUARD_DIST="\$BUILD_DIST" npm run test:scripts/);
+  assert.match(step6, /env -u BB_GUARD_DIST BB_GUARD_SCOPE="\$GUARD_SCOPE" npm run test:scripts/);
   // build.outDir in vite.config.js zeigt auf dasselbe Verzeichnis.
   const vite = fs.readFileSync(path.join(import.meta.dirname, "..", "vite.config.js"), "utf8");
   assert.match(vite, /outDir:\s*['"]\.\.\/\.\.\/dist\/public['"]/);

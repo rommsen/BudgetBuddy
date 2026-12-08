@@ -14,10 +14,34 @@ set -euo pipefail
 # Rollback caveat and FINTS_PRODUCT_ID: see the header of scripts/deploy-build.sh.
 #
 # First-time setup: ./scripts/setup-deploy-remote.sh
+#
+# Vor dem Push laufen Layout- und Tasten-Sweep (npm run test:sweeps, infrastructure-mshaf);
+# sie laufen nicht im Gate. Bei Rot bricht der Deploy ab. --skip-sweeps überspringt sie.
 # ============================================
 
 REMOTE_NAME="deploy"
 BRANCH="main"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+SKIP_SWEEPS=0
+for arg in "$@"; do
+    case "$arg" in
+        --skip-sweeps) SKIP_SWEEPS=1 ;;
+        *) echo "ERROR: Unbekanntes Argument '$arg' (erlaubt: --skip-sweeps)."; exit 2 ;;
+    esac
+done
+
+if [ "$SKIP_SWEEPS" -eq 1 ]; then
+    echo "==> Sweeps übersprungen (--skip-sweeps): Layout- und Tasten-Sweep sind für diesen Stand nicht geprüft."
+else
+    echo "==> npm run test:sweeps (Layout- und Tasten-Sweep, überspringen mit --skip-sweeps)..."
+    if ! (cd "$ROOT" && npm run test:sweeps); then
+        echo ""
+        echo "ERROR: npm run test:sweeps ist rot, Deploy abgebrochen."
+        echo "Ursache beheben oder bewusst überspringen: scripts/deploy.sh --skip-sweeps"
+        exit 1
+    fi
+fi
 
 # Check that deploy remote exists
 if ! git remote get-url "$REMOTE_NAME" &>/dev/null; then

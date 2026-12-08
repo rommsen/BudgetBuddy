@@ -25,7 +25,7 @@ Du prüfst die Tests einer abgeschlossenen Arbeit in BudgetBuddy und meldest, wa
 3. **Heimat-Ebene:** liegt der Test auf der billigsten Ebene, die den Fehler sieht? Doppelte Tests auf teureren Ebenen ohne eigene, benannte Aussage benennen. Ein Browser-Test für Verhalten, das unter .NET prüfbar ist, ist ein Befund.
 4. **Bugfix:** gibt es einen Regressionstest mit Kommentar zum Bug, und war er vor dem Fix rot (Commit-Reihenfolge oder Beschreibung)? Gibt es bei fachlichem Verhalten ein kaputt- und ein intakt-Szenario?
 5. **Strukturtests:** nur für repo-weite Invarianten und mit Gegenbeweis. Neue View-Verdrahtung per Teilstring oder Rückbau-Wächter benennen.
-6. **Browser-Tests:** die Kennung passt zur Aussage, je Flow ein Test, API gemockt, Warten auf Bedingungen. Layout als Zustand oder Invariante im Sweep, nicht als eigener Test je Komponente.
+6. **Browser-Tests:** die Kennung passt zur Aussage, je Flow ein Test, API gemockt, Warten auf Bedingungen. Layout als erweiterter Zustand oder Invariante im Sweep, nicht als eigener Test je Komponente; ein neuer Zustand nennt in der Task, welcher dafür wegfällt (Doktrin Punkt 5). Die Sweeps laufen nicht im Gate, sondern über `npm run test:sweeps`.
 7. **Zustandsregeln:** Regeln über mehrere Nachrichten sind als Aufzählung aller Reihenfolgen getestet, mit unabhängigem Orakel.
 8. **Namen und Prüfungen:** Testnamen als deutscher fachlicher Satz; geprüft wird das abgeleitete Ergebnis, nicht nur `Ok`.
 
