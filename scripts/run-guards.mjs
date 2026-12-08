@@ -39,7 +39,13 @@ const repoRoot = path.resolve(here, "..");
 /// Parallel ist sicher, weil der statische Server keine Fable-Kompilierung startet.
 /// BB_GUARD_CONCURRENCY=<n> überschreibt den Wert (1 = seriell). CLAUDE.md nennt den Wert (Wächter in run-guards.test.mjs).
 export const DEFAULT_CONCURRENCY = 2;
-export const concurrencyFrom = (env) => Number(env.BB_GUARD_CONCURRENCY) || DEFAULT_CONCURRENCY;
+/// Zahl der Stränge aus einer Umgebungsvariablen: nur ganze Zahlen ab 1, sonst der Standard. `-1` brachte
+/// `node --test` zum Absturz, `2.5` nahm es an (Review-Lauf über infrastructure-b2d9t).
+const strandsFrom = (value, fallback) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? n : fallback;
+};
+export const concurrencyFrom = (env) => strandsFrom(env.BB_GUARD_CONCURRENCY, DEFAULT_CONCURRENCY);
 export const TEST_CONCURRENCY = concurrencyFrom(process.env);
 
 /// Test-Parallelität der Dateien ohne Browser (infrastructure-b2d9t). Ihre Laufzeit ist fast nur der Start eines
@@ -47,7 +53,7 @@ export const TEST_CONCURRENCY = concurrencyFrom(process.env);
 /// Die Teile laufen nacheinander: ein Browser-Test teilt sich die Maschine nie mit diesem Teil.
 /// BB_GUARD_PLAIN_CONCURRENCY=<n> überschreibt den Wert. CLAUDE.md nennt ihn (Wächter in run-guards.test.mjs).
 export const DEFAULT_PLAIN_CONCURRENCY = 6;
-export const plainConcurrencyFrom = (env) => Number(env.BB_GUARD_PLAIN_CONCURRENCY) || DEFAULT_PLAIN_CONCURRENCY;
+export const plainConcurrencyFrom = (env) => strandsFrom(env.BB_GUARD_PLAIN_CONCURRENCY, DEFAULT_PLAIN_CONCURRENCY);
 export const PLAIN_CONCURRENCY = plainConcurrencyFrom(process.env);
 
 /// Die Teile eines Laufs: erst die Dateien ohne Browser mit `plain` Strängen, dann die mit Browser mit `browser`
@@ -94,6 +100,8 @@ export function countingEnv(env, usageDir) {
 /// Lässt `node --test` laufen, prüft die Kennungen der Browser-Tests und zählt sie je Kennung. Gibt
 /// Exit-Code, Zusammenfassung und Verstöße zurück. Mit `parts` (`runParts`) läuft je Teil ein eigenes
 /// `node --test` mit eigener Zahl von Strängen, nacheinander; gezählt wird über alle Teile.
+/// Kommt während eines Teils SIGINT oder SIGTERM, startet kein weiterer Teil und der Lauf endet mit 130 bzw. 143
+/// (Review-Lauf über infrastructure-b2d9t: vorher startete Ctrl+C im ersten Teil noch den Browser-Teil).
 export async function runCounted(files, env, { flows, stdio = "inherit", skipPattern, parts } = {}) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "bb-browser-usage-"));
   const usageDir = path.join(work, "marks");
@@ -111,8 +119,12 @@ export async function runCounted(files, env, { flows, stdio = "inherit", skipPat
         countFile, stdio, skipPattern, concurrency: part.concurrency, holdTail: split,
       });
       code = code || result.code;
-      outputs.push({ part, tail: result.tail, seconds: (Date.now() - started) / 1000 });
+      outputs.push({ part, tail: result.tail, errTail: result.errTail, seconds: (Date.now() - started) / 1000 });
       if (fs.existsSync(countFile)) lines.push(...fs.readFileSync(countFile, "utf8").split("\n"));
+      if (result.signal) {
+        code = SIGNAL_EXIT[result.signal];
+        break;
+      }
     }
     if (split) process.stdout.write(combinedTail(outputs));
     const leaves = browserLeaves(leafTests(lines), markedFiles(usageDir));
@@ -123,6 +135,9 @@ export async function runCounted(files, env, { flows, stdio = "inherit", skipPat
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
+
+/// Exit-Code nach einem Signal, wie bei einer Shell (128 + Signalnummer).
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143 };
 
 /// Die Zeilen ab der Zusammenfassung des spec-Reporters (`ℹ tests N`): Zahlen und der Abschnitt `✖ failing tests:`.
 /// `{ counts, failing }`, `failing` sind die Zeilen nach der Überschrift.
@@ -141,12 +156,26 @@ export function parseTail(text) {
 
 /// Die eine Zusammenfassung über alle Teile im Format des spec-Reporters: Zahlen summiert, die roten Tests aller
 /// Teile unter einer Überschrift. verify.sh liest die letzte `ℹ tests`-Zeile und den Abschnitt `✖ failing tests:`.
+/// Ein Teil ohne Zusammenfassung (node --test abgestürzt oder abgebrochen) zählt als ein abgebrochener Test, die
+/// Zeile „Teile von test:scripts“ nennt ihn, und die letzten Zeilen seiner Fehlerausgabe (`errTail`) stehen davor.
+/// So meldet verify.sh „0 rot, 1 abgebrochen“ samt Ende des Logs, statt still nur die Zahlen des anderen Teils zu
+/// zeigen (Review-Lauf über infrastructure-b2d9t).
 export function combinedTail(outputs) {
-  const parsed = outputs.map((o) => ({ ...o, ...parseTail(o.tail ?? "") }));
-  const parts = parsed.map((o) => `${o.part.name}: ${o.part.files.length} Dateien mit ${o.part.concurrency} Strängen, ${o.seconds.toFixed(1)} s`);
+  const parsed = outputs.map((o) => {
+    const read = parseTail(o.tail ?? "");
+    const aborted = read.counts.tests === undefined;
+    return { ...o, ...read, aborted, counts: aborted ? { ...read.counts, cancelled: 1 } : read.counts };
+  });
+  const parts = parsed.map((o) => `${o.part.name}: ${o.part.files.length} Dateien mit ${o.part.concurrency} Strängen, ${o.seconds.toFixed(1)} s${o.aborted ? ", ohne Zusammenfassung (abgebrochen)" : ""}`);
   const sum = (key) => parsed.reduce((total, o) => total + (o.counts[key] ?? 0), 0);
   const keys = ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo"];
-  const out = [`Teile von test:scripts: ${parts.join("; ")}`];
+  const out = [];
+  for (const o of parsed.filter((p) => p.aborted)) {
+    const lines = (o.errTail ?? []).filter((l) => l.trim() !== "");
+    out.push(`Teil ${o.part.name} ohne Zusammenfassung, letzte Zeilen der Fehlerausgabe:`);
+    out.push(...(lines.length > 0 ? lines.map((l) => `  ${l}`) : ["  (keine)"]));
+  }
+  out.push(`Teile von test:scripts: ${parts.join("; ")}`);
   for (const key of keys) out.push(`ℹ ${key} ${sum(key)}`);
   out.push(`ℹ duration_ms ${sum("duration_ms").toFixed(3)}`);
   const failing = parsed.flatMap((o) => o.failing);
@@ -223,20 +252,33 @@ export function buildClient(outDir) {
   });
 }
 
+/// Wie viel Fehlerausgabe eines Teils für die Zusammenfassung bleibt.
+const ERR_TAIL_LINES = 10;
+const ERR_TAIL_CHARS = 8000;
+
 /// Startet `node --test` und gibt `{ code, tail }` zurück. Mit `holdTail` geht die Ausgabe bis zur ersten Zeile
 /// `ℹ tests N` gleich auf stdout; ab dort wird sie gehalten, weil auch ein Test diese Zeile ausgeben kann. Am Ende
 /// beginnt die Zusammenfassung an der letzten solchen Zeile (`splitTail`): was davor steht, geht noch auf stdout, der
 /// Rest (Zahlen und rote Tests) kommt als `tail` zurück. Mehrere Teile bekommen so eine gemeinsame Zusammenfassung.
+/// Mit `holdTail` geht auch stderr gleich weiter, die letzten Zeilen kommen als `errTail` zurück (für einen Teil ohne
+/// Zusammenfassung, `combinedTail`). Kam SIGINT oder SIGTERM, nennt `signal` es; der Aufrufer startet dann nichts mehr.
 function runNodeTest(files, env, { countFile, stdio = "inherit", skipPattern, concurrency, holdTail = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
       nodeTestArgs(files, countFile, { skipPattern, concurrency }),
-      { cwd: repoRoot, env, stdio: holdTail ? ["inherit", "pipe", "inherit"] : stdio }
+      { cwd: repoRoot, env, stdio: holdTail ? ["inherit", "pipe", "pipe"] : stdio }
     );
     let pending = "";
     let tail = null;
+    let errText = "";
+    let signal = null;
     if (holdTail) {
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (chunk) => {
+        process.stderr.write(chunk);
+        errText = (errText + chunk).slice(-ERR_TAIL_CHARS);
+      });
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk) => {
         if (tail !== null) { tail += chunk; return; }
@@ -253,7 +295,10 @@ function runNodeTest(files, env, { countFile, stdio = "inherit", skipPattern, co
         pending = pending.slice(cut);
       });
     }
-    const forward = (sig) => () => child.kill(sig);
+    const forward = (sig) => () => {
+      signal = signal ?? sig;
+      child.kill(sig);
+    };
     const onInt = forward("SIGINT");
     const onTerm = forward("SIGTERM");
     process.on("SIGINT", onInt);
@@ -267,7 +312,7 @@ function runNodeTest(files, env, { countFile, stdio = "inherit", skipPattern, co
       if (holdTail && tail === null && pending) process.stdout.write(pending);
       const { before, summary } = splitTail(tail ?? "");
       if (before) process.stdout.write(before);
-      resolve({ code, tail: summary });
+      resolve({ code, tail: summary, errTail: errText.split("\n").slice(-ERR_TAIL_LINES), signal });
     };
     child.on("error", () => done(1));
     child.on("close", (code, signal) => done(code ?? (signal ? 1 : 0)));

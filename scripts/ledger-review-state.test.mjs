@@ -9,7 +9,6 @@
 // Ausführen: node --test scripts/ledger-review-state.test.mjs
 
 import { test, before, after } from "node:test";
-import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
 import {

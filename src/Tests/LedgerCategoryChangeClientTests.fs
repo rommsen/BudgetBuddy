@@ -627,8 +627,9 @@ let viewTests =
             Expect.equal (Components.Ledger.View.categoryPickerPlacement DetailSheet) Components.Ledger.View.PickerSheet "Handy"
 
         testCase "Die Karte nimmt die Zeilen aus dem Modell, nur für die geänderte Buchung" <| fun () ->
-            // ledger-r8h19: die Lage unter dem Kategorie-Feld messen `[flow:kategorie-aendern]` und
-            // `[layout] Handy (390x844): …` in scripts/ledger-category-change.test.mjs.
+            // ledger-r8h19: die Lage unter dem Kategorie-Feld messen `[flow:kategorie-aendern]` in
+            // scripts/ledger-category-change.test.mjs (PC- und Handy-Hälfte) und der Layout-Sweep
+            // (Zustand kassenbuch-kategorie-rueckgaengig).
             let model, _, _ =
                 update (EntryCategorySet (idOf 1, Some (catId 3), Ok (changed (Some lebensmittel) CategorySent))) (defaultModel ())
             let lines = Components.Ledger.View.categoryCardLinesFor model (entryOf 1)
