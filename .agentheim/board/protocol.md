@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 00:56 -- Work session ended
+
+**Type:** Work / Session end
+**Tasks:** infrastructure-mshaf (Gate ohne Sweeps), infrastructure-s4w7k (Zustandsliste des Sweeps von 165 auf 61), infrastructure-b2d9t (Browser-Tests von 96 auf 77, test:scripts in zwei Teilen); alle drei Verifier PASS in Iteration 2
+**Review-Läufe:** je einer mit review-tests, 5, 7 und 8 Funde behoben (44f33495, 958e90e5, 2ce06074)
+**Gemessen:** ./verify.sh auf main bei vollem Umfang rund 315 s statt rund 366 s; test:scripts 192 s statt 251 s; npm run test:sweeps rund 228 s statt 302 s
+**Gelernt:** Beim Streichen von Tests war in beiden Tasks der Bugbezug der FAIL-Grund in Iteration 1. Künftig gehört die Probe per git blame und git log -L auf die gelöschten Zeilen und die Gegenprobe mit zurückgedrehtem Fix schon in den ersten Auftrag.
+**Prüfliste:** zwei Punkte in „Gebaut 08.12. (nicht deployt)“
+**Nicht deployt, nicht gepusht.**
+**Nächster Schritt:** ledger-n2c7d (Überträge ohne YNAB-Ziel) verfeinern und bauen, danach ledger-s2f8v. Vorgeschlagen: Deploy über scripts/deploy.sh mit Kontrolle des Übertrags an echten Daten, /architecture-review ledger und design-system.
+
+---
+
+## 2026-12-09 00:56 -- Review-Lauf: a0c10dc5..4f14015a
+
+**Type:** Review / Review-Lauf
+**Bereich:** a0c10dc5..4f14015a (infrastructure-b2d9t, Browser-Tests ausgedünnt, test:scripts in zwei Teilen)
+**Agents:** review-tests
+**Funde:** behoben 8, verworfen 1, Rückfrage 0, Ticket 0
+**Commits:** 2ce06074
+**Behoben:** Nach SIGINT oder SIGTERM startet kein weiterer Teil (vorher lief der Browser-Teil noch an), mit Regressionstest; ein Teil ohne Zusammenfassung zählt als abgebrochen und nennt seine Fehlerausgabe; Zahl der Stränge nur ganze Zahlen ab 1; [flow:kategorie-aendern] mit Meldungen je Hälfte, Längenprüfung, altem Endzustand am Handy und Prüfung auf keinen dritten Aufruf; Assert auf Konstanten gelöscht; vier Testnamen als fachlicher Satz; unbenutzter Import; vier Kommentare in src/Tests nachgezogen. README-Satz zum Teil ohne Browser berichtigt (browser-test-budget startet dort kurz Chromium).
+**Verworfen:** Wiederholschleife beim Tipp auf Rückgängig von fünf auf zwei Versuche kürzen: Stabilität unter Last geht vor, der gestrichene Test hatte dieselbe Schleife; das doppelte Senden fängt jetzt die Prüfung auf genau zwei Aufrufe.
+**Kann-Zeilen:** drei in infrastructure-hgbey (Gegenbeweis für die Zählung über beide Teile, ungelesene data-testid, Zweig für reduzierte Bewegung)
+**Verifikation:** VERIFY: PASS (dotnet 6720 grün, node 435 grün), 314 s, uptime vorher 5,78 nachher 2,57
+
+---
+
 ## 2026-12-09 00:33 -- Task verified and completed: infrastructure-b2d9t - "Browser-Tests im Gate ausdünnen: es bleibt, was nur der Browser zeigen kann oder ein täglicher Ablauf ist"
 
 **Type:** Work / Task completion
