@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-08 11:44 -- Review-Lauf: a160994d..31a217b9
+
+**Type:** Review / Review-Lauf
+**Bereich:** a160994d..31a217b9 (ledger-g6x1m)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 13, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** 66d76322 (Fixes), 043cf3e6 und 13ab7b45 (Bookkeeping)
+**Behoben:** Erneut senden schickt nach gescheitertem Setzen ohne Payee den Übertrag statt einer leeren Kategorie (Befehl und observe, gemeinsame Funktion categorizationFailureConcernsTransfer, drei Regressionstests rot vor dem Fix); sieben fehlende oder schwache Tests; Aufzählung fordert angenommene Handlungen; catK eigene Guid; Wächter für den Spiegel-Anstoß; drei Kommentare.
+**Verworfen:** clearTransfer-Prüfungen umstellen (der Bankimport-Satz muss zuerst kommen).
+**Kann-Sammlung:** Verknüpfungszustand als DU; eigene Datenbank für die Aufzählung; Aufheben mit gescheitertem PUT und erneutem Setzen (war kurz Ticket ledger-v7h3c, von Roman herabgestuft, entfällt am Schalter).
+**Verifikation:** Expecto 6720 grün, 18 übersprungen. VERIFY: FAIL in drei Läufen, nur test:scripts, wechselnde Browser-Timeouts unter Last (Lastschnitt 11 bis 13, Docker-VM und Firefox), src/Client und src/Shared unberührt, im Worktree rote Tests einzeln grün. Commit von Roman ausdrücklich freigegeben. Folge: infrastructure-mshaf (Gate schneller und stabil) wird vorgezogen.
+
+---
+
 ## 2026-12-08 11:05 -- Entscheidung Roman: neue Fähigkeiten nur noch ohne YNAB-Ziel, Backlog bereinigt
 
 **Type:** Modeling / Entscheidung
