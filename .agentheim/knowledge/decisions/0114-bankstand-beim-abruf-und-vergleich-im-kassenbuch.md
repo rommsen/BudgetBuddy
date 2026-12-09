@@ -46,3 +46,11 @@ YNAB heißt es „von der Bank bestätigt“.
   nach dem Zusammenlegen als bestätigt. Bis dahin steht sie unter „noch nicht bei der Bank“.
 - Der Kreditkarten-Saldo käme laut Research (`comdirect-kreditkarten-transaktionen-2026-08-04`) eventuell über
   `reports/participants/user/v1/allbalances`; ungeprüft, nicht Teil dieser Entscheidung.
+
+## Nachtrag (ledger-bvw57, 2026-12-09)
+Beim Bau von Punkt 3 hat sich gezeigt, dass eine Verknüpfung `importid` nicht nur an Bankimporten steht: Jede in BB
+erfasste Barbuchung trägt `BB:<EntryId>`, dazu jede gespiegelte YNAB-Buchung mit `import_id` und die Ersatz-`import_id`s
+(`Ledger.Domain.linksFrom`). Bestätigt ist deshalb nur eine Buchung mit Verknüpfung `comdirect` oder `ing` oder mit
+`Cleared`/`Reconciled`; eine `importid` allein zählt nicht. Comdirect- und ING-Importe tragen immer ihre eigene
+Verknüpfung. Folge: Eine alte Bankbuchung, die vor dem BB-Import nur über YNAB kam, zählt als bestätigt, wenn sie in YNAB
+`Cleared` oder `Reconciled` ist. Die Task erlaubte diese Einengung ausdrücklich; Roman sieht sie in der Prüfliste.

@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 9
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 190
+- **Doing:** 0
+- **Done:** 191
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ledger-bvw57** — "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz" (feature) — `doing/ledger-bvw57-lesesicht-bankvergleich-je-konto.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **ledger-bvw57** — "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz" (feature) — `done/ledger-bvw57-lesesicht-bankvergleich-je-konto.md`
 - **ledger-s2f8v** — "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen" (feature) — `done/ledger-s2f8v-uebertragszeilen-im-split-mit-gegenbuchung.md`
 - **ledger-w4r8t** — "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück" (feature) — `done/ledger-w4r8t-uebertrag-wiederherstellen-ohne-ynab-ziel.md`
 - **ledger-n2c7d** — "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen" (feature) — `done/ledger-n2c7d-uebertrag-ohne-ynab-ziel.md`

@@ -252,6 +252,12 @@ type LedgerApi = {
     /// independent of which page of the booking list is loaded.
     getLedgerAccountBalances: unit -> Async<LedgerAccountBalanceView list>
 
+    /// The bank comparison (Bankvergleich, ledger-bvw57, ADR 0114 point 3): per ledger account with a bank balance the
+    /// balance confirmed by the bank, the rest not yet at the bank, the bank balance with its observation time and the
+    /// difference (bank balance minus confirmed). Purpose: the comparison in the ledger header (ledger-j7ke3).
+    /// Returns: accounts without a bank balance are missing.
+    getBankComparison: unit -> Async<BankComparisonView list>
+
     /// The full history of one booking, oldest first.
     /// Purpose: the per-entry history sheet. Reads the append-only event log and
     /// renders each event as a speaking sentence (ADR 0013).

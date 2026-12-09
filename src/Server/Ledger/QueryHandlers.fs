@@ -910,6 +910,17 @@ let getLedgerAccountBalances () : Async<LedgerAccountBalanceView list> =
                 })
     }
 
+/// Der **Bankvergleich** (ledger-bvw57, ADR 0114 Punkt 3): je Kassenbuch-Konto mit Bankstand der von der Bank
+/// bestätigte Saldo, „noch nicht bei der Bank“, der Bankstand mit Zeitpunkt und die Differenz. Konten ohne Bankstand
+/// fehlen. Drei Abfragen, unabhängig von der Kontenzahl (kein N+1); gerechnet in `Ledger.Domain.bankComparisons`.
+let getBankComparison () : Async<BankComparisonView list> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let! bankBalances = Ledger.Persistence.loadBankBalances ()
+        let! inputs = Ledger.Persistence.loadBankComparisonInputs ()
+        return bankComparisons "EUR" (accounts |> List.map (fun a -> a.Id)) bankBalances inputs
+    }
+
 /// Die Kontenwahl für Übertragsziele, „Neue Buchung“ und die ING-Kontenauswahl (ledger-a7k4t, ADR 0111 Punkt 11): die
 /// offenen gespiegelten Konten aus `ledger_accounts` in der Folge von YNABs Kontenliste (`ynab_position`, ohne Stelle
 /// dahinter nach Name), mit dem Stand aus dem Kassenbuch, ohne YNAB-Aufruf.

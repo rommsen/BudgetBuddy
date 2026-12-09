@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:20 -- Task verified and completed: ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
+
+**Type:** Work / Task completion
+**Task:** ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
+**Summary:** Lesesicht Bankvergleich je Konto mit Bankstand
+**Duration:** ca. 25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 9
+**Tests added:** 8
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 22:01 -- Batch started: [banking-import-hgnck, ledger-bvw57]
 
 **Type:** Work / Batch start
