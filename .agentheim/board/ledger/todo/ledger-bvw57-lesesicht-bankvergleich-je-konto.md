@@ -1,7 +1,7 @@
 ---
 id: ledger-bvw57
 title: "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-09

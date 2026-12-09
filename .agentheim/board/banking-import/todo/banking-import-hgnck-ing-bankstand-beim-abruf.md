@@ -1,7 +1,7 @@
 ---
 id: banking-import-hgnck
 title: "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-09
