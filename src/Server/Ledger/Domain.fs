@@ -1085,6 +1085,12 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         let e = requireExisting ()
         { e with DeletedInYnab = true }
 
+    | TransferCounterpartRestoredInBb _ ->
+        // ledger-w4r8t: BB hat die mit weggenommene Seite zurückgeholt (ohne YNAB-Ziel). Konto, Betrag, Gegenbuchung und
+        // Verknüpfungen sind beim Wegnehmen stehen geblieben; `linksFrom` stiftet nichts.
+        let e = requireExisting ()
+        { e with DeletedInYnab = false }
+
     | TransferCounterpartMovedInBb p ->
         // ledger-g6x1m: Zielwechsel an der Partnerseite. Dieselbe Buchung im neuen Konto, Verknüpfung und Gegenkonto
         // bleiben (YNAB verschiebt sie mit derselben Id).
@@ -1184,18 +1190,22 @@ let replay (events: LedgerEvent list) : Entry option =
 /// Der Payee, den YNAB einem Übertrag gibt: "Transfer : <Kontoname>". Rein.
 let transferPayeeOf (accountName: string) : string = $"Transfer : {accountName}"
 
-/// Die andere Seite eines ganzen Übertrags, wenn BB sie als Partner führt: beide Seiten zeigen per `TransferEntryId`
-/// aufeinander, keine ist aufgeteilt (die Gegenbuchung einer Split-Zeile ist kein Partner), und sie ist nicht
-/// gelöscht. Sonst `None`, dann behandelt BB die Seite wie vor ledger-g6x1m (andere Seite unbekannt). Rein.
-let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
+/// Die andere Seite eines ganzen Übertrags, auch eine gelöschte (ledger-w4r8t): beide Seiten zeigen per
+/// `TransferEntryId` aufeinander, keine ist aufgeteilt (die Gegenbuchung einer Split-Zeile ist kein Partner). Beim
+/// Wiederherstellen ohne YNAB-Ziel zählt, ob sie gelöscht ist, nicht der Weg, auf dem sie gelöscht wurde. Rein.
+let wholeTransferPartnerEvenIfDeleted (entry: Entry) (partner: Entry option) : Entry option =
     partner
     |> Option.filter (fun p ->
         p.Id <> entry.Id
         && List.isEmpty entry.Splits
         && List.isEmpty p.Splits
         && entry.TransferEntryId = Some p.Id
-        && p.TransferEntryId = Some entry.Id
-        && not p.DeletedInYnab)
+        && p.TransferEntryId = Some entry.Id)
+
+/// Die andere Seite eines ganzen Übertrags, wenn BB sie als Partner führt (`wholeTransferPartnerEvenIfDeleted`) und
+/// sie nicht gelöscht ist. Sonst `None`, dann behandelt BB die Seite wie vor ledger-g6x1m (andere Seite unbekannt). Rein.
+let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
+    wholeTransferPartnerEvenIfDeleted entry partner |> Option.filter (fun p -> not p.DeletedInYnab)
 
 /// Betrifft der offene Kategorie-Fehlschlag einen Übertrag (ledger-qvjvs, Review ledger-g6x1m)? Ja, wenn YNAB laut
 /// Baseline einen Übertrag hat, wenn BB den Payee vor einem in BB gesetzten Übertrag kennt, oder wenn die Buchung in BB
@@ -1226,10 +1236,13 @@ type TransferPairChange =
     | CounterpartRemoved of TransferCounterpartRemovalReason
     /// Memo geändert: die andere Seite trägt dasselbe Memo (YNAB führt es ebenso nach, Probelauf ledger-q5p0v).
     | MemoFollowed of memo: string option
+    /// Ohne YNAB-Ziel wiederhergestellt (ledger-w4r8t): die mit weggenommene andere Seite kommt zurück, eine lebende
+    /// bleibt, wie sie ist.
+    | CounterpartRestored
 
 /// Die Ereignisse an der anderen Seite eines Übertrags, wenn Roman an `side` handelt (ledger-g6x1m). Die Regel ist
 /// symmetrisch: `side` kann die ursprünglich gesetzte Seite oder die Gegenbuchung sein. `other` ist die andere Seite
-/// (`wholeTransferPartner`); beim Anlegen gibt es sie noch nicht. Ändert die Handlung an ihr nichts (gleiches Konto,
+/// (`wholeTransferPartner`, beim Wiederherstellen `wholeTransferPartnerEvenIfDeleted`); beim Anlegen gibt es sie noch nicht. Ändert die Handlung an ihr nichts (gleiches Konto,
 /// gleiches Memo) oder fehlt sie, entsteht kein Ereignis. Actor `UserInBb`. Rein.
 let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (change: TransferPairChange) : LedgerEvent list =
     let on (entryId: EntryId) (body: LedgerEventBody) =
@@ -1262,6 +1275,8 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
         [ on o.Id (TransferCounterpartRemovedInBb { PartnerEntryId = side.Id; Reason = reason; Amount = o.Amount; Date = o.Date }) ]
     | MemoFollowed memo, Some o when o.Memo <> memo ->
         [ on o.Id (EntryMemoChangedInBb { OldMemo = o.Memo; NewMemo = memo }) ]
+    | CounterpartRestored, Some o when o.DeletedInYnab ->
+        [ on o.Id (TransferCounterpartRestoredInBb { PartnerEntryId = side.Id }) ]
     | _ -> []
 
 // ============================================

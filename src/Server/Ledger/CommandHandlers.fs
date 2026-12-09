@@ -3007,9 +3007,9 @@ let replacementPendingText =
 let replacementPendingWithoutYnabReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
 
-/// Ohne YNAB-Ziel (ledger-t8k2h): Verwerfen und Löschen einer Übertragszeile im Split lehnen bis ledger-s2f8v ab, die
-/// Gegenbuchungen der Zeilen führt BB noch nicht. Für einen ganzen Übertrag gelten die Sätze seit ledger-n2c7d nicht mehr.
-/// Wiederherstellen lehnt bei jedem Übertrag ab, bis ledger-w4r8t die mit weggenommene andere Seite zurückholt.
+/// Ohne YNAB-Ziel (ledger-t8k2h): Verwerfen, Löschen und Wiederherstellen einer Übertragszeile im Split lehnen bis
+/// ledger-s2f8v ab, die Gegenbuchungen der Zeilen führt BB noch nicht. Für einen ganzen Übertrag gelten die Sätze nicht
+/// mehr (Verwerfen und Löschen seit ledger-n2c7d, Wiederherstellen seit ledger-w4r8t).
 let discardTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen."
 let deleteTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen."
 let restoreTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
@@ -4594,6 +4594,48 @@ let deleteEntry
         return result
     }
 
+/// Wiederherstellen einer Buchung mit Übertrag ohne YNAB-Ziel (ledger-w4r8t, ADR 0112 Punkt 4, ADR 0113): ein eigener
+/// Zweig neben dem Weg mit Ziel, der am Schalter allein bleibt. Ein ganzer Übertrag kommt an beiden Seiten zurück:
+/// `EntryRestoredInBb` ohne YNAB-Ids an `entry` und, ist die andere Seite gelöscht, `TransferCounterpartRestoredInBb`
+/// an ihr, in einem Anhängen (`transferPairEvents` mit `CounterpartRestored`). Die andere Seite findet
+/// `wholeTransferPartnerEvenIfDeleted`; wie sie gelöscht wurde, zählt nicht. Ablehnung ohne Ereignis: eine Übertragszeile
+/// im Split, ihre Gegenseite und die Gegenbuchung einer Zeile (`restoreTransferWithoutYnabReason`, bis ledger-s2f8v,
+/// auch wenn nur das Lösch-Ereignis die Zeile trägt), ein Übertrag mit unbekannter anderer Seite
+/// (`transferPartnerUnknownReason`, auch wenn nur das Lösch-Ereignis das Ziel trägt) und eine andere Seite, die
+/// zusammengelegt, zurückgehalten ist oder einen offenen Ersatz hat (die Sätze, die für die Buchung selbst gelten).
+let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: EntryDeletedInBbPayload) : Async<Result<unit, string>> =
+    async {
+        let! partner =
+            match entry.TransferEntryId with
+            | None -> async.Return None
+            | Some partnerId ->
+                async {
+                    let! loaded = Ledger.Persistence.loadEntry partnerId
+                    return wholeTransferPartnerEvenIfDeleted entry loaded
+                }
+        let! refusal =
+            if hasTransferLine deleted.Splits then
+                async.Return (Some restoreTransferWithoutYnabReason)
+            else
+                removalRefusalWithoutYnab restoreTransferWithoutYnabReason entry partner
+        match refusal, partner with
+        | Some reason, _ -> return Error reason
+        | None, None when deleted.TransferAccountId.IsSome -> return Error transferPartnerUnknownReason
+        | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
+        | None, Some p when p.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
+        | None, Some p when p.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+        | None, _ ->
+            do!
+                Ledger.Persistence.appendAndApply (
+                    { EntryId = entry.Id
+                      OccurredAt = now
+                      Actor = UserInBb
+                      Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
+                    :: transferPairEvents now entry partner CounterpartRestored
+                )
+            return Ok ()
+    }
+
 /// Der Befehl *GelöschteBuchungWiederherstellen* (ledger-z6sya, ADR 0092 Punkt 2), "Rückgängig"
 /// nach dem Löschen: unter der Schreib-Sperre ein POST mit dem Stand aus `EntryDeletedInBb`
 /// (`restoreRequestOf`), nur bei Erfolg danach `EntryRestoredInBb` (Actor `UserInBb`) mit der
@@ -4604,8 +4646,8 @@ let deleteEntry
 /// Ohne YNAB-Ziel (`createInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) schreibt BB `EntryRestoredInBb` ohne
 /// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
-/// (`replacementPendingWithoutYnabReason`) und eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis
-/// ledger-w4r8t) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
+/// (`replacementPendingWithoutYnabReason`) lehnt dann ab. Eine Buchung mit Übertrag läuft in
+/// `restoreTransferWithoutYnab` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
 /// und ohne Spiegel: YNAB hat die Buchung nie gelöscht.
 let restoreDeletedEntry
     (now: DateTime)
@@ -4656,7 +4698,7 @@ let restoreDeletedEntry
                             || deleted.TransferAccountId.IsSome
                             || hasTransferLine deleted.Splits
                             ->
-                            return Error restoreTransferWithoutYnabReason
+                            return! restoreTransferWithoutYnab now entry deleted
                         | Some _, None -> return! restoredInBbOnly ()
                         | Some deleted, Some createInYnab ->
                             match deleted.YnabTransactionId with

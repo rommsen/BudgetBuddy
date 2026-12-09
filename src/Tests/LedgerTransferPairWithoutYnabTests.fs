@@ -2,7 +2,8 @@ module LedgerTransferPairWithoutYnabTests
 
 // Übertrag ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4, ADR 0113): BB führt beide Seiten allein. Übertrag setzen,
 // Ziel wechseln, Aufheben, Betrag ändern, „Neue Buchung“ als Übertrag, Verwerfen und Löschen schreiben die Ereignisse
-// beider Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag, ohne Spiegel-Auslöser.
+// beider Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag, ohne Spiegel-Auslöser. Wiederherstellen holt die
+// mit weggenommene andere Seite im selben Anhängen zurück (ledger-w4r8t).
 //
 // Befehle gegen In-Memory-SQLite (Gruppe `TestGroups.InMemoryDb`). Ohne Ziel bekommen die Befehle `None` statt der
 // YNAB-Werkzeuge; wo ein Werkzeug-Record nötig ist („Neue Buchung“), wirft jedes YNAB-Feld. Die Konten stehen in
@@ -213,6 +214,28 @@ let private seedUnknownPartner (accounts: Accounts) : EntryId * EntryId =
     ]
     |> run
     old, captured
+
+/// Ein Übertrag aus YNAB von A nach B, beide Seiten vom Spiegel verknüpft (BB führt sie als Partner). Liefert beide.
+let private seedYnabPair (accounts: Accounts) : EntryId * EntryId =
+    let x, xYnab = observedIn accounts.LedgerA -50m [] (Some accounts.B)
+    let y, yYnab = observedIn accounts.LedgerB 50m [] (Some accounts.A)
+    appendAndApply [
+        { EntryId = x; OccurredAt = at; Actor = YnabMirror
+          Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = y; CounterpartYnabTransactionId = yYnab } }
+        { EntryId = y; OccurredAt = at; Actor = YnabMirror
+          Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = x; CounterpartYnabTransactionId = xYnab } }
+    ]
+    |> run
+    x, y
+
+/// Wiederherstellen ohne YNAB-Ziel; `triggers` zählt Spiegel-Anstöße.
+let private restoreWithout (triggers: int ref) (entryId: EntryId) =
+    restoreDeletedEntry at None (fun () -> triggers.Value <- triggers.Value + 1) entryId |> run
+
+/// Satz und Betrag der letzten Historien-Zeile einer Buchung.
+let private lastHistory (entryId: EntryId) : string * Money option =
+    let line = loadEventsForEntry entryId |> run |> List.last |> Ledger.QueryHandlers.ReadModel.toHistoryLine
+    line.Description, line.Amount
 
 /// Lehnt ab mit genau diesem Satz. Dass kein Ereignis entsteht, prüft der Testfall an den Buchungen.
 let private expectRefused (label: string) (expected: string) (result: Result<'a, string>) =
@@ -571,17 +594,193 @@ let withoutTargetPairTests =
             expectRefused "Betrag" amountSplitRouteReason (setEntryAmount at None None split -60m |> run)
             Expect.equal (eventTypesOf split @ eventTypesOf other) before "kein Ereignis"
 
-        testCase "Wiederherstellen eines gelöschten Übertrags lehnt weiter ab, beide Seiten bleiben gelöscht" <| fun () ->
+        testCase "Wiederherstellen an der gelöschten Seite holt die andere Seite im selben Schritt zurück, an der Quelle und an der Gegenbuchung" <| fun () ->
+            let accounts = freshAccounts ()
+            let x1, y1 = seedPair accounts
+            let x2, y2 = seedPair accounts
+            let before = [ x1; y1; x2; y2 ] |> List.map (fun id -> entryOf id, linksForEntry id |> run)
+            let triggers = ref 0
+            deleteWithout triggers x1 |> unwrap
+            deleteWithout triggers y2 |> unwrap
+            Expect.equal (restoreWithout triggers x1) (Ok ()) "an der Quelle"
+            Expect.equal (restoreWithout triggers y2) (Ok ()) "an der Gegenbuchung"
+            for restored, other, label in [ x1, y1, "Quelle"; y2, x2, "Gegenbuchung" ] do
+                Expect.equal
+                    (lastBody restored)
+                    (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
+                    $"{label}: ohne YNAB-Ids"
+                Expect.equal (lastBody other) (TransferCounterpartRestoredInBb { PartnerEntryId = restored }) $"{label}: andere Seite zurückgeholt"
+                Expect.equal (lastHistory restored) ("In BB wiederhergestellt", None) $"{label}: Historie der Seite"
+                Expect.equal
+                    (lastHistory other)
+                    ("In BB zurückgeholt: die andere Seite des Übertrags ist wiederhergestellt", None)
+                    $"{label}: Historie der anderen Seite, ohne Betrag"
+                noFailure label restored
+                noFailure label other
+            let after = [ x1; y1; x2; y2 ] |> List.map (fun id -> entryOf id, linksForEntry id |> run)
+            Expect.equal after before "beide Paare wie vor dem Löschen, mit Verknüpfungen"
+            Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (-100m, 100m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        testCase "Wiederherstellen an der Gegenbuchung eines Bankimports holt den Import mit Bank-Referenz, import_id, Payee und Prüfvermerk zurück" <| fun () ->
+            let accounts = freshAccounts ()
+            let x = newEntryId ()
+            appendAndApply [
+                { EntryId = x; OccurredAt = at; Actor = ComdirectImport
+                  Body =
+                    EntryImportedFromComdirect {
+                        AccountId = accounts.LedgerA; ImportId = $"comdirect-w4r8t-{Guid.NewGuid()}"; ComdirectReference = $"ref-{Guid.NewGuid()}"
+                        Date = day; Amount = eur -80m; Payee = Some "Geldautomat"; Memo = None; Cleared = Uncleared
+                        Approved = false; FlagColor = None; FlagName = None } }
+            ]
+            |> run
+            setTargetWithout (ref 0) x accounts.B |> unwrap |> ignore
+            setReviewMark at None x Reviewed |> run |> unwrap |> ignore
+            let y = (entryOf x).TransferEntryId |> Option.get
+            let before = entryOf x, linksForEntry x |> run
+            let triggers = ref 0
+            deleteWithout triggers y |> unwrap
+            Expect.isTrue (entryOf x).DeletedInYnab "der Import ist mitgenommen"
+            Expect.equal (restoreWithout triggers y) (Ok ()) "Wiederherstellen"
+            Expect.equal (entryOf x, linksForEntry x |> run) before "Import wie vor dem Löschen"
+            Expect.isTrue (isBankImport (linksForEntry x |> run)) "Bank-Referenz"
+            Expect.isFalse (needsReview (entryOf x)) "Prüfvermerk"
+            Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (-80m, 80m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+            noFailure "Import" x
+
+        testCase "nach dem Wiederherstellen ist das Paar wieder ein Paar: Betrag, Ziel wechseln, Löschen und erneutes Wiederherstellen" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            let triggers = ref 0
+            deleteWithout triggers x |> unwrap
+            restoreWithout triggers x |> unwrap
+            setEntryAmount at None None x -70m |> run |> unwrap |> ignore
+            Expect.equal (entryOf y).Amount (eur 70m) "Betrag an der Quelle: Gegenbuchung folgt"
+            setEntryAmount at None None y 30m |> run |> unwrap |> ignore
+            Expect.equal (entryOf x).Amount (eur -30m) "Betrag an der Gegenbuchung: Quelle folgt"
+            setTargetWithout triggers x accounts.C |> unwrap |> ignore
+            Expect.equal (entryOf y).AccountId accounts.LedgerC "Ziel an der Quelle: Gegenbuchung zieht nach C"
+            setTargetWithout triggers y accounts.B |> unwrap |> ignore
+            Expect.equal (entryOf x).AccountId accounts.LedgerB "Ziel an der Gegenbuchung: Quelle zieht nach B"
+            deleteWithout triggers y |> unwrap
+            Expect.isTrue (entryOf x).DeletedInYnab "Löschen an der Gegenbuchung nimmt die Quelle mit"
+            Expect.equal (restoreWithout triggers y) (Ok ()) "erneut zurückgeholt"
+            Expect.isFalse ((entryOf x).DeletedInYnab || (entryOf y).DeletedInYnab) "beide stehen wieder da"
+            Expect.equal (balanceOf accounts.LedgerB, balanceOf accounts.LedgerC) (-30m, 30m) "Salden B und C"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        testCase "ein mit YNAB-Ziel gelöschter Übertrag kommt ohne Ziel an beiden Seiten zurück, die alten Verknüpfungen bleiben die aktuellen" <| fun () ->
+            let accounts = freshAccounts ()
+            let deleteWithTarget (entryId: EntryId) =
+                deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore entryId |> run |> unwrap
+            let observeDeletion (entryId: EntryId) =
+                appendAndApply [
+                    { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                      Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf entryId) (Some "ynab-alt") None) } ]
+                |> run
+            for label, removeOther in
+                [ "andere Seite mit weggenommen", (fun (x: EntryId) (_: EntryId) -> deleteWithTarget x)
+                  "andere Seite vom Spiegel gelöscht",
+                  (fun x y ->
+                      observeDeletion x
+                      appendAndApply [ { EntryId = y; OccurredAt = at; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ] |> run) ] do
+                let x, y = seedYnabPair accounts
+                let links = [ x; y ] |> List.map (fun id -> linksForEntry id |> run)
+                removeOther x y
+                Expect.isTrue ((entryOf x).DeletedInYnab && (entryOf y).DeletedInYnab) $"{label}: beide gelöscht"
+                let triggers = ref 0
+                Expect.equal (restoreWithout triggers x) (Ok ()) $"{label}: Wiederherstellen"
+                Expect.equal (lastBody y) (TransferCounterpartRestoredInBb { PartnerEntryId = x }) $"{label}: andere Seite zurückgeholt"
+                Expect.isFalse ((entryOf x).DeletedInYnab || (entryOf y).DeletedInYnab) $"{label}: beide stehen wieder da"
+                Expect.equal ([ x; y ] |> List.map (fun id -> linksForEntry id |> run)) links $"{label}: Verknüpfungen unverändert, nichts abgelöst"
+                Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
+
+        testCase "lebt die andere Seite, schreibt Wiederherstellen nur an der gelöschten Seite, danach zwei lebende Buchungen" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            appendAndApply [
+                { EntryId = x; OccurredAt = at; Actor = UserInBb; Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf x) None None) } ]
+            |> run
+            let otherBefore = eventTypesOf y
+            Expect.equal (restoreWithout (ref 0) x) (Ok ()) "Wiederherstellen"
+            Expect.equal (eventTypesOf y) otherBefore "kein Ereignis an der lebenden Seite"
+            Expect.equal
+                (liveIn accounts.LedgerA @ liveIn accounts.LedgerB |> List.map (fun e -> e.Id) |> List.sort)
+                (List.sort [ x; y ])
+                "genau zwei lebende Buchungen"
+
+        testCase "kennt BB die andere Seite nicht, lehnt Wiederherstellen ohne Ereignis ab und die Buchung bleibt gelöscht" <| fun () ->
+            let accounts = freshAccounts ()
+            let old, captured = seedUnknownPartner accounts
+            for entryId, label in [ old, "Alt-Übertrag"; captured, "erfasst ohne Gegenbuchung" ] do
+                appendAndApply [
+                    { EntryId = entryId; OccurredAt = at; Actor = UserInBb
+                      Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf entryId) None None) } ]
+                |> run
+                let before = eventTypesOf entryId
+                let triggers = ref 0
+                expectRefused label transferPartnerUnknownReason (restoreWithout triggers entryId)
+                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
+                Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
+                Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
+
+        testCase "ist die andere Seite zusammengelegt, zurückgehalten oder hat einen offenen Ersatz, lehnt Wiederherstellen ohne Ereignis ab" <| fun () ->
+            let accounts = freshAccounts ()
+            for label, body, expected in
+                [ "zusammengelegt",
+                  EntryMergedIntoOtherObservedInYnab {
+                      SurvivorEntryId = newEntryId (); SurvivorYnabTransactionId = "ynab-w4r8t-bleibt"
+                      AbsorbedYnabTransactionId = "ynab-w4r8t-weg"; SurvivorPayee = None; SurvivorDate = day },
+                  entryRestoreMergedText
+                  "zurückgehalten",
+                  EntryHeldAsPossibleDuplicate {
+                      Reason = "In YNAB steht eine Buchung mit gleichem Betrag."; MatchYnabTransactionId = "ynab-w4r8t-match"
+                      MatchEntryId = None; Match = { Date = day; Amount = eur 50m; Payee = None; CategoryName = None } },
+                  possibleDuplicateLockedText
+                  "offener Ersatz",
+                  EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-w4r8t-alt"; NewImportId = $"BB:w4r8t-{Guid.NewGuid():N}:r1" },
+                  replacementPendingWithoutYnabReason ] do
+                let x, y = seedPair accounts
+                deleteWithout (ref 0) x |> unwrap
+                appendAndApply [ { EntryId = y; OccurredAt = at; Actor = YnabMirror; Body = body } ] |> run
+                let before = eventTypesOf x @ eventTypesOf y
+                expectRefused label expected (restoreWithout (ref 0) x)
+                Expect.equal (eventTypesOf x @ eventTypesOf y) before $"{label}: kein Ereignis"
+                Expect.isTrue ((entryOf x).DeletedInYnab && (entryOf y).DeletedInYnab) $"{label}: beide bleiben gelöscht"
+
+        testCase "an der mit weggenommenen Seite lehnt Wiederherstellen ab, sie ist nicht in BB gelöscht" <| fun () ->
             let accounts = freshAccounts ()
             let x, y = seedPair accounts
             deleteWithout (ref 0) x |> unwrap
             let before = eventTypesOf x @ eventTypesOf y
-            let triggers = ref 0
-            expectRefused
-                "Wiederherstellen"
-                restoreTransferWithoutYnabReason
-                (restoreDeletedEntry at None (fun () -> triggers.Value <- triggers.Value + 1) x |> run)
+            expectRefused "mit weggenommen" entryRestoreNotDeletedInBbText (restoreWithout (ref 0) y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
-            Expect.isTrue ((entryOf x).DeletedInYnab && (entryOf y).DeletedInYnab) "beide gelöscht"
-            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        // Übertragszeilen im Split bleiben bis ledger-s2f8v gesperrt: die Aufteilung, die Gegenseite einer Zeile und die
+        // Gegenbuchung einer Zeile, mit YNAB-Ziel gelöscht.
+        testCase "Übertragszeile im Split: Wiederherstellen an Aufteilung, Gegenseite und Gegenbuchung der Zeile lehnt weiter ab" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, line = seedSplitLine accounts
+            let counterSide, _ = observedIn accounts.LedgerC -10m [] None
+            appendAndApply [
+                { EntryId = counterSide; OccurredAt = at; Actor = YnabMirror
+                  Body =
+                    EntrySplitTransferCounterpartObservedInYnab {
+                        YnabSubtransactionId = $"sub-w4r8t-{Guid.NewGuid()}"; CounterpartEntryId = newEntryId ()
+                        CounterpartYnabTransactionId = $"ynab-w4r8t-{Guid.NewGuid()}"; SplitAmount = eur -10m } } ]
+            |> run
+            for entryId, label in [ split, "Aufteilung"; counterSide, "Gegenseite"; line, "Gegenbuchung der Zeile" ] do
+                deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore entryId |> run |> unwrap
+                let before = eventTypesOf entryId
+                expectRefused label restoreTransferWithoutYnabReason (restoreWithout (ref 0) entryId)
+                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
+                Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
+
+        testCase "TransferCounterpartRestoredInBb kommt unverändert aus dem Log zurück, Version 1; EntryRestoredInBb bleibt bei Version 2" <| fun () ->
+            let body = TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
+            Expect.equal (eventTypeName body, schemaVersion body) ("TransferCounterpartRestoredInBb", 1) "Name und Version"
+            Expect.equal (decodePayload "TransferCounterpartRestoredInBb" 1 (encodePayload body)) (Ok body) "Rundlauf"
+            let restored = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None }
+            Expect.equal (schemaVersion restored) 2 "EntryRestoredInBb Version 2"
     ]

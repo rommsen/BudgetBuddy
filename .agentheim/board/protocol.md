@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 08:34 -- Task verified and completed: ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
+
+**Type:** Work / Task completion
+**Task:** ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
+**Summary:** Ohne YNAB-Ziel holt Rückgängig an einem ganzen Übertrag beide Seiten in einem Anhängen zurück (neues Ereignis TransferCounterpartRestoredInBb), unbekannte oder gesperrte andere Seite und Übertragszeilen im Split lehnen ab
+**Duration:** 25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 6
+**Tests added:** 10
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 08:05 -- Batch started: [ledger-w4r8t]
 
 **Type:** Work / Batch start
