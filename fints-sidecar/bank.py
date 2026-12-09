@@ -11,6 +11,7 @@ Ablehnung (9xxx unter den Rückmeldungen) oder `BankDialogFailed` mit den Codes.
 
 import contextlib
 import datetime
+import logging
 import re
 from decimal import Decimal
 
@@ -21,6 +22,7 @@ from fints.message import MessageDirection
 from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 
 from contract import Account, AccountsResult, Balance, Feedback, StatementsResult
+from logsetup import LOGGER_NAME
 
 ING_URL = "https://fints.ing.de/fints/"
 ING_BLZ = "50010517"
@@ -200,17 +202,33 @@ def _balance_of(answer) -> Balance | None:
     return Balance(amount=value, currency=currency, date=datetime.date(day.year, day.month, day.day))
 
 
-def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> Balance | None:
+def _is_transport_error(error: BaseException) -> bool:
+    """Verbindungsfehler oder Zeitüberschreitung, auch eingepackt in `FinTSConnectionError`."""
+    return _is_read_timeout(error) or isinstance(error, (FinTSConnectionError, requests.RequestException, OSError))
+
+
+def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> tuple[Balance | None, bool]:
     """HKSAL im schon offenen Dialog, also ohne zweite Anmeldung. Scheitert der Saldoabruf (die Bank bietet HKSAL nicht
     an, lehnt ab oder verlangt eine TAN), gibt es keinen Saldo; die Umsätze davor gelten.
 
-    Ein Verbindungsfehler hier wird ebenfalls geschluckt: das Dialogende danach meldet ihn, wie ohne Saldoabruf.
+    Zurück kommt der Saldo und ob der Saldoabruf an der Verbindung scheiterte. Dann ist der Dialog vermutlich gebrochen
+    und das Dialogende scheitert auch; die Umsätze sind aber schon da (`statements` gibt sie dann ohne Saldo zurück).
+    Ohne Saldo steht im Log nur der Typ der Ausnahme und die Codes der Bank auf HKSAL, nie ein Text oder Wert.
     """
     with recorder.balance_section():
         try:
-            return _balance_of(client.get_balance(account))
-        except Exception:  # noqa: BLE001 - ohne Saldo laufen die Umsätze normal
-            return None
+            balance = _balance_of(client.get_balance(account))
+            failure = None if balance is not None else "kein Saldo in der Antwort"
+            transport_failed = False
+        except Exception as error:  # noqa: BLE001 - ohne Saldo laufen die Umsätze normal
+            balance = None
+            failure = type(error).__name__
+            transport_failed = _is_transport_error(error)
+    if balance is None:
+        logging.getLogger(LOGGER_NAME).warning(
+            "Saldoabruf ohne Saldo: failure=%s codes=%s", failure, ",".join(f.code for f in recorder.balance_feedback)
+        )
+    return balance, transport_failed
 
 
 def _camt_052_formats(bpd) -> list[str]:
@@ -260,6 +278,7 @@ class FintsBank:
         recorder = FeedbackRecorder()
         documents = None
         balance = None
+        balance_transport_failed = False
         fetched = False
         try:
             client = self._client(user_id, pin, recorder)
@@ -275,9 +294,19 @@ class FintsBank:
                     )
                     # Die ING liefert keine Vormerkungen (Befund y7m4r), es zählen nur die gebuchten Dokumente.
                     documents = tuple(bytes(doc) for doc in booked)
-                    balance = _fetch_balance(client, account, recorder)
+                    balance, balance_transport_failed = _fetch_balance(client, account, recorder)
                 fetched = True
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
+            # Brach die Verbindung beim Saldoabruf, scheitert auch das Dialogende. Die Umsätze sind schon da und gehen
+            # ohne Saldo zurück: ein Saldo, der nur mitkommen soll, darf den Umsatzabruf nicht kosten.
+            if balance_transport_failed and documents is not None and _is_transport_error(error):
+                return StatementsResult(
+                    dialog=tuple(recorder.dialog),
+                    order=tuple(recorder.order),
+                    account_found=True,
+                    documents=documents,
+                    balance=None,
+                )
             _raise_or_reject(error, recorder)
             # Lehnt die Bank erst das Dialogende ab, sind die Umsätze davor schon da und gehen zurück.
             if not fetched or not recorder.rejected_only_at_end():
