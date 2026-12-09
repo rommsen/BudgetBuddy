@@ -4,15 +4,16 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, Punkt 5 (Abgleich) verfeinert, drei Tasks in `todo/`; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
+Zuletzt aktualisiert: 2026-12-09, Punkt 5 (Abgleich) verfeinert, banking-import-xg30v in `todo/`; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
 
 - **2026-12-09 (Etappe 4 Punkt 5, Abgleich verfeinert):** ADR 0114 mit Romans Entscheidungen: Bankstand nur beim Abruf
   (Comdirect-Girokonto, ING-Importkonten; Consors, Depot, Kreditkarte, Bar ohne Vergleich), Bankstand ist Zustand,
   verglichen wird der von der Bank bestätigte Saldo (Import-Verknüpfung oder `Cleared`/`Reconciled`, weil Importe in BB
   als `Uncleared` kommen), `Reconciled` bleibt, Anzeige im Kassenbuch je Konto. In `todo/`: banking-import-xg30v
-  (Comdirect-Saldo als Bankstand), banking-import-hgnck (ING-Saldo per HKSAL), ledger-bvw57 (Lesesicht Bankvergleich).
-  Im Backlog: ledger-j7ke3 (Anzeige), wartet auf eine Skizze.
-  **Nächster Schritt:** `/agentheim:work` für die drei Tasks; parallel die Skizze zu ledger-j7ke3. Danach Punkt 6
+  (Comdirect-Saldo als Bankstand). Fertig verfeinert, aber im Backlog, bis xg30v erledigt ist (das Promote-CLI verlangt
+  erledigte Abhängigkeiten): banking-import-hgnck (ING-Saldo per HKSAL), ledger-bvw57 (Lesesicht Bankvergleich). Im
+  Backlog: ledger-j7ke3 (Anzeige), wartet auf eine Skizze.
+  **Nächster Schritt:** `/agentheim:work` für xg30v, danach hgnck und bvw57 promoten; parallel die Skizze zu ledger-j7ke3. Danach Punkt 6
   (Report) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, ledger-v7c6q verworfen):** Die 197 unverknüpften Alt-Splits gab es nur in der Dev-DB
