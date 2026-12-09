@@ -4,8 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, nach der Gate-Kette (infrastructure-mshaf, infrastructure-s4w7k, infrastructure-b2d9t)
-und ihren Review-Läufen; in `todo/` steht ledger-n2c7d.
+Zuletzt aktualisiert: 2026-12-09, nach ledger-n2c7d (Überträge ohne YNAB-Ziel); der Review-Lauf darüber steht noch aus,
+`todo/` ist leer.
+
+- **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (68d77938, Verifier
+  PASS in Iteration 1). Ohne YNAB-Ziel schreiben Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue
+  Buchung“ als Übertrag, Verwerfen und Löschen beide Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag, ohne
+  Spiegel. Je Befehl ein eigener Zweig neben dem Weg mit Ziel (`setTransferWithoutYnab`, `clearTransferWithoutYnab`,
+  `transferAmountWithoutYnab`, `addTransferBookingWithoutYnab`, `removalRefusalWithoutYnab`); das Outcome nennt je
+  Befehl, was am Schalter wegfällt. Das Ziel prüft BB nur gegen die eigene Kontenliste
+  (`Validation.checkTransferTargetInLedger`). Keine neue Ereignisart, kein neues Feld in `src/Shared/`, am Client
+  nichts geändert. Weiter abgelehnt: Wiederherstellen (bis ledger-w4r8t), Übertragszeilen im Split (bis ledger-s2f8v).
+  Nachträge in ADR 0112 und ADR 0113, drei Kann-Zeilen in ledger-k4n2s. Gate auf `main` vor dem Commit:
+  `VERIFY: PASS` (dotnet 6733, node 370, Browser-Tests außer `[fable]` übersprungen, weil der Diff keinen Client-Pfad
+  berührt). **Nicht deployt, nicht gepusht.**
+  Prüfliste: ein Punkt in „Gebaut 09.12. (nicht deployt)“ (zwei Sätze und die Sackgasse beim alten Übertrag ohne
+  bekannte andere Seite, vom Worker entschieden).
+  **Nächster Schritt:** `/review-agents` über ledger-n2c7d (review-backend, review-tests), vor jeder weiteren Welle.
+  Danach ledger-w4r8t (Wiederherstellen ohne Ziel) verfeinern und bauen, dann ledger-s2f8v (Übertragszeilen im Split,
+  nur ohne Ziel). Weiter empfohlen: Deploy über `scripts/deploy.sh` mit dem Punkt „Übertrag nach dem Deploy mit echten
+  Daten“, `/architecture-review ledger`.
 
 - **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
   Review-Lauf (`review-tests`). **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf
@@ -31,7 +49,7 @@ und ihren Review-Läufen; in `todo/` steht ledger-n2c7d.
   kosten über zwei Minuten.
   Prüfliste: zwei Punkte in „Gebaut 08.12. (nicht deployt)“ (fünf Lagen, die der Sweep nicht mehr meldet; neun
   Klicks, die kein Browser-Test mehr prüft).
-  **Nächster Schritt:** ledger-n2c7d (Überträge ohne YNAB-Ziel) ist am 2026-12-09 mit Roman verfeinert, geschnitten
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** ledger-n2c7d (Überträge ohne YNAB-Ziel) ist am 2026-12-09 mit Roman verfeinert, geschnitten
   und in `todo/`: sieben Wege ohne neue Ereignisse, eigener Zweig ohne Ziel, der Weg mit Ziel bleibt unberührt, damit
   der Rückbau am Schalter Zweige löscht. Danach ledger-w4r8t (Wiederherstellen ohne Ziel, abgeteilt), dann
   ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel). Vor dem Promoten am Code nach ledger-g6x1m nachsehen,
@@ -1130,8 +1148,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    [x] `ledger-w3r9d` (Lesesicht „wartet auf YNAB“), [x] `ledger-h5d2n` (Split ohne Ziel, Übertrag setzen lehnt ab bis
    g6x1m; abgeteilt aus t8k2h), [x] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [x] `ledger-g6x1m`
    (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), ~~`ledger-r8b3k`~~
-   (Wiederherstellen mit Ziel, gestrichen), [ ] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen,
-   Wiederherstellen holt ohne Ziel die andere Seite zurück), [ ] `ledger-s2f8v` (Übertragszeilen im Split, nur ohne Ziel), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   (Wiederherstellen mit Ziel, gestrichen), [x] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen,
+   Wiederherstellen abgeteilt), [ ] `ledger-w4r8t` (Wiederherstellen ohne Ziel), [ ] `ledger-s2f8v` (Übertragszeilen im Split, nur ohne Ziel), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
    [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von

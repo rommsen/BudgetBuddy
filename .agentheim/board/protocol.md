@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 07:12 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** rund 1h 05m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-n2c7d: 1
+**Commits:** 3 (Batch-Start ad881cad, Integration 68d77938, dieser Eintrag)
+**Result source:** ledger-n2c7d: sidecar · layout both+sentinel · sidecar present
+**README delta:** vier Ops applied; 14 weitere Stellen von Hand ersetzt (ALT/NEU-Liste im Outcome, jede ALT-Stelle genau einmal gefunden), Nachträge in ADR 0112 und ADR 0113 angehängt
+**Gate auf main vor dem Commit:** VERIFY: PASS (dotnet 6733 grün, node 370 grün, Browser-Tests außer [fable] übersprungen)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**Carry-over:** none — working tree clean
+**Prüfliste:** ein Punkt in „Gebaut 09.12. (nicht deployt)“
+**Nicht deployt, nicht gepusht.**
+**Vorgeschlagen:** /review-agents über ledger-n2c7d mit review-backend und review-tests, vor der nächsten Welle Pflicht. Danach ledger-w4r8t verfeinern. /architecture-review ledger.
+
+---
+
 ## 2026-12-09 07:08 -- Task verified and completed: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
 
 **Type:** Work / Task completion
