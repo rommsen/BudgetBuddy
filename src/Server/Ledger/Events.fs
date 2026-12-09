@@ -399,6 +399,13 @@ type TransferCounterpartRemovedInBbPayload = {
     Date: DateTime
 }
 
+/// BB hat die mit weggenommene andere Seite eines Übertrags zurückgeholt, weil Roman ihre Partnerseite ohne YNAB-Ziel
+/// wiederhergestellt hat (ledger-w4r8t, Actor `UserInBb`). Die Seite gilt danach nicht mehr als gelöscht und behält
+/// Konto, Betrag, Verknüpfungen und Gegenbuchung; welche Seite zurückkam, nennt `PartnerEntryId`. Kein YNAB-Begriff.
+type TransferCounterpartRestoredInBbPayload = {
+    PartnerEntryId: EntryId
+}
+
 /// BB hat die andere Seite eines Übertrags in ein anderes Konto verschoben, weil Roman an ihrer Partnerseite das Ziel
 /// gewechselt hat (ledger-g6x1m, Actor `UserInBb`). YNAB verschiebt sie mit derselben Id (Probelauf ledger-q5p0v); sie
 /// bleibt dieselbe Buchung mit derselben Verknüpfung.
@@ -716,6 +723,8 @@ type LedgerEventBody =
     | TransferCounterpartAddedInBb of TransferCounterpartAddedInBbPayload
     /// BB hat die andere Seite eines Übertrags mit weggenommen (ledger-g6x1m). Entscheidung.
     | TransferCounterpartRemovedInBb of TransferCounterpartRemovedInBbPayload
+    /// BB hat die mit weggenommene andere Seite eines Übertrags zurückgeholt (ledger-w4r8t, ohne YNAB-Ziel). Entscheidung.
+    | TransferCounterpartRestoredInBb of TransferCounterpartRestoredInBbPayload
     /// BB hat die andere Seite eines Übertrags beim Zielwechsel ins neue Konto verschoben (ledger-g6x1m). Entscheidung.
     | TransferCounterpartMovedInBb of TransferCounterpartMovedInBbPayload
 
@@ -806,6 +815,7 @@ let eventTypeName (body: LedgerEventBody) : string =
     | EntryDiscardRevokedInBb -> "EntryDiscardRevokedInBb"
     | TransferCounterpartAddedInBb _ -> "TransferCounterpartAddedInBb"
     | TransferCounterpartRemovedInBb _ -> "TransferCounterpartRemovedInBb"
+    | TransferCounterpartRestoredInBb _ -> "TransferCounterpartRestoredInBb"
     | TransferCounterpartMovedInBb _ -> "TransferCounterpartMovedInBb"
 
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
@@ -888,6 +898,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryDiscardRevokedInBb -> 1
     | TransferCounterpartAddedInBb _ -> 1
     | TransferCounterpartRemovedInBb _ -> 1
+    | TransferCounterpartRestoredInBb _ -> 1
     | TransferCounterpartMovedInBb _ -> 1
 
 // ============================================
@@ -1559,6 +1570,12 @@ module Codec =
             Date = get.Required.Field "date" decodeDate
         })
 
+    let encodeCounterpartRestoredInBb (p: TransferCounterpartRestoredInBbPayload) =
+        Encode.object [ "partnerEntryId", encodeEntryId p.PartnerEntryId ]
+
+    let decodeCounterpartRestoredInBb : Decoder<TransferCounterpartRestoredInBbPayload> =
+        Decode.object (fun get -> { PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId })
+
     let encodeCounterpartMovedInBb (p: TransferCounterpartMovedInBbPayload) =
         Encode.object [
             "partnerEntryId", encodeEntryId p.PartnerEntryId
@@ -1896,6 +1913,7 @@ let encodePayload (body: LedgerEventBody) : string =
         | EntryDiscardRevokedInBb -> Encode.object []
         | TransferCounterpartAddedInBb p -> Codec.encodeCounterpartAddedInBb p
         | TransferCounterpartRemovedInBb p -> Codec.encodeCounterpartRemovedInBb p
+        | TransferCounterpartRestoredInBb p -> Codec.encodeCounterpartRestoredInBb p
         | TransferCounterpartMovedInBb p -> Codec.encodeCounterpartMovedInBb p
     Encode.toString 0 json
 
@@ -1989,6 +2007,8 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
         Decode.fromString Codec.decodeCounterpartAddedInBb payload |> Result.map TransferCounterpartAddedInBb
     | "TransferCounterpartRemovedInBb", 1 ->
         Decode.fromString Codec.decodeCounterpartRemovedInBb payload |> Result.map TransferCounterpartRemovedInBb
+    | "TransferCounterpartRestoredInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartRestoredInBb payload |> Result.map TransferCounterpartRestoredInBb
     | "TransferCounterpartMovedInBb", 1 ->
         Decode.fromString Codec.decodeCounterpartMovedInBb payload |> Result.map TransferCounterpartMovedInBb
     | "EntryTransferTargetClearedInBb", 1 ->

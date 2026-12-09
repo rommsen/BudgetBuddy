@@ -511,6 +511,7 @@ module ReadModel =
             | PartnerDeleted -> "In BB weggenommen: die andere Seite des Übertrags ist gelöscht"
             | PartnerDiscarded -> "In BB weggenommen: die andere Seite des Übertrags ist verworfen"
             | TransferCleared -> "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben"
+        | TransferCounterpartRestoredInBb _ -> "In BB zurückgeholt: die andere Seite des Übertrags ist wiederhergestellt"
         | TransferCounterpartMovedInBb p -> $"In BB verschoben nach {p.NewAccountName}: Ziel an der anderen Seite gewechselt"
 
     /// Der Betrag, den ein Ereignis der Buchung gibt (ledger-zfj78, rechte Spalte der Historie nach §7.11): beim

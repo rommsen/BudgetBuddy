@@ -788,7 +788,8 @@ let withoutTargetCommandTests =
 
         // Seit ledger-n2c7d löscht BB ohne Ziel einen ganzen Übertrag samt anderer Seite, wenn es sie als Partner führt
         // (LedgerTransferPairWithoutYnabTests). Hier zeigt nur die Gegenseite auf die Quelle, die Quelle nicht zurück:
-        // die andere Seite ist unbekannt, Löschen lehnt an beiden ab. Wiederherstellen lehnt bis ledger-w4r8t ab.
+        // die andere Seite ist unbekannt, Löschen lehnt an beiden ab. Wiederherstellen ohne Ziel lehnt seit ledger-w4r8t mit
+        // demselben Satz ab: allein zurückgeholt stünde eine Seite ohne Gegenbuchung im Kassenbuch.
         testCase "ohne YNAB-Ziel lehnen Löschen ohne bekannte andere Seite und Wiederherstellen einen ganzen Übertrag auf beiden Seiten ab" <| fun () ->
             let account = freshAccount ()
             let other = freshAccount ()
@@ -807,11 +808,7 @@ let withoutTargetCommandTests =
             // Mit Ziel gelöscht, ohne Ziel wiederhergestellt: abgelehnt, die Gegenbuchung bliebe verwaist.
             for entryId in [ source; counterpart ] do
                 delete (Probe()) entryId |> expectOk "Löschen mit Ziel"
-                expectRefused
-                    restoreWithoutTarget
-                    "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
-                    "Wiederherstellen"
-                    entryId
+                expectRefused restoreWithoutTarget "BB kennt die andere Seite dieses Übertrags nicht." "Wiederherstellen" entryId
                 Expect.isTrue (entryOf entryId).DeletedInYnab "bleibt gelöscht"
 
         testCase "ohne YNAB-Ziel lehnen Löschen und Wiederherstellen eine Buchung mit Übertragszeile im Split ab" <| fun () ->
@@ -907,7 +904,8 @@ let withoutTargetCommandTests =
 
         testCase "ohne YNAB-Ziel lehnt Wiederherstellen ab, wenn nur das Lösch-Ereignis einen Übertrag trägt" <| fun () ->
             // Zustand und Lösch-Ereignis unterscheiden sich, wenn der Spiegel eine ohne YNAB gelöschte Buchung
-            // danach noch ändert. Die Prüfung am Ereignis greift dann allein.
+            // danach noch ändert. Die Prüfung am Ereignis greift dann allein: ein ganzer Übertrag ohne Partner gilt als
+            // Übertrag mit unbekannter anderer Seite (ledger-w4r8t), eine Übertragszeile bleibt bis ledger-s2f8v gesperrt.
             let account = freshAccount ()
             let deletedWith (payload: EntryDeletedInBbPayload) =
                 let entryId = seed (observed account (freshYnabId ()) None)
@@ -921,13 +919,15 @@ let withoutTargetCommandTests =
                     { deletedPayload with
                         YnabTransactionId = None; Category = None
                         Splits = [ line food -20.00m; { Target = ToTransfer (YnabAccountId (Guid.NewGuid()), "Bargeld"); Amount = eur -22.80m; Memo = None } ] }
-            for label, entryId in [ "Übertrag im Ereignis", wholeTransfer; "Übertragszeile im Ereignis", transferLine ] do
+            for label, entryId, expected in
+                [ "Übertrag im Ereignis", wholeTransfer, transferPartnerUnknownReason
+                  "Übertragszeile im Ereignis", transferLine, restoreTransferWithoutYnabReason ] do
                 let entry = entryOf entryId
                 Expect.isTrue
                     (entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone && entry.SplitTransferCounterparts.IsEmpty
                      && List.isEmpty entry.Splits)
                     $"{label}: Zustand ohne Übertrag"
-                expectRefused restoreWithoutTarget restoreTransferWithoutYnabReason label entryId
+                expectRefused restoreWithoutTarget expected label entryId
                 Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
 
         testCase "ohne YNAB-Ziel lehnt Löschen die Gegenseite einer Split-Übertragszeile ab" <| fun () ->
