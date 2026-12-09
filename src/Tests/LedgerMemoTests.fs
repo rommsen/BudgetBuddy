@@ -566,6 +566,7 @@ let private recategorized (oldSplits: TransactionSplit list) (newSplits: Transac
         NewSplits = newSplits
         OldPayee = None
         NewPayee = None
+        SplitTransferCounterparts = None
     }
 
 [<Tests>]

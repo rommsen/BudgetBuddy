@@ -157,7 +157,7 @@ let private held : EntryHeldAsPossibleDuplicatePayload =
 let private seed (events: LedgerEvent list) = appendAndApply events |> run
 
 let private recategorized (actor: Actor) (oldC: CategoryRef option) (newC: CategoryRef option) (entryId: EntryId) =
-    ev entryId actor (EntryRecategorized { OldCategory = oldC; NewCategory = newC; OldSplits = []; NewSplits = []; OldPayee = None; NewPayee = None })
+    ev entryId actor (EntryRecategorized { OldCategory = oldC; NewCategory = newC; OldSplits = []; NewSplits = []; OldPayee = None; NewPayee = None; SplitTransferCounterparts = None })
 
 /// Ein Beispielwert je Typ für die Payloads (Review-Fund zu ledger-v6s7c): Optionen immer `Some`, damit
 /// ein Ereignis, das die Kategorie setzt, eine neue Kategorie mitbringt; jede Guid neu, damit sie von der
@@ -175,6 +175,10 @@ let rec private sampleOf (t: Type) : obj =
     elif t.IsGenericType && t.GetGenericTypeDefinition() = typedefof<list<_>> then
         let empty = Reflection.FSharpType.GetUnionCases t |> Array.find (fun c -> c.Name = "Empty")
         Reflection.FSharpValue.MakeUnion(empty, [||])
+    // Maps leer, wie Listen (ledger-s2f8v: `EntryRecategorized.SplitTransferCounterparts`).
+    elif t.IsGenericType && t.GetGenericTypeDefinition() = typedefof<Map<_, _>> then
+        let pair = typedefof<Tuple<_, _>>.MakeGenericType(t.GetGenericArguments())
+        Activator.CreateInstance(t, [| box (Array.CreateInstance(pair, 0)) |])
     elif Reflection.FSharpType.IsRecord t then
         Reflection.FSharpValue.MakeRecord(t, Reflection.FSharpType.GetRecordFields t |> Array.map (fun f -> sampleOf f.PropertyType))
     elif Reflection.FSharpType.IsUnion t then

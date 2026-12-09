@@ -404,7 +404,7 @@ let transferCommandTests =
                             { Target = ToCategory (catA.CategoryId, catA.CategoryName); Amount = eur -300m; Memo = None }
                             { Target = ToCategory (catB.CategoryId, catB.CategoryName); Amount = eur -200m; Memo = None }
                         ]
-                        OldPayee = Some "Rewe"; NewPayee = Some "Rewe" })
+                        OldPayee = Some "Rewe"; NewPayee = Some "Rewe"; SplitTransferCounterparts = None })
             ]
             |> Async.RunSynchronously
             expectRejected split accounts.Target transferSplitReason

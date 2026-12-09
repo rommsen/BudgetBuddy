@@ -2627,10 +2627,10 @@ let transferPartnerBankImportReason = "Die andere Seite ist ein Bankimport. Ziel
 /// stehen, und ohne YNAB verknüpft sie kein Spiegel mehr.
 let transferPartnerUnknownReason = "BB kennt die andere Seite dieses Übertrags nicht."
 
-/// Eine Aufteilung mit Übertragszeile ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto
-/// falsch da, und eine geänderte Zeile ließe YNABs alte Gegenbuchung verwaist stehen. Den Weg baut ledger-s2f8v.
-/// Ziel wechseln und Aufheben an der Gegenbuchung einer solchen Zeile änderten die Aufteilung mit (ledger-n2c7d).
-let splitTransferWithoutYnabReason = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
+/// Ziel wechseln und Aufheben an der Gegenbuchung einer Übertragszeile ohne YNAB-Ziel (ledger-s2f8v): die Zeile gehört
+/// der Aufteilung der Ursprungsbuchung. Den Betrag sperrt `amountSplitCounterpartReason`.
+let splitCounterpartTransferReason =
+    "Diese Gegenbuchung gehört zu einer Aufteilung. Ziel und Betrag ändern sich über die Aufteilung der Ursprungsbuchung."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
 let describeTransferPushError (error: YnabError) : string =
@@ -2803,10 +2803,12 @@ let private touchesTransfer (entry: Entry) : bool =
     || not entry.SplitTransferCounterparts.IsEmpty
 
 /// Ohne YNAB-Ziel (ledger-n2c7d): warum ein Befehl die andere Seite eines Übertrags nicht allein mitführen kann, oder
-/// `None`. Eine Übertragszeile im Split, ihre Gegenseite und die Gegenbuchung einer solchen Zeile lehnen mit
-/// `splitReason` ab (bis ledger-s2f8v). Ein ganzer Übertrag braucht die andere Seite als Partner (`partner`, aus
-/// `loadPairPartner`), sonst `transferPartnerUnknownReason`. Löschen und Verwerfen nehmen den Partner im selben Anhängen
-/// mit, Ziel wechseln und Aufheben (`setTransferWithoutYnab`, `clearTransferWithoutYnab`) fragen nur ohne Partner.
+/// `None`. Eine aufgeteilte Buchung mit Übertrag und die Gegenbuchung einer Übertragszeile lehnen mit `splitReason` ab:
+/// Ziel wechseln und Aufheben (`setTransferWithoutYnab`, `clearTransferWithoutYnab`) mit
+/// `splitCounterpartTransferReason`; Löschen, Verwerfen und Wiederherstellen führen eine solche Gruppe vorher selbst
+/// (`loadSplitGroup`, ledger-s2f8v) und landen hier nur ohne bekannte Gruppe (`splitCounterpartUnknownReason`). Ein ganzer
+/// Übertrag braucht die andere Seite als Partner (`partner`, aus `loadPairPartner`), sonst `transferPartnerUnknownReason`.
+/// Löschen und Verwerfen nehmen den Partner im selben Anhängen mit, Ziel wechseln und Aufheben fragen nur ohne Partner.
 let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (partner: Entry option) : Async<string option> =
     async {
         if hasTransferLine entry.Splits || not entry.SplitTransferCounterparts.IsEmpty then
@@ -2827,7 +2829,7 @@ let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (part
 /// Weg mit Ziel, der am Schalter allein bleibt. Das Ziel prüft BB nur gegen die eigene Kontenliste
 /// (`Validation.checkTransferTargetInLedger`), ohne Übertrags-Payee und ohne YNABs Payee-Liste; keine Verknüpfung nötig.
 /// Ziel gleich Ist: `CategoryUnchanged` vor der Prüfung der anderen Seite. Ist die Buchung schon ein Übertrag, muss BB die andere
-/// Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitTransferWithoutYnabReason`, sonst
+/// Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitCounterpartTransferReason`, sonst
 /// `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Ereignisse beider Seiten in einem Anhängen
 /// (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel.
 let private setTransferWithoutYnab
@@ -2854,7 +2856,7 @@ let private setTransferWithoutYnab
             else
                 let! partner = loadPairPartner entry
                 let! refusal =
-                    if isTransfer && partner.IsNone then removalRefusalWithoutYnab splitTransferWithoutYnabReason entry partner
+                    if isTransfer && partner.IsNone then removalRefusalWithoutYnab splitCounterpartTransferReason entry partner
                     else async.Return None
                 let! partnerIsImport = partnerIsBankImport partner
                 match refusal with
@@ -3007,12 +3009,103 @@ let replacementPendingText =
 let replacementPendingWithoutYnabReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
 
-/// Ohne YNAB-Ziel (ledger-t8k2h): Verwerfen, Löschen und Wiederherstellen einer Übertragszeile im Split lehnen bis
-/// ledger-s2f8v ab, die Gegenbuchungen der Zeilen führt BB noch nicht. Für einen ganzen Übertrag gelten die Sätze nicht
-/// mehr (Verwerfen und Löschen seit ledger-n2c7d, Wiederherstellen seit ledger-w4r8t).
-let discardTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen."
-let deleteTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen."
-let restoreTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
+let entryDeleteDeletedText = "Die Buchung ist schon gelöscht"
+let entryRestoreMergedText = "Die Buchung ist in YNAB mit einer anderen zusammengelegt."
+
+// --------------------------------------------
+// Übertragszeilen im Split ohne YNAB-Ziel (ledger-s2f8v, ADR 0113 Nachtrag ledger-s2f8v)
+// --------------------------------------------
+
+/// Eine aufgeteilte Buchung mit Übertragszeile, zu der BB nicht so viele lebende Gegenbuchungen kennt, wie sie
+/// Übertragszeilen hat (Alt-Split aus YNAB, bis ledger-v7c6q den Altbestand verknüpft). Split ändern, Löschen, Verwerfen
+/// und Wiederherstellen ohne YNAB-Ziel lehnen ab: BB könnte die Gegenbuchung nicht mitführen.
+let splitCounterpartUnknownReason = "BB kennt die Gegenbuchung dieser Übertragszeile nicht."
+
+
+/// Eine aufgeteilte Buchung mit Übertrag und die Gegenbuchungen ihrer Übertragszeilen, wie BB sie führt (ledger-s2f8v).
+type private SplitGroup = {
+    Split: Entry
+    /// Je Schlüssel von `Split.SplitTransferCounterparts` die Gegenbuchung, wenn sie per `TransferEntryId` auf `Split`
+    /// zeigt; gelöschte mit. In der Reihenfolge der Schlüssel.
+    Counterparts: (string * Entry) list
+}
+
+/// Die Gruppe einer Buchung (ledger-s2f8v): ist sie aufgeteilt mit Übertragszeile oder Zuordnung, ist sie selbst die
+/// aufgeteilte Buchung; zeigt sie per `TransferEntryId` auf eine aufgeteilte Buchung, ist sie die Gegenbuchung einer Zeile
+/// und die Gruppe die der aufgeteilten. Sonst `None`.
+let private loadSplitGroup (entry: Entry) : Async<SplitGroup option> =
+    async {
+        let isSplitWithTransfer (e: Entry) =
+            not (List.isEmpty (splitTransferLines e.Splits)) || not e.SplitTransferCounterparts.IsEmpty
+        let! split =
+            if isSplitWithTransfer entry then
+                async.Return (Some entry)
+            else
+                match entry.TransferEntryId with
+                | Some id ->
+                    async {
+                        let! linked = Ledger.Persistence.loadEntry id
+                        return linked |> Option.filter (fun s -> s.Id <> entry.Id && not (List.isEmpty s.Splits))
+                    }
+                | None -> async.Return None
+        match split with
+        | None -> return None
+        | Some split ->
+            let keys = split.SplitTransferCounterparts |> Map.toList
+            let! loaded = Ledger.Persistence.loadEntries (keys |> List.map snd)
+            let counterparts =
+                keys
+                |> List.choose (fun (key, id) ->
+                    Map.tryFind id loaded
+                    |> Option.filter (fun c -> c.Id <> split.Id && c.TransferEntryId = Some split.Id)
+                    |> Option.map (fun c -> key, c))
+            return Some { Split = split; Counterparts = counterparts }
+    }
+
+/// Die Gegenbuchungen der Gruppe, die als lebend zählen: nicht gelöscht, oder zusammengelegt (dann gesperrt, siehe
+/// `groupMemberLockReason`). Rein.
+let private liveSplitCounterparts (group: SplitGroup) : (string * Entry) list =
+    group.Counterparts |> List.filter (fun (_, c) -> not c.DeletedInYnab || c.MergedIntoEntryId.IsSome)
+
+/// Kennt BB weniger Gegenbuchungen (`known`), als die Aufteilung Übertragszeilen hat? Rein.
+let private splitCounterpartsMissing (splits: TransactionSplit list) (known: int) : bool =
+    List.length (splitTransferLines splits) > known
+
+/// Warum ein Befehl eine andere Buchung der Gruppe nicht mitführen kann (ledger-s2f8v): zurückgehalten, zusammengelegt
+/// (`mergedText`) oder mit offenem Ersatz, mit den Sätzen, die für die Buchung selbst gelten. Sonst `None`. Rein.
+let private groupMemberLockReason (mergedText: string) (other: Entry) : string option =
+    if isHeldAsPossibleDuplicate other then Some possibleDuplicateLockedText
+    elif other.MergedIntoEntryId.IsSome then Some mergedText
+    elif other.PendingReplacement.IsSome then Some replacementPendingWithoutYnabReason
+    else None
+
+/// Löschen und Verwerfen einer Gruppe ohne YNAB-Ziel (ledger-s2f8v): warum es nicht geht, oder `None`. `acting` ist die
+/// Buchung, an der Roman handelt (ihre eigenen Sperren prüft der Befehl vorher). Ist sie eine Gegenbuchung, darf die
+/// aufgeteilte Buchung nicht schon gelöscht sein. Jede andere Buchung der Gruppe darf nicht gesperrt sein
+/// (`groupMemberLockReason`), und BB muss zu jeder Übertragszeile eine lebende Gegenbuchung kennen.
+let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string option =
+    let live = liveSplitCounterparts group
+    let others =
+        (if group.Split.Id = acting.Id then [] else [ group.Split ])
+        @ (live |> List.map snd |> List.filter (fun c -> c.Id <> acting.Id))
+    if group.Split.Id <> acting.Id && group.Split.DeletedInYnab then Some entryDeleteDeletedText
+    else
+        match others |> List.tryPick (groupMemberLockReason entryRestoreMergedText) with
+        | Some reason -> Some reason
+        | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
+        | None -> None
+
+/// Die Ereignisse beim Löschen oder Verwerfen einer Gruppe: an der aufgeteilten Buchung `splitEvent`, an jeder lebenden
+/// Gegenbuchung `TransferCounterpartRemovedInBb` mit `reason` (`PartnerEntryId` ist die aufgeteilte Buchung).
+let private groupRemovalEvents
+    (now: DateTime)
+    (group: SplitGroup)
+    (splitEvent: LedgerEventBody)
+    (reason: TransferCounterpartRemovalReason)
+    : LedgerEvent list =
+    let live = group.Counterparts |> List.map snd |> List.filter (fun c -> not c.DeletedInYnab)
+    { EntryId = group.Split.Id; OccurredAt = now; Actor = UserInBb; Body = splitEvent }
+    :: splitGroupEvents now group.Split live (CounterpartRemoved reason)
 
 /// „Neue Buchung“ als Übertrag ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben dem Weg mit
 /// Ziel: das Konto wie bei jeder erfassten Buchung (`Validation.resolveLedgerBookingAccounts`), das Ziel nur gegen die
@@ -3191,9 +3284,11 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel, bei einem ganzen Übertrag mit dem Wegnehmen der
-/// anderen Seite im selben Anhängen (ledger-n2c7d). Ein offener Ersatz, ein Übertrag mit unbekannter anderer Seite
-/// (`transferPartnerUnknownReason`) und eine Übertragszeile im Split (`discardTransferWithoutYnabReason`, bis
-/// ledger-s2f8v) lehnen dann ab (`removalRefusalWithoutYnab`).
+/// anderen Seite im selben Anhängen (ledger-n2c7d). Eine Aufteilung mit Übertragszeilen verwirft BB mit dem Wegnehmen jeder
+/// lebenden Gegenbuchung ihrer Zeilen (`PartnerDiscarded`) im selben Anhängen (ledger-s2f8v, `groupRemovalEvents`). Ein
+/// offener Ersatz, ein Übertrag mit unbekannter anderer Seite (`transferPartnerUnknownReason`), eine Übertragszeile ohne
+/// bekannte Gegenbuchung (`splitCounterpartUnknownReason`) und eine gesperrte Gegenbuchung (`groupRemovalRefusal`) lehnen
+/// dann ab.
 let discardCapturedBooking
     (now: DateTime)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
@@ -3230,9 +3325,25 @@ let discardCapturedBooking
                             | _ when entry.Cleared = Reconciled -> return Error discardReconciledText
                             | None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
                             | None ->
-                                match! removalRefusalWithoutYnab discardTransferWithoutYnabReason entry partner with
-                                | Some reason -> return Error reason
-                                | None -> return! record None
+                                // ledger-s2f8v: eine Aufteilung mit Übertragszeilen nimmt die Gegenbuchungen der Zeilen mit.
+                                match! loadSplitGroup entry with
+                                | Some group ->
+                                    match groupRemovalRefusal entry group with
+                                    | Some reason -> return Error reason
+                                    | None ->
+                                        do!
+                                            Ledger.Persistence.appendAndApply (
+                                                groupRemovalEvents
+                                                    now
+                                                    group
+                                                    (EntryDiscardedInBb { YnabTransactionId = None })
+                                                    PartnerDiscarded
+                                            )
+                                        return Ok ()
+                                | None ->
+                                    match! removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner with
+                                    | Some reason -> return Error reason
+                                    | None -> return! record None
                             | Some deleteInYnab ->
                                 let! links = Ledger.Persistence.linksForEntry entryId
                                 match currentYnabTransactionId links with
@@ -3298,7 +3409,7 @@ let private clearTransfer
     }
 
 /// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
-/// andere Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitTransferWithoutYnabReason`,
+/// andere Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitCounterpartTransferReason`,
 /// sonst `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Dann `EntryTransferTargetClearedInBb`
 /// (Payee von vor dem Übertrag, ohne ihn „ohne Payee“) und im selben Anhängen das Wegnehmen der anderen Seite. Keine
 /// Verknüpfung nötig, kein Push, kein Fehlschlag. Läuft innerhalb von `setEntryCategory`.
@@ -3335,7 +3446,7 @@ let private clearTransferWithoutYnab
                           WriteBack = CategoryNotSent
                           PreviousTransferAccountId = Some oldTarget }
         | _ ->
-            let! refusal = removalRefusalWithoutYnab splitTransferWithoutYnabReason entry partner
+            let! refusal = removalRefusalWithoutYnab splitCounterpartTransferReason entry partner
             return Error (refusal |> Option.defaultValue transferPartnerUnknownReason)
     }
 
@@ -3396,6 +3507,7 @@ let setEntryCategory
                                             NewSplits = []
                                             OldPayee = entry.Payee
                                             NewPayee = entry.Payee
+                                            SplitTransferCounterparts = None
                                         }
                                     )
                                 ]
@@ -3488,6 +3600,7 @@ let setEntryCategoryBatch
                                         NewSplits = []
                                         OldPayee = entry.Payee
                                         NewPayee = entry.Payee
+                                        SplitTransferCounterparts = None
                                     }
                                 )
                         ]
@@ -4189,14 +4302,73 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
     | Some partnerId -> Ledger.Persistence.loadEntry partnerId
     | None -> async.Return None
 
+/// Plant ohne YNAB-Ziel die Gegenbuchungen der Übertragszeilen beim Speichern einer Aufteilung (ledger-s2f8v,
+/// `splitCounterpartEvents`). Abgelehnt, ohne Ereignis: zu einer alten Übertragszeile kennt BB keine lebende Gegenbuchung
+/// (`splitCounterpartUnknownReason`), ein neues Zeilenziel ist unbekannt, geschlossen oder das eigene Konto
+/// (`Validation.checkTransferTargetInLedger`, die festen Sätze wie beim Übertrag), oder eine Gegenbuchung, an der ein
+/// Ereignis stünde, ist zurückgehalten, zusammengelegt oder hat einen offenen Ersatz (`groupMemberLockReason`, für
+/// zusammengelegt der Satz, mit dem `splitNotChangeableReason` eine gelöschte Buchung ablehnt).
+let private planSplitCounterpartsWithoutYnab
+    (now: DateTime)
+    (entry: Entry)
+    (lines: TransactionSplit list)
+    : Async<Result<SplitCounterpartPlan, string>> =
+    async {
+        let! group = loadSplitGroup entry
+        let live =
+            match group with
+            | Some g when g.Split.Id = entry.Id -> liveSplitCounterparts g
+            | _ -> []
+        if splitCounterpartsMissing entry.Splits (List.length live) then
+            return Error splitCounterpartUnknownReason
+        else
+            let! accounts = Ledger.Persistence.loadAccounts ()
+            let own = accounts |> List.tryFind (fun a -> a.Id = entry.AccountId)
+            let ownYnab =
+                own
+                |> Option.bind (fun a ->
+                    match a.Link with
+                    | YnabMirrored id -> Some id
+                    | BbOwned -> None)
+            let checkedTargets =
+                splitTransferLines lines
+                |> List.map fst
+                |> List.distinct
+                |> List.map (fun target ->
+                    target, Server.Validation.checkTransferTargetInLedger accounts ownYnab target)
+            match checkedTargets |> List.tryPick (fun (_, r) -> match r with Error e -> Some e | Ok _ -> None) with
+            | Some reason -> return Error reason
+            | None ->
+                let targets =
+                    checkedTargets
+                    |> List.choose (fun (target, r) ->
+                        match r with
+                        | Ok account -> Some (target, { Account = account.Id; AccountName = account.Name })
+                        | Error _ -> None)
+                    |> Map.ofList
+                let newIds = lines |> List.map (fun _ -> newEntryId ())
+                let ownName = own |> Option.map (fun a -> a.Name) |> Option.defaultValue ""
+                let plan = splitCounterpartEvents now entry ownYnab ownName live lines targets newIds
+                let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
+                let lock =
+                    live
+                    |> List.tryPick (fun (_, c) ->
+                        if touched.Contains c.Id then groupMemberLockReason "Die Buchung ist in YNAB gelöscht" c else None)
+                match lock with
+                | Some reason -> return Error reason
+                | None -> return Ok plan
+    }
+
 /// Der gemeinsame Ablauf von `setEntrySplits` und `setEntrySplitsWithAmount`. `newAmount`: der
 /// neue Betrag mit Vorzeichen (ADR 0092 Punkt 3), dann gelten zusätzlich die Betrags-Sperren, die
 /// Zeilen werden gegen den neuen Betrag geprüft, und vor `EntryRecategorized` steht
 /// `EntryAmountChangedInBb`; beides geht als ein Ersatz nach YNAB. Ohne YNAB-Ziel (`tools = None`, ADR 0112 Punkt 3
 /// und 4, ledger-h5d2n) schreibt der Befehl nur seine Ereignisse: kein Verknüpfungszwang, keine Prüfung auf ein
-/// Tracking-Konto, kein Push, kein Fehlschlag, `CategoryNotSent`. Eine Übertragszeile in den alten oder neuen Zeilen
-/// lehnt er dann ab (`splitTransferWithoutYnabReason`, bis ledger-s2f8v), einen offenen Ersatz mit
-/// `replacementPendingWithoutYnabReason`.
+/// Tracking-Konto, kein Push, kein Fehlschlag, `CategoryNotSent`, einen offenen Ersatz lehnt er mit
+/// `replacementPendingWithoutYnabReason` ab. Die Gegenbuchungen der Übertragszeilen führt BB dann selbst (ledger-s2f8v,
+/// `planSplitCounterpartsWithoutYnab`): ihre Ereignisse stehen im selben Anhängen hinter `EntryRecategorized`, das die neue
+/// Zuordnung trägt (`SplitTransferCounterparts = Some`). Mit YNAB-Ziel trägt es `None`, die Zuordnung bleibt Sache des
+/// Spiegels (`linkSplitTransferCounterparts`).
 let private changeSplits
     (now: DateTime)
     (tools: SplitWriteTools option)
@@ -4221,17 +4393,26 @@ let private changeSplits
                 match amountLock, splitNotChangeableReason entry with
                 | Some reason, _ -> return Error reason
                 | None, Some reason -> return Error reason
-                | None, None when tools.IsNone && (hasTransferLine entry.Splits || hasTransferLine lines) ->
-                    return Error splitTransferWithoutYnabReason
                 | None, None ->
                     let total =
                         match newAmount with
                         | Some amount -> { entry.Amount with Amount = amount }
                         | None -> entry.Amount
                     let amountChanged = total <> entry.Amount
-                    match classifySplitLines total lines with
-                    | Error reason -> return Error reason
-                    | Ok request ->
+                    // Ohne YNAB-Ziel die Gegenbuchungen der Übertragszeilen (ledger-s2f8v). Die Übertragszeilen ändert die
+                    // Namensauflösung nicht, deshalb plant BB auf den eingegangenen Zeilen.
+                    let! counterpartPlan =
+                        match tools with
+                        | Some _ -> async.Return (Ok None)
+                        | None ->
+                            async {
+                                let! plan = planSplitCounterpartsWithoutYnab now entry lines
+                                return plan |> Result.map Some
+                            }
+                    match counterpartPlan, classifySplitLines total lines with
+                    | Error reason, _ -> return Error reason
+                    | _, Error reason -> return Error reason
+                    | Ok counterpartPlan, Ok request ->
                         let! names = Ledger.Persistence.loadCategoryNames ()
 
                         match resolveSplitNames names request with
@@ -4306,11 +4487,18 @@ let private changeSplits
                                                               NewSplits = newSplits
                                                               OldPayee = entry.Payee
                                                               NewPayee = entry.Payee
+                                                              SplitTransferCounterparts =
+                                                                  counterpartPlan |> Option.map (fun p -> p.Counterparts)
                                                           }
                                                       ) ]
                                                 else
                                                     []
-                                            do! Ledger.Persistence.appendAndApply (amountEvent @ recategorized)
+                                            let counterpartEvents =
+                                                counterpartPlan |> Option.map (fun p -> p.Events) |> Option.defaultValue []
+                                            do!
+                                                Ledger.Persistence.appendAndApply (
+                                                    amountEvent @ recategorized @ counterpartEvents
+                                                )
 
                                             let amountWrite =
                                                 if amountChanged then
@@ -4459,10 +4647,8 @@ let retryCategorizationOrSplitWriteBack
 // ============================================
 
 let entryDeleteNotLinkedText = discardNotLinkedText
-let entryDeleteDeletedText = "Die Buchung ist schon gelöscht"
 let entryDeleteReconciledText = discardReconciledText
 let entryRestoreNotDeletedInBbText = "Nur eine in BB gelöschte Buchung lässt sich wiederherstellen"
-let entryRestoreMergedText = "Die Buchung ist in YNAB mit einer anderen zusammengelegt."
 
 /// Der Stand einer Buchung vor dem Löschen, wie ihn `EntryDeletedInBb` festhält. Rein.
 let deletedInBbPayloadOf (entry: Entry) (ynabTransactionId: string option) (importId: string option) : EntryDeletedInBbPayload =
@@ -4528,9 +4714,12 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel; bei halbem Split-Ersatz mit der in YNAB schon
 /// gelöschten Id. Einen ganzen Übertrag löscht BB dann mit dem Wegnehmen der anderen Seite im selben Anhängen
-/// (ledger-n2c7d); ein Übertrag mit unbekannter anderer Seite (`transferPartnerUnknownReason`), eine Übertragszeile im
-/// Split (`deleteTransferWithoutYnabReason`, bis ledger-s2f8v) und ein offener Ersatz
-/// (`replacementPendingWithoutYnabReason`) lehnen ab.
+/// (ledger-n2c7d); ein Übertrag mit unbekannter anderer Seite (`transferPartnerUnknownReason`) und ein offener Ersatz
+/// (`replacementPendingWithoutYnabReason`) lehnen ab. Eine Aufteilung mit Übertragszeilen löscht BB ohne Ziel samt jeder
+/// lebenden Gegenbuchung ihrer Zeilen in einem Anhängen (ledger-s2f8v, F3): `EntryDeletedInBb` an der aufgeteilten
+/// Buchung, `TransferCounterpartRemovedInBb` (`PartnerDeleted`) an jeder Gegenbuchung, auch wenn Roman an der Gegenbuchung
+/// einer Zeile löscht und auch, wenn die aufgeteilte Buchung ein Bankimport ist. Abgelehnt mit `groupRemovalRefusal`:
+/// eine Übertragszeile ohne bekannte Gegenbuchung, eine gesperrte Buchung der Gruppe, eine schon gelöschte Aufteilung.
 let deleteEntry
     (now: DateTime)
     (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
@@ -4570,11 +4759,40 @@ let deleteEntry
                             }
                         let alreadyDeleted =
                             entry.CategorizationWriteBackFailure |> Option.bind (fun f -> f.YnabDeletedTransactionId)
+                        // ledger-s2f8v: eine Aufteilung mit Übertragszeilen, an ihr oder an der Gegenbuchung einer Zeile.
+                        let! splitGroup =
+                            match deleteInYnab with
+                            | None -> loadSplitGroup entry
+                            | Some _ -> async.Return None
+                        let deleteSplitGroup (group: SplitGroup) =
+                            async {
+                                match groupRemovalRefusal entry group with
+                                | Some reason -> return Error reason
+                                | None ->
+                                    let! splitLinks =
+                                        if group.Split.Id = entryId then async.Return links
+                                        else Ledger.Persistence.linksForEntry group.Split.Id
+                                    let splitAlreadyDeleted =
+                                        group.Split.CategorizationWriteBackFailure
+                                        |> Option.bind (fun f -> f.YnabDeletedTransactionId)
+                                    do!
+                                        Ledger.Persistence.appendAndApply (
+                                            groupRemovalEvents
+                                                now
+                                                group
+                                                (EntryDeletedInBb (
+                                                    deletedInBbPayloadOf group.Split splitAlreadyDeleted (currentImportId splitLinks)
+                                                ))
+                                                PartnerDeleted
+                                        )
+                                    return Ok ()
+                            }
                         let! refusalWithoutYnab =
                             match deleteInYnab with
-                            | None -> removalRefusalWithoutYnab deleteTransferWithoutYnabReason entry partner
+                            | None -> removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner
                             | Some _ -> async.Return None
                         match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
+                        | None, _, _ when splitGroup.IsSome -> return! deleteSplitGroup splitGroup.Value
                         | None, _, _ when refusalWithoutYnab.IsSome -> return Error refusalWithoutYnab.Value
                         // Halber Split-Ersatz ohne Ziel: YNAB hat die Buchung schon gelöscht. Das Ereignis hält die
                         // Id fest, damit ein späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
@@ -4594,13 +4812,61 @@ let deleteEntry
         return result
     }
 
+/// Wiederherstellen einer Aufteilung mit Übertragszeilen ohne YNAB-Ziel (ledger-s2f8v), an der aufgeteilten Buchung oder
+/// an einer ihrer mit weggenommenen Gegenbuchungen (`acting`): `EntryRestoredInBb` ohne YNAB-Ids an der aufgeteilten
+/// Buchung und `TransferCounterpartRestoredInBb` an jeder gelöschten Gegenbuchung, in einem Anhängen. `actingDeletion`
+/// ist das offene Löschen von `acting` selbst, wenn es eins gibt. Abgelehnt, ohne Ereignis und alle Seiten bleiben
+/// gelöscht: die aufgeteilte Buchung ist nicht in BB gelöscht (`entryRestoreNotDeletedInBbText`; hat `acting` ein eigenes
+/// Löschen, `splitCounterpartUnknownReason`), sie oder eine Gegenbuchung ist zurückgehalten, zusammengelegt oder hat einen
+/// offenen Ersatz (`groupMemberLockReason`), oder BB kennt zu einer Übertragszeile keine Gegenbuchung (im Zustand oder im
+/// Lösch-Ereignis, `splitCounterpartUnknownReason`).
+let private restoreSplitGroupWithoutYnab
+    (now: DateTime)
+    (acting: Entry)
+    (group: SplitGroup)
+    (actingDeletion: EntryDeletedInBbPayload option)
+    : Async<Result<unit, string>> =
+    async {
+        let split = group.Split
+        let! splitDeletion =
+            if split.Id = acting.Id then
+                async.Return actingDeletion
+            else
+                async {
+                    let! recorded = Ledger.Persistence.loadEventsForEntry split.Id
+                    return pendingDeletionIn (recorded |> List.map (fun r -> r.Event))
+                }
+        let counterparts = group.Counterparts |> List.map snd
+        match splitDeletion with
+        | Some deleted when split.DeletedInYnab ->
+            let lineCount =
+                max (List.length (splitTransferLines split.Splits)) (List.length (splitTransferLines deleted.Splits))
+            let others = (if split.Id = acting.Id then [] else [ split ]) @ counterparts
+            match others |> List.tryPick (groupMemberLockReason entryRestoreMergedText) with
+            | Some reason -> return Error reason
+            | None when lineCount > List.length counterparts -> return Error splitCounterpartUnknownReason
+            | None ->
+                do!
+                    Ledger.Persistence.appendAndApply (
+                        { EntryId = split.Id
+                          OccurredAt = now
+                          Actor = UserInBb
+                          Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
+                        :: splitGroupEvents now split counterparts CounterpartRestored
+                    )
+                return Ok ()
+        | _ when actingDeletion.IsSome -> return Error splitCounterpartUnknownReason
+        | _ -> return Error entryRestoreNotDeletedInBbText
+    }
+
 /// Wiederherstellen einer Buchung mit Übertrag ohne YNAB-Ziel (ledger-w4r8t, ADR 0112 Punkt 4, ADR 0113): ein eigener
 /// Zweig neben dem Weg mit Ziel, der am Schalter allein bleibt. Ein ganzer Übertrag kommt an beiden Seiten zurück:
 /// `EntryRestoredInBb` ohne YNAB-Ids an `entry` und, ist die andere Seite gelöscht, `TransferCounterpartRestoredInBb`
 /// an ihr, in einem Anhängen (`transferPairEvents` mit `CounterpartRestored`). Die andere Seite findet
-/// `wholeTransferPartnerEvenIfDeleted`; wie sie gelöscht wurde, zählt nicht. Ablehnung ohne Ereignis: eine Übertragszeile
-/// im Split, ihre Gegenseite und die Gegenbuchung einer Zeile (`restoreTransferWithoutYnabReason`, bis ledger-s2f8v,
-/// auch wenn nur das Lösch-Ereignis die Zeile trägt), ein Übertrag mit unbekannter anderer Seite
+/// `wholeTransferPartnerEvenIfDeleted`; wie sie gelöscht wurde, zählt nicht. Eine Aufteilung mit Übertragszeilen und die
+/// Gegenbuchung einer Zeile gehen über `restoreSplitGroupWithoutYnab` (ledger-s2f8v). Ablehnung ohne Ereignis: eine
+/// Übertragszeile nur im Lösch-Ereignis ohne bekannte Gruppe (`splitCounterpartUnknownReason`), ein Übertrag mit
+/// unbekannter anderer Seite
 /// (`transferPartnerUnknownReason`, auch wenn nur das Lösch-Ereignis das Ziel trägt) und eine andere Seite, die
 /// zusammengelegt, zurückgehalten ist oder einen offenen Ersatz hat (die Sätze, die für die Buchung selbst gelten).
 let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: EntryDeletedInBbPayload) : Async<Result<unit, string>> =
@@ -4613,12 +4879,14 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
                     let! loaded = Ledger.Persistence.loadEntry partnerId
                     return wholeTransferPartnerEvenIfDeleted entry loaded
                 }
+        let! splitGroup = loadSplitGroup entry
         let! refusal =
             if hasTransferLine deleted.Splits then
-                async.Return (Some restoreTransferWithoutYnabReason)
+                async.Return (Some splitCounterpartUnknownReason)
             else
-                removalRefusalWithoutYnab restoreTransferWithoutYnabReason entry partner
+                removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner
         match refusal, partner with
+        | _ when splitGroup.IsSome -> return! restoreSplitGroupWithoutYnab now entry splitGroup.Value (Some deleted)
         | Some reason, _ -> return Error reason
         | None, None when deleted.TransferAccountId.IsSome -> return Error transferPartnerUnknownReason
         | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
@@ -4650,7 +4918,9 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
 /// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
 /// (`replacementPendingWithoutYnabReason`) lehnt dann ab. Eine Buchung mit Übertrag läuft in
-/// `restoreTransferWithoutYnab` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück. Mit Ziel und
+/// `restoreTransferWithoutYnab` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück, eine Aufteilung mit
+/// Übertragszeilen samt ihren Gegenbuchungen (ledger-s2f8v, `restoreSplitGroupWithoutYnab`). An der mit weggenommenen
+/// Gegenbuchung einer Übertragszeile (ohne eigenes Löschen) holt „Rückgängig“ ohne Ziel die ganze Aufteilung zurück. Mit Ziel und
 /// einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST und ohne Spiegel: YNAB hat die Buchung nie
 /// gelöscht.
 let restoreDeletedEntry
@@ -4691,7 +4961,19 @@ let restoreDeletedEntry
                                     ]
                                 return Ok ()
                             }
+                        // ledger-s2f8v: die mit weggenommene Gegenbuchung einer Übertragszeile hat kein eigenes Löschen; sie
+                        // holt die ganze Aufteilung zurück.
+                        let! counterpartGroup =
+                            match createInYnab with
+                            | None ->
+                                async {
+                                    let! group = loadSplitGroup entry
+                                    return group |> Option.filter (fun g -> g.Split.Id <> entryId)
+                                }
+                            | Some _ -> async.Return None
                         match pendingDeletionIn events, createInYnab with
+                        | None, None when counterpartGroup.IsSome ->
+                            return! restoreSplitGroupWithoutYnab now entry counterpartGroup.Value None
                         | None, _ -> return Error entryRestoreNotDeletedInBbText
                         | Some _, None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
                         // Zustand und Lösch-Ereignis können sich unterscheiden: nach einem Löschen ohne YNAB hält YNAB die
@@ -5017,12 +5299,54 @@ let private pushMemo
                 | Error err -> return! fail (describeMemoPushError err)
     }
 
+/// Ohne YNAB-Ziel (ledger-s2f8v): ändert sich das Memo einer aufgeteilten Buchung, folgt die Gegenbuchung jeder
+/// Übertragszeile ohne eigenes Memo (`splitCounterpartMemo`). Kennt BB nicht zu jeder Übertragszeile eine lebende
+/// Gegenbuchung (Alt-Split), folgt keine; eine gesperrte Gegenbuchung (`groupMemberLockReason`) folgt nicht. Die
+/// Zuordnung von Zeile und Gegenbuchung ist die von `splitCounterpartEvents`, davon zählen nur die Memo-Ereignisse.
+let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: string option) : Async<LedgerEvent list> =
+    async {
+        match! loadSplitGroup entry with
+        | Some group when group.Split.Id = entry.Id ->
+            let live = liveSplitCounterparts group
+            if splitCounterpartsMissing entry.Splits (List.length live) then
+                return []
+            else
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let targets =
+                    splitTransferLines entry.Splits
+                    |> List.choose (fun (target, _) ->
+                        ledgerAccountOfYnab accounts target
+                        |> Option.map (fun a -> target, { Account = a.Id; AccountName = a.Name }))
+                    |> Map.ofList
+                let complete = splitTransferLines entry.Splits |> List.forall (fun (target, _) -> targets.ContainsKey target)
+                if not complete then
+                    return []
+                else
+                    let unlocked =
+                        live |> List.filter (fun (_, c) -> (groupMemberLockReason entryRestoreMergedText c).IsNone)
+                    let plan =
+                        splitCounterpartEvents
+                            now { entry with Memo = newMemo } None "" live entry.Splits targets
+                            (entry.Splits |> List.map (fun _ -> newEntryId ()))
+                    let unlockedIds = unlocked |> List.map (fun (_, c) -> c.Id) |> Set.ofList
+                    return
+                        plan.Events
+                        |> List.filter (fun e ->
+                            unlockedIds.Contains e.EntryId
+                            && (match e.Body with
+                                | EntryMemoChangedInBb _ -> true
+                                | _ -> false))
+        | _ -> return []
+    }
+
 /// Memo setzen, ändern oder leeren (ADR 0062) und "Rückgängig" (derselbe Befehl mit dem alten
 /// Memo). Die Eingabe läuft durch `normalizeMemo`: getrimmt, leer heißt "kein Memo", zu lang
 /// wird abgelehnt (kein Ereignis, kein Push). Gelöschte und unbekannte Buchungen werden
 /// abgelehnt. Ziel gleich Ist: weder Ereignis noch Push (`MemoUnchanged`). Sonst schreibt der
 /// Befehl zuerst `EntryMemoChangedInBb` und ruft danach den Push (Reihenfolge wie ADR 0050,
-/// Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs.
+/// Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs. Die andere Seite eines ganzen
+/// Übertrags trägt im selben Anhängen dasselbe Memo (ledger-g6x1m); ohne YNAB-Ziel folgt an einer Aufteilung die
+/// Gegenbuchung jeder Übertragszeile ohne eigenes Memo (`splitCounterpartMemoEvents`, ledger-s2f8v).
 let setEntryMemo
     (now: DateTime)
     (push: MemoPush option)
@@ -5052,12 +5376,17 @@ let setEntryMemo
                         // ledger-g6x1m: die andere Seite eines Übertrags trägt im selben Schritt dasselbe Memo; YNAB führt
                         // es ebenso nach (Probelauf ledger-q5p0v), der Spiegel sieht danach keine Änderung.
                         let! partner = loadPairPartner entry
+                        let! splitMemoEvents =
+                            match push with
+                            | None -> splitCounterpartMemoEvents now entry newMemo
+                            | Some _ -> async.Return []
                         do!
                             Ledger.Persistence.appendAndApply (
                                 reviewMarkEvent entryId now UserInBb (
                                     EntryMemoChangedInBb { OldMemo = previous; NewMemo = newMemo }
                                 )
                                 :: transferPairEvents now entry partner (MemoFollowed newMemo)
+                                @ splitMemoEvents
                             )
 
                         let baseline = memoBaseline entry previous

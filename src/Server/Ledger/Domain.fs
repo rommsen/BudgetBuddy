@@ -258,7 +258,8 @@ type Entry = {
     /// "Ohne Kategorie" im Lesepfad.
     TransferAccountId: YnabAccountId option
     /// Gegenbuchungen der Übertrags-Split-Zeilen, Schlüssel ist YNABs Subtransaction-Id
-    /// (ADR 0046). Kardinalität 0..n, unabhängig von `TransferEntryId`.
+    /// (ADR 0046) oder, von BB ohne YNAB-Ziel angelegt, `bb:` und die Id der Gegenbuchung
+    /// (`bbSplitCounterpartKey`, ledger-s2f8v). Kardinalität 0..n, unabhängig von `TransferEntryId`.
     SplitTransferCounterparts: Map<string, EntryId>
     /// In YNAB geloescht gesehen. Die Buchung bleibt im Kassenbuch stehen.
     DeletedInYnab: bool
@@ -893,7 +894,9 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         { e with
             Category = p.NewCategory
             Splits = p.NewSplits
-            Payee = p.NewPayee }
+            Payee = p.NewPayee
+            // ledger-s2f8v: ohne YNAB-Ziel ersetzt die Zuordnung aus dem Ereignis die alte; `None` lässt sie stehen.
+            SplitTransferCounterparts = p.SplitTransferCounterparts |> Option.defaultValue e.SplitTransferCounterparts }
 
     | CashExpenseAdded p ->
         {
@@ -1281,6 +1284,119 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
     | _ -> []
 
 // ============================================
+// Übertragszeilen im Split ohne YNAB-Ziel (ledger-s2f8v, ADR 0113 Nachtrag ledger-s2f8v)
+// ============================================
+
+/// Der Schlüssel, unter dem eine aufgeteilte Buchung die Gegenbuchung einer Übertragszeile führt, wenn BB sie angelegt hat:
+/// `bb:` und die Id der Gegenbuchung. YNABs Subtransaction-Ids beginnen nie so (ledger-s2f8v). Rein.
+let bbSplitCounterpartKey (EntryId id) : string = $"bb:{id}"
+
+/// Die Übertragszeilen einer Aufteilung in ihrer Reihenfolge, mit Zielkonto. Rein.
+let splitTransferLines (splits: TransactionSplit list) : (YnabAccountId * TransactionSplit) list =
+    splits
+    |> List.choose (fun split ->
+        match split.Target with
+        | ToTransfer (account, _) -> Some (account, split)
+        | _ -> None)
+
+/// Wo die Gegenbuchung einer Übertragszeile liegt: das Kassenbuch-Konto des Zeilenziels und sein Name.
+type SplitLineTarget = { Account: LedgerAccountId; AccountName: string }
+
+/// Was das Speichern einer Aufteilung an den Gegenbuchungen ihrer Übertragszeilen ändert: die Ereignisse an den
+/// Gegenbuchungen und die neue Zuordnung Schlüssel zu Gegenbuchung (`EntryRecategorized.SplitTransferCounterparts`).
+type SplitCounterpartPlan = {
+    Events: LedgerEvent list
+    Counterparts: Map<string, EntryId>
+}
+
+/// Das Memo der Gegenbuchung einer Übertragszeile: das der Zeile, ohne Zeilen-Memo das der Buchung (Roman, 2026-12-09). Rein.
+let splitCounterpartMemo (split: Entry) (line: TransactionSplit) : string option =
+    line.Memo |> Option.orElse split.Memo
+
+/// Plant die Gegenbuchungen der Übertragszeilen einer Aufteilung ohne YNAB-Ziel (ledger-s2f8v). Eine Split-Zeile hat
+/// keine Id; Zeile und Gegenbuchung ordnet die Funktion über Zielkonto und Betrag zu: zuerst je Konto bei gleichem
+/// Betrag (minus Zeilenbetrag), dann je Konto in Reihenfolge, dann der Rest in Reihenfolge (Zielwechsel). Eine Zeile ohne
+/// Gegenbuchung bekommt eine neue (`TransferCounterpartAddedInBb` mit der nächsten Id aus `newIds`), eine Gegenbuchung ohne
+/// Zeile fällt weg (`TransferCounterpartRemovedInBb`, `TransferCleared`). An einer zugeordneten Gegenbuchung folgen Konto
+/// (`TransferCounterpartMovedInBb`), Betrag (`EntryAmountChangedInBb`) und Memo (`EntryMemoChangedInBb`), nur wenn sie
+/// abweichen.
+///
+/// `split`: die aufgeteilte Buchung (Id, Datum, Memo). `ownYnabAccount` und `ownAccountName`: ihr Konto, für Payee und
+/// Gegenkonto einer neuen Gegenbuchung. `counterparts`: die lebenden Gegenbuchungen, die BB zu ihr kennt, mit Schlüssel,
+/// in der Reihenfolge der Schlüssel. `lines`: die neuen Zeilen. `targets`: das Kassenbuch-Konto jedes Zeilenziels (vom
+/// Befehl geprüft, `Validation.checkTransferTargetInLedger`). `newIds`: frische Ids, mindestens eine je Übertragszeile.
+/// Actor `UserInBb`. Rein.
+let splitCounterpartEvents
+    (now: DateTime)
+    (split: Entry)
+    (ownYnabAccount: YnabAccountId option)
+    (ownAccountName: string)
+    (counterparts: (string * Entry) list)
+    (lines: TransactionSplit list)
+    (targets: Map<YnabAccountId, SplitLineTarget>)
+    (newIds: EntryId list)
+    : SplitCounterpartPlan =
+    let targetOf (account: YnabAccountId) =
+        match Map.tryFind account targets with
+        | Some target -> target
+        // Der Befehl prüft jedes Zeilenziel vor der Planung; ein fehlendes ist ein Programmierfehler.
+        | None -> invalidOp $"Kein Kassenbuch-Konto für das Ziel {account} einer Übertragszeile"
+    let wanted (line: TransactionSplit) = { line.Amount with Amount = -line.Amount.Amount }
+    // Je Übertragszeile ihre Stelle, ihr Ziel und die Zeile.
+    let lineItems =
+        splitTransferLines lines |> List.mapi (fun index (account, line) -> index, targetOf account, line)
+
+    // Ordnet jeder offenen Zeile (in Reihenfolge) die erste noch freie Gegenbuchung zu, die `fits` erfüllt.
+    let pairUp fits (open': (int * SplitLineTarget * TransactionSplit) list) (free: (string * Entry) list) =
+        let folder (pairs, rest, free) ((_, target, line) as item) =
+            match free |> List.tryFind (fun (_, cp) -> fits target line cp) with
+            | Some found -> (pairs @ [ item, found ]), rest, (free |> List.filter (fun f -> fst f <> fst found))
+            | None -> pairs, rest @ [ item ], free
+        open' |> List.fold folder ([], [], free)
+
+    let sameAmount, open1, free1 =
+        pairUp (fun t l (cp: Entry) -> cp.AccountId = t.Account && cp.Amount = wanted l) lineItems counterparts
+    let sameAccount, open2, free2 = pairUp (fun t _ (cp: Entry) -> cp.AccountId = t.Account) open1 free1
+    let moved, toAdd, toRemove = pairUp (fun _ _ _ -> true) open2 free2
+    // In der Reihenfolge der Zeilen, damit die Ereignisse der Aufteilung folgen.
+    let paired =
+        (sameAmount @ sameAccount @ moved)
+        |> List.sortBy (fun ((index, _, _), _) -> index)
+        |> List.map (fun ((_, target, line), found) -> (target, line), found)
+    let toAdd = toAdd |> List.map (fun (_, target, line) -> target, line)
+
+    let pairEvents ((target: SplitLineTarget, line: TransactionSplit), (_, cp: Entry)) =
+        let moveEvents = transferPairEvents now split (Some cp) (CounterpartMoved (target.Account, target.AccountName))
+        let amountEvents =
+            if cp.Amount = wanted line then []
+            else
+                [ { EntryId = cp.Id; OccurredAt = now; Actor = UserInBb
+                    Body = EntryAmountChangedInBb { OldAmount = cp.Amount; NewAmount = wanted line } } ]
+        let memoEvents = transferPairEvents now split (Some cp) (MemoFollowed (splitCounterpartMemo split line))
+        moveEvents @ amountEvents @ memoEvents
+
+    if List.length newIds < List.length toAdd then
+        invalidOp $"Zu wenige neue Ids für die Gegenbuchungen der Übertragszeilen ({List.length newIds} für {List.length toAdd})"
+    let added = List.zip toAdd (List.truncate (List.length toAdd) newIds)
+    let addEvents ((target: SplitLineTarget, line: TransactionSplit), counterpartId: EntryId) =
+        // Wie beim ganzen Übertrag (`CounterpartAdded`), mit Betrag und Memo der Zeile statt der Buchung.
+        let side = { split with Amount = line.Amount; Memo = splitCounterpartMemo split line }
+        transferPairEvents now side None (CounterpartAdded (counterpartId, target.Account, ownYnabAccount, ownAccountName))
+
+    let removeEvents (_, cp: Entry) = transferPairEvents now split (Some cp) (CounterpartRemoved TransferCleared)
+
+    let kept = paired |> List.map (fun (_, (key, cp: Entry)) -> key, cp.Id)
+    let fresh = added |> List.map (fun (_, id) -> bbSplitCounterpartKey id, id)
+    { Events = (paired |> List.collect pairEvents) @ (added |> List.collect addEvents) @ (toRemove |> List.collect removeEvents)
+      Counterparts = Map.ofList (kept @ fresh) }
+
+/// Die Ereignisse an den Gegenbuchungen der Übertragszeilen, wenn die aufgeteilte Buchung gelöscht oder verworfen wird
+/// (`CounterpartRemoved`) oder zurückkommt (`CounterpartRestored`, nur an gelöschten) (ledger-s2f8v). `PartnerEntryId`
+/// ist immer die aufgeteilte Buchung, auch wenn Roman an einer Gegenbuchung handelt. Rein.
+let splitGroupEvents (now: DateTime) (split: Entry) (counterparts: Entry list) (change: TransferPairChange) : LedgerEvent list =
+    counterparts |> List.collect (fun cp -> transferPairEvents now split (Some cp) change)
+
+// ============================================
 // Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
 // Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
 // ============================================
@@ -1463,6 +1579,7 @@ let recordImportPush
                 NewSplits = splits
                 OldPayee = prevPayee
                 NewPayee = newPayee
+                SplitTransferCounterparts = None
             }
 
         let actor, body =

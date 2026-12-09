@@ -958,8 +958,9 @@ let withoutTargetDiscardTests =
             Expect.equal (eventsOf entryId |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
 
         // Einen ganzen Übertrag verwirft BB ohne Ziel seit ledger-n2c7d samt Gegenbuchung (LedgerTransferPairWithoutYnabTests);
-        // eine Übertragszeile im Split lehnt weiter ab (bis ledger-s2f8v).
-        testCase "ohne YNAB-Ziel lehnt Rückgängig eine Aufteilung mit Übertragszeile ab" <| fun () ->
+        // eine Übertragszeile im Split seit ledger-s2f8v samt Gegenbuchung (LedgerSplitTransferWithoutYnabTests). Hier hat
+        // YNAB die Aufteilung angelegt, BB kennt die Gegenbuchung der Zeile nicht: Rückgängig lehnt weiter ab.
+        testCase "ohne YNAB-Ziel lehnt Rückgängig eine Aufteilung mit Übertragszeile ohne bekannte Gegenbuchung ab" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
             let split = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
@@ -973,7 +974,7 @@ let withoutTargetDiscardTests =
                             { Target = ToTransfer (accounts.TagesgeldYnab, "Tagesgeld ING"); Amount = eur -4m; Memo = None } ] } }
             ]
             |> Async.RunSynchronously
-            expectRefused "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen." "Übertragszeile im Split" split
+            expectRefused "BB kennt die Gegenbuchung dieser Übertragszeile nicht." "Übertragszeile im Split" split
 
         testCase "ohne YNAB-Ziel bleiben abgeglichen, schon gelöscht, wartend und offener Ersatz gesperrt" <| fun () ->
             setup ()

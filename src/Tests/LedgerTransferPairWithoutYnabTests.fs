@@ -550,17 +550,6 @@ let withoutTargetPairTests =
             Expect.equal (deleteWithout (ref 0) y) (Ok ()) "Löschen an der Gegenbuchung"
             Expect.isTrue (entryOf x).DeletedInYnab "der Import ist mitgenommen (F3)"
 
-        // Übertragszeilen im Split bleiben bis ledger-s2f8v gesperrt, auch an der Gegenbuchung einer Zeile: sie zeigt auf
-        // die aufgeteilte Buchung, die BB nicht als Partner führt.
-        testCase "Übertragszeile im Split: Löschen an der Aufteilung und an der Gegenbuchung der Zeile lehnt weiter ab" <| fun () ->
-            let accounts = freshAccounts ()
-            let split, line = seedSplitLine accounts
-            let before = eventTypesOf split @ eventTypesOf line
-            expectRefused "an der Aufteilung" deleteTransferWithoutYnabReason (deleteWithout (ref 0) split)
-            expectRefused "an der Gegenbuchung der Zeile" deleteTransferWithoutYnabReason (deleteWithout (ref 0) line)
-            expectRefused "Betrag an der Gegenbuchung der Zeile" amountSplitCounterpartReason (setEntryAmount at None None line 9m |> run)
-            Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
-
         // Review ledger-n2c7d: an der Gegenbuchung einer Übertragszeile meldeten Ziel wechseln und Aufheben
         // `transferPartnerUnknownReason`, obwohl BB die Aufteilung kennt. Wie Löschen und Verwerfen unterscheiden sie
         // den Fall jetzt und nennen die Aufteilung.
@@ -568,8 +557,8 @@ let withoutTargetPairTests =
             let accounts = freshAccounts ()
             let split, line = seedSplitLine accounts
             let before = eventTypesOf split @ eventTypesOf line
-            expectRefused "Ziel wechseln" splitTransferWithoutYnabReason (setTargetWithout (ref 0) line accounts.C)
-            expectRefused "Aufheben" splitTransferWithoutYnabReason (clearWithout line)
+            expectRefused "Ziel wechseln" splitCounterpartTransferReason (setTargetWithout (ref 0) line accounts.C)
+            expectRefused "Aufheben" splitCounterpartTransferReason (clearWithout line)
             Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
 
         // Review ledger-n2c7d: `isWholeTransfer` schließt aufgeteilte Buchungen nicht aus. Eine Aufteilung, die noch
@@ -769,24 +758,4 @@ let withoutTargetPairTests =
             let before = eventTypesOf x @ eventTypesOf y
             expectRefused "mit weggenommen" entryRestoreNotDeletedInBbText (restoreWithout (ref 0) y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
-
-        // Übertragszeilen im Split bleiben bis ledger-s2f8v gesperrt: die Aufteilung, die Gegenseite einer Zeile und die
-        // Gegenbuchung einer Zeile, mit YNAB-Ziel gelöscht.
-        testCase "Übertragszeile im Split: Wiederherstellen an Aufteilung, Gegenseite und Gegenbuchung der Zeile lehnt weiter ab" <| fun () ->
-            let accounts = freshAccounts ()
-            let split, line = seedSplitLine accounts
-            let counterSide, _ = observedIn accounts.LedgerC -10m [] None
-            appendAndApply [
-                { EntryId = counterSide; OccurredAt = at; Actor = YnabMirror
-                  Body =
-                    EntrySplitTransferCounterpartObservedInYnab {
-                        YnabSubtransactionId = $"sub-w4r8t-{Guid.NewGuid()}"; CounterpartEntryId = newEntryId ()
-                        CounterpartYnabTransactionId = $"ynab-w4r8t-{Guid.NewGuid()}"; SplitAmount = eur -10m } } ]
-            |> run
-            for entryId, label in [ split, "Aufteilung"; counterSide, "Gegenseite"; line, "Gegenbuchung der Zeile" ] do
-                deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore entryId |> run |> unwrap
-                let before = eventTypesOf entryId
-                expectRefused label restoreTransferWithoutYnabReason (restoreWithout (ref 0) entryId)
-                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
-                Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
     ]

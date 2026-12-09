@@ -175,6 +175,7 @@ let private recategorized = EntryRecategorized {
     NewSplits = []
     OldPayee = Some "dm"
     NewPayee = Some "dm-Filiale"
+    SplitTransferCounterparts = None
 }
 
 let private entryIdText (EntryId id) = id.ToString()
@@ -376,6 +377,7 @@ let ledgerDomainTests =
                     NewSplits = splitLines
                     OldPayee = before.Payee
                     NewPayee = before.Payee
+                    SplitTransferCounterparts = None
                 }
             Expect.throws
                 (fun () -> apply (Some before) (eventOn entryId UserInBb wrongSum) |> ignore)
@@ -397,6 +399,7 @@ let ledgerDomainTests =
                     NewSplits = singleLine
                     OldPayee = before.Payee
                     NewPayee = before.Payee
+                    SplitTransferCounterparts = None
                 }
             Expect.throws
                 (fun () -> apply (Some before) (eventOn entryId UserInBb oneLine) |> ignore)

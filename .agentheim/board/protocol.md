@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 15:21 -- Task verified and completed: ledger-s2f8v - "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
+
+**Type:** Work / Task completion
+**Task:** ledger-s2f8v - "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
+**Summary:** Übertragszeilen im Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und folgen Split, Memo, Löschen, Verwerfen und Wiederherstellen
+**Duration:** 55m
+**Verification:** PASS (iteration 2)
+**Files changed:** 15
+**Tests added:** 25
+**ADRs written:** none
+
+---
+
+## 2026-12-09 15:11 -- Verification failed: ledger-s2f8v - Übertragszeilen im Split ohne YNAB-Ziel
+
+**Type:** Work / Verification failure
+**Task:** ledger-s2f8v - Übertragszeilen im Split ohne YNAB-Ziel
+**Iteration:** 1 of 3
+**Reasons:** README-Handänderung **Übertrag (Paar)** ohne Hinweis „ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7“; sonst alles grün (VERIFY: PASS, check:readme-delta Exit 0)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-09 14:34 -- Batch started: [ledger-s2f8v]
 
 **Type:** Work / Batch start

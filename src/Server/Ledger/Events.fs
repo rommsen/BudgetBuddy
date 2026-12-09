@@ -276,6 +276,10 @@ type EntryRecategorizedPayload = {
     NewSplits: TransactionSplit list
     OldPayee: string option
     NewPayee: string option
+    /// Version 2 (ledger-s2f8v): die neue Zuordnung Schlüssel zu Gegenbuchung der Übertragszeilen, wenn BB die
+    /// Gegenbuchungen ohne YNAB-Ziel selbst führt; `Some` ersetzt `Entry.SplitTransferCounterparts`. `None` mit YNAB-Ziel,
+    /// in `setEntryCategory` und `setEntryCategoryBatch` und in Version 1: die Zuordnung bleibt stehen.
+    SplitTransferCounterparts: Map<string, EntryId> option
 }
 
 /// Barbuchung angelegt, vor dem Push (Actor `QuickAdd` oder `Bob`). Verknüpft wird über die
@@ -845,7 +849,8 @@ let categorySettingEventTypes : string list =
 /// schreibt seit ledger-pkrwd Version 2 (`newPayee` darf `null` sein, "Payee entfernt"). `EntryDiscardedInBb`,
 /// `EntryDeletedInBb` und `EntryRestoredInBb` schreiben seit ledger-t8k2h Version 2 (YNAB-Ids dürfen `null` sein,
 /// ohne YNAB-Ziel). `EntryTransferTargetSetInBb` schreibt seit ledger-g6x1m Version 2 (`counterpartEntryId`,
-/// `transferPayeeId` darf `null` sein).
+/// `transferPayeeId` darf `null` sein). `EntryRecategorized` schreibt seit ledger-s2f8v Version 2
+/// (`splitTransferCounterparts`, darf `null` sein).
 let schemaVersion (body: LedgerEventBody) : int =
     match body with
     | EntryObservedInYnab _ -> 2
@@ -862,7 +867,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | EntryImportedFromComdirect _ -> 2
     | EntryImportedFromIng _ -> 1
     | EntryCategorizedByRule _ -> 1
-    | EntryRecategorized _ -> 1
+    | EntryRecategorized _ -> 2
     | CashExpenseAdded _ -> 3
     | EntryLinkedToYnab _ -> 1
     | EntryReviewMarkChangedInBb _ -> 1
@@ -1341,6 +1346,20 @@ module Codec =
             PayeeOverride = get.Optional.Field "payeeOverride" Decode.string
         })
 
+    /// Die Zuordnung Schlüssel zu Gegenbuchung als Liste `{ key, counterpartEntryId }` (ledger-s2f8v).
+    let private encodeSplitCounterparts (counterparts: Map<string, EntryId>) =
+        counterparts
+        |> Map.toList
+        |> List.map (fun (key, counterpart) ->
+            Encode.object [ "key", Encode.string key; "counterpartEntryId", encodeEntryId counterpart ])
+        |> Encode.list
+
+    let private decodeSplitCounterparts : Decoder<Map<string, EntryId>> =
+        Decode.list (
+            Decode.object (fun get ->
+                get.Required.Field "key" Decode.string, get.Required.Field "counterpartEntryId" decodeEntryId))
+        |> Decode.map Map.ofList
+
     let encodeRecategorized (p: EntryRecategorizedPayload) =
         Encode.object [
             "oldCategory", encodeOption encodeCategory p.OldCategory
@@ -1349,8 +1368,10 @@ module Codec =
             "newSplits", encodeSplits p.NewSplits
             "oldPayee", encodeOptionalString p.OldPayee
             "newPayee", encodeOptionalString p.NewPayee
+            "splitTransferCounterparts", encodeOption encodeSplitCounterparts p.SplitTransferCounterparts
         ]
 
+    /// Version 2 (ledger-s2f8v): die Zuordnung der Gegenbuchungen darf fehlen oder `null` sein (`None`).
     let decodeRecategorized : Decoder<EntryRecategorizedPayload> =
         Decode.object (fun get -> {
             OldCategory = get.Optional.Field "oldCategory" decodeCategory
@@ -1359,7 +1380,12 @@ module Codec =
             NewSplits = get.Optional.Field "newSplits" decodeSplits |> Option.defaultValue []
             OldPayee = get.Optional.Field "oldPayee" Decode.string
             NewPayee = get.Optional.Field "newPayee" Decode.string
+            SplitTransferCounterparts = get.Optional.Field "splitTransferCounterparts" decodeSplitCounterparts
         })
+
+    /// Version 1: es gab keine Zuordnung im Ereignis, sie bleibt stehen.
+    let decodeRecategorizedV1 : Decoder<EntryRecategorizedPayload> =
+        decodeRecategorized |> Decode.map (fun p -> { p with SplitTransferCounterparts = None })
 
     let encodeCashExpenseAdded (p: CashExpenseAddedPayload) =
         Encode.object [
@@ -1954,6 +1980,8 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
     | "EntryCategorizedByRule", 1 ->
         Decode.fromString Codec.decodeCategorizedByRule payload |> Result.map EntryCategorizedByRule
     | "EntryRecategorized", 1 ->
+        Decode.fromString Codec.decodeRecategorizedV1 payload |> Result.map EntryRecategorized
+    | "EntryRecategorized", 2 ->
         Decode.fromString Codec.decodeRecategorized payload |> Result.map EntryRecategorized
     | "CashExpenseAdded", 1 ->
         Decode.fromString Codec.decodeCashExpenseAddedV1 payload |> Result.map CashExpenseAdded

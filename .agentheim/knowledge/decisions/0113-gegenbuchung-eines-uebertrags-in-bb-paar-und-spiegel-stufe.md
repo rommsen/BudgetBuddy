@@ -128,3 +128,11 @@ der Ursprungsbuchung. Kennt BB zu einer Übertragszeile keine Gegenbuchung, lehn
 Wiederherstellen ab; den Altbestand verknüpft ledger-v7c6q, solange der Spiegel läuft. Mit YNAB-Ziel bleibt der Weg über
 `pushSplitState` und `linkSplitTransferCounterparts`. Gebaut mit ledger-s2f8v, ohne Aufrufer in der Produktion bis Etappe 4
 Punkt 7.
+
+## Nachtrag 2026-12-09 (ledger-s2f8v, gebaut): Klarstellungen aus dem Bau
+Ohne YNAB-Ziel steht beim Löschen einer Aufteilung mit Übertragszeilen `EntryDeletedInBb` immer an der aufgeteilten
+Buchung, auch wenn Roman an der Gegenbuchung einer Zeile löscht; jede Gegenbuchung bekommt `TransferCounterpartRemovedInBb`
+mit `PartnerEntryId` = aufgeteilte Buchung. „Rückgängig“ an einer mit weggenommenen Gegenbuchung holt die Gruppe über dieses
+Löschen zurück. Als bekannt zählt eine Gegenbuchung, wenn sie in `SplitTransferCounterparts` steht und per `TransferEntryId`
+auf die aufgeteilte Buchung zeigt; ob BB sie angelegt oder der Spiegel sie verknüpft hat, zählt nicht. Eine zusammengelegte
+Gegenbuchung gilt beim Ändern als gesperrt, nicht als unbekannt. Ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7.

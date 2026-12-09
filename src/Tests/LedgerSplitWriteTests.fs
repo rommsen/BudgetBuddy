@@ -655,6 +655,8 @@ let splitCommandTests =
                 Expect.equal p.NewSplits twoLines "NewSplits"
                 Expect.isNone p.NewCategory "keine Kategorie neben den Splits"
                 Expect.isEmpty p.OldSplits "vorher kein Split"
+                // ledger-s2f8v: mit YNAB-Ziel führt der Spiegel die Zuordnung der Gegenbuchungen, das Ereignis lässt sie stehen.
+                Expect.isNone p.SplitTransferCounterparts "mit YNAB-Ziel keine Zuordnung im Ereignis"
             | other -> failtest $"erwartet Recategorized, war {other}"
             Expect.equal (entryOf entryId).Splits twoLines "Zustand"
             Expect.equal probe.Puts [ ynabId, twoLines ] "genau ein PUT"
@@ -1103,6 +1105,7 @@ let splitCommandTests =
                         NewSplits = []
                         OldPayee = Some "Rewe"
                         NewPayee = Some "Rewe"
+                        SplitTransferCounterparts = None
                     }
                 )
                 eventOn entryId UserInBb (EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"{importId}:r1" })
@@ -1468,14 +1471,18 @@ let splitWithoutYnabTests =
                 Expect.isNone entry.AmountWriteBackFailure $"{name}: kein Betrags-Fehlschlag"
                 Expect.isNone entry.CategorizationWriteBackFailure $"{name}: kein Fehlschlag"
 
-        // Bis ledger-s2f8v: ohne Gegenbuchung in BB stünde das Zielkonto falsch da, oder YNABs alte Gegenbuchung bliebe
-        // verwaist stehen.
-        testCase "eine Übertragszeile, neu oder schon vorhanden, wird mit dem Satz abgelehnt" <| fun () ->
-            let sentence = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
+        // Bis ledger-s2f8v lehnte jede Übertragszeile ohne Ziel ab. Seit BB die Gegenbuchungen selbst führt
+        // (LedgerSplitTransferWithoutYnabTests), lehnt nur ab, was BB nicht mitführen kann: ein Zeilenziel außerhalb der
+        // Kassenbuch-Konten, eine vorhandene Übertragszeile ohne bekannte Gegenbuchung (Alt-Split).
+        testCase "ein Zeilenziel außerhalb der Kassenbuch-Konten und eine Übertragszeile ohne bekannte Gegenbuchung werden abgelehnt" <| fun () ->
+            let sentence = "BB kennt die Gegenbuchung dieser Übertragszeile nicht."
             let plain, _, _ = seedPlain ()
-            expectRejectedWithoutTarget plain [ line catA -5.00m; transferLine -7.00m ] sentence "neue Übertragszeile"
+            expectRejectedWithoutTarget
+                plain [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto" "neue Übertragszeile"
             let unlinked = seedUnlinkedOn (seedBbOwnedAccount ())
-            expectRejectedWithoutTarget unlinked [ line catA -5.00m; transferLine -7.00m ] sentence "neue Übertragszeile, BB-eigenes Konto"
+            expectRejectedWithoutTarget
+                unlinked [ line catA -5.00m; transferLine -7.00m ] "Das Zielkonto ist kein offenes Budget-Konto"
+                "neue Übertragszeile, BB-eigenes Konto"
             let withTransfer =
                 seed { observedPayload (freshYnabId ()) (Some (freshImportId ())) with Splits = [ line catA -5.00m; transferLine -7.00m ] }
             expectRejectedWithoutTarget withTransfer twoLines sentence "vorhandene Übertragszeile, ändern"
