@@ -512,7 +512,8 @@ type FetchFailure =
     /// Das Kassenbuch-Schreiben scheiterte für so viele Buchungen (`summarizeLedgerWriteFailures`).
     | BookingFailed of count: int * message: string
 
-/// `bookFetched` mit dem Kassenbuch-Konto, in das gebucht wurde (`None`, wenn das Ziel nicht aufgelöst wurde).
+/// `bookFetched` mit dem Kassenbuch-Konto, in das gebucht wurde (`None`, wenn das Ziel nicht aufgelöst wurde). Das
+/// Konto kommt auch bei `BookingFailed` zurück; den Bankstand legt `fetchAndBook` trotzdem nur bei Erfolg ab.
 let private bookFetchedInto
     (ports: ImportPorts)
     (scheme: ImportScheme)
