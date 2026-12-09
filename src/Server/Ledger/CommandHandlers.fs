@@ -4624,6 +4624,9 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
         | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
         | None, Some p when p.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
         | None, Some p when p.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+        // Ohne Partner kommt hier nichts an: `restoreDeletedEntry` ruft nur bei einem Übertrag im Zustand oder im
+        // Lösch-Ereignis, und jeder dieser Fälle ohne Partner ist oben abgelehnt (`removalRefusalWithoutYnab` bzw. das
+        // Ziel im Lösch-Ereignis). Eine Seite kommt deshalb nie allein zurück.
         | None, _ ->
             do!
                 Ledger.Persistence.appendAndApply (
@@ -4647,8 +4650,9 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
 /// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
 /// (`replacementPendingWithoutYnabReason`) lehnt dann ab. Eine Buchung mit Übertrag läuft in
-/// `restoreTransferWithoutYnab` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
-/// und ohne Spiegel: YNAB hat die Buchung nie gelöscht.
+/// `restoreTransferWithoutYnab` (ledger-w4r8t): ein ganzer Übertrag kommt samt anderer Seite zurück. Mit Ziel und
+/// einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST und ohne Spiegel: YNAB hat die Buchung nie
+/// gelöscht.
 let restoreDeletedEntry
     (now: DateTime)
     (createInYnab: (Ynab.SplitReplacement -> Async<YnabResult<string>>) option)
