@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 14:32 -- Modeling / Refined: ledger-s2f8v - Übertragszeilen im Split ohne YNAB-Ziel mit Gegenbuchung
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Kriterien geschärft (Anlegen, Nachziehen, Löschen, Verwerfen, Wiederherstellen, Sperren, Alt-Splits), Zuordnung über Zielkonto und Betrag, EntryRecategorized v2 mit SplitTransferCounterparts. Roman: Löschen an der Gegenbuchung nimmt alles mit (F3), Memo der Zeile sonst der Buchung, alles in einer Task, Altbestand eigene Task.
+**Split into:** ledger-v7c6q (Altbestand der Split-Gegenbuchungen verknüpfen)
+**ADRs written:** Nachträge in 0112 und 0113
+
+---
+
+## 2026-12-09 14:32 -- Modeling / Captured: ledger-v7c6q - "Altbestand der Split-Gegenbuchungen einmal verknüpfen, solange der Spiegel läuft, damit alte Splits mit Übertragszeile nach dem Schalter änderbar bleiben"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Beim Verfeinern von ledger-s2f8v abgespalten: 197 von 198 alten Splits mit Übertragszeile sind ohne bekannte Gegenbuchung; einmal verknüpfen, solange der Spiegel läuft (Roman 2026-12-09).
+
+---
+
 ## 2026-12-09 08:46 -- Review-Lauf: ledger-w4r8t
 
 **Type:** Review / Review-Lauf

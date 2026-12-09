@@ -4,7 +4,7 @@ title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch
 scope: global
 status: accepted
 date: 2026-12-06
-related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t]
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ledger-v7c6q]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
 ---
 
@@ -132,3 +132,9 @@ Ohne YNAB-Ziel führt BB beide Seiten eines Übertrags allein. Übertrag setzen,
 
 ## Nachtrag 2026-12-09 (ledger-w4r8t): Wiederherstellen eines Übertrags ohne YNAB-Ziel
 Ohne YNAB-Ziel holt Wiederherstellen einen ganzen Übertrag an beiden Seiten in einem Anhängen zurück (`EntryRestoredInBb` ohne YNAB-Ids und `TransferCounterpartRestoredInBb`, ADR 0113 Nachtrag ledger-w4r8t), als eigener Zweig `restoreTransferWithoutYnab` neben dem Weg mit Ziel; „Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen.“ gilt nur noch für Übertragszeilen im Split, ihre Gegenseite und die Gegenbuchung einer Zeile (bis ledger-s2f8v), ein Übertrag ohne bekannte andere Seite lehnt mit „BB kennt die andere Seite dieses Übertrags nicht.“ ab. Ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7.
+
+## Nachtrag 2026-12-09 (ledger-s2f8v, beim Verfeinern beschlossen): Punkt 6 ohne YNAB-Ziel
+Punkt 6 wird ohne YNAB-Ziel mit ledger-s2f8v umgesetzt (ADR 0113, Nachtrag ledger-s2f8v). Mit der Task entfallen
+`splitTransferWithoutYnabReason` und die Sätze zu Löschen, Verwerfen und Wiederherstellen für Übertragszeilen im Split.
+Neu ist „BB kennt die Gegenbuchung dieser Übertragszeile nicht.“ für Alt-Splits ohne bekannte Gegenbuchung, bis
+ledger-v7c6q den Altbestand verknüpft hat.
