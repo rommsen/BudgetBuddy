@@ -5,7 +5,7 @@ nach ADR 0106.
 
 ## Stand
 Zuletzt aktualisiert: 2026-12-09, nach ledger-w4r8t (gelöschten Übertrag ohne YNAB-Ziel wiederherstellen); `todo/` ist
-leer, der Review-Lauf über ledger-w4r8t ist gelaufen.
+leer, der Review-Lauf über ledger-w4r8t ist gelaufen, der Stand ist deployt.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Wiederherstellen ohne YNAB-Ziel gebaut):** ledger-w4r8t ist verfeinert, gebaut und
   integriert (b8e1e370, Verifier PASS in Iteration 1). Ohne YNAB-Ziel holt „Rückgängig“ an einem ganzen Übertrag beide
@@ -18,8 +18,9 @@ leer, der Review-Lauf über ledger-w4r8t ist gelaufen.
   ledger-s2f8v). Kein Feld in `src/Shared/`, am Client nichts geändert. Nachträge in ADR 0112 und ADR 0113, zwei
   Kann-Zeilen in ledger-k4n2s (eine davon: ein Test in `LedgerCashBookingTests` mit zufälligem Datum machte das Gate des
   Verifiers einmal rot, der zweite Lauf war grün). Gate auf `main` vor dem Commit: `VERIFY: PASS` (dotnet 6753, node
-  370, Browser-Tests außer `[fable]` übersprungen). **Nicht deployt, nicht gepusht** (nur Wege ohne Ziel, ohne Aufrufer
-  in der Produktion).
+  370, Browser-Tests außer `[fable]` übersprungen). **Deployt am 2026-12-09 über `scripts/deploy.sh`** samt Review-Fixes
+  (`deploy/main` auf 5d955814, Sweeps grün, alle Container healthy); damit sind auch die Review-Fixes zu ledger-n2c7d in
+  der Produktion. `origin/main` nicht gepusht.
   Prüfliste: ein weiterer Punkt in „Gebaut 09.12. (nicht deployt)“ (vier Dinge, die ohne Roman festgelegt wurden).
   Review-Lauf (review-backend, review-tests): 5 Funde behoben, 1 verworfen, keine Rückfrage. Der wichtigste: die Sperren
   der anderen Seite waren bei lebender anderer Seite ungetestet. Gate danach `VERIFY: PASS` (dotnet 6752, node 370).
