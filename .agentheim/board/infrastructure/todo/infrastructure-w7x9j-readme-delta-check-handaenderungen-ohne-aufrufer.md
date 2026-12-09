@@ -1,7 +1,7 @@
 ---
 id: infrastructure-w7x9j
 title: "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
-status: backlog
+status: todo
 type: feature
 context: infrastructure
 created: 2026-12-09
