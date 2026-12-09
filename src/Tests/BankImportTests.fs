@@ -1527,7 +1527,7 @@ let repeatedFetchTests =
             let failed =
                 Booking.seedImported probe.LedgerAccount reference (fun id ->
                     [ Booking.ev id Ledger.Events.UserInBb (Ledger.Events.EntryRecategorized {
-                          OldCategory = None; NewCategory = Some bbRef; OldSplits = []; NewSplits = []; OldPayee = None; NewPayee = None })
+                          OldCategory = None; NewCategory = Some bbRef; OldSplits = []; NewSplits = []; OldPayee = None; NewPayee = None; SplitTransferCounterparts = None })
                       Booking.ev id Ledger.Events.ComdirectImport (Ledger.Events.EntryPushToYnabFailed { Reason = "Timeout" }) ])
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
             startSyncWith (probe.Build()) |> run |> Booking.counts |> ignore

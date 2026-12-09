@@ -73,6 +73,7 @@ let private recategorized (oldC: CategoryRef option) (newC: CategoryRef option) 
         NewSplits = []
         OldPayee = payee
         NewPayee = payee
+        SplitTransferCounterparts = None
     }
 
 let private failedBody (reason: string) (baseline: CategoryRef option) =
