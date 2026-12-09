@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
+- **Backlog:** 6
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 31
@@ -56,6 +56,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-hgnck** — "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab" (feature) — `backlog/banking-import-hgnck-ing-bankstand-beim-abruf.md`
+- **banking-import-xg30v** — "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)" (feature) — `backlog/banking-import-xg30v-comdirect-bankstand-beim-abruf.md`
 - **banking-import-m7b3z** — "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB" (feature) — `backlog/banking-import-m7b3z-import-push-ohne-ynab-ziel.md`
 - **banking-import-rw1j5** — "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist" (feature) — `backlog/banking-import-rw1j5-abruf-prueft-nur-gegen-das-kassenbuch.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`

@@ -4,16 +4,24 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, ledger-v7c6q (Altbestand der Split-Gegenbuchungen verknüpfen) verworfen; `todo/` ist
-leer, `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
+Zuletzt aktualisiert: 2026-12-09, Punkt 5 (Abgleich) verfeinert, drei Tasks in `todo/`; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
+
+- **2026-12-09 (Etappe 4 Punkt 5, Abgleich verfeinert):** ADR 0114 mit Romans Entscheidungen: Bankstand nur beim Abruf
+  (Comdirect-Girokonto, ING-Importkonten; Consors, Depot, Kreditkarte, Bar ohne Vergleich), Bankstand ist Zustand,
+  verglichen wird der von der Bank bestätigte Saldo (Import-Verknüpfung oder `Cleared`/`Reconciled`, weil Importe in BB
+  als `Uncleared` kommen), `Reconciled` bleibt, Anzeige im Kassenbuch je Konto. In `todo/`: banking-import-xg30v
+  (Comdirect-Saldo als Bankstand), banking-import-hgnck (ING-Saldo per HKSAL), ledger-bvw57 (Lesesicht Bankvergleich).
+  Im Backlog: ledger-j7ke3 (Anzeige), wartet auf eine Skizze.
+  **Nächster Schritt:** `/agentheim:work` für die drei Tasks; parallel die Skizze zu ledger-j7ke3. Danach Punkt 6
+  (Report) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, ledger-v7c6q verworfen):** Die 197 unverknüpften Alt-Splits gab es nur in der Dev-DB
   (Stand 08.11.). Dort lief der Vollabruf der Generation 1 (ledger-nkwqb, 13.11.) nie, und der Spiegel verknüpft nur,
   was er in einem Lauf sieht. Gezählt an einer Kopie der Produktion: 201 Splits mit 210 Übertragszeilen (9 mit zwei
   Zeilen), alle verknüpft, jede Gegenbuchung zeigt zurück, keine in YNAB gelöscht. Verweise in ADR 0112, ADR 0113 und
   der Ledger-README nachgezogen. Lehre: Zahlen vor dem Schalter an der Produktion zählen, nicht an der Dev-DB.
-  **Nächster Schritt:** Punkt 5 (Abgleich) oder Punkt 6 (Report) verfeinern, beide vor Januar. Punkt 4 ist bis auf
-  banking-import-m7b3z (Import-Push ohne Ziel, nach rw1j5) fertig. Weiter empfohlen: `/architecture-review ledger`.
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** Punkt 5 oder Punkt 6 verfeinern. Punkt 4 ist bis auf
+  banking-import-m7b3z (Import-Push ohne Ziel, nach rw1j5) fertig.
 
 - **2026-12-09 (Gate, aus `/learn`):** infrastructure-w7x9j ist gebaut und integriert (10056e2b, Verifier PASS in
   Iteration 1). Anlass: viermal Verifier-FAIL, weil ein README-Satz einen nicht angeschlossenen Weg als live beschrieb.
@@ -1218,6 +1226,10 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    was für Buchungen gilt, die YNAB als `Reconciled` markiert hat (heute sperrt das Befehle). Die Bewertung des
    Geldmarkt-ETF braucht Roman bis zum Termin nicht, `ledger-nb4tv` bleibt hinter dem Termin. Das ETF-Konto selbst
    bleibt ein Konto im Kassenbuch (Punkt 2).
+   Verfeinert am 2026-12-09 (ADR 0114, Roman): Bankstand nur beim Abruf (Comdirect, ING), verglichen mit dem von der
+   Bank bestätigten Saldo (Import oder geprüft), `Reconciled` und seine Sperren bleiben, Anzeige im Kassenbuch je Konto.
+   [ ] `banking-import-xg30v` (Comdirect-Saldo als Bankstand), [ ] `banking-import-hgnck` (ING-Saldo per HKSAL),
+   [ ] `ledger-bvw57` (Lesesicht Bankvergleich), [ ] `ledger-j7ke3` (Anzeige im Kassenbuch, wartet auf Skizze).
 6. **Report „Ausgaben je Kategorie und Monat“** (Roman, 2026-12-04, Vorbild YNABs „Income v Expense“). Gewählte
    Kategorien als Zeilen, Monate als Spalten. Je Kategorie die Summe des Zeitraums, je Monat die Summe aller gewählten
    Kategorien, unten rechts die Gesamtsumme. Zeitraum: letzte 3, 6 oder 12 Monate, letztes Jahr, frei. Die Zelle ist
