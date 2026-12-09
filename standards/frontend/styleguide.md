@@ -821,6 +821,9 @@ Bewegung regelt §6.
 
 **Wann nicht:** eine zweite Hauptaktion „für den Fall“; ein großer Wert ohne Entscheidung dahinter.
 
+**Ausnahme:** Der Dialog „Targets anwenden“ hat keinen gefüllten Knopf. „Anwenden“ bleibt `Secondary` wie in der
+Skizze, damit der Dialog ruhig bleibt (Roman, Prüfliste `f05-anwenden-hauptaktion`, 2026-12-09, Option A).
+
 **Quelle:** ADR 0087 Punkte 23 und 24; Recherche Abschnitt 6, Handy 3, 6 und 8, PC 9.
 
 ### 7.15 Layout-Regeln Handy und PC
