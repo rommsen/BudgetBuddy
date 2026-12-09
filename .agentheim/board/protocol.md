@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:39 -- Review-Lauf: banking-import-hgnck
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-hgnck (541d7f53)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 11, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 881d4d8d, 368aa5a5
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6822 grün, node 456 grün, volles Gate), Sidecar 63 Tests OK
+
+---
+
 ## 2026-12-09 22:30 -- Task verified and completed: banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
 
 **Type:** Work / Task completion
