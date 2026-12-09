@@ -4,8 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, nach ledger-n2c7d (Überträge ohne YNAB-Ziel), dem Deploy von 61fee46f und dem
-Review-Lauf über die Task; `todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-09, nach ledger-w4r8t (gelöschten Übertrag ohne YNAB-Ziel wiederherstellen); `todo/` ist
+leer, der Review-Lauf über ledger-w4r8t steht aus.
+
+- **2026-12-09 (Etappe 4 Punkt 4, Wiederherstellen ohne YNAB-Ziel gebaut):** ledger-w4r8t ist verfeinert, gebaut und
+  integriert (b8e1e370, Verifier PASS in Iteration 1). Ohne YNAB-Ziel holt „Rückgängig“ an einem ganzen Übertrag beide
+  Seiten in einem Anhängen zurück: `EntryRestoredInBb` ohne YNAB-Ids an der gelöschten Seite, das neue Ereignis
+  `TransferCounterpartRestoredInBb` (nur `PartnerEntryId`) an der anderen, eigener Zweig `restoreTransferWithoutYnab`,
+  der Weg mit Ziel ist nicht umgebaut. Beim Verfeinern entschieden: keine Version 3 von `EntryRestoredInBb` (ohne Ziel
+  bleiben beide Seiten verknüpft), und kennt BB die andere Seite nicht, lehnt Wiederherstellen mit „BB kennt die andere
+  Seite dieses Übertrags nicht.“ ab. Lebt die andere Seite, kommt nur die eigene zurück; ist sie zusammengelegt,
+  zurückgehalten oder hat einen offenen Ersatz, lehnt BB ab. Übertragszeilen im Split lehnen weiter ab (bis
+  ledger-s2f8v). Kein Feld in `src/Shared/`, am Client nichts geändert. Nachträge in ADR 0112 und ADR 0113, zwei
+  Kann-Zeilen in ledger-k4n2s (eine davon: ein Test in `LedgerCashBookingTests` mit zufälligem Datum machte das Gate des
+  Verifiers einmal rot, der zweite Lauf war grün). Gate auf `main` vor dem Commit: `VERIFY: PASS` (dotnet 6753, node
+  370, Browser-Tests außer `[fable]` übersprungen). **Nicht deployt, nicht gepusht** (nur Wege ohne Ziel, ohne Aufrufer
+  in der Produktion).
+  Prüfliste: ein weiterer Punkt in „Gebaut 09.12. (nicht deployt)“ (vier Dinge, die ohne Roman festgelegt wurden).
+  **Nächster Schritt:** `/review-agents ledger-w4r8t` (review-backend, review-tests). Dann ledger-s2f8v
+  (Übertragszeilen im Split, nur ohne Ziel) verfeinern und bauen. Roman prüft weiter den Punkt „Übertrag nach dem
+  Deploy mit echten Daten“. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (68d77938, Verifier
   PASS in Iteration 1). Ohne YNAB-Ziel schreiben Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue
@@ -27,7 +45,7 @@ Review-Lauf über die Task; `todo/` ist leer.
   Produktion).
   Prüfliste: ein Punkt in „Gebaut 09.12. (nicht deployt)“ (zwei Sätze und die Sackgasse beim alten Übertrag ohne
   bekannte andere Seite, vom Worker entschieden).
-  **Nächster Schritt:** Roman prüft den Punkt „Übertrag nach dem Deploy mit echten Daten“. Dann ledger-w4r8t (Wiederherstellen ohne Ziel) verfeinern und bauen, dann ledger-s2f8v (Übertragszeilen im Split,
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** Roman prüft den Punkt „Übertrag nach dem Deploy mit echten Daten“. Dann ledger-w4r8t (Wiederherstellen ohne Ziel) verfeinern und bauen, dann ledger-s2f8v (Übertragszeilen im Split,
   nur ohne Ziel). Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
