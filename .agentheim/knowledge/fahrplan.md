@@ -5,7 +5,7 @@ nach ADR 0106.
 
 ## Stand
 Zuletzt aktualisiert: 2026-12-09, nach ledger-s2f8v (Übertragszeilen im Split ohne YNAB-Ziel); `todo/` ist leer, der
-Review-Lauf über ledger-s2f8v steht aus, nicht deployt.
+Review-Lauf über ledger-s2f8v ist gelaufen (8410da20), nicht deployt.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Übertragszeilen im Split ohne YNAB-Ziel gebaut):** ledger-s2f8v ist mit Roman verfeinert,
   gebaut und integriert (31532a6b, Verifier FAIL in Iteration 1 nur an einem README-Satz ohne „ohne Aufrufer“, PASS in
@@ -19,7 +19,8 @@ Review-Lauf über ledger-s2f8v steht aus, nicht deployt.
   in ADR 0112 und ADR 0113, vier Kann-Zeilen in ledger-k4n2s. Gate auf `main` vor dem Commit: `VERIFY: PASS` (dotnet
   6775, node 370, Browser-Tests außer `[fable]` übersprungen). Nicht deployt, `origin/main` nicht gepusht.
   Prüfliste: ein Punkt in „Gebaut 09.12. (nicht deployt)“ (fünf Dinge, die ohne Roman festgelegt wurden).
-  **Nächster Schritt:** `/review-agents` über ledger-s2f8v (review-backend, review-tests). Dann ledger-v7c6q verfeinern.
+  Review-Lauf (review-backend, review-tests): 14 Funde behoben (8410da20), 2 verworfen, 1 Rückfrage (eigene Sperrsätze, Roman: ja). Der wichtigste: eine Gegenbuchung galt schon über ihren Zeiger als Teil der Gruppe; ein veralteter Zeiger löschte eine fremde Aufteilung mit. Gate danach `VERIFY: PASS` (dotnet 6785, node 370).
+  **Nächster Schritt:** ledger-v7c6q (Altbestand der Split-Gegenbuchungen verknüpfen) verfeinern.
   Roman prüft weiter den Punkt „Übertrag nach dem Deploy mit echten Daten“. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Wiederherstellen ohne YNAB-Ziel gebaut):** ledger-w4r8t ist verfeinert, gebaut und
