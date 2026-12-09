@@ -1,7 +1,7 @@
 ---
 id: ledger-n2c7d
 title: "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-07
