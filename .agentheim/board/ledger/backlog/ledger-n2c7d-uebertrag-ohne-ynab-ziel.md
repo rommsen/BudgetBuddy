@@ -60,6 +60,37 @@ Diese Task hebt die Ablehnungen auf.
 - 2026-12-08 (Roman): Neue Fähigkeiten werden nur noch für den Fall ohne YNAB-Ziel gebaut, mit Ziel bleibt der heutige
   Stand (ADR 0112, Nachtrag 2026-12-08). ledger-r8b3k (Wiederherstellen mit Ziel samt Spiegel-Verknüpfung) ist deshalb
   gestrichen, sein BB-Teil steht hier. Vor dem Promoten verfeinern und an den Zeilen nach ledger-g6x1m nachsehen.
+- Am Code nachgesehen am 2026-12-09 (`main` bei 45cb6127, nach ledger-g6x1m und seinem Review-Lauf), noch nicht mit
+  Roman verfeinert. Alle Stellen in `src/Server/Ledger/CommandHandlers.fs`, Funktionen per Namen suchen:
+  - Ablehnungen ohne Ziel heute: `setEntryTransfer` (`transferTargetWithoutYnabReason`, vor Verknüpfung und
+    Ziel-Prüfung), Aufheben im Kategorie-Befehl (`transferClearWithoutYnabReason`), `setEntryAmount`
+    (`amountTransferWithoutYnabReason`, wenn `isWholeTransfer`), „Neue Buchung“ (`bookingTransferWithoutYnabReason` bei
+    `BookAsTransfer`), Verwerfen (`discardTransferWithoutYnabReason`), `deleteEntry`
+    (`deleteTransferWithoutYnabReason`, wenn `touchesTransfer`), `restoreDeletedEntry`
+    (`restoreTransferWithoutYnabReason`, wenn die Buchung oder das Lösch-Ereignis einen Übertrag oder eine
+    Übertragszeile trägt).
+  - Die Paar-Ereignisse sind schon unabhängig von YNAB: `transferPairEvents` in `Domain.fs` (rein) liefert
+    `TransferCounterpartAddedInBb`, `TransferCounterpartMovedInBb`, `TransferCounterpartRemovedInBb` und das
+    nachgezogene Memo. `deleteEntry` hängt sie im Zweig ohne Ziel schon an (`record None`), nur die Ablehnung davor
+    verhindert es.
+  - Offen fürs Verfeinern, Ziel-Auflösung: `setEntryTransfer` nimmt das Ziel als `YnabAccountId` und löst es über
+    `resolveTransferTarget tools.FetchPayees` auf (YNABs Payee-Liste). Ohne Ziel braucht es eine Auflösung nur aus
+    `Ledger.Persistence.loadAccounts`. Ein Konto ohne YNAB-Konto-Id gibt es bis „Konto anlegen ohne YNAB“ nicht; bis
+    dahin bleibt die YNAB-Konto-Id der Schlüssel des Ziels.
+  - Offen fürs Verfeinern, Wartemarke: `TransferCounterpartAddedInBb` setzt im Fold `AwaitsCounterpartLink = true`
+    (`Domain.fs`). Ohne Ziel verknüpft nie ein Spiegel. Heute folgt daraus: `AwaitsYnab` bleibt falsch
+    (`QueryHandlers.fs`, weil kein Ziel aktiv ist), „Erneut senden“ lehnt an der Gegenbuchung mit
+    `retryCounterpartAwaitsText` ab. Vorschlag: Das Ereignis trägt in einer neuen Version, ob die Gegenbuchung auf eine
+    Verknüpfung wartet; Version 1 liest sich als wartend.
+  - Wiederherstellen mit Ziel heute, wie in „What“ beschrieben: `restoreRequestOf` schickt den POST mit
+    `TransferAccountId` der gelöschten Seite, YNAB legt die andere Seite neu an, der Spiegel bringt sie als neue
+    Buchung; die mit weggenommene Seite (`TransferCounterpartRemovedInBb`, Grund `PartnerDeleted`) bleibt in BB
+    gelöscht. `EntryRestoredInBb` trägt heute `OldYnabTransactionId`, `NewYnabTransactionId`, `NewImportId`.
+  - „Rückgängig“ gibt es nur an der Seite mit `EntryDeletedInBb` (`pendingDeletionIn`). An der mit weggenommenen Seite
+    lehnt `restoreDeletedEntry` mit `entryRestoreNotDeletedInBbText` ab.
+  - Vorschlag zum Schnitt: Wiederherstellen ohne Ziel (neue Ereignis-Version, neues Ereignis
+    `TransferCounterpartRestoredInBb`, Fold, Historie) als eigene Task hinter dieser; bis dahin bleibt
+    `restoreTransferWithoutYnabReason` stehen. Die übrigen sieben Wege nutzen nur vorhandene Ereignisse.
 - Abgeteilt aus ledger-g6x1m am 2026-12-07 (Teil 3 des Schnitts im Modell). Risiko niedrig, der Fall ohne Ziel hat bis
   Etappe 4 Punkt 7 keinen Aufrufer in der Produktion.
 - Aus dem Review-Lauf über ledger-p4n7c: `setEntryAmount` lehnt den Betrag eines ganzen Übertrags ohne YNAB-Ziel ab,
