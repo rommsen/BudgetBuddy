@@ -5,7 +5,7 @@ nach ADR 0106.
 
 ## Stand
 Zuletzt aktualisiert: 2026-12-09, nach infrastructure-w7x9j (check:readme-delta prüft Handänderungen); `todo/` ist
-leer, der Review-Lauf über infrastructure-w7x9j steht aus, nicht deployt.
+leer, der Review-Lauf über infrastructure-w7x9j ist gelaufen (5ac867c0), nicht deployt.
 
 - **2026-12-09 (Gate, aus `/learn`):** infrastructure-w7x9j ist gebaut und integriert (10056e2b, Verifier PASS in
   Iteration 1). Anlass: viermal Verifier-FAIL, weil ein README-Satz einen nicht angeschlossenen Weg als live beschrieb.
@@ -14,7 +14,8 @@ leer, der Review-Lauf über infrastructure-w7x9j steht aus, nicht deployt.
   `--unwired` gesetzt ist. CLAUDE.md macht `--hand` zur Pflicht für Worker, Verifier und Conductor. Gegenprobe mit
   ledger-s2f8v: Iteration 1 rot, Iteration 2 grün. Zwei Kann-Zeilen in infrastructure-hgbey. Gate auf `main`:
   `VERIFY: PASS` (dotnet 6785, node 454). Nicht deployt (nur Werkzeug), nicht gepusht.
-  **Nächster Schritt:** `/review-agents` über infrastructure-w7x9j (review-tests). Dann ledger-v7c6q (Altbestand der
+  Review-Lauf (review-tests): 9 Funde behoben (5ac867c0), 1 verworfen; sechs überlebende Mutanten jetzt rot. Gate danach `VERIFY: PASS` (node 456).
+  **Nächster Schritt:** ledger-v7c6q (Altbestand der
   Split-Gegenbuchungen verknüpfen) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Übertragszeilen im Split ohne YNAB-Ziel gebaut):** ledger-s2f8v ist mit Roman verfeinert,
