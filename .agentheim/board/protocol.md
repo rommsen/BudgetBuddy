@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 14:32 -- Modeling / Promoted: ledger-s2f8v - "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-09 14:32 -- Modeling / Refined: ledger-s2f8v - Übertragszeilen im Split ohne YNAB-Ziel mit Gegenbuchung
 
 **Type:** Modeling / Refine
