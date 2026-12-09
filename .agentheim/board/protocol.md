@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 17:25 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 50m (17:00 bis 17:50)
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** w7x9j: 1
+**Commits:** 2
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 0% product-facing / 100% harness / 0% bookkeeping (1 task)
+**Carry-over:** .agentheim/knowledge/fahrplan.md: committed (Fahrplan Stand nach infrastructure-w7x9j)
+
+---
+
 ## 2026-12-09 17:25 -- Task verified and completed: infrastructure-w7x9j - "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
 
 **Type:** Work / Task completion
