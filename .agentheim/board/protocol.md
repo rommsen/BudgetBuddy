@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 08:46 -- Review-Lauf: ledger-w4r8t
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-w4r8t (b8e1e370)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 5, verworfen 1, Rückfrage 0, Ticket 0
+**Commits:** fddd3db3 03fde0fb 
+**Behoben:** fehlender Test für die Sperren bei lebender anderer Seite (Gegenprobe mit abgeschwächten Wächtern rot), Rundlauf des neuen Ereignisses in die reine Liste von LedgerTransferPairTests mit festem gespeichertem Namen, Prüfung der Konstante schemaVersion entfernt, Kommentar am letzten Arm von restoreTransferWithoutYnab, zwei überlange Doc-Zeilen.
+**Verworfen:** Test für die Reihenfolge der drei Sperren an der anderen Seite (zwei Sperren zugleich sind selten, die Reihenfolge an der Buchung selbst ist auch nicht festgelegt).
+**Verifikation:** VERIFY: PASS (dotnet 6752 grün, node 370 grün, Browser-Tests außer [fable] übersprungen)
+
+---
+
 ## 2026-12-09 08:35 -- Work session ended
 
 **Type:** Work / Session end

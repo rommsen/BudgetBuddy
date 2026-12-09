@@ -5,7 +5,7 @@ nach ADR 0106.
 
 ## Stand
 Zuletzt aktualisiert: 2026-12-09, nach ledger-w4r8t (gelöschten Übertrag ohne YNAB-Ziel wiederherstellen); `todo/` ist
-leer, der Review-Lauf über ledger-w4r8t steht aus.
+leer, der Review-Lauf über ledger-w4r8t ist gelaufen.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Wiederherstellen ohne YNAB-Ziel gebaut):** ledger-w4r8t ist verfeinert, gebaut und
   integriert (b8e1e370, Verifier PASS in Iteration 1). Ohne YNAB-Ziel holt „Rückgängig“ an einem ganzen Übertrag beide
@@ -21,8 +21,9 @@ leer, der Review-Lauf über ledger-w4r8t steht aus.
   370, Browser-Tests außer `[fable]` übersprungen). **Nicht deployt, nicht gepusht** (nur Wege ohne Ziel, ohne Aufrufer
   in der Produktion).
   Prüfliste: ein weiterer Punkt in „Gebaut 09.12. (nicht deployt)“ (vier Dinge, die ohne Roman festgelegt wurden).
-  **Nächster Schritt:** `/review-agents ledger-w4r8t` (review-backend, review-tests). Dann ledger-s2f8v
-  (Übertragszeilen im Split, nur ohne Ziel) verfeinern und bauen. Roman prüft weiter den Punkt „Übertrag nach dem
+  Review-Lauf (review-backend, review-tests): 5 Funde behoben, 1 verworfen, keine Rückfrage. Der wichtigste: die Sperren
+  der anderen Seite waren bei lebender anderer Seite ungetestet. Gate danach `VERIFY: PASS` (dotnet 6752, node 370).
+  **Nächster Schritt:** ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel) verfeinern und bauen. Roman prüft weiter den Punkt „Übertrag nach dem
   Deploy mit echten Daten“. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (68d77938, Verifier
