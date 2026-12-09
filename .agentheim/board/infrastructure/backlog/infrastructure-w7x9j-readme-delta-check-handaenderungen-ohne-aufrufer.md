@@ -8,7 +8,7 @@ created: 2026-12-09
 completed:
 depends_on: []
 blocks: []
-tags: [captured, gate, readme-delta, verifier]
+tags: [gate, readme-delta, verifier]
 related_adrs: []
 related_research: []
 prior_art: [infrastructure-b6kzp]
@@ -38,11 +38,21 @@ ledger-s2f8v.
       **Übertrag (Paar)**. Iteration 2: Exit 0.
 - [ ] Ein ALT, das null- oder zweimal vorkommt: Exit 1 mit dem ALT.
 - [ ] Ohne „ohne Aufrufer“ im Delta und ohne `--unwired` greift die neue Prüfung nicht (Exit 0 wie heute).
-- [ ] Tests in `scripts/readme-delta-check.test.mjs`. `./verify.sh` endet mit `VERIFY: PASS`.
+- [ ] `--hand` liest eine Datei mit dem OUTCOME oder dem ganzen RESULT-Block und nimmt jedes Paar aus einer Zeile
+      `- ALT: <text>` und der folgenden Zeile `NEU: <text>` (führende Leerzeichen egal). Ein ALT ohne folgendes NEU
+      ist Exit 2 (Eingabe ungültig). Die NEU-Texte zählen für Prüfung 7 wie Bodies (ein Begriff, der in einem NEU
+      steht, gilt nicht als stehengeblieben).
+- [ ] Satzgrenze der neuen Prüfung: ein Satz endet an „. “, „; “ oder am Ende des Bodies bzw. NEU-Texts; Klammern
+      gehören zum Satz. Die Meldung nennt den Satz und, bei einem NEU, das zugehörige ALT (gekürzt).
+- [ ] Ohne `--hand` verhält sich das Skript für bestehende Aufrufe wie heute; die bestehenden Tests bleiben grün.
+- [ ] Tests in `scripts/readme-delta-check.test.mjs` (reine Funktionen und je ein Aufruf über die Kommandozeile mit
+      Exit-Code). `./verify.sh` endet mit `VERIFY: PASS`.
+- [ ] CLAUDE.md, Abschnitt README-Deltas, nennt den Aufruf mit `--hand` für Worker, Verifier und Conductor; die
+      Kopplung von Skriptpfad und Text in CLAUDE.md (bestehender Wächter) bleibt grün.
 
 ## Notes
-Captured via `quick-capture` on 2026-12-09 aus `/learn`, Inhalt vom Owner freigegeben. Braucht noch einen
-`modeling`-Durchgang vor dem Befördern. Für die Gegenprobe die RESULT-Texte von ledger-s2f8v Iteration 1 und 2 aus
+Captured via `quick-capture` on 2026-12-09 aus `/learn`, Inhalt vom Owner freigegeben; am selben Tag verfeinert
+(Eingabeformat von `--hand`, Satzgrenze, Rückwärtskompatibilität, CLAUDE.md als Kriterium). Für die Gegenprobe die RESULT-Texte von ledger-s2f8v Iteration 1 und 2 aus
 dem Outcome der Task und der Verifier-Note rekonstruieren (die Sidecars sind gelöscht). Iteration 1 unterschied sich
 nur im NEU von **Übertrag (Paar)**: „…, sie folgt ohne YNAB-Ziel der Aufteilung (**Übertragszeile im Split ohne
 YNAB-Ziel**, ledger-s2f8v).“

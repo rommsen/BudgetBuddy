@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 17:00 -- Modeling / Refined: infrastructure-w7x9j - check:readme-delta prüft Handänderungen und Sätze ohne „ohne Aufrufer“
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Eingabeformat von --hand, Satzgrenze, Rückwärtskompatibilität und CLAUDE.md als Kriterien ergänzt; Tag captured entfernt.
+
+---
+
 ## 2026-12-09 16:48 -- Capture / Captured: infrastructure-w7x9j - "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
 
 **Type:** Capture
