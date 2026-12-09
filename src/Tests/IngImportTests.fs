@@ -554,7 +554,7 @@ let bankBalanceTests =
             for secret in [ "87.65"; "87,65"; "1234"; giroIban; extraIban; pin ] do
                 Expect.isFalse (probe.Log.Contains secret) $"{secret} nicht im Log"
 
-        testCase "Ohne Saldo oder mit unlesbarem Saldo wird gebucht, der alte Bankstand bleibt, eine Log-Zeile ohne Inhalt" <| fun () ->
+        testCase "Ohne Saldo oder mit unlesbarem Saldo wird gebucht, der alte Bankstand bleibt, genau eine Log-Zeile mit dem Grund und ohne Betrag" <| fun () ->
             let unreadable iban umsaetze =
                 HttpStatusCode.OK,
                 statementsBodyWith
