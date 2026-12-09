@@ -1,7 +1,7 @@
 ---
 id: ledger-s2f8v
 title: "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-06

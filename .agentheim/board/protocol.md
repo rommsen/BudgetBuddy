@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 14:34 -- Batch started: [ledger-s2f8v]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-s2f8v - "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-09 14:32 -- Modeling / Promoted: ledger-s2f8v - "Übertragszeilen in einem Split bekommen ohne YNAB-Ziel je eine Gegenbuchung in BB und werden bei einer Änderung, beim Löschen und Wiederherstellen des Splits nachgezogen"
 
 **Type:** Modeling / Promote
