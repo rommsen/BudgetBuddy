@@ -130,14 +130,25 @@ let comdirectFetch (bank: BankPort) (request: FetchRequest) : Async<Result<BankT
 /// Der Satz fürs Log, wenn die Saldo-Antwort das Importkonto nicht enthält.
 let balanceAccountMissingDetail = "Importkonto nicht in der Saldo-Antwort"
 
+/// Der Satz fürs Log, wenn die Saldo-Antwort das Importkonto nennt, sein Saldo aber nicht lesbar ist.
+let balanceUnreadableDetail = "Saldo des Importkontos nicht lesbar"
+
+/// Der Satz fürs Log, wenn beim Saldoabruf keine Verbindung besteht. Dann gab es keinen Bankkontakt, also auch keinen
+/// HTTP-Status.
+let balanceNotConnectedDetail = "keine Verbindung zur Bank, kein Saldoabruf"
+
 /// Der quellneutrale Saldoabruf des Comdirect-Ports (ADR 0114): der gebuchte Saldo des Kontos aus
 /// `request.AccountId`, oder das Log-Detail, warum er fehlt (Status und Code, nie ein Antwortrumpf).
 let comdirectFetchBalance (bank: BankPort) (request: FetchRequest) : Async<Result<Money, string>> =
     async {
-        match! bank.FetchBalances () with
-        | Error error -> return Error (bankErrorLogDetail error)
-        | Ok balances ->
-            match balanceOfAccount request.AccountId balances with
-            | Some balance -> return Ok balance
-            | None -> return Error balanceAccountMissingDetail
+        match bank.Status () with
+        | BankAuthRequired -> return Error balanceNotConnectedDetail
+        | BankReady ->
+            match! bank.FetchBalances () with
+            | Error error -> return Error (bankErrorLogDetail error)
+            | Ok balances ->
+                match balanceOfAccount request.AccountId balances with
+                | BalanceFound balance -> return Ok balance
+                | BalanceUnreadable -> return Error balanceUnreadableDetail
+                | AccountNotInAnswer -> return Error balanceAccountMissingDetail
     }

@@ -335,7 +335,7 @@ let dataAccessTests =
         // Saldoabruf (banking-import-xg30v, ADR 0114): dieselbe Sitzung wie der Umsatzabruf, ohne TAN.
         testCase "Saldoabruf: mit den Tokens der Verbindung, die Antwort kommt unverändert an" <| fun () ->
             let probe = Probe(connected (tokensValidFor 600.0 "alt"))
-            let balances = [ { AccountId = "konto"; Balance = { Amount = 12.5m; Currency = "EUR" } } ]
+            let balances = [ { AccountId = "konto"; Balance = Some { Amount = 12.5m; Currency = "EUR" } } ]
             probe.BalanceAnswer <- Ok balances
             let ports = probe.Build()
             Expect.equal (fetchBalancesWith ports |> run) (Ok balances) "die Salden"
