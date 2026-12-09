@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 16:48 -- Capture / Captured: infrastructure-w7x9j - "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
+
+**Type:** Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Aus /learn: check:readme-delta prüft Handänderungen (--hand) und Sätze einer nicht angeschlossenen Fähigkeit ohne „ohne Aufrufer“.
+
+---
+
 ## 2026-12-09 16:12 -- Review-Lauf: ledger-s2f8v
 
 **Type:** Review / Review-Lauf
