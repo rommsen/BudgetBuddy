@@ -2622,13 +2622,10 @@ let transferUnknownPayeeReason = "BB kennt den Payee vor dem Übertrag nicht, bi
 /// R1 (Roman, 2026-12-07, ledger-g6x1m): Ziel wechseln und Aufheben verschöben bzw. löschten die andere Seite mit.
 /// Ist sie ein Bankimport, wiche ihr Konto danach von der Bank ab, und der Abruf brächte ihn nicht wieder.
 let transferPartnerBankImportReason = "Die andere Seite ist ein Bankimport. Ziel und Kategorie bitte dort ändern."
-/// Die Kategorie auf einem Übertrag ohne YNAB-Ziel (Review ledger-p4n7c): `clearTransfer` braucht heute YNAB, ohne
-/// Ziel entstünde ein Fehlschlag, den „Erneut senden“ nicht beheben kann. Den Weg baut ledger-n2c7d.
-let transferClearWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben."
-/// Übertrag setzen ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da,
-/// und ein Ziel ohne Übertrags-Payee braucht Version 2 von `EntryTransferTargetSetInBb` (seit ledger-g6x1m). Den Weg
-/// baut ledger-n2c7d.
-let transferTargetWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht setzen."
+/// Ohne YNAB-Ziel (ledger-n2c7d): ein Übertrag, dessen andere Seite BB nicht als Partner führt (Alt-Übertrag ohne
+/// Verweis, `wholeTransferPartner` ist `None`). Ziel wechseln, Aufheben, Löschen und Verwerfen ließen die andere Seite
+/// stehen, und ohne YNAB verknüpft sie kein Spiegel mehr.
+let transferPartnerUnknownReason = "BB kennt die andere Seite dieses Übertrags nicht."
 
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
 let describeTransferPushError (error: YnabError) : string =
@@ -2785,6 +2782,60 @@ let private targetPairEvents
     // die auch der Spiegel-Lauf nimmt; die Buchung steht in einem Kassenbuch-Konto, Konten löscht BB nicht.
     | _ -> None, []
 
+/// Übertrag setzen oder Ziel wechseln ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): ein eigener Zweig neben dem
+/// Weg mit Ziel, der am Schalter allein bleibt. Das Ziel prüft BB nur gegen die eigene Kontenliste
+/// (`Validation.checkTransferTargetInLedger`), ohne Übertrags-Payee und ohne YNABs Payee-Liste; keine Verknüpfung nötig.
+/// Ist die Buchung schon ein Übertrag, muss BB die andere Seite kennen (`transferPartnerUnknownReason`), R1 gilt wie mit
+/// Ziel. Ereignisse beider Seiten in einem Anhängen (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel.
+let private setTransferWithoutYnab
+    (now: DateTime)
+    (entry: Entry)
+    (target: YnabAccountId)
+    : Async<Result<CategoryChangeOutcome, string>> =
+    async {
+        let! accounts = Ledger.Persistence.loadAccounts ()
+        let! ownAccount = ynabAccountOf entry.AccountId
+        match Server.Validation.checkTransferTargetInLedger accounts ownAccount target with
+        | Error reason -> return Error reason
+        | Ok targetAccount ->
+            let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
+            let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
+            let! partner = loadPairPartner entry
+            let! partnerIsImport = if unchanged then async.Return false else partnerIsBankImport partner
+            if isTransfer && partner.IsNone then
+                return Error transferPartnerUnknownReason
+            elif partnerIsImport then
+                return Error transferPartnerBankImportReason
+            else
+                let! names = Ledger.Persistence.loadCategoryNames ()
+                let outcome change =
+                    { Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                      Change = change
+                      WriteBack = CategoryNotSent
+                      PreviousTransferAccountId = entry.TransferAccountId }
+                if unchanged then
+                    return Ok (outcome CategoryUnchanged)
+                else
+                    let counterpartId, pairEvents = targetPairEvents now accounts entry partner target (newEntryId ())
+                    do!
+                        Ledger.Persistence.appendAndApply (
+                            reviewMarkEvent entry.Id now UserInBb (
+                                EntryTransferTargetSetInBb {
+                                    OldCategory = entry.Category
+                                    OldPayee = entry.Payee
+                                    OldTransferAccountId = entry.TransferAccountId
+                                    NewTransferAccountId = target
+                                    NewTransferAccountName = targetAccount.Name
+                                    TransferPayeeId = None
+                                    NewPayee = Some (transferPayeeName targetAccount.Name)
+                                    CounterpartEntryId = counterpartId
+                                }
+                            )
+                            :: pairEvents
+                        )
+                    return Ok (outcome CategoryChanged)
+    }
+
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
 /// anderes Budget-Konto oder wechselt das Ziel. Dieselben Ablehnungen wie `setEntryCategory`
 /// (unbekannt, in YNAB gelöscht, Split), dazu: nicht verknüpft, das eigene Konto, kein offenes
@@ -2793,9 +2844,8 @@ let private targetPairEvents
 /// (`targetPairEvents`, ledger-g6x1m): eine neu angelegte Gegenbuchung im Konto des Ziels oder die bekannte andere Seite
 /// ins neue Konto verschoben. Ist diese ein Bankimport, lehnt der Befehl ab (R1, `transferPartnerBankImportReason`).
 /// Dann der PUT mit der `transfer_payee_id` des Ziels und ohne `category_id`. Unter der Schreib-Sperre; nach
-/// erfolgreichem PUT stößt `triggerMirror` den Spiegel an (F4). Ohne YNAB-Ziel (`tools = None`, ledger-h5d2n) lehnt der
-/// Befehl nach den Sperren der Buchung ab (`transferTargetWithoutYnabReason`), vor Verknüpfung, Ziel-Prüfung und
-/// Payee-Rückfall, bis ledger-n2c7d.
+/// erfolgreichem PUT stößt `triggerMirror` den Spiegel an (F4). Ohne YNAB-Ziel (`tools = None`) geht der Befehl nach den
+/// Sperren der Buchung in den eigenen Zweig `setTransferWithoutYnab` (ledger-n2c7d).
 let setEntryTransfer
     (now: DateTime)
     (tools: TransferWriteTools option)
@@ -2816,7 +2866,7 @@ let setEntryTransfer
                         | Some SkipTransfer
                         | None ->
                           match tools with
-                          | None -> return Error transferTargetWithoutYnabReason
+                          | None -> return! setTransferWithoutYnab now entry target
                           | Some tools ->
                             let! links = Ledger.Persistence.linksForEntry entryId
                             let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
@@ -2912,10 +2962,9 @@ let replacementPendingText =
 let replacementPendingWithoutYnabReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
 
-/// Ohne YNAB-Ziel lehnen die Wege, die einen Übertrag anfassen, bis ledger-n2c7d ab (ledger-t8k2h): ohne
-/// Gegenbuchung in BB stünde das Zielkonto mit falschem Saldo da, oder eine von YNAB gebrachte Gegenbuchung bliebe
-/// verwaist stehen. Vorbild `amountTransferWithoutYnabReason`.
-let bookingTransferWithoutYnabReason = "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen."
+/// Ohne YNAB-Ziel (ledger-t8k2h): Verwerfen und Löschen einer Übertragszeile im Split lehnen bis ledger-s2f8v ab, die
+/// Gegenbuchungen der Zeilen führt BB noch nicht. Für einen ganzen Übertrag gelten die Sätze seit ledger-n2c7d nicht mehr.
+/// Wiederherstellen lehnt bei jedem Übertrag ab, bis ledger-w4r8t die mit weggenommene andere Seite zurückholt.
 let discardTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen."
 let deleteTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen."
 let restoreTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
@@ -2935,6 +2984,81 @@ let private touchesTransfer (entry: Entry) : bool =
     || hasTransferLine entry.Splits
     || not entry.SplitTransferCounterparts.IsEmpty
 
+/// Ohne YNAB-Ziel (ledger-n2c7d): warum Löschen oder Verwerfen die Buchung nicht allein wegnehmen kann, oder `None`.
+/// Eine Übertragszeile im Split, ihre Gegenseite und die Gegenbuchung einer solchen Zeile lehnen mit `splitReason` ab
+/// (bis ledger-s2f8v). Ein ganzer Übertrag braucht die andere Seite als Partner (`partner`, aus `loadPairPartner`),
+/// sonst `transferPartnerUnknownReason`. Mit Partner nehmen beide Befehle sie im selben Anhängen mit.
+let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (partner: Entry option) : Async<string option> =
+    async {
+        if hasTransferLine entry.Splits || not entry.SplitTransferCounterparts.IsEmpty then
+            return Some splitReason
+        elif partner.IsSome || (entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone) then
+            return None
+        else
+            let! linked =
+                match entry.TransferEntryId with
+                | Some id -> Ledger.Persistence.loadEntry id
+                | None -> async.Return None
+            match linked with
+            | Some side when not (List.isEmpty side.Splits) -> return Some splitReason
+            | _ -> return Some transferPartnerUnknownReason
+    }
+
+/// „Neue Buchung“ als Übertrag ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben dem Weg mit
+/// Ziel: das Konto wie bei jeder erfassten Buchung (`Validation.resolveLedgerBookingAccounts`), das Ziel nur gegen die
+/// Kassenbuch-Konten (`Validation.checkTransferTargetInLedger`, ohne Übertrags-Payee, ohne YNABs Payee-Liste). Dann
+/// `CashExpenseAdded`, `EntryTransferTargetSetInBb` ohne `TransferPayeeId` und die Gegenbuchung im Konto des Ziels in
+/// einem Anhängen (`addCashExpenseWith` ohne Push): kein Aufruf, kein Fehlschlag, kein Spiegel.
+let private addTransferBookingWithoutYnab
+    (now: DateTime)
+    (entryId: EntryId)
+    (tools: LedgerBookingTools)
+    (request: LedgerBookingRequest)
+    (target: YnabAccountId)
+    : Async<Result<LedgerBookingCreated, string>> =
+    async {
+        let! ledgerAccounts = tools.LedgerAccounts ()
+        let! importAccount = tools.ImportAccount ()
+        let resolved =
+            Server.Validation.resolveLedgerBookingAccounts ledgerAccounts [] importAccount { request with Target = None }
+            |> Result.bind (fun (account, _) ->
+                Server.Validation.checkTransferTargetInLedger ledgerAccounts (Some account.YnabAccountId) target
+                |> Result.map (fun targetAccount -> account, targetAccount))
+        match resolved with
+        | Error reason -> return Error reason
+        | Ok (account, targetAccount) ->
+            let input, _ =
+                cashBookingParts {
+                    AccountId = account.LedgerAccountId
+                    Date = request.Date
+                    Amount = request.Amount
+                    IsOutflow = request.IsOutflow
+                    Payee = request.PayeeName
+                    Memo = request.Memo
+                    Category = None
+                }
+            let counterpartId = newEntryId ()
+            let followUps =
+                [ EntryTransferTargetSetInBb {
+                      OldCategory = None
+                      OldPayee = input.Payee
+                      OldTransferAccountId = None
+                      NewTransferAccountId = target
+                      NewTransferAccountName = targetAccount.Name
+                      TransferPayeeId = None
+                      NewPayee = Some (transferPayeeName targetAccount.Name)
+                      CounterpartEntryId = Some counterpartId } ]
+            let pairEventsOf (side: Entry) =
+                transferPairEvents
+                    now
+                    side
+                    None
+                    (CounterpartAdded (counterpartId, targetAccount.Id, Some account.YnabAccountId, account.Name))
+            let! _ = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None tools.TriggerMirror input
+            let (EntryId id) = entryId
+            return Ok { EntryId = id; AccountName = account.Name; PushFailure = None }
+    }
+
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit
 /// Actor `UserInBb`. `request` ist an der API-Grenze geprüft (`Validation.validateLedgerBooking`).
 /// Konto und Ziel prüft `Validation.resolveLedgerBookingAccounts`; jede Ablehnung ohne Ereignis
@@ -2943,8 +3067,8 @@ let private touchesTransfer (entry: Entry) : bool =
 /// ein Konto, steht `EntryTransferTargetSetInBb` im selben Schritt hinter `CashExpenseAdded`, und
 /// der Push trägt `payee_id` gleich der Übertrags-Payee, ohne `category_id`. Ein gescheiterter
 /// Push ist kein Fehler: die Buchung steht im Kassenbuch, `PushFailure` nennt den Grund. Ohne YNAB-Ziel
-/// (`tools.Push = None`, ledger-t8k2h) steht die Buchung nur in BB, `PushFailure = None`; ein Übertrag wird dann
-/// ohne Aufruf abgelehnt (`bookingTransferWithoutYnabReason`).
+/// (`tools.Push = None`, ledger-t8k2h) steht die Buchung nur in BB, `PushFailure = None`; ein Übertrag geht dann in den
+/// eigenen Zweig `addTransferBookingWithoutYnab` (ledger-n2c7d).
 let addLedgerBooking
     (now: DateTime)
     (entryId: EntryId)
@@ -2953,7 +3077,7 @@ let addLedgerBooking
     : Async<Result<LedgerBookingCreated, string>> =
     async {
         match request.Target, tools.Push with
-        | Some (BookAsTransfer _), None -> return Error bookingTransferWithoutYnabReason
+        | Some (BookAsTransfer target), None -> return! addTransferBookingWithoutYnab now entryId tools request target
         | _ ->
             let! ledgerAccounts = tools.LedgerAccounts ()
             let! importAccount = tools.ImportAccount ()
@@ -2965,7 +3089,7 @@ let addLedgerBooking
                 | Some (BookAsTransfer target) ->
                     match tools.FetchPayees with
                     | Some fetchPayees -> withTransferPayeeFallback fetchPayees target resolve budget
-                    // Nicht erreichbar: ohne Ziel lehnt der Befehl einen Übertrag oben ab.
+                    // Nicht erreichbar: ohne Ziel nimmt ein Übertrag oben den eigenen Zweig.
                     | None -> async.Return (resolve budget)
                 | _ -> async.Return (resolve budget)
             match resolved with
@@ -3047,8 +3171,10 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// Scheitert das Löschen, bleibt alles, wie es war. Unter der Schreib-Sperre, der Spiegel danach.
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
-/// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel. Ein offener Ersatz und eine Buchung mit Übertrag
-/// (`discardTransferWithoutYnabReason`, bis ledger-n2c7d) lehnen dann ab.
+/// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel, bei einem ganzen Übertrag mit dem Wegnehmen der
+/// anderen Seite im selben Anhängen (ledger-n2c7d). Ein offener Ersatz, ein Übertrag mit unbekannter anderer Seite
+/// (`transferPartnerUnknownReason`) und eine Übertragszeile im Split (`discardTransferWithoutYnabReason`, bis
+/// ledger-s2f8v) lehnen dann ab (`removalRefusalWithoutYnab`).
 let discardCapturedBooking
     (now: DateTime)
     (origin: EntryId -> Async<(Actor * LedgerEventBody) option>)
@@ -3084,8 +3210,10 @@ let discardCapturedBooking
                             match deleteInYnab with
                             | _ when entry.Cleared = Reconciled -> return Error discardReconciledText
                             | None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
-                            | None when touchesTransfer entry -> return Error discardTransferWithoutYnabReason
-                            | None -> return! record None
+                            | None ->
+                                match! removalRefusalWithoutYnab discardTransferWithoutYnabReason entry partner with
+                                | Some reason -> return Error reason
+                                | None -> return! record None
                             | Some deleteInYnab ->
                                 let! links = Ledger.Persistence.linksForEntry entryId
                                 match currentYnabTransactionId links with
@@ -3150,14 +3278,53 @@ let private clearTransfer
                           PreviousTransferAccountId = Some oldTarget }
     }
 
+/// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
+/// andere Seite kennen (`transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Dann `EntryTransferTargetClearedInBb`
+/// (Payee von vor dem Übertrag, ohne ihn „ohne Payee“) und im selben Anhängen das Wegnehmen der anderen Seite. Keine
+/// Verknüpfung nötig, kein Push, kein Fehlschlag. Läuft innerhalb von `setEntryCategory`.
+let private clearTransferWithoutYnab
+    (now: DateTime)
+    (entry: Entry)
+    (names: Map<Guid, string>)
+    (newCategory: CategoryRef option)
+    : Async<Result<CategoryChangeOutcome, string>> =
+    async {
+        let! partner = loadPairPartner entry
+        match entry.TransferAccountId, partner with
+        | None, _
+        | _, None -> return Error transferPartnerUnknownReason
+        | Some oldTarget, partner ->
+            let! partnerIsImport = partnerIsBankImport partner
+            if partnerIsImport then
+                return Error transferPartnerBankImportReason
+            else
+                do!
+                    Ledger.Persistence.appendAndApply (
+                        reviewMarkEvent entry.Id now UserInBb (
+                            EntryTransferTargetClearedInBb {
+                                OldTransferAccountId = oldTarget
+                                NewCategory = newCategory
+                                OldPayee = entry.Payee
+                                NewPayee = entry.PayeeBeforeTransfer
+                            }
+                        )
+                        :: transferPairEvents now entry partner (CounterpartRemoved TransferCleared)
+                    )
+                return
+                    Ok
+                        { Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                          Change = CategoryChanged
+                          WriteBack = CategoryNotSent
+                          PreviousTransferAccountId = Some oldTarget }
+    }
+
 /// Der Befehl `setEntryCategory` (ADR 0055): lädt die Buchung, lehnt Unzulässiges ab
 /// (Fehler, kein Ereignis), schreibt bei einer Änderung zuerst `EntryRecategorized`
 /// (Actor `UserInBb`) und ruft danach den Push. Ziel gleich Ist (`categorizationIdentity`):
 /// kein Ereignis, kein Push, `CategoryUnchanged`. Läuft unter der Schreib-Sperre
 /// (`WriteGuard`), nie während eines Spiegel-Laufs. Bei einem Übertrag zwischen
 /// Budget-Konten ist es der Weg zurück zur normalen Buchung (`clearTransfer`, ledger-qvjvs); ohne
-/// YNAB-Ziel (`push` oder `transfer` ist `None`) lehnt der Befehl ihn ohne Ereignis ab
-/// (`transferClearWithoutYnabReason`, bis ledger-n2c7d).
+/// Übertrags-Werkzeuge (`transfer = None`, ohne YNAB-Ziel) der eigene Zweig `clearTransferWithoutYnab` (ledger-n2c7d).
 let setEntryCategory
     (now: DateTime)
     (push: CategoryPush option)
@@ -3188,9 +3355,9 @@ let setEntryCategory
                     match targetRef with
                     | Error reason -> return Error reason
                     | Ok newCategory when blocked = Some SkipTransfer ->
-                        match push, transfer with
-                        | Some _, Some transfer -> return! clearTransfer now transfer entry names newCategory
-                        | _ -> return Error transferClearWithoutYnabReason
+                        match transfer with
+                        | Some transfer -> return! clearTransfer now transfer entry names newCategory
+                        | None -> return! clearTransferWithoutYnab now entry names newCategory
                     | Ok newCategory ->
                         let previous = entry.Category |> Option.map (categoryChoiceOf names)
 
@@ -3954,9 +4121,6 @@ let amountSplitCounterpartReason =
 /// Ein Übertrag mit einem Tracking-Konto auf einer der beiden Seiten (Roman, 2026-12-02).
 let amountTrackingTransferReason =
     "Übertrag mit einem Tracking-Konto, der Betrag lässt sich vorerst nur in YNAB ändern"
-/// Der Betrag eines ganzen Übertrags ohne YNAB-Ziel (Review ledger-p4n7c): BB zieht die Gegenbuchung heute
-/// nur nach einem erfolgreichen Update nach, ohne Ziel bliebe das Paar unausgeglichen. Den Weg baut ledger-n2c7d.
-let amountTransferWithoutYnabReason = "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern."
 let amountSplitPendingReason =
     "Die Aufteilung ist noch nicht in YNAB, bitte zuerst erneut senden"
 /// `setEntrySplitsWithAmount` für eine unaufgeteilte Buchung: ihr Betrag geht über `setEntryAmount`.
@@ -4345,8 +4509,10 @@ let pendingDeletionIn (events: LedgerEvent list) : EntryDeletedInBbPayload optio
 /// hinaus: `EntryDeletedInBb` hält die schon gelöschte Id fest, Rückgängig legt den BB-Stand neu an.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDeletedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel; bei halbem Split-Ersatz mit der in YNAB schon
-/// gelöschten Id. Eine Buchung mit Übertrag lehnt dann ab (`deleteTransferWithoutYnabReason`, bis ledger-n2c7d), ein
-/// offener Ersatz mit `replacementPendingWithoutYnabReason`.
+/// gelöschten Id. Einen ganzen Übertrag löscht BB dann mit dem Wegnehmen der anderen Seite im selben Anhängen
+/// (ledger-n2c7d); ein Übertrag mit unbekannter anderer Seite (`transferPartnerUnknownReason`), eine Übertragszeile im
+/// Split (`deleteTransferWithoutYnabReason`, bis ledger-s2f8v) und ein offener Ersatz
+/// (`replacementPendingWithoutYnabReason`) lehnen ab.
 let deleteEntry
     (now: DateTime)
     (deleteInYnab: (string -> Async<YnabResult<unit>>) option)
@@ -4386,8 +4552,12 @@ let deleteEntry
                             }
                         let alreadyDeleted =
                             entry.CategorizationWriteBackFailure |> Option.bind (fun f -> f.YnabDeletedTransactionId)
+                        let! refusalWithoutYnab =
+                            match deleteInYnab with
+                            | None -> removalRefusalWithoutYnab deleteTransferWithoutYnabReason entry partner
+                            | Some _ -> async.Return None
                         match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
-                        | None, _, _ when touchesTransfer entry -> return Error deleteTransferWithoutYnabReason
+                        | None, _, _ when refusalWithoutYnab.IsSome -> return Error refusalWithoutYnab.Value
                         // Halber Split-Ersatz ohne Ziel: YNAB hat die Buchung schon gelöscht. Das Ereignis hält die
                         // Id fest, damit ein späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
                         | None, Some deletedId, _ -> return! record (Some deletedId)
@@ -4417,7 +4587,7 @@ let deleteEntry
 /// YNAB-Ids, ohne YNAB-Konto, ohne `EntryRestoreSentToYnab`, ohne Aufruf und ohne Spiegel, auch wenn das Löschen eine
 /// YNAB-Id festhält (die alte Verknüpfung bleibt die aktuelle); ein offener Ersatz
 /// (`replacementPendingWithoutYnabReason`) und eine Buchung mit Übertrag (`restoreTransferWithoutYnabReason`, bis
-/// ledger-n2c7d) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
+/// ledger-w4r8t) lehnen dann ab. Mit Ziel und einem Löschen ohne YNAB-Id stellt BB nur in BB wieder her, ohne POST
 /// und ohne Spiegel: YNAB hat die Buchung nie gelöscht.
 let restoreDeletedEntry
     (now: DateTime)
@@ -5158,12 +5328,59 @@ let private amountLockReason
         async.Return (Some (accountCheckFailedText (YnabError.Unauthorized "No YNAB token configured")))
     | reason, _, _ -> async.Return reason
 
+/// Der Betrag eines ganzen Übertrags ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig in
+/// `setEntryAmount`: dieselben Sperren wie im Lesepfad (`amountNotChangeableReason` ohne Ziel), dazu muss BB die andere
+/// Seite als Partner führen (`wholeTransferPartner`, sonst `amountTransferUnlinkedReason`). Dann
+/// `EntryAmountChangedInBb` an beiden Seiten in einem Anhängen, die andere mit dem Gegenbetrag (I2). Kein Push, kein
+/// Fehlschlag, `AmountNotSent`.
+let private transferAmountWithoutYnab (now: DateTime) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
+    async {
+        let! loaded = loadTransferPartner entry
+        match amountNotChangeableReason false entry loaded, wholeTransferPartner entry loaded with
+        | Some reason, _ -> return Error reason
+        | None, None -> return Error amountTransferUnlinkedReason
+        | None, Some partner ->
+            let previous = entry.Amount
+            let target = { previous with Amount = newAmount }
+            if target = previous then
+                return
+                    Ok {
+                        PreviousAmount = previous
+                        CurrentAmount = previous
+                        AmountChange = AmountUnchanged
+                        AmountWriteBack = AmountNotSent
+                        CounterpartEntryId = None
+                    }
+            else
+                let partnerTarget = { partner.Amount with Amount = -newAmount }
+                let partnerEvents =
+                    if partnerTarget = partner.Amount then
+                        []
+                    else
+                        [ reviewMarkEvent partner.Id now UserInBb (
+                              EntryAmountChangedInBb { OldAmount = partner.Amount; NewAmount = partnerTarget }
+                          ) ]
+                do!
+                    Ledger.Persistence.appendAndApply (
+                        reviewMarkEvent entry.Id now UserInBb (EntryAmountChangedInBb { OldAmount = previous; NewAmount = target })
+                        :: partnerEvents
+                    )
+                let (EntryId partnerId) = partner.Id
+                return
+                    Ok {
+                        PreviousAmount = previous
+                        CurrentAmount = target
+                        AmountChange = AmountChanged
+                        AmountWriteBack = AmountNotSent
+                        CounterpartEntryId = Some partnerId
+                    }
+    }
+
 /// Den Betrag einer unaufgeteilten Buchung ändern (ADR 0092 Punkt 3) und "Rückgängig" (derselbe
 /// Befehl mit dem alten Betrag). `newAmount` trägt das Vorzeichen (geprüft an der API-Grenze,
 /// `Server.Validation.validateAmountChange`). Abgelehnt ohne Ereignis und ohne Push: unbekannte
 /// Buchung, was `amountNotChangeableReason` sperrt, ein Übertrag mit einem Tracking-Konto auf
-/// einer der beiden Seiten (`isTrackingAccount`, live geprüft), ohne YNAB-Ziel jeder ganze Übertrag
-/// (`amountTransferWithoutYnabReason`, ohne Tracking-Prüfung) und eine aufgeteilte Buchung (ihr
+/// einer der beiden Seiten (`isTrackingAccount`, live geprüft) und eine aufgeteilte Buchung (ihr
 /// Betrag geht mit der Aufteilung, `setEntrySplitsWithAmount`). Ziel gleich Ist: weder Ereignis
 /// noch Push (`AmountUnchanged`). Sonst zuerst `EntryAmountChangedInBb`, danach der Push
 /// (Reihenfolge wie ADR 0050, Punkt 5). Bei einem ganzen Übertrag zieht YNAB die Gegenbuchung mit;
@@ -5171,7 +5388,8 @@ let private amountLockReason
 /// (ledger-t4rk8). Scheitert das Update, bleibt sie unverändert, sonst setzte der Spiegel sie auf
 /// YNABs alten Betrag zurück. Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und
 /// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`. `isTrackingAccount` ist ohne
-/// YNAB-Ziel `None` (ledger-h5d2n): dann gilt kein Konto als Tracking-Konto.
+/// YNAB-Ziel `None` (ledger-h5d2n): dann gilt kein Konto als Tracking-Konto. Einen ganzen Übertrag ohne YNAB-Ziel
+/// (`push = None`) ändert der eigene Zweig `transferAmountWithoutYnab` an beiden Seiten (ledger-n2c7d).
 let setEntryAmount
     (now: DateTime)
     (push: AmountPush option)
@@ -5184,18 +5402,10 @@ let setEntryAmount
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
+            | Some entry when push.IsNone && isWholeTransfer entry -> return! transferAmountWithoutYnab now entry newAmount
             | Some entry ->
                 let! partner = loadTransferPartner entry
-                let! lockReason =
-                    match push with
-                    // Ohne YNAB-Ziel ein ganzer Übertrag: abgelehnt vor der Tracking-Prüfung, die übrigen Sperrgründe
-                    // gehen vor (Review ledger-p4n7c, bis ledger-n2c7d).
-                    | None when isWholeTransfer entry ->
-                        async.Return (
-                            amountNotChangeableReason push.IsSome entry partner
-                            |> Option.orElse (Some amountTransferWithoutYnabReason)
-                        )
-                    | _ -> amountLockReason push.IsSome isTrackingAccount entry partner
+                let! lockReason = amountLockReason push.IsSome isTrackingAccount entry partner
                 match lockReason with
                 | Some reason -> return Error reason
                 | None when not (List.isEmpty entry.Splits) -> return Error amountSplitRouteReason

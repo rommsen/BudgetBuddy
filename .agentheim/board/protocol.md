@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 07:08 -- Task verified and completed: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
+
+**Type:** Work / Task completion
+**Task:** ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
+**Summary:** Ohne YNAB-Ziel führt BB beide Seiten eines Übertrags allein (setzen, Ziel wechseln, aufheben, Betrag, Neue Buchung, verwerfen, löschen), Wiederherstellen und Übertragszeilen im Split lehnen weiter ab
+**Duration:** 1h 05m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 13
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 06:09 -- Batch started: [ledger-n2c7d]
 
 **Type:** Work / Batch start

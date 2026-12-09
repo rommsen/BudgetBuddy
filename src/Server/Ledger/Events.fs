@@ -352,7 +352,7 @@ type EntryTransferTargetSetInBbPayload = {
     NewTransferAccountId: YnabAccountId
     NewTransferAccountName: string
     /// YNABs `transfer_payee_id` des Ziels. Version 1 trug sie immer; seit Version 2 (ledger-g6x1m) eine Option, damit
-    /// ein Übertrag ohne YNAB-Ziel sie nicht braucht (geschrieben ohne sie erst mit ledger-n2c7d).
+    /// ein Übertrag ohne YNAB-Ziel sie nicht braucht (ohne sie geschrieben seit ledger-n2c7d).
     TransferPayeeId: string option
     NewPayee: string option
     /// Die andere Seite des Übertrags in BB (ledger-g6x1m, Version 2): die von BB im selben Schritt angelegte

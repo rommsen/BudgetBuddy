@@ -569,17 +569,18 @@ let commandTests =
 
         // Review ledger-p4n7c: ohne YNAB-Ziel schrieb der Betrag eines ganzen Übertrags sein Ereignis nur auf einer
         // Seite (das Nachziehen der Gegenbuchung läuft nur nach `AmountSent`), sobald der Tracking-Port `Ok false`
-        // liefert. Das Paar wäre in BB unausgeglichen. Bis ledger-g6x1m lehnt der Befehl ohne Ereignis ab.
-        testCase "ohne YNAB-Ziel: Betrag eines ganzen Übertrags abgelehnt, kein Ereignis auf beiden Seiten" <| fun () ->
+        // liefert. Das Paar wäre in BB unausgeglichen. Seit ledger-n2c7d schreibt der Befehl ohne Ziel beide Seiten in
+        // einem Schritt, hier an einem Paar aus YNAB, an jeder Seite.
+        testCase "ohne YNAB-Ziel: Betrag eines ganzen Übertrags an jeder Seite, die andere folgt im selben Schritt" <| fun () ->
             let pair = seedTransferPair ()
-            let beforeA, beforeB = eventTypesOf pair.A, eventTypesOf pair.B
+            let outcome = setEntryAmount at None None pair.A -20.00m |> Async.RunSynchronously |> unwrap
+            Expect.equal outcome.AmountWriteBack AmountNotSent "an A: nicht gesendet"
+            Expect.equal outcome.CounterpartEntryId (Some (let (EntryId g) = pair.B in g)) "an A: B nachgezogen"
+            Expect.equal (entryOf pair.B).Amount (eur 20.00m) "B folgt"
+            setEntryAmount at None None pair.B 15.00m |> Async.RunSynchronously |> unwrap |> ignore
+            Expect.equal (entryOf pair.A).Amount (eur -15.00m) "an B: A folgt"
             for entryId in [ pair.A; pair.B ] do
-                Expect.equal
-                    (setEntryAmount at None None entryId -20.00m |> Async.RunSynchronously)
-                    (Error "Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern.")
-                    "abgelehnt"
-            Expect.equal (eventTypesOf pair.A) beforeA "kein Ereignis auf A"
-            Expect.equal (eventTypesOf pair.B) beforeB "kein Ereignis auf B"
+                Expect.isNone (entryOf entryId).AmountWriteBackFailure "kein Fehlschlag"
 
         testCase "ohne YNAB-Ziel: Erneut senden tut nichts, ruft keine Split-Werkzeuge und keinen Spiegel, der Fehlschlag bleibt" <| fun () ->
             let account = freshAccount ()

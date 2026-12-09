@@ -797,6 +797,22 @@ let checkTransferTarget
             | None -> Error transferNoPayeeText
             | Some payeeId -> Ok { TargetAccountId = target; TargetName = account.Name; TransferPayeeId = payeeId }
 
+/// Das Ziel eines Übertrags ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): nur gegen BBs eigene Kontenliste
+/// (`Ledger.Persistence.loadAccounts`), ohne Übertrags-Payee und ohne YNABs Payee-Liste. Schlüssel bleibt die
+/// YNAB-Konto-Id. Nicht das eigene Konto (`own`), sonst ein offenes Kassenbuch-Konto mit dieser YNAB-Konto-Id; die
+/// erste verletzte Regel ist der Fehler, mit denselben Sätzen wie `checkTransferTarget`. Rein.
+let checkTransferTargetInLedger
+    (accounts: Ledger.Domain.LedgerAccount list)
+    (own: YnabAccountId option)
+    (target: YnabAccountId)
+    : Result<Ledger.Domain.LedgerAccount, string> =
+    if own = Some target then
+        Error transferOwnAccountText
+    else
+        match accounts |> List.tryFind (fun a -> a.Link = Ledger.Domain.YnabMirrored target && not a.Closed) with
+        | None -> Error transferTargetNotBudgetText
+        | Some account -> Ok account
+
 /// Prüft Konto und Übertrags-Ziel einer erfassten Buchung gegen die Kassenbuch-Konten und die
 /// Übertrags-Ziele aus `ledger_accounts` (ledger-a7k4t, ohne YNAB-Aufruf): das Konto ist bekannt, offen, mit YNAB verbunden
 /// und nicht das Import-Konto (jedes gespiegelte Konto gilt als Budget-Konto, ADR 0107 Nachtrag Punkt 2); ein Ziel-Konto

@@ -786,7 +786,10 @@ let withoutTargetCommandTests =
                 Expect.equal linksAfter linksBefore "keine neue Verknüpfung"
                 Expect.equal triggers.Value 0 "kein Spiegel"
 
-        testCase "ohne YNAB-Ziel lehnen Löschen und Wiederherstellen einen ganzen Übertrag auf beiden Seiten ab" <| fun () ->
+        // Seit ledger-n2c7d löscht BB ohne Ziel einen ganzen Übertrag samt anderer Seite, wenn es sie als Partner führt
+        // (LedgerTransferPairWithoutYnabTests). Hier zeigt nur die Gegenseite auf die Quelle, die Quelle nicht zurück:
+        // die andere Seite ist unbekannt, Löschen lehnt an beiden ab. Wiederherstellen lehnt bis ledger-w4r8t ab.
+        testCase "ohne YNAB-Ziel lehnen Löschen ohne bekannte andere Seite und Wiederherstellen einen ganzen Übertrag auf beiden Seiten ab" <| fun () ->
             let account = freshAccount ()
             let other = freshAccount ()
             let source =
@@ -799,8 +802,8 @@ let withoutTargetCommandTests =
                   Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = source; CounterpartYnabTransactionId = "ynab-quelle" } }
             ]
             |> Async.RunSynchronously
-            expectRefused deleteWithoutTarget "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen." "Quelle" source
-            expectRefused deleteWithoutTarget "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen." "Gegenseite" counterpart
+            expectRefused deleteWithoutTarget "BB kennt die andere Seite dieses Übertrags nicht." "Quelle" source
+            expectRefused deleteWithoutTarget "BB kennt die andere Seite dieses Übertrags nicht." "Gegenseite" counterpart
             // Mit Ziel gelöscht, ohne Ziel wiederhergestellt: abgelehnt, die Gegenbuchung bliebe verwaist.
             for entryId in [ source; counterpart ] do
                 delete (Probe()) entryId |> expectOk "Löschen mit Ziel"
