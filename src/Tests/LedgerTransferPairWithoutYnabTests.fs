@@ -86,6 +86,49 @@ let private seedObserved (accounts: Accounts) : EntryId =
 
 let private entryOf (entryId: EntryId) : Entry = loadEntry entryId |> run |> Option.get
 
+/// Eine aus YNAB gespiegelte Buchung mit frei gewählten Zeilen und Übertrags-Ziel. Liefert Id und YNAB-Id.
+let private observedIn
+    (account: LedgerAccountId)
+    (amount: decimal)
+    (splits: TransactionSplit list)
+    (transferAccount: YnabAccountId option)
+    : EntryId * string =
+    let id = newEntryId ()
+    let ynabId = $"ynab-n2c7d-{Guid.NewGuid()}"
+    appendAndApply [
+        { EntryId = id; OccurredAt = at; Actor = YnabMirror
+          Body =
+            EntryObservedInYnab {
+                AccountId = account; YnabTransactionId = ynabId; ImportId = None; Date = day
+                Amount = eur amount; Payee = Some "Markt"; Memo = None; Category = None; Splits = splits
+                Cleared = Cleared; TransferAccountId = transferAccount; TransferYnabTransactionId = None
+                Approved = true; FlagColor = None; FlagName = None } }
+    ]
+    |> run
+    id, ynabId
+
+/// Eine Aufteilung in A mit einer Übertragszeile nach B (−7) und deren Gegenbuchung in B, vom Spiegel verknüpft.
+/// Liefert Aufteilung und Gegenbuchung der Zeile.
+let private seedSplitLine (accounts: Accounts) : EntryId * EntryId =
+    let split, splitYnab =
+        observedIn accounts.LedgerA -50m
+            [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
+              { Target = ToTransfer (accounts.B, accounts.NameB); Amount = eur -7m; Memo = None } ]
+            None
+    let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.A)
+    appendAndApply [
+        { EntryId = line; OccurredAt = at; Actor = YnabMirror
+          Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = splitYnab } }
+        { EntryId = split; OccurredAt = at; Actor = YnabMirror
+          Body =
+            EntrySplitTransferCounterpartObservedInYnab {
+                YnabSubtransactionId = $"sub-n2c7d-{Guid.NewGuid()}"; CounterpartEntryId = line
+                CounterpartYnabTransactionId = lineYnab; SplitAmount = eur -7m } }
+    ]
+    |> run
+    split, line
+
+
 let private eventTypesOf (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> run |> List.map (fun r -> r.EventType)
 
@@ -97,6 +140,9 @@ let private liveIn (account: LedgerAccountId) : Entry list =
 
 let private balanceOf (account: LedgerAccountId) : decimal = liveIn account |> List.sumBy (fun e -> e.Amount.Amount)
 
+/// Kein Fehlschlag und kein Sende-Ereignis an der Buchung. Dass ohne Ziel kein YNAB-Aufruf geschieht, ist hier Bauweise
+/// (die Befehle bekommen keine Werkzeuge); beobachtbar ist es nur im Adapter-Test (`portsWithoutTarget` in
+/// `LedgerBookingCaptureTests`).
 let private noFailure (label: string) (entryId: EntryId) =
     let entry = entryOf entryId
     Expect.isNone entry.CategorizationWriteBackFailure $"{label}: kein Kategorie-Fehlschlag"
@@ -145,6 +191,28 @@ let private seedPair (accounts: Accounts) : EntryId * EntryId =
     let x = seedObserved accounts
     setTargetWithout (ref 0) x accounts.B |> unwrap |> ignore
     x, (entryOf x).TransferEntryId |> Option.get
+
+/// Zwei Überträge nach B, deren andere Seite BB nicht kennt: ein Alt-Übertrag aus YNAB (Gegenbuchung nie verknüpft)
+/// und eine wie vor ledger-g6x1m erfasste Buchung ohne Gegenbuchung in BB. Liefert beide.
+let private seedUnknownPartner (accounts: Accounts) : EntryId * EntryId =
+    let targetSet =
+        EntryTransferTargetSetInBb {
+            OldCategory = None; OldPayee = Some "Automat"; OldTransferAccountId = None
+            NewTransferAccountId = accounts.B; NewTransferAccountName = accounts.NameB
+            TransferPayeeId = Some "payee-alt"; NewPayee = Some $"Transfer : {accounts.NameB}"; CounterpartEntryId = None }
+    let old = seedObserved accounts
+    appendAndApply [ { EntryId = old; OccurredAt = at; Actor = UserInBb; Body = targetSet } ] |> run
+    let captured = newEntryId ()
+    appendAndApply [
+        { EntryId = captured; OccurredAt = at; Actor = UserInBb
+          Body =
+            CashExpenseAdded {
+                AccountId = accounts.LedgerA; Date = day; Amount = eur -10m; Payee = Some "Automat"; Memo = None
+                Category = None; Cleared = Uncleared; Approved = false; ImportId = None } }
+        { EntryId = captured; OccurredAt = at; Actor = UserInBb; Body = targetSet }
+    ]
+    |> run
+    old, captured
 
 /// Lehnt ab mit genau diesem Satz. Dass kein Ereignis entsteht, prüft der Testfall an den Buchungen.
 let private expectRefused (label: string) (expected: string) (result: Result<'a, string>) =
@@ -234,7 +302,9 @@ let withoutTargetPairTests =
             Expect.equal source.Payee (Some "Automat") "Payee von vor dem Übertrag"
             Expect.isNone source.TransferAccountId "kein Übertrag mehr"
             Expect.isTrue (entryOf y1).DeletedInYnab "Gegenbuchung weggenommen"
-            Expect.equal (eventTypesOf y1 |> List.last) "TransferCounterpartRemovedInBb" "Wegnehmen-Ereignis"
+            match lastBody y1 with
+            | TransferCounterpartRemovedInBb p -> Expect.equal p.Reason TransferCleared "Wegnehmen-Ereignis mit Grund"
+            | other -> failtest $"{other}"
             let x2, y2 = seedPair accounts
             clearWithout y2 |> unwrap |> ignore
             let counterpart = entryOf y2
@@ -258,6 +328,33 @@ let withoutTargetPairTests =
             noFailure "Quelle" x
             noFailure "Gegenbuchung" y
 
+        testCase "Betrag unverändert an einem Übertrag: unverändert, an keiner Seite ein Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            let x, y = seedPair accounts
+            let before = eventTypesOf x, eventTypesOf y
+            let outcome = setEntryAmount at None None x -50m |> run |> unwrap
+            Expect.equal outcome.AmountChange AmountUnchanged "unverändert"
+            Expect.equal outcome.AmountWriteBack AmountNotSent "nicht gesendet"
+            Expect.equal (eventTypesOf x, eventTypesOf y) before "kein Ereignis"
+
+        // Dieselben Sperren wie im Lesepfad (`amountNotChangeableReason` ohne Ziel), mit Partner.
+        testCase "Betrag eines Übertrags mit abgeglichener Quelle, abgeglichener oder gelöschter Gegenseite: Satz des Lesepfads, kein Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            for label, onSource, body, expected in
+                [ "Quelle abgeglichen", true,
+                  EntryClearedStateChangeObservedInYnab { OldCleared = Cleared; NewCleared = Reconciled }, amountReconciledReason
+                  "Gegenseite abgeglichen", false,
+                  EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled }, amountReconciledReason
+                  "Gegenseite gelöscht", false, EntryDeletionObservedInYnab, amountDeletedReason ] do
+                let x, y = seedPair accounts
+                appendAndApply [ { EntryId = (if onSource then x else y); OccurredAt = at; Actor = YnabMirror; Body = body } ] |> run
+                let before = eventTypesOf x, eventTypesOf y
+                let (EntryId xGuid) = x
+                let view = Ledger.QueryHandlers.getLedgerEntry false xGuid |> run |> Option.get
+                Expect.equal view.AmountLockReason (Some expected) $"{label}: Lesepfad"
+                expectRefused label expected (setEntryAmount at None None x -70m |> run)
+                Expect.equal (eventTypesOf x, eventTypesOf y) before $"{label}: kein Ereignis"
+
         testCase "Neue Buchung als Übertrag: beide Seiten in einem Schritt, kein Push, kein Spiegel" <| fun () ->
             let accounts = freshAccounts ()
             let x = newEntryId ()
@@ -273,8 +370,31 @@ let withoutTargetPairTests =
             let y = (entryOf x).TransferEntryId |> Option.get
             Expect.equal (entryOf y).TransferEntryId (Some x) "gegenseitig"
             Expect.equal (entryOf y).Memo (Some "Bargeld holen") "Memo der Quelle"
+            Expect.equal (entryOf y).TransferAccountId (Some accounts.A) "Gegenbuchung zeigt aufs Konto der Quelle"
+            Expect.equal (entryOf y).Payee (Some $"Transfer : {accounts.NameA}") "Gegenbuchung mit Payee der Quelle"
             Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (-40m, 40m) "Salden sofort"
             noFailure "Quelle" x
+            noFailure "Gegenbuchung" y
+
+        testCase "Aufheben an einer per Neue Buchung erfassten Quelle: sie trägt wieder den erfassten Payee" <| fun () ->
+            let accounts = freshAccounts ()
+            let x = newEntryId ()
+            addLedgerBooking at x (bookingToolsWithout (ref 0)) (transferRequest accounts.LedgerA accounts.B) |> run |> unwrap |> ignore
+            let y = (entryOf x).TransferEntryId |> Option.get
+            clearWithout x |> unwrap |> ignore
+            Expect.equal (entryOf x).Payee (Some "Geldautomat") "erfasster Payee"
+            Expect.isTrue (entryOf y).DeletedInYnab "Gegenbuchung weggenommen"
+
+        testCase "Neue Buchung als Übertrag vom Import-Konto lehnt ab, kein Ereignis, keine Gegenbuchung" <| fun () ->
+            let accounts = freshAccounts ()
+            let x = newEntryId ()
+            let tools = { bookingToolsWithout (ref 0) with ImportAccount = fun () -> async.Return (Some accounts.A) }
+            expectRefused
+                "Import-Konto"
+                Server.Validation.bookingImportAccountText
+                (addLedgerBooking at x tools (transferRequest accounts.LedgerA accounts.B) |> run)
+            Expect.isEmpty (eventTypesOf x) "kein Ereignis"
+            Expect.equal (liveIn accounts.LedgerB) [] "keine Gegenbuchung"
 
         testCase "Verwerfen nimmt die Gegenbuchung mit; an der Gegenbuchung gibt es kein Verwerfen" <| fun () ->
             let accounts = freshAccounts ()
@@ -290,6 +410,8 @@ let withoutTargetPairTests =
             | other -> failtest $"{other}"
             Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (0m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
+            noFailure "Quelle" x
+            noFailure "Gegenbuchung" y
 
         testCase "Löschen an jeder Seite nimmt die andere im selben Schritt mit" <| fun () ->
             let accounts = freshAccounts ()
@@ -354,45 +476,31 @@ let withoutTargetPairTests =
 
         testCase "kennt BB die andere Seite nicht, lehnen Ziel wechseln, Aufheben, Betrag, Löschen und Verwerfen ohne Ereignis ab" <| fun () ->
             let accounts = freshAccounts ()
-            // Ein Alt-Übertrag aus YNAB: Ziel B, die Gegenbuchung nie verknüpft.
-            let old = seedObserved accounts
-            appendAndApply [
-                { EntryId = old; OccurredAt = at; Actor = UserInBb
-                  Body =
-                    EntryTransferTargetSetInBb {
-                        OldCategory = None; OldPayee = Some "Automat"; OldTransferAccountId = None
-                        NewTransferAccountId = accounts.B; NewTransferAccountName = accounts.NameB
-                        TransferPayeeId = Some "payee-alt"; NewPayee = Some $"Transfer : {accounts.NameB}"; CounterpartEntryId = None } }
-            ]
-            |> run
-            // Erfasst wie vor ledger-g6x1m: der Übertrag ohne Gegenbuchung in BB.
-            let captured = newEntryId ()
-            appendAndApply [
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
-                  Body =
-                    CashExpenseAdded {
-                        AccountId = accounts.LedgerA; Date = day; Amount = eur -10m; Payee = Some "Automat"; Memo = None
-                        Category = None; Cleared = Uncleared; Approved = false; ImportId = None } }
-                { EntryId = captured; OccurredAt = at; Actor = UserInBb
-                  Body =
-                    EntryTransferTargetSetInBb {
-                        OldCategory = None; OldPayee = Some "Automat"; OldTransferAccountId = None
-                        NewTransferAccountId = accounts.B; NewTransferAccountName = accounts.NameB
-                        TransferPayeeId = Some "payee-alt"; NewPayee = Some $"Transfer : {accounts.NameB}"; CounterpartEntryId = None } }
-            ]
-            |> run
-            let before = eventTypesOf old, eventTypesOf captured
+            let old, captured = seedUnknownPartner accounts
             let triggers = ref 0
             let sentence = transferPartnerUnknownReason
-            expectRefused "Ziel wechseln" sentence (setTargetWithout triggers old accounts.C)
-            expectRefused "Aufheben" sentence (clearWithout old)
-            expectRefused "Betrag" amountTransferUnlinkedReason (setEntryAmount at None None old -20m |> run)
-            expectRefused "Löschen" sentence (deleteWithout triggers old)
-            expectRefused "Verwerfen" sentence (discardWithout triggers captured)
-            Expect.equal (eventTypesOf old, eventTypesOf captured) before "kein Ereignis"
+            let refusedWithoutEvent (label: string) (expected: string) (entryId: EntryId) (call: unit -> Result<'a, string>) =
+                let before = eventTypesOf entryId
+                expectRefused label expected (call ())
+                Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
+            refusedWithoutEvent "Ziel wechseln" sentence old (fun () -> setTargetWithout triggers old accounts.C)
+            refusedWithoutEvent "Aufheben" sentence old (fun () -> clearWithout old)
+            refusedWithoutEvent "Betrag" amountTransferUnlinkedReason old (fun () -> setEntryAmount at None None old -20m |> run)
+            refusedWithoutEvent "Löschen" sentence old (fun () -> deleteWithout triggers old)
+            refusedWithoutEvent "Verwerfen" sentence captured (fun () -> discardWithout triggers captured)
             Expect.equal triggers.Value 0 "kein Spiegel"
 
-        testCase "R1: Ziel wechseln und Aufheben an der Gegenbuchung eines Bankimports lehnen ab, Löschen nimmt den Import mit" <| fun () ->
+        // Review ledger-n2c7d: das gleiche Ziel lehnte ohne bekannte andere Seite mit `transferPartnerUnknownReason` ab,
+        // obwohl nichts zu ändern war. Der Weg mit Ziel antwortet dort `CategoryUnchanged`.
+        testCase "kennt BB die andere Seite nicht, bleibt das gleiche Ziel unverändert, ohne Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            let old, _ = seedUnknownPartner accounts
+            let before = eventTypesOf old
+            let outcome = setTargetWithout (ref 0) old accounts.B |> unwrap
+            Expect.equal outcome.Change CategoryUnchanged "unverändert"
+            Expect.equal (eventTypesOf old) before "kein Ereignis"
+
+        testCase "R1: Ziel wechseln und Aufheben an der Gegenbuchung eines Bankimports lehnen ab, das gleiche Ziel bleibt unverändert, Löschen nimmt den Import mit" <| fun () ->
             let accounts = freshAccounts ()
             let importId = $"comdirect-n2c7d-{Guid.NewGuid()}"
             let x = newEntryId ()
@@ -408,6 +516,8 @@ let withoutTargetPairTests =
             setTargetWithout (ref 0) x accounts.B |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             let before = eventTypesOf x @ eventTypesOf y
+            let same = setTargetWithout (ref 0) y accounts.A |> unwrap
+            Expect.equal same.Change CategoryUnchanged "gleiches Ziel: unverändert, nicht R1"
             expectRefused "Ziel wechseln" transferPartnerBankImportReason (setTargetWithout (ref 0) y accounts.C)
             expectRefused "Aufheben" transferPartnerBankImportReason (clearWithout y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
@@ -421,41 +531,45 @@ let withoutTargetPairTests =
         // die aufgeteilte Buchung, die BB nicht als Partner führt.
         testCase "Übertragszeile im Split: Löschen an der Aufteilung und an der Gegenbuchung der Zeile lehnt weiter ab" <| fun () ->
             let accounts = freshAccounts ()
-            let observedIn account amount splits transferAccount =
-                let id = newEntryId ()
-                let ynabId = $"ynab-n2c7d-{Guid.NewGuid()}"
-                appendAndApply [
-                    { EntryId = id; OccurredAt = at; Actor = YnabMirror
-                      Body =
-                        EntryObservedInYnab {
-                            AccountId = account; YnabTransactionId = ynabId; ImportId = None; Date = day
-                            Amount = eur amount; Payee = Some "Markt"; Memo = None; Category = None; Splits = splits
-                            Cleared = Cleared; TransferAccountId = transferAccount; TransferYnabTransactionId = None
-                            Approved = true; FlagColor = None; FlagName = None } }
-                ]
-                |> run
-                id, ynabId
-            let split, splitYnab =
-                observedIn accounts.LedgerA -50m
-                    [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
-                      { Target = ToTransfer (accounts.B, accounts.NameB); Amount = eur -7m; Memo = None } ]
-                    None
-            let line, lineYnab = observedIn accounts.LedgerB 7m [] (Some accounts.A)
-            appendAndApply [
-                { EntryId = line; OccurredAt = at; Actor = YnabMirror
-                  Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = splitYnab } }
-                { EntryId = split; OccurredAt = at; Actor = YnabMirror
-                  Body =
-                    EntrySplitTransferCounterpartObservedInYnab {
-                        YnabSubtransactionId = $"sub-n2c7d-{Guid.NewGuid()}"; CounterpartEntryId = line
-                        CounterpartYnabTransactionId = lineYnab; SplitAmount = eur -7m } }
-            ]
-            |> run
+            let split, line = seedSplitLine accounts
             let before = eventTypesOf split @ eventTypesOf line
             expectRefused "an der Aufteilung" deleteTransferWithoutYnabReason (deleteWithout (ref 0) split)
             expectRefused "an der Gegenbuchung der Zeile" deleteTransferWithoutYnabReason (deleteWithout (ref 0) line)
             expectRefused "Betrag an der Gegenbuchung der Zeile" amountSplitCounterpartReason (setEntryAmount at None None line 9m |> run)
             Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
+
+        // Review ledger-n2c7d: an der Gegenbuchung einer Übertragszeile meldeten Ziel wechseln und Aufheben
+        // `transferPartnerUnknownReason`, obwohl BB die Aufteilung kennt. Wie Löschen und Verwerfen unterscheiden sie
+        // den Fall jetzt und nennen die Aufteilung.
+        testCase "Übertragszeile im Split: Ziel wechseln und Aufheben an der Gegenbuchung der Zeile nennen die Aufteilung" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, line = seedSplitLine accounts
+            let before = eventTypesOf split @ eventTypesOf line
+            expectRefused "Ziel wechseln" splitTransferWithoutYnabReason (setTargetWithout (ref 0) line accounts.C)
+            expectRefused "Aufheben" splitTransferWithoutYnabReason (clearWithout line)
+            Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
+
+        // Review ledger-n2c7d: `isWholeTransfer` schließt aufgeteilte Buchungen nicht aus. Eine Aufteilung, die noch
+        // auf eine Gegenbuchung zeigt (YNAB hat einen Übertrag aufgeteilt, der Verweis blieb), lief ohne Ziel in den
+        // Zweig für ganze Überträge und bekam `amountTransferUnlinkedReason`. Ihr Betrag geht über die Aufteilung.
+        testCase "eine Aufteilung mit Verweis auf eine Gegenbuchung: der Betrag geht über die Aufteilung, kein Ereignis" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, splitYnab =
+                observedIn accounts.LedgerA -50m
+                    [ { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -43m; Memo = None }
+                      { Target = ToCategory (catN.CategoryId, catN.CategoryName); Amount = eur -7m; Memo = None } ]
+                    None
+            let other, otherYnab = observedIn accounts.LedgerB 50m [] (Some accounts.A)
+            appendAndApply [
+                { EntryId = split; OccurredAt = at; Actor = YnabMirror
+                  Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = other; CounterpartYnabTransactionId = otherYnab } }
+                { EntryId = other; OccurredAt = at; Actor = YnabMirror
+                  Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = splitYnab } }
+            ]
+            |> run
+            let before = eventTypesOf split @ eventTypesOf other
+            expectRefused "Betrag" amountSplitRouteReason (setEntryAmount at None None split -60m |> run)
+            Expect.equal (eventTypesOf split @ eventTypesOf other) before "kein Ereignis"
 
         testCase "Wiederherstellen eines gelöschten Übertrags lehnt weiter ab, beide Seiten bleiben gelöscht" <| fun () ->
             let accounts = freshAccounts ()
