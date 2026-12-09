@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:54 -- Modeling / Promoted: ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-09 21:54 -- Modeling / Promoted: banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-09 21:53 -- Task verified and completed: banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
 
 **Type:** Work / Task completion
