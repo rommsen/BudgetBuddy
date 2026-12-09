@@ -3021,6 +3021,22 @@ let entryRestoreMergedText = "Die Buchung ist in YNAB mit einer anderen zusammen
 /// und Wiederherstellen ohne YNAB-Ziel lehnen ab: BB könnte die Gegenbuchung nicht mitführen.
 let splitCounterpartUnknownReason = "BB kennt die Gegenbuchung dieser Übertragszeile nicht."
 
+// Sperrsätze für eine andere Buchung der Gruppe (Roman, 2026-12-09: eigene Sätze, die die gesperrte Buchung nennen). Sie
+// gelten für Split ändern, Löschen, Verwerfen und Wiederherstellen ohne Ziel; die Buchung, an der Roman selbst handelt,
+// behält ihre bisherigen Sätze.
+
+/// Eine Gegenbuchung der Aufteilung ist mit einer anderen zusammengelegt.
+let splitCounterpartMergedReason = "Eine Gegenbuchung dieser Aufteilung ist mit einer anderen zusammengelegt."
+/// Eine Gegenbuchung der Aufteilung ist als mögliche Doublette zurückgehalten.
+let splitCounterpartHeldReason = "Eine Gegenbuchung dieser Aufteilung ist als mögliche Doublette zurückgehalten."
+/// Eine Gegenbuchung der Aufteilung hat einen offenen Ersatz.
+let splitCounterpartReplacementPendingReason = "Eine Gegenbuchung dieser Aufteilung wartet auf einen Ersatz."
+/// Die aufgeteilte Buchung ist mit einer anderen zusammengelegt (Roman handelt an einer Gegenbuchung).
+let splitOriginMergedReason = "Die aufgeteilte Ursprungsbuchung ist mit einer anderen zusammengelegt."
+/// Die aufgeteilte Buchung ist als mögliche Doublette zurückgehalten (Roman handelt an einer Gegenbuchung).
+let splitOriginHeldReason = "Die aufgeteilte Ursprungsbuchung ist als mögliche Doublette zurückgehalten."
+/// Die aufgeteilte Buchung hat einen offenen Ersatz (Roman handelt an einer Gegenbuchung).
+let splitOriginReplacementPendingReason = "Die aufgeteilte Ursprungsbuchung wartet auf einen Ersatz."
 
 /// Eine aufgeteilte Buchung mit Übertrag und die Gegenbuchungen ihrer Übertragszeilen, wie BB sie führt (ledger-s2f8v).
 type private SplitGroup = {
@@ -3031,8 +3047,10 @@ type private SplitGroup = {
 }
 
 /// Die Gruppe einer Buchung (ledger-s2f8v): ist sie aufgeteilt mit Übertragszeile oder Zuordnung, ist sie selbst die
-/// aufgeteilte Buchung; zeigt sie per `TransferEntryId` auf eine aufgeteilte Buchung, ist sie die Gegenbuchung einer Zeile
-/// und die Gruppe die der aufgeteilten. Sonst `None`.
+/// aufgeteilte Buchung; zeigt sie per `TransferEntryId` auf eine aufgeteilte Buchung, deren Zuordnung sie enthält, ist sie
+/// die Gegenbuchung einer Zeile und die Gruppe die der aufgeteilten. Sonst `None`: ein veralteter Zeiger (etwa nach
+/// `EntryReplacedInYnab`, das die Zuordnung leert) macht keine Gruppe, sonst nähmen Löschen und Wiederherstellen an ihr
+/// eine fremde Aufteilung mit (Review-Fund zu ledger-s2f8v).
 let private loadSplitGroup (entry: Entry) : Async<SplitGroup option> =
     async {
         let isSplitWithTransfer (e: Entry) =
@@ -3045,7 +3063,12 @@ let private loadSplitGroup (entry: Entry) : Async<SplitGroup option> =
                 | Some id ->
                     async {
                         let! linked = Ledger.Persistence.loadEntry id
-                        return linked |> Option.filter (fun s -> s.Id <> entry.Id && not (List.isEmpty s.Splits))
+                        return
+                            linked
+                            |> Option.filter (fun s ->
+                                s.Id <> entry.Id
+                                && not (List.isEmpty s.Splits)
+                                && s.SplitTransferCounterparts |> Map.exists (fun _ counterpartId -> counterpartId = entry.Id))
                     }
                 | None -> async.Return None
         match split with
@@ -3071,29 +3094,37 @@ let private liveSplitCounterparts (group: SplitGroup) : (string * Entry) list =
 let private splitCounterpartsMissing (splits: TransactionSplit list) (known: int) : bool =
     List.length (splitTransferLines splits) > known
 
-/// Warum ein Befehl eine andere Buchung der Gruppe nicht mitführen kann (ledger-s2f8v): zurückgehalten, zusammengelegt
-/// (`mergedText`) oder mit offenem Ersatz, mit den Sätzen, die für die Buchung selbst gelten. Sonst `None`. Rein.
-let private groupMemberLockReason (mergedText: string) (other: Entry) : string option =
-    if isHeldAsPossibleDuplicate other then Some possibleDuplicateLockedText
-    elif other.MergedIntoEntryId.IsSome then Some mergedText
-    elif other.PendingReplacement.IsSome then Some replacementPendingWithoutYnabReason
+/// Warum ein Befehl eine Buchung der Gruppe nicht mitführen kann (ledger-s2f8v): zurückgehalten, zusammengelegt oder mit
+/// offenem Ersatz. Sonst `None`. Die Sätze nennen die gesperrte Buchung: die aufgeteilte Buchung (`splitOrigin…`), eine
+/// Gegenbuchung (`splitCounterpart…`); für `acting`, die Buchung, an der Roman handelt, gelten ihre eigenen Sätze. Rein.
+let private groupMemberLockReason (group: SplitGroup) (acting: Entry) (member': Entry) : string option =
+    let held, merged, pending =
+        if member'.Id = acting.Id then
+            possibleDuplicateLockedText, entryRestoreMergedText, replacementPendingWithoutYnabReason
+        elif member'.Id = group.Split.Id then
+            splitOriginHeldReason, splitOriginMergedReason, splitOriginReplacementPendingReason
+        else
+            splitCounterpartHeldReason, splitCounterpartMergedReason, splitCounterpartReplacementPendingReason
+    if isHeldAsPossibleDuplicate member' then Some held
+    elif member'.MergedIntoEntryId.IsSome then Some merged
+    elif member'.PendingReplacement.IsSome then Some pending
     else None
 
 /// Löschen und Verwerfen einer Gruppe ohne YNAB-Ziel (ledger-s2f8v): warum es nicht geht, oder `None`. `acting` ist die
-/// Buchung, an der Roman handelt (ihre eigenen Sperren prüft der Befehl vorher). Ist sie eine Gegenbuchung, darf die
-/// aufgeteilte Buchung nicht schon gelöscht sein. Jede andere Buchung der Gruppe darf nicht gesperrt sein
-/// (`groupMemberLockReason`), und BB muss zu jeder Übertragszeile eine lebende Gegenbuchung kennen.
+/// Buchung, an der Roman handelt (ihre eigenen Sperren prüft der Befehl vorher). Jede andere Buchung der Gruppe darf nicht
+/// gesperrt sein (`groupMemberLockReason`; geprüft vor dem Löschstand, weil eine zusammengelegte aufgeteilte Buchung
+/// auch als gelöscht gilt). Ist `acting` eine Gegenbuchung, darf die aufgeteilte Buchung nicht schon gelöscht sein. BB
+/// muss zu jeder Übertragszeile eine lebende Gegenbuchung kennen.
 let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string option =
     let live = liveSplitCounterparts group
     let others =
         (if group.Split.Id = acting.Id then [] else [ group.Split ])
         @ (live |> List.map snd |> List.filter (fun c -> c.Id <> acting.Id))
-    if group.Split.Id <> acting.Id && group.Split.DeletedInYnab then Some entryDeleteDeletedText
-    else
-        match others |> List.tryPick (groupMemberLockReason entryRestoreMergedText) with
-        | Some reason -> Some reason
-        | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
-        | None -> None
+    match others |> List.tryPick (groupMemberLockReason group acting) with
+    | Some reason -> Some reason
+    | None when group.Split.Id <> acting.Id && group.Split.DeletedInYnab -> Some entryDeleteDeletedText
+    | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
+    | None -> None
 
 /// Die Ereignisse beim Löschen oder Verwerfen einer Gruppe: an der aufgeteilten Buchung `splitEvent`, an jeder lebenden
 /// Gegenbuchung `TransferCounterpartRemovedInBb` mit `reason` (`PartnerEntryId` ist die aufgeteilte Buchung).
@@ -3103,6 +3134,8 @@ let private groupRemovalEvents
     (splitEvent: LedgerEventBody)
     (reason: TransferCounterpartRemovalReason)
     : LedgerEvent list =
+    // Hier nur nicht gelöschte, anders als `liveSplitCounterparts`: eine zusammengelegte hat `groupRemovalRefusal` vorher
+    // abgelehnt, und eine gelöschte bekommt kein zweites Wegnehmen.
     let live = group.Counterparts |> List.map snd |> List.filter (fun c -> not c.DeletedInYnab)
     { EntryId = group.Split.Id; OccurredAt = now; Actor = UserInBb; Body = splitEvent }
     :: splitGroupEvents now group.Split live (CounterpartRemoved reason)
@@ -4306,8 +4339,8 @@ let private loadTransferPartner (entry: Entry) : Async<Entry option> =
 /// `splitCounterpartEvents`). Abgelehnt, ohne Ereignis: zu einer alten Übertragszeile kennt BB keine lebende Gegenbuchung
 /// (`splitCounterpartUnknownReason`), ein neues Zeilenziel ist unbekannt, geschlossen oder das eigene Konto
 /// (`Validation.checkTransferTargetInLedger`, die festen Sätze wie beim Übertrag), oder eine Gegenbuchung, an der ein
-/// Ereignis stünde, ist zurückgehalten, zusammengelegt oder hat einen offenen Ersatz (`groupMemberLockReason`, für
-/// zusammengelegt der Satz, mit dem `splitNotChangeableReason` eine gelöschte Buchung ablehnt).
+/// Ereignis stünde, ist zurückgehalten, zusammengelegt oder hat einen offenen Ersatz (`groupMemberLockReason`, die Sätze
+/// `splitCounterpart…`).
 let private planSplitCounterpartsWithoutYnab
     (now: DateTime)
     (entry: Entry)
@@ -4323,13 +4356,16 @@ let private planSplitCounterpartsWithoutYnab
             return Error splitCounterpartUnknownReason
         else
             let! accounts = Ledger.Persistence.loadAccounts ()
-            let own = accounts |> List.tryFind (fun a -> a.Id = entry.AccountId)
+            // Die Buchung steht in einem Kassenbuch-Konto, und Konten löscht BB nicht: fehlt es hier, ist das ein
+            // Programmierfehler, kein Fall für einen leeren Namen im Payee der neuen Gegenbuchung.
+            let own =
+                match accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
+                | Some account -> account
+                | None -> invalidOp $"Kein Kassenbuch-Konto {entry.AccountId} für die aufgeteilte Buchung {entry.Id}"
             let ownYnab =
-                own
-                |> Option.bind (fun a ->
-                    match a.Link with
-                    | YnabMirrored id -> Some id
-                    | BbOwned -> None)
+                match own.Link with
+                | YnabMirrored id -> Some id
+                | BbOwned -> None
             let checkedTargets =
                 splitTransferLines lines
                 |> List.map fst
@@ -4347,13 +4383,15 @@ let private planSplitCounterpartsWithoutYnab
                         | Error _ -> None)
                     |> Map.ofList
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
-                let ownName = own |> Option.map (fun a -> a.Name) |> Option.defaultValue ""
-                let plan = splitCounterpartEvents now entry ownYnab ownName live lines targets newIds
+                let plan = splitCounterpartEvents now entry ownYnab own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
                 let lock =
-                    live
-                    |> List.tryPick (fun (_, c) ->
-                        if touched.Contains c.Id then groupMemberLockReason "Die Buchung ist in YNAB gelöscht" c else None)
+                    match group with
+                    | Some g ->
+                        live
+                        |> List.tryPick (fun (_, c) ->
+                            if touched.Contains c.Id then groupMemberLockReason g entry c else None)
+                    | None -> None
                 match lock with
                 | Some reason -> return Error reason
                 | None -> return Ok plan
@@ -4791,21 +4829,24 @@ let deleteEntry
                             match deleteInYnab with
                             | None -> removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner
                             | Some _ -> async.Return None
-                        match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
-                        | None, _, _ when splitGroup.IsSome -> return! deleteSplitGroup splitGroup.Value
-                        | None, _, _ when refusalWithoutYnab.IsSome -> return Error refusalWithoutYnab.Value
-                        // Halber Split-Ersatz ohne Ziel: YNAB hat die Buchung schon gelöscht. Das Ereignis hält die
-                        // Id fest, damit ein späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
-                        | None, Some deletedId, _ -> return! record (Some deletedId)
-                        | None, None, _ -> return! record None
-                        // Halber Split-Ersatz (ADR 0058 Punkt 3): das DELETE ist schon gelungen, in
-                        // YNAB ist die Buchung weg. Ein zweites DELETE scheiterte nur an YNABs 404.
-                        | Some _, Some deletedId, _ -> return! record (Some deletedId)
-                        | Some _, None, None -> return Error entryDeleteNotLinkedText
-                        | Some deleteInYnab, None, Some ynabTransactionId ->
-                            match! deleteInYnab ynabTransactionId with
-                            | Error err -> return Error (ynabErrorText err)
-                            | Ok () -> return! record (Some ynabTransactionId)
+                        // Gruppe und Ablehnung gibt es nur ohne Ziel (beide oben `None` mit `deleteInYnab`).
+                        match splitGroup, refusalWithoutYnab with
+                        | Some group, _ -> return! deleteSplitGroup group
+                        | None, Some reason -> return Error reason
+                        | None, None ->
+                            match deleteInYnab, alreadyDeleted, currentYnabTransactionId links with
+                            // Halber Split-Ersatz ohne Ziel: YNAB hat die Buchung schon gelöscht. Das Ereignis hält die
+                            // Id fest, damit ein späteres Wiederherstellen mit Ziel sie per POST neu anlegt.
+                            | None, Some deletedId, _ -> return! record (Some deletedId)
+                            | None, None, _ -> return! record None
+                            // Halber Split-Ersatz (ADR 0058 Punkt 3): das DELETE ist schon gelungen, in
+                            // YNAB ist die Buchung weg. Ein zweites DELETE scheiterte nur an YNABs 404.
+                            | Some _, Some deletedId, _ -> return! record (Some deletedId)
+                            | Some _, None, None -> return Error entryDeleteNotLinkedText
+                            | Some deleteInYnab, None, Some ynabTransactionId ->
+                                match! deleteInYnab ynabTransactionId with
+                                | Error err -> return Error (ynabErrorText err)
+                                | Ok () -> return! record (Some ynabTransactionId)
                 }
             )
         if Result.isOk result && deleteInYnab.IsSome then triggerMirror ()
@@ -4842,7 +4883,7 @@ let private restoreSplitGroupWithoutYnab
             let lineCount =
                 max (List.length (splitTransferLines split.Splits)) (List.length (splitTransferLines deleted.Splits))
             let others = (if split.Id = acting.Id then [] else [ split ]) @ counterparts
-            match others |> List.tryPick (groupMemberLockReason entryRestoreMergedText) with
+            match others |> List.tryPick (groupMemberLockReason group acting) with
             | Some reason -> return Error reason
             | None when lineCount > List.length counterparts -> return Error splitCounterpartUnknownReason
             | None ->
@@ -4871,40 +4912,41 @@ let private restoreSplitGroupWithoutYnab
 /// zusammengelegt, zurückgehalten ist oder einen offenen Ersatz hat (die Sätze, die für die Buchung selbst gelten).
 let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: EntryDeletedInBbPayload) : Async<Result<unit, string>> =
     async {
-        let! partner =
-            match entry.TransferEntryId with
-            | None -> async.Return None
-            | Some partnerId ->
-                async {
-                    let! loaded = Ledger.Persistence.loadEntry partnerId
-                    return wholeTransferPartnerEvenIfDeleted entry loaded
-                }
-        let! splitGroup = loadSplitGroup entry
-        let! refusal =
-            if hasTransferLine deleted.Splits then
-                async.Return (Some splitCounterpartUnknownReason)
-            else
-                removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner
-        match refusal, partner with
-        | _ when splitGroup.IsSome -> return! restoreSplitGroupWithoutYnab now entry splitGroup.Value (Some deleted)
-        | Some reason, _ -> return Error reason
-        | None, None when deleted.TransferAccountId.IsSome -> return Error transferPartnerUnknownReason
-        | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
-        | None, Some p when p.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
-        | None, Some p when p.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
-        // Ohne Partner kommt hier nichts an: `restoreDeletedEntry` ruft nur bei einem Übertrag im Zustand oder im
-        // Lösch-Ereignis, und jeder dieser Fälle ohne Partner ist oben abgelehnt (`removalRefusalWithoutYnab` bzw. das
-        // Ziel im Lösch-Ereignis). Eine Seite kommt deshalb nie allein zurück.
-        | None, _ ->
-            do!
-                Ledger.Persistence.appendAndApply (
-                    { EntryId = entry.Id
-                      OccurredAt = now
-                      Actor = UserInBb
-                      Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
-                    :: transferPairEvents now entry partner CounterpartRestored
-                )
-            return Ok ()
+        match! loadSplitGroup entry with
+        | Some group -> return! restoreSplitGroupWithoutYnab now entry group (Some deleted)
+        | None ->
+            let! partner =
+                match entry.TransferEntryId with
+                | None -> async.Return None
+                | Some partnerId ->
+                    async {
+                        let! loaded = Ledger.Persistence.loadEntry partnerId
+                        return wholeTransferPartnerEvenIfDeleted entry loaded
+                    }
+            let! refusal =
+                if hasTransferLine deleted.Splits then
+                    async.Return (Some splitCounterpartUnknownReason)
+                else
+                    removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner
+            match refusal, partner with
+            | Some reason, _ -> return Error reason
+            | None, None when deleted.TransferAccountId.IsSome -> return Error transferPartnerUnknownReason
+            | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
+            | None, Some p when p.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
+            | None, Some p when p.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+            // Ohne Partner kommt hier nichts an: `restoreDeletedEntry` ruft nur bei einem Übertrag im Zustand oder im
+            // Lösch-Ereignis, und jeder dieser Fälle ohne Partner ist oben abgelehnt (`removalRefusalWithoutYnab` bzw. das
+            // Ziel im Lösch-Ereignis). Eine Seite kommt deshalb nie allein zurück.
+            | None, _ ->
+                do!
+                    Ledger.Persistence.appendAndApply (
+                        { EntryId = entry.Id
+                          OccurredAt = now
+                          Actor = UserInBb
+                          Body = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None } }
+                        :: transferPairEvents now entry partner CounterpartRestored
+                    )
+                return Ok ()
     }
 
 /// Der Befehl *GelöschteBuchungWiederherstellen* (ledger-z6sya, ADR 0092 Punkt 2), "Rückgängig"
@@ -4971,22 +5013,22 @@ let restoreDeletedEntry
                                     return group |> Option.filter (fun g -> g.Split.Id <> entryId)
                                 }
                             | Some _ -> async.Return None
-                        match pendingDeletionIn events, createInYnab with
-                        | None, None when counterpartGroup.IsSome ->
-                            return! restoreSplitGroupWithoutYnab now entry counterpartGroup.Value None
-                        | None, _ -> return Error entryRestoreNotDeletedInBbText
-                        | Some _, None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+                        // `counterpartGroup` gibt es nur ohne Ziel (oben `None` mit `createInYnab`).
+                        match pendingDeletionIn events, createInYnab, counterpartGroup with
+                        | None, _, Some group -> return! restoreSplitGroupWithoutYnab now entry group None
+                        | None, _, None -> return Error entryRestoreNotDeletedInBbText
+                        | Some _, None, _ when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
                         // Zustand und Lösch-Ereignis können sich unterscheiden: nach einem Löschen ohne YNAB hält YNAB die
                         // Buchung noch, ein späterer Spiegel-Lauf mit Ziel ändert dann Kategorie, Aufteilung oder Übertrag
                         // der gelöschten Buchung (`observe` läuft auch auf ihr). Deshalb beide Prüfungen.
-                        | Some deleted, None when
+                        | Some deleted, None, _ when
                             touchesTransfer entry
                             || deleted.TransferAccountId.IsSome
                             || hasTransferLine deleted.Splits
                             ->
                             return! restoreTransferWithoutYnab now entry deleted
-                        | Some _, None -> return! restoredInBbOnly ()
-                        | Some deleted, Some createInYnab ->
+                        | Some _, None, _ -> return! restoredInBbOnly ()
+                        | Some deleted, Some createInYnab, _ ->
                             match deleted.YnabTransactionId with
                             | None -> return! restoredInBbOnly ()
                             | Some oldYnabTransactionId ->
@@ -5323,7 +5365,7 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
                     return []
                 else
                     let unlocked =
-                        live |> List.filter (fun (_, c) -> (groupMemberLockReason entryRestoreMergedText c).IsNone)
+                        live |> List.filter (fun (_, c) -> (groupMemberLockReason group entry c).IsNone)
                     let plan =
                         splitCounterpartEvents
                             now { entry with Memo = newMemo } None "" live entry.Splits targets

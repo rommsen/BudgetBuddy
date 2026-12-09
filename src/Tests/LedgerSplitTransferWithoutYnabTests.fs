@@ -230,21 +230,82 @@ let private seedMirroredSplit (accounts: Accounts) : EntryId * EntryId * string 
     |> run
     split, line, key
 
-/// Sperr-Ereignisse an einer Gegenbuchung, je Durchlauf neu gebaut (die Ersatz-import_id darf nur an einer Buchung hängen).
-let private locks : (string * (unit -> LedgerEventBody) * string) list =
+/// Ein veralteter Zeiger: die Kartenzahlung in A mit Übertragszeile nach B (−7) und ihrer Gegenbuchung in B (`stale`);
+/// dann ersetzt YNAB die Aufteilung (`EntryReplacedInYnab` leert die Zuordnung), und der Spiegel verknüpft eine neue
+/// Gegenbuchung in B (`fresh`). `stale` zeigt weiter per `TransferEntryId` auf die Aufteilung, steht aber nicht mehr in
+/// ihrer Zuordnung; die Zahl der Übertragszeilen ist gleich der Zahl der bekannten Gegenbuchungen. Liefert Aufteilung,
+/// `stale` und `fresh`.
+let private seedStaleCounterpart (accounts: Accounts) : EntryId * EntryId * EntryId =
+    let split, splitYnab = seedPayment accounts
+    splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+    let stale = (counterpartIn accounts split accounts.LedgerB).Id
+    let replacedYnab = $"ynab-s2f8v-{Guid.NewGuid()}"
+    let fresh = newEntryId ()
+    let freshYnab = $"ynab-s2f8v-{Guid.NewGuid()}"
+    let key = $"sub-s2f8v-{Guid.NewGuid()}"
+    appendAndApply [
+        { EntryId = split; OccurredAt = at; Actor = UserInBb
+          Body = EntryReplacedInYnab { OldYnabTransactionId = splitYnab; NewYnabTransactionId = replacedYnab; NewImportId = None } }
+        { EntryId = fresh; OccurredAt = at; Actor = YnabMirror
+          Body =
+            EntryObservedInYnab {
+                AccountId = accounts.LedgerB; YnabTransactionId = freshYnab; ImportId = None; Date = day
+                Amount = eur 7m; Payee = Some "Markt"; Memo = None; Category = None; Splits = []
+                Cleared = Cleared; TransferAccountId = Some accounts.A; TransferYnabTransactionId = None
+                Approved = true; FlagColor = None; FlagName = None } }
+        { EntryId = fresh; OccurredAt = at; Actor = YnabMirror
+          Body = EntryTransferCounterpartObservedInYnab { CounterpartEntryId = split; CounterpartYnabTransactionId = replacedYnab } }
+        { EntryId = split; OccurredAt = at; Actor = YnabMirror
+          Body =
+            EntrySplitTransferCounterpartObservedInYnab {
+                YnabSubtransactionId = key; CounterpartEntryId = fresh
+                CounterpartYnabTransactionId = freshYnab; SplitAmount = eur -7m } }
+    ]
+    |> run
+    split, stale, fresh
+
+/// Die Sätze einer Sperre je nach gesperrter Buchung: die, an der Roman handelt (`Own`), eine Gegenbuchung der Aufteilung
+/// (`Counterpart`) oder die aufgeteilte Ursprungsbuchung (`Origin`).
+type private LockTexts = { Own: string; Counterpart: string; Origin: string }
+
+/// Sperr-Ereignisse, je Durchlauf neu gebaut (die Ersatz-import_id darf nur an einer Buchung hängen). Seit dem Review zu
+/// ledger-s2f8v (Roman, 2026-12-09) nennen die Sätze für eine andere Buchung der Gruppe die gesperrte Buchung; vorher
+/// galten auch dort die Sätze der Buchung selbst. Gewollte Änderung.
+let private locks : (string * (unit -> LedgerEventBody) * LockTexts) list =
     [ "zurückgehalten",
       (fun () -> EntryHeldAsPossibleDuplicate {
           Reason = "In YNAB steht eine Buchung mit gleichem Betrag."; MatchYnabTransactionId = "ynab-s2f8v-match"
           MatchEntryId = None; Match = { Date = day; Amount = eur 7m; Payee = None; CategoryName = None } }),
-      possibleDuplicateLockedText
+      { Own = possibleDuplicateLockedText; Counterpart = splitCounterpartHeldReason; Origin = splitOriginHeldReason }
       "offener Ersatz",
       (fun () -> EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-s2f8v-alt"; NewImportId = $"BB:s2f8v-{Guid.NewGuid():N}:r1" }),
-      replacementPendingWithoutYnabReason ]
+      { Own = replacementPendingWithoutYnabReason
+        Counterpart = splitCounterpartReplacementPendingReason
+        Origin = splitOriginReplacementPendingReason } ]
 
 let private mergedBody () =
     EntryMergedIntoOtherObservedInYnab {
         SurvivorEntryId = newEntryId (); SurvivorYnabTransactionId = "ynab-s2f8v-bleibt"
         AbsorbedYnabTransactionId = "ynab-s2f8v-weg"; SurvivorPayee = None; SurvivorDate = day }
+
+/// Zusammengelegt, mit denselben Rollen wie `locks`.
+let private merged : string * (unit -> LedgerEventBody) * LockTexts =
+    "zusammengelegt",
+    mergedBody,
+    { Own = entryRestoreMergedText; Counterpart = splitCounterpartMergedReason; Origin = splitOriginMergedReason }
+
+/// Eine in BB erfasste Aufteilung im Giro (−50): Kategorie (−30), Übertragszeilen nach Bar (−7) und Tagesgeld (−13).
+let private seedCapturedSplit (accounts: Accounts) : EntryId =
+    let captured = newEntryId ()
+    appendAndApply [
+        { EntryId = captured; OccurredAt = at; Actor = UserInBb
+          Body =
+            CashExpenseAdded {
+                AccountId = accounts.LedgerA; Date = day; Amount = eur -50m; Payee = Some "Markt"; Memo = None
+                Category = Some catS; Cleared = Uncleared; Approved = false; ImportId = None } } ]
+    |> run
+    splitsWithout captured [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+    captured
 
 [<Tests>]
 let splitTransferWithoutTargetTests =
@@ -318,11 +379,12 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split = seedCashSplit accounts
             let before = counterpartIn accounts split accounts.LedgerB
+            let mapBefore = counterpartsOf split
             splitsWithout split [ cat -40m None; tr accounts accounts.B -10m None ] |> unwrap |> ignore
             let after = counterpartIn accounts split accounts.LedgerB
             Expect.equal after.Id before.Id "dieselbe Gegenbuchung"
             Expect.equal (lastBody after.Id) (EntryAmountChangedInBb { OldAmount = eur 7m; NewAmount = eur 10m }) "Betrag folgt"
-            Expect.equal (counterpartsOf split) (Map.ofList [ (counterpartsOf split |> Map.toList |> List.head |> fst), before.Id ]) "Zuordnung bleibt"
+            Expect.equal (counterpartsOf split) mapBefore "Zuordnung bleibt, Schlüssel und Gegenbuchung"
             Expect.equal (balances accounts) (-50m, 10m, 0m) "Salden"
             expectInvariant "Betrag" accounts split
             noFailureInGroup "Betrag" accounts split
@@ -441,6 +503,36 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Memo" accounts split
             noFailureInGroup "Memo" accounts split
 
+        testCase "Memo der Buchung: mit YNAB-Ziel folgt keine Gegenbuchung, ohne Ziel wird eine gesperrte übersprungen" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, _ = seedPayment accounts
+            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ]
+            |> unwrap |> ignore
+            let bar = counterpartIn accounts split accounts.LedgerB
+            let dayAcc = counterpartIn accounts split accounts.LedgerC
+            let eventsOfCounterparts () = eventTypesOf bar.Id @ eventTypesOf dayAcc.Id
+            // Mit Ziel legt YNAB die Gegenbuchungen an und führt ihr Memo; BB schreibt dort nichts.
+            let before = eventsOfCounterparts ()
+            setEntryMemo at (Some (fun _ _ -> async.Return (Ok ()))) split "Mit Ziel" |> run |> unwrap |> ignore
+            Expect.equal (entryOf split).Memo (Some "Mit Ziel") "das Memo der Buchung ist gesetzt"
+            Expect.equal (eventsOfCounterparts ()) before "mit Ziel kein Ereignis an den Gegenbuchungen"
+            // Ohne Ziel: die gesperrte Gegenbuchung (Bar) folgt nicht, die andere schon.
+            appendAndApply [
+                { EntryId = bar.Id; OccurredAt = at; Actor = YnabMirror
+                  Body =
+                    EntryHeldAsPossibleDuplicate {
+                        Reason = "In YNAB steht eine Buchung mit gleichem Betrag."; MatchYnabTransactionId = "ynab-s2f8v-match"
+                        MatchEntryId = None; Match = { Date = day; Amount = eur 7m; Payee = None; CategoryName = None } } } ]
+            |> run
+            let barBefore = eventTypesOf bar.Id
+            setEntryMemo at None split "Ohne Ziel" |> run |> unwrap |> ignore
+            Expect.equal (eventTypesOf bar.Id) barBefore "die gesperrte Gegenbuchung bekommt kein Ereignis"
+            Expect.equal
+                (lastBody dayAcc.Id)
+                (EntryMemoChangedInBb { OldMemo = Some "Einkauf"; NewMemo = Some "Ohne Ziel" })
+                "die nicht gesperrte folgt (mit Ziel blieb ihr Memo das alte)"
+            Expect.equal (balances accounts) (-50m, 7m, 13m) "Salden"
+
         // --- Ereignis und Codec, Weg mit Kategorie ---
 
         testCase "Kategorie setzen schreibt EntryRecategorized ohne Zuordnung, einzeln und im Stapel" <| fun () ->
@@ -558,19 +650,97 @@ let splitTransferWithoutTargetTests =
                 noFailureInGroup label accounts split
 
         testCase "ist eine Gegenbuchung zurückgehalten, zusammengelegt oder hat einen offenen Ersatz, lehnt Wiederherstellen ab, alle bleiben gelöscht" <| fun () ->
-            for label, body, expected in locks @ [ "zusammengelegt", mergedBody, entryRestoreMergedText ] do
+            for label, body, texts in locks @ [ merged ] do
                 let accounts = freshAccounts ()
                 let split = seedCashSplit accounts
                 let bar = counterpartIn accounts split accounts.LedgerB
                 deleteWithout (ref 0) split |> unwrap
                 appendAndApply [ { EntryId = bar.Id; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
                 let before = eventTypesOf split @ eventTypesOf bar.Id
-                for actOn, where in [ split, "an der Aufteilung"; bar.Id, "an der Gegenbuchung" ] do
+                // An der Aufteilung nennt der Satz die Gegenbuchung; an der gesperrten Gegenbuchung selbst gilt ihr Satz.
+                for actOn, where, expected in
+                    [ split, "an der Aufteilung", texts.Counterpart; bar.Id, "an der Gegenbuchung", texts.Own ] do
                     expectRefused $"{label}, {where}" expected (restoreWithout (ref 0) actOn)
                 Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before $"{label}: kein Ereignis"
                 Expect.isTrue (entryOf split).DeletedInYnab $"{label}: Aufteilung bleibt gelöscht"
                 Expect.isTrue (entryOf bar.Id).DeletedInYnab $"{label}: Gegenbuchung bleibt gelöscht"
                 Expect.equal (balances accounts) (0m, 0m, 0m) $"{label}: Salden"
+
+        testCase "Rückgängig an einer Gegenbuchung, deren Zeile beim Speichern wegfiel, lehnt ab, solange die Aufteilung lebt" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, _ = seedPayment accounts
+            splitsWithout split [ cat -30m None; tr accounts accounts.B -7m None; tr accounts accounts.C -13m None ] |> unwrap |> ignore
+            let toDay = counterpartIn accounts split accounts.LedgerC
+            splitsWithout split [ cat -43m None; tr accounts accounts.B -7m None ] |> unwrap |> ignore
+            let ids = toDay.Id :: (liveCounterpartsOf accounts split |> List.map (fun c -> c.Id)) @ [ split ]
+            let before = ids |> List.map eventTypesOf
+            let triggers = ref 0
+            expectRefused "weggenommen" entryRestoreNotDeletedInBbText (restoreWithout triggers toDay.Id)
+            Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis"
+            Expect.isTrue (entryOf toDay.Id).DeletedInYnab "bleibt weggenommen"
+            Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+            expectInvariant "weggenommen" accounts split
+
+        // Löschen mit YNAB-Ziel nimmt die Gruppe nicht mit (YNAB löscht, der Spiegel zieht nach). Die Fälle zeigen, was
+        // „Rückgängig“ ohne Ziel danach tut.
+        testCase "Gegenbuchung mit YNAB-Ziel gelöscht, Aufteilung lebt: Rückgängig ohne Ziel lehnt ab" <| fun () ->
+            // Die Gegenbuchung hat ein eigenes Löschen, die Aufteilung keins: `restoreSplitGroupWithoutYnab` holt nur eine
+            // gelöschte Aufteilung zurück und lehnt dann mit `splitCounterpartUnknownReason` ab, statt eine Seite allein
+            // zurückzuholen.
+            let accounts = freshAccounts ()
+            let split, line, _ = seedMirroredSplit accounts
+            deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore line |> run |> unwrap
+            Expect.isFalse (entryOf split).DeletedInYnab "die Aufteilung lebt"
+            let before = eventTypesOf split @ eventTypesOf line
+            let triggers = ref 0
+            expectRefused "Rückgängig" splitCounterpartUnknownReason (restoreWithout triggers line)
+            Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
+            Expect.isTrue (entryOf line).DeletedInYnab "bleibt gelöscht"
+            Expect.equal (balances accounts) (-50m, 0m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        testCase "Aufteilung mit YNAB-Ziel gelöscht, Gegenbuchung lebt: Rückgängig ohne Ziel holt nur die Aufteilung zurück" <| fun () ->
+            // Die Gruppe kennt die lebende Gegenbuchung; `splitGroupEvents` mit `CounterpartRestored` schreibt nur an
+            // gelöschten, deshalb steht an ihr nichts.
+            let accounts = freshAccounts ()
+            let split, line, _ = seedMirroredSplit accounts
+            deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore split |> run |> unwrap
+            Expect.isFalse (entryOf line).DeletedInYnab "die Gegenbuchung lebt"
+            let lineBefore = eventTypesOf line
+            let triggers = ref 0
+            Expect.equal (restoreWithout triggers split) (Ok ()) "Rückgängig"
+            Expect.equal
+                (lastBody split)
+                (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
+                "nur EntryRestoredInBb an der Aufteilung"
+            Expect.equal (eventTypesOf line) lineBefore "an der lebenden Gegenbuchung kein Ereignis"
+            Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+            expectInvariant "Aufteilung zurück" accounts split
+
+        testCase "Buchung mit Zuordnung ohne Übertragszeile, mit YNAB-Ziel gelöscht: Rückgängig ohne Ziel stellt sie allein wieder her" <| fun () ->
+            // Die Zuordnung zeigt auf keine bekannte Gegenbuchung, und ohne Übertragszeile fehlt keine: die Gruppe ist leer,
+            // `restoreSplitGroupWithoutYnab` schreibt nur `EntryRestoredInBb` (wie das Löschen in LedgerEntryDeletionTests).
+            let accounts = freshAccounts ()
+            let entryId, _ = seedPayment accounts
+            appendAndApply [
+                { EntryId = entryId; OccurredAt = at; Actor = YnabMirror
+                  Body =
+                    EntrySplitTransferCounterpartObservedInYnab {
+                        YnabSubtransactionId = $"sub-s2f8v-{Guid.NewGuid()}"; CounterpartEntryId = newEntryId ()
+                        CounterpartYnabTransactionId = $"ynab-s2f8v-{Guid.NewGuid()}"; SplitAmount = eur -10m } } ]
+            |> run
+            deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore entryId |> run |> unwrap
+            let triggers = ref 0
+            Expect.equal (restoreWithout triggers entryId) (Ok ()) "Rückgängig"
+            Expect.equal
+                (lastBody entryId)
+                (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
+                "EntryRestoredInBb ohne YNAB-Ids"
+            Expect.isFalse (entryOf entryId).DeletedInYnab "lebt wieder"
+            Expect.equal (balances accounts) (-50m, 0m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
 
         // --- An der Gegenbuchung einer Zeile ---
 
@@ -596,8 +766,11 @@ let splitTransferWithoutTargetTests =
 
         // --- Sperren ---
 
-        testCase "müsste die Aufteilung eine gesperrte Gegenbuchung ändern, lehnt sie mit dem Satz der Buchung ab, ohne Ereignis" <| fun () ->
-            for label, body, expected in locks @ [ "zusammengelegt", mergedBody, "Die Buchung ist in YNAB gelöscht" ] do
+        // Bis zum Review zu ledger-s2f8v galt hier der Satz der Buchung selbst (zusammengelegt: „Die Buchung ist in YNAB
+        // gelöscht“); jetzt nennt er die Gegenbuchung. Gewollte Änderung (Roman, 2026-12-09).
+        testCase "müsste die Aufteilung eine gesperrte Gegenbuchung ändern, lehnt sie mit dem Satz für die Gegenbuchung ab, ohne Ereignis" <| fun () ->
+            for label, body, texts in locks @ [ merged ] do
+                let expected = texts.Counterpart
                 let accounts = freshAccounts ()
                 let split = seedCashSplit accounts
                 let bar = counterpartIn accounts split accounts.LedgerB
@@ -612,6 +785,50 @@ let splitTransferWithoutTargetTests =
                 // Eine zusammengelegte Gegenbuchung zählt wie eine gelöschte nicht mehr im Saldo.
                 let bar' = if label = "zusammengelegt" then 0m else 7m
                 Expect.equal (balances accounts) (-50m, bar', 0m) $"{label}: Salden unverändert"
+
+        testCase "Löschen und Verwerfen mit gesperrter anderer Buchung der Gruppe lehnen mit dem Satz für diese Buchung ab" <| fun () ->
+            for label, body, texts in locks @ [ merged ] do
+                // Eine Gegenbuchung (Tagesgeld) gesperrt: an der Aufteilung und an der anderen Gegenbuchung (Bar).
+                let accounts = freshAccounts ()
+                let split = seedCapturedSplit accounts
+                let bar = counterpartIn accounts split accounts.LedgerB
+                let dayAcc = counterpartIn accounts split accounts.LedgerC
+                appendAndApply [ { EntryId = dayAcc.Id; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
+                let ids = [ split; bar.Id; dayAcc.Id ]
+                let before = ids |> List.map eventTypesOf
+                let triggers = ref 0
+                expectRefused $"{label}, Löschen an der Aufteilung" texts.Counterpart (deleteWithout triggers split)
+                expectRefused $"{label}, Verwerfen" texts.Counterpart (discardWithout triggers split)
+                expectRefused $"{label}, Löschen an der anderen Gegenbuchung" texts.Counterpart (deleteWithout triggers bar.Id)
+                Expect.equal (ids |> List.map eventTypesOf) before $"{label}: kein Ereignis"
+                let dayBalance = if label = "zusammengelegt" then 0m else 13m
+                Expect.equal (balances accounts) (-50m, 7m, dayBalance) $"{label}: Salden unverändert"
+                Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
+                // Die Aufteilung gesperrt: an einer Gegenbuchung.
+                let accounts = freshAccounts ()
+                let split = seedCapturedSplit accounts
+                let bar = counterpartIn accounts split accounts.LedgerB
+                appendAndApply [ { EntryId = split; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
+                let ids = split :: (liveCounterpartsOf accounts split |> List.map (fun c -> c.Id))
+                let before = ids |> List.map eventTypesOf
+                expectRefused $"{label}, Aufteilung gesperrt, Löschen an der Gegenbuchung" texts.Origin (deleteWithout triggers bar.Id)
+                Expect.equal (ids |> List.map eventTypesOf) before $"{label}, Aufteilung gesperrt: kein Ereignis"
+                Expect.isFalse (entryOf bar.Id).DeletedInYnab $"{label}, Aufteilung gesperrt: die Gegenbuchung lebt"
+                Expect.equal triggers.Value 0 $"{label}, Aufteilung gesperrt: kein Spiegel"
+
+        testCase "Löschen an der Gegenbuchung einer schon gelöschten Aufteilung lehnt ab" <| fun () ->
+            let accounts = freshAccounts ()
+            let split = seedCashSplit accounts
+            let bar = counterpartIn accounts split accounts.LedgerB
+            // YNAB hat die Aufteilung gelöscht, der Spiegel sieht es; die Gegenbuchung lebt noch.
+            appendAndApply [ { EntryId = split; OccurredAt = at; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ] |> run
+            let before = eventTypesOf split @ eventTypesOf bar.Id
+            let triggers = ref 0
+            expectRefused "Aufteilung gelöscht" entryDeleteDeletedText (deleteWithout triggers bar.Id)
+            Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before "kein Ereignis"
+            Expect.isFalse (entryOf bar.Id).DeletedInYnab "die Gegenbuchung lebt"
+            Expect.equal (balances accounts) (0m, 7m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
 
         // --- Alt-Splits ---
 
@@ -671,6 +888,46 @@ let splitTransferWithoutTargetTests =
             expectRefused "wiederherstellen" sentence (restoreWithout (ref 0) split)
             Expect.equal (eventTypesOf split) before "kein Ereignis beim Wiederherstellen"
             Expect.isTrue (entryOf split).DeletedInYnab "bleibt gelöscht"
+
+        // --- Zugehörigkeit zur Gruppe ---
+
+        // Regression (Review-Fund A zu ledger-s2f8v): von einer Gegenbuchung aus reichte `TransferEntryId` auf eine
+        // Aufteilung, damit sie als Gruppe galt. Mit veraltetem Zeiger (nach `EntryReplacedInYnab`) löschte `deleteEntry`
+        // an ihr die Aufteilung samt deren Gegenbuchungen, und sie selbst blieb leben.
+        testCase "Gegenbuchung außerhalb der Zuordnung der Aufteilung: Löschen lehnt ab und lässt die Aufteilung stehen" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, stale, fresh = seedStaleCounterpart accounts
+            let ids = [ split; stale; fresh ]
+            let before = ids |> List.map eventTypesOf
+            let triggers = ref 0
+            expectRefused "Löschen am veralteten Zeiger" splitCounterpartUnknownReason (deleteWithout triggers stale)
+            Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis an Aufteilung und Gegenbuchungen"
+            Expect.isFalse (entryOf split).DeletedInYnab "die Aufteilung lebt"
+            Expect.equal (balances accounts) (-50m, 14m, 0m) "Salden unverändert"
+            // Intakt: an der Gegenbuchung aus der Zuordnung nimmt Löschen die Aufteilung mit, die veraltete bleibt unberührt.
+            deleteWithout triggers fresh |> unwrap
+            Expect.isTrue (entryOf split).DeletedInYnab "an der zugeordneten Gegenbuchung gelöscht"
+            Expect.isTrue (entryOf fresh).DeletedInYnab "die zugeordnete Gegenbuchung ist weggenommen"
+            Expect.equal (eventTypesOf stale) (before |> List.item 1) "an der veralteten kein Ereignis"
+            Expect.equal triggers.Value 0 "kein Spiegel"
+
+        // Regression (Review-Fund A zu ledger-s2f8v): „Rückgängig“ an einer gelöschten Gegenbuchung mit veraltetem Zeiger
+        // holte die Aufteilung, zu der sie nicht mehr gehört, samt deren Gegenbuchung zurück.
+        testCase "Gegenbuchung außerhalb der Zuordnung der Aufteilung: Rückgängig holt die fremde Aufteilung nicht zurück" <| fun () ->
+            let accounts = freshAccounts ()
+            let split, stale, fresh = seedStaleCounterpart accounts
+            // YNAB hat die alte Gegenbuchung beim Ersatz gelöscht, der Spiegel sieht es.
+            appendAndApply [ { EntryId = stale; OccurredAt = at; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ] |> run
+            deleteWithout (ref 0) split |> unwrap
+            let ids = [ split; stale; fresh ]
+            let before = ids |> List.map eventTypesOf
+            let triggers = ref 0
+            expectRefused "Rückgängig am veralteten Zeiger" entryRestoreNotDeletedInBbText (restoreWithout triggers stale)
+            Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis"
+            Expect.isTrue (entryOf split).DeletedInYnab "die Aufteilung bleibt gelöscht"
+            Expect.isTrue (entryOf fresh).DeletedInYnab "ihre Gegenbuchung bleibt gelöscht"
+            Expect.equal (balances accounts) (0m, 0m, 0m) "Salden"
+            Expect.equal triggers.Value 0 "kein Spiegel"
     ]
 
 // ============================================
@@ -713,6 +970,18 @@ let private planTests =
             let k2, c2 = counterpart 2 ledgerB 5m (Some "Einkauf")
             let p = plan [ k1, c1; k2, c2 ] [ line ynabB -9m None; line ynabB -7m None ]
             Expect.equal (shape p) [ c2.Id, "EntryAmountChangedInBb" ] "nur die zweite Gegenbuchung"
+            Expect.equal p.Counterparts (Map.ofList [ k1, c1.Id; k2, c2.Id ]) "Schlüssel bleiben"
+        }
+        test "je Konto in Reihenfolge vor dem Zielwechsel: nur Beträge ändern sich, nichts wird verschoben" {
+            // Phase 2 der Zuordnung (je Konto in Reihenfolge). Ohne sie paarte Phase 3 in Reihenfolge über die Konten und
+            // verschöbe beide Gegenbuchungen.
+            let k1, c1 = counterpart 1 ledgerB 7m (Some "Einkauf")
+            let k2, c2 = counterpart 2 ledgerC 5m (Some "Einkauf")
+            let p = plan [ k1, c1; k2, c2 ] [ line ynabC -9m None; line ynabB -8m None ]
+            Expect.equal
+                (shape p)
+                [ c2.Id, "EntryAmountChangedInBb"; c1.Id, "EntryAmountChangedInBb" ]
+                "nur zwei Betragsänderungen, in der Reihenfolge der Zeilen"
             Expect.equal p.Counterparts (Map.ofList [ k1, c1.Id; k2, c2.Id ]) "Schlüssel bleiben"
         }
         test "ohne passendes Konto wird in Reihenfolge verschoben, der Rest neu angelegt oder weggenommen" {
