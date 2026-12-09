@@ -1,7 +1,7 @@
 ---
 id: banking-import-xg30v
 title: "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-09

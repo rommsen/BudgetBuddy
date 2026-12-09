@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:32 -- Batch started: [banking-import-xg30v]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
+**Parallel:** no (1 worker — scoped auf Romans Auftrag; hgnck und bvw57 hängen an xg30v)
+
+---
+
 ## 2026-12-09 21:25 -- Modeling / Promoted: banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
 
 **Type:** Modeling / Promote
