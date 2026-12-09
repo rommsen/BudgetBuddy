@@ -4,7 +4,7 @@ title: Gegenbuchung eines Übertrags in BB, der Übertrag als Paar gleichrangige
 scope: ledger
 status: accepted
 date: 2026-12-07
-related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t]
+related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t, ledger-v7c6q]
 related_adrs: ["0112", "0016", "0021", "0089", "0091", "0092", "0015", "0083"]
 ---
 
@@ -111,3 +111,20 @@ Ohne YNAB-Ziel gelten Punkt 1 (Paar, Planung `transferPairEvents`), Punkt 5 (Han
 
 ## Nachtrag 2026-12-09 (ledger-w4r8t): Wiederherstellen ohne YNAB-Ziel
 R2 ist ohne YNAB-Ziel umgesetzt als A: die mit weggenommene andere Seite kommt zurück, es entsteht keine neue. „Rückgängig“ an der gelöschten Seite eines ganzen Übertrags schreibt `EntryRestoredInBb` ohne YNAB-Ids an ihr und das neue Ereignis `TransferCounterpartRestoredInBb` (Version 1, Actor `UserInBb`, Payload nur `PartnerEntryId`) an der anderen Seite, in einem Anhängen. `apply` setzt nur `DeletedInYnab = false`, `linksFrom` stiftet nichts. Die andere Seite findet `wholeTransferPartnerEvenIfDeleted` (beide zeigen per `TransferEntryId` aufeinander, keine ist aufgeteilt); es zählt, ob sie gelöscht ist, nicht der Weg (Wegnehmen in BB oder Lösch-Beobachtung des Spiegels). Lebt sie, schreibt BB nur `EntryRestoredInBb`. Abweichend vom Modell vom 2026-12-07 gibt es keine Version 3 von `EntryRestoredInBb` mit `CounterpartEntryId` und kein `SupersededYnabTransactionId`: ohne Ziel lassen `EntryDeletedInBb` und `EntryRestoredInBb` ohne neue Id den Zustand samt `TransferEntryId` stehen, beide Seiten zeigen nach Löschen und Wiederherstellen weiter aufeinander; das Feld brauchte nur der Weg mit Ziel, dessen `apply` die Verknüpfung löst, und ein YNAB-Begriff hat in einem Ereignis ohne Ziel keinen Inhalt. Kennt BB die andere Seite nicht, auch wenn nur das Lösch-Ereignis das Ziel trägt, lehnt Wiederherstellen ohne Ziel mit „BB kennt die andere Seite dieses Übertrags nicht.“ ab, statt eine Seite allein oder mit neuer Gegenbuchung (`TransferCounterpartAddedInBb`) wiederherzustellen: allein stünde eine Seite ohne Gegenbuchung im Kassenbuch, und neben einer neuen Gegenbuchung könnte eine vom Spiegel gelöschte alte stehen. Ist die andere Seite zusammengelegt, zurückgehalten oder hat sie einen offenen Ersatz, lehnt BB mit den Sätzen ab, die für die Buchung selbst gelten. Übertragszeilen im Split lehnen weiter ab (bis ledger-s2f8v). Mit YNAB-Ziel bleibt Wiederherstellen beim Stand nach ledger-g6x1m. In der Produktion hat der Fall ohne Ziel bis Etappe 4 Punkt 7 keinen Aufrufer.
+
+## Nachtrag 2026-12-09 (ledger-s2f8v, beim Verfeinern beschlossen): Übertragszeilen im Split ohne YNAB-Ziel
+Ohne YNAB-Ziel legt BB je Übertragszeile eines Splits eine Gegenbuchung im Konto des Zeilenziels an
+(`TransferCounterpartAddedInBb`, `PartnerEntryId` ist die aufgeteilte Buchung, Betrag minus Zeilenbetrag, Datum der Buchung,
+Memo der Zeile, sonst das der Buchung). Beim Speichern des Splits folgen die Gegenbuchungen im selben Anhängen: eine neue
+Zeile legt an, eine entfernte oder zur Kategorie gewechselte Zeile nimmt weg (`TransferCleared`), ein geänderter Betrag
+schreibt `EntryAmountChangedInBb`, ein geändertes Ziel verschiebt (`TransferCounterpartMovedInBb`). Eine Split-Zeile hat in
+BB keine Id; BB ordnet Zeile und Gegenbuchung über Zielkonto und Betrag zu. Eine Zeilen-Id in `TransactionSplit` ist
+verworfen (Vertrag mit dem Client, gespeicherte Ereignisse). `EntryRecategorized` Version 2 trägt
+`SplitTransferCounterparts` als Option; ohne Ziel ersetzt sie die Zuordnung, mit Ziel und in Version 1 bleibt sie stehen.
+Neue Schlüssel beginnen mit `bb:`. F3 gilt für Löschen auch an der Gegenbuchung einer Zeile (Roman): es nimmt die ganze
+Split-Buchung samt aller Gegenbuchungen mit, auch einen Bankimport; Wiederherstellen holt die ganze Gruppe zurück. Ziel
+wechseln, Aufheben und Betrag lehnen an der Gegenbuchung einer Zeile ab, abweichend von Punkt 5: die Zeile gehört dem Split
+der Ursprungsbuchung. Kennt BB zu einer Übertragszeile keine Gegenbuchung, lehnen Split ändern, Löschen, Verwerfen und
+Wiederherstellen ab; den Altbestand verknüpft ledger-v7c6q, solange der Spiegel läuft. Mit YNAB-Ziel bleibt der Weg über
+`pushSplitState` und `linkSplitTransferCounterparts`. Gebaut mit ledger-s2f8v, ohne Aufrufer in der Produktion bis Etappe 4
+Punkt 7.
