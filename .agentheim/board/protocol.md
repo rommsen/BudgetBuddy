@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:25 -- Modeling / Promoted: banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-09 21:25 -- Modeling / Refined: Etappe 4 Punkt 5 - Abgleich
 
 **Type:** Modeling / Refine
