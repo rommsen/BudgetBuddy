@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 17:25 -- Task verified and completed: infrastructure-w7x9j - "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-w7x9j - "check:readme-delta prüft Handänderungen und meldet Sätze zu einer noch nicht angeschlossenen Fähigkeit ohne Hinweis „ohne Aufrufer“"
+**Summary:** check:readme-delta prüft Handänderungen (--hand) und meldet Sätze zu einer nicht angeschlossenen Fähigkeit ohne „ohne Aufrufer“ (Prüfung 8)
+**Duration:** 25m
+**Verification:** PASS (iteration 1)
+**Files changed:** 7
+**Tests added:** 19
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 17:00 -- Batch started: [infrastructure-w7x9j]
 
 **Type:** Work / Batch start

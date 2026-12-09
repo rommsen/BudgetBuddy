@@ -403,6 +403,157 @@ export function normalizeKeep(value) {
   return v;
 }
 
+// ---------------------------------------------------------------------------
+// Handänderungen (--hand): ALT/NEU-Paare aus dem OUTCOME eines Workers.
+// ---------------------------------------------------------------------------
+
+const ALT_LINE_RE = /^\s*- ALT: ?(.*)$/;
+const NEU_LINE_RE = /^\s*NEU: ?(.*)$/;
+
+/**
+ * Liest ALT/NEU-Paare aus einem OUTCOME oder ganzen RESULT-Block: eine Zeile
+ * `- ALT: <text>`, direkt gefolgt von einer Zeile `NEU: <text>` (führende
+ * Leerzeichen egal). Liefert `{ pairs: [{alt, neu, line}], error }`; `error`
+ * ist gesetzt, wenn ein ALT ohne folgendes NEU steht (Eingabe ungültig).
+ */
+export function parseHandPairs(text) {
+  const lines = String(text).split(/\r?\n/);
+  const pairs = [];
+  for (let i = 0; i < lines.length; i++) {
+    const a = lines[i].match(ALT_LINE_RE);
+    if (!a) continue;
+    const n = i + 1 < lines.length ? lines[i + 1].match(NEU_LINE_RE) : null;
+    if (!n) {
+      return { pairs, error: `ALT ohne folgende Zeile "NEU: …" (Zeile ${i + 1}): „${shorten(a[1].trim())}“` };
+    }
+    pairs.push({ alt: a[1].trim(), neu: n[1].trim(), line: i + 1 });
+    i++;
+  }
+  return { pairs, error: null };
+}
+
+/** Kürzt einen Text für Meldungen (Leerraum kollabiert, höchstens `max` Zeichen). */
+export function shorten(text, max = 80) {
+  const t = collapseWs(text);
+  return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
+}
+
+/** Regex, die `text` mit beliebigem Leerraum (auch Zeilenumbruch plus Einrückung) zwischen den Wörtern findet. */
+function wsFlexibleRegex(text) {
+  const words = collapseWs(text).split(" ").filter(Boolean);
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(escaped.join("\\s+"), "g");
+}
+
+/** Wie oft `needle` in `content` steht, Leerraum zwischen Wörtern beliebig. */
+export function countFlexible(content, needle) {
+  if (!collapseWs(needle)) return 0;
+  return [...String(content).matchAll(wsFlexibleRegex(needle))].length;
+}
+
+/**
+ * Wendet die Paare der Reihe nach auf `content` an. Jedes ALT muss im Stand
+ * nach dem Delta (`content`) genau einmal stehen, sonst landet es mit seiner
+ * Anzahl in `errors`. Liefert `{ content, errors: [{alt, count, line}] }`.
+ */
+export function applyHandPairs(content, pairs) {
+  const errors = [];
+  for (const p of pairs) {
+    const count = countFlexible(content, p.alt);
+    if (count !== 1) errors.push({ alt: p.alt, count, line: p.line });
+  }
+  if (errors.length > 0) return { content, errors };
+  let out = String(content);
+  for (const p of pairs) {
+    const count = countFlexible(out, p.alt);
+    if (count !== 1) {
+      errors.push({ alt: p.alt, count, line: p.line });
+      continue;
+    }
+    out = out.replace(wsFlexibleRegex(p.alt), () => p.neu);
+  }
+  return { content: out, errors };
+}
+
+// ---------------------------------------------------------------------------
+// Prüfung 8 (nicht angeschlossen).
+// ---------------------------------------------------------------------------
+
+export const UNWIRED_TRIGGER_RE = /ohne Aufrufer in der Produktion/i;
+const UNWIRED_HINT_RE = /ohne Aufrufer/i;
+
+/**
+ * Zerlegt einen Body oder NEU-Text in Sätze: ein Satz endet an „. “, „; “
+ * oder am Textende. Was in runden Klammern oder in „…“ steht, gehört zum
+ * Satz (dort wird nicht getrennt). Leerraum ist kollabiert.
+ */
+export function splitSentences(text) {
+  const t = collapseWs(text);
+  const out = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === "(" || ch === "„") depth++;
+    else if ((ch === ")" || ch === "“" || ch === "”") && depth > 0) depth--;
+    else if (depth === 0 && (ch === "." || ch === ";") && t[i + 1] === " ") {
+      const s = t.slice(start, i + 1).trim();
+      if (s) out.push(s);
+      start = i + 2;
+    }
+  }
+  const rest = t.slice(start).trim();
+  if (rest) out.push(rest);
+  return out;
+}
+
+/** Regex für Task-Ids `<bc>-<5 Zeichen>` zu den gegebenen BC-Namen. */
+export function taskIdRegex(bcNames) {
+  const alt = [...bcNames].sort((a, b) => b.length - a.length).map((b) => b.replace(/[-]/g, "\\-")).join("|");
+  return new RegExp(`(?<![\\w-])(?:${alt})-[a-z0-9]{5}(?![\\w-])`, "g");
+}
+
+/**
+ * Prüfung 8. `texts` sind `{ text, source }` (Bodies und NEU-Texte; bei einem
+ * NEU trägt `source.alt` das zugehörige ALT). Greift nur, wenn ein Text
+ * „ohne Aufrufer in der Produktion“ trägt oder `unwired` Task-Ids nennt.
+ * Betroffene Ids: `unwired`, sonst jede Id in einem Satz mit diesem Hinweis.
+ * Jeder Satz, der eine betroffene Id nennt, muss „ohne Aufrufer“ tragen,
+ * außer er beginnt mit einem der `keepSentences`. Liefert
+ * `{ active, taskIds, hits: [{sentence, source}], usedKeeps }`.
+ */
+export function findUnwiredSentences({ texts, unwired = [], keepSentences = [], bcNames }) {
+  const idRe = taskIdRegex(bcNames);
+  const triggered = texts.some((t) => UNWIRED_TRIGGER_RE.test(collapseWs(t.text)));
+  if (!triggered && unwired.length === 0) return { active: false, taskIds: [], hits: [], usedKeeps: [] };
+  let taskIds = [...unwired];
+  if (taskIds.length === 0) {
+    for (const t of texts) {
+      for (const s of splitSentences(t.text)) {
+        if (!UNWIRED_TRIGGER_RE.test(s)) continue;
+        for (const m of s.matchAll(idRe)) if (!taskIds.includes(m[0])) taskIds.push(m[0]);
+      }
+    }
+  }
+  const keeps = keepSentences.map((k) => collapseWs(k));
+  const usedKeeps = [];
+  const hits = [];
+  for (const t of texts) {
+    for (const s of splitSentences(t.text)) {
+      const ids = [...s.matchAll(idRe)].map((m) => m[0]);
+      if (!ids.some((id) => taskIds.includes(id))) continue;
+      if (UNWIRED_HINT_RE.test(s)) continue;
+      const keep = keeps.find((k) => s.startsWith(k));
+      if (keep !== undefined) {
+        if (!usedKeeps.includes(keep)) usedKeeps.push(keep);
+        continue;
+      }
+      hits.push({ sentence: s, source: t.source });
+    }
+  }
+  return { active: true, taskIds, hits, usedKeeps };
+}
+
 /** Knapper, lesbarer Diff (Präfix/Suffix-getrimmt), [human-eye] only, keine Anwend-Entscheidung. */
 export function simpleUnifiedDiff(label, beforeLines, afterLines) {
   let i = 0;
@@ -569,13 +720,16 @@ export function resolveDocumentPath(repoRoot, bc, document) {
 }
 
 function parseArgs(argv) {
-  const args = { bc: null, delta: null, help: false, keep: [] };
+  const args = { bc: null, delta: null, help: false, keep: [], hand: null, unwired: [], keepSentence: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--help" || a === "-h") args.help = true;
     else if (a === "--bc") args.bc = argv[++i];
     else if (a === "--delta") args.delta = argv[++i];
     else if (a === "--keep") args.keep.push(argv[++i]);
+    else if (a === "--hand") args.hand = argv[++i];
+    else if (a === "--unwired") args.unwired.push(argv[++i]);
+    else if (a === "--keep-sentence") args.keepSentence.push(argv[++i]);
   }
   return args;
 }
@@ -593,6 +747,16 @@ Optionen:
   --keep "<begriff>" nimmt einen Treffer aus Prüfung 7 bewusst aus (mehrfach
                       erlaubt). Jeder genutzte --keep wird ausgegeben, ein
                       --keep ohne Treffer ist eine ungültige Eingabe (Exit 2).
+  --hand <datei>     Handänderungen: OUTCOME oder ganzer RESULT-Block mit Paaren
+                      aus einer Zeile "- ALT: <text>" und direkt danach
+                      "NEU: <text>" (führende Leerzeichen egal). Jedes ALT muss
+                      nach dem Delta genau einmal in der README stehen; die
+                      Paare werden auf eine Kopie angewendet, Prüfung 7 und 8
+                      laufen auf dem Endstand. Ein ALT ohne NEU ist Exit 2.
+  --unwired <id>     schaltet Prüfung 8 für diese Task-Id ein (mehrfach erlaubt)
+  --keep-sentence "<anfang>"
+                     nimmt einen Satz, der so beginnt, aus Prüfung 8 aus
+                      (mehrfach erlaubt; ohne Treffer Exit 2)
   --help             diese Hilfe
 
 Prüfungen je Op: 1 Disposition, 2 Abschnitt vorhanden, 3 Einfügepunkt bei
@@ -605,6 +769,17 @@ Prüfung 7 (alter Wortlaut bleibt stehen), nach dem Anwenden des ganzen Deltas:
   der Datei) oder ein „…“-Satz, der danach noch irgendwo in der Datei steht,
   auch über Zeilenumbrüche hinweg. Ausgabe je Treffer: Begriff, Op (Abschnitt
   und Anker), Zeilennummer(n). Treffer ergeben Exit 1, außer per --keep.
+
+  Mit --hand läuft Prüfung 7 auf dem Stand nach den Handänderungen, und jedes
+  NEU zählt wie ein "body".
+
+Prüfung 8 (nicht angeschlossen): Trägt ein body oder NEU „ohne Aufrufer in
+  der Produktion“ oder ist --unwired gesetzt, muss jeder Satz aus bodies und
+  NEU-Texten, der die betroffene Task-Id nennt, „ohne Aufrufer“ tragen.
+  Betroffen sind die Ids aus --unwired, sonst jede Id in einem Satz mit dem
+  Hinweis. Ein Satz endet an „. “, „; “ oder am Textende; was in Klammern
+  oder „…“ steht, gehört zum Satz. Treffer ergeben Exit 1, außer per
+  --keep-sentence.
 
 Liste "ganz nachlesen" (ändert den Exit-Code nie):
   Jeder Eintrag unter ## ${REREAD_SECTIONS.join(", ## ")} mit kursivem oder
@@ -628,6 +803,13 @@ export function formatRereadList(entries) {
     (e) => `  ${e.relDoc}:${e.line} ## ${e.section}: ${e.head} (gemeinsam: ${e.terms.map((t) => `\`${t}\``).join(", ")})`
   );
   return `\nGanz nachlesen (je Eintrag "passt" oder "nachgezogen" ins OUTCOME):\n${lines.join("\n")}\n`;
+}
+
+/** Herkunft eines Satzes aus Prüfung 8 für die Meldung. */
+function describeSource(source) {
+  if (source.kind === "neu") return `(NEU zu ALT „${shorten(source.alt, 80)}“)`;
+  if (source.op === "replace") return `(body von replace "${source.anchor}" in "${source.section}")`;
+  return `(body von append in "${source.section}")`;
 }
 
 function fail2(message) {
@@ -721,10 +903,28 @@ async function main(argv) {
     return;
   }
 
+  let handPairs = null;
+  if (args.hand) {
+    let handText;
+    try {
+      handText = readFileSync(args.hand, "utf8");
+    } catch (err) {
+      fail2(`Grund: Datei mit Handänderungen konnte nicht gelesen werden (${args.hand}): ${err.message}`);
+      return;
+    }
+    const parsed = parseHandPairs(handText);
+    if (parsed.error) {
+      fail2(`Grund: Handänderungen ungültig: ${parsed.error}`);
+      return;
+    }
+    handPairs = parsed.pairs;
+  }
+
   const repoRoot = process.cwd();
   const currentContent = new Map(); // docPath -> content
   const replaceOpsByDoc = new Map(); // docPath -> [{section, anchor, expected, body}]
   const allBodies = [];
+  const bodySources = []; // { text, source } für Prüfung 8
   const diffBlocks = [];
 
   for (const entry of entries) {
@@ -802,11 +1002,66 @@ async function main(argv) {
 
       currentContent.set(docPath, after);
       allBodies.push(op.body);
+      bodySources.push({
+        text: op.body,
+        source: { kind: "body", op: op.op, anchor: op.anchor, section },
+      });
       if (op.op === "replace") {
         if (!replaceOpsByDoc.has(docPath)) replaceOpsByDoc.set(docPath, []);
         replaceOpsByDoc.get(docPath).push({ section, anchor: op.anchor, expected: op.expected, body: op.body });
       }
     }
+  }
+
+  // Handänderungen auf eine Kopie der README anwenden (Stand nach dem Delta).
+  if (handPairs) {
+    const readmePath = resolveDocumentPath(repoRoot, args.bc, "README.md");
+    if (!currentContent.has(readmePath)) {
+      if (!existsSync(readmePath)) {
+        fail2(`Grund: Zieldatei nicht gefunden: ${readmePath}`);
+        return;
+      }
+      currentContent.set(readmePath, readFileSync(readmePath, "utf8"));
+    }
+    const applied = applyHandPairs(currentContent.get(readmePath), handPairs);
+    if (applied.errors.length > 0) {
+      process.stdout.write(`Plugin-Version: ${resolved.version}\n\n`);
+      process.stdout.write(diffBlocks.join("\n\n") + "\n");
+      const lines = applied.errors.map(
+        (e) => `  „${shorten(e.alt, 160)}“ steht ${e.count}-mal in der README (Zeile ${e.line} der Hand-Datei)`
+      );
+      process.stderr.write(
+        `Handänderungen: jedes ALT muss nach dem Delta genau einmal in der README stehen:\n${lines.join("\n")}\n`
+      );
+      process.exit(1);
+      return;
+    }
+    currentContent.set(readmePath, applied.content);
+    // NEU-Texte zählen für Prüfung 7 wie bodies; Quelle der Kandidaten bleiben die "expected" des Deltas.
+    for (const p of handPairs) {
+      allBodies.push(p.neu);
+      bodySources.push({ text: p.neu, source: { kind: "neu", alt: p.alt } });
+    }
+  }
+
+  // Prüfung 8 (nicht angeschlossen) über alle bodies und NEU-Texte.
+  const contextsDir = path.join(repoRoot, ".agentheim", "knowledge", "contexts");
+  const bcNames = new Set([args.bc]);
+  if (existsSync(contextsDir)) for (const n of listDirNames(contextsDir)) bcNames.add(n);
+  const unwired = findUnwiredSentences({
+    texts: bodySources,
+    unwired: args.unwired,
+    keepSentences: args.keepSentence,
+    bcNames: [...bcNames],
+  });
+  const keepSentences = args.keepSentence.map((k) => collapseWs(k));
+  const unusedKeepSentences = keepSentences.filter((k) => !unwired.usedKeeps.includes(k));
+  if (unusedKeepSentences.length > 0) {
+    fail2(
+      `Grund: --keep-sentence ohne Treffer in Prüfung 8: ${unusedKeepSentences.map((k) => `"${k}"`).join(", ")}. ` +
+        `Tote Ausnahmen werden nicht angenommen.`
+    );
+    return;
   }
 
   // Prüfung 7 und Liste "ganz nachlesen", über den Endzustand jeder Zieldatei.
@@ -831,10 +1086,17 @@ async function main(argv) {
 
   process.stdout.write(`Plugin-Version: ${resolved.version}\n\n`);
   process.stdout.write(diffBlocks.join("\n\n") + "\n");
+  if (handPairs) process.stdout.write(`\nHandänderungen: ${handPairs.length} Paare angewendet\n`);
+  if (unwired.active) {
+    process.stdout.write(`\nPrüfung 8 (nicht angeschlossen) für: ${unwired.taskIds.join(", ") || "keine Task-Id gefunden"}\n`);
+  }
+  for (const k of unwired.usedKeeps) process.stdout.write(`\n--keep-sentence genutzt: "${k}"`);
+  if (unwired.usedKeeps.length > 0) process.stdout.write("\n");
   for (const k of keeps) process.stdout.write(`\n--keep genutzt: "${k}"`);
   if (keeps.length > 0) process.stdout.write("\n");
   process.stdout.write(formatRereadList(reread));
 
+  let failed = false;
   if (remaining.length > 0) {
     const lines = remaining.map(
       (h) =>
@@ -845,10 +1107,18 @@ async function main(argv) {
       `Prüfung 7 (alter Wortlaut bleibt stehen) verletzt:\n${lines.join("\n")}\n` +
         `Jede Fundstelle nachziehen oder bewusst per --keep "<begriff>" ausnehmen (Grund ins OUTCOME).\n`
     );
-    process.exit(1);
-    return;
+    failed = true;
   }
-  process.exit(0);
+  if (unwired.hits.length > 0) {
+    process.stderr.write(`Prüfung 8 (nicht angeschlossen) verletzt, Task-Id(s) ${unwired.taskIds.join(", ")}:\n`);
+    for (const h of unwired.hits) process.stderr.write(`  „${h.sentence}“\n    ${describeSource(h.source)}\n`);
+    process.stderr.write(
+      `Jeder Satz über die nicht angeschlossene Fähigkeit sagt „ohne Aufrufer“ (mit der Task-Id des Anschlusses); ` +
+        `eine begründete Ausnahme per --keep-sentence "<anfang>" (Grund ins OUTCOME).\n`
+    );
+    failed = true;
+  }
+  process.exit(failed ? 1 : 0);
 }
 
 const isMain = (() => {

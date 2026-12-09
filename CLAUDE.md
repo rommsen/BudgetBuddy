@@ -210,11 +210,22 @@ Im Gespräch mit Roman steht hinter jeder Task-Id in Klammern, worum es geht, in
 ## README-Deltas (Agentheim)
 
 Vor dem Integrieren eines README_DELTA lokal gegen das echte Grammatik-Modul prüfen: `npm run check:readme-delta -- --bc <kontext> --delta <datei|->` (direkt: `node scripts/readme-delta-check.mjs --bc <kontext> --delta <datei|->`).
+Hat das OUTCOME Handänderungen (Paare `- ALT: …` / `  NEU: …`), ist der Aufruf mit `--hand <datei>` Pflicht (Datei mit
+dem OUTCOME oder dem ganzen RESULT-Block): für den Worker vor dem RESULT, für Verifier und Conductor vor dem Integrieren.
+Das Gate prüft, dass jedes ALT nach dem Delta genau einmal in der README steht, wendet die Paare auf eine Kopie an und
+lässt Prüfung 7 und 8 auf dem Endstand laufen (ein Begriff in einem NEU gilt nicht als stehengeblieben). Ein ALT ohne
+folgendes NEU ist Exit 2. Die Simulation von Hand entfällt.
 Jeder Satz eines README_DELTA beschreibt, was der Code auf `main` nach dieser Task in der Produktion tut. Ist eine
 Fähigkeit gebaut, aber noch nicht angeschlossen (kein Aufrufer außer Tests, Anschluss erst mit einer späteren Task),
 sagt der Satz das ausdrücklich mit der Task-Id des Anschlusses („geschrieben erst mit …“, „von „Abrufen“ erst ab …“);
 Ziel und ADR-Endbild sind kein heutiges Verhalten. Prüffrage je Satz: Wer ruft das heute in der Produktion auf?
-(ledger-jebte, banking-import-pf5n2, je Verifier-FAIL in Iteration 1.)
+Prüfung 8 des Gates (nicht angeschlossen) hilft dabei: Trägt ein `body` oder NEU „ohne Aufrufer in der Produktion“
+(oder steht `--unwired <task-id>`), muss jeder Satz aus Bodies und NEU-Texten, der die Task-Id nennt, „ohne Aufrufer“
+tragen, sonst Exit 1 mit dem Satz (bei einem NEU samt ALT). Ein Satz endet an „. “, „; “ oder am Textende, Klammern
+gehören zum Satz. Eine begründete Ausnahme (etwa ein Satz über den Weg mit YNAB-Ziel) geht per
+`--keep-sentence "<anfang>"` und steht mit Grund im OUTCOME. Die Prüffrage gilt trotzdem für jeden Satz, auch ohne
+Task-Id.
+(ledger-jebte, banking-import-pf5n2, ledger-s2f8v, je Verifier-FAIL in Iteration 1.)
 Prüfung 7 des Gates (alter Wortlaut bleibt stehen) sucht nach dem Anwenden die Begriffe in Backticks und die Sätze in „…“ jedes ersetzten Bullets, die in keinem `body` mehr stehen, in der ganzen README: ein seltener Begriff (höchstens dreimal) oder ein Satz, der woanders stehen bleibt, ergibt Exit 1 mit Zeilennummer. Jeder Treffer wird im selben Schritt nachgezogen, Bullets ohne fetten Kopf von Hand; eine bewusste Ausnahme geht nur per `--keep "<begriff>"` und steht mit Grund im OUTCOME (ein `--keep` ohne Treffer ist Exit 2). Die Liste „ganz nachlesen“ nennt Einträge unter `## Key commands`, `## Key events` und `## Ereignisse` mit gemeinsamem seltenen Begriff; jeder Eintrag steht im OUTCOME mit „passt“ oder „nachgezogen“ (ledger-qvjvs, budgeting-e2z7v, ledger-at63w, ledger-ay81j).
 Liegen zwischen RESULT und Integration Review-Fixes oder ein Merge (etwa bei einer geparkten Task), ist das Delta zusätzlich veraltet: vor dem Gate jeden Satz am aktuellen Code prüfen, Verhalten und zitierte Nutzersätze (nicht Log-Sätze). Die bekannten Änderungen nur einzuarbeiten reicht nicht (budgeting-eh8xe, Verifier-FAIL in Iteration 2 und 3).
 Ein rotes Gate heißt: den README-Block von Hand platzieren, nicht das Delta blind anwenden.

@@ -1,0 +1,24 @@
+[
+  {
+    "document": "README.md",
+    "section": "Ubiquitous language",
+    "ops": [
+      {
+        "op": "replace",
+        "anchor": "Split-Zeilen-Übertrag",
+        "expected": "- **Split-Zeilen-Übertrag**: ein Übertrag, den YNAB als Zeile innerhalb einer\n  Split-Buchung führt (im Kassenbuch `SplitTarget.ToTransfer`), nicht als zwei vollständige\n  Buchungen. Eine Buchung kann null bis n solcher Zeilen tragen. Die Zeile wird über YNABs\n  Subtransaction-Id adressiert, nicht über ihre Position. Nur die Split-Seite trägt die\n  Fremd-Id der Gegenbuchung (`transfer_transaction_id` der Zeile), die Gegenbuchung selbst\n  trägt keine Rückreferenz (ADR 0046).",
+        "body": "- **Split-Zeilen-Übertrag**: ein Übertrag, den YNAB als Zeile innerhalb einer\n  Split-Buchung führt (im Kassenbuch `SplitTarget.ToTransfer`), nicht als zwei vollständige\n  Buchungen. Eine Buchung kann null bis n solcher Zeilen tragen. YNAB adressiert die Zeile über\n  ihre Subtransaction-Id, nicht über ihre Position; in BB hat eine Zeile keine Id. Nur die\n  Split-Seite trägt in YNAB die Fremd-Id der Gegenbuchung (`transfer_transaction_id` der Zeile);\n  im Kassenbuch zeigt die Gegenbuchung per `TransferEntryId` auf die aufgeteilte Buchung,\n  sobald der Spiegel sie verknüpft hat (`EntryTransferCounterpartObservedInYnab`, ADR 0046)\n  oder BB sie ohne YNAB-Ziel angelegt hat (**Übertragszeile im Split ohne YNAB-Ziel**,\n  ledger-s2f8v, ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7)."
+      },
+      {
+        "op": "replace",
+        "anchor": "Split-Übertrags-Verknüpfung",
+        "expected": "- **Split-Übertrags-Verknüpfung**: die aufgelöste Beziehung einer Split-Zeile zur\n  Kassenbuch-Buchung ihrer Gegenseite: `Entry.SplitTransferCounterparts`, eine `Map` von\n  Subtransaction-Id auf Buchungs-Id. Unabhängig von `Entry.TransferEntryId` (Übertrag auf\n  Buchungsebene); beide schließen sich nach YNABs Regel aus, das Kassenbuch erzwingt es\n  nicht (ADR 0046).",
+        "body": "- **Split-Übertrags-Verknüpfung**: die aufgelöste Beziehung einer Split-Zeile zur\n  Kassenbuch-Buchung ihrer Gegenseite: `Entry.SplitTransferCounterparts`, eine `Map` von\n  Schlüssel auf Buchungs-Id. Der Spiegel setzt je Zeile YNABs Subtransaction-Id als Schlüssel\n  (`EntrySplitTransferCounterpartObservedInYnab`, ADR 0046). Ohne YNAB-Ziel ersetzt\n  `EntryRecategorized` Version 2 die ganze Zuordnung (`SplitTransferCounterparts = Some`, neue\n  Schlüssel `bb:<Id der Gegenbuchung>`, vom Spiegel verknüpfte behalten ihren; ledger-s2f8v,\n  ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7); mit YNAB-Ziel, beim Kategorie setzen\n  und in Version 1 trägt es `None` und lässt sie stehen. Unabhängig von `Entry.TransferEntryId`\n  (Übertrag auf Buchungsebene); beide schließen sich nach YNABs Regel aus, das Kassenbuch\n  erzwingt es nicht (ADR 0046)."
+      },
+      {
+        "op": "append",
+        "body": "- **Übertragszeile im Split ohne YNAB-Ziel** (ledger-s2f8v, ADR 0113 Nachtrag ledger-s2f8v, ADR 0112 Punkt 6; ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7, Schalter „ohne YNAB“): ohne YNAB-Ziel legt BB je Übertragszeile einer Aufteilung eine Gegenbuchung im Kassenbuch-Konto des Zeilenziels an (`TransferCounterpartAddedInBb`, `PartnerEntryId` ist die aufgeteilte Buchung, Betrag minus Zeilenbetrag, Datum der Buchung, Payee „Transfer : <Konto der Buchung>“, Memo der Zeile, ohne Zeilen-Memo das der Buchung) und zieht sie beim Speichern der Aufteilung (`setEntrySplits`, `setEntrySplitsWithAmount`) im selben Anhängen hinter `EntryRecategorized` nach: eine neue Zeile legt an, eine entfernte oder zur Kategorie gewechselte nimmt weg (`TransferCounterpartRemovedInBb`, Grund `TransferCleared`), ein geänderter Betrag schreibt `EntryAmountChangedInBb`, ein geändertes Ziel `TransferCounterpartMovedInBb` (dieselbe Gegenbuchung im neuen Konto), ein geändertes Zeilen-Memo `EntryMemoChangedInBb`. Der Weg ohne Ziel hat in der Produktion bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer."
+      }
+    ]
+  }
+]
