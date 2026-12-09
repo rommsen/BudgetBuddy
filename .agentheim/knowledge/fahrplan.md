@@ -4,8 +4,8 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, nach ledger-n2c7d (Überträge ohne YNAB-Ziel); der Review-Lauf darüber steht noch aus,
-`todo/` ist leer.
+Zuletzt aktualisiert: 2026-12-09, nach ledger-n2c7d (Überträge ohne YNAB-Ziel), dem Deploy von 61fee46f und dem
+Review-Lauf über die Task; `todo/` ist leer.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Überträge ohne YNAB-Ziel gebaut):** ledger-n2c7d ist integriert (68d77938, Verifier
   PASS in Iteration 1). Ohne YNAB-Ziel schreiben Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue
@@ -17,13 +17,18 @@ Zuletzt aktualisiert: 2026-12-09, nach ledger-n2c7d (Überträge ohne YNAB-Ziel)
   nichts geändert. Weiter abgelehnt: Wiederherstellen (bis ledger-w4r8t), Übertragszeilen im Split (bis ledger-s2f8v).
   Nachträge in ADR 0112 und ADR 0113, drei Kann-Zeilen in ledger-k4n2s. Gate auf `main` vor dem Commit:
   `VERIFY: PASS` (dotnet 6733, node 370, Browser-Tests außer `[fable]` übersprungen, weil der Diff keinen Client-Pfad
-  berührt). **Nicht deployt, nicht gepusht.**
+  berührt). **Deployt am 2026-12-09 über `scripts/deploy.sh`** (`deploy/main` auf 61fee46f, Sweeps 49 grün, alle Container
+  healthy); damit sind auch ledger-g6x1m und die Gate-Kette in der Produktion. `origin/main` nicht gepusht.
+  Review-Lauf (review-backend, review-tests) nach dem Deploy: 15 Funde behoben (35dd23df, 60e78725), 1 verworfen,
+  1 Rückfrage (abgeglichene andere Seite wird mitverändert: Roman klärt es mit Punkt 5, Kann-Zeile). Behoben unter
+  anderem: falscher Satz an der Gegenbuchung einer Split-Zeile, gleiches Ziel bei unbekannter anderer Seite, Betrag
+  einer Aufteilung mit Gegenbuchung, Sperrgründe beim Betrag ohne Ziel jetzt getestet. Gate danach `VERIFY: PASS`
+  (dotnet 6744, node 370). **Die Review-Fixes sind nicht deployt** (nur Wege ohne Ziel, ohne Aufrufer in der
+  Produktion).
   Prüfliste: ein Punkt in „Gebaut 09.12. (nicht deployt)“ (zwei Sätze und die Sackgasse beim alten Übertrag ohne
   bekannte andere Seite, vom Worker entschieden).
-  **Nächster Schritt:** `/review-agents` über ledger-n2c7d (review-backend, review-tests), vor jeder weiteren Welle.
-  Danach ledger-w4r8t (Wiederherstellen ohne Ziel) verfeinern und bauen, dann ledger-s2f8v (Übertragszeilen im Split,
-  nur ohne Ziel). Weiter empfohlen: Deploy über `scripts/deploy.sh` mit dem Punkt „Übertrag nach dem Deploy mit echten
-  Daten“, `/architecture-review ledger`.
+  **Nächster Schritt:** Roman prüft den Punkt „Übertrag nach dem Deploy mit echten Daten“. Dann ledger-w4r8t (Wiederherstellen ohne Ziel) verfeinern und bauen, dann ledger-s2f8v (Übertragszeilen im Split,
+  nur ohne Ziel). Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
   Review-Lauf (`review-tests`). **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf
