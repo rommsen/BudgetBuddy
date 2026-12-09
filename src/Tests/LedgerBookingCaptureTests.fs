@@ -894,21 +894,20 @@ let withoutTargetBookingTests =
             Expect.equal categoryCalls 1 "YNAB einmal gefragt"
             Expect.equal (entryOf entryId).Category (Some fresh) "Name von YNAB"
 
-        testCase "ohne YNAB-Ziel lehnt Neue Buchung einen Übertrag ab, ohne Ereignis und ohne YNAB" <| fun () ->
+        // Seit ledger-n2c7d erfasst BB einen Übertrag ohne YNAB-Ziel mit Gegenbuchung (die Fälle des Befehls stehen in
+        // LedgerTransferPairWithoutYnabTests). Hier der Anschluss: Push, Payee-Liste, Kategorien und Spiegel werfen.
+        testCase "API-Adapter ohne YNAB-Ziel: Neue Buchung als Übertrag steht mit Gegenbuchung im Kassenbuch, ohne YNAB-Aufruf" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let probe = BookingProbe(accounts, Ok "nie")
             let entryId = newEntryId ()
             let transfer = { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
             Expect.equal
-                (addLedgerBooking now entryId (withoutTarget probe) transfer |> Async.RunSynchronously)
-                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen.")
-                "Befehl"
-            Expect.equal
                 (Server.Api.addLedgerBookingWith (portsWithoutTarget accounts entryId) today now transfer |> Async.RunSynchronously)
-                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht erfassen.")
-                "API-Adapter, FetchPayees wirft und läuft nicht"
-            Expect.isEmpty (eventsOf entryId) "kein Ereignis"
+                (created entryId "Bar")
+                "angelegt, ohne Push-Fehler"
+            let counterpart = (entryOf entryId).TransferEntryId |> Option.get
+            Expect.equal (entryOf counterpart).AccountId accounts.Tagesgeld "Gegenbuchung im Konto des Ziels"
+            Expect.equal (entryOf counterpart).Amount (eur 8.60m) "Gegenbetrag"
     ]
 
 [<Tests>]
@@ -958,14 +957,11 @@ let withoutTargetDiscardTests =
                 "verworfen"
             Expect.equal (eventsOf entryId |> List.last).Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
 
-        testCase "ohne YNAB-Ziel lehnt Rückgängig einen erfassten Übertrag und eine Aufteilung mit Übertragszeile ab" <| fun () ->
+        // Einen ganzen Übertrag verwirft BB ohne Ziel seit ledger-n2c7d samt Gegenbuchung (LedgerTransferPairWithoutYnabTests);
+        // eine Übertragszeile im Split lehnt weiter ab (bis ledger-s2f8v).
+        testCase "ohne YNAB-Ziel lehnt Rückgängig eine Aufteilung mit Übertragszeile ab" <| fun () ->
             setup ()
             let accounts = freshAccounts ()
-            let transfer = newEntryId ()
-            book (BookingProbe(accounts, Ok $"ynab-t8k2h-{Guid.NewGuid()}")) transfer
-                { request accounts.Bar with Target = Some (BookAsTransfer accounts.TagesgeldYnab) }
-            |> ignore
-            expectRefused "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht verwerfen." "Übertrag" transfer
             let split = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
             appendAndApply [
                 { EntryId = split; OccurredAt = now; Actor = YnabMirror

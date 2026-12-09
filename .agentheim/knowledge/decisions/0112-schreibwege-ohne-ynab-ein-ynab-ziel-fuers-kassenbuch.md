@@ -4,7 +4,7 @@ title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch
 scope: global
 status: accepted
 date: 2026-12-06
-related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z]
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
 ---
 
@@ -126,3 +126,6 @@ Folgen:
 - Gilt auch für noch nicht verfeinerte Punkte: Konto anlegen und schließen nur ohne Ziel; die Sperren durch
   `Reconciled` (Punkt 5 des Fahrplans) nur ohne Ziel aufheben.
 - Preis: Diese Wege laufen vor dem Schalter nicht mit echten Daten gegen YNAB, sie sind nur durch Tests belegt.
+
+## Nachtrag 2026-12-09 (ledger-n2c7d): Übertrag ohne YNAB-Ziel
+Ohne YNAB-Ziel führt BB beide Seiten eines Übertrags allein. Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue Buchung“ als Übertrag, Verwerfen und Löschen schreiben die Ereignisse beider Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag und ohne Spiegel-Auslöser; der Betrag der anderen Seite folgt im selben Anhängen. Das Ziel prüft BB nur gegen die eigene Kontenliste (`Ledger.Persistence.loadAccounts`, `Validation.checkTransferTargetInLedger`), ohne Übertrags-Payee und ohne YNABs Payee-Liste; ein unbekanntes oder geschlossenes Ziel und das eigene Konto lehnen mit den festen Sätzen wie mit Ziel ab. Schlüssel des Ziels bleibt die YNAB-Konto-Id, der Umstieg auf BBs Konto-Id gehört zu „Konto anlegen ohne YNAB“. `EntryTransferTargetSetInBb` steht dann in Version 2 ohne `TransferPayeeId`; es gibt keine neue Ereignisart und keine neue Version. Je Befehl ist der Weg ohne Ziel ein eigener Zweig neben dem Weg mit Ziel (`setTransferWithoutYnab`, `clearTransferWithoutYnab`, `transferAmountWithoutYnab`, `addTransferBookingWithoutYnab`, in Verwerfen und Löschen `removalRefusalWithoutYnab`), damit am Schalter Zweige wegfallen statt umgebaut zu werden. Die Sätze „Ein Übertrag lässt sich ohne YNAB noch nicht setzen/aufheben/erfassen.“ und „Der Betrag eines Übertrags lässt sich ohne YNAB noch nicht ändern.“ sind entfallen; „… verwerfen.“ und „… löschen.“ gelten nur noch für Übertragszeilen im Split (bis ledger-s2f8v), „… wiederherstellen.“ für jeden Übertrag bis ledger-w4r8t. Kennt BB die andere Seite nicht (Alt-Übertrag ohne Verweis), lehnen Ziel wechseln, Aufheben, Löschen und Verwerfen mit „BB kennt die andere Seite dieses Übertrags nicht.“ ab, der Betrag mit dem Sperrsatz des Lesepfads (`amountTransferUnlinkedReason`). R1 gilt auch ohne Ziel. Mit YNAB-Ziel bleibt jeder Weg unverändert. In der Produktion sind Token und Budget eingerichtet, der Fall ohne Ziel hat dort bis Etappe 4 Punkt 7 (Schalter „ohne YNAB“) keinen Aufrufer.

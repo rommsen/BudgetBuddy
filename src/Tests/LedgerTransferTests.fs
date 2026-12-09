@@ -560,9 +560,10 @@ let transferCommandTests =
             Expect.isNone (entryOf entryId).PayeeBeforeTransfer "kein Payee davor"
 
         // Regressionstest (ledger-h5d2n): ohne YNAB-Ziel schrieb `setEntryTransfer` über die abgelehnten Werkzeuge
-        // `EntryTransferTargetSetInBb` und danach einen Fehlschlag, den „Erneut senden“ ohne Ziel nicht behebt. Bis
-        // ledger-g6x1m (Gegenbuchung in BB) lehnt der Befehl ohne Ziel ab, vor Verknüpfung, Ziel-Prüfung und Payee-Rückfall.
-        testCase "ohne YNAB-Ziel: Übertrag setzen abgelehnt, verknüpft und nicht verknüpft, Ziel mit und ohne Übertrags-Payee" <| fun () ->
+        // `EntryTransferTargetSetInBb` und danach einen Fehlschlag, den „Erneut senden“ ohne Ziel nicht behebt. Seit
+        // ledger-n2c7d setzt der Befehl ohne Ziel den Übertrag nur in BB, auch ohne Verknüpfung und ohne Übertrags-Payee,
+        // und es entsteht kein Fehlschlag.
+        testCase "ohne YNAB-Ziel: Übertrag gesetzt ohne Fehlschlag, verknüpft und nicht verknüpft, Ziel mit und ohne Übertrags-Payee" <| fun () ->
             let accounts = freshAccounts ()
             let linked, _ = seedLinked accounts
             let unlinked = newEntryId ()
@@ -584,15 +585,14 @@ let transferCommandTests =
             |> Async.RunSynchronously
             for entryId, name in [ linked, "verknüpft"; unlinked, "nicht verknüpft" ] do
                 for target, targetName in [ accounts.Target, "mit Übertrags-Payee"; accounts.NoPayee, "ohne Übertrags-Payee" ] do
-                    let before = eventTypesOf entryId
-                    Expect.equal
-                        (setEntryTransfer at None ignore entryId target |> Async.RunSynchronously)
-                        (Error "Ein Übertrag lässt sich ohne YNAB noch nicht setzen.")
-                        $"{name}, {targetName}: abgelehnt mit dem Satz"
-                    Expect.equal (eventTypesOf entryId) before $"{name}, {targetName}: kein Ereignis"
+                    let outcome = setEntryTransfer at None ignore entryId target |> Async.RunSynchronously |> unwrap
+                    Expect.equal outcome.WriteBack CategoryNotSent $"{name}, {targetName}: nicht gesendet"
                     let entry = entryOf entryId
-                    Expect.isNone entry.TransferAccountId $"{name}, {targetName}: kein Übertrag"
+                    Expect.equal entry.TransferAccountId (Some target) $"{name}, {targetName}: Übertrag gesetzt"
                     Expect.isNone entry.CategorizationWriteBackFailure $"{name}, {targetName}: kein Fehlschlag"
+                    Expect.isFalse
+                        (eventTypesOf entryId |> List.exists (fun t -> t = "EntryCategorizationWriteBackFailed"))
+                        $"{name}, {targetName}: kein Fehlschlag-Ereignis"
 
         // Review ledger-h5d2n: ohne YNAB-Ziel gehen die Sperren der Buchung der Ablehnung „ohne YNAB“ vor (README). Eine
         // aufgeteilte oder in YNAB gelöschte Buchung nennt ihren eigenen Grund.

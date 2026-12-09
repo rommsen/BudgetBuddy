@@ -517,8 +517,10 @@ let categoryCommandTests =
 
         // Review ledger-p4n7c: ohne YNAB-Ziel lief eine Kategorie auf einem Übertrag in `clearTransfer`, schrieb
         // `EntryTransferTargetClearedInBb` und danach über die abgelehnten Übertrags-Werkzeuge einen Fehlschlag, den
-        // „Erneut senden“ ohne Ziel nicht beheben kann. Bis ledger-g6x1m lehnt der Befehl ohne Ereignis ab.
-        testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag abgelehnt, kein Ereignis" <| fun () ->
+        // „Erneut senden“ ohne Ziel nicht beheben kann. Seit ledger-n2c7d hebt der Befehl ohne Ziel einen Übertrag nur in
+        // BB auf, wenn er die andere Seite kennt; hier kennt er sie nicht (Übertrag ohne Gegenbuchung in BB), also lehnt er
+        // ohne Ereignis und ohne Fehlschlag ab.
+        testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag ohne bekannte andere Seite abgelehnt, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             appendAndApply [
                 eventOn entryId UserInBb (
@@ -538,10 +540,11 @@ let categoryCommandTests =
             let before = eventTypesOf entryId
             Expect.equal
                 (setEntryCategory at None None entryId (Some (idOf catB)) |> Async.RunSynchronously)
-                (Error "Ein Übertrag lässt sich ohne YNAB noch nicht aufheben.")
+                (Error "BB kennt die andere Seite dieses Übertrags nicht.")
                 "abgelehnt"
             Expect.equal (eventTypesOf entryId) before "kein Ereignis"
             Expect.isSome (entryOf entryId).TransferAccountId "bleibt ein Übertrag"
+            Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlschlag"
 
         testCase "ohne YNAB-Ziel: Erneut senden ruft weder Split- noch Übertrags-Werkzeuge noch den Spiegel, der Fehlschlag bleibt" <| fun () ->
             let entryId, _ = seedLinked (Some catA)

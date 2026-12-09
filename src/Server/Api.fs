@@ -1128,7 +1128,7 @@ let private connectedTransferWriteTools (token: string) (budget: YnabBudgetId) :
     }
 
 /// Die Übertrags-Werkzeuge mit den echten Einstellungen (`ynabPushWith`, ADR 0112 Punkt 1). Ohne YNAB-Ziel `None`:
-/// Übertrag setzen und aufheben lehnen dann ab (ledger-h5d2n, bis ledger-n2c7d).
+/// Übertrag setzen und aufheben schreiben dann nur in BB (ledger-n2c7d).
 let private transferWriteTools () : Async<Ledger.CommandHandlers.TransferWriteTools option> =
     ynabPushWith Persistence.Settings.getSetting connectedTransferWriteTools
 
