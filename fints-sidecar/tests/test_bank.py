@@ -17,6 +17,7 @@ from mt940.models import Balance as Mt940Balance
 import bank
 from bank import BankDialogFailed, BankTimeout, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
 from contract import Balance, Feedback
+from logsetup import LOGGER_NAME
 from tests.helpers import SECOND_IBAN, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, camt_document
 
 
@@ -220,6 +221,42 @@ class FintsBankTests(unittest.TestCase):
             TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
         self.assertEqual(result.balance.amount, Decimal("1234.5"))
 
+    def test_the_currency_comes_from_the_bank(self):
+        result = make_bank(balance=Mt940Balance("C", "10.00", SALDO_DAY, currency="USD")).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertEqual(result.balance, Balance(amount=Decimal("10.00"), currency="USD", date=SALDO_DAY))
+
+    def test_a_broken_connection_during_hksal_keeps_the_statements(self):
+        # Review banking-import-hgnck: brach die Verbindung beim Saldoabruf, scheiterte auch das Dialogende, und die
+        # schon geholten Umsätze gingen als BankTimeout verloren.
+        for name, error in (("Timeout", wrapped(requests.ReadTimeout("read timed out " + TEST_PIN))),
+                            ("Verbindung", FinTSConnectionError("Could not connect " + TEST_PIN))):
+            with self.subTest(name):
+                with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
+                    result = make_bank(sal=None, sal_error=error, exit_error=error).statements(
+                        TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+                self.assertTrue(result.account_found)
+                self.assertEqual(result.documents, (camt_document(),))
+                self.assertIsNone(result.balance)
+                self.assertEqual(len(StubClient.instances), 1)
+                self.assertNotIn(TEST_PIN, "\n".join(logs.output))
+
+    def test_a_timeout_at_dialog_end_without_balance_trouble_stays_bank_timeout(self):
+        # Gegenstück: ohne Fehler beim Saldo bleibt ein Timeout am Dialogende, was er vorher war.
+        with self.assertRaises(BankTimeout):
+            make_bank(balance=BANK_BALANCE, exit_error=wrapped(requests.ReadTimeout("x"))).statements(
+                TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+
+    def test_without_balance_the_log_names_type_and_codes_only(self):
+        with self.assertLogs(LOGGER_NAME, level="WARNING") as logs:
+            make_bank(sal=SAL_REJECTED, sal_error=FinTSClientError("abgelehnt " + TEST_PIN)).statements(
+                TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        line = "\n".join(logs.output)
+        self.assertIn("failure=FinTSClientError", line)
+        self.assertIn("codes=9210", line)
+        self.assertNotIn(TEST_PIN, line)
+        self.assertNotIn("abgelehnt", line)
+
     def test_hksal_feedback_stays_out_of_the_order_feedback(self):
         result = make_bank(balance=BANK_BALANCE).statements(
             TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
@@ -237,6 +274,8 @@ class FintsBankTests(unittest.TestCase):
             "TAN verlangt": {"balance": SimpleNamespace(command_seg=None, challenge="TAN bitte")},
             # Der Saldo trägt keine Währung.
             "ohne Währung": {"balance": Mt940Balance("C", "1.00", SALDO_DAY)},
+            # Der Saldo trägt kein Datum: sonst scheiterte `statements_response` an `None.isoformat()`.
+            "ohne Datum": {"balance": SimpleNamespace(amount=SimpleNamespace(amount=Decimal("1.00"), currency="EUR"), date=None)},
         }
         for name, scenario in cases.items():
             with self.subTest(name):
@@ -346,6 +385,7 @@ class BalanceSectionTests(unittest.TestCase):
         self.assertEqual(recorder.codes(), ["0100"])
 
     def test_after_the_section_order_feedback_counts_again(self):
+        # Sichert nur das Verhalten des Kontextmanagers (`finally`); `_fetch_balance` fängt jede Exception selbst.
         recorder = FeedbackRecorder()
         with self.assertRaises(FinTSClientError):
             with recorder.balance_section():

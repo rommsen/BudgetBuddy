@@ -37,7 +37,9 @@ Saldo (ADR 0114): Nach den Auszügen fragt der Sidecar im selben Dialog per HKSA
 Anmeldung. Liefert die Bank einen, steht er als `balance` in der Antwort: `amount` (Betrag mit Vorzeichen als Text,
 etwa `"-87.65"`), `currency` und `date` (Buchungsdatum des Saldos, ISO). Bietet die Bank HKSAL nicht an, lehnt sie ab
 oder verlangt sie eine TAN, fehlt `balance`, und die Auszüge gelten. Die Rückmeldungen auf HKSAL stehen nicht in
-`order`, eine Ablehnung des Saldos ist keine Ablehnung des Umsatzabrufs.
+`order`, eine Ablehnung des Saldos ist keine Ablehnung des Umsatzabrufs. Bricht die Verbindung beim Saldoabruf und
+scheitert deshalb auch das Dialogende, kommen die schon geholten Auszüge ohne `balance` zurück. Ohne Saldo steht im Log
+eine Zeile mit dem Typ der Ausnahme und den Codes auf HKSAL, ohne Text und ohne Wert.
 
 Status: 200, wenn die Bank geantwortet hat (auch bei Ablehnung); 400 bei ungültiger Anfrage (unbekannte Felder wie
 `url` oder `blz` eingeschlossen); 404 bei unbekanntem Pfad; 500 bei einem Fehler im Sidecar; 502, wenn die ING nicht
