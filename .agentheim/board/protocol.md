@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:01 -- Batch started: [banking-import-hgnck, ledger-bvw57]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab", ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
+**Parallel:** 2 Tasks parallel, beide hängen nur an banking-import-xg30v
+
+---
+
 ## 2026-12-09 22:01 -- Review-Lauf: banking-import-xg30v
 
 **Type:** Review / Review-Lauf

@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 9
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 190
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-bvw57** — "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz" (feature) — `todo/ledger-bvw57-lesesicht-bankvergleich-je-konto.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-bvw57** — "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz" (feature) — `doing/ledger-bvw57-lesesicht-bankvergleich-je-konto.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
