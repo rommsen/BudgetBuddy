@@ -1427,7 +1427,9 @@ let isConfirmedByBank (input: BankComparisonInput) : bool =
 
 /// Der Bankvergleich je Konto mit Bankstand, in der Reihenfolge von `accounts` (ADR 0114 Punkt 3). Konten ohne
 /// Bankstand fehlen. Summiert in F# (ADR 0017) über die zählenden Buchungen (nicht `DeletedInYnab`, wie
-/// `ledgerBalancesByAccount`), getrennt nach bestätigt und noch nicht bei der Bank. Rein.
+/// `ledgerBalancesByAccount`), getrennt nach bestätigt und noch nicht bei der Bank. Bankstand und Buchungen eines Kontos
+/// haben dieselbe Währung; weicht eine Buchung ab, scheitert der Vergleich mit dem Konto, statt still eine falsche
+/// Differenz zu rechnen. Rein.
 let bankComparisons
     (fallbackCurrency: string)
     (accounts: LedgerAccountId list)
@@ -1441,10 +1443,14 @@ let bankComparisons
         |> Map.tryFind account
         |> Option.map (fun bank ->
             let entries = counting |> Map.tryFind account |> Option.defaultValue []
+            let (LedgerAccountId id) = account
+            match entries |> List.tryFind (fun i -> i.Amount.Currency <> bank.Amount.Currency) with
+            | Some odd ->
+                failwith $"Bankvergleich für Konto {id}: Bankstand in {bank.Amount.Currency}, eine Buchung in {odd.Amount.Currency}."
+            | None -> ()
             let confirmed, pending = entries |> List.partition isConfirmedByBank
             let sum (part: BankComparisonInput list) = sumMoney fallbackCurrency (part |> List.map (fun i -> i.Amount))
             let confirmedBalance = sum confirmed
-            let (LedgerAccountId id) = account
             { AccountId = id
               ConfirmedBalance = confirmedBalance
               NotYetAtBank = sum pending

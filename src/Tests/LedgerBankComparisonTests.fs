@@ -70,6 +70,17 @@ let domainTests =
                     Difference = eur -10m } ]
                 "nur das Konto mit Bankstand, Differenz -60 - (-50)"
 
+        // Review ledger-bvw57: die Differenz übernahm still die Währung des Bankstands, auch bei Buchungen in einer anderen.
+        testCase "weicht die Währung einer Buchung vom Bankstand ab, scheitert der Vergleich mit dem Konto" <| fun () ->
+            let entries = [ { input account -5m with Amount = { Amount = -5m; Currency = "USD" } } ]
+            let (LedgerAccountId raw) = account
+            let ex =
+                Expect.throwsC
+                    (fun () -> bankComparisons "EUR" [ account ] (Map.ofList [ account, bank -5m ]) entries |> ignore)
+                    id
+            Expect.stringContains ex.Message (string raw) "die Meldung nennt das Konto"
+            Expect.stringContains ex.Message "USD" "und die abweichende Währung"
+
         // Kriterium 1: bestätigt plus noch nicht bei der Bank ergibt den Kontostand aus `ledgerBalancesByAccount`
         // (die Rechnung hinter `getLedgerAccountBalances`), über beliebig gemischte Buchungen zweier Konten.
         testProperty "bestätigt plus noch nicht bei der Bank ergibt den Kontostand" <| fun (raw: (bool * int16 * bool * bool * byte) list) ->
@@ -145,7 +156,7 @@ let queryTests =
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Bankvergleich: Abfrage" [
 
-        testCase "getBankComparison liefert je Konto mit Bankstand bestätigt, offen, Bankstand mit Zeitpunkt und Differenz" <| fun () ->
+        testCase "der Bankvergleich liest Bankimporte, Prüfvermerk und Bankstand aus dem Kassenbuch, Konten ohne Bankstand fehlen" <| fun () ->
             initializeLedgerSchema ()
             let withBank = freshAccount "Girokonto Test"
             let withoutBank = freshAccount "Ohne Bankstand Test"
