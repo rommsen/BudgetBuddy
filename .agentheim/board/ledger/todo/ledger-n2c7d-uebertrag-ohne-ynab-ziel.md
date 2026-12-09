@@ -1,13 +1,13 @@
 ---
 id: ledger-n2c7d
-title: "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen"
-status: backlog
+title: "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
+status: todo
 type: feature
 context: ledger
 created: 2026-12-07
 completed:
 depends_on: [ledger-g6x1m]
-blocks: []
+blocks: [ledger-w4r8t, ledger-s2f8v]
 tags: [etappe-4, ohne-ynab, uebertrag, gegenbuchung, server]
 related_adrs: ["0112", "0016", "0021", "0089", "0091", "0092", "0106"]
 related_research: ["ledger-gegenbuchung-in-bb-taktisches-modell-2026-12-07"]
@@ -17,46 +17,59 @@ prior_art: [ledger-a7k4t, ledger-h5d2n]
 ## Why
 Etappe 4 Punkt 4 (ADR 0112). Seit ledger-p4n7c, ledger-t8k2h und ledger-h5d2n lehnt ohne YNAB-Ziel alles ab, was einen
 ganzen Übertrag anfasst, weil die Gegenbuchung fehlte. Mit ledger-g6x1m führt BB beide Seiten selbst.
-Diese Task hebt die Ablehnungen auf.
+Diese Task hebt die Ablehnungen auf, bis auf Wiederherstellen (ledger-w4r8t).
 
 ## What
 - Ohne YNAB-Ziel schreiben Übertrag setzen, Ziel wechseln, Aufheben, Betrag ändern, „Neue Buchung“ als Übertrag,
-  Verwerfen, Löschen und Wiederherstellen die Ereignisse beider Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne
-  Fehlschlag, ohne Spiegel-Auslöser. `TransferPayeeId = None`. Der Betrag der anderen Seite folgt im selben Anhängen.
+  Verwerfen und Löschen die Ereignisse beider Seiten in einem Anhängen, ohne YNAB-Aufruf, ohne Fehlschlag, ohne
+  Spiegel-Auslöser. Der Betrag der anderen Seite folgt im selben Anhängen. Es entstehen keine neuen Ereignisarten und
+  keine neuen Ereignis-Versionen: die Paar-Ereignisse aus ledger-g6x1m (`transferPairEvents`) reichen.
 - Die Sätze `transferTargetWithoutYnabReason`, `transferClearWithoutYnabReason`, `amountTransferWithoutYnabReason`,
-  `bookingTransferWithoutYnabReason`, `discardTransferWithoutYnabReason`, `deleteTransferWithoutYnabReason` und
-  `restoreTransferWithoutYnabReason` entfallen für ganze Überträge.
-- Kennt BB die andere Seite nicht (Alt-Übertrag ohne Verweis), lehnen Ziel wechseln, Aufheben, Löschen und Verwerfen
-  ohne Ziel mit festem Satz ab.
-- Wiederherstellen ohne Ziel holt die mit weggenommene andere Seite zurück (übernommen aus ledger-r8b3k am
-  2026-12-08, R2): `EntryRestoredInBb` Version 3 mit `CounterpartEntryId`, ältere Versionen lesen sich unverändert;
-  `TransferCounterpartRestoredInBb` bringt dieselbe Buchung zurück, mit Bank-Referenz, `import_id`, Payee und
-  Prüfvermerk.
-- Mit YNAB-Ziel bleibt Wiederherstellen beim Stand nach ledger-g6x1m: YNAB legt die andere Seite neu an, der Spiegel
-  bringt sie als neue Buchung, die Bank-Referenz eines mit weggenommenen Imports geht dabei verloren (hingenommen bis
-  zum Schalter, Roman 2026-12-08). Beim Verfeinern am Code prüfen.
+  `bookingTransferWithoutYnabReason`, `discardTransferWithoutYnabReason` und `deleteTransferWithoutYnabReason`
+  entfallen für ganze Überträge. `restoreTransferWithoutYnabReason` bleibt bis ledger-w4r8t.
+- Ziel-Auflösung (Roman, 2026-12-09): Ohne Ziel löst BB das Zielkonto nur aus der eigenen Kontenliste auf
+  (`Ledger.Persistence.loadAccounts`), ohne YNABs Payee-Liste. Schlüssel des Ziels bleibt die YNAB-Konto-Id, wie in
+  Ereignissen, Vertrag und Client; der Umstieg auf BBs Konto-Id gehört zu „Konto anlegen ohne YNAB“. Ein unbekanntes
+  oder geschlossenes Ziel und das eigene Konto lehnen mit festem Satz am Feld ab.
+- Wartemarke (Roman, 2026-12-09): `TransferCounterpartAddedInBb` und sein Fold bleiben unverändert, auch
+  `AwaitsCounterpartLink`. Ohne Ziel hat die Marke keine sichtbare Folge; ein Test belegt das. Sie fällt beim Rückbau
+  mit dem Spiegel weg.
+- Bauweise (Roman, 2026-12-09): Der Weg ohne Ziel ist ein eigener Zweig neben dem Weg mit Ziel. Der Code des Wegs mit
+  Ziel (PUT, `resolveTransferTarget` über YNABs Payees, Spiegel-Auslöser, Fehlschlag-Ereignisse) wird nicht umgebaut
+  und nicht mit dem neuen Zweig verschränkt, damit der Rückbau am Schalter Zweige löscht statt umzubauen. Gemeinsam
+  genutzt werden nur reine Funktionen, die schon heute beide Fälle tragen.
+- Kennt BB die andere Seite nicht (Alt-Übertrag ohne Verweis), lehnen Ziel wechseln, Aufheben, Betrag ändern, Löschen
+  und Verwerfen ohne Ziel mit festem Satz ab.
 - R1 gilt auch ohne Ziel. Übertragszeilen im Split lehnen weiter ab (ledger-s2f8v).
+- Mit YNAB-Ziel ändert sich nichts.
 
 ## Acceptance criteria
 - [ ] GIVEN kein YNAB-Ziel, WHEN Roman an einer Seite einen Übertrag setzt, das Ziel wechselt, aufhebt, löscht,
-      verwirft, wiederherstellt oder den Betrag ändert, THEN schreibt BB die Ereignisse beider Seiten in einem Schritt,
-      ohne YNAB-Aufruf, ohne Fehlschlag, ohne Spiegel-Auslöser; die Salden beider Konten stimmen sofort.
+      verwirft, den Betrag ändert oder eine neue Buchung als Übertrag erfasst, THEN schreibt BB die Ereignisse beider
+      Seiten in einem Schritt, ohne YNAB-Aufruf, ohne Fehlschlag, ohne Spiegel-Auslöser; die Salden beider Konten
+      stimmen sofort. Je Weg ein Test an beiden Seiten des Paars, wo der Weg an beiden Seiten geht.
+- [ ] GIVEN kein YNAB-Ziel und eine von BB angelegte Gegenbuchung, THEN zeigt ihre Sicht keinen Hinweis „nicht in
+      YNAB“ und keinen Fehlschlag (`AwaitsYnab` falsch), und Memo, Prüfvermerk, Betrag und Löschen gehen an ihr.
+- [ ] GIVEN kein YNAB-Ziel und ein Ziel, das BB nicht als offenes Konto kennt, oder das eigene Konto, THEN lehnt
+      Übertrag setzen mit festem Satz ab, ohne Ereignis und ohne Aufruf von YNAB.
 - [ ] GIVEN kein YNAB-Ziel und eine Seite, deren andere Seite BB nicht kennt, THEN lehnen Ziel wechseln, Aufheben,
-      Löschen und Verwerfen mit festem Satz ab, ohne Ereignis.
+      Betrag ändern, Löschen und Verwerfen mit festem Satz ab, ohne Ereignis.
 - [ ] GIVEN kein YNAB-Ziel und die wegfallende Seite ist ein Bankimport, THEN lehnen Ziel wechseln und Aufheben wie mit
       Ziel ab (R1).
-- [ ] GIVEN kein YNAB-Ziel, eine Seite eines Übertrags wurde gelöscht und die andere mit weggenommen, WHEN Roman
-      „Rückgängig“ wählt, THEN stehen beide Seiten wieder da, die andere mit Bank-Referenz, `import_id`, Payee und
-      Prüfvermerk; die Historie beider Buchungen nennt das Zurückholen.
-- [ ] GIVEN ein Übertrag, der vor ledger-g6x1m gelöscht wurde (keine mit weggenommene Seite in BB bekannt), THEN
-      verhält sich Wiederherstellen wie heute.
+- [ ] GIVEN kein YNAB-Ziel und ein gelöschter Übertrag, THEN lehnt Wiederherstellen weiter mit
+      `restoreTransferWithoutYnabReason` ab (bis ledger-w4r8t).
 - [ ] Übertragszeilen im Split lehnen weiter ab.
-- [ ] Mit YNAB-Ziel ändert sich nichts (bestehende Tests nur im Aufbau geändert).
+- [ ] Mit YNAB-Ziel ändert sich nichts: bestehende Tests nur im Aufbau geändert, der Diff berührt die Zweige mit Ziel
+      nicht über das Durchreichen hinaus. Im Outcome steht je Befehl, welche Zeilen am Schalter wegfallen.
+- [ ] Keine neue Ereignisart, keine neue Ereignis-Version, kein neues Feld in `src/Shared/`.
 - [ ] README ledger nachgezogen, jeder Satz zum Fall ohne Ziel mit „ohne Aufrufer in der Produktion bis Etappe 4
-      Punkt 7“. Nachträge in ADR 0112 und im ADR aus ledger-g6x1m.
+      Punkt 7“. Nachträge in ADR 0112 und ADR 0113.
 - [ ] `./verify.sh` endet mit `VERIFY: PASS`.
 
 ## Notes
+- Verfeinert am 2026-12-09 mit Roman. Maßstab: keine zusätzliche Komplexität für YNAB, das am Schalter zurückgebaut
+  wird. Geschnitten: Wiederherstellen ohne Ziel ist ledger-w4r8t. Die Punkte „Offen fürs Verfeinern“ unten sind damit
+  entschieden (siehe „What“).
 - 2026-12-08 (Roman): Neue Fähigkeiten werden nur noch für den Fall ohne YNAB-Ziel gebaut, mit Ziel bleibt der heutige
   Stand (ADR 0112, Nachtrag 2026-12-08). ledger-r8b3k (Wiederherstellen mit Ziel samt Spiegel-Verknüpfung) ist deshalb
   gestrichen, sein BB-Teil steht hier. Vor dem Promoten verfeinern und an den Zeilen nach ledger-g6x1m nachsehen.

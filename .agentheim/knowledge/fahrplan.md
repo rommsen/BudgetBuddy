@@ -5,7 +5,7 @@ nach ADR 0106.
 
 ## Stand
 Zuletzt aktualisiert: 2026-12-09, nach der Gate-Kette (infrastructure-mshaf, infrastructure-s4w7k, infrastructure-b2d9t)
-und ihren Review-Läufen; `todo/` ist leer.
+und ihren Review-Läufen; in `todo/` steht ledger-n2c7d.
 
 - **2026-12-08 bis 2026-12-09 (Gate-Kette, vorgezogen):** Drei infrastructure-Tasks sind integriert, jede mit
   Review-Lauf (`review-tests`). **Nicht deployt, nicht gepusht** (`deploy/main` und `origin/main` stehen weiter auf
@@ -31,8 +31,10 @@ und ihren Review-Läufen; `todo/` ist leer.
   kosten über zwei Minuten.
   Prüfliste: zwei Punkte in „Gebaut 08.12. (nicht deployt)“ (fünf Lagen, die der Sweep nicht mehr meldet; neun
   Klicks, die kein Browser-Test mehr prüft).
-  **Nächster Schritt:** ledger-n2c7d (Überträge ohne YNAB-Ziel, mit Wiederherstellen ohne Ziel) verfeinern und bauen,
-  danach ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel). Vor dem Promoten am Code nach ledger-g6x1m nachsehen,
+  **Nächster Schritt:** ledger-n2c7d (Überträge ohne YNAB-Ziel) ist am 2026-12-09 mit Roman verfeinert, geschnitten
+  und in `todo/`: sieben Wege ohne neue Ereignisse, eigener Zweig ohne Ziel, der Weg mit Ziel bleibt unberührt, damit
+  der Rückbau am Schalter Zweige löscht. Danach ledger-w4r8t (Wiederherstellen ohne Ziel, abgeteilt), dann
+  ledger-s2f8v (Übertragszeilen im Split, nur ohne Ziel). Vor dem Promoten am Code nach ledger-g6x1m nachsehen,
   was Wiederherstellen und Split mit Ziel heute tun. banking-import-m7b3z (Import-Push ohne Ziel) wartet auf
   banking-import-rw1j5 (Januar). Empfohlen vor weiteren Übertrags-Tasks: Deploy über `scripts/deploy.sh` (fährt jetzt
   vorher die Sweeps, rund 4 Minuten) und den Punkt „Übertrag nach dem Deploy mit echten Daten“ prüfen. Vorgeschlagen:

@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 10
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 187
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-n2c7d** — "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen" (feature) — `todo/ledger-n2c7d-uebertrag-ohne-ynab-ziel.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -52,7 +53,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-n2c7d** — "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ für ganze Überträge fallen" (feature) — `backlog/ledger-n2c7d-uebertrag-ohne-ynab-ziel.md`
+- **ledger-w4r8t** — "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück" (feature) — `backlog/ledger-w4r8t-uebertrag-wiederherstellen-ohne-ynab-ziel.md`
 - **ledger-s2f8v** — "Übertragszeilen in einem Split bekommen je eine Gegenbuchung in BB und werden bei einer Änderung des Splits nachgezogen" (feature) — `backlog/ledger-s2f8v-uebertragszeilen-im-split-mit-gegenbuchung.md`
 - **ledger-vf5h6** — "Design-Exploration Durchgehen am Handy: Wischen mit Bewegung und sichtbarer Aktion darunter, Bestätigen ohne störenden Toast, Memo auf der Karte ganz lesbar. Ergebnis ist eine Skizze mit Optionen zur Freigabe durch Roman, danach Tasks je Teil." (spike) — `backlog/ledger-vf5h6-design-exploration-durchgehen-handy.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`

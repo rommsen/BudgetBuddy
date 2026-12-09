@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 06:08 -- Modeling / Promoted: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-09 06:08 -- Modeling / Captured: ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Wiederherstellen eines gelöschten Übertrags ohne YNAB-Ziel, abgeteilt aus ledger-n2c7d (Roman, 2026-12-09)
+
+---
+
 ## 2026-12-09 00:56 -- Work session ended
 
 **Type:** Work / Session end

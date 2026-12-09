@@ -6,7 +6,7 @@ type: feature
 context: ledger
 created: 2026-12-06
 completed:
-depends_on: [ledger-n2c7d]
+depends_on: [ledger-n2c7d, ledger-w4r8t]
 blocks: []
 tags: [etappe-4, ohne-ynab, uebertrag, gegenbuchung, split, server]
 related_adrs: ["0112", "0016"]
