@@ -349,10 +349,15 @@ let pairDomainTests =
                 yield TransferCounterpartMovedInBb {
                     PartnerEntryId = newEntryId (); OldAccountId = LedgerAccountId (Guid.NewGuid())
                     NewAccountId = LedgerAccountId (Guid.NewGuid()); NewAccountName = "Tagesgeld" }
+                yield TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
             ]
             for body in bodies do
                 let decoded = decodePayload (eventTypeName body) (schemaVersion body) (encodePayload body)
                 Expect.equal decoded (Ok body) $"{eventTypeName body}"
+            // Der gespeicherte Name und die Version des jüngsten Ereignisses (ledger-w4r8t) stehen fest: ein Umbenennen
+            // ließe alte Zeilen im Log unlesbar.
+            let restored = TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
+            Expect.equal (decodePayload "TransferCounterpartRestoredInBb" 1 (encodePayload restored)) (Ok restored) "gespeicherter Name"
 
         testCase "Übertrag gesetzt: die Gegenbuchung hat Gegenbetrag, Datum und Memo der Seite, Payee Transfer, ungeprüft, wartet" <| fun () ->
             let source = sourceEntry ()

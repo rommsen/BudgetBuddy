@@ -727,27 +727,40 @@ let withoutTargetPairTests =
 
         testCase "ist die andere Seite zusammengelegt, zurückgehalten oder hat einen offenen Ersatz, lehnt Wiederherstellen ohne Ereignis ab" <| fun () ->
             let accounts = freshAccounts ()
+            // Das Ereignis je Durchlauf neu bauen: die Ersatz-import_id darf nur an einer Buchung hängen.
             for label, body, expected in
                 [ "zusammengelegt",
-                  EntryMergedIntoOtherObservedInYnab {
+                  (fun () -> EntryMergedIntoOtherObservedInYnab {
                       SurvivorEntryId = newEntryId (); SurvivorYnabTransactionId = "ynab-w4r8t-bleibt"
-                      AbsorbedYnabTransactionId = "ynab-w4r8t-weg"; SurvivorPayee = None; SurvivorDate = day },
+                      AbsorbedYnabTransactionId = "ynab-w4r8t-weg"; SurvivorPayee = None; SurvivorDate = day }),
                   entryRestoreMergedText
                   "zurückgehalten",
-                  EntryHeldAsPossibleDuplicate {
+                  (fun () -> EntryHeldAsPossibleDuplicate {
                       Reason = "In YNAB steht eine Buchung mit gleichem Betrag."; MatchYnabTransactionId = "ynab-w4r8t-match"
-                      MatchEntryId = None; Match = { Date = day; Amount = eur 50m; Payee = None; CategoryName = None } },
+                      MatchEntryId = None; Match = { Date = day; Amount = eur 50m; Payee = None; CategoryName = None } }),
                   possibleDuplicateLockedText
                   "offener Ersatz",
-                  EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-w4r8t-alt"; NewImportId = $"BB:w4r8t-{Guid.NewGuid():N}:r1" },
+                  (fun () -> EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-w4r8t-alt"; NewImportId = $"BB:w4r8t-{Guid.NewGuid():N}:r1" }),
                   replacementPendingWithoutYnabReason ] do
-                let x, y = seedPair accounts
-                deleteWithout (ref 0) x |> unwrap
-                appendAndApply [ { EntryId = y; OccurredAt = at; Actor = YnabMirror; Body = body } ] |> run
-                let before = eventTypesOf x @ eventTypesOf y
-                expectRefused label expected (restoreWithout (ref 0) x)
-                Expect.equal (eventTypesOf x @ eventTypesOf y) before $"{label}: kein Ereignis"
-                Expect.isTrue ((entryOf x).DeletedInYnab && (entryOf y).DeletedInYnab) $"{label}: beide bleiben gelöscht"
+                // Die Sperre gilt auch, wenn die andere Seite lebt (Review ledger-w4r8t): sonst würde ein Paar mit
+                // gesperrter anderer Seite still wieder vollständig.
+                for otherDeleted in [ true; false ] do
+                    let label = if otherDeleted then $"{label}, andere Seite gelöscht" else $"{label}, andere Seite lebt"
+                    let x, y = seedPair accounts
+                    if otherDeleted then
+                        deleteWithout (ref 0) x |> unwrap
+                    else
+                        appendAndApply [
+                            { EntryId = x; OccurredAt = at; Actor = UserInBb
+                              Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf x) None None) } ]
+                        |> run
+                    appendAndApply [ { EntryId = y; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
+                    let before = eventTypesOf x @ eventTypesOf y
+                    let otherBefore = entryOf y
+                    expectRefused label expected (restoreWithout (ref 0) x)
+                    Expect.equal (eventTypesOf x @ eventTypesOf y) before $"{label}: kein Ereignis"
+                    Expect.isTrue (entryOf x).DeletedInYnab $"{label}: die Buchung bleibt gelöscht"
+                    Expect.equal (entryOf y) otherBefore $"{label}: die andere Seite bleibt, wie sie war"
 
         testCase "an der mit weggenommenen Seite lehnt Wiederherstellen ab, sie ist nicht in BB gelöscht" <| fun () ->
             let accounts = freshAccounts ()
@@ -776,11 +789,4 @@ let withoutTargetPairTests =
                 expectRefused label restoreTransferWithoutYnabReason (restoreWithout (ref 0) entryId)
                 Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
                 Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
-
-        testCase "TransferCounterpartRestoredInBb kommt unverändert aus dem Log zurück, Version 1; EntryRestoredInBb bleibt bei Version 2" <| fun () ->
-            let body = TransferCounterpartRestoredInBb { PartnerEntryId = newEntryId () }
-            Expect.equal (eventTypeName body, schemaVersion body) ("TransferCounterpartRestoredInBb", 1) "Name und Version"
-            Expect.equal (decodePayload "TransferCounterpartRestoredInBb" 1 (encodePayload body)) (Ok body) "Rundlauf"
-            let restored = EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None }
-            Expect.equal (schemaVersion restored) 2 "EntryRestoredInBb Version 2"
     ]
