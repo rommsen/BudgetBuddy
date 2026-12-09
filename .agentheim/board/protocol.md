@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:15 -- Modeling / Dismissed: ledger-v7c6q
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- ledger-v7c6q - "Altbestand der Split-Gegenbuchungen einmal verknüpfen, solange der Spiegel läuft, damit alte Splits mit Übertragszeile nach dem Schalter änderbar bleiben" (ledger)
+
+---
+
 ## 2026-12-09 17:41 -- Review-Lauf: infrastructure-w7x9j
 
 **Type:** Review / Review-Lauf
