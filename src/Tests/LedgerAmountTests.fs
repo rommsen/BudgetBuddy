@@ -571,7 +571,7 @@ let commandTests =
         // Seite (das Nachziehen der Gegenbuchung läuft nur nach `AmountSent`), sobald der Tracking-Port `Ok false`
         // liefert. Das Paar wäre in BB unausgeglichen. Seit ledger-n2c7d schreibt der Befehl ohne Ziel beide Seiten in
         // einem Schritt, hier an einem Paar aus YNAB, an jeder Seite.
-        testCase "ohne YNAB-Ziel: Betrag eines ganzen Übertrags an jeder Seite, die andere folgt im selben Schritt" <| fun () ->
+        testCase "ohne YNAB-Ziel: Betrag eines ganzen Übertrags an einem aus YNAB gespiegelten Paar an jeder Seite, die andere folgt im selben Schritt" <| fun () ->
             let pair = seedTransferPair ()
             let outcome = setEntryAmount at None None pair.A -20.00m |> Async.RunSynchronously |> unwrap
             Expect.equal outcome.AmountWriteBack AmountNotSent "an A: nicht gesendet"

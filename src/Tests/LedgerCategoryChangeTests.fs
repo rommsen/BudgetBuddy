@@ -515,11 +515,10 @@ let categoryCommandTests =
                 Expect.equal (entryOf entryId).Category (Some catB) "Kategorie in BB"
                 Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein Fehlschlag"
 
-        // Review ledger-p4n7c: ohne YNAB-Ziel lief eine Kategorie auf einem Übertrag in `clearTransfer`, schrieb
-        // `EntryTransferTargetClearedInBb` und danach über die abgelehnten Übertrags-Werkzeuge einen Fehlschlag, den
-        // „Erneut senden“ ohne Ziel nicht beheben kann. Seit ledger-n2c7d hebt der Befehl ohne Ziel einen Übertrag nur in
-        // BB auf, wenn er die andere Seite kennt; hier kennt er sie nicht (Übertrag ohne Gegenbuchung in BB), also lehnt er
-        // ohne Ereignis und ohne Fehlschlag ab.
+        // Ohne YNAB-Ziel und ohne bekannte andere Seite (Übertrag ohne Gegenbuchung in BB) lehnt der Befehl ohne Ereignis
+        // ab (ledger-n2c7d). Die frühere Regressionsabsicht dieses Falls (Review ledger-p4n7c: ohne Ziel schrieb das
+        // Aufheben über die abgelehnten Übertrags-Werkzeuge einen Fehlschlag, den „Erneut senden“ ohne Ziel nicht behebt)
+        // trägt jetzt „Aufheben an jeder Seite …“ in `LedgerTransferPairWithoutYnabTests` (`noFailure` an allen Seiten).
         testCase "ohne YNAB-Ziel: Kategorie auf einem Übertrag ohne bekannte andere Seite abgelehnt, kein Ereignis" <| fun () ->
             let entryId, _ = seedLinked (Some catA)
             appendAndApply [
