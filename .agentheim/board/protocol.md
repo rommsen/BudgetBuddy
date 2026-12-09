@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 07:47 -- Modeling / Refined: ledger-w4r8t - Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Am Code nach ledger-n2c7d geprüft. Ein neues Ereignis `TransferCounterpartRestoredInBb` (nur `PartnerEntryId`), keine Version 3 von `EntryRestoredInBb`: ohne Ziel bleiben beide Seiten nach dem Löschen per `TransferEntryId` verknüpft. Drei Fälle festgelegt: andere Seite gelöscht (kommt zurück), lebend (nur die eigene Seite), unbekannt (Ablehnung mit `transferPartnerUnknownReason`). Sperren der anderen Seite, Historien-Satz, Gegenproben und Rückbau am Schalter als Kriterien.
+
+---
+
 ## 2026-12-09 07:44 -- Review-Lauf: ledger-n2c7d
 
 **Type:** Review / Review-Lauf
