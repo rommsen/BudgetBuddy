@@ -2967,7 +2967,7 @@ let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<
     async {
         let (LedgerAccountId id) = accountId
         use conn = Core.getConnection ()
-        let! _ =
+        do!
             conn.ExecuteAsync(
                 """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
                    VALUES (@accountId, @amount, @currency, @observedAt)
@@ -2981,7 +2981,7 @@ let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<
                    observedAt = dateToText balance.ObservedAt |}
             )
             |> Async.AwaitTask
-        return ()
+            |> Async.Ignore
     }
 
 /// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Ohne Aufrufer in der

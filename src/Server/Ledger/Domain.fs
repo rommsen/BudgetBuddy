@@ -1397,8 +1397,7 @@ let splitGroupEvents (now: DateTime) (split: Entry) (counterparts: Entry list) (
     counterparts |> List.collect (fun cp -> transferPairEvents now split (Some cp) change)
 
 // ============================================
-// Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
-// Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
+// Bankstand (ADR 0114)
 // ============================================
 
 /// Der Bankstand eines Kassenbuch-Kontos (ADR 0114 Punkt 2): der gebuchte Saldo, den die Bank beim Abruf meldet, mit
@@ -1408,6 +1407,11 @@ type BankBalance = {
     Amount: Money
     ObservedAt: DateTime
 }
+
+// ============================================
+// Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
+// Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
+// ============================================
 
 /// Woher eine importierte Buchung kommt. Die Herkunft bestimmt das Entstehungs-Ereignis und den
 /// Actor (`importActorOf`): Comdirect mit ihrer Reference oder die ING (ADR 0102, ohne Referenz der Bank,
