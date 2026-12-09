@@ -170,33 +170,50 @@ let private transactionsDecoder: Decoder<BankTransaction list> =
 
 /// Der gebuchte Saldo eines Kontos aus der Saldo-Antwort (REST-Doku, Objekt `AccountBalance`, ADR 0114). `balance` ist
 /// laut Doku der „Aktuelle Kontostand (Saldo)“. `availableCashAmount` (Kontostand plus Kreditlinie minus vorgemerkte
-/// Beträge, der Verfügungsrahmen) liest BB nicht.
+/// Beträge, der Verfügungsrahmen) liest BB nicht. `Balance` ist `None`, wenn der Eintrag das Konto nennt, sein Saldo
+/// aber nicht lesbar ist: so bleibt „Konto fehlt“ von „Saldo unlesbar“ unterscheidbar.
 type ComdirectAccountBalance = {
     AccountId: string
-    Balance: Money
+    Balance: Money option
 }
 
-/// Ein Eintrag von `values`. Die Konto-Id steht laut Doku in `accountId`, ersatzweise in `account.accountId`.
-let private accountBalanceDecoder: Decoder<ComdirectAccountBalance> =
-    Decode.object (fun get ->
-        let accountId =
-            match get.Optional.Field "accountId" Decode.string with
-            | Some id -> id
-            | None -> get.Required.At ["account"; "accountId"] Decode.string
-        { AccountId = accountId
-          Balance =
-            { Amount = get.Required.At ["balance"; "value"] Decode.decimal
-              Currency = get.Required.At ["balance"; "unit"] Decode.string } })
+/// Die Konto-Id eines Eintrags: laut Doku in `accountId`, ersatzweise in `account.accountId`.
+let private balanceAccountIdDecoder: Decoder<string> =
+    Decode.oneOf [ Decode.field "accountId" Decode.string; Decode.at [ "account"; "accountId" ] Decode.string ]
 
-/// Die Salden aller Konten (`values`). Ein Eintrag, den BB nicht lesen kann, fällt weg: ein fremdes Konto in der
-/// Antwort soll den Saldo des Importkontos nicht verhindern.
+/// Der gebuchte Saldo eines Eintrags, `None`, wenn `balance` fehlt oder nicht lesbar ist.
+let private bookedBalanceDecoder: Decoder<Money option> =
+    Decode.oneOf [
+        Decode.field "balance" (
+            Decode.object (fun get ->
+                Some { Amount = get.Required.Field "value" Decode.decimal
+                       Currency = get.Required.Field "unit" Decode.string }))
+        Decode.succeed None ]
+
+/// Die Salden aller Konten (`values`). Ein Eintrag ohne lesbare Konto-Id fällt weg: ein fremdes Konto in der Antwort
+/// soll den Saldo des Importkontos nicht verhindern. Ein Eintrag mit Konto-Id, aber ohne lesbaren Saldo bleibt mit
+/// `Balance = None` stehen.
 let internal accountBalancesDecoder: Decoder<ComdirectAccountBalance list> =
-    Decode.field "values" (Decode.list (Decode.oneOf [ Decode.map Some accountBalanceDecoder; Decode.succeed None ]))
-    |> Decode.map (List.choose id)
+    let entry =
+        Decode.oneOf [
+            Decode.map2 (fun id balance -> Some { AccountId = id; Balance = balance }) balanceAccountIdDecoder bookedBalanceDecoder
+            Decode.succeed None ]
+    Decode.field "values" (Decode.list entry) |> Decode.map (List.choose id)
+
+/// Was die Saldo-Antwort über ein Konto sagt.
+type AccountBalanceLookup =
+    | BalanceFound of Money
+    /// Das Konto steht in der Antwort, sein Saldo ist nicht lesbar.
+    | BalanceUnreadable
+    /// Das Konto steht nicht in der Antwort.
+    | AccountNotInAnswer
 
 /// Der Saldo des Kontos mit dieser Konto-Id (`comdirect_account_id`) aus den Salden aller Konten. Rein.
-let balanceOfAccount (accountId: string) (balances: ComdirectAccountBalance list) : Money option =
-    balances |> List.tryFind (fun b -> b.AccountId = accountId) |> Option.map (fun b -> b.Balance)
+let balanceOfAccount (accountId: string) (balances: ComdirectAccountBalance list) : AccountBalanceLookup =
+    match balances |> List.tryFind (fun b -> b.AccountId = accountId) with
+    | Some { Balance = Some balance } -> BalanceFound balance
+    | Some { Balance = None } -> BalanceUnreadable
+    | None -> AccountNotInAnswer
 
 // ============================================
 // HTTP Helper Functions

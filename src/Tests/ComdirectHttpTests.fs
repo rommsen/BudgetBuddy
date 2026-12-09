@@ -390,7 +390,8 @@ let errorTextTests =
 
 /// Eine Saldo-Antwort in der Form der REST-Doku (4.1.1 und 4.2.2): `paging` und `values` mit `AccountBalance`,
 /// Beträge als Text. Alle Werte künstlich. Das Importkonto steht in der Mitte, sein Verfügungsrahmen
-/// (`availableCashAmount`) weicht vom Saldo ab; der dritte Eintrag hat keinen Saldo.
+/// (`availableCashAmount`) und `balanceEUR` weichen vom Saldo ab; der dritte Eintrag hat keinen Saldo, der vierte eine
+/// andere Währung, der fünfte keine Konto-Id.
 let private balancesFixture =
     """{
   "paging": { "index": 0, "matches": 3 },
@@ -404,10 +405,12 @@ let private balancesFixture =
     { "account": { "accountId": "KONTO-GIRO", "currency": "EUR", "accountType": { "key": "CA", "text": "Girokonto" } },
       "accountId": "KONTO-GIRO",
       "balance": { "value": "-123.45", "unit": "EUR" },
-      "balanceEUR": { "value": "-123.45", "unit": "EUR" },
+      "balanceEUR": { "value": "-999.99", "unit": "EUR" },
       "availableCashAmount": { "value": "876.55", "unit": "EUR" },
       "availableCashAmountEUR": { "value": "876.55", "unit": "EUR" } },
-    { "accountId": "KONTO-OHNE-SALDO" }
+    { "accountId": "KONTO-OHNE-SALDO" },
+    { "accountId": "KONTO-USD", "balance": { "value": "10.00", "unit": "USD" } },
+    { "balance": { "value": "1.00", "unit": "EUR" } }
   ]
 }"""
 
@@ -418,16 +421,19 @@ let balanceTests =
         testCase "der Decoder liest den gebuchten Saldo des Importkontos aus mehreren Konten" <| fun () ->
             match Thoth.Json.Net.Decode.fromString accountBalancesDecoder balancesFixture with
             | Ok balances ->
-                Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = -123.45m; Currency = "EUR" }) "balance, nicht availableCashAmount"
-                Expect.equal (balanceOfAccount "KONTO-TAGESGELD" balances) (Some { Amount = 5000.00m; Currency = "EUR" }) "das andere Konto"
-                Expect.equal (balanceOfAccount "KONTO-UNBEKANNT" balances) None "ein unbekanntes Konto hat keinen Saldo"
-                Expect.equal (balanceOfAccount "KONTO-OHNE-SALDO" balances) None "ein Eintrag ohne Saldo fällt weg"
+                Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (BalanceFound { Amount = -123.45m; Currency = "EUR" }) "balance, nicht availableCashAmount und nicht balanceEUR"
+                Expect.equal (balanceOfAccount "KONTO-TAGESGELD" balances) (BalanceFound { Amount = 5000.00m; Currency = "EUR" }) "das andere Konto"
+                Expect.equal (balanceOfAccount "KONTO-USD" balances) (BalanceFound { Amount = 10.00m; Currency = "USD" }) "die Währung aus unit"
+                Expect.equal (balanceOfAccount "KONTO-UNBEKANNT" balances) AccountNotInAnswer "ein unbekanntes Konto steht nicht in der Antwort"
+                // Review banking-import-xg30v: ein unlesbarer Eintrag des Importkontos hieß im Log „nicht in der Antwort“.
+                Expect.equal (balanceOfAccount "KONTO-OHNE-SALDO" balances) BalanceUnreadable "ein Eintrag ohne Saldo ist unlesbar, nicht fehlend"
+                Expect.equal (List.length balances) 4 "der Eintrag ohne Konto-Id fällt weg"
             | Error _ -> failtest "die Antwort ist lesbar"
 
         testCase "ohne accountId auf oberster Ebene gilt account.accountId" <| fun () ->
             let json = """{"values":[{"account":{"accountId":"KONTO-GIRO"},"balance":{"value":"1.50","unit":"EUR"}}]}"""
             match Thoth.Json.Net.Decode.fromString accountBalancesDecoder json with
-            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = 1.50m; Currency = "EUR" }) "Saldo"
+            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (BalanceFound { Amount = 1.50m; Currency = "EUR" }) "Saldo"
             | Error _ -> failtest "die Antwort ist lesbar"
 
         testCase "der Saldoabruf fragt die Salden aller Konten unter dem Pfad der REST-Doku" <| fun () ->
@@ -435,7 +441,7 @@ let balanceTests =
             let result = withClient bank (fun client -> getAccountBalancesWith client requestInfo oldTokens)
             Expect.equal (bank.Calls |> Seq.map fst |> List.ofSeq) [ "/api/banking/clients/user/v2/accounts/balances" ] "ein GET auf den Pfad"
             match result with
-            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = -123.45m; Currency = "EUR" }) "Saldo"
+            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (BalanceFound { Amount = -123.45m; Currency = "EUR" }) "Saldo"
             | Error error -> failtestf "Salden erwartet: %A" error
 
         testCase "der Saldoabruf meldet einen Fehlerstatus ohne Antwortrumpf" <| fun () ->

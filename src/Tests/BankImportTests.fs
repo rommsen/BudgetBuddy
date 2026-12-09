@@ -182,6 +182,8 @@ type private Probe(initial: BankConnectionState) =
     /// Die Antwort der Bank auf den Saldoabruf (ADR 0114). Ohne Angabe kennt sie das Importkonto nicht.
     member val BalanceAnswer : ComdirectResult<ComdirectAccountBalance list> = Ok [] with get, set
     member val BalanceFetches = ResizeArray<unit>()
+    /// Wirft der Saldo-Port, statt zu antworten (Ausnahme mit geheimem Text).
+    member val BalanceThrows : exn option = None with get, set
     /// BankstandBeobachten; ohne Angabe der echte Befehl auf dem In-Memory-Kassenbuch.
     member val RecordBalance : Ledger.Events.LedgerAccountId -> Ledger.Domain.BankBalance -> Async<unit> =
         Ledger.CommandHandlers.recordBankBalance with get, set
@@ -211,7 +213,9 @@ type private Probe(initial: BankConnectionState) =
               FetchFirstTransactionsPage = fun _ _ _ -> failtest "der Abruf holt keine einzelne Seite"
               FetchBalances = fun _ _ -> async {
                   lock this.BalanceFetches (fun () -> this.BalanceFetches.Add ())
-                  return this.BalanceAnswer }
+                  match this.BalanceThrows with
+                  | Some ex -> return raise ex
+                  | None -> return this.BalanceAnswer }
               ReportLoss = this.Losses.Add
               Store =
                 { Load = fun () -> this.StoredRead
@@ -1741,7 +1745,7 @@ let sourceNeutralTests =
 // In-Memory-Kassenbuch. Die Uhr des Abrufs ist `ports.Clock`. Alle Beträge und Konto-Ids sind künstlich.
 
 let private balanceOf (accountId: string) (amount: decimal) : ComdirectAccountBalance =
-    { AccountId = accountId; Balance = { Amount = amount; Currency = "EUR" } }
+    { AccountId = accountId; Balance = Some { Amount = amount; Currency = "EUR" } }
 
 /// Das Importkonto aus `credentials.AccountId`.
 let private importAccount = "konfiguriertes-konto"
@@ -1779,11 +1783,12 @@ let bankBalanceTests =
                 "der neue Stand ersetzt den alten"
             Expect.isEmpty probe.BalanceLog "kein Log ohne Fehler"
 
-        for name, answer in
-            [ "Netzfehler", Error (ComdirectError.NetworkError (0, "HttpRequestException"))
-              "404", Error (ComdirectError.NetworkError (404, ""))
-              "401", Error rejected
-              "unbekanntes Konto", Ok [ balanceOf "anderes-konto" 99.00m ] ] do
+        for name, answer, detail in
+            // Die Fehlerarten der Bank (Netzfehler, 404, 401) unterscheiden ComdirectHttpTests und BankConnectionTests;
+            // hier zählen nur die Fälle mit eigener Aussage im Gesamtabruf.
+            [ "401", Error rejected, "HTTP 401"
+              "unbekanntes Konto", Ok [ balanceOf "anderes-konto" 99.00m ], balanceAccountMissingDetail
+              "Saldo des Importkontos unlesbar", Ok [ { AccountId = importAccount; Balance = None } ], balanceUnreadableDetail ] do
             testCase $"scheitert der Saldoabruf ({name}), endet der Abruf wie ohne Saldo und der alte Bankstand bleibt" <| fun () ->
                 let probe = Probe(connected)
                 let old : Ledger.Domain.BankBalance = { Amount = { Amount = 500.00m; Currency = "EUR" }; ObservedAt = DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc) }
@@ -1800,6 +1805,7 @@ let bankBalanceTests =
                 Expect.isTrue (isConnected probe.Connection) "die Verbindung bleibt"
                 let line = Expect.wantSome (Seq.tryExactlyOne probe.BalanceLog) "eine Log-Zeile"
                 Expect.stringContains line "Bankstand Comdirect nicht abgerufen" "die Log-Zeile nennt das Ziel"
+                Expect.stringContains line detail "die Log-Zeile nennt den Grund"
                 for secret in [ validTokens.Access; validTokens.Refresh; keys.ClientSecret; credentials.Password; importAccount ] do
                     Expect.isFalse (line.Contains secret) $"kein Secret und keine Konto-Id im Log: {secret}"
 
@@ -1813,6 +1819,41 @@ let bankBalanceTests =
             let line = Expect.wantSome (Seq.tryExactlyOne probe.BalanceLog) "eine Log-Zeile"
             Expect.stringContains line "InvalidOperationException" "der Typ"
             Expect.isFalse (line.Contains "geheimer Text") "nicht der Text der Ausnahme"
+
+        testCase "wirft der Saldoabruf, endet der Abruf wie ohne Saldo, im Log steht nur der Typ der Ausnahme" <| fun () ->
+            let probe = Probe(connected)
+            probe.BalanceThrows <- Some (InvalidOperationException "geheimer Text")
+            let session = startSyncWith (probe.Build()) |> run |> expectFetched
+            Expect.equal session.Status Completed "der Abruf endet normal"
+            Expect.equal session.Counts oneNewEntry "Zähler wie ohne Saldo"
+            Expect.equal (storedBalance probe) None "kein Bankstand"
+            let line = Expect.wantSome (Seq.tryExactlyOne probe.BalanceLog) "eine Log-Zeile"
+            Expect.stringContains line "InvalidOperationException" "der Typ"
+            Expect.isFalse (line.Contains "geheimer Text") "nicht der Text der Ausnahme"
+
+        testCase "ohne Verbindung fragt der Saldoabruf die Bank nicht und meldet keinen HTTP-Status" <| fun () ->
+            // Review banking-import-xg30v: ohne Verbindung stand „HTTP 403“ im Log, obwohl es keinen Bankkontakt gab.
+            let bank : BankPort =
+                { Resume = fun () -> async.Return ()
+                  Status = fun () -> BankAuthRequired
+                  StartAuth = fun _ _ -> failtest "keine Anmeldung"
+                  CompleteAuth = fun () -> failtest "keine Anmeldung"
+                  FetchTransactions = fun _ _ _ -> failtest "kein Umsatzabruf"
+                  FetchBalances = fun () -> failtest "kein Bankkontakt ohne Verbindung"
+                  DescribeError = string }
+            let request = { AccountId = importAccount; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
+            Expect.equal (comdirectFetchBalance bank request |> run) (Error balanceNotConnectedDetail) "eigener Grund statt HTTP 403"
+
+        testCase "der Bankstand eines Kontos lässt den eines anderen Kontos stehen" <| fun () ->
+            let probe = Probe(connected)
+            let other = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+            let otherBalance : Ledger.Domain.BankBalance = { Amount = { Amount = 7.00m; Currency = "EUR" }; ObservedAt = DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc) }
+            Ledger.Persistence.initializeLedgerSchema ()
+            Ledger.CommandHandlers.recordBankBalance other otherBalance |> run
+            probe.BalanceAnswer <- Ok [ balanceOf importAccount 1.00m ]
+            startSyncWith (probe.Build()) |> run |> expectFetched |> ignore
+            Expect.equal (Ledger.Persistence.loadBankBalance other |> run) (Some otherBalance) "das andere Konto behält seinen Stand"
+            Expect.equal (storedBalance probe |> Option.map (fun b -> b.Amount.Amount)) (Some 1.00m) "das Importkonto hat seinen"
 
         testCase "scheitert der Umsatzabruf, wird kein Saldo gefragt und keiner abgelegt" <| fun () ->
             let probe = Probe(connected)
@@ -1830,7 +1871,25 @@ let bankBalanceTests =
             let probe = Probe(connected)
             probe.YnabAnswer <- None
             probe.BalanceAnswer <- Ok [ balanceOf importAccount 1234.56m ]
-            startSyncWith (probe.Build()) |> run |> ignore
+            match startSyncWith (probe.Build()) |> run with
+            | Error (SyncError.YnabImportFailed _) -> ()
+            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            Expect.equal probe.BalanceFetches.Count 1 "der Saldo lag vor"
+            Expect.equal (storedBalance probe) None "kein Bankstand"
+
+        testCase "scheitert das Schreiben ins Kassenbuch, wird kein Saldo abgelegt" <| fun () ->
+            // Bei BookingFailed kennt der Abruf das Kassenbuch-Konto schon; abgelegt wird trotzdem nicht.
+            let probe = Probe(connected)
+            probe.Book <- fun now push trigger account candidates -> async {
+                let! real = Ledger.CommandHandlers.pushBankImports now push trigger account candidates
+                return
+                    { real with
+                        Outcomes = real.Outcomes |> Map.map (fun _ _ -> Ledger.CommandHandlers.LedgerWriteFailed "Kategorie und Splits schließen sich aus") } }
+            probe.BalanceAnswer <- Ok [ balanceOf importAccount 1234.56m ]
+            match startSyncWith (probe.Build()) |> run with
+            | Error (SyncError.YnabImportFailed (1, _)) -> ()
+            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            Expect.equal probe.BalanceFetches.Count 1 "der Saldo lag vor"
             Expect.equal (storedBalance probe) None "kein Bankstand"
     ]
 
@@ -1917,6 +1976,7 @@ let autoFetchRunTests =
             let probe, _, auto = autoFetchProbe connected
             let reference = uniqueRef "auto"
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
+            probe.BalanceAnswer <- Ok [ balanceOf importAccount 42.00m ]
             auto.Latest <- minutesAgo 361.0
             let expected = { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 }
             Expect.equal (auto.Tick ()) (AutoFetchRan (Ok expected)) "gebucht"
@@ -1930,6 +1990,10 @@ let autoFetchRunTests =
             Expect.equal changed [ Completed ] "beendet"
             Expect.equal (Seq.last probe.Sessions.Changed).Counts expected "mit den Zahlen"
             Expect.isNone probe.Sessions.Current "die Sitzung von „Abrufen“ bleibt unberührt"
+            Expect.equal
+                (storedBalance probe)
+                (Some { Amount = { Amount = 42.00m; Currency = "EUR" }; ObservedAt = now.UtcDateTime })
+                "der automatische Lauf legt den Bankstand ab, Zeitpunkt aus der Uhr"
 
         testCase "jüngster Abruf vor 359 Minuten: kein Bankzugriff" <| fun () ->
             let probe, _, auto = autoFetchProbe connected
