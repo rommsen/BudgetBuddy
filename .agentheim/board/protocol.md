@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:39 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** ca. 1h07m (Batch-Start banking-import-xg30v 21:32 bis 22:39)
+**Completed:** 3 (first-try PASS: 3, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** banking-import-xg30v: 1, ledger-bvw57: 1, banking-import-hgnck: 1
+**Commits:** 16
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (3 tasks)
+**Carry-over:** none — working tree clean (Fahrplan rides in this commit)
+**Reviews:** /review-agents lief nach jeder Integration (review-backend, review-tests), alle Funde behoben oder in den Kann-Sammlungen; kein Rest offen. Vorschlag: /architecture-review ledger.
+**Prüfliste:** zwei neue Punkte (Bankvergleich ohne importid, ING-Saldo im echten Dialog).
+**Nicht gepusht, nicht deployt.**
+
+---
+
 ## 2026-12-09 22:39 -- Review-Lauf: banking-import-hgnck
 
 **Type:** Review / Review-Lauf
