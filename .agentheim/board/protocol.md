@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 06:09 -- Batch started: [ledger-n2c7d]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-09 06:08 -- Modeling / Promoted: ledger-n2c7d - "Überträge ohne YNAB-Ziel: BB führt beide Seiten allein, die Ablehnungen „ohne YNAB noch nicht“ fallen bis auf Wiederherstellen"
 
 **Type:** Modeling / Promote
