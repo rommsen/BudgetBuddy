@@ -171,3 +171,5 @@ Den Tonwert von `text-secondary` oder die betroffenen Flächen so anpassen, dass
 - Review-Lauf 2026-12-09 (infrastructure-b2d9t, review-tests): Kein Test liest diese `data-testid` mehr: `budget-history-button`, `inspector-pin`, `category-recent`, `detail-memo-counter`, `history-amount`, `history-subrow`, `history-text`, `ledger-deleted-row`. Entfernen, wenn auch der Sweep sie nicht braucht.
 - Review-Lauf 2026-12-09 (infrastructure-b2d9t, review-tests): Der Sweep-Zustand `regeln` prüft das Leuchten innen (design-system-ytgnc) nur über den Namen der Animation; den Zweig für reduzierte Bewegung (`box-shadow: inset` in `src/Client/styles.css`) prüft nichts. Der Kopplungstest „CLAUDE.md nennt die Zahl der Stränge ohne Browser“ liest Quelltext ohne eingebauten Gegenbeweis, nach dem Vorbild für `TEST_CONCURRENCY`.
 
+- Work-Lauf 2026-12-09 (infrastructure-w7x9j, Worker): Prüfung 8 von `check:readme-delta` erkennt eine Task-Id nur mit Präfix eines heutigen BC-Verzeichnisses; Ids umbenannter BCs fallen durch.
+- Work-Lauf 2026-12-09 (infrastructure-w7x9j, Worker): Abkürzungen wie „z. B. “ trennen in Prüfung 8 einen Satz; heute ohne Fall, bei Bedarf eine Ausnahmeliste.

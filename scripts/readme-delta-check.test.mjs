@@ -29,6 +29,11 @@ import {
   evaluateOp,
   collapsedWithLines,
   occurrenceLines,
+  parseHandPairs,
+  applyHandPairs,
+  splitSentences,
+  findUnwiredSentences,
+  taskIdRegex,
 } from "./readme-delta-check.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -799,3 +804,226 @@ test("P8e: Eintrag, der einen seltenen Begriff nur mit dem expected eines replac
     assert.match(res.stdout, /README\.md:\d+ ## Key events: NoteKeyed \(gemeinsam: `fester_schluessel`\)/);
     assert.doesNotMatch(res.stdout, /NoteLocked/);
   }, KEY_EVENTS_README));
+
+// ---------------------------------------------------------------------------
+// Handänderungen (--hand) und Prüfung 8 „nicht angeschlossen“
+// (infrastructure-w7x9j). Gegenprobe: ledger-s2f8v, Iteration 1 fiel beim
+// Verifier durch, weil die Handänderung **Übertrag (Paar)** einen nicht
+// angeschlossenen Weg als heutiges Verhalten beschrieb. Fixtures sind gekürzte
+// Auszüge der ledger-README vor ledger-s2f8v, des Deltas und der ALT/NEU-Paare.
+// ---------------------------------------------------------------------------
+const UNWIRED_FIXTURES = path.join(__dirname, "fixtures", "readme-delta-unwired");
+const unwiredFixture = (name) => readFileSync(path.join(UNWIRED_FIXTURES, name), "utf8");
+const BC_NAMES = ["ledger", "banking-import", "infrastructure"];
+
+/** Fixture-Repo mit der gekürzten ledger-README; schreibt die Hand-Datei daneben. */
+function withLedgerRepo(fn, readme = unwiredFixture("README.md")) {
+  const dir = makeFixtureRepo("ledger", readme);
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function runLedgerGate(dir, { delta = JSON.parse(unwiredFixture("delta.json")), hand, extraArgs = [] } = {}) {
+  const args = [...extraArgs];
+  if (hand !== undefined) {
+    const handPath = path.join(dir, "hand.md");
+    writeFileSync(handPath, hand, "utf8");
+    args.push("--hand", handPath);
+  }
+  return runGate({ cwd: dir, bc: "ledger", delta, extraArgs: args });
+}
+
+test("H1: Gegenprobe ledger-s2f8v Iteration 1 ergibt Exit 1 und nennt die Handänderung Übertrag (Paar)", () =>
+  withLedgerRepo((dir) => {
+    const res = runLedgerGate(dir, { hand: unwiredFixture("hand-iter1.md") });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /nicht angeschlossen/);
+    assert.match(res.stderr, /„die Gegenbuchung einer Split-Zeile gehört nicht dazu, sie folgt ohne YNAB-Ziel der Aufteilung/);
+    assert.match(res.stderr, /zu ALT „die Gegenbuchung einer Split-Zeile gehört nicht dazu, Übertragszeilen/);
+    // Nur dieser eine Satz fällt auf.
+    assert.equal((res.stderr.match(/^ {2}„/gm) || []).length, 1, res.stderr);
+  }));
+
+test("H1 Gegenfall: Iteration 2 ergibt Exit 0", () =>
+  withLedgerRepo((dir) => {
+    const res = runLedgerGate(dir, { hand: unwiredFixture("hand-iter2.md") });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /Handänderungen: 3 Paare angewendet/);
+  }));
+
+test("H2: ein ALT, das nach dem Delta nicht in der README steht, ergibt Exit 1 mit dem ALT", () =>
+  withLedgerRepo((dir) => {
+    const hand = "- ALT: ein Satz, den es nirgends gibt.\n  NEU: ein neuer Satz.\n";
+    const res = runLedgerGate(dir, { hand });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /„ein Satz, den es nirgends gibt\.“ steht 0-mal/);
+  }));
+
+test("H2: ein ALT, das zweimal in der README steht, ergibt Exit 1 mit dem ALT", () =>
+  withLedgerRepo((dir) => {
+    // Steht in **Andere Seite nachführen** und in *KategorieÄndern*.
+    const hand = "- ALT: mit `splitTransferWithoutYnabReason`\n  NEU: mit `splitCounterpartTransferReason`\n";
+    const res = runLedgerGate(dir, { hand });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /„mit `splitTransferWithoutYnabReason`“ steht 2-mal/);
+  }));
+
+test("H3: ohne „ohne Aufrufer in der Produktion“ und ohne --unwired greift Prüfung 8 nicht", () =>
+  withLedgerRepo((dir) => {
+    const delta = JSON.parse(unwiredFixture("delta.json"));
+    for (const op of delta[0].ops) op.body = op.body.replace(/ohne Aufrufer in der Produktion/g, "angeschlossen");
+    const hand = unwiredFixture("hand-iter1.md").replace(/ohne Aufrufer in der Produktion/g, "angeschlossen");
+    const res = runLedgerGate(dir, { delta, hand });
+    assert.equal(res.status, 0, res.stderr);
+    assert.doesNotMatch(res.stderr, /nicht angeschlossen/);
+  }));
+
+test("H3 Gegenfall: --unwired schaltet Prüfung 8 auch ohne Hinweis im Delta ein", () =>
+  withLedgerRepo((dir) => {
+    const delta = JSON.parse(unwiredFixture("delta.json"));
+    for (const op of delta[0].ops) op.body = op.body.replace(/ohne Aufrufer in der Produktion/g, "angeschlossen");
+    const res = runLedgerGate(dir, { delta, extraArgs: ["--unwired", "ledger-s2f8v"] });
+    assert.equal(res.status, 1, res.stderr);
+    assert.match(res.stderr, /nicht angeschlossen/);
+    assert.match(res.stderr, /\(body von replace "Split-Zeilen-Übertrag"/);
+  }));
+
+test("H4: ein ALT ohne folgendes NEU ergibt Exit 2", () =>
+  withLedgerRepo((dir) => {
+    const hand = "- ALT: die Gegenbuchung einer Split-Zeile gehört nicht dazu\n\n  NEU: zu spät\n";
+    const res = runLedgerGate(dir, { hand });
+    assert.equal(res.status, 2, res.stderr);
+    assert.match(res.stderr, /ALT ohne folgende Zeile/);
+  }));
+
+test("H4: ein Begriff, der in einem NEU steht, gilt in Prüfung 7 nicht als stehengeblieben", () =>
+  withStaleRepo((dir) => {
+    // Das Delta nimmt `fester_schluessel` aus **Sendefehler**; **Sperre** behält ihn, per Hand nur umformuliert.
+    const hand = path.join(dir, "hand.md");
+    writeFileSync(
+      hand,
+      "- ALT: hält Schreiber auseinander, nutzt\n  NEU: trennt Schreiber, nutzt weiter\n",
+      "utf8"
+    );
+    const delta = sendefehlerDelta("- **Sendefehler**: der offene Fehlschlag beim Senden, ohne Schlüssel, „geht beim nächsten Lauf mit“.");
+    assert.equal(runGate({ cwd: dir, delta, extraArgs: ["--hand", hand] }).status, 1);
+    writeFileSync(hand, "- ALT: hält Schreiber auseinander, nutzt\n  NEU: trennt Schreiber über `fester_schluessel`, nutzt\n", "utf8");
+    const res = runGate({ cwd: dir, delta, extraArgs: ["--hand", hand] });
+    assert.equal(res.status, 0, res.stderr);
+  }));
+
+test("H4: Prüfung 7 läuft auf dem Stand nach den Handänderungen: eine per Hand nachgezogene Fundstelle ist kein Treffer", () =>
+  withStaleRepo((dir) => {
+    // Das Delta nimmt `fester_schluessel` aus **Sendefehler**; **Sperre** führt ihn noch.
+    const delta = sendefehlerDelta("- **Sendefehler**: der offene Fehlschlag beim Senden, ohne Schlüssel, „geht beim nächsten Lauf mit“.");
+    assert.equal(runGate({ cwd: dir, delta }).status, 1);
+    const hand = path.join(dir, "hand.md");
+    writeFileSync(hand, "- ALT: nutzt den `fester_schluessel` als Marke.\n  NEU: nutzt eine eigene Marke.\n", "utf8");
+    const res = runGate({ cwd: dir, delta, extraArgs: ["--hand", hand] });
+    assert.equal(res.status, 0, res.stderr);
+  }));
+
+test("H5: --keep-sentence nimmt einen begründeten Satz aus, ein --keep-sentence ohne Treffer ist Exit 2", () =>
+  withLedgerRepo((dir) => {
+    const hand = unwiredFixture("hand-iter1.md");
+    const ok = runLedgerGate(dir, { hand, extraArgs: ["--keep-sentence", "die Gegenbuchung einer Split-Zeile"] });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /--keep-sentence genutzt: "die Gegenbuchung einer Split-Zeile"/);
+    const dead = runLedgerGate(dir, { hand, extraArgs: ["--keep-sentence", "Ein Satz, den es nicht gibt"] });
+    assert.equal(dead.status, 2, dead.stderr);
+  }));
+
+test("H6: ohne --hand bleibt ein bestehender Aufruf mit Hinweis im Delta bei Exit 0", () =>
+  withLedgerRepo((dir) => {
+    const res = runLedgerGate(dir);
+    assert.equal(res.status, 0, res.stderr);
+    assert.doesNotMatch(res.stdout, /Handänderungen/);
+  }));
+
+test("parseHandPairs liest ALT und NEU mit beliebigen führenden Leerzeichen aus einem RESULT-Block", () => {
+  const text = "RESULT: SUCCESS\n```\n## Outcome\n  - ALT: alt eins\nNEU: neu eins\n- ALT: alt zwei\n      NEU: neu zwei\n```\n";
+  const { pairs, error } = parseHandPairs(text);
+  assert.equal(error, null);
+  assert.deepEqual(
+    pairs.map((p) => [p.alt, p.neu]),
+    [
+      ["alt eins", "neu eins"],
+      ["alt zwei", "neu zwei"],
+    ]
+  );
+});
+
+test("parseHandPairs meldet ein ALT, dem nicht direkt ein NEU folgt", () => {
+  assert.match(parseHandPairs("- ALT: a\n- ALT: b\n  NEU: c\n").error, /ALT ohne folgende Zeile .*„a“/);
+  assert.match(parseHandPairs("- ALT: am Ende").error, /„am Ende“/);
+});
+
+test("applyHandPairs ersetzt über Zeilenumbrüche hinweg und meldet null- oder zweimal vorkommende ALTs", () => {
+  const content = "- **A**: eins zwei\n  drei vier.\n- **B**: fünf.\n- **C**: fünf.\n";
+  const ok = applyHandPairs(content, [{ alt: "zwei drei", neu: "ZWEI-DREI", line: 1 }]);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.content, "- **A**: eins ZWEI-DREI vier.\n- **B**: fünf.\n- **C**: fünf.\n");
+  const bad = applyHandPairs(content, [
+    { alt: "fünf.", neu: "x", line: 1 },
+    { alt: "sechs", neu: "y", line: 3 },
+  ]);
+  assert.deepEqual(
+    bad.errors.map((e) => [e.alt, e.count]),
+    [
+      ["fünf.", 2],
+      ["sechs", 0],
+    ]
+  );
+  assert.equal(bad.content, content);
+});
+
+test("splitSentences trennt an „. “ und „; “, nie in Klammern oder in „…“, und am Textende", () => {
+  assert.deepEqual(splitSentences("Erst a (x; y. z) b. Dann „c. d“ e; zuletzt f"), [
+    "Erst a (x; y. z) b.",
+    "Dann „c. d“ e;",
+    "zuletzt f",
+  ]);
+  assert.deepEqual(splitSentences("ohne Trenner.Kein Leerzeichen"), ["ohne Trenner.Kein Leerzeichen"]);
+});
+
+test("findUnwiredSentences leitet die Task-Ids aus Sätzen mit „ohne Aufrufer in der Produktion“ ab", () => {
+  const texts = [
+    { text: "Neu gebaut (ledger-s2f8v, ohne Aufrufer in der Produktion bis X). Alt bleibt (ledger-g6x1m).", source: { kind: "body", anchor: "A", section: "S" } },
+    { text: "Folgt der Aufteilung (ledger-s2f8v).", source: { kind: "neu", alt: "folgt mit ledger-s2f8v." } },
+  ];
+  const r = findUnwiredSentences({ texts, bcNames: BC_NAMES });
+  assert.equal(r.active, true);
+  assert.deepEqual(r.taskIds, ["ledger-s2f8v"]);
+  assert.deepEqual(r.hits.map((h) => h.sentence), ["Folgt der Aufteilung (ledger-s2f8v)."]);
+  assert.equal(r.hits[0].source.alt, "folgt mit ledger-s2f8v.");
+});
+
+test("findUnwiredSentences greift ohne Hinweis und ohne --unwired nicht, mit --unwired auch ohne Hinweis", () => {
+  const texts = [{ text: "Folgt der Aufteilung (ledger-s2f8v).", source: { kind: "neu", alt: "a" } }];
+  assert.deepEqual(findUnwiredSentences({ texts, bcNames: BC_NAMES }), { active: false, taskIds: [], hits: [], usedKeeps: [] });
+  const r = findUnwiredSentences({ texts, unwired: ["ledger-s2f8v"], bcNames: BC_NAMES });
+  assert.equal(r.hits.length, 1);
+});
+
+test("findUnwiredSentences: ein Satz mit „ohne Aufrufer“ in Klammern oder per --keep-sentence ausgenommen ist kein Treffer", () => {
+  const texts = [
+    {
+      text: "Löscht samt Gruppe (ledger-s2f8v; Ohne Aufrufer bis X). Mit YNAB-Ziel bleibt der Weg (ledger-s2f8v).",
+      source: { kind: "body" },
+    },
+  ];
+  const r = findUnwiredSentences({ texts, unwired: ["ledger-s2f8v"], keepSentences: ["Mit YNAB-Ziel"], bcNames: BC_NAMES });
+  assert.deepEqual(r.hits, []);
+  assert.deepEqual(r.usedKeeps, ["Mit YNAB-Ziel"]);
+});
+
+test("taskIdRegex erkennt Ids nur zu bekannten BC-Namen und nicht als Teil eines längeren Worts", () => {
+  const found = (s) => [...s.matchAll(taskIdRegex(BC_NAMES))].map((m) => m[0]);
+  assert.deepEqual(found("ledger-s2f8v, banking-import-pf5n2, Order-ID-Abgleich, foo-ledger-abcde, ledger-abcdef"), [
+    "ledger-s2f8v",
+    "banking-import-pf5n2",
+  ]);
+});
