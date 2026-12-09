@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 08:05 -- Batch started: [ledger-w4r8t]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-09 07:47 -- Modeling / Promoted: ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
 
 **Type:** Modeling / Promote
