@@ -5,6 +5,53 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:25 -- Modeling / Refined: Etappe 4 Punkt 5 - Abgleich
+
+**Type:** Modeling / Refine
+**BC:** banking-import, ledger
+**Status after:** todo (xg30v, hgnck, bvw57), backlog (j7ke3)
+**Summary:** Bankstand beim Abruf (Comdirect, ING) als Zustand, Vergleich mit dem von der Bank bestätigten Saldo, Reconciled bleibt, Anzeige im Kassenbuch nach Skizze.
+**Split into:** banking-import-xg30v, banking-import-hgnck, ledger-bvw57, ledger-j7ke3
+**ADRs written:** 0114
+
+---
+
+## 2026-12-09 21:25 -- Modeling / Captured: ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto den Bankvergleich im Kopf und am PC an der Kontozeile der Seitenleiste, Form nach freigegebener Skizze"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 5: Bankvergleich im Kassenbuch zeigen, wartet auf Skizze (ADR 0114).
+
+---
+
+## 2026-12-09 21:25 -- Modeling / Captured: ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 5: Lesesicht Bankvergleich je Konto (ADR 0114).
+
+---
+
+## 2026-12-09 21:25 -- Modeling / Captured: banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 5: ING-Saldo per HKSAL im selben FinTS-Dialog (ADR 0114).
+
+---
+
+## 2026-12-09 21:24 -- Modeling / Captured: banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 5: Comdirect-Saldo beim Abruf als Bankstand ablegen (ADR 0114).
+
+---
+
 ## 2026-12-09 21:15 -- Modeling / Dismissed: ledger-v7c6q
 
 **Type:** Modeling / Dismiss
