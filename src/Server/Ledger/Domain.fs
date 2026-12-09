@@ -1242,8 +1242,9 @@ type TransferPairChange =
 
 /// Die Ereignisse an der anderen Seite eines Übertrags, wenn Roman an `side` handelt (ledger-g6x1m). Die Regel ist
 /// symmetrisch: `side` kann die ursprünglich gesetzte Seite oder die Gegenbuchung sein. `other` ist die andere Seite
-/// (`wholeTransferPartner`, beim Wiederherstellen `wholeTransferPartnerEvenIfDeleted`); beim Anlegen gibt es sie noch nicht. Ändert die Handlung an ihr nichts (gleiches Konto,
-/// gleiches Memo) oder fehlt sie, entsteht kein Ereignis. Actor `UserInBb`. Rein.
+/// (`wholeTransferPartner`, beim Wiederherstellen `wholeTransferPartnerEvenIfDeleted`); beim Anlegen gibt es sie noch
+/// nicht. Ändert die Handlung an ihr nichts (gleiches Konto, gleiches Memo) oder fehlt sie, entsteht kein Ereignis.
+/// Actor `UserInBb`. Rein.
 let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (change: TransferPairChange) : LedgerEvent list =
     let on (entryId: EntryId) (body: LedgerEventBody) =
         { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = body }
