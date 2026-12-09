@@ -71,6 +71,9 @@ type private Probe(initial: BankConnectionState) =
         (fun _ -> Ok (tokensValidFor 598.0 "neu")) with get, set
     member val FetchAnswer : Tokens -> ComdirectResult<BankTransaction list> =
         (fun _ -> Ok []) with get, set
+    /// Die Antwort auf den Saldoabruf (ADR 0114); `BalanceFetches` zählt die Access-Tokens der Anfragen.
+    member val BalanceAnswer : ComdirectResult<ComdirectAccountBalance list> = Ok [] with get, set
+    member val BalanceFetches = ResizeArray<string>()
     member val ConfirmAnswer : ComdirectResult<Tokens> =
         Ok (tokensValidFor 598.0 "bestaetigt") with get, set
     member val BeforeRefresh : unit -> Async<unit> = (fun () -> async.Return ()) with get, set
@@ -110,6 +113,9 @@ type private Probe(initial: BankConnectionState) =
               lock this.Fetches (fun () -> this.Fetches.Add tokens)
               lock this.FirstPageAccounts (fun () -> this.FirstPageAccounts.Add accountId)
               return this.FetchAnswer tokens }
+          FetchBalances = fun _ tokens -> async {
+              lock this.BalanceFetches (fun () -> this.BalanceFetches.Add tokens.Access)
+              return this.BalanceAnswer }
           ReportLoss = fun reason ->
               this.DisconnectedAtLoss.Add (cell.State.Value = Disconnected)
               this.Losses.Add reason
@@ -325,6 +331,32 @@ let dataAccessTests =
             let probe = Probe(pending)
             Expect.equal (fetch (probe.Build())) (Error ComdirectError.SessionExpired) "kein Zugriff"
             Expect.equal probe.Fetches.Count 0 "kein Abruf"
+
+        // Saldoabruf (banking-import-xg30v, ADR 0114): dieselbe Sitzung wie der Umsatzabruf, ohne TAN.
+        testCase "Saldoabruf: mit den Tokens der Verbindung, die Antwort kommt unverändert an" <| fun () ->
+            let probe = Probe(connected (tokensValidFor 600.0 "alt"))
+            let balances = [ { AccountId = "konto"; Balance = { Amount = 12.5m; Currency = "EUR" } } ]
+            probe.BalanceAnswer <- Ok balances
+            let ports = probe.Build()
+            Expect.equal (fetchBalancesWith ports |> run) (Ok balances) "die Salden"
+            Expect.equal (List.ofSeq probe.BalanceFetches) [ "alt" ] "eine Anfrage mit dem Token der Verbindung"
+            Expect.equal probe.Logins.Value 0 "keine Challenge"
+
+        for name, error in [ "401", rejected; "403", ComdirectError.SessionExpired ] do
+            testCase $"Saldoabruf: {name} trennt die Verbindung nicht, kein Refresh, kein Verlust" <| fun () ->
+                let probe = Probe(connected (tokensValidFor 600.0 "alt"))
+                probe.BalanceAnswer <- Error error
+                let ports = probe.Build()
+                Expect.equal (fetchBalancesWith ports |> run) (Error error) "der Fehler kommt an"
+                Expect.equal probe.BalanceFetches.Count 1 "kein Wiederholversuch"
+                Expect.equal probe.Refreshes.Count 0 "kein Refresh"
+                Expect.isEmpty probe.Losses "kein Verlust"
+                Expect.equal (activeConnection ports).Session.Tokens.Access "alt" "Verbindung steht"
+
+        testCase "Saldoabruf nur aus Connected: bei offener Challenge geht nichts zur Bank" <| fun () ->
+            let probe = Probe(pending)
+            Expect.equal (fetchBalancesWith (probe.Build()) |> run) (Error ComdirectError.SessionExpired) "kein Zugriff"
+            Expect.isEmpty probe.BalanceFetches "kein Abruf"
     ]
 
 [<Tests>]

@@ -618,7 +618,7 @@ let isAutoFetchWorkerWired (program: string) : bool =
 let isLivePortsStorageWired (session: string) : bool =
     Regex.IsMatch(
         fst (lex session),
-        @"let livePorts\b[\s\S]*?\bRefresh = refreshTokensLive\b[\s\S]*?\bFetchTransactions = getTransactions\b[\s\S]*?\bFetchFirstTransactionsPage = getFirstTransactionsPage\b[\s\S]*?\bStore = liveConnectionStore\b[\s\S]*?\bLoadKeys = loadLiveApiKeys\b")
+        @"let livePorts\b[\s\S]*?\bRefresh = refreshTokensLive\b[\s\S]*?\bFetchTransactions = getTransactions\b[\s\S]*?\bFetchFirstTransactionsPage = getFirstTransactionsPage\b[\s\S]*?\bFetchBalances = getAccountBalances\b[\s\S]*?\bStore = liveConnectionStore\b[\s\S]*?\bLoadKeys = loadLiveApiKeys\b")
 
 /// `name` ist auf Modulebene gebunden und besteht aus genau dem Ausdruck `body`, ohne Zusatz davor oder dahinter.
 let private isBoundExactlyTo (name: string) (body: string) (source: string) : bool =
@@ -772,6 +772,9 @@ let private apiWirings =
       @"\bComplete\s*=\s*SyncSessionManager\.completeSession\b"
       @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+Ledger\.QueryHandlers\.importAccountSettingKey\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\b"
       @"\bBookImports\s*=\s*Ledger\.CommandHandlers\.pushBankImports\b"
+      // Bankstand (banking-import-xg30v, ADR 0114): `fetchAndBook` ist mit Fake-Port und In-Memory-Kassenbuch getestet,
+      // hier bleibt, dass der Abruf des Servers den Saldo per BankstandBeobachten ablegt.
+      @"\bBankBalance\s*=\s*\{\s*Record\s*=\s*Ledger\.CommandHandlers\.recordBankBalance\s*;"
       @"\bPush\s*=\s*sendPrepared\s+token\s+budgetId\b"
       // Budget-Seite (budgeting-c5w2n): Die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen nur die Integrationstests hinter dem Schalter.
@@ -1034,6 +1037,7 @@ let hostedServiceGuardTests =
                   "Complete = SyncSessionManager.completeSession\n"
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n"
                   "BookImports = Ledger.CommandHandlers.pushBankImports\n"
+                  "BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn \"%s\" }\n"
                   "Push = sendPrepared token budgetId\n"
                   "{ FetchMonth = fun monthKey -> YnabClient.getMonth token budgetId monthKey\n  SetAssigned = fun monthKey categoryId milliunits -> YnabClient.setAssigned token budgetId monthKey categoryId milliunits\n  WriteGoal = fun categoryId patch -> YnabClient.patchCategoryGoal token budgetId categoryId patch\n  FetchCategoryGoals = fun () -> YnabClient.getCategoryGoals token budgetId }\n"
                   "let liveBudgetApi (setting: string -> Async<string option>) (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith setting livePort liveFramePort (fun () -> DateTime.UtcNow) berlinZone\n\n"
@@ -1142,6 +1146,7 @@ let hostedServiceGuardTests =
                   "liveImportTargetWith Persistence.Settings.getSetting", "liveImportTargetWith (fun _ -> async.Return None)", "Abruf ohne Settings"
                   "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n", "TriggerMirror = ignore\n", "Abruf ohne Spiegel"
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
+                  "Record = Ledger.CommandHandlers.recordBankBalance", "Record = (fun _ _ -> async.Return ())", "Abruf ohne Bankstand"
                   "Push = sendPrepared token budgetId", "Push = (fun _ -> async.Return (Ok emptyCreateResult))", "Abruf ohne Push"
                   "YnabClient.getMonth token budgetId monthKey", "async.Return (Error fehler)", "Monat ohne YNAB"
                   "YnabClient.setAssigned token budgetId monthKey categoryId milliunits", "async.Return (Ok ())", "Zuweisen ohne YNAB"
@@ -1322,8 +1327,9 @@ let hostedServiceGuardTests =
             Expect.isFalse (isResumeOnLivePorts $"// {bound real}") "nur im Kommentar"
 
         testCase "Gegenbeweis: ein Ersatz für Speicher oder Schlüssel wird gemeldet" <| fun () ->
-            let portsFull (refresh: string) (fetch: string) (firstPage: string) (store: string) (keys: string) =
-                $"let livePorts: ConnectionPorts = {{\n    Refresh = {refresh}\n    FetchTransactions = {fetch}\n    FetchFirstTransactionsPage = {firstPage}\n    Store = {store}\n    LoadKeys = {keys}\n}}"
+            let portsWithBalances (balances: string) (refresh: string) (fetch: string) (firstPage: string) (store: string) (keys: string) =
+                $"let livePorts: ConnectionPorts = {{\n    Refresh = {refresh}\n    FetchTransactions = {fetch}\n    FetchFirstTransactionsPage = {firstPage}\n    FetchBalances = {balances}\n    Store = {store}\n    LoadKeys = {keys}\n}}"
+            let portsFull = portsWithBalances "getAccountBalances"
             let portsWith (refresh: string) = portsFull refresh "getTransactions" "getFirstTransactionsPage"
             let ports = portsWith "refreshTokensLive"
             Expect.isTrue (isLivePortsStorageWired (ports "liveConnectionStore" "loadLiveApiKeys")) "richtig"
@@ -1335,6 +1341,7 @@ let hostedServiceGuardTests =
             Expect.isFalse (isLivePortsStorageWired (portsFull "refreshTokensLive" emptyFetch "getFirstTransactionsPage" "liveConnectionStore" "loadLiveApiKeys")) "Abruf ohne Bank"
             Expect.isFalse (isLivePortsStorageWired (portsFull "refreshTokensLive" "getTransactions" emptyPage "liveConnectionStore" "loadLiveApiKeys")) "Verbindungstest ohne Bank"
             Expect.isFalse (isLivePortsStorageWired (portsFull "refreshTokensLive" "getTransactionsWith client" "getFirstTransactionsPage" "liveConnectionStore" "loadLiveApiKeys")) "anderer Abruf"
+            Expect.isFalse (isLivePortsStorageWired (portsWithBalances "(fun _ _ -> async.Return (Ok []))" "refreshTokensLive" "getTransactions" "getFirstTransactionsPage" "liveConnectionStore" "loadLiveApiKeys")) "Saldo ohne Bank"
 
         testCase "Gegenbeweis: leerer Ersatz, Vertauschung und Kommentar zählen nicht als Verdrahtung" <| fun () ->
             let registered (resume: string) (tick: string) =
