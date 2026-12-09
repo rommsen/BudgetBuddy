@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:26 -- Review-Lauf: ledger-bvw57
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-bvw57 (c9409bfa)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 2, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 4
+**Commits:** af5e2d26
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6814 grün, node 391 grün)
+
+---
+
 ## 2026-12-09 22:20 -- Task verified and completed: ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
 
 **Type:** Work / Task completion
