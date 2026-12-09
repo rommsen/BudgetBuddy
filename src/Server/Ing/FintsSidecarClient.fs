@@ -105,7 +105,8 @@ let private accountsPayload : Decoder<IngBankAccount list> =
 
 let private currencyPattern = RegularExpressions.Regex("^[A-Z]{3}$")
 
-/// Betrag als Text mit Vorzeichen und Punkt, ohne Exponent und ohne Tausendertrenner, wie der Dienst ihn schreibt.
+/// Betrag als Text mit Vorzeichen und Punkt, ohne Exponent und ohne Tausendertrenner, wie der Dienst ihn schreibt
+/// (`format(…, "f")` in `fints-sidecar/contract.py`). `"+5"` ist erlaubt, `"1E+3"` bewusst nicht.
 let private balanceAmountOf (text: string) : decimal option =
     match
         Decimal.TryParse(

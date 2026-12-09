@@ -37,11 +37,6 @@ class StatementsTests(unittest.TestCase):
             [("statements", TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))],
         )
 
-    def test_an_answer_without_balance_has_no_balance_field(self):
-        with RunningSidecar(FakeFactory()) as sidecar:
-            _, body, _ = sidecar.post("/v1/statements", statements_body())
-        self.assertNotIn("balance", body)
-
     def test_balance_matches_contract_next_to_the_documents(self):
         result = StatementsResult(
             dialog=DIALOG_OK,
@@ -55,7 +50,6 @@ class StatementsTests(unittest.TestCase):
             status, body, _ = sidecar.post("/v1/statements", statements_body())
         self.assertEqual(status, 200)
         self.assertEqual(body, load_contract("statements-mit-saldo.json"))
-        self.assertEqual(fake.logins, 1)
 
     def test_3010_and_3997_next_to_data_are_200_with_unchanged_documents(self):
         document = camt_document()

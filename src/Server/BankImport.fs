@@ -666,8 +666,10 @@ let bookFetchedWithBalance
     (balance: Result<Money, string>)
     (bankTransactions: BankTransaction list)
     : Async<Result<FetchCounts, FetchFailure> option> =
-    let observed = balanceOrLog ports target balance
-    bookAndRecordBalance ports scheme target checkLedger request beforeBooking observed bankTransactions
+    async {
+        let observed = balanceOrLog ports target balance
+        return! bookAndRecordBalance ports scheme target checkLedger request beforeBooking observed bankTransactions
+    }
 
 /// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
 /// quellneutrale Funktion (ADR 0102 Punkt 7), bei Comdirect `comdirectFetch` über den Bank-Port.

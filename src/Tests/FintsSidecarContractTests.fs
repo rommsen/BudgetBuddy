@@ -101,6 +101,13 @@ let contractTests =
                 "Saldo neben den Dokumenten"
         }
 
+        test "Umsätze mit Saldo: die Währung kommt aus balance, nicht fest EUR" {
+            Expect.equal
+                (balanceOf (withBalance """{"amount": "10.00", "currency": "USD", "date": "2026-11-30"}"""))
+                (IngBalanceOf { Amount = 10.00m; Currency = "USD" })
+                "USD bleibt USD"
+        }
+
         test "Umsätze: eine Antwort ohne balance oder mit null bleibt gültig und hat keinen Saldo" {
             Expect.equal (balanceOf (contract "statements-ok.json")) IngNoBalance "ohne Feld"
             Expect.equal (balanceOf (contract "statements-3010-mit-daten.json")) IngNoBalance "ohne Feld, mit 3010"
