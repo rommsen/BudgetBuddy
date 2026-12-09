@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 16:12 -- Review-Lauf: ledger-s2f8v
+
+**Type:** Review / Review-Lauf
+**Bereich:** 31532a6b (ledger-s2f8v)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 14, verworfen 2, Rückfrage 1 (eigene Sperrsätze, Roman: ja, behoben), Ticket 0, Kann-Sammlung 3
+**Commits:** 8410da20, 8bf0f774
+**Verworfen:** Doppelung in LedgerSplitWriteTests (gleiche Ebene, eigene Aussage bleibt); invalidOp in der reinen Planung (als Programmierfehler kommentiert, Rest als Kann-Zeile)
+**Verifikation:** VERIFY: PASS (dotnet 6785 grün, node 370 grün, Browser-Tests außer [fable] übersprungen, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-09 15:22 -- Work session ended
 
 **Type:** Work / Session end
