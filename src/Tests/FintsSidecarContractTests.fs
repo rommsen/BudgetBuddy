@@ -35,13 +35,25 @@ let private judgedByAccounts : (string * int * Result<IngBankAccount list, Sidec
 
 let private camtOf (name: string) =
     match judgeStatements 200 (contract name) with
-    | Ok [ document ] -> Text.Encoding.UTF8.GetString document
+    | Ok { Documents = [ document ] } -> Text.Encoding.UTF8.GetString document
     | other -> failwithf "%s: ein Dokument erwartet, war %A" name other
+
+let private balanceOf (body: string) =
+    match judgeStatements 200 body with
+    | Ok statements -> statements.Balance
+    | other -> failwithf "Dokumente erwartet, war %A" other
+
+/// `statements-mit-saldo.json` mit diesem Wert für `balance` statt des Saldos der Datei.
+let private withBalance (balanceJson: string) =
+    let body = contract "statements-mit-saldo.json"
+    let start = body.IndexOf "\"balance\""
+    let finish = body.IndexOf('}', start)
+    body.Substring(0, start) + "\"balance\": " + balanceJson + body.Substring(finish + 1)
 
 let private handledFiles =
     Set.ofList [
         yield! judgedByAccounts |> List.map (fun (name, _, _) -> name)
-        "statements-ok.json"; "statements-3010-mit-daten.json"; "login-rejected-9xxx.json"
+        "statements-ok.json"; "statements-3010-mit-daten.json"; "statements-mit-saldo.json"; "login-rejected-9xxx.json"
         "health-ok.json"; "health-503.json" ]
 
 /// Ein Handler, der jede Anfrage mit `status` und `body` beantwortet und sie festhält.
@@ -79,6 +91,37 @@ let contractTests =
             let document = camtOf "statements-ok.json"
             Expect.stringContains document "camt.052.001.02" "CAMT.052"
             Expect.stringContains document "Bäckerei Beispiel" "UTF-8 mit Umlaut"
+        }
+
+        test "Umsätze mit Saldo: Betrag mit Vorzeichen und Währung aus balance, die Dokumente wie ohne Saldo" {
+            Expect.equal
+                (judgeStatements 200 (contract "statements-mit-saldo.json"))
+                (Ok { Documents = (Expect.wantOk (judgeStatements 200 (contract "statements-ok.json")) "ohne Saldo").Documents
+                      Balance = IngBalanceOf { Amount = -87.65m; Currency = "EUR" } })
+                "Saldo neben den Dokumenten"
+        }
+
+        test "Umsätze: eine Antwort ohne balance oder mit null bleibt gültig und hat keinen Saldo" {
+            Expect.equal (balanceOf (contract "statements-ok.json")) IngNoBalance "ohne Feld"
+            Expect.equal (balanceOf (contract "statements-3010-mit-daten.json")) IngNoBalance "ohne Feld, mit 3010"
+            Expect.equal (balanceOf (withBalance "null")) IngNoBalance "null"
+        }
+
+        test "Umsätze: ein unlesbarer Saldo verhindert die Dokumente nicht" {
+            let cases = [
+                "Betrag als Zahl", """{"amount": -87.65, "currency": "EUR", "date": "2026-11-30"}"""
+                "Betrag mit Komma", """{"amount": "-87,65", "currency": "EUR", "date": "2026-11-30"}"""
+                "Betrag mit Exponent", """{"amount": "1E+3", "currency": "EUR", "date": "2026-11-30"}"""
+                "ohne Betrag", """{"currency": "EUR", "date": "2026-11-30"}"""
+                "Währung klein", """{"amount": "-87.65", "currency": "eur", "date": "2026-11-30"}"""
+                "ohne Währung", """{"amount": "-87.65", "date": "2026-11-30"}"""
+                "kein Objekt", "\"-87.65 EUR\"" ]
+            for name, balanceJson in cases do
+                match judgeStatements 200 (withBalance balanceJson) with
+                | Ok statements ->
+                    Expect.equal statements.Balance IngBalanceUnreadable name
+                    Expect.equal statements.Documents.Length 1 $"{name}: Dokument bleibt"
+                | other -> failtestf "%s: Dokumente erwartet, war %A" name other
         }
 
         test "Umsätze: 3010 und 3997 neben Daten sind ein Erfolg" {

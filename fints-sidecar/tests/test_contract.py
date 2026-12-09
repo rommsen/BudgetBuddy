@@ -2,9 +2,10 @@
 
 import datetime
 import unittest
+from decimal import Decimal
 
 import contract
-from contract import AccountsRequest, Invalid, StatementsRequest
+from contract import AccountsRequest, Balance, Invalid, StatementsRequest, StatementsResult
 from tests.helpers import TEST_IBAN, TEST_PIN, TEST_USER, accounts_body, statements_body
 
 parse_accounts = contract.parse_accounts_request
@@ -62,6 +63,24 @@ class ValidRequestTests(unittest.TestCase):
             parse_statements(statements_body()),
             StatementsRequest(TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30)),
         )
+
+
+
+class StatementsResponseTests(unittest.TestCase):
+    """Der Saldo ist ein optionales Feld: ohne Saldo fehlt es, mit Saldo steht der Betrag als Text ohne Exponent."""
+
+    def test_without_balance_there_is_no_balance_field(self):
+        response = contract.statements_response(StatementsResult(dialog=(), order=(), account_found=True))
+        self.assertNotIn("balance", response)
+
+    def test_balance_amount_is_plain_text_with_sign_currency_and_day(self):
+        cases = ((Decimal("-87.65"), "-87.65"), (Decimal("1E+3"), "1000"), (Decimal("0.5"), "0.5"))
+        for amount, text in cases:
+            with self.subTest(text):
+                result = StatementsResult(dialog=(), order=(), account_found=True,
+                                          balance=Balance(amount, "EUR", datetime.date(2026, 11, 30)))
+                self.assertEqual(contract.statements_response(result)["balance"],
+                                 {"amount": text, "currency": "EUR", "date": "2026-11-30"})
 
 
 if __name__ == "__main__":

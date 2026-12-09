@@ -10,6 +10,10 @@ Rückmeldungen der Bank gehen als Liste aus Code und Text zurück, getrennt nach
   bei `sync` oder `init` ist eine abgelehnte Anmeldung. Eine 9xxx nur bei `end` lehnt das Dialogende ab; die Daten
   davor gehen dann mit zurück.
 - `order`: Rückmeldungen auf die Nachrichten mit Geschäftsvorfällen (Konten, Umsätze), etwa 3010 und 3997, ohne `stage`.
+  Die Rückmeldungen auf den Saldoabruf (HKSAL) stehen nicht darin: eine Ablehnung des Saldos lehnt die Umsätze nicht ab.
+
+`/v1/statements` trägt `balance` nur, wenn die Bank im selben Dialog einen Saldo geliefert hat (ADR 0114): Betrag mit
+Vorzeichen als Text, Währung und Buchungsdatum des Saldos. Eine Antwort ohne `balance` bleibt gültig.
 
 Ein Fehlerrumpf trägt nur einen Code, einen festen Satz und Codes, nie Werte aus der Anfrage oder Text einer Ausnahme.
 """
@@ -18,6 +22,7 @@ import base64
 import datetime
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 
 PIN_MIN_LENGTH = 5
 PIN_MAX_LENGTH = 64
@@ -65,11 +70,21 @@ class AccountsResult:
 
 
 @dataclass(frozen=True)
+class Balance:
+    """Der gebuchte Saldo eines Kontos aus HKSAL: Betrag mit Vorzeichen, Währung und Buchungsdatum des Saldos."""
+
+    amount: Decimal
+    currency: str
+    date: datetime.date
+
+
+@dataclass(frozen=True)
 class StatementsResult:
     dialog: tuple[Feedback, ...]
     order: tuple[Feedback, ...]
     account_found: bool = False
     documents: tuple[bytes, ...] = ()
+    balance: Balance | None = None
 
 
 @dataclass(frozen=True)
@@ -193,12 +208,20 @@ def accounts_response(result: AccountsResult) -> dict:
 
 
 def statements_response(result: StatementsResult) -> dict:
-    return {
+    response = {
         "dialog": _dialog_list(result.dialog),
         "order": _feedback_list(result.order),
         "accountFound": result.account_found,
         "documents": [base64.b64encode(document).decode("ascii") for document in result.documents],
     }
+    if result.balance is not None:
+        # Als Text ohne Exponent, damit kein Leser den Betrag als Gleitkommazahl rundet.
+        response["balance"] = {
+            "amount": format(result.balance.amount, "f"),
+            "currency": result.balance.currency,
+            "date": result.balance.date.isoformat(),
+        }
+    return response
 
 
 def invalid_request_response(invalid: Invalid) -> dict:

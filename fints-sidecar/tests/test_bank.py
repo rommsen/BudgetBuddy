@@ -2,19 +2,21 @@
 
 import datetime
 import unittest
+from decimal import Decimal
 from types import SimpleNamespace
 
 import requests
-from fints.exceptions import FinTSClientPINError, FinTSConnectionError
+from fints.exceptions import FinTSClientError, FinTSClientPINError, FinTSConnectionError, FinTSUnsupportedOperation
 from fints.formals import SynchronizationMode
 from fints.message import MessageDirection
 from fints.models import SEPAAccount
 from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 from fints.types import SegmentSequence
+from mt940.models import Balance as Mt940Balance
 
 import bank
 from bank import BankDialogFailed, BankTimeout, BankUnreachable, FeedbackRecorder, FintsBank, RecordingPinTanClient
-from contract import Feedback
+from contract import Balance, Feedback
 from tests.helpers import SECOND_IBAN, TEST_IBAN, TEST_PIN, TEST_PRODUCT_ID, TEST_USER, camt_document
 
 
@@ -44,7 +46,12 @@ CAZ_PARTIAL = FakeMessage(hirms=[response("3010", "Teilweise."), response("3997"
 END_OK = FakeMessage(hirmg=[response("0100", "Dialog beendet.")])
 END_REJECTED = FakeMessage(hirmg=[response("9800", "Dialog abgebrochen.")],
                            hirms=[response("9942", "Log-in fehlgeschlagen, erfundener Testtext.")])
+SAL_OK = FakeMessage(hirms=[response("0020", "Auftrag ausgeführt.")])
+SAL_REJECTED = FakeMessage(hirms=[response("9210", "Auftrag abgelehnt, erfundener Testtext.")])
 PENDING_DOCUMENT = b"<Document>erfundene Vormerkung</Document>"
+# Erfundener Saldo, wie python-fints ihn aus HISAL baut (`Balance2.as_mt940_Balance`).
+SALDO_DAY = datetime.date(2026, 11, 30)
+BANK_BALANCE = Mt940Balance("D", "87.65", SALDO_DAY, currency="EUR")
 
 
 def wrapped(cause):
@@ -97,6 +104,8 @@ class StubClient:
         self.upd = FakeUpd(self.scenario.get("upd", []))
         self.bpd = FakeBpd(self.scenario.get("formats", ["urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"]))
         self.transactions_calls = []
+        self.balance_calls = []
+        self.order_of_calls = []
         StubClient.instances.append(self)
 
     def __enter__(self):
@@ -120,11 +129,24 @@ class StubClient:
 
     def get_transactions_xml(self, account, start_date, end_date, supported_camt_messages=None):
         self.transactions_calls.append((account.iban, start_date, end_date, supported_camt_messages))
+        self.order_of_calls.append("HKCAZ")
         self.recorder.record(self.scenario.get("caz", CAZ_PARTIAL), internal_send=False)
         error = self.scenario.get("caz_error")
         if error is not None:
             raise error
         return [camt_document()], [PENDING_DOCUMENT]
+
+    def get_balance(self, account):
+        """HKSAL im offenen Dialog. Ohne Szenario antwortet die Bank mit 0020, aber ohne HISAL."""
+        self.balance_calls.append(account.iban)
+        self.order_of_calls.append("HKSAL")
+        answer = self.scenario.get("sal", SAL_OK)
+        if answer is not None:
+            self.recorder.record(answer, internal_send=False)
+        error = self.scenario.get("sal_error")
+        if error is not None:
+            raise error
+        return self.scenario.get("balance")
 
 
 def make_bank(**scenario):
@@ -178,6 +200,53 @@ class FintsBankTests(unittest.TestCase):
         self.assertFalse(result.account_found)
         self.assertEqual(result.documents, ())
         self.assertEqual(StubClient.instances[0].transactions_calls, [])
+        self.assertEqual(StubClient.instances[0].balance_calls, [])
+        self.assertIsNone(result.balance)
+
+    def test_balance_comes_after_the_statements_in_the_same_dialog(self):
+        result = make_bank(balance=BANK_BALANCE).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertEqual(result.documents, (camt_document(),))
+        self.assertEqual(result.balance, Balance(amount=Decimal("-87.65"), currency="EUR", date=SALDO_DAY))
+        # Ein Client, ein Dialog, eine Anmeldung: HKSAL nach HKCAZ für dasselbe Konto.
+        self.assertEqual(len(StubClient.instances), 1)
+        self.assertEqual(StubClient.instances[0].order_of_calls, ["HKCAZ", "HKSAL"])
+        self.assertEqual(StubClient.instances[0].balance_calls, [TEST_IBAN])
+        self.assertEqual([(f.code, f.stage) for f in result.dialog], [("0010", "sync"), ("0020", "sync"), ("0100", "end")])
+
+    def test_a_credit_balance_is_positive(self):
+        credit = Mt940Balance("C", "1234.5", SALDO_DAY, currency="EUR")
+        result = make_bank(balance=credit).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertEqual(result.balance.amount, Decimal("1234.5"))
+
+    def test_hksal_feedback_stays_out_of_the_order_feedback(self):
+        result = make_bank(balance=BANK_BALANCE).statements(
+            TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+        self.assertEqual([f.code for f in result.order], ["3010", "3997"])
+
+    def test_without_balance_the_statements_still_count_and_the_dialog_succeeds(self):
+        cases = {
+            # Die Bank bietet HKSAL nicht an (keine HISALS in der BPD): python-fints sendet nichts.
+            "ohne HKSAL": {"sal": None, "sal_error": FinTSUnsupportedOperation("No supported HISALS version")},
+            # Die Bank lehnt HKSAL ab.
+            "abgelehnt": {"sal": SAL_REJECTED, "sal_error": FinTSClientError("abgelehnt")},
+            # Die Bank antwortet ohne HISAL.
+            "ohne HISAL": {"balance": None},
+            # python-fints verlangt eine TAN (NeedTANResponse statt Saldo).
+            "TAN verlangt": {"balance": SimpleNamespace(command_seg=None, challenge="TAN bitte")},
+            # Der Saldo trägt keine Währung.
+            "ohne Währung": {"balance": Mt940Balance("C", "1.00", SALDO_DAY)},
+        }
+        for name, scenario in cases.items():
+            with self.subTest(name):
+                result = make_bank(**scenario).statements(
+                    TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))
+                self.assertTrue(result.account_found)
+                self.assertEqual(result.documents, (camt_document(),))
+                self.assertIsNone(result.balance)
+                self.assertEqual([f.code for f in result.order], ["3010", "3997"])
+                self.assertEqual([f.code for f in result.dialog], ["0010", "0020", "0100"])
 
     def test_bank_without_camt_052_is_dialog_failure(self):
         with self.assertRaises(BankDialogFailed):
@@ -262,6 +331,27 @@ def sent_dialog(*segments):
     """Dialog wie in python-fints, dessen letzte gesendete Nachricht diese Segmente trägt."""
     sent = {1: SegmentSequence([HKEND1("0")]), 2: SegmentSequence(list(segments))}
     return SimpleNamespace(open=True, messages={MessageDirection.FROM_CUSTOMER: sent})
+
+
+class BalanceSectionTests(unittest.TestCase):
+    def test_order_feedback_for_hksal_is_kept_apart_and_is_no_rejection(self):
+        recorder = FeedbackRecorder()
+        with recorder.balance_section():
+            recorder.record(SAL_REJECTED, internal_send=False)
+        recorder.record(END_OK, internal_send=True, stage="end")
+        self.assertEqual(recorder.order, [])
+        self.assertEqual([f.code for f in recorder.balance_feedback], ["9210"])
+        self.assertEqual([f.code for f in recorder.dialog], ["0100"])
+        self.assertFalse(recorder.rejected())
+        self.assertEqual(recorder.codes(), ["0100"])
+
+    def test_after_the_section_order_feedback_counts_again(self):
+        recorder = FeedbackRecorder()
+        with self.assertRaises(FinTSClientError):
+            with recorder.balance_section():
+                raise FinTSClientError("abgelehnt")
+        recorder.record(CAZ_PARTIAL, internal_send=False)
+        self.assertEqual([f.code for f in recorder.order], ["3010", "3997"])
 
 
 class RecordingClientTests(unittest.TestCase):

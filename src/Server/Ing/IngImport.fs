@@ -1,7 +1,8 @@
 /// ING-Abruf mit Buchen je Konto (banking-import-pf5n2, ADR 0102 Punkte 4, 6 und 7): je Importkonto ein Aufruf von
 /// `POST /v1/statements` über den FinTS-Dienst, also ein Anmeldeversuch; die CAMT-Teile gehen auf einmal durch
 /// `Camt052.readParts`, die Schlüssel bildet `IngImportKey`, der Stichtag fällt danach, gebucht wird über
-/// `BankImport.bookFetched` wie bei Comdirect, mit dem ING-Schema und dem Ziel des Kontos.
+/// `BankImport.bookFetchedWithBalance` wie bei Comdirect, mit dem ING-Schema und dem Ziel des Kontos. Den Saldo holt
+/// der Dienst im selben Dialog (ADR 0114); nach gelungenem Buchen wird er der Bankstand des Kassenbuch-Kontos.
 ///
 /// Seit banking-import-t7adz (ADR 0103) ist `runIngFetchWith` der ING-Teil des Abruflaufs: „Abrufen“ und der
 /// automatische Abruf rufen ihn über `ingFetchPortWith` vor Comdirect, während sie `ImportPorts.Gate` halten.
@@ -204,24 +205,50 @@ type IngFetchError =
     | SidecarFailed of SidecarError
     | StatementsUnreadable of Camt052.CamtReadError
 
-/// Holt die Umsätze eines Importkontos über den Dienst: ein Aufruf, ein Anmeldeversuch. Alle Teile gehen auf einmal
-/// durch `readParts` und `bankTransactionsOf` (die laufende Nummer gilt je Abruf eines Kontos), erst danach fällt der
-/// Stichtag. Liefert die Buchungen ab dem Stichtag und die Zahl der älteren.
+/// Was der Abruf eines Kontos liefert: die Buchungen ab dem Stichtag, die Zahl der älteren und der Saldo (ADR 0114).
+type IngFetched = {
+    Transactions: BankTransaction list
+    BeforeStartDate: int
+    Balance: IngBalanceAnswer
+}
+
+/// Der Satz fürs Log, wenn die Antwort keinen Saldo trägt (HKSAL nicht angeboten, abgelehnt oder ohne Antwort).
+let ingBalanceMissingDetail = "die ING lieferte keinen Saldo"
+
+/// Der Satz fürs Log, wenn die Antwort einen Saldo trägt, der sich nicht lesen lässt.
+let ingBalanceUnreadableDetail = "Saldo der ING nicht lesbar"
+
+/// Der Saldo für `BankImport.bookFetchedWithBalance`: der Betrag oder das Log-Detail, warum er fehlt. Rein.
+let balanceOfAnswer (answer: IngBalanceAnswer) : Result<Money, string> =
+    match answer with
+    | IngBalanceOf balance -> Ok balance
+    | IngNoBalance -> Error ingBalanceMissingDetail
+    | IngBalanceUnreadable -> Error ingBalanceUnreadableDetail
+
+/// Holt die Umsätze und den Saldo eines Importkontos über den Dienst: ein Aufruf, ein Anmeldeversuch. Alle Teile gehen
+/// auf einmal durch `readParts` und `bankTransactionsOf` (die laufende Nummer gilt je Abruf eines Kontos), erst danach
+/// fällt der Stichtag.
 let fetchIngWith
     (endpoint: SidecarEndpoint)
     (userId: string)
     (pin: string)
     (today: DateTime)
     (account: IngImportAccount)
-    : Async<Result<BankTransaction list * int, IngFetchError>> =
+    : Async<Result<IngFetched, IngFetchError>> =
     async {
         let fromDay, toDay = fetchWindowOf today account.Kind
         match! fetchStatementsWith endpoint userId pin account.Iban fromDay toDay with
         | Error error -> return Error (SidecarFailed error)
-        | Ok parts ->
-            match Camt052.readParts parts with
+        | Ok statements ->
+            match Camt052.readParts statements.Documents with
             | Error error -> return Error (StatementsUnreadable error)
-            | Ok entries -> return Ok (fromStartDate account.StartDate (IngImportKey.bankTransactionsOf entries))
+            | Ok entries ->
+                let transactions, beforeStartDate =
+                    fromStartDate account.StartDate (IngImportKey.bankTransactionsOf entries)
+                return
+                    Ok { Transactions = transactions
+                         BeforeStartDate = beforeStartDate
+                         Balance = statements.Balance }
     }
 
 /// Ob der Lauf nach einem Konto weitergeht. Leitlinie: BB schickt nie ein zweites Mal ein Passwort, das die ING
@@ -246,18 +273,20 @@ let private continuationAfter (error: SidecarError) : Continuation =
     | SidecarUnreachable
     | IngResponseInvalid _ -> StopRun
 
-/// Bucht die abgerufenen Umsätze eines Kontos. Die Anmeldung ist gelungen, der Lauf geht in jedem Fall weiter.
+/// Bucht die abgerufenen Umsätze eines Kontos und legt nach gelungenem Buchen den Saldo als Bankstand seines
+/// Kassenbuch-Kontos ab (ADR 0114). Die Anmeldung ist gelungen, der Lauf geht in jedem Fall weiter.
 let private bookAccount
     (ports: IngImportPorts)
     (account: IngImportAccount)
     (today: DateTime)
     (transactions: BankTransaction list)
+    (balance: IngBalanceAnswer)
     : Async<IngAccountOutcome> =
     async {
         let log = ports.Settings.Log
         let name = kindName account.Kind
         let request = {
-            // `bookFetched` liest `AccountId` nicht, nur der Comdirect-Abruf (`comdirectFetch`) braucht es. Deshalb
+            // Das Buchen liest `AccountId` nicht, nur der Comdirect-Abruf (`comdirectFetch`) braucht es. Deshalb
             // steht hier keine IBAN: sie soll in keinem Log und keiner Meldung landen.
             AccountId = ""
             DaysToFetch = windowDaysOf account.Kind
@@ -274,14 +303,17 @@ let private bookAccount
             log $"ING-Abruf {name}: {check.VanishedKeys} verschwundene Schlüssel, wartend als „Bei der ING geändert?“: {check.Holds.Count}"
             return check }
         try
-            match! bookFetched ports.Import ingScheme (ports.TargetOf account) checkLedger request (fun () -> true) transactions with
+            match!
+                bookFetchedWithBalance
+                    ports.Import ingScheme (ports.TargetOf account) checkLedger request (fun () -> true) (balanceOfAnswer balance) transactions
+            with
             | Some (Ok counts) -> return IngAccountBooked counts
             | Some (Error failure) ->
                 // Der Grund nur ins Server-Log, die Meldung trägt beim Kassenbuch-Schreiben nur die Anzahl.
                 log $"ING-Abruf {name} gescheitert: {fst (describeFailure failure)}"
                 return IngAccountFailed (NotBooked failure)
             | None ->
-                // Unmöglich: `bookFetched` liefert `None` nur, wenn `beforeBooking` nein sagt, und hier sagt es immer
+                // Unmöglich: das Buchen liefert `None` nur, wenn `beforeBooking` nein sagt, und hier sagt es immer
                 // ja. Falls doch, scheitert das Konto sichtbar statt still.
                 return IngAccountFailed (Aborted "ohne Ergebnis")
         with ex ->
@@ -336,9 +368,9 @@ let private fetchAndBookAccount
             // Eine 200 mit Dokumenten: die Anmeldung ist gelungen.
             log $"ING-Abruf {name}: {Camt052.describeError error}"
             return IngAccountFailed (Unreadable error), Continue
-        | Ok (today, Ok (transactions, beforeStartDate)) ->
-            if beforeStartDate > 0 then log $"ING-Abruf {name}: {beforeStartDate} vor dem Stichtag"
-            let! outcome = bookAccount ports account today transactions
+        | Ok (today, Ok fetched) ->
+            if fetched.BeforeStartDate > 0 then log $"ING-Abruf {name}: {fetched.BeforeStartDate} vor dem Stichtag"
+            let! outcome = bookAccount ports account today fetched.Transactions fetched.Balance
             return outcome, Continue
     }
 

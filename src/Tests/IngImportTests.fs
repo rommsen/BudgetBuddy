@@ -52,11 +52,17 @@ let private camtOf (iban: string) (umsaetze: Umsatz list) =
     let entries = umsaetze |> List.map ntry |> String.concat ""
     $"""<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02"><BkToCstmrAcctRpt><GrpHdr><MsgId>BEISPIEL</MsgId></GrpHdr><Rpt><Id>BEISPIEL-RPT</Id><Acct><Id><IBAN>{iban}</IBAN></Id></Acct>{entries}</Rpt></BkToCstmrAcctRpt></Document>"""
 
-/// Eine 200-Antwort von `/v1/statements` mit diesen Auftragscodes und Dokumenten als Bytes.
-let private statementsBodyOfBytes (orderCodes: string list) (documents: byte[] list) =
+/// Eine 200-Antwort von `/v1/statements` mit diesen Auftragscodes, Dokumenten als Bytes und, falls angegeben, diesem
+/// JSON als `balance`.
+let private statementsBodyWith (balance: string option) (orderCodes: string list) (documents: byte[] list) =
     let order = orderCodes |> List.map (fun c -> $"""{{"code":"{c}","text":"Beispiel"}}""") |> String.concat ","
     let docs = documents |> List.map (fun d -> "\"" + Convert.ToBase64String d + "\"") |> String.concat ","
-    $"""{{"dialog":[{{"code":"0020","text":"Angemeldet.","stage":"init"}},{{"code":"0100","text":"Dialog beendet.","stage":"end"}}],"order":[{order}],"accountFound":true,"documents":[{docs}]}}"""
+    let balanceField = balance |> Option.map (fun b -> $""","balance":{b}""") |> Option.defaultValue ""
+    $"""{{"dialog":[{{"code":"0020","text":"Angemeldet.","stage":"init"}},{{"code":"0100","text":"Dialog beendet.","stage":"end"}}],"order":[{order}],"accountFound":true,"documents":[{docs}]{balanceField}}}"""
+
+/// Eine 200-Antwort von `/v1/statements` mit diesen Auftragscodes und Dokumenten als Bytes, ohne Saldo.
+let private statementsBodyOfBytes (orderCodes: string list) (documents: byte[] list) =
+    statementsBodyWith None orderCodes documents
 
 /// Eine 200-Antwort von `/v1/statements` mit diesen Auftragscodes und Dokumenten, in UTF-8.
 let private statementsBody (orderCodes: string list) (documents: string list) =
@@ -64,6 +70,11 @@ let private statementsBody (orderCodes: string list) (documents: string list) =
 
 let private okFor (iban: string) (umsaetze: Umsatz list) =
     HttpStatusCode.OK, statementsBody [ "0020" ] [ camtOf iban umsaetze ]
+
+/// Wie `okFor`, dazu der Saldo (erfunden) als `balance`, so wie der Dienst ihn schreibt.
+let private okWithBalance (iban: string) (umsaetze: Umsatz list) (amount: string) =
+    let balance = $"""{{"amount":"{amount}","currency":"EUR","date":"2026-12-04"}}"""
+    HttpStatusCode.OK, statementsBodyWith (Some balance) [ "0020" ] [ Text.Encoding.UTF8.GetBytes(camtOf iban umsaetze) ]
 
 /// Die Schlüssel der Umsätze so, wie der Abruf sie bildet (CAMT-Leser und Importschlüssel aus pg8ba).
 let private keysOf (iban: string) (umsaetze: Umsatz list) : string list =
@@ -142,6 +153,8 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     member val FailingWrites = Set.empty<string> with get, set
     member val FailingReads = Set.empty<string> with get, set
     member val Book = Ledger.CommandHandlers.pushBankImports with get, set
+    /// BankstandBeobachten, wie live ins Kassenbuch (ADR 0114).
+    member val RecordBalance = Ledger.CommandHandlers.recordBankBalance with get, set
     member val Today = DateTime(2026, 12, 5) with get, set
     /// Wie oft der Lauf die gebuchten ING-Buchungen eines Kontos las (eine Abfrage je Konto, kein N+1).
     member val BookedReads = ref 0
@@ -184,7 +197,7 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
                 Record = fun rows -> async { lock this.ShadowRows (fun () -> this.ShadowRows.AddRange rows) }
                 CurrentSession = fun () -> None
                 Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) }
-            BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore } }
+            BankBalance = { Record = (fun account balance -> this.RecordBalance account balance); Log = this.LogLines.Enqueue } }
         Settings = this.SettingsPorts
         TargetOf = fun account -> targets[account.Iban].Target account
         BookedOf = fun account days -> async {
@@ -284,7 +297,7 @@ let pureTests =
             let latinDocument = utf8Document.Replace("encoding=\"UTF-8\"", "encoding=\"ISO-8859-1\"")
             let latinBytes = Text.Encoding.Latin1.GetBytes latinDocument
             Expect.notEqual latinBytes (Text.Encoding.UTF8.GetBytes latinDocument) "Latin-1-Bytes, nicht UTF-8"
-            let parts = Expect.wantOk (judgeStatements 200 (statementsBodyOfBytes [ "0020" ] [ latinBytes ])) "200 mit Dokument"
+            let parts = (Expect.wantOk (judgeStatements 200 (statementsBodyOfBytes [ "0020" ] [ latinBytes ])) "200 mit Dokument").Documents
             let entries = Expect.wantOk (Server.Ing.Camt052.readParts parts) "lesbar"
             Expect.equal (entries |> List.map (fun e -> e.RemittanceInfo)) [ purpose ] "Umlaute im Verwendungszweck"
             let utf8Entries = Expect.wantOk (Server.Ing.Camt052.readParts [ Text.Encoding.UTF8.GetBytes utf8Document ]) "UTF-8 lesbar"
@@ -504,6 +517,84 @@ let fetchTests =
             Expect.equal (ingAccountFailureText (NotBooked YnabUnavailable)) ynabUnavailableMessage "Meldung"
             Expect.isNone (entryOf (keysOf giroIban [ tx ]).Head) "keine Buchung"
             Expect.isEmpty (probe.TargetOf giroIban).Pushes "kein Push"
+    ]
+
+// ============================================
+// Bankstand (ADR 0114)
+// ============================================
+
+let private bankBalanceOf (probe: Probe) (iban: string) =
+    Ledger.Persistence.loadBankBalance (probe.TargetOf iban).Ledger |> run
+
+[<Tests>]
+let bankBalanceTests =
+    // Geteilt: die In-Memory-DB. Der Abruf bucht und legt den Bankstand im echten Kassenbuch ab.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "ING-Abruf: Saldo als Bankstand je Importkonto" [
+
+        testCase "Ein Abruf mit Saldo legt Betrag, Währung und Zeitpunkt des Abrufs für das Kassenbuch-Konto jedes Importkontos ab" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let extra = importAccount extraIban IngExtra (DateTime(2026, 12, 1))
+            let giroTx = umsatz (DateTime(2026, 12, 2)) -12m "Bäckerei" (fresh "Saldo")
+            let probe =
+                Probe([ giro; extra ], fun _ iban ->
+                    if iban = giroIban then okWithBalance iban [ giroTx ] "-87.65" else okWithBalance iban [] "1234.50")
+            let outcomes = probe.Run Manual |> expectRan
+            Expect.equal (expectBooked outcomes[giroIban]).NewEntries 1 "Girokonto gebucht"
+            expectBooked outcomes[extraIban] |> ignore
+            Expect.equal
+                (bankBalanceOf probe giroIban)
+                (Some { Amount = { Amount = -87.65m; Currency = "EUR" }; ObservedAt = now })
+                "Girokonto: Saldo mit der Uhr des Abrufs, nicht dem Saldodatum der Bank"
+            Expect.equal
+                (bankBalanceOf probe extraIban)
+                (Some { Amount = { Amount = 1234.50m; Currency = "EUR" }; ObservedAt = now })
+                "Extra-Konto: eigener Saldo auf dem eigenen Kassenbuch-Konto"
+            Expect.equal probe.Sidecar.Calls 2 "je Konto ein Aufruf, kein zweiter für den Saldo"
+            for secret in [ "87.65"; "87,65"; "1234"; giroIban; extraIban; pin ] do
+                Expect.isFalse (probe.Log.Contains secret) $"{secret} nicht im Log"
+
+        testCase "Ohne Saldo oder mit unlesbarem Saldo wird gebucht, der alte Bankstand bleibt, eine Log-Zeile ohne Inhalt" <| fun () ->
+            let unreadable iban umsaetze =
+                HttpStatusCode.OK,
+                statementsBodyWith
+                    (Some """{"amount":"-87,65","currency":"EUR"}""") [ "0020" ] [ Text.Encoding.UTF8.GetBytes(camtOf iban umsaetze) ]
+            let cases = [ "ohne Saldo", okFor, ingBalanceMissingDetail; "unlesbar", unreadable, ingBalanceUnreadableDetail ]
+            for name, answer, detail in cases do
+                let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+                let tx = umsatz (DateTime(2026, 12, 3)) -5m "Kiosk" (fresh name)
+                let withBalance = ref true
+                let probe =
+                    Probe([ giro ], fun _ iban -> if withBalance.Value then okWithBalance iban [] "-87.65" else answer iban [ tx ])
+                probe.Run Manual |> expectRan |> ignore
+                // Derselbe Probe, also dasselbe Kassenbuch-Konto, jetzt ohne lesbaren Saldo in der Antwort.
+                withBalance.Value <- false
+                let outcomes = probe.Run Manual |> expectRan
+                Expect.equal (expectBooked outcomes[giroIban]).NewEntries 1 $"{name}: gebucht"
+                let lines = probe.LogLines |> Seq.filter (fun l -> l.Contains "Bankstand") |> List.ofSeq
+                Expect.equal lines [ $"Bankstand ING Girokonto nicht abgerufen ({detail}), der alte Stand bleibt." ] $"{name}: eine Zeile"
+                Expect.isFalse (probe.Log.Contains "87") $"{name}: kein Betrag im Log"
+                Expect.equal
+                    (bankBalanceOf probe giroIban)
+                    (Some { Amount = { Amount = -87.65m; Currency = "EUR" }; ObservedAt = now })
+                    $"{name}: der alte Stand bleibt"
+
+        testCase "Bucht der Abruf nicht (YNAB nicht erreichbar), wird kein Saldo abgelegt" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe = Probe([ giro ], fun _ iban -> okWithBalance iban [ umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne YNAB") ] "-87.65")
+            (probe.TargetOf giroIban).Ynab <- None
+            let outcomes = probe.Run Manual |> expectRan
+            Expect.equal outcomes[giroIban] (IngAccountFailed (NotBooked YnabUnavailable)) "nicht gebucht"
+            Expect.isNone (bankBalanceOf probe giroIban) "kein Bankstand"
+
+        testCase "Scheitert das Ablegen, ist das Konto trotzdem gebucht und im Log steht nur der Typ der Ausnahme" <| fun () ->
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let probe = Probe([ giro ], fun _ iban -> okWithBalance iban [ umsatz (DateTime(2026, 12, 2)) -9m "Markt" (fresh "Ablegen") ] "-87.65")
+            probe.RecordBalance <- fun _ _ -> async { return raise (InvalidOperationException "geheimer-ausnahmetext") }
+            let outcomes = probe.Run Manual |> expectRan
+            Expect.equal (expectBooked outcomes[giroIban]).NewEntries 1 "gebucht"
+            Expect.stringContains probe.Log "Bankstand ING Girokonto nicht abgelegt (InvalidOperationException), der alte Stand bleibt." "Typ im Log"
+            Expect.isFalse (probe.Log.Contains "geheimer-ausnahmetext") "kein Ausnahmetext"
     ]
 
 // ============================================

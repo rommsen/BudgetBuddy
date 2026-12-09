@@ -591,6 +591,15 @@ let bookFetched
         return result
     }
 
+/// Der Saldo aus der Antwort einer Quelle, oder bei einem Log-Detail eine Log-Zeile und `None`: der Abruf läuft weiter
+/// wie ohne Saldo.
+let private balanceOrLog (ports: ImportPorts) (target: ImportTarget) (answer: Result<Money, string>) : Money option =
+    match answer with
+    | Ok balance -> Some balance
+    | Error detail ->
+        ports.BankBalance.Log $"Bankstand {target.Name} nicht abgerufen ({detail}), der alte Stand bleibt."
+        None
+
 /// Fragt den Saldo der Quelle. Ein Fehler oder eine Ausnahme ergibt eine Log-Zeile (Detail oder nur der Typ der
 /// Ausnahme) und `None`: der Abruf läuft weiter wie ohne Saldo.
 let private fetchBalanceOf (ports: ImportPorts) (source: ImportSource) (request: FetchRequest) : Async<Money option> =
@@ -605,18 +614,14 @@ let private fetchBalanceOf (ports: ImportPorts) (source: ImportSource) (request:
                     with ex ->
                         return Error (ex.GetType().Name)
                 }
-            match answer with
-            | Ok balance -> return Some balance
-            | Error detail ->
-                ports.BankBalance.Log $"Bankstand {source.Target.Name} nicht abgerufen ({detail}), der alte Stand bleibt."
-                return None
+            return balanceOrLog ports source.Target answer
     }
 
 /// BankstandBeobachten nach dem Buchen: der Saldo mit dem Zeitpunkt des Abrufs (`request.Now`). Scheitert das Ablegen,
 /// steht nur der Typ der Ausnahme im Log, der Abruf endet wie ohne Saldo.
 let private recordBalance
     (ports: ImportPorts)
-    (source: ImportSource)
+    (target: ImportTarget)
     (request: FetchRequest)
     (ledgerAccountId: LedgerAccountId)
     (balance: Money)
@@ -625,8 +630,44 @@ let private recordBalance
         try
             do! ports.BankBalance.Record ledgerAccountId { Amount = balance; ObservedAt = request.Now }
         with ex ->
-            ports.BankBalance.Log $"Bankstand {source.Target.Name} nicht abgelegt ({ex.GetType().Name}), der alte Stand bleibt."
+            ports.BankBalance.Log $"Bankstand {target.Name} nicht abgelegt ({ex.GetType().Name}), der alte Stand bleibt."
     }
+
+/// Bucht wie `bookFetched` und legt danach den Saldo als Bankstand des Kassenbuch-Kontos ab, nur wenn das Buchen gelang.
+let private bookAndRecordBalance
+    (ports: ImportPorts)
+    (scheme: ImportScheme)
+    (target: ImportTarget)
+    (checkLedger: CheckLedger)
+    (request: FetchRequest)
+    (beforeBooking: unit -> bool)
+    (balance: Money option)
+    (bankTransactions: BankTransaction list)
+    : Async<Result<FetchCounts, FetchFailure> option> =
+    async {
+        let! result, ledgerAccountId =
+            bookFetchedInto ports scheme target checkLedger request beforeBooking bankTransactions
+        match result, ledgerAccountId, balance with
+        | Some (Ok _), Some accountId, Some observed -> do! recordBalance ports target request accountId observed
+        | _ -> ()
+        return result
+    }
+
+/// `bookFetched` für eine Quelle, die den Saldo mit den Umsätzen liefert (die ING, ADR 0114): `balance` ist der Saldo
+/// oder das Log-Detail, warum er fehlt. Ein fehlender Saldo ergibt eine Log-Zeile. Gelingt das Buchen, wird der Saldo
+/// mit dem Zeitpunkt des Abrufs (`request.Now`) der Bankstand des Kassenbuch-Kontos des Ziels; sonst bleibt der alte.
+let bookFetchedWithBalance
+    (ports: ImportPorts)
+    (scheme: ImportScheme)
+    (target: ImportTarget)
+    (checkLedger: CheckLedger)
+    (request: FetchRequest)
+    (beforeBooking: unit -> bool)
+    (balance: Result<Money, string>)
+    (bankTransactions: BankTransaction list)
+    : Async<Result<FetchCounts, FetchFailure> option> =
+    let observed = balanceOrLog ports target balance
+    bookAndRecordBalance ports scheme target checkLedger request beforeBooking observed bankTransactions
 
 /// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
 /// quellneutrale Funktion (ADR 0102 Punkt 7), bei Comdirect `comdirectFetch` über den Bank-Port.
@@ -644,12 +685,8 @@ let fetchAndBook
         | Error error -> return Some (Error (BankFetchFailed error))
         | Ok bankTransactions ->
             let! balance = fetchBalanceOf ports source request
-            let! result, ledgerAccountId =
-                bookFetchedInto ports source.Scheme source.Target noLedgerCheck request beforeBooking bankTransactions
-            match result, ledgerAccountId, balance with
-            | Some (Ok _), Some accountId, Some observed -> do! recordBalance ports source request accountId observed
-            | _ -> ()
-            return result
+            return!
+                bookAndRecordBalance ports source.Scheme source.Target noLedgerCheck request beforeBooking balance bankTransactions
     }
 
 /// Die Comdirect-Quelle aus den Ports: Abruf über den Bank-Port, Comdirect-Schema, Comdirect-Ziel.

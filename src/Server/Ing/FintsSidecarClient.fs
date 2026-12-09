@@ -48,6 +48,21 @@ type SidecarError =
     /// `serviceError` ist das Feld `error` aus dem Rumpf des Dienstes und gehört nur ins Server-Log.
     | IngResponseInvalid of status: int * serviceError: string option
 
+/// Der Saldo in einer Antwort von `/v1/statements` (ADR 0114). Der Dienst holt ihn im selben Dialog wie die Auszüge.
+type IngBalanceAnswer =
+    /// Betrag mit Vorzeichen und Währung aus `balance`. Das Buchungsdatum des Saldos liest BB nicht.
+    | IngBalanceOf of Money
+    /// Kein `balance` (oder `null`): die ING bot HKSAL nicht an, lehnte ab oder lieferte keinen Saldo.
+    | IngNoBalance
+    /// `balance` steht da, ist aber nicht lesbar. Die Dokumente gelten trotzdem.
+    | IngBalanceUnreadable
+
+/// Eine gelungene Antwort von `/v1/statements`: die CAMT.052-Dokumente und der Saldo des Kontos.
+type IngStatements = {
+    Documents: byte[] list
+    Balance: IngBalanceAnswer
+}
+
 /// Urteil über eine Anmeldeablehnung (ADR 0102, Nachtrag 2026-11-22): 9942 unter den Codes heißt Passwort falsch,
 /// alles andere ist eine Ablehnung, deren Codes die Sperre trägt.
 let classifyLoginRejection (codes: string list) : IngLoginRejectionKind =
@@ -88,10 +103,35 @@ let private feedbacksDecoder : Decoder<Feedbacks> =
 let private accountsPayload : Decoder<IngBankAccount list> =
     Decode.field "accounts" (Decode.list sidecarAccountDecoder)
 
-let private statementsPayload : Decoder<bool * string list> =
+let private currencyPattern = RegularExpressions.Regex("^[A-Z]{3}$")
+
+/// Betrag als Text mit Vorzeichen und Punkt, ohne Exponent und ohne Tausendertrenner, wie der Dienst ihn schreibt.
+let private balanceAmountOf (text: string) : decimal option =
+    match
+        Decimal.TryParse(
+            text,
+            Globalization.NumberStyles.AllowLeadingSign ||| Globalization.NumberStyles.AllowDecimalPoint,
+            Globalization.CultureInfo.InvariantCulture)
+    with
+    | true, amount -> Some amount
+    | _ -> None
+
+let private balanceDecoder : Decoder<Money> =
+    Decode.object (fun get -> get.Required.Field "amount" Decode.string, get.Required.Field "currency" Decode.string)
+    |> Decode.andThen (fun (amount, currency) ->
+        match balanceAmountOf amount with
+        | Some value when currencyPattern.IsMatch currency -> Decode.succeed { Amount = value; Currency = currency }
+        | _ -> Decode.fail "Saldo nicht lesbar")
+
+/// `balance` ist optional. Ein unlesbarer Saldo macht die Antwort nicht unlesbar, die Dokumente gelten.
+let private balanceAnswerDecoder : Decoder<IngBalanceAnswer> =
+    Decode.oneOf [ balanceDecoder |> Decode.map IngBalanceOf; Decode.succeed IngBalanceUnreadable ]
+
+let private statementsPayload : Decoder<bool * string list * IngBalanceAnswer> =
     Decode.object (fun get ->
         get.Required.Field "accountFound" Decode.bool,
-        get.Required.Field "documents" (Decode.list Decode.string))
+        get.Required.Field "documents" (Decode.list Decode.string),
+        get.Optional.Field "balance" balanceAnswerDecoder |> Option.defaultValue IngNoBalance)
 
 /// Fehlerrumpf des Dienstes: `error`, optional `codes` und `problems`. `message` wird nie gelesen.
 type private ErrorBody = { Error: string; Codes: string list; Problems: string list }
@@ -139,14 +179,15 @@ let private judgeAnswer (status: int) (body: string) (payload: Decoder<'T>) : Re
 let judgeAccounts (status: int) (body: string) : Result<IngBankAccount list, SidecarError> =
     judgeAnswer status body accountsPayload
 
-/// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Bytes aus Base64, unverändert. Die
-/// Kodierung steht in der XML-Deklaration, `Camt052.readParts` liest sie dort.
-let judgeStatements (status: int) (body: string) : Result<byte[] list, SidecarError> =
+/// Urteil über eine Antwort von `POST /v1/statements`: die CAMT.052-Dokumente als Bytes aus Base64, unverändert, und
+/// der Saldo, falls die Antwort einen trägt. Die Kodierung steht in der XML-Deklaration, `Camt052.readParts` liest sie
+/// dort.
+let judgeStatements (status: int) (body: string) : Result<IngStatements, SidecarError> =
     match judgeAnswer status body statementsPayload with
     | Error error -> Error error
-    | Ok (false, _) -> Error IngAccountNotFound
-    | Ok (true, documents) ->
-        try Ok (documents |> List.map Convert.FromBase64String)
+    | Ok (false, _, _) -> Error IngAccountNotFound
+    | Ok (true, documents, balance) ->
+        try Ok { Documents = documents |> List.map Convert.FromBase64String; Balance = balance }
         with :? FormatException -> Error (unreadable status)
 
 /// Bereitschaft des Dienstes (`GET /health`), ohne Bankkontakt.
@@ -207,7 +248,8 @@ let fetchAccountsWith (endpoint: SidecarEndpoint) (userId: string) (pin: string)
         |> Encode.toString 0
     post endpoint "v1/accounts" body judgeAccounts
 
-/// Die CAMT.052-Dokumente eines Kontos (`POST /v1/statements`), Von und Bis als Kalendertage. Ein Anmeldeversuch.
+/// Die CAMT.052-Dokumente und der Saldo eines Kontos (`POST /v1/statements`), Von und Bis als Kalendertage. Ein
+/// Anmeldeversuch.
 let fetchStatementsWith
     (endpoint: SidecarEndpoint)
     (userId: string)
@@ -215,7 +257,7 @@ let fetchStatementsWith
     (iban: string)
     (fromDay: DateTime)
     (toDay: DateTime)
-    : Async<Result<byte[] list, SidecarError>> =
+    : Async<Result<IngStatements, SidecarError>> =
     let body =
         Encode.object [
             "userId", Encode.string (Server.Validation.normalizeIngUserId userId)

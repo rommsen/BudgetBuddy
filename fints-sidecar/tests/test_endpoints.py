@@ -4,10 +4,11 @@ import datetime
 import threading
 import time
 import unittest
+from decimal import Decimal
 
 import app
 from bank import BankDialogFailed, BankTimeout, BankUnreachable
-from contract import AccountsResult, Feedback, StatementsResult
+from contract import AccountsResult, Balance, Feedback, StatementsResult
 from tests.helpers import (
     DIALOG_OK, REJECTED_9942, TEST_IBAN, TEST_PIN, TEST_USER, FakeBank, FakeFactory, RunningSidecar, accounts_body,
     b64decode, camt_document, load_contract, statements_body,
@@ -35,6 +36,26 @@ class StatementsTests(unittest.TestCase):
             factory.bank.calls,
             [("statements", TEST_USER, TEST_PIN, TEST_IBAN, datetime.date(2026, 9, 1), datetime.date(2026, 11, 30))],
         )
+
+    def test_an_answer_without_balance_has_no_balance_field(self):
+        with RunningSidecar(FakeFactory()) as sidecar:
+            _, body, _ = sidecar.post("/v1/statements", statements_body())
+        self.assertNotIn("balance", body)
+
+    def test_balance_matches_contract_next_to_the_documents(self):
+        result = StatementsResult(
+            dialog=DIALOG_OK,
+            order=(Feedback("0020", "Auftrag ausgeführt."),),
+            account_found=True,
+            documents=(camt_document(),),
+            balance=Balance(amount=Decimal("-87.65"), currency="EUR", date=datetime.date(2026, 11, 30)),
+        )
+        fake = FakeBank(statements_result=result)
+        with RunningSidecar(FakeFactory(fake)) as sidecar:
+            status, body, _ = sidecar.post("/v1/statements", statements_body())
+        self.assertEqual(status, 200)
+        self.assertEqual(body, load_contract("statements-mit-saldo.json"))
+        self.assertEqual(fake.logins, 1)
 
     def test_3010_and_3997_next_to_data_are_200_with_unchanged_documents(self):
         document = camt_document()

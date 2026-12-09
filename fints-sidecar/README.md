@@ -19,7 +19,7 @@ ING prüft der Sidecar. Nach jedem Deploy prüft `scripts/fints-egress-probe.sh`
 | Pfad | Anfrage | Antwort |
 | --- | --- | --- |
 | `POST /v1/accounts` | `userId`, `pin` | Konten aus der UPD und Rückmeldungen |
-| `POST /v1/statements` | `userId`, `pin`, `iban`, `from`, `to` (ISO-Datum) | CAMT.052-Dokumente (camt.052.001.02, Base64, unverändert) und Rückmeldungen |
+| `POST /v1/statements` | `userId`, `pin`, `iban`, `from`, `to` (ISO-Datum) | CAMT.052-Dokumente (camt.052.001.02, Base64, unverändert), Rückmeldungen und, falls die Bank ihn liefert, der Saldo |
 | `GET /health` | | 200 `{"status":"ok"}` oder 503 ohne Produktnummer, nie Bankkontakt |
 
 Rückmeldungen stehen in `dialog` (Nachrichten des Dialogs selbst) und `order` (Nachrichten mit Geschäftsvorfällen,
@@ -32,6 +32,12 @@ etwa 3010 und 3997). Jede Dialog-Rückmeldung trägt `stage`:
 | `end` | Dialogende | Ende abgelehnt; die Daten davor gehen mit zurück |
 
 Das Urteil fällt in BB.
+
+Saldo (ADR 0114): Nach den Auszügen fragt der Sidecar im selben Dialog per HKSAL den Saldo des Kontos, ohne zweite
+Anmeldung. Liefert die Bank einen, steht er als `balance` in der Antwort: `amount` (Betrag mit Vorzeichen als Text,
+etwa `"-87.65"`), `currency` und `date` (Buchungsdatum des Saldos, ISO). Bietet die Bank HKSAL nicht an, lehnt sie ab
+oder verlangt sie eine TAN, fehlt `balance`, und die Auszüge gelten. Die Rückmeldungen auf HKSAL stehen nicht in
+`order`, eine Ablehnung des Saldos ist keine Ablehnung des Umsatzabrufs.
 
 Status: 200, wenn die Bank geantwortet hat (auch bei Ablehnung); 400 bei ungültiger Anfrage (unbekannte Felder wie
 `url` oder `blz` eingeschlossen); 404 bei unbekanntem Pfad; 500 bei einem Fehler im Sidecar; 502, wenn die ING nicht
@@ -54,6 +60,7 @@ vergleichen die erzeugten Antworten damit; BB prüft seine Decoder an denselben 
 | `accounts-ok.json` | `/v1/accounts` | 200 |
 | `statements-ok.json` | `/v1/statements` | 200 |
 | `statements-3010-mit-daten.json` | `/v1/statements` | 200 |
+| `statements-mit-saldo.json` | `/v1/statements` | 200 (mit `balance`) |
 | `login-rejected-9942.json` | `/v1/accounts` | 200 (Ablehnung bei `sync`) |
 | `login-rejected-9xxx.json` | `/v1/statements` | 200 (Ablehnung bei `init`) |
 | `error-400.json` | beide | 400 `invalid-request` |
