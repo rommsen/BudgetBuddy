@@ -680,6 +680,40 @@ let categoryIdTests =
         }
     ]
 
+// ledger-n2c7d: das Ziel eines Übertrags ohne YNAB-Ziel, geprüft nur gegen die Kassenbuch-Konten.
+let transferTargetInLedgerTests =
+    let mirrored (closed: bool) =
+        let ynab = YnabAccountId (Guid.NewGuid())
+        ynab,
+        ({ Id = Ledger.Events.LedgerAccountId (Guid.NewGuid())
+           Name = "Konto"
+           Kind = Ledger.Domain.BankAccount
+           Link = Ledger.Domain.YnabMirrored ynab
+           Closed = closed } : Ledger.Domain.LedgerAccount)
+    let own, ownAccount = mirrored false
+    let target, targetAccount = mirrored false
+    let closed, closedAccount = mirrored true
+    let accounts = [ ownAccount; targetAccount; closedAccount ]
+    testList "Übertrags-Ziel im Kassenbuch" [
+        test "das eigene Konto wird als eigenes abgelehnt, auch wenn BB es nicht kennt" {
+            let unknownOwn = YnabAccountId (Guid.NewGuid())
+            Expect.equal (checkTransferTargetInLedger accounts (Some unknownOwn) unknownOwn) (Error transferOwnAccountText) "unbekannt"
+            Expect.equal (checkTransferTargetInLedger accounts (Some own) own) (Error transferOwnAccountText) "bekannt"
+        }
+        test "ein geschlossenes Konto ist kein Ziel" {
+            Expect.equal (checkTransferTargetInLedger accounts (Some own) closed) (Error transferTargetNotBudgetText) "geschlossen"
+        }
+        test "ein unbekanntes Konto ist kein Ziel" {
+            Expect.equal
+                (checkTransferTargetInLedger accounts (Some own) (YnabAccountId (Guid.NewGuid())))
+                (Error transferTargetNotBudgetText)
+                "unbekannt"
+        }
+        test "ein offenes gespiegeltes Konto ist das Ziel" {
+            Expect.equal (checkTransferTargetInLedger accounts (Some own) target) (Ok targetAccount) "Treffer"
+        }
+    ]
+
 // ============================================
 // All Tests
 // ============================================
@@ -742,4 +776,5 @@ let tests =
         rulesValidationTests
         transactionValidationTests
         splitErrorTextTests
+        transferTargetInLedgerTests
     ]
