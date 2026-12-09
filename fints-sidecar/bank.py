@@ -9,13 +9,18 @@ Zeitüberschreitung beim Lesen wird `BankTimeout`, ein anderer Verbindungsfehler
 Ablehnung (9xxx unter den Rückmeldungen) oder `BankDialogFailed` mit den Codes.
 """
 
+import contextlib
+import datetime
+import re
+from decimal import Decimal
+
 import requests
 from fints.client import FinTS3PinTanClient
 from fints.exceptions import FinTSConnectionError
 from fints.message import MessageDirection
 from fints.segments.dialog import HIRMG2, HIRMS2, HKEND1, HKSYN3
 
-from contract import Account, AccountsResult, Feedback, StatementsResult
+from contract import Account, AccountsResult, Balance, Feedback, StatementsResult
 
 ING_URL = "https://fints.ing.de/fints/"
 ING_BLZ = "50010517"
@@ -84,18 +89,34 @@ class FeedbackRecorder:
     python-fints schickt Nachrichten des Dialogs selbst (Aufbau, Synchronisierung, Ende) mit `internal_send=True`,
     Geschäftsvorfälle mit `internal_send=False`. Eine Antwort kann zweimal ankommen (Synchronisierung), sie zählt
     einmal. Dialog-Rückmeldungen tragen die Stufe (`init`, `sync`, `end`).
+
+    Rückmeldungen auf Geschäftsvorfälle innerhalb von `balance_section` (der Saldoabruf) landen in `balance_feedback`.
+    Sie zählen weder als Ablehnung noch als Code des Dialogs: ein abgelehnter Saldo lehnt die Umsätze nicht ab.
     """
 
     def __init__(self):
         self.dialog: list[Feedback] = []
         self.order: list[Feedback] = []
+        self.balance_feedback: list[Feedback] = []
         self._seen: list = []
+        self._in_balance = False
+
+    @contextlib.contextmanager
+    def balance_section(self):
+        self._in_balance = True
+        try:
+            yield
+        finally:
+            self._in_balance = False
 
     def record(self, message, internal_send: bool, stage: str = STAGE_INIT) -> None:
         if any(seen is message for seen in self._seen):
             return
         self._seen.append(message)
-        target = self.dialog if internal_send else self.order
+        if internal_send:
+            target = self.dialog
+        else:
+            target = self.balance_feedback if self._in_balance else self.order
         item_stage = stage if internal_send else None
         for segment_type in (HIRMG2, HIRMS2):
             for segment in message.find_segments(segment_type):
@@ -157,6 +178,41 @@ def _accounts_from_upd(upd) -> tuple[Account, ...]:
     return tuple(accounts)
 
 
+CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
+
+
+def _balance_of(answer) -> Balance | None:
+    """Der Saldo aus der Antwort von python-fints (`mt940.models.Balance`, Vorzeichen schon nach Soll und Haben).
+
+    Alles andere ergibt keinen Saldo: `None` (die Bank schickte kein HISAL), eine verlangte TAN (`NeedTANResponse`)
+    oder ein Saldo ohne Betrag, Währung oder Datum.
+    """
+    amount = getattr(answer, "amount", None)
+    value = getattr(amount, "amount", None)
+    currency = getattr(amount, "currency", None)
+    day = getattr(answer, "date", None)
+    if not isinstance(value, Decimal) or not value.is_finite():
+        return None
+    if not isinstance(currency, str) or not CURRENCY_PATTERN.match(currency):
+        return None
+    if not isinstance(day, datetime.date):
+        return None
+    return Balance(amount=value, currency=currency, date=datetime.date(day.year, day.month, day.day))
+
+
+def _fetch_balance(client, account, recorder: "FeedbackRecorder") -> Balance | None:
+    """HKSAL im schon offenen Dialog, also ohne zweite Anmeldung. Scheitert der Saldoabruf (die Bank bietet HKSAL nicht
+    an, lehnt ab oder verlangt eine TAN), gibt es keinen Saldo; die Umsätze davor gelten.
+
+    Ein Verbindungsfehler hier wird ebenfalls geschluckt: das Dialogende danach meldet ihn, wie ohne Saldoabruf.
+    """
+    with recorder.balance_section():
+        try:
+            return _balance_of(client.get_balance(account))
+        except Exception:  # noqa: BLE001 - ohne Saldo laufen die Umsätze normal
+            return None
+
+
 def _camt_052_formats(bpd) -> list[str]:
     parameters = bpd.find_segment_first("HICAZS")
     if not parameters:
@@ -203,6 +259,7 @@ class FintsBank:
     def statements(self, user_id: str, pin: str, iban: str, date_from, date_to) -> StatementsResult:
         recorder = FeedbackRecorder()
         documents = None
+        balance = None
         fetched = False
         try:
             client = self._client(user_id, pin, recorder)
@@ -218,6 +275,7 @@ class FintsBank:
                     )
                     # Die ING liefert keine Vormerkungen (Befund y7m4r), es zählen nur die gebuchten Dokumente.
                     documents = tuple(bytes(doc) for doc in booked)
+                    balance = _fetch_balance(client, account, recorder)
                 fetched = True
         except Exception as error:  # noqa: BLE001 - jede Ausnahme wird ohne Text übersetzt
             _raise_or_reject(error, recorder)
@@ -229,6 +287,7 @@ class FintsBank:
             order=tuple(recorder.order),
             account_found=documents is not None,
             documents=documents or (),
+            balance=balance,
         )
 
 

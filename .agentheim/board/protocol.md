@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:30 -- Task verified and completed: banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
+
+**Type:** Work / Task completion
+**Task:** banking-import-hgnck - "Der ING-Abruf holt im selben FinTS-Dialog per HKSAL den Saldo jedes Importkontos und legt ihn als Bankstand ab"
+**Summary:** ING-Saldo per HKSAL beim Abruf als Bankstand ablegen
+**Duration:** ca. 35m
+**Verification:** PASS (iteration 1)
+**Files changed:** 12
+**Tests added:** 17
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 22:26 -- Review-Lauf: ledger-bvw57
 
 **Type:** Review / Review-Lauf
