@@ -1408,6 +1408,50 @@ type BankBalance = {
     ObservedAt: DateTime
 }
 
+/// Was der **Bankvergleich** je Buchung braucht (ledger-bvw57): Konto, Betrag, ob sie zählt (dieselbe Auswahl wie
+/// `ledgerBalancesByAccount`: nicht `DeletedInYnab`), ob sie aus einem Bankimport stammt (Verknüpfung `comdirect` oder
+/// `ing`) und ihr `cleared`.
+type BankComparisonInput = {
+    AccountId: LedgerAccountId
+    Amount: Money
+    DeletedInYnab: bool
+    FromBankImport: bool
+    Cleared: ClearedState
+}
+
+/// Von der Bank bestätigt (ADR 0114 Punkt 3, ledger-bvw57): aus einem Bankimport (`comdirect`, `ing`), auch ungeprüft,
+/// oder `Cleared`/`Reconciled`. Eine `importid`-Verknüpfung allein zählt nicht: sie tragen auch Barbuchungen (`BB:`),
+/// Ersatz-`import_id`s und jede YNAB-Buchung mit `import_id`. Ob die Buchung zählt, entscheidet der Aufrufer. Rein.
+let isConfirmedByBank (input: BankComparisonInput) : bool =
+    input.FromBankImport || input.Cleared <> Uncleared
+
+/// Der Bankvergleich je Konto mit Bankstand, in der Reihenfolge von `accounts` (ADR 0114 Punkt 3). Konten ohne
+/// Bankstand fehlen. Summiert in F# (ADR 0017) über die zählenden Buchungen (nicht `DeletedInYnab`, wie
+/// `ledgerBalancesByAccount`), getrennt nach bestätigt und noch nicht bei der Bank. Rein.
+let bankComparisons
+    (fallbackCurrency: string)
+    (accounts: LedgerAccountId list)
+    (bankBalances: Map<LedgerAccountId, BankBalance>)
+    (inputs: BankComparisonInput list)
+    : BankComparisonView list =
+    let counting = inputs |> List.filter (fun i -> not i.DeletedInYnab) |> List.groupBy (fun i -> i.AccountId) |> Map.ofList
+    accounts
+    |> List.choose (fun account ->
+        bankBalances
+        |> Map.tryFind account
+        |> Option.map (fun bank ->
+            let entries = counting |> Map.tryFind account |> Option.defaultValue []
+            let confirmed, pending = entries |> List.partition isConfirmedByBank
+            let sum (part: BankComparisonInput list) = sumMoney fallbackCurrency (part |> List.map (fun i -> i.Amount))
+            let confirmedBalance = sum confirmed
+            let (LedgerAccountId id) = account
+            { AccountId = id
+              ConfirmedBalance = confirmedBalance
+              NotYetAtBank = sum pending
+              BankBalance = bank.Amount
+              BankBalanceObservedAt = bank.ObservedAt
+              Difference = { Amount = bank.Amount.Amount - confirmedBalance.Amount; Currency = bank.Amount.Currency } }))
+
 // ============================================
 // Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
 // Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)

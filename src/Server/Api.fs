@@ -1158,6 +1158,7 @@ let ledgerApi : LedgerApi = {
     getPayeeCategorySuggestions = fun payee current -> Ledger.QueryHandlers.getPayeeCategorySuggestions payee current
 
     getLedgerAccountBalances = fun () -> Ledger.QueryHandlers.getLedgerAccountBalances ()
+    getBankComparison = fun () -> Ledger.QueryHandlers.getBankComparison ()
 
     getEntriesNotInYnab = fun () -> async {
         let! active = ynabTargetActive ()

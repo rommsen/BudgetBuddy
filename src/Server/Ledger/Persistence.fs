@@ -2984,8 +2984,8 @@ let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<
             |> Async.Ignore
     }
 
-/// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Ohne Aufrufer in der
-/// Produktion bis ledger-bvw57.
+/// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Nur Tests rufen ihn; der
+/// Bankvergleich liest alle Konten auf einmal über `loadBankBalances`.
 let loadBankBalance (accountId: LedgerAccountId) : Async<BankBalance option> =
     async {
         let (LedgerAccountId id) = accountId
@@ -3003,4 +3003,60 @@ let loadBankBalance (accountId: LedgerAccountId) : Async<BankBalance option> =
                 Some
                     { Amount = { Amount = decimalFromText row.amount; Currency = row.currency }
                       ObservedAt = dateFromText row.observed_at }
+    }
+
+[<CLIMutable>]
+type private BankBalanceAccountRow = { account_id: string; amount: string; currency: string; observed_at: string }
+
+/// Die Bankstände aller Konten in einer Abfrage (ledger-bvw57, Bankvergleich), je Kassenbuch-Konto der zuletzt
+/// abgelegte Stand. Ein Konto ohne Abruf mit Saldo fehlt.
+let loadBankBalances () : Async<Map<LedgerAccountId, BankBalance>> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<BankBalanceAccountRow>("SELECT account_id, amount, currency, observed_at FROM ledger_bank_balances")
+            |> Async.AwaitTask
+        return
+            rows
+            |> Seq.map (fun r ->
+                LedgerAccountId (Guid.Parse r.account_id),
+                { Amount = { Amount = decimalFromText r.amount; Currency = r.currency }
+                  ObservedAt = dateFromText r.observed_at })
+            |> Map.ofSeq
+    }
+
+[<CLIMutable>]
+type private BankComparisonRow =
+    { account_id: string
+      amount: string
+      currency: string
+      deleted_in_ynab: int64
+      cleared: string
+      from_bank_import: int64 }
+
+/// Die Rohdaten des Bankvergleichs (ledger-bvw57) in einer Abfrage: je Buchung eines Kontos mit Bankstand Konto,
+/// Betrag, Gelöscht-Kennzeichen, `cleared` und ob sie eine Verknüpfung `comdirect` oder `ing` trägt. Ungefiltert nach
+/// „gelöscht“, die Auswahl trifft die reine Funktion `Ledger.Domain.bankComparisons`. Kein SQL-`SUM` (ADR 0017).
+let loadBankComparisonInputs () : Async<BankComparisonInput list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<BankComparisonRow>(
+                """SELECT e.account_id, e.amount, e.currency, e.deleted_in_ynab, e.cleared,
+                          EXISTS (SELECT 1 FROM ledger_entry_links l
+                                  WHERE l.entry_id = e.id AND l.system IN (@comdirect, @ing)) AS from_bank_import
+                   FROM ledger_entries e
+                   WHERE e.account_id IN (SELECT account_id FROM ledger_bank_balances)""",
+                {| comdirect = linkSystemToString ComdirectSystem; ing = linkSystemToString IngSystem |}
+            )
+            |> Async.AwaitTask
+        return
+            rows
+            |> Seq.map (fun r ->
+                { AccountId = LedgerAccountId (Guid.Parse r.account_id)
+                  Amount = { Amount = decimalFromText r.amount; Currency = r.currency }
+                  DeletedInYnab = r.deleted_in_ynab = 1L
+                  FromBankImport = r.from_bank_import = 1L
+                  Cleared = clearedFromText r.cleared } : BankComparisonInput)
+            |> Seq.toList
     }

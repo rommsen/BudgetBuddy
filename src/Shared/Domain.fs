@@ -2053,6 +2053,19 @@ type LedgerAccountBalanceView = {
     Balance: Money
 }
 
+/// Ein Konto im **Bankvergleich** (ledger-bvw57, ADR 0114 Punkt 3): der von der Bank bestätigte Saldo, der Rest
+/// „noch nicht bei der Bank“, der zuletzt beobachtete **Bankstand** mit dem Zeitpunkt des Abrufs und die Differenz
+/// (Bankstand minus bestätigter Saldo). Bestätigt plus noch nicht bei der Bank ergibt den Kontostand. Eigener Typ und
+/// eigener Endpoint statt eines Felds in `LedgerAccountBalanceView`: ein neues Pflichtfeld dort bräche die Fixtures.
+type BankComparisonView = {
+    AccountId: Guid
+    ConfirmedBalance: Money
+    NotYetAtBank: Money
+    BankBalance: Money
+    BankBalanceObservedAt: DateTime
+    Difference: Money
+}
+
 /// Die Kontostaende aller Konten in einem Durchlauf: je Konto die Summe seiner nicht
 /// geloeschten Betraege, in F# gebildet (ADR 0017). Ein Konto ohne (zaehlende)
 /// Buchungen fehlt in der Rueckgabe-Map; der Aufrufer ergaenzt es mit einem
