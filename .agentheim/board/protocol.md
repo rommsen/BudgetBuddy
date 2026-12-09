@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 07:44 -- Review-Lauf: ledger-n2c7d
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-n2c7d (ad881cad..68d77938, Überträge ohne YNAB-Ziel)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 15, verworfen 1, Rückfrage 1, Ticket 0
+**Commits:** 35dd23df, 60e78725
+**Behoben:** Ohne Ziel nennt die Gegenbuchung einer Split-Zeile beim Ziel wechseln und Aufheben die Aufteilung statt „BB kennt die andere Seite nicht“; das gleiche Ziel bleibt bei unbekannter anderer Seite unverändert; der Betrag einer Aufteilung mit Verweis auf eine Gegenbuchung lehnt wie mit Ziel über die Aufteilung ab (Fund des Reviews bestätigt, isWholeTransfer schloss Aufteilungen nicht aus); das Ergebnis von addCashExpenseWith wird ausgewertet; Kommentar an der Weiche in setEntryCategory. Tests: Sperrgründe beim Betrag ohne Ziel (Quelle abgeglichen, Gegenseite abgeglichen oder gelöscht), Gegenbuchung aus Neue Buchung zeigt auf das Quellkonto, Payee nach dem Aufheben, Import-Konto lehnt ab, Betrag unverändert, gleiches Ziel an der Gegenbuchung eines Bankimports, Grund TransferCleared, checkTransferTargetInLedger rein geprüft, fünf Hinweise zum Prüfstil. Jeder neue Test mit Gegenprobe rot.
+**Verworfen:** Kommentar zum Partner unter Duplikat-Verdacht im Betragszweig: gleiches Verhalten wie mit Ziel, kein Nutzen.
+**Rückfrage:** Abgeglichene andere Seite wird beim Ziel wechseln, Aufheben, Löschen und Verwerfen mitverändert. Roman: mit Etappe 4 Punkt 5 klären, Kann-Zeile.
+**Kann-Zeilen:** zwei neu in ledger-k4n2s (abgeglichene andere Seite; OldPayee in EntryTransferTargetSetInBb wirkt nicht auf den Zustand), eine erledigt und gestrichen (Satz an der Gegenbuchung einer Split-Zeile)
+**Deploy:** vor den Fixes über scripts/deploy.sh, deploy/main auf 61fee46f, Sweeps 49 grün, Container healthy. Die Review-Fixes sind nicht deployt.
+**Verifikation:** VERIFY: PASS (dotnet 6744 grün, node 370 grün, Browser-Tests außer [fable] übersprungen, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-09 07:12 -- Work session ended
 
 **Type:** Work / Session end
