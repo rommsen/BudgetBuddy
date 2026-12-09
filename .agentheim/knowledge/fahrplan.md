@@ -4,7 +4,22 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, Punkt 5 (Abgleich) verfeinert, banking-import-xg30v in `todo/`; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
+Zuletzt aktualisiert: 2026-12-09 spät, Punkt 5 (Abgleich) bis auf die Anzeige gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57 und banking-import-hgnck weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-09 spät (Etappe 4 Punkt 5, drei Tasks gebaut, ohne Roman):** banking-import-xg30v (Comdirect-Saldo als
+  Bankstand), banking-import-hgnck (ING-Saldo per HKSAL im selben FinTS-Dialog) und ledger-bvw57 (Lesesicht
+  Bankvergleich `getBankComparison`) sind integriert, je Verifier PASS in Iteration 1 und `/review-agents` mit
+  review-backend und review-tests, alle Funde behoben oder in den Kann-Sammlungen. Wichtigste Review-Fixes: das
+  Saldo-Log trennt fehlendes Konto, unlesbaren Saldo und fehlende Verbindung (Comdirect); der Bankvergleich scheitert
+  bei abweichender Währung statt still zu rechnen; bricht die Verbindung beim HKSAL, kommen die ING-Auszüge trotzdem
+  zurück. Abgelegt wird der Bankstand nur nach gelungenem Buchen. Entscheidung des Workers mit Nachtrag in ADR 0114:
+  eine `importid`-Verknüpfung allein zählt nicht als von der Bank bestätigt (Barbuchungen tragen `BB:`), nur
+  `comdirect`, `ing` oder `Cleared`/`Reconciled`; Punkt in der Prüfliste. Ebenfalls in der Prüfliste: ob die ING HKSAL
+  im echten Dialog beantwortet (Server-Log nach dem nächsten Abruf). Sichtbar ist noch nichts: die Anzeige kommt mit
+  ledger-j7ke3, Skizze https://claude.ai/artifact/DqkUoMViVBeHUhsUJZkFCS (A eine Zeile im Kopf, B Block mit drei
+  Zahlen, C Handy) wartet auf Romans Freigabe.
+  **Nächster Schritt:** Roman gibt die Skizze frei (A oder B), dann ledger-j7ke3 verfeinern nach der Skizze und bauen.
+  Deploy nach Romans Auftrag. Danach Punkt 6 (Report) verfeinern. Empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 5, Abgleich verfeinert):** ADR 0114 mit Romans Entscheidungen: Bankstand nur beim Abruf
   (Comdirect-Girokonto, ING-Importkonten; Consors, Depot, Kreditkarte, Bar ohne Vergleich), Bankstand ist Zustand,
@@ -13,8 +28,8 @@ Zuletzt aktualisiert: 2026-12-09, Punkt 5 (Abgleich) verfeinert, banking-import-
   (Comdirect-Saldo als Bankstand). Fertig verfeinert, aber im Backlog, bis xg30v erledigt ist (das Promote-CLI verlangt
   erledigte Abhängigkeiten): banking-import-hgnck (ING-Saldo per HKSAL), ledger-bvw57 (Lesesicht Bankvergleich). Im
   Backlog: ledger-j7ke3 (Anzeige), wartet auf eine Skizze.
-  **Nächster Schritt:** `/agentheim:work` für xg30v, danach hgnck und bvw57 promoten; parallel die Skizze zu ledger-j7ke3. Danach Punkt 6
-  (Report) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** `/agentheim:work` für xg30v, danach hgnck und bvw57 promoten; parallel die
+  Skizze zu ledger-j7ke3. Danach Punkt 6 (Report) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, ledger-v7c6q verworfen):** Die 197 unverknüpften Alt-Splits gab es nur in der Dev-DB
   (Stand 08.11.). Dort lief der Vollabruf der Generation 1 (ledger-nkwqb, 13.11.) nie, und der Spiegel verknüpft nur,
@@ -1229,8 +1244,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    bleibt ein Konto im Kassenbuch (Punkt 2).
    Verfeinert am 2026-12-09 (ADR 0114, Roman): Bankstand nur beim Abruf (Comdirect, ING), verglichen mit dem von der
    Bank bestätigten Saldo (Import oder geprüft), `Reconciled` und seine Sperren bleiben, Anzeige im Kassenbuch je Konto.
-   [ ] `banking-import-xg30v` (Comdirect-Saldo als Bankstand), [ ] `banking-import-hgnck` (ING-Saldo per HKSAL),
-   [ ] `ledger-bvw57` (Lesesicht Bankvergleich), [ ] `ledger-j7ke3` (Anzeige im Kassenbuch, wartet auf Skizze).
+   [x] `banking-import-xg30v` (Comdirect-Saldo als Bankstand), [x] `banking-import-hgnck` (ING-Saldo per HKSAL),
+   [x] `ledger-bvw57` (Lesesicht Bankvergleich), [ ] `ledger-j7ke3` (Anzeige im Kassenbuch, wartet auf Skizze).
 6. **Report „Ausgaben je Kategorie und Monat“** (Roman, 2026-12-04, Vorbild YNABs „Income v Expense“). Gewählte
    Kategorien als Zeilen, Monate als Spalten. Je Kategorie die Summe des Zeitraums, je Monat die Summe aller gewählten
    Kategorien, unten rechts die Gesamtsumme. Zeitraum: letzte 3, 6 oder 12 Monate, letztes Jahr, frei. Die Zelle ist
