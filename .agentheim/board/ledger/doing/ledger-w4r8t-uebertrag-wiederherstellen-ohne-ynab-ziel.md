@@ -1,7 +1,7 @@
 ---
 id: ledger-w4r8t
 title: "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-09
