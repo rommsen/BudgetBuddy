@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 22:01 -- Review-Lauf: banking-import-xg30v
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-xg30v (47757c18)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 13, verworfen 0, Rückfrage 0, Ticket 0
+**Commits:** c0926f0e, a97ef69b
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6805 grün, node 391 grün)
+
+---
+
 ## 2026-12-09 21:54 -- Modeling / Promoted: ledger-bvw57 - "Lesesicht Bankvergleich: je Konto mit Bankstand der von der Bank bestätigte Saldo, „noch nicht bei der Bank“, Bankstand mit Zeitpunkt und Differenz"
 
 **Type:** Modeling / Promote
