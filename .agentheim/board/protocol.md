@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 07:47 -- Modeling / Promoted: ledger-w4r8t - "Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen: die mit weggenommene Seite kommt zurück"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-09 07:47 -- Modeling / Refined: ledger-w4r8t - Gelöschten Übertrag ohne YNAB-Ziel wiederherstellen
 
 **Type:** Modeling / Refine
