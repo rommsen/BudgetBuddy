@@ -29,4 +29,7 @@ Etappe 4 Punkt 5 (ADR 0114 Punkt 5). Roman sieht nach jedem Abruf, ob ein Konto 
 - [ ] Seite neben der Skizze verglichen, Abweichungen nur die genannten, Screenshot-Vergleich im Outcome.
 
 ## Notes
-- Wartet auf die Skizze. Der Conductor legt Skizze und Screenshot je Ansicht in den Scratchpad und gibt die Pfade mit.
+- Skizze (Entwurf 2026-12-09, noch nicht freigegeben): https://claude.ai/artifact/DqkUoMViVBeHUhsUJZkFCS mit A (eine Zeile im
+  Kopf), B (Block mit drei Zahlen) und C (Handy 412 px, Variante A). Vorlage für den Vergleich: Screenshots des heutigen
+  Kassenbuchs (PC 1440, Handy 390) vom 2026-12-09.
+- Wartet auf die Freigabe der Skizze. Der Conductor legt Skizze und Screenshot je Ansicht in den Scratchpad und gibt die Pfade mit.
