@@ -919,6 +919,7 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
     Clock = fun () -> DateTime.UtcNow
     Today = liveBerlinDay
     DuplicateShadow = liveDuplicateShadow
+    BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn "%s" }
 }
 
 /// Die Ports des ING-Abrufs, je Aufruf gebaut: der FinTS-Dienst kommt je Aufruf aus der Umgebung

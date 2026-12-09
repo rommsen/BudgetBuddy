@@ -183,7 +183,8 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
               { LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
                 Record = fun rows -> async { lock this.ShadowRows (fun () -> this.ShadowRows.AddRange rows) }
                 CurrentSession = fun () -> None
-                Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) } }
+                Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) }
+            BankBalance = { Record = (fun _ _ -> failtest "der ING-Abruf legt keinen Bankstand ab"); Log = ignore } }
         Settings = this.SettingsPorts
         TargetOf = fun account -> targets[account.Iban].Target account
         BookedOf = fun account days -> async {
@@ -838,7 +839,8 @@ let liveProbeTests =
                               { LoadCandidates = fun _ _ -> async.Return []
                                 Record = fun _ -> async.Return ()
                                 CurrentSession = fun () -> None
-                                Log = printfn "%s" } }
+                                Log = printfn "%s" }
+                            BankBalance = { Record = (fun _ _ -> failtest "der ING-Abruf legt keinen Bankstand ab"); Log = ignore } }
                         Settings = settingsPorts
                         TargetOf = fun account ->
                             { Name = "ING " + kindName account.Kind

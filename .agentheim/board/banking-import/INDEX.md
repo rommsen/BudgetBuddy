@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 31
+- **Doing:** 0
+- **Done:** 32
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-xg30v** — "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)" (feature) — `doing/banking-import-xg30v-comdirect-bankstand-beim-abruf.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-xg30v** — "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)" (feature) — `done/banking-import-xg30v-comdirect-bankstand-beim-abruf.md`
 - **banking-import-sw1zc** — "Duplikatprüfung gegen das Kassenbuch läuft im Abruf im Schatten mit, Abweichungen zum YNAB-Urteil stehen in einer Tabelle" (feature) — `done/banking-import-sw1zc-schattenpruefung-duplikate-gegen-das-kassenbuch.md`
 - **banking-import-gjm4f** — "Farben bei unsicherem Ausgang: „Der Abruf läuft noch“ blau, „Antwort fehlt“ gelb, fremder Abbruch öffnet das Sheet nicht" (bug) — `done/banking-import-gjm4f-farben-bei-unsicherem-ausgang.md`
 - **banking-import-kqj13** — "Bankeinstellungen und Sheet nicht nach DS-Muster: Sync-Karte zeigt immer „Verbunden“" (bug) — `done/banking-import-kqj13-bankeinstellungen-nach-ds-muster.md`

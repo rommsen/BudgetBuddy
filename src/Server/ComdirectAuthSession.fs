@@ -30,6 +30,8 @@ type ConnectionPorts = {
     Refresh: ApiKeys -> DateTimeOffset -> Tokens -> Async<Result<Tokens, RefreshFailure>>
     FetchTransactions: RequestInfo -> Tokens -> string -> int -> DateTime -> Async<ComdirectResult<BankTransaction list>>
     FetchFirstTransactionsPage: RequestInfo -> Tokens -> string -> Async<ComdirectResult<BankTransaction list>>
+    /// Die Salden aller Konten (ADR 0114), live `getAccountBalances`.
+    FetchBalances: RequestInfo -> Tokens -> Async<ComdirectResult<ComdirectAccountBalance list>>
     /// Der Grund trägt Status und `error`-Code, nie Tokens.
     ReportLoss: string -> unit
     /// Der gespeicherte Wert aus ADR 0071 Punkt 4.
@@ -276,6 +278,16 @@ let fetchTransactionsWith (ports: ConnectionPorts) (now: DateTimeOffset) (accoun
     withConnection ports now (fun connection ->
         ports.FetchTransactions connection.Session.RequestInfo connection.Session.Tokens accountId days today)
 
+/// Die Salden aller Konten mit der Sitzung, die eben die Umsätze geholt hat (ADR 0114). Anders als
+/// `withConnection` ohne Refresh und ohne Wiederholung: eine Ablehnung des Saldoabrufs trennt die Verbindung
+/// nicht, der Umsatzabruf hat sie eben bestätigt. Ohne Verbindung `SessionExpired`, ohne Bankkontakt.
+let fetchBalancesWith (ports: ConnectionPorts) : Async<ComdirectResult<ComdirectAccountBalance list>> =
+    locked ports (async {
+        match ports.Cell.State.Value with
+        | Connected connection -> return! ports.FetchBalances connection.Session.RequestInfo connection.Session.Tokens
+        | _ -> return Error ComdirectError.SessionExpired
+    })
+
 let fetchFirstTransactionsPageWith (ports: ConnectionPorts) (now: DateTimeOffset) (accountId: string) : Async<ComdirectResult<BankTransaction list>> =
     withConnection ports now (fun connection ->
         ports.FetchFirstTransactionsPage connection.Session.RequestInfo connection.Session.Tokens accountId)
@@ -291,6 +303,7 @@ let livePorts: ConnectionPorts = {
     Refresh = refreshTokensLive
     FetchTransactions = getTransactions
     FetchFirstTransactionsPage = getFirstTransactionsPage
+    FetchBalances = getAccountBalances
     ReportLoss = fun reason -> eprintfn "Bankverbindung verloren: %s" reason
     Store = liveConnectionStore
     LoadKeys = loadLiveApiKeys

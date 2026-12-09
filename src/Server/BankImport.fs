@@ -73,6 +73,9 @@ let comdirectScheme : ImportScheme = {
 /// Eine Quelle für den Abruf mit Buchen: die Abruffunktion, ihr Schema und ihr Ziel.
 type ImportSource = {
     Fetch: FetchRequest -> Async<Result<BankTransaction list, SourceFetchError>>
+    /// Der Saldo des abgerufenen Kontos (ADR 0114), gefragt direkt nach den Umsätzen: der Betrag oder das Log-Detail,
+    /// warum er fehlt. `None`: die Quelle liefert keinen Saldo.
+    FetchBalance: (FetchRequest -> Async<Result<Money, string>>) option
     Scheme: ImportScheme
     Target: ImportTarget
 }
@@ -131,6 +134,14 @@ type DuplicateShadowPorts = {
     Log: string -> unit
 }
 
+/// Wohin der Abruf den Bankstand gibt (ADR 0114 Punkt 2).
+type BankBalancePorts = {
+    /// BankstandBeobachten, live `Ledger.CommandHandlers.recordBankBalance`.
+    Record: LedgerAccountId -> BankBalance -> Async<unit>
+    /// Eine Zeile ins Server-Log, wenn der Saldo fehlt oder sich nicht ablegen lässt; nie ein Secret.
+    Log: string -> unit
+}
+
 type ImportPorts = {
     /// Ein Abruf zur Zeit: Start, TAN-Bestätigung und Trennen laufen nacheinander. Ein zweiter
     /// `startSync` während eines Abrufs wartet und bekommt dessen Ergebnis.
@@ -161,6 +172,8 @@ type ImportPorts = {
     Today: unit -> DateTime
     /// Die Schattenprüfung (ADR 0110): urteilt neben YNAB gegen das Kassenbuch, ändert nichts am Buchen.
     DuplicateShadow: DuplicateShadowPorts
+    /// Der Bankstand nach einem Abruf mit Saldo (ADR 0114).
+    BankBalance: BankBalancePorts
 }
 
 // ============================================
@@ -499,13 +512,8 @@ type FetchFailure =
     /// Das Kassenbuch-Schreiben scheiterte für so viele Buchungen (`summarizeLedgerWriteFailures`).
     | BookingFailed of count: int * message: string
 
-/// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 8): Regeln, YNAB-Abgleich mit den Buchungen
-/// des Ziels, Kassenbuch-Abgleich, Duplikate, Order-ID, dann Kassenbuch zuerst, Push, Verknüpfung (ADR 0021).
-/// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
-/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
-/// des Ziels; ihre Wartemarken gehen einem Treffer in YNAB vor, ihre Zahl steht in `VanishedKeys`. `beforeBooking`
-/// läuft nach dem YNAB-Abgleich, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht der Abruf nichts.
-let bookFetched
+/// `bookFetched` mit dem Kassenbuch-Konto, in das gebucht wurde (`None`, wenn das Ziel nicht aufgelöst wurde).
+let private bookFetchedInto
     (ports: ImportPorts)
     (scheme: ImportScheme)
     (target: ImportTarget)
@@ -513,18 +521,18 @@ let bookFetched
     (request: FetchRequest)
     (beforeBooking: unit -> bool)
     (bankTransactions: BankTransaction list)
-    : Async<Result<FetchCounts, FetchFailure> option> =
+    : Async<Result<FetchCounts, FetchFailure> option * LedgerAccountId option> =
     async {
         let! rules = ports.Sources.LoadRules ()
         match classifyTransactions request.Now rules bankTransactions with
-        | Error errors -> return Some (Error (RulesInvalid (String.concat "; " errors)))
+        | Error errors -> return Some (Error (RulesInvalid (String.concat "; " errors))), None
         | Ok classified ->
             match! target.LoadYnabTransactions (request.DaysToFetch + 7) with
-            | None -> return Some (Error YnabUnavailable)
-            | Some _ when not (beforeBooking ()) -> return None
+            | None -> return Some (Error YnabUnavailable), None
+            | Some _ when not (beforeBooking ()) -> return None, None
             | Some ynabTransactions ->
                 match! target.Resolve () with
-                | Error reason -> return Some (Error (TargetUnavailable reason))
+                | Error reason -> return Some (Error (TargetUnavailable reason)), None
                 | Ok resolved ->
                     let importIds = classified |> List.map (fun tx -> scheme.ImportIdOf tx.Transaction.Id)
                     let! known = LedgerCommands.knownImports importIds
@@ -555,12 +563,75 @@ let bookFetched
                             resolved.LedgerAccountId
                             candidates
                     match LedgerCommands.summarizeLedgerWriteFailures result with
-                    | Some (count, message) -> return Some (Error (BookingFailed (count, message)))
-                    | None -> return Some (Ok { countsOf plan prepared result.Outcomes with VanishedKeys = check.VanishedKeys })
+                    | Some (count, message) -> return Some (Error (BookingFailed (count, message))), Some resolved.LedgerAccountId
+                    | None ->
+                        return
+                            Some (Ok { countsOf plan prepared result.Outcomes with VanishedKeys = check.VanishedKeys }),
+                            Some resolved.LedgerAccountId
+    }
+
+/// Bucht abgerufene Umsätze in ein Ziel (ADR 0093 Punkt 1 bis 8): Regeln, YNAB-Abgleich mit den Buchungen
+/// des Ziels, Kassenbuch-Abgleich, Duplikate, Order-ID, dann Kassenbuch zuerst, Push, Verknüpfung (ADR 0021).
+/// `import_id`, Memo und Herkunft kommen aus dem Schema der Quelle. Ein unsicheres Duplikat bekommt
+/// `EntryHeldAsPossibleDuplicate` statt des Pushs. `checkLedger` prüft die neuen Umsätze gegen das Kassenbuch-Konto
+/// des Ziels; ihre Wartemarken gehen einem Treffer in YNAB vor, ihre Zahl steht in `VanishedKeys`. `beforeBooking`
+/// läuft nach dem YNAB-Abgleich, bevor gebucht wird; liefert es `false` (Sitzung abgebrochen), bucht der Abruf nichts.
+let bookFetched
+    (ports: ImportPorts)
+    (scheme: ImportScheme)
+    (target: ImportTarget)
+    (checkLedger: CheckLedger)
+    (request: FetchRequest)
+    (beforeBooking: unit -> bool)
+    (bankTransactions: BankTransaction list)
+    : Async<Result<FetchCounts, FetchFailure> option> =
+    async {
+        let! result, _ = bookFetchedInto ports scheme target checkLedger request beforeBooking bankTransactions
+        return result
+    }
+
+/// Fragt den Saldo der Quelle. Ein Fehler oder eine Ausnahme ergibt eine Log-Zeile (Detail oder nur der Typ der
+/// Ausnahme) und `None`: der Abruf läuft weiter wie ohne Saldo.
+let private fetchBalanceOf (ports: ImportPorts) (source: ImportSource) (request: FetchRequest) : Async<Money option> =
+    async {
+        match source.FetchBalance with
+        | None -> return None
+        | Some fetchBalance ->
+            let! answer =
+                async {
+                    try
+                        return! fetchBalance request
+                    with ex ->
+                        return Error (ex.GetType().Name)
+                }
+            match answer with
+            | Ok balance -> return Some balance
+            | Error detail ->
+                ports.BankBalance.Log $"Bankstand {source.Target.Name} nicht abgerufen ({detail}), der alte Stand bleibt."
+                return None
+    }
+
+/// BankstandBeobachten nach dem Buchen: der Saldo mit dem Zeitpunkt des Abrufs (`request.Now`). Scheitert das Ablegen,
+/// steht nur der Typ der Ausnahme im Log, der Abruf endet wie ohne Saldo.
+let private recordBalance
+    (ports: ImportPorts)
+    (source: ImportSource)
+    (request: FetchRequest)
+    (ledgerAccountId: LedgerAccountId)
+    (balance: Money)
+    : Async<unit> =
+    async {
+        try
+            do! ports.BankBalance.Record ledgerAccountId { Amount = balance; ObservedAt = request.Now }
+        with ex ->
+            ports.BankBalance.Log $"Bankstand {source.Target.Name} nicht abgelegt ({ex.GetType().Name}), der alte Stand bleibt."
     }
 
 /// Holt die Umsätze einer Quelle und bucht sie in ihr Ziel (`bookFetched`). Der Abruf ist eine
 /// quellneutrale Funktion (ADR 0102 Punkt 7), bei Comdirect `comdirectFetch` über den Bank-Port.
+/// Liefert die Quelle einen Saldo (ADR 0114), fragt der Abruf ihn direkt nach den Umsätzen und legt ihn nach
+/// gelungenem Buchen als Bankstand des Kassenbuch-Kontos ab. Scheitert der Umsatzabruf, wird kein Saldo gefragt;
+/// scheitert der Saldoabruf oder das Buchen, bleibt der alte Bankstand stehen.
 let fetchAndBook
     (ports: ImportPorts)
     (source: ImportSource)
@@ -571,12 +642,19 @@ let fetchAndBook
         match! source.Fetch request with
         | Error error -> return Some (Error (BankFetchFailed error))
         | Ok bankTransactions ->
-            return! bookFetched ports source.Scheme source.Target noLedgerCheck request beforeBooking bankTransactions
+            let! balance = fetchBalanceOf ports source request
+            let! result, ledgerAccountId =
+                bookFetchedInto ports source.Scheme source.Target noLedgerCheck request beforeBooking bankTransactions
+            match result, ledgerAccountId, balance with
+            | Some (Ok _), Some accountId, Some observed -> do! recordBalance ports source request accountId observed
+            | _ -> ()
+            return result
     }
 
 /// Die Comdirect-Quelle aus den Ports: Abruf über den Bank-Port, Comdirect-Schema, Comdirect-Ziel.
 let comdirectSource (ports: ImportPorts) : ImportSource =
     { Fetch = comdirectFetch ports.Sources.Bank
+      FetchBalance = Some (comdirectFetchBalance ports.Sources.Bank)
       Scheme = comdirectScheme
       Target = ports.Target }
 

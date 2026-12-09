@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-09 21:53 -- Task verified and completed: banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
+
+**Type:** Work / Task completion
+**Task:** banking-import-xg30v - "Der Abruf holt bei Comdirect den Saldo des Girokontos mit und legt ihn als Bankstand des Kassenbuch-Kontos ab (Zustand, mit Zeitpunkt)"
+**Summary:** Comdirect-Saldo beim Abruf als Bankstand des Kassenbuch-Kontos ablegen
+**Duration:** ca. 1h
+**Verification:** PASS (iteration 1)
+**Files changed:** 15
+**Tests added:** 17
+**ADRs written:** none
+
+---
+
 ## 2026-12-09 21:32 -- Batch started: [banking-import-xg30v]
 
 **Type:** Work / Batch start

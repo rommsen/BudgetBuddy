@@ -1781,6 +1781,28 @@ let ledgerPersistenceTests =
             let groups = loadCategoryGroups () |> Async.RunSynchronously
             Expect.isTrue (Map.isEmpty groups) "eine leere Tabelle liefert eine leere Map, keinen Fehler"
 
+        // banking-import-xg30v (ADR 0114): der Bankstand je Kassenbuch-Konto, eine Zeile je Konto.
+        testCase "das Schema legt ledger_bank_balances auf einer bestehenden Datenbank wiederholbar an" <| fun () ->
+            use conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+            conn.Open()
+            use createUnrelatedTable =
+                new Microsoft.Data.Sqlite.SqliteCommand(
+                    "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", conn)
+            createUnrelatedTable.ExecuteNonQuery() |> ignore
+
+            Ledger.Persistence.createLedgerSchemaOn conn
+            use insertRow =
+                new Microsoft.Data.Sqlite.SqliteCommand(
+                    """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
+                       VALUES ('konto', '1.50', 'EUR', '2026-12-09T10:00:00.0000000Z')""",
+                    conn)
+            Expect.equal (insertRow.ExecuteNonQuery()) 1 "die neu angelegte Tabelle nimmt eine Zeile an"
+
+            // Ein zweiter Aufruf (weiterer Prozessstart) wirft nicht und lässt den Stand stehen.
+            Ledger.Persistence.createLedgerSchemaOn conn
+            use count = new Microsoft.Data.Sqlite.SqliteCommand("SELECT COUNT(*) FROM ledger_bank_balances", conn)
+            Expect.equal (count.ExecuteScalar() :?> int64) 1L "der Stand bleibt"
+
         testCase "das Schema legt ledger_categories auf einer bestehenden Datenbank an, die die Tabelle noch nicht hat" <| fun () ->
             // Eigene, isolierte Verbindung (nicht die geteilte Test-DB): nur so lässt
             // sich "eine bestehende Datenbank, die die Tabelle noch nicht hat" überhaupt

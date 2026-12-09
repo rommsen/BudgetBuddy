@@ -168,6 +168,36 @@ let private transactionDecoder: Decoder<BankTransaction> =
 let private transactionsDecoder: Decoder<BankTransaction list> =
     Decode.field "values" (Decode.list transactionDecoder)
 
+/// Der gebuchte Saldo eines Kontos aus der Saldo-Antwort (REST-Doku, Objekt `AccountBalance`, ADR 0114). `balance` ist
+/// laut Doku der „Aktuelle Kontostand (Saldo)“. `availableCashAmount` (Kontostand plus Kreditlinie minus vorgemerkte
+/// Beträge, der Verfügungsrahmen) liest BB nicht.
+type ComdirectAccountBalance = {
+    AccountId: string
+    Balance: Money
+}
+
+/// Ein Eintrag von `values`. Die Konto-Id steht laut Doku in `accountId`, ersatzweise in `account.accountId`.
+let private accountBalanceDecoder: Decoder<ComdirectAccountBalance> =
+    Decode.object (fun get ->
+        let accountId =
+            match get.Optional.Field "accountId" Decode.string with
+            | Some id -> id
+            | None -> get.Required.At ["account"; "accountId"] Decode.string
+        { AccountId = accountId
+          Balance =
+            { Amount = get.Required.At ["balance"; "value"] Decode.decimal
+              Currency = get.Required.At ["balance"; "unit"] Decode.string } })
+
+/// Die Salden aller Konten (`values`). Ein Eintrag, den BB nicht lesen kann, fällt weg: ein fremdes Konto in der
+/// Antwort soll den Saldo des Importkontos nicht verhindern.
+let internal accountBalancesDecoder: Decoder<ComdirectAccountBalance list> =
+    Decode.field "values" (Decode.list (Decode.oneOf [ Decode.map Some accountBalanceDecoder; Decode.succeed None ]))
+    |> Decode.map (List.choose id)
+
+/// Der Saldo des Kontos mit dieser Konto-Id (`comdirect_account_id`) aus den Salden aller Konten. Rein.
+let balanceOfAccount (accountId: string) (balances: ComdirectAccountBalance list) : Money option =
+    balances |> List.tryFind (fun b -> b.AccountId = accountId) |> Option.map (fun b -> b.Balance)
+
 // ============================================
 // HTTP Helper Functions
 // ============================================
@@ -507,6 +537,28 @@ let getTransactions (requestInfo: RequestInfo) (tokens: Tokens) (accountId: stri
     async {
         use client = createHttpClient()
         return! getTransactionsWith client requestInfo tokens accountId days today
+    }
+
+// ============================================
+// Salden
+// ============================================
+
+/// Die Salden aller Konten des Kunden (REST-Doku 4.1.1, `GET /banking/clients/{clientId}/v2/accounts/balances` mit
+/// `clientId` = `user`). Läuft in derselben Sitzung wie der Umsatzabruf, ohne eigene TAN.
+let getAccountBalancesWith (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =
+    async {
+        try
+            use request = sessionGet requestInfo tokens (endpoint + "api/banking/clients/user/v2/accounts/balances")
+            let! response = client.SendAsync(request) |> Async.AwaitTask
+            return! handleResponse accountBalancesDecoder response
+        with
+        | ex -> return Error (transportError ex)
+    }
+
+let getAccountBalances (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =
+    async {
+        use client = createHttpClient()
+        return! getAccountBalancesWith client requestInfo tokens
     }
 
 // ============================================

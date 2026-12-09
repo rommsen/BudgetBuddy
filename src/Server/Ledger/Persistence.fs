@@ -478,6 +478,13 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
 
         CREATE INDEX IF NOT EXISTS idx_ledger_entry_split_transfers_entry
             ON ledger_entry_split_transfers(entry_id);
+
+        CREATE TABLE IF NOT EXISTS ledger_bank_balances (
+            account_id TEXT PRIMARY KEY,
+            amount TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            observed_at TEXT NOT NULL
+        );
     """,
             conn
         )
@@ -2945,4 +2952,55 @@ let upsertCategories (categories: YnabCategory list) : Async<unit> =
             use conn = Core.getConnection ()
             let parameters = categoryParameters DateTime.UtcNow categories
             do! conn.ExecuteAsync(upsertCategorySql, parameters) |> Async.AwaitTask |> Async.Ignore
+    }
+
+// ============================================
+// Bankstand (ADR 0114)
+// ============================================
+
+[<CLIMutable>]
+type private BankBalanceRow = { amount: string; currency: string; observed_at: string }
+
+/// Schreibt den Bankstand eines Kassenbuch-Kontos (Zustand, ADR 0083). Ein neuer Stand ersetzt den alten,
+/// je Konto eine Zeile.
+let saveBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<unit> =
+    async {
+        let (LedgerAccountId id) = accountId
+        use conn = Core.getConnection ()
+        let! _ =
+            conn.ExecuteAsync(
+                """INSERT INTO ledger_bank_balances (account_id, amount, currency, observed_at)
+                   VALUES (@accountId, @amount, @currency, @observedAt)
+                   ON CONFLICT(account_id) DO UPDATE SET
+                       amount = excluded.amount,
+                       currency = excluded.currency,
+                       observed_at = excluded.observed_at""",
+                {| accountId = id.ToString()
+                   amount = decimalToText balance.Amount.Amount
+                   currency = balance.Amount.Currency
+                   observedAt = dateToText balance.ObservedAt |}
+            )
+            |> Async.AwaitTask
+        return ()
+    }
+
+/// Der zuletzt abgelegte Bankstand eines Kassenbuch-Kontos, `None` ohne Abruf mit Saldo. Ohne Aufrufer in der
+/// Produktion bis ledger-bvw57.
+let loadBankBalance (accountId: LedgerAccountId) : Async<BankBalance option> =
+    async {
+        let (LedgerAccountId id) = accountId
+        use conn = Core.getConnection ()
+        let! row =
+            conn.QueryFirstOrDefaultAsync<BankBalanceRow>(
+                "SELECT amount, currency, observed_at FROM ledger_bank_balances WHERE account_id = @accountId",
+                {| accountId = id.ToString() |}
+            )
+            |> Async.AwaitTask
+        if isNull (box row) then
+            return None
+        else
+            return
+                Some
+                    { Amount = { Amount = decimalFromText row.amount; Currency = row.currency }
+                      ObservedAt = dateFromText row.observed_at }
     }

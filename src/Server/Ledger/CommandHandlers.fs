@@ -6150,3 +6150,13 @@ let saveLenaFlagColor (color: string option) : Async<Result<unit, string>> =
             do! Core.Settings.setSetting lenaFlagColorSettingKey valid false
             return Ok ()
     }
+
+// ============================================
+// BankstandBeobachten (ADR 0114)
+// ============================================
+
+/// BankstandBeobachten (ADR 0114 Punkt 2): legt den Saldo, den die Bank beim Abruf meldet, als Bankstand des
+/// Kassenbuch-Kontos ab, mit dem Zeitpunkt des Abrufs. Zustand, kein Ereignis (ADR 0083); ein neuer Stand ersetzt den
+/// alten. Aufrufer ist der Abruf (`Server.BankImport.fetchAndBook`).
+let recordBankBalance (accountId: LedgerAccountId) (balance: BankBalance) : Async<unit> =
+    Ledger.Persistence.saveBankBalance accountId balance

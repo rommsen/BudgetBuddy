@@ -118,6 +118,8 @@ type private ComdirectFake(calls: Collections.Concurrent.ConcurrentQueue<string>
               calls.Enqueue "Comdirect"
               this.DuringFetch ()
               return this.FetchAnswer }
+          // Der Bankstand (ADR 0114) prüft `BankImportTests`; hier kennt die Bank das Importkonto nicht.
+          FetchBalances = fun () -> async.Return (Ok [])
           DescribeError = fun error -> $"Bankfehler: %A{error}" }
 
 /// Ein Ziel mit eigenem Kassenbuch-Konto; YNAB nimmt jede Buchung an.
@@ -253,7 +255,8 @@ type private Lauf(ingAccounts: IngImportAccount list) =
                 { LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
                   Record = fun _ -> async.Return ()
                   CurrentSession = fun () -> None
-                  Log = ignore } }
+                  Log = ignore }
+              BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore } }
         let ingPorts : IngImportPorts =
             { Import = withoutIng
               Settings = settingsPorts

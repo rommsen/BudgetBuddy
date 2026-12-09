@@ -95,6 +95,8 @@ type BankPort = {
     CompleteAuth: unit -> Async<ComdirectResult<unit>>
     /// Konto-Id, Tage, heutiger Kalendertag.
     FetchTransactions: string -> int -> DateTime -> Async<ComdirectResult<BankTransaction list>>
+    /// Die Salden aller Konten in derselben Sitzung, ohne TAN (ADR 0114).
+    FetchBalances: unit -> Async<ComdirectResult<ComdirectAccountBalance list>>
     /// Die Meldung eines Bankfehlers für Sitzung, Historie und Aufrufer (live `comdirectErrorToString`).
     DescribeError: ComdirectError -> string
 }
@@ -109,6 +111,7 @@ let comdirectBankPort (ports: ConnectionPorts) (clock: unit -> DateTimeOffset) :
       StartAuth = startChallengeWhileWith ports
       CompleteAuth = fun () -> confirmChallengeWith ports
       FetchTransactions = fun accountId days today -> fetchTransactionsWith ports (clock ()) accountId days today
+      FetchBalances = fun () -> fetchBalancesWith ports
       DescribeError = comdirectErrorToString }
 
 /// Der Comdirect-Fehler als quellneutraler Abruffehler: Meldung über den Port, Log-Detail mit Status und Code.
@@ -122,4 +125,19 @@ let comdirectFetch (bank: BankPort) (request: FetchRequest) : Async<Result<BankT
         match! bank.FetchTransactions request.AccountId request.DaysToFetch request.Today with
         | Ok transactions -> return Ok transactions
         | Error error -> return Error (comdirectFetchError bank error)
+    }
+
+/// Der Satz fürs Log, wenn die Saldo-Antwort das Importkonto nicht enthält.
+let balanceAccountMissingDetail = "Importkonto nicht in der Saldo-Antwort"
+
+/// Der quellneutrale Saldoabruf des Comdirect-Ports (ADR 0114): der gebuchte Saldo des Kontos aus
+/// `request.AccountId`, oder das Log-Detail, warum er fehlt (Status und Code, nie ein Antwortrumpf).
+let comdirectFetchBalance (bank: BankPort) (request: FetchRequest) : Async<Result<Money, string>> =
+    async {
+        match! bank.FetchBalances () with
+        | Error error -> return Error (bankErrorLogDetail error)
+        | Ok balances ->
+            match balanceOfAccount request.AccountId balances with
+            | Some balance -> return Ok balance
+            | None -> return Error balanceAccountMissingDetail
     }

@@ -383,3 +383,66 @@ let errorTextTests =
                     pageOf [ "2026-01-13", "a"; "2026-01-12", "b"; "2026-01-12", "b" ] ]
             expectInvalidResponse bank
     ]
+
+// ============================================
+// Saldo (banking-import-xg30v, ADR 0114)
+// ============================================
+
+/// Eine Saldo-Antwort in der Form der REST-Doku (4.1.1 und 4.2.2): `paging` und `values` mit `AccountBalance`,
+/// Beträge als Text. Alle Werte künstlich. Das Importkonto steht in der Mitte, sein Verfügungsrahmen
+/// (`availableCashAmount`) weicht vom Saldo ab; der dritte Eintrag hat keinen Saldo.
+let private balancesFixture =
+    """{
+  "paging": { "index": 0, "matches": 3 },
+  "values": [
+    { "account": { "accountId": "KONTO-TAGESGELD", "currency": "EUR", "accountType": { "key": "DAS", "text": "Tagesgeld" } },
+      "accountId": "KONTO-TAGESGELD",
+      "balance": { "value": "5000.00", "unit": "EUR" },
+      "balanceEUR": { "value": "5000.00", "unit": "EUR" },
+      "availableCashAmount": { "value": "5000.00", "unit": "EUR" },
+      "availableCashAmountEUR": { "value": "5000.00", "unit": "EUR" } },
+    { "account": { "accountId": "KONTO-GIRO", "currency": "EUR", "accountType": { "key": "CA", "text": "Girokonto" } },
+      "accountId": "KONTO-GIRO",
+      "balance": { "value": "-123.45", "unit": "EUR" },
+      "balanceEUR": { "value": "-123.45", "unit": "EUR" },
+      "availableCashAmount": { "value": "876.55", "unit": "EUR" },
+      "availableCashAmountEUR": { "value": "876.55", "unit": "EUR" } },
+    { "accountId": "KONTO-OHNE-SALDO" }
+  ]
+}"""
+
+[<Tests>]
+let balanceTests =
+    testList "Comdirect-Client gegen Fake-Bank: Saldo" [
+
+        testCase "der Decoder liest den gebuchten Saldo des Importkontos aus mehreren Konten" <| fun () ->
+            match Thoth.Json.Net.Decode.fromString accountBalancesDecoder balancesFixture with
+            | Ok balances ->
+                Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = -123.45m; Currency = "EUR" }) "balance, nicht availableCashAmount"
+                Expect.equal (balanceOfAccount "KONTO-TAGESGELD" balances) (Some { Amount = 5000.00m; Currency = "EUR" }) "das andere Konto"
+                Expect.equal (balanceOfAccount "KONTO-UNBEKANNT" balances) None "ein unbekanntes Konto hat keinen Saldo"
+                Expect.equal (balanceOfAccount "KONTO-OHNE-SALDO" balances) None "ein Eintrag ohne Saldo fällt weg"
+            | Error _ -> failtest "die Antwort ist lesbar"
+
+        testCase "ohne accountId auf oberster Ebene gilt account.accountId" <| fun () ->
+            let json = """{"values":[{"account":{"accountId":"KONTO-GIRO"},"balance":{"value":"1.50","unit":"EUR"}}]}"""
+            match Thoth.Json.Net.Decode.fromString accountBalancesDecoder json with
+            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = 1.50m; Currency = "EUR" }) "Saldo"
+            | Error _ -> failtest "die Antwort ist lesbar"
+
+        testCase "der Saldoabruf fragt die Salden aller Konten unter dem Pfad der REST-Doku" <| fun () ->
+            use bank = bankAnswering 200 balancesFixture
+            let result = withClient bank (fun client -> getAccountBalancesWith client requestInfo oldTokens)
+            Expect.equal (bank.Calls |> Seq.map fst |> List.ofSeq) [ "/api/banking/clients/user/v2/accounts/balances" ] "ein GET auf den Pfad"
+            match result with
+            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (Some { Amount = -123.45m; Currency = "EUR" }) "Saldo"
+            | Error error -> failtestf "Salden erwartet: %A" error
+
+        testCase "der Saldoabruf meldet einen Fehlerstatus ohne Antwortrumpf" <| fun () ->
+            use bank = bankAnswering 401 bodyWithToken
+            match withClient bank (fun client -> getAccountBalancesWith client requestInfo oldTokens) with
+            | Error error ->
+                Expect.isFalse ((sprintf "%A" error).Contains tokenText) "kein Token im Fehler"
+                Expect.isFalse ((bankErrorLogDetail error).Contains tokenText) "kein Token im Log-Detail"
+            | Ok _ -> failtest "Fehler erwartet"
+    ]

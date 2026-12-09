@@ -1401,6 +1401,14 @@ let splitGroupEvents (now: DateTime) (split: Entry) (counterparts: Entry list) (
 // Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
 // ============================================
 
+/// Der Bankstand eines Kassenbuch-Kontos (ADR 0114 Punkt 2): der gebuchte Saldo, den die Bank beim Abruf meldet, mit
+/// dem Zeitpunkt des Abrufs. Zustand, kein Ereignis (ADR 0083): eine Beobachtung, keine Geldbewegung. Je Konto gilt
+/// der zuletzt beobachtete Stand.
+type BankBalance = {
+    Amount: Money
+    ObservedAt: DateTime
+}
+
 /// Woher eine importierte Buchung kommt. Die Herkunft bestimmt das Entstehungs-Ereignis und den
 /// Actor (`importActorOf`): Comdirect mit ihrer Reference oder die ING (ADR 0102, ohne Referenz der Bank,
 /// der `ING:`-Schlüssel steht in `ImportPushInput.ImportId`).
