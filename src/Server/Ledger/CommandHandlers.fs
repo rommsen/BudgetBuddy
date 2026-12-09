@@ -2627,6 +2627,11 @@ let transferPartnerBankImportReason = "Die andere Seite ist ein Bankimport. Ziel
 /// stehen, und ohne YNAB verknüpft sie kein Spiegel mehr.
 let transferPartnerUnknownReason = "BB kennt die andere Seite dieses Übertrags nicht."
 
+/// Eine Aufteilung mit Übertragszeile ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto
+/// falsch da, und eine geänderte Zeile ließe YNABs alte Gegenbuchung verwaist stehen. Den Weg baut ledger-s2f8v.
+/// Ziel wechseln und Aufheben an der Gegenbuchung einer solchen Zeile änderten die Aufteilung mit (ledger-n2c7d).
+let splitTransferWithoutYnabReason = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
+
 /// Der Grund-Text für den Hinweis "Kategorie nicht in YNAB" beim Übertrag.
 let describeTransferPushError (error: YnabError) : string =
     match error with
@@ -2782,11 +2787,49 @@ let private targetPairEvents
     // die auch der Spiegel-Lauf nimmt; die Buchung steht in einem Kassenbuch-Konto, Konten löscht BB nicht.
     | _ -> None, []
 
+/// Hat eine Aufteilung eine Übertragszeile?
+let private hasTransferLine (splits: TransactionSplit list) : bool =
+    splits
+    |> List.exists (fun split ->
+        match split.Target with
+        | ToTransfer _ -> true
+        | _ -> false)
+
+/// Fasst die Buchung einen Übertrag an: ganz (Ziel oder Gegenbuchung) oder als Zeile einer Aufteilung?
+let private touchesTransfer (entry: Entry) : bool =
+    entry.TransferAccountId.IsSome
+    || entry.TransferEntryId.IsSome
+    || hasTransferLine entry.Splits
+    || not entry.SplitTransferCounterparts.IsEmpty
+
+/// Ohne YNAB-Ziel (ledger-n2c7d): warum ein Befehl die andere Seite eines Übertrags nicht allein mitführen kann, oder
+/// `None`. Eine Übertragszeile im Split, ihre Gegenseite und die Gegenbuchung einer solchen Zeile lehnen mit
+/// `splitReason` ab (bis ledger-s2f8v). Ein ganzer Übertrag braucht die andere Seite als Partner (`partner`, aus
+/// `loadPairPartner`), sonst `transferPartnerUnknownReason`. Löschen und Verwerfen nehmen den Partner im selben Anhängen
+/// mit, Ziel wechseln und Aufheben (`setTransferWithoutYnab`, `clearTransferWithoutYnab`) fragen nur ohne Partner.
+let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (partner: Entry option) : Async<string option> =
+    async {
+        if hasTransferLine entry.Splits || not entry.SplitTransferCounterparts.IsEmpty then
+            return Some splitReason
+        elif partner.IsSome || (entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone) then
+            return None
+        else
+            let! linked =
+                match entry.TransferEntryId with
+                | Some id -> Ledger.Persistence.loadEntry id
+                | None -> async.Return None
+            match linked with
+            | Some side when not (List.isEmpty side.Splits) -> return Some splitReason
+            | _ -> return Some transferPartnerUnknownReason
+    }
+
 /// Übertrag setzen oder Ziel wechseln ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): ein eigener Zweig neben dem
 /// Weg mit Ziel, der am Schalter allein bleibt. Das Ziel prüft BB nur gegen die eigene Kontenliste
 /// (`Validation.checkTransferTargetInLedger`), ohne Übertrags-Payee und ohne YNABs Payee-Liste; keine Verknüpfung nötig.
-/// Ist die Buchung schon ein Übertrag, muss BB die andere Seite kennen (`transferPartnerUnknownReason`), R1 gilt wie mit
-/// Ziel. Ereignisse beider Seiten in einem Anhängen (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel.
+/// Ziel gleich Ist: `CategoryUnchanged` vor der Prüfung der anderen Seite. Ist die Buchung schon ein Übertrag, muss BB die andere
+/// Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitTransferWithoutYnabReason`, sonst
+/// `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Ereignisse beider Seiten in einem Anhängen
+/// (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel.
 let private setTransferWithoutYnab
     (now: DateTime)
     (entry: Entry)
@@ -2800,22 +2843,24 @@ let private setTransferWithoutYnab
         | Ok targetAccount ->
             let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
             let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
-            let! partner = loadPairPartner entry
-            let! partnerIsImport = if unchanged then async.Return false else partnerIsBankImport partner
-            if isTransfer && partner.IsNone then
-                return Error transferPartnerUnknownReason
-            elif partnerIsImport then
-                return Error transferPartnerBankImportReason
+            let! names = Ledger.Persistence.loadCategoryNames ()
+            let outcome change =
+                { Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                  Change = change
+                  WriteBack = CategoryNotSent
+                  PreviousTransferAccountId = entry.TransferAccountId }
+            if unchanged then
+                return Ok (outcome CategoryUnchanged)
             else
-                let! names = Ledger.Persistence.loadCategoryNames ()
-                let outcome change =
-                    { Previous = entry.Category |> Option.map (categoryChoiceOf names)
-                      Change = change
-                      WriteBack = CategoryNotSent
-                      PreviousTransferAccountId = entry.TransferAccountId }
-                if unchanged then
-                    return Ok (outcome CategoryUnchanged)
-                else
+                let! partner = loadPairPartner entry
+                let! refusal =
+                    if isTransfer && partner.IsNone then removalRefusalWithoutYnab splitTransferWithoutYnabReason entry partner
+                    else async.Return None
+                let! partnerIsImport = partnerIsBankImport partner
+                match refusal with
+                | Some reason -> return Error reason
+                | None when partnerIsImport -> return Error transferPartnerBankImportReason
+                | None ->
                     let counterpartId, pairEvents = targetPairEvents now accounts entry partner target (newEntryId ())
                     do!
                         Ledger.Persistence.appendAndApply (
@@ -2969,41 +3014,6 @@ let discardTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich o
 let deleteTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht löschen."
 let restoreTransferWithoutYnabReason = "Eine Buchung mit Übertrag lässt sich ohne YNAB noch nicht wiederherstellen."
 
-/// Hat eine Aufteilung eine Übertragszeile?
-let private hasTransferLine (splits: TransactionSplit list) : bool =
-    splits
-    |> List.exists (fun split ->
-        match split.Target with
-        | ToTransfer _ -> true
-        | _ -> false)
-
-/// Fasst die Buchung einen Übertrag an: ganz (Ziel oder Gegenbuchung) oder als Zeile einer Aufteilung?
-let private touchesTransfer (entry: Entry) : bool =
-    entry.TransferAccountId.IsSome
-    || entry.TransferEntryId.IsSome
-    || hasTransferLine entry.Splits
-    || not entry.SplitTransferCounterparts.IsEmpty
-
-/// Ohne YNAB-Ziel (ledger-n2c7d): warum Löschen oder Verwerfen die Buchung nicht allein wegnehmen kann, oder `None`.
-/// Eine Übertragszeile im Split, ihre Gegenseite und die Gegenbuchung einer solchen Zeile lehnen mit `splitReason` ab
-/// (bis ledger-s2f8v). Ein ganzer Übertrag braucht die andere Seite als Partner (`partner`, aus `loadPairPartner`),
-/// sonst `transferPartnerUnknownReason`. Mit Partner nehmen beide Befehle sie im selben Anhängen mit.
-let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (partner: Entry option) : Async<string option> =
-    async {
-        if hasTransferLine entry.Splits || not entry.SplitTransferCounterparts.IsEmpty then
-            return Some splitReason
-        elif partner.IsSome || (entry.TransferAccountId.IsNone && entry.TransferEntryId.IsNone) then
-            return None
-        else
-            let! linked =
-                match entry.TransferEntryId with
-                | Some id -> Ledger.Persistence.loadEntry id
-                | None -> async.Return None
-            match linked with
-            | Some side when not (List.isEmpty side.Splits) -> return Some splitReason
-            | _ -> return Some transferPartnerUnknownReason
-    }
-
 /// „Neue Buchung“ als Übertrag ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben dem Weg mit
 /// Ziel: das Konto wie bei jeder erfassten Buchung (`Validation.resolveLedgerBookingAccounts`), das Ziel nur gegen die
 /// Kassenbuch-Konten (`Validation.checkTransferTargetInLedger`, ohne Übertrags-Payee, ohne YNABs Payee-Liste). Dann
@@ -3054,9 +3064,18 @@ let private addTransferBookingWithoutYnab
                     side
                     None
                     (CounterpartAdded (counterpartId, targetAccount.Id, Some account.YnabAccountId, account.Name))
-            let! _ = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None tools.TriggerMirror input
+            // Ohne Push liefert `addCashExpenseWith` heute immer `Ok`; ein `Error` meldete wie der Weg mit Ziel den Grund.
+            let! result = addCashExpenseWith followUps pairEventsOf UserInBb now entryId None tools.TriggerMirror input
             let (EntryId id) = entryId
-            return Ok { EntryId = id; AccountName = account.Name; PushFailure = None }
+            return
+                Ok {
+                    EntryId = id
+                    AccountName = account.Name
+                    PushFailure =
+                        match result with
+                        | Ok _ -> None
+                        | Error err -> Some (ynabErrorText err)
+                }
     }
 
 /// Der Befehl "Buchung erfassen" (ledger-at63w): eine Buchung auf einem Konto ohne Import, mit
@@ -3279,7 +3298,8 @@ let private clearTransfer
     }
 
 /// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
-/// andere Seite kennen (`transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Dann `EntryTransferTargetClearedInBb`
+/// andere Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitTransferWithoutYnabReason`,
+/// sonst `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Dann `EntryTransferTargetClearedInBb`
 /// (Payee von vor dem Übertrag, ohne ihn „ohne Payee“) und im selben Anhängen das Wegnehmen der anderen Seite. Keine
 /// Verknüpfung nötig, kein Push, kein Fehlschlag. Läuft innerhalb von `setEntryCategory`.
 let private clearTransferWithoutYnab
@@ -3291,9 +3311,7 @@ let private clearTransferWithoutYnab
     async {
         let! partner = loadPairPartner entry
         match entry.TransferAccountId, partner with
-        | None, _
-        | _, None -> return Error transferPartnerUnknownReason
-        | Some oldTarget, partner ->
+        | Some oldTarget, Some _ ->
             let! partnerIsImport = partnerIsBankImport partner
             if partnerIsImport then
                 return Error transferPartnerBankImportReason
@@ -3316,6 +3334,9 @@ let private clearTransferWithoutYnab
                           Change = CategoryChanged
                           WriteBack = CategoryNotSent
                           PreviousTransferAccountId = Some oldTarget }
+        | _ ->
+            let! refusal = removalRefusalWithoutYnab splitTransferWithoutYnabReason entry partner
+            return Error (refusal |> Option.defaultValue transferPartnerUnknownReason)
     }
 
 /// Der Befehl `setEntryCategory` (ADR 0055): lädt die Buchung, lehnt Unzulässiges ab
@@ -3355,6 +3376,7 @@ let setEntryCategory
                     match targetRef with
                     | Error reason -> return Error reason
                     | Ok newCategory when blocked = Some SkipTransfer ->
+                        // Den Weg wählen allein die Übertrags-Werkzeuge (`transfer`); `push` spielt beim Aufheben keine Rolle.
                         match transfer with
                         | Some transfer -> return! clearTransfer now transfer entry names newCategory
                         | None -> return! clearTransferWithoutYnab now entry names newCategory
@@ -3905,10 +3927,6 @@ let describeSplitPushErrorOf (subject: string) (error: YnabError) : string =
 /// Der Grund-Text für Fehler um den Split-Schreibweg herum (Konto-Prüfung, Budget-Konten), ohne
 /// den Satz zum Spiegel: dort geht keine Buchung hinaus.
 let describeSplitPushError (error: YnabError) : string = rejectionText splitPushSubject error
-
-/// Eine Aufteilung mit Übertragszeile ohne YNAB-Ziel (ledger-h5d2n): ohne Gegenbuchung in BB stünde das Zielkonto
-/// falsch da, und eine geänderte Zeile ließe YNABs alte Gegenbuchung verwaist stehen. Den Weg baut ledger-s2f8v.
-let splitTransferWithoutYnabReason = "Eine Aufteilung mit Übertrag lässt sich ohne YNAB noch nicht ändern."
 
 /// Der Grund, wenn die Prüfung auf ein Tracking-Konto scheitert (Split und Betrag eines Übertrags).
 let accountCheckFailedText (error: YnabError) : string =
@@ -5389,7 +5407,8 @@ let private transferAmountWithoutYnab (now: DateTime) (entry: Entry) (newAmount:
 /// YNABs alten Betrag zurück. Läuft unter der Schreib-Sperre (`WriteGuard`). Die `import_id` und
 /// die Bank-Referenz eines Comdirect-Imports bleiben: das Update schickt nur `amount`. `isTrackingAccount` ist ohne
 /// YNAB-Ziel `None` (ledger-h5d2n): dann gilt kein Konto als Tracking-Konto. Einen ganzen Übertrag ohne YNAB-Ziel
-/// (`push = None`) ändert der eigene Zweig `transferAmountWithoutYnab` an beiden Seiten (ledger-n2c7d).
+/// (`push = None`) ändert der eigene Zweig `transferAmountWithoutYnab` an beiden Seiten (ledger-n2c7d). Eine aufgeteilte
+/// Buchung geht auch mit Verweis auf eine Gegenbuchung den Weg der Aufteilung (`amountSplitRouteReason`).
 let setEntryAmount
     (now: DateTime)
     (push: AmountPush option)
@@ -5402,7 +5421,8 @@ let setEntryAmount
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when push.IsNone && isWholeTransfer entry -> return! transferAmountWithoutYnab now entry newAmount
+            | Some entry when push.IsNone && isWholeTransfer entry && List.isEmpty entry.Splits ->
+                return! transferAmountWithoutYnab now entry newAmount
             | Some entry ->
                 let! partner = loadTransferPartner entry
                 let! lockReason = amountLockReason push.IsSome isTrackingAccount entry partner
