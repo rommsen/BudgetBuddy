@@ -4,7 +4,7 @@ title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch
 scope: global
 status: accepted
 date: 2026-12-06
-related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ledger-v7c6q]
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
 ---
 
@@ -136,5 +136,6 @@ Ohne YNAB-Ziel holt Wiederherstellen einen ganzen Übertrag an beiden Seiten in 
 ## Nachtrag 2026-12-09 (ledger-s2f8v, beim Verfeinern beschlossen): Punkt 6 ohne YNAB-Ziel
 Punkt 6 wird ohne YNAB-Ziel mit ledger-s2f8v umgesetzt (ADR 0113, Nachtrag ledger-s2f8v). Mit der Task entfallen
 `splitTransferWithoutYnabReason` und die Sätze zu Löschen, Verwerfen und Wiederherstellen für Übertragszeilen im Split.
-Neu ist „BB kennt die Gegenbuchung dieser Übertragszeile nicht.“ für Alt-Splits ohne bekannte Gegenbuchung, bis
-ledger-v7c6q den Altbestand verknüpft hat.
+Neu ist „BB kennt die Gegenbuchung dieser Übertragszeile nicht.“ für Alt-Splits ohne bekannte Gegenbuchung. In der Produktion
+gibt es keinen solchen Split: der Vollabruf der Generation 1 (ledger-nkwqb) hat alle 210 Übertragszeilen verknüpft
+(gezählt am 2026-12-09), ledger-v7c6q ist verworfen.

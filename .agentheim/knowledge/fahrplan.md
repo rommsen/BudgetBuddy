@@ -4,8 +4,16 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09, nach infrastructure-w7x9j (check:readme-delta prüft Handänderungen); `todo/` ist
-leer, der Review-Lauf über infrastructure-w7x9j ist gelaufen (5ac867c0), nicht deployt.
+Zuletzt aktualisiert: 2026-12-09, ledger-v7c6q (Altbestand der Split-Gegenbuchungen verknüpfen) verworfen; `todo/` ist
+leer, `main` ist seit dem Deploy (5d955814) um ledger-s2f8v und infrastructure-w7x9j weiter, nicht deployt.
+
+- **2026-12-09 (Etappe 4 Punkt 4, ledger-v7c6q verworfen):** Die 197 unverknüpften Alt-Splits gab es nur in der Dev-DB
+  (Stand 08.11.). Dort lief der Vollabruf der Generation 1 (ledger-nkwqb, 13.11.) nie, und der Spiegel verknüpft nur,
+  was er in einem Lauf sieht. Gezählt an einer Kopie der Produktion: 201 Splits mit 210 Übertragszeilen (9 mit zwei
+  Zeilen), alle verknüpft, jede Gegenbuchung zeigt zurück, keine in YNAB gelöscht. Verweise in ADR 0112, ADR 0113 und
+  der Ledger-README nachgezogen. Lehre: Zahlen vor dem Schalter an der Produktion zählen, nicht an der Dev-DB.
+  **Nächster Schritt:** Punkt 5 (Abgleich) oder Punkt 6 (Report) verfeinern, beide vor Januar. Punkt 4 ist bis auf
+  banking-import-m7b3z (Import-Push ohne Ziel, nach rw1j5) fertig. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Gate, aus `/learn`):** infrastructure-w7x9j ist gebaut und integriert (10056e2b, Verifier PASS in
   Iteration 1). Anlass: viermal Verifier-FAIL, weil ein README-Satz einen nicht angeschlossenen Weg als live beschrieb.
@@ -15,7 +23,7 @@ leer, der Review-Lauf über infrastructure-w7x9j ist gelaufen (5ac867c0), nicht 
   ledger-s2f8v: Iteration 1 rot, Iteration 2 grün. Zwei Kann-Zeilen in infrastructure-hgbey. Gate auf `main`:
   `VERIFY: PASS` (dotnet 6785, node 454). Nicht deployt (nur Werkzeug), nicht gepusht.
   Review-Lauf (review-tests): 9 Funde behoben (5ac867c0), 1 verworfen; sechs überlebende Mutanten jetzt rot. Gate danach `VERIFY: PASS` (node 456).
-  **Nächster Schritt:** ledger-v7c6q (Altbestand der
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** ledger-v7c6q (Altbestand der
   Split-Gegenbuchungen verknüpfen) verfeinern. Weiter empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 (Etappe 4 Punkt 4, Übertragszeilen im Split ohne YNAB-Ziel gebaut):** ledger-s2f8v ist mit Roman verfeinert,
@@ -1201,8 +1209,9 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    g6x1m; abgeteilt aus t8k2h), [x] `ledger-q5p0v` (Probelauf gegen YNAB für Überträge), [x] `ledger-g6x1m`
    (Gegenbuchung in BB mit YNAB-Ziel, beide Seiten als Paar, der Spiegel verknüpft YNABs), ~~`ledger-r8b3k`~~
    (Wiederherstellen mit Ziel, gestrichen), [x] `ledger-n2c7d` (Überträge ohne YNAB-Ziel, Ablehnungen fallen,
-   Wiederherstellen abgeteilt), [ ] `ledger-w4r8t` (Wiederherstellen ohne Ziel), [ ] `ledger-s2f8v` (Übertragszeilen im Split, nur ohne Ziel), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
-   [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). Die Sperren durch `Reconciled`
+   Wiederherstellen abgeteilt), [x] `ledger-w4r8t` (Wiederherstellen ohne Ziel), [x] `ledger-s2f8v` (Übertragszeilen im Split, nur ohne Ziel), [x] `ledger-c9j4q` (Bobs Push ohne Ziel),
+   [ ] `banking-import-m7b3z` (Import-Push ohne Ziel, nach `banking-import-rw1j5`). ~~`ledger-v7c6q`~~ (Altbestand der
+   Split-Gegenbuchungen, verworfen 2026-12-09: in der Produktion alle 210 Übertragszeilen schon verknüpft). Die Sperren durch `Reconciled`
    bleiben bei Punkt 5.
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
    Kontostand und Bankstand reicht. Beim Verfeinern prüfen, ob BB den Bankstand heute neben dem Kontostand zeigt, und

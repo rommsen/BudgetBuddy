@@ -4,7 +4,7 @@ title: Gegenbuchung eines Übertrags in BB, der Übertrag als Paar gleichrangige
 scope: ledger
 status: accepted
 date: 2026-12-07
-related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t, ledger-v7c6q]
+related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t]
 related_adrs: ["0112", "0016", "0021", "0089", "0091", "0092", "0015", "0083"]
 ---
 
@@ -125,7 +125,8 @@ Neue Schlüssel beginnen mit `bb:`. F3 gilt für Löschen auch an der Gegenbuchu
 Split-Buchung samt aller Gegenbuchungen mit, auch einen Bankimport; Wiederherstellen holt die ganze Gruppe zurück. Ziel
 wechseln, Aufheben und Betrag lehnen an der Gegenbuchung einer Zeile ab, abweichend von Punkt 5: die Zeile gehört dem Split
 der Ursprungsbuchung. Kennt BB zu einer Übertragszeile keine Gegenbuchung, lehnen Split ändern, Löschen, Verwerfen und
-Wiederherstellen ab; den Altbestand verknüpft ledger-v7c6q, solange der Spiegel läuft. Mit YNAB-Ziel bleibt der Weg über
+Wiederherstellen ab; den Altbestand hat der Vollabruf der Generation 1 (ledger-nkwqb)
+schon verknüpft, in der Produktion alle 210 Zeilen (gezählt am 2026-12-09, ledger-v7c6q verworfen). Mit YNAB-Ziel bleibt der Weg über
 `pushSplitState` und `linkSplitTransferCounterparts`. Gebaut mit ledger-s2f8v, ohne Aufrufer in der Produktion bis Etappe 4
 Punkt 7.
 
