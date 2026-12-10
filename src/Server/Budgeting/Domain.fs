@@ -1869,16 +1869,21 @@ let OutlierFactor = 1.5m
 /// ... und mindestens um diesen Betrag (€).
 let OutlierMinimumGap = 50m
 
-/// Die Monate von `first` bis `last` (Monatserste, beide einschließlich), je mit ihrer Art gegen den Monat des
-/// Berliner Kalendertags `today` (vergangen, laufend, künftig).
-let reportMonths (first: DateTime) (last: DateTime) (today: DateOnly) : ReportMonth list =
-    let running = currentMonthKey today
+/// Die Monatsersten von `first` bis `last`, beide einschließlich, aufsteigend.
+let reportMonthFirsts (first: DateTime) (last: DateTime) : DateTime list =
     let start = DateTime(first.Year, first.Month, 1)
     let stop = DateTime(last.Year, last.Month, 1)
     List.unfold (fun (m: DateTime) -> if m > stop then None else Some (m, m.AddMonths 1)) start
-    |> List.map (fun m ->
-        let key = monthKeyOf m
-        { Month = key; Kind = monthKind running key })
+
+/// Der Monat des Reports zum Monatsersten `firstDay`, mit seiner Art gegen den Monat des Berliner Kalendertags `today`
+/// (vergangen, laufend, künftig).
+let reportMonth (today: DateOnly) (firstDay: DateTime) : ReportMonth =
+    let key = monthKeyOf firstDay
+    { Month = key; Kind = monthKind (currentMonthKey today) key }
+
+/// Die Monate von `first` bis `last` (Monatserste, beide einschließlich), je mit ihrer Art (`reportMonth`).
+let reportMonths (first: DateTime) (last: DateTime) (today: DateOnly) : ReportMonth list =
+    reportMonthFirsts first last |> List.map (reportMonth today)
 
 /// Ist der Monat voll? Nur vergangene Monate: der laufende und künftige zählen nicht in den Durchschnitt.
 let private isFullMonth (m: ReportMonth) : bool = m.Kind = PastMonth
@@ -1925,11 +1930,16 @@ type IncomeExpenseInputs = {
 
 /// Die Beträge je Monat (Folge von `months`) aus Paaren Monatserster und Betrag; ein Monat ohne Paar ist 0.
 let private amountsByMonth (months: ReportMonth list) (sums: (DateTime * Money) list) : decimal list =
-    months
-    |> List.map (fun m -> sums |> List.filter (fun (day, _) -> monthKeyOf day = m.Month) |> List.sumBy (fun (_, money) -> money.Amount))
+    let byMonth =
+        sums
+        |> List.groupBy (fun (day, _) -> monthKeyOf day)
+        |> List.map (fun (key, pairs) -> key, pairs |> List.sumBy (fun (_, money) -> money.Amount))
+        |> Map.ofList
+    months |> List.map (fun m -> byMonth |> Map.tryFind m.Month |> Option.defaultValue 0m)
 
+/// Die Summe je Monat über Zeilen, die je Monat einen Betrag tragen (Folge von `months`).
 let private columnSums (months: ReportMonth list) (rows: decimal list list) : decimal list =
-    months |> List.mapi (fun i _ -> rows |> List.sumBy (fun row -> row.[i]))
+    rows |> List.fold (List.map2 (+)) (months |> List.map (fun _ -> 0m))
 
 /// Ein leerer oder nur aus Leerzeichen bestehender Payee zählt als „ohne Payee“.
 let private payeeKey (payee: string option) : string option =
