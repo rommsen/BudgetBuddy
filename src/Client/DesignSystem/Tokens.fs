@@ -214,6 +214,8 @@ module Margin =
 module Radius =
     let sm = "rounded-md"   // 6px - Small elements
     let md = "rounded-lg"   // 8px - Buttons, inputs
+    /// 10px: Kacheln (Report-Kacheln im Sheet einer Zeile, budgeting-rp097).
+    let tile = "rounded-[10px]"
     let lg = "rounded-xl"   // 12px - Cards
     let xl = "rounded-2xl"  // 16px - Modals
     let full = "rounded-full" // Pills, circles
