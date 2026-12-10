@@ -166,7 +166,11 @@ let transitionTests =
         // Scrollstand (ledger-ct3cx, vorher `LoadEntries` mit Neuaufbau).
         testCase "Nach einem Abruf laden Übersicht, Zähler, Importzeile und eine offene Kassenbuch-Liste neu" <| fun () ->
             let after page = dispatched (State.fetchExternalCmd (rootModel page) (Components.Fetch.Types.FetchFinished None))
-            Expect.equal (after Overview) [ State.OverviewMsg ReloadRequested ] "auf der Übersicht"
+            // ledger-j7ke3: außerhalb des Kassenbuchs lädt der Bankvergleich neu, im Kassenbuch über `LoadBalances`.
+            Expect.equal
+                (after Overview)
+                [ State.OverviewMsg ReloadRequested; State.LedgerMsg Components.Ledger.Types.LoadBankComparison ]
+                "auf der Übersicht"
             Expect.equal
                 (after Ledger)
                 [ State.OverviewMsg ReloadRequested
@@ -182,7 +186,7 @@ let transitionTests =
                 { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "6 neue Buchungen" }
             let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
             match messages with
-            | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
+            | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested; State.LedgerMsg Components.Ledger.Types.LoadBankComparison ] ->
                 Expect.equal (message.Tone, message.Action, message.Detail, message.Act) (FeedbackOk, "Abgerufen", Some "6 neue Buchungen", None) "Meldung"
                 Expect.equal (FeedbackSlot.toastText message) "Abgerufen · 6 neue Buchungen" "PC-Toast"
             | other -> failtest $"%A{other}"
@@ -194,7 +198,7 @@ let transitionTests =
                 { Tone = FeedbackError; Action = "ING nicht abgerufen"; Detail = "2 neue Buchungen" }
             let messages = dispatched (State.fetchExternalCmd (rootModel Overview) (Components.Fetch.Types.FetchFinished (Some result)))
             match messages with
-            | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested ] ->
+            | [ State.ShowFeedback message; State.OverviewMsg ReloadRequested; State.LedgerMsg Components.Ledger.Types.LoadBankComparison ] ->
                 Expect.equal (message.Tone, message.Action, message.Detail) (FeedbackError, "ING nicht abgerufen", Some "2 neue Buchungen") "Meldung"
                 Expect.equal (message.Act |> Option.map (fun a -> a.Label, a.Kind)) (Some ("Ansehen", ShowFetchResult)) "Ansehen"
                 // Review-Fund: das Detail ist die Zahl des Abrufs, kein Grund. Am PC „ · “ wie ohne Problem, nicht „: “.

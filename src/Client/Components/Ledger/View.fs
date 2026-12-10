@@ -944,22 +944,27 @@ let private balancesNoticeView
     balancesNotice balances refreshError
     |> Option.map (fun n -> ErrorDisplay.cardCompactWith n.RetryLabel n.Text (Some (fun () -> dispatch n.Retry)))
 
-/// Der Untertitel der Seite nach einem Spiegel-Lauf, kurz (`ledger-n4vte`):
-/// "Gespiegelt heute 22:24". Ein gescheiterter Lauf steht genauso sichtbar da wie
-/// ein Erfolg (ADR 0014). Reine Funktion mit explizitem `today`, damit sie ohne
-/// Systemzeit testbar ist.
-let mirrorRunSubtitle (today: DateTime) (run: MirrorRunStatus) : string =
-    let local = run.RanAt.ToLocalTime()
+/// Ein Zeitpunkt kurz in Ortszeit (Berlin auf Romans Geräten, die Tests laufen mit `TZ=Europe/Berlin`): „heute 21:30“,
+/// „gestern 21:30“, sonst „03.10. 21:30“. Der Formatierer für „Gespiegelt …“ und den Bankvergleich (ledger-j7ke3).
+let dayTimeText (today: DateTime) (at: DateTime) : string =
+    let local = at.ToLocalTime()
     let day =
         match (local.Date - today.Date).Days with
         | 0 -> "heute"
         | -1 -> "gestern"
         | _ -> local.ToString("dd.MM.", germanCulture ())
     let time = local.ToString("HH:mm", germanCulture ())
+    $"{day} {time}"
 
+/// Der Untertitel der Seite nach einem Spiegel-Lauf, kurz (`ledger-n4vte`):
+/// "Gespiegelt heute 22:24". Ein gescheiterter Lauf steht genauso sichtbar da wie
+/// ein Erfolg (ADR 0014). Reine Funktion mit explizitem `today`, damit sie ohne
+/// Systemzeit testbar ist.
+let mirrorRunSubtitle (today: DateTime) (run: MirrorRunStatus) : string =
+    let at = dayTimeText today run.RanAt
     match run.Outcome with
-    | MirrorRunSucceeded _ -> $"Gespiegelt {day} {time}"
-    | MirrorRunFailed message -> $"Spiegeln gescheitert {day} {time}: {message}"
+    | MirrorRunSucceeded _ -> $"Gespiegelt {at}"
+    | MirrorRunFailed message -> $"Spiegeln gescheitert {at}: {message}"
 
 /// Der Status des letzten Spiegel-Laufs als Unterzeile der Seite.
 let private lastRunSubtitle (status: RemoteData<MirrorRunStatus option>) : string option =
@@ -3525,6 +3530,61 @@ let private filterChipBar
          @ [ Input.searchFieldCompact ledgerSearchTestId "Buchungen durchsuchen" "Suchen…" model.SearchDraft (fun text -> dispatch (SetSearchDraft text)) ])
 
 // ============================================
+// Bankvergleich (ledger-j7ke3, ADR 0114 Punkt 5)
+// ============================================
+
+/// Was der Kopf zum Bankvergleich des gewählten Kontos zeigt (ledger-j7ke3, ADR 0114 Punkt 5).
+type BankComparisonDisplay =
+    /// Differenz 0: „Bank stimmt · heute 21:30“.
+    | BankMatches of text: string
+    /// Differenz ungleich 0: „Weicht um +12,40 € von der Bank ab“ und die Zeilen Bank, Bestätigt, Noch nicht bei der Bank.
+    | BankDiffers of headline: string * rows: Card.BankComparisonRow list
+
+/// Weicht der Kontostand ab? Ja, sobald die Differenz auf den Cent gerundet nicht 0,00 € ist.
+let private differs (comparison: BankComparisonView) : bool =
+    roundHalfUp (comparison.Difference.Amount * 100m) <> 0m
+
+/// Der Bankvergleich im Kopf: nur bei einem gewählten Konto mit Bankstand und geladenem Vergleich. „Alle Konten“, ein
+/// Konto ohne Bankstand, ein laufender oder gescheiterter Abruf: nichts. Die Differenz trägt immer ein Vorzeichen, die
+/// Beträge stehen wie im übrigen Kassenbuch (`Money.formatAmountText`), der Zeitpunkt wie „Gespiegelt …“ (`dayTimeText`).
+let bankComparisonDisplay
+    (today: DateTime)
+    (comparisons: RemoteData<BankComparisonView list>)
+    (selected: AccountFilter option)
+    : BankComparisonDisplay option =
+    match selected, comparisons with
+    | Some (OneAccount accountId), Success loaded ->
+        loaded
+        |> List.tryFind (fun c -> c.AccountId = accountId)
+        |> Option.map (fun c ->
+            let at = dayTimeText today c.BankBalanceObservedAt
+            let amount (signed: bool) (money: Money) = Money.formatAmountText signed true money.Amount money.Currency
+            if differs c then
+                BankDiffers (
+                    $"Weicht um {amount true c.Difference} von der Bank ab",
+                    [ { Label = $"Bank, {at}"; Value = amount false c.BankBalance; Muted = false }
+                      { Label = "Bestätigt"; Value = amount false c.ConfirmedBalance; Muted = false }
+                      { Label = "Noch nicht bei der Bank"; Value = amount false c.NotYetAtBank; Muted = true } ]
+                )
+            else
+                BankMatches $"Bank stimmt · {at}")
+    | _ -> None
+
+/// Die Konten, deren Stand von der Bank abweicht (Seitenleiste am PC: „weicht ab“ unter dem Namen). Ohne geladenen
+/// Vergleich keine.
+let deviatingAccountIds (comparisons: RemoteData<BankComparisonView list>) : Set<Guid> =
+    match comparisons with
+    | Success loaded -> loaded |> List.filter differs |> List.map (fun c -> c.AccountId) |> Set.ofList
+    | _ -> Set.empty
+
+/// Der Bankvergleich als Element. `extraClass` an der Abweichung: am PC links bündig mit Mindestbreite, am Handy volle
+/// Breite.
+let bankComparisonView (extraClass: string) (display: BankComparisonDisplay) : ReactElement =
+    match display with
+    | BankMatches text -> Card.bankMatch "ledger-bank-match" text
+    | BankDiffers (headline, rows) -> Card.bankDeviation "ledger-bank-deviation" extraClass headline rows
+
+// ============================================
 // Kassenbuch unter 1024 px: Kontowahl, Suche, Filter-Knopf, gesetzte Filter (ledger-d9z3n)
 // ============================================
 
@@ -3757,6 +3817,15 @@ let private handyControls
     let chips = Components.Ledger.State.activeFilters model
     React.Fragment [
         accountField dispatch model accounts balances
+        // Der Bankvergleich unter dem Feld „Konto“, über Suche und Filter (ledger-j7ke3, Skizze Board D). `-mt-1.5`
+        // rückt ihn auf 10 px an das Feld wie in der Skizze.
+        match bankComparisonDisplay (Client.BerlinDate.today ()) model.BankComparison model.SelectedFilter with
+        | Some display ->
+            Html.div [
+                prop.className "-mt-1.5"
+                prop.children [ bankComparisonView "w-full" display ]
+            ]
+        | None -> Html.none
         Html.div [
             prop.custom ("data-testid", "ledger-handy-filters")
             // `-mt-2` zieht die Zone um 8 px in den 16-px-Abstand des umgebenden `Primitives.Stack.md`, mit `py-1`
@@ -5156,6 +5225,15 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                         Some (ledgerHeaderLineView (ledgerHeaderLine accounts balances model.SelectedFilter (lastRunSubtitle model.LastMirrorRun)))
                     Actions = headerActions []
                     TitleStyle = PageHeader.Calm }
+            // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er
+            // unter dem Feld „Konto“ (`handyControls`). Ohne Vergleich fehlt das Element ganz.
+            match bankComparisonDisplay today model.BankComparison model.SelectedFilter with
+            | Some display ->
+                Html.div [
+                    prop.className "hidden lg:flex -mt-2 mb-3"
+                    prop.children [ bankComparisonView "min-w-[340px]" display ]
+                ]
+            | None -> Html.none
             tabsBar tabs dispatch
 
             match model.Accounts with

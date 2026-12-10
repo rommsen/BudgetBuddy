@@ -914,6 +914,18 @@ let private calmListSection =
                             )
                         Actions = [ Button.secondary "Jetzt spiegeln" ignore; Button.primary "Buchung" ignore ]
                         TitleStyle = PageHeader.Calm }
+                note "Bankvergleich (ledger-j7ke3): unter der Kopfzeile eines Kontos mit Bankstand. Passt er, Card.bankMatch; weicht er ab, Card.bankDeviation mit der Abweichung in Gelb und den Zeilen Bank, Bestätigt, Noch nicht bei der Bank. Am PC mindestens 340 px, am Handy volle Breite. In der Seitenleiste dazu „weicht ab“ (SidebarAccount.Hint)."
+                Card.bankMatch "styleguide-bank-match" "Bank stimmt · heute 21:30"
+                Html.div [
+                    prop.className "flex"
+                    prop.children [
+                        Card.bankDeviation "styleguide-bank-deviation" "min-w-[340px]" "Weicht um +12,40 € von der Bank ab" [
+                            { Label = "Bank, heute 21:30"; Value = "3.237,67 €"; Muted = false }
+                            { Label = "Bestätigt"; Value = "3.225,27 €"; Muted = false }
+                            { Label = "Noch nicht bei der Bank"; Value = "-45,00 €"; Muted = true }
+                        ]
+                    ]
+                ]
                 note "Sortierbare Kopfzelle (ledger-bn913): aktiv aufsteigend, aktiv absteigend, nicht aktiv. Der Pfeil steht nur am aktiven Kopf, aria-sort trägt die Richtung."
                 Table.view { Table.defaultTableProps with Variant = Table.Hover } [
                     Table.thead (keyed [
@@ -2509,9 +2521,9 @@ let private navigationSection =
           OnBrand = ignore
           Accounts =
             Navigation.SidebarAccountsShown
-                [ { Key = "alle"; Label = "Alle Konten"; Value = Navigation.AccountAmount (4300m, "EUR"); IsActive = false; OnClick = ignore }
-                  { Key = "giro"; Label = "Girokonto"; Value = Navigation.AccountAmount (2418.07m, "EUR"); IsActive = true; OnClick = ignore }
-                  { Key = "karte"; Label = "Kreditkarte"; Value = Navigation.AccountAmount (-312.40m, "EUR"); IsActive = false; OnClick = ignore } ]
+                [ { Key = "alle"; Label = "Alle Konten"; Value = Navigation.AccountAmount (4300m, "EUR"); IsActive = false; Hint = None; OnClick = ignore }
+                  { Key = "giro"; Label = "Girokonto"; Value = Navigation.AccountAmount (2418.07m, "EUR"); IsActive = true; Hint = Some "weicht ab"; OnClick = ignore }
+                  { Key = "karte"; Label = "Kreditkarte"; Value = Navigation.AccountAmount (-312.40m, "EUR"); IsActive = false; Hint = None; OnClick = ignore } ]
           OverviewCount = 4
           HideBottomBar = false }
     section "21. Navigation" [

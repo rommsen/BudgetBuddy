@@ -314,3 +314,54 @@ let emptyState (icon: ReactElement) (title: string) (description: string) (actio
             | None -> ()
         ]
     ]
+
+// ============================================
+// Bankvergleich (ledger-j7ke3, Skizze Board B und D)
+// ============================================
+
+/// Eine Zeile im Block `bankDeviation`: links die Bezeichnung in `text-muted`, rechts der Betrag in Mono, hell
+/// (`text-primary`) oder gedämpft (`text-secondary`, „Noch nicht bei der Bank“).
+type BankComparisonRow = {
+    Label: string
+    Value: string
+    Muted: bool
+}
+
+/// Der Kontostand passt zur Bank: eine kleine Zeile ohne Rahmen, 12 px in `text-muted`, davor ein Haken in
+/// `text-secondary` („✓ Bank stimmt · heute 21:30“).
+let bankMatch (testId: string) (text: string) =
+    Html.p [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex items-center gap-1.5 {FontSizes.xs} {Colors.textMuted}"
+        prop.children [
+            Html.span [ prop.ariaHidden true; prop.className Colors.textSecondary; prop.text "✓" ]
+            Html.span [ prop.text text ]
+        ]
+    ]
+
+/// Der Kontostand weicht von der Bank ab: ein kleiner Block mit gedämpftem gelbem Rand auf `bg-app`, Radius 10 px,
+/// oben die Abweichung 13 px in `attention` (braucht dich, kein Fehler, §2, mit Wort), darunter die Zeilen 12 px.
+/// Die Breite gibt der Aufrufer (`extraClass`): am PC mindestens 340 px links bündig, am Handy die volle Breite.
+let bankDeviation (testId: string) (extraClass: string) (headline: string) (rows: BankComparisonRow list) =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex flex-col gap-[3px] rounded-[10px] border border-attention/20 {Backgrounds.void'} px-3 py-2 {extraClass}"
+        prop.children [
+            Html.p [ prop.className $"{FontSizes.compact} {Colors.attention} pb-0.5"; prop.text headline ]
+            yield! rows |> List.map (fun row ->
+                Html.div [
+                    prop.key row.Label
+                    prop.className $"flex items-baseline justify-between gap-3 {FontSizes.xs} {Colors.textMuted}"
+                    prop.children [
+                        Html.span [ prop.className "min-w-0"; prop.text row.Label ]
+                        Html.span [
+                            prop.className (
+                                $"{Fonts.mono} tabular-nums whitespace-nowrap "
+                                + (if row.Muted then Colors.textSecondary else Colors.textPrimary)
+                            )
+                            prop.text row.Value
+                        ]
+                    ]
+                ])
+        ]
+    ]

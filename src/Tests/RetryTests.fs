@@ -151,7 +151,10 @@ let tests =
                   "State.fs", [ "getCategories" ]
                   "Components/Ledger/State.fs",
                   [ "getLedgerAccounts"; "getLedgerAccounts"; "getLastMirrorRun"; "getLenaFlagSettings"
-                    "getLedgerAccountBalances"; "getLedgerEntriesPage"; "getLedgerEntriesPage"; "getLedgerEntriesPage"
+                    "getLedgerAccountBalances"
+                    // ledger-j7ke3: der Bankvergleich lädt mit den Kontoständen.
+                    "getBankComparison"
+                    "getLedgerEntriesPage"; "getLedgerEntriesPage"; "getLedgerEntriesPage"
                     "getEntryHistory"; "getPayeeCategorySuggestions"
                     // ledger-fxt09: die Payees des ganzen Kassenbuchs für die Payee-Auswahl.
                     "getLedgerPayeeSuggestions"

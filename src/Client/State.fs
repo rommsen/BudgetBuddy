@@ -590,9 +590,14 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
             | None -> ()
             Cmd.map OverviewMsg (Cmd.ofMsg Components.Overview.Types.ReloadRequested)
             if isLedgerPage model.CurrentPage then
-                // Im Hintergrund: Auswahl, Seiten und Scrollstand bleiben (ledger-ct3cx).
+                // Im Hintergrund: Auswahl, Seiten und Scrollstand bleiben (ledger-ct3cx). `LoadBalances` lädt den
+                // Bankvergleich mit.
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.RefreshEntries)
                 Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBalances)
+            else
+                // Der Abruf bringt einen neuen Bankstand; „weicht ab“ in der Seitenleiste steht auf jeder Seite
+                // (ledger-j7ke3, Verifier iteration 1).
+                Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadBankComparison)
         ]
 
 /// Ausgehende Aufrufe des Root-`update` als Funktionswerte (Doktrin Punkt 1): unter .NET wirft

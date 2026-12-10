@@ -45,6 +45,9 @@ type SidebarAccount = {
     Value: AccountValue
     /// Gewählt im Kassenbuch: Akzentstrich links und `surface-elevated`.
     IsActive: bool
+    /// Ein kurzer Hinweis unter dem Namen, 11 px in `attention` („weicht ab“, ledger-j7ke3). Ohne Hinweis bleibt die
+    /// Zeile 34 px hoch.
+    Hint: string option
     OnClick: unit -> unit
 }
 
@@ -243,13 +246,27 @@ let private accountRow (account: SidebarAccount) =
         prop.custom ("data-testid", "sidebar-account")
         if account.IsActive then prop.custom ("aria-current", "true")
         prop.className (
-            $"w-full h-[34px] shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 {FontSizes.compact} text-left transition-colors "
+            $"w-full shrink-0 flex items-center justify-between gap-2 px-2.5 rounded-sm border-l-2 {FontSizes.compact} text-left transition-colors "
+            + (if account.Hint.IsSome then "min-h-[34px] py-1.5 " else "h-[34px] ")
             + if account.IsActive then $"{Backgrounds.surface} border-l-accent {Colors.textPrimary}"
               else $"border-l-transparent {Colors.textSecondary} hover:bg-surface-hover hover:text-text-primary"
         )
         prop.onClick (fun _ -> account.OnClick ())
         prop.children [
-            Truncate.text "min-w-0" account.Label
+            match account.Hint with
+            | Some hint ->
+                Html.span [
+                    prop.className "flex min-w-0 flex-col"
+                    prop.children [
+                        Truncate.text "min-w-0" account.Label
+                        Html.span [
+                            prop.custom ("data-testid", "sidebar-account-hint")
+                            prop.className $"{FontSizes.microPlus} {Colors.attention}"
+                            prop.text hint
+                        ]
+                    ]
+                ]
+            | None -> Truncate.text "min-w-0" account.Label
             accountValue account.Value
         ]
     ]

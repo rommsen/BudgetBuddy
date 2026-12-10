@@ -156,6 +156,7 @@
     <Compile Include="LedgerBankComparisonTests.fs" />
     <Compile Include="LedgerPageTests.fs" />
     <Compile Include="LedgerViewTests.fs" />
+    <Compile Include="LedgerBankComparisonClientTests.fs" />
     <Compile Include="SettingsViewTests.fs" />
     <Compile Include="SettingsFeedbackTests.fs" />
     <Compile Include="SettingsComdirectLockTests.fs" />

@@ -80,6 +80,8 @@ let init () : Model * Cmd<Msg> =
         Balances = NotAsked
         AccountsGeneration = 0
         BalancesGeneration = 0
+        BankComparison = NotAsked
+        BankComparisonGeneration = 0
         BalancesRefreshError = None
         SelectedFilter = None
         RememberedFilter = readRememberedFilter ()
@@ -2223,7 +2225,36 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             match model.Balances with
             | Success _ -> model.Balances
             | _ -> Loading
-        { model with Balances = balances; BalancesGeneration = generation }, cmd, NoOp
+        // Der Bankvergleich (ledger-j7ke3) hängt an denselben Buchungen wie die Stände und lädt deshalb mit ihnen:
+        // mit dem Kassenbuch, nach „Abrufen“, nach „Jetzt spiegeln“ und nach jeder Änderung einer Buchung.
+        { model with Balances = balances; BalancesGeneration = generation },
+        Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison ],
+        NoOp
+
+    | LoadBankComparison ->
+        let generation = model.BankComparisonGeneration + 1
+        let cmd =
+            Cmd.OfAsync.either
+                (fun () -> Retry.reading Api.ledger.getBankComparison ())
+                ()
+                (fun comparisons -> BankComparisonLoaded (generation, Ok comparisons))
+                (fun ex -> BankComparisonLoaded (generation, Error ex.Message))
+        // Ein geladener Stand bleibt bis zur Antwort stehen: kein Sprung im Kopf und in der Seitenleiste.
+        let comparison =
+            match model.BankComparison with
+            | Success _ -> model.BankComparison
+            | _ -> Loading
+        { model with BankComparison = comparison; BankComparisonGeneration = generation }, cmd, NoOp
+
+    | BankComparisonLoaded (generation, _) when generation <> model.BankComparisonGeneration ->
+        model, Cmd.none, NoOp
+
+    | BankComparisonLoaded (_, Ok comparisons) ->
+        { model with BankComparison = Success comparisons }, Cmd.none, NoOp
+
+    | BankComparisonLoaded (_, Error message) ->
+        // Still: ohne Vergleich fehlt nur die Anzeige im Kopf und in der Seitenleiste (ledger-j7ke3).
+        { model with BankComparison = Failure message }, Cmd.none, NoOp
 
     | BalancesLoaded (generation, _) when generation <> model.BalancesGeneration ->
         // Antwort auf einen älteren Start (ledger-pfhdq): fällt weg, Erfolg wie Fehler.

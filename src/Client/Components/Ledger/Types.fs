@@ -1901,6 +1901,15 @@ type Model = {
     /// Starts; eine Antwort auf einen älteren Start fällt weg, Erfolg wie Fehler.
     BalancesGeneration: int
 
+    /// Der Bankvergleich je Konto mit Bankstand (`getBankComparison`, ledger-j7ke3): lädt per `LoadBankComparison`, das
+    /// jedes `LoadBalances` mitschickt und der Root nach jedem beendeten Abruf auch außerhalb des Kassenbuchs (die
+    /// Seitenleiste zeigt „weicht ab“ auf jeder Seite). Ein geladener Stand bleibt beim Nachladen stehen; ein Fehler
+    /// macht die Anzeige still leer (`Failure`), das Kassenbuch arbeitet weiter.
+    BankComparison: RemoteData<BankComparisonView list>
+
+    /// Zählt die Starts von `LoadBankComparison`; eine Antwort auf einen älteren Start fällt weg.
+    BankComparisonGeneration: int
+
     /// Das Nachladen der Kontostände ist gescheitert, während Stände standen (ledger-pfhdq). Die Beträge
     /// bleiben, darüber steht „Kontostände konnten nicht aktualisiert werden“. Die nächste erfolgreiche
     /// Antwort löscht den Grund, ein neuer Start nicht (sonst blinkt der Hinweis bei „Erneut laden“).
@@ -2916,6 +2925,10 @@ type Msg =
     | LoadBalances
     /// Antwort auf `LoadBalances` mit der `BalancesGeneration` ihres Starts (ledger-pfhdq).
     | BalancesLoaded of int * Result<LedgerAccountBalanceView list, string>
+    /// Lädt den Bankvergleich aller Konten (ledger-j7ke3).
+    | LoadBankComparison
+    /// Antwort auf `LoadBankComparison` mit der `BankComparisonGeneration` ihres Starts.
+    | BankComparisonLoaded of int * Result<BankComparisonView list, string>
 
     // Konto-Filter
     | SelectFilter of AccountFilter
