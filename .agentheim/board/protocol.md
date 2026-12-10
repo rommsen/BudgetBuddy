@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 07:39 -- Modeling / Promoted: ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-09 22:39 -- Work session ended
 
 **Type:** Work / Session end
