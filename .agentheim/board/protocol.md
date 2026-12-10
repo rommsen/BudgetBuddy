@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 21:32 -- Modeling / Dismissed: budgeting-k7m3q
+
+**Type:** Modeling / Dismiss
+**Dismissed:**
+- budgeting-k7m3q - "Kann-Sammlung budgeting" (budgeting)
+
+---
+
 ## 2026-12-10 20:41 -- Work session ended
 
 **Type:** Work / Session end
