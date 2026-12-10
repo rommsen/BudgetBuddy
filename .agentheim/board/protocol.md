@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 07:39 -- Batch started: [ledger-j7ke3]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
+**Parallel:** 1 Task
+
+---
+
 ## 2026-12-10 07:39 -- Modeling / Promoted: ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
 
 **Type:** Modeling / Promote
