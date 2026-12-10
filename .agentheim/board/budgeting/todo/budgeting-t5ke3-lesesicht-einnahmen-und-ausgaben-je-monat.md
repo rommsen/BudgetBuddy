@@ -1,7 +1,7 @@
 ---
 id: budgeting-t5ke3
 title: Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-10
