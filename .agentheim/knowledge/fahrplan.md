@@ -4,7 +4,20 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Lesesicht gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3 und budgeting-t5ke3 weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Seite gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3, budgeting-t5ke3 und budgeting-jjy6p weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-10 nachmittags (Etappe 4 Punkt 6, Seite):** budgeting-jjy6p (Seite Reports) ist integriert (feaf8d72):
+  vierter Ort `#/reports` (ADR 0115), Report „Einnahmen und Ausgaben“ nach Skizze A, C und E mit Zeitraum, Kategorienfilter,
+  Klappen je Gerät, neuer DS-Baustein `DesignSystem/Report.fs`, Lesesicht trägt `FirstBookingMonth` für „Alles“.
+  Entscheidung Roman vor dem Bau: Ausreißer nur bei Ausgaben gelb (Abweichung von Board A). Verifier FAIL in Iteration 1
+  (Tasten-Sweep besuchte /reports nicht, Esc-Fokus nach §7.8), FAIL in Iteration 2 (Layout-Sweep 412 px: zwei feste
+  Kopfzellen überlappten beim Wischen), PASS in Iteration 3 (Handy-Kopfzeile nicht mehr fest). Ein Testlauf des Workers hing
+  38 min und wurde vom Wächter beendet; der Tasten-Sweep hat jetzt Zeitgrenzen je Schritt. Gate VERIFY: PASS (dotnet 6893,
+  node 458), Sweeps 51 von 51. Prüfliste: t10b (Seite ansehen), e10b (Entscheidungen des Workers), d10 (Zahlen gegen YNAB).
+  Kein Review-Lauf für jjy6p bisher.
+  **Nächster Schritt:** `/review-agents` für budgeting-jjy6p (review-frontend, review-design, review-tests, review-backend),
+  dann budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
+  Bestandsreviews ledger.
 
 - **2026-12-10 nachmittags (Etappe 4 Punkt 6, Lesesicht):** budgeting-t5ke3 (Lesesicht `getIncomeExpenseReport`) ist
   integriert (e8cffef7), Verifier PASS in Iteration 1, ohne Aufrufer in der Produktion bis budgeting-jjy6p.
@@ -13,9 +26,7 @@ Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Lesesicht gebaut;
   Lesbarkeit (718efaf7). Zwei Zeilen in der Kann-Sammlung budgeting. Entscheidung Roman: der Anfangssaldo eines neuen
   Kontos („Starting Balance“) zählt als Einnahme. Gate VERIFY: PASS (dotnet 6861). Keine sichtbare Änderung, kein
   Punkt in der Prüfliste.
-  **Nächster Schritt:** budgeting-jjy6p (Seite Reports) promoten und bauen, vorher die Screenshots der Skizze nach
-  `skizze-jjy6p/static/`; danach budgeting-rp097. Deploy weiter nur auf Romans Auftrag. Offen: G1 bis G3 des
-  Bestandsreviews ledger.
+  **Nächster Schritt:** siehe Eintrag Seite darüber.
 
 - **2026-12-10 mittags (Etappe 4 Punkt 6 verfeinert):** Research zu Reports in Finanz-Apps, zwei Berichte mit Review
   PASS (`knowledge/research/reports-apps-im-vergleich-2026-12-10.md`, `reports-muster-handy-nutzerstimmen-2026-12-10.md`).
