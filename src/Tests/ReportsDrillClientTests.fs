@@ -372,6 +372,10 @@ let ledgerTests =
             Expect.equal model.Ledger.Filters start.Ledger.Filters "unverändert"
             Expect.isEmpty (dispatched cmd) "nichts"
 
+        testCase "Betreten der Reports lädt BBs Kategorienliste, aus der die Id von „Inflow: Ready to Assign“ kommt" <| fun () ->
+            let msgs = dispatched (State.pageLoadCmd Reports)
+            Expect.contains msgs (State.LedgerMsg Components.Ledger.Types.EnsureCategoriesFresh) "Kategorienliste"
+
         testCase "eine Buchung öffnet sich im Kassenbuch" <| fun () ->
             let id = Guid.NewGuid()
             let _, cmd = State.update (State.ReportsMsg (OpenDrillEntry id)) (rootModel loaded)
