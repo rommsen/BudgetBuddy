@@ -1850,3 +1850,131 @@ let runningComparison (chain: RunningChain) (bbMonth: BbMonth) (ynab: YnabMonth)
     match chainStepOf chain ynab.Month with
     | None -> []
     | Some (previous, inputs, _) -> chainMonthRows chain.ChainEndToBeBudgeted previous inputs bbMonth ynab
+
+// ============================================
+// Report „Einnahmen und Ausgaben“ (budgeting-t5ke3)
+// ============================================
+
+/// Höchstens so viele Monate umfasst ein Report.
+[<Literal>]
+let MaxReportMonths = 120
+
+/// Der Name der Zeile für das Unkategorisierte in den Ausgaben.
+[<Literal>]
+let WithoutCategoryRowName = "Ohne Kategorie"
+
+/// Ein Ausreißer liegt mindestens um diesen Faktor über dem Durchschnitt ...
+let OutlierFactor = 1.5m
+
+/// ... und mindestens um diesen Betrag (€).
+let OutlierMinimumGap = 50m
+
+/// Die Monate von `first` bis `last` (Monatserste, beide einschließlich), je mit dem Kennzeichen „läuft“ für den Monat
+/// des Berliner Kalendertags `today`.
+let reportMonths (first: DateTime) (last: DateTime) (today: DateOnly) : ReportMonth list =
+    let running = currentMonthKey today
+    let start = DateTime(first.Year, first.Month, 1)
+    let stop = DateTime(last.Year, last.Month, 1)
+    List.unfold (fun (m: DateTime) -> if m > stop then None else Some (m, m.AddMonths 1)) start
+    |> List.map (fun m ->
+        let key = monthKeyOf m
+        { Month = key; IsRunning = (key = running) })
+
+let private euro (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+/// Die Zahlen einer Zeile aus ihren Beträgen je Monat (in der Folge von `months`): Summe über alle Monate, Durchschnitt
+/// über die vollen (alle außer dem laufenden, Monate ohne Buchung mit 0), auf Cent gerundet, Hälften weg von 0. Ohne
+/// vollen Monat kein Durchschnitt.
+let reportFigures (months: ReportMonth list) (amounts: decimal list) : ReportFigures =
+    let full = List.zip months amounts |> List.filter (fun (m, _) -> not m.IsRunning) |> List.map snd
+    { ByMonth = amounts |> List.map euro
+      Total = euro (List.sum amounts)
+      Average =
+        match full with
+        | [] -> None
+        | values -> Some (euro (Math.Round(List.sum values / decimal (List.length values), 2, MidpointRounding.AwayFromZero))) }
+
+/// Ist der Betrag eines vollen Monats ein Ausreißer gegen den Durchschnitt `average`? Mindestens das 1,5-Fache und
+/// mindestens 50 € darüber, nur bei Durchschnitt über 0.
+let isOutlier (average: decimal) (amount: decimal) : bool =
+    average > 0m && amount >= average * OutlierFactor && amount >= average + OutlierMinimumGap
+
+/// Die vollen Monate einer Zeile, die Ausreißer sind (`isOutlier`). Der laufende Monat ist nie einer.
+let outlierMonths (months: ReportMonth list) (figures: ReportFigures) : string list =
+    match figures.Average with
+    | None -> []
+    | Some average ->
+        List.zip months figures.ByMonth
+        |> List.filter (fun (m, amount) -> not m.IsRunning && isOutlier average.Amount amount.Amount)
+        |> List.map (fun (m, _) -> m.Month)
+
+/// Die Eingaben des Reports. `Income` sind die Anteile auf „Inflow: Ready to Assign“ je Payee (roh, `None` ohne Payee)
+/// und Monatserstem, `Groups` die Gruppen mit Name und ihren Kategorien (Id, Name), beide schon in der Folge der
+/// Budget-Seite, `Activity` die Netto-Aktivität je Kategorie und Monat wie auf der Budget-Seite, `Uncategorized`
+/// das Unkategorisierte je Monat, beide mit dem Vorzeichen des Kassenbuchs (Ausgabe negativ).
+type IncomeExpenseInputs = {
+    Months: ReportMonth list
+    Income: (string option * DateTime * Money) list
+    Groups: (string * (Guid * string) list) list
+    Activity: Map<Guid, (DateTime * Money) list>
+    Uncategorized: (DateTime * Money) list
+}
+
+/// Die Beträge je Monat (Folge von `months`) aus Paaren Monatserster und Betrag; ein Monat ohne Paar ist 0.
+let private amountsByMonth (months: ReportMonth list) (sums: (DateTime * Money) list) : decimal list =
+    months
+    |> List.map (fun m -> sums |> List.filter (fun (day, _) -> monthKeyOf day = m.Month) |> List.sumBy (fun (_, money) -> money.Amount))
+
+let private columnSums (months: ReportMonth list) (rows: decimal list list) : decimal list =
+    months |> List.mapi (fun i _ -> rows |> List.sumBy (fun row -> row.[i]))
+
+/// Ein leerer oder nur aus Leerzeichen bestehender Payee zählt als „ohne Payee“.
+let private payeeKey (payee: string option) : string option =
+    payee |> Option.map (fun p -> p.Trim()) |> Option.filter (fun p -> p <> "")
+
+/// Der Report „Einnahmen und Ausgaben“ aus seinen Eingaben (budgeting-t5ke3). Einnahmen je Payee, größte Summe zuerst.
+/// Ausgaben mit umgekehrtem Vorzeichen der Aktivität; eine Kategorie, deren Beträge im Zeitraum alle 0 sind, fehlt, eine
+/// Gruppe ohne Kategorie ebenso. „Ohne Kategorie“ nur mit Beträgen. Summen je Gruppe, Summe der Ausgaben (mit „Ohne
+/// Kategorie“) und Netto je Monat; Durchschnitt, Summe und Ausreißer wie `reportFigures` und `outlierMonths`. Rein.
+let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
+    let months = inputs.Months
+    let figures = reportFigures months
+    let expenseRow (id: Guid option) (name: string) (sums: (DateTime * Money) list) : (ExpenseRow * decimal list) option =
+        let amounts = amountsByMonth months sums |> List.map (fun a -> -a)
+        if amounts |> List.forall (fun a -> a = 0m) then
+            None
+        else
+            let f = figures amounts
+            Some ({ CategoryId = id; Name = name; Figures = f; Outliers = outlierMonths months f }, amounts)
+    let incomeRows =
+        inputs.Income
+        |> List.groupBy (fun (payee, _, _) -> payeeKey payee)
+        |> List.map (fun (payee, shares) ->
+            let amounts = amountsByMonth months (shares |> List.map (fun (_, day, money) -> day, money))
+            payee, amounts)
+        |> List.filter (fun (_, amounts) -> amounts |> List.exists (fun a -> a <> 0m))
+        |> List.sortBy (fun (payee, amounts) -> -(List.sum amounts), payee.IsNone, payee)
+    let groups =
+        inputs.Groups
+        |> List.choose (fun (groupName, categories) ->
+            let rows =
+                categories
+                |> List.choose (fun (id, name) ->
+                    expenseRow (Some id) name (inputs.Activity |> Map.tryFind id |> Option.defaultValue []))
+            match rows with
+            | [] -> None
+            | rows ->
+                let sum = columnSums months (rows |> List.map snd)
+                Some ({ ExpenseGroup.Name = groupName; Categories = rows |> List.map fst; Sum = figures sum }, sum))
+    let uncategorized = expenseRow None WithoutCategoryRowName inputs.Uncategorized
+    let incomeSum = columnSums months (incomeRows |> List.map snd)
+    let expenseSum =
+        columnSums months ((groups |> List.map snd) @ (uncategorized |> Option.map snd |> Option.toList))
+    { Months = months
+      FullMonths = months |> List.filter (fun m -> not m.IsRunning) |> List.length
+      Income = incomeRows |> List.map (fun (payee, amounts) -> { Payee = payee; Figures = figures amounts })
+      IncomeSum = figures incomeSum
+      Expenses = groups |> List.map fst
+      Uncategorized = uncategorized |> Option.map fst
+      ExpenseSum = figures expenseSum
+      Net = figures (List.map2 (-) incomeSum expenseSum) }

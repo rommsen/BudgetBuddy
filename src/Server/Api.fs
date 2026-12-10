@@ -1667,6 +1667,19 @@ let categoryHistoryWith
         | Ok firstDay -> return! Server.Budgeting.QueryHandlers.categoryHistory port query.CategoryId firstDay
     }
 
+/// Der Report „Einnahmen und Ausgaben“ ohne feste Lese-Quellen (budgeting-t5ke3): Zeitraum an der Grenze prüfen, alle
+/// Fehler zugleich, dann lesen. `today` ist der Berliner Kalendertag. Kein YNAB.
+let incomeExpenseReportWith
+    (port: Server.Budgeting.QueryHandlers.IncomeExpensePort)
+    (today: DateOnly)
+    (query: Shared.Budgeting.IncomeExpenseQuery)
+    : Async<Result<Shared.Budgeting.IncomeExpenseReport, string>> =
+    async {
+        match Validation.validateIncomeExpenseQuery query with
+        | Error errors -> return Error (String.concat " " errors)
+        | Ok (first, last) -> return! Server.Budgeting.QueryHandlers.incomeExpenseReportWith port today first last
+    }
+
 /// Targets prüfen ohne Settings und Netz (budgeting-p2zr6): über Token und Budget den Port bauen, dann
 /// lesen. `today` ist der Berliner Kalendertag.
 let targetCheckWith
@@ -1898,6 +1911,9 @@ let budgetApiWith
             Server.Budgeting.QueryHandlers.liveTargetCheckPort (portFor token budgetId) utcNow (fun () -> berlinMonthKey berlinZone (utcNow ()))
         return! targetCheckWith tokenOpt budgetOpt portFor (today ())
       }
+
+      getIncomeExpenseReport =
+        fun query -> incomeExpenseReportWith Server.Budgeting.QueryHandlers.liveIncomeExpensePort (today ()) query
 
       hideMonthStart = fun monthKeyText -> hideMonthStartWith Persistence.getConnection (today ()) (utcNow ()) monthKeyText
 
