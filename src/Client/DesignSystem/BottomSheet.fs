@@ -38,6 +38,8 @@ type private BottomSheetInternalProps = {
     BodyRef: IRefValue<Browser.Types.HTMLElement option> option
     /// Fast ganzer Bildschirm (`.tall`, nur mit `FixedHeight`), der Untertitel bricht um.
     Tall: bool
+    /// Klein über dem Titel (`.sheet-overline`), etwa die Gruppe einer Kategorie (budgeting-rp097).
+    Overline: string option
 }
 
 /// Eine Rückfrage im Sheet (budgeting-r3wq8): `confirmDanger` als Gegenstück zu `Modal.confirmDanger`,
@@ -172,6 +174,14 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
                             prop.children [
                                 Html.div [
                                     prop.children [
+                                        match input.Overline with
+                                        | Some overline ->
+                                            Html.span [
+                                                prop.className "sheet-overline"
+                                                prop.title overline
+                                                prop.text overline
+                                            ]
+                                        | None -> ()
                                         // Ein langer Titel kürzt im festen Kopf, der title trägt ihn ganz.
                                         Html.h3 [
                                             prop.title props.Title
@@ -232,14 +242,15 @@ let private BottomSheetInternal (input: BottomSheetInternalProps) =
 /// Renders a bottom sheet with overlay, drag handle, header and scrollable body.
 /// The sheet and overlay are always in the DOM; visibility is toggled via the `.active` CSS class.
 let view (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = None; Tall = false; Overline = None }
 
 /// Wie `view`, `bodyRef` zeigt auf den scrollenden Inhalt (`.sheet-body`). Für ein Sheet, das seinen Inhalt wechselt
 /// und bei der Rückkehr die Stelle wieder setzt (Detail-Sheet im Kassenbuch, ledger-hme9k).
 let viewWithBody (bodyRef: IRefValue<Browser.Types.HTMLElement option>) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false }
+    BottomSheetInternal { Props = props; Children = children; FixedHeight = false; Held = false; HeaderActions = []; Pinned = []; BodyRef = Some bodyRef; Tall = false; Overline = None }
 
 type private HeldContent = {
+    Overline: string option
     Title: string
     Subtitle: string option
     Footer: ReactElement list option
@@ -253,11 +264,11 @@ type private HeldContent = {
 let private ExitDurationMs = 500
 
 [<ReactComponent>]
-let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, headerActions: ReactElement list, pinned: ReactElement list, children: ReactElement list) =
+let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, overline: string option, headerActions: ReactElement list, pinned: ReactElement list, children: ReactElement list) =
     let held = React.useRef<HeldContent option> None
     let released, setReleased = React.useState 0
     if props.IsOpen then
-        held.current <- Some { Title = props.Title; Subtitle = props.Subtitle; Footer = props.Footer; HeaderActions = headerActions; Pinned = pinned; Children = children }
+        held.current <- Some { Overline = overline; Title = props.Title; Subtitle = props.Subtitle; Footer = props.Footer; HeaderActions = headerActions; Pinned = pinned; Children = children }
     React.useEffect (
         (fun () ->
             if props.IsOpen then
@@ -274,7 +285,7 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, headerActions
     )
     let shown =
         held.current
-        |> Option.defaultValue { Title = props.Title; Subtitle = props.Subtitle; Footer = props.Footer; HeaderActions = []; Pinned = []; Children = [] }
+        |> Option.defaultValue { Overline = overline; Title = props.Title; Subtitle = props.Subtitle; Footer = props.Footer; HeaderActions = []; Pinned = []; Children = [] }
     BottomSheetInternal
         { Props = { props with Title = shown.Title; Subtitle = shown.Subtitle; Footer = shown.Footer }
           Children = shown.Children
@@ -283,7 +294,8 @@ let private HeldSheet (props: BottomSheetProps, fixedHeight: bool, headerActions
           HeaderActions = shown.HeaderActions
           Pinned = shown.Pinned
           BodyRef = None
-          Tall = false }
+          Tall = false
+          Overline = shown.Overline }
 
 /// Das Sheet für den Inspektor (budgeting-g8s3w): feste Höhe, `headerActions` stehen im Kopf links
 /// neben Schließen, Titel und Unterzeile kürzen statt umzubrechen, `pinned` steht fest zwischen Kopf und
@@ -295,7 +307,7 @@ let inspector
     (pinned: ReactElement list)
     (children: ReactElement list)
     : ReactElement =
-    HeldSheet (props, true, headerActions, pinned, children)
+    HeldSheet (props, true, None, headerActions, pinned, children)
 
 /// Wie `inspector`, aber fast über den ganzen Bildschirm, und der Untertitel bricht um (`.tall`, Sheet „Minus
 /// ausgleichen“, budgeting-q8m4z): eine lange Liste von Feldern zeigt mehrere Zeilen. Nur offen gerendert.
@@ -313,14 +325,20 @@ let tallInspector
           HeaderActions = headerActions
           Pinned = pinned
           BodyRef = None
-          Tall = true }
+          Tall = true
+          Overline = None }
 
 /// Wie `view`, aber der letzte Inhalt samt Fuß bleibt stehen, solange das Sheet ausfährt, und zu ist es nicht
 /// bedienbar: für ein Sheet, dessen Inhalt am Zustand hängt, der beim Schließen wegfällt oder wechselt (Sheet
 /// „Angepinnt“, budgeting-w9yt4; Sheet „Abrufen“, banking-import-d0fey). Muss offen wie zu gerendert bleiben,
 /// sonst geht der gehaltene Inhalt verloren.
 let viewHeld (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
-    HeldSheet (props, false, [], [], children)
+    HeldSheet (props, false, None, [], [], children)
+
+/// Wie `viewHeld`, mit `overline` klein über dem Titel (Sheet einer Zeile im Report, budgeting-rp097, Skizze Board D:
+/// oben die Gruppe, darunter der Name).
+let viewHeldWithOverline (overline: string) (props: BottomSheetProps) (children: ReactElement list) : ReactElement =
+    HeldSheet (props, false, Some overline, [], [], children)
 
 // ---------------------------------------------------------------------------
 // Rückfrage im Sheet

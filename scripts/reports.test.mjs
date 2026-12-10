@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { stateNamed } from "./layout-states.mjs";
-import { mockReport } from "./report-fixture.mjs";
+import { mockReport, reportCategoryId } from "./report-fixture.mjs";
 
 let frontend;
 let port;
@@ -87,6 +87,57 @@ test("[flow:report] Reports öffnen, Zeitraum verschieben und wählen, eine Kate
     await table.locator('[data-testid="report-row"]', { hasText: "Miete" }).waitFor({ state: "detached" });
     await wohnen.click();
     await table.locator('[data-testid="report-row"]', { hasText: "Miete" }).waitFor();
+  } finally {
+    await context.close();
+  }
+});
+
+// budgeting-rp097: Buchungen zu einem Betrag am PC. Was Panel und Sheet zeigen (Satz zum Ø, Balken, Payee-Filter,
+// Lade-Nummer) prüft .NET (`ReportsDrillClientTests.fs`), das Layout der Sweep (Zustand `reports-buchungen`), Esc und
+// Fokus der Tasten-Sweep (T10).
+test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel sehen, ins gefilterte Kassenbuch und zurück", async () => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await stateNamed("uebersicht").mock(page);
+    await mockReport(page);
+    await page.goto(`http://127.0.0.1:${port}/#/reports`, { waitUntil: "load" });
+    const table = page.locator('[data-testid="report-table"]');
+    await table.waitFor();
+
+    // Der Betrag von „Essen auswärts“ im letzten vollen Monat (vorletzte Monatsspalte): das Panel zeigt Kopf, Betrag und
+    // die sechs Buchungen, die Zelle trägt den Rahmen.
+    const dining = table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]');
+    const november = dining.nth(4);
+    await november.click();
+    const panel = page.locator('[data-testid="report-drill-panel"]');
+    await panel.locator('[data-testid="report-drill-entry"]').first().waitFor();
+    assert.equal(await panel.locator('[data-testid="report-drill-title"]').innerText(), "Essen auswärts");
+    assert.match(await panel.locator('[data-testid="report-drill-overline"]').innerText(), /^Alltag · \S+ \d{4}$/);
+    assert.equal(await panel.locator('[data-testid="report-drill-amount"]').innerText(), "312,40 €");
+    assert.equal(await panel.locator('[data-testid="report-drill-entry"]').count(), 6);
+    assert.equal(await november.getAttribute("aria-pressed"), "true");
+
+    // Eine andere Zelle tauscht den Inhalt, die Tabelle bleibt bedienbar.
+    await table.locator('[data-testid="report-row"]', { hasText: "Lebensmittel" }).locator('[data-testid="report-cell"]').nth(4).click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="report-drill-title"]')?.textContent === "Lebensmittel");
+    assert.equal(await november.getAttribute("aria-pressed"), "false");
+
+    // „Im Kassenbuch zeigen“: das Kassenbuch über alle Konten mit Kategorie und Monat, Zurück führt auf die Reports.
+    const filtered = page.waitForRequest(
+      (req) => req.url().includes("/api/LedgerApi/getLedgerEntriesPage") && (JSON.parse(req.postData() ?? "[]")[0]?.CategoryIds ?? []).length === 1
+    );
+    await panel.locator('[data-testid="report-drill-ledger"]').click();
+    await page.waitForURL(/#\/ledger$/);
+    const [query] = JSON.parse((await filtered).postData());
+    assert.deepEqual(query.CategoryIds, [reportCategoryId(5004)], "Lebensmittel");
+    assert.equal(query.AccountId, null, "alle Konten");
+    assert.match(query.DateFrom, /^\d{4}-\d{2}-01/, "ab dem Monatsersten");
+    await page.goBack();
+    await page.waitForURL(/#\/reports$/);
+    await table.waitFor();
   } finally {
     await context.close();
   }

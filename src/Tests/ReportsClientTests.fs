@@ -107,18 +107,18 @@ let textTests =
         testCase "der Satz unter dem Kopf nennt Ø, laufenden Monat und Gelb" <| fun () ->
             Expect.equal
                 (noteText julyToDecember)
-                "Beträge in €. Ø über die 5 vollen Monate Jul bis Nov, Dezember läuft und zählt nicht mit. Gelb: deutlich über dem eigenen Ø."
-                "Skizze Board A ohne den Satz zum Klick"
+                "Beträge in €. Ø über die 5 vollen Monate Jul bis Nov, Dezember läuft und zählt nicht mit. Gelb: deutlich über dem eigenen Ø. Ein Klick auf einen Betrag zeigt seine Buchungen."
+                "Skizze Board B"
 
         testCase "ohne laufenden Monat entfällt dessen Teil, ohne vollen Monat der Teil zum Ø und zu Gelb" <| fun () ->
             Expect.equal
                 (noteText [ month "2025-11-01" PastMonth; month "2025-12-01" PastMonth; month "2026-01-01" PastMonth ])
-                "Beträge in €. Ø über die 3 vollen Monate Nov 2025 bis Jan 2026. Gelb: deutlich über dem eigenen Ø."
+                "Beträge in €. Ø über die 3 vollen Monate Nov 2025 bis Jan 2026. Gelb: deutlich über dem eigenen Ø. Ein Klick auf einen Betrag zeigt seine Buchungen."
                 "nur volle Monate, über den Jahreswechsel"
-            Expect.equal (noteText [ month "2026-12-01" CurrentMonth ]) "Beträge in €. Dezember läuft und zählt nicht mit." "nur der laufende"
+            Expect.equal (noteText [ month "2026-12-01" CurrentMonth ]) "Beträge in €. Dezember läuft und zählt nicht mit. Ein Klick auf einen Betrag zeigt seine Buchungen." "nur der laufende"
             Expect.equal
                 (noteText [ month "2026-11-01" PastMonth; month "2026-12-01" CurrentMonth ])
-                "Beträge in €. Ø über den vollen Monat Nov, Dezember läuft und zählt nicht mit. Gelb: deutlich über dem eigenen Ø."
+                "Beträge in €. Ø über den vollen Monat Nov, Dezember läuft und zählt nicht mit. Gelb: deutlich über dem eigenen Ø. Ein Klick auf einen Betrag zeigt seine Buchungen."
                 "ein voller Monat"
 
         testCase "am Handy steht der Zeitraum mit dem Hinweis zum Wischen und zu Gelb, ohne vollen Monat ohne Gelb" <| fun () ->

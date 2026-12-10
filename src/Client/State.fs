@@ -240,8 +240,12 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
         // Die Liste kommt bei jedem Betreten live aus YNAB (budgeting-pscgb).
         Cmd.map BudgetMsg (Cmd.ofMsg (Components.Budget.Types.CategoryAdminMsg Components.Budget.Categories.Entered))
     | Reports ->
-        // Bei jedem Betreten von vorn: „Letzte 6 Monate“, alle Kategorien (budgeting-jjy6p).
-        Cmd.map ReportsMsg (Cmd.ofMsg (Components.Reports.Types.Entered (Client.BerlinDate.today ())))
+        // Bei jedem Betreten von vorn: „Letzte 6 Monate“, alle Kategorien (budgeting-jjy6p). Die Kategorienliste (BBs,
+        // ohne YNAB) kennt die Id von „Inflow: Ready to Assign“ für die Buchungen eines Payees (budgeting-rp097).
+        Cmd.batch [
+            Cmd.map ReportsMsg (Cmd.ofMsg (Components.Reports.Types.Entered (Client.BerlinDate.today ())))
+            Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.EnsureCategoriesFresh)
+        ]
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
         Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened)
@@ -1022,6 +1026,18 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                         SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Retry = None; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ -> { model with Overview = overview' }, Cmd.map OverviewMsg cmd
+
+    // „Im Kassenbuch zeigen“ im Report (budgeting-rp097): das Kassenbuch über alle Konten mit Kategorie (oder Chip „Ohne
+    // Kategorie“), Zeitraum und Suche des Betrags; die übrigen Filter und Chips sind zurückgesetzt. Ein neuer Eintrag im
+    // Verlauf: Zurück führt auf die Reports.
+    | ReportsMsg Components.Reports.Types.ShowDrillInLedger ->
+        match model.Reports.Drill |> Option.bind Components.Reports.Types.ledgerFilters with
+        | Some filters ->
+            let model', cmd = updateWith ports (LedgerMsg (Components.Ledger.Types.PresetFilters filters)) model
+            model', Cmd.batch [ cmd; Cmd.ofMsg (NavigateTo Ledger) ]
+        | None -> model, Cmd.none
+
+    | ReportsMsg (Components.Reports.Types.OpenDrillEntry entryId) -> model, Cmd.ofMsg (NavigateTo (LedgerEntry entryId))
 
     | ReportsMsg reportsMsg ->
         let reports', cmd = Components.Reports.State.update reportsMsg model.Reports

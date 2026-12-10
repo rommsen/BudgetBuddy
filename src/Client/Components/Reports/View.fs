@@ -34,8 +34,44 @@ let private toDsColumn (column: TableColumn) : Report.Column =
       Divider = column.Divider
       Title = column.Title }
 
-/// Eine Zeile aus `tableRows` als Zeile des Bausteins, mit den Rückrufen fürs Klappen und „Alle wählen“.
-let private toDsRow (dispatch: Msg -> unit) (row: TableRow) : Report.Row =
+/// Wo ein Klick die Buchungen öffnet: ab 1024 px im Panel, darunter im Sheet (§7.6).
+let private drillShape () : DrillShape =
+    if Viewport.isInspectorPanelViewport () then DrillPanel else DrillSheet
+
+/// Die Monatsbeträge einer Zeile mit Buchungen öffnen sie (am PC, budgeting-rp097); Ø und Summe öffnen nichts.
+let private cellActions
+    (incomeCategory: System.Guid option)
+    (model: Model)
+    (slots: ColumnSlot list)
+    (row: TableRow)
+    (dispatch: Msg -> unit)
+    : Report.CellAction option list =
+    match row.Kind, row.Subject with
+    | ItemRow _, Some subject ->
+        List.zip slots (row.Cells |> List.truncate slots.Length)
+        |> List.map (fun (slot, cell) ->
+            match slot with
+            | MonthSlot (_, month) ->
+                tryMonthIndex month.Month
+                |> Option.map (fun index ->
+                    let selected =
+                        model.Drill
+                        |> Option.exists (fun d -> d.Shape = DrillPanel && d.Subject = subject && d.Month = index)
+                    { Label = $"{row.Label}, {monthLabel month.Month}, {cell.Text} €, Buchungen zeigen"
+                      Selected = selected
+                      OnClick = fun () -> dispatch (OpenDrill (subject, incomeCategory, Some index, drillShape ())) })
+            | AverageSlot
+            | TotalSlot -> None)
+    | _ -> []
+
+/// Eine Zeile aus `tableRows` als Zeile des Bausteins, mit den Rückrufen fürs Klappen, „Alle wählen“ und die Buchungen.
+let private toDsRow
+    (incomeCategory: System.Guid option)
+    (model: Model)
+    (slots: ColumnSlot list)
+    (dispatch: Msg -> unit)
+    (row: TableRow)
+    : Report.Row =
     let toggle fold = fun () -> dispatch (ToggleFold fold)
     { Key = row.Key
       Label = row.Label
@@ -46,16 +82,144 @@ let private toDsRow (dispatch: Msg -> unit) (row: TableRow) : Report.Row =
         | ItemRow depth -> Report.Item depth
         | TotalRow -> Report.Total
         | NoCategoryRow -> Report.Empty ("Alle wählen", fun () -> dispatch SelectAllCategories)
-      Cells = row.Cells |> List.map (fun c -> ({ Text = c.Text; Tone = toDsTone c.Tone } : Report.Cell)) }
+      Cells = row.Cells |> List.map (fun c -> ({ Text = c.Text; Tone = toDsTone c.Tone } : Report.Cell))
+      // Am Handy öffnet ein Tipp auf die Zeile das Sheet mit dem neuesten vollen Monat.
+      Open =
+        match row.Kind, row.Subject with
+        | ItemRow _, Some subject -> Some (fun () -> dispatch (OpenDrill (subject, incomeCategory, None, DrillSheet)))
+        | _ -> None
+      CellActions = cellActions incomeCategory model slots row dispatch }
 
-let private reportTable (desktop: bool) (model: Model) (report: IncomeExpenseReport) (dispatch: Msg -> unit) : ReactElement =
+let private reportTable
+    (incomeCategory: System.Guid option)
+    (desktop: bool)
+    (model: Model)
+    (report: IncomeExpenseReport)
+    (dispatch: Msg -> unit)
+    : ReactElement =
     let shown = withoutCategories model.Excluded report
+    let slots = columnSlots desktop shown
     Report.table
         "report-table"
         (if desktop then Report.Wide else Report.Narrow)
         "Kategorie"
         (tableColumns desktop shown |> List.map toDsColumn)
-        (tableRows desktop model.Toggled (showsNoCategoryChosen model.Excluded report) shown |> List.map (toDsRow dispatch))
+        (tableRows desktop model.Toggled (showsNoCategoryChosen model.Excluded report) shown
+         |> List.map (toDsRow incomeCategory model slots dispatch))
+
+// ============================================
+// Buchungen zu einem Betrag (budgeting-rp097)
+// ============================================
+
+let private entryLines (dispatch: Msg -> unit) (entries: DrillEntry list) : Report.DrillEntryLine list =
+    entries
+    |> List.map (fun e ->
+        let payee = e.Payee |> Option.defaultValue NoPayeeText
+        let amount = euroText e.Amount
+        let day = e.Date.ToString "dd.MM.yyyy"
+        { Key = string e.EntryId
+          Date = entryDateText e.Date
+          Payee = payee
+          Amount = amount
+          Label = $"{payee}, {amount}, {day}, im Kassenbuch öffnen"
+          OnClick = fun () -> dispatch (OpenDrillEntry e.EntryId) })
+
+/// Die Buchungen eines Monats: beim Laden das Skelett, ein Fehler mit „Erneut laden“, ohne Buchung ein Satz.
+let private entriesBlock (touch: bool) (limit: int option) (drill: Drill) (dispatch: Msg -> unit) : ReactElement =
+    match drill.Entries with
+    | NotAsked
+    | Loading -> Loading.txListSkeleton 3
+    | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryDrill))
+    | Success [] ->
+        Html.p [
+            prop.custom ("data-testid", "report-drill-empty")
+            prop.className "py-4 text-sm text-text-muted"
+            prop.text "Keine Buchungen in diesem Monat"
+        ]
+    | Success entries ->
+        let shown =
+            match limit with
+            | Some n -> List.truncate n entries
+            | None -> entries
+        Report.drillEntries touch (entryLines dispatch shown)
+
+/// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die
+/// Tabelle daneben bleibt bedienbar.
+let private drillPanel (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
+    let amount = amountIn report row drill.Month
+    Detail.panelWith "report-drill-panel" $"Buchungen {row.Name}, {monthLabel (monthKeyOf drill.Month)}" [
+        Html.div [
+            prop.className "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5"
+            prop.children [
+                Report.drillHead (panelOverline row drill.Month) row.Name (fun () -> dispatch CloseDrill)
+                Report.drillAmount (euroText amount) (deviationText true amount row.Figures.Average (isOutlierIn row drill.Month))
+                entriesBlock false None drill dispatch
+                if (ledgerFilters drill).IsSome then
+                    Report.ledgerLink false PanelLedgerText (fun () -> dispatch ShowDrillInLedger)
+            ]
+        ]
+    ]
+
+/// Der Inhalt des Sheets am Handy (Board D): zwei Kacheln, die Monate mit Balken, darunter die ersten drei Buchungen des
+/// gewählten Monats und der Weg ins Kassenbuch.
+let private drillSheetBody (model: Model) (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
+    let first, last = rangeOf model
+    let amount = amountIn report row drill.Month
+    let count =
+        match drill.Entries with
+        | Success entries -> Some entries.Length
+        | _ -> None
+    Html.div [
+        prop.custom ("data-testid", "report-drill-sheet")
+        prop.className "flex flex-col gap-3 pb-2"
+        prop.children [
+            Report.figureTiles [
+                averageTileLabel report.FullMonths, (row.Figures.Average |> Option.map (fun a -> euroText a.Amount) |> Option.defaultValue "–")
+                sumTileLabel first last, euroText row.Figures.Total.Amount
+            ]
+            Report.monthLines [
+                for bar in monthBars report row do
+                    ({ Key = monthKeyOf bar.Month
+                       Month = bar.Label
+                       Running = bar.Running
+                       Amount = amountText false bar.Amount
+                       Width = bar.Width
+                       Outlier = bar.Outlier
+                       Selected = (bar.Month = drill.Month)
+                       Label = $"{monthLabel (monthKeyOf bar.Month)}, {euroText bar.Amount}, Buchungen zeigen"
+                       OnClick = fun () -> dispatch (ChooseDrillMonth bar.Month) } : Report.MonthLine)
+            ]
+            Report.monthEntriesHead
+                (match count with
+                 | Some n -> monthEntriesText drill.Month n
+                 | None -> monthNameLabel (monthKeyOf drill.Month))
+                (deviationText false amount row.Figures.Average (isOutlierIn row drill.Month))
+            entriesBlock true (Some 3) drill dispatch
+            if (ledgerFilters drill).IsSome then
+                Report.ledgerLink true (sheetLedgerText count) (fun () -> dispatch ShowDrillInLedger)
+        ]
+    ]
+
+/// Das Sheet am Handy und unter 1024 px. Es bleibt gerendert und hält beim Ausfahren seinen Inhalt (ADR 0043: genau
+/// eine Hülle).
+let private drillSheet (model: Model) (dispatch: Msg -> unit) : ReactElement =
+    let shown =
+        match model.Report, model.Drill with
+        | Success report, Some drill when drill.Shape = DrillSheet ->
+            drillRow report drill.Subject |> Option.map (fun row -> report, drill, row)
+        | _ -> None
+    let group, title, body =
+        match shown with
+        | Some (report, drill, row) -> row.Group, row.Name, [ drillSheetBody model report drill row dispatch ]
+        | None -> "", "", []
+    BottomSheet.viewHeldWithOverline
+        group
+        { IsOpen = shown.IsSome
+          OnClose = fun () -> dispatch CloseDrill
+          Title = title
+          Subtitle = None
+          Footer = None }
+        body
 
 // ============================================
 // Menüs
@@ -270,18 +434,58 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
 // Seite
 // ============================================
 
-let view (model: Model) (dispatch: Msg -> unit) : ReactElement =
+/// Die Seite. `incomeCategory`: die Id von „Inflow: Ready to Assign“ aus der Kategorienliste, für die Buchungen eines
+/// Payees (budgeting-rp097).
+let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
+    let panelViewport = Viewport.isInspectorPanelViewport ()
     let content =
         match model.Report with
         | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryLoad))
-        | Success report -> reportTable desktop model report dispatch
+        | Success report -> reportTable incomeCategory desktop model report dispatch
         | NotAsked
         | Loading -> Loading.tableSkeleton (if desktop then 9 else 4) 12
+    let panel =
+        match model.Report, model.Drill with
+        | Success report, Some drill when panelViewport && drill.Shape = DrillPanel ->
+            drillRow report drill.Subject |> Option.map (fun row -> drillPanel report drill row dispatch)
+        | _ -> None
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "reports-page")
             prop.className "flex flex-col gap-4 py-2 md:gap-[18px]"
-            prop.children [ header desktop model dispatch; content ]
+            prop.children [
+                header desktop model dispatch
+                // Esc schließt das Panel und gibt den Fokus an die Zelle zurück (§7.8 Punkt 6); ein offenes Menü nimmt
+                // Esc zuerst (`drillEscapeTarget`).
+                if panel.IsSome then
+                    PageKeys.OnDocument (fun e ->
+                        if not e.defaultPrevented && (drillEscapeTarget e.key model).IsSome then
+                            e.preventDefault ()
+                            dispatch DrillDismissedByEscape)
+                else
+                    // Der Platz bleibt, damit die Tabelle danach an derselben Stelle steht und nicht neu entsteht.
+                    Html.none
+                // Die Hülle wie in Kassenbuch und Budget (§7.6): unter dem Seitenkopf, die Tabelle bleibt daneben. Der
+                // Aufbau bleibt mit und ohne Panel derselbe, damit die Tabelle beim Schließen nicht neu entsteht und die
+                // Zelle den Fokus bekommen kann.
+                Html.div [
+                    prop.className "relative"
+                    prop.children [
+                        match panel with
+                        | Some drillPanel -> drillPanel
+                        | None -> Html.none
+                        Html.div [
+                            prop.className (
+                                match panel with
+                                | Some _ -> $"{Tokens.PanelWidths.columnInsetWide} min-h-[calc(100vh-11rem)]"
+                                | None -> ""
+                            )
+                            prop.children [ content ]
+                        ]
+                    ]
+                ]
+                if not panelViewport then drillSheet model dispatch
+            ]
         ]
     ]

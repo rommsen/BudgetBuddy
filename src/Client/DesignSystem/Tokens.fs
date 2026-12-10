@@ -113,6 +113,7 @@ module FontSizes =
     let summary = "text-3xl"           // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
     let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
     let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
+    let drillAmount = "text-[22px]"      // 22 px: Betrag einer Zelle groß im Panel eines Reports, Mono (Skizze budgeting-rp097, Board B)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").
 /// Arbiträre Größen (`text-[15px]`, `text-[10px]`) stehen nur hier, nicht in Views.
@@ -390,6 +391,16 @@ module ReportTones =
     let plainCell = "bg-surface-card"
     /// Schatten der festen ersten Spalte am Handy.
     let stickyColumnShadow = "shadow-sticky-column"
+    /// Balken eines vollen Monats im Sheet einer Zeile (budgeting-rp097).
+    let bar = "bg-report-bar"
+    /// Balken des laufenden Monats, dunkler.
+    let barRunning = "bg-report-bar-running"
+    /// Balken eines Ausreißers: Gelb heißt ansehen.
+    let barOutlier = "bg-attention"
+    /// Zeile eines Ausreißers im Sheet, gelb hinterlegt (10 % attention, Skizze Board D).
+    let outlierLine = "bg-attention/10"
+    /// Die gewählte Zelle, deren Buchungen das Panel zeigt: Rahmen im Akzent (Skizze Board B).
+    let selectedCell = "ring-[1.5px] ring-inset ring-accent"
 
 // ============================================
 // Common Utility Combinations

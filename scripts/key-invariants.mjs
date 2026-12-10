@@ -16,7 +16,7 @@
 //   T6 Esc ohne Ebene: erst das Panel, die Auswahl bleibt; dann die Auswahl (ADR 0096).
 //   T7 Die gewählte Zeile steht nach dem Schritt im Bild.
 //   T8 Unter 1024 px gibt es keine Seitentasten (§7.8 „Wann nicht“): ↓ wählt nichts und öffnet kein Sheet.
-//   T10 Ein Popover im Kopf einer Seite (`POPOVERS`, Läufer `runPopover`): sein Auslöser ist mit Tab erreichbar, Esc
+//   T10 Ein Popover im Kopf einer Seite oder das Panel der Reports (`POPOVERS`, Läufer `runPopover`): sein Auslöser ist mit Tab erreichbar, Esc
 //      schließt es, mit der Tastatur geöffnet wie nach einem Klick hinein, und der Fokus steht danach auf dem Auslöser.
 //      Im Zeitraum-Menü der Reports dazu ↑↓ und Enter (`runPeriodKeys`).
 //   T11 Ein Knopf, der beim Drücken gesperrt wird, behält den Fokus (› der Reports, `runStepFocus`).
@@ -336,6 +336,17 @@ export const POPOVERS = [
     trigger: (page) => page.locator('[data-testid="report-categories"]').locator("visible=true").first(),
     isOpen: (page) => page.locator('[data-testid="report-category-filter"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="report-filter-category"]').first().click(),
+  },
+  // budgeting-rp097: das Panel mit den Buchungen zu einem Betrag. Auslöser ist die Zelle, Esc schließt das Panel und gibt
+  // ihr den Fokus zurück (§7.8 Punkt 6), auch nach einem Klick in den Kopf des Panels.
+  {
+    name: "Reports: Buchungen",
+    state: "reports",
+    ready: (page) => page.locator('[data-testid="report-table"]').waitFor(),
+    trigger: (page) =>
+      page.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4),
+    isOpen: (page) => page.locator('[data-testid="report-drill-panel"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="report-drill-title"]').click(),
   },
 ];
 

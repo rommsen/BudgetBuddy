@@ -1258,6 +1258,34 @@ export const STATES = [
       }
     },
   },
+  // budgeting-rp097: die Buchungen zu einem Betrag. Am PC das Panel neben der Tabelle (Klick auf „Essen auswärts“ im
+  // letzten vollen Monat, die Zelle mit Rahmen), am Handy das Sheet der Zeile mit Kacheln, Balken je Monat und den
+  // ersten Buchungen (eine mit langem Payee). Neu ohne Wegfall: `reports` misst Popover und Tabelle, keine dieser Ebenen.
+  {
+    name: "reports-buchungen",
+    route: "/reports",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockReport(page, { long: true });
+    },
+    open: async (page, { mobile }) => {
+      const table = page.locator('[data-testid="report-table"]');
+      await table.waitFor();
+      if (mobile) {
+        await table.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Alltag" }).getByRole("button").click();
+        await table.locator('[data-testid="report-row"]', { hasText: "Lebensmittel" }).locator('[data-testid="report-row-open"]').click();
+        await page.locator('[data-testid="report-drill-sheet"] [data-testid="report-drill-entry"]').first().waitFor();
+      } else {
+        // Ein Mausklick auf die Mitte der Zelle wie von Hand: Playwrights `click()` rollte die Karte vor dem Klick bis
+        // ans Ende (ein Mausklick an derselben Stelle rollt nichts). Dann gleiten die festen Zeilenköpfe unter die feste
+        // Ecke (gewollt, Ecke z-20 darüber), was Invariante 6 als Überlappung zählt.
+        const box = await table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4).boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await page.locator('[data-testid="report-drill-panel"] [data-testid="report-drill-entry"]').first().waitFor();
+      }
+    },
+  },
   // budgeting-q4v8n, budgeting-c4ve4: die Seite Targets prüfen mit langen Namen, Knöpfen je Zeile und Mini-Balken.
   {
     name: "targets-pruefen",

@@ -2938,6 +2938,10 @@ type Msg =
     /// Ein Eintrag aus „Zu tun“ der Übersicht (ledger-s1weh), bevor das Kassenbuch betreten wird: alle Konten mit
     /// genau diesem Filter, die übrigen Filter leer. Lädt nicht, wie `PresetFilter`.
     | PresetQuickFilter of QuickFilterPreset
+    /// „Im Kassenbuch zeigen“ im Report „Einnahmen und Ausgaben“ (budgeting-rp097), bevor das Kassenbuch betreten wird:
+    /// alle Konten mit genau diesen Filtern (Kategorie oder Chip „Ohne Kategorie“, Zeitraum, Suche), Chips und übrige
+    /// Filter zurückgesetzt. Lädt nicht, wie `PresetFilter`.
+    | PresetFilters of Filters
     /// Konto-Wechsler am Handy (ledger-ybmqc): Titel antippen öffnet, Schließen oder Wahl schließt.
     | OpenAccountSheet
     | CloseAccountSheet

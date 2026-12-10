@@ -159,9 +159,14 @@ let queryOf (current: MonthIndex) (firstBooking: MonthIndex option) (period: Per
 let private monthsOfKind (kind: MonthKind) (months: ReportMonth list) : MonthIndex list =
     months |> List.filter (fun m -> m.Kind = kind) |> List.choose (fun m -> tryMonthIndex m.Month)
 
+/// Der letzte Satz unter dem Kopf am PC (Skizze Board B, budgeting-rp097).
+[<Literal>]
+let ClickHint = "Ein Klick auf einen Betrag zeigt seine Buchungen."
+
 /// Der Satz unter dem Kopf am PC: „Beträge in €. Ø über die 5 vollen Monate Jul bis Nov, Dezember läuft und zählt
-/// nicht mit. Gelb: deutlich über dem eigenen Ø.“ Ohne laufenden Monat entfällt dessen Teil, ohne vollen Monat der
-/// Teil zum Ø und der Satz zu Gelb (ohne Ø gibt es keinen Ausreißer).
+/// nicht mit. Gelb: deutlich über dem eigenen Ø. Ein Klick auf einen Betrag zeigt seine Buchungen.“ Ohne laufenden
+/// Monat entfällt dessen Teil, ohne vollen Monat der Teil zum Ø und der Satz zu Gelb (ohne Ø gibt es keinen
+/// Ausreißer).
 let noteText (months: ReportMonth list) : string =
     let full = monthsOfKind PastMonth months
     let running = monthsOfKind CurrentMonth months |> List.tryHead
@@ -182,7 +187,7 @@ let noteText (months: ReportMonth list) : string =
         | Some a, None -> [ $"{a}." ]
         | None, Some r -> [ $"{r}." ]
         | None, None -> []
-    [ "Beträge in €." ] @ middle @ (if full.IsEmpty then [] else [ "Gelb: deutlich über dem eigenen Ø." ])
+    [ "Beträge in €." ] @ middle @ (if full.IsEmpty then [] else [ "Gelb: deutlich über dem eigenen Ø." ]) @ [ ClickHint ]
     |> String.concat " "
 
 /// Der Satz unter dem Kopf am Handy: „Jul – Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate. Gelb:
@@ -359,6 +364,13 @@ let amountText (net: bool) (amount: decimal) : string =
 // Tabelle
 // ============================================
 
+/// Wessen Buchungen eine Zeile zeigt (budgeting-rp097): eine Kategorie der Ausgaben, ein Payee der Einnahmen (`None`:
+/// „ohne Payee“) oder „Ohne Kategorie“. Abschnitte, Gruppen und Summen haben keine.
+type DrillSubject =
+    | CategorySubject of categoryId: Guid
+    | PayeeSubject of payee: string option
+    | UncategorizedSubject
+
 /// Eine Spalte nach der ersten: ein Monat (Stelle in `Months`), der Durchschnitt oder die Summe.
 type ColumnSlot =
     | MonthSlot of index: int * month: ReportMonth
@@ -412,8 +424,9 @@ type TableRowKind =
     | TotalRow
     | NoCategoryRow
 
-/// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts).
-type TableRow = { Key: string; Label: string; Kind: TableRowKind; Cells: TableCell list }
+/// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts). `Subject`:
+/// wessen Buchungen ein Klick auf einen Monatsbetrag oder ein Tipp auf die Zeile zeigt.
+type TableRow = { Key: string; Label: string; Kind: TableRowKind; Cells: TableCell list; Subject: DrillSubject option }
 
 /// Die Art einer Zeile für die Töne: eine Zeile darunter (Ø gedämpft), eine Summe oder Netto.
 type private Line =
@@ -454,14 +467,16 @@ let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: I
         { Key = key
           Label = label
           Kind = SectionRow (fold, isOpenNow)
-          Cells = if isOpenNow then [] else cellsOf slots SumLine [] sum }
+          Cells = if isOpenNow then [] else cellsOf slots SumLine [] sum
+          Subject = None }
     let total key label line figures : TableRow =
-        { Key = key; Label = label; Kind = TotalRow; Cells = cellsOf slots line [] figures }
+        { Key = key; Label = label; Kind = TotalRow; Cells = cellsOf slots line [] figures; Subject = None }
     let expenseItem (depth: int) (row: ExpenseRow) : TableRow =
         { Key = (match row.CategoryId with Some id -> string id | None -> "ohne-kategorie")
           Label = row.Name
           Kind = ItemRow depth
-          Cells = cellsOf slots DetailLine row.Outliers row.Figures }
+          Cells = cellsOf slots DetailLine row.Outliers row.Figures
+          Subject = Some (match row.CategoryId with Some id -> CategorySubject id | None -> UncategorizedSubject) }
     [ yield section "income" "Einnahmen" IncomeSection report.IncomeSum
       if opened IncomeSection then
           for income in report.Income do
@@ -470,19 +485,21 @@ let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: I
                   { Key = (match income.Payee with Some payee -> "payee:" + payee | None -> "payee-ohne")
                     Label = income.Payee |> Option.defaultValue "ohne Payee"
                     Kind = ItemRow 1
-                    Cells = cellsOf slots DetailLine [] income.Figures }
+                    Cells = cellsOf slots DetailLine [] income.Figures
+                    Subject = Some (PayeeSubject income.Payee) }
           yield total "income-sum" "Summe Einnahmen" SumLine report.IncomeSum
       yield section "expenses" "Ausgaben" ExpenseSection report.ExpenseSum
       if opened ExpenseSection then
           if noCategory then
-              yield { Key = "no-category"; Label = NoCategoryText; Kind = NoCategoryRow; Cells = [] }
+              yield { Key = "no-category"; Label = NoCategoryText; Kind = NoCategoryRow; Cells = []; Subject = None }
           for group in report.Expenses do
               let fold = GroupFold group.Name
               yield
                   { Key = "group-" + group.Name
                     Label = group.Name
                     Kind = GroupRow (fold, opened fold)
-                    Cells = cellsOf slots SumLine [] group.Sum }
+                    Cells = cellsOf slots SumLine [] group.Sum
+                    Subject = None }
               if opened fold then
                   for row in group.Categories do
                       yield expenseItem 2 row
@@ -491,6 +508,246 @@ let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: I
           | None -> ()
           yield total "expense-sum" "Summe Ausgaben" SumLine report.ExpenseSum
       yield total "net" "Netto" NetLine report.Net ]
+
+// ============================================
+// Buchungen zu einem Betrag (budgeting-rp097)
+// ============================================
+
+/// Wo die Buchungen stehen: ab 1024 px im Panel neben der Tabelle (Board B), darunter im Sheet (Board D).
+type DrillShape =
+    | DrillPanel
+    | DrillSheet
+
+/// Eine Buchung zu einem Betrag, der Betrag im Vorzeichen des Reports: eine Ausgabe positiv, eine Erstattung negativ,
+/// eine Einnahme positiv. Bei einem Split nur der Anteil der Kategorie.
+type DrillEntry = { EntryId: Guid; Date: DateTime; Payee: string option; Amount: decimal }
+
+/// Die offenen Buchungen einer Zeile in einem Monat. `IncomeCategory`: die Id von „Inflow: Ready to Assign“ aus der
+/// Kategorienliste, für einen Payee nötig (`None`, solange die Liste fehlt).
+type Drill = {
+    Subject: DrillSubject
+    IncomeCategory: Guid option
+    Month: MonthIndex
+    Shape: DrillShape
+    Entries: RemoteData<DrillEntry list>
+}
+
+/// Was eine Zeile im Panel und im Sheet zeigt: die Gruppe klein oben („Alltag“, „Einnahmen“, bei „Ohne Kategorie“
+/// „Ausgaben“), der Name, ihre Zahlen und Ausreißer aus dem Report.
+type DrillRow = { Group: string; Name: string; Figures: ReportFigures; Outliers: string list }
+
+/// Die Zeile zu `subject` im Report (ohne Kategorienfilter), `None`, wenn der Report sie nicht hat.
+let drillRow (report: IncomeExpenseReport) (subject: DrillSubject) : DrillRow option =
+    match subject with
+    | CategorySubject id ->
+        report.Expenses
+        |> List.tryPick (fun g ->
+            g.Categories
+            |> List.tryFind (fun c -> c.CategoryId = Some id)
+            |> Option.map (fun c -> { Group = g.Name; Name = c.Name; Figures = c.Figures; Outliers = c.Outliers }))
+    | PayeeSubject payee ->
+        report.Income
+        |> List.tryFind (fun i -> i.Payee = payee)
+        |> Option.map (fun i -> { Group = "Einnahmen"; Name = payee |> Option.defaultValue "ohne Payee"; Figures = i.Figures; Outliers = [] })
+    | UncategorizedSubject ->
+        report.Uncategorized
+        |> Option.map (fun r -> { Group = "Ausgaben"; Name = r.Name; Figures = r.Figures; Outliers = r.Outliers })
+
+/// Der Monat, mit dem das Sheet beginnt: der neueste volle Monat, ohne vollen Monat der letzte des Zeitraums.
+let startMonth (report: IncomeExpenseReport) : MonthIndex option =
+    let full = report.Months |> List.filter (fun m -> m.Kind = PastMonth) |> List.choose (fun m -> tryMonthIndex m.Month)
+    match full with
+    | [] -> report.Months |> List.choose (fun m -> tryMonthIndex m.Month) |> List.tryLast
+    | months -> List.tryLast months
+
+/// Der Betrag einer Zeile in einem Monat des Reports (0, wenn der Monat fehlt).
+let amountIn (report: IncomeExpenseReport) (row: DrillRow) (month: MonthIndex) : decimal =
+    report.Months
+    |> List.tryFindIndex (fun m -> m.Month = monthKeyOf month)
+    |> Option.bind (fun i -> List.tryItem i row.Figures.ByMonth)
+    |> Option.map (fun m -> m.Amount)
+    |> Option.defaultValue 0m
+
+/// Ist der Monat ein Ausreißer der Zeile?
+let isOutlierIn (row: DrillRow) (month: MonthIndex) : bool = List.contains (monthKeyOf month) row.Outliers
+
+/// Ein Betrag mit „€“: „312,40 €“, „−20,00 €“.
+let euroText (amount: decimal) : string = $"{amountText false amount} €"
+
+/// Der Satz zum Ø neben dem Betrag: „171,78 € über Ø 140,62 €“ (`withAverage`, im Panel) oder „171,78 € über Ø“ (im
+/// Sheet), „… unter Ø …“, gleich dem Ø „genau Ø 140,62 €“ bzw. „genau Ø“. Gelb nur bei einem Ausreißer, sonst gedämpft.
+/// Ohne Durchschnitt kein Satz.
+let deviationText (withAverage: bool) (amount: decimal) (average: Money option) (outlier: bool) : (string * bool) option =
+    average
+    |> Option.map (fun avg ->
+        let tail = if withAverage then $" {euroText avg.Amount}" else ""
+        let difference = amount - avg.Amount
+        let text =
+            if difference > 0m then $"{euroText difference} über Ø{tail}"
+            elif difference < 0m then $"{euroText -difference} unter Ø{tail}"
+            else $"genau Ø{tail}"
+        text, outlier)
+
+/// Oben klein im Panel: „Alltag · November 2026“.
+let panelOverline (row: DrillRow) (month: MonthIndex) : string = $"{row.Group} · {monthLabel (monthKeyOf month)}"
+
+/// „1 Buchung“, „6 Buchungen“.
+let entryCountText (count: int) : string = if count = 1 then "1 Buchung" else $"{count} Buchungen"
+
+/// Über den Buchungen eines Monats im Sheet: „November · 6 Buchungen“.
+let monthEntriesText (month: MonthIndex) (count: int) : string =
+    $"{monthNameLabel (monthKeyOf month)} · {entryCountText count}"
+
+/// Der Weg ins Kassenbuch im Sheet: „Alle 6 im Kassenbuch zeigen →“, ohne bekannte Zahl „Im Kassenbuch zeigen →“.
+let sheetLedgerText (count: int option) : string =
+    match count with
+    | Some n when n > 0 -> $"Alle {n} im Kassenbuch zeigen →"
+    | _ -> "Im Kassenbuch zeigen →"
+
+/// Der Weg ins Kassenbuch im Panel.
+[<Literal>]
+let PanelLedgerText = "Im Kassenbuch zeigen →"
+
+/// Die erste Kachel im Sheet: „Ø 5 volle Monate“, „Ø 1 voller Monat“, ohne vollen Monat „Ø“.
+let averageTileLabel (fullMonths: int) : string =
+    match fullMonths with
+    | 0 -> "Ø"
+    | 1 -> "Ø 1 voller Monat"
+    | n -> $"Ø {n} volle Monate"
+
+/// Die zweite Kachel im Sheet: „Summe Jul – Dez“, über den Jahreswechsel „Summe Nov 2025 – Feb 2026“, ein Monat „Summe
+/// Dez“.
+let sumTileLabel (first: MonthIndex) (last: MonthIndex) : string =
+    if first = last then $"Summe {shortMonth last}"
+    elif yearOf first = yearOf last then $"Summe {shortMonth first} – {shortMonth last}"
+    else $"Summe {shortMonthYear first} – {shortMonthYear last}"
+
+/// Ein Monat im Sheet: Name, ob er läuft, Betrag, Länge des Balkens in Prozent des größten Betrags (negative Beträge
+/// ohne Balken), Ausreißer.
+type MonthBar = { Month: MonthIndex; Label: string; Running: bool; Amount: decimal; Width: float; Outlier: bool }
+
+/// Die Monate einer Zeile im Sheet: volle Monate neueste zuerst, danach der laufende („Dez · läuft“).
+let monthBars (report: IncomeExpenseReport) (row: DrillRow) : MonthBar list =
+    let months =
+        List.zip report.Months (row.Figures.ByMonth |> List.truncate report.Months.Length |> List.map (fun m -> m.Amount))
+        |> List.choose (fun (m, amount) -> tryMonthIndex m.Month |> Option.map (fun index -> m, index, amount))
+    let largest = months |> List.map (fun (_, _, a) -> a) |> List.fold max 0m
+    let bar (month: ReportMonth, index: MonthIndex, amount: decimal) : MonthBar =
+        let running = month.Kind = CurrentMonth
+        { Month = index
+          Label = if running then $"{shortMonth index} · läuft" else shortMonth index
+          Running = month.Kind <> PastMonth
+          Amount = amount
+          Width = if largest > 0m && amount > 0m then float (amount / largest * 100m) else 0.0
+          Outlier = month.Kind = PastMonth && List.contains month.Month row.Outliers }
+    let full = months |> List.filter (fun (m, _, _) -> m.Kind = PastMonth) |> List.rev
+    let rest = months |> List.filter (fun (m, _, _) -> m.Kind <> PastMonth)
+    (full @ rest) |> List.map bar
+
+/// Der Name eines Payees zum Vergleich: getrimmt, leer zählt als „ohne Payee“ wie im Server (`payeeKey`).
+let private payeeKey (payee: string option) : string option =
+    payee |> Option.map (fun p -> p.Trim()) |> Option.filter (fun p -> p <> "")
+
+/// Die Buchungen aus `getCategoryMonthEntries` im Vorzeichen des Reports, neueste zuerst. Ein Payee nimmt aus den
+/// Buchungen von „Inflow: Ready to Assign“ nur seine („ohne Payee“: die ohne Payee), eine Kategorie kehrt das Vorzeichen
+/// um (Ausgabe positiv).
+let entriesOfMonth (subject: DrillSubject) (entries: CategoryMonthEntry list) : DrillEntry list =
+    let entry (sign: decimal) (e: CategoryMonthEntry) =
+        { EntryId = e.EntryId; Date = e.Date; Payee = e.Payee; Amount = sign * e.Amount.Amount }
+    match subject with
+    | PayeeSubject payee ->
+        let wanted = payeeKey payee
+        entries |> List.filter (fun e -> payeeKey e.Payee = wanted) |> List.map (entry 1m)
+    | CategorySubject _
+    | UncategorizedSubject -> entries |> List.map (entry -1m)
+    |> List.sortByDescending (fun e -> e.Date)
+
+/// Die Buchungen „Ohne Kategorie“ aus der Buchungsliste des Kassenbuchs, im Vorzeichen des Reports, neueste zuerst.
+let entriesOfPage (page: LedgerEntryPage) : DrillEntry list =
+    page.Entries
+    |> List.map (fun e -> { EntryId = e.Id; Date = e.Date; Payee = e.Payee; Amount = -e.Amount.Amount })
+    |> List.sortByDescending (fun e -> e.Date)
+
+/// Erster und letzter Kalendertag eines Monats.
+let monthDays (month: MonthIndex) : DateTime * DateTime =
+    let first = DateTime(month / 12, month % 12 + 1, 1)
+    first, first.AddMonths(1).AddDays(-1.0)
+
+/// Höchstens so viele Buchungen „Ohne Kategorie“ eines Monats liest das Panel.
+[<Literal>]
+let UncategorizedPageSize = 500
+
+/// Woher die Buchungen kommen: eine Kategorie (für einen Payee „Inflow: Ready to Assign“) über
+/// `getCategoryMonthEntries`, „Ohne Kategorie“ über die Buchungsliste des Kassenbuchs mit dem Chip „Ohne Kategorie“ und
+/// dem Zeitraum des Monats.
+type DrillRequest =
+    | MonthEntriesRequest of CategoryMonthQuery
+    | UncategorizedRequest of LedgerEntryPageQuery
+
+/// Die Meldung, wenn ein Payee ohne bekannte Kategorie „Inflow: Ready to Assign“ geöffnet wird.
+[<Literal>]
+let NoIncomeCategoryText = "Die Kategorie „Inflow: Ready to Assign“ ist nicht bekannt."
+
+/// Die Anfrage zu den Buchungen, `Error` ohne bekannte Kategorie der Einnahmen.
+let drillRequest (drill: Drill) : Result<DrillRequest, string> =
+    let monthQuery id = MonthEntriesRequest { CategoryId = id; Month = monthKeyOf drill.Month }
+    match drill.Subject with
+    | CategorySubject id -> Ok (monthQuery id)
+    | PayeeSubject _ ->
+        match drill.IncomeCategory with
+        | Some id -> Ok (monthQuery id)
+        | None -> Error NoIncomeCategoryText
+    | UncategorizedSubject ->
+        let first, last = monthDays drill.Month
+        Ok (
+            UncategorizedRequest
+                { AccountId = None
+                  Page = 0
+                  PageSize = UncategorizedPageSize
+                  LocallyRemoved = 0
+                  IncludeDeleted = false
+                  OnlyNeedsReview = false
+                  OnlyAskLena = false
+                  WithoutCategory = true
+                  CategoryIds = []
+                  DateFrom = Some first
+                  DateTo = Some last
+                  Search = None
+                  AmountMin = None
+                  AmountMax = None
+                  AmountDirection = AllDirections
+                  Sort = LedgerSort.defaultSort }
+        )
+
+/// Die Filter für „Im Kassenbuch zeigen“: Kategorie und Zeitraum des Monats; ein Payee „Inflow: Ready to Assign“ mit
+/// der Suche nach seinem Namen („ohne Payee“ ohne Suche, nach einem leeren Payee kann sie nicht filtern); „Ohne
+/// Kategorie“ der Chip. Alle übrigen Filter leer. `None` für einen Payee ohne bekannte Kategorie der Einnahmen.
+let ledgerFilters (drill: Drill) : Components.Ledger.Types.Filters option =
+    let first, last = monthDays drill.Month
+    let dated =
+        { Components.Ledger.Types.noFilters with
+            DateRange = Some ({ Quick = None; From = Some first; To = Some last } : Components.Ledger.Types.DateRangeFilter) }
+    match drill.Subject with
+    | CategorySubject id -> Some { dated with CategoryIds = Set.singleton id }
+    | PayeeSubject payee ->
+        drill.IncomeCategory
+        |> Option.map (fun id -> { dated with CategoryIds = Set.singleton id; Search = payeeKey payee })
+    | UncategorizedSubject -> Some { dated with WithoutCategory = true }
+
+/// Die Id von „Inflow: Ready to Assign“ in der Kategorienliste, aus der die Einnahmen des Reports kommen (der Server
+/// rechnet sie aus genau dieser Kategorie). Erkannt am Namen; `None`, solange die Liste fehlt oder sie nicht enthält.
+let incomeCategoryOf (categories: YnabCategory list) : Guid option =
+    categories
+    |> List.tryFind (fun c -> c.Name = readyToAssignCategoryName)
+    |> Option.map (fun c -> let (YnabCategoryId id) = c.Id in id)
+
+/// Das Datum einer Buchung im Panel: „03.11.“.
+let entryDateText (date: DateTime) : string =
+    (string date.Day).PadLeft(2, '0') + "." + (string date.Month).PadLeft(2, '0') + "."
+
+/// Der Name einer Buchung ohne Payee.
+[<Literal>]
+let NoPayeeText = "ohne Payee"
 
 // ============================================
 // Modell
@@ -532,6 +789,10 @@ type Model = {
     Toggled: Set<Fold>
     Menu: Menu option
     CategorySearch: string
+    /// Die offenen Buchungen zu einem Betrag (budgeting-rp097).
+    Drill: Drill option
+    /// Die Nummer des laufenden Ladens der Buchungen: eine späte Antwort nach einem Wechsel der Zelle gilt nicht.
+    DrillLoad: int
 }
 
 type Msg =
@@ -555,6 +816,21 @@ type Msg =
     | SelectAllCategories
     | SelectNoCategories
     | SearchCategories of string
+    /// Ein Klick auf einen Monatsbetrag (`month`) oder ein Tipp auf eine Zeile (`None`: der neueste volle Monat) öffnet
+    /// ihre Buchungen im Panel oder im Sheet. `incomeCategory`: die Id von „Inflow: Ready to Assign“, falls bekannt.
+    | OpenDrill of subject: DrillSubject * incomeCategory: Guid option * month: MonthIndex option * shape: DrillShape
+    /// Ein Tipp auf einen Monat im Sheet zeigt dessen Buchungen.
+    | ChooseDrillMonth of MonthIndex
+    | DrillLoaded of load: int * Result<DrillEntry list, string>
+    | RetryDrill
+    /// × oder Tipp neben das Sheet.
+    | CloseDrill
+    /// Esc bei offenem Panel: es schließt, der Fokus geht auf die Zelle, die es geöffnet hat (Styleguide §7.8).
+    | DrillDismissedByEscape
+    /// „Im Kassenbuch zeigen“: fängt `Client.State` ab und öffnet das Kassenbuch mit `ledgerFilters`.
+    | ShowDrillInLedger
+    /// Eine Buchung: fängt `Client.State` ab und öffnet `#/ledger/entry/<id>`.
+    | OpenDrillEntry of Guid
 
 /// Der Stand beim Betreten.
 let initAt (today: DateTime) : Model =
@@ -567,7 +843,32 @@ let initAt (today: DateTime) : Model =
       Categories = []
       Toggled = Set.empty
       Menu = None
-      CategorySearch = "" }
+      CategorySearch = ""
+      Drill = None
+      DrillLoad = 0 }
 
 /// Erster und letzter Monat des gewählten Zeitraums.
 let rangeOf (model: Model) : MonthIndex * MonthIndex = periodRange model.CurrentMonth model.FirstBooking model.Period
+
+/// Der Schlüssel der Zelle, die das Panel geöffnet hat (`data-report-cell` in `Report.table`): Zeile und Monat.
+let cellKey (rowKey: string) (month: MonthIndex) : string = $"{rowKey}|{monthKeyOf month}"
+
+/// Der Schlüssel der Zeile in der Tabelle zu einem Subjekt, wie `tableRows` ihn vergibt.
+let rowKeyOf (subject: DrillSubject) : string =
+    match subject with
+    | CategorySubject id -> string id
+    | PayeeSubject (Some payee) -> "payee:" + payee
+    | PayeeSubject None -> "payee-ohne"
+    | UncategorizedSubject -> "ohne-kategorie"
+
+/// Der CSS-Selektor der Zelle mit `key` (`cellKey`); Anführungszeichen und Backslash in einem Payee sind maskiert.
+let cellSelector (key: string) : string =
+    let escaped = key.Replace("\\", "\\\\").Replace("\"", "\\\"")
+    $"[data-report-cell=\"{escaped}\"]"
+
+/// Wohin der Fokus nach Esc geht: bei offenem Panel ohne offenes Menü auf die Zelle, die es geöffnet hat (`cellKey`);
+/// ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`), am Handy schließt das Sheet selbst.
+let drillEscapeTarget (key: string) (model: Model) : string option =
+    match key, model.Menu, model.Drill with
+    | "Escape", None, Some drill when drill.Shape = DrillPanel -> Some (cellKey (rowKeyOf drill.Subject) drill.Month)
+    | _ -> None
