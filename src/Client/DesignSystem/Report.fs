@@ -266,8 +266,21 @@ type RowKind =
     | Total
     | Empty of action: string * onAction: (unit -> unit)
 
-/// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts).
-type Row = { Key: string; Label: string; Kind: RowKind; Cells: Cell list }
+/// Ein Betrag, der seine Buchungen öffnet (budgeting-rp097): `Label` liest der Screenreader („Essen auswärts, Nov 2026,
+/// 312,40 €, Buchungen zeigen“), `Selected` trägt den Rahmen im Akzent, solange das Panel ihn zeigt.
+type CellAction = { Label: string; Selected: bool; OnClick: unit -> unit }
+
+/// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts). `Open`: ein
+/// Tipp auf die Zeile öffnet sie (am Handy, `Narrow`); `CellActions` in der Folge der Spalten, `None` für eine Zelle ohne
+/// Buchungen (Ø, Summe), leer für eine Zeile ohne Klick (am PC, `Wide`).
+type Row = {
+    Key: string
+    Label: string
+    Kind: RowKind
+    Cells: Cell list
+    Open: (unit -> unit) option
+    CellActions: CellAction option list
+}
 
 /// Breite Tabelle am PC (Zeile 34 px, Kopf und erste Spalte fest) oder schmale am Handy (erste Spalte 136 px fest mit
 /// Schatten, wischen für weitere Spalten).
@@ -346,11 +359,23 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
                     | Wide, _ -> "pl-7"
                     | Narrow, 1 -> "pl-2"
                     | Narrow, _ -> "pl-3.5"
-                Html.span [
-                    prop.className $"block truncate {indent} {FontSizes.compact} font-normal text-text-primary"
-                    prop.title row.Label
-                    prop.text row.Label
-                ]
+                match layout, row.Open with
+                | Narrow, Some _ ->
+                    // Der Knopf trägt Namen und Fokus; den Tipp nimmt die Zeile (`dataRow`), auch neben dem Namen.
+                    Html.button [
+                        prop.type' "button"
+                        prop.custom ("data-testid", "report-row-open")
+                        prop.custom ("aria-haspopup", "dialog")
+                        prop.title row.Label
+                        prop.className $"block w-full min-h-[48px] truncate text-left {indent} {FontSizes.compact} font-normal text-text-primary cursor-pointer touch-manipulation"
+                        prop.text row.Label
+                    ]
+                | _ ->
+                    Html.span [
+                        prop.className $"block truncate {indent} {FontSizes.compact} font-normal text-text-primary"
+                        prop.title row.Label
+                        prop.text row.Label
+                    ]
             | Total ->
                 Html.span [
                     prop.className $"block truncate {FontSizes.compact} font-semibold text-text-primary"
@@ -386,29 +411,57 @@ let private emptyRow (columns: Column list) (row: Row) (action: string) (onActio
         ]
     ]
 
-let private valueCell (layout: Layout) (row: Row) (column: Column) (cell: Cell option) : ReactElement =
+let private valueCell (layout: Layout) (row: Row) (column: Column) (cell: Cell option) (action: CellAction option) : ReactElement =
+    let padding =
+        match layout with
+        | Wide -> "px-2.5"
+        | Narrow -> "px-2"
     let size =
         match layout with
-        | Wide -> $"px-2.5 {FontSizes.compact} min-w-[96px]"
-        | Narrow -> "px-2 text-xs min-w-[86px]"
+        | Wide -> $"{FontSizes.compact} min-w-[96px]"
+        | Narrow -> "text-xs min-w-[86px]"
     let weight = if isBold row.Kind then "font-semibold" else "font-normal"
     let divider = if column.Divider then "border-l border-border-subtle" else ""
     match cell with
     | Some c ->
-        Html.td [
-            prop.key column.Key
-            prop.className
-                $"{size} {weight} {divider} {cellBackground row.Kind column c.Tone} {toneClass c.Tone} font-mono tabular-nums text-right whitespace-nowrap border-b border-border-subtle"
-            prop.children [
-                Html.text c.Text
-                // Gelb nie ohne Wort (§2): für Screenreader steht es dabei, wie „zu prüfen“ in den ruhigen Listen.
-                if c.Tone = Outlier then Html.span [ prop.className "sr-only"; prop.text " deutlich über dem Ø" ]
+        let content =
+            [ Html.text c.Text
+              // Gelb nie ohne Wort (§2): für Screenreader steht es dabei, wie „zu prüfen“ in den ruhigen Listen.
+              if c.Tone = Outlier then Html.span [ prop.className "sr-only"; prop.text " deutlich über dem Ø" ] ]
+        match action with
+        | Some a ->
+            // Ein Betrag mit Buchungen (budgeting-rp097): der Knopf füllt die Zelle, die gewählte trägt den Rahmen im
+            // Akzent, beim Zeigen ein leiser Rahmen.
+            let selected = if a.Selected then ReportTones.selectedCell else ""
+            Html.td [
+                prop.key column.Key
+                prop.className
+                    $"p-0 {size} {weight} {divider} {cellBackground row.Kind column c.Tone} {toneClass c.Tone} {selected} font-mono tabular-nums text-right whitespace-nowrap border-b border-border-subtle"
+                prop.children [
+                    Html.button [
+                        prop.type' "button"
+                        prop.custom ("data-testid", "report-cell")
+                        prop.custom ("data-report-cell", $"{row.Key}|{column.Key}")
+                        prop.custom ("aria-pressed", a.Selected)
+                        prop.ariaLabel a.Label
+                        // 33 px: die Zeile (34 px) ohne ihre Linie, damit der ganze Platz der Zelle den Klick nimmt.
+                        prop.className $"flex w-full h-[33px] items-center justify-end {padding} cursor-pointer hover:ring-1 hover:ring-inset hover:ring-border-strong"
+                        prop.onClick (fun _ -> a.OnClick ())
+                        prop.children content
+                    ]
+                ]
             ]
-        ]
+        | None ->
+            Html.td [
+                prop.key column.Key
+                prop.className
+                    $"{padding} {size} {weight} {divider} {cellBackground row.Kind column c.Tone} {toneClass c.Tone} font-mono tabular-nums text-right whitespace-nowrap border-b border-border-subtle"
+                prop.children content
+            ]
     | None ->
         Html.td [
             prop.key column.Key
-            prop.className $"{size} {divider} {cellBackground row.Kind column Plain} border-b border-border-subtle"
+            prop.className $"{padding} {size} {divider} {cellBackground row.Kind column Plain} border-b border-border-subtle"
         ]
 
 let private dataRow (layout: Layout) (columns: Column list) (row: Row) : ReactElement =
@@ -418,15 +471,30 @@ let private dataRow (layout: Layout) (columns: Column list) (row: Row) : ReactEl
         | Wide, _ -> "h-[34px]"
         | Narrow, _ -> "h-12"
     let cells = row.Cells |> List.map Some
+    // Am Handy öffnet ein Tipp irgendwo in der Zeile sie (budgeting-rp097); den Fokus trägt der Knopf im Namen.
+    let opensOnTap =
+        match layout, row.Kind, row.Open with
+        | Narrow, Item _, Some onOpen -> Some onOpen
+        | _ -> None
     Html.tr [
         prop.key row.Key
         prop.custom ("data-testid", "report-row")
         prop.custom ("data-row-kind", (match row.Kind with Section _ -> "section" | Group _ -> "group" | Item _ -> "item" | Total -> "total" | Empty _ -> "empty"))
-        prop.className height
+        prop.className (match opensOnTap with Some _ -> $"{height} cursor-pointer" | None -> height)
+        match opensOnTap with
+        | Some onOpen -> prop.onClick (fun _ -> onOpen ())
+        | None -> ()
         prop.children [
             rowHeader layout row
             for index, column in List.indexed columns do
-                valueCell layout row column (if cells.IsEmpty then None else List.tryItem index cells |> Option.flatten)
+                valueCell
+                    layout
+                    row
+                    column
+                    (if cells.IsEmpty then None else List.tryItem index cells |> Option.flatten)
+                    (match layout with
+                     | Wide -> List.tryItem index row.CellActions |> Option.flatten
+                     | Narrow -> None)
         ]
     ]
 
@@ -495,5 +563,210 @@ let table (testId: string) (layout: Layout) (firstColumn: string) (columns: Colu
                     Html.tbody (rows |> List.map (tableRow layout columns))
                 ]
             ]
+        ]
+    ]
+
+// ============================================
+// Buchungen zu einem Betrag (budgeting-rp097, Board B am PC, Board D am Handy)
+// ============================================
+
+/// Kopf des Panels am PC: oben klein „Alltag · November 2026“, darunter der Name als Titel (Display, 18 px), rechts ×.
+let drillHead (overline: string) (title: string) (onClose: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-start justify-between gap-3"
+        prop.children [
+            Html.div [
+                prop.className "flex min-w-0 flex-col gap-1"
+                prop.children [
+                    Html.span [ prop.custom ("data-testid", "report-drill-overline"); prop.className "truncate text-xs text-text-muted"; prop.text overline ]
+                    Html.h2 [
+                        prop.custom ("data-testid", "report-drill-title")
+                        prop.title title
+                        prop.className $"truncate {Fonts.display} {FontSizes.resultTitle} font-semibold text-text-primary"
+                        prop.text title
+                    ]
+                ]
+            ]
+            Button.view
+                { Button.defaultProps with
+                    Variant = Button.Ghost
+                    Size = Button.Small
+                    Icon = Some (Icons.x Icons.SM Icons.Default)
+                    AriaLabel = Some "Schließen"
+                    Title = Some "Schließen"
+                    OnClick = onClose }
+        ]
+    ]
+
+/// Ton des Satzes zum Ø: gelb bei einem Ausreißer (Gelb heißt ansehen), sonst gedämpft.
+let private deviationClass (outlier: bool) : string =
+    if outlier then "text-attention-soft" else "text-text-muted"
+
+/// Der Betrag der Zelle groß in Mono, rechts daneben der Satz zum Ø („171,78 € über Ø 140,62 €“); ohne Satz nur der
+/// Betrag. `deviation`: Text und ob er gelb steht.
+let drillAmount (amount: string) (deviation: (string * bool) option) : ReactElement =
+    Html.div [
+        prop.className "flex items-baseline justify-between gap-3"
+        prop.children [
+            Html.span [
+                prop.custom ("data-testid", "report-drill-amount")
+                prop.className $"font-mono {FontSizes.drillAmount} font-semibold tabular-nums whitespace-nowrap text-text-primary"
+                prop.text amount
+            ]
+            match deviation with
+            | Some (text, outlier) ->
+                Html.span [
+                    prop.custom ("data-testid", "report-drill-deviation")
+                    prop.className $"min-w-0 truncate text-right text-xs {deviationClass outlier}"
+                    prop.title text
+                    prop.text text
+                ]
+            | None -> Html.none
+        ]
+    ]
+
+/// Eine Buchung in der Liste: Datum („03.11.“), Payee, Betrag mit „€“. `Label` liest der Screenreader, ein Klick öffnet
+/// sie im Kassenbuch.
+type DrillEntryLine = { Key: string; Date: string; Payee: string; Amount: string; Label: string; OnClick: unit -> unit }
+
+/// Die Buchungen eines Betrags: Raster aus Datum (52 px, Mono, gedämpft), Payee (gekürzt) und Betrag (Mono), Linie
+/// unten. Am PC 40 px hoch in 13 px, am Handy (`touch`) 48 px in 14 px (Trefferfläche §4).
+let drillEntries (touch: bool) (lines: DrillEntryLine list) : ReactElement =
+    Html.ul [
+        prop.custom ("data-testid", "report-drill-entries")
+        prop.className "flex flex-col"
+        prop.children [
+            for line in lines do
+                Html.li [
+                    prop.key line.Key
+                    prop.children [
+                        Html.button [
+                            prop.type' "button"
+                            prop.custom ("data-testid", "report-drill-entry")
+                            prop.ariaLabel line.Label
+                            prop.className (
+                                "grid w-full grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border-subtle text-left cursor-pointer touch-manipulation hover:bg-surface-hover "
+                                + (if touch then $"h-12 {FontSizes.sm}" else $"h-10 {FontSizes.compact}")
+                            )
+                            prop.onClick (fun _ -> line.OnClick ())
+                            prop.children [
+                                Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
+                                Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
+                                Html.span [ prop.className "font-mono tabular-nums whitespace-nowrap text-text-primary"; prop.text line.Amount ]
+                            ]
+                        ]
+                    ]
+                ]
+        ]
+    ]
+
+/// Der Weg ins Kassenbuch („Im Kassenbuch zeigen →“): Text im Akzent ohne Rahmen. Am Handy (`touch`) 48 px hoch in 14 px.
+let ledgerLink (touch: bool) (text: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "report-drill-ledger")
+        prop.className (
+            "self-start inline-flex items-center text-left text-accent cursor-pointer touch-manipulation hover:underline "
+            + (if touch then $"min-h-12 {FontSizes.sm}" else $"min-h-8 {FontSizes.compact}")
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
+    ]
+
+/// Zwei Kacheln nebeneinander (Board D): oben klein die Bezeichnung („Ø 5 volle Monate“), darunter der Wert in Mono.
+let figureTiles (tiles: (string * string) list) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "report-drill-tiles")
+        prop.className "grid grid-cols-2 gap-2.5"
+        prop.children [
+            for label, value in tiles do
+                Html.div [
+                    prop.key label
+                    prop.className "flex min-w-0 flex-col gap-0.5 rounded-[10px] border border-border-subtle bg-surface-app px-3 py-2.5"
+                    prop.children [
+                        Html.span [ prop.className "truncate text-xs text-text-muted"; prop.text label ]
+                        Html.span [ prop.className $"font-mono {FontSizes.resultTitle} font-semibold tabular-nums whitespace-nowrap text-text-primary"; prop.text value ]
+                    ]
+                ]
+        ]
+    ]
+
+/// Ein Monat im Sheet einer Zeile: Name („Nov“, „Dez · läuft“), Balken (`Width` in Prozent des größten Monats) und
+/// Betrag. Der laufende gedämpft, ein Ausreißer mit gelbem Balken auf gelb hinterlegter Zeile. `Selected`: der Monat,
+/// dessen Buchungen darunter stehen.
+type MonthLine = {
+    Key: string
+    Month: string
+    Running: bool
+    Amount: string
+    Width: float
+    Outlier: bool
+    Selected: bool
+    Label: string
+    OnClick: unit -> unit
+}
+
+/// Die Monate einer Zeile untereinander (Board D), je ein Knopf mit 48 px Höhe (Trefferfläche §4). Die Zeile reicht
+/// über den Rand des Sheets (−20 px), damit die gelbe Fläche bis an die Kante geht.
+let monthLines (lines: MonthLine list) : ReactElement =
+    Html.ul [
+        prop.custom ("data-testid", "report-drill-months")
+        prop.className "-mx-5 flex flex-col"
+        prop.children [
+            for line in lines do
+                let bar =
+                    if line.Outlier then ReportTones.barOutlier
+                    elif line.Running then ReportTones.barRunning
+                    else ReportTones.bar
+                let monthTone =
+                    if line.Selected then "font-semibold text-text-primary"
+                    elif line.Running then "text-text-muted"
+                    else "text-text-secondary"
+                let amountTone =
+                    if line.Outlier then "text-attention-soft"
+                    elif line.Running then "text-text-secondary"
+                    else "text-text-primary"
+                Html.li [
+                    prop.key line.Key
+                    prop.children [
+                        Html.button [
+                            prop.type' "button"
+                            prop.custom ("data-testid", "report-drill-month")
+                            prop.custom ("aria-pressed", line.Selected)
+                            prop.ariaLabel line.Label
+                            prop.className (
+                                $"grid w-full h-12 grid-cols-[72px_minmax(0,1fr)_78px] items-center gap-2.5 px-5 {FontSizes.compact} text-left cursor-pointer touch-manipulation "
+                                + (if line.Outlier then ReportTones.outlierLine else "hover:bg-surface-hover")
+                            )
+                            prop.onClick (fun _ -> line.OnClick ())
+                            prop.children [
+                                Html.span [ prop.className $"truncate {monthTone}"; prop.text line.Month ]
+                                Html.span [
+                                    prop.className "h-2.5"
+                                    prop.children [
+                                        Html.span [
+                                            prop.className $"block h-2.5 rounded-[3px] {bar}"
+                                            prop.style [ style.width (length.percent line.Width) ]
+                                        ]
+                                    ]
+                                ]
+                                Html.span [ prop.className $"font-mono tabular-nums text-right whitespace-nowrap {amountTone}"; prop.text line.Amount ]
+                            ]
+                        ]
+                    ]
+                ]
+        ]
+    ]
+
+/// Kopf der Buchungen eines Monats im Sheet: „November · 6 Buchungen“ halbfett, rechts die Differenz zum Ø, Linie oben.
+let monthEntriesHead (text: string) (deviation: (string * bool) option) : ReactElement =
+    Html.div [
+        prop.className "flex items-baseline justify-between gap-3 border-t border-border-subtle pt-3"
+        prop.children [
+            Html.span [ prop.custom ("data-testid", "report-drill-month-head"); prop.className $"truncate {FontSizes.sm} font-semibold text-text-primary"; prop.text text ]
+            match deviation with
+            | Some (d, outlier) ->
+                Html.span [ prop.custom ("data-testid", "report-drill-deviation"); prop.className $"shrink-0 text-xs {deviationClass outlier}"; prop.text d ]
+            | None -> Html.none
         ]
     ]

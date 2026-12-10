@@ -146,7 +146,9 @@ export function changedPaths(cwd, git = (args) => execFileSync("git", args, { cw
 /// zusammengestrichen hat (je Seite der Grundzustand, je Art von Ebene ein offener, dazu Zustände mit Bugbezug).
 /// Wer einen Zustand hinzufügt, nennt in der Task, welcher dafür wegfällt (Doktrin Punkt 5 und 8). 62 seit
 /// budgeting-jjy6p: die neue Seite Reports (Zustand `reports`) zeigte kein bestehender Zustand, keiner fiel dafür weg.
-export const MAX_LAYOUT_STATES = 62;
+/// 63 seit budgeting-rp097: Panel (PC) und Sheet (Handy) der Reports sind neue Ebenen einer Seite (Zustand
+/// `reports-buchungen`); `reports` misst schon das Popover am PC und die Tabelle am Handy, keiner fiel dafür weg.
+export const MAX_LAYOUT_STATES = 63;
 
 /// Meldung, wenn die Liste mehr Zustände hat als erlaubt, sonst null.
 export function stateLimitViolation(states, max = MAX_LAYOUT_STATES) {

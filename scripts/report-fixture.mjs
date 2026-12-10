@@ -110,11 +110,60 @@ export function reportFor(first, last, { today = berlinToday(), long = false, fi
   };
 }
 
-/// Beantwortet `getIncomeExpenseReport` für jeden angefragten Zeitraum. `delayMs`: Wartezeit vor der Antwort.
+/// Die Id von „Inflow: Ready to Assign“ in der gemockten Kategorienliste (budgeting-rp097).
+export const REPORT_INCOME_CATEGORY = guid(5100);
+
+// Die Buchungen von „Essen auswärts“ im Monat der Skizze (Board B, Summe 312,40), neueste zuerst wie der Server.
+const DINING = [
+  [29, "Pizzeria Roma", 78.2],
+  [22, "Sushi Bar", 64.3],
+  [16, "Café Linde", 12.2],
+  [15, "Restaurant am Markt", 96.4],
+  [9, "Burgerladen", 18.5],
+  [3, "Trattoria Sole", 42.8],
+];
+const INCOME_ENTRIES = [
+  [28, "Arbeitgeber GmbH", 4850],
+  [15, "Familienkasse", 255],
+  [2, null, 12.4],
+];
+
+/// Die Buchungen einer Kategorie in einem Monat (`getCategoryMonthEntries`): „Essen auswärts“ wie in der Skizze, die
+/// Einnahmen mit drei Payees, jede andere Kategorie eine Buchung.
+export function monthEntriesFor(categoryId, month) {
+  const day = (d) => `${month.slice(0, 8)}${String(d).padStart(2, "0")}T00:00:00`;
+  const entry = (n, d, payee, amount) => ({
+    EntryId: guid(9000 + n),
+    AccountId: guid(8001),
+    AccountName: "Girokonto",
+    Date: day(d),
+    Payee: payee,
+    Amount: eur(amount),
+    IsSplitShare: false,
+  });
+  if (categoryId === guid(5005)) return DINING.map(([d, payee, amount], n) => entry(n, d, payee, -amount));
+  if (categoryId === REPORT_INCOME_CATEGORY) return INCOME_ENTRIES.map(([d, payee, amount], n) => entry(100 + n, d, payee, amount));
+  return [entry(200, 10, "Supermarkt am Platz mit einem sehr langen Namen, der gekürzt wird", -84)];
+}
+
+/// Beantwortet `getIncomeExpenseReport` für jeden angefragten Zeitraum, dazu die Buchungen eines Betrags und die
+/// Kategorienliste mit „Inflow: Ready to Assign“ (budgeting-rp097). `delayMs`: Wartezeit vor der Antwort des Reports.
 export async function mockReport(page, options = {}) {
   await page.route("**/api/BudgetApi/getIncomeExpenseReport", async (route) => {
     const [query] = JSON.parse(route.request().postData() ?? "[]");
     if (options.delayMs) await new Promise((done) => setTimeout(done, options.delayMs));
     return json(route, { Ok: reportFor(query.FirstMonth, query.LastMonth, options) });
   });
+  await page.route("**/api/LedgerApi/getCategoryMonthEntries", (route) => {
+    const [query] = JSON.parse(route.request().postData() ?? "[]");
+    return json(route, { Ok: monthEntriesFor(query.CategoryId, query.Month) });
+  });
+  await page.route("**/api/YnabApi/getCategories", (route) =>
+    json(route, {
+      Ok: [
+        { Id: { YnabCategoryId: REPORT_INCOME_CATEGORY }, Name: "Inflow: Ready to Assign", GroupName: "Internal Master Category", Available: null, Hidden: false },
+        ...GROUPS.flatMap(([group, cats]) => cats.map(([id, name]) => ({ Id: { YnabCategoryId: guid(id) }, Name: name, GroupName: group, Available: null, Hidden: false }))),
+      ],
+    })
+  );
 }

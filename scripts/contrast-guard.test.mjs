@@ -157,6 +157,8 @@ const CLASSES = {
       "--color-border-default": "Trennlinie zwischen Flächen, kein Bedienelement (WCAG 1.4.11 gilt nicht)",
       "--color-border-subtle": "Trennlinie zwischen Flächen, kein Bedienelement (WCAG 1.4.11 gilt nicht)",
       "--color-on-accent": "steht nur auf dem Akzent, eigener Test unten",
+      "--color-report-bar": "Balken je Monat im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
+      "--color-report-bar-running": "Balken des laufenden Monats im Sheet eines Reports, der Betrag steht als Text daneben (budgeting-rp097)",
     },
   },
 };

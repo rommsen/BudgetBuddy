@@ -17,10 +17,59 @@ let private loadCmd (load: int) (query: Shared.Budgeting.IncomeExpenseQuery) : C
         (fun ex -> Loaded (load, Error ex.Message))
 
 /// Startet ein neues Laden für den Zeitraum des Modells: die Nummer steigt, eine ältere Antwort gilt danach nicht mehr.
+/// Offene Buchungen schließen, ihre Zeile und ihr Monat gehören zum alten Zeitraum.
 let private reload (model: Model) : Model * Cmd<Msg> =
     let load = model.Load + 1
-    { model with Load = load; Report = Loading },
+    { model with Load = load; Report = Loading; Drill = None },
     loadCmd load (queryOf model.CurrentMonth model.FirstBooking model.Period)
+
+// ============================================
+// Buchungen zu einem Betrag (budgeting-rp097)
+// ============================================
+
+/// Liest die Buchungen zu `request` als Laden Nummer `load`. Die Aufrufe liegen hinter Lambdas, damit `update` unter
+/// .NET läuft; keiner fragt YNAB.
+let private drillCmd (load: int) (subject: DrillSubject) (request: DrillRequest) : Cmd<Msg> =
+    let answer result = DrillLoaded (load, result)
+    match request with
+    | MonthEntriesRequest query ->
+        Cmd.OfAsync.either
+            (fun q -> Retry.reading Api.ledger.getCategoryMonthEntries q)
+            query
+            (fun result -> answer (result |> Result.map (entriesOfMonth subject)))
+            (fun ex -> answer (Error ex.Message))
+    | UncategorizedRequest query ->
+        Cmd.OfAsync.either
+            (fun q -> Retry.reading Api.ledger.getLedgerEntriesPage q)
+            query
+            (fun page -> answer (Ok (entriesOfPage page)))
+            (fun ex -> answer (Error ex.Message))
+
+/// Zeigt `drill` und lädt seine Buchungen mit neuer Nummer; eine Antwort zu einer früheren Zelle gilt danach nicht.
+/// Ohne bekannte Kategorie der Einnahmen steht die Meldung gleich da.
+let private showDrill (drill: Drill) (model: Model) : Model * Cmd<Msg> =
+    let load = model.DrillLoad + 1
+    match drillRequest drill with
+    | Ok request ->
+        { model with Drill = Some { drill with Entries = Loading }; DrillLoad = load }, drillCmd load drill.Subject request
+    | Error message -> { model with Drill = Some { drill with Entries = Failure message }; DrillLoad = load }, Cmd.none
+
+/// Öffnet die Buchungen einer Zeile. Ohne Monat (Tipp auf die Zeile am Handy) der neueste volle Monat. Dieselbe Zelle
+/// noch einmal lädt nicht neu.
+let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid option) (month: MonthIndex option) (shape: DrillShape) (model: Model) =
+    let report =
+        match model.Report with
+        | Success report -> Some report
+        | _ -> None
+    match report |> Option.bind (fun r -> month |> Option.orElse (startMonth r)) with
+    | Some chosen ->
+        match model.Drill with
+        | Some open' when open'.Subject = subject && open'.Month = chosen && open'.Shape = shape -> model, Cmd.none
+        | _ ->
+            showDrill
+                { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Shape = shape; Entries = Loading }
+                { model with Menu = None }
+    | None -> model, Cmd.none
 
 /// Ein neuer Zeitraum: übernehmen und laden; ein gleicher Zeitraum lädt nicht neu.
 let private withPeriod (period: Period) (model: Model) : Model * Cmd<Msg> =
@@ -40,7 +89,7 @@ let private answered (report: Shared.Budgeting.IncomeExpenseReport) (model: Mode
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
-    | Entered today -> reload { initAt today with Load = model.Load }
+    | Entered today -> reload { initAt today with Load = model.Load; DrillLoad = model.DrillLoad }
     | Loaded (load, _) when load <> model.Load -> model, Cmd.none
     | Loaded (_, Ok report) -> answered report model
     | Loaded (_, Error message) -> { model with Report = Failure message }, Cmd.none
@@ -75,3 +124,29 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         let ids = model.Categories |> List.collect (snd >> List.map fst)
         { model with Excluded = Set.union model.Excluded (Set.ofList ids) }, Cmd.none
     | SearchCategories text -> { model with CategorySearch = text }, Cmd.none
+    | OpenDrill (subject, incomeCategory, month, shape) -> openDrill subject incomeCategory month shape model
+    | ChooseDrillMonth month ->
+        match model.Drill with
+        | Some drill when drill.Month <> month -> showDrill { drill with Month = month } model
+        | _ -> model, Cmd.none
+    | DrillLoaded (load, _) when load <> model.DrillLoad -> model, Cmd.none
+    | DrillLoaded (_, result) ->
+        let entries =
+            match result with
+            | Ok entries -> Success entries
+            | Error message -> Failure message
+        { model with Drill = model.Drill |> Option.map (fun d -> { d with Entries = entries }) }, Cmd.none
+    | RetryDrill ->
+        match model.Drill with
+        | Some drill -> showDrill drill model
+        | None -> model, Cmd.none
+    | CloseDrill -> { model with Drill = None; DrillLoad = model.DrillLoad + 1 }, Cmd.none
+    | DrillDismissedByEscape ->
+        match drillEscapeTarget "Escape" model with
+        | Some key ->
+            { model with Drill = None; DrillLoad = model.DrillLoad + 1 },
+            Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField (cellSelector key))
+        | None -> model, Cmd.none
+    // Fängt `Client.State` ab, bevor die Nachricht hier ankommt.
+    | ShowDrillInLedger
+    | OpenDrillEntry _ -> model, Cmd.none

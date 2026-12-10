@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 19:41 -- Task verified and completed: budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
+
+**Type:** Work / Task completion
+**Task:** budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
+**Summary:** Report zeigt die Buchungen zu einem Betrag, am PC im Panel, am Handy im Sheet mit Balken je Monat
+**Duration:** 1h44m
+**Verification:** PASS (iteration 2)
+**Files changed:** 27
+**Tests added:** 29
+**ADRs written:** none
+
+---
+
+## 2026-12-10 19:38 -- Verification failed: budgeting-rp097 - Buchungen zu einem Betrag im Report
+
+**Type:** Work / Verification failure
+**Task:** budgeting-rp097 - Buchungen zu einem Betrag im Report
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA-Satz zu 768 bis 1023 px passt nicht zum Code (Tipp auf die Zeile öffnet nur unter 768 px), Fokus nach × kehrt nicht zur Zelle zurück (nur Esc); Gate und Sweeps grün
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-10 17:54 -- Batch started: [budgeting-rp097]
 
 **Type:** Work / Batch start

@@ -766,7 +766,9 @@ export async function measureInvalidEdge(page) {
 export const hasOpenLayer = (page) =>
   page.evaluate(() => [...document.querySelectorAll(".bottom-sheet.active, [data-layer]")].some((el) => el.checkVisibility()));
 
-/// Invariante 6: nach dem Scrollen überlappt kein Sticky- oder fester Kopf einen anderen.
+/// Invariante 6: nach dem Scrollen überlappt kein Sticky- oder fester Kopf einen anderen. Gemessen wird der sichtbare
+/// Teil eines Kopfs: was ein Behälter mit `overflow` abschneidet (die Spaltenköpfe einer seitlich scrollenden Tabelle
+/// rechts außerhalb ihrer Karte), liegt nicht über einem Panel daneben (budgeting-rp097).
 export async function measureSticky(page, { where = "" } = {}) {
   await scrollToEndAndRest(page, { where });
   return page.evaluate(() => {
@@ -786,11 +788,18 @@ export async function measureSticky(page, { where = "" } = {}) {
       if (s.position !== "sticky" && s.position !== "fixed") continue;
       if (el.closest('.bottom-sheet, .overlay, .toast-layer, [data-layer], [inert], [aria-hidden="true"]')) continue;
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) continue;
-      if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+      const full = el.getBoundingClientRect();
       // Ein Rahmen über das ganze Bild ist kein Kopf.
-      if (r.width >= vw - tol && r.height >= vh - tol) continue;
+      if (full.width >= vw - tol && full.height >= vh - tol) continue;
+      let r = { left: full.left, top: full.top, right: full.right, bottom: full.bottom };
+      for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+        const ns = getComputedStyle(node);
+        if (ns.overflowX === "visible" && ns.overflowY === "visible") continue;
+        const c = node.getBoundingClientRect();
+        r = { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) };
+      }
+      if (r.right - r.left < 1 || r.bottom - r.top < 1) continue;
+      if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
       heads.push({ el, r });
     }
     // Ein Kopf in einem anderen Kopf ist dessen Teil.

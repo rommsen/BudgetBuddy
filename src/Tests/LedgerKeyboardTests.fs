@@ -271,11 +271,13 @@ let keyBindingTests =
                 |> Array.map fst
                 |> Array.sort
             // design-system-m4e7q: `Modal` nimmt nur Esc, und nur, wenn kein Handler davor es genommen hat.
+            // budgeting-rp097: die Reports hören nur bei offenem Panel und nehmen nur Esc (`drillEscapeTarget`).
             Expect.equal
                 pageKeysUsers
                 [| "Components/Budget/CategoriesView.fs"
                    "Components/Budget/TargetCheckView.fs"
                    "Components/Budget/View.fs"
+                   "Components/Reports/View.fs"
                    "DesignSystem/Modal.fs" |]
                 "die einzigen Nutzer von PageKeys.OnDocument"
 

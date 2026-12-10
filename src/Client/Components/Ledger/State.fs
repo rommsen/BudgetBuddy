@@ -1729,6 +1729,7 @@ let endsDeletedRow (msg: Msg) : bool =
     | SelectFilter _
     | PresetFilter _
     | PresetQuickFilter _
+    | PresetFilters _
     | SetSort _
     | SetSortExactly _
     | ToggleIncludeDeleted
@@ -1854,24 +1855,33 @@ let private reviewKeyBlocked (model: Model) (entry: LedgerEntryView) : bool =
     || entry.DeletedInYnab
     || rowBusy ReviewMarkLock model entry.Id
 
-/// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): alle Konten, genau der eine Filter, die übrigen
-/// Filter leer, damit die Liste die Zahl aus der Übersicht zeigt. Rein.
-let presetQuickFilter (preset: QuickFilterPreset) (model: Model) : Model =
+/// Das Kassenbuch über alle Konten mit genau `filters` und dem Chip „Zu prüfen“ nach `onlyNeedsReview`, die übrigen
+/// Filter leer. Das Suchfeld zeigt die Suche aus `filters`. Rein.
+let private presetWith (filters: Filters) (onlyNeedsReview: bool) (model: Model) : Model =
     { closeDetail (resetEntries model) with
         SelectedFilter = Some AllAccounts
         RememberedFilter = Some AllAccounts
         AccountSheetOpen = false
-        Filters = { noFilters with OnlyAskLena = (preset = PresetAskLena) }
+        Filters = filters
         // Eine wartende Such- oder Betragseingabe setzte sonst einen Filter in die neue Sicht (ledger-ct3cx).
         // Die Felder leeren sich wie bei „Filter löschen“; ein stehender Entwurf hielte sonst
         // `isInputActive` wahr und „Neu laden“ zurück.
-        SearchDraft = ""
+        SearchDraft = filters.Search |> Option.defaultValue ""
         SearchVersion = model.SearchVersion + 1
         FilterSheetOpen = false
         AmountMinDraft = ""
         AmountMaxDraft = ""
         AmountVersion = model.AmountVersion + 1
-        OnlyNeedsReview = (preset = PresetNeedsReview) }
+        OnlyNeedsReview = onlyNeedsReview }
+
+/// Das Kassenbuch für einen Eintrag aus „Zu tun“ (ledger-s1weh): alle Konten, genau der eine Filter, die übrigen
+/// Filter leer, damit die Liste die Zahl aus der Übersicht zeigt. Rein.
+let presetQuickFilter (preset: QuickFilterPreset) (model: Model) : Model =
+    presetWith { noFilters with OnlyAskLena = (preset = PresetAskLena) } (preset = PresetNeedsReview) model
+
+/// Das Kassenbuch für „Im Kassenbuch zeigen“ im Report (budgeting-rp097): alle Konten, genau `filters`, die Chips
+/// „Zu prüfen“ und „Rückfrage Lena“ aus, wenn `filters` sie nicht setzt. Rein.
+let presetFilters (filters: Filters) (model: Model) : Model = presetWith filters false model
 
 
 // ============================================
@@ -2324,6 +2334,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | PresetQuickFilter preset ->
         let filtered = presetQuickFilter preset model
         filtered, Cmd.ofEffect (fun _ -> writeRememberedFilter AllAccounts), NoOp
+
+    | PresetFilters filters ->
+        presetFilters filters model, Cmd.ofEffect (fun _ -> writeRememberedFilter AllAccounts), NoOp
 
     | OpenAccountSheet -> { model with AccountSheetOpen = true }, Cmd.none, NoOp
 

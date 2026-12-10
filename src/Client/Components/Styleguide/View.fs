@@ -2724,7 +2724,7 @@ let private ReportDemo () =
     let foodOn, setFoodOn = React.useState true
     let cell text tone : Report.Cell = { Text = text; Tone = tone }
     let demoRow (key: string) (label: string) (kind: Report.RowKind) (cells: Report.Cell list) : Report.Row =
-        { Key = key; Label = label; Kind = kind; Cells = cells }
+        { Key = key; Label = label; Kind = kind; Cells = cells; Open = None; CellActions = [] }
     let columns : Report.Column list =
         [ { Key = "okt"; Label = "Okt 2026"; Note = None; Running = false; Divider = false; Title = None }
           { Key = "nov"; Label = "Nov 2026"; Note = None; Running = false; Divider = false; Title = None }
@@ -2759,7 +2759,9 @@ let private ReportDemo () =
               bleiben, der Pfeil gedämpft), Menüknöpfe mit Pfeil, die Auswahl des Zeitraums mit „Von“ und „Bis“, die \
               Auswahl der Kategorien (wirkt sofort) und die Tabelle: zugeklappter Abschnitt mit Summe, Gruppe, \
               Summenzeile, Netto. Am PC Kopf und erste Spalte fest, am Handy (schmaler Rahmen) die erste Spalte fest mit \
-              Schatten, Ø zuerst, die Monate neueste zuerst. Gelb heißt ansehen (Ausreißer), Rot nur im Netto."
+              Schatten, Ø zuerst, die Monate neueste zuerst. Gelb heißt ansehen (Ausreißer), Rot nur im Netto. Darunter die \
+              Buchungen zu einem Betrag: Kopf, Betrag mit Satz zum Ø, Buchungen und der Weg ins Kassenbuch (Panel am PC), \
+              Kacheln und Balken je Monat (Sheet am Handy)."
         Html.div [
             prop.custom ("data-ds-card", "components-report")
             prop.custom ("data-ds-card-name", "Report")
@@ -2811,6 +2813,41 @@ let private ReportDemo () =
                 Html.div [
                     prop.className "max-w-[412px] overflow-hidden rounded-xl border border-border-subtle px-4"
                     prop.children [ Report.table "demo-report-table-narrow" Report.Narrow "Kategorie" narrowColumns narrowRows ]
+                ]
+                // Buchungen zu einem Betrag (budgeting-rp097): links der Inhalt des Panels am PC, rechts der des Sheets am
+                // Handy.
+                let entries : Report.DrillEntryLine list =
+                    [ for key, date, payee, amount in [ "1", "29.11.", "Pizzeria Roma", "78,20 €"; "2", "22.11.", "Sushi Bar", "64,30 €"; "3", "03.11.", "Trattoria Sole", "42,80 €" ] ->
+                          { Key = key; Date = date; Payee = payee; Amount = amount; Label = $"{payee}, {amount}"; OnClick = ignore } ]
+                let month key label running amount width outlier selected : Report.MonthLine =
+                    { Key = key; Month = label; Running = running; Amount = amount; Width = width; Outlier = outlier; Selected = selected; Label = label; OnClick = ignore }
+                Html.div [
+                    prop.className "grid gap-4 md:grid-cols-2"
+                    prop.children [
+                        Html.div [
+                            prop.className "flex flex-col gap-3.5 rounded-xl border border-border-subtle bg-surface-card p-5"
+                            prop.children [
+                                Report.drillHead "Alltag · November 2026" "Essen auswärts" ignore
+                                Report.drillAmount "312,40 €" (Some ("171,78 € über Ø 140,62 €", true))
+                                Report.drillEntries false entries
+                                Report.ledgerLink false "Im Kassenbuch zeigen →" ignore
+                            ]
+                        ]
+                        Html.div [
+                            prop.className "flex max-w-[412px] flex-col gap-3 overflow-hidden rounded-xl border border-border-subtle bg-surface-elevated px-5 py-4"
+                            prop.children [
+                                Report.figureTiles [ "Ø 5 volle Monate", "140,62 €"; "Summe Jul – Dez", "734,10 €" ]
+                                Report.monthLines [
+                                    month "nov" "Nov" false "312,40" 100.0 true true
+                                    month "okt" "Okt" false "98,00" 31.0 false false
+                                    month "dez" "Dez · läuft" true "31,00" 10.0 false false
+                                ]
+                                Report.monthEntriesHead "November · 6 Buchungen" (Some ("171,78 € über Ø", true))
+                                Report.drillEntries true entries
+                                Report.ledgerLink true "Alle 6 im Kassenbuch zeigen →" ignore
+                            ]
+                        ]
+                    ]
                 ]
             ]
         ]

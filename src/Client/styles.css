@@ -58,6 +58,10 @@
   --color-surface-report-total-running: #191933;
   --color-surface-report-outlier: #2f2b35;
   --color-attention-soft: #ecdcb5;
+  /* Balken je Monat im Sheet einer Zeile des Reports (budgeting-rp097, Skizze Board D): ein voller Monat, der laufende
+     dunkler. Ein Ausreißer nimmt attention. */
+  --color-report-bar: #4b5b8a;
+  --color-report-bar-running: #3a3a5e;
   /* Schatten der festen ersten Spalte am Handy, wenn die Monate darunter wischen (Skizze Board C). */
   --shadow-sticky-column: 4px 0 6px -4px rgba(0, 0, 0, 0.6);
 
@@ -2180,6 +2184,16 @@ nav a:focus-visible {
   font-size: 13px;
   color: var(--sf-text-secondary);
   margin-top: 2px;
+}
+/* Klein über dem Titel, etwa die Gruppe einer Kategorie (`BottomSheet.viewHeldWithOverline`, budgeting-rp097). */
+.sheet-overline {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sheet-body {

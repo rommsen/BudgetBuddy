@@ -258,6 +258,13 @@ test("[layout] Gegenbeweis Invariante 6: ein Tabellenkopf, der unter die Navigat
   assert.ok(hits.some((v) => v.value.startsWith("überlappen")), hits.map(formatViolation).join("\n"));
 });
 
+// budgeting-rp097: Invariante 6 misst nur den sichtbaren Teil eines Kopfs. Reicht die Karte der Tabelle unter das Panel,
+// liegen ihre Spaltenköpfe sichtbar darunter, und der Sweep meldet es weiter.
+test("[layout] Gegenbeweis Invariante 6: Spaltenköpfe, die sichtbar unter das Panel der Reports reichen, melden die Überlappung", async () => {
+  const hits = await brokenFinds("reports-buchungen", PC_WIDTH, 6, '[data-testid="report-table"] { margin-right: -300px !important; }');
+  assert.ok(hits.some((v) => v.selector.includes("report-drill-panel") && v.value.startsWith("überlappen")), hits.map(formatViolation).join("\n"));
+});
+
 test("[layout] Gegenbeweis Invariante 7: ein Primärknopf unter dem Rand des Sheets meldet Scrollen", async () => {
   const hits = await brokenFinds("budget-target", HANDY_WIDTH, 7, ".bottom-sheet.active .sheet-body { padding-top: 2000px; }");
   assert.ok(hits.some((v) => v.selector.includes("target-save")), hits.map(formatViolation).join("\n"));

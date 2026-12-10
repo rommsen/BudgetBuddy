@@ -306,7 +306,12 @@ let view (model: Model) (dispatch: Msg -> unit) =
                                      | _ -> None)
                                     model.Budget
                                     (BudgetMsg >> dispatch)
-                            | Reports -> Components.Reports.View.view model.Reports (ReportsMsg >> dispatch)
+                            | Reports ->
+                                let incomeCategory =
+                                    match model.Ledger.Categories with
+                                    | Success categories -> Components.Reports.Types.incomeCategoryOf categories
+                                    | _ -> None
+                                Components.Reports.View.view incomeCategory model.Reports (ReportsMsg >> dispatch)
                             | BudgetHistory ->
                                 Components.Budget.HistoryView.view
                                     model.Budget.GeneralHistory
