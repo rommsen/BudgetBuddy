@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 20:41 -- Review-Lauf: budgeting-rp097
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-rp097 (ffdd901d..83238f30)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 22 in 11 Themen (Frontend 7, Design 8, Tests 10, teils doppelt gemeldet), verworfen 2, Rückfrage 1 (beantwortet: Panel der Reports erst ab 1280 px), Ticket 0, Kann-Sammlung 1, Prüfliste 5 Fragen
+**Commits:** d3bcaa01 (Bug: Erneut laden ohne Wirkung bei Payee), 07d0f13e, d7ea15b6 (Bug: Screenreader ohne Wort zum Gelb), 520ebd09 (Bug: Drill nach Breitenwechsel unsichtbar), 48fa7453 (Bug: gewählte Zelle außer Sicht), ff5dd813, 8ef37e62, d5a4528f, 46d591b0 (Bug: Ohne Kategorie zählte höchstens 500), ae9432e2, 3d825c35, adf0b789 (Entscheidung 1280 px), 9fc10c07
+**Verworfen:** reload zählt die Lade-Nummer nicht hoch (harmlos, Aufzählungstest deckt die Regel); Hinweis Tipp auf eine Zeile am Handy (Skizze hat keinen, Frage in der Prüfliste)
+**Verifikation:** VERIFY: PASS mit BB_VERIFY_FULL=1 (dotnet 6946, node 459), Sweeps 56 von 56 grün, main per Fast-Forward identisch mit dem geprüften Stand
+
+---
+
 ## 2026-12-10 19:41 -- Task verified and completed: budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
 
 **Type:** Work / Task completion
