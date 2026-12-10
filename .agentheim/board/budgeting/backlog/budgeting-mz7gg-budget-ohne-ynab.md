@@ -47,9 +47,9 @@ Befund Produktion 2026-12-10 abends (Conductor, `getBudgetMonth` und `getLedgerE
   laufenden Monat in Unkategorisiert stehen und zieht es erst im Folgemonat von Zu verteilen ab (Bericht
   `research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`). BBs Lesart `toBeBudgetedAsReported`
   (min(C(M), max(0, C(L)))) nimmt es über das Kettenende L schon im laufenden Monat mit.
-- Beim Verfeinern entscheiden: Zeigt BB nach dem Umstellen den Wert mit dem Minus schon im laufenden Monat (ehrlicher,
-  weicht von YNAB ab) oder wie YNAB erst ab dem Folgemonat? Im zweiten Fall ist die Lesart für ein Minus in
-  Unkategorisiert (und vermutlich jede Überziehung) im laufenden Monat zu korrigieren, mit Regressionstest. Ob das Lesen aus der
+- Entschieden (Roman, 2026-12-10): Ein Minus ohne Kategorie und eine Überziehung senken Zu verteilen **sofort**, wie
+  BBs Lesart heute rechnet. Bis zum Schalter weicht BB darin bewusst von YNAB ab, der Hinweis „BB rechnet“ zeigt es.
+  Keine Korrektur der Lesart. Ob das Lesen aus der
 Kette auch mit aktivem Ziel gilt oder erst ohne Ziel, entscheidet die Verfeinerung.
 Bestandsaufnahme der YNAB-Stellen: Verfeinerung Punkt 7 am 2026-12-10 (Protokoll).
 Wahrscheinlich ADR 0107 als Nachtrag (Stufe 2).
