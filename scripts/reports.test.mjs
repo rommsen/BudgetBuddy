@@ -118,12 +118,12 @@ test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel seh
     assert.match(await panel.locator('[data-testid="report-drill-overline"]').innerText(), /^Alltag · \S+ \d{4}$/);
     assert.equal(await panel.locator('[data-testid="report-drill-amount"]').innerText(), "312,40 €");
     assert.equal(await panel.locator('[data-testid="report-drill-entry"]').count(), 6);
-    assert.equal(await november.getAttribute("aria-pressed"), "true");
+    assert.equal(await november.getAttribute("aria-current"), "true");
 
     // Eine andere Zelle tauscht den Inhalt, die Tabelle bleibt bedienbar.
     await table.locator('[data-testid="report-row"]', { hasText: "Lebensmittel" }).locator('[data-testid="report-cell"]').nth(4).click();
     await page.waitForFunction(() => document.querySelector('[data-testid="report-drill-title"]')?.textContent === "Lebensmittel");
-    assert.equal(await november.getAttribute("aria-pressed"), "false");
+    assert.equal(await november.getAttribute("aria-current"), null);
 
     // „Im Kassenbuch zeigen“: das Kassenbuch über alle Konten mit Kategorie und Monat, Zurück führt auf die Reports.
     const filtered = page.waitForRequest(
