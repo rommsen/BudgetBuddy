@@ -20,8 +20,8 @@ Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Seite gebaut; `ma
   dem eigenen Fix, vom Sweep gefunden). Entscheidungen Roman im Review: Netto im laufenden Monat bleibt rot, „Keine“ zeigt
   einen leeren Zustand mit „Alle wählen“, gesperrtes › mit Rand und gedämpftem Pfeil. Gate VERIFY: PASS mit
   `BB_VERIFY_FULL=1` (dotnet 6916, node 458), Sweeps 55 von 55. Prüfliste t10b um die sichtbaren Review-Änderungen ergänzt.
-  Hinweis: `./verify.sh` auf `main` nach dem Committen läuft ohne Browser-Tests, weil kein Diff mehr da ist; dann
-  `BB_VERIFY_FULL=1` setzen.
+  Hinweis: Liegt auf `main` nur eine uncommittete Datei unter `.agentheim/`, wählt `./verify.sh` den kleinen Umfang
+  ohne Browser-Tests (Diff ohne Client-Pfade); nach Code-Commits dann `BB_VERIFY_FULL=1` setzen.
   **Nächster Schritt:** budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
   Bestandsreviews ledger.
 
