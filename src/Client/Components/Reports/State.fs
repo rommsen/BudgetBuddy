@@ -69,9 +69,19 @@ let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid optio
             ->
             model, Cmd.none
         | _ ->
-            showDrill
-                { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Entries = Loading }
-                { model with Menu = None }
+            let shown, cmd =
+                showDrill
+                    { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Entries = Loading }
+                    { model with Menu = None }
+            // Ein Klick auf eine Zelle: das Panel macht die Karte schmaler, die Zelle rollt waagerecht ins Bild
+            // (Review zu budgeting-rp097). Ein Tipp auf die Zeile (ohne Monat) öffnet das Sheet, da rollt nichts.
+            let reveal =
+                match month with
+                | Some _ ->
+                    Cmd.ofEffect (fun _ ->
+                        Client.DesignSystem.Viewport.revealNearest (cellSelector (cellKey (rowKeyOf subject) chosen)))
+                | None -> Cmd.none
+            shown, Cmd.batch [ cmd; reveal ]
     | None -> model, Cmd.none
 
 /// Ein neuer Zeitraum: übernehmen und laden; ein gleicher Zeitraum lädt nicht neu.

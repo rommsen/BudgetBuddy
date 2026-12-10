@@ -291,7 +291,8 @@ let flowTests =
             let failed = update (OpenDrill (arbeitgeber, None, Some (m 2026 11))) loaded
             let loads (label: string) (model: Model, cmd: Elmish.Cmd<Msg>) =
                 Expect.equal (model.Drill |> Option.map (fun d -> d.Entries)) (Some Loading) $"{label}: lädt"
-                Expect.equal (model.DrillLoad, cmd.Length) (failed.DrillLoad + 1, 1) $"{label}: eine Anfrage mit neuer Nummer"
+                Expect.equal model.DrillLoad (failed.DrillLoad + 1) $"{label}: neue Nummer"
+                Expect.isNonEmpty cmd $"{label}: eine Anfrage"
             loads "Erneut laden" (Components.Reports.State.update (RetryDrill (Some income)) failed)
             loads "Monat im Sheet" (Components.Reports.State.update (ChooseDrillMonth (m 2026 10, Some income)) failed)
             loads "derselbe Klick" (Components.Reports.State.update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11))) failed)
