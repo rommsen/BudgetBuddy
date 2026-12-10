@@ -593,6 +593,17 @@ let private rows : Row list = [
                   (fun () -> DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
           Expect.equal (unconfigured.getTargetCheck () |> run) (Error "Kein YNAB-Token eingerichtet (Settings)") "fehlende Einrichtung" }
+    // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger liest nur die Datenbank. Jeder Port-Aufruf
+    // (YNAB) wäre hier eine Ausnahme.
+    { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme, kein YNAB"
+      Run = fun () ->
+        let api = budgetWithSettings []
+        match api.getIncomeExpenseReport { FirstMonth = "2026-03-01"; LastMonth = "2026-02-01" } |> run with
+        | Error message -> Expect.stringContains message "liegt nach dem letzten" "Grund"
+        | Ok _ -> failtest "erster Monat nach dem letzten muss abgelehnt werden"
+        api.getIncomeExpenseReport { FirstMonth = "2016-01-01"; LastMonth = "2026-11-01" } |> run |> expectError "mehr als 120 Monate"
+        api.getIncomeExpenseReport { FirstMonth = "2026-01-15"; LastMonth = "2026-02-01" } |> run |> expectError "kein Monatserster"
+        api.getIncomeExpenseReport { FirstMonth = "2026-01-01"; LastMonth = "2026-11-01" } |> run |> ignore }
     { Endpoint = "BudgetApi.hideMonthStart"; Case = "ungültiger oder vergangener Monat: Fehler statt Ausnahme, nichts gespeichert"
       Run = fun () ->
         budget.hideMonthStart "kein-monat" |> run |> expectError "Ausblenden"

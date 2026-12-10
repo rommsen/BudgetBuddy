@@ -608,6 +608,13 @@ type BudgetApi = {
     /// fehlender Einrichtung, YNAB-Fehlern und Lesefehlern der Datenbank.
     getTargetCheck: unit -> Async<Result<Shared.Budgeting.TargetCheckData, string>>
 
+    /// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) für den Zeitraum vom ersten bis zum letzten Monat
+    /// ("YYYY-MM-01", aufsteigend, höchstens 120 Monate): je Monat Einnahmen je Payee und Ausgaben je Kategorie nach
+    /// Gruppe aus dem Kassenbuch, Summen, Netto, Durchschnitt über die vollen Monate und Ausreißer. Der laufende Monat
+    /// ist der des Berliner Kalendertags. Liest nur die Datenbank, kein YNAB. Ein ungültiger Zeitraum: Error mit allen
+    /// Gründen.
+    getIncomeExpenseReport: Shared.Budgeting.IncomeExpenseQuery -> Async<Result<Shared.Budgeting.IncomeExpenseReport, string>>
+
     /// "Ausblenden" an der Leiste Monatserster (budgeting-m3x7f): blendet sie für den Monat ("YYYY-MM-01") auf allen
     /// Geräten aus. Zustand, kein Ereignis (ADR 0083). Ein zweites Ausblenden ändert nichts. Gelesen wird über
     /// `getBudgetFrame` (`MonthStartHidden`). Ein ungültiger Monat wird abgelehnt. Kein YNAB.

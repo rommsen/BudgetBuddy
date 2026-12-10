@@ -1008,6 +1008,34 @@ let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime l
                 |> Map.ofList
     }
 
+/// Die Anteile einer Kategorie je Payee und Monat (budgeting-t5ke3, Einnahmen im Report „Einnahmen und Ausgaben“): je
+/// Buchung ihr Anteil wie in `monthlyActivity` (ganze Buchung oder Split-Anteil, Übertrags-Zeilen zählen nicht), mit
+/// dem Payee der Buchung und dem Monatsersten. Ohne Summieren; das übernimmt der Report.
+let payeeShares (categoryId: YnabCategoryId) (entries: Entry list) : (string option * DateTime * Money) list =
+    entries
+    |> List.choose (fun entry ->
+        categoryShare categoryId entry
+        |> Option.map (fun share ->
+            let amount =
+                match share with
+                | WholeEntry amount
+                | SplitShare amount -> amount
+            entry.Payee, DateTime(entry.Date.Year, entry.Date.Month, 1), amount))
+
+/// `payeeShares` der Kategorie in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage wie
+/// `getCategoryMonthlyActivity`. Gelöschte Buchungen fehlen schon beim Laden.
+let getPayeeSharesByMonth (categoryId: Guid) (firstDays: DateTime list) : Async<(string option * DateTime * Money) list> =
+    async {
+        match firstDays with
+        | [] -> return []
+        | _ ->
+            let first = List.min firstDays
+            let last = List.max firstDays
+            let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
+            let! entries = Ledger.Persistence.loadCategoriesEntries [ categoryId ] first lastDay
+            return payeeShares (YnabCategoryId categoryId) entries
+    }
+
 /// Je Kategorie der Tag ihrer ersten Buchung im Kassenbuch, auch vor dem Fenster der Monatssummen, in einer
 /// Abfrage für alle (budgeting-k7r2w, Targets prüfen). Eine Kategorie ohne Buchung fehlt in der Map.
 let getFirstBookingDayByCategory (categoryIds: Guid list) : Async<Map<Guid, DateTime>> =

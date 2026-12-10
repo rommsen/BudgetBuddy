@@ -1975,3 +1975,46 @@ let applyDeactivation (deactivated: Set<Guid>) (month: BudgetMonth) : BudgetMont
             month.Groups
             |> List.map (fun g -> { g with Categories = g.Categories |> List.choose shown })
             |> List.filter (fun g -> not g.Categories.IsEmpty) }
+
+// ============================================
+// Report „Einnahmen und Ausgaben“ (budgeting-t5ke3)
+// ============================================
+
+/// Der Zeitraum des Reports: erster und letzter Monat als Monatserste "YYYY-MM-01", aufsteigend, höchstens 120 Monate.
+type IncomeExpenseQuery = { FirstMonth: string; LastMonth: string }
+
+/// Ein Monat des Reports. `IsRunning` trägt der Monat des Berliner Kalendertags; er zählt nicht in den Durchschnitt
+/// und ist nie ein Ausreißer.
+type ReportMonth = { Month: string; IsRunning: bool }
+
+/// Die Zahlen einer Zeile: je Monat ein Betrag in der Folge von `IncomeExpenseReport.Months`, die Summe über alle
+/// Monate (der laufende eingeschlossen) und der Durchschnitt über die vollen Monate (Monate ohne Buchung zählen mit 0,
+/// auf Cent gerundet). Ohne vollen Monat kein Durchschnitt.
+type ReportFigures = { ByMonth: Money list; Total: Money; Average: Money option }
+
+/// Eine Zeile der Einnahmen: ein Payee, `None` für Buchungen ohne Payee („ohne Payee“).
+type IncomeRow = { Payee: string option; Figures: ReportFigures }
+
+/// Eine Zeile der Ausgaben: eine Kategorie oder das Unkategorisierte (`CategoryId = None`, Name „Ohne Kategorie“).
+/// Ausgaben sind positiv, Erstattungen mindern; mehr Erstattung als Ausgabe steht im Minus. `Outliers` sind die
+/// vollen Monate ("YYYY-MM-01"), in denen der Betrag mindestens das 1,5-Fache des Durchschnitts und mindestens 50 €
+/// darüber liegt (nur bei Durchschnitt über 0).
+type ExpenseRow = { CategoryId: Guid option; Name: string; Figures: ReportFigures; Outliers: string list }
+
+/// Eine Kategoriegruppe der Ausgaben mit ihren Kategorien und ihrer Summe je Monat.
+type ExpenseGroup = { Name: string; Categories: ExpenseRow list; Sum: ReportFigures }
+
+/// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) aus BBs Kassenbuch, ohne YNAB. Einnahmen je Payee
+/// (größte Summe zuerst) mit ihrer Summe, Ausgaben je Gruppe (YNABs Folge, Kategorien in BBs Reihenfolge), danach
+/// „Ohne Kategorie“, die Summe der Ausgaben und Netto (Einnahmen minus Ausgaben). `FullMonths` ist die Zahl der
+/// Monate, über die der Durchschnitt läuft.
+type IncomeExpenseReport = {
+    Months: ReportMonth list
+    FullMonths: int
+    Income: IncomeRow list
+    IncomeSum: ReportFigures
+    Expenses: ExpenseGroup list
+    Uncategorized: ExpenseRow option
+    ExpenseSum: ReportFigures
+    Net: ReportFigures
+}

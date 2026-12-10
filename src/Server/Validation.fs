@@ -378,6 +378,26 @@ let validateCategoryMonthQuery (query: Shared.Domain.CategoryMonthQuery) : Resul
     | Some firstDay when errors.IsEmpty -> Ok firstDay
     | _ -> Error errors
 
+/// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3): beide Monate als Monatserste, der erste
+/// nicht nach dem letzten, höchstens `MaxReportMonths` Monate. Alle Fehler zugleich.
+let validateIncomeExpenseQuery (query: Shared.Budgeting.IncomeExpenseQuery) : Result<DateTime * DateTime, string list> =
+    let first = tryParseMonthKey query.FirstMonth
+    let last = tryParseMonthKey query.LastMonth
+    let maxMonths = Server.Budgeting.Domain.MaxReportMonths
+    let errors =
+        [ if first.IsNone then
+              monthKeyError query.FirstMonth
+          if last.IsNone then
+              monthKeyError query.LastMonth
+          match first, last with
+          | Some f, Some l when f > l -> $"Der erste Monat {query.FirstMonth} liegt nach dem letzten {query.LastMonth}."
+          | Some f, Some l when (l.Year - f.Year) * 12 + l.Month - f.Month + 1 > maxMonths ->
+              $"Der Zeitraum umfasst {(l.Year - f.Year) * 12 + l.Month - f.Month + 1} Monate, höchstens {maxMonths} sind möglich."
+          | _ -> () ]
+    match first, last with
+    | Some f, Some l when errors.IsEmpty -> Ok (f, l)
+    | _ -> Error errors
+
 /// Obergrenze eines Betrags in Verschieben und Zuweisen. Liegt weit über jedem echten Betrag und weit unter dem, was
 /// beim Rechnen in Milliunits überliefe.
 [<Literal>]

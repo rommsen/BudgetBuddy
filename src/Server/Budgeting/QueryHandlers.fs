@@ -1006,3 +1006,121 @@ let runningChainPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnectio
       LoadTotals = anchorTotalsWith (Budgeting.Persistence.loadMonthEventsUntilWith connect) ledger
       LoadBbMonths = bbMonthsWith (Budgeting.Persistence.loadMonthsEventsWith connect) ledger
       SaveComparisons = Budgeting.Persistence.replaceBalanceComparisonsWith connect }
+
+// ============================================
+// Report „Einnahmen und Ausgaben“ (budgeting-t5ke3)
+// ============================================
+
+/// Die Lese-Quellen des Reports „Einnahmen und Ausgaben“, als Funktionswerte ohne Logik. Kein YNAB-Port: der Report
+/// liest nur BBs Datenbank. Angeschlossen in `liveIncomeExpensePort`.
+type IncomeExpensePort = {
+    /// BBs Kategorienliste (ADR 0111): Gruppen in YNABs Folge, Kategorien mit Art.
+    LoadCategoryList: unit -> Async<Result<CategoryList.CategoryList, string>>
+    /// BBs Reihenfolge der Kategorien (ADR 0088 Punkt 3).
+    LoadCategoryLayout: unit -> Async<Result<CategoryLayout, string>>
+    /// Die Netto-Aktivität je Kategorie und Monat (`Ledger.QueryHandlers.getMonthlyActivityByCategory`).
+    MonthlyActivity: Guid list -> DateTime list -> Async<Map<Guid, (DateTime * Money) list>>
+    /// Die Anteile einer Kategorie je Payee und Monat (`Ledger.QueryHandlers.getPayeeSharesByMonth`).
+    PayeeShares: Guid -> DateTime list -> Async<(string option * DateTime * Money) list>
+    /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
+    UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
+}
+
+[<Literal>]
+let IncomeExpenseUnreadableText = "Einnahmen und Ausgaben aus dem Kassenbuch nicht lesbar"
+
+[<Literal>]
+let InflowCategoryMissingText = "Die Kategorie „Inflow: Ready to Assign“ fehlt in BBs Kategorienliste."
+
+/// Der Name der Gruppe für Kategorien, deren Gruppe BBs Kategorienliste nicht kennt.
+[<Literal>]
+let WithoutGroupName = "Ohne Gruppe"
+
+/// Die Gruppen des Reports aus BBs Kategorienliste: Gruppen in der Folge der Liste (YNABs Folge), auch ausgeblendete
+/// und gelöschte, je Gruppe die Kategorien der Art `Normal` (auch ausgeblendete, gelöschte und in BB deaktivierte) in
+/// BBs Reihenfolge wie auf der Budget-Seite (`flatCategoryOrder`). Kategorien ohne bekannte Gruppe stehen am Ende in
+/// „Ohne Gruppe“. Ob eine Kategorie Aktivität hat, entscheidet erst der Report. Rein.
+let reportGroupsOf (layout: CategoryLayout) (list: CategoryList.CategoryList) : (string * (Guid * string) list) list =
+    let idOf (c: CategoryList.ListedCategory) =
+        let (YnabCategoryId id) = c.Id
+        id
+    let normal (categories: CategoryList.ListedCategory list) =
+        categories |> List.filter (fun c -> c.Kind = CategoryList.Normal)
+    let placements =
+        list.Groups |> List.collect (fun g -> normal g.Categories |> List.map (fun c -> g.Group.Id, idOf c))
+    let ranks = flatCategoryOrder layout placements |> List.mapi (fun index id -> id, index) |> Map.ofList
+    let grouped =
+        list.Groups
+        |> List.map (fun g ->
+            g.Group.Name.Trim(),
+            normal g.Categories
+            |> List.sortBy (fun c -> ranks |> Map.tryFind (idOf c) |> Option.defaultValue Int32.MaxValue)
+            |> List.map (fun c -> idOf c, c.Name.Trim()))
+    let ungrouped = normal list.Ungrouped |> List.map (fun c -> idOf c, c.Name.Trim())
+    grouped @ (if ungrouped.IsEmpty then [] else [ WithoutGroupName, ungrouped ])
+
+/// Die Id von „Inflow: Ready to Assign“ in BBs Kategorienliste (Art `ReadyToAssign`: `internal` mit
+/// `InflowCategoryName`).
+let private inflowIdOf (list: CategoryList.CategoryList) : Guid option =
+    (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+    |> List.tryFind (fun c -> c.Kind = CategoryList.ReadyToAssign)
+    |> Option.map (fun c ->
+        let (YnabCategoryId id) = c.Id
+        id)
+
+/// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) für die Monate `first` bis `last` (Monatserste, geprüft an
+/// der Grenze). `today` ist der Berliner Kalendertag, er bestimmt den laufenden Monat. Einnahmen sind die Anteile auf
+/// „Inflow: Ready to Assign“ je Payee, Ausgaben die Aktivität je Kategorie wie auf der Budget-Seite und das
+/// Unkategorisierte, alles aus dem Kassenbuch ohne Überträge und gelöschte; gerechnet in `Domain.incomeExpenseReport`.
+/// Liest nur BBs Datenbank, ruft YNAB nie. Ist BBs Reihenfolge nicht lesbar, gilt YNABs Folge. Fehlt die
+/// Inflow-Kategorie oder ist die Liste oder das Kassenbuch nicht lesbar, ein `Error` (Ursache im Server-Log).
+let incomeExpenseReportWith
+    (port: IncomeExpensePort)
+    (today: DateOnly)
+    (first: DateTime)
+    (last: DateTime)
+    : Async<Result<IncomeExpenseReport, string>> =
+    async {
+        match! port.LoadCategoryList () with
+        | Error message -> return Error message
+        | Ok list ->
+            match inflowIdOf list with
+            | None -> return Error InflowCategoryMissingText
+            | Some inflowId ->
+                let! layout = port.LoadCategoryLayout ()
+                let layout =
+                    match layout with
+                    | Ok layout -> layout
+                    | Error message ->
+                        Budgeting.Persistence.logBestEffortFailure "Report: BBs Reihenfolge lesen" message
+                        emptyCategoryLayout
+                let months = reportMonths first last today
+                let firstDays =
+                    months |> List.map (fun m -> DateTime.ParseExact(m.Month, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
+                let groups = reportGroupsOf layout list
+                try
+                    let! activity = port.MonthlyActivity (groups |> List.collect (snd >> List.map fst)) firstDays
+                    let! income = port.PayeeShares inflowId firstDays
+                    let! uncategorized = port.UncategorizedByMonth firstDays
+                    return
+                        Ok (
+                            incomeExpenseReport
+                                { Months = months
+                                  Income = income
+                                  Groups = groups
+                                  Activity = activity
+                                  Uncategorized = uncategorized }
+                        )
+                with ex ->
+                    logReadFailure "Einnahmen und Ausgaben lesen" ex
+                    return Error IncomeExpenseUnreadableText
+    }
+
+/// Die echten Lese-Quellen des Reports: BBs Kategorienliste und Reihenfolge auf der Datenbank der Anwendung und das
+/// Kassenbuch.
+let liveIncomeExpensePort : IncomeExpensePort =
+    { LoadCategoryList = fun () -> CategoryList.loadWith global.Persistence.getConnection
+      LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout
+      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
+      PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth
+      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth }
