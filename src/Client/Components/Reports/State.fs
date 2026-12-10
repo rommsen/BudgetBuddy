@@ -55,7 +55,7 @@ let private showDrill (drill: Drill) (model: Model) : Model * Cmd<Msg> =
     | Error message -> { model with Drill = Some { drill with Entries = Failure message }; DrillLoad = load }, Cmd.none
 
 /// Öffnet die Buchungen einer Zeile. Ohne Monat (Tipp auf die Zeile am Handy) der neueste volle Monat. Dieselbe Zelle
-/// noch einmal lädt nicht neu.
+/// noch einmal lädt nicht neu, außer sie zeigt eine Meldung (dann kann die Kategorie der Einnahmen inzwischen da sein).
 let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid option) (month: MonthIndex option) (shape: DrillShape) (model: Model) =
     let report =
         match model.Report with
@@ -64,7 +64,10 @@ let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid optio
     match report |> Option.bind (fun r -> month |> Option.orElse (startMonth r)) with
     | Some chosen ->
         match model.Drill with
-        | Some open' when open'.Subject = subject && open'.Month = chosen && open'.Shape = shape -> model, Cmd.none
+        | Some open' when
+            open'.Subject = subject && open'.Month = chosen && open'.Shape = shape && not (RemoteData.isFailure open'.Entries)
+            ->
+            model, Cmd.none
         | _ ->
             showDrill
                 { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Shape = shape; Entries = Loading }
@@ -125,9 +128,10 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         { model with Excluded = Set.union model.Excluded (Set.ofList ids) }, Cmd.none
     | SearchCategories text -> { model with CategorySearch = text }, Cmd.none
     | OpenDrill (subject, incomeCategory, month, shape) -> openDrill subject incomeCategory month shape model
-    | ChooseDrillMonth month ->
+    | ChooseDrillMonth (month, incomeCategory) ->
         match model.Drill with
-        | Some drill when drill.Month <> month -> showDrill { drill with Month = month } model
+        | Some drill when drill.Month <> month ->
+            showDrill { drill with Month = month; IncomeCategory = incomeCategory |> Option.orElse drill.IncomeCategory } model
         | _ -> model, Cmd.none
     | DrillLoaded (load, _) when load <> model.DrillLoad -> model, Cmd.none
     | DrillLoaded (_, result) ->
@@ -136,9 +140,9 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
             | Ok entries -> Success entries
             | Error message -> Failure message
         { model with Drill = model.Drill |> Option.map (fun d -> { d with Entries = entries }) }, Cmd.none
-    | RetryDrill ->
+    | RetryDrill incomeCategory ->
         match model.Drill with
-        | Some drill -> showDrill drill model
+        | Some drill -> showDrill { drill with IncomeCategory = incomeCategory |> Option.orElse drill.IncomeCategory } model
         | None -> model, Cmd.none
     | CloseDrill -> { model with Drill = None; DrillLoad = model.DrillLoad + 1 }, Cmd.none
     | DrillDismissedByEscape ->

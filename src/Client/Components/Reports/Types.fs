@@ -684,9 +684,12 @@ type DrillRequest =
     | MonthEntriesRequest of CategoryMonthQuery
     | UncategorizedRequest of LedgerEntryPageQuery
 
-/// Die Meldung, wenn ein Payee ohne bekannte Kategorie „Inflow: Ready to Assign“ geöffnet wird.
+/// Die Meldung, wenn ein Payee ohne bekannte Kategorie „Inflow: Ready to Assign“ geöffnet wird: was passiert ist und
+/// was zu tun ist (Styleguide §8). Die Kategorienliste lädt beim Betreten der Seite; „Erneut laden“ nimmt die Id, sobald
+/// sie da ist.
 [<Literal>]
-let NoIncomeCategoryText = "Die Kategorie „Inflow: Ready to Assign“ ist nicht bekannt."
+let NoIncomeCategoryText =
+    "Die Kategorie „Inflow: Ready to Assign“ ist noch nicht geladen. In ein paar Sekunden erneut laden."
 
 /// Die Anfrage zu den Buchungen, `Error` ohne bekannte Kategorie der Einnahmen.
 let drillRequest (drill: Drill) : Result<DrillRequest, string> =
@@ -819,10 +822,12 @@ type Msg =
     /// Ein Klick auf einen Monatsbetrag (`month`) oder ein Tipp auf eine Zeile (`None`: der neueste volle Monat) öffnet
     /// ihre Buchungen im Panel oder im Sheet. `incomeCategory`: die Id von „Inflow: Ready to Assign“, falls bekannt.
     | OpenDrill of subject: DrillSubject * incomeCategory: Guid option * month: MonthIndex option * shape: DrillShape
-    /// Ein Tipp auf einen Monat im Sheet zeigt dessen Buchungen.
-    | ChooseDrillMonth of MonthIndex
+    /// Ein Tipp auf einen Monat im Sheet zeigt dessen Buchungen. `incomeCategory`: die Id von „Inflow: Ready to Assign“,
+    /// wie die Seite sie jetzt kennt (die Liste kann nach dem Öffnen gekommen sein).
+    | ChooseDrillMonth of month: MonthIndex * incomeCategory: Guid option
     | DrillLoaded of load: int * Result<DrillEntry list, string>
-    | RetryDrill
+    /// „Erneut laden“, mit der Id von „Inflow: Ready to Assign“, wie die Seite sie jetzt kennt.
+    | RetryDrill of incomeCategory: Guid option
     /// × oder Tipp neben das Sheet.
     | CloseDrill
     /// Esc bei offenem Panel: es schließt, der Fokus geht auf die Zelle, die es geöffnet hat (Styleguide §7.8).
