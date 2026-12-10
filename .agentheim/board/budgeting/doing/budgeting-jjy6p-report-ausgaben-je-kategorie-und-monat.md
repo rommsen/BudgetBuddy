@@ -1,7 +1,7 @@
 ---
 id: budgeting-jjy6p
 title: Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-10

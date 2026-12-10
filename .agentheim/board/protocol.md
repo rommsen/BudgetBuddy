@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 13:50 -- Batch started: [budgeting-jjy6p]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
+**Parallel:** scoped — builder named budgeting-jjy6p; keine weiteren bereiten Tasks
+
+---
+
 ## 2026-12-10 13:49 -- Modeling / Promoted: budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
 
 **Type:** Modeling / Promote
