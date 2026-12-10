@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 17:53 -- Modeling / Refined: budgeting-rp097 - Buchungen zu einem Betrag im Report
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Kriterien ergänzt: Payee-Zeilen über Inflow: Ready to Assign, Zeile „Ohne Kategorie“ über die Buchungsliste mit Chip „Ohne Kategorie“ (in der Skizze nicht enthalten, vom Conductor festgelegt), „Im Kassenbuch zeigen“ ersetzt die Filter des Kassenbuchs. Hinweise zum fehlenden Einstieg mit Filter und zum Lade-Muster im Inspektor.
+
+---
+
 ## 2026-12-10 17:32 -- Review-Lauf: budgeting-jjy6p
 
 **Type:** Review / Review-Lauf
