@@ -58,7 +58,7 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
-- **ledger-u3f8d** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-u3f8d-eingabe-und-filter-gehen-still-verloren.md`
+- **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
 - **ledger-k2p9w** — "„Gelöscht“ nach Ursache benennen statt überall „in YNAB gelöscht“" (refactor) — `backlog/ledger-k2p9w-geloescht-heisst-nicht-in-ynab-geloescht.md`
 - **ledger-g47hp** — "Benachrichtigung für Lena bei neuer Rückfrage" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
 <!-- backlog-list:end -->

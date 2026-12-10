@@ -7,7 +7,7 @@ context: banking-import
 created: 2026-12-06
 completed:
 depends_on: [ledger-t8k2h, banking-import-rw1j5]
-blocks: []
+blocks: [ynab-sync-t62zr]
 tags: [etappe-4, ohne-ynab, import, server]
 related_adrs: ["0112", "0110", "0093", "0021"]
 related_research: []

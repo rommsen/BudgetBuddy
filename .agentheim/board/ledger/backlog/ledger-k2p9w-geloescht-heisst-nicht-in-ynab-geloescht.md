@@ -7,7 +7,7 @@ context: ledger
 created: 2026-12-10
 completed:
 depends_on: []
-blocks: []
+blocks: [ynab-sync-hvgyk]
 tags: [server, client, kassenbuch, bestandsreview, ohne-ynab]
 related_adrs: [0092, 0112]
 related_research: []

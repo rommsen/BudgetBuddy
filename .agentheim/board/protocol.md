@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 22:51 -- Modeling / Captured: ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Texte, Knöpfe, Einstellungen und Hinweise (Etappe 4 Punkt 7)"
+
+**Type:** Modeling / Capture
+**BC:** ynab-sync
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 7: ohne YNAB verschwinden alle YNAB-Texte, Knöpfe und Einstellungen.
+
+---
+
+## 2026-12-10 22:51 -- Modeling / Captured: ynab-sync-t62zr - "Schalter „ohne YNAB“: eine Einstellung, alle YNAB-Stellen hören darauf, letzter Vollabruf, danach stehen Spiegel, Referenz und Übernahme still (Etappe 4 Punkt 7)"
+
+**Type:** Modeling / Capture
+**BC:** ynab-sync
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 7: Schalter ohne YNAB, alle YNAB-Stellen über eine Entscheidung, letzter Vollabruf, kein Rückweg.
+
+---
+
+## 2026-12-10 22:51 -- Modeling / Captured: budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 1 Stufe 2: Budget liest aus der Kette, Befehle ohne YNAB-Ziel nur in BB. Aus der Verfeinerung von Punkt 7.
+
+---
+
 ## 2026-12-10 22:39 -- Modeling / Backlog-Grooming
 
 **Type:** Modeling / Dismiss, Capture
@@ -13,7 +40,7 @@ Newest entries on top.
 - ledger-nb4tv - "Geldmarkt-ETF als Konto anlegen und den monatlichen Abgleich klären" (ledger): setzte ein manuelles YNAB-Konto voraus; das ETF-Konto kommt mit „Konto anlegen“ in BB (Etappe 4 Punkt 2)
 - ledger-ayjzq - "Sicht 'Für mich' für Lena in BB" (ledger): Roman, Lena nutzt BB so, wie es ist
 **Captured:**
-- ledger-u3f8d - G1 Bestandsreview ledger: angefangene „Neue Buchung“ und Filter gehen still verloren (bug)
+- ledger-p2pgd - G1 Bestandsreview ledger: angefangene „Neue Buchung“ und Filter gehen still verloren (bug)
 - ledger-k2p9w - G2 Bestandsreview ledger: „gelöscht“ nach Ursache statt „in YNAB gelöscht“ (refactor)
 **Sonst:** vier überholte Zeilen zum alten Sync-Ablauf und Quick Add aus banking-import-asr13 gestrichen; ledger-g47hp hängt jetzt an infrastructure-jsys4 statt an ledger-ayjzq; Index-Zählung und zwei erledigte Einträge im Backlog-Teil der Indizes bereinigt.
 

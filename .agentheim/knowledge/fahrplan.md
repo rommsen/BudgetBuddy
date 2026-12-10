@@ -8,11 +8,13 @@ Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist s
 
 - **2026-12-10 spät (Backlog-Grooming mit Roman):** verworfen design-system-taytp (Picker vereinheitlichen, Code weg),
   ledger-nb4tv (ETF-Konto in YNAB) und ledger-ayjzq (Sicht „Für mich“, Lena nutzt BB so). Neu im Backlog aus dem
-  Bestandsreview ledger: ledger-u3f8d (G1, Eingabe und Filter gehen still verloren) und ledger-k2p9w (G2, „gelöscht“
+  Bestandsreview ledger: ledger-p2pgd (G1, Eingabe und Filter gehen still verloren) und ledger-k2p9w (G2, „gelöscht“
   nach Ursache). G3 bleibt offen. Zu prüfen nach dem Abschalten: budgeting-wnkgj (Budget-Seite Teil D) neu aufnehmen,
   banking-import-q3v8k zusammen mit dem Umbenennen von „YNAB-Konto“.
-  **Nächster Schritt:** Etappe 4 Punkt 7 (Schalter „ohne YNAB“) mit Roman verfeinern; offen ohne Ticket auch Punkt 1
-  Stufe 2 und „Konto anlegen“ aus Punkt 2. Deploy nur auf Romans Auftrag.
+  Danach Punkt 7 mit Roman geschnitten (siehe Etappe 4 Punkt 7): budgeting-mz7gg (Budget ohne YNAB),
+  ynab-sync-t62zr (Schalter), ynab-sync-hvgyk (YNAB aus der Oberfläche), alle im Backlog.
+  **Nächster Schritt:** budgeting-mz7gg verfeinern; vorher sieht Roman die Hinweise des laufenden Vergleichs auf der
+  Budget-Seite an (Prüfliste). rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
 
 - **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
@@ -1347,6 +1349,15 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    (`CategoryList.rowsAfterFetch`). Eine ohne YNAB-Ziel in BB angelegte Kategorie oder Gruppe (eigene Guid) verschwände
    so aus Seite, Picker und Bobs Liste, sobald noch einmal gespiegelt wird (Probelauf mit Rückweg). Der Spiegel darf
    Zeilen, die nur BB kennt, dann nicht markieren.
+   Verfeinert am 2026-12-10 (Roman): umschalten, sobald alles gebaut ist, **ohne Rückweg** (BB holt nichts nach YNAB
+   nach, YNAB bleibt bis zum 1. Februar Nachschlagewerk). Damit tritt der Spiegel-Fall oben nicht ein (mit Ziel geht
+   jede neue Kategorie nach YNAB, nach dem Schalter spiegelt nichts mehr). Sichtbare YNAB-Texte verschwinden mit dem
+   Schalter, der Code danach. Folge: [ ] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen),
+   [ ] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4), [ ] `ynab-sync-t62zr` (Schalter, letzter
+   Vollabruf, Zielkonten aus dem Kassenbuch), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
+   `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
+   paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
+   Skizze; Export aus YNAB von Hand vor dem 2. Februar.
 
 Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe), geschlossen am 2026-12-08.
 
