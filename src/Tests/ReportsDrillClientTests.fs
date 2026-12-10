@@ -249,11 +249,11 @@ let flowTests =
         testCase "ein Tipp auf einen Monat im Sheet lädt dessen Buchungen, eine Antwort zum alten Monat gilt nicht" <| fun () ->
             let opened = update (OpenDrill (CategorySubject dining, None, None, DrillSheet)) loaded
             Expect.equal (opened.Drill |> Option.map (fun d -> d.Month)) (Some (m 2026 11)) "neuester voller Monat"
-            let chosen = update (ChooseDrillMonth (m 2026 8)) opened
+            let chosen = update (ChooseDrillMonth (m 2026 8, None)) opened
             Expect.equal (chosen.Drill |> Option.map (fun d -> d.Month, d.Entries)) (Some (m 2026 8, Loading)) "August lädt"
             let late = update (DrillLoaded (opened.DrillLoad, answer [ entry 1m ])) chosen
             Expect.equal late chosen "November zu spät"
-            Expect.equal (update (ChooseDrillMonth (m 2026 8)) chosen) chosen "derselbe Monat lädt nicht neu"
+            Expect.equal (update (ChooseDrillMonth (m 2026 8, None)) chosen) chosen "derselbe Monat lädt nicht neu"
 
         testCase "× schließt; eine Antwort danach öffnet nichts wieder" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
@@ -265,12 +265,30 @@ let flowTests =
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
             let failed = update (DrillLoaded (opened.DrillLoad, Error "nicht lesbar")) opened
             Expect.equal (failed.Drill |> Option.map (fun d -> d.Entries)) (Some (Failure "nicht lesbar")) "Meldung"
-            let retried = update RetryDrill failed
+            let retried = update (RetryDrill None) failed
             Expect.equal (retried.Drill |> Option.map (fun d -> d.Entries), retried.DrillLoad) (Some Loading, failed.DrillLoad + 1) "lädt neu"
 
         testCase "ein Payee ohne bekannte Kategorie der Einnahmen zeigt gleich die Meldung" <| fun () ->
             let opened = update (OpenDrill (PayeeSubject (Some "Arbeitgeber"), None, Some (m 2026 11), DrillPanel)) loaded
             Expect.equal (opened.Drill |> Option.map (fun d -> d.Entries)) (Some (Failure NoIncomeCategoryText)) "Meldung"
+
+        // Review-Bug zu budgeting-rp097: ein Payee, geöffnet, bevor BBs Kategorienliste da war, blieb auf der Meldung
+        // stehen. „Erneut laden“ und ein Monat im Sheet nahmen die beim Öffnen gemerkte Id (`None`), ein neuer Klick auf
+        // dieselbe Zelle lud gar nicht, weil sie schon offen war.
+        testCase "ist die Kategorie der Einnahmen nach dem Öffnen da, laden „Erneut laden“, ein Monat und derselbe Klick" <| fun () ->
+            let arbeitgeber = PayeeSubject (Some "Arbeitgeber")
+            let failed = update (OpenDrill (arbeitgeber, None, Some (m 2026 11), DrillPanel)) loaded
+            let loads (label: string) (model: Model, cmd: Elmish.Cmd<Msg>) =
+                Expect.equal (model.Drill |> Option.map (fun d -> d.Entries)) (Some Loading) $"{label}: lädt"
+                Expect.equal (model.DrillLoad, cmd.Length) (failed.DrillLoad + 1, 1) $"{label}: eine Anfrage mit neuer Nummer"
+            loads "Erneut laden" (Components.Reports.State.update (RetryDrill (Some income)) failed)
+            loads "Monat im Sheet" (Components.Reports.State.update (ChooseDrillMonth (m 2026 10, Some income)) failed)
+            loads "derselbe Klick" (Components.Reports.State.update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11), DrillPanel)) failed)
+            // intakt: ohne Id bleibt die Meldung, eine geladene Zelle lädt bei einem zweiten Klick nicht neu.
+            let still, cmd = Components.Reports.State.update (RetryDrill None) failed
+            Expect.equal (still.Drill |> Option.map (fun d -> d.Entries), cmd.Length) (Some (Failure NoIncomeCategoryText), 0) "ohne Id"
+            let shown = update (DrillLoaded (failed.DrillLoad + 1, answer [])) (update (RetryDrill (Some income)) failed)
+            Expect.equal (update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11), DrillPanel)) shown) shown "geladen bleibt"
 
         testCase "ein anderer Zeitraum schließt die Buchungen" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded

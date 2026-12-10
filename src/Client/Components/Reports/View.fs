@@ -125,11 +125,11 @@ let private entryLines (dispatch: Msg -> unit) (entries: DrillEntry list) : Repo
           OnClick = fun () -> dispatch (OpenDrillEntry e.EntryId) })
 
 /// Die Buchungen eines Monats: beim Laden das Skelett, ein Fehler mit „Erneut laden“, ohne Buchung ein Satz.
-let private entriesBlock (touch: bool) (limit: int option) (drill: Drill) (dispatch: Msg -> unit) : ReactElement =
+let private entriesBlock (incomeCategory: System.Guid option) (touch: bool) (limit: int option) (drill: Drill) (dispatch: Msg -> unit) : ReactElement =
     match drill.Entries with
     | NotAsked
     | Loading -> Loading.txListSkeleton 3
-    | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryDrill))
+    | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch (RetryDrill incomeCategory)))
     | Success [] ->
         Html.p [
             prop.custom ("data-testid", "report-drill-empty")
@@ -145,7 +145,7 @@ let private entriesBlock (touch: bool) (limit: int option) (drill: Drill) (dispa
 
 /// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die
 /// Tabelle daneben bleibt bedienbar.
-let private drillPanel (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
+let private drillPanel (incomeCategory: System.Guid option) (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
     let amount = amountIn report row drill.Month
     Detail.panelWith "report-drill-panel" $"Buchungen {row.Name}, {monthLabel (monthKeyOf drill.Month)}" [
         Html.div [
@@ -153,7 +153,7 @@ let private drillPanel (report: IncomeExpenseReport) (drill: Drill) (row: DrillR
             prop.children [
                 Report.drillHead (panelOverline row drill.Month) row.Name (fun () -> dispatch CloseDrill)
                 Report.drillAmount (euroText amount) (deviationText true amount row.Figures.Average (isOutlierIn row drill.Month))
-                entriesBlock false None drill dispatch
+                entriesBlock incomeCategory false None drill dispatch
                 if (ledgerFilters drill).IsSome then
                     Report.ledgerLink false PanelLedgerText (fun () -> dispatch ShowDrillInLedger)
             ]
@@ -162,7 +162,7 @@ let private drillPanel (report: IncomeExpenseReport) (drill: Drill) (row: DrillR
 
 /// Der Inhalt des Sheets am Handy (Board D): zwei Kacheln, die Monate mit Balken, darunter die ersten drei Buchungen des
 /// gewählten Monats und der Weg ins Kassenbuch.
-let private drillSheetBody (model: Model) (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
+let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
     let amount = amountIn report row drill.Month
     let count =
@@ -187,14 +187,14 @@ let private drillSheetBody (model: Model) (report: IncomeExpenseReport) (drill: 
                        Outlier = bar.Outlier
                        Selected = (bar.Month = drill.Month)
                        Label = $"{monthLabel (monthKeyOf bar.Month)}, {euroText bar.Amount}, Buchungen zeigen"
-                       OnClick = fun () -> dispatch (ChooseDrillMonth bar.Month) } : Report.MonthLine)
+                       OnClick = fun () -> dispatch (ChooseDrillMonth (bar.Month, incomeCategory)) } : Report.MonthLine)
             ]
             Report.monthEntriesHead
                 (match count with
                  | Some n -> monthEntriesText drill.Month n
                  | None -> monthNameLabel (monthKeyOf drill.Month))
                 (deviationText false amount row.Figures.Average (isOutlierIn row drill.Month))
-            entriesBlock true (Some 3) drill dispatch
+            entriesBlock incomeCategory true (Some 3) drill dispatch
             if (ledgerFilters drill).IsSome then
                 Report.ledgerLink true (sheetLedgerText count) (fun () -> dispatch ShowDrillInLedger)
         ]
@@ -202,7 +202,7 @@ let private drillSheetBody (model: Model) (report: IncomeExpenseReport) (drill: 
 
 /// Das Sheet am Handy und unter 1024 px. Es bleibt gerendert und hält beim Ausfahren seinen Inhalt (ADR 0043: genau
 /// eine Hülle).
-let private drillSheet (model: Model) (dispatch: Msg -> unit) : ReactElement =
+let private drillSheet (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let shown =
         match model.Report, model.Drill with
         | Success report, Some drill when drill.Shape = DrillSheet ->
@@ -210,7 +210,7 @@ let private drillSheet (model: Model) (dispatch: Msg -> unit) : ReactElement =
         | _ -> None
     let group, title, body =
         match shown with
-        | Some (report, drill, row) -> row.Group, row.Name, [ drillSheetBody model report drill row dispatch ]
+        | Some (report, drill, row) -> row.Group, row.Name, [ drillSheetBody incomeCategory model report drill row dispatch ]
         | None -> "", "", []
     BottomSheet.viewHeldWithOverline
         group
@@ -448,7 +448,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
     let panel =
         match model.Report, model.Drill with
         | Success report, Some drill when panelViewport && drill.Shape = DrillPanel ->
-            drillRow report drill.Subject |> Option.map (fun row -> drillPanel report drill row dispatch)
+            drillRow report drill.Subject |> Option.map (fun row -> drillPanel incomeCategory report drill row dispatch)
         | _ -> None
     Primitives.Container.full [
         Html.div [
@@ -485,7 +485,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
                         ]
                     ]
                 ]
-                if not panelViewport then drillSheet model dispatch
+                if not panelViewport then drillSheet incomeCategory model dispatch
             ]
         ]
     ]
