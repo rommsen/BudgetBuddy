@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 12:28 -- Research: Reports in Finanz-Apps und Muster für die Tabelle Kategorie × Monat
+
+**Type:** Research
+**Requested by:** user
+**Report:** knowledge/research/reports-apps-im-vergleich-2026-12-10.md, knowledge/research/reports-muster-handy-nutzerstimmen-2026-12-10.md
+**Review:** Teil A PASS (Iteration 1, eine Korrektur zu Banktivity), Teil B PASS (Iteration 2, vier Aussagen korrigiert)
+**Summary:** Eine Kategorie × Monat-Tabelle haben fertig nur YNAB, PocketSmith, Actual, Lunch Money und GnuCash; Drilldown von der Zahl in die Buchungen ist Standard. Laufenden Monat markieren und aus Ø und Einfärbung nehmen, Ø über volle Monate mit Nullmonaten. YNAB zeigt den Report am Handy gar nicht; Durchschnitt je Kategorie ist der häufigste Nutzerwunsch.
+
+---
+
 ## 2026-12-10 12:13 -- Modeling / Captured: budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
 
 **Type:** Modeling / Capture

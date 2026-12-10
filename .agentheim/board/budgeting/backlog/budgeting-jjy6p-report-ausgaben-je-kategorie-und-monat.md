@@ -10,7 +10,7 @@ depends_on: []
 blocks: []
 tags: [report, aktivitaet, etappe-4]
 related_adrs: []
-related_research: []
+related_research: [reports-apps-im-vergleich-2026-12-10, reports-muster-handy-nutzerstimmen-2026-12-10]
 prior_art: []
 ---
 
@@ -62,3 +62,7 @@ Noch offen: kommen mit der Skizze. Beim Verfeinern nach der Freigabe jedes sicht
   Monat, ohne Überträge.
 - Bis zum Termin gegen YNABs Report prüfbar: gleicher Zeitraum, gleiche Kategorien, gleiche Zahlen (Prüflistenpunkt
   nach dem Bau).
+- Research (2026-12-10, beide mit Review PASS): `.agentheim/knowledge/research/reports-apps-im-vergleich-2026-12-10.md`
+  (Apps, Bedienung, Bausteine) und `.agentheim/knowledge/research/reports-muster-handy-nutzerstimmen-2026-12-10.md`
+  (laufender Monat, Ausreißer, Drilldown, Handy, Nutzerstimmen).
+- Skizze: https://claude.ai/artifact/WSsLp9mZvWhuwJ8Y7GZxag (Boards A bis E), wartet auf Romans Freigabe.
