@@ -4,7 +4,21 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-09 spät, Punkt 5 (Abgleich) bis auf die Anzeige gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57 und banking-import-hgnck weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-10, Punkt 5 (Abgleich) komplett gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck und ledger-j7ke3 weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-10 (Etappe 4 Punkt 5 komplett):** ledger-j7ke3 (Bankvergleich im Kassenbuch) ist integriert (ba645822),
+  gebaut nach der freigegebenen Skizze Board B (PC) und D (Handy): passt das Konto, eine graue Zeile „✓ Bank stimmt ·
+  Zeitpunkt“, sonst ein Block „Weicht um +X € von der Bank ab“ in Gelb mit den Zeilen Bank, Bestätigt und Noch nicht
+  bei der Bank; am PC steht „weicht ab“ an der Kontozeile der Seitenleiste. Verifier FAIL in Iteration 1 (kein
+  Neuladen nach „Abrufen“ außerhalb des Kassenbuchs), PASS in Iteration 2. `/review-agents` mit review-frontend,
+  review-tests und review-design, 17 Funde behoben (4ef96e55, 9cb5b2e1). Entscheidungen Roman im Review: Bank und
+  Bestätigt im Minus rot, Abweichung 14 px, Zeilen 12 px. Verworfen: bei einem Fehler nach Erfolg den alten Stand
+  behalten (Kriterium „fehlt still“), der Sprung beim ersten Laden steht als Frage in der Prüfliste (t10). Gate
+  VERIFY: PASS (dotnet 6835, node 456), Sweeps 49 von 49 grün.
+  Prüfliste: t10 (Bankvergleich ansehen) und e10
+  (Entscheidungen des Workers), dazu weiter e09 (Bestätigt ohne `importid`) und d09 (ING-Saldo im echten Dialog).
+  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), danach Punkt 6 (Report) verfeinern.
+  Empfohlen: `/architecture-review ledger`.
 
 - **2026-12-09 spät (Etappe 4 Punkt 5, drei Tasks gebaut, ohne Roman):** banking-import-xg30v (Comdirect-Saldo als
   Bankstand), banking-import-hgnck (ING-Saldo per HKSAL im selben FinTS-Dialog) und ledger-bvw57 (Lesesicht
@@ -18,8 +32,7 @@ Zuletzt aktualisiert: 2026-12-09 spät, Punkt 5 (Abgleich) bis auf die Anzeige g
   im echten Dialog beantwortet (Server-Log nach dem nächsten Abruf). Sichtbar ist noch nichts: die Anzeige kommt mit
   ledger-j7ke3, Skizze https://claude.ai/artifact/DqkUoMViVBeHUhsUJZkFCS (A eine Zeile im Kopf, B Block mit drei
   Zahlen, C Handy) wartet auf Romans Freigabe.
-  **Nächster Schritt:** Roman gibt die Skizze frei (A oder B), dann ledger-j7ke3 verfeinern nach der Skizze und bauen.
-  Deploy nach Romans Auftrag. Danach Punkt 6 (Report) verfeinern. Empfohlen: `/architecture-review ledger`.
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** Skizze freigeben, ledger-j7ke3 bauen.
 
 - **2026-12-09 (Etappe 4 Punkt 5, Abgleich verfeinert):** ADR 0114 mit Romans Entscheidungen: Bankstand nur beim Abruf
   (Comdirect-Girokonto, ING-Importkonten; Consors, Depot, Kreditkarte, Bar ohne Vergleich), Bankstand ist Zustand,
@@ -1245,7 +1258,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Verfeinert am 2026-12-09 (ADR 0114, Roman): Bankstand nur beim Abruf (Comdirect, ING), verglichen mit dem von der
    Bank bestätigten Saldo (Import oder geprüft), `Reconciled` und seine Sperren bleiben, Anzeige im Kassenbuch je Konto.
    [x] `banking-import-xg30v` (Comdirect-Saldo als Bankstand), [x] `banking-import-hgnck` (ING-Saldo per HKSAL),
-   [x] `ledger-bvw57` (Lesesicht Bankvergleich), [ ] `ledger-j7ke3` (Anzeige im Kassenbuch, wartet auf Skizze).
+   [x] `ledger-bvw57` (Lesesicht Bankvergleich), [x] `ledger-j7ke3` (Anzeige im Kassenbuch, nach Skizze B und D).
 6. **Report „Ausgaben je Kategorie und Monat“** (Roman, 2026-12-04, Vorbild YNABs „Income v Expense“). Gewählte
    Kategorien als Zeilen, Monate als Spalten. Je Kategorie die Summe des Zeitraums, je Monat die Summe aller gewählten
    Kategorien, unten rechts die Gesamtsumme. Zeitraum: letzte 3, 6 oder 12 Monate, letztes Jahr, frei. Die Zelle ist
