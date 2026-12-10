@@ -51,6 +51,10 @@ async function openLedger(contextOptions) {
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(balances) })
   );
+  // Der Bankvergleich lädt mit den Kontoständen (ledger-j7ke3): ohne Bankstand keine Anzeige.
+  await page.route("**/api/LedgerApi/getBankComparison", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) =>
     route.fulfill({
       contentType: "application/json",

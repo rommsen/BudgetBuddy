@@ -387,7 +387,26 @@ const DETAIL_HISTORY = [
   { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", Description: "In BB als geprüft markiert", Amount: null },
 ];
 
-async function mockLedger(page, { accounts = 3 } = {}) {
+/// Der Bankvergleich des gewählten Kontos (ledger-j7ke3): `abweichung` zeigt den Block mit großen Beträgen (Breite am PC,
+/// volle Breite am Handy), `stimmt` die kleine Zeile „Bank stimmt“. Ein zweites Konto weicht immer ab, damit die
+/// Seitenleiste „weicht ab“ auch an einem nicht gewählten Konto zeigt.
+function bankComparisons(accounts, bank) {
+  const at = new Date().toISOString();
+  const row = (account, bankBalance, confirmed, pending) => ({
+    AccountId: account.Id,
+    ConfirmedBalance: eur(confirmed),
+    NotYetAtBank: eur(pending),
+    BankBalance: eur(bankBalance),
+    BankBalanceObservedAt: at,
+    Difference: eur(Math.round((bankBalance - confirmed) * 100) / 100),
+  });
+  return [
+    bank === "stimmt" ? row(accounts[0], 1234.56, 1234.56, -45) : row(accounts[0], -12345.67, -12358.07, -1234.56),
+    row(accounts[2], 100, 112.4, 0),
+  ];
+}
+
+async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
   await mockApp(page);
   const accountsFixture = buildAccountsFixture(accounts);
   accountsFixture.Accounts[2].Name = "Gemeinschaftskonto mit einem sehr langen Kontonamen";
@@ -396,6 +415,7 @@ async function mockLedger(page, { accounts = 3 } = {}) {
     balancesFixture: buildBalancesFixture(accountsFixture.Accounts).map((b, i) => (i === 2 ? { ...b, Balance: eur(-12345.67) } : b)),
     resolveEntries: () => ledgerEntries(accountsFixture.DefaultAccountId),
   });
+  await page.route("**/api/LedgerApi/getBankComparison", (r) => json(r, bankComparisons(accountsFixture.Accounts, bank)));
   for (const [name, body] of [
     ["getEntryHistory", []],
     ["getLedgerEntry", null],
@@ -1265,7 +1285,8 @@ export const STATES = [
   },
   // ledger-qh9qx, ledger-qns4j (AC5), Regression ledger-filter-bar: Spaltenköpfe, Statuszelle mit zwei
   // Kennzeichen, die Filterleiste haftet ohne den Tabellenkopf zu verdecken. Unter 1024 px die Handy-Form ohne
-  // Konten-Spalte (ledger-d9z3n).
+  // Konten-Spalte (ledger-d9z3n). ledger-j7ke3: das gewählte Konto weicht von der Bank ab, der Block mit großen
+  // Beträgen steht unter dem Kopf (PC) bzw. unter dem Feld „Konto“ (Handy), in der Seitenleiste „weicht ab“.
   {
     name: "kassenbuch",
     route: "/ledger",
@@ -1404,7 +1425,8 @@ export const STATES = [
     widths: [HANDY_WIDTH, PC_WIDTH],
     // Am Handy mit aktivem Filter: das Chip-„×“ (24 px) ist zu klein. Kann-Sammlung ledger (ledger-k4n2s, Punkt 1).
     exceptions: [{ width: HANDY_WIDTH, inv: 2, selector: '[data-testid="ledger-active-filters"] button "Kategorie: Lebensmittel entfernen"' }],
-    mock: mockLedger,
+    // ledger-j7ke3: hier passt das gewählte Konto zur Bank („Bank stimmt“), in `kassenbuch` weicht es ab.
+    mock: (page) => mockLedger(page, { bank: "stimmt" }),
     open: (page, { mobile }) => openFilteredOut(page, { mobile }),
   },
   // ledger-rjhwp: das Detail-Sheet mit Bestell-Link (seit infrastructure-b2d9t der einzige Browser-Beleg dafür). ledger-zfj78: das Detail nach Prototyp Version 17 mit

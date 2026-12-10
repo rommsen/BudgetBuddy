@@ -159,6 +159,10 @@ export async function mockLedgerApi(page, { accountsFixture, balancesFixture, en
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(balancesFixture) })
   );
+  // Der Bankvergleich lädt mit den Kontoständen (ledger-j7ke3): ohne Bankstand keine Anzeige.
+  await page.route("**/api/LedgerApi/getBankComparison", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(entriesFixture) })
   );

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 09:39 -- Task verified and completed: ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
+
+**Type:** Work / Task completion
+**Task:** ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
+**Summary:** Bankvergleich im Kassenbuch: Bank stimmt oder Abweichung, am PC weicht ab in der Seitenleiste
+**Duration:** ca. 2h40m
+**Verification:** PASS (iteration 2)
+**Files changed:** 20
+**Tests added:** 15
+**ADRs written:** none
+
+---
+
 ## 2026-12-10 08:10 -- Verification failed
 
 **Type:** Work / Verification failed

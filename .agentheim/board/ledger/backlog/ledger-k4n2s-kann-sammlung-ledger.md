@@ -276,3 +276,5 @@ Sammelstelle für Befunde, die stimmen, aber die Schwelle der Backlog-Disziplin 
 - Review-Lauf 2026-12-09 (ledger-bvw57, review-backend): `Ledger.Persistence.loadBankBalance` rufen nur noch Tests; nach banking-import-hgnck die Tests auf `loadBankBalances` umstellen und die Funktion löschen.
 - Review-Lauf 2026-12-09 (ledger-bvw57, review-backend): `FromBankImport: bool` und `isConfirmedByBank: … -> bool` könnten als DU (`ConfirmedByBank | NotYetAtBank`) die Begriffe des Bankvergleichs im Typ tragen.
 - Review-Lauf 2026-12-09 (ledger-bvw57, review-tests): `bankComparisons` sagt „in der Reihenfolge von `accounts`“ zu, kein Test prüft das. Nur nötig, falls eine Anzeige sich darauf verlässt.
+- work-Lauf 2026-12-10 (ledger-j7ke3): Ein gescheiterter Bankvergleich hat keinen Hinweis und kein „Erneut laden“; er kommt mit dem nächsten Laden der Kontostände wieder.
+- work-Lauf 2026-12-10 (ledger-j7ke3): „weicht ab“ in der Seitenleiste erscheint erst nach dem ersten Laden des Vergleichs (Kassenbuch geöffnet oder Abruf beendet); der Start könnte ihn mitladen.

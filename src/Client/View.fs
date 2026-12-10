@@ -38,6 +38,9 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
         Navigation.SidebarAccountsEmpty (Components.Overview.Types.noAccountsTitle, Components.Overview.Types.noAccountsText)
     | Components.Overview.Types.AccountsListShown accounts ->
         let selected = if isLedgerPage model.CurrentPage then model.Ledger.SelectedFilter else None
+        // „weicht ab“ unter jedem Konto, dessen Stand nicht zur Bank passt (ledger-j7ke3). Der Vergleich lädt mit dem
+        // Kassenbuch; vor dessen erstem Öffnen steht kein Hinweis.
+        let deviating = Components.Ledger.View.deviatingAccountIds model.Ledger.BankComparison
         let row (card: Components.Ledger.View.AccountCard) : Navigation.SidebarAccount =
             { Key = Components.Ledger.State.encodeAccountFilter card.Filter
               Label = card.Label
@@ -47,6 +50,10 @@ let private sidebarAccounts (model: Model) (dispatch: Msg -> unit) : Navigation.
                 | Components.Ledger.View.BalancePending -> Navigation.AccountPending
                 | Components.Ledger.View.BalanceUnavailable -> Navigation.AccountUnavailable
               IsActive = selected = Some card.Filter
+              Hint =
+                match card.Filter with
+                | Components.Ledger.Types.OneAccount id when deviating.Contains id -> Some "weicht ab"
+                | _ -> None
               OnClick = fun () -> dispatch (OpenLedgerAccount card.Filter) }
         Components.Ledger.View.buildAccountCards accounts model.Overview.Balances
         |> List.map row

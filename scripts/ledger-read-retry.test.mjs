@@ -56,6 +56,10 @@ async function openLedger(abortEntries) {
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (route) =>
     json(route, buildBalancesFixture(accounts.Accounts))
   );
+  // Der Bankvergleich lädt mit den Kontoständen (ledger-j7ke3): ohne Bankstand keine Anzeige.
+  await page.route("**/api/LedgerApi/getBankComparison", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     // Die Zahl an der Übersicht in der Seitenleiste lädt beim Start mit derselben Abfrage über alle Konten (ledger-s1weh,
     // `Overview.Types.recentQuery`, sechs Buchungen). Sie ist nicht die Liste des Kassenbuchs und zählt hier nicht mit.

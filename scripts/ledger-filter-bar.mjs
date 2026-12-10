@@ -172,6 +172,10 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(balancesFixture) })
   );
+  // Der Bankvergleich lädt mit den Kontoständen (ledger-j7ke3): ohne Bankstand keine Anzeige.
+  await page.route("**/api/LedgerApi/getBankComparison", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   // Ein FRISCHER Lauf-Status (`RanAt` = jetzt), nicht `null`: sonst greift das
   // Frische-Kriterium (ADR 0014) sofort, stößt `RunMirror` an: ungemockt landet
   // der auf dem 500er-Catch-all, `MirrorFinished (Error ...)` löst erneut
