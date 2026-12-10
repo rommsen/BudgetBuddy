@@ -513,7 +513,8 @@ let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: I
 // Buchungen zu einem Betrag (budgeting-rp097)
 // ============================================
 
-/// Wo die Buchungen stehen: ab 1024 px im Panel neben der Tabelle (Board B), darunter im Sheet (Board D).
+/// Wo die Buchungen stehen: ab 1024 px im Panel neben der Tabelle (Board B), darunter im Sheet (Board D). Die Hülle
+/// folgt der Breite beim Darstellen (`drillShell`), das Modell merkt sie sich nicht.
 type DrillShape =
     | DrillPanel
     | DrillSheet
@@ -528,7 +529,6 @@ type Drill = {
     Subject: DrillSubject
     IncomeCategory: Guid option
     Month: MonthIndex
-    Shape: DrillShape
     Entries: RemoteData<DrillEntry list>
 }
 
@@ -833,7 +833,7 @@ type Msg =
     | SearchCategories of string
     /// Ein Klick auf einen Monatsbetrag (`month`) oder ein Tipp auf eine Zeile (`None`: der neueste volle Monat) öffnet
     /// ihre Buchungen im Panel oder im Sheet. `incomeCategory`: die Id von „Inflow: Ready to Assign“, falls bekannt.
-    | OpenDrill of subject: DrillSubject * incomeCategory: Guid option * month: MonthIndex option * shape: DrillShape
+    | OpenDrill of subject: DrillSubject * incomeCategory: Guid option * month: MonthIndex option
     /// Ein Tipp auf einen Monat im Sheet zeigt dessen Buchungen. `incomeCategory`: die Id von „Inflow: Ready to Assign“,
     /// wie die Seite sie jetzt kennt (die Liste kann nach dem Öffnen gekommen sein).
     | ChooseDrillMonth of month: MonthIndex * incomeCategory: Guid option
@@ -883,9 +883,15 @@ let cellSelector (key: string) : string =
     let escaped = key.Replace("\\", "\\\\").Replace("\"", "\\\"")
     $"[data-report-cell=\"{escaped}\"]"
 
-/// Wohin der Fokus nach Esc geht: bei offenem Panel ohne offenes Menü auf die Zelle, die es geöffnet hat (`cellKey`);
-/// ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`), am Handy schließt das Sheet selbst.
+/// Welche Hülle die offenen Buchungen zeigt, `None` ohne offene Buchungen: ab 1024 px (`panelViewport`) das Panel,
+/// darunter das Sheet, nach der Breite beim Darstellen. Wechselt die Breite, zeigt die andere Hülle denselben Monat.
+let drillShell (panelViewport: bool) (model: Model) : DrillShape option =
+    model.Drill |> Option.map (fun _ -> if panelViewport then DrillPanel else DrillSheet)
+
+/// Wohin der Fokus nach Esc geht: bei offenen Buchungen ohne offenes Menü auf die Zelle, die sie geöffnet hat
+/// (`cellKey`); ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`). Die Seite hört nur, solange das Panel steht;
+/// das Sheet schließt selbst.
 let drillEscapeTarget (key: string) (model: Model) : string option =
     match key, model.Menu, model.Drill with
-    | "Escape", None, Some drill when drill.Shape = DrillPanel -> Some (cellKey (rowKeyOf drill.Subject) drill.Month)
+    | "Escape", None, Some drill -> Some (cellKey (rowKeyOf drill.Subject) drill.Month)
     | _ -> None

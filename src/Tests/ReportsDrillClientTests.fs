@@ -37,7 +37,7 @@ let private report : IncomeExpenseReport =
 let private row (subject: DrillSubject) : DrillRow = drillRow report subject |> Option.get
 
 let private drillOf (subject: DrillSubject) (incomeCategory: Guid option) (month: MonthIndex) : Drill =
-    { Subject = subject; IncomeCategory = incomeCategory; Month = month; Shape = DrillPanel; Entries = Loading }
+    { Subject = subject; IncomeCategory = incomeCategory; Month = month; Entries = Loading }
 
 let private monthEntry (day: int) (payee: string option) (amount: decimal) (split: bool) : CategoryMonthEntry =
     { EntryId = Guid.NewGuid()
@@ -228,7 +228,7 @@ let private loaded =
     update (Loaded (entered.Load, Ok report)) entered
 
 let private openCell (subject: DrillSubject) (month: MonthIndex) (model: Model) =
-    update (OpenDrill (subject, Some income, Some month, DrillPanel)) model
+    update (OpenDrill (subject, Some income, Some month)) model
 
 let private answer (entries: DrillEntry list) : Result<DrillEntry list, string> = Ok entries
 
@@ -258,7 +258,7 @@ let flowTests =
                     "die Buchungen der neueren Zelle"
 
         testCase "ein Tipp auf einen Monat im Sheet lädt dessen Buchungen, eine Antwort zum alten Monat gilt nicht" <| fun () ->
-            let opened = update (OpenDrill (CategorySubject dining, None, None, DrillSheet)) loaded
+            let opened = update (OpenDrill (CategorySubject dining, None, None)) loaded
             Expect.equal (opened.Drill |> Option.map (fun d -> d.Month)) (Some (m 2026 11)) "neuester voller Monat"
             let chosen = update (ChooseDrillMonth (m 2026 8, None)) opened
             Expect.equal (chosen.Drill |> Option.map (fun d -> d.Month, d.Entries)) (Some (m 2026 8, Loading)) "August lädt"
@@ -280,7 +280,7 @@ let flowTests =
             Expect.equal (retried.Drill |> Option.map (fun d -> d.Entries), retried.DrillLoad) (Some Loading, failed.DrillLoad + 1) "lädt neu"
 
         testCase "ein Payee ohne bekannte Kategorie der Einnahmen zeigt gleich die Meldung" <| fun () ->
-            let opened = update (OpenDrill (PayeeSubject (Some "Arbeitgeber"), None, Some (m 2026 11), DrillPanel)) loaded
+            let opened = update (OpenDrill (PayeeSubject (Some "Arbeitgeber"), None, Some (m 2026 11))) loaded
             Expect.equal (opened.Drill |> Option.map (fun d -> d.Entries)) (Some (Failure NoIncomeCategoryText)) "Meldung"
 
         // Review-Bug zu budgeting-rp097: ein Payee, geöffnet, bevor BBs Kategorienliste da war, blieb auf der Meldung
@@ -288,18 +288,18 @@ let flowTests =
         // dieselbe Zelle lud gar nicht, weil sie schon offen war.
         testCase "ist die Kategorie der Einnahmen nach dem Öffnen da, laden „Erneut laden“, ein Monat und derselbe Klick" <| fun () ->
             let arbeitgeber = PayeeSubject (Some "Arbeitgeber")
-            let failed = update (OpenDrill (arbeitgeber, None, Some (m 2026 11), DrillPanel)) loaded
+            let failed = update (OpenDrill (arbeitgeber, None, Some (m 2026 11))) loaded
             let loads (label: string) (model: Model, cmd: Elmish.Cmd<Msg>) =
                 Expect.equal (model.Drill |> Option.map (fun d -> d.Entries)) (Some Loading) $"{label}: lädt"
                 Expect.equal (model.DrillLoad, cmd.Length) (failed.DrillLoad + 1, 1) $"{label}: eine Anfrage mit neuer Nummer"
             loads "Erneut laden" (Components.Reports.State.update (RetryDrill (Some income)) failed)
             loads "Monat im Sheet" (Components.Reports.State.update (ChooseDrillMonth (m 2026 10, Some income)) failed)
-            loads "derselbe Klick" (Components.Reports.State.update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11), DrillPanel)) failed)
+            loads "derselbe Klick" (Components.Reports.State.update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11))) failed)
             // intakt: ohne Id bleibt die Meldung, eine geladene Zelle lädt bei einem zweiten Klick nicht neu.
             let still, cmd = Components.Reports.State.update (RetryDrill None) failed
             Expect.equal (still.Drill |> Option.map (fun d -> d.Entries), cmd.Length) (Some (Failure NoIncomeCategoryText), 0) "ohne Id"
             let shown = update (DrillLoaded (failed.DrillLoad + 1, answer [])) (update (RetryDrill (Some income)) failed)
-            Expect.equal (update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11), DrillPanel)) shown) shown "geladen bleibt"
+            Expect.equal (update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11))) shown) shown "geladen bleibt"
 
         testCase "ein anderer Zeitraum schließt die Buchungen" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
@@ -308,21 +308,32 @@ let flowTests =
 
         testCase "ohne geladenen Report öffnet nichts" <| fun () ->
             let entering = update (Entered (DateTime(2026, 12, 10))) (initAt (DateTime(2026, 12, 10)))
-            Expect.isNone (update (OpenDrill (CategorySubject dining, None, None, DrillSheet)) entering).Drill "nichts"
+            Expect.isNone (update (OpenDrill (CategorySubject dining, None, None)) entering).Drill "nichts"
 
-        testCase "Esc bei offenem Panel geht an die Zelle zurück; ein offenes Menü und das Sheet nehmen Esc selbst" <| fun () ->
+        testCase "Esc bei offenem Panel geht an die Zelle zurück, ein offenes Menü nimmt Esc selbst" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
             Expect.equal (drillEscapeTarget "Escape" opened) (Some (cellKey (string dining) (m 2026 11))) "Zelle"
             Expect.equal (cellKey (string dining) (m 2026 11)) $"{dining}|2026-11-01" "Schlüssel wie `data-report-cell`"
             Expect.isNone (drillEscapeTarget "Enter" opened) "andere Taste"
             Expect.isNone (drillEscapeTarget "Escape" { opened with Menu = Some PeriodMenu }) "Menü zuerst"
-            let sheet = update (OpenDrill (CategorySubject dining, None, None, DrillSheet)) loaded
-            Expect.isNone (drillEscapeTarget "Escape" sheet) "Sheet"
             Expect.isNone (drillEscapeTarget "Escape" loaded) "nichts offen"
             let withMenu = { opened with Menu = Some PeriodMenu }
             Expect.equal (update DrillDismissedByEscape withMenu) withMenu "bei offenem Menü schließt Esc das Panel nicht"
             Expect.isNone (update DrillDismissedByEscape opened).Drill "Esc schließt"
             Expect.equal (cellSelector "payee:Café \"Linde\"") "[data-report-cell=\"payee:Café \\\"Linde\\\"\"]" "Anführungszeichen maskiert"
+
+        // Review-Bug zu budgeting-rp097: fiel das Fenster mit offenem Panel unter 1024 px (oder stieg es mit offenem Sheet
+        // darüber), blieben die Buchungen offen, aber keine Hülle zeigte sie: das Panel nur ab 1024 px, das Sheet nur für
+        // eine am Handy geöffnete Zeile.
+        testCase "die Hülle folgt der Breite beim Darstellen, mit demselben Monat" <| fun () ->
+            let panel = openCell (CategorySubject dining) (m 2026 10) loaded
+            Expect.equal (drillShell false panel) (Some DrillSheet) "Panel, dann schmal: Sheet"
+            Expect.equal (drillShell true panel) (Some DrillPanel) "Panel bleibt Panel"
+            let sheet = update (OpenDrill (CategorySubject dining, None, None)) loaded
+            Expect.equal (drillShell true sheet) (Some DrillPanel) "Sheet, dann breit: Panel"
+            Expect.equal (drillShell false sheet) (Some DrillSheet) "Sheet bleibt Sheet"
+            Expect.isNone (drillShell true loaded) "nichts offen"
+            Expect.isNone (drillShell false loaded) "nichts offen, schmal"
 
         testCase "Betreten beginnt ohne Buchungen, die Nummer läuft weiter" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
@@ -378,7 +389,7 @@ let ledgerTests =
             Expect.contains (dispatched cmd) (State.NavigateTo Ledger) "ins Kassenbuch, ein neuer Eintrag im Verlauf"
 
         testCase "ohne Kategorie der Einnahmen bleibt die Seite stehen" <| fun () ->
-            let start = rootModel (update (OpenDrill (PayeeSubject (Some "Arbeitgeber"), None, Some (m 2026 11), DrillPanel)) loaded)
+            let start = rootModel (update (OpenDrill (PayeeSubject (Some "Arbeitgeber"), None, Some (m 2026 11))) loaded)
             let model, cmd = State.update (State.ReportsMsg ShowDrillInLedger) start
             Expect.equal model.Ledger.Filters start.Ledger.Filters "unverändert"
             Expect.isEmpty (dispatched cmd) "nichts"

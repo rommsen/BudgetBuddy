@@ -34,13 +34,10 @@ let private toDsColumn (column: TableColumn) : Report.Column =
       Divider = column.Divider
       Title = column.Title }
 
-/// Wo ein Klick die Buchungen öffnet: ab 1024 px im Panel, darunter im Sheet (§7.6).
-let private drillShape () : DrillShape =
-    if Viewport.isInspectorPanelViewport () then DrillPanel else DrillSheet
-
 /// Die Monatsbeträge einer Zeile mit Buchungen öffnen sie (am PC, budgeting-rp097); Ø und Summe öffnen nichts.
 let private cellActions
     (incomeCategory: System.Guid option)
+    (shell: DrillShape option)
     (model: Model)
     (slots: ColumnSlot list)
     (row: TableRow)
@@ -55,11 +52,11 @@ let private cellActions
                 tryMonthIndex month.Month
                 |> Option.map (fun index ->
                     let selected =
-                        model.Drill
-                        |> Option.exists (fun d -> d.Shape = DrillPanel && d.Subject = subject && d.Month = index)
+                        shell = Some DrillPanel
+                        && model.Drill |> Option.exists (fun d -> d.Subject = subject && d.Month = index)
                     { Label = cellLabel row.Label index cell.Text (cell.Tone = AmountOutlier)
                       Selected = selected
-                      OnClick = fun () -> dispatch (OpenDrill (subject, incomeCategory, Some index, drillShape ())) })
+                      OnClick = fun () -> dispatch (OpenDrill (subject, incomeCategory, Some index)) })
             | AverageSlot
             | TotalSlot -> None)
     | _ -> []
@@ -67,6 +64,7 @@ let private cellActions
 /// Eine Zeile aus `tableRows` als Zeile des Bausteins, mit den Rückrufen fürs Klappen, „Alle wählen“ und die Buchungen.
 let private toDsRow
     (incomeCategory: System.Guid option)
+    (shell: DrillShape option)
     (model: Model)
     (slots: ColumnSlot list)
     (dispatch: Msg -> unit)
@@ -86,12 +84,13 @@ let private toDsRow
       // Am Handy öffnet ein Tipp auf die Zeile das Sheet mit dem neuesten vollen Monat.
       Open =
         match row.Kind, row.Subject with
-        | ItemRow _, Some subject -> Some (fun () -> dispatch (OpenDrill (subject, incomeCategory, None, DrillSheet)))
+        | ItemRow _, Some subject -> Some (fun () -> dispatch (OpenDrill (subject, incomeCategory, None)))
         | _ -> None
-      CellActions = cellActions incomeCategory model slots row dispatch }
+      CellActions = cellActions incomeCategory shell model slots row dispatch }
 
 let private reportTable
     (incomeCategory: System.Guid option)
+    (shell: DrillShape option)
     (desktop: bool)
     (model: Model)
     (report: IncomeExpenseReport)
@@ -105,7 +104,7 @@ let private reportTable
         "Kategorie"
         (tableColumns desktop shown |> List.map toDsColumn)
         (tableRows desktop model.Toggled (showsNoCategoryChosen model.Excluded report) shown
-         |> List.map (toDsRow incomeCategory model slots dispatch))
+         |> List.map (toDsRow incomeCategory shell model slots dispatch))
 
 // ============================================
 // Buchungen zu einem Betrag (budgeting-rp097)
@@ -202,10 +201,10 @@ let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (
 
 /// Das Sheet am Handy und unter 1024 px. Es bleibt gerendert und hält beim Ausfahren seinen Inhalt (ADR 0043: genau
 /// eine Hülle).
-let private drillSheet (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
+let private drillSheet (incomeCategory: System.Guid option) (shell: DrillShape option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let shown =
-        match model.Report, model.Drill with
-        | Success report, Some drill when drill.Shape = DrillSheet ->
+        match model.Report, model.Drill, shell with
+        | Success report, Some drill, Some DrillSheet ->
             drillRow report drill.Subject |> Option.map (fun row -> report, drill, row)
         | _ -> None
     let group, title, body =
@@ -439,15 +438,17 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
 let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
     let panelViewport = Viewport.isInspectorPanelViewport ()
+    // Die Hülle folgt der Breite dieses Renders: nach einem Breitenwechsel zeigt die andere denselben Monat.
+    let shell = drillShell panelViewport model
     let content =
         match model.Report with
         | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryLoad))
-        | Success report -> reportTable incomeCategory desktop model report dispatch
+        | Success report -> reportTable incomeCategory shell desktop model report dispatch
         | NotAsked
         | Loading -> Loading.tableSkeleton (if desktop then 9 else 4) 12
     let panel =
-        match model.Report, model.Drill with
-        | Success report, Some drill when panelViewport && drill.Shape = DrillPanel ->
+        match model.Report, model.Drill, shell with
+        | Success report, Some drill, Some DrillPanel ->
             drillRow report drill.Subject |> Option.map (fun row -> drillPanel incomeCategory report drill row dispatch)
         | _ -> None
     Primitives.Container.full [
@@ -485,7 +486,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
                         ]
                     ]
                 ]
-                if not panelViewport then drillSheet incomeCategory model dispatch
+                if not panelViewport then drillSheet incomeCategory shell model dispatch
             ]
         ]
     ]
