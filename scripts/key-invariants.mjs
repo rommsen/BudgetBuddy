@@ -18,6 +18,8 @@
 //   T8 Unter 1024 px gibt es keine Seitentasten (§7.8 „Wann nicht“): ↓ wählt nichts und öffnet kein Sheet.
 //   T10 Ein Popover im Kopf einer Seite (`POPOVERS`, Läufer `runPopover`): sein Auslöser ist mit Tab erreichbar, Esc
 //      schließt es, mit der Tastatur geöffnet wie nach einem Klick hinein, und der Fokus steht danach auf dem Auslöser.
+//      Im Zeitraum-Menü der Reports dazu ↑↓ und Enter (`runPeriodKeys`).
+//   T11 Ein Knopf, der beim Drücken gesperrt wird, behält den Fokus (› der Reports, `runStepFocus`).
 //   T9 Esc in einem Dialog schließt genau eine Stufe (§7.8 Punkt 6): erst den offenen Picker oder das Feld, der Dialog
 //      bleibt (steht der Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld); das Esc danach schließt
 //      den Dialog, der Fokus steht dann auf dem Auslöser (`DIALOG_STEPS`, eigener Läufer `runDialogSteps`).
@@ -412,6 +414,87 @@ export async function runPopover(browser, baseUrl, popover, { initScript = null,
       }
     }
   }
+  return found;
+}
+
+/// Eine frische Seite der Reports bei `width`, bereit und ruhig; `body(page, step)` läuft mit Zeitgrenze je Schritt und
+/// im Ganzen. Für die Schritte nach T10 im Kopf der Reports.
+async function onReportsPage(browser, baseUrl, where, { initScript = null, width = 1440 } = {}, body) {
+  const state = stateNamed("reports");
+  const context = await browser.newContext({ viewport: { width, height: heightFor(width) } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(POPOVER_STEP_MS);
+  const step = (promise, what) => bounded(promise, POPOVER_STEP_MS, `${where}: ${what}`);
+  try {
+    await bounded(
+      (async () => {
+        await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"im Sweep nicht gemockt"}' }));
+        await state.mock(page);
+        if (initScript) await page.addInitScript(initScript);
+        await step(page.goto(`${baseUrl}/#${state.route}`, { waitUntil: "load" }), "Seite laden");
+        await step(page.locator('[data-testid="report-table"]').waitFor(), "Seite bereit");
+        await step(settle(page, { where }), "Seite ruhig");
+        await body(page, step);
+      })(),
+      POPOVER_RUN_MS,
+      where
+    );
+  } finally {
+    await bounded(context.close(), POPOVER_STEP_MS, `${where}: Kontext schließen`).catch(() => {});
+  }
+}
+
+const periodText = (page) => page.locator('[data-testid="report-period"]').innerText();
+const focusedTestId = (page) => page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName);
+
+/// T10, Zeitraum-Menü als kurze Auswahl (§7.9, Review zu budgeting-jjy6p): mit der Maus geöffnet steht der Fokus auf der
+/// gewählten Vorgabe, ↓ setzt ihn auf die nächste, Enter wählt sie und schließt das Menü. Liefert die Verletzungen.
+export async function runPeriodKeys(browser, baseUrl, options = {}) {
+  const width = options.width ?? 1440;
+  const where = `Reports: Zeitraum-Menü @ ${width} px (↑↓ Enter)`;
+  const found = [];
+  const report = (key, value) => found.push({ list: "Reports: Zeitraum", width, inv: "T10", key, value });
+  await onReportsPage(browser, baseUrl, where, { ...options, width }, async (page, step) => {
+    await step(page.locator('[data-testid="report-period"]').click(), "Menü öffnen");
+    await step(page.locator('[data-testid="report-period-menu"]').waitFor(), "Menü offen");
+    await step(frames(page), "Bild abwarten");
+    const focusedLabel = () => page.evaluate(() => document.activeElement?.closest('[data-testid="report-period-option"]')?.innerText ?? "");
+    if (!(await step(focusedLabel(), "Fokus lesen")).startsWith("Letzte 6 Monate"))
+      report("Öffnen", `der Fokus steht nicht auf der gewählten Vorgabe, sondern auf ${await step(focusedTestId(page), "Fokus lesen")}`);
+    await step(page.keyboard.press("ArrowDown"), "↓");
+    await step(frames(page), "Bild abwarten");
+    if (!(await step(focusedLabel(), "Fokus lesen")).startsWith("Letzte 12 Monate")) {
+      report("ArrowDown", "↓ setzt den Fokus nicht auf „Letzte 12 Monate“");
+      return;
+    }
+    await step(page.keyboard.press("Enter"), "Enter");
+    await step(page.locator('[data-testid="report-period-menu"]').waitFor({ state: "detached" }), "Menü zu").catch(() => report("Enter", "Enter schloss das Menü nicht"));
+    if (!(await step(periodText(page), "Zeitraum lesen")).startsWith("Letzte 12 Monate")) report("Enter", "Enter wählte nicht „Letzte 12 Monate“");
+  });
+  return found;
+}
+
+/// T11 (Review zu budgeting-jjy6p): › behält den Fokus, wenn es beim Drücken gesperrt wird. Nach ‹ führt Enter auf ›
+/// zurück in den laufenden Monat; › ist dann gesperrt (`aria-disabled`), der Fokus bleibt auf ihm. Mit `disabled` fiel
+/// er auf `body`. Liefert die Verletzungen.
+export async function runStepFocus(browser, baseUrl, options = {}) {
+  const width = options.width ?? 1440;
+  const where = `Reports: › @ ${width} px`;
+  const found = [];
+  await onReportsPage(browser, baseUrl, where, { ...options, width }, async (page, step) => {
+    await step(page.locator('[data-testid="report-earlier"]').click(), "‹");
+    await step(page.waitForFunction(() => document.querySelector('[data-testid="report-period"]')?.innerText.startsWith("Frei")), "Zeitraum frei");
+    const later = page.locator('[data-testid="report-later"]');
+    await step(later.focus(), "› fokussieren");
+    const before = await step(periodText(page), "Zeitraum lesen");
+    await step(page.keyboard.press("Enter"), "Enter");
+    await step(page.waitForFunction((b) => document.querySelector('[data-testid="report-period"]')?.innerText !== b, before), "Zeitraum gewechselt");
+    await step(frames(page), "Bild abwarten");
+    const locked = await step(later.evaluate((el) => el.getAttribute("aria-disabled") === "true" || el.disabled), "Sperre lesen");
+    if (!locked) found.push({ list: "Reports: ›", width, inv: "T11", key: "Enter", value: "› ist nach dem Schritt in den laufenden Monat nicht gesperrt" });
+    if (!(await step(later.evaluate((el) => el === document.activeElement), "Fokus lesen")))
+      found.push({ list: "Reports: ›", width, inv: "T11", key: "Enter", value: `der Fokus steht nicht mehr auf ›, sondern auf ${await step(focusedTestId(page), "Fokus lesen")}` });
+  });
   return found;
 }
 

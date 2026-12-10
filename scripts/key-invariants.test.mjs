@@ -14,7 +14,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { DIALOG_STEPS, formatKeyViolation, keySweep, LISTS, listNamed, POPOVERS, runDialogSteps, runList, runPopover, runWithoutPanel } from "./key-invariants.mjs";
+import { DIALOG_STEPS, formatKeyViolation, keySweep, LISTS, listNamed, POPOVERS, runDialogSteps, runList, runPeriodKeys, runPopover, runStepFocus, runWithoutPanel } from "./key-invariants.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { stateNamed } from "./layout-states.mjs";
 
@@ -186,6 +186,37 @@ test("[tastatur] Gegenbeweis T10: ein Esc, das den Fokus fallen lässt, und eine
       unheard.some((v) => v.list === popover.name && v.inv === "T10" && v.value.endsWith("Esc schloss das Popover nicht")),
       `${popover.name}: gemeldet\n${unheard.map(formatKeyViolation).join("\n")}`
     );
+});
+
+test("[tastatur] Zeitraum-Menü der Reports: Fokus auf der gewählten Vorgabe, ↓ zur nächsten, Enter wählt", async () => {
+  assert.deepEqual((await runPeriodKeys(browser, baseUrl)).map(formatKeyViolation), []);
+});
+
+test("[tastatur] Gegenbeweis T10 im Zeitraum-Menü: ein ↓, das die Auswahl nicht erreicht, wird gemeldet", async () => {
+  const noArrow = `window.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") e.stopImmediatePropagation(); }, true);`;
+  const found = await runPeriodKeys(browser, baseUrl, { initScript: noArrow });
+  assert.ok(
+    found.some((v) => v.inv === "T10" && v.key === "ArrowDown"),
+    found.map(formatKeyViolation).join("\n") || "keine Meldung"
+  );
+});
+
+// › der Reports (T11, Review zu budgeting-jjy6p): mit `disabled` verlor › beim Schritt in den laufenden Monat den Fokus,
+// er fiel auf `body`. Regressionstest; seit dem Fix ist › mit `aria-disabled` gesperrt.
+test("[fokus] › der Reports behält den Fokus, wenn es beim Drücken gesperrt wird", async () => {
+  assert.deepEqual((await runStepFocus(browser, baseUrl)).map(formatKeyViolation), []);
+});
+
+test("[fokus] Gegenbeweis T11: ein Knopf, der beim Sperren `disabled` bekommt, verliert den Fokus und wird gemeldet", async () => {
+  // Setzt jedem Knopf mit `aria-disabled="true"` zusätzlich `disabled`, wie vor dem Fix.
+  const disables = `new MutationObserver((records) => {
+    for (const r of records) if (r.target.getAttribute?.("aria-disabled") === "true") r.target.disabled = true;
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["aria-disabled"] });`;
+  const found = await runStepFocus(browser, baseUrl, { initScript: disables });
+  assert.ok(
+    found.some((v) => v.inv === "T11" && v.value.startsWith("der Fokus steht nicht mehr auf ›")),
+    found.map(formatKeyViolation).join("\n") || "keine Meldung"
+  );
 });
 
 // ============================================================

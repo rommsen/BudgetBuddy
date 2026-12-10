@@ -355,6 +355,8 @@ type SelectProps = {
     /// Die Id des Fehlertexts unter dem Feld (`aria-describedby`), mit `groupFor` `fieldErrorId`. Bei `State = Error`
     /// trägt das Feld zusätzlich `aria-invalid`.
     DescribedBy: string option
+    /// `data-testid` des Felds.
+    TestId: string option
 }
 
 let selectDefaults = {
@@ -368,6 +370,7 @@ let selectDefaults = {
     ClassName = None
     Id = None
     DescribedBy = None
+    TestId = None
 }
 
 /// Select dropdown
@@ -383,6 +386,9 @@ let select (props: SelectProps) =
     Html.select [
         match props.Id with
         | Some id -> prop.id id
+        | None -> ()
+        match props.TestId with
+        | Some testId -> prop.custom ("data-testid", testId)
         | None -> ()
         match props.DescribedBy with
         | Some id -> prop.ariaDescribedBy id
@@ -867,7 +873,7 @@ let requiredSelectField
             ]
     selectFieldButton locked testId label text isOpen onClick
 
-let private searchFieldWith (size: InputSize) (widthClass: string) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
+let private searchFieldWith (autoFocus: bool) (size: InputSize) (widthClass: string) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
     Html.label [
         prop.custom ("data-testid", testId)
         prop.className ("relative flex min-w-0 items-center " + widthClass)
@@ -885,6 +891,7 @@ let private searchFieldWith (size: InputSize) (widthClass: string) (testId: stri
                 prop.placeholder placeholder
                 prop.ariaLabel ariaLabel
                 prop.custom ("enterKeyHint", "search")
+                if autoFocus then prop.autoFocus true
             ]
         ]
     ]
@@ -892,12 +899,17 @@ let private searchFieldWith (size: InputSize) (widthClass: string) (testId: stri
 /// Ein Suchfeld mit Lupe (ledger-d9z3n, Prototyp `.search`): `type=search`, 48 px am Handy, die Lupe links
 /// im Feld. `ariaLabel` benennt das Feld, der Platzhalter allein reicht nicht.
 let searchField (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
-    searchFieldWith Medium "flex-1" testId ariaLabel placeholder value onChange
+    searchFieldWith false Medium "flex-1" testId ariaLabel placeholder value onChange
+
+/// `searchField` mit Fokus beim Erscheinen, wenn `autoFocus` gilt. Der Aufrufer gibt `Viewport.isFinePointer ()`
+/// herein: am PC steht der Fokus sofort in der Suche, am Handy kommt die Tastatur erst beim Tippen (§7.9).
+let searchFieldAutoFocus (autoFocus: bool) (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
+    searchFieldWith autoFocus Medium "flex-1" testId ariaLabel placeholder value onChange
 
 /// Das Suchfeld am Ende einer Filterleiste am PC (ledger-cnaz3, Prototyp `.fbar .search`): 36 px hoch, Text 14 px,
 /// höchstens 280 px breit und rechtsbündig (`ml-auto`), es schrumpft vor den Chips.
 let searchFieldCompact (testId: string) (ariaLabel: string) (placeholder: string) (value: string) (onChange: string -> unit) : ReactElement =
-    searchFieldWith Small "ml-auto w-[280px] shrink" testId ariaLabel placeholder value onChange
+    searchFieldWith false Small "ml-auto w-[280px] shrink" testId ariaLabel placeholder value onChange
 
 /// Ein Schalter als ganze Zeile mit kurzer Bezeichnung und gedämpfter Anzahl dahinter (ledger-d9z3n,
 /// Prototyp `.kv` mit `.toggle`, Filter-Sheet im Kassenbuch: „Zu prüfen 4“). Wie `switchRow`, nur ohne

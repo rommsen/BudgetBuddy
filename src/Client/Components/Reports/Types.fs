@@ -185,9 +185,11 @@ let noteText (months: ReportMonth list) : string =
     [ "Beträge in €." ] @ middle @ (if full.IsEmpty then [] else [ "Gelb: deutlich über dem eigenen Ø." ])
     |> String.concat " "
 
-/// Der Satz unter dem Kopf am Handy: „Jul – Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate.“
-let mobileNoteText (first: MonthIndex) (last: MonthIndex) : string =
-    $"{spanText first last}, Beträge in €. Nach rechts wischen für ältere Monate."
+/// Der Satz unter dem Kopf am Handy: „Jul – Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate. Gelb:
+/// deutlich über dem eigenen Ø.“ Ohne vollen Monat entfällt der Satz zu Gelb wie am PC (`noteText`).
+let mobileNoteText (first: MonthIndex) (last: MonthIndex) (months: ReportMonth list) : string =
+    let yellow = if (monthsOfKind PastMonth months).IsEmpty then "" else " Gelb: deutlich über dem eigenen Ø."
+    $"{spanText first last}, Beträge in €. Nach rechts wischen für ältere Monate.{yellow}"
 
 /// Kopf einer Monatsspalte: „Jul 2026“, der laufende Monat „Dez“ mit dem Zusatz „· läuft“.
 let monthHeader (month: ReportMonth) : string * string option =

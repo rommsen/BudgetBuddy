@@ -49,7 +49,8 @@ test("[flow:report] Reports öffnen, Zeitraum verschieben und wählen, eine Kate
     await table.waitFor();
     const period = page.locator('[data-testid="report-period"]');
     assert.match(await period.innerText(), /^Letzte 6 Monate/);
-    assert.equal(await page.getByRole("button", { name: "Späterer Zeitraum" }).isDisabled(), true, "› gesperrt mit dem laufenden Monat");
+    const later = page.locator('[data-testid="report-later"]');
+    assert.equal(await later.getAttribute("aria-disabled"), "true", "› gesperrt mit dem laufenden Monat");
 
     // ‹ verschiebt um sechs Monate nach vorn: der Zeitraum ist frei, die Tabelle zeigt andere Monate, › geht wieder.
     const firstMonth = () => document.querySelector('[data-testid="report-table"] thead th:nth-child(2)')?.innerText;
@@ -63,7 +64,7 @@ test("[flow:report] Reports öffnen, Zeitraum verschieben und wählen, eine Kate
       },
       monthBefore
     );
-    assert.equal(await page.getByRole("button", { name: "Späterer Zeitraum" }).isDisabled(), false);
+    assert.equal(await later.getAttribute("aria-disabled"), null, "› geht wieder");
 
     // Im Menü „Letzte 12 Monate“: das Menü schließt, die Tabelle hat zwölf Monatsspalten.
     await period.click();

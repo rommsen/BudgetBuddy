@@ -73,15 +73,19 @@ let private periodBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
         prop.custom ("data-testid", "report-period-menu")
         prop.className "flex flex-col gap-3"
         prop.children [
-            Report.periodOptions [
-                for preset in presets do
-                    Report.periodOption
-                        "report-period-option"
-                        (periodName (Preset preset))
-                        (presetHint model.CurrentMonth model.FirstBooking preset)
-                        (model.Period = Preset preset)
-                        (fun () -> dispatch (ChoosePreset preset))
-                Report.periodOption "report-period-option" "Frei" "" isCustom (fun () -> dispatch ChooseCustom)
+            // Eine kurze Auswahl (§7.9): am PC steht der Fokus beim Öffnen auf der gewählten Vorgabe, ↑↓ bewegen ihn,
+            // Enter wählt; schließt das Menü, geht der Fokus zurück auf den Knopf.
+            PickerParts.ShortChoiceFor "report-period-options" (Some $"[data-testid=\"{menuTrigger PeriodMenu}\"]") [
+                Report.periodOptions [
+                    for preset in presets do
+                        Report.periodOption
+                            "report-period-option"
+                            (periodName (Preset preset))
+                            (presetHint model.CurrentMonth model.FirstBooking preset)
+                            (model.Period = Preset preset)
+                            (fun () -> dispatch (ChoosePreset preset))
+                    Report.periodOption "report-period-option" "Frei" "" isCustom (fun () -> dispatch ChooseCustom)
+                ]
             ]
             Html.div [
                 prop.className "flex gap-2"
@@ -166,8 +170,15 @@ let private stepButtons (model: Model) (dispatch: Msg -> unit) =
         (not (canShiftLater model.CurrentMonth model.FirstBooking model.Period))
         (fun () -> dispatch ShiftLater)
 
-let private toggleMenu (model: Model) (menu: Menu) (dispatch: Msg -> unit) =
-    fun () -> dispatch (if model.Menu = Some menu then CloseMenu else OpenMenu menu)
+/// Der Knopf, der `menu` öffnet und schließt, am PC und am Handy (`fill`: volle Breite).
+let private menuButtonFor (model: Model) (dispatch: Msg -> unit) (fill: bool) (menu: Menu) (label: string) (detail: string option) =
+    Report.menuButton
+        (menuTrigger menu)
+        label
+        detail
+        (model.Menu = Some menu)
+        fill
+        (fun () -> dispatch (if model.Menu = Some menu then CloseMenu else OpenMenu menu))
 
 let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
@@ -177,6 +188,7 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
         | _ -> None
     let earlier, later = stepButtons model dispatch
     let categoryText = categoryButtonText model.Excluded report
+    let months = report |> Option.map (fun r -> r.Months) |> Option.defaultValue (monthsOfRange model.CurrentMonth first last)
     // Esc schließt das offene Menü und gibt den Fokus an seinen Auslöser (Styleguide §7.8 Punkt 6), auch wenn der Fokus
     // im Popover stand: dort nimmt `FilterPopover` das Esc und hält es an, deshalb hört der Kopf in der Capture-Phase.
     // Den Fokus setzt `update` (`MenuDismissedByEscape`).
@@ -196,24 +208,24 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                     prop.className "flex flex-wrap items-center gap-2 -mt-1"
                     prop.children [
                         Html.div [
-                            prop.className "relative flex items-center gap-1"
+                            prop.className "flex items-center gap-1"
                             prop.children [
                                 earlier
-                                Report.menuButton
-                                    (menuTrigger PeriodMenu)
-                                    (periodName model.Period)
-                                    (Some (spanText first last))
-                                    (model.Menu = Some PeriodMenu)
-                                    false
-                                    (toggleMenu model PeriodMenu dispatch)
+                                // Das Popover hängt unter dem Menüknopf, nicht unter ‹ (Skizze Board E).
+                                Html.div [
+                                    prop.className "relative"
+                                    prop.children [
+                                        menuButtonFor model dispatch false PeriodMenu (periodName model.Period) (Some (spanText first last))
+                                        popover model PeriodMenu dispatch (periodBody model dispatch)
+                                    ]
+                                ]
                                 later
-                                popover model PeriodMenu dispatch (periodBody model dispatch)
                             ]
                         ]
                         Html.div [
                             prop.className "relative"
                             prop.children [
-                                Report.menuButton (menuTrigger CategoryMenu) categoryText None (model.Menu = Some CategoryMenu) false (toggleMenu model CategoryMenu dispatch)
+                                menuButtonFor model dispatch false CategoryMenu categoryText None
                                 popover model CategoryMenu dispatch (categoryBody model dispatch)
                             ]
                         ]
@@ -222,7 +234,7 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                 Html.p [
                     prop.custom ("data-testid", "report-note")
                     prop.className "text-xs text-text-muted"
-                    prop.text (noteText (report |> Option.map (fun r -> r.Months) |> Option.defaultValue (monthsOfRange model.CurrentMonth first last)))
+                    prop.text (noteText months)
                 ]
             ]
         ]
@@ -232,23 +244,22 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
             prop.children [
                 PageHeader.top None Title None []
                 Html.div [
-                    prop.className "flex items-center gap-1.5 -mt-1"
+                    // 8 px zwischen ‹, Zeitraum und › (§7.15, Skizze Board C).
+                    prop.className "flex items-center gap-2 -mt-1"
                     prop.children [
                         earlier
                         Html.div [
                             prop.className "flex-1 min-w-0"
-                            prop.children [
-                                Report.menuButton (menuTrigger PeriodMenu) (periodName model.Period) None (model.Menu = Some PeriodMenu) true (toggleMenu model PeriodMenu dispatch)
-                            ]
+                            prop.children [ menuButtonFor model dispatch true PeriodMenu (periodName model.Period) None ]
                         ]
                         later
                     ]
                 ]
-                Report.menuButton (menuTrigger CategoryMenu) categoryText None (model.Menu = Some CategoryMenu) true (toggleMenu model CategoryMenu dispatch)
+                menuButtonFor model dispatch true CategoryMenu categoryText None
                 Html.p [
                     prop.custom ("data-testid", "report-note")
                     prop.className "text-xs text-text-muted"
-                    prop.text (mobileNoteText first last)
+                    prop.text (mobileNoteText first last months)
                 ]
                 sheet model PeriodMenu "Zeitraum" dispatch (periodBody model dispatch)
                 sheet model CategoryMenu "Kategorien" dispatch (categoryBody model dispatch)
