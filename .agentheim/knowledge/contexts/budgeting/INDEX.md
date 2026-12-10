@@ -31,6 +31,8 @@ Catalog of ADRs, research, and concept synthesis pages scoped to this bounded co
 ## Research touching this BC
 
 <!-- research-local:start -->
+- **reports-muster-handy-nutzerstimmen-2026-12-10**: Muster für die Tabelle Kategorie × Monat (laufender Monat, Ausreißer, Drilldown, Nullen), Tabellen am Handy, Nutzerstimmen zu Reports · 2026-12-10 · `../../research/reports-muster-handy-nutzerstimmen-2026-12-10.md`
+- **reports-apps-im-vergleich-2026-12-10**: Reports in Finanz-Apps im Vergleich (YNAB, PocketSmith, Actual, Lunch Money, Monarch, Simplifi u. a.), Bedienung und Bausteine eines Reports-Bereichs · 2026-12-10 · `../../research/reports-apps-im-vergleich-2026-12-10.md`
 - **ynab-zu-verteilen-ueber-monatsgrenzen** — Probe im Test-Budget: YNAB meldet je Monat min(Kette, max(0, Ende der Kette)); die Kette ist der Stand am Monatsende, Kontrollsumme und Rückrechnung ab dem letzten Monat treffen sie — 2026-12-05 — `../../research/ynab-zu-verteilen-ueber-monatsgrenzen-2026-12-05.md`
 - **ynab-reihenfolge-monate-target-schreiben-2026-11-02** — Reihenfolge kommt aus GET /categories, Monate aus GET /months, nur geänderte Target-Felder senden — `research/ynab-reihenfolge-monate-target-schreiben-2026-11-02.md`
 - **ynab-api-targets-zuweisung** — YNAB-API: Targets lesen, Fehlbetrag goal_under_funded, Zuweisen per PATCH, Verfügbar pro Monat — 2026-10-25 — `../../research/ynab-api-targets-zuweisung-2026-10-25.md`
