@@ -53,8 +53,14 @@ Summen-, Gruppen-, Ø- und Netto-Zellen öffnen nichts.
       Monats; Tipp auf einen Monat wechselt die Buchungen.
 - [ ] Eine Buchung öffnet sich im Kassenbuch; „Im Kassenbuch zeigen“ öffnet das Kassenbuch mit Kategorie und Monat
       gefiltert (Payee: zusätzlich Suche).
-- [ ] Die Buchungen kommen aus `LedgerApi.getCategoryMonthEntries` (bei Payee gefiltert nach Payee), ohne YNAB-Aufruf;
-      späte Antworten nach einem Wechsel der Zelle gelten nicht (Lade-Nummer).
+- [ ] Die Buchungen kommen aus `LedgerApi.getCategoryMonthEntries` (bei Payee mit der Kategorie „Inflow: Ready to
+      Assign“, im Client gefiltert nach Payee, „ohne Payee“ nach fehlendem Payee), ohne YNAB-Aufruf; späte Antworten
+      nach einem Wechsel der Zelle gelten nicht (Lade-Nummer, mit Test).
+- [ ] Die Zeile „Ohne Kategorie“ öffnet Panel und Sheet wie eine Kategorie; die Buchungen kommen aus der Buchungsliste
+      des Kassenbuchs mit Chip „Ohne Kategorie“ und dem Zeitraum des Monats (`getLedgerEntriesPage`, ohne neuen
+      Endpoint), „Im Kassenbuch zeigen“ setzt denselben Chip und Zeitraum.
+- [ ] „Im Kassenbuch zeigen“ ersetzt die Filter des Kassenbuchs (Konto „Alle Konten“, übrige Filter und Chips
+      zurückgesetzt) und lädt die Liste neu; Zurück im Browser führt auf die Reports.
 - [ ] Seite neben der Skizze verglichen (Board B und D), Abweichungen nur die genannten, Screenshot-Vergleich im Outcome.
 - [ ] Layout-Sweep: Zustände mit offenem Panel (PC) und offenem Sheet (Handy 412 px); welcher Zustand dafür wegfällt
       oder warum keiner, steht im Outcome.
@@ -62,4 +68,17 @@ Summen-, Gruppen-, Ø- und Netto-Zellen öffnen nichts.
 ## Notes
 - Skizzen-Dateien: `/private/tmp/claude-501/s/261758140715/scratchpad/skizze-jjy6p/project/PC-Drilldown.dc.html` und
   `Handy-Detail.dc.html`; Screenshots legt der Conductor beim Start unter `skizze-jjy6p/static/` ab.
-- Abweichung von der Skizze: keine bekannte.
+- Abweichung von der Skizze: keine bekannte. Die Skizze zeigt die Zeile „Ohne Kategorie“ nicht; ihr Verhalten
+  (Kriterium oben) hat der Conductor beim Verfeinern festgelegt, weil der Report sie zeigt und ein Ausreißer dort
+  genauso eine Erklärung braucht. Punkt (b) in der Prüfliste nach dem Lauf.
+- „ohne Payee“: „Im Kassenbuch zeigen“ setzt Kategorie und Zeitraum ohne Suche (nach einem leeren Payee kann die
+  Suche nicht filtern), die Liste zeigt also auch Einnahmen mit Payee.
+- Einen Einstieg ins Kassenbuch mit vorgegebenem Filter gibt es heute nicht (`#/ledger` trägt keine Filter in der
+  URL). Gebraucht wird eine Nachricht, die den Filterzustand des Kassenbuchs setzt und auf `Ledger` navigiert; Filter
+  in der URL sind nicht verlangt. Felder: `LedgerEntryPageQuery.CategoryIds`, `DateFrom`, `DateTo`, `Search`,
+  `WithoutCategory` (`src/Shared/Domain.fs`).
+- Die Kategorie-Id von „Inflow: Ready to Assign“ kennt der Client über den Namen (`readyToAssignCategoryName`,
+  `src/Shared/Domain.fs`); die Einnahmen im Report rechnet der Server aus genau dieser Kategorie
+  (`Server/Budgeting/Domain.fs`, `IncomeExpenseInputs.Income`).
+- Bestehendes Muster für Buchungen eines Kategorie-Monats mit Lade-Nummer: Inspektor-Tab Buchungen in
+  `src/Client/Components/Budget/State.fs` (um Zeile 453).
