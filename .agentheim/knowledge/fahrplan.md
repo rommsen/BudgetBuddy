@@ -14,9 +14,15 @@ Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Seite gebaut; `ma
   Kopfzellen überlappten beim Wischen), PASS in Iteration 3 (Handy-Kopfzeile nicht mehr fest). Ein Testlauf des Workers hing
   38 min und wurde vom Wächter beendet; der Tasten-Sweep hat jetzt Zeitgrenzen je Schritt. Gate VERIFY: PASS (dotnet 6893,
   node 458), Sweeps 51 von 51. Prüfliste: t10b (Seite ansehen), e10b (Entscheidungen des Workers), d10 (Zahlen gegen YNAB).
-  Kein Review-Lauf für jjy6p bisher.
-  **Nächster Schritt:** `/review-agents` für budgeting-jjy6p (review-frontend, review-design, review-tests, review-backend),
-  dann budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
+  `/review-agents` mit review-backend, review-frontend, review-design und review-tests: 38 Funde behoben
+  (879c42df Bug: „Alles“ vor der ersten Antwort lud nicht nach; 95834333 Tabellenaufbau als reine Funktion mit Tests;
+  324f4df9 Bug: › verlor beim Sperren den Fokus, dazu Styleguide, Tastatur in den Menüs, DS-Bausteine; fa91cc4e Bug aus
+  dem eigenen Fix, vom Sweep gefunden). Entscheidungen Roman im Review: Netto im laufenden Monat bleibt rot, „Keine“ zeigt
+  einen leeren Zustand mit „Alle wählen“, gesperrtes › mit Rand und gedämpftem Pfeil. Gate VERIFY: PASS mit
+  `BB_VERIFY_FULL=1` (dotnet 6916, node 458), Sweeps 55 von 55. Prüfliste t10b um die sichtbaren Review-Änderungen ergänzt.
+  Hinweis: `./verify.sh` auf `main` nach dem Committen läuft ohne Browser-Tests, weil kein Diff mehr da ist; dann
+  `BB_VERIFY_FULL=1` setzen.
+  **Nächster Schritt:** budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
   Bestandsreviews ledger.
 
 - **2026-12-10 nachmittags (Etappe 4 Punkt 6, Lesesicht):** budgeting-t5ke3 (Lesesicht `getIncomeExpenseReport`) ist
