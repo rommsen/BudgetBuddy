@@ -78,7 +78,8 @@ let private portOf (list: CL.CategoryList) (layout: CategoryLayout) : Server.Bud
       LoadCategoryLayout = fun () -> async { return Ok layout }
       MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth
-      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth }
+      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
+      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
 
 // ============================================
 // Domäne
@@ -114,6 +115,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = months
+                      FirstBooking = None
                       Income = [ Some "Arbeitgeber", month 2051 3, eur 1000m ]
                       Groups = [ "Alltag", [ Guid.NewGuid(), "Lebensmittel" ] ]
                       Activity = Map.empty
@@ -158,6 +160,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = months
+                      FirstBooking = None
                       Income = []
                       Groups = [ "Alltag", [ food, "Lebensmittel" ] ]
                       Activity = Map.ofList [ food, [ month 2051 1, eur -300m; month 2051 2, eur -50m; month 2051 4, eur -20m ] ]
@@ -176,6 +179,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = months
+                      FirstBooking = None
                       Income = []
                       Groups = [ "Alltag", [ fuel, "Tanken" ] ]
                       Activity =
@@ -188,6 +192,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = q1Running
+                      FirstBooking = None
                       Income =
                         [ Some "Arbeitgeber", month 2051 1, eur 2000m
                           Some "Arbeitgeber", month 2051 2, eur 2000m
@@ -211,6 +216,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = q1Running
+                      FirstBooking = None
                       Income = [ Some "Arbeitgeber", month 2051 1, eur 1000m ]
                       Groups =
                         [ "Alltag", [ food, "Lebensmittel"; unused, "Ungenutzt"; fuel, "Tanken" ]
@@ -250,6 +256,7 @@ let domainTests =
             let report =
                 incomeExpenseReport
                     { Months = q1Running
+                      FirstBooking = None
                       Income = []
                       Groups = []
                       Activity = Map.empty
@@ -368,7 +375,9 @@ let queryTests =
             seedObserved (observed (day 2052 4 1) -1000m (Some "Später T5ke3") (cat food "Lebensmittel"))
 
             let report =
-                Server.Budgeting.QueryHandlers.incomeExpenseReportWith (portOf list layout) (today 2051 3 20) (month 2051 1) (month 2051 3)
+                // Die erste Buchung überhaupt liegt vor dem Zeitraum: sie ist der Beginn von „Alles“ (budgeting-jjy6p).
+                let port = { portOf list layout with FirstEntryDate = fun () -> async { return Some (day 2050 7 14) } }
+                Server.Budgeting.QueryHandlers.incomeExpenseReportWith port (today 2051 3 20) (month 2051 1) (month 2051 3)
                 |> run
                 |> Result.defaultWith failwith
 
@@ -391,6 +400,7 @@ let queryTests =
             Expect.equal (amounts report.ExpenseSum) [ 142m; 149m; 55m ] "Summe der Ausgaben mit „Ohne Kategorie“"
             Expect.equal (amounts report.Net) [ 3058m; 2991m; -5m ] "Netto"
             Expect.equal report.FullMonths 2 "Januar und Februar"
+            Expect.equal report.FirstBookingMonth (Some "2050-07-01") "Monat der ersten Buchung aus dem Port, unabhängig vom Zeitraum"
 
         testCase "die Ausgaben einer Kategorie gleichen der Aktivität auf der Budget-Seite mit umgekehrtem Vorzeichen" <| fun () ->
             initialize ()

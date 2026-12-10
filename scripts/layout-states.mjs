@@ -16,6 +16,7 @@
 
 import { HANDY_WIDTH, measure, PC_WIDTH, settle } from "./layout-invariants.mjs";
 import { mockCapture } from "./ledger-capture-fixture.mjs";
+import { mockReport } from "./report-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi, mockRunningMirror } from "./ledger-filter-bar.mjs";
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
@@ -1230,6 +1231,29 @@ export const STATES = [
       await page.locator('[data-testid="general-history-rows"] [data-testid="history-row"]').first().waitFor();
       await page.locator('[data-testid="general-history-filter-field"]').click();
       await page.locator('[data-testid="general-history-filter-options"]:visible button').first().waitFor();
+    },
+  },
+  // budgeting-jjy6p: die Seite Reports mit dem Report „Einnahmen und Ausgaben“ (Zahlen der Skizze, eine Kategorie mit
+  // langem Namen). Am PC mit offenem Zeitraum-Menü (Popover über der Tabelle mit festem Kopf und fester erster Spalte),
+  // am Handy die Tabelle mit fester Kategoriespalte, aufgeklappter Gruppe und Wischen; das Sheet dort ist das gemeinsame
+  // `BottomSheet`, das andere Zustände messen. Neu ohne Wegfall: die Seite zeigte kein Zustand.
+  {
+    name: "reports",
+    route: "/reports",
+    widths: [HANDY_WIDTH, PC_WIDTH],
+    mock: async (page) => {
+      await mockApp(page);
+      await mockReport(page, { long: true });
+    },
+    open: async (page, { mobile }) => {
+      await page.locator('[data-testid="report-table"]').waitFor();
+      if (mobile) {
+        await page.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Freizeit" }).getByRole("button").click();
+        await page.locator('[data-testid="report-row"]', { hasText: "Urlaub" }).waitFor();
+      } else {
+        await page.locator('[data-testid="report-period"]').click();
+        await page.locator('[data-testid="report-period-menu"]').waitFor();
+      }
     },
   },
   // budgeting-q4v8n, budgeting-c4ve4: die Seite Targets prüfen mit langen Namen, Knöpfen je Zeile und Mini-Balken.

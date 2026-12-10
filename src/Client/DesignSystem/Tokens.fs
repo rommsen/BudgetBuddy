@@ -111,6 +111,8 @@ module FontSizes =
     let emphasis = "text-base"          // 16 px: Titel des ersten Eintrags in „Zu tun“ und Kopf von `Card.allDone` (Prototyp Version 17, ledger-s1weh), Name und Wert einer Zeile von `Card.sheetResult` (banking-import-kxjj1), Titel eines Abschnitts in einer Karte über `Presets.blockTitle` (banking-import-kqj13)
     let resultTitle = "text-lg"         // 18 px: Kopf des Ergebnisses in `Card.sheetResult` (Skizze ING, Sheet „Abrufen“, banking-import-kxjj1)
     let summary = "text-3xl"           // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
+    let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
+    let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").
 /// Arbiträre Größen (`text-[15px]`, `text-[10px]`) stehen nur hier, nicht in Views.
@@ -372,6 +374,22 @@ module TouchTargets =
     /// 48 × 48 px am Handy, ohne das umgebende Element höher zu machen (der negative Rand gleicht die Höhe aus); ab md
     /// ohne Mindestmaß und ohne Rand. Für kleine Knöpfe in einer festen Zeile wie im Toast.
     let mobileOverlap = "min-h-[48px] min-w-[48px] -my-3 md:min-h-0 md:min-w-0 md:my-0"
+
+/// Tönungen und Maße des Reports „Einnahmen und Ausgaben“ (budgeting-jjy6p, Skizze Board A und C). Alle Flächen sind
+/// deckend, weil Kopfzeile und erste Spalte beim Scrollen über den Zellen stehen.
+module ReportTones =
+    /// Zelle im laufenden Monat (2,5 % Text auf der Karte).
+    let runningCell = "bg-surface-report-running"
+    /// Summenzeile („Summe Einnahmen“, „Summe Ausgaben“, „Netto“).
+    let totalRow = "bg-surface-report-total"
+    /// Zelle im laufenden Monat auf einer Summenzeile.
+    let totalRunningCell = "bg-surface-report-total-running"
+    /// Ausreißer: Zelle gelb hinterlegt, Betrag hell-gelb (Gelb heißt „ansehen“, ADR 0087 Punkt 3).
+    let outlierCell = "bg-surface-report-outlier text-attention-soft"
+    /// Gewöhnliche Zelle auf der Karte (deckend für die feste erste Spalte und den festen Kopf).
+    let plainCell = "bg-surface-card"
+    /// Schatten der festen ersten Spalte am Handy.
+    let stickyColumnShadow = "shadow-sticky-column"
 
 // ============================================
 // Common Utility Combinations

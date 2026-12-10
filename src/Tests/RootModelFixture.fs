@@ -17,4 +17,5 @@ let rootModel (page: Page) : State.Model =
       Ledger = ledgerModel
       Budget = Components.Budget.Types.init ()
       Overview = Components.Overview.Types.init
+      Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Overview }

@@ -47,6 +47,7 @@
     <Compile Include="DesignSystem/CategoryPicker.fs" />
     <Compile Include="DesignSystem/PayeePicker.fs" />
     <Compile Include="DesignSystem/SplitEditor.fs" />
+    <Compile Include="DesignSystem/Report.fs" />
 
     <!-- Utilities -->
     <Compile Include="Debounce.fs" />
@@ -117,6 +118,9 @@
     <Compile Include="Components/Overview/View.fs" />
 
     <!-- Component: Styleguide (living component gallery — presentational) -->
+    <Compile Include="Components/Reports/Types.fs" />
+    <Compile Include="Components/Reports/State.fs" />
+    <Compile Include="Components/Reports/View.fs" />
     <Compile Include="Components/Styleguide/View.fs" />
 
     <!-- Main application -->

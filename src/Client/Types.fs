@@ -173,6 +173,8 @@ type Page =
     | BudgetCategories
     /// Durchgehen Karte für Karte unter der Übersicht (ledger-v6s7c, Styleguide §7.4).
     | Review
+    /// Die Reports, bis zum zweiten Report direkt „Einnahmen und Ausgaben“ (budgeting-jjy6p).
+    | Reports
 
 
 /// Zeigt die Seite das Kassenbuch, mit oder ohne offene Buchung?
@@ -187,11 +189,13 @@ let isLedgerPage (page: Page) : bool =
 let pageKey (page: Page) : string =
     if isLedgerPage page || page = LedgerRules then "Ledger" else page.ToString()
 
-/// Die Orte der Navigation (Styleguide §7.4, ADR 0087 Punkt 9): Übersicht, Kassenbuch und Budget.
+/// Die Orte der Navigation (Styleguide §7.4, ADR 0087 Punkt 9): Übersicht, Kassenbuch, Budget und Reports
+/// (budgeting-jjy6p).
 type Place =
     | OverviewPlace
     | LedgerPlace
     | BudgetPlace
+    | ReportsPlace
 
 /// Der Ort, unter dem eine Seite hängt und der in der Navigation markiert ist. Einstellungen und
 /// Styleguide hängen an keinem Ort, sie liegen hinter dem Zahnrad. Die Regeln sind ein Tab im Kassenbuch.
@@ -206,6 +210,7 @@ let placeOf (page: Page) : Place option =
     | BudgetHistory
     | BudgetTargetCheck
     | BudgetCategories -> Some BudgetPlace
+    | Reports -> Some ReportsPlace
     | Settings
     | Styleguide -> None
 
@@ -215,6 +220,7 @@ let placePage (place: Place) : Page =
     | OverviewPlace -> Overview
     | LedgerPlace -> Ledger
     | BudgetPlace -> Budget
+    | ReportsPlace -> Reports
 
 /// Die Seite, zu der „Zurück“ aus den Einstellungen führt: die zuletzt offene Seite außerhalb der
 /// Einstellungen. Der Styleguide hängt unter den Einstellungen und ändert das Ziel nicht.
@@ -239,6 +245,7 @@ let backLabel (page: Page) : string =
     | BudgetHistory -> "Zurück zur Budget-Historie"
     | BudgetTargetCheck -> "Zurück zu Targets prüfen"
     | BudgetCategories -> "Zurück zu den Kategorien"
+    | Reports -> "Zurück zu den Reports"
     | Settings -> "Zurück zu den Einstellungen"
     | Styleguide -> "Zurück zum Styleguide"
 
@@ -249,7 +256,7 @@ let backTarget (page: Page) (settingsReturnPage: Page) : BackTarget option =
     match page with
     | Styleguide -> toPage Settings
     | Settings -> toPage settingsReturnPage
-    | Overview | Review | Ledger | LedgerRules | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories -> None
+    | Overview | Review | Ledger | LedgerRules | LedgerEntry _ | Budget | BudgetHistory | BudgetTargetCheck | BudgetCategories | Reports -> None
 
 /// URL routing helpers for hash-based navigation
 module Routing =
@@ -280,6 +287,7 @@ module Routing =
         | ["budget"; "target-check"] -> BudgetTargetCheck
         | ["budget"; "categories"] -> BudgetCategories
         | ["review"] -> Review
+        | ["reports"] -> Reports
         // Ein unbekannter Pfad landet auf der Übersicht.
         | _ -> Overview
 
@@ -297,6 +305,7 @@ module Routing =
         | BudgetTargetCheck -> ["budget"; "target-check"]
         | BudgetCategories -> ["budget"; "categories"]
         | Review -> ["review"]
+        | Reports -> ["reports"]
 
     /// Öffnet der Pfad "Neue Buchung" auf der Übersicht? Nur der alte Pfad von Quick Add (ledger-ea70s).
     let opensCapture (segments: string list) : bool =

@@ -14,7 +14,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
-import { DIALOG_STEPS, formatKeyViolation, keySweep, LISTS, listNamed, runDialogSteps, runList, runWithoutPanel } from "./key-invariants.mjs";
+import { DIALOG_STEPS, formatKeyViolation, keySweep, LISTS, listNamed, POPOVERS, runDialogSteps, runList, runPopover, runWithoutPanel } from "./key-invariants.mjs";
 import { settle } from "./layout-invariants.mjs";
 import { stateNamed } from "./layout-states.mjs";
 
@@ -154,6 +154,38 @@ test("[tastatur] Gegenbeweis T9: ein Esc, das das Dokument nicht erreicht, melde
     found.some((v) => v.inv === "T9" && v.value === "nach der Stufe Betragsfeld schloss das nächste Esc den Dialog nicht"),
     found.map(formatKeyViolation).join("\n")
   );
+});
+
+// Popover im Kopf einer Seite (T10, budgeting-jjy6p): Esc schließt, der Fokus steht danach auf dem Auslöser, auch nach
+// einem Klick hinein. Regressionstest: nach einem Klick ins Zeitraum- oder Kategorien-Popover der Reports fiel der
+// Fokus mit Esc auf `body` (Verifier, Iteration 1).
+async function popoverFindings(initScript = null) {
+  const found = [];
+  for (const popover of POPOVERS) found.push(...(await runPopover(browser, baseUrl, popover, { initScript })));
+  return found;
+}
+
+test("[tastatur] Popover im Kopf: mit Tab erreichbar, Esc schließt es bei 1024 und 1440 px und führt zum Auslöser zurück", async () => {
+  assert.deepEqual((await popoverFindings()).map(formatKeyViolation), []);
+});
+
+test("[tastatur] Gegenbeweis T10: ein Esc, das den Fokus fallen lässt, und eines, das niemand hört, werden gemeldet", async () => {
+  // Nach jedem Esc verliert das aktive Element den Fokus, so wie ein schließendes Popover ohne Rückgabe.
+  const dropsFocus = `document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setTimeout(() => document.activeElement?.blur(), 0);
+  }, true);`;
+  const dropped = await popoverFindings(dropsFocus);
+  for (const popover of POPOVERS)
+    assert.ok(
+      dropped.some((v) => v.list === popover.name && v.inv === "T10" && v.value.includes("steht der Fokus nicht auf dem Auslöser")),
+      `${popover.name}: gemeldet\n${dropped.map(formatKeyViolation).join("\n")}`
+    );
+  const unheard = await popoverFindings(stopBeforeDocument({ onlyEscape: true }));
+  for (const popover of POPOVERS)
+    assert.ok(
+      unheard.some((v) => v.list === popover.name && v.inv === "T10" && v.value.endsWith("Esc schloss das Popover nicht")),
+      `${popover.name}: gemeldet\n${unheard.map(formatKeyViolation).join("\n")}`
+    );
 });
 
 // ============================================================

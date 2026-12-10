@@ -2715,6 +2715,75 @@ let private chipBarSection =
         ]
     ]
 
+/// Report (budgeting-jjy6p): Kopf mit Pfeilen und Menüknöpfen, Zeitraum- und Kategorienauswahl, die Tabelle mit
+/// Abschnitt, Gruppe, Zeilen, Summe und Netto, laufendem Monat und Ausreißer.
+[<ReactComponent>]
+let private ReportDemo () =
+    let groupOpen, setGroupOpen = React.useState true
+    let chosen, setChosen = React.useState 1
+    let foodOn, setFoodOn = React.useState true
+    let cell text tone : Report.Cell = { Text = text; Tone = tone }
+    let demoRow (key: string) (label: string) (kind: Report.RowKind) (cells: Report.Cell list) : Report.Row =
+        { Key = key; Label = label; Kind = kind; Cells = cells }
+    let columns : Report.Column list =
+        [ { Key = "okt"; Label = "Okt 2026"; Note = None; Running = false; Divider = false; Title = None }
+          { Key = "nov"; Label = "Nov 2026"; Note = None; Running = false; Divider = false; Title = None }
+          { Key = "dez"; Label = "Dez"; Note = Some "· läuft"; Running = true; Divider = false; Title = None }
+          { Key = "avg"; Label = "Ø 2 Mon."; Note = None; Running = false; Divider = true; Title = Some "Durchschnitt über Okt bis Nov" }
+          { Key = "sum"; Label = "Summe"; Note = None; Running = false; Divider = false; Title = None } ]
+    let demoItems : Report.Row list =
+        [ demoRow "a" "Essen auswärts" (Report.Item 2) [ cell "98,00" Report.Plain; cell "312,40" Report.Outlier; cell "31,00" Report.Soft; cell "205,20" Report.Soft; cell "441,40" Report.Plain ]
+          demoRow "b" "Gesundheit" (Report.Item 2) [ cell "0,00" Report.Muted; cell "−120,00" Report.Soft; cell "0,00" Report.Muted; cell "−60,00" Report.Soft; cell "−120,00" Report.Soft ] ]
+    let rows : Report.Row list =
+        [ demoRow "s" "Ausgaben" (Report.Section (true, ignore)) []
+          demoRow "g" "Alltag" (Report.Group (groupOpen, fun () -> setGroupOpen (not groupOpen))) [ cell "98,00" Report.Plain; cell "312,40" Report.Plain; cell "31,00" Report.Soft; cell "205,20" Report.Plain; cell "441,40" Report.Plain ]
+          if groupOpen then
+              yield! demoItems
+          demoRow "t" "Netto" (Report.Total) [ cell "+2.854,11" Report.Gain; cell "+2.639,31" Report.Gain; cell "−1.335,49" Report.Loss; cell "+2.746,71" Report.Gain; cell "+4.158,00" Report.Gain ] ]
+    section "28. Report" [
+        note "Bausteine eines Reports (Einnahmen und Ausgaben): Pfeile ‹ › neben dem Zeitraum, Menüknöpfe mit Pfeil, die \
+              Auswahl des Zeitraums und der Kategorien (wirkt sofort) und die Tabelle. Am PC Kopf und erste Spalte fest, \
+              am Handy die erste Spalte fest mit Schatten, die Monate wischen. Gelb heißt ansehen (Ausreißer), Rot nur \
+              im Netto."
+        Html.div [
+            prop.custom ("data-ds-card", "components-report")
+            prop.custom ("data-ds-card-name", "Report")
+            prop.custom ("data-ds-card-subtitle", "Kopf mit Zeitraum und Kategorien, Auswahl, Tabelle mit Abschnitten und Gruppen")
+            prop.custom ("data-ds-group", "Components")
+            prop.className "flex flex-col gap-4"
+            prop.children [
+                Html.div [
+                    prop.className "flex flex-wrap items-center gap-2"
+                    prop.children [
+                        Report.stepButton "demo-earlier" "Früherer Zeitraum" Report.Earlier false ignore
+                        Report.menuButton "demo-period" "Letzte 6 Monate" (Some "Jul – Dez 2026") false false ignore
+                        Report.stepButton "demo-later" "Späterer Zeitraum" Report.Later true ignore
+                        Report.menuButton "demo-categories" "Alle Kategorien" None false false ignore
+                    ]
+                ]
+                Html.div [
+                    prop.className "grid gap-4 md:grid-cols-2"
+                    prop.children [
+                        Report.periodOptions [
+                            for i, (label, hint) in List.indexed [ "Letzte 3 Monate", "Okt – Dez"; "Letzte 6 Monate", "Jul – Dez"; "Alles", "ab Jan 2021" ] do
+                                Report.periodOption "demo-period-option" label hint (chosen = i) (fun () -> setChosen i)
+                        ]
+                        Report.categoryFilter
+                            ""
+                            ignore
+                            (if foodOn then "2 von 2" else "1 von 2")
+                            (fun () -> setFoodOn true)
+                            (fun () -> setFoodOn false)
+                            [ Report.GroupChoice ("g", "Alltag", (if foodOn then MultiSelect.Checked else MultiSelect.Partial), (if foodOn then "2" else "1 von 2"), fun () -> setFoodOn (not foodOn))
+                              Report.CategoryChoice ("a", "Lebensmittel", foodOn, fun () -> setFoodOn (not foodOn))
+                              Report.CategoryChoice ("b", "Drogerie", true, ignore) ]
+                    ]
+                ]
+                Report.table "demo-report-table" Report.Wide "Kategorie" columns rows
+            ]
+        ]
+    ]
+
 /// FilterPopover: ein Chip mit offenem Popover, Platzhalter-Inhalt.
 [<ReactComponent>]
 let private FilterPopoverDemo () =
@@ -3533,6 +3602,7 @@ let view (back: ReactElement) =
                         DetailDemo()
                         multiSelectSection
                         CategoryMultiSelectDemo()
+                        ReportDemo()
                         reviewCardSection
                     ]
                     |> List.mapi (fun i sectionEl -> React.KeyedFragment (i, [ sectionEl ]))

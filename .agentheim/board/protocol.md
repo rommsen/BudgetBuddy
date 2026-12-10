@@ -5,6 +5,41 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 16:15 -- Task verified and completed: budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
+
+**Type:** Work / Task completion
+**Task:** budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
+**Summary:** Seite Reports mit dem Report Einnahmen und Ausgaben
+**Duration:** 2h25m
+**Verification:** PASS (iteration 3)
+**Files changed:** 50
+**Tests added:** 35
+**ADRs written:** ADR-0115
+
+---
+
+## 2026-12-10 15:45 -- Verification failed: budgeting-jjy6p - Seite Reports
+
+**Type:** Work / Verification failure
+**Task:** budgeting-jjy6p - Seite Reports
+**Iteration:** 2 of 3
+**Reasons:** Layout-Sweep rot, reports @ 412 px Invariante 6: zwei Kopfzellen der Handy-Tabelle überlappen 8 × 36 px (beim Worker grün, beim Verifier reproduzierbar rot)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
+## 2026-12-10 14:38 -- Verification failed: budgeting-jjy6p - Seite Reports
+
+**Type:** Work / Verification failure
+**Task:** budgeting-jjy6p - Seite Reports
+**Iteration:** 1 of 3
+**Reasons:** Tasten-Sweep besucht /reports nicht (Kriterium), Esc in den Popovern gibt den Fokus nicht an den Auslöser zurück (Styleguide §7.8)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-10 13:50 -- Batch started: [budgeting-jjy6p]
 
 **Type:** Work / Batch start

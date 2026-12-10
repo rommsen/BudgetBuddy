@@ -49,6 +49,18 @@
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
 
+  /* Report „Einnahmen und Ausgaben“ (budgeting-jjy6p, Skizze Board A): deckende Tönungen, weil Kopfzeile und erste
+     Spalte beim Scrollen über den Zellen stehen. Der laufende Monat ist 2,5 % text-primary auf bg-card (#16162d), auf
+     einer Summenzeile auf bg-report-total (#191933), ein Ausreißer 16 % attention auf bg-card (#2f2b35) mit dem Betrag
+     in attention-soft. Als Hex, damit scripts/contrast-guard.test.mjs sie als Flächen prüft. */
+  --color-surface-report-running: #16162d;
+  --color-surface-report-total: var(--bg-report-total);
+  --color-surface-report-total-running: #191933;
+  --color-surface-report-outlier: #2f2b35;
+  --color-attention-soft: #ecdcb5;
+  /* Schatten der festen ersten Spalte am Handy, wenn die Monate darunter wischen (Skizze Board C). */
+  --shadow-sticky-column: 4px 0 6px -4px rgba(0, 0, 0, 0.6);
+
   /* Glow nur an der Hauptaktion und an Rückmeldungen (ADR 0087 Punkt 6). */
   --shadow-glow-accent: 0 0 20px color-mix(in srgb, var(--color-accent) 50%, transparent);
   --shadow-glow-success: 0 0 20px color-mix(in srgb, var(--color-success) 50%, transparent);
@@ -118,6 +130,8 @@
   --bg-hover: #1e1e3c;
   /* Eine Stufe heller als bg-hover: die eingerastete Fläche „Später“ unter der Karte des Durchgehens (ledger-s2cg3). */
   --bg-hover-strong: #2a2a50;
+  /* Summenzeilen des Reports „Einnahmen und Ausgaben“ (budgeting-jjy6p, Skizze `#14142e`). */
+  --bg-report-total: #14142e;
 
   /* Borders */
   --border: #2a2a4a;

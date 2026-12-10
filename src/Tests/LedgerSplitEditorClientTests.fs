@@ -811,6 +811,7 @@ let private rootWith (settings: RemoteData<AppSettingsView>) : State.Model =
       Ledger = ledgerModel
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
+      Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview }
 
 let private settingsWithQuickAdd (account: YnabAccountId option) : AppSettingsView =

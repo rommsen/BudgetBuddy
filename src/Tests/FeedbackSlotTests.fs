@@ -41,6 +41,7 @@ let private rootModel (page: Page) : State.Model =
       Ledger = ledger
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
+      Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
       SettingsReturn = Page.Overview }
 
 let private withFeedback (message: FeedbackMessage) (model: State.Model) = { model with Feedback = Some message }

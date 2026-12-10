@@ -23,6 +23,7 @@ For BC-scoped artifacts, see each BC's `INDEX.md`.
 ## Global ADRs (scope: global)
 
 <!-- adr-global:start -->
+- **0115** — Reports ist der vierte Ort der Navigation (`#/reports`) nach Übersicht, Kassenbuch und Budget; bis zu einem zweiten Report öffnet er direkt „Einnahmen und Ausgaben“, ein fünfter Ort braucht wieder eine ADR — 2026-12-10 — `knowledge/decisions/0115-reports-als-vierter-ort.md`
 - **0112** — Schreibwege ohne YNAB: eine Entscheidung „YNAB-Ziel“ für alle Schreibwege des Kassenbuchs, ohne Ziel schreibt nur BB ohne Vormerkung, keine Buchung ist dann offen; die Gegenbuchung eines Übertrags legt BB ab sofort selbst an, der Spiegel verknüpft YNABs — 2026-12-06 — `knowledge/decisions/0112-schreibwege-ohne-ynab-ein-ynab-ziel-fuers-kassenbuch.md`
 - **0111** — BB führt die Stammdaten: eine Kategorienliste in BB, alle Leser lesen nur sie, YNAB bleibt bis zum Schalter Schreibziel; Payees abgeleitet, Kontenwahl aus dem Kassenbuch — 2026-12-06 — `knowledge/decisions/0111-bb-fuehrt-die-stammdaten.md`
 - **0106** — YNAB endet am 2. Februar 2027: Etappe 4 „Ohne YNAB“ mit Termin, Umfang und Regel für die Reihenfolge — 2026-12-04 — `knowledge/decisions/0106-ynab-endet-etappe-4-ohne-ynab.md`
