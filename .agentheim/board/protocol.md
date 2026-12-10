@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 13:49 -- Modeling / Promoted: budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-10 13:42 -- Work session ended
 
 **Type:** Work / Session end
