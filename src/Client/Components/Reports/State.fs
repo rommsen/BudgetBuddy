@@ -56,7 +56,7 @@ let private showDrill (drill: Drill) (model: Model) : Model * Cmd<Msg> =
 
 /// Öffnet die Buchungen einer Zeile. Ohne Monat (Tipp auf die Zeile am Handy) der neueste volle Monat. Dieselbe Zelle
 /// noch einmal lädt nicht neu, außer sie zeigt eine Meldung (dann kann die Kategorie der Einnahmen inzwischen da sein).
-let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid option) (month: MonthIndex option) (shape: DrillShape) (model: Model) =
+let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid option) (month: MonthIndex option) (model: Model) =
     let report =
         match model.Report with
         | Success report -> Some report
@@ -65,12 +65,12 @@ let private openDrill (subject: DrillSubject) (incomeCategory: System.Guid optio
     | Some chosen ->
         match model.Drill with
         | Some open' when
-            open'.Subject = subject && open'.Month = chosen && open'.Shape = shape && not (RemoteData.isFailure open'.Entries)
+            open'.Subject = subject && open'.Month = chosen && not (RemoteData.isFailure open'.Entries)
             ->
             model, Cmd.none
         | _ ->
             showDrill
-                { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Shape = shape; Entries = Loading }
+                { Subject = subject; IncomeCategory = incomeCategory; Month = chosen; Entries = Loading }
                 { model with Menu = None }
     | None -> model, Cmd.none
 
@@ -127,7 +127,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         let ids = model.Categories |> List.collect (snd >> List.map fst)
         { model with Excluded = Set.union model.Excluded (Set.ofList ids) }, Cmd.none
     | SearchCategories text -> { model with CategorySearch = text }, Cmd.none
-    | OpenDrill (subject, incomeCategory, month, shape) -> openDrill subject incomeCategory month shape model
+    | OpenDrill (subject, incomeCategory, month) -> openDrill subject incomeCategory month model
     | ChooseDrillMonth (month, incomeCategory) ->
         match model.Drill with
         | Some drill when drill.Month <> month ->
