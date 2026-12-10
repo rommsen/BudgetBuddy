@@ -27,7 +27,8 @@ let private baseModel (page: Page) : State.Model =
         Rules = rulesModel
         Ledger = ledgerModel
         Budget = Components.Budget.State.init ()
-        Overview = Components.Overview.Types.init; SettingsReturn = Types.Page.Overview
+        Overview = Components.Overview.Types.init
+        Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview
     }
 
 [<Tests>]

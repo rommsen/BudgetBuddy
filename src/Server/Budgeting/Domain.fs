@@ -1919,9 +1919,11 @@ let outlierMonths (months: ReportMonth list) (figures: ReportFigures) : string l
 /// Die Eingaben des Reports. `Income` sind die Anteile auf „Inflow: Ready to Assign“ je Payee (roh, `None` ohne Payee)
 /// und Monatserstem, `Groups` die Gruppen mit Name und ihren Kategorien (Id, Name), beide schon in der Folge der
 /// Budget-Seite, `Activity` die Netto-Aktivität je Kategorie und Monat wie auf der Budget-Seite, `Uncategorized`
-/// das Unkategorisierte je Monat, beide mit dem Vorzeichen des Kassenbuchs (Ausgabe negativ).
+/// das Unkategorisierte je Monat, beide mit dem Vorzeichen des Kassenbuchs (Ausgabe negativ). `FirstBooking` ist der
+/// Tag der ersten Buchung im Kassenbuch überhaupt (`None` ohne Buchung).
 type IncomeExpenseInputs = {
     Months: ReportMonth list
+    FirstBooking: DateTime option
     Income: (string option * DateTime * Money) list
     Groups: (string * (Guid * string) list) list
     Activity: Map<Guid, (DateTime * Money) list>
@@ -1985,6 +1987,7 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
         columnSums months ((groups |> List.map snd) @ (uncategorized |> Option.map snd |> Option.toList))
     { Months = months
       FullMonths = months |> List.filter isFullMonth |> List.length
+      FirstBookingMonth = inputs.FirstBooking |> Option.map monthKeyOf
       Income = incomeRows |> List.map (fun (payee, amounts) -> { Payee = payee; Figures = figures amounts })
       IncomeSum = figures incomeSum
       Expenses = groups |> List.map fst

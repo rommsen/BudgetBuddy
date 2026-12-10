@@ -16,6 +16,8 @@
 //   T6 Esc ohne Ebene: erst das Panel, die Auswahl bleibt; dann die Auswahl (ADR 0096).
 //   T7 Die gewählte Zeile steht nach dem Schritt im Bild.
 //   T8 Unter 1024 px gibt es keine Seitentasten (§7.8 „Wann nicht“): ↓ wählt nichts und öffnet kein Sheet.
+//   T10 Ein Popover im Kopf einer Seite (`POPOVERS`, Läufer `runPopover`): sein Auslöser ist mit Tab erreichbar, Esc
+//      schließt es, mit der Tastatur geöffnet wie nach einem Klick hinein, und der Fokus steht danach auf dem Auslöser.
 //   T9 Esc in einem Dialog schließt genau eine Stufe (§7.8 Punkt 6): erst den offenen Picker oder das Feld, der Dialog
 //      bleibt (steht der Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld); das Esc danach schließt
 //      den Dialog, der Fokus steht dann auf dem Auslöser (`DIALOG_STEPS`, eigener Läufer `runDialogSteps`).
@@ -308,6 +310,110 @@ export const DIALOG_STEPS = [
     ],
   },
 ];
+
+// ============================================================
+// Menüs im Kopf einer Seite (T10, budgeting-jjy6p)
+// ============================================================
+
+/// Ein Popover, das ein Knopf im Kopf einer Seite öffnet (ohne Liste und ohne Dialog darum): `state` aus
+/// `layout-states.mjs` (nur Route und Mocks, `ready` wartet auf die Seite), `trigger` der Knopf, `isOpen` die offene
+/// Ebene, `inside` ein Klick in das Popover, der es offen lässt.
+export const POPOVERS = [
+  {
+    name: "Reports: Zeitraum",
+    state: "reports",
+    ready: (page) => page.locator('[data-testid="report-table"]').waitFor(),
+    trigger: (page) => page.locator('[data-testid="report-period"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="report-period-menu"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="report-period-from"]').focus(),
+  },
+  {
+    name: "Reports: Kategorien",
+    state: "reports",
+    ready: (page) => page.locator('[data-testid="report-table"]').waitFor(),
+    trigger: (page) => page.locator('[data-testid="report-categories"]').locator("visible=true").first(),
+    isOpen: (page) => page.locator('[data-testid="report-category-filter"]').count().then((n) => n > 0),
+    inside: (page) => page.locator('[data-testid="report-filter-category"]').first().click(),
+  },
+];
+
+/// Die Wege, ein Popover zu öffnen, bevor Esc kommt: mit der Tastatur (Fokus auf dem Auslöser, Enter) und mit der Maus
+/// samt einem Klick hinein (der Fokus steht dann im Popover).
+const POPOVER_WAYS = ["Tastatur", "Klick hinein"];
+
+/// Höchstdauer eines Laufs je Breite und Weg: ein Schritt, der hängt, wird ein Fehler mit Ort statt eines stillen
+/// Wartens (budgeting-jjy6p, Iteration 2).
+const POPOVER_RUN_MS = 60000;
+/// Höchstdauer eines einzelnen Warte- oder Bedienschritts.
+const POPOVER_STEP_MS = 10000;
+
+/// `promise` oder ein Fehler mit `what` nach `ms`.
+function bounded(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: nach ${ms} ms keine Antwort`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/// T10 für ein Popover bei jeder Breite des Sweeps und jedem Weg: der Auslöser ist mit Tab erreichbar, Esc schließt das
+/// Popover, und der Fokus steht danach auf dem Auslöser (§7.8 Punkt 6). Liefert die Verletzungen wie `runList`.
+export async function runPopover(browser, baseUrl, popover, { initScript = null, widths = KEY_WIDTHS } = {}) {
+  const state = stateNamed(popover.state);
+  const found = [];
+  for (const width of widths) {
+    for (const way of POPOVER_WAYS) {
+      const where = `${popover.name} @ ${width} px (${way})`;
+      const report = (value) => found.push({ list: popover.name, width, inv: "T10", key: "Escape", value: `${way}: ${value}` });
+      const context = await browser.newContext({ viewport: { width, height: heightFor(width) } });
+      const page = await context.newPage();
+      page.setDefaultTimeout(POPOVER_STEP_MS);
+      const step = (promise, what) => bounded(promise, POPOVER_STEP_MS, `${where}: ${what}`);
+      try {
+        await bounded(
+          (async () => {
+            await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"im Sweep nicht gemockt"}' }));
+            await state.mock(page);
+            if (initScript) await page.addInitScript(initScript);
+            await step(page.goto(`${baseUrl}/#${state.route}`, { waitUntil: "load" }), "Seite laden");
+            await step(popover.ready(page), "Seite bereit");
+            await step(settle(page, { where }), "Seite ruhig");
+            const trigger = popover.trigger(page);
+            // Der Auslöser ist ein Ziel der Tab-Folge (nicht `tabindex="-1"`, nicht gesperrt).
+            if (!(await step(trigger.evaluate((el) => el.tabIndex >= 0 && !el.disabled), "Auslöser lesen"))) report("der Auslöser ist mit Tab nicht erreichbar");
+            if (way === "Tastatur") {
+              await step(trigger.focus(), "Auslöser fokussieren");
+              await step(page.keyboard.press("Enter"), "Enter");
+            } else {
+              await step(trigger.click(), "Auslöser klicken");
+            }
+            await step(frames(page), "Bild abwarten");
+            if (!(await step(popover.isOpen(page), "offen?"))) throw new Error(`${where}: das Popover ließ sich nicht öffnen`);
+            if (way === "Klick hinein") {
+              await step(popover.inside(page), "Klick hinein");
+              await step(frames(page), "Bild abwarten");
+              if (!(await step(popover.isOpen(page), "offen?"))) throw new Error(`${where}: der Klick hinein schloss das Popover`);
+            }
+            await step(page.keyboard.press("Escape"), "Esc");
+            await step(frames(page), "Bild abwarten");
+            await step(frames(page), "Bild abwarten");
+            if (await step(popover.isOpen(page), "offen?")) {
+              report("Esc schloss das Popover nicht");
+              return;
+            }
+            if (!(await step(trigger.evaluate((el) => el === document.activeElement), "Fokus lesen")))
+              report(`nach Esc steht der Fokus nicht auf dem Auslöser, sondern auf ${await step(page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName), "Fokus lesen")}`);
+          })(),
+          POPOVER_RUN_MS,
+          where
+        );
+      } finally {
+        await bounded(context.close(), POPOVER_STEP_MS, `${where}: Kontext schließen`).catch(() => {});
+      }
+    }
+  }
+  return found;
+}
 
 /// T9 für einen Dialog: je Stufe eine frische Seite; Esc schließt die Stufe und lässt den Dialog stehen, steht der
 /// Fokus danach in einem Feld, verlässt das nächste Esc nur das Feld, und das Esc danach schließt den Dialog. Liefert die Verletzungen wie `runList` (`list` ist der Name des Dialogs).

@@ -189,6 +189,10 @@ let book (size: IconSize) (color: IconColor) =
 let pie (size: IconSize) (color: IconColor) =
     protoIcon size color [ Svg.path [ svg.d "M12 3v9h9" ]; Svg.circle [ svg.cx 12; svg.cy 12; svg.r 9 ] ]
 
+/// Balken: der Ort Reports (budgeting-jjy6p). Drei Balken auf einer Grundlinie, im Strich der übrigen Orte.
+let bars (size: IconSize) (color: IconColor) =
+    protoIcon size color [ Svg.path [ svg.d "M4 20h16" ]; Svg.path [ svg.d "M7 16v-5M12 16V6M17 16v-8" ] ]
+
 /// Zahnrad: die Einstellungen.
 let gear (size: IconSize) (color: IconColor) =
     protoIcon size color [

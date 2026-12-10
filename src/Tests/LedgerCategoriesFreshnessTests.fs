@@ -48,7 +48,8 @@ let private rootModel stamp page : State.Model =
       Rules = rulesModel
       Ledger = { model () with Categories = Success categories; CategoriesLoadedAt = stamp }
       Budget = Components.Budget.State.init ()
-      Overview = Components.Overview.Types.init; SettingsReturn = Types.Page.Overview }
+      Overview = Components.Overview.Types.init
+      Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1)); SettingsReturn = Types.Page.Overview }
 
 let private dispatched (cmd: Elmish.Cmd<State.Msg>) =
     let collected = ResizeArray<State.Msg>()

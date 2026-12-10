@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 96
+- **Doing:** 0
+- **Done:** 97
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-jjy6p** — Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe (feature) — `doing/budgeting-jjy6p-report-ausgaben-je-kategorie-und-monat.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-jjy6p** — Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe (feature) — `done/budgeting-jjy6p-report-ausgaben-je-kategorie-und-monat.md`
 - **budgeting-t5ke3** — Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate (feature) — `done/budgeting-t5ke3-lesesicht-einnahmen-und-ausgaben-je-monat.md`
 - **budgeting-w6s2a** — "Schreibwege der Seite Kategorien schreiben in BBs Kategorienliste: mit YNAB-Ziel zuerst YNAB und dessen Id, ohne YNAB-Ziel nur BB mit eigener Id" (feature) — `done/budgeting-w6s2a-schreibwege-der-kategorien-in-bbs-liste.md`
 - **budgeting-h5n8x** — "Kategorie-Picker, Seite Kategorien und Regel-Editor lesen BBs Kategorienliste, ohne YNAB-Aufruf" (feature) — `done/budgeting-h5n8x-leser-auf-die-kategorienliste-umstellen.md`

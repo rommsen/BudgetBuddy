@@ -1024,6 +1024,8 @@ type IncomeExpensePort = {
     PayeeShares: Guid -> DateTime list -> Async<(string option * DateTime * Money) list>
     /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
     UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
+    /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn von „Alles“.
+    FirstEntryDate: unit -> Async<DateTime option>
 }
 
 [<Literal>]
@@ -1101,10 +1103,12 @@ let incomeExpenseReportWith
                     let! activity = port.MonthlyActivity (groups |> List.collect (snd >> List.map fst)) firstDays
                     let! income = port.PayeeShares inflowId firstDays
                     let! uncategorized = port.UncategorizedByMonth firstDays
+                    let! firstBooking = port.FirstEntryDate ()
                     return
                         Ok (
                             incomeExpenseReport
                                 { Months = months
+                                  FirstBooking = firstBooking
                                   Income = income
                                   Groups = groups
                                   Activity = activity
@@ -1122,4 +1126,5 @@ let liveIncomeExpensePort : IncomeExpensePort =
       LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout
       MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth
-      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth }
+      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth
+      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }

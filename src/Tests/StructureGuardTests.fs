@@ -654,7 +654,8 @@ let isSessionBoundToLivePorts (session: string) : bool =
 /// Die Lese-Quellen des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3) in `liveIncomeExpensePort`. Das Rechnen und
 /// das Lesen mit echtem Kassenbuch sind über `incomeExpenseReportWith` mit eigenem Port getestet
 /// (`IncomeExpenseReportTests`), hier bleibt der Anschluss: Kategorienliste und Reihenfolge aus der Datenbank der
-/// Anwendung, Aktivität, Einnahmen je Payee und Unkategorisiertes aus den Abfragen des Kassenbuchs. Ein leerer Port oder
+/// Anwendung, Aktivität, Einnahmen je Payee, Unkategorisiertes und die erste Buchung (budgeting-jjy6p) aus den Abfragen des
+/// Kassenbuchs. Ein leerer Port oder
 /// vertauschte Quellen kompilierten.
 let isIncomeExpensePortWired (queryHandlers: string) : bool =
     isBoundExactlyTo
@@ -663,7 +664,8 @@ let isIncomeExpensePortWired (queryHandlers: string) : bool =
          + @"\s+LoadCategoryLayout\s*=\s*Budgeting\.Persistence\.loadCategoryLayout"
          + @"\s+MonthlyActivity\s*=\s*Ledger\.QueryHandlers\.getMonthlyActivityByCategory"
          + @"\s+PayeeShares\s*=\s*Ledger\.QueryHandlers\.getPayeeSharesByMonth"
-         + @"\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth\s*\}")
+         + @"\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth"
+         + @"\s+FirstEntryDate\s*=\s*Ledger\.Persistence\.loadFirstEntryDate\s*\}")
         queryHandlers
 
 /// Die Feld-Push-Fabriken in `Api.fs`: Name, Typ des Pushs im Kassenbuch und der Aufruf in `YnabClient`.
@@ -1013,7 +1015,8 @@ let hostedServiceGuardTests =
                 + "      LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n"
                 + "      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n"
                 + "      PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth\n"
-                + "      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth }\n"
+                + "      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n"
+                + "      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
             Expect.isTrue (isIncomeExpensePortWired real) "richtig"
             for original, replacement, label in
                 [ "CategoryList.loadWith global.Persistence.getConnection", "CategoryList.loadWith fakeConnection", "Liste aus fremder Datenbank"
@@ -1023,7 +1026,8 @@ let hostedServiceGuardTests =
                   "PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth", "PayeeShares = (fun _ _ -> async.Return [])", "keine Einnahmen"
                   "UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = (fun _ -> async.Return [])", "kein Unkategorisiertes"
                   "PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth", "PayeeShares = Ledger.QueryHandlers.getCategoryMonthlyActivity", "Einnahmen aus anderer Abfrage"
-                  "getUncategorizedByMonth }\n", "getUncategorizedByMonth }\n    |> withoutIncome\n", "Zusatz in der Folgezeile" ] do
+                  "FirstEntryDate = Ledger.Persistence.loadFirstEntryDate", "FirstEntryDate = (fun () -> async.Return None)", "keine erste Buchung"
+                  "loadFirstEntryDate }\n", "loadFirstEntryDate }\n    |> withoutIncome\n", "Zusatz in der Folgezeile" ] do
                 Expect.isFalse (isIncomeExpensePortWired (real.Replace(original, replacement))) label
             Expect.isFalse
                 (isIncomeExpensePortWired (real.Replace("MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory", "MonthlyActivity = Ledger.QueryHandlers.getUncategorizedByMonth")

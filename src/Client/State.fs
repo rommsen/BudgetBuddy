@@ -32,6 +32,9 @@ type Model = {
     // Die Übersicht samt Konten der Seitenleiste (design-system-k6kfw).
     Overview: Components.Overview.Types.Model
 
+    // Die Reports (budgeting-jjy6p).
+    Reports: Components.Reports.Types.Model
+
     // Wohin „Zurück“ aus den Einstellungen führt: die zuletzt offene Seite davor (design-system-k6kfw).
     SettingsReturn: Page
 }
@@ -77,6 +80,7 @@ type Msg =
     | LedgerMsg of Components.Ledger.Types.Msg
     | BudgetMsg of Components.Budget.Types.Msg
     | OverviewMsg of Components.Overview.Types.Msg
+    | ReportsMsg of Components.Reports.Types.Msg
 
     // Übergänge aus Übersicht und Seitenleiste (design-system-k6kfw)
     /// Konto aus Seitenleiste oder Übersicht: das Kassenbuch öffnet mit diesem Konto.
@@ -235,6 +239,9 @@ let rec pageLoadCmd (page: Page) : Cmd<Msg> =
     | BudgetCategories ->
         // Die Liste kommt bei jedem Betreten live aus YNAB (budgeting-pscgb).
         Cmd.map BudgetMsg (Cmd.ofMsg (Components.Budget.Types.CategoryAdminMsg Components.Budget.Categories.Entered))
+    | Reports ->
+        // Bei jedem Betreten von vorn: „Letzte 6 Monate“, alle Kategorien (budgeting-jjy6p).
+        Cmd.map ReportsMsg (Cmd.ofMsg (Components.Reports.Types.Entered (Client.BerlinDate.today ())))
     | Review ->
         // Die Schlange wird bei jedem Betreten neu gelesen (ledger-v6s7c).
         Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.ReviewOpened)
@@ -388,6 +395,7 @@ let isPageReady (model: Model) : bool =
     | BudgetHistory -> notLoading model.Budget.GeneralHistory.Rows
     | BudgetTargetCheck -> notLoading model.Budget.TargetCheck.Data
     | BudgetCategories -> notLoading model.Budget.CategoryAdmin.Groups
+    | Reports -> notLoading model.Reports.Report
     | Review ->
         match model.Ledger.Review with
         | Some review -> notLoading review.Queue && notLoading model.Ledger.Accounts
@@ -474,6 +482,7 @@ let init () : Model * Cmd<Msg> =
         Ledger = ledgerModel
         Budget = Components.Budget.State.init ()
         Overview = Components.Overview.Types.init
+        Reports = Components.Reports.Types.initAt (Client.BerlinDate.today ())
         SettingsReturn = Overview
     }
 
@@ -1013,6 +1022,10 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                         SheetLine = Some { Tone = Components.Budget.Types.LineError; Text = text; Retry = None; Undo = None } } },
             Cmd.map OverviewMsg cmd
         | _ -> { model with Overview = overview' }, Cmd.map OverviewMsg cmd
+
+    | ReportsMsg reportsMsg ->
+        let reports', cmd = Components.Reports.State.update reportsMsg model.Reports
+        { model with Reports = reports' }, Cmd.map ReportsMsg cmd
 
     | OpenPinnedCategory categoryId ->
         let model', cmd =

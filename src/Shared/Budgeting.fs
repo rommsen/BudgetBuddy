@@ -2008,10 +2008,13 @@ type ExpenseGroup = { Name: string; Categories: ExpenseRow list; Sum: ReportFigu
 /// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) aus BBs Kassenbuch, ohne YNAB. Einnahmen je Payee
 /// (größte Summe zuerst) mit ihrer Summe, Ausgaben je Gruppe (YNABs Folge, Kategorien in BBs Reihenfolge), danach
 /// „Ohne Kategorie“, die Summe der Ausgaben und Netto (Einnahmen minus Ausgaben). `FullMonths` ist die Zahl der
-/// vergangenen Monate, über die der Durchschnitt läuft.
+/// vergangenen Monate, über die der Durchschnitt läuft. `FirstBookingMonth` ist der Monat ("YYYY-MM-01") der ersten
+/// Buchung im Kassenbuch überhaupt, unabhängig vom Zeitraum: der Beginn des Zeitraums „Alles“ (budgeting-jjy6p). Ohne
+/// Buchung `None`.
 type IncomeExpenseReport = {
     Months: ReportMonth list
     FullMonths: int
+    FirstBookingMonth: string option
     Income: IncomeRow list
     IncomeSum: ReportFigures
     Expenses: ExpenseGroup list

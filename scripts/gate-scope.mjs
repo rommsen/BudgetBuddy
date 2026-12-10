@@ -144,8 +144,9 @@ export function changedPaths(cwd, git = (args) => execFileSync("git", args, { cw
 
 /// Obergrenze der Zustände in `scripts/layout-states.mjs`: 61, seit infrastructure-s4w7k die Liste von 165 auf 61
 /// zusammengestrichen hat (je Seite der Grundzustand, je Art von Ebene ein offener, dazu Zustände mit Bugbezug).
-/// Wer einen Zustand hinzufügt, nennt in der Task, welcher dafür wegfällt (Doktrin Punkt 5 und 8).
-export const MAX_LAYOUT_STATES = 61;
+/// Wer einen Zustand hinzufügt, nennt in der Task, welcher dafür wegfällt (Doktrin Punkt 5 und 8). 62 seit
+/// budgeting-jjy6p: die neue Seite Reports (Zustand `reports`) zeigte kein bestehender Zustand, keiner fiel dafür weg.
+export const MAX_LAYOUT_STATES = 62;
 
 /// Meldung, wenn die Liste mehr Zustände hat als erlaubt, sonst null.
 export function stateLimitViolation(states, max = MAX_LAYOUT_STATES) {

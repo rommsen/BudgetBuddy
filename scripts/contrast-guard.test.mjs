@@ -131,7 +131,7 @@ export function failures(props, foregrounds, backgrounds, min) {
 // Ein `tokens`-Eintrag ist { token: Grund }. Der Grund steht nur bei den Ausnahmen in der Meldung, er hält
 // aber auch fest, warum ein Token in seiner Klasse steht.
 const CLASSES = {
-  flaeche: { prefix: "--color-surface-", exclude: ["--color-surface-hover-strong"] },
+  flaeche: { prefix: "--color-surface-", exclude: ["--color-surface-hover-strong", "--color-surface-report-outlier"] },
   flaecheTextPrimary: {
     tokens: { "--color-surface-hover-strong": "„Später“ eingerastet unter der Karte, Text darauf nur in text-primary (ledger-s2cg3)" },
   },
@@ -143,7 +143,12 @@ const CLASSES = {
       "--color-error": "Fehler",
       "--color-success": "Erfolg",
       "--color-info": "Hinweis",
+      "--color-attention-soft": "Betrag in einer gelb hinterlegten Zelle des Reports (budgeting-jjy6p)",
     },
+  },
+  // budgeting-jjy6p: die gelb hinterlegte Zelle eines Ausreißers im Report trägt nur den Betrag in attention-soft.
+  flaecheAusreisser: {
+    tokens: { "--color-surface-report-outlier": "Ausreißer im Report, Betrag darauf nur in attention-soft (budgeting-jjy6p)" },
   },
   rand: { tokens: { "--color-border-strong": "Rand eines Bedienelements (WCAG 1.4.11)" } },
   flag: { prefix: "--color-flag-" },
@@ -184,6 +189,11 @@ test("Text- und Rollenfarben haben mindestens 4,5:1 gegen jede Fläche", () => {
 
 test("text-primary hat mindestens 4,5:1 auf den Flächen nur für text-primary", () => {
   const bad = failures(props, ["--color-text-primary"], byClass.get("flaecheTextPrimary"), 4.5);
+  assert.deepEqual(bad, [], show(bad));
+});
+
+test("attention-soft hat mindestens 4,5:1 auf der Zelle eines Ausreißers", () => {
+  const bad = failures(props, ["--color-attention-soft"], byClass.get("flaecheAusreisser"), 4.5);
   assert.deepEqual(bad, [], show(bad));
 });
 
