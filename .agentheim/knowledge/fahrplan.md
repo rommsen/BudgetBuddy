@@ -13,8 +13,9 @@ Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist s
   banking-import-q3v8k zusammen mit dem Umbenennen von „YNAB-Konto“.
   Danach Punkt 7 mit Roman geschnitten (siehe Etappe 4 Punkt 7): budgeting-mz7gg (Budget ohne YNAB),
   ynab-sync-t62zr (Schalter), ynab-sync-hvgyk (YNAB aus der Oberfläche), alle im Backlog.
-  **Nächster Schritt:** budgeting-mz7gg verfeinern; vorher sieht Roman die Hinweise des laufenden Vergleichs auf der
-  Budget-Seite an (Prüfliste). rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
+  Vergleich in der Produktion vom Conductor gelesen: Dezember stimmt je Kategorie, Zu verteilen weicht um 5,95 € ab
+  (eine unkategorisierte Buchung, BBs Lesart zieht das Minus schon im laufenden Monat ab; Befund in budgeting-mz7gg).
+  **Nächster Schritt:** budgeting-mz7gg verfeinern, zuerst die Frage zur Lesart. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
 
 - **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
