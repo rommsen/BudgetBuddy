@@ -5,7 +5,7 @@ status: done
 type: feature
 context: budgeting
 created: 2026-12-10
-completed:
+completed: 2026-12-10
 depends_on: [budgeting-jjy6p]
 blocks: []
 tags: [report, drilldown, etappe-4]
