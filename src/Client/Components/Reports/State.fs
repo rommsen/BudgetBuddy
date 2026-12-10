@@ -24,20 +24,25 @@ let private reload (model: Model) : Model * Cmd<Msg> =
 
 /// Ein neuer Zeitraum: übernehmen und laden; ein gleicher Zeitraum lädt nicht neu.
 let private withPeriod (period: Period) (model: Model) : Model * Cmd<Msg> =
-    let before = periodRange model.CurrentMonth model.FirstBooking model.Period
-    let after = periodRange model.CurrentMonth model.FirstBooking period
-    if before = after then { model with Period = period }, Cmd.none
-    else reload { model with Period = period }
+    let changed = { model with Period = period }
+    if rangeOf model = rangeOf changed then changed, Cmd.none else reload changed
+
+/// Die Antwort zum laufenden Laden. Sie bringt die erste Buchung mit; verschiebt die den Zeitraum (unter „Alles“, wenn
+/// die erste Buchung vorher unbekannt oder anders war), lädt die Seite den neuen Zeitraum. Die Antwort darauf bringt
+/// dieselbe erste Buchung, deshalb lädt sie nicht noch einmal (Review-Bug zu budgeting-jjy6p).
+let private answered (report: Shared.Budgeting.IncomeExpenseReport) (model: Model) : Model * Cmd<Msg> =
+    let updated =
+        { model with
+            Report = Success report
+            FirstBooking = report.FirstBookingMonth |> Option.bind tryMonthIndex
+            Categories = categoriesOf report }
+    if rangeOf model = rangeOf updated then updated, Cmd.none else reload updated
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     | Entered today -> reload { initAt today with Load = model.Load }
     | Loaded (load, _) when load <> model.Load -> model, Cmd.none
-    | Loaded (_, Ok report) ->
-        { model with
-            Report = Success report
-            FirstBooking = report.FirstBookingMonth |> Option.bind tryMonthIndex },
-        Cmd.none
+    | Loaded (_, Ok report) -> answered report model
     | Loaded (_, Error message) -> { model with Report = Failure message }, Cmd.none
     | RetryLoad -> reload model
     | ShiftEarlier -> withPeriod (shiftPeriod -1 model.CurrentMonth model.FirstBooking model.Period) model
@@ -46,12 +51,18 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     | ShiftLater -> model, Cmd.none
     | ChoosePreset preset -> withPeriod (Preset preset) { model with Menu = None }
     | ChooseCustom ->
-        let first, last = periodRange model.CurrentMonth model.FirstBooking model.Period
+        let first, last = rangeOf model
         { model with Period = Custom (first, last) }, Cmd.none
     | ChooseFrom from -> withPeriod (withFrom model.CurrentMonth model.FirstBooking model.Period from) model
     | ChooseTo until -> withPeriod (withTo model.CurrentMonth model.FirstBooking model.Period until) model
     | OpenMenu menu -> { model with Menu = Some menu; CategorySearch = "" }, Cmd.none
     | CloseMenu -> { model with Menu = None }, Cmd.none
+    | MenuDismissedByEscape ->
+        match escapeFocusTarget "Escape" model.Menu with
+        | Some testId ->
+            { model with Menu = None },
+            Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField $"[data-testid=\"{testId}\"]")
+        | None -> model, Cmd.none
     | ToggleFold fold ->
         let toggled = if model.Toggled.Contains fold then model.Toggled.Remove fold else model.Toggled.Add fold
         { model with Toggled = toggled }, Cmd.none
@@ -61,9 +72,6 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     | ToggleCategoryGroup ids -> { model with Excluded = toggleGroup model.Excluded ids }, Cmd.none
     | SelectAllCategories -> { model with Excluded = Set.empty }, Cmd.none
     | SelectNoCategories ->
-        match model.Report with
-        | Success report ->
-            let ids = categoriesOf report |> List.collect (snd >> List.map fst)
-            { model with Excluded = Set.union model.Excluded (Set.ofList ids) }, Cmd.none
-        | _ -> model, Cmd.none
+        let ids = model.Categories |> List.collect (snd >> List.map fst)
+        { model with Excluded = Set.union model.Excluded (Set.ofList ids) }, Cmd.none
     | SearchCategories text -> { model with CategorySearch = text }, Cmd.none

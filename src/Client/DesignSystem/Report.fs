@@ -263,12 +263,14 @@ type Column = {
 }
 
 /// Art einer Zeile. `Section`: Kopf eines Abschnitts mit Pfeil, Display-Schrift. `Group`: Gruppe mit Pfeil, halbfett.
-/// `Item`: eine Zeile, eingerückt um `depth` Stufen. `Total`: Summenzeile, getönt und halbfett.
+/// `Item`: eine Zeile, eingerückt um `depth` Stufen. `Total`: Summenzeile, getönt und halbfett. `Empty`: ein leerer
+/// Zustand über die ganze Breite (§7.12), `Label` ist der Satz, dazu ein Knopf mit `action`.
 type RowKind =
     | Section of isOpen: bool * onToggle: (unit -> unit)
     | Group of isOpen: bool * onToggle: (unit -> unit)
     | Item of depth: int
     | Total
+    | Empty of action: string * onAction: (unit -> unit)
 
 /// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts).
 type Row = { Key: string; Label: string; Kind: RowKind; Cells: Cell list }
@@ -301,7 +303,8 @@ let private isBold (kind: RowKind) : bool =
     | Section _
     | Group _
     | Total -> true
-    | Item _ -> false
+    | Item _
+    | Empty _ -> false
 
 /// Der Pfeil eines auf- und zuklappbaren Kopfs: unten offen, rechts zu.
 let private foldChevron (isOpen: bool) : ReactElement =
@@ -357,6 +360,32 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
                     prop.title row.Label
                     prop.text row.Label
                 ]
+            | Empty _ -> Html.none
+        ]
+    ]
+
+/// Der leere Zustand als Zeile über alle Spalten: der Satz gedämpft, daneben der Knopf. Er bleibt beim Wischen links
+/// stehen (`sticky`), damit er am Handy sichtbar ist.
+let private emptyRow (columns: Column list) (row: Row) (action: string) (onAction: unit -> unit) : ReactElement =
+    Html.tr [
+        prop.key row.Key
+        prop.custom ("data-testid", "report-row")
+        prop.custom ("data-row-kind", "empty")
+        prop.children [
+            Html.td [
+                prop.colSpan (columns.Length + 1)
+                prop.className $"{ReportTones.plainCell} border-b border-border-subtle"
+                prop.children [
+                    Html.div [
+                        prop.custom ("data-testid", "report-empty")
+                        prop.className "sticky left-0 inline-flex flex-wrap items-center gap-3 px-2.5 py-3"
+                        prop.children [
+                            Html.span [ prop.className $"{FontSizes.compact} text-text-secondary"; prop.text row.Label ]
+                            Button.view { Button.defaultProps with Text = action; Variant = Button.Secondary; Size = Button.Small; OnClick = onAction }
+                        ]
+                    ]
+                ]
+            ]
         ]
     ]
 
@@ -370,16 +399,18 @@ let private valueCell (layout: Layout) (row: Row) (column: Column) (cell: Cell o
     match cell with
     | Some c ->
         Html.td [
+            prop.key column.Key
             prop.className
                 $"{size} {weight} {divider} {cellBackground row.Kind column c.Tone} {toneClass c.Tone} font-mono tabular-nums text-right whitespace-nowrap border-b border-border-subtle"
             prop.text c.Text
         ]
     | None ->
         Html.td [
+            prop.key column.Key
             prop.className $"{size} {divider} {cellBackground row.Kind column Plain} border-b border-border-subtle"
         ]
 
-let private tableRow (layout: Layout) (columns: Column list) (row: Row) : ReactElement =
+let private dataRow (layout: Layout) (columns: Column list) (row: Row) : ReactElement =
     let height =
         match layout, row.Kind with
         | Wide, Section _ -> "h-10"
@@ -389,7 +420,7 @@ let private tableRow (layout: Layout) (columns: Column list) (row: Row) : ReactE
     Html.tr [
         prop.key row.Key
         prop.custom ("data-testid", "report-row")
-        prop.custom ("data-row-kind", (match row.Kind with Section _ -> "section" | Group _ -> "group" | Item _ -> "item" | Total -> "total"))
+        prop.custom ("data-row-kind", (match row.Kind with Section _ -> "section" | Group _ -> "group" | Item _ -> "item" | Total -> "total" | Empty _ -> "empty"))
         prop.className height
         prop.children [
             rowHeader layout row
@@ -397,6 +428,11 @@ let private tableRow (layout: Layout) (columns: Column list) (row: Row) : ReactE
                 valueCell layout row column (if cells.IsEmpty then None else List.tryItem index cells |> Option.flatten)
         ]
     ]
+
+let private tableRow (layout: Layout) (columns: Column list) (row: Row) : ReactElement =
+    match row.Kind with
+    | Empty (action, onAction) -> emptyRow columns row action onAction
+    | _ -> dataRow layout columns row
 
 let private headerCell (layout: Layout) (column: Column) : ReactElement =
     // Fest steht der Kopf nur am PC, wo die Karte selbst senkrecht scrollt. Am Handy scrollt die Tabelle nur seitlich:
