@@ -76,6 +76,17 @@ let figureTests =
             Expect.equal (deviationText true 140.62m average false) (Some ("genau Ø 140,62 €", false)) "genau"
             Expect.isNone (deviationText true 31m None false) "ohne Durchschnitt kein Satz"
 
+        // Review-Bug zu budgeting-rp097: das `aria-label` von Zelle und Monatszeile ersetzte den Inhalt samt „deutlich über
+        // dem Ø“; der Screenreader las den gelben Betrag ohne das Wort zum Gelb (Styleguide §2).
+        testCase "Zelle und Monatszeile nennen dem Screenreader den Ausreißer, ein gewöhnlicher Betrag bleibt ohne Zusatz" <| fun () ->
+            Expect.equal
+                (cellLabel "Essen auswärts" (m 2026 11) "312,40" true)
+                "Essen auswärts, November 2026, 312,40 €, deutlich über dem Ø, Buchungen zeigen"
+                "Zelle, gelb"
+            Expect.equal (cellLabel "Essen auswärts" (m 2026 10) "98,00" false) "Essen auswärts, Oktober 2026, 98,00 €, Buchungen zeigen" "Zelle"
+            Expect.equal (monthLineLabel (m 2026 11) 312.40m true) "November 2026, 312,40 €, deutlich über dem Ø, Buchungen zeigen" "Monat, gelb"
+            Expect.equal (monthLineLabel (m 2026 10) 98m false) "Oktober 2026, 98,00 €, Buchungen zeigen" "Monat"
+
         testCase "das Sheet beginnt mit dem neuesten vollen Monat, ohne vollen Monat mit dem letzten" <| fun () ->
             Expect.equal (startMonth report) (Some (m 2026 11)) "November"
             let onlyRunning = { report with Months = [ { Month = "2026-12-01"; Kind = CurrentMonth } ] }
