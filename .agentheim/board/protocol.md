@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 11:56 -- Bestandsreview: ledger
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 0, mittel 22, niedrig 15
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-10-ledger.md
+**Tasks:** offen (G1 bis G3 entscheidet Roman später, G4 bis G7 in der Kann-Sammlung ledger-k4n2s)
+
+---
+
 ## 2026-12-10 10:13 -- Work session ended
 
 **Type:** Work / Session end

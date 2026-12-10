@@ -17,8 +17,12 @@ Zuletzt aktualisiert: 2026-12-10, Punkt 5 (Abgleich) komplett gebaut; `main` ist
   VERIFY: PASS (dotnet 6835, node 456), Sweeps 49 von 49 grün.
   Prüfliste: t10 (Bankvergleich ansehen) und e10
   (Entscheidungen des Workers), dazu weiter e09 (Bestätigt ohne `importid`) und d09 (ING-Saldo im echten Dialog).
+  Bestandsreview ledger am selben Tag (`.agentheim/knowledge/reviews/2026-12-10-ledger.md`): 37 Befunde, keiner hoch.
+  G1 (angefangene „Neue Buchung“ geht am PC beim Klick auf eine Zeile still verloren, „Lena“ aus der Übersicht erbt
+  „Gelöschte zeigen“), G2 („in YNAB gelöscht“ auch für in BB gelöschte und verworfene Buchungen) und G3 (stille
+  Defaults im Server) erfüllen die Schwelle für eine Task; Roman entscheidet später. G4 bis G7 in der Kann-Sammlung.
   **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), danach Punkt 6 (Report) verfeinern.
-  Empfohlen: `/architecture-review ledger`.
+  Offen: Tasks aus G1 bis G3 des Bestandsreviews.
 
 - **2026-12-09 spät (Etappe 4 Punkt 5, drei Tasks gebaut, ohne Roman):** banking-import-xg30v (Comdirect-Saldo als
   Bankstand), banking-import-hgnck (ING-Saldo per HKSAL im selben FinTS-Dialog) und ledger-bvw57 (Lesesicht
