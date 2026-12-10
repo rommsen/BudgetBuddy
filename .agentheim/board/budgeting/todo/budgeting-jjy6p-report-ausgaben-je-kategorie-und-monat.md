@@ -1,7 +1,7 @@
 ---
 id: budgeting-jjy6p
 title: Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-10
@@ -105,4 +105,8 @@ Allgemein:
   (laufender Monat, Ausreißer, Summenzeilen) kommen aus dem Token-Layer, fehlt einer, wird er dort angelegt.
 - Vorlage für spätere Reports: Kopf mit Zeitraum und Kategorien, Tabelle mit Abschnitten und Gruppen als DS-Bausteine
   anlegen, nicht nur in der Seite.
+- Vertrag aus budgeting-t5ke3 nach dem Review (01a2aa0d): `ReportMonth.Kind: MonthKind` statt `IsRunning`. „Läuft“ ist
+  `CurrentMonth`, volle Monate sind `PastMonth`, künftige Monate zählen weder in den Ø noch als Ausreißer.
+- Der Anfangssaldo eines neuen Kontos (Payee „Starting Balance“) steht bewusst als Einnahme-Zeile im Report
+  (Roman, 2026-12-10, README budgeting).
 - Prüfliste nach dem Bau: Zahlen gegen YNABs „Income v Expense“ für denselben Zeitraum vergleichen (Roman, echte Daten).
