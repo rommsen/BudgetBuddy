@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 17:32 -- Review-Lauf: budgeting-jjy6p
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-jjy6p (b61681bd..8812c0eb)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 38 (Backend 2, Frontend 9, Design 18, Tests 9), verworfen 1, Rückfrage 3 (beantwortet: Netto im laufenden Monat bleibt rot, leerer Zustand bei Keine mit Alle wählen, gesperrtes › mit Rand und gedämpftem Pfeil), Ticket 0, Kann-Sammlung 1
+**Commits:** 879c42df (Bug: Alles vor der ersten Antwort lud nicht nach), 95834333, 324f4df9 (Bug: › verlor den Fokus beim Sperren), fa91cc4e (Bug aus dem eigenen Fix: sr-only verbreiterte die Seite am Handy, vom Sweep gefunden)
+**Verworfen:** ohne Payee großschreiben (Task und Skizze schreiben es klein)
+**Verifikation:** VERIFY: PASS mit BB_VERIFY_FULL=1 (dotnet 6916, node 458), Sweeps 55 von 55 grün
+
+---
+
 ## 2026-12-10 16:16 -- Work session ended
 
 **Type:** Work / Session end
