@@ -1,7 +1,7 @@
 ---
 id: budgeting-rp097
 title: Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-10
