@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 12:13 -- Modeling / Captured: budgeting-jjy6p - Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Etappe 4 Punkt 6: Seite Reports mit dem Report Ausgaben je Kategorie und Monat nach YNABs Income v Expense; Entscheidungen Roman zu Ort, Spalten, Konten und Vorzeichen, Kriterien folgen mit der Skizze.
+
+---
+
 ## 2026-12-10 11:56 -- Bestandsreview: ledger
 
 **Type:** Review / Bestandsreview
