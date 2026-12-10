@@ -64,7 +64,9 @@ Tabelle (Board A):
 - [ ] Letzte Zeile „Netto“ auf getönter Zeile: je Monat, Ø und Summe; positiv grün mit „+“, negativ rot mit „−“.
 - [ ] Beträge in Mono mit gleich breiten Ziffern, rechtsbündig, ohne €-Zeichen, deutsches Format („1.150,00“). Null als
       „0,00“ gedämpft. Ø auf Kategoriezeilen gedämpft. Kategorie mit Netto-Erstattung: „−120,00“ gedämpft, ohne Rot.
-- [ ] Ausreißer (aus `getIncomeExpenseReport`): Zelle gelb hinterlegt, Betrag hell-gelb.
+- [ ] Ausreißer (aus `getIncomeExpenseReport`): Zelle gelb hinterlegt, Betrag hell-gelb. Nur Ausgabenzeilen
+      (Kategorien und „Ohne Kategorie“), Einnahmen nie: Abweichung von Board A (dort Finanzamt Sep gelb), Entscheidung
+      Roman 2026-12-10, eine hohe Einnahme ist keine Warnung und Gelb heißt in BB „ansehen“.
 - [ ] Am PC sind beim Start alle Abschnitte und Gruppen offen. Kopfzeile und erste Spalte bleiben beim Scrollen stehen.
 - [ ] Zeile 34 px, Linien nur waagerecht; Tabelle in einer Karte mit Rand.
 
@@ -100,7 +102,8 @@ Allgemein:
   (Apps, Bedienung, Bausteine) und `.agentheim/knowledge/research/reports-muster-handy-nutzerstimmen-2026-12-10.md`
   (laufender Monat, Ausreißer, Drilldown, Handy, Nutzerstimmen).
 - Skizzen-Dateien: `/private/tmp/claude-501/s/261758140715/scratchpad/skizze-jjy6p/project/Main.dc.html`,
-  `Handy-Tabelle.dc.html`, `Steuerung.dc.html`; Screenshots legt der Conductor beim Start unter `skizze-jjy6p/static/` ab.
+  `Handy-Tabelle.dc.html`, `Steuerung.dc.html`; Screenshots je Board (A bis E) liegen unter
+  `/private/tmp/claude-501/s/311465107859/scratchpad/skizze-jjy6p/static/` (Kopie der Dateien unter `../project/`).
 - Farben der Skizze sind BBs Tokens (Karte, Rand, Text, gedämpft, Akzent, Gelb `attention`, Grün, Rot); Tönungen
   (laufender Monat, Ausreißer, Summenzeilen) kommen aus dem Token-Layer, fehlt einer, wird er dort angelegt.
 - Vorlage für spätere Reports: Kopf mit Zeitraum und Kategorien, Tabelle mit Abschnitten und Gruppen als DS-Bausteine
