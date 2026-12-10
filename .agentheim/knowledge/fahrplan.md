@@ -4,7 +4,18 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-10 mittags, Punkt 5 (Abgleich) gebaut, Punkt 6 (Report) verfeinert; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck und ledger-j7ke3 weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Lesesicht gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3 und budgeting-t5ke3 weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-10 nachmittags (Etappe 4 Punkt 6, Lesesicht):** budgeting-t5ke3 (Lesesicht `getIncomeExpenseReport`) ist
+  integriert (e8cffef7), Verifier PASS in Iteration 1, ohne Aufrufer in der Produktion bis budgeting-jjy6p.
+  `/review-agents` mit review-backend und review-tests, 15 Funde behoben: Bug künftige Monate zählten als volle Monate
+  (01a2aa0d, `ReportMonth.Kind: MonthKind` statt `IsRunning`), Tests zu Monatsgrenze, Live-Port und Uhr (250bb13e),
+  Lesbarkeit (718efaf7). Zwei Zeilen in der Kann-Sammlung budgeting. Entscheidung Roman: der Anfangssaldo eines neuen
+  Kontos („Starting Balance“) zählt als Einnahme. Gate VERIFY: PASS (dotnet 6861). Keine sichtbare Änderung, kein
+  Punkt in der Prüfliste.
+  **Nächster Schritt:** budgeting-jjy6p (Seite Reports) promoten und bauen, vorher die Screenshots der Skizze nach
+  `skizze-jjy6p/static/`; danach budgeting-rp097. Deploy weiter nur auf Romans Auftrag. Offen: G1 bis G3 des
+  Bestandsreviews ledger.
 
 - **2026-12-10 mittags (Etappe 4 Punkt 6 verfeinert):** Research zu Reports in Finanz-Apps, zwei Berichte mit Review
   PASS (`knowledge/research/reports-apps-im-vergleich-2026-12-10.md`, `reports-muster-handy-nutzerstimmen-2026-12-10.md`).
@@ -13,9 +24,7 @@ Zuletzt aktualisiert: 2026-12-10 mittags, Punkt 5 (Abgleich) gebaut, Punkt 6 (Re
   Wischen, Nullen als 0,00, kein CSV-Export. Geschnitten in drei Tasks: budgeting-t5ke3 (Lesesicht
   `getIncomeExpenseReport`, todo), budgeting-jjy6p (Seite Reports mit der Tabelle, backlog bis t5ke3 fertig) und
   budgeting-rp097 (Buchungen zu einem Betrag, backlog bis jjy6p fertig).
-  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), dann `/agentheim:work` für budgeting-t5ke3,
-  danach jjy6p und rp097 nach Promote. Beim Start der Seite: Screenshots der Skizze nach `skizze-jjy6p/static/`.
-  Offen: Tasks aus G1 bis G3 des Bestandsreviews ledger (Roman entscheidet).
+  **Nächster Schritt:** siehe Eintrag nachmittags darüber.
 
 - **2026-12-10 (Etappe 4 Punkt 5 komplett):** ledger-j7ke3 (Bankvergleich im Kassenbuch) ist integriert (ba645822),
   gebaut nach der freigegebenen Skizze Board B (PC) und D (Handy): passt das Konto, eine graue Zeile „✓ Bank stimmt ·

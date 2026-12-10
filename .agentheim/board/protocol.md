@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 13:42 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 49m (Batch-Start 12:44 bis 13:33)
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-t5ke3: 1
+**Commits:** 7
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean (Fahrplan rides in this commit)
+**Reviews:** /review-agents lief nach der Integration (review-backend, review-tests), 15 Funde behoben, 2 in der Kann-Sammlung, Rückfrage Starting Balance beantwortet (bleibt Einnahme); kein Rest offen. Kein /architecture-review (budgeting 7 Tasks seit dem letzten Bestandsreview).
+**Prüfliste:** kein neuer Punkt (keine sichtbare Änderung).
+**Nicht gepusht, nicht deployt.**
+
+---
+
 ## 2026-12-10 13:33 -- Review-Lauf: budgeting-t5ke3
 
 **Type:** Review / Review-Lauf
