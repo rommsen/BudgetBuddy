@@ -136,7 +136,7 @@ let entryTests =
     testList "Buchungen zu einem Betrag: Buchungen und Anfragen" [
         testCase "eine Kategorie zeigt alle Buchungen des Monats, Ausgaben positiv, Splits mit ihrem Anteil, neueste zuerst" <| fun () ->
             let entries = [ monthEntry 3 (Some "Trattoria") -42.80m false; monthEntry 29 (Some "Pizzeria") -78.20m true; monthEntry 9 None 5m false ]
-            let shown = entriesOfMonth (CategorySubject dining) entries
+            let shown = (entriesOfMonth (CategorySubject dining) entries).Lines
             Expect.equal (shown |> List.map (fun e -> e.Date.Day)) [ 29; 9; 3 ] "neueste zuerst"
             Expect.equal (shown |> List.map (fun e -> e.Amount)) [ 78.20m; -5m; 42.80m ] "Vorzeichen des Reports, Split-Anteil"
 
@@ -147,9 +147,9 @@ let entryTests =
                   monthEntry 3 (Some "Familienkasse") 255m false
                   monthEntry 4 None 12.40m false
                   monthEntry 5 (Some "  ") 1m false ]
-            let employer = entriesOfMonth (PayeeSubject (Some "Arbeitgeber")) entries
+            let employer = (entriesOfMonth (PayeeSubject (Some "Arbeitgeber")) entries).Lines
             Expect.equal (employer |> List.map (fun e -> e.Amount)) [ 50m; 1000m ] "getrimmt wie im Server, Einnahme positiv"
-            let without = entriesOfMonth (PayeeSubject None) entries
+            let without = (entriesOfMonth (PayeeSubject None) entries).Lines
             Expect.equal (without |> List.map (fun e -> e.Amount)) [ 1m; 12.40m ] "ohne und leerer Payee"
 
         testCase "„Ohne Kategorie“ kommt aus der Buchungsliste, Ausgaben positiv, neueste zuerst" <| fun () ->
@@ -163,7 +163,7 @@ let entryTests =
                   NeedsReviewCount = 0
                   AskLenaCount = 0
                   WithoutCategoryCount = 2 }
-            Expect.equal (entriesOfPage page |> List.map (fun e -> e.Date.Day, e.Amount)) [ 20, 2m; 2, 3m ] "Liste"
+            Expect.equal ((entriesOfPage page).Lines |> List.map (fun e -> e.Date.Day, e.Amount)) [ 20, 2m; 2, 3m ] "Liste"
 
         testCase "die Anfrage: Kategorie mit Monat, Payee über „Inflow: Ready to Assign“, ohne sie eine Meldung" <| fun () ->
             Expect.equal
@@ -264,7 +264,7 @@ let private loaded =
 let private openCell (subject: DrillSubject) (month: MonthIndex) (model: Model) =
     update (OpenDrill (subject, Some income, Some month)) model
 
-let private answer (entries: DrillEntry list) : Result<DrillEntry list, string> = Ok entries
+let private answer (entries: DrillEntry list) : Result<DrillMonthEntries, string> = Ok { Lines = entries; TotalCount = entries.Length }
 
 let private entry (amount: decimal) : DrillEntry =
     { EntryId = Guid.NewGuid(); Date = DateTime(2026, 11, 3); Payee = Some "Trattoria"; Amount = amount }
@@ -288,7 +288,7 @@ let flowTests =
                 let final = order |> List.fold (fun model msg -> update msg model) second
                 Expect.equal
                     (final.Drill |> Option.map (fun d -> d.Subject, d.Month, d.Entries))
-                    (Some (CategorySubject food, m 2026 10, Success [ newerEntry ]))
+                    (Some (CategorySubject food, m 2026 10, Success { Lines = [ newerEntry ]; TotalCount = 1 }))
                     "die Buchungen der neueren Zelle"
 
         testCase "ein Tipp auf einen Monat im Sheet lädt dessen Buchungen, eine Antwort zum alten Monat gilt nicht" <| fun () ->
@@ -335,6 +335,29 @@ let flowTests =
             Expect.equal (still.Drill |> Option.map (fun d -> d.Entries), cmd.Length) (Some (Failure NoIncomeCategoryText), 0) "ohne Id"
             let shown = update (DrillLoaded (failed.DrillLoad + 1, answer [])) (update (RetryDrill (Some income)) failed)
             Expect.equal (update (OpenDrill (arbeitgeber, Some income, Some (m 2026 11))) shown) shown "geladen bleibt"
+
+        // Review-Bug zu budgeting-rp097: „Ohne Kategorie“ liest höchstens 500 Buchungen eines Monats
+        // (`UncategorizedPageSize`); die Zahl im Sheet und „Alle <n> im Kassenbuch zeigen →“ zählten nur die gelesenen.
+        testCase "„Ohne Kategorie“ zählt alle Buchungen des Monats, auch über die gelesene Seite hinaus" <| fun () ->
+            let view (day: int) : LedgerEntryView =
+                { LedgerSelectionTests.entryOf day -3m false false with Date = DateTime(2026, 11, day) }
+            let page : LedgerEntryPage =
+                { Entries = [ view 2; view 3; view 4 ]
+                  TotalCount = 612
+                  TotalAmount = eur -1836m
+                  DeletedCount = 0
+                  NeedsReviewCount = 0
+                  AskLenaCount = 0
+                  WithoutCategoryCount = 612 }
+            let opened = update (OpenDrill (UncategorizedSubject, None, Some (m 2026 11))) loaded
+            let shown = update (DrillLoaded (opened.DrillLoad, Ok (entriesOfPage page))) opened
+            Expect.equal (shown.Drill |> Option.bind drillEntryCount) (Some 612) "alle des Monats"
+            // intakt: eine Kategorie zählt die Buchungen ihrer Antwort.
+            let category = openCell (CategorySubject dining) (m 2026 11) loaded
+            let entries = [ monthEntry 3 (Some "Trattoria") -42.80m false; monthEntry 9 None -5m false ]
+            let shownCategory = update (DrillLoaded (category.DrillLoad, Ok (entriesOfMonth (CategorySubject dining) entries))) category
+            Expect.equal (shownCategory.Drill |> Option.bind drillEntryCount) (Some 2) "Kategorie"
+            Expect.isNone (category.Drill |> Option.bind drillEntryCount) "beim Laden keine Zahl"
 
         testCase "ein anderer Zeitraum schließt die Buchungen" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
