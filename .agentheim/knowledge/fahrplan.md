@@ -4,7 +4,18 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-10, Punkt 5 (Abgleich) komplett gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck und ledger-j7ke3 weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-10 mittags, Punkt 5 (Abgleich) gebaut, Punkt 6 (Report) verfeinert; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck und ledger-j7ke3 weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-10 mittags (Etappe 4 Punkt 6 verfeinert):** Research zu Reports in Finanz-Apps, zwei Berichte mit Review
+  PASS (`knowledge/research/reports-apps-im-vergleich-2026-12-10.md`, `reports-muster-handy-nutzerstimmen-2026-12-10.md`).
+  Skizze https://claude.ai/artifact/WSsLp9mZvWhuwJ8Y7GZxag (Boards A bis E), von Roman freigegeben mit: laufender Monat
+  gedämpft und nicht im Ø, Ausreißer gelb ab 1,5-fachem Ø und 50 € darüber, Handy-Tabelle mit fester Spalte zum
+  Wischen, Nullen als 0,00, kein CSV-Export. Geschnitten in drei Tasks: budgeting-t5ke3 (Lesesicht
+  `getIncomeExpenseReport`, todo), budgeting-jjy6p (Seite Reports mit der Tabelle, backlog bis t5ke3 fertig) und
+  budgeting-rp097 (Buchungen zu einem Betrag, backlog bis jjy6p fertig).
+  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), dann `/agentheim:work` für budgeting-t5ke3,
+  danach jjy6p und rp097 nach Promote. Beim Start der Seite: Screenshots der Skizze nach `skizze-jjy6p/static/`.
+  Offen: Tasks aus G1 bis G3 des Bestandsreviews ledger (Roman entscheidet).
 
 - **2026-12-10 (Etappe 4 Punkt 5 komplett):** ledger-j7ke3 (Bankvergleich im Kassenbuch) ist integriert (ba645822),
   gebaut nach der freigegebenen Skizze Board B (PC) und D (Handy): passt das Konto, eine graue Zeile „✓ Bank stimmt ·
@@ -21,8 +32,7 @@ Zuletzt aktualisiert: 2026-12-10, Punkt 5 (Abgleich) komplett gebaut; `main` ist
   G1 (angefangene „Neue Buchung“ geht am PC beim Klick auf eine Zeile still verloren, „Lena“ aus der Übersicht erbt
   „Gelöschte zeigen“), G2 („in YNAB gelöscht“ auch für in BB gelöschte und verworfene Buchungen) und G3 (stille
   Defaults im Server) erfüllen die Schwelle für eine Task; Roman entscheidet später. G4 bis G7 in der Kann-Sammlung.
-  **Nächster Schritt:** Deploy auf Romans Auftrag (`scripts/deploy.sh`), danach Punkt 6 (Report) verfeinern.
-  Offen: Tasks aus G1 bis G3 des Bestandsreviews.
+  **Nächster Schritt:** siehe Eintrag Punkt 6 darüber.
 
 - **2026-12-09 spät (Etappe 4 Punkt 5, drei Tasks gebaut, ohne Roman):** banking-import-xg30v (Comdirect-Saldo als
   Bankstand), banking-import-hgnck (ING-Saldo per HKSAL im selben FinTS-Dialog) und ledger-bvw57 (Lesesicht
@@ -1270,6 +1280,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    das Kassenbuch hält die ganze Historie aus YNAB (Vollabruf ab 1900-01-01). Braucht YNAB nicht, lässt sich aber bis
    zum Termin gegen YNABs Report prüfen. Beim Verfeinern klären: Spalte Durchschnitt, Einnahmen nach Payee,
    Kontofilter, Ort in BB (Vorschlag: Tab im Budget), Skizze. Mehr Reports baut BB bis zum Termin nicht.
+   Verfeinert am 2026-12-10 (Research, Skizze, Roman): eigene Seite Reports, mit Ø, Gruppen und Einnahmen nach Payee,
+   ohne Kontofilter. [ ] `budgeting-t5ke3` (Lesesicht), [ ] `budgeting-jjy6p` (Seite), [ ] `budgeting-rp097` (Buchungen zum Betrag).
 7. **Abschalten.** Ein Schalter „ohne YNAB“ (kein Spiegel, kein Push, kein Echo, kein Nachziehen, keine Hinweise
    „noch nicht in YNAB“) und ein Probelauf im Januar, solange das Abo als Rückweg noch läuft. Vor dem Probelauf hat
    die Übernahme im Hintergrund alle alten Budget-Monate geholt. Am 1. Februar, nach dem Monatswechsel: den Februar
