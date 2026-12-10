@@ -2735,16 +2735,31 @@ let private ReportDemo () =
         [ demoRow "a" "Essen auswärts" (Report.Item 2) [ cell "98,00" Report.Plain; cell "312,40" Report.Outlier; cell "31,00" Report.Soft; cell "205,20" Report.Soft; cell "441,40" Report.Plain ]
           demoRow "b" "Gesundheit" (Report.Item 2) [ cell "0,00" Report.Muted; cell "−120,00" Report.Soft; cell "0,00" Report.Muted; cell "−60,00" Report.Soft; cell "−120,00" Report.Soft ] ]
     let rows : Report.Row list =
-        [ demoRow "s" "Ausgaben" (Report.Section (true, ignore)) []
+        [ demoRow "i" "Einnahmen" (Report.Section (false, ignore)) [ cell "5.105,00" Report.Plain; cell "5.105,00" Report.Plain; cell "255,00" Report.Soft; cell "5.105,00" Report.Plain; cell "10.465,00" Report.Plain ]
+          demoRow "s" "Ausgaben" (Report.Section (true, ignore)) []
           demoRow "g" "Alltag" (Report.Group (groupOpen, fun () -> setGroupOpen (not groupOpen))) [ cell "98,00" Report.Plain; cell "312,40" Report.Plain; cell "31,00" Report.Soft; cell "205,20" Report.Plain; cell "441,40" Report.Plain ]
           if groupOpen then
               yield! demoItems
+          demoRow "e" "Summe Ausgaben" Report.Total [ cell "2.250,89" Report.Plain; cell "2.465,69" Report.Plain; cell "1.590,49" Report.Soft; cell "2.358,29" Report.Plain; cell "6.307,07" Report.Plain ]
           demoRow "t" "Netto" (Report.Total) [ cell "+2.854,11" Report.Gain; cell "+2.639,31" Report.Gain; cell "−1.335,49" Report.Loss; cell "+2.746,71" Report.Gain; cell "+4.158,00" Report.Gain ] ]
+    // Am Handy: Ø zuerst, dann die Monate neueste zuerst, am Ende die Summe (Skizze Board C).
+    let narrowColumns : Report.Column list =
+        [ { Key = "avg"; Label = "Ø 2 Mon."; Note = None; Running = false; Divider = false; Title = Some "Durchschnitt über Okt bis Nov" }
+          { Key = "dez"; Label = "Dez"; Note = Some "· läuft"; Running = true; Divider = false; Title = None }
+          { Key = "nov"; Label = "Nov 2026"; Note = None; Running = false; Divider = false; Title = None }
+          { Key = "okt"; Label = "Okt 2026"; Note = None; Running = false; Divider = false; Title = None }
+          { Key = "sum"; Label = "Summe"; Note = None; Running = false; Divider = false; Title = None } ]
+    let reorder (cells: Report.Cell list) =
+        match cells with
+        | [ okt; nov; dez; avg; sum ] -> [ avg; dez; nov; okt; sum ]
+        | other -> other
+    let narrowRows = rows |> List.map (fun r -> { r with Cells = reorder r.Cells })
     section "28. Report" [
-        note "Bausteine eines Reports (Einnahmen und Ausgaben): Pfeile ‹ › neben dem Zeitraum, Menüknöpfe mit Pfeil, die \
-              Auswahl des Zeitraums und der Kategorien (wirkt sofort) und die Tabelle. Am PC Kopf und erste Spalte fest, \
-              am Handy die erste Spalte fest mit Schatten, die Monate wischen. Gelb heißt ansehen (Ausreißer), Rot nur \
-              im Netto."
+        note "Bausteine eines Reports (Einnahmen und Ausgaben): Pfeile ‹ › neben dem Zeitraum (› gesperrt: Rand und Fläche \
+              bleiben, der Pfeil gedämpft), Menüknöpfe mit Pfeil, die Auswahl des Zeitraums mit „Von“ und „Bis“, die \
+              Auswahl der Kategorien (wirkt sofort) und die Tabelle: zugeklappter Abschnitt mit Summe, Gruppe, \
+              Summenzeile, Netto. Am PC Kopf und erste Spalte fest, am Handy (schmaler Rahmen) die erste Spalte fest mit \
+              Schatten, Ø zuerst, die Monate neueste zuerst. Gelb heißt ansehen (Ausreißer), Rot nur im Netto."
         Html.div [
             prop.custom ("data-ds-card", "components-report")
             prop.custom ("data-ds-card-name", "Report")
@@ -2764,9 +2779,21 @@ let private ReportDemo () =
                 Html.div [
                     prop.className "grid gap-4 md:grid-cols-2"
                     prop.children [
-                        Report.periodOptions [
-                            for i, (label, hint) in List.indexed [ "Letzte 3 Monate", "Okt – Dez"; "Letzte 6 Monate", "Jul – Dez"; "Alles", "ab Jan 2021" ] do
-                                Report.periodOption "demo-period-option" label hint (chosen = i) (fun () -> setChosen i)
+                        Html.div [
+                            prop.className "flex flex-col gap-3"
+                            prop.children [
+                                Report.periodOptions [
+                                    for i, (label, hint) in List.indexed [ "Letzte 3 Monate", "Okt – Dez"; "Letzte 6 Monate", "Jul – Dez"; "Alles", "ab Jan 2021" ] do
+                                        Report.periodOption "demo-period-option" label hint (chosen = i) (fun () -> setChosen i)
+                                ]
+                                Html.div [
+                                    prop.className "flex gap-2"
+                                    prop.children [
+                                        Report.monthSelect "demo-period-from" "Von" "2026-07-01" [ "2026-07-01", "Jul 2026"; "2026-08-01", "Aug 2026" ] ignore
+                                        Report.monthSelect "demo-period-to" "Bis" "2026-12-01" [ "2026-11-01", "Nov 2026"; "2026-12-01", "Dez 2026" ] ignore
+                                    ]
+                                ]
+                            ]
                         ]
                         Report.categoryFilter
                             ""
@@ -2780,6 +2807,11 @@ let private ReportDemo () =
                     ]
                 ]
                 Report.table "demo-report-table" Report.Wide "Kategorie" columns rows
+                // Die Handy-Tabelle in einem schmalen Rahmen: die erste Spalte steht fest mit Schatten, die übrigen wischen.
+                Html.div [
+                    prop.className "max-w-[412px] overflow-hidden rounded-xl border border-border-subtle px-4"
+                    prop.children [ Report.table "demo-report-table-narrow" Report.Narrow "Kategorie" narrowColumns narrowRows ]
+                ]
             ]
         ]
     ]

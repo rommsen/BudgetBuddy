@@ -743,15 +743,23 @@ let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButt
 /// (budgeting-w9yt4, Prototyp Version 17 `.xs.c-acc`). Er führt in die Auswahl, ist also Auswahl/Navigation (ADR 0087
 /// Punkt 2). Trefferfläche 48 px am Handy; der negative Rand hält den Abschnittskopf so hoch wie ohne Knopf. Normaler
 /// Buchstabenabstand, auch im gesperrten Abschnittskopf.
-let quietAccentText (testId: string) (text: string) (onClick: unit -> unit) =
+let private quietAccent (underline: bool) (testId: string) (text: string) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
-        prop.className
+        prop.className (
             $"inline-flex items-center justify-center {TouchTargets.minSize} md:min-h-9 md:min-w-0 -my-4 md:-my-2.5 px-1 -mr-1 text-xs tracking-normal cursor-pointer touch-manipulation {Colors.accent} hover:text-text-primary transition-colors"
+            + (if underline then " underline" else "")
+        )
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
+
+let quietAccentText (testId: string) (text: string) (onClick: unit -> unit) = quietAccent false testId text onClick
+
+/// `quietAccentText` unterstrichen, als Textlink zwischen anderen: „Alle“ und „Keine“ in der Kategorienauswahl eines
+/// Reports (Skizze budgeting-jjy6p, Board E).
+let quietAccentLink (testId: string) (text: string) (onClick: unit -> unit) = quietAccent true testId text onClick
 
 /// `quietText` mit `ariaLabel`, wenn derselbe Text mehrfach auf der Seite steht und erst das Label sagt, worauf er
 /// wirkt ("Umbenennen" je Gruppe der Seite Kategorien). Der Akzent bleibt der Hauptaktion (Styleguide §2, §7.14,

@@ -121,8 +121,15 @@ let textTests =
                 "Beträge in €. Ø über den vollen Monat Nov, Dezember läuft und zählt nicht mit. Gelb: deutlich über dem eigenen Ø."
                 "ein voller Monat"
 
-        testCase "am Handy steht der Zeitraum mit dem Hinweis zum Wischen" <| fun () ->
-            Expect.equal (mobileNoteText (m 2026 7) (m 2026 12)) "Jul – Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate." "Skizze Board C"
+        testCase "am Handy steht der Zeitraum mit dem Hinweis zum Wischen und zu Gelb, ohne vollen Monat ohne Gelb" <| fun () ->
+            Expect.equal
+                (mobileNoteText (m 2026 7) (m 2026 12) julyToDecember)
+                "Jul – Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate. Gelb: deutlich über dem eigenen Ø."
+                "Skizze Board C, dazu Gelb wie am PC"
+            Expect.equal
+                (mobileNoteText (m 2026 12) (m 2026 12) [ month "2026-12-01" CurrentMonth ])
+                "Dez 2026, Beträge in €. Nach rechts wischen für ältere Monate."
+                "nur der laufende Monat: ohne Ø kein Ausreißer"
 
         testCase "die Spaltenköpfe: Monat mit Jahr, der laufende mit „· läuft“, Ø mit Zahl der vollen Monate" <| fun () ->
             Expect.equal (monthHeader (month "2026-07-01" PastMonth)) ("Jul 2026", None) "voller Monat"

@@ -17,22 +17,27 @@ type Step =
     | Later
 
 /// Ein Pfeil neben dem Zeitraum (‹ „Früherer Zeitraum“, › „Späterer Zeitraum“): am PC 36 × 36 px, am Handy 48 × 48 px.
-/// Gesperrt gedämpft und ohne Wirkung. Der Rand ist `border-strong`, weil er den Knopf erst erkennbar macht (ADR 0087
-/// Punkt 5).
-let stepButton (testId: string) (ariaLabel: string) (step: Step) (disabled: bool) (onClick: unit -> unit) : ReactElement =
+/// Der Rand ist `border-strong`, weil er den Knopf erst erkennbar macht (ADR 0087 Punkt 5). Gesperrt (`locked`) bleiben
+/// Rand und Fläche, nur der Pfeil steht gedämpft; der Knopf trägt `aria-disabled` statt `disabled` und tut beim Druck
+/// nichts. So behält er den Fokus, wenn ihn sein eigener Schritt sperrt (wie `PageHeader.iconButtonBusy`; Review zu
+/// budgeting-jjy6p, Entscheidung Roman).
+let stepButton (testId: string) (ariaLabel: string) (step: Step) (locked: bool) (onClick: unit -> unit) : ReactElement =
+    let color = if locked then Icons.Muted else Icons.Default
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
         prop.title ariaLabel
-        prop.disabled disabled
-        prop.className
-            "inline-flex shrink-0 items-center justify-center h-12 w-12 md:h-9 md:w-9 rounded-lg border border-border-strong bg-surface-card cursor-pointer touch-manipulation hover:bg-surface-hover disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-surface-card"
-        prop.onClick (fun _ -> if not disabled then onClick ())
+        if locked then prop.ariaDisabled true
+        prop.className (
+            "inline-flex shrink-0 items-center justify-center h-12 w-12 md:h-9 md:w-9 rounded-lg border border-border-strong bg-surface-card touch-manipulation "
+            + (if locked then "cursor-not-allowed" else "cursor-pointer hover:bg-surface-hover")
+        )
+        prop.onClick (fun _ -> if not locked then onClick ())
         prop.children [
             match step with
-            | Earlier -> Icons.chevronLeft Icons.XS Icons.Default
-            | Later -> Icons.chevronRight Icons.XS Icons.Default
+            | Earlier -> Icons.chevronLeft Icons.XS color
+            | Later -> Icons.chevronRight Icons.XS color
         ]
     ]
 
@@ -46,7 +51,7 @@ let menuButton (testId: string) (label: string) (detail: string option) (isOpen:
         prop.ariaExpanded isOpen
         prop.className (
             if fill then
-                "flex w-full min-w-0 items-center justify-between gap-2 h-12 px-3 rounded-lg border border-border-strong bg-surface-card text-sm font-medium text-text-primary cursor-pointer touch-manipulation hover:bg-surface-hover"
+                $"flex w-full min-w-0 items-center justify-between gap-2 h-12 px-3 rounded-lg border border-border-strong bg-surface-card {FontSizes.sm} font-medium text-text-primary cursor-pointer touch-manipulation hover:bg-surface-hover"
             else
                 $"inline-flex min-w-0 items-center gap-2 h-12 md:h-9 px-3 rounded-lg border border-border-strong bg-surface-card {FontSizes.compactFromMd} font-medium text-text-primary cursor-pointer touch-manipulation hover:bg-surface-hover"
         )
@@ -71,18 +76,20 @@ let menuButton (testId: string) (label: string) (detail: string option) (isOpen:
 // ============================================
 
 /// Eine Option der Zeitraum-Auswahl: Kreis links (gewählt im Akzent), der Name, rechts gedämpft der Zeitraum („Jul –
-/// Dez“). Gewählt auf getönter Fläche. 48 px am Handy, 40 px am PC.
+/// Dez“). Gewählt auf getönter Fläche. 48 px am Handy, 40 px am PC. Die gewählte trägt `aria-current`: darauf setzt
+/// `PickerParts.ShortChoiceFor` beim Öffnen am PC den Fokus, ↑↓ bewegen ihn, die Markierung zeigt `:focus` wie bei
+/// `PickerParts.shortChoiceRow`.
 let periodOption (testId: string) (label: string) (hint: string) (isSelected: bool) (onClick: unit -> unit) : ReactElement =
     Html.button [
         prop.type' "button"
         prop.role "radio"
         prop.ariaChecked isSelected
+        if isSelected then prop.custom ("aria-current", "true")
         prop.custom ("data-testid", testId)
         prop.className (
-            if isSelected then
-                "flex w-full items-center gap-3 min-h-[48px] md:min-h-10 px-3 rounded-lg bg-accent/10 text-left cursor-pointer touch-manipulation"
-            else
-                "flex w-full items-center gap-3 min-h-[48px] md:min-h-10 px-3 rounded-lg text-left cursor-pointer touch-manipulation hover:bg-surface-hover"
+            "flex w-full items-center gap-3 min-h-[48px] md:min-h-10 px-3 rounded-lg text-left cursor-pointer touch-manipulation "
+            + "focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-accent "
+            + (if isSelected then "bg-accent/10" else "hover:bg-surface-hover")
         )
         prop.onClick (fun _ -> onClick ())
         prop.children [
@@ -113,24 +120,19 @@ let periodOptions (children: ReactElement list) : ReactElement =
         prop.children children
     ]
 
-/// Eine Monatsauswahl („Von“, „Bis“) unter „Frei“: Beschriftung 12 px gedämpft, darunter ein natives Auswahlfeld (am
-/// Handy 16 px Schrift und 48 px hoch). `options`: Wert und Text je Monat.
+/// Eine Monatsauswahl („Von“, „Bis“) unter „Frei“: Beschriftung 12 px gedämpft, darunter das Auswahlfeld des DS
+/// (`Input.select`, am Handy 16 px Schrift). `options`: Wert und Text je Monat.
 let monthSelect (testId: string) (label: string) (value: string) (options: (string * string) list) (onChange: string -> unit) : ReactElement =
     Html.label [
         prop.className "flex flex-1 min-w-0 flex-col gap-1"
         prop.children [
-            Html.span [ prop.className "text-xs text-text-secondary"; prop.text label ]
-            Html.select [
-                prop.custom ("data-testid", testId)
-                prop.className
-                    "w-full h-12 md:h-10 px-3 rounded-lg border border-border-strong bg-surface-input text-base md:text-sm text-text-primary cursor-pointer"
-                prop.value value
-                prop.onChange (fun (v: string) -> onChange v)
-                prop.children [
-                    for (v, text) in options do
-                        Html.option [ prop.key v; prop.value v; prop.text text ]
-                ]
-            ]
+            Html.span [ prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text label ]
+            Input.select
+                { Input.selectDefaults with
+                    Value = value
+                    OnChange = onChange
+                    Options = options |> List.map (fun (v, text) -> ({ Value = v; Label = text; Disabled = false } : Input.SelectOption))
+                    TestId = Some testId }
         ]
     ]
 
@@ -160,10 +162,11 @@ let private filterRow (row: FilterRow) : ReactElement =
             prop.onClick (fun _ -> onToggle ())
             prop.children [
                 MultiSelect.box state true
+                // Die Gruppe wie `ListRoles.primary`, aber halbfett (Report-Variante, Styleguide §2 „Auswahl“).
                 Html.span [
                     prop.className (
-                        if state = MultiSelect.Unchecked then "flex-1 min-w-0 truncate text-sm font-semibold text-text-muted"
-                        else "flex-1 min-w-0 truncate text-sm font-semibold text-text-primary"
+                        if state = MultiSelect.Unchecked then $"flex-1 min-w-0 truncate {ListRoles.primarySize} font-semibold text-text-muted"
+                        else $"flex-1 min-w-0 truncate {ListRoles.primarySize} font-semibold text-text-primary"
                     )
                     prop.text name
                 ]
@@ -183,23 +186,13 @@ let private filterRow (row: FilterRow) : ReactElement =
                 MultiSelect.box (if isSelected then MultiSelect.Checked else MultiSelect.Unchecked) true
                 Html.span [
                     prop.className (
-                        if isSelected then "flex-1 min-w-0 truncate text-sm text-text-primary"
-                        else "flex-1 min-w-0 truncate text-sm text-text-muted"
+                        if isSelected then $"flex-1 min-w-0 truncate {ListRoles.primary}"
+                        else $"flex-1 min-w-0 truncate {ListRoles.primarySize} font-medium text-text-muted"
                     )
                     prop.text name
                 ]
             ]
         ]
-
-/// Ein Textlink „Alle“ oder „Keine“ im Akzent, unterstrichen, mit 48 px Trefferfläche am Handy.
-let private filterLink (testId: string) (label: string) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        prop.className $"inline-flex items-center {TouchTargets.mobileOverlap} text-sm text-accent underline cursor-pointer touch-manipulation hover:text-text-primary"
-        prop.onClick (fun _ -> onClick ())
-        prop.text label
-    ]
 
 /// Die Kategorienauswahl: Suchfeld, „Alle“ und „Keine“, rechts „<n> von <m>“, darunter je Gruppe ein Kästchen mit Zahl
 /// und eingerückt ihre Kategorien. Wirkt sofort, ohne „Übernehmen“.
@@ -215,12 +208,13 @@ let categoryFilter
         prop.custom ("data-testid", "report-category-filter")
         prop.className "flex flex-col gap-2"
         prop.children [
-            Input.searchField "report-category-search" "Kategorie suchen" "Kategorie suchen" search onSearch
+            // Autofokus nur bei feinem Zeiger: am Handy kommt die Tastatur erst beim Tippen ins Feld (§7.9).
+            Input.searchFieldAutoFocus (Viewport.isFinePointer ()) "report-category-search" "Kategorie suchen" "Kategorie suchen…" search onSearch
             Html.div [
                 prop.className "flex items-center gap-4"
                 prop.children [
-                    filterLink "report-filter-all" "Alle" onAll
-                    filterLink "report-filter-none" "Keine" onNone
+                    Button.quietAccentLink "report-filter-all" "Alle" onAll
+                    Button.quietAccentLink "report-filter-none" "Keine" onNone
                     Html.span [
                         prop.custom ("data-testid", "report-filter-count")
                         prop.className "ml-auto text-xs text-text-secondary"
@@ -314,7 +308,7 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
     let sticky =
         match layout with
         | Wide -> "sticky left-0 z-10 text-left whitespace-nowrap px-2.5 min-w-[200px] w-[22%] max-w-[320px]"
-        | Narrow -> "sticky left-0 z-10 text-left whitespace-nowrap px-2 w-[136px] min-w-[136px] max-w-[136px] shadow-sticky-column"
+        | Narrow -> $"sticky left-0 z-10 text-left whitespace-nowrap px-2 w-[136px] min-w-[136px] max-w-[136px] {ReportTones.stickyColumnShadow}"
     let background =
         match row.Kind with
         | Total -> ReportTones.totalRow
@@ -345,12 +339,15 @@ let private rowHeader (layout: Layout) (row: Row) : ReactElement =
             | Section (isOpen, onToggle) -> toggle isOpen onToggle true
             | Group (isOpen, onToggle) -> toggle isOpen onToggle false
             | Item depth ->
+                // Am Handy rückt die feste Spalte (136 px) weniger ein, damit „Essen auswärts“ ganz steht.
+                let indent =
+                    match layout, depth with
+                    | Wide, 1 -> "pl-3.5"
+                    | Wide, _ -> "pl-7"
+                    | Narrow, 1 -> "pl-2"
+                    | Narrow, _ -> "pl-3.5"
                 Html.span [
-                    prop.className (
-                        match depth with
-                        | 1 -> $"block truncate pl-3.5 {FontSizes.compact} font-normal text-text-primary"
-                        | _ -> $"block truncate pl-7 {FontSizes.compact} font-normal text-text-primary"
-                    )
+                    prop.className $"block truncate {indent} {FontSizes.compact} font-normal text-text-primary"
                     prop.title row.Label
                     prop.text row.Label
                 ]
@@ -402,7 +399,11 @@ let private valueCell (layout: Layout) (row: Row) (column: Column) (cell: Cell o
             prop.key column.Key
             prop.className
                 $"{size} {weight} {divider} {cellBackground row.Kind column c.Tone} {toneClass c.Tone} font-mono tabular-nums text-right whitespace-nowrap border-b border-border-subtle"
-            prop.text c.Text
+            prop.children [
+                Html.text c.Text
+                // Gelb nie ohne Wort (§2): für Screenreader steht es dabei, wie „zu prüfen“ in den ruhigen Listen.
+                if c.Tone = Outlier then Html.span [ prop.className "sr-only"; prop.text " deutlich über dem Ø" ]
+            ]
         ]
     | None ->
         Html.td [
@@ -481,7 +482,7 @@ let table (testId: string) (layout: Layout) (firstColumn: string) (columns: Colu
                                 prop.className (
                                     match layout with
                                     | Wide -> "sticky top-0 left-0 z-20 h-[38px] px-2.5 bg-surface-card text-left text-xs font-medium text-text-secondary whitespace-nowrap border-b border-border-default"
-                                    | Narrow -> "sticky left-0 z-20 h-9 px-2 bg-surface-card text-left text-xs font-medium text-text-secondary whitespace-nowrap border-b border-border-default shadow-sticky-column"
+                                    | Narrow -> $"sticky left-0 z-20 h-9 px-2 bg-surface-card text-left text-xs font-medium text-text-secondary whitespace-nowrap border-b border-border-default {ReportTones.stickyColumnShadow}"
                                 )
                                 prop.text firstColumn
                             ]
