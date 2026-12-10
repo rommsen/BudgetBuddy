@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 22:39 -- Modeling / Backlog-Grooming
+
+**Type:** Modeling / Dismiss, Capture
+**Dismissed:**
+- design-system-taytp - "Kategorie-Picker vereinheitlichen und Split im Import auf das Design-System" (design-system): alle Fundstellen gelöscht, in ledger-ea70s aufgegangen
+- ledger-nb4tv - "Geldmarkt-ETF als Konto anlegen und den monatlichen Abgleich klären" (ledger): setzte ein manuelles YNAB-Konto voraus; das ETF-Konto kommt mit „Konto anlegen“ in BB (Etappe 4 Punkt 2)
+- ledger-ayjzq - "Sicht 'Für mich' für Lena in BB" (ledger): Roman, Lena nutzt BB so, wie es ist
+**Captured:**
+- ledger-u3f8d - G1 Bestandsreview ledger: angefangene „Neue Buchung“ und Filter gehen still verloren (bug)
+- ledger-k2p9w - G2 Bestandsreview ledger: „gelöscht“ nach Ursache statt „in YNAB gelöscht“ (refactor)
+**Sonst:** vier überholte Zeilen zum alten Sync-Ablauf und Quick Add aus banking-import-asr13 gestrichen; ledger-g47hp hängt jetzt an infrastructure-jsys4 statt an ledger-ayjzq; Index-Zählung und zwei erledigte Einträge im Backlog-Teil der Indizes bereinigt.
+
+---
+
 ## 2026-12-10 21:32 -- Modeling / Dismissed: budgeting-k7m3q
 
 **Type:** Modeling / Dismiss

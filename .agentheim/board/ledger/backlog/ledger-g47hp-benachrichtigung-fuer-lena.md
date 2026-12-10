@@ -16,7 +16,7 @@ prior_art: [ledger-xfjcp]
 Ziel-Lage: backlog. Offen: Kanal (Web-Push hinter Tailscale, Nachricht über einen Dienst,
 nur Zähler in der Sicht "Für mich"), Zeitpunkt (beim Zuweisen oder gebündelt), und ob
 Lena einen Browser-Zugang mit Push-Erlaubnis hat. Braucht vermutlich eine Architekt-Frage
-(Push ohne öffentlichen Endpunkt) und hängt praktisch an `ledger-ayjzq`.
+(Push ohne öffentlichen Endpunkt) und hängt an `infrastructure-jsys4` (Web-Push-Kanal).
 
 ## Why
 Aus `ledger-xfjcp`, Punkt 2: Lena soll von einer Rückfrage erfahren, ohne YNAB zu öffnen.
@@ -28,4 +28,4 @@ Zu verfeinern.
 - [ ] To be defined during refinement.
 
 ## Notes
-Kein Bau vor der Entscheidung zu `ledger-ayjzq`.
+`ledger-ayjzq` (Sicht „Für mich“) ist verworfen (Roman, 2026-12-10): Lena nutzt BB so, wie es ist. Kein Bau vor `infrastructure-jsys4`.
