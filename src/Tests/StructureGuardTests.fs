@@ -651,6 +651,21 @@ let isSessionBoundToLivePorts (session: string) : bool =
       "discardPendingChallenge", @"discardPendingChallengeWith\s+livePorts" ]
     |> List.forall (fun (name, body) -> isBoundExactlyTo name body session)
 
+/// Die Lese-Quellen des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3) in `liveIncomeExpensePort`. Das Rechnen und
+/// das Lesen mit echtem Kassenbuch sind über `incomeExpenseReportWith` mit eigenem Port getestet
+/// (`IncomeExpenseReportTests`), hier bleibt der Anschluss: Kategorienliste und Reihenfolge aus der Datenbank der
+/// Anwendung, Aktivität, Einnahmen je Payee und Unkategorisiertes aus den Abfragen des Kassenbuchs. Ein leerer Port oder
+/// vertauschte Quellen kompilierten.
+let isIncomeExpensePortWired (queryHandlers: string) : bool =
+    isBoundExactlyTo
+        "liveIncomeExpensePort"
+        (@"\{\s*LoadCategoryList\s*=\s*fun\s*\(\)\s*->\s*CategoryList\.loadWith\s+global\.Persistence\.getConnection"
+         + @"\s+LoadCategoryLayout\s*=\s*Budgeting\.Persistence\.loadCategoryLayout"
+         + @"\s+MonthlyActivity\s*=\s*Ledger\.QueryHandlers\.getMonthlyActivityByCategory"
+         + @"\s+PayeeShares\s*=\s*Ledger\.QueryHandlers\.getPayeeSharesByMonth"
+         + @"\s+UncategorizedByMonth\s*=\s*Ledger\.QueryHandlers\.getUncategorizedByMonth\s*\}")
+        queryHandlers
+
 /// Die Feld-Push-Fabriken in `Api.fs`: Name, Typ des Pushs im Kassenbuch und der Aufruf in `YnabClient`.
 let ynabPushFactories =
     [ "reviewMarkPush", "ReviewMarkPush", "updateReviewMark"
@@ -985,6 +1000,36 @@ let hostedServiceGuardTests =
         testCase "die Endpoints hängen an der echten Verbindung und an den echten Einstellungen" <| fun () ->
             let api = serverSources "Api.fs" |> List.exactlyOne |> snd
             Expect.isEmpty (findMissingApiWirings api) "sonst bleibt etwa der gespeicherte Wert bei geänderten Zugangsdaten liegen"
+
+        testCase "der Report Einnahmen und Ausgaben liest Kategorien, Aktivität, Einnahmen und Unkategorisiertes aus BBs Datenbank" <| fun () ->
+            let queryHandlers = serverSources "QueryHandlers.fs" |> List.find (fun (path, _) -> path = "Budgeting/QueryHandlers.fs") |> snd
+            Expect.isTrue (isIncomeExpensePortWired queryHandlers) "sonst rechnet der Report mit leeren oder falschen Quellen"
+
+        testCase "Gegenbeweis: ein falsch angeschlossener Report Einnahmen und Ausgaben wird erkannt" <| fun () ->
+            let real =
+                "let x = 1\n\n"
+                + "let liveIncomeExpensePort : IncomeExpensePort =\n"
+                + "    { LoadCategoryList = fun () -> CategoryList.loadWith global.Persistence.getConnection\n"
+                + "      LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout\n"
+                + "      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n"
+                + "      PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth\n"
+                + "      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth }\n"
+            Expect.isTrue (isIncomeExpensePortWired real) "richtig"
+            for original, replacement, label in
+                [ "CategoryList.loadWith global.Persistence.getConnection", "CategoryList.loadWith fakeConnection", "Liste aus fremder Datenbank"
+                  "fun () -> CategoryList.loadWith global.Persistence.getConnection", "fun () -> async.Return (Ok emptyList)", "leere Liste"
+                  "Budgeting.Persistence.loadCategoryLayout", "(fun () -> async.Return (Ok emptyCategoryLayout))", "leere Reihenfolge"
+                  "MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory", "MonthlyActivity = (fun _ _ -> async.Return Map.empty)", "keine Aktivität"
+                  "PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth", "PayeeShares = (fun _ _ -> async.Return [])", "keine Einnahmen"
+                  "UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = (fun _ -> async.Return [])", "kein Unkategorisiertes"
+                  "PayeeShares = Ledger.QueryHandlers.getPayeeSharesByMonth", "PayeeShares = Ledger.QueryHandlers.getCategoryMonthlyActivity", "Einnahmen aus anderer Abfrage"
+                  "getUncategorizedByMonth }\n", "getUncategorizedByMonth }\n    |> withoutIncome\n", "Zusatz in der Folgezeile" ] do
+                Expect.isFalse (isIncomeExpensePortWired (real.Replace(original, replacement))) label
+            Expect.isFalse
+                (isIncomeExpensePortWired (real.Replace("MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory", "MonthlyActivity = Ledger.QueryHandlers.getUncategorizedByMonth")
+                                               .Replace("UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth", "UncategorizedByMonth = Ledger.QueryHandlers.getMonthlyActivityByCategory")))
+                "Aktivität und Unkategorisiertes vertauscht"
+            Expect.isFalse (isIncomeExpensePortWired (real.Replace("let liveIncomeExpensePort", "// let liveIncomeExpensePort"))) "nur im Kommentar"
 
         testCase "Gegenbeweis: Takt, Trennen, TAN und Verwerfen ohne die Ports des Servers werden gemeldet" <| fun () ->
             let source (runTick: string) (disconnect: string) (confirm: string) (discard: string) =

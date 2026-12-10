@@ -98,13 +98,6 @@ let domainTests =
                   { Month = "2051-03-01"; Kind = CurrentMonth } ]
                 "März läuft"
 
-        testCase "der laufende Monat ist der des Berliner Kalendertags, die Uhr kommt als Parameter" <| fun () ->
-            let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
-            // 31.03.2051 23:30 UTC ist in Berlin schon der 1. April.
-            let berlinDay = berlinToday berlin (DateTime(2051, 3, 31, 23, 30, 0, DateTimeKind.Utc))
-            let months = reportMonths (month 2051 3) (month 2051 4) berlinDay
-            Expect.equal (months |> List.map (fun m -> m.Month, m.Kind)) [ "2051-03-01", PastMonth; "2051-04-01", CurrentMonth ] "April läuft"
-
         testCase "Durchschnitt über die vollen Monate, ein Monat ohne Buchung zählt mit 0, der laufende nicht" <| fun () ->
             let f = reportFigures q1Running [ 90m; 0m; 500m ]
             Expect.equal f.Average (Some (eur 45m)) "(90 + 0) / 2, März zählt nicht"
@@ -243,6 +236,16 @@ let domainTests =
             Expect.equal report.Net.Average (Some (eur 332.5m)) "Netto-Durchschnitt über Januar und Februar"
             Expect.equal report.FullMonths 2 "zwei volle Monate"
 
+        testCase "eine Kategorie ohne bekannte Gruppe steht in „Ohne Gruppe“ am Ende, eine interne nicht" <| fun () ->
+            let groupId, food, loose, intern = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let list : CL.CategoryList =
+                { Groups = [ { Group = listedGroup groupId "Alltag" 0; Categories = [ listed (Some groupId) food "Lebensmittel" CL.Normal 0 ] } ]
+                  Ungrouped = [ listed None loose "Lose" CL.Normal 0; listed None intern "Intern" CL.OtherInternal 1 ] }
+            Expect.equal
+                (Server.Budgeting.QueryHandlers.reportGroupsOf emptyCategoryLayout list)
+                [ "Alltag", [ food, "Lebensmittel" ]; "Ohne Gruppe", [ loose, "Lose" ] ]
+                "„Ohne Gruppe“ als letzte Gruppe, nur mit der normalen Kategorie"
+
         testCase "Unkategorisiertes steht als „Ohne Kategorie“ und zählt in die Ausgaben" <| fun () ->
             let report =
                 incomeExpenseReport
@@ -332,6 +335,9 @@ let queryTests =
             seedObserved (observed (day 2051 1 28) 3000m (Some "Arbeitgeber T5ke3") (cat inflowId InflowCategoryName))
             seedObserved (observed (day 2051 2 27) 3100m (Some "Arbeitgeber T5ke3") (cat inflowId InflowCategoryName))
             seedObserved (observed (day 2051 2 3) 40m None (cat inflowId InflowCategoryName))
+            // Monatsgrenze: der letzte Tag des letzten Monats gehört dazu, der Erste des Folgemonats nicht.
+            seedObserved (observed (day 2051 3 31) 50m (Some "Arbeitgeber T5ke3") (cat inflowId InflowCategoryName))
+            seedObserved (observed (day 2051 4 1) 777m (Some "Arbeitgeber T5ke3") (cat inflowId InflowCategoryName))
             seedObserved
                 { observed (day 2051 1 10) 150m (Some "Kasse T5ke3") (cat food "Split") with
                     Splits =
@@ -369,10 +375,10 @@ let queryTests =
             Expect.equal (report.Months |> List.map (fun m -> m.Kind)) [ PastMonth; PastMonth; CurrentMonth ] "März läuft"
             Expect.equal
                 (report.Income |> List.map (fun r -> r.Payee, amounts r.Figures))
-                [ Some "Arbeitgeber T5ke3", [ 3000m; 3100m; 0m ]
+                [ Some "Arbeitgeber T5ke3", [ 3000m; 3100m; 50m ]
                   Some "Kasse T5ke3", [ 200m; 0m; 0m ]
                   None, [ 0m; 40m; 0m ] ]
-                "nur Inflow, Split-Anteil, ohne Payee in einer Zeile, ohne Überträge und gelöschte"
+                "nur Inflow, Split-Anteil, ohne Payee in einer Zeile, ohne Überträge und gelöschte, bis zum letzten Tag des Zeitraums"
             Expect.equal
                 (report.Expenses |> List.map (fun g -> g.Name, g.Categories |> List.map (fun c -> c.Name, amounts c.Figures)))
                 [ "Alltag", [ "Tanken", [ 0m; 0m; 55m ]; "Lebensmittel", [ 130m; 70m; 0m ]; "Ausgeblendet", [ 12m; 0m; 0m ] ]
@@ -383,10 +389,10 @@ let queryTests =
                 (Some ("Ohne Kategorie", [ 0m; 9m; 0m ]))
                 "Unkategorisiertes"
             Expect.equal (amounts report.ExpenseSum) [ 142m; 149m; 55m ] "Summe der Ausgaben mit „Ohne Kategorie“"
-            Expect.equal (amounts report.Net) [ 3058m; 2991m; -55m ] "Netto"
+            Expect.equal (amounts report.Net) [ 3058m; 2991m; -5m ] "Netto"
             Expect.equal report.FullMonths 2 "Januar und Februar"
 
-        testCase "die Aktivität je Kategorie gleicht getMonthlyActivityByCategory mit umgekehrtem Vorzeichen" <| fun () ->
+        testCase "die Ausgaben einer Kategorie gleichen der Aktivität auf der Budget-Seite mit umgekehrtem Vorzeichen" <| fun () ->
             initialize ()
             let inflowId, groupId = Guid.NewGuid(), Guid.NewGuid()
             let a, b = Guid.NewGuid(), Guid.NewGuid()
@@ -430,4 +436,29 @@ let queryTests =
                     (month 2052 6)
                 |> run
             Expect.equal result (Error Server.Budgeting.QueryHandlers.InflowCategoryMissingText) "Meldung"
+
+        testCase "der Endpoint nimmt als laufenden Monat den des Berliner Kalendertags" <| fun () ->
+            // Belegt den Anschluss der Uhr in `budgetApiWith` (`today ()`, Berliner Tag): mit dem UTC-Tag liefe um
+            // 23:30 UTC am 31.03. noch der März. Liest über `liveIncomeExpensePort` die geteilte Datenbank, deshalb eine
+            // eigene Inflow-Kategorie in einer ausgeblendeten, gelöschten Gruppe, die kein Picker anbietet.
+            initialize ()
+            let groupId, inflowId = Guid.NewGuid(), Guid.NewGuid()
+            do
+                use conn = Persistence.getConnection ()
+                CL.createSchemaOn conn
+                CL.upsertOn
+                    conn
+                    ([ { listedGroup groupId "Internal Master Category T5ke3" 999 with HiddenInYnab = true; DeletedInYnab = true } ],
+                     [ { listed (Some groupId) inflowId InflowCategoryName CL.ReadyToAssign 0 with HiddenInYnab = true; DeletedInYnab = true } ])
+            let api =
+                Server.Api.budgetApiWith
+                    (fun _ -> async { return None })
+                    (fun _ _ -> failwith "kein YNAB")
+                    (fun _ _ -> failwith "kein YNAB")
+                    (fun () -> DateTime(2051, 3, 31, 23, 30, 0, DateTimeKind.Utc))
+                    (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            match api.getIncomeExpenseReport { FirstMonth = "2051-03-01"; LastMonth = "2051-04-01" } |> run with
+            | Ok report ->
+                Expect.equal (report.Months |> List.map (fun m -> m.Month, m.Kind)) [ "2051-03-01", PastMonth; "2051-04-01", CurrentMonth ] "April läuft"
+            | Error message -> failtest $"Report erwartet, war: {message}"
     ]
