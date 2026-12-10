@@ -1267,7 +1267,7 @@ export const STATES = [
     name: "reports-buchungen",
     route: "/reports",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    reach: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="report-cell"][aria-pressed="true"]')),
+    reach: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="report-cell"][aria-current="true"]')),
     mock: async (page) => {
       await mockApp(page);
       await mockReport(page, { long: true });

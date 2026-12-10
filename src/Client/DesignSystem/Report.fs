@@ -442,7 +442,7 @@ let private valueCell (layout: Layout) (row: Row) (column: Column) (cell: Cell o
                         prop.type' "button"
                         prop.custom ("data-testid", "report-cell")
                         prop.custom ("data-report-cell", $"{row.Key}|{column.Key}")
-                        prop.custom ("aria-pressed", a.Selected)
+                        if a.Selected then prop.custom ("aria-current", "true")
                         prop.ariaLabel a.Label
                         // 33 px: die Zeile (34 px) ohne ihre Linie, damit der ganze Platz der Zelle den Klick nimmt.
                         prop.className $"flex w-full h-[33px] items-center justify-end {padding} cursor-pointer hover:ring-1 hover:ring-inset hover:ring-border-strong"
@@ -693,7 +693,7 @@ let figureTiles (tiles: (string * string) list) : ReactElement =
 
 /// Ein Monat im Sheet einer Zeile: Name („Nov“, „Dez · läuft“), Balken (`Width` in Prozent des größten Monats) und
 /// Betrag. Der laufende gedämpft, ein Ausreißer mit gelbem Balken auf gelb hinterlegter Zeile. `Selected`: der Monat,
-/// dessen Buchungen darunter stehen.
+/// dessen Buchungen darunter stehen, mit Akzentkante links und `aria-current`.
 type MonthLine = {
     Key: string
     Month: string
@@ -732,11 +732,16 @@ let monthLines (lines: MonthLine list) : ReactElement =
                         Html.button [
                             prop.type' "button"
                             prop.custom ("data-testid", "report-drill-month")
-                            prop.custom ("aria-pressed", line.Selected)
+                            if line.Selected then prop.custom ("aria-current", "true")
                             prop.ariaLabel line.Label
                             prop.className (
                                 $"grid w-full h-12 grid-cols-[72px_minmax(0,1fr)_78px] items-center gap-2.5 px-5 {FontSizes.compact} text-left cursor-pointer touch-manipulation "
-                                + (if line.Outlier then ReportTones.outlierLine else "hover:bg-surface-hover")
+                                // Gewählt: Akzentkante links (§2), die Fläche blass im Akzent; ein Ausreißer behält
+                                // seine gelbe Fläche.
+                                + (if line.Outlier then ReportTones.outlierLine
+                                   elif line.Selected then ListRoles.selectedFill
+                                   else "hover:bg-surface-hover")
+                                + (if line.Selected then $" {ListRoles.selectedEdge}" else "")
                             )
                             prop.onClick (fun _ -> line.OnClick ())
                             prop.children [
