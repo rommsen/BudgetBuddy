@@ -5,6 +5,20 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 10:09 -- Review-Lauf: ledger-j7ke3
+
+**Type:** Review / Review-Lauf
+**Bereich:** ledger-j7ke3 (ba645822)
+**Agents:** review-frontend, review-tests, review-design
+**Funde:** behoben 17 (Frontend 3, Tests 8, Design 6), verworfen 1, Rückfrage 2 (beantwortet), Ticket 0, Kann-Sammlung 1
+**Commits:** 4ef96e55, 9cb5b2e1
+**Behoben:** Bank und Bestätigt im Minus rot, Abweichung 14 px und Zeilen 12 px (Rückfragen, Entscheidung Roman); deviatingAccountIds und sidebarAccountHint in State, ein Platz-Helfer für Handy und PC, today als Parameter; Reihenfolgen-Test über alle Folgen mit Ok und Error, Fehler nach Erfolg, Grenze halber Cent, tautologische Tests gestrichen, gemeinsames rootModel; dl/dt/dd, Styleguide §4 und §5, Vorschau unter Card
+**Kann-Sammlung:** ledger: Radius-Token für 10 px
+**Verworfen:** Design W2 (bei Fehler nach Erfolg den alten Stand behalten), widerspricht dem Kriterium „scheitert der Aufruf, fehlt die Anzeige still“; der Sprung beim ersten Laden steht als Frage in Prüflistenpunkt t10
+**Verifikation:** VERIFY: PASS (dotnet 6835 grün, node 456 grün), Gegenproben je rot
+
+---
+
 ## 2026-12-10 09:39 -- Task verified and completed: ledger-j7ke3 - "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
 
 **Type:** Work / Task completion
