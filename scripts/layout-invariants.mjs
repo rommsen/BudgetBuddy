@@ -447,15 +447,23 @@ function measureInPage({ mobile, narrow, touchMin, inputFontMin, contrastMin, ch
     for (const row of document.querySelectorAll("thead tr")) {
       const cells = [...row.children].filter(shown);
       let previous = null;
+      // Die rechte Kante der Köpfe, die beim seitlichen Scrollen stehen bleiben (`sticky` mit `left`, die Ecke einer
+      // Tabelle mit fester erster Spalte). Ein Kopf, dessen Kasten schon darunter liegt, ist weggescrollt und wird
+      // nicht mit ihnen verglichen (Review zu budgeting-rp097: die gewählte Zelle rollt die Karte seitlich).
+      let pinnedRight = -Infinity;
       for (const th of cells) {
         if (th.scrollWidth > th.clientWidth + tol) report(8, th, `scrollWidth ${th.scrollWidth} > clientWidth ${th.clientWidth}`);
         const range = document.createRange();
         range.selectNodeContents(th);
         const text = range.getBoundingClientRect();
-        if (text.width > 0) {
+        const style = getComputedStyle(th);
+        const pinned = style.position === "sticky" && style.left !== "auto";
+        const under = !pinned && th.getBoundingClientRect().left < pinnedRight - tol;
+        if (text.width > 0 && !under) {
           if (previous && text.left < previous.right - tol) report(8, th, `Text beginnt bei ${round(text.left)}, der Kopf davor endet bei ${round(previous.right)}`);
           previous = text;
         }
+        if (pinned) pinnedRight = Math.max(pinnedRight, th.getBoundingClientRect().right);
       }
     }
   }
@@ -806,6 +814,9 @@ export async function measureSticky(page, { where = "" } = {}) {
     const outer = heads.filter((h) => !heads.some((o) => o !== h && o.el.contains(h.el)));
     for (let i = 0; i < outer.length; i++) {
       for (let j = i + 1; j < outer.length; j++) {
+        // Zellen derselben Tabellenzeile stehen nebeneinander; überlappen sie, ist eine nach seitlichem Scrollen unter
+        // die feste erste Spalte geglitten, wie gewollt (Review zu budgeting-rp097).
+        if (outer[i].el.matches("th, td") && outer[i].el.parentElement === outer[j].el.parentElement) continue;
         const a = outer[i].r;
         const b = outer[j].r;
         const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);

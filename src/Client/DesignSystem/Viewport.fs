@@ -136,6 +136,16 @@ let focusAndReveal (fieldSelector: string) (revealId: string) =
 // Body scroll lock (counted, so nested sheets don't fight over the styles)
 // ---------------------------------------------------------------------------
 
+/// Rollt das Element `selector` im nächsten Frame (nach dem Render) in das Bild seines Scrollbereichs, nur so weit wie
+/// nötig (`inline` und `block` „nearest“): ein ganz sichtbares Element bleibt stehen. Die gewählte Zelle eines Reports,
+/// wenn das Panel daneben die Karte schmaler macht (budgeting-rp097).
+let revealNearest (selector: string) =
+    window.requestAnimationFrame (fun _ ->
+        let element = document.querySelector selector
+        if not (isNull element) then
+            element?scrollIntoView (createObj [ "block" ==> "nearest"; "inline" ==> "nearest" ]) |> ignore)
+    |> ignore
+
 /// Gibt dem Feld `fieldSelector` den Fokus, ohne zu rollen (Taste „/“ im Kassenbuch, ledger-cnaz3).
 let focusField (fieldSelector: string) =
     let field = document.querySelector fieldSelector

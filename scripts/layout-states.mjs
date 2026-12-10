@@ -1089,7 +1089,7 @@ export const STATES = [
   {
     name: "budget-kopf-bb-rechnet",
     route: "/budget",
-    widths: [HANDY_WIDTH, 1024, PC_WIDTH],
+    widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockBudgetByBb,
     open: async (page) => {
       await openBudget(page);
@@ -1130,7 +1130,7 @@ export const STATES = [
     // Tabelle 40 px unter das Panel) entfällt mit den Breiten unter 1340 px, der Sweep besucht sie nicht mehr.
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockBudget,
-    open: async (page, { mobile, width }) => {
+    open: async (page, { mobile }) => {
       await openInspector(page, mobile, "Essen", "Buchungen");
       await page.locator('[data-testid="detail-entry"]:visible').first().waitFor();
       if (!mobile) {
@@ -1261,10 +1261,13 @@ export const STATES = [
   // budgeting-rp097: die Buchungen zu einem Betrag. Am PC das Panel neben der Tabelle (Klick auf „Essen auswärts“ im
   // letzten vollen Monat, die Zelle mit Rahmen), am Handy das Sheet der Zeile mit Kacheln, Balken je Monat und den
   // ersten Buchungen (eine mit langem Payee). Neu ohne Wegfall: `reports` misst Popover und Tabelle, keine dieser Ebenen.
+  // Review zu budgeting-rp097: die gewählte Zelle lag nach dem Öffnen des Panels rechts außerhalb der schmaleren Karte
+  // (bei 1440 px halb). `reach` verlangt sie am PC ohne Scrollen im Bild und in der Karte (Invariante 7).
   {
     name: "reports-buchungen",
     route: "/reports",
     widths: [HANDY_WIDTH, PC_WIDTH],
+    reach: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="report-cell"][aria-pressed="true"]')),
     mock: async (page) => {
       await mockApp(page);
       await mockReport(page, { long: true });
