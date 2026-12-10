@@ -79,3 +79,17 @@ freigegebenen Skizze, Board B (PC) und Board D (Handy). Zwei Zustände je gewäh
 - Der Bankvergleich gilt nur für Konten mit Bankstand: heute das Comdirect-Girokonto und die ING-Importkonten.
 - Die Regel „bestätigt“ (ohne `importid`, Nachtrag ADR 0114) steht in der Prüfliste zur Entscheidung; die Anzeige hängt
   nicht davon ab.
+
+## Verifier note (iteration 1, FAIL)
+- Kriterium „geladen mit dem Kassenbuch und neu nach einem Abruf („Abrufen“)“ nur zum Teil erfüllt: Der Vergleich lädt nur
+  über das Ledger-`LoadBalances`. `src/Client/State.fs` (`FetchFinished`, `fetchExternalCmd`, etwa Zeile 591–596) schickt
+  `LoadBalances` nur `if isLedgerPage model.CurrentPage`. Startet Roman „Abrufen“ auf der Übersicht, bleibt
+  `model.Ledger.BankComparison` alt, und die Seitenleiste am PC (`src/Client/View.fs:41-56`, auf jeder Seite) zeigt
+  ein veraltetes „weicht ab“, bis das Kassenbuch wieder geöffnet wird. Kein Test deckt den Abruf außerhalb des
+  Kassenbuchs ab.
+- README-Deltas (ledger und banking-import) behaupten das Neuladen nach jedem „Abrufen“ ohne diese Grenze.
+- Vorschlag: den Vergleich nach jedem beendeten Abruf neu laden, egal auf welcher Seite (eigenes `LoadBankComparison`
+  oder außerhalb des `isLedgerPage`-Zweigs), dasselbe für „Jetzt spiegeln“ prüfen. Test über das echte Top-Level-`update`,
+  rot vor dem Fix. Danach die Delta-Sätze an das echte Verhalten anpassen.
+- Sonst grün: `./verify.sh` PASS (dotnet 6834, node 456), beide `check:readme-delta` Exit 0, Skizzenvergleich der
+  Abweichungs-Screenshots ohne ungenannte Abweichung. Sweeps nicht gelaufen (Abbruch beim ersten Fund).
