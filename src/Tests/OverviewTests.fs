@@ -81,20 +81,7 @@ let monthSummaryTests =
             Expect.equal (monthKey (DateTime(2026, 1, 31))) "2026-01-01" "Januar"
     ]
 
-let private rootModel (page: Page) : State.Model =
-    let settingsModel, _ = Components.Settings.State.init ()
-    let rulesModel, _ = Components.Rules.State.init ()
-    let ledgerModel, _ = Components.Ledger.State.init ()
-    { CurrentPage = page
-      Feedback = None
-      Pwa = Pwa.initialState
-      Settings = settingsModel
-      Fetch = Components.Fetch.Types.init
-      Rules = rulesModel
-      Ledger = ledgerModel
-      Budget = Components.Budget.Types.init ()
-      Overview = Components.Overview.Types.init
-      SettingsReturn = Overview }
+let private rootModel = RootModelFixture.rootModel
 
 let private dispatched (cmd: Elmish.Cmd<State.Msg>) : State.Msg list =
     let collected = ResizeArray<State.Msg>()
