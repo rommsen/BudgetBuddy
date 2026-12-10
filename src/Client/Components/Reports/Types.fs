@@ -354,6 +354,143 @@ let amountText (net: bool) (amount: decimal) : string =
     else text
 
 // ============================================
+// Tabelle
+// ============================================
+
+/// Eine Spalte nach der ersten: ein Monat (Stelle in `Months`), der Durchschnitt oder die Summe.
+type ColumnSlot =
+    | MonthSlot of index: int * month: ReportMonth
+    | AverageSlot
+    | TotalSlot
+
+/// Die Spalten: am PC die Monate ältester zuerst, dann Ø und Summe; am Handy Ø, die Monate neueste zuerst, dann Summe
+/// (Skizze Board A und C).
+let columnSlots (desktop: bool) (report: IncomeExpenseReport) : ColumnSlot list =
+    let months = report.Months |> List.mapi (fun i m -> MonthSlot (i, m))
+    if desktop then months @ [ AverageSlot; TotalSlot ] else [ AverageSlot ] @ List.rev months @ [ TotalSlot ]
+
+/// Kopf einer Spalte: Schlüssel („2026-07-01“, „avg“, „total“), Text, Zusatz („· läuft“), laufender Monat, Linie davor
+/// (am PC vor Ø) und ein `title`.
+type TableColumn = {
+    Key: string
+    Label: string
+    Note: string option
+    Running: bool
+    Divider: bool
+    Title: string option
+}
+
+let private columnOf (desktop: bool) (report: IncomeExpenseReport) (slot: ColumnSlot) : TableColumn =
+    match slot with
+    | MonthSlot (_, month) ->
+        let label, note = monthHeader month
+        { Key = month.Month; Label = label; Note = note; Running = month.Kind = CurrentMonth; Divider = false; Title = None }
+    | AverageSlot ->
+        let full = report.Months |> List.filter (fun m -> m.Kind = PastMonth)
+        let title =
+            match full with
+            | [] -> None
+            | _ -> Some $"Durchschnitt über {shortMonthLabel (List.head full).Month} bis {shortMonthLabel (List.last full).Month}"
+        { Key = "avg"; Label = averageHeader report.FullMonths; Note = None; Running = false; Divider = desktop; Title = title }
+    | TotalSlot -> { Key = "total"; Label = "Summe"; Note = None; Running = false; Divider = false; Title = None }
+
+/// Die Köpfe der Spalten nach der ersten, in der Folge von `columnSlots`.
+let tableColumns (desktop: bool) (report: IncomeExpenseReport) : TableColumn list =
+    columnSlots desktop report |> List.map (columnOf desktop report)
+
+/// Eine Zelle: der Text des Betrags (leer: kein Ø ohne vollen Monat) und sein Ton.
+type TableCell = { Text: string; Tone: AmountTone }
+
+/// Die Art einer Zeile. Abschnitt und Gruppe tragen, was sie klappen, und ob sie offen sind; `NoCategoryRow` ist der
+/// leere Zustand, wenn alle Kategorien abgewählt sind.
+type TableRowKind =
+    | SectionRow of fold: Fold * isOpen: bool
+    | GroupRow of fold: Fold * isOpen: bool
+    | ItemRow of depth: int
+    | TotalRow
+    | NoCategoryRow
+
+/// Eine Zeile: `Cells` in der Folge der Spalten; leer lässt die Zellen frei (Kopf eines offenen Abschnitts).
+type TableRow = { Key: string; Label: string; Kind: TableRowKind; Cells: TableCell list }
+
+/// Die Art einer Zeile für die Töne: eine Zeile darunter (Ø gedämpft), eine Summe oder Netto.
+type private Line =
+    | DetailLine
+    | SumLine
+    | NetLine
+
+/// Die Zellen einer Zeile in der Folge der Spalten. `outliers`: die Monate mit gelber Zelle (nur Ausgabenzeilen).
+let private cellsOf (slots: ColumnSlot list) (line: Line) (outliers: string list) (figures: ReportFigures) : TableCell list =
+    let net = line = NetLine
+    let cell soft outlier (amount: decimal) : TableCell =
+        { Text = amountText net amount; Tone = amountTone net soft outlier amount }
+    slots
+    |> List.map (fun slot ->
+        match slot with
+        | MonthSlot (index, month) ->
+            let amount = figures.ByMonth |> List.tryItem index |> Option.map (fun m -> m.Amount) |> Option.defaultValue 0m
+            cell (month.Kind <> PastMonth) (List.contains month.Month outliers) amount
+        | AverageSlot ->
+            match figures.Average with
+            | Some average -> cell (line = DetailLine) false average.Amount
+            | None -> { Text = ""; Tone = AmountMuted }
+        | TotalSlot -> cell false false figures.Total.Amount)
+
+/// Der Satz des leeren Zustands unter „Ausgaben“.
+[<Literal>]
+let NoCategoryText = "Keine Kategorie gewählt."
+
+/// Die Zeilen der Tabelle: Einnahmen je Payee mit Summe, Ausgaben je Gruppe mit ihren Kategorien, „Ohne Kategorie“, die
+/// Summe der Ausgaben und Netto. Ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile, „Summe Einnahmen“ steht
+/// nur bei offenem Abschnitt. `noCategory`: alle Kategorien sind abgewählt, unter „Ausgaben“ steht zuerst der leere
+/// Zustand. `report` ist der Report nach dem Filter (`withoutCategories`).
+let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: IncomeExpenseReport) : TableRow list =
+    let slots = columnSlots desktop report
+    let opened = isOpen desktop toggled
+    let section key label fold (sum: ReportFigures) : TableRow =
+        let isOpenNow = opened fold
+        { Key = key
+          Label = label
+          Kind = SectionRow (fold, isOpenNow)
+          Cells = if isOpenNow then [] else cellsOf slots SumLine [] sum }
+    let total key label line figures : TableRow =
+        { Key = key; Label = label; Kind = TotalRow; Cells = cellsOf slots line [] figures }
+    let expenseItem (depth: int) (row: ExpenseRow) : TableRow =
+        { Key = (match row.CategoryId with Some id -> string id | None -> "ohne-kategorie")
+          Label = row.Name
+          Kind = ItemRow depth
+          Cells = cellsOf slots DetailLine row.Outliers row.Figures }
+    [ yield section "income" "Einnahmen" IncomeSection report.IncomeSum
+      if opened IncomeSection then
+          for income in report.Income do
+              yield
+                  // „payee:“ vor einem Namen, „payee-ohne“ ohne Payee: kein Name erreicht den Schlüssel ohne Payee.
+                  { Key = (match income.Payee with Some payee -> "payee:" + payee | None -> "payee-ohne")
+                    Label = income.Payee |> Option.defaultValue "ohne Payee"
+                    Kind = ItemRow 1
+                    Cells = cellsOf slots DetailLine [] income.Figures }
+          yield total "income-sum" "Summe Einnahmen" SumLine report.IncomeSum
+      yield section "expenses" "Ausgaben" ExpenseSection report.ExpenseSum
+      if opened ExpenseSection then
+          if noCategory then
+              yield { Key = "no-category"; Label = NoCategoryText; Kind = NoCategoryRow; Cells = [] }
+          for group in report.Expenses do
+              let fold = GroupFold group.Name
+              yield
+                  { Key = "group-" + group.Name
+                    Label = group.Name
+                    Kind = GroupRow (fold, opened fold)
+                    Cells = cellsOf slots SumLine [] group.Sum }
+              if opened fold then
+                  for row in group.Categories do
+                      yield expenseItem 2 row
+          match report.Uncategorized with
+          | Some row -> yield expenseItem 1 row
+          | None -> ()
+          yield total "expense-sum" "Summe Ausgaben" SumLine report.ExpenseSum
+      yield total "net" "Netto" NetLine report.Net ]
+
+// ============================================
 // Modell
 // ============================================
 
