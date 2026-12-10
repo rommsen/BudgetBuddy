@@ -1237,6 +1237,8 @@ export const STATES = [
   // langem Namen). Am PC mit offenem Zeitraum-Menü (Popover über der Tabelle mit festem Kopf und fester erster Spalte),
   // am Handy die Tabelle mit fester Kategoriespalte, aufgeklappter Gruppe und Wischen; das Sheet dort ist das gemeinsame
   // `BottomSheet`, das andere Zustände messen. Neu ohne Wegfall: die Seite zeigte kein Zustand.
+  // Bug aus Iteration 3: Der Tipp auf „Freizeit“ rollte den Wischbereich um 8 px, und die feste Ecke lag dann über dem
+  // festen Kopf (Invariante 6). Seitdem steht der Kopf nur am PC fest (`Report.headerCell`).
   {
     name: "reports",
     route: "/reports",

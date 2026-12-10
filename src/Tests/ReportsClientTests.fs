@@ -160,23 +160,23 @@ let private food, dining, fuel = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
 let private row (id: Guid option) (name: string) (amounts: decimal list) : ExpenseRow =
     { CategoryId = id; Name = name; Figures = figuresOf q4 amounts; Outliers = [] }
 
+/// Das Beispiel, wie der Server es rechnet (`Domain.incomeExpenseReport`), damit kein Test das Client-eigene
+/// `figuresOf` mit sich selbst vergleicht. „Essen auswärts“ und „Alltag“ haben einen Ø mit halbem Cent (15,005 und
+/// 165,005), der kaufmännisch aufrundet.
 let private sample : IncomeExpenseReport =
-    let everyday = [ row (Some food) "Lebensmittel" [ 100m; 200m; 50m ]; row (Some dining) "Essen auswärts" [ 30m; 0m; 9m ] ]
-    let mobility = [ row (Some fuel) "Tanken" [ 60m; 61m; 0m ] ]
-    let sum rows = rows |> List.map (fun r -> r.Figures.ByMonth |> List.map (fun x -> x.Amount)) |> List.reduce (List.map2 (+))
-    let income = [ 1000m; 1000m; 0m ]
-    let expenses = List.map2 (+) (List.map2 (+) (sum everyday) (sum mobility)) [ 0m; 5m; 0m ]
-    { Months = q4
-      FullMonths = 2
-      FirstBookingMonth = Some "2024-02-01"
-      Income = [ { Payee = Some "Arbeitgeber"; Figures = figuresOf q4 income } ]
-      IncomeSum = figuresOf q4 income
-      Expenses =
-        [ { Name = "Alltag"; Categories = everyday; Sum = figuresOf q4 (sum everyday) }
-          { Name = "Mobilität"; Categories = mobility; Sum = figuresOf q4 (sum mobility) } ]
-      Uncategorized = Some (row None "Ohne Kategorie" [ 0m; 5m; 0m ])
-      ExpenseSum = figuresOf q4 expenses
-      Net = figuresOf q4 (List.map2 (-) income expenses) }
+    let day (month: int) = DateTime(2026, month, 1)
+    let spent (pairs: (int * decimal) list) = pairs |> List.map (fun (month, amount) -> day month, eur -amount)
+    Server.Budgeting.Domain.incomeExpenseReport
+        { Months = Server.Budgeting.Domain.reportMonths (day 10) (day 12) (DateOnly(2026, 12, 10))
+          FirstBooking = Some (DateTime(2024, 2, 13))
+          Income = [ Some "Arbeitgeber", day 10, eur 1000m; Some "Arbeitgeber", day 11, eur 1000m ]
+          Groups = [ "Alltag", [ food, "Lebensmittel"; dining, "Essen auswärts" ]; "Mobilität", [ fuel, "Tanken" ] ]
+          Activity =
+            Map.ofList
+                [ food, spent [ 10, 100m; 11, 200m; 12, 50m ]
+                  dining, spent [ 10, 30.01m; 12, 9m ]
+                  fuel, spent [ 10, 60m; 11, 61m ] ]
+          Uncategorized = spent [ 11, 5m ] }
 
 let private amounts (figures: ReportFigures) = figures.ByMonth |> List.map (fun x -> x.Amount)
 
@@ -199,6 +199,7 @@ let filterTests =
             Expect.isSome shown.Uncategorized "bleibt"
 
         testCase "ohne Abwahl bleibt der Report, wie der Server ihn rechnet" <| fun () ->
+            Expect.equal (sample.Expenses.Head.Categories.[1].Figures.Average) (Some (eur 15.01m)) "halber Cent im Beispiel"
             Expect.equal (withoutCategories Set.empty sample) sample "unverändert"
 
         testCase "der Durchschnitt nach dem Filter rundet wie der Server" <| fun () ->
@@ -446,4 +447,92 @@ let menuTests =
             Expect.isFalse (State.isPageReady (model Loading)) "lädt"
             Expect.isTrue (State.isPageReady (model (Success sample))) "geladen"
             Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"
+    ]
+
+// ============================================
+// Aufbau der Tabelle
+// ============================================
+
+let private labels (rows: TableRow list) = rows |> List.map (fun r -> r.Label)
+
+let private rowNamed (label: string) (rows: TableRow list) = rows |> List.find (fun r -> r.Label = label)
+
+/// Die Zelle einer Zeile in der Spalte `key`.
+let private cellAt (desktop: bool) (report: IncomeExpenseReport) (key: string) (row: TableRow) : TableCell =
+    let index = tableColumns desktop report |> List.findIndex (fun c -> c.Key = key)
+    row.Cells.[index]
+
+[<Tests>]
+let tableTests =
+    testList "Report Einnahmen und Ausgaben: Aufbau der Tabelle" [
+        testCase "die Spalten am PC: Monate ältester zuerst, dann Ø und Summe; am Handy Ø, Monate neueste zuerst, Summe" <| fun () ->
+            Expect.equal
+                (tableColumns true sample |> List.map (fun c -> c.Key))
+                [ "2026-10-01"; "2026-11-01"; "2026-12-01"; "avg"; "total" ]
+                "PC"
+            Expect.equal
+                (tableColumns false sample |> List.map (fun c -> c.Key))
+                [ "avg"; "2026-12-01"; "2026-11-01"; "2026-10-01"; "total" ]
+                "Handy"
+            for desktop in [ true; false ] do
+                for row in tableRows desktop Set.empty false sample do
+                    if not row.Cells.IsEmpty then
+                        Expect.equal row.Cells.Length 5 $"{row.Label}: eine Zelle je Spalte"
+
+        testCase "„Ohne Kategorie“ steht nach den Gruppen und vor „Summe Ausgaben“, Netto zuletzt" <| fun () ->
+            Expect.equal
+                (labels (tableRows true Set.empty false sample))
+                [ "Einnahmen"; "Arbeitgeber"; "Summe Einnahmen"; "Ausgaben"; "Alltag"; "Lebensmittel"; "Essen auswärts"
+                  "Mobilität"; "Tanken"; "Ohne Kategorie"; "Summe Ausgaben"; "Netto" ]
+                "PC, alles offen"
+
+        testCase "ohne vollen Monat bleibt die Zelle Ø leer" <| fun () ->
+            let december = Server.Budgeting.Domain.reportMonths (DateTime(2026, 12, 1)) (DateTime(2026, 12, 1)) (DateOnly(2026, 12, 10))
+            let running =
+                { sample with
+                    Months = december
+                    Expenses = [ { Name = "Alltag"; Categories = []; Sum = Server.Budgeting.Domain.reportFigures december [ 50m ] } ] }
+            let group = tableRows true Set.empty false running |> rowNamed "Alltag"
+            Expect.equal (cellAt true running "avg" group) { Text = ""; Tone = AmountMuted } "leer"
+            Expect.equal (cellAt true running "2026-12-01" group).Text "50,00" "der laufende Monat steht"
+
+        testCase "Töne: laufender Monat und Ø einer Kategorie gedämpft, Ø einer Summe nicht" <| fun () ->
+            let rows = tableRows true Set.empty false sample
+            let at key label = cellAt true sample key (rowNamed label rows)
+            Expect.equal (at "2026-12-01" "Lebensmittel").Tone AmountSoft "laufender Monat"
+            Expect.equal (at "2026-11-01" "Lebensmittel").Tone AmountPlain "voller Monat"
+            Expect.equal (at "avg" "Lebensmittel") { Text = "150,00"; Tone = AmountSoft } "Ø einer Kategorie"
+            Expect.equal (at "avg" "Essen auswärts").Text "15,01" "Ø mit halbem Cent aufgerundet"
+            Expect.equal (at "avg" "Alltag") { Text = "165,01"; Tone = AmountPlain } "Ø einer Gruppe"
+            Expect.equal (at "avg" "Summe Ausgaben").Tone AmountPlain "Ø der Summe"
+            Expect.equal (at "total" "Lebensmittel").Tone AmountPlain "Summe einer Kategorie"
+
+        testCase "gelb steht nur in der Zeile der Ausgabe mit Ausreißer, nicht in ihrer Gruppe oder den Summen" <| fun () ->
+            let outlier = { sample with Expenses = sample.Expenses |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> if c.CategoryId = Some food then { c with Outliers = [ "2026-11-01" ] } else c) }) }
+            let rows = tableRows true Set.empty false outlier
+            let tones = rows |> List.collect (fun r -> r.Cells |> List.mapi (fun i c -> r.Label, i, c.Tone)) |> List.filter (fun (_, _, t) -> t = AmountOutlier)
+            Expect.equal (tones |> List.map (fun (label, i, _) -> label, i)) [ "Lebensmittel", 1 ] "nur November bei Lebensmittel"
+
+        testCase "ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile, „Summe Einnahmen“ nur offen" <| fun () ->
+            // Am Handy ist „Einnahmen“ beim Start zu, „Ausgaben“ offen.
+            let rows = tableRows false Set.empty false sample
+            let income = rowNamed "Einnahmen" rows
+            Expect.equal income.Kind (SectionRow (IncomeSection, false)) "zu"
+            Expect.equal (cellAt false sample "total" income).Text "2.000,00" "Summe im Kopf"
+            Expect.isEmpty (rowNamed "Ausgaben" rows).Cells "offen: ohne Beträge"
+            Expect.isFalse (labels rows |> List.contains "Summe Einnahmen") "keine Summenzeile"
+            Expect.isFalse (labels rows |> List.contains "Lebensmittel") "Gruppe am Handy zu"
+            let opened = tableRows false (Set.ofList [ IncomeSection; ExpenseSection ]) false sample
+            Expect.isEmpty (rowNamed "Einnahmen" opened).Cells "Einnahmen offen: ohne Beträge"
+            Expect.isTrue (labels opened |> List.contains "Summe Einnahmen") "Summenzeile"
+            Expect.equal (cellAt false sample "total" (rowNamed "Ausgaben" opened)).Text (amountText false sample.ExpenseSum.Total.Amount) "Ausgaben zu: Summe im Kopf"
+
+        testCase "sind alle Kategorien abgewählt, steht unter „Ausgaben“ der leere Zustand, Einnahmen und Netto bleiben" <| fun () ->
+            let excluded = Set.ofList [ food; dining; fuel ]
+            let rows = tableRows true Set.empty (showsNoCategoryChosen excluded sample) (withoutCategories excluded sample)
+            Expect.equal
+                (labels rows)
+                [ "Einnahmen"; "Arbeitgeber"; "Summe Einnahmen"; "Ausgaben"; NoCategoryText; "Ohne Kategorie"; "Summe Ausgaben"; "Netto" ]
+                "Zeilen"
+            Expect.equal (rowNamed NoCategoryText rows).Kind NoCategoryRow "leerer Zustand"
     ]
