@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 17:53 -- Modeling / Promoted: budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-10 17:53 -- Modeling / Refined: budgeting-rp097 - Buchungen zu einem Betrag im Report
 
 **Type:** Modeling / Refine
