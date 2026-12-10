@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 08:10 -- Verification failed
+
+**Type:** Work / Verification failed
+**Task:** ledger-j7ke3 (Bankvergleich im Kassenbuch)
+**Iteration:** 1 of 3
+**Reason:** Bankvergleich lädt nach „Abrufen“ außerhalb des Kassenbuchs nicht neu, die Seitenleiste zeigt dann ein veraltetes „weicht ab“; README-Deltas behaupten das Neuladen ohne Grenze.
+**Next:** Worker Iteration 2 im selben Worktree.
+
+---
+
 ## 2026-12-10 07:39 -- Batch started: [ledger-j7ke3]
 
 **Type:** Work / Batch start
