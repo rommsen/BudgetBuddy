@@ -4,7 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Seite gebaut; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3, budgeting-t5ke3 und budgeting-jjy6p weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3, budgeting-t5ke3, budgeting-jjy6p und budgeting-rp097 weiter, nicht gepusht, nicht deployt.
+
+- **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
+  nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
+  Buchungen des Monats, am Handy ein Tipp auf die Zeile ein Sheet mit Kacheln, Balken je Monat und den ersten drei
+  Buchungen; „Im Kassenbuch zeigen“ setzt über die neue Ledger-Nachricht `PresetFilters` Kategorie, Monat und bei Payees
+  die Suche. Payees über „Inflow: Ready to Assign“, „Ohne Kategorie“ über die Buchungsliste mit Chip, kein neuer
+  Endpoint. Beim Verfeinern festgelegt: „Ohne Kategorie“ öffnet wie eine Kategorie, Buchungen neueste zuerst (Abweichung
+  von der Skizze). Ein Sweep-Lauf des Workers mit `--test-name-pattern` hing 19 min und wurde beendet (zweites Mal nach
+  budgeting-jjy6p, Zeile in der Kann-Sammlung). Verifier FAIL in Iteration 1 nur im README-Delta (Breiten 768 bis 1023
+  px, Fokus nach ×), PASS in Iteration 2 (nur RESULT-Block geändert). `/review-agents` mit review-frontend,
+  review-design und review-tests: 22 Funde in 11 Themen behoben (d3bcaa01 bis 3d825c35), darunter fünf Bugs („Erneut
+  laden“ ohne Wirkung bei Payees, Screenreader ohne Wort zum Gelb, Drill nach Breitenwechsel unsichtbar, gewählte Zelle
+  außer Sicht, „Ohne Kategorie“ zählte höchstens 500). Entscheidung Roman im Review: Panel der Reports erst ab 1280 px,
+  darunter das Sheet mit dem geklickten Monat (adf0b789, Styleguide §7.6 Ausnahme Reports). Gate VERIFY: PASS mit
+  `BB_VERIFY_FULL=1` (dotnet 6946, node 459), Sweeps 56 von 56. Prüfliste: t10c (ansehen, mit drei Fragen) und e10c
+  (Entscheidungen). Kein `/architecture-review` fällig (budgeting 9 Tasks seit dem letzten Bestandsreview).
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag (`scripts/deploy.sh`, läuft die Sweeps vorher). Danach Prüfliste
+  t10b, t10c, d10 am echten Bestand. Offen: G1 bis G3 des Bestandsreviews ledger, Etappe 4 Punkt 2 (Stammdaten)
+  verfeinern.
 
 - **2026-12-10 nachmittags (Etappe 4 Punkt 6, Seite):** budgeting-jjy6p (Seite Reports) ist integriert (feaf8d72):
   vierter Ort `#/reports` (ADR 0115), Report „Einnahmen und Ausgaben“ nach Skizze A, C und E mit Zeitraum, Kategorienfilter,
@@ -22,7 +41,7 @@ Zuletzt aktualisiert: 2026-12-10 nachmittags, Punkt 6 (Report) Seite gebaut; `ma
   `BB_VERIFY_FULL=1` (dotnet 6916, node 458), Sweeps 55 von 55. Prüfliste t10b um die sichtbaren Review-Änderungen ergänzt.
   Hinweis: Liegt auf `main` nur eine uncommittete Datei unter `.agentheim/`, wählt `./verify.sh` den kleinen Umfang
   ohne Browser-Tests (Diff ohne Client-Pfade); nach Code-Commits dann `BB_VERIFY_FULL=1` setzen.
-  **Nächster Schritt:** budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
+  **Nächster Schritt (überholt, siehe Eintrag darüber):** budgeting-rp097 (Buchungen zu einem Betrag) promoten und bauen. Deploy nur auf Romans Auftrag. Offen: G1 bis G3 des
   Bestandsreviews ledger.
 
 - **2026-12-10 nachmittags (Etappe 4 Punkt 6, Lesesicht):** budgeting-t5ke3 (Lesesicht `getIncomeExpenseReport`) ist
@@ -1307,7 +1326,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    zum Termin gegen YNABs Report prüfen. Beim Verfeinern klären: Spalte Durchschnitt, Einnahmen nach Payee,
    Kontofilter, Ort in BB (Vorschlag: Tab im Budget), Skizze. Mehr Reports baut BB bis zum Termin nicht.
    Verfeinert am 2026-12-10 (Research, Skizze, Roman): eigene Seite Reports, mit Ø, Gruppen und Einnahmen nach Payee,
-   ohne Kontofilter. [ ] `budgeting-t5ke3` (Lesesicht), [ ] `budgeting-jjy6p` (Seite), [ ] `budgeting-rp097` (Buchungen zum Betrag).
+   ohne Kontofilter. [x] `budgeting-t5ke3` (Lesesicht), [x] `budgeting-jjy6p` (Seite), [x] `budgeting-rp097` (Buchungen zum Betrag).
 7. **Abschalten.** Ein Schalter „ohne YNAB“ (kein Spiegel, kein Push, kein Echo, kein Nachziehen, keine Hinweise
    „noch nicht in YNAB“) und ein Probelauf im Januar, solange das Abo als Rückweg noch läuft. Vor dem Probelauf hat
    die Übernahme im Hintergrund alle alten Budget-Monate geholt. Am 1. Februar, nach dem Monatswechsel: den Februar
