@@ -57,7 +57,7 @@ let private cellActions
                     let selected =
                         model.Drill
                         |> Option.exists (fun d -> d.Shape = DrillPanel && d.Subject = subject && d.Month = index)
-                    { Label = $"{row.Label}, {monthLabel month.Month}, {cell.Text} €, Buchungen zeigen"
+                    { Label = cellLabel row.Label index cell.Text (cell.Tone = AmountOutlier)
                       Selected = selected
                       OnClick = fun () -> dispatch (OpenDrill (subject, incomeCategory, Some index, drillShape ())) })
             | AverageSlot
@@ -186,7 +186,7 @@ let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (
                        Width = bar.Width
                        Outlier = bar.Outlier
                        Selected = (bar.Month = drill.Month)
-                       Label = $"{monthLabel (monthKeyOf bar.Month)}, {euroText bar.Amount}, Buchungen zeigen"
+                       Label = monthLineLabel bar.Month bar.Amount bar.Outlier
                        OnClick = fun () -> dispatch (ChooseDrillMonth (bar.Month, incomeCategory)) } : Report.MonthLine)
             ]
             Report.monthEntriesHead

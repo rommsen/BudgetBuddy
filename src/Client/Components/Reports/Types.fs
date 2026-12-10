@@ -574,6 +574,18 @@ let isOutlierIn (row: DrillRow) (month: MonthIndex) : bool = List.contains (mont
 /// Ein Betrag mit „€“: „312,40 €“, „−20,00 €“.
 let euroText (amount: decimal) : string = $"{amountText false amount} €"
 
+let private outlierSuffix (outlier: bool) : string = if outlier then ", deutlich über dem Ø" else ""
+
+/// Was der Screenreader an einem Monatsbetrag der Tabelle liest: „Essen auswärts, November 2026, 312,40 €, deutlich über
+/// dem Ø, Buchungen zeigen“. Das `aria-label` ersetzt den Inhalt des Knopfs samt dem Wort zum Gelb, deshalb steht es
+/// hier (Styleguide §2: Gelb nie ohne Wort).
+let cellLabel (rowLabel: string) (month: MonthIndex) (amount: string) (outlier: bool) : string =
+    $"{rowLabel}, {monthLabel (monthKeyOf month)}, {amount} €{outlierSuffix outlier}, Buchungen zeigen"
+
+/// Was der Screenreader an einem Monat im Sheet liest: „November 2026, 312,40 €, deutlich über dem Ø, Buchungen zeigen“.
+let monthLineLabel (month: MonthIndex) (amount: decimal) (outlier: bool) : string =
+    $"{monthLabel (monthKeyOf month)}, {euroText amount}{outlierSuffix outlier}, Buchungen zeigen"
+
 /// Der Satz zum Ø neben dem Betrag: „171,78 € über Ø 140,62 €“ (`withAverage`, im Panel) oder „171,78 € über Ø“ (im
 /// Sheet), „… unter Ø …“, gleich dem Ø „genau Ø 140,62 €“ bzw. „genau Ø“. Gelb nur bei einem Ausreißer, sonst gedämpft.
 /// Ohne Durchschnitt kein Satz.
