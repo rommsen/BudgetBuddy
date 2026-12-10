@@ -1024,7 +1024,8 @@ type IncomeExpensePort = {
     PayeeShares: Guid -> DateTime list -> Async<(string option * DateTime * Money) list>
     /// Das Unkategorisierte je Monat (`Ledger.QueryHandlers.getUncategorizedByMonth`).
     UncategorizedByMonth: DateTime list -> Async<(DateTime * Money) list>
-    /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn von „Alles“.
+    /// Der Tag der ersten Buchung im Kassenbuch (`Ledger.Persistence.loadFirstEntryDate`), Beginn von „Alles“. Gezählt
+    /// wird jede nicht gelöschte Buchung, auch ein Übertrag, obwohl der Report Überträge sonst nicht zeigt.
     FirstEntryDate: unit -> Async<DateTime option>
 }
 
@@ -1074,7 +1075,8 @@ let private inflowIdOf (list: CategoryList.CategoryList) : Guid option =
 /// der Grenze). `today` ist der Berliner Kalendertag, er bestimmt den laufenden Monat. Einnahmen sind die Anteile auf
 /// „Inflow: Ready to Assign“ je Payee, Ausgaben die Aktivität je Kategorie wie auf der Budget-Seite und das
 /// Unkategorisierte, alles aus dem Kassenbuch ohne Überträge und gelöschte; gerechnet in `Domain.incomeExpenseReport`.
-/// Liest nur BBs Datenbank, ruft YNAB nie. Ist BBs Reihenfolge nicht lesbar, gilt YNABs Folge. Fehlt die
+/// Liest nur BBs Datenbank, ruft YNAB nie. Ist BBs Reihenfolge nicht lesbar, gilt YNABs Folge; ist die erste Buchung
+/// nicht lesbar, fehlt sie im Report (`FirstBookingMonth = None`), beides mit Grund im Server-Log. Fehlt die
 /// Inflow-Kategorie oder ist die Liste oder das Kassenbuch nicht lesbar, ein `Error` (Ursache im Server-Log).
 let incomeExpenseReportWith
     (port: IncomeExpensePort)
@@ -1103,7 +1105,14 @@ let incomeExpenseReportWith
                     let! activity = port.MonthlyActivity (groups |> List.collect (snd >> List.map fst)) firstDays
                     let! income = port.PayeeShares inflowId firstDays
                     let! uncategorized = port.UncategorizedByMonth firstDays
-                    let! firstBooking = port.FirstEntryDate ()
+                    let! firstBooking =
+                        async {
+                            try
+                                return! port.FirstEntryDate ()
+                            with ex ->
+                                Budgeting.Persistence.logBestEffortFailure "Report: erste Buchung lesen" ex.Message
+                                return None
+                        }
                     return
                         Ok (
                             incomeExpenseReport

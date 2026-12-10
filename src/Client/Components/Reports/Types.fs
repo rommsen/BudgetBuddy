@@ -210,10 +210,21 @@ let categoriesOf (report: IncomeExpenseReport) : (string * (Guid * string) list)
     report.Expenses
     |> List.map (fun g -> g.Name, g.Categories |> List.choose (fun c -> c.CategoryId |> Option.map (fun id -> id, c.Name)))
 
+/// Gewählte und alle Kategorien aus den Gruppen des Menüs (`categoriesOf`).
+let selectionCountsOf (excluded: Set<Guid>) (groups: (string * (Guid * string) list) list) : int * int =
+    let ids = groups |> List.collect (snd >> List.map fst)
+    ids |> List.filter (fun id -> not (excluded.Contains id)) |> List.length, ids.Length
+
 /// Gewählte und alle Kategorien des Reports.
 let selectionCounts (excluded: Set<Guid>) (report: IncomeExpenseReport) : int * int =
-    let ids = categoriesOf report |> List.collect (snd >> List.map fst)
-    ids |> List.filter (fun id -> not (excluded.Contains id)) |> List.length, ids.Length
+    selectionCountsOf excluded (categoriesOf report)
+
+/// Steht unter „Ausgaben“ der leere Zustand „Keine Kategorie gewählt.“? Ja, wenn der Report Kategorien hat und alle
+/// abgewählt sind (Entscheidung Roman, Review zu budgeting-jjy6p). Ohne Kategorie im Report gibt es nichts zu wählen.
+let showsNoCategoryChosen (excluded: Set<Guid>) (report: IncomeExpenseReport) : bool =
+    match selectionCounts excluded report with
+    | 0, total -> total > 0
+    | _ -> false
 
 /// Der Knopf der Kategorien: „Alle Kategorien“, sonst „<n> Kategorien“ („1 Kategorie“). Vor dem ersten Laden gilt der
 /// Filter allein.
@@ -375,6 +386,9 @@ type Model = {
     Load: int
     /// Abgewählte Kategorien; neue Kategorien eines anderen Zeitraums sind gewählt.
     Excluded: Set<Guid>
+    /// Die Kategorien des letzten gelesenen Reports (`categoriesOf`), für das Kategorien-Menü und „Keine“: sie bleiben
+    /// stehen, während ein anderer Zeitraum lädt, damit das offene Menü nicht leer wird.
+    Categories: (string * (Guid * string) list) list
     /// Umgekehrt gegen den Stand beim Start (`isOpen`).
     Toggled: Set<Fold>
     Menu: Menu option
@@ -394,6 +408,8 @@ type Msg =
     | ChooseTo of MonthIndex
     | OpenMenu of Menu
     | CloseMenu
+    /// Esc bei offenem Menü: es schließt, der Fokus geht an seinen Auslöser (`escapeFocusTarget`).
+    | MenuDismissedByEscape
     | ToggleFold of Fold
     | ToggleCategory of Guid
     | ToggleCategoryGroup of Guid list
@@ -409,6 +425,10 @@ let initAt (today: DateTime) : Model =
       Report = NotAsked
       Load = 0
       Excluded = Set.empty
+      Categories = []
       Toggled = Set.empty
       Menu = None
       CategorySearch = "" }
+
+/// Erster und letzter Monat des gewählten Zeitraums.
+let rangeOf (model: Model) : MonthIndex * MonthIndex = periodRange model.CurrentMonth model.FirstBooking model.Period

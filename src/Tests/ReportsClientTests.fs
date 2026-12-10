@@ -235,6 +235,9 @@ let private run (msgs: Msg list) (model: Model) : Model = msgs |> List.fold (fun
 
 let private entered = update (Entered (DateTime(2026, 12, 10))) (initAt (DateTime(2026, 12, 10)))
 
+/// Nach der ersten Antwort: die erste Buchung (Feb 2024) ist bekannt.
+let private loaded = update (Loaded (entered.Load, Ok sample)) entered
+
 [<Tests>]
 let stateTests =
     testList "Report Einnahmen und Ausgaben: Zustand der Seite" [
@@ -252,20 +255,6 @@ let stateTests =
             Expect.equal entered.Period (Preset LastSix) "Zeitraum"
             Expect.isTrue entered.Excluded.IsEmpty "alle Kategorien"
             Expect.isTrue (RemoteData.isLoading entered.Report) "Skeleton"
-
-        testCase "eine späte Antwort eines älteren Zeitraums gilt nicht, in jeder Reihenfolge" <| fun () ->
-            let older = { sample with FirstBookingMonth = Some "2020-01-01" }
-            let newer = { sample with FirstBookingMonth = Some "2024-02-01" }
-            let first = entered.Load
-            let switched = update (ChoosePreset LastTwelve) entered
-            let second = switched.Load
-            Expect.notEqual first second "neue Nummer"
-            for answers in [ [ Loaded (first, Ok older); Loaded (second, Ok newer) ]; [ Loaded (second, Ok newer); Loaded (first, Ok older) ] ] do
-                let final = run answers switched
-                Expect.equal final.Report (Success newer) "die Antwort des neuen Zeitraums"
-                Expect.equal final.FirstBooking (Some (m 2024 2)) "erste Buchung aus ihr"
-            let failedLate = run [ Loaded (second, Ok newer); Loaded (first, Error "kaputt") ] switched
-            Expect.equal failedLate.Report (Success newer) "ein später Fehler ebenso nicht"
 
         testCase "ein Fehler zeigt „Erneut laden“, das lädt denselben Zeitraum mit neuer Nummer" <| fun () ->
             let failed = update (Loaded (entered.Load, Error "nicht lesbar")) entered
@@ -312,4 +301,149 @@ let stateTests =
             Expect.equal none.Excluded (Set.ofList [ food; dining; fuel ]) "alle ab"
             Expect.equal (categoryButtonText none.Excluded (Some sample)) "0 Kategorien" "Knopf"
             Expect.isTrue (update SelectAllCategories none).Excluded.IsEmpty "alle an"
+    ]
+
+// ============================================
+// Späte Antworten (Doktrin Punkt 20)
+// ============================================
+
+/// Ein Wechsel des Zeitraums: nach `Before` (jedes Laden darin bekommt sofort seine Antwort) startet `First` ein Laden,
+/// gleich danach `Switch` ein zweites. Die Antwort des ersten kann vor oder nach der des zweiten kommen.
+type private PeriodSwitch = { Name: string; Before: Msg list; First: Msg; Switch: Msg }
+
+let private periodSwitches : PeriodSwitch list =
+    [ { Name = "‹"; Before = []; First = ShiftEarlier; Switch = ShiftEarlier }
+      { Name = "› nach ‹"; Before = []; First = ShiftEarlier; Switch = ShiftLater }
+      { Name = "Vorgabe"; Before = []; First = RetryLoad; Switch = ChoosePreset LastTwelve }
+      { Name = "Von"; Before = [ ChooseCustom ]; First = ChooseTo (m 2026 11); Switch = ChooseFrom (m 2026 2) }
+      { Name = "Bis"; Before = [ ChooseCustom ]; First = ChooseFrom (m 2026 4); Switch = ChooseTo (m 2026 10) }
+      { Name = "Erneut laden"; Before = []; First = ChoosePreset LastThree; Switch = RetryLoad }
+      { Name = "Betreten"; Before = []; First = ChoosePreset LastTwelve; Switch = Entered (DateTime(2026, 12, 11)) } ]
+
+/// Eine Antwort mit eigener Markierung (Payee „Antwort <n>“): so erkennt der Test, welche Antwort gilt, ohne dem
+/// getesteten Code zu glauben. Die erste Buchung bleibt die des Beispiels, damit keine Antwort neu laden lässt.
+let private answer (n: int) : IncomeExpenseReport =
+    { sample with Income = [ { Payee = Some $"Antwort {n}"; Figures = sample.IncomeSum } ] }
+
+/// Wendet `msgs` an; startet eine davon ein Laden, kommt seine Antwort sofort.
+let private settled (msgs: Msg list) (model: Model) : Model =
+    msgs
+    |> List.fold
+        (fun current msg ->
+            let next = update msg current
+            if next.Load <> current.Load then update (Loaded (next.Load, Ok sample)) next else next)
+        model
+
+[<Tests>]
+let lateAnswerTests =
+    testList "Report Einnahmen und Ausgaben: späte Antworten" [
+        for way in periodSwitches do
+            testCase $"{way.Name}: es gilt die Antwort des zuletzt angefragten Zeitraums, in jeder Reihenfolge" <| fun () ->
+                let before = settled way.Before loaded
+                let first = update way.First before
+                Expect.notEqual first.Load before.Load "der erste Schritt lädt"
+                let second = update way.Switch first
+                Expect.notEqual second.Load first.Load "der Wechsel lädt"
+                for olderOk in [ true; false ] do
+                    for newerOk in [ true; false ] do
+                        for newerFirst in [ true; false ] do
+                            let older = Loaded (first.Load, (if olderOk then Ok (answer 1) else Error "alt"))
+                            let newer = Loaded (second.Load, (if newerOk then Ok (answer 2) else Error "neu"))
+                            let final = run (if newerFirst then [ newer; older ] else [ older; newer ]) second
+                            let expected = if newerOk then Success (answer 2) else Failure "neu"
+                            let case = $"alt {olderOk}, neu {newerOk}, neue zuerst {newerFirst}"
+                            Expect.equal final.Report expected case
+                            Expect.equal final.Period second.Period $"{case}: Zeitraum"
+
+        testCase "ein gleicher Zeitraum lädt nicht neu" <| fun () ->
+            for name, msg in
+                [ "gleiche Vorgabe", ChoosePreset LastSix
+                  "Von wie bisher", ChooseFrom (m 2026 7)
+                  "Bis wie bisher", ChooseTo (m 2026 12)
+                  "Frei", ChooseCustom
+                  "› gesperrt", ShiftLater ] do
+                let after, cmd = Components.Reports.State.update msg loaded
+                Expect.equal after.Load loaded.Load $"{name}: keine neue Nummer"
+                Expect.equal after.Report loaded.Report $"{name}: Report bleibt"
+                Expect.isEmpty cmd $"{name}: kein Aufruf"
+
+        testCase "wählt man „Alles“ vor der ersten Antwort, lädt die Antwort mit der ersten Buchung den ganzen Zeitraum" <| fun () ->
+            // Review-Bug zu budgeting-jjy6p: `Loaded Ok` übernahm die erste Buchung, lud aber nicht neu. Der Kopf zeigte
+            // „Alles · Feb 2024 – Dez 2026“, die Tabelle nur Dezember.
+            let everything = update (ChoosePreset Everything) entered
+            let december = { sample with Months = [ month "2026-12-01" CurrentMonth ] }
+            let answered = run [ Loaded (entered.Load, Ok sample); Loaded (everything.Load, Ok december) ] everything
+            Expect.equal answered.FirstBooking (Some (m 2024 2)) "erste Buchung aus der Antwort"
+            Expect.isGreaterThan answered.Load everything.Load "neues Laden"
+            Expect.isTrue (RemoteData.isLoading answered.Report) "lädt den ganzen Zeitraum"
+            Expect.equal (rangeOf answered) (m 2024 2, december2026) "ab Feb 2024"
+            let final, cmd = Components.Reports.State.update (Loaded (answered.Load, Ok sample)) answered
+            Expect.equal final.Report (Success sample) "die Antwort gilt"
+            Expect.equal final.Load answered.Load "keine Schleife"
+            Expect.isEmpty cmd "kein weiterer Aufruf"
+
+        testCase "nach einem Fehler lädt die erste Antwort unter „Alles“ den ganzen Zeitraum" <| fun () ->
+            let everything = run [ Loaded (entered.Load, Error "kaputt"); ChoosePreset Everything ] entered
+            let answered = update (Loaded (everything.Load, Ok sample)) everything
+            Expect.isGreaterThan answered.Load everything.Load "neues Laden"
+            Expect.equal (rangeOf answered) (m 2024 2, december2026) "ab Feb 2024"
+
+        testCase "eine Antwort mit erster Buchung lädt nicht neu, wenn der Zeitraum nicht von ihr abhängt" <| fun () ->
+            let answered, cmd = Components.Reports.State.update (Loaded (entered.Load, Ok sample)) entered
+            Expect.equal answered.Report (Success sample) "Letzte 6 Monate"
+            Expect.isEmpty cmd "kein Aufruf"
+    ]
+
+// ============================================
+// Menüs, Kategorien, leerer Zustand, Bereitschaft
+// ============================================
+
+[<Tests>]
+let menuTests =
+    testList "Report Einnahmen und Ausgaben: Menüs und Kategorien" [
+        testCase "Esc bei offenem Menü schließt es und setzt den Fokus über einen Cmd, ohne Menü nichts" <| fun () ->
+            let closed, cmd = Components.Reports.State.update MenuDismissedByEscape (update (OpenMenu PeriodMenu) loaded)
+            Expect.isNone closed.Menu "zu"
+            Expect.isNonEmpty cmd "Fokus auf den Auslöser"
+            let same, none = Components.Reports.State.update MenuDismissedByEscape loaded
+            Expect.equal same loaded "ohne Menü"
+            Expect.isEmpty none "kein Cmd"
+
+        testCase "während ein anderer Zeitraum lädt, bleiben die Kategorien im Menü und „Keine“ wirkt" <| fun () ->
+            let reloading = run [ OpenMenu CategoryMenu; ChoosePreset LastTwelve ] loaded
+            Expect.isTrue (RemoteData.isLoading reloading.Report) "lädt"
+            Expect.equal reloading.Categories (categoriesOf sample) "Kategorien der letzten Antwort"
+            Expect.equal (update SelectNoCategories reloading).Excluded (Set.ofList [ food; dining; fuel ]) "alle ab"
+
+        testCase "vor dem ersten Laden tut „Keine“ nichts, der Knopf nennt den Filter allein" <| fun () ->
+            Expect.equal (update SelectNoCategories entered).Excluded Set.empty "nichts abgewählt"
+            Expect.equal (categoryButtonText Set.empty None) "Alle Kategorien" "ohne Abwahl"
+            Expect.equal (categoryButtonText (Set.ofList [ fuel ]) None) "Kategorien" "mit Abwahl, ohne Report"
+
+        testCase "der leere Zustand steht nur, wenn alle Kategorien des Reports abgewählt sind" <| fun () ->
+            Expect.isTrue (showsNoCategoryChosen (Set.ofList [ food; dining; fuel ]) sample) "alle ab"
+            Expect.isFalse (showsNoCategoryChosen (Set.ofList [ food; dining ]) sample) "eine bleibt"
+            Expect.isFalse (showsNoCategoryChosen Set.empty sample) "keine Abwahl"
+            Expect.isFalse (showsNoCategoryChosen (Set.ofList [ Guid.NewGuid() ]) sample) "fremde Abwahl"
+            Expect.isFalse (showsNoCategoryChosen Set.empty { sample with Expenses = [] }) "ohne Kategorie im Report"
+
+        testCase "die Seite Reports gilt als bereit, sobald der Report nicht mehr lädt" <| fun () ->
+            let model (report: RemoteData<IncomeExpenseReport>) : State.Model =
+                let settingsModel, _ = Components.Settings.State.init ()
+                let rulesModel, _ = Components.Rules.State.init ()
+                let ledgerModel, _ = Components.Ledger.State.init ()
+                { CurrentPage = Page.Reports
+                  Feedback = None
+                  Pwa = Pwa.initialState
+                  Settings = settingsModel
+                  Fetch = Components.Fetch.Types.init
+                  Rules = rulesModel
+                  Ledger = ledgerModel
+                  Budget = Components.Budget.Types.init ()
+                  Overview = Components.Overview.Types.init
+                  Reports = { loaded with Report = report }
+                  SettingsReturn = Page.Overview }
+            Expect.isFalse (State.isPageReady (model Loading)) "lädt"
+            Expect.isTrue (State.isPageReady (model (Success sample))) "geladen"
+            Expect.isTrue (State.isPageReady (model (Failure "x"))) "Fehler ist auch fertig"
     ]

@@ -436,6 +436,32 @@ let queryTests =
                         activity.[id] |> List.filter (fun (d, _) -> d = m) |> List.sumBy (fun (_, money) -> -money.Amount))
                 Expect.equal (amounts row.Figures) expected $"Kategorie {id}"
 
+        testCase "ist die erste Buchung nicht lesbar, kommt der Report trotzdem, ohne erste Buchung" <| fun () ->
+            // Review zu budgeting-jjy6p: scheiterte `FirstEntryDate`, scheiterte der ganze Report. Die erste Buchung ist
+            // nur der Beginn von „Alles“, wie die Reihenfolge ein Best-Effort-Teil.
+            initialize ()
+            let inflowId, groupId, food = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            seedObserved (observed (day 2053 2 3) -21m (Some "P") (Some { CategoryId = YnabCategoryId food; CategoryName = "L" }))
+            let list : CL.CategoryList =
+                { Groups =
+                    [ { Group = listedGroup groupId "G" 0
+                        Categories =
+                          [ listed (Some groupId) inflowId InflowCategoryName CL.ReadyToAssign 0
+                            listed (Some groupId) food "L" CL.Normal 1 ] } ]
+                  Ungrouped = [] }
+            let reportWith (firstEntry: unit -> Async<DateTime option>) =
+                Server.Budgeting.QueryHandlers.incomeExpenseReportWith
+                    { portOf list emptyCategoryLayout with FirstEntryDate = firstEntry }
+                    (today 2053 3 15)
+                    (month 2053 2)
+                    (month 2053 3)
+                |> run
+            let failing = reportWith (fun () -> async { return failwith "Kassenbuch gesperrt" })
+            let unknown = reportWith (fun () -> async { return None })
+            Expect.isOk failing "der Report kommt"
+            Expect.equal failing unknown "wie ohne erste Buchung"
+            Expect.equal (failing |> Result.map (fun r -> r.Expenses.Head.Categories.Head.Figures.Total.Amount)) (Ok 21m) "mit den Ausgaben"
+
         testCase "ohne „Inflow: Ready to Assign“ in BBs Kategorienliste ein Fehler statt leerer Einnahmen" <| fun () ->
             initialize ()
             let result =

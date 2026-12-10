@@ -75,8 +75,9 @@ let private cellsOf (slots: Slot list) (line: Line) (outliers: string list) (fig
         | TotalSlot -> cell false false figures.Total.Amount)
 
 /// Die Zeilen der Tabelle: Einnahmen je Payee mit Summe, Ausgaben je Gruppe mit ihren Kategorien, „Ohne Kategorie“, die
-/// Summe der Ausgaben und Netto. Ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile.
-let private rowsOf (desktop: bool) (toggled: Set<Fold>) (slots: Slot list) (report: IncomeExpenseReport) (dispatch: Msg -> unit) : Report.Row list =
+/// Summe der Ausgaben und Netto. Ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile. `noCategory`: alle
+/// Kategorien sind abgewählt, unter „Ausgaben“ steht statt der Gruppen der leere Zustand mit „Alle wählen“.
+let private rowsOf (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (slots: Slot list) (report: IncomeExpenseReport) (dispatch: Msg -> unit) : Report.Row list =
     let opened = isOpen desktop toggled
     let toggle fold = fun () -> dispatch (ToggleFold fold)
     let section key label fold (sum: ReportFigures) : Report.Row =
@@ -96,13 +97,20 @@ let private rowsOf (desktop: bool) (toggled: Set<Fold>) (slots: Slot list) (repo
       if opened IncomeSection then
           for income in report.Income do
               yield
-                  { Key = "payee-" + (income.Payee |> Option.defaultValue "")
+                  // „payee:“ vor einem Namen, „payee-ohne“ ohne Payee: kein Name erreicht den Schlüssel ohne Payee.
+                  { Key = (match income.Payee with Some payee -> "payee:" + payee | None -> "payee-ohne")
                     Label = income.Payee |> Option.defaultValue "ohne Payee"
                     Kind = Report.Item 1
                     Cells = cellsOf slots DetailLine [] income.Figures }
           yield total "income-sum" "Summe Einnahmen" SumLine report.IncomeSum
       yield section "expenses" "Ausgaben" ExpenseSection report.ExpenseSum
       if opened ExpenseSection then
+          if noCategory then
+              yield
+                  { Key = "no-category"
+                    Label = "Keine Kategorie gewählt."
+                    Kind = Report.Empty ("Alle wählen", fun () -> dispatch SelectAllCategories)
+                    Cells = [] }
           for group in report.Expenses do
               let fold = GroupFold group.Name
               yield
@@ -127,14 +135,14 @@ let private reportTable (desktop: bool) (model: Model) (report: IncomeExpenseRep
         (if desktop then Report.Wide else Report.Narrow)
         "Kategorie"
         (slots |> List.map (columnOf desktop shown))
-        (rowsOf desktop model.Toggled slots shown dispatch)
+        (rowsOf desktop model.Toggled (showsNoCategoryChosen model.Excluded report) slots shown dispatch)
 
 // ============================================
 // Menüs
 // ============================================
 
 let private periodBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let first, last = periodRange model.CurrentMonth model.FirstBooking model.Period
+    let first, last = rangeOf model
     let isCustom =
         match model.Period with
         | Custom _ -> true
@@ -166,10 +174,8 @@ let private periodBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
     ]
 
 let private categoryBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let groups =
-        match model.Report with
-        | Success report -> categoriesOf report
-        | _ -> []
+    // Die Kategorien der letzten Antwort: lädt ein anderer Zeitraum, bleibt das offene Menü stehen.
+    let groups = model.Categories
     let selected (id: System.Guid) = not (model.Excluded.Contains id)
     let rows =
         groups
@@ -194,11 +200,9 @@ let private categoryBody (model: Model) (dispatch: Msg -> unit) : ReactElement =
                     |> List.map (fun (id, name) ->
                         Report.CategoryChoice (string id, name, selected id, fun () -> dispatch (ToggleCategory id)))))
     let countText =
-        match model.Report with
-        | Success report ->
-            let chosen, total = selectionCounts model.Excluded report
-            $"{chosen} von {total}"
-        | _ -> ""
+        match selectionCountsOf model.Excluded groups with
+        | _, 0 -> ""
+        | chosen, total -> $"{chosen} von {total}"
     Report.categoryFilter
         model.CategorySearch
         (SearchCategories >> dispatch)
@@ -246,7 +250,7 @@ let private toggleMenu (model: Model) (menu: Menu) (dispatch: Msg -> unit) =
     fun () -> dispatch (if model.Menu = Some menu then CloseMenu else OpenMenu menu)
 
 let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let first, last = periodRange model.CurrentMonth model.FirstBooking model.Period
+    let first, last = rangeOf model
     let report =
         match model.Report with
         | Success r -> Some r
@@ -255,15 +259,12 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
     let categoryText = categoryButtonText model.Excluded report
     // Esc schließt das offene Menü und gibt den Fokus an seinen Auslöser (Styleguide §7.8 Punkt 6), auch wenn der Fokus
     // im Popover stand: dort nimmt `FilterPopover` das Esc und hält es an, deshalb hört der Kopf in der Capture-Phase.
+    // Den Fokus setzt `update` (`MenuDismissedByEscape`).
     let escape =
         prop.custom (
             "onKeyDownCapture",
             fun (e: Browser.Types.KeyboardEvent) ->
-                match escapeFocusTarget e.key model.Menu with
-                | Some testId ->
-                    dispatch CloseMenu
-                    Viewport.focusField $"[data-testid=\"{testId}\"]"
-                | None -> ()
+                if (escapeFocusTarget e.key model.Menu).IsSome then dispatch MenuDismissedByEscape
         )
     if desktop then
         Html.div [
