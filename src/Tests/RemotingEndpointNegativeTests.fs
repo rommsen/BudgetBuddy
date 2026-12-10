@@ -593,9 +593,8 @@ let private rows : Row list = [
                   (fun () -> DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
           Expect.equal (unconfigured.getTargetCheck () |> run) (Error "Kein YNAB-Token eingerichtet (Settings)") "fehlende Einrichtung" }
-    // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger liest nur die Datenbank. Jeder Port-Aufruf
-    // (YNAB) wäre hier eine Ausnahme.
-    { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme, kein YNAB"
+    // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger endet ohne Ausnahme.
+    { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme"
       Run = fun () ->
         let api = budgetWithSettings []
         match api.getIncomeExpenseReport { FirstMonth = "2026-03-01"; LastMonth = "2026-02-01" } |> run with
