@@ -1262,17 +1262,19 @@ export const STATES = [
   // letzten vollen Monat, die Zelle mit Rahmen), am Handy das Sheet der Zeile mit Kacheln, Balken je Monat und den
   // ersten Buchungen (eine mit langem Payee). Neu ohne Wegfall: `reports` misst Popover und Tabelle, keine dieser Ebenen.
   // Review zu budgeting-rp097: die gewählte Zelle lag nach dem Öffnen des Panels rechts außerhalb der schmaleren Karte
-  // (bei 1440 px halb). `reach` verlangt sie am PC ohne Scrollen im Bild und in der Karte (Invariante 7).
+  // (bei 1440 px halb). `reach` verlangt sie mit Panel (ab 1280 px) ohne Scrollen im Bild und in der Karte (Invariante 7).
+  // Unter 1280 px öffnet ein Klick auf einen Betrag das Sheet (Entscheidung Roman): bei 1024 px misst der Zustand das
+  // Sheet über der breiten Tabelle; eine gewählte Zelle gibt es dort nicht, das Sheet liegt über ihr.
   {
     name: "reports-buchungen",
     route: "/reports",
-    widths: [HANDY_WIDTH, PC_WIDTH],
-    reach: (page, { mobile }) => (mobile ? null : page.locator('[data-testid="report-cell"][aria-current="true"]')),
+    widths: [HANDY_WIDTH, 1024, 1280, PC_WIDTH],
+    reach: (page, { width }) => (width >= 1280 ? page.locator('[data-testid="report-cell"][aria-current="true"]') : null),
     mock: async (page) => {
       await mockApp(page);
       await mockReport(page, { long: true });
     },
-    open: async (page, { mobile }) => {
+    open: async (page, { mobile, width }) => {
       const table = page.locator('[data-testid="report-table"]');
       await table.waitFor();
       if (mobile) {
@@ -1283,9 +1285,11 @@ export const STATES = [
         // Ein Mausklick auf die Mitte der Zelle wie von Hand: Playwrights `click()` rollte die Karte vor dem Klick bis
         // ans Ende (ein Mausklick an derselben Stelle rollt nichts). Dann gleiten die festen Zeilenköpfe unter die feste
         // Ecke (gewollt, Ecke z-20 darüber), was Invariante 6 als Überlappung zählt.
-        const box = await table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4).boundingBox();
+        // Bei 1024 px steht November nur halb in der Karte, Oktober ganz.
+        const box = await table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(width < 1280 ? 3 : 4).boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.locator('[data-testid="report-drill-panel"] [data-testid="report-drill-entry"]').first().waitFor();
+        const shell = width < 1280 ? "report-drill-sheet" : "report-drill-panel";
+        await page.locator(`[data-testid="${shell}"] [data-testid="report-drill-entry"]`).first().waitFor();
       }
     },
   },

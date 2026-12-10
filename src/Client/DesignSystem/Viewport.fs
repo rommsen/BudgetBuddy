@@ -237,6 +237,10 @@ let isInspectorPanelViewport () =
     let mq: obj = window?matchMedia ("(min-width: 1024px)")
     unbox<bool> (mq?matches)
 
+/// Die Breite des Fensters in CSS-Pixeln, wie sie die Media-Queries (`min-width`) messen. Einmal je Render gelesen wie
+/// `isInspectorPanelViewport`, für eine Seite mit eigener Schwelle (Reports ab 1280 px, budgeting-rp097).
+let viewportWidth () : float = window.innerWidth
+
 /// Light haptic feedback where supported (Android Chrome). Silently ignored
 /// elsewhere — iOS Safari does not implement navigator.vibrate.
 let vibrate (ms: int) =
