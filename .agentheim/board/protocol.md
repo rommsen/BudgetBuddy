@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 17:54 -- Batch started: [budgeting-rp097]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
+**Parallel:** scoped — Roman nannte budgeting-rp097; keine anderen bereiten Tasks
+
+---
+
 ## 2026-12-10 17:53 -- Modeling / Promoted: budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
 
 **Type:** Modeling / Promote
