@@ -156,7 +156,7 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         | None -> model, Cmd.none
     | CloseDrill -> { model with Drill = None; DrillLoad = model.DrillLoad + 1 }, Cmd.none
     | DrillDismissedByEscape ->
-        match drillEscapeTarget "Escape" model with
+        match drillEscapeTarget model with
         | Some key ->
             { model with Drill = None; DrillLoad = model.DrillLoad + 1 },
             Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField (cellSelector key))

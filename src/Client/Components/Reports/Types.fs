@@ -749,6 +749,21 @@ let ledgerFilters (drill: Drill) : Components.Ledger.Types.Filters option =
         |> Option.map (fun id -> { dated with CategoryIds = Set.singleton id; Search = payeeKey payee })
     | UncategorizedSubject -> Some { dated with WithoutCategory = true }
 
+/// Steht „Im Kassenbuch zeigen“ da? Nur mit Filtern fürs Kassenbuch (`ledgerFilters`), also nicht für einen Payee ohne
+/// bekannte Kategorie der Einnahmen.
+let canShowInLedger (drill: Drill) : bool = (ledgerFilters drill).IsSome
+
+/// Höchstens so viele Buchungen zeigt das Sheet unter den Monaten (Skizze Board D); den Rest zeigt „Alle <n> im
+/// Kassenbuch zeigen →“.
+[<Literal>]
+let SheetEntryLimit = 3
+
+/// Die Buchungen, die eine Hülle zeigt: das Panel alle, das Sheet die ersten drei (`SheetEntryLimit`).
+let shownEntries (shell: DrillShape) (entries: DrillEntry list) : DrillEntry list =
+    match shell with
+    | DrillPanel -> entries
+    | DrillSheet -> List.truncate SheetEntryLimit entries
+
 /// Die Id von „Inflow: Ready to Assign“ in der Kategorienliste, aus der die Einnahmen des Reports kommen (der Server
 /// rechnet sie aus genau dieser Kategorie). Erkannt am Namen; `None`, solange die Liste fehlt oder sie nicht enthält.
 let incomeCategoryOf (categories: YnabCategory list) : Guid option =
@@ -888,10 +903,34 @@ let cellSelector (key: string) : string =
 let drillShell (panelViewport: bool) (model: Model) : DrillShape option =
     model.Drill |> Option.map (fun _ -> if panelViewport then DrillPanel else DrillSheet)
 
-/// Wohin der Fokus nach Esc geht: bei offenen Buchungen ohne offenes Menü auf die Zelle, die sie geöffnet hat
-/// (`cellKey`); ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`). Die Seite hört nur, solange das Panel steht;
-/// das Sheet schließt selbst.
-let drillEscapeTarget (key: string) (model: Model) : string option =
-    match key, model.Menu, model.Drill with
-    | "Escape", None, Some drill -> Some (cellKey (rowKeyOf drill.Subject) drill.Month)
+/// Wohin der Fokus geht, wenn Esc das Panel schließt: bei offenen Buchungen ohne offenes Menü auf die Zelle, die sie
+/// geöffnet hat (`cellKey`); ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`), dann `None`. Die Taste prüft der
+/// Hörer der Seite, der nur lauscht, solange das Panel steht; das Sheet schließt selbst.
+let drillEscapeTarget (model: Model) : string option =
+    match model.Menu, model.Drill with
+    | None, Some drill -> Some (cellKey (rowKeyOf drill.Subject) drill.Month)
     | _ -> None
+
+/// Ein Monatsbetrag, der Buchungen öffnet: wessen, welcher Monat, ob seine Buchungen gerade im Panel stehen (Rahmen im
+/// Akzent), und was der Screenreader liest.
+type CellTarget = { Subject: DrillSubject; Month: MonthIndex; Selected: bool; Label: string }
+
+/// Die Zellen einer Zeile in der Folge der Spalten (`slots`), die Buchungen öffnen (am PC): nur die Monatsbeträge einer
+/// Zeile mit Subjekt (Kategorie, Payee, „Ohne Kategorie“), nicht Ø und Summe, nicht Abschnitte, Gruppen und Summen
+/// (dann die leere Liste). Gewählt ist die Zelle, deren Buchungen das Panel zeigt (`shell`), nicht beim Sheet.
+let cellTargets (shell: DrillShape option) (drill: Drill option) (slots: ColumnSlot list) (row: TableRow) : CellTarget option list =
+    match row.Kind, row.Subject with
+    | ItemRow _, Some subject ->
+        List.zip slots (row.Cells |> List.truncate slots.Length)
+        |> List.map (fun (slot, cell) ->
+            match slot with
+            | MonthSlot (_, month) ->
+                tryMonthIndex month.Month
+                |> Option.map (fun index ->
+                    { Subject = subject
+                      Month = index
+                      Selected = shell = Some DrillPanel && drill |> Option.exists (fun d -> d.Subject = subject && d.Month = index)
+                      Label = cellLabel row.Label index cell.Text (cell.Tone = AmountOutlier) })
+            | AverageSlot
+            | TotalSlot -> None)
+    | _ -> []

@@ -34,7 +34,7 @@ let private toDsColumn (column: TableColumn) : Report.Column =
       Divider = column.Divider
       Title = column.Title }
 
-/// Die Monatsbeträge einer Zeile mit Buchungen öffnen sie (am PC, budgeting-rp097); Ø und Summe öffnen nichts.
+/// Die Monatsbeträge einer Zeile mit Buchungen öffnen sie (am PC, budgeting-rp097, `cellTargets`).
 let private cellActions
     (incomeCategory: System.Guid option)
     (shell: DrillShape option)
@@ -43,23 +43,14 @@ let private cellActions
     (row: TableRow)
     (dispatch: Msg -> unit)
     : Report.CellAction option list =
-    match row.Kind, row.Subject with
-    | ItemRow _, Some subject ->
-        List.zip slots (row.Cells |> List.truncate slots.Length)
-        |> List.map (fun (slot, cell) ->
-            match slot with
-            | MonthSlot (_, month) ->
-                tryMonthIndex month.Month
-                |> Option.map (fun index ->
-                    let selected =
-                        shell = Some DrillPanel
-                        && model.Drill |> Option.exists (fun d -> d.Subject = subject && d.Month = index)
-                    { Label = cellLabel row.Label index cell.Text (cell.Tone = AmountOutlier)
-                      Selected = selected
-                      OnClick = fun () -> dispatch (OpenDrill (subject, incomeCategory, Some index)) })
-            | AverageSlot
-            | TotalSlot -> None)
-    | _ -> []
+    cellTargets shell model.Drill slots row
+    |> List.map (
+        Option.map (fun target ->
+            ({ Label = target.Label
+               Selected = target.Selected
+               OnClick = fun () -> dispatch (OpenDrill (target.Subject, incomeCategory, Some target.Month)) }
+            : Report.CellAction))
+    )
 
 /// Eine Zeile aus `tableRows` als Zeile des Bausteins, mit den Rückrufen fürs Klappen, „Alle wählen“ und die Buchungen.
 let private toDsRow
@@ -124,7 +115,7 @@ let private entryLines (dispatch: Msg -> unit) (entries: DrillEntry list) : Repo
           OnClick = fun () -> dispatch (OpenDrillEntry e.EntryId) })
 
 /// Die Buchungen eines Monats: beim Laden das Skelett, ein Fehler mit „Erneut laden“, ohne Buchung ein Satz.
-let private entriesBlock (incomeCategory: System.Guid option) (touch: bool) (limit: int option) (drill: Drill) (dispatch: Msg -> unit) : ReactElement =
+let private entriesBlock (incomeCategory: System.Guid option) (shell: DrillShape) (drill: Drill) (dispatch: Msg -> unit) : ReactElement =
     match drill.Entries with
     | NotAsked
     | Loading -> Loading.txListSkeleton 3
@@ -135,12 +126,7 @@ let private entriesBlock (incomeCategory: System.Guid option) (touch: bool) (lim
             prop.className "py-4 text-sm text-text-muted"
             prop.text "Keine Buchungen in diesem Monat"
         ]
-    | Success entries ->
-        let shown =
-            match limit with
-            | Some n -> List.truncate n entries
-            | None -> entries
-        Report.drillEntries touch (entryLines dispatch shown)
+    | Success entries -> Report.drillEntries (shell = DrillSheet) (entryLines dispatch (shownEntries shell entries))
 
 /// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die
 /// Tabelle daneben bleibt bedienbar.
@@ -152,8 +138,8 @@ let private drillPanel (incomeCategory: System.Guid option) (report: IncomeExpen
             prop.children [
                 Report.drillHead (panelOverline row drill.Month) row.Name (fun () -> dispatch CloseDrill)
                 Report.drillAmount (euroText amount) (deviationText true amount row.Figures.Average (isOutlierIn row drill.Month))
-                entriesBlock incomeCategory false None drill dispatch
-                if (ledgerFilters drill).IsSome then
+                entriesBlock incomeCategory DrillPanel drill dispatch
+                if canShowInLedger drill then
                     Report.ledgerLink false PanelLedgerText (fun () -> dispatch ShowDrillInLedger)
             ]
         ]
@@ -193,8 +179,8 @@ let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (
                  | Some n -> monthEntriesText drill.Month n
                  | None -> monthNameLabel (monthKeyOf drill.Month))
                 (deviationText false amount row.Figures.Average (isOutlierIn row drill.Month))
-            entriesBlock incomeCategory true (Some 3) drill dispatch
-            if (ledgerFilters drill).IsSome then
+            entriesBlock incomeCategory DrillSheet drill dispatch
+            if canShowInLedger drill then
                 Report.ledgerLink true (sheetLedgerText count) (fun () -> dispatch ShowDrillInLedger)
         ]
     ]
@@ -461,7 +447,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
                 // Esc zuerst (`drillEscapeTarget`).
                 if panel.IsSome then
                     PageKeys.OnDocument (fun e ->
-                        if not e.defaultPrevented && (drillEscapeTarget e.key model).IsSome then
+                        if e.key = "Escape" && not e.defaultPrevented && (drillEscapeTarget model).IsSome then
                             e.preventDefault ()
                             dispatch DrillDismissedByEscape)
                 else
