@@ -1094,9 +1094,8 @@ let incomeExpenseReportWith
                     | Error message ->
                         Budgeting.Persistence.logBestEffortFailure "Report: BBs Reihenfolge lesen" message
                         emptyCategoryLayout
-                let months = reportMonths first last today
-                let firstDays =
-                    months |> List.map (fun m -> DateTime.ParseExact(m.Month, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture))
+                let firstDays = reportMonthFirsts first last
+                let months = firstDays |> List.map (reportMonth today)
                 let groups = reportGroupsOf layout list
                 try
                     let! activity = port.MonthlyActivity (groups |> List.collect (snd >> List.map fst)) firstDays

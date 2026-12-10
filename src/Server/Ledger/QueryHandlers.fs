@@ -952,19 +952,30 @@ let getLenaFlagSettings () : Async<LenaFlagSettings> =
         return { SavedColor = valid stored; SuggestedColor = valid suggested }
     }
 
+/// Die angefragten Monate als Monatserste, entdoppelt und aufsteigend.
+let private monthFirsts (days: DateTime list) : DateTime list =
+    days |> List.map (fun d -> DateTime(d.Year, d.Month, 1)) |> List.distinct |> List.sort
+
+let private lastDayOfMonth (first: DateTime) : DateTime =
+    DateTime(first.Year, first.Month, DateTime.DaysInMonth(first.Year, first.Month))
+
+/// Der Anteil einer Buchung an der Kategorie (ganze Buchung oder Split-Anteil, Übertrags-Zeilen zählen nicht) mit
+/// dem Monatsersten der Buchung. `None` ohne Anteil.
+let private monthlyShare (categoryId: YnabCategoryId) (entry: Entry) : (DateTime * Money) option =
+    categoryShare categoryId entry
+    |> Option.map (fun share ->
+        let amount =
+            match share with
+            | WholeEntry amount
+            | SplitShare amount -> amount
+        DateTime(entry.Date.Year, entry.Date.Month, 1), amount)
+
 /// Die Netto-Aktivität einer Kategorie je Monat aus den Buchungen (budgeting-dyn8g): Summe der
 /// Anteile wie im Kategorie-Detail, Erstattungen mindern. Nur Monate mit einem Anteil stehen drin,
 /// Schlüssel ist der Monatserste.
 let monthlyActivity (categoryId: YnabCategoryId) (entries: Entry list) : (DateTime * Money) list =
     entries
-    |> List.choose (fun entry ->
-        categoryShare categoryId entry
-        |> Option.map (fun share ->
-            let amount =
-                match share with
-                | WholeEntry amount
-                | SplitShare amount -> amount
-            DateTime(entry.Date.Year, entry.Date.Month, 1), amount))
+    |> List.choose (monthlyShare categoryId)
     |> List.groupBy fst
     |> List.map (fun (month, shares) ->
         let amounts = shares |> List.map snd
@@ -1014,25 +1025,16 @@ let getMonthlyActivityByCategory (categoryIds: Guid list) (firstDays: DateTime l
 let payeeShares (categoryId: YnabCategoryId) (entries: Entry list) : (string option * DateTime * Money) list =
     entries
     |> List.choose (fun entry ->
-        categoryShare categoryId entry
-        |> Option.map (fun share ->
-            let amount =
-                match share with
-                | WholeEntry amount
-                | SplitShare amount -> amount
-            entry.Payee, DateTime(entry.Date.Year, entry.Date.Month, 1), amount))
+        monthlyShare categoryId entry |> Option.map (fun (month, amount) -> entry.Payee, month, amount))
 
-/// `payeeShares` der Kategorie in den Monaten ab `firstDays` (aufsteigend), in einer Abfrage wie
-/// `getCategoryMonthlyActivity`. Gelöschte Buchungen fehlen schon beim Laden.
+/// `payeeShares` der Kategorie in den Monaten ab `firstDays`, in einer Abfrage vom ersten bis zum letzten Tag des
+/// letzten Monats. Gelöschte Buchungen fehlen schon beim Laden.
 let getPayeeSharesByMonth (categoryId: Guid) (firstDays: DateTime list) : Async<(string option * DateTime * Money) list> =
     async {
-        match firstDays with
+        match monthFirsts firstDays with
         | [] -> return []
-        | _ ->
-            let first = List.min firstDays
-            let last = List.max firstDays
-            let lastDay = DateTime(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month))
-            let! entries = Ledger.Persistence.loadCategoriesEntries [ categoryId ] first lastDay
+        | months ->
+            let! entries = Ledger.Persistence.loadCategoriesEntries [ categoryId ] (List.head months) (lastDayOfMonth (List.last months))
             return payeeShares (YnabCategoryId categoryId) entries
     }
 
@@ -1044,13 +1046,6 @@ let getFirstBookingDayByCategory (categoryIds: Guid list) : Async<Map<Guid, Date
 // ============================================
 // Unkategorisiertes je Monat und Salden je Monatsende (ledger-w3n8d, ADR 0107)
 // ============================================
-
-/// Die angefragten Monate als Monatserste, entdoppelt und aufsteigend.
-let private monthFirsts (days: DateTime list) : DateTime list =
-    days |> List.map (fun d -> DateTime(d.Year, d.Month, 1)) |> List.distinct |> List.sort
-
-let private lastDayOfMonth (first: DateTime) : DateTime =
-    DateTime(first.Year, first.Month, DateTime.DaysInMonth(first.Year, first.Month))
 
 /// Je angefragtem Monat die Netto-Summe der unkategorisierten Anteile (`uncategorizedShare`). Ein Monat ohne
 /// Unkategorisiertes steht mit 0 drin. Schlüssel ist der Monatserste, aufsteigend.
