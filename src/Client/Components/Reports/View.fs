@@ -120,8 +120,8 @@ let private entriesBlock (incomeCategory: System.Guid option) (shell: DrillShape
     | NotAsked
     | Loading -> Loading.txListSkeleton 3
     | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch (RetryDrill incomeCategory)))
-    | Success [] -> Card.noEntriesInMonth "report-drill-empty" Card.NoEntriesInline
-    | Success entries -> Report.drillEntries (shell = DrillSheet) (entryLines dispatch (shownEntries shell entries))
+    | Success { Lines = [] } -> Card.noEntriesInMonth "report-drill-empty" Card.NoEntriesInline
+    | Success entries -> Report.drillEntries (shell = DrillSheet) (entryLines dispatch (shownEntries shell entries.Lines))
 
 /// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die
 /// Tabelle daneben bleibt bedienbar.
@@ -145,10 +145,7 @@ let private drillPanel (incomeCategory: System.Guid option) (report: IncomeExpen
 let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (report: IncomeExpenseReport) (drill: Drill) (row: DrillRow) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
     let amount = amountIn report row drill.Month
-    let count =
-        match drill.Entries with
-        | Success entries -> Some entries.Length
-        | _ -> None
+    let count = drillEntryCount drill
     Html.div [
         prop.custom ("data-testid", "report-drill-sheet")
         prop.className "flex flex-col gap-3 pb-2"

@@ -523,13 +523,17 @@ type DrillShape =
 /// eine Einnahme positiv. Bei einem Split nur der Anteil der Kategorie.
 type DrillEntry = { EntryId: Guid; Date: DateTime; Payee: string option; Amount: decimal }
 
+/// Die gelesenen Buchungen eines Monats und wie viele er hat. „Ohne Kategorie“ liest höchstens
+/// `UncategorizedPageSize`, die Zahl kommt dort aus der Antwort (`TotalCount`); eine Kategorie liest alle.
+type DrillMonthEntries = { Lines: DrillEntry list; TotalCount: int }
+
 /// Die offenen Buchungen einer Zeile in einem Monat. `IncomeCategory`: die Id von „Inflow: Ready to Assign“ aus der
 /// Kategorienliste, für einen Payee nötig (`None`, solange die Liste fehlt).
 type Drill = {
     Subject: DrillSubject
     IncomeCategory: Guid option
     Month: MonthIndex
-    Entries: RemoteData<DrillEntry list>
+    Entries: RemoteData<DrillMonthEntries>
 }
 
 /// Was eine Zeile im Panel und im Sheet zeigt: die Gruppe klein oben („Alltag“, „Einnahmen“, bei „Ohne Kategorie“
@@ -663,22 +667,27 @@ let private payeeKey (payee: string option) : string option =
 /// Die Buchungen aus `getCategoryMonthEntries` im Vorzeichen des Reports, neueste zuerst. Ein Payee nimmt aus den
 /// Buchungen von „Inflow: Ready to Assign“ nur seine („ohne Payee“: die ohne Payee), eine Kategorie kehrt das Vorzeichen
 /// um (Ausgabe positiv).
-let entriesOfMonth (subject: DrillSubject) (entries: CategoryMonthEntry list) : DrillEntry list =
+let entriesOfMonth (subject: DrillSubject) (entries: CategoryMonthEntry list) : DrillMonthEntries =
     let entry (sign: decimal) (e: CategoryMonthEntry) =
         { EntryId = e.EntryId; Date = e.Date; Payee = e.Payee; Amount = sign * e.Amount.Amount }
-    match subject with
-    | PayeeSubject payee ->
-        let wanted = payeeKey payee
-        entries |> List.filter (fun e -> payeeKey e.Payee = wanted) |> List.map (entry 1m)
-    | CategorySubject _
-    | UncategorizedSubject -> entries |> List.map (entry -1m)
-    |> List.sortByDescending (fun e -> e.Date)
+    let lines =
+        match subject with
+        | PayeeSubject payee ->
+            let wanted = payeeKey payee
+            entries |> List.filter (fun e -> payeeKey e.Payee = wanted) |> List.map (entry 1m)
+        | CategorySubject _
+        | UncategorizedSubject -> entries |> List.map (entry -1m)
+        |> List.sortByDescending (fun e -> e.Date)
+    { Lines = lines; TotalCount = lines.Length }
 
-/// Die Buchungen „Ohne Kategorie“ aus der Buchungsliste des Kassenbuchs, im Vorzeichen des Reports, neueste zuerst.
-let entriesOfPage (page: LedgerEntryPage) : DrillEntry list =
-    page.Entries
-    |> List.map (fun e -> { EntryId = e.Id; Date = e.Date; Payee = e.Payee; Amount = -e.Amount.Amount })
-    |> List.sortByDescending (fun e -> e.Date)
+/// Die Buchungen „Ohne Kategorie“ aus der Buchungsliste des Kassenbuchs, im Vorzeichen des Reports, neueste zuerst; die
+/// Zahl aller Buchungen des Monats aus `TotalCount`, auch wenn die Seite nicht alle trägt.
+let entriesOfPage (page: LedgerEntryPage) : DrillMonthEntries =
+    { Lines =
+        page.Entries
+        |> List.map (fun e -> { EntryId = e.Id; Date = e.Date; Payee = e.Payee; Amount = -e.Amount.Amount })
+        |> List.sortByDescending (fun e -> e.Date)
+      TotalCount = page.TotalCount }
 
 /// Erster und letzter Kalendertag eines Monats.
 let monthDays (month: MonthIndex) : DateTime * DateTime =
@@ -752,6 +761,13 @@ let ledgerFilters (drill: Drill) : Components.Ledger.Types.Filters option =
 /// Steht „Im Kassenbuch zeigen“ da? Nur mit Filtern fürs Kassenbuch (`ledgerFilters`), also nicht für einen Payee ohne
 /// bekannte Kategorie der Einnahmen.
 let canShowInLedger (drill: Drill) : bool = (ledgerFilters drill).IsSome
+
+/// Wie viele Buchungen der Monat hat („November · 6 Buchungen“, „Alle 6 im Kassenbuch zeigen →“), `None`, solange sie
+/// laden oder fehlen.
+let drillEntryCount (drill: Drill) : int option =
+    match drill.Entries with
+    | Success entries -> Some entries.TotalCount
+    | _ -> None
 
 /// Höchstens so viele Buchungen zeigt das Sheet unter den Monaten (Skizze Board D); den Rest zeigt „Alle <n> im
 /// Kassenbuch zeigen →“.
@@ -852,7 +868,7 @@ type Msg =
     /// Ein Tipp auf einen Monat im Sheet zeigt dessen Buchungen. `incomeCategory`: die Id von „Inflow: Ready to Assign“,
     /// wie die Seite sie jetzt kennt (die Liste kann nach dem Öffnen gekommen sein).
     | ChooseDrillMonth of month: MonthIndex * incomeCategory: Guid option
-    | DrillLoaded of load: int * Result<DrillEntry list, string>
+    | DrillLoaded of load: int * Result<DrillMonthEntries, string>
     /// „Erneut laden“, mit der Id von „Inflow: Ready to Assign“, wie die Seite sie jetzt kennt.
     | RetryDrill of incomeCategory: Guid option
     /// × oder Tipp neben das Sheet.
