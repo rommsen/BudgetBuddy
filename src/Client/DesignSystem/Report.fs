@@ -682,7 +682,7 @@ let figureTiles (tiles: (string * string) list) : ReactElement =
             for label, value in tiles do
                 Html.div [
                     prop.key label
-                    prop.className "flex min-w-0 flex-col gap-0.5 rounded-[10px] border border-border-subtle bg-surface-app px-3 py-2.5"
+                    prop.className $"flex min-w-0 flex-col gap-0.5 {Radius.tile} border border-border-subtle bg-surface-app px-3 py-2.5"
                     prop.children [
                         Html.span [ prop.className "truncate text-xs text-text-muted"; prop.text label ]
                         Html.span [ prop.className $"font-mono {FontSizes.resultTitle} font-semibold tabular-nums whitespace-nowrap text-text-primary"; prop.text value ]
