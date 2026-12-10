@@ -207,6 +207,40 @@ let entryTests =
                 "Chip „Ohne Kategorie“"
             Expect.isNone (ledgerFilters (drillOf (PayeeSubject (Some "Arbeitgeber")) None (m 2026 11))) "ohne Kategorie der Einnahmen"
 
+        testCase "„Im Kassenbuch zeigen“ steht nur mit Filtern fürs Kassenbuch da" <| fun () ->
+            Expect.isTrue (canShowInLedger (drillOf (CategorySubject dining) None (m 2026 11))) "Kategorie"
+            Expect.isTrue (canShowInLedger (drillOf UncategorizedSubject None (m 2026 11))) "ohne Kategorie"
+            Expect.isTrue (canShowInLedger (drillOf (PayeeSubject None) (Some income) (m 2026 11))) "Payee mit Kategorie der Einnahmen"
+            Expect.isFalse (canShowInLedger (drillOf (PayeeSubject (Some "Arbeitgeber")) None (m 2026 11))) "Payee ohne"
+
+        testCase "das Panel zeigt alle Buchungen, das Sheet die ersten drei in derselben Folge" <| fun () ->
+            let entries = [ for i in 1..6 -> { EntryId = Guid.NewGuid(); Date = DateTime(2026, 11, 30 - i); Payee = None; Amount = decimal i } ]
+            Expect.equal (shownEntries DrillPanel entries) entries "Panel"
+            Expect.equal (shownEntries DrillSheet entries |> List.map (fun e -> e.Amount)) [ 1m; 2m; 3m ] "Sheet"
+            Expect.equal (shownEntries DrillSheet (List.take 2 entries)) (List.take 2 entries) "weniger als drei"
+
+        testCase "nur die Monatsbeträge einer Zeile mit Buchungen öffnen, gewählt ist die Zelle im offenen Panel" <| fun () ->
+            let slots = columnSlots true report
+            let rows = tableRows true Set.empty false report
+            let rowOf (label: string) = rows |> List.find (fun r -> r.Label = label)
+            let drill = Some (drillOf (CategorySubject dining) None (m 2026 11))
+            let targets = cellTargets (Some DrillPanel) drill slots (rowOf "Essen auswärts")
+            Expect.equal
+                (targets |> List.map (Option.map (fun t -> t.Subject, t.Month)))
+                ([ for month in 7..12 -> Some (CategorySubject dining, m 2026 month) ] @ [ None; None ])
+                "Jul bis Dez öffnen, Ø und Summe nicht"
+            Expect.equal
+                (targets |> List.choose id |> List.filter (fun t -> t.Selected) |> List.map (fun t -> t.Month))
+                [ m 2026 11 ]
+                "nur November gewählt"
+            Expect.equal (targets |> List.choose id |> List.find (fun t -> t.Month = m 2026 11)).Label (cellLabel "Essen auswärts" (m 2026 11) "312,40" true) "Label mit Ausreißer"
+            let sheet = cellTargets (Some DrillSheet) drill slots (rowOf "Essen auswärts")
+            Expect.isFalse (sheet |> List.choose id |> List.exists (fun t -> t.Selected)) "im Sheet ist keine Zelle gewählt"
+            let other = cellTargets (Some DrillPanel) drill slots (rowOf "Lebensmittel")
+            Expect.isFalse (other |> List.choose id |> List.exists (fun t -> t.Selected)) "andere Zeile, derselbe Monat"
+            for label in [ "Alltag"; "Summe Ausgaben"; "Netto" ] do
+                Expect.isEmpty (cellTargets (Some DrillPanel) drill slots (rowOf label)) $"{label} öffnet nichts"
+
         testCase "die Id von „Inflow: Ready to Assign“ kommt aus der Kategorienliste" <| fun () ->
             let category (id: Guid) (name: string) (group: string) : YnabCategory =
                 { Id = YnabCategoryId id; Name = name; GroupName = group; Available = None; Hidden = false }
@@ -313,11 +347,10 @@ let flowTests =
 
         testCase "Esc bei offenem Panel geht an die Zelle zurück, ein offenes Menü nimmt Esc selbst" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
-            Expect.equal (drillEscapeTarget "Escape" opened) (Some (cellKey (string dining) (m 2026 11))) "Zelle"
+            Expect.equal (drillEscapeTarget opened) (Some (cellKey (string dining) (m 2026 11))) "Zelle"
             Expect.equal (cellKey (string dining) (m 2026 11)) $"{dining}|2026-11-01" "Schlüssel wie `data-report-cell`"
-            Expect.isNone (drillEscapeTarget "Enter" opened) "andere Taste"
-            Expect.isNone (drillEscapeTarget "Escape" { opened with Menu = Some PeriodMenu }) "Menü zuerst"
-            Expect.isNone (drillEscapeTarget "Escape" loaded) "nichts offen"
+            Expect.isNone (drillEscapeTarget { opened with Menu = Some PeriodMenu }) "Menü zuerst"
+            Expect.isNone (drillEscapeTarget loaded) "nichts offen"
             let withMenu = { opened with Menu = Some PeriodMenu }
             Expect.equal (update DrillDismissedByEscape withMenu) withMenu "bei offenem Menü schließt Esc das Panel nicht"
             Expect.isNone (update DrillDismissedByEscape opened).Drill "Esc schließt"
