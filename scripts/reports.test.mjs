@@ -92,9 +92,9 @@ test("[flow:report] Reports öffnen, Zeitraum verschieben und wählen, eine Kate
   }
 });
 
-// budgeting-rp097: Buchungen zu einem Betrag am PC. Was Panel und Sheet zeigen (Satz zum Ø, Balken, Payee-Filter,
-// Lade-Nummer) prüft .NET (`ReportsDrillClientTests.fs`), das Layout der Sweep (Zustand `reports-buchungen`), Esc und
-// Fokus der Tasten-Sweep (T10).
+// budgeting-rp097: Buchungen zu einem Betrag am PC, nur der Weg: Klick, Panel, Kassenbuch, zurück. Was Panel und Sheet
+// zeigen (Kopf, Betrag, Satz zum Ø, Auswahl, Balken, Payee-Filter, Filter fürs Kassenbuch, Lade-Nummer) prüft .NET
+// (`ReportsDrillClientTests.fs`), das Layout der Sweep (Zustand `reports-buchungen`), Esc und Fokus der Tasten-Sweep (T10).
 test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel sehen, ins gefilterte Kassenbuch und zurück", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -107,34 +107,21 @@ test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel seh
     const table = page.locator('[data-testid="report-table"]');
     await table.waitFor();
 
-    // Der Betrag von „Essen auswärts“ im letzten vollen Monat (vorletzte Monatsspalte): das Panel zeigt Kopf, Betrag und
-    // die sechs Buchungen, die Zelle trägt den Rahmen.
-    const dining = table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]');
-    const november = dining.nth(4);
+    // Ein Klick auf den Betrag von „Essen auswärts“ im letzten vollen Monat öffnet das Panel mit seinen Buchungen.
+    const november = table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4);
     await november.click();
     const panel = page.locator('[data-testid="report-drill-panel"]');
     await panel.locator('[data-testid="report-drill-entry"]').first().waitFor();
-    assert.equal(await panel.locator('[data-testid="report-drill-title"]').innerText(), "Essen auswärts");
-    assert.match(await panel.locator('[data-testid="report-drill-overline"]').innerText(), /^Alltag · \S+ \d{4}$/);
-    assert.equal(await panel.locator('[data-testid="report-drill-amount"]').innerText(), "312,40 €");
-    assert.equal(await panel.locator('[data-testid="report-drill-entry"]').count(), 6);
-    assert.equal(await november.getAttribute("aria-current"), "true");
 
-    // Eine andere Zelle tauscht den Inhalt, die Tabelle bleibt bedienbar.
-    await table.locator('[data-testid="report-row"]', { hasText: "Lebensmittel" }).locator('[data-testid="report-cell"]').nth(4).click();
-    await page.waitForFunction(() => document.querySelector('[data-testid="report-drill-title"]')?.textContent === "Lebensmittel");
-    assert.equal(await november.getAttribute("aria-current"), null);
-
-    // „Im Kassenbuch zeigen“: das Kassenbuch über alle Konten mit Kategorie und Monat, Zurück führt auf die Reports.
+    // „Im Kassenbuch zeigen“ öffnet das Kassenbuch und fragt es mit der Kategorie des Betrags, Zurück führt auf die
+    // Reports. Welche Filter genau gesetzt sind, prüft .NET (`ledgerFilters`).
     const filtered = page.waitForRequest(
       (req) => req.url().includes("/api/LedgerApi/getLedgerEntriesPage") && (JSON.parse(req.postData() ?? "[]")[0]?.CategoryIds ?? []).length === 1
     );
     await panel.locator('[data-testid="report-drill-ledger"]').click();
     await page.waitForURL(/#\/ledger$/);
     const [query] = JSON.parse((await filtered).postData());
-    assert.deepEqual(query.CategoryIds, [reportCategoryId(5004)], "Lebensmittel");
-    assert.equal(query.AccountId, null, "alle Konten");
-    assert.match(query.DateFrom, /^\d{4}-\d{2}-01/, "ab dem Monatsersten");
+    assert.deepEqual(query.CategoryIds, [reportCategoryId(5005)], "Essen auswärts");
     await page.goBack();
     await page.waitForURL(/#\/reports$/);
     await table.waitFor();

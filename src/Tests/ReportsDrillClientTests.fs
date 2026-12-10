@@ -65,11 +65,13 @@ let figureTests =
             Expect.equal (amountIn report (row (CategorySubject dining)) (m 2026 11)) 312.40m "November"
             Expect.equal (amountIn report (row (CategorySubject dining)) (m 2025 1)) 0m "Monat außerhalb"
 
-        testCase "der Satz zum Ø: über, unter, genau; gelb nur beim Ausreißer; ohne Ø keiner" <| fun () ->
+        testCase "der Satz zum Ø: über, unter, genau, im Panel mit dem Ø-Betrag; ohne Ø keiner" <| fun () ->
             let dining' = row (CategorySubject dining)
             let average = dining'.Figures.Average
             Expect.equal average (Some (eur 140.62m)) "Ø über fünf volle Monate"
             Expect.isTrue (isOutlierIn dining' (m 2026 11)) "November ist Ausreißer"
+            Expect.isFalse (isOutlierIn dining' (m 2026 10)) "Oktober nicht"
+            Expect.isFalse (isOutlierIn (row (CategorySubject food)) (m 2026 11)) "andere Zeile, derselbe Monat"
             Expect.equal (deviationText true 312.40m average true) (Some ("171,78 € über Ø 140,62 €", true)) "Panel, gelb"
             Expect.equal (deviationText false 312.40m average true) (Some ("171,78 € über Ø", true)) "Sheet ohne Ø-Betrag"
             Expect.equal (deviationText true 98m average false) (Some ("42,62 € unter Ø 140,62 €", false)) "unter, gedämpft"
@@ -266,46 +268,106 @@ let private openCell (subject: DrillSubject) (month: MonthIndex) (model: Model) 
 
 let private answer (entries: DrillEntry list) : Result<DrillMonthEntries, string> = Ok { Lines = entries; TotalCount = entries.Length }
 
-let private entry (amount: decimal) : DrillEntry =
-    { EntryId = Guid.NewGuid(); Date = DateTime(2026, 11, 3); Payee = Some "Trattoria"; Amount = amount }
+// ============================================
+// Lade-Nummer als Aufzählung (Doktrin Punkt 20, Vorbild `moveWays`)
+// ============================================
+
+/// Was der Nutzer oder die Seite tut, während Buchungen laden.
+type private DrillStep =
+    | ClickDining
+    | ClickFood
+    | TapDiningRow
+    | ChooseAugust
+    | Retry
+    | Close
+    | Enter
+    | ShiftPeriod
+    | ReportArrives
+
+let private drillSteps = [ ClickDining; ClickFood; TapDiningRow; ChooseAugust; Retry; Close; Enter; ShiftPeriod; ReportArrives ]
+
+/// Die Nachricht eines Schritts. `Loaded` braucht die Nummer des laufenden Reports, das ist Verdrahtung, kein Urteil.
+let private drillStepMsg (model: Model) (step: DrillStep) : Msg =
+    match step with
+    | ClickDining -> OpenDrill (CategorySubject dining, None, Some (m 2026 11))
+    | ClickFood -> OpenDrill (CategorySubject food, None, Some (m 2026 10))
+    | TapDiningRow -> OpenDrill (CategorySubject dining, None, None)
+    | ChooseAugust -> ChooseDrillMonth (m 2026 8, None)
+    | Retry -> RetryDrill None
+    | Close -> CloseDrill
+    | Enter -> Entered (DateTime(2026, 12, 11))
+    | ShiftPeriod -> ShiftEarlier
+    | ReportArrives -> Loaded (model.Load, Ok report)
+
+/// Das Orakel, ohne `update`: ob ein Report da ist, welche Zelle offen ist, welche Anfrage zuletzt für sie ging und ob
+/// ihre Antwort angekommen ist. Anfragen zählt es selbst (1, 2, …).
+type private DrillOracle = { HasReport: bool; Open: (DrillSubject * MonthIndex) option; Requests: int; Last: int; Shown: bool }
+
+let private request (cell: DrillSubject * MonthIndex) (oracle: DrillOracle) : DrillOracle =
+    { oracle with Open = Some cell; Requests = oracle.Requests + 1; Last = oracle.Requests + 1; Shown = false }
+
+/// Was ein Schritt nach den Regeln der Seite tut: eine Zelle (der Tipp auf die Zeile: ihr neuester voller Monat,
+/// November) öffnet nur mit Report und lädt nicht neu, wenn sie schon offen ist; ein anderer Monat und „Erneut laden“
+/// laden; Schließen, Betreten und ein anderer Zeitraum schließen, die beiden letzten bis zum nächsten Report.
+let private oracleStep (step: DrillStep) (oracle: DrillOracle) : DrillOracle =
+    let openCell (cell: DrillSubject * MonthIndex) =
+        if not oracle.HasReport || oracle.Open = Some cell then oracle else request cell oracle
+    match step with
+    | ClickDining
+    | TapDiningRow -> openCell (CategorySubject dining, m 2026 11)
+    | ClickFood -> openCell (CategorySubject food, m 2026 10)
+    | ChooseAugust ->
+        match oracle.Open with
+        | Some (subject, month) when month <> m 2026 8 -> request (subject, m 2026 8) oracle
+        | _ -> oracle
+    | Retry ->
+        match oracle.Open with
+        | Some cell -> request cell oracle
+        | None -> oracle
+    | Close -> { oracle with Open = None }
+    | Enter
+    | ShiftPeriod -> { oracle with Open = None; HasReport = false }
+    | ReportArrives -> { oracle with HasReport = true }
+
+/// Die Antwort auf Anfrage `k`: eine Buchung, die ihre Nummer trägt.
+let private taggedAnswer (k: int) : DrillMonthEntries =
+    { Lines = [ { EntryId = Guid(k, 0s, 0s, Array.zeroCreate 8); Date = DateTime(2026, 11, 3); Payee = Some (string k); Amount = 1m } ]
+      TotalCount = 1 }
+
+/// Jede Folge aus bis zu vier Schritten; nach jedem Schritt kommt keine Antwort oder die auf eine der bisherigen Anfragen
+/// (auch eine veraltete). Gibt je Folge ihren Namen, das Modell und das Orakel zurück.
+let private drillRuns : (string * Model * DrillOracle) list =
+    let start = { HasReport = true; Open = None; Requests = 0; Last = 0; Shown = false }
+    let rec go (depth: int) (name: string) (model: Model) (oracle: DrillOracle) (loads: Map<int, int>) =
+        [ yield name, model, oracle
+          if depth < 4 then
+              for step in drillSteps do
+                  let model' = update (drillStepMsg model step) model
+                  let oracle' = oracleStep step oracle
+                  // Die Nummer, die `update` der neuen Anfrage gab, damit die Antwort sie trägt (Verdrahtung).
+                  let loads' = if oracle'.Requests > oracle.Requests then loads.Add (oracle'.Requests, model'.DrillLoad) else loads
+                  let name' = $"{name} {step}"
+                  for k in 0 .. oracle'.Requests do
+                      if k = 0 then
+                          yield! go (depth + 1) name' model' oracle' loads'
+                      else
+                          let answered = update (DrillLoaded (loads'.[k], Ok (taggedAnswer k))) model'
+                          let shown = oracle'.Open.IsSome && k = oracle'.Last
+                          yield! go (depth + 1) $"{name'} Antwort{k}" answered { oracle' with Shown = oracle'.Shown || shown } loads' ]
+    go 0 "Start" loaded start Map.empty
 
 [<Tests>]
 let flowTests =
     testList "Buchungen zu einem Betrag: Ablauf" [
-        testCase "ein Klick öffnet die Zelle und lädt; dieselbe Zelle noch einmal lädt nicht neu" <| fun () ->
-            let opened = openCell (CategorySubject dining) (m 2026 11) loaded
-            Expect.equal (opened.Drill |> Option.map (fun d -> d.Subject, d.Month, d.Entries)) (Some (CategorySubject dining, m 2026 11, Loading)) "offen, lädt"
-            Expect.equal opened.DrillLoad (loaded.DrillLoad + 1) "neue Nummer"
-            Expect.equal (openCell (CategorySubject dining) (m 2026 11) opened) opened "unverändert"
-
-        testCase "eine späte Antwort nach dem Wechsel der Zelle gilt nicht, in beiden Reihenfolgen" <| fun () ->
-            let first = openCell (CategorySubject dining) (m 2026 11) loaded
-            let second = openCell (CategorySubject food) (m 2026 10) first
-            let olderEntry, newerEntry = entry 1m, entry 2m
-            let older = DrillLoaded (first.DrillLoad, answer [ olderEntry ])
-            let newer = DrillLoaded (second.DrillLoad, answer [ newerEntry ])
-            for order in [ [ older; newer ]; [ newer; older ] ] do
-                let final = order |> List.fold (fun model msg -> update msg model) second
-                Expect.equal
-                    (final.Drill |> Option.map (fun d -> d.Subject, d.Month, d.Entries))
-                    (Some (CategorySubject food, m 2026 10, Success { Lines = [ newerEntry ]; TotalCount = 1 }))
-                    "die Buchungen der neueren Zelle"
-
-        testCase "ein Tipp auf einen Monat im Sheet lädt dessen Buchungen, eine Antwort zum alten Monat gilt nicht" <| fun () ->
-            let opened = update (OpenDrill (CategorySubject dining, None, None)) loaded
-            Expect.equal (opened.Drill |> Option.map (fun d -> d.Month)) (Some (m 2026 11)) "neuester voller Monat"
-            let chosen = update (ChooseDrillMonth (m 2026 8, None)) opened
-            Expect.equal (chosen.Drill |> Option.map (fun d -> d.Month, d.Entries)) (Some (m 2026 8, Loading)) "August lädt"
-            let late = update (DrillLoaded (opened.DrillLoad, answer [ entry 1m ])) chosen
-            Expect.equal late chosen "November zu spät"
-            Expect.equal (update (ChooseDrillMonth (m 2026 8, None)) chosen) chosen "derselbe Monat lädt nicht neu"
-
-        testCase "× schließt; eine Antwort danach öffnet nichts wieder" <| fun () ->
-            let opened = openCell (CategorySubject dining) (m 2026 11) loaded
-            let closed = update CloseDrill opened
-            Expect.isNone closed.Drill "zu"
-            Expect.isNone (update (DrillLoaded (opened.DrillLoad, answer [ entry 1m ])) closed).Drill "bleibt zu"
-
+        // Ersetzt die Einzelfälle zu späten Antworten nach Zellwechsel, Monatswahl, Schließen, Zeitraumwechsel und Betreten.
+        testCase "sichtbar sind nur die Buchungen der zuletzt angefragten Zelle und ihres Monats, nach Schließen oder Zeitraumwechsel keine" <| fun () ->
+            let runs = drillRuns
+            Expect.isGreaterThan runs.Length 4000 "alle Folgen"
+            for name, model, oracle in runs do
+                let expected =
+                    oracle.Open
+                    |> Option.map (fun (subject, month) -> subject, month, (if oracle.Shown then Success (taggedAnswer oracle.Last) else Loading))
+                Expect.equal (model.Drill |> Option.map (fun d -> d.Subject, d.Month, d.Entries)) expected name
         testCase "ein Fehler zeigt die Meldung, „Erneut laden“ lädt mit neuer Nummer" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
             let failed = update (DrillLoaded (opened.DrillLoad, Error "nicht lesbar")) opened
@@ -359,15 +421,6 @@ let flowTests =
             Expect.equal (shownCategory.Drill |> Option.bind drillEntryCount) (Some 2) "Kategorie"
             Expect.isNone (category.Drill |> Option.bind drillEntryCount) "beim Laden keine Zahl"
 
-        testCase "ein anderer Zeitraum schließt die Buchungen" <| fun () ->
-            let opened = openCell (CategorySubject dining) (m 2026 11) loaded
-            Expect.isNone (update ShiftEarlier opened).Drill "zu"
-            Expect.isNone (update (ChoosePreset LastTwelve) opened).Drill "zu"
-
-        testCase "ohne geladenen Report öffnet nichts" <| fun () ->
-            let entering = update (Entered (DateTime(2026, 12, 10))) (initAt (DateTime(2026, 12, 10)))
-            Expect.isNone (update (OpenDrill (CategorySubject dining, None, None)) entering).Drill "nichts"
-
         testCase "Esc bei offenem Panel geht an die Zelle zurück, ein offenes Menü nimmt Esc selbst" <| fun () ->
             let opened = openCell (CategorySubject dining) (m 2026 11) loaded
             Expect.equal (drillEscapeTarget opened) (Some (cellKey (string dining) (m 2026 11))) "Zelle"
@@ -392,11 +445,6 @@ let flowTests =
             Expect.isNone (drillShell true loaded) "nichts offen"
             Expect.isNone (drillShell false loaded) "nichts offen, schmal"
 
-        testCase "Betreten beginnt ohne Buchungen, die Nummer läuft weiter" <| fun () ->
-            let opened = openCell (CategorySubject dining) (m 2026 11) loaded
-            let again = update (Entered (DateTime(2026, 12, 11))) opened
-            Expect.isNone again.Drill "zu"
-            Expect.equal again.DrillLoad opened.DrillLoad "Nummer bleibt"
     ]
 
 // ============================================
@@ -440,7 +488,11 @@ let ledgerTests =
             let model, cmd = State.update (State.ReportsMsg ShowDrillInLedger) busy
             Expect.equal model.Ledger.SelectedFilter (Some Components.Ledger.Types.AllAccounts) "Alle Konten"
             Expect.isFalse model.Ledger.OnlyNeedsReview "Chip „Zu prüfen“ aus"
-            Expect.equal model.Ledger.Filters (ledgerFilters start.Reports.Drill.Value).Value "genau Kategorie, Zeitraum und Suche"
+            let november = Some ({ Quick = None; From = Some (DateTime(2026, 11, 1)); To = Some (DateTime(2026, 11, 30)) } : Components.Ledger.Types.DateRangeFilter)
+            Expect.equal
+                model.Ledger.Filters
+                { Components.Ledger.Types.noFilters with CategoryIds = Set.singleton income; DateRange = november; Search = Some "Arbeitgeber" }
+                "genau Kategorie, Zeitraum und Suche"
             Expect.equal model.Ledger.SearchDraft "Arbeitgeber" "das Suchfeld zeigt den Payee"
             Expect.equal model.Ledger.Entries Loading "die Liste lädt neu"
             Expect.contains (dispatched cmd) (State.NavigateTo Ledger) "ins Kassenbuch, ein neuer Eintrag im Verlauf"
