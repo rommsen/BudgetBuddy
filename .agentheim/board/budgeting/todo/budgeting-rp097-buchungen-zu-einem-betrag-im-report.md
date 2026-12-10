@@ -66,9 +66,12 @@ Summen-, Gruppen-, Ø- und Netto-Zellen öffnen nichts.
       oder warum keiner, steht im Outcome.
 
 ## Notes
-- Skizzen-Dateien: `/private/tmp/claude-501/s/261758140715/scratchpad/skizze-jjy6p/project/PC-Drilldown.dc.html` und
-  `Handy-Detail.dc.html`; Screenshots legt der Conductor beim Start unter `skizze-jjy6p/static/` ab.
-- Abweichung von der Skizze: keine bekannte. Die Skizze zeigt die Zeile „Ohne Kategorie“ nicht; ihr Verhalten
+- Skizzen-Dateien: `/private/tmp/claude-501/s/315239858202/scratchpad/skizze-rp097/project/PC-Drilldown.dc.html` und
+  `Handy-Detail.dc.html`; Screenshots unter `/private/tmp/claude-501/s/315239858202/scratchpad/skizze-rp097/static/`
+  (`PC-Drilldown.png`, `Handy-Detail.png`).
+- Abweichung von der Skizze: die Buchungen stehen neueste zuerst (Skizze: älteste zuerst), wie im Tab Buchungen des
+  Inspektors, damit beide Listen derselben Kategorie gleich sortiert sind.
+- Die Skizze zeigt die Zeile „Ohne Kategorie“ nicht; ihr Verhalten
   (Kriterium oben) hat der Conductor beim Verfeinern festgelegt, weil der Report sie zeigt und ein Ausreißer dort
   genauso eine Erklärung braucht. Punkt (b) in der Prüfliste nach dem Lauf.
 - „ohne Payee“: „Im Kassenbuch zeigen“ setzt Kategorie und Zeitraum ohne Suche (nach einem leeren Payee kann die
