@@ -1,7 +1,7 @@
 ---
 id: ledger-j7ke3
 title: "Kassenbuch zeigt bei gewähltem Konto unter dem Kopf „Bank stimmt“ oder die Abweichung mit Bank, bestätigt und noch nicht bei der Bank; am PC „weicht ab“ an der Kontozeile"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-09
