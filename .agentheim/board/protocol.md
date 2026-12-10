@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 12:44 -- Batch started: [budgeting-t5ke3]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-t5ke3 - Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate
+**Parallel:** no (1 worker — einzige bereite Task)
+
+---
+
 ## 2026-12-10 12:41 -- Modeling / Promoted: budgeting-t5ke3 - Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate
 
 **Type:** Modeling / Promote
