@@ -9,6 +9,7 @@ open Expecto
 open Shared.Domain
 open Types
 open Components.Ledger.Types
+open Components.Ledger.State
 open Components.Ledger.View
 open Client.DesignSystem
 
@@ -51,13 +52,28 @@ let displayTests =
 
         test "Differenz ungleich 0: Abweichung mit Vorzeichen und die drei Zeilen in der Reihenfolge der Skizze" {
             let expected : Card.BankComparisonRow list =
-                [ { Label = "Bank, heute 21:30"; Value = "3.237,67 €"; Muted = false }
-                  { Label = "Bestätigt"; Value = "3.225,27 €"; Muted = false }
-                  { Label = "Noch nicht bei der Bank"; Value = "-45,00 €"; Muted = true } ]
+                [ { Label = "Bank, heute 21:30"; Value = "3.237,67 €"; ValueColor = Tokens.Colors.textPrimary }
+                  { Label = "Bestätigt"; Value = "3.225,27 €"; ValueColor = Tokens.Colors.textPrimary }
+                  { Label = "Noch nicht bei der Bank"; Value = "-45,00 €"; ValueColor = Tokens.Colors.textSecondary } ]
             Expect.equal
                 (bankComparisonDisplay today loaded (Some (OneAccount giro)))
                 (Some (BankDiffers ("Weicht um +12,40 € von der Bank ab", expected)))
                 "weicht ab"
+        }
+
+        // Entscheidung Roman (2026-12-10): „Bank, …“ und „Bestätigt“ sind Kontostände und folgen §2 wie Kopf und
+        // Seitenleiste, „Noch nicht bei der Bank“ bleibt gedämpft, auch im Minus.
+        test "Negative Stände von Bank und Bestätigt stehen rot, „Noch nicht bei der Bank“ bleibt gedämpft" {
+            let negative = Success [ comparison giro -312.4m -292.4m -20m ]
+            match bankComparisonDisplay today negative (Some (OneAccount giro)) with
+            | Some (BankDiffers (_, rows)) ->
+                Expect.equal
+                    (rows |> List.map (fun r -> r.Label, r.Value, r.ValueColor))
+                    [ "Bank, heute 21:30", "-312,40 €", Tokens.Colors.error
+                      "Bestätigt", "-292,40 €", Tokens.Colors.error
+                      "Noch nicht bei der Bank", "-20,00 €", Tokens.Colors.textSecondary ]
+                    "Farben nach §2"
+            | other -> failtest $"Abweichung erwartet, war {other}"
         }
 
         test "Eine negative Differenz trägt ein Minus" {
@@ -67,11 +83,15 @@ let displayTests =
             | other -> failtest $"Abweichung erwartet, war {other}"
         }
 
-        test "Eine Differenz unter einem halben Cent gilt als passend" {
-            let tiny = Success [ { comparison giro 10m 10m 0m with Difference = eur 0.004m } ]
-            match bankComparisonDisplay today tiny (Some (OneAccount giro)) with
+        test "Eine Differenz unter einem halben Cent gilt als passend, ab einem halben Cent als Abweichung" {
+            let withDifference (amount: decimal) = Success [ { comparison giro 10m 10m 0m with Difference = eur amount } ]
+            match bankComparisonDisplay today (withDifference 0.004m) (Some (OneAccount giro)) with
             | Some (BankMatches _) -> ()
-            | other -> failtest $"„Bank stimmt“ erwartet, war {other}"
+            | other -> failtest $"„Bank stimmt“ bei 0,004 € erwartet, war {other}"
+            match bankComparisonDisplay today (withDifference 0.005m) (Some (OneAccount giro)) with
+            | Some (BankDiffers (headline, _)) -> Expect.equal headline "Weicht um +0,01 € von der Bank ab" "kaufmännisch auf"
+            | other -> failtest $"Abweichung bei 0,005 € erwartet, war {other}"
+            Expect.equal (deviatingAccountIds (withDifference 0.005m)) (Set.ofList [ giro ]) "auch in der Seitenleiste"
         }
 
         test "Der Zeitpunkt steht wie „Gespiegelt …“: gestern oder mit Datum" {
@@ -94,14 +114,23 @@ let displayTests =
             Expect.isNone (bankComparisonDisplay today Loading (Some (OneAccount giro))) "lädt"
             Expect.isNone (bankComparisonDisplay today (Failure "Http error (500)") (Some (OneAccount giro))) "gescheitert"
         }
+    ]
 
-        test "Seitenleiste: „weicht ab“ nur an Konten mit Differenz ungleich 0" {
+[<Tests>]
+let sidebarTests =
+    testList "Bankvergleich in der Seitenleiste" [
+
+        test "„weicht ab“ nur an Konten mit Differenz ungleich 0" {
             Expect.equal (deviatingAccountIds loaded) (Set.ofList [ giro ]) "nur das Girokonto"
             Expect.equal (deviatingAccountIds (Failure "x")) Set.empty "ohne Vergleich keins"
         }
 
-        test "Der Formatierer nennt heute mit Uhrzeit" {
-            Expect.equal (dayTimeText today observedToday) "heute 21:30" "heute"
+        test "Ein abweichendes Konto trägt „weicht ab“, ein passendes und „Alle Konten“ keinen Hinweis" {
+            let deviating = deviatingAccountIds loaded
+            Expect.equal (sidebarAccountHint deviating (OneAccount giro)) (Some "weicht ab") "weicht ab"
+            Expect.isNone (sidebarAccountHint deviating (OneAccount ing)) "passt"
+            Expect.isNone (sidebarAccountHint deviating (OneAccount bar)) "ohne Bankstand"
+            Expect.isNone (sidebarAccountHint deviating AllAccounts) "Alle Konten"
         }
     ]
 
@@ -115,20 +144,6 @@ let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
     cmd |> List.iter (fun effect -> try effect collected.Add with _ -> ())
     List.ofSeq collected
 
-let private rootModel (page: Page) : State.Model =
-    let settingsModel, _ = Components.Settings.State.init ()
-    let rulesModel, _ = Components.Rules.State.init ()
-    { CurrentPage = page
-      Feedback = None
-      Pwa = Pwa.initialState
-      Settings = settingsModel
-      Fetch = Components.Fetch.Types.init
-      Rules = rulesModel
-      Ledger = freshModel ()
-      Budget = Components.Budget.Types.init ()
-      Overview = Components.Overview.Types.init
-      SettingsReturn = Overview }
-
 let private fetchedSession : SyncSession =
     { Id = SyncSessionId (Guid.Parse "00000000-0000-4000-8000-0000000000c1")
       StartedAt = DateTime(2026, 12, 10)
@@ -138,57 +153,134 @@ let private fetchedSession : SyncSession =
       Counts = emptyFetchCounts
       Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
 
+// ============================================
+// Reihenfolgen von Starts und Antworten (Doktrin Punkt 20, Vorbild `orderTests` in LedgerPageTests.fs, ledger-pfhdq)
+// ============================================
+
+let rec private orderings (xs: 'a list) : 'a list list =
+    match xs with
+    | [] -> [ [] ]
+    | _ ->
+        xs
+        |> List.indexed
+        |> List.collect (fun (i, x) ->
+            let rest = xs |> List.indexed |> List.filter (fun (j, _) -> j <> i) |> List.map snd
+            orderings rest |> List.map (fun p -> x :: p))
+
+/// Ein Schritt der Aufzählung: Start Nummer `n` (1 oder 2) oder die Antwort auf Start `n`.
+type private LoadStep =
+    | Start of int
+    | Answer of int
+
+/// Alle zulässigen Reihenfolgen zweier Starts und ihrer Antworten: Start 1 vor Start 2, jede Antwort nach ihrem Start.
+/// Darunter „alte Antwort nach der neuen“ und „neue Antwort vor der alten“.
+let private loadOrders =
+    orderings [ Start 1; Start 2; Answer 1; Answer 2 ]
+    |> List.filter (fun order ->
+        let at step = List.findIndex ((=) step) order
+        at (Start 1) < at (Start 2) && at (Start 1) < at (Answer 1) && at (Start 2) < at (Answer 2))
+    |> List.distinct
+
+/// Der Vergleich einer Antwort: ein Konto, dessen Bankstand den Wert der Antwort trägt.
+let private comparisonsOf (bank: decimal) = [ comparison giro bank 1m 0m ]
+
+/// Was nach der Folge im Modell steht, unabhängig vom getesteten Code: es zählt nur die Antwort auf den zuletzt
+/// gestarteten Aufruf. Ein Erfolg setzt den Vergleich, ein Fehler macht ihn still leer (Kriterium „Scheitert der
+/// Aufruf, fehlt die Anzeige still“), auch nach einem geladenen Stand. Bis dahin bleibt ein geladener Stand stehen,
+/// sonst lädt es.
+let private expectedComparison
+    (order: LoadStep list)
+    (results: Map<int, Result<decimal, string>>)
+    (initial: decimal option)
+    : RemoteData<BankComparisonView list> =
+    let start =
+        match initial with
+        | Some bank -> Success (comparisonsOf bank)
+        | None -> NotAsked
+    let _, shown =
+        order
+        |> List.fold
+            (fun (latest, shown) step ->
+                match step with
+                | Start n ->
+                    let shown =
+                        match shown with
+                        | Success _ -> shown
+                        | _ -> Loading
+                    n, shown
+                | Answer n when n = latest ->
+                    match results[n] with
+                    | Ok bank -> latest, Success (comparisonsOf bank)
+                    | Error message -> latest, Failure message
+                | Answer _ -> latest, shown)
+            (0, start)
+    shown
+
 [<Tests>]
 let stateTests =
     testList "Bankvergleich laden" [
 
-        test "LoadBalances schickt das Laden des Vergleichs mit" {
+        test "Mit den Kontoständen lädt auch der Bankvergleich" {
             let _, cmd = updateWithCmd LoadBalances (freshModel ())
             Expect.contains (dispatched cmd) LoadBankComparison "der Vergleich lädt mit den Kontoständen"
         }
 
-        test "LoadBankComparison lädt, seine Antwort gilt" {
-            let started = update LoadBankComparison (freshModel ())
-            Expect.equal started.BankComparison Loading "lädt"
-            let answered = update (BankComparisonLoaded (started.BankComparisonGeneration, Ok [ comparison giro 1m 1m 0m ])) started
-            Expect.equal answered.BankComparison (Success [ comparison giro 1m 1m 0m ]) "geladen"
+        test "Es gilt die Antwort auf den zuletzt gestarteten Aufruf, in jeder Reihenfolge, mit Erfolg und Fehler" {
+            Expect.hasLength loadOrders 3 "drei zulässige Reihenfolgen"
+            let resultsCases : (Result<decimal, string> * Result<decimal, string>) list =
+                [ Ok 10m, Ok 20m; Ok 10m, Error "Http error (500)"; Error "Http error (500)", Ok 20m
+                  Error "Http error (500)", Error "Http error (502)" ]
+            for initial in [ None; Some 5m ] do
+                for order in loadOrders do
+                    for first, second in resultsCases do
+                        let results = Map [ 1, first; 2, second ]
+                        let start =
+                            match initial with
+                            | Some bank -> { freshModel () with BankComparison = Success (comparisonsOf bank) }
+                            | None -> freshModel ()
+                        let final, _ =
+                            order
+                            |> List.fold
+                                (fun (m: Model, generations: Map<int, int>) step ->
+                                    match step with
+                                    | Start n ->
+                                        let m' = update LoadBankComparison m
+                                        m', generations |> Map.add n m'.BankComparisonGeneration
+                                    | Answer n ->
+                                        let answer = results[n] |> Result.map comparisonsOf
+                                        update (BankComparisonLoaded (generations[n], answer)) m, generations)
+                                (start, Map.empty)
+                        let label = $"vorher {initial}, {order}, {first} {second}"
+                        let expected = expectedComparison order results initial
+                        Expect.equal final.BankComparison expected label
+                        Expect.equal
+                            (bankComparisonDisplay today final.BankComparison (Some (OneAccount giro))).IsSome
+                            (match expected with Success _ -> true | _ -> false)
+                            $"{label}: Anzeige"
         }
 
-        test "Nachladen lässt einen geladenen Vergleich stehen, die neue Antwort ersetzt ihn" {
-            let first = update LoadBankComparison (freshModel ())
-            let shown = update (BankComparisonLoaded (first.BankComparisonGeneration, Ok [ comparison giro 1m 1m 0m ])) first
-            let again = update LoadBankComparison shown
-            Expect.equal again.BankComparison shown.BankComparison "kein Sprung beim Nachladen"
-            let replaced = update (BankComparisonLoaded (again.BankComparisonGeneration, Ok [ comparison giro 2m 1m 0m ])) again
-            Expect.equal replaced.BankComparison (Success [ comparison giro 2m 1m 0m ]) "neu"
-        }
-
-        test "Ein gescheiterter Aufruf macht die Anzeige still leer, die Kontostände bleiben" {
+        test "Scheitert der Aufruf nach einem geladenen Vergleich, fehlt die Anzeige still, die Kontostände bleiben" {
             let started = update LoadBalances (freshModel ()) |> update LoadBankComparison
             let withBalances = update (BalancesLoaded (started.BalancesGeneration, Ok [])) started
-            let failed = update (BankComparisonLoaded (started.BankComparisonGeneration, Error "Http error (500)")) withBalances
+            let shown = update (BankComparisonLoaded (started.BankComparisonGeneration, Ok [ comparison giro 1m 1m 0m ])) withBalances
+            Expect.isSome (bankComparisonDisplay today shown.BankComparison (Some (OneAccount giro))) "vorher sichtbar"
+            let again = update LoadBankComparison shown
+            let failed = update (BankComparisonLoaded (again.BankComparisonGeneration, Error "Http error (500)")) again
+            Expect.equal failed.BankComparison (Failure "Http error (500)") "gescheitert"
+            Expect.isNone (bankComparisonDisplay today failed.BankComparison (Some (OneAccount giro))) "keine Anzeige"
             Expect.equal failed.Balances (Success []) "Kontostände unberührt"
             Expect.equal failed.BalancesRefreshError None "kein Hinweis"
-            Expect.isNone (bankComparisonDisplay today failed.BankComparison (Some (OneAccount giro))) "keine Anzeige"
-        }
-
-        test "Eine Antwort auf einen älteren Start fällt weg" {
-            let first = update LoadBankComparison (freshModel ())
-            let second = update LoadBankComparison first
-            let stale = update (BankComparisonLoaded (first.BankComparisonGeneration, Ok [ comparison giro 1m 1m 0m ])) second
-            Expect.equal stale.BankComparison Loading "die alte Antwort gilt nicht"
         }
 
         // Verifier iteration 1: nach „Abrufen“ außerhalb des Kassenbuchs lud der Vergleich nicht neu, die Seitenleiste
-        // zeigte ein veraltetes „weicht ab“.
+        // zeigte ein veraltetes „weicht ab“. Im Kassenbuch lädt er über `LoadBalances` (OverviewTests, „Nach einem
+        // Abruf laden …“).
         test "Ein beendeter Abruf außerhalb des Kassenbuchs lädt den Bankvergleich neu" {
             for page in [ Overview; Budget ] do
-                let _, cmd = State.update (State.FetchMsg (Components.Fetch.Types.SyncStarted (Ok (Fetched fetchedSession)))) (rootModel page)
+                let _, cmd =
+                    State.update
+                        (State.FetchMsg (Components.Fetch.Types.SyncStarted (Ok (Fetched fetchedSession))))
+                        (RootModelFixture.rootModel page)
                 Expect.contains (dispatched cmd) (State.LedgerMsg LoadBankComparison) $"{page}: Vergleich neu"
-        }
-
-        test "Ein beendeter Abruf im Kassenbuch lädt Kontostände und damit den Vergleich neu" {
-            let _, cmd = State.update (State.FetchMsg (Components.Fetch.Types.SyncStarted (Ok (Fetched fetchedSession)))) (rootModel Ledger)
-            Expect.contains (dispatched cmd) (State.LedgerMsg LoadBalances) "Kontostände neu"
         }
     ]

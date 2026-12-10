@@ -154,6 +154,7 @@
     <Compile Include="LedgerYnabMergeTests.fs" />
     <Compile Include="LedgerIngImportTests.fs" />
     <Compile Include="LedgerBankComparisonTests.fs" />
+    <Compile Include="RootModelFixture.fs" />
     <Compile Include="LedgerPageTests.fs" />
     <Compile Include="LedgerViewTests.fs" />
     <Compile Include="LedgerBankComparisonClientTests.fs" />
