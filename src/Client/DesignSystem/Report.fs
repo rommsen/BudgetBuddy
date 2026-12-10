@@ -466,10 +466,12 @@ let private headerCell (layout: Layout) (column: Column) : ReactElement =
 let table (testId: string) (layout: Layout) (firstColumn: string) (columns: Column list) (rows: Row list) : ReactElement =
     Html.div [
         prop.custom ("data-testid", testId)
+        // `relative`: der Bezug für das `sr-only` einer Ausreißer-Zelle (absolut positioniert). Ohne ihn lag es außerhalb
+        // des Wischbereichs und machte die Seite am Handy breiter (Sweep Invariante 1, Review zu budgeting-jjy6p).
         prop.className (
             match layout with
-            | Wide -> "overflow-auto max-h-[calc(100dvh-11rem)] rounded-xl border border-border-subtle bg-surface-card"
-            | Narrow -> "-mx-4 overflow-x-auto border-y border-border-subtle bg-surface-card"
+            | Wide -> "relative overflow-auto max-h-[calc(100dvh-11rem)] rounded-xl border border-border-subtle bg-surface-card"
+            | Narrow -> "relative -mx-4 overflow-x-auto border-y border-border-subtle bg-surface-card"
         )
         prop.children [
             Html.table [
