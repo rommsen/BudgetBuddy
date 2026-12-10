@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 13:33 -- Review-Lauf: budgeting-t5ke3
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-t5ke3 (e8cffef7)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 15 (Backend 6, Tests 9), verworfen 0, Rückfrage 1 (Starting Balance als Einnahme, für budgeting-jjy6p), Ticket 0, Kann-Sammlung 2
+**Commits:** 01a2aa0d (Bug: künftige Monate zählten als volle Monate), 250bb13e, 718efaf7
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 6861 grün, 18 übersprungen requires .env, node 391 grün)
+
+---
+
 ## 2026-12-10 13:17 -- Task verified and completed: budgeting-t5ke3 - Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate
 
 **Type:** Work / Task completion
