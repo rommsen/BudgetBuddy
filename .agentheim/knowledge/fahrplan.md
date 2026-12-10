@@ -6,6 +6,14 @@ nach ADR 0106.
 ## Stand
 Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3, budgeting-t5ke3, budgeting-jjy6p und budgeting-rp097 weiter, nicht gepusht, nicht deployt.
 
+- **2026-12-10 spät (Backlog-Grooming mit Roman):** verworfen design-system-taytp (Picker vereinheitlichen, Code weg),
+  ledger-nb4tv (ETF-Konto in YNAB) und ledger-ayjzq (Sicht „Für mich“, Lena nutzt BB so). Neu im Backlog aus dem
+  Bestandsreview ledger: ledger-u3f8d (G1, Eingabe und Filter gehen still verloren) und ledger-k2p9w (G2, „gelöscht“
+  nach Ursache). G3 bleibt offen. Zu prüfen nach dem Abschalten: budgeting-wnkgj (Budget-Seite Teil D) neu aufnehmen,
+  banking-import-q3v8k zusammen mit dem Umbenennen von „YNAB-Konto“.
+  **Nächster Schritt:** Etappe 4 Punkt 7 (Schalter „ohne YNAB“) mit Roman verfeinern; offen ohne Ticket auch Punkt 1
+  Stufe 2 und „Konto anlegen“ aus Punkt 2. Deploy nur auf Romans Auftrag.
+
 - **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
   Buchungen des Monats, am Handy ein Tipp auf die Zeile ein Sheet mit Kacheln, Balken je Monat und den ersten drei
@@ -1312,7 +1320,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
 5. **Abgleich und ETF** (Roman, 2026-12-04). Einen eigenen Abgleich-Schritt braucht BB nicht, der Vergleich von
    Kontostand und Bankstand reicht. Beim Verfeinern prüfen, ob BB den Bankstand heute neben dem Kontostand zeigt, und
    was für Buchungen gilt, die YNAB als `Reconciled` markiert hat (heute sperrt das Befehle). Die Bewertung des
-   Geldmarkt-ETF braucht Roman bis zum Termin nicht, `ledger-nb4tv` bleibt hinter dem Termin. Das ETF-Konto selbst
+   Geldmarkt-ETF braucht Roman bis zum Termin nicht. `ledger-nb4tv` ist verworfen (Grooming 2026-12-10, setzte ein
+   YNAB-Konto voraus), das ETF-Konto kommt mit der Zeile „Konto anlegen“ aus Punkt 2. Das ETF-Konto selbst
    bleibt ein Konto im Kassenbuch (Punkt 2).
    Verfeinert am 2026-12-09 (ADR 0114, Roman): Bankstand nur beim Abruf (Comdirect, ING), verglichen mit dem von der
    Bank bestätigten Saldo (Import oder geprüft), `Reconciled` und seine Sperren bleiben, Anzeige im Kassenbuch je Konto.
