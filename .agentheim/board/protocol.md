@@ -5,6 +5,34 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 12:41 -- Modeling / Refined: budgeting-jjy6p - Seite Reports mit dem Report Einnahmen und Ausgaben
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Nach Research (zwei Berichte, Review PASS) und der von Roman freigegebenen Skizze (Boards A bis E): Kriterien je sichtbarem Element; Entscheidungen Roman: laufender Monat gedämpft und nicht im Ø, Ausreißer gelb ab 1,5-fachem Ø und 50 € darüber, Handy-Tabelle mit fester Spalte zum Wischen, Nullen als 0,00, kein CSV-Export.
+**Split into:** budgeting-t5ke3 (Lesesicht), budgeting-rp097 (Buchungen zu einem Betrag)
+
+---
+
+## 2026-12-10 12:41 -- Modeling / Captured: budgeting-rp097 - Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Split aus budgeting-jjy6p: Buchungen zu einem Betrag im Report, PC-Panel rechts (Board B) und Handy-Sheet mit Balken je Monat (Board D).
+
+---
+
+## 2026-12-10 12:41 -- Modeling / Captured: budgeting-t5ke3 - Lesesicht „Einnahmen und Ausgaben“ liefert je Monat eines Zeitraums die Einnahmen nach Payee und die Aktivität je Kategorie nach Gruppe, mit Durchschnitt über die vollen Monate
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Split aus budgeting-jjy6p: Lesesicht getIncomeExpenseReport mit Einnahmen je Payee, Aktivität je Kategorie nach Gruppe, Durchschnitt über volle Monate und Ausreißern.
+
+---
+
 ## 2026-12-10 12:28 -- Research: Reports in Finanz-Apps und Muster für die Tabelle Kategorie × Monat
 
 **Type:** Research
