@@ -2,7 +2,7 @@ module Tests.IncomeExpenseReportTests
 
 // budgeting-t5ke3: der Report „Einnahmen und Ausgaben“.
 //
-//  * reine Domäne: Monate mit „läuft“, Durchschnitt über die vollen Monate, Ausreißer an der Grenze, Summen und Netto
+//  * reine Domäne: Monate mit ihrer Art, Durchschnitt über die vergangenen Monate, Ausreißer an der Grenze, Summen und Netto
 //    (`Server.Budgeting.Domain`);
 //  * Prüfung des Zeitraums an der Grenze (`Validation.validateIncomeExpenseQuery`);
 //  * Abfrage gegen In-Memory-SQLite: Einnahmen je Payee nur auf „Inflow: Ready to Assign“, Aktivität gleich
@@ -93,9 +93,9 @@ let domainTests =
         testCase "jeder Monat des Zeitraums steht drin, nur der Monat des heutigen Tags läuft" <| fun () ->
             Expect.equal
                 q1Running
-                [ { Month = "2051-01-01"; IsRunning = false }
-                  { Month = "2051-02-01"; IsRunning = false }
-                  { Month = "2051-03-01"; IsRunning = true } ]
+                [ { Month = "2051-01-01"; Kind = PastMonth }
+                  { Month = "2051-02-01"; Kind = PastMonth }
+                  { Month = "2051-03-01"; Kind = CurrentMonth } ]
                 "März läuft"
 
         testCase "der laufende Monat ist der des Berliner Kalendertags, die Uhr kommt als Parameter" <| fun () ->
@@ -103,7 +103,7 @@ let domainTests =
             // 31.03.2051 23:30 UTC ist in Berlin schon der 1. April.
             let berlinDay = berlinToday berlin (DateTime(2051, 3, 31, 23, 30, 0, DateTimeKind.Utc))
             let months = reportMonths (month 2051 3) (month 2051 4) berlinDay
-            Expect.equal (months |> List.map (fun m -> m.Month, m.IsRunning)) [ "2051-03-01", false; "2051-04-01", true ] "April läuft"
+            Expect.equal (months |> List.map (fun m -> m.Month, m.Kind)) [ "2051-03-01", PastMonth; "2051-04-01", CurrentMonth ] "April läuft"
 
         testCase "Durchschnitt über die vollen Monate, ein Monat ohne Buchung zählt mit 0, der laufende nicht" <| fun () ->
             let f = reportFigures q1Running [ 90m; 0m; 500m ]
@@ -114,7 +114,7 @@ let domainTests =
             let months = reportMonths (month 2051 1) (month 2051 3) (today 2051 6 1)
             let f = reportFigures months [ 10m; 0m; 20m ]
             Expect.equal f.Average (Some (eur 10m)) "(10 + 0 + 20) / 3"
-            Expect.isFalse (months |> List.exists (fun m -> m.IsRunning)) "keiner läuft"
+            Expect.isTrue (months |> List.forall (fun m -> m.Kind = PastMonth)) "alle vergangen"
 
         testCase "Zeitraum nur aus dem laufenden Monat: kein Durchschnitt, kein Ausreißer, null volle Monate" <| fun () ->
             let months = reportMonths (month 2051 3) (month 2051 3) (today 2051 3 2)
@@ -154,6 +154,42 @@ let domainTests =
             let months = reportMonths (month 2051 1) (month 2051 4) (today 2051 4 10)
             let f = reportFigures months [ 100m; 100m; 250m; 900m ]
             Expect.equal (outlierMonths months f) [ "2051-03-01" ] "März ja, der laufende April nicht"
+
+        // Regressionstest (Review zu budgeting-t5ke3): künftige Monate zählten als volle Monate, gingen mit 0 in den
+        // Durchschnitt und in `FullMonths` ein, drückten den Durchschnitt und machten aus einem normalen Monat einen
+        // Ausreißer.
+        testCase "Zeitraum reicht über den laufenden Monat hinaus: nur vergangene Monate sind voll" <| fun () ->
+            // Januar bis April, Februar läuft, März und April liegen in der Zukunft (im April schon eine Buchung).
+            let months = reportMonths (month 2051 1) (month 2051 4) (today 2051 2 15)
+            let food = Guid.NewGuid()
+            let report =
+                incomeExpenseReport
+                    { Months = months
+                      Income = []
+                      Groups = [ "Alltag", [ food, "Lebensmittel" ] ]
+                      Activity = Map.ofList [ food, [ month 2051 1, eur -300m; month 2051 2, eur -50m; month 2051 4, eur -20m ] ]
+                      Uncategorized = [] }
+            let row = report.Expenses.Head.Categories.Head
+            Expect.equal report.FullMonths 1 "nur der Januar ist voll"
+            Expect.equal row.Figures.Average (Some (eur 300m)) "Durchschnitt nur über den Januar"
+            Expect.equal row.Outliers [] "der Januar ist kein Ausreißer gegen sich selbst"
+            Expect.equal row.Figures.Total (eur 370m) "die Summe schließt laufenden und künftigen Monat ein"
+            Expect.equal (amounts row.Figures) [ 300m; 50m; 0m; 20m ] "künftige Monate stehen mit ihren Beträgen in der Zeile"
+
+        testCase "eine Kategoriezeile trägt den vollen Monat mit Ausreißer, nicht den großen laufenden Monat" <| fun () ->
+            // Januar bis April, April läuft: Durchschnitt (100 + 100 + 250) / 3 = 150, Grenze 225.
+            let months = reportMonths (month 2051 1) (month 2051 4) (today 2051 4 10)
+            let fuel = Guid.NewGuid()
+            let report =
+                incomeExpenseReport
+                    { Months = months
+                      Income = []
+                      Groups = [ "Alltag", [ fuel, "Tanken" ] ]
+                      Activity =
+                        Map.ofList
+                            [ fuel, [ month 2051 1, eur -100m; month 2051 2, eur -100m; month 2051 3, eur -250m; month 2051 4, eur -900m ] ]
+                      Uncategorized = [] }
+            Expect.equal report.Expenses.Head.Categories.Head.Outliers [ "2051-03-01" ] "März ja, der laufende April nicht"
 
         testCase "Einnahmen je Payee, größte Summe zuerst; ohne Payee in einer Zeile" <| fun () ->
             let report =
@@ -330,7 +366,7 @@ let queryTests =
                 |> run
                 |> Result.defaultWith failwith
 
-            Expect.equal (report.Months |> List.map (fun m -> m.IsRunning)) [ false; false; true ] "März läuft"
+            Expect.equal (report.Months |> List.map (fun m -> m.Kind)) [ PastMonth; PastMonth; CurrentMonth ] "März läuft"
             Expect.equal
                 (report.Income |> List.map (fun r -> r.Payee, amounts r.Figures))
                 [ Some "Arbeitgeber T5ke3", [ 3000m; 3100m; 0m ]

@@ -1869,8 +1869,8 @@ let OutlierFactor = 1.5m
 /// ... und mindestens um diesen Betrag (€).
 let OutlierMinimumGap = 50m
 
-/// Die Monate von `first` bis `last` (Monatserste, beide einschließlich), je mit dem Kennzeichen „läuft“ für den Monat
-/// des Berliner Kalendertags `today`.
+/// Die Monate von `first` bis `last` (Monatserste, beide einschließlich), je mit ihrer Art gegen den Monat des
+/// Berliner Kalendertags `today` (vergangen, laufend, künftig).
 let reportMonths (first: DateTime) (last: DateTime) (today: DateOnly) : ReportMonth list =
     let running = currentMonthKey today
     let start = DateTime(first.Year, first.Month, 1)
@@ -1878,15 +1878,18 @@ let reportMonths (first: DateTime) (last: DateTime) (today: DateOnly) : ReportMo
     List.unfold (fun (m: DateTime) -> if m > stop then None else Some (m, m.AddMonths 1)) start
     |> List.map (fun m ->
         let key = monthKeyOf m
-        { Month = key; IsRunning = (key = running) })
+        { Month = key; Kind = monthKind running key })
+
+/// Ist der Monat voll? Nur vergangene Monate: der laufende und künftige zählen nicht in den Durchschnitt.
+let private isFullMonth (m: ReportMonth) : bool = m.Kind = PastMonth
 
 let private euro (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
 
 /// Die Zahlen einer Zeile aus ihren Beträgen je Monat (in der Folge von `months`): Summe über alle Monate, Durchschnitt
-/// über die vollen (alle außer dem laufenden, Monate ohne Buchung mit 0), auf Cent gerundet, Hälften weg von 0. Ohne
+/// über die vollen (nur die vergangenen, Monate ohne Buchung mit 0), auf Cent gerundet, Hälften weg von 0. Ohne
 /// vollen Monat kein Durchschnitt.
 let reportFigures (months: ReportMonth list) (amounts: decimal list) : ReportFigures =
-    let full = List.zip months amounts |> List.filter (fun (m, _) -> not m.IsRunning) |> List.map snd
+    let full = List.zip months amounts |> List.filter (fun (m, _) -> isFullMonth m) |> List.map snd
     { ByMonth = amounts |> List.map euro
       Total = euro (List.sum amounts)
       Average =
@@ -1899,13 +1902,13 @@ let reportFigures (months: ReportMonth list) (amounts: decimal list) : ReportFig
 let isOutlier (average: decimal) (amount: decimal) : bool =
     average > 0m && amount >= average * OutlierFactor && amount >= average + OutlierMinimumGap
 
-/// Die vollen Monate einer Zeile, die Ausreißer sind (`isOutlier`). Der laufende Monat ist nie einer.
+/// Die vollen Monate einer Zeile, die Ausreißer sind (`isOutlier`). Der laufende und künftige Monate sind nie einer.
 let outlierMonths (months: ReportMonth list) (figures: ReportFigures) : string list =
     match figures.Average with
     | None -> []
     | Some average ->
         List.zip months figures.ByMonth
-        |> List.filter (fun (m, amount) -> not m.IsRunning && isOutlier average.Amount amount.Amount)
+        |> List.filter (fun (m, amount) -> isFullMonth m && isOutlier average.Amount amount.Amount)
         |> List.map (fun (m, _) -> m.Month)
 
 /// Die Eingaben des Reports. `Income` sind die Anteile auf „Inflow: Ready to Assign“ je Payee (roh, `None` ohne Payee)
@@ -1971,7 +1974,7 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
     let expenseSum =
         columnSums months ((groups |> List.map snd) @ (uncategorized |> Option.map snd |> Option.toList))
     { Months = months
-      FullMonths = months |> List.filter (fun m -> not m.IsRunning) |> List.length
+      FullMonths = months |> List.filter isFullMonth |> List.length
       Income = incomeRows |> List.map (fun (payee, amounts) -> { Payee = payee; Figures = figures amounts })
       IncomeSum = figures incomeSum
       Expenses = groups |> List.map fst

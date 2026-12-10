@@ -610,7 +610,7 @@ type BudgetApi = {
 
     /// Der Report „Einnahmen und Ausgaben“ (budgeting-t5ke3) für den Zeitraum vom ersten bis zum letzten Monat
     /// ("YYYY-MM-01", aufsteigend, höchstens 120 Monate): je Monat Einnahmen je Payee und Ausgaben je Kategorie nach
-    /// Gruppe aus dem Kassenbuch, Summen, Netto, Durchschnitt über die vollen Monate und Ausreißer. Der laufende Monat
+    /// Gruppe aus dem Kassenbuch, Summen, Netto, Durchschnitt über die vergangenen Monate und Ausreißer. Der laufende Monat
     /// ist der des Berliner Kalendertags. Liest nur die Datenbank, kein YNAB. Ein ungültiger Zeitraum: Error mit allen
     /// Gründen.
     getIncomeExpenseReport: Shared.Budgeting.IncomeExpenseQuery -> Async<Result<Shared.Budgeting.IncomeExpenseReport, string>>
