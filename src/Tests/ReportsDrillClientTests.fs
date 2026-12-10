@@ -437,14 +437,22 @@ let flowTests =
         // eine am Handy geöffnete Zeile.
         testCase "die Hülle folgt der Breite beim Darstellen, mit demselben Monat" <| fun () ->
             let panel = openCell (CategorySubject dining) (m 2026 10) loaded
-            Expect.equal (drillShell false panel) (Some DrillSheet) "Panel, dann schmal: Sheet"
-            Expect.equal (drillShell true panel) (Some DrillPanel) "Panel bleibt Panel"
+            Expect.equal (drillShell 1024.0 panel) (Some DrillSheet) "Panel, dann schmal: Sheet"
+            Expect.equal (drillShell 1440.0 panel) (Some DrillPanel) "Panel bleibt Panel"
             let sheet = update (OpenDrill (CategorySubject dining, None, None)) loaded
-            Expect.equal (drillShell true sheet) (Some DrillPanel) "Sheet, dann breit: Panel"
-            Expect.equal (drillShell false sheet) (Some DrillSheet) "Sheet bleibt Sheet"
-            Expect.isNone (drillShell true loaded) "nichts offen"
-            Expect.isNone (drillShell false loaded) "nichts offen, schmal"
+            Expect.equal (drillShell 1440.0 sheet) (Some DrillPanel) "Sheet, dann breit: Panel"
+            Expect.equal (drillShell 412.0 sheet) (Some DrillSheet) "Sheet bleibt Sheet"
+            Expect.isNone (drillShell 1440.0 loaded) "nichts offen"
+            Expect.isNone (drillShell 412.0 loaded) "nichts offen, schmal"
 
+        // Entscheidung Roman (Review zu budgeting-rp097): bei 1024 px blieb neben dem Panel kaum Platz für die Beträge.
+        // Die Reports zeigen das Panel erst ab 1280 px, darunter das Sheet mit dem geklickten Monat.
+        testCase "die Reports zeigen das Panel ab 1280 px, bei 1279 px und bei 1024 px das Sheet" <| fun () ->
+            let opened = openCell (CategorySubject dining) (m 2026 10) loaded
+            Expect.equal (drillShell 1279.0 opened) (Some DrillSheet) "1279 px"
+            Expect.equal (drillShell 1280.0 opened) (Some DrillPanel) "1280 px"
+            Expect.equal (drillShell 1024.0 opened) (Some DrillSheet) "1024 px wie die anderen Panels, hier noch Sheet"
+            Expect.equal (opened.Drill |> Option.map (fun d -> d.Month)) (Some (m 2026 10)) "der geklickte Monat"
     ]
 
 // ============================================

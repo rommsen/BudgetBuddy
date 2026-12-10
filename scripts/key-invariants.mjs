@@ -338,10 +338,12 @@ export const POPOVERS = [
     inside: (page) => page.locator('[data-testid="report-filter-category"]').first().click(),
   },
   // budgeting-rp097: das Panel mit den Buchungen zu einem Betrag. Auslöser ist die Zelle, Esc schließt das Panel und gibt
-  // ihr den Fokus zurück (§7.8 Punkt 6), auch nach einem Klick in den Kopf des Panels.
+  // ihr den Fokus zurück (§7.8 Punkt 6), auch nach einem Klick in den Kopf des Panels. Nur bei 1440 px: die Reports
+  // zeigen das Panel erst ab 1280 px, bei 1024 px öffnet der Klick das Sheet, das Esc selbst nimmt.
   {
     name: "Reports: Buchungen",
     state: "reports",
+    widths: [1440],
     ready: (page) => page.locator('[data-testid="report-table"]').waitFor(),
     trigger: (page) =>
       page.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4),
@@ -369,12 +371,12 @@ function bounded(promise, ms, what) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/// T10 für ein Popover bei jeder Breite des Sweeps und jedem Weg: der Auslöser ist mit Tab erreichbar, Esc schließt das
+/// T10 für ein Popover bei jeder Breite des Sweeps (oder den eigenen `widths` des Eintrags) und jedem Weg: der Auslöser ist mit Tab erreichbar, Esc schließt das
 /// Popover, und der Fokus steht danach auf dem Auslöser (§7.8 Punkt 6). Liefert die Verletzungen wie `runList`.
 export async function runPopover(browser, baseUrl, popover, { initScript = null, widths = KEY_WIDTHS } = {}) {
   const state = stateNamed(popover.state);
   const found = [];
-  for (const width of widths) {
+  for (const width of popover.widths ?? widths) {
     for (const way of POPOVER_WAYS) {
       const where = `${popover.name} @ ${width} px (${way})`;
       const report = (value) => found.push({ list: popover.name, width, inv: "T10", key: "Escape", value: `${way}: ${value}` });

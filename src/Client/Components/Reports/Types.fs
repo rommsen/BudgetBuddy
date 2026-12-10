@@ -513,7 +513,8 @@ let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: I
 // Buchungen zu einem Betrag (budgeting-rp097)
 // ============================================
 
-/// Wo die Buchungen stehen: ab 1024 px im Panel neben der Tabelle (Board B), darunter im Sheet (Board D). Die Hülle
+/// Wo die Buchungen stehen: ab 1280 px (`ReportPanelMinWidth`) im Panel neben der Tabelle (Board B), darunter im Sheet
+/// (Board D). Die Hülle
 /// folgt der Breite beim Darstellen (`drillShell`), das Modell merkt sie sich nicht.
 type DrillShape =
     | DrillPanel
@@ -914,10 +915,19 @@ let cellSelector (key: string) : string =
     let escaped = key.Replace("\\", "\\\\").Replace("\"", "\\\"")
     $"[data-report-cell=\"{escaped}\"]"
 
-/// Welche Hülle die offenen Buchungen zeigt, `None` ohne offene Buchungen: ab 1024 px (`panelViewport`) das Panel,
+/// Ab dieser Fensterbreite stehen die Buchungen zu einem Betrag im Panel neben der Tabelle. Die Reports weichen von den
+/// 1024 px der anderen Panels ab (Styleguide §7.6): die Tabelle mit fester Namensspalte braucht neben dem Panel die
+/// Breite, bei 1024 px blieb für die Beträge kaum Platz (Entscheidung Roman, Review zu budgeting-rp097).
+[<Literal>]
+let ReportPanelMinWidth = 1280.0
+
+/// Steht bei dieser Fensterbreite das Panel (ab `ReportPanelMinWidth`)?
+let reportPanelFits (viewportWidth: float) : bool = viewportWidth >= ReportPanelMinWidth
+
+/// Welche Hülle die offenen Buchungen zeigt, `None` ohne offene Buchungen: ab 1280 px (`reportPanelFits`) das Panel,
 /// darunter das Sheet, nach der Breite beim Darstellen. Wechselt die Breite, zeigt die andere Hülle denselben Monat.
-let drillShell (panelViewport: bool) (model: Model) : DrillShape option =
-    model.Drill |> Option.map (fun _ -> if panelViewport then DrillPanel else DrillSheet)
+let drillShell (viewportWidth: float) (model: Model) : DrillShape option =
+    model.Drill |> Option.map (fun _ -> if reportPanelFits viewportWidth then DrillPanel else DrillSheet)
 
 /// Wohin der Fokus geht, wenn Esc das Panel schließt: bei offenen Buchungen ohne offenes Menü auf die Zelle, die sie
 /// geöffnet hat (`cellKey`); ein offenes Menü nimmt Esc selbst (`escapeFocusTarget`), dann `None`. Die Taste prüft der

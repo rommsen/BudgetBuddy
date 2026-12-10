@@ -177,7 +177,7 @@ let private drillSheetBody (incomeCategory: System.Guid option) (model: Model) (
         ]
     ]
 
-/// Das Sheet am Handy und unter 1024 px. Es bleibt gerendert und hält beim Ausfahren seinen Inhalt (ADR 0043: genau
+/// Das Sheet am Handy und unter 1280 px (`ReportPanelMinWidth`). Es bleibt gerendert und hält beim Ausfahren seinen Inhalt (ADR 0043: genau
 /// eine Hülle).
 let private drillSheet (incomeCategory: System.Guid option) (shell: DrillShape option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let shown =
@@ -415,9 +415,11 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
 /// Payees (budgeting-rp097).
 let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let desktop = Viewport.isDesktopViewport ()
-    let panelViewport = Viewport.isInspectorPanelViewport ()
+    // Die Reports zeigen das Panel erst ab 1280 px (`ReportPanelMinWidth`), nicht ab 1024 px wie die anderen Seiten.
+    let viewportWidth = Viewport.viewportWidth ()
+    let panelViewport = reportPanelFits viewportWidth
     // Die Hülle folgt der Breite dieses Renders: nach einem Breitenwechsel zeigt die andere denselben Monat.
-    let shell = drillShell panelViewport model
+    let shell = drillShell viewportWidth model
     let content =
         match model.Report with
         | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryLoad))
