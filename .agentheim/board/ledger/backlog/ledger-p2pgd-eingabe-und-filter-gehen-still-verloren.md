@@ -1,5 +1,5 @@
 ---
-id: ledger-u3f8d
+id: ledger-p2pgd
 title: "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren"
 status: backlog
 type: bug
