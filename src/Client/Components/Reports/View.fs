@@ -120,12 +120,7 @@ let private entriesBlock (incomeCategory: System.Guid option) (shell: DrillShape
     | NotAsked
     | Loading -> Loading.txListSkeleton 3
     | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch (RetryDrill incomeCategory)))
-    | Success [] ->
-        Html.p [
-            prop.custom ("data-testid", "report-drill-empty")
-            prop.className "py-4 text-sm text-text-muted"
-            prop.text "Keine Buchungen in diesem Monat"
-        ]
+    | Success [] -> Card.noEntriesInMonth "report-drill-empty" Card.NoEntriesInline
     | Success entries -> Report.drillEntries (shell = DrillSheet) (entryLines dispatch (shownEntries shell entries))
 
 /// Das Panel am PC (Board B): Kopf, Betrag mit Satz zum Ø, die Buchungen, „Im Kassenbuch zeigen →“. Nicht modal: die

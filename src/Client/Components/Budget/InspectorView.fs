@@ -114,11 +114,7 @@ let private detailEntries (category: BudgetCategory) (selected: SelectedCategory
     | Success entries ->
         React.Fragment [
             if List.isEmpty entries then
-                Html.p [
-                    prop.custom ("data-testid", "detail-empty")
-                    prop.className $"{ListRoles.muted} px-4 py-8 text-center"
-                    prop.text "Keine Buchungen in diesem Monat"
-                ]
+                Card.noEntriesInMonth "detail-empty" Card.NoEntriesCentered
             else
                 Html.div [ prop.children (entries |> List.map (fun e -> detailEntryLine e dispatch)) ]
             detailTotal category entries

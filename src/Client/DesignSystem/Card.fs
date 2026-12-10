@@ -155,6 +155,25 @@ let footerRight (children: ReactElement list) =
 // Specialized Cards
 // ============================================
 
+/// Wo der Satz „Keine Buchungen in diesem Monat“ steht: mittig unter den Tabs des Kategorie-Details (Budget) oder
+/// linksbündig unter Betrag und Satz zum Ø im Panel und im Sheet eines Reports.
+type NoEntriesLayout =
+    | NoEntriesCentered
+    | NoEntriesInline
+
+/// Keine Buchung eines Monats in einer Liste von Buchungen (Kategorie-Detail Tab „Buchungen“, Buchungen zu einem
+/// Betrag im Report, budgeting-rp097): ein Satz gedämpft, ohne Kopf und ohne Aktion, weil der Monat schlicht leer ist.
+let noEntriesInMonth (testId: string) (layout: NoEntriesLayout) =
+    Html.p [
+        prop.custom ("data-testid", testId)
+        prop.className (
+            match layout with
+            | NoEntriesCentered -> $"{ListRoles.muted} px-4 py-8 text-center"
+            | NoEntriesInline -> "py-4 text-sm text-text-muted"
+        )
+        prop.text "Keine Buchungen in diesem Monat"
+    ]
+
 /// Empty state card
 /// Kurzer leerer Zustand für schmale Spalten (Seitenleiste): Kopf und ein Satz, ohne Symbol und Aktion (§7.12).
 let emptyStateCompact (title: string) (description: string) =
