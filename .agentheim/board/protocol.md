@@ -5,6 +5,27 @@ Newest entries on top.
 
 ---
 
+## 2026-12-10 10:13 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** ca. 2h31m (Batch-Start ledger-j7ke3 07:39 bis 10:10)
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-j7ke3: 2
+**Commits:** 7
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean (Fahrplan rides in this commit)
+**Reviews:** /review-agents lief nach der Integration (review-frontend, review-tests, review-design), alle Funde behoben oder in der Kann-Sammlung; kein Rest offen. Vorschlag: /architecture-review ledger.
+**Prüfliste:** zwei neue Punkte (Bankvergleich ansehen, Entscheidungen des Workers).
+**Nicht gepusht, nicht deployt.**
+
+---
+
 ## 2026-12-10 10:09 -- Review-Lauf: ledger-j7ke3
 
 **Type:** Review / Review-Lauf
