@@ -319,12 +319,14 @@ let emptyState (icon: ReactElement) (title: string) (description: string) (actio
 // Bankvergleich (ledger-j7ke3, Skizze Board B und D)
 // ============================================
 
-/// Eine Zeile im Block `bankDeviation`: links die Bezeichnung in `text-muted`, rechts der Betrag in Mono, hell
-/// (`text-primary`) oder gedämpft (`text-secondary`, „Noch nicht bei der Bank“).
+/// Eine Zeile im Block `bankDeviation`: links die Bezeichnung in `text-muted`, rechts der Betrag in Mono in der Farbe
+/// `ValueColor` (ein Farb-Token aus `Colors`). Kontostände („Bank, …“, „Bestätigt“) folgen §2: hell, negativ Rot; „Noch
+/// nicht bei der Bank“ steht gedämpft in `text-secondary`. Die Farbe wählt der Aufrufer, weil `Money` nach dieser Datei
+/// kompiliert.
 type BankComparisonRow = {
     Label: string
     Value: string
-    Muted: bool
+    ValueColor: string
 }
 
 /// Der Kontostand passt zur Bank: eine kleine Zeile ohne Rahmen, 12 px in `text-muted`, davor ein Haken in
@@ -340,28 +342,35 @@ let bankMatch (testId: string) (text: string) =
     ]
 
 /// Der Kontostand weicht von der Bank ab: ein kleiner Block mit gedämpftem gelbem Rand auf `bg-app`, Radius 10 px,
-/// oben die Abweichung 13 px in `attention` (braucht dich, kein Fehler, §2, mit Wort), darunter die Zeilen 12 px.
-/// Die Breite gibt der Aufrufer (`extraClass`): am PC mindestens 340 px links bündig, am Handy die volle Breite.
+/// oben die Abweichung in `attention` (braucht dich, kein Fehler, §2, mit Wort) in 14 px (`FontSizes.sm`,
+/// Entscheidung Roman), darunter die Zeilen 12 px als Beschreibungsliste (`dl`,
+/// Bezeichnung `dt`, Betrag `dd`). Keine eigene Größe im Kopf des Kassenbuchs (§7.14). Die Breite gibt der Aufrufer
+/// (`extraClass`): am PC mindestens 340 px links bündig, am Handy die volle Breite.
 let bankDeviation (testId: string) (extraClass: string) (headline: string) (rows: BankComparisonRow list) =
     Html.div [
         prop.custom ("data-testid", testId)
+        // `gap-[3px]` und `pb-0.5` liegen neben der Abstandsskala: die Werte der freigegebenen Skizze (Board B und D,
+        // ledger-j7ke3), damit Abweichung und Zeilen so dicht stehen wie dort.
         prop.className $"flex flex-col gap-[3px] rounded-[10px] border border-attention/20 {Backgrounds.void'} px-3 py-2 {extraClass}"
         prop.children [
-            Html.p [ prop.className $"{FontSizes.compact} {Colors.attention} pb-0.5"; prop.text headline ]
-            yield! rows |> List.map (fun row ->
-                Html.div [
-                    prop.key row.Label
-                    prop.className $"flex items-baseline justify-between gap-3 {FontSizes.xs} {Colors.textMuted}"
-                    prop.children [
-                        Html.span [ prop.className "min-w-0"; prop.text row.Label ]
-                        Html.span [
-                            prop.className (
-                                $"{Fonts.mono} tabular-nums whitespace-nowrap "
-                                + (if row.Muted then Colors.textSecondary else Colors.textPrimary)
-                            )
-                            prop.text row.Value
-                        ]
-                    ]
-                ])
+            Html.p [ prop.className $"{FontSizes.sm} {Colors.attention} pb-0.5"; prop.text headline ]
+            Html.dl [
+                prop.className "flex flex-col gap-[3px]"
+                prop.children (
+                    rows
+                    |> List.map (fun row ->
+                        Html.div [
+                            prop.key row.Label
+                            prop.className $"flex items-baseline justify-between gap-3 {FontSizes.xs} {Colors.textMuted}"
+                            prop.children [
+                                Html.dt [ prop.className "min-w-0"; prop.text row.Label ]
+                                Html.dd [
+                                    prop.className ($"{Fonts.mono} tabular-nums whitespace-nowrap " + row.ValueColor)
+                                    prop.text row.Value
+                                ]
+                            ]
+                        ])
+                )
+            ]
         ]
     ]

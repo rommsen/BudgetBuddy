@@ -612,6 +612,27 @@ let private cardSection =
                         [ { Label = "ING"; Value = "3 neu"; Tone = Card.ResultRowTone.Partial
                             Note = Some "Das Tagesgeldkonto ließ sich nicht abrufen." } ]
                 ]
+                // Bankvergleich im Kassenbuch (ledger-j7ke3): unter der Kopfzeile eines Kontos mit Bankstand. Passt er,
+                // bankMatch; weicht er ab, bankDeviation mit der Abweichung in Gelb und den Zeilen Bank, Bestätigt, Noch
+                // nicht bei der Bank. Die Stände folgen §2 (hell, negativ Rot), „Noch nicht bei der Bank“ bleibt gedämpft.
+                // Am PC mindestens 340 px, am Handy volle Breite. In der Seitenleiste dazu „weicht ab“ (SidebarAccount.Hint).
+                note "Bankvergleich: Card.bankMatch, wenn der Stand zur Bank passt; Card.bankDeviation, wenn er abweicht (rechts mit negativen Ständen in Rot)."
+                Card.bankMatch "styleguide-bank-match" "Bank stimmt · heute 21:30"
+                Html.div [
+                    prop.className "flex flex-wrap gap-4"
+                    prop.children [
+                        Card.bankDeviation "styleguide-bank-deviation" "min-w-[340px]" "Weicht um +12,40 € von der Bank ab" [
+                            { Label = "Bank, heute 21:30"; Value = "3.237,67 €"; ValueColor = Tokens.Colors.textPrimary }
+                            { Label = "Bestätigt"; Value = "3.225,27 €"; ValueColor = Tokens.Colors.textPrimary }
+                            { Label = "Noch nicht bei der Bank"; Value = "-45,00 €"; ValueColor = Tokens.Colors.textSecondary }
+                        ]
+                        Card.bankDeviation "styleguide-bank-deviation-negative" "min-w-[340px]" "Weicht um -20,00 € von der Bank ab" [
+                            { Label = "Bank, gestern 07:05"; Value = "-312,40 €"; ValueColor = Tokens.Colors.error }
+                            { Label = "Bestätigt"; Value = "-292,40 €"; ValueColor = Tokens.Colors.error }
+                            { Label = "Noch nicht bei der Bank"; Value = "-20,00 €"; ValueColor = Tokens.Colors.textSecondary }
+                        ]
+                    ]
+                ]
             ]
         ]
     ]
@@ -914,18 +935,6 @@ let private calmListSection =
                             )
                         Actions = [ Button.secondary "Jetzt spiegeln" ignore; Button.primary "Buchung" ignore ]
                         TitleStyle = PageHeader.Calm }
-                note "Bankvergleich (ledger-j7ke3): unter der Kopfzeile eines Kontos mit Bankstand. Passt er, Card.bankMatch; weicht er ab, Card.bankDeviation mit der Abweichung in Gelb und den Zeilen Bank, Bestätigt, Noch nicht bei der Bank. Am PC mindestens 340 px, am Handy volle Breite. In der Seitenleiste dazu „weicht ab“ (SidebarAccount.Hint)."
-                Card.bankMatch "styleguide-bank-match" "Bank stimmt · heute 21:30"
-                Html.div [
-                    prop.className "flex"
-                    prop.children [
-                        Card.bankDeviation "styleguide-bank-deviation" "min-w-[340px]" "Weicht um +12,40 € von der Bank ab" [
-                            { Label = "Bank, heute 21:30"; Value = "3.237,67 €"; Muted = false }
-                            { Label = "Bestätigt"; Value = "3.225,27 €"; Muted = false }
-                            { Label = "Noch nicht bei der Bank"; Value = "-45,00 €"; Muted = true }
-                        ]
-                    ]
-                ]
                 note "Sortierbare Kopfzelle (ledger-bn913): aktiv aufsteigend, aktiv absteigend, nicht aktiv. Der Pfeil steht nur am aktiven Kopf, aria-sort trägt die Richtung."
                 Table.view { Table.defaultTableProps with Variant = Table.Hover } [
                     Table.thead (keyed [

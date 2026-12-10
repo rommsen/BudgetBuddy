@@ -59,6 +59,28 @@ let resolveInitialFilter
         | Some f -> Some f
         | None -> accounts.DefaultAccountId |> Option.map OneAccount
 
+// ============================================
+// Bankvergleich (ledger-j7ke3, ADR 0114 Punkt 5)
+// ============================================
+
+/// Weicht der Kontostand ab? Ja, sobald die Differenz auf den Cent gerundet nicht 0,00 € ist.
+let differs (comparison: BankComparisonView) : bool =
+    roundHalfUp (comparison.Difference.Amount * 100m) <> 0m
+
+/// Die Konten, deren Stand von der Bank abweicht (Seitenleiste am PC: „weicht ab“ unter dem Namen). Ohne geladenen
+/// Vergleich keine.
+let deviatingAccountIds (comparisons: RemoteData<BankComparisonView list>) : Set<Guid> =
+    match comparisons with
+    | Success loaded -> loaded |> List.filter differs |> List.map (fun c -> c.AccountId) |> Set.ofList
+    | _ -> Set.empty
+
+/// Der Hinweis unter einem Konto der Seitenleiste: „weicht ab“, wenn sein Stand nicht zur Bank passt. „Alle Konten“
+/// trägt nie einen.
+let sidebarAccountHint (deviating: Set<Guid>) (filter: AccountFilter) : string option =
+    match filter with
+    | OneAccount id when deviating.Contains id -> Some "weicht ab"
+    | _ -> None
+
 /// Liest die gemerkte Sicht; ohne Speicher (privater Modus, .NET-Tests) `None`.
 let private readRememberedFilter () : AccountFilter option =
     try

@@ -3540,10 +3540,6 @@ type BankComparisonDisplay =
     /// Differenz ungleich 0: „Weicht um +12,40 € von der Bank ab“ und die Zeilen Bank, Bestätigt, Noch nicht bei der Bank.
     | BankDiffers of headline: string * rows: Card.BankComparisonRow list
 
-/// Weicht der Kontostand ab? Ja, sobald die Differenz auf den Cent gerundet nicht 0,00 € ist.
-let private differs (comparison: BankComparisonView) : bool =
-    roundHalfUp (comparison.Difference.Amount * 100m) <> 0m
-
 /// Der Bankvergleich im Kopf: nur bei einem gewählten Konto mit Bankstand und geladenem Vergleich. „Alle Konten“, ein
 /// Konto ohne Bankstand, ein laufender oder gescheiterter Abruf: nichts. Die Differenz trägt immer ein Vorzeichen, die
 /// Beträge stehen wie im übrigen Kassenbuch (`Money.formatAmountText`), der Zeitpunkt wie „Gespiegelt …“ (`dayTimeText`).
@@ -3559,30 +3555,56 @@ let bankComparisonDisplay
         |> Option.map (fun c ->
             let at = dayTimeText today c.BankBalanceObservedAt
             let amount (signed: bool) (money: Money) = Money.formatAmountText signed true money.Amount money.Currency
-            if differs c then
+            // „Bank, …“ und „Bestätigt“ sind Kontostände (§2): neutral hell, nur negativ Rot wie im Kopf und in der
+            // Seitenleiste. „Noch nicht bei der Bank“ ist kein Stand und bleibt gedämpft.
+            let balanceColor (money: Money) =
+                match Money.balanceTextColor false money.Amount with
+                | "" -> Tokens.Colors.textPrimary
+                | color -> color
+            if Components.Ledger.State.differs c then
                 BankDiffers (
                     $"Weicht um {amount true c.Difference} von der Bank ab",
-                    [ { Label = $"Bank, {at}"; Value = amount false c.BankBalance; Muted = false }
-                      { Label = "Bestätigt"; Value = amount false c.ConfirmedBalance; Muted = false }
-                      { Label = "Noch nicht bei der Bank"; Value = amount false c.NotYetAtBank; Muted = true } ]
+                    [ { Label = $"Bank, {at}"; Value = amount false c.BankBalance; ValueColor = balanceColor c.BankBalance }
+                      { Label = "Bestätigt"; Value = amount false c.ConfirmedBalance; ValueColor = balanceColor c.ConfirmedBalance }
+                      { Label = "Noch nicht bei der Bank"; Value = amount false c.NotYetAtBank; ValueColor = Tokens.Colors.textSecondary } ]
                 )
             else
                 BankMatches $"Bank stimmt · {at}")
     | _ -> None
 
-/// Die Konten, deren Stand von der Bank abweicht (Seitenleiste am PC: „weicht ab“ unter dem Namen). Ohne geladenen
-/// Vergleich keine.
-let deviatingAccountIds (comparisons: RemoteData<BankComparisonView list>) : Set<Guid> =
-    match comparisons with
-    | Success loaded -> loaded |> List.filter differs |> List.map (fun c -> c.AccountId) |> Set.ofList
-    | _ -> Set.empty
-
 /// Der Bankvergleich als Element. `extraClass` an der Abweichung: am PC links bündig mit Mindestbreite, am Handy volle
 /// Breite.
-let bankComparisonView (extraClass: string) (display: BankComparisonDisplay) : ReactElement =
+let private bankComparisonView (extraClass: string) (display: BankComparisonDisplay) : ReactElement =
     match display with
     | BankMatches text -> Card.bankMatch "ledger-bank-match" text
     | BankDiffers (headline, rows) -> Card.bankDeviation "ledger-bank-deviation" extraClass headline rows
+
+/// Wo der Bankvergleich steht: am PC zwischen Kopfzeile und Tabs (Skizze Board B), am Handy unter dem Feld „Konto“
+/// (Skizze Board D).
+type private BankComparisonPlace =
+    | BesideHeader
+    | UnderAccountField
+
+/// Der Bankvergleich des gewählten Kontos an seinem Platz; ohne Vergleich nichts. Am PC links bündig mit mindestens
+/// 340 px, nur ab 1024 px; am Handy volle Breite, `-mt-1.5` rückt ihn auf 10 px an das Feld wie in der Skizze.
+let private bankComparisonSlot (today: DateTime) (model: Model) (place: BankComparisonPlace) : ReactElement =
+    match bankComparisonDisplay today model.BankComparison model.SelectedFilter with
+    | Some display ->
+        Html.div [
+            prop.className (
+                match place with
+                | BesideHeader -> "hidden lg:flex -mt-2 mb-3"
+                | UnderAccountField -> "-mt-1.5"
+            )
+            prop.children [
+                bankComparisonView
+                    (match place with
+                     | BesideHeader -> "min-w-[340px]"
+                     | UnderAccountField -> "w-full")
+                    display
+            ]
+        ]
+    | None -> Html.none
 
 // ============================================
 // Kassenbuch unter 1024 px: Kontowahl, Suche, Filter-Knopf, gesetzte Filter (ledger-d9z3n)
@@ -3808,6 +3830,7 @@ let private activeFilterChipRow (dispatch: Msg -> unit) (chips: (ActiveFilter * 
 /// `document.body` und nehmen in der Spalte keinen Platz.
 let private handyControls
     (dispatch: Msg -> unit)
+    (today: DateTime)
     (model: Model)
     (accounts: LedgerAccountView list)
     (balances: RemoteData<LedgerAccountBalanceView list>)
@@ -3817,15 +3840,8 @@ let private handyControls
     let chips = Components.Ledger.State.activeFilters model
     React.Fragment [
         accountField dispatch model accounts balances
-        // Der Bankvergleich unter dem Feld „Konto“, über Suche und Filter (ledger-j7ke3, Skizze Board D). `-mt-1.5`
-        // rückt ihn auf 10 px an das Feld wie in der Skizze.
-        match bankComparisonDisplay (Client.BerlinDate.today ()) model.BankComparison model.SelectedFilter with
-        | Some display ->
-            Html.div [
-                prop.className "-mt-1.5"
-                prop.children [ bankComparisonView "w-full" display ]
-            ]
-        | None -> Html.none
+        // Der Bankvergleich unter dem Feld „Konto“, über Suche und Filter (ledger-j7ke3, Skizze Board D).
+        bankComparisonSlot today model UnderAccountField
         Html.div [
             prop.custom ("data-testid", "ledger-handy-filters")
             // `-mt-2` zieht die Zone um 8 px in den 16-px-Abstand des umgebenden `Primitives.Stack.md`, mit `py-1`
@@ -4949,7 +4965,7 @@ let private FilterBarColumn
 
                 // Eine Stelle für beide Formen, damit die keylosen Kinder ihre Plätze behalten.
                 if handyForm then
-                    handyControls dispatch model accounts balances categories isAllAccounts
+                    handyControls dispatch today model accounts balances categories isAllAccounts
                 else
                     filterChipBar dispatch model categories (sortChipVisible tableLayout) isAllAccounts (Some barCallbackRef)
                 summaryOrSelectionRow accounts categories model
@@ -5227,13 +5243,7 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                     TitleStyle = PageHeader.Calm }
             // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er
             // unter dem Feld „Konto“ (`handyControls`). Ohne Vergleich fehlt das Element ganz.
-            match bankComparisonDisplay today model.BankComparison model.SelectedFilter with
-            | Some display ->
-                Html.div [
-                    prop.className "hidden lg:flex -mt-2 mb-3"
-                    prop.children [ bankComparisonView "min-w-[340px]" display ]
-                ]
-            | None -> Html.none
+            bankComparisonSlot today model BesideHeader
             tabsBar tabs dispatch
 
             match model.Accounts with
