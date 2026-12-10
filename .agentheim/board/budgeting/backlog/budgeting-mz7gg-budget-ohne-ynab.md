@@ -38,8 +38,18 @@ und Befehle als eine Task (kein Zwischenstand, in dem die Seite aus der Kette li
 - [ ] To be defined during refinement.
 
 ## Notes
-Offen fürs Verfeinern: Weicht die Kette in der Produktion heute ab? Prüflisten-Punkt an Roman (Hinweise auf der
-Budget-Seite ansehen, budgeting-q2h9k ist deployt). Bei Abweichungen erst klären, dann umstellen. Ob das Lesen aus der
+Befund Produktion 2026-12-10 abends (Conductor, `getBudgetMonth` und `getLedgerEntriesPage` lesend über die Seite):
+- Dezember: Vortrag und Aktivität stimmen in jeder Kategorie zwischen Kette, Kassenbuch und YNAB-Stand auf den Cent.
+  Oktober und November haben keine BB-Werte (Ankermonat und davor). Januar ist nicht vergleichbar, der YNAB-Stand
+  dort ist vom 04.12.
+- Einzige Abweichung: Zu verteilen Dezember, YNAB 225,65 €, BB 219,70 €, Differenz 5,95 €. Ursache ist genau eine
+  unkategorisierte Buchung (PayPal, 09.12., −5,95 €); keine Kategorie ist überzogen. YNAB lässt das Minus im
+  laufenden Monat in Unkategorisiert stehen und zieht es erst im Folgemonat von Zu verteilen ab (Bericht
+  `research/ynab-unkategorisiert-am-monatsende-2026-12-04.md`). BBs Lesart `toBeBudgetedAsReported`
+  (min(C(M), max(0, C(L)))) nimmt es über das Kettenende L schon im laufenden Monat mit.
+- Beim Verfeinern entscheiden: Zeigt BB nach dem Umstellen den Wert mit dem Minus schon im laufenden Monat (ehrlicher,
+  weicht von YNAB ab) oder wie YNAB erst ab dem Folgemonat? Im zweiten Fall ist die Lesart für ein Minus in
+  Unkategorisiert (und vermutlich jede Überziehung) im laufenden Monat zu korrigieren, mit Regressionstest. Ob das Lesen aus der
 Kette auch mit aktivem Ziel gilt oder erst ohne Ziel, entscheidet die Verfeinerung.
 Bestandsaufnahme der YNAB-Stellen: Verfeinerung Punkt 7 am 2026-12-10 (Protokoll).
 Wahrscheinlich ADR 0107 als Nachtrag (Stufe 2).
