@@ -1,7 +1,7 @@
 ---
 id: budgeting-mz7gg
 title: "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-10

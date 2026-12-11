@@ -1,7 +1,7 @@
 ---
 id: budgeting-ys1w7
 title: Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-11
