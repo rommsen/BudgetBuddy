@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:16 -- Modeling / Promoted: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-11 17:16 -- Modeling / Refined: banking-import-rw1j5 - Abruf prüft nur gegen das Kassenbuch
 
 **Type:** Modeling / Refine
