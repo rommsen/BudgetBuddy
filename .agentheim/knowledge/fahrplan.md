@@ -4,7 +4,19 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist seit dem Deploy (5d955814) um ledger-s2f8v, infrastructure-w7x9j, banking-import-xg30v, ledger-bvw57, banking-import-hgnck, ledger-j7ke3, budgeting-t5ke3, budgeting-jjy6p und budgeting-rp097 weiter, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-11 vormittags. Roman hat am 2026-12-11 deployt (Stand bis budgeting-rp097 samt Modeling); seitdem auf `main` banking-import-xmn6m samt Review-Fixes, nicht gepusht, nicht deployt.
+
+- **2026-12-11 vormittags (Bankstand geprüft, Comdirect 429):** Prüfpunkt „Liefert die ING beim Abruf einen Saldo?“
+  vom Conductor geprüft: beide ING-Konten haben einen Bankstand vom Abruf 05:40 UTC, kein „nicht abgerufen“ im Log.
+  Die Differenz +5,10 € bei Comdirect war eine doppelte Buchung vom 04.08.2026 (dieselbe Reference, eine Kopie mit
+  zufälliger `import_id` aus dem früheren „Trotzdem importieren“); die Kopie hat der Conductor auf Romans Auftrag per
+  YNAB-API gelöscht. Comdirect antwortete beim Abruf gelegentlich mit 429, auch schon vor dem Saldoabruf (06.12., 09.12.,
+  11.12.). banking-import-xmn6m (Wiederholung nach 429) ist integriert (5ee1dacb): Umsatzseite und Saldo werden nach 429
+  höchstens zweimal nach 1 s bzw. `Retry-After` wiederholt, sonst steht ein deutscher Satz im Ergebnis. Verifier PASS in
+  Iteration 1. `/review-agents` mit review-backend und review-tests: 4 Funde behoben (1faff7cf, `Retry-After: 0`
+  ergibt 1 s), Gate VERIFY: PASS (dotnet 6966, node 392). Die REST-Doku von Comdirect nennt kein Ratenlimit. Neu im
+  Backlog: banking-import-tjdjg (Recherche Comdirect per FinTS, niedrige Dringlichkeit).
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag. Danach budgeting-mz7gg bauen (/agentheim:work).
 
 - **2026-12-10 spät (Backlog-Grooming mit Roman):** verworfen design-system-taytp (Picker vereinheitlichen, Code weg),
   ledger-nb4tv (ETF-Konto in YNAB) und ledger-ayjzq (Sicht „Für mich“, Lena nutzt BB so). Neu im Backlog aus dem
