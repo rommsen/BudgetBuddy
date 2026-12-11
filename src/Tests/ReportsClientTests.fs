@@ -250,6 +250,9 @@ let private run (msgs: Msg list) (model: Model) : Model = msgs |> List.fold (fun
 
 let private entered = update (Entered (DateTime(2026, 12, 10))) (initAt (DateTime(2026, 12, 10)))
 
+/// Der Schalter im Kopf, wie die Seite ihn zeigt.
+let private toggleOf (model: Model) : GroupsToggle option = groupsToggleFor model.Folds (shownGroupNames (shownReport model))
+
 /// Nach der ersten Antwort: die erste Buchung (Feb 2024) ist bekannt.
 let private loaded = update (Loaded (entered.Load, Ok sample)) entered
 
@@ -272,45 +275,25 @@ let stateTests =
                 Expect.equal (rowNamed "Alltag" rows).Kind (GroupRow (GroupFold "Alltag", false)) $"{device}: Gruppe zu"
                 Expect.isNonEmpty (rowNamed "Alltag" rows).Cells $"{device}: Gruppe mit Summe"
 
-        testCase "ein Tipp auf den Pfeil kehrt nur diesen Teil um" <| fun () ->
-            let toggled = run [ ToggleFold (GroupFold "Alltag"); ToggleFold IncomeSection ] entered
-            Expect.isTrue (isOpen toggled.Folds (GroupFold "Alltag")) "Alltag auf"
-            Expect.isFalse (isOpen toggled.Folds (GroupFold "Mobilität")) "Mobilität bleibt zu"
-            Expect.isTrue (isOpen toggled.Folds IncomeSection) "Einnahmen auf"
-            Expect.isFalse (isOpen (run [ ToggleFold (GroupFold "Alltag") ] toggled).Folds (GroupFold "Alltag")) "wieder zu"
-
-        // budgeting-ys1w7: der Schalter im Kopf.
+        // budgeting-ys1w7: der Schalter im Kopf. Die Regel über mehrere Nachrichten prüft `foldWalkTests`.
         testCase "„Alle Gruppen aufklappen“ öffnet jede Gruppe und „Ausgaben“, „Alle Gruppen zuklappen“ schließt nur die Gruppen" <| fun () ->
             let start = update (Loaded (entered.Load, Ok sample)) entered
-            Expect.isFalse (allGroupsOpen start.Folds (shownGroupNames start)) "beim Start zu"
-            Expect.equal (groupsToggleText false) "Alle Gruppen aufklappen" "Text zu"
+            Expect.equal (toggleOf start) (Some { Text = "Alle Gruppen aufklappen"; Opens = true }) "beim Start zu"
             let closedSection = run [ ToggleFold ExpenseSection; SetAllGroups true ] start
             Expect.isTrue (isOpen closedSection.Folds ExpenseSection) "Ausgaben wieder offen"
-            Expect.isTrue (isOpen closedSection.Folds (GroupFold "Alltag")) "Alltag offen"
-            Expect.isTrue (isOpen closedSection.Folds (GroupFold "Mobilität")) "Mobilität offen"
-            Expect.isTrue (allGroupsOpen closedSection.Folds (shownGroupNames closedSection)) "alle offen"
-            Expect.equal (groupsToggleText true) "Alle Gruppen zuklappen" "Text offen"
-            Expect.isFalse (isOpen closedSection.Folds IncomeSection) "Einnahmen bleiben zu"
+            Expect.equal (toggleOf closedSection) (Some { Text = "Alle Gruppen zuklappen"; Opens = false }) "alle offen"
             let closed = update (SetAllGroups false) closedSection
             Expect.isFalse (isOpen closed.Folds (GroupFold "Alltag")) "Alltag zu"
-            Expect.isFalse (isOpen closed.Folds (GroupFold "Mobilität")) "Mobilität zu"
             Expect.isTrue (isOpen closed.Folds ExpenseSection) "Ausgaben bleiben offen"
-            let withIncome = run [ ToggleFold IncomeSection; SetAllGroups true; SetAllGroups false ] start
-            Expect.isTrue (isOpen withIncome.Folds IncomeSection) "der Schalter lässt „Einnahmen“, wie es ist"
 
         testCase "sind alle Gruppen einzeln offen, heißt der Knopf „zuklappen“, ist eine einzeln zu, wieder „aufklappen“" <| fun () ->
             let start = update (Loaded (entered.Load, Ok sample)) entered
             let each = run [ ToggleFold (GroupFold "Alltag"); ToggleFold (GroupFold "Mobilität") ] start
-            Expect.isTrue (allGroupsOpen each.Folds (shownGroupNames each)) "alle einzeln offen"
+            Expect.equal (toggleOf each |> Option.map _.Text) (Some "Alle Gruppen zuklappen") "alle einzeln offen"
             let one = update (ToggleFold (GroupFold "Mobilität")) each
-            Expect.isFalse (allGroupsOpen one.Folds (shownGroupNames one)) "eine einzeln zu"
-            let afterSwitch = run [ SetAllGroups true; ToggleFold (GroupFold "Alltag") ] start
-            Expect.isFalse (allGroupsOpen afterSwitch.Folds (shownGroupNames afterSwitch)) "nach dem Schalter eine zu"
-            Expect.isTrue (isOpen afterSwitch.Folds (GroupFold "Mobilität")) "der Tipp kehrt nur „Alltag“ um"
-            let hiddenGroups = update (ToggleFold ExpenseSection) each
-            Expect.isFalse (allGroupsOpen hiddenGroups.Folds (shownGroupNames hiddenGroups)) "„Ausgaben“ zu: keine Gruppe zu sehen"
+            Expect.equal (toggleOf one |> Option.map _.Text) (Some "Alle Gruppen aufklappen") "eine einzeln zu"
             Expect.isFalse
-                (allGroupsOpen each.Folds (shownGroupNames (update (ToggleCategory fuel) each) @ [ "Neu" ]))
+                (allGroupsOpen each.Folds (shownGroupNames (shownReport (update (ToggleCategory fuel) each)) @ [ "Neu" ]))
                 "eine neue Gruppe ohne Schalter ist zu"
 
         testCase "nach „Alle Gruppen aufklappen“ ist auch eine Gruppe offen, die erst ein anderer Zeitraum bringt" <| fun () ->
@@ -320,7 +303,16 @@ let stateTests =
             let after = update (Loaded (switched.Load, Ok wider)) switched
             Expect.isTrue (isOpen after.Folds (GroupFold "Freizeit")) "Freizeit offen"
             Expect.isTrue (labels (tableRows true after.Folds false wider) |> List.contains "Kino") "Kategoriezeile steht"
-            Expect.isTrue (allGroupsOpen after.Folds (shownGroupNames after)) "Knopf: zuklappen"
+            Expect.equal (toggleOf after |> Option.map _.Text) (Some "Alle Gruppen zuklappen") "Knopf: zuklappen"
+
+        // Review zu budgeting-ys1w7: ohne gezeigte Gruppe tat ein Druck nichts außer den Text umzudrehen.
+        testCase "den Schalter gibt es nur, wenn die Tabelle eine Gruppe zeigt: nicht beim Laden, nach einem Fehler und ohne gewählte Kategorie" <| fun () ->
+            Expect.isNone (toggleOf entered) "beim Laden"
+            Expect.isNone (toggleOf (update (Loaded (entered.Load, Error "nicht lesbar")) entered)) "nach einem Fehler"
+            let start = update (Loaded (entered.Load, Ok sample)) entered
+            Expect.isNone (toggleOf { start with Excluded = Set.ofList [ food; dining; fuel ] }) "„Keine Kategorie gewählt.“"
+            Expect.isSome (toggleOf start) "mit Gruppen"
+            Expect.isSome (toggleOf { start with Excluded = Set.ofList [ fuel ] }) "eine Gruppe bleibt"
 
         testCase "beim Betreten: „Letzte 6 Monate“, alle Kategorien, es lädt" <| fun () ->
             Expect.equal entered.Period (Preset LastSix) "Zeitraum"
@@ -372,6 +364,62 @@ let stateTests =
             Expect.equal none.Excluded (Set.ofList [ food; dining; fuel ]) "alle ab"
             Expect.equal (categoryButtonText none.Excluded (Some sample)) "0 Kategorien" "Knopf"
             Expect.isTrue (update SelectAllCategories none).Excluded.IsEmpty "alle an"
+    ]
+
+// ============================================
+// Klappen über mehrere Nachrichten (budgeting-ys1w7, Doktrin Punkt 20)
+// ============================================
+
+/// Die Nachrichten der Aufzählung mit ihrem Namen für das Orakel.
+let private foldSteps : (string * Msg) list =
+    [ "Tipp Alltag", ToggleFold (GroupFold "Alltag")
+      "Tipp Mobilität", ToggleFold (GroupFold "Mobilität")
+      "Tipp Ausgaben", ToggleFold ExpenseSection
+      "Tipp Einnahmen", ToggleFold IncomeSection
+      "Schalter auf", SetAllGroups true
+      "Schalter zu", SetAllGroups false ]
+
+/// Alle Folgen der Länge `length` aus `foldSteps`.
+let rec private foldSequences (length: int) : (string * Msg) list list =
+    if length = 0 then [ [] ] else [ for earlier in foldSequences (length - 1) do for step in foldSteps -> earlier @ [ step ] ]
+
+/// Das Orakel, nur aus den Namen der Schritte und ohne den Code unter Test: Eine Gruppe folgt dem letzten Schalter (ohne
+/// Schalter zu), danach kehrt jeder Tipp auf sie um. „Ausgaben“ ist beim Start offen, „Schalter auf“ öffnet den
+/// Abschnitt wieder, „Schalter zu“ lässt ihn, wie er ist, danach kehrt jeder Tipp um. „Einnahmen“ ist beim Start zu, nur
+/// die Tipps darauf zählen.
+let private expectedOpen (names: string list) (part: string) : bool =
+    let after (isMark: string -> bool) =
+        match names |> List.tryFindIndexBack isMark with
+        | Some k -> Some names[k], List.skip (k + 1) names
+        | None -> None, names
+    let oddTaps (steps: string list) = (steps |> List.filter ((=) $"Tipp {part}") |> List.length) % 2 = 1
+    match part with
+    | "Ausgaben" -> not (oddTaps (snd (after ((=) "Schalter auf"))))
+    | "Einnahmen" -> oddTaps names
+    | _ ->
+        let lastSwitch, rest = after (fun name -> name.StartsWith "Schalter")
+        (lastSwitch = Some "Schalter auf") <> oddTaps rest
+
+[<Tests>]
+let foldWalkTests =
+    testList "Report Einnahmen und Ausgaben: Klappen über mehrere Nachrichten" [
+        testCase "jede Folge bis zur Länge 4 aus Tipps auf Gruppen und Abschnitte und dem Schalter klappt wie das Orakel" <| fun () ->
+            let start = update (Loaded (entered.Load, Ok sample)) entered
+            let parts = [ "Alltag", GroupFold "Alltag"; "Mobilität", GroupFold "Mobilität"; "Ausgaben", ExpenseSection; "Einnahmen", IncomeSection ]
+            for length in 0..4 do
+                for steps in foldSequences length do
+                    let names = steps |> List.map fst
+                    let model = run (steps |> List.map snd) start
+                    let label = if names.IsEmpty then "Start" else String.concat " → " names
+                    for part, fold in parts do
+                        Expect.equal (isOpen model.Folds fold) (expectedOpen names part) $"{label}: {part}"
+                    let allOpen = [ "Alltag"; "Mobilität"; "Ausgaben" ] |> List.forall (expectedOpen names)
+                    Expect.equal
+                        (toggleOf model)
+                        (Some
+                            { Text = (if allOpen then "Alle Gruppen zuklappen" else "Alle Gruppen aufklappen")
+                              Opens = not allOpen })
+                        $"{label}: Schalter"
     ]
 
 // ============================================
