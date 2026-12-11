@@ -4,9 +4,23 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 22:40. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-12 00:35. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z samt Review-Fixes.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z und ynab-sync-t62zr samt Review-Fixes.
+
+- **2026-12-12 nachts (Schalter „ohne YNAB“):** ynab-sync-t62zr (Entscheidung „ohne YNAB“) ist verfeinert (Stellenliste
+  am Code nachgezogen) und integriert (c70c103d): die Einstellung `without_ynab_since` ist der dritte Wert der einen
+  Entscheidung YNAB-Ziel (`YnabTarget.explain`); gesetzt rufen Spiegel, „Erneut senden“, Budget-Seite samt Befehlen,
+  Kategorien, Übernahme, Referenz, Anker, Budget-Liste, Verbindungstest und „Token speichern“ kein YNAB, der Client lädt
+  die Kategorien auch ohne YNAB-Budget. Kein Endpoint setzt den Schalter, ohne Aufrufer in der Produktion bis
+  ynab-sync-f21nv. Nachtrag in ADR 0112. Verifier FAIL in Iteration 1 (zwei fehlende Tests: `applyTargets` und „Neue
+  Buchung“ mit Schalter), PASS in Iteration 2. `/review-agents` mit allen vier Agents: 14 Funde behoben (0fcc2a8f,
+  a1baa521, 79b6048d, 26627bbc), darunter „Token speichern“ fragte YNAB auch mit Schalter, `tokenWith` ließ einen Token aus
+  Leerzeichen durch, `decide` entfernt, ein tautologischer Test umgeschrieben; 3 Zeilen in die Kann-Sammlungen ynab-sync,
+  categorization und ledger. Gate VERIFY: PASS (dotnet 7046, node 394, Client nur Kommentar). Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Punkt „Schalter ohne YNAB: sieben Punkte“, dazu weiter „Abruf und Ist neu ohne
+  YNAB-Ziel“). Dann ynab-sync-f21nv (Umschalten in den Einstellungen) verfeinern, jetzt frei. Vorschlag weiter:
+  `/architecture-review banking-import` (12 erledigte Tasks seit dem letzten Bestandsreview).
 
 - **2026-12-11 spät (Abruf ohne YNAB-Ziel):** banking-import-m7b3z (Abruf bucht ohne YNAB-Ziel ohne Push) ist
   verfeinert und integriert (95f8dce6): ohne YNAB-Ziel löst das Importziel von Comdirect und ING ohne Push auf, der Abruf
@@ -1441,8 +1455,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    nach, YNAB bleibt bis zum 1. Februar Nachschlagewerk). Damit tritt der Spiegel-Fall oben nicht ein (mit Ziel geht
    jede neue Kategorie nach YNAB, nach dem Schalter spiegelt nichts mehr). Sichtbare YNAB-Texte verschwinden mit dem
    Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [x] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, 2026-12-11),
-   [ ] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4), [ ] `ynab-sync-t62zr` (Entscheidung „ohne
-   YNAB“, alle Stellen hören darauf), [ ] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
+   [x] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4, 2026-12-11), [x] `ynab-sync-t62zr` (Entscheidung „ohne
+   YNAB“, alle Stellen hören darauf, 2026-12-12), [ ] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
    ausgeblendete Kategorien deaktivieren; verfeinert 2026-12-11, Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
    `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
