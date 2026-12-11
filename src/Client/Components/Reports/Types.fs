@@ -313,12 +313,50 @@ type Fold =
     | ExpenseSection
     | GroupFold of name: string
 
-/// Offen beim Start: am PC alles, am Handy nur der Abschnitt „Ausgaben“ (Einnahmen und Gruppen je eine Zeile mit Summe).
-let openByDefault (desktop: bool) (fold: Fold) : bool = desktop || fold = ExpenseSection
+/// Der Stand des Klappens, solange die Seite offen ist (budgeting-ys1w7). `AllGroups`: der Schalter „Alle Gruppen
+/// aufklappen“ oder „zuklappen“, er gilt für jede Gruppe, auch für eine, die erst nach einem Wechsel von Zeitraum oder
+/// Filter erscheint. `Toggled`: was ein Tipp auf den Pfeil gegen diesen Stand umgekehrt hat.
+type Folds = { AllGroups: bool; Toggled: Set<Fold> }
 
-/// Ist ein Teil offen? Der Stand beim Start nach Gerät, jeder Tipp auf den Pfeil kehrt ihn um (`Toggled`).
-let isOpen (desktop: bool) (toggled: Set<Fold>) (fold: Fold) : bool =
-    openByDefault desktop fold <> toggled.Contains fold
+/// Beim Betreten: die Gruppen zu, nichts umgekehrt.
+let initialFolds : Folds = { AllGroups = false; Toggled = Set.empty }
+
+/// Offen ohne Tipp, am PC wie am Handy: „Einnahmen“ zu, „Ausgaben“ offen, eine Gruppe nach dem Schalter (`allGroups`),
+/// beim Start zu (eine Zeile mit Summe).
+let openByDefault (allGroups: bool) (fold: Fold) : bool =
+    match fold with
+    | IncomeSection -> false
+    | ExpenseSection -> true
+    | GroupFold _ -> allGroups
+
+/// Ist ein Teil offen? Der Stand ohne Tipp (`openByDefault`), jeder Tipp auf den Pfeil kehrt ihn um (`Toggled`).
+let isOpen (folds: Folds) (fold: Fold) : bool =
+    openByDefault folds.AllGroups fold <> folds.Toggled.Contains fold
+
+/// Ein Tipp auf den Pfeil kehrt `fold` um.
+let toggleFold (fold: Fold) (folds: Folds) : Folds =
+    { folds with Toggled = if folds.Toggled.Contains fold then folds.Toggled.Remove fold else folds.Toggled.Add fold }
+
+/// Sind alle Gruppen offen, die die Tabelle zeigt (`groupNames`)? Bei zugeklapptem Abschnitt „Ausgaben“ nicht, denn dann
+/// sieht man keine. Ohne Gruppe (etwa beim Laden) gilt der Stand des Schalters. Der Knopf im Kopf heißt danach
+/// „Alle Gruppen zuklappen“, sonst „Alle Gruppen aufklappen“.
+let allGroupsOpen (folds: Folds) (groupNames: string list) : bool =
+    isOpen folds ExpenseSection
+    && (match groupNames with
+        | [] -> folds.AllGroups
+        | names -> names |> List.forall (fun name -> isOpen folds (GroupFold name)))
+
+/// Der Schalter im Kopf: alle Gruppen auf (`opened`) oder zu, einzelne Tipps auf Gruppen von vorher gelten nicht mehr.
+/// „Aufklappen“ öffnet auch einen zugeklappten Abschnitt „Ausgaben“, „Zuklappen“ lässt ihn offen; „Einnahmen“ bleibt,
+/// wie es ist.
+let setAllGroups (opened: bool) (folds: Folds) : Folds =
+    let sections = folds.Toggled |> Set.filter (function GroupFold _ -> false | _ -> true)
+    { AllGroups = opened
+      Toggled = if opened then sections.Remove ExpenseSection else sections }
+
+/// Der Text des Schalters zum Stand aus `allGroupsOpen`.
+let groupsToggleText (allOpen: bool) : string =
+    if allOpen then "Alle Gruppen zuklappen" else "Alle Gruppen aufklappen"
 
 // ============================================
 // Töne der Beträge
@@ -459,9 +497,9 @@ let NoCategoryText = "Keine Kategorie gewählt."
 /// Summe der Ausgaben und Netto. Ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile, „Summe Einnahmen“ steht
 /// nur bei offenem Abschnitt. `noCategory`: alle Kategorien sind abgewählt, unter „Ausgaben“ steht zuerst der leere
 /// Zustand. `report` ist der Report nach dem Filter (`withoutCategories`).
-let tableRows (desktop: bool) (toggled: Set<Fold>) (noCategory: bool) (report: IncomeExpenseReport) : TableRow list =
+let tableRows (desktop: bool) (folds: Folds) (noCategory: bool) (report: IncomeExpenseReport) : TableRow list =
     let slots = columnSlots desktop report
-    let opened = isOpen desktop toggled
+    let opened = isOpen folds
     let section key label fold (sum: ReportFigures) : TableRow =
         let isOpenNow = opened fold
         { Key = key
@@ -832,8 +870,8 @@ type Model = {
     /// Die Kategorien des letzten gelesenen Reports (`categoriesOf`), für das Kategorien-Menü und „Keine“: sie bleiben
     /// stehen, während ein anderer Zeitraum lädt, damit das offene Menü nicht leer wird.
     Categories: (string * (Guid * string) list) list
-    /// Umgekehrt gegen den Stand beim Start (`isOpen`).
-    Toggled: Set<Fold>
+    /// Was offen ist (`isOpen`): der Schalter für alle Gruppen und die einzelnen Tipps.
+    Folds: Folds
     Menu: Menu option
     CategorySearch: string
     /// Die offenen Buchungen zu einem Betrag (budgeting-rp097).
@@ -843,7 +881,7 @@ type Model = {
 }
 
 type Msg =
-    /// Die Seite wird betreten, mit dem Berliner Kalendertag: „Letzte 6 Monate“, alle Kategorien, alles offen nach Gerät.
+    /// Die Seite wird betreten, mit dem Berliner Kalendertag: „Letzte 6 Monate“, alle Kategorien, „Einnahmen“ und die Gruppen zu.
     | Entered of today: DateTime
     | Loaded of load: int * Result<IncomeExpenseReport, string>
     | RetryLoad
@@ -858,6 +896,8 @@ type Msg =
     /// Esc bei offenem Menü: es schließt, der Fokus geht an seinen Auslöser (`escapeFocusTarget`).
     | MenuDismissedByEscape
     | ToggleFold of Fold
+    /// Der Schalter im Kopf: alle Gruppen auf (`true`) oder zu (budgeting-ys1w7).
+    | SetAllGroups of opened: bool
     | ToggleCategory of Guid
     | ToggleCategoryGroup of Guid list
     | SelectAllCategories
@@ -890,11 +930,17 @@ let initAt (today: DateTime) : Model =
       Load = 0
       Excluded = Set.empty
       Categories = []
-      Toggled = Set.empty
+      Folds = initialFolds
       Menu = None
       CategorySearch = ""
       Drill = None
       DrillLoad = 0 }
+
+/// Die Namen der Gruppen, die die Tabelle zeigt (nach dem Kategorienfilter), ohne gelesenen Report keine.
+let shownGroupNames (model: Model) : string list =
+    match model.Report with
+    | Success report -> (withoutCategories model.Excluded report).Expenses |> List.map (fun group -> group.Name)
+    | _ -> []
 
 /// Erster und letzter Monat des gewählten Zeitraums.
 let rangeOf (model: Model) : MonthIndex * MonthIndex = periodRange model.CurrentMonth model.FirstBooking model.Period

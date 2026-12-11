@@ -344,7 +344,13 @@ export const POPOVERS = [
     name: "Reports: Buchungen",
     state: "reports",
     widths: [1440],
-    ready: (page) => page.locator('[data-testid="report-table"]').waitFor(),
+    // Die Gruppen beginnen zu (budgeting-ys1w7): „Alltag“ aufklappen, damit „Essen auswärts“ steht.
+    ready: async (page) => {
+      const table = page.locator('[data-testid="report-table"]');
+      await table.waitFor();
+      await table.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Alltag" }).getByRole("button").click();
+      await table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).waitFor();
+    },
     trigger: (page) =>
       page.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4),
     isOpen: (page) => page.locator('[data-testid="report-drill-panel"]').count().then((n) => n > 0),

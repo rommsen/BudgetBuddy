@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:48 -- Task verified and completed: budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
+
+**Type:** Work / Task completion
+**Task:** budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
+**Summary:** Report startet am PC wie am Handy mit Gruppen zu, Schalter für alle Gruppen im Kopf
+**Duration:** 28m
+**Verification:** PASS (iteration 1)
+**Files changed:** 12
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-11 09:28 -- Research: YNAB-Funktionen, die Roman nicht nutzt
 
 **Type:** Research

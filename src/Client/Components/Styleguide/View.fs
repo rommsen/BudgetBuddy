@@ -2765,7 +2765,7 @@ let private ReportDemo () =
         Html.div [
             prop.custom ("data-ds-card", "components-report")
             prop.custom ("data-ds-card-name", "Report")
-            prop.custom ("data-ds-card-subtitle", "Kopf mit Zeitraum und Kategorien, Auswahl, Tabelle mit Abschnitten und Gruppen")
+            prop.custom ("data-ds-card-subtitle", "Kopf mit Zeitraum, Kategorien und Schalter für alle Gruppen, Auswahl, Tabelle mit Abschnitten und Gruppen")
             prop.custom ("data-ds-group", "Components")
             prop.className "flex flex-col gap-4"
             prop.children [
@@ -2776,6 +2776,7 @@ let private ReportDemo () =
                         Report.menuButton "demo-period" "Letzte 6 Monate" (Some "Jul – Dez 2026") false false ignore
                         Report.stepButton "demo-later" "Späterer Zeitraum" Report.Later true ignore
                         Report.menuButton "demo-categories" "Alle Kategorien" None false false ignore
+                        Report.groupsToggle "demo-groups-toggle" "Alle Gruppen aufklappen" false ignore
                     ]
                 ]
                 Html.div [

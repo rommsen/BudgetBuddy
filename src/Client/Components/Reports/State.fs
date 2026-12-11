@@ -125,9 +125,8 @@ let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
             { model with Menu = None },
             Cmd.ofEffect (fun _ -> Client.DesignSystem.Viewport.focusField $"[data-testid=\"{testId}\"]")
         | None -> model, Cmd.none
-    | ToggleFold fold ->
-        let toggled = if model.Toggled.Contains fold then model.Toggled.Remove fold else model.Toggled.Add fold
-        { model with Toggled = toggled }, Cmd.none
+    | ToggleFold fold -> { model with Folds = toggleFold fold model.Folds }, Cmd.none
+    | SetAllGroups opened -> { model with Folds = setAllGroups opened model.Folds }, Cmd.none
     | ToggleCategory id ->
         let excluded = if model.Excluded.Contains id then model.Excluded.Remove id else model.Excluded.Add id
         { model with Excluded = excluded }, Cmd.none

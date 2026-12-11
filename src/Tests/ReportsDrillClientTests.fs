@@ -120,7 +120,7 @@ let figureTests =
             Expect.equal (entryDateText (DateTime(2026, 11, 3))) "03.11." "Datum"
 
         testCase "jede Kategorie- und Payee-Zeile trägt ihr Subjekt unter ihrem Schlüssel, Summen und Gruppen keines" <| fun () ->
-            let rows = tableRows true Set.empty false report
+            let rows = tableRows true { AllGroups = true; Toggled = Set.ofList [ IncomeSection ] } false report
             let subjects = rows |> List.choose (fun r -> r.Subject |> Option.map (fun s -> r.Key, s))
             Expect.equal
                 (subjects |> List.map snd)
@@ -223,7 +223,7 @@ let entryTests =
 
         testCase "nur die Monatsbeträge einer Zeile mit Buchungen öffnen, gewählt ist die Zelle im offenen Panel" <| fun () ->
             let slots = columnSlots true report
-            let rows = tableRows true Set.empty false report
+            let rows = tableRows true { AllGroups = true; Toggled = Set.ofList [ IncomeSection ] } false report
             let rowOf (label: string) = rows |> List.find (fun r -> r.Label = label)
             let drill = Some (drillOf (CategorySubject dining) None (m 2026 11))
             let targets = cellTargets (Some DrillPanel) drill slots (rowOf "Essen auswärts")

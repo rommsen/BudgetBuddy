@@ -81,12 +81,12 @@ test("[flow:report] Reports öffnen, Zeitraum verschieben und wählen, eine Kate
     assert.equal((await page.locator('[data-testid="report-categories"]').innerText()).trim(), "9 Kategorien");
     assert.equal(await table.locator('[data-testid="report-row"]', { hasText: "Urlaub" }).count(), 0);
 
-    // Die Gruppe „Wohnen“ zu und wieder auf.
+    // Die Gruppe „Wohnen“ auf und wieder zu (die Gruppen beginnen zu, budgeting-ys1w7).
     const wohnen = table.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Wohnen" }).getByRole("button");
     await wohnen.click();
-    await table.locator('[data-testid="report-row"]', { hasText: "Miete" }).waitFor({ state: "detached" });
-    await wohnen.click();
     await table.locator('[data-testid="report-row"]', { hasText: "Miete" }).waitFor();
+    await wohnen.click();
+    await table.locator('[data-testid="report-row"]', { hasText: "Miete" }).waitFor({ state: "detached" });
   } finally {
     await context.close();
   }
@@ -107,7 +107,9 @@ test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel seh
     const table = page.locator('[data-testid="report-table"]');
     await table.waitFor();
 
-    // Ein Klick auf den Betrag von „Essen auswärts“ im letzten vollen Monat öffnet das Panel mit seinen Buchungen.
+    // Die Gruppen beginnen zu (budgeting-ys1w7): „Alltag“ aufklappen. Ein Klick auf den Betrag von „Essen auswärts“ im
+    // letzten vollen Monat öffnet das Panel mit seinen Buchungen.
+    await table.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Alltag" }).getByRole("button").click();
     const november = table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4);
     await november.click();
     const panel = page.locator('[data-testid="report-drill-panel"]');
@@ -125,6 +127,51 @@ test("[flow:report-buchungen] Einen Betrag anklicken, die Buchungen im Panel seh
     await page.goBack();
     await page.waitForURL(/#\/reports$/);
     await table.waitFor();
+  } finally {
+    await context.close();
+  }
+});
+
+// budgeting-ys1w7: der Schalter für alle Gruppen im Kopf, am Handy (412 px) per Tastatur. Welcher Text zu welchem Stand
+// gehört, dass „Aufklappen“ auch „Ausgaben“ öffnet und dass eine Gruppe nach einem Zeitraumwechsel dem Schalter folgt,
+// prüft .NET (`ReportsClientTests.fs`); 48 px Trefferfläche und den Kopf ohne Umbruch misst der Sweep (Zustand `reports`).
+test("[flow:report-gruppen] Mit dem Schalter im Kopf alle Gruppen aufklappen und wieder zuklappen, per Tastatur", async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(20000);
+  try {
+    await page.route("**/api/**", (r) => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"nicht gemockt"}' }));
+    await stateNamed("uebersicht").mock(page);
+    await mockReport(page);
+    await page.goto(`http://127.0.0.1:${port}/#/reports`, { waitUntil: "load" });
+    const table = page.locator('[data-testid="report-table"]');
+    await table.waitFor();
+    const groups = table.locator('[data-testid="report-row"][data-row-kind="group"]');
+    const groupCount = await groups.count();
+    assert.ok(groupCount > 1, "mehrere Gruppen");
+    const openGroups = () => groups.getByRole("button").evaluateAll((buttons) => buttons.filter((b) => b.getAttribute("aria-expanded") === "true").length);
+    assert.equal(await openGroups(), 0, "beim Start ist jede Gruppe zu");
+
+    // Der Knopf ist per Tab erreichbar und löst mit Enter aus.
+    const toggle = page.locator('[data-testid="report-groups-toggle"]');
+    assert.equal((await toggle.innerText()).trim(), "Alle Gruppen aufklappen");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    await page.locator('[data-testid="report-categories"]').focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "report-groups-toggle", "Tab nach dem Kategorien-Knopf");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.getAttribute("aria-expanded") === "true");
+    assert.equal((await toggle.innerText()).trim(), "Alle Gruppen zuklappen");
+    assert.equal(await openGroups(), groupCount, "jede Gruppe offen");
+
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.getAttribute("aria-expanded") === "false");
+    assert.equal(await openGroups(), 0, "jede Gruppe wieder zu");
+    assert.equal(
+      await table.locator('[data-testid="report-row"][data-row-kind="section"]', { hasText: "Ausgaben" }).getByRole("button").getAttribute("aria-expanded"),
+      "true",
+      "„Ausgaben“ bleibt offen"
+    );
   } finally {
     await context.close();
   }

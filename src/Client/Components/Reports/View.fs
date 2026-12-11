@@ -94,7 +94,7 @@ let private reportTable
         (if desktop then Report.Wide else Report.Narrow)
         "Kategorie"
         (tableColumns desktop shown |> List.map toDsColumn)
-        (tableRows desktop model.Toggled (showsNoCategoryChosen model.Excluded report) shown
+        (tableRows desktop model.Folds (showsNoCategoryChosen model.Excluded report) shown
          |> List.map (toDsRow incomeCategory shell model slots dispatch))
 
 // ============================================
@@ -321,6 +321,12 @@ let private menuButtonFor (model: Model) (dispatch: Msg -> unit) (fill: bool) (m
         fill
         (fun () -> dispatch (if model.Menu = Some menu then CloseMenu else OpenMenu menu))
 
+/// Der Schalter für alle Gruppen, am PC und am Handy (budgeting-ys1w7): der Text nach dem Stand der Gruppen, die die
+/// Tabelle zeigt.
+let private groupsToggle (model: Model) (dispatch: Msg -> unit) : ReactElement =
+    let allOpen = allGroupsOpen model.Folds (shownGroupNames model)
+    Report.groupsToggle "report-groups-toggle" (groupsToggleText allOpen) allOpen (fun () -> dispatch (SetAllGroups (not allOpen)))
+
 let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
     let report =
@@ -370,6 +376,7 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                                 popover model CategoryMenu dispatch (categoryBody model dispatch)
                             ]
                         ]
+                        groupsToggle model dispatch
                     ]
                 ]
                 Html.p [
@@ -396,7 +403,17 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                         later
                     ]
                 ]
-                menuButtonFor model dispatch true CategoryMenu categoryText None
+                // Der Schalter neben dem Kategorien-Knopf, damit der Kopf nicht höher wird.
+                Html.div [
+                    prop.className "flex items-center gap-2"
+                    prop.children [
+                        Html.div [
+                            prop.className "flex-1 min-w-0"
+                            prop.children [ menuButtonFor model dispatch true CategoryMenu categoryText None ]
+                        ]
+                        groupsToggle model dispatch
+                    ]
+                ]
                 Html.p [
                     prop.custom ("data-testid", "report-note")
                     prop.className "text-xs text-text-muted"
