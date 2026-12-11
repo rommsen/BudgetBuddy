@@ -702,8 +702,7 @@ let caseTests =
             Expect.equal (reviewCardOf confirmed |> Option.map (fun e -> e.AwaitsYnab, e.PushToYnabFailure)) (Some (false, None)) "wartet auf nichts"
             Expect.contains inReview (RunReviewRefresh (idOf dupD)) "die Karte lädt nach"
             let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
-            Expect.equal external (ShowToast (reviewConfirmedNewInBbText, ToastSuccess)) "Toast außerhalb"
-            Expect.equal reviewConfirmedNewInBbText "Als neu übernommen" "ohne geht nach YNAB"
+            Expect.equal external (ShowToast ("Als neu übernommen", ToastSuccess)) "Toast außerhalb, ohne geht nach YNAB"
             Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach wie bei PushToYnabSent"
             // In der Liste: dieselbe Zeile ohne Wartemarke, wie nach `PushToYnabSent`.
             let listed = { fst (Components.Ledger.State.init ()) with Entries = Success [ dupD ] }
