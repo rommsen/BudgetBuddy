@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:06 -- Modeling / Captured: budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** todo
+**Summary:** Report startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf für alle Gruppen. Mit Roman geklärt, direkt in todo.
+
+---
+
 ## 2026-12-11 09:06 -- Task verified and completed: banking-import-xmn6m - "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
 
 **Type:** Work / Task completion
