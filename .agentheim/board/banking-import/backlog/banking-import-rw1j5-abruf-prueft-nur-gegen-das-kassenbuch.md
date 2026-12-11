@@ -54,3 +54,12 @@ Januarhälfte 2027) entscheidet das Kassenbuch allein (ADR 0110 Punkt 3).
 - `Resolve` braucht weiter die YNAB-Einstellungen (Etappe 4 Punkt 7). Die Reihenfolge `Resolve` vor der Prüfung ändert,
   welche Meldung kommt, wenn YNAB und das Ziel zugleich fehlen; im README nachziehen.
 - `OrderIdMatcher` liegt fachlich nah an `categorization`, bleibt aber in dieser Task, weil nur der Abruf ihn ruft.
+
+## Durchsicht der Schattenprüfung (Conductor mit Roman, 2026-12-11)
+- `import_duplicate_comparisons` in der Produktion ist leer: seit dem Deploy von banking-import-sw1zc (06.12.) hat bei
+  keinem neuen Umsatz eine Seite ein Duplikat gesehen (rund 80 Comdirect-Umsätze im Dezember). Das Log reicht nur bis
+  zum Neustart des Containers am 11.12. 05:22 UTC; die drei Läufe danach hatten keine neuen Umsätze („0 geprüft“).
+- Der Fall „echtes Duplikat“ kam nicht vor. Prüflisten-Punkt d11-duplikat-schatten: Roman erfasst eine Kartenzahlung
+  vorab in BB und wartet auf den Abruf. Erwartet: beide Urteile unsicher, Klasse „gleich“, Log „1 geprüft, 1 gleich“.
+- Erst danach verfeinern und promoten.
+

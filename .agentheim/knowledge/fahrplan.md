@@ -29,8 +29,9 @@ Zuletzt aktualisiert: 2026-12-11 vormittags. Roman hat am 2026-12-11 deployt (St
   (eine unkategorisierte Buchung, BBs Lesart zieht das Minus schon im laufenden Monat ab; Befund in budgeting-mz7gg).
   2026-12-11: budgeting-mz7gg verfeinert und in todo (Roman: BBs Zahlen ab dem Deploy, YNAB als „YNAB: x“; Minus ohne
   Kategorie senkt Zu verteilen sofort). Prüfliste von Roman durchgesehen, alles ok.
-  **Nächster Schritt:** budgeting-mz7gg bauen (/agentheim:work). Parallel: Zeilen der Schattenprüfung mit Roman
-  durchgehen (er liest sie per ssh aus), dann banking-import-rw1j5 verfeinern. Deploy nur auf Romans Auftrag. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
+  Schattenprüfung durchgesehen: Tabelle leer, Log seit dem Neustart des Containers am 11.12. ohne neue Umsätze; ein
+  echtes Duplikat kam noch nicht vor (Prüfliste d11, Roman provoziert eines).
+  **Nächster Schritt:** budgeting-mz7gg bauen (/agentheim:work). banking-import-rw1j5 erst nach d11. Deploy nur auf Romans Auftrag. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
 
 - **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
