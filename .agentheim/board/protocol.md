@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 21:42 -- Modeling / Promoted: banking-import-m7b3z - "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB, „Ist neu“ bucht ohne Push"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-11 21:42 -- Modeling / Refined: banking-import-m7b3z - Abruf bucht ohne YNAB-Ziel ohne Push
 
 **Type:** Modeling / Refine
