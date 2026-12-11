@@ -1426,7 +1426,8 @@ type private DuplicateCandidateRow = {
 /// Die Kandidaten der Duplikatprüfung eines Kassenbuch-Kontos (ADR 0110 Punkt 1): alle Buchungen, die im Kontostand
 /// zählen, mit Datum ab `fromDay`. Nicht gelöscht oder verworfen (`deleted_in_ynab = 0`), nicht zusammengelegt; wartende,
 /// nicht mit YNAB verknüpfte und in BB erfasste zählen mit. Eine Abfrage, die `import_id`-Verknüpfungen kommen als
-/// Unterabfrage mit Zeilenumbruch getrennt.
+/// Unterabfrage mit Zeilenumbruch getrennt. Sortiert nach Datum, dann Id: bei mehreren passenden Buchungen trägt die
+/// früheste das Urteil (`DuplicateDetection.detectDuplicateInLedger`), unabhängig vom Abfrageplan.
 let internal loadDuplicateCandidatesOn
     (conn: SqliteConnection)
     (accountId: LedgerAccountId)
@@ -1448,7 +1449,8 @@ let internal loadDuplicateCandidatesOn
            WHERE le.account_id = @account
              AND le.deleted_in_ynab = 0
              AND le.merged_into_entry_id IS NULL
-             AND substr(le.date, 1, 10) >= @fromDay""",
+             AND substr(le.date, 1, 10) >= @fromDay
+           ORDER BY le.date, le.id""",
         {| account = id.ToString()
            importIdSystem = linkSystemToString ImportIdSystem
            ynab = linkSystemToString YnabSystem
