@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 5
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 33
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-xmn6m** — "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis" (bug) — `todo/banking-import-xmn6m-comdirect-429-wiederholen.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -58,6 +59,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-tjdjg** — "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (spike) — `backlog/banking-import-tjdjg-comdirect-per-fints-recherche.md`
 - **banking-import-m7b3z** — "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB" (feature) — `backlog/banking-import-m7b3z-import-push-ohne-ynab-ziel.md`
 - **banking-import-rw1j5** — "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist" (feature) — `backlog/banking-import-rw1j5-abruf-prueft-nur-gegen-das-kassenbuch.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
