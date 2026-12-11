@@ -23,8 +23,8 @@ export default defineConfig({
     // BudgetBuddy is a live-data companion (Comdirect -> YNAB); cached financial
     // data would be actively harmful (stale amounts, dedup/ImportId confusion).
     // /api/* (Fable.Remoting) is therefore never cached: it is excluded from the
-    // navigate fallback (navigateFallbackDenylist) and not matched by any runtime
-    // caching route (there are none). See ADR 0010.
+    // navigate fallback (navigateFallbackDenylist); its only runtime routes are
+    // NetworkOnly without cache (see runtimeCaching below). See ADR 0010.
     VitePWA({
       // Neuer Stand ohne Cache-Löschen (infrastructure-bnbdc, ADR 0057): Im Modus
       // 'prompt' bleibt ein neuer Worker im Zustand "waiting", bis der Client ihn
@@ -71,9 +71,17 @@ export default defineConfig({
         // Never treat /api/* as a navigation -> never serve the SPA/offline shell
         // for an API request; /api stays strictly network-only (uncached).
         navigateFallbackDenylist: [/^\/api\//],
-        // No runtime caching routes at all -> no API/data response ever enters the
-        // cache. The only cache is the precache (the static shell).
-        runtimeCaching: [],
+        // /api/ beantwortet der Worker selbst mit einem reinen Netzabruf (NetworkOnly, kein
+        // cacheName, nichts landet im Cache; einziger Cache bleibt der Precache). Grund: ohne
+        // eigene Route ruft der Worker kein respondWith auf, und Firefox schickt die Anfrage
+        // selbst ans Netz ("network fallback"). Auf diesem Weg kam ein POST nach einem
+        // Proxy-Neustart unvollständig an ("Unexpected end of request content",
+        // infrastructure-yr83a, ADR 0010). Workbox-Routen gelten ohne Angabe nur für GET,
+        // deshalb je ein Eintrag für POST und GET.
+        runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), method: 'POST', handler: 'NetworkOnly' },
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/'), method: 'GET', handler: 'NetworkOnly' }
+        ],
         cleanupOutdatedCaches: true,
         // Die erste Installation übernimmt die Seite sofort. Kein skipWaiting: ein
         // aktualisierter Worker wartet, bis Pwa.applyUpdate ihn freigibt (ADR 0057).

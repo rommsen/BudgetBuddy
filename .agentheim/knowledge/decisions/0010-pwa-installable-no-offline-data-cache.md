@@ -8,6 +8,7 @@ supersedes: []
 superseded_by: []
 related_tasks:
   - contexts/infrastructure/done/infra-002-pwa-installable.md
+  - infrastructure-yr83a
 related_research: []
 ---
 
@@ -43,6 +44,18 @@ Companion, kein Offline-Tresor).
    je in den Cache. Zusätzlich ist `/api/*` per `navigateFallbackDenylist`
    (`[/^\/api\//]`) von der Navigations-Behandlung ausgenommen, damit ein API-Request
    niemals die Shell/Offline-Seite serviert bekommt.
+
+   **Nachtrag 2026-12-11 (infrastructure-yr83a):** `runtimeCaching` ist nicht mehr leer.
+   Es enthält für Anfragen, deren Pfad mit `/api/` beginnt, je eine Route
+   `handler: 'NetworkOnly'` für `POST` und für `GET`, ohne `cacheName`. Der Worker
+   beantwortet `/api/` damit selbst per `respondWith(fetch(request))`. Grund: ohne eigene
+   Route ruft der Worker kein `respondWith` auf, und Firefox schickt die Anfrage selbst ans
+   Netz („network fallback“). Auf diesem Weg kamen POST-Rümpfe nach einem Proxy-Neustart
+   unvollständig an („Unexpected end of request content“, Bugzilla 1383518, 1320796,
+   1134372, 1329911). `/api/` am Worker vorbeizuschicken (Static-Routing-API `addRoutes`)
+   geht in Firefox nicht (Bug 1855580). Die Regel „keine API-Antwort im Cache“ bleibt:
+   `NetworkOnly` legt nichts im Cache ab, und keine Route mit Cache-Strategie darf auf
+   `/api/*` zeigen.
 3. **Update-Strategie `registerType: 'autoUpdate'`** (still). Single-User, Roman
    kontrolliert den Deploy → die installierte Shell aktualisiert sich beim nächsten
    Laden/Navigieren ohne „neue Version"-Prompt.
@@ -60,8 +73,9 @@ Companion, kein Offline-Tresor).
 - **Neutral/bewusst akzeptiert:** Ohne Server/Tailscale ist die App **nicht** benutzbar
   — sie zeigt dann `offline.html`. Das ist gewollt und ehrlich, kein Mangel.
 - **Folge-Verpflichtung:** Wer künftig Caching hinzufügen will, muss diesen ADR
-  explizit revidieren. Insbesondere darf **keine** Workbox-`runtimeCaching`-Route auf
-  `/api/*` zeigen. Eine *reichere* In-App-Offline-UX (Elmish erkennt fehlgeschlagene
+  explizit revidieren. Insbesondere darf **keine** Workbox-`runtimeCaching`-Route mit
+  Cache-Strategie auf `/api/*` zeigen (die `NetworkOnly`-Routen aus infrastructure-yr83a
+  cachen nichts). Eine *reichere* In-App-Offline-UX (Elmish erkennt fehlgeschlagene
   `/api`-Calls und rendert einen gebrandeten Zustand in der laufenden Shell) wäre
   **Frontend-App-Verhalten**, nicht PWA-Infra, und kein Daten-Cache — sie wäre mit
   diesem ADR vereinbar, ist aber separat zu capturen.
