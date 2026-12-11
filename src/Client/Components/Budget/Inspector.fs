@@ -35,13 +35,13 @@ let categoryDeviationHint (category: BudgetCategory) (entries: CategoryMonthEntr
     category.ActivityInYnab
     |> Option.bind (fun inYnab -> deviationHint (entriesTotal category.Activity entries) inYnab)
 
-/// Der Hinweis „Vortrag BB: x, YNAB: y“ im Detail der Kategorie (budgeting-q2h9k, ADR 0107 Punkt 5): BBs Vortrag aus
-/// der Kette ab dem Anker (`CarryoverByBb`) gegen den Vortrag, den die Seite aus dem YNAB-Stand zeigt
-/// (`availableBuildup`). Ohne Bewertung; gleiche Werte und ein fehlender Wert BBs ergeben keinen Hinweis.
+/// Der Hinweis „Vortrag BB: x, YNAB: y“ im Detail der Kategorie (budgeting-q2h9k, budgeting-mz7gg): der Vortrag, den
+/// die Seite aus BBs Kette zeigt (`availableBuildup`), gegen YNABs Vortrag aus dem YNAB-Stand (`CarryoverInYnab`). Ohne
+/// Bewertung; gleiche Werte und ein fehlender Wert YNABs (ohne YNAB-Ziel) ergeben keinen Hinweis.
 let carryoverDeviationHint (category: BudgetCategory) : string option =
-    category.CarryoverByBb
-    |> Option.bind (fun byBb ->
-        let inYnab = (availableBuildup category).CarryOver
+    category.CarryoverInYnab
+    |> Option.bind (fun inYnab ->
+        let byBb = (availableBuildup category).CarryOver
         if byBb.Amount = inYnab.Amount then None
         else Some $"Vortrag BB: {moneyText byBb}, YNAB: {moneyText inYnab}")
 

@@ -203,7 +203,19 @@ let private foldTests =
         test "Ereignisse vor der Übernahme sind Historie und wirken nicht" {
             let id, e = decide 50000L 0L
             Expect.equal (after [ id, e; start ]) (state 10000L 10000L None) "nur ab der Übernahme"
-            Expect.isEmpty (foldMonth [ id, e ]).Categories "leer"
+        }
+        // budgeting-mz7gg: So beginnt ein Monat, den BB ohne YNAB-Ziel zum ersten Mal schreibt. Gegenprobe: Mit der
+        // alten Regel („ohne Übernahme ist alles Historie“) wäre die Faltung leer.
+        test "Ein Stream ohne Übernahme faltet von Anfang an, jede Kategorie beginnt bei Soll 0" {
+            let id, e = decide 50000L 0L
+            Expect.equal (stateOf (foldMonth [ id, e ]) c) (state 50000L 0L (Some id)) "Soll aus der Entscheidung"
+            Expect.isEmpty (foldMonth []).Categories "ohne Ereignis leer"
+        }
+        test "Ohne YNAB-Ziel ist nichts offen: bestätigt auf Soll und Weggeschoben" {
+            let id, e = decide 50000L 0L
+            let fold = withoutOpenWriteBacks (foldMonth [ start; id, e ])
+            Expect.equal (stateOf fold c) (state 50000L 50000L None) "nichts offen"
+            Expect.isEmpty (withdrawalsFor fold [ c ]) "eine neue Entscheidung zieht nichts zurück"
         }
     ]
 

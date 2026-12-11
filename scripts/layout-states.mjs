@@ -94,14 +94,14 @@ const category = (n, name, assigned, activity, available, extra = {}) => ({
   Target: null,
   Pause: null,
   OpenWriteBack: null,
-  CarryoverByBb: null, ActivityInYnab: null,
+  CarryoverInYnab: null, ActivityInYnab: null,
   ...extra,
 });
 
 const budgetMonth = (key) => ({
   Month: key,
   ToBeBudgeted: eur(-12345.67),
-  CopiedAt: null, ToBeBudgetedByBb: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null,
   Groups: [
     {
       Name: "Alltag",
@@ -221,13 +221,13 @@ const budgetHistory = [
 
 const emptyReport = (key) => ({ ApplicationId: guid(9), Month: key, Lines: [], ActualToBeBudgeted: null });
 
-// budgeting-q2h9k: BBs Werte aus der Kette weichen ab, bei Zu verteilen und beim Vortrag von Essen.
+// budgeting-mz7gg: YNABs Werte aus dem YNAB-Stand weichen von BBs ab, bei Zu verteilen und beim Vortrag von Essen.
 const budgetMonthByBb = (key) => {
   const month = budgetMonth(key);
   return {
     ...month,
-    ToBeBudgetedByBb: eur(-12000),
-    Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverByBb: eur(0) } : c)) })),
+    ToBeBudgetedInYnab: eur(-12000),
+    Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
 };
 async function mockBudgetByBb(page) {
@@ -1082,7 +1082,7 @@ export const STATES = [
       reach: (page) => page.locator('.bottom-sheet.active [data-testid="assign-field"] input, .bottom-sheet.active [data-testid="assign-available-after"]'),
     },
   },
-  // budgeting-q2h9k: BBs eigenes Zu verteilen weicht ab, unter „Zu verteilen“ steht „BB rechnet: x“ (Kopf mit
+  // budgeting-mz7gg: YNABs Zu verteilen weicht ab, unter „Zu verteilen“ steht „YNAB: x“ (Kopf mit
   // fünfstelligem Minus und „Ausgleichen ›“). Der Kopf bleibt eine Zeile, der Hinweis wird nicht abgeschnitten. Bei
   // 1024 px der fünfstellige Betrag mit „Ausgleichen ›“ in einer Zeile (budgeting-q8m4z, bis infrastructure-s4w7k der
   // Zustand `budget-kopf-minus-gross`).
@@ -1093,7 +1093,7 @@ export const STATES = [
     mock: mockBudgetByBb,
     open: async (page) => {
       await openBudget(page);
-      await page.locator('[data-testid="budget-to-be-budgeted-by-bb"]:visible').waitFor();
+      await page.locator('[data-testid="budget-to-be-budgeted-in-ynab"]:visible').waitFor();
     },
     oneRow: budgetHeadRow,
   },

@@ -217,10 +217,115 @@ let private saveRunningComparison
             Budgeting.Persistence.logBestEffortFailure $"Laufenden Vergleich {raw.Month} festhalten" (string ex)
     }
 
-/// Baut den Monat der Seite aus dem Stand (ADR 0101 Punkt 4): Soll aus `assignments`, Aktivität aus dem Kassenbuch,
-/// Verfügbar und Zu verteilen abgeleitet (`bbMonthOf`), dazu Pausen, Targets, Fehlbetrag, Deaktivieren und das
-/// Target gegenüber YNAB (Goal aus dem Stand). `copiedAt` ist der Zeitpunkt des gespeicherten Stands, `None`, wenn
-/// keiner gespeichert ist. Liest nur die Datenbank.
+// ============================================
+// BBs Monat aus Kette und Kategorienliste (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2)
+// ============================================
+
+/// Der Gruppenname einer Kategorie, deren Gruppe BBs Kategorienliste nicht kennt.
+[<Literal>]
+let private UngroupedName = "Ohne Gruppe"
+
+/// Die Kategorien aus BBs Kategorienliste in der Form eines YNAB-Monats ohne Beträge (budgeting-mz7gg, ADR 0111 Punkt 3
+/// und 5): Name, Gruppe mit Name und Id, in YNAB ausgeblendet oder gelöscht wie in der Liste, `internal` für jede Art
+/// außer `Normal`. Kategorien ohne bekannte Gruppe stehen unter „Ohne Gruppe“. Rein.
+let listedMonthCategories (list: CategoryList.CategoryList) : YnabMonthCategory list =
+    let zero = euroOfMilliunits 0L
+    let ofListed (groupName: string) (groupId: Guid option) (c: CategoryList.ListedCategory) : YnabMonthCategory =
+        let (YnabCategoryId id) = c.Id
+        { Id = id
+          Name = c.Name
+          GroupName = groupName
+          GroupId = groupId
+          Assigned = zero
+          Activity = zero
+          Available = zero
+          Target = None
+          Hidden = c.HiddenInYnab
+          Deleted = c.DeletedInYnab
+          Internal = (c.Kind <> CategoryList.Normal) }
+    (list.Groups |> List.collect (fun g -> g.Categories |> List.map (ofListed g.Group.Name (Some g.Group.Id))))
+    @ (list.Ungrouped |> List.map (ofListed UngroupedName None))
+
+/// Die Kategorien eines Monats nach dem Ankermonat: aus BBs Kategorienliste (`listedMonthCategories`). Ist die Liste
+/// leer oder nicht lesbar, gelten die Kategorien aus `fallback`, dem YNAB-Stand des Monats mit YNAB-Ziel (der Grund
+/// einer nicht lesbaren Liste steht dann im Server-Log). Ohne `fallback` ist eine nicht lesbare Liste ein `Error`.
+let private monthCategoriesWith
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (fallback: YnabMonth option)
+    : Async<Result<YnabMonthCategory list, string>> =
+    async {
+        let! loaded = CategoryList.loadWith connect
+        match loaded, fallback with
+        | Ok list, _ when not (List.isEmpty list.Groups && List.isEmpty list.Ungrouped) -> return Ok (listedMonthCategories list)
+        | Ok _, Some ynab -> return Ok ynab.Categories
+        | Ok _, None -> return Ok []
+        | Error message, Some ynab ->
+            Budgeting.Persistence.logBestEffortFailure "Kategorienliste für die Budget-Seite lesen" message
+            return Ok ynab.Categories
+        | Error message, None -> return Error message
+    }
+
+/// BBs Monat nach dem Ankermonat (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): Kategorien aus BBs Kategorienliste
+/// (`monthCategoriesWith`, sonst aus `fallback`), Zugewiesen, Aktivität, Vortrag und Zu verteilen aus BBs Kette ab
+/// dem Anker (`monthOfChain`). `Ok None` ohne Anker und für einen Monat bis einschließlich des Ankermonats. Liest nur
+/// die Datenbank, ruft YNAB nicht und schreibt nichts. Ein Fehler kommt als `Error` mit dem Grund für das Server-Log.
+let bbMonthWith
+    (source: RunningChainSource)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (fallback: YnabMonth option)
+    (monthKey: string)
+    : Async<Result<YnabMonth option, string>> =
+    async {
+        match! monthCategoriesWith connect fallback with
+        | Error cause -> return Error cause
+        | Ok categories ->
+            let skeleton = { Month = monthKey; ToBeBudgeted = euroOfMilliunits 0L; Categories = categories }
+            match! loadRunningChain source skeleton with
+            | Error cause -> return Error cause
+            | Ok None -> return Ok None
+            | Ok (Some (chain, _)) ->
+                match monthOfChain chain monthKey categories with
+                | Some month -> return Ok (Some month)
+                | None -> return Error $"Zu verteilen {monthKey} in BBs Kette nicht gerechnet"
+    }
+
+/// Die Meldung, wenn BBs Zahlen eines Monats nicht lesbar sind. Die Ursache steht im Server-Log.
+[<Literal>]
+let BbMonthUnreadableText = "BBs Zahlen für diesen Monat sind nicht lesbar."
+
+/// Die Meldung ohne YNAB-Ziel für einen Monat, für den BB keine Zahlen hat: ohne Anker oder bis einschließlich des
+/// Ankermonats, und ohne YNAB-Stand.
+[<Literal>]
+let NoBbMonthText = "Für diesen Monat hat BB keine Zahlen: Er liegt vor dem Anker, und einen YNAB-Stand gibt es nicht."
+
+/// Der Monat, auf dem ohne YNAB-Ziel geplant und gelesen wird (budgeting-mz7gg): nach dem Ankermonat BBs Monat
+/// (`bbMonthWith`), sonst der gespeicherte YNAB-Stand. Ohne beides `NoBbMonthText`. Ruft YNAB nicht. Die Befehle ohne
+/// YNAB-Ziel (`CommandHandlers.OnlyInBb`) und Targets prüfen nehmen ihn als Monat.
+let bbMonthOrStandWith
+    (source: RunningChainSource)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (monthKey: string)
+    : Async<YnabResult<YnabMonth>> =
+    async {
+        match! bbMonthWith source connect None monthKey with
+        | Error cause ->
+            Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} lesen" cause
+            return Error (YnabError.LocalReadFailed BbMonthUnreadableText)
+        | Ok (Some month) -> return Ok month
+        | Ok None ->
+            match! Budgeting.Persistence.loadYnabMonthSnapshotWith connect monthKey with
+            | Error message -> return Error (YnabError.LocalReadFailed message)
+            | Ok (Some snapshot) -> return Ok snapshot.Raw
+            | Ok None -> return Error (YnabError.RefusedByBb NoBbMonthText)
+    }
+
+/// Baut den Monat der Seite aus `raw` (ADR 0101 Punkt 4): Soll aus `assignments`, Aktivität aus dem Kassenbuch,
+/// Verfügbar und Zu verteilen abgeleitet (`bbMonthOf`), dazu Pausen, Targets, Fehlbetrag und Deaktivieren. `raw` ist
+/// bis einschließlich des Ankermonats der YNAB-Stand, danach BBs Monat aus der Kette (`bbMonthWith`). `ynab` ist der
+/// YNAB-Stand des Monats mit YNAB-Ziel: aus ihm kommen YNABs Aktivität (`withActivityInYnab`) und das Target gegenüber
+/// YNAB (Goal, `withTargetInYnab`); ohne ihn fehlen beide. `comparison` trägt YNABs Zu verteilen und Vortrag als
+/// Vergleich ein (`withYnabComparison`), nur wenn `raw` BBs Monat ist. `copiedAt` ist der Zeitpunkt des gespeicherten
+/// Stands, `None`, wenn keiner gilt. Liest nur die Datenbank.
 let private pageMonthOf
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
@@ -228,7 +333,8 @@ let private pageMonthOf
     (copiedAt: DateTime option)
     (assignments: Map<Guid, AssignmentState> option)
     (targets: Map<Guid, Target>)
-    (running: RunningChain option)
+    (ynab: YnabMonth option)
+    (comparison: YnabMonth option)
     : Async<YnabResult<BudgetMonth>> =
     async {
         let monthKey = raw.Month
@@ -238,8 +344,6 @@ let private pageMonthOf
             let! first = firstEntryForPage ledger
             let! periodActivity = periodActivityForPage ledger first targets monthKey
             let! activity = monthActivityForPage ledger first raw
-            // Nach bestem Bemühen: ist der Stand gegenüber YNAB nicht lesbar, fehlt nur der Hinweis (Grund im Log).
-            let! openWrites = Budgeting.Persistence.loadOpenTargetWritesWith connect
             let! deactivated = deactivatedForPage connect raw
             // Erst deaktivieren (budgeting-sn2sn), dann den Stand gegenüber YNAB eintragen: beide ändern nur ihr
             // eigenes Feld, die Folge ändert nichts am Ergebnis; so bekommt eine weggelassene Kategorie keinen Stand.
@@ -247,19 +351,61 @@ let private pageMonthOf
                 bbMonthOf assignments activity raw
                 |> toBudgetMonthWith assignments periodActivity targets paused
                 |> applyDeactivation deactivated
-                // YNABs Aktivität aus dem Stand für den Hinweis „Abweichung Kassenbuch/YNAB“ im Detail.
-                |> withActivityInYnab raw
-                // BBs Vortrag und Zu verteilen aus der Kette ab dem Anker für die Hinweise (budgeting-q2h9k).
-                |> withRunningChain running
-            let withState = withTargetInYnab (openWrites |> Result.defaultValue Map.empty) raw month
-            return Ok { withState with CopiedAt = copiedAt }
+            let compared =
+                match comparison with
+                | Some stand -> withYnabComparison stand month
+                | None -> month
+            match ynab with
+            | None -> return Ok { compared with CopiedAt = copiedAt }
+            | Some stand ->
+                // Nach bestem Bemühen: ist der Stand gegenüber YNAB nicht lesbar, fehlt nur der Hinweis (Grund im Log).
+                let! openWrites = Budgeting.Persistence.loadOpenTargetWritesWith connect
+                let withState =
+                    compared
+                    // YNABs Aktivität aus dem Stand für den Hinweis „Abweichung Kassenbuch/YNAB“ im Detail.
+                    |> withActivityInYnab stand
+                    |> withTargetInYnab (openWrites |> Result.defaultValue Map.empty) stand
+                return Ok { withState with CopiedAt = copiedAt }
     }
 
-/// Liest einen Monat für die Budget-Seite (budgeting-m5pqn, ADR 0101): nur aus BBs Datenbank, ohne YNAB-Aufruf und
-/// ohne Sperre. Zugewiesen ist BBs Soll aus der Faltung, eine offene Rückschreibung trägt ihre Markierung. Die
-/// Aktivität kommt aus dem Kassenbuch (vor dessen erster Buchung aus dem YNAB-Stand), Verfügbar und Zu verteilen
-/// leitet BB aus Soll, Aktivität und Stand ab (`bbMonthOf`). Kategorienliste, Vortrag und Goal stammen aus dem
-/// YNAB-Stand, den nur das Beobachten schreibt (`CommandHandlers.observeMonthWith`).
+/// Die Seite eines Monats mit YNAB-Ziel aus dem YNAB-Stand `raw` (budgeting-mz7gg): nach dem Ankermonat aus BBs Monat
+/// (`bbMonthWith` mit `raw` als Ersatz für eine leere Kategorienliste) mit YNABs Werten als Vergleich, bis
+/// einschließlich des Ankermonats, ohne Kette oder wenn sie nicht lesbar ist (Grund im Log) aus dem Stand.
+let private pageWithYnab
+    (chain: RunningChainSource option)
+    (ledger: CommandHandlers.LedgerActivityPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (raw: YnabMonth)
+    (copiedAt: DateTime option)
+    (assignments: Map<Guid, AssignmentState> option)
+    (targets: Map<Guid, Target>)
+    : Async<YnabResult<BudgetMonth>> =
+    async {
+        let! fromChain =
+            async {
+                match chain with
+                | None -> return None
+                | Some source ->
+                    match! bbMonthWith source connect (Some raw) raw.Month with
+                    | Ok found -> return found
+                    | Error cause ->
+                        Budgeting.Persistence.logBestEffortFailure $"BBs Kette ab dem Anker für {raw.Month} rechnen" cause
+                        return None
+            }
+        match fromChain with
+        | Some bbRaw -> return! pageMonthOf ledger connect bbRaw copiedAt assignments targets (Some raw) (Some raw)
+        | None -> return! pageMonthOf ledger connect raw copiedAt assignments targets (Some raw) None
+    }
+
+/// Liest einen Monat für die Budget-Seite mit YNAB-Ziel (budgeting-m5pqn, ADR 0101): nur aus BBs Datenbank, ohne
+/// YNAB-Aufruf und ohne Sperre. Zugewiesen ist BBs Soll aus der Faltung, eine offene Rückschreibung trägt ihre
+/// Markierung. Die Aktivität kommt aus dem Kassenbuch (vor dessen erster Buchung aus dem YNAB-Stand).
+/// Nach dem Ankermonat kommen Kategorien, Vortrag, Verfügbar und Zu verteilen aus BBs Kette ab dem Anker und BBs
+/// Kategorienliste (`chain`, budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2), YNABs Zu verteilen und Vortrag aus dem
+/// YNAB-Stand stehen als Vergleich in `ToBeBudgetedInYnab` und `CarryoverInYnab`. Bis einschließlich des Ankermonats,
+/// ohne Anker, ohne Quelle oder wenn die Kette nicht lesbar ist (Grund im Log), leitet BB Verfügbar und Zu verteilen
+/// aus Soll, Aktivität und Stand ab (`bbMonthOf`), Kategorienliste und Vortrag stammen aus dem YNAB-Stand, den nur
+/// das Beobachten schreibt (`CommandHandlers.observeMonthWith`), und beide Vergleichsfelder sind `None`.
 /// Ein Monat ohne Stand wird einmal beobachtet wie früher bei jedem Lesen (ADR 0101 Punkt 7): ein `FetchMonth`
 /// unter der Monatssperre, dazu die Target-Übernahme, falls eine Kategorie auf sie wartet (budgeting-eh8xe).
 /// Scheitert dort `FetchMonth`, scheitert das Lesen; scheitert nur das Festhalten, steht der Grund im Server-Log
@@ -268,9 +414,6 @@ let private pageMonthOf
 /// budgeting-k5q2w). Ist es nicht lesbar, kommt der Monat ohne Fehlbetrag und der Grund steht im Log.
 /// In BB deaktivierte Kategorien fehlen, außer sie haben im Monat Aktivität oder Verfügbares (`applyDeactivation`,
 /// budgeting-sn2sn).
-/// BBs Vortrag und Zu verteilen in YNABs Lesart aus der Kette ab dem Anker (`chain`, budgeting-q2h9k) stehen in
-/// `CarryoverByBb` und `ToBeBudgetedByBb`; ohne Quelle, ohne Anker, bis einschließlich des Ankermonats oder wenn die
-/// Kette nicht lesbar ist (Grund im Log), sind beide `None`. Das Lesen schreibt dafür nichts und ruft YNAB nicht.
 /// `connect` ist die Datenbank, `port` wird nur für einen Monat ohne Stand gebraucht, `now` stempelt dessen
 /// Beobachtung (UTC), `currentMonth` ist der laufende Monat nach Berliner Kalender für die Target-Übernahme.
 let budgetMonthWithChain
@@ -289,9 +432,8 @@ let budgetMonthWithChain
             match! Budgeting.Persistence.loadTargetRulesWith connect monthKey with
             | Error message -> return Error (YnabError.LocalReadFailed message)
             | Ok targets ->
-                let! running = runningChainBestEffort chain snapshot.Raw
                 return!
-                    pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) (foldForPage connect monthKey) targets (Option.map fst running)
+                    pageWithYnab chain ledger connect snapshot.Raw (Some snapshot.FetchedAt) (foldForPage connect monthKey) targets
         | Ok None ->
             let! observed = CommandHandlers.observeMonthWith connect port now monthKey
             let found =
@@ -304,39 +446,93 @@ let budgetMonthWithChain
             | Ok (raw, assignments, copiedAt) ->
                 match! CommandHandlers.targetRulesBestEffort connect port now currentMonth raw with
                 | Error message -> return Error (YnabError.LocalReadFailed message)
+                | Ok targets -> return! pageWithYnab chain ledger connect raw copiedAt assignments targets
+    }
+
+/// Liest einen Monat für die Budget-Seite ohne YNAB-Ziel (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): kein
+/// YNAB-Aufruf, keine Übernahme, kein Beobachten. Nach dem Ankermonat BBs Monat aus Kette und Kategorienliste
+/// (`bbMonthWith`), bis einschließlich des Ankermonats der gespeicherte YNAB-Stand; ohne beides `NoBbMonthText`. Ein
+/// Monat ohne Übernahme beginnt mit Soll 0 (`Assignments.foldMonth`). Ohne Ziel ist nichts offen
+/// (`Assignments.withoutOpenWriteBacks`), es gibt kein Target gegenüber YNAB, keine Aktivität aus YNAB und keinen
+/// Vergleich. `source` sind die Quellen der Kette, `connect` die Datenbank.
+let budgetMonthWithoutYnab
+    (source: RunningChainSource)
+    (ledger: CommandHandlers.LedgerActivityPort)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (monthKey: string)
+    : Async<YnabResult<BudgetMonth>> =
+    async {
+        match! bbMonthWith source connect None monthKey with
+        | Error cause ->
+            Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} lesen" cause
+            return Error (YnabError.LocalReadFailed BbMonthUnreadableText)
+        | Ok found ->
+            let! stand =
+                async {
+                    match found with
+                    | Some _ -> return Ok None
+                    | None -> return! Budgeting.Persistence.loadYnabMonthSnapshotWith connect monthKey
+                }
+            match stand with
+            | Error message -> return Error (YnabError.LocalReadFailed message)
+            | Ok stand ->
+                match! Budgeting.Persistence.loadTargetRulesWith connect monthKey with
+                | Error message -> return Error (YnabError.LocalReadFailed message)
                 | Ok targets ->
-                    let! running = runningChainBestEffort chain raw
-                    return! pageMonthOf ledger connect raw copiedAt assignments targets (Option.map fst running)
+                    let assignments =
+                        foldForPage connect monthKey
+                        |> Option.map (fun categories -> (Assignments.withoutOpenWriteBacks { Categories = categories }).Categories)
+                    match found, stand with
+                    | Some bbRaw, _ -> return! pageMonthOf ledger connect bbRaw None assignments targets None None
+                    | None, Some snapshot ->
+                        return! pageMonthOf ledger connect snapshot.Raw (Some snapshot.FetchedAt) assignments targets None None
+                    | None, None -> return Error (YnabError.RefusedByBb NoBbMonthText)
     }
 
 /// Verfügbar je Kategorie und Zu verteilen eines Monats für die Kategorie-Picker (budgeting-h5n8x, ADR 0111 Punkt 5).
 type PickerFigures = { Available: Map<Guid, Money>; ToBeBudgeted: Money }
 
-/// Die Zahlen der Kategorie-Picker aus dem Lesepfad der Budget-Seite (budgeting-h5n8x): aus dem gespeicherten Stand
-/// des Monats BBs abgeleitetes Verfügbar je Kategorie und Zu verteilen (`bbMonthOf` mit BBs Faltung und der Aktivität
-/// aus dem Kassenbuch), dieselben Zahlen wie `budgetMonthWithChain`. Jede Kategorie des Stands bekommt ihren Wert,
-/// auch eine ausgeblendete und eine in BB deaktivierte. Ohne Stand kommt `None`: der Picker beobachtet nicht, ruft
-/// YNAB nicht und schreibt nichts. Ist der Stand nicht lesbar, ebenso `None`; das Server-Log nennt den Grund, bei
-/// einer Ausnahme nur ihren Typnamen.
+/// Die Zahlen der Kategorie-Picker aus dem Lesepfad der Budget-Seite (budgeting-h5n8x): Verfügbar je Kategorie und
+/// Zu verteilen wie `budgetMonthWithChain` und `budgetMonthWithoutYnab`, abgeleitet mit BBs Faltung und der Aktivität
+/// aus dem Kassenbuch (`bbMonthOf`). Nach dem Ankermonat aus BBs Monat (`bbMonthWith`, budgeting-mz7gg), sonst aus dem
+/// gespeicherten Stand des Monats. Jede Kategorie bekommt ihren Wert, auch eine ausgeblendete und eine in BB
+/// deaktivierte. Ohne beides kommt `None`: der Picker beobachtet nicht, ruft YNAB nicht und schreibt nichts. Ist der
+/// Stand nicht lesbar, ebenso `None`; das Server-Log nennt den Grund, bei einer Ausnahme nur ihren Typnamen. Ist BBs
+/// Monat nicht lesbar, gilt der Stand, der Grund steht im Log.
 let pickerFiguresWith
+    (chain: RunningChainSource option)
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
     (monthKey: string)
     : Async<PickerFigures option> =
     async {
         try
-            let loaded =
-                use conn = connect ()
-                Budgeting.Persistence.loadYnabMonthSnapshotOn conn monthKey
-            match loaded with
+            let! fromChain =
+                async {
+                    match chain with
+                    | None -> return None
+                    | Some source ->
+                        match! bbMonthWith source connect None monthKey with
+                        | Ok found -> return found
+                        | Error cause ->
+                            Budgeting.Persistence.logBestEffortFailure $"BBs Monat {monthKey} für die Kategorie-Picker lesen" cause
+                            return None
+                }
+            let raw =
+                match fromChain with
+                | Some month -> Ok (Some month)
+                | None ->
+                    use conn = connect ()
+                    Budgeting.Persistence.loadYnabMonthSnapshotOn conn monthKey |> Result.map (Option.map (fun s -> s.Raw))
+            match raw with
             | Error reason ->
                 Budgeting.Persistence.logBestEffortFailure $"YNAB-Stand {monthKey} für die Kategorie-Picker lesen" reason
                 return None
             | Ok None -> return None
-            | Ok (Some snapshot) ->
+            | Ok (Some raw) ->
                 let! first = firstEntryForPage ledger
-                let! activity = monthActivityForPage ledger first snapshot.Raw
-                let month = bbMonthOf (foldForPage connect monthKey) activity snapshot.Raw
+                let! activity = monthActivityForPage ledger first raw
+                let month = bbMonthOf (foldForPage connect monthKey) activity raw
                 return
                     Some
                         { Available = month.Categories |> List.map (fun c -> c.Id, c.Available) |> Map.ofList
@@ -348,7 +544,7 @@ let pickerFiguresWith
             return None
     }
 
-/// `budgetMonthWithChain` ohne Kette: die Seite ohne BBs Vortrag und Zu verteilen.
+/// `budgetMonthWithChain` ohne Kette: die Seite aus dem YNAB-Stand ohne BBs Kette.
 let budgetMonthWithLedger
     (ledger: CommandHandlers.LedgerActivityPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
@@ -432,6 +628,29 @@ let private heldOrFetched
                 return Ok state
     }
 
+/// Der Rahmen aus Monaten und Platzierung: BBs Reihenfolge (ADR 0088 Punkt 3: eine neue Kategorie steht am Ende ihrer
+/// Gruppe) und das Ausblenden der Leiste Monatserster. Ist BBs Layout nicht lesbar, gilt die Folge der Platzierung. Ist
+/// das Ausblenden nicht lesbar, gilt die Leiste als nicht ausgeblendet. Beide Gründe stehen im Server-Log.
+let private frameOf (port: BudgetFramePort) (today: DateOnly) (months: string list) (placements: (Guid * Guid) list) : Async<YnabResult<BudgetFrame>> =
+    async {
+        let! layout = port.LoadCategoryLayout ()
+        let layout =
+            match layout with
+            | Ok layout -> layout
+            | Error message ->
+                Budgeting.Persistence.logBestEffortFailure "Rahmen: BBs Reihenfolge lesen" message
+                emptyCategoryLayout
+        let frame = toBudgetFrame today months (flatCategoryOrder layout placements)
+        let! hidden = port.LoadMonthStartHidden frame.CurrentMonth
+        let hiddenMonths =
+            match hidden with
+            | Ok months -> months
+            | Error message ->
+                Budgeting.Persistence.logBestEffortFailure "Leiste Monatserster: Ausblenden lesen" message
+                []
+        return Ok { frame with MonthStartHidden = hiddenMonths }
+    }
+
 /// Liest den Rahmen aus BBs Datenbank (ADR 0101 Punkt 1): Fenster und Platzierung aus dem YNAB-Stand, die
 /// Reihenfolge in BBs Layout (ADR 0088 Punkt 3: eine neue Kategorie steht am Ende ihrer Gruppe). Nur ohne Stand wird
 /// YNAB gelesen; scheitert das, ist das Ergebnis dieser Fehler. Ist BBs Layout nicht lesbar, gilt YNABs Folge. Ist das
@@ -453,23 +672,35 @@ let frame (port: BudgetFramePort) (today: DateOnly) (now: DateTime) : Async<Ynab
                     port.HoldCategoryCatalog
             match catalog with
             | Error e -> return Error e
-            | Ok catalog ->
-                let! layout = port.LoadCategoryLayout ()
-                let layout =
-                    match layout with
-                    | Ok layout -> layout
-                    | Error message ->
-                        Budgeting.Persistence.logBestEffortFailure "Rahmen: BBs Reihenfolge lesen" message
-                        emptyCategoryLayout
-                let frame = toBudgetFrame today window.Months (flatCategoryOrder layout catalog.Placements)
-                let! hidden = port.LoadMonthStartHidden frame.CurrentMonth
-                let hiddenMonths =
-                    match hidden with
-                    | Ok months -> months
-                    | Error message ->
-                        Budgeting.Persistence.logBestEffortFailure "Leiste Monatserster: Ausblenden lesen" message
-                        []
-                return Ok { frame with MonthStartHidden = hiddenMonths }
+            | Ok catalog -> return! frameOf port today window.Months catalog.Placements
+    }
+
+/// Der Rahmen ohne YNAB-Ziel (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): kein YNAB-Aufruf. Die Monate sind das
+/// gehaltene Fenster, erweitert um den laufenden und den nächsten Monat (`monthWindowWithoutYnab`); ist kein Fenster
+/// gehalten oder es nicht lesbar, nur diese beiden. Die Platzierung kommt aus BBs Kategorienliste (`loadList`, Gruppen
+/// und Kategorien in der Folge der Liste, ADR 0111 Punkt 5), BBs Reihenfolge und das Ausblenden der Leiste wie bei
+/// `frame`. Ist die Liste nicht lesbar, ist das Ergebnis dieser Fehler.
+let frameWithoutYnab
+    (port: BudgetFramePort)
+    (loadList: unit -> Async<Result<CategoryList.CategoryList, string>>)
+    (today: DateOnly)
+    : Async<YnabResult<BudgetFrame>> =
+    async {
+        let! held = port.LoadMonthWindow ()
+        let heldMonths =
+            match held with
+            | Ok (Some window) -> window.Months
+            | Ok None -> []
+            | Error message ->
+                Budgeting.Persistence.logBestEffortFailure "Rahmen ohne YNAB: Monatsfenster lesen" message
+                []
+        match! loadList () with
+        | Error message -> return Error (YnabError.LocalReadFailed message)
+        | Ok list ->
+            let placements =
+                list.Groups
+                |> List.collect (fun g -> g.Categories |> List.map (fun c -> let (YnabCategoryId id) = c.Id in g.Group.Id, id))
+            return! frameOf port today (monthWindowWithoutYnab heldMonths (currentMonthKey today)) placements
     }
 
 /// Liest einen Teil des Rahmens nach, wenn sein Stand fehlt, nicht lesbar oder älter als 5 min ist
@@ -549,9 +780,10 @@ let private ynabFailed (observed: Result<CommandHandlers.MonthSyncObservation, Y
 /// oder BBs Targets jetzt anders sind, sonst `MonthUnchanged`; waren BBs Targets vor dem Abgleich nicht lesbar, zählt
 /// das als anders. Scheitert das Beobachten oder das Lesen der Targets danach, ist das Ergebnis dieser Fehler; die
 /// Seite behält dann ihren Stand.
-/// Nach einem Beobachten rechnet es BBs Kette ab dem Anker (`chain`, budgeting-q2h9k, ADR 0107 Punkt 5), ersetzt die
-/// Vergleichszeilen `laufend` des Monats gegen den frischen YNAB-Stand und trägt BBs Werte in den gelieferten Monat
-/// ein. Ein Fehler dabei steht nur im Server-Log und ändert die Antwort nicht.
+/// Nach einem Beobachten rechnet es BBs Kette ab dem Anker (`chain`, budgeting-q2h9k, ADR 0107 Punkt 5) und ersetzt
+/// die Vergleichszeilen `laufend` des Monats gegen den frischen YNAB-Stand; ein Fehler dabei steht nur im Server-Log
+/// und ändert die Antwort nicht. Der gelieferte Monat entsteht wie beim Lesen (`budgetMonthWithChain`): nach dem
+/// Ankermonat aus BBs Kette mit YNABs Werten als Vergleich (budgeting-mz7gg).
 let syncMonthWithChain
     (chain: RunningChainSource option)
     (ledger: CommandHandlers.LedgerActivityPort)
@@ -587,8 +819,7 @@ let syncMonthWithChain
                 if sameRaw && sameTargets then
                     return Ok MonthUnchanged
                 else
-                    let! month =
-                        pageMonthOf ledger connect observed.Raw (Some now) (Some observed.Fold.Categories) targets (Option.map fst running)
+                    let! month = pageWithYnab chain ledger connect observed.Raw (Some now) (Some observed.Fold.Categories) targets
                     return month |> Result.map MonthChanged
     }
 
@@ -834,6 +1065,17 @@ let liveTargetCheckPort (port: CommandHandlers.YnabPort) (utcNow: unit -> DateTi
       LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
       LoadLastTargetChanges = Budgeting.Persistence.loadLastTargetChanges }
 
+/// Die Lese-Quellen von Targets prüfen ohne YNAB-Ziel (budgeting-mz7gg): der Monat aus BBs Kette und Kategorienliste,
+/// vor dem Anker der gespeicherte Stand (`bbMonthOrStandWith` mit `source`), BBs Targets ohne Target-Übernahme, sonst
+/// wie `liveTargetCheckPort`. Kein YNAB-Aufruf.
+let bbTargetCheckPort (source: RunningChainSource) : TargetCheckPort =
+    let connect = global.Persistence.getConnection
+    { FetchMonth = bbMonthOrStandWith source connect
+      LoadTargets = fun raw -> Budgeting.Persistence.loadTargetRulesWith connect raw.Month
+      LoadMonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
+      LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
+      LoadLastTargetChanges = Budgeting.Persistence.loadLastTargetChanges }
+
 // ============================================
 // BBs Eingaben für den Ketten-Rücktest (budgeting-f9m2x, ADR 0107 Punkt 3)
 // ============================================
@@ -863,7 +1105,7 @@ let BbInputsUnreadableText = "BBs Eingaben für den Ketten-Rücktest nicht lesba
 let AccountBalancesUnreadableText = "Kontosalden aus dem Kassenbuch nicht lesbar"
 
 /// BBs Eingaben je Monat für den Ketten-Rücktest (`BbMonth`): das Soll aus der Faltung jedes Monats-Streams (`None`
-/// ohne Übernahme), die Aktivität je Kategorie, ihr Anteil aus Buchungen noch nicht in YNAB, das Unkategorisierte und
+/// ohne Ereignis im Stream), die Aktivität je Kategorie, ihr Anteil aus Buchungen noch nicht in YNAB, das Unkategorisierte und
 /// die Salden aller Konten je Monatsende. Abgefragt werden die Kategorien aus `categoryIds` (der Referenz), aus dem
 /// Soll und die, die das Kassenbuch kennt. Scheitern die Salden, trägt jeder Monat den Grund und der Rest gilt
 /// trotzdem. Jeder andere Fehler ist ein `Error`, die Ursache steht im Server-Log.
@@ -884,7 +1126,9 @@ let bbMonthsWith
                     months
                     |> List.map (fun key ->
                         let stream = events |> Map.tryFind key |> Option.defaultValue []
-                        key, (if Assignments.hasTakeover stream then Some (Assignments.foldMonth stream).Categories else None))
+                        // Ein Stream mit Entscheidungen ohne Übernahme (ohne YNAB-Ziel geschrieben, budgeting-mz7gg)
+                        // zählt mit seinem Soll; ein leerer Stream hat keins.
+                        key, (if List.isEmpty stream then None else Some (Assignments.foldMonth stream).Categories))
                     |> Map.ofList
                 let! known = ledger.KnownCategories ()
                 let inSoll = assignments |> Map.toList |> List.collect (fun (_, fold) -> fold |> Option.map (Map.keys >> List.ofSeq) |> Option.defaultValue [])

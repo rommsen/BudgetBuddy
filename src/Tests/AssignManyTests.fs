@@ -27,12 +27,12 @@ let private budgetCategory name (assigned: int64) : BudgetCategory =
       Available = eur assigned
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthWith (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur -50000L
-      ToBeBudgetedByBb = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private lineOf (id: Guid) (amount: int64) : AssignManyLine = { CategoryId = id; Amount = eur amount }

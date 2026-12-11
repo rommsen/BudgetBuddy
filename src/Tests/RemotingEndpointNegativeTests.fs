@@ -450,14 +450,18 @@ let private rows : Row list = [
     { Endpoint = "BudgetApi.getBudgetMonth"; Case = "ungültiger Monat: Fehler"
       Run = fun () -> budget.getBudgetMonth "kein-monat" |> run |> expectError "Monat" }
     // budgeting-ffjk9: das Nachziehen prüft den Monat an der Grenze und fragt ohne Einrichtung keinen Port.
-    { Endpoint = "BudgetApi.syncBudgetMonth"; Case = "ungültiger Monat und fehlende Einrichtung: Fehler"
+    { Endpoint = "BudgetApi.syncBudgetMonth"; Case = "ungültiger Monat: Fehler; ohne Einrichtung „unverändert“ ohne YNAB"
       Run = fun () ->
         budget.syncBudgetMonth "kein-monat" |> run |> expectError "Monat"
-        match (budgetWithSettings []).syncBudgetMonth "2026-11-01" |> run with
-        | Error message -> Expect.stringContains message "Kein YNAB-Token" "fehlende Einrichtung"
-        | Ok _ -> failtest "Nachziehen ohne Einrichtung hätte scheitern müssen" }
-    { Endpoint = "BudgetApi.getBudgetFrame"; Case = "ohne Token Fehler"
-      Run = fun () -> budget.getBudgetFrame () |> run |> expectError "Rahmen" }
+        // budgeting-mz7gg: Ohne YNAB-Ziel gibt es nichts nachzuziehen; ein Port wäre eine Ausnahme.
+        Expect.equal ((budgetWithSettings []).syncBudgetMonth "2026-11-01" |> run) (Ok Shared.Budgeting.MonthUnchanged) "ohne Einrichtung" }
+    { Endpoint = "BudgetApi.getBudgetFrame"; Case = "ohne Token kein Fehler und kein YNAB: Rahmen aus BBs Kategorienliste"
+      Run = fun () ->
+        // budgeting-mz7gg: Ohne YNAB-Ziel kommt der Rahmen aus BB. Gegenprobe zum Rahmen-Port, der ohne Einrichtung
+        // ausnahmslos wirft: auch der wird ohne Ziel nur mit abgelehnten YNAB-Aufrufen gebaut und nicht gefragt.
+        match (budgetWithSettings []).getBudgetFrame () |> run with
+        | Ok frame -> Expect.contains frame.Months frame.CurrentMonth "laufender Monat im Fenster"
+        | Error message -> failtest $"Rahmen erwartet: {message}" }
     { Endpoint = "BudgetApi.previewTargets"; Case = "vergangener Monat: abgelehnt mit Grund, auch ohne Einrichtung"
       Run = fun () ->
         match budget.previewTargets "2020-01-01" |> run with
@@ -592,7 +596,11 @@ let private rows : Row list = [
                   (fun _ _ -> failwith "ohne Einrichtung kein Rahmen")
                   (fun () -> DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-          Expect.equal (unconfigured.getTargetCheck () |> run) (Error "Kein YNAB-Token eingerichtet (Settings)") "fehlende Einrichtung" }
+          // budgeting-mz7gg: ohne YNAB-Ziel aus BBs Monat, ohne YNAB (jeder Port wirft); auf der geteilten Datenbank
+          // gibt es für November 2026 keinen Anker, also Zahlen nur aus einem YNAB-Stand oder den Satz dazu.
+          match unconfigured.getTargetCheck () |> run with
+          | Ok data -> Expect.equal data.Month "2026-11-01" "laufender Monat"
+          | Error message -> Expect.equal message Server.Budgeting.QueryHandlers.NoBbMonthText "kein Satz zu Token und Budget" }
     // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger endet ohne Ausnahme.
     { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme"
       Run = fun () ->

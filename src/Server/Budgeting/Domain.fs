@@ -692,8 +692,8 @@ let private toBudgetCategory
       Deactivated = None
       // YNABs Aktivität aus dem Stand setzt nur das Lesen der Seite (`withActivityInYnab`, budgeting-m5pqn).
       ActivityInYnab = None
-      // BBs Vortrag aus der Kette ab dem Anker setzt nur das Lesen der Seite (`withRunningChain`, budgeting-q2h9k).
-      CarryoverByBb = None }
+      // YNABs Vortrag als Vergleich setzt nur das Lesen der Seite (`withYnabComparison`, budgeting-mz7gg).
+      CarryoverInYnab = None }
 
 /// Gruppiert die sichtbaren Kategorien nach Kategoriegruppe. Die Folge ist die der Monatsantwort
 /// und damit ungeordnet (ADR 0074 Punkt 6): `toBudgetMonth` dient den Server-Abläufen, die Seite
@@ -737,7 +737,7 @@ let toBudgetMonthWith
       ToBeBudgeted = month.ToBeBudgeted
       Groups = groups
       CopiedAt = None
-      ToBeBudgetedByBb = None }
+      ToBeBudgetedInYnab = None }
 
 /// Der Monat mit YNABs Zugewiesen, ohne BBs Faltung und ohne Ausgaben der Periode (Targets prüfen, das den
 /// Fehlbetrag nicht nutzt). Ein Target, das Periodenmonate braucht, bleibt hier ohne Fehlbetrag.
@@ -1351,7 +1351,7 @@ let ChainBacktestKind = "Rücktest-Kette"
 /// BBs Eingaben eines Monats für den Ketten-Rücktest (Milliunits), geladen in `QueryHandlers.bbMonthsWith`.
 type BbMonth = {
     Month: string
-    /// Das Soll je Kategorie aus der Faltung des Monats-Streams, `None` ohne Übernahme.
+    /// Das Soll je Kategorie aus der Faltung des Monats-Streams, `None` ohne Ereignis im Stream.
     Assignments: Map<Guid, AssignmentState> option
     /// Die Aktivität je Kategorie aus dem Kassenbuch, auch die der Inflow-Kategorie. Eine Kategorie ohne Buchung fehlt.
     Activity: Map<Guid, int64>
@@ -1828,19 +1828,56 @@ let toBeBudgetedByBb (chain: RunningChain) (month: string) : int64 option =
 let carryoverByBb (chain: RunningChain) (month: string) : Map<Guid, int64> option =
     chainStepOf chain month |> Option.map (fun (_, _, balance) -> balance.Carryover)
 
-/// Trägt BBs Werte aus der Kette in den Monat der Seite ein (`CarryoverByBb` je Kategorie, `ToBeBudgetedByBb`). Ohne
-/// Kette oder für einen Monat bis einschließlich des Ankermonats bleiben beide `None`. Rein.
-let withRunningChain (chain: RunningChain option) (month: BudgetMonth) : BudgetMonth =
-    match chain |> Option.bind (fun c -> carryoverByBb c month.Month |> Option.map (fun carry -> c, carry)) with
-    | None -> month
-    | Some (c, carry) ->
-        let currency = month.ToBeBudgeted.Currency
-        let money (milliunits: int64) : Money = { Amount = decimal milliunits / 1000m; Currency = currency }
-        let withCarry (category: BudgetCategory) =
-            { category with CarryoverByBb = Some (money (carry |> Map.tryFind category.Id |> Option.defaultValue 0L)) }
-        { month with
-            ToBeBudgetedByBb = toBeBudgetedByBb c month.Month |> Option.map money
-            Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map withCarry }) }
+/// Der Monat `month` aus BBs Kette ab dem Anker in der Form eines YNAB-Monats (budgeting-mz7gg, ADR 0107 Nachtrag
+/// Stufe 2), damit Lesen der Seite, Kategorie-Picker, Targets prüfen und die Befehle ohne YNAB-Ziel ihn wie einen Stand
+/// verarbeiten. `categories` liefert Name, Gruppe und Merkmale (aus BBs Kategorienliste), ihre Beträge zählen nicht. Je
+/// Kategorie Zugewiesen und Aktivität aus BBs Eingaben des Monats und Verfügbar = Vortrag aus der Kette + Zugewiesen +
+/// Aktivität; „Uncategorized“ mit seinem Vortrag und der Aktivität ohne Kategorie, „Inflow: Ready to Assign“ mit den
+/// Zuflüssen. Zu verteilen ist BBs Wert in YNABs Lesart (`toBeBudgetedByBb`), also senken ein Minus ohne Kategorie
+/// und eine Überziehung es schon im laufenden Monat. Kein Goal. Eine Kategorie, die nur in der Kette steht, fehlt.
+/// `None` für den Ankermonat und davor oder wenn Zu verteilen nicht gerechnet ist. Rein.
+let monthOfChain (chain: RunningChain) (month: string) (categories: YnabMonthCategory list) : YnabMonth option =
+    match chainStepOf chain month, toBeBudgetedByBb chain month with
+    | Some (_, inputs, balance), Some toBeBudgeted ->
+        let given = inputs.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
+        let filled (c: YnabMonthCategory) =
+            let carryover, assigned, activity =
+                if isUncategorized c then
+                    balance.UncategorizedCarryover, 0L, inputs.Uncategorized
+                elif isInflow c then
+                    0L, 0L, (match inputs.Inflow with Ok inflow -> inflow | Error _ -> 0L)
+                elif c.Internal then
+                    0L, 0L, 0L
+                else
+                    let input = given |> Map.tryFind c.Id
+                    balance.Carryover |> Map.tryFind c.Id |> Option.defaultValue 0L,
+                    input |> Option.map (fun i -> i.Assigned) |> Option.defaultValue 0L,
+                    input |> Option.map (fun i -> i.Activity) |> Option.defaultValue 0L
+            { c with
+                Assigned = euroOfMilliunits assigned
+                Activity = euroOfMilliunits activity
+                Available = euroOfMilliunits (carryover + assigned + activity)
+                Target = None }
+        Some { Month = month; ToBeBudgeted = euroOfMilliunits toBeBudgeted; Categories = categories |> List.map filled }
+    | _ -> None
+
+/// Trägt YNABs Werte aus dem YNAB-Stand `ynab` als Vergleich in den Monat der Seite ein (budgeting-mz7gg): Zu verteilen
+/// als `ToBeBudgetedInYnab`, je Kategorie YNABs Vortrag (`carryoverOf`) als `CarryoverInYnab`. Eine Kategorie, die im
+/// Stand fehlt, bekommt `None`. Nur mit YNAB-Ziel und nur für einen Monat, dessen Zahlen aus BBs Kette kommen. Rein.
+let withYnabComparison (ynab: YnabMonth) (month: BudgetMonth) : BudgetMonth =
+    let carryovers = ynab.Categories |> List.map (fun c -> c.Id, carryoverOf c) |> Map.ofList
+    let withCarry (category: BudgetCategory) = { category with CarryoverInYnab = carryovers |> Map.tryFind category.Id }
+    { month with
+        ToBeBudgetedInYnab = Some ynab.ToBeBudgeted
+        Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map withCarry }) }
+
+/// Das Monatsfenster ohne YNAB-Ziel (budgeting-mz7gg): die Monate des gehaltenen Fensters `held`, der laufende Monat und
+/// der nächste, lückenlos vom frühesten bis zum spätesten. Ohne YNAB wächst das Fenster so mit dem Kalender, ein neuer
+/// Monat entsteht ohne Übernahme. Aufsteigend, alle Monate als "YYYY-MM-01". Rein.
+let monthWindowWithoutYnab (held: string list) (currentMonth: string) : string list =
+    let months = currentMonth :: nextMonthKey currentMonth :: held
+    let first, last = List.min months, List.max months
+    List.unfold (fun m -> if m > last then None else Some (m, nextMonthKey m)) first
 
 /// Die Zeilen des laufenden Vergleichs für den Monat `ynab` (YNABs frischer Stand): wie im Ketten-Rücktest je
 /// Kategorie Verfügbar mit der Zerlegung (Abweichung bei Vortrag, Zugewiesen, Aktivität) und Ursache, Zu verteilen in

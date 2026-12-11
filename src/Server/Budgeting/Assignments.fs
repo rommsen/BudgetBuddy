@@ -103,11 +103,22 @@ let private applyEvent (categories: Map<Guid, AssignmentState>) (eventId: Guid, 
     | BudgetEvent.BudgetAnchoredFromYnab _ -> categories
 
 /// Faltet die Ereignisse eines Monats-Streams in Stream-Reihenfolge ab dem jüngsten Übernahme-Ereignis.
-/// Alles davor ist Historie und wirkt nicht (ADR 0084 Punkt 4).
+/// Alles davor ist Historie und wirkt nicht (ADR 0084 Punkt 4). Ein Stream ohne Übernahme faltet von Anfang an, jede
+/// Kategorie beginnt bei Soll 0 (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): So beginnt ein Monat, den BB ohne
+/// YNAB-Ziel zum ersten Mal schreibt. Mit YNAB-Ziel geht jedem Befehl das Beobachten voraus, das die Übernahme
+/// anhängt; ein Stream ohne Übernahme hat dort keine Entscheidung.
 let foldMonth (events: (Guid * BudgetEvent) list) : MonthFold =
     match events |> List.tryFindIndexBack (snd >> isTakeover) with
-    | None -> { Categories = Map.empty }
+    | None -> { Categories = events |> List.fold applyEvent Map.empty }
     | Some index -> { Categories = events |> List.skip index |> List.fold applyEvent Map.empty }
+
+/// Die Faltung ohne YNAB-Ziel (budgeting-mz7gg, ADR 0112 Punkt 4 für das Budget): Ohne Ziel ist keine Rückschreibung
+/// offen. Jede Kategorie gilt als bestätigt auf ihrem Soll und ihrem Weggeschoben, `Open` ist leer. Damit trägt die
+/// Seite keine Markierung „offen“, und eine neue Entscheidung zieht nichts zurück (`withdrawalsFor`). Rein.
+let withoutOpenWriteBacks (fold: MonthFold) : MonthFold =
+    { Categories =
+        fold.Categories
+        |> Map.map (fun _ s -> { s with Confirmed = s.Assigned; ConfirmedMovedAway = s.MovedAway; Open = None }) }
 
 // ============================================
 // Übernahme
