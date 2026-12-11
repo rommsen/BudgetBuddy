@@ -163,6 +163,9 @@ let withAssigned (categoryId: System.Guid) (assigned: Money) (month: BudgetMonth
             else
                 c
         { month with
+            // `ToBeBudgeted` ist BBs Zu verteilen. Um delta mitschieben stimmt für einen vergangenen Monat im Plus nicht:
+            // Dort deckelt BB den Übertrag (min(C(M), max(0, C(L))), `Server.Budgeting.Domain`), das Zuweisen ändert
+            // BBs Wert nicht eins zu eins. Den richtigen Wert bringt die frische Antwort.
             ToBeBudgeted = { month.ToBeBudgeted with Amount = month.ToBeBudgeted.Amount - delta }
             // YNABs Zu verteilen gilt nur für den gelesenen Stand. Bis eine frische Antwort kommt, fehlt der Wert, sonst
             // stünde „YNAB: x“ mit einer Abweichung da, die nur aus dem Zuweisen kommt. Bei delta 0 bleibt er:
