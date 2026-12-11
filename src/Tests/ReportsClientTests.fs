@@ -1,7 +1,7 @@
 module Tests.ReportsClientTests
 
 // budgeting-jjy6p: die Seite „Reports“ mit dem Report „Einnahmen und Ausgaben“. Zeitraum (Vorgaben, ‹ ›, Frei), die
-// Sätze unter dem Kopf, der Kategorienfilter samt Summen, das Klappen je Gerät, Töne und Format der Beträge und das
+// Sätze unter dem Kopf, der Kategorienfilter samt Summen, das Klappen samt Schalter für alle Gruppen, Töne und Format der Beträge und das
 // Laden mit Nummer unter .NET. Die Aufrufe hinter `update` liegen in Lambdas und laufen hier nie.
 // Alle Beträge, Namen und Ids sind erfunden.
 
@@ -237,6 +237,13 @@ let filterTests =
 // Klappen und Laden
 // ============================================
 
+let private labels (rows: TableRow list) = rows |> List.map (fun r -> r.Label)
+
+let private rowNamed (label: string) (rows: TableRow list) = rows |> List.find (fun r -> r.Label = label)
+
+/// Alles offen: „Einnahmen“ umgekehrt, der Schalter auf allen Gruppen.
+let private allOpen : Folds = { AllGroups = true; Toggled = Set.ofList [ IncomeSection ] }
+
 let private update msg model = Components.Reports.State.update msg model |> fst
 
 let private run (msgs: Msg list) (model: Model) : Model = msgs |> List.fold (fun current msg -> update msg current) model
@@ -249,15 +256,71 @@ let private loaded = update (Loaded (entered.Load, Ok sample)) entered
 [<Tests>]
 let stateTests =
     testList "Report Einnahmen und Ausgaben: Zustand der Seite" [
-        testCase "am PC ist beim Start alles offen, am Handy nur „Ausgaben“; ein Tipp kehrt es um" <| fun () ->
-            for fold in [ IncomeSection; ExpenseSection; GroupFold "Alltag" ] do
-                Expect.isTrue (isOpen true Set.empty fold) $"PC %A{fold}"
-            Expect.isFalse (isOpen false Set.empty IncomeSection) "Handy Einnahmen zu"
-            Expect.isFalse (isOpen false Set.empty (GroupFold "Alltag")) "Handy Gruppe zu"
-            Expect.isTrue (isOpen false Set.empty ExpenseSection) "Handy Ausgaben offen"
-            let toggled = run [ ToggleFold (GroupFold "Alltag") ] entered
-            Expect.isTrue (isOpen false toggled.Toggled (GroupFold "Alltag")) "Handy aufgeklappt"
-            Expect.isFalse (isOpen true toggled.Toggled (GroupFold "Alltag")) "PC zugeklappt"
+        // budgeting-ys1w7: am PC wie am Handy beginnt die Seite mit „Einnahmen“ zu, „Ausgaben“ offen, jede Gruppe zu.
+        testCase "beim Start ist am PC wie am Handy „Einnahmen“ zu, „Ausgaben“ offen und jede Gruppe eine Zeile mit Summe" <| fun () ->
+            let loadedNow = update (Loaded (entered.Load, Ok sample)) entered
+            for desktop in [ true; false ] do
+                let device = if desktop then "PC" else "Handy"
+                let rows = tableRows desktop loadedNow.Folds false sample
+                Expect.equal (rowNamed "Einnahmen" rows).Kind (SectionRow (IncomeSection, false)) $"{device}: Einnahmen zu"
+                Expect.isNonEmpty (rowNamed "Einnahmen" rows).Cells $"{device}: Summe im Kopf der Einnahmen"
+                Expect.equal (rowNamed "Ausgaben" rows).Kind (SectionRow (ExpenseSection, true)) $"{device}: Ausgaben offen"
+                Expect.equal
+                    (labels rows)
+                    [ "Einnahmen"; "Ausgaben"; "Alltag"; "Mobilität"; "Ohne Kategorie"; "Summe Ausgaben"; "Netto" ]
+                    $"{device}: Gruppen zu, keine Kategoriezeilen"
+                Expect.equal (rowNamed "Alltag" rows).Kind (GroupRow (GroupFold "Alltag", false)) $"{device}: Gruppe zu"
+                Expect.isNonEmpty (rowNamed "Alltag" rows).Cells $"{device}: Gruppe mit Summe"
+
+        testCase "ein Tipp auf den Pfeil kehrt nur diesen Teil um" <| fun () ->
+            let toggled = run [ ToggleFold (GroupFold "Alltag"); ToggleFold IncomeSection ] entered
+            Expect.isTrue (isOpen toggled.Folds (GroupFold "Alltag")) "Alltag auf"
+            Expect.isFalse (isOpen toggled.Folds (GroupFold "Mobilität")) "Mobilität bleibt zu"
+            Expect.isTrue (isOpen toggled.Folds IncomeSection) "Einnahmen auf"
+            Expect.isFalse (isOpen (run [ ToggleFold (GroupFold "Alltag") ] toggled).Folds (GroupFold "Alltag")) "wieder zu"
+
+        // budgeting-ys1w7: der Schalter im Kopf.
+        testCase "„Alle Gruppen aufklappen“ öffnet jede Gruppe und „Ausgaben“, „Alle Gruppen zuklappen“ schließt nur die Gruppen" <| fun () ->
+            let start = update (Loaded (entered.Load, Ok sample)) entered
+            Expect.isFalse (allGroupsOpen start.Folds (shownGroupNames start)) "beim Start zu"
+            Expect.equal (groupsToggleText false) "Alle Gruppen aufklappen" "Text zu"
+            let closedSection = run [ ToggleFold ExpenseSection; SetAllGroups true ] start
+            Expect.isTrue (isOpen closedSection.Folds ExpenseSection) "Ausgaben wieder offen"
+            Expect.isTrue (isOpen closedSection.Folds (GroupFold "Alltag")) "Alltag offen"
+            Expect.isTrue (isOpen closedSection.Folds (GroupFold "Mobilität")) "Mobilität offen"
+            Expect.isTrue (allGroupsOpen closedSection.Folds (shownGroupNames closedSection)) "alle offen"
+            Expect.equal (groupsToggleText true) "Alle Gruppen zuklappen" "Text offen"
+            Expect.isFalse (isOpen closedSection.Folds IncomeSection) "Einnahmen bleiben zu"
+            let closed = update (SetAllGroups false) closedSection
+            Expect.isFalse (isOpen closed.Folds (GroupFold "Alltag")) "Alltag zu"
+            Expect.isFalse (isOpen closed.Folds (GroupFold "Mobilität")) "Mobilität zu"
+            Expect.isTrue (isOpen closed.Folds ExpenseSection) "Ausgaben bleiben offen"
+            let withIncome = run [ ToggleFold IncomeSection; SetAllGroups true; SetAllGroups false ] start
+            Expect.isTrue (isOpen withIncome.Folds IncomeSection) "der Schalter lässt „Einnahmen“, wie es ist"
+
+        testCase "sind alle Gruppen einzeln offen, heißt der Knopf „zuklappen“, ist eine einzeln zu, wieder „aufklappen“" <| fun () ->
+            let start = update (Loaded (entered.Load, Ok sample)) entered
+            let each = run [ ToggleFold (GroupFold "Alltag"); ToggleFold (GroupFold "Mobilität") ] start
+            Expect.isTrue (allGroupsOpen each.Folds (shownGroupNames each)) "alle einzeln offen"
+            let one = update (ToggleFold (GroupFold "Mobilität")) each
+            Expect.isFalse (allGroupsOpen one.Folds (shownGroupNames one)) "eine einzeln zu"
+            let afterSwitch = run [ SetAllGroups true; ToggleFold (GroupFold "Alltag") ] start
+            Expect.isFalse (allGroupsOpen afterSwitch.Folds (shownGroupNames afterSwitch)) "nach dem Schalter eine zu"
+            Expect.isTrue (isOpen afterSwitch.Folds (GroupFold "Mobilität")) "der Tipp kehrt nur „Alltag“ um"
+            let hiddenGroups = update (ToggleFold ExpenseSection) each
+            Expect.isFalse (allGroupsOpen hiddenGroups.Folds (shownGroupNames hiddenGroups)) "„Ausgaben“ zu: keine Gruppe zu sehen"
+            Expect.isFalse
+                (allGroupsOpen each.Folds (shownGroupNames (update (ToggleCategory fuel) each) @ [ "Neu" ]))
+                "eine neue Gruppe ohne Schalter ist zu"
+
+        testCase "nach „Alle Gruppen aufklappen“ ist auch eine Gruppe offen, die erst ein anderer Zeitraum bringt" <| fun () ->
+            let leisure = row (Some (Guid.NewGuid())) "Kino" [ 12m; 0m; 8m ]
+            let wider = { sample with Expenses = sample.Expenses @ [ { Name = "Freizeit"; Categories = [ leisure ]; Sum = leisure.Figures } ] }
+            let switched = run [ SetAllGroups true; ChoosePreset LastTwelve ] (update (Loaded (entered.Load, Ok sample)) entered)
+            let after = update (Loaded (switched.Load, Ok wider)) switched
+            Expect.isTrue (isOpen after.Folds (GroupFold "Freizeit")) "Freizeit offen"
+            Expect.isTrue (labels (tableRows true after.Folds false wider) |> List.contains "Kino") "Kategoriezeile steht"
+            Expect.isTrue (allGroupsOpen after.Folds (shownGroupNames after)) "Knopf: zuklappen"
 
         testCase "beim Betreten: „Letzte 6 Monate“, alle Kategorien, es lädt" <| fun () ->
             Expect.equal entered.Period (Preset LastSix) "Zeitraum"
@@ -290,10 +353,10 @@ let stateTests =
             let loaded = update (Loaded (entered.Load, Ok sample)) entered
             let changed = run [ ToggleCategory fuel; ToggleFold (GroupFold "Alltag"); ChoosePreset LastThree ] loaded
             Expect.equal changed.Excluded (Set.ofList [ fuel ]) "Abwahl bleibt"
-            Expect.equal changed.Toggled (Set.ofList [ GroupFold "Alltag" ]) "Klappen bleibt"
-            let again = update (Entered (DateTime(2026, 12, 11))) changed
+            Expect.equal changed.Folds.Toggled (Set.ofList [ GroupFold "Alltag" ]) "Klappen bleibt"
+            let again = update (Entered (DateTime(2026, 12, 11))) (update (SetAllGroups true) changed)
             Expect.isTrue again.Excluded.IsEmpty "neu: alle Kategorien"
-            Expect.isTrue again.Toggled.IsEmpty "neu: Stand des Geräts"
+            Expect.equal again.Folds initialFolds "neu: Gruppen zu, nichts umgekehrt"
             Expect.equal again.Period (Preset LastSix) "neu: Letzte 6 Monate"
             Expect.isGreaterThan again.Load changed.Load "eine Antwort von vorher gilt nicht mehr"
 
@@ -460,10 +523,6 @@ let menuTests =
 // Aufbau der Tabelle
 // ============================================
 
-let private labels (rows: TableRow list) = rows |> List.map (fun r -> r.Label)
-
-let private rowNamed (label: string) (rows: TableRow list) = rows |> List.find (fun r -> r.Label = label)
-
 /// Die Zelle einer Zeile in der Spalte `key`.
 let private cellAt (desktop: bool) (report: IncomeExpenseReport) (key: string) (row: TableRow) : TableCell =
     let index = tableColumns desktop report |> List.findIndex (fun c -> c.Key = key)
@@ -482,13 +541,13 @@ let tableTests =
                 [ "avg"; "2026-12-01"; "2026-11-01"; "2026-10-01"; "total" ]
                 "Handy"
             for desktop in [ true; false ] do
-                for row in tableRows desktop Set.empty false sample do
+                for row in tableRows desktop allOpen false sample do
                     if not row.Cells.IsEmpty then
                         Expect.equal row.Cells.Length 5 $"{row.Label}: eine Zelle je Spalte"
 
         testCase "„Ohne Kategorie“ steht nach den Gruppen und vor „Summe Ausgaben“, Netto zuletzt" <| fun () ->
             Expect.equal
-                (labels (tableRows true Set.empty false sample))
+                (labels (tableRows true allOpen false sample))
                 [ "Einnahmen"; "Arbeitgeber"; "Summe Einnahmen"; "Ausgaben"; "Alltag"; "Lebensmittel"; "Essen auswärts"
                   "Mobilität"; "Tanken"; "Ohne Kategorie"; "Summe Ausgaben"; "Netto" ]
                 "PC, alles offen"
@@ -499,12 +558,12 @@ let tableTests =
                 { sample with
                     Months = december
                     Expenses = [ { Name = "Alltag"; Categories = []; Sum = Server.Budgeting.Domain.reportFigures december [ 50m ] } ] }
-            let group = tableRows true Set.empty false running |> rowNamed "Alltag"
+            let group = tableRows true allOpen false running |> rowNamed "Alltag"
             Expect.equal (cellAt true running "avg" group) { Text = ""; Tone = AmountMuted } "leer"
             Expect.equal (cellAt true running "2026-12-01" group).Text "50,00" "der laufende Monat steht"
 
         testCase "Töne: laufender Monat und Ø einer Kategorie gedämpft, Ø einer Summe nicht" <| fun () ->
-            let rows = tableRows true Set.empty false sample
+            let rows = tableRows true allOpen false sample
             let at key label = cellAt true sample key (rowNamed label rows)
             Expect.equal (at "2026-12-01" "Lebensmittel").Tone AmountSoft "laufender Monat"
             Expect.equal (at "2026-11-01" "Lebensmittel").Tone AmountPlain "voller Monat"
@@ -516,27 +575,27 @@ let tableTests =
 
         testCase "gelb steht nur in der Zeile der Ausgabe mit Ausreißer, nicht in ihrer Gruppe oder den Summen" <| fun () ->
             let outlier = { sample with Expenses = sample.Expenses |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> if c.CategoryId = Some food then { c with Outliers = [ "2026-11-01" ] } else c) }) }
-            let rows = tableRows true Set.empty false outlier
+            let rows = tableRows true allOpen false outlier
             let tones = rows |> List.collect (fun r -> r.Cells |> List.mapi (fun i c -> r.Label, i, c.Tone)) |> List.filter (fun (_, _, t) -> t = AmountOutlier)
             Expect.equal (tones |> List.map (fun (label, i, _) -> label, i)) [ "Lebensmittel", 1 ] "nur November bei Lebensmittel"
 
         testCase "ein zugeklappter Abschnitt zeigt seine Summe in der Kopfzeile, „Summe Einnahmen“ nur offen" <| fun () ->
-            // Am Handy ist „Einnahmen“ beim Start zu, „Ausgaben“ offen.
-            let rows = tableRows false Set.empty false sample
+            // Beim Start ist „Einnahmen“ zu, „Ausgaben“ offen.
+            let rows = tableRows false initialFolds false sample
             let income = rowNamed "Einnahmen" rows
             Expect.equal income.Kind (SectionRow (IncomeSection, false)) "zu"
             Expect.equal (cellAt false sample "total" income).Text "2.000,00" "Summe im Kopf"
             Expect.isEmpty (rowNamed "Ausgaben" rows).Cells "offen: ohne Beträge"
             Expect.isFalse (labels rows |> List.contains "Summe Einnahmen") "keine Summenzeile"
-            Expect.isFalse (labels rows |> List.contains "Lebensmittel") "Gruppe am Handy zu"
-            let opened = tableRows false (Set.ofList [ IncomeSection; ExpenseSection ]) false sample
+            Expect.isFalse (labels rows |> List.contains "Lebensmittel") "Gruppe zu"
+            let opened = tableRows false { initialFolds with Toggled = Set.ofList [ IncomeSection; ExpenseSection ] } false sample
             Expect.isEmpty (rowNamed "Einnahmen" opened).Cells "Einnahmen offen: ohne Beträge"
             Expect.isTrue (labels opened |> List.contains "Summe Einnahmen") "Summenzeile"
             Expect.equal (cellAt false sample "total" (rowNamed "Ausgaben" opened)).Text (amountText false sample.ExpenseSum.Total.Amount) "Ausgaben zu: Summe im Kopf"
 
         testCase "sind alle Kategorien abgewählt, steht unter „Ausgaben“ der leere Zustand, Einnahmen und Netto bleiben" <| fun () ->
             let excluded = Set.ofList [ food; dining; fuel ]
-            let rows = tableRows true Set.empty (showsNoCategoryChosen excluded sample) (withoutCategories excluded sample)
+            let rows = tableRows true allOpen (showsNoCategoryChosen excluded sample) (withoutCategories excluded sample)
             Expect.equal
                 (labels rows)
                 [ "Einnahmen"; "Arbeitgeber"; "Summe Einnahmen"; "Ausgaben"; NoCategoryText; "Ohne Kategorie"; "Summe Ausgaben"; "Netto" ]

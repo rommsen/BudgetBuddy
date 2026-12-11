@@ -1236,7 +1236,8 @@ export const STATES = [
   // budgeting-jjy6p: die Seite Reports mit dem Report „Einnahmen und Ausgaben“ (Zahlen der Skizze, eine Kategorie mit
   // langem Namen). Am PC mit offenem Zeitraum-Menü (Popover über der Tabelle mit festem Kopf und fester erster Spalte),
   // am Handy die Tabelle mit fester Kategoriespalte, aufgeklappter Gruppe und Wischen; das Sheet dort ist das gemeinsame
-  // `BottomSheet`, das andere Zustände messen. Neu ohne Wegfall: die Seite zeigte kein Zustand.
+  // `BottomSheet`, das andere Zustände messen. Neu ohne Wegfall: die Seite zeigte kein Zustand. Beide Breiten messen den
+  // Kopf mit dem Schalter „Alle Gruppen aufklappen“ (budgeting-ys1w7, am Handy neben dem Kategorien-Knopf).
   // Bug aus Iteration 3: Der Tipp auf „Freizeit“ rollte den Wischbereich um 8 px, und die feste Ecke lag dann über dem
   // festen Kopf (Invariante 6). Seitdem steht der Kopf nur am PC fest (`Report.headerCell`).
   {
@@ -1253,6 +1254,10 @@ export const STATES = [
         await page.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Freizeit" }).getByRole("button").click();
         await page.locator('[data-testid="report-row"]', { hasText: "Urlaub" }).waitFor();
       } else {
+        // Die Gruppen beginnen zu (budgeting-ys1w7): der Schalter im Kopf klappt alle auf, damit der Sweep die ganze
+        // Tabelle unter dem Popover misst.
+        await page.locator('[data-testid="report-groups-toggle"]').click();
+        await page.locator('[data-testid="report-row"]', { hasText: "Urlaub" }).waitFor();
         await page.locator('[data-testid="report-period"]').click();
         await page.locator('[data-testid="report-period-menu"]').waitFor();
       }
@@ -1282,6 +1287,9 @@ export const STATES = [
         await table.locator('[data-testid="report-row"]', { hasText: "Lebensmittel" }).locator('[data-testid="report-row-open"]').click();
         await page.locator('[data-testid="report-drill-sheet"] [data-testid="report-drill-entry"]').first().waitFor();
       } else {
+        // Die Gruppen beginnen zu (budgeting-ys1w7): „Alltag“ aufklappen, damit „Essen auswärts“ steht.
+        await table.locator('[data-testid="report-row"][data-row-kind="group"]', { hasText: "Alltag" }).getByRole("button").click();
+        await table.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).waitFor();
         // Ein Mausklick auf die Mitte der Zelle wie von Hand: Playwrights `click()` rollte die Karte vor dem Klick bis
         // ans Ende (ein Mausklick an derselben Stelle rollt nichts). Dann gleiten die festen Zeilenköpfe unter die feste
         // Ecke (gewollt, Ecke z-20 darüber), was Invariante 6 als Überlappung zählt.

@@ -1,7 +1,7 @@
 ---
 id: budgeting-ys1w7
 title: Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-11
@@ -66,3 +66,28 @@ Vom Conductor festgelegt (Punkt für die Prüfliste nach (b)):
 - Heutiges Modell: `Toggled: Set<Fold>` kehrt den Startstand um. Für den Schalter braucht es einen Stand „alle Gruppen
   auf/zu“ plus Abweichungen je Gruppe; wie, entscheidet der Worker. Kein Server, kein Shared-Typ betroffen.
 - Kein Pflichtfeld in `src/Shared/`, also keine Fixture-Falle mit Fable.Remoting.
+
+## Outcome
+
+Der Report „Einnahmen und Ausgaben“ beginnt am PC wie am Handy mit „Einnahmen“ zu (Kopfzeile mit Summe), „Ausgaben“ offen und jeder Gruppe zu (Zeile mit Summe). Im Kopf steht auf beiden Geräten der Schalter für alle Gruppen.
+
+Wichtige Dateien:
+- `src/Client/Components/Reports/Types.fs`: neuer Stand `Folds = { AllGroups; Toggled }` (ersetzt das Feld `Toggled` im Modell durch `Folds`), `initialFolds`, `openByDefault` ohne Gerät (Einnahmen zu, Ausgaben offen, Gruppe nach dem Schalter), `isOpen`, `toggleFold`, `setAllGroups` (setzt den Schalter, verwirft einzelne Tipps auf Gruppen, „Aufklappen“ öffnet einen zugeklappten Abschnitt „Ausgaben“), `allGroupsOpen` (alle gezeigten Gruppen offen und „Ausgaben“ offen; ohne gelesenen Report gilt der Schalter), `groupsToggleText`, `shownGroupNames` (Gruppen nach dem Kategorienfilter). Neue Nachricht `SetAllGroups of opened: bool`. `tableRows` nimmt `Folds` statt `Set<Fold>`.
+- `src/Client/Components/Reports/State.fs`: `ToggleFold` und `SetAllGroups`.
+- `src/Client/Components/Reports/View.fs`: Schalter im Kopf, am PC in der Reihe hinter dem Kategorien-Knopf, am Handy rechts neben dem Kategorien-Knopf (der Knopf wird schmaler, der Kopf nicht höher).
+- `src/Client/DesignSystem/Report.fs`: neue Variante `groupsToggle` (leiser Textknopf wie `Button.quietText`, 12 px `text-secondary`, bricht nicht um, `aria-expanded` nach dem Stand, am Handy 48 × 48 px). `Button.quietText` trägt kein `aria-expanded`, deshalb die Variante. Eintrag in der Styleguide-Zeile **Report** (`standards/frontend/styleguide.md`) und Beispiel auf `/styleguide` (Karte „Report“).
+
+Tests:
+- `src/Tests/ReportsClientTests.fs`: Start für `desktop` true und false über `tableRows` (Einnahmen zu mit Summe, Ausgaben offen, nur Gruppenzeilen mit Summe), ein Tipp kehrt nur einen Teil um, Schalter auf und zu (öffnet auch „Ausgaben“, Zuklappen lässt den Abschnitt offen, „Einnahmen“ bleibt), Text nach einzelnem Auf- und Zuklappen, eine Gruppe aus einem anderen Zeitraum folgt dem Schalter, Betreten setzt `initialFolds`. Bestehende Fälle, die am PC offene Gruppen annahmen, nutzen den Stand `allOpen`; ebenso `src/Tests/ReportsDrillClientTests.fs`.
+- `scripts/reports.test.mjs`: neuer `[flow:report-gruppen]` bei 412 px mit Touch (Tab vom Kategorien-Knopf auf den Schalter, Enter klappt alle Gruppen auf, `aria-expanded`, Text, Enter klappt sie zu, „Ausgaben“ bleibt offen), Zeile in `FLOWS` (`scripts/browser-usage.mjs`). `[flow:report]` klappt „Wohnen“ jetzt auf und wieder zu, `[flow:report-buchungen]` klappt vorher „Alltag“ auf.
+- `scripts/layout-states.mjs`: Zustand `reports` am PC drückt den Schalter (ganze Tabelle unter dem Popover), beide Breiten messen den Kopf mit dem Schalter; `reports-buchungen` klappt am PC „Alltag“ auf. Kein neuer Zustand. `scripts/key-invariants.mjs` (T10 „Reports: Buchungen“) klappt in `ready` „Alltag“ auf.
+
+Belege: `./verify.sh` VERIFY: PASS (dotnet 6970 grün, node 460 grün; Log `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/verify.log`). `npm run test:sweeps` ohne `--test-name-pattern`: 56 Tests, 56 grün, 0 rot (Log `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/sweeps.log`). `npm run check:readme-delta -- --bc budgeting --delta /private/tmp/claude-501/s/864010876574/scratchpad/ys1w7-delta.json` Exit 0, „Ganz nachlesen: keine Einträge“.
+
+Screenshots (gemockte Daten wie im Zustand `reports`) für die Prüfliste (Punkt (b), Form des Knopfs vom Conductor gesetzt):
+- Handy 412 px beim Start: `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/reports-handy-412-start.png`
+- Handy 412 px nach „Alle Gruppen aufklappen“: `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/reports-handy-412-aufgeklappt.png`
+- PC 1440 px beim Start: `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/reports-pc-1440-start.png`
+- PC 1440 px nach „Alle Gruppen aufklappen“: `/private/tmp/claude-501/s/864010876574/scratchpad/ys1w7/reports-pc-1440-aufgeklappt.png`
+
+Vom Worker entschieden: Lage am Handy rechts neben dem Kategorien-Knopf (statt einer eigenen Zeile darunter), damit der Kopf nicht höher wird; am PC hinter dem Kategorien-Knopf in derselben Reihe. Kriterium [human-eye] (wirkt der Knopf leise genug, bricht der Kopf nicht unschön um) bleibt Romans Blick.
