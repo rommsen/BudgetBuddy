@@ -85,4 +85,11 @@ let ynabTargetTests =
                 (read [ "ynab_token", "t-3"; "without_ynab_since", "2027-01-20T08:00:00Z" ])
                 (Error YnabTarget.NoTarget.WithoutYnab)
                 "ohne YNAB"
+
+        // Bug (Review zu ynab-sync-t62zr): `tokenWith` gab einen Token aus Leerzeichen als `Ok "  "` zurück, während
+        // `explain` ihn als fehlend wertet. Budget-Liste und Verbindungstest fragten YNAB dann mit einem leeren Token.
+        testCase "tokenWith wertet einen leeren Token oder einen nur aus Leerzeichen als fehlend, wie explain" <| fun () ->
+            let read settings = YnabTarget.tokenWith (lookupOf settings) |> Async.RunSynchronously
+            Expect.equal (read [ "ynab_token", "" ]) (Error YnabTarget.NoTarget.TokenMissing) "leer"
+            Expect.equal (read [ "ynab_token", "  \t" ]) (Error YnabTarget.NoTarget.TokenMissing) "nur Leerzeichen"
     ]

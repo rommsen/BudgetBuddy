@@ -89,15 +89,16 @@ let readWith (setting: string -> Async<string option>) : Async<YnabTarget option
     }
 
 /// Der Token für Stellen, die kein Budget brauchen (Budget-Liste und Verbindungstest der Einstellungen): mit „ohne
-/// YNAB“ `Error WithoutYnab`, ohne Token `Error TokenMissing`. Wie bisher zählt nur ein fehlender Token als fehlend.
+/// YNAB“ `Error WithoutYnab`, ohne Token `Error TokenMissing`. Ein Token, der leer ist oder nur aus Leerzeichen
+/// besteht, zählt wie in `explain` als fehlend.
 let tokenWith (setting: string -> Async<string option>) : Async<Result<string, NoTarget>> =
     async {
         match! withoutYnabWith setting with
         | true -> return Error NoTarget.WithoutYnab
         | false ->
             match! setting TokenSettingKey with
-            | Some token -> return Ok token
-            | None -> return Error NoTarget.TokenMissing
+            | Some token when not (String.IsNullOrWhiteSpace token) -> return Ok token
+            | _ -> return Error NoTarget.TokenMissing
     }
 
 /// Ist ein YNAB-Ziel aktiv (`readWith`)? Für Lesesichten, die nur den Fall „mit oder ohne Ziel“ unterscheiden
