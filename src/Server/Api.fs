@@ -244,18 +244,9 @@ let testYnabConnectionWith
         | Error ynabError ->
             return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
         | Ok budgets ->
-            // Die Details je Budget; ein Budget, das nicht lädt, fehlt in der Liste.
-            let! budgetsWithDetails = async {
-                let mutable results = []
-                for budget in budgets do
-                    match! getBudgetWithAccounts token budget.Id with
-                    | Ok details ->
-                        results <- details :: results
-                    | Error _ ->
-                        ()
-                return results |> List.rev
-            }
-            return Ok budgetsWithDetails
+            // Die Details je Budget nacheinander, best effort: ein Budget, das nicht lädt, fehlt in der Liste.
+            let! details = budgets |> List.map (fun budget -> getBudgetWithAccounts token budget.Id) |> Async.Sequential
+            return Ok (details |> Array.choose Result.toOption |> List.ofArray)
 }
 
 /// Verbindungstest (ADR 0071 Punkt 2): bei `Connected` liest er die erste Umsatzseite der
@@ -1085,24 +1076,18 @@ let entryPushOf (create: EntryPushCreate) (token: string) (budgetId: YnabBudgetI
         | Error reason -> return Error (YnabError.RefusedByBb reason)
     }
 
-/// Der Einzel-Push für „Erneut senden“ mit dem YNAB-Ziel aus `setting` (`YnabTarget.resolveWith`, `entryPushOf`).
-/// Ohne Ziel liefert der Push einen Fehler statt zu werfen, ohne YNAB-Aufruf: ohne Token `Unauthorized`, ohne Budget
-/// `BudgetNotFound`, ohne YNAB „BB läuft ohne YNAB.“ (ynab-sync-t62zr; `retryPushToYnabWith` fragt dann gar nicht).
-let entryPushWith (setting: string -> Async<string option>) (create: EntryPushCreate) : Async<Ledger.CommandHandlers.EntryPush> =
-    async {
-        match! YnabTarget.resolveWith setting with
-        | Ok target -> return entryPushOf create target.Token target.Budget
-        | Error YnabTarget.NoTarget.TokenMissing ->
-            return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | Error YnabTarget.NoTarget.BudgetMissing ->
-            return fun _ ->
-                async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
-        | Error YnabTarget.NoTarget.WithoutYnab ->
-            return fun _ -> async { return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText) }
-    }
-
-let private entryPush () : Async<Ledger.CommandHandlers.EntryPush> =
-    entryPushWith Persistence.Settings.getSetting (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
+/// Der Einzel-Push für „Erneut senden“ zum YNAB-Ziel (`YnabTarget.resolveWith`, `entryPushOf`). Ohne Ziel liefert der
+/// Push einen Fehler statt zu werfen, ohne YNAB-Aufruf: ohne Token `Unauthorized`, ohne Budget `BudgetNotFound`, ohne
+/// YNAB „BB läuft ohne YNAB.“ (ynab-sync-t62zr; `retryPushToYnabWith` fragt dann gar nicht).
+let entryPushFor (create: EntryPushCreate) (target: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>) : Ledger.CommandHandlers.EntryPush =
+    match target with
+    | Ok target -> entryPushOf create target.Token target.Budget
+    | Error YnabTarget.NoTarget.TokenMissing ->
+        fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
+    | Error YnabTarget.NoTarget.BudgetMissing ->
+        fun _ -> async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
+    | Error YnabTarget.NoTarget.WithoutYnab ->
+        fun _ -> async { return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText) }
 
 /// „Ist neu“ an einer wartenden Buchung (ledger-r7h2w, ADR 0093 Punkt 4) mit dem Einzel-Push aus dem YNAB-Ziel
 /// (`ynabPushWith`, ADR 0112 Punkt 1): mit Ziel `entryPushOf` wie „Erneut senden“, ohne Ziel kein Push, der
@@ -1120,25 +1105,26 @@ let confirmEntryIsNewWith
     }
 
 /// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit Push, Ursprung und Spiegel des laufenden
-/// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen. Läuft BB ohne YNAB
-/// (`withoutYnab`, ynab-sync-t62zr), antwortet es „BB läuft ohne YNAB.“: kein Push, kein Spiegel, kein Ereignis.
+/// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen. Das YNAB-Ziel wird je
+/// Aufruf einmal gelesen (`resolveTarget`) und entscheidet über beides: läuft BB ohne YNAB (ynab-sync-t62zr), antwortet
+/// es „BB läuft ohne YNAB.“ ohne Push, Spiegel und Ereignis; sonst baut `pushFor` den Push aus demselben Ergebnis (ohne
+/// Token oder Budget wie bisher ein Push, der mit Fehler endet).
 let retryPushToYnabWith
-    (withoutYnab: unit -> Async<bool>)
-    (push: unit -> Async<Ledger.CommandHandlers.EntryPush>)
+    (resolveTarget: unit -> Async<Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>>)
+    (pushFor: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget> -> Ledger.CommandHandlers.EntryPush)
     (runMirrorNow: unit -> Async<Result<MirrorRunSummary, string>>)
     (entryId: Guid)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
-        match! withoutYnab () with
-        | true -> return Error YnabTarget.WithoutYnabText
-        | false ->
-            let! push = push ()
+        match! resolveTarget () with
+        | Error YnabTarget.NoTarget.WithoutYnab -> return Error YnabTarget.WithoutYnabText
+        | target ->
             return!
                 Ledger.CommandHandlers.retryPushToYnab
                     DateTime.UtcNow
                     Ledger.Persistence.loadEntryOrigin
                     runMirrorNow
-                    push
+                    (pushFor target)
                     Ledger.CommandHandlers.triggerMirrorInBackground
                     (Ledger.Events.EntryId entryId)
     }
@@ -1339,8 +1325,8 @@ let ledgerApi : LedgerApi = {
     retryPushToYnab =
         fun entryId ->
             retryPushToYnabWith
-                (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)
-                entryPush
+                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)
+                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))
                 Ledger.CommandHandlers.mirrorYnabBudget
                 entryId
 
@@ -1496,20 +1482,19 @@ let withYnabPortText
         | Ok target -> return! run (portFor target.Token target.Budget)
     }
 
-/// Der Weg über das YNAB-Ziel ohne Settings und Netz: ein Ziel verlangen (`YnabTarget.explain`), den Port bauen
-/// (`portFor token budgetId`) und `run` damit ausführen. YNAB-Fehler werden lesbar (`ynabErrorText`). Generisch über
-/// den Port: Budget-Monat, "Targets anwenden" und der Rahmen nutzen ihn.
+/// Der Weg über ein vorhandenes YNAB-Ziel ohne Settings und Netz: den Port bauen (`portFor token budgetId`) und `run`
+/// damit ausführen. YNAB-Fehler werden lesbar (`ynabErrorText`). Den Fall ohne Ziel haben die Aufrufer vorher
+/// entschieden. Generisch über den Port: Budget-Monat, "Targets anwenden" und der Rahmen nutzen ihn.
 let withYnabPort
-    (target: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>)
+    (target: YnabTarget.YnabTarget)
     (portFor: string -> YnabBudgetId -> 'port)
     (run: 'port -> Async<Result<'a, YnabError>>)
     : Async<Result<'a, string>> =
-    withYnabPortText target portFor (fun port ->
-        async {
-            match! run port with
-            | Ok value -> return Ok value
-            | Error e -> return Error (ynabErrorText e)
-        })
+    async {
+        match! run (portFor target.Token target.Budget) with
+        | Ok value -> return Ok value
+        | Error e -> return Error (ynabErrorText e)
+    }
 
 /// Die Lese-Quellen des Rahmens ohne YNAB-Ziel (budgeting-mz7gg): Fenster, BBs Layout und das Ausblenden der Leiste
 /// Monatserster aus der Datenbank der Anwendung; jeder YNAB-Aufruf lehnt ab, ohne Netz.
@@ -1536,7 +1521,7 @@ let budgetFrameFor
     async {
         match target with
         | Some target ->
-            return! withYnabPort (Ok target) framePortFor (fun port -> Server.Budgeting.QueryHandlers.frame port today now)
+            return! withYnabPort target framePortFor (fun port -> Server.Budgeting.QueryHandlers.frame port today now)
         | None ->
             let! frame =
                 Server.Budgeting.QueryHandlers.frameWithoutYnab
@@ -1609,7 +1594,7 @@ let budgetMonthFor
                         key
                 return month |> Result.mapError ynabErrorText
             | Some target ->
-                return! withYnabPort (Ok target) portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth (Some chain) port now (Server.Budgeting.Domain.currentMonthKey today) key)
+                return! withYnabPort target portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth (Some chain) port now (Server.Budgeting.Domain.currentMonthKey today) key)
     }
 
 /// Das Nachziehen der Budget-Seite ohne Settings und Netz (budgeting-ffjk9): Monat prüfen, dann
@@ -1637,7 +1622,7 @@ let syncBudgetMonthFor
                 return Ok Shared.Budgeting.MonthUnchanged
             | Some target ->
                 return!
-                    withYnabPort (Ok target) (fun token budgetId -> portFor token budgetId, framePortFor token budgetId) (fun (port, framePort) ->
+                    withYnabPort target (fun token budgetId -> portFor token budgetId, framePortFor token budgetId) (fun (port, framePort) ->
                         Server.Budgeting.QueryHandlers.syncMonth (Some chain) port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)
     }
 
@@ -1882,7 +1867,7 @@ let targetCheckWith
         | None -> return! Server.Budgeting.QueryHandlers.targetCheck withoutYnab today
         | Some target ->
             let! result =
-                withYnabPort (Ok target) portFor (fun port ->
+                withYnabPort target portFor (fun port ->
                     async {
                         let! data = Server.Budgeting.QueryHandlers.targetCheck port today
                         return Ok data

@@ -8,8 +8,9 @@ module WithoutYnabSwitchTests
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
 // - `Ledger.CommandHandlers.mirrorYnabBudget` (`mirrorYnabBudgetWith Core.Settings.getSetting` mit den echten Abrufen):
 //   Strukturwächter `isMirrorOnLiveSettings` mit Gegenbeweis in StructureGuardTests.
-// - `Api.ledgerApi.retryPushToYnab` (`retryPushToYnabWith` mit `YnabTarget.withoutYnabWith Persistence.Settings.getSetting`),
-//   `Api.settingsApi.testYnabConnection` (`testYnabConnectionWith`), `Api.ynabApi.getBudgets` und `getBudgetDetails`
+// - `Api.ledgerApi.retryPushToYnab` (`retryPushToYnabWith` mit `YnabTarget.resolveWith Persistence.Settings.getSetting`),
+//   `Api.settingsApi.testYnabConnection` (`testYnabConnectionWith`), `Api.settingsApi.saveYnabToken` (`saveYnabTokenWith`
+//   mit `YnabTarget.withoutYnabWith Persistence.Settings.getSetting`), `Api.ynabApi.getBudgets` und `getBudgetDetails`
 //   (`withYnabToken`): Wächter `findMissingApiWirings` mit Gegenbeweis in StructureGuardTests.
 // - `Api.budgetApiWith` liest das Ziel je Anfrage über `YnabTarget.readWith setting`: Verhalten hier über
 //   `budgetApiWith`; `budgetApi` schließt `Persistence.Settings.getSetting` an (`liveBudgetApi`, unverändert).
@@ -74,8 +75,8 @@ let pureTests =
         testCase "Erneut senden antwortet ohne YNAB mit dem Satz, ohne Push und ohne Spiegel" <| fun () ->
             let result =
                 Api.retryPushToYnabWith
-                    (fun () -> YnabTarget.withoutYnabWith (settingsFrom switched))
-                    (fun () -> failwith "ohne YNAB kein Push")
+                    (fun () -> YnabTarget.resolveWith (settingsFrom switched))
+                    (fun _ -> failwith "ohne YNAB kein Push")
                     (fun () -> failwith "ohne YNAB kein Spiegel")
                     (Guid.NewGuid())
                 |> run
@@ -83,7 +84,7 @@ let pureTests =
 
         testCase "der Einzel-Push von Erneut senden ruft ohne YNAB keinen POST" <| fun () ->
             let create _ _ _ _ _ _ _ = failwith "ohne YNAB kein POST"
-            let push = Api.entryPushWith (settingsFrom switched) create |> run
+            let push = Api.entryPushFor create (YnabTarget.resolveWith (settingsFrom switched) |> run)
             Expect.equal (push Unchecked.defaultof<_> |> run) (Error (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "Ablehnung"
 
         testCase "Budget-Liste und Budget-Details der Einstellungen antworten ohne YNAB mit dem Satz" <| fun () ->

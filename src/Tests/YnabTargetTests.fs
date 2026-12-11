@@ -1,6 +1,6 @@
 module YnabTargetTests
 
-// Die eine Entscheidung „YNAB-Ziel aktiv“ (ledger-p4n7c, ADR 0112 Punkt 1): `YnabTarget.decide` rein,
+// Die eine Entscheidung „YNAB-Ziel aktiv“ (ledger-p4n7c, ADR 0112 Punkt 1): `YnabTarget.explain` rein,
 // `YnabTarget.readWith` mit Fake-Einstellungen. Seit ynab-sync-t62zr hängt die Entscheidung am Schalter „ohne YNAB“
 // (dritter Wert). Die Split- und Übertrags-Werkzeuge laufen seit ledger-h5d2n über `Api.ynabPushWith` (belegt in
 // LedgerPayeeTests). Kein Netz, keine Datenbank.
@@ -19,31 +19,30 @@ let ynabTargetTests =
     testList "YNAB-Ziel: eine Entscheidung" [
         testCase "mit Token und Budget ist das Ziel aktiv, mit genau diesen Werten" <| fun () ->
             Expect.equal
-                (YnabTarget.decide (Some "t-1") (Some "b-1") None)
+                (YnabTarget.explain (Some "t-1") (Some "b-1") None |> Result.toOption)
                 (Some { Token = "t-1"; Budget = YnabBudgetId "b-1" })
                 "Ziel"
 
         testCase "fehlt Token oder Budget, gibt es kein Ziel" <| fun () ->
-            Expect.isNone (YnabTarget.decide None (Some "b-1") None) "ohne Token"
-            Expect.isNone (YnabTarget.decide (Some "t-1") None None) "ohne Budget"
-            Expect.isNone (YnabTarget.decide None None None) "ohne beides"
+            Expect.isNone (YnabTarget.explain None (Some "b-1") None |> Result.toOption) "ohne Token"
+            Expect.isNone (YnabTarget.explain (Some "t-1") None None |> Result.toOption) "ohne Budget"
+            Expect.isNone (YnabTarget.explain None None None |> Result.toOption) "ohne beides"
 
         testCase "ein leerer Token oder ein leeres Budget gilt als kein Ziel" <| fun () ->
-            Expect.isNone (YnabTarget.decide (Some "") (Some "b-1") None) "Token leer"
-            Expect.isNone (YnabTarget.decide (Some "t-1") (Some "") None) "Budget leer"
+            Expect.isNone (YnabTarget.explain (Some "") (Some "b-1") None |> Result.toOption) "Token leer"
+            Expect.isNone (YnabTarget.explain (Some "t-1") (Some "") None |> Result.toOption) "Budget leer"
 
         testCase "ein Token oder Budget nur aus Leerzeichen gilt als kein Ziel" <| fun () ->
-            Expect.isNone (YnabTarget.decide (Some "   ") (Some "b-1") None) "Token aus Leerzeichen"
-            Expect.isNone (YnabTarget.decide (Some "t-1") (Some " \t") None) "Budget aus Leerzeichen"
+            Expect.isNone (YnabTarget.explain (Some "   ") (Some "b-1") None |> Result.toOption) "Token aus Leerzeichen"
+            Expect.isNone (YnabTarget.explain (Some "t-1") (Some " \t") None |> Result.toOption) "Budget aus Leerzeichen"
 
         // ynab-sync-t62zr: alle Kombinationen aus Token, Budget und Schalter. Mit „ohne YNAB“ gibt es nie ein Ziel,
-        // ohne den Schalter (fehlt, leer oder nur Leerzeichen) entscheidet `decide` wie vorher.
+        // ohne den Schalter (fehlt, leer oder nur Leerzeichen) entscheidet `explain` wie vorher.
         testCase "mit „ohne YNAB“ gibt es kein Ziel, egal was in Token und Budget steht; ohne den Schalter wie vorher" <| fun () ->
             let tokens = [ None; Some ""; Some "t-1" ]
             let budgets = [ None; Some " "; Some "b-1" ]
             for token in tokens do
                 for budget in budgets do
-                    Expect.isNone (YnabTarget.decide token budget since) $"ohne YNAB: {token} {budget}"
                     Expect.equal
                         (YnabTarget.explain token budget since)
                         (Error YnabTarget.NoTarget.WithoutYnab)
@@ -53,7 +52,7 @@ let ynabTargetTests =
                         | Some "t-1", Some "b-1" -> Some ({ Token = "t-1"; Budget = YnabBudgetId "b-1" } : YnabTarget.YnabTarget)
                         | _ -> None
                     for off in [ None; Some ""; Some "  " ] do
-                        Expect.equal (YnabTarget.decide token budget off) expected $"Schalter {off}: {token} {budget}"
+                        Expect.equal (YnabTarget.explain token budget off |> Result.toOption) expected $"Schalter {off}: {token} {budget}"
 
         testCase "ohne Ziel nennt explain den Grund: erst der Token, dann das Budget" <| fun () ->
             Expect.equal (YnabTarget.explain None None None) (Error YnabTarget.NoTarget.TokenMissing) "ohne beides"

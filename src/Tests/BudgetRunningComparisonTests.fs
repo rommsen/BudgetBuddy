@@ -507,11 +507,11 @@ let private sharedTests =
             use _ = conn
             let port, _ = ynabOf [ ynabMonth sharedMonth 80000L 0L 0L 0L ]
             let source = sourceOf connect (ledgerOf []) sharedMonth
-            match Server.Api.syncBudgetMonthFor (Server.YnabTarget.decide (Some "t") (Some "b") None) sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source (DateOnly.FromDateTime t0) t0 |> run with
+            match Server.Api.syncBudgetMonthFor (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source (DateOnly.FromDateTime t0) t0 |> run with
             | Ok (MonthChanged month) -> Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "Nachziehen: YNABs Wert als Vergleich"
             | other -> failtest $"geändert erwartet: {other}"
             Expect.isGreaterThan (runningRows conn) 0L "Nachziehen hält den Vergleich fest"
-            match Server.Api.budgetMonthFor (Server.YnabTarget.decide (Some "t") (Some "b") None) sharedMonth (fun _ _ -> port) source (DateOnly.FromDateTime (t0.AddSeconds 5.)) (t0.AddSeconds 5.) |> run with
+            match Server.Api.budgetMonthFor (Server.YnabTarget.explain (Some "t") (Some "b") None |> Result.toOption) sharedMonth (fun _ _ -> port) source (DateOnly.FromDateTime (t0.AddSeconds 5.)) (t0.AddSeconds 5.) |> run with
             | Ok month -> Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "Lesen: YNABs Wert als Vergleich"
             | Error e -> failtest e
 
