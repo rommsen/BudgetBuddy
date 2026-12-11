@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 12:35 -- Batch started: [budgeting-m4r3z]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
+**Parallel:** scoped — builder named budgeting-m4r3z
+
+---
+
 ## 2026-12-11 12:35 -- Modeling / Promoted: budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
 
 **Type:** Modeling / Promote
