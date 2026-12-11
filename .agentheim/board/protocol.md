@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:17 -- Batch started: [budgeting-mz7gg, budgeting-ys1w7]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)", budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
+**Parallel:** yes (2 workers, keine Überschneidung im Code: mz7gg Server und Budget-Seite, ys1w7 Components/Reports)
+
+---
+
 ## 2026-12-11 09:13 -- Work session ended
 
 **Type:** Work / Session end
