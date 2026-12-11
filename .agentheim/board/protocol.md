@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 19:44 -- Review-Lauf: 6e9f183f..55d23ee0 (banking-import-rw1j5, infrastructure-yr83a)
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-rw1j5 (Abruf prüft nur gegen das Kassenbuch), infrastructure-yr83a (Service Worker /api/ per NetworkOnly)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 9, verworfen 0, Rückfrage 1 (Kennung [worker], Roman: neue Kennung), Ticket 0, Kann-Sammlung 3
+**Commits:** 76847349, bf65f51e, e8aab45c
+**Verworfen:** keine. Vorschlag 7 von review-tests (Cache-Prüfung im Worker-Test) bleibt, weil die Task sie verlangt. W1 von review-tests (AC10-Test löschen) widerspricht der Verifier-Forderung aus Iteration 1; gelöscht nach Doktrin Punkt 6/7, AC10 belegt durch den Wegfall von DuplicateComparisons.
+**Verifikation:** VERIFY: PASS (dotnet 7014 grün, node 463 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-11 19:18 -- Task verified and completed: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
 
 **Type:** Work / Task completion
