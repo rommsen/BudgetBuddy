@@ -1,6 +1,6 @@
 ---
 name: review-agents
-description: Wählt für die aktuelle Arbeit die passenden Review-Agents (review-backend, review-frontend, review-design, review-tests), lässt sie laufen, prüft jeden Fund am Code und behebt ihn selbst. Tickets nur in Ausnahmefällen. Aufruf mit /review-agents, optional mit Task-Id, Commit-Bereich oder BC. Typisch nach einem /agentheim:work-Lauf.
+description: Wählt für die aktuelle Arbeit die passenden Review-Agents (review-backend, review-frontend, review-design, review-tests), lässt sie laufen, prüft jeden Fund am Code und behebt ihn selbst. Tickets nur in Ausnahmefällen. Aufruf mit /review-agents, optional mit Task-Id, Commit-Bereich oder BC. Läuft nach jeder Welle von /agentheim:work ohne Rückfrage, auch nach der letzten (CLAUDE.md, Override C).
 ---
 
 # /review-agents: Review der aktuellen Arbeit, Funde selbst beheben
