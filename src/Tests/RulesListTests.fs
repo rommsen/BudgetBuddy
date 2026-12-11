@@ -763,8 +763,8 @@ let rootTests =
                 Expect.equal same.Rules.Categories categories $"kein zweites Laden aus %A{categories}"
                 Expect.isEmpty cmd "kein Aufruf"
             let noYnab, cmd = load (onRules (Success (settingsOf None)) NotAsked)
+            // Dass dabei getCategories genau einmal läuft, prüft LedgerCategoriesAwaitSettingsTests.
             Expect.equal noYnab.Rules.Categories Loading "ohne YNAB lädt es"
-            Expect.isNonEmpty cmd "ohne YNAB ein Aufruf"
             let noSettings, cmd = load (onRules (Failure "x") NotAsked)
             Expect.isTrue (RemoteData.isFailure noSettings.Rules.Categories) "ohne Settings ein Fehler"
             Expect.contains (dispatched cmd) (State.SettingsMsg Components.Settings.Types.LoadSettings) "Settings neu"
