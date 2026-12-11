@@ -1,7 +1,7 @@
 ---
 id: infrastructure-yr83a
 title: "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
-status: todo
+status: doing
 type: bug
 context: infrastructure
 created: 2026-12-11

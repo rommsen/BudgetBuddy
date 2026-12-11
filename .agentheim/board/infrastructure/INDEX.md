@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 64
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **infrastructure-yr83a** — "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft" (bug) — `todo/infrastructure-yr83a-firefox-worker-bricht-post-nach-proxy-neustart-ab.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **infrastructure-yr83a** — "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft" (bug) — `doing/infrastructure-yr83a-firefox-worker-bricht-post-nach-proxy-neustart-ab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
