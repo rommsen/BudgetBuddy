@@ -4,7 +4,23 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 14:55. Deployt am 2026-12-11 um 14:55 auf Romans Auftrag (Stand 901cf9e1: budgeting-m4r3z samt Review-Fixes), Sweeps grün (56), alle Container healthy. Nicht nach GitHub gepusht.
+Zuletzt aktualisiert: 2026-12-11 19:50. Deployt ist weiter der Stand 901cf9e1 (2026-12-11 14:55). Auf `main` liegen seitdem
+banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes, nicht deployt, nicht nach GitHub gepusht.
+
+- **2026-12-11 abends (Abruf nur gegen das Kassenbuch, Firefox-Worker):** banking-import-rw1j5 (Abruf prüft Duplikate und
+  Order-ID nur gegen das Kassenbuch) ist integriert (55d23ee0): Comdirect und ING lesen keine YNAB-Buchungen mehr, buchen
+  auch ohne YNAB, die Wartemarke trägt die Kassenbuch-Buchung und den neuen Satz, die Schattenprüfung ist ausgebaut
+  (Tabelle bleibt stehen). Nachtrag in ADR 0110, ADR 0093 Punkt 8 aufgehoben. Verifier FAIL in Iteration 1
+  (Rückbau-Wächter), PASS in Iteration 2. infrastructure-yr83a (Service Worker beantwortet /api/ per NetworkOnly) ist
+  integriert (4ef07aeb), Verifier PASS in Iteration 1, Nachtrag in ADR 0010. `/review-agents` mit review-backend und
+  review-tests: 9 Funde behoben (76847349, bf65f51e, e8aab45c), darunter Kandidaten fest nach Datum sortiert, ein Test
+  für die abgelöste YNAB-Id und ein lautes Scheitern statt stillem Push bei einem unsicheren Duplikat ohne Treffer.
+  Neue Browser-Kennung `[worker]` (Entscheidung Roman). Gate VERIFY: PASS (dotnet 7014, node 463). Ein Gate-Lauf hing
+  40 min in `scripts/remoting-roundtrip.test.mjs` (Worker änderte Server-Dateien während des Laufs), danach nicht mehr.
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag. Danach Prüfliste: Gegenprobe Firefox mit Proxy-Neustart
+  (Conductor startet den Proxy), neuer Satz an der Wartemarke, „Übertrag schlägt Payee“. Vorschlag:
+  `/architecture-review banking-import` (11 erledigte Tasks seit dem letzten Bestandsreview) und
+  `/architecture-review budgeting`. Danach ynab-sync-t62zr (Schalter) verfeinern.
 
 - **2026-12-11 nachmittags (Zurücklegen oder Auffüllen bis):** Anlass war Romans Meldung „laut BB alle Targets erfüllt, laut
   YNAB 143,30 € underfunded“. Ursache: BB rechnete bei NEED mit Fälligkeit immer wie „Auffüllen bis“ und zählte den Übertrag
