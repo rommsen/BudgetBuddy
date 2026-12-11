@@ -64,5 +64,9 @@ Januarhälfte 2027) entscheidet das Kassenbuch allein (ADR 0110 Punkt 3).
 - Am 11.12. neu gefasst: Erfassen auf dem Comdirect-Konto ist gesperrt (ledger-at63w, ADR 0110 Punkt 4). d11 ist jetzt
   ein echter Übertrag ING-Girokonto nach Comdirect, vorher in BB auf dem ING-Konto erfasst. Erwartet je Abruf (ING und
   Comdirect) beide Urteile unsicher, Klasse „gleich“ (Übertrag mit Betrag und Tag ±1).
+- d11 erledigt am 11.12. (Übertrag 5 € ING nach Comdirect): Log „Schattenprüfung ING Girokonto: 1 geprüft, 1 gleich“
+  (15:48 UTC) und „Schattenprüfung Comdirect: 1 geprüft, 1 gleich“ (16:06 UTC). Zwei Tabellenzeilen, beide Urteile
+  „unsicheres Duplikat“, Klasse „gleich“; die Treffer im Kassenbuch sind die beiden Seiten des Übertrags, jede mit
+  genau der YNAB-Id verknüpft, die YNAB getroffen hat. Vom Conductor gelesen.
 - Erst danach verfeinern und promoten.
 
