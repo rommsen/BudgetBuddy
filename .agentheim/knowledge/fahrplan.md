@@ -4,7 +4,21 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 12:15. Deployt am 2026-12-11 um 12:13 auf Romans Auftrag (Stand cc08b561: banking-import-xmn6m, budgeting-ys1w7, budgeting-mz7gg und budgeting-h4r7n samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub gepusht.
+Zuletzt aktualisiert: 2026-12-11 14:45. Zuletzt deployt am 2026-12-11 um 12:13 (Stand cc08b561). Seitdem auf main, nicht deployt: budgeting-m4r3z samt Review-Fixes. Nicht nach GitHub gepusht.
+
+- **2026-12-11 nachmittags (Zurücklegen oder Auffüllen bis):** Anlass war Romans Meldung „laut BB alle Targets erfüllt, laut
+  YNAB 143,30 € underfunded“. Ursache: BB rechnete bei NEED mit Fälligkeit immer wie „Auffüllen bis“ und zählte den Übertrag
+  (Grundsteuer: BB 0, YNAB 58,39). budgeting-m4r3z (Zurücklegen oder Auffüllen bis bei Fälligkeit) ist integriert (5ffb85d2),
+  Verifier FAIL in Iteration 1 (README-Eintrag Fehlbetrag), PASS in Iteration 2. Formel „Zurücklegen“ zählt die Zuweisungen der
+  Periode aus BBs Faltung, Feld „Ansparen“ im Target-Formular, am Handy „Target speichern“ im festen Fuß (Entscheidungen Roman:
+  Periodenbeginn wie bisher, keine Skizze, keine Lücke in goalGaps, fester Fuß, Feldname „Ansparen“). Nachtrag in ADR 0084.
+  `/review-agents` mit allen vier Agents: 22 Funde behoben (470ba05d bis 7cecc2b8), darunter ein Geldfehler (Zurücklegen ohne
+  Rhythmus hätte jeden Monat neu gefordert) und eine Testlücke ohne YNAB-Ziel. Gate VERIFY: PASS (dotnet 7024, node 460).
+  Bis zum Deploy: Grundsteuer in YNAB auf „Refill up to“ stellen und in BB nicht ändern (BB schreibt sonst Set Aside zurück).
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag (`scripts/deploy.sh` läuft die Sweeps). Danach Prüfliste: Feld „Ansparen“
+  ansehen, Grundsteuer in BB auf „Auffüllen bis“ stellen und YNABs Underfunded vergleichen (Rest 84,91 €). Vorschlag:
+  `/architecture-review budgeting` (13 erledigte Tasks seit dem Bestandsreview vom 05.12.). Danach ynab-sync-t62zr (Schalter)
+  verfeinern.
 
 - **2026-12-11 mittags (Historie ohne YNAB-Ziel):** budgeting-h4r7n (Historie ohne YNAB-Ziel) ist integriert (7ad3efdf),
   Verifier PASS in Iteration 1. Ohne YNAB-Ziel zeigen Tab Historie und Allgemeine Historie eine Bewegung ohne Ergebnis

@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 14:40 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 2h05m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** budgeting-m4r3z: 3 (Layout-Entscheidung Roman, README-Delta)
+**Commits:** 11
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests; 22 behoben
+**Bestandsreview:** seit Bestandsreview: budgeting (2026-12-05) 13 erledigte Tasks des BC; /architecture-review budgeting vorgeschlagen.
+
+---
+
 ## 2026-12-11 14:40 -- Review-Lauf: budgeting-m4r3z
 
 **Type:** Review / Review-Lauf
