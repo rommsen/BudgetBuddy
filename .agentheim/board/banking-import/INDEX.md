@@ -48,15 +48,6 @@ research touching this BC, and concept synthesis pages.
 - **banking-import-pg8ba** — "CAMT.052-Leser und ING-Importschlüssel in reinem F# (`ING:` plus 28 Hex aus der kanonischen Zeile v1), festgehalten an synthetischen Beispieldokumenten" (feature) — `done/banking-import-pg8ba-camt052-leser-und-ing-importschluessel.md`
 - **banking-import-qtta4** — "Abruf mit Buchen wird quellneutral (ImportScheme, ImportCandidate, BankFetchFailed ohne ComdirectError), Comdirect verhält sich unverändert" (refactor) — `done/banking-import-qtta4-quellneutraler-abruf-mit-buchen.md`
 - **banking-import-xhvs8** — "FinTS-Sidecar `fints-sidecar/` mit python-fints 5.0.1, Endpunkte /v1/accounts, /v1/statements, /health und Vertrag als Beispiel-JSON, getestet ohne echte Bank" (feature) — `done/banking-import-xhvs8-fints-sidecar-mit-vertrag.md`
-- **banking-import-r28hx** — "Alle Konten per FinTS selbst abrufen (zuerst ING), damit YNABs eigener Abruf und Abgleich wegfallen" (feature) — `done/banking-import-r28hx-fints-fuer-alle-konten.md`
-- **banking-import-y7m4r** — "Spike: FinTS-Sonde gegen die ING klärt Konten, MT940-Referenzen, Depot und Bibliothek, bevor banking-import-r28hx verfeinert wird" (spike) — `done/banking-import-y7m4r-fints-sonde-gegen-die-ing.md`
-- **banking-import-ns4re** — "Abrufen ohne Toast (R3): Meldungen im Sheet, solange es offen ist; Ergebnis und Fehler nach geschlossenem Sheet in der Meldungsleiste" (feature) — `done/banking-import-ns4re-abrufen-ohne-toast.md`
-- **banking-import-vwhfm** — "Einstellungen ohne Toast (R3): „✓ Gespeichert“ am Abschnitt oder Feld, Fehler rot unter dem Feld, Bankstatus und Push-TAN im Abschnitt, alle Texte deutsch" (feature) — `done/banking-import-vwhfm-einstellungen-und-abrufen-ohne-toast.md`
-- **banking-import-pknvp** — "Ein YNAB-Übertrag mit gleichem Betrag und Tag gilt beim Import nicht als mögliches Duplikat, weil der Payee nicht passt (DuplicateDetection.fs)" (bug) — `done/banking-import-pknvp-uebertrag-als-moegliches-duplikat.md`
-- **banking-import-t4raw** — "Automatisch abrufen im Intervall: ein Hintergrunddienst bucht neue Umsätze direkt ins Kassenbuch, Vorgabe an, alle 360 Minuten, in den Einstellungen abschaltbar, nie eine Push-TAN" (feature) — `done/banking-import-t4raw-zeitgesteuertes-vorbereiten-zur-pruefung.md`
-- **banking-import-d0fey** — "Import direkt ins Kassenbuch: „Abrufen“ bucht neue Umsätze ohne Prüfsitzung sofort in Kassenbuch und YNAB als „zu prüfen“, unsichere Duplikate warten im Kassenbuch, der Sync-Ablauf schrumpft auf das Sheet „Abrufen“" (feature) — `done/banking-import-d0fey-import-direkt-ins-kassenbuch.md`
-- **banking-import-bftq0** — "Status der Bankverbindung sichtbar, Bank trennen" (feature) — `done/banking-import-bftq0-status-bankverbindung-und-verlustmeldung.md`
-- **banking-import-v8n3k** — "Verbindungstest bei Connected prüft über den Umsatzabruf, der Kontenabruf fliegt raus" (bug) — `done/banking-import-v8n3k-verbindungstest-bei-connected-scheitert-vermutlich-am-konten.md`
 <!-- done-list:end -->
 
 ### Backlog
