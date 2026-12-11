@@ -5,6 +5,24 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 08:46 -- Modeling / Captured: banking-import-tjdjg - "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Recherche, ob Comdirect per FinTS statt REST laufen kann: gleiche Reference für Dedup, TAN-Häufigkeit. Niedrige Dringlichkeit.
+
+---
+
+## 2026-12-11 08:46 -- Modeling / Captured: banking-import-xmn6m - "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
+
+**Type:** Modeling / Capture
+**BC:** banking-import
+**Filed to:** todo
+**Summary:** Comdirect-Abruf scheitert gelegentlich an HTTP 429. Wiederholversuch nach kurzer Pause für Umsatzseiten und Saldo, verständlicher Satz bei bleibendem 429.
+
+---
+
 ## 2026-12-10 22:51 -- Modeling / Captured: ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Texte, Knöpfe, Einstellungen und Hinweise (Etappe 4 Punkt 7)"
 
 **Type:** Modeling / Capture
