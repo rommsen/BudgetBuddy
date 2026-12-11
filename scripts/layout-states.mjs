@@ -1155,7 +1155,7 @@ export const STATES = [
     },
   },
   // budgeting-k8wq3: Tab Target einer Kategorie mit Target, Target speichern ohne Scrollen im 500-px-Sheet. Mit dem
-  // Feld „Art“ (budgeting-m4r3z).
+  // Feld „Ansparen“ (budgeting-m4r3z).
   {
     name: "budget-target",
     route: "/budget",
@@ -1164,7 +1164,7 @@ export const STATES = [
     open: async (page, { mobile }) => {
       await openInspector(page, mobile, "Essen", "Target");
       await page.locator('[data-testid="target-amount"] input:visible').waitFor();
-      // budgeting-m4r3z: Essen hat ein NEED-Target, das Feld „Art“ steht unter dem Rhythmus.
+      // budgeting-m4r3z: Essen hat ein NEED-Target, das Feld „Ansparen“ steht unter dem Rhythmus.
       await page.locator('[data-testid="target-set-aside-choice"]:visible').waitFor();
     },
     primary: (page) => page.locator('[data-testid="target-save"] button:visible'),
@@ -1322,7 +1322,11 @@ export const STATES = [
       const row = page.locator('[data-testid="target-check-row"]').filter({ hasText: "Essen" });
       await row.getByRole("button", { name: "Anpassen …" }).click();
       await page.locator('[data-testid="target-check-form"]:visible').first().waitFor();
+      // budgeting-m4r3z: mit dem Feld „Ansparen“ (Essen ist NEED monatlich) steht „Target speichern“ am Handy im festen
+      // Fuß neben „Abbrechen“ und bleibt ohne Scrollen erreichbar.
+      await page.locator('[data-testid="target-set-aside-choice"]:visible').first().waitFor();
     },
+    primary: (page) => page.locator('[data-testid="target-save"] button:visible'),
   },
   // budgeting-pscgb: die Seite Kategorien (Budget, Menü "Kategorien verwalten").
   {
