@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 21:42 -- Modeling / Refined: banking-import-m7b3z - Abruf bucht ohne YNAB-Ziel ohne Push
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Nach rw1j5 neu gefasst: Ziel des Abrufs löst ohne YNAB-Ziel ohne Push auf (Push als option), pushBankImports und confirmEntryIsNew schreiben ohne Ziel nur ins Kassenbuch, neuer Fall in PushToYnabWriteBack. Entscheidung Roman: Texte der wartenden Buchung und der Toast nach „Ist neu“ ohne YNAB-Bezug schon in dieser Task, nicht erst in ynab-sync-hvgyk.
+
+---
+
 ## 2026-12-11 19:44 -- Work session ended
 
 **Type:** Work / Session end
