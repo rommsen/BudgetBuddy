@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 22:35 -- Review-Lauf: 95f8dce6 (banking-import-m7b3z)
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-m7b3z (Abruf und „Ist neu“ ohne YNAB-Ziel nur ins Kassenbuch)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 12, verworfen 4, Rückfrage 0, Ticket 0, Kann-Sammlung 3
+**Commits:** a48c8411, 59a97008, b270ee5e
+**Verworfen:** Grenzfall Duplikat wartet auf Gegenbuchung (kommt nicht vor: Gegenbuchungen entstehen ohne Wartemarke, Domain.fs), gemeinsamer Name für BookedInBbOnly und WrittenInBbOnly (verschiedene Typen, ein Name wäre verwechselbar), Umbau der Schleife in pushBankImports (korrekt, nur Risiko), Test für WrittenInBbOnly bei „Erneut senden“ (Fall nicht erreichbar). Dazu zwei veraltete Sätze in der ledger-README nachgezogen, die Gate und Verifier nicht fanden.
+**Verifikation:** VERIFY: PASS (dotnet 7028 grün, node 463 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-11 22:24 -- Task verified and completed: banking-import-m7b3z - "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB, „Ist neu“ bucht ohne Push"
 
 **Type:** Work / Task completion
