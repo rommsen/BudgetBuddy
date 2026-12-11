@@ -29,21 +29,30 @@ Produktion keinen Aufrufer.
   nie zurückgesetzt. Kein Endpoint setzt sie in dieser Task; Tests setzen sie direkt.
 - `YnabTarget.decide` bekommt den Schalter als dritten Wert: ist er gesetzt, gibt es kein Ziel, egal was in Token und
   Budget steht. `readWith`, `activeWith` und `Api.ynabAccessWith` (Übernahme, Referenz) folgen damit von selbst.
-- Jede Stelle, die heute Token und Budget roh liest, läuft über die eine Entscheidung (Stand 2026-12-11):
-  - Spiegel: `Ledger.CommandHandlers.mirrorYnabBudget` (um 1956) und damit `triggerMirrorInBackground` und
-    `retryPushToYnab`.
-  - Budget-Seite: `budgetApiWith` liest `ynabSettingsWith` (Api.fs um 1981), dazu die Stelle um 2142.
-  - Import: `importTargetOfAccountWith` (um 572), soweit `banking-import-m7b3z` sie nicht schon umgestellt hat.
-  - Kassenbuch: `loadYnabTransactionsOfAccount` (um 865), `entryPushWith` (um 1108).
-  - Einstellungen: `getBudgets` (um 708) und `testYnabConnection` (um 354).
+- Jede Stelle, die heute Token und Budget roh liest oder `decide` mit beiden Werten selbst ruft, läuft über die eine
+  Entscheidung (Stand 2026-12-11 spät, nach `banking-import-m7b3z`, Zeilen in `src/Server/Api.fs`, wenn nicht anders
+  genannt):
+  - Spiegel: `Ledger.CommandHandlers.mirrorYnabBudget` (CommandHandlers.fs um 1981) und damit
+    `triggerMirrorInBackground` und `retryPushToYnab`.
+  - Budget-Seite: `budgetApiWith` liest `ynabSettingsWith` (um 1906, 1952, 2113) und ruft `YnabTarget.decide` mit
+    Token und Budget selbst (um 1504, 1528, 1572, 1603, 1857, 2017), dazu `withYnabPort` und `withYnabPortText`
+    (um 1440 bis 1475) und `Budgeting.Categories.ynabTarget` (Categories.fs um 31). Vorschlag: diese Stellen lesen das
+    Ziel (`readWith`) statt Token und Budget, dann braucht kein Aufrufer den dritten Wert von `decide`.
+  - Kassenbuch: `entryPushWith` (um 1070, liest die Schlüssel noch als Zeichenkette). `loadYnabTransactionsOfAccount`
+    gibt es seit `banking-import-rw1j5` nicht mehr.
+  - Import: `importTargetOfAccountWith` (um 574) liest seit `banking-import-m7b3z` über `YnabTarget.readWith` und folgt
+    damit von selbst; der Test je Stelle gilt trotzdem.
+  - Einstellungen: `getBudgets` (um 706), `getBudgetDetails` (um 714) und `testYnabConnection` (um 355).
   - `YnabTarget.settingsWith` bleibt nur für Stellen, die beide Werte zum Anzeigen brauchen; jede Nutzung ist im
     Outcome einzeln begründet.
 - Ohne YNAB: `mirrorYnabBudget` ruft YNAB nicht und meldet den festen Satz „BB läuft ohne YNAB.“ als Ergebnis (kein
   Lauf-Status „fehlgeschlagen“). Öffnen des Kassenbuchs, PWA im Vordergrund, ein Push und Bob lösen keinen Lauf aus.
   `getBudgets` und `testYnabConnection` antworten mit demselben Satz ohne YNAB-Aufruf.
 - `TakeoverWorker` und `ReferenceWorker` stehen ohne YNAB still, ohne Log-Zeile je Takt.
-- Der Client lädt die Kategorien für Regeln und Kassenbuch-Filter auch ohne YNAB-Budget (Client/State.fs um 526,
-  766, 845, 910: heute nur mit `DefaultBudgetId`). `ledgerCategoriesSetupGap` meldet ohne YNAB keine Lücke.
+- Der Client lädt die Kategorien für Regeln und Kassenbuch-Filter auch ohne YNAB-Budget (Client/State.fs um 529,
+  766, 845, 910: heute nur mit `DefaultBudgetId`). `ledgerCategoriesSetupGap` meldet ohne YNAB keine Lücke. Der Server
+  liest `getCategories` schon aus BB (`categoryPickerWith`) und übergeht die `YnabBudgetId`; ändert sich die Signatur
+  in `src/Shared/Api.fs`, die Playwright-Fixtures im selben Schritt nachziehen.
 - Zielkonten von Bob und Abruf bleiben in dieser Task als YNAB-Konto-Id in den Einstellungen gespeichert. Sie lösen
   sich schon heute allein über `ledger_accounts` auf (`findAccountByYnabAccountId`, `resolveQuickAddAccountWith`,
   ING `mirroredYnabAccountsWith`), ohne YNAB-Aufruf. Abweichung von der Fassung vom 2026-12-10 („aus
@@ -55,7 +64,7 @@ Produktion keinen Aufrufer.
 - [ ] GIVEN Token und Budget gesetzt und „ohne YNAB“ gesetzt, WHEN `YnabTarget.decide` entscheidet, THEN gibt es kein
       Ziel; ohne „ohne YNAB“ entscheidet es wie vorher (reine Tests, alle Kombinationen).
 - [ ] GIVEN „ohne YNAB“ und YNAB-Ports, die werfen, WHEN je Stelle der Liste in „What“ aufgerufen wird (Spiegel,
-      Budget-Seite lesen und jeder Budget-Befehl, Import-Ziel, Kontobuchungen aus YNAB, `entryPushWith`, `getBudgets`,
+      Budget-Seite lesen und jeder Budget-Befehl, Import-Ziel, `entryPushWith`, `getBudgets`, `getBudgetDetails`,
       `testYnabConnection`), THEN ruft keine YNAB, und jede verhält sich wie ohne YNAB-Ziel bzw. antwortet mit „BB
       läuft ohne YNAB.“. Ein Test je Stelle auf Handler- oder Adapter-Ebene.
 - [ ] GIVEN „ohne YNAB“, WHEN eine Buchung in BB erfasst wird, Bob bucht oder `retryPushToYnab` läuft, THEN startet
@@ -81,6 +90,7 @@ Produktion keinen Aufrufer.
 - Der Token bleibt beim Umschalten gespeichert und wird nur nicht mehr gelesen; er fällt mit dem Rückbau weg
   (Roman, 2026-12-11).
 - Sichtbare YNAB-Texte bleiben in dieser Task unverändert; sie verschwinden mit `ynab-sync-hvgyk`.
-- Hängt an `banking-import-m7b3z` (Abruf ohne Ziel ohne Push), das an `banking-import-rw1j5` hängt (Umstieg der
-  Duplikatprüfung nach der Durchsicht der Schattenprüfung im Januar).
+- `budgeting-mz7gg` (Budget ohne YNAB) und `banking-import-m7b3z` (Abruf ohne Ziel ohne Push) sind erledigt; der
+  Abruf liest seit `banking-import-rw1j5` keine YNAB-Buchungen mehr. Stellenliste am 2026-12-11 spät am Code
+  nachgezogen.
 - Export aus YNAB (ohne Targets und Notizen) macht Roman vor dem 2. Februar von Hand.
