@@ -49,7 +49,7 @@ let private budgetCategory (available: decimal) (under: decimal option) (pause: 
       Available = eur available
       Underfunded = under |> Option.map eur
       Target = Some target
-      Pause = pause; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Pause = pause; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private pauseEvent (id: Guid) : HistoryPause =
     { EventId = id
@@ -89,7 +89,7 @@ let private domainTests =
         test "Targets anwenden überspringt eine in BB pausierte Kategorie mit Fehlbetrag" {
             let paused = budgetCategory 0m (Some 50m) (Some PausedInBb)
             let open' = { budgetCategory 0m (Some 20m) None with Id = Guid.NewGuid(); Name = "Essen" }
-            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; ToBeBudgetedByBb = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
+            let month = { Month = "2026-11-01"; ToBeBudgeted = eur 500m; ToBeBudgetedInYnab = None; CopiedAt = None; Groups = [ { Name = "Alltag"; Categories = [ paused; open' ] } ] }
             match Domain.planTargetApplication month with
             | Ok preview ->
                 Expect.equal (preview.Lines |> List.map (fun l -> l.CategoryId)) [ open'.Id ] "nicht in den Zeilen"
@@ -499,11 +499,12 @@ let private boundaryTests =
             Expect.isOk (Server.Validation.validateTargetPauseRequest current "2026-11-01" (request (Guid.NewGuid()))) "laufend"
         }
         test "Der Live-Anschluss liest Token und Budget für Pausieren aus den Settings" {
-            // Ohne Budget endet der Weg vor dem Netz: die Meldung zeigt, dass das Token ankam.
+            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz bei BBs Monat, den es
+            // für 2099 nicht gibt.
             let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
             let api = Server.Api.liveBudgetApi setting (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
             let result = api.setTargetPause "2099-01-01" (request (Guid.NewGuid())) |> run
-            Expect.equal result (Error "Kein Standard-Budget konfiguriert (Settings)") "bis zum Budget gekommen"
+            Expect.equal result (Error QueryHandlers.NoBbMonthText) "ohne YNAB-Ziel BBs Monat"
         }
         test "Über die BudgetApi: pausieren mit Uhr und Monatsart aus Berlin" {
             Budgeting.Persistence.initializeBudgetingSchema ()

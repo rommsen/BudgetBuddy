@@ -33,13 +33,13 @@ const category = (n, name, assigned, available) => ({
   Target: null,
   Pause: null,
   OpenWriteBack: null,
-  CarryoverByBb: null, ActivityInYnab: null,
+  CarryoverInYnab: null, ActivityInYnab: null,
 });
 
 const monthFixture = (key) => ({
   Month: key,
   ToBeBudgeted: eur(500),
-  CopiedAt: null, ToBeBudgetedByBb: null,
+  CopiedAt: null, ToBeBudgetedInYnab: null,
   Groups: [
     {
       Name: "Alltag c5w2n",

@@ -10,10 +10,10 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
+- **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 99
+- **Doing:** 0
+- **Done:** 100
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-mz7gg** — "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)" (feature) — `doing/budgeting-mz7gg-budget-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-mz7gg** — "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)" (feature) — `done/budgeting-mz7gg-budget-ohne-ynab.md`
 - **budgeting-ys1w7** — Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt (feature) — `done/budgeting-ys1w7-report-gruppen-zu-und-schalter.md`
 - **budgeting-rp097** — Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat (feature) — `done/budgeting-rp097-buchungen-zu-einem-betrag-im-report.md`
 - **budgeting-jjy6p** — Seite „Reports“ mit dem Report „Ausgaben je Kategorie und Monat“, Einnahmen nach Payee, Gruppen mit Zwischensumme, Durchschnitt und Summe (feature) — `done/budgeting-jjy6p-report-ausgaben-je-kategorie-und-monat.md`
@@ -64,6 +64,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **budgeting-h4r7n** — "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen" (bug) — `backlog/budgeting-h4r7n-historie-ohne-ynab-ziel-bewegungen-ohne-ergebnis-nicht-als-n.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 - **budgeting-bk6tq** — "Spike: Ausgaben am Monatswechsel. Wann kommen Buchungen bei Comdirect und ING an (vorgemerkt, gebucht, welches Datum), und was heißt das für Auffüllen auf einen festen Betrag am Monatsersten?" (spike) — `backlog/budgeting-bk6tq-vortrag-ab-dem-ersten-tag.md`

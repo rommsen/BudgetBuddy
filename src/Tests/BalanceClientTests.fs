@@ -22,7 +22,7 @@ let private category (n: int) name (available: decimal) : BudgetCategory =
       Available = eur available
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private food = category 1 "Lebensmittel" 187.70m
 let private drugstore = category 2 "Drogerie" 48.10m
@@ -36,7 +36,7 @@ let private monthKey = "2026-11-01"
 let private monthOf (toBeBudgeted: decimal) : BudgetMonth =
     { Month = monthKey
       ToBeBudgeted = eur toBeBudgeted
-      ToBeBudgetedByBb = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; CopiedAt = None
       Groups =
         [ { Name = "Lebenshaltung"; Categories = [ food; drugstore; restaurant; overdrawn ] }
           { Name = "Rücklagen"; Categories = [ holiday; empty; off ] }

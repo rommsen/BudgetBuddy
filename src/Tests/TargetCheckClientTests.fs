@@ -58,12 +58,12 @@ let private checkData : TargetCheckData =
 
 let private budgetCategory (id: Guid) (name: string) (target: Target option) : BudgetCategory =
     { Id = id; Name = name; Assigned = eur 0m; Activity = eur 0m; Available = eur 0m
-      Underfunded = None; Target = target; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Underfunded = None; Target = target; Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private budgetMonth (month: string) : BudgetMonth =
     { Month = month
       ToBeBudgeted = eur 0m
-      ToBeBudgetedByBb = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; CopiedAt = None
       Groups =
         [ { Name = "Haushalt"
             Categories =

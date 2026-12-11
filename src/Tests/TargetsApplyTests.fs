@@ -27,12 +27,12 @@ let private category name (assigned: int64) (under: int64 option) (snoozed: bool
       Available = eur assigned
       Underfunded = under |> Option.map eur
       Target = None
-      Pause = (if snoozed then Some PausedInBb else None); OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Pause = (if snoozed then Some PausedInBb else None); OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthOf (tbb: int64) (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur tbb
-      ToBeBudgetedByBb = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private planOk month =
@@ -848,8 +848,9 @@ let private wiringTests =
             let setting key = async { return (if key = "ynab_token" then Some "das-token" else None) }
             let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
             let api = Server.Api.liveBudgetApi setting berlin
-            let result = api.assignMoney "2026-12-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run
-            Expect.equal result (Error "Kein Standard-Budget konfiguriert (Settings)") "bis zum Budget gekommen"
+            // Ohne Budget gibt es kein YNAB-Ziel (budgeting-mz7gg): der Weg endet vor dem Netz bei BBs Monat.
+            let result = api.assignMoney "2098-03-01" { CategoryId = Guid.NewGuid(); Assigned = eur 1000L; CommandId = None } |> run
+            Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "ohne YNAB-Ziel BBs Monat"
     ]
 
 

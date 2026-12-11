@@ -183,10 +183,10 @@ type BudgetCategory = {
     /// die des Kassenbuchs; gegen dieses Feld vergleicht der Hinweis „Abweichung Kassenbuch/YNAB“ im Detail. `None`
     /// ohne Stand und bei einem älteren Server, dann gibt es keinen Hinweis.
     ActivityInYnab: Money option
-    /// BBs eigener Vortrag der Kategorie aus der Kette ab dem jüngsten Anker (budgeting-q2h9k, ADR 0107 Punkt 5). Die
-    /// Seite zeigt weiter den Vortrag aus dem YNAB-Stand; gegen ihn vergleicht der Hinweis „Vortrag BB: x, YNAB: y“ im
-    /// Detail. `None` ohne Anker, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
-    CarryoverByBb: Money option
+    /// YNABs Vortrag der Kategorie aus dem YNAB-Stand (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2). Nach dem Ankermonat
+    /// zeigt die Seite BBs Vortrag aus der Kette; gegen dieses Feld vergleicht der Hinweis „Vortrag BB: x, YNAB: y“ im
+    /// Detail. `None` ohne YNAB-Ziel, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
+    CarryoverInYnab: Money option
 }
 
 /// Ist das Target der Kategorie in diesem Monat pausiert? Die einzige Frage der Fachregeln (Fehlt, Frei,
@@ -211,13 +211,14 @@ type BudgetMonth = {
     ToBeBudgeted: Money
     Groups: BudgetGroup list
     /// Wann BB den YNAB-Stand des Monats zuletzt aus YNAB kopiert hat (UTC, budgeting-m5pqn, ADR 0101 Punkt 3).
-    /// Vortrag, Zu verteilen und die Kategorienliste stammen aus diesem Stand. Optional, damit ein älterer Client
-    /// oder Server ohne das Feld weiter liest.
+    /// Bis einschließlich des Ankermonats stammen Vortrag, Zu verteilen und die Kategorienliste aus diesem Stand,
+    /// danach aus BBs Kette und Kategorienliste (budgeting-mz7gg). `None` ohne YNAB-Ziel nach dem Ankermonat. Optional,
+    /// damit ein älterer Client oder Server ohne das Feld weiter liest.
     CopiedAt: DateTime option
-    /// BBs Zu verteilen in YNABs Lesart aus der Kette ab dem jüngsten Anker (budgeting-q2h9k, ADR 0107 Punkt 5): der
-    /// Wert für den Hinweis „BB rechnet: x“ unter „Zu verteilen“. Die Seite zeigt weiter `ToBeBudgeted`. `None` ohne
-    /// Anker, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
-    ToBeBudgetedByBb: Money option
+    /// YNABs Zu verteilen aus dem YNAB-Stand (budgeting-mz7gg, ADR 0107 Nachtrag Stufe 2): der Wert für den Hinweis
+    /// „YNAB: x“ unter „Zu verteilen“. Nach dem Ankermonat ist `ToBeBudgeted` BBs Wert aus der Kette. `None` ohne
+    /// YNAB-Ziel, für Monate bis einschließlich des Ankermonats und bei einem älteren Server.
+    ToBeBudgetedInYnab: Money option
 }
 
 /// Die Antwort des Nachziehens eines Monats (`syncBudgetMonth`, budgeting-ffjk9, ADR 0101 Punkt 6).

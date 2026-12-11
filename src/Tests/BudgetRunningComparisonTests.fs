@@ -287,8 +287,11 @@ let private handlerTests =
                 Expect.equal (rowColumn conn "bb" november (string k), rowColumn conn "ynab" november (string k)) ("0", string ynabCarryover) "Verfügbar BB 0"
                 Expect.stringContains (rowColumn conn "breakdown" november (string k)) $"Abweichung Vortrag={-ynabCarryover}" "Zerlegung"
                 Expect.equal (rowColumn conn "cause" november "to-be-budgeted") "gleich" "Zu verteilen gleich"
-                Expect.equal (categoryIn month k).CarryoverByBb (Some (eur 0L)) "BBs Vortrag im Monat der Seite"
-                Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "BBs Zu verteilen im Monat der Seite"
+                // budgeting-mz7gg: Die Seite zeigt BBs Vortrag 0 (Verfügbar), YNABs Vortrag steht als Vergleich daneben.
+                Expect.equal (categoryIn month k).Available (eur 0L) "BBs Verfügbar im Monat der Seite"
+                Expect.equal (categoryIn month k).CarryoverInYnab (Some (eur ynabCarryover)) "YNABs Vortrag als Vergleich"
+                Expect.equal month.ToBeBudgeted (eur 80000L) "BBs Zu verteilen im Monat der Seite"
+                Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "YNABs Zu verteilen als Vergleich"
 
         testCase "Nachträglich kategorisiert über den Monatswechsel: Zeile von K und Zu verteilen gleich, ohne neuen Anker" <| fun () ->
             let y = freshYear ()
@@ -305,7 +308,7 @@ let private handlerTests =
             Expect.equal (rowColumn conn "cause" november (string k)) "gleich" "Zeile von K"
             Expect.equal (rowColumn conn "cause" november (string uncategorizedId)) "gleich" "Uncategorized"
             Expect.equal (rowColumn conn "cause" november "to-be-budgeted") "gleich" "Zu verteilen"
-            Expect.equal month.ToBeBudgetedByBb (Some (eur 100000L)) "ohne die Überziehung von −10"
+            Expect.equal month.ToBeBudgeted (eur 100000L) "ohne die Überziehung von −10"
             Expect.equal (conn.ExecuteScalar<int64> "SELECT COUNT(*) FROM events WHERE event_type = 'BudgetAnchoredFromYnab'") 1L "kein neuer Anker"
 
         testCase "Zu verteilen in YNABs Lesart: Anker C 300, November Soll 200, Dezember Soll 140, YNAB meldet den November mit 0" <| fun () ->
@@ -317,7 +320,7 @@ let private handlerTests =
             let source = Some (sourceOf connect (ledgerOf []) december)
             sync source connect port t0 december |> changed |> ignore
             let month = sync source connect port t0 november |> changed
-            Expect.equal month.ToBeBudgetedByBb (Some (eur 0L)) "November 0"
+            Expect.equal month.ToBeBudgeted (eur 0L) "November 0"
             Expect.equal (rowColumn conn "cause" november "to-be-budgeted") "gleich" "Zeile für Zu verteilen"
 
             // Ohne die Zuweisung im Dezember (der Dezember ist nicht übernommen): 100.
@@ -326,7 +329,7 @@ let private handlerTests =
             use _ = conn2
             let port2, _ = ynabOf [ ynabMonth $"{y2}-11-01" 100000L 200000L 0L 200000L ]
             let alone = sync (Some (sourceOf connect2 (ledgerOf []) $"{y2}-12-01")) connect2 port2 t0 $"{y2}-11-01" |> changed
-            Expect.equal alone.ToBeBudgetedByBb (Some (eur 100000L)) "November 100"
+            Expect.equal alone.ToBeBudgeted (eur 100000L) "November 100"
 
         testCase "Eine Buchung im Monat nach dem laufenden zählt als Eingabe ihres Monats, die Kette rechnet einen Monat dahinter" <| fun () ->
             let y = freshYear ()
@@ -337,7 +340,7 @@ let private handlerTests =
             let ledger = ledgerOf [ Some k, $"{y}-12-03", -50000L ]
             let port, _ = ynabOf [ ynabMonth november 100000L 0L 0L 0L ]
             let month = sync (Some (sourceOf connect ledger november)) connect port t0 november |> changed
-            Expect.equal month.ToBeBudgetedByBb (Some (eur 50000L)) "min(100, 50); mit Kettenende Dezember wären es 100"
+            Expect.equal month.ToBeBudgeted (eur 50000L) "min(100, 50); mit Kettenende Dezember wären es 100"
             Expect.equal (rowColumn conn "cause" november (string k)) "gleich" "kein Fehler, die Zeile von K steht"
 
         testCase "Ohne Anker tragen beide Felder None und es entsteht keine Zeile, ebenso im Ankermonat" <| fun () ->
@@ -347,13 +350,13 @@ let private handlerTests =
             use _ = conn
             let port, _ = ynabOf [ ynabMonth november 0L 0L 0L 0L ]
             let month = sync (Some (sourceOf connect (ledgerOf []) november)) connect port t0 november |> changed
-            Expect.equal (month.ToBeBudgetedByBb, (categoryIn month k).CarryoverByBb) (None, None) "ohne Anker"
+            Expect.equal (month.ToBeBudgetedInYnab, (categoryIn month k).CarryoverInYnab) (None, None) "ohne Anker"
             Expect.equal (runningRows conn) 0L "keine Zeile"
 
             let conn2, connect2 = chainDb (Some (anchorOf november 0L 0L 0L noAnchorTotals))
             use _ = conn2
             let inAnchorMonth = sync (Some (sourceOf connect2 (ledgerOf []) november)) connect2 port t0 november |> changed
-            Expect.equal (inAnchorMonth.ToBeBudgetedByBb, (categoryIn inAnchorMonth k).CarryoverByBb) (None, None) "im Ankermonat"
+            Expect.equal (inAnchorMonth.ToBeBudgetedInYnab, (categoryIn inAnchorMonth k).CarryoverInYnab) (None, None) "im Ankermonat"
             Expect.equal (runningRows conn2) 0L "keine Zeile im Ankermonat"
 
         testCase "Ein Fehler im Vergleich ändert die Antwort des Nachziehens nicht" <| fun () ->
@@ -372,36 +375,39 @@ let private handlerTests =
             Expect.equal throwingRows 0L "werfend: keine Zeile"
             let failing, _ = answer (fun p -> { p with SaveComparisons = fun _ _ _ _ -> async { return Error "nicht festgehalten" } })
             Expect.equal failing intact "Speichern mit Fehler: dieselbe Antwort"
-            // Eine werfende Kette nimmt nur BBs Werte aus dem Monat.
+            // Eine werfende Kette: der Monat aus dem YNAB-Stand ohne Vergleichswerte. Hier tragen Stand und Kette dieselben
+            // Zahlen, so bleibt nur der Unterschied bei den Vergleichsfeldern.
             let noChain, _ = answer (fun p -> { p with LoadAnchor = fun () -> failwith "Anker weg" })
             let withoutBb (month: BudgetMonth) =
                 { month with
-                    ToBeBudgetedByBb = None
-                    Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> { c with CarryoverByBb = None }) }) }
+                    ToBeBudgetedInYnab = None
+                    Groups = month.Groups |> List.map (fun g -> { g with Categories = g.Categories |> List.map (fun c -> { c with CarryoverInYnab = None }) }) }
             Expect.equal (changed noChain) (withoutBb (changed intact)) "werfender Anker: derselbe Monat ohne BBs Werte"
 
-        testCase "Das Lesen der Seite ruft YNAB nicht, schreibt keine Vergleichszeile und trägt BBs Werte" <| fun () ->
+        // budgeting-mz7gg: Der YNAB-Stand trägt absichtlich andere Zahlen (Zu verteilen 90, Verfügbar 5), die Seite zeigt
+        // BBs (80 und 0) und YNABs als Vergleich. Gegenprobe: die Seite aus dem Stand zeigte 90 und 5.
+        testCase "Nach dem Ankermonat zeigt die Seite BBs Zahlen aus der Kette, YNABs als Vergleich, ohne YNAB-Aufruf und ohne Vergleichszeile" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let conn, connect = chainDb (Some (anchorOf october 100000L -20000L 0L noAnchorTotals))
             use _ = conn
-            let port, calls = ynabOf [ ynabMonth november 80000L 0L 0L 5000L ]
+            let port, calls = ynabOf [ ynabMonth november 90000L 0L 0L 5000L ]
             let source = Some (sourceOf connect (ledgerOf []) november)
             // Der Stand ohne Kette, damit keine Zeile entsteht.
             sync None connect port t0 november |> changed |> ignore
             calls.Clear()
             match QueryHandlers.budgetMonthWithChain source noLedger connect port (t0.AddSeconds 5.) (Server.Budgeting.Domain.monthKeyOf ((t0.AddSeconds 5.))) november |> run with
             | Ok month ->
-                Expect.equal (categoryIn month k).CarryoverByBb (Some (eur 0L)) "BBs Vortrag"
-                Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "BBs Zu verteilen"
-                Expect.equal (categoryIn month k).Available (eur 5000L) "Verfügbar weiter aus dem Stand (ADR 0101)"
-                Expect.equal month.ToBeBudgeted (eur 80000L) "Zu verteilen weiter aus dem Stand (ADR 0101)"
+                Expect.equal (categoryIn month k).Available (eur 0L) "BBs Verfügbar: Vortrag 0 aus der Kette"
+                Expect.equal month.ToBeBudgeted (eur 80000L) "BBs Zu verteilen aus der Kette"
+                Expect.equal (categoryIn month k).CarryoverInYnab (Some (eur 5000L)) "YNABs Vortrag als Vergleich"
+                Expect.equal month.ToBeBudgetedInYnab (Some (eur 90000L)) "YNABs Zu verteilen als Vergleich"
             | Error e -> failtest $"Monat erwartet: {e}"
             Expect.isEmpty (List.ofSeq calls) "kein YNAB-Aufruf"
             Expect.equal (runningRows conn) 0L "keine Vergleichszeile"
 
-        // Gegenprobe: im Zweig ohne Stand in `budgetMonthWithChain` die Kette verworfen (`None` statt `Option.map fst running`).
-        testCase "Das Lesen eines Monats ohne Stand beobachtet ihn und trägt BBs Werte" <| fun () ->
+        // Gegenprobe: im Zweig ohne Stand in `budgetMonthWithChain` die Kette verworfen (`None` statt `chain`).
+        testCase "Das Lesen eines Monats ohne Stand beobachtet ihn und zeigt BBs Werte" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let conn, connect = chainDb (Some (anchorOf october 100000L -20000L 0L noAnchorTotals))
@@ -410,14 +416,15 @@ let private handlerTests =
             let source = Some (sourceOf connect (ledgerOf []) november)
             match QueryHandlers.budgetMonthWithChain source noLedger connect port t0 (Server.Budgeting.Domain.monthKeyOf t0) november |> run with
             | Ok month ->
-                Expect.equal (categoryIn month k).CarryoverByBb (Some (eur 0L)) "BBs Vortrag"
-                Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "BBs Zu verteilen"
+                Expect.equal (categoryIn month k).Available (eur 0L) "BBs Verfügbar"
+                Expect.equal (categoryIn month k).CarryoverInYnab (Some (eur 5000L)) "YNABs Vortrag als Vergleich"
+                Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "YNABs Zu verteilen als Vergleich"
             | Error e -> failtest $"Monat erwartet: {e}"
             Expect.equal (List.ofSeq calls) [ $"FetchMonth {november}" ] "einmal beobachtet"
             Expect.equal (runningRows conn) 0L "keine Vergleichszeile"
 
         // Gegenprobe: in `budgetMonthWithChain` den Fehler der Kette als `Error (YnabError.LocalReadFailed …)` durchreichen.
-        testCase "Scheitert die Kette beim Lesen, kommt der Monat ohne BBs Werte und sonst unverändert" <| fun () ->
+        testCase "Scheitert die Kette beim Lesen, kommt der Monat aus dem YNAB-Stand ohne Vergleichswerte" <| fun () ->
             let y = freshYear ()
             let october, november = $"{y}-10-01", $"{y}-11-01"
             let port, _ = ynabOf [ ynabMonth november 80000L 0L 0L 5000L ]
@@ -435,7 +442,7 @@ let private handlerTests =
                   "scheiternder Anker", (fun p -> { p with LoadAnchor = fun () -> async { return Error "Anker nicht lesbar" } }) ] do
                 let failed = read (Some change)
                 match failed with
-                | Ok month -> Expect.equal (month.ToBeBudgetedByBb, (categoryIn month k).CarryoverByBb) (None, None) $"{name}: beide Felder None"
+                | Ok month -> Expect.equal (month.ToBeBudgetedInYnab, (categoryIn month k).CarryoverInYnab) (None, None) $"{name}: beide Felder None"
                 | Error e -> failtest $"{name}: Monat erwartet: {e}"
                 Expect.equal failed withoutChain $"{name}: Verfügbar und Zu verteilen wie ohne Kette"
 
@@ -499,11 +506,11 @@ let private sharedTests =
             let port, _ = ynabOf [ ynabMonth sharedMonth 80000L 0L 0L 0L ]
             let source = Some (sourceOf connect (ledgerOf []) sharedMonth)
             match Server.Api.syncBudgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source (DateOnly.FromDateTime t0) t0 |> run with
-            | Ok (MonthChanged month) -> Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "Nachziehen"
+            | Ok (MonthChanged month) -> Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "Nachziehen: YNABs Wert als Vergleich"
             | other -> failtest $"geändert erwartet: {other}"
             Expect.isGreaterThan (runningRows conn) 0L "Nachziehen hält den Vergleich fest"
             match Server.Api.budgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) source (DateOnly.FromDateTime (t0.AddSeconds 5.)) (t0.AddSeconds 5.) |> run with
-            | Ok month -> Expect.equal month.ToBeBudgetedByBb (Some (eur 80000L)) "Lesen"
+            | Ok month -> Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "Lesen: YNABs Wert als Vergleich"
             | Error e -> failtest e
 
         testCase "Eine Ausnahme in Kette oder Vergleich steht mit Meldung und Stack im Server-Log" <| fun () ->

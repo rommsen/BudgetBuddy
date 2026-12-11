@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 10:22 -- Task verified and completed: budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
+
+**Type:** Work / Task completion
+**Task:** budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
+**Summary:** Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB
+**Duration:** 1h05m
+**Verification:** PASS (iteration 2)
+**Files changed:** 50
+**Tests added:** 15
+**ADRs written:** 0107 (Nachtrag Stufe 2)
+
+---
+
+## 2026-12-11 10:08 -- Verification failed: budgeting-mz7gg - Budget ohne YNAB
+
+**Type:** Work / Verification failure
+**Task:** budgeting-mz7gg - Budget ohne YNAB
+**Iteration:** 1 of 3
+**Reasons:** Weg Monat ohne YNAB-Ziel (Api.budgetMonthFor) nicht durch Verhalten belegt, Mutant überlebt; Kopfkommentar in BudgetWithoutYnabTests behauptet das Gegenteil
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-11 09:48 -- Task verified and completed: budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
 
 **Type:** Work / Task completion

@@ -4,8 +4,8 @@ title: BB rechnet Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker aus 
 scope: budgeting
 status: accepted
 date: 2026-12-04
-related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s, budgeting-t6w3b]
-related_adrs: [0016, 0083, 0084, 0101, 0106]
+related_tasks: [ledger-w3n8d, budgeting-r6c4t, budgeting-f9m2x, budgeting-j5v7a, budgeting-q2h9k, budgeting-n4k8s, budgeting-t6w3b, budgeting-mz7gg]
+related_adrs: [0016, 0083, 0084, 0101, 0106, 0111, 0112]
 ---
 
 # ADR 0107: Vortrag und Zu verteilen parallel zu YNAB, ab einem Anker
@@ -256,3 +256,44 @@ Gebaut ist davon budgeting-f9m2x (siehe den Nachtrag zum Bau). Die Punkte zu bud
    einmal je Beobachten. Der Anker wird damit seit budgeting-q2h9k in der Produktion gelesen.
 4. Ein Budget-Befehl auf N markiert die YNAB-Stände aller anderen Monate als veraltet (`markOtherMonthsStaleOn`).
 
+## Nachtrag 2026-12-11, Stufe 2 (budgeting-mz7gg): BBs Zahlen gelten, YNAB wird Vergleich
+Etappe 4 Punkt 1 Stufe 2, als eine Task für Lesen und Befehle (Roman, 2026-12-10). Ändert Punkt 5 (Satz „Die Seite
+zeigt bis zur Umschaltung die Werte nach ADR 0101“), Punkt 6 und Punkt 4 des Nachtrags mit Romans Antworten.
+
+1. **BBs Zahlen ab dem Deploy (Roman, 2026-12-11).** Nach dem Ankermonat zeigen Budget-Seite, Übersicht, Leiste
+   Monatserster und Kategorie-Picker Vortrag, Verfügbar und Zu verteilen aus der Kette ab dem Anker
+   (`QueryHandlers.bbMonthWith`, rein `Domain.monthOfChain`), auch solange ein YNAB-Ziel aktiv ist. Mit Ziel wird YNAB
+   Vergleich: Der Monat trägt YNABs Zu verteilen und je Kategorie YNABs Vortrag aus dem YNAB-Stand
+   (`ToBeBudgetedInYnab`, `CarryoverInYnab`, vorher `ToBeBudgetedByBb` und `CarryoverByBb` mit BBs Werten). Unter Zu
+   verteilen steht grau „YNAB: x“ ab 1 Cent Abweichung, an der Stelle des früheren „BB rechnet: x“; „Vortrag BB: x,
+   YNAB: y“ im Detail bleibt mit vertauschten Quellen. Ohne Ziel gibt es keinen Vergleich. Bis einschließlich des
+   Ankermonats, ohne Anker oder wenn die Kette nicht lesbar ist, gilt ADR 0101 weiter.
+2. **Kategorien aus BBs Kategorienliste** (ADR 0111 Punkt 3 und 5): Namen, Gruppen und Art (`internal` für jede Art
+   außer `Normal`) des Monats nach dem Anker kommen aus der Liste, die Reihenfolge ohne Ziel ebenso. Ist die Liste leer
+   oder nicht lesbar, gelten mit Ziel die Kategorien des YNAB-Stands (Grund im Log). Vom Worker entschieden: Eine
+   Kategorie, die nur in der Kette steht und in der Liste fehlt, erscheint nicht; in der Produktion zieht der Spiegel
+   jede Kategorie in die Liste.
+3. **Ohne YNAB-Ziel** (ADR 0112 Punkt 1, `YnabTarget.decide`) ruft das Lesen YNAB nie: Monat aus BB
+   (`budgetMonthWithoutYnab`), vor dem Anker aus dem gespeicherten YNAB-Stand, ohne beides ein fester Satz; der Rahmen
+   aus dem gehaltenen Fenster, erweitert um den laufenden und den nächsten Monat (`monthWindowWithoutYnab`); das
+   Nachziehen antwortet „unverändert“. Targets prüfen liest den Monat ebenso aus BB.
+4. **Ein neuer Monat ohne Übernahme.** Vom Worker entschieden: Ein Monats-Stream ohne `BudgetTakenOverFromYnab` faltet
+   von Anfang an, jede Kategorie beginnt bei Soll 0 (`Assignments.foldMonth`). Das schränkt ADR 0084 Punkt 4 („alles
+   vor der Übernahme ist Historie“) auf Streams mit Übernahme ein. Mit Ziel geht jedem Befehl das Beobachten mit der
+   Übernahme voraus, und die Übernahme im Hintergrund hat jeden Monat aus YNABs Fenster übernommen, deshalb ändert sich
+   dort nichts. Verworfen: ein eigenes Startereignis „Monat in BB eröffnet“; es trüge keine Information, weil Soll 0 der
+   Startstand ist.
+5. **Befehle ohne Ziel** (Zuweisen, Ausgleichen, Verschieben, Vorschau, Targets anwenden, Erneut senden, Pause, Target
+   ändern) laufen mit `CommandHandlers.OnlyInBb`: kein Lesen aus YNAB, keine Übernahme, kein Echo, kein Senden, kein
+   Fehlschlag. Ohne Ziel ist nichts offen (`Assignments.withoutOpenWriteBacks`, wie ADR 0112 Punkt 4 für das
+   Kassenbuch). Vom Worker entschieden: Im Bericht gilt eine Zeile ohne Ergebnis-Ereignis ohne Ziel als `Written`
+   (geschrieben in BB), sonst meldete jeder Befehl „nicht gesendet“. Verworfen: ein neuer Fall in `LineOutcome`; er
+   änderte den Remoting-Vertrag für einen Unterschied, den es nach dem Schalter nicht mehr gibt. Mit Ziel bleibt jeder
+   Befehl wie vorher (ADR 0112 Nachtrag 2026-12-08); bis zum Schalter planen sie auf YNABs Monat, die Seite zeigt BBs.
+6. **Lesart bleibt (Roman, 2026-12-10).** Ein Minus ohne Kategorie und eine Überziehung senken Zu verteilen sofort über
+   das Kettenende, auch wo YNAB es erst im Folgemonat abzieht.
+7. **Kein Zwischenspeicher.** Gemessen: `getBudgetMonth` mit 24 Monaten Kette seit dem Anker rund 16 ms im Test (eigene
+   In-Memory-Datenbank, Kassenbuch als Fake). Die Kette wird bei jedem Lesen neu gerechnet.
+
+Offen für Roman nach dem Deploy: Dezember zeigt BBs Wert; nach dem Kategorisieren der PayPal-Buchung vom 09.12. steht
+kein „YNAB: x“ mehr da.

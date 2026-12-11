@@ -27,12 +27,12 @@ let private budgetCategory name (assigned: int64) : BudgetCategory =
       Available = eur assigned
       Underfunded = None
       Target = None
-      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverByBb = None; ActivityInYnab = None }
+      Pause = None; OpenWriteBack = None; TargetInYnab = None; Deactivated = None; CarryoverInYnab = None; ActivityInYnab = None }
 
 let private monthWith (cats: BudgetCategory list) : BudgetMonth =
     { Month = "2026-11-01"
       ToBeBudgeted = eur 100000L
-      ToBeBudgetedByBb = None; CopiedAt = None
+      ToBeBudgetedInYnab = None; CopiedAt = None
       Groups = [ { Name = "Alltag"; Categories = cats } ] }
 
 let private request source target (amount: int64) : MoveRequest =
@@ -717,13 +717,15 @@ let private boundaryTests =
             | Error message -> Expect.equal message "Netzwerkfehler: Lesen scheitert" "dieselbe Übersetzung wie die Zeilen"
             | Ok report -> failtest $"Fehler erwartet: {report}"
 
-        testCase "Ohne Token und ohne Budget kommt ein deutscher Hinweis" <| fun () ->
-            let f, a, b = fake ()
+        // budgeting-mz7gg: Ohne Token oder Budget gibt es kein YNAB-Ziel, BB baut keinen Port und liest seinen eigenen
+        // Monat. Ein Monat ohne Anker und ohne YNAB-Stand (2098) endet mit dem Satz dazu, nichts ist geschrieben.
+        testCase "Ohne Token oder ohne Budget fragt Verschieben YNAB nicht und liest BBs Monat" <| fun () ->
+            let _, a, b = fake ()
             let req = request (CategorySide a) (CategorySide b) 30000L
-            let noToken = Server.Api.moveMoneyWith None (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
-            let noBudget = Server.Api.moveMoneyWith (Some "t") None (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
-            Expect.equal noToken (Error "Kein YNAB-Token eingerichtet (Settings)") "Token"
-            Expect.equal noBudget (Error "Kein Standard-Budget konfiguriert (Settings)") "Budget"
+            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
+            for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
+                let result = Server.Api.moveMoneyWith token budget noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
 
         testCase "Jeder YNAB-Fehler hat einen deutschen Satz" <| fun () ->
             Expect.equal (ynabErrorText (YnabError.RateLimitExceeded 60)) "Rate-Limit (HTTP 429), erneut in 60 Sekunden" "Limit"
@@ -983,13 +985,14 @@ let private assignBoundaryTests =
             f.FailRead <- true
             Expect.equal (assignWith f monthKey (assign a 120000L)) (Error "Netzwerkfehler: Lesen scheitert") "Text"
 
-        testCase "Ohne Token und ohne Budget kommt ein deutscher Hinweis" <| fun () ->
-            let f, a, _ = fake ()
+        // budgeting-mz7gg: wie bei Verschieben.
+        testCase "Ohne Token oder ohne Budget fragt Zuweisen YNAB nicht und liest BBs Monat" <| fun () ->
+            let _, a, _ = fake ()
             let req = assign a 120000L
-            let noToken = Server.Api.assignMoneyWith None (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
-            let noBudget = Server.Api.assignMoneyWith (Some "t") None (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run
-            Expect.equal noToken (Error "Kein YNAB-Token eingerichtet (Settings)") "Token"
-            Expect.equal noBudget (Error "Kein Standard-Budget konfiguriert (Settings)") "Budget"
+            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
+            for token, budget in [ None, Some "b"; Some "t", None ] do
+                let result = Server.Api.assignMoneyWith token budget noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
     ]
 
 // Eigene Verbindung: die gemeinsame Testdatenbank ist nie leer (Doktrin Punkt 15). Die Entscheidungen
