@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:09 -- Modeling / Promoted: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
+
+**Type:** Modeling / Promote
+**BC:** infrastructure
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-11 17:09 -- Modeling / Refined: infrastructure-yr83a - Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab
 
 **Type:** Modeling / Refine
