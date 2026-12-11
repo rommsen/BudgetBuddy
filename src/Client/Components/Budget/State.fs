@@ -844,6 +844,7 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | TargetAmountChanged text -> typeTargetAmount text model, Cmd.none, NoOp
     | TargetDateChanged entry -> typeTargetDate entry model, Cmd.none, NoOp
     | TargetRhythmChanged frequency -> chooseTargetRhythm frequency model, Cmd.none, NoOp
+    | TargetSetAsideChanged setAside -> chooseTargetSetAside setAside model, Cmd.none, NoOp
     | TargetWeekdayChanged day -> chooseTargetWeekday day model, Cmd.none, NoOp
     | OpenTargetWeekdayChoice -> openTargetWeekdayChoice model, Cmd.none, NoOp
     | CloseTargetWeekdayChoice -> closeTargetWeekdayChoice model, Cmd.none, NoOp
@@ -917,6 +918,7 @@ let private transition (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMs
     | CheckAmountChanged text -> typeCheckAmount text model, Cmd.none, NoOp
     | CheckDateChanged entry -> typeCheckDate entry model, Cmd.none, NoOp
     | CheckRhythmChanged frequency -> chooseCheckRhythm frequency model, Cmd.none, NoOp
+    | CheckSetAsideChanged setAside -> chooseCheckSetAside setAside model, Cmd.none, NoOp
     | CheckWeekdayChanged day -> chooseCheckWeekday day model, Cmd.none, NoOp
     | OpenCheckWeekdayChoice -> openCheckWeekdayChoice model, Cmd.none, NoOp
     | CloseCheckWeekdayChoice -> closeCheckWeekdayChoice model, Cmd.none, NoOp
@@ -1090,6 +1092,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | TargetAmountChanged _
     | TargetDateChanged _
     | TargetRhythmChanged _
+    | TargetSetAsideChanged _
     | TargetWeekdayChanged _
     | OpenTargetWeekdayChoice
     | CloseTargetWeekdayChoice
@@ -1115,6 +1118,7 @@ let private routeOf (msg: Msg) (model: Model) : MsgRoute =
     | CheckAmountChanged _
     | CheckDateChanged _
     | CheckRhythmChanged _
+    | CheckSetAsideChanged _
     | CheckWeekdayChanged _
     | OpenCheckWeekdayChoice
     | CloseCheckWeekdayChoice
@@ -1194,6 +1198,7 @@ let endsSheetLine (msg: Msg) : bool =
     | TargetAmountChanged _
     | TargetDateChanged _
     | TargetRhythmChanged _
+    | TargetSetAsideChanged _
     | TargetWeekdayChanged _
     | SaveTarget
     | AskRemoveTarget

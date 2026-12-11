@@ -301,15 +301,15 @@ let private takeTests =
             let row id = checkGroups checkData |> List.collect snd |> List.find (fun r -> r.CategoryId = id)
             Expect.equal
                 (takeRequest checkData (row moreId))
-                (Some (current, { CategoryId = moreId; Shown = Some moreTarget; Wanted = Some { NewGoal = eur 150m; NewDate = Some "2027-03-01"; NewRhythm = KeepRhythm; NewDay = None }; CommandId = None }))
+                (Some (current, { CategoryId = moreId; Shown = Some moreTarget; Wanted = Some { NewGoal = eur 150m; NewDate = Some "2027-03-01"; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }; CommandId = None }))
                 "mehr"
             Expect.equal
                 (takeRequest checkData (row lessId) |> Option.bind (fun (_, r) -> r.Wanted))
-                (Some { NewGoal = eur 23m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 1 })
+                (Some { NewGoal = eur 23m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 1; NewNeedsWholeAmount = None })
                 "weniger, wöchentlich auf volle Euro"
             Expect.equal
                 (takeRequest checkData (row withoutId))
-                (Some (current, { CategoryId = withoutId; Shown = None; Wanted = Some { NewGoal = eur 40m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None }; CommandId = None }))
+                (Some (current, { CategoryId = withoutId; Shown = None; Wanted = Some { NewGoal = eur 40m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }; CommandId = None }))
                 "Kein Target"
             Expect.isNone (takeRequest checkData (row neverId)) "nie"
             Expect.isNone (takeRequest checkData (row fitsId)) "Passt"

@@ -515,7 +515,7 @@ let private rows : Row list = [
                   (fun () -> DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
           configured.setTargetPause "2026-11-01" request |> run |> expectError "unbekannte Kategorie" }
-    { Endpoint = "BudgetApi.changeCategoryTarget"; Case = "leere Kategorie, Betrag am Rand von decimal, vergangener und künftiger Monat, Anlegen im Vormonat, Anlegen ohne Rhythmus, leere Befehls-Id, unbekannte Kategorie ohne Einrichtung: Fehler statt Ausnahme"
+    { Endpoint = "BudgetApi.changeCategoryTarget"; Case = "leere Kategorie, Betrag am Rand von decimal, vergangener und künftiger Monat, Anlegen im Vormonat, Anlegen ohne Rhythmus, leere Befehls-Id, Auffüllen bis bei TB, unbekannte Kategorie ohne Einrichtung: Fehler statt Ausnahme"
       Run = fun () ->
           let shown : Shared.Budgeting.Target =
               { Goal = { Amount = 50m; Currency = "EUR" }; Rhythm = Shared.Budgeting.Months 1; Kind = Shared.Budgeting.Need
@@ -523,7 +523,7 @@ let private rows : Row list = [
           let request (goal: decimal) : Shared.Budgeting.TargetChangeRequest =
               { CategoryId = Guid.Empty
                 Shown = Some shown
-                Wanted = Some { NewGoal = { Amount = goal; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.KeepRhythm; NewDay = None }
+                Wanted = Some { NewGoal = { Amount = goal; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
                 CommandId = None }
           // Der laufende Monat kommt aus einer festen Uhr, nicht aus DateTime.UtcNow (budgeting-r3wq8).
           let empty : Server.Budgeting.CommandHandlers.YnabPort =
@@ -557,7 +557,7 @@ let private rows : Row list = [
               { request 60m with
                   CategoryId = Guid.NewGuid()
                   Shown = None
-                  Wanted = Some { NewGoal = { Amount = 60m; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.SetRhythm Shared.Budgeting.Monthly; NewDay = None } }
+                  Wanted = Some { NewGoal = { Amount = 60m; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.SetRhythm Shared.Budgeting.Monthly; NewDay = None; NewNeedsWholeAmount = None } }
           match configured.changeCategoryTarget "2026-10-01" createInPast |> run with
           | Error message -> Expect.stringContains message Shared.Budgeting.TargetCreateMonthText "Anlegen im Vormonat"
           | Ok _ -> failtest "Anlegen im Vormonat hätte abgelehnt werden müssen"
@@ -566,6 +566,16 @@ let private rows : Row list = [
           match configured.changeCategoryTarget "2026-11-01" createWithout |> run with
           | Error message -> Expect.stringContains message Shared.Budgeting.TargetRhythmMissingText "Anlegen ohne Rhythmus"
           | Ok _ -> failtest "Anlegen ohne Rhythmus hätte abgelehnt werden müssen"
+          // budgeting-m4r3z: „Auffüllen bis“ an einem TB-Target lehnt schon die Grenze ab.
+          let tb = { shown with Kind = Shared.Budgeting.TargetBalance }
+          let setAsideAtTb =
+              { request 60m with
+                  CategoryId = Guid.NewGuid()
+                  Shown = Some tb
+                  Wanted = Some { NewGoal = { Amount = 60m; Currency = "EUR" }; NewDate = None; NewRhythm = Shared.Budgeting.KeepRhythm; NewDay = None; NewNeedsWholeAmount = Some false } }
+          match configured.changeCategoryTarget "2026-11-01" setAsideAtTb |> run with
+          | Error message -> Expect.stringContains message Shared.Budgeting.TargetSetAsideKindText "Auffüllen bis bei TB"
+          | Ok _ -> failtest "Auffüllen bis bei TB hätte abgelehnt werden müssen"
           let valid = { request 60m with CategoryId = Guid.NewGuid() }
           { valid with CommandId = Some Guid.Empty } |> configured.changeCategoryTarget "2026-11-01" |> run |> expectError "leere Befehls-Id"
           // budgeting-eh8xe: Target ändern liest YNAB nicht und braucht keine Einrichtung. Eine unbekannte Kategorie

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 13:50 -- Task verified and completed: budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
+
+**Type:** Work / Task completion
+**Task:** budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
+**Summary:** Fehlbetrag mit Fälligkeit nach Zurücklegen oder Auffüllen bis, Wahl im Target-Formular
+**Duration:** 1h53m
+**Verification:** PASS (iteration 2)
+**Files changed:** 29
+**Tests added:** 16
+**ADRs written:** none (Nachtrag ADR 0084)
+
+---
+
+## 2026-12-11 13:47 -- Verification failed: budgeting-m4r3z - Target mit Fälligkeit: Zurücklegen oder Auffüllen bis
+
+**Type:** Work / Verification failure
+**Task:** budgeting-m4r3z - Target mit Fälligkeit: Zurücklegen oder Auffüllen bis
+**Iteration:** 1 of 3
+**Reasons:** README-Eintrag Fehlbetrag nicht nachgezogen (Trennung Mit Fälligkeit, Eingabe Zuweisungen der Periode, neue Gründe für nicht gerechnet)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-11 12:35 -- Batch started: [budgeting-m4r3z]
 
 **Type:** Work / Batch start

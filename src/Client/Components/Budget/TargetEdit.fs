@@ -213,6 +213,10 @@ let syncTargetForm (model: Model) : Model =
 let chooseTargetRhythm (frequency: TargetFrequency) (model: Model) : Model =
     changeForm (fun locks f -> formChooseRhythm frequency (shownTarget model f.CategoryId) locks f) model
 
+/// „Zurücklegen“ oder „Auffüllen bis“ gewählt (`formChooseSetAside`, budgeting-m4r3z).
+let chooseTargetSetAside (setAside: bool) (model: Model) : Model =
+    changeForm (fun locks f -> formChooseSetAside setAside locks f) model
+
 /// Wochentag gewählt (`formChooseWeekday`, budgeting-eh8xe).
 let chooseTargetWeekday (day: int) (model: Model) : Model =
     changeForm (fun locks f -> formChooseWeekday day locks f) model

@@ -379,7 +379,7 @@ let private flowTests =
             let f = FakeYnab([ a, "Essen h", 0L, 50000L, false ], 200000L)
             // Das erste Lesen übernimmt das Target 50 aus YNABs Goal, danach ändert Roman es in BB auf 80.
             previewOf f |> ignore
-            let wanted = { NewGoal = eur 80000L; NewDate = None; NewRhythm = KeepRhythm; NewDay = None }
+            let wanted = { NewGoal = eur 80000L; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
             match changeTarget f.Port now monthKey monthKey { CategoryId = a; Shown = Some (goalOf 50000L); Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten _)) -> ()
             | other -> failtest $"Target geändert erwartet: {other}"

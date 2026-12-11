@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-05
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf, budgeting-ejezq]
+related_tasks: [budgeting-zkbbd, budgeting-v7kfw, budgeting-hyn77, budgeting-qm5x9, budgeting-dgrp7, budgeting-dkjc5, budgeting-eh8xe, budgeting-e2z7v, budgeting-m5pqn, budgeting-pb4wf, budgeting-ejezq, budgeting-m4r3z]
 related_adrs: [0012, 0013, 0065, 0072, 0074, 0079, 0080, 0082, 0083, 0090]
 related_research: []
 ---
@@ -539,3 +539,28 @@ YNAB rechnet ab dem Monat der vorigen Fälligkeit, Roman sieht das dort als Fehl
   fehlt wirklich.
 - Offen: Eine verspätete Zahlung nach dem Fälligkeitsmonat fällt in die neue Periode und deckt sie. Kommt das vor,
   eigene Task.
+
+## Nachtrag 2026-12-11 (Roman, budgeting-m4r3z): Mit Fälligkeit nach Zurücklegen oder Auffüllen bis
+Zu Punkt 7, Tabelle: Die Zeile „NEED und TBD mit Fälligkeit“ trennt NEED nach der Wahl (`goal_needs_whole_amount`,
+in BB `NeedsWholeAmount`):
+
+| Wahl | gedeckt | Fehlbetrag |
+|---|---|---|
+| Auffüllen bis (`false`) | Übertrag + Ausgaben der Periode | aufgerundet (Betrag − gedeckt) / verbleibende Monate − Zugewiesen |
+| Zurücklegen (`true`) | Zuweisungen der Periodenmonate vor dem gelesenen Monat, der Übertrag zählt nicht | aufgerundet (Betrag − gedeckt) / verbleibende Monate − Zugewiesen |
+| ohne Wahl | wie Auffüllen bis | wie Auffüllen bis |
+
+TBD mit Fälligkeit bleibt wie bisher. Die Zuweisungen je Periodenmonat sind das Zugewiesen der Kategorie aus BBs
+Faltung des Monats-Streams (Verschiebungen eingerechnet). Hat ein Periodenmonat keine Faltung (kein Ereignis im
+Stream), rechnet BB nicht und nennt den Grund.
+
+Grund: YNAB zählt bei „Set Aside Another“ nur die Zuweisungen der Periode. BB zählte bei jedem NEED mit Datum den
+Übertrag als gedeckt und zeigte so bei „Grundsteuern, Abfall, Abwasser“ (365 € alle 3 Monate) keinen Fehlbetrag, YNAB
+58,39 €; Targets anwenden wies zu wenig zu (gemeldet von Roman am 2026-12-11). Die Wahl ist in BB setzbar.
+
+- Der Periodenbeginn ist für beide Varianten BBs Regel aus dem Nachtrag 2026-12-04: der Monat nach der vorigen
+  Fälligkeit, frühestens der Anlegemonat (Entscheidung Roman 2026-12-11).
+- Bekannte, gewollte Abweichung: Eine Zuweisung im Fälligkeitsmonat zählt bei BB für den abgeschlossenen Zyklus, bei
+  YNAB schon für den neuen.
+- `goalGaps` vergleicht das Flag nicht (ADR 0072: eine Lücke nur für Felder, die BB nicht schreiben kann);
+  `planGoalWrite` schreibt es bei gleicher Art und gleichem Rhythmus ohne `goal_frequency`.

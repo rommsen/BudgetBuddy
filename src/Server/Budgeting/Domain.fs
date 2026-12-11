@@ -421,8 +421,13 @@ type UnderfundedResult =
 
 /// Nach welcher Formel BB den Fehlbetrag eines Targets rechnet (Zuordnungstabelle in budgeting-v7kfw).
 type UnderfundedRule =
-    /// NEED mit Datum oder TBD: aufrunden auf Cent von (Betrag − Übertrag) / verbleibende Monate, dann − Zugewiesen.
+    /// NEED mit Datum und „Auffüllen bis“ oder ohne Wahl, oder TBD: aufrunden auf Cent von (Betrag − Übertrag)
+    /// / verbleibende Monate, dann − Zugewiesen.
     | DueDateRule of due: string
+    /// NEED mit Datum und „Zurücklegen“ (`NeedsWholeAmount = Some true`, budgeting-m4r3z): aufrunden auf Cent von
+    /// (Betrag − Zuweisungen der Periodenmonate vor dem gelesenen Monat) / verbleibende Monate, dann − Zugewiesen.
+    /// Der Übertrag zählt nicht.
+    | SetAsideDueRule of due: string
     /// NEED "Refill up to" monatlich ohne Datum: Betrag − (Übertrag + Zugewiesen).
     | RefillRule
     /// NEED monatlich ohne Datum oder MF: Betrag − Zugewiesen.
@@ -436,6 +441,7 @@ type UnderfundedRule =
 /// warum BB dieses Target nicht rechnet.
 let underfundedRuleOf (target: Target) : Result<UnderfundedRule, string> =
     match target.Kind, target.Date with
+    | Need, Some due when target.NeedsWholeAmount = Some true -> Ok (SetAsideDueRule due)
     | Need, Some due
     | TargetBalanceByDate, Some due -> Ok (DueDateRule due)
     | TargetBalanceByDate, None -> Error "TBD ohne Datum"
@@ -525,16 +531,29 @@ let periodMonthsBefore (rhythm: TargetRhythm) (createdIn: string option) (month:
     | _ -> []
 
 /// Die früheren Monate, deren Aktivität BB für den Fehlbetrag eines Targets im gelesenen Monat braucht: nur
-/// bei "Mit Fälligkeit" mit Rhythmus, sonst keine.
+/// bei "Mit Fälligkeit" mit Rhythmus, „Auffüllen bis“ oder ohne Wahl, sonst keine.
 let periodMonthsOf (target: Target) (month: string) : string list =
     match underfundedRuleOf target with
     | Ok (DueDateRule due) -> periodMonthsBefore target.Rhythm target.CreatedIn month due
+    | _ -> []
+
+/// Die früheren Monate, deren Zuweisungen BB für den Fehlbetrag eines Targets im gelesenen Monat braucht
+/// (budgeting-m4r3z): nur bei „Zurücklegen“ mit Fälligkeit und Rhythmus, sonst keine. Der Periodenbeginn ist
+/// derselbe wie bei den Ausgaben (`periodMonthsBefore`).
+let setAsideMonthsOf (target: Target) (month: string) : string list =
+    match underfundedRuleOf target with
+    | Ok (SetAsideDueRule due) -> periodMonthsBefore target.Rhythm target.CreatedIn month due
     | _ -> []
 
 /// Der Grund, wenn für einen Monat der laufenden Periode keine Aktivität vorliegt: er liegt vor der ersten
 /// Buchung des Kassenbuchs (budgeting-k5q2w).
 [<Literal>]
 let PeriodActivityMissingText = "Aktivität der Periode fehlt"
+
+/// Der Grund, wenn für einen Monat der laufenden Periode keine Faltung vorliegt (budgeting-m4r3z): der Monats-Stream
+/// hat kein Ereignis, BB hat den Monat nie gelesen oder übernommen.
+[<Literal>]
+let PeriodAssignedMissingText = "Zuweisungen der Periode fehlen"
 
 /// Die Ausgaben der Periode: minus die Summe der Aktivität in `months`, Zuflüsse senken sie nicht unter 0.
 /// `earlierActivity` ist die Aktivität der Kategorie je Monat ("YYYY-MM-01"). Fehlt ein Monat: `Error`.
@@ -544,6 +563,15 @@ let private periodSpending (months: string list) (earlierActivity: Map<string, M
         Error PeriodActivityMissingText
     else
         Ok (max 0m (-(found |> List.sumBy (fun a -> a.Amount))))
+
+/// Die Zuweisungen der Periode: die Summe des Zugewiesen in `months`. `earlierAssigned` ist das Zugewiesen der
+/// Kategorie je gefaltetem Monat ("YYYY-MM-01"). Fehlt ein Monat: `Error`, keine stille 0 (budgeting-m4r3z).
+let private periodAssignedSum (months: string list) (earlierAssigned: Map<string, Money>) : Result<decimal, string> =
+    let found = months |> List.choose (fun m -> earlierAssigned |> Map.tryFind m)
+    if found.Length < months.Length then
+        Error PeriodAssignedMissingText
+    else
+        Ok (found |> List.sumBy (fun a -> a.Amount))
 
 /// Wie oft der Wochentag `day` (0 Sonntag bis 6 Samstag, wie `DayOfWeek`) im Monat vorkommt.
 let weekdayCount (month: string) (day: int) : Result<int, string> =
@@ -567,7 +595,10 @@ let private ceilingToCent (amount: decimal) : decimal =
 /// `earlierActivity` ist die Aktivität der Kategorie in früheren Monaten ("YYYY-MM-01"). "Mit Fälligkeit" zählt
 /// die Ausgaben der laufenden Periode als gedeckt (budgeting-b9869): gedeckt = Übertrag + Ausgaben der Periode vor
 /// dem gelesenen Monat (`periodMonthsOf`; Periodenbeginn nach `periodMonthsBefore`, beim Beginn bewusst abweichend
-/// von YNAB, ADR 0084 Nachtrag 2026-12-04). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet.
+/// von YNAB, ADR 0084 Nachtrag 2026-12-04). Fehlt dafür ein Monat, ist das Ergebnis nicht gerechnet. Bei
+/// „Zurücklegen“ (`SetAsideDueRule`, budgeting-m4r3z) zählen statt Übertrag und Ausgaben nur die Zuweisungen der
+/// Periodenmonate vor dem gelesenen Monat (`earlierAssigned`, Zugewiesen je Monat aus BBs Faltung, `setAsideMonthsOf`);
+/// fehlt die Faltung eines Monats, ist das Ergebnis nicht gerechnet (`PeriodAssignedMissingText`).
 /// `movedAway` ist das Weggeschoben des Monats (budgeting-pb4wf): bei Monatlich und Wöchentlich zählt es, nicht unter 0,
 /// zum Zugewiesen, weil verschobenes Geld verwendet ist wie eine Ausgabe. Hier weicht BB bewusst von YNAB ab.
 let underfunded
@@ -578,6 +609,7 @@ let underfunded
     (carryover: Money)
     (activity: Money)
     (earlierActivity: Map<string, Money>)
+    (earlierAssigned: Map<string, Money>)
     : UnderfundedResult =
     let goal = target.Goal.Amount
     let available = carryover.Amount + assigned.Amount + activity.Amount
@@ -591,6 +623,11 @@ let underfunded
                 remainingMonths month (dueFrom target.Rhythm month due)
                 |> Result.map (fun months ->
                     ceilingToCent ((goal - (carryover.Amount + spent)) / decimal months) - assigned.Amount))
+        | Ok (SetAsideDueRule due) ->
+            periodAssignedSum (setAsideMonthsOf target month) earlierAssigned
+            |> Result.bind (fun covered ->
+                remainingMonths month (dueFrom target.Rhythm month due)
+                |> Result.map (fun months -> ceilingToCent ((goal - covered) / decimal months) - assigned.Amount))
         | Ok RefillRule -> Ok (goal - (carryover.Amount + assigned.Amount))
         | Ok MonthlyRule -> Ok (goal - assignedWithMovedAway)
         | Ok (WeeklyRule day) -> weekdayCount month day |> Result.map (fun count -> decimal count * goal - assignedWithMovedAway)
@@ -614,6 +651,22 @@ let periodCategoriesNeeded (targets: Map<Guid, Target>) (month: string) : Guid l
     targets
     |> Map.toList
     |> List.filter (fun (_, t) -> not (List.isEmpty (periodMonthsOf t month)))
+    |> List.map fst
+
+/// Die früheren Monate, deren Zuweisungen der Fehlbetrag im Monat `month` braucht (budgeting-m4r3z): die
+/// Periodenmonate aller Targets mit „Zurücklegen“ (`setAsideMonthsOf`), jeder Monat einmal, aufsteigend. Rein.
+let setAsideMonthsNeeded (targets: Map<Guid, Target>) (month: string) : string list =
+    targets
+    |> Map.toList
+    |> List.collect (fun (_, t) -> setAsideMonthsOf t month)
+    |> List.distinct
+    |> List.sort
+
+/// Die Kategorien, deren Target die Zuweisungen früherer Periodenmonate braucht (`setAsideMonthsOf`), jede einmal. Rein.
+let setAsideCategoriesNeeded (targets: Map<Guid, Target>) (month: string) : Guid list =
+    targets
+    |> Map.toList
+    |> List.filter (fun (_, t) -> not (List.isEmpty (setAsideMonthsOf t month)))
     |> List.map fst
 
 let private firstOfMonth (monthKey: string) : DateTime =
@@ -648,6 +701,7 @@ let private toBudgetCategory
     (month: string)
     (assignments: Map<Guid, AssignmentState> option)
     (periodActivity: Map<Guid, Map<string, Money>> option)
+    (periodAssigned: Map<Guid, Map<string, Money>>)
     (targets: Map<Guid, Target>)
     (pausedInBb: Set<Guid>)
     (c: YnabMonthCategory)
@@ -672,7 +726,8 @@ let private toBudgetCategory
         periodActivity
         |> Option.bind (fun activity ->
             let earlier = activity |> Map.tryFind c.Id |> Option.defaultValue Map.empty
-            match underfunded rule month assigned movedAway carryover c.Activity earlier with
+            let earlierAssigned = periodAssigned |> Map.tryFind c.Id |> Option.defaultValue Map.empty
+            match underfunded rule month assigned movedAway carryover c.Activity earlier earlierAssigned with
             | Computed value -> Some value
             | NotComputed _ -> None)
     { Id = c.Id
@@ -714,6 +769,7 @@ let private toBudgetCategory
 let toBudgetMonthWith
     (assignments: Map<Guid, AssignmentState> option)
     (periodActivity: Map<Guid, Map<string, Money>> option)
+    (periodAssigned: Map<Guid, Map<string, Money>>)
     (targets: Map<Guid, Target>)
     (pausedInBb: Set<Guid>)
     (month: YnabMonth)
@@ -726,7 +782,7 @@ let toBudgetMonthWith
                 let name = c.GroupName.Trim()
                 let order' = if Map.containsKey name byGroup then order else name :: order
                 let existing = byGroup |> Map.tryFind name |> Option.defaultValue []
-                order', Map.add name (toBudgetCategory month.Month assignments periodActivity targets pausedInBb c :: existing) byGroup)
+                order', Map.add name (toBudgetCategory month.Month assignments periodActivity periodAssigned targets pausedInBb c :: existing) byGroup)
             ([], Map.empty)
         |> fun (order, byGroup) ->
             order
@@ -742,7 +798,7 @@ let toBudgetMonthWith
 /// Der Monat mit YNABs Zugewiesen, ohne BBs Faltung und ohne Ausgaben der Periode (Targets prüfen, das den
 /// Fehlbetrag nicht nutzt). Ein Target, das Periodenmonate braucht, bleibt hier ohne Fehlbetrag.
 let toBudgetMonth (targets: Map<Guid, Target>) (pausedInBb: Set<Guid>) (month: YnabMonth) : BudgetMonth =
-    toBudgetMonthWith None (Some Map.empty) targets pausedInBb month
+    toBudgetMonthWith None (Some Map.empty) Map.empty targets pausedInBb month
 
 // ============================================
 // YNAB-Stand und abgeleitete Werte (budgeting-m5pqn, ADR 0101)

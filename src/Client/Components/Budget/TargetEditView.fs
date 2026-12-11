@@ -75,6 +75,7 @@ let formProps
       OnAmountChanged = TargetAmountChanged >> dispatch
       OnDateChanged = TargetDateChanged >> dispatch
       OnRhythmChanged = TargetRhythmChanged >> dispatch
+      OnSetAsideChanged = TargetSetAsideChanged >> dispatch
       OnWeekdayChanged = TargetWeekdayChanged >> dispatch
       OnOpenWeekdayChoice = fun () -> dispatch OpenTargetWeekdayChoice
       OnCloseWeekdayChoice = fun () -> dispatch CloseTargetWeekdayChoice
@@ -84,6 +85,23 @@ let formProps
       OnAskRemove = fun () -> dispatch AskRemoveTarget
       OnConfirmRemove = fun () -> dispatch ConfirmRemoveTarget
       OnCancelRemove = fun () -> dispatch CancelRemoveTarget }
+
+/// Die Props mit der Zeile des Sheets: im Tab Target steht sie über "Target speichern" (budgeting-kyxjj,
+/// `sheetLineAboveSave`).
+let private propsWithLine
+    (model: Model)
+    (category: BudgetCategory)
+    (shown: Target option)
+    (form: TargetForm)
+    (status: ReactElement)
+    (pause: ReactElement)
+    (dispatch: Msg -> unit)
+    : TargetFormProps =
+    let props = formProps model category shown form status pause dispatch
+    let line =
+        if model.SheetLine.IsSome && sheetLineAboveSave model category then Some (Components.Budget.MovesView.sheetLineView model dispatch)
+        else None
+    { props with SheetLine = line }
 
 /// Laufender Monat: das Formular (`TargetFormView.view`).
 let editableTarget
@@ -95,12 +113,7 @@ let editableTarget
     (pause: ReactElement)
     (dispatch: Msg -> unit)
     =
-    let props = formProps model category shown form status pause dispatch
-    // Im Tab Target steht die Zeile des Sheets über "Target speichern" (budgeting-kyxjj, `sheetLineAboveSave`).
-    let line =
-        if model.SheetLine.IsSome && sheetLineAboveSave model category then Some (Components.Budget.MovesView.sheetLineView model dispatch)
-        else None
-    TargetFormView.view { props with SheetLine = line }
+    TargetFormView.view (propsWithLine model category shown form status pause dispatch)
 
 /// Die Auswahl des Wochentags, wenn sie am Handy offen steht (budgeting-h2brj): dann ersetzt sie den Inhalt des
 /// Sheets (§7.15). `None` sonst.
@@ -113,4 +126,18 @@ let weekdayChoiceInSheet (model: Model) (category: BudgetCategory) (dispatch: Ms
         | TargetReadOnly _ -> None
     match props with
     | Some p when model.Tab = TargetTab -> TargetFormView.weekdayChoiceInSheet p
+    | _ -> None
+
+/// Der feste Fuß des Sheets im Tab Target (budgeting-m4r3z, Entscheidung Roman 2026-12-11): am Handy „Target speichern“
+/// oder „Target anlegen“ samt Zeile darüber (`TargetFormView.sheetFooter`), damit der Knopf ohne Scrollen erreichbar
+/// bleibt. `None` in den anderen Tabs, ohne Formular und am PC.
+let sheetFooter (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) : ReactElement list option =
+    let props =
+        match targetTabMode model category with
+        | TargetEditable (target, form) -> Some (propsWithLine model category (Some target) form Html.none Html.none dispatch)
+        | TargetCreatable form -> Some (propsWithLine model category None form Html.none Html.none dispatch)
+        | NoTargetShown
+        | TargetReadOnly _ -> None
+    match props with
+    | Some p when model.Tab = TargetTab && not p.IsPanel -> Some (TargetFormView.sheetFooter p)
     | _ -> None

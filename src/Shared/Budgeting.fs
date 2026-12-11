@@ -539,6 +539,11 @@ type TargetDraft = {
     /// gibt es nicht, ein wöchentliches Target braucht einen (das Formular sperrt Speichern ohne). Optional,
     /// damit ein älterer Client ohne das Feld weiter sendet.
     NewDay: int option
+    /// „Zurücklegen“ (`Some true`) oder „Auffüllen bis“ (`Some false`) bei NEED (budgeting-m4r3z), wie YNABs
+    /// `goal_needs_whole_amount`. `None` heißt: die Wahl des gezeigten Targets bleibt. Ein Wert bei einem Target, das
+    /// nach dem Speichern kein NEED ist, wird abgelehnt (`TargetSetAsideKindText`). Optional, damit ein älterer
+    /// Client ohne das Feld weiter sendet.
+    NewNeedsWholeAmount: bool option
 }
 
 /// Der Auftrag Target ändern oder entfernen. `Shown` ist das Target, das der Client gezeigt hat,
@@ -587,6 +592,11 @@ let TargetChangedMeanwhileText = "Das Target wurde inzwischen geändert. Neuen S
 /// (budgeting-eh8xe).
 [<Literal>]
 let TargetWeekdayText = "Ein Wochentag geht nur bei einem wöchentlichen Target, Sonntag bis Samstag."
+
+/// Die Ablehnung einer Wahl „Zurücklegen“ oder „Auffüllen bis“ an einem Target, das nach dem Speichern kein NEED
+/// ist (budgeting-m4r3z).
+[<Literal>]
+let TargetSetAsideKindText = "„Zurücklegen“ oder „Auffüllen bis“ geht nur bei einem Target „Set aside another“ (NEED)."
 
 /// Die Ablehnung eines Targets, das nach dem Speichern wöchentlich ist und keinen Wochentag trägt
 /// (budgeting-eh8xe): derselbe Satz im Formular und an der API-Grenze.
@@ -689,7 +699,9 @@ let newRuleFrequency (shown: Target option) (draft: TargetDraft) : TargetFrequen
     | Some target, _ -> targetKindChange target draft
 
 /// Das Target nach dem Wunsch, vom gezeigten Stand aus (budgeting-eh8xe). Anlegen und ein Wechsel der Art
-/// ergeben NEED mit dem neuen Rhythmus; sonst bleiben Art, Rhythmus und "Auffüllen bis". Der Wochentag kommt
+/// ergeben NEED mit dem neuen Rhythmus und „Zurücklegen“ oder „Auffüllen bis“ aus dem Entwurf; sonst bleiben Art
+/// und Rhythmus, die Wahl kommt aus dem Entwurf und bleibt ohne sie (budgeting-m4r3z). Eine Wahl an einem Ergebnis,
+/// das kein NEED ist, ist ein Fehler (`TargetSetAsideKindText`). Der Wochentag kommt
 /// bei wöchentlich aus dem Entwurf; ohne Wochentag im Entwurf bleibt der Tag bei gleichem Rhythmus (ein älterer
 /// Client ohne das Feld löscht ihn so nicht). Eine neu gebaute Regel hat keinen Anlegemonat, den setzt der Server
 /// (`planTargetChange`); eine geänderte behält ihn (budgeting-pf8n7). Ein Wochentag an einem
@@ -704,10 +716,15 @@ let targetAfter (shown: Target option) (draft: TargetDraft) : Result<Target, str
         match shown, newRuleFrequency shown draft with
         | None, None -> Error TargetRhythmMissingText
         | _, Some f ->
-            Ok { Goal = draft.NewGoal; Rhythm = rhythmOfFrequency f; Kind = Need; Date = draft.NewDate; NeedsWholeAmount = None; Day = None; CreatedIn = None }
-        | Some target, None -> Ok { target with Goal = draft.NewGoal; Date = draft.NewDate }
+            Ok { Goal = draft.NewGoal; Rhythm = rhythmOfFrequency f; Kind = Need; Date = draft.NewDate; NeedsWholeAmount = draft.NewNeedsWholeAmount; Day = None; CreatedIn = None }
+        | Some target, None ->
+            Ok { target with
+                    Goal = draft.NewGoal
+                    Date = draft.NewDate
+                    NeedsWholeAmount = (match draft.NewNeedsWholeAmount with Some whole -> Some whole | None -> target.NeedsWholeAmount) }
     match built, draft.NewDay with
     | Error message, _ -> Error message
+    | Ok target, _ when target.Kind <> Need && draft.NewNeedsWholeAmount.IsSome -> Error TargetSetAsideKindText
     | Ok target, Some day when day < 0 || day > 6 || not (weekly target.Rhythm) -> Error TargetWeekdayText
     | Ok target, Some day -> Ok { target with Day = Some day }
     | Ok target, None -> Ok target
@@ -1594,7 +1611,7 @@ let suggestTarget (target: Target option) (average: Money) : TargetSuggestion op
             Some
                 { Monthly = euro monthly
                   InRhythm = euro monthly
-                  Draft = { NewGoal = euro monthly; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None } }
+                  Draft = { NewGoal = euro monthly; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None } }
         | Some t ->
             let inRhythm =
                 match checkedRhythm t |> Option.defaultValue (Months 1) with
@@ -1608,7 +1625,7 @@ let suggestTarget (target: Target option) (average: Money) : TargetSuggestion op
             Some
                 { Monthly = euro monthly
                   InRhythm = euro inRhythm
-                  Draft = { NewGoal = euro inRhythm; NewDate = t.Date; NewRhythm = KeepRhythm; NewDay = keptWeekday t } }
+                  Draft = { NewGoal = euro inRhythm; NewDate = t.Date; NewRhythm = KeepRhythm; NewDay = keptWeekday t; NewNeedsWholeAmount = None } }
 
 /// Über dem Target heißt (ADR 0082 Punkt 6): die Ausgaben des Monats liegen strikt über dem Monatswert, ohne
 /// Spielraum. Dieselbe Regel zählt `MonthsOver` und färbt die Mini-Balken (`checkBars`).

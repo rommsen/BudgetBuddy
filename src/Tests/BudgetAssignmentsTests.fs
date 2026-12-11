@@ -388,7 +388,7 @@ let private monthTests =
             let c, d = Guid.NewGuid(), Guid.NewGuid()
             let decision = Guid.NewGuid()
             let fold = Map.ofList [ c, state 25000L 10000L (Some decision) ]
-            let month = toBudgetMonthWith (Some fold) (Some Map.empty) Map.empty Set.empty { raw [] with Categories = [ category c; category d ] }
+            let month = toBudgetMonthWith (Some fold) (Some Map.empty) Map.empty Map.empty Set.empty { raw [] with Categories = [ category c; category d ] }
             let byId id = month.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun x -> x.Id = id)
             Expect.equal ((byId c).Assigned, (byId c).OpenWriteBack, (byId c).Available) (eur 25000L, Some decision, eur 10000L) "offen"
             Expect.equal ((byId d).Assigned, (byId d).OpenWriteBack) (eur 0L, None) "ohne Eintrag 0, keine Markierung"
@@ -415,7 +415,7 @@ let private movedAwayTests =
     let beate, other = Guid.NewGuid(), Guid.NewGuid()
     let start = Guid.Empty, takeover [ beate, 0L; other, 0L ]
     let monthOf (fold: MonthFold) =
-        toBudgetMonthWith (Some fold.Categories) (Some Map.empty) (Map.ofList [ beate, monthly60 ]) Set.empty (raw [ beate, 0L; other, 0L ])
+        toBudgetMonthWith (Some fold.Categories) (Some Map.empty) Map.empty (Map.ofList [ beate, monthly60 ]) Set.empty (raw [ beate, 0L; other, 0L ])
     let rowOf (month: BudgetMonth) (id: Guid) =
         month.Groups |> List.collect (fun g -> g.Categories) |> List.find (fun x -> x.Id = id)
     testList "Weggeschoben (pb4wf)" [

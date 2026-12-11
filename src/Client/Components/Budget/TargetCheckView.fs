@@ -344,6 +344,7 @@ let private formProps (model: Model) (row: TargetCheckRow) (form: TargetForm) (i
       OnAmountChanged = CheckAmountChanged >> dispatch
       OnDateChanged = CheckDateChanged >> dispatch
       OnRhythmChanged = CheckRhythmChanged >> dispatch
+      OnSetAsideChanged = CheckSetAsideChanged >> dispatch
       OnWeekdayChanged = CheckWeekdayChanged >> dispatch
       OnOpenWeekdayChoice = fun () -> dispatch OpenCheckWeekdayChoice
       OnCloseWeekdayChoice = fun () -> dispatch CloseCheckWeekdayChoice
@@ -446,8 +447,9 @@ let private sheet (model: Model) (dispatch: Msg -> unit) =
             []
             [ choice ]
     | Some (row, form), None ->
+        // „Target speichern“ im festen Fuß wie im Tab Target (budgeting-m4r3z); „Abbrechen“ bleibt im Inhalt.
         BottomSheet.inspector
-            (props row.Name true)
+            { props row.Name true with Footer = Some (TargetFormView.sheetFooter (formProps model row form false dispatch)) }
             []
             []
             [ Html.div [
