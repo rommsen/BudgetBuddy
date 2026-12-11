@@ -721,23 +721,31 @@ let tile
         ]
     ]
 
-/// Gemeinsamer Kern von `quietText` und `quietTextFor`: Textknopf ohne Rand und Fläche, 12 px gedämpft, Trefferfläche
-/// 48 × 48 px am Handy (auch ein kurzes Wort wie "Heute", ledger-at63w), 36 px hoch ab md.
-let private textButton (testId: string) (ariaLabel: string option) (text: string) (onClick: unit -> unit) =
+/// Gemeinsamer Kern von `quietText`, `quietTextFor` und `quietToggle`: Textknopf ohne Rand und Fläche, 12 px gedämpft,
+/// Trefferfläche 48 × 48 px am Handy (auch ein kurzes Wort wie "Heute", ledger-at63w), 36 px hoch ab md. `nowrap`: der
+/// Text bricht nicht um und der Knopf schrumpft nicht in einer Reihe.
+let private textButton (nowrap: bool) (testId: string) (ariaLabel: string option) (text: string) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         match ariaLabel with
         | Some label -> prop.ariaLabel label
         | None -> ()
-        prop.className
+        prop.className (
             $"inline-flex items-center justify-center min-h-[48px] min-w-[48px] md:min-h-9 md:min-w-0 px-1 -mr-1 text-xs cursor-pointer touch-manipulation {Colors.textSecondary} hover:text-text-primary transition-colors"
+            + (if nowrap then " shrink-0 whitespace-nowrap" else "")
+        )
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
 
 /// Ein leiser Textknopf, 12 px gedämpft, ohne Rand und Fläche ("Ausblenden").
-let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButton testId None text onClick
+let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButton false testId None text onClick
+
+/// `quietText` als Schalter zwischen zwei Ständen, der in einer Reihe nicht umbricht und nicht schrumpft: „Alle Gruppen
+/// aufklappen“ und „Alle Gruppen zuklappen“ im Kopf eines Reports (budgeting-ys1w7). Den Stand sagt allein der Text,
+/// den der Aufrufer nach dem Stand setzt, ohne `aria-expanded` und `aria-pressed` (wie `pinToggle`).
+let quietToggle (testId: string) (text: string) (onClick: unit -> unit) = textButton true testId None text onClick
 
 /// Ein leiser Textknopf im Akzent, 12 px, ohne Rand und Fläche: „Bearbeiten“ im Kopf des Blocks „Angepinnt“
 /// (budgeting-w9yt4, Prototyp Version 17 `.xs.c-acc`). Er führt in die Auswahl, ist also Auswahl/Navigation (ADR 0087
@@ -765,7 +773,7 @@ let quietAccentLink (testId: string) (text: string) (onClick: unit -> unit) = qu
 /// wirkt ("Umbenennen" je Gruppe der Seite Kategorien). Der Akzent bleibt der Hauptaktion (Styleguide §2, §7.14,
 /// Entscheidung Roman im Review-Lauf e83f2d00..ad18f0c9, Abweichung von Prototyp Version 17).
 let quietTextFor (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) =
-    textButton testId (Some ariaLabel) text onClick
+    textButton false testId (Some ariaLabel) text onClick
 
 // ============================================
 // Hero Button

@@ -338,13 +338,9 @@ let toggleFold (fold: Fold) (folds: Folds) : Folds =
     { folds with Toggled = if folds.Toggled.Contains fold then folds.Toggled.Remove fold else folds.Toggled.Add fold }
 
 /// Sind alle Gruppen offen, die die Tabelle zeigt (`groupNames`)? Bei zugeklapptem Abschnitt „Ausgaben“ nicht, denn dann
-/// sieht man keine. Ohne Gruppe (etwa beim Laden) gilt der Stand des Schalters. Der Knopf im Kopf heißt danach
-/// „Alle Gruppen zuklappen“, sonst „Alle Gruppen aufklappen“.
+/// sieht man keine. Der Knopf im Kopf heißt danach „Alle Gruppen zuklappen“, sonst „Alle Gruppen aufklappen“.
 let allGroupsOpen (folds: Folds) (groupNames: string list) : bool =
-    isOpen folds ExpenseSection
-    && (match groupNames with
-        | [] -> folds.AllGroups
-        | names -> names |> List.forall (fun name -> isOpen folds (GroupFold name)))
+    isOpen folds ExpenseSection && groupNames |> List.forall (fun name -> isOpen folds (GroupFold name))
 
 /// Der Schalter im Kopf: alle Gruppen auf (`opened`) oder zu, einzelne Tipps auf Gruppen von vorher gelten nicht mehr.
 /// „Aufklappen“ öffnet auch einen zugeklappten Abschnitt „Ausgaben“, „Zuklappen“ lässt ihn offen; „Einnahmen“ bleibt,
@@ -352,11 +348,22 @@ let allGroupsOpen (folds: Folds) (groupNames: string list) : bool =
 let setAllGroups (opened: bool) (folds: Folds) : Folds =
     let sections = folds.Toggled |> Set.filter (function GroupFold _ -> false | _ -> true)
     { AllGroups = opened
+      // Ohne Umkehrung ist „Ausgaben“ offen (`openByDefault ExpenseSection = true`), deshalb öffnet `Remove` den Abschnitt.
       Toggled = if opened then sections.Remove ExpenseSection else sections }
 
-/// Der Text des Schalters zum Stand aus `allGroupsOpen`.
-let groupsToggleText (allOpen: bool) : string =
-    if allOpen then "Alle Gruppen zuklappen" else "Alle Gruppen aufklappen"
+/// Der Schalter im Kopf: sein Text nach dem Stand und was ein Druck setzt (`Opens`: alle Gruppen auf).
+type GroupsToggle = { Text: string; Opens: bool }
+
+/// Der Schalter zu den Gruppen, die die Tabelle zeigt (`groupNames`). Ohne Gruppe keiner: beim Laden, nach einem Fehler
+/// und im leeren Zustand „Keine Kategorie gewählt.“ hätte ein Druck keine sichtbare Wirkung außer dem Text.
+let groupsToggleFor (folds: Folds) (groupNames: string list) : GroupsToggle option =
+    match groupNames with
+    | [] -> None
+    | names ->
+        let allOpen = allGroupsOpen folds names
+        Some
+            { Text = if allOpen then "Alle Gruppen zuklappen" else "Alle Gruppen aufklappen"
+              Opens = not allOpen }
 
 // ============================================
 // Töne der Beträge
@@ -936,11 +943,18 @@ let initAt (today: DateTime) : Model =
       Drill = None
       DrillLoad = 0 }
 
-/// Die Namen der Gruppen, die die Tabelle zeigt (nach dem Kategorienfilter), ohne gelesenen Report keine.
-let shownGroupNames (model: Model) : string list =
+/// Der Report, den die Tabelle zeigt (nach dem Kategorienfilter), ohne gelesenen Report keiner. Die Seite rechnet ihn
+/// einmal je Render für Kopf und Tabelle.
+let shownReport (model: Model) : IncomeExpenseReport option =
     match model.Report with
-    | Success report -> (withoutCategories model.Excluded report).Expenses |> List.map (fun group -> group.Name)
-    | _ -> []
+    | Success report -> Some (withoutCategories model.Excluded report)
+    | _ -> None
+
+/// Die Namen der Gruppen im gezeigten Report (`shownReport`), ohne Report keine.
+let shownGroupNames (shown: IncomeExpenseReport option) : string list =
+    match shown with
+    | Some report -> report.Expenses |> List.map (fun group -> group.Name)
+    | None -> []
 
 /// Erster und letzter Monat des gewählten Zeitraums.
 let rangeOf (model: Model) : MonthIndex * MonthIndex = periodRange model.CurrentMonth model.FirstBooking model.Period

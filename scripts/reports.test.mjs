@@ -154,18 +154,18 @@ test("[flow:report-gruppen] Mit dem Schalter im Kopf alle Gruppen aufklappen und
 
     // Der Knopf ist per Tab erreichbar und löst mit Enter aus.
     const toggle = page.locator('[data-testid="report-groups-toggle"]');
+    // Den Stand sagt allein der Name (wie `pinToggle`), ohne `aria-expanded`.
     assert.equal((await toggle.innerText()).trim(), "Alle Gruppen aufklappen");
-    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await toggle.getAttribute("aria-expanded"), null, "kein aria-expanded");
     await page.locator('[data-testid="report-categories"]').focus();
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("data-testid")), "report-groups-toggle", "Tab nach dem Kategorien-Knopf");
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.getAttribute("aria-expanded") === "true");
-    assert.equal((await toggle.innerText()).trim(), "Alle Gruppen zuklappen");
+    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.textContent.trim() === "Alle Gruppen zuklappen");
     assert.equal(await openGroups(), groupCount, "jede Gruppe offen");
 
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.getAttribute("aria-expanded") === "false");
+    await page.waitForFunction(() => document.querySelector('[data-testid="report-groups-toggle"]')?.textContent.trim() === "Alle Gruppen aufklappen");
     assert.equal(await openGroups(), 0, "jede Gruppe wieder zu");
     assert.equal(
       await table.locator('[data-testid="report-row"][data-row-kind="section"]', { hasText: "Ausgaben" }).getByRole("button").getAttribute("aria-expanded"),

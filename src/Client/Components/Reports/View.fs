@@ -85,9 +85,9 @@ let private reportTable
     (desktop: bool)
     (model: Model)
     (report: IncomeExpenseReport)
+    (shown: IncomeExpenseReport)
     (dispatch: Msg -> unit)
     : ReactElement =
-    let shown = withoutCategories model.Excluded report
     let slots = columnSlots desktop shown
     Report.table
         "report-table"
@@ -322,12 +322,13 @@ let private menuButtonFor (model: Model) (dispatch: Msg -> unit) (fill: bool) (m
         (fun () -> dispatch (if model.Menu = Some menu then CloseMenu else OpenMenu menu))
 
 /// Der Schalter für alle Gruppen, am PC und am Handy (budgeting-ys1w7): der Text nach dem Stand der Gruppen, die die
-/// Tabelle zeigt.
-let private groupsToggle (model: Model) (dispatch: Msg -> unit) : ReactElement =
-    let allOpen = allGroupsOpen model.Folds (shownGroupNames model)
-    Report.groupsToggle "report-groups-toggle" (groupsToggleText allOpen) allOpen (fun () -> dispatch (SetAllGroups (not allOpen)))
+/// Tabelle zeigt (`shown`), nur wenn sie eine zeigt.
+let private groupsToggle (model: Model) (shown: IncomeExpenseReport option) (dispatch: Msg -> unit) : ReactElement =
+    match groupsToggleFor model.Folds (shownGroupNames shown) with
+    | Some toggle -> Button.quietToggle "report-groups-toggle" toggle.Text (fun () -> dispatch (SetAllGroups toggle.Opens))
+    | None -> Html.none
 
-let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : ReactElement =
+let private header (desktop: bool) (model: Model) (shown: IncomeExpenseReport option) (dispatch: Msg -> unit) : ReactElement =
     let first, last = rangeOf model
     let report =
         match model.Report with
@@ -376,7 +377,7 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                                 popover model CategoryMenu dispatch (categoryBody model dispatch)
                             ]
                         ]
-                        groupsToggle model dispatch
+                        groupsToggle model shown dispatch
                     ]
                 ]
                 Html.p [
@@ -411,7 +412,7 @@ let private header (desktop: bool) (model: Model) (dispatch: Msg -> unit) : Reac
                             prop.className "flex-1 min-w-0"
                             prop.children [ menuButtonFor model dispatch true CategoryMenu categoryText None ]
                         ]
-                        groupsToggle model dispatch
+                        groupsToggle model shown dispatch
                     ]
                 ]
                 Html.p [
@@ -437,12 +438,13 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
     let panelViewport = reportPanelFits viewportWidth
     // Die Hülle folgt der Breite dieses Renders: nach einem Breitenwechsel zeigt die andere denselben Monat.
     let shell = drillShell viewportWidth model
+    // Der Report nach dem Kategorienfilter, einmal je Render für den Schalter im Kopf und die Tabelle.
+    let shown = shownReport model
     let content =
-        match model.Report with
-        | Failure message -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryLoad))
-        | Success report -> reportTable incomeCategory shell desktop model report dispatch
-        | NotAsked
-        | Loading -> Loading.tableSkeleton (if desktop then 9 else 4) 12
+        match model.Report, shown with
+        | Failure message, _ -> ErrorDisplay.cardCompactWith "Erneut laden" message (Some (fun () -> dispatch RetryLoad))
+        | Success report, Some filtered -> reportTable incomeCategory shell desktop model report filtered dispatch
+        | _ -> Loading.tableSkeleton (if desktop then 9 else 4) 12
     let panel =
         match model.Report, model.Drill, shell with
         | Success report, Some drill, Some DrillPanel ->
@@ -453,7 +455,7 @@ let view (incomeCategory: System.Guid option) (model: Model) (dispatch: Msg -> u
             prop.custom ("data-testid", "reports-page")
             prop.className "flex flex-col gap-4 py-2 md:gap-[18px]"
             prop.children [
-                header desktop model dispatch
+                header desktop model shown dispatch
                 // Esc schließt das Panel und gibt den Fokus an die Zelle zurück (§7.8 Punkt 6); ein offenes Menü nimmt
                 // Esc zuerst (`drillEscapeTarget`).
                 if panel.IsSome then
