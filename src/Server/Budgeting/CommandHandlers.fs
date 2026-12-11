@@ -543,7 +543,8 @@ let private periodActivityIfNeeded
     }
 
 /// Das Zugewiesen der Periodenmonate für einen Befehl mit Fehlbetrag (`ledger` gegeben, budgeting-m4r3z), sonst leer
-/// ohne Lesen: ohne Fehlbetrag braucht der Befehl es nicht.
+/// ohne Lesen: ohne Fehlbetrag braucht der Befehl es nicht. `ledger` dient als Schalter, weil ohne Kassenbuch auch die
+/// Ausgaben der Periode fehlen (`periodActivityIfNeeded` gibt `None`) und `toBudgetCategory` dann keinen Fehlbetrag rechnet.
 let private periodAssignedIfNeeded
     (ledger: LedgerActivityPort option)
     (connect: unit -> SqliteConnection)

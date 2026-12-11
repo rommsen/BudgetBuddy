@@ -646,38 +646,39 @@ let underfunded
     | Ok value -> Computed { Amount = max 0m value; Currency = target.Goal.Currency }
     | Error reason -> NotComputed reason
 
+/// Die früheren Monate, die `monthsOf` für die Targets im Monat `month` nennt, jeder Monat einmal, aufsteigend. Rein.
+let private monthsNeededBy (monthsOf: Target -> string -> string list) (targets: Map<Guid, Target>) (month: string) : string list =
+    targets
+    |> Map.toList
+    |> List.collect (fun (_, t) -> monthsOf t month)
+    |> List.distinct
+    |> List.sort
+
+/// Die Kategorien, für deren Target `monthsOf` im Monat `month` mindestens einen Monat nennt, jede einmal. Rein.
+let private categoriesNeededBy (monthsOf: Target -> string -> string list) (targets: Map<Guid, Target>) (month: string) : Guid list =
+    targets
+    |> Map.toList
+    |> List.filter (fun (_, t) -> not (List.isEmpty (monthsOf t month)))
+    |> List.map fst
+
 /// Die früheren Monate, deren Aktivität der Fehlbetrag im Monat `month` braucht (budgeting-b9869): die
 /// Periodenmonate aller Targets (`periodMonthsOf`), jeder Monat einmal, aufsteigend. Hängt nur an BBs Targets und am Monat,
 /// damit die Ausgaben vor dem Monatsmodell geladen werden können (budgeting-hbhzf). Rein, ohne I/O.
 let periodMonthsNeeded (targets: Map<Guid, Target>) (month: string) : string list =
-    targets
-    |> Map.toList
-    |> List.collect (fun (_, t) -> periodMonthsOf t month)
-    |> List.distinct
-    |> List.sort
+    monthsNeededBy periodMonthsOf targets month
 
 /// Die Kategorien, deren Target Periodenmonate braucht (`periodMonthsOf`, budgeting-k5q2w), jede einmal. Rein.
 let periodCategoriesNeeded (targets: Map<Guid, Target>) (month: string) : Guid list =
-    targets
-    |> Map.toList
-    |> List.filter (fun (_, t) -> not (List.isEmpty (periodMonthsOf t month)))
-    |> List.map fst
+    categoriesNeededBy periodMonthsOf targets month
 
 /// Die früheren Monate, deren Zuweisungen der Fehlbetrag im Monat `month` braucht (budgeting-m4r3z): die
 /// Periodenmonate aller Targets mit „Zurücklegen“ (`setAsideMonthsOf`), jeder Monat einmal, aufsteigend. Rein.
 let setAsideMonthsNeeded (targets: Map<Guid, Target>) (month: string) : string list =
-    targets
-    |> Map.toList
-    |> List.collect (fun (_, t) -> setAsideMonthsOf t month)
-    |> List.distinct
-    |> List.sort
+    monthsNeededBy setAsideMonthsOf targets month
 
 /// Die Kategorien, deren Target die Zuweisungen früherer Periodenmonate braucht (`setAsideMonthsOf`), jede einmal. Rein.
 let setAsideCategoriesNeeded (targets: Map<Guid, Target>) (month: string) : Guid list =
-    targets
-    |> Map.toList
-    |> List.filter (fun (_, t) -> not (List.isEmpty (setAsideMonthsOf t month)))
-    |> List.map fst
+    categoriesNeededBy setAsideMonthsOf targets month
 
 let private firstOfMonth (monthKey: string) : DateTime =
     DateTime.ParseExact(monthKey, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)

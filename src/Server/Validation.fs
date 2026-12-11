@@ -540,19 +540,12 @@ let validateTargetChange
                   if goal.Amount = 0m then
                       Shared.Budgeting.TargetCreateZeroText
               // Ist das Target nach dem Wunsch wöchentlich ohne Tag, fehlt der Wochentag. Ohne `NewDay` bleibt
-              // der Tag eines schon wöchentlichen Targets (`targetAfter`), dann ist der Wunsch gültig.
+              // der Tag eines schon wöchentlichen Targets (`targetAfter`), dann ist der Wunsch gültig. „Zurücklegen“
+              // oder „Auffüllen bis“ geht nur bei einem Target, das nach dem Wunsch NEED ist (budgeting-m4r3z).
               match Shared.Budgeting.targetAfter request.Shown draft with
               | Ok after when after.Day.IsNone && (match after.Rhythm with Shared.Budgeting.Weeks _ -> true | _ -> false) ->
                   Shared.Budgeting.TargetWeekdayMissingText
-              | _ -> ()
-              // „Zurücklegen“ oder „Auffüllen bis“ nur bei einem Target, das nach dem Wunsch NEED ist (budgeting-m4r3z).
-              let kindAfter =
-                  match Shared.Budgeting.newRuleFrequency request.Shown draft, request.Shown with
-                  | Some _, _ -> Some Shared.Budgeting.Need
-                  | None, Some shown -> Some shown.Kind
-                  | None, None -> None
-              match draft.NewNeedsWholeAmount, kindAfter with
-              | Some _, Some kind when kind <> Shared.Budgeting.Need -> Shared.Budgeting.TargetSetAsideKindText
+              | Error m when m = Shared.Budgeting.TargetSetAsideKindText -> m
               | _ -> ()
           yield! commandIdErrors request.CommandId ]
 
