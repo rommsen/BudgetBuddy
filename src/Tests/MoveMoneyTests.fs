@@ -990,7 +990,7 @@ let private assignBoundaryTests =
             let _, a, _ = fake ()
             let req = assign a 120000L
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
-            for token, budget in [ None, Some "b"; Some "t", None ] do
+            for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
                 let result = Server.Api.assignMoneyWith token budget noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
                 Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
     ]
