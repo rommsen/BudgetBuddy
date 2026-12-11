@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 22:41 -- Modeling / Promoted: ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
+
+**Type:** Modeling / Promote
+**BC:** ynab-sync
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-11 22:41 -- Modeling / Refined: ynab-sync-t62zr - Entscheidung „ohne YNAB“
 
 **Type:** Modeling / Refine
