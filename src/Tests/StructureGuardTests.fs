@@ -620,6 +620,19 @@ let isLivePortsStorageWired (session: string) : bool =
         fst (lex session),
         @"let livePorts\b[\s\S]*?\bRefresh = refreshTokensLive\b[\s\S]*?\bFetchTransactions = getTransactions\b[\s\S]*?\bFetchFirstTransactionsPage = getFirstTransactionsPage\b[\s\S]*?\bFetchBalances = getAccountBalances\b[\s\S]*?\bStore = liveConnectionStore\b[\s\S]*?\bLoadKeys = loadLiveApiKeys\b")
 
+/// Die Live-Abrufe warten vor einer Wiederholung nach 429 wirklich (banking-import-xmn6m). Kein Test darf sie ausführen,
+/// sie bauen einen echten Client. Das Wiederholen selbst ist über die `*With`-Funktionen mit eingespeistem Warten
+/// getestet (`ComdirectHttpTests`), hier bleibt der Anschluss. Ein Warten ohne Warten kompilierte.
+let isComdirectRateLimitWaitLive (client: string) : bool =
+    let code = fst (lex client)
+    [ "getTransactions", @"getTransactionsWith\s+Async\.Sleep\s+client\s+requestInfo\s+tokens\s+accountId\s+days\s+today"
+      "getAccountBalances", @"getAccountBalancesWith\s+Async\.Sleep\s+client\s+requestInfo\s+tokens" ]
+    |> List.forall (fun (name, call) ->
+        Regex.IsMatch(
+            code,
+            $@"^let {name}\b[^=\n]*=\s*async\s*\{{\s*use client = createHttpClient\(\)\s*return!\s*{call}\s*\}}",
+            RegexOptions.Multiline))
+
 /// `name` ist auf Modulebene gebunden und besteht aus genau dem Ausdruck `body`, ohne Zusatz davor oder dahinter.
 let private isBoundExactlyTo (name: string) (body: string) (source: string) : bool =
     Regex.IsMatch(
@@ -986,6 +999,22 @@ let hostedServiceGuardTests =
         testCase "die Ports des Servers nutzen den echten Speicher und die echten Schlüssel" <| fun () ->
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isLivePortsStorageWired session) "sonst wird nichts gespeichert oder jeder Wert beim Start gelöscht"
+
+        testCase "die Live-Abrufe von Umsätzen und Saldo warten vor einer Wiederholung nach 429 wirklich" <| fun () ->
+            let client = serverSources "ComdirectClient.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isComdirectRateLimitWaitLive client) "sonst wiederholt der Abruf ohne Pause und trifft das Ratenlimit erneut"
+
+        testCase "Gegenbeweis: ein Live-Abruf ohne echtes Warten wird gemeldet" <| fun () ->
+            // Der Name steht ohne Klammer im Literal, sonst hielte der Netz-Wächter die Probe für einen Netzaufruf.
+            let create = "createHttpClient"
+            let live (transactionsWait: string) (balancesWait: string) =
+                $"let getTransactions (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (days: int) (today: DateTime) : Async<ComdirectResult<BankTransaction list>> =\n    async {{\n        use client = {create}()\n        return! getTransactionsWith {transactionsWait} client requestInfo tokens accountId days today\n    }}\n\nlet getAccountBalances (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =\n    async {{\n        use client = {create}()\n        return! getAccountBalancesWith {balancesWait} client requestInfo tokens\n    }}\n"
+            let noWait = "(fun _ -> async.Return ())"
+            Expect.isTrue (isComdirectRateLimitWaitLive (live "Async.Sleep" "Async.Sleep")) "richtig"
+            Expect.isFalse (isComdirectRateLimitWaitLive (live noWait "Async.Sleep")) "Umsätze ohne Warten"
+            Expect.isFalse (isComdirectRateLimitWaitLive (live "Async.Sleep" noWait)) "Saldo ohne Warten"
+            let real = live "Async.Sleep" "Async.Sleep"
+            Expect.isFalse (isComdirectRateLimitWaitLive $"// {real}") "nur im Kommentar"
 
         testCase "der Speicher des Servers hängt an der echten Umgebung" <| fun () ->
             let store = serverSources "BankConnectionStore.fs" |> List.exactlyOne |> snd

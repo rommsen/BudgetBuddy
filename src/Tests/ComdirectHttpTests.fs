@@ -34,6 +34,9 @@ let private bankFailingWith (ex: exn) = new FakeBank(fun () -> raise ex)
 
 let private run (work: Async<'T>) = Async.RunSynchronously work
 
+/// Tests warten nie wirklich (banking-import-xmn6m).
+let private noWait (_: TimeSpan) : Async<unit> = async.Return ()
+
 let private now = DateTimeOffset(2026, 10, 30, 12, 0, 0, TimeSpan.Zero)
 let private keys = { ClientId = "kuenstliche-id"; ClientSecret = "kuenstliches-secret" }
 let private oldTokens = { Access = "alt-access"; Refresh = "alt-refresh"; ExpiresAt = None }
@@ -72,7 +75,7 @@ let private bankWithPages (pages: string list) =
         new HttpResponseMessage(HttpStatusCode.OK, Content = new StringContent(remaining.Dequeue ())))
 
 let private fetchPaged (bank: FakeBank) =
-    withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 pagingToday)
+    withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 pagingToday)
 
 let private expectReferences (bank: FakeBank) (expected: string list) =
     match fetchPaged bank with
@@ -259,7 +262,7 @@ let errorTextTests =
             let page =
                 """{"values":[{"bookingDate":"2026-01-10","amount":{"value":"-48.12","unit":"EUR"},"reference":"3F2A-91C0-XK7Z","remittanceInfo":"01Text"},{"bookingDate":"2025-12-01","amount":{"value":"-1.00","unit":"EUR"},"reference":"zu-alt","remittanceInfo":"01Text"}]}"""
             use bank = bankAnswering 200 page
-            match withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 (DateTime(2026, 1, 14))) with
+            match withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 (DateTime(2026, 1, 14))) with
             | Ok [ transaction ] ->
                 Expect.equal transaction.Id (TransactionId "3F2A-91C0-XK7Z") "TransactionId ist die Reference, unverändert"
                 Expect.equal transaction.Reference "3F2A-91C0-XK7Z" "Reference unverändert"
@@ -272,7 +275,7 @@ let errorTextTests =
             let page = $"""{{"values":[{booking "2026-01-10" "innen"},{booking "2026-01-07" "grenze"},{booking "2026-01-06" "aussen"}]}}"""
             use bank = bankAnswering 200 page
             let today = DateTime(2026, 1, 14)
-            match withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 today) with
+            match withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 today) with
             | Ok transactions ->
                 Expect.equal (transactions |> List.map (fun t -> t.Reference)) [ "innen"; "grenze" ] "nur Buchungen im Zeitraum"
                 Expect.equal bank.Calls.Count 1 "eine Seite, ältere Buchungen beenden das Blättern"
@@ -292,7 +295,7 @@ let errorTextTests =
         // hielt das Bank-Gate, bis das Token ablief und ein falscher Verlust samt Challenge entstand.
         testCase "Kaputt: die Bank liefert immer dieselbe Seite: der Abruf endet mit einem Fehler ohne Ablehnung" <| fun () ->
             use bank = bankAnswering 200 (pageOf [ "2026-01-10", "gleich-1"; "2026-01-09", "gleich-2" ])
-            match withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 pagingToday) with
+            match withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 pagingToday) with
             | Error (ComdirectError.InvalidResponse _) -> ()
             | other -> failtestf "InvalidResponse erwartet: %A" other
             Expect.equal bank.Calls.Count 2 "die zweite gleiche Seite beendet den Abruf"
@@ -304,7 +307,7 @@ let errorTextTests =
                     served.Value <- served.Value + 1
                     let body = pageOf [ "2026-01-10", $"neu-{served.Value}" ]
                     new HttpResponseMessage(HttpStatusCode.OK, Content = new StringContent(body)))
-            match withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 pagingToday) with
+            match withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 pagingToday) with
             | Error (ComdirectError.InvalidResponse _) -> ()
             | other -> failtestf "InvalidResponse erwartet: %A" other
             Expect.equal bank.Calls.Count MaxTransactionPages "Obergrenze"
@@ -318,7 +321,7 @@ let errorTextTests =
             use bank =
                 new FakeBank(fun () ->
                     new HttpResponseMessage(HttpStatusCode.OK, Content = new StringContent(pages.Dequeue ())))
-            match withClient bank (fun c -> getTransactionsWith c requestInfo oldTokens "konto" 7 pagingToday) with
+            match withClient bank (fun c -> getTransactionsWith noWait c requestInfo oldTokens "konto" 7 pagingToday) with
             | Ok transactions ->
                 Expect.equal (transactions |> List.map (fun t -> t.Reference)) [ "a"; "b"; "c"; "d"; "e" ] "alle Buchungen im Zeitraum"
             | other -> failtestf "Buchungen erwartet: %A" other
@@ -438,7 +441,7 @@ let balanceTests =
 
         testCase "der Saldoabruf fragt die Salden aller Konten unter dem Pfad der REST-Doku" <| fun () ->
             use bank = bankAnswering 200 balancesFixture
-            let result = withClient bank (fun client -> getAccountBalancesWith client requestInfo oldTokens)
+            let result = withClient bank (fun client -> getAccountBalancesWith noWait client requestInfo oldTokens)
             Expect.equal (bank.Calls |> Seq.map fst |> List.ofSeq) [ "/api/banking/clients/user/v2/accounts/balances" ] "ein GET auf den Pfad"
             match result with
             | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (BalanceFound { Amount = -123.45m; Currency = "EUR" }) "Saldo"
@@ -446,9 +449,136 @@ let balanceTests =
 
         testCase "der Saldoabruf meldet einen Fehlerstatus ohne Antwortrumpf" <| fun () ->
             use bank = bankAnswering 401 bodyWithToken
-            match withClient bank (fun client -> getAccountBalancesWith client requestInfo oldTokens) with
+            match withClient bank (fun client -> getAccountBalancesWith noWait client requestInfo oldTokens) with
             | Error error ->
                 Expect.isFalse ((sprintf "%A" error).Contains tokenText) "kein Token im Fehler"
                 Expect.isFalse ((bankErrorLogDetail error).Contains tokenText) "kein Token im Log-Detail"
             | Ok _ -> failtest "Fehler erwartet"
+    ]
+
+/// Antwort 429 (zu viele Anfragen), wahlweise mit `Retry-After`.
+let private tooManyRequests (retryAfter: Headers.RetryConditionHeaderValue option) () =
+    let response = new HttpResponseMessage(enum<HttpStatusCode> 429, Content = new StringContent(""))
+    retryAfter |> Option.iter (fun value -> response.Headers.RetryAfter <- value)
+    response
+
+let private answer (status: int) (body: string) () =
+    new HttpResponseMessage(enum<HttpStatusCode> status, Content = new StringContent(body))
+
+/// Eine Bank, die die Antworten der Reihe nach gibt.
+let private bankAnsweringInTurn (responses: (unit -> HttpResponseMessage) list) =
+    let remaining = Collections.Generic.Queue responses
+    new FakeBank(fun () -> remaining.Dequeue () ())
+
+/// Merkt sich jede Pause, statt zu warten.
+let private recordingWait () =
+    let pauses = ResizeArray<TimeSpan>()
+    pauses, (fun (pause: TimeSpan) -> async { pauses.Add pause })
+
+let private retryAfterSeconds (seconds: float) =
+    Some (Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds seconds))
+
+let private onePage = pageOf [ "2026-01-13", "a"; "2025-12-01", "zu-alt" ]
+
+let private fetchWith (wait: TimeSpan -> Async<unit>) (bank: FakeBank) =
+    withClient bank (fun c -> getTransactionsWith wait c requestInfo oldTokens "konto" 7 pagingToday)
+
+let private balancesWith (wait: TimeSpan -> Async<unit>) (bank: FakeBank) =
+    withClient bank (fun c -> getAccountBalancesWith wait c requestInfo oldTokens)
+
+[<Tests>]
+let rateLimitTests =
+    testList "Comdirect-Client gegen Fake-Bank: Ratenlimit (429)" [
+
+        // Bug banking-import-xmn6m: Comdirect lehnte eine Umsatzseite mit 429 ab, der Abruf scheiterte mit
+        // „Network error (HTTP 429)“ und die Umsätze dieses Laufs fehlten. Ein zweiter Versuch kurz danach klappt.
+        testCase "Regression: eine Umsatzseite mit 429 wird nach einer Pause wiederholt, alle Umsätze kommen an" <| fun () ->
+            use bank = bankAnsweringInTurn [ tooManyRequests None; answer 200 onePage ]
+            let pauses, wait = recordingWait ()
+            match fetchWith wait bank with
+            | Ok transactions -> Expect.equal (transactions |> List.map (fun t -> t.Reference)) [ "a" ] "Umsätze im Zeitraum"
+            | other -> failtestf "Buchungen erwartet: %A" other
+            Expect.equal bank.Calls.Count 2 "die Seite wurde zweimal gefragt"
+            Expect.equal (List.ofSeq bank.Queries) [ "?transactionState=BOOKED&paging-first=0"; "?transactionState=BOOKED&paging-first=0" ] "dieselbe Seite"
+            Expect.equal (List.ofSeq pauses) [ TimeSpan.FromSeconds 1.0 ] "eine Pause"
+
+        testCase "eine Folgeseite mit 429 wird wiederholt, das Blättern geht weiter" <| fun () ->
+            use bank =
+                bankAnsweringInTurn [
+                    answer 200 (pageOf [ "2026-01-13", "a"; "2026-01-12", "b" ])
+                    tooManyRequests None
+                    answer 200 (pageOf [ "2026-01-11", "c"; "2025-12-01", "zu-alt" ]) ]
+            let _, wait = recordingWait ()
+            match fetchWith wait bank with
+            | Ok transactions -> Expect.equal (transactions |> List.map (fun t -> t.Reference)) [ "a"; "b"; "c" ] "alle Umsätze"
+            | other -> failtestf "Buchungen erwartet: %A" other
+            Expect.equal (List.ofSeq bank.Queries |> List.skip 1) [ "?transactionState=BOOKED&paging-first=2"; "?transactionState=BOOKED&paging-first=2" ] "die zweite Seite zweimal"
+
+        testCase "der Saldo mit 429 wird nach einer Pause wiederholt und kommt an" <| fun () ->
+            use bank = bankAnsweringInTurn [ tooManyRequests None; answer 200 balancesFixture ]
+            let pauses, wait = recordingWait ()
+            match balancesWith wait bank with
+            | Ok balances -> Expect.equal (balanceOfAccount "KONTO-GIRO" balances) (BalanceFound { Amount = -123.45m; Currency = "EUR" }) "Saldo"
+            | Error error -> failtestf "Salden erwartet: %A" error
+            Expect.equal bank.Calls.Count 2 "der Saldo wurde zweimal gefragt"
+            Expect.equal pauses.Count 1 "eine Pause"
+
+        testCase "dreimal 429 bei den Umsätzen: nach zwei Wiederholungen bleibt der Fehler, genau drei Anfragen" <| fun () ->
+            use bank = bankAnswering 429 ""
+            let pauses, wait = recordingWait ()
+            match fetchWith wait bank with
+            | Error (ComdirectError.NetworkError (429, _)) -> ()
+            | other -> failtestf "NetworkError 429 erwartet: %A" other
+            Expect.equal bank.Calls.Count 3 "eine Anfrage und zwei Wiederholungen"
+            Expect.equal pauses.Count 2 "zwei Pausen"
+
+        testCase "dreimal 429 beim Saldo: nach zwei Wiederholungen bleibt der Fehler, genau drei Anfragen" <| fun () ->
+            use bank = bankAnswering 429 ""
+            let pauses, wait = recordingWait ()
+            match balancesWith wait bank with
+            | Error (ComdirectError.NetworkError (429, _)) -> ()
+            | other -> failtestf "NetworkError 429 erwartet: %A" other
+            Expect.equal bank.Calls.Count 3 "eine Anfrage und zwei Wiederholungen"
+            Expect.equal pauses.Count 2 "zwei Pausen"
+
+        for name, retryAfter, expected in
+            [ "Retry-After 2 s: die Pause ist 2 s", retryAfterSeconds 2.0, TimeSpan.FromSeconds 2.0
+              "Retry-After 5 s: die Pause ist 5 s", retryAfterSeconds 5.0, TimeSpan.FromSeconds 5.0
+              "ohne Retry-After: die Pause ist 1 s", None, TimeSpan.FromSeconds 1.0
+              "Retry-After über 5 s: die Pause ist 1 s", retryAfterSeconds 6.0, TimeSpan.FromSeconds 1.0
+              "Retry-After als Datum: die Pause ist 1 s", Some (Headers.RetryConditionHeaderValue(DateTimeOffset(2026, 1, 14, 12, 0, 0, TimeSpan.Zero))), TimeSpan.FromSeconds 1.0 ] do
+            testCase name <| fun () ->
+                use bank = bankAnsweringInTurn [ tooManyRequests retryAfter; answer 200 onePage ]
+                let pauses, wait = recordingWait ()
+                fetchWith wait bank |> ignore
+                Expect.equal (List.ofSeq pauses) [ expected ] "Pause aus dem eingespeisten Warten"
+
+        for status in [ 500; 401 ] do
+            testCase $"Status {status} bei den Umsätzen wird nicht wiederholt" <| fun () ->
+                use bank = bankAnsweringInTurn [ answer status ""; answer 200 onePage ]
+                let pauses, wait = recordingWait ()
+                match fetchWith wait bank with
+                | Error _ -> ()
+                | Ok _ -> failtest "Fehler erwartet"
+                Expect.equal bank.Calls.Count 1 "eine Anfrage"
+                Expect.isEmpty pauses "keine Pause"
+
+            testCase $"Status {status} beim Saldo wird nicht wiederholt" <| fun () ->
+                use bank = bankAnsweringInTurn [ answer status ""; answer 200 balancesFixture ]
+                let pauses, wait = recordingWait ()
+                match balancesWith wait bank with
+                | Error _ -> ()
+                | Ok _ -> failtest "Fehler erwartet"
+                Expect.equal bank.Calls.Count 1 "eine Anfrage"
+                Expect.isEmpty pauses "keine Pause"
+
+        testCase "comdirectErrorToString nennt bei 429 das Ratenlimit auf Deutsch" <| fun () ->
+            let sentence = "Comdirect hat zu viele Anfragen in kurzer Zeit abgelehnt. In einer Minute noch einmal abrufen."
+            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (429, ""))) sentence "ohne Code"
+            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (429, "rate_limit"))) sentence "mit Code"
+
+        testCase "comdirectErrorToString lässt andere Status unverändert" <| fun () ->
+            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (500, ""))) "Network error (HTTP 500)" "500"
+            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (503, "busy"))) "Network error (HTTP 503): busy" "503 mit Code"
+            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (0, ""))) "Network error: Comdirect did not answer." "keine Antwort"
     ]
