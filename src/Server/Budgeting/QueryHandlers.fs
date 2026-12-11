@@ -294,9 +294,9 @@ let bbMonthWith
 let BbMonthUnreadableText = "BBs Zahlen für diesen Monat sind nicht lesbar."
 
 /// Die Meldung ohne YNAB-Ziel für einen Monat, für den BB keine Zahlen hat: ohne Anker oder bis einschließlich des
-/// Ankermonats, und ohne YNAB-Stand.
+/// Ankermonats, und ohne YNAB-Stand. Der Satz stimmt in allen drei Fällen (kein Anker, Monat vor dem Anker, Ankermonat).
 [<Literal>]
-let NoBbMonthText = "Für diesen Monat hat BB keine Zahlen: Er liegt vor dem Anker, und einen YNAB-Stand gibt es nicht."
+let NoBbMonthText = "Für diesen Monat hat BB keine Zahlen: Es gibt keinen Anker vor ihm und keinen YNAB-Stand."
 
 /// Der Monat, auf dem ohne YNAB-Ziel geplant und gelesen wird (budgeting-mz7gg): nach dem Ankermonat BBs Monat
 /// (`bbMonthWith`), sonst der gespeicherte YNAB-Stand. Ohne beides `NoBbMonthText`. Ruft YNAB nicht. Die Befehle ohne
