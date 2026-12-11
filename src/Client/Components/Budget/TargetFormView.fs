@@ -37,8 +37,8 @@ type TargetFormProps = {
     OnAmountChanged: string -> unit
     OnDateChanged: DateField.DateEntry -> unit
     OnRhythmChanged: TargetFrequency -> unit
-    /// „Zurücklegen“ (`true`) oder „Auffüllen bis“ (`false`) gewählt (budgeting-m4r3z).
-    OnSetAsideChanged: bool -> unit
+    /// „Zurücklegen“ oder „Auffüllen bis“ gewählt (budgeting-m4r3z).
+    OnSetAsideChanged: SetAsideChoice -> unit
     /// Wochentag gewählt, 0 Sonntag bis 6 Samstag (budgeting-eh8xe).
     OnWeekdayChanged: int -> unit
     /// Tipp auf das Feld Wochentag: die kurze Auswahl öffnen (budgeting-h2brj).
@@ -172,7 +172,7 @@ let private rhythmChoice (props: TargetFormProps) =
 /// Baustein wie der Rhythmus. Nur bei NEED (`targetSetAsideField`); ohne Wahl der Regel ist kein Segment aktiv. Gesperrt
 /// wie der Rhythmus.
 let private setAsideChoice (props: TargetFormProps) (field: SetAsideField) =
-    let segment (label: string) (setAside: bool) : Segmented.Segment =
+    let segment (label: string) (setAside: SetAsideChoice) : Segmented.Segment =
         { Segmented.segment label (field.Value = Some setAside) (fun () -> props.OnSetAsideChanged setAside) with
             Disabled = field.Locked }
     Input.groupSimple "Art" (
@@ -183,7 +183,7 @@ let private setAsideChoice (props: TargetFormProps) (field: SetAsideField) =
                 Segmented.view
                     "target-set-aside-segment"
                     "Art des Targets"
-                    [ segment "Zurücklegen" true; segment "Auffüllen bis" false ]
+                    [ segment "Zurücklegen" SetAside; segment "Auffüllen bis" RefillUpTo ]
             ]
         ]
     )

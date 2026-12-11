@@ -313,7 +313,7 @@ let private targetYnabView (model: Model) (category: BudgetCategory) (dispatch: 
 
 /// Tab Target: im laufenden Monat das Formular (budgeting-k8wq3), sonst das Target als Text, dazu Status mit
 /// Quelle der Pause, Fehlbetrag und derselbe Pause-Knopf wie im Tab Geld.
-let private targetTab (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) =
+let private targetTab (model: Model) (category: BudgetCategory) (isPanel: bool) (dispatch: Msg -> unit) =
     let pause = Components.Budget.PauseView.pauseControlView Components.Budget.PauseView.PauseInTargetTab model category dispatch
     Html.div [
         prop.custom ("data-testid", "inspector-target")
@@ -322,9 +322,9 @@ let private targetTab (model: Model) (category: BudgetCategory) (dispatch: Msg -
             match Components.Budget.TargetEdit.targetTabMode model category with
             | Components.Budget.TargetEdit.NoTargetShown -> Components.Budget.TargetEditView.noTarget model category
             | Components.Budget.TargetEdit.TargetEditable (target, form) ->
-                Components.Budget.TargetEditView.editableTarget model category (Some target) form (targetStatus category) pause dispatch
+                Components.Budget.TargetEditView.editableTarget model category (Some target) form isPanel (targetStatus category) pause dispatch
             | Components.Budget.TargetEdit.TargetCreatable form ->
-                Components.Budget.TargetEditView.editableTarget model category None form Html.none Html.none dispatch
+                Components.Budget.TargetEditView.editableTarget model category None form isPanel Html.none Html.none dispatch
             | Components.Budget.TargetEdit.TargetReadOnly target ->
                 Components.Budget.TargetEditView.readOnlyTarget model category target
                 targetStatus category
@@ -333,8 +333,16 @@ let private targetTab (model: Model) (category: BudgetCategory) (dispatch: Msg -
         ]
     ]
 
-/// Der Inhalt des gewählten Tabs, in Panel und Sheet derselbe.
-let private inspectorContent (model: Model) (month: BudgetMonth) (selected: SelectedCategory) (category: BudgetCategory) (dispatch: Msg -> unit) =
+/// Der Inhalt des gewählten Tabs, in Panel (`isPanel`) und Sheet derselbe; nur das Formular im Tab Target ordnet
+/// Speichern nach der Hülle (budgeting-m4r3z).
+let private inspectorContent
+    (model: Model)
+    (month: BudgetMonth)
+    (selected: SelectedCategory)
+    (category: BudgetCategory)
+    (isPanel: bool)
+    (dispatch: Msg -> unit)
+    =
     let activeIndex = inspectorTabs |> List.findIndex (fun (_, tab) -> tab = model.Tab)
     // Im Tab Geld steht die Zeile über dem Hauptknopf (`MovesView`), im Tab Target mit Formular über "Target speichern"
     // (`sheetLineAboveSave`, budgeting-kyxjj); in den anderen Tabs steht sie oben.
@@ -354,7 +362,7 @@ let private inspectorContent (model: Model) (month: BudgetMonth) (selected: Sele
                 prop.children [ detailEntries category selected dispatch ]
             ]
         | HistoryTab -> historyTab model category selected dispatch
-        | TargetTab -> targetTab model category dispatch
+        | TargetTab -> targetTab model category isPanel dispatch
     ]
 
 let private inspectorTabBar (model: Model) (dispatch: Msg -> unit) =
@@ -471,7 +479,7 @@ let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup
             [ Html.div [
                   prop.custom ("data-testid", "budget-inspector")
                   prop.className "-mx-5"
-                  prop.children [ inspectorContent model month selected category dispatch ]
+                  prop.children [ inspectorContent model month selected category false dispatch ]
               ] ]
     | None, _, _ -> BottomSheet.inspector (props "" None false) [] [] []
 
@@ -502,7 +510,7 @@ let inspectorPanel (pin: InspectorPin option) (model: Model) (dispatch: Msg -> u
                 Html.div [ prop.className "shrink-0"; prop.children [ inspectorTabBar model dispatch ] ]
                 Html.div [
                     prop.className "flex-1 min-h-0 overflow-y-auto"
-                    prop.children [ inspectorContent model month selected category dispatch ]
+                    prop.children [ inspectorContent model month selected category true dispatch ]
                 ]
             | None ->
                 match emptyPanel model with

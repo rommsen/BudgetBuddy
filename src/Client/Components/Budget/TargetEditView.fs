@@ -53,12 +53,14 @@ let noTarget (model: Model) (category: BudgetCategory) =
     ]
 
 /// Die Props des Formulars, angebunden an Modell und Nachrichten der Budget-Seite. Die Sperrlage kommt aus
-/// `targetFormLocks`, Panel oder Sheet aus dem Viewport.
+/// `targetFormLocks`. `isPanel` sagt die Hülle, in der das Formular steht (Panel `true`, Sheet `false`), nicht der
+/// Viewport: so stehen Fluss und fester Fuß immer in derselben Hülle (budgeting-m4r3z).
 let formProps
     (model: Model)
     (category: BudgetCategory)
     (shown: Target option)
     (form: TargetForm)
+    (isPanel: bool)
     (status: ReactElement)
     (pause: ReactElement)
     (dispatch: Msg -> unit)
@@ -66,7 +68,7 @@ let formProps
     { Shown = shown
       Form = form
       Locks = targetFormLocks model category.Id
-      IsPanel = Viewport.isInspectorPanelViewport ()
+      IsPanel = isPanel
       Status = status
       Pause = pause
       SheetLine = None
@@ -93,51 +95,53 @@ let private propsWithLine
     (category: BudgetCategory)
     (shown: Target option)
     (form: TargetForm)
+    (isPanel: bool)
     (status: ReactElement)
     (pause: ReactElement)
     (dispatch: Msg -> unit)
     : TargetFormProps =
-    let props = formProps model category shown form status pause dispatch
+    let props = formProps model category shown form isPanel status pause dispatch
     let line =
         if model.SheetLine.IsSome && sheetLineAboveSave model category then Some (Components.Budget.MovesView.sheetLineView model dispatch)
         else None
     { props with SheetLine = line }
 
-/// Laufender Monat: das Formular (`TargetFormView.view`).
+/// Laufender Monat: das Formular (`TargetFormView.view`), im Panel (`isPanel`) oder im Sheet.
 let editableTarget
     (model: Model)
     (category: BudgetCategory)
     (shown: Target option)
     (form: TargetForm)
+    (isPanel: bool)
     (status: ReactElement)
     (pause: ReactElement)
     (dispatch: Msg -> unit)
     =
-    TargetFormView.view (propsWithLine model category shown form status pause dispatch)
+    TargetFormView.view (propsWithLine model category shown form isPanel status pause dispatch)
+
+/// Das gezeigte Target und das Formular, wenn der Tab Target ein Formular trägt, sonst `None`.
+let private shownForm (model: Model) (category: BudgetCategory) : (Target option * TargetForm) option =
+    match targetTabMode model category with
+    | TargetEditable (target, form) -> Some (Some target, form)
+    | TargetCreatable form -> Some (None, form)
+    | NoTargetShown
+    | TargetReadOnly _ -> None
 
 /// Die Auswahl des Wochentags, wenn sie am Handy offen steht (budgeting-h2brj): dann ersetzt sie den Inhalt des
 /// Sheets (§7.15). `None` sonst.
 let weekdayChoiceInSheet (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) : ReactElement option =
-    let props =
-        match targetTabMode model category with
-        | TargetEditable (target, form) -> Some (formProps model category (Some target) form Html.none Html.none dispatch)
-        | TargetCreatable form -> Some (formProps model category None form Html.none Html.none dispatch)
-        | NoTargetShown
-        | TargetReadOnly _ -> None
-    match props with
-    | Some p when model.Tab = TargetTab -> TargetFormView.weekdayChoiceInSheet p
-    | _ -> None
+    if model.Tab <> TargetTab then None
+    else
+        shownForm model category
+        |> Option.bind (fun (shown, form) ->
+            TargetFormView.weekdayChoiceInSheet (formProps model category shown form false Html.none Html.none dispatch))
 
-/// Der feste Fuß des Sheets im Tab Target (budgeting-m4r3z, Entscheidung Roman 2026-12-11): am Handy „Target speichern“
+/// Der feste Fuß des Sheets im Tab Target (budgeting-m4r3z, Entscheidung Roman 2026-12-11): „Target speichern“
 /// oder „Target anlegen“ samt Zeile darüber (`TargetFormView.sheetFooter`), damit der Knopf ohne Scrollen erreichbar
-/// bleibt. `None` in den anderen Tabs, ohne Formular und am PC.
+/// bleibt. Nur das Sheet ruft es auf. `None` in den anderen Tabs und ohne Formular.
 let sheetFooter (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) : ReactElement list option =
-    let props =
-        match targetTabMode model category with
-        | TargetEditable (target, form) -> Some (propsWithLine model category (Some target) form Html.none Html.none dispatch)
-        | TargetCreatable form -> Some (propsWithLine model category None form Html.none Html.none dispatch)
-        | NoTargetShown
-        | TargetReadOnly _ -> None
-    match props with
-    | Some p when model.Tab = TargetTab && not p.IsPanel -> Some (TargetFormView.sheetFooter p)
-    | _ -> None
+    if model.Tab <> TargetTab then None
+    else
+        shownForm model category
+        |> Option.map (fun (shown, form) ->
+            TargetFormView.sheetFooter (propsWithLine model category shown form false Html.none Html.none dispatch))

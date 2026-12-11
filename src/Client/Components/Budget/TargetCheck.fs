@@ -402,7 +402,7 @@ let typeCheckDate (entry: DateField.DateEntry) (model: Model) : Model =
 let chooseCheckRhythm (frequency: TargetFrequency) (model: Model) : Model =
     changePanel (formChooseRhythm frequency) model
 
-let chooseCheckSetAside (setAside: bool) (model: Model) : Model =
+let chooseCheckSetAside (setAside: SetAsideChoice) (model: Model) : Model =
     changePanel (fun _ -> formChooseSetAside setAside) model
 
 let chooseCheckWeekday (day: int) (model: Model) : Model =
