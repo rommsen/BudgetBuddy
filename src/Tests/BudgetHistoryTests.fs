@@ -224,8 +224,15 @@ let barTests =
 
 /// Mit YNAB-Ziel (Token und Budget gesetzt, erfunden): diese Fälle prüfen die Stände aus der Zeit mit YNAB. Ohne Ziel
 /// hieße ein fehlendes Ergebnis „geschrieben“ (budgeting-h4r7n, `BudgetWithoutYnabTests`).
+/// Die YNAB-Ports werfen: mit erfundenem Token darf kein Aufruf an YNAB gehen (Test-Doktrin Punkt 12), die Historie
+/// fragt YNAB nicht.
 let private budget =
-    Server.Api.liveBudgetApi (fun _ -> async { return Some "erfunden" }) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+    Server.Api.budgetApiWith
+        (fun _ -> async { return Some "erfunden" })
+        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
+        (fun _ _ -> failwith "die Historie fragt YNAB nicht")
+        (fun () -> DateTime.UtcNow)
+        (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
 let private history (categoryId: Guid) (month: string) : CategoryHistory =
     match budget.getCategoryHistory { CategoryId = categoryId; Month = month } |> run with

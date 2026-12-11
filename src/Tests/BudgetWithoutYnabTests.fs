@@ -745,8 +745,8 @@ let private sharedTests =
 
         // budgeting-h4r7n, Test-Doktrin Punkt 3: die Record-Felder `getCategoryHistory` und `getBudgetHistory` in
         // `budgetApiWith` fragen das YNAB-Ziel aus `setting` (`Api.categoryHistoryWith`, `Api.budgetHistoryWith`). Ohne
-        // Ziel (ohne Token, ohne Budget, Token aus Leerzeichen) `Written`, mit Ziel `None`. Gegenprobe: in einem der beiden
-        // `*With` `target.IsSome` durch `true` ersetzt, dann bleibt ohne Ziel `None`.
+        // Ziel (hier ohne Token; welche Settings „ohne Ziel“ heißen, prüft `YnabTargetTests`) `Written`, mit Ziel `None`.
+        // Gegenprobe: in einem der beiden `*With` das gelesene Ziel durch `true` ersetzt, dann bleibt ohne Ziel `None`.
         testCase "Beide Historie-Endpoints fragen das YNAB-Ziel: ohne Ziel geschrieben, mit Ziel noch ohne Ergebnis" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             Ledger.Persistence.initializeLedgerSchema ()
@@ -771,8 +771,7 @@ let private sharedTests =
                     | Ok entries -> entries |> movementsOf |> List.filter (fun m -> m.CategoryId = category) |> List.map (fun m -> m.MovementId, m.Latest)
                     | Error message -> failtest message
                 fromCategory, fromGeneral
-            for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                Expect.equal (latestIn (apiWith token budget)) ([ stored.Id, Some Written ], [ stored.Id, Some Written ]) $"{token} {budget}: ohne Ziel geschrieben"
+            Expect.equal (latestIn (apiWith None (Some "b"))) ([ stored.Id, Some Written ], [ stored.Id, Some Written ]) "ohne Ziel geschrieben"
             Expect.equal (latestIn (apiWith (Some "t") (Some "b"))) ([ stored.Id, None ], [ stored.Id, None ]) "mit Ziel ohne Ergebnis"
 
         // Kriterium 8: dieselben Zahlen wie die Seite. Die Übersicht und die Leiste Monatserster lesen im Client über
