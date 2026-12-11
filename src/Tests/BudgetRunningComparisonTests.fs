@@ -504,7 +504,7 @@ let private sharedTests =
             let conn, connect = chainDb (Some (anchorOf "3960-10-01" 100000L -20000L 0L noAnchorTotals))
             use _ = conn
             let port, _ = ynabOf [ ynabMonth sharedMonth 80000L 0L 0L 0L ]
-            let source = Some (sourceOf connect (ledgerOf []) sharedMonth)
+            let source = sourceOf connect (ledgerOf []) sharedMonth
             match Server.Api.syncBudgetMonthFor (Some "t") (Some "b") sharedMonth (fun _ _ -> port) (fun _ _ -> frame ()) source (DateOnly.FromDateTime t0) t0 |> run with
             | Ok (MonthChanged month) -> Expect.equal month.ToBeBudgetedInYnab (Some (eur 80000L)) "Nachziehen: YNABs Wert als Vergleich"
             | other -> failtest $"geändert erwartet: {other}"

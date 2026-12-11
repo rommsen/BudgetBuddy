@@ -33,13 +33,13 @@ type YnabPort = {
 /// mit YNAB-Ziel liest er den Monat aus YNAB und schreibt dorthin zurück (`WithYnab`), ohne Ziel liest er BBs Monat
 /// (`OnlyInBb`, in der Produktion `QueryHandlers.bbMonthOrStandWith`) und schreibt nur in BB: kein Lesen aus YNAB,
 /// keine Übernahme, kein Echo, keine Rückschreibung und nichts offen.
-type BudgetTarget =
+type WriteDestination =
     | WithYnab of YnabPort
     | OnlyInBb of loadMonth: (string -> Async<YnabResult<YnabMonth>>)
 
 /// Der Monat eines Budget-Befehls als roher Monat: mit YNAB-Ziel YNABs Antwort, ohne BBs Monat.
-let private loadMonthOf (target: BudgetTarget) : string -> Async<YnabResult<YnabMonth>> =
-    match target with
+let private loadMonthOf (destination: WriteDestination) : string -> Async<YnabResult<YnabMonth>> =
+    match destination with
     | WithYnab port -> port.FetchMonth
     | OnlyInBb loadMonth -> loadMonth
 
@@ -559,12 +559,12 @@ let private preparedMonthIn
     (ledger: LedgerActivityPort option)
     (connect: unit -> SqliteConnection)
     (loadPaused: string -> Async<Result<Set<Guid>, string>>)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
     : Async<Result<BudgetMonth * Set<Guid> * MonthFold * YnabMonth, YnabError>> =
-    match target with
+    match destination with
     | WithYnab port -> preparedMonth ledger connect loadPaused port now currentMonth monthKey
     | OnlyInBb loadMonth ->
         async {
@@ -635,17 +635,17 @@ let private planWithoutDeactivated
 let previewIn
     (ledger: LedgerActivityPort)
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
     : Async<Result<TargetPreview, YnabError>> =
     MonthGuard.exclusive monthKey (async {
-        match! loadMonthOf target monthKey with
+        match! loadMonthOf destination monthKey with
         | Error e -> return Error e
         | Ok raw ->
             let folded =
-                match target with
+                match destination with
                 | WithYnab _ ->
                     match onMonthStream connect monthKey (fun _ monthId events -> observe monthId events raw |> snd) with
                     | Ok fold -> Ok fold
@@ -660,7 +660,7 @@ let previewIn
                 | Error message -> return Error (YnabError.LocalReadFailed message)
                 | Ok paused ->
                     let! rules =
-                        match target with
+                        match destination with
                         | WithYnab port -> targetRulesBestEffort connect port now currentMonth raw
                         | OnlyInBb _ -> loadTargetRulesWith connect monthKey
                     match rules with
@@ -712,8 +712,8 @@ let private loadStates (connect: unit -> SqliteConnection) (applicationId: Guid)
 
 /// Das Ergebnis einer Zeile ohne Ergebnis-Ereignis im Bericht (budgeting-mz7gg): mit YNAB-Ziel „nicht gesendet“,
 /// ohne Ziel `Written`, denn ohne Ziel ist die Zeile mit der Entscheidung in BB geschrieben und nichts bleibt offen.
-let private unsentOutcome (target: BudgetTarget) : LineOutcome =
-    match target with
+let private unsentOutcome (destination: WriteDestination) : LineOutcome =
+    match destination with
     | WithYnab _ -> Failed "nicht gesendet"
     | OnlyInBb _ -> Written
 
@@ -745,21 +745,21 @@ let private reportWith
 /// Der Bericht mit frisch gelesenem Zu verteilen: mit YNAB-Ziel aus YNAB, ohne Ziel aus BBs Monat (budgeting-mz7gg).
 let private reportOf
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (applicationId: Guid)
     (monthKey: string)
     : Async<Result<ApplyReport, YnabError>> =
     async {
         let! actual =
             async {
-                match! loadMonthOf target monthKey with
+                match! loadMonthOf destination monthKey with
                 | Ok raw -> return Some raw.ToBeBudgeted
                 | Error err ->
                     // Der Bericht kommt trotzdem, nur ohne Zu verteilen; der Grund steht im Log (infrastructure-vp308).
                     logReadFailure "Zu verteilen für den Bericht lesen" (ynabErrorText err)
                     return None
             }
-        return! reportWith connect (unsentOutcome target) applicationId monthKey actual
+        return! reportWith connect (unsentOutcome destination) applicationId monthKey actual
     }
 
 // ============================================
@@ -932,7 +932,7 @@ let private sendAll
 let applyIn
     (ledger: LedgerActivityPort)
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
@@ -942,12 +942,12 @@ let applyIn
     // lehnt in diesem Ablauf wie bei `plan` über den äußeren Fehler ab.
     let answer (recorded: EventStore.RecordedEvent) =
         async {
-            match! storedReport connect (unsentOutcome target) monthKey [ EventTypes.decisionOf TargetsApplied ] None recorded with
+            match! storedReport connect (unsentOutcome destination) monthKey [ EventTypes.decisionOf TargetsApplied ] None recorded with
             | Some report -> return report |> Result.map Applied
             | None -> return Error (YnabError.RefusedByBb (foreignCommand recorded))
         }
     MonthGuard.exclusive monthKey (onceFor connect shown.CommandId answer (async {
-        match! preparedMonthIn (Some ledger) connect (loadPausedCategoriesWith connect) target now currentMonth monthKey with
+        match! preparedMonthIn (Some ledger) connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, raw) ->
             // In BB deaktivierte Kategorien bekommen kein Geld über Targets (budgeting-t7dka), auch nicht die einer
@@ -976,11 +976,11 @@ let applyIn
                     match! recordDecisionWith connect shown.CommandId now fresh.Month TargetsApplied lines skipped withdrawn with
                     | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
                     | Recorded movements ->
-                        match target with
+                        match destination with
                         | WithYnab port -> do! sendAll connect port now fresh.Month movements
                         | OnlyInBb _ -> ()
                         let applicationId = (List.head movements).ApplicationId
-                        let! report = reportOf connect target applicationId fresh.Month
+                        let! report = reportOf connect destination applicationId fresh.Month
                         return report |> Result.map Applied
     }))
 
@@ -1052,7 +1052,7 @@ let private sendInOrder
 /// den Monat ohnehin.
 let private recordAndSend
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (monthKey: string)
     (commandId: Guid option)
@@ -1072,7 +1072,7 @@ let private recordAndSend
         match! recordDecisionWith connect commandId now monthKey plan.Origin lines [] withdrawn with
         | CommandAlreadyProcessed (id, _) -> return! answerAgain connect id answer
         | Recorded movements ->
-            match target with
+            match destination with
             | WithYnab port ->
                 if sendsInOrder plan.Origin then
                     do! sendInOrder connect port now monthKey movements
@@ -1080,7 +1080,7 @@ let private recordAndSend
                     do! sendAll connect port now monthKey movements
             // Ohne YNAB-Ziel ist die Entscheidung alles (budgeting-mz7gg): kein Senden, nichts offen.
             | OnlyInBb _ -> ()
-            let! report = reportWith connect (unsentOutcome target) (List.head movements).ApplicationId monthKey None
+            let! report = reportWith connect (unsentOutcome destination) (List.head movements).ApplicationId monthKey None
             return report |> Result.map Ok
     }
 
@@ -1092,20 +1092,20 @@ let private recordAndSend
 /// Ohne YNAB-Ziel (`OnlyInBb`, budgeting-mz7gg) plant es auf BBs Monat und hält nur in BB fest.
 let moveMoneyIn
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
     (request: MoveRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
-    let answer = decisionAnswer connect (unsentOutcome target) monthKey (moveEventTypes request) (moveCategories request)
+    let answer = decisionAnswer connect (unsentOutcome destination) monthKey (moveEventTypes request) (moveCategories request)
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) target now currentMonth monthKey with
+        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planMove month request with
             | Error message -> return Ok (Error message)
-            | Ok plan -> return! recordAndSend connect target now monthKey request.CommandId answer fold plan
+            | Ok plan -> return! recordAndSend connect destination now monthKey request.CommandId answer fold plan
     }))
 
 /// `moveMoneyIn` mit YNAB-Ziel.
@@ -1130,15 +1130,15 @@ let moveMoney (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey:
 /// Ohne YNAB-Ziel (`OnlyInBb`, budgeting-mz7gg) plant es auf BBs Monat und hält nur in BB fest.
 let assignMoneyIn
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
     (request: AssignRequest)
     : Async<Result<Result<ApplyReport, string>, YnabError>> =
-    let answer = decisionAnswer connect (unsentOutcome target) monthKey [ EventTypes.decisionOf MoneyAssigned ] [ request.CategoryId ]
+    let answer = decisionAnswer connect (unsentOutcome destination) monthKey [ EventTypes.decisionOf MoneyAssigned ] [ request.CategoryId ]
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) target now currentMonth monthKey with
+        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planAssign month request with
@@ -1150,7 +1150,7 @@ let assignMoneyIn
                       Lines = []
                       ActualToBeBudgeted = None }
                 return Ok (Ok unchanged)
-            | Ok (Some plan) -> return! recordAndSend connect target now monthKey request.CommandId answer fold plan
+            | Ok (Some plan) -> return! recordAndSend connect destination now monthKey request.CommandId answer fold plan
     }))
 
 /// `assignMoneyIn` mit YNAB-Ziel.
@@ -1194,7 +1194,7 @@ let private sameRun (direction: AssignDirection) (categories: Guid list) (event:
 /// Ohne YNAB-Ziel (`OnlyInBb`, budgeting-mz7gg) plant es auf BBs Monat und hält nur in BB fest.
 let assignManyIn
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
@@ -1211,18 +1211,18 @@ let assignManyIn
                     | Ok event -> sameRun request.Direction categories event
                     | Error message -> failwith $"Ereignis {recorded.EventId} der Befehls-Id nicht lesbar: {message}")
             if ours then
-                let! report = reportWith connect (unsentOutcome target) recorded.EventId monthKey None
+                let! report = reportWith connect (unsentOutcome destination) recorded.EventId monthKey None
                 return report |> Result.map Ok
             else
                 return Ok (Error (foreignCommand recorded))
         }
     MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) target now currentMonth monthKey with
+        match! preparedMonthIn None connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
             match planAssignMany month request with
             | Error message -> return Ok (Error message)
-            | Ok plan -> return! recordAndSend connect target now monthKey request.CommandId answer fold plan
+            | Ok plan -> return! recordAndSend connect destination now monthKey request.CommandId answer fold plan
     }))
 
 /// `assignManyIn` mit YNAB-Ziel.
@@ -1253,7 +1253,7 @@ let assignMany (port: YnabPort) (now: DateTime) (currentMonth: string) (monthKey
 let setTargetPauseIn
     (connect: unit -> SqliteConnection)
     (loadPaused: string -> Async<Result<Set<Guid>, string>>)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (currentMonth: string)
     (monthKey: string)
@@ -1273,7 +1273,7 @@ let setTargetPauseIn
                 else return Ok (Error (foreignCommand recorded))
             }
         MonthGuard.exclusive monthKey (onceFor connect request.CommandId answer (async {
-            match! preparedMonthIn None connect loadPaused target now currentMonth monthKey with
+            match! preparedMonthIn None connect loadPaused destination now currentMonth monthKey with
             | Error e -> return Error e
             | Ok (month, pausedInBbRaw, _, _) ->
                 match planPause month pausedInBbRaw request with
@@ -1656,7 +1656,7 @@ let writeAllTargets (goals: YnabPort) (now: DateTime) =
 /// ist der Bericht der Entscheidung mit Zu verteilen aus BBs Monat.
 let retryFailedIn
     (connect: unit -> SqliteConnection)
-    (target: BudgetTarget)
+    (destination: WriteDestination)
     (now: DateTime)
     (applicationId: Guid)
     : Async<Result<ApplyReport, YnabError>> =
@@ -1666,8 +1666,8 @@ let retryFailedIn
         | Ok [] -> return Error (YnabError.RefusedByBb "Targets-Anwendung nicht gefunden")
         | Ok (first :: _) ->
             let monthKey = first.Movement.Month
-            match target with
-            | OnlyInBb _ -> return! reportOf connect target applicationId monthKey
+            match destination with
+            | OnlyInBb _ -> return! reportOf connect destination applicationId monthKey
             | WithYnab port ->
             return!
                 MonthGuard.exclusive monthKey (async {
@@ -1704,7 +1704,7 @@ let retryFailedIn
                                         if isRateLimit e then rateLimited.Value <- true
                                         if inOrder then stopped.Value <- true
                                         do! close (WriteBackFailed (ynabErrorText e))
-                            return! reportOf connect target applicationId monthKey
+                            return! reportOf connect destination applicationId monthKey
                 })
     }
 

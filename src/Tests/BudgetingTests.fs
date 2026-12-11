@@ -299,24 +299,28 @@ let private apiPathTests =
               FetchCategoryGoals = fun () -> async { return Ok [] } }
         // Das Lesen sucht zuerst den YNAB-Stand (budgeting-m5pqn), die Tabelle muss stehen wie nach dem Start.
         Budgeting.Persistence.initializeBudgetingSchema ()
-        Server.Api.budgetMonthFor token budget key portFor None (DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))) (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
-    testList "Weg der Budget-Seite (k7wmd)" [
+        let day = DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
+        Server.Api.budgetMonthFor token budget key portFor (Server.Api.bbChainSource day) day (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
+    // Geteilt: die In-Memory-DB (der API-Weg liest YNAB-Stand, Kategorienliste und Anker aus der Datenbank der
+    // Anwendung). Isolation über Monate, die kein anderer Test liest (1987).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Weg der Budget-Seite (k7wmd)" [
         test "429 kommt als lesbare Meldung an" {
             // Ein Monat ohne YNAB-Stand, den kein anderer Test liest: nur dann fragt das Lesen YNAB (budgeting-m5pqn).
             match call (Some "t") (Some "b") "1987-04-01" (fetchWith (Error (Shared.Domain.YnabError.RateLimitExceeded 60))) with
             | Error msg -> Expect.equal msg "Rate-Limit (HTTP 429), erneut in 60 Sekunden" "deutsch"
             | Ok _ -> failtest "Fehler erwartet"
         }
-        test "Fehlender Token wird gemeldet, ohne YNAB zu fragen" {
+        // budgeting-mz7gg: ohne Token oder ohne Budget gibt es kein YNAB-Ziel, das Lesen nimmt BBs Monat. Ein Monat ohne
+        // Anker und ohne YNAB-Stand (1987, den kein anderer Test liest) endet mit dem Satz dazu, nicht mit dem zu Token
+        // oder Budget.
+        test "Ohne Token fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
             let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
-            match call None (Some "b") "2026-10-01" fetch with
-            | Error msg -> Expect.stringContains msg "YNAB-Token" "Token fehlt"
-            | Ok _ -> failtest "Fehler erwartet"
+            Expect.equal (call None (Some "b") "1987-05-01" fetch) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zum Token"
         }
-        test "Fehlendes Standard-Budget wird gemeldet" {
-            match call (Some "t") None "2026-10-01" (fetchWith (Ok decoded)) with
-            | Error msg -> Expect.stringContains msg "Standard-Budget" "Budget fehlt"
-            | Ok _ -> failtest "Fehler erwartet"
+        test "Ohne Standard-Budget fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
+            let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
+            Expect.equal (call (Some "t") None "1987-05-01" fetch) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zum Budget"
         }
         test "Ungültiger Monat wird abgelehnt, bevor YNAB gefragt wird" {
             let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }

@@ -81,7 +81,7 @@ let pickerTests =
                    category freizeit 0 kino "Kino" ])
             let ledger, ledgerCalls = emptyLedger ()
 
-            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
+            let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
 
             Expect.equal
                 options
@@ -141,7 +141,7 @@ let pickerTests =
                    category alltag 0 lebensmittel "Lebensmittel"
                    { category alltag 1 hidden "Ausgeblendet" with HiddenInYnab = true } ])
 
-            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
+            let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
             let page =
                 match QueryHandlers.budgetMonthWithLedger ledger connect ynab now monthKey monthKey |> run with
                 | Ok month -> month
@@ -184,7 +184,7 @@ let pickerTests =
                 Budgeting.Persistence.setCategoryGroupActiveOn conn deactivatedGroup false now
             let ledger, _ = emptyLedger ()
 
-            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
+            let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
 
             Expect.equal
                 options
@@ -211,7 +211,7 @@ let pickerTests =
                 Budgeting.Persistence.saveCategoryOrderOn conn alltag [ apotheke; lebensmittel ] now
             let ledger, _ = emptyLedger ()
 
-            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
+            let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
 
             Expect.equal
                 (options |> List.map (fun c -> c.Name))
@@ -254,7 +254,7 @@ let pickerTests =
                    category alltag 0 lebensmittel "Lebensmittel" ])
             let ledger, _ = emptyLedger ()
 
-            let options = Server.Api.categoryPickerWith connect ledger now berlin |> run |> entries
+            let options = Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run |> entries
 
             Expect.equal
                 (options |> List.map (fun c -> c.Name, c.Available))
@@ -266,7 +266,7 @@ let pickerTests =
             use _ = anchor
             let now, _ = freshNow ()
             let ledger, _ = emptyLedger ()
-            Expect.equal (Server.Api.categoryPickerWith connect ledger now berlin |> run) (Ok []) "leer"
+            Expect.equal (Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run) (Ok []) "leer"
     ]
 
 /// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
@@ -318,7 +318,7 @@ let unreadableFiguresTests =
                 Dapper.SqlMapper.Execute(conn, "DROP TABLE ynab_month_snapshot_categories") |> ignore
             let ledger, _ = emptyLedger ()
 
-            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect ledger now berlin |> run)
+            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
 
             Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
             Expect.stringContains
@@ -334,7 +334,7 @@ let unreadableFiguresTests =
             listWithSnapshot connect monthKey "kein Goal"
             let ledger, _ = emptyLedger ()
 
-            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect ledger now berlin |> run)
+            let result, log = serverLogOf (fun () -> Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run)
 
             Expect.equal (entries result |> List.map (fun c -> c.Name, c.Available)) withoutFigures "Optionen ohne Zahlen"
             Expect.stringContains
