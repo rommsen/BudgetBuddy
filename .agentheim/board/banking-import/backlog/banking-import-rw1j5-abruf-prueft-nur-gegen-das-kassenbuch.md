@@ -61,5 +61,8 @@ Januarhälfte 2027) entscheidet das Kassenbuch allein (ADR 0110 Punkt 3).
   zum Neustart des Containers am 11.12. 05:22 UTC; die drei Läufe danach hatten keine neuen Umsätze („0 geprüft“).
 - Der Fall „echtes Duplikat“ kam nicht vor. Prüflisten-Punkt d11-duplikat-schatten: Roman erfasst eine Kartenzahlung
   vorab in BB und wartet auf den Abruf. Erwartet: beide Urteile unsicher, Klasse „gleich“, Log „1 geprüft, 1 gleich“.
+- Am 11.12. neu gefasst: Erfassen auf dem Comdirect-Konto ist gesperrt (ledger-at63w, ADR 0110 Punkt 4). d11 ist jetzt
+  ein echter Übertrag ING-Girokonto nach Comdirect, vorher in BB auf dem ING-Konto erfasst. Erwartet je Abruf (ING und
+  Comdirect) beide Urteile unsicher, Klasse „gleich“ (Übertrag mit Betrag und Tag ±1).
 - Erst danach verfeinern und promoten.
 
