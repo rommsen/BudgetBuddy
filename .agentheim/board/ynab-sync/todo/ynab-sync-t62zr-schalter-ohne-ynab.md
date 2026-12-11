@@ -1,7 +1,7 @@
 ---
 id: ynab-sync-t62zr
 title: "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
-status: backlog
+status: todo
 type: feature
 context: ynab-sync
 created: 2026-12-10
