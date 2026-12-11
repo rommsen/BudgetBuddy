@@ -408,7 +408,7 @@ let commandTests =
             setup ()
             let entryId = newEntryId ()
             let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun _ -> async.Return (Some "x")
+                Setting = fun key -> async.Return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "x")
                 LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
                 LoadYnabPayees = fun _ _ -> failwith "kein YNAB"
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
@@ -429,7 +429,7 @@ let commandTests =
             setup ()
             let entryId = newEntryId ()
             let ports : Server.Api.LedgerBookingPorts = {
-                Setting = fun _ -> async.Return (Some "x")
+                Setting = fun key -> async.Return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "x")
                 LoadYnabCategories = fun _ _ -> failwith "kein YNAB"
                 LoadYnabPayees = fun _ _ -> failwith "kein YNAB"
                 Push = fun _ _ _ _ _ -> failwith "kein YNAB"
@@ -851,6 +851,33 @@ let withoutTargetBookingTests =
             Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
             Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed, kein EntryLinkedToYnab"
             Expect.equal (entryOf entryId).Category (Some listed) "mit dem Namen aus BBs Kategorienliste"
+            Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
+
+        // ynab-sync-t62zr: mit Token und Budget und dem Schalter „ohne YNAB“ erfasst „Neue Buchung“ nur in BB. Push und
+        // Spiegel-Auslöser werfen: ein Spiegel-Lauf (und damit ein Lauf-Status „fehlgeschlagen“, den nur der Lauf im
+        // Hintergrund speichert) kann nicht starten.
+        testCase "API-Adapter mit Token, Budget und „ohne YNAB“: die Buchung steht im Kassenbuch, kein Push, kein Spiegel-Lauf" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let listed = freshListedCategory "Nur in BB, ohne YNAB"
+            let entryId = newEntryId ()
+            let without = portsWithoutTarget accounts entryId
+            let switchedOff =
+                Map [ Server.YnabTarget.TokenSettingKey, "token-kuenstlich"
+                      Server.YnabTarget.BudgetSettingKey, "budget-kuenstlich"
+                      Server.YnabTarget.WithoutYnabSettingKey, "2027-01-20T08:00:00Z" ]
+            let ports =
+                { without with
+                    Setting =
+                        fun key ->
+                            match Map.tryFind key switchedOff with
+                            | Some value -> async.Return (Some value)
+                            | None -> without.Setting key }
+            let result =
+                Server.Api.addLedgerBookingWith ports today now { request accounts.Bar with Target = Some (BookOnCategory listed.CategoryId) }
+                |> Async.RunSynchronously
+            Expect.equal result (created entryId "Bar") "angelegt, PushFailure = None"
+            Expect.equal (eventsOf entryId |> List.map (fun r -> r.EventType)) [ "CashExpenseAdded" ] "kein EntryPushToYnabFailed, kein EntryLinkedToYnab"
             Expect.isFalse (entryOf entryId).LinkedToYnab "nicht verknüpft"
 
         testCase "API-Adapter ohne YNAB-Ziel: eine Kategorie, die BBs Liste nicht kennt, wird ohne YNAB abgelehnt" <| fun () ->

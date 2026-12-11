@@ -472,7 +472,7 @@ let private boundaryTests =
             let f, a, b, _ = fake ()
             let dollars = { lineOf b 1000L with Amount = { Amount = 1m; Currency = "USD" } }
             let req = request ToToBeBudgeted [ lineOf a 1000L; dollars ]
-            match Server.Api.assignManyWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run with
+            match Server.Api.assignManyWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKey req |> run with
             | Error message -> Expect.stringContains message "nur in EUR, nicht in 'USD'" "Grund"
             | Ok report -> failtest $"Ablehnung erwartet: {report}"
             Expect.equal f.Reads 0 "YNAB wird nicht gelesen"

@@ -344,7 +344,9 @@ let handlerTests =
                 [ "ohne Einstellungen", []
                   "Token leer", [ "ynab_token", " "; "ynab_default_budget_id", "budget" ]
                   "Budget leer", [ "ynab_token", "eingerichtet"; "ynab_default_budget_id", " " ]
-                  "ohne Budget", [ "ynab_token", "eingerichtet" ] ] do
+                  "ohne Budget", [ "ynab_token", "eingerichtet" ]
+                  // ynab-sync-t62zr: mit dem Schalter „ohne YNAB“ zählen Token und Budget nicht (`Categories.ynabTarget`).
+                  "ohne YNAB", configured @ [ Server.YnabTarget.WithoutYnabSettingKey, "2027-01-20T08:00:00Z" ] ] do
                 let anchor, connect = filledDb ()
                 use _ = anchor
                 let probe = okProbe ()

@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 4
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 15
+- **Doing:** 0
+- **Done:** 16
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **ynab-sync-t62zr** — "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)" (feature) — `doing/ynab-sync-t62zr-schalter-ohne-ynab.md`
 <!-- doing-list:end -->
 
 ### Done (most recent first; older entries kept for prior-art search)
 <!-- done-list:start -->
+- **ynab-sync-t62zr** — "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)" (feature) — `done/ynab-sync-t62zr-schalter-ohne-ynab.md`
 - **ynab-sync-k3vq8** — "Barabhebung in Import prüfen: Kontenliste bleibt still leer, das Bar-Konto ist nicht vorbelegt und im Picker gibt es keine Konten" (bug) — `done/ynab-sync-k3vq8-barabhebung-import-kontenliste-leer.md`
 - **ynab-sync-d9e51** — "Lena fragen schon beim Import: eine Aktion an der einzelnen Zeile in Import prüfen, die Buchung geht mit der Lena-Flag-Farbe im Import-Push nach YNAB (auch ohne Kategorie) und steht im Kassenbuch sofort als Rückfrage Lena" (feature) — `done/ynab-sync-d9e51-lena-fragen-beim-import.md`
 - **ynab-sync-e4gm3** — Import prüfen: Duplikat-Details deutsch, bei Verdacht sichtbar, sonst hinter "Details"; YNAB-Ergebnis getrennt (feature) — `done/ynab-sync-e4gm3-duplikat-details-deutsch-und-nur-bei-verdacht.md`

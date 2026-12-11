@@ -606,7 +606,7 @@ let private originTests =
 // budgeting-nfrds: die API-Grenze von "Verschieben", ohne Settings und Netz.
 let private boundaryTests =
     let moveWith (f: FakeYnab) (monthKeyText: string) req =
-        Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
+        Server.Api.moveMoneyWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
 
     let rejected (f: FakeYnab) (ids: Guid list) monthKeyText req : string =
         match moveWith f monthKeyText req with
@@ -637,7 +637,7 @@ let private boundaryTests =
                             months.Add month
                             f.Port.SetAssigned month id value }
             match
-                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
+                Server.Api.moveMoneyWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
                 |> run
             with
             | Ok report ->
@@ -651,7 +651,7 @@ let private boundaryTests =
             let port : YnabPort =
                 { f.Port with FetchMonth = fun key -> async { return Error (YnabError.MonthNotOpen key) } }
             match
-                Server.Api.moveMoneyWith (Some "t") (Some "b") (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
+                Server.Api.moveMoneyWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> port) (DateOnly.FromDateTime now) now "2031-02-01" (request (CategorySide a) (CategorySide b) 30000L)
                 |> run
             with
             | Error message -> Expect.equal message "Monat nicht offen" "Grund"
@@ -724,7 +724,7 @@ let private boundaryTests =
             let req = request (CategorySide a) (CategorySide b) 30000L
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                let result = Server.Api.moveMoneyWith token budget noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                let result = Server.Api.moveMoneyWith (Server.YnabTarget.decide token budget None) noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
                 Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
 
         testCase "Jeder YNAB-Fehler hat einen deutschen Satz" <| fun () ->
@@ -928,7 +928,7 @@ let private assignFlowTests =
 
 let private assignBoundaryTests =
     let assignWith (f: FakeYnab) (monthKeyText: string) req =
-        Server.Api.assignMoneyWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
+        Server.Api.assignMoneyWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) (DateOnly.FromDateTime now) now monthKeyText req |> run
     let rejected (f: FakeYnab) (ids: Guid list) monthKeyText req : string =
         match assignWith f monthKeyText req with
         | Ok report -> failtest $"Ablehnung erwartet: {report}"
@@ -991,7 +991,7 @@ let private assignBoundaryTests =
             let req = assign a 120000L
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                let result = Server.Api.assignMoneyWith token budget noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
+                let result = Server.Api.assignMoneyWith (Server.YnabTarget.decide token budget None) noPort (DateOnly.FromDateTime now) now "2098-02-01" req |> run
                 Expect.equal result (Error Server.Budgeting.QueryHandlers.NoBbMonthText) $"{token} {budget}"
     ]
 

@@ -543,7 +543,7 @@ let apiTests =
             | Error e -> failtest $"Stand Dezember erwartet: {e}"
             let api clock =
                 Server.Api.categoryApiWith
-                    (fun _ -> async { return Some "eingerichtet" })
+                    (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
                     (fun _ _ -> noYnab)
                     connect
                     { LoadMonthlyActivity = (fun _ _ -> async { return Map.empty }); LoadFirstEntryDate = (fun () -> async { return None }) }

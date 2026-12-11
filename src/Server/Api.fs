@@ -218,12 +218,44 @@ let saveComdirectCredentialsWith
         return Error (SettingsError.DatabaseError ("save_comdirect_credentials", comdirectCredentialsStorageFailedText))
 }
 
-/// Der gespeicherte YNAB-Token für „Verbindung testen“. Fehlt er, steht der Grund deutsch auf der Seite
-/// (banking-import-vwhfm); der Token selbst geht nie an den Client.
+/// Der gespeicherte YNAB-Token für „Verbindung testen“ (`YnabTarget.tokenWith`). Fehlt er, steht der Grund deutsch auf
+/// der Seite (banking-import-vwhfm); läuft BB ohne YNAB, steht dort „BB läuft ohne YNAB.“ (ynab-sync-t62zr). Der Token
+/// selbst geht nie an den Client.
 let storedYnabToken (getSetting: string -> Async<string option>) : Async<Result<string, SettingsError>> = async {
-    match! getSetting YnabTarget.TokenSettingKey with
-    | Some token -> return Ok token
-    | None -> return Error (SettingsError.NotConfigured "YNAB-Token")
+    match! YnabTarget.tokenWith getSetting with
+    | Ok token -> return Ok token
+    // Ein fester Satz für die Seite, wie eine Ablehnung der Validierung (`settingsErrorToString`).
+    | Error YnabTarget.NoTarget.WithoutYnab -> return Error (SettingsError.DatabaseError ("validation", YnabTarget.WithoutYnabText))
+    | Error _ -> return Error (SettingsError.NotConfigured "YNAB-Token")
+}
+
+/// „Verbindung testen“ für YNAB ohne Settings und Netz: Token aus `storedYnabToken`, dann die Budgets samt Konten über
+/// `getBudgets` und `getBudgetWithAccounts`. Ohne Token oder ohne YNAB kein YNAB-Aufruf.
+let testYnabConnectionWith
+    (getSetting: string -> Async<string option>)
+    (getBudgets: string -> Async<YnabResult<YnabBudget list>>)
+    (getBudgetWithAccounts: string -> YnabBudgetId -> Async<YnabResult<YnabBudgetWithAccounts>>)
+    : Async<SettingsResult<YnabBudgetWithAccounts list>> = async {
+    match! storedYnabToken getSetting with
+    | Error error ->
+        return Error error
+    | Ok token ->
+        match! getBudgets token with
+        | Error ynabError ->
+            return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
+        | Ok budgets ->
+            // Die Details je Budget; ein Budget, das nicht lädt, fehlt in der Liste.
+            let! budgetsWithDetails = async {
+                let mutable results = []
+                for budget in budgets do
+                    match! getBudgetWithAccounts token budget.Id with
+                    | Ok details ->
+                        results <- details :: results
+                    | Error _ ->
+                        ()
+                return results |> List.rev
+            }
+            return Ok budgetsWithDetails
 }
 
 /// Verbindungstest (ADR 0071 Punkt 2): bei `Connected` liest er die erste Umsatzseite der
@@ -351,29 +383,7 @@ let settingsApi : SettingsApi = {
 
     saveSyncSettings = saveSyncSettingsWith Persistence.Settings.setSetting
 
-    testYnabConnection = fun () -> async {
-        match! storedYnabToken Persistence.Settings.getSetting with
-        | Error error ->
-            return Error error
-        | Ok token ->
-            // Get all budgets with details
-            match! YnabClient.getBudgets token with
-            | Error ynabError ->
-                return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
-            | Ok budgets ->
-                // Fetch details for each budget
-                let! budgetsWithDetails = async {
-                    let mutable results = []
-                    for budget in budgets do
-                        match! YnabClient.getBudgetWithAccounts token budget.Id with
-                        | Ok details ->
-                            results <- details :: results
-                        | Error _ ->
-                            () // Skip budgets that fail to load
-                    return results |> List.rev
-                }
-                return Ok budgetsWithDetails
-    }
+    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts
 
     testComdirectConnection = fun () ->
         testComdirectConnectionWith
@@ -701,22 +711,25 @@ let categoryPickerWith
         (fun () -> pickerFiguresOn ledgerInput ledger connect monthKey)
         (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
 
-let ynabApi : YnabApi = {
-    getBudgets = fun () -> async {
-        let! tokenOpt = Persistence.Settings.getSetting YnabTarget.TokenSettingKey
-        match tokenOpt with
-        | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
-        | Some token ->
-            return! YnabClient.getBudgets token
+/// Ein Aufruf der Einstellungen, der nur den YNAB-Token braucht (Budget-Liste, Budget-Details), ohne Settings und
+/// Netz: Token aus `YnabTarget.tokenWith`, dann `run`. Ohne Token wie bisher `Unauthorized`, ohne YNAB der Satz „BB
+/// läuft ohne YNAB.“ (ynab-sync-t62zr); beide ohne YNAB-Aufruf.
+let withYnabToken
+    (setting: string -> Async<string option>)
+    (run: string -> Async<YnabResult<'a>>)
+    : Async<YnabResult<'a>> =
+    async {
+        match! YnabTarget.tokenWith setting with
+        | Ok token -> return! run token
+        | Error YnabTarget.NoTarget.WithoutYnab -> return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText)
+        | Error _ -> return Error (YnabError.Unauthorized "No YNAB token configured")
     }
 
-    getBudgetDetails = fun budgetId -> async {
-        let! tokenOpt = Persistence.Settings.getSetting YnabTarget.TokenSettingKey
-        match tokenOpt with
-        | None -> return Error (YnabError.Unauthorized "No YNAB token configured")
-        | Some token ->
-            return! YnabClient.getBudgetWithAccounts token budgetId
-    }
+let ynabApi : YnabApi = {
+    getBudgets = fun () -> withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets
+
+    getBudgetDetails = fun budgetId ->
+        withYnabToken Persistence.Settings.getSetting (fun token -> YnabClient.getBudgetWithAccounts token budgetId)
 
     // Aus BBs Kategorienliste, ohne Token und ohne YNAB (budgeting-h5n8x, ADR 0111 Punkt 5). Die Budget-Id bleibt im
     // Vertrag, damit Client und Fixtures unverändert bleiben.
@@ -1066,20 +1079,20 @@ let entryPushOf (create: EntryPushCreate) (token: string) (budgetId: YnabBudgetI
         | Error reason -> return Error (YnabError.RefusedByBb reason)
     }
 
-/// Der Einzel-Push für „Erneut senden“ mit Token und Standard-Budget aus `setting` (`entryPushOf`). Fehlt eines, liefert
-/// der Push einen Fehler statt zu werfen.
+/// Der Einzel-Push für „Erneut senden“ mit dem YNAB-Ziel aus `setting` (`YnabTarget.resolveWith`, `entryPushOf`).
+/// Ohne Ziel liefert der Push einen Fehler statt zu werfen, ohne YNAB-Aufruf: ohne Token `Unauthorized`, ohne Budget
+/// `BudgetNotFound`, ohne YNAB „BB läuft ohne YNAB.“ (ynab-sync-t62zr; `retryPushToYnabWith` fragt dann gar nicht).
 let entryPushWith (setting: string -> Async<string option>) (create: EntryPushCreate) : Async<Ledger.CommandHandlers.EntryPush> =
     async {
-        let! tokenOpt = setting "ynab_token"
-        let! budgetOpt = setting "ynab_default_budget_id"
-
-        match tokenOpt, budgetOpt with
-        | Some token, Some budgetId -> return entryPushOf create token (YnabBudgetId budgetId)
-        | None, _ ->
+        match! YnabTarget.resolveWith setting with
+        | Ok target -> return entryPushOf create target.Token target.Budget
+        | Error YnabTarget.NoTarget.TokenMissing ->
             return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
-        | _, None ->
+        | Error YnabTarget.NoTarget.BudgetMissing ->
             return fun _ ->
                 async { return Error (YnabError.BudgetNotFound "Kein Standard-Budget konfiguriert (Settings)") }
+        | Error YnabTarget.NoTarget.WithoutYnab ->
+            return fun _ -> async { return Error (YnabError.RefusedByBb YnabTarget.WithoutYnabText) }
     }
 
 let private entryPush () : Async<Ledger.CommandHandlers.EntryPush> =
@@ -1101,22 +1114,27 @@ let confirmEntryIsNewWith
     }
 
 /// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit Push, Ursprung und Spiegel des laufenden
-/// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen.
+/// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen. Läuft BB ohne YNAB
+/// (`withoutYnab`, ynab-sync-t62zr), antwortet es „BB läuft ohne YNAB.“: kein Push, kein Spiegel, kein Ereignis.
 let retryPushToYnabWith
+    (withoutYnab: unit -> Async<bool>)
     (push: unit -> Async<Ledger.CommandHandlers.EntryPush>)
     (runMirrorNow: unit -> Async<Result<MirrorRunSummary, string>>)
     (entryId: Guid)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
-        let! push = push ()
-        return!
-            Ledger.CommandHandlers.retryPushToYnab
-                DateTime.UtcNow
-                Ledger.Persistence.loadEntryOrigin
-                runMirrorNow
-                push
-                Ledger.CommandHandlers.triggerMirrorInBackground
-                (Ledger.Events.EntryId entryId)
+        match! withoutYnab () with
+        | true -> return Error YnabTarget.WithoutYnabText
+        | false ->
+            let! push = push ()
+            return!
+                Ledger.CommandHandlers.retryPushToYnab
+                    DateTime.UtcNow
+                    Ledger.Persistence.loadEntryOrigin
+                    runMirrorNow
+                    push
+                    Ledger.CommandHandlers.triggerMirrorInBackground
+                    (Ledger.Events.EntryId entryId)
     }
 
 /// Die YNAB-Aufrufe des Split-Schreibwegs (ledger-kxme4, ADR 0058) für ein YNAB-Ziel.
@@ -1312,7 +1330,13 @@ let ledgerApi : LedgerApi = {
             Persistence.Rules.getAllRules
             payee
 
-    retryPushToYnab = fun entryId -> retryPushToYnabWith entryPush Ledger.CommandHandlers.mirrorYnabBudget entryId
+    retryPushToYnab =
+        fun entryId ->
+            retryPushToYnabWith
+                (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)
+                entryPush
+                Ledger.CommandHandlers.mirrorYnabBudget
+                entryId
 
     // "Geprüft" für eine ganze Auswahl und das gemeinsame "Rückgängig" (ledger-nhwrt):
     // ein Ereignis je Buchung, ein Sammel-PATCH an YNAB.
@@ -1445,32 +1469,36 @@ let NoYnabToken = "Kein YNAB-Token eingerichtet (Settings)"
 [<Literal>]
 let NoYnabBudgetText = "Kein Standard-Budget konfiguriert (Settings)"
 
+/// Der Satz, wenn es kein YNAB-Ziel gibt (`YnabTarget.resolveWith`): ohne Token, ohne Budget oder „BB läuft ohne
+/// YNAB.“ (ynab-sync-t62zr).
+let noYnabTargetText (reason: YnabTarget.NoTarget) : string =
+    match reason with
+    | YnabTarget.NoTarget.TokenMissing -> NoYnabToken
+    | YnabTarget.NoTarget.BudgetMissing -> NoYnabBudgetText
+    | YnabTarget.NoTarget.WithoutYnab -> YnabTarget.WithoutYnabText
+
 /// Wie `withYnabPort`, für einen Befehl, der seine Fehler schon als Satz meldet (Targets nach YNAB,
-/// budgeting-e2z7v): ohne Token oder Budget je ein fester Satz, sonst `run` mit dem Port.
+/// budgeting-e2z7v): ohne Ziel der Satz zum Grund (`noYnabTargetText`), sonst `run` mit dem Port.
 let withYnabPortText
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>)
     (portFor: string -> YnabBudgetId -> 'port)
     (run: 'port -> Async<Result<'a, string>>)
     : Async<Result<'a, string>> =
     async {
-        match tokenOpt, budgetOpt with
-        | None, _ -> return Error NoYnabToken
-        | _, None -> return Error NoYnabBudgetText
-        | Some token, Some budgetId -> return! run (portFor token (YnabBudgetId budgetId))
+        match target with
+        | Error reason -> return Error (noYnabTargetText reason)
+        | Ok target -> return! run (portFor target.Token target.Budget)
     }
 
-/// Der Weg über Token und Budget ohne Settings und Netz: beide verlangen, den Port bauen
-/// (`portFor token budgetId`) und `run` damit ausführen. YNAB-Fehler werden lesbar
-/// (`ynabErrorText`). Generisch über den Port: Budget-Monat, "Targets anwenden" und der Rahmen
-/// nutzen ihn.
+/// Der Weg über das YNAB-Ziel ohne Settings und Netz: ein Ziel verlangen (`YnabTarget.explain`), den Port bauen
+/// (`portFor token budgetId`) und `run` damit ausführen. YNAB-Fehler werden lesbar (`ynabErrorText`). Generisch über
+/// den Port: Budget-Monat, "Targets anwenden" und der Rahmen nutzen ihn.
 let withYnabPort
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: Result<YnabTarget.YnabTarget, YnabTarget.NoTarget>)
     (portFor: string -> YnabBudgetId -> 'port)
     (run: 'port -> Async<Result<'a, YnabError>>)
     : Async<Result<'a, string>> =
-    withYnabPortText tokenOpt budgetOpt portFor (fun port ->
+    withYnabPortText target portFor (fun port ->
         async {
             match! run port with
             | Ok value -> return Ok value
@@ -1490,20 +1518,19 @@ let internal localFramePort : Server.Budgeting.QueryHandlers.BudgetFramePort =
       LoadCategoryLayout = Budgeting.Persistence.loadCategoryLayout
       LoadMonthStartHidden = Server.Budgeting.QueryHandlers.loadMonthStartHidden }
 
-/// Der Rahmen der Budget-Seite (budgeting-g8s3w): mit YNAB-Ziel (`YnabTarget.decide`) `QueryHandlers.frame` mit dem Port
-/// aus `framePortFor`, ohne Ziel `QueryHandlers.frameWithoutYnab` auf `localFramePort` ohne YNAB-Aufruf
+/// Der Rahmen der Budget-Seite (budgeting-g8s3w): mit YNAB-Ziel (`YnabTarget.readWith`) `QueryHandlers.frame` mit dem
+/// Port aus `framePortFor`, ohne Ziel `QueryHandlers.frameWithoutYnab` auf `localFramePort` ohne YNAB-Aufruf
 /// (budgeting-mz7gg), die Platzierung aus BBs Kategorienliste.
 let budgetFrameFor
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (framePortFor: string -> YnabBudgetId -> Server.Budgeting.QueryHandlers.BudgetFramePort)
     (today: DateOnly)
     (now: DateTime)
     : Async<Result<Shared.Budgeting.BudgetFrame, string>> =
     async {
-        match YnabTarget.decide tokenOpt budgetOpt with
-        | Some _ ->
-            return! withYnabPort tokenOpt budgetOpt framePortFor (fun port -> Server.Budgeting.QueryHandlers.frame port today now)
+        match target with
+        | Some target ->
+            return! withYnabPort (Ok target) framePortFor (fun port -> Server.Budgeting.QueryHandlers.frame port today now)
         | None ->
             let! frame =
                 Server.Budgeting.QueryHandlers.frameWithoutYnab
@@ -1513,31 +1540,29 @@ let budgetFrameFor
             return frame |> Result.mapError ynabErrorText
     }
 
-/// Wohin ein Budget-Befehl schreibt (ADR 0112 Punkt 1, budgeting-mz7gg): mit YNAB-Ziel aus Token und Budget
-/// (`YnabTarget.decide`) der YNAB-Port aus `portFor`, ohne Ziel BBs Monat aus der Kette ab dem Anker mit den Quellen
+/// Wohin ein Budget-Befehl schreibt (ADR 0112 Punkt 1, budgeting-mz7gg): mit YNAB-Ziel (`YnabTarget.readWith`) der
+/// YNAB-Port aus `portFor`, ohne Ziel BBs Monat aus der Kette ab dem Anker mit den Quellen
 /// `chainPort` auf der Datenbank hinter `connect` (`QueryHandlers.bbMonthOrStandWith`, laufender Monat aus dem Berliner
 /// Tag `today`).
 let destinationWith
     (chainPort: Server.Budgeting.QueryHandlers.RunningChainPort)
     (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     : Server.Budgeting.CommandHandlers.WriteDestination =
-    match YnabTarget.decide tokenOpt budgetOpt with
+    match target with
     | Some ynab -> Server.Budgeting.CommandHandlers.WithYnab (portFor ynab.Token ynab.Budget)
     | None ->
         Server.Budgeting.CommandHandlers.OnlyInBb (Server.Budgeting.QueryHandlers.bbMonthOrStandWith (bbChainSourceWith chainPort today) connect)
 
 /// `destinationWith` auf der Datenbank der Anwendung mit den Quellen aus `liveRunningChainPort`.
 let destinationFor
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     : Server.Budgeting.CommandHandlers.WriteDestination =
-    destinationWith liveRunningChainPort Persistence.getConnection tokenOpt budgetOpt portFor today
+    destinationWith liveRunningChainPort Persistence.getConnection target portFor today
 
 /// Führt einen Budget-Befehl mit seinem Ziel aus und macht YNAB-Fehler lesbar (`ynabErrorText`).
 let private inDestination
@@ -1553,12 +1578,11 @@ let private inDestination
 /// Der Weg der Budget-Seite ohne Settings und Netz: Monat prüfen, dann lesen. Ein abgelehnter Monat
 /// fragt YNAB nicht. `now` stempelt Übernahme und Beobachtungen des Lesens (UTC, budgeting-dgrp7), `today` ist der
 /// Berliner Kalendertag, sein Monat entscheidet, ob die Target-Übernahme läuft (budgeting-wyhhr). `chain` sind die
-/// Quellen von BBs Kette ab dem Anker (budgeting-q2h9k). Ohne YNAB-Ziel (`YnabTarget.decide`) liest es BBs Monat ohne
+/// Quellen von BBs Kette ab dem Anker (budgeting-q2h9k). Ohne YNAB-Ziel (`YnabTarget.readWith`) liest es BBs Monat ohne
 /// YNAB-Aufruf (`QueryHandlers.budgetMonthWithoutYnab`, budgeting-mz7gg). Die Kette ist Pflicht: ohne sie fiele der Weg
 /// ohne Ziel still auf die Meldung zu Token und Budget zurück.
 let budgetMonthFor
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (monthKeyText: string)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (chain: Server.Budgeting.QueryHandlers.RunningChainSource)
@@ -1569,7 +1593,7 @@ let budgetMonthFor
         match Validation.validateMonthKey monthKeyText with
         | Error message -> return Error message
         | Ok key ->
-            match YnabTarget.decide tokenOpt budgetOpt with
+            match target with
             | None ->
                 let! month =
                     Server.Budgeting.QueryHandlers.budgetMonthWithoutYnab
@@ -1578,8 +1602,8 @@ let budgetMonthFor
                         Persistence.getConnection
                         key
                 return month |> Result.mapError ynabErrorText
-            | Some _ ->
-                return! withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth (Some chain) port now (Server.Budgeting.Domain.currentMonthKey today) key)
+            | Some target ->
+                return! withYnabPort (Ok target) portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth (Some chain) port now (Server.Budgeting.Domain.currentMonthKey today) key)
     }
 
 /// Das Nachziehen der Budget-Seite ohne Settings und Netz (budgeting-ffjk9): Monat prüfen, dann
@@ -1588,8 +1612,7 @@ let budgetMonthFor
 /// (budgeting-wyhhr). `chain` sind die Quellen des laufenden Vergleichs (budgeting-q2h9k). Ohne YNAB-Ziel meldet es
 /// „unverändert“ ohne YNAB-Aufruf (budgeting-mz7gg).
 let syncBudgetMonthFor
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (monthKeyText: string)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (framePortFor: string -> YnabBudgetId -> Server.Budgeting.QueryHandlers.BudgetFramePort)
@@ -1600,13 +1623,16 @@ let syncBudgetMonthFor
     async {
         match Validation.validateMonthKey monthKeyText with
         | Error message -> return Error message
-        | Ok _ when (YnabTarget.decide tokenOpt budgetOpt).IsNone ->
-            // Ohne YNAB-Ziel gibt es nichts nachzuziehen (budgeting-mz7gg): kein YNAB-Aufruf, die Seite behält ihren Stand.
-            return Ok Shared.Budgeting.MonthUnchanged
         | Ok key ->
-            return!
-                withYnabPort tokenOpt budgetOpt (fun token budgetId -> portFor token budgetId, framePortFor token budgetId) (fun (port, framePort) ->
-                    Server.Budgeting.QueryHandlers.syncMonth (Some chain) port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)
+            match target with
+            | None ->
+                // Ohne YNAB-Ziel gibt es nichts nachzuziehen (budgeting-mz7gg): kein YNAB-Aufruf, die Seite behält ihren
+                // Stand.
+                return Ok Shared.Budgeting.MonthUnchanged
+            | Some target ->
+                return!
+                    withYnabPort (Ok target) (fun token budgetId -> portFor token budgetId, framePortFor token budgetId) (fun (port, framePort) ->
+                        Server.Budgeting.QueryHandlers.syncMonth (Some chain) port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)
     }
 
 /// Prüft den Monat von "Targets anwenden" gegen den laufenden Monat.
@@ -1616,8 +1642,7 @@ let private targetsMonthKey (today: DateOnly) (monthKeyText: string) : Result<st
 /// Vorschau von "Targets anwenden" ohne Settings und Netz. Der Monat wird zuerst geprüft: ein
 /// abgelehnter Monat fragt YNAB nicht.
 let previewTargetsWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1628,7 +1653,7 @@ let previewTargetsWith
         | Error message -> return Error message
         | Ok key ->
             return!
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.previewIn
                         Server.Budgeting.CommandHandlers.liveLedgerActivityPort
                         Persistence.getConnection
@@ -1642,8 +1667,7 @@ let previewTargetsWith
 /// Befehls-Id der Vorschau.
 /// `today` ist der Kalendertag in Berlin für die Monatsart, `now` stempelt die Bewegung (UTC).
 let applyTargetsWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1656,7 +1680,7 @@ let applyTargetsWith
         | Error errors -> return Error (String.concat " " errors)
         | Ok key ->
             return!
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.applyIn
                         Server.Budgeting.CommandHandlers.liveLedgerActivityPort
                         Persistence.getConnection
@@ -1671,8 +1695,7 @@ let applyTargetsWith
 /// `CommandHandlers.retryFailedIn` mit dem Ziel aus `destinationFor` (ohne YNAB-Ziel nur der Bericht aus BB,
 /// budgeting-mz7gg). `today` ist der Berliner Kalendertag, `now` die Uhr (UTC).
 let retryFailedTargetsWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1683,7 +1706,7 @@ let retryFailedTargetsWith
         | Error message -> return Error message
         | Ok applicationId ->
             return!
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.retryFailedIn Persistence.getConnection destination now applicationId)
     }
 
@@ -1693,8 +1716,7 @@ let retryFailedTargetsWith
 /// anderen: was hier scheitert, liest YNAB nicht und hält nichts fest. `today` (Berliner Kalendertag) bestimmt nur, ob
 /// die Target-Übernahme beim Planen läuft (budgeting-wyhhr), nicht den Monat des Auftrags.
 let moveMoneyWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1706,15 +1728,14 @@ let moveMoneyWith
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             let! result =
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.moveMoneyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
             return result |> Result.bind id
     }
 
 /// Der Weg von Zuweisen ohne Settings und Netz (ADR 0078). `today` wie bei `moveMoneyWith`.
 let assignMoneyWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1726,7 +1747,7 @@ let assignMoneyWith
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             let! result =
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.assignMoneyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
             return result |> Result.bind id
     }
@@ -1734,8 +1755,7 @@ let assignMoneyWith
 /// Der Weg von Ausgleichen ohne Settings und Netz (budgeting-q8m4z, ADR 0104). Der Monat kommt vom Client wie bei
 /// `moveMoneyWith`; geprüft wird vor allem anderen. `today` wie bei `moveMoneyWith`.
 let assignManyWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1747,7 +1767,7 @@ let assignManyWith
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             let! result =
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.assignManyIn Persistence.getConnection destination now (Server.Budgeting.Domain.currentMonthKey today) monthKeyText request)
             return result |> Result.bind id
     }
@@ -1756,8 +1776,7 @@ let assignManyWith
 /// Geprüft wird vor allem anderen, ein vergangener Monat liest YNAB nicht. `today` ist der Kalendertag in
 /// Berlin für die Monatsart, `now` stempelt das Ereignis (UTC).
 let setTargetPauseWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.CommandHandlers.YnabPort)
     (today: DateOnly)
     (now: DateTime)
@@ -1770,7 +1789,7 @@ let setTargetPauseWith
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
             let! result =
-                inDestination (destinationFor tokenOpt budgetOpt portFor today) (fun destination ->
+                inDestination (destinationFor target portFor today) (fun destination ->
                     Server.Budgeting.CommandHandlers.setTargetPauseIn
                         Persistence.getConnection
                         Budgeting.Persistence.loadPausedCategories
@@ -1845,20 +1864,19 @@ let incomeExpenseReportWith
 
 /// Targets prüfen ohne Settings und Netz (budgeting-p2zr6): über Token und Budget den Port bauen, dann
 /// lesen. `today` ist der Berliner Kalendertag.
-/// Ohne YNAB-Ziel (`YnabTarget.decide`, budgeting-mz7gg) liest es über `withoutYnab`, ohne YNAB-Aufruf.
+/// Ohne YNAB-Ziel (`YnabTarget.readWith`, budgeting-mz7gg) liest es über `withoutYnab`, ohne YNAB-Aufruf.
 let targetCheckWith
-    (tokenOpt: string option)
-    (budgetOpt: string option)
+    (target: YnabTarget.YnabTarget option)
     (portFor: string -> YnabBudgetId -> Server.Budgeting.QueryHandlers.TargetCheckPort)
     (withoutYnab: Server.Budgeting.QueryHandlers.TargetCheckPort)
     (today: DateOnly)
     : Async<Result<Shared.Budgeting.TargetCheckData, string>> =
     async {
-        match YnabTarget.decide tokenOpt budgetOpt with
+        match target with
         | None -> return! Server.Budgeting.QueryHandlers.targetCheck withoutYnab today
-        | Some _ ->
+        | Some target ->
             let! result =
-                withYnabPort tokenOpt budgetOpt portFor (fun port ->
+                withYnabPort (Ok target) portFor (fun port ->
                     async {
                         let! data = Server.Budgeting.QueryHandlers.targetCheck port today
                         return Ok data
@@ -1901,17 +1919,15 @@ let hideMonthStartWith
         | Ok key -> return! Server.Budgeting.CommandHandlers.hideMonthStartWith connect now key
     }
 
-/// Token und Standard-Budget aus den Settings, je `None`, wenn nicht eingerichtet. Budget-Seite und Übernahme im
-/// Hintergrund lesen dieselben Schlüssel.
-let ynabSettingsWith (setting: string -> Async<string option>) : Async<string option * string option> =
-    YnabTarget.settingsWith setting
-
-/// Token und Budget der Übernahme im Hintergrund nach der einen Entscheidung „YNAB-Ziel“ (`YnabTarget.readWith`),
-/// `None` ohne Ziel (fehlt, leer oder nur Leerzeichen).
-let ynabAccessWith (setting: string -> Async<string option>) : Async<Server.Budgeting.TakeoverWorker.YnabAccess option> =
+/// Token und Budget der Übernahme, Referenz und Anker im Hintergrund nach der einen Entscheidung „YNAB-Ziel“
+/// (`YnabTarget.resolveWith`), ohne Ziel der Grund: fehlt, leer, nur Leerzeichen, oder BB läuft ohne YNAB
+/// (ynab-sync-t62zr).
+let ynabAccessWith
+    (setting: string -> Async<string option>)
+    : Async<Result<Server.Budgeting.TakeoverWorker.YnabAccess, YnabTarget.NoTarget>> =
     async {
-        let! target = YnabTarget.readWith setting
-        return target |> Option.map (fun t -> { Token = t.Token; Budget = t.Budget } : Server.Budgeting.TakeoverWorker.YnabAccess)
+        let! target = YnabTarget.resolveWith setting
+        return target |> Result.map (fun t -> { Token = t.Token; Budget = t.Budget } : Server.Budgeting.TakeoverWorker.YnabAccess)
     }
 
 /// Die Ports der Übernahme im Hintergrund (budgeting-dkjc5): echte Settings, echter Client für Monatsfenster und
@@ -1949,7 +1965,9 @@ let budgetApiWith
     (utcNow: unit -> DateTime)
     (berlinZone: TimeZoneInfo)
     : BudgetApi =
-    let ynabSettings () = ynabSettingsWith setting
+    // Die eine Entscheidung „YNAB-Ziel“ je Anfrage (ADR 0112 Punkt 1): mit dem Schalter „ohne YNAB“ gibt es kein Ziel
+    // (ynab-sync-t62zr).
+    let ynabTarget () = YnabTarget.readWith setting
     let today () = Server.Budgeting.Domain.berlinToday berlinZone (utcNow ())
     // Liest die Uhr einmal: UTC-Zeitpunkt und Berliner Tag aus demselben Aufruf. So fallen in der Sekunde des
     // Berliner Monatswechsels Kettenende und Monat der Target-Übernahme nicht auseinander.
@@ -1960,61 +1978,61 @@ let budgetApiWith
     // (`bbChainSource`), der laufende Monat bestimmt das Kettenende BB.
     let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day
     { getBudgetFrame = fun () -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! budgetFrameFor tokenOpt budgetOpt framePortFor (today ()) (utcNow ())
+        let! target = ynabTarget ()
+        return! budgetFrameFor target framePortFor (today ()) (utcNow ())
       }
 
       getBudgetMonth = fun monthKeyText -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
+        let! target = ynabTarget ()
         let day, now = clock ()
-        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain day) day now
+        return! budgetMonthFor target monthKeyText portFor (runningChain day) day now
       }
 
       syncBudgetMonth = fun monthKeyText -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
+        let! target = ynabTarget ()
         let day, now = clock ()
-        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain day) day now
+        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now
       }
 
       previewTargets = fun monthKeyText -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! previewTargetsWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText
+        let! target = ynabTarget ()
+        return! previewTargetsWith target portFor (today ()) (utcNow ()) monthKeyText
       }
 
       applyTargets = fun monthKeyText shown -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! applyTargetsWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText shown
+        let! target = ynabTarget ()
+        return! applyTargetsWith target portFor (today ()) (utcNow ()) monthKeyText shown
       }
 
       retryFailedTargets = fun applicationIdText -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! retryFailedTargetsWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) applicationIdText
+        let! target = ynabTarget ()
+        return! retryFailedTargetsWith target portFor (today ()) (utcNow ()) applicationIdText
       }
 
       moveMoney = fun monthKeyText request -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! moveMoneyWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText request
+        let! target = ynabTarget ()
+        return! moveMoneyWith target portFor (today ()) (utcNow ()) monthKeyText request
       }
 
       assignMoney = fun monthKeyText request -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! assignMoneyWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText request
+        let! target = ynabTarget ()
+        return! assignMoneyWith target portFor (today ()) (utcNow ()) monthKeyText request
       }
 
       assignMany = fun monthKeyText request -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! assignManyWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText request
+        let! target = ynabTarget ()
+        return! assignManyWith target portFor (today ()) (utcNow ()) monthKeyText request
       }
 
       setTargetPause = fun monthKeyText request -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        return! setTargetPauseWith tokenOpt budgetOpt portFor (today ()) (utcNow ()) monthKeyText request
+        let! target = ynabTarget ()
+        return! setTargetPauseWith target portFor (today ()) (utcNow ()) monthKeyText request
       }
 
       changeCategoryTarget = fun monthKeyText request -> async {
         // BB führt: ohne YNAB-Ziel gilt das Target nur in BB, ohne Senden und ohne Fehlschlag (budgeting-mz7gg).
-        let! tokenOpt, budgetOpt = ynabSettings ()
-        let goals = YnabTarget.decide tokenOpt budgetOpt |> Option.map (fun target -> portFor target.Token target.Budget)
+        let! target = ynabTarget ()
+        let goals = target |> Option.map (fun target -> portFor target.Token target.Budget)
         return! changeCategoryTargetWith (Server.Budgeting.CommandHandlers.changeTargetIn Persistence.getConnection goals) (today ()) (utcNow ()) monthKeyText request
       }
 
@@ -2022,16 +2040,16 @@ let budgetApiWith
         match Validation.validateTargetRetry categoryId with
         | Error errors -> return Error (String.concat " " errors)
         | Ok () ->
-            let! tokenOpt, budgetOpt = ynabSettings ()
+            let! target = YnabTarget.resolveWith setting
             return!
-                withYnabPortText tokenOpt budgetOpt portFor (fun port ->
+                withYnabPortText target portFor (fun port ->
                     Server.Budgeting.CommandHandlers.retryTargetWrite port (utcNow ()) categoryId)
       }
 
       writeAllTargetsToYnab = fun () -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
+        let! target = YnabTarget.resolveWith setting
         return!
-            withYnabPortText tokenOpt budgetOpt portFor (fun port ->
+            withYnabPortText target portFor (fun port ->
                 Server.Budgeting.CommandHandlers.writeAllTargets port (utcNow ()))
       }
 
@@ -2042,11 +2060,11 @@ let budgetApiWith
       getBudgetHistory = fun () -> budgetHistoryWith setting Server.Budgeting.QueryHandlers.liveHistoryPort
 
       getTargetCheck = fun () -> async {
-        let! tokenOpt, budgetOpt = ynabSettings ()
+        let! target = ynabTarget ()
         let portFor token budgetId =
             Server.Budgeting.QueryHandlers.liveTargetCheckPort (portFor token budgetId) utcNow (fun () -> berlinMonthKey berlinZone (utcNow ()))
         let day = today ()
-        return! targetCheckWith tokenOpt budgetOpt portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (bbChainSource day)) day
+        return! targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (bbChainSource day)) day
       }
 
       getIncomeExpenseReport =
@@ -2091,7 +2109,7 @@ let internal liveCategoryAdminPort (token: string) (budgetId: YnabBudgetId) : Se
 /// alle Gründe zusammen, bevor YNAB gefragt wird (`Validation.validateCategorySave`). `connect` ist die Datenbank für BBs Kategorienliste, `ledger_categories`, BBs Deaktivieren
 /// und Reihenfolge und den gespeicherten Stand des laufenden Monats; `ledger` liefert die Aktivität des Kassenbuchs für
 /// BBs Verfügbar beim Deaktivieren (`QueryHandlers.pickerFiguresWith`, budgeting-w6s2a). Das YNAB-Ziel der Schreibwege
-/// entscheidet allein `Categories.ynabTarget` aus Token und Budget; ohne sie schreibt BB nur lokal. `newId` vergibt die
+/// entscheidet allein `Categories.ynabTarget` aus dem Ziel (`YnabTarget.readWith`); ohne Ziel schreibt BB nur lokal. `newId` vergibt die
 /// Id ohne YNAB-Ziel, `utcNow` ist die Uhr, `berlinZone` bestimmt den laufenden Monat.
 let categoryApiWith
     (setting: string -> Async<string option>)
@@ -2110,8 +2128,8 @@ let categoryApiWith
         }
     let withTarget run =
         async {
-            let! tokenOpt, budgetOpt = ynabSettingsWith setting
-            return! local (run (Server.Budgeting.Categories.ynabTarget tokenOpt budgetOpt portFor))
+            let! target = YnabTarget.readWith setting
+            return! local (run (Server.Budgeting.Categories.ynabTarget target portFor))
         }
     let refused (errors: string list) = async { return Error (String.concat " " errors) }
     let currentMonth () = berlinMonthKey berlinZone (utcNow ())

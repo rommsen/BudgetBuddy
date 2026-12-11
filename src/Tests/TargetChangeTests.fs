@@ -775,7 +775,7 @@ let private takeoverFlowTests =
                       WriteGoal = (fun _ _ -> async { return Ok () })
                       FetchCategoryGoals = probe.Fetch }
                 let frame = BudgetEventsFixture.framePortOf [ past; running ] []
-                let setting (key: string) = async { return Some $"wert-{key}" }
+                let setting (key: string) = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
                 // 23:30 UTC am 30. November ist in Berlin (Winterzeit) schon der 1. Dezember, 00:30.
                 let lateUtc = DateTime(year, 11, 30, 23, 30, 0, DateTimeKind.Utc)
                 let api =

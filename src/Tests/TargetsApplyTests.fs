@@ -197,7 +197,7 @@ let private fakePortWith (result: YnabResult<unit>) : YnabPort =
 let private apiTests =
     let run port = async { return! Server.Budgeting.CommandHandlers.preview port DateTime.UtcNow (Server.Budgeting.Domain.monthKeyOf DateTime.UtcNow) "2026-11-01" }
     let call token budget =
-        Server.Api.withYnabPort token budget (fun _ _ -> fakePortWith (Ok ())) run |> Async.RunSynchronously
+        Server.Api.withYnabPort (Server.YnabTarget.explain token budget None) (fun _ _ -> fakePortWith (Ok ())) run |> Async.RunSynchronously
     testList "Weg von Targets anwenden im Api (h2zfn)" [
         test "Fehlender Token wird gemeldet, ohne YNAB zu fragen" {
             match call None (Some "b") with
@@ -634,9 +634,9 @@ let private lastMonthTests =
                         f.Port.FetchMonth key }
         port, reads
     let previewVia port key =
-        Server.Api.previewTargetsWith (Some "t") (Some "b") (fun _ _ -> port) today now key |> run
+        Server.Api.previewTargetsWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> port) today now key |> run
     let applyVia port key shown =
-        Server.Api.applyTargetsWith (Some "t") (Some "b") (fun _ _ -> port) today now key shown |> run
+        Server.Api.applyTargetsWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> port) today now key shown |> run
     testList "Targets anwenden in vergangenen Monaten (ADR 0074)" [
         testCase "Die Vorschau lehnt einen vergangenen Monat ab, ohne YNAB zu fragen" <| fun () ->
             let f, _ = fake 500000L
@@ -705,11 +705,11 @@ let private nextMonthRetryTests =
             let f, (_, b, _, _, _) = fake 200000L
             f.Failures[b] <- YnabError.NetworkError "Netz weg"
             let shown =
-                match Server.Api.previewTargetsWith (Some "t") (Some "b") (fun _ _ -> f.Port) november novemberUtc monthKey |> run with
+                match Server.Api.previewTargetsWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) november novemberUtc monthKey |> run with
                 | Ok p -> p
                 | Error e -> failtest e
             let report =
-                match Server.Api.applyTargetsWith (Some "t") (Some "b") (fun _ _ -> f.Port) november novemberUtc monthKey shown |> run with
+                match Server.Api.applyTargetsWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) november novemberUtc monthKey shown |> run with
                 | Ok (Applied r) -> r
                 | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (outcomeOf report b) (Failed "Netzwerkfehler: Netz weg") "B fehlgeschlagen"
@@ -921,7 +921,7 @@ let private commandTests =
             let shown = { previewOf f with CommandId = Some Guid.Empty }
             f.Reads <- 0
             let result =
-                Server.Api.applyTargetsWith (Some "t") (Some "b") (fun _ _ -> f.Port) (DateOnly(2026, 11, 1)) now monthKey shown
+                Server.Api.applyTargetsWith (Server.YnabTarget.decide (Some "t") (Some "b") None) (fun _ _ -> f.Port) (DateOnly(2026, 11, 1)) now monthKey shown
                 |> run
             Expect.equal result (Error Server.Validation.EmptyCommandIdText) "Grund"
             Expect.equal f.Reads 0 "kein FetchMonth"

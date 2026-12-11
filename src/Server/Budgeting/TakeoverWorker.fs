@@ -15,12 +15,13 @@ open Server.Budgeting.CommandHandlers
 /// Token und Standard-Budget aus den Settings, zusammen, damit nichts vertauscht werden kann.
 type YnabAccess = { Token: string; Budget: YnabBudgetId }
 
-/// Was ein Schritt braucht. `Settings` liefert Token und Standard-Budget (`None`, wenn eines fehlt),
+/// Was ein Schritt braucht. `Settings` liefert Token und Standard-Budget nach der Entscheidung „YNAB-Ziel“
+/// (`YnabTarget.resolveWith`), ohne Ziel den Grund (fehlt etwas, oder BB läuft ohne YNAB),
 /// `FetchMonths token budgetId` das Monatsfenster aus `GET /months`, `FetchMonth token budgetId month` einen
 /// Monat, `LoadTakenOver` die übernommenen Monate (eine Abfrage) und `EnsureTakenOver` die Übernahme unter der
 /// Monatssperre (`CommandHandlers.ensureTakenOver`).
 type TakeoverPort = {
-    Settings: unit -> Async<YnabAccess option>
+    Settings: unit -> Async<Result<YnabAccess, Server.YnabTarget.NoTarget>>
     FetchMonths: string -> YnabBudgetId -> Async<YnabResult<string list>>
     FetchMonth: string -> YnabBudgetId -> string -> Async<YnabResult<YnabMonth>>
     LoadTakenOver: unit -> Async<Result<Set<string>, string>>
@@ -50,10 +51,18 @@ let private outcomeOf (error: YnabError) : TakeoverOutcome =
     | YnabError.Unauthorized _ -> TakeoverOutcome.Unauthorized
     | other -> TakeoverOutcome.Failed (TakeoverFailure.Ynab other)
 
+/// Das Ergebnis ohne YNAB-Ziel: mit dem Schalter „ohne YNAB“ `WithoutYnab` (steht still, ohne Log-Zeile,
+/// ynab-sync-t62zr), sonst `NotConfigured`. Gemeinsam für Übernahme, Referenz und Anker.
+let noAccessOutcome (reason: Server.YnabTarget.NoTarget) : TakeoverOutcome =
+    match reason with
+    | Server.YnabTarget.NoTarget.WithoutYnab -> TakeoverOutcome.WithoutYnab
+    | Server.YnabTarget.NoTarget.TokenMissing
+    | Server.YnabTarget.NoTarget.BudgetMissing -> TakeoverOutcome.NotConfigured
+
 /// Ein Schritt: Settings lesen, Monatsfenster holen (einmal je Durchlauf), übernommene Monate lesen, den ersten
 /// offenen Monat aus `takeoverQueue` übernehmen. `now` ist UTC, `berlinZone` bestimmt den laufenden Monat.
-/// Ohne Token oder Budget fragt der Schritt YNAB nicht. Scheitert die Übernahme des Monats mit 404 oder einem
-/// anderen Fehler außer 429 und 401 (auch lokal beim Lesen oder Festhalten), überspringt der Durchlauf den Monat:
+/// Ohne Token oder Budget und ohne YNAB (`noAccessOutcome`) fragt der Schritt YNAB nicht. Scheitert die Übernahme
+/// des Monats mit 404 oder einem anderen Fehler außer 429 und 401 (auch lokal beim Lesen oder Festhalten), überspringt der Durchlauf den Monat:
 /// ein dauerhaft scheiternder Monat hält die älteren nicht auf. Nach 429 und 401 bleibt er vorn, beide betreffen
 /// jeden Monat.
 let takeoverStep
@@ -64,7 +73,7 @@ let takeoverStep
     : Async<TakeoverOutcome * TakeoverPass> =
     async {
         match! port.Settings () with
-        | Some { Token = token; Budget = budgetId } ->
+        | Ok { Token = token; Budget = budgetId } ->
             let! months =
                 match pass.Months with
                 | Some months -> async.Return (Ok months)
@@ -89,7 +98,7 @@ let takeoverStep
                             | TakeoverOutcome.Failed _ as failed ->
                                 return failed, { pass with Skipped = pass.Skipped.Add month }
                             | outcome -> return outcome, pass
-        | None -> return TakeoverOutcome.NotConfigured, freshPass
+        | Error reason -> return noAccessOutcome reason, freshPass
     }
 
 /// Die Zeile im Server-Log nach einem Schritt, `None` ohne Zeile. Fehlende Settings und ein 401 erscheinen
@@ -98,7 +107,8 @@ let logLine (previous: TakeoverOutcome option) (current: TakeoverOutcome) : stri
     let repeated = previous = Some current
     match current with
     | TakeoverOutcome.TookOver _
-    | TakeoverOutcome.NothingLeft -> None
+    | TakeoverOutcome.NothingLeft
+    | TakeoverOutcome.WithoutYnab -> None
     | TakeoverOutcome.NotConfigured when repeated -> None
     | TakeoverOutcome.NotConfigured -> Some "Übernahme aus YNAB wartet: Token oder Budget fehlen in den Settings"
     | TakeoverOutcome.Unauthorized when repeated -> None

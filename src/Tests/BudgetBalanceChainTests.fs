@@ -621,7 +621,7 @@ type private FakeYnab(sim: Sim) =
             return this.Known
         }
 
-let private access () = async { return Some { Token = "token"; Budget = YnabBudgetId "budget" } }
+let private access () = async { return Ok { Token = "token"; Budget = YnabBudgetId "budget" } : Result<YnabAccess, Server.YnabTarget.NoTarget> }
 
 let private count (conn: SqliteConnection) (sql: string) : int64 = conn.ExecuteScalar<int64> sql
 
@@ -681,7 +681,7 @@ let private uncategorizedOf (months: YnabMonth list) : (string * int64) list =
 /// Anker-Lauf prüfen die Tests in BudgetAnchorTests.fs.
 let private portOf connect settings (fake: FakeYnab) ledger : ReferencePort =
     let port = referencePortWith connect settings fake.FetchMonth fake.FetchMonths ledger
-    { port with Anchor = { port.Anchor with Settings = fun () -> async { return None } } }
+    { port with Anchor = { port.Anchor with Settings = fun () -> async { return Error Server.YnabTarget.NoTarget.TokenMissing } } }
 
 /// Ein Port ohne YNAB: jeder Aufruf scheitert den Test.
 let private offlinePort connect ledger : ReferencePort =
@@ -1068,7 +1068,7 @@ let private chainBacktestTests =
                 takeOver anchor month
             let sim = Sim(june, fun _ _ -> true)
             let fake = FakeYnab(sim)
-            let none () = async { return None }
+            let none () = async { return Error Server.YnabTarget.NoTarget.TokenMissing }
             let logged = simulate (portOf connect none fake (matchingLedger months)) sim
             Expect.isEmpty fake.Calls "kein GET /months/{m}"
             Expect.equal fake.MonthsCalls 0 "kein GET /months"
@@ -1108,7 +1108,7 @@ let private apiTests =
                   WriteGoal = fun _ _ -> async { return Ok () }
                   FetchCategoryGoals = fun () -> async { return Ok [] } }
             let frame = BudgetEventsFixture.framePortOf [ month ] []
-            let setting (key: string) = async { return Some $"wert-{key}" }
+            let setting (key: string) = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
             let api = Server.Api.budgetApiWith setting (fun _ _ -> ynab) (fun _ _ -> frame) (fun () -> t0) TimeZoneInfo.Utc
             let before = api.getBudgetMonth month |> run
             // Das erste Nachziehen beobachtet den Monat, ab dem zweiten ist der Stand frisch.

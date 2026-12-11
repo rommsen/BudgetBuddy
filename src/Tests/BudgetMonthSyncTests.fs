@@ -502,7 +502,7 @@ let private apiTests =
             CommandHandlers.observeMonth port t0 fresh |> run |> ignore
             calls.Clear()
             let frame, frameCalls = heldFramePort t0
-            let setting (key: string) = async { return Some $"wert-{key}" }
+            let setting (key: string) = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
             let api = Server.Api.budgetApiWith setting (fun _ _ -> port) (fun _ _ -> frame) (fun () -> t0.AddSeconds 30.) TimeZoneInfo.Utc
 
             Expect.equal (api.syncBudgetMonth fresh |> run) (Ok MonthUnchanged) "frisch: unverändert"

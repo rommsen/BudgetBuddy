@@ -743,7 +743,8 @@ let rootTests =
         }
         // Review-Fund: die Kategorien luden bei jedem Wechsel auf den Tab neu, und nach einem Fehler gab es kein
         // Neuladen. Jetzt einmal; nach einem Fehler lädt „Erneut versuchen“ (dieselbe Nachricht) neu.
-        test "Die Kategorien laden einmal, nach einem Fehler noch einmal, ohne Budget steht der Grund da" {
+        // ynab-sync-t62zr: ohne YNAB stand vorher ein Fehler mit Grund da, jetzt laden die Kategorien aus BB.
+        test "Die Kategorien laden einmal, nach einem Fehler noch einmal, auch ohne YNAB" {
             let withBudget =
                 { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = None }
             let settingsOf ynab : AppSettingsView =
@@ -761,8 +762,9 @@ let rootTests =
                 let same, cmd = load model
                 Expect.equal same.Rules.Categories categories $"kein zweites Laden aus %A{categories}"
                 Expect.isEmpty cmd "kein Aufruf"
-            let noBudget, _ = load (onRules (Success (settingsOf None)) NotAsked)
-            Expect.isTrue (RemoteData.isFailure noBudget.Rules.Categories) "ohne YNAB ein Fehler mit Grund"
+            let noYnab, cmd = load (onRules (Success (settingsOf None)) NotAsked)
+            Expect.equal noYnab.Rules.Categories Loading "ohne YNAB lädt es"
+            Expect.isNonEmpty cmd "ohne YNAB ein Aufruf"
             let noSettings, cmd = load (onRules (Failure "x") NotAsked)
             Expect.isTrue (RemoteData.isFailure noSettings.Rules.Categories) "ohne Settings ein Fehler"
             Expect.contains (dispatched cmd) (State.SettingsMsg Components.Settings.Types.LoadSettings) "Settings neu"

@@ -520,18 +520,6 @@ let init () : Model * Cmd<Msg> =
 // Update - Delegates to child components
 // ============================================
 
-/// Warum die Kassenbuch-Kategorien mit diesen Settings nicht geladen werden können, oder
-/// `None`, wenn YNAB samt Standard-Budget eingerichtet ist (ledger-vq2g8). Vorher blieben
-/// die Kategorien in beiden Fällen für immer `Loading`, die Auswahl drehte sich.
-let ledgerCategoriesNoYnab = Components.Ledger.Types.categoriesNoYnab
-let ledgerCategoriesNoBudget = Components.Ledger.Types.categoriesNoBudget
-
-let ledgerCategoriesSetupGap (settings: AppSettingsView) : string option =
-    match settings.Ynab with
-    | None -> Some ledgerCategoriesNoYnab
-    | Some ynab when ynab.DefaultBudgetId.IsNone -> Some ledgerCategoriesNoBudget
-    | Some _ -> None
-
 /// Sind die Kategorien des Tabs „Regeln“ zu laden? Nur, wenn sie weder da sind noch laden.
 let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     match categories with
@@ -617,7 +605,7 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
 /// der Remoting-Proxy im Typinitialisierer, Tests geben deshalb eigene Funktionen mit
 /// (ledger-r8h19). Der Live-Port steht in `livePorts`, `update` schließt ihn an.
 type UpdatePorts =
-    { GetCategories: YnabBudgetId -> Async<YnabResult<YnabCategory list>> }
+    { GetCategories: unit -> Async<YnabResult<YnabCategory list>> }
 
 let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
@@ -761,38 +749,37 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Sync categories to other components when settings change
         let syncCategoriesCmd =
             match settingsMsg with
-            | Components.Settings.Types.SettingsLoaded (Ok settings) ->
-                match settings.Ynab with
-                | Some ynab when ynab.DefaultBudgetId.IsSome ->
-                    // Die Kassenbuch-Filterleiste (ledger-j8xq4) wartet mit ihrem
-                    // eigenen `LoadCategories` (ausgelöst über `pageLoadCmd Ledger`)
-                    // u. U. auf genau dieses Ereignis hier: bei einem Deep-Link
-                    // direkt auf `/ledger` (kein Navigations-Klick vorher, z. B. ein
-                    // frischer Seitenaufruf) läuft `pageLoadCmd`s `LoadCategories`
-                    // SYNCHRON im selben `Cmd.batch` wie `LoadSettings`, und findet
-                    // `Settings.Settings` dabei zwingend noch nicht `Success`: JS ist
-                    // single-threaded, `Cmd.OfAsync`s Fortsetzung (auch bei einer
-                    // sofort auflösenden gemockten Antwort) kommt frühestens im
-                    // nächsten Tick, die synchrone `LedgerMsg LoadCategories`-
-                    // Verzweigung sieht also immer den alten Stand. Dieser Zweig holt
-                    // das nach, sobald Settings tatsächlich da sind: nur wenn die
-                    // Kassenbuch-Seite noch nichts hat (`NotAsked`), damit ein
-                    // späteres erneutes Laden der Settings (z. B. nach einer Änderung
-                    // auf der Settings-Seite) keinen bereits erfolgreichen oder
-                    // fehlgeschlagenen Ladevorgang wiederholt.
-                    //
-                    // Wartet ein `LoadCategories` ausdrücklich auf die Settings
-                    // (`CategoriesAwaitSettings`, ledger-k9tq7), startet es hier
-                    // unabhängig von Seite und `Loading`-Zustand.
-                    Cmd.batch [
-                        if model.Ledger.CategoriesAwaitSettings
-                           || (isLedgerPage model.CurrentPage && model.Ledger.Categories = NotAsked) then
-                            Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
-                        // Derselbe Fall beim Direktaufruf des Tabs „Regeln“: die Auswahl der Kategorie wartete sonst.
-                        if model.CurrentPage = LedgerRules && rulesCategoriesDue model.Rules.Categories then
-                            Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.LoadCategories)
-                    ]
-                | _ -> Cmd.none
+            | Components.Settings.Types.SettingsLoaded (Ok _) ->
+                // Die Kategorien kommen aus BBs Kategorienliste und brauchen weder YNAB noch ein Standard-Budget
+                // (budgeting-h5n8x, ynab-sync-t62zr): jede gelesene Einstellung reicht.
+                // Die Kassenbuch-Filterleiste (ledger-j8xq4) wartet mit ihrem
+                // eigenen `LoadCategories` (ausgelöst über `pageLoadCmd Ledger`)
+                // u. U. auf genau dieses Ereignis hier: bei einem Deep-Link
+                // direkt auf `/ledger` (kein Navigations-Klick vorher, z. B. ein
+                // frischer Seitenaufruf) läuft `pageLoadCmd`s `LoadCategories`
+                // SYNCHRON im selben `Cmd.batch` wie `LoadSettings`, und findet
+                // `Settings.Settings` dabei zwingend noch nicht `Success`: JS ist
+                // single-threaded, `Cmd.OfAsync`s Fortsetzung (auch bei einer
+                // sofort auflösenden gemockten Antwort) kommt frühestens im
+                // nächsten Tick, die synchrone `LedgerMsg LoadCategories`-
+                // Verzweigung sieht also immer den alten Stand. Dieser Zweig holt
+                // das nach, sobald Settings tatsächlich da sind: nur wenn die
+                // Kassenbuch-Seite noch nichts hat (`NotAsked`), damit ein
+                // späteres erneutes Laden der Settings (z. B. nach einer Änderung
+                // auf der Settings-Seite) keinen bereits erfolgreichen oder
+                // fehlgeschlagenen Ladevorgang wiederholt.
+                //
+                // Wartet ein `LoadCategories` ausdrücklich auf die Settings
+                // (`CategoriesAwaitSettings`, ledger-k9tq7), startet es hier
+                // unabhängig von Seite und `Loading`-Zustand.
+                Cmd.batch [
+                    if model.Ledger.CategoriesAwaitSettings
+                       || (isLedgerPage model.CurrentPage && model.Ledger.Categories = NotAsked) then
+                        Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadCategories)
+                    // Derselbe Fall beim Direktaufruf des Tabs „Regeln“: die Auswahl der Kategorie wartete sonst.
+                    if model.CurrentPage = LedgerRules && rulesCategoriesDue model.Rules.Categories then
+                        Cmd.map RulesMsg (Cmd.ofMsg Components.Rules.Types.LoadCategories)
+                ]
             | _ -> Cmd.none
 
         // Scheitern die Settings, während die Kategorien auf sie warten, wird daraus
@@ -801,12 +788,6 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             match settingsMsg with
             | Components.Settings.Types.SettingsLoaded (Error _) when model.Ledger.CategoriesAwaitSettings ->
                 ledgerCategoriesFailed "Einstellungen konnten nicht geladen werden" model.Ledger
-            // Settings da, aber ohne YNAB oder Budget: kein Abruf möglich, also ein Fehler
-            // mit Grund statt eines ewigen `Loading` (ledger-vq2g8).
-            | Components.Settings.Types.SettingsLoaded (Ok settings) when model.Ledger.CategoriesAwaitSettings ->
-                match ledgerCategoriesSetupGap settings with
-                | Some reason -> ledgerCategoriesFailed reason model.Ledger
-                | None -> model.Ledger
             | _ -> model.Ledger
 
         // Wartet das Quick-Add-Konto auf die Settings (`Loading`, ledger-pz028), füllt ihre Antwort es.
@@ -834,26 +815,22 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Special handling for LoadCategories - parent needs to load them
         match rulesMsg with
         | Components.Rules.Types.LoadCategories ->
-            // Die Auswahl der Kategorie braucht das konfigurierte Budget. Geladen wird einmal: stehen die Kategorien
-            // schon da oder laden sie, nichts; nach einem Fehler lädt „Erneut versuchen“ neu.
+            // Die Auswahl der Kategorie kommt aus BBs Kategorienliste, ohne YNAB und ohne Budget (ynab-sync-t62zr).
+            // Geladen wird einmal: stehen die Kategorien schon da oder laden sie, nichts; nach einem Fehler lädt
+            // „Erneut versuchen“ neu.
             let withCategories categories = { model with Rules = { model.Rules with Categories = categories } }
             if not (rulesCategoriesDue model.Rules.Categories) then
                 model, Cmd.none
             else
                 match model.Settings.Settings with
-                | Success settings ->
-                    match settings.Ynab |> Option.bind (fun ynab -> ynab.DefaultBudgetId) with
-                    | Some budgetId ->
-                        let cmd =
-                            Cmd.OfAsync.either
-                                ports.GetCategories
-                                budgetId
-                                (fun result -> RulesMsg (Components.Rules.Types.CategoriesLoaded result))
-                                (fun ex -> RulesMsg (Components.Rules.Types.CategoriesLoaded (Error (YnabError.NetworkError ex.Message))))
-                        withCategories Loading, cmd
-                    | None ->
-                        // Ohne YNAB oder Budget gibt es nichts zu laden: der Grund statt eines ewigen Ladens.
-                        withCategories (Failure (ledgerCategoriesSetupGap settings |> Option.defaultValue ledgerCategoriesNoBudget)), Cmd.none
+                | Success _ ->
+                    let cmd =
+                        Cmd.OfAsync.either
+                            ports.GetCategories
+                            ()
+                            (fun result -> RulesMsg (Components.Rules.Types.CategoriesLoaded result))
+                            (fun ex -> RulesMsg (Components.Rules.Types.CategoriesLoaded (Error (YnabError.NetworkError ex.Message))))
+                    withCategories Loading, cmd
                 | Failure _ ->
                     // Die Settings holen; sind sie da, lädt `SettingsLoaded` die Kategorien nach.
                     withCategories (Failure "Einstellungen konnten nicht geladen werden"),
@@ -895,44 +872,38 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             model, Cmd.none
 
     | LedgerMsg Components.Ledger.Types.LoadCategories ->
-        // Die Kategorienauswahl der Filterleiste (ledger-j8xq4) braucht das
-        // konfigurierte YNAB-Budget, derselbe Abfangpunkt wie `Rules`s
-        // `LoadCategories` oben, aus demselben Grund (kein Budget im
-        // Ledger-eigenen Modell). Anders als bei `Rules` (dort ein reines
+        // Die Kategorienauswahl der Filterleiste (ledger-j8xq4) wartet auf die
+        // Settings, derselbe Abfangpunkt wie `Rules`s `LoadCategories` oben. YNAB
+        // und ein Standard-Budget braucht sie nicht mehr: die Kategorien kommen
+        // aus BBs Kategorienliste (ynab-sync-t62zr). Anders als bei `Rules` (dort ein reines
         // `YnabCategory list` ohne Ladezustand) trägt `Ledger.Categories` ein
         // `RemoteData`, das `isPageReady` abfragt: der Ladezustand wird deshalb
         // hier gesetzt, nicht erst über den (in der Praxis unerreichbaren) inneren
         // `LoadCategories`-Zweig von `Components.Ledger.State.update`.
         match model.Settings.Settings with
-        | Success settings ->
-            match settings.Ynab with
-            | Some ynab ->
-                match ynab.DefaultBudgetId with
-                | Some budgetId ->
-                    // Jeder Start bekommt eine neue Nummer und ersetzt einen laufenden Abruf: dessen
-                    // Antwort fällt weg (ledger-pfhdq).
-                    let generation = model.Ledger.CategoriesGeneration + 1
-                    let cmd =
-                        Cmd.OfAsync.either
-                            ports.GetCategories
-                            budgetId
-                            (fun result ->
-                                LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, result |> Result.mapError ynabErrorText)))
-                            (fun ex -> LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, Error ex.Message)))
-                    // Ein vorhandener Stand bleibt sichtbar, bis der neue da ist (ledger-kwwxz).
-                    let categories =
-                        match model.Ledger.Categories with
-                        | Success _ -> model.Ledger.Categories
-                        | _ -> Loading
-                    let ledger =
-                        { model.Ledger with
-                            Categories = categories
-                            CategoriesFetch = Components.Ledger.Types.CategoriesFetching generation
-                            CategoriesGeneration = generation
-                            CategoriesAwaitSettings = false }
-                    { model with Ledger = ledger }, cmd
-                | None -> { model with Ledger = ledgerCategoriesFailed ledgerCategoriesNoBudget model.Ledger }, Cmd.none
-            | None -> { model with Ledger = ledgerCategoriesFailed ledgerCategoriesNoYnab model.Ledger }, Cmd.none
+        | Success _ ->
+            // Jeder Start bekommt eine neue Nummer und ersetzt einen laufenden Abruf: dessen
+            // Antwort fällt weg (ledger-pfhdq).
+            let generation = model.Ledger.CategoriesGeneration + 1
+            let cmd =
+                Cmd.OfAsync.either
+                    ports.GetCategories
+                    ()
+                    (fun result ->
+                        LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, result |> Result.mapError ynabErrorText)))
+                    (fun ex -> LedgerMsg (Components.Ledger.Types.CategoriesLoaded (generation, Error ex.Message)))
+            // Ein vorhandener Stand bleibt sichtbar, bis der neue da ist (ledger-kwwxz).
+            let categories =
+                match model.Ledger.Categories with
+                | Success _ -> model.Ledger.Categories
+                | _ -> Loading
+            let ledger =
+                { model.Ledger with
+                    Categories = categories
+                    CategoriesFetch = Components.Ledger.Types.CategoriesFetching generation
+                    CategoriesGeneration = generation
+                    CategoriesAwaitSettings = false }
+            { model with Ledger = ledger }, cmd
         | settings ->
             // Settings fehlen oder sind gescheitert (ledger-k9tq7, Befund 2026-10-24):
             // nicht still aufgeben, sondern auf die Settings warten. Läuft ihre Abfrage
@@ -1131,6 +1102,9 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
 /// Der Live-Port: der Abruf über den Remoting-Proxy mit Wiederholung bei Netzfehlern. Die
 /// Lambda greift erst beim Aufruf auf `Api.ynab` zu, nicht beim Bau des Ports.
 let livePorts : UpdatePorts =
-    { GetCategories = fun budgetId -> Retry.reading Api.ynab.getCategories budgetId }
+    { GetCategories =
+        // Die Budget-Id liest der Server nicht mehr (budgeting-h5n8x): der Vertrag behält sie, damit ältere Clients und
+        // die Fixtures gleich bleiben. Die Kategorien laden deshalb auch ohne YNAB-Budget (ynab-sync-t62zr).
+        fun () -> Retry.reading Api.ynab.getCategories (YnabBudgetId "") }
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> = updateWith livePorts msg model

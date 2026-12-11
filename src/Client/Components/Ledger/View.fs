@@ -1508,13 +1508,12 @@ let categoryStandLabel (model: Model) (now: DateTime) : string option =
     model.CategoriesLoadedAt |> Option.map (fun at -> availableAgeLabel at now)
 
 /// Ladezustand des Pickers aus dem Abruf der Kategorien (ledger-dmw83): ohne Liste lädt er
-/// (auch vor dem ersten Abruf), nach einem Fehler bietet er "Erneut versuchen". Fehlt die
-/// Einrichtung in den Settings, reicht er ihren Satz an den Picker weiter; jeder andere
-/// Fehler zeigt den allgemeinen Satz.
+/// (auch vor dem ersten Abruf), nach einem Fehler bietet er "Erneut versuchen" mit dem
+/// allgemeinen Satz. Eine Lücke in den Settings gibt es nicht mehr: die Kategorien kommen aus
+/// BBs Kategorienliste (ynab-sync-t62zr).
 let categoryLoadState (categories: RemoteData<YnabCategory list>) : CategoryPicker.PickerLoadState =
     match categories with
     | NotAsked | Loading -> CategoryPicker.PickerLoading
-    | Failure reason when isCategoriesSetupGap reason -> CategoryPicker.PickerFailed (Some reason)
     | Failure _ -> CategoryPicker.PickerFailed None
     | Success _ -> CategoryPicker.PickerReady
 

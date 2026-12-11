@@ -4,7 +4,7 @@ title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch
 scope: global
 status: accepted
 date: 2026-12-06
-related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t]
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ynab-sync-t62zr]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
 ---
 
@@ -139,3 +139,37 @@ Punkt 6 wird ohne YNAB-Ziel mit ledger-s2f8v umgesetzt (ADR 0113, Nachtrag ledge
 Neu ist „BB kennt die Gegenbuchung dieser Übertragszeile nicht.“ für Alt-Splits ohne bekannte Gegenbuchung. In der Produktion
 gibt es keinen solchen Split: der Vollabruf der Generation 1 (ledger-nkwqb) hat alle 210 Übertragszeilen verknüpft
 (gezählt am 2026-12-09), ledger-v7c6q ist verworfen.
+
+## Nachtrag 2026-12-11 (ynab-sync-t62zr): Punkt 1 hängt am Schalter „ohne YNAB“
+Etappe 4 Punkt 7, Teil 1. Die Entscheidung „YNAB-Ziel aktiv“ bekommt den Schalter als dritten Wert: die Einstellung
+`without_ynab_since` (Zeitpunkt des Umschaltens in UTC, Zustand nach ADR 0083), einmal gesetzt, nie zurückgesetzt; jeder
+Wert, der nicht leer ist, gilt als gesetzt. `YnabTarget.decide token budget withoutYnabSince` gibt mit gesetztem Schalter
+nie ein Ziel, egal was in Token und Budget steht; ohne Schalter entscheidet es wie vorher. `YnabTarget.explain` nennt den
+Grund (`WithoutYnab`, `TokenMissing`, `BudgetMissing`), `YnabTarget.resolveWith` liest die drei Einstellungen dafür,
+`readWith` und `activeWith` folgen. Kein Endpoint setzt den Schalter; das Umschalten (Knopf, letzter Vollabruf,
+Bestätigung) kommt mit ynab-sync-f21nv, bis dahin hat „ohne YNAB“ in der Produktion keinen Aufrufer. Den Token liest BB mit
+dem Schalter nicht mehr, gespeichert bleibt er bis zum Rückbau.
+
+Jede Stelle, die YNAB ruft oder das Ziel braucht, läuft über diese eine Entscheidung:
+- Schreibwege des Kassenbuchs, Bob, „Ist neu“, Import-Ziel und Import-Push (`ynabPushWith`, `ynabTargetActive`,
+  `importTargetOfAccountWith`, `BotApi`): unverändert über `readWith`, sie folgen von selbst.
+- Spiegel (`Ledger.CommandHandlers.mirrorYnabBudget` über `mirrorYnabBudgetWith`, damit `triggerMirrorInBackground` und
+  der Spiegel vor „Erneut senden“): ohne Ziel kein Lauf und kein Lauf-Status, mit dem Schalter das Ergebnis „BB läuft ohne
+  YNAB.“; Öffnen des Kassenbuchs, PWA im Vordergrund, Push und Bob lösen so keinen Lauf aus.
+- „Erneut senden“ (`retryPushToYnabWith`): mit dem Schalter „BB läuft ohne YNAB.“ ohne Push, Spiegel und Ereignis;
+  `entryPushWith` liest das Ziel statt der beiden Schlüssel als Zeichenkette.
+- Budget-Seite (`budgetApiWith`): liest das Ziel je Anfrage über `readWith` und gibt es an die Wege weiter
+  (`budgetFrameFor`, `budgetMonthFor`, `syncBudgetMonthFor`, `destinationFor`, `targetCheckWith` und alle Befehle tragen
+  das Ziel statt Token und Budget). `retryTargetToYnab` und `writeAllTargetsToYnab` fragen `resolveWith` und melden ohne
+  Ziel den Grund als Satz, mit dem Schalter „BB läuft ohne YNAB.“.
+- Seite Kategorien (`Categories.ynabTarget`): bekommt das Ziel aus `readWith`.
+- Übernahme, YNAB-Referenz und Anker (`ynabAccessWith`): liefern mit dem Schalter `TakeoverOutcome.WithoutYnab`, der Dienst
+  ruft YNAB nicht, schreibt keine Log-Zeile und prüft nach 6 Stunden neu.
+- Einstellungen: Budget-Liste und Budget-Details (`withYnabToken`) und „Verbindung testen“ (`testYnabConnectionWith`)
+  brauchen nur den Token (`YnabTarget.tokenWith`) und antworten mit dem Schalter „BB läuft ohne YNAB.“ ohne YNAB-Aufruf.
+- `YnabTarget.settingsWith` ist privat: keine Stelle außerhalb liest Token und Budget roh, um selbst zu entscheiden. Die
+  Anzeige der Einstellungen (`loadAppSettingsFrom`) liest die Schlüssel weiter für sich und entscheidet nichts.
+
+Die Zielkonten von Bob und Abruf bleiben YNAB-Konto-Ids in den Einstellungen und lösen sich über `ledger_accounts` auf,
+ohne YNAB-Aufruf. Der Client lädt die Kategorien für Regeln und Kassenbuch auch ohne YNAB-Budget; der Vertrag von
+`getCategories` behält die Budget-Id, der Server liest sie nicht.
