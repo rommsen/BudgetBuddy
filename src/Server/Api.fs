@@ -1844,8 +1844,8 @@ let categoryHistoryWith
         match Validation.validateCategoryMonthQuery query with
         | Error errors -> return Error (String.concat " " errors)
         | Ok firstDay ->
-            let! target = YnabTarget.readWith setting
-            return! Server.Budgeting.QueryHandlers.categoryHistory port target.IsSome query.CategoryId firstDay
+            let! ynabTargetActive = YnabTarget.activeWith setting
+            return! Server.Budgeting.QueryHandlers.categoryHistory port ynabTargetActive query.CategoryId firstDay
     }
 
 /// Die allgemeine Historie (budgeting-h7q4v) mit dem YNAB-Ziel aus `setting`, je Anfrage einmal gelesen, wie
@@ -1855,8 +1855,8 @@ let budgetHistoryWith
     (port: Server.Budgeting.QueryHandlers.HistoryPort)
     : Async<Result<Shared.Budgeting.HistoryEntry list, string>> =
     async {
-        let! target = YnabTarget.readWith setting
-        return! Server.Budgeting.QueryHandlers.budgetHistory port target.IsSome
+        let! ynabTargetActive = YnabTarget.activeWith setting
+        return! Server.Budgeting.QueryHandlers.budgetHistory port ynabTargetActive
     }
 
 /// Der Report „Einnahmen und Ausgaben“ ohne feste Lese-Quellen (budgeting-t5ke3): Zeitraum an der Grenze prüfen, alle

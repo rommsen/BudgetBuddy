@@ -39,3 +39,12 @@ let readWith (setting: string -> Async<string option>) : Async<YnabTarget option
         let! tokenOpt, budgetOpt = settingsWith setting
         return decide tokenOpt budgetOpt
     }
+
+/// Ist ein YNAB-Ziel aktiv (`readWith`)? Für Lesesichten, die nur den Fall „mit oder ohne Ziel“ unterscheiden
+/// (Historie: fehlendes Ergebnis heißt „geschrieben“, budgeting-h4r7n). Das Kassenbuch liest es über
+/// `Api.ynabTargetActive`, dessen Wortlaut der Struktur-Wächter festhält.
+let activeWith (setting: string -> Async<string option>) : Async<bool> =
+    async {
+        let! target = readWith setting
+        return target.IsSome
+    }
