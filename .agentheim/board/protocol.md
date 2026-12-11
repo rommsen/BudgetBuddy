@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:09 -- Modeling / Refined: infrastructure-yr83a - Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab
+
+**Type:** Modeling / Refine
+**BC:** infrastructure
+**Status after:** todo
+**Summary:** Recherche: Der Workbox-Worker hat einen fetch-Handler ohne Route für /api/, Firefox nimmt für POST den Network-Fallback, auf dem bekannte Fehler mit dem Anfragerumpf liegen (Hypothese). Entscheidung Roman: Option C, NetworkOnly-Route für /api/ (POST und GET) ohne Cache, Regressionstest am gebauten sw.js, Browser-Test, Nachtrag ADR 0010, Gegenprobe nach Deploy. Option B (Worker ohne fetch-Handler plus Versionsprüfung) nur, wenn C scheitert.
+**ADRs written:** none (Nachtrag ADR 0010 als Kriterium)
+
+---
+
 ## 2026-12-11 16:41 -- Modeling / Captured: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
 
 **Type:** Modeling / Capture
