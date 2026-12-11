@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:06 -- Task verified and completed: banking-import-xmn6m - "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
+
+**Type:** Work / Task completion
+**Task:** banking-import-xmn6m - "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
+**Summary:** Comdirect-Abruf wiederholt Umsatzseite und Saldo nach HTTP 429, verständlicher Satz bei bleibendem 429
+**Duration:** 19m
+**Verification:** PASS (iteration 1)
+**Files changed:** 4
+**Tests added:** 19
+**ADRs written:** none
+
+---
+
 ## 2026-12-11 09:00 -- Modeling / Promoted: budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
 
 **Type:** Modeling / Promote

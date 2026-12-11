@@ -54,6 +54,8 @@ let comdirectErrorToString (error: ComdirectError) : string =
     | ComdirectError.SessionExpired -> "Session expired. Please start a new sync."
     | ComdirectError.InvalidCredentials -> "Invalid credentials. Please check your Comdirect settings."
     | ComdirectError.NetworkError (0, _) -> "Network error: Comdirect did not answer."
+    | ComdirectError.NetworkError (429, _) ->
+        "Comdirect hat zu viele Anfragen in kurzer Zeit abgelehnt. In einer Minute noch einmal abrufen."
     | ComdirectError.NetworkError (status, code) ->
         match knownComdirectCodeMessage code with
         | Some message -> message

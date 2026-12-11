@@ -270,6 +270,48 @@ let private handleResponse<'T> (decoder: Decoder<'T>) (response: HttpResponseMes
             return Error (httpError status content)
     }
 
+/// Comdirect lehnt zu viele Anfragen in kurzer Zeit mit 429 ab (banking-import-xmn6m). Eine Datenanfrage im Abruf
+/// wird dann höchstens so oft wiederholt.
+let [<Literal>] RateLimitRetries = 2
+
+/// Pause vor einer Wiederholung nach 429: der Wert aus `Retry-After` in Sekunden, wenn er höchstens 5 s beträgt,
+/// sonst 1 s. Ein Datum statt Sekunden gilt als fehlender Wert.
+let internal rateLimitPause (retryAfter: RetryConditionHeaderValue) : TimeSpan =
+    let fallback = TimeSpan.FromSeconds 1.0
+    if isNull retryAfter || not retryAfter.Delta.HasValue then fallback
+    else
+        let delta = retryAfter.Delta.Value
+        if delta >= TimeSpan.Zero && delta <= TimeSpan.FromSeconds 5.0 then delta else fallback
+
+/// GET einer Datenanfrage, die nach 429 bis zu `retries`-mal wiederholt wird. Gewartet wird über `wait`, live
+/// `Async.Sleep`. Jeder Versuch baut eine neue Anfrage, eine gesendete lässt sich nicht erneut senden. Alle anderen
+/// Status gehen unverändert an `handleResponse`, eine 429 nach der letzten Wiederholung ebenfalls.
+let private getRetryingOnRateLimit<'T>
+    (wait: TimeSpan -> Async<unit>) (retries: int) (client: HttpClient) (decoder: Decoder<'T>)
+    (newRequest: unit -> HttpRequestMessage) : Async<ComdirectResult<'T>> =
+    let rec attempt retriesLeft =
+        async {
+            let! outcome =
+                async {
+                    try
+                        use request = newRequest ()
+                        use! response = client.SendAsync(request) |> Async.AwaitTask
+                        if int response.StatusCode = 429 && retriesLeft > 0 then
+                            return Choice2Of2 (rateLimitPause response.Headers.RetryAfter)
+                        else
+                            let! result = handleResponse decoder response
+                            return Choice1Of2 result
+                    with
+                    | ex -> return Choice1Of2 (Error (transportError ex))
+                }
+            match outcome with
+            | Choice1Of2 result -> return result
+            | Choice2Of2 pause ->
+                do! wait pause
+                return! attempt (retriesLeft - 1)
+        }
+    attempt retries
+
 /// Anfrage an den OAuth-Endpunkt. `FormUrlEncodedContent` kodiert jeden Wert, ein `&` oder `+`
 /// im Passwort bleibt damit Teil des Werts.
 let private tokenRequest (fields: (string * string) list) : HttpRequestMessage =
@@ -489,22 +531,15 @@ let getExtendedTokens (tokens: Tokens) (apiKeys: ApiKeys) : Async<ComdirectResul
 // ============================================
 
 /// Fetch transactions for an account starting at a specific offset
-let private getTransactionsPage (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (offset: int) : Async<ComdirectResult<BankTransaction list>> =
-    async {
-        try
-            let url = sprintf "%sapi/banking/v1/accounts/%s/transactions?transactionState=BOOKED&paging-first=%d" endpoint accountId offset
-            use request = sessionGet requestInfo tokens url
-            let! response = client.SendAsync(request) |> Async.AwaitTask
-
-            return! handleResponse transactionsDecoder response
-        with
-        | ex -> return Error (transportError ex)
-    }
+let private getTransactionsPage (wait: TimeSpan -> Async<unit>) (retries: int) (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (offset: int) : Async<ComdirectResult<BankTransaction list>> =
+    let url = sprintf "%sapi/banking/v1/accounts/%s/transactions?transactionState=BOOKED&paging-first=%d" endpoint accountId offset
+    getRetryingOnRateLimit wait retries client transactionsDecoder (fun () -> sessionGet requestInfo tokens url)
 
 /// Nur die erste Seite, ohne Blättern: dieselbe Anfrage, mit der auch der Import beginnt. Reicht dem
-/// Verbindungstest als Beweis, dass die Verbindung Daten liefert.
+/// Verbindungstest als Beweis, dass die Verbindung Daten liefert. Ohne Wiederholung nach 429: der Test meldet das
+/// Ergebnis sofort.
 let getFirstTransactionsPageWith (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) : Async<ComdirectResult<BankTransaction list>> =
-    getTransactionsPage client requestInfo tokens accountId 0
+    getTransactionsPage (fun _ -> async.Return ()) 0 client requestInfo tokens accountId 0
 
 let getFirstTransactionsPage (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) : Async<ComdirectResult<BankTransaction list>> =
     async {
@@ -519,13 +554,14 @@ let [<Literal>] MaxTransactionPages = 100
 /// liegende Seite ohne neue Reference, die kürzer ist als die erste Seite, ist das Datenende: Sie
 /// fällt weg, das bisher Gesammelte ist das Ergebnis. Ist sie nicht kürzer, ist das ein Fehler, ebenso
 /// das Erreichen der Obergrenze: Der Zeitraum wäre sonst still unvollständig. Beide Fehler zählen
-/// nicht als Ablehnung, die Bankverbindung bleibt also unberührt.
-let getTransactionsWith (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (days: int) (today: DateTime) : Async<ComdirectResult<BankTransaction list>> =
+/// nicht als Ablehnung, die Bankverbindung bleibt also unberührt. Eine Seite mit 429 wird nach einer Pause über
+/// `wait` wiederholt (`getRetryingOnRateLimit`).
+let getTransactionsWith (wait: TimeSpan -> Async<unit>) (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (days: int) (today: DateTime) : Async<ComdirectResult<BankTransaction list>> =
     let dateCutoff = today.AddDays(float -days)
 
     let rec fetchWithPaging pageNumber firstPageLength offset (accumulated: BankTransaction list) =
         asyncResult {
-            let! transactions = getTransactionsPage client requestInfo tokens accountId offset
+            let! transactions = getTransactionsPage wait RateLimitRetries client requestInfo tokens accountId offset
 
             // Take transactions that are within the date range
             let txInRange = transactions |> List.filter (fun tx -> tx.BookingDate >= dateCutoff)
@@ -553,7 +589,7 @@ let getTransactionsWith (client: HttpClient) (requestInfo: RequestInfo) (tokens:
 let getTransactions (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (days: int) (today: DateTime) : Async<ComdirectResult<BankTransaction list>> =
     async {
         use client = createHttpClient()
-        return! getTransactionsWith client requestInfo tokens accountId days today
+        return! getTransactionsWith Async.Sleep client requestInfo tokens accountId days today
     }
 
 // ============================================
@@ -561,21 +597,16 @@ let getTransactions (requestInfo: RequestInfo) (tokens: Tokens) (accountId: stri
 // ============================================
 
 /// Die Salden aller Konten des Kunden (REST-Doku 4.1.1, `GET /banking/clients/{clientId}/v2/accounts/balances` mit
-/// `clientId` = `user`). Läuft in derselben Sitzung wie der Umsatzabruf, ohne eigene TAN.
-let getAccountBalancesWith (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =
-    async {
-        try
-            use request = sessionGet requestInfo tokens (endpoint + "api/banking/clients/user/v2/accounts/balances")
-            let! response = client.SendAsync(request) |> Async.AwaitTask
-            return! handleResponse accountBalancesDecoder response
-        with
-        | ex -> return Error (transportError ex)
-    }
+/// `clientId` = `user`). Läuft in derselben Sitzung wie der Umsatzabruf, ohne eigene TAN. Nach 429 wie eine Umsatzseite
+/// wiederholt.
+let getAccountBalancesWith (wait: TimeSpan -> Async<unit>) (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =
+    getRetryingOnRateLimit wait RateLimitRetries client accountBalancesDecoder (fun () ->
+        sessionGet requestInfo tokens (endpoint + "api/banking/clients/user/v2/accounts/balances"))
 
 let getAccountBalances (requestInfo: RequestInfo) (tokens: Tokens) : Async<ComdirectResult<ComdirectAccountBalance list>> =
     async {
         use client = createHttpClient()
-        return! getAccountBalancesWith client requestInfo tokens
+        return! getAccountBalancesWith Async.Sleep client requestInfo tokens
     }
 
 // ============================================
