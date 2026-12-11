@@ -836,7 +836,12 @@ let private apiWirings =
       // einmal (`clock`), Kettenende und Monat der Target-Übernahme kommen aus demselben Zeitpunkt.
       @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
       @"\blet\s+clock\s*\(\)\s*=\s*let\s+now\s*=\s*utcNow\s*\(\)\s+Server\.Budgeting\.Domain\.berlinToday\s+berlinZone\s+now\s*,\s*now\b"
-      @"\brunningChain\s*\(day:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s+option\s*=\s*Some\s*\{\s*Port\s*=\s*liveRunningChainPort\s*;\s*CurrentMonth\s*=\s*Server\.Budgeting\.Domain\.currentMonthKey\s+day\s*\}"
+      // BBs Kette der Seite und der Befehle ohne YNAB-Ziel aus derselben Quelle (budgeting-mz7gg): `bbChainSourceWith`
+      // und `destinationWith` sind per Verhalten getestet (BudgetWithoutYnabTests), hier bleibt der Anschluss an die
+      // Kette der Anwendung und an die Datenbank der Anwendung.
+      @"\brunningChain\s*\(day:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSource\s+day\s*(?:\n\s*\n|\z|\s*\{)"
+      @"\bbbChainSource\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+liveRunningChainPort\s+today\s*(?:\n\s*\n|\z)"
+      @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+tokenOpt\s+budgetOpt\s+portFor\s+today\s*(?:\n\s*\n|\z)"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
@@ -881,8 +886,8 @@ let private apiWirings =
       @"\bRemoting\.fromValue\s+\(categoryApi\s+berlinZone\)"
       // Kategorie-Picker aus BBs Kategorienliste (budgeting-h5n8x): `categoryPickerWith` ist auf eigener Datenbank mit
       // Fake-Kassenbuch getestet (CategoryPickerListTests), hier bleibt der Anschluss an die Datenbank der Anwendung, das
-      // Kassenbuch, die Uhr und den Berliner Kalender.
-      @"\bgetCategories\s*=\s*fun\s+_\s*->\s*categoryPickerWith\s+Persistence\.getConnection\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+DateTime\.UtcNow\s+liveBerlinZone\.Value\s*(?:\n\s*\n|\z)"
+      // Kassenbuch (für die Kette und die Aktivität, budgeting-mz7gg), die Uhr und den Berliner Kalender.
+      @"\bgetCategories\s*=\s*fun\s+_\s*->\s*categoryPickerWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+DateTime\.UtcNow\s+liveBerlinZone\.Value\s*(?:\n\s*\n|\z)"
       // Rahmen der Budget-Seite (budgeting-yx51n): `QueryHandlers.frame` ist mit Fake-Ports getestet, YNAB fragt der
       // Port des Servers nur ohne YNAB-Stand. Die Felder, die die Datenbank lesen, belegt ein Verhaltenstest.
       @"\bFetchMonths\s*=\s*fun\s*\(\)\s*->\s*YnabClient\.getMonths\s+token\s+budgetId\b"
@@ -1139,13 +1144,15 @@ let hostedServiceGuardTests =
                   "{ CreateCategory = fun groupId name -> YnabClient.createCategory token budgetId groupId name\n  UpdateCategory = fun categoryId patch -> YnabClient.patchCategory token budgetId categoryId patch\n  CreateGroup = fun name -> YnabClient.createCategoryGroup token budgetId name\n  UpdateGroup = fun groupId name -> YnabClient.updateCategoryGroup token budgetId groupId name }\n"
                   "let categoryApi (berlinZone: TimeZoneInfo) : CategoryApi =\n    categoryApiWith\n        Persistence.Settings.getSetting\n        liveCategoryAdminPort\n        Persistence.getConnection\n        Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)\n        berlinZone\n\n"
                   "|> Remoting.fromValue (categoryApi berlinZone)\n"
-                  "    getCategories = fun _ ->\n        categoryPickerWith\n            Persistence.getConnection\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
+                  "    getCategories = fun _ ->\n        categoryPickerWith\n            Persistence.getConnection\n            liveLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow\n            liveBerlinZone.Value\n\n"
                   "{ FetchMonths = fun () -> YnabClient.getMonths token budgetId\n  FetchCategoryPlacements = fun () -> YnabClient.getCategoryPlacements token budgetId\n"
                   "{ Settings = fun () -> ynabAccessWith Persistence.Settings.getSetting\n  FetchMonths = fun token budgetId -> YnabClient.getMonths token budgetId\n  FetchMonth = fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey\n  LoadTakenOver = Budgeting.Persistence.loadTakenOverMonths\n  EnsureTakenOver = Server.Budgeting.CommandHandlers.ensureTakenOver }\n"
                   "let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =\n    { KnownCategories = fun () -> async { let! names = Ledger.Persistence.loadCategoryNames () in return names |> Map.keys |> List.ofSeq }\n      MonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory\n      EntriesNotInYnab = Ledger.Persistence.loadEntriesNotLinkedToYnab\n      UncategorizedByMonth = Ledger.QueryHandlers.getUncategorizedByMonth\n      BalancesAtMonthEnds = Ledger.QueryHandlers.getAccountBalancesAtMonthEnds\n      FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }\n"
                   "let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =\n    Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort\n\n"
                   "    let clock () =\n        let now = utcNow ()\n        Server.Budgeting.Domain.berlinToday berlinZone now, now\n"
-                  "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource option =\n        Some { Port = liveRunningChainPort; CurrentMonth = Server.Budgeting.Domain.currentMonthKey day }\n"
+                  "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day\n    {"
+                  "let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith liveRunningChainPort today\n\n"
+                  "    destinationWith liveRunningChainPort Persistence.getConnection tokenOpt budgetOpt portFor today\n\n"
                   "        let day, now = clock ()\n        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain day) day now\n"
                   "        let day, now = clock ()\n        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain day) day now\n"
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
@@ -1189,8 +1196,10 @@ let hostedServiceGuardTests =
                   "FirstEntryDate = Ledger.Persistence.loadFirstEntryDate", "FirstEntryDate = (fun () -> async.Return None)", "Bezugssummen des Ankers ohne Beginn des Kassenbuchs"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith fakeConnection liveLedgerInputPort", "Kette auf fremder Datenbank"
                   "runningChainPortWith Persistence.getConnection liveLedgerInputPort", "runningChainPortWith Persistence.getConnection fakeLedgerInputPort", "Kette mit fremdem Kassenbuch"
-                  "Port = liveRunningChainPort;", "Port = fakeRunningChainPort;", "Seite mit fremder Kette"
-                  "currentMonthKey day }", "currentMonthKey (DateOnly.FromDateTime DateTime.Today) }", "Kettenende am Prozess-Tag"
+                  "bbChainSourceWith liveRunningChainPort today", "bbChainSourceWith fakeRunningChainPort today", "Seite und Befehle mit fremder Kette"
+                  "= bbChainSource day", "= bbChainSource (DateOnly.FromDateTime DateTime.Today)", "Kettenende am Prozess-Tag"
+                  "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith fakeRunningChainPort Persistence.getConnection", "Befehle ohne Ziel mit fremder Kette"
+                  "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith liveRunningChainPort fakeConnect", "Befehle ohne Ziel auf fremder Datenbank"
                   "berlinToday berlinZone now, now", "berlinToday berlinZone (utcNow ()), now", "Berliner Tag aus einem zweiten Uhr-Aufruf"
                   "portFor (runningChain day) day now", "portFor None day now", "Lesen ohne Kette"
                   "framePortFor (runningChain day) day now", "framePortFor None day now", "Nachziehen ohne Kette"
@@ -1241,7 +1250,8 @@ let hostedServiceGuardTests =
                   "        Guid.NewGuid\n", "        (fun () -> Guid.Empty)\n", "Kategorien mit fester Id"
                   "        Guid.NewGuid\n        (fun () -> DateTime.UtcNow)", "        Guid.NewGuid\n        (fun () -> DateTime.MinValue)", "Kategorien mit fester Uhr"
                   "        (fun () -> DateTime.UtcNow)\n        berlinZone\n", "        (fun () -> DateTime.UtcNow)\n        TimeZoneInfo.Utc\n", "Kategorien in UTC"
-                  "            Persistence.getConnection\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "            fakeConnect\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "Picker auf anderer Datenbank"
+                  "            Persistence.getConnection\n            liveLedgerInputPort", "            fakeConnect\n            liveLedgerInputPort", "Picker auf anderer Datenbank"
+                  "            liveLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "            fakeLedgerInputPort\n            Server.Budgeting.CommandHandlers.liveLedgerActivityPort", "Picker-Kette mit fremdem Kassenbuch"
                   "Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n            DateTime.UtcNow", "emptyLedger\n            DateTime.UtcNow", "Picker ohne Kassenbuch"
                   "            DateTime.UtcNow\n            liveBerlinZone.Value", "            DateTime.MinValue\n            liveBerlinZone.Value", "Picker mit fester Uhr"
                   "            liveBerlinZone.Value\n\n", "            TimeZoneInfo.Utc\n\n", "Picker in UTC"

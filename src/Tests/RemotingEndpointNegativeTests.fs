@@ -223,7 +223,7 @@ let private rows : Row list = [
           | Error e -> failtestf "ohne Token Optionen aus der Liste erwartet: %A" e
           let broken () : Microsoft.Data.Sqlite.SqliteConnection = failwith "Text der Ausnahme"
           Expect.equal
-              (categoryPickerWith broken Server.Budgeting.CommandHandlers.liveLedgerActivityPort DateTime.UtcNow (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") |> run)
+              (categoryPickerWith broken Server.Api.liveLedgerInputPort Server.Budgeting.CommandHandlers.liveLedgerActivityPort DateTime.UtcNow (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin") |> run)
               (Error (YnabError.LocalReadFailed "Kategorienliste nicht lesbar."))
               "deutscher Satz" }
     { Endpoint = "YnabApi.setDefaultBudget"; Case = "schwach: unbekannte Budget-Id wird ohne Prüfung gespeichert"

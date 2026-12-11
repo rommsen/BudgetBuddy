@@ -1067,14 +1067,18 @@ let liveTargetCheckPort (port: CommandHandlers.YnabPort) (utcNow: unit -> DateTi
 
 /// Die Lese-Quellen von Targets prüfen ohne YNAB-Ziel (budgeting-mz7gg): der Monat aus BBs Kette und Kategorienliste,
 /// vor dem Anker der gespeicherte Stand (`bbMonthOrStandWith` mit `source`), BBs Targets ohne Target-Übernahme, sonst
-/// wie `liveTargetCheckPort`. Kein YNAB-Aufruf.
-let bbTargetCheckPort (source: RunningChainSource) : TargetCheckPort =
-    let connect = global.Persistence.getConnection
+/// wie `liveTargetCheckPort`. Kein YNAB-Aufruf. `connect` ist die Datenbank für Monat, Stand, Targets und die letzten
+/// Target-Änderungen, das Kassenbuch ist das der Anwendung.
+let bbTargetCheckPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (source: RunningChainSource) : TargetCheckPort =
     { FetchMonth = bbMonthOrStandWith source connect
       LoadTargets = fun raw -> Budgeting.Persistence.loadTargetRulesWith connect raw.Month
       LoadMonthlyActivity = Ledger.QueryHandlers.getMonthlyActivityByCategory
       LoadFirstBookingDays = Ledger.QueryHandlers.getFirstBookingDayByCategory
-      LoadLastTargetChanges = Budgeting.Persistence.loadLastTargetChanges }
+      LoadLastTargetChanges = fun () -> Budgeting.Persistence.loadLastTargetChangesWith connect }
+
+/// `bbTargetCheckPortWith` auf der Datenbank der Anwendung.
+let bbTargetCheckPort (source: RunningChainSource) : TargetCheckPort =
+    bbTargetCheckPortWith global.Persistence.getConnection source
 
 // ============================================
 // BBs Eingaben für den Ketten-Rücktest (budgeting-f9m2x, ADR 0107 Punkt 3)

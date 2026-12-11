@@ -1835,17 +1835,19 @@ let carryoverByBb (chain: RunningChain) (month: string) : Map<Guid, int64> optio
 /// Aktivität; „Uncategorized“ mit seinem Vortrag und der Aktivität ohne Kategorie, „Inflow: Ready to Assign“ mit den
 /// Zuflüssen. Zu verteilen ist BBs Wert in YNABs Lesart (`toBeBudgetedByBb`), also senken ein Minus ohne Kategorie
 /// und eine Überziehung es schon im laufenden Monat. Kein Goal. Eine Kategorie, die nur in der Kette steht, fehlt.
-/// `None` für den Ankermonat und davor oder wenn Zu verteilen nicht gerechnet ist. Rein.
+/// `None` für den Ankermonat und davor oder wenn Zu verteilen oder die Zuflüsse nicht gerechnet sind. Rein.
 let monthOfChain (chain: RunningChain) (month: string) (categories: YnabMonthCategory list) : YnabMonth option =
     match chainStepOf chain month, toBeBudgetedByBb chain month with
-    | Some (_, inputs, balance), Some toBeBudgeted ->
+    // Nicht gerechnete Zuflüsse (`Inflow = Error`) fallen in `| _ -> None`, statt still als 0 zu zählen. Heute machen
+    // sie schon Zu verteilen zu `NotComputed`, `toBeBudgetedByBb` liefert dann `None`.
+    | Some (_, ({ MonthInputs.Inflow = Ok inflow } as inputs), balance), Some toBeBudgeted ->
         let given = inputs.Categories |> List.map (fun c -> c.Id, c) |> Map.ofList
         let filled (c: YnabMonthCategory) =
             let carryover, assigned, activity =
                 if isUncategorized c then
                     balance.UncategorizedCarryover, 0L, inputs.Uncategorized
                 elif isInflow c then
-                    0L, 0L, (match inputs.Inflow with Ok inflow -> inflow | Error _ -> 0L)
+                    0L, 0L, inflow
                 elif c.Internal then
                     0L, 0L, 0L
                 else
