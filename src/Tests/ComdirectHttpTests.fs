@@ -486,6 +486,13 @@ let private fetchWith (wait: TimeSpan -> Async<unit>) (bank: FakeBank) =
 let private balancesWith (wait: TimeSpan -> Async<unit>) (bank: FakeBank) =
     withClient bank (fun c -> getAccountBalancesWith wait c requestInfo oldTokens)
 
+/// Der Fehlerwert ohne Wiederholung: 500 als NetworkError, 401 als AuthenticationFailed.
+let private expectedError (status: int) (result: ComdirectResult<'T>) =
+    match status, result with
+    | 500, Error (ComdirectError.NetworkError (500, _)) -> ()
+    | 401, Error (ComdirectError.AuthenticationFailed _) -> ()
+    | _ -> failtestf "Fehler zu Status %d erwartet: %A" status result
+
 [<Tests>]
 let rateLimitTests =
     testList "Comdirect-Client gegen Fake-Bank: Ratenlimit (429)" [
@@ -546,7 +553,9 @@ let rateLimitTests =
               "Retry-After 5 s: die Pause ist 5 s", retryAfterSeconds 5.0, TimeSpan.FromSeconds 5.0
               "ohne Retry-After: die Pause ist 1 s", None, TimeSpan.FromSeconds 1.0
               "Retry-After über 5 s: die Pause ist 1 s", retryAfterSeconds 6.0, TimeSpan.FromSeconds 1.0
-              "Retry-After als Datum: die Pause ist 1 s", Some (Headers.RetryConditionHeaderValue(DateTimeOffset(2026, 1, 14, 12, 0, 0, TimeSpan.Zero))), TimeSpan.FromSeconds 1.0 ] do
+              "Retry-After als Datum: die Pause ist 1 s", Some (Headers.RetryConditionHeaderValue(DateTimeOffset(2026, 1, 14, 12, 0, 0, TimeSpan.Zero))), TimeSpan.FromSeconds 1.0
+              // Review banking-import-xmn6m: mit 0 s gingen beide Wiederholungen sofort hinterher und liefen wieder ins Limit.
+              "Retry-After 0 s: die Pause ist 1 s", retryAfterSeconds 0.0, TimeSpan.FromSeconds 1.0 ] do
             testCase name <| fun () ->
                 use bank = bankAnsweringInTurn [ tooManyRequests retryAfter; answer 200 onePage ]
                 let pauses, wait = recordingWait ()
@@ -557,20 +566,23 @@ let rateLimitTests =
             testCase $"Status {status} bei den Umsätzen wird nicht wiederholt" <| fun () ->
                 use bank = bankAnsweringInTurn [ answer status ""; answer 200 onePage ]
                 let pauses, wait = recordingWait ()
-                match fetchWith wait bank with
-                | Error _ -> ()
-                | Ok _ -> failtest "Fehler erwartet"
+                fetchWith wait bank |> expectedError status
                 Expect.equal bank.Calls.Count 1 "eine Anfrage"
                 Expect.isEmpty pauses "keine Pause"
 
             testCase $"Status {status} beim Saldo wird nicht wiederholt" <| fun () ->
                 use bank = bankAnsweringInTurn [ answer status ""; answer 200 balancesFixture ]
                 let pauses, wait = recordingWait ()
-                match balancesWith wait bank with
-                | Error _ -> ()
-                | Ok _ -> failtest "Fehler erwartet"
+                balancesWith wait bank |> expectedError status
                 Expect.equal bank.Calls.Count 1 "eine Anfrage"
                 Expect.isEmpty pauses "keine Pause"
+
+        testCase "der Verbindungstest wiederholt nach 429 nicht und meldet das Ratenlimit sofort" <| fun () ->
+            use bank = bankAnsweringInTurn [ tooManyRequests None; answer 200 onePage ]
+            match withClient bank (fun c -> getFirstTransactionsPageWith c requestInfo oldTokens "konto") with
+            | Error (ComdirectError.NetworkError (429, _)) -> ()
+            | other -> failtestf "NetworkError 429 erwartet: %A" other
+            Expect.equal bank.Calls.Count 1 "eine Anfrage"
 
         testCase "comdirectErrorToString nennt bei 429 das Ratenlimit auf Deutsch" <| fun () ->
             let sentence = "Comdirect hat zu viele Anfragen in kurzer Zeit abgelehnt. In einer Minute noch einmal abrufen."
