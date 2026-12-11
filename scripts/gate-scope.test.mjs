@@ -286,7 +286,7 @@ test("Browser-Erkennung: nur ein echter Playwright-Import zählt, ein Import als
 
 test("Ohne Browser: das Skip-Muster trifft jede Browser-Kennung außer [fable] und keinen Test ohne Kennung", () => {
   const skip = new RegExp(BROWSER_SKIP_PATTERN);
-  for (const name of ["[layout] a", "[fokus] b", "[tastatur] c", "[scroll] d", "[flow:geld-zuweisen] e"]) assert.ok(skip.test(name), name);
+  for (const name of ["[layout] a", "[fokus] b", "[tastatur] c", "[scroll] d", "[worker] f", "[flow:geld-zuweisen] e"]) assert.ok(skip.test(name), name);
   for (const name of ["[fable] a", "rechnet richtig", "Gegenbeweis: [layout] im Satz"]) assert.ok(!skip.test(name), name);
 });
 

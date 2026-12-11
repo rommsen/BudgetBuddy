@@ -240,7 +240,7 @@ export function planRun({ args = [], sweeps = false, scope, dir = here, read = (
   if (scope !== "ohne-browser" || sweeps || args.length > 0) return plan(files, undefined);
   const { run, skipped } = reducedFiles(files, read);
   notes.push(`Umfang ohne-browser: ${skipped.length} Dateien mit Browser ohne [fable]-Test übersprungen: ${skipped.map((f) => path.basename(f)).join(", ")}`);
-  notes.push("Umfang ohne-browser: in den übrigen Dateien übersprungen sind Tests mit [layout], [fokus], [tastatur], [scroll] und [flow:…]; es laufen die Tests ohne Browser und die mit [fable]");
+  notes.push("Umfang ohne-browser: in den übrigen Dateien übersprungen sind Tests mit [layout], [fokus], [tastatur], [scroll], [worker] und [flow:…]; es laufen die Tests ohne Browser und die mit [fable]");
   return plan(run, BROWSER_SKIP_PATTERN);
 }
 

@@ -60,7 +60,7 @@ raus. Vision: `.agentheim/knowledge/vision.md`.
 - Pfadbezogene Regeln liegen in `.claude/rules/`, die Test-Doktrin in `.claude/rules/test-doctrine.md`
   (Bugfix nur mit Regressionstest, der vor dem Fix rot ist).
 - Browser-Tests tragen eine Kennung im Namen (`[layout]`, `[fokus]`, `[tastatur]`, `[scroll]`,
-  `[fable]`, `[flow:<name>]`), je Flow höchstens einer; Flows stehen in `FLOWS` in
+  `[fable]`, `[worker]`, `[flow:<name>]`), je Flow höchstens einer; Flows stehen in `FLOWS` in
   `scripts/browser-usage.mjs`. Keine feste Obergrenze, das Gate meldet die Zahl je Kennung
   (Doktrin Punkt 5). Bei einem Diff ohne Client-Pfade laufen im Gate von den Browser-Tests nur die mit
   `[fable]`, die Tests ohne Browser laufen alle; die Sweeps laufen nie im Gate, nur über

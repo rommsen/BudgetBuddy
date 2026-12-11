@@ -51,7 +51,7 @@ after(() => {
   if (outDir && !sharedDist) fs.rmSync(outDir, { recursive: true, force: true });
 });
 
-test("[fable] POST an /api/ geht mit installiertem Worker vollständig über den Worker ans Netz", async () => {
+test("[worker] POST an /api/ geht mit installiertem Worker vollständig über den Worker ans Netz", async () => {
   const received = [];
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, "http://localhost").pathname;
