@@ -15,45 +15,79 @@ prior_art: [banking-import-d0fey, banking-import-qyasr, banking-import-pknvp]
 ---
 
 ## Why
-Etappe 4 Punkt 3. Mit dem Ende von YNAB am 2. Februar 2027 bucht der Abruf nach ADR 0093 Punkt 8 nichts mehr. Die
-Schattenprüfung aus banking-import-sw1zc zeigt, wo das Kassenbuch anders urteilt. Nach der Durchsicht mit Roman (Ziel erste
-Januarhälfte 2027) entscheidet das Kassenbuch allein (ADR 0110 Punkt 3).
+Etappe 4 Punkt 3. Mit dem Ende von YNAB am 2. Februar 2027 bucht der Abruf nach ADR 0093 Punkt 8 nichts mehr: er
+liest vor jedem Buchen die YNAB-Buchungen des Zielkontos und bricht ab, wenn das scheitert. Die Schattenprüfung aus
+banking-import-sw1zc hat gezeigt, dass das Kassenbuch gleich urteilt (Durchsicht unten, d11 am 11.12.). Damit entscheidet
+das Kassenbuch allein (ADR 0110 Punkt 3). Roman (2026-12-11): Umstieg jetzt, nicht erst im Januar.
 
 ## What
-- `bookFetched`: zuerst `Resolve`, dann die Kandidaten aus dem Kassenbuch (Abfrage aus banking-import-sw1zc), `detectDuplicateInLedger`
-  entscheidet. `LoadYnabTransactions`, `ynabUnavailableMessage` und `FetchFailure.YnabUnavailable` entfallen.
-  `possibleMatchOf` und `holdOf` arbeiten auf der EntryId: `MatchEntryId` ist immer gesetzt,
-  `MatchYnabTransactionId` trägt die `ynab`-Verknüpfung des Treffers oder ist leer.
-- Der Order-ID-Vorschlag kommt aus den Kandidaten (Kategorie und Order-ID in Payee oder Memo), mit derselben Regel
-  „die jüngste gewinnt“.
-- Neuer Grund der Wartemarke, Vorschlag: „Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am {dd.MM.yyyy}
-  bei {Payee}.“, bei einem Übertrag „Im Kassenbuch steht ein Übertrag mit gleichem Betrag am {dd.MM.yyyy}.“ Offen für
-  Roman, beim Verfeinern klären.
-- Kein Spiegel-Lauf vor der Prüfung (ADR 0110 Punkt 4). Zeigt die Schattenprüfung viele Zeilen „Spiegel zurück“, wird
-  das beim Verfeinern neu entschieden.
-- Der Schattenvergleich aus banking-import-sw1zc entfällt. Was mit der Tabelle `import_duplicate_comparisons` geschieht, klärt das
-  Verfeinern.
-- Ohne YNAB scheitert der Push wie heute (`EntryPushToYnabFailed`, „Buchung nicht in YNAB“), der nächste Abruf sendet
-  erneut (`SendImportAgain`, ADR 0093 Punkt 7). Daran ändert diese Task nichts (Etappe 4 Punkt 4).
+- `bookFetchedInto` (`BankImport.fs` um 512): Regeln, dann `Resolve`, dann die Kandidaten aus dem Kassenbuch
+  (`Ledger.Persistence.loadDuplicateCandidates`, Konto des Ziels, ab heute minus `DaysToFetch` + 7, wie heute in der
+  Schattenprüfung), `DuplicateDetection.detectDuplicateInLedger` urteilt. Kein Lesen von YNAB im Abruf mehr:
+  `ImportTarget.LoadYnabTransactions`, `ynabUnavailableMessage`, `FetchFailure.YnabUnavailable` und ihre Zuleitungen
+  (`Api.loadYnabTransactionsOfAccount`, um 865) entfallen. `beforeBooking` läuft nach der Prüfung, wie heute nach dem
+  YNAB-Abgleich.
+- `planImport` und `markDuplicates` arbeiten auf den Kandidaten statt auf YNAB-Buchungen. Ein sicheres Duplikat
+  (Reference im Memo bei Comdirect, `import_id`) wird übersprungen wie heute.
+- Wartemarke eines unsicheren Duplikats (`holdOf`): `MatchEntryId` ist immer die Buchung, die das Urteil trägt;
+  `MatchYnabTransactionId` ist ihre `ynab`-Verknüpfung oder leer. `Match` (Tag, Betrag, Payee, Kategorie) kommt aus
+  dem Kandidaten. Dafür trägt `DuplicateCandidate` zusätzlich Kategorie-Id und Kategoriename (eine Split-Buchung ohne).
+  Der Zweig „Treffer nicht wiedergefunden“ entfällt, weil Urteil und Treffer aus einem Aufruf kommen.
+- Neuer Grund der Wartemarke (Entscheidung Roman, 2026-12-11), ersetzt `possibleDuplicateReason`:
+  „Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am {dd.MM.yyyy} bei {Payee}.“, ohne Payee „… bei ohne
+  Payee.“ wie heute; ist der Treffer ein Übertrag (Gegenkonto oder Gegenbuchung): „Im Kassenbuch steht ein Übertrag
+  mit gleichem Betrag am {dd.MM.yyyy}.“ Schon geschriebene Wartemarken behalten ihren Satz (er steht im Ereignis).
+- „Bei der ING geändert?“ (`IngImport.changedAtIng`) behält den Vorrang vor dem Treffer der Prüfung, wie heute vor dem
+  YNAB-Treffer.
+- Order-ID-Vorschlag: `OrderIdMatcher` baut seine Tabelle aus den Kandidaten (Kategorie und Order-ID in Payee oder
+  Memo), Regel „die jüngste gewinnt“ unverändert. `buildYnabOrderIdMap` entfällt oder heißt nach seiner Quelle.
+- Die Schattenprüfung entfällt (`runDuplicateShadow`, `DuplicateShadowPorts`, `shadowCheckLogLine`,
+  `Persistence.DuplicateComparisons.record`). Die Tabelle `import_duplicate_comparisons` bleibt in der Datenbank stehen,
+  nichts schreibt mehr hinein (Entscheidung Roman, 2026-12-11); sie fällt mit dem Rückbau.
+- Kein Spiegel-Lauf vor der Prüfung (ADR 0110 Punkt 4). Push, Fehlschlag und erneutes Senden bleiben wie heute
+  (ADR 0093 Punkt 7); der Abruf ohne YNAB-Ziel ohne Push ist `banking-import-m7b3z`.
+- Gilt für Comdirect, ING Girokonto und ING Extra-Konto.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement. Entwurf des Orchestrators vom 2026-12-05 als Ausgangspunkt:
-      Abruf ohne YNAB bucht und zählt „nicht in YNAB“; sicheres Duplikat über die Reference im Memo einer
-      Kassenbuch-Buchung; unscharfer Treffer gegen eine nicht verknüpfte Buchung wartet mit `MatchEntryId`; Übertrag
-      nur mit `TransferEntryId` wartet; `changedAtIng` behält den Vorrang; Order-ID-Vorschlag aus dem Kassenbuch;
-      fehlendes Kassenbuch-Konto endet mit dem Satz aus `Resolve`; kein Aufruf von `getAccountTransactions` mehr im
-      Abruf.
+- [ ] GIVEN ein Abruf mit neuen Umsätzen und ein YNAB-Leseport, der wirft, WHEN gebucht wird (Comdirect und ING),
+      THEN stehen die Umsätze im Kassenbuch, und kein Aufruf liest YNAB-Buchungen (Handler-Test mit Ports; die
+      Zuleitung `loadYnabTransactionsOfAccount` gibt es nicht mehr).
+- [ ] GIVEN eine Kassenbuch-Buchung mit `Ref: <Reference>` im Memo, WHEN Comdirect denselben Umsatz liefert, THEN wird
+      er als sicheres Duplikat übersprungen; dasselbe über die `import_id`.
+- [ ] GIVEN eine nicht mit YNAB verknüpfte Kassenbuch-Buchung mit gleichem Betrag, Tag ±1 und Payee, WHEN der Abruf
+      den Umsatz liefert, THEN wartet die neue Buchung mit `MatchEntryId` = jene Buchung, leerer
+      `MatchYnabTransactionId` und dem Satz „Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am … bei ….“
+- [ ] GIVEN eine verknüpfte Buchung als Treffer, THEN trägt die Wartemarke ihre YNAB-Id als `MatchYnabTransactionId`.
+- [ ] GIVEN als einziger Kandidat die Gegenbuchung eines Übertrags (nur `TransferEntryId`, anderer Payee), THEN wartet
+      der Umsatz mit dem Satz „Im Kassenbuch steht ein Übertrag mit gleichem Betrag am ….“ (der Fall aus d11).
+- [ ] GIVEN eine verworfene, gelöschte oder zusammengelegte Buchung mit gleichem Betrag und Tag, THEN ist sie kein
+      Treffer (Kandidatenregel aus ADR 0110 Punkt 1, Test auf `loadDuplicateCandidates` oder bestehender Test genannt).
+- [ ] GIVEN eine ING-Buchung, die bei der ING verschwand, und ein Treffer im Kassenbuch für denselben Umsatz, THEN gilt
+      der Grund aus `changedAtIng`.
+- [ ] GIVEN eine kategorisierte Kassenbuch-Buchung mit Amazon-Order-ID im Memo, WHEN ein Umsatz mit derselben
+      Order-ID kommt, THEN schlägt der Abruf deren Kategorie vor; bei zwei Buchungen die jüngere.
+- [ ] GIVEN `Resolve` scheitert, THEN endet der Abruf mit dem Satz aus `Resolve`, ohne Kandidaten zu lesen. Die Meldung
+      „YNAB ist nicht erreichbar, es wurde nichts gebucht.“ kommt nirgends mehr vor.
+- [ ] Nach dem Abruf schreibt nichts in `import_duplicate_comparisons`, und es gibt keine Log-Zeile „Schattenprüfung …“
+      mehr; das Schema legt die Tabelle weiter an (bestehende Datenbanken unverändert).
+- [ ] Jede Stelle, die einen Live-Port anschließt (`liveImportTargetWith`, `liveImportPorts`, ING-Ziele), steht im
+      Outcome mit ihrem Beleg (Test-Doktrin Punkt 3).
+- [ ] Nachtrag in ADR 0110: Umstieg am 11.12. nach d11, ADR 0093 Punkt 8 ist aufgehoben, die Tabelle bleibt stehen.
+- [ ] README banking-import: **Schattenprüfung** wird zur Duplikatprüfung gegen das Kassenbuch, die YNAB-Abhängigkeit
+      des Abrufs und der Satz „YNAB nicht erreichbar“ sind nachgezogen; README ledger, wo es den Grund der Wartemarke
+      nennt.
+- [ ] `./verify.sh` endet mit `VERIFY: PASS`.
+- [ ] Eine wartende Buchung im Kassenbuch zeigt in der Historie den neuen Satz, am Handy (412 px) und am PC. [human-eye]
 
 ## Notes
-- Nicht promoten, bevor die Vergleichsliste aus banking-import-sw1zc mit Roman durchgegangen und jede Abweichung erklärt ist.
-- Entschieden (Roman, 2026-12-05, ADR 0110): Umstieg nach Durchsicht im Januar, vor dem Probelauf aus Etappe 4
-  Punkt 7. Auf den Importkonten wird nichts mehr direkt in der YNAB-App erfasst.
-- Sichtbar ist nur der neue Grund der Wartemarke in der Historie einer wartenden Buchung. Er steht am Element, kein
-  Toast (Styleguide). Nach dem Bau ein Punkt in der Prüfliste: Kassenbuch, Handy 412 px und PC, eine wartende Buchung
-  öffnen.
-- `Resolve` braucht weiter die YNAB-Einstellungen (Etappe 4 Punkt 7). Die Reihenfolge `Resolve` vor der Prüfung ändert,
-  welche Meldung kommt, wenn YNAB und das Ziel zugleich fehlen; im README nachziehen.
-- `OrderIdMatcher` liegt fachlich nah an `categorization`, bleibt aber in dieser Task, weil nur der Abruf ihn ruft.
+- Sichtbar ist nur der neue Satz am Element (Historie der wartenden Buchung, Leiste im Detail), kein Toast. Nach dem
+  Bau ein Punkt in der Prüfliste. Die Texte „Möglicherweise doppelt · noch nicht in YNAB“ und „Geht erst nach deiner
+  Entscheidung nach YNAB.“ bleiben (`banking-import-m7b3z`, `ynab-sync-hvgyk`).
+- `Resolve` braucht weiter die YNAB-Einstellungen; das löst `banking-import-m7b3z` bzw. `ynab-sync-t62zr`. Mit dem Wegfall
+  von `loadYnabTransactionsOfAccount` hat `ynab-sync-t62zr` eine rohe Lesestelle weniger.
+- Entschieden (Roman, 2026-12-05, ADR 0110): auf den Importkonten wird nichts mehr direkt in der YNAB-App erfasst.
+- `OrderIdMatcher` liegt fachlich nah an `categorization`, bleibt aber hier, weil nur der Abruf ihn ruft.
+- Kandidaten-Fenster für Order-IDs wie heute das YNAB-Fenster (`DaysToFetch` + 7): kein Wechsel im Verhalten.
 
 ## Durchsicht der Schattenprüfung (Conductor mit Roman, 2026-12-11)
 - `import_duplicate_comparisons` in der Produktion ist leer: seit dem Deploy von banking-import-sw1zc (06.12.) hat bei
@@ -68,5 +102,5 @@ Januarhälfte 2027) entscheidet das Kassenbuch allein (ADR 0110 Punkt 3).
   (15:48 UTC) und „Schattenprüfung Comdirect: 1 geprüft, 1 gleich“ (16:06 UTC). Zwei Tabellenzeilen, beide Urteile
   „unsicheres Duplikat“, Klasse „gleich“; die Treffer im Kassenbuch sind die beiden Seiten des Übertrags, jede mit
   genau der YNAB-Id verknüpft, die YNAB getroffen hat. Vom Conductor gelesen.
-- Erst danach verfeinern und promoten.
+- Verfeinert am 11.12. nach d11 (Roman: Umstieg jetzt).
 
