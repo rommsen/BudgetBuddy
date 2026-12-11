@@ -1,7 +1,7 @@
 ---
 id: budgeting-h4r7n
 title: "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
-status: doing
+status: done
 type: bug
 context: budgeting
 created: 2026-12-11
@@ -64,3 +64,20 @@ Ohne YNAB-Ziel gilt in der Historie dieselbe Regel wie im Bericht: ein fehlendes
   budgeting.
 - Keine sichtbare Layoutänderung: der Client zeigt einen vorhandenen Stand. Kein Fixture-Update in `scripts/*.test.mjs`
   nötig, weil kein Shared-Typ sich ändert.
+
+## Outcome
+
+Bug behoben: Ohne YNAB-Ziel steht eine Bewegung ohne Ergebnis in der Historie als „geschrieben“, wie im Bericht nach dem Befehl (Entscheidung Roman 2026-12-11). Mit YNAB-Ziel bleibt sie „noch offen“.
+
+**Code.**
+- `src/Server/Budgeting/Domain.fs`: neue reine Funktion `historyWithoutYnab` (HistoryEntry list). Setzt `Latest = Some Written` bei `Movement` mit `Origin = Decision _`, `ReplacedBy = None` und `Latest = None`; bei `TargetChanged` mit `SentToYnab` ein fehlendes `Latest` auf `Written` und, hinter geschriebenem Schritt 1, ein fehlendes `DateStep` auf `Written` (bei einer Änderung ohne Schritt 2 ändert das am Stand nichts, `targetChangeStatus`). Alles andere bleibt unverändert.
+- `src/Server/Budgeting/QueryHandlers.fs`: `categoryHistory port ynabTargetActive categoryId firstDay` und `budgetHistory port ynabTargetActive` (neuer Parameter `ynabTargetActive: bool`, wie im Kassenbuch); ohne Ziel laufen die gemischten Einträge durch `historyWithoutYnab` (`outcomesFor`). Der Handler liest keine Settings.
+- `src/Server/Api.fs`: `categoryHistoryWith setting port query` liest das Ziel je Anfrage einmal (`YnabTarget.readWith setting`), neu `budgetHistoryWith setting port`. Die Record-Felder in `budgetApiWith` schließen beide mit dem `setting` des Records an (`getCategoryHistory = categoryHistoryWith setting liveHistoryPort`, `getBudgetHistory = fun () -> budgetHistoryWith setting liveHistoryPort`). Kein Shared-Feld, kein Client-Code, keine Fixture.
+
+**Live-Anschluss (Test-Doktrin Punkt 3).** Stellen mit Live-Port: die beiden Record-Felder in `Api.budgetApiWith`; `budgetApi` → `liveBudgetApi Persistence.Settings.getSetting` → `budgetApiWith setting …` ist schon vom Strukturwächter in `StructureGuardTests` festgehalten. Belegt per Verhalten im Test „Beide Historie-Endpoints fragen das YNAB-Ziel: ohne Ziel geschrieben, mit Ziel noch ohne Ergebnis“ (`src/Tests/BudgetWithoutYnabTests.fs`, über `budgetApiWith` mit Settings-Port: ohne Token, ohne Budget, Token aus Leerzeichen je `Some Written` in beiden Endpoints, mit Token und Budget `None`). Gegenproben: in `categoryHistoryWith` bzw. `budgetHistoryWith` je `target.IsSome` durch `true` ersetzt, jeweils wurde der Test rot (1 failed), danach zurückgesetzt.
+
+**Tests** (6 neu, in `src/Tests/BudgetWithoutYnabTests.fs`): 4 auf der reinen Funktion (Zuweisen/Verschieben/Targets anwenden ohne Ergebnis werden geschrieben; Failed, ChangedInYnab, WithdrawnInBb, ReplacedBy, ObservedInYnab, TakenOverFromYnab unverändert; Altbestand ohne Ergebnis, ohne Schritt 2 und einfache Änderung ohne Ergebnis nicht mehr `HistoryOpen`; Target-Änderungen mit Ergebnis, nur in BB und Pausen unverändert). 1 Handler-Test auf eigener Datenbank: Zuweisen, Verschieben, Target ändern und Targets anwenden über `CommandHandlers.*In` mit `OnlyInBb` ausgeführt, dann `categoryHistory false` (jede Bewegung `Some Written`, Stand `HistoryWritten`, keine Zeile `HistoryOpen`) und `budgetHistory false` (drei Durchläufe, alle `RunWritten`); dieselben Daten mit `true` bleiben `HistoryOpen`/`RunOpen` (intakt-Szenario). 1 Endpoint-Test (oben). Regressionstests rot vor dem Fix: mit `outcomesFor` als Identität waren Handler- und Endpoint-Test rot („ohne Ziel geschrieben: … Latest = None“, „expected Some Written“), nach dem Fix grün.
+
+**Angepasst:** `BudgetHistoryTests` und `BudgetGeneralHistoryTests` lesen über `liveBudgetApi` mit erfundenen Settings (YNAB-Ziel aktiv) statt `budgetApi` auf der Test-Datenbank ohne Token, weil sie die Stände aus der Zeit mit YNAB prüfen (`RunOpen`, `Latest = None`); ohne Ziel wären sie jetzt „geschrieben“. Aufrufe von `QueryHandlers.categoryHistory`/`budgetHistory` in `BudgetLeadTests`, `BudgetAnchorTests`, `TargetPauseTests`, `BudgetGeneralHistoryTests` bekommen `true` (mit Ziel, Verhalten wie vorher). Kein Test gelöscht.
+
+**Gate:** `./verify.sh` VERIFY: PASS (dotnet 6999 grün, node 392 grün). README-Delta mit `npm run check:readme-delta -- --bc budgeting` geprüft: Exit 0, Prüfung 8 für ynab-sync-t62zr, „Ganz nachlesen: keine Einträge“. Keine sichtbare Änderung in der Produktion (dort ist das YNAB-Ziel aktiv), deshalb kein Punkt für die Prüfliste; Sweeps nicht nötig (kein Client-Pfad).

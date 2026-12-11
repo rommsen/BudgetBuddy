@@ -1833,15 +1833,30 @@ let changeCategoryTargetWith
 
 /// Der Tab Historie ohne feste Lese-Quellen (budgeting-dyn8g). Die Grenze prüft wie beim
 /// Kategorie-Detail und meldet alle Fehler zugleich; eine unbekannte Kategorie ist kein Fehler, sie hat
-/// keine Bewegungen und keine Ausgaben.
+/// keine Bewegungen und keine Ausgaben. Das YNAB-Ziel (`YnabTarget.readWith`, ADR 0112 Punkt 1) liest sie je Anfrage
+/// einmal aus `setting`: ohne Ziel heißt ein fehlendes Ergebnis „geschrieben“ (budgeting-h4r7n).
 let categoryHistoryWith
+    (setting: string -> Async<string option>)
     (port: Server.Budgeting.QueryHandlers.HistoryPort)
     (query: CategoryMonthQuery)
     : Async<Result<Shared.Budgeting.CategoryHistory, string>> =
     async {
         match Validation.validateCategoryMonthQuery query with
         | Error errors -> return Error (String.concat " " errors)
-        | Ok firstDay -> return! Server.Budgeting.QueryHandlers.categoryHistory port query.CategoryId firstDay
+        | Ok firstDay ->
+            let! target = YnabTarget.readWith setting
+            return! Server.Budgeting.QueryHandlers.categoryHistory port target.IsSome query.CategoryId firstDay
+    }
+
+/// Die allgemeine Historie (budgeting-h7q4v) mit dem YNAB-Ziel aus `setting`, je Anfrage einmal gelesen, wie
+/// `categoryHistoryWith`.
+let budgetHistoryWith
+    (setting: string -> Async<string option>)
+    (port: Server.Budgeting.QueryHandlers.HistoryPort)
+    : Async<Result<Shared.Budgeting.HistoryEntry list, string>> =
+    async {
+        let! target = YnabTarget.readWith setting
+        return! Server.Budgeting.QueryHandlers.budgetHistory port target.IsSome
     }
 
 /// Der Report „Einnahmen und Ausgaben“ ohne feste Lese-Quellen (budgeting-t5ke3): Zeitraum an der Grenze prüfen, alle
@@ -2051,9 +2066,9 @@ let budgetApiWith
 
       getRecentMoveCategories = fun () -> Server.Budgeting.QueryHandlers.recentMoveCategories ()
 
-      getCategoryHistory = categoryHistoryWith Server.Budgeting.QueryHandlers.liveHistoryPort
+      getCategoryHistory = categoryHistoryWith setting Server.Budgeting.QueryHandlers.liveHistoryPort
 
-      getBudgetHistory = fun () -> Server.Budgeting.QueryHandlers.budgetHistory Server.Budgeting.QueryHandlers.liveHistoryPort
+      getBudgetHistory = fun () -> budgetHistoryWith setting Server.Budgeting.QueryHandlers.liveHistoryPort
 
       getTargetCheck = fun () -> async {
         let! tokenOpt, budgetOpt = ynabSettings ()

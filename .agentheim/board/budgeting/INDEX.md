@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 3
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 100
+- **Doing:** 0
+- **Done:** 101
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-h4r7n** — "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen" (bug) — `doing/budgeting-h4r7n-historie-ohne-ynab-ziel-bewegungen-ohne-ergebnis-nicht-als-n.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-h4r7n** — "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen" (bug) — `done/budgeting-h4r7n-historie-ohne-ynab-ziel-bewegungen-ohne-ergebnis-nicht-als-n.md`
 - **budgeting-mz7gg** — "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)" (feature) — `done/budgeting-mz7gg-budget-ohne-ynab.md`
 - **budgeting-ys1w7** — Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt (feature) — `done/budgeting-ys1w7-report-gruppen-zu-und-schalter.md`
 - **budgeting-rp097** — Report „Einnahmen und Ausgaben“ zeigt die Buchungen zu einem Betrag, am PC im Panel rechts, am Handy im Sheet einer Kategorie mit Balken je Monat (feature) — `done/budgeting-rp097-buchungen-zu-einem-betrag-im-report.md`

@@ -158,7 +158,10 @@ let runTests =
 
 // ---------------- Abfrage gegen In-Memory-SQLite ----------------
 
-let private budget = Server.Api.budgetApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+/// Mit YNAB-Ziel (Token und Budget gesetzt, erfunden): diese Fälle prüfen die Stände aus der Zeit mit YNAB. Ohne Ziel
+/// hieße ein fehlendes Ergebnis „geschrieben“ (budgeting-h4r7n, `BudgetWithoutYnabTests`).
+let private budget =
+    Server.Api.liveBudgetApi (fun _ -> async { return Some "erfunden" }) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
 let private stored (applicationId: Guid) origin (month: string) (name: string) (time: DateTime) (oldAssigned: int64) (newAssigned: int64) : Budgeting.Persistence.Movement =
     { Id = Guid.NewGuid()
@@ -435,7 +438,7 @@ let private quietPort : Server.Budgeting.QueryHandlers.HistoryPort =
       LoadAllTargetChanges = fun () -> async { return Ok [] } }
 
 let private generalWith (port: Server.Budgeting.QueryHandlers.HistoryPort) =
-    Server.Budgeting.QueryHandlers.budgetHistory port |> run
+    Server.Budgeting.QueryHandlers.budgetHistory port true |> run
 
 [<Tests>]
 let handlerTests =

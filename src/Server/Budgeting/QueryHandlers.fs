@@ -893,6 +893,10 @@ let movements (port: HistoryPort) (filter: MovementFilter) : Async<Result<Histor
             return Error "Budget-Bewegungen nicht lesbar"
     }
 
+/// Die Stände der Historie je nach YNAB-Ziel: mit Ziel unverändert, ohne Ziel `Domain.historyWithoutYnab`.
+let private outcomesFor (ynabTargetActive: bool) (entries: HistoryEntry list) : HistoryEntry list =
+    if ynabTargetActive then entries else Domain.historyWithoutYnab entries
+
 /// Die Meldung bei einem Lesefehler der Kassenbuch-Ausgaben (Tab Historie und Targets prüfen).
 [<Literal>]
 let SpendingUnreadableText = "Ausgaben aus dem Kassenbuch nicht lesbar"
@@ -900,8 +904,14 @@ let SpendingUnreadableText = "Ausgaben aus dem Kassenbuch nicht lesbar"
 /// Der Tab Historie für Kategorie und Monat (Monatserster): die Bewegungen, Pause-Ereignisse und
 /// Target-Änderungen der
 /// Kategorie im Monat, gemischt und neueste zuerst, und die Ausgaben der 6 Monate bis einschließlich
-/// dieses Monats.
-let categoryHistory (port: HistoryPort) (categoryId: Guid) (firstDay: DateTime) : Async<Result<CategoryHistory, string>> =
+/// dieses Monats. Ohne YNAB-Ziel (`ynabTargetActive = false`) heißt ein fehlendes Ergebnis „geschrieben“
+/// (`Domain.historyWithoutYnab`, budgeting-h4r7n).
+let categoryHistory
+    (port: HistoryPort)
+    (ynabTargetActive: bool)
+    (categoryId: Guid)
+    (firstDay: DateTime)
+    : Async<Result<CategoryHistory, string>> =
     async {
         let monthKey = monthKeyOf firstDay
         let filter : MovementFilter =
@@ -933,15 +943,15 @@ let categoryHistory (port: HistoryPort) (categoryId: Guid) (firstDay: DateTime) 
                 match sums with
                 | Error message -> return Error message
                 | Ok sums ->
-                    let entries = mergeHistory found pauses changes
+                    let entries = mergeHistory found pauses changes |> outcomesFor ynabTargetActive
                     return Ok { Entries = entries; Spending = spendingOf months sums }
     }
 
 /// Die allgemeine Historie (budgeting-h7q4v, budgeting-r5h2n): alle Bewegungen, Pause-Ereignisse und
 /// Target-Änderungen aller Monate und Kategorien, gemischt mit `mergeHistory`, neueste zuerst. Ohne Grenze. Zu
 /// Durchläufen fasst der Client die Bewegungen zusammen. Ein Lesefehler einer Quelle macht die Antwort zum `Error`
-/// mit ihrem Text, die Ursache steht im Server-Log.
-let budgetHistory (port: HistoryPort) : Async<Result<HistoryEntry list, string>> =
+/// mit ihrem Text, die Ursache steht im Server-Log. Ohne YNAB-Ziel wie `categoryHistory`.
+let budgetHistory (port: HistoryPort) (ynabTargetActive: bool) : Async<Result<HistoryEntry list, string>> =
     async {
         match! movements port { CategoryId = None; Month = None; Origin = None } with
         | Error message -> return Error message
@@ -953,7 +963,7 @@ let budgetHistory (port: HistoryPort) : Async<Result<HistoryEntry list, string>>
             match pauses, changes with
             | Error message, _
             | _, Error message -> return Error message
-            | Ok pauses, Ok changes -> return Ok (mergeHistory found pauses changes)
+            | Ok pauses, Ok changes -> return Ok (mergeHistory found pauses changes |> outcomesFor ynabTargetActive)
     }
 
 /// Die echten Lese-Quellen: Budget-Ereignisse (Bewegungen, Pausen, Target-Änderungen) und Kassenbuch (Lese-Naht

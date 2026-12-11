@@ -530,6 +530,151 @@ let private commandTests =
             expectNoYnabEvents conn
     ]
 
+
+// ============================================
+// Historie ohne YNAB-Ziel (budgeting-h4r7n)
+// ============================================
+
+// Bug budgeting-h4r7n: Ohne YNAB-Ziel schreiben die Budget-Befehle nur ihre Entscheidung, ohne Ergebnis-Ereignis. Der
+// Bericht nach dem Befehl zählte die Zeile als geschrieben, der Tab Historie und die Allgemeine Historie zeigten sie
+// dauerhaft als „noch offen“ (`HistoryOpen`, `RunOpen`). Ohne Ziel heißt ein fehlendes Ergebnis jetzt auch dort
+// „geschrieben“ (`Domain.historyWithoutYnab`), mit Ziel bleibt es „noch offen“.
+
+let private historyMovement origin (latest: LineOutcome option) (replacedBy: Guid option) : HistoryMovement =
+    { MovementId = Guid.NewGuid()
+      ApplicationId = Guid.NewGuid()
+      OccurredAt = t0
+      Origin = origin
+      Month = "2031-11-01"
+      CategoryId = food
+      CategoryName = "Essen"
+      OldAssigned = eur 0L
+      NewAssigned = eur 10000L
+      Counterpart = None
+      Latest = latest
+      ReplacedBy = replacedBy }
+
+/// Eine Target-Änderung des Altbestands: angelegt mit Datum, also in zwei Schritten.
+let private legacyChange (latest: LineOutcome option) (dateStep: LineOutcome option) (sent: bool) : HistoryTargetChange =
+    { ChangeId = Guid.NewGuid()
+      OccurredAt = t0
+      Month = "2031-11-01"
+      CategoryId = rent
+      CategoryName = "Miete"
+      ChangeKind = TargetCreated Monthly
+      GoalBefore = None
+      GoalAfter = Some (eur 50000L)
+      DateBefore = None
+      DateAfter = Some "2032-06-01"
+      DayBefore = None
+      DayAfter = None
+      Latest = latest
+      DateStep = dateStep
+      SentToYnab = sent }
+
+let private statusesOf (entries: HistoryEntry list) : HistoryStatus option list =
+    entries |> List.map (fun e -> (historyEntryLine e).Status)
+
+let private historyPureTests =
+    testList "Historie ohne YNAB-Ziel (rein)" [
+        testCase "Eine Entscheidung in BB ohne Ergebnis steht als geschrieben, Zuweisen, Verschieben und Targets anwenden" <| fun () ->
+            let entries = [ MoneyAssigned; MoneyMoved; TargetsApplied ] |> List.map (fun d -> Movement (historyMovement (Decision d) None None))
+            Expect.equal (statusesOf (historyWithoutYnab entries)) [ Some HistoryWritten; Some HistoryWritten; Some HistoryWritten ] "geschrieben"
+            Expect.equal (statusesOf entries) [ Some HistoryOpen; Some HistoryOpen; Some HistoryOpen ] "ohne die Funktion noch offen"
+
+        testCase "Vorhandene Ergebnisse, ersetzte Bewegungen und Bewegungen aus YNAB bleiben unverändert" <| fun () ->
+            let entries =
+                [ historyMovement (Decision MoneyAssigned) (Some (Failed "Rate-Limit")) None
+                  historyMovement (Decision MoneyMoved) (Some ChangedInYnab) None
+                  historyMovement (Decision MoneyMoved) (Some WithdrawnInBb) None
+                  historyMovement (Decision TargetsApplied) None (Some (Guid.NewGuid()))
+                  historyMovement (Decision MoneyAssigned) (Some WithdrawnInBb) (Some (Guid.NewGuid()))
+                  historyMovement ObservedInYnab None None
+                  historyMovement TakenOverFromYnab None None ]
+                |> List.map Movement
+            Expect.equal (historyWithoutYnab entries) entries "unverändert"
+
+        testCase "Eine Target-Änderung des Altbestands ohne Ergebnis oder ohne Schritt 2 steht nicht als noch offen" <| fun () ->
+            let changes =
+                [ legacyChange None None true
+                  legacyChange (Some Written) None true
+                  { legacyChange None None true with ChangeKind = TargetEdited; DateAfter = None } ]
+                |> List.map TargetChanged
+            Expect.equal (statusesOf changes) [ Some HistoryOpen; Some HistoryOpen; Some HistoryOpen ] "ohne die Funktion noch offen"
+            Expect.equal (statusesOf (historyWithoutYnab changes)) [ Some HistoryWritten; Some HistoryWritten; Some HistoryWritten ] "geschrieben"
+
+        testCase "Target-Änderungen mit Ergebnis, nur in BB, und Pausen bleiben unverändert" <| fun () ->
+            let pause : HistoryPause = { EventId = Guid.NewGuid(); OccurredAt = t0; Month = "2031-11-01"; CategoryId = rent; CategoryName = "Miete" }
+            let entries =
+                [ TargetChanged (legacyChange (Some (Failed "Rate-Limit")) None true)
+                  TargetChanged (legacyChange (Some Written) (Some (Failed "Datum")) true)
+                  TargetChanged (legacyChange (Some ChangedInYnab) None true)
+                  TargetChanged (legacyChange None None false)
+                  TargetPaused pause
+                  PauseLifted pause ]
+            Expect.equal (historyWithoutYnab entries) entries "unverändert"
+            Expect.equal
+                (statusesOf (historyWithoutYnab entries))
+                [ Some (HistoryFailed "Rate-Limit"); Some (HistoryPartlyWritten "Datum"); Some HistoryChangedInYnab; None; None; None ]
+                "Stände"
+    ]
+
+/// Die Lese-Quellen der Historie auf der eigenen Datenbank, Kassenbuch leer.
+let private historyPortOn (connect: unit -> SqliteConnection) : QueryHandlers.HistoryPort =
+    { LoadMovements = Budgeting.Persistence.loadMovementsWith connect
+      LoadPauseEvents = Budgeting.Persistence.loadPauseEventsWith connect
+      LoadTargetChanges = Budgeting.Persistence.loadTargetChangesWith connect
+      LoadAllPauseEvents = fun () -> Budgeting.Persistence.loadAllPauseEventsWith connect
+      LoadAllTargetChanges = fun () -> Budgeting.Persistence.loadAllTargetChangesWith connect
+      LoadMonthlyActivity = fun _ _ -> async { return [] } }
+
+let private movementsOf (entries: HistoryEntry list) : HistoryMovement list =
+    entries |> List.choose (function Movement m -> Some m | _ -> None)
+
+let private historyHandlerTests =
+    testList "Historie ohne YNAB-Ziel (Handler)" [
+        // Kaputt-Szenario vor dem Fix: jede Bewegung `Latest = None`, Stand `HistoryOpen`, Durchläufe `RunOpen`.
+        // Intakt-Szenario: dieselben Bewegungen mit YNAB-Ziel bleiben „noch offen“.
+        testCase "Zuweisen, Verschieben und Targets anwenden ohne Ziel stehen in beiden Historien als geschrieben, mit Ziel noch offen" <| fun () ->
+            let conn, connect, _, ledger, target, november = commandSetup ()
+            use _ = conn
+            CommandHandlers.assignMoneyIn connect target t0 november november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf |> allWritten
+            let move = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = None }
+            CommandHandlers.moveMoneyIn connect target t0 november november move |> run |> reportOf |> allWritten
+            let wanted = { NewGoal = eur 60000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None }
+            match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            | Ok (Ok (TargetWritten (Some _))) -> ()
+            | other -> failtest $"Target erwartet: {other}"
+            let preview =
+                match CommandHandlers.previewIn ledger connect target t0 november november |> run with
+                | Ok p -> p
+                | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
+            match CommandHandlers.applyIn ledger connect target t0 november november preview |> run with
+            | Ok (Applied report) -> allWritten report
+            | other -> failtest $"Angewendet erwartet: {other}"
+            let port = historyPortOn connect
+            let firstDay = dayOf november
+            let category active =
+                match QueryHandlers.categoryHistory port active rent firstDay |> run with
+                | Ok history -> history.Entries
+                | Error message -> failtest message
+            let general active =
+                match QueryHandlers.budgetHistory port active |> run with
+                | Ok entries -> entries
+                | Error message -> failtest message
+            let without = movementsOf (category false)
+            Expect.equal (without |> List.map (fun m -> m.Origin) |> List.sort) (List.sort [ Decision MoneyAssigned; Decision MoneyMoved; Decision TargetsApplied ]) "drei Bewegungen der Miete"
+            Expect.isTrue (without |> List.forall (fun m -> m.Latest = Some Written)) $"ohne Ziel geschrieben: {without}"
+            Expect.isTrue (category false |> List.forall (fun e -> (historyEntryLine e).Status <> Some HistoryOpen)) "keine Zeile noch offen"
+            Expect.isTrue (movementsOf (category false) |> List.forall (fun m -> (historyLine m).Status = Some HistoryWritten)) "Stand geschrieben"
+            let runs = historyRuns (movementsOf (general false))
+            Expect.equal (List.length runs) 3 "drei Durchläufe"
+            Expect.isTrue (runs |> List.forall (fun r -> r.Status = RunWritten)) $"kein Durchlauf noch offen: {runs |> List.map (fun r -> r.Status)}"
+            // Mit YNAB-Ziel bleibt alles wie heute.
+            Expect.isTrue (movementsOf (category true) |> List.forall (fun m -> m.Latest = None && (historyLine m).Status = Some HistoryOpen)) "mit Ziel noch offen"
+            Expect.isTrue (historyRuns (movementsOf (general true)) |> List.forall (fun r -> r.Status = RunOpen)) "mit Ziel Durchläufe noch offen"
+    ]
+
 // ============================================
 // Über die Datenbank der Anwendung (API-Adapter)
 // ============================================
@@ -598,6 +743,38 @@ let private sharedTests =
                 Expect.equal again.ActualToBeBudgeted (Some (eur 70000L)) "Zu verteilen aus dem YNAB-Stand"
             | Error e -> failtest $"Bericht erwartet: {e}"
 
+        // budgeting-h4r7n, Test-Doktrin Punkt 3: die Record-Felder `getCategoryHistory` und `getBudgetHistory` in
+        // `budgetApiWith` fragen das YNAB-Ziel aus `setting` (`Api.categoryHistoryWith`, `Api.budgetHistoryWith`). Ohne
+        // Ziel (ohne Token, ohne Budget, Token aus Leerzeichen) `Written`, mit Ziel `None`. Gegenprobe: in einem der beiden
+        // `*With` `target.IsSome` durch `true` ersetzt, dann bleibt ohne Ziel `None`.
+        testCase "Beide Historie-Endpoints fragen das YNAB-Ziel: ohne Ziel geschrieben, mit Ziel noch ohne Ergebnis" <| fun () ->
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            Ledger.Persistence.initializeLedgerSchema ()
+            let day = freshSharedDay ()
+            let month = Server.Budgeting.Domain.currentMonthKey day
+            let category = Guid.NewGuid()
+            let stored : Budgeting.Persistence.Movement =
+                { Id = Guid.NewGuid(); ApplicationId = Guid.NewGuid(); OccurredAt = DateTime(day.Year, day.Month, day.Day, 9, 0, 0, DateTimeKind.Utc)
+                  Origin = MoneyAssigned; Month = month; CategoryId = category; CategoryName = "H4 Miete"; OldAssigned = 0L; NewAssigned = 25000L }
+            let stored = BudgetEventsFixture.recordGroups [ stored ] |> List.head
+            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "die Historie fragt YNAB nicht"
+            let apiWith (token: string option) (budget: string option) =
+                let setting key = async { return (if key = Server.YnabTarget.TokenSettingKey then token elif key = Server.YnabTarget.BudgetSettingKey then budget else None) }
+                Server.Api.budgetApiWith setting noPort noPort (fun () -> t0) (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+            let latestIn (api: Shared.Api.BudgetApi) =
+                let fromCategory =
+                    match api.getCategoryHistory { CategoryId = category; Month = month } |> run with
+                    | Ok history -> history.Entries |> movementsOf |> List.map (fun m -> m.MovementId, m.Latest)
+                    | Error message -> failtest message
+                let fromGeneral =
+                    match api.getBudgetHistory () |> run with
+                    | Ok entries -> entries |> movementsOf |> List.filter (fun m -> m.CategoryId = category) |> List.map (fun m -> m.MovementId, m.Latest)
+                    | Error message -> failtest message
+                fromCategory, fromGeneral
+            for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
+                Expect.equal (latestIn (apiWith token budget)) ([ stored.Id, Some Written ], [ stored.Id, Some Written ]) $"{token} {budget}: ohne Ziel geschrieben"
+            Expect.equal (latestIn (apiWith (Some "t") (Some "b"))) ([ stored.Id, None ], [ stored.Id, None ]) "mit Ziel ohne Ergebnis"
+
         // Kriterium 8: dieselben Zahlen wie die Seite. Die Übersicht und die Leiste Monatserster lesen im Client über
         // `getBudgetMonth`, die Kategorie-Picker über `pickerFiguresWith`, Targets prüfen über `bbTargetCheckPortWith`.
         // Gegenprobe: `FetchMonth` in `bbTargetCheckPortWith` liest den YNAB-Stand statt BBs Monat, dann fehlt „Nur in der
@@ -629,4 +806,4 @@ let private sharedTests =
     ]
 
 [<Tests>]
-let tests = testList "Budget ohne YNAB, Seite aus der Kette" [ domainTests; readTests; commandTests; sharedTests ]
+let tests = testList "Budget ohne YNAB, Seite aus der Kette" [ domainTests; readTests; commandTests; historyPureTests; historyHandlerTests; sharedTests ]

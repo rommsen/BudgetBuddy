@@ -1081,12 +1081,12 @@ let private historyPort = { QueryHandlers.liveHistoryPort with LoadMonthlyActivi
 
 let private categoryEntries (monthKey: string) (category: Guid) : HistoryLine list =
     let firstDay = DateTime.ParseExact(monthKey, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)
-    match QueryHandlers.categoryHistory historyPort category firstDay |> run with
+    match QueryHandlers.categoryHistory historyPort true category firstDay |> run with
     | Ok history -> history.Entries |> List.map historyEntryLine |> List.rev
     | Error message -> failtest message
 
 let private generalRuns (category: Guid) : HistoryRun list =
-    match QueryHandlers.budgetHistory historyPort |> run with
+    match QueryHandlers.budgetHistory historyPort true |> run with
     | Ok entries ->
         entries
         |> List.choose (function Movement m when m.CategoryId = category -> Some m | _ -> None)

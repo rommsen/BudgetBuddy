@@ -371,7 +371,7 @@ let private flowTests =
             let p4 = event 4 Domain.PauseKind.PauseLifted current
             event 5 Domain.PauseKind.Paused "2026-12-01" |> ignore
             let port = { QueryHandlers.liveHistoryPort with LoadMonthlyActivity = fun _ _ -> async { return [] } }
-            match QueryHandlers.categoryHistory port k (DateTime(2026, 11, 1)) |> run with
+            match QueryHandlers.categoryHistory port true k (DateTime(2026, 11, 1)) |> run with
             | Ok history ->
                 let ids =
                     history.Entries
@@ -436,7 +436,7 @@ let private flowTests =
                 { QueryHandlers.liveHistoryPort with
                     LoadMonthlyActivity = fun _ _ -> async { return [] }
                     LoadPauseEvents = Budgeting.Persistence.loadPauseEventsWith connect }
-            Expect.equal (QueryHandlers.categoryHistory port k (DateTime(2093, 7, 1)) |> run) (Error "Pause-Ereignisse nicht lesbar") "Historie"
+            Expect.equal (QueryHandlers.categoryHistory port true k (DateTime(2093, 7, 1)) |> run) (Error "Pause-Ereignisse nicht lesbar") "Historie"
     ]
 
 let private persistenceTests =
