@@ -71,21 +71,6 @@ let menuButton (testId: string) (label: string) (detail: string option) (isOpen:
         ]
     ]
 
-/// Der Schalter für alle Gruppen im Kopf (budgeting-ys1w7): ein leiser Textknopf wie `Button.quietText` (12 px gedämpft,
-/// ohne Rand und Fläche, am Handy mindestens 48 × 48 px, ab `md` 36 px hoch), der nicht umbricht und `aria-expanded`
-/// trägt (`allOpen`: alle Gruppen offen). Den Text setzt der Aufrufer nach dem Stand („Alle Gruppen aufklappen“ oder
-/// „Alle Gruppen zuklappen“).
-let groupsToggle (testId: string) (text: string) (allOpen: bool) (onClick: unit -> unit) : ReactElement =
-    Html.button [
-        prop.type' "button"
-        prop.custom ("data-testid", testId)
-        prop.ariaExpanded allOpen
-        prop.className
-            "inline-flex shrink-0 items-center justify-center min-h-[48px] min-w-[48px] md:min-h-9 md:min-w-0 px-1 text-xs whitespace-nowrap cursor-pointer touch-manipulation text-text-secondary hover:text-text-primary transition-colors"
-        prop.onClick (fun _ -> onClick ())
-        prop.text text
-    ]
-
 // ============================================
 // Auswahl des Zeitraums (Board E links)
 // ============================================

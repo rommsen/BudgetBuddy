@@ -483,7 +483,7 @@ let private buttonSection =
                             prop.children [ Button.viewBlock { Button.defaultProps with Text = "142,00 € zurücknehmen"; OnClick = ignore } ]
                         ]
                         subTitle "Kachel und leiser Textknopf"
-                        note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓), aktiv (Akzent) oder Alarm (rote Kante, Wert rot: verteilen bei Minus, öffnet Minus ausgleichen; während eines Monatswechsels gesperrt wie alertFigure). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
+                        note "tile: Wert in Mono, Bezeichnung gedämpft, offen, erledigt (✓), aktiv (Akzent) oder Alarm (rote Kante, Wert rot: verteilen bei Minus, öffnet Minus ausgleichen; während eines Monatswechsels gesperrt wie alertFigure). quietText: leiser Textknopf. Leiste Monatserster der Budget-Seite. quietTextFor: dasselbe mit aria-label, wenn der Text mehrfach steht (Umbenennen je Gruppe, Seite Kategorien). quietToggle: dasselbe als Schalter, der Text sagt den Stand, bricht nicht um (Alle Gruppen aufklappen, Karte Report). disclosureSectionHead: Kopf eines eingeklappten Abschnitts. orderNameRow: Name mit Pfeilen für die Reihenfolge."
                         Html.div [
                             prop.className "grid grid-cols-4 gap-1.5 max-w-sm"
                             prop.children [
@@ -2776,7 +2776,7 @@ let private ReportDemo () =
                         Report.menuButton "demo-period" "Letzte 6 Monate" (Some "Jul – Dez 2026") false false ignore
                         Report.stepButton "demo-later" "Späterer Zeitraum" Report.Later true ignore
                         Report.menuButton "demo-categories" "Alle Kategorien" None false false ignore
-                        Report.groupsToggle "demo-groups-toggle" "Alle Gruppen aufklappen" false ignore
+                        Button.quietToggle "demo-groups-toggle" "Alle Gruppen aufklappen" ignore
                     ]
                 ]
                 Html.div [
