@@ -5546,14 +5546,19 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Die Buchung wartet nicht mehr: dieselbe Stelle zeigt jetzt ihre normale Karte.
     | ReviewConfirmedNew (entryId, Ok writeBack) ->
         let released = releaseDeciding entryId model
+        // Ohne Fehlschlag wartet die Buchung nicht mehr auf YNAB: gesendet oder nur in BB (banking-import-m7b3z).
+        let settled =
+            match writeBack with
+            | PushToYnabFailed _ -> false
+            | PushToYnabSent
+            | WrittenInBbOnly -> true
         let withoutHold =
             match findEntry released entryId with
             | Some entry ->
-                let sent = (writeBack = PushToYnabSent)
                 replaceEntry
                     { entry with
                         PossibleDuplicate = None
-                        AwaitsYnab = entry.AwaitsYnab && not sent && writeBack <> WrittenInBbOnly
+                        AwaitsYnab = entry.AwaitsYnab && not settled
                         PushToYnabFailure =
                             match writeBack with
                             | PushToYnabFailed reason -> Some { Reason = reason; FailedAt = DateTime.UtcNow }
@@ -5580,7 +5585,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // neu (Review ledger-w3r9d, vorher blieb die Betragssperre bis zum nächsten Laden).
         let refresh =
             if isReviewCard withoutHold entryId then Cmd.ofMsg (RunReviewRefresh entryId)
-            elif writeBack = PushToYnabSent || writeBack = WrittenInBbOnly then Cmd.ofMsg (RunRefreshEntry entryId)
+            elif settled then Cmd.ofMsg (RunRefreshEntry entryId)
             else Cmd.none
         withoutHold, refresh, toast
 
