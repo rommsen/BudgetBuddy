@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:16 -- Modeling / Refined: banking-import-rw1j5 - Abruf prüft nur gegen das Kassenbuch
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Nach d11 (Übertrag ING nach Comdirect, beide Seiten „gleich“) verfeinert. Entscheidungen Roman: Umstieg jetzt; Wartegrund „Im Kassenbuch steht schon eine Buchung …“, beim Übertrag eigener Satz; Tabelle import_duplicate_comparisons bleibt stehen, nichts schreibt mehr hinein. Kandidaten tragen Kategorie für Wartemarke und Order-ID-Vorschlag.
+**ADRs written:** none (Nachtrag ADR 0110 als Kriterium)
+
+---
+
 ## 2026-12-11 17:09 -- Modeling / Promoted: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
 
 **Type:** Modeling / Promote
