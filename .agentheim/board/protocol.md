@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 11:44 -- Review-Lauf: budgeting-h4r7n
+
+**Type:** Review / Review-Lauf
+**Bereich:** 7ad3efdf (budgeting-h4r7n)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 3, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 8d99e6b8, ea240186
+**Verworfen:** review-tests Vorschlag 3 (drei Prüfungen im Handler-Test zusammenziehen): kein Muss, die Zeile zur Target-Änderung trägt eigene Aussage. Teilweise: `ynabTargetActive` im Kassenbuch bleibt bei `readWith`, weil der Struktur-Wächter ihren Wortlaut festhält.
+**Verifikation:** VERIFY: PASS (dotnet 6999 grün, node 392 grün)
+
+---
+
 ## 2026-12-11 11:35 -- Task verified and completed: budgeting-h4r7n - "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
 
 **Type:** Work / Task completion
