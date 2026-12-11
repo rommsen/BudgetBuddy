@@ -396,6 +396,14 @@ let private ruleTests =
                     (setAside target january 0m 0m 0m [] [ "2026-11-01", 100m; december, 121.67m ])
                     (computed 121.67m)
                     "nur Dezember zählt"
+
+            testCase "GIVEN Zurücklegen ohne Rhythmus WHEN gerechnet wird THEN zählt der Übertrag wie bei Auffüllen bis" <| fun () ->
+                // Regressionstest budgeting-m4r3z (Review): Ein einmaliges Ziel ohne Rhythmus bekam bei „Zurücklegen“
+                // die Formel mit Zuweisungen der Periode. Ohne Rhythmus gibt es keine Periodenmonate, der Übertrag zählte
+                // nicht, und BB forderte jeden Monat neu (365 / 3 statt (365 − 300) / 3). Ohne Rhythmus gilt die
+                // Formel mit Übertrag: ceil((365 − 300) / 3) = 21,67.
+                let once = { need 365m NoRhythm with Date = Some "2027-02-01"; NeedsWholeAmount = Some true }
+                Expect.equal (setAside once december 0m 300m 0m [] []) (computed 21.67m) "Übertrag zählt"
         ]
 
         testList "Auffüllen bis" [
