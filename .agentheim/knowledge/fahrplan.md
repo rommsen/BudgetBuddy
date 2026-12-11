@@ -1374,7 +1374,9 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Vollabruf, Zielkonten aus dem Kassenbuch), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
    `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
-   Skizze; Export aus YNAB von Hand vor dem 2. Februar.
+   Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
+   Konten und Monaten in YNAB vorher von Hand sichern (BB hat dafür noch keinen Ort; Research
+   `research/ynab-funktionen-katalog-2026-12-11.md`).
 
 Erledigt sich mit dem Termin: `ynab-sync-c7aag` (YNABs Payee-Zuordnung überschreibt Importe), geschlossen am 2026-12-08.
 
@@ -1405,6 +1407,16 @@ jede Arbeit bremst.
   selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) erst mit der Depot-Vermögenssicht, wenn
   Depots und Immobilienkredit geführt werden. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.
 - Budget-Stufe 3: erwartete Einnahme, Leihen, Entwurf, Targets mit Deckel.
+  Die erwartete Einnahme braucht Betrag und Datum (Kindergeld am 15.). YNABs „Expected Income“ ist nach den Quellen
+  nur ein Monatswert neben der Summe der Targets und ändert Zu verteilen vermutlich nicht.
+- Ideen aus dem YNAB-Katalog (Research `research/ynab-funktionen-katalog-2026-12-11.md`, Roman 2026-12-11):
+  - Kategorien mit freiem Geld zeigen (Filter oder Sortierung nach „Frei“), für die Suche, woher Geld für eine
+    größere Anschaffung kommt (YNAB „Focused View: Money Available“).
+  - Rückgängig für Zuweisen und Verschieben als Gegenereignis, Vorstufe zum Entwurf (YNAB Undo).
+  - Zuweisen wie im Vormonat oder nach Ø der Ausgaben, für Kategorien ohne Target am Monatsersten (YNAB Auto-Assign).
+  - Tempo je Kategorie: Ausgegeben gegen den Fortschritt des Monats, etwa als Balken mit Marke „heute“
+    (Toolkit for YNAB „Pacing“).
+  - Summe aller Targets des Monats als eine Zahl, zusammen mit der erwarteten Einnahme (YNAB „Cost to Be Me“).
 - ETF-Bewertung. ING-Import ist nach „Laufend“ gerückt (2026-11-20).
 - ING-Depot per FinTS: Bestände kommen ohne TAN (HKWPD, Befund banking-import-y7m4r). Gehört zur Depot-Vermögenssicht,
   bis dahin kein Ticket (Roman, 2026-11-22).
