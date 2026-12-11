@@ -873,6 +873,16 @@ let private keyTests =
             Expect.isFalse (panelOf monthly).WeekdayChoiceOpen "monatlich: kein Feld"
         }
 
+        // budgeting-m4r3z: „Ansparen“ in „Anpassen …“, die Wahl geht mit dem Auftrag hinaus.
+        test "Auffüllen bis in Anpassen geht mit dem Auftrag hinaus" {
+            let chosen = loaded () |> step (AdjustTarget moreId) |> step (CheckSetAsideChanged RefillUpTo)
+            Expect.equal (panelOf chosen).SetAsideInput (Some RefillUpTo) "gewählt"
+            match startCheckSave chosen with
+            | _, Some (_, request) ->
+                Expect.equal (request.Wanted |> Option.bind (fun w -> w.NewNeedsWholeAmount)) (Some false) "Auffüllen bis im Auftrag"
+            | _, None -> failtest "Auftrag erwartet"
+        }
+
         // Bug (Review nach budgeting-h2brj): Machte ein Neuladen das gezeigte Target unter offener Wochentag-Auswahl
         // monatlich, verschwand die Auswahl, das Flag blieb stehen und Esc schickte `CloseCheckWeekdayChoice` statt
         // „Anpassen …“ zu schließen.

@@ -950,6 +950,62 @@ let private applyTests =
             Expect.equal row.Underfunded None "nicht gerechnet"
             Expect.isSome row.Target "das Target steht"
 
+        testCase "Ohne Budget-Schema sind die Zuweisungen der Periode nicht lesbar" <| fun () ->
+            // budgeting-m4r3z: ein Lesefehler kommt als `Error`, keine stille 0.
+            let schemaless () =
+                let conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+                conn.Open()
+                conn
+            let targets = Map.ofList [ Guid.NewGuid(), { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } ]
+            let loaded, _ = stderrOf (fun () -> CommandHandlers.loadPeriodAssigned schemaless targets "2046-01-01" |> run)
+            Expect.isError loaded "nicht lesbar"
+
+        testCase "Sind die Zuweisungen der Periode nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->
+            // budgeting-m4r3z: Die Verbindung verliert ihr Schema, sobald die Ausgaben der Periode gelesen sind. Danach
+            // liest der Befehl nur noch die Zuweisungen der Periode. „Jährlich“ braucht die Ausgaben, „Grundsteuer“
+            // (Zurücklegen, fällig 1.2.2050) die Zuweisungen des Dezembers 2049.
+            initializeWithLedger ()
+            let annualId, setAsideId = Guid.NewGuid(), Guid.NewGuid()
+            let january = "2050-01-01"
+            let monthOf key =
+                let raw = annualMonth annualId key 0m 0m 25m
+                let setAside =
+                    { raw.Categories.Head with
+                        Id = setAsideId
+                        Name = "Grundsteuer"
+                        Target = Some { need 365m (Months 3) with Date = Some "2050-02-01"; NeedsWholeAmount = Some true } }
+                { raw with Categories = raw.Categories @ [ setAside ] }
+            let port, _, writes = countingPort monthOf
+            let broken = ref false
+            let connect () =
+                if broken.Value then
+                    let conn = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:")
+                    conn.Open()
+                    conn
+                else
+                    global.Persistence.getConnection ()
+            let flipping: CommandHandlers.LedgerActivityPort =
+                { LoadMonthlyActivity = fun _ _ -> async { broken.Value <- true; return Map.empty }
+                  LoadFirstEntryDate = fun () -> async { return None } }
+            let unreadable = Error (YnabError.LocalReadFailed CommandHandlers.PeriodAssignedUnreadableText)
+            let shown : TargetPreview =
+                { Month = january
+                  Lines = []
+                  Skipped = []
+                  Total = eur 0m
+                  ToBeBudgeted = eur 0m
+                  ToBeBudgetedAfter = eur 0m
+                  CommandId = Some (Guid.NewGuid()) }
+            let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
+
+            let preview, _ = stderrOf (fun () -> CommandHandlers.previewWithLedger flipping connect port readAt currentMonth january |> run)
+            broken.Value <- false
+            let applied, _ = stderrOf (fun () -> CommandHandlers.applyWithLedger flipping connect port readAt currentMonth january shown |> run)
+
+            Expect.equal preview unreadable "Vorschau abgelehnt"
+            Expect.equal (applied |> Result.map ignore) unreadable "Targets anwenden abgelehnt"
+            Expect.isEmpty writes "nichts gesendet"
+
         testCase "Ist das Kassenbuch nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->
             initializeWithLedger ()
             let id = Guid.NewGuid()

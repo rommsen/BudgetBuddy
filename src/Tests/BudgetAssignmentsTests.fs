@@ -526,6 +526,30 @@ let private movedAwayTests =
         }
     ]
 
+// ============================================
+// Zuweisungen der Periode (budgeting-m4r3z)
+// ============================================
+
+let private periodAssignedTests =
+    testList "Zuweisungen der Periode" [
+        test "Je Kategorie und gefaltetem Monat das Soll, Verschiebungen eingerechnet, ein Monat ohne Ereignis fehlt" {
+            let a, b, other = Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()
+            let events =
+                Map.ofList
+                    [ "2026-10-01", []
+                      "2026-11-01", withIds [ takeover [ a, 0L; b, 0L ]; assigned b 0L 50000L ]
+                      "2026-12-01", withIds [ takeover [ a, 0L; b, 0L ]; assigned a 0L 100000L; move a 100000L b 0L 30000L ] ]
+            let money (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+            Expect.equal
+                (periodAssignedOf [ a; b; a ] events)
+                (Map.ofList
+                    [ a, Map.ofList [ "2026-11-01", money 0m; "2026-12-01", money 70m ]
+                      b, Map.ofList [ "2026-11-01", money 50m; "2026-12-01", money 30m ] ])
+                "a: 100 − 30 verschoben, b: 30 hereingeschoben; Oktober fehlt, eine fremde Kategorie steht nicht drin"
+            Expect.isFalse ((periodAssignedOf [ other ] events).[other] |> Map.containsKey "2026-10-01") "ohne Ereignis kein Eintrag"
+        }
+    ]
+
 [<Tests>]
 let tests =
-    testList "Budget führen (dgrp7)" [ echoTests; foldTests; ruleTests; takeoverTests; retryTests; monthTests; movedAwayTests ]
+    testList "Budget führen (dgrp7)" [ echoTests; foldTests; ruleTests; takeoverTests; retryTests; monthTests; movedAwayTests; periodAssignedTests ]

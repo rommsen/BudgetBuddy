@@ -507,6 +507,20 @@ let private setAsideTests =
             let created = onHolidayWithout current |> step (TargetAmountChanged "50") |> step (TargetSetAsideChanged RefillUpTo)
             Expect.equal ((requestOf created).Wanted |> Option.bind (fun d -> d.NewNeedsWholeAmount)) (Some false) "Anlegen mit Auffüllen bis"
         }
+        test "Ein Wechsel auf NEED nimmt Zurücklegen, ein NEED mit Auffüllen bis behält es beim Wechsel des Rhythmus" {
+            let wantedOf model = (requestOf model).Wanted |> Option.bind (fun d -> d.NewNeedsWholeAmount)
+            let balance = { targetOf 50m with Kind = TargetBalance; Day = None; NeedsWholeAmount = None }
+            let switched = onTrip |> withTarget tripId current (Some balance) |> step (TargetRhythmChanged Monthly)
+            let warned = switched |> step SaveTarget
+            Expect.isTrue (formOf warned).ConfirmingChange "erst die Warnung"
+            match confirmTargetChange warned with
+            | _, Some (_, request) ->
+                Expect.equal (request.Wanted |> Option.bind (fun d -> d.NewNeedsWholeAmount)) (Some true) "TB auf NEED: Zurücklegen"
+            | _, None -> failtest "Auftrag nach dem Bestätigen erwartet"
+            let refill = { targetOf 50m with Day = None; NeedsWholeAmount = Some false }
+            let yearly = onTrip |> withTarget tripId current (Some refill) |> step (TargetRhythmChanged Yearly)
+            Expect.equal (wantedOf yearly) (Some false) "Auffüllen bis bleibt"
+        }
         test "Ohne Wahl der Regel bleibt sie beim Speichern stehen" {
             let shown = quarterly None
             let typed = formTypeAmount "400" { Waits = false; Running = None; WaitHint = None } form
