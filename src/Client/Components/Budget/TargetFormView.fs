@@ -66,7 +66,7 @@ let figure (testId: string) (label: string) (text: string) =
 /// "Auffüllen bis" als Text, in beiden Ansichten gleich.
 let refillFact (target: Target) =
     match refillText target with
-    | Some text -> figure "target-refill" "Art" text
+    | Some text -> figure "target-refill" "Ansparen" text
     | None -> Html.none
 
 /// Wohin der Fokus nach einer Rückfrage im Sheet geht (budgeting-g2ty9, F3): auf den Knopf, der sie
