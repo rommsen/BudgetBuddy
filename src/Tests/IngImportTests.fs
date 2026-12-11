@@ -134,6 +134,9 @@ type private TargetProbe() =
     member val PushFails = false with get, set
     /// Scheitert das Auflösen des Ziels, mit diesem Satz.
     member val ResolveFailure : string option = None with get, set
+    /// Ohne YNAB-Ziel (banking-import-m7b3z): das Ziel löst ohne Push auf.
+    member val WithoutYnabTarget = false with get, set
+    member this.PushUnlessWithoutTarget push = if this.WithoutYnabTarget then None else Some push
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
     member this.Target (account: IngImportAccount) : ImportTarget =
         { Name = "ING " + kindName account.Kind
@@ -145,7 +148,7 @@ type private TargetProbe() =
                       Ok {
                           LedgerAccountId = this.Ledger
                           YnabAccountId = account.YnabAccountId
-                          Push = fun prepared -> async {
+                          Push = this.PushUnlessWithoutTarget <| fun prepared -> async {
                               lock this.Pushes (fun () -> this.Pushes.Add prepared)
                               if this.PushFails then
                                   return Error (YnabError.NetworkError "YNAB nicht erreichbar")
@@ -538,6 +541,23 @@ let fetchTests =
                 let entryId = Expect.wantSome (entryOf (keysOf iban [ tx ]).Head) "im Kassenbuch"
                 Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryPushToYnabFailed" ] "Fehlschlag festgehalten"
                 Expect.equal (probe.TargetOf iban).CandidateReads.Value 1 "einmal das Kassenbuch gelesen"
+
+        // banking-import-m7b3z (ADR 0112 Punkt 3 und 8): ohne YNAB-Ziel löst das Ziel ohne Push auf, beide ING-Konten
+        // buchen nur ins Kassenbuch, über das echte `pushBankImports` mit einem Spiegel-Auslöser, der den Test scheitern lässt.
+        for iban, kind in [ giroIban, IngGiro; extraIban, IngExtra ] do
+            testCase $"ohne YNAB-Ziel: der ING-Abruf ({kindName kind}) bucht nur ins Kassenbuch, ohne Push, Fehlschlag und Spiegel" <| fun () ->
+                let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "nur BB")
+                let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
+                (probe.TargetOf iban).WithoutYnabTarget <- true
+                (probe.TargetOf iban).PushFails <- true
+                probe.Book <- fun at push _ ledger candidates ->
+                    Expect.isNone push "ohne YNAB-Ziel kein Push an das Kassenbuch"
+                    Ledger.CommandHandlers.pushBankImports at push (fun () -> failtest "ohne YNAB-Ziel kein Spiegel-Auslöser") ledger candidates
+                let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
+                Expect.equal (counts.NewEntries, counts.NotInYnab) (1, 0) "gebucht, NotInYnab 0"
+                let entryId = Expect.wantSome (entryOf (keysOf iban [ tx ]).Head) "im Kassenbuch"
+                Expect.equal (typesOf entryId) [ "EntryImportedFromIng" ] "nur die Entstehung"
+                Expect.isEmpty (probe.TargetOf iban).Pushes "kein Push"
 
         testCase "Scheitert das Auflösen des Ziels, bucht der ING-Abruf nichts und nennt den Satz" <| fun () ->
             let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne Ziel")
@@ -967,7 +987,7 @@ let liveProbeTests =
                               Resolve = fun () -> async {
                                   return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId ()
                                               YnabAccountId = account.YnabAccountId
-                                              Push = fun _ -> failwith "die Sonde sendet nichts an YNAB" } } }
+                                              Push = Some (fun _ -> failwith "die Sonde sendet nichts an YNAB") } } }
                         BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To }
                     Ledger.Persistence.initializeLedgerSchema ()
                     match runIngFetchWith ports Manual |> run with

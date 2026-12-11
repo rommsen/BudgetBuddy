@@ -156,6 +156,9 @@ type private Probe(initial: BankConnectionState) =
     member val Rules : Rule list = [] with get, set
     /// Scheitert das Auflösen des Ziels, mit diesem Satz. Ohne Angabe löst es auf.
     member val ResolveFailure : string option = None with get, set
+    /// Ohne YNAB-Ziel (banking-import-m7b3z): das Ziel löst ohne Push auf.
+    member val WithoutYnabTarget = false with get, set
+    member this.PushUnlessWithoutTarget push = if this.WithoutYnabTarget then None else Some push
     /// Die Antwort von YNAB auf einen Push. Ohne Angabe legt YNAB jede Buchung unter einer eigenen Id an.
     member val PushAnswer : (Server.YnabClient.PreparedTransaction list -> YnabResult<Server.YnabClient.TransactionCreateResult>) option = None with get, set
     /// Das Kassenbuch-Konto des Import-Kontos, je Probe eigenes.
@@ -248,7 +251,7 @@ type private Probe(initial: BankConnectionState) =
                           Ok {
                               LedgerAccountId = this.LedgerAccount
                               YnabAccountId = YnabAccountId (Guid.NewGuid())
-                              Push = fun prepared -> async {
+                              Push = this.PushUnlessWithoutTarget <| fun prepared -> async {
                                   lock this.Pushes (fun () -> this.Pushes.Add prepared)
                                   match this.PushAnswer with
                                   | Some answer -> return answer prepared
@@ -1185,6 +1188,16 @@ let disconnectBankTests =
 // Bank und YNAB sind Fake-Ports, das Kassenbuch ist die In-Memory-SQLite. Jeder Testfall nutzt eigene
 // References und ein eigenes Kassenbuch-Konto.
 
+/// Die Probe ohne YNAB-Ziel (banking-import-m7b3z): das Ziel löst ohne Push auf, `BookImports` läuft über das echte
+/// `pushBankImports`, prüft, dass kein Push ankommt, und lässt den Test bei einem Spiegel-Auslöser scheitern.
+let private withoutYnabTarget (probe: Probe) : Probe =
+    probe.WithoutYnabTarget <- true
+    probe.PushAnswer <- Some (fun _ -> failtest "ohne YNAB-Ziel kein Push")
+    probe.Book <- fun now push _ account candidates ->
+        Expect.isNone push "ohne YNAB-Ziel kein Push an das Kassenbuch"
+        Ledger.CommandHandlers.pushBankImports now push (fun () -> failtest "ohne YNAB-Ziel kein Spiegel-Auslöser") account candidates
+    probe
+
 module private Booking =
     open Ledger.Events
 
@@ -1387,6 +1400,56 @@ let bookingTests =
                 [ probe.LedgerAccount, DateTime(2026, 10, 10) ]
                 "ein Lesen: Konto des Ziels, ab heute minus (14 + 7) Tage"
             Expect.equal probe.Sessions.Status (Some Completed) "Sitzung beendet"
+
+        // banking-import-m7b3z (ADR 0112 Punkt 3 und 8): ohne YNAB-Ziel schreibt der Abruf nur ins Kassenbuch. Der Push des
+        // Ziels ist `None`, `BookImports` läuft über das echte `pushBankImports` mit einem Spiegel-Auslöser, der den Test
+        // scheitern lässt; jeder Push (auch der der Probe) ließe ihn ebenso scheitern.
+        testCase "ohne YNAB-Ziel: neue Umsätze stehen im Kassenbuch, kein Push, kein Fehlschlag, kein Spiegel, NotInYnab 0" <| fun () ->
+            let probe = withoutYnabTarget (Probe(connected))
+            let first, second = uniqueRef "nur-bb-1", uniqueRef "nur-bb-2"
+            probe.FetchAnswer <-
+                Ok [ bankTransaction first "Markt" "Karte"
+                     { bankTransaction second "Kiosk" "Zeitung" with Amount = { Amount = -3m; Currency = "EUR" } } ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2 } "2 gebucht, NotInYnab 0"
+            for reference in [ first; second ] do
+                let entryId = Booking.entryOf reference |> Option.get
+                Expect.equal (Booking.typesOf entryId) [ "EntryImportedFromComdirect" ] "nur die Entstehung"
+            Expect.isEmpty probe.Pushes "kein Push"
+            Expect.equal probe.Sessions.Status (Some Completed) "Sitzung beendet"
+
+        testCase "ohne YNAB-Ziel: ein unsicheres Duplikat steht mit Wartemarke im Kassenbuch, ohne Push" <| fun () ->
+            let probe = withoutYnabTarget (Probe(connected))
+            let reference = uniqueRef "nur-bb-fuzzy"
+            let matchEntry = Booking.seedImported probe.LedgerAccount (uniqueRef "nur-bb-treffer") (fun _ -> [])
+            probe.FetchAnswer <- Ok [ { bankTransaction reference "Markt" "Karte" with BookingDate = DateTime(2026, 10, 31) } ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
+            let held = Booking.entryOf reference |> Option.get
+            Expect.equal (Booking.typesOf held) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "wartet"
+            match (Booking.eventsOf held |> List.last).Body with
+            | Ledger.Events.EntryHeldAsPossibleDuplicate p -> Expect.equal p.MatchEntryId (Some matchEntry) "Treffer aus dem Kassenbuch"
+            | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
+            Expect.isEmpty probe.Pushes "kein Push"
+
+        testCase "ohne YNAB-Ziel: eine schon gebuchte, nicht verknüpfte Buchung wird nicht gesendet, keine zweite, kein Ereignis" <| fun () ->
+            let probe = withoutYnabTarget (Probe(connected))
+            let reference = uniqueRef "nur-bb-erneut"
+            let failed =
+                Booking.seedImported probe.LedgerAccount reference (fun id ->
+                    [ Booking.ev id Ledger.Events.ComdirectImport (Ledger.Events.EntryPushToYnabFailed { Reason = "Timeout" }) ])
+            let plain = Booking.seedImported probe.LedgerAccount (uniqueRef "nur-bb-ohne-versuch") (fun _ -> [])
+            let plainReference =
+                match (Booking.eventsOf plain |> List.head).Body with
+                | Ledger.Events.EntryImportedFromComdirect p -> p.ComdirectReference
+                | body -> failtestf "Entstehung erwartet: %A" body
+            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte"; bankTransaction plainReference "Markt" "Karte" ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts emptyFetchCounts "keine neue Buchung"
+            Expect.isEmpty probe.Pushes "nicht gesendet"
+            Expect.equal (Booking.entryOf reference) (Some failed) "keine zweite Buchung"
+            Expect.equal (Booking.typesOf failed) [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ] "kein Ereignis"
+            Expect.equal (Booking.typesOf plain) [ "EntryImportedFromComdirect" ] "kein Ereignis an der ohne Versuch"
 
         testCase "scheitert das Auflösen des Ziels, endet der Abruf mit dessen Satz, ohne Kandidaten zu lesen" <| fun () ->
             let probe = Probe(connected)
@@ -1617,7 +1680,7 @@ type private TargetProbe() =
                 Ok {
                     LedgerAccountId = this.LedgerAccount
                     YnabAccountId = this.YnabAccount
-                    Push = fun prepared -> async {
+                    Push = Some <| fun prepared -> async {
                         lock this.Pushes (fun () -> this.Pushes.Add prepared)
                         return
                             Ok {

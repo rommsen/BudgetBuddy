@@ -24,6 +24,10 @@ let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 /// stehen bei `addCashExpense`/`pushBankImports`.
 let private noTrigger () = ()
 
+/// `pushBankImports` mit YNAB-Ziel (der Push als `Some`, banking-import-m7b3z): die Tests hier prüfen den Weg mit Push.
+let private pushBankImports now push trigger account candidates =
+    Ledger.CommandHandlers.pushBankImports now (Some push) trigger account candidates
+
 /// Steht für `resolveCategoryName` in Tests, die den Kategorie-Namen-Resolver
 /// (ledger-jkb0f) nicht selbst prüfen: liefert nie einen Namen, `recordImportPush`
 /// fällt dann immer auf `ReviewStep.CategoryName` zurück, wie vor dem Fix.

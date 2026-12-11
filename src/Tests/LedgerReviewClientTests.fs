@@ -691,6 +691,31 @@ let caseTests =
             let _, _, outside = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) (newOne |> step ReviewLeft)
             Expect.equal outside (ShowToast (reviewConfirmedNewText, ToastSuccess)) "Toast außerhalb"
 
+        // banking-import-m7b3z: ohne YNAB-Ziel antwortet „Ist neu“ mit `WrittenInBbOnly`. Die Wartemarke geht wie bei
+        // `PushToYnabSent`, der Toast sagt nichts von YNAB.
+        testCase "Ist neu nur in BB: Wartemarke weg, Zeile wie gesendet, außerhalb der Toast Als neu übernommen" <| fun () ->
+            let newOne = reviewing [ dupD; cardA ] |> step ReviewConfirmNew
+            let confirmed, inReview, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) newOne
+            Expect.equal external NoOp "im Durchgehen kein Toast"
+            Expect.equal (lineOf confirmed) (Some (FeedbackOk, "Als neu übernommen", "Payee v6s7c 1", None)) "Zeile wie gesendet"
+            Expect.equal (reviewCardOf confirmed |> Option.map reviewCardKindOf) (Some NormalCard) "normale Karte"
+            Expect.equal (reviewCardOf confirmed |> Option.map (fun e -> e.AwaitsYnab, e.PushToYnabFailure)) (Some (false, None)) "wartet auf nichts"
+            Expect.contains inReview (RunReviewRefresh (idOf dupD)) "die Karte lädt nach"
+            let _, sent, external = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) (newOne |> step ReviewLeft)
+            Expect.equal external (ShowToast (reviewConfirmedNewInBbText, ToastSuccess)) "Toast außerhalb"
+            Expect.equal reviewConfirmedNewInBbText "Als neu übernommen" "ohne geht nach YNAB"
+            Expect.contains sent (RunRefreshEntry (idOf dupD)) "lädt die Buchung nach wie bei PushToYnabSent"
+            // In der Liste: dieselbe Zeile ohne Wartemarke, wie nach `PushToYnabSent`.
+            let listed = { fst (Components.Ledger.State.init ()) with Entries = Success [ dupD ] }
+            let after, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok WrittenInBbOnly)) listed
+            let afterSent, _, _ = run (ReviewConfirmedNew (idOf dupD, Ok PushToYnabSent)) listed
+            let rowOf (model: Model) =
+                match model.Entries with
+                | Success entries -> entries |> List.tryFind (fun e -> e.Id = idOf dupD) |> Option.map (fun e -> e.PossibleDuplicate, e.AwaitsYnab, e.PushToYnabFailure)
+                | _ -> None
+            Expect.equal (rowOf after) (Some (None, false, None)) "Wartemarke weg"
+            Expect.equal (rowOf after) (rowOf afterSent) "wie bei PushToYnabSent"
+
         // ledger-w3r9d: ohne YNAB-Ziel wartet die gehaltene Karte nicht auf YNAB; ein gescheiterter Push macht sie
         // nicht zu einer wartenden.
         testCase "Ist neu mit gescheitertem Push lässt eine Karte, die nicht auf YNAB wartet, ohne Warten auf YNAB" <| fun () ->

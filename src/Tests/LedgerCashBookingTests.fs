@@ -457,8 +457,9 @@ let adapterTests =
             let (YnabAccountId guid) = ynabIdOf account
             let setting = settingsFrom (fakeYnab @ [ "ynab_ing_account_id", guid.ToString() ])
             match Server.Api.importTargetWith setting "ynab_ing_account_id" 1 |> Async.RunSynchronously with
-            | Ok (_, _, ynabAccount, ledgerAccount) ->
+            | Ok (target, ynabAccount, ledgerAccount) ->
                 Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf account, account.Id) "Konto unter dem genannten Schlüssel"
+                Expect.isSome target "mit Token und Budget ein YNAB-Ziel"
             | other -> failtest $"Ziel erwartet, war: {other}"
             match (Server.Api.liveImportTargetWith setting "ynab_ing_account_id").Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
@@ -495,7 +496,61 @@ let adapterTests =
             match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
             | Ok resolved ->
                 Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf ingAccount, ingAccount.Id) "das Konto des Importkontos"
+                Expect.isSome resolved.Push "mit YNAB-Ziel mit Push"
             | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+
+        // banking-import-m7b3z (ADR 0112 Punkt 8): ohne YNAB-Ziel löst das Ziel des Abrufs trotzdem auf, nur der Push fehlt.
+        // Leerer Token, fehlendes Budget und beides fehlend gelten gleich (`YnabTarget.readWith`).
+        for label, ynab in [ "leerer Token", [ "ynab_token", ""; "ynab_default_budget_id", "budget-kuenstlich" ]
+                             "ohne Budget", [ "ynab_token", "token-kuenstlich" ]
+                             "ohne Token und Budget", [] ] do
+            testCase $"ohne YNAB-Ziel ({label}): Comdirect und ING lösen ins Kassenbuch-Konto auf, ohne Push" <| fun () ->
+                let comdirectAccount = mirroredAccount ()
+                let ingAccount = mirroredAccount ()
+                let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
+                let setting = settingsFrom (ynab @ [ importAccountSettingKey, comdirectGuid.ToString() ])
+                match Server.Api.importTargetWith setting importAccountSettingKey 1 |> Async.RunSynchronously with
+                | Ok (target, ynabAccount, ledgerAccount) ->
+                    Expect.equal (target, ynabAccount, ledgerAccount.Id) (None, ynabIdOf comdirectAccount, comdirectAccount.Id) "Konto ohne Ziel"
+                | other -> failtest $"Ziel erwartet, war: {other}"
+                match (Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously with
+                | Ok resolved ->
+                    Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf comdirectAccount, comdirectAccount.Id) "Comdirect"
+                    Expect.isNone resolved.Push "Comdirect ohne Push"
+                | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+                let importAccount : IngImportAccount =
+                    { Iban = "DE02120300000000202051"; Label = "Girokonto"; Kind = IngGiro
+                      YnabAccountId = ynabIdOf ingAccount; StartDate = DateTime(2026, 12, 1) }
+                match (Server.Api.liveIngImportTargetWith setting importAccount).Resolve () |> Async.RunSynchronously with
+                | Ok resolved ->
+                    Expect.equal (resolved.YnabAccountId, resolved.LedgerAccountId) (ynabIdOf ingAccount, ingAccount.Id) "ING"
+                    Expect.isNone resolved.Push "ING ohne Push"
+                | Error reason -> failtest $"Ziel erwartet, war: {reason}"
+
+        testCase "ohne YNAB-Ziel und ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->
+            let setting = settingsFrom []
+            match Server.Api.importTargetWith setting importAccountSettingKey 1 |> Async.RunSynchronously with
+            | Error (SyncError.YnabImportFailed (_, message)) ->
+                Expect.equal message Server.Api.importAccountMissingText "eigener Satz"
+            | other -> failtest $"Fehler erwartet, war: {other}"
+            Expect.equal
+                ((Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously |> Result.map ignore)
+                (Error Server.Api.importAccountMissingText)
+                "das Ziel des Abrufs ebenso"
+            Expect.isFalse (Server.Api.importAccountMissingText.Contains "Token") "kein Token"
+            Expect.isFalse (Server.Api.importAccountMissingText.Contains "Budget") "kein Budget"
+            Expect.stringContains Server.Api.importAccountMissingText "Import-Konto" "nennt das Konto"
+
+        testCase "ohne YNAB-Ziel: ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern wie mit Ziel" <| fun () ->
+            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey 2 |> Async.RunSynchronously with
+            | Error (SyncError.YnabImportFailed (count, message)) ->
+                Expect.equal (count, message) (2, Server.Api.importAccountInvalidText) "ungültig"
+            | other -> failtest $"Fehler erwartet, war: {other}"
+            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey 3 |> Async.RunSynchronously with
+            | Error (SyncError.YnabImportFailed (count, message)) ->
+                Expect.equal count 3 "nennt die Buchungen"
+                Expect.stringContains message "Jetzt spiegeln" "nicht gespiegelt"
+            | other -> failtest $"Fehler erwartet, war: {other}"
 
         testCase "Erneut senden einer Buchung ohne YNAB-Konto: der Grund ist der Satz der Push-Planung" <| fun () ->
             // Verhindert den Bug, dass `pushNotPossibleReason` als `AccountNotFound` verpackt war und als

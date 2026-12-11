@@ -196,7 +196,7 @@ module private Push =
     }
 
     let run (push: PreparedTransaction list -> Async<YnabResult<TransactionCreateResult>>) (cand: ImportCandidate) =
-        pushBankImports (at 12) push noTrigger account [ cand ] |> Async.RunSynchronously
+        pushBankImports (at 12) (Some push) noTrigger account [ cand ] |> Async.RunSynchronously
 
     let succeeds (ynabTxId: string) (prepared: PreparedTransaction list) : Async<YnabResult<TransactionCreateResult>> =
         async.Return (

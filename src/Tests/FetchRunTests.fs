@@ -133,7 +133,7 @@ type private TargetProbe() =
                   Ok {
                       LedgerAccountId = this.Ledger
                       YnabAccountId = ynabAccount
-                      Push = fun prepared -> async {
+                      Push = Some <| fun prepared -> async {
                           lock this.Pushes (fun () -> this.Pushes.Add prepared)
                           return
                               Ok {
