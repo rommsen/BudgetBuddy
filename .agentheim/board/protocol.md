@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:55 -- Batch started: [banking-import-rw1j5, infrastructure-yr83a]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist", infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
+**Parallel:** yes (2 workers, keine Code-Überschneidung: Server gegen vite.config.js/scripts)
+
+---
+
 ## 2026-12-11 17:25 -- Modeling / Captured: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
 
 **Type:** Modeling / Capture

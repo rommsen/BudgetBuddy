@@ -1,7 +1,7 @@
 ---
 id: banking-import-rw1j5
 title: "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
-status: todo
+status: doing
 type: feature
 context: banking-import
 created: 2026-12-05
