@@ -269,6 +269,63 @@ let pickerTests =
             Expect.equal (Server.Api.categoryPickerWith connect Server.Api.liveLedgerInputPort ledger now berlin |> run) (Ok []) "leer"
     ]
 
+/// Ein Kassenbuch für BBs Kette ohne Buchung.
+let private emptyLedgerInput : QueryHandlers.LedgerInputPort =
+    { KnownCategories = fun () -> async { return [] }
+      MonthlyActivity = fun _ _ -> async { return Map.empty }
+      EntriesNotInYnab = fun () -> async { return [] }
+      UncategorizedByMonth = fun months -> async { return months |> List.map (fun m -> m, eur 0m) }
+      BalancesAtMonthEnds = fun _ -> async { return [] }
+      FirstEntryDate = fun () -> async { return None } }
+
+[<Tests>]
+let chainTests =
+    testList "Kategorie-Picker nach dem Ankermonat" [
+        // budgeting-mz7gg, Review: nach dem Ankermonat zeigen die Picker BBs Zahlen aus der Kette wie die Budget-Seite.
+        // Der YNAB-Stand des laufenden Monats trägt absichtlich andere Zahlen (Verfügbar 45, Zu verteilen 999).
+        // Gegenprobe: in `Api.pickerFiguresOn` (Picker und Deaktivieren auf der Seite Kategorien) `None` statt der Kette,
+        // dann kommen die Zahlen aus dem Stand.
+        testCase "nach dem Ankermonat kommen Verfügbar und Zu verteilen aus BBs Kette, nicht aus dem YNAB-Stand" <| fun () ->
+            let anchor, connect = CategoryLayoutFixture.isolated ()
+            use _ = anchor
+            let now, monthKey = freshNow ()
+            let previous = Domain.monthKeyOf (DateTime.ParseExact(monthKey, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture).AddMonths -1)
+            fill
+                connect
+                ([ group internalGroup "Internal Master Category" 0; group alltag "Alltag" 1 ],
+                 [ { category internalGroup 0 rta "Inflow: Ready to Assign" with Kind = ReadyToAssign }
+                   category alltag 0 lebensmittel "Lebensmittel" ])
+            Budgeting.Persistence.appendAnchorOn
+                anchor
+                { Month = previous
+                  ReadAt = now
+                  InflowCategoryId = rta
+                  EndOfMonthToBeBudgeted = 100000L
+                  Derivation = { ChainEnd = monthKey; ChainEndToBeBudgeted = 100000L; Inflow = 0L; Assigned = 0L; Overspent = 0L }
+                  Categories = [ { Id = lebensmittel; Name = "Lebensmittel"; Available = 20000L } ]
+                  Uncategorized = 0L
+                  Totals = Domain.noAnchorTotals }
+            do
+                use conn = connect ()
+                Dapper.SqlMapper.Execute(
+                    conn,
+                    """INSERT INTO ynab_month_snapshot (month, to_be_budgeted, fetched_at, stale) VALUES (@month, 999000, '2026-12-01', 0);
+                       INSERT INTO ynab_month_snapshot_categories
+                           (month, category_id, name, group_name, group_id, assigned, activity, available, goal, hidden, deleted, is_internal)
+                       VALUES (@month, @id, 'Lebensmittel', 'Alltag', @groupId, 0, 0, 45000, NULL, 0, 0, 0)""",
+                    {| month = monthKey; id = string lebensmittel; groupId = string alltag |}
+                )
+                |> ignore
+            let ledger, _ = emptyLedger ()
+
+            let options = Server.Api.categoryPickerWith connect emptyLedgerInput ledger now berlin |> run |> entries
+
+            Expect.equal
+                (options |> List.map (fun c -> c.Name, c.Available))
+                [ "Inflow: Ready to Assign", Some (eur 100m); "Lebensmittel", Some (eur 20m) ]
+                "Zu verteilen 100 und Verfügbar 20 aus der Kette"
+    ]
+
 /// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
 let private serverLogOf (work: unit -> 'a) : 'a * string =
     let original = Console.Error

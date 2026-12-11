@@ -594,13 +594,11 @@ let private rows : Row list = [
                   (fun _ -> async { return None })
                   (fun _ _ -> failwith "ohne Einrichtung kein Port")
                   (fun _ _ -> failwith "ohne Einrichtung kein Rahmen")
-                  (fun () -> DateTime(2026, 11, 5, 9, 0, 0, DateTimeKind.Utc))
+                  (fun () -> DateTime(1986, 11, 5, 9, 0, 0, DateTimeKind.Utc))
                   (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
-          // budgeting-mz7gg: ohne YNAB-Ziel aus BBs Monat, ohne YNAB (jeder Port wirft); auf der geteilten Datenbank
-          // gibt es für November 2026 keinen Anker, also Zahlen nur aus einem YNAB-Stand oder den Satz dazu.
-          match unconfigured.getTargetCheck () |> run with
-          | Ok data -> Expect.equal data.Month "2026-11-01" "laufender Monat"
-          | Error message -> Expect.equal message Server.Budgeting.QueryHandlers.NoBbMonthText "kein Satz zu Token und Budget" }
+          // budgeting-mz7gg: ohne YNAB-Ziel aus BBs Monat, ohne YNAB (jeder Port wirft). Für November 1986 gibt es auf
+          // der geteilten Datenbank weder Anker noch YNAB-Stand (kein Test schreibt dorthin), also nur den Satz dazu.
+          Expect.equal (unconfigured.getTargetCheck () |> run) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zu Token und Budget" }
     // budgeting-t5ke3: der Zeitraum wird an der Grenze abgelehnt; ein gültiger endet ohne Ausnahme.
     { Endpoint = "BudgetApi.getIncomeExpenseReport"; Case = "ungültiger Zeitraum: Fehler mit Grund; gültiger: keine Ausnahme"
       Run = fun () ->
