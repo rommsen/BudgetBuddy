@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 17:25 -- Modeling / Captured: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus d11: beide Seiten eines Übertrags kamen per Import, „Übertrag“ auf beiden ergab zwei Paare. BB soll nach dem Schalter eine vorhandene Buchung im Zielkonto als Gegenseite verbinden können.
+
+---
+
 ## 2026-12-11 17:16 -- Modeling / Promoted: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
 
 **Type:** Modeling / Promote

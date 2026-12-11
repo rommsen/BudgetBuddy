@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
+- **Backlog:** 5
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 192
@@ -57,6 +57,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-g4d0b** — "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)" (feature) — `backlog/ledger-g4d0b-uebertrag-mit-vorhandener-buchung-verbinden.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
 - **ledger-k2p9w** — "„Gelöscht“ nach Ursache benennen statt überall „in YNAB gelöscht“" (refactor) — `backlog/ledger-k2p9w-geloescht-heisst-nicht-in-ynab-geloescht.md`
