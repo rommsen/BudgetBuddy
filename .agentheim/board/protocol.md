@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 00:23 -- Review-Lauf: c70c103d (ynab-sync-t62zr)
+
+**Type:** Review / Review-Lauf
+**Bereich:** c70c103d (ynab-sync-t62zr)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 14, verworfen 2, Rückfrage 0, Ticket 0, Kann-Sammlung 3 (ynab-sync, categorization, ledger ergänzt)
+**Commits:** 0fcc2a8f (Token speichern ohne YNAB), a1baa521 (tokenWith und Leerzeichen-Token), 79b6048d (explain ist die Entscheidung, decide entfernt, withYnabPort nimmt das Ziel, Erneut senden liest das Ziel einmal, Async.Sequential im Verbindungstest, Kommentar CategoryPicker), 26627bbc (Spiegel ohne Token und Budget, Einzel-Push mit Leerzeichen-Token, Hintergrund-Lauf prüft den Lauf-Status statt Tautologie, wertlose Prüfungen entfernt)
+**Verworfen:** leere Budget-Id im Live-Port von getCategories (Server liest sie nicht, Vertrag bleibt bis zum Rückbau); Quick-Add-Test ohne Bezug zum Schalter (Kriterium K6 verlangt ihn als Beleg)
+**Verifikation:** VERIFY: PASS (dotnet 7046 grün, node 394 grün, Browser-Tests außer [fable] übersprungen, Client nur Kommentar)
+
+---
+
 ## 2026-12-12 00:04 -- Task verified and completed: ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
 
 **Type:** Work / Task completion
