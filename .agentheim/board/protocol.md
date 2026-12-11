@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 08:46 -- Batch started: [banking-import-xmn6m]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-xmn6m - "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
+**Parallel:** scoped — Roman nannte banking-import-xmn6m; keine anderen bereiten Tasks
+
+---
+
 ## 2026-12-11 08:46 -- Modeling / Captured: banking-import-tjdjg - "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?"
 
 **Type:** Modeling / Capture

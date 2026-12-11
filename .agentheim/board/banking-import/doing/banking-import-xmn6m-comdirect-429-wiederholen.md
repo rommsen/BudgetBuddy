@@ -1,7 +1,7 @@
 ---
 id: banking-import-xmn6m
 title: "Comdirect-Abruf wiederholt eine Anfrage nach HTTP 429 (Ratenlimit) nach kurzer Pause, statt den Abruf scheitern zu lassen; bleibt es bei 429, steht ein verständlicher deutscher Satz im Ergebnis"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-11
