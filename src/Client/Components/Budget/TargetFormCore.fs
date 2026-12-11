@@ -164,7 +164,7 @@ let targetSetAsideAfter (shown: Target option) (form: TargetForm) : bool =
             | Years n -> n > 0
             | NoRhythm -> false)
 
-/// Die aktive Art im `Segmented` „Art“ (budgeting-m4r3z): die Wahl, sonst die der Regel bei NEED (`None`: kein
+/// Die aktive Wahl im `Segmented` „Ansparen“ (budgeting-m4r3z): die Wahl, sonst die der Regel bei NEED (`None`: kein
 /// Segment aktiv). Beim Anlegen und beim Wechsel von einer anderen Art „Zurücklegen“, YNABs Voreinstellung für ein
 /// neues NEED-Ziel.
 let targetSetAsideValue (shown: Target option) (form: TargetForm) : SetAsideChoice option =
@@ -173,7 +173,7 @@ let targetSetAsideValue (shown: Target option) (form: TargetForm) : SetAsideChoi
     | None, Some target when target.Kind = Need -> target.NeedsWholeAmount |> Option.map setAsideChoiceOf
     | None, _ -> Some SetAside
 
-/// Das Feld „Art“ (budgeting-m4r3z): die aktive Wahl und ob es gesperrt ist wie der Rhythmus.
+/// Das Feld „Ansparen“ (budgeting-m4r3z): die aktive Wahl und ob es gesperrt ist wie der Rhythmus.
 type SetAsideField = { Value: SetAsideChoice option; Locked: bool }
 
 /// Wird das Target nach dem Speichern wöchentlich? Nach der Wahl im `Segmented`, ohne aktives Segment nach dem
@@ -377,7 +377,7 @@ let targetWeekdayField (shown: Target option) (locks: TargetFormLocks) (form: Ta
     else
         None
 
-/// Das Feld „Art“, wenn das Target nach dem Speichern NEED mit Rhythmus ist (`targetSetAsideAfter`, budgeting-m4r3z),
+/// Das Feld „Ansparen“, wenn das Target nach dem Speichern NEED mit Rhythmus ist (`targetSetAsideAfter`, budgeting-m4r3z),
 /// sonst `None`.
 let targetSetAsideField (shown: Target option) (locks: TargetFormLocks) (form: TargetForm) : SetAsideField option =
     if targetSetAsideAfter shown form then
@@ -541,6 +541,10 @@ type TargetButtonState = { Busy: bool; Disabled: bool }
 let formSaveButton (shown: Target option) (locks: TargetFormLocks) (form: TargetForm) : TargetButtonState =
     let busy = locks.Running = Some SavingTarget
     { Busy = busy; Disabled = not busy && not (formCanSave shown locks form) }
+
+/// Trägt das Sheet den festen Fuß mit „Target speichern“ (budgeting-m4r3z)? Nicht, solange „Target entfernen?“ offen
+/// steht: dann entscheidet die Rückfrage, der Fuß ist leer.
+let formFooterShown (form: TargetForm) : bool = not form.ConfirmingRemove
 
 /// "Target entfernen": dreht nur, wenn das Entfernen läuft, sonst gesperrt nach `formRemoveLocked`.
 let formRemoveButton (locks: TargetFormLocks) (form: TargetForm) : TargetButtonState =

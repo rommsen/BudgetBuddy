@@ -355,7 +355,8 @@ let private formProps (model: Model) (row: TargetCheckRow) (form: TargetForm) (i
       OnConfirmRemove = fun () -> dispatch ConfirmRemoveCheckTarget
       OnCancelRemove = fun () -> dispatch CancelRemoveCheckTarget }
 
-/// Satz, große Balken mit Legende (nur im Panel) und das gemeinsame Target-Formular (`props`) mit Abbrechen am Ende.
+/// Satz, große Balken mit Legende (nur im Panel) und das gemeinsame Target-Formular (`props`), im Panel mit Abbrechen am
+/// Ende.
 let private panelBody (row: TargetCheckRow) (props: TargetFormView.TargetFormProps) (dispatch: Msg -> unit) =
     let isPanel = props.IsPanel
     Html.div [
@@ -376,17 +377,19 @@ let private panelBody (row: TargetCheckRow) (props: TargetFormView.TargetFormPro
                     ]
                 ]
             TargetFormView.view props
-            Html.div [
-                prop.custom ("data-testid", "target-check-cancel")
-                prop.children [
-                    Button.view
-                        { Button.defaultProps with
-                            Text = "Abbrechen"
-                            Variant = Button.Secondary
-                            ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
-                            OnClick = fun () -> dispatch CloseCheckPanel }
+            // Im Sheet steht „Abbrechen“ im festen Fuß neben „Target speichern“ (`TargetFormView.sheetFooter`).
+            if isPanel then
+                Html.div [
+                    prop.custom ("data-testid", "target-check-cancel")
+                    prop.children [
+                        Button.view
+                            { Button.defaultProps with
+                                Text = "Abbrechen"
+                                Variant = Button.Secondary
+                                ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
+                                OnClick = fun () -> dispatch CloseCheckPanel }
+                    ]
                 ]
-            ]
         ]
     ]
 
@@ -448,9 +451,10 @@ let private sheet (model: Model) (dispatch: Msg -> unit) =
             []
             [ choice ]
     | Some (row, formProps), None ->
-        // „Target speichern“ im festen Fuß wie im Tab Target (budgeting-m4r3z); „Abbrechen“ bleibt im Inhalt.
+        // „Abbrechen“ und „Target speichern“ als Paar im festen Fuß (budgeting-m4r3z, Styleguide §5).
         BottomSheet.inspector
-            { props row.Name true with Footer = Some (TargetFormView.sheetFooter formProps) }
+            { props row.Name true with
+                Footer = TargetFormView.sheetFooter formProps (Some (fun () -> dispatch CloseCheckPanel)) }
             []
             []
             [ Html.div [

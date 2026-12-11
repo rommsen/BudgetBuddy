@@ -138,10 +138,11 @@ let weekdayChoiceInSheet (model: Model) (category: BudgetCategory) (dispatch: Ms
 
 /// Der feste Fuß des Sheets im Tab Target (budgeting-m4r3z, Entscheidung Roman 2026-12-11): „Target speichern“
 /// oder „Target anlegen“ samt Zeile darüber (`TargetFormView.sheetFooter`), damit der Knopf ohne Scrollen erreichbar
-/// bleibt. Nur das Sheet ruft es auf. `None` in den anderen Tabs und ohne Formular.
+/// bleibt. Nur das Sheet ruft es auf. `None` in den anderen Tabs, ohne Formular und solange „Target entfernen?“ offen
+/// steht.
 let sheetFooter (model: Model) (category: BudgetCategory) (dispatch: Msg -> unit) : ReactElement list option =
     if model.Tab <> TargetTab then None
     else
         shownForm model category
-        |> Option.map (fun (shown, form) ->
-            TargetFormView.sheetFooter (propsWithLine model category shown form false Html.none Html.none dispatch))
+        |> Option.bind (fun (shown, form) ->
+            TargetFormView.sheetFooter (propsWithLine model category shown form false Html.none Html.none dispatch) None)

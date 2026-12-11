@@ -560,6 +560,12 @@ let private changeTests =
             Expect.isFalse (formOf back).ConfirmingChange "zurück im laufenden Monat ohne Warnung"
             Expect.isFalse (sends ConfirmTargetChange back) "auch dort nichts"
         }
+        // budgeting-m4r3z (Review Design): solange „Target entfernen?“ offen steht, ist der feste Fuß des Sheets leer.
+        test "GIVEN Target entfernen gefragt THEN trägt das Sheet keinen Fuß, nach Abbrechen wieder" {
+            let asked = onTrip |> step AskRemoveTarget
+            Expect.isFalse (formFooterShown (formOf asked)) "Fuß leer"
+            Expect.isTrue (formFooterShown (formOf (asked |> step CancelRemoveTarget))) "Fuß zurück"
+        }
         // budgeting-eh8xe: der Satz, ein Wochentag lasse sich in BB nicht setzen, entfällt.
         test "Die Warnung nennt die Verluste" {
             let dated = { targetOf 50m with Date = Some "2027-06-01"; Rhythm = Months 3 }
