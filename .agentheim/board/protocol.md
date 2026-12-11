@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 11:18 -- Batch started: [budgeting-h4r7n]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-h4r7n - "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
+**Parallel:** no (1 worker, einzige baureife Task)
+
+---
+
 ## 2026-12-11 11:09 -- Modeling / Promoted: budgeting-h4r7n - "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
 
 **Type:** Modeling / Promote
