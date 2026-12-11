@@ -220,7 +220,12 @@ let planImport
         |> List.choose (fun (tx, hit) ->
             match tx.DuplicateStatus, hit with
             | PossibleDuplicate _, Some matched -> Some (tx.Transaction.Id, matched)
-            | _ -> None)
+            // Ohne Treffer gäbe es keine Wartemarke, und der Umsatz ginge still nach YNAB (Review-Fund zu
+            // banking-import-d0fey). `judge` liefert das nie; kommt es doch, endet der Abruf sichtbar.
+            | PossibleDuplicate _, None ->
+                failwith $"Unsicheres Duplikat ohne Treffer im Kassenbuch: {tx.Transaction.Id}"
+            | ConfirmedDuplicate _, _
+            | NotDuplicate _, _ -> None)
         |> Map.ofList
     let toBook =
         marked
@@ -348,6 +353,8 @@ let private bookFetchedInto
             | Ok resolved ->
                 // Die Kandidaten der Duplikatprüfung aus dem Kassenbuch-Konto des Ziels (ADR 0110 Punkt 1 und 3), dasselbe
                 // Fenster wie früher die YNAB-Liste. Kein Spiegel-Lauf davor (ADR 0110 Punkt 4).
+                // Scheitert das Lesen, endet der Abruf über `failingSessionOnException` mit dem festen Satz; die frühere
+                // Schattenprüfung war Best-Effort, diese Prüfung entscheidet und darf nicht still fehlen.
                 let fromDay = request.Today.Date.AddDays(-(float (request.DaysToFetch + 7)))
                 let! duplicateCandidates = ports.DuplicateCandidates resolved.LedgerAccountId fromDay
                 let importIds = classified |> List.map (fun tx -> scheme.ImportIdOf tx.Transaction.Id)

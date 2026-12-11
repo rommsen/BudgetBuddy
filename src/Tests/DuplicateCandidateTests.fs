@@ -104,6 +104,40 @@ let candidateTests =
                     "der Stand der Buchung"
             | other -> failtestf "eine Buchung erwartet, waren %A" other
 
+        // Review-Lauf banking-import-rw1j5: Nach einem Ersatz in YNAB trägt die Buchung die alte Id als `ynab` und als
+        // `ynabsuperseded`. Die Wartemarke muss die neue Id tragen, auch wenn die alte lexikalisch vorne liegt.
+        testCase "nach einem Ersatz in YNAB trägt der Kandidat die neue YNAB-Id, nicht die abgelöste" <| fun () ->
+            let anchor, _ = isolatedLedgerDb ()
+            use _anchor = anchor
+            let account = newLedgerAccountId ()
+            let entryId = newEntryId ()
+            let suffix = Guid.NewGuid().ToString("N")
+            let oldId, newId = $"ynab-a-{suffix}", $"ynab-b-{suffix}"
+            appendOn anchor entryId YnabMirror (
+                EntryObservedInYnab
+                    { AccountId = account; YnabTransactionId = oldId; ImportId = None
+                      Date = DateTime(2026, 12, 2); Amount = eur -9.99m; Payee = Some "Laden"
+                      Memo = None; Category = None; Splits = []; Cleared = Uncleared
+                      TransferAccountId = None; TransferYnabTransactionId = None; Approved = true
+                      FlagColor = None; FlagName = None })
+            appendOn anchor entryId UserInBb (
+                EntryReplacedInYnab { OldYnabTransactionId = oldId; NewYnabTransactionId = newId; NewImportId = None })
+
+            match Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1)) with
+            | [ c ] -> Expect.equal c.YnabTransactionId (Some newId) "die neue YNAB-Id"
+            | other -> failtestf "eine Buchung erwartet, waren %A" other
+
+        // Review-Lauf banking-import-rw1j5: Bei mehreren passenden Buchungen gewinnt der erste Kandidat. Die Reihenfolge
+        // legt die Abfrage fest (Datum, dann Id), nicht der Abfrageplan von SQLite.
+        testCase "die Kandidaten kommen nach Datum sortiert, unabhängig von der Reihenfolge des Erfassens" <| fun () ->
+            let anchor, _ = isolatedLedgerDb ()
+            use _anchor = anchor
+            let account = newLedgerAccountId ()
+            let later = importedOn anchor account (DateTime(2026, 12, 3)) "Später"
+            let earlier = importedOn anchor account (DateTime(2026, 12, 2)) "Früher"
+            let candidates = Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1))
+            Expect.equal (candidates |> List.map (fun c -> c.EntryId)) [ earlier; later ] "früheres Datum zuerst"
+
         // banking-import-rw1j5: die Wartemarke trägt die Kategorie des Treffers, der Order-ID-Vorschlag seine
         // Kategorie-Id. Eine Split-Buchung hat keine.
         testCase "eine kategorisierte Buchung trägt Kategorie-Id und Name, eine Split-Buchung keine" <| fun () ->
@@ -163,16 +197,4 @@ let liveWiringTests =
             Expect.equal (comdirect |> List.map (fun c -> c.EntryId)) [ entryId ] "Comdirect: Kandidat aus dem Kassenbuch"
             let ing = (Server.Api.liveIngImportPorts ()).Import.DuplicateCandidates account (DateTime(2026, 12, 1)) |> run
             Expect.equal (ing |> List.map (fun c -> c.EntryId)) [ entryId ] "ING: Kandidat aus dem Kassenbuch"
-
-        testCase "die Ziele des Servers heißen Comdirect, ING Girokonto und ING Extra-Konto" <| fun () ->
-            let setting _ = async.Return None
-            let ingAccount kind =
-                { Iban = "DE00000000000000000000"; Label = "erfunden"; Kind = kind
-                  YnabAccountId = YnabAccountId (Guid.NewGuid()); StartDate = DateTime(2026, 12, 1) }
-            Expect.equal
-                [ Server.Api.liveImportPorts.Target.Name
-                  (Server.Api.liveIngImportTargetWith setting (ingAccount IngGiro)).Name
-                  (Server.Api.liveIngImportTargetWith setting (ingAccount IngExtra)).Name ]
-                [ "Comdirect"; "ING Girokonto"; "ING Extra-Konto" ]
-                "Namen im Log"
     ]

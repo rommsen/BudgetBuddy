@@ -168,7 +168,8 @@ let private candidateMatchesPossibly
     dateAndAmount && (payeesMatch bankTx.Payee candidate.Payee || isTransfer)
 
 /// Das Urteil über einen Umsatz gegen die Buchungen des Kassenbuch-Kontos (ADR 0110 Punkt 1): dieselben Stufen und
-/// dieselbe Rangfolge wie `detectDuplicate`, dazu die Buchung, die das Urteil trägt. Rein.
+/// dieselbe Rangfolge wie `detectDuplicate`, dazu die Buchung, die das Urteil trägt. Passen mehrere Buchungen, trägt
+/// die erste der Liste das Urteil; `loadDuplicateCandidates` liefert sie nach Datum und Id sortiert. Rein.
 let detectDuplicateInLedger
     (config: DuplicateMatchConfig)
     (referenceOf: BankTransaction -> string option)
