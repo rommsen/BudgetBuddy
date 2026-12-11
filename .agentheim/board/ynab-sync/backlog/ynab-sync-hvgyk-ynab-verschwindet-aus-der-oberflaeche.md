@@ -6,7 +6,7 @@ type: feature
 context: ynab-sync
 created: 2026-12-10
 completed:
-depends_on: [ynab-sync-t62zr, ledger-k2p9w]
+depends_on: [ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w]
 blocks: []
 tags: [etappe-4, ohne-ynab, client, microcopy]
 related_adrs: [0106]

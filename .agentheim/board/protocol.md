@@ -5,6 +5,26 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 15:09 -- Modeling / Refined: ynab-sync-t62zr - Entscheidung „ohne YNAB“
+
+**Type:** Modeling / Refine
+**BC:** ynab-sync
+**Status after:** backlog
+**Summary:** Am Code verfeinert und geteilt. t62zr baut die Entscheidung (Einstellung mit Zeitpunkt, YnabTarget.decide, jede rohe Lesestelle, Worker still, Kategorien im Client ohne Budget). Zielkonten bleiben als YNAB-Konto-Id (lösen sich lokal auf). Entscheidungen Roman: Knopf in der Karte YNAB mit Rückfrage, bei gescheitertem letztem Lauf Ausweg ohne Abruf, ausgeblendete Kategorien beim Umschalten deaktivieren, Token bleibt bis zum Rückbau. Bleibt im Backlog, weil banking-import-m7b3z offen ist.
+**Split into:** ynab-sync-f21nv
+**ADRs written:** none (Nachtrag ADR 0112 als Kriterium)
+
+---
+
+## 2026-12-11 15:09 -- Modeling / Captured: ynab-sync-f21nv - "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage ohne Rückweg, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren, bei Fehlschlag Ausweg ohne letzten Lauf (Etappe 4 Punkt 7, Teil 2)"
+
+**Type:** Modeling / Capture
+**BC:** ynab-sync
+**Filed to:** backlog
+**Summary:** Teil 2 von ynab-sync-t62zr: Knopf „Ohne YNAB weiter“ in den Einstellungen mit Rückfrage, letzter Spiegel-Lauf, ausgeblendete Kategorien deaktivieren, Ausweg ohne letzten Lauf.
+
+---
+
 ## 2026-12-11 14:40 -- Work session ended
 
 **Type:** Work / Session end
