@@ -850,38 +850,6 @@ let cancelSyncWith
             return Error (SyncError.DatabaseError ("cancel_sync", BankImport.cancelFailedText ex))
 }
 
-/// Die gelesenen YNAB-Buchungen oder `None`. Ein YNAB-Fehler endet nach außen wie bisher ohne Ergebnis (ADR 0093
-/// Punkt 8), sein Satz (`ynabErrorText`) steht im Server-Log.
-let ynabTransactionsOrLogged (result: YnabResult<YnabTransaction list>) : YnabTransaction list option =
-    match result with
-    | Ok ynabTransactions -> Some ynabTransactions
-    | Error error ->
-        eprintfn "Abruf: YNAB-Buchungen nicht gelesen, der Abruf bucht nichts: %s" (ynabErrorText error)
-        None
-
-/// YNAB-Buchungen eines YNAB-Kontos, als Text genannt (ING je Importkonto, banking-import-t7adz); Comdirect liest es über
-/// `loadYnabTransactionsForImport`.
-let private loadYnabTransactionsOfAccount (accountIdOpt: string option) (days: int) : Async<YnabTransaction list option> = async {
-    let! tokenOpt = Persistence.Settings.getSetting "ynab_token"
-    let! budgetIdOpt = Persistence.Settings.getSetting "ynab_default_budget_id"
-
-    match tokenOpt, budgetIdOpt, accountIdOpt with
-    | Some token, Some budgetId, Some accountIdStr ->
-        match Guid.TryParse(accountIdStr: string) with
-        | true, accountIdGuid ->
-            let! result = YnabClient.getAccountTransactions token (YnabBudgetId budgetId) (YnabAccountId accountIdGuid) (liveBerlinDay ()) days
-            return ynabTransactionsOrLogged result
-        | false, _ -> return None
-    | _ -> return None
-}
-
-/// YNAB-Buchungen des Zielkontos (Settings-Schlüssel `ynabAccountSetting`) für Duplikate und
-/// Order-ID-Vorschläge. Ohne Einrichtung oder bei einem Fehler bucht der Abruf nichts (ADR 0093 Punkt 8).
-let private loadYnabTransactionsForImport (ynabAccountSetting: string) (days: int) : Async<YnabTransaction list option> = async {
-    let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting
-    return! loadYnabTransactionsOfAccount accountIdOpt days
-}
-
 /// Das aufgelöste Ziel des Buchens zu einem YNAB-Konto als Text (ING je Importkonto), mit dem echten Push;
 /// `liveResolveTargetWith` liest das Konto über einen Settings-Schlüssel.
 let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
@@ -905,11 +873,10 @@ let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccount
         return! liveResolveTargetOfAccountWith setting accountIdOpt
     }
 
-/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: seine YNAB-Buchungen und, danach
-/// gefragt, Kassenbuch-Konto und Push. Comdirect bindet `Ledger.QueryHandlers.importAccountSettingKey`.
+/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: Kassenbuch-Konto und Push. Comdirect bindet
+/// `Ledger.QueryHandlers.importAccountSettingKey`.
 let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
     Name = "Comdirect"
-    LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting
     Resolve = fun () -> liveResolveTargetWith setting ynabAccountSetting
 }
 
@@ -919,7 +886,6 @@ let liveIngImportTargetWith (setting: string -> Async<string option>) (account: 
     let (YnabAccountId accountGuid) = account.YnabAccountId
     let accountIdOpt = Some (accountGuid.ToString())
     { Name = "ING " + Server.Ing.IngImport.kindName account.Kind
-      LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt
       Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }
 
 let private liveImportSessions : BankImport.SyncSessions = {
@@ -934,15 +900,6 @@ let private liveImportSessions : BankImport.SyncSessions = {
     Clear = SyncSessionManager.clearSession
     RecordStarted = Persistence.SyncSessions.createSession
     RecordChanged = Persistence.SyncSessions.updateSession
-}
-
-/// Die Schattenprüfung der Duplikate (ADR 0110): Kandidaten aus dem Kassenbuch, Zeilen in
-/// `import_duplicate_comparisons`, Log ins Server-Log. Comdirect und ING nutzen sie über `liveImportPortsWithoutIng`.
-let internal liveDuplicateShadow : BankImport.DuplicateShadowPorts = {
-    LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
-    Record = Persistence.DuplicateComparisons.record
-    CurrentSession = liveImportSessions.Current
-    Log = eprintfn "%s"
 }
 
 /// Die Ports des Abrufs ohne die ING: der ING-Abruf bucht über sie (`IngImportPorts.Import`), der Abruflauf
@@ -965,7 +922,7 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
     LastStart = ref None
     Clock = fun () -> DateTime.UtcNow
     Today = liveBerlinDay
-    DuplicateShadow = liveDuplicateShadow
+    DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates
     BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn "%s" }
 }
 

@@ -237,7 +237,7 @@
     <Compile Include="IngSettingsTests.fs" />
     <Compile Include="IngImportTests.fs" />
     <Compile Include="FetchRunTests.fs" />
-    <Compile Include="DuplicateShadowTests.fs" />
+    <Compile Include="DuplicateCandidateTests.fs" />
     <Compile Include="CategoryListTests.fs" />
     <Compile Include="LedgerAccountSourceTests.fs" />
     <Compile Include="ClientCommandTests.fs" />

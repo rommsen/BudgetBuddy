@@ -11,13 +11,13 @@ type OrderIdSuggestion = {
     SourceDate: DateTime
 }
 
-/// Builds a map from Amazon Order ID to category suggestion based on existing YNAB transactions.
-/// Only includes transactions that have both an Order ID and a category assigned.
-/// When multiple transactions share the same Order ID, the most recent one wins.
-let buildYnabOrderIdMap (ynabTransactions: YnabTransaction list) : Map<string, OrderIdSuggestion> =
-    ynabTransactions
+/// Die Tabelle Order-ID zu Kategorie aus den Buchungen des Kassenbuch-Kontos (banking-import-rw1j5, ADR 0110 Punkt 5):
+/// dieselben Kandidaten wie die Duplikatprüfung (`Ledger.Persistence.loadDuplicateCandidates`). Nur Buchungen mit
+/// Kategorie (Id und Name, eine Split-Buchung hat keine) und einer Order-ID in Payee oder Memo zählen. Haben mehrere
+/// Buchungen dieselbe Order-ID, gewinnt die jüngste.
+let buildOrderIdMap (candidates: Ledger.Persistence.DuplicateCandidate list) : Map<string, OrderIdSuggestion> =
+    candidates
     |> List.choose (fun tx ->
-        // Need both category and an order ID in memo or payee
         match tx.CategoryId, tx.CategoryName with
         | Some catId, Some catName ->
             let text =
@@ -36,7 +36,7 @@ let buildYnabOrderIdMap (ynabTransactions: YnabTransaction list) : Map<string, O
         (orderId, newest))
     |> Map.ofList
 
-/// Die Kategorie-Id eines Vorschlags. `None`, wenn YNAB etwas anderes als eine Guid lieferte.
+/// Die Kategorie-Id eines Vorschlags. `None`, wenn die Spalte etwas anderes als eine Guid trägt.
 let private parseCategoryId (suggestion: OrderIdSuggestion) : YnabCategoryId option =
     match Guid.TryParse suggestion.CategoryId with
     | true, id -> Some (YnabCategoryId id)
@@ -46,7 +46,7 @@ let private parseCategoryId (suggestion: OrderIdSuggestion) : YnabCategoryId opt
 /// Only affects transactions with status Pending or NeedsAttention that don't already have a category.
 /// Sets SuggestedByOrderId to indicate the source of the suggestion.
 /// Appends a `ByOrderIdMatch` review step (categorization-gdrx8, Entscheidung Roman
-/// 2026-09-11): the category comes from the YNAB history of the same order, not from a
+/// 2026-09-11): the category comes from the ledger history of the same order, not from a
 /// rule or Roman deciding on THIS transaction, so it gets its own `ReviewActor`.
 /// `now` is threaded through rather than read via `DateTime.UtcNow` here, so this stays
 /// pure and testable.
@@ -61,7 +61,7 @@ let applySuggestions (now: DateTime) (orderIdMap: Map<string, OrderIdSuggestion>
             | None, (Pending | NeedsAttention) ->
                 match RulesEngine.extractAmazonOrderId tx.Transaction with
                 | Some orderId ->
-                    // Eine nicht lesbare Kategorie-Id aus der YNAB-Historie überspringt den Eintrag
+                    // Eine nicht lesbare Kategorie-Id aus der Historie überspringt den Eintrag
                     // (categorization-hz6vj): `Guid.Parse` warf hier und brach den ganzen Abruf ab.
                     match Map.tryFind orderId orderIdMap |> Option.bind (fun s -> parseCategoryId s |> Option.map (fun id -> s, id)) with
                     | Some (suggestion, categoryId) ->

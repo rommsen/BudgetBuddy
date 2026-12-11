@@ -2435,58 +2435,6 @@ let validateToken (token: string) : Async<YnabResult<unit>> =
         return result |> Result.map (fun _ -> ())
     }
 
-/// Die Abfrage-Parameter von `getAccountTransactions`: `sinceDays` Tage vor `today`, dem
-/// Berliner Kalendertag. YNAB-Buchungsdaten sind Kalendertage, der Decoder liest sie seit
-/// ynab-r9k4t als solche, das Fenster rechnet also im selben Kalender.
-let accountTransactionsQuery (today: DateTime) (sinceDays: int) =
-    let sinceDate = today.AddDays(float -sinceDays).ToString("yyyy-MM-dd")
-    $"?since_date={sinceDate}"
-
-/// Fetches recent transactions from a specific account
-/// Used for duplicate detection before importing
-let getAccountTransactions
-    (token: string)
-    (YnabBudgetId budgetId: YnabBudgetId)
-    (YnabAccountId accountId: YnabAccountId)
-    (today: DateTime)
-    (sinceDays: int)
-    : Async<YnabResult<YnabTransaction list>> =
-    async {
-        try
-            let! response =
-                http {
-                    GET $"{baseUrl}/budgets/{budgetId}/accounts/{accountId}/transactions{accountTransactionsQuery today sinceDays}"
-                    Authorization $"Bearer {token}"
-                }
-                |> Request.sendAsync
-
-            let! bodyText = response |> Response.toTextAsync
-            let statusCode = response.statusCode |> int
-
-            match statusCode with
-            | 200 ->
-                let decoder = Decode.field "data" (Decode.field "transactions" (Decode.list Decoders.transactionDecoder))
-                match Decode.fromString decoder bodyText with
-                | Ok transactions -> return Ok transactions
-                | Error err -> return Error (YnabError.InvalidResponse $"Failed to parse transactions: {err}")
-
-            | 401 ->
-                return Error (YnabError.Unauthorized "Invalid YNAB token")
-
-            | 404 ->
-                return Error (YnabError.AccountNotFound (accountId.ToString()))
-
-            | 429 ->
-                return Error (YnabError.RateLimitExceeded 60)
-
-            | _ ->
-                return Error (YnabError.NetworkError $"HTTP {statusCode}: {bodyText}")
-
-        with
-        | ex ->
-            return Error (YnabError.NetworkError $"Failed to fetch transactions: {ex.Message}")
-    }
-
 // ============================================
 // Spiegel-Abrufe (Delta-Sync, ADR 0014)
 // ============================================

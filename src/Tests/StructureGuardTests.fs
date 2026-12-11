@@ -789,16 +789,15 @@ let private apiWirings =
       // Der Berliner Kalendertag (infrastructure-p747v): ein Prozess-Tag oder ein fester Tag kompilierte
       // an jeder dieser Stellen, und der Testlauf steht selbst auf Europe/Berlin.
       @"\bliveBerlinDay\s*\(\)\s*:\s*DateTime\s*=\s*Ledger\.Bot\.Domain\.berlinDayOf\s+liveBerlinZone\.Value\s+DateTime\.UtcNow\s*(?:\n\s*\n|\z)"
-      @"\bgetAccountTransactions\s+token\s+\(YnabBudgetId\s+budgetId\)\s+\(YnabAccountId\s+accountIdGuid\)\s+\(liveBerlinDay\s*\(\)\)\s+days\b"
       @"\bToday\s*=\s*liveBerlinDay\b"
       // Abruf mit Buchen (banking-import-d0fey, ADR 0093): `fetchAndBook`, `startSyncWith` und `confirmTanWith` sind
       // mit Fake-Ports für Bank und YNAB und dem In-Memory-Kassenbuch getestet, die Ports des Servers erreichen
       // Comdirect und YNAB nur im laufenden Dienst.
-      // Seit banking-import-qtta4 trägt das Ziel seine YNAB-Buchungen (ADR 0102 Punkt 7), Comdirect bindet das
-      // YNAB-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`. Dass `Resolve` das Konto unter dem Schlüssel
-      // des Ziels liest, prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier steht es nicht mehr.
-      @"\bLoadYnabTransactions\s*=\s*loadYnabTransactionsForImport\s+ynabAccountSetting\b"
-      @"\blet!\s+accountIdOpt\s*=\s*Persistence\.Settings\.getSetting\s+ynabAccountSetting\b"
+      // Comdirect bindet das YNAB-Konto unter `Ledger.QueryHandlers.importAccountSettingKey`. Dass `Resolve` das Konto
+      // unter dem Schlüssel des Ziels liest, prüft das Verhalten (`adapterTests` in LedgerCashBookingTests). Seit
+      // banking-import-rw1j5 (ADR 0110 Punkt 3) liest der Abruf die Kandidaten der Duplikatprüfung aus dem Kassenbuch;
+      // dass dieser Port das Kassenbuch liest, prüft `DuplicateCandidateTests` am Verhalten.
+      @"\bDuplicateCandidates\s*=\s*Ledger\.Persistence\.loadDuplicateCandidates\b"
       @"\bComplete\s*=\s*SyncSessionManager\.completeSession\b"
       @"\bTarget\s*=\s*liveImportTargetWith\s+Persistence\.Settings\.getSetting\s+Ledger\.QueryHandlers\.importAccountSettingKey\s+TriggerMirror\s*=\s*Ledger\.CommandHandlers\.triggerMirrorInBackground\b"
       @"\bBookImports\s*=\s*Ledger\.CommandHandlers\.pushBankImports\b"
@@ -1108,15 +1107,13 @@ let hostedServiceGuardTests =
                   "getBankConnectionStatus = fun () -> async.Return (ComdirectAuthSession.connectionStatus ())\n"
                   "disconnectBank = fun () -> BankImport.disconnectBankWith liveImportPorts ComdirectAuthSession.disconnect\n"
                   "let private liveBerlinDay () : DateTime =\n    Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow\n\n"
-                  "YnabClient.getAccountTransactions token (YnabBudgetId budgetId) (YnabAccountId accountIdGuid) (liveBerlinDay ()) days\n"
                   "Today = liveBerlinDay\n"
                   "saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor\n"
                   "saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting\n"
                   "setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting\n"
                   "setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting\n"
                   "    setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting\n}\n"
-                  "LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting\n"
-                  "let! accountIdOpt = Persistence.Settings.getSetting ynabAccountSetting\n"
+                  "DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates\n"
                   "Complete = SyncSessionManager.completeSession\n"
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n"
                   "BookImports = Ledger.CommandHandlers.pushBankImports\n"
@@ -1221,11 +1218,8 @@ let hostedServiceGuardTests =
                   "disconnectBankWith liveImportPorts ComdirectAuthSession.disconnect", "disconnectBankWith liveImportPorts (fun () -> async.Return ())", "Trennen löscht nichts"
                   "berlinDayOf liveBerlinZone.Value DateTime.UtcNow", "berlinDayOf TimeZoneInfo.Utc DateTime.UtcNow", "Tag in UTC"
                   "Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow", "DateTime.UtcNow.Date", "Tag ohne Zone"
-                  "(YnabAccountId accountIdGuid) (liveBerlinDay ()) days", "(YnabAccountId accountIdGuid) DateTime.Today days", "YNAB-Abgleich auf dem Prozess-Tag"
                   "Today = liveBerlinDay", "Today = fun () -> DateTime.Today", "Bank-Import auf dem Prozess-Tag"
-                  "LoadYnabTransactions = loadYnabTransactionsForImport ynabAccountSetting", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "Abruf ohne YNAB-Abgleich"
-                  "loadYnabTransactionsForImport ynabAccountSetting", "loadYnabTransactionsForImport \"ynab_default_account_id\"", "YNAB-Abgleich nicht auf dem Konto des Ziels"
-                  "getSetting ynabAccountSetting", "getSetting \"ynab_default_account_id\"", "YNAB-Buchungen fest vom Comdirect-Konto"
+                  "DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates", "DuplicateCandidates = (fun _ _ -> async.Return [])", "Abruf ohne Duplikatprüfung"
                   "getSetting Ledger.QueryHandlers.importAccountSettingKey", "getSetting \"ynab_ing_account_id\"", "Comdirect-Abruf bucht ins Konto einer anderen Quelle"
                   "Complete = SyncSessionManager.completeSession", "Complete = ignore", "Abruf ohne Ende der Sitzung"
                   "Clear = SyncSessionManager.clearSession", "Clear = ignore", "Abbruch lässt die Sitzung stehen"
@@ -1596,10 +1590,10 @@ let ingWiringGuardTests =
 let private ingFetchRunWirings =
     [ @"\bliveImportPorts\s*:\s*BankImport\.ImportPorts\s*=\s*\{\s*liveImportPortsWithoutIng\s+with\s+Ing\s*=\s*Server\.Ing\.IngImport\.ingFetchPortWith\s+liveIngImportPorts\s*\}"
       @"\bliveIngImportPorts\s*\(\)\s*:\s*Server\.Ing\.IngImport\.IngImportPorts\s*=\s*\{\s*Import\s*=\s*liveImportPortsWithoutIng\s+Settings\s*=\s*Server\.Ing\.IngSettings\.livePorts\s*\(\)\s+TargetOf\s*=\s*liveIngImportTargetWith\s+Persistence\.Settings\.getSetting\s+BookedOf\s*=\s*fun\s+account\s+days\s*->\s*Ledger\.Persistence\.loadIngBookedEntries\s+account\s+days\.From\s+days\.To\s*\}"
-      // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests). Die
-      // YNAB-Buchungen erreichen YNAB nur im laufenden Dienst: hier bleibt, dass sie dasselbe Konto lesen wie `Resolve`.
-      // Der Name des Ziels (banking-import-sw1zc) steht davor, sein Wert ist per Verhalten geprüft (`IngImportTests`).
-      @"\{\s*Name\s*=\s*[^\n]+\s+LoadYnabTransactions\s*=\s*loadYnabTransactionsOfAccount\s+accountIdOpt\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
+      // Das Ziel aus dem Importkonto (`Resolve`) prüft das Verhalten (`adapterTests` in LedgerCashBookingTests), hier
+      // bleibt, dass es das Konto des Importkontos auflöst. Der Name des Ziels (banking-import-sw1zc) steht davor, sein
+      // Wert ist per Verhalten geprüft (`DuplicateCandidateTests`). Seit banking-import-rw1j5 liest das Ziel YNAB nicht.
+      @"\{\s*Name\s*=\s*[^\n]+\s+Resolve\s*=\s*fun\s*\(\)\s*->\s*liveResolveTargetOfAccountWith\s+setting\s+accountIdOpt\s*\}"
       @"\bAddBank\s*=\s*SyncSessionManager\.addBank\b" ]
 
 /// Die Muster aus `ingFetchRunWirings`, die im Quelltext fehlen.
@@ -1621,7 +1615,6 @@ let ingFetchRunWiringGuardTests =
                     "    let (YnabAccountId accountGuid) = account.YnabAccountId"
                     "    let accountIdOpt = Some (accountGuid.ToString())"
                     "    { Name = \"ING \" + Server.Ing.IngImport.kindName account.Kind"
-                    "      LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt"
                     "      Resolve = fun () -> liveResolveTargetOfAccountWith setting accountIdOpt }"
                     ""
                     "    AddBank = SyncSessionManager.addBank"
@@ -1643,8 +1636,7 @@ let ingFetchRunWiringGuardTests =
                   "Import = liveImportPortsWithoutIng", "Import = fakeImportPorts", "ING bucht über andere Ports"
                   "TargetOf = liveIngImportTargetWith Persistence.Settings.getSetting", "TargetOf = fun _ -> fakeTarget", "ING ohne Ziel je Konto"
                   "liveIngImportTargetWith Persistence.Settings.getSetting", "liveIngImportTargetWith (fun _ -> async.Return None)", "ING-Ziel ohne Settings"
-                  "LoadYnabTransactions = loadYnabTransactionsOfAccount accountIdOpt", "LoadYnabTransactions = (fun _ -> async.Return (Some []))", "ING ohne YNAB-Abgleich"
-                  "loadYnabTransactionsOfAccount accountIdOpt", "loadYnabTransactionsOfAccount (Some comdirectAccount)", "ING gleicht mit einem anderen Konto ab"
+                  "liveResolveTargetOfAccountWith setting accountIdOpt", "liveResolveTargetOfAccountWith setting (Some comdirectAccount)", "ING bucht in ein anderes Konto"
                   "AddBank = SyncSessionManager.addBank", "AddBank = ignore", "Sitzung ohne Ergebnis je Bank"
                   "BookedOf = fun account days -> Ledger.Persistence.loadIngBookedEntries account days.From days.To", "BookedOf = fun _ _ -> async.Return []", "ING ohne Netz „Bei der ING geändert?“"
                   "loadIngBookedEntries account days.From days.To", "loadIngBookedEntries account days.To days.To", "Netz nur am heutigen Tag" ] do

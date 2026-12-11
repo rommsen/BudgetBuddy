@@ -1,8 +1,9 @@
-module Tests.DuplicateShadowTests
+module Tests.DuplicateCandidateTests
 
-// Schattenprüfung der Duplikate gegen das Kassenbuch (banking-import-sw1zc, ADR 0110): die Kandidaten aus dem
-// Kassenbuch, die Tabelle `import_duplicate_comparisons` und der Live-Anschluss in `Api.fs`. Den Ablauf im Abruf prüfen
-// `BankImportTests` (Comdirect) und `IngImportTests` (beide ING-Konten), das Urteil `DuplicateDetectionTests`.
+// Duplikatprüfung des Abrufs gegen das Kassenbuch (banking-import-sw1zc, banking-import-rw1j5, ADR 0110): die
+// Kandidaten aus dem Kassenbuch, die stehengebliebene Tabelle `import_duplicate_comparisons` und der Live-Anschluss in
+// `Api.fs`. Den Ablauf im Abruf prüfen `BankImportTests` (Comdirect) und `IngImportTests` (beide ING-Konten), das Urteil
+// `DuplicateDetectionTests`.
 
 open System
 open Expecto
@@ -41,34 +42,6 @@ let private isolatedLedgerDb () =
     Ledger.Persistence.createLedgerSchemaOn anchor
     anchor, connect
 
-[<CLIMutable>]
-type private ComparisonRow = {
-    session_id: string
-    target: string
-    import_id: string
-    ynab_verdict: string
-    ledger_verdict: string
-    ynab_transaction_id: string
-    entry_id: string
-    ``class``: string
-    recorded_at: string
-}
-
-let private comparison (importId: string) : Persistence.DuplicateComparisons.DuplicateComparison =
-    { SessionId = Some "sitzung-erfunden"
-      Target = "Comdirect"
-      ImportId = importId
-      YnabVerdict = "unsicheres Duplikat"
-      LedgerVerdict = "kein Duplikat"
-      YnabTransactionId = Some "ynab-erfunden"
-      EntryId = None
-      Class = "Spiegel zurück"
-      RecordedAt = DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc) }
-
-let private rowsOf (conn: SqliteConnection) (importId: string) =
-    conn.Query<ComparisonRow>("SELECT * FROM import_duplicate_comparisons WHERE import_id = @importId", {| importId = importId |})
-    |> List.ofSeq
-
 [<Tests>]
 let candidateTests =
     testList "Kandidaten der Duplikatprüfung aus dem Kassenbuch" [
@@ -98,7 +71,7 @@ let candidateTests =
                 (candidates |> List.map (fun c -> c.EntryId) |> Set.ofList)
                 (Set.ofList [ waiting; unlinked ])
                 "nur die wartende und die nicht verknüpfte"
-            Expect.isTrue (candidates |> List.forall (fun c -> not c.LinkedToYnab)) "beide nicht mit YNAB verknüpft"
+            Expect.isTrue (candidates |> List.forall (fun c -> c.YnabTransactionId.IsNone)) "beide nicht mit YNAB verknüpft"
 
         testCase "eine mit YNAB verknüpfte Buchung genau am ersten Tag des Fensters zählt mit, mit Übertrag, Gegenbuchung, Memo und allen import_id-Verknüpfungen" <| fun () ->
             let anchor, _ = isolatedLedgerDb ()
@@ -107,9 +80,10 @@ let candidateTests =
             let entryId = newEntryId ()
             let counterpart = newEntryId ()
             let transferAccount = YnabAccountId (Guid.NewGuid())
+            let ynabId = $"ynab-{Guid.NewGuid():N}"
             appendOn anchor entryId YnabMirror (
                 EntryObservedInYnab
-                    { AccountId = account; YnabTransactionId = $"ynab-{Guid.NewGuid():N}"; ImportId = Some "BB:ERFUNDEN"
+                    { AccountId = account; YnabTransactionId = ynabId; ImportId = Some "BB:ERFUNDEN"
                       Date = DateTime(2026, 12, 1); Amount = eur -25.5m; Payee = Some "Transfer : Tagesgeld"
                       Memo = Some "Umbuchung, Ref: ERFUNDEN"; Category = None; Splits = []; Cleared = Uncleared
                       TransferAccountId = Some transferAccount; TransferYnabTransactionId = None; Approved = true
@@ -124,53 +98,71 @@ let candidateTests =
             match Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1)) with
             | [ c ] ->
                 Expect.equal
-                    (c.EntryId, c.Date.Date, c.Amount, c.Payee, c.Memo, List.sort c.ImportIds, c.TransferAccountId, c.TransferEntryId, c.LinkedToYnab)
+                    (c.EntryId, c.Date.Date, c.Amount, c.Payee, c.Memo, List.sort c.ImportIds, c.TransferAccountId, c.TransferEntryId, c.YnabTransactionId)
                     (entryId, DateTime(2026, 12, 1), eur -25.5m, Some "Transfer : Tagesgeld", Some "Umbuchung, Ref: ERFUNDEN",
-                     [ "BB:ERFUNDEN"; "BB:ERFUNDEN:r1" ], Some transferAccount, Some counterpart, true)
+                     [ "BB:ERFUNDEN"; "BB:ERFUNDEN:r1" ], Some transferAccount, Some counterpart, Some ynabId)
                     "der Stand der Buchung"
             | other -> failtestf "eine Buchung erwartet, waren %A" other
+
+        // banking-import-rw1j5: die Wartemarke trägt die Kategorie des Treffers, der Order-ID-Vorschlag seine
+        // Kategorie-Id. Eine Split-Buchung hat keine.
+        testCase "eine kategorisierte Buchung trägt Kategorie-Id und Name, eine Split-Buchung keine" <| fun () ->
+            let anchor, _ = isolatedLedgerDb ()
+            use _anchor = anchor
+            let account = newLedgerAccountId ()
+            let categoryId = Guid.NewGuid()
+            let category = Some { CategoryId = YnabCategoryId categoryId; CategoryName = "Elektronik" }
+            let observe (entryId: EntryId) (splits: TransactionSplit list) =
+                appendOn anchor entryId YnabMirror (
+                    EntryObservedInYnab
+                        { AccountId = account; YnabTransactionId = $"ynab-{Guid.NewGuid():N}"; ImportId = None
+                          Date = DateTime(2026, 12, 2); Amount = eur -20m; Payee = Some "AMAZON"
+                          Memo = Some "Bestellung 302-1234567-7654321"; Category = category; Splits = splits; Cleared = Uncleared
+                          TransferAccountId = None; TransferYnabTransactionId = None; Approved = true
+                          FlagColor = None; FlagName = None })
+            let plain, split = newEntryId (), newEntryId ()
+            observe plain []
+            observe split [ { Target = Uncategorized; Amount = eur -12m; Memo = None }; { Target = Uncategorized; Amount = eur -8m; Memo = None } ]
+            let candidates = Ledger.Persistence.loadDuplicateCandidatesOn anchor account (DateTime(2026, 12, 1))
+            let categoryOf entryId =
+                candidates |> List.find (fun c -> c.EntryId = entryId) |> fun c -> c.CategoryId, c.CategoryName
+            Expect.equal (categoryOf plain) (Some (categoryId.ToString()), Some "Elektronik") "kategorisiert"
+            Expect.equal (categoryOf split) (None, None) "Split ohne Kategorie"
     ]
 
 [<Tests>]
 let comparisonTableTests =
-    testList "Tabelle der Schattenprüfung" [
-        testCase "initializeDatabase läuft auf einer Datenbank mit der Tabelle erneut ohne Fehler, die Zeilen bleiben" <| fun () ->
+    testList "Tabelle der früheren Schattenprüfung" [
+        // banking-import-rw1j5: nichts schreibt mehr in die Tabelle, das Schema legt sie weiter an (bestehende
+        // Datenbanken unverändert, Entscheidung Roman 2026-12-11).
+        testCase "initializeDatabase legt die Tabelle weiter an, auch erneut ohne Fehler" <| fun () ->
             use conn = new SqliteConnection("Data Source=:memory:")
             Persistence.initializeDatabaseOn conn
-            Persistence.DuplicateComparisons.recordOn conn [ comparison "BB:WIEDERHOLT" ]
             Persistence.initializeDatabaseOn conn
-            match rowsOf conn "BB:WIEDERHOLT" with
-            | [ row ] ->
-                Expect.equal
-                    (row.session_id, row.target, row.ynab_verdict, row.ledger_verdict, row.ynab_transaction_id, row.entry_id, row.``class``)
-                    ("sitzung-erfunden", "Comdirect", "unsicheres Duplikat", "kein Duplikat", "ynab-erfunden", null, "Spiegel zurück")
-                    "die Zeile steht unverändert"
-            | other -> failtestf "eine Zeile erwartet, waren %A" other
+            let tables =
+                conn.Query<string>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'import_duplicate_comparisons'")
+                |> List.ofSeq
+            Expect.equal tables [ "import_duplicate_comparisons" ] "die Tabelle steht"
     ]
 
 [<Tests>]
 let liveWiringTests =
-    // Geteilt: die In-Memory-DB. Je Fall eigenes Kassenbuch-Konto und eigene import_id.
+    // Geteilt: die In-Memory-DB. Je Fall eigenes Kassenbuch-Konto.
     testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Schattenprüfung am Server angeschlossen" [
-        testCase "Comdirect und ING prüfen über die Schattenprüfung des Servers" <| fun () ->
-            Expect.isTrue (obj.ReferenceEquals(Server.Api.liveImportPorts.DuplicateShadow, Server.Api.liveDuplicateShadow)) "Comdirect"
-            let ing = Server.Api.liveIngImportPorts ()
-            Expect.isTrue (obj.ReferenceEquals(ing.Import.DuplicateShadow, Server.Api.liveDuplicateShadow)) "ING"
-
-        testCase "die Schattenprüfung des Servers liest die Kandidaten aus dem Kassenbuch und schreibt die Zeilen in die Tabelle" <| fun () ->
+    <| testList "Duplikatprüfung am Server angeschlossen" [
+        // Test-Doktrin Punkt 3: der Live-Port `DuplicateCandidates` von Comdirect (`liveImportPorts`) und ING
+        // (`liveIngImportPorts().Import`) liest das Kassenbuch.
+        testCase "Comdirect und ING lesen die Kandidaten aus dem Kassenbuch des Servers" <| fun () ->
             Persistence.initializeDatabase ()
             Ledger.Persistence.initializeLedgerSchema ()
             use conn = Persistence.getConnection ()
             conn.Open()
             let account = newLedgerAccountId ()
             let entryId = importedOn conn account (DateTime(2026, 12, 2)) "Laden"
-            let shadow = Server.Api.liveDuplicateShadow
-            let candidates = shadow.LoadCandidates account (DateTime(2026, 12, 1)) |> run
-            Expect.equal (candidates |> List.map (fun c -> c.EntryId)) [ entryId ] "Kandidat aus dem Kassenbuch"
-            let importId = $"BB:LIVE{Guid.NewGuid():N}"
-            shadow.Record [ comparison importId ] |> run
-            Expect.equal (rowsOf conn importId |> List.map (fun r -> r.``class``)) [ "Spiegel zurück" ] "Zeile in der Tabelle"
+            let comdirect = Server.Api.liveImportPorts.DuplicateCandidates account (DateTime(2026, 12, 1)) |> run
+            Expect.equal (comdirect |> List.map (fun c -> c.EntryId)) [ entryId ] "Comdirect: Kandidat aus dem Kassenbuch"
+            let ing = (Server.Api.liveIngImportPorts ()).Import.DuplicateCandidates account (DateTime(2026, 12, 1)) |> run
+            Expect.equal (ing |> List.map (fun c -> c.EntryId)) [ entryId ] "ING: Kandidat aus dem Kassenbuch"
 
         testCase "die Ziele des Servers heißen Comdirect, ING Girokonto und ING Extra-Konto" <| fun () ->
             let setting _ = async.Return None
@@ -182,21 +174,5 @@ let liveWiringTests =
                   (Server.Api.liveIngImportTargetWith setting (ingAccount IngGiro)).Name
                   (Server.Api.liveIngImportTargetWith setting (ingAccount IngExtra)).Name ]
                 [ "Comdirect"; "ING Girokonto"; "ING Extra-Konto" ]
-                "Namen in Log und Tabelle"
-    ]
-
-[<Tests>]
-let liveSessionTests =
-    // Geteilt: die Sitzung im Speicher des Servers (`SyncSessionManager`), prozessweit. Der Fall startet und räumt sie,
-    // darum allein.
-    testSequenced <| testList "Schattenprüfung: Sitzung des Servers" [
-        testCase "die Schattenprüfung des Servers trägt die laufende Sitzung des Abrufs" <| fun () ->
-            let session = Server.SyncSessionManager.startNewSession ()
-            try
-                Expect.equal
-                    (Server.Api.liveDuplicateShadow.CurrentSession () |> Option.map (fun s -> s.Id))
-                    (Some session.Id)
-                    "dieselbe Sitzung wie der Abruf"
-            finally
-                Server.SyncSessionManager.clearSession ()
+                "Namen im Log"
     ]
