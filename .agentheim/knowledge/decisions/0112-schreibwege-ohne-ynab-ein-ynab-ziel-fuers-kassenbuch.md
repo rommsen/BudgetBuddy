@@ -167,6 +167,8 @@ Jede Stelle, die YNAB ruft oder das Ziel braucht, läuft über diese eine Entsch
   ruft YNAB nicht, schreibt keine Log-Zeile und prüft nach 6 Stunden neu.
 - Einstellungen: Budget-Liste und Budget-Details (`withYnabToken`) und „Verbindung testen“ (`testYnabConnectionWith`)
   brauchen nur den Token (`YnabTarget.tokenWith`) und antworten mit dem Schalter „BB läuft ohne YNAB.“ ohne YNAB-Aufruf.
+  „Token speichern“ (`saveYnabTokenWith`) antwortet mit dem Schalter mit demselben Satz, ohne YNAB-Aufruf und ohne zu
+  speichern (Review-Fix).
 - `YnabTarget.settingsWith` ist privat: keine Stelle außerhalb liest Token und Budget roh, um selbst zu entscheiden. Die
   Anzeige der Einstellungen (`loadAppSettingsFrom`) liest die Schlüssel weiter für sich und entscheidet nichts.
 
