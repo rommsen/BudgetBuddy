@@ -565,6 +565,8 @@ let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, 
 /// nicht.
 let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
+let importAccountNotMirroredText =
+    "Kein gespiegeltes Kassenbuch-Konto für das Import-Konto. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
 
 /// Das Ziel des Import-Pushs mit dem YNAB-Konto als Text (die ING nennt es je Importkonto, banking-import-t7adz);
 /// `importTargetWith` liest es über einen Settings-Schlüssel. Das YNAB-Ziel kommt aus `YnabTarget.readWith` (ADR 0112
@@ -572,28 +574,20 @@ let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wä
 let importTargetOfAccountWith
     (setting: string -> Async<string option>)
     (defaultAccountIdOpt: string option)
-    (count: int)
-    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
     async {
         let! target = YnabTarget.readWith setting
 
         match target, defaultAccountIdOpt with
-        | Some _, None -> return Error (SyncError.YnabImportFailed (0, importNotConfiguredText))
-        | None, None -> return Error (SyncError.YnabImportFailed (0, importAccountMissingText))
+        | Some _, None -> return Error importNotConfiguredText
+        | None, None -> return Error importAccountMissingText
         | _, Some accountIdText ->
             match Guid.TryParse(accountIdText: string) with
-            | false, _ -> return Error (SyncError.YnabImportFailed (count, importAccountInvalidText))
+            | false, _ -> return Error importAccountInvalidText
             | true, accountGuid ->
                 let ynabAccountId = YnabAccountId accountGuid
                 match! Ledger.Persistence.findAccountByYnabAccountId ynabAccountId with
-                | None ->
-                    return
-                        Error (
-                            SyncError.YnabImportFailed (
-                                count,
-                                "Kein gespiegeltes Kassenbuch-Konto für das Import-Konto. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
-                            )
-                        )
+                | None -> return Error importAccountNotMirroredText
                 | Some ledgerAccount -> return Ok (target, ynabAccountId, ledgerAccount)
     }
 
@@ -601,16 +595,15 @@ let importTargetOfAccountWith
 /// `liveImportTargetWith`). Das YNAB-Ziel ist für alle Quellen gemeinsam, das YNAB-Konto nennt der
 /// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt das
 /// Import-Konto, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
-/// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
+/// ist das ein Fehler mit deutschem Satz, bevor irgendetwas geschrieben oder YNAB
 /// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
 let importTargetWith
     (setting: string -> Async<string option>)
     (ynabAccountSetting: string)
-    (count: int)
-    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, string>> =
     async {
         let! defaultAccountIdOpt = setting ynabAccountSetting
-        return! importTargetOfAccountWith setting defaultAccountIdOpt count
+        return! importTargetOfAccountWith setting defaultAccountIdOpt
     }
 
 // ============================================
@@ -859,9 +852,8 @@ let cancelSyncWith
 /// einen Settings-Schlüssel.
 let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
-        match! importTargetOfAccountWith setting accountIdOpt 0 with
-        | Error (SyncError.YnabImportFailed (_, message)) -> return Error message
-        | Error err -> return Error (syncErrorToString err)
+        match! importTargetOfAccountWith setting accountIdOpt with
+        | Error message -> return Error message
         | Ok (target, ynabAccountId, ledgerAccount) ->
             return
                 Ok {
@@ -871,14 +863,14 @@ let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (ac
                 }
     }
 
-/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push.
+/// Das aufgelöste Ziel des Buchens aus den Settings (`importTargetWith`), mit dem echten Push, ohne YNAB-Ziel ohne Push.
 let liveResolveTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         let! accountIdOpt = setting ynabAccountSetting
         return! liveResolveTargetOfAccountWith setting accountIdOpt
     }
 
-/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: Kassenbuch-Konto und Push. Comdirect bindet
+/// Das Ziel eines Abrufs zum YNAB-Konto unter `ynabAccountSetting`: Kassenbuch-Konto und, mit YNAB-Ziel, Push. Comdirect bindet
 /// `Ledger.QueryHandlers.importAccountSettingKey`.
 let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountSetting: string) : BankImport.ImportTarget = {
     Name = "Comdirect"
@@ -886,7 +878,7 @@ let liveImportTargetWith (setting: string -> Async<string option>) (ynabAccountS
 }
 
 /// Das Ziel eines ING-Importkontos (banking-import-t7adz, ADR 0102 Punkt 7): sein YNAB-Konto aus dem Importkonto, nicht
-/// aus einem Settings-Schlüssel. Token und Budget sind dieselben wie bei Comdirect.
+/// aus einem Settings-Schlüssel. Das YNAB-Ziel ist dasselbe wie bei Comdirect, ohne Ziel ohne Push.
 let liveIngImportTargetWith (setting: string -> Async<string option>) (account: IngImportAccount) : BankImport.ImportTarget =
     let (YnabAccountId accountGuid) = account.YnabAccountId
     let accountIdOpt = Some (accountGuid.ToString())
@@ -1063,7 +1055,18 @@ type EntryPushCreate =
 /// Standard-Budget aus `setting`. Was hinausgeht, baut die reine Funktion
 /// `Ledger.CommandHandlers.planEntryPush` (ledger-bk3q8), geladen über `loadEntryPushPlan`
 /// samt Übertrags-Payee (ledger-at63w); hier werden nur Token, Budget und
-/// `create` angebunden. Fehlt Token, Budget oder die YNAB-Verknüpfung des Kontos, liefert
+/// `create` angebunden. Fehlt die YNAB-Verknüpfung des Kontos, liefert der Push einen Fehler
+/// statt zu werfen.
+let entryPushOf (create: EntryPushCreate) (token: string) (budgetId: YnabBudgetId) : Ledger.CommandHandlers.EntryPush =
+    fun entry -> async {
+        match! Ledger.CommandHandlers.loadEntryPushPlan entry with
+        | Ok plan ->
+            return! create plan.ImportId plan.FlagColor plan.TransferPayeeId token budgetId plan.YnabAccountId plan.Request
+        // Der Satz der Push-Planung geht unverändert als Grund in `EntryPushToYnabFailed`.
+        | Error reason -> return Error (YnabError.RefusedByBb reason)
+    }
+
+/// Der Einzel-Push für „Erneut senden“ mit Token und Standard-Budget aus `setting` (`entryPushOf`). Fehlt eines, liefert
 /// der Push einen Fehler statt zu werfen.
 let entryPushWith (setting: string -> Async<string option>) (create: EntryPushCreate) : Async<Ledger.CommandHandlers.EntryPush> =
     async {
@@ -1071,14 +1074,7 @@ let entryPushWith (setting: string -> Async<string option>) (create: EntryPushCr
         let! budgetOpt = setting "ynab_default_budget_id"
 
         match tokenOpt, budgetOpt with
-        | Some token, Some budgetId ->
-            return fun entry -> async {
-                match! Ledger.CommandHandlers.loadEntryPushPlan entry with
-                | Ok plan ->
-                    return! create plan.ImportId plan.FlagColor plan.TransferPayeeId token (YnabBudgetId budgetId) plan.YnabAccountId plan.Request
-                // Der Satz der Push-Planung geht unverändert als Grund in `EntryPushToYnabFailed`.
-                | Error reason -> return Error (YnabError.RefusedByBb reason)
-            }
+        | Some token, Some budgetId -> return entryPushOf create token (YnabBudgetId budgetId)
         | None, _ ->
             return fun _ -> async { return Error (YnabError.Unauthorized "No YNAB token configured") }
         | _, None ->
@@ -1090,7 +1086,7 @@ let private entryPush () : Async<Ledger.CommandHandlers.EntryPush> =
     entryPushWith Persistence.Settings.getSetting (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
 
 /// „Ist neu“ an einer wartenden Buchung (ledger-r7h2w, ADR 0093 Punkt 4) mit dem Einzel-Push aus dem YNAB-Ziel
-/// (`YnabTarget.readWith`, ADR 0112 Punkt 1): mit Ziel `entryPushWith` wie „Erneut senden“, ohne Ziel kein Push, der
+/// (`ynabPushWith`, ADR 0112 Punkt 1): mit Ziel `entryPushOf` wie „Erneut senden“, ohne Ziel kein Push, der
 /// Befehl schreibt dann nur in BB (banking-import-m7b3z).
 let confirmEntryIsNewWith
     (setting: string -> Async<string option>)
@@ -1100,11 +1096,7 @@ let confirmEntryIsNewWith
     (entryId: Guid)
     : Async<Result<PushToYnabWriteBack, string>> =
     async {
-        let! target = YnabTarget.readWith setting
-        let! push =
-            match target with
-            | Some _ -> async { let! push = entryPushWith setting create in return Some push }
-            | None -> async.Return None
+        let! push = ynabPushWith setting (entryPushOf create)
         return! Ledger.CommandHandlers.confirmEntryIsNew now push triggerMirror (Ledger.Events.EntryId entryId)
     }
 
