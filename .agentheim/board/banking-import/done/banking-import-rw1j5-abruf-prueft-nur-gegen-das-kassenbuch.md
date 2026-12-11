@@ -181,3 +181,12 @@ Kann-Sammlung banking-import:
 - `DuplicateDetectionDetails.ReferenceFoundInYnab` und `ImportIdFoundInYnab` gelten jetzt für den Kassenbuch-Treffer; der Name ist irreführend (Shared-Typ, Remoting-Fixtures mitziehen).
 
 Vom Conductor auf main angewendet: beide README-Deltas, die Handänderung im ledger-README, der Nachtrag in ADR 0110 und die zwei Zeilen der Kann-Sammlung (banking-import-asr13).
+
+## Nachtrag Review-Lauf 2026-12-11
+Die Belege oben gelten mit diesen Änderungen aus `/review-agents` (review-backend, review-tests):
+- AC5 (d11): der Handler-Fall „die Gegenbuchung eines Übertrags als einziger Kandidat …“ ist gelöscht (doppelt zu `DuplicateDetectionTests` „nur `TransferEntryId`“, `holdTests` und dem Handler-Fall mit echter Abfrage). AC5 belegen diese drei.
+- AC10: der Handler-Fall „ein Abruf mit unsicherem Duplikat schreibt nichts in import_duplicate_comparisons …“ ist gelöscht. Er prüfte nur, dass entfernter Code fehlt; keine Produktionszeile macht ihn rot (Test-Doktrin Punkt 6/7, wie der Rückbau-Wächter aus Iteration 1). AC10 ist dadurch belegt, dass `Persistence.DuplicateComparisons` entfallen ist (ein Schreiben kompiliert nicht mehr), dazu „initializeDatabase legt die Tabelle weiter an“.
+- `liveImportTargetWith` und `liveIngImportTargetWith`: der Namensfall „die Ziele des Servers heißen …“ ist gelöscht (Namenskonstanten, Punkt 6). Es bleiben `apiWirings`, `ingFetchRunWirings` mit Gegenbeweis und `adapterTests`.
+- AC8: der Handler-Fall „zwei Kassenbuch-Buchungen mit derselben Order-ID …“ ist gelöscht (doppelt zu `OrderIdMatcherTests` „newest transaction wins“, Fluss belegt durch „drei neue Umsätze …“).
+- Neu: „nach einem Ersatz in YNAB trägt der Kandidat die neue YNAB-Id, nicht die abgelöste“ (AC4, Gegenprobe ohne Filter auf `ynabsuperseded` rot) und „die Kandidaten kommen nach Datum sortiert …“ (vor `ORDER BY le.date, le.id` rot).
+- `planImport` scheitert laut bei einem unsicheren Duplikat ohne Treffer, statt es still nach YNAB zu buchen.
