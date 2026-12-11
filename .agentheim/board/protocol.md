@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 12:35 -- Modeling / Refined: budgeting-m4r3z - Target mit Fälligkeit: Zurücklegen oder Auffüllen bis
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Formel nach Wahl getrennt (Zurücklegen zählt Zuweisungen der Periode aus foldMonth, Auffüllen bis und None wie heute), fehlende Faltung ergibt nicht gerechnet. Entschieden mit Roman: Periodenbeginn wie heute in BB, Formular mit zweitem Segmented ohne Skizze, keine Lücke in goalGaps. TargetDraft bekommt optionales NewNeedsWholeAmount.
+
+---
+
 ## 2026-12-11 12:27 -- Modeling / Captured: budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
 
 **Type:** Modeling / Capture
