@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 14:40 -- Review-Lauf: budgeting-m4r3z
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-m4r3z (5ffb85d2)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 22, verworfen 1, Rückfrage 1 (Feldname, Roman: Ansparen), Ticket 0, Kann-Sammlung 1
+**Commits:** 470ba05d, b50c878a, 13c8ae60, 1c75a891, 6cce450e, dazu Anzeige und README
+**Verworfen:** Leser loadPeriodAssigned und loadPeriodActivityAfter in ein Lesemodul ziehen (folgt dem bestehenden Vorbild, gehört nicht in diese Task)
+**Verifikation:** VERIFY: PASS (dotnet 7024 grün, node 460 grün); test:sweeps im Fix-Worktree 56 grün
+
+---
+
 ## 2026-12-11 13:50 -- Task verified and completed: budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
 
 **Type:** Work / Task completion
