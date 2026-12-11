@@ -694,8 +694,8 @@ type Msg =
     | TargetDateChanged of DateField.DateEntry
     /// Rhythmus im `Segmented` gewählt (budgeting-xp46a).
     | TargetRhythmChanged of TargetFrequency
-    /// „Zurücklegen“ (`true`) oder „Auffüllen bis“ (`false`) im Feld „Art“ gewählt (budgeting-m4r3z).
-    | TargetSetAsideChanged of bool
+    /// „Zurücklegen“ oder „Auffüllen bis“ im Feld „Ansparen“ gewählt (budgeting-m4r3z).
+    | TargetSetAsideChanged of SetAsideChoice
     /// Wochentag eines wöchentlichen Targets gewählt, 0 Sonntag bis 6 Samstag (budgeting-eh8xe).
     | TargetWeekdayChanged of int
     /// Tipp auf das Feld Wochentag: die kurze Auswahl öffnen (budgeting-h2brj).
@@ -745,7 +745,7 @@ type Msg =
     | CheckAmountChanged of string
     | CheckDateChanged of DateField.DateEntry
     | CheckRhythmChanged of TargetFrequency
-    | CheckSetAsideChanged of bool
+    | CheckSetAsideChanged of SetAsideChoice
     | CheckWeekdayChanged of int
     | OpenCheckWeekdayChoice
     | CloseCheckWeekdayChoice

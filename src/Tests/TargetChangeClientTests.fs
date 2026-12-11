@@ -473,20 +473,20 @@ let private setAsideTests =
     let quarterly whole = { targetOf 365m with Rhythm = Months 3; Day = None; Date = Some "2027-02-01"; NeedsWholeAmount = whole }
     testList "Tab Target: Zurücklegen oder Auffüllen bis" [
         test "Vorbelegt ist die Wahl der Regel, ohne Wahl kein Segment, beim Anlegen Zurücklegen" {
-            Expect.equal (targetSetAsideValue (Some (quarterly (Some true))) form) (Some true) "Zurücklegen"
-            Expect.equal (targetSetAsideValue (Some (quarterly (Some false))) form) (Some false) "Auffüllen bis"
+            Expect.equal (targetSetAsideValue (Some (quarterly (Some true))) form) (Some SetAside) "Zurücklegen"
+            Expect.equal (targetSetAsideValue (Some (quarterly (Some false))) form) (Some RefillUpTo) "Auffüllen bis"
             Expect.equal (targetSetAsideValue (Some (quarterly None)) form) None "keine Wahl"
-            Expect.equal (targetSetAsideValue None form) (Some true) "Anlegen"
+            Expect.equal (targetSetAsideValue None form) (Some SetAside) "Anlegen"
         }
         test "Das Feld steht nur bei NEED, auch alle 3 Monate, und ist gesperrt, solange gespeichert wird" {
             let idle = { Waits = false; Running = None; WaitHint = None }
             let saving = { idle with Waits = true; Running = Some SavingTarget }
             Expect.equal (targetSetAsideField (Some (quarterly None)) idle form) (Some { Value = None; Locked = false }) "alle 3 Monate"
-            Expect.equal (targetSetAsideField (Some (quarterly (Some false))) saving form) (Some { Value = Some false; Locked = true }) "gesperrt"
+            Expect.equal (targetSetAsideField (Some (quarterly (Some false))) saving form) (Some { Value = Some RefillUpTo; Locked = true }) "gesperrt"
             let balance = { quarterly None with Kind = TargetBalance }
             Expect.isNone (targetSetAsideField (Some balance) idle form) "TB"
             Expect.isSome (targetSetAsideField (Some balance) idle (formChooseRhythm Monthly (Some balance) idle form)) "Wechsel auf NEED"
-            Expect.equal (formChooseSetAside false saving form) form "während des Speicherns keine Eingabe"
+            Expect.equal (formChooseSetAside RefillUpTo saving form) form "während des Speicherns keine Eingabe"
         }
         test "Ohne Rhythmus fehlt das Feld, mit gewähltem Rhythmus steht es" {
             // budgeting-m4r3z (Review): ohne Rhythmus rechnet der Server immer mit dem Übertrag, eine Wahl liefe ins Leere.
@@ -496,15 +496,15 @@ let private setAsideTests =
             Expect.isSome (targetSetAsideField (Some once) idle (formChooseRhythm Monthly (Some once) idle form)) "monatlich gewählt"
         }
         test "Die Wahl im Formular landet im Entwurf, die gezeigte Wahl ist keine Änderung" {
-            let refill = onTrip |> step (TargetSetAsideChanged false)
+            let refill = onTrip |> step (TargetSetAsideChanged RefillUpTo)
             Expect.equal
                 (requestOf refill).Wanted
                 (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = Some false })
                 "Auffüllen bis"
             Expect.isFalse
-                (tabForm (onTrip |> step (TargetSetAsideChanged true)) (trip 50m) |||> formCanSave)
+                (tabForm (onTrip |> step (TargetSetAsideChanged SetAside)) (trip 50m) |||> formCanSave)
                 "Zurücklegen steht schon"
-            let created = onHolidayWithout current |> step (TargetAmountChanged "50") |> step (TargetSetAsideChanged false)
+            let created = onHolidayWithout current |> step (TargetAmountChanged "50") |> step (TargetSetAsideChanged RefillUpTo)
             Expect.equal ((requestOf created).Wanted |> Option.bind (fun d -> d.NewNeedsWholeAmount)) (Some false) "Anlegen mit Auffüllen bis"
         }
         test "Ohne Wahl der Regel bleibt sie beim Speichern stehen" {

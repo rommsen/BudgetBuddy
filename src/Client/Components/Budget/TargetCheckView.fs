@@ -355,8 +355,9 @@ let private formProps (model: Model) (row: TargetCheckRow) (form: TargetForm) (i
       OnConfirmRemove = fun () -> dispatch ConfirmRemoveCheckTarget
       OnCancelRemove = fun () -> dispatch CancelRemoveCheckTarget }
 
-/// Satz, große Balken mit Legende (nur im Panel) und das gemeinsame Target-Formular mit Abbrechen am Ende.
-let private panelBody (model: Model) (row: TargetCheckRow) (form: TargetForm) (isPanel: bool) (dispatch: Msg -> unit) =
+/// Satz, große Balken mit Legende (nur im Panel) und das gemeinsame Target-Formular (`props`) mit Abbrechen am Ende.
+let private panelBody (row: TargetCheckRow) (props: TargetFormView.TargetFormProps) (dispatch: Msg -> unit) =
+    let isPanel = props.IsPanel
     Html.div [
         prop.custom ("data-testid", "target-check-form")
         prop.className "flex flex-col gap-4"
@@ -374,7 +375,7 @@ let private panelBody (model: Model) (row: TargetCheckRow) (form: TargetForm) (i
                         Html.span "Linie: Target"
                     ]
                 ]
-            TargetFormView.view (formProps model row form isPanel dispatch)
+            TargetFormView.view props
             Html.div [
                 prop.custom ("data-testid", "target-check-cancel")
                 prop.children [
@@ -416,7 +417,7 @@ let private sidePanel (model: Model) (dispatch: Msg -> unit) =
                         ]
                     ]
                 ]
-                panelBody model row form true dispatch
+                panelBody row (formProps model row form true dispatch) dispatch
             ]
           ]
         ]
@@ -430,9 +431,9 @@ let private sheet (model: Model) (dispatch: Msg -> unit) =
           Title = title
           Subtitle = None
           Footer = None }
-    let panel = panelRow model
-    let weekdayChoice =
-        panel |> Option.bind (fun (row, form) -> TargetFormView.weekdayChoiceInSheet (formProps model row form false dispatch))
+    // Einmal je Render: Auswahl, Fuß und Inhalt des Sheets nutzen dieselben Props.
+    let panel = panelRow model |> Option.map (fun (row, form) -> row, formProps model row form false dispatch)
+    let weekdayChoice = panel |> Option.bind (snd >> TargetFormView.weekdayChoiceInSheet)
     match panel, weekdayChoice with
     // Die Auswahl des Wochentags ersetzt den Inhalt des Sheets (§7.15, budgeting-h2brj); Wahl, „Zurück“ oder
     // Schließen führen zum Formular zurück, die Eingaben stehen im Modell und bleiben.
@@ -446,16 +447,16 @@ let private sheet (model: Model) (dispatch: Msg -> unit) =
             []
             []
             [ choice ]
-    | Some (row, form), None ->
+    | Some (row, formProps), None ->
         // „Target speichern“ im festen Fuß wie im Tab Target (budgeting-m4r3z); „Abbrechen“ bleibt im Inhalt.
         BottomSheet.inspector
-            { props row.Name true with Footer = Some (TargetFormView.sheetFooter (formProps model row form false dispatch)) }
+            { props row.Name true with Footer = Some (TargetFormView.sheetFooter formProps) }
             []
             []
             [ Html.div [
                   prop.custom ("data-testid", "target-check-sheet")
                   prop.className "py-4"
-                  prop.children [ panelBody model row form false dispatch ]
+                  prop.children [ panelBody row formProps dispatch ]
               ] ]
     | None, _ -> BottomSheet.inspector (props "" false) [] [] []
 

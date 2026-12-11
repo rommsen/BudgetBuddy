@@ -16,6 +16,24 @@ type TargetNotice =
     /// der Tab zeigt BBs Stand, die Eingabe bleibt. Ein offener Hinweis, kein Fehler (gelb, ADR 0075).
     | TargetChangedMeanwhileNotice
 
+/// Die Wahl im Feld „Ansparen“ bei NEED mit Rhythmus (budgeting-m4r3z). Zum Server geht sie als `NeedsWholeAmount`
+/// (`needsWholeAmountOf`), erst in `draftState`.
+type SetAsideChoice =
+    /// „Zurücklegen“: jede Periode den ganzen Betrag zurücklegen, der Übertrag zählt nicht (`Some true`).
+    | SetAside
+    /// „Auffüllen bis“: bis zum Betrag auffüllen, der Übertrag zählt (`Some false`).
+    | RefillUpTo
+
+/// Die Wahl als YNABs `goal_needs_whole_amount`.
+let needsWholeAmountOf (choice: SetAsideChoice) : bool =
+    match choice with
+    | SetAside -> true
+    | RefillUpTo -> false
+
+/// Die Wahl zu YNABs `goal_needs_whole_amount`.
+let setAsideChoiceOf (needsWholeAmount: bool) : SetAsideChoice =
+    if needsWholeAmount then SetAside else RefillUpTo
+
 /// Das Formular (budgeting-k8wq3, ADR 0080). Hält Kategorie und Monat: es gilt nur, solange beide gezeigt
 /// werden und der Monat der laufende ist (im Tab Target `syncTargetForm`). Ein Wechsel verwirft die Eingabe.
 type TargetForm = {
@@ -39,9 +57,9 @@ type TargetForm = {
     /// Die kurze Auswahl des Wochentags steht offen (budgeting-h2brj): am PC ein Dialog, am Handy ersetzt sie den
     /// Inhalt des Sheets (§7.15).
     WeekdayChoiceOpen: bool
-    /// Die gewählte Art im zweiten `Segmented` (budgeting-m4r3z): `true` „Zurücklegen“, `false` „Auffüllen bis“.
-    /// `None`, solange nichts gewählt wurde: dann gilt die Wahl der Regel (`targetSetAsideValue`).
-    SetAsideInput: bool option
+    /// Die Wahl im zweiten `Segmented` „Ansparen“ (budgeting-m4r3z). `None`, solange nichts gewählt wurde: dann gilt
+    /// die Wahl der Regel (`targetSetAsideValue`).
+    SetAsideInput: SetAsideChoice option
 }
 
 /// Was der laufende Aufruf des Formulars tut (budgeting-g2ty9, F1): der Spinner steht nur am Knopf, der
@@ -149,14 +167,14 @@ let targetSetAsideAfter (shown: Target option) (form: TargetForm) : bool =
 /// Die aktive Art im `Segmented` „Art“ (budgeting-m4r3z): die Wahl, sonst die der Regel bei NEED (`None`: kein
 /// Segment aktiv). Beim Anlegen und beim Wechsel von einer anderen Art „Zurücklegen“, YNABs Voreinstellung für ein
 /// neues NEED-Ziel.
-let targetSetAsideValue (shown: Target option) (form: TargetForm) : bool option =
+let targetSetAsideValue (shown: Target option) (form: TargetForm) : SetAsideChoice option =
     match form.SetAsideInput, shown with
     | Some chosen, _ -> Some chosen
-    | None, Some target when target.Kind = Need -> target.NeedsWholeAmount
-    | None, _ -> Some true
+    | None, Some target when target.Kind = Need -> target.NeedsWholeAmount |> Option.map setAsideChoiceOf
+    | None, _ -> Some SetAside
 
 /// Das Feld „Art“ (budgeting-m4r3z): die aktive Wahl und ob es gesperrt ist wie der Rhythmus.
-type SetAsideField = { Value: bool option; Locked: bool }
+type SetAsideField = { Value: SetAsideChoice option; Locked: bool }
 
 /// Wird das Target nach dem Speichern wöchentlich? Nach der Wahl im `Segmented`, ohne aktives Segment nach dem
 /// gezeigten Rhythmus (etwa alle 2 Wochen).
@@ -280,7 +298,7 @@ let private draftState (shown: Target option) (form: TargetForm) : TargetFormSta
                       NewDate = date
                       NewRhythm = SetRhythm rhythm
                       NewDay = targetWeekdayValue None form
-                      NewNeedsWholeAmount = targetSetAsideValue None form }
+                      NewNeedsWholeAmount = targetSetAsideValue None form |> Option.map needsWholeAmountOf }
             )
         | _ -> FormInvalid
     | Some target ->
@@ -298,8 +316,11 @@ let private draftState (shown: Target option) (form: TargetForm) : TargetFormSta
             // abweichende Wahl hinaus; `None` lässt die Wahl der Regel stehen.
             let whole =
                 if not (targetSetAsideAfter shown form) then None
-                elif draft.NewRhythm <> KeepRhythm then targetSetAsideValue shown form
-                else form.SetAsideInput |> Option.filter (fun chosen -> Some chosen <> target.NeedsWholeAmount)
+                elif draft.NewRhythm <> KeepRhythm then targetSetAsideValue shown form |> Option.map needsWholeAmountOf
+                else
+                    form.SetAsideInput
+                    |> Option.map needsWholeAmountOf
+                    |> Option.filter (fun chosen -> Some chosen <> target.NeedsWholeAmount)
             let draft = { draft with NewNeedsWholeAmount = whole }
             if amount = target.Goal.Amount && date = target.Date && draft.NewRhythm = KeepRhythm
                && draft.NewDay = keptWeekday target && draft.NewNeedsWholeAmount.IsNone then
@@ -392,9 +413,9 @@ let formChooseRhythm
         locks
         form
 
-/// „Zurücklegen“ (`true`) oder „Auffüllen bis“ (`false`) im `Segmented` „Art“ gewählt, wie `formTypeAmount`
+/// „Zurücklegen“ oder „Auffüllen bis“ im `Segmented` „Ansparen“ gewählt, wie `formTypeAmount`
 /// (budgeting-m4r3z).
-let formChooseSetAside (setAside: bool) (locks: TargetFormLocks) (form: TargetForm) : TargetForm =
+let formChooseSetAside (setAside: SetAsideChoice) (locks: TargetFormLocks) (form: TargetForm) : TargetForm =
     typeIn (fun f -> { f with SetAsideInput = Some setAside; Notice = None; ConfirmingChange = false }) locks form
 
 /// Wochentag gewählt, wie `formTypeAmount` (budgeting-eh8xe). Die Auswahl schließt (budgeting-h2brj).
