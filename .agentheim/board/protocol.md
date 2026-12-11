@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 22:41 -- Modeling / Refined: ynab-sync-t62zr - Entscheidung „ohne YNAB“
+
+**Type:** Modeling / Refine
+**BC:** ynab-sync
+**Status after:** todo
+**Summary:** Stellenliste am Code nach banking-import-m7b3z nachgezogen: loadYnabTransactionsOfAccount entfällt (rw1j5), getBudgetDetails, withYnabPort(Text) und die sechs direkten decide-Aufrufe der Budget-Seite kommen dazu, Import folgt schon über readWith. Hinweis zur getCategories-Signatur im Client, veraltete Notiz zu rw1j5 ersetzt.
+
+---
+
 ## 2026-12-11 22:35 -- Work session ended
 
 **Type:** Work / Session end
