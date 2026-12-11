@@ -274,14 +274,15 @@ let private handleResponse<'T> (decoder: Decoder<'T>) (response: HttpResponseMes
 /// wird dann höchstens so oft wiederholt.
 let [<Literal>] RateLimitRetries = 2
 
-/// Pause vor einer Wiederholung nach 429: der Wert aus `Retry-After` in Sekunden, wenn er höchstens 5 s beträgt,
-/// sonst 1 s. Ein Datum statt Sekunden gilt als fehlender Wert.
+/// Pause vor einer Wiederholung nach 429: der Wert aus `Retry-After` in Sekunden, wenn er über 0 und höchstens 5 s
+/// beträgt, sonst 1 s. Ein Datum statt Sekunden gilt als fehlender Wert. Mit 0 s liefen die Wiederholungen sofort
+/// wieder ins Limit.
 let internal rateLimitPause (retryAfter: RetryConditionHeaderValue) : TimeSpan =
     let fallback = TimeSpan.FromSeconds 1.0
     if isNull retryAfter || not retryAfter.Delta.HasValue then fallback
     else
         let delta = retryAfter.Delta.Value
-        if delta >= TimeSpan.Zero && delta <= TimeSpan.FromSeconds 5.0 then delta else fallback
+        if delta > TimeSpan.Zero && delta <= TimeSpan.FromSeconds 5.0 then delta else fallback
 
 /// GET einer Datenanfrage, die nach 429 bis zu `retries`-mal wiederholt wird. Gewartet wird über `wait`, live
 /// `Async.Sleep`. Jeder Versuch baut eine neue Anfrage, eine gesendete lässt sich nicht erneut senden. Alle anderen
@@ -535,11 +536,15 @@ let private getTransactionsPage (wait: TimeSpan -> Async<unit>) (retries: int) (
     let url = sprintf "%sapi/banking/v1/accounts/%s/transactions?transactionState=BOOKED&paging-first=%d" endpoint accountId offset
     getRetryingOnRateLimit wait retries client transactionsDecoder (fun () -> sessionGet requestInfo tokens url)
 
+/// Für eine Anfrage ohne Wiederholung nach 429: es wird nie gewartet.
+let private noRateLimitRetry : (TimeSpan -> Async<unit>) * int = (fun _ -> async.Return ()), 0
+
 /// Nur die erste Seite, ohne Blättern: dieselbe Anfrage, mit der auch der Import beginnt. Reicht dem
 /// Verbindungstest als Beweis, dass die Verbindung Daten liefert. Ohne Wiederholung nach 429: der Test meldet das
 /// Ergebnis sofort.
 let getFirstTransactionsPageWith (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) : Async<ComdirectResult<BankTransaction list>> =
-    getTransactionsPage (fun _ -> async.Return ()) 0 client requestInfo tokens accountId 0
+    let wait, retries = noRateLimitRetry
+    getTransactionsPage wait retries client requestInfo tokens accountId 0
 
 let getFirstTransactionsPage (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) : Async<ComdirectResult<BankTransaction list>> =
     async {
