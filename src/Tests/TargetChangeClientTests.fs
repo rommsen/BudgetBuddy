@@ -488,6 +488,13 @@ let private setAsideTests =
             Expect.isSome (targetSetAsideField (Some balance) idle (formChooseRhythm Monthly (Some balance) idle form)) "Wechsel auf NEED"
             Expect.equal (formChooseSetAside false saving form) form "während des Speicherns keine Eingabe"
         }
+        test "Ohne Rhythmus fehlt das Feld, mit gewähltem Rhythmus steht es" {
+            // budgeting-m4r3z (Review): ohne Rhythmus rechnet der Server immer mit dem Übertrag, eine Wahl liefe ins Leere.
+            let idle = { Waits = false; Running = None; WaitHint = None }
+            let once = { quarterly (Some true) with Rhythm = NoRhythm }
+            Expect.isNone (targetSetAsideField (Some once) idle form) "einmalig"
+            Expect.isSome (targetSetAsideField (Some once) idle (formChooseRhythm Monthly (Some once) idle form)) "monatlich gewählt"
+        }
         test "Die Wahl im Formular landet im Entwurf, die gezeigte Wahl ist keine Änderung" {
             let refill = onTrip |> step (TargetSetAsideChanged false)
             Expect.equal

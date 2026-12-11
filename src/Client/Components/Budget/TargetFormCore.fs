@@ -130,12 +130,21 @@ let targetRhythmValue (shown: Target option) (form: TargetForm) : TargetFrequenc
     | None, Some target -> targetReadFrequency target
     | None, None -> Some Monthly
 
-/// Ist das Target nach dem Speichern NEED (budgeting-m4r3z)? Beim Anlegen immer, bei NEED immer, bei einer anderen
-/// Art nur mit gewähltem Rhythmus: der ist dann ein Wechsel der Art (`targetKindChange`).
-let targetNeedAfter (shown: Target option) (form: TargetForm) : bool =
-    match shown with
-    | None -> true
-    | Some target -> target.Kind = Need || form.RhythmInput.IsSome
+/// Ist das Target nach dem Speichern NEED mit Rhythmus (budgeting-m4r3z)? Nur dann gibt es „Zurücklegen“ oder
+/// „Auffüllen bis“: ohne Rhythmus rechnet der Server immer mit dem Übertrag. Beim Anlegen und mit gewähltem Rhythmus
+/// immer (bei einer anderen Art ist das ein Wechsel, `targetKindChange`), bei NEED ohne Wahl nach dem gelesenen
+/// Rhythmus (auch alle 3 Monate), bei einer anderen Art ohne Wahl nie.
+let targetSetAsideAfter (shown: Target option) (form: TargetForm) : bool =
+    match shown, form.RhythmInput with
+    | None, _
+    | Some _, Some _ -> true
+    | Some target, None ->
+        target.Kind = Need
+        && (match target.Rhythm with
+            | Weeks n
+            | Months n
+            | Years n -> n > 0
+            | NoRhythm -> false)
 
 /// Die aktive Art im `Segmented` „Art“ (budgeting-m4r3z): die Wahl, sonst die der Regel bei NEED (`None`: kein
 /// Segment aktiv). Beim Anlegen und beim Wechsel von einer anderen Art „Zurücklegen“, YNABs Voreinstellung für ein
@@ -288,7 +297,7 @@ let private draftState (shown: Target option) (form: TargetForm) : TargetFormSta
             // Die Art (budgeting-m4r3z): ein Wechsel auf NEED nimmt die aktive Wahl, bei gleichem NEED geht nur eine
             // abweichende Wahl hinaus; `None` lässt die Wahl der Regel stehen.
             let whole =
-                if not (targetNeedAfter shown form) then None
+                if not (targetSetAsideAfter shown form) then None
                 elif draft.NewRhythm <> KeepRhythm then targetSetAsideValue shown form
                 else form.SetAsideInput |> Option.filter (fun chosen -> Some chosen <> target.NeedsWholeAmount)
             let draft = { draft with NewNeedsWholeAmount = whole }
@@ -347,9 +356,10 @@ let targetWeekdayField (shown: Target option) (locks: TargetFormLocks) (form: Ta
     else
         None
 
-/// Das Feld „Art“, wenn das Target nach dem Speichern NEED ist (`targetNeedAfter`, budgeting-m4r3z), sonst `None`.
+/// Das Feld „Art“, wenn das Target nach dem Speichern NEED mit Rhythmus ist (`targetSetAsideAfter`, budgeting-m4r3z),
+/// sonst `None`.
 let targetSetAsideField (shown: Target option) (locks: TargetFormLocks) (form: TargetForm) : SetAsideField option =
-    if targetNeedAfter shown form then
+    if targetSetAsideAfter shown form then
         Some { Value = targetSetAsideValue shown form; Locked = formFieldsLocked locks }
     else
         None

@@ -421,10 +421,10 @@ type UnderfundedResult =
 
 /// Nach welcher Formel BB den Fehlbetrag eines Targets rechnet (Zuordnungstabelle in budgeting-v7kfw).
 type UnderfundedRule =
-    /// NEED mit Datum und „Auffüllen bis“ oder ohne Wahl, oder TBD: aufrunden auf Cent von (Betrag − Übertrag)
+    /// NEED mit Datum und „Auffüllen bis“, ohne Wahl oder ohne Rhythmus, oder TBD: aufrunden auf Cent von (Betrag − Übertrag)
     /// / verbleibende Monate, dann − Zugewiesen.
     | DueDateRule of due: string
-    /// NEED mit Datum und „Zurücklegen“ (`NeedsWholeAmount = Some true`, budgeting-m4r3z): aufrunden auf Cent von
+    /// NEED mit Datum, Rhythmus und „Zurücklegen“ (`NeedsWholeAmount = Some true`, budgeting-m4r3z): aufrunden auf Cent von
     /// (Betrag − Zuweisungen der Periodenmonate vor dem gelesenen Monat) / verbleibende Monate, dann − Zugewiesen.
     /// Der Übertrag zählt nicht.
     | SetAsideDueRule of due: string
@@ -437,11 +437,21 @@ type UnderfundedRule =
     /// TB: Betrag − Verfügbar.
     | BalanceRule
 
+/// Kehrt das Target wieder, mit einem Abstand über 0?
+let private hasRhythm (rhythm: TargetRhythm) : bool =
+    match rhythm with
+    | Weeks n
+    | Months n
+    | Years n -> n > 0
+    | NoRhythm -> false
+
 /// Die Formel zu einem Target, in der Reihenfolge der Zuordnungstabelle geprüft. `Error` trägt den Grund,
 /// warum BB dieses Target nicht rechnet.
 let underfundedRuleOf (target: Target) : Result<UnderfundedRule, string> =
     match target.Kind, target.Date with
-    | Need, Some due when target.NeedsWholeAmount = Some true -> Ok (SetAsideDueRule due)
+    // „Zurücklegen“ nur mit Rhythmus: ohne ihn gibt es keine Periodenmonate, und ein einmaliges Ziel forderte jeden
+    // Monat neu. Ohne Rhythmus rechnet BB wie vor budgeting-m4r3z mit dem Übertrag (`DueDateRule`).
+    | Need, Some due when target.NeedsWholeAmount = Some true && hasRhythm target.Rhythm -> Ok (SetAsideDueRule due)
     | Need, Some due
     | TargetBalanceByDate, Some due -> Ok (DueDateRule due)
     | TargetBalanceByDate, None -> Error "TBD ohne Datum"
