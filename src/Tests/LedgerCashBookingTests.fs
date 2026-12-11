@@ -550,7 +550,7 @@ let adapterTests =
             // Verhindert den Bug, dass `pushNotPossibleReason` als `AccountNotFound` verpackt war und als
             // "Konto in YNAB nicht gefunden" im Ereignis `EntryPushToYnabFailed` landete (Review rv/backend).
             let create _ _ _ _ _ _ _ = async.Return (Ok "nie")
-            let push = Server.Api.entryPushWith (settingsFrom fakeYnab) create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
             let result = push (entry (freshAccount ()) -7m) |> Async.RunSynchronously
             Expect.equal (result |> Result.mapError ynabErrorText) (Error pushNotPossibleReason) "Satz beim Nutzer"
 
@@ -561,7 +561,7 @@ let adapterTests =
             let create importId flag _ _ _ ynabAccount request =
                 calls.Add((importId, flag, ynabAccount, request))
                 async.Return (Ok "ynab-neu")
-            let push = Server.Api.entryPushWith (settingsFrom fakeYnab) create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
             Expect.equal (push e |> Async.RunSynchronously) (Ok "ynab-neu") "gesendet"
             let expected = (planEntryPush [ account ] None [] [] e) |> Result.map (fun p -> p.ImportId, p.FlagColor, p.YnabAccountId, p.Request)
             Expect.equal (calls |> List.ofSeq |> List.map Ok) [ expected ] "genau der geplante Push"
@@ -643,7 +643,7 @@ let liveSinglePostTests =
             let entryId = oldCapture account
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
-            let push = Server.Api.entryPushWith (settingsFrom fakeYnab) (Server.YnabClient.createTransactionOn http) |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor (Server.YnabClient.createTransactionOn http) (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
             let outcome = retryPushToYnab (at.AddHours 1.0) loadEntryOrigin mirrorFindsNothing push noTrigger entryId |> Async.RunSynchronously
             Expect.equal outcome (Ok PushToYnabSent) "gesendet"
             Expect.equal (handler.Bodies |> Seq.map hasImportId |> List.ofSeq) [ false ] "ohne import_id trotz alter Verknüpfung"
@@ -654,7 +654,7 @@ let liveSinglePostTests =
             let entryId = comdirectImport account reference
             let handler = new PostRecorder()
             use http = new System.Net.Http.HttpClient(handler)
-            let push = Server.Api.entryPushWith (settingsFrom fakeYnab) (Server.YnabClient.createTransactionOn http) |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor (Server.YnabClient.createTransactionOn http) (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
             let mutable mirrors = 0
             let mirror () =
                 mirrors <- mirrors + 1
@@ -951,7 +951,7 @@ let lostPushAnswerTests =
             let _, firstPush = recordingPush (Error (YnabError.NetworkError "Zeitüberschreitung"))
             addCashBookingWith addCashExpense Bob at entryId (Some firstPush) noTrigger (booking account.Id) |> Async.RunSynchronously |> ignore
             let create _ _ _ _ _ _ _ = async.Return (Server.YnabClient.interpretCreateTransactionResponse 400 "{}")
-            let push = Server.Api.entryPushWith (settingsFrom fakeYnab) create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (settingsFrom fakeYnab) |> Async.RunSynchronously)
             match retryPushToYnab (at.AddHours 1.0) loadEntryOrigin mirrorFindsNothing push noTrigger entryId |> Async.RunSynchronously with
             | Ok (PushToYnabFailed _) -> ()
             | other -> failtest $"Fehlschlag erwartet, war: {other}"

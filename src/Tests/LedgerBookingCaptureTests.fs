@@ -7,7 +7,7 @@ module LedgerBookingCaptureTests
 //  * Konto und Ziel gegen den Bestand (`resolveLedgerBookingAccounts`, rein);
 //  * der Befehl `addLedgerBooking` gegen In-Memory-SQLite mit injizierten Werkzeugen, die nie
 //    YNAB erreichen und ihre Aufrufe aufzeichnen (Vorbild `LedgerTransferTests`);
-//  * "Erneut senden" eines Übertrags über das echte `Server.Api.entryPushWith`;
+//  * "Erneut senden" eines Übertrags über das echte `Server.Api.entryPushFor`;
 //  * "Rückgängig" (`discardCapturedBooking`): YNAB zuerst, dann `EntryDiscardedInBb`;
 //  * die Vorbelegung: Konto, heute im Berliner Kalender, Zuletzt-Chips, Kategorie zum Payee.
 
@@ -544,7 +544,7 @@ let retryTransferTests =
                     return Ok "ynab-retry"
                 }
             let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let push = Server.Api.entryPushWith (fun k -> async.Return (Map.tryFind k settings)) create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
             let result = retryPushToYnab now loadEntryOrigin mirrorFindsNothing push ignore entryId |> Async.RunSynchronously
             Expect.equal result (Ok PushToYnabSent) "gesendet"
             Expect.equal
@@ -565,7 +565,7 @@ let retryTransferTests =
                     return Ok "ynab-retry-2"
                 }
             let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-            let push = Server.Api.entryPushWith (fun k -> async.Return (Map.tryFind k settings)) create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> Async.RunSynchronously)
             retryPushToYnab now loadEntryOrigin mirrorFindsNothing push ignore entryId |> Async.RunSynchronously |> ignore
             Expect.equal (List.ofSeq sent) [ None, Some food.CategoryId ] "mit Kategorie"
     ]

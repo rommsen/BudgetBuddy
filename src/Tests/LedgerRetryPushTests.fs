@@ -302,7 +302,7 @@ let retryOpenCaptureTests =
             let create importId _ _ _ _ _ _ =
                 sent.Add importId
                 async.Return (Ok $"ynab-ay81j-{Guid.NewGuid()}")
-            let push = Server.Api.entryPushWith fakeSettings create |> Async.RunSynchronously
+            let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith fakeSettings |> Async.RunSynchronously)
             let other = observed $"ynab-ay81j-{Guid.NewGuid()}" ynab "jemand anderes"
             let result =
                 retryPushToYnab (at.AddHours 2.0) loadEntryOrigin (mirrorSeeing ynab [ other ]) push noTrigger entryId |> Async.RunSynchronously
@@ -358,7 +358,7 @@ let retryOpenCaptureTests =
             Expect.equal (eventTypesOf entryId) [ "EntryImportedFromComdirect"; "EntryPushToYnabFailed" ] "kein neuer Fehlschlag"
 
         testCase "Live: Erneut senden des Servers fragt bei einer Erfassung zuerst YNAB, ohne Einrichtung kein Push" <| fun () ->
-            // Belegt die Verdrahtung in `Api.fs` (`retryPushToYnabWith entryPush mirrorYnabBudget`): die
+            // Belegt die Verdrahtung in `Api.fs` (`retryPushToYnabWith` mit `entryPushFor` und `mirrorYnabBudget`): die
             // Test-Datenbank hat kein YNAB-Token, der echte Spiegel scheitert, also kein Push und kein Ereignis.
             // Ohne den Spiegel-Port schriebe der Push ein `EntryPushToYnabFailed` („No YNAB token configured“).
             // Mit Token erreichte der echte Spiegel YNAB; der Fall läuft nur ohne.

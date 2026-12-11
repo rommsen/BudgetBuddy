@@ -845,16 +845,15 @@ let private apiWirings =
       @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+target\s+portFor\s+today\s*(?:\n\s*\n|\z)"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
-      // Schalter „ohne YNAB“ (ynab-sync-t62zr): `retryPushToYnabWith`, `testYnabConnectionWith` und `withYnabToken` sind
+      // Schalter „ohne YNAB“ (ynab-sync-t62zr): `retryPushToYnabWith`, `testYnabConnectionWith`, `saveYnabTokenWith` und `withYnabToken` sind
       // mit Fake-Einstellungen und werfenden YNAB-Ports getestet (WithoutYnabSwitchTests), hier bleibt der Anschluss an
       // die echten Einstellungen und den echten Client.
-      @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.withoutYnabWith\s+Persistence\.Settings\.getSetting\)\s+entryPush\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+entryId\b"
+      @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.resolveWith\s+Persistence\.Settings\.getSetting\)\s+\(entryPushFor\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\)\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+entryId\b"
       @"\btestYnabConnection\s*=\s*fun\s*\(\)\s*->\s*testYnabConnectionWith\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\s+YnabClient\.getBudgetWithAccounts\b"
       @"\bgetBudgets\s*=\s*fun\s*\(\)\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\b"
       @"\bgetBudgetDetails\s*=\s*fun\s+budgetId\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s*->\s*YnabClient\.getBudgetWithAccounts\s+token\s+budgetId\)"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
-      @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
       // „Ist neu“ (banking-import-m7b3z): `confirmEntryIsNewWith` ist mit Fake-POST und leerem Token getestet, hier
       // bleibt der Anschluss an die echten Einstellungen, den echten POST und den Spiegel.
       @"\bconfirmEntryIsNew\s*=\s*fun\s+entryId\s*->\s*confirmEntryIsNewWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s+Ledger\.CommandHandlers\.triggerMirrorInBackground\s+DateTime\.UtcNow\s+entryId\b"
@@ -1159,7 +1158,6 @@ let hostedServiceGuardTests =
                   "let liveBudgetApi (setting: string -> Async<string option>) (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith setting livePort liveFramePort (fun () -> DateTime.UtcNow) berlinZone\n\n"
                   "let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =\n    liveBudgetApi Persistence.Settings.getSetting berlinZone\n\n"
                   "|> Remoting.fromValue (budgetApi berlinZone)\n"
-                  "let private entryPush () : Async<Ledger.CommandHandlers.EntryPush> =\n    entryPushWith Persistence.Settings.getSetting (YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n\n"
                   "addLedgerBooking = fun request -> addLedgerBookingWith liveLedgerBookingPorts (liveBerlinDay ()) DateTime.UtcNow request\n"
                   "discardCapturedBooking = fun entryId -> discardCapturedBookingWith liveLedgerBookingPorts DateTime.UtcNow entryId\n"
                   "let ledgerBookingPortsOn (http: System.Net.Http.HttpClient) : LedgerBookingPorts = {\n    Setting = Persistence.Settings.getSetting\n    LoadYnabCategories = YnabClient.getCategories\n    LoadYnabPayees = YnabClient.getPayees\n    Push = YnabClient.createTransactionOn http None None\n    Delete = YnabClient.deleteTransaction\n    NewEntryId = Ledger.Events.newEntryId\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n}\n"
@@ -1188,7 +1186,7 @@ let hostedServiceGuardTests =
                   "    destinationWith liveRunningChainPort Persistence.getConnection target portFor today\n\n"
                   "        let day, now = clock ()\n        return! budgetMonthFor target monthKeyText portFor (runningChain day) day now\n"
                   "        let day, now = clock ()\n        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now\n"
-                  "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)\n                entryPush\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
+                  "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)\n                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
                   "    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts\n"
                   "    getBudgets = fun () -> withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets\n"
                   "    getBudgetDetails = fun budgetId ->\n        withYnabToken Persistence.Settings.getSetting (fun token -> YnabClient.getBudgetWithAccounts token budgetId)\n"
@@ -1244,8 +1242,8 @@ let hostedServiceGuardTests =
                   "clock ()\n        return! budgetMonthFor", "clock ()\n        let day = today ()\n        return! budgetMonthFor", "Lesen mit zweitem Uhr-Aufruf für den Tag"
                   "clock ()\n        return! syncBudgetMonthFor", "clock ()\n        let now = utcNow ()\n        return! syncBudgetMonthFor", "Nachziehen mit zweitem Uhr-Aufruf für den Zeitpunkt"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
-                  "(fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)", "(fun () -> async.Return false)", "Erneut senden ohne Schalter"
-                  "YnabTarget.withoutYnabWith Persistence.Settings.getSetting)", "YnabTarget.withoutYnabWith (fun _ -> async.Return None))", "Erneut senden mit leerem Schalter"
+                  "(fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)", "(fun () -> async.Return (Error YnabTarget.NoTarget.TokenMissing))", "Erneut senden ohne Ziel"
+                  "YnabTarget.resolveWith Persistence.Settings.getSetting)", "YnabTarget.resolveWith (fun _ -> async.Return None))", "Erneut senden mit leeren Einstellungen"
                   "testYnabConnectionWith Persistence.Settings.getSetting", "testYnabConnectionWith (fun _ -> async.Return (Some \"t\"))", "Verbindungstest ohne Einstellungen"
                   "YnabClient.getBudgets YnabClient.getBudgetWithAccounts", "fakeBudgets YnabClient.getBudgetWithAccounts", "Verbindungstest ohne YNAB"
                   "withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets", "withYnabToken (fun _ -> async.Return (Some \"t\")) YnabClient.getBudgets", "Budget-Liste ohne Einstellungen"
@@ -1318,9 +1316,8 @@ let hostedServiceGuardTests =
                   "LoadYnabCategories = YnabClient.getCategories", "LoadYnabCategories = (fun _ _ -> async.Return (Ok []))", "Erfassen ohne YNAB-Kategorien"
                   "NewEntryId = Ledger.Events.newEntryId", "NewEntryId = (fun () -> festeId)", "Erfassen mit fester Id"
                   "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground", "TriggerMirror = ignore", "Erfassen ohne Spiegel"
-                  "entryPushWith Persistence.Settings.getSetting (YnabClient.createTransactionOn YnabClient.sharedHttpClient)", "entryPushWith Persistence.Settings.getSetting fakeCreate", "Erneut senden ohne YNAB"
+                  "(entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))", "(entryPushFor fakeCreate)", "Erneut senden ohne YNAB"
                   "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)", "(YnabClient.createTransactionOn fakeHttp)", "Erneut senden mit anderem Client"
-                  "entryPushWith Persistence.Settings.getSetting", "entryPushWith (fun _ -> async.Return None)", "Erneut senden ohne Settings"
                   "addLedgerBookingWith liveLedgerBookingPorts", "addLedgerBookingWith fakeBookingPorts", "Erfassen mit anderen Ports"
                   "(liveBerlinDay ()) DateTime.UtcNow request", "DateTime.UtcNow DateTime.UtcNow request", "Erfassen mit UTC-Tag"
                   "discardCapturedBookingWith liveLedgerBookingPorts", "discardCapturedBookingWith fakeBookingPorts", "Rückgängig mit anderen Ports"

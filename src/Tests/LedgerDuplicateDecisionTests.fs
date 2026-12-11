@@ -5,7 +5,7 @@ module LedgerDuplicateDecisionTests
 //  * reine Domäne: Codec der drei Ereignisse, `apply` samt Invarianten, die Entscheidung eines erneuten Abrufs;
 //  * die Befehle `confirmEntryIsNew`, `discardDuplicateEntry` und `restoreDiscardedDuplicate` gegen In-Memory-SQLite,
 //    Ports als Funktionswerte, die laut scheitern, wenn ein Befehl YNAB nicht rufen darf;
-//  * der Push nach „Ist neu“ über das echte `Server.Api.entryPushWith` (die `import_id` aus dem Kassenbuch);
+//  * der Push nach „Ist neu“ über das echte `Server.Api.entryPushFor` (die `import_id` aus dem Kassenbuch);
 //  * Replay mit allen drei Typen, Schreib-Sperre.
 
 open System
@@ -198,7 +198,7 @@ let domainTests =
 // Befehle
 // ============================================
 
-/// Der echte Einzel-Push (`Server.Api.entryPushWith`) mit einem Fake-POST, der die gesendete `import_id` mitschreibt,
+/// Der echte Einzel-Push (`Server.Api.entryPushFor`) mit einem Fake-POST, der die gesendete `import_id` mitschreibt,
 /// als Push mit YNAB-Ziel (`Some`, banking-import-m7b3z).
 let private recordingPush (answer: YnabResult<string>) =
     let sent = ResizeArray<string option>()
@@ -208,7 +208,7 @@ let private recordingPush (answer: YnabResult<string>) =
             return answer
         }
     let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
-    let push = Server.Api.entryPushWith (fun k -> async.Return (Map.tryFind k settings)) create |> run
+    let push = Server.Api.entryPushFor create (Server.YnabTarget.resolveWith (fun k -> async.Return (Map.tryFind k settings)) |> run)
     sent, Some push
 
 [<Tests>]
@@ -277,7 +277,7 @@ let commandTests =
             Expect.isFalse (entryOf entryId |> isHeldAsPossibleDuplicate) "wartet nicht mehr"
 
         // Der Live-Anschluss in `Api.fs` (`confirmEntryIsNewWith`): ohne YNAB-Ziel (leerer Token) kein POST und kein
-        // Spiegel, mit Ziel der POST über `entryPushWith` samt Spiegel.
+        // Spiegel, mit Ziel der POST über `entryPushOf` samt Spiegel.
         testCase "Ist neu über den Live-Anschluss: mit leerem Token ohne Push, mit Token und Budget mit Push" <| fun () ->
             let _, _, withoutTarget = seedHeld ()
             let noCreate _ _ _ _ _ _ (_: ManualTransactionRequest) : Async<YnabResult<string>> = noYnab "POST"

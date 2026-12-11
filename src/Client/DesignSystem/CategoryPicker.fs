@@ -31,8 +31,8 @@ open Client.DesignSystem.Tokens
 
 /// Ladezustand der Kategorien aus Sicht des Pickers (ledger-dmw83). `PickerLoading` zählt nur
 /// ohne vorhandene Liste; mit Liste (Nachladen) bleibt der Picker unverändert. `PickerFailed`
-/// trägt einen Grund, den der Hinweis statt des allgemeinen Satzes zeigt (etwa eine fehlende
-/// Einrichtung in den Settings); `None` zeigt den allgemeinen Satz.
+/// trägt einen Grund, den der Hinweis statt des allgemeinen Satzes zeigt (die Regeln übergeben
+/// den Fehlertext des Ladens); `None` zeigt den allgemeinen Satz.
 type PickerLoadState =
     | PickerReady
     | PickerLoading

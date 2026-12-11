@@ -143,8 +143,8 @@ gibt es keinen solchen Split: der Vollabruf der Generation 1 (ledger-nkwqb) hat 
 ## Nachtrag 2026-12-11 (ynab-sync-t62zr): Punkt 1 hängt am Schalter „ohne YNAB“
 Etappe 4 Punkt 7, Teil 1. Die Entscheidung „YNAB-Ziel aktiv“ bekommt den Schalter als dritten Wert: die Einstellung
 `without_ynab_since` (Zeitpunkt des Umschaltens in UTC, Zustand nach ADR 0083), einmal gesetzt, nie zurückgesetzt; jeder
-Wert, der nicht leer ist, gilt als gesetzt. `YnabTarget.decide token budget withoutYnabSince` gibt mit gesetztem Schalter
-nie ein Ziel, egal was in Token und Budget steht; ohne Schalter entscheidet es wie vorher. `YnabTarget.explain` nennt den
+Wert, der nicht leer ist, gilt als gesetzt. `YnabTarget.explain token budget withoutYnabSince` gibt mit gesetztem
+Schalter nie ein Ziel, egal was in Token und Budget steht; ohne Schalter entscheidet es wie vorher. Ohne Ziel nennt es den
 Grund (`WithoutYnab`, `TokenMissing`, `BudgetMissing`), `YnabTarget.resolveWith` liest die drei Einstellungen dafür,
 `readWith` und `activeWith` folgen. Kein Endpoint setzt den Schalter; das Umschalten (Knopf, letzter Vollabruf,
 Bestätigung) kommt mit ynab-sync-f21nv, bis dahin hat „ohne YNAB“ in der Produktion keinen Aufrufer. Den Token liest BB mit
@@ -157,7 +157,8 @@ Jede Stelle, die YNAB ruft oder das Ziel braucht, läuft über diese eine Entsch
   der Spiegel vor „Erneut senden“): ohne Ziel kein Lauf und kein Lauf-Status, mit dem Schalter das Ergebnis „BB läuft ohne
   YNAB.“; Öffnen des Kassenbuchs, PWA im Vordergrund, Push und Bob lösen so keinen Lauf aus.
 - „Erneut senden“ (`retryPushToYnabWith`): mit dem Schalter „BB läuft ohne YNAB.“ ohne Push, Spiegel und Ereignis;
-  `entryPushWith` liest das Ziel statt der beiden Schlüssel als Zeichenkette.
+  es liest das Ziel je Aufruf einmal (`resolveWith`), `entryPushFor` baut den Push aus demselben Ergebnis statt aus den
+  beiden Schlüsseln als Zeichenkette.
 - Budget-Seite (`budgetApiWith`): liest das Ziel je Anfrage über `readWith` und gibt es an die Wege weiter
   (`budgetFrameFor`, `budgetMonthFor`, `syncBudgetMonthFor`, `destinationFor`, `targetCheckWith` und alle Befehle tragen
   das Ziel statt Token und Budget). `retryTargetToYnab` und `writeAllTargetsToYnab` fragen `resolveWith` und melden ohne

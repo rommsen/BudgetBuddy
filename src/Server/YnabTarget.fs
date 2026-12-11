@@ -1,7 +1,7 @@
 /// Die eine Entscheidung „YNAB-Ziel aktiv“ (ADR 0112 Punkt 1, ledger-p4n7c). Das Ziel ist aktiv, wenn Token und
 /// Standard-Budget in den Einstellungen gesetzt sind und nicht leer oder nur aus Leerzeichen bestehen und BB nicht
-/// „ohne YNAB“ läuft (Etappe 4 Punkt 7, ynab-sync-t62zr). Ohne Ziel schreiben die Befehle nur in BB, und keine Stelle
-/// ruft YNAB.
+/// „ohne YNAB“ läuft (Etappe 4 Punkt 7, ynab-sync-t62zr). Die Entscheidung trifft `explain` (rein, mit Grund), gelesen
+/// über `resolveWith` und `readWith`. Ohne Ziel schreiben die Befehle nur in BB, und keine Stelle ruft YNAB.
 module Server.YnabTarget
 
 open System
@@ -42,20 +42,16 @@ let private isBlank (value: string option) : bool =
 /// Läuft BB ohne YNAB? Ja, sobald die Einstellung „ohne YNAB seit“ einen Wert hat, der nicht leer ist.
 let isWithoutYnab (withoutYnabSince: string option) : bool = not (isBlank withoutYnabSince)
 
-/// Die Entscheidung mit Grund, rein: mit „ohne YNAB“ nie ein Ziel, sonst beide Werte gesetzt und nicht leer oder nur
-/// Leerzeichen.
+/// Die Entscheidung selbst, rein, mit Grund: mit „ohne YNAB“ nie ein Ziel, sonst beide Werte gesetzt und nicht leer
+/// oder nur Leerzeichen. Fehlt beides, nennt sie den Token.
 let explain (tokenOpt: string option) (budgetOpt: string option) (withoutYnabSince: string option) : Result<YnabTarget, NoTarget> =
     if isWithoutYnab withoutYnabSince then Error NoTarget.WithoutYnab
     else
         match tokenOpt, budgetOpt with
-        | _ when isBlank tokenOpt -> Error NoTarget.TokenMissing
-        | _ when isBlank budgetOpt -> Error NoTarget.BudgetMissing
-        | Some token, Some budget -> Ok { Token = token; Budget = YnabBudgetId budget }
-        | _ -> Error NoTarget.TokenMissing
-
-/// Die Entscheidung selbst, rein: das Ziel aus `explain`, ohne Grund.
-let decide (tokenOpt: string option) (budgetOpt: string option) (withoutYnabSince: string option) : YnabTarget option =
-    explain tokenOpt budgetOpt withoutYnabSince |> Result.toOption
+        | Some token, Some budget when not (String.IsNullOrWhiteSpace token) && not (String.IsNullOrWhiteSpace budget) ->
+            Ok { Token = token; Budget = YnabBudgetId budget }
+        | token, _ when isBlank token -> Error NoTarget.TokenMissing
+        | _ -> Error NoTarget.BudgetMissing
 
 /// Token und Budget roh aus den Einstellungen, nur für die Entscheidung hier. Über ein Ziel entscheidet nur
 /// `resolveWith` (ynab-sync-t62zr: keine Stelle außerhalb liest beide Werte roh, um selbst zu entscheiden).
@@ -81,7 +77,7 @@ let resolveWith (setting: string -> Async<string option>) : Async<Result<YnabTar
         return explain tokenOpt budgetOpt since
     }
 
-/// Liest die Einstellungen und entscheidet (`decide`).
+/// Liest die Einstellungen und entscheidet (`resolveWith`), ohne Grund.
 let readWith (setting: string -> Async<string option>) : Async<YnabTarget option> =
     async {
         let! resolved = resolveWith setting
