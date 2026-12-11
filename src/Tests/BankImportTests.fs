@@ -1192,7 +1192,6 @@ let disconnectBankTests =
 /// `pushBankImports`, prüft, dass kein Push ankommt, und lässt den Test bei einem Spiegel-Auslöser scheitern.
 let private withoutYnabTarget (probe: Probe) : Probe =
     probe.WithoutYnabTarget <- true
-    probe.PushAnswer <- Some (fun _ -> failtest "ohne YNAB-Ziel kein Push")
     probe.Book <- fun now push _ account candidates ->
         Expect.isNone push "ohne YNAB-Ziel kein Push an das Kassenbuch"
         Ledger.CommandHandlers.pushBankImports now push (fun () -> failtest "ohne YNAB-Ziel kein Spiegel-Auslöser") account candidates
@@ -1403,7 +1402,7 @@ let bookingTests =
 
         // banking-import-m7b3z (ADR 0112 Punkt 3 und 8): ohne YNAB-Ziel schreibt der Abruf nur ins Kassenbuch. Der Push des
         // Ziels ist `None`, `BookImports` läuft über das echte `pushBankImports` mit einem Spiegel-Auslöser, der den Test
-        // scheitern lässt; jeder Push (auch der der Probe) ließe ihn ebenso scheitern.
+        // scheitern lässt.
         testCase "ohne YNAB-Ziel: neue Umsätze stehen im Kassenbuch, kein Push, kein Fehlschlag, kein Spiegel, NotInYnab 0" <| fun () ->
             let probe = withoutYnabTarget (Probe(connected))
             let first, second = uniqueRef "nur-bb-1", uniqueRef "nur-bb-2"

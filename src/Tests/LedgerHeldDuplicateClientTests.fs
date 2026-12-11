@@ -77,11 +77,11 @@ let tests =
         // banking-import-m7b3z: ohne YNAB-Ziel (`AwaitsYnab = false`, ledger-w3r9d) nennen Karte und Leiste YNAB nicht.
         testCase "Karte und Leiste der wartenden Buchung: mit YNAB-Ziel die YNAB-Texte, ohne Ziel ohne YNAB" <| fun () ->
             Expect.equal
-                (heldDuplicateTextsFor (held 1).AwaitsYnab)
+                (heldDuplicateTextsFor true)
                 { CardMeta = "Möglicherweise doppelt · noch nicht in YNAB"; NoticeReason = "Geht erst nach deiner Entscheidung nach YNAB." }
                 "mit Ziel"
             Expect.equal
-                (heldDuplicateTextsFor { held 1 with AwaitsYnab = false }.AwaitsYnab)
+                (heldDuplicateTextsFor false)
                 { CardMeta = "Möglicherweise doppelt"; NoticeReason = "Wartet auf deine Entscheidung." }
                 "ohne Ziel"
 

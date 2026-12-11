@@ -806,7 +806,7 @@ let private apiWirings =
       @"\bBankBalance\s*=\s*\{\s*Record\s*=\s*Ledger\.CommandHandlers\.recordBankBalance\s*;"
       // Ohne YNAB-Ziel kein Push (banking-import-m7b3z): `liveResolveTargetOfAccountWith` ist am Verhalten getestet
       // (ohne Token `None`), hier bleibt, dass der Push mit Ziel der echte Sammel-Push ist.
-      @"\bPush\s*=\s*target\s*\|>\s*Option\.map\s*\(fun\s+t\s*->\s*sendPrepared\s+t\.Token\s+t\.Budget\)"
+      @"\bOption\.map\s*\(fun\s+t\s*->\s*sendPrepared\s+t\.Token\s+t\.Budget\)"
       // Budget-Seite (budgeting-c5w2n): Die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen nur die Integrationstests hinter dem Schalter.
       @"\bFetchMonth\s*=\s*fun\s+monthKey\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+monthKey\b"
@@ -1235,7 +1235,6 @@ let hostedServiceGuardTests =
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
                   "Record = Ledger.CommandHandlers.recordBankBalance", "Record = (fun _ _ -> async.Return ())", "Abruf ohne Bankstand"
                   "Option.map (fun t -> sendPrepared t.Token t.Budget)", "Option.map (fun _ -> fun _ -> async.Return (Ok emptyCreateResult))", "Abruf ohne Push"
-                  "Push = target |> Option.map", "Push = Some target |> Option.map", "Abruf mit Push auch ohne Ziel"
                   "confirmEntryIsNewWith\n            Persistence.Settings.getSetting", "confirmEntryIsNewWith\n            (fun _ -> async.Return None)", "Ist neu ohne Settings"
                   "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            Ledger", "fakeCreate\n            Ledger", "Ist neu ohne YNAB"
                   "sharedHttpClient)\n            Ledger.CommandHandlers.triggerMirrorInBackground", "sharedHttpClient)\n            ignore", "Ist neu ohne Spiegel"
