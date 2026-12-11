@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:13 -- Review-Lauf: banking-import-xmn6m
+
+**Type:** Review / Review-Lauf
+**Bereich:** banking-import-xmn6m (5ee1dacb)
+**Agents:** review-backend, review-tests
+**Funde:** behoben 4, verworfen 0, Rückfrage 0, Ticket 0, Kann-Sammlung 1
+**Commits:** 1faff7cf
+**Verworfen:** keine. Satz zu 429 auch im TAN-Pfad als Ergänzung der vorhandenen Zeile in banking-import-asr13.
+**Verifikation:** VERIFY: PASS (dotnet 6966 grün, node 392 grün, Browser-Tests außer [fable] übersprungen)
+
+---
+
 ## 2026-12-11 09:06 -- Modeling / Captured: budgeting-ys1w7 - Report „Einnahmen und Ausgaben“ startet am PC wie am Handy (Einnahmen und Gruppen zu), dazu ein Schalter im Kopf, der alle Gruppen auf- oder zuklappt
 
 **Type:** Modeling / Capture
