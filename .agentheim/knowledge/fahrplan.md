@@ -4,7 +4,24 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 vormittags. Roman hat am 2026-12-11 deployt (Stand bis budgeting-rp097 samt Modeling); seitdem auf `main` banking-import-xmn6m samt Review-Fixes, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-11 mittags. Roman hat am 2026-12-11 deployt (Stand bis budgeting-rp097 samt Modeling); seitdem auf `main` banking-import-xmn6m, budgeting-ys1w7 und budgeting-mz7gg samt Review-Fixes, nicht gepusht, nicht deployt.
+
+- **2026-12-11 mittags (Budget ohne YNAB, Report-Gruppen):** budgeting-ys1w7 (Report startet am PC wie am Handy mit
+  Gruppen zu, Schalter für alle Gruppen) ist integriert (575598e6), Verifier PASS in Iteration 1. budgeting-mz7gg
+  (Budget ohne YNAB, Etappe 4 Punkt 1 Stufe 2) ist integriert (63d30c7b): nach dem Ankermonat zeigen Budget-Seite,
+  Übersicht, Picker und Targets prüfen BBs Zahlen aus der Kette, mit YNAB-Ziel steht bei Abweichung grau „YNAB: x“;
+  ohne Ziel kein YNAB-Aufruf, neuer Monat ohne Übernahme, Befehle nur in BB. Nachtrag Stufe 2 in ADR 0107. Verifier
+  FAIL in Iteration 1 (Weg Monat ohne Ziel nicht per Verhalten belegt), PASS in Iteration 2. Lesezeit mit 24 Monaten
+  Kette 16 bis 17 ms, aber mit dem Kassenbuch als Fake gemessen. `/review-agents` mit allen vier Agents: 3 kritische
+  Testlücken (Erfolg ohne Ziel, Picker an der Kette, YNAB-Stand bis zum Anker) und 20 weitere Funde behoben
+  (6a139558 bis 5ef85da8), darunter `WriteDestination` statt `BudgetTarget`, ein richtiger Satz in `NoBbMonthText`,
+  Schalter als `Button.quietToggle` nur mit wechselndem Namen. Neu im Backlog: budgeting-h4r7n (Historie ohne
+  YNAB-Ziel, blockt ynab-sync-t62zr).
+  Vor dem Schalter ynab-sync-t62zr: nach dem Deploy die Lesezeit von `getBudgetMonth` und Picker mit echten Daten
+  einmal im Log ansehen (Vorschlag review-backend).
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag, danach Prüfliste (Dezember zeigt BBs Wert, „YNAB: x“,
+  Report-Kopf). Dann budgeting-h4r7n verfeinern.
+
 
 - **2026-12-11 vormittags (Bankstand geprüft, Comdirect 429):** Prüfpunkt „Liefert die ING beim Abruf einen Saldo?“
   vom Conductor geprüft: beide ING-Konten haben einen Bankstand vom Abruf 05:40 UTC, kein „nicht abgerufen“ im Log.
@@ -1369,7 +1386,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Verfeinert am 2026-12-10 (Roman): umschalten, sobald alles gebaut ist, **ohne Rückweg** (BB holt nichts nach YNAB
    nach, YNAB bleibt bis zum 1. Februar Nachschlagewerk). Damit tritt der Spiegel-Fall oben nicht ein (mit Ziel geht
    jede neue Kategorie nach YNAB, nach dem Schalter spiegelt nichts mehr). Sichtbare YNAB-Texte verschwinden mit dem
-   Schalter, der Code danach. Folge: [ ] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen),
+   Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [ ] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, blockt den Schalter),
    [ ] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4), [ ] `ynab-sync-t62zr` (Schalter, letzter
    Vollabruf, Zielkonten aus dem Kassenbuch), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
    `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
