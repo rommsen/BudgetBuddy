@@ -4,7 +4,17 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 mittags. Roman hat am 2026-12-11 deployt (Stand bis budgeting-rp097 samt Modeling); seitdem auf `main` banking-import-xmn6m, budgeting-ys1w7 und budgeting-mz7gg samt Review-Fixes, nicht gepusht, nicht deployt.
+Zuletzt aktualisiert: 2026-12-11 mittags (2). Roman hat am 2026-12-11 deployt (Stand bis budgeting-rp097 samt Modeling); seitdem auf `main` banking-import-xmn6m, budgeting-ys1w7, budgeting-mz7gg und budgeting-h4r7n samt Review-Fixes, nicht gepusht, nicht deployt.
+
+- **2026-12-11 mittags (Historie ohne YNAB-Ziel):** budgeting-h4r7n (Historie ohne YNAB-Ziel) ist integriert (7ad3efdf),
+  Verifier PASS in Iteration 1. Ohne YNAB-Ziel zeigen Tab Historie und Allgemeine Historie eine Bewegung ohne Ergebnis
+  als „geschrieben“ wie der Bericht nach dem Befehl (Entscheidung Roman), mit Ziel bleibt „noch offen“. In der
+  Produktion ändert sich nichts, solange Token und Budget gesetzt sind; kein Punkt für die Prüfliste.
+  `/review-agents` mit review-backend und review-tests: 3 Funde behoben (8d99e6b8, ea240186), darunter Historie-Tests
+  ohne echte YNAB-Ports; eine Zeile in der Kann-Sammlung budgeting. Gate VERIFY: PASS (dotnet 6999, node 392).
+  **Nächster Schritt:** Deploy nur auf Romans Auftrag, danach Prüfliste (Dezember zeigt BBs Wert, „YNAB: x“,
+  Report-Kopf) und die Lesezeit von `getBudgetMonth` im Log. Dann ynab-sync-t62zr (Schalter) verfeinern; budgeting-h4r7n
+  blockt ihn nicht mehr.
 
 - **2026-12-11 mittags (Budget ohne YNAB, Report-Gruppen):** budgeting-ys1w7 (Report startet am PC wie am Handy mit
   Gruppen zu, Schalter für alle Gruppen) ist integriert (575598e6), Verifier PASS in Iteration 1. budgeting-mz7gg
