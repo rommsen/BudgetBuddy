@@ -494,6 +494,37 @@ let private commandTests =
             Expect.equal ((categoryIn month food).OpenWriteBack, (categoryIn month rent).OpenWriteBack) (None, None) "nichts offen"
             expectNoYnabEvents conn
 
+        // budgeting-m4r3z: „Zurücklegen“ mit Fälligkeit ohne YNAB-Ziel. Target 365 € jährlich, fällig 1.1. des Folgejahrs,
+        // angelegt im November: Periode ab November. Im November 200 zugewiesen, Vortrag aus dem Anker 100. Im Dezember
+        // zählen nur die 200: ceil((365 − 200) / 2) = 82,50. Mit dem Übertrag (300) wären es 32,50.
+        testCase "Ohne YNAB-Ziel weist Targets anwenden bei Zurücklegen den Fehlbetrag aus den Zuweisungen der Periode zu" <| fun () ->
+            let y = freshYear ()
+            let october, november, december = $"{y}-10-01", $"{y}-11-01", $"{y}-12-01"
+            let conn, connect = bbDb (Some (anchorOf october 100000L [ food, 0L; rent, 100000L ]))
+            use _ = conn
+            let input, ledger = ledgerOf []
+            let inNovember = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input november) connect)
+            let wanted =
+                { NewGoal = eur 365000L; NewDate = Some $"{y + 1}-01-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = Some true }
+            match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
+            | Ok (Ok (TargetWritten _)) -> ()
+            | other -> failtest $"Target erwartet: {other}"
+            CommandHandlers.assignMoneyIn connect inNovember t0 november november { CategoryId = rent; Assigned = eur 200000L; CommandId = None }
+            |> run
+            |> reportOf
+            |> allWritten
+            let inDecember = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input december) connect)
+            let preview =
+                match CommandHandlers.previewIn ledger connect inDecember t0 december december |> run with
+                | Ok p -> p
+                | Error e -> failtest $"Vorschau erwartet: {ynabErrorText e}"
+            match CommandHandlers.applyIn ledger connect inDecember t0 december december preview |> run with
+            | Ok (Applied report) ->
+                allWritten report
+                Expect.equal (report.Lines |> List.map (fun l -> l.CategoryId, l.NewAssigned)) [ rent, eur 82500L ] "geschrieben: 82,50"
+            | other -> failtest $"Angewendet erwartet: {other}"
+            Expect.equal (categoryIn (readWithout (sourceOf connect input december) ledger connect december) rent).Assigned (eur 82500L) "Soll in BB"
+
         testCase "Target ändern, Pause, Targets anwenden und Erneut senden laufen nur in BB, ohne Markierung „nicht in YNAB“" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
