@@ -64,12 +64,13 @@ test("Blatt-Tests: Untertests stehen statt ihres Elterntests, Suiten nicht", () 
   assert.deepEqual(browserLeaves(leaves, new Set(["/x/a.test.mjs"])).map((l) => l.name), ["[layout] u1", "[fokus] u2", "[fable] neben der Suite"]);
 });
 
-test("Kennung: jede der sechs Kennungen wird am Anfang des Namens erkannt", () => {
+test("Kennung: jede der sieben Kennungen wird am Anfang des Namens erkannt", () => {
   assert.deepEqual(testTag("[layout] Breiten von 320 bis 1920 px"), { tag: "layout" });
   assert.deepEqual(testTag("[fokus] Der Fokus bleibt im Feld"), { tag: "fokus" });
   assert.deepEqual(testTag("[tastatur] Pfeile wechseln die Zeile"), { tag: "tastatur" });
   assert.deepEqual(testTag("[scroll] Die Liste scrollt mit"), { tag: "scroll" });
   assert.deepEqual(testTag("[fable] Beträge stehen deutsch"), { tag: "fable" });
+  assert.deepEqual(testTag("[worker] Der Worker antwortet selbst"), { tag: "worker" });
   assert.deepEqual(testTag("[flow:geld-zuweisen] Zeile wählen, Betrag tippen"), { tag: "flow", flow: "geld-zuweisen" });
 });
 

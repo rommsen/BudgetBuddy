@@ -104,7 +104,7 @@ export function selectScope({ paths, full = false }) {
 }
 
 /// Die Browser-Tests, die bei `ohne-browser` nicht laufen: jede Kennung außer `[fable]`.
-export const BROWSER_SKIP_PATTERN = "^\\[(?:layout|fokus|tastatur|scroll|flow:[^\\]]*)\\] ";
+export const BROWSER_SKIP_PATTERN = "^\\[(?:layout|fokus|tastatur|scroll|worker|flow:[^\\]]*)\\] ";
 
 /// Die Dateien eines `ohne-browser`-Laufs: ohne Playwright ganz, mit Playwright nur bei einem `[fable]`-Test.
 export function reducedFiles(files, read) {

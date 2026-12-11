@@ -85,6 +85,7 @@ export const TAGS = {
   tastatur: "Tastatur-Ereignisse im echten DOM",
   scroll: "Scrollen und Scrollposition",
   fable: "gilt nur im Fable-Kompilat (Dezimalrechnung, Datumsformate, Netzfehler des Remoting-Proxys)",
+  worker: "Verhalten des Service Workers im gebauten Stand (Routen, respondWith, Cache)",
   flow: "der eine Happy Path eines Nutzerflusses aus FLOWS",
 };
 
