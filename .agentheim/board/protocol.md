@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 12:27 -- Modeling / Captured: budgeting-m4r3z - "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** BB rechnet Targets mit Fälligkeit immer wie Auffüllen bis; bei Zurücklegen zählt YNAB den Übertrag nicht (Grundsteuer Dez 2026: BB 0, YNAB 58,39). Wahl im Formular und Formel nach Flag.
+
+---
+
 ## 2026-12-11 11:44 -- Work session ended
 
 **Type:** Work / Session end
