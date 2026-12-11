@@ -46,6 +46,7 @@ Research reports relevant to more than one BC (or to the project as a whole). BC
 reports are listed in each BC's `INDEX.md`.
 
 <!-- research-global:start -->
+- **ynab-funktionen-katalog-2026-12-11** — Katalog der YNAB-Funktionen Stand Ende 2026 (Cost to Be Me und Expected Income, Auto-Assign, Snooze, Focused Views, Assign-Modus, Undo, Reports, Mobil, MCP) mit Abgleich gegen BB — `knowledge/research/ynab-funktionen-katalog-2026-12-11.md`
 - **farbschema-neon-dark-2026-11-07** — Farbschema für das dunkle Neon-Theme: Rollen, Kontraste nach WCAG, Prüfung der heutigen Tokens, Vorschlags-Palette, Lena-Farbe vs. Flags (Etappe 1, ADR 0086) — `knowledge/research/farbschema-neon-dark-2026-11-07.md`
 - **seitenlayout-liste-detail-2026-11-07** — Layout-Regeln für Liste plus Detail am Handy und PC, Alternativen zu horizontalen Leisten, Navigation mit 3 bis 5 Zielen (Etappe 1, ADR 0086) — `knowledge/research/seitenlayout-liste-detail-2026-11-07.md`
 <!-- research-global:end -->

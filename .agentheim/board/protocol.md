@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:28 -- Research: YNAB-Funktionen, die Roman nicht nutzt
+
+**Type:** Research
+**Requested by:** user
+**Report:** knowledge/research/ynab-funktionen-katalog-2026-12-11.md
+**Review:** PASS (iteration 3)
+**Summary:**
+- Expected Income (seit 26.02.2025) steht neben Cost to Be Me (Summe der Monatstargets); nach den Quellen ein Planungswert, Wirkung auf Ready to Assign unbelegt. Deckt den Kindergeld-Fall (Zuweisen vor Eingang) vermutlich nicht.
+- YNAB hat mehr Zuweis-Werkzeuge als BB: sechs Auto-Assign-Varianten, Focused Views, Assign-Modus mit Fund Group und Add Half, Undo, Notizen.
+- Keine Primärquelle für Leihen zwischen Kategorien, Szenarien oder Mehrwährung; keine Benachrichtigungen zu Targets.
+
+---
+
 ## 2026-12-11 09:17 -- Batch started: [budgeting-mz7gg, budgeting-ys1w7]
 
 **Type:** Work / Batch start
