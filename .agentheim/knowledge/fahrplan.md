@@ -4,8 +4,9 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 19:50. Deployt ist weiter der Stand 901cf9e1 (2026-12-11 14:55). Auf `main` liegen seitdem
-banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes, nicht deployt, nicht nach GitHub gepusht.
+Zuletzt aktualisiert: 2026-12-11 19:55. Deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
+gepusht.
 
 - **2026-12-11 abends (Abruf nur gegen das Kassenbuch, Firefox-Worker):** banking-import-rw1j5 (Abruf prüft Duplikate und
   Order-ID nur gegen das Kassenbuch) ist integriert (55d23ee0): Comdirect und ING lesen keine YNAB-Buchungen mehr, buchen
@@ -17,7 +18,7 @@ banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes, nicht deployt, 
   für die abgelöste YNAB-Id und ein lautes Scheitern statt stillem Push bei einem unsicheren Duplikat ohne Treffer.
   Neue Browser-Kennung `[worker]` (Entscheidung Roman). Gate VERIFY: PASS (dotnet 7014, node 463). Ein Gate-Lauf hing
   40 min in `scripts/remoting-roundtrip.test.mjs` (Worker änderte Server-Dateien während des Laufs), danach nicht mehr.
-  **Nächster Schritt:** Deploy nur auf Romans Auftrag. Danach Prüfliste: Gegenprobe Firefox mit Proxy-Neustart
+  **Nächster Schritt:** Deployt (19:55). Prüfliste: Gegenprobe Firefox mit Proxy-Neustart
   (Conductor startet den Proxy), neuer Satz an der Wartemarke, „Übertrag schlägt Payee“. Vorschlag:
   `/architecture-review banking-import` (11 erledigte Tasks seit dem letzten Bestandsreview) und
   `/architecture-review budgeting`. Danach ynab-sync-t62zr (Schalter) verfeinern.
