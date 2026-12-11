@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 35
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-m7b3z** — "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB, „Ist neu“ bucht ohne Push" (feature) — `todo/banking-import-m7b3z-import-push-ohne-ynab-ziel.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -61,7 +62,6 @@ research touching this BC, and concept synthesis pages.
 ### Backlog
 <!-- backlog-list:start -->
 - **banking-import-tjdjg** — "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (spike) — `backlog/banking-import-tjdjg-comdirect-per-fints-recherche.md`
-- **banking-import-m7b3z** — "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB" (feature) — `backlog/banking-import-m7b3z-import-push-ohne-ynab-ziel.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`
 <!-- backlog-list:end -->

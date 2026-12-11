@@ -1,7 +1,7 @@
 ---
 id: banking-import-m7b3z
 title: "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB, „Ist neu“ bucht ohne Push"
-status: backlog
+status: todo
 type: feature
 context: banking-import
 created: 2026-12-06
