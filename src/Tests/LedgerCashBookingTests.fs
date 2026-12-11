@@ -434,9 +434,8 @@ let adapterTests =
     <| testList "Ledger Barbuchung (Adapter mit Ports)" [
         testCase "Import-Push und erzwungener Import ohne gespiegeltes Kassenbuch-Konto: Fehler vor jedem Schreiben" <| fun () ->
             let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", Guid.NewGuid().ToString() ])
-            match Server.Api.importTargetWith setting "ynab_default_account_id" 3 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (count, message)) ->
-                Expect.equal count 3 "nennt die Buchungen"
+            match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
+            | Error message ->
                 Expect.stringContains message "Jetzt spiegeln" "sagt, was zu tun ist"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
@@ -444,9 +443,8 @@ let adapterTests =
             // Verhindert den Bug, dass `Guid.Parse` bei kaputtem `ynab_default_account_id` warf und
             // Roman nur "Interner Fehler im Server" sah (Review rv/backend).
             let setting = settingsFrom (fakeYnab @ [ "ynab_default_account_id", "keine-guid" ])
-            match Server.Api.importTargetWith setting "ynab_default_account_id" 2 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (count, message)) ->
-                Expect.equal count 2 "nennt die Buchungen"
+            match Server.Api.importTargetWith setting "ynab_default_account_id" |> Async.RunSynchronously with
+            | Error message ->
                 Expect.equal message Server.Api.importAccountInvalidText "fester Satz"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
@@ -456,7 +454,7 @@ let adapterTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let setting = settingsFrom (fakeYnab @ [ "ynab_ing_account_id", guid.ToString() ])
-            match Server.Api.importTargetWith setting "ynab_ing_account_id" 1 |> Async.RunSynchronously with
+            match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
             | Ok (target, ynabAccount, ledgerAccount) ->
                 Expect.equal (ynabAccount, ledgerAccount.Id) (ynabIdOf account, account.Id) "Konto unter dem genannten Schlüssel"
                 Expect.isSome target "mit Token und Budget ein YNAB-Ziel"
@@ -470,8 +468,8 @@ let adapterTests =
             let account = mirroredAccount ()
             let (YnabAccountId guid) = ynabIdOf account
             let setting = settingsFrom (fakeYnab @ [ importAccountSettingKey, guid.ToString() ])
-            match Server.Api.importTargetWith setting "ynab_ing_account_id" 1 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (_, message)) ->
+            match Server.Api.importTargetWith setting "ynab_ing_account_id" |> Async.RunSynchronously with
+            | Error message ->
                 Expect.equal message Server.Api.importNotConfiguredText "nicht eingerichtet"
             | other -> failtest $"Fehler erwartet, war: {other}"
             Expect.equal
@@ -509,7 +507,7 @@ let adapterTests =
                 let ingAccount = mirroredAccount ()
                 let (YnabAccountId comdirectGuid) = ynabIdOf comdirectAccount
                 let setting = settingsFrom (ynab @ [ importAccountSettingKey, comdirectGuid.ToString() ])
-                match Server.Api.importTargetWith setting importAccountSettingKey 1 |> Async.RunSynchronously with
+                match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
                 | Ok (target, ynabAccount, ledgerAccount) ->
                     Expect.equal (target, ynabAccount, ledgerAccount.Id) (None, ynabIdOf comdirectAccount, comdirectAccount.Id) "Konto ohne Ziel"
                 | other -> failtest $"Ziel erwartet, war: {other}"
@@ -529,26 +527,22 @@ let adapterTests =
 
         testCase "ohne YNAB-Ziel und ohne Import-Konto: der Satz nennt nur das Konto, nicht Token und Budget" <| fun () ->
             let setting = settingsFrom []
-            match Server.Api.importTargetWith setting importAccountSettingKey 1 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (_, message)) ->
-                Expect.equal message Server.Api.importAccountMissingText "eigener Satz"
+            match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
+            | Error message ->
+                Expect.equal message "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus." "eigener Satz ohne Token und Budget"
             | other -> failtest $"Fehler erwartet, war: {other}"
             Expect.equal
                 ((Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously |> Result.map ignore)
-                (Error Server.Api.importAccountMissingText)
+                (Error "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus.")
                 "das Ziel des Abrufs ebenso"
-            Expect.isFalse (Server.Api.importAccountMissingText.Contains "Token") "kein Token"
-            Expect.isFalse (Server.Api.importAccountMissingText.Contains "Budget") "kein Budget"
-            Expect.stringContains Server.Api.importAccountMissingText "Import-Konto" "nennt das Konto"
 
         testCase "ohne YNAB-Ziel: ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern wie mit Ziel" <| fun () ->
-            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey 2 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (count, message)) ->
-                Expect.equal (count, message) (2, Server.Api.importAccountInvalidText) "ungültig"
+            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey |> Async.RunSynchronously with
+            | Error message ->
+                Expect.equal message Server.Api.importAccountInvalidText "ungültig"
             | other -> failtest $"Fehler erwartet, war: {other}"
-            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey 3 |> Async.RunSynchronously with
-            | Error (SyncError.YnabImportFailed (count, message)) ->
-                Expect.equal count 3 "nennt die Buchungen"
+            match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey |> Async.RunSynchronously with
+            | Error message ->
                 Expect.stringContains message "Jetzt spiegeln" "nicht gespiegelt"
             | other -> failtest $"Fehler erwartet, war: {other}"
 
