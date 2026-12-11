@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 23:04 -- Batch started: [ynab-sync-t62zr]
+
+**Type:** Work / Batch start
+**Tasks:** ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-11 22:41 -- Modeling / Promoted: ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
 
 **Type:** Modeling / Promote
