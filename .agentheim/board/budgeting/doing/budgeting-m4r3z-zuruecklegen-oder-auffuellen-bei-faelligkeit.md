@@ -1,7 +1,7 @@
 ---
 id: budgeting-m4r3z
 title: "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl"
-status: todo
+status: doing
 type: bug
 context: budgeting
 created: 2026-12-11
