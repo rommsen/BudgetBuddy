@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 10:57 -- Review-Lauf: budgeting-ys1w7, budgeting-mz7gg
+
+**Type:** Review / Review-Lauf
+**Bereich:** budgeting-ys1w7, budgeting-mz7gg (575598e6, 63d30c7b)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 23, verworfen 1, Rückfrage 0, Ticket 0, Kann-Sammlung 1 (dazu 1 Notiz an budgeting-h4r7n, 1 Zeile im Fahrplan)
+**Commits:** 6a139558, 05809cc4, 9e7c3b85, bb2421a8, 926e57e5, 5ecc6951, 5ef85da8
+**Verworfen:** Umbenennung von SetAllGroups (gleiche Form wie das bestehende ToggleFold, Nutzen klein).
+**Verifikation:** VERIFY: PASS (dotnet 6993 grün, node 460 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-11 10:22 -- Task verified and completed: budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
 
 **Type:** Work / Task completion

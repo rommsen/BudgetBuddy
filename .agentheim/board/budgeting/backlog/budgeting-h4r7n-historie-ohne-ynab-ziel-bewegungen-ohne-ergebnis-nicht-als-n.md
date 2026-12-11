@@ -31,3 +31,8 @@ Bewegung dauerhaft als „noch offen“ da, im Alltag sichtbar.
 - [ ] GIVEN kein YNAB-Ziel WHEN eine Zuweisung ohne Ergebnis-Ereignis in der Historie steht THEN zeigt sie keinen
       Status „noch offen“. Handler-Test auf eigener Datenbank.
 - [ ] GIVEN ein YNAB-Ziel WHEN eine Zeile ohne Ergebnis steht THEN bleibt „noch offen“ (bestehende Tests grün).
+## Notes (Review-Lauf 2026-12-11)
+review-backend zu budgeting-mz7gg: `unsentOutcome` gilt für jeden gespeicherten Bericht, auch für eine Entscheidung,
+die noch unter YNAB-Ziel festgehalten und nie gesendet wurde; sie steht nach dem Umschalten als `Written` im Bericht.
+Eine alte Zeile `Failed` bleibt dagegen für immer `Failed`, „Erneut senden“ (`retryFailedIn` mit `OnlyInBb`) ändert
+daran nichts. Beim Verfeinern mitbedenken.
