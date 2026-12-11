@@ -1154,7 +1154,8 @@ export const STATES = [
       await (mobile ? bars.first() : bars.last()).click();
     },
   },
-  // budgeting-k8wq3: Tab Target einer Kategorie mit Target, Target speichern ohne Scrollen im 500-px-Sheet.
+  // budgeting-k8wq3: Tab Target einer Kategorie mit Target, Target speichern ohne Scrollen im 500-px-Sheet. Mit dem
+  // Feld „Art“ (budgeting-m4r3z).
   {
     name: "budget-target",
     route: "/budget",
@@ -1163,6 +1164,8 @@ export const STATES = [
     open: async (page, { mobile }) => {
       await openInspector(page, mobile, "Essen", "Target");
       await page.locator('[data-testid="target-amount"] input:visible').waitFor();
+      // budgeting-m4r3z: Essen hat ein NEED-Target, das Feld „Art“ steht unter dem Rhythmus.
+      await page.locator('[data-testid="target-set-aside-choice"]:visible').waitFor();
     },
     primary: (page) => page.locator('[data-testid="target-save"] button:visible'),
     keyboard: {

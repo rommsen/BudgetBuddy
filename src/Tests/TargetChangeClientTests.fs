@@ -140,7 +140,7 @@ let private visibilityTests =
             let form entry = { formOf onTrip with DateInput = Some entry }
             Expect.equal
                 (targetFormState (Some dated) (form DateField.EmptyDate))
-                (FormChanged { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = None })
+                (FormChanged { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None })
                 "leer löscht"
             Expect.equal (targetFormState (Some dated) (form (DateField.ValidDate (DateTime(2027, 6, 1))))) FormUnchanged "gleiches Datum"
         }
@@ -185,7 +185,7 @@ let private flowTests =
                 Expect.equal month current "Monat"
                 Expect.equal
                     request
-                    { CategoryId = tripId; Shown = Some (targetOf 50m); Wanted = Some { NewGoal = eur 60m; NewDate = Some "2027-06-01"; NewRhythm = KeepRhythm; NewDay = None }; CommandId = None }
+                    { CategoryId = tripId; Shown = Some (targetOf 50m); Wanted = Some { NewGoal = eur 60m; NewDate = Some "2027-06-01"; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }; CommandId = None }
                     "Auftrag"
             | _, None -> failtest "Auftrag erwartet"
             let running, cmd, _ = update SaveTarget typed
@@ -456,14 +456,56 @@ let private createTests =
             Expect.isTrue (tabForm typed (categoryOf typed holidayId) |||> formCanSave) "mit Betrag"
             Expect.equal
                 (requestOf typed)
-                { CategoryId = holidayId; Shown = None; Wanted = Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None }; CommandId = None }
+                { CategoryId = holidayId; Shown = None; Wanted = Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = Some true }; CommandId = None }
                 "monatlich"
             let yearly = typed |> step (TargetRhythmChanged Yearly) |> step (TargetDateChanged (DateField.ValidDate (DateTime(2027, 6, 1))))
             Expect.equal
                 (requestOf yearly).Wanted
-                (Some { NewGoal = eur 50m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None })
+                (Some { NewGoal = eur 50m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = Some true })
                 "jährlich mit Datum"
             Expect.isTrue (sends SaveTarget yearly) "ohne Warnung gesendet"
+        }
+    ]
+
+// budgeting-m4r3z: das Feld „Art“ mit „Zurücklegen“ und „Auffüllen bis“.
+let private setAsideTests =
+    let form = emptyTargetForm tripId current
+    let quarterly whole = { targetOf 365m with Rhythm = Months 3; Day = None; Date = Some "2027-02-01"; NeedsWholeAmount = whole }
+    testList "Tab Target: Zurücklegen oder Auffüllen bis" [
+        test "Vorbelegt ist die Wahl der Regel, ohne Wahl kein Segment, beim Anlegen Zurücklegen" {
+            Expect.equal (targetSetAsideValue (Some (quarterly (Some true))) form) (Some true) "Zurücklegen"
+            Expect.equal (targetSetAsideValue (Some (quarterly (Some false))) form) (Some false) "Auffüllen bis"
+            Expect.equal (targetSetAsideValue (Some (quarterly None)) form) None "keine Wahl"
+            Expect.equal (targetSetAsideValue None form) (Some true) "Anlegen"
+        }
+        test "Das Feld steht nur bei NEED, auch alle 3 Monate, und ist gesperrt, solange gespeichert wird" {
+            let idle = { Waits = false; Running = None; WaitHint = None }
+            let saving = { idle with Waits = true; Running = Some SavingTarget }
+            Expect.equal (targetSetAsideField (Some (quarterly None)) idle form) (Some { Value = None; Locked = false }) "alle 3 Monate"
+            Expect.equal (targetSetAsideField (Some (quarterly (Some false))) saving form) (Some { Value = Some false; Locked = true }) "gesperrt"
+            let balance = { quarterly None with Kind = TargetBalance }
+            Expect.isNone (targetSetAsideField (Some balance) idle form) "TB"
+            Expect.isSome (targetSetAsideField (Some balance) idle (formChooseRhythm Monthly (Some balance) idle form)) "Wechsel auf NEED"
+            Expect.equal (formChooseSetAside false saving form) form "während des Speicherns keine Eingabe"
+        }
+        test "Die Wahl im Formular landet im Entwurf, die gezeigte Wahl ist keine Änderung" {
+            let refill = onTrip |> step (TargetSetAsideChanged false)
+            Expect.equal
+                (requestOf refill).Wanted
+                (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = Some false })
+                "Auffüllen bis"
+            Expect.isFalse
+                (tabForm (onTrip |> step (TargetSetAsideChanged true)) (trip 50m) |||> formCanSave)
+                "Zurücklegen steht schon"
+            let created = onHolidayWithout current |> step (TargetAmountChanged "50") |> step (TargetSetAsideChanged false)
+            Expect.equal ((requestOf created).Wanted |> Option.bind (fun d -> d.NewNeedsWholeAmount)) (Some false) "Anlegen mit Auffüllen bis"
+        }
+        test "Ohne Wahl der Regel bleibt sie beim Speichern stehen" {
+            let shown = quarterly None
+            let typed = formTypeAmount "400" { Waits = false; Running = None; WaitHint = None } form
+            match targetFormState (Some shown) typed with
+            | FormChanged draft -> Expect.equal draft.NewNeedsWholeAmount None "bleibt"
+            | other -> failtest $"Änderung erwartet: {other}"
         }
     ]
 
@@ -535,7 +577,7 @@ let private changeTests =
             let friday = model |> step (TargetWeekdayChanged 5)
             Expect.equal
                 (requestOf friday).Wanted
-                (Some { NewGoal = eur 25m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 5 })
+                (Some { NewGoal = eur 25m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 5; NewNeedsWholeAmount = None })
                 "Freitag"
             Expect.isFalse (targetWeeklyAfter (Some (targetOf 50m)) (formOf onTrip)) "monatlich ohne Wochentag"
             let switched = onTrip |> step (TargetRhythmChanged Weekly) |> step (TargetWeekdayChanged 3)
@@ -1031,7 +1073,7 @@ let private dateTests =
             Expect.isTrue (targetDateShown (Some weekly) (formOf removed)) "nach dem Leeren weiter sichtbar"
             Expect.equal
                 (requestOf removed).Wanted
-                (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 3 })
+                (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = KeepRhythm; NewDay = Some 3; NewNeedsWholeAmount = None })
                 "entfernt"
         }
         test "GIVEN Datum bei monatlich getippt WHEN Wechsel auf wöchentlich THEN das ungespeicherte Datum fällt aus dem Entwurf" {
@@ -1052,14 +1094,14 @@ let private dateTests =
         }
         test "GIVEN Anlegen mit Datum bei monatlich WHEN wöchentlich angelegt THEN der Auftrag trägt kein Datum" {
             let typed = onHolidayWithout current |> step (TargetAmountChanged "50") |> step (TargetDateChanged june)
-            Expect.equal (requestOf typed).Wanted (Some { NewGoal = eur 50m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Monthly; NewDay = None }) "monatlich mit Datum"
+            Expect.equal (requestOf typed).Wanted (Some { NewGoal = eur 50m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = Some true }) "monatlich mit Datum"
             let weekly = typed |> step (TargetRhythmChanged Weekly) |> step (TargetWeekdayChanged 3)
             let saved, cmd, _ = update SaveTarget weekly
             Expect.isNonEmpty cmd "gesendet"
             Expect.equal saved.TargetCall (TargetSaving (holidayId, current, SavingTarget, FromTargetTab)) "Aufruf läuft"
-            Expect.equal (requestOf weekly).Wanted (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Weekly; NewDay = Some 3 }) "wöchentlich ohne Datum"
+            Expect.equal (requestOf weekly).Wanted (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Weekly; NewDay = Some 3; NewNeedsWholeAmount = Some true }) "wöchentlich ohne Datum"
             let lateDate = weekly |> step (TargetDateChanged june)
-            Expect.equal (requestOf lateDate).Wanted (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Weekly; NewDay = Some 3 }) "auch ein spätes Datum geht nicht mit"
+            Expect.equal (requestOf lateDate).Wanted (Some { NewGoal = eur 50m; NewDate = None; NewRhythm = SetRhythm Weekly; NewDay = Some 3; NewNeedsWholeAmount = Some true }) "auch ein spätes Datum geht nicht mit"
         }
         test "Das Feld heißt Fällig am bei monatlich und jährlich, sonst Datum" {
             Expect.equal (targetDateLabel (Some Monthly)) "Fällig am" "monatlich"
@@ -1099,4 +1141,4 @@ let tests =
 // budgeting-xp46a, Korrekturen aus budgeting-g2ty9
 [<Tests>]
 let createAndChangeTests =
-    testList "Target anlegen und Art wechseln im Client" [ createTests; changeTests; warnWalkTests; reviewTests; askWalkTests; perCategoryTests; dateTests ]
+    testList "Target anlegen und Art wechseln im Client" [ createTests; setAsideTests; changeTests; warnWalkTests; reviewTests; askWalkTests; perCategoryTests; dateTests ]

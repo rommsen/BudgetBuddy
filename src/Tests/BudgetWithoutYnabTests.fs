@@ -497,7 +497,7 @@ let private commandTests =
         testCase "Target ändern, Pause, Targets anwenden und Erneut senden laufen nur in BB, ohne Markierung „nicht in YNAB“" <| fun () ->
             let conn, connect, source, ledger, target, november = commandSetup ()
             use _ = conn
-            let wanted = { NewGoal = eur 50000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None }
+            let wanted = { NewGoal = eur 50000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
             match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"
@@ -641,7 +641,7 @@ let private historyHandlerTests =
             CommandHandlers.assignMoneyIn connect target t0 november november { CategoryId = rent; Assigned = eur 40000L; CommandId = None } |> run |> reportOf |> allWritten
             let move = { Source = CategorySide food; Target = CategorySide rent; Amount = eur 8000L; CommandId = None }
             CommandHandlers.moveMoneyIn connect target t0 november november move |> run |> reportOf |> allWritten
-            let wanted = { NewGoal = eur 60000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None }
+            let wanted = { NewGoal = eur 60000L; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None }
             match CommandHandlers.changeTargetIn connect None t0 november november { CategoryId = rent; Shown = None; Wanted = Some wanted; CommandId = None } |> run with
             | Ok (Ok (TargetWritten (Some _))) -> ()
             | other -> failtest $"Target erwartet: {other}"

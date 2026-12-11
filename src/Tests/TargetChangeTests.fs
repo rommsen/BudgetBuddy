@@ -33,10 +33,10 @@ let private targetOf (kind: TargetKind) (goal: decimal) (date: string option) : 
 let private fifty = targetOf Need 50m None
 
 let private draft (goal: decimal) (date: string option) : TargetDraft =
-    { NewGoal = eur goal; NewDate = date; NewRhythm = KeepRhythm; NewDay = None }
+    { NewGoal = eur goal; NewDate = date; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
 
 let private created (frequency: TargetFrequency) (goal: decimal) (date: string option) : TargetDraft =
-    { NewGoal = eur goal; NewDate = date; NewRhythm = SetRhythm frequency; NewDay = None }
+    { NewGoal = eur goal; NewDate = date; NewRhythm = SetRhythm frequency; NewDay = None; NewNeedsWholeAmount = None }
 
 let private request (categoryId: Guid) (shown: Target option) (wanted: TargetDraft option) : TargetChangeRequest =
     { CategoryId = categoryId; Shown = shown; Wanted = wanted; CommandId = None }
@@ -116,6 +116,26 @@ let private weekdayTests =
         test "GIVEN ein wöchentliches Target am Montag WHEN ein Entwurf ohne Wochentag nur den Betrag ändert THEN bleibt Montag" {
             Expect.equal (targetAfter (Some (weekly (Some 1))) (draft 30m None)) (Ok { weekly (Some 1) with Goal = eur 30m }) "Montag bleibt"
         }
+        // budgeting-m4r3z: „Zurücklegen“ oder „Auffüllen bis“ kommt aus dem Entwurf.
+        test "Zurücklegen oder Auffüllen bis: der Entwurf setzt die Wahl, ohne Wahl bleibt sie, Anlegen übernimmt sie" {
+            Expect.equal
+                (targetAfter (Some fifty) { draft 50m None with NewNeedsWholeAmount = Some false })
+                (Ok { fifty with NeedsWholeAmount = Some false })
+                "Auffüllen bis"
+            Expect.equal (targetAfter (Some fifty) (draft 60m None)) (Ok { fifty with Goal = eur 60m }) "ohne Wahl bleibt Zurücklegen"
+            Expect.equal
+                (targetAfter None { created Monthly 50m None with NewNeedsWholeAmount = Some true })
+                (Ok { Goal = eur 50m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = Some true; Day = None; CreatedIn = None })
+                "Anlegen mit Zurücklegen"
+            Expect.equal
+                (targetAfter (Some (targetOf TargetBalance 300m None)) { created Monthly 50m None with NewNeedsWholeAmount = Some false })
+                (Ok { Goal = eur 50m; Rhythm = Months 1; Kind = Need; Date = None; NeedsWholeAmount = Some false; Day = None; CreatedIn = None })
+                "Wechsel der Art auf NEED nimmt den Entwurf"
+            Expect.equal
+                (targetAfter (Some (targetOf TargetBalance 300m None)) { draft 300m None with NewNeedsWholeAmount = Some true })
+                (Error TargetSetAsideKindText)
+                "TB bleibt TB"
+        }
         test "Ein monatliches Target behält seinen Tag, wenn nur der Betrag sich ändert" {
             Expect.equal (targetAfter (Some fifty) (draft 60m None)) (Ok { fifty with Goal = eur 60m }) "Tag 15 bleibt"
         }
@@ -126,12 +146,12 @@ let private weekdayTests =
                   BudgetEvent.TargetSet { Rule = weekly (Some day); EffectiveFrom = "2026-11" } ]
             let underfundedWith (day: int) =
                 match ruleAt "2026-11" (setOn day) with
-                | Some rule -> Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty
+                | Some rule -> Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty Map.empty
                 | None -> failtest "Regel erwartet"
             Expect.equal (underfundedWith 2) (Domain.Computed (eur 100m)) "vier Dienstage zu 25 €"
             Expect.equal (underfundedWith 0) (Domain.Computed (eur 125m)) "fünf Sonntage zu 25 €"
             match ruleAt "2026-11" (setOn 1 |> List.take 1) with
-            | Some rule -> Expect.equal (Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty) (Domain.NotComputed "NEED wöchentlich ohne Wochentag") "ohne Tag"
+            | Some rule -> Expect.equal (Domain.underfunded rule "2026-11-01" (eur 0m) (eur 0m) (eur 0m) (eur 0m) Map.empty Map.empty) (Domain.NotComputed "NEED wöchentlich ohne Wochentag") "ohne Tag"
             | None -> failtest "Regel erwartet"
         }
     ]
@@ -336,6 +356,25 @@ let private flowTests =
             Expect.equal weeklyNow (Some { weekly (Some 1) with CreatedIn = Some current }) "wöchentlich am Montag"
             Expect.equal (changeOk current (request k weeklyNow None)) None "entfernt"
             Expect.equal (streamTypes k) [ "TargetSet"; "TargetSet"; "TargetSet"; "TargetRemoved" ] "je eins"
+
+        testCase "Speichern mit Auffüllen bis hält ein TargetSet mit NeedsWholeAmount = Some false fest" <| fun () ->
+            // budgeting-m4r3z: die Wahl aus dem Formular landet in BBs Regel.
+            let k = Guid.NewGuid()
+            let quarterly = { fifty with Rhythm = Months 3; Day = None; Date = Some "2027-02-01" }
+            takeOver k quarterly
+            changeOk current (request k (Some quarterly) (Some { draft 365m (Some "2027-02-01") with NewNeedsWholeAmount = Some false }))
+            |> ignore
+            use conn = global.Persistence.getConnection ()
+            let rules =
+                match Budgeting.Persistence.loadBudgetEventsOn conn (Budgeting.Persistence.InStream (streamIdOf (TargetStream k))) with
+                | Ok events ->
+                    events
+                    |> List.choose (fun e ->
+                        match e.Event with
+                        | BudgetEvent.TargetSet p -> Some p.Rule.NeedsWholeAmount
+                        | _ -> None)
+                | Error e -> failtest e
+            Expect.equal rules [ Some false ] "ein TargetSet mit Auffüllen bis"
 
         testCase "Steht BB schon auf dem Wunsch, hängt nichts an" <| fun () ->
             let k = Guid.NewGuid()
@@ -935,7 +974,7 @@ let private lossTests =
 // ============================================
 
 let private boundaryTests =
-    let wanted goal date = Some { NewGoal = goal; NewDate = date; NewRhythm = KeepRhythm; NewDay = None }
+    let wanted goal date = Some { NewGoal = goal; NewDate = date; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
     let req goal date : TargetChangeRequest = request (Guid.NewGuid()) (Some fifty) (wanted goal date)
     let errorsOf month r =
         match Server.Validation.validateTargetChange current month r with
@@ -973,7 +1012,7 @@ let private boundaryTests =
         }
         test "Anlegen ohne Rhythmus und Anlegen mit 0 € werden an der Grenze mitgesammelt" {
             let create goal rhythm : TargetChangeRequest =
-                request (Guid.NewGuid()) None (Some { NewGoal = goal; NewDate = None; NewRhythm = rhythm; NewDay = None })
+                request (Guid.NewGuid()) None (Some { NewGoal = goal; NewDate = None; NewRhythm = rhythm; NewDay = None; NewNeedsWholeAmount = None })
             Expect.equal (errorsOf current (create (eur 0m) KeepRhythm)) [ TargetRhythmMissingText; TargetCreateZeroText ] "beide"
             Expect.isEmpty (errorsOf current (create (eur 50m) (SetRhythm Monthly))) "50 € monatlich geht"
         }
@@ -987,6 +1026,14 @@ let private boundaryTests =
             Expect.isEmpty (one None { created Weekly 25m None with NewDay = Some 3 }) "neu wöchentlich mit Tag"
             Expect.isEmpty (one (Some fifty) { created Weekly 25m None with NewDay = Some 0 }) "Wechsel auf wöchentlich mit Tag"
             Expect.isEmpty (errorsOf current (request (Guid.NewGuid()) (Some (weekly None)) None)) "entfernen geht immer"
+        }
+        // budgeting-m4r3z: verhindert eine Wahl „Zurücklegen“ oder „Auffüllen bis“ an einem Target, das kein NEED ist.
+        test "Zurücklegen oder Auffüllen bis an einem TB- oder MF-Target lehnt die Grenze ab" {
+            let one kind wanted = errorsOf current (request (Guid.NewGuid()) (Some (targetOf kind 300m None)) (Some wanted))
+            Expect.equal (one TargetBalance { draft 300m None with NewNeedsWholeAmount = Some false }) [ TargetSetAsideKindText ] "TB"
+            Expect.equal (one MonthlyFunding { draft 300m None with NewNeedsWholeAmount = Some true }) [ TargetSetAsideKindText ] "MF"
+            Expect.isEmpty (one MonthlyFunding { created Monthly 300m None with NewNeedsWholeAmount = Some true }) "Wechsel auf NEED geht"
+            Expect.isEmpty (one Need { draft 300m None with NewNeedsWholeAmount = Some false }) "NEED geht"
         }
         test "Über die BudgetApi: Target ändern ohne Einrichtung, mit Uhr und Monatsart aus Berlin" {
             Budgeting.Persistence.initializeBudgetingSchema ()

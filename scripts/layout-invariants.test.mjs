@@ -266,7 +266,8 @@ test("[layout] Gegenbeweis Invariante 6: Spaltenköpfe, die sichtbar unter das P
 });
 
 test("[layout] Gegenbeweis Invariante 7: ein Primärknopf unter dem Rand des Sheets meldet Scrollen", async () => {
-  const hits = await brokenFinds("budget-target", HANDY_WIDTH, 7, ".bottom-sheet.active .sheet-body { padding-top: 2000px; }");
+  // Seit budgeting-m4r3z steht „Target speichern“ am Handy im festen Fuß des Sheets: der Fuß wird nach unten geschoben.
+  const hits = await brokenFinds("budget-target", HANDY_WIDTH, 7, ".bottom-sheet.active .rule-sheet-footer { padding-top: 2000px; }");
   assert.ok(hits.some((v) => v.selector.includes("target-save")), hits.map(formatViolation).join("\n"));
 });
 

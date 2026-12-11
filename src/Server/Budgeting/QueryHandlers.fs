@@ -343,13 +343,17 @@ let private pageMonthOf
         | Ok paused ->
             let! first = firstEntryForPage ledger
             let! periodActivity = periodActivityForPage ledger first targets monthKey
+            // Das Zugewiesen der Periodenmonate für „Zurücklegen“ (budgeting-m4r3z). Nicht lesbar: der Grund steht im
+            // Log, diese Targets sind nicht gerechnet, das Lesen scheitert nicht.
+            let! periodAssigned = CommandHandlers.loadPeriodAssigned connect targets monthKey
+            let periodAssigned = periodAssigned |> Result.defaultValue Map.empty
             let! activity = monthActivityForPage ledger first raw
             let! deactivated = deactivatedForPage connect raw
             // Erst deaktivieren (budgeting-sn2sn), dann den Stand gegenüber YNAB eintragen: beide ändern nur ihr
             // eigenes Feld, die Folge ändert nichts am Ergebnis; so bekommt eine weggelassene Kategorie keinen Stand.
             let month =
                 bbMonthOf assignments activity raw
-                |> toBudgetMonthWith assignments periodActivity targets paused
+                |> toBudgetMonthWith assignments periodActivity periodAssigned targets paused
                 |> applyDeactivation deactivated
             let compared =
                 match comparison with

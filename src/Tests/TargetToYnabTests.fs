@@ -90,6 +90,13 @@ let private diffTests =
             Expect.equal plan.Calls [ { emptyGoalPatch with GoalTarget = SendValue 25000L } ] "nur der Betrag"
             Expect.isEmpty plan.Gaps "der Wochentag bleibt in YNAB"
 
+        testCase "Gleiche Art und alle 3 Monate: Auffüllen bis geht allein als goal_needs_whole_amount false, ohne goal_frequency" <| fun () ->
+            // budgeting-m4r3z: BB schreibt die Wahl aus dem Formular, auch bei einem Rhythmus, den BB nicht anlegen kann.
+            let inYnab = rule (Months 3) 365m (Some "2027-02-01")
+            let plan = planGoalWrite (Some inYnab) (Some { inYnab with NeedsWholeAmount = Some false })
+            Expect.equal plan.Calls [ { emptyGoalPatch with NeedsWholeAmount = Some false } ] "nur die Art"
+            Expect.isEmpty plan.Gaps "das Flag ist keine Lücke"
+
         testCase "Gleiche Form: Datum entfernen sendet goal_target_date null" <| fun () ->
             let inYnab = rule (Months 1) 50m (Some "2027-01-01")
             Expect.equal
@@ -281,7 +288,7 @@ let private request (k: Guid) (shown: Target option) (wanted: TargetDraft option
     { CategoryId = k; Shown = shown; Wanted = wanted; CommandId = None }
 
 let private draft (goal: decimal) : TargetDraft =
-    { NewGoal = eur goal; NewDate = None; NewRhythm = KeepRhythm; NewDay = None }
+    { NewGoal = eur goal; NewDate = None; NewRhythm = KeepRhythm; NewDay = None; NewNeedsWholeAmount = None }
 
 let private change connect (f: FakeGoals) (r: TargetChangeRequest) =
     match CommandHandlers.changeTargetWith connect f.Port now current current r |> run with
@@ -323,7 +330,7 @@ let private flowTests =
         testCase "Jährlich mit Datum anlegen: zwei Aufrufe in der Reihenfolge aus ADR 0072 Punkt 5" <| fun connect ->
             let k = Guid.NewGuid()
             let f = FakeGoals [ k, "Versicherung", None ]
-            let wanted = { NewGoal = eur 1200m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None }
+            let wanted = { NewGoal = eur 1200m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = None }
             change connect f (request k None (Some wanted)) |> ignore
             Expect.equal
                 (List.ofSeq f.Calls |> List.map snd)
@@ -349,7 +356,7 @@ let private flowTests =
             let k = Guid.NewGuid()
             let f = FakeGoals [ k, "Versicherung", None ]
             f.FailOn <- Some (2, YnabError.InvalidResponse "HTTP 500")
-            let wanted = { NewGoal = eur 1200m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None }
+            let wanted = { NewGoal = eur 1200m; NewDate = Some "2027-06-01"; NewRhythm = SetRhythm Yearly; NewDay = None; NewNeedsWholeAmount = None }
             change connect f (request k None (Some wanted)) |> ignore
             let reason = openTargetWrite (stream connect k) |> Option.map (fun o -> o.Reason)
             let failure = ynabErrorText (YnabError.InvalidResponse "HTTP 500")

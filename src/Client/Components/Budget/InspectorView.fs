@@ -460,8 +460,10 @@ let inspectorSheet (pin: InspectorPin option) (model: Model) (shown: BudgetGroup
             []
             [ choice ]
     | Some (selected, month, (category, groupName)), _, _ ->
+        // Im Tab Target steht „Target speichern“ im festen Fuß (budgeting-m4r3z), die anderen Tabs haben keinen.
         BottomSheet.inspector
-            (props category.Name (Some $"{groupName} · {monthLabel month.Month}") true)
+            { props category.Name (Some $"{groupName} · {monthLabel month.Month}") true with
+                Footer = Components.Budget.TargetEditView.sheetFooter model category dispatch }
             (sheetStepper model shown dispatch @ [ pinButton pin category ])
             [ sheetRetries model dispatch
               inspectorTabBar model dispatch ]

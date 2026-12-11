@@ -73,7 +73,7 @@ let private domainTests =
         testCase "Auch über die Seite: ohne Abweichung zeigt jede Kategorie YNABs Verfügbar und den Vortrag des Stands" <| fun () ->
             let page =
                 bbMonthOf (Some (agreeing snapshot)) (ynabActivity snapshot) snapshot
-                |> toBudgetMonthWith (Some (agreeing snapshot)) (Some Map.empty) Map.empty Set.empty
+                |> toBudgetMonthWith (Some (agreeing snapshot)) (Some Map.empty) Map.empty Map.empty Set.empty
             let shown = page.Groups |> List.collect (fun g -> g.Categories)
             Expect.equal (shown |> List.map (fun c -> c.Id, c.Available)) [ a, eur 45m; b, eur 160m ] "YNABs Verfügbar"
             Expect.equal page.ToBeBudgeted (eur 200m) "YNABs Zu verteilen"

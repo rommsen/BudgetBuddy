@@ -443,7 +443,7 @@ let suggestionTests =
             let weekly = { target Need (Weeks 1) 30m with Date = Some "2027-03-01"; Day = Some 2 }
             for shown in [ weekly; { target MonthlyFunding (Months 1) 100m with Day = Some 6 }; target Need (Years 1) 1200m ] do
                 let s = (fromAverage (Some shown) 212.01m).Value
-                Expect.equal s.Draft { NewGoal = s.InRhythm; NewDate = shown.Date; NewRhythm = KeepRhythm; NewDay = keptWeekday shown } $"{shown.Rhythm}"
+                Expect.equal s.Draft { NewGoal = s.InRhythm; NewDate = shown.Date; NewRhythm = KeepRhythm; NewDay = keptWeekday shown; NewNeedsWholeAmount = None } $"{shown.Rhythm}"
                 Expect.equal (targetAfter (Some shown) s.Draft) (Ok { shown with Goal = s.InRhythm }) $"{shown.Kind} {shown.Rhythm}: nur der Betrag"
         }
 
@@ -452,7 +452,7 @@ let suggestionTests =
             Expect.equal row.Group WithoutTarget "Kein Target"
             Expect.equal
                 (row.Suggestion |> Option.map (fun s -> s.Draft))
-                (Some { NewGoal = eur 10m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None })
+                (Some { NewGoal = eur 10m; NewDate = None; NewRhythm = SetRhythm Monthly; NewDay = None; NewNeedsWholeAmount = None })
                 "monatliches NEED"
         }
 

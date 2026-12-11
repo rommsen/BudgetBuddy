@@ -93,6 +93,41 @@ let loadPeriodActivity
             return! loadPeriodActivityAfter ledger first targets monthKey
     }
 
+/// Das Zugewiesen der früheren Periodenmonate aller Targets mit „Zurücklegen“ und Fälligkeit (budgeting-m4r3z,
+/// `setAsideMonthsNeeded`): eine Abfrage über alle Monats-Streams dieser Monate (`loadMonthsEventsWith`), gefaltet je
+/// Monat (`periodAssignedOf`). Ohne solchen Monat kein Lesen. Ein Lesefehler kommt als `Error`, der Grund steht im Log.
+let loadPeriodAssigned
+    (connect: unit -> SqliteConnection)
+    (targets: Map<Guid, Target>)
+    (monthKey: string)
+    : Async<Result<Map<Guid, Map<string, Money>>, string>> =
+    async {
+        match setAsideMonthsNeeded targets monthKey with
+        | [] -> return Ok Map.empty
+        | months ->
+            let! events = loadMonthsEventsWith connect months
+            return events |> Result.map (periodAssignedOf (setAsideCategoriesNeeded targets monthKey))
+    }
+
+/// Die Meldung, wenn vor der Vorschau oder Targets anwenden die Zuweisungen der Periode nicht lesbar sind
+/// (budgeting-m4r3z).
+[<Literal>]
+let PeriodAssignedUnreadableText =
+    "Die Zuweisungen der Periode sind nicht lesbar. BB rechnet den Fehlbetrag deshalb nicht und weist nichts zu."
+
+/// Das Zugewiesen der Periodenmonate vor einer Planung mit Fehlbetrag (`loadPeriodAssigned`). Scheitert das Lesen,
+/// kommt ein `Error` mit `PeriodAssignedUnreadableText`.
+let private periodAssignedForCommand
+    (connect: unit -> SqliteConnection)
+    (targets: Map<Guid, Target>)
+    (monthKey: string)
+    : Async<Result<Map<Guid, Map<string, Money>>, YnabError>> =
+    async {
+        match! loadPeriodAssigned connect targets monthKey with
+        | Ok assigned -> return Ok assigned
+        | Error _ -> return Error (YnabError.LocalReadFailed PeriodAssignedUnreadableText)
+    }
+
 /// Die Meldung, wenn vor der Vorschau oder Targets anwenden das Kassenbuch nicht lesbar ist (budgeting-hbhzf).
 [<Literal>]
 let PeriodActivityUnreadableText =
@@ -507,6 +542,20 @@ let private periodActivityIfNeeded
             return loaded |> Result.map Some
     }
 
+/// Das Zugewiesen der Periodenmonate für einen Befehl mit Fehlbetrag (`ledger` gegeben, budgeting-m4r3z), sonst leer
+/// ohne Lesen: ohne Fehlbetrag braucht der Befehl es nicht.
+let private periodAssignedIfNeeded
+    (ledger: LedgerActivityPort option)
+    (connect: unit -> SqliteConnection)
+    (targets: Map<Guid, Target>)
+    (monthKey: string)
+    : Async<Result<Map<Guid, Map<string, Money>>, YnabError>> =
+    async {
+        match ledger with
+        | None -> return Ok Map.empty
+        | Some _ -> return! periodAssignedForCommand connect targets monthKey
+    }
+
 /// Der Monat, auf dem ein Befehl plant (ADR 0084, Nachtrag): unter der schon gehaltenen Sperre beobachten,
 /// dann die BB-Pausen und BBs Targets lesen und alles zum Monat mit BBs Soll zusammenführen. Scheitert das Lesen
 /// von YNAB, die Übernahme des Monats, die Beobachtung, die Target-Übernahme (`targetRulesForCommand`) oder das
@@ -537,8 +586,11 @@ let private preparedMonth
                     match! periodActivityIfNeeded ledger targets monthKey with
                     | Error e -> return Error e
                     | Ok activity ->
-                        let month = toBudgetMonthWith (Some observed.Fold.Categories) activity targets paused observed.Raw
-                        return Ok (month, paused, observed.Fold, observed.Raw)
+                        match! periodAssignedIfNeeded ledger connect targets monthKey with
+                        | Error e -> return Error e
+                        | Ok assigned ->
+                            let month = toBudgetMonthWith (Some observed.Fold.Categories) activity assigned targets paused observed.Raw
+                            return Ok (month, paused, observed.Fold, observed.Raw)
     }
 
 /// Die Faltung eines Monats ohne YNAB-Ziel (budgeting-mz7gg): von der jüngsten Übernahme an oder, ohne Übernahme, von
@@ -583,8 +635,11 @@ let private preparedMonthIn
                             match! periodActivityIfNeeded ledger targets monthKey with
                             | Error e -> return Error e
                             | Ok activity ->
-                                let month = toBudgetMonthWith (Some fold.Categories) activity targets paused raw
-                                return Ok (month, paused, fold, raw)
+                                match! periodAssignedIfNeeded ledger connect targets monthKey with
+                                | Error e -> return Error e
+                                | Ok assigned ->
+                                    let month = toBudgetMonthWith (Some fold.Categories) activity assigned targets paused raw
+                                    return Ok (month, paused, fold, raw)
         }
 
 // ============================================
@@ -669,9 +724,12 @@ let previewIn
                         match! periodActivityForCommand ledger targets monthKey with
                         | Error e -> return Error e
                         | Ok activity ->
-                            return!
-                                toBudgetMonthWith (Some fold.Categories) (Some activity) targets paused raw
-                                |> planWithoutDeactivated connect raw
+                            match! periodAssignedForCommand connect targets monthKey with
+                            | Error e -> return Error e
+                            | Ok assigned ->
+                                return!
+                                    toBudgetMonthWith (Some fold.Categories) (Some activity) assigned targets paused raw
+                                    |> planWithoutDeactivated connect raw
     })
 
 /// `previewIn` mit YNAB-Ziel.

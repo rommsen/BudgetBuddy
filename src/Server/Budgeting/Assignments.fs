@@ -112,6 +112,24 @@ let foldMonth (events: (Guid * BudgetEvent) list) : MonthFold =
     | None -> { Categories = events |> List.fold applyEvent Map.empty }
     | Some index -> { Categories = events |> List.skip index |> List.fold applyEvent Map.empty }
 
+/// Das Zugewiesen je Kategorie und früherem Periodenmonat für „Zurücklegen“ mit Fälligkeit (budgeting-m4r3z): je
+/// Monat ("YYYY-MM-01") mit mindestens einem Ereignis im Monats-Stream die Faltung (`foldMonth`, Verschiebungen sind
+/// eingerechnet), je Kategorie aus `categoryIds` ihr Soll in Euro, ohne Eintrag 0. Ein Monat ohne Ereignis fehlt, BB
+/// hat ihn nie gelesen oder übernommen; `underfunded` rechnet dann nicht (keine stille 0). Rein.
+let periodAssignedOf
+    (categoryIds: Guid list)
+    (eventsByMonth: Map<string, (Guid * BudgetEvent) list>)
+    : Map<Guid, Map<string, Shared.Domain.Money>> =
+    let folds =
+        eventsByMonth
+        |> Map.toList
+        |> List.filter (fun (_, events) -> not (List.isEmpty events))
+        |> List.map (fun (month, events) -> month, foldMonth events)
+    categoryIds
+    |> List.distinct
+    |> List.map (fun id -> id, folds |> List.map (fun (month, fold) -> month, euroOfMilliunits (stateOf fold id).Assigned) |> Map.ofList)
+    |> Map.ofList
+
 /// Die Faltung ohne YNAB-Ziel (budgeting-mz7gg, ADR 0112 Punkt 4 für das Budget): Ohne Ziel ist keine Rückschreibung
 /// offen. Jede Kategorie gilt als bestätigt auf ihrem Soll und ihrem Weggeschoben, `Open` ist leer. Damit trägt die
 /// Seite keine Markierung „offen“, und eine neue Entscheidung zieht nichts zurück (`withdrawalsFor`). Rein.

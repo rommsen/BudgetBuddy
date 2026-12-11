@@ -27,7 +27,7 @@ let private need (goal: decimal) (rhythm: TargetRhythm) : Target =
 /// Periode: jeder frühere Monat, den die Rechnung braucht, hat Aktivität 0.
 let private computeMoved (target: Target) (month: string) (assigned: decimal) (movedAway: decimal) (carryover: decimal) (activity: decimal) =
     let quiet = periodMonthsOf target month |> List.map (fun m -> m, eur 0m) |> Map.ofList
-    underfunded target month (eur assigned) (eur movedAway) (eur carryover) (eur activity) quiet
+    underfunded target month (eur assigned) (eur movedAway) (eur carryover) (eur activity) quiet Map.empty
 
 /// Wie `computeMoved`, ohne Weggeschobenes.
 let private compute (target: Target) (month: string) (assigned: decimal) (carryover: decimal) (activity: decimal) =
@@ -35,7 +35,7 @@ let private compute (target: Target) (month: string) (assigned: decimal) (carryo
 
 /// Fehlbetrag mit der Aktivität früherer Monate `earlier` ("YYYY-MM-01", Betrag).
 let private computeWith (target: Target) (month: string) (assigned: decimal) (carryover: decimal) (activity: decimal) (earlier: (string * decimal) list) =
-    underfunded target month (eur assigned) (eur 0m) (eur carryover) (eur activity) (earlier |> List.map (fun (m, a) -> m, eur a) |> Map.ofList)
+    underfunded target month (eur assigned) (eur 0m) (eur carryover) (eur activity) (earlier |> List.map (fun (m, a) -> m, eur a) |> Map.ofList) Map.empty
 
 let private computed (amount: decimal) = Computed (eur amount)
 
@@ -344,6 +344,60 @@ let private ruleTests =
                 Expect.equal (computeWith premium "2026-12-01" 0m 0m 0m paidInMarch) (computed 5.81m) "März zählt"
         ]
 
+        // budgeting-m4r3z: Bei NEED mit Fälligkeit entscheidet die Wahl „Zurücklegen“ oder „Auffüllen bis“
+        // (`NeedsWholeAmount`), was als gedeckt zählt. Target „Set Aside Another 365 € alle 3 Monate, fällig
+        // 1.2.2027“, Beträge erfunden.
+        testList "Zurücklegen oder Auffüllen bis mit Fälligkeit" [
+            let quarterly (choice: bool option) = { need 365m (Months 3) with Date = Some "2027-02-01"; NeedsWholeAmount = choice }
+            let december = "2026-12-01"
+            let january = "2027-01-01"
+            let setAside
+                (target: Target)
+                (month: string)
+                (assigned: decimal)
+                (carryover: decimal)
+                (activity: decimal)
+                (earlierActivity: (string * decimal) list)
+                (earlierAssigned: (string * decimal) list)
+                =
+                let money pairs = pairs |> List.map (fun (m, a) -> m, eur a) |> Map.ofList
+                underfunded target month (eur assigned) (eur 0m) (eur carryover) (eur activity) (money earlierActivity) (money earlierAssigned)
+
+            testCase "GIVEN Zurücklegen mit Übertrag aus der vorigen Periode WHEN im Dezember gerechnet wird THEN zählt der Übertrag nicht" <| fun () ->
+                // Regressionstest budgeting-m4r3z: BB zählte bei jedem NEED mit Datum den Übertrag als gedeckt, auch bei
+                // „Zurücklegen“ (Fehlbetrag 0). YNAB zählt nur die Zuweisungen der Periode: 365 / 3 − 63,28 = 58,39.
+                // Dezember ist der erste Monat der Periode (vorige Fälligkeit 1.11.2026), es gibt keine früheren Monate.
+                Expect.equal (setAside (quarterly (Some true)) december 63.28m 175.16m 0m [] []) (computed 58.39m) "nur die Zuweisungen"
+
+            testCase "GIVEN Auffüllen bis WHEN im Dezember gerechnet wird THEN zählt der Übertrag als gedeckt" <| fun () ->
+                // (365 − 175,16) / 3 = 63,28, minus 63,28 zugewiesen.
+                Expect.equal (setAside (quarterly (Some false)) december 63.28m 175.16m 0m [] []) (computed 0m) "erfüllt"
+
+            testCase "GIVEN keine Wahl WHEN im Dezember gerechnet wird THEN rechnet BB wie bisher mit dem Übertrag" <| fun () ->
+                Expect.equal (setAside (quarterly None) december 63.28m 175.16m 0m [] []) (computed 0m) "wie heute"
+
+            testCase "Zurücklegen zählt die Zuweisungen früherer Periodenmonate, Übertrag und Ausgaben ändern nichts" <| fun () ->
+                // Januar: Periode ab Dezember, Januar und Februar verbleiben. ceil((365 − 121,67) / 2) − 0 = 121,67.
+                let target = quarterly (Some true)
+                Expect.equal (setAside target january 0m 0m 0m [ december, 0m ] [ december, 121.67m ]) (computed 121.67m) "ohne Übertrag"
+                Expect.equal
+                    (setAside target january 0m 200m -10m [ december, -50m ] [ december, 121.67m ])
+                    (computed 121.67m)
+                    "Übertrag 200 und Ausgaben 60 zählen nicht"
+
+            testCase "Zurücklegen ohne Faltung eines Periodenmonats rechnet nicht und nennt den Grund" <| fun () ->
+                Expect.equal (setAside (quarterly (Some true)) january 0m 0m 0m [] []) (NotComputed PeriodAssignedMissingText) "Dezember fehlt"
+
+            testCase "Die Zuweisung im Monat der vorigen Fälligkeit zählt nicht zur neuen Periode" <| fun () ->
+                // Vorige Fälligkeit 1.11.2026, nächste 1.2.2027: die Periode beginnt im Dezember. Die 100 im November
+                // gehören zum abgeschlossenen Zyklus.
+                let target = { quarterly (Some true) with Date = Some "2026-11-01" }
+                Expect.equal
+                    (setAside target january 0m 0m 0m [] [ "2026-11-01", 100m; december, 121.67m ])
+                    (computed 121.67m)
+                    "nur Dezember zählt"
+        ]
+
         testList "Auffüllen bis" [
             testCase "Betrag − (Übertrag + Zugewiesen)" <| fun () ->
                 let target = { need 100m (Months 1) with NeedsWholeAmount = Some false }
@@ -484,7 +538,7 @@ let private projectionTests =
         testCase "Die Zeile zeigt fehlt aus BBs Fehlbetrag gegen das Soll, YNABs Wert zählt nicht" <| fun () ->
             // Regressionstest budgeting-hbhzf: vorher stand hier YNABs `goal_under_funded` (30, auf YNABs Zugewiesen 20).
             let id = Guid.NewGuid()
-            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity (Map.ofList [ id, need 50m (Months 1) ]) Set.empty (rawMonth id 20m 0m 20m)
+            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity Map.empty (Map.ofList [ id, need 50m (Months 1) ]) Set.empty (rawMonth id 20m 0m 20m)
             let row = rowIn month
             Expect.equal row.Underfunded (Some (eur 20m)) "50 − Soll 30"
             Expect.equal (missingAmount row) (Some (eur 20m)) "fehlt"
@@ -494,7 +548,7 @@ let private projectionTests =
             // Übertrag wären es 20.
             let id = Guid.NewGuid()
             let refill = { need 100m (Months 1) with NeedsWholeAmount = Some false }
-            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity (Map.ofList [ id, refill ]) Set.empty (rawMonth id 20m -30m 50m)
+            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity Map.empty (Map.ofList [ id, refill ]) Set.empty (rawMonth id 20m -30m 50m)
             Expect.equal (rowIn month).Underfunded (Some (eur 10m)) "Übertrag ohne Soll"
 
         testCase "Bei Zielstand zählt die Aktivität des Monats ins Verfügbar, gegen das Soll" <| fun () ->
@@ -502,7 +556,7 @@ let private projectionTests =
             // Verfügbar nach BB = 60 + Soll 30 − 30 = 60, Zielstand 100: 40. Ohne die Aktivität wären es 10.
             let id = Guid.NewGuid()
             let balance = { need 100m NoRhythm with Kind = TargetBalance }
-            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity (Map.ofList [ id, balance ]) Set.empty (rawMonth id 20m -30m 50m)
+            let month = toBudgetMonthWith (openAt id 30m 20m) noActivity Map.empty (Map.ofList [ id, balance ]) Set.empty (rawMonth id 20m -30m 50m)
             Expect.equal (rowIn month).Underfunded (Some (eur 40m)) "100 − 60"
 
         testCase "Mit Fälligkeit zählen die Ausgaben der Periode der Kategorie als gedeckt" <| fun () ->
@@ -511,7 +565,7 @@ let private projectionTests =
             let id = Guid.NewGuid()
             let target = { need 60m (Years 1) with Date = Some "2026-03-15" }
             let activity = Some (Map.ofList [ id, Map.ofList [ for m in 3 .. 10 -> $"2026-%02d{m}-01", (if m = 6 then eur -10m else eur 0m) ] ])
-            let month = toBudgetMonthWith None activity (Map.ofList [ id, target ]) Set.empty (rawMonth id 0m 0m 25m)
+            let month = toBudgetMonthWith None activity Map.empty (Map.ofList [ id, target ]) Set.empty (rawMonth id 0m 0m 25m)
             Expect.equal (rowIn month).Underfunded (Some (eur 5m)) "gedeckt"
 
         testCase "Rechnet BB den Fehlbetrag nicht, zeigt die Zeile kein fehlt und Targets anwenden lässt sie weg" <| fun () ->
@@ -520,7 +574,7 @@ let private projectionTests =
             // Eine Fälligkeit, deren Periode im Kassenbuch fehlt (`PeriodActivityMissingText`).
             let annual = { need 60m (Years 1) with Date = Some "2026-03-15" }
             let raw = { rawMonth id 0m 0m 0m with Categories = (rawMonth id 0m 0m 0m).Categories @ (rawMonth due 0m 0m 0m).Categories }
-            let month = toBudgetMonthWith None noActivity (Map.ofList [ id, debt; due, annual ]) Set.empty raw
+            let month = toBudgetMonthWith None noActivity Map.empty (Map.ofList [ id, debt; due, annual ]) Set.empty raw
             for row in month.Groups |> List.collect (fun g -> g.Categories) do
                 Expect.equal row.Underfunded None "kein Fehlbetrag"
                 Expect.equal (missingAmount row) None "kein fehlt"
@@ -530,12 +584,12 @@ let private projectionTests =
 
         testCase "Ohne Target in BB trägt die Zeile keinen Fehlbetrag" <| fun () ->
             let id = Guid.NewGuid()
-            let month = toBudgetMonthWith None noActivity Map.empty Set.empty (rawMonth id 0m 0m 0m)
+            let month = toBudgetMonthWith None noActivity Map.empty Map.empty Set.empty (rawMonth id 0m 0m 0m)
             Expect.equal (rowIn month).Underfunded None "ohne Target"
 
         testCase "Ohne Ausgaben der Periode trägt keine Zeile einen Fehlbetrag, auch ein monatliches Target nicht" <| fun () ->
             let id = Guid.NewGuid()
-            let month = toBudgetMonthWith None None (Map.ofList [ id, need 50m (Months 1) ]) Set.empty (rawMonth id 0m 0m 0m)
+            let month = toBudgetMonthWith None None Map.empty (Map.ofList [ id, need 50m (Months 1) ]) Set.empty (rawMonth id 0m 0m 0m)
             Expect.equal (rowIn month).Underfunded None "kein Fehlbetrag"
             Expect.equal (rowIn month).Target (Some (need 50m (Months 1))) "das Target bleibt"
     ]
@@ -677,10 +731,10 @@ let private ledgerAdapterTests =
             let needed = periodMonthsNeeded targets november
             let ids = periodCategoriesNeeded targets november
             let late = periodActivityFromLedger ids needed (Some (DateTime(2032, 5, 3))) Map.empty
-            Expect.equal (rowIn (toBudgetMonthWith None (Some late) targets Set.empty raw)).Underfunded None "nicht gerechnet"
+            Expect.equal (rowIn (toBudgetMonthWith None (Some late) Map.empty targets Set.empty raw)).Underfunded None "nicht gerechnet"
             let complete = periodActivityFromLedger ids needed (Some (DateTime(2032, 3, 31))) Map.empty
             Expect.equal
-                (rowIn (toBudgetMonthWith None (Some complete) targets Set.empty raw)).Underfunded
+                (rowIn (toBudgetMonthWith None (Some complete) Map.empty targets Set.empty raw)).Underfunded
                 (Some (eur 2m))
                 "Gegenprobe: ab März gerechnet, (60 − 25) / 5 − 5 = 2"
     ]
@@ -837,6 +891,56 @@ let private applyTests =
             | Ok (Applied _) -> ()
             | other -> failtest $"Applied erwartet: {other}"
             Expect.equal (List.ofSeq writes) [ id, 5000L ] "zugewiesen"
+
+        testCase "Zurücklegen mit Fälligkeit zählt die Zuweisungen gefalteter früherer Periodenmonate, Seite und Targets anwenden" <| fun () ->
+            // budgeting-m4r3z: NEED „Zurücklegen“ 365 € alle 3 Monate, fällig 1.2.2046. Dezember 2045 ist gelesen
+            // (gefaltet) mit 121,67 zugewiesen, im Januar 2046 ist nichts zugewiesen, der Übertrag 300 zählt nicht.
+            // ceil((365 − 121,67) / 2) − 0 = 121,67. Die Jahre 2045 und 2046 gehören nur diesem Test.
+            initializeWithLedger ()
+            let id = Guid.NewGuid()
+            let december, january = "2045-12-01", "2046-01-01"
+            let quarterly key (assigned: decimal) (available: decimal) =
+                let raw = annualMonth id key assigned 0m available
+                { raw with
+                    Categories =
+                        raw.Categories
+                        |> List.map (fun c ->
+                            { c with
+                                Name = "Grundsteuer"
+                                Target = Some { need 365m (Months 3) with Date = Some "2046-02-01"; NeedsWholeAmount = Some true } }) }
+            let port, _, writes = countingPort (fun key -> if key = december then quarterly key 121.67m 121.67m else quarterly key 0m 300m)
+            let currentMonth = Server.Budgeting.Domain.monthKeyOf readAt
+            QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt currentMonth december |> run |> ignore
+
+            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt currentMonth january |> run |> pageRow
+            Expect.equal row.Underfunded (Some (eur 121.67m)) "die Seite zeigt den Fehlbetrag aus den Zuweisungen"
+
+            let shown =
+                match CommandHandlers.previewWith global.Persistence.getConnection port readAt currentMonth january |> run with
+                | Ok p -> p
+                | Error e -> failtest $"Vorschau erwartet: {e}"
+            Expect.equal (shown.Lines |> List.map (fun l -> l.CategoryId, l.Underfunded)) [ id, eur 121.67m ] "Vorschau"
+            match CommandHandlers.applyWith global.Persistence.getConnection port readAt currentMonth january shown |> run with
+            | Ok (Applied _) -> ()
+            | other -> failtest $"Applied erwartet: {other}"
+            Expect.equal (List.ofSeq writes) [ id, 121670L ] "zugewiesen"
+
+        testCase "Zurücklegen ohne gefalteten früheren Periodenmonat trägt auf der Seite keinen Fehlbetrag" <| fun () ->
+            // budgeting-m4r3z: Dezember 2047 wurde nie gelesen, sein Monats-Stream hat kein Ereignis. Keine stille 0.
+            initializeWithLedger ()
+            let id = Guid.NewGuid()
+            let raw =
+                let month = annualMonth id "2048-01-01" 0m 0m 300m
+                { month with
+                    Categories =
+                        month.Categories
+                        |> List.map (fun c -> { c with Target = Some { need 365m (Months 3) with Date = Some "2048-02-01"; NeedsWholeAmount = Some true } }) }
+            let port, _, _ = countingPort (fun _ -> raw)
+
+            let row = QueryHandlers.budgetMonthWith global.Persistence.getConnection port readAt (Server.Budgeting.Domain.monthKeyOf readAt) "2048-01-01" |> run |> pageRow
+
+            Expect.equal row.Underfunded None "nicht gerechnet"
+            Expect.isSome row.Target "das Target steht"
 
         testCase "Ist das Kassenbuch nicht lesbar, lehnen Vorschau und Targets anwenden mit Meldung ab und weisen nichts zu" <| fun () ->
             initializeWithLedger ()

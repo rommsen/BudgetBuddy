@@ -37,6 +37,8 @@ type TargetFormProps = {
     OnAmountChanged: string -> unit
     OnDateChanged: DateField.DateEntry -> unit
     OnRhythmChanged: TargetFrequency -> unit
+    /// „Zurücklegen“ (`true`) oder „Auffüllen bis“ (`false`) gewählt (budgeting-m4r3z).
+    OnSetAsideChanged: bool -> unit
     /// Wochentag gewählt, 0 Sonntag bis 6 Samstag (budgeting-eh8xe).
     OnWeekdayChanged: int -> unit
     /// Tipp auf das Feld Wochentag: die kurze Auswahl öffnen (budgeting-h2brj).
@@ -162,6 +164,26 @@ let private rhythmChoice (props: TargetFormProps) =
                     "target-rhythm-segment"
                     "Rhythmus des Targets"
                     [ segment "Monat" Monthly; segment "Woche" Weekly; segment "Jahr" Yearly ]
+            ]
+        ]
+    )
+
+/// Die Art als zweites `Segmented` unter dem Rhythmus (budgeting-m4r3z): „Zurücklegen“ oder „Auffüllen bis“, derselbe
+/// Baustein wie der Rhythmus. Nur bei NEED (`targetSetAsideField`); ohne Wahl der Regel ist kein Segment aktiv. Gesperrt
+/// wie der Rhythmus.
+let private setAsideChoice (props: TargetFormProps) (field: SetAsideField) =
+    let segment (label: string) (setAside: bool) : Segmented.Segment =
+        { Segmented.segment label (field.Value = Some setAside) (fun () -> props.OnSetAsideChanged setAside) with
+            Disabled = field.Locked }
+    Input.groupSimple "Art" (
+        Html.div [
+            prop.custom ("data-testid", "target-set-aside-choice")
+            prop.className "flex flex-col gap-1"
+            prop.children [
+                Segmented.view
+                    "target-set-aside-segment"
+                    "Art des Targets"
+                    [ segment "Zurücklegen" true; segment "Auffüllen bis" false ]
             ]
         ]
     )
@@ -304,18 +326,81 @@ let private waitHint (testId: string) (text: string option) : ReactElement =
         ]
     | None -> Html.none
 
+/// Die Zeile über dem Hauptknopf (Platz 2 aus §7.13), dann „Target speichern“ oder „Target anlegen“ mit seinen
+/// Hinweisen; am Handy steht an seiner Stelle die Warnung vor dem Wechsel der Art. Am PC im Fluss des Formulars, am
+/// Handy im festen Fuß des Sheets (`sheetFooter`, Entscheidung Roman 2026-12-11, budgeting-m4r3z).
+let private saveSection (props: TargetFormProps) : ReactElement list =
+    let shown = props.Shown
+    let form = props.Form
+    let isPanel = props.IsPanel
+    let save = formSaveButton shown props.Locks form
+    [
+        // Platz 2 aus §7.13: die eine Zeile über dem Hauptknopf, rot eine Absage (budgeting-kyxjj).
+        match formSaveLine props.SheetLine.IsSome form.Notice with
+        | SheetLineAbove -> props.SheetLine |> Option.defaultValue Html.none
+        | RejectionAbove text ->
+            Html.div [
+                prop.custom ("data-testid", "target-error")
+                prop.children [ Feedback.sheetLine { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None } ]
+            ]
+        | NothingAbove -> ()
+        // Am Handy steht die Warnung an der Stelle des Knopfs, damit sie nach dem Tipp im Bild liegt.
+        if form.ConfirmingChange && not isPanel then
+            changeConfirm props
+        else
+            Html.div [
+                prop.custom ("data-testid", "target-save")
+                prop.className "flex flex-col gap-2"
+                prop.children [
+                    Button.view
+                        { Button.defaultProps with
+                            Text = (if shown.IsSome then "Target speichern" else "Target anlegen")
+                            Variant = Button.Primary
+                            IsBusy = save.Busy
+                            IsDisabled = save.Disabled
+                            ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
+                            OnClick = props.OnSave }
+                    waitHint "target-save-wait" (formSaveWaitHint shown props.Locks form)
+                    match form.Notice with
+                    // Inzwischen geändert ist kein Fehler: der Tab zeigt BBs Stand, gelb wie andere offene Hinweise
+                    // der Budget-Seite (ADR 0075).
+                    | Some TargetChangedMeanwhileNotice ->
+                        Html.div [
+                            prop.custom ("data-testid", "target-changed-meanwhile")
+                            prop.children [ ErrorDisplay.notice (targetNoticeText TargetChangedMeanwhileNotice) ]
+                        ]
+                    | Some (TargetRejectedNotice _)
+                    | None -> ()
+                ]
+            ]
+    ]
+
+/// Der feste Fuß des Sheets am Handy (budgeting-m4r3z): `saveSection`, damit „Target speichern“ ohne Scrollen
+/// erreichbar bleibt, auch mit dem Feld „Art“ und bei offener Tastatur. Der Inhalt darüber scrollt. Am PC leer.
+let sheetFooter (props: TargetFormProps) : ReactElement list =
+    if props.IsPanel then []
+    else
+        [ Html.div [
+              prop.custom ("data-testid", "target-sheet-footer")
+              prop.className "flex flex-col gap-2 w-full"
+              prop.children (saveSection props)
+          ] ]
+
 /// Laufender Monat (budgeting-k8wq3, Reihenfolge budgeting-r3wq8): der gelbe Hinweis zu YNAB oben, dann
-/// der Rhythmus als `Segmented` (budgeting-xp46a), Betrag und Datum, die Art, Status und Fehlbetrag
-/// (`status`), die Zeile mit einer Absage, "Target speichern" mit dem Hinweis "Inzwischen geändert" darunter, der Pause-Knopf (`pause`) und "Target
+/// der Rhythmus als `Segmented` (budgeting-xp46a), bei NEED darunter die Art (budgeting-m4r3z), Betrag und Datum, Status und Fehlbetrag
+/// (`status`), am PC die Zeile mit einer Absage, "Target speichern" mit dem Hinweis "Inzwischen geändert" darunter (am Handy
+/// steht das im festen Fuß des Sheets, `sheetFooter`), der Pause-Knopf (`pause`) und "Target
 /// entfernen" am Ende. Ohne Target (`shown = None`, budgeting-xp46a) dieselben Felder mit "Target anlegen",
 /// ohne Entfernen. Status und Pause gibt der Nutzer als fertige Elemente hinein, `Html.none` ohne.
 let view (props: TargetFormProps) =
     let shown = props.Shown
     let form = props.Form
     let isPanel = props.IsPanel
-    let save = formSaveButton shown props.Locks form
     React.Fragment [
         rhythmChoice props
+        match targetSetAsideField shown props.Locks form with
+        | Some field -> setAsideChoice props field
+        | None -> ()
         match targetWeekdayField shown props.Locks form with
         | Some field -> weekdayField props field
         | None -> ()
@@ -360,48 +445,9 @@ let view (props: TargetFormProps) =
                 | None -> ()
             ]
         ]
-        match shown with
-        | Some target -> refillFact target
-        | None -> ()
         props.Status
-        // Platz 2 aus §7.13: die eine Zeile über dem Hauptknopf, rot eine Absage (budgeting-kyxjj).
-        match formSaveLine props.SheetLine.IsSome form.Notice with
-        | SheetLineAbove -> props.SheetLine |> Option.defaultValue Html.none
-        | RejectionAbove text ->
-            Html.div [
-                prop.custom ("data-testid", "target-error")
-                prop.children [ Feedback.sheetLine { Tone = Feedback.Tone.Error; Action = text; Detail = None; Act = None } ]
-            ]
-        | NothingAbove -> ()
-        // Am Handy steht die Warnung an der Stelle des Knopfs, damit sie nach dem Tipp im Bild liegt.
-        if form.ConfirmingChange && not isPanel then
-            changeConfirm props
-        else
-            Html.div [
-                prop.custom ("data-testid", "target-save")
-                prop.className "flex flex-col gap-2"
-                prop.children [
-                    Button.view
-                        { Button.defaultProps with
-                            Text = (if shown.IsSome then "Target speichern" else "Target anlegen")
-                            Variant = Button.Primary
-                            IsBusy = save.Busy
-                            IsDisabled = save.Disabled
-                            ClassName = Some $"w-full {TouchTargets.sheetMinHeight}"
-                            OnClick = props.OnSave }
-                    waitHint "target-save-wait" (formSaveWaitHint shown props.Locks form)
-                    match form.Notice with
-                    // Inzwischen geändert ist kein Fehler: der Tab zeigt BBs Stand, gelb wie andere offene Hinweise
-                    // der Budget-Seite (ADR 0075).
-                    | Some TargetChangedMeanwhileNotice ->
-                        Html.div [
-                            prop.custom ("data-testid", "target-changed-meanwhile")
-                            prop.children [ ErrorDisplay.notice (targetNoticeText TargetChangedMeanwhileNotice) ]
-                        ]
-                    | Some (TargetRejectedNotice _)
-                    | None -> ()
-                ]
-            ]
+        // Am PC steht Speichern im Fluss, am Handy im festen Fuß des Sheets (`sheetFooter`, budgeting-m4r3z).
+        if isPanel then yield! saveSection props
         if isPanel then changeConfirm props
         props.Pause
         if shown.IsSome && (not form.ConfirmingRemove || isPanel) then
