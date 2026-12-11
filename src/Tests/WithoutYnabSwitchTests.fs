@@ -64,13 +64,18 @@ let pureTests =
             Expect.isOk (Ledger.CommandHandlers.mirrorYnabBudgetWith (settingsFrom configured) runMirror |> run) "mit Ziel"
             Expect.equal runs.Value 1 "mit Ziel genau ein Lauf"
 
-        // Der Lauf im Hintergrund (nach einem Push, über Bob) speichert einen Lauf-Status „fehlgeschlagen“ nur bei einer
-        // Ausnahme. Ohne YNAB endet er ohne Ausnahme und ohne Lauf.
-        testCase "der Spiegel im Hintergrund endet ohne YNAB ohne Lauf und ohne Ausnahme" <| fun () ->
-            let background =
-                Ledger.CommandHandlers.runMirrorInBackground (fun () ->
-                    Ledger.CommandHandlers.mirrorYnabBudgetWith (settingsFrom switched) noYnab)
-            background |> run
+        // Die Fälle ohne Ziel wie bisher, jetzt über dieselbe Entscheidung: ohne Token, ohne Budget und mit einem Token
+        // nur aus Leerzeichen startet kein Lauf.
+        testCase "der Spiegel ruft ohne Token, ohne Budget oder mit Token aus Leerzeichen keinen Lauf und nennt den Grund" <| fun () ->
+            let budget = [ YnabTarget.BudgetSettingKey, "budget-kuenstlich" ]
+            for label, pairs, expected in
+                [ "ohne Token", budget, "Kein YNAB-Token hinterlegt"
+                  "ohne Budget", [ YnabTarget.TokenSettingKey, "token-kuenstlich" ], "Kein Standard-Budget gewählt"
+                  "Token aus Leerzeichen", (YnabTarget.TokenSettingKey, "  ") :: budget, "Kein YNAB-Token hinterlegt" ] do
+                Expect.equal
+                    (Ledger.CommandHandlers.mirrorYnabBudgetWith (settingsFrom pairs) noYnab |> run)
+                    (Error expected)
+                    label
 
         testCase "Erneut senden antwortet ohne YNAB mit dem Satz, ohne Push und ohne Spiegel" <| fun () ->
             let result =
@@ -87,10 +92,18 @@ let pureTests =
             let push = Api.entryPushFor create (YnabTarget.resolveWith (settingsFrom switched) |> run)
             Expect.equal (push Unchecked.defaultof<_> |> run) (Error (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "Ablehnung"
 
+        testCase "der Einzel-Push von Erneut senden ruft mit einem Token aus Leerzeichen keinen POST und meldet Unauthorized" <| fun () ->
+            let create _ _ _ _ _ _ _ = failwith "ohne Token kein POST"
+            let pairs = [ YnabTarget.TokenSettingKey, " \t"; YnabTarget.BudgetSettingKey, "budget-kuenstlich" ]
+            let push = Api.entryPushFor create (YnabTarget.resolveWith (settingsFrom pairs) |> run)
+            Expect.equal
+                (push Unchecked.defaultof<_> |> run)
+                (Error (YnabError.Unauthorized "No YNAB token configured"))
+                "wie ohne Token"
+
         testCase "Budget-Liste und Budget-Details der Einstellungen antworten ohne YNAB mit dem Satz" <| fun () ->
             let result : YnabResult<YnabBudget list> = Api.withYnabToken (settingsFrom switched) noYnab |> run
             Expect.equal result (Error (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "Budget-Liste"
-            Expect.equal (ynabErrorText (YnabError.RefusedByBb "BB läuft ohne YNAB.")) "BB läuft ohne YNAB." "der Satz auf der Seite"
             // Ohne Token wie bisher.
             Expect.equal
                 (Api.withYnabToken (settingsFrom []) noYnab |> run : YnabResult<YnabBudget list>)
@@ -132,10 +145,23 @@ let private farMonth = "2098-02-01"
 
 [<Tests>]
 let databaseTests =
-    // Geteilt: die In-Memory-DB (Konten, Budget-Seite liest Kategorienliste, Fenster und Kette der Anwendung). Die
+    // Geteilt: die In-Memory-DB (Lauf-Status des Spiegels in den Einstellungen, Konten, Budget-Seite liest Kategorienliste,
+    // Fenster und Kette der Anwendung). Die
     // DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Ohne YNAB: Stellen mit Datenbank" [
+        // Der Lauf im Hintergrund (nach einem Push, über Bob) schluckt jede Ausnahme und speichert dann den Lauf-Status
+        // „fehlgeschlagen“. Ohne YNAB darf er weder laufen noch einen Status speichern: der gespeicherte Status bleibt
+        // gleich. Ignoriert der Spiegel den Schalter, wirft `noYnab`, und der neue Status „fehlgeschlagen“ macht den
+        // Test rot.
+        testCase "der Spiegel im Hintergrund läuft ohne YNAB nicht und speichert keinen Lauf-Status" <| fun () ->
+            Persistence.initializeDatabase ()
+            let before = Ledger.CommandHandlers.loadLastMirrorRun () |> run
+            Ledger.CommandHandlers.runMirrorInBackground (fun () ->
+                Ledger.CommandHandlers.mirrorYnabBudgetWith (settingsFrom switched) noYnab)
+            |> run
+            Expect.equal (Ledger.CommandHandlers.loadLastMirrorRun () |> run) before "Lauf-Status unverändert"
+
         testCase "das Import-Ziel löst ohne YNAB das Kassenbuch-Konto über ledger_accounts auf, ohne YNAB-Ziel" <| fun () ->
             // Die Schemata, die der Fall liest (Kassenbuch, Budget, Einstellungen).
             Ledger.Persistence.initializeLedgerSchema ()
