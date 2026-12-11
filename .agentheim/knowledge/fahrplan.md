@@ -4,9 +4,22 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 19:55. Deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-11 22:40. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z samt Review-Fixes.
+
+- **2026-12-11 spät (Abruf ohne YNAB-Ziel):** banking-import-m7b3z (Abruf bucht ohne YNAB-Ziel ohne Push) ist
+  verfeinert und integriert (95f8dce6): ohne YNAB-Ziel löst das Importziel von Comdirect und ING ohne Push auf, der Abruf
+  schreibt nur ins Kassenbuch (`BookedInBbOnly`, nicht in `NotInYnab`), „Ist neu“ schreibt nur die Entscheidung
+  (`WrittenInBbOnly`), Karte, Leiste und Toast nennen YNAB dann nicht (Entscheidung Roman: Texte in dieser Task). Mit
+  Ziel unverändert, in der Produktion ohne Aufrufer bis ynab-sync-t62zr. Verifier PASS in Iteration 1, Sweeps grün.
+  `/review-agents` mit allen vier Agents: 12 Funde behoben (a48c8411, 59a97008, b270ee5e), darunter „Ist neu“ liest das
+  Ziel nur einmal (`ynabPushWith`), das Importziel meldet einen deutschen Satz statt `YnabImportFailed`, zwei veraltete
+  Sätze in der ledger-README; 3 Zeilen in die Kann-Sammlungen banking-import und ledger. Gate VERIFY: PASS (dotnet 7028,
+  node 463). Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Punkt „Abruf und Ist neu ohne YNAB-Ziel“, vier Festlegungen). Vorschlag:
+  `/architecture-review banking-import` (12 erledigte Tasks seit dem letzten Bestandsreview). Danach ynab-sync-t62zr
+  (Schalter) verfeinern, jetzt frei: budgeting-mz7gg und banking-import-m7b3z sind erledigt.
 
 - **2026-12-11 abends (Abruf nur gegen das Kassenbuch, Firefox-Worker):** banking-import-rw1j5 (Abruf prüft Duplikate und
   Order-ID nur gegen das Kassenbuch) ist integriert (55d23ee0): Comdirect und ING lesen keine YNAB-Buchungen mehr, buchen
