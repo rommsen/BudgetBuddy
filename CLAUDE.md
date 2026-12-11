@@ -173,17 +173,20 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   nur nach Rückfrage.
 - `diary/development.md` ist eingefroren, es kommen keine Einträge mehr dazu.
 
-### Override (C): Reviews vor jeder neuen Welle, am Ende vorschlagen
+### Override (C): Reviews nach jeder Welle, auch am Ende des Laufs
 
-Bevor `/agentheim:work` weitere Tasks dispatcht (nächste Welle, auch nach einer einzelnen
-integrierten Task), läuft `/review-agents` über die seit dem letzten Review-Lauf integrierten Tasks,
-ohne Rückfrage. Die Fixes landen auf `main`, bevor die nächste Welle ihre Worktrees anlegt
-(Anweisung Roman, 2026-12-02). Am Ende des Laufs `/review-agents` für den Rest vorschlagen, mit den
-Agents, die er wählen würde, und beides im Session-End-Eintrag nennen: `review-tests`
-bei geänderten Tests, `review-backend` bei `src/Server/**`, `review-frontend` bei
-`src/Client/**`, `review-design` bei sichtbaren UI-Änderungen. Der Skill
-(`.claude/skills/review-agents/SKILL.md`) lässt sie laufen und behebt die Funde selbst. Liegen seit dem letzten `Bestandsreview: <bc>` im
-Protokoll zehn oder mehr erledigte Tasks des BC, zusätzlich `/architecture-review <bc>` vorschlagen.
+Nach jeder Welle von `/agentheim:work` läuft `/review-agents` über die seit dem letzten Review-Lauf
+integrierten Tasks, ohne Rückfrage und ohne Vorschlag. Das gilt vor der nächsten Welle (auch nach einer
+einzelnen integrierten Task; die Fixes landen auf `main`, bevor die nächste Welle ihre Worktrees anlegt,
+Anweisung Roman, 2026-12-02) und genauso nach der letzten Welle, bevor der Session-End-Eintrag geschrieben
+wird (Anweisung Roman, 2026-12-11). Der Session-End-Eintrag nennt den Review-Lauf mit Agents und Ergebnis.
+Der Skill (`.claude/skills/review-agents/SKILL.md`) wählt die Agents (`review-tests` bei geänderten Tests,
+`review-backend` bei `src/Server/**`, `review-frontend` bei `src/Client/**`, `review-design` bei sichtbaren
+UI-Änderungen), lässt sie laufen und behebt die Funde selbst. Ausgelassen wird der Lauf nur, wenn seit dem
+letzten Review-Lauf nichts integriert wurde oder der work-Lauf mit einer Eskalation an Roman abbricht; dann
+steht der offene Review im Session-End-Eintrag und in „Stand“. Liegen seit dem letzten `Bestandsreview: <bc>`
+im Protokoll zehn oder mehr erledigte Tasks des BC, zusätzlich `/architecture-review <bc>` vorschlagen (das
+bleibt ein Vorschlag).
 
 ### Backlog-Disziplin
 
