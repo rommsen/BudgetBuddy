@@ -15,7 +15,10 @@ Zuletzt aktualisiert: 2026-12-10 abends, Punkt 6 (Report) komplett; `main` ist s
   ynab-sync-t62zr (Schalter), ynab-sync-hvgyk (YNAB aus der Oberfläche), alle im Backlog.
   Vergleich in der Produktion vom Conductor gelesen: Dezember stimmt je Kategorie, Zu verteilen weicht um 5,95 € ab
   (eine unkategorisierte Buchung, BBs Lesart zieht das Minus schon im laufenden Monat ab; Befund in budgeting-mz7gg).
-  **Nächster Schritt:** budgeting-mz7gg verfeinern, zuerst die Frage zur Lesart. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
+  2026-12-11: budgeting-mz7gg verfeinert und in todo (Roman: BBs Zahlen ab dem Deploy, YNAB als „YNAB: x“; Minus ohne
+  Kategorie senkt Zu verteilen sofort). Prüfliste von Roman durchgesehen, alles ok.
+  **Nächster Schritt:** budgeting-mz7gg bauen (/agentheim:work). Parallel: Zeilen der Schattenprüfung mit Roman
+  durchgehen (er liest sie per ssh aus), dann banking-import-rw1j5 verfeinern. Deploy nur auf Romans Auftrag. rw1j5 nach Durchsicht der Schattenprüfung. Deploy nur auf Romans Auftrag.
 
 - **2026-12-10 abends (Etappe 4 Punkt 6 komplett):** budgeting-rp097 (Buchungen zu einem Betrag) ist integriert (a0cc65c8):
   nach Skizze Board B und D öffnet ein Klick auf einen Monatsbetrag rechts ein Panel mit Betrag, Satz zum Ø und den
