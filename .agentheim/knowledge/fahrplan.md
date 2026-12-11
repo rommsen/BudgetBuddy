@@ -1410,9 +1410,10 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Verfeinert am 2026-12-10 (Roman): umschalten, sobald alles gebaut ist, **ohne Rückweg** (BB holt nichts nach YNAB
    nach, YNAB bleibt bis zum 1. Februar Nachschlagewerk). Damit tritt der Spiegel-Fall oben nicht ein (mit Ziel geht
    jede neue Kategorie nach YNAB, nach dem Schalter spiegelt nichts mehr). Sichtbare YNAB-Texte verschwinden mit dem
-   Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [ ] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, blockt den Schalter),
-   [ ] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4), [ ] `ynab-sync-t62zr` (Schalter, letzter
-   Vollabruf, Zielkonten aus dem Kassenbuch), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
+   Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [x] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, 2026-12-11),
+   [ ] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4), [ ] `ynab-sync-t62zr` (Entscheidung „ohne
+   YNAB“, alle Stellen hören darauf), [ ] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
+   ausgeblendete Kategorien deaktivieren; verfeinert 2026-12-11, Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
    `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
    Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
