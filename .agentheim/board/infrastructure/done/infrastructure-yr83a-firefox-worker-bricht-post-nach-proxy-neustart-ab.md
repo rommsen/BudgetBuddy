@@ -1,7 +1,7 @@
 ---
 id: infrastructure-yr83a
 title: "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
-status: doing
+status: done
 type: bug
 context: infrastructure
 created: 2026-12-11
@@ -86,3 +86,41 @@ Remoting-Vertrag bricht zur Laufzeit).
 - Bis zum Deploy: nach einem Deploy in Firefox `about:serviceworkers`, BudgetBuddy „Abmelden“, neu laden.
 - Quellen der Recherche: Bugzilla 1383518, 1320796, 1134372, 1329911, 1855580; Chrome-Blog „Revisiting Chrome's
   installability criteria“ (Installation über das Menü ohne `fetch`-Handler seit Chrome 108, für Option B).
+
+## Outcome
+
+Der Worker beantwortet Anfragen an `/api/` jetzt selbst mit einem reinen Netzabruf (Workbox `NetworkOnly`), statt sie an den Browser zurückzugeben. Damit entfällt in Firefox der Fallback-Weg, auf dem POST-Rümpfe nach einem Proxy-Neustart unvollständig ankamen. Nichts wird gecacht; Shell-Precache, `offline.html` und das Update-Verfahren aus ADR 0057 sind unverändert.
+
+- `vite.config.js`: `workbox.runtimeCaching` hat zwei Einträge, `urlPattern: ({ url }) => url.pathname.startsWith('/api/')` mit `handler: 'NetworkOnly'`, einmal `method: 'POST'`, einmal `method: 'GET'`. Kein `cacheName`, keine Cache-Strategie. Der Kommentar über `runtimeCaching` nennt den Grund (Firefox-Fallback, diese Task); der Kopfkommentar über `VitePWA` ist angepasst. Im gebauten `sw.js` steht `registerRoute(({url:e})=>e.pathname.startsWith("/api/"),new e.NetworkOnly,"POST")` und dasselbe mit `"GET"`.
+- `scripts/pwa-update.test.mjs` (ohne Browser, zwei neue Tests): der gebaute `sw.js` registriert für `/api/` genau die Routen `NetworkOnly POST` und `NetworkOnly GET`, keine davon mit `cacheName`, und enthält keine Cache-Strategie (`CacheFirst`, `StaleWhileRevalidate`, `NetworkFirst`, `CacheOnly`). Die statischen Tests stehen hier, weil der Gate jeden Test in einer Datei mit Browser nach einer Kennung fragt.
+- `scripts/pwa-api-route.test.mjs` (neu, `[fable]`, Chromium): ein eigener Node-Server liefert den Build samt `sw.js` und beantwortet `/api/` (Playwright fängt Anfragen eines Workers nicht ab, `page.route` geht hier nicht). Von `/offline.html` aus wird der Worker installiert, bis er die Seite steuert. Ein XHR-POST wie Fable.Remoting mit 200 KB JSON-Rumpf kommt byte-gleich beim Server an, die Antwort hat `fromServiceWorker() === true`, `caches.keys()` enthält nur den Precache und keinen `/api/`-Eintrag. Ein POST, bei dem der Server die Verbindung abbricht, endet mit Status 0 (Retry aus infrastructure-y6atr greift weiter).
+- Rot vor der Änderung (Build ohne Routen): `sw.js registriert für /api/ …` mit „gefundene /api/-Routen: []“, `[fable] POST an /api/ …` mit „die Antwort muss aus dem Worker stammen (respondWith)“ (`false !== true`). Nach der Änderung beide grün. `sw.js enthält keine Cache-Strategie` ist ein Wächter für das Kriterium und war schon vorher grün.
+- `./verify.sh`: `VERIFY: PASS` (dotnet 7024 grün, node 463 grün). `npm run check:readme-delta -- --bc infrastructure` mit dem Delta: Exit 0, „Ganz nachlesen: keine Einträge“.
+
+### ADR-Nachtrag 0010 (vom Conductor auf `main` einzufügen)
+
+In `.agentheim/knowledge/decisions/0010-pwa-installable-no-offline-data-cache.md` in `## Decision` Punkt 2 direkt nach dem bestehenden Absatz (nach „… niemals die Shell/Offline-Seite serviert bekommt.“) einfügen:
+
+```
+   **Nachtrag 2026-12-11 (infrastructure-yr83a):** `runtimeCaching` ist nicht mehr leer.
+   Es enthält für Anfragen, deren Pfad mit `/api/` beginnt, je eine Route
+   `handler: 'NetworkOnly'` für `POST` und für `GET`, ohne `cacheName`. Der Worker
+   beantwortet `/api/` damit selbst per `respondWith(fetch(request))`. Grund: ohne eigene
+   Route ruft der Worker kein `respondWith` auf, und Firefox schickt die Anfrage selbst ans
+   Netz („network fallback“). Auf diesem Weg kamen POST-Rümpfe nach einem Proxy-Neustart
+   unvollständig an („Unexpected end of request content“, Bugzilla 1383518, 1320796,
+   1134372, 1329911). `/api/` am Worker vorbeizuschicken (Static-Routing-API `addRoutes`)
+   geht in Firefox nicht (Bug 1855580). Die Regel „keine API-Antwort im Cache“ bleibt:
+   `NetworkOnly` legt nichts im Cache ab, und keine Route mit Cache-Strategie darf auf
+   `/api/*` zeigen.
+```
+
+Optional zusätzlich in `## Consequences` unter „Folge-Verpflichtung“ den Satz „Insbesondere darf **keine** Workbox-`runtimeCaching`-Route auf `/api/*` zeigen.“ ersetzen durch „Insbesondere darf **keine** Workbox-`runtimeCaching`-Route mit Cache-Strategie auf `/api/*` zeigen (die `NetworkOnly`-Routen aus infrastructure-yr83a cachen nichts).“
+
+### Offen für Conductor und Roman ([human-eye])
+
+- Gegenprobe nach dem Deploy: Firefox mit dem neuen Worker offen (vorher in `about:serviceworkers` den neuen Stand prüfen), Proxy `tailscale_budgetbuddy` neu starten, Kassenbuch und Budget öffnen und eine Weile nutzen. Proxy-Log ohne `GOAWAY`, App-Log ohne `Unexpected end of request content`.
+- Ein Deploy mit offener Seite in Firefox führt zu keiner Meldung „… konnte nicht geladen werden“.
+- Den Rumpf-Verlust in Firefox kann kein Wächter nachstellen; der Browser-Test belegt nur den neuen Weg (Antwort aus dem Worker, Rumpf vollständig, kein Cache, Status 0 bei Abbruch) in Chromium. Scheitert die Gegenprobe, folgt laut Task Option B als eigene Task.
+
+Vom Conductor auf main angewendet: Nachtrag in ADR 0010 Punkt 2 und der Satz unter „Folge-Verpflichtung“ (Hinweis des Verifiers).

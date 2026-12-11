@@ -68,3 +68,36 @@ test("sw.js ruft skipWaiting nur als Antwort auf SKIP_WAITING", () => {
 test("sw.js übernimmt die Seite bei der ersten Installation (clientsClaim)", () => {
   assert.match(sw, /clientsClaim\(\)/);
 });
+
+// infrastructure-yr83a: der Worker beantwortet /api/ selbst mit NetworkOnly (ADR 0010, Nachtrag). Ohne eigene
+// Route schickte Firefox die Anfrage selbst ans Netz und verlor nach einem Proxy-Neustart POST-Rümpfe. Den Weg im
+// Browser prüft scripts/pwa-api-route.test.mjs.
+/// Die Routen im gebauten Worker, die `/api/` betreffen, ohne die Navigationsroute (deren Denylist
+/// nennt `/api/` auch). Je Route: Strategie und HTTP-Methode.
+function apiRoutes(source) {
+  return source
+    .split("registerRoute(")
+    .slice(1)
+    .filter((chunk) => chunk.includes("/api/") && !/^new \w+\.NavigationRoute/.test(chunk))
+    .map((chunk) => {
+      const strategy = chunk.match(/new \w+\.(\w+)/)?.[1];
+      const method = chunk.match(/,"(GET|POST|PUT|DELETE|PATCH|HEAD)"\)/)?.[1] ?? "GET";
+      return { strategy, method, cacheName: chunk.includes("cacheName") };
+    });
+}
+
+test("sw.js registriert für /api/ je eine NetworkOnly-Route für POST und GET", () => {
+  const routes = apiRoutes(sw);
+  assert.deepEqual(
+    routes.map((r) => `${r.strategy} ${r.method}`).sort(),
+    ["NetworkOnly GET", "NetworkOnly POST"],
+    `gefundene /api/-Routen: ${JSON.stringify(routes)}`
+  );
+  assert.ok(routes.every((r) => !r.cacheName), "keine /api/-Route mit cacheName");
+});
+
+test("sw.js enthält keine Cache-Strategie", () => {
+  for (const strategy of ["CacheFirst", "StaleWhileRevalidate", "NetworkFirst", "CacheOnly"]) {
+    assert.ok(!sw.includes(strategy), `${strategy} im Worker gefunden`);
+  }
+});

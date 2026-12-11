@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 19:01 -- Task verified and completed: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
+
+**Type:** Work / Task completion
+**Task:** infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
+**Summary:** Service Worker beantwortet /api/ selbst per NetworkOnly gegen Firefox-Fallback
+**Duration:** 58m
+**Verification:** PASS (iteration 1)
+**Files changed:** 3
+**Tests added:** 3
+**ADRs written:** none (Nachtrag ADR 0010)
+
+---
+
 ## 2026-12-11 17:55 -- Batch started: [banking-import-rw1j5, infrastructure-yr83a]
 
 **Type:** Work / Batch start
