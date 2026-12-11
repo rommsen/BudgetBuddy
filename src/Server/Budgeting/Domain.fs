@@ -2033,3 +2033,28 @@ let incomeExpenseReport (inputs: IncomeExpenseInputs) : IncomeExpenseReport =
       Uncategorized = uncategorized |> Option.map fst
       ExpenseSum = figures expenseSum
       Net = figures (List.map2 (-) incomeSum expenseSum) }
+
+// ============================================
+// Historie ohne YNAB-Ziel (budgeting-h4r7n)
+// ============================================
+
+/// Die Historie ohne YNAB-Ziel (ADR 0112 Punkt 3 und 4): ein fehlendes Ergebnis heißt „geschrieben“, wie im Bericht nach
+/// dem Befehl (`CommandHandlers.unsentOutcome`). Ohne Ziel schreibt ein Budget-Befehl nur seine Entscheidung in BB, ein
+/// Ergebnis-Ereignis entsteht nie, und nichts wartet auf YNAB. Betroffen sind nur Bewegungen aus einer Entscheidung in BB
+/// ohne Ergebnis und ohne ersetzende Entscheidung sowie Target-Änderungen des Altbestands, die nach YNAB gingen.
+/// Vorhandene Ergebnisse (auch „fehlgeschlagen“ aus der Zeit mit Ziel), Bewegungen aus YNAB, Pausen und Änderungen nur
+/// in BB bleiben, wie sie sind.
+let historyWithoutYnab (entries: HistoryEntry list) : HistoryEntry list =
+    let filled (latest: LineOutcome option) = latest |> Option.orElse (Some Written)
+    entries
+    |> List.map (fun entry ->
+        match entry with
+        | Movement m when not (isFromYnab m.Origin) && m.ReplacedBy.IsNone -> Movement { m with Latest = filled m.Latest }
+        | TargetChanged c when c.SentToYnab ->
+            let latest = filled c.Latest
+            // Schritt 2 (Datum) zählt nur hinter einem geschriebenen Schritt 1. Fehlt sein Ergebnis, ist er ohne Ziel
+            // ebenso geschrieben; bei einer Änderung ohne Schritt 2 ändert `Some Written` am Stand nichts
+            // (`targetChangeStatus`).
+            let dateStep = if latest = Some Written then filled c.DateStep else c.DateStep
+            TargetChanged { c with Latest = latest; DateStep = dateStep }
+        | other -> other)

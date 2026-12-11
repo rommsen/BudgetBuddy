@@ -544,13 +544,13 @@ let private runTests =
                 | Ok events -> Server.Budgeting.Assignments.foldMonth events
                 | Error message -> failtest message
             let foldBefore = fold ()
-            let historyBefore = Server.Budgeting.QueryHandlers.budgetHistory historyPort |> run
+            let historyBefore = Server.Budgeting.QueryHandlers.budgetHistory historyPort true |> run
             Expect.isSome (Server.Budgeting.Assignments.stateOf foldBefore k).Open "die Rückschreibung ist offen"
             let sim = Sim(december, never)
             let outcome, _ = anchorRun (portOf connect (FakeYnab(sim)) emptyLedger) sim
             Expect.equal outcome (AnchorOutcome.Anchored "2031-11-01") "angehängt"
             Expect.equal (fold ()) foldBefore "Soll und offene Rückschreibung unverändert"
-            Expect.equal (Server.Budgeting.QueryHandlers.budgetHistory historyPort |> run) historyBefore "Allgemeine Historie unverändert"
+            Expect.equal (Server.Budgeting.QueryHandlers.budgetHistory historyPort true |> run) historyBefore "Allgemeine Historie unverändert"
             Expect.equal (count conn "SELECT COUNT(*) FROM ynab_month_snapshot") 0L "kein YNAB-Stand"
             Expect.equal (count conn "SELECT COUNT(*) FROM ynab_month_snapshot_categories") 0L "kein YNAB-Stand je Kategorie"
 

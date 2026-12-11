@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 11:35 -- Task verified and completed: budgeting-h4r7n - "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
+
+**Type:** Work / Task completion
+**Task:** budgeting-h4r7n - "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
+**Summary:** Historie ohne YNAB-Ziel zeigt Bewegungen ohne Ergebnis als geschrieben
+**Duration:** 16m
+**Verification:** PASS (iteration 1)
+**Files changed:** 9
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
 ## 2026-12-11 11:18 -- Batch started: [budgeting-h4r7n]
 
 **Type:** Work / Batch start
