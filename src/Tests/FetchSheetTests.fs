@@ -249,8 +249,8 @@ let stateTests =
         testCase "ein Fehler zeigt die Meldung des Servers" <| fun () ->
             let calls = newCalls ()
             let model, ext =
-                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.YnabImportFailed (0, "YNAB ist nicht erreichbar, es wurde nichts gebucht."))) ]
-            Expect.equal (sheetScreen model) (ErrorScreen "YNAB ist nicht erreichbar, es wurde nichts gebucht.") "Meldung"
+                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.YnabImportFailed (0, "Kein YNAB-Konto für den Import eingetragen."))) ]
+            Expect.equal (sheetScreen model) (ErrorScreen "Kein YNAB-Konto für den Import eingetragen.") "Meldung"
             Expect.equal ext (FetchFinished None) "die Sync-Historie hat einen Eintrag mehr"
 
         testCase "verlorene Antwort: die beendete neue Sitzung ist das Ergebnis" <| fun () ->
@@ -429,7 +429,7 @@ let closedSheetTests =
 
         testCase "eine fehlgeschlagene Sitzung öffnet das Sheet wieder" <| fun () ->
             let calls = newCalls ()
-            let failedSession = { booked with Status = Failed "YNAB ist nicht erreichbar, es wurde nichts gebucht." }
+            let failedSession = { booked with Status = Failed "Kein YNAB-Konto für den Import eingetragen." }
             let model, ext = steps calls (closedWhileStarting calls None) [ SyncStarted (Ok (Fetched failedSession)) ]
             Expect.isTrue model.IsOpen "wieder offen"
             Expect.equal ext (FetchFinished None) "nachladen, ohne Toast"

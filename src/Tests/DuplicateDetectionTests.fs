@@ -345,78 +345,6 @@ let detectDuplicateTests =
     ]
 
 // ============================================
-// Mark Duplicates Tests
-// ============================================
-
-[<Tests>]
-let markDuplicatesTests =
-    testList "Mark Duplicates" [
-        test "markDuplicates marks all transactions correctly" {
-            let today = DateTime.Today
-
-            let bankTx1 = createBankTransaction "REF1" (Some "Payee1") "Memo1" -50m today
-            let bankTx2 = createBankTransaction "REF2" (Some "Payee2") "Memo2" -100m today
-            let bankTx3 = createBankTransaction "REF3" (Some "Payee3") "Memo3" -150m today
-
-            let syncTransactions = [
-                { Transaction = bankTx1
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF1")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-                { Transaction = bankTx2
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF2")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-                { Transaction = bankTx3
-                  Status = Pending
-                  CategoryId = None
-                  CategoryName = None
-                  MatchedRuleId = None
-                  PayeeOverride = None
-                  ExternalLinks = []
-                  DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF3")
-                  Splits = None
-                  SuggestedByOrderId = None
-                  ReviewSteps = [] }
-            ]
-
-            let ynabTransactions = [
-                createYnabTransaction "id1" today -50m (Some "Payee1") (Some "Desc, Ref: REF1") None  // matches bankTx1
-            ]
-
-            let result = markDuplicates comdirectReferenceOf generateImportId ynabTransactions syncTransactions
-
-            // First transaction should be confirmed duplicate
-            match result.[0].DuplicateStatus with
-            | ConfirmedDuplicate (ref, _) -> Expect.equal ref "REF1" "First should be confirmed duplicate"
-            | _ -> failwith "Expected ConfirmedDuplicate for first"
-
-            // Second and third should be not duplicate
-            match result.[1].DuplicateStatus with
-            | NotDuplicate _ -> ()
-            | _ -> failwith "Expected NotDuplicate for second"
-
-            match result.[2].DuplicateStatus with
-            | NotDuplicate _ -> ()
-            | _ -> failwith "Expected NotDuplicate for third"
-        }
-    ]
-
-// ============================================
 // Additional Edge Case Tests
 // ============================================
 
@@ -618,11 +546,6 @@ let transferMatchTests =
             | NotDuplicate _ -> ()
             | other -> failtestf "erwartet NotDuplicate, war %A" other
         }
-
-        test "die Suche nach einem möglichen Treffer findet den Übertrag wie die Duplikaterkennung" {
-            let found = possibleMatchOf [ transfer 500m day ] (bankTx 500m day)
-            Expect.equal (found |> Option.map (fun t -> t.Id)) (Some "ynab-uebertrag") "derselbe Treffer"
-        }
     ]
 
 // ============================================
@@ -636,24 +559,28 @@ let private verdictOf (status: DuplicateStatus) =
     | PossibleDuplicate _ -> "unsicher"
     | NotDuplicate _ -> "kein"
 
-/// Eine Buchung im Kassenbuch als Kandidat, erfundene Daten. Ohne Angabe kein Übertrag und mit YNAB verknüpft.
+/// Eine Buchung im Kassenbuch als Kandidat, erfundene Daten. Ohne Angabe kein Übertrag, ohne Kategorie, mit YNAB verknüpft.
 let private candidate (date: DateTime) (amount: decimal) (payee: string option) (memo: string option) (importIds: string list) : Ledger.Persistence.DuplicateCandidate =
     { EntryId = Ledger.Events.newEntryId ()
       Date = date
       Amount = { Amount = amount; Currency = "EUR" }
       Payee = payee
       Memo = memo
+      CategoryId = None
+      CategoryName = None
       ImportIds = importIds
       TransferAccountId = None
       TransferEntryId = None
-      LinkedToYnab = true }
+      YnabTransactionId = Some "ynab-erfunden" }
 
 [<Tests>]
 let ledgerDuplicateTests =
     // Dieselben Fälle wie oben gegen YNAB (`detectDuplicate`), die Urteile stehen als Literale da.
     let day = DateTime(2026, 11, 20)
     let bankTx = createBankTransaction "REF-KASSENBUCH-1" (Some "Bäckerei Beispiel") "Brötchen" -4.20m day
-    let judge candidates = detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId candidates bankTx
+    let judge candidates =
+        detectDuplicateInLedger defaultConfig comdirectReferenceOf generateImportId candidates bankTx
+        |> fun (status, hit) -> status, hit |> Option.map (fun (c: Ledger.Persistence.DuplicateCandidate) -> c.EntryId)
     let verdict candidates = judge candidates |> fst |> verdictOf
     let unrelated = candidate day -99m (Some "Anderer Laden") None []
     testList "Duplikatprüfung gegen das Kassenbuch" [
@@ -743,5 +670,22 @@ let ledgerDuplicateTests =
             let ingTx = createBankTransaction "ING:0123456789abcdef0123456789ab" (Some "Kiosk") "Text" -1m day
             let status, hit = detectDuplicateInLedger defaultConfig (fun _ -> None) (fun (TransactionId id) -> id) [ withRef ] ingTx
             Expect.equal (verdictOf status, hit) ("kein", None) "ING: kein Abgleich übers Memo"
+        }
+
+        // banking-import-rw1j5: `markDuplicates` urteilt über jeden Umsatz gegen die Kandidaten und gibt den Treffer mit.
+        test "markDuplicates setzt je Umsatz das Urteil gegen das Kassenbuch und nennt den Treffer" {
+            let sync (tx: BankTransaction) =
+                { Transaction = tx; Status = Pending; CategoryId = None; CategoryName = None; MatchedRuleId = None
+                  PayeeOverride = None; ExternalLinks = []; DuplicateStatus = NotDuplicate (emptyDetectionDetails tx.Reference)
+                  Splits = None; SuggestedByOrderId = None; ReviewSteps = [] }
+            let byReference = candidate (day.AddDays 9.0) -1m None (Some "Brötchen, Ref: REF-KASSENBUCH-1") []
+            let fuzzy = candidate day -7m (Some "Kiosk") None []
+            let other = createBankTransaction "REF-KASSENBUCH-3" (Some "Kiosk") "Zeitung" -7m day
+            let third = createBankTransaction "REF-KASSENBUCH-4" (Some "Tankstelle") "Benzin" -60m day
+            let result = markDuplicates comdirectReferenceOf generateImportId [ byReference; fuzzy ] [ sync bankTx; sync other; sync third ]
+            Expect.equal
+                (result |> List.map (fun (tx, hit) -> verdictOf tx.DuplicateStatus, hit |> Option.map (fun (c: Ledger.Persistence.DuplicateCandidate) -> c.EntryId)))
+                [ "sicher", Some byReference.EntryId; "unsicher", Some fuzzy.EntryId; "kein", None ]
+                "je Umsatz Urteil und Treffer"
         }
     ]

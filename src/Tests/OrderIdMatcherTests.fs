@@ -35,47 +35,50 @@ let createSyncTransaction payee memo status categoryId categoryName =
         ReviewSteps = []
     }
 
-let createYnabTransaction memo payee categoryId categoryName date =
+/// Eine Buchung aus dem Kassenbuch als Kandidat (banking-import-rw1j5: der Order-ID-Vorschlag liest das Kassenbuch).
+let createLedgerEntry memo payee categoryId categoryName date : Ledger.Persistence.DuplicateCandidate =
     {
-        Id = Guid.NewGuid().ToString()
+        EntryId = Ledger.Events.newEntryId ()
         Date = date
         Amount = { Amount = -50m; Currency = "EUR" }
         Payee = payee
         Memo = memo
-        ImportId = None
         CategoryId = categoryId
         CategoryName = categoryName
+        ImportIds = []
         TransferAccountId = None
+        TransferEntryId = None
+        YnabTransactionId = None
     }
 
 let testCategoryId = YnabCategoryId (Guid.Parse "11111111-1111-1111-1111-111111111111")
 let testCategoryIdStr = "11111111-1111-1111-1111-111111111111"
 
 // ============================================
-// buildYnabOrderIdMap Tests
+// buildOrderIdMap Tests
 // ============================================
 
 [<Tests>]
-let buildYnabOrderIdMapTests =
-    testList "OrderIdMatcher.buildYnabOrderIdMap" [
+let buildOrderIdMapTests =
+    testList "OrderIdMatcher.buildOrderIdMap" [
 
         testCase "empty list returns empty map" <| fun () ->
-            let result = buildYnabOrderIdMap []
+            let result = buildOrderIdMap []
             Expect.isEmpty (Map.toList result) "Map should be empty for empty input"
 
         testCase "transaction without Order ID is ignored" <| fun () ->
-            let tx = createYnabTransaction (Some "Regular purchase") (Some "Store") (Some testCategoryIdStr) (Some "Groceries") DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry (Some "Regular purchase") (Some "Store") (Some testCategoryIdStr) (Some "Groceries") DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.isEmpty (Map.toList result) "Should ignore transactions without Amazon Order ID"
 
         testCase "transaction without category is ignored" <| fun () ->
-            let tx = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") None None DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") None None DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.isEmpty (Map.toList result) "Should ignore transactions without category"
 
         testCase "transaction with Order ID and category creates entry" <| fun () ->
-            let tx = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.equal (Map.count result) 1 "Should have one entry"
             let suggestion = Map.find "ABC-1234567-1234567" result
             Expect.equal suggestion.CategoryId testCategoryIdStr "Category ID should match"
@@ -83,32 +86,32 @@ let buildYnabOrderIdMapTests =
             Expect.equal suggestion.OrderId "ABC-1234567-1234567" "Order ID should match"
 
         testCase "Order ID in payee is also found" <| fun () ->
-            let tx = createYnabTransaction None (Some "AMAZON ABC-1234567-1234567") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry None (Some "AMAZON ABC-1234567-1234567") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.equal (Map.count result) 1 "Should find Order ID in payee"
 
         testCase "newest transaction wins when same Order ID" <| fun () ->
-            let older = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Old Category") (DateTime.Today.AddDays(-5))
-            let newer = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some "22222222-2222-2222-2222-222222222222") (Some "New Category") DateTime.Today
-            let result = buildYnabOrderIdMap [ older; newer ]
+            let older = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Old Category") (DateTime.Today.AddDays(-5))
+            let newer = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some "22222222-2222-2222-2222-222222222222") (Some "New Category") DateTime.Today
+            let result = buildOrderIdMap [ older; newer ]
             Expect.equal (Map.count result) 1 "Should have one entry for same Order ID"
             let suggestion = Map.find "ABC-1234567-1234567" result
             Expect.equal suggestion.CategoryName "New Category" "Newest transaction's category should win"
 
         testCase "different Order IDs create separate entries" <| fun () ->
-            let tx1 = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
-            let tx2 = createYnabTransaction (Some "Amazon DEF-7654321-7654321") (Some "AMAZON") (Some "22222222-2222-2222-2222-222222222222") (Some "Books") DateTime.Today
-            let result = buildYnabOrderIdMap [ tx1; tx2 ]
+            let tx1 = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Electronics") DateTime.Today
+            let tx2 = createLedgerEntry (Some "Amazon DEF-7654321-7654321") (Some "AMAZON") (Some "22222222-2222-2222-2222-222222222222") (Some "Books") DateTime.Today
+            let result = buildOrderIdMap [ tx1; tx2 ]
             Expect.equal (Map.count result) 2 "Should have two entries for different Order IDs"
 
         testCase "transaction with CategoryId but no CategoryName is ignored" <| fun () ->
-            let tx = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) None DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) None DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.isEmpty (Map.toList result) "Should ignore transaction with CategoryId but no CategoryName"
 
         testCase "transaction with CategoryName but no CategoryId is ignored" <| fun () ->
-            let tx = createYnabTransaction (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") None (Some "Electronics") DateTime.Today
-            let result = buildYnabOrderIdMap [ tx ]
+            let tx = createLedgerEntry (Some "Amazon ABC-1234567-1234567") (Some "AMAZON") None (Some "Electronics") DateTime.Today
+            let result = buildOrderIdMap [ tx ]
             Expect.isEmpty (Map.toList result) "Should ignore transaction with CategoryName but no CategoryId"
     ]
 
@@ -254,20 +257,20 @@ let applySuggestionsTests =
         // Abgleich diesen Eintrag.
         testCase "kaputt: eine Kategorie-Id ohne Guid in der Historie bricht den Abgleich nicht ab, die Buchung bekommt keinen Vorschlag" <| fun () ->
             let history = [
-                createYnabTransaction (Some "ABC-1234567-1234567") (Some "AMAZON") (Some "keine-guid") (Some "Elektronik") DateTime.Today
+                createLedgerEntry (Some "ABC-1234567-1234567") (Some "AMAZON") (Some "keine-guid") (Some "Elektronik") DateTime.Today
             ]
             let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" Pending None None
-            let result = applySuggestions DateTime.UtcNow (buildYnabOrderIdMap history) [ tx ]
+            let result = applySuggestions DateTime.UtcNow (buildOrderIdMap history) [ tx ]
             Expect.isNone result.[0].CategoryId "ohne lesbare Kategorie kein Vorschlag"
             Expect.isNone result.[0].SuggestedByOrderId "ohne lesbare Kategorie kein Vorschlag"
             Expect.isEmpty result.[0].ReviewSteps "kein Vorschlag, kein Schritt"
 
         testCase "intakt: eine gültige Kategorie-Id in der Historie setzt den Vorschlag wie bisher" <| fun () ->
             let history = [
-                createYnabTransaction (Some "ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Elektronik") DateTime.Today
+                createLedgerEntry (Some "ABC-1234567-1234567") (Some "AMAZON") (Some testCategoryIdStr) (Some "Elektronik") DateTime.Today
             ]
             let tx = createSyncTransaction (Some "AMAZON") "ABC-1234567-1234567" Pending None None
-            let result = applySuggestions DateTime.UtcNow (buildYnabOrderIdMap history) [ tx ]
+            let result = applySuggestions DateTime.UtcNow (buildOrderIdMap history) [ tx ]
             Expect.equal result.[0].CategoryId (Some testCategoryId) "der Vorschlag kommt aus der Historie"
             Expect.equal result.[0].SuggestedByOrderId (Some "ABC-1234567-1234567") "mit Bestellnummer"
     ]

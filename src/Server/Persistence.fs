@@ -365,9 +365,9 @@ let initializeDatabaseOn (conn: SqliteConnection) =
     with :? SqliteException as ex when ex.Message.Contains("duplicate column name") ->
         ()
 
-    // banking-import-sw1zc (ADR 0110 Punkt 2): die Schattenprüfung der Duplikate gegen das Kassenbuch. Je Umsatz, bei
-    // dem YNAB oder das Kassenbuch ein Duplikat sieht, eine Zeile. Zustand, kein Geld (ADR 0083). Kein Payee, kein
-    // Betrag, keine IBAN.
+    // banking-import-sw1zc (ADR 0110 Punkt 2): die Tabelle der früheren Schattenprüfung der Duplikate. Seit dem Umstieg
+    // (banking-import-rw1j5, 11.12.2026) schreibt nichts mehr hinein; sie bleibt stehen, bestehende Datenbanken
+    // unverändert, und fällt mit dem Rückbau. Zustand, kein Geld (ADR 0083). Kein Payee, kein Betrag, keine IBAN.
     use cmdComparisons = new SqliteCommand("""
         CREATE TABLE IF NOT EXISTS import_duplicate_comparisons (
             session_id TEXT,
@@ -1023,55 +1023,4 @@ module SyncSessions =
                             value,
                             Globalization.CultureInfo.InvariantCulture,
                             Globalization.DateTimeStyles.AssumeUniversal ||| Globalization.DateTimeStyles.AdjustToUniversal))
-        }
-
-// ============================================
-// Schattenprüfung der Duplikate (ADR 0110, banking-import-sw1zc)
-// ============================================
-
-module DuplicateComparisons =
-    /// Eine Zeile der Schattenprüfung: Sitzung, Ziel (`Comdirect`, `ING Girokonto`, `ING Extra-Konto`), die `import_id`
-    /// des Umsatzes, beide Urteile, die Treffer (YNAB-Id, Kassenbuch-Id), die Klasse und der Zeitpunkt (UTC).
-    /// Die Texte der Urteile (`BankImport.verdictText`) und der Klasse (`BankImport.comparisonClassText`) sind das
-    /// Speicherformat der Tabelle und ändern sich nicht ohne Migration der vorhandenen Zeilen.
-    type DuplicateComparison = {
-        SessionId: string option
-        Target: string
-        ImportId: string
-        YnabVerdict: string
-        LedgerVerdict: string
-        YnabTransactionId: string option
-        EntryId: string option
-        Class: string
-        RecordedAt: DateTime
-    }
-
-    /// Schreibt die Zeilen eines Ziels und Laufs auf `conn`, in einer Transaktion.
-    let recordOn (conn: SqliteConnection) (comparisons: DuplicateComparison list) : unit =
-        if not comparisons.IsEmpty then
-            if conn.State <> Data.ConnectionState.Open then conn.Open()
-            use tx = conn.BeginTransaction()
-            for c in comparisons do
-                conn.Execute(
-                    """INSERT INTO import_duplicate_comparisons
-                         (session_id, target, import_id, ynab_verdict, ledger_verdict, ynab_transaction_id, entry_id, class, recorded_at)
-                       VALUES (@sessionId, @target, @importId, @ynabVerdict, @ledgerVerdict, @ynabTransactionId, @entryId, @comparisonClass, @recordedAt)""",
-                    {| sessionId = Option.toObj c.SessionId
-                       target = c.Target
-                       importId = c.ImportId
-                       ynabVerdict = c.YnabVerdict
-                       ledgerVerdict = c.LedgerVerdict
-                       ynabTransactionId = Option.toObj c.YnabTransactionId
-                       entryId = Option.toObj c.EntryId
-                       comparisonClass = c.Class
-                       recordedAt = c.RecordedAt.ToString("o", Globalization.CultureInfo.InvariantCulture) |},
-                    tx
-                ) |> ignore
-            tx.Commit()
-
-    /// Wie `recordOn`, auf der Standard-Verbindung.
-    let record (comparisons: DuplicateComparison list) : Async<unit> =
-        async {
-            use conn = getConnection()
-            recordOn conn comparisons
         }

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 19:18 -- Task verified and completed: banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
+
+**Type:** Work / Task completion
+**Task:** banking-import-rw1j5 - "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist"
+**Summary:** Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch, Schattenprüfung ausgebaut
+**Duration:** 1h15m
+**Verification:** PASS (iteration 2)
+**Files changed:** 20
+**Tests added:** 17
+**ADRs written:** none (Nachtrag ADR 0110)
+
+---
+
+## 2026-12-11 19:07 -- Verification failed: banking-import-rw1j5 - Abruf prüft nur gegen das Kassenbuch
+
+**Type:** Work / Verification failure
+**Task:** banking-import-rw1j5 - Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch
+**Iteration:** 1 of 3
+**Reasons:** Rückbau-Wächter duplicateShadowRemnantGuardTests (Doktrin Punkt 7), Reflection-Test auf ImportTarget-Felder, AC10 ohne Verhaltenstest
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-11 19:01 -- Task verified and completed: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
 
 **Type:** Work / Task completion

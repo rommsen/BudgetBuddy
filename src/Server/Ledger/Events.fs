@@ -437,8 +437,8 @@ type EntryDiscardedInBbPayload = {
     YnabTransactionId: string option
 }
 
-/// Der Treffer in YNAB, wie er beim Abruf aussah (ADR 0093 Punkt 3): Datum, Betrag, Payee und
-/// Kategorie-Name als Schnappschuss.
+/// Der Treffer, wie er beim Abruf aussah (ADR 0093 Punkt 3): Datum, Betrag, Payee und Kategorie-Name als
+/// Schnappschuss. Seit banking-import-rw1j5 eine Buchung des Kassenbuchs, in älteren Ereignissen eine YNAB-Buchung.
 type PossibleDuplicateMatch = {
     Date: DateTime
     Amount: Money
@@ -448,8 +448,9 @@ type PossibleDuplicateMatch = {
 
 /// Der Abruf hält eine neu gebuchte Comdirect-Buchung als unsicheres Duplikat zurück
 /// (banking-import-d0fey, ADR 0093 Punkt 3, Actor `ComdirectImport`): statt des Pushs nach YNAB
-/// folgt dieses Ereignis. Trägt den Grund als Satz, die YNAB-Id des Treffers, dessen Buchung im
-/// Kassenbuch (falls BB sie über die `ynab`-Verknüpfung kennt) und den Schnappschuss.
+/// folgt dieses Ereignis. Trägt den Grund als Satz, die YNAB-Id des Treffers (leer ohne Verknüpfung), dessen Buchung
+/// im Kassenbuch und den Schnappschuss. Seit banking-import-rw1j5 ist der Treffer immer eine Kassenbuch-Buchung; ältere
+/// Ereignisse lösten einen Treffer in YNAB über die `ynab`-Verknüpfung auf.
 type EntryHeldAsPossibleDuplicatePayload = {
     Reason: string
     MatchYnabTransactionId: string

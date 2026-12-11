@@ -80,7 +80,7 @@ let matchesTransferByDateAmount (config: DuplicateMatchConfig) (bankTx: BankTran
     && withinDays config bankTx.BookingDate ynabTx.Date
     && bankTx.Amount.Amount = ynabTx.Amount.Amount
 
-/// Das gemeinsame Prädikat für ein unsicheres Duplikat, von `detectDuplicate` und `possibleMatchOf` genutzt.
+/// Das Prädikat für ein unsicheres Duplikat in `detectDuplicate`.
 let matchesPossibly (config: DuplicateMatchConfig) (bankTx: BankTransaction) (ynabTx: YnabTransaction) : bool =
     matchesByDateAmountPayee config bankTx ynabTx || matchesTransferByDateAmount config bankTx ynabTx
 
@@ -117,25 +117,8 @@ let private judge
     | None, None, Some hit -> PossibleDuplicate details, Some hit
     | None, None, None -> NotDuplicate details, None
 
-/// Wie `detectDuplicate`, dazu die YNAB-Buchung, die das Urteil trägt (Schattenprüfung, ADR 0110).
-let detectDuplicateWithMatch
-    (config: DuplicateMatchConfig)
-    (referenceOf: BankTransaction -> string option)
-    (importIdOf: TransactionId -> string)
-    (ynabTransactions: YnabTransaction list)
-    (bankTx: BankTransaction)
-    : DuplicateStatus * YnabTransaction option =
-    let referenceMatch =
-        match referenceOf bankTx with
-        | Some reference -> ynabTransactions |> List.tryFind (matchesByReference reference)
-        | None -> None
-    let importIdMatch = ynabTransactions |> List.tryFind (matchesByImportId importIdOf bankTx)
-    // Unsicheres Duplikat: Betrag, Tag ±1 und Payee, oder ein Übertrag mit Betrag und Tag ±1
-    let fuzzyMatch = ynabTransactions |> List.tryFind (matchesPossibly config bankTx)
-    judge bankTx referenceMatch importIdMatch fuzzyMatch (fun tx -> tx.Date, tx.Amount.Amount, tx.Payee)
-
-/// Detects the duplicate status of a bank transaction against existing YNAB transactions
-/// Returns both the status and detailed diagnostic information about all checks performed.
+/// Das Urteil über einen Umsatz gegen YNAB-Buchungen. Seit banking-import-rw1j5 (ADR 0110 Punkt 3) urteilt der Abruf
+/// gegen das Kassenbuch (`detectDuplicateInLedger`); diese Fassung hat in der Produktion keinen Aufrufer mehr.
 /// `referenceOf` und `importIdOf` kommen aus dem Schema der Quelle (`ImportScheme`): eine Quelle ohne
 /// Reference im YNAB-Memo (`referenceOf` liefert `None`) wird nie über ein `Ref:` im Memo erkannt.
 let detectDuplicate
@@ -145,10 +128,17 @@ let detectDuplicate
     (ynabTransactions: YnabTransaction list)
     (bankTx: BankTransaction)
     : DuplicateStatus =
-    detectDuplicateWithMatch config referenceOf importIdOf ynabTransactions bankTx |> fst
+    let referenceMatch =
+        match referenceOf bankTx with
+        | Some reference -> ynabTransactions |> List.tryFind (matchesByReference reference)
+        | None -> None
+    let importIdMatch = ynabTransactions |> List.tryFind (matchesByImportId importIdOf bankTx)
+    // Unsicheres Duplikat: Betrag, Tag ±1 und Payee, oder ein Übertrag mit Betrag und Tag ±1
+    let fuzzyMatch = ynabTransactions |> List.tryFind (matchesPossibly config bankTx)
+    judge bankTx referenceMatch importIdMatch fuzzyMatch (fun tx -> tx.Date, tx.Amount.Amount, tx.Payee) |> fst
 
 // ============================================
-// Duplikatprüfung gegen das Kassenbuch (ADR 0110, banking-import-sw1zc)
+// Duplikatprüfung gegen das Kassenbuch (ADR 0110, banking-import-sw1zc, banking-import-rw1j5)
 // ============================================
 
 /// Ob das Memo einer Kassenbuch-Buchung (`, Ref: <reference>`) diese Reference trägt.
@@ -185,34 +175,26 @@ let detectDuplicateInLedger
     (importIdOf: TransactionId -> string)
     (candidates: Ledger.Persistence.DuplicateCandidate list)
     (bankTx: BankTransaction)
-    : DuplicateStatus * Ledger.Events.EntryId option =
+    : DuplicateStatus * Ledger.Persistence.DuplicateCandidate option =
     let referenceMatch =
         match referenceOf bankTx with
         | Some reference -> candidates |> List.tryFind (candidateMatchesByReference reference)
         | None -> None
     let importIdMatch = candidates |> List.tryFind (candidateMatchesByImportId importIdOf bankTx)
     let fuzzyMatch = candidates |> List.tryFind (candidateMatchesPossibly config bankTx)
-    let status, hit =
-        judge bankTx referenceMatch importIdMatch fuzzyMatch (fun c -> c.Date, c.Amount.Amount, c.Payee)
-    status, hit |> Option.map (fun c -> c.EntryId)
+    judge bankTx referenceMatch importIdMatch fuzzyMatch (fun c -> c.Date, c.Amount.Amount, c.Payee)
 
-/// Die YNAB-Buchung, die eine Bankbuchung zum unsicheren Duplikat macht (`matchesPossibly`):
-/// dieselbe Regel und dieselbe erste Fundstelle wie `detectDuplicate`. Der Abruf hält damit den
-/// Treffer im Ereignis fest (ADR 0093 Punkt 3).
-let possibleMatchOf (ynabTransactions: YnabTransaction list) (bankTx: BankTransaction) : YnabTransaction option =
-    ynabTransactions |> List.tryFind (matchesPossibly defaultConfig bankTx)
-
-/// Marks all sync transactions with their duplicate status. `referenceOf` und `importIdOf` sind die
-/// Reference im Memo und die import_id-Bildung der Quelle (`ImportScheme.ReferenceOf`, `ImportScheme.ImportIdOf`).
+/// Urteilt über jeden Umsatz gegen die Kandidaten aus dem Kassenbuch (banking-import-rw1j5, ADR 0110 Punkt 3) und
+/// setzt `DuplicateStatus`. Dazu die Buchung, die das Urteil trägt: bei einem unsicheren Duplikat der Treffer für die
+/// Wartemarke. `referenceOf` und `importIdOf` sind die Reference im Memo und die import_id-Bildung der Quelle
+/// (`ImportScheme.ReferenceOf`, `ImportScheme.ImportIdOf`). Rein.
 let markDuplicates
     (referenceOf: BankTransaction -> string option)
     (importIdOf: TransactionId -> string)
-    (ynabTransactions: YnabTransaction list)
+    (candidates: Ledger.Persistence.DuplicateCandidate list)
     (syncTransactions: SyncTransaction list)
-    : SyncTransaction list =
-
+    : (SyncTransaction * Ledger.Persistence.DuplicateCandidate option) list =
     syncTransactions
     |> List.map (fun syncTx ->
-        let status = detectDuplicate defaultConfig referenceOf importIdOf ynabTransactions syncTx.Transaction
-        { syncTx with DuplicateStatus = status }
-    )
+        let status, hit = detectDuplicateInLedger defaultConfig referenceOf importIdOf candidates syncTx.Transaction
+        { syncTx with DuplicateStatus = status }, hit)

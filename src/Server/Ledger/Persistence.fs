@@ -1388,19 +1388,23 @@ let loadIngBookedEntries (accountId: LedgerAccountId) (fromDay: DateTime) (toDay
         return loadIngBookedEntriesOn conn accountId fromDay toDay
     }
 
-/// Eine Buchung des Kassenbuchs als Kandidat der Duplikatprüfung gegen das Kassenbuch (ADR 0110 Punkt 1,
-/// banking-import-sw1zc): der heutige Stand der Buchung, ihre `import_id`-Verknüpfungen (auch abgelöste `:r<n>`), ob
-/// sie ein Übertrag ist und ob sie mit YNAB verknüpft ist.
+/// Eine Buchung des Kassenbuchs als Kandidat der Duplikatprüfung des Abrufs (ADR 0110 Punkt 1, banking-import-sw1zc,
+/// banking-import-rw1j5): der heutige Stand der Buchung, ihre Kategorie (eine Split-Buchung ohne), ihre
+/// `import_id`-Verknüpfungen (auch abgelöste `:r<n>`), ob sie ein Übertrag ist und ihre `ynab`-Verknüpfung.
 type DuplicateCandidate = {
     EntryId: EntryId
     Date: DateTime
     Amount: Money
     Payee: string option
     Memo: string option
+    /// Die Kategorie-Id als Text, wie sie in der Spalte steht; der Order-ID-Vorschlag prüft sie selbst.
+    CategoryId: string option
+    CategoryName: string option
     ImportIds: string list
     TransferAccountId: YnabAccountId option
     TransferEntryId: EntryId option
-    LinkedToYnab: bool
+    /// Die YNAB-Id der Buchung (`ynab`-Verknüpfung, nicht abgelöst), `None` ohne Verknüpfung.
+    YnabTransactionId: string option
 }
 
 [<CLIMutable>]
@@ -1413,7 +1417,9 @@ type private DuplicateCandidateRow = {
     memo: string
     transfer_account_id: string
     transfer_entry_id: string
-    linked_to_ynab: int64
+    category_id: string
+    category_name: string
+    ynab_transaction_id: string
     import_ids: string
 }
 
@@ -1429,7 +1435,13 @@ let internal loadDuplicateCandidatesOn
     let (LedgerAccountId id) = accountId
     conn.Query<DuplicateCandidateRow>(
         """SELECT le.id, le.date, le.amount, le.currency, le.payee, le.memo, le.transfer_account_id,
-                  le.transfer_entry_id, le.linked_to_ynab,
+                  le.transfer_entry_id,
+                  CASE WHEN le.splits = '[]' THEN le.category_id END AS category_id,
+                  CASE WHEN le.splits = '[]' THEN le.category_name END AS category_name,
+                  (SELECT y.value FROM ledger_entry_links y
+                   WHERE y.entry_id = le.id AND y.system = @ynab
+                     AND NOT EXISTS (SELECT 1 FROM ledger_entry_links s WHERE s.system = @superseded AND s.value = y.value)
+                   ORDER BY y.value LIMIT 1) AS ynab_transaction_id,
                   (SELECT group_concat(l.value, char(10)) FROM ledger_entry_links l
                    WHERE l.entry_id = le.id AND l.system = @importIdSystem) AS import_ids
            FROM ledger_entries le
@@ -1439,6 +1451,8 @@ let internal loadDuplicateCandidatesOn
              AND substr(le.date, 1, 10) >= @fromDay""",
         {| account = id.ToString()
            importIdSystem = linkSystemToString ImportIdSystem
+           ynab = linkSystemToString YnabSystem
+           superseded = linkSystemToString YnabSupersededSystem
            fromDay = fromDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
     )
     |> Seq.map (fun row ->
@@ -1447,13 +1461,15 @@ let internal loadDuplicateCandidatesOn
           Amount = { Amount = decimalFromText row.amount; Currency = row.currency }
           Payee = toOption row.payee
           Memo = toOption row.memo
+          CategoryId = toOption row.category_id
+          CategoryName = toOption row.category_name
           ImportIds =
             match toOption row.import_ids with
             | Some text -> text.Split('\n') |> List.ofArray
             | None -> []
           TransferAccountId = toOption row.transfer_account_id |> Option.map (Guid.Parse >> YnabAccountId)
           TransferEntryId = toOption row.transfer_entry_id |> Option.map (Guid.Parse >> EntryId)
-          LinkedToYnab = row.linked_to_ynab = 1L })
+          YnabTransactionId = toOption row.ynab_transaction_id })
     |> Seq.toList
 
 /// Wie `loadDuplicateCandidatesOn`, auf der Standard-Verbindung.

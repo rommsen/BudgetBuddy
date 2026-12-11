@@ -57,3 +57,14 @@ geholt hat. Solange YNAB läuft, lässt sich ein Urteil gegen das Kassenbuch mit
   kommt zuerst).
 - **Rücktest über alle früheren Importe:** verworfen, der Stand des Kassenbuchs zum Zeitpunkt eines alten Imports
   lässt sich nicht billig herstellen.
+
+## Nachtrag 2026-12-11: Umstieg (banking-import-rw1j5)
+Umgestiegen am 11.12.2026 nach der Durchsicht der Schattenprüfung mit Roman (Fall d11, Übertrag 5 € ING nach
+Comdirect: je Abruf beide Urteile unsicher, Klasse „gleich“; die Tabelle war sonst leer). Roman: Umstieg jetzt, nicht
+erst im Januar. Seitdem urteilt der Abruf (Comdirect, ING Girokonto, ING Extra-Konto) nur gegen das Kassenbuch und
+liest keine YNAB-Buchungen mehr, auch der Order-ID-Vorschlag liest das Kassenbuch (Punkt 5). ADR 0093 Punkt 8 ist
+aufgehoben: Ohne YNAB wird gebucht, der Push scheitert und der nächste Abruf sendet erneut (ADR 0093 Punkt 7). Der
+Grund der Wartemarke lautet „Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am <Tag> bei <Payee>.“, bei
+einem Übertrag „Im Kassenbuch steht ein Übertrag mit gleichem Betrag am <Tag>.“; schon geschriebene Wartemarken
+behalten ihren Satz. Die Schattenprüfung ist ausgebaut. Die Tabelle `import_duplicate_comparisons` bleibt in der
+Datenbank stehen (das Schema legt sie weiter an), nichts schreibt mehr hinein; sie fällt mit dem Rückbau.

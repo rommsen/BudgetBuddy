@@ -130,7 +130,7 @@ let ingScheme : ImportScheme = {
 type IngImportPorts = {
     Import: ImportPorts
     Settings: IngSettingsPorts
-    /// Das Ziel eines Importkontos: seine YNAB-Buchungen und, danach gefragt, Kassenbuch-Konto, YNAB-Konto und Push.
+    /// Das Ziel eines Importkontos: Name und, nach den Regeln aufgelöst, Kassenbuch-Konto, YNAB-Konto und Push.
     TargetOf: IngImportAccount -> ImportTarget
     /// Die ING-Buchungen eines Kassenbuch-Kontos im Prüfbereich, wie importiert (live
     /// `Ledger.Persistence.loadIngBookedEntries`). Je Konto und Lauf ein Aufruf.

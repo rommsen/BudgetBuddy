@@ -109,33 +109,56 @@ let private importAccount (iban: string) (kind: IngAccountKind) (startDate: Date
       YnabAccountId = YnabAccountId (Guid.NewGuid())
       StartDate = startDate }
 
-/// Ein Ziel je Importkonto: eigenes Kassenbuch-Konto, eigene YNAB-Buchungen, Push wie YNAB ohne Fehler.
+/// Ein Übertrag im Kassenbuch (Gegenkonto gesetzt) als Kandidat der Duplikatprüfung.
+let private transferCandidate (day: DateTime) (amount: decimal) : Ledger.Persistence.DuplicateCandidate =
+    { EntryId = Ledger.Events.newEntryId ()
+      Date = day
+      Amount = { Amount = amount; Currency = "EUR" }
+      Payee = Some "Transfer : Extra-Konto"
+      Memo = None
+      CategoryId = None
+      CategoryName = None
+      ImportIds = []
+      TransferAccountId = Some (YnabAccountId (Guid.NewGuid()))
+      TransferEntryId = None
+      YnabTransactionId = None }
+
+/// Ein Ziel je Importkonto: eigenes Kassenbuch-Konto, Push wie YNAB ohne Fehler, auf Wunsch scheiternd.
 type private TargetProbe() =
     member val Ledger = Ledger.Events.newLedgerAccountId ()
-    member val Ynab : YnabTransaction list option = Some [] with get, set
-    member val YnabLoads = ref 0
+    /// Die Kandidaten der Duplikatprüfung für dieses Konto; ohne Angabe das In-Memory-Kassenbuch.
+    member val Candidates : Ledger.Persistence.DuplicateCandidate list option = None with get, set
+    /// Wie oft die Kandidaten dieses Kontos gelesen wurden.
+    member val CandidateReads = ref 0
+    /// Der Push scheitert wie bei einem nicht erreichbaren YNAB.
+    member val PushFails = false with get, set
+    /// Scheitert das Auflösen des Ziels, mit diesem Satz.
+    member val ResolveFailure : string option = None with get, set
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
     member this.Target (account: IngImportAccount) : ImportTarget =
         { Name = "ING " + kindName account.Kind
-          LoadYnabTransactions = fun _ -> async {
-              Interlocked.Increment this.YnabLoads |> ignore
-              return this.Ynab }
           Resolve = fun () -> async {
-              return
-                  Ok {
-                      LedgerAccountId = this.Ledger
-                      YnabAccountId = account.YnabAccountId
-                      Push = fun prepared -> async {
-                          lock this.Pushes (fun () -> this.Pushes.Add prepared)
-                          return
-                              Ok {
-                                  Server.YnabClient.emptyCreateResult with
-                                      Created =
-                                          prepared
-                                          |> List.map (fun p ->
-                                              ({ TransactionId = p.TransactionId
-                                                 ImportId = p.ImportId
-                                                 YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
+              match this.ResolveFailure with
+              | Some reason -> return Error reason
+              | None ->
+                  return
+                      Ok {
+                          LedgerAccountId = this.Ledger
+                          YnabAccountId = account.YnabAccountId
+                          Push = fun prepared -> async {
+                              lock this.Pushes (fun () -> this.Pushes.Add prepared)
+                              if this.PushFails then
+                                  return Error (YnabError.NetworkError "YNAB nicht erreichbar")
+                              else
+                                  return
+                                      Ok {
+                                          Server.YnabClient.emptyCreateResult with
+                                              Created =
+                                                  prepared
+                                                  |> List.map (fun p ->
+                                                      ({ TransactionId = p.TransactionId
+                                                         ImportId = p.ImportId
+                                                         YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
     member this.PushedImportIds = this.Pushes |> Seq.collect id |> Seq.map (fun p -> p.ImportId) |> List.ofSeq
 
 /// Einstellungen in einem Wörterbuch, Log, Gate, Dienst und je Konto ein Ziel.
@@ -158,9 +181,6 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
     member val Today = DateTime(2026, 12, 5) with get, set
     /// Wie oft der Lauf die gebuchten ING-Buchungen eines Kontos las (eine Abfrage je Konto, kein N+1).
     member val BookedReads = ref 0
-    /// Die Zeilen und Log-Zeilen der Schattenprüfung.
-    member val ShadowRows = ResizeArray<Persistence.DuplicateComparisons.DuplicateComparison>()
-    member val ShadowLog = ResizeArray<string>()
     member _.Values = values
     member _.TargetOf (iban: string) = targets[iban]
     member this.Log = String.concat "\n" this.LogLines
@@ -192,11 +212,14 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
             LastStart = ref None
             Clock = fun () -> now
             Today = fun () -> this.Today
-            DuplicateShadow =
-              { LoadCandidates = Ledger.Persistence.loadDuplicateCandidates
-                Record = fun rows -> async { lock this.ShadowRows (fun () -> this.ShadowRows.AddRange rows) }
-                CurrentSession = fun () -> None
-                Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) }
+            DuplicateCandidates = fun account fromDay -> async {
+                match targets |> Map.tryPick (fun _ (t: TargetProbe) -> if t.Ledger = account then Some t else None) with
+                | Some target ->
+                    Interlocked.Increment target.CandidateReads |> ignore
+                    match target.Candidates with
+                    | Some candidates -> return candidates
+                    | None -> return! Ledger.Persistence.loadDuplicateCandidates account fromDay
+                | None -> return! Ledger.Persistence.loadDuplicateCandidates account fromDay }
             BankBalance = { Record = (fun account balance -> this.RecordBalance account balance); Log = this.LogLines.Enqueue } }
         Settings = this.SettingsPorts
         TargetOf = fun account -> targets[account.Iban].Target account
@@ -368,14 +391,12 @@ let fetchTests =
             Expect.stringContains bodies[0] $"\"iban\":\"{giroIban}\",\"from\":\"2026-08-25\",\"to\":\"2026-11-22\"" "Girokonto 89 Tage"
             Expect.stringContains bodies[1] $"\"iban\":\"{extraIban}\",\"from\":\"2025-11-22\",\"to\":\"2026-11-22\"" "Extra-Konto 365 Tage"
 
-        testCase "Ein Übertrag in YNAB mit gleichem Betrag am Folgetag lässt die ING-Buchung als unsicheres Duplikat warten" <| fun () ->
+        testCase "Ein Übertrag im Kassenbuch mit gleichem Betrag am Folgetag lässt die ING-Buchung als unsicheres Duplikat warten" <| fun () ->
             let tx = umsatz (DateTime(2026, 12, 2)) -100m "Eigenes Extra-Konto" (fresh "Übertrag")
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let probe = Probe([ giro ], fun _ iban -> okFor iban [ tx ])
-            (probe.TargetOf giroIban).Ynab <-
-                Some [ { Id = Guid.NewGuid().ToString(); Date = DateTime(2026, 12, 3); Amount = { Amount = -100m; Currency = "EUR" }
-                         Payee = Some "Transfer : Extra-Konto"; Memo = None; ImportId = None; CategoryId = None; CategoryName = None
-                         TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) } ]
+            (probe.TargetOf giroIban).Candidates <-
+                Some [ transferCandidate (DateTime(2026, 12, 3)) -100m ]
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal counts.Held 1 "wartet"
             let entryId = Expect.wantSome (entryOf (keysOf giroIban [ tx ]).Head) "im Kassenbuch"
@@ -401,18 +422,16 @@ let fetchTests =
             Expect.equal (accountOf giroIban giroTx) (probe.TargetOf giroIban).Ledger "auf dem Girokonto"
             Expect.equal (accountOf extraIban extraTx) (probe.TargetOf extraIban).Ledger "auf dem Extra-Konto"
 
-        testCase "Die Duplikaterkennung jedes Kontos sieht nur die YNAB-Buchungen seines eigenen Zielkontos" <| fun () ->
+        testCase "Die Duplikaterkennung jedes Kontos sieht nur die Buchungen seines eigenen Kassenbuch-Kontos" <| fun () ->
             let day = DateTime(2026, 12, 2)
             let giroTx = umsatz day -30m "Wochenmarkt" (fresh "Ziel")
             let extraTx = umsatz day -31m "Bauernhof" (fresh "Ziel")
-            let ynab amount payee : YnabTransaction =
-                { Id = Guid.NewGuid().ToString(); Date = day; Amount = { Amount = amount; Currency = "EUR" }; Payee = Some payee
-                  Memo = None; ImportId = None; CategoryId = None; CategoryName = None; TransferAccountId = None }
+            let ynab amount payee = { transferCandidate day amount with TransferAccountId = None; Payee = Some payee }
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let extra = importAccount extraIban IngExtra (DateTime(2026, 12, 1))
             let probe = Probe([ giro; extra ], fun _ iban -> if iban = giroIban then okFor iban [ giroTx ] else okFor iban [ extraTx ])
             // Im Giro-Ziel stehen Treffer für beide Umsätze, im Extra-Ziel keiner.
-            (probe.TargetOf giroIban).Ynab <- Some [ ynab -30m "Wochenmarkt"; ynab -31m "Bauernhof" ]
+            (probe.TargetOf giroIban).Candidates <- Some [ ynab -30m "Wochenmarkt"; ynab -31m "Bauernhof" ]
             let outcomes = probe.Run Manual |> expectRan
             Expect.equal (expectBooked outcomes[giroIban]).Held 1 "Girokonto sieht seinen Treffer"
             let extraCounts = expectBooked outcomes[extraIban]
@@ -507,15 +526,29 @@ let fetchTests =
             | other -> failtestf "Kassenbuch-Schreiben gescheitert erwartet: %A" other
             Expect.stringContains probe.Log "Tabelle events gesperrt" "Grund im Server-Log"
 
-        testCase "Ohne YNAB-Abgleich bucht der ING-Abruf nichts" <| fun () ->
-            let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne YNAB")
+        // banking-import-rw1j5 (ADR 0110 Punkt 3): YNAB ist nicht erreichbar, beide ING-Konten buchen trotzdem. Das
+        // Ziel hat keinen Leseport für YNAB mehr, gelesen wird je Konto einmal das Kassenbuch.
+        for iban, kind in [ giroIban, IngGiro; extraIban, IngExtra ] do
+            testCase $"YNAB nicht erreichbar: der ING-Abruf ({kindName kind}) bucht ins Kassenbuch" <| fun () ->
+                let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne YNAB")
+                let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
+                (probe.TargetOf iban).PushFails <- true
+                let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
+                Expect.equal (counts.NewEntries, counts.NotInYnab) (1, 1) "gebucht, nicht in YNAB"
+                let entryId = Expect.wantSome (entryOf (keysOf iban [ tx ]).Head) "im Kassenbuch"
+                Expect.equal (typesOf entryId) [ "EntryImportedFromIng"; "EntryPushToYnabFailed" ] "Fehlschlag festgehalten"
+                Expect.equal (probe.TargetOf iban).CandidateReads.Value 1 "einmal das Kassenbuch gelesen"
+
+        testCase "Scheitert das Auflösen des Ziels, bucht der ING-Abruf nichts und nennt den Satz" <| fun () ->
+            let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne Ziel")
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let probe = Probe([ giro ], fun _ iban -> okFor iban [ tx ])
-            (probe.TargetOf giroIban).Ynab <- None
+            (probe.TargetOf giroIban).ResolveFailure <- Some "Kein YNAB-Konto für das Girokonto."
             let outcomes = probe.Run Manual |> expectRan
-            Expect.equal outcomes[giroIban] (IngAccountFailed (NotBooked YnabUnavailable)) "YNAB nicht erreichbar"
-            Expect.equal (ingAccountFailureText (NotBooked YnabUnavailable)) ynabUnavailableMessage "Meldung"
+            Expect.equal outcomes[giroIban] (IngAccountFailed (NotBooked (TargetUnavailable "Kein YNAB-Konto für das Girokonto."))) "nicht gebucht"
+            Expect.equal (ingAccountFailureText (NotBooked (TargetUnavailable "Kein YNAB-Konto für das Girokonto."))) "Kein YNAB-Konto für das Girokonto." "Satz aus Resolve"
             Expect.isNone (entryOf (keysOf giroIban [ tx ]).Head) "keine Buchung"
+            Expect.equal (probe.TargetOf giroIban).CandidateReads.Value 0 "keine Kandidaten gelesen"
             Expect.isEmpty (probe.TargetOf giroIban).Pushes "kein Push"
     ]
 
@@ -579,12 +612,12 @@ let bankBalanceTests =
                     (Some { Amount = { Amount = -87.65m; Currency = "EUR" }; ObservedAt = now })
                     $"{name}: der alte Stand bleibt"
 
-        testCase "Bucht der Abruf nicht (YNAB nicht erreichbar), wird kein Saldo abgelegt" <| fun () ->
+        testCase "Bucht der Abruf nicht (Ziel nicht aufgelöst), wird kein Saldo abgelegt" <| fun () ->
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
-            let probe = Probe([ giro ], fun _ iban -> okWithBalance iban [ umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne YNAB") ] "-87.65")
-            (probe.TargetOf giroIban).Ynab <- None
+            let probe = Probe([ giro ], fun _ iban -> okWithBalance iban [ umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne Ziel") ] "-87.65")
+            (probe.TargetOf giroIban).ResolveFailure <- Some "Kein YNAB-Konto."
             let outcomes = probe.Run Manual |> expectRan
-            Expect.equal outcomes[giroIban] (IngAccountFailed (NotBooked YnabUnavailable)) "nicht gebucht"
+            Expect.equal outcomes[giroIban] (IngAccountFailed (NotBooked (TargetUnavailable "Kein YNAB-Konto."))) "nicht gebucht"
             Expect.isNone (bankBalanceOf probe giroIban) "kein Bankstand"
 
         testCase "Scheitert das Ablegen, ist das Konto trotzdem gebucht und im Log steht nur der Typ der Ausnahme" <| fun () ->
@@ -926,16 +959,11 @@ let liveProbeTests =
                             LastStart = ref None
                             Clock = fun () -> DateTime.UtcNow
                             Today = fun () -> today
-                            DuplicateShadow =
-                              { LoadCandidates = fun _ _ -> async.Return []
-                                Record = fun _ -> async.Return ()
-                                CurrentSession = fun () -> None
-                                Log = printfn "%s" }
+                            DuplicateCandidates = fun _ _ -> async.Return []
                             BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore } }
                         Settings = settingsPorts
                         TargetOf = fun account ->
                             { Name = "ING " + kindName account.Kind
-                              LoadYnabTransactions = fun _ -> async.Return (Some [])
                               Resolve = fun () -> async {
                                   return Ok { LedgerAccountId = Ledger.Events.newLedgerAccountId ()
                                               YnabAccountId = account.YnabAccountId
@@ -1145,17 +1173,15 @@ let changedAtIngFetchTests =
             Expect.equal (expectBooked (probe.Run Manual |> expectRan).[giroIban]).VanishedKeys 0 "erster Lauf: nichts verschwunden"
             let keyA = (keysOf giroIban [ a ]).Head
             let entryA = Expect.wantSome (entryOf keyA) "A gebucht"
-            // Eine YNAB-Buchung, die B ähnelt, aber mit keiner Buchung im Kassenbuch verknüpft ist.
-            (probe.TargetOf giroIban).Ynab <-
-                Some [ { Id = "ynab-fremd"; Date = day; Amount = eur -12.30m; Payee = Some "Bäckerei Beispiel"; Memo = None
-                         ImportId = None; CategoryId = None; CategoryName = None; TransferAccountId = None } ]
+            // A selbst ist für B ein Treffer der Duplikatprüfung im Kassenbuch (gleicher Betrag, Tag und Payee):
+            // „Bei der ING geändert?“ behält den Vorrang (banking-import-rw1j5).
             statement <- [ b ]
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal (counts.NewEntries, counts.Held, counts.VanishedKeys) (1, 1, 1) "B neu und wartend, ein Schlüssel verschwunden"
             let entryB = Expect.wantSome (entryOf (keysOf giroIban [ b ]).Head) "B im Kassenbuch"
             Expect.equal (typesOf entryB) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet statt Push"
             let held = heldPayloadOf entryB
-            Expect.equal held.MatchEntryId (Some entryA) "A ist der Treffer, nicht die YNAB-Buchung"
+            Expect.equal held.MatchEntryId (Some entryA) "A ist der Treffer"
             Expect.equal held.MatchYnabTransactionId $"ynab-{keyA}" "YNAB-Id von A"
             Expect.stringStarts held.Reason "Bei der ING geändert? Die ING liefert die Buchung vom 02.12.2026 über -12,30 € (Bäckerei Beispiel)" "Grund"
             Expect.contains
@@ -1187,15 +1213,12 @@ let changedAtIngFetchTests =
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
             let mutable statement = [ a ]
             let probe = Probe([ giro ], fun _ iban -> okFor iban statement)
-            // A wartet über einen Übertrag in YNAB und wird dann verworfen.
-            (probe.TargetOf giroIban).Ynab <-
-                Some [ { Id = Guid.NewGuid().ToString(); Date = day; Amount = eur -100m; Payee = Some "Transfer : Extra-Konto"
-                         Memo = None; ImportId = None; CategoryId = None; CategoryName = None
-                         TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) } ]
+            // A wartet über einen Übertrag im Kassenbuch und wird dann verworfen; danach ist sie kein Kandidat mehr.
+            (probe.TargetOf giroIban).Candidates <- Some [ transferCandidate day -100m ]
             probe.Run Manual |> expectRan |> ignore
             let entryA = Expect.wantSome (entryOf (keysOf giroIban [ a ]).Head) "A wartet"
             Expect.isOk (Ledger.CommandHandlers.discardDuplicateEntry discardNow entryA |> run) "verworfen"
-            (probe.TargetOf giroIban).Ynab <- Some []
+            (probe.TargetOf giroIban).Candidates <- None
             statement <- [ b ]
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal (counts.Held, counts.VanishedKeys) (1, 1) "B wartet, A gezählt"
@@ -1387,37 +1410,4 @@ let ingBookedReadTests =
             for label, entry in expected do
                 Expect.equal (byKey.TryFind entry.ImportId) (Some entry) label
             Expect.equal read.Length expected.Count "keine weiteren Buchungen"
-    ]
-
-// ============================================
-// Schattenprüfung im ING-Abruf (banking-import-sw1zc, ADR 0110)
-// ============================================
-
-[<Tests>]
-let duplicateShadowIngTests =
-    // Geteilt: die In-Memory-DB. Je Probe ein eigenes Kassenbuch-Konto, je Fall eigene Verwendungszwecke.
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Schattenprüfung im ING-Abruf" [
-        for iban, kind, name in [ giroIban, IngGiro, "ING Girokonto"; extraIban, IngExtra, "ING Extra-Konto" ] do
-            testCase $"{name}: ein unsicheres Duplikat nur in YNAB wartet wie heute, die Zeile sagt Spiegel zurück" <| fun () ->
-                let day = DateTime(2026, 12, 3)
-                let u = umsatz day -18.40m "Buchhandlung Beispiel" (fresh "Schatten")
-                let probe = Probe([ importAccount iban kind (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ u ])
-                (probe.TargetOf iban).Ynab <-
-                    Some [ { Id = "ynab-nur-in-ynab"; Date = day; Amount = eur -18.40m; Payee = Some "Buchhandlung Beispiel"; Memo = None
-                             ImportId = None; CategoryId = None; CategoryName = None; TransferAccountId = None } ]
-                let counts = expectBooked (probe.Run Manual |> expectRan).[iban]
-                Expect.equal (counts.NewEntries, counts.Held) (1, 1) "wartet wie heute"
-                Expect.isEmpty (probe.TargetOf iban).Pushes "kein Push wie heute"
-                match List.ofSeq probe.ShadowRows with
-                | [ row ] ->
-                    Expect.equal
-                        (row.Target, row.ImportId, row.YnabVerdict, row.LedgerVerdict, row.YnabTransactionId, row.Class)
-                        (name, (keysOf iban [ u ]).Head, "unsicheres Duplikat", "kein Duplikat", Some "ynab-nur-in-ynab", "Spiegel zurück")
-                        "eine Zeile"
-                | other -> failtestf "eine Zeile erwartet, waren %A" other
-                Expect.equal
-                    (List.ofSeq probe.ShadowLog)
-                    [ $"Schattenprüfung {name}: 1 geprüft, 0 gleich, 1 abweichend (Spiegel zurück 1, nur im Kassenbuch 0, Regel 0)" ]
-                    "nur Zahlen und der Name des Ziels"
     ]

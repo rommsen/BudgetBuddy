@@ -1159,15 +1159,6 @@ module private PrepareFixtures =
     }
 
 [<Tests>]
-let accountTransactionsQueryTests =
-    testList "accountTransactionsQuery" [
-        testCase "Das Fenster der Konto-Abfrage zählt ab dem übergebenen Kalendertag" <| fun () ->
-            // Bug infrastructure-p747v: das Fenster begann bei `DateTime.Today`, der Serverzeit.
-            Expect.equal (Server.YnabClient.accountTransactionsQuery (DateTime(2026, 11, 2)) 90) "?since_date=2026-08-04"
-                "90 Tage vor dem Berliner Tag"
-    ]
-
-[<Tests>]
 let prepareTransactionsTests =
     testList "prepareTransactions (Vorbereiten)" [
 

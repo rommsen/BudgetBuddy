@@ -63,16 +63,22 @@ let private bankTransaction (reference: string) (payee: string) (memo: string) :
       Reference = reference
       RawData = "" }
 
-let private ynabTransaction (memo: string) (amount: decimal) (category: (Guid * string) option) : YnabTransaction =
-    { Id = Guid.NewGuid().ToString()
+/// Eine Buchung des Kassenbuch-Kontos als Kandidat der Duplikatprüfung, ohne Payee, nicht mit YNAB verknüpft.
+let private ledgerCandidate (memo: string) (amount: decimal) (category: (Guid * string) option) : Ledger.Persistence.DuplicateCandidate =
+    { EntryId = Ledger.Events.newEntryId ()
       Date = DateTime(2026, 9, 1)
       Amount = { Amount = amount; Currency = "EUR" }
       Payee = None
       Memo = Some memo
-      ImportId = None
       CategoryId = category |> Option.map (fun (id, _) -> id.ToString())
       CategoryName = category |> Option.map snd
-      TransferAccountId = None }
+      ImportIds = []
+      TransferAccountId = None
+      TransferEntryId = None
+      YnabTransactionId = None }
+
+/// Der Satz, mit dem das Auflösen des Ziels in den Tests scheitert.
+let private noTargetMessage = "Kein YNAB-Konto für den Import eingetragen."
 
 let private ruleFor (pattern: string) (categoryId: Guid) : Rule =
     { Id = RuleId (Guid.NewGuid())
@@ -148,7 +154,8 @@ type private Probe(initial: BankConnectionState) =
     /// Die vorbereiteten Buchungen je Push nach YNAB.
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
     member val Rules : Rule list = [] with get, set
-    member val YnabAnswer : YnabTransaction list option = Some [] with get, set
+    /// Scheitert das Auflösen des Ziels, mit diesem Satz. Ohne Angabe löst es auf.
+    member val ResolveFailure : string option = None with get, set
     /// Die Antwort von YNAB auf einen Push. Ohne Angabe legt YNAB jede Buchung unter einer eigenen Id an.
     member val PushAnswer : (Server.YnabClient.PreparedTransaction list -> YnabResult<Server.YnabClient.TransactionCreateResult>) option = None with get, set
     /// Das Kassenbuch-Konto des Import-Kontos, je Probe eigenes.
@@ -173,12 +180,11 @@ type private Probe(initial: BankConnectionState) =
     /// Der Kalendertag, den die Bank für den Abruf bekommt.
     member val FetchedDays = ResizeArray<DateTime>()
     member val Connection : ConnectionPorts = Unchecked.defaultof<ConnectionPorts> with get, set
-    /// Die Kandidaten der Schattenprüfung; ohne Angabe das In-Memory-Kassenbuch (`loadDuplicateCandidates`).
+    /// Die Kandidaten der Duplikatprüfung; ohne Angabe das In-Memory-Kassenbuch (`loadDuplicateCandidates`).
     member val LoadCandidates : Ledger.Events.LedgerAccountId -> DateTime -> Async<Ledger.Persistence.DuplicateCandidate list> =
         Ledger.Persistence.loadDuplicateCandidates with get, set
-    /// Die Zeilen der Schattenprüfung, wie sie geschrieben würden.
-    member val ShadowRows = ResizeArray<Persistence.DuplicateComparisons.DuplicateComparison>()
-    member val ShadowLog = ResizeArray<string>()
+    /// Jede Frage nach Kandidaten: Kassenbuch-Konto und erster Tag.
+    member val CandidateReads = ResizeArray<Ledger.Events.LedgerAccountId * DateTime>()
     /// Die Antwort der Bank auf den Saldoabruf (ADR 0114). Ohne Angabe kennt sie das Importkonto nicht.
     member val BalanceAnswer : ComdirectResult<ComdirectAccountBalance list> = Ok [] with get, set
     member val BalanceFetches = ResizeArray<unit>()
@@ -233,37 +239,37 @@ type private Probe(initial: BankConnectionState) =
           LoadSettings = fun () -> async.Return this.Settings
           Target =
             { Name = "Comdirect"
-              LoadYnabTransactions = fun _ -> async.Return this.YnabAnswer
               Resolve = fun () -> async {
-              Ledger.Persistence.initializeLedgerSchema ()
-              return
-                  Ok {
-                      LedgerAccountId = this.LedgerAccount
-                      YnabAccountId = YnabAccountId (Guid.NewGuid())
-                      Push = fun prepared -> async {
-                          lock this.Pushes (fun () -> this.Pushes.Add prepared)
-                          match this.PushAnswer with
-                          | Some answer -> return answer prepared
-                          | None ->
-                              return
-                                  Ok {
-                                      Server.YnabClient.emptyCreateResult with
-                                          Created =
-                                              prepared
-                                              |> List.map (fun p ->
-                                                  ({ TransactionId = p.TransactionId
-                                                     ImportId = p.ImportId
-                                                     YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
+                  Ledger.Persistence.initializeLedgerSchema ()
+                  match this.ResolveFailure with
+                  | Some reason -> return Error reason
+                  | None ->
+                      return
+                          Ok {
+                              LedgerAccountId = this.LedgerAccount
+                              YnabAccountId = YnabAccountId (Guid.NewGuid())
+                              Push = fun prepared -> async {
+                                  lock this.Pushes (fun () -> this.Pushes.Add prepared)
+                                  match this.PushAnswer with
+                                  | Some answer -> return answer prepared
+                                  | None ->
+                                      return
+                                          Ok {
+                                              Server.YnabClient.emptyCreateResult with
+                                                  Created =
+                                                      prepared
+                                                      |> List.map (fun p ->
+                                                          ({ TransactionId = p.TransactionId
+                                                             ImportId = p.ImportId
+                                                             YnabTransactionId = $"ynab-{p.ImportId}" } : Server.YnabClient.CreatedTransactionResult)) } } } } }
           TriggerMirror = ignore
           BookImports = fun now push trigger account candidates -> this.Book now push trigger account candidates
           LastStart = ref None
           Clock = fun () -> now.UtcDateTime
           Today = fun () -> today
-          DuplicateShadow =
-            { LoadCandidates = fun account fromDay -> this.LoadCandidates account fromDay
-              Record = fun rows -> async { lock this.ShadowRows (fun () -> this.ShadowRows.AddRange rows) }
-              CurrentSession = sessions.Current
-              Log = fun line -> lock this.ShadowLog (fun () -> this.ShadowLog.Add line) }
+          DuplicateCandidates = fun account fromDay -> async {
+              lock this.CandidateReads (fun () -> this.CandidateReads.Add (account, fromDay))
+              return! this.LoadCandidates account fromDay }
           BankBalance =
             { Record = fun account balance -> this.RecordBalance account balance
               Log = fun line -> lock this.BalanceLog (fun () -> this.BalanceLog.Add line) } }
@@ -509,7 +515,7 @@ let startSyncTests =
         // Review-Fund zu banking-import-d0fey: aus jeder gescheiterten Sitzung wurde TransactionFetchFailed.
         testCase "zweiter Start am Gate: der Fehler des Abrufs kommt mit seinem Typ an" <| fun () ->
             let probe = Probe(connected)
-            probe.YnabAnswer <- None
+            probe.ResolveFailure <- Some noTargetMessage
             let inFetch = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
             let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
             probe.DuringFetch <- fun () -> async {
@@ -523,7 +529,7 @@ let startSyncTests =
             Expect.isTrue (Task.WaitAll([| first :> Task; second :> Task |], hangLimit)) "beide fertig"
             Expect.equal second.Result first.Result "dasselbe Ergebnis"
             match second.Result with
-            | Error (SyncError.YnabImportFailed (_, message)) -> Expect.equal message ynabUnavailableMessage "die Meldung"
+            | Error (SyncError.YnabImportFailed (_, message)) -> Expect.equal message noTargetMessage "die Meldung"
             | other -> failtestf "YnabImportFailed erwartet: %A" other
             Expect.equal probe.Fetches 1 "ein Abruf"
 
@@ -961,12 +967,6 @@ let exceptionTextTests =
                 Expect.stringContains message "(InvalidOperationException)" "der Satz nennt den Typ"
             | other -> failtestf "DatabaseError erwartet: %A" other
             Expect.stringContains log secret "der Grund steht im Server-Log"
-
-        // Bug: das Lesen der YNAB-Buchungen verwarf den `YnabError` ohne Logzeile (ADR 0093 Punkt 8).
-        testCase "YNAB-Buchungen nicht gelesen: kein Ergebnis, der Fehler steht im Server-Log" <| fun () ->
-            let result, log = serverLogOf (fun () -> Server.Api.ynabTransactionsOrLogged (Error (YnabError.NetworkError "Verbindung weg")))
-            Expect.isNone result "nach außen wie bisher: nichts gelesen"
-            Expect.stringContains log (ynabErrorText (YnabError.NetworkError "Verbindung weg")) "ynabErrorText im Server-Log"
     ]
 
 /// Nach `RetryLater` gilt weiter `Connected`: `fetchOrRequireTan` darf einen Fehler dann nicht als
@@ -1251,7 +1251,7 @@ let bookingTests =
             let electronics = Guid.NewGuid()
             let orderId = "302-1234567-7654321"
             probe.Rules <- [ ruleFor "Rewe" groceries ]
-            probe.YnabAnswer <- Some [ ynabTransaction $"Amazon {orderId}" -99m (Some (electronics, "Elektronik")) ]
+            probe.LoadCandidates <- fun _ _ -> async.Return [ ledgerCandidate $"Amazon {orderId}" -99m (Some (electronics, "Elektronik")) ]
             probe.FetchAnswer <-
                 Ok [ bankTransaction ruleRef "Rewe Markt" "Einkauf"
                      bankTransaction orderRef "AMAZON" $"Bestellung {orderId}"
@@ -1279,45 +1279,67 @@ let bookingTests =
                 Expect.equal p.Cleared Ledger.Events.Uncleared "offen"
             | other -> failtestf "Entstehung erwartet: %A" other
 
-        // categorization-hz6vj: eine nicht lesbare Kategorie-Id in der YNAB-Historie brach den ganzen Abruf ab
+        // banking-import-rw1j5 (ADR 0110 Punkt 5): der Order-ID-Vorschlag liest das Kassenbuch. Zwei kategorisierte
+        // Buchungen mit derselben Order-ID: die jüngere gewinnt.
+        testCase "zwei Kassenbuch-Buchungen mit derselben Order-ID: der Abruf schlägt die Kategorie der jüngeren vor" <| fun () ->
+            let probe = Probe(connected)
+            let reference = uniqueRef "order-juenger"
+            let orderId = "302-1111111-2222222"
+            let older, newer = Guid.NewGuid(), Guid.NewGuid()
+            probe.LoadCandidates <- fun _ _ ->
+                async.Return [
+                    { ledgerCandidate $"Amazon {orderId}" -10m (Some (older, "Bücher")) with Date = DateTime(2026, 10, 20) }
+                    { ledgerCandidate $"Amazon {orderId}" -20m (Some (newer, "Elektronik")) with Date = DateTime(2026, 10, 25) } ]
+            probe.FetchAnswer <- Ok [ bankTransaction reference "AMAZON" $"Bestellung {orderId}" ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 1; ByOrderId = 1 } "aus der Bestellnummer"
+            let sent = probe.Pushes |> Seq.collect id |> Seq.exactlyOne
+            Expect.equal sent.Request.CategoryId (Some (newer.ToString())) "Kategorie der jüngeren Buchung"
+
+        // categorization-hz6vj: eine nicht lesbare Kategorie-Id in der Historie brach den ganzen Abruf ab
         // (Regressionstest auf der reinen Ebene in OrderIdMatcherTests).
-        testCase "eine Kategorie-Id ohne Guid in der YNAB-Historie: der Abruf bucht, die Buchung bekommt keinen Vorschlag" <| fun () ->
+        testCase "eine Kategorie-Id ohne Guid in der Historie: der Abruf bucht, die Buchung bekommt keinen Vorschlag" <| fun () ->
             let probe = Probe(connected)
             let reference = uniqueRef "kaputte-historie"
             let orderId = "302-7654321-1234567"
-            probe.YnabAnswer <-
-                Some [ { ynabTransaction $"Amazon {orderId}" -99m None with CategoryId = Some "keine-guid"; CategoryName = Some "Elektronik" } ]
+            probe.LoadCandidates <- fun _ _ ->
+                async.Return [ { ledgerCandidate $"Amazon {orderId}" -99m None with CategoryId = Some "keine-guid"; CategoryName = Some "Elektronik" } ]
             probe.FetchAnswer <- Ok [ bankTransaction reference "AMAZON" $"Bestellung {orderId}" ]
             let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
             Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 } "gebucht, ohne Vorschlag"
             let entryId = Booking.entryOf reference |> Option.get
             Expect.equal (Booking.typesOf entryId) [ "EntryImportedFromComdirect"; "EntryLinkedToYnab" ] "keine Kategorisierung"
 
-        testCase "eine in YNAB gefundene Reference ist ein sicheres Duplikat: keine Buchung, kein Push" <| fun () ->
+        testCase "eine Kassenbuch-Buchung mit der Reference im Memo ist ein sicheres Duplikat: keine Buchung, kein Push" <| fun () ->
             let probe = Probe(connected)
             let reference = uniqueRef "doppelt"
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            probe.YnabAnswer <- Some [ ynabTransaction $"Karte, Ref: {reference}" -12.34m None ]
+            probe.LoadCandidates <- fun _ _ -> async.Return [ ledgerCandidate $"Karte, Ref: {reference}" -12.34m None ]
             let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
             Expect.equal counts { emptyFetchCounts with SafeDuplicatesSkipped = 1 } "1 sicheres Duplikat"
             Expect.isNone (Booking.entryOf reference) "keine Buchung"
             Expect.isEmpty probe.Pushes "kein Push"
 
-        testCase "ein unsicheres Duplikat wartet im Kassenbuch mit Grund, Treffer und Schnappschuss und geht nicht nach YNAB" <| fun () ->
+        testCase "eine Kassenbuch-Buchung mit der import_id des Umsatzes ist ein sicheres Duplikat: keine Buchung, kein Push" <| fun () ->
+            let probe = Probe(connected)
+            let reference = uniqueRef "doppelt-importid"
+            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
+            probe.LoadCandidates <- fun _ _ ->
+                async.Return [ { ledgerCandidate "anderes Memo" -99m None with ImportIds = [ $"{Booking.importIdOf reference}:r1" ] } ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with SafeDuplicatesSkipped = 1 } "1 sicheres Duplikat"
+            Expect.isNone (Booking.entryOf reference) "keine Buchung"
+            Expect.isEmpty probe.Pushes "kein Push"
+
+        // banking-import-rw1j5: der Treffer ist eine nicht mit YNAB verknüpfte Buchung aus dem Kassenbuch (hier die
+        // echte In-Memory-Abfrage `loadDuplicateCandidates`).
+        testCase "eine nicht verknüpfte Kassenbuch-Buchung als Treffer: der Umsatz wartet mit ihr als Treffer, ohne YNAB-Id und mit dem neuen Satz" <| fun () ->
             let probe = Probe(connected)
             let reference, other = uniqueRef "fuzzy", uniqueRef "normal"
-            let matchYnabId = $"ynab-{Guid.NewGuid()}"
-            // Der Treffer steht schon im Kassenbuch, über die `ynab`-Verknüpfung auffindbar.
-            let matchEntry =
-                Booking.seedImported probe.LedgerAccount (uniqueRef "treffer") (fun id ->
-                    [ Booking.ev id Ledger.Events.ComdirectImport (Ledger.Events.EntryLinkedToYnab { YnabTransactionId = matchYnabId }) ])
-            let matched =
-                { ynabTransaction "Wocheneinkauf" -12.34m (Some (Guid.NewGuid(), "Lebensmittel")) with
-                    Id = matchYnabId
-                    Date = DateTime(2026, 10, 29)
-                    Payee = Some "Markt" }
-            probe.YnabAnswer <- Some [ matched ]
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte"; { bankTransaction other "Kiosk" "Zeitung" with Amount = { Amount = -3m; Currency = "EUR" } } ]
+            let matchEntry = Booking.seedImported probe.LedgerAccount (uniqueRef "treffer") (fun _ -> [])
+            probe.FetchAnswer <-
+                Ok [ { bankTransaction reference "Markt" "Karte" with BookingDate = DateTime(2026, 10, 31) }
+                     { bankTransaction other "Kiosk" "Zeitung" with Amount = { Amount = -3m; Currency = "EUR" } } ]
             let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
             Expect.equal counts { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2; Held = 1 } "1 wartend"
             let held = Booking.entryOf reference |> Option.get
@@ -1326,15 +1348,72 @@ let bookingTests =
             Expect.equal heldEvent.Actor Ledger.Events.ComdirectImport "Actor des Imports"
             match heldEvent.Body with
             | Ledger.Events.EntryHeldAsPossibleDuplicate p ->
-                Expect.stringContains p.Reason "29.10.2026" "der Grund nennt den Treffer"
-                Expect.equal p.MatchYnabTransactionId matchYnabId "YNAB-Id des Treffers"
-                Expect.equal p.MatchEntryId (Some matchEntry) "Buchung des Treffers im Kassenbuch"
                 Expect.equal
-                    p.Match
-                    { Date = DateTime(2026, 10, 29); Amount = { Amount = -12.34m; Currency = "EUR" }; Payee = Some "Markt"; CategoryName = Some "Lebensmittel" }
-                    "Schnappschuss"
+                    p
+                    { Reason = "Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am 30.10.2026 bei Markt."
+                      MatchYnabTransactionId = ""
+                      MatchEntryId = Some matchEntry
+                      Match = { Date = DateTime(2026, 10, 30); Amount = { Amount = -12.34m; Currency = "EUR" }; Payee = Some "Markt"; CategoryName = None } }
+                    "Grund, Treffer und Schnappschuss aus dem Kassenbuch"
             | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
             Expect.equal (Booking.pushedImportIds probe) [ Booking.importIdOf other ] "nur die andere Buchung geht nach YNAB"
+
+        // banking-import-rw1j5 (ADR 0110, Entscheidung Roman 2026-12-11): die Schattenprüfung ist ausgebaut. Ein Abruf mit
+        // unsicherem Duplikat schreibt keine Vergleichszeile mehr und keine Log-Zeile „Schattenprüfung …“; die Tabelle
+        // legt das Schema weiter an.
+        testCase "ein Abruf mit unsicherem Duplikat schreibt nichts in import_duplicate_comparisons und keine Log-Zeile Schattenprüfung" <| fun () ->
+            Persistence.initializeDatabase ()
+            let comparisonRows () =
+                use conn = Persistence.getConnection ()
+                conn.Open()
+                use cmd = conn.CreateCommand()
+                cmd.CommandText <- "SELECT COUNT(*) FROM import_duplicate_comparisons"
+                Convert.ToInt64(cmd.ExecuteScalar())
+            let probe = Probe(connected)
+            let reference = uniqueRef "ohne-schatten"
+            Booking.seedImported probe.LedgerAccount (uniqueRef "treffer") (fun _ -> []) |> ignore
+            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
+            let rowsBefore = comparisonRows ()
+            let result, log = serverLogOf (fun () -> startSyncWith (probe.Build()) |> run)
+            Expect.equal (Booking.counts result) { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
+            Expect.equal (comparisonRows ()) rowsBefore "keine neue Zeile in import_duplicate_comparisons"
+            Expect.isFalse (log.Contains "Schattenprüfung") "keine Log-Zeile der Schattenprüfung"
+
+        testCase "eine mit YNAB verknüpfte Kassenbuch-Buchung als Treffer: die Wartemarke trägt ihre YNAB-Id" <| fun () ->
+            let probe = Probe(connected)
+            let reference = uniqueRef "fuzzy-verknuepft"
+            let matchYnabId = $"ynab-{Guid.NewGuid()}"
+            let matchEntry =
+                Booking.seedImported probe.LedgerAccount (uniqueRef "treffer") (fun id ->
+                    [ Booking.ev id Ledger.Events.ComdirectImport (Ledger.Events.EntryLinkedToYnab { YnabTransactionId = matchYnabId }) ])
+            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
+            match (Booking.eventsOf (Booking.entryOf reference |> Option.get) |> List.last).Body with
+            | Ledger.Events.EntryHeldAsPossibleDuplicate p ->
+                Expect.equal p.MatchYnabTransactionId matchYnabId "YNAB-Id des Treffers"
+                Expect.equal p.MatchEntryId (Some matchEntry) "Buchung des Treffers"
+            | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
+
+        // Der Fall aus der Durchsicht d11 (11.12.2026): der einzige Kandidat ist die Gegenbuchung eines Übertrags mit
+        // anderem Payee.
+        testCase "die Gegenbuchung eines Übertrags als einziger Kandidat: der Umsatz wartet mit dem Übertrags-Satz" <| fun () ->
+            let probe = Probe(connected)
+            let reference = uniqueRef "uebertrag"
+            let transfer =
+                { ledgerCandidate "Umbuchung" -12.34m None with
+                    Date = DateTime(2026, 10, 31)
+                    Payee = Some "Tagesgeld"
+                    TransferEntryId = Some (Ledger.Events.newEntryId ()) }
+            probe.LoadCandidates <- fun _ _ -> async.Return [ transfer ]
+            probe.FetchAnswer <- Ok [ bankTransaction reference "Erika Musterfrau" "Umbuchung" ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
+            match (Booking.eventsOf (Booking.entryOf reference |> Option.get) |> List.last).Body with
+            | Ledger.Events.EntryHeldAsPossibleDuplicate p ->
+                Expect.equal p.Reason "Im Kassenbuch steht ein Übertrag mit gleichem Betrag am 31.10.2026." "Übertrags-Satz"
+                Expect.equal p.MatchEntryId (Some transfer.EntryId) "die Gegenbuchung als Treffer"
+            | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
 
         testCase "scheitert der Push, bleiben die Buchungen mit je einem Fehlschlag und stehen unter Buchung nicht in YNAB" <| fun () ->
             let probe = Probe(connected)
@@ -1348,18 +1427,37 @@ let bookingTests =
             let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
             Expect.isTrue (notInYnab |> List.exists (fun e -> Ledger.Events.EntryId e.EntryId = entryId)) "Zu-tun-Eintrag 5 zeigt sie"
 
-        testCase "ohne YNAB-Abgleich wird nichts gebucht, die Sitzung scheitert mit der Meldung" <| fun () ->
+        // banking-import-rw1j5 (ADR 0110 Punkt 3, ADR 0093 Punkt 8 aufgehoben): YNAB ist nicht erreichbar, der Abruf bucht
+        // trotzdem. Das Ziel hat keinen Leseport für YNAB mehr; gelesen wird nur das Kassenbuch-Konto des Ziels.
+        testCase "YNAB nicht erreichbar: die Umsätze stehen im Kassenbuch, gelesen wird nur das Kassenbuch" <| fun () ->
             let probe = Probe(connected)
-            let reference = uniqueRef "ohne-ynab"
+            let first, second = uniqueRef "ohne-ynab-1", uniqueRef "ohne-ynab-2"
+            probe.FetchAnswer <-
+                Ok [ bankTransaction first "Markt" "Karte"
+                     { bankTransaction second "Kiosk" "Zeitung" with Amount = { Amount = -3m; Currency = "EUR" } } ]
+            probe.PushAnswer <- Some (fun _ -> Error (YnabError.NetworkError "YNAB nicht erreichbar"))
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 2; WithoutCategory = 2; NotInYnab = 2 } "2 gebucht, nicht in YNAB"
+            Expect.isSome (Booking.entryOf first) "erster im Kassenbuch"
+            Expect.isSome (Booking.entryOf second) "zweiter im Kassenbuch"
+            Expect.equal
+                (List.ofSeq probe.CandidateReads)
+                [ probe.LedgerAccount, DateTime(2026, 10, 10) ]
+                "ein Lesen: Konto des Ziels, ab heute minus (14 + 7) Tage"
+            Expect.equal probe.Sessions.Status (Some Completed) "Sitzung beendet"
+
+        testCase "scheitert das Auflösen des Ziels, endet der Abruf mit dessen Satz, ohne Kandidaten zu lesen" <| fun () ->
+            let probe = Probe(connected)
+            let reference = uniqueRef "ohne-ziel"
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            probe.YnabAnswer <- None
+            probe.ResolveFailure <- Some noTargetMessage
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed (_, message)) ->
-                Expect.equal message "YNAB ist nicht erreichbar, es wurde nichts gebucht." "Meldung aus ADR 0093 Punkt 8"
+            | Error (SyncError.YnabImportFailed (_, message)) -> Expect.equal message noTargetMessage "der Satz aus Resolve"
             | other -> failtestf "YnabImportFailed erwartet: %A" other
             Expect.isNone (Booking.entryOf reference) "kein Ereignis"
             Expect.isEmpty probe.Pushes "kein Push"
-            Expect.equal probe.Sessions.Status (Some (Failed ynabUnavailableMessage)) "Sitzung gescheitert"
+            Expect.isEmpty probe.CandidateReads "keine Kandidaten gelesen"
+            Expect.equal probe.Sessions.Status (Some (Failed noTargetMessage)) "Sitzung gescheitert"
 
         testCase "scheitert eine Kassenbuch-Invariante beim Schreiben, endet die Sitzung gescheitert statt im Buchen" <| fun () ->
             let probe = Probe(connected)
@@ -1407,12 +1505,13 @@ let bookingTests =
             Expect.equal (Booking.pushedImportIds probe) [ Booking.importIdOf due ] "nur der fällige geht nach YNAB"
 
         // Ein unsicheres Duplikat mit Datum in der Zukunft wartet nicht: YNAB nähme es noch nicht an, und am Tag des
-        // Umsatzes prüft der Abruf gegen den dann aktuellen YNAB-Stand.
+        // Umsatzes prüft der Abruf gegen den dann aktuellen Stand des Kassenbuchs.
         testCase "ein unsicheres Duplikat nach dem Berliner Tag wartet nicht, es zählt als später" <| fun () ->
             let probe = Probe(connected)
             let reference = uniqueRef "fuzzy-morgen"
             let tomorrow = today.AddDays 1.0
-            probe.YnabAnswer <- Some [ { ynabTransaction "Wocheneinkauf" -12.34m None with Date = tomorrow; Payee = Some "Markt" } ]
+            probe.LoadCandidates <- fun _ _ ->
+                async.Return [ { ledgerCandidate "Wocheneinkauf" -12.34m None with Date = tomorrow; Payee = Some "Markt" } ]
             probe.FetchAnswer <- Ok [ { bankTransaction reference "Markt" "Karte" with BookingDate = tomorrow } ]
             let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
             Expect.equal counts { emptyFetchCounts with FutureDated = 1 } "nur später"
@@ -1424,49 +1523,40 @@ let bookingTests =
 let holdTests =
     testList "Unsicheres Duplikat: das Ereignis zum Warten" [
 
-        // Review-Fund zu banking-import-d0fey: fand `possibleMatchOf` den Treffer der Erkennung nicht, lieferte `holdOf`
-        // None und die Buchung ging still nach YNAB.
-        testCase "ohne wiedergefundenen Treffer wartet die Buchung mit dem Schnappschuss der Erkennung" <| fun () ->
-            let tx = bankTransaction (uniqueRef "ohne-treffer") "Markt" "Karte"
-            let details =
-                { emptyDetectionDetails tx.Reference with
-                    FuzzyMatchDate = Some (DateTime(2026, 10, 29))
-                    FuzzyMatchAmount = Some -12.34m
-                    FuzzyMatchPayee = Some "Markt" }
-            let syncTx =
-                { (Server.RulesEngine.classifyTransactions now.UtcDateTime [] [ tx ] |> Result.defaultValue [] |> List.exactlyOne) with
-                    DuplicateStatus = PossibleDuplicate details }
-            match holdOf [] Map.empty syncTx with
-            | Some payload ->
-                Expect.equal
-                    payload.Match
-                    { Date = DateTime(2026, 10, 29); Amount = { Amount = -12.34m; Currency = "EUR" }; Payee = Some "Markt"; CategoryName = None }
-                    "Schnappschuss aus der Erkennung"
-                Expect.stringContains payload.Reason "29.10.2026" "der Grund nennt den Tag"
-                Expect.equal payload.MatchYnabTransactionId "" "keine YNAB-Id bekannt"
-            | None -> failtest "die Buchung muss warten"
+        testCase "eine nicht verknüpfte Buchung: Treffer ist sie, keine YNAB-Id, Schnappschuss mit Kategorie" <| fun () ->
+            let matched =
+                { ledgerCandidate "Wocheneinkauf" -12.34m (Some (Guid.NewGuid(), "Lebensmittel")) with
+                    Date = DateTime(2026, 10, 29)
+                    Payee = Some "Markt" }
+            Expect.equal
+                (holdOf matched)
+                { Reason = "Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am 29.10.2026 bei Markt."
+                  MatchYnabTransactionId = ""
+                  MatchEntryId = Some matched.EntryId
+                  Match = { Date = DateTime(2026, 10, 29); Amount = { Amount = -12.34m; Currency = "EUR" }; Payee = Some "Markt"; CategoryName = Some "Lebensmittel" } }
+                "Payload aus dem Kandidaten"
 
-        // Bug banking-import-pknvp: ein YNAB-Übertrag mit anderem Payee war kein Treffer. `holdOf` muss ihn über
-        // dasselbe Prädikat wie die Erkennung wiederfinden, sonst fehlt die YNAB-Id des Treffers.
-        testCase "ein Übertrag in YNAB wird als Treffer wiedergefunden" <| fun () ->
-            let tx = bankTransaction (uniqueRef "uebertrag") "Erika Musterfrau" "Umbuchung"
-            let transfer =
-                { ynabTransaction "" -12.34m None with
-                    Id = "ynab-uebertrag"
+        testCase "eine verknüpfte Buchung: die Wartemarke trägt ihre YNAB-Id" <| fun () ->
+            let matched = { ledgerCandidate "Karte" -12.34m None with Payee = Some "Markt"; YnabTransactionId = Some "ynab-treffer" }
+            Expect.equal (holdOf matched).MatchYnabTransactionId "ynab-treffer" "YNAB-Id des Treffers"
+
+        testCase "ohne Payee nennt der Satz „ohne Payee“" <| fun () ->
+            let matched = ledgerCandidate "Karte" -12.34m None
+            Expect.equal (holdOf matched).Reason "Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am 01.09.2026 bei ohne Payee." "Satz"
+
+        // Bug banking-import-pknvp, im Kassenbuch: ein Übertrag mit anderem Payee ist ein Treffer. Der Satz nennt den
+        // Übertrag statt des Payees, über Gegenkonto wie über Gegenbuchung.
+        testCase "ein Übertrag (Gegenkonto oder Gegenbuchung) bekommt den Übertrags-Satz" <| fun () ->
+            let viaAccount =
+                { ledgerCandidate "" -12.34m None with
                     Date = DateTime(2026, 10, 31)
                     Payee = Some "Transfer : Tagesgeld"
                     TransferAccountId = Some (YnabAccountId (Guid.Parse "11111111-2222-3333-4444-555555555555")) }
-            let status = Server.DuplicateDetection.detectDuplicate Server.DuplicateDetection.defaultConfig comdirectScheme.ReferenceOf generateImportId [ transfer ] tx
-            let syncTx =
-                { (Server.RulesEngine.classifyTransactions now.UtcDateTime [] [ tx ] |> Result.defaultValue [] |> List.exactlyOne) with
-                    DuplicateStatus = status }
-            match holdOf [ transfer ] Map.empty syncTx with
-            | Some payload ->
-                Expect.equal payload.MatchYnabTransactionId "ynab-uebertrag" "die YNAB-Id des Übertrags"
-                Expect.equal payload.Match.Payee (Some "Transfer : Tagesgeld") "Payee des Übertrags"
-                Expect.equal payload.Match.Date (DateTime(2026, 10, 31)) "Datum des Übertrags"
-                Expect.stringContains payload.Reason "bei Transfer : Tagesgeld." "der Grund nennt den Übertrag"
-            | None -> failtest "die Buchung muss warten"
+            let viaEntry = { viaAccount with TransferAccountId = None; TransferEntryId = Some (Ledger.Events.newEntryId ()) }
+            for matched in [ viaAccount; viaEntry ] do
+                let payload = holdOf matched
+                Expect.equal payload.Reason "Im Kassenbuch steht ein Übertrag mit gleichem Betrag am 31.10.2026." "Übertrags-Satz"
+                Expect.equal payload.Match.Payee (Some "Transfer : Tagesgeld") "Payee im Schnappschuss"
     ]
 
 [<Tests>]
@@ -1572,16 +1662,14 @@ let private classified (transactions: BankTransaction list) : SyncTransaction li
     | Ok txs -> txs
     | Error errors -> failtestf "Klassifizieren gescheitert: %A" errors
 
-/// Ein Ziel mit eigenem Kassenbuch-Konto, eigenem YNAB-Konto und eigenem Push, unabhängig vom Ziel der Ports. Sein
-/// YNAB-Konto hält, was gepusht wurde: der nächste Abruf sieht die Buchung dort mit ihrer import_id.
+/// Ein Ziel mit eigenem Kassenbuch-Konto, eigenem YNAB-Konto und eigenem Push, unabhängig vom Ziel der Ports. Der
+/// nächste Abruf findet die Buchung über ihre import_id im Kassenbuch.
 type private TargetProbe() =
     member val LedgerAccount = Ledger.Events.newLedgerAccountId () with get
     member val YnabAccount = YnabAccountId (Guid.NewGuid()) with get
     member val Pushes = ResizeArray<Server.YnabClient.PreparedTransaction list>()
-    member val InYnab = ResizeArray<YnabTransaction>()
     member this.Target : ImportTarget =
         { Name = "Comdirect"
-          LoadYnabTransactions = fun _ -> async { return Some (List.ofSeq this.InYnab) }
           Resolve = fun () ->
             async.Return (
                 Ok {
@@ -1589,17 +1677,6 @@ type private TargetProbe() =
                     YnabAccountId = this.YnabAccount
                     Push = fun prepared -> async {
                         lock this.Pushes (fun () -> this.Pushes.Add prepared)
-                        for p in prepared do
-                            this.InYnab.Add
-                                { Id = $"ynab-{p.ImportId}"
-                                  Date = DateTime.Parse p.Request.Date
-                                  Amount = { Amount = decimal p.Request.Amount / 1000m; Currency = "EUR" }
-                                  Payee = Some p.Request.PayeeName
-                                  Memo = Some p.Request.Memo
-                                  ImportId = Some p.ImportId
-                                  CategoryId = None
-                                  CategoryName = None
-                                  TransferAccountId = None }
                         return
                             Ok {
                                 Server.YnabClient.emptyCreateResult with
@@ -1630,11 +1707,11 @@ let sourceNeutralPlanTests =
                 let comdirectPlan = planImport comdirectScheme now.UtcDateTime known [] txs
                 Expect.equal (comdirectPlan.ToBook |> List.map (fun tx -> tx.Transaction.Id)) [ TransactionId reference ] "mit BB: neu"
 
-        // Kriterium 2: auch die Duplikaterkennung gegen YNAB nimmt die `import_id` des Schemas.
-        testCase "eine YNAB-Buchung mit der X:-import_id ist ein sicheres Duplikat, mit BB: nicht" <| fun () ->
+        // Kriterium 2: auch die Duplikaterkennung gegen das Kassenbuch nimmt die `import_id` des Schemas.
+        testCase "eine Kassenbuch-Buchung mit der X:-import_id ist ein sicheres Duplikat, mit BB: nicht" <| fun () ->
             let reference = uniqueRef "schema-ynab"
             let txs = classified [ bankTransaction reference "Markt" "Karte" ]
-            let inYnab = { ynabTransaction "anderes Memo" -99m None with ImportId = Some $"X:{reference}" }
+            let inYnab = { ledgerCandidate "anderes Memo" -99m None with ImportIds = [ $"X:{reference}" ] }
             let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
             Expect.equal plan.SafeDuplicatesSkipped 1 "übersprungen"
             Expect.isEmpty plan.ToBook "nicht gebucht"
@@ -1644,10 +1721,10 @@ let sourceNeutralPlanTests =
         // Review-Fund zu banking-import-qtta4: die Duplikaterkennung prüfte fest das `Ref:` im YNAB-Memo gegen die
         // Reference der Bank-Buchung, auch für eine Quelle, die keine Reference ins Memo schreibt. Jetzt sagt das
         // Schema (`ReferenceOf`), ob und mit welcher Reference abgeglichen wird.
-        testCase "ein YNAB-Memo mit passender Ref: ist nur für eine Quelle mit Reference im Schema ein sicheres Duplikat" <| fun () ->
+        testCase "ein Kassenbuch-Memo mit passender Ref: ist nur für eine Quelle mit Reference im Schema ein sicheres Duplikat" <| fun () ->
             let reference = uniqueRef "schema-ref"
             let txs = classified [ bankTransaction reference "Markt" "Karte" ]
-            let inYnab = ynabTransaction $"Karte, Ref: {reference}" -99m None
+            let inYnab = ledgerCandidate $"Karte, Ref: {reference}" -99m None
             let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
             Expect.equal plan.SafeDuplicatesSkipped 0 "ohne Reference im Schema kein Abgleich übers Memo"
             Expect.equal (plan.ToBook |> List.map (fun tx -> tx.Transaction.Id)) [ TransactionId reference ] "neu gebucht"
@@ -1706,21 +1783,19 @@ let sourceNeutralTests =
             Expect.equal second (Some (Ok emptyFetchCounts)) "der zweite Abruf bucht nichts"
             Expect.equal b.Pushes.Count 1 "kein zweiter Push"
 
-        // Kriterium 4: die ING hat zwei Zielkonten, jedes Ziel trägt seine YNAB-Buchungen. Ziel A ist das Ziel der
-        // Ports: liest `bookFetched` statt des übergebenen Ziels das der Ports, zählt A.
-        testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur die YNAB-Buchungen von Ziel B" <| fun () ->
+        // Kriterium 4: die ING hat zwei Zielkonten, die Duplikaterkennung sieht nur das Kassenbuch-Konto des übergebenen
+        // Ziels. Ziel A ist das Ziel der Ports: liest `bookFetched` statt des übergebenen Ziels das der Ports, zählt A.
+        testCase "bucht der Abruf in Ziel B, liest die Duplikaterkennung nur das Kassenbuch-Konto von Ziel B" <| fun () ->
             let probe = Probe(connected)
             let built = probe.Build()
+            let b = TargetProbe()
             let reference = uniqueRef "ziel-b"
-            let mutable readsA, readsB = 0, 0
-            let inB = { ynabTransaction "Karte" -12.34m None with ImportId = Some (generateImportId (TransactionId reference)) }
-            let targetA = { built.Target with LoadYnabTransactions = fun _ -> async { readsA <- readsA + 1; return Some [] } }
-            let targetB = { built.Target with LoadYnabTransactions = fun _ -> async { readsB <- readsB + 1; return Some [ inB ] } }
-            let ports = { built with Target = targetA }
+            let inB = { ledgerCandidate "Karte" -12.34m None with ImportIds = [ generateImportId (TransactionId reference) ] }
+            probe.LoadCandidates <- fun account _ -> async.Return (if account = b.LedgerAccount then [ inB ] else [])
             let request = { AccountId = "konto-b"; DaysToFetch = 14; Now = now.UtcDateTime; Today = today }
-            let result = bookFetched ports comdirectScheme targetB noLedgerCheck request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
+            let result = bookFetched built comdirectScheme b.Target noLedgerCheck request (fun () -> true) [ bankTransaction reference "Markt" "Karte" ] |> run
             Expect.equal result (Some (Ok { emptyFetchCounts with SafeDuplicatesSkipped = 1 })) "der Treffer aus Ziel B macht sie zum sicheren Duplikat"
-            Expect.equal (readsA, readsB) (0, 1) "nur Ziel B gelesen"
+            Expect.equal (probe.CandidateReads |> Seq.map fst |> List.ofSeq) [ b.LedgerAccount ] "nur Ziel B gelesen"
 
         // Kriterium 5: Meldung und Log-Detail baut der Comdirect-Adapter, wie vorher Api und BankImport.
         testCase "der Comdirect-Adapter beschreibt einen Bankfehler mit Meldung und Log-Detail aus Status und Code" <| fun () ->
@@ -1867,9 +1942,9 @@ let bankBalanceTests =
 
         // Entscheidung des Workers: abgelegt wird nur nach gelungenem Buchen, sonst stünde ein Bankstand neben einem
         // Kassenbuch, in dem die Umsätze dieses Abrufs fehlen.
-        testCase "bucht der Abruf nicht (YNAB nicht erreichbar), wird kein Saldo abgelegt" <| fun () ->
+        testCase "bucht der Abruf nicht (Ziel nicht aufgelöst), wird kein Saldo abgelegt" <| fun () ->
             let probe = Probe(connected)
-            probe.YnabAnswer <- None
+            probe.ResolveFailure <- Some noTargetMessage
             probe.BalanceAnswer <- Ok [ balanceOf importAccount 1234.56m ]
             match startSyncWith (probe.Build()) |> run with
             | Error (SyncError.YnabImportFailed _) -> ()
@@ -2060,13 +2135,13 @@ let autoFetchRunTests =
             let started = (Seq.exactlyOne probe.Sessions.Started).StartedAt
             Expect.isFalse (isAutoFetchDue (started.AddMinutes 359.0) schedule360 (Some started)) "nicht vor dem Intervall"
 
-        testCase "ohne YNAB-Abgleich bucht der Lauf nichts und scheitert mit Grund" <| fun () ->
+        testCase "ohne aufgelöstes Ziel bucht der Lauf nichts und scheitert mit Grund" <| fun () ->
             let probe, _, auto = autoFetchProbe connected
-            let reference = uniqueRef "ohne-ynab"
+            let reference = uniqueRef "ohne-ziel"
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            probe.YnabAnswer <- None
-            Expect.equal (auto.Tick ()) (AutoFetchRan (Error ynabUnavailableMessage)) "gescheitert mit Grund"
-            Expect.equal (expectFailedEntry probe) ynabUnavailableMessage "Grund in der Historie"
+            probe.ResolveFailure <- Some noTargetMessage
+            Expect.equal (auto.Tick ()) (AutoFetchRan (Error noTargetMessage)) "gescheitert mit Grund"
+            Expect.equal (expectFailedEntry probe) noTargetMessage "Grund in der Historie"
             Expect.isNone (Booking.entryOf reference) "nichts gebucht"
             Expect.isEmpty probe.Pushes "nichts nach YNAB"
 
@@ -2182,201 +2257,4 @@ let autoFetchHistoryTests =
             Expect.equal (latest ()) (Some (at 1 10)) "der jüngere beendete"
             let stored = global.Persistence.SyncSessions.getSessionById failed.Id |> run
             Expect.equal (stored |> Option.map (fun s -> s.Trigger)) (Some Scheduled) "der Auslöser bleibt"
-    ]
-
-// ============================================
-// Schattenprüfung gegen das Kassenbuch (banking-import-sw1zc, ADR 0110)
-// ============================================
-
-/// Die Klassen der geschriebenen Zeilen.
-let private shadowClassesOf (probe: Probe) = probe.ShadowRows |> Seq.map (fun r -> r.Class) |> List.ofSeq
-
-let private sessionIdOf (probe: Probe) =
-    probe.Sessions.Current |> Option.map (fun s -> let (SyncSessionId id) = s.Id in id.ToString())
-
-[<Tests>]
-let duplicateShadowTests =
-    let testCase name body =
-        testCase name (fun () ->
-            Ledger.Persistence.initializeLedgerSchema ()
-            body ())
-    let markt = Some "Markt"
-    // Geteilt: die In-Memory-DB. Je Probe ein eigenes Kassenbuch-Konto, je Fall eigene References.
-    testSequencedGroup TestGroups.InMemoryDb
-    <| testList "Schattenprüfung im Comdirect-Abruf" [
-
-        testCase "meldet YNAB ein unsicheres Duplikat, das das Kassenbuch nicht kennt, bucht der Abruf wie heute und schreibt Spiegel zurück" <| fun () ->
-            let probe = Probe(connected)
-            let reference = uniqueRef "spiegel-zurueck"
-            let matchYnabId = $"ynab-{Guid.NewGuid()}"
-            probe.YnabAnswer <-
-                Some [ { ynabTransaction "Wocheneinkauf" -12.34m None with Id = matchYnabId; Date = DateTime(2026, 10, 29); Payee = markt } ]
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            let windows = ResizeArray<Ledger.Events.LedgerAccountId * DateTime>()
-            probe.LoadCandidates <- fun account fromDay -> async {
-                windows.Add((account, fromDay))
-                return! Ledger.Persistence.loadDuplicateCandidates account fromDay }
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "Zahlen wie ohne Vergleich"
-            Expect.equal (Booking.typesOf (Booking.entryOf reference |> Option.get)) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "wartet wie heute"
-            Expect.isEmpty probe.Pushes "kein Push wie heute"
-            Expect.equal (List.ofSeq windows) [ probe.LedgerAccount, DateTime(2026, 10, 10) ] "ein Lesen: Konto des Ziels, ab heute minus 14 plus 7 Tage"
-            match List.ofSeq probe.ShadowRows with
-            | [ row ] ->
-                Expect.equal
-                    row
-                    { SessionId = sessionIdOf probe
-                      Target = "Comdirect"
-                      ImportId = Booking.importIdOf reference
-                      YnabVerdict = "unsicheres Duplikat"
-                      LedgerVerdict = "kein Duplikat"
-                      YnabTransactionId = Some matchYnabId
-                      EntryId = None
-                      Class = "Spiegel zurück"
-                      RecordedAt = now.UtcDateTime }
-                    "eine Zeile Spiegel zurück"
-            | other -> failtestf "eine Zeile erwartet, waren %A" other
-            Expect.equal
-                (List.ofSeq probe.ShadowLog)
-                [ "Schattenprüfung Comdirect: 1 geprüft, 0 gleich, 1 abweichend (Spiegel zurück 1, nur im Kassenbuch 0, Regel 0)" ]
-                "nur Zahlen und der Name des Ziels"
-
-        testCase "eine wartende Buchung im Kassenbuch, die YNAB nicht kennt: der neue Umsatz geht wie heute nach YNAB, die Zeile sagt nur im Kassenbuch" <| fun () ->
-            let probe = Probe(connected)
-            let waiting =
-                Booking.seedImported probe.LedgerAccount (uniqueRef "wartend") (fun id ->
-                    [ Booking.ev id Ledger.Events.ComdirectImport (
-                        Ledger.Events.EntryHeldAsPossibleDuplicate
-                            { Reason = "In YNAB steht eine Buchung mit gleichem Betrag."
-                              MatchYnabTransactionId = "ynab-erfunden"
-                              MatchEntryId = None
-                              Match = { Date = DateTime(2026, 10, 30); Amount = { Amount = -12.34m; Currency = "EUR" }; Payee = markt; CategoryName = None } }) ])
-            let reference = uniqueRef "neu"
-            probe.YnabAnswer <- Some []
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 } "gebucht wie heute"
-            Expect.equal (Booking.pushedImportIds probe) [ Booking.importIdOf reference ] "gepusht wie heute"
-            match List.ofSeq probe.ShadowRows with
-            | [ row ] ->
-                Expect.equal
-                    (row.YnabVerdict, row.LedgerVerdict, row.YnabTransactionId, row.EntryId, row.Class)
-                    ("kein Duplikat", "unsicheres Duplikat", None, Some (let (Ledger.Events.EntryId id) = waiting in id.ToString()), "nur im Kassenbuch")
-                    "die wartende ist der Treffer"
-            | other -> failtestf "eine Zeile erwartet, waren %A" other
-
-        testCase "melden beide dasselbe sichere Duplikat, sagt die Zeile gleich, sagen beide kein Duplikat, entsteht keine Zeile" <| fun () ->
-            let probe = Probe(connected)
-            let reference, other = uniqueRef "sicher", uniqueRef "frei"
-            let ynabId = $"ynab-{Guid.NewGuid()}"
-            let mirrored = Ledger.Events.newEntryId ()
-            // Der Spiegel kennt die YNAB-Buchung mit der Reference im Memo (wie ein früherer Import mit anderem Schlüssel).
-            Ledger.Persistence.appendAndApply [
-                Booking.ev mirrored Ledger.Events.YnabMirror (
-                    Ledger.Events.EntryObservedInYnab
-                        { AccountId = probe.LedgerAccount; YnabTransactionId = ynabId; ImportId = None
-                          Date = DateTime(2026, 10, 15); Amount = { Amount = -99m; Currency = "EUR" }; Payee = None
-                          Memo = Some $"Karte, Ref: {reference}"; Category = None; Splits = []; Cleared = Ledger.Events.Cleared
-                          TransferAccountId = None; TransferYnabTransactionId = None; Approved = true; FlagColor = None; FlagName = None }) ]
-            |> run
-            probe.YnabAnswer <- Some [ { ynabTransaction $"Karte, Ref: {reference}" -99m None with Id = ynabId; Date = DateTime(2026, 10, 15) } ]
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte"; { bankTransaction other "Kiosk" "Zeitung" with Amount = { Amount = -3m; Currency = "EUR" } } ]
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; SafeDuplicatesSkipped = 1 } "wie heute"
-            Expect.equal (shadowClassesOf probe) [ "gleich" ] "eine Zeile gleich, keine für kein Duplikat"
-            Expect.equal
-                (List.ofSeq probe.ShadowLog)
-                [ "Schattenprüfung Comdirect: 2 geprüft, 2 gleich, 0 abweichend (Spiegel zurück 0, nur im Kassenbuch 0, Regel 0)" ]
-                "zwei geprüft"
-
-        testCase "wirft der Vergleich, sind Ergebnis und Zahlen wie ohne Vergleich und das Log nennt nur den Typnamen" <| fun () ->
-            let probe = Probe(connected)
-            let reference = uniqueRef "wirft"
-            probe.YnabAnswer <- Some []
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            probe.LoadCandidates <- fun _ _ -> async { return raise (InvalidOperationException "Markt geheim") }
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1 } "gebucht wie heute"
-            Expect.equal (Booking.pushedImportIds probe) [ Booking.importIdOf reference ] "gepusht wie heute"
-            Expect.isEmpty probe.ShadowRows "keine Zeile"
-            Expect.equal (List.ofSeq probe.ShadowLog) [ "Schattenprüfung Comdirect abgebrochen (InvalidOperationException)" ] "Typname, kein Text"
-
-        testCase "liefert YNAB nichts, endet der Abruf wie heute und es gibt keinen Vergleich" <| fun () ->
-            let probe = Probe(connected)
-            probe.YnabAnswer <- None
-            probe.FetchAnswer <- Ok [ bankTransaction (uniqueRef "ohne-ynab-schatten") "Markt" "Karte" ]
-            match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed (_, message)) ->
-                Expect.equal message "YNAB ist nicht erreichbar, es wurde nichts gebucht." "Meldung wie heute"
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
-            Expect.isEmpty probe.ShadowRows "keine Zeile"
-            Expect.isEmpty probe.ShadowLog "kein Vergleich"
-    ]
-
-[<Tests>]
-let comparisonClassTests =
-    // Erfundene Daten: ein Umsatz, eine YNAB-Buchung, eine Buchung im Kassenbuch.
-    let day = DateTime(2026, 11, 20)
-    let tx : SyncTransaction =
-        { Transaction = { bankTransaction "REF-KLASSE" "Bäckerei Beispiel" "Brötchen" with BookingDate = day; Amount = { Amount = -4.2m; Currency = "EUR" } }
-          Status = Pending
-          CategoryId = None
-          CategoryName = None
-          MatchedRuleId = None
-          PayeeOverride = None
-          ExternalLinks = []
-          DuplicateStatus = NotDuplicate (emptyDetectionDetails "REF-KLASSE")
-          Splits = None
-          SuggestedByOrderId = None
-          ReviewSteps = [] }
-    let ynab = { ynabTransaction "Brötchen" -4.2m None with Id = "ynab-klasse"; Date = day; Payee = Some "Bäckerei Beispiel" }
-    let entry = Ledger.Events.newEntryId ()
-    let ledger payee linked : Ledger.Persistence.DuplicateCandidate =
-        { EntryId = entry; Date = day; Amount = { Amount = -4.2m; Currency = "EUR" }; Payee = payee; Memo = None; ImportIds = []
-          TransferAccountId = None; TransferEntryId = None; LinkedToYnab = linked }
-    let classOf ynabList (matchEntries: Map<string, Ledger.Events.EntryId>) candidates =
-        (compareDuplicateVerdicts comdirectScheme ynabList matchEntries candidates [ tx ]).Comparisons |> List.map (fun c -> c.Class)
-    testList "Klassen der Schattenprüfung" [
-        test "ist der YNAB-Treffer verknüpft und urteilt das Kassenbuch anders, weicht die Regel ab" {
-            // In BB hat Roman den Payee geändert, YNAB trägt noch den alten.
-            Expect.equal (classOf [ ynab ] (Map.ofList [ "ynab-klasse", entry ]) [ ledger (Some "Bäcker um die Ecke") true ]) [ RuleDiffers ] "Regel"
-        }
-
-        test "ist der YNAB-Treffer nicht im Kassenbuch verknüpft, ist der Spiegel zurück" {
-            Expect.equal (classOf [ ynab ] Map.empty []) [ MirrorBehind ] "Spiegel"
-        }
-
-        test "ist der Treffer im Kassenbuch nicht mit YNAB verknüpft, steht er nur im Kassenbuch" {
-            Expect.equal (classOf [] Map.empty [ ledger (Some "Bäckerei Beispiel") false ]) [ OnlyInLedger ] "nur im Kassenbuch"
-        }
-
-        test "ist der Treffer im Kassenbuch mit YNAB verknüpft, kennt YNAB ihn aber nicht, weicht die Regel ab" {
-            Expect.equal (classOf [] Map.empty [ ledger (Some "Bäckerei Beispiel") true ]) [ RuleDiffers ] "Regel"
-        }
-
-        test "sieht YNAB ein sicheres und das Kassenbuch ein unsicheres Duplikat, ist das nicht gleich" {
-            let ynabWithRef = { ynab with Memo = Some "Brötchen, Ref: REF-KLASSE" }
-            Expect.equal (classOf [ ynabWithRef ] (Map.ofList [ "ynab-klasse", entry ]) [ ledger (Some "Bäckerei Beispiel") true ]) [ RuleDiffers ] "sicher gegen unsicher"
-        }
-
-        test "ist der YNAB-Treffer nicht verknüpft und der Treffer im Kassenbuch nicht mit YNAB verknüpft, geht Spiegel zurück vor" {
-            // YNAB unsicher über Betrag, Tag und Payee; das Kassenbuch sicher über die Reference einer wartenden Buchung.
-            let waiting = { ledger None false with Date = day.AddDays 9.0; Amount = { Amount = -1m; Currency = "EUR" }; Memo = Some "Brötchen, Ref: REF-KLASSE" }
-            Expect.equal (classOf [ ynab ] Map.empty [ waiting ]) [ MirrorBehind ] "Spiegel zurück zuerst"
-        }
-
-        test "die Log-Zeile zählt nur im Kassenbuch und Regel getrennt" {
-            let outcome comparisonClass =
-                { ImportId = "BB:ERFUNDEN"
-                  YnabVerdict = NotDuplicate (emptyDetectionDetails "REF-KLASSE")
-                  LedgerVerdict = NotDuplicate (emptyDetectionDetails "REF-KLASSE")
-                  YnabMatchId = None
-                  LedgerMatch = None
-                  Class = comparisonClass }
-            let result = { Checked = 5; Comparisons = [ outcome OnlyInLedger; outcome OnlyInLedger; outcome RuleDiffers; outcome SameVerdict ] }
-            Expect.equal
-                (shadowCheckLogLine "ING Girokonto" result)
-                "Schattenprüfung ING Girokonto: 5 geprüft, 2 gleich, 3 abweichend (Spiegel zurück 0, nur im Kassenbuch 2, Regel 1)"
-                "Zähler je Klasse"
-        }
     ]
