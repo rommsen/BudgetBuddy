@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-11 14:45. Zuletzt deployt am 2026-12-11 um 12:13 (Stand cc08b561). Seitdem auf main, nicht deployt: budgeting-m4r3z samt Review-Fixes. Nicht nach GitHub gepusht.
+Zuletzt aktualisiert: 2026-12-11 14:55. Deployt am 2026-12-11 um 14:55 auf Romans Auftrag (Stand 901cf9e1: budgeting-m4r3z samt Review-Fixes), Sweeps grün (56), alle Container healthy. Nicht nach GitHub gepusht.
 
 - **2026-12-11 nachmittags (Zurücklegen oder Auffüllen bis):** Anlass war Romans Meldung „laut BB alle Targets erfüllt, laut
   YNAB 143,30 € underfunded“. Ursache: BB rechnete bei NEED mit Fälligkeit immer wie „Auffüllen bis“ und zählte den Übertrag
@@ -15,7 +15,7 @@ Zuletzt aktualisiert: 2026-12-11 14:45. Zuletzt deployt am 2026-12-11 um 12:13 (
   `/review-agents` mit allen vier Agents: 22 Funde behoben (470ba05d bis 7cecc2b8), darunter ein Geldfehler (Zurücklegen ohne
   Rhythmus hätte jeden Monat neu gefordert) und eine Testlücke ohne YNAB-Ziel. Gate VERIFY: PASS (dotnet 7024, node 460).
   Bis zum Deploy: Grundsteuer in YNAB auf „Refill up to“ stellen und in BB nicht ändern (BB schreibt sonst Set Aside zurück).
-  **Nächster Schritt:** Deploy nur auf Romans Auftrag (`scripts/deploy.sh` läuft die Sweeps). Danach Prüfliste: Feld „Ansparen“
+  **Nächster Schritt:** Deployt. Prüfliste: Feld „Ansparen“
   ansehen, Grundsteuer in BB auf „Auffüllen bis“ stellen und YNABs Underfunded vergleichen (Rest 84,91 €). Vorschlag:
   `/architecture-review budgeting` (13 erledigte Tasks seit dem Bestandsreview vom 05.12.). Danach ynab-sync-t62zr (Schalter)
   verfeinern.
