@@ -1377,7 +1377,7 @@ let mirrorRunTests =
 
             let entryId =
                 match
-                    pushBankImports (Run.at 3) push (fun () -> ()) ledgerAccountId [ candidate ]
+                    pushBankImports (Run.at 3) (Some push) (fun () -> ()) ledgerAccountId [ candidate ]
                     |> Async.RunSynchronously
                     |> fun r -> Map.tryFind (TransactionId txId) r.Outcomes
                 with

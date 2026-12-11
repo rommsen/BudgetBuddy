@@ -637,7 +637,7 @@ let importTests =
             let candidate = importCandidate txId importId reference
             let created : YnabResult<TransactionCreateResult> =
                 Ok { emptyCreateResult with Created = [ { TransactionId = TransactionId txId; ImportId = importId; YnabTransactionId = ynabId } ] }
-            let first = pushBankImports at (fun _ -> async.Return created) ignore account [ candidate ] |> Async.RunSynchronously
+            let first = pushBankImports at (Some (fun _ -> async.Return created)) ignore account [ candidate ] |> Async.RunSynchronously
             let entryId =
                 match Map.tryFind (TransactionId txId) first.Outcomes with
                 | Some (Linked (entryId, _)) -> entryId
@@ -654,7 +654,7 @@ let importTests =
 
             let mutable sent = 0
             let second =
-                pushBankImports at (fun txs -> sent <- sent + List.length txs; async.Return created) ignore account [ candidate ]
+                pushBankImports at (Some (fun txs -> sent <- sent + List.length txs; async.Return created)) ignore account [ candidate ]
                 |> Async.RunSynchronously
             match Map.tryFind (TransactionId txId) second.Outcomes with
             | Some (AlreadyImported again) -> Expect.equal again entryId "dieselbe Buchung"

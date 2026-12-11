@@ -804,7 +804,9 @@ let private apiWirings =
       // Bankstand (banking-import-xg30v, ADR 0114): `fetchAndBook` ist mit Fake-Port und In-Memory-Kassenbuch getestet,
       // hier bleibt, dass der Abruf des Servers den Saldo per BankstandBeobachten ablegt.
       @"\bBankBalance\s*=\s*\{\s*Record\s*=\s*Ledger\.CommandHandlers\.recordBankBalance\s*;"
-      @"\bPush\s*=\s*sendPrepared\s+token\s+budgetId\b"
+      // Ohne YNAB-Ziel kein Push (banking-import-m7b3z): `liveResolveTargetOfAccountWith` ist am Verhalten getestet
+      // (ohne Token `None`), hier bleibt, dass der Push mit Ziel der echte Sammel-Push ist.
+      @"\bPush\s*=\s*target\s*\|>\s*Option\.map\s*\(fun\s+t\s*->\s*sendPrepared\s+t\.Token\s+t\.Budget\)"
       // Budget-Seite (budgeting-c5w2n): Die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen nur die Integrationstests hinter dem Schalter.
       @"\bFetchMonth\s*=\s*fun\s+monthKey\s*->\s*YnabClient\.getMonth\s+token\s+budgetId\s+monthKey\b"
@@ -846,6 +848,9 @@ let private apiWirings =
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
+      // „Ist neu“ (banking-import-m7b3z): `confirmEntryIsNewWith` ist mit Fake-POST und leerem Token getestet, hier
+      // bleibt der Anschluss an die echten Einstellungen, den echten POST und den Spiegel.
+      @"\bconfirmEntryIsNew\s*=\s*fun\s+entryId\s*->\s*confirmEntryIsNewWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s+Ledger\.CommandHandlers\.triggerMirrorInBackground\s+DateTime\.UtcNow\s+entryId\b"
       // Buchung erfassen und Rückgängig (ledger-at63w): `addLedgerBookingWith`, `discardCapturedBookingWith` und die
       // Abfragen sind mit Fake-Ports getestet, die Ports des Servers erreichen YNAB nur im laufenden Dienst.
       @"\baddLedgerBooking\s*=\s*fun\s+request\s*->\s*addLedgerBookingWith\s+liveLedgerBookingPorts\s+\(liveBerlinDay\s*\(\)\)\s+DateTime\.UtcNow\s+request\b"
@@ -1118,7 +1123,8 @@ let hostedServiceGuardTests =
                   "Target = liveImportTargetWith Persistence.Settings.getSetting Ledger.QueryHandlers.importAccountSettingKey\n    TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n"
                   "BookImports = Ledger.CommandHandlers.pushBankImports\n"
                   "BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn \"%s\" }\n"
-                  "Push = sendPrepared token budgetId\n"
+                  "Push = target |> Option.map (fun t -> sendPrepared t.Token t.Budget)\n"
+                  "confirmEntryIsNew = fun entryId ->\n        confirmEntryIsNewWith\n            Persistence.Settings.getSetting\n            (YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            Ledger.CommandHandlers.triggerMirrorInBackground\n            DateTime.UtcNow\n            entryId\n"
                   "{ FetchMonth = fun monthKey -> YnabClient.getMonth token budgetId monthKey\n  SetAssigned = fun monthKey categoryId milliunits -> YnabClient.setAssigned token budgetId monthKey categoryId milliunits\n  WriteGoal = fun categoryId patch -> YnabClient.patchCategoryGoal token budgetId categoryId patch\n  FetchCategoryGoals = fun () -> YnabClient.getCategoryGoals token budgetId }\n"
                   "let liveBudgetApi (setting: string -> Async<string option>) (berlinZone: TimeZoneInfo) : BudgetApi =\n    budgetApiWith setting livePort liveFramePort (fun () -> DateTime.UtcNow) berlinZone\n\n"
                   "let budgetApi (berlinZone: TimeZoneInfo) : BudgetApi =\n    liveBudgetApi Persistence.Settings.getSetting berlinZone\n\n"
@@ -1228,7 +1234,11 @@ let hostedServiceGuardTests =
                   "TriggerMirror = Ledger.CommandHandlers.triggerMirrorInBackground\n", "TriggerMirror = ignore\n", "Abruf ohne Spiegel"
                   "BookImports = Ledger.CommandHandlers.pushBankImports", "BookImports = fakeBook", "Abruf ohne Kassenbuch"
                   "Record = Ledger.CommandHandlers.recordBankBalance", "Record = (fun _ _ -> async.Return ())", "Abruf ohne Bankstand"
-                  "Push = sendPrepared token budgetId", "Push = (fun _ -> async.Return (Ok emptyCreateResult))", "Abruf ohne Push"
+                  "Option.map (fun t -> sendPrepared t.Token t.Budget)", "Option.map (fun _ -> fun _ -> async.Return (Ok emptyCreateResult))", "Abruf ohne Push"
+                  "Push = target |> Option.map", "Push = Some target |> Option.map", "Abruf mit Push auch ohne Ziel"
+                  "confirmEntryIsNewWith\n            Persistence.Settings.getSetting", "confirmEntryIsNewWith\n            (fun _ -> async.Return None)", "Ist neu ohne Settings"
+                  "(YnabClient.createTransactionOn YnabClient.sharedHttpClient)\n            Ledger", "fakeCreate\n            Ledger", "Ist neu ohne YNAB"
+                  "sharedHttpClient)\n            Ledger.CommandHandlers.triggerMirrorInBackground", "sharedHttpClient)\n            ignore", "Ist neu ohne Spiegel"
                   "YnabClient.getMonth token budgetId monthKey", "async.Return (Error fehler)", "Monat ohne YNAB"
                   "YnabClient.setAssigned token budgetId monthKey categoryId milliunits", "async.Return (Ok ())", "Zuweisen ohne YNAB"
                   "YnabClient.getCategoryGoals token budgetId", "async.Return (Ok [])", "Übernahme ohne Goals"

@@ -1316,6 +1316,8 @@ type PushToYnabWriteBack =
     | PushToYnabSent
     /// Der Push ist gescheitert; Grund und Zeitpunkt stehen an der Buchung.
     | PushToYnabFailed of reason: string
+    /// Ohne YNAB-Ziel nur in BB geschrieben, nichts gesendet (ADR 0112 Punkt 3, banking-import-m7b3z): „Ist neu“.
+    | WrittenInBbOnly
 
 // ============================================
 // Buchung im Kassenbuch erfassen (ledger-at63w)

@@ -28,11 +28,12 @@ type FetchSources = {
 }
 
 /// Das aufgelöste Ziel: das Kassenbuch-Konto, das YNAB-Konto und der Push (`Ynab.sendPrepared` mit
-/// Token und Budget).
+/// Token und Budget). Ohne YNAB-Ziel (`YnabTarget.readWith`, ADR 0112 Punkt 1 und 8) ist der Push `None`: der Abruf
+/// schreibt dann nur ins Kassenbuch (banking-import-m7b3z).
 type ResolvedTarget = {
     LedgerAccountId: LedgerAccountId
     YnabAccountId: YnabAccountId
-    Push: Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>
+    Push: (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option
 }
 
 /// Wohin ein Abruf bucht, je Quelle und Konto ein eigenes Ziel (die ING hat zwei Zielkonten, ADR 0102
@@ -139,10 +140,10 @@ type ImportPorts = {
     /// Stößt nach einem gelungenen Push den Spiegel an (ADR 0014 Punkt 2).
     TriggerMirror: unit -> unit
     /// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021); live
-    /// `Ledger.CommandHandlers.pushBankImports`.
+    /// `Ledger.CommandHandlers.pushBankImports`. Ohne Push (`None`, kein YNAB-Ziel) nur das Kassenbuch.
     BookImports:
         DateTime
-            -> (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>)
+            -> (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option
             -> (unit -> unit)
             -> LedgerAccountId
             -> LedgerCommands.ImportCandidate list
@@ -290,7 +291,8 @@ let countsOf
         plan.ToBook
         |> List.filter (fun tx ->
             match Map.tryFind tx.Transaction.Id outcomes with
-            | Some (LedgerCommands.Linked _ | LedgerCommands.WrittenNotLinked _ | LedgerCommands.HeldAsPossibleDuplicate _) -> true
+            | Some (LedgerCommands.Linked _ | LedgerCommands.WrittenNotLinked _ | LedgerCommands.BookedInBbOnly _) -> true
+            | Some (LedgerCommands.HeldAsPossibleDuplicate _) -> true
             | _ -> false)
     let countOutcomes predicate = outcomes |> Map.filter (fun _ o -> predicate o) |> Map.count
     {

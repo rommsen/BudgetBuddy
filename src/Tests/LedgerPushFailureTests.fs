@@ -213,7 +213,7 @@ let private eventTypesOf (entryId: EntryId) : string list =
 let private runPush (result: YnabResult<TransactionCreateResult>) (txId: string) (importId: string) =
     pushBankImports
         (DateTime(2026, 3, 2, 10, 0, 0, DateTimeKind.Utc))
-        (Fixtures.pushResult result)
+        (Some (Fixtures.pushResult result))
         noTrigger
         accountId
         [ Fixtures.candidate txId importId ]

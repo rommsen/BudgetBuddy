@@ -76,7 +76,7 @@ let private entryOf (entryId: EntryId) = loadEntry entryId |> run |> Option.get
 /// Ein Port, der nie gerufen werden darf.
 let private noYnab (name: string) : 'a = failtest $"{name}: kein YNAB-Aufruf erwartet"
 
-let private noPush : EntryPush = fun _ -> noYnab "EntryPush"
+let private noPush : EntryPush option = Some (fun _ -> noYnab "EntryPush")
 
 let private balanceOf (account: LedgerAccountId) : Money option =
     let (LedgerAccountId accountGuid) = account
@@ -198,7 +198,8 @@ let domainTests =
 // Befehle
 // ============================================
 
-/// Der echte Einzel-Push (`Server.Api.entryPushWith`) mit einem Fake-POST, der die gesendete `import_id` mitschreibt.
+/// Der echte Einzel-Push (`Server.Api.entryPushWith`) mit einem Fake-POST, der die gesendete `import_id` mitschreibt,
+/// als Push mit YNAB-Ziel (`Some`, banking-import-m7b3z).
 let private recordingPush (answer: YnabResult<string>) =
     let sent = ResizeArray<string option>()
     let create importId _ _ _ _ _ (_: ManualTransactionRequest) =
@@ -208,7 +209,7 @@ let private recordingPush (answer: YnabResult<string>) =
         }
     let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
     let push = Server.Api.entryPushWith (fun k -> async.Return (Map.tryFind k settings)) create |> run
-    sent, push
+    sent, Some push
 
 [<Tests>]
 let commandTests =
@@ -263,6 +264,51 @@ let commandTests =
                 [ "EntryConfirmedAsNewInBb" ]
                 "die Entscheidung, kein EntryPushToYnabFailed"
             Expect.equal triggers 1 "ein Auslöser"
+
+        // banking-import-m7b3z (ADR 0112 Punkt 3): ohne YNAB-Ziel kein Push, nur die Entscheidung.
+        testCase "Ist neu ohne YNAB-Ziel: nur die Entscheidung, kein Push, kein Fehlschlag, kein Spiegel, nur in BB" <| fun () ->
+            let _, _, entryId = seedHeld ()
+            let result = confirmEntryIsNew at None (fun () -> failtest "kein Spiegel ohne YNAB-Ziel") entryId |> run
+            Expect.equal result (Ok WrittenInBbOnly) "nur in BB"
+            Expect.equal
+                (typesOf entryId)
+                [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate"; "EntryConfirmedAsNewInBb" ]
+                "nur die Entscheidung"
+            Expect.isFalse (entryOf entryId |> isHeldAsPossibleDuplicate) "wartet nicht mehr"
+
+        // Der Live-Anschluss in `Api.fs` (`confirmEntryIsNewWith`): ohne YNAB-Ziel (leerer Token) kein POST und kein
+        // Spiegel, mit Ziel der POST über `entryPushWith` samt Spiegel.
+        testCase "Ist neu über den Live-Anschluss: mit leerem Token ohne Push, mit Token und Budget mit Push" <| fun () ->
+            let _, _, withoutTarget = seedHeld ()
+            let noCreate _ _ _ _ _ _ (_: ManualTransactionRequest) : Async<YnabResult<string>> = noYnab "POST"
+            let emptyToken = Map [ "ynab_token", ""; "ynab_default_budget_id", "bud" ]
+            let result =
+                Server.Api.confirmEntryIsNewWith
+                    (fun k -> async.Return (Map.tryFind k emptyToken))
+                    noCreate
+                    (fun () -> failtest "kein Spiegel ohne YNAB-Ziel")
+                    at
+                    (let (EntryId id) = withoutTarget in id)
+                |> run
+            Expect.equal result (Ok WrittenInBbOnly) "leerer Token: nur in BB"
+            Expect.equal (typesOf withoutTarget |> List.skip 2) [ "EntryConfirmedAsNewInBb" ] "kein EntryPushToYnabFailed"
+
+            let _, reference, withTarget = seedHeld ()
+            let sent = ResizeArray<string option>()
+            let create importId _ _ _ _ _ (_: ManualTransactionRequest) = async { sent.Add importId; return Ok "ynab-live-1" }
+            let settings = Map [ "ynab_token", "tok"; "ynab_default_budget_id", "bud" ]
+            let mutable triggers = 0
+            let result =
+                Server.Api.confirmEntryIsNewWith
+                    (fun k -> async.Return (Map.tryFind k settings))
+                    create
+                    (fun () -> triggers <- triggers + 1)
+                    at
+                    (let (EntryId id) = withTarget in id)
+                |> run
+            Expect.equal result (Ok PushToYnabSent) "mit Ziel gesendet"
+            Expect.equal (List.ofSeq sent) [ Some $"BB:{reference}" ] "ein POST mit der import_id"
+            Expect.equal triggers 1 "Spiegel danach"
 
         testCase "Ist doppelt, verwerfen: Ereignis ohne YNAB, die Buchung zählt nirgends" <| fun () ->
             let account, _, entryId = seedHeld ()

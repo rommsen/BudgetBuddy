@@ -852,7 +852,7 @@ let mirrorRunTests =
                 Origin = FromComdirect i.Reference; Date = day 6; Amount = eur -250.00m; Payee = Some "Sparplan Beispielbank"
                 RawPayee = Some "Sparplan Beispielbank"; Memo = None; ReviewSteps = []; Hold = None }
 
-            let result = pushBankImports (at 9) push ignore i.Account [ candidate ] |> Async.RunSynchronously
+            let result = pushBankImports (at 9) (Some push) ignore i.Account [ candidate ] |> Async.RunSynchronously
 
             Expect.equal (Map.tryFind (TransactionId "tx-nkwqb") result.Outcomes) (Some (SkippedKnownImport i.E2)) "übersprungen"
             Expect.equal pushes 0 "nichts gesendet"

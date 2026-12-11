@@ -561,23 +561,26 @@ let liveEntryDeletionPorts : EntryDeletionPorts = {
 // ============================================
 
 let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, Budget und Import-Konto in den Settings unter YNAB setzen."
+/// Der Satz ohne YNAB-Ziel, wenn das Import-Konto fehlt (banking-import-m7b3z): Token und Budget braucht der Abruf dann
+/// nicht.
+let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus."
 let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
 
 /// Das Ziel des Import-Pushs mit dem YNAB-Konto als Text (die ING nennt es je Importkonto, banking-import-t7adz);
-/// `importTargetWith` liest es über einen Settings-Schlüssel.
+/// `importTargetWith` liest es über einen Settings-Schlüssel. Das YNAB-Ziel kommt aus `YnabTarget.readWith` (ADR 0112
+/// Punkt 1 und 8): ohne Ziel ist es `None`, das Kassenbuch-Konto löst trotzdem auf (banking-import-m7b3z).
 let importTargetOfAccountWith
     (setting: string -> Async<string option>)
     (defaultAccountIdOpt: string option)
     (count: int)
-    : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
     async {
-        let! tokenOpt = setting "ynab_token"
-        let! defaultBudgetIdOpt = setting "ynab_default_budget_id"
+        let! target = YnabTarget.readWith setting
 
-        match tokenOpt, defaultBudgetIdOpt, defaultAccountIdOpt with
-        | None, _, _ | _, None, _ | _, _, None ->
-            return Error (SyncError.YnabImportFailed (0, importNotConfiguredText))
-        | Some token, Some budgetId, Some accountIdText ->
+        match target, defaultAccountIdOpt with
+        | Some _, None -> return Error (SyncError.YnabImportFailed (0, importNotConfiguredText))
+        | None, None -> return Error (SyncError.YnabImportFailed (0, importAccountMissingText))
+        | _, Some accountIdText ->
             match Guid.TryParse(accountIdText: string) with
             | false, _ -> return Error (SyncError.YnabImportFailed (count, importAccountInvalidText))
             | true, accountGuid ->
@@ -591,19 +594,20 @@ let importTargetOfAccountWith
                                 "Kein gespiegeltes Kassenbuch-Konto für das Import-Konto. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
                             )
                         )
-                | Some ledgerAccount -> return Ok (token, YnabBudgetId budgetId, ynabAccountId, ledgerAccount)
+                | Some ledgerAccount -> return Ok (target, ynabAccountId, ledgerAccount)
     }
 
-/// Token, Budget, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
-/// `liveImportTargetWith`). Token und Budget sind für alle Quellen gemeinsam, das YNAB-Konto nennt der
-/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt eine Einstellung, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
+/// YNAB-Ziel, YNAB-Konto und Kassenbuch-Konto des Import-Pushs (Abruf mit Buchen,
+/// `liveImportTargetWith`). Das YNAB-Ziel ist für alle Quellen gemeinsam, das YNAB-Konto nennt der
+/// Aufrufer über seinen Settings-Schlüssel (Comdirect: `Ledger.QueryHandlers.importAccountSettingKey`). Fehlt das
+/// Import-Konto, ist die Konto-Id keine Guid oder fehlt das gespiegelte Kassenbuch-Konto,
 /// ist das ein Fehler mit `count` Buchungen, bevor irgendetwas geschrieben oder YNAB
 /// gefragt wird (ADR 0021: erst Kassenbuch, dann Push; kein erfundenes Konto).
 let importTargetWith
     (setting: string -> Async<string option>)
     (ynabAccountSetting: string)
     (count: int)
-    : Async<Result<string * YnabBudgetId * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
+    : Async<Result<YnabTarget.YnabTarget option * YnabAccountId * Ledger.Domain.LedgerAccount, SyncError>> =
     async {
         let! defaultAccountIdOpt = setting ynabAccountSetting
         return! importTargetOfAccountWith setting defaultAccountIdOpt count
@@ -851,18 +855,19 @@ let cancelSyncWith
 }
 
 /// Das aufgelöste Ziel des Buchens zu einem YNAB-Konto als Text (ING je Importkonto), mit dem echten Push;
-/// `liveResolveTargetWith` liest das Konto über einen Settings-Schlüssel.
+/// ohne YNAB-Ziel ohne Push (ADR 0112 Punkt 8, banking-import-m7b3z). `liveResolveTargetWith` liest das Konto über
+/// einen Settings-Schlüssel.
 let liveResolveTargetOfAccountWith (setting: string -> Async<string option>) (accountIdOpt: string option) : Async<Result<BankImport.ResolvedTarget, string>> =
     async {
         match! importTargetOfAccountWith setting accountIdOpt 0 with
         | Error (SyncError.YnabImportFailed (_, message)) -> return Error message
         | Error err -> return Error (syncErrorToString err)
-        | Ok (token, budgetId, ynabAccountId, ledgerAccount) ->
+        | Ok (target, ynabAccountId, ledgerAccount) ->
             return
                 Ok {
                     LedgerAccountId = ledgerAccount.Id
                     YnabAccountId = ynabAccountId
-                    Push = sendPrepared token budgetId
+                    Push = target |> Option.map (fun t -> sendPrepared t.Token t.Budget)
                 }
     }
 
@@ -1084,6 +1089,25 @@ let entryPushWith (setting: string -> Async<string option>) (create: EntryPushCr
 let private entryPush () : Async<Ledger.CommandHandlers.EntryPush> =
     entryPushWith Persistence.Settings.getSetting (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
 
+/// „Ist neu“ an einer wartenden Buchung (ledger-r7h2w, ADR 0093 Punkt 4) mit dem Einzel-Push aus dem YNAB-Ziel
+/// (`YnabTarget.readWith`, ADR 0112 Punkt 1): mit Ziel `entryPushWith` wie „Erneut senden“, ohne Ziel kein Push, der
+/// Befehl schreibt dann nur in BB (banking-import-m7b3z).
+let confirmEntryIsNewWith
+    (setting: string -> Async<string option>)
+    (create: EntryPushCreate)
+    (triggerMirror: unit -> unit)
+    (now: DateTime)
+    (entryId: Guid)
+    : Async<Result<PushToYnabWriteBack, string>> =
+    async {
+        let! target = YnabTarget.readWith setting
+        let! push =
+            match target with
+            | Some _ -> async { let! push = entryPushWith setting create in return Some push }
+            | None -> async.Return None
+        return! Ledger.CommandHandlers.confirmEntryIsNew now push triggerMirror (Ledger.Events.EntryId entryId)
+    }
+
 /// "Erneut senden" am Hinweis "Noch nicht in YNAB" mit Push, Ursprung und Spiegel des laufenden
 /// Servers (ledger-ay81j): eine in BB erfasste Buchung lässt vorher `mirrorYnabBudget` laufen.
 let retryPushToYnabWith
@@ -1271,17 +1295,15 @@ let ledgerApi : LedgerApi = {
 
     restoreDeletedEntry = fun entryId -> restoreDeletedEntryWith liveEntryDeletionPorts DateTime.UtcNow entryId
 
-    // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“ pusht über den Einzel-Push wie
-    // „Erneut senden“, Verwerfen und Rückgängig rufen YNAB nicht.
-    confirmEntryIsNew = fun entryId -> async {
-        let! push = entryPush ()
-        return!
-            Ledger.CommandHandlers.confirmEntryIsNew
-                DateTime.UtcNow
-                push
-                Ledger.CommandHandlers.triggerMirrorInBackground
-                (Ledger.Events.EntryId entryId)
-    }
+    // Wartende Buchung (ledger-r7h2w, ADR 0093 Punkt 4): „Ist neu“ pusht mit YNAB-Ziel über den Einzel-Push wie
+    // „Erneut senden“, ohne Ziel nicht (banking-import-m7b3z). Verwerfen und Rückgängig rufen YNAB nicht.
+    confirmEntryIsNew = fun entryId ->
+        confirmEntryIsNewWith
+            Persistence.Settings.getSetting
+            (YnabClient.createTransactionOn YnabClient.sharedHttpClient)
+            Ledger.CommandHandlers.triggerMirrorInBackground
+            DateTime.UtcNow
+            entryId
 
     discardDuplicateEntry = fun entryId ->
         Ledger.CommandHandlers.discardDuplicateEntry DateTime.UtcNow (Ledger.Events.EntryId entryId)

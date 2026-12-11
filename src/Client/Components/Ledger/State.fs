@@ -584,7 +584,8 @@ let private applyReviewMarkResult
 let applyPushRetryResult (entryId: Guid) (now: DateTime) (result: PushToYnabWriteBack) (model: Model) : Model =
     let update (entry: LedgerEntryView) =
         match result with
-        | PushToYnabSent -> { entry with AwaitsYnab = false; PushToYnabFailure = None }
+        | PushToYnabSent
+        | WrittenInBbOnly -> { entry with AwaitsYnab = false; PushToYnabFailure = None }
         | PushToYnabFailed reason ->
             { entry with PushToYnabFailure = Some { Reason = reason; FailedAt = now } }
     let cleared = { model with PushRetryRows = model.PushRetryRows |> Map.remove entryId }
@@ -3000,6 +3001,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | _ when detailShows model entryId -> NoOp
             | PushToYnabSent -> ShowToast (pushRetrySentToastText, ToastSuccess)
             | PushToYnabFailed reason -> ShowToast ($"{pushRetryFailedToastTitle}: {reason}", ToastError)
+            // „Erneut senden“ liefert ihn nicht, nur „Ist neu“ ohne YNAB-Ziel.
+            | WrittenInBbOnly -> NoOp
         let model' = applyPushRetryResult entryId DateTime.UtcNow result model
         model', afterEntryChange entryId model', toast
 
@@ -5550,27 +5553,34 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 replaceEntry
                     { entry with
                         PossibleDuplicate = None
-                        AwaitsYnab = entry.AwaitsYnab && not sent
+                        AwaitsYnab = entry.AwaitsYnab && not sent && writeBack <> WrittenInBbOnly
                         PushToYnabFailure =
                             match writeBack with
                             | PushToYnabFailed reason -> Some { Reason = reason; FailedAt = DateTime.UtcNow }
-                            | PushToYnabSent -> None }
+                            | PushToYnabSent
+                            | WrittenInBbOnly -> None }
                     released
             | None -> released
         // Im Durchgehen die Zeile ohne Rückgängig (Entscheidung Roman 3), gelb mit Grund, wenn YNAB sie nicht nimmt.
         let withoutHold, toast =
             match withoutHold.Review, writeBack with
             | Some _, _ ->
-                let result = match writeBack with PushToYnabFailed reason -> LastNotInYnab reason | PushToYnabSent -> LastDone
+                let result =
+                    match writeBack with
+                    | PushToYnabFailed reason -> LastNotInYnab reason
+                    | PushToYnabSent
+                    | WrittenInBbOnly -> LastDone
                 setReviewLast (Some (reviewLastFor withoutHold entryId LastConfirmedNew result None)) withoutHold, NoOp
             | None, PushToYnabSent -> withoutHold, ShowToast (reviewConfirmedNewText, ToastSuccess)
+            // Ohne YNAB-Ziel nur in BB (banking-import-m7b3z): Erfolg ohne „geht nach YNAB“.
+            | None, WrittenInBbOnly -> withoutHold, ShowToast (reviewConfirmedNewInBbText, ToastSuccess)
             | None, PushToYnabFailed reason ->
                 withoutHold, ShowToast ($"Als neu übernommen. {pushRetryFailedToastTitle}: {reason}", ToastWarning)
         // Angekommen außerhalb der Karte: die Sperren (etwa `AmountLockReason`) rechnet der Server, die Buchung kommt
         // neu (Review ledger-w3r9d, vorher blieb die Betragssperre bis zum nächsten Laden).
         let refresh =
             if isReviewCard withoutHold entryId then Cmd.ofMsg (RunReviewRefresh entryId)
-            elif writeBack = PushToYnabSent then Cmd.ofMsg (RunRefreshEntry entryId)
+            elif writeBack = PushToYnabSent || writeBack = WrittenInBbOnly then Cmd.ofMsg (RunRefreshEntry entryId)
             else Cmd.none
         withoutHold, refresh, toast
 

@@ -1501,10 +1501,11 @@ let duplicateDecisionRefusal (entry: Entry option) : string option =
 /// schreibt `EntryLinkedToYnab`, ein Fehlschlag `EntryPushToYnabFailed`; kein Rollback (ADR 0021),
 /// danach ist sie eine gewöhnliche Buchung nicht in YNAB. Abgelehnt ohne Ereignis und ohne Push,
 /// wenn sie nicht wartet (`duplicateDecisionRefusal`). Unter der Schreib-Sperre, der Spiegel erst
-/// nach der Freigabe.
+/// nach der Freigabe. Ohne Push (`None`, kein YNAB-Ziel, ADR 0112 Punkt 3, banking-import-m7b3z) schreibt es nur
+/// `EntryConfirmedAsNewInBb`, ohne Push, Fehlschlag und Spiegel-Auslöser, und liefert `WrittenInBbOnly`.
 let confirmEntryIsNew
     (now: DateTime)
-    (push: EntryPush)
+    (push: EntryPush option)
     (triggerMirror: unit -> unit)
     (entryId: EntryId)
     : Async<Result<PushToYnabWriteBack, string>> =
@@ -1520,11 +1521,14 @@ let confirmEntryIsNew
                             Ledger.Persistence.appendAndApply [
                                 { EntryId = entryId; OccurredAt = now; Actor = UserInBb; Body = EntryConfirmedAsNewInBb }
                             ]
-                        match! Ledger.Persistence.loadEntry entryId with
-                        | None -> return Error "Buchung nicht gefunden"
-                        | Some confirmed ->
-                            let! outcome = pushEntryAndRecord now push confirmed
-                            return Ok outcome
+                        match push with
+                        | None -> return Ok WrittenInBbOnly
+                        | Some push ->
+                            match! Ledger.Persistence.loadEntry entryId with
+                            | None -> return Error "Buchung nicht gefunden"
+                            | Some confirmed ->
+                                let! outcome = pushEntryAndRecord now push confirmed
+                                return Ok outcome
                 }
             )
         if result = Ok PushToYnabSent then triggerMirror ()
@@ -1619,6 +1623,9 @@ type ImportPushOutcome =
     /// Ereignis: angekommen, der Spiegel verknüpft, ledger-xqqnv). ADR 0021 Punkt 2, kein
     /// Rollback.
     | WrittenNotLinked of EntryId
+    /// Ohne YNAB-Ziel (kein Push, ADR 0112 Punkt 3 und 8, banking-import-m7b3z): nur ins Kassenbuch geschrieben, nicht
+    /// gesendet, kein Ereignis außer der Entstehung. Zählt als gebucht, nicht als „noch nicht in YNAB“.
+    | BookedInBbOnly of EntryId
     /// Schon eine mit YNAB verknüpfte Buchung für diese ImportId (ADR 0021 Punkt 3):
     /// kein zweites Entstehen, diese Buchung wurde nicht erneut gesendet. Eine Buchung
     /// mit dieser ImportId, aber noch OHNE `ynab`-Verknüpfung (vorheriger Push-Versuch
@@ -1631,7 +1638,8 @@ type ImportPushOutcome =
     /// Neu gebucht und als unsicheres Duplikat zurückgehalten, nicht gesendet (ADR 0093 Punkt 3).
     | HeldAsPossibleDuplicate of EntryId
     /// Schon im Kassenbuch und wartend oder verworfen: kein Ereignis, nicht gesendet (ADR 0093
-    /// Punkt 7, `knownImportDecision`).
+    /// Punkt 7, `knownImportDecision`). Ohne YNAB-Ziel auch eine schon gebuchte, nicht verknüpfte
+    /// Buchung, die mit Ziel erneut ginge (banking-import-m7b3z).
     | SkippedKnownImport of EntryId
 
 /// Ergebnis eines Import-Push-Versuchs: die Herkunft je Buchung, plus das rohe
@@ -1727,9 +1735,13 @@ let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool>
 /// Lauf nimmt dieselbe). Ohne Sendung (nichts Neues, alles schon `AlreadyImported`) oder wenn
 /// keine Buchung ankam (Sende-Fehler, nicht angelegt, nicht auswertbar) bleibt der Auslöser
 /// aus: der nächste Spiegel-Lauf (Frische-Kriterium oder ein erneuter Push) holt das nach.
+///
+/// Ohne Push (`None`, kein YNAB-Ziel, ADR 0112 Punkt 3 und 8, banking-import-m7b3z) schreibt der Befehl neue
+/// Buchungen samt Wartemarke wie oben, sendet nichts, schreibt kein `EntryPushToYnabFailed` und löst den Spiegel
+/// nicht aus. Eine neue Buchung ist `BookedInBbOnly`, eine schon gebuchte, nicht verknüpfte `SkippedKnownImport`.
 let pushBankImports
     (now: DateTime)
-    (push: Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>)
+    (push: (Ynab.PreparedTransaction list -> Async<YnabResult<Ynab.TransactionCreateResult>>) option)
     (triggerMirror: unit -> unit)
     (accountId: LedgerAccountId)
     (candidates: ImportCandidate list)
@@ -1811,6 +1823,18 @@ let pushBankImports
                             })
                         |> Async.Sequential
 
+                    // Ohne YNAB-Ziel geht nichts hinaus: neu Geschriebenes steht nur in BB, eine schon gebuchte
+                    // Buchung bleibt ohne Ereignis, wie sie ist.
+                    let writeResults =
+                        match push with
+                        | Some _ -> writeResults
+                        | None ->
+                            writeResults
+                            |> Array.map (function
+                                | candidate, ToSend (entryId, None) -> candidate, NotToSend (BookedInBbOnly entryId)
+                                | candidate, ToSend (entryId, Some _) -> candidate, NotToSend (SkippedKnownImport entryId)
+                                | other -> other)
+
                     let pushFailed actor entryId reason =
                         { EntryId = entryId
                           OccurredAt = now
@@ -1848,8 +1872,9 @@ let pushBankImports
                         |> Async.Sequential
 
                     let! sendResultOpt =
-                        if toSend.IsEmpty then async.Return None
-                        else async { let! r = push (toSend |> List.map fst) in return Some r }
+                        match push with
+                        | Some push when not toSend.IsEmpty -> async { let! r = push (toSend |> List.map fst) in return Some r }
+                        | _ -> async.Return None
                     let sendResult = sendResultOpt |> Option.defaultValue (Ok Ynab.emptyCreateResult)
 
                     // Je gesendeter Buchung derselbe Ausgang wie beim Einzel-Post (`batchPushArrival`):

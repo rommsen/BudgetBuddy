@@ -1075,6 +1075,22 @@ type DetailNotice =
 /// Die gelbe Leiste einer wartenden Buchung (Abweichung (e) zum Prototyp Version 17).
 let possibleDuplicateNoticeBadge = "Vielleicht doppelt."
 let possibleDuplicateNoticeReason = "Geht erst nach deiner Entscheidung nach YNAB."
+/// Der Satz der gelben Leiste ohne YNAB-Ziel (banking-import-m7b3z): die Buchung geht nirgends hin.
+let possibleDuplicateNoticeReasonWithoutYnab = "Wartet auf deine Entscheidung."
+/// Die gelbe Zeile der Duplikat-Karte im Durchgehen, mit und ohne YNAB-Ziel.
+let reviewDuplicateMetaText = "Möglicherweise doppelt · noch nicht in YNAB"
+let reviewDuplicateMetaTextWithoutYnab = "Möglicherweise doppelt"
+
+/// Die Texte einer wartenden Buchung: die gelbe Zeile der Duplikat-Karte und der Satz der gelben Leiste im Detail.
+type HeldDuplicateTexts = { CardMeta: string; NoticeReason: string }
+
+/// Welche Texte eine wartende Buchung zeigt (banking-import-m7b3z): wartet sie auf YNAB (`AwaitsYnab`, ledger-w3r9d),
+/// nennen beide YNAB, ohne YNAB-Ziel nicht. Rein, die View ruft sie nur auf.
+let heldDuplicateTextsFor (awaitsYnab: bool) : HeldDuplicateTexts =
+    if awaitsYnab then
+        { CardMeta = reviewDuplicateMetaText; NoticeReason = possibleDuplicateNoticeReason }
+    else
+        { CardMeta = reviewDuplicateMetaTextWithoutYnab; NoticeReason = possibleDuplicateNoticeReasonWithoutYnab }
 
 /// Der Satz der roten Leiste. Den Zeitpunkt liefert die jüngste Historie-Zeile "In YNAB
 /// gelöscht"; ohne geladene Historie steht der Satz ohne Zeit da.
@@ -1247,7 +1263,7 @@ let private noticeView
         Detail.notice
             { Tone = Detail.NoticeYellow
               Badge = possibleDuplicateNoticeBadge
-              Reason = possibleDuplicateNoticeReason
+              Reason = (heldDuplicateTextsFor entry.AwaitsYnab).NoticeReason
               Action = None }
     | NotInYnabNotice reason ->
         Detail.notice
@@ -5662,7 +5678,7 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
     let buttons = duplicateButtons review entry.Id
     React.Fragment [
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
-            ReviewCard.metaAttention "Möglicherweise doppelt · noch nicht in YNAB"
+            ReviewCard.metaAttention (heldDuplicateTextsFor entry.AwaitsYnab).CardMeta
             ReviewCard.payee (payeeLabel entry) (payeeMissing entry) "" None
             ReviewCard.amount (amountText entry.Amount)
             ReviewCard.metaSecondary (reviewMetaText today (reviewAccountName model entry.AccountId) entry)

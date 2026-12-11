@@ -74,6 +74,17 @@ let tests =
             | Some (NotInYnabNotice _) -> ()
             | other -> failtestf "ohne Wartemarke Noch nicht in YNAB: %A" other
 
+        // banking-import-m7b3z: ohne YNAB-Ziel (`AwaitsYnab = false`, ledger-w3r9d) nennen Karte und Leiste YNAB nicht.
+        testCase "Karte und Leiste der wartenden Buchung: mit YNAB-Ziel die YNAB-Texte, ohne Ziel ohne YNAB" <| fun () ->
+            Expect.equal
+                (heldDuplicateTextsFor (held 1).AwaitsYnab)
+                { CardMeta = "Möglicherweise doppelt · noch nicht in YNAB"; NoticeReason = "Geht erst nach deiner Entscheidung nach YNAB." }
+                "mit Ziel"
+            Expect.equal
+                (heldDuplicateTextsFor { held 1 with AwaitsYnab = false }.AwaitsYnab)
+                { CardMeta = "Möglicherweise doppelt"; NoticeReason = "Wartet auf deine Entscheidung." }
+                "ohne Ziel"
+
         testCase "jede Aktion im Detail und an der Zeile ist mit dem Satz aus ADR 0093 gesperrt" <| fun () ->
             let entry = held 1
             Expect.equal (heldLockReason entry) (Some possibleDuplicateLockedText) "Grund"

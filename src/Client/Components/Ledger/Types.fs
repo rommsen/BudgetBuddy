@@ -1817,6 +1817,8 @@ let reviewMemoToastText (current: string option) : string =
     | None -> "Memo entfernt"
 
 let reviewConfirmedNewText = "Als neu übernommen, geht nach YNAB"
+/// „Ist neu“ ohne YNAB-Ziel (`WrittenInBbOnly`, banking-import-m7b3z): nichts geht nach YNAB.
+let reviewConfirmedNewInBbText = "Als neu übernommen"
 let reviewDiscardedText = "Verworfen, nicht nach YNAB gegangen"
 let reviewRestoredText = "Steht wieder zur Entscheidung"
 
