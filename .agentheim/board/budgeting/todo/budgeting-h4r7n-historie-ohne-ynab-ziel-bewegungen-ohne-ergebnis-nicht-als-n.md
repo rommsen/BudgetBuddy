@@ -1,7 +1,7 @@
 ---
 id: budgeting-h4r7n
 title: "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen"
-status: backlog
+status: todo
 type: bug
 context: budgeting
 created: 2026-12-11
