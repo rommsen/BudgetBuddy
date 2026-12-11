@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 16:41 -- Modeling / Captured: infrastructure-yr83a - "Firefox-Worker bricht nach Proxy-Neustart POST-Anfragen ab, nur Abmelden hilft"
+
+**Type:** Modeling / Capture
+**BC:** infrastructure
+**Filed to:** backlog
+**Summary:** Firefox-Worker bricht nach dem Proxy-Neustart beim Deploy POST-Anfragen ab (GOAWAY, Unexpected end of request content), bis er von Hand abgemeldet wird; Befund mit Logzahlen vom 2026-12-11, Verweis auf infrastructure-g4wy8.
+
+---
+
 ## 2026-12-11 15:09 -- Modeling / Refined: ynab-sync-t62zr - Entscheidung „ohne YNAB“
 
 **Type:** Modeling / Refine
