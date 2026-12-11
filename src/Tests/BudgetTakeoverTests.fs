@@ -6,8 +6,8 @@ module Tests.BudgetTakeoverTests
 //
 // Stellen, die den Live-Port anschließen (Test-Doktrin Punkt 3), und ihr Beleg:
 // - `Api.liveTakeoverPort`: Wächter `findMissingApiWirings` in StructureGuardTests.fs (Settings über
-//   `ynabAccessWith`, `getMonths`, `getMonth`, `loadTakenOverMonths`, `ensureTakenOver`). `ynabAccessWith` und
-//   `ynabSettingsWith` (Schlüssel, die die Budget-Seite mitbenutzt) prüft "Settings" hier direkt.
+//   `ynabAccessWith`, `getMonths`, `getMonth`, `loadTakenOverMonths`, `ensureTakenOver`). `ynabAccessWith` (die
+//   Entscheidung „YNAB-Ziel“ samt Schalter „ohne YNAB“) prüft "Settings" hier direkt.
 // - `Program.fs`: Wächter `isTakeoverWorkerWired` mit Gegenbeweis in StructureGuardTests.fs, Registrierung nur dort
 //   (`findHostedServiceRegistrations`).
 // - `ensureTakenOver` und `loadTakenOverMonths`: der Fake-Port der Schleife nutzt die Live-Fassungen (die Test-DB
@@ -121,7 +121,9 @@ type private FakeYnab(months: string list, sim: Sim) =
             fun () ->
                 async {
                     this.SettingsCalls.Add sim.Elapsed
-                    return this.Settings sim.Elapsed
+                    match this.Settings sim.Elapsed with
+                    | Some access -> return Ok access
+                    | None -> return Error Server.YnabTarget.NoTarget.TokenMissing
                 }
           FetchMonths =
             fun _ _ ->
@@ -227,17 +229,30 @@ let private settingsTests =
         testCase "Token und Budget kommen aus ihren Schlüsseln, fehlt eines, wartet die Übernahme" <| fun () ->
             let from (values: (string * string) list) (name: string) = async.Return (List.tryFind (fst >> (=) name) values |> Option.map snd)
             let both = from [ "ynab_token", "das-token"; "ynab_default_budget_id", "das-budget" ]
-            Expect.equal (Server.Api.ynabSettingsWith both |> run) (Some "das-token", Some "das-budget") "Budget-Seite"
             Expect.equal
                 (Server.Api.ynabAccessWith both |> run)
-                (Some { Token = "das-token"; Budget = YnabBudgetId "das-budget" })
+                (Ok { Token = "das-token"; Budget = YnabBudgetId "das-budget" })
                 "Übernahme"
-            Expect.isNone (Server.Api.ynabAccessWith (from [ "ynab_token", "das-token" ]) |> run) "ohne Budget"
-            Expect.isNone (Server.Api.ynabAccessWith (from [ "ynab_default_budget_id", "das-budget" ]) |> run) "ohne Token"
+            Expect.equal
+                (Server.Api.ynabAccessWith (from [ "ynab_token", "das-token" ]) |> run)
+                (Error Server.YnabTarget.NoTarget.BudgetMissing)
+                "ohne Budget"
+            Expect.equal
+                (Server.Api.ynabAccessWith (from [ "ynab_default_budget_id", "das-budget" ]) |> run)
+                (Error Server.YnabTarget.NoTarget.TokenMissing)
+                "ohne Token"
             // Review ledger-p4n7c: ein Budget nur aus Leerzeichen ist kein YNAB-Ziel (`YnabTarget.readWith`).
-            Expect.isNone
+            Expect.equal
                 (Server.Api.ynabAccessWith (from [ "ynab_token", "das-token"; "ynab_default_budget_id", "  " ]) |> run)
+                (Error Server.YnabTarget.NoTarget.BudgetMissing)
                 "Budget nur aus Leerzeichen"
+            // ynab-sync-t62zr: mit dem Schalter „ohne YNAB“ gibt es keinen Zugang, auch mit Token und Budget.
+            Expect.equal
+                (Server.Api.ynabAccessWith
+                    (from [ "ynab_token", "das-token"; "ynab_default_budget_id", "das-budget"; "without_ynab_since", "2027-01-20T08:00:00Z" ])
+                 |> run)
+                (Error Server.YnabTarget.NoTarget.WithoutYnab)
+                "ohne YNAB"
     ]
 
 // ============================================
@@ -518,7 +533,7 @@ let private workerTests =
                             async {
                                 started.TrySetResult () |> ignore
                                 release.Wait()
-                                return None
+                                return Error Server.YnabTarget.NoTarget.TokenMissing
                             } }
             use worker = new TakeoverWorker(port, berlin, sim.Clock, fun _ -> Async.Sleep Timeout.Infinite)
             try

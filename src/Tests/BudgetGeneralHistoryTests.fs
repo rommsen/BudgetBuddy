@@ -164,7 +164,7 @@ let runTests =
 /// fragt YNAB nicht.
 let private budget =
     Server.Api.budgetApiWith
-        (fun _ -> async { return Some "erfunden" })
+        (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "erfunden" })
         (fun _ _ -> failwith "die Historie fragt YNAB nicht")
         (fun _ _ -> failwith "die Historie fragt YNAB nicht")
         (fun () -> DateTime.UtcNow)

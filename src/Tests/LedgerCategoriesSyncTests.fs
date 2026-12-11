@@ -93,10 +93,12 @@ let ledgerCategoriesSyncTests =
             Expect.contains (dispatched cmd) (LedgerMsg Components.Ledger.Types.LoadCategories) "wie die Liste"
         }
 
-        test "Ohne konfiguriertes Budget wird nichts nachgeholt" {
+        // ynab-sync-t62zr: die Kategorien kommen aus BBs Kategorienliste; ohne Standard-Budget blieb die
+        // Filterleiste vorher ohne Kategorien.
+        test "Auch ohne konfiguriertes Budget werden die Kategorien nachgeholt" {
             let model = baseModel Ledger
             let _, cmd = State.update (SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok settingsWithoutBudget))) model
-            Expect.isEmpty (dispatched cmd) "Kein Budget, kein Nachhol-Cmd"
+            Expect.contains (dispatched cmd) (LedgerMsg Components.Ledger.Types.LoadCategories) "ohne Budget nachgeholt"
         }
 
         test "Auf einer anderen Seite als dem Kassenbuch wird nichts nachgeholt" {

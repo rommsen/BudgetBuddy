@@ -112,7 +112,7 @@ type private FakeYnab(sim: Sim) =
             return this.Known ()
         }
 
-let private access () = async { return Some { Token = "token"; Budget = YnabBudgetId "budget" } }
+let private access () = async { return Ok { Token = "token"; Budget = YnabBudgetId "budget" } : Result<YnabAccess, Server.YnabTarget.NoTarget> }
 
 let private dayOf (key: string) : DateTime =
     DateTime.ParseExact(key, "yyyy-MM-dd", Globalization.CultureInfo.InvariantCulture)

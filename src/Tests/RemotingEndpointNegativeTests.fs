@@ -509,7 +509,7 @@ let private rows : Row list = [
               BudgetEventsFixture.framePortOf [] []
           let configured =
               Server.Api.budgetApiWith
-                  (fun _ -> async { return Some "eingerichtet" })
+                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
                   (fun _ _ -> empty)
                   frame
                   (fun () -> DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
@@ -541,7 +541,7 @@ let private rows : Row list = [
                   | Some _ -> fun _ _ -> empty
                   | None -> fun _ _ -> failwith "ohne Einrichtung kein Port"
               Server.Api.budgetApiWith
-                  (fun _ -> async { return setting })
+                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else setting })
                   portFor
                   frame
                   (fun () -> DateTime(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc))
@@ -714,7 +714,7 @@ let private rows : Row list = [
           use _ = anchor
           let configured =
               categoryApiWith
-                  (fun _ -> async { return Some "eingerichtet" })
+                  (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
                   (fun _ _ -> failwith "leere Id: kein Port")
                   connect
                   emptyLedgerActivity

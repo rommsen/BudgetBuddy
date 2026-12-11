@@ -24,18 +24,18 @@ open Server.Budgeting.TakeoverWorker
 /// `AnchorFromYnab internalIds anchor` hält einen frisch gerechneten Anker fest
 /// (`CommandHandlers.anchorFromYnabWith`).
 type AnchorPort = {
-    Settings: unit -> Async<YnabAccess option>
+    Settings: unit -> Async<Result<YnabAccess, Server.YnabTarget.NoTarget>>
     FetchMonths: string -> YnabBudgetId -> Async<YnabResult<string list>>
     FetchMonth: string -> YnabBudgetId -> string -> Async<YnabResult<YnabMonth>>
     AnchorFromYnab: Set<Guid> -> BudgetAnchor -> Async<Result<CommandHandlers.AnchorRecording, string>>
 }
 
-/// Was der Dienst braucht. `Settings` liefert Token und Standard-Budget (`None`, wenn eines fehlt), `FetchMonths` die
+/// Was der Dienst braucht. `Settings` liefert Token und Standard-Budget wie im `TakeoverPort` (ohne Ziel den Grund), `FetchMonths` die
 /// Monatsschlüssel aus YNAB (`GET /months`), `FetchMonth` einen Monat aus YNAB, `LoadReference` und `HoldReference`
 /// die Referenz, `SaveComparisons month kind rows at` ersetzt die Vergleichszeilen eines Monats, `LoadBbMonths months
 /// categoryIds` liefert BBs Eingaben für den Ketten-Rücktest, `Anchor` die Ports des Anker-Laufs.
 type ReferencePort = {
-    Settings: unit -> Async<YnabAccess option>
+    Settings: unit -> Async<Result<YnabAccess, Server.YnabTarget.NoTarget>>
     FetchMonths: string -> YnabBudgetId -> Async<YnabResult<string list>>
     FetchMonth: string -> YnabBudgetId -> string -> Async<YnabResult<YnabMonth>>
     LoadReference: unit -> Async<Result<YnabReference option, string>>
@@ -48,7 +48,7 @@ type ReferencePort = {
 /// Referenz, Vergleich und Soll auf der Datenbank hinter `connect`, Settings, YNAB und Kassenbuch aus den Parametern.
 let referencePortWith
     (connect: unit -> SqliteConnection)
-    (settings: unit -> Async<YnabAccess option>)
+    (settings: unit -> Async<Result<YnabAccess, Server.YnabTarget.NoTarget>>)
     (fetchMonth: string -> YnabBudgetId -> string -> Async<YnabResult<YnabMonth>>)
     (fetchMonths: string -> YnabBudgetId -> Async<YnabResult<string list>>)
     (ledger: QueryHandlers.LedgerInputPort)
@@ -122,6 +122,7 @@ let logLine (previous: ReferenceOutcome option) (current: ReferenceOutcome) : st
     | ReferenceOutcome.NoMonths -> Some "YNAB-Referenz: kein Monat gelesen, nichts festgehalten"
     | ReferenceOutcome.Inconsistent month ->
         Some $"YNAB-Referenz verworfen, kein Vergleich: Monat {month} hat sich während des Lesens geändert"
+    | ReferenceOutcome.Ynab TakeoverOutcome.WithoutYnab -> None
     | ReferenceOutcome.Ynab TakeoverOutcome.NotConfigured when repeated -> None
     | ReferenceOutcome.Ynab TakeoverOutcome.NotConfigured -> Some "YNAB-Referenz wartet: Token oder Budget fehlen in den Settings"
     | ReferenceOutcome.Ynab TakeoverOutcome.Unauthorized when repeated -> None
@@ -238,8 +239,8 @@ let referenceStep
     : Async<ReferenceOutcome> =
     async {
         match! port.Settings () with
-        | None -> return ReferenceOutcome.Ynab TakeoverOutcome.NotConfigured
-        | Some access ->
+        | Error reason -> return ReferenceOutcome.Ynab (noAccessOutcome reason)
+        | Ok access ->
             let now = clock ()
             let current = currentMonthKey (berlinToday berlinZone now)
             match! port.LoadReference () with
@@ -327,7 +328,8 @@ let anchorLogLine (previous: AnchorOutcome option) (current: AnchorOutcome) : st
     | AnchorOutcome.Refused reason -> Some $"YNAB-Anker: kein Anker entstanden, {reason}"
     | AnchorOutcome.Inconsistent month ->
         Some $"YNAB-Anker: kein Anker entstanden, Monat {month} hat sich während des Lesens geändert. Nächster Versuch bei der nächsten Prüfung"
-    | AnchorOutcome.Ynab TakeoverOutcome.NotConfigured -> None
+    | AnchorOutcome.Ynab TakeoverOutcome.NotConfigured
+    | AnchorOutcome.Ynab TakeoverOutcome.WithoutYnab -> None
     | AnchorOutcome.Ynab TakeoverOutcome.Unauthorized when repeated -> None
     | AnchorOutcome.Ynab TakeoverOutcome.Unauthorized -> Some "YNAB-Anker gescheitert: Unauthorized"
     | AnchorOutcome.Ynab TakeoverOutcome.RateLimited -> Some "YNAB-Anker: Rate-Grenze erreicht, nächster Versuch in 15 Minuten"
@@ -396,8 +398,8 @@ let anchorStep
     : Async<AnchorOutcome> =
     async {
         match! port.Settings () with
-        | None -> return AnchorOutcome.Ynab TakeoverOutcome.NotConfigured
-        | Some access ->
+        | Error reason -> return AnchorOutcome.Ynab (noAccessOutcome reason)
+        | Ok access ->
             let current = currentMonthKey (berlinToday berlinZone (clock ()))
             let anchorMonth = previousMonthKey current
             match! readAnchorMonths port access delay current anchorMonth with

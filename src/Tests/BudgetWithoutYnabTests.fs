@@ -286,11 +286,11 @@ let private readTests =
             Expect.equal calls.Value 0 "Port-Probe: kein YNAB-Aufruf"
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             Expect.equal
-                (Server.Api.syncBudgetMonthFor None None november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
+                (Server.Api.syncBudgetMonthFor (Server.YnabTarget.decide None None None) november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
                 (Ok MonthUnchanged)
                 "Nachziehen ohne Ziel: unverändert"
             Expect.equal
-                (Server.Api.syncBudgetMonthFor (Some " ") (Some "b") november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
+                (Server.Api.syncBudgetMonthFor (Server.YnabTarget.decide (Some " ") (Some "b") None) november noPort noPort source (DateOnly(y, 11, 20)) t0 |> run)
                 (Ok MonthUnchanged)
                 "ein Token nur aus Leerzeichen ist kein Ziel"
             expectNoYnabEvents conn
@@ -429,7 +429,7 @@ let private commandTests =
             let input, _ = ledgerOf []
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let destination =
-                Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect None (Some "b") noPort (DateOnly(y, 12, 20))
+                Server.Api.destinationWith (QueryHandlers.runningChainPortWith connect input) connect None noPort (DateOnly(y, 12, 20))
             for month, id, amount in [ november, food, 10000L; nextDecember, rent, 30000L ] do
                 CommandHandlers.assignMoneyIn connect destination t0 december month { CategoryId = id; Assigned = eur amount; CommandId = None }
                 |> run
@@ -736,7 +736,7 @@ let private sharedTests =
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             Budgeting.Persistence.initializeBudgetingSchema ()
             for token, budget in [ None, Some "b"; Some "t", None; Some " ", Some "b" ] do
-                match Server.Api.budgetMonthFor token budget november noPort source (DateOnly(y, 11, 20)) t0 |> run with
+                match Server.Api.budgetMonthFor (Server.YnabTarget.decide token budget None) november noPort source (DateOnly(y, 11, 20)) t0 |> run with
                 | Ok read ->
                     Expect.equal read.Month november $"{token} {budget}: Monat"
                     Expect.equal read.ToBeBudgeted (eur 50000L) $"{token} {budget}: Zu verteilen aus BBs Kette"
@@ -756,7 +756,7 @@ let private sharedTests =
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let now = DateTime(day.Year, day.Month, day.Day, 9, 0, 0, DateTimeKind.Utc)
             let report =
-                match Server.Api.assignMoneyWith None (Some "b") noPort day now month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
+                match Server.Api.assignMoneyWith (Server.YnabTarget.decide None (Some "b") None) noPort day now month { CategoryId = category; Assigned = eur 25000L; CommandId = None } |> run with
                 | Ok report -> report
                 | Error e -> failtest $"Bericht erwartet: {e}"
             allWritten report
@@ -768,7 +768,7 @@ let private sharedTests =
                 |> List.ofSeq
             Expect.equal types [ "AssignmentChangedInBb" ] "nur die Entscheidung, nichts YNAB-artiges"
             // Erneut senden ohne Ziel liefert nur den Bericht, Zu verteilen aus dem Stand.
-            match Server.Api.retryFailedTargetsWith None (Some "b") noPort day now report.ApplicationId |> run with
+            match Server.Api.retryFailedTargetsWith (Server.YnabTarget.decide None (Some "b") None) noPort day now report.ApplicationId |> run with
             | Ok again ->
                 allWritten again
                 Expect.equal again.ActualToBeBudgeted (Some (eur 70000L)) "Zu verteilen aus dem YNAB-Stand"

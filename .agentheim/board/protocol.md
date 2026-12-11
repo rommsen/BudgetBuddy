@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 00:04 -- Task verified and completed: ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
+
+**Type:** Work / Task completion
+**Task:** ynab-sync-t62zr - "Entscheidung „ohne YNAB“: eine Einstellung mit Zeitpunkt, YnabTarget entscheidet daran, jede YNAB-Stelle hört darauf; Spiegel, Übernahme und Referenz stehen dann still (Etappe 4 Punkt 7, Teil 1)"
+**Summary:** Schalter „ohne YNAB“ als dritter Wert der einen Entscheidung YNAB-Ziel, jede YNAB-Stelle hört darauf
+**Duration:** 59m
+**Verification:** PASS (iteration 2)
+**Files changed:** 39
+**Tests added:** 17
+**ADRs written:** 0112 (Nachtrag)
+
+---
+
+## 2026-12-11 23:41 -- Verification failed: ynab-sync-t62zr - Entscheidung „ohne YNAB“
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-t62zr - Entscheidung „ohne YNAB“
+**Iteration:** 1 of 3
+**Reasons:** applyTargets fehlt im Vergleich der Budget-Seite mit Schalter, Erfassung „Neue Buchung“ mit Schalter ohne Test (kein Spiegel-Lauf, kein Lauf-Status fehlgeschlagen)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-11 23:04 -- Batch started: [ynab-sync-t62zr]
 
 **Type:** Work / Batch start

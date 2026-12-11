@@ -489,7 +489,7 @@ let endpointTests =
                   FetchCategoryGoals = fun () -> async { return Ok [] } }
             let api =
                 Server.Api.budgetApiWith
-                    (fun _ -> async { return Some "eingerichtet" })
+                    (fun key -> async { return if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some "eingerichtet" })
                     (fun _ _ -> ynab)
                     (fun _ _ -> failwith "kein Rahmen")
                     // 23:30 UTC am 31.10. ist in Berlin schon der 01.11.

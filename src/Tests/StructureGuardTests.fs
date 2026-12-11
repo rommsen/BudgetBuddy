@@ -842,9 +842,16 @@ let private apiWirings =
       // Kette der Anwendung und an die Datenbank der Anwendung.
       @"\brunningChain\s*\(day:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSource\s+day\s*(?:\n\s*\n|\z|\s*\{)"
       @"\bbbChainSource\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+liveRunningChainPort\s+today\s*(?:\n\s*\n|\z)"
-      @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+tokenOpt\s+budgetOpt\s+portFor\s+today\s*(?:\n\s*\n|\z)"
-      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
-      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+tokenOpt\s+budgetOpt\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
+      @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+target\s+portFor\s+today\s*(?:\n\s*\n|\z)"
+      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
+      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
+      // Schalter „ohne YNAB“ (ynab-sync-t62zr): `retryPushToYnabWith`, `testYnabConnectionWith` und `withYnabToken` sind
+      // mit Fake-Einstellungen und werfenden YNAB-Ports getestet (WithoutYnabSwitchTests), hier bleibt der Anschluss an
+      // die echten Einstellungen und den echten Client.
+      @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.withoutYnabWith\s+Persistence\.Settings\.getSetting\)\s+entryPush\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+entryId\b"
+      @"\btestYnabConnection\s*=\s*fun\s*\(\)\s*->\s*testYnabConnectionWith\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\s+YnabClient\.getBudgetWithAccounts\b"
+      @"\bgetBudgets\s*=\s*fun\s*\(\)\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\b"
+      @"\bgetBudgetDetails\s*=\s*fun\s+budgetId\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s*->\s*YnabClient\.getBudgetWithAccounts\s+token\s+budgetId\)"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
       @"\bentryPush\s*\(\)\s*:\s*Async<Ledger\.CommandHandlers\.EntryPush>\s*=\s*entryPushWith\s+Persistence\.Settings\.getSetting\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\s*(?:\n\s*\n|\z)"
@@ -944,6 +951,15 @@ let isBotPushWired (bot: string) : bool =
     && Regex.IsMatch(code, liveDepsOn + @"\bPush\s*=\s*botPushOn\s+http[ \t]*\n")
     && Regex.IsMatch(code, @"\bliveDeps\s*\(berlinZone:\s*TimeZoneInfo\)\s*:\s*BotDeps\s*=\s*liveDepsOn\s+berlinZone\s+Server\.YnabClient\.sharedHttpClient\s*(?:\n|\z)")
 
+/// Der Spiegel-Lauf des Servers (`mirrorYnabBudget`, alle drei Auslöser aus ADR 0014) fragt das YNAB-Ziel samt Schalter
+/// „ohne YNAB“ aus den echten Einstellungen und läuft mit den echten Abrufen (ynab-sync-t62zr). `mirrorYnabBudgetWith`
+/// ist mit Fake-Einstellungen und werfendem Lauf getestet (WithoutYnabSwitchTests).
+let isMirrorOnLiveSettings (code: string) : bool =
+    Regex.IsMatch(
+        fst (lex code),
+        @"\blet\s+mirrorYnabBudget\s*\(\)\s*:\s*Async<Result<MirrorRunSummary,\s*string>>\s*=\s*mirrorYnabBudgetWith\s+Core\.Settings\.getSetting\s+\(fun\s+target\s*->\s*runMirrorGuarded\s+DateTime\.UtcNow\s+\(liveMirrorFetchers\s+target\.Token\s+target\.Budget\)\s+target\.Budget\)"
+    )
+
 /// Die Muster aus `apiWirings`, die im Quelltext fehlen.
 let findMissingApiWirings (api: string) : string list =
     let code = fst (lex api)
@@ -1036,6 +1052,20 @@ let hostedServiceGuardTests =
         testCase "Takt, Trennen, TAN und Verwerfen des Servers laufen über die Ports des Servers" <| fun () ->
             let session = serverSources "ComdirectAuthSession.fs" |> List.exactlyOne |> snd
             Expect.isTrue (isSessionBoundToLivePorts session) "sonst bleibt der Name angeschlossen und tut nichts"
+
+        testCase "der Spiegel-Lauf des Servers fragt das YNAB-Ziel aus den echten Einstellungen" <| fun () ->
+            let handlers = serverSources "CommandHandlers.fs" |> List.find (fun (path, _) -> path = "Ledger/CommandHandlers.fs") |> snd
+            Expect.isTrue (isMirrorOnLiveSettings handlers) "sonst spiegelt der Server auch ohne YNAB oder nie"
+
+        testCase "Gegenbeweis: ein Spiegel-Lauf an fremden Einstellungen oder ohne den echten Lauf wird gemeldet" <| fun () ->
+            let real =
+                "let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =\n    mirrorYnabBudgetWith Core.Settings.getSetting (fun target ->\n        runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers target.Token target.Budget) target.Budget)\n"
+            Expect.isTrue (isMirrorOnLiveSettings real) "richtig"
+            for original, replacement, label in
+                [ "mirrorYnabBudgetWith Core.Settings.getSetting", "mirrorYnabBudgetWith (fun _ -> async.Return (Some \"t\"))", "fremde Einstellungen"
+                  "runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers", "runMirrorGuarded DateTime.UtcNow (fakeFetchers", "fremde Abrufe" ] do
+                Expect.isFalse (isMirrorOnLiveSettings (real.Replace(original, replacement))) label
+            Expect.isFalse (isMirrorOnLiveSettings $"// {real}") "nur im Kommentar"
 
         testCase "die Endpoints hängen an der echten Verbindung und an den echten Einstellungen" <| fun () ->
             let api = serverSources "Api.fs" |> List.exactlyOne |> snd
@@ -1155,9 +1185,13 @@ let hostedServiceGuardTests =
                   "    let clock () =\n        let now = utcNow ()\n        Server.Budgeting.Domain.berlinToday berlinZone now, now\n"
                   "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day\n    {"
                   "let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith liveRunningChainPort today\n\n"
-                  "    destinationWith liveRunningChainPort Persistence.getConnection tokenOpt budgetOpt portFor today\n\n"
-                  "        let day, now = clock ()\n        return! budgetMonthFor tokenOpt budgetOpt monthKeyText portFor (runningChain day) day now\n"
-                  "        let day, now = clock ()\n        return! syncBudgetMonthFor tokenOpt budgetOpt monthKeyText portFor framePortFor (runningChain day) day now\n"
+                  "    destinationWith liveRunningChainPort Persistence.getConnection target portFor today\n\n"
+                  "        let day, now = clock ()\n        return! budgetMonthFor target monthKeyText portFor (runningChain day) day now\n"
+                  "        let day, now = clock ()\n        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now\n"
+                  "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)\n                entryPush\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
+                  "    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts\n"
+                  "    getBudgets = fun () -> withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets\n"
+                  "    getBudgetDetails = fun budgetId ->\n        withYnabToken Persistence.Settings.getSetting (fun token -> YnabClient.getBudgetWithAccounts token budgetId)\n"
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "let liveReferencePort : Server.Budgeting.ReferenceWorker.ReferencePort =\n    Server.Budgeting.ReferenceWorker.referencePortWith\n        Persistence.getConnection\n        (fun () -> ynabAccessWith Persistence.Settings.getSetting)\n        (fun token budgetId monthKey -> YnabClient.getMonth token budgetId monthKey)\n        (fun token budgetId -> YnabClient.getMonths token budgetId)\n        liveLedgerInputPort\n" ]
@@ -1209,6 +1243,12 @@ let hostedServiceGuardTests =
                   "clock ()\n        return! budgetMonthFor", "clock ()\n        let day = today ()\n        return! budgetMonthFor", "Lesen mit zweitem Uhr-Aufruf für den Tag"
                   "clock ()\n        return! syncBudgetMonthFor", "clock ()\n        let now = utcNow ()\n        return! syncBudgetMonthFor", "Nachziehen mit zweitem Uhr-Aufruf für den Zeitpunkt"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
+                  "(fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)", "(fun () -> async.Return false)", "Erneut senden ohne Schalter"
+                  "YnabTarget.withoutYnabWith Persistence.Settings.getSetting)", "YnabTarget.withoutYnabWith (fun _ -> async.Return None))", "Erneut senden mit leerem Schalter"
+                  "testYnabConnectionWith Persistence.Settings.getSetting", "testYnabConnectionWith (fun _ -> async.Return (Some \"t\"))", "Verbindungstest ohne Einstellungen"
+                  "YnabClient.getBudgets YnabClient.getBudgetWithAccounts", "fakeBudgets YnabClient.getBudgetWithAccounts", "Verbindungstest ohne YNAB"
+                  "withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets", "withYnabToken (fun _ -> async.Return (Some \"t\")) YnabClient.getBudgets", "Budget-Liste ohne Einstellungen"
+                  "withYnabToken Persistence.Settings.getSetting (fun token", "withYnabToken (fun _ -> async.Return (Some \"t\")) (fun token", "Budget-Details ohne Einstellungen"
                   "Log = eprintfn \"%s\"", "Log = ignore", "Meldungen des Abrufs verworfen"
                   "runAutoFetchWith liveAutoFetchPorts", "runAutoFetchWith fakeAutoFetchPorts", "Takt mit anderen Ports"
                   "BankImport.runAutoFetchWith liveAutoFetchPorts |> Async.Ignore", "async.Return ()", "leerer Takt"

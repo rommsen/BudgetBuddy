@@ -509,7 +509,7 @@ let private boundaryTests =
         test "Über die BudgetApi: pausieren mit Uhr und Monatsart aus Berlin" {
             Budgeting.Persistence.initializeBudgetingSchema ()
             let f, k = fakeWith ()
-            let settings key = async { return Some $"wert-{key}" }
+            let settings key = async { return (if key = Server.YnabTarget.WithoutYnabSettingKey then None else Some $"wert-{key}") }
             let framePort _ _ : QueryHandlers.BudgetFramePort =
                 BudgetEventsFixture.framePortOf [] []
             // In Berlin schon der 1. Dezember: der November ist vergangen.

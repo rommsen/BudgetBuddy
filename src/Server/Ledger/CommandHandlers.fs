@@ -1972,6 +1972,21 @@ let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers
     CompareAccounts = compareAccountsInShadow liveAccountShadowPort
 }
 
+/// Der Lauf ohne Settings und Netz (ynab-sync-t62zr): das YNAB-Ziel aus `YnabTarget.resolveWith`, mit Ziel `run`
+/// (der Lauf samt Einzel-Flug-Schutz), ohne Ziel der Grund als Ergebnis, ohne YNAB-Aufruf und ohne Lauf-Status. Läuft BB
+/// ohne YNAB, ist der Grund „BB läuft ohne YNAB.“.
+let mirrorYnabBudgetWith
+    (setting: string -> Async<string option>)
+    (run: Server.YnabTarget.YnabTarget -> Async<Result<MirrorRunSummary, string>>)
+    : Async<Result<MirrorRunSummary, string>> =
+    async {
+        match! Server.YnabTarget.resolveWith setting with
+        | Ok target -> return! run target
+        | Error Server.YnabTarget.NoTarget.TokenMissing -> return Error "Kein YNAB-Token hinterlegt"
+        | Error Server.YnabTarget.NoTarget.BudgetMissing -> return Error "Kein Standard-Budget gewählt"
+        | Error Server.YnabTarget.NoTarget.WithoutYnab -> return Error Server.YnabTarget.WithoutYnabText
+    }
+
 /// Verdrahtet den Lauf mit dem echten YNAB-Client und den gespeicherten Einstellungen.
 /// Die eine Stelle, durch die alle drei Auslöser aus ADR 0014 laufen: der manuelle
 /// Knopf ("Jetzt spiegeln"), das Frische-Kriterium (Seitenaufruf/Vordergrund, über
@@ -1979,17 +1994,8 @@ let liveMirrorFetchers (token: string) (budgetId: YnabBudgetId) : MirrorFetchers
 /// (`triggerMirrorInBackground`). Der Einzel-Flug-Schutz (`runMirrorGuarded`) sorgt
 /// dafür, dass zwei gleichzeitige Auslöser nur einen YNAB-Abruf auslösen.
 let mirrorYnabBudget () : Async<Result<MirrorRunSummary, string>> =
-    async {
-        let! token = Core.Settings.getSetting Server.YnabTarget.TokenSettingKey
-        let! budget = Core.Settings.getSetting Server.YnabTarget.BudgetSettingKey
-
-        match token, budget with
-        | None, _ -> return Error "Kein YNAB-Token hinterlegt"
-        | _, None -> return Error "Kein Standard-Budget gewählt"
-        | Some token, Some budget ->
-            let budgetId = YnabBudgetId budget
-            return! runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers token budgetId) budgetId
-    }
+    mirrorYnabBudgetWith Core.Settings.getSetting (fun target ->
+        runMirrorGuarded DateTime.UtcNow (liveMirrorFetchers target.Token target.Budget) target.Budget)
 
 /// Der Async-Rumpf von `triggerMirrorInBackground`, mit `run` injiziert: testbar ohne
 /// echten Spiegel-Lauf und ohne `Async.Start`, sodass ein Test synchron auf das Ergebnis

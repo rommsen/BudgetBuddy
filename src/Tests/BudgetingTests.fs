@@ -300,7 +300,7 @@ let private apiPathTests =
         // Das Lesen sucht zuerst den YNAB-Stand (budgeting-m5pqn), die Tabelle muss stehen wie nach dem Start.
         Budgeting.Persistence.initializeBudgetingSchema ()
         let day = DateOnly.FromDateTime (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc))
-        Server.Api.budgetMonthFor token budget key portFor (Server.Api.bbChainSource day) day (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
+        Server.Api.budgetMonthFor (Server.YnabTarget.decide token budget None) key portFor (Server.Api.bbChainSource day) day (DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Utc)) |> Async.RunSynchronously
     // Geteilt: die In-Memory-DB (der API-Weg liest YNAB-Stand, Kategorienliste und Anker aus der Datenbank der
     // Anwendung). Isolation über Monate, die kein anderer Test liest (1987).
     testSequencedGroup TestGroups.InMemoryDb

@@ -82,11 +82,14 @@ let private nextTestDay () =
 /// am eigenen Tag D (in Berlin derselbe Kalendertag).
 /// `ynabTarget = false` (ledger-c9j4q, ADR 0112 Punkt 7): die Einstellungen tragen weder Token noch Budget, mit
 /// `blankYnabSettings` beide nur aus Leerzeichen. Push und Spiegel-Auslöser werfen dann, damit ein Aufruf ohne Ziel
-/// den Commit sichtbar scheitern lässt; gezählt wird er trotzdem.
-type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?addCashExpense, ?ynabTarget: bool, ?blankYnabSettings: bool) =
-    let hasYnabTarget = defaultArg ynabTarget true
+/// den Commit sichtbar scheitern lässt; gezählt wird er trotzdem. `withoutYnab` (ynab-sync-t62zr) setzt zu Token und
+/// Budget den Schalter „ohne YNAB“: dann gibt es ebenso kein Ziel, Push und Spiegel werfen.
+type private Env(?pushResult: Async<YnabResult<string>>, ?target: Result<BotTarget, string>, ?token': string option, ?delayMs: int, ?rateLimit: int, ?addCashExpense, ?ynabTarget: bool, ?blankYnabSettings: bool, ?withoutYnab: bool) =
+    let switchedOff = defaultArg withoutYnab false
+    let hasYnabTarget = defaultArg ynabTarget true && not switchedOff
     let ynabSetting (key: string) : string option =
-        match hasYnabTarget, defaultArg blankYnabSettings false, key with
+        match hasYnabTarget || switchedOff, defaultArg blankYnabSettings false, key with
+        | _, _, Server.YnabTarget.WithoutYnabSettingKey when switchedOff -> Some "2027-01-20T08:00:00Z"
         | true, _, Server.YnabTarget.TokenSettingKey -> Some "ynab-token-kuenstlich"
         | true, _, Server.YnabTarget.BudgetSettingKey -> Some "budget-kuenstlich"
         | false, true, (Server.YnabTarget.TokenSettingKey | Server.YnabTarget.BudgetSettingKey) -> Some "   "
@@ -304,8 +307,12 @@ let botApiTests =
         // `EntryPushToYnabFailed`; Bob las „YNAB-Token ungültig (HTTP 401)“. Jetzt bucht er nur ins Kassenbuch. Push und
         // Spiegel-Auslöser werfen in dieser Umgebung: ein Aufruf ergäbe 500 statt 200.
         testCase "ohne YNAB-Ziel liefern Liste und Vorschau BBs Kategorien, der Commit bucht ohne Push und meldet pushed_to_ynab false ohne push_error" <| fun () ->
-            for label, blank in [ "ohne Token und Budget", false; "Token und Budget nur Leerzeichen", true ] do
-                let env = Env(ynabTarget = false, blankYnabSettings = blank)
+            // ynab-sync-t62zr: mit Token, Budget und dem Schalter „ohne YNAB“ dasselbe.
+            for label, newEnv in
+                [ "ohne Token und Budget", (fun () -> Env(ynabTarget = false))
+                  "Token und Budget nur Leerzeichen", (fun () -> Env(ynabTarget = false, blankYnabSettings = true))
+                  "Token und Budget gesetzt, ohne YNAB", (fun () -> Env(withoutYnab = true)) ] do
+                let env : Env = newEnv ()
                 let status, json = call env.Deps "GET" "/bot/categories" bearer ""
                 Expect.equal status 200 $"{label}: Liste"
                 let names =

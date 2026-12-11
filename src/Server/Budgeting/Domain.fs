@@ -969,6 +969,8 @@ type TakeoverOutcome =
     | Unauthorized
     /// Token oder Budget fehlen in den Settings.
     | NotConfigured
+    /// BB läuft ohne YNAB (Schalter „ohne YNAB“, ynab-sync-t62zr): kein YNAB-Aufruf, keine Log-Zeile.
+    | WithoutYnab
     /// Etwas anderes ging schief. Scheiterte die Übernahme eines Monats, überspringt der Durchlauf ihn.
     | Failed of TakeoverFailure
 
@@ -983,7 +985,8 @@ let nextDelay (outcome: TakeoverOutcome) : TimeSpan =
     | TakeoverOutcome.Unauthorized
     | TakeoverOutcome.Failed _
     | TakeoverOutcome.NotConfigured -> TimeSpan.FromMinutes 15.0
-    | TakeoverOutcome.NothingLeft -> TimeSpan.FromHours 6.0
+    | TakeoverOutcome.NothingLeft
+    | TakeoverOutcome.WithoutYnab -> TimeSpan.FromHours 6.0
 
 // ============================================
 // Vortrag und Zu verteilen als Kette, Ein-Schritt-Rücktest (budgeting-r6c4t, ADR 0107)
