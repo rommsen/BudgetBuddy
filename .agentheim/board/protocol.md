@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 11:09 -- Modeling / Refined: budgeting-h4r7n - Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Roman entscheidet „geschrieben“ wie im Bericht. Die Endpoints getCategoryHistory und getBudgetHistory lesen das YNAB-Ziel je Anfrage; ohne Ziel setzt eine reine Funktion bei Entscheidungen ohne Ergebnis Written, auch für Target-Änderungen des Altbestands. Kein Shared- oder Client-Code. Fund von review-backend zu alten Failed-Zeilen als Fakt belassen.
+
+---
+
 ## 2026-12-11 10:57 -- Work session ended
 
 **Type:** Work / Session end
