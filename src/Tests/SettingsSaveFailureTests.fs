@@ -117,6 +117,7 @@ let tests =
             let result, log =
                 serverLogOf (fun () ->
                     saveYnabTokenWith
+                        (fun () -> async.Return false)
                         (fun _ -> async.Return (Ok []))
                         (throwingSetSetting $"UNIQUE constraint failed, Wert {token}")
                         token
@@ -132,14 +133,14 @@ let tests =
             let writes, set = recordingSetSetting ()
             let checkedWith = ResizeArray<string>()
             let token = "ynab-token-gueltig"
-            let result = saveYnabTokenWith (fun t -> async { checkedWith.Add t; return Ok [] }) set token |> run
+            let result = saveYnabTokenWith (fun () -> async.Return false) (fun t -> async { checkedWith.Add t; return Ok [] }) set token |> run
             Expect.equal result (Ok ()) "gespeichert"
             Expect.equal (List.ofSeq checkedWith) [ token ] "YNAB mit dem Token gefragt"
             Expect.equal (List.ofSeq writes) [ "ynab_token", token, true ] "verschlüsselt unter ynab_token"
 
         testCase "YNAB-Token: lehnt YNAB ab, wird nichts gespeichert" <| fun () ->
             let writes, set = recordingSetSetting ()
-            let result = saveYnabTokenWith (fun _ -> async.Return (Error (YnabError.Unauthorized "x"))) set "ynab-token-abgelehnt" |> run
+            let result = saveYnabTokenWith (fun () -> async.Return false) (fun _ -> async.Return (Error (YnabError.Unauthorized "x"))) set "ynab-token-abgelehnt" |> run
             match result with
             | Error (SettingsError.YnabConnectionFailed _) -> ()
             | other -> failtestf "YnabConnectionFailed erwartet: %A" other

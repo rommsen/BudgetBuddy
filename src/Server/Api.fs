@@ -345,8 +345,11 @@ let saveLenaFlagColorWith
         return Error (SettingsError.DatabaseError ("save_lena_flag_color", settingsSaveFailedText))
 }
 
-/// YNAB-Token prüfen, gegen YNAB testen (`getBudgets`) und verschlüsselt speichern.
+/// YNAB-Token prüfen, gegen YNAB testen (`getBudgets`) und verschlüsselt speichern. Läuft BB ohne YNAB
+/// (`withoutYnab`, ynab-sync-t62zr), antwortet es „BB läuft ohne YNAB.“ wie „Verbindung testen“: kein YNAB-Aufruf,
+/// nichts gespeichert, denn keine Stelle liest den Token dann noch.
 let saveYnabTokenWith
+    (withoutYnab: unit -> Async<bool>)
     (getBudgets: string -> Async<YnabResult<'budgets>>)
     (setSetting: string -> string -> bool -> Async<unit>)
     (token: string)
@@ -354,16 +357,19 @@ let saveYnabTokenWith
     match validateYnabToken token with
     | Error errors -> return Error (SettingsError.YnabTokenInvalid (String.concat "; " errors))
     | Ok validToken ->
-        match! getBudgets validToken with
-        | Error ynabError ->
-            return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
-        | Ok _ ->
-            try
-                do! setSetting YnabTarget.TokenSettingKey validToken true
-                return Ok ()
-            with ex ->
-                logSettingsSaveFailure "save_ynab_token" ex
-                return Error (SettingsError.DatabaseError ("save_ynab_token", settingsSaveFailedText))
+        match! withoutYnab () with
+        | true -> return Error (SettingsError.DatabaseError ("validation", YnabTarget.WithoutYnabText))
+        | false ->
+            match! getBudgets validToken with
+            | Error ynabError ->
+                return Error (SettingsError.YnabConnectionFailed (0, ynabErrorText ynabError))
+            | Ok _ ->
+                try
+                    do! setSetting YnabTarget.TokenSettingKey validToken true
+                    return Ok ()
+                with ex ->
+                    logSettingsSaveFailure "save_ynab_token" ex
+                    return Error (SettingsError.DatabaseError ("save_ynab_token", settingsSaveFailedText))
 }
 
 let settingsApi : SettingsApi = {
@@ -373,7 +379,7 @@ let settingsApi : SettingsApi = {
 
     getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
 
-    saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting
+    saveYnabToken = saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting) YnabClient.getBudgets Persistence.Settings.setSetting
 
     saveComdirectCredentials =
         saveComdirectCredentialsWith

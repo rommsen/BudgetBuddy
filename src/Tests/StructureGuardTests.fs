@@ -772,7 +772,7 @@ let private apiWirings =
       // Speicherfehler der Einstellungen (ledger-nt03p): die `*With`-Wege sind mit werfendem Port getestet
       // (`SettingsSaveFailureTests`), hier bleibt der Anschluss an die echten Einstellungen und YNAB.
       @"\bsaveLenaFlagColor\s*=\s*saveLenaFlagColorWith\s+Ledger\.CommandHandlers\.saveLenaFlagColor\s*(?:\n\s*\n|\z)"
-      @"\bsaveYnabToken\s*=\s*saveYnabTokenWith\s+YnabClient\.getBudgets\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
+      @"\bsaveYnabToken\s*=\s*saveYnabTokenWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.withoutYnabWith\s+Persistence\.Settings\.getSetting\)\s+YnabClient\.getBudgets\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
       @"\bsetDefaultBudget\s*=\s*setDefaultBudgetWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
       @"\bsetDefaultAccount\s*=\s*setDefaultAccountWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
       @"\bsetQuickAddAccount\s*=\s*setQuickAddAccountWith\s+Persistence\.Settings\.setSetting\s*\n\s*\}"
@@ -1144,7 +1144,7 @@ let hostedServiceGuardTests =
                   "let private liveBerlinDay () : DateTime =\n    Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow\n\n"
                   "Today = liveBerlinDay\n"
                   "saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor\n"
-                  "saveYnabToken = saveYnabTokenWith YnabClient.getBudgets Persistence.Settings.setSetting\n"
+                  "saveYnabToken = saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting) YnabClient.getBudgets Persistence.Settings.setSetting\n"
                   "setDefaultBudget = setDefaultBudgetWith Persistence.Settings.setSetting\n"
                   "setDefaultAccount = setDefaultAccountWith Persistence.Settings.setSetting\n"
                   "    setQuickAddAccount = setQuickAddAccountWith Persistence.Settings.setSetting\n}\n"
@@ -1211,7 +1211,8 @@ let hostedServiceGuardTests =
             for original, replacement, label in
                 [ "readSettingsForClient Persistence.Settings.getSetting", "readSettingsForClient (fun _ -> async.Return None)", "Einstellungen aus leerem Speicher"
                   "saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor", "saveLenaFlagColorWith (fun _ -> async.Return (Ok ()))", "Lena-Farbe speichert nichts"
-                  "saveYnabTokenWith YnabClient.getBudgets", "saveYnabTokenWith (fun _ -> async.Return (Ok []))", "Token ohne Test gegen YNAB"
+                  "Persistence.Settings.getSetting) YnabClient.getBudgets", "Persistence.Settings.getSetting) (fun _ -> async.Return (Ok []))", "Token ohne Test gegen YNAB"
+                  "saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting)", "saveYnabTokenWith (fun () -> async.Return false)", "Token speichern ohne Schalter"
                   "getBudgets Persistence.Settings.setSetting", "getBudgets (fun _ _ _ -> async.Return ())", "Token wird nicht gespeichert"
                   "setDefaultBudgetWith Persistence.Settings.setSetting", "setDefaultBudgetWith (fun _ _ _ -> async.Return ())", "Standard-Budget wird nicht gespeichert"
                   "setDefaultAccountWith Persistence.Settings.setSetting", "setDefaultAccountWith (fun _ _ _ -> async.Return ())", "Import-Konto wird nicht gespeichert"

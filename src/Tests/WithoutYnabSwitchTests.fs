@@ -96,6 +96,18 @@ let pureTests =
                 (Error (YnabError.Unauthorized "No YNAB token configured"))
                 "ohne Token unverändert"
 
+        // Bug (Review zu ynab-sync-t62zr): „Token speichern“ fragte mit gesetztem Schalter noch YNAB (`getBudgets`) und
+        // speicherte einen Token, den keine Stelle mehr liest.
+        testCase "Token speichern antwortet ohne YNAB mit dem Satz, ohne YNAB-Aufruf und ohne zu speichern" <| fun () ->
+            let result =
+                Api.saveYnabTokenWith
+                    (fun () -> YnabTarget.withoutYnabWith (settingsFrom switched))
+                    noYnab
+                    (fun _ _ _ -> failwith "ohne YNAB wird kein Token gespeichert")
+                    "ynab-token-kuenstlich"
+                |> run
+            Expect.equal result (Error (SettingsError.DatabaseError ("validation", "BB läuft ohne YNAB."))) "Satz"
+
         testCase "Verbindung testen antwortet ohne YNAB mit dem Satz, ohne YNAB-Aufruf" <| fun () ->
             let result = Api.testYnabConnectionWith (settingsFrom switched) noYnab (fun _ _ -> failwith "kein YNAB") |> run
             Expect.equal result (Error (SettingsError.DatabaseError ("validation", "BB läuft ohne YNAB."))) "Satz"
