@@ -1,12 +1,12 @@
 ---
 id: budgeting-mz7gg
 title: "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-10
 completed:
-depends_on: []
+depends_on: [design-system-001-styleguide]
 blocks: [ynab-sync-t62zr]
 tags: [etappe-4, ohne-ynab, kette, anker]
 related_adrs: [0106, 0107, 0112]
@@ -35,7 +35,37 @@ und Befehle als eine Task (kein Zwischenstand, in dem die Seite aus der Kette li
 - Lesezeit der Seite messen (Kette über alle Monate seit dem Anker).
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+Entschieden (Roman, 2026-12-11): BBs Zahlen gelten **ab dem Deploy**, auch solange YNAB läuft; YNAB wird Vergleich,
+bei Abweichung steht klein und grau „YNAB: x“ an der Stelle des heutigen „BB rechnet: x“.
+
+- [ ] GIVEN ein Anker im Monat A WHEN `getBudgetMonth` einen Monat nach A liest THEN kommen Zu verteilen sowie Vortrag
+      und Verfügbar jeder Kategorie aus der Kette ab dem Anker (`loadRunningChain`), nicht aus dem YNAB-Stand. Monate
+      bis einschließlich A bleiben wie heute. Handler-Test mit einem YNAB-Stand, der absichtlich andere Zahlen trägt.
+- [ ] Namen, Gruppen, Reihenfolge und interne Kategorien der Seite kommen aus BBs Kategorienliste (budgeting-c4t7k,
+      ADR 0111 Punkt 3 und 5). Test: eine Kategorie, die nur in der Liste steht, erscheint mit ihrem Namen.
+- [ ] GIVEN kein YNAB-Ziel (`YnabTarget.readWith` ergibt `None`) WHEN Rahmen, Monat und Nachziehen der Seite und der
+      Übersicht gelesen werden THEN gibt es keinen YNAB-Aufruf (Port-Probe zählt 0), keine Fehlermeldung zu Token oder
+      Budget, und das Nachziehen meldet „unverändert“.
+- [ ] GIVEN kein YNAB-Ziel WHEN ein Monat ohne Übernahme zum ersten Mal gelesen wird (etwa Januar 2027) THEN entsteht
+      er ohne `BudgetTakenOverFromYnab`: Zugewiesen 0, Vortrag aus der Kette.
+- [ ] GIVEN kein YNAB-Ziel WHEN Zuweisen, Mehrfach-Zuweisen, Verschieben, Targets anwenden, „Erneut senden“, Pause
+      oder Target ändern laufen THEN liest und schreibt keiner YNAB, die Ereignisse stehen in BB, es entsteht keine
+      offene Rückschreibung (`OpenWriteBack = None`) und keine Markierung „nicht in YNAB“ am Target
+      (`TargetInYnab = None`). Je Befehl ein Handler-Test nach dem Muster von ledger-p4n7c.
+- [ ] Mit YNAB-Ziel bleiben alle Befehle wie heute (bestehende Tests grün, kein Test gelöscht).
+- [ ] Mit YNAB-Ziel trägt der Monat YNABs Zu verteilen und je Kategorie YNABs Vortrag aus dem YNAB-Stand als
+      Vergleichswerte. Die Seite zeigt BBs Wert und darunter grau „YNAB: x“, wenn er um 1 Cent oder mehr abweicht;
+      sonst nichts. Ohne Ziel nie. Sichtbarkeit als reine Funktion mit Test (Doktrin Punkt 1).
+- [ ] Übersicht (Zu verteilen, Angepinnt), Leiste Monatserster, Targets prüfen und das Verfügbar im Picker zeigen
+      dieselben Zahlen wie die Budget-Seite.
+- [ ] Ein Minus ohne Kategorie und eine Überziehung senken Zu verteilen sofort (Lesart bleibt, siehe Notes).
+- [ ] Lesezeit von `getBudgetMonth` mit 24 Monaten Kette seit dem Anker gemessen und im OUTCOME genannt. Über 300 ms:
+      Zwischenspeicher der Kette in dieser Task.
+- [ ] Nach dem Deploy zeigt der Dezember BBs Wert; nach dem Kategorisieren der PayPal-Buchung vom 09.12. stimmen BB
+      und YNAB überein und kein „YNAB: x“ steht da. [human-eye]
+- [ ] Neue Pflichtfelder in `src/Shared/` ziehen die Fixtures in `scripts/*.test.mjs` im selben Schritt mit. README
+      budgeting und ein Nachtrag zu ADR 0107 (Stufe 2) beschreiben das Verhalten. `./verify.sh` zeigt
+      `VERIFY: PASS`, `npm run test:sweeps` grün.
 
 ## Notes
 Befund Produktion 2026-12-10 abends (Conductor, `getBudgetMonth` und `getLedgerEntriesPage` lesend über die Seite):

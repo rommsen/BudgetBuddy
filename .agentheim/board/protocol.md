@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-11 09:00 -- Modeling / Promoted: budgeting-mz7gg - "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)"
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-11 09:00 -- Modeling / Refined: budgeting-mz7gg - Budget ohne YNAB
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Roman: BBs Zahlen ab dem Deploy, YNAB als grauer Hinweis „YNAB: x“; Minus ohne Kategorie senkt Zu verteilen sofort. Befund Produktion: Dezember stimmt je Kategorie. Zwölf Kriterien.
+
+---
+
 ## 2026-12-11 08:46 -- Batch started: [banking-import-xmn6m]
 
 **Type:** Work / Batch start
