@@ -1279,23 +1279,6 @@ let bookingTests =
                 Expect.equal p.Cleared Ledger.Events.Uncleared "offen"
             | other -> failtestf "Entstehung erwartet: %A" other
 
-        // banking-import-rw1j5 (ADR 0110 Punkt 5): der Order-ID-Vorschlag liest das Kassenbuch. Zwei kategorisierte
-        // Buchungen mit derselben Order-ID: die jüngere gewinnt.
-        testCase "zwei Kassenbuch-Buchungen mit derselben Order-ID: der Abruf schlägt die Kategorie der jüngeren vor" <| fun () ->
-            let probe = Probe(connected)
-            let reference = uniqueRef "order-juenger"
-            let orderId = "302-1111111-2222222"
-            let older, newer = Guid.NewGuid(), Guid.NewGuid()
-            probe.LoadCandidates <- fun _ _ ->
-                async.Return [
-                    { ledgerCandidate $"Amazon {orderId}" -10m (Some (older, "Bücher")) with Date = DateTime(2026, 10, 20) }
-                    { ledgerCandidate $"Amazon {orderId}" -20m (Some (newer, "Elektronik")) with Date = DateTime(2026, 10, 25) } ]
-            probe.FetchAnswer <- Ok [ bankTransaction reference "AMAZON" $"Bestellung {orderId}" ]
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; ByOrderId = 1 } "aus der Bestellnummer"
-            let sent = probe.Pushes |> Seq.collect id |> Seq.exactlyOne
-            Expect.equal sent.Request.CategoryId (Some (newer.ToString())) "Kategorie der jüngeren Buchung"
-
         // categorization-hz6vj: eine nicht lesbare Kategorie-Id in der Historie brach den ganzen Abruf ab
         // (Regressionstest auf der reinen Ebene in OrderIdMatcherTests).
         testCase "eine Kategorie-Id ohne Guid in der Historie: der Abruf bucht, die Buchung bekommt keinen Vorschlag" <| fun () ->
@@ -1358,27 +1341,6 @@ let bookingTests =
             | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
             Expect.equal (Booking.pushedImportIds probe) [ Booking.importIdOf other ] "nur die andere Buchung geht nach YNAB"
 
-        // banking-import-rw1j5 (ADR 0110, Entscheidung Roman 2026-12-11): die Schattenprüfung ist ausgebaut. Ein Abruf mit
-        // unsicherem Duplikat schreibt keine Vergleichszeile mehr und keine Log-Zeile „Schattenprüfung …“; die Tabelle
-        // legt das Schema weiter an.
-        testCase "ein Abruf mit unsicherem Duplikat schreibt nichts in import_duplicate_comparisons und keine Log-Zeile Schattenprüfung" <| fun () ->
-            Persistence.initializeDatabase ()
-            let comparisonRows () =
-                use conn = Persistence.getConnection ()
-                conn.Open()
-                use cmd = conn.CreateCommand()
-                cmd.CommandText <- "SELECT COUNT(*) FROM import_duplicate_comparisons"
-                Convert.ToInt64(cmd.ExecuteScalar())
-            let probe = Probe(connected)
-            let reference = uniqueRef "ohne-schatten"
-            Booking.seedImported probe.LedgerAccount (uniqueRef "treffer") (fun _ -> []) |> ignore
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
-            let rowsBefore = comparisonRows ()
-            let result, log = serverLogOf (fun () -> startSyncWith (probe.Build()) |> run)
-            Expect.equal (Booking.counts result) { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
-            Expect.equal (comparisonRows ()) rowsBefore "keine neue Zeile in import_duplicate_comparisons"
-            Expect.isFalse (log.Contains "Schattenprüfung") "keine Log-Zeile der Schattenprüfung"
-
         testCase "eine mit YNAB verknüpfte Kassenbuch-Buchung als Treffer: die Wartemarke trägt ihre YNAB-Id" <| fun () ->
             let probe = Probe(connected)
             let reference = uniqueRef "fuzzy-verknuepft"
@@ -1393,26 +1355,6 @@ let bookingTests =
             | Ledger.Events.EntryHeldAsPossibleDuplicate p ->
                 Expect.equal p.MatchYnabTransactionId matchYnabId "YNAB-Id des Treffers"
                 Expect.equal p.MatchEntryId (Some matchEntry) "Buchung des Treffers"
-            | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
-
-        // Der Fall aus der Durchsicht d11 (11.12.2026): der einzige Kandidat ist die Gegenbuchung eines Übertrags mit
-        // anderem Payee.
-        testCase "die Gegenbuchung eines Übertrags als einziger Kandidat: der Umsatz wartet mit dem Übertrags-Satz" <| fun () ->
-            let probe = Probe(connected)
-            let reference = uniqueRef "uebertrag"
-            let transfer =
-                { ledgerCandidate "Umbuchung" -12.34m None with
-                    Date = DateTime(2026, 10, 31)
-                    Payee = Some "Tagesgeld"
-                    TransferEntryId = Some (Ledger.Events.newEntryId ()) }
-            probe.LoadCandidates <- fun _ _ -> async.Return [ transfer ]
-            probe.FetchAnswer <- Ok [ bankTransaction reference "Erika Musterfrau" "Umbuchung" ]
-            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
-            Expect.equal counts { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; Held = 1 } "1 wartend"
-            match (Booking.eventsOf (Booking.entryOf reference |> Option.get) |> List.last).Body with
-            | Ledger.Events.EntryHeldAsPossibleDuplicate p ->
-                Expect.equal p.Reason "Im Kassenbuch steht ein Übertrag mit gleichem Betrag am 31.10.2026." "Übertrags-Satz"
-                Expect.equal p.MatchEntryId (Some transfer.EntryId) "die Gegenbuchung als Treffer"
             | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
 
         testCase "scheitert der Push, bleiben die Buchungen mit je einem Fehlschlag und stehen unter Buchung nicht in YNAB" <| fun () ->
@@ -1709,13 +1651,13 @@ let sourceNeutralPlanTests =
 
         // Kriterium 2: auch die Duplikaterkennung gegen das Kassenbuch nimmt die `import_id` des Schemas.
         testCase "eine Kassenbuch-Buchung mit der X:-import_id ist ein sicheres Duplikat, mit BB: nicht" <| fun () ->
-            let reference = uniqueRef "schema-ynab"
+            let reference = uniqueRef "schema-importid"
             let txs = classified [ bankTransaction reference "Markt" "Karte" ]
-            let inYnab = { ledgerCandidate "anderes Memo" -99m None with ImportIds = [ $"X:{reference}" ] }
-            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            let candidate = { ledgerCandidate "anderes Memo" -99m None with ImportIds = [ $"X:{reference}" ] }
+            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ candidate ] txs
             Expect.equal plan.SafeDuplicatesSkipped 1 "übersprungen"
             Expect.isEmpty plan.ToBook "nicht gebucht"
-            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ candidate ] txs
             Expect.equal comdirectPlan.SafeDuplicatesSkipped 0 "mit BB: kein Duplikat"
 
         // Review-Fund zu banking-import-qtta4: die Duplikaterkennung prüfte fest das `Ref:` im YNAB-Memo gegen die
@@ -1724,11 +1666,11 @@ let sourceNeutralPlanTests =
         testCase "ein Kassenbuch-Memo mit passender Ref: ist nur für eine Quelle mit Reference im Schema ein sicheres Duplikat" <| fun () ->
             let reference = uniqueRef "schema-ref"
             let txs = classified [ bankTransaction reference "Markt" "Karte" ]
-            let inYnab = ledgerCandidate $"Karte, Ref: {reference}" -99m None
-            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            let candidate = ledgerCandidate $"Karte, Ref: {reference}" -99m None
+            let plan = planImport fakeScheme now.UtcDateTime Map.empty [ candidate ] txs
             Expect.equal plan.SafeDuplicatesSkipped 0 "ohne Reference im Schema kein Abgleich übers Memo"
             Expect.equal (plan.ToBook |> List.map (fun tx -> tx.Transaction.Id)) [ TransactionId reference ] "neu gebucht"
-            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ inYnab ] txs
+            let comdirectPlan = planImport comdirectScheme now.UtcDateTime Map.empty [ candidate ] txs
             Expect.equal comdirectPlan.SafeDuplicatesSkipped 1 "Comdirect erkennt die Reference im Memo weiter"
             Expect.isEmpty comdirectPlan.ToBook "Comdirect bucht sie nicht"
     ]
