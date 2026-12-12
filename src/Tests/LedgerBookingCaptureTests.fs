@@ -216,8 +216,8 @@ let resolveTests =
         testCase "ein Konto nur in BB: mit YNAB-Ziel „nicht mit YNAB verbunden“, ohne Ziel ein Satz ohne YNAB" <| fun () ->
             let own = LedgerAccountId (Guid.NewGuid())
             let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; Link = BbOwned; Closed = false } :: ledgerAccounts
-            let resolveOwn withoutYnab =
-                Server.Validation.resolveLedgerBookingAccounts withoutYnab accounts budget (Some impY) { request own with Target = None }
+            let resolveOwn onlyInBb =
+                Server.Validation.resolveLedgerBookingAccounts onlyInBb accounts budget (Some impY) { request own with Target = None }
             Expect.equal (resolveOwn false) (Error "Das Konto ist nicht mit YNAB verbunden.") "mit YNAB-Ziel wie bisher"
             Expect.equal (resolveOwn true) (Error "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.") "ohne YNAB-Ziel"
 

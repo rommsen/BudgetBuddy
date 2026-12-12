@@ -246,8 +246,8 @@ let moveOriginOf (request: MoveRequest) : MovementOrigin =
 
 /// Der Grund, wenn ein neues Zugewiesen neben dem 10-Milliunits-Raster läge (`verb`: „verschoben“ oder „geändert“). Mit
 /// YNAB-Ziel nennt er YNABs Rundung, ohne Ziel (ynab-sync-hvgyk) nur die Nachkommastellen; die Prüfung ist dieselbe.
-let offGridText (withoutYnab: bool) (categoryName: string) (verb: string) : string =
-    if withoutYnab then
+let offGridText (onlyInBb: bool) (categoryName: string) (verb: string) : string =
+    if onlyInBb then
         $"Der Betrag für {categoryName} hat mehr als zwei Nachkommastellen, deshalb wird nichts {verb}."
     else
         $"Der Betrag für {categoryName} liegt nicht auf 10 Milliunits (0,01 €). YNAB würde ihn runden, deshalb wird nichts {verb}."
@@ -258,7 +258,7 @@ let offGridText (withoutYnab: bool) (categoryName: string) (verb: string) : stri
 /// Sperre gegen negatives Verfügbar gibt es nicht. Abgelehnt werden Betrag kleiner gleich 0,
 /// Beträge neben dem 10-Milliunits-Raster, gleiche Quelle und Ziel und im Monat fehlende
 /// Kategorien; alle Gründe werden gesammelt. Rein, ohne I/O.
-let planMove (withoutYnab: bool) (month: BudgetMonth) (request: MoveRequest) : Result<MovePlan, string> =
+let planMove (onlyInBb: bool) (month: BudgetMonth) (request: MoveRequest) : Result<MovePlan, string> =
     let categories = month.Groups |> List.collect (fun g -> g.Categories)
 
     let resolve side =
@@ -297,7 +297,7 @@ let planMove (withoutYnab: bool) (month: BudgetMonth) (request: MoveRequest) : R
           | Ok _ -> ()
           for l in lines do
               if not (isOnTenMilliunits l.NewAssigned) then
-                  offGridText withoutYnab l.CategoryName "verschoben" ]
+                  offGridText onlyInBb l.CategoryName "verschoben" ]
 
     if List.isEmpty errors then
         Ok
@@ -336,7 +336,7 @@ let planAssign (month: BudgetMonth) (request: AssignRequest) : Result<MovePlan o
 /// ihr (neu = alt + Betrag). Eine Sperre gegen Verfügbar unter 0 gibt es nicht. Abgelehnt wird der ganze Lauf
 /// bei leerer Liste, doppelter Kategorie, Betrag kleiner gleich 0 oder neben dem 10-Milliunits-Raster und bei
 /// einer im Monat fehlenden Kategorie; alle Gründe gesammelt. Rein, ohne I/O.
-let planAssignMany (withoutYnab: bool) (month: BudgetMonth) (request: AssignManyRequest) : Result<MovePlan, string> =
+let planAssignMany (onlyInBb: bool) (month: BudgetMonth) (request: AssignManyRequest) : Result<MovePlan, string> =
     let categories = month.Groups |> List.collect (fun g -> g.Categories)
     let sign =
         match request.Direction with
@@ -365,7 +365,7 @@ let planAssignMany (withoutYnab: bool) (month: BudgetMonth) (request: AssignMany
           if resolved |> List.exists (fun (_, c) -> c.IsNone) then CategoryNotVisibleText
           for l in lines do
               if not (isOnTenMilliunits l.NewAssigned) then
-                  offGridText withoutYnab l.CategoryName "geändert" ]
+                  offGridText onlyInBb l.CategoryName "geändert" ]
     if List.isEmpty errors then
         Ok { Origin = MoneyAssigned; Lines = lines }
     else
