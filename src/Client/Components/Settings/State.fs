@@ -7,6 +7,8 @@ open Components.Settings.Types
 open Types
 open Shared.Domain
 
+module DateField = Client.DesignSystem.DateField
+
 /// Der Vorgang eines Datenbankfehlers als Wort nach „beim“. Unbekannte Vorgänge heißen „Speichern“: die Seite
 /// liest und schreibt nur Einstellungen.
 let private operationLabel (operation: string) : string =
@@ -344,9 +346,17 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
 
     | ToggleIngAccount iban -> changeDraft iban (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
     | SetIngAccountYnab (iban, ynab) -> changeDraft iban (fun d -> { d with YnabAccountId = ynab }) model, Cmd.none
-    | SetIngAccountStartDate (iban, day) -> changeDraft iban (fun d -> { d with StartDate = day }) model, Cmd.none
+    | SetIngAccountStartDate (iban, entry) ->
+        // Ungültig getippt: der letzte gültige Stichtag bleibt, der Entwurf trägt die Markierung (wie `DateDraftFromInvalid`
+        // im Kassenbuch).
+        let change (draft: IngAccountDraft) =
+            match entry with
+            | DateField.ValidDate day -> { draft with StartDate = Some day; StartDateInvalid = false }
+            | DateField.EmptyDate -> { draft with StartDate = None; StartDateInvalid = false }
+            | DateField.InvalidDate _ -> { draft with StartDateInvalid = true }
+        changeDraft iban change model, Cmd.none
 
-    | SaveIngAccounts when model.IngCall.IsSome || model.IngPick.IsNone -> model, Cmd.none
+    | SaveIngAccounts when model.IngCall.IsSome || model.IngPick |> Option.forall ingAccountsSaveLocked -> model, Cmd.none
     | SaveIngAccounts ->
         let drafts = model.IngPick |> Option.defaultValue []
         let choices = ingChoicesOf drafts
@@ -922,7 +932,16 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             match model.LeaveYnab with
             | LeaveAsking failure -> LeaveReady failure
             | other -> other
-        { model with EditingSection = Some section; ConfirmingBankDisconnect = false; LeaveYnab = leave; IngPick = None }, Cmd.none, NoOp
+        // „Bearbeiten“ der Karte ING rollt die Karte ins Bild wie der Sprung aus „Zu tun“ (`RevealIngCard`): mit den
+        // Hilfetexten unter beiden Feldern läge das Knopfpaar am PC sonst unter dem Rand (banking-import-gc66m).
+        { model with
+            EditingSection = Some section
+            ConfirmingBankDisconnect = false
+            LeaveYnab = leave
+            IngPick = None
+            RevealIngCard = model.RevealIngCard || section = IngSection },
+        Cmd.none,
+        NoOp
 
     | CancelEditing ->
         // Ein verworfener Entwurf der Lena-Farbe fällt auf den geladenen Stand zurück. Verworfene

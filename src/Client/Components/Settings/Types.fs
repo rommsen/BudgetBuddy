@@ -132,13 +132,17 @@ type IngAccountDraft = {
     /// Die YNAB-Konto-Id als Text, "" ohne Wahl.
     YnabAccountId: string
     StartDate: DateTime option
+    /// Der Stichtag ist ungültig getippt („31.02.2026“): das Feld zeigt den Fehlerzustand, `StartDate` bleibt der letzte
+    /// gültige Wert, und „Konten speichern“ ist gesperrt, solange das Konto gewählt ist (`ingAccountsSaveLocked`).
+    StartDateInvalid: bool
 }
 
 /// Settings-specific model state
 type Model = {
     Settings: RemoteData<AppSettingsView>
     /// Die Seite soll die Karte ING ins Bild rollen, sobald sie steht: Ziel des Eintrags „ING-Abruf gesperrt“ in „Zu tun“
-    /// (banking-import-kxjj1). Die Karte setzt es nach dem Rollen zurück (`IngCardRevealed`).
+    /// (banking-import-kxjj1), und „Bearbeiten“ der Karte ING, damit das Formular samt Knopfpaar im Bild steht
+    /// (banking-import-gc66m). Die Karte setzt es nach dem Rollen zurück (`IngCardRevealed`).
     RevealIngCard: bool
     YnabBudgets: RemoteData<YnabBudgetWithAccounts list>
 
@@ -291,7 +295,7 @@ type Msg =
     | ReloadIngYnabAccounts
     | ToggleIngAccount of iban: string
     | SetIngAccountYnab of iban: string * ynabAccountId: string
-    | SetIngAccountStartDate of iban: string * DateTime option
+    | SetIngAccountStartDate of iban: string * Client.DesignSystem.DateField.DateEntry
     | SaveIngAccounts
     /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
     /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
@@ -531,6 +535,13 @@ let comdirectPasswordIsSet (model: Model) : bool =
     |> Option.bind (fun s -> s.Comdirect)
     |> Option.exists (fun c -> c.HasPassword)
 
+/// Comdirect eingerichtet wie beim Abruf (`BankConnectionBadge.comdirectSetUp`): bestimmt den Ton der Plakette
+/// „Nicht verbunden“.
+let comdirectSetUp (model: Model) : bool =
+    loadedSettings model
+    |> Option.bind (fun s -> s.Comdirect)
+    |> Option.exists Components.BankConnectionBadge.comdirectSetUp
+
 /// Beginn eines Lesevorgangs. Ältere Antworten verfallen, ein bekannter Stand bleibt sichtbar.
 let beginBankStatusRead (model: Model) : Model =
     { model with
@@ -723,13 +734,25 @@ let ingDraftsOf (today: DateTime) (saved: IngImportAccount list) (accounts: IngB
               ProductName = account.ProductName
               Chosen = true
               YnabAccountId = string ynab
-              StartDate = Some stored.StartDate }
+              StartDate = Some stored.StartDate
+              StartDateInvalid = false }
         | None ->
             { Iban = account.Iban
               ProductName = account.ProductName
               Chosen = saved.IsEmpty && index < ingMaxImportAccounts
               YnabAccountId = ""
-              StartDate = Some today.Date })
+              StartDate = Some today.Date
+              StartDateInvalid = false })
+
+/// „Konten speichern“ ist gesperrt, solange ein gewähltes Konto einen ungültig getippten Stichtag hat: gespeichert würde
+/// sonst still der alte Stichtag. Ein ungültiger Stichtag an einem Konto ohne Häkchen sperrt nicht, es geht nicht mit.
+/// View und `update` rufen nur diese Funktion.
+let ingAccountsSaveLocked (drafts: IngAccountDraft list) : bool =
+    drafts |> List.exists (fun draft -> draft.Chosen && draft.StartDateInvalid)
+
+/// Die Id des Felds „Ab (Stichtag)“ eines Kontos, auf die das Label per `for` zeigt: je IBAN eine, ohne Leerraum
+/// (eine IBAN mit Leerzeichen ergäbe sonst keine gültige Id).
+let ingStartDateFieldId (iban: string) : string = $"ing-start-{ibanKey iban}"
 
 /// Was „Konten speichern“ schickt: die Konten mit Häkchen, in ihrer Reihenfolge.
 let ingChoicesOf (drafts: IngAccountDraft list) : IngImportAccountChoice list =

@@ -23,24 +23,38 @@ let private statusPill (attrs: IReactProperty list) (ok: bool) (text: string) =
         ]
     ]
 
-/// Kopf einer Karte. Nach dem Speichern steht „✓ Gespeichert“ an der Stelle der Statusanzeige, bis zur nächsten
-/// Aktion (Regel R3, Skizze `.mk-saved`). `status`: das Wort für „eingerichtet“ (grün) und ob die Karte es ist; sonst
-/// steht gelb „Nicht eingerichtet“, Wort und Punkt in derselben Farbe (Styleguide §2). `None`: nur der Titel.
-let private cardHead (title: string) (status: (string * bool) option) (saved: string option) =
+/// Kopf einer Karte mit einer eigenen Statusanzeige rechts (`trailing`). `focusId`: der Titel bekommt diese Id und
+/// `tabIndex -1`, damit ein Sprung von außen den Fokus darauf setzen kann (Karte ING); ohne Klick-Rahmen, mit Fokusring
+/// bei Tastatur (Styleguide §2).
+let private cardHeadWith (focusId: string option) (title: string) (trailing: ReactElement option) =
     Html.div [
         prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
         prop.children [
             Html.h2 [
-                prop.className "text-sm font-semibold font-display"
+                match focusId with
+                | Some id ->
+                    prop.id id
+                    prop.tabIndex -1
+                    prop.className "text-sm font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
+                | None -> prop.className "text-sm font-semibold font-display"
                 prop.text title
             ]
-            match saved, status with
-            | Some text, _ -> Feedback.saved text
-            | None, Some (configuredLabel, isConfigured) ->
-                statusPill [] isConfigured (if isConfigured then configuredLabel else notSetUpText)
-            | None, None -> ()
+            match trailing with
+            | Some element -> element
+            | None -> ()
         ]
     ]
+
+/// Kopf einer Karte. Nach dem Speichern steht „✓ Gespeichert“ an der Stelle der Statusanzeige, bis zur nächsten
+/// Aktion (Regel R3, Skizze `.mk-saved`). `status`: das Wort für „eingerichtet“ (grün) und ob die Karte es ist; sonst
+/// steht gelb „Nicht eingerichtet“, Wort und Punkt in derselben Farbe (Styleguide §2). `None`: nur der Titel.
+let private cardHead (title: string) (status: (string * bool) option) (saved: string option) =
+    cardHeadWith None title (
+        match saved, status with
+        | Some text, _ -> Some (Feedback.saved text)
+        | None, Some (configuredLabel, isConfigured) ->
+            Some (statusPill [] isConfigured (if isConfigured then configuredLabel else notSetUpText))
+        | None, None -> None)
 
 let private sectionHeader (title: string) (isConfigured: bool) (saved: string option) =
     cardHead title (Some ("Verbunden", isConfigured)) saved
@@ -79,14 +93,29 @@ let private problemBelow (place: FeedbackPlace) (model: Model) =
 let private secretStatus (isSet: bool) =
     if isSet then "gesetzt" else "\u2014"
 
-/// Feld für einen Wert, den der Client nicht kennt: ist er gesetzt, darf es leer bleiben.
-let private credentialGroup (label: string) (isSet: bool) (input: ReactElement) =
-    Input.group {
+/// Der Hilfetext unter einem gesetzten Geheimnis-Feld, in den Karten YNAB, Comdirect und ING gleich (Styleguide §8).
+let private keepSecretHint = "Gesetzt. Leer lassen, um den Wert zu behalten"
+
+/// Feld für einen Wert, den der Client nicht kennt: ist er gesetzt, darf es leer bleiben. Das Label zeigt per `for` auf
+/// das Feld mit der Id `fieldId` (Styleguide §5 `groupFor`).
+let private credentialGroup (fieldId: string) (label: string) (isSet: bool) (input: ReactElement) =
+    Input.groupForProps fieldId {
         Label = label
         Required = not isSet
         Error = None
-        HelpText = if isSet then Some "Gesetzt. Leer lassen, um den Wert zu behalten" else None
+        HelpText = if isSet then Some keepSecretHint else None
         Children = input
+    }
+
+/// Ein Textfeld der Karte Comdirect mit Id, für das Label per `for`.
+let private comdirectInput (fieldId: string) (inputType: string) (value: string) (onChange: string -> unit) (placeholder: string) =
+    Input.text {
+        Input.textInputDefaults with
+            Id = Some fieldId
+            Type = inputType
+            Value = value
+            OnChange = onChange
+            Placeholder = placeholder
     }
 
 /// Zeile wie `settingRow`, der Wert ist ein Element.
@@ -137,7 +166,7 @@ let private credentialGroupWithError (label: string) (isSet: bool) (error: strin
         Label = label
         Required = not isSet
         Error = error
-        HelpText = if isSet then Some "Gesetzt. Leer lassen, um den Wert zu behalten" else None
+        HelpText = if isSet then Some keepSecretHint else None
         Children = input
     }
 
@@ -617,7 +646,7 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
                     (model.Flash = Some BankRow)
                     "Bankverbindung"
                     (Components.BankConnectionBadge.nextSyncHint status)
-                    (Components.BankConnectionBadge.view status)
+                    (Components.BankConnectionBadge.view (comdirectSetUp model) status)
             | Failure _ ->
                 settingElementRow false "Bankverbindung" Components.BankConnectionBadge.unreadableHint (
                     Html.div [
@@ -737,7 +766,7 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
 
     Card.standard [
         // Gesetzte Zugangsdaten sind noch keine Bankverbindung, den Stand zeigt das Badge darunter.
-        cardHead "Comdirect Verbindung" (Some ("Eingerichtet", isConfigured)) (doneAt (CardHead ComdirectSection) model)
+        cardHead "Comdirect-Verbindung" (Some ("Eingerichtet", isConfigured)) (doneAt (CardHead ComdirectSection) model)
 
         if isConfigured then
             bankConnectionBlock model dispatch
@@ -757,7 +786,6 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                             settingFlashRow flashed "Client-Secret" "Comdirect API Client-Secret" (secretStatus comdirect.HasClientSecret)
                             settingFlashRow flashed "Benutzername" "Comdirect-Zugangsnummer" (secretStatus comdirect.HasUsername)
                             settingFlashRow flashed "PIN" "Comdirect-PIN" (secretStatus comdirect.HasPassword)
-                            settingRow "Authentifizierung" "OAuth2 + Push-TAN" "\u2014"
 
                             Html.div [
                                 prop.className "flex flex-wrap gap-2 pt-4 mt-2 border-t border-border-subtle"
@@ -812,11 +840,11 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     Html.div [
                         prop.className "grid gap-4 sm:grid-cols-2"
                         prop.children [
-                            credentialGroup "Client-ID" (comdirectClientIdIsSet model) (
-                                Input.textSimple model.ComdirectClientIdInput (UpdateComdirectClientIdInput >> dispatch) "Deine API Client-ID")
+                            credentialGroup "comdirect-client-id" "Client-ID" (comdirectClientIdIsSet model) (
+                                comdirectInput "comdirect-client-id" "text" model.ComdirectClientIdInput (UpdateComdirectClientIdInput >> dispatch) "Deine API Client-ID")
 
-                            credentialGroup "Client-Secret" (comdirectClientSecretIsSet model) (
-                                Input.password model.ComdirectClientSecretInput (UpdateComdirectClientSecretInput >> dispatch) "Dein API Client-Secret")
+                            credentialGroup "comdirect-client-secret" "Client-Secret" (comdirectClientSecretIsSet model) (
+                                comdirectInput "comdirect-client-secret" "password" model.ComdirectClientSecretInput (UpdateComdirectClientSecretInput >> dispatch) "Dein API Client-Secret")
                         ]
                     ]
 
@@ -824,18 +852,23 @@ let private comdirectSettingsCard (model: Model) (dispatch: Msg -> unit) =
                     Html.div [
                         prop.className "grid gap-4 sm:grid-cols-2"
                         prop.children [
-                            credentialGroup "Benutzername (Zugangsnummer)" (comdirectUsernameIsSet model) (
-                                Input.textSimple model.ComdirectUsernameInput (UpdateComdirectUsernameInput >> dispatch) "Deine Zugangsnummer")
+                            credentialGroup "comdirect-user" "Benutzername (Zugangsnummer)" (comdirectUsernameIsSet model) (
+                                comdirectInput "comdirect-user" "text" model.ComdirectUsernameInput (UpdateComdirectUsernameInput >> dispatch) "Deine Zugangsnummer")
 
-                            credentialGroup "PIN" (comdirectPasswordIsSet model) (
-                                Input.password model.ComdirectPasswordInput (UpdateComdirectPasswordInput >> dispatch) "Deine Comdirect-PIN")
+                            credentialGroup "comdirect-pin" "PIN" (comdirectPasswordIsSet model) (
+                                comdirectInput "comdirect-pin" "password" model.ComdirectPasswordInput (UpdateComdirectPasswordInput >> dispatch) "Deine Comdirect-PIN")
                         ]
                     ]
 
                     // Account ID input (required)
-                    Input.groupRequired "Konto-ID" (
-                        Input.textSimple model.ComdirectAccountIdInput (UpdateComdirectAccountIdInput >> dispatch) "Deine Comdirect Konto-ID"
-                    )
+                    Input.groupForProps "comdirect-account-id" {
+                        Label = "Konto-ID"
+                        Required = true
+                        Error = None
+                        HelpText = None
+                        Children =
+                            comdirectInput "comdirect-account-id" "text" model.ComdirectAccountIdInput (UpdateComdirectAccountIdInput >> dispatch) "Deine Comdirect Konto-ID"
+                    }
 
                     // Der Server nennt kein Feld (`ComdirectCredentialsInvalid ("general", …)`), deshalb steht ein
                     // abgelehntes Speichern über dem Knopf statt unter einem Feld.
@@ -912,22 +945,9 @@ let private ingCardHeadId = "ing-verbindung-kopf"
 /// Comdirect; Abweichung von der Skizze ING, die Rot zeigt, Roman 2026-12-03) oder „Gesperrt“ (gelb).
 /// Ohne FinTS-Dienst steht nur der Titel.
 let private ingCardHeader (status: IngStatus option) =
-    Html.div [
-        prop.className "flex items-center justify-between gap-3 p-4 border-b border-border-subtle"
-        prop.children [
-            // `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`IngCardSection`).
-            Html.h2 [
-                prop.id ingCardHeadId
-                prop.tabIndex -1
-                // Kein Rahmen nach einem Klick, ein Fokusring bei Tastatur (Styleguide §2).
-                prop.className "text-sm font-semibold font-display [&:focus:not(:focus-visible)]:outline-none"
-                prop.text "ING Verbindung"
-            ]
-            match status with
-            | Some s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)
-            | None -> ()
-        ]
-    ]
+    // Fokusziel mit `tabIndex -1`: „ING-Abruf gesperrt“ in „Zu tun“ setzt den Fokus hierher (`IngCardSection`).
+    cardHeadWith (Some ingCardHeadId) "ING-Verbindung" (
+        status |> Option.map (fun s -> statusPill [ prop.custom ("data-testid", "settings-ing-status") ] (s = IngReady) (ingStatusText s)))
 
 /// Ein gespeichertes Importkonto im Lesen: „Girokonto …4711“, darunter „nach <YNAB-Konto> · ab <Stichtag>“. Am PC
 /// stehen die drei nebeneinander in Spalten (Board 7).
@@ -981,20 +1001,29 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
         prop.className "flex flex-col gap-4 p-4"
         prop.custom ("data-testid", "settings-ing-form")
         prop.children [
-            Input.groupFor "ing-user" "Benutzername (Zugangsnummer)" userError (
+            Input.groupForProps "ing-user" {
+              Label = "Benutzername (Zugangsnummer)"
+              Required = false
+              Error = userError
+              HelpText = if view.HasUser then Some keepSecretHint else None
+              Children =
                 Input.text {
                     Input.textInputDefaults with
                         Id = Some "ing-user"
                         DescribedBy = userError |> Option.map (fun _ -> Input.fieldErrorId "ing-user")
                         Value = model.IngUserIdInput
                         OnChange = UpdateIngUserIdInput >> dispatch
-                        Placeholder = (if view.HasUser then "gesetzt, leer lassen zum Behalten" else "")
                         State = stateOf userError
                         AriaInvalid = userError.IsSome
                         EnterKeyHint = Some "next"
                         ClassName = Some "w-full"
-                })
-            Input.groupFor "ing-pin" "Passwort" pinError (
+                } }
+            Input.groupForProps "ing-pin" {
+              Label = "Passwort"
+              Required = false
+              Error = pinError
+              HelpText = if view.HasPin then Some keepSecretHint else None
+              Children =
                 Input.text {
                     Input.textInputDefaults with
                         Id = Some "ing-pin"
@@ -1002,14 +1031,13 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
                         Type = "password"
                         Value = model.IngPinInput
                         OnChange = UpdateIngPinInput >> dispatch
-                        Placeholder = (if view.HasPin then "gesetzt, leer lassen zum Behalten" else "")
                         State = stateOf pinError
                         AriaInvalid = pinError.IsSome
                         ClassName = Some "w-full"
-                })
+                } }
             Html.p [
                 prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
-                prop.text "Leer lassen heißt: das gespeicherte Passwort bleibt. Gespeichert wird verschlüsselt."
+                prop.text "Gespeichert wird verschlüsselt."
             ]
             for message in ingFaultsAt IngCredentialsForm model do
                 ErrorDisplay.inline' message
@@ -1053,18 +1081,17 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                          | _ -> words.Choose)
                         ynabOptions
                         balances)
-                Input.groupSimple "Ab (Stichtag)" (
+                let startDateId = ingStartDateFieldId draft.Iban
+                // Der Fehler „Datum als TT.MM.JJJJ“ steht im Feld selbst (`DateField`, Styleguide §2).
+                Input.groupFor startDateId "Ab (Stichtag)" None (
                     DateField.view {
                         Value = draft.StartDate
-                        OnChange = fun entry ->
-                            match entry with
-                            | DateField.ValidDate day -> dispatch (SetIngAccountStartDate (draft.Iban, Some day))
-                            | DateField.EmptyDate -> dispatch (SetIngAccountStartDate (draft.Iban, None))
-                            | DateField.InvalidDate _ -> ()
-                        Invalid = false
+                        OnChange = fun entry -> dispatch (SetIngAccountStartDate (draft.Iban, entry))
+                        Invalid = draft.StartDateInvalid
                         Disabled = false
                         ReadOnly = model.IngCall.IsSome
-                        Label = "Ab (Stichtag)"
+                        Label = $"Ab (Stichtag) für {label}"
+                        Id = Some startDateId
                     })
             for message in faults do
                 ErrorDisplay.inline' message
@@ -1115,14 +1142,15 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
             ]
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
-            ingFormButtons model "Konten speichern" (model.IngCall = Some IngSavingAccounts) (fun () -> dispatch SaveIngAccounts) dispatch
+            // Gesperrt auch, solange ein gewähltes Konto einen ungültigen Stichtag hat (`ingAccountsSaveLocked`, wie `update`).
+            let saving = model.IngCall = Some IngSavingAccounts
+            formButtonPair "Konten speichern" saving ((model.IngCall.IsSome && not saving) || ingAccountsSaveLocked drafts) (fun () -> dispatch SaveIngAccounts) dispatch
         ]
     ]
 
 /// Lesen: Zugangsdaten, Konten, Rückmeldung, Knöpfe. Bei einer Sperre statt der Zeilen der gelbe Hinweis (Board 2).
 let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg -> unit) =
     let flashed = model.Flash = Some (SectionRow IngSection)
-    let credential isSet = if isSet then "gesetzt" else "–"
     Html.div [
         prop.className "px-4 pb-4"
         prop.children [
@@ -1130,8 +1158,8 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
             | Some block ->
                 Html.div [ prop.className "pt-4"; prop.children [ ErrorDisplay.notice (ingBlockText block) ] ]
             | None ->
-                settingFlashRow flashed "Benutzername" "ING-Zugangsnummer" (credential view.HasUser)
-                settingFlashRow flashed "Passwort" "Passwort fürs Online-Banking" (credential view.HasPin)
+                settingFlashRow flashed "Benutzername" "ING-Zugangsnummer" (secretStatus view.HasUser)
+                settingFlashRow flashed "Passwort" "Passwort fürs Online-Banking" (secretStatus view.HasPin)
                 ingAccountsBlock model view
             match faultAt IngTestBlock model with
             | Some reason -> Html.div [ prop.className "pt-2"; prop.children [ ErrorDisplay.inline' reason ] ]
@@ -1159,8 +1187,8 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
         ]
     ]
 
-/// Die Hülle der Karte ING. Ziel von „ING-Abruf gesperrt“ in „Zu tun“: ist `reveal` gesetzt, rollt die Karte nach dem
-/// Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem Kopf), der Fokus geht auf ihren Kopf „ING Verbindung“
+/// Die Hülle der Karte ING. Ziel von „ING-Abruf gesperrt“ in „Zu tun“ und von „Bearbeiten“: ist `reveal` gesetzt, rollt die Karte nach dem
+/// Rendern einmal ins Bild (`scroll-mt-20` hält sie unter dem Kopf), der Fokus geht auf ihren Kopf „ING-Verbindung“
 /// (Tastatur und Screenreader landen dort, `preventScroll`, damit das Rollen bleibt), danach `onRevealed`. Im Effekt,
 /// nicht im Rendern: ein `dispatch` im `ref`-Callback lief mitten im Rendern.
 [<ReactComponent>]
@@ -1180,7 +1208,7 @@ let private IngCardSection (reveal: bool) (onRevealed: unit -> unit) (card: Reac
         prop.ref section
         prop.id ingCardAnchor
         prop.custom ("data-testid", "settings-ing-card")
-        prop.ariaLabel "ING Verbindung"
+        prop.ariaLabel "ING-Verbindung"
         prop.className "scroll-mt-20"
         prop.children [ card ]
     ]
@@ -1196,7 +1224,7 @@ let private ingSettingsCard (model: Model) (dispatch: Msg -> unit) =
                 match view with
                 | None ->
                     Html.p [
-                        prop.className "p-4 text-sm text-text-secondary"
+                        prop.className $"{Tokens.Padding.md} {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
                         prop.text "ING-Abruf auf diesem Server nicht eingerichtet."
                     ]
                 | Some ing when model.EditingSection = Some IngSection -> ingCredentialsForm model ing dispatch

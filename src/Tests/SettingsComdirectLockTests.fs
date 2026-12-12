@@ -403,3 +403,27 @@ let comdirectAnswerTests =
             Expect.equal (bankDisconnectNote (loaded ())) None "ohne Trennen nichts"
         }
     ]
+
+// banking-import-gc66m (Entscheidung Roman, 2026-12-12): „Nicht verbunden“ war immer grau, auch wenn Comdirect eingerichtet
+// ist und der nächste Abruf eine TAN braucht. Mit Einrichtung ist es jetzt gelb (braucht dich), ohne grau wie bisher.
+[<Tests>]
+let comdirectBadgeToneTests =
+    testList "Einstellungen: Ton der Plakette Bankverbindung" [
+        test "verbunden grün, TAN offen gelb, nicht verbunden mit Einrichtung gelb, ohne Einrichtung grau" {
+            let tone = Components.BankConnectionBadge.tone
+            Expect.equal (tone BankConnected true) Client.DesignSystem.Badge.Success "verbunden"
+            Expect.equal (tone BankChallengePending true) Client.DesignSystem.Badge.Warning "TAN offen"
+            Expect.equal (tone BankDisconnected true) Client.DesignSystem.Badge.Warning "nicht verbunden, eingerichtet"
+            Expect.equal (tone BankDisconnected false) Client.DesignSystem.Badge.Neutral "nicht verbunden, nicht eingerichtet"
+        }
+
+        test "eingerichtet heißt wie beim Abruf: Zugangsdaten und Konto-Id gesetzt" {
+            Expect.isTrue (comdirectSetUp (loaded ())) "die geladene Karte ist eingerichtet"
+            let withComdirect (comdirect: ComdirectSettingsView option) =
+                { loaded () with Settings = Success { view with Comdirect = comdirect } }
+            let full = view.Comdirect.Value
+            Expect.isFalse (comdirectSetUp (withComdirect (Some { full with AccountId = None }))) "ohne Konto-Id"
+            Expect.isFalse (comdirectSetUp (withComdirect (Some { full with HasPassword = false }))) "ohne PIN"
+            Expect.isFalse (comdirectSetUp (withComdirect None)) "ohne Zugangsdaten"
+        }
+    ]
