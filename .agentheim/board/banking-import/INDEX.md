@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 7
+- **Backlog:** 8
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 36
@@ -52,6 +52,7 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **banking-import-w70sb** — "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults" (bug) — `backlog/banking-import-w70sb-sitzungsende-nach-trennen-und-stille-defaults.md`
 - **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `backlog/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
 - **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `backlog/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
 - **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `backlog/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`

@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:40 -- Capture / Captured: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bestandsreview banking-import 2026-12-12, Gruppe G5: Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults
+
+---
+
 ## 2026-12-12 18:40 -- Capture / Captured: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
 
 **Type:** Capture
