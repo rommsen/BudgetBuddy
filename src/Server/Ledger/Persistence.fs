@@ -130,7 +130,7 @@ let internal removalFromText (text: string) : EntryRemoval =
     | "counterpart_transfer_cleared" -> CounterpartRemovedInBb TransferCleared
     | other -> failwith $"Unbekannter Grund einer weggenommenen Buchung: {other}"
 
-/// Einmaliger Backfill von `ledger_entries.removal_reason` (ledger-k2p9w, Muster ADR 0048 Punkt 5): faltet das
+/// Backfill von `ledger_entries.removal_reason` (ledger-k2p9w, Muster ADR 0048 Punkt 5): faltet das
 /// Kassenbuch-Log in `events` mit `apply` zum Zustand und trägt je Buchung, die nicht mehr zählt, den Grund ein. Das Log
 /// wird nur gelesen (ADR 0013). Ohne Ereignis-Log (isolierte Teil-Schemata) gibt es nichts nachzutragen.
 let private backfillRemovalReason (conn: SqliteConnection) =
@@ -158,7 +158,7 @@ let private backfillRemovalReason (conn: SqliteConnection) =
                         let actor =
                             match actorFromColumns r.ActorKind r.ActorRef with
                             | Ok a -> a
-                            | Error e -> failwith e
+                            | Error e -> failwith $"Actor von Ereignis {entryGuid} nicht lesbar beim Backfill: {e}"
                         let body =
                             match decodePayload r.EventType r.SchemaVersion r.Payload with
                             | Ok b -> b
@@ -320,8 +320,11 @@ let migrateLedgerEntryColumns (conn: SqliteConnection) =
     // Bestandsbuchung richtig, vor dieser Spalte legte BB keine Gegenbuchung an.
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN awaits_counterpart_link INTEGER NOT NULL DEFAULT 0" |> ignore
     // ledger-k2p9w: `deleted_in_ynab` trug jede Art von „zählt nicht mehr“ und heißt deshalb `removed`. Der Grund steht
-    // in `removal_reason`; NULL wäre für jede weggenommene Bestandsbuchung falsch, deshalb einmaliger Backfill aus dem
-    // Log, nur wenn die Spalte gerade neu angelegt wurde.
+    // in `removal_reason`; NULL wäre für jede weggenommene Bestandsbuchung falsch (ohne Grund zählt sie im Befehlsweg
+    // wieder). Deshalb Backfill aus dem Log bei jedem Start, an dem eine Zeile mit `removed = 1` noch keinen Grund hat,
+    // nicht nur beim Anlegen der Spalte: ADD COLUMN schreibt sofort fest, ein beim ersten Start abgebrochener Backfill
+    // würde sonst nie nachgeholt. Ergibt das Replay für eine solche Zeile keinen Grund, bricht der Start ab und nennt
+    // die Buchungen; ein erfundener Grund wäre falsch.
     let hasOldRemovedColumn =
         use cmd =
             new SqliteCommand(
@@ -337,8 +340,20 @@ let migrateLedgerEntryColumns (conn: SqliteConnection) =
 
         renameCmd.ExecuteNonQuery() |> ignore
 
-    if migrateColumn "ALTER TABLE ledger_entries ADD COLUMN removal_reason TEXT NULL" then
+    migrateColumn "ALTER TABLE ledger_entries ADD COLUMN removal_reason TEXT NULL" |> ignore
+
+    let removedWithoutReason () =
+        conn.Query<string>("SELECT id FROM ledger_entries WHERE removed = 1 AND removal_reason IS NULL ORDER BY id")
+        |> Seq.toList
+
+    if not (List.isEmpty (removedWithoutReason ())) then
         backfillRemovalReason conn
+
+        match removedWithoutReason () with
+        | [] -> ()
+        | ids ->
+            let joined = String.Join(", ", ids)
+            failwith $"Weggenommene Buchungen ohne Grund, das Log ergibt keinen (removal_reason): {joined}"
 
 // ============================================
 // Übergang des Kassenbuch-Logs nach `events` (ADR 0083 Abschnitt 6, ledger-k9tm2)
