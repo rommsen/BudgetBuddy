@@ -5,6 +5,16 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:26 -- Bestandsreview: banking-import
+
+**Type:** Review / Bestandsreview
+**Befunde:** hoch 4, mittel 21, niedrig 32
+**Gruppen:** 7
+**Bericht:** .agentheim/knowledge/reviews/2026-12-12-banking-import.md
+**Tasks:** offen
+
+---
+
 ## 2026-12-12 17:07 -- Work session ended
 
 **Type:** Work / Session end
