@@ -22,15 +22,10 @@ module Core = global.Persistence
 /// (Teil 1/Teil 2, ADR 0021).
 module Ynab = Server.YnabClient
 
-/// Der Schalter „ohne YNAB“ (`without_ynab_since`, ADR 0112) für die Wörter der Löschgründe (ledger-k2p9w): vor dem
-/// Umschalten heißt eine vom Spiegel gesehene Löschung „in YNAB gelöscht“, danach „gelöscht“.
-let private withoutYnabNow () : Async<bool> =
-    Server.YnabTarget.withoutYnabWith Core.Settings.getSetting
-
 /// Die Ablehnung einer Buchung, die nicht mehr zählt, mit dem Wort ihres Grunds (`removedRefusal`); liest den Schalter.
 let private refuseRemoved (removal: EntryRemoval) : Async<Result<'T, string>> =
     async {
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
         return Error (removedRefusal withoutYnab removal)
     }
 
@@ -1450,7 +1445,7 @@ let retryPushToYnab
     async {
         // Ohne Sperre lesen: die Ablehnungen, dann bei einer erfassten Buchung der Spiegel.
         let! before = Ledger.Persistence.loadEntry entryId
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
         match retryRefusal withoutYnab before with
         | Error reason -> return Error reason
         | Ok _ ->
@@ -2960,7 +2955,7 @@ let setEntryTransfer
                     | None -> return Error "Buchung nicht gefunden"
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                     | Some entry ->
-                        let! withoutYnab = withoutYnabNow ()
+                        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                         match categoryNotChangeable withoutYnab entry with
                         | Some SkipSplit -> return Error transferSplitReason
                         | Some SkipTransfer
@@ -3555,7 +3550,7 @@ let setEntryCategory
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                let! withoutYnab = withoutYnabNow ()
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                 match categoryNotChangeable withoutYnab entry with
                 | Some reason when reason <> SkipTransfer -> return Error (categoryNotChangeableText reason)
                 | blocked ->
@@ -3656,7 +3651,7 @@ let setEntryCategoryBatch
                 let mutable unchanged = 0
 
                 let! entries = Ledger.Persistence.loadEntries ids
-                let! withoutYnab = withoutYnabNow ()
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
 
                 for entryId in ids do
                     match Map.tryFind entryId entries with
@@ -4491,7 +4486,7 @@ let private changeSplits
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
                 let! partner = loadTransferPartner entry
-                let! withoutYnab = withoutYnabNow ()
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                 let amountLock =
                     match newAmount with
                     | None -> None
@@ -5634,7 +5629,7 @@ let setEntryPayee
                 | None -> return Error "Buchung nicht gefunden"
                 | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                 | Some entry ->
-                    let! withoutYnab = withoutYnabNow ()
+                    let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                     match payeeNotChangeableReason withoutYnab push.IsSome entry with
                     | Some reason -> return Error reason
                     | None ->
@@ -5682,7 +5677,7 @@ let retryPayeeWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                let! withoutYnab = withoutYnabNow ()
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                 match payeeNotChangeableReason withoutYnab push.IsSome entry with
                 | Some reason -> return Error reason
                 | None when entry.PayeeWriteBackFailure.IsNone -> return Ok PayeeNotSent
@@ -5830,7 +5825,7 @@ let private amountLockReason
     (partner: Entry option)
     : Async<string option> =
     async {
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
         match amountNotChangeableReason withoutYnab ynabTargetActive entry partner, partner, isTrackingAccount with
         | None, Some p, Some isTracking when isWholeTransfer entry -> return! transferTrackingLock isTracking entry p
         | None, Some _, None when ynabTargetActive && isWholeTransfer entry ->
@@ -5846,7 +5841,7 @@ let private amountLockReason
 let private transferAmountWithoutYnab (now: DateTime) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     async {
         let! loaded = loadTransferPartner entry
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
         match amountNotChangeableReason withoutYnab false entry loaded, wholeTransferPartner entry loaded with
         | Some reason, _ -> return Error reason
         | None, None -> return Error amountTransferUnlinkedReason
@@ -5988,7 +5983,7 @@ let retryAmountWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some (Removed removal) ->
-                let! withoutYnab = withoutYnabNow ()
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                 return Error (amountRemovedReason (removalShown withoutYnab removal))
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, die Split-Werkzeuge
             // bleiben ungerufen, ein alter Fehlschlag bleibt stehen.

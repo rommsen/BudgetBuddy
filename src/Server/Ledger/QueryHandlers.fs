@@ -546,6 +546,8 @@ module ReadModel =
     /// Die Historie einer Buchung aus ihren Ereignissen, nach laufender Nummer. Faltet sie mit `apply` und markiert
     /// jedes Ereignis, nach dem die Buchung nicht mehr zählt und vorher noch zählte (`Removes`, ledger-k2p9w). Die
     /// Markierung hängt am Zustand, nicht am Satz, damit jede Ursache ihren Zeitpunkt findet. Rein.
+    /// Seit ledger-k2p9w hängt die Historie damit an derselben Zusage wie der Zustand: das Log lässt sich mit `apply`
+    /// falten. Ein Log, das sich nicht falten lässt, bricht hier mit dem `invalidOp` aus `apply` ab, wie beim Laden.
     let historyLinesOf (recorded: RecordedLedgerEvent list) : LedgerHistoryLine list =
         recorded
         |> List.sortBy (fun r -> r.Sequence)

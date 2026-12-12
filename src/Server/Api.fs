@@ -982,11 +982,6 @@ let private ynabTargetActive () : Async<bool> =
         return target.IsSome
     }
 
-/// Steht der Schalter „ohne YNAB“ (`YnabTarget.withoutYnabWith`, ADR 0112)? Die Lese-Endpoints des Kassenbuchs fragen
-/// ihn je Anfrage einmal: mit ihm heißt eine vom Spiegel gesehene Löschung „gelöscht“ statt „in YNAB gelöscht“
-/// (ledger-k2p9w).
-let private withoutYnabNow () : Async<bool> = YnabTarget.withoutYnabWith Persistence.Settings.getSetting
-
 /// Der Push des Prüfvermerks (ADR 0050). Ohne YNAB-Ziel `None`, der Befehl schreibt dann nur in BB (ADR 0112).
 let private reviewMarkPush () : Async<Ledger.CommandHandlers.ReviewMarkPush option> =
     ynabPushWith Persistence.Settings.getSetting (fun token budgetId -> YnabClient.updateReviewMark token budgetId)
@@ -1143,13 +1138,13 @@ let ledgerApi : LedgerApi = {
 
     getLedgerEntriesForAccount = fun accountId -> async {
         let! active = ynabTargetActive ()
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = YnabTarget.withoutYnabNow ()
         return! Ledger.QueryHandlers.getLedgerEntriesForAccount active withoutYnab accountId
     }
 
     getLedgerEntriesPage = fun query -> async {
         let! active = ynabTargetActive ()
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = YnabTarget.withoutYnabNow ()
         return! Ledger.QueryHandlers.getLedgerEntriesPage active withoutYnab query
     }
 
@@ -1224,13 +1219,13 @@ let ledgerApi : LedgerApi = {
 
     getLedgerEntry = fun entryId -> async {
         let! active = ynabTargetActive ()
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = YnabTarget.withoutYnabNow ()
         return! Ledger.QueryHandlers.getLedgerEntry active withoutYnab entryId
     }
 
     getReviewQueue = fun () -> async {
         let! active = ynabTargetActive ()
-        let! withoutYnab = withoutYnabNow ()
+        let! withoutYnab = YnabTarget.withoutYnabNow ()
         return! Ledger.QueryHandlers.getReviewQueue active withoutYnab
     }
 

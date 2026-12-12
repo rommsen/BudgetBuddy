@@ -71,6 +71,11 @@ let withoutYnabWith (setting: string -> Async<string option>) : Async<bool> =
         return isWithoutYnab since
     }
 
+/// Der Schalter „ohne YNAB“ aus dem echten Einstellungsspeicher (`withoutYnabWith` auf `Persistence.Settings`). Die
+/// Lese-Endpoints und Befehle des Kassenbuchs fragen ihn für die Wörter der Löschgründe (ledger-k2p9w): vor dem
+/// Umschalten heißt eine vom Spiegel gesehene Löschung „in YNAB gelöscht“, danach „gelöscht“.
+let withoutYnabNow () : Async<bool> = withoutYnabWith Persistence.Settings.getSetting
+
 /// Liest die drei Einstellungen und entscheidet mit Grund (`explain`).
 let resolveWith (setting: string -> Async<string option>) : Async<Result<YnabTarget, NoTarget>> =
     async {
