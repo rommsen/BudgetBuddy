@@ -147,6 +147,7 @@ let private selfSavingField
     (model: Model)
     (field: SettingsField)
     (label: string)
+    (help: string option)
     (value: string)
     (onSelect: string -> unit)
     (options: Input.SelectOption list)
@@ -155,15 +156,22 @@ let private selfSavingField
     Html.div [
         prop.className "space-y-1"
         prop.children [
-            Input.groupWithError label error (
-                Input.select {
-                    Input.selectDefaults with
-                        Value = value
-                        OnChange = fun v -> if not (System.String.IsNullOrWhiteSpace v) then onSelect v
-                        Options = options
-                        State = (match error with Some message -> Input.Error message | None -> Input.Normal)
-                        ClassName = Some "w-full"
-                })
+            // Ein Erklärsatz steht unter dem Feld, ein Fehler an seiner Stelle.
+            Input.group {
+                Label = label
+                Required = false
+                Error = error
+                HelpText = help
+                Children =
+                    Input.select {
+                        Input.selectDefaults with
+                            Value = value
+                            OnChange = fun v -> if not (System.String.IsNullOrWhiteSpace v) then onSelect v
+                            Options = options
+                            State = (match error with Some message -> Input.Error message | None -> Input.Normal)
+                            ClassName = Some "w-full"
+                    }
+            }
             match doneAt (Field field) model with
             | Some text -> Feedback.saved text
             | None -> ()
@@ -247,13 +255,19 @@ let private accountsCard (model: Model) (dispatch: Msg -> unit) =
         match model.IngYnabAccounts with
         | Success accounts -> accounts |> List.filter (fun a -> not a.Closed)
         | _ -> []
-    let accountSelect (field: SettingsField) (label: string) (currentId: YnabAccountId option) (onSelect: YnabAccountId -> unit) =
-        selfSavingField model field label (
+    let accountSelect
+        (field: SettingsField)
+        (label: string)
+        (help: string option)
+        (currentId: YnabAccountId option)
+        (onSelect: YnabAccountId -> unit)
+        =
+        selfSavingField model field label help (
             currentId
             |> Option.map (fun (YnabAccountId id) -> id.ToString())
             |> Option.defaultValue "")
             (fun value -> onSelect (YnabAccountId (System.Guid.Parse value)))
-            (selectOption "" "Konto wählen…"
+            (selectOption "" (ingTargetWords true).Choose
              :: [ for account in openAccounts do
                       let (YnabAccountId id) = account.Id
                       selectOption (id.ToString()) (accountOptionLabel account) ])
@@ -287,11 +301,13 @@ let private accountsCard (model: Model) (dispatch: Msg -> unit) =
                             accountSelect
                                 DefaultAccountField
                                 ImportAccountLabel
+                                None
                                 (current |> Option.bind (fun y -> y.DefaultAccountId))
                                 (SetDefaultAccount >> dispatch)
                             accountSelect
                                 QuickAddAccountField
                                 QuickAddAccountLabel
+                                (Some QuickAddAccountHelp)
                                 (current |> Option.bind (fun y -> y.QuickAddAccountId))
                                 (SetQuickAddAccount >> dispatch)
                         ]
@@ -484,7 +500,7 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 Html.div [
                                     prop.className "grid gap-4 sm:grid-cols-2"
                                     prop.children [
-                                        selfSavingField model DefaultBudgetField "Standard-Budget" (
+                                        selfSavingField model DefaultBudgetField "Standard-Budget" None (
                                             match model.Settings with
                                             | Success s ->
                                                 s.Ynab
@@ -512,7 +528,7 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                         match selectedBudget with
                                         | Some bwa when not bwa.Accounts.IsEmpty ->
                                             let accountSelect (field: SettingsField) (label: string) (currentId: YnabAccountId option) (onSelect: YnabAccountId -> unit) =
-                                                selfSavingField model field label (
+                                                selfSavingField model field label None (
                                                     currentId
                                                     |> Option.map (fun (YnabAccountId id) -> id.ToString())
                                                     |> Option.defaultValue "")
