@@ -722,6 +722,76 @@ module Settings =
             ) |> Async.AwaitTask |> Async.Ignore)
         }
 
+    // ---- Bestand verschlüsseln (banking-import-t76d4) ----
+
+    /// Client-ID und Benutzername der Comdirect. Bis banking-import-t76d4 lagen sie im Klartext, seitdem schreibt
+    /// `saveComdirectCredentialsWith` sie verschlüsselt wie Secret und PIN.
+    let comdirectIdentityKeys = [ "comdirect_client_id"; "comdirect_username" ]
+
+    /// Ports für das Verschlüsseln gespeicherter Klartextwerte. `ReadPlain` liefert nur einen unverschlüsselten Wert
+    /// (ein schon verschlüsselter gilt als nicht vorhanden), `WriteEncrypted key plain cipher` ersetzt ihn nur, solange
+    /// noch genau dieser Klartext dort steht.
+    type PlainSettingEncryptionPorts = {
+        ReadPlain: string -> Async<string option>
+        WriteEncrypted: string -> string -> string -> Async<unit>
+        Encrypt: string -> Result<string, string>
+        Log: string -> unit
+    }
+
+    /// Verschlüsselt die unverschlüsselten Werte unter `keys` und schreibt sie neu. Scheitert das Verschlüsseln eines
+    /// Werts (etwa ohne Schlüssel), bleibt jeder Wert, wie er ist, und eine Logzeile ohne Wert sagt es. Wirft nie: der
+    /// Serverstart geht in jedem Fall weiter. Ein zweiter Lauf findet keinen Klartext mehr und schreibt nichts.
+    let encryptPlainSettingsWith (ports: PlainSettingEncryptionPorts) (keys: string list) : Async<unit> =
+        async {
+            let names = String.concat ", " keys
+            try
+                let! found =
+                    keys
+                    |> List.map (fun key -> async {
+                        let! plain = ports.ReadPlain key
+                        return plain |> Option.map (fun value -> key, value) })
+                    |> Async.Sequential
+                let plains = found |> Array.choose id |> List.ofArray
+                let encrypted = plains |> List.map (fun (key, value) -> key, value, ports.Encrypt value)
+                if encrypted |> List.exists (fun (_, _, result) -> Result.isError result) then
+                    ports.Log $"⚠️ Gespeicherte Werte ({names}) bleiben unverschlüsselt: kein Schlüssel oder Verschlüsseln gescheitert"
+                else
+                    for key, value, result in encrypted do
+                        match result with
+                        | Ok cipher -> do! ports.WriteEncrypted key value cipher
+                        | Error _ -> ()
+            with ex ->
+                ports.Log $"⚠️ Gespeicherte Werte ({names}) bleiben unverschlüsselt: {ex.GetType().Name}"
+        }
+
+    /// Ersetzt einen unverschlüsselten Wert durch `cipher`, nur solange dort noch `plain` unverschlüsselt steht.
+    let private replacePlainWithEncrypted (key: string) (plain: string) (cipher: string) : Async<unit> =
+        async {
+            let conn = getConnection()
+            do! (conn.ExecuteAsync(
+                """UPDATE settings SET value = @cipher, encrypted = 1, updated_at = @updated_at
+                   WHERE key = @key AND encrypted = 0 AND value = @plain""",
+                {| key = key; plain = plain; cipher = cipher; updated_at = DateTime.UtcNow.ToString("O") |}
+            ) |> Async.AwaitTask |> Async.Ignore)
+        }
+
+    /// Ports auf der Settings-Tabelle. Verschlüsselt wird nur mit gesetztem `BUDGETBUDDY_ENCRYPTION_KEY` (aus
+    /// `readEnvironment`): der Maschinen-Fallback von `Encryption` gilt hier als kein Schlüssel, der Wert bleibt dann
+    /// im Klartext.
+    let livePlainSettingEncryptionPorts (readEnvironment: string -> string) : PlainSettingEncryptionPorts = {
+        ReadPlain = fun key -> async { return getPlainOn (getConnection ()) key }
+        WriteEncrypted = replacePlainWithEncrypted
+        Encrypt = fun plain ->
+            if Encryption.hasConfiguredKey readEnvironment then Encryption.encrypt plain
+            else Error "BUDGETBUDDY_ENCRYPTION_KEY fehlt"
+        Log = fun line -> printfn "%s" line
+    }
+
+    /// Verschlüsselt beim Serverstart den Bestand von Client-ID und Benutzername der Comdirect (banking-import-t76d4).
+    let encryptStoredComdirectIdentity () : unit =
+        encryptPlainSettingsWith (livePlainSettingEncryptionPorts Environment.GetEnvironmentVariable) comdirectIdentityKeys
+        |> Async.RunSynchronously
+
 // ============================================
 // Sync Sessions Persistence
 // ============================================

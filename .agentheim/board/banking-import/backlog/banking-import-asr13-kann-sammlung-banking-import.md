@@ -23,19 +23,6 @@ Die aufgenommenen Tickets stehen unten vollständig. Geschnitten und priorisiert
 ## Acceptance criteria
 - [ ] Roman hat die Zeilen priorisiert und geschnitten, bevor etwas davon gebaut wird.
 
-## Aufgenommen aus banking-import-w7k3m (Fahrplan-Zuordnung 2026-11-07)
-**Integrationstest mit echten Schlüsseln und falschem Passwort entfernen** (chore, erfasst 2026-10-30)
-
-### Why
-"handles invalid credentials gracefully" in `src/Tests/ComdirectIntegrationTests.fs` meldet sich mit echten API-Schlüsseln und falschem Passwort an. Punkt 12 der Test-Doktrin verbietet das. banking-import-cx4b7 hat den Test nur auf `initOAuth` begrenzt und neben der Sonde abgeschaltet.
-
-### What
-Den Testfall entfernen. Falls das Verhalten bei abgelehnter Anmeldung abgesichert bleiben soll, einen Test gegen einen Fake-Handler mit `initOAuthWith` schreiben.
-
-### Acceptance criteria
-- [ ] GIVEN `src/Tests` THEN kein Testfall meldet sich mit echten Schlüsseln und falschem Passwort an.
-- [ ] `./verify.sh` zeigt `VERIFY: PASS`.
-
 ## Aus banking-import-d0fey (2026-11-12)
 - Die Tabelle `sync_transactions` liest und schreibt niemand mehr; `TransactionStatus` (`ManualCategorized`, `Imported`) ist im Abruf weitgehend tot. Aufräumen samt Migration.
 - Der Satz „<n> sichere Duplikate übersprungen“ zählt auch Umsätze, die schon vor BB in YNAB standen; bei jedem Abruf im Zeitraum kommen sie wieder.

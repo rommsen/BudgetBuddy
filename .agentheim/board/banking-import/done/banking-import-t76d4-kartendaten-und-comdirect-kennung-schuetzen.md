@@ -1,7 +1,7 @@
 ---
 id: banking-import-t76d4
 title: "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-12
@@ -95,3 +95,21 @@ echten Schlüsseln und falschem Passwort bei der Comdirect an (test-doctrine.md 
 - `getSetting` macht aus einem nicht entschlüsselbaren Wert `None`. Nach der Task gilt das auch für Benutzername und
   Client-ID; bei einem gewechselten Schlüssel zeigt die Karte sie dann als nicht gesetzt, wie heute schon Secret und
   Passwort.
+
+## Outcome
+
+**Testdaten.** Die beiden Memos in `src/Tests/ComdirectDecoderTests.fs` (Fälle „extractCardMerchant: extracts merchant from …“) tragen jetzt erfundene Händler („Beispiel Buchladen GmbH“, „Muster Café“), keine Telefonnummer, eine maskierte Kartennummer aus Nullen und frei gewählte Tage. Geprüft wird weiter der Händler vor dem ersten Komma. Die Git-Historie bleibt unverändert (Entscheidung Roman).
+
+**Wächter.** `src/Tests/StructureGuardTests.fs`, Liste „Struktur-Wächter: keine Kartennummern im öffentlichen Repo“: liest über `git ls-files -z -- src scripts standards .agentheim` alle versionierten Dateien, überspringt Binärdateien (NUL-Byte) und meldet je Treffer nur `Pfad:Zeile` (`findCardNumberLines`, `formatCardNumberHits`). Gesucht werden eine maskierte Kartennummer (4 Ziffern, 2 Ziffern, `XX`, `XXXX`, 4 Ziffern, mit oder ohne Leerzeichen, `x` groß oder klein) und eine Luhn-gültige 16-stellige Nummer in Vierergruppen mit Leerzeichen oder Bindestrich; lauter Nullen sind kein Treffer, Buchstaben oder Bindestrich am Rand schließen Guid-Teile aus. Gegenproben über feste Texte (die Nummern werden zur Laufzeit zusammengesetzt, damit die Testdatei selbst keinen Treffer trägt): maskiert mit und ohne Leerzeichen und mit kleinem x, Luhn-gültig mit Leerzeichen und Bindestrich, Nullen, Luhn-ungültig, Guid, Meldung ohne Ziffern. Wächter gegen den Wächter: mehr als 100 Dateien gefunden.
+Einzige Ausnahme (`cardNumberAllowList`): die Task-Datei von banking-import-t76d4 selbst in jeder Spalte des Boards, weil ihr Akzeptanzkriterium die Beispielform zitiert, gegen die der Wächter rot werden muss. Ohne die Ausnahme wäre der Wächter auf `main` nach dem Verschieben nach `done/` rot.
+Gegenprobe: mit dem alten Memo in `ComdirectDecoderTests.fs` wurde der Wächter rot und nannte nur `src/Tests/ComdirectDecoderTests.fs:197`.
+
+**Comdirect-Kennung verschlüsselt.** `saveComdirectCredentialsWith` (`src/Server/Api.fs`) schreibt `comdirect_client_id` und `comdirect_username` mit `encrypted = true`. Die Leser sind unverändert. Regressionstest in `src/Tests/SettingsSecretsTests.fs` („Neue Comdirect-Zugangsdaten liegen alle vier verschlüsselt und lesen sich als Klartext“); die `SettingsProbe` schreibt dafür die Spalte `encrypted` mit (`IsEncrypted`). Mit `false` beim Benutzernamen war er rot.
+
+**Bestand beim Serverstart.** `Persistence.Settings.encryptPlainSettingsWith` (`src/Server/Persistence.fs`) mit Ports `PlainSettingEncryptionPorts` (ReadPlain, WriteEncrypted, Encrypt, Log) für `comdirectIdentityKeys`. Scheitert das Verschlüsseln eines Werts, wird nichts geschrieben und genau eine Logzeile ohne Wert ausgegeben; jede Ausnahme wird gefangen, ebenfalls mit einer Logzeile ohne Wert. `WriteEncrypted` ersetzt per `UPDATE … WHERE encrypted = 0 AND value = @plain` nur den gelesenen Klartext. `livePlainSettingEncryptionPorts readEnvironment` verschlüsselt nur mit gesetztem `BUDGETBUDDY_ENCRYPTION_KEY` (der Maschinen-Fallback von `Encryption` zählt hier als kein Schlüssel). `encryptStoredComdirectIdentity ()` ist in `src/Server/Program.fs` direkt nach `Persistence.initializeDatabase()` angeschlossen.
+Tests: sechs Fälle über die Ports in `SettingsSecretsTests.fs` (beide verschlüsselt mit gleichem Klartext, zweiter Lauf schreibt nichts, schon verschlüsselter Wert unberührt, ohne Schlüssel bleiben beide samt einer Logzeile ohne Wert, Lesefehler wirft nicht, ohne Bestand nichts), zwei Fälle für die Live-Ports auf der In-Memory-DB mit eigenem Schlüssel je Fall (mit Schlüssel verschlüsselt und gleicher Klartext über `readEncryptedSetting`, zweiter Lauf gleich; ohne Schlüssel bleibt der Klartext). Anschluss in `Program.fs`: Wächter `isComdirectIdentityEncryptionWired` in `StructureGuardTests.fs` mit Gegenbeweis (fehlt, vor `initializeDatabase`, nach `app.Run`, nur im Kommentar). Mit gelöschtem Aufruf in `Program.fs` war der Wächter rot.
+Live-Anschlüsse (Doktrin Punkt 3): `livePlainSettingEncryptionPorts` per Verhaltenstest auf der In-Memory-DB; `encryptStoredComdirectIdentity` ruft sie mit `Environment.GetEnvironmentVariable` (Einzeiler, nicht eigens belegt); `Program.fs` per Strukturwächter.
+
+**Integrationstest.** Der Fall „handles invalid credentials gracefully“ in `src/Tests/ComdirectIntegrationTests.fs` ist gelöscht; das Urteil über 400 und 401 prüft `ComdirectHttpTests.fs` gegen die Fake-Bank. Beim Integrieren bitte die Zeile „Integrationstest mit echten Schlüsseln und falschem Passwort entfernen“ in der Kann-Sammlung banking-import-asr13 streichen.
+
+**Gate.** `./verify.sh`: `VERIFY: PASS` (dotnet 7156 grün, 17 opt-in-Integrationstests übersprungen, node 394 grün). `npm run check:readme-delta -- --bc banking-import --delta <datei>` endet mit Exit 0, „Ganz nachlesen: keine Einträge“. Keine Handänderungen, keine sichtbare UI-Änderung, kein Prüflisten-Punkt.

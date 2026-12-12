@@ -1704,3 +1704,148 @@ let ingFetchRunWiringGuardTests =
             let commented = real.Split('\n') |> Array.map (fun line -> "// " + line) |> String.concat "\n"
             Expect.equal (findMissingIngFetchRunWirings commented).Length 4 "nur im Kommentar"
     ]
+
+// ============================================================================
+// Kartennummern im öffentlichen Repo (banking-import-t76d4)
+// ============================================================================
+
+// Bis banking-import-t76d4 standen in ComdirectDecoderTests.fs Memos aus echten Kartenzahlungen mit einem maskierten
+// Kartennummer-Fragment. Der Wächter durchsucht die versionierten Textdateien nach einer maskierten Kartennummer
+// (vier Ziffern, zwei Ziffern, `XX`, `XXXX`, vier Ziffern) und nach einer Luhn-gültigen 16-stelligen Nummer in
+// Vierergruppen. Lauter Nullen gelten als erfunden. Gemeldet werden Datei und Zeile, nie die Ziffern: die Ausgabe
+// landet im JUnit-Bericht.
+
+let private maskedCardNumber =
+    Regex(@"(?<![0-9])([0-9]{4}) ?([0-9]{2})[Xx]{2} ?[Xx]{4} ?([0-9]{4})(?![0-9])")
+
+// Buchstaben und Bindestrich davor oder dahinter schließen Teile einer Guid aus.
+let private groupedCardNumber =
+    Regex(@"(?<![0-9A-Za-z-])([0-9]{4})([ -])([0-9]{4})\2([0-9]{4})\2([0-9]{4})(?![0-9A-Za-z-])")
+
+let private allZero (digits: string) = digits |> Seq.forall (fun c -> c = '0')
+
+let private passesLuhn (digits: string) =
+    let sum =
+        digits
+        |> Seq.rev
+        |> Seq.mapi (fun i c ->
+            let d = int c - int '0'
+            if i % 2 = 1 then (let doubled = d * 2 in if doubled > 9 then doubled - 9 else doubled) else d)
+        |> Seq.sum
+    sum % 10 = 0
+
+/// Zeilennummern (ab 1) in `text`, die eine maskierte oder eine Luhn-gültige Kartennummer tragen.
+let findCardNumberLines (text: string) : int list =
+    text.Replace("\r\n", "\n").Split('\n')
+    |> Array.indexed
+    |> Array.filter (fun (_, line) ->
+        let masked =
+            maskedCardNumber.Matches line
+            |> Seq.exists (fun m -> not (allZero (m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value)))
+        let grouped =
+            groupedCardNumber.Matches line
+            |> Seq.exists (fun m ->
+                let digits = m.Groups[1].Value + m.Groups[3].Value + m.Groups[4].Value + m.Groups[5].Value
+                not (allZero digits) && passesLuhn digits)
+        masked || grouped)
+    |> Array.map (fun (index, _) -> index + 1)
+    |> Array.toList
+
+/// Meldung je Treffer: Pfad und Zeile, ohne den Inhalt der Zeile.
+let formatCardNumberHits (path: string) (lines: int list) : string list =
+    lines |> List.map (fun line -> $"{path}:{line}")
+
+// Die Task-Datei von banking-import-t76d4 nennt im Kriterium die Beispielform, gegen die der Wächter rot werden muss.
+let private cardNumberAllowList : Regex list =
+    [ Regex(@"^\.agentheim/board/banking-import/[a-z]+/banking-import-t76d4-[^/]*\.md$") ]
+
+/// Versionierte Dateien unter `src/`, `scripts/`, `standards/` und `.agentheim/` (über `git ls-files`), ohne
+/// Binärdateien (NUL-Byte). Pfad relativ zur Wurzel und Inhalt.
+let private versionedTextFiles () : (string * string) list =
+    let psi =
+        Diagnostics.ProcessStartInfo(
+            "git", "ls-files -z -- src scripts standards .agentheim",
+            WorkingDirectory = repoRoot,
+            RedirectStandardOutput = true,
+            UseShellExecute = false)
+    use proc = Diagnostics.Process.Start psi
+    let output = proc.StandardOutput.ReadToEnd()
+    proc.WaitForExit()
+    if proc.ExitCode <> 0 then failwith $"git ls-files endete mit {proc.ExitCode}"
+    output.Split('\000', StringSplitOptions.RemoveEmptyEntries)
+    |> Array.toList
+    |> List.filter (fun rel -> File.Exists(Path.Combine(repoRoot, rel)))
+    |> List.choose (fun rel ->
+        let bytes = File.ReadAllBytes(Path.Combine(repoRoot, rel))
+        if Array.contains 0uy bytes then None else Some (rel, Encoding.UTF8.GetString bytes))
+
+[<Tests>]
+let cardNumberGuardTests =
+    // Teile einer Nummer werden zur Laufzeit zusammengesetzt, damit diese Datei selbst keinen Treffer trägt.
+    let join (parts: string list) (separator: string) = String.concat separator parts
+    testList "Struktur-Wächter: keine Kartennummern im öffentlichen Repo (banking-import-t76d4)" [
+        testCase "Keine versionierte Textdatei trägt eine maskierte oder Luhn-gültige Kartennummer" <| fun () ->
+            let files = versionedTextFiles ()
+            Expect.isGreaterThan files.Length 100 "Suchlauf findet die versionierten Dateien (Wächter gegen den Wächter)"
+            let hits =
+                files
+                |> List.filter (fun (rel, _) -> not (cardNumberAllowList |> List.exists (fun r -> r.IsMatch rel)))
+                |> List.collect (fun (rel, text) -> formatCardNumberHits rel (findCardNumberLines text))
+            Expect.isEmpty hits "Kartennummer gefunden, durch erfundene Werte ersetzen (Nullen sind erlaubt)"
+
+        testCase "Gegenbeweis: eine maskierte Kartennummer wird gefunden, auch ohne Leerzeichen und mit kleinem x" <| fun () ->
+            let spaced = join [ "1234"; "56XX"; "XXXX"; "7890" ] " "
+            Expect.equal (findCardNumberLines $"Karte Nr. {spaced} Kartenzahlung") [ 1 ] "mit Leerzeichen"
+            Expect.equal (findCardNumberLines (join [ "1234"; "56XX"; "XXXX"; "7890" ] "")) [ 1 ] "ohne Leerzeichen"
+            Expect.equal (findCardNumberLines (join [ "1234"; "56xx"; "xxxx"; "7890" ] " ")) [ 1 ] "kleines x"
+            Expect.equal (findCardNumberLines $"erste\nzweite\n{spaced}") [ 3 ] "nennt die Zeile"
+
+        testCase "Gegenbeweis: eine Luhn-gültige Nummer in Vierergruppen wird gefunden" <| fun () ->
+            let groups = [ "4111"; "1111"; "1111"; "1111" ]
+            Expect.equal (findCardNumberLines (join groups " ")) [ 1 ] "mit Leerzeichen"
+            let dashed = join groups "-"
+            Expect.equal (findCardNumberLines $"x\n{dashed}") [ 2 ] "mit Bindestrich"
+
+        testCase "Gegenbeweis: Nullen, eine Luhn-ungültige Nummer und eine Guid sind kein Treffer" <| fun () ->
+            Expect.isEmpty (findCardNumberLines (join [ "0000"; "00XX"; "XXXX"; "0000" ] " ")) "maskierte Nullen"
+            Expect.isEmpty (findCardNumberLines (join [ "0000"; "0000"; "0000"; "0000" ] " ")) "Nullen in Gruppen"
+            Expect.isEmpty (findCardNumberLines (join [ "4111"; "1111"; "1111"; "1112" ] " ")) "Luhn-ungültig"
+            Expect.isEmpty (findCardNumberLines "3f2504e0-4f89-11d3-9a0c-0305e82c3301") "Guid"
+            Expect.isEmpty (findCardNumberLines (join [ "abcd4111"; "1111"; "1111"; "1111abcdef01" ] "-")) "Guid mit Ziffernblöcken"
+
+        testCase "Die Meldung nennt Datei und Zeile, nicht die Ziffern" <| fun () ->
+            let masked = join [ "1234"; "56XX"; "XXXX"; "7890" ] " "
+            let text = $"a\n{masked}"
+            let messages = formatCardNumberHits "datei.txt" (findCardNumberLines text)
+            Expect.equal messages [ "datei.txt:2" ] "Datei und Zeile"
+            Expect.isFalse (messages |> List.exists (fun m -> m.Contains "7890")) "keine Ziffern der Nummer"
+    ]
+
+// ============================================================================
+// Comdirect-Kennung beim Start verschlüsseln (banking-import-t76d4)
+// ============================================================================
+
+/// `Program.fs` verschlüsselt nach `Persistence.initializeDatabase` und vor `app.Run` den Bestand von Client-ID und
+/// Benutzername der Comdirect. Das Verhalten prüft `SettingsSecretsTests.fs` über die Ports, hier nur der Anschluss.
+let isComdirectIdentityEncryptionWired (program: string) : bool =
+    Regex.IsMatch(
+        fst (lex program),
+        @"Persistence\.initializeDatabase\s*\(\s*\)[\s\S]*?Persistence\.Settings\.encryptStoredComdirectIdentity\s*\(\s*\)[\s\S]*?app\.Run\s*\(")
+
+[<Tests>]
+let comdirectIdentityEncryptionWiringTests =
+    testList "Struktur-Wächter: der Serverstart verschlüsselt die Comdirect-Kennung (banking-import-t76d4)" [
+        testCase "Program.fs verschlüsselt den Bestand nach dem Anlegen der Datenbank" <| fun () ->
+            let program = serverSources "Program.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isComdirectIdentityEncryptionWired program) "sonst bleibt der Bestand im Klartext"
+
+        testCase "Gegenbeweis: fehlender, zu früher oder auskommentierter Aufruf wird erkannt" <| fun () ->
+            let init = "Persistence.initializeDatabase()"
+            let call = "Persistence.Settings.encryptStoredComdirectIdentity ()"
+            let run = "app.Run()"
+            Expect.isTrue (isComdirectIdentityEncryptionWired $"{init}\n{call}\n{run}") "richtig"
+            Expect.isFalse (isComdirectIdentityEncryptionWired $"{init}\n{run}") "fehlt"
+            Expect.isFalse (isComdirectIdentityEncryptionWired $"{call}\n{init}\n{run}") "vor dem Anlegen der Datenbank"
+            Expect.isFalse (isComdirectIdentityEncryptionWired $"{init}\n{run}\n{call}") "nach app.Run"
+            Expect.isFalse (isComdirectIdentityEncryptionWired $"{init}\n// {call}\n{run}") "nur im Kommentar"
+    ]

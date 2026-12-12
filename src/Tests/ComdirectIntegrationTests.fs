@@ -123,48 +123,6 @@ let integrationTests =
                     printfn "Refresh abgelehnt, wie von Phase 3 erwartet: %s" reason
                 | outcome -> failtestf "Sonde beendet: %A" outcome
 
-        testCase "handles invalid credentials gracefully" <| fun () ->
-            // Ruft die echte Comdirect-API auf, lief bis infrastructure-am805 ohne Schalter,
-            // sobald die API-Schlüssel in .env standen (Fund des Netz-Wächters,
-            // NetworkCallGuardTests.fs).
-            if not (shouldRunIntegrationTests()) then
-                Tests.skiptest "RUN_INTEGRATION_TESTS not set to 'true' - skipping integration test (set RUN_INTEGRATION_TESTS=true in .env to enable)"
-
-            // Ein paralleler Login könnte die Sitzung der Sonde beenden.
-            if (selectedProbePhase()).IsSome then
-                Tests.skiptest "COMDIRECT_PROBE gesetzt: kein paralleler Login neben der Sonde"
-
-            match getApiKeys() with
-            | None ->
-                Tests.skiptest "COMDIRECT_CLIENT_ID and COMDIRECT_CLIENT_SECRET not set in .env - skipping test"
-            | Some apiKeys ->
-                async {
-                    let invalidCredentials: ComdirectSettings = {
-                        ClientId = apiKeys.ClientId
-                        ClientSecret = apiKeys.ClientSecret
-                        Username = "invalid-username"
-                        Password = "invalid-password"
-                        AccountId = None
-                    }
-
-                    // Nur Schritt 1: dieser Aufruf kann keine TAN-Challenge starten.
-                    let! result = initOAuth invalidCredentials apiKeys
-
-                    match result with
-                    | Ok _ ->
-                        failtestf "Should have failed with invalid credentials"
-                    | Error (ComdirectError.InvalidCredentials) ->
-                        () // Expected error
-                    | Error (ComdirectError.AuthenticationFailed _) ->
-                        () // Also acceptable
-                    | Error (ComdirectError.NetworkError (400, msg)) when msg.Contains("invalid_grant") ->
-                        () // Also acceptable (400 with invalid_grant)
-                    | Error (ComdirectError.NetworkError (401, _)) ->
-                        () // Also acceptable (401 Unauthorized)
-                    | Error err ->
-                        failtestf "Unexpected error type: %A" err
-                } |> Async.RunSynchronously
-
         // Note: Interactive tests with Console.ReadLine() don't work in dotnet test.
         // Use scripts/test-comdirect.fsx for manual end-to-end testing with TAN confirmation.
     ]

@@ -85,6 +85,8 @@ let main args =
 
     // Initialize database (creates tables if they don't exist)
     Persistence.initializeDatabase()
+    // Client-ID und Benutzername der Comdirect lagen bis banking-import-t76d4 im Klartext: einmal verschlüsseln.
+    Persistence.Settings.encryptStoredComdirectIdentity ()
     EventStore.initializeSchema()
     Ledger.Persistence.initializeLedgerSchema()
     Budgeting.Persistence.initializeBudgetingSchema()
