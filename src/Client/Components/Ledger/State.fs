@@ -174,6 +174,7 @@ let init () : Model * Cmd<Msg> =
         SplitEditor = None
         QuickAddAccount = NotAsked
         WithoutYnab = false
+        YnabModeKnown = false
         TransferTargets = NotAsked
         Capture = None
         DiscardingCaptured = Set.empty
@@ -2599,8 +2600,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // gegen einen zweiten Tab oder einen zeitgleichen Lauf-nach-Push.
         let model' = { model with LastMirrorRun = Success status }
         // Ohne YNAB (ynab-sync-hvgyk) läuft kein Spiegel: der Stand bleibt alt, ein Lauf antwortete nur „BB läuft ohne
-        // YNAB.“ und meldete sich als gescheitert.
-        if not model.WithoutYnab && not model.MirrorRunning && isMirrorStale DateTime.UtcNow status then
+        // YNAB.“ und meldete sich als gescheitert. Solange die Einstellungen nicht bekannt sind, auch nicht; kommen sie
+        // danach „mit YNAB“, prüft der Root die Frische noch einmal (`State.recheckMirrorCmd`).
+        if model.YnabModeKnown && not model.WithoutYnab && not model.MirrorRunning && isMirrorStale DateTime.UtcNow status then
             // Auch der Lauf im Hintergrund meldet sich in der Leiste, bis sein Ergebnis die Meldung ersetzt (ledger-gwr9j).
             // Er ist keine Aktion: eine stehende Meldung mit Knopf („Rückgängig“) ersetzt er nicht.
             { model' with MirrorRunning = true; MirrorInBackground = true }, Cmd.ofMsg RunMirror, PostFeedbackIfFree mirrorRunningFeedback

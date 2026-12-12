@@ -79,6 +79,72 @@ let rootTests =
             Expect.isFalse (withoutYnabOf (Success (settings None))) "mit YNAB"
             Expect.isTrue (withoutYnabOf (Success (settings (Some since)))) "ohne YNAB"
         }
+
+        // Review zu ynab-sync-hvgyk: beim Kaltstart auf `#/ledger` kam der Spiegel-Stand vor den Einstellungen an, und
+        // der Lauf im Hintergrund startete trotz „ohne YNAB“ („Spiegeln gescheitert: BB läuft ohne YNAB.“). Aufgezählt
+        // wird jede Reihenfolge von Einstellungen und Antworten auf das Lesen des Spiegel-Stands durch das echte Root-
+        // `update` (Doktrin Punkt 20). Das Orakel: ein Lauf startet nie, solange die Einstellungen fehlen, nie ohne YNAB,
+        // und mit YNAB am Ende genau einmal.
+        test "der Spiegel läuft im Hintergrund erst, wenn die Einstellungen „mit YNAB“ sagen, in jeder Reihenfolge" {
+            let stale = { RanAt = DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc); Outcome = MirrorRunFailed "alt" }
+            // Nur `Cmd.ofMsg`, `Cmd.map` und `Cmd.batch` werden ausgeführt; ein Abruf steckt hinter einem Lambda des
+            // Kassenbuchs und wird hier nicht gestartet, seine Antwort schickt der Test selbst.
+            let dispatched (cmd: Elmish.Cmd<State.Msg>) =
+                let sent = ResizeArray<State.Msg>()
+                cmd |> List.iter (fun effect -> effect sent.Add)
+                List.ofSeq sent
+            let isRun msg = match msg with State.LedgerMsg Components.Ledger.Types.RunMirror -> true | _ -> false
+            let isReload msg = match msg with State.LedgerMsg Components.Ledger.Types.LoadMirrorStatus -> true | _ -> false
+            let mutable walks = 0
+            for withoutYnabSince in [ None; Some since ] do
+                let start =
+                    let root = rootModel ()
+                    { root with
+                        CurrentPage = Page.Ledger
+                        // Die Konten der Karte „Konten“ laden schon: so baut `SettingsLoaded` keinen Abruf.
+                        Settings = { root.Settings with Settings = Loading; IngYnabAccounts = Loading }
+                        Ledger = { root.Ledger with LastMirrorRun = Loading; MirrorStatusGeneration = 1 } }
+                // `pending`: die Generation eines offenen Lesens des Spiegel-Stands. `runs`: gestartete Läufe.
+                let rec explore (model: State.Model) (settingsDelivered: bool) (pending: int option) (runs: int) (path: string list) =
+                    let step (name: string) (msg: State.Msg) (settingsNow: bool) =
+                        let next, cmd = State.update msg model
+                        let sent = dispatched cmd
+                        let runs' = runs + (sent |> List.filter isRun |> List.length)
+                        let path' = name :: path
+                        let where = String.concat " > " (List.rev path')
+                        if not settingsNow then Expect.equal runs' 0 $"kein Lauf vor den Einstellungen: {where}"
+                        if withoutYnabSince.IsSome then Expect.equal runs' 0 $"kein Lauf ohne YNAB: {where}"
+                        // Ein neues Lesen läuft synchron durch das Kassenbuch und erhöht die Generation.
+                        let next, pending' =
+                            if sent |> List.exists isReload then
+                                let reloaded, _ = State.update (State.LedgerMsg Components.Ledger.Types.LoadMirrorStatus) next
+                                reloaded, Some reloaded.Ledger.MirrorStatusGeneration
+                            else
+                                next, (if name = "Spiegel-Stand" then None else pending)
+                        explore next settingsNow pending' runs' path'
+                    let mutable moved = false
+                    if not settingsDelivered then
+                        moved <- true
+                        step
+                            "Einstellungen"
+                            (State.SettingsMsg (Components.Settings.Types.SettingsLoaded (Ok (settings withoutYnabSince))))
+                            true
+                    match pending with
+                    | Some generation ->
+                        moved <- true
+                        step
+                            "Spiegel-Stand"
+                            (State.LedgerMsg (Components.Ledger.Types.MirrorStatusLoaded (generation, Ok (Some stale))))
+                            settingsDelivered
+                    | None -> ()
+                    if not moved then
+                        walks <- walks + 1
+                        let where = String.concat " > " (List.rev path)
+                        let expected = if withoutYnabSince.IsSome then 0 else 1
+                        Expect.equal runs expected $"Läufe am Ende ({where})"
+                explore start false (Some 1) 0 []
+            Expect.equal walks 4 "beide Reihenfolgen je Schalterstand"
+        }
     ]
 
 // --------------------------------------------
@@ -186,7 +252,7 @@ let ledgerTests =
             let stale = Some { RanAt = DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc); Outcome = MirrorRunFailed "BB läuft ohne YNAB." }
             let after withoutYnab =
                 let model, _ = Components.Ledger.State.init ()
-                let model = { model with WithoutYnab = withoutYnab; MirrorStatusGeneration = 1 }
+                let model = { model with WithoutYnab = withoutYnab; YnabModeKnown = true; MirrorStatusGeneration = 1 }
                 let next, _, _ = Components.Ledger.State.update (Components.Ledger.Types.MirrorStatusLoaded (1, Ok stale)) model
                 next.MirrorRunning
             Expect.isFalse (after true) "ohne YNAB kein Lauf"

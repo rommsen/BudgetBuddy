@@ -2221,6 +2221,11 @@ type Model = {
     /// YNAB-Texte und „Jetzt spiegeln“ aus.
     WithoutYnab: bool
 
+    /// Sind die Einstellungen geladen, ist `WithoutYnab` also bekannt? Der Root setzt es mit `WithoutYnab`. Solange
+    /// nicht, startet `MirrorStatusLoaded` keinen Lauf im Hintergrund: beim Kaltstart auf dem Kassenbuch kann der
+    /// Spiegel-Stand vor den Einstellungen ankommen (Review zu ynab-sync-hvgyk).
+    YnabModeKnown: bool
+
     /// Die Konten des Budgets für das Übertrag-Ziel je Zeile; der Editor zeigt davon die offenen
     /// Budget-Konten (`openOnBudgetAccounts`).
     TransferTargets: RemoteData<YnabAccount list>

@@ -38,7 +38,8 @@ let private rootModel (page: Page) : State.Model =
       Settings = settings
       Fetch = Components.Fetch.Types.init
       Rules = rules
-      Ledger = ledger
+      // Die Einstellungen sind bekannt („mit YNAB“): sonst startet der Spiegel-Lauf im Hintergrund nicht.
+      Ledger = { ledger with YnabModeKnown = true }
       Budget = Components.Budget.State.init ()
       Overview = Components.Overview.Types.init
       Reports = Components.Reports.Types.initAt (System.DateTime(2026, 12, 1))
