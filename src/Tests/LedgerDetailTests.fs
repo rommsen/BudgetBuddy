@@ -385,6 +385,22 @@ let noticeTests =
                 "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                 "Zeitpunkt der Löschung in BB"
 
+        // Gelöscht, wiederhergestellt, wieder gelöscht: die Leiste nennt die zweite Löschung, die heute gilt
+        // (ledger-k2p9w, `removedAtOf` nimmt die jüngste Zeile mit `Removes`).
+        testCase "nach Löschen, Wiederherstellen und erneutem Löschen nennt die Leiste die zweite Löschung" <| fun () ->
+            let firstDeletedAt = DateTime(2026, 9, 11, 8, 20, 0, DateTimeKind.Local)
+            let secondDeletedAt = DateTime(2026, 9, 14, 17, 45, 0, DateTimeKind.Local)
+            let history =
+                Success
+                    [ { historyLine 1 ImportedFromComdirect "Comdirect-Import: Buchung erfasst" with OccurredAt = firstDeletedAt.AddDays -1.0 }
+                      { historyLine 2 DecidedInBb "In BB gelöscht" with OccurredAt = firstDeletedAt; Removes = true }
+                      { historyLine 3 DecidedInBb "In BB wiederhergestellt" with OccurredAt = firstDeletedAt.AddDays 1.0 }
+                      { historyLine 4 DecidedInBb "In BB gelöscht" with OccurredAt = secondDeletedAt; Removes = true } ]
+            Expect.equal
+                (removedNoticeReason RemovedDeleted history)
+                "Gelöscht am 14.09.2026 17:45. Zählt nicht zum Kontostand."
+                "Zeitpunkt der zweiten Löschung"
+
         testCase "Erneut senden in der Prüfvermerk-Leiste ruft retryReviewMarkWriteBack für diese Buchung" <| fun () ->
             let withFailure = { linked with ReviewMarkWriteBackFailure = Some "YNAB 500" }
             let notice = noticeOf None NotAsked withFailure

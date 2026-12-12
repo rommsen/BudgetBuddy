@@ -249,10 +249,9 @@ type RowStatusMark =
 let rowStatusMark (entry: LedgerEntryView) : RowStatusMark =
     match entry.Removal with
     | Some removal -> RowRemoved removal
-    | None ->
-    if entry.PossibleDuplicate.IsSome then RowPossibleDuplicate
-    elif entry.AwaitsYnab then RowNotInYnab
-    else RowOtherStates
+    | None when entry.PossibleDuplicate.IsSome -> RowPossibleDuplicate
+    | None when entry.AwaitsYnab -> RowNotInYnab
+    | None -> RowOtherStates
 
 /// Die Kennzeichen hinter dem Namen in der Payee-Zelle der PC-Tabelle (ledger-cnaz3, Prototyp Version 17
 /// `ledgerDesk`), vorher in der Spalte Status: das Flag (Lena-Marke oder „Markiert“), dann der Zustand in der
@@ -284,7 +283,7 @@ let private withAccessibleName (fullMeaning: string) (badge: ReactElement) : Rea
 /// Das Gelöscht-Zeichen in der Payee-Zelle der PC-Tabelle: ein gedämpftes Symbol statt des Texts aus `removedBadge`,
 /// damit der Payee-Name Platz behält; `withAccessibleName` trägt das Wort des Grunds nach (ledger-k2p9w). Die
 /// Handy-Zeile behält den Text.
-let private removedStatusIcon (removal: EntryRemovalView) =
+let removedStatusIcon (removal: EntryRemovalView) =
     withAccessibleName (removalWord removal) (
         Badge.view {
             Badge.defaultProps with
@@ -1124,13 +1123,9 @@ let detailNoticeFor
     : DetailNotice option =
     match entry.Removal with
     | Some removal -> Some (RemovedNotice (removal, removedNoticeReason removal history))
-    | None ->
-    if entry.PossibleDuplicate.IsSome then
-        Some PossibleDuplicateNotice
-    elif entry.AwaitsYnab then
-        Some (NotInYnabNotice (notInYnabNoticeReason entry.PushToYnabFailure))
-    else
-        reviewMarkHintFor rowState entry |> Option.map ReviewMarkNotice
+    | None when entry.PossibleDuplicate.IsSome -> Some PossibleDuplicateNotice
+    | None when entry.AwaitsYnab -> Some (NotInYnabNotice (notInYnabNoticeReason entry.PushToYnabFailure))
+    | None -> reviewMarkHintFor rowState entry |> Option.map ReviewMarkNotice
 
 /// Wie `detailNoticeFor`, mit der Kategorie: gelöscht, noch nicht in YNAB und der
 /// Prüfvermerk haben Vorrang, danach "Kategorie nicht in YNAB" (höchstens eine Leiste).
@@ -1375,11 +1370,11 @@ let private historyView (dispatch: Msg -> unit) (entry: LedgerEntryView) (histor
     | Success [] -> HistoryList.empty "Noch keine Einträge"
     | Success lines -> HistoryList.list "detail-history-list" (historyItems lines)
 
-/// Eine in YNAB gelöschte Buchung ist im Detail ein Lesezustand (ledger-q1hw2): gedämpfter
+/// Eine Buchung, die nicht mehr zählt (gelöscht, verworfen, zusammengelegt), ist im Detail ein Lesezustand (ledger-q1hw2): gedämpfter
 /// Betrag und Text, kein Prüf-Knopf; „alle zeigen“ bleibt.
 let detailReadOnly (entry: LedgerEntryView) : bool = entry.Removal.IsSome
 
-/// Zeigt das Detail den Prüf-Knopf? Nicht bei einer in YNAB gelöschten Buchung (sie nimmt keinen
+/// Zeigt das Detail den Prüf-Knopf? Nicht bei einer Buchung, die nicht mehr zählt (sie nimmt keinen
 /// Prüfvermerk an) und nicht bei einer wartenden (ADR 0093 Punkt 6).
 let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
     not (detailReadOnly entry) && (heldLockReason entry).IsNone
@@ -1413,7 +1408,7 @@ let private detailTitleHead (today: DateTime) (model: Model) (entry: LedgerEntry
     Detail.titleHead (payeeLabel entry) (payeeMissing entry) (detailSubtitleFor today (accountNameOf model entry) entry) onClose
 
 /// Die Betragszeile: der Betrag als Knopf, der das Sheet "Betrag" öffnet; gesperrt steht er ohne Pfeil, mit dem
-/// Grund darunter (ADR 0092). Rechts der Prüfstand, nicht bei einer in YNAB gelöschten Buchung: sie ist ein
+/// Grund darunter (ADR 0092). Rechts der Prüfstand, nicht bei einer Buchung, die nicht mehr zählt: sie ist ein
 /// Lesezustand ohne Prüf-Knopf, ein „zu prüfen“ daneben verspräche eine Aktion, die es nicht gibt.
 /// Der Ton der Bestätigung am Feld im Design-System.
 let private noteTone (tone: FeedbackTone) : Feedback.Tone =
@@ -1883,7 +1878,7 @@ let private detailContent (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
       | Some notice -> noticeView dispatch rowState categoryRow (model.PushRetryRows |> Map.tryFind entry.Id) entry notice
       | None -> ()
 
-      // Eine in YNAB gelöschte oder wartende Buchung nimmt keinen Prüfvermerk an: kein Knopf. Der Knopf schickt
+      // Eine Buchung, die nicht mehr zählt, oder eine wartende nimmt keinen Prüfvermerk an: kein Knopf. Der Knopf schickt
       // dieselbe Nachricht wie zuvor der Schalter; Rückmeldung und Rückgängig bleiben (ledger-zfj78).
       if detailReviewSwitchVisible entry then
           let button = detailReviewButtonFor entry
@@ -2587,7 +2582,7 @@ let private keyboardHint () : ReactElement =
 
 /// Die Karte der Handy-Liste mit der Wisch-Geste (ledger-th36h): Wisch nach rechts
 /// markiert eine zu prüfende Buchung als geprüft, Wisch nach links bleibt unbelegt
-/// (Handoff Ablauf 1, Screen 1.2). Eine schon geprüfte oder in YNAB gelöschte Zeile
+/// (Handoff Ablauf 1, Screen 1.2). Eine schon geprüfte Zeile oder eine, die nicht mehr zählt,
 /// bekommt keine Geste. Der barrierefreie Weg ist der Schalter im Detail.
 let private swipeableEntryRow
     (dispatch: Msg -> unit)
@@ -4033,7 +4028,7 @@ type SelectionCategoryLine = {
 }
 
 /// Was die Zusammenfassung über die gewählten Buchungen sagt: die geladenen, unter `Picked` dazu die nicht geladenen
-/// mit ihrem gemerkten Stand (`pickedRowsOutsideWindow`). In YNAB gelöschte Buchungen zählen mit, gehen aber in keine
+/// mit ihrem gemerkten Stand (`pickedRowsOutsideWindow`). Buchungen, die nicht mehr zählen, werden mitgezählt, gehen aber in keine
 /// Summe ein (dieselbe Regel wie `selectionTotals`).
 type SelectionSummary = {
     Count: int

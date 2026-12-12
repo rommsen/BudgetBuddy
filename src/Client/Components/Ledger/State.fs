@@ -483,8 +483,8 @@ type private EntryChange = {
 /// Der eine Weg jeder Einzeländerung an einer Buchung (ledger-mmh7k): Kategorie, Übertrag, Split, Flag, Memo, Betrag,
 /// Payee, Prüfvermerk, jedes Rückgängig und die Neuholung. `before` ist der Stand vor der Antwort (geladene Zeile,
 /// sonst das Detail), `after` der neue. Ersetzt Zeile und Detail. Steht die Buchung auf einer geladenen Seite, bucht
-/// die Summenzeile die Differenz aus neuem und altem Betrag (eine ausgegraute oder in YNAB gelöschte Zeile trägt
-/// nichts bei), danach gilt der Filter neu (`applyFilterEffect` mit dem neuen Betrag: ausgegraut, Treffer, Summe,
+/// die Summenzeile die Differenz aus neuem und altem Betrag (eine ausgegraute Zeile oder eine, die nicht mehr
+/// zählt, trägt nichts bei), danach gilt der Filter neu (`applyFilterEffect` mit dem neuen Betrag: ausgegraut, Treffer, Summe,
 /// `Picked`), und ein verschobener Sortierschlüssel setzt `OrderStale`. Eine Buchung, die nur im Detail steht, ändert
 /// Treffer, Summe, `FilteredOut` und `LocallyRemoved` nie: sie war vielleicht nie im Treffer, und der Versatz der
 /// nächsten Seite stimmte sonst nicht mehr. Rein.

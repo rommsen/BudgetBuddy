@@ -677,8 +677,13 @@ let private badgeSection =
                 note "In BB ersetzt (budgeting-dgrp7): eine Rückschreibung, die eine spätere Entscheidung in BB zurückgezogen hat. Neutral, ohne Wertung: nichts ist schiefgegangen, die neuere Entscheidung gilt."
                 note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung. „in YNAB gelöscht“ nur, solange BB mit YNAB läuft."
                 row [
-                    for removal in [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared ] do
+                    for removal in allRemovalViews do
                         Badge.neutralSmall (removalWord removal)
+                ]
+                note "Am PC steht in der Payee-Zelle der Tabelle nur das gedämpfte Papierkorb-Symbol, damit der Name Platz behält; das Wort des Grunds steht in title und aria-label, Hover zeigt es."
+                row [
+                    for removal in allRemovalViews do
+                        Components.Ledger.View.removedStatusIcon removal
                 ]
                 note "Stand der Bankverbindung (BankConnectionBadge), in Einstellungen und SyncFlow."
                 row [

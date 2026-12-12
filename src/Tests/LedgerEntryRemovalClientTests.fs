@@ -92,5 +92,17 @@ let tests =
                 { Changed = []
                   UnchangedCount = 0
                   Skipped = [ SkipRemoved RemovedDiscarded; SkipRemoved RemovedDeleted; SkipRemoved RemovedDiscarded ] }
-            Expect.equal (categoryBatchSkipReasons outcome) [ "verworfen"; "gelöscht" ] "je Wort einmal"
+            Expect.equal (categoryBatchSkipReasons outcome) [ "gelöscht"; "verworfen" ] "je Wort einmal"
+
+        // Der Toast verspricht eine feste Reihenfolge; vorher kamen die Wörter in der Reihenfolge, in der der Server
+        // die übersprungenen meldete.
+        testCase "der Toast nennt die Wörter in derselben Reihenfolge, egal wie der Server sie meldet" <| fun () ->
+            let outcomeOf skipped : CategoryBatchOutcome = { Changed = []; UnchangedCount = 0; Skipped = skipped }
+            let forward =
+                outcomeOf [ SkipRemoved RemovedMerged; SkipTransfer; SkipRemoved RemovedInYnab; SkipRemoved RemovedDeleted ]
+            let backward =
+                outcomeOf [ SkipRemoved RemovedDeleted; SkipRemoved RemovedInYnab; SkipTransfer; SkipRemoved RemovedMerged ]
+            let expected = [ "Übertrag"; "gelöscht"; "zusammengelegt"; "in YNAB gelöscht" ]
+            Expect.equal (categoryBatchSkipReasons forward) expected "eine Reihenfolge des Servers"
+            Expect.equal (categoryBatchSkipReasons backward) expected "die umgekehrte Reihenfolge"
     ]
