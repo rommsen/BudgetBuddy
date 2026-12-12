@@ -830,7 +830,7 @@ let noCategoriesText (withoutYnab: bool) : string =
 
 /// Der Satz, solange „Targets anwenden“ läuft; ohne YNAB (ynab-sync-hvgyk) ohne „nach YNAB“.
 let applyingText (withoutYnab: bool) : string =
-    if withoutYnab then "Wird angewendet ..." else "Schreibe nach YNAB ..."
+    if withoutYnab then "Wird angewendet …" else "Schreibe nach YNAB ..."
 
 let init () : Model =
     { Frame = NotAsked

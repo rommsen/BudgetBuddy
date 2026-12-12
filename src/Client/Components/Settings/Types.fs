@@ -900,10 +900,14 @@ let topCardOf (model: Model) : TopCard =
 let AccountsCardTitle = "Konten"
 
 [<Literal>]
-let ImportAccountLabel = "Konto für den Import"
+let ImportAccountLabel = "Konto für den Comdirect-Import"
 
 [<Literal>]
 let QuickAddAccountLabel = "Konto für Neue Buchung"
+
+/// Der Erklärsatz unter „Konto für Neue Buchung“, wie unter „Quick-Add-Konto“ der Karte YNAB Verbindung.
+[<Literal>]
+let QuickAddAccountHelp = "Vorbelegt bei „+ Buchung“ ohne Kontofilter"
 
 /// „Ohne YNAB seit 10.01.2027“: der Tag nach Berliner Kalender.
 let withoutYnabSinceText (since: DateTime) : string =

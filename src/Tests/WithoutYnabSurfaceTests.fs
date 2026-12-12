@@ -319,7 +319,7 @@ let budgetTests =
                 "mit YNAB"
         }
         test "Targets anwenden läuft: ohne YNAB ohne „nach YNAB“" {
-            Expect.equal (Components.Budget.Types.applyingText true) "Wird angewendet ..." "ohne YNAB"
+            Expect.equal (Components.Budget.Types.applyingText true) "Wird angewendet …" "ohne YNAB"
             Expect.equal (Components.Budget.Types.applyingText false) "Schreibe nach YNAB ..." "mit YNAB"
         }
         test "Monat ohne sichtbare Kategorie: ohne YNAB ohne „YNAB liefert“" {
