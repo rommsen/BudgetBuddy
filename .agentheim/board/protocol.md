@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:40 -- Capture / Captured: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bestandsreview banking-import 2026-12-12, Gruppe G2: Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot
+
+---
+
 ## 2026-12-12 18:40 -- Capture / Captured: banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
 
 **Type:** Capture
