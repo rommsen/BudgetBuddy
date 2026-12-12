@@ -4,9 +4,26 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-12 14:20. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-12 17:20. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv und ledger-k2p9w samt Review-Fixes.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w und
+ynab-sync-hvgyk samt Review-Fixes.
+
+- **2026-12-12 abends (YNAB verschwindet aus der Oberfläche):** ynab-sync-hvgyk ist integriert (59664560): der Client
+  kennt „ohne YNAB“ aus den Einstellungen des Root (vor dem Laden und bei Ladefehler „mit YNAB“), mit Schalter steht in
+  den Einstellungen die Karte „Konten“ (Comdirect-Import-Konto, Konto für Neue Buchung, „Ohne YNAB seit …“) statt „YNAB
+  Verbindung“, Kassenbuch ohne „Jetzt spiegeln“ und Spiegel-Stand, Budget ohne „Targets nach YNAB schreiben“, Texte der
+  Gruppe 3 ohne YNAB; die „immer“-Sätze zum Import- und Quick-Add-Konto und `NoBbMonthText` sind ohne YNAB formuliert.
+  Neuer Flow `[flow:nach-ohne-ynab]`. Verifier FAIL in Iteration 1 (vier „immer“-Sätze ohne Literal-Test, „Jetzt
+  spiegeln“ im leeren Kassenbuch ohne reine Funktion), PASS in Iteration 2, Sweeps grün. `/review-agents` mit allen vier
+  Agents: 14 Funde in 6 Themen behoben (050c1acd bis 075211ec), darunter die Karte „Konten“ lud ihre Konten nach dem
+  Umschalten nicht, beim Kaltstart konnte der Spiegel trotz „ohne YNAB“ anlaufen, der Ablehnungssatz beim offenen
+  Ersatz war an fünf von sechs Stellen ohne Test; 7 Zeilen in Kann-Sammlungen (ynab-sync 3, ledger 2, budgeting 2), eine
+  Notiz an banking-import-q3v8k; 2 Punkte in die Prüfliste (Sichtprüfung, 3 Fragen und 5 festgelegte Punkte). Gate
+  VERIFY: PASS (dotnet 7140, node 465). Nicht deployt. Die README ledger hat 886 Zeilen (Schwelle 600).
+  **Nächster Schritt:** Prüfliste (Punkte „Oberfläche ohne YNAB“ und „Gelöscht nach Ursache“). Danach deployen (auf
+  Romans Auftrag, `scripts/deploy.sh`) und den Knopf „Ohne YNAB weiter“ drücken; alle Voraussetzungen aus Etappe 4 Punkt 7
+  sind gebaut. Vorschlag weiter: `/architecture-review banking-import`, `modeling` CONSOLIDATE für die README ledger.
 
 - **2026-12-12 nachmittags („Gelöscht“ nach Ursache):** ledger-k2p9w ist integriert (a63b0715): `Entry.Removal` trägt den
   Grund der Löschung statt `DeletedInYnab` (sieben Ursachen, Spalten `removed` und `removal_reason` mit Nachtrag aus dem
@@ -1487,8 +1504,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [x] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, 2026-12-11),
    [x] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4, 2026-12-11), [x] `ynab-sync-t62zr` (Entscheidung „ohne
    YNAB“, alle Stellen hören darauf, 2026-12-12), [x] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
-   ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [x] `ledger-k2p9w` („Gelöscht“ nach Ursache benennen, 2026-12-12), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der
-   Oberfläche, jetzt frei). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
+   ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [x] `ledger-k2p9w` („Gelöscht“ nach Ursache benennen, 2026-12-12), [x] `ynab-sync-hvgyk` (YNAB verschwindet aus der
+   Oberfläche, 2026-12-12). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
    Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
    Konten und Monaten in YNAB vorher von Hand sichern (BB hat dafür noch keinen Ort; Research
