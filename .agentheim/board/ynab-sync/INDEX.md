@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 3
-- **Todo:** 0
+- **Backlog:** 2
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 17
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ynab-sync-hvgyk** — "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)" (feature) — `todo/ynab-sync-hvgyk-ynab-verschwindet-aus-der-oberflaeche.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -47,7 +48,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ynab-sync-hvgyk** — "Ohne YNAB verschwindet YNAB aus der Oberfläche: Texte, Knöpfe, Einstellungen und Hinweise (Etappe 4 Punkt 7)" (feature) — `backlog/ynab-sync-hvgyk-ynab-verschwindet-aus-der-oberflaeche.md`
 - **ynab-sync-k9r4v** — "Kann-Sammlung ynab-sync" (chore) — `backlog/ynab-sync-k9r4v-kann-sammlung-ynab-sync.md`
 <!-- backlog-list:end -->
 

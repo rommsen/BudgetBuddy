@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 14:26 -- Modeling / Promoted: ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)"
+
+**Type:** Modeling / Promote
+**BC:** ynab-sync
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 14:21 -- Work session ended
 
 **Type:** Work / Session end
