@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer, waitForPageLoaded } from "./screenshot-route.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildEntryFixture } from "./ledger-status-column.mjs";
+import { buildSettingsFixture } from "./ledger-filter-bar.mjs";
 
 const TOTAL = 150;
 const payeeOf = (n) => `Scrollzeile ${String(n).padStart(3, "0")}`;
@@ -46,6 +47,10 @@ async function openLedger(viewport, hasTouch) {
 
   await page.route("**/api/**", (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked in this test"}' })
+  );
+  // Der Spiegel-Lauf im Hintergrund wartet auf die Einstellungen „mit YNAB“ (Review zu ynab-sync-hvgyk).
+  await page.route("**/api/SettingsApi/getSettings", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(buildSettingsFixture()) })
   );
   await page.route("**/api/LedgerApi/getLedgerAccounts", (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(accounts) })
