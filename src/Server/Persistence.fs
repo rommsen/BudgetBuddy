@@ -613,6 +613,15 @@ module Rules =
 // Settings Persistence
 // ============================================
 
+/// Die Settings-Schlüssel der Comdirect. Nur hier stehen sie als Text, alle Lese- und Schreibwege nutzen diese Werte
+/// (banking-import-w70sb, Vorbild `IngSettings.userSettingKey`).
+module ComdirectSettingKeys =
+    let clientId = "comdirect_client_id"
+    let clientSecret = "comdirect_client_secret"
+    let username = "comdirect_username"
+    let password = "comdirect_password"
+    let accountId = "comdirect_account_id"
+
 module Settings =
     [<CLIMutable>]
     type SettingRow = {
@@ -726,7 +735,7 @@ module Settings =
 
     /// Client-ID und Benutzername der Comdirect. Bis banking-import-t76d4 lagen sie im Klartext, seitdem schreibt
     /// `saveComdirectCredentialsWith` sie verschlüsselt wie Secret und PIN.
-    let comdirectIdentityKeys = [ "comdirect_client_id"; "comdirect_username" ]
+    let comdirectIdentityKeys = [ ComdirectSettingKeys.clientId; ComdirectSettingKeys.username ]
 
     /// Ports für das Verschlüsseln gespeicherter Klartextwerte. `ReadPlain` liefert nur einen unverschlüsselten Wert
     /// (ein schon verschlüsselter gilt als nicht vorhanden), `WriteEncrypted key plain cipher` ersetzt ihn nur, solange

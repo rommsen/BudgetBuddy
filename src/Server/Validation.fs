@@ -167,6 +167,13 @@ let validateSyncSettings (settings: SyncSettings) : Result<SyncSettings, string 
 
     if errors.IsEmpty then Ok settings else Error errors
 
+/// Höchstzahl der Sitzungen, die „Historie“ auf einmal liest (`getSyncHistory`); der Client fragt 10.
+let syncHistoryMaxCount = 50
+
+/// Die Anzahl für `getSyncHistory`, begrenzt auf 1 bis `syncHistoryMaxCount`, bevor sie an `LIMIT` geht.
+let syncHistoryCountOf (count: int) : int =
+    max 1 (min syncHistoryMaxCount count)
+
 /// Die Farbe für "Lena fragen" (ADR 0056, Punkt 1): `None` löscht die Einstellung, sonst
 /// muss es eine der sechs YNAB-Flag-Farben sein.
 let validateLenaFlagColor (color: string option) : Result<string option, string> =

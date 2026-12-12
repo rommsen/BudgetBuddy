@@ -914,8 +914,14 @@ type SyncError =
     | SessionNotFound of sessionId: Guid
     | ComdirectAuthFailed of reason: string
     | TransactionFetchFailed of message: string
-    | YnabImportFailed of failedCount: int * message: string
+    /// Das Ziel des Buchens (Kassenbuch-Konto des Importkontos) ließ sich nicht auflösen.
+    | ImportTargetUnavailable of message: string
+    /// Das Schreiben ins Kassenbuch scheiterte für `failedCount` Buchungen; der Grund steht im Server-Log.
+    | LedgerBookingFailed of failedCount: int * message: string
     | InvalidSessionState of expected: string * actual: string
+    /// Eine Ausnahme beendete den Lauf (`start_sync`, `confirm_tan`); die Meldung nennt nur den Typ.
+    | RunAborted of operation: string * message: string
+    /// Ein Zustand im Speicher ließ sich nicht schreiben oder löschen (`disconnect_bank`, `cancel_sync`).
     | DatabaseError of operation: string * message: string
 
 /// Errors from Comdirect API operations.

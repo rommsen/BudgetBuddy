@@ -461,6 +461,41 @@ let balanceTests =
             | Ok _ -> failtest "Fehler erwartet"
     ]
 
+// banking-import-w70sb: ein Umsatz ohne `amount.unit` galt still als EUR (query-safety.md: kein stiller Default), und die
+// Konto-Id ging ungeprüft in den URL-Pfad.
+[<Tests>]
+let currencyAndAccountPathTests =
+    testList "Comdirect-Client: Währung und Konto-Id im Pfad" [
+
+        testCase "ein Umsatz ohne Währung gilt als EUR und meldet eine Logzeile ohne Inhalt der Buchung" <| fun () ->
+            let json = """{"values":[{"bookingDate":"2026-01-10","amount":{"value":"-12.34"},"reference":"REF-OHNE-UNIT","remittanceInfo":"01Laden Nord"}]}"""
+            let lines = ResizeArray<string>()
+            match Thoth.Json.Net.Decode.fromString (transactionsDecoderWith lines.Add) json with
+            | Ok [ transaction ] ->
+                Expect.equal transaction.Amount { Amount = -12.34m; Currency = "EUR" } "als EUR gelesen"
+                Expect.equal (List.ofSeq lines) [ "Umsatz ohne Währung, als EUR gelesen" ] "eine Logzeile"
+                for content in [ "REF-OHNE-UNIT"; "Laden"; "12.34"; "2026" ] do
+                    Expect.isFalse (lines |> Seq.exists (fun l -> l.Contains content)) $"'{content}' steht nicht im Log"
+            | other -> failtestf "ein Umsatz erwartet: %A" other
+
+        testCase "ein Umsatz mit Währung meldet nichts" <| fun () ->
+            let lines = ResizeArray<string>()
+            match Thoth.Json.Net.Decode.fromString (transactionsDecoderWith lines.Add) (pageOf [ "2026-01-10", "REF-MIT-UNIT" ]) with
+            | Ok [ transaction ] ->
+                Expect.equal transaction.Amount.Currency "EUR" "aus unit"
+                Expect.isEmpty lines "keine Logzeile"
+            | other -> failtestf "ein Umsatz erwartet: %A" other
+
+        testCase "eine Konto-Id mit / und ? landet kodiert im Pfad der Umsatzanfrage" <| fun () ->
+            use bank = bankAnswering 200 """{"values":[]}"""
+            withClient bank (fun c -> getFirstTransactionsPageWith c requestInfo oldTokens "kon/to?x=1") |> ignore
+            Expect.equal
+                (bank.Calls |> Seq.map fst |> List.ofSeq)
+                [ "/api/banking/v1/accounts/kon%2Fto%3Fx%3D1/transactions" ]
+                "die Konto-Id als ein Pfadsegment"
+            Expect.equal (List.ofSeq bank.Queries) [ "?transactionState=BOOKED&paging-first=0" ] "die Abfrage unverändert"
+    ]
+
 /// Antwort 429 (zu viele Anfragen), wahlweise mit `Retry-After`.
 let private tooManyRequests (retryAfter: Headers.RetryConditionHeaderValue option) () =
     let response = new HttpResponseMessage(enum<HttpStatusCode> 429, Content = new StringContent(""))

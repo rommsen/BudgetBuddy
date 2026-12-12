@@ -457,8 +457,8 @@ let startSyncTests =
             let probe = Probe(connected)
             probe.DuringFetch <- fun () -> async { failwith "kaputt" }
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.DatabaseError ("start_sync", _)) -> ()
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | Error (SyncError.RunAborted ("start_sync", _)) -> ()
+            | other -> failtestf "RunAborted erwartet: %A" other
             Expect.equal probe.Sessions.Status (Some (Failed "Der Abruf brach mit einem internen Fehler ab (Exception). Der Grund steht im Server-Log.")) "Sitzung gescheitert, fester Satz"
 
         testCase "zweiter startSync während des Abrufs: ein Abruf, beide bekommen dasselbe Ergebnis" <| fun () ->
@@ -486,8 +486,8 @@ let startSyncTests =
             let older = probe.Sessions.Open AwaitingTan
             let ports = { probe.Build() with LoadSettings = fun () -> async { return failwith "Einstellungen kaputt" } }
             match startSyncWith ports |> run with
-            | Error (SyncError.DatabaseError ("start_sync", _)) -> ()
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | Error (SyncError.RunAborted ("start_sync", _)) -> ()
+            | other -> failtestf "RunAborted erwartet: %A" other
             Expect.equal probe.Sessions.Status (Some older.Status) "nicht als gescheitert markiert"
 
         // Review-Fund zu banking-import-d0fey: ein Start, der am Gate gewartet hatte, übernahm jede fertige Sitzung,
@@ -534,8 +534,8 @@ let startSyncTests =
             Expect.isTrue (Task.WaitAll([| first :> Task; second :> Task |], hangLimit)) "beide fertig"
             Expect.equal second.Result first.Result "dasselbe Ergebnis"
             match second.Result with
-            | Error (SyncError.YnabImportFailed (_, message)) -> Expect.equal message noTargetMessage "die Meldung"
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            | Error (SyncError.ImportTargetUnavailable message) -> Expect.equal message noTargetMessage "die Meldung"
+            | other -> failtestf "ImportTargetUnavailable erwartet: %A" other
             Expect.equal probe.Fetches 1 "ein Abruf"
 
         // Bug: `cancelSync` wartete am `Cell.Gate`, das der Abruf hält, bis zum Ende des Abrufs.
@@ -705,8 +705,8 @@ let confirmTanTests =
             let ports = probe.Build()
             let session = probe.Sessions.Open AwaitingTan
             match confirmTanWith ports session.Id |> run with
-            | Error (SyncError.DatabaseError ("confirm_tan", _)) -> ()
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | Error (SyncError.RunAborted ("confirm_tan", _)) -> ()
+            | other -> failtestf "RunAborted erwartet: %A" other
             Expect.equal probe.Sessions.Status (Some (Failed "Der Abruf brach mit einem internen Fehler ab (Exception). Der Grund steht im Server-Log.")) "Sitzung gescheitert, fester Satz"
 
         testCase "die Konto-Id fehlt nach der TAN: konkrete Meldung, kein leerer Abruf" <| fun () ->
@@ -908,8 +908,8 @@ let exceptionTextTests =
             let result, log = serverLogOf (fun () -> startSyncWith (probe.Build()) |> run)
             let expected = "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log."
             match result with
-            | Error (SyncError.DatabaseError ("start_sync", message)) -> Expect.equal message expected "fester Satz in der Antwort"
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | Error (SyncError.RunAborted ("start_sync", message)) -> Expect.equal message expected "fester Satz in der Antwort"
+            | other -> failtestf "RunAborted erwartet: %A" other
             Expect.equal probe.Sessions.Status (Some (Failed expected)) "fester Satz in der Sitzung"
             let recorded = Seq.last probe.Sessions.Changed
             Expect.equal recorded.Status (Failed expected) "fester Satz in der Historie"
@@ -923,9 +923,9 @@ let exceptionTextTests =
             let ports = { probe.Build() with LoadSettings = fun () -> async { return raise (InvalidOperationException secret) } }
             let result, log = serverLogOf (fun () -> startSyncWith ports |> run)
             match result with
-            | Error (SyncError.DatabaseError ("start_sync", message)) ->
+            | Error (SyncError.RunAborted ("start_sync", message)) ->
                 Expect.equal message "Der Abruf brach mit einem internen Fehler ab (InvalidOperationException). Der Grund steht im Server-Log." "fester Satz"
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | other -> failtestf "RunAborted erwartet: %A" other
             Expect.stringContains log secret "der Grund steht im Server-Log"
 
         // Bug: der Satz ohne Comdirect-Zugangsdaten ging englisch ins Sheet.
@@ -1109,7 +1109,7 @@ let disconnectBankTests =
             let ports = probe.Build()
             let session = startSyncWith ports |> run |> expectTanRequired
             Expect.equal (disconnectBank ports probe) (Ok ()) "getrennt"
-            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Sync neu starten.")) "die Sitzung sagt, was los ist"
+            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Neu abrufen.")) "die Sitzung sagt, was los ist"
             match confirmTanWith ports session.Id |> run with
             | Error _ -> ()
             | Ok _ -> failtest "confirmTan muss scheitern"
@@ -1120,7 +1120,7 @@ let disconnectBankTests =
             let ports = probe.Build()
             let session = probe.Sessions.Open AwaitingBankAuth
             disconnectBank ports probe |> ignore
-            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Sync neu starten.")) "beendet"
+            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Neu abrufen.")) "beendet"
             Expect.isError (confirmTanWith ports session.Id |> run) "confirmTan scheitert"
 
         testCase "eine beendete Sitzung bleibt beendet, ihre Buchungen stehen im Kassenbuch" <| fun () ->
@@ -1168,7 +1168,7 @@ let disconnectBankTests =
             bank.Release ()
             Expect.isTrue (disconnected.Wait hangLimit) "das Trennen endet"
             Expect.isTrue (start.Wait hangLimit) "der Start endet"
-            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Sync neu starten.")) "die Sitzung endet sichtbar"
+            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Neu abrufen.")) "die Sitzung endet sichtbar"
             Expect.equal (connectionState probe.Connection) Disconnected "keine Challenge nach dem Trennen"
 
         // Bug: Die Sitzung endete, obwohl die Verbindung weiterlebte. Die offene TAN war damit verloren.
@@ -1182,6 +1182,45 @@ let disconnectBankTests =
                 Expect.stringContains message "Exception" "der Typname reicht zur Einordnung"
             | other -> failtestf "DatabaseError erwartet: %A" other
             Expect.equal probe.Sessions.Status (Some AwaitingTan) "die Sitzung wartet weiter auf die TAN"
+
+        // banking-import-w70sb: Das Trennen setzte die Sitzung nur im Speicher auf `Failed`. In `sync_sessions` blieb sie
+        // `AwaitingTan` samt ING-Ergebnis offen und fehlte im Beginn des jüngsten Abrufs (Invariante Sitzungsende).
+        testCase "Trennen bei offener TAN schreibt das Ende mit den Banken der Sitzung in die Historie" <| fun () ->
+            let probe = Probe(Disconnected)
+            let ingCounts = { emptyFetchCounts with NewEntries = 3 }
+            probe.Ing <- { IsSetUp = (fun () -> async.Return true); Run = fun _ -> async.Return (BankRan (ingCounts, None)) }
+            let ports = probe.Build()
+            let waiting = startSyncWith ports |> run |> expectTanRequired
+            let before = probe.Sessions.Changed.Count
+            Expect.equal (disconnectBank ports probe) (Ok ()) "getrennt"
+            let written = probe.Sessions.Changed |> Seq.skip before |> List.ofSeq
+            match written with
+            | [ ended ] ->
+                Expect.equal ended.Id waiting.Id "dieselbe Sitzung"
+                Expect.equal ended.Status (Failed "Bank getrennt. Neu abrufen.") "gescheitert mit dem Satz"
+                Expect.equal ended.Banks waiting.Banks "mit dem Ergebnis der ING"
+            | other -> failtestf "genau ein Eintrag erwartet: %A" other
+
+        testCase "scheitert das Löschen, schreibt das Trennen nichts in die Historie" <| fun () ->
+            let probe = Probe(Disconnected)
+            let ports = probe.Build()
+            startSyncWith ports |> run |> expectTanRequired |> ignore
+            let before = probe.Sessions.Changed.Count
+            disconnectBankWith ports (fun () -> async { failwith "weg" }) |> run |> ignore
+            Expect.equal probe.Sessions.Changed.Count before "kein Eintrag"
+            Expect.equal probe.Sessions.Status (Some AwaitingTan) "die Sitzung bleibt"
+
+        testCase "ohne wartende Sitzung schreibt das Trennen nichts in die Historie" <| fun () ->
+            let withoutSession = Probe(connected)
+            Expect.equal (disconnectBank (withoutSession.Build()) withoutSession) (Ok ()) "ohne Sitzung getrennt"
+            Expect.isEmpty withoutSession.Sessions.Changed "ohne Sitzung kein Eintrag"
+            let probe = Probe(connected)
+            let ports = probe.Build()
+            startSyncWith ports |> run |> expectFetched |> ignore
+            let before = probe.Sessions.Changed.Count
+            Expect.equal (disconnectBank ports probe) (Ok ()) "nach beendetem Lauf getrennt"
+            Expect.equal probe.Sessions.Changed.Count before "nach beendetem Lauf kein Eintrag"
+            Expect.equal probe.Sessions.Status (Some Completed) "bleibt beendet"
     ]
 
 // ============================================
@@ -1458,12 +1497,24 @@ let bookingTests =
             probe.FetchAnswer <- Ok [ bankTransaction reference "Markt" "Karte" ]
             probe.ResolveFailure <- Some noTargetMessage
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed (_, message)) -> Expect.equal message noTargetMessage "der Satz aus Resolve"
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            | Error (SyncError.ImportTargetUnavailable message) -> Expect.equal message noTargetMessage "der Satz aus Resolve"
+            | other -> failtestf "ImportTargetUnavailable erwartet: %A" other
             Expect.isNone (Booking.entryOf reference) "kein Ereignis"
             Expect.isEmpty probe.Pushes "kein Push"
             Expect.isEmpty probe.CandidateReads "keine Kandidaten gelesen"
             Expect.equal probe.Sessions.Status (Some (Failed noTargetMessage)) "Sitzung gescheitert"
+
+        // banking-import-w70sb: `TargetUnavailable` und `BookingFailed` hießen `YnabImportFailed`, auch ohne YNAB-Bezug.
+        testCase "describeFailure liefert je Fehlerfall den Fehler nach Fachbegriff" <| fun () ->
+            Expect.equal (describeFailure (TargetUnavailable "Kein Konto.")) ("Kein Konto.", SyncError.ImportTargetUnavailable "Kein Konto.") "Ziel fehlt"
+            Expect.equal (describeFailure (RulesInvalid "Regel kaputt.")) ("Regel kaputt.", SyncError.TransactionFetchFailed "Regel kaputt.") "Regeln"
+            Expect.equal
+                (describeFailure AccountIdMissing)
+                (missingAccountIdMessage, SyncError.TransactionFetchFailed missingAccountIdMessage)
+                "Konto-Id"
+            match describeFailure (BookingFailed (1, "grund")) with
+            | message, SyncError.LedgerBookingFailed (1, carried) -> Expect.equal carried message "Kassenbuch-Schreiben"
+            | other -> failtestf "LedgerBookingFailed erwartet: %A" other
 
         // banking-import-zm271 (Invariante Fehlertexte): `describeFailure` gab bei `BookingFailed` den Text der Ausnahme
         // nach außen.
@@ -1472,7 +1523,7 @@ let bookingTests =
             let message, error = describeFailure failure
             Expect.equal message "Kassenbuch-Schreiben für 2 Buchungen gescheitert, Grund im Server-Log." "Satz"
             Expect.isFalse (message.Contains "SQLite") "kein Ausnahmetext"
-            Expect.equal error (SyncError.YnabImportFailed (2, message)) "derselbe Satz an den Aufrufer"
+            Expect.equal error (SyncError.LedgerBookingFailed (2, message)) "derselbe Satz an den Aufrufer"
             Expect.stringContains (failureLogDetail failure) "SQLite Error 19" "der Grund im Log"
 
         // banking-import-zm271 (Invariante Fehlertexte): die Meldung trug den Grund des Kassenbuch-Schreibens nach außen,
@@ -1485,9 +1536,9 @@ let bookingTests =
                     { real with
                         Outcomes = real.Outcomes |> Map.map (fun _ _ -> Ledger.CommandHandlers.LedgerWriteFailed "Kategorie und Splits schließen sich aus") } }
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed (1, message)) ->
+            | Error (SyncError.LedgerBookingFailed (1, message)) ->
                 Expect.equal message "Kassenbuch-Schreiben für 1 Buchung gescheitert, Grund im Server-Log." "nur die Anzahl, gebeugt"
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            | other -> failtestf "LedgerBookingFailed erwartet: %A" other
             Expect.exists probe.ImportLog (fun line -> line.Contains "Kategorie und Splits schließen sich aus") "Grund im Server-Log"
             match probe.Sessions.Status with
             | Some (Failed message) -> Expect.stringContains message "Kassenbuch" "sichtbar gescheitert"
@@ -1966,8 +2017,8 @@ let bankBalanceTests =
             probe.ResolveFailure <- Some noTargetMessage
             probe.BalanceAnswer <- Ok [ balanceOf importAccount 1234.56m ]
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed _) -> ()
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            | Error (SyncError.ImportTargetUnavailable _) -> ()
+            | other -> failtestf "ImportTargetUnavailable erwartet: %A" other
             Expect.equal probe.BalanceFetches.Count 1 "der Saldo lag vor"
             Expect.equal (storedBalance probe) None "kein Bankstand"
 
@@ -1981,8 +2032,8 @@ let bankBalanceTests =
                         Outcomes = real.Outcomes |> Map.map (fun _ _ -> Ledger.CommandHandlers.LedgerWriteFailed "Kategorie und Splits schließen sich aus") } }
             probe.BalanceAnswer <- Ok [ balanceOf importAccount 1234.56m ]
             match startSyncWith (probe.Build()) |> run with
-            | Error (SyncError.YnabImportFailed (1, _)) -> ()
-            | other -> failtestf "YnabImportFailed erwartet: %A" other
+            | Error (SyncError.LedgerBookingFailed (1, _)) -> ()
+            | other -> failtestf "LedgerBookingFailed erwartet: %A" other
             Expect.equal probe.BalanceFetches.Count 1 "der Saldo lag vor"
             Expect.equal (storedBalance probe) None "kein Bankstand"
     ]

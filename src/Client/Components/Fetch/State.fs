@@ -15,7 +15,9 @@ let syncErrorText (error: SyncError) : string =
     | SyncError.SessionNotFound _ -> sessionGoneMessage
     | SyncError.ComdirectAuthFailed reason -> reason
     | SyncError.TransactionFetchFailed message -> message
-    | SyncError.YnabImportFailed (_, message) -> message
+    | SyncError.ImportTargetUnavailable message -> message
+    | SyncError.LedgerBookingFailed (_, message) -> message
+    | SyncError.RunAborted (_, message) -> message
     | SyncError.InvalidSessionState _ -> "Der Abruf steht nicht mehr an dieser Stelle. Bitte neu abrufen."
     | SyncError.DatabaseError (_, message) -> message
 

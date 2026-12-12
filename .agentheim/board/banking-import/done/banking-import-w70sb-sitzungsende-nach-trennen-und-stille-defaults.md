@@ -1,7 +1,7 @@
 ---
 id: banking-import-w70sb
 title: "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-12
@@ -88,3 +88,30 @@ gehen ungeprüft weiter (standards/backend/overview.md: Validierung an der API-G
 - Keine sichtbare UI-Änderung außer dem Satz „Bank getrennt. Neu abrufen.“ in der Historie; kein Prüflisten-Punkt nötig.
 - `SyncError` ist ein Shared-Typ; banking-import-zm271 und banking-import-fw53m ändern Sätze daneben. Keine
   Abhängigkeit, wer zweit kommt, zieht nach.
+
+## Outcome
+
+Umgesetzt im Server, Gate `./verify.sh` mit `VERIFY: PASS` (dotnet 7175 grün, 17 übersprungen wie vorher (Integrationstests), node 465 grün).
+
+**Sitzungsende nach „Trennen“** (`src/Server/BankImport.fs`, `disconnectBankWith`): nach `Sessions.Fail bankDisconnectedText` schreibt `recordCurrent` den Eintrag fort, wie `cancelRunWith`. Live setzt `SyncSessionManager.failSession` dabei `CompletedAt`. Der Satz ist jetzt die Konstante `bankDisconnectedText` = „Bank getrennt. Neu abrufen.“. Scheitert das Löschen, bleibt alles wie bisher. Tests in `src/Tests/BankImportTests.fs`, Liste „Bank trennen: die Sync-Sitzung“: wartende Sitzung mit ING-Ergebnis ergibt genau ein `RecordChanged` mit `Failed`, dem Satz und den Banken (vor dem Fix rot: `genau ein Eintrag erwartet: []`); gescheitertes Löschen sowie keine Sitzung oder eine beendete Sitzung schreiben nichts.
+
+**Keine stillen Defaults**: `daysToFetchFromStored` und `autoFetchEnabledFromStored` in `src/Server/Api.fs` (Muster `autoFetchIntervalFromStored`). Ein unlesbarer Wert gilt als Vorgabe, die Logzeile nennt den Schlüssel, aber nicht den Wert; ein fehlender Schlüssel bleibt still. `loadAppSettingsFrom` schreibt die Zeilen per `eprintfn`. Comdirect-Decoder (`src/Server/ComdirectClient.fs`): `transactionsDecoderWith log` (internal) meldet bei fehlendem `amount.unit` `missingCurrencyLogText` = „Umsatz ohne Währung, als EUR gelesen“, ohne Reference und ohne Inhalt der Buchung; live mit Präfix `Comdirect: ` ins Server-Log. Der Log läuft als Port, ein umgeleitetes stderr war nicht nötig. Tests in `SettingsSecretsTests.fs` und `ComdirectHttpTests.fs`.
+
+**Fehlernamen nach Fachbegriff** (`src/Shared/Domain.fs`): `SyncError.YnabImportFailed` ist entfernt (ohne YNAB-Bezug gab es keinen Erzeuger mehr). Neu sind `ImportTargetUnavailable of message` (`TargetUnavailable`), `LedgerBookingFailed of failedCount * message` (`BookingFailed`) und `RunAborted of operation * message` (Ausnahme in `failingSessionOnException` und vor der Sitzung in `startSyncWith`). Den Namen `LedgerBookingFailed` statt des vorgeschlagenen `LedgerWriteFailed` habe ich gewählt, weil `Ledger.CommandHandlers.LedgerWriteFailed` schon existiert und sich die Fälle je nach `open`-Reihenfolge verdecken würden. `DatabaseError` bleibt für `disconnect_bank` und `cancel_sync`, dort scheitert wirklich ein Speicherzugriff. `zm271`s Sätze und Logzeilen sind unverändert. Der Client (`src/Client/Components/Fetch/State.fs`, `syncErrorText`) bildet die neuen Fälle auf ihren Satz ab, die Texte bleiben gleich. Test „describeFailure liefert je Fehlerfall den Fehler nach Fachbegriff“ und die angepassten Erwartungen in `BankImportTests.fs`, `FetchRunTests.fs`, `FetchSheetTests.fs`. Playwright-Fixtures: kein Skript unter `scripts/` liefert eine `SyncError`-Antwort (grep nach `YnabImportFailed`, `TransactionFetchFailed`, `ComdirectAuthFailed`, `SyncError`: keine Treffer; `remoting-roundtrip.test.mjs` prüft nur `SettingsError.DatabaseError`). Es gab also nichts nachzuziehen, `npm run test:scripts` ist grün.
+
+**Validierung an der Grenze**: `Validation.syncHistoryCountOf` begrenzt auf 1 bis `syncHistoryMaxCount` (50), `Api.getSyncHistoryWith` wendet die Grenze vor dem Lesen an, `syncApi.getSyncHistory` nutzt sie. Test über die Grenzfunktion (-1, 0 → 1; 1000 → 50) und die angepasste Zeile in `RemotingEndpointNegativeTests.fs` („negative Anzahl liest höchstens einen Eintrag“). Die Konto-Id geht mit `Uri.EscapeDataString` in den Pfad der Umsatzanfrage (`getTransactionsPage`, die einzige Stelle mit `accountId` im Pfad). Die Saldoanfrage (`api/banking/clients/user/v2/accounts/balances`) hat keine Konto-Id im Pfad. Test in `ComdirectHttpTests.fs`: `kon/to?x=1` landet als `/api/banking/v1/accounts/kon%2Fto%3Fx%3D1/transactions`, die Abfrage bleibt unverändert.
+
+**Ein Ort für die Comdirect-Schlüssel**: `Persistence.ComdirectSettingKeys` (`clientId`, `clientSecret`, `username`, `password`, `accountId`) in `src/Server/Persistence.fs`, genutzt von `loadAppSettingsFrom`, `mergeStoredComdirectCredentials`, `saveComdirectCredentialsWith`, `testComdirectConnectionWith`, `BankConnectionStore.loadApiKeysFrom` und `Persistence.Settings.comdirectIdentityKeys` (t76d4). Keine Verhaltensänderung. grep `grep -rn '"comdirect_' src/Server`:
+```
+src/Server/BankConnectionStore.fs:13:let connectionSettingKey = "comdirect_bank_connection"
+src/Server/Persistence.fs:619:    let clientId = "comdirect_client_id"
+src/Server/Persistence.fs:620:    let clientSecret = "comdirect_client_secret"
+src/Server/Persistence.fs:621:    let username = "comdirect_username"
+src/Server/Persistence.fs:622:    let password = "comdirect_password"
+src/Server/Persistence.fs:623:    let accountId = "comdirect_account_id"
+```
+(`comdirect_bank_connection` ist der Schlüssel der gespeicherten Bankverbindung und stand schon vorher nur an einer Stelle.)
+
+**Für den Conductor**: In der Kann-Sammlung banking-import-asr13 die Zeile „Comdirect-Konto-Id im URL-Pfad prüfen und kodieren“ (Bestandsreview 2026-12-03, G7) streichen, erledigt mit dieser Task.
+
+README_DELTA geprüft mit `npm run check:readme-delta -- --bc banking-import --delta <datei>`: Exit 0, „Ganz nachlesen: keine Einträge“. Keine Handänderungen (keine ALT/NEU-Paare). Sichtbar ändert sich nur der Satz „Bank getrennt. Neu abrufen.“ in der Historie, laut Task gibt es dafür keinen Prüflisten-Punkt.

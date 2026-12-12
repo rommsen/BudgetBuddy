@@ -626,7 +626,7 @@ let private failingSessionOnException (ports: ImportPorts) (operation: string) (
             match ports.Sessions.Current () with
             | Some session -> do! ports.Sessions.RecordChanged session
             | None -> ()
-            return Error (SyncError.DatabaseError (operation, message))
+            return Error (SyncError.RunAborted (operation, message))
     }
 
 type private FetchOutcome =
@@ -673,10 +673,10 @@ let describeFailure (failure: FetchFailure) : string * SyncError =
     | BankFetchFailed error -> error.Message, SyncError.TransactionFetchFailed error.Message
     | RulesInvalid reason -> reason, SyncError.TransactionFetchFailed reason
     | AccountIdMissing -> missingAccountIdMessage, SyncError.TransactionFetchFailed missingAccountIdMessage
-    | TargetUnavailable reason -> reason, SyncError.YnabImportFailed (0, reason)
+    | TargetUnavailable reason -> reason, SyncError.ImportTargetUnavailable reason
     | BookingFailed (count, _) ->
         let m = $"Kassenbuch-Schreiben für {bookingEntries count} gescheitert, Grund im Server-Log."
-        m, SyncError.YnabImportFailed (count, m)
+        m, SyncError.LedgerBookingFailed (count, m)
 
 /// Die Zeile fürs Server-Log zu einem gescheiterten Abruf: beim Bankfehler Status und Code, beim Kassenbuch-Schreiben
 /// der Grund, sonst die Meldung. Rein.
@@ -876,7 +876,7 @@ let startSyncWith (ports: ImportPorts) : Async<SyncResult<SyncStart>> =
                         ports.LastStart.Value <- Some (session.Id, result)
                         return result
             with ex ->
-                return Error (SyncError.DatabaseError ("start_sync", loggedInternalFailure "start_sync" ex))
+                return Error (SyncError.RunAborted ("start_sync", loggedInternalFailure "start_sync" ex))
         finally
             ports.Gate.Release() |> ignore
     }
@@ -890,9 +890,13 @@ let private serialized (ports: ImportPorts) (work: Async<'T>) : Async<'T> =
             ports.Gate.Release() |> ignore
     }
 
+/// Fester Satz einer Sitzung, die „Bank trennen“ beendet hat, in der Historie.
+let bankDisconnectedText = "Bank getrennt. Neu abrufen."
+
 /// "Bank trennen" (ADR 0071). Läuft nach einem Start oder einer TAN-Bestätigung, ihr Ende ist also
 /// bekannt. Eine Sitzung, die noch auf die Bank wartet, verliert hier ihre Grundlage und endet
-/// sichtbar. Scheitert das Löschen, bleibt die Verbindung bestehen und die Sitzung deshalb unberührt.
+/// sichtbar, im Speicher und in der Historie. Scheitert das Löschen, bleibt die Verbindung bestehen und die Sitzung
+/// deshalb unberührt.
 /// Die Meldung nennt nur den Typ, der Text der Ausnahme könnte den gespeicherten Wert zitieren.
 let disconnectBankWith (ports: ImportPorts) (endConnection: unit -> Async<unit>) : Async<SyncResult<unit>> =
     serialized ports (async {
@@ -904,7 +908,12 @@ let disconnectBankWith (ports: ImportPorts) (endConnection: unit -> Async<unit>)
                 return Error (SyncError.DatabaseError ("disconnect_bank", $"Gespeicherte Bankverbindung nicht gelöscht ({ex.GetType().Name}). Bank trennen wiederholen."))
         }
         match outcome, ports.Sessions.Current () with
-        | Ok (), Some { Status = (AwaitingBankAuth | AwaitingTan) } -> ports.Sessions.Fail "Bank getrennt. Sync neu starten."
+        | Ok (), Some { Status = (AwaitingBankAuth | AwaitingTan) } ->
+            ports.Sessions.Fail bankDisconnectedText
+            // Wie `cancelRunWith`: der Eintrag in `sync_sessions` endet mit den Banken der Sitzung und zählt danach für
+            // den Beginn des jüngsten Abrufs (Invariante Sitzungsende, banking-import-w70sb).
+            let! _ = recordCurrent ports
+            ()
         | _ -> ()
         return outcome
     })
