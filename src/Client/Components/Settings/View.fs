@@ -240,17 +240,82 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 "Persönlicher Access Token"
                                 (secretStatus ynab.HasToken)
 
+                            let leave = leaveYnabCard model
                             Html.div [
-                                prop.className "flex gap-2 pt-4 mt-2 border-t border-border-subtle"
+                                prop.className "flex flex-wrap gap-2 pt-4 mt-2 border-t border-border-subtle"
                                 prop.children [
                                     Button.secondary "Bearbeiten" (fun () -> dispatch (StartEditing YnabSection))
                                     Button.secondary "Verbindung testen" (fun () -> dispatch TestYnabConnection)
+                                    // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect:
+                                    // während des Laufs bleibt der Knopf stehen und trägt ihn (§5 `confirmDanger`, `IsBusy`),
+                                    // der Fokus kehrt nach dem Bestätigen hierher zurück.
+                                    match leave with
+                                    | Some (ShowOffer (text, busy, _, false, _)) ->
+                                        Html.div [
+                                            prop.custom ("data-leave-ynab", "true")
+                                            prop.children [
+                                                Button.view {
+                                                    Button.defaultProps with
+                                                        Text = text
+                                                        OnClick = fun () -> dispatch RequestLeaveYnab
+                                                        Variant = Button.DangerOutline
+                                                        IsBusy = busy
+                                                }
+                                            ]
+                                        ]
+                                    | _ -> ()
                                 ]
                             ]
                             if model.YnabBudgets = Loading then
                                 Html.div [ prop.className "pt-3"; prop.children [ Loading.inlineWithText "Verbindung wird getestet…" ] ]
                             match feedbackAt YnabTestResult model with
                             | Some note -> Html.div [ prop.className "pt-3"; prop.children [ noteBelow (Some note) ] ]
+                            | None -> ()
+                            match leave with
+                            | Some (ShowOffer (_, _, failure, asking, withLastMirror)) ->
+                                // Der Grund des letzten Fehlschlags steht in der Karte, kein Toast.
+                                match failure with
+                                | Some reason -> Html.div [ prop.className "pt-3"; prop.children [ ErrorDisplay.cardCompact reason None ] ]
+                                | None -> ()
+                                // Die Rückfrage als DS-Block (`BottomSheet.confirmDanger`, §5): „Abbrechen“ hat beim Öffnen
+                                // den Fokus, danach geht er auf den Knopf der Karte zurück.
+                                if asking then
+                                    Html.div [
+                                        prop.className "pt-3"
+                                        prop.children [
+                                            BottomSheet.confirmDanger
+                                                (if withLastMirror then
+                                                     { Title = "Ohne YNAB weiter?"
+                                                       Message =
+                                                         "BB holt ein letztes Mal alles aus YNAB, deaktiviert die in YNAB ausgeblendeten Kategorien und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen."
+                                                       ConfirmText = "Ohne YNAB weiter"
+                                                       OnConfirm = fun () -> dispatch ConfirmLeaveYnab
+                                                       OnCancel = fun () -> dispatch AbortLeaveYnab
+                                                       ReturnFocus = Some "[data-leave-ynab] button" }
+                                                 else
+                                                     { Title = "Ohne letzten Abruf umschalten?"
+                                                       Message =
+                                                         "BB konnte YNAB nicht erreichen. BB schaltet ohne letzten Abruf um, deaktiviert die in YNAB ausgeblendeten Kategorien nach dem letzten Stand und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen."
+                                                       ConfirmText = "Umschalten"
+                                                       OnConfirm = fun () -> dispatch ConfirmLeaveYnab
+                                                       OnCancel = fun () -> dispatch AbortLeaveYnab
+                                                       ReturnFocus = Some "[data-leave-ynab] button" })
+                                        ]
+                                    ]
+                            | Some (ShowSwitched (since, stayed)) ->
+                                Html.div [
+                                    prop.className "pt-3"
+                                    prop.custom ("data-without-ynab", "true")
+                                    prop.children [
+                                        Html.p [ prop.className "text-sm text-text-primary"; prop.text (withoutYnabSinceText since) ]
+                                        if not stayed.IsEmpty then
+                                            Html.p [ prop.className "pt-2 text-sm text-text-secondary"; prop.text "Aktiv geblieben:" ]
+                                            Html.ul [
+                                                prop.className "text-sm text-text-secondary"
+                                                prop.children [ for line in stayed -> Html.li [ prop.text (stayedActiveLine line) ] ]
+                                            ]
+                                    ]
+                                ]
                             | None -> ()
                         | None -> ()
                     | _ -> ()

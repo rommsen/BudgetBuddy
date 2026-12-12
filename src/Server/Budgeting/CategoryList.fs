@@ -29,7 +29,9 @@ type CategoryKind =
     | Uncategorized
     | OtherInternal
 
-/// Eine Gruppe der Liste. `HiddenInYnab` und `DeletedInYnab` sind YNABs Merkmale, bis zum Schalter mitgeführt. Die Id
+/// Eine Gruppe der Liste. `HiddenInYnab` und `DeletedInYnab` sind YNABs Merkmale, die der Spiegel nachzieht. Beim
+/// Umschalten auf „ohne YNAB“ setzt BB `HiddenInYnab` überall auf falsch (`clearHiddenInYnabInTransaction`,
+/// ynab-sync-f21nv); danach schreibt es niemand mehr, `DeletedInYnab` bleibt, wie es war. Die Id
 /// bleibt ein nacktes `Guid`: für YNABs Gruppen-Id gibt es keinen eigenen Typ (auch `CategorySave` und
 /// `CategoryGroupSave` in `Shared.Budgeting` führen sie als `Guid`).
 type ListedGroup = { Id: Guid; Name: string; Position: int; HiddenInYnab: bool; DeletedInYnab: bool }
@@ -479,6 +481,12 @@ let upsertInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (groups
             tx
         )
         |> ignore
+
+/// Setzt YNABs Merkmal „ausgeblendet“ für alle Gruppen und Kategorien der Liste auf 0, in der Transaktion `tx` des
+/// Aufrufers (Umschalten auf „ohne YNAB“, ynab-sync-f21nv). Danach filtert keine Stelle mehr nach dem Merkmal.
+let clearHiddenInYnabInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) : unit =
+    conn.Execute("UPDATE budget_category_list_groups SET hidden_in_ynab = 0 WHERE hidden_in_ynab <> 0", null, tx) |> ignore
+    conn.Execute("UPDATE budget_category_list_categories SET hidden_in_ynab = 0 WHERE hidden_in_ynab <> 0", null, tx) |> ignore
 
 /// `upsertInTransaction` in einer eigenen Transaktion.
 let upsertOn (conn: SqliteConnection) (rows: ListedGroup list * ListedCategory list) : unit =

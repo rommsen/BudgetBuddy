@@ -797,6 +797,21 @@ type AppSettingsView = {
     Sync: SyncSettings
     /// `None` nur bei Clients und Fixtures von vor der ING; der Server liefert immer `Some`.
     Ing: IngSettingsView option
+    /// Seit wann BB ohne YNAB läuft (ynab-sync-f21nv), als UTC-Zeitpunkt; `None`, solange YNAB angeschlossen ist.
+    WithoutYnabSince: DateTime option
+}
+
+/// Eine in YNAB ausgeblendete Kategorie oder Gruppe, die beim Umschalten auf „ohne YNAB“ in BB aktiv blieb, mit dem
+/// Grund der Prüfung (ynab-sync-f21nv).
+type StayedActive = { Name: string; Reason: string }
+
+/// Das Ergebnis des Umschaltens auf „ohne YNAB“ (`leaveYnab`, ynab-sync-f21nv): der Zeitpunkt (UTC), ob BB schon vorher
+/// ohne YNAB lief (dann der erste Zeitpunkt, nichts geändert), und die ausgeblendeten Kategorien und Gruppen, die aktiv
+/// blieben.
+type LeaveYnabResult = {
+    WithoutYnabSince: DateTime
+    AlreadyWithoutYnab: bool
+    StayedActive: StayedActive list
 }
 
 // ============================================

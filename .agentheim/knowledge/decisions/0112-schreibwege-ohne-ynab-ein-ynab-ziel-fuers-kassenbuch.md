@@ -4,7 +4,7 @@ title: Schreibwege ohne YNAB; eine Entscheidung „YNAB-Ziel“ fürs Kassenbuch
 scope: global
 status: accepted
 date: 2026-12-06
-related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ynab-sync-t62zr]
+related_tasks: [ledger-p4n7c, ledger-t8k2h, ledger-w3r9d, ledger-g6x1m, ledger-s2f8v, ledger-c9j4q, banking-import-m7b3z, ledger-n2c7d, ledger-w4r8t, ynab-sync-t62zr, ynab-sync-f21nv]
 related_adrs: ["0106", "0111", "0021", "0091", "0016", "0066", "0068", "0088"]
 ---
 
@@ -176,3 +176,25 @@ Jede Stelle, die YNAB ruft oder das Ziel braucht, läuft über diese eine Entsch
 Die Zielkonten von Bob und Abruf bleiben YNAB-Konto-Ids in den Einstellungen und lösen sich über `ledger_accounts` auf,
 ohne YNAB-Aufruf. Der Client lädt die Kategorien für Regeln und Kassenbuch auch ohne YNAB-Budget; der Vertrag von
 `getCategories` behält die Budget-Id, der Server liest sie nicht.
+
+## Nachtrag 2026-12-12 (ynab-sync-f21nv): das Umschalten setzt den Schalter
+Etappe 4 Punkt 7, Teil 2. Den Schalter „ohne YNAB“ setzt der Endpoint `SettingsApi.leaveYnab` hinter dem Knopf „Ohne YNAB
+weiter“ der Karte „YNAB Verbindung“ in den Einstellungen, mit Rückfrage und ohne Rückweg (Roman, 2026-12-11). Damit hat
+der Fall ohne YNAB-Ziel in der Produktion einen Aufrufer: sobald Roman bestätigt hat, folgen alle Stellen aus dem Nachtrag
+ynab-sync-t62zr. Ablauf (`LeaveYnab.leaveYnabWith`, eine eigene Sperre, zwei gleichzeitige Aufrufe ergeben einen Lauf):
+1. Ist der Schalter schon gesetzt, ändert sich nichts, das Ergebnis nennt den ersten Zeitpunkt.
+2. Mit letztem Abruf läuft zuerst der Spiegel über den Weg von „Jetzt spiegeln“ (`mirrorYnabBudget`). Scheitert er,
+   wird nichts gesetzt und nichts deaktiviert; die Karte bietet danach „Ohne letzten Abruf umschalten“ an, das nach dem
+   letzten gelungenen Spiegel-Lauf weitermacht.
+3. Unter der Sperre der Kategorie-Befehle deaktiviert BB jede in YNAB ausgeblendete Kategorie und Gruppe, die in BB noch
+   aktiv ist, mit den Prüfungen der Seite Kategorien (ADR 0088 Punkt 2, ADR 0111 Punkt 8); lehnt die Prüfung ab, bleibt
+   sie aktiv und steht mit Grund im Ergebnis.
+4. In einer Transaktion setzt BB YNABs Merkmal „ausgeblendet“ in der Kategorienliste überall auf 0 und den Schalter auf
+   den Zeitpunkt (Roman, 2026-12-12). Weil danach kein Spiegel mehr läuft, schreibt niemand das Merkmal wieder, und jede
+   Stelle, die nach ihm filterte (Seite Kategorien, Picker, Budget-Seite, Bob), zeigt diese Kategorien als in BB
+   deaktiviert oder, mit Geld, als aktiv. Der Filtercode selbst bleibt bis zum Rückbau stehen.
+
+Verworfen: das Merkmal stehen lassen und erst beim Rückbau entfernen (eine ausgeblendete Kategorie mit Geld bliebe bis
+dahin unsichtbar); Deaktivieren über `setCategoryActiveWith` (sucht nur unter den Kategorien der Seite, die ausgeblendete
+gerade herausfiltert); die Deaktivierung in der Sperre der Kategorie-Befehle verschachteln (die Sperre ist nicht
+wiedereintrittsfähig, deshalb eine eigene äußere Sperre).

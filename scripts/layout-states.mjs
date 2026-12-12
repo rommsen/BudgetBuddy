@@ -42,7 +42,7 @@ const NAV_ACCOUNTS = {
 /// überschreiben sie (Playwright lässt die zuletzt registrierte gewinnen).
 async function mockApp(page) {
   await page.route("**/api/SettingsApi/getSettings", (r) =>
-    json(r, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, Ing: null })
+    json(r, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null, Ing: null })
   );
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: "Purple", SuggestedColor: null }));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
@@ -663,12 +663,26 @@ async function mockSettings(page) {
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
       Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
-      Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+      Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
     })
   );
+  // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ scheitert am letzten Abruf aus YNAB.
+  await page.route("**/api/SettingsApi/leaveYnab", (r) =>
+    json(r, { Error: "Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht" })
+  );
 }
 const openSettings = async (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor();
+/// Der Knopf „Ohne YNAB weiter“ der Karte YNAB Verbindung, nach einem Fehlschlag „Ohne letzten Abruf umschalten“.
+export const leaveYnabButton = (page) => page.locator("[data-leave-ynab] button");
+/// ynab-sync-f21nv: „Ohne YNAB weiter“ bestätigen, der letzte Abruf scheitert (`mockSettings`), der Grund steht in der
+/// Karte und der Knopf heißt „Ohne letzten Abruf umschalten“.
+export async function failLeaveYnab(page) {
+  await openSettings(page);
+  await leaveYnabButton(page).click();
+  await page.getByRole("alertdialog", { name: "Ohne YNAB weiter?" }).getByRole("button", { name: "Ohne YNAB weiter" }).click();
+  await page.getByRole("button", { name: "Ohne letzten Abruf umschalten" }).waitFor();
+}
 /// Die Karte mit dem Titel `title` (Kopf `h2` in der Karte).
 const settingsCard = (page, title) => page.getByRole("heading", { name: title, exact: true }).locator("xpath=ancestor::div[2]");
 
@@ -715,7 +729,7 @@ const mockSettingsIng = (ing) => async (page) => {
     json(r, {
       Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "kuenstliches-konto" },
       Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null },
-      Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+      Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
       Ing: ing,
     })
   );
@@ -1878,12 +1892,21 @@ export const STATES = [
     open: openMobileSelection,
   },
   // banking-import-t4raw: die Karte Comdirect mit Schalter „Automatisch abrufen“ und Auswahlfeld „Alle“.
+  // ynab-sync-f21nv: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES` ist erreicht): in der Karte YNAB Verbindung
+  // ist das Umschalten gescheitert, der Grund steht rot in der Karte, und die zweite Rückfrage „Ohne letzten Abruf
+  // umschalten?“ ist offen (`confirmDanger` im Fluss einer Karte, „Bank trennen?“ steht nicht im Sweep).
   {
     name: "einstellungen",
     route: "/settings",
     widths: [HANDY_WIDTH, PC_WIDTH],
     mock: mockSettings,
-    open: openSettings,
+    open: async (page) => {
+      await failLeaveYnab(page);
+      await page.getByText("Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht").waitFor();
+      await leaveYnabButton(page).click();
+      await page.getByRole("alertdialog", { name: "Ohne letzten Abruf umschalten?" }).waitFor();
+      await frames(page);
+    },
   },
   // banking-import-vwhfm: das Quick-Add-Konto lehnt der Server ab, rot unter dem Feld „Nicht gespeichert: …“, das Feld
   // zeigt den gespeicherten Wert, die Karte bleibt offen.

@@ -656,7 +656,7 @@ let viewTests =
             let settings : AppSettingsView =
                 { Comdirect = None
                   Ynab = Some { HasToken = true; DefaultBudgetId = Some (YnabBudgetId "budget"); DefaultAccountId = None; QuickAddAccountId = None }
-                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+                  Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
             let root : State.Model =
                 { CurrentPage = Page.Ledger
                   Feedback = None

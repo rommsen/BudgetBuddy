@@ -1,0 +1,289 @@
+module LeaveYnabTests
+
+// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv, Etappe 4 Punkt 7, Teil 2): der Befehl `leaveYnab` über
+// `LeaveYnab.leaveYnabWith` mit eigener In-Memory-Datenbank je Fall (`CategoryLayoutFixture.isolated` samt Tabelle
+// `settings`), der letzte Spiegel-Lauf als zählender Port, Verfügbar des laufenden Monats als Fake des gespeicherten
+// Stands. Geprüft werden „ohne YNAB“ in `settings`, BBs Zustand der Kategorien, YNABs Merkmal „ausgeblendet“ in der
+// Liste, die Lesewege danach (Seite Kategorien, Picker, Bobs Liste) und die beiden Sperren.
+
+open System
+open System.Threading
+open System.Threading.Tasks
+open Expecto
+open Dapper
+open Microsoft.Data.Sqlite
+open Shared.Domain
+open Shared.Budgeting
+open Server.Budgeting
+
+do Environment.SetEnvironmentVariable("USE_MEMORY_DB", "true")
+
+let private run (a: Async<'T>) = Async.RunSynchronously a
+let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
+
+let private wohnen = Guid.Parse "eeeeeeee-0000-0000-0000-000000000001"
+let private alt = Guid.Parse "eeeeeeee-0000-0000-0000-000000000002"
+let private miete = Guid.Parse "ffffffff-0000-0000-0000-000000000001"
+let private strom = Guid.Parse "ffffffff-0000-0000-0000-000000000002"
+let private internet = Guid.Parse "ffffffff-0000-0000-0000-000000000003"
+let private geruempel = Guid.Parse "ffffffff-0000-0000-0000-000000000004"
+let private weg = Guid.Parse "ffffffff-0000-0000-0000-000000000005"
+
+let private month = "2027-01-01"
+let private now = DateTime(2027, 1, 10, 8, 30, 0, DateTimeKind.Utc)
+
+let private listed (groupId: Guid) (position: int) (id: Guid) (name: string) (hidden: bool) (deleted: bool) : CategoryList.ListedCategory =
+    { Id = YnabCategoryId id
+      GroupId = Some groupId
+      Name = name
+      Kind = CategoryList.Normal
+      Position = position
+      HiddenInYnab = hidden
+      DeletedInYnab = deleted }
+
+/// Eine eigene Datenbank: Gruppe Wohnen (sichtbar) mit Miete (ausgeblendet, leer), Strom (ausgeblendet, mit Geld im
+/// Stand), Internet (sichtbar) und Weg (in YNAB gelöscht und ausgeblendet); Gruppe Alt (ausgeblendet, leer) mit
+/// Gerümpel. Dazu die Tabelle `settings`.
+let private filledDb () =
+    let anchor, connect = CategoryLayoutFixture.isolated ()
+    anchor.Execute(
+        """CREATE TABLE IF NOT EXISTS settings (
+               key TEXT PRIMARY KEY, value TEXT NOT NULL, encrypted INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)"""
+    )
+    |> ignore
+    use conn = connect ()
+    CategoryList.upsertOn
+        conn
+        ([ { Id = wohnen; Name = "Wohnen"; Position = 0; HiddenInYnab = false; DeletedInYnab = false }
+           { Id = alt; Name = "Alt"; Position = 1; HiddenInYnab = true; DeletedInYnab = false } ],
+         [ listed wohnen 0 miete "Miete" true false
+           listed wohnen 1 strom "Strom" true false
+           listed wohnen 2 internet "Internet" false false
+           listed wohnen 3 weg "Weg" true true
+           listed alt 0 geruempel "Gerümpel" false false ])
+    anchor, connect
+
+/// Verfügbar im Stand des laufenden Monats: Strom hat 25 €, alle anderen fehlen (0).
+let private withMoney () : Async<QueryHandlers.PickerFigures option> =
+    async { return Some { Available = Map.ofList [ strom, eur 25m ]; ToBeBudgeted = eur 0m } }
+
+let private noState () : Async<QueryHandlers.PickerFigures option> = async { return None }
+
+/// Der letzte Spiegel-Lauf als Port, der zählt.
+type private Mirror(answer: unit -> Async<Result<unit, string>>) =
+    let mutable runs = 0
+    member _.Runs = runs
+    member _.Run () : Async<Result<unit, string>> =
+        async {
+            Interlocked.Increment(&runs) |> ignore
+            return! answer ()
+        }
+
+let private okMirror () = Mirror(fun () -> async { return Ok () })
+
+let private leave connect (mirror: Mirror) figures (withLastMirror: bool) =
+    Server.LeaveYnab.leaveYnabWith connect mirror.Run figures month now withLastMirror |> run
+
+let private since (connect: unit -> SqliteConnection) : string option =
+    use conn = connect ()
+    Persistence.Settings.getPlainOn conn Server.YnabTarget.WithoutYnabSettingKey
+
+let private layout connect : CategoryLayout =
+    match Budgeting.Persistence.loadCategoryLayoutWith connect |> run with
+    | Ok layout -> layout
+    | Error e -> failtest e
+
+let private hiddenCount (connect: unit -> SqliteConnection) : int64 =
+    use conn = connect ()
+    conn.ExecuteScalar<int64>(
+        """SELECT (SELECT COUNT(*) FROM budget_category_list_groups WHERE hidden_in_ynab <> 0)
+                + (SELECT COUNT(*) FROM budget_category_list_categories WHERE hidden_in_ynab <> 0)"""
+    )
+
+let private storedList (connect: unit -> SqliteConnection) : CategoryList.CategoryList =
+    use conn = connect ()
+    CategoryList.loadOn conn
+
+let private nowText = now.ToString("o", Globalization.CultureInfo.InvariantCulture)
+
+[<Tests>]
+let leaveYnabTests =
+    testList "Umschalten auf „ohne YNAB“: Befehl mit In-Memory-SQLite" [
+        testCase "mit letztem Abruf: Spiegel einmal, leere Kategorie und leere Gruppe deaktiviert, die mit Geld bleibt mit Grund, Merkmal überall 0, Zeitpunkt der Uhr" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let mirror = okMirror ()
+            let result = leave connect mirror withMoney true
+            Expect.equal mirror.Runs 1 "der Spiegel lief genau einmal"
+            let stayed = (Expect.wantOk result "umgeschaltet").StayedActive
+            Expect.equal (stayed |> List.map (fun s -> s.Name)) [ "Strom" ] "nur Strom blieb aktiv"
+            Expect.stringContains stayed.Head.Reason "Strom hat noch 25,00 €" "mit Grund"
+            let result = Expect.wantOk result "umgeschaltet"
+            Expect.equal (result.WithoutYnabSince, result.AlreadyWithoutYnab) (now, false) "Zeitpunkt der Uhr"
+            let layout = layout connect
+            Expect.isTrue (layout.Deactivated.Contains miete) "Miete deaktiviert"
+            Expect.isFalse (layout.Deactivated.Contains strom) "Strom nicht"
+            Expect.isTrue (layout.DeactivatedGroups.Contains alt) "Gruppe Alt deaktiviert"
+            Expect.equal (hiddenCount connect) 0L "ausgeblendet überall 0"
+            Expect.equal (since connect) (Some nowText) "„ohne YNAB“ gesetzt"
+
+        testCase "danach steht die leere Kategorie deaktiviert auf der Seite, die mit Geld aktiv in Seite, Picker und Bobs Liste, keine trägt mehr „ausgeblendet“" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            leave connect (okMirror ()) withMoney true |> ignore
+            let page = Expect.wantOk (Categories.groupsWith connect |> run) "Seite Kategorien"
+            let wohnenOnPage = page |> List.find (fun g -> g.Id = wohnen)
+            Expect.equal
+                (wohnenOnPage.Categories |> List.map (fun c -> c.Name, c.Active))
+                [ "Miete", false; "Strom", true; "Internet", true ]
+                "Seite: Miete deaktiviert, Strom aktiv"
+            Expect.equal (page |> List.tryFind (fun g -> g.Id = alt) |> Option.map (fun g -> g.Active)) (Some false) "Gruppe Alt deaktiviert"
+            let picker =
+                Expect.wantOk
+                    (Categories.pickerOptionsWith (fun () -> CategoryList.loadWith connect) withMoney (fun () -> Budgeting.Persistence.loadCategoryLayoutWith connect)
+                     |> run)
+                    "Picker"
+            let pickerNames = picker |> List.map (fun c -> c.Name)
+            Expect.contains pickerNames "Strom" "Strom im Picker"
+            Expect.isFalse (List.contains "Miete" pickerNames) "Miete nicht im Picker (deaktiviert)"
+            Expect.isTrue (picker |> List.forall (fun c -> not c.Hidden)) "keine ausgeblendet im Picker"
+            let entries, placements = Categories.pickerEntries None (storedList connect)
+            Expect.isTrue (entries |> List.forall (fun c -> not c.Hidden)) "keine Kategorie trägt Hidden"
+            let bob = Ledger.Bot.Domain.selectableBotCategories (effectiveDeactivated (layout connect) placements) entries
+            Expect.contains (bob |> List.map (fun c -> c.Name)) "Strom" "Strom in Bobs Liste"
+            Expect.isFalse (bob |> List.exists (fun c -> c.Name = "Miete")) "Miete nicht in Bobs Liste"
+
+        testCase "eine in YNAB gelöschte Kategorie bleibt, wie sie war, und steht nicht auf der Seite Kategorien" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            leave connect (okMirror ()) withMoney true |> ignore
+            let stored = (storedList connect).Groups |> List.collect (fun g -> g.Categories) |> List.find (fun c -> c.Id = YnabCategoryId weg)
+            Expect.isTrue stored.DeletedInYnab "weiter gelöscht"
+            Expect.isFalse ((layout connect).Deactivated.Contains weg) "nicht in BB deaktiviert"
+            let page = Expect.wantOk (Categories.groupsWith connect |> run) "Seite Kategorien"
+            Expect.isFalse (page |> List.exists (fun g -> g.Categories |> List.exists (fun c -> c.Id = weg))) "nicht auf der Seite"
+
+        testCase "scheitert der letzte Spiegel-Lauf, ist nichts gesetzt, nichts deaktiviert, das Merkmal unverändert, und der Fehler nennt den Grund" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let mirror = Mirror(fun () -> async { return Error "YNAB antwortet nicht" })
+            let result = leave connect mirror withMoney true
+            Expect.equal result (Error (Server.LeaveYnab.lastMirrorFailedText "YNAB antwortet nicht")) "Grund im Ergebnis"
+            Expect.isNone (since connect) "nichts gesetzt"
+            let layout = layout connect
+            Expect.isEmpty layout.Deactivated "nichts deaktiviert"
+            Expect.isEmpty layout.DeactivatedGroups "keine Gruppe deaktiviert"
+            Expect.equal (hiddenCount connect) 4L "Merkmal unverändert (Alt, Miete, Strom, Weg)"
+
+        testCase "wirft der letzte Spiegel-Lauf, ist nichts gesetzt und der Fehler nennt den festen Grund" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let mirror = Mirror(fun () -> async { return failwith "Netz weg" })
+            let result = leave connect mirror withMoney true
+            Expect.equal result (Error (Server.LeaveYnab.lastMirrorFailedText Server.LeaveYnab.MirrorThrewText)) "fester Grund"
+            Expect.isNone (since connect) "nichts gesetzt"
+            Expect.equal (hiddenCount connect) 4L "Merkmal unverändert"
+
+        testCase "ohne letzten Abruf: kein Spiegel, „ohne YNAB“ gesetzt, die ausgeblendete leere Kategorie deaktiviert, Merkmal überall 0" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let mirror = Mirror(fun () -> async { return failwith "kein Spiegel ohne letzten Abruf" })
+            let result = leave connect mirror withMoney false
+            Expect.isOk result "umgeschaltet"
+            Expect.equal mirror.Runs 0 "kein Spiegel-Lauf"
+            Expect.equal (since connect) (Some nowText) "gesetzt"
+            Expect.isTrue ((layout connect).Deactivated.Contains miete) "Miete deaktiviert"
+            Expect.equal (hiddenCount connect) 0L "Merkmal überall 0"
+
+        testCase "ohne Stand des laufenden Monats wird trotzdem umgeschaltet, jede ausgeblendete Kategorie und Gruppe bleibt mit dem Satz zum Stand aktiv" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let result = Expect.wantOk (leave connect (okMirror ()) noState true) "umgeschaltet"
+            Expect.equal
+                (result.StayedActive |> List.map (fun s -> s.Name, s.Reason))
+                [ "Miete", Categories.NoCurrentMonthStateText
+                  "Strom", Categories.NoCurrentMonthStateText
+                  "Alt", Categories.NoCurrentMonthStateText ]
+                "alle aktiv geblieben"
+            Expect.equal (since connect) (Some nowText) "gesetzt"
+            Expect.isEmpty (layout connect).Deactivated "nichts deaktiviert"
+            Expect.equal (hiddenCount connect) 0L "Merkmal überall 0"
+
+        testCase "ist „ohne YNAB“ schon gesetzt, bleibt in beiden Varianten der erste Zeitpunkt, kein Spiegel, nichts deaktiviert" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let first = "2027-01-02T07:00:00.0000000Z"
+            anchor.Execute(
+                "INSERT INTO settings (key, value, encrypted, updated_at) VALUES (@key, @value, 0, @value)",
+                {| key = Server.YnabTarget.WithoutYnabSettingKey; value = first |}
+            )
+            |> ignore
+            for withLastMirror in [ true; false ] do
+                let mirror = Mirror(fun () -> async { return failwith "kein Spiegel" })
+                let result = Expect.wantOk (leave connect mirror withMoney withLastMirror) "schon gesetzt"
+                Expect.equal
+                    (result.WithoutYnabSince, result.AlreadyWithoutYnab, result.StayedActive)
+                    (DateTime(2027, 1, 2, 7, 0, 0, DateTimeKind.Utc), true, [])
+                    $"erster Zeitpunkt (letzter Abruf {withLastMirror})"
+                Expect.equal mirror.Runs 0 "kein Spiegel"
+            Expect.equal (since connect) (Some first) "Zeitpunkt unverändert"
+            Expect.isEmpty (layout connect).Deactivated "nichts deaktiviert"
+            Expect.equal (hiddenCount connect) 4L "Merkmal unverändert"
+
+        testCase "zwei gleichzeitige Aufrufe: der Spiegel läuft einmal, der Zeitpunkt wird einmal gesetzt, der zweite sieht „schon ohne YNAB“" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let entered = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let mirror =
+                Mirror(fun () ->
+                    async {
+                        entered.TrySetResult() |> ignore
+                        do! release.Task |> Async.AwaitTask
+                        return Ok ()
+                    })
+            let later = now.AddMinutes 5.
+            let start at =
+                Server.LeaveYnab.leaveYnabWith connect mirror.Run withMoney month at true |> Async.StartAsTask
+            let one = start now
+            Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der erste Aufruf ist beim Spiegel"
+            let two = start later
+            Expect.isTrue
+                (SpinWait.SpinUntil((fun () -> two.IsCompleted || Server.LeaveYnab.LeaveYnabGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
+                "der zweite Aufruf wartet oder ist fertig"
+            release.SetResult()
+            let first = Expect.wantOk one.Result "erster"
+            let second = Expect.wantOk two.Result "zweiter"
+            Expect.equal mirror.Runs 1 "ein Spiegel-Lauf"
+            Expect.equal (first.AlreadyWithoutYnab, second.AlreadyWithoutYnab) (false, true) "der zweite sieht „schon gesetzt“"
+            Expect.equal second.WithoutYnabSince now "der erste Zeitpunkt"
+            Expect.equal (since connect) (Some nowText) "einmal gesetzt"
+
+        testCase "läuft ein Befehl der Seite Kategorien gleichzeitig, endet das Umschalten ohne Hänger und beide Ergebnisse sind gespeichert" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let entered = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let blockingFigures () =
+                async {
+                    entered.TrySetResult() |> ignore
+                    do! release.Task |> Async.AwaitTask
+                    return! withMoney ()
+                }
+            let command =
+                Categories.setCategoryActiveWith connect blockingFigures month now { CategoryId = internet; Active = false }
+                |> Async.StartAsTask
+            Expect.isTrue (entered.Task.Wait(TimeSpan.FromSeconds 10.)) "der Befehl der Seite hält die Sperre"
+            let switching = Server.LeaveYnab.leaveYnabWith connect (okMirror ()).Run withMoney month now false |> Async.StartAsTask
+            Expect.isTrue
+                (SpinWait.SpinUntil((fun () -> switching.IsCompleted || Categories.CategoryCommandGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
+                "das Umschalten wartet oder ist fertig"
+            release.SetResult()
+            Expect.isTrue (command.Wait(TimeSpan.FromSeconds 10.)) "der Befehl endet"
+            Expect.isTrue (switching.Wait(TimeSpan.FromSeconds 10.)) "das Umschalten endet"
+            Expect.equal command.Result (Ok ()) "Internet deaktiviert"
+            Expect.isOk switching.Result "umgeschaltet"
+            let layout = layout connect
+            Expect.isTrue (layout.Deactivated.Contains internet && layout.Deactivated.Contains miete) "beide gespeichert"
+            Expect.equal (since connect) (Some nowText) "gesetzt"
+    ]

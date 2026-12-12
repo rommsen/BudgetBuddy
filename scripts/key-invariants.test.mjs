@@ -170,10 +170,13 @@ test("[tastatur] Popover im Kopf: mit Tab erreichbar, Esc schließt es bei 1024 
 });
 
 test("[tastatur] Gegenbeweis T10: ein Esc, das den Fokus fallen lässt, und eines, das niemand hört, werden gemeldet", async () => {
-  // Nach jedem Esc verliert das aktive Element den Fokus, so wie ein schließendes Popover ohne Rückgabe.
-  const dropsFocus = `document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setTimeout(() => document.activeElement?.blur(), 0);
-  }, true);`;
+  // Nach jedem Esc verliert das aktive Element den Fokus, so wie ein schließendes Popover ohne Rückgabe. Auch ein Fokus,
+  // den die Rückfrage (`confirmDanger`, ynab-sync-f21nv) erst nach dem Schließen zurückgibt, fällt wieder weg.
+  const dropsFocus = `let afterEscape = false;
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { afterEscape = true; setTimeout(() => document.activeElement?.blur(), 0); }
+  }, true);
+  document.addEventListener("focusin", () => { if (afterEscape) setTimeout(() => document.activeElement?.blur(), 0); }, true);`;
   const dropped = await popoverFindings(dropsFocus);
   for (const popover of POPOVERS)
     assert.ok(
@@ -185,6 +188,21 @@ test("[tastatur] Gegenbeweis T10: ein Esc, das den Fokus fallen lässt, und eine
     assert.ok(
       unheard.some((v) => v.list === popover.name && v.inv === "T10" && v.value.endsWith("Esc schloss das Popover nicht")),
       `${popover.name}: gemeldet\n${unheard.map(formatKeyViolation).join("\n")}`
+    );
+});
+
+// ynab-sync-f21nv: die Rückfragen mit `openFocus` melden, wenn „Abbrechen“ beim Öffnen den Fokus nicht hält.
+test("[tastatur] Gegenbeweis T10 beim Öffnen: verliert „Abbrechen“ den Fokus, wird jede Rückfrage mit openFocus gemeldet", async () => {
+  const losesFocus = `document.addEventListener("focusin", (e) => {
+    if (e.target instanceof Element && e.target.closest("[data-confirm-cancel]")) setTimeout(() => e.target.blur(), 0);
+  }, true);`;
+  const found = await popoverFindings(losesFocus);
+  const withOpenFocus = POPOVERS.filter((popover) => popover.openFocus);
+  assert.ok(withOpenFocus.length > 0, "es gibt Rückfragen mit openFocus");
+  for (const popover of withOpenFocus)
+    assert.ok(
+      found.some((v) => v.list === popover.name && v.inv === "T10" && v.value.includes("beim Öffnen steht der Fokus nicht")),
+      `${popover.name}: gemeldet\n${found.map(formatKeyViolation).join("\n")}`
     );
 });
 

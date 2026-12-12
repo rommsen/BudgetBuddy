@@ -44,7 +44,7 @@ let private settingsWithBudget : AppSettingsView = {
             QuickAddAccountId = None
         }
     Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-    Ing = None
+    Ing = None; WithoutYnabSince = None
 }
 
 /// Nur für `Cmd.ofMsg`/`Cmd.batch`/`Cmd.map` zulässig, kein `Cmd.OfAsync`.

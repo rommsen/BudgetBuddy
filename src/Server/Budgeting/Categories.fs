@@ -489,6 +489,125 @@ let setCategoryGroupActiveWith
                                 | Ok () -> return write ()
     }
 
+// ============================================
+// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv, ADR 0088 Nachtrag 2026-12-06, ADR 0111 Punkt 8)
+// ============================================
+
+/// Was beim Umschalten auf „ohne YNAB“ zu deaktivieren ist (rein): jede in YNAB ausgeblendete Gruppe und Kategorie der
+/// Liste, die in BB noch aktiv ist. Nicht dabei: in YNAB gelöschte, die interne Gruppe und „Credit Card Payments“ samt
+/// ihren Kategorien, Kategorien mit Art ungleich `Normal`. Gruppen und Kategorien in der Folge der Liste, Kategorien
+/// ohne Gruppe am Ende.
+let hiddenInYnabToDeactivate
+    (layout: CategoryLayout)
+    (list: CategoryList.CategoryList)
+    : CategoryList.CategoryListGroup list * CategoryList.ListedCategory list =
+    let eligible =
+        list.Groups
+        |> List.filter (fun g ->
+            not g.Group.DeletedInYnab
+            && g.Group.Name <> internalMasterGroupName
+            && g.Group.Name <> Server.YnabClient.CreditCardPaymentsGroupName)
+    let groups =
+        eligible |> List.filter (fun g -> g.Group.HiddenInYnab && not (layout.DeactivatedGroups.Contains g.Group.Id))
+    let categories =
+        (eligible |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+        |> List.filter (fun c ->
+            c.HiddenInYnab
+            && not c.DeletedInYnab
+            && c.Kind = CategoryList.Normal
+            && not (layout.Deactivated.Contains (categoryGuid c)))
+    groups, categories
+
+/// Die Meldung, wenn BB beim Umschalten auf „ohne YNAB“ seinen Stand nicht schreiben konnte. Nichts ist umgeschaltet.
+[<Literal>]
+let LeaveYnabNotSavedText = "BB konnte das Umschalten nicht festhalten. Noch einmal versuchen."
+
+/// Der Teil des Umschaltens auf „ohne YNAB“, der BBs Kategorienliste betrifft (ynab-sync-f21nv), unter der Sperre der
+/// Kategorie-Befehle (`CategoryCommandGuard`), damit kein Befehl der Seite Kategorien dazwischen schreibt. Deaktiviert
+/// jede Kategorie und Gruppe aus `hiddenInYnabToDeactivate` mit denselben Prüfungen und Schreibzugriffen wie die Seite
+/// Kategorien (`deactivationCheck`, `groupDeactivationCheck`: Verfügbar aus dem gespeicherten Stand des laufenden
+/// Monats über `figures`, BBs Soll der künftigen Monate). Lehnt die Prüfung ab (Geld, kein Stand des laufenden Monats,
+/// künftige Monate nicht lesbar), bleibt sie aktiv und steht mit Name und Grund im Ergebnis. Danach in einer
+/// Transaktion: YNABs Merkmal „ausgeblendet“ überall auf 0 (`CategoryList.clearHiddenInYnabInTransaction`) und
+/// `switchOver` (setzt „ohne YNAB“). Ist Liste oder Zustand nicht lesbar oder scheitert ein Schreiben, kommt ein Fehler;
+/// bis zur Transaktion schon deaktivierte Kategorien bleiben dann deaktiviert, umgeschaltet ist nicht. `now` stempelt
+/// den Zustand (UTC), `currentMonth` ist der laufende Monat nach Berliner Kalender.
+let leaveYnabInListWith
+    (connect: unit -> SqliteConnection)
+    (figures: unit -> Async<QueryHandlers.PickerFigures option>)
+    (currentMonth: string)
+    (now: DateTime)
+    (switchOver: SqliteConnection -> SqliteTransaction -> unit)
+    : Async<Result<StayedActive list, string>> =
+    CategoryCommandGuard.exclusive <| async {
+        match! CategoryList.loadWith connect with
+        | Error message -> return Error message
+        | Ok list ->
+            match! Budgeting.Persistence.loadCategoryLayoutWith connect with
+            | Error message -> return Error message
+            | Ok layout ->
+                let groups, categories = hiddenInYnabToDeactivate layout list
+                let stayedAll (categoryReason: string) (groupReason: string) =
+                    (categories |> List.map (fun c -> { Name = c.Name; Reason = categoryReason }))
+                    @ (groups |> List.map (fun g -> { Name = g.Group.Name; Reason = groupReason }))
+                let! figuresRead =
+                    if groups.IsEmpty && categories.IsEmpty then async.Return None
+                    else async { let! read = figures () in return Some read }
+                try
+                    use conn = connect ()
+                    if conn.State <> Data.ConnectionState.Open then
+                        conn.Open()
+                    let stayed =
+                        match figuresRead with
+                        | None -> []
+                        | Some None -> stayedAll NoCurrentMonthStateText NoCurrentMonthStateText
+                        | Some (Some figures) ->
+                            let membersOf = groups |> List.map (fun g -> g, groupMembers layout g)
+                            let ids =
+                                (categories |> List.map categoryGuid)
+                                @ (membersOf |> List.collect (fun (_, members) -> members |> List.map categoryGuid))
+                                |> List.distinct
+                            let availableOf id =
+                                figures.Available |> Map.tryFind id |> Option.defaultValue { Amount = 0m; Currency = "EUR" }
+                            match futureAssignedForOn conn currentMonth ids with
+                            | Error message ->
+                                Budgeting.Persistence.logReadFailure "Künftige Monate für das Umschalten auf „ohne YNAB“ lesen" message
+                                stayedAll FutureAssignedUnreadableText GroupFutureAssignedUnreadableText
+                            | Ok future ->
+                                let futureOf id = future |> Map.tryFind id |> Option.defaultValue []
+                                let stayedCategories =
+                                    categories
+                                    |> List.choose (fun c ->
+                                        let id = categoryGuid c
+                                        match deactivationCheck c.Name (availableOf id) (futureOf id) with
+                                        | Error reason -> Some { Name = c.Name; Reason = reason }
+                                        | Ok () ->
+                                            Budgeting.Persistence.setCategoryActiveOn conn id false now
+                                            None)
+                                let stayedGroups =
+                                    membersOf
+                                    |> List.choose (fun (g, members) ->
+                                        let checks =
+                                            members
+                                            |> List.map (fun c ->
+                                                let id = categoryGuid c
+                                                c.Name, availableOf id, futureOf id)
+                                        match groupDeactivationCheck checks with
+                                        | Error reason -> Some { Name = g.Group.Name; Reason = reason }
+                                        | Ok () ->
+                                            Budgeting.Persistence.setCategoryGroupActiveOn conn g.Group.Id false now
+                                            None)
+                                stayedCategories @ stayedGroups
+                    use tx = conn.BeginTransaction()
+                    CategoryList.clearHiddenInYnabInTransaction conn tx
+                    switchOver conn tx
+                    tx.Commit()
+                    return Ok stayed
+                with ex ->
+                    eprintfn "Umschalten auf „ohne YNAB“ festhalten gescheitert (%s)" (ex.GetType().Name)
+                    return Error LeaveYnabNotSavedText
+    }
+
 /// Merkt BBs Reihenfolge einer Gruppe (ADR 0088 Punkt 3). Kein YNAB: die API kann nicht sortieren. Eine Id, die
 /// heute nicht in der Gruppe steht, schadet nicht, beim Lesen fällt sie weg (`orderWithin`).
 let setCategoryOrderWith

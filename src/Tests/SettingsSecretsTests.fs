@@ -84,6 +84,16 @@ let settingsSecretsServerTests =
                 Expect.isFalse (answer.Contains secret) $"'{secret}' darf nicht in der Antwort stehen"
         }
 
+        // ynab-sync-f21nv: „ohne YNAB seit“ geht an den Client, der gespeicherte Token weiter nicht.
+        test "Mit „ohne YNAB“ nennt die Antwort den Zeitpunkt, aber weiter keinen Token" {
+            let probe = SettingsProbe (storedSettings @ [ Server.YnabTarget.WithoutYnabSettingKey, "2027-01-10T08:30:00.0000000Z" ])
+            let view = readSettingsForClient probe.Get |> run
+            Expect.equal view.WithoutYnabSince (Some (System.DateTime(2027, 1, 10, 8, 30, 0, System.DateTimeKind.Utc))) "Zeitpunkt"
+            Expect.isFalse ((sprintf "%A" view).Contains token) "kein Token"
+            let without = readSettingsForClient (SettingsProbe storedSettings).Get |> run
+            Expect.isNone without.WithoutYnabSince "ohne Schalter kein Zeitpunkt"
+        }
+
         test "Die ING-Sicht meldet Kennung und PIN nur als gesetzt" {
             let probe = SettingsProbe storedSettings
             let ing = Expect.wantSome (readSettingsForClient probe.Get |> run).Ing "ING-Sicht"
@@ -259,7 +269,7 @@ let private view : AppSettingsView =
                HasUsername = true
                HasPassword = true
                AccountId = Some "konto-1" }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
 
 let private loaded settings =
     let model, _ = Components.Settings.State.init ()

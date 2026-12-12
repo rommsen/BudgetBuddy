@@ -851,6 +851,10 @@ let private apiWirings =
       @"\bretryPushToYnab\s*=\s*fun\s+entryId\s*->\s*retryPushToYnabWith\s+\(fun\s*\(\)\s*->\s*YnabTarget\.resolveWith\s+Persistence\.Settings\.getSetting\)\s+\(entryPushFor\s+\(YnabClient\.createTransactionOn\s+YnabClient\.sharedHttpClient\)\)\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+entryId\b"
       @"\btestYnabConnection\s*=\s*fun\s*\(\)\s*->\s*testYnabConnectionWith\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\s+YnabClient\.getBudgetWithAccounts\b"
       @"\bgetBudgets\s*=\s*fun\s*\(\)\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+YnabClient\.getBudgets\b"
+      // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv): `LeaveYnab.leaveYnabWith` ist mit eigener Datenbank, Fake-Spiegel und
+      // Fake-Stand getestet (LeaveYnabTests), hier bleibt der Anschluss an die Datenbank der App, den Spiegel von „Jetzt
+      // spiegeln“, das echte Kassenbuch, die echte Uhr und den Berliner Monat.
+      @"\bleaveYnab\s*=\s*fun\s+withLastMirror\s*->\s*leaveYnabApiWith\s+Persistence\.getConnection\s+Ledger\.CommandHandlers\.mirrorYnabBudget\s+Server\.Budgeting\.CommandHandlers\.liveLedgerActivityPort\s+\(fun\s*\(\)\s*->\s*DateTime\.UtcNow\)\s+berlinZone\s+withLastMirror\s*(?:\n\s*\n|\z)"
       @"\bgetBudgetDetails\s*=\s*fun\s+budgetId\s*->\s*withYnabToken\s+Persistence\.Settings\.getSetting\s+\(fun\s+token\s*->\s*YnabClient\.getBudgetWithAccounts\s+token\s+budgetId\)"
       // Erneut senden und Import-Ziel (ledger-bk3q8): die `*With`-Wege sind mit Fake-Ports getestet, die Ports des
       // Servers erreichen YNAB nur im laufenden Dienst. Quick Add samt Ports ist mit ledger-ea70s entfallen.
@@ -1189,6 +1193,7 @@ let hostedServiceGuardTests =
                   "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)\n                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
                   "    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts\n"
                   "    getBudgets = fun () -> withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets\n"
+                  "    leaveYnab =\n        fun withLastMirror ->\n            leaveYnabApiWith\n                Persistence.getConnection\n                Ledger.CommandHandlers.mirrorYnabBudget\n                Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n                (fun () -> DateTime.UtcNow)\n                berlinZone\n                withLastMirror\n\n"
                   "    getBudgetDetails = fun budgetId ->\n        withYnabToken Persistence.Settings.getSetting (fun token -> YnabClient.getBudgetWithAccounts token budgetId)\n"
                   "withYnabPort tokenOpt budgetOpt portFor (fun port -> Server.Budgeting.QueryHandlers.budgetMonth chain port now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
                   "                    Server.Budgeting.QueryHandlers.syncMonth chain port framePort now (Server.Budgeting.Domain.currentMonthKey today) key)\n"
@@ -1245,6 +1250,12 @@ let hostedServiceGuardTests =
                   "(fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)", "(fun () -> async.Return (Error YnabTarget.NoTarget.TokenMissing))", "Erneut senden ohne Ziel"
                   "YnabTarget.resolveWith Persistence.Settings.getSetting)", "YnabTarget.resolveWith (fun _ -> async.Return None))", "Erneut senden mit leeren Einstellungen"
                   "testYnabConnectionWith Persistence.Settings.getSetting", "testYnabConnectionWith (fun _ -> async.Return (Some \"t\"))", "Verbindungstest ohne Einstellungen"
+                  "leaveYnabApiWith\n                Persistence.getConnection", "leaveYnabApiWith\n                fakeConnect", "Umschalten auf fremder Datenbank"
+                  "Ledger.CommandHandlers.mirrorYnabBudget\n                Server.Budgeting", "(fun () -> async.Return (Ok ()))\n                Server.Budgeting", "Umschalten ohne letzten Spiegel-Lauf"
+                  "Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n                (fun", "fakeLedgerActivityPort\n                (fun", "Umschalten mit fremdem Kassenbuch"
+                  "(fun () -> DateTime.UtcNow)\n                berlinZone", "(fun () -> DateTime.MinValue)\n                berlinZone", "Umschalten mit fester Uhr"
+                  "                berlinZone\n                withLastMirror", "                TimeZoneInfo.Utc\n                withLastMirror", "Umschalten mit fremder Zeitzone"
+                  "                withLastMirror\n\n", "                true\n\n", "Umschalten immer mit letztem Abruf"
                   "YnabClient.getBudgets YnabClient.getBudgetWithAccounts", "fakeBudgets YnabClient.getBudgetWithAccounts", "Verbindungstest ohne YNAB"
                   "withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets", "withYnabToken (fun _ -> async.Return (Some \"t\")) YnabClient.getBudgets", "Budget-Liste ohne Einstellungen"
                   "withYnabToken Persistence.Settings.getSetting (fun token", "withYnabToken (fun _ -> async.Return (Some \"t\")) (fun token", "Budget-Details ohne Einstellungen"

@@ -30,7 +30,7 @@
 //   P3 Enter wählt genau einmal.
 
 import { heightFor, settle } from "./layout-invariants.mjs";
-import { stateNamed } from "./layout-states.mjs";
+import { failLeaveYnab, leaveYnabButton, stateNamed } from "./layout-states.mjs";
 
 /// Breiten des Sweeps: 1024 (Kompaktliste, Karten) und 1440 (Tabellen).
 export const KEY_WIDTHS = [1024, 1440];
@@ -319,7 +319,8 @@ export const DIALOG_STEPS = [
 
 /// Ein Popover, das ein Knopf im Kopf einer Seite öffnet (ohne Liste und ohne Dialog darum): `state` aus
 /// `layout-states.mjs` (nur Route und Mocks, `ready` wartet auf die Seite), `trigger` der Knopf, `isOpen` die offene
-/// Ebene, `inside` ein Klick in das Popover, der es offen lässt.
+/// Ebene, `inside` ein Klick in das Popover, der es offen lässt. Mit `openFocus` steht der Fokus nach dem Öffnen mit der
+/// Tastatur auf diesem Element (Rückfrage `confirmDanger`: auf „Abbrechen“).
 export const POPOVERS = [
   {
     name: "Reports: Zeitraum",
@@ -355,6 +356,28 @@ export const POPOVERS = [
       page.locator('[data-testid="report-row"]', { hasText: "Essen auswärts" }).locator('[data-testid="report-cell"]').nth(4),
     isOpen: (page) => page.locator('[data-testid="report-drill-panel"]').count().then((n) => n > 0),
     inside: (page) => page.locator('[data-testid="report-drill-title"]').click(),
+  },
+  // ynab-sync-f21nv: die beiden Rückfragen des Umschaltens auf „ohne YNAB“ im Fluss der Karte YNAB Verbindung
+  // (`BottomSheet.confirmDanger`): beim Öffnen hat „Abbrechen“ den Fokus, Esc bricht ab, der Fokus geht auf den Knopf
+  // der Karte zurück. „Klick hinein“ setzt den Fokus auf „Abbrechen“: ein Klick auf den Text ließe ihn auf `body` fallen,
+  // und Esc erreichte die Rückfrage nicht (sie hört Esc an sich selbst, nicht am Dokument).
+  {
+    name: "Einstellungen: Ohne YNAB weiter?",
+    state: "einstellungen",
+    ready: (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor(),
+    trigger: leaveYnabButton,
+    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne YNAB weiter?" }).count().then((n) => n > 0),
+    inside: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button').focus(),
+    openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
+  },
+  {
+    name: "Einstellungen: Ohne letzten Abruf umschalten?",
+    state: "einstellungen",
+    ready: failLeaveYnab,
+    trigger: leaveYnabButton,
+    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne letzten Abruf umschalten?" }).count().then((n) => n > 0),
+    inside: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button').focus(),
+    openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
   },
 ];
 
@@ -410,6 +433,8 @@ export async function runPopover(browser, baseUrl, popover, { initScript = null,
             }
             await step(frames(page), "Bild abwarten");
             if (!(await step(popover.isOpen(page), "offen?"))) throw new Error(`${where}: das Popover ließ sich nicht öffnen`);
+            if (way === "Tastatur" && popover.openFocus && !(await step(popover.openFocus(page).evaluate((el) => el === document.activeElement), "Fokus beim Öffnen lesen")))
+              report("beim Öffnen steht der Fokus nicht auf dem vorgesehenen Element");
             if (way === "Klick hinein") {
               await step(popover.inside(page), "Klick hinein");
               await step(frames(page), "Bild abwarten");

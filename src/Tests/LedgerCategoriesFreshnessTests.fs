@@ -249,7 +249,7 @@ let private settingsWithBudget : AppSettingsView =
               DefaultBudgetId = Some (YnabBudgetId "pfhdq-budget")
               DefaultAccountId = None
               QuickAddAccountId = None }
-      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None }
+      Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }; Ing = None; WithoutYnabSince = None }
 
 let private loadedStamp = DateTime(2026, 11, 19, 9, 0, 0)
 
