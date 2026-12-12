@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 22:04 -- Modeling / Refined: banking-import-zm271 - Ergebnis von Abrufen: ehrlicher Kopf, ein Wort für Duplikate, deutsche Sätze
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Kopf und Satz nennen nur gelaufene Banken, Nichts abgerufen ohne Lauf, Sperre bleibt rot mit Styleguide-Zeile, Vielleicht doppelt überall, Erneut abrufen im Fehlerzustand, deutsche Comdirect-Sätze, BookingFailed ohne ex.Message, Abruf statt Sync. Entscheidungen Roman zu allen vier Fragen.
+
+---
+
 ## 2026-12-12 21:36 -- Modeling / Promoted: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
 
 **Type:** Modeling / Promote
