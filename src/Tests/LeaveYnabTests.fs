@@ -112,6 +112,35 @@ let private switched (result: Result<LeaveYnabResult, LeaveYnabError>) : DateTim
     | Ok (SwitchedToWithoutYnab (at, stayed)) -> at, stayed
     | other -> failtestf "umgeschaltet erwartet: %A" other
 
+/// Übernimmt den Monat `monthKey` aus einem YNAB-Monat mit den genannten Kategorien (Zugewiesen, Verfügbar) in die
+/// Datenbank hinter `connect`: danach gibt es dort einen gespeicherten Stand und BBs Soll für diesen Monat.
+let private takeOver (connect: unit -> SqliteConnection) (monthKey: string) (categories: (Guid * string * decimal * decimal) list) =
+    let raw : YnabMonth =
+        { Month = monthKey
+          ToBeBudgeted = eur 0m
+          Categories =
+            categories
+            |> List.map (fun (id, name, assigned, available) ->
+                { Id = id
+                  Name = name
+                  GroupName = "Wohnen"
+                  GroupId = Some wohnen
+                  Assigned = eur assigned
+                  Activity = eur 0m
+                  Available = eur available
+                  Target = None
+                  Hidden = false
+                  Deleted = false
+                  Internal = false }) }
+    let ynab : CommandHandlers.YnabPort =
+        { FetchMonth = fun _ -> async { return Ok raw }
+          SetAssigned = fun _ _ _ -> failwith "kein Schreiben"
+          WriteGoal = fun _ _ -> async { return Ok () }
+          FetchCategoryGoals = fun () -> async { return Ok [] } }
+    match CommandHandlers.observeMonthWith connect ynab now monthKey |> run with
+    | Ok _ -> ()
+    | Error e -> failtest $"Übernahme erwartet: {e}"
+
 [<Tests>]
 let leaveYnabTests =
     testList "Umschalten auf „ohne YNAB“: Befehl mit In-Memory-SQLite" [
@@ -276,6 +305,33 @@ let leaveYnabTests =
                 release.TrySetResult() |> ignore
                 mirror.Wait(TimeSpan.FromSeconds 10.) |> ignore
 
+        // Review zu ynab-sync-f21nv (review-tests 1): Verfügbar 0 reicht nicht, BBs Soll künftiger Monate zählt wie auf
+        // der Seite Kategorien. Gegenprobe: in `leaveYnabInListWith` `futureOf id` durch `[]` ersetzen.
+        testCase "eine ausgeblendete Kategorie mit Verfügbar 0, aber BBs Soll in einem künftigen Monat bleibt mit Monat und Betrag aktiv" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            takeOver connect "2027-02-01" [ miete, "Miete", 30m, 30m ]
+            let _, stayed = switched (leave connect (okMirror ()) withMoney false)
+            Expect.equal
+                (stayed |> List.map (fun s -> s.Name, s.Reason))
+                [ "Miete", "Miete hat im Februar 2027 30,00 € zugewiesen. Erst zurücknehmen, dann deaktivieren."
+                  "Strom", "Strom hat noch 25,00 €. Erst verschieben, dann deaktivieren." ]
+                "Miete bleibt mit dem künftigen Monat"
+            Expect.isFalse ((layout connect).Deactivated.Contains miete) "Miete nicht deaktiviert"
+
+        // Review zu ynab-sync-f21nv (review-tests 2): eine ausgeblendete Gruppe prüft ihre Kategorien wie die Seite.
+        // Gegenprobe: in `leaveYnabInListWith` die `checks` der Gruppe durch `[]` ersetzen.
+        testCase "eine ausgeblendete Gruppe, in der eine Kategorie Geld hat, bleibt mit Grund aktiv" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let geruempelHasMoney () : Async<QueryHandlers.PickerFigures option> =
+                async { return Some { Available = Map.ofList [ geruempel, eur 10m ]; ToBeBudgeted = eur 0m } }
+            let _, stayed = switched (leave connect (okMirror ()) geruempelHasMoney false)
+            let alt' = stayed |> List.tryFind (fun s -> s.Name = "Alt")
+            Expect.isSome alt' "Gruppe Alt bleibt aktiv"
+            Expect.stringContains alt'.Value.Reason "Gerümpel hat noch 10,00 €" "mit dem Grund ihrer Kategorie"
+            Expect.isFalse ((layout connect).DeactivatedGroups.Contains alt) "Alt nicht deaktiviert"
+
         testCase "ist „ohne YNAB“ schon gesetzt, bleibt in beiden Varianten der erste Zeitpunkt, kein Spiegel, nichts deaktiviert" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
@@ -342,6 +398,14 @@ let leaveYnabTests =
             Expect.isTrue
                 (SpinWait.SpinUntil((fun () -> switching.IsCompleted || Categories.CategoryCommandGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
                 "das Umschalten wartet oder ist fertig"
+            // Solange der Befehl die Sperre hält, ist das Umschalten nicht fertig und hat nichts geschrieben. `waitingCount`
+            // ist prozessweit: steht gerade ein Befehl eines anderen Tests an der Sperre, endet das Warten oben früher.
+            // Die Prüfungen hier werden dadurch nie falsch rot (ohne Freigabe kommt das Umschalten nicht an der Sperre
+            // vorbei), höchstens trifft der Fall seltener den wartenden Zustand. Eine gemeinsame Gruppe mit allen Nutzern
+            // der Sperre (Kategorie-Befehle in acht Testdateien) stünde dafür nicht im Verhältnis.
+            Expect.isFalse switching.IsCompleted "das Umschalten wartet auf den Befehl"
+            Expect.isNone (since connect) "noch nichts gesetzt"
+            Expect.isFalse ((layout connect).Deactivated.Contains miete) "noch nichts deaktiviert"
             release.SetResult()
             Expect.isTrue (command.Wait(TimeSpan.FromSeconds 10.)) "der Befehl endet"
             Expect.isTrue (switching.Wait(TimeSpan.FromSeconds 10.)) "das Umschalten endet"
@@ -350,4 +414,76 @@ let leaveYnabTests =
             let layout = layout connect
             Expect.isTrue (layout.Deactivated.Contains internet && layout.Deactivated.Contains miete) "beide gespeichert"
             Expect.equal (since connect) (Some nowText) "gesetzt"
+    ]
+
+/// Eine Kategorie der Liste für die Tabelle unten: Art, ausgeblendet und gelöscht wählbar.
+let private entryOf (groupId: Guid option) (name: string) (kind: CategoryList.CategoryKind) (hidden: bool) (deleted: bool) : CategoryList.ListedCategory =
+    { Id = YnabCategoryId (Guid.NewGuid())
+      GroupId = groupId
+      Name = name
+      Kind = kind
+      Position = 0
+      HiddenInYnab = hidden
+      DeletedInYnab = deleted }
+
+let private groupOf (name: string) (hidden: bool) (deleted: bool) (categories: CategoryList.ListedCategory list) : CategoryList.CategoryListGroup =
+    { Group = { Id = Guid.NewGuid(); Name = name; Position = 0; HiddenInYnab = hidden; DeletedInYnab = deleted }
+      Categories = categories }
+
+[<Tests>]
+let hiddenInYnabToDeactivateTests =
+    // Review zu ynab-sync-f21nv (review-tests 3): was beim Umschalten deaktiviert wird, rein auf der Liste.
+    testList "Umschalten auf „ohne YNAB“: was deaktiviert wird" [
+        testCase "nur ausgeblendete, nicht gelöschte, normale und noch aktive; nie die interne Gruppe und „Credit Card Payments“, Kategorien ohne Gruppe am Ende" <| fun () ->
+            let kept = entryOf None "Ausgeblendet" CategoryList.Normal true false
+            let visible = entryOf None "Sichtbar" CategoryList.Normal false false
+            let deleted = entryOf None "Gelöscht" CategoryList.Normal true true
+            let readyToAssign = entryOf None "Inflow: Ready to Assign" CategoryList.ReadyToAssign true false
+            let otherInternal = entryOf None "Intern" CategoryList.OtherInternal true false
+            let already = entryOf None "Schon deaktiviert" CategoryList.Normal true false
+            let inCard = entryOf None "Karte" CategoryList.Normal true false
+            let inInternal = entryOf None "In intern" CategoryList.Normal true false
+            let loose = entryOf None "Ohne Gruppe" CategoryList.Normal true false
+            let normal = groupOf "Wohnen" false false [ kept; visible; deleted; readyToAssign; otherInternal; already ]
+            let hiddenGroup = groupOf "Alt" true false []
+            let deletedGroup = groupOf "Weg" true true []
+            let doneGroup = groupOf "Schon aus" true false []
+            let cards = groupOf Server.YnabClient.CreditCardPaymentsGroupName true false [ inCard ]
+            let internalGroup = groupOf internalMasterGroupName true false [ inInternal ]
+            let list : CategoryList.CategoryList =
+                { Groups = [ normal; hiddenGroup; deletedGroup; doneGroup; cards; internalGroup ]; Ungrouped = [ loose ] }
+            let layout =
+                { emptyCategoryLayout with
+                    Deactivated = Set.ofList [ (let (YnabCategoryId id) = already.Id in id) ]
+                    DeactivatedGroups = Set.ofList [ doneGroup.Group.Id ] }
+            let groups, categories = Categories.hiddenInYnabToDeactivate layout list
+            Expect.equal (groups |> List.map (fun g -> g.Group.Name)) [ "Alt" ] "nur die ausgeblendete, aktive Gruppe"
+            Expect.equal (categories |> List.map (fun c -> c.Name)) [ "Ausgeblendet"; "Ohne Gruppe" ] "nur normale, ausgeblendete, aktive, ohne Gruppe am Ende"
+    ]
+
+[<Tests>]
+let leaveYnabApiTests =
+    // Review zu ynab-sync-f21nv (review-tests 5): der API-Adapter bestimmt den laufenden Monat nach Berliner Kalender.
+    // Am 31.01. um 23:30 UTC ist in Berlin schon Februar. Gegenprobe: `TimeZoneInfo.Utc` statt Berlin, dann zählt der
+    // Januar, in dem Miete leer ist, und Miete wird deaktiviert. Eigenes Jahr 3998, damit `MonthGuard` keinen Monat mit
+    // anderen Tests teilt.
+    testList "Umschalten auf „ohne YNAB“: API-Adapter" [
+        testCase "kurz vor Mitternacht UTC am Monatsende prüft das Umschalten das Verfügbar des Berliner Folgemonats" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            takeOver connect "3998-01-01" [ miete, "Miete", 0m, 0m; strom, "Strom", 0m, 0m ]
+            takeOver connect "3998-02-01" [ miete, "Miete", 0m, 20m; strom, "Strom", 0m, 0m ]
+            let ledger : CommandHandlers.LedgerActivityPort =
+                { LoadMonthlyActivity = fun _ _ -> async { return Map.empty }
+                  LoadFirstEntryDate = fun () -> async { return None } }
+            let berlin = TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin"
+            let at = DateTime(3998, 1, 31, 23, 30, 0, DateTimeKind.Utc)
+            let result =
+                Server.Api.leaveYnabApiWith connect (fun () -> async { return Ok () }) ledger (fun () -> at) berlin false |> run
+            let _, stayed = switched result
+            Expect.equal
+                (stayed |> List.map (fun s -> s.Name, s.Reason))
+                [ "Miete", "Miete hat noch 20,00 €. Erst verschieben, dann deaktivieren." ]
+                "Miete bleibt mit dem Verfügbar des Februars"
+            Expect.isTrue ((layout connect).Deactivated.Contains strom) "Strom ist im Februar leer und deaktiviert"
     ]
