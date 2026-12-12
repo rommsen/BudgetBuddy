@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:40 -- Capture / Captured: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bestandsreview banking-import 2026-12-12, Gruppe G3: Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich
+
+---
+
 ## 2026-12-12 18:40 -- Capture / Captured: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
 
 **Type:** Capture
