@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 00:08 -- Task verified and completed: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
+
+**Type:** Work / Task completion
+**Task:** banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
+**Summary:** Sitzungsende nach Trennen in der Historie, SyncError nach Fachbegriff, keine stillen Defaults, Grenzen für Historie und Konto-Id, Comdirect-Schlüssel an einer Stelle
+**Duration:** 37m
+**Verification:** PASS (iteration 1)
+**Files changed:** 15
+**Tests added:** 11
+**ADRs written:** none
+
+---
+
 ## 2026-12-13 00:07 -- Batch started: [banking-import-fw53m]
 
 **Type:** Work / Batch start

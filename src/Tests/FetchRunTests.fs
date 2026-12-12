@@ -642,8 +642,8 @@ let cancelTests =
             let waiting = startSyncWith ports |> run |> expectTanRequired
             lauf.Comdirect.DuringCompleteAuth <- fun () -> failwith "Verbindung abgerissen"
             match confirmTanWith ports waiting.Id |> run with
-            | Error (SyncError.DatabaseError ("confirm_tan", _)) -> ()
-            | other -> failtestf "DatabaseError erwartet: %A" other
+            | Error (SyncError.RunAborted ("confirm_tan", _)) -> ()
+            | other -> failtestf "RunAborted erwartet: %A" other
             let entry = Seq.last lauf.Sessions.Changed
             Expect.equal entry.Id waiting.Id "derselbe Eintrag"
             // banking-import-c7y43: der Text der Ausnahme geht nur ins Server-Log, die Historie bekommt den festen Satz.

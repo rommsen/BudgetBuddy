@@ -407,6 +407,38 @@ let autoFetchSettingsTests =
                 Expect.isNone warning $"%A{stored}"
         }
 
+        // banking-import-w70sb: ein unlesbarer Wert unter `sync_days_to_fetch` oder `sync_auto_fetch_enabled` galt still als
+        // Vorgabe (query-safety.md: kein stiller Default).
+        test "unlesbare Tage und Schalter gelten als Vorgabe und kommen mit einer Zeile fürs Log ohne den Wert zurück" {
+            let days, daysWarning = daysToFetchFromStored (Some "abc")
+            Expect.equal days 30 "Vorgabe 30 Tage"
+            match daysWarning with
+            | Some line ->
+                Expect.stringContains line "sync_days_to_fetch" "nennt den Schlüssel"
+                Expect.isFalse (line.Contains "abc") "ohne den Wert"
+            | None -> failtest "Logzeile erwartet"
+            let enabled, enabledWarning = autoFetchEnabledFromStored (Some "vielleicht")
+            Expect.equal enabled defaultAutoFetchEnabled "Vorgabe des Schalters"
+            match enabledWarning with
+            | Some line ->
+                Expect.stringContains line "sync_auto_fetch_enabled" "nennt den Schlüssel"
+                Expect.isFalse (line.Contains "vielleicht") "ohne den Wert"
+            | None -> failtest "Logzeile erwartet"
+        }
+
+        test "fehlende Tage und Schalter gelten still als Vorgabe, lesbare ohne Logzeile" {
+            Expect.equal (daysToFetchFromStored None) (30, None) "ohne Schlüssel still"
+            Expect.equal (autoFetchEnabledFromStored None) (defaultAutoFetchEnabled, None) "ohne Schlüssel still"
+            Expect.equal (daysToFetchFromStored (Some "14")) (14, None) "lesbar"
+            Expect.equal (autoFetchEnabledFromStored (Some "false")) (false, None) "lesbar"
+        }
+
+        test "ein unlesbarer Wert unter den Abruf-Einstellungen lädt die Vorgaben" {
+            let probe = SettingsProbe [ "sync_days_to_fetch", "abc"; "sync_auto_fetch_enabled", "vielleicht" ]
+            let sync = (loadAppSettingsFrom probe.Get |> run).Sync
+            Expect.equal (sync.DaysToFetch, sync.AutoFetchEnabled) (30, defaultAutoFetchEnabled) "Vorgaben"
+        }
+
         test "ein abgelehntes Intervall schreibt nichts" {
             let probe = SettingsProbe []
             let result = saveSyncSettingsWith probe.Set { DaysToFetch = 21; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 1441 } |> run

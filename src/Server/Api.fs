@@ -54,6 +54,29 @@ let autoFetchIntervalFromStored (stored: string option) : int * string option =
             defaultAutoFetchIntervalMinutes,
             Some $"sync_auto_fetch_interval_minutes ist keine Zahl, es gilt {defaultAutoFetchIntervalMinutes}"
 
+/// Die gespeicherten Tage des Abrufs. Ohne Schlüssel (Bestand) gilt still die Vorgabe 30. Ein unlesbarer Wert gilt
+/// ebenfalls als Vorgabe, kommt aber mit einer Zeile fürs Log ohne den Wert zurück (banking-import-w70sb).
+let daysToFetchFromStored (stored: string option) : int * string option =
+    let fallback = 30
+    match stored with
+    | None -> fallback, None
+    | Some raw ->
+        match Int32.TryParse(raw: string) with
+        | true, days -> days, None
+        | false, _ -> fallback, Some $"sync_days_to_fetch ist keine Zahl, es gilt {fallback}"
+
+/// Der gespeicherte Schalter des automatischen Abrufs. Ohne Schlüssel (Bestand vor banking-import-t4raw) gilt still
+/// die Vorgabe, ein unlesbarer Wert ebenfalls, aber mit einer Zeile fürs Log ohne den Wert (banking-import-w70sb).
+let autoFetchEnabledFromStored (stored: string option) : bool * string option =
+    match stored with
+    | None -> defaultAutoFetchEnabled, None
+    | Some raw ->
+        match Boolean.TryParse(raw: string) with
+        | true, enabled -> enabled, None
+        | false, _ ->
+            let shown = if defaultAutoFetchEnabled then "an" else "aus"
+            defaultAutoFetchEnabled, Some $"sync_auto_fetch_enabled ist weder true noch false, es gilt {shown}"
+
 /// Lädt die Einstellungen samt Secrets. Nur für den Server: startSync und der Comdirect-Import
 /// brauchen die echten Zugangsdaten. An den Client geht ausschließlich `readSettingsForClient`.
 /// Ein Lesefehler läuft zum Aufrufer durch: er darf nicht wie "nichts gesetzt" aussehen.
@@ -63,11 +86,11 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
     let! ynabDefaultBudgetId = getSetting YnabTarget.BudgetSettingKey
     let! ynabDefaultAccountId = getSetting Ledger.QueryHandlers.importAccountSettingKey
     let! ynabQuickAddAccountId = getSetting "ynab_quickadd_account_id"
-    let! comdirectClientId = getSetting "comdirect_client_id"
-    let! comdirectClientSecret = getSetting "comdirect_client_secret"
-    let! comdirectUsername = getSetting "comdirect_username"
-    let! comdirectPassword = getSetting "comdirect_password"
-    let! comdirectAccountId = getSetting "comdirect_account_id"
+    let! comdirectClientId = getSetting ComdirectSettingKeys.clientId
+    let! comdirectClientSecret = getSetting ComdirectSettingKeys.clientSecret
+    let! comdirectUsername = getSetting ComdirectSettingKeys.username
+    let! comdirectPassword = getSetting ComdirectSettingKeys.password
+    let! comdirectAccountId = getSetting ComdirectSettingKeys.accountId
     let! syncDaysToFetch = getSetting "sync_days_to_fetch"
     let! autoFetchEnabled = getSetting "sync_auto_fetch_enabled"
     let! autoFetchInterval = getSetting "sync_auto_fetch_interval_minutes"
@@ -97,13 +120,14 @@ let loadAppSettingsFrom (getSetting: string -> Async<string option>) : Async<App
 
     let! ingSettings = Server.Ing.IngSettings.loadIngSettings (eprintfn "%s") getSetting
 
+    let daysToFetch, daysWarning = daysToFetchFromStored syncDaysToFetch
+    let autoFetchEnabledValue, enabledWarning = autoFetchEnabledFromStored autoFetchEnabled
     let autoFetchIntervalMinutes, intervalWarning = autoFetchIntervalFromStored autoFetchInterval
-    intervalWarning |> Option.iter (eprintfn "%s")
+    [ daysWarning; enabledWarning; intervalWarning ] |> List.choose id |> List.iter (eprintfn "%s")
 
     let syncSettings = {
-        DaysToFetch = syncDaysToFetch |> Option.bind (fun s -> match Int32.TryParse(s: string) with | true, i -> Some i | _ -> None) |> Option.defaultValue 30
-        // Ohne Schlüssel (Bestand vor banking-import-t4raw) gelten die Vorgaben.
-        AutoFetchEnabled = autoFetchEnabled |> Option.bind (fun s -> match Boolean.TryParse(s: string) with | true, b -> Some b | _ -> None) |> Option.defaultValue defaultAutoFetchEnabled
+        DaysToFetch = daysToFetch
+        AutoFetchEnabled = autoFetchEnabledValue
         AutoFetchIntervalMinutes = autoFetchIntervalMinutes
     }
 
@@ -163,10 +187,10 @@ let mergeStoredComdirectCredentials (getSetting: string -> Async<string option>)
         else
             return entered
     }
-    let! clientId = keepStored "comdirect_client_id" credentials.ClientId
-    let! clientSecret = keepStored "comdirect_client_secret" credentials.ClientSecret
-    let! username = keepStored "comdirect_username" credentials.Username
-    let! password = keepStored "comdirect_password" credentials.Password
+    let! clientId = keepStored ComdirectSettingKeys.clientId credentials.ClientId
+    let! clientSecret = keepStored ComdirectSettingKeys.clientSecret credentials.ClientSecret
+    let! username = keepStored ComdirectSettingKeys.username credentials.Username
+    let! password = keepStored ComdirectSettingKeys.password credentials.Password
     return { credentials with ClientId = clientId; ClientSecret = clientSecret; Username = username; Password = password }
 }
 
@@ -192,22 +216,22 @@ let saveComdirectCredentialsWith
         match validateComdirectSettings merged with
         | Error errors -> return Error (SettingsError.ComdirectCredentialsInvalid ("general", String.concat "; " errors))
         | Ok valid ->
-            let! storedClientId = getSetting "comdirect_client_id"
-            let! storedClientSecret = getSetting "comdirect_client_secret"
-            let! storedUsername = getSetting "comdirect_username"
-            let! storedPassword = getSetting "comdirect_password"
+            let! storedClientId = getSetting ComdirectSettingKeys.clientId
+            let! storedClientSecret = getSetting ComdirectSettingKeys.clientSecret
+            let! storedUsername = getSetting ComdirectSettingKeys.username
+            let! storedPassword = getSetting ComdirectSettingKeys.password
             let credentialsChanged =
                 (storedClientId, storedClientSecret, storedUsername, storedPassword)
                 <> (Some valid.ClientId, Some valid.ClientSecret, Some valid.Username, Some valid.Password)
 
             if credentialsChanged then
                 do! disconnect ()
-            do! setSetting "comdirect_client_id" valid.ClientId true
-            do! setSetting "comdirect_client_secret" valid.ClientSecret true
-            do! setSetting "comdirect_username" valid.Username true
-            do! setSetting "comdirect_password" valid.Password true
+            do! setSetting ComdirectSettingKeys.clientId valid.ClientId true
+            do! setSetting ComdirectSettingKeys.clientSecret valid.ClientSecret true
+            do! setSetting ComdirectSettingKeys.username valid.Username true
+            do! setSetting ComdirectSettingKeys.password valid.Password true
             match valid.AccountId with
-            | Some accountId -> do! setSetting "comdirect_account_id" accountId false
+            | Some accountId -> do! setSetting ComdirectSettingKeys.accountId accountId false
             | None -> ()
             return Ok ()
     with ex ->
@@ -257,7 +281,7 @@ let testComdirectConnectionWith
     do! ComdirectAuthSession.awaitResumeWith ports now
     match ComdirectAuthSession.connectionState ports with
     | BankConnection.Connected _ ->
-        let! accountId = getSetting "comdirect_account_id"
+        let! accountId = getSetting ComdirectSettingKeys.accountId
         match accountId |> Option.filter (String.IsNullOrWhiteSpace >> not) with
         | None ->
             return Error (SettingsError.ComdirectConnectionTestFailed BankImport.missingAccountIdMessage)
@@ -269,11 +293,11 @@ let testComdirectConnectionWith
     | BankConnection.Disconnected
     | BankConnection.ChallengePending _ ->
         // Get Comdirect credentials from settings
-        let! clientId = getSetting "comdirect_client_id"
-        let! clientSecret = getSetting "comdirect_client_secret"
-        let! username = getSetting "comdirect_username"
-        let! password = getSetting "comdirect_password"
-        let! accountId = getSetting "comdirect_account_id"
+        let! clientId = getSetting ComdirectSettingKeys.clientId
+        let! clientSecret = getSetting ComdirectSettingKeys.clientSecret
+        let! username = getSetting ComdirectSettingKeys.username
+        let! password = getSetting ComdirectSettingKeys.password
+        let! accountId = getSetting ComdirectSettingKeys.accountId
 
         match clientId, clientSecret, username, password with
         | Some cid, Some cs, Some un, Some pw ->
@@ -806,6 +830,11 @@ let cancelSyncWith
             return Error (SyncError.DatabaseError ("cancel_sync", BankImport.cancelFailedText ex))
 }
 
+/// „Historie“: die jüngsten Sitzungen, `count` vor dem Lesen auf 1 bis 50 begrenzt (`syncHistoryCountOf`). Sonst
+/// ginge etwa -1 an `LIMIT` und läse die ganze Historie (banking-import-w70sb).
+let getSyncHistoryWith (read: int -> Async<SyncSession list>) (count: int) : Async<SyncSession list> =
+    read (syncHistoryCountOf count)
+
 /// Das aufgelöste Ziel des Buchens zu einem YNAB-Konto als Text (ING je Importkonto), mit dem echten Push;
 /// ohne YNAB-Ziel ohne Push (ADR 0112 Punkt 8, banking-import-m7b3z). `liveResolveTargetWith` liest das Konto über
 /// einen Settings-Schlüssel.
@@ -942,9 +971,7 @@ let syncApi : SyncApi = {
     // History
     // ============================================
 
-    getSyncHistory = fun count -> async {
-        return! Persistence.SyncSessions.getRecentSessions count
-    }
+    getSyncHistory = getSyncHistoryWith Persistence.SyncSessions.getRecentSessions
 }
 
 // ============================================

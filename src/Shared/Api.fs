@@ -174,7 +174,7 @@ type SyncApi = {
     /// Purpose: Bei aktiver Bankverbindung laufen Abruf und Buchen in diesem Aufruf (`Fetched` mit der
     /// beendeten Sitzung), sonst startet die Push-TAN (`TanRequired`). Ein zweiter Start während eines
     /// Abrufs wartet und bekommt dessen Ergebnis.
-    /// Returns: SyncStart or SyncError (ComdirectAuthFailed, TransactionFetchFailed, YnabImportFailed, DatabaseError).
+    /// Returns: SyncStart or SyncError (ComdirectAuthFailed, TransactionFetchFailed, ImportTargetUnavailable, LedgerBookingFailed, RunAborted).
     startSync: unit -> Async<SyncResult<SyncStart>>
 
     /// Die aktuelle Sitzung, falls es eine gibt. Nach verlorener Antwort liest der Client hier das Ergebnis.
@@ -198,7 +198,7 @@ type SyncApi = {
     confirmTan: SyncSessionId -> Async<SyncResult<SyncSession>>
 
     /// Retrieves recent sync sessions for history display.
-    /// Returns: Most recent N sessions (never fails - returns empty list).
+    /// Returns: die jüngsten N Sitzungen, N auf 1 bis 50 begrenzt (scheitert nie, ohne Historie eine leere Liste).
     getSyncHistory: int -> Async<SyncSession list>
 }
 

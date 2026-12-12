@@ -286,7 +286,7 @@ let stateTests =
         testCase "ein Fehler zeigt die Meldung des Servers" <| fun () ->
             let calls = newCalls ()
             let model, ext =
-                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.YnabImportFailed (0, "Kein YNAB-Konto für den Import eingetragen."))) ]
+                steps calls (startedFrom calls None) [ SyncStarted (Error (SyncError.ImportTargetUnavailable "Kein YNAB-Konto für den Import eingetragen.")) ]
             Expect.equal (sheetScreen model) (ErrorScreen "Kein YNAB-Konto für den Import eingetragen.") "Meldung"
             Expect.equal ext (FetchFinished None) "die Sync-Historie hat einen Eintrag mehr"
 

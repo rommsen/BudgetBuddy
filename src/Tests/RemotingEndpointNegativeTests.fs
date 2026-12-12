@@ -311,8 +311,9 @@ let private rows : Row list = [
         |> run |> expectError "Trennen" }
     { Endpoint = "SyncApi.confirmTan"; Case = "unbekannte Sitzung: Fehler"
       Run = fun () -> syncApi.confirmTan (unknownSession ()) |> run |> expectError "TAN" }
-    { Endpoint = "SyncApi.getSyncHistory"; Case = "negative Anzahl ohne Absturz"
-      Run = fun () -> syncApi.getSyncHistory -1 |> run |> ignore }
+    // banking-import-w70sb: `count` ging ungeprüft an `LIMIT`, -1 las die ganze Historie.
+    { Endpoint = "SyncApi.getSyncHistory"; Case = "negative Anzahl liest höchstens einen Eintrag"
+      Run = fun () -> Expect.isLessThanOrEqual (syncApi.getSyncHistory -1 |> run |> List.length) 1 "höchstens einer" }
 
     // ---------------- LedgerApi ----------------
     { Endpoint = "LedgerApi.mirrorYnabBudget"; Case = "ohne Token Fehler"
@@ -832,6 +833,13 @@ let negativeTests =
                 Expect.equal (store.Load () |> run) expected "Speichern passt zur aktuellen Prozessumgebung"
             finally
                 store.Clear () |> run
+
+        testCase "getSyncHistory begrenzt die Anzahl vor dem Lesen auf 1 bis 50" <| fun () ->
+            let asked = ResizeArray<int>()
+            let read count = async { asked.Add count; return [] }
+            for count in [ -1; 0; 1; 10; 50; 1000 ] do
+                getSyncHistoryWith read count |> run |> ignore
+            Expect.equal (List.ofSeq asked) [ 1; 1; 1; 10; 50; 50 ] "gelesen wird mit der begrenzten Anzahl"
 
         testList "Negativfälle" [
             for row in rows ->

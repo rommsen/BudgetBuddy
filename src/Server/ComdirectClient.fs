@@ -121,7 +121,13 @@ let internal extractCardMerchant (memo: string) : string option =
         elif trimmed |> Seq.forall (fun c -> Char.IsDigit(c) || Char.IsWhiteSpace(c)) then None
         else Some trimmed
 
-let private transactionDecoder: Decoder<BankTransaction> =
+/// Die Logzeile, wenn einem Umsatz `amount.unit` fehlt. Sie nennt nichts aus der Buchung, auch nicht die Reference:
+/// die identifiziert eine Buchung (banking-import-w70sb).
+let missingCurrencyLogText = "Umsatz ohne Währung, als EUR gelesen"
+
+/// Ein Umsatz aus der Antwort. Fehlt `amount.unit`, gilt EUR, und `log` bekommt `missingCurrencyLogText`; der Abruf
+/// scheitert daran nicht.
+let private transactionDecoderWith (log: string -> unit) : Decoder<BankTransaction> =
     Decode.object (fun get ->
         // Extract name (can be remitter or creditor)
         let payee =
@@ -136,7 +142,12 @@ let private transactionDecoder: Decoder<BankTransaction> =
 
         // Get amount
         let amountValue = get.Required.At ["amount"; "value"] Decode.decimal
-        let currency = get.Optional.At ["amount"; "unit"] Decode.string |> Option.defaultValue "EUR"
+        let currency =
+            match get.Optional.At ["amount"; "unit"] Decode.string with
+            | Some unit -> unit
+            | None ->
+                log missingCurrencyLogText
+                "EUR"
 
         // Get reference and memo
         let reference = get.Required.Field "reference" Decode.string
@@ -165,8 +176,13 @@ let private transactionDecoder: Decoder<BankTransaction> =
         }
     )
 
+/// Die Umsätze einer Seite (`values`), Logzeilen über `log`.
+let internal transactionsDecoderWith (log: string -> unit) : Decoder<BankTransaction list> =
+    Decode.field "values" (Decode.list (transactionDecoderWith log))
+
+/// Live schreibt der Decoder ins Server-Log.
 let private transactionsDecoder: Decoder<BankTransaction list> =
-    Decode.field "values" (Decode.list transactionDecoder)
+    transactionsDecoderWith (eprintfn "Comdirect: %s")
 
 /// Der gebuchte Saldo eines Kontos aus der Saldo-Antwort (REST-Doku, Objekt `AccountBalance`, ADR 0114). `balance` ist
 /// laut Doku der „Aktuelle Kontostand (Saldo)“. `availableCashAmount` (Kontostand plus Kreditlinie minus vorgemerkte
@@ -542,7 +558,8 @@ let getExtendedTokens (tokens: Tokens) (apiKeys: ApiKeys) : Async<ComdirectResul
 
 /// Fetch transactions for an account starting at a specific offset
 let private getTransactionsPage (wait: TimeSpan -> Async<unit>) (retries: int) (client: HttpClient) (requestInfo: RequestInfo) (tokens: Tokens) (accountId: string) (offset: int) : Async<ComdirectResult<BankTransaction list>> =
-    let url = sprintf "%sapi/banking/v1/accounts/%s/transactions?transactionState=BOOKED&paging-first=%d" endpoint accountId offset
+    // Die Konto-Id kommt aus den Einstellungen: kodiert bleibt sie ein Pfadsegment, auch mit `/` oder `?`.
+    let url = sprintf "%sapi/banking/v1/accounts/%s/transactions?transactionState=BOOKED&paging-first=%d" endpoint (Uri.EscapeDataString accountId) offset
     getRetryingOnRateLimit wait retries client transactionsDecoder (fun () -> sessionGet requestInfo tokens url)
 
 /// Für eine Anfrage ohne Wiederholung nach 429: es wird nie gewartet.

@@ -61,8 +61,8 @@ let settingsConnectionStore (keyConfigured: unit -> bool) (settingKey: string) :
 /// Die Schlüssel für den Refresh aus den Einstellungen.
 let loadApiKeysFrom (getSetting: string -> Async<string option>) : Async<ApiKeys option> =
     async {
-        let! clientId = getSetting "comdirect_client_id"
-        let! clientSecret = getSetting "comdirect_client_secret"
+        let! clientId = getSetting Persistence.ComdirectSettingKeys.clientId
+        let! clientSecret = getSetting Persistence.ComdirectSettingKeys.clientSecret
         return
             match clientId, clientSecret with
             | Some id, Some secret -> Some { ClientId = id; ClientSecret = secret }
