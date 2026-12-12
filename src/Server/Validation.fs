@@ -850,7 +850,7 @@ let checkTransferTargetInLedger
 /// ist nicht das eigene, ein offenes Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler.
 /// Rein.
 let resolveLedgerBookingAccounts
-    (withoutYnab: bool)
+    (onlyInBb: bool)
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (budget: Server.YnabClient.TransferAccount list)
     (importAccount: YnabAccountId option)
@@ -861,7 +861,7 @@ let resolveLedgerBookingAccounts
     | Some account when account.Closed -> Error bookingAccountClosedText
     | Some account ->
         match account.Link with
-        | Ledger.Domain.BbOwned -> Error (if withoutYnab then bookingAccountBbOwnedText else bookingAccountNotInYnabText)
+        | Ledger.Domain.BbOwned -> Error (if onlyInBb then bookingAccountBbOwnedText else bookingAccountNotInYnabText)
         | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
         | Ledger.Domain.YnabMirrored ynabId ->
             let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }
