@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:40 -- Capture / Captured: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bestandsreview banking-import 2026-12-12, Gruppe G4: Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze
+
+---
+
 ## 2026-12-12 18:40 -- Capture / Captured: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
 
 **Type:** Capture
