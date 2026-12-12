@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 12:33 -- Modeling / Refined: ynab-sync-hvgyk - Ohne YNAB verschwindet YNAB aus der Oberfläche
+
+**Type:** Modeling / Refine
+**BC:** ynab-sync
+**Status after:** todo
+**Summary:** Bestandsaufnahme aller YNAB-Texte in drei Gruppen: ohne YNAB nie sichtbar (bleibt bis zum Rückbau), Vergangenes (bleibt, Entscheidung Roman), rund 35 sichtbare Stellen werden mit Schalter ausgeblendet oder ohne YNAB formuliert. Client bekommt den Schalter aus dem Root-State. Karte „Konten“ statt „YNAB Verbindung“ (Entscheidung Roman), banking-import-q3v8k bleibt getrennt. Browser-Test [flow:nach-ohne-ynab] prüft, dass kein YNAB mehr sichtbar ist.
+
+---
+
 ## 2026-12-12 12:30 -- Modeling / Promoted: ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
 
 **Type:** Modeling / Promote
