@@ -10,6 +10,8 @@ Befunde, die schon in der Kann-Sammlung banking-import-asr13 stehen, tragen den 
 
 ## G1 Daten aus der Bank und Zugangsdaten: Kartennummer im öffentlichen Repo, Comdirect-Kennung unverschlüsselt (hoch, 3 Befunde, banking-import)
 
+Task: banking-import-t76d4
+
 Echte Buchungsdaten im Test und Zugangsdaten, die schwächer geschützt sind als bei der ING.
 
 - src/Tests/ComdirectDecoderTests.fs:196 | CLAUDE.md Security-Fallen (keine Kontodaten oder echten Buchungen in Tests, Repo öffentlich) | hoch | Die Memos in Zeile 196 und 200 tragen ein maskiertes Kartennummer-Fragment (erste sechs und letzte vier Ziffern), eine Händler-Telefonnummer und genaue Tage; durch erfundene Werte mit derselben Form ersetzen und klären, ob die Git-Historie bereinigt werden soll.
@@ -17,6 +19,8 @@ Echte Buchungsdaten im Test und Zugangsdaten, die schwächer geschützt sind als
 - src/Tests/ComdirectIntegrationTests.fs:126 | .claude/rules/test-doctrine.md Punkt 12 (nie mit echten Schlüsseln und falschem Passwort anmelden) | mittel | Den Fall „handles invalid credentials gracefully“ löschen, `ComdirectHttpTests.fs` deckt 400 und 401 gegen die Fake-Bank (asr13).
 
 ## G2 Karten Comdirect und ING: Stand nach Speichern falsch, verlorene Antworten rot statt gelb (hoch, 9 Befunde, banking-import)
+
+Task: banking-import-fw53m
 
 Nach Aktionen in den Einstellungen liest der Client den Stand der Bankverbindung oder der ING nicht nach, und eine fehlende Antwort erscheint als roter technischer Fehler.
 
@@ -31,6 +35,8 @@ Nach Aktionen in den Einstellungen liest der Client den Stand der Bankverbindung
 - src/Client/Components/Settings/Types.fs:548 | .claude/rules/elmish-state.md (Antwort-Nachrichten tragen das Ergebnis als Result) | niedrig | `bankDisconnectNote` erkennt die fehlende Antwort am Textvergleich; eigener Fall wie `LeaveFailure.AnswerMissing` (asr13).
 
 ## G3 Karte ING, Stichtag und Formularfelder: falsches Datum wird still verworfen (hoch, 10 Befunde, banking-import)
+
+Task: banking-import-gc66m
 
 Das Feld „Ab (Stichtag)“ zeigt keinen Fehlerzustand, und die Felder beider Karten sind uneinheitlich beschriftet.
 
@@ -47,6 +53,8 @@ Das Feld „Ab (Stichtag)“ zeigt keinen Fehlerzustand, und die Felder beider K
 
 ## G4 Ergebnis von „Abrufen“: „Nichts Neues“ trotz nicht abgerufener Bank, uneinheitliche Wörter (hoch, 8 Befunde, banking-import)
 
+Task: banking-import-zm271
+
 Kopf und Satz des Ergebnisses sprechen für alle Banken, auch wenn eine nicht abgerufen wurde, und dieselben Zustände heißen und färben sich je Seite anders.
 
 - src/Client/Components/Fetch/Types.fs:266 | standards/frontend/styleguide.md §8 (Direkt & ehrlich) | hoch | Bei 0 neuen Buchungen steht „Nichts Neues“ und „Seit dem letzten Abruf gibt es keine neuen Umsätze.“ (253, 267), auch wenn eine Bank `BankLineFailed` hat; Kopf und Satz auf die erfolgreichen Banken beschränken. Berührt banking-import-h6m2w (Satz der Bank in der Meldung), dort geht es um die Meldung bei geschlossenem Sheet.
@@ -60,6 +68,8 @@ Kopf und Satz des Ergebnisses sprechen für alle Banken, auch wenn eine nicht ab
 
 ## G5 Abruf im Server: Sitzungsende nach Trennen fehlt in der Historie, Fehlernamen und stille Defaults (mittel, 8 Befunde, banking-import)
 
+Task: banking-import-w70sb
+
 Ein Trennen bei offener TAN schreibt das Ende der Sitzung nicht fort, und Fehlerfälle und Einstellungen werden still umgedeutet.
 
 - src/Server/BankImport.fs:887 | README banking-import, Invariante Sitzungsende und Invariante Trennen | mittel | `disconnectBankWith` setzt die Sitzung nur im Speicher auf `Failed`, ohne `Sessions.RecordChanged`; der Eintrag bleibt in `sync_sessions` offen und fehlt in `latestFinishedStartedAt`, wie in `cancelRunWith` fortschreiben.
@@ -72,6 +82,8 @@ Ein Trennen bei offener TAN schreibt das Ende der Sitzung nicht fort, und Fehler
 - src/Server/ComdirectClient.fs:536 | standards/backend/overview.md (Validierung an der API-Grenze); `Validation.fs:45` | niedrig | Die Konto-Id geht ungeprüft per `sprintf` in den URL-Pfad; `Uri.EscapeDataString` oder Formatprüfung beim Speichern (asr13).
 
 ## G6 Testbestand: Spiegel-Auslöser ungetestet, Tests auf toter YNAB-Duplikatlogik (mittel, 14 Befunde, banking-import)
+
+Kann-Sammlung: banking-import-asr13
 
 Eine README-Invariante hat keinen Test, und Tests prüfen Code ohne Aufrufer oder dasselbe doppelt.
 
@@ -91,6 +103,8 @@ Eine README-Invariante hat keinen Test, und Tests prüfen Code ohne Aufrufer ode
 - src/Tests/ComdirectClientTests.fs:14 | test-doctrine.md Punkt 19 und Punkt 6 | niedrig | Ungenutzte Fixtures (14 bis 65) löschen, Listennamen (81, 94) deutsch.
 
 ## G7 Kleinkram (mittel, 5 Befunde, banking-import)
+
+Kann-Sammlung: banking-import-asr13
 
 - src/Client/Components/Fetch/Types.fs:78 | .claude/rules/elmish-state.md Verboten (`init()` ohne Cmd) | mittel | `init () : Model * Cmd<Msg>` mit `Cmd.none`, Aufruf im Root anpassen.
 - src/Client/Components/BankConnectionBadge.fs:46 | standards/frontend/overview.md (keine toten Teile) | niedrig | `hintFor` hat nur einen Testaufrufer; verwenden oder samt Test entfernen.
