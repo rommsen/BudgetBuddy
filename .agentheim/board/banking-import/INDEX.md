@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 1
-- **Doing:** 1
+- **Todo:** 0
+- **Doing:** 2
 - **Done:** 39
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `todo/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `doing/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`
 - **banking-import-w70sb** — "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults" (bug) — `doing/banking-import-w70sb-sitzungsende-nach-trennen-und-stille-defaults.md`
 <!-- doing-list:end -->
 
