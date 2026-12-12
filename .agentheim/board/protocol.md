@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:32 -- Modeling / Promoted: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 21:32 -- Modeling / Refined: banking-import-fw53m - Karten Comdirect und ING: Stand nachlesen, verlorene Antworten gelb
 
 **Type:** Modeling / Refine

@@ -1,7 +1,7 @@
 ---
 id: banking-import-fw53m
 title: "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
-status: backlog
+status: todo
 type: bug
 context: banking-import
 created: 2026-12-12
