@@ -20,6 +20,7 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
+open WithoutYnabFixture
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc)
@@ -649,22 +650,32 @@ let splitTransferWithoutTargetTests =
                 expectInvariant label accounts split
                 noFailureInGroup label accounts split
 
+        // ynab-sync-hvgyk: dieselbe Aufzählung auch nach dem Umschalten auf „ohne YNAB“; dann nennt der eigene Satz der
+        // Gegenbuchung beim offenen Ersatz YNAB nicht.
         testCase "ist eine Gegenbuchung zurückgehalten, zusammengelegt oder hat einen offenen Ersatz, lehnt Wiederherstellen ab, alle bleiben gelöscht" <| fun () ->
-            for label, body, texts in locks @ [ merged ] do
-                let accounts = freshAccounts ()
-                let split = seedCashSplit accounts
-                let bar = counterpartIn accounts split accounts.LedgerB
-                deleteWithout (ref 0) split |> unwrap
-                appendAndApply [ { EntryId = bar.Id; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
-                let before = eventTypesOf split @ eventTypesOf bar.Id
-                // An der Aufteilung nennt der Satz die Gegenbuchung; an der gesperrten Gegenbuchung selbst gilt ihr Satz.
-                for actOn, where, expected in
-                    [ split, "an der Aufteilung", texts.Counterpart; bar.Id, "an der Gegenbuchung", texts.Own ] do
-                    expectRefused $"{label}, {where}" expected (restoreWithout (ref 0) actOn)
-                Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before $"{label}: kein Ereignis"
-                Expect.isTrue (entryOf split).Removal.IsSome $"{label}: Aufteilung bleibt gelöscht"
-                Expect.isTrue (entryOf bar.Id).Removal.IsSome $"{label}: Gegenbuchung bleibt gelöscht"
-                Expect.equal (balances accounts) (0m, 0m, 0m) $"{label}: Salden"
+            for switched in [ false; true ] do
+                let underSwitch body = if switched then withWithoutYnab body else body ()
+                underSwitch (fun () ->
+                    for label, body, texts in locks @ [ merged ] do
+                        let label = if switched then $"{label}, nach dem Umschalten" else label
+                        let own =
+                            if switched && texts.Own = replacementPendingWithoutYnabReason then
+                                "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+                            else texts.Own
+                        let accounts = freshAccounts ()
+                        let split = seedCashSplit accounts
+                        let bar = counterpartIn accounts split accounts.LedgerB
+                        deleteWithout (ref 0) split |> unwrap
+                        appendAndApply [ { EntryId = bar.Id; OccurredAt = at; Actor = YnabMirror; Body = body () } ] |> run
+                        let before = eventTypesOf split @ eventTypesOf bar.Id
+                        // An der Aufteilung nennt der Satz die Gegenbuchung; an der gesperrten Gegenbuchung selbst gilt ihr Satz.
+                        for actOn, where, expected in
+                            [ split, "an der Aufteilung", texts.Counterpart; bar.Id, "an der Gegenbuchung", own ] do
+                            expectRefused $"{label}, {where}" expected (restoreWithout (ref 0) actOn)
+                        Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before $"{label}: kein Ereignis"
+                        Expect.isTrue (entryOf split).Removal.IsSome $"{label}: Aufteilung bleibt gelöscht"
+                        Expect.isTrue (entryOf bar.Id).Removal.IsSome $"{label}: Gegenbuchung bleibt gelöscht"
+                        Expect.equal (balances accounts) (0m, 0m, 0m) $"{label}: Salden")
 
         testCase "Rückgängig an einer Gegenbuchung, deren Zeile beim Speichern wegfiel, lehnt ab, solange die Aufteilung lebt" <| fun () ->
             let accounts = freshAccounts ()

@@ -3179,12 +3179,14 @@ let private groupMemberLockReason (withoutYnab: bool) (group: SplitGroup) (actin
 /// gesperrt sein (`groupMemberLockReason`; geprüft vor dem Löschstand, weil eine zusammengelegte aufgeteilte Buchung
 /// auch als gelöscht gilt). Ist `acting` eine Gegenbuchung, darf die aufgeteilte Buchung nicht schon gelöscht sein. BB
 /// muss zu jeder Übertragszeile eine lebende Gegenbuchung kennen.
-let private groupRemovalRefusal (withoutYnab: bool) (acting: Entry) (group: SplitGroup) : string option =
+let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string option =
     let live = liveSplitCounterparts group
     let others =
         (if group.Split.Id = acting.Id then [] else [ group.Split ])
         @ (live |> List.map snd |> List.filter (fun c -> c.Id <> acting.Id))
-    match others |> List.tryPick (groupMemberLockReason withoutYnab group acting) with
+    // `others` enthält `acting` nie: der Zweig mit dem Satz zum offenen Ersatz von `acting` ist hier unerreichbar, der
+    // Schalter „ohne YNAB“ spielt keine Rolle.
+    match others |> List.tryPick (groupMemberLockReason false group acting) with
     | Some reason -> Some reason
     | None when group.Split.Id <> acting.Id && group.Split.Removal.IsSome -> Some entryDeleteDeletedText
     | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
@@ -3424,8 +3426,7 @@ let discardCapturedBooking
                                 // ledger-s2f8v: eine Aufteilung mit Übertragszeilen nimmt die Gegenbuchungen der Zeilen mit.
                                 match! loadSplitGroup entry with
                                 | Some group ->
-                                    let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
-                                    match groupRemovalRefusal withoutYnab entry group with
+                                    match groupRemovalRefusal entry group with
                                     | Some reason -> return Error reason
                                     | None ->
                                         do!
@@ -4466,13 +4467,14 @@ let private planSplitCounterpartsWithoutYnab
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
                 let plan = splitCounterpartEvents now entry ownYnab own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
-                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
+                // `live` sind Gegenbuchungen, `entry` ist die aufgeteilte Buchung: der Zweig für `acting` in
+                // `groupMemberLockReason` ist unerreichbar, der Schalter „ohne YNAB“ spielt keine Rolle.
                 let lock =
                     match group with
                     | Some g ->
                         live
                         |> List.tryPick (fun (_, c) ->
-                            if touched.Contains c.Id then groupMemberLockReason withoutYnab g entry c else None)
+                            if touched.Contains c.Id then groupMemberLockReason false g entry c else None)
                     | None -> None
                 match lock with
                 | Some reason -> return Error reason
@@ -4889,8 +4891,7 @@ let deleteEntry
                             | Some _ -> async.Return None
                         let deleteSplitGroup (group: SplitGroup) =
                             async {
-                                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
-                                match groupRemovalRefusal withoutYnab entry group with
+                                match groupRemovalRefusal entry group with
                                 | Some reason -> return Error reason
                                 | None ->
                                     let! splitLinks =
@@ -5451,6 +5452,8 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
                 if not complete then
                     return []
                 else
+                    // `live` sind Gegenbuchungen, `entry` ist die aufgeteilte Buchung: der Zweig für `acting` ist
+                    // unerreichbar, `false` statt des Schalters „ohne YNAB“.
                     let unlocked =
                         live |> List.filter (fun (_, c) -> (groupMemberLockReason false group entry c).IsNone)
                     let plan =

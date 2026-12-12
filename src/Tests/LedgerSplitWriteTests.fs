@@ -25,6 +25,7 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Server.YnabObservations
+open WithoutYnabFixture
 
 module Ynab = Server.YnabClient
 
@@ -1507,6 +1508,13 @@ let splitWithoutYnabTests =
                 [ line catA -4.00m; line catC -8.00m ]
                 "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
                 "offener Ersatz"
+            // ynab-sync-hvgyk: nach dem Umschalten auf „ohne YNAB“ ein Satz ohne YNAB.
+            withWithoutYnab (fun () ->
+                expectRejectedWithoutTarget
+                    pending
+                    [ line catA -4.00m; line catC -8.00m ]
+                    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+                    "offener Ersatz, nach dem Umschalten")
     ]
 
 // ============================================

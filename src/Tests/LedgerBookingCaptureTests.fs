@@ -23,6 +23,7 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Server.YnabClient
+open WithoutYnabFixture
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private now = DateTime(2026, 11, 8, 10, 0, 0, DateTimeKind.Utc)
@@ -1048,6 +1049,12 @@ let withoutTargetDiscardTests =
             |> Async.RunSynchronously
             // Ohne Ziel bewirken „Erneut senden“ und der Spiegel nichts, der Satz sagt das.
             expectRefused "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz" replacing
+            // ynab-sync-hvgyk: nach dem Umschalten auf „ohne YNAB“ ein Satz ohne YNAB.
+            withWithoutYnab (fun () ->
+                expectRefused
+                    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+                    "offener Ersatz, nach dem Umschalten"
+                    replacing)
     ]
 
 // ============================================

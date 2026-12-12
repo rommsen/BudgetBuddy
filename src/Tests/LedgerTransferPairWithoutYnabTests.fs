@@ -20,6 +20,7 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
+open WithoutYnabFixture
 
 let private eur (amount: decimal) = { Amount = amount; Currency = "EUR" }
 let private at = DateTime(2026, 12, 9, 10, 0, 0, DateTimeKind.Utc)
@@ -754,10 +755,7 @@ let withoutTargetPairTests =
         // ynab-sync-hvgyk: Wortlaut ohne YNAB.
         testCase "nach dem Umschalten auf „ohne YNAB“ nennt die Ablehnung beim offenen Ersatz YNAB nicht" <| fun () ->
             let accounts = freshAccounts ()
-            let key = Server.YnabTarget.WithoutYnabSettingKey
-            let previous = global.Persistence.Settings.getSetting key |> run
-            global.Persistence.Settings.setSetting key "2027-02-02T08:00:00.0000000Z" false |> run
-            try
+            withWithoutYnab (fun () ->
                 for otherDeleted in [ true; false ] do
                     let label = if otherDeleted then "andere Seite gelöscht" else "andere Seite lebt"
                     let x, y = seedPair accounts
@@ -775,11 +773,7 @@ let withoutTargetPairTests =
                     expectRefused
                         label
                         "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
-                        (restoreWithout (ref 0) x)
-            finally
-                match previous with
-                | Some value -> global.Persistence.Settings.setSetting key value false |> run
-                | None -> global.Persistence.Settings.deleteSetting key |> run
+                        (restoreWithout (ref 0) x))
 
         testCase "an der mit weggenommenen Seite lehnt Wiederherstellen ab, sie ist nicht in BB gelöscht" <| fun () ->
             let accounts = freshAccounts ()
