@@ -912,9 +912,13 @@ let disconnectBankWith (ports: ImportPorts) (endConnection: unit -> Async<unit>)
         | Ok (), Some { Status = (AwaitingBankAuth | AwaitingTan) } ->
             ports.Sessions.Fail bankDisconnectedText
             // Wie `cancelRunWith`: der Eintrag in `sync_sessions` endet mit den Banken der Sitzung und zählt danach für
-            // den Beginn des jüngsten Abrufs (Invariante Sitzungsende, banking-import-w70sb).
-            let! _ = recordCurrent ports
-            ()
+            // den Beginn des jüngsten Abrufs (Invariante Sitzungsende, banking-import-w70sb). Best effort: die Bank ist
+            // schon getrennt, ein gescheitertes Schreiben geht nur ins Server-Log und das Trennen bleibt ein Erfolg.
+            try
+                let! _ = recordCurrent ports
+                ()
+            with ex ->
+                logOperationFailure "Abruf" "disconnect_bank_history" ex
         | _ -> ()
         return outcome
     })

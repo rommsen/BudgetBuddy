@@ -1229,6 +1229,19 @@ let disconnectBankTests =
                 Expect.equal ended.Banks waiting.Banks "mit dem Ergebnis der ING"
             | other -> failtestf "genau ein Eintrag erwartet: %A" other
 
+        // banking-import-w70sb (Review): warf das Schreiben der Historie nach dem Löschen, kam beim Client ein
+        // allgemeiner Remoting-Fehler an, obwohl die Bank getrennt war.
+        testCase "scheitert das Schreiben der Historie, ist die Bank trotzdem getrennt und die Sitzung gescheitert" <| fun () ->
+            let probe = Probe(Disconnected)
+            let ports = probe.Build()
+            startSyncWith ports |> run |> expectTanRequired |> ignore
+            let throwing =
+                { ports with
+                    Sessions = { ports.Sessions with RecordChanged = fun _ -> async { return failwith "Platte voll" } } }
+            Expect.equal (disconnectBankWith throwing (fun () -> disconnectWith probe.Connection) |> run) (Ok ()) "getrennt"
+            Expect.equal probe.Sessions.Status (Some (Failed "Bank getrennt. Neu abrufen.")) "die Sitzung im Speicher ist gescheitert"
+            Expect.equal (connectionState probe.Connection) Disconnected "Verbindung weg"
+
         testCase "scheitert das Löschen, schreibt das Trennen nichts in die Historie" <| fun () ->
             let probe = Probe(Disconnected)
             let ports = probe.Build()
