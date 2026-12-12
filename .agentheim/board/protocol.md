@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 22:05 -- Modeling / Refined: banking-import-w70sb - Abruf im Server: Sitzungsende nach Trennen, Fehlernamen, keine stillen Defaults
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** RecordChanged nach Trennen bei offener TAN, Logzeilen statt stiller Defaults (Sync-Einstellungen, amount.unit), SyncError-Fälle nach Fachbegriff, getSyncHistory auf 1 bis 50, Konto-Id kodiert im Pfad, Comdirect-Schlüssel als Konstanten. Keine Fragen an Roman nötig.
+
+---
+
 ## 2026-12-12 22:04 -- Modeling / Promoted: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
 
 **Type:** Modeling / Promote
