@@ -35,19 +35,23 @@ let private storedSettings =
       Server.Ing.IngSettings.userSettingKey, ingUser
       Server.Ing.IngSettings.pinSettingKey, ingPin ]
 
-/// Port-Paar auf einem Wörterbuch. `writes` hält Schlüssel, Wert und Verschlüsselungs-Flag fest.
+/// Port-Paar auf einem Wörterbuch. `writes` hält Schlüssel, Wert und Verschlüsselungs-Flag fest, `IsEncrypted` die
+/// Spalte `encrypted` des letzten Schreibens (banking-import-t76d4). `Get` liefert wie `getSetting` den Klartext.
 type private SettingsProbe(initial: (string * string) list) =
     let values = System.Collections.Generic.Dictionary<string, string>()
+    let encrypted = System.Collections.Generic.Dictionary<string, bool>()
     do for key, value in initial do values[key] <- value
     member val Writes = ResizeArray<string * string * bool>()
     member _.Get(key: string) =
         async { return (match values.TryGetValue key with | true, v -> Some v | _ -> None) }
-    member this.Set (key: string) (value: string) (encrypted: bool) =
+    member this.Set (key: string) (value: string) (isEncrypted: bool) =
         async {
             values[key] <- value
-            this.Writes.Add((key, value, encrypted))
+            encrypted[key] <- isEncrypted
+            this.Writes.Add((key, value, isEncrypted))
         }
     member _.Stored(key: string) = values[key]
+    member _.IsEncrypted(key: string) = match encrypted.TryGetValue key with | true, e -> e | _ -> false
 
 let private save (probe: SettingsProbe) credentials =
     saveComdirectCredentialsWith probe.Get probe.Set (fun () -> async.Return ()) credentials |> run
@@ -166,6 +170,25 @@ let settingsSecretsServerTests =
             let client = toSettingsView false { settingsWithEverything with Ynab = None; Comdirect = None }
             Expect.isNone client.Ynab "YNAB"
             Expect.isNone client.Comdirect "Comdirect"
+        }
+
+        // Bug banking-import-t76d4: Client-ID und Benutzername lagen im Klartext, Secret und PIN verschlüsselt.
+        test "Neue Comdirect-Zugangsdaten liegen alle vier verschlüsselt und lesen sich als Klartext" {
+            let probe = SettingsProbe []
+            let form : ComdirectSettings =
+                { ClientId = "neue-client-id-4242"
+                  ClientSecret = "neues-secret-4343"
+                  Username = "neue-zugangsnummer-4444"
+                  Password = "neue-pin-4545"
+                  AccountId = None }
+            Expect.isOk (save probe form) "Speichern gelingt"
+            for key in [ "comdirect_client_id"; "comdirect_client_secret"; "comdirect_username"; "comdirect_password" ] do
+                Expect.isTrue (probe.IsEncrypted key) $"{key} verschlüsselt"
+            let comdirect = Expect.wantSome (loadAppSettingsFrom probe.Get |> run).Comdirect "Comdirect eingerichtet"
+            Expect.equal comdirect.ClientId form.ClientId "Client-ID als Klartext"
+            Expect.equal comdirect.ClientSecret form.ClientSecret "Secret als Klartext"
+            Expect.equal comdirect.Username form.Username "Benutzername als Klartext"
+            Expect.equal comdirect.Password form.Password "PIN als Klartext"
         }
 
         test "Speichern ohne Secret-Eingabe ändert die anderen Felder und behält die Secrets" {
@@ -390,4 +413,145 @@ let autoFetchSettingsTests =
             Expect.isError result "abgelehnt"
             Expect.isEmpty probe.Writes "nichts geschrieben"
         }
+    ]
+
+// ---------------- Bestand beim Serverstart (banking-import-t76d4) ----------------
+
+/// Settings-Tabelle als Wörterbuch: Schlüssel auf Wert und Spalte `encrypted`. „Verschlüsseln“ setzt ein Präfix,
+/// damit der Test den Klartext hinter dem verschlüsselten Wert wiederfindet.
+type private StoredIdentityProbe(initial: (string * string * bool) list, encrypt: string -> Result<string, string>) =
+    let rows = System.Collections.Generic.Dictionary<string, string * bool>()
+    do for key, value, isEncrypted in initial do rows[key] <- (value, isEncrypted)
+    member val Writes = ResizeArray<string>()
+    member val Logs = ResizeArray<string>()
+    member this.Ports : Persistence.Settings.PlainSettingEncryptionPorts =
+        { ReadPlain = fun key ->
+            async { return (match rows.TryGetValue key with | true, (v, false) -> Some v | _ -> None) }
+          WriteEncrypted = fun key plain cipher ->
+            async {
+                match rows.TryGetValue key with
+                | true, (v, false) when v = plain ->
+                    rows[key] <- (cipher, true)
+                    this.Writes.Add key
+                | _ -> ()
+            }
+          Encrypt = encrypt
+          Log = fun line -> this.Logs.Add line }
+    member _.Row(key: string) = rows[key]
+
+let private fakeEncrypt (plain: string) : Result<string, string> = Ok ("verschlüsselt:" + plain)
+let private decryptFake (cipher: string) = cipher.Substring("verschlüsselt:".Length)
+
+let private encryptStored (probe: StoredIdentityProbe) =
+    Persistence.Settings.encryptPlainSettingsWith probe.Ports Persistence.Settings.comdirectIdentityKeys |> run
+
+[<Tests>]
+let storedComdirectIdentityTests =
+    testList "Comdirect-Kennung im Bestand wird beim Start verschlüsselt" [
+        test "Unverschlüsselte Client-ID und Benutzername werden verschlüsselt, der Klartext bleibt" {
+            let probe =
+                StoredIdentityProbe(
+                    [ "comdirect_client_id", storedClientId, false
+                      "comdirect_username", storedUsername, false
+                      "comdirect_client_secret", "verschlüsselt:" + clientSecret, true ],
+                    fakeEncrypt)
+            encryptStored probe
+            let clientIdValue, clientIdEncrypted = probe.Row "comdirect_client_id"
+            let usernameValue, usernameEncrypted = probe.Row "comdirect_username"
+            Expect.isTrue clientIdEncrypted "Client-ID verschlüsselt"
+            Expect.isTrue usernameEncrypted "Benutzername verschlüsselt"
+            Expect.equal (decryptFake clientIdValue) storedClientId "Client-ID unverändert"
+            Expect.equal (decryptFake usernameValue) storedUsername "Benutzername unverändert"
+            Expect.equal (probe.Row "comdirect_client_secret") ("verschlüsselt:" + clientSecret, true) "Secret unberührt"
+            Expect.isEmpty probe.Logs "keine Warnung"
+        }
+
+        test "Ein zweiter Lauf schreibt nichts" {
+            let probe =
+                StoredIdentityProbe(
+                    [ "comdirect_client_id", storedClientId, false
+                      "comdirect_username", storedUsername, false ],
+                    fakeEncrypt)
+            encryptStored probe
+            let afterFirst = probe.Writes.Count
+            let rowsAfterFirst = probe.Row "comdirect_client_id", probe.Row "comdirect_username"
+            encryptStored probe
+            Expect.equal afterFirst 2 "erster Lauf schreibt beide"
+            Expect.equal probe.Writes.Count afterFirst "zweiter Lauf schreibt nichts"
+            Expect.equal (probe.Row "comdirect_client_id", probe.Row "comdirect_username") rowsAfterFirst "Werte unverändert"
+        }
+
+        test "Ein schon verschlüsselter Wert bleibt unberührt" {
+            let probe =
+                StoredIdentityProbe(
+                    [ "comdirect_client_id", "verschlüsselt:" + storedClientId, true
+                      "comdirect_username", storedUsername, false ],
+                    fakeEncrypt)
+            encryptStored probe
+            Expect.equal (List.ofSeq probe.Writes) [ "comdirect_username" ] "nur der Benutzername"
+            Expect.equal (probe.Row "comdirect_client_id") ("verschlüsselt:" + storedClientId, true) "Client-ID unberührt"
+        }
+
+        test "Ohne Schlüssel bleiben beide Werte, eine Logzeile ohne Wert, kein Wurf" {
+            let probe =
+                StoredIdentityProbe(
+                    [ "comdirect_client_id", storedClientId, false
+                      "comdirect_username", storedUsername, false ],
+                    (fun _ -> Error "kein Schlüssel"))
+            encryptStored probe
+            Expect.equal (probe.Row "comdirect_client_id") (storedClientId, false) "Client-ID bleibt"
+            Expect.equal (probe.Row "comdirect_username") (storedUsername, false) "Benutzername bleibt"
+            Expect.isEmpty probe.Writes "nichts geschrieben"
+            Expect.equal probe.Logs.Count 1 "genau eine Logzeile"
+            let line = probe.Logs[0]
+            Expect.isFalse (line.Contains storedClientId) "Logzeile ohne Client-ID"
+            Expect.isFalse (line.Contains storedUsername) "Logzeile ohne Benutzername"
+        }
+
+        test "Ein Lesefehler wirft nicht und nennt keinen Wert" {
+            let probe = StoredIdentityProbe([ "comdirect_username", storedUsername, false ], fakeEncrypt)
+            let failing =
+                { probe.Ports with
+                    ReadPlain = fun _ -> async { return raise (System.InvalidOperationException "Datenbank nicht lesbar") } }
+            Persistence.Settings.encryptPlainSettingsWith failing Persistence.Settings.comdirectIdentityKeys |> run
+            Expect.equal probe.Logs.Count 1 "genau eine Logzeile"
+            Expect.isFalse (probe.Logs[0].Contains storedUsername) "Logzeile ohne Wert"
+        }
+
+        test "Ohne gespeicherte Kennung passiert nichts" {
+            let probe = StoredIdentityProbe([], fakeEncrypt)
+            encryptStored probe
+            Expect.isEmpty probe.Writes "nichts geschrieben"
+            Expect.isEmpty probe.Logs "keine Logzeile"
+        }
+    ]
+
+// Die Ports auf der Settings-Tabelle (`livePlainSettingEncryptionPorts`), auf der geteilten In-Memory-DB mit einem
+// eigenen Schlüssel je Testfall. Die Umgebung ist eingespeist, der Testlauf stellt sie nicht um.
+let private withDatabase (test: unit -> unit) = fun () ->
+    Persistence.initializeDatabase ()
+    test ()
+
+let private freshIdentityKey () = $"test_comdirect_kennung_{System.Guid.NewGuid():N}"
+
+[<Tests>]
+let storedComdirectIdentityLiveTests =
+    testList "Comdirect-Kennung im Bestand: Ports auf der Settings-Tabelle" [
+        testCase "Mit Schlüssel liegt der Wert danach verschlüsselt und liest sich als derselbe Klartext" <| withDatabase (fun () ->
+            let key = freshIdentityKey ()
+            Persistence.Settings.setSetting key storedUsername false |> run
+            let ports = Persistence.Settings.livePlainSettingEncryptionPorts (fun _ -> "gesetzt")
+            Persistence.Settings.encryptPlainSettingsWith ports [ key ] |> run
+            Expect.equal (Persistence.Settings.readEncryptedSetting key |> run) (Persistence.Settings.SettingDecrypted storedUsername) "verschlüsselt, Klartext gleich"
+            Persistence.Settings.encryptPlainSettingsWith ports [ key ] |> run
+            Expect.equal (Persistence.Settings.readEncryptedSetting key |> run) (Persistence.Settings.SettingDecrypted storedUsername) "zweiter Lauf ändert nichts"
+            Persistence.Settings.deleteSetting key |> run)
+
+        testCase "Ohne Schlüssel bleibt der Wert im Klartext" <| withDatabase (fun () ->
+            let key = freshIdentityKey ()
+            Persistence.Settings.setSetting key storedUsername false |> run
+            let ports = Persistence.Settings.livePlainSettingEncryptionPorts (fun _ -> null)
+            Persistence.Settings.encryptPlainSettingsWith { ports with Log = ignore } [ key ] |> run
+            Expect.equal (Persistence.Settings.getPlainOn (Persistence.getConnection ()) key) (Some storedUsername) "Klartext bleibt"
+            Persistence.Settings.deleteSetting key |> run)
     ]

@@ -193,13 +193,13 @@ let lineNumberPrefixTests =
         // had no remitter/creditor in the Comdirect API response, so BB sent
         // payee_name="Unknown" to YNAB — which YNAB then converted to a transfer.
 
-        testCase "extractCardMerchant: extracts merchant from Software Outlet BV memo" <| fun () ->
-            let memo = "Software Outlet BV, +31851050555 N02L 03Karte Nr. 4871 78XX XXXX 0916 04Kartenzahlung 05comdirect Visa-Debitkarte 062026-05-17 00:00:00"
-            Expect.equal (extractCardMerchant memo) (Some "Software Outlet BV") "Should extract merchant before first comma"
+        testCase "extractCardMerchant: extracts merchant from Beispiel Buchladen GmbH memo" <| fun () ->
+            let memo = "Beispiel Buchladen GmbH, Musterstadt N02L 03Karte Nr. 0000 00XX XXXX 0000 04Kartenzahlung 05comdirect Visa-Debitkarte 062026-03-11 00:00:00"
+            Expect.equal (extractCardMerchant memo) (Some "Beispiel Buchladen GmbH") "Should extract merchant before first comma"
 
-        testCase "extractCardMerchant: extracts merchant from Google Play Apps memo" <| fun () ->
-            let memo = "Google Play Apps, Dublin IE 02Karte Nr. 4871 78XX XXXX 0916 03Kartenzahlung 04comdirect Visa-Debitkarte 052026-05-08 00:00:00"
-            Expect.equal (extractCardMerchant memo) (Some "Google Play Apps") "Should extract merchant before first comma"
+        testCase "extractCardMerchant: extracts merchant from Muster Café memo" <| fun () ->
+            let memo = "Muster Café, Beispielhausen DE 02Karte Nr. 0000 00XX XXXX 0000 03Kartenzahlung 04comdirect Visa-Debitkarte 052026-02-04 00:00:00"
+            Expect.equal (extractCardMerchant memo) (Some "Muster Café") "Should extract merchant before first comma"
 
         testCase "extractCardMerchant: returns None for SEPA memo without card pattern" <| fun () ->
             let memo = "AMAZON PAYMENTS EUROPE S.C.A. LU, Bestellung 123-456"

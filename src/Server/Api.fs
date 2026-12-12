@@ -193,7 +193,8 @@ let comdirectCredentialsStorageFailedText =
 /// gespeicherten Werten: ist nichts gespeichert, bleibt es beim Validierungsfehler. Geänderte
 /// Zugangsdaten trennen die Bankverbindung (ADR 0071 Punkt 2), eine andere Konto-Id nicht. Getrennt
 /// wird zuerst: lägen die neuen Daten schon, sähe ein zweiter Versuch keine Änderung mehr, und der
-/// nächste Start nähme den alten Wert mit den neuen Schlüsseln wieder auf.
+/// nächste Start nähme den alten Wert mit den neuen Schlüsseln wieder auf. Alle vier Zugangsdaten liegen verschlüsselt,
+/// Client-ID und Benutzername erst seit banking-import-t76d4 (den Bestand verschlüsselt der Serverstart).
 let saveComdirectCredentialsWith
     (getSetting: string -> Async<string option>)
     (setSetting: string -> string -> bool -> Async<unit>)
@@ -215,9 +216,9 @@ let saveComdirectCredentialsWith
 
             if credentialsChanged then
                 do! disconnect ()
-            do! setSetting "comdirect_client_id" valid.ClientId false
+            do! setSetting "comdirect_client_id" valid.ClientId true
             do! setSetting "comdirect_client_secret" valid.ClientSecret true
-            do! setSetting "comdirect_username" valid.Username false
+            do! setSetting "comdirect_username" valid.Username true
             do! setSetting "comdirect_password" valid.Password true
             match valid.AccountId with
             | Some accountId -> do! setSetting "comdirect_account_id" accountId false
