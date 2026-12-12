@@ -31,7 +31,7 @@ module internal LeaveYnabGuard =
 
 /// Der Satz, wenn der letzte Spiegel-Lauf vor dem Umschalten scheitert. Nichts ist umgeschaltet.
 let lastMirrorFailedText (reason: string) : string =
-    $"Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: {reason}"
+    $"Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: {reason}"
 
 /// Der Grund, wenn der letzte Spiegel-Lauf mit einer Ausnahme endet. Ihr Text bleibt im Server-Log.
 [<Literal>]
@@ -49,13 +49,16 @@ let parseSince (raw: string) : DateTime option =
     | false, _ -> None
 
 /// Der Befehl ohne Settings und Netz. Unter der eigenen Sperre:
-/// 1. Läuft BB schon ohne YNAB, ändert sich nichts: das Ergebnis trägt den ersten Zeitpunkt und `AlreadyWithoutYnab`.
+/// 1. Läuft BB schon ohne YNAB, ändert sich nichts: das Ergebnis ist `AlreadyWithoutYnab` mit dem ersten Zeitpunkt.
+///    Ist der gespeicherte Zeitpunkt nicht lesbar, `NotSwitched` mit „BB läuft ohne YNAB.“.
 /// 2. Nur mit `withLastMirror`: der letzte Spiegel-Lauf über `lastMirror` (live der Weg von „Jetzt spiegeln“ samt
-///    Einzel-Flug-Schutz). Scheitert er, wird nichts gesetzt und nichts deaktiviert, der Fehler nennt den Grund.
+///    Einzel-Flug-Schutz). Scheitert er, wird nichts gesetzt und nichts deaktiviert, der Fehler `LastMirrorFailed`
+///    nennt den Grund.
 /// 3. und 4. `Categories.leaveYnabInListWith`: prüfen, welche der in YNAB ausgeblendeten Kategorien und Gruppen sich
 ///    deaktivieren lassen, dann in einer Transaktion diese deaktivieren, das Merkmal „ausgeblendet“ überall auf 0 und
 ///    „ohne YNAB“ mit `now` (UTC) setzen. Scheitert ein Schreiben, ist nichts davon geschrieben.
-/// Ohne letzten Abruf deaktiviert BB nach den Merkmalen aus dem letzten gelungenen Spiegel-Lauf.
+///    Scheitert das, ist der Fehler `NotSwitched`.
+/// Ohne letzten Abgleich deaktiviert BB nach den Merkmalen aus dem letzten gelungenen Spiegel-Lauf.
 let leaveYnabWith
     (connect: unit -> SqliteConnection)
     (lastMirror: unit -> Async<Result<'summary, string>>)
@@ -63,13 +66,13 @@ let leaveYnabWith
     (currentMonth: string)
     (now: DateTime)
     (withLastMirror: bool)
-    : Async<Result<LeaveYnabResult, string>> =
+    : Async<Result<LeaveYnabResult, LeaveYnabError>> =
     LeaveYnabGuard.exclusive <| async {
         match readSince connect with
         | Some raw ->
             match parseSince raw with
-            | Some since -> return Ok { WithoutYnabSince = since; AlreadyWithoutYnab = true; StayedActive = [] }
-            | None -> return Error YnabTarget.WithoutYnabText
+            | Some since -> return Ok (AlreadyWithoutYnab since)
+            | None -> return Error (NotSwitched YnabTarget.WithoutYnabText)
         | None ->
             let! mirrored =
                 if not withLastMirror then
@@ -84,7 +87,7 @@ let leaveYnabWith
                             return Error MirrorThrewText
                     }
             match mirrored with
-            | Error reason -> return Error (lastMirrorFailedText reason)
+            | Error reason -> return Error (LastMirrorFailed (lastMirrorFailedText reason))
             | Ok () ->
                 let switchOver (conn: SqliteConnection) (tx: SqliteTransaction) =
                     Persistence.Settings.setPlainInTransaction
@@ -94,6 +97,6 @@ let leaveYnabWith
                         (now.ToString("o", Globalization.CultureInfo.InvariantCulture))
                         now
                 match! Server.Budgeting.Categories.leaveYnabInListWith connect figures currentMonth now switchOver with
-                | Error message -> return Error message
-                | Ok stayed -> return Ok { WithoutYnabSince = now; AlreadyWithoutYnab = false; StayedActive = stayed }
+                | Error message -> return Error (NotSwitched message)
+                | Ok stayed -> return Ok (SwitchedToWithoutYnab (now, stayed))
     }

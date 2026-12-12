@@ -43,9 +43,10 @@ type SettingsApi = {
     testYnabConnection: unit -> Async<SettingsResult<YnabBudgetWithAccounts list>>
 
     /// Schaltet BB auf „ohne YNAB“ um (ynab-sync-f21nv, ADR 0112 Nachtrag ynab-sync-t62zr). `true`: vorher ein letzter
-    /// Spiegel-Lauf, scheitert er, ändert sich nichts und der Fehler nennt den Grund. `false`: ohne letzten Abruf.
-    /// Danach sind die in YNAB ausgeblendeten Kategorien in BB deaktiviert, soweit die Prüfung es erlaubt. Kein Rückweg.
-    leaveYnab: bool -> Async<Result<LeaveYnabResult, string>>
+    /// Spiegel-Lauf, scheitert er, ändert sich nichts und der Fehler ist `LastMirrorFailed` mit dem Grund. `false`: ohne
+    /// letzten Abgleich. Danach sind die in YNAB ausgeblendeten Kategorien in BB deaktiviert, soweit die Prüfung es
+    /// erlaubt. Kein Rückweg.
+    leaveYnab: bool -> Async<Result<LeaveYnabResult, LeaveYnabError>>
 
     /// Tests the Comdirect connection (ADR 0071 Punkt 2).
     /// Purpose: Reads the first transactions page of the configured account on an active connection,

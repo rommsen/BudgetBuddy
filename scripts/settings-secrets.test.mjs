@@ -91,7 +91,7 @@ test("[flow:ohne-ynab] Ohne YNAB weiter: bestätigen, danach zeigt die Karte den
   await page.route("**/api/SettingsApi/leaveYnab", (r) => {
     sent.push(r.request().postDataJSON());
     switched = true;
-    r.fulfill(json({ Ok: { WithoutYnabSince: since, AlreadyWithoutYnab: false, StayedActive: [{ Name: "Strom", Reason: "Strom hat noch 25,00 €." }] } }));
+    r.fulfill(json({ Ok: { SwitchedToWithoutYnab: [since, [{ Name: "Strom", Reason: "Strom hat noch 25,00 €." }]] } }));
   });
 
   await page.goto(`http://localhost:${port}/#/settings`);
@@ -102,7 +102,7 @@ test("[flow:ohne-ynab] Ohne YNAB weiter: bestätigen, danach zeigt die Karte den
 
   await card.getByText("Ohne YNAB seit 10.01.2027", { exact: true }).waitFor();
   await card.getByText("Strom: Strom hat noch 25,00 €.", { exact: true }).waitFor();
-  assert.deepEqual(sent, [[true]], "einmal mit letztem Abruf");
+  assert.deepEqual(sent, [[true]], "einmal mit letztem Abgleich");
   assert.equal(await card.getByRole("button", { name: "Ohne YNAB weiter" }).count(), 0, "kein Knopf mehr");
   await page.close();
 });

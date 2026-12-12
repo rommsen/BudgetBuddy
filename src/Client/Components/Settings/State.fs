@@ -91,8 +91,8 @@ type SettingsPorts = {
     SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
     SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
     DisconnectBank: unit -> Async<Result<unit, SyncError>>
-    /// Umschalten auf „ohne YNAB“, `true` mit letztem Abruf aus YNAB (ynab-sync-f21nv).
-    LeaveYnab: bool -> Async<Result<LeaveYnabResult, string>>
+    /// Umschalten auf „ohne YNAB“, `true` mit letztem Abgleich mit YNAB (ynab-sync-f21nv).
+    LeaveYnab: bool -> Async<Result<LeaveYnabResult, LeaveYnabError>>
     /// Die Einstellungen still neu lesen (nach dem Umschalten).
     GetSettings: unit -> Async<AppSettingsView>
 }
@@ -107,10 +107,14 @@ let livePorts : SettingsPorts = {
     GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
 }
 
-/// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, steht ein fester Satz in der Karte
-/// (`LeaveYnabAnswerMissingText`), und die Seite liest den Stand neu.
-let leaveYnabCmd (pending: Async<Result<LeaveYnabResult, string>>) : Cmd<Msg> =
-    Cmd.OfAsync.either (fun () -> pending) () LeaveYnabFinished (fun _ -> LeaveYnabFinished (Error LeaveYnabAnswerMissingText))
+/// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, ist das `LeaveFailure.AnswerMissing`:
+/// die Karte zeigt den Satz gelb (`LeaveYnabAnswerMissingText`), und die Seite liest den Stand neu.
+let leaveYnabCmd (pending: Async<Result<LeaveYnabResult, LeaveYnabError>>) : Cmd<Msg> =
+    Cmd.OfAsync.either
+        (fun () -> pending)
+        ()
+        (Result.mapError LeaveFailure.Refused >> LeaveYnabFinished)
+        (fun _ -> LeaveYnabFinished (Error LeaveFailure.AnswerMissing))
 
 /// Liest die Einstellungen still neu (`GetSettings`), ohne die Seite in „wird geladen“ zu setzen.
 let reloadSettingsQuietlyCmd (pending: Async<AppSettingsView>) : Cmd<Msg> =
@@ -852,35 +856,45 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | ConfirmLeaveYnab ->
         match model.LeaveYnab with
         | LeaveAsking failure ->
-            // Nach einem gescheiterten Lauf geht der nächste ohne letzten Abruf aus YNAB.
-            let withLastMirror = failure.IsNone
+            // Nach einem gescheiterten letzten Spiegel-Lauf geht der nächste ohne letzten Abgleich mit YNAB.
+            let withLastMirror = leaveWithLastMirror failure
             let pending = ports.LeaveYnab withLastMirror
             { model with LeaveYnab = LeaveRunning withLastMirror }, leaveYnabCmd pending, NoOp
         | _ -> model, Cmd.none, NoOp
 
     | LeaveYnabFinished (Ok result) ->
         let pending = ports.GetSettings ()
+        let since, stayed =
+            match result with
+            | SwitchedToWithoutYnab (since, stayed) -> since, stayed
+            | AlreadyWithoutYnab since -> since, []
         let settings =
             match model.Settings with
-            | Success current -> Success { current with WithoutYnabSince = Some result.WithoutYnabSince }
+            | Success current -> Success { current with WithoutYnabSince = Some since }
             | other -> other
-        { model with LeaveYnab = LeaveDone result.StayedActive; Settings = settings },
+        { model with LeaveYnab = LeaveDone (since, stayed); Settings = settings },
         reloadSettingsQuietlyCmd pending,
         NoOp
 
-    // Der Grund steht in der Karte (`ErrorDisplay.cardCompact`), kein Toast. Fehlt die Antwort, liest die Seite den
-    // Stand neu: vielleicht ist schon umgeschaltet.
-    | LeaveYnabFinished (Error reason) ->
+    // Der Grund steht in der Karte (`leaveFailureNote`: rot vom Server, gelb bei fehlender Antwort), kein Toast. Fehlt
+    // die Antwort, liest die Seite den Stand still neu: vielleicht ist schon umgeschaltet, dann zeigt die Karte den
+    // Stand. Scheitert auch das Neulesen, ändert sich nichts Sichtbares; der gelbe Satz sagt schon, dass Neuladen klärt.
+    | LeaveYnabFinished (Error failure) ->
         match model.LeaveYnab with
         | LeaveRunning _ ->
             let reload =
-                if reason = LeaveYnabAnswerMissingText then reloadSettingsQuietlyCmd (ports.GetSettings ()) else Cmd.none
-            { model with LeaveYnab = LeaveReady (Some reason) }, reload, NoOp
+                match failure with
+                | LeaveFailure.AnswerMissing -> reloadSettingsQuietlyCmd (ports.GetSettings ())
+                | LeaveFailure.Refused _ -> Cmd.none
+            { model with LeaveYnab = LeaveReady (Some failure) }, reload, NoOp
         | _ -> model, Cmd.none, NoOp
 
+    // Nur „ohne YNAB seit“ übernehmen (wie `IngSettingsReloaded`): ein Entwurf oder ein anderer Stand der Seite bleibt.
     | LeaveYnabSettingsReloaded (Ok settings) ->
         (match model.Settings with
-         | Success _ -> { model with Settings = Success settings }
+         | Success current ->
+             { model with
+                 Settings = Success { current with WithoutYnabSince = settings.WithoutYnabSince |> Option.orElse current.WithoutYnabSince } }
          | _ -> model),
         Cmd.none,
         NoOp

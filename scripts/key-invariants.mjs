@@ -371,11 +371,11 @@ export const POPOVERS = [
     openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
   },
   {
-    name: "Einstellungen: Ohne letzten Abruf umschalten?",
+    name: "Einstellungen: Ohne letzten Abgleich umschalten?",
     state: "einstellungen",
     ready: failLeaveYnab,
     trigger: leaveYnabButton,
-    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne letzten Abruf umschalten?" }).count().then((n) => n > 0),
+    isOpen: (page) => page.getByRole("alertdialog", { name: "Ohne letzten Abgleich umschalten?" }).count().then((n) => n > 0),
     inside: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button').focus(),
     openFocus: (page) => page.locator('[role="alertdialog"] [data-confirm-cancel] button'),
   },

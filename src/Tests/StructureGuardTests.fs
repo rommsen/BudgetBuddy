@@ -1255,7 +1255,7 @@ let hostedServiceGuardTests =
                   "Server.Budgeting.CommandHandlers.liveLedgerActivityPort\n                (fun", "fakeLedgerActivityPort\n                (fun", "Umschalten mit fremdem Kassenbuch"
                   "(fun () -> DateTime.UtcNow)\n                berlinZone", "(fun () -> DateTime.MinValue)\n                berlinZone", "Umschalten mit fester Uhr"
                   "                berlinZone\n                withLastMirror", "                TimeZoneInfo.Utc\n                withLastMirror", "Umschalten mit fremder Zeitzone"
-                  "                withLastMirror\n\n", "                true\n\n", "Umschalten immer mit letztem Abruf"
+                  "                withLastMirror\n\n", "                true\n\n", "Umschalten immer mit letztem Abgleich"
                   "YnabClient.getBudgets YnabClient.getBudgetWithAccounts", "fakeBudgets YnabClient.getBudgetWithAccounts", "Verbindungstest ohne YNAB"
                   "withYnabToken Persistence.Settings.getSetting YnabClient.getBudgets", "withYnabToken (fun _ -> async.Return (Some \"t\")) YnabClient.getBudgets", "Budget-Liste ohne Einstellungen"
                   "withYnabToken Persistence.Settings.getSetting (fun token", "withYnabToken (fun _ -> async.Return (Some \"t\")) (fun token", "Budget-Details ohne Einstellungen"

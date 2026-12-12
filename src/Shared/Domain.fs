@@ -805,14 +805,20 @@ type AppSettingsView = {
 /// Grund der Prüfung (ynab-sync-f21nv).
 type StayedActive = { Name: string; Reason: string }
 
-/// Das Ergebnis des Umschaltens auf „ohne YNAB“ (`leaveYnab`, ynab-sync-f21nv): der Zeitpunkt (UTC), ob BB schon vorher
-/// ohne YNAB lief (dann der erste Zeitpunkt, nichts geändert), und die ausgeblendeten Kategorien und Gruppen, die aktiv
-/// blieben.
-type LeaveYnabResult = {
-    WithoutYnabSince: DateTime
-    AlreadyWithoutYnab: bool
-    StayedActive: StayedActive list
-}
+/// Das Ergebnis des Umschaltens auf „ohne YNAB“ (`leaveYnab`, ynab-sync-f21nv), der Zeitpunkt jeweils in UTC.
+type LeaveYnabResult =
+    /// Gerade umgeschaltet: der Zeitpunkt und die ausgeblendeten Kategorien und Gruppen, die aktiv blieben.
+    | SwitchedToWithoutYnab of since: DateTime * stayedActive: StayedActive list
+    /// BB lief schon ohne YNAB: der erste Zeitpunkt, nichts geändert.
+    | AlreadyWithoutYnab of since: DateTime
+
+/// Warum das Umschalten auf „ohne YNAB“ nicht umgeschaltet hat (ynab-sync-f21nv). Beide tragen den Satz für die Karte.
+type LeaveYnabError =
+    /// Der letzte Spiegel-Lauf scheiterte: der nächste Versuch geht ohne letzten Abgleich.
+    | LastMirrorFailed of message: string
+    /// Etwas anderes scheiterte (Liste nicht lesbar, Schreiben gescheitert): der nächste Versuch geht wieder mit letztem
+    /// Abgleich.
+    | NotSwitched of message: string
 
 // ============================================
 // Error Types

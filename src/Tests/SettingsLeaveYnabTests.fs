@@ -1,8 +1,8 @@
 module Tests.SettingsLeaveYnabTests
 
 // Umschalten auf „ohne YNAB“ in der Karte YNAB Verbindung (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect.
-// Die Aufzählung geht jede Reihenfolge von Knopf, Abbrechen, Bestätigen und den Antworten des Servers (gelungen,
-// gescheitert, verloren) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`). Das Orakel führt Phase,
+// Die Aufzählung geht jede Reihenfolge von Knopf, Abbrechen, Bestätigen und den Antworten des Servers (umgeschaltet,
+// schon umgeschaltet, letzter Spiegel-Lauf gescheitert, nicht festgehalten, verloren) durch das echte `update` (Doktrin Punkt 20, Vorbild `moveWays`). Das Orakel führt Phase,
 // den Grund des letzten Fehlschlags, die erwarteten Aufrufe und das Neulesen selbst, es glaubt nicht dem Modell.
 
 open System
@@ -16,7 +16,7 @@ module SettingsState = Components.Settings.State
 let private never<'T> : Async<'T> = Async.FromContinuations(fun _ -> ())
 
 type private Calls =
-    { /// Die Aufrufe von `leaveYnab` mit ihrem Schalter „mit letztem Abruf“.
+    { /// Die Aufrufe von `leaveYnab` mit ihrem Schalter „mit letztem Abgleich“.
       Leaves: ResizeArray<bool>
       mutable Reloads: int }
 
@@ -43,14 +43,15 @@ let private loaded () : Model =
 
 let private since = DateTime(2027, 1, 10, 8, 30, 0, DateTimeKind.Utc)
 let private stayed = [ { Name = "Strom"; Reason = "Strom hat noch 25,00 €. Erst verschieben, dann deaktivieren." } ]
-let private refusal = "Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht"
+let private mirrorFailed = LastMirrorFailed "Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht"
+let private notSwitched = NotSwitched "BB konnte das Umschalten nicht festhalten. Noch einmal versuchen."
 
 /// Was das Orakel über die Karte weiß.
 type private Phase =
-    | Ready of failure: string option
-    | Asking of failure: string option
+    | Ready of failure: LeaveFailure option
+    | Asking of failure: LeaveFailure option
     | Running of withLastMirror: bool
-    | Done
+    | Done of since: DateTime * stayed: StayedActive list
 
 type private Walk = {
     Model: Model
@@ -62,6 +63,12 @@ type private Walk = {
 
 let private fail (path: string list) (text: string) =
     failtest $"""{text}: {String.concat " > " (List.rev path)}"""
+
+/// Nach dem Orakel: nur ein gescheiterter letzter Spiegel-Lauf schaltet den nächsten Lauf auf „ohne letzten Abgleich“.
+let private afterMirrorFailure (failure: LeaveFailure option) : bool =
+    match failure with
+    | Some (LeaveFailure.Refused (LastMirrorFailed _)) -> true
+    | _ -> false
 
 /// Alle Ereignisse in diesem Zustand: Name, Nachricht und die Phase danach nach dem Orakel, samt erwartetem Aufruf.
 let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
@@ -82,18 +89,26 @@ let private events (walk: Walk) : (string * Msg * (Walk -> Walk)) list =
       (fun w ->
           match w.Phase with
           | Asking failure ->
-              let withLastMirror = failure.IsNone
+              let withLastMirror = not (afterMirrorFailure failure)
               { w with Phase = Running withLastMirror; Leaves = w.Leaves @ [ withLastMirror ] }
           | _ -> w)
       match walk.Phase with
       | Running _ ->
-          "Lauf scheitert", LeaveYnabFinished (Error refusal), (fun w -> { w with Phase = Ready (Some refusal) })
+          "Spiegel scheitert",
+          LeaveYnabFinished (Error (LeaveFailure.Refused mirrorFailed)),
+          (fun w -> { w with Phase = Ready (Some (LeaveFailure.Refused mirrorFailed)) })
+          "nicht festgehalten",
+          LeaveYnabFinished (Error (LeaveFailure.Refused notSwitched)),
+          (fun w -> { w with Phase = Ready (Some (LeaveFailure.Refused notSwitched)) })
           "Antwort fehlt",
-          LeaveYnabFinished (Error LeaveYnabAnswerMissingText),
-          (fun w -> { w with Phase = Ready (Some LeaveYnabAnswerMissingText); Reloads = w.Reloads + 1 })
+          LeaveYnabFinished (Error LeaveFailure.AnswerMissing),
+          (fun w -> { w with Phase = Ready (Some LeaveFailure.AnswerMissing); Reloads = w.Reloads + 1 })
           "Erfolg",
-          LeaveYnabFinished (Ok { WithoutYnabSince = since; AlreadyWithoutYnab = false; StayedActive = stayed }),
-          (fun w -> { w with Phase = Done; Reloads = w.Reloads + 1 })
+          LeaveYnabFinished (Ok (SwitchedToWithoutYnab (since, stayed))),
+          (fun w -> { w with Phase = Done (since, stayed); Reloads = w.Reloads + 1 })
+          "schon umgeschaltet",
+          LeaveYnabFinished (Ok (AlreadyWithoutYnab since)),
+          (fun w -> { w with Phase = Done (since, []); Reloads = w.Reloads + 1 })
       | _ -> () ]
 
 let private expectedState (phase: Phase) : LeaveYnabState =
@@ -101,7 +116,36 @@ let private expectedState (phase: Phase) : LeaveYnabState =
     | Ready failure -> LeaveReady failure
     | Asking failure -> LeaveAsking failure
     | Running withLastMirror -> LeaveRunning withLastMirror
-    | Done -> LeaveDone stayed
+    | Done (at, shown) -> LeaveDone (at, shown)
+
+/// Die Karte nach dem Orakel: Knopftext und Rückfrage nach dem letzten Fehlschlag, der Satz des Servers rot, die
+/// fehlende Antwort gelb.
+let private expectedCard (phase: Phase) : LeaveYnabCard =
+    let offer failure asking =
+        let withoutMirror = afterMirrorFailure failure
+        ShowOffer
+            { ButtonText = (if withoutMirror then "Ohne letzten Abgleich umschalten" else "Ohne YNAB weiter")
+              Busy = false
+              Note =
+                match failure with
+                | Some (LeaveFailure.Refused (LastMirrorFailed text))
+                | Some (LeaveFailure.Refused (NotSwitched text)) -> Some (SettingsNote.Failed text)
+                | Some LeaveFailure.AnswerMissing ->
+                    Some (SettingsNote.Uncertain "Die Antwort des Servers fehlt. Lade die Seite neu, um zu sehen, ob umgeschaltet ist.")
+                | None -> None
+              Asking = asking
+              WithLastMirror = not withoutMirror }
+    match phase with
+    | Done (at, shown) -> ShowSwitched (at, shown)
+    | Ready failure -> offer failure false
+    | Asking failure -> offer failure true
+    | Running withLastMirror ->
+        ShowOffer
+            { ButtonText = (if withLastMirror then "Ohne YNAB weiter" else "Ohne letzten Abgleich umschalten")
+              Busy = true
+              Note = None
+              Asking = false
+              WithLastMirror = withLastMirror }
 
 let private check (calls: Calls) (path: string list) (walk: Walk) =
     let model = walk.Model
@@ -109,17 +153,7 @@ let private check (calls: Calls) (path: string list) (walk: Walk) =
     if List.ofSeq calls.Leaves <> walk.Leaves then fail path $"Aufrufe %A{List.ofSeq calls.Leaves}"
     if calls.Reloads <> walk.Reloads then fail path $"Neulesen {calls.Reloads}"
     let card = leaveYnabCard model
-    match walk.Phase, card with
-    | Done, Some (ShowSwitched (s, shown)) when s = since && shown = stayed -> ()
-    | Ready None, Some (ShowOffer (text, false, None, false, true)) when text = LeaveYnabButtonText -> ()
-    | Ready (Some reason), Some (ShowOffer (text, false, Some shownReason, false, false))
-        when text = LeaveWithoutMirrorButtonText && shownReason = reason -> ()
-    | Asking None, Some (ShowOffer (text, false, None, true, true)) when text = LeaveYnabButtonText -> ()
-    | Asking (Some reason), Some (ShowOffer (text, false, Some shownReason, true, false))
-        when text = LeaveWithoutMirrorButtonText && shownReason = reason -> ()
-    | Running true, Some (ShowOffer (text, true, None, false, true)) when text = LeaveYnabButtonText -> ()
-    | Running false, Some (ShowOffer (text, true, None, false, false)) when text = LeaveWithoutMirrorButtonText -> ()
-    | _ -> fail path $"Karte %A{card}"
+    if card <> Some (expectedCard walk.Phase) then fail path $"Karte %A{card}"
 
 let rec private explore (calls: Calls) (depth: int) (path: string list) (walk: Walk) (count: int ref) =
     check calls path walk
@@ -131,16 +165,27 @@ let rec private explore (calls: Calls) (depth: int) (path: string list) (walk: W
             let model, _, _ = SettingsState.updateWith (portsWith branch) msg walk.Model
             explore branch (depth - 1) (name :: path) { next walk with Model = model } count
 
+/// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
+let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
+
+/// Führt die Effekte eines Cmd aus und gibt die erste Nachricht zurück, höchstens nach 5 s.
+let private firstDispatched (cmd: Elmish.Cmd<'msg>) : 'msg =
+    let collected = new System.Collections.Concurrent.BlockingCollection<'msg>()
+    cmd |> List.iter (fun effect -> effect collected.Add)
+    let mutable msg = Unchecked.defaultof<'msg>
+    if collected.TryTake(&msg, 5000) then msg else failtest "keine Nachricht innerhalb von 5 s"
+
 [<Tests>]
 let leaveYnabWays =
     testList "Einstellungen: Umschalten auf „ohne YNAB“ in jeder Reihenfolge" [
-        testCase "Knopf, Rückfrage, Abbrechen, Bestätigen, Fehlschlag, zweite Rückfrage und Erfolg in jeder Reihenfolge" <| fun () ->
+        testCase "Knopf, Rückfrage, Abbrechen, Bestätigen, jede Antwort des Servers, fehlende Antwort und zweite Rückfrage in jeder Reihenfolge" <| fun () ->
             let count = ref 0
             let calls = { Leaves = ResizeArray(); Reloads = 0 }
-            explore calls 8 [] { Model = loaded (); Phase = Ready None; Leaves = []; Reloads = 0 } count
+            explore calls 7 [] { Model = loaded (); Phase = Ready None; Leaves = []; Reloads = 0 } count
             Expect.isGreaterThan count.Value 1000 "die Aufzählung deckt viele Wege ab"
 
-        testCase "nach dem Erfolg zeigen die neu gelesenen Einstellungen den Stand, die aktiv gebliebenen bleiben im Modell" <| fun () ->
+        // Review zu ynab-sync-f21nv: das stille Neulesen ersetzte den ganzen Stand der Seite, nicht nur „ohne YNAB seit“.
+        testCase "nach dem Erfolg übernimmt das Neulesen nur „ohne YNAB seit“, ein gescheitertes Neulesen lässt den Stand" <| fun () ->
             let calls = { Leaves = ResizeArray(); Reloads = 0 }
             let ports = portsWith calls
             let step msg model = let next, _, _ = SettingsState.updateWith ports msg model in next
@@ -148,11 +193,43 @@ let leaveYnabWays =
                 loaded ()
                 |> step RequestLeaveYnab
                 |> step ConfirmLeaveYnab
-                |> step (LeaveYnabFinished (Ok { WithoutYnabSince = since; AlreadyWithoutYnab = false; StayedActive = stayed }))
-            let reread = step (LeaveYnabSettingsReloaded (Ok { view with WithoutYnabSince = Some since })) done'
+                |> step (LeaveYnabFinished (Ok (SwitchedToWithoutYnab (since, stayed))))
+            let older = { view with Sync = { view.Sync with DaysToFetch = 30 }; WithoutYnabSince = None }
+            let reread = step (LeaveYnabSettingsReloaded (Ok older)) done'
+            match reread.Settings with
+            | Success settings ->
+                Expect.equal settings.Sync view.Sync "der übrige Stand der Seite bleibt"
+                Expect.equal settings.WithoutYnabSince (Some since) "ein Neulesen ohne Zeitpunkt nimmt ihn nicht weg"
+            | other -> failtestf "Einstellungen erwartet: %A" other
             Expect.equal (leaveYnabCard reread) (Some (ShowSwitched (since, stayed))) "Stand mit aktiv gebliebenen"
             let failedRead = step (LeaveYnabSettingsReloaded (Error "Http error (0)")) done'
             Expect.equal (leaveYnabCard failedRead) (Some (ShowSwitched (since, stayed))) "ein gescheitertes Neulesen lässt den Stand"
+
+        // Review zu ynab-sync-f21nv: ohne „ohne YNAB seit“ in den Einstellungen zeigte `LeaveDone` den Knopf dauerhaft
+        // drehend. Der Zeitpunkt kommt jetzt aus dem Ergebnis.
+        testCase "umgeschaltet zeigt die Karte den Stand aus dem Ergebnis, auch wenn die Einstellungen ihn nicht tragen" <| fun () ->
+            let model = { loaded () with LeaveYnab = LeaveDone (since, stayed) }
+            Expect.equal (leaveYnabCard model) (Some (ShowSwitched (since, stayed))) "Stand statt drehendem Knopf"
+
+        // Review zu ynab-sync-f21nv: eine verlorene Antwort war ein roter Fehler mit dem Knopf „ohne letzten Abgleich“.
+        testCase "geht die Antwort auf das Umschalten verloren, steht der Satz gelb, der Knopf bleibt, und die Seite liest neu" <| fun () ->
+            let msg = firstDispatched (SettingsState.leaveYnabCmd (lost true))
+            Expect.equal msg (LeaveYnabFinished (Error LeaveFailure.AnswerMissing)) "fehlende Antwort"
+            let calls = { Leaves = ResizeArray(); Reloads = 0 }
+            let running = { loaded () with LeaveYnab = LeaveRunning true }
+            let next, _, _ = SettingsState.updateWith (portsWith calls) msg running
+            Expect.equal calls.Reloads 1 "still neu gelesen"
+            Expect.equal
+                (leaveYnabCard next)
+                (Some (
+                    ShowOffer
+                        { ButtonText = "Ohne YNAB weiter"
+                          Busy = false
+                          Note = Some (SettingsNote.Uncertain "Die Antwort des Servers fehlt. Lade die Seite neu, um zu sehen, ob umgeschaltet ist.")
+                          Asking = false
+                          WithLastMirror = true }
+                ))
+                "gelb, Knopf „Ohne YNAB weiter“"
 
         testCase "läuft BB schon ohne YNAB, zeigt die Karte den Stand ohne Knopf" <| fun () ->
             let model, _ = SettingsState.init ()
@@ -163,8 +240,9 @@ let leaveYnabWays =
             let calls = { Leaves = ResizeArray(); Reloads = 0 }
             let ports = portsWith calls
             let step msg model = let next, _, _ = SettingsState.updateWith ports msg model in next
-            let asking = { loaded () with LeaveYnab = LeaveAsking (Some refusal) }
-            Expect.equal (step (StartEditing YnabSection) asking).LeaveYnab (LeaveReady (Some refusal)) "Rückfrage zu"
+            let failure = Some (LeaveFailure.Refused mirrorFailed)
+            let asking = { loaded () with LeaveYnab = LeaveAsking failure }
+            Expect.equal (step (StartEditing YnabSection) asking).LeaveYnab (LeaveReady failure) "Rückfrage zu"
 
         testCase "der Tag in „Ohne YNAB seit“ folgt dem Berliner Kalender" <| fun () ->
             Expect.equal (withoutYnabSinceText (DateTime(2027, 1, 9, 23, 30, 0, DateTimeKind.Utc))) "Ohne YNAB seit 10.01.2027" "Winterzeit"

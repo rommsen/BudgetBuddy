@@ -667,21 +667,22 @@ async function mockSettings(page) {
       Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
     })
   );
-  // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ scheitert am letzten Abruf aus YNAB.
+  // ynab-sync-f21nv: das Umschalten auf „ohne YNAB“ scheitert am letzten Abgleich mit YNAB (`LastMirrorFailed`).
   await page.route("**/api/SettingsApi/leaveYnab", (r) =>
-    json(r, { Error: "Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht" })
+    json(r, { Error: W("LastMirrorFailed", "Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht") })
   );
 }
 const openSettings = async (page) => page.locator('[data-testid="auto-fetch-switch"]').waitFor();
-/// Der Knopf „Ohne YNAB weiter“ der Karte YNAB Verbindung, nach einem Fehlschlag „Ohne letzten Abruf umschalten“.
+/// Der Knopf „Ohne YNAB weiter“ der Karte YNAB Verbindung, nach einem gescheiterten letzten Abgleich „Ohne letzten Abgleich
+/// umschalten“.
 export const leaveYnabButton = (page) => page.locator("[data-leave-ynab] button");
-/// ynab-sync-f21nv: „Ohne YNAB weiter“ bestätigen, der letzte Abruf scheitert (`mockSettings`), der Grund steht in der
-/// Karte und der Knopf heißt „Ohne letzten Abruf umschalten“.
+/// ynab-sync-f21nv: „Ohne YNAB weiter“ bestätigen, der letzte Abgleich scheitert (`mockSettings`), der Grund steht in der
+/// Karte und der Knopf heißt „Ohne letzten Abgleich umschalten“.
 export async function failLeaveYnab(page) {
   await openSettings(page);
   await leaveYnabButton(page).click();
   await page.getByRole("alertdialog", { name: "Ohne YNAB weiter?" }).getByRole("button", { name: "Ohne YNAB weiter" }).click();
-  await page.getByRole("button", { name: "Ohne letzten Abruf umschalten" }).waitFor();
+  await page.getByRole("button", { name: "Ohne letzten Abgleich umschalten" }).waitFor();
 }
 /// Die Karte mit dem Titel `title` (Kopf `h2` in der Karte).
 const settingsCard = (page, title) => page.getByRole("heading", { name: title, exact: true }).locator("xpath=ancestor::div[2]");
@@ -1893,7 +1894,7 @@ export const STATES = [
   },
   // banking-import-t4raw: die Karte Comdirect mit Schalter „Automatisch abrufen“ und Auswahlfeld „Alle“.
   // ynab-sync-f21nv: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES` ist erreicht): in der Karte YNAB Verbindung
-  // ist das Umschalten gescheitert, der Grund steht rot in der Karte, und die zweite Rückfrage „Ohne letzten Abruf
+  // ist das Umschalten gescheitert, der Grund steht rot in der Karte, und die zweite Rückfrage „Ohne letzten Abgleich
   // umschalten?“ ist offen (`confirmDanger` im Fluss einer Karte, „Bank trennen?“ steht nicht im Sweep).
   {
     name: "einstellungen",
@@ -1902,9 +1903,9 @@ export const STATES = [
     mock: mockSettings,
     open: async (page) => {
       await failLeaveYnab(page);
-      await page.getByText("Letzter Abruf aus YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht").waitFor();
+      await page.getByText("Letzter Abgleich mit YNAB gescheitert, nicht umgeschaltet: YNAB antwortet nicht").waitFor();
       await leaveYnabButton(page).click();
-      await page.getByRole("alertdialog", { name: "Ohne letzten Abruf umschalten?" }).waitFor();
+      await page.getByRole("alertdialog", { name: "Ohne letzten Abgleich umschalten?" }).waitFor();
       await frames(page);
     },
   },
