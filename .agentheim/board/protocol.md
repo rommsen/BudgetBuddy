@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 12:30 -- Modeling / Promoted: ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 12:30 -- Modeling / Refined: ledger-k2p9w - „Gelöscht“ nach Ursache benennen
 
 **Type:** Modeling / Refine
