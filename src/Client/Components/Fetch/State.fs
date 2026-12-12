@@ -45,7 +45,7 @@ let resultMessage (counts: FetchCounts) (banks: BankFetch list) : FetchResultMes
         match counts.NewEntries, counts.FutureDated with
         | 0, 1 -> "Nichts Neues, 1 folgt später"
         | 0, n when n > 1 -> $"Nichts Neues, {n} folgen später"
-        | _ -> resultTitle counts
+        | _ -> countsTitle counts
     match bankProblemSummary banks with
     | None -> { Tone = FeedbackOk; Action = "Abgerufen"; Detail = line }
     | Some problem -> { Tone = FeedbackError; Action = problem; Detail = line }
@@ -162,7 +162,7 @@ let private opened (model: Model) : Model =
     | FetchGoneUnseen -> { model with IsOpen = true; Phase = FetchIdle }
     | _ -> { model with IsOpen = true }
 
-let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
+let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
     // Der Satz zur verschwundenen Sitzung wartet: das Sheet zeigt ihn, gelesen wird erst beim nächsten „Abrufen“.
     | Opened when model.Phase = FetchGoneUnseen -> opened model, Cmd.none, NoOp
@@ -265,6 +265,12 @@ let updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     // Das Ergebnis steht noch im Modell: das Sheet zeigt es, ohne zu lesen oder zu starten.
     | ResultShown -> opened model, Cmd.none, NoOp
+
+    // „Erneut abrufen“ im Fehlerzustand: derselbe Weg wie „Abrufen“ (lesen, starten nur ohne laufende Sitzung, ADR
+    // 0071). Ein noch nicht gezeigter Satz zur verschwundenen Sitzung steht schon da, gelesen wird trotzdem.
+    | RetryRequested ->
+        let model = if model.Phase = FetchGoneUnseen then { model with Phase = FetchIdle } else model
+        updateWith ports Opened model
 
 let update (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     updateWith livePorts msg model

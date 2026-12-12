@@ -12,8 +12,8 @@ research touching this BC, and concept synthesis pages.
 <!-- task-counts:start -->
 - **Backlog:** 3
 - **Todo:** 2
-- **Doing:** 2
-- **Done:** 37
+- **Doing:** 1
+- **Done:** 38
 <!-- task-counts:end -->
 
 ### Todo
@@ -24,12 +24,12 @@ research touching this BC, and concept synthesis pages.
 
 ### Doing
 <!-- doing-list:start -->
-- **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `doing/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
 - **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `doing/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `done/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
 - **banking-import-t76d4** — "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt" (bug) — `done/banking-import-t76d4-kartendaten-und-comdirect-kennung-schuetzen.md`
 - **banking-import-m7b3z** — "Abruf bucht ohne YNAB-Ziel ohne Push: Comdirect und ING schreiben nur ins Kassenbuch, nichts zählt als nicht in YNAB, „Ist neu“ bucht ohne Push" (feature) — `done/banking-import-m7b3z-import-push-ohne-ynab-ziel.md`
 - **banking-import-rw1j5** — "Abruf prüft Duplikate und Order-ID nur gegen das Kassenbuch und bucht auch, wenn YNAB nicht erreichbar ist" (feature) — `done/banking-import-rw1j5-abruf-prueft-nur-gegen-das-kassenbuch.md`

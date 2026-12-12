@@ -3565,7 +3565,7 @@ let private reviewCardSection =
             prop.className "max-w-md"
             prop.children [
                 ReviewCard.card true [] [
-                    ReviewCard.metaAttention "Möglicherweise doppelt · noch nicht in YNAB"
+                    ReviewCard.metaAttention "Vielleicht doppelt · noch nicht in YNAB"
                     ReviewCard.payee "Markt" false "" None
                     ReviewCard.amount "-42,80 €"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"

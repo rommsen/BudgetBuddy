@@ -197,6 +197,7 @@ type private Probe(initial: BankConnectionState) =
     member val RecordBalance : Ledger.Events.LedgerAccountId -> Ledger.Domain.BankBalance -> Async<unit> =
         Ledger.CommandHandlers.recordBankBalance with get, set
     member val BalanceLog = ResizeArray<string>()
+    member val ImportLog = ResizeArray<string>()
     member this.Build() : ImportPorts =
         let cell = newConnectionCell ()
         cell.State.Value <- initial
@@ -275,7 +276,8 @@ type private Probe(initial: BankConnectionState) =
               return! this.LoadCandidates account fromDay }
           BankBalance =
             { Record = fun account balance -> this.RecordBalance account balance
-              Log = fun line -> lock this.BalanceLog (fun () -> this.BalanceLog.Add line) } }
+              Log = fun line -> lock this.BalanceLog (fun () -> this.BalanceLog.Add line) }
+          Log = fun line -> lock this.ImportLog (fun () -> this.ImportLog.Add line) }
 
 let private rejected = ComdirectError.AuthenticationFailed "HTTP 401"
 
@@ -1463,6 +1465,18 @@ let bookingTests =
             Expect.isEmpty probe.CandidateReads "keine Kandidaten gelesen"
             Expect.equal probe.Sessions.Status (Some (Failed noTargetMessage)) "Sitzung gescheitert"
 
+        // banking-import-zm271 (Invariante Fehlertexte): `describeFailure` gab bei `BookingFailed` den Text der Ausnahme
+        // nach außen.
+        testCase "die Meldung eines gescheiterten Kassenbuch-Schreibens nennt die Anzahl, der Grund geht nur ins Log" <| fun () ->
+            let failure = BookingFailed (2, "SQLite Error 19: 'UNIQUE constraint failed: events.id'")
+            let message, error = describeFailure failure
+            Expect.equal message "Kassenbuch-Schreiben für 2 Buchungen gescheitert, Grund im Server-Log." "Satz"
+            Expect.isFalse (message.Contains "SQLite") "kein Ausnahmetext"
+            Expect.equal error (SyncError.YnabImportFailed (2, message)) "derselbe Satz an den Aufrufer"
+            Expect.stringContains (failureLogDetail failure) "SQLite Error 19" "der Grund im Log"
+
+        // banking-import-zm271 (Invariante Fehlertexte): die Meldung trug den Grund des Kassenbuch-Schreibens nach außen,
+        // etwa den Text einer SQLite-Ausnahme. Jetzt nur die Anzahl, der Grund steht im Server-Log.
         testCase "scheitert eine Kassenbuch-Invariante beim Schreiben, endet die Sitzung gescheitert statt im Buchen" <| fun () ->
             let probe = Probe(connected)
             probe.Book <- fun now push trigger account candidates -> async {
@@ -1472,9 +1486,9 @@ let bookingTests =
                         Outcomes = real.Outcomes |> Map.map (fun _ _ -> Ledger.CommandHandlers.LedgerWriteFailed "Kategorie und Splits schließen sich aus") } }
             match startSyncWith (probe.Build()) |> run with
             | Error (SyncError.YnabImportFailed (1, message)) ->
-                Expect.stringContains message "Kategorie und Splits" "die Meldung des Kassenbuchs"
-                Expect.stringContains message "für 1 Buchung gescheitert" "die Zahl gebeugt"
+                Expect.equal message "Kassenbuch-Schreiben für 1 Buchung gescheitert, Grund im Server-Log." "nur die Anzahl, gebeugt"
             | other -> failtestf "YnabImportFailed erwartet: %A" other
+            Expect.exists probe.ImportLog (fun line -> line.Contains "Kategorie und Splits schließen sich aus") "Grund im Server-Log"
             match probe.Sessions.Status with
             | Some (Failed message) -> Expect.stringContains message "Kassenbuch" "sichtbar gescheitert"
             | other -> failtestf "Failed erwartet, nie ImportingToYnab: %A" other
@@ -1812,8 +1826,9 @@ let sourceNeutralTests =
             | Error error ->
                 Expect.equal
                     error
-                    { Message = "Network error (HTTP 503): service_unavailable"; LogDetail = "HTTP 503, Code service_unavailable" }
-                    "Meldung und Log-Detail wie vor der Naht"
+                    { Message = "Comdirect hat gerade eine Störung (Code service_unavailable). Später noch einmal abrufen."
+                      LogDetail = "HTTP 503, Code service_unavailable" }
+                    "deutscher Satz mit sicherem Code, Status nur im Log-Detail (banking-import-zm271)"
             | Ok _ -> failtest "Fehler erwartet"
     ]
 

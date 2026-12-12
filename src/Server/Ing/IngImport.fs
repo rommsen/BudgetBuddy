@@ -152,17 +152,14 @@ type IngAccountFailure =
     /// Eine Ausnahme beendete den Abruf des Kontos, nur ihr Typname.
     | Aborted of typeName: string
 
-/// Der feste Satz zu einem gescheiterten Konto. Beim Kassenbuch-Schreiben nur die Anzahl: der Grund steht im
-/// Server-Log, er könnte Inhalte der Buchungen zitieren.
+/// Der feste Satz zu einem gescheiterten Konto. Beim Kassenbuch-Schreiben nur die Anzahl wie bei Comdirect
+/// (`describeFailure`): der Grund steht im Server-Log, er könnte Inhalte der Buchungen zitieren.
 let ingAccountFailureText (failure: IngAccountFailure) : string =
     match failure with
     | Rejected block -> ingLoginRejectedText block
     | NoAnswer -> sidecarErrorText IngTimeout
     | ServiceFailed error -> sidecarErrorText error
     | Unreadable error -> Camt052.describeError error
-    | NotBooked (BookingFailed (count, _)) ->
-        let entries = if count = 1 then "1 Buchung" else $"{count} Buchungen"
-        $"Kassenbuch-Schreiben für {entries} gescheitert, Grund im Server-Log."
     | NotBooked failure -> fst (describeFailure failure)
     | Aborted typeName -> $"Abruf abgebrochen ({typeName})"
 
@@ -310,7 +307,7 @@ let private bookAccount
             | Some (Ok counts) -> return IngAccountBooked counts
             | Some (Error failure) ->
                 // Der Grund nur ins Server-Log, die Meldung trägt beim Kassenbuch-Schreiben nur die Anzahl.
-                log $"ING-Abruf {name} gescheitert: {fst (describeFailure failure)}"
+                log $"ING-Abruf {name} gescheitert: {failureLogDetail failure}"
                 return IngAccountFailed (NotBooked failure)
             | None ->
                 // Unmöglich: das Buchen liefert `None` nur, wenn `beforeBooking` nein sagt, und hier sagt es immer

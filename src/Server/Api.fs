@@ -33,20 +33,6 @@ let private liveBerlinZone =
 let private liveBerlinDay () : DateTime =
     Ledger.Bot.Domain.berlinDayOf liveBerlinZone.Value DateTime.UtcNow
 
-/// Converts Result<'T, 'E list> to Result<'T, string>
-let inline private combineErrors (result: Result<'T, string list>) : Result<'T, string> =
-    result |> Result.mapError (String.concat "; ")
-
-/// Converts SyncError to string
-let private syncErrorToString (error: SyncError) : string =
-    match error with
-    | SyncError.SessionNotFound sessionId -> $"Session not found: {sessionId}"
-    | SyncError.ComdirectAuthFailed reason -> $"Comdirect authentication failed: {reason}"
-    | SyncError.TransactionFetchFailed msg -> $"Failed to fetch transactions: {msg}"
-    | SyncError.YnabImportFailed (count, msg) -> $"Failed to import {count} transactions: {msg}"
-    | SyncError.InvalidSessionState (expected, actual) -> $"Invalid session state. Expected: {expected}, Actual: {actual}"
-    | SyncError.DatabaseError (op, msg) -> $"Database error during {op}: {msg}"
-
 // ============================================
 // Settings API Implementation
 // ============================================
@@ -894,6 +880,7 @@ let private liveImportPortsWithoutIng : BankImport.ImportPorts = {
     Today = liveBerlinDay
     DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates
     BankBalance = { Record = Ledger.CommandHandlers.recordBankBalance; Log = eprintfn "%s" }
+    Log = eprintfn "%s"
 }
 
 /// Die Ports des ING-Abrufs, je Aufruf gebaut: der FinTS-Dienst kommt je Aufruf aus der Umgebung

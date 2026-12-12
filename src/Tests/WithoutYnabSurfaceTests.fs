@@ -279,14 +279,14 @@ let fetchTests =
     let counts = { emptyFetchCounts with NewEntries = 3; Held = 1 }
     testList "Ohne YNAB: Abruf-Karte" [
         test "ein unsicheres Duplikat wartet auf dich, ohne YNAB ohne „nach YNAB“" {
-            Expect.equal (Components.Fetch.Types.resultSentence true counts) "1 unsicheres wartet auf dich." "ohne YNAB, Einzahl"
+            Expect.equal (Components.Fetch.Types.resultSentence true [] counts) "1 vielleicht doppelt, wartet auf dich." "ohne YNAB, Einzahl"
             Expect.equal
-                (Components.Fetch.Types.resultSentence true { counts with Held = 2 })
-                "2 unsichere warten auf dich."
+                (Components.Fetch.Types.resultSentence true [] { counts with Held = 2 })
+                "2 vielleicht doppelt, warten auf dich."
                 "ohne YNAB, Mehrzahl"
             Expect.equal
-                (Components.Fetch.Types.resultSentence false counts)
-                "1 unsicheres wartet auf dich und geht erst danach nach YNAB."
+                (Components.Fetch.Types.resultSentence false [] counts)
+                "1 vielleicht doppelt, wartet auf dich und geht erst danach nach YNAB."
                 "mit YNAB"
         }
     ]

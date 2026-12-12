@@ -247,6 +247,15 @@ let private describeFailure (status: int) (content: string) : string =
 let private unreadableResponse (status: int) : string =
     sprintf "HTTP %d: Antwort nicht lesbar" status
 
+/// Feste deutsche Sätze für Fehler, die BB selbst erkennt (banking-import-zm271). `BankPort.comdirectErrorToString`
+/// gibt nur Sätze aus `ownErrorSentences` unverändert weiter, jeder andere Text im Fehler (Status, Code) bleibt im Log.
+let pushTanOnlyText =
+    "Comdirect hat ein anderes TAN-Verfahren als Push-TAN angeboten. BB kann nur Push-TAN: in der Comdirect-App Push-TAN als Verfahren wählen."
+let missingChallengeHeaderText = "Comdirect hat die Anfrage zur TAN ohne ihre Angaben geschickt. Noch einmal abrufen."
+let noChallengeInSessionText = "Zur Anmeldung bei Comdirect fehlt die Push-TAN. Noch einmal abrufen."
+let repeatedPageText = "Die Bank liefert dieselbe Umsatzseite erneut, der Abruf wäre unvollständig."
+let tooManyPagesText = "Der Zeitraum umfasst zu viele Umsatzseiten, der Abruf wäre unvollständig."
+
 /// Ausnahmen tragen nur ihren Typnamen weiter, ihr Text kann die Anfrage-URL enthalten.
 let private transportError (ex: exn) : ComdirectError =
     ComdirectError.NetworkError (0, ex.GetType().Name)
@@ -447,10 +456,10 @@ let requestTanChallenge (requestInfo: RequestInfo) (tokens: Tokens) (sessionIden
                         if challenge.Type = "P_TAN_PUSH" then
                             return Ok challenge
                         else
-                            return Error (ComdirectError.AuthenticationFailed "Only Push-TAN (P_TAN_PUSH) is supported")
+                            return Error (ComdirectError.AuthenticationFailed pushTanOnlyText)
                     | Error _ -> return Error (ComdirectError.InvalidResponse (unreadableResponse (int response.StatusCode)))
                 else
-                    return Error (ComdirectError.InvalidResponse (sprintf "Missing %s header" headerName))
+                    return Error (ComdirectError.InvalidResponse missingChallengeHeaderText)
             else
                 let! content = response.Content.ReadAsStringAsync() |> Async.AwaitTask
                 return Error (ComdirectError.NetworkError (int response.StatusCode, errorCodeOf content |> Option.defaultValue ""))
@@ -579,9 +588,9 @@ let getTransactionsWith (wait: TimeSpan -> Async<unit>) (client: HttpClient) (re
                     if List.length transactions < firstPageLength then
                         return accumulated
                     else
-                        return! Error (ComdirectError.InvalidResponse "Die Bank liefert dieselbe Umsatzseite erneut, der Abruf wäre unvollständig.")
+                        return! Error (ComdirectError.InvalidResponse repeatedPageText)
                 elif pageNumber >= MaxTransactionPages then
-                    return! Error (ComdirectError.InvalidResponse "Der Zeitraum umfasst zu viele Umsatzseiten, der Abruf wäre unvollständig.")
+                    return! Error (ComdirectError.InvalidResponse tooManyPagesText)
                 else
                     return! fetchWithPaging (pageNumber + 1) firstPageLength (offset + List.length transactions) (accumulated @ txInRange)
             else
@@ -649,7 +658,7 @@ let startAuthFlow (credentials: ComdirectSettings) (apiKeys: ApiKeys) : Async<Co
 let completeAuthFlow (session: AuthSession) (apiKeys: ApiKeys) : Async<ComdirectResult<Tokens>> =
     asyncResult {
         match session.Challenge with
-        | None -> return! Error (ComdirectError.AuthenticationFailed "No challenge found in session")
+        | None -> return! Error (ComdirectError.AuthenticationFailed noChallengeInSessionText)
         | Some challenge ->
             // Step 4: Activate session
             do! activateSession session.RequestInfo session.Tokens session.SessionIdentifier challenge.Id

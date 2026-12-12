@@ -192,6 +192,12 @@ let awaitResumeWith (ports: ConnectionPorts) (now: DateTimeOffset) : Async<unit>
             eprintfn "Wiederaufnahme der Bankverbindung gescheitert: %s" (ex.GetType().Name)
     }
 
+/// Die Anmeldung kam ohne Challenge zurück (banking-import-zm271: fester deutscher Satz).
+let noChallengeReceivedText = "Comdirect hat nach der Anmeldung keine Push-TAN angefordert. Noch einmal abrufen."
+
+/// „Ich habe bestätigt“ ohne offene Anmeldung (banking-import-zm271: fester deutscher Satz).
+let noActiveSessionText = "Es läuft keine Anmeldung bei Comdirect. Noch einmal abrufen, dann kommt eine neue Push-TAN."
+
 /// Nur bei gehaltenem `Gate` aufrufen.
 let private startChallenge (ports: ConnectionPorts) (credentials: ComdirectSettings) : Async<ComdirectResult<Challenge>> =
     async {
@@ -200,7 +206,7 @@ let private startChallenge (ports: ConnectionPorts) (credentials: ComdirectSetti
         | Error error -> return Error error
         | Ok session ->
             match session.Challenge with
-            | None -> return Error (ComdirectError.AuthenticationFailed "No challenge received")
+            | None -> return Error (ComdirectError.AuthenticationFailed noChallengeReceivedText)
             | Some challenge ->
                 // Die neue Anmeldung löst eine bestehende Verbindung ab, ihr Wert gilt nicht mehr. Die
                 // Push-TAN ist schon unterwegs, deshalb stoppt ein gescheitertes Löschen sie nicht.
@@ -231,7 +237,7 @@ let startChallengeWhileWith (ports: ConnectionPorts) (stillWanted: unit -> bool)
 let confirmChallengeWith (ports: ConnectionPorts) : Async<ComdirectResult<unit>> =
     locked ports (async {
         match ports.Cell.State.Value with
-        | Disconnected -> return Error (ComdirectError.AuthenticationFailed "No active session")
+        | Disconnected -> return Error (ComdirectError.AuthenticationFailed noActiveSessionText)
         | Connected _ -> return Ok ()
         | ChallengePending pending ->
             match! ports.CompleteAuth pending.Session pending.Keys with

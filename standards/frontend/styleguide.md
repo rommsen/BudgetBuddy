@@ -96,6 +96,9 @@ steht nur `text-primary`, mindestens 4,5:1. Ein neuer Farbwert, der das untersch
 - Textlinks im Akzent: ein Link gilt als Navigation (Roman, 2026-11-08).
 - Die Marke (Schriftzug „Buddy“, Rand des Logos in der Navigation) steht im Akzent. Das ist die einzige Stelle, an der der Akzent nicht Aktion, Auswahl, Link oder Fokus heißt (Roman, 2026-11-08).
 - Löschen/Zerstörendes: Rot (`Button.danger`, `Modal.confirmDanger`).
+- Eine gesperrte Bank steht an zwei Orten in zwei Farben (Entscheidung Roman, 2026-12-12, banking-import-zm271): im
+  Ergebnis eines Laufs (Sheet „Abrufen“) ist „nicht abgerufen“ ein Fehlschlag dieses Laufs und rot, die Karte der Bank
+  in den Einstellungen zeigt den dauerhaften Zustand „Gesperrt“ in Gelb (braucht dich). Kein eigener Ton dafür.
 - Glow nur an der Hauptaktion und an Rückmeldungen.
 - Text-Tonwerte über `Colors.textPrimary/Secondary/Muted`, nicht über Rollenfarben.
 

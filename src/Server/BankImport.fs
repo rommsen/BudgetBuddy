@@ -159,6 +159,9 @@ type ImportPorts = {
     DuplicateCandidates: LedgerAccountId -> DateTime -> Async<Ledger.Persistence.DuplicateCandidate list>
     /// Der Bankstand nach einem Abruf mit Saldo (ADR 0114).
     BankBalance: BankBalancePorts
+    /// Eine Zeile ins Server-Log, etwa der Grund eines gescheiterten Kassenbuch-Schreibens im Comdirect-Abruf von Hand
+    /// (banking-import-zm271); nie ein Secret.
+    Log: string -> unit
 }
 
 // ============================================
@@ -659,18 +662,29 @@ let private fetchIntoSession (ports: ImportPorts) (settings: ImportSettings) (se
             | Some (Ok counts) -> return Booked counts
     }
 
-/// Meldung für Sitzung und Historie und der Fehler für den Aufrufer. Der ING-Abruf nimmt die Meldung außer beim
-/// Kassenbuch-Schreiben, dessen Grund er nur ins Server-Log schreibt (`IngImport.ingAccountFailureText`).
+let private bookingEntries (count: int) : string =
+    if count = 1 then "1 Buchung" else $"{count} Buchungen"
+
+/// Meldung für Sitzung, Historie und Sheet und der Fehler für den Aufrufer. Beim Kassenbuch-Schreiben nur die Anzahl:
+/// der Grund kann Inhalte der Buchungen oder den Text einer Ausnahme zitieren und steht nur im Server-Log
+/// (`failureLogDetail`, Invariante Fehlertexte, banking-import-zm271). Rein.
 let describeFailure (failure: FetchFailure) : string * SyncError =
     match failure with
     | BankFetchFailed error -> error.Message, SyncError.TransactionFetchFailed error.Message
     | RulesInvalid reason -> reason, SyncError.TransactionFetchFailed reason
     | AccountIdMissing -> missingAccountIdMessage, SyncError.TransactionFetchFailed missingAccountIdMessage
     | TargetUnavailable reason -> reason, SyncError.YnabImportFailed (0, reason)
-    | BookingFailed (count, reason) ->
-        let entries = if count = 1 then "1 Buchung" else $"{count} Buchungen"
-        let m = $"Kassenbuch-Schreiben für {entries} gescheitert: {reason}"
+    | BookingFailed (count, _) ->
+        let m = $"Kassenbuch-Schreiben für {bookingEntries count} gescheitert, Grund im Server-Log."
         m, SyncError.YnabImportFailed (count, m)
+
+/// Die Zeile fürs Server-Log zu einem gescheiterten Abruf: beim Bankfehler Status und Code, beim Kassenbuch-Schreiben
+/// der Grund, sonst die Meldung. Rein.
+let failureLogDetail (failure: FetchFailure) : string =
+    match failure with
+    | BankFetchFailed error -> error.LogDetail
+    | BookingFailed (count, reason) -> $"Kassenbuch-Schreiben für {bookingEntries count} gescheitert: {reason}"
+    | other -> fst (describeFailure other)
 
 /// Was der Comdirect-Teil eines Laufs ergab.
 type private ComdirectLeg =
@@ -683,10 +697,15 @@ type private ComdirectLeg =
 let private comdirectProblem (message: string) (error: SyncError) : ComdirectLeg =
     ComdirectRan (BankRan (emptyFetchCounts, Some message), Some error)
 
-let private comdirectLegOf (outcome: FetchOutcome) : ComdirectLeg =
+/// Der Comdirect-Teil nach dem Abruf. Ein gescheitertes Kassenbuch-Schreiben schreibt seinen Grund ins Server-Log, die
+/// Meldung trägt nur die Anzahl.
+let private comdirectLegOf (log: string -> unit) (outcome: FetchOutcome) : ComdirectLeg =
     match outcome with
     | Booked counts -> ComdirectRan (BankRan (counts, None), None)
     | FetchFailed failure ->
+        match failure with
+        | BookingFailed _ -> log $"Comdirect-Abruf gescheitert: {failureLogDetail failure}"
+        | _ -> ()
         let message, error = describeFailure failure
         comdirectProblem message error
     | SessionGone -> ComdirectGone
@@ -742,8 +761,8 @@ let private fetchOrRequireTan (ports: ImportPorts) (settings: ImportSettings) (c
             | BankFetchFailed _, BankAuthRequired when isCurrent ports sessionId ->
                 return! requireTan ports credentials sessionId
             | BankFetchFailed _, BankAuthRequired -> return ComdirectGone
-            | _ -> return comdirectLegOf (FetchFailed failure)
-        | outcome -> return comdirectLegOf outcome
+            | _ -> return comdirectLegOf ports.Log (FetchFailed failure)
+        | outcome -> return comdirectLegOf ports.Log outcome
     }
 
 /// Ob eine Sitzung fertig ist (beendet, gescheitert oder bei der TAN), also kein Abruf mehr an ihr läuft.
@@ -912,7 +931,7 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
                     | Ok () ->
                         let! settings = ports.LoadSettings ()
                         let! fetched = fetchIntoSession ports settings sessionId
-                        match comdirectLegOf fetched with
+                        match comdirectLegOf ports.Log fetched with
                         | ComdirectRan (outcome, error) -> return! finishRun ports sessionId outcome error
                         | ComdirectAwaitingTan _
                         | ComdirectGone -> return Error (sessionNotFound sessionId)
@@ -1027,11 +1046,7 @@ let private autoFetchComdirect (ports: AutoFetchPorts) (started: DateTime) (befo
                 match outcome with
                 | Choice1Of2 (Some (Ok counts)) -> return BankRan (counts, None)
                 | Choice1Of2 (Some (Error failure)) ->
-                    let detail =
-                        match failure with
-                        | BankFetchFailed error -> Some error.LogDetail
-                        | _ -> None
-                    return problem (fst (describeFailure failure)) detail
+                    return problem (fst (describeFailure failure)) (Some (failureLogDetail failure))
                 // `beforeBooking` sagt immer ja, ohne Ergebnis endet der Lauf trotzdem sichtbar.
                 | Choice1Of2 None -> return problem "Abruf ohne Ergebnis beendet" None
                 | Choice2Of2 typeName -> return problem $"Abruf abgebrochen ({typeName})" None

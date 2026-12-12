@@ -72,7 +72,7 @@ let meta (text: string) : ReactElement =
 let metaSecondary (text: string) : ReactElement =
     Html.p [ prop.custom ("data-testid", "review-meta"); prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text text ]
 
-/// Kleine Zeile in Gelb: „Möglicherweise doppelt · noch nicht in YNAB“, ohne YNAB-Ziel „Möglicherweise doppelt“.
+/// Kleine Zeile in Gelb: „Vielleicht doppelt · noch nicht in YNAB“, ohne YNAB-Ziel „Vielleicht doppelt“.
 let metaAttention (text: string) : ReactElement =
     Html.p [ prop.className $"{FontSizes.xs} {Colors.attention}"; prop.text text ]
 

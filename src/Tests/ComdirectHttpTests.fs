@@ -228,13 +228,15 @@ let errorTextTests =
                     Expect.isFalse (console.ToString().Contains tokenText) "kein Token-Text auf der Konsole"
         ]
 
-        testCase "die Meldung nennt Status und error-Code" <| fun () ->
+        // banking-import-zm271: der Status steht nur im Log, der sichere Code darf im Satz stehen.
+        testCase "die Meldung nennt den error-Code, der Status steht nur im Log-Detail" <| fun () ->
             use bank = bankAnswering 500 bodyWithToken
             match withClient bank (fun c -> getSessionIdentifierWith c requestInfo oldTokens) with
             | Error err ->
                 let text = comdirectErrorToString err
-                Expect.stringContains text "500" "Status"
                 Expect.stringContains text "invalid_grant" "error-Code"
+                Expect.isFalse (text.Contains "500") "kein Status im Satz"
+                Expect.stringContains (bankErrorLogDetail err) "500" "Status im Log"
             | other -> failtestf "Fehler erwartet: %A" other
 
         testCase "ein error-Wert, der wie ein Token aussieht, wird nicht als Code übernommen" <| fun () ->
@@ -246,14 +248,17 @@ let errorTextTests =
         testCase "comdirectErrorToString gibt auch einen fremden Text im NetworkError nicht aus" <| fun () ->
             let text = comdirectErrorToString (ComdirectError.NetworkError (500, bodyWithToken))
             Expect.isFalse (text.Contains tokenText) "kein Token-Text"
-            Expect.stringContains text "500" "Status bleibt"
+            Expect.equal text "Comdirect hat gerade eine Störung. Später noch einmal abrufen." "fester Satz ohne Code"
 
         // Bewahrt den früheren Fix: Comdirect-Fehler erschienen als rohes JSON in der Oberfläche.
         testCase "TAN noch nicht freigegeben bleibt eine verständliche Meldung" <| fun () ->
             use bank = bankAnswering 422 """{"code":"TAN_UNGUELTIG","messages":[{"message":"Text der Bank"}]}"""
             match withClient bank (fun c -> getSessionIdentifierWith c requestInfo oldTokens) with
             | Error err ->
-                Expect.equal (comdirectErrorToString err) "Please confirm the TAN in your banking app first." "feste Meldung zum Code"
+                Expect.equal
+                    (comdirectErrorToString err)
+                    "Comdirect meldet die TAN als nicht bestätigt. Erst in der Comdirect-App bestätigen, dann noch einmal abrufen."
+                    "feste Meldung zum Code"
             | other -> failtestf "Fehler erwartet: %A" other
 
         // ADR 0071 Punkt 5 und banking-import-cyg94: feste Werte. Wer Decoder oder `generateImportId`
@@ -589,8 +594,50 @@ let rateLimitTests =
             Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (429, ""))) sentence "ohne Code"
             Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (429, "rate_limit"))) sentence "mit Code"
 
-        testCase "comdirectErrorToString lässt andere Status unverändert" <| fun () ->
-            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (500, ""))) "Network error (HTTP 500)" "500"
-            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (503, "busy"))) "Network error (HTTP 503): busy" "503 mit Code"
-            Expect.equal (comdirectErrorToString (ComdirectError.NetworkError (0, ""))) "Network error: Comdirect did not answer." "keine Antwort"
+        // banking-import-zm271: Comdirect-Fehler gingen als englische Sätze an Sitzung, Sheet und Einstellungen.
+        testCase "jeder Comdirect-Fehler und jeder bekannte Code ergibt einen festen deutschen Satz" <| fun () ->
+            let english = [ "error"; "failed"; "please"; "network"; "invalid"; "session"; "authentication"; "http"; "missing"; "supported" ]
+            let cases =
+                [ "Anmeldung abgelehnt mit Status", ComdirectError.AuthenticationFailed "HTTP 401: invalid_grant"
+                  "Anmeldung abgelehnt ohne Code", ComdirectError.AuthenticationFailed "HTTP 401"
+                  "nur Push-TAN", ComdirectError.AuthenticationFailed pushTanOnlyText
+                  "keine Challenge in der Sitzung", ComdirectError.AuthenticationFailed noChallengeInSessionText
+                  "keine Challenge erhalten", ComdirectError.AuthenticationFailed Server.ComdirectAuthSession.noChallengeReceivedText
+                  "keine offene Anmeldung", ComdirectError.AuthenticationFailed Server.ComdirectAuthSession.noActiveSessionText
+                  "TAN abgelaufen", ComdirectError.TanChallengeExpired
+                  "TAN abgelehnt", ComdirectError.TanRejected
+                  "Sitzung abgelaufen", ComdirectError.SessionExpired
+                  "Zugangsdaten", ComdirectError.InvalidCredentials
+                  "keine Antwort", ComdirectError.NetworkError (0, "HttpRequestException")
+                  "Ratenlimit", ComdirectError.NetworkError (429, "")
+                  "TAN_UNGUELTIG", ComdirectError.NetworkError (422, "TAN_UNGUELTIG")
+                  "SESSION_EXPIRED", ComdirectError.NetworkError (400, "SESSION_EXPIRED")
+                  "UNAUTHORIZED", ComdirectError.NetworkError (400, "UNAUTHORIZED")
+                  "Störung ohne Code", ComdirectError.NetworkError (500, "")
+                  "Störung mit Code", ComdirectError.NetworkError (503, "busy")
+                  "abgelehnt ohne Code", ComdirectError.NetworkError (400, "")
+                  "Code wie ein Token", ComdirectError.NetworkError (400, bodyWithToken)
+                  "Antwort nicht lesbar", ComdirectError.InvalidResponse "HTTP 200: Antwort nicht lesbar"
+                  "Kopfzeile fehlt", ComdirectError.InvalidResponse missingChallengeHeaderText
+                  "dieselbe Seite", ComdirectError.InvalidResponse repeatedPageText
+                  "zu viele Seiten", ComdirectError.InvalidResponse tooManyPagesText ]
+            for name, error in cases do
+                let text = comdirectErrorToString error
+                let lower = text.ToLowerInvariant()
+                for word in english do
+                    Expect.isFalse (lower.Contains word) $"{name}: kein „{word}“ in „{text}“"
+                Expect.isFalse (text.Contains tokenText) $"{name}: kein Antwortrumpf"
+                Expect.isTrue (text.EndsWith ".") $"{name}: ein ganzer Satz: „{text}“"
+            Expect.equal
+                (comdirectErrorToString (ComdirectError.NetworkError (503, "busy")))
+                "Comdirect hat gerade eine Störung (Code busy). Später noch einmal abrufen."
+                "ein sicherer Code darf im Satz stehen"
+            Expect.equal
+                (comdirectErrorToString (ComdirectError.AuthenticationFailed pushTanOnlyText))
+                pushTanOnlyText
+                "ein eigener Satz geht unverändert durch"
+            Expect.equal
+                (comdirectErrorToString (ComdirectError.AuthenticationFailed "HTTP 401: invalid_grant"))
+                "Comdirect hat die Anmeldung abgelehnt. Benutzer, PIN, Client-ID und Secret in den Einstellungen prüfen."
+                "ein fremder Text wird zum festen Satz"
     ]

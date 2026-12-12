@@ -36,32 +36,57 @@ type SourceFetchError = {
 // Comdirect: Meldung und Log-Detail eines Bankfehlers
 // ============================================
 
+/// Die Sätze, die Comdirect-Adapter und Anmeldung selbst bilden (banking-import-zm271). Nur sie gehen aus einem
+/// `AuthenticationFailed` oder `InvalidResponse` unverändert an Sitzung, Sheet und Einstellungen; jeder andere Text
+/// darin („HTTP 401: invalid_grant“, „HTTP 500: Antwort nicht lesbar“) bleibt im Log (`bankErrorLogDetail`).
+let private ownErrorSentences =
+    set [
+        pushTanOnlyText
+        missingChallengeHeaderText
+        noChallengeInSessionText
+        repeatedPageText
+        tooManyPagesText
+        noChallengeReceivedText
+        noActiveSessionText
+    ]
+
+let private sessionExpiredText = "Die Sitzung bei Comdirect ist abgelaufen. Noch einmal abrufen, dann kommt eine neue Push-TAN."
+let private loginRejectedText = "Comdirect hat die Anmeldung abgelehnt. Benutzer, PIN, Client-ID und Secret in den Einstellungen prüfen."
+
 /// Feste Meldung zu bekannten Comdirect-Fehlercodes. Der Code kommt aus `ComdirectClient`,
 /// der Antwortrumpf erreicht diese Stelle nicht.
 let private knownComdirectCodeMessage (code: string) : string option =
     match code with
-    | "TAN_UNGUELTIG" -> Some "Please confirm the TAN in your banking app first."
-    | "SESSION_EXPIRED" -> Some "Your session has expired. Please start a new sync."
-    | "UNAUTHORIZED" -> Some "Authorization failed. Please check your credentials."
+    | "TAN_UNGUELTIG" -> Some "Comdirect meldet die TAN als nicht bestätigt. Erst in der Comdirect-App bestätigen, dann noch einmal abrufen."
+    | "SESSION_EXPIRED" -> Some sessionExpiredText
+    | "UNAUTHORIZED" -> Some loginRejectedText
     | _ -> None
 
-/// Converts ComdirectError to a message for the client: status and error code, never a response body.
+/// Die Meldung eines Comdirect-Fehlers für Sitzung, Sheet und Einstellungen: ein fester deutscher Satz, was passiert ist
+/// und was zu tun ist (banking-import-zm271). Status und Code stehen nur im Log (`bankErrorLogDetail`), ein sicherer
+/// Code (`isSafeErrorCode`) darf im Satz stehen. Nie ein Antwortrumpf. Rein.
 let comdirectErrorToString (error: ComdirectError) : string =
     match error with
-    | ComdirectError.AuthenticationFailed msg -> $"Authentication failed: {msg}"
-    | ComdirectError.TanChallengeExpired -> "TAN challenge expired. Please start a new sync and confirm within the time limit."
-    | ComdirectError.TanRejected -> "TAN was rejected. Please try again."
-    | ComdirectError.SessionExpired -> "Session expired. Please start a new sync."
-    | ComdirectError.InvalidCredentials -> "Invalid credentials. Please check your Comdirect settings."
-    | ComdirectError.NetworkError (0, _) -> "Network error: Comdirect did not answer."
+    | ComdirectError.AuthenticationFailed detail when ownErrorSentences.Contains detail -> detail
+    | ComdirectError.AuthenticationFailed _ -> loginRejectedText
+    | ComdirectError.TanChallengeExpired ->
+        "Die Push-TAN ist abgelaufen. Noch einmal abrufen und die neue TAN rechtzeitig in der Comdirect-App bestätigen."
+    | ComdirectError.TanRejected -> "Comdirect hat die TAN abgelehnt. Noch einmal abrufen und die neue TAN bestätigen."
+    | ComdirectError.SessionExpired -> sessionExpiredText
+    | ComdirectError.InvalidCredentials ->
+        "Comdirect kennt diese Zugangsdaten nicht. Benutzer, PIN, Client-ID und Secret in den Einstellungen prüfen."
+    | ComdirectError.NetworkError (0, _) -> "Comdirect hat nicht geantwortet. Später noch einmal abrufen."
     | ComdirectError.NetworkError (429, _) ->
         "Comdirect hat zu viele Anfragen in kurzer Zeit abgelehnt. In einer Minute noch einmal abrufen."
     | ComdirectError.NetworkError (status, code) ->
         match knownComdirectCodeMessage code with
         | Some message -> message
-        | None when isSafeErrorCode code -> $"Network error (HTTP {status}): {code}"
-        | None -> $"Network error (HTTP {status})"
-    | ComdirectError.InvalidResponse msg -> $"Invalid response: {msg}"
+        | None ->
+            let what = if status >= 500 then "Comdirect hat gerade eine Störung" else "Comdirect hat die Anfrage abgelehnt"
+            if isSafeErrorCode code then $"{what} (Code {code}). Später noch einmal abrufen."
+            else $"{what}. Später noch einmal abrufen."
+    | ComdirectError.InvalidResponse detail when ownErrorSentences.Contains detail -> detail
+    | ComdirectError.InvalidResponse _ -> "Comdirect hat eine Antwort geschickt, die BB nicht lesen kann. Später noch einmal abrufen."
 
 /// Status und Code eines Bankfehlers fürs Log (Invariante Fehlertexte, ADR 0071 Punkt 3): nie der
 /// Antwortrumpf. Ein `NetworkError` trägt schon nur den gefilterten Code, `AuthenticationFailed` schon
@@ -75,7 +100,8 @@ let bankErrorLogDetail (error: ComdirectError) : string =
     | ComdirectError.TanChallengeExpired -> "TAN abgelaufen"
     | ComdirectError.TanRejected -> "TAN abgelehnt"
     | ComdirectError.InvalidCredentials -> "Zugangsdaten ungültig"
-    | ComdirectError.InvalidResponse _ -> "Antwort nicht lesbar"
+    // Der Text trägt höchstens Status und „Antwort nicht lesbar“ oder einen festen Satz, nie den Rumpf.
+    | ComdirectError.InvalidResponse detail -> detail
 
 // ============================================
 // Comdirect-Port

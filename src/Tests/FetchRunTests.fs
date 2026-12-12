@@ -250,7 +250,8 @@ type private Lauf(ingAccounts: IngImportAccount list) =
               Clock = fun () -> now
               Today = fun () -> today
               DuplicateCandidates = Ledger.Persistence.loadDuplicateCandidates
-              BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore } }
+              BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore }
+              Log = ignore }
         let ingPorts : IngImportPorts =
             { Import = withoutIng
               Settings = settingsPorts
