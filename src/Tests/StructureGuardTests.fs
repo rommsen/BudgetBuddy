@@ -745,17 +745,32 @@ let private ledgerToolEndpointSource (endpoint: string) (bindings: (string * str
 let ledgerReadEndpoints =
     [ "getLedgerEntriesForAccount"; "getLedgerEntriesPage"; "getEntriesNotInYnab"; "getLedgerEntry"; "getReviewQueue" ]
 
-/// Die Muster zu `ledgerReadEndpoints` samt der Hilfe `ynabTargetActive` über die echten Einstellungen.
+/// Die Lese-Endpoints, deren Buchungen den Grund einer Löschung tragen (ledger-k2p9w): sie lesen zusätzlich je Anfrage
+/// einmal `withoutYnabNow ()` und geben den Wert als zweiten Parameter weiter. Ein festes `false` kompilierte, und nach
+/// dem Umschalten hieße eine vom Spiegel gesehene Löschung weiter „in YNAB gelöscht“.
+let ledgerRemovalReadEndpoints =
+    [ "getLedgerEntriesForAccount"; "getLedgerEntriesPage"; "getLedgerEntry"; "getReviewQueue" ]
+
+/// Die Muster zu `ledgerReadEndpoints` samt der Hilfen `ynabTargetActive` und `withoutYnabNow` über die echten
+/// Einstellungen.
 let private ledgerReadWirings =
     @"\bynabTargetActive\s*\(\)\s*:\s*Async<bool>\s*=\s*async\s*\{\s*let!\s+target\s*=\s*YnabTarget\.readWith\s+Persistence\.Settings\.getSetting\s+return\s+target\.IsSome\s*\}"
+    :: @"\bwithoutYnabNow\s*\(\)\s*:\s*Async<bool>\s*=\s*YnabTarget\.withoutYnabWith\s+Persistence\.Settings\.getSetting\b"
     :: [ for endpoint in ledgerReadEndpoints ->
-           $@"\b{endpoint}\s*=\s*fun\s+(?:\w+|\(\))\s*->\s*async\s*\{{\s*let!\s+active\s*=\s*ynabTargetActive\s*\(\)\s+return!\s+Ledger\.QueryHandlers\.{endpoint}\s+active\b" ]
+           if List.contains endpoint ledgerRemovalReadEndpoints then
+               $@"\b{endpoint}\s*=\s*fun\s+(?:\w+|\(\))\s*->\s*async\s*\{{\s*let!\s+active\s*=\s*ynabTargetActive\s*\(\)\s+let!\s+withoutYnab\s*=\s*withoutYnabNow\s*\(\)\s+return!\s+Ledger\.QueryHandlers\.{endpoint}\s+active\s+withoutYnab\b"
+           else
+               $@"\b{endpoint}\s*=\s*fun\s+(?:\w+|\(\))\s*->\s*async\s*\{{\s*let!\s+active\s*=\s*ynabTargetActive\s*\(\)\s+return!\s+Ledger\.QueryHandlers\.{endpoint}\s+active\b" ]
 
 /// Ein Quelltext, der `ledgerReadWirings` erfüllt, für die Gegenbeweise.
 let private ledgerReadWiringSource =
     "let private ynabTargetActive () : Async<bool> =\n    async {\n        let! target = YnabTarget.readWith Persistence.Settings.getSetting\n        return target.IsSome\n    }\n\n"
+    + "let private withoutYnabNow () : Async<bool> = YnabTarget.withoutYnabWith Persistence.Settings.getSetting\n\n"
     + ([ for endpoint in ledgerReadEndpoints ->
-           $"    {endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        return! Ledger.QueryHandlers.{endpoint} active query\n    }}\n" ]
+           if List.contains endpoint ledgerRemovalReadEndpoints then
+               $"    {endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        let! withoutYnab = withoutYnabNow ()\n        return! Ledger.QueryHandlers.{endpoint} active withoutYnab query\n    }}\n"
+           else
+               $"    {endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        return! Ledger.QueryHandlers.{endpoint} active query\n    }}\n" ]
        |> String.concat "\n")
 
 /// Die Muster aus `ledgerReadWirings`, die im Quelltext fehlen.
@@ -1410,14 +1425,22 @@ let hostedServiceGuardTests =
             for original, replacement, label in
                 [ "YnabTarget.readWith Persistence.Settings.getSetting", "YnabTarget.readWith (fun _ -> async.Return None)", "Ziel aus leerem Speicher"
                   "return target.IsSome", "return true", "Ziel immer aktiv"
-                  "return target.IsSome", "return target.IsNone", "Ziel verkehrt" ]
+                  "return target.IsSome", "return target.IsNone", "Ziel verkehrt"
+                  "YnabTarget.withoutYnabWith Persistence.Settings.getSetting", "YnabTarget.withoutYnabWith (fun _ -> async.Return None)", "Schalter aus leerem Speicher"
+                  "withoutYnabNow () : Async<bool> = YnabTarget.withoutYnabWith Persistence.Settings.getSetting", "withoutYnabNow () : Async<bool> = async.Return false", "Schalter immer aus" ]
                 @ [ for endpoint in ledgerReadEndpoints do
                       yield $"QueryHandlers.{endpoint} active", $"QueryHandlers.{endpoint} true", $"{endpoint}: festes true"
                       yield $"QueryHandlers.{endpoint} active", $"QueryHandlers.{endpoint} false", $"{endpoint}: festes false"
                       yield
-                          $"let! active = ynabTargetActive ()\n        return! Ledger.QueryHandlers.{endpoint} ",
-                          $"let! active = async.Return true\n        return! Ledger.QueryHandlers.{endpoint} ",
-                          $"{endpoint}: ohne die Hilfe" ] do
+                          $"{endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()",
+                          $"{endpoint} = fun query -> async {{\n        let! active = async.Return true",
+                          $"{endpoint}: ohne die Hilfe" ]
+                @ [ for endpoint in ledgerRemovalReadEndpoints do
+                      yield $"QueryHandlers.{endpoint} active withoutYnab", $"QueryHandlers.{endpoint} active false", $"{endpoint}: Schalter fest aus"
+                      yield
+                          $"{endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        let! withoutYnab = withoutYnabNow ()",
+                          $"{endpoint} = fun query -> async {{\n        let! active = ynabTargetActive ()\n        let! withoutYnab = async.Return false",
+                          $"{endpoint}: Schalter ohne die Hilfe" ] do
                 Expect.isNonEmpty (findMissingLedgerReadWirings (replaced original replacement)) label
             Expect.isNonEmpty (findMissingLedgerReadWirings $"// {real}") "nur im Kommentar"
 

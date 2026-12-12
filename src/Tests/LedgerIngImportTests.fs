@@ -153,14 +153,14 @@ let pureTests =
                 EventType = "EntryImportedFromIng"
                 SchemaVersion = 1
                 Event = ev (newEntryId ()) IngImport (EntryImportedFromIng (ingPayload (freshIngKey ()))) }
-            let line = Ledger.QueryHandlers.ReadModel.toHistoryLine recorded
+            let line = Ledger.QueryHandlers.ReadModel.toHistoryLine false recorded
             Expect.equal line.Description "ING-Import angelegt: Beispielmarkt, -23,45 EUR" "Satz"
             Expect.equal line.Amount (Some (eur -23.45m)) "Betrag"
             Expect.equal line.Origin ImportedFromIng "Herkunft der Zeile"
             let withoutPayee =
                 { recorded with Event = ev (newEntryId ()) IngImport (EntryImportedFromIng { ingPayload (freshIngKey ()) with Payee = None }) }
             Expect.equal
-                (Ledger.QueryHandlers.ReadModel.toHistoryLine withoutPayee).Description
+                (Ledger.QueryHandlers.ReadModel.toHistoryLine false withoutPayee).Description
                 "ING-Import angelegt: ohne Payee, -23,45 EUR"
                 "ohne Payee steht „ohne Payee“ an seiner Stelle"
     ]
@@ -311,7 +311,7 @@ let commandTests =
             appendAndApply [ ev entryId IngImport (EntryImportedFromIng (ingPayload (freshIngKey ()))) ]
             |> Async.RunSynchronously
             let (EntryId guid) = entryId
-            match Ledger.QueryHandlers.getLedgerEntry true guid |> Async.RunSynchronously with
+            match Ledger.QueryHandlers.getLedgerEntry true false guid |> Async.RunSynchronously with
             | Some view ->
                 Expect.equal view.Origin ImportedFromIng "Herkunft"
                 Expect.equal (originLabel view.Origin) "ING-Import" "Name im Detail"

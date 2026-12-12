@@ -128,7 +128,7 @@ let private entry (accountId: LedgerAccountId) (amount: decimal) : Entry = {
     TransferEntryId = None
     TransferAccountId = None
     SplitTransferCounterparts = Map.empty
-    DeletedInYnab = false
+    Removal = None
     Approved = false
     FlagColor = None
     FlagName = None
@@ -974,7 +974,7 @@ let entriesNotInYnabTests =
     testList "Buchungen nicht in YNAB" [
         testCase "Nur nicht verknüpfte, nicht gelöschte Buchungen zählen, mit und ohne Fehlschlag" <| fun () ->
             let linked = { entry account -1m with LinkedToYnab = true }
-            let deleted = { entry account -2m with DeletedInYnab = true; PushToYnabFailure = failure 0 }
+            let deleted = { entry account -2m with Removal = Some DeletionObservedInYnab; PushToYnabFailure = failure 0 }
             let failed = { entry account -3m with PushToYnabFailure = failure 0 }
             let unknown = entry account -4m
             let ids = entriesNotInYnab true [ linked; deleted; failed; unknown ] |> List.map (fun e -> e.EntryId)
@@ -1124,15 +1124,15 @@ let awaitsYnabReaderTests =
         let readers : (string * (bool -> LedgerAccount -> Guid -> LedgerEntryView option)) list =
             [ "getLedgerEntriesPage",
               fun active account id ->
-                  (getLedgerEntriesPage active (pageQueryOn account.Id) |> Async.RunSynchronously).Entries
+                  (getLedgerEntriesPage active false (pageQueryOn account.Id) |> Async.RunSynchronously).Entries
                   |> List.tryFind (fun e -> e.Id = id)
-              "getLedgerEntry", fun active _ id -> getLedgerEntry active id |> Async.RunSynchronously
+              "getLedgerEntry", fun active _ id -> getLedgerEntry active false id |> Async.RunSynchronously
               "getLedgerEntriesForAccount",
               fun active account id ->
                   let (LedgerAccountId accountGuid) = account.Id
-                  getLedgerEntriesForAccount active accountGuid |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id)
+                  getLedgerEntriesForAccount active false accountGuid |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id)
               "getReviewQueue",
-              fun active _ id -> getReviewQueue active |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id) ]
+              fun active _ id -> getReviewQueue active false |> Async.RunSynchronously |> List.tryFind (fun e -> e.Id = id) ]
         for name, read in readers ->
             testCase $"{name}: ohne Ziel wartet die nicht verknüpfte Buchung nicht, mit Ziel schon" <| fun () ->
                 initialize ()

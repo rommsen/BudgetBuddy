@@ -145,14 +145,15 @@ let tableDayRows (sort: LedgerSort) (entries: LedgerEntryView list) : (LedgerEnt
 ///
 /// Eingeblendet: gelöschte Buchungen zählen dann in Trefferzahl UND Summe mit (am
 /// Code ändert sich dabei nichts, `getLedgerEntriesPage` tut das schon). Die Zeile
-/// sagt das jetzt, im Stil "13 Buchungen, davon 1 in YNAB gelöscht", statt nur
+/// sagt das jetzt, im Stil "13 Buchungen, davon 1 gelöscht", statt nur
 /// "eingeblendet" zu melden: sonst bliebe unklar, dass sie in der Summe mitzählen.
 /// Singular/Plural richtet sich hier nach der Trefferzahl (`totalCount`), nicht nach
-/// der Zahl der gelöschten.
+/// der Zahl der gelöschten. „gelöscht“ steht für alle Gründe zusammen (ledger-k2p9w): die Zahl mischt gelöschte,
+/// verworfene und zusammengelegte Buchungen.
 let deletedCountText (totalCount: int) (deletedCount: int) (includeDeleted: bool) : string =
     if includeDeleted then
         let noun = if totalCount = 1 then "Buchung" else "Buchungen"
-        $"{totalCount} {noun}, davon {deletedCount} in YNAB gelöscht"
+        $"{totalCount} {noun}, davon {deletedCount} gelöscht"
     else
         let noun = if deletedCount = 1 then "gelöschte Buchung" else "gelöschte Buchungen"
         $"{deletedCount} {noun} ausgeblendet"
@@ -231,47 +232,44 @@ let balancesNotice
 // Bausteine
 // ============================================
 
-/// Kennzeichen einer in YNAB geloeschten Buchung. Sie bleibt stehen, zaehlt aber
-/// nicht mehr zum Kontostand (ADR 0013).
-let private deletedBadge () =
-    Badge.view {
-        Badge.defaultProps with
-            Text = "in YNAB gelöscht"
-            Variant = Badge.Error
-            Size = Badge.Small
-    }
+/// Kennzeichen einer Buchung, die nicht mehr zählt: das Wort ihres Grunds in der neutralen Marke (ledger-k2p9w,
+/// Styleguide: Rot nur für Fehler). Sie bleibt stehen, zählt aber nicht mehr zum Kontostand (ADR 0013).
+let private removedBadge (removal: EntryRemovalView) =
+    Badge.neutralSmall (removalWord removal)
 
-/// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: in YNAB
-/// gelöscht vor gehaltenem möglichem Duplikat („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
+/// Das Zustands-Kennzeichen einer Zeile (Handy-Zeile, Payee-Zelle der Tabelle) in der Rangfolge: weggenommen
+/// (gelöscht, verworfen, zusammengelegt, mit dem Grund) vor gehaltenem möglichem Duplikat („doppelt?“, statt „Nicht in YNAB“) vor noch nicht in YNAB (`AwaitsYnab`, ohne
 /// YNAB-Ziel nie, ADR 0112 Punkt 4) vor den übrigen Zuständen (Zu prüfen, Flag).
 type RowStatusMark =
-    | RowDeleted
+    | RowRemoved of EntryRemovalView
     | RowPossibleDuplicate
     | RowNotInYnab
     | RowOtherStates
 
 let rowStatusMark (entry: LedgerEntryView) : RowStatusMark =
-    if entry.DeletedInYnab then RowDeleted
-    elif entry.PossibleDuplicate.IsSome then RowPossibleDuplicate
+    match entry.Removal with
+    | Some removal -> RowRemoved removal
+    | None ->
+    if entry.PossibleDuplicate.IsSome then RowPossibleDuplicate
     elif entry.AwaitsYnab then RowNotInYnab
     else RowOtherStates
 
 /// Die Kennzeichen hinter dem Namen in der Payee-Zelle der PC-Tabelle (ledger-cnaz3, Prototyp Version 17
 /// `ledgerDesk`), vorher in der Spalte Status: das Flag (Lena-Marke oder „Markiert“), dann der Zustand in der
-/// Rangfolge von `rowStatusMark`: „doppelt?“ in Gelb, „nicht in YNAB“ in Rot oder das Gelöscht-Zeichen. „zu
+/// Rangfolge von `rowStatusMark`: „doppelt?“ in Gelb, „nicht in YNAB“ in Rot oder das gedämpfte Gelöscht-Zeichen. „zu
 /// prüfen“ ist kein Wort mehr, nur die gelbe Kante der Zeile.
 type PayeeMark =
     | PayeeFlag of LedgerFlag
     | PayeePossibleDuplicate
     | PayeeNotInYnab
-    | PayeeDeleted
+    | PayeeRemoved of EntryRemovalView
 
 let payeeMarks (entry: LedgerEntryView) : PayeeMark list =
     [ if entry.Flag <> NoFlag then PayeeFlag entry.Flag
       match rowStatusMark entry with
       | RowPossibleDuplicate -> PayeePossibleDuplicate
       | RowNotInYnab -> PayeeNotInYnab
-      | RowDeleted -> PayeeDeleted
+      | RowRemoved removal -> PayeeRemoved removal
       | RowOtherStates -> () ]
 
 /// Trägt die volle Bedeutung eines reinen Symbol-Kennzeichens der Payee-Zelle nach (`payeeMarkView`), als
@@ -283,15 +281,16 @@ let private withAccessibleName (fullMeaning: string) (badge: ReactElement) : Rea
         prop.children [ badge ]
     ]
 
-/// Das Gelöscht-Zeichen in der Payee-Zelle der PC-Tabelle: ein Symbol statt des Texts aus `deletedBadge`, damit
-/// der Payee-Name Platz behält; `withAccessibleName` trägt „in YNAB gelöscht“ nach. Die Handy-Zeile behält den Text.
-let private deletedStatusIcon () =
-    withAccessibleName "in YNAB gelöscht" (
+/// Das Gelöscht-Zeichen in der Payee-Zelle der PC-Tabelle: ein gedämpftes Symbol statt des Texts aus `removedBadge`,
+/// damit der Payee-Name Platz behält; `withAccessibleName` trägt das Wort des Grunds nach (ledger-k2p9w). Die
+/// Handy-Zeile behält den Text.
+let private removedStatusIcon (removal: EntryRemovalView) =
+    withAccessibleName (removalWord removal) (
         Badge.view {
             Badge.defaultProps with
                 Text = ""
-                Icon = Some (Icons.trash Icons.XS Icons.Error)
-                Variant = Badge.Error
+                Icon = Some (Icons.trash Icons.XS Icons.Muted)
+                Variant = Badge.Neutral
                 Size = Badge.Small
         })
 
@@ -326,10 +325,10 @@ let private flagStatusBadge (flag: LedgerFlag) : ReactElement =
             })
 
 /// Der Betrag einer Zeile über die Listenvariante (ADR 0049, ADR 0087): neutral, auch ein Eingang,
-/// ohne Glow. Gedämpft und durchgestrichen, wenn die Buchung in YNAB gelöscht ist
+/// ohne Glow. Gedämpft und durchgestrichen, wenn die Buchung nicht mehr zählt
 /// (AC3, ledger-p3n8k).
 let private entryMoney (entry: LedgerEntryView) =
-    if entry.DeletedInYnab then
+    if entry.Removal.IsSome then
         Money.transactionDeleted entry.Amount.Amount entry.Amount.Currency
     else
         Money.listAmount entry.Amount.Amount entry.Amount.Currency
@@ -616,7 +615,7 @@ let private entryRow
                         Truncate.text $"{Tokens.ListRoles.muted} shrink-8" memo
                     | None -> ()
                     match rowStatusMark entry with
-                    | RowDeleted -> keepWidth (deletedBadge ())
+                    | RowRemoved removal -> keepWidth (removedBadge removal)
                     | RowNotInYnab -> keepWidth (rowAttentionWord rowNotInYnabText)
                     | RowPossibleDuplicate -> keepWidth (rowAttentionWord rowPossibleDuplicateText)
                     | RowOtherStates -> ()
@@ -731,9 +730,9 @@ let private categoryCell (entry: LedgerEntryView) =
     truncatedRoleCell Table.Secondary label [ Html.span [ prop.className (categoryClassName entry); prop.text label ] ]
 
 /// Der Betrag als eigene Zelle: rechtsbündig über `Table.amountCell` (Listenvariante,
-/// ADR 0049); gedämpft und durchgestrichen für eine in YNAB gelöschte Buchung.
+/// ADR 0049); gedämpft und durchgestrichen für eine Buchung, die nicht mehr zählt.
 let private tdMoney (entry: LedgerEntryView) =
-    if entry.DeletedInYnab then
+    if entry.Removal.IsSome then
         Table.cell { Table.defaultCellProps with Align = Some "right" } [ entryMoney entry ]
     else
         Table.amountCell entry.Amount.Amount entry.Amount.Currency
@@ -822,7 +821,7 @@ let private payeeMarkView (mark: PayeeMark) : ReactElement =
     | PayeeFlag flag -> flagStatusBadge flag
     | PayeePossibleDuplicate -> rowAttentionWord rowPossibleDuplicateText
     | PayeeNotInYnab -> rowAttentionWord rowNotInYnabText
-    | PayeeDeleted -> deletedStatusIcon ()
+    | PayeeRemoved removal -> removedStatusIcon removal
 
 /// Die Payee-Zelle der PC-Tabelle. Ist die Konto-Spalte ausgeblendet (schmales Fenster
 /// in der Gesamtsicht), steht das Kontokürzel klein vor dem Payee in derselben Zelle,
@@ -1045,11 +1044,12 @@ let categoryFilterLabel (entry: LedgerEntryView) : string option =
     categoryMenuLabel entry
     |> Option.map (fun _ -> $"Nur Buchungen in {categoryLabelQualified entry} zeigen")
 
-/// Die Hinweisleiste des Details, höchstens eine, in dieser Rangfolge: in YNAB gelöscht,
+/// Die Hinweisleiste des Details, höchstens eine, in dieser Rangfolge: weggenommen (gelöscht, verworfen, zusammengelegt),
 /// noch nicht in YNAB, Prüfvermerk nicht in YNAB.
 type DetailNotice =
-    /// Rot, ohne Aktion. Der Satz trägt den Löschzeitpunkt aus der Historie, wenn sie da ist.
-    | DeletedNotice of reason: string
+    /// Neutral, ohne Aktion (ledger-k2p9w): das Wort des Grunds im Badge, der Satz trägt den Zeitpunkt aus der
+    /// Historie, wenn sie da ist.
+    | RemovedNotice of removal: EntryRemovalView * reason: string
     /// Gelb, ohne Aktion: die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 3).
     | PossibleDuplicateNotice
     /// Gelb, mit "Erneut senden" (sofortiger Push): der Push nach YNAB steht aus oder scheiterte.
@@ -1092,20 +1092,20 @@ let heldDuplicateTextsFor (awaitsYnab: bool) : HeldDuplicateTexts =
     else
         { CardMeta = reviewDuplicateMetaTextWithoutYnab; NoticeReason = possibleDuplicateNoticeReasonWithoutYnab }
 
-/// Der Satz der roten Leiste. Den Zeitpunkt liefert die jüngste Historie-Zeile "In YNAB
-/// gelöscht"; ohne geladene Historie steht der Satz ohne Zeit da.
-let deletedNoticeReason (history: RemoteData<LedgerHistoryLine list>) : string =
-    let deletedAt =
-        match history with
-        | Success lines ->
-            lines
-            |> List.filter (fun l -> l.Description.StartsWith("In YNAB gelöscht", StringComparison.Ordinal))
-            |> List.tryLast
-            |> Option.map (fun l -> l.OccurredAt)
-        | _ -> None
-    match deletedAt with
-    | Some at -> $"Gelöscht in YNAB am {formatDateTime at}. Zählt nicht zum Kontostand."
-    | None -> "Gelöscht in YNAB. Zählt nicht zum Kontostand."
+/// Der Zeitpunkt, an dem die Buchung weggenommen wurde: der jüngste Historie-Eintrag mit `Removes`
+/// (ledger-k2p9w); ohne geladene Historie `None`.
+let removedAtOf (history: RemoteData<LedgerHistoryLine list>) : DateTime option =
+    match history with
+    | Success lines ->
+        lines |> List.filter (fun l -> l.Removes) |> List.tryLast |> Option.map (fun l -> l.OccurredAt)
+    | _ -> None
+
+/// Der Satz der Leiste einer Buchung, die nicht mehr zählt: das Wort des Grunds und der Zeitpunkt aus der Historie
+/// (`removedAtOf`); ohne geladene Historie steht der Satz ohne Zeit da.
+let removedNoticeReason (removal: EntryRemovalView) (history: RemoteData<LedgerHistoryLine list>) : string =
+    match removedAtOf history with
+    | Some at -> $"{removalWordAtStart removal} am {formatDateTime at}. Zählt nicht zum Kontostand."
+    | None -> $"{removalWordAtStart removal}. Zählt nicht zum Kontostand."
 
 /// Der Satz der orangen Leiste "Noch nicht in YNAB": mit gescheitertem Push Zeitpunkt und
 /// Grund, sonst, dass noch nichts gesendet wurde. Der Spiegel-Lauf pusht nichts (er liest
@@ -1122,9 +1122,10 @@ let detailNoticeFor
     (history: RemoteData<LedgerHistoryLine list>)
     (entry: LedgerEntryView)
     : DetailNotice option =
-    if entry.DeletedInYnab then
-        Some (DeletedNotice (deletedNoticeReason history))
-    elif entry.PossibleDuplicate.IsSome then
+    match entry.Removal with
+    | Some removal -> Some (RemovedNotice (removal, removedNoticeReason removal history))
+    | None ->
+    if entry.PossibleDuplicate.IsSome then
         Some PossibleDuplicateNotice
     elif entry.AwaitsYnab then
         Some (NotInYnabNotice (notInYnabNoticeReason entry.PushToYnabFailure))
@@ -1257,8 +1258,8 @@ let private noticeView
                 | Some label, Some msg -> Some { Label = label; Busy = busy; Disabled = false; OnClick = fun () -> dispatch msg }
                 | _ -> None }
     match notice with
-    | DeletedNotice reason ->
-        Detail.notice { Tone = Detail.NoticeRed; Badge = "In YNAB gelöscht"; Reason = reason; Action = None }
+    | RemovedNotice (removal, reason) ->
+        Detail.notice { Tone = Detail.NoticeNeutral; Badge = removalWordAtStart removal; Reason = reason; Action = None }
     | PossibleDuplicateNotice ->
         Detail.notice
             { Tone = Detail.NoticeYellow
@@ -1376,7 +1377,7 @@ let private historyView (dispatch: Msg -> unit) (entry: LedgerEntryView) (histor
 
 /// Eine in YNAB gelöschte Buchung ist im Detail ein Lesezustand (ledger-q1hw2): gedämpfter
 /// Betrag und Text, kein Prüf-Knopf; „alle zeigen“ bleibt.
-let detailReadOnly (entry: LedgerEntryView) : bool = entry.DeletedInYnab
+let detailReadOnly (entry: LedgerEntryView) : bool = entry.Removal.IsSome
 
 /// Zeigt das Detail den Prüf-Knopf? Nicht bei einer in YNAB gelöschten Buchung (sie nimmt keinen
 /// Prüfvermerk an) und nicht bei einer wartenden (ADR 0093 Punkt 6).
@@ -1386,7 +1387,7 @@ let detailReviewSwitchVisible (entry: LedgerEntryView) : bool =
 /// Bietet das Detail "Buchung löschen" an (ledger-z6sya, ADR 0092 Punkt 1)? Nicht bei
 /// abgeglichenen, schon gelöschten und auf YNAB wartenden Buchungen (ADR 0091 Punkt 3, ADR 0112 Punkt 4).
 let detailDeleteVisible (entry: LedgerEntryView) : bool =
-    not entry.DeletedInYnab && not entry.Reconciled && not entry.AwaitsYnab
+    entry.Removal.IsNone && not entry.Reconciled && not entry.AwaitsYnab
 
 /// Der Grund, aus dem „Buchung löschen“ für diese Buchung scheiterte, oder `None` (ledger-k68sd).
 let deleteFailureFor (model: Model) (entry: LedgerEntryView) : string option =
@@ -4052,7 +4053,7 @@ let private summaryCategoryKey (entry: LedgerEntryView) : string * bool =
 /// Kategorie. Eine Split-Buchung geht mit ihren Zeilen ein (eine Zeile ohne Ziel als „ohne Kategorie“). Sortiert
 /// von der größten Ausgabe zur größten Einnahme; gleiche Beträge nach Name.
 let selectionSummaryOf (entries: LedgerEntryView list) : SelectionSummary =
-    let counted = entries |> List.filter (fun e -> not e.DeletedInYnab)
+    let counted = entries |> List.filter (fun e -> e.Removal.IsNone)
     let amounts = counted |> List.map (fun e -> e.Amount.Amount)
     let parts =
         counted

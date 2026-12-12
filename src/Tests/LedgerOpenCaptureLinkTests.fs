@@ -33,7 +33,7 @@ let private capture (payee: string option) : Entry = {
     TransferEntryId = None
     TransferAccountId = None
     SplitTransferCounterparts = Map.empty
-    DeletedInYnab = false
+    Removal = None
     Approved = false
     FlagColor = None
     FlagName = None
@@ -160,7 +160,7 @@ let openCaptureLinkTests =
             let entry = capture (Some "Kiosk")
             Expect.isTrue (isOpenCapture entry) "offen mit Fehlschlag"
             Expect.isFalse (isOpenCapture { entry with LinkedToYnab = true }) "verknüpft"
-            Expect.isFalse (isOpenCapture { entry with DeletedInYnab = true }) "gelöscht"
+            Expect.isFalse (isOpenCapture { entry with Removal = Some DeletionObservedInYnab }) "gelöscht"
             let held : EntryHeldAsPossibleDuplicatePayload =
                 { Reason = "gleicher Betrag"; MatchYnabTransactionId = "y-treffer"; MatchEntryId = None
                   Match = { Date = day; Amount = entry.Amount; Payee = entry.Payee; CategoryName = None } }

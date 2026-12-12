@@ -146,7 +146,7 @@ type LinkSystem =
     | IngSystem
     /// Eine abgelöste YNAB-Id (ADR 0058, Punkt 5): die Buchung wurde in YNAB ersetzt, die
     /// alte Id zeigt weiter auf sie, damit der Spiegel sie findet, gilt aber nicht mehr als
-    /// aktuelle Verknüpfung und ihre Lösch-Beobachtung setzt `DeletedInYnab` nicht.
+    /// aktuelle Verknüpfung und ihre Lösch-Beobachtung setzt `Removal` nicht.
     | YnabSupersededSystem
 
 /// Eine Fremd-Id, die auf genau eine Buchung zeigt. Je System und Wert eindeutig.
@@ -238,6 +238,42 @@ type PendingReplacement = {
 }
 
 /// Der aktuelle Stand einer Buchung, abgeleitet aus ihrem Ereignis-Log.
+/// Warum eine Buchung nicht mehr zählt (ledger-k2p9w): der Grund aus dem Ereignis, das sie weggenommen hat. `apply`
+/// setzt ihn, die Rücknahmen (`EntryRestoredInBb`, `EntryDiscardRevokedInBb`, `TransferCounterpartRestoredInBb`) nehmen
+/// ihn zurück. Eine spätere Lösch-Beobachtung des Spiegels ändert einen schon gesetzten Grund nicht.
+type EntryRemoval =
+    /// `EntryDeletedInBb` (ADR 0092).
+    | DeletedInBb
+    /// `EntryDiscardedInBb`: die Erfassung ist verworfen („Rückgängig“).
+    | DiscardedInBb
+    /// `EntryDiscardedAsDuplicateInBb` (ADR 0093 Punkt 4).
+    | DiscardedAsDuplicateInBb
+    /// `EntryMergedIntoOtherObservedInYnab`: YNAB hat sie mit einer anderen zusammengelegt.
+    | MergedIntoOtherInYnab
+    /// `EntryDeletionObservedInYnab`: der Spiegel hat die Löschung in YNAB gesehen.
+    | DeletionObservedInYnab
+    /// `TransferCounterpartRemovedInBb`: BB hat die Seite mit ihrem Partner weggenommen.
+    | CounterpartRemovedInBb of TransferCounterpartRemovalReason
+
+/// Wie BB den Grund nennt (ledger-k2p9w): eine vom Spiegel gesehene Löschung heißt „in YNAB gelöscht“, bis Roman auf
+/// „ohne YNAB“ umgeschaltet hat (`without_ynab_since`, ADR 0112), danach „gelöscht“. Eine mit weggenommene Gegenbuchung
+/// heißt wie ihr Partner. Rein, der Schalter kommt als Parameter.
+let removalShown (withoutYnab: bool) (removal: EntryRemoval) : EntryRemovalView =
+    match removal with
+    | DeletedInBb -> RemovedDeleted
+    | DiscardedInBb -> RemovedDiscarded
+    | DiscardedAsDuplicateInBb -> RemovedAsDuplicate
+    | MergedIntoOtherInYnab -> RemovedMerged
+    | DeletionObservedInYnab -> if withoutYnab then RemovedDeleted else RemovedInYnab
+    | CounterpartRemovedInBb PartnerDeleted -> RemovedDeleted
+    | CounterpartRemovedInBb PartnerDiscarded -> RemovedDiscarded
+    | CounterpartRemovedInBb TransferCleared -> RemovedTransferCleared
+
+/// Der Ablehnungssatz eines schreibenden Befehls für eine Buchung, die nicht mehr zählt, mit dem Wort ihres Grunds
+/// (`Shared.Domain.removedRefusalText`). Rein.
+let removedRefusal (withoutYnab: bool) (removal: EntryRemoval) : string =
+    removedRefusalText (removalShown withoutYnab removal)
+
 type Entry = {
     Id: EntryId
     AccountId: LedgerAccountId
@@ -261,8 +297,8 @@ type Entry = {
     /// (ADR 0046) oder, von BB ohne YNAB-Ziel angelegt, `bb:` und die Id der Gegenbuchung
     /// (`bbSplitCounterpartKey`, ledger-s2f8v). Kardinalität 0..n, unabhängig von `TransferEntryId`.
     SplitTransferCounterparts: Map<string, EntryId>
-    /// In YNAB geloescht gesehen. Die Buchung bleibt im Kassenbuch stehen.
-    DeletedInYnab: bool
+    /// Warum die Buchung nicht mehr zählt (ledger-k2p9w); `None`, solange sie zählt. Sie bleibt im Kassenbuch stehen.
+    Removal: EntryRemoval option
     /// YNABs `approved` (ADR 0032): die eine Hälfte des Prüfvermerks neben
     /// `Cleared`. Bestandsereignisse ohne dieses Feld (Schema-Version 1) gelten als
     /// `true` (`Ledger.Events.Codec.decodeObservedV1` und Geschwister).
@@ -309,14 +345,17 @@ type Entry = {
     /// `EntryRestoreSentToYnab`. `None`, wenn keiner offen ist.
     PendingReplacement: PendingReplacement option
     /// Die bleibende Buchung, wenn YNAB diese mit ihr zusammengelegt hat (ADR 0015, Nachtrag
-    /// 2026-11-13), aus `EntryMergedIntoOtherObservedInYnab`. Die Buchung gilt dann auch als
-    /// `DeletedInYnab`. `None`, wenn sie nicht aufgenommen ist.
+    /// 2026-11-13), aus `EntryMergedIntoOtherObservedInYnab`. Die Buchung zählt dann nicht mehr
+    /// (`Removal = Some MergedIntoOtherInYnab`). `None`, wenn sie nicht aufgenommen ist.
     MergedIntoEntryId: EntryId option
     /// Die Buchung wartet auf YNABs Gegenbuchung (ledger-g6x1m): BB hat sie als Gegenbuchung eines Übertrags angelegt
     /// (`TransferCounterpartAddedInBb`), mit YNAB verknüpft ist sie noch nicht. Sie geht nie selbst nach YNAB; der
     /// Spiegel verknüpft sie mit YNABs Gegenbuchung (Stufe „Gegenbuchung aus BB“), `EntryLinkedToYnab` beendet das Warten.
     AwaitsCounterpartLink: bool
 }
+
+/// Zählt die Buchung nicht mehr? Liefert dann den Grund (ledger-k2p9w).
+let (|Removed|_|) (entry: Entry) : EntryRemoval option = entry.Removal
 
 /// Wartet die Buchung als unsicheres Duplikat (ADR 0093 Punkt 6)? Erster Zweig jeder Sperre
 /// eines schreibenden Kassenbuch-Befehls. Wahr auch für eine als doppelt verworfene Buchung: sie
@@ -325,12 +364,12 @@ let isHeldAsPossibleDuplicate (entry: Entry) : bool = entry.PossibleDuplicate.Is
 
 /// Ist die Buchung als doppelt verworfen (`EntryDiscardedAsDuplicateInBb`, ledger-r7h2w)? Sie trägt
 /// die Wartemarke und gilt als gelöscht; nur „Rückgängig“ (`EntryDiscardRevokedInBb`) geht noch.
-let isDiscardedAsDuplicate (entry: Entry) : bool = entry.PossibleDuplicate.IsSome && entry.DeletedInYnab
+let isDiscardedAsDuplicate (entry: Entry) : bool = entry.Removal = Some DiscardedAsDuplicateInBb
 
 /// Wartet die Buchung auf die Entscheidung „Ist neu“ oder „Ist doppelt, verwerfen“: Wartemarke,
 /// weder verworfen noch mit YNAB verknüpft (ledger-r7h2w, ADR 0093 Punkt 4).
 let isAwaitingDuplicateDecision (entry: Entry) : bool =
-    entry.PossibleDuplicate.IsSome && not entry.DeletedInYnab && not entry.LinkedToYnab
+    entry.PossibleDuplicate.IsSome && entry.Removal.IsNone && not entry.LinkedToYnab
 
 /// Was ein erneuter Abruf mit einer Comdirect-Buchung tut, deren `import_id` das Kassenbuch
 /// schon kennt (ADR 0093 Punkt 7).
@@ -351,7 +390,7 @@ let knownImportDecision (entry: Entry) : KnownImportDecision =
     // verworfen, obwohl die Buchung mit YNAB verknüpft ist.
     elif entry.MergedIntoEntryId.IsSome then SkipKnownImport
     elif entry.LinkedToYnab then AlreadyLinkedImport
-    elif entry.DeletedInYnab then SkipKnownImport
+    elif entry.Removal.IsSome then SkipKnownImport
     else SendImportAgain
 
 /// Deutet der rohe Flag-Name als *Rückfrage Lena*? "Lena" nach Trim, ohne Beachtung der
@@ -530,7 +569,7 @@ let private newImportedEntry
         TransferEntryId = None
         TransferAccountId = None
         SplitTransferCounterparts = Map.empty
-        DeletedInYnab = false
+        Removal = None
         Approved = approved
         FlagColor = flagColor
         FlagName = flagName
@@ -600,7 +639,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             TransferEntryId = None
             TransferAccountId = p.TransferAccountId
             SplitTransferCounterparts = Map.empty
-            DeletedInYnab = false
+            Removal = None
             Approved = p.Approved
             FlagColor = p.FlagColor
             FlagName = p.FlagName
@@ -778,8 +817,9 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
                 others |> Map.add p.YnabSubtransactionId p.CounterpartEntryId }
 
     | EntryDeletionObservedInYnab ->
+        // ledger-k2p9w: ein schon gesetzter Grund (in BB gelöscht, verworfen) bleibt.
         let e = requireExisting ()
-        { e with DeletedInYnab = true }
+        { e with Removal = e.Removal |> Option.orElse (Some DeletionObservedInYnab) }
 
     | EntryMergedIntoOtherObservedInYnab p ->
         // ledger-nkwqb (ADR 0015, Nachtrag 2026-11-13): YNAB hat diese Buchung mit einer anderen
@@ -793,7 +833,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         if p.SurvivorEntryId = event.EntryId then
             invalidOp $"Zusammenlegung der Buchung {id} zeigt auf sich selbst"
         { e with
-            DeletedInYnab = true
+            Removal = Some MergedIntoOtherInYnab
             MergedIntoEntryId = Some p.SurvivorEntryId
             CategorizationWriteBackFailure = None
             FlagWriteBackFailure = None
@@ -816,7 +856,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         // (keine YNAB-Id, ledger-t8k2h) verwirft BB sie allein. Sie gilt wie eine in YNAB gelöschte; eine
         // spätere Lösch-Beobachtung des Spiegels ändert nichts mehr.
         let e = requireExisting ()
-        { e with DeletedInYnab = true }
+        { e with Removal = Some DiscardedInBb }
 
     | EntryDeletedInBb _ ->
         // ledger-z6sya (ADR 0092): mit YNAB-Id hat YNAB die Buchung schon gelöscht, BB hält das Löschen
@@ -824,14 +864,14 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         // YNAB gelöschte; eine spätere Lösch-Beobachtung des Spiegels ändert nichts mehr. Der übrige
         // Zustand bleibt, der Stand steht zusätzlich im Ereignis.
         let e = requireExisting ()
-        { e with DeletedInYnab = true }
+        { e with Removal = Some DeletedInBb }
 
     | EntryRestoredInBb p when p.NewYnabTransactionId.IsNone ->
         // ledger-t8k2h (ADR 0112 Punkt 4): ohne YNAB wiederhergestellt. YNAB hat die Buchung nicht neu angelegt,
         // Gegenbuchung, Split-Zuordnungen und Fehlschläge gelten weiter; `linksFrom` stiftet nichts, die alte
         // `ynab`-Verknüpfung bleibt die aktuelle.
         let e = requireExisting ()
-        { e with DeletedInYnab = false }
+        { e with Removal = None }
 
     | EntryRestoredInBb _ ->
         // ledger-z6sya (ADR 0092 Punkt 2): YNAB hat die Buchung unter der neuen Id neu angelegt (ohne
@@ -842,7 +882,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         // gelungenem DELETE legte bei "Erneut senden" sonst eine zweite Buchung in YNAB an.
         let e = requireExisting ()
         { e with
-            DeletedInYnab = false
+            Removal = None
             TransferEntryId = None
             SplitTransferCounterparts = Map.empty
             CategorizationWriteBackFailure = None
@@ -912,7 +952,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             TransferEntryId = None
             TransferAccountId = None
             SplitTransferCounterparts = Map.empty
-            DeletedInYnab = false
+            Removal = None
             Approved = p.Approved
             FlagColor = None
             FlagName = None
@@ -959,7 +999,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         if not (isAwaitingDuplicateDecision e) then
             let (EntryId id) = event.EntryId
             invalidOp $"EntryDiscardedAsDuplicateInBb auf Buchung {id}, die nicht als unsicheres Duplikat wartet"
-        { e with DeletedInYnab = true }
+        { e with Removal = Some DiscardedAsDuplicateInBb }
 
     | EntryDiscardRevokedInBb ->
         // ledger-r7h2w (ADR 0093 Punkt 4): Rückgängig des Verwerfens, die Buchung wartet wieder.
@@ -967,7 +1007,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
         if not (isDiscardedAsDuplicate e) then
             let (EntryId id) = event.EntryId
             invalidOp $"EntryDiscardRevokedInBb auf Buchung {id}, die nicht als doppelt verworfen ist"
-        { e with DeletedInYnab = false }
+        { e with Removal = None }
 
     | EntryLinkedToYnab _ ->
         // Die YNAB-Verknuepfung lebt in der Fremd-Id-Tabelle (ADR 0015), nicht als Feld
@@ -1063,7 +1103,7 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             TransferEntryId = Some p.PartnerEntryId
             TransferAccountId = p.PartnerYnabAccountId
             SplitTransferCounterparts = Map.empty
-            DeletedInYnab = false
+            Removal = None
             Approved = p.Approved
             FlagColor = None
             FlagName = None
@@ -1082,17 +1122,17 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
             AwaitsCounterpartLink = true
         }
 
-    | TransferCounterpartRemovedInBb _ ->
+    | TransferCounterpartRemovedInBb p ->
         // ledger-g6x1m: BB hat die andere Seite mit weggenommen. Sie gilt wie eine gelöschte; eine spätere
         // Lösch-Beobachtung des Spiegels ändert nichts mehr.
         let e = requireExisting ()
-        { e with DeletedInYnab = true }
+        { e with Removal = Some (CounterpartRemovedInBb p.Reason) }
 
     | TransferCounterpartRestoredInBb _ ->
         // ledger-w4r8t: BB hat die mit weggenommene Seite zurückgeholt (ohne YNAB-Ziel). Konto, Betrag, Gegenbuchung und
         // Verknüpfungen sind beim Wegnehmen stehen geblieben; `linksFrom` stiftet nichts.
         let e = requireExisting ()
-        { e with DeletedInYnab = false }
+        { e with Removal = None }
 
     | TransferCounterpartMovedInBb p ->
         // ledger-g6x1m: Zielwechsel an der Partnerseite. Dieselbe Buchung im neuen Konto, Verknüpfung und Gegenkonto
@@ -1208,7 +1248,7 @@ let wholeTransferPartnerEvenIfDeleted (entry: Entry) (partner: Entry option) : E
 /// Die andere Seite eines ganzen Übertrags, wenn BB sie als Partner führt (`wholeTransferPartnerEvenIfDeleted`) und
 /// sie nicht gelöscht ist. Sonst `None`, dann behandelt BB die Seite wie vor ledger-g6x1m (andere Seite unbekannt). Rein.
 let wholeTransferPartner (entry: Entry) (partner: Entry option) : Entry option =
-    wholeTransferPartnerEvenIfDeleted entry partner |> Option.filter (fun p -> not p.DeletedInYnab)
+    wholeTransferPartnerEvenIfDeleted entry partner |> Option.filter (fun p -> p.Removal.IsNone)
 
 /// Betrifft der offene Kategorie-Fehlschlag einen Übertrag (ledger-qvjvs, Review ledger-g6x1m)? Ja, wenn YNAB laut
 /// Baseline einen Übertrag hat, wenn BB den Payee vor einem in BB gesetzten Übertrag kennt, oder wenn die Buchung in BB
@@ -1279,7 +1319,7 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
         [ on o.Id (TransferCounterpartRemovedInBb { PartnerEntryId = side.Id; Reason = reason; Amount = o.Amount; Date = o.Date }) ]
     | MemoFollowed memo, Some o when o.Memo <> memo ->
         [ on o.Id (EntryMemoChangedInBb { OldMemo = o.Memo; NewMemo = memo }) ]
-    | CounterpartRestored, Some o when o.DeletedInYnab ->
+    | CounterpartRestored, Some o when o.Removal.IsSome ->
         [ on o.Id (TransferCounterpartRestoredInBb { PartnerEntryId = side.Id }) ]
     | _ -> []
 
@@ -1409,12 +1449,12 @@ type BankBalance = {
 }
 
 /// Was der **Bankvergleich** je Buchung braucht (ledger-bvw57): Konto, Betrag, ob sie zählt (dieselbe Auswahl wie
-/// `ledgerBalancesByAccount`: nicht `DeletedInYnab`), ob sie aus einem Bankimport stammt (Verknüpfung `comdirect` oder
+/// `ledgerBalancesByAccount`: nicht `Removed`), ob sie aus einem Bankimport stammt (Verknüpfung `comdirect` oder
 /// `ing`) und ihr `cleared`.
 type BankComparisonInput = {
     AccountId: LedgerAccountId
     Amount: Money
-    DeletedInYnab: bool
+    Removed: bool
     FromBankImport: bool
     Cleared: ClearedState
 }
@@ -1426,7 +1466,7 @@ let isConfirmedByBank (input: BankComparisonInput) : bool =
     input.FromBankImport || input.Cleared <> Uncleared
 
 /// Der Bankvergleich je Konto mit Bankstand, in der Reihenfolge von `accounts` (ADR 0114 Punkt 3). Konten ohne
-/// Bankstand fehlen. Summiert in F# (ADR 0017) über die zählenden Buchungen (nicht `DeletedInYnab`, wie
+/// Bankstand fehlen. Summiert in F# (ADR 0017) über die zählenden Buchungen (nicht `Removed`, wie
 /// `ledgerBalancesByAccount`), getrennt nach bestätigt und noch nicht bei der Bank. Bankstand und Buchungen eines Kontos
 /// haben dieselbe Währung; weicht eine Buchung ab, scheitert der Vergleich mit dem Konto, statt still eine falsche
 /// Differenz zu rechnen. Rein.
@@ -1436,7 +1476,7 @@ let bankComparisons
     (bankBalances: Map<LedgerAccountId, BankBalance>)
     (inputs: BankComparisonInput list)
     : BankComparisonView list =
-    let counting = inputs |> List.filter (fun i -> not i.DeletedInYnab) |> List.groupBy (fun i -> i.AccountId) |> Map.ofList
+    let counting = inputs |> List.filter (fun i -> not i.Removed) |> List.groupBy (fun i -> i.AccountId) |> Map.ofList
     accounts
     |> List.choose (fun account ->
         bankBalances
@@ -1685,7 +1725,7 @@ type MergeCandidate = {
 /// Kann die Buchung in eine Zusammenlegung eingehen? Nicht, wenn sie schon gelöscht ist (in YNAB,
 /// in BB, verworfen), schon aufgenommen oder als unsicheres Duplikat wartet.
 let private canTakePartInMerge (entry: Entry) : bool =
-    not entry.DeletedInYnab
+    entry.Removal.IsNone
     && entry.MergedIntoEntryId.IsNone
     && not (isHeldAsPossibleDuplicate entry)
 
@@ -1873,7 +1913,7 @@ let isCapturedInBb (origin: (Actor * LedgerEventBody) option) : bool =
 /// Fehlschlag schließt sie nicht aus, eine Zeitüberschreitung steht als Fehlschlag im Log. Eine
 /// offene Erfassung ist eine offene Buchung, die in BB erfasst ist (`isCapturedInBb`). Rein.
 let isOpenCapture (entry: Entry) : bool =
-    not entry.LinkedToYnab && not entry.DeletedInYnab && entry.PossibleDuplicate.IsNone
+    not entry.LinkedToYnab && entry.Removal.IsNone && entry.PossibleDuplicate.IsNone
 
 /// Darf der Spiegel diese Beobachtung mit einer offenen Erfassung verknüpfen? Nur ungelöscht, ohne
 /// `import_id`, ohne Abgleich in YNAB und mit einer YNAB-Id, die BB weder als `ynab` noch als
@@ -2010,7 +2050,7 @@ let observe (ctx: ObservationContext) (existing: Entry option) (obs: YnabObserva
     | None, true -> []
 
     | Some entry, true ->
-        if entry.DeletedInYnab then [] else [ event EntryDeletionObservedInYnab ]
+        if entry.Removal.IsSome then [] else [ event EntryDeletionObservedInYnab ]
 
     | None, false ->
         [

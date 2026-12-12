@@ -29,7 +29,7 @@ let private step (msg: Msg) (model: Model) : Model =
     model'
 
 let private line (sequence: int) (origin: LedgerOrigin) (at: DateTime) (text: string) : LedgerHistoryLine =
-    { Sequence = sequence; OccurredAt = at; Origin = origin; Description = text; Amount = None }
+    { Sequence = sequence; OccurredAt = at; Origin = origin; Description = text; Amount = None; Removes = false }
 
 [<Tests>]
 let historyTests =

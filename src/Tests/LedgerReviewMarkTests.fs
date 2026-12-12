@@ -274,13 +274,13 @@ let reviewMarkReadModelTests =
 
         testCase "LedgerEntryView trägt den Grund bei offenem Fehlschlag, sonst None" <| fun () ->
             let entry = entryWith true Cleared
-            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e
+            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e
             Expect.isNone (viewOf entry).ReviewMarkWriteBackFailure "nichts offen"
             Expect.equal (viewOf (withOpenFailure entry)).ReviewMarkWriteBackFailure (Some "Timeout") "Grund durchgereicht"
 
         testCase "der Fehlschlag ändert NeedsReview nicht (ADR 0050, Punkt 11)" <| fun () ->
             let entry = entryWith true Cleared
-            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e
+            let viewOf e = Ledger.QueryHandlers.ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e
             Expect.equal (viewOf (withOpenFailure entry)).NeedsReview (viewOf entry).NeedsReview "gleiche Zählung"
 
         testCase "Historien-Sätze für die drei Ereignisse" <| fun () ->

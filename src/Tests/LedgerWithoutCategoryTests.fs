@@ -89,7 +89,7 @@ let private baseQuery (acc: LedgerAccountId) : LedgerEntryPageQuery =
     }
 
 let private withoutCategoryIds (acc: LedgerAccountId) (query: LedgerEntryPageQuery) : Set<Guid> =
-    let page = getLedgerEntriesPage true query |> Async.RunSynchronously
+    let page = getLedgerEntriesPage true false query |> Async.RunSynchronously
     page.Entries |> List.map (fun e -> e.Id) |> Set.ofList
 
 let private freshAccount (n: int) : LedgerAccountId =
@@ -148,7 +148,7 @@ let domainTests =
                 TransferEntryId = None
                 TransferAccountId = Some (ynabAccount 3)
                 SplitTransferCounterparts = Map.empty
-                DeletedInYnab = false
+                Removal = None
                 Approved = p.Approved
                 FlagColor = p.FlagColor
                 FlagName = p.FlagName
@@ -263,8 +263,8 @@ let persistenceTests =
             append 42 { payload acc 42 with Payee = Some "MitSqk"; Category = Some { CategoryId = ynabCategory 12; CategoryName = "K12 Sqk" }; Cleared = Uncleared }
             appendDeleted 43 { payload acc 43 with Payee = Some "MitSqk"; Category = Some { CategoryId = ynabCategory 12; CategoryName = "K12 Sqk" } }
 
-            let off = getLedgerEntriesPage true (baseQuery acc) |> Async.RunSynchronously
-            let on = getLedgerEntriesPage true { baseQuery acc with WithoutCategory = true } |> Async.RunSynchronously
+            let off = getLedgerEntriesPage true false (baseQuery acc) |> Async.RunSynchronously
+            let on = getLedgerEntriesPage true false { baseQuery acc with WithoutCategory = true } |> Async.RunSynchronously
             Expect.equal off.TotalCount 2 "ohne Chip: die zwei nicht gelöschten"
             Expect.equal on.TotalCount 1 "mit Chip: TotalCount (countEntries)"
             Expect.equal off.DeletedCount 2 "ohne Chip: zwei gelöschte"

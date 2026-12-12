@@ -55,7 +55,8 @@ let private historyLine (sequence: int) (origin: LedgerOrigin) (description: str
       OccurredAt = DateTime(2026, 9, 10, 17, 50 + sequence, 0, DateTimeKind.Local)
       Origin = origin
       Description = description
-      Amount = None }
+      Amount = None
+      Removes = false }
 
 // ============================================
 // Öffnen, Markieren, Schließen
@@ -309,14 +310,14 @@ let noticeTests =
         testCase "gelöscht schlägt Noch nicht in YNAB, das schlägt Prüfvermerk nicht in YNAB" <| fun () ->
             let everything =
                 { linked with
-                    DeletedInYnab = true
+                    Removal = Some RemovedInYnab
                     LinkedToYnab = false
                     AwaitsYnab = true
                     ReviewMarkWriteBackFailure = Some "YNAB 500" }
             match noticeOf None NotAsked everything with
-            | Some (DeletedNotice _) -> ()
-            | other -> failtestf "Erwartet DeletedNotice, war %A" other
-            let notLinked = { everything with DeletedInYnab = false }
+            | Some (RemovedNotice (RemovedInYnab, _)) -> ()
+            | other -> failtestf "Erwartet RemovedNotice, war %A" other
+            let notLinked = { everything with Removal = None }
             match noticeOf None NotAsked notLinked with
             | Some (NotInYnabNotice _) -> ()
             | other -> failtestf "Erwartet NotInYnabNotice, war %A" other
@@ -350,17 +351,39 @@ let noticeTests =
         testCase "Noch nicht in YNAB ohne Fehlschlag sagt, dass noch nichts gesendet wurde" <| fun () ->
             Expect.equal (notInYnabNoticeReason None) "Noch nicht an YNAB gesendet." "Satz ohne Fehlschlag"
 
-        testCase "die rote Leiste nennt den Löschzeitpunkt aus der Historie" <| fun () ->
+        testCase "die Leiste nennt das Wort des Grunds und den Löschzeitpunkt aus der Historie" <| fun () ->
             let at = DateTime(2026, 9, 11, 8, 20, 0, DateTimeKind.Local)
             let history =
                 Success
                     [ { historyLine 1 ImportedFromComdirect "Comdirect-Import: Buchung erfasst" with OccurredAt = at.AddDays -1.0 }
-                      { historyLine 2 MirroredFromYnab "In YNAB gelöscht" with OccurredAt = at } ]
+                      { historyLine 2 MirroredFromYnab "In YNAB gelöscht" with OccurredAt = at; Removes = true } ]
             Expect.equal
-                (deletedNoticeReason history)
-                "Gelöscht in YNAB am 11.09.2026 08:20. Zählt nicht zum Kontostand."
+                (removedNoticeReason RemovedInYnab history)
+                "In YNAB gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                 "Zeitpunkt aus der Historie"
-            Expect.equal (deletedNoticeReason Loading) "Gelöscht in YNAB. Zählt nicht zum Kontostand." "ohne geladene Historie"
+            Expect.equal
+                (removedNoticeReason RemovedInYnab Loading)
+                "In YNAB gelöscht. Zählt nicht zum Kontostand."
+                "ohne geladene Historie"
+            Expect.equal
+                (removedNoticeReason RemovedMerged Loading)
+                "Zusammengelegt. Zählt nicht zum Kontostand."
+                "zusammengelegt"
+
+        // Bug (ledger-k2p9w): die Leiste suchte den Zeitpunkt über eine Historie-Zeile, die mit „In YNAB gelöscht“
+        // beginnt. Nach einer Löschung in BB („In BB gelöscht“) fand sie keine und zeigte den Satz ohne Zeit.
+        testCase "nach einer Löschung in BB nennt die Leiste den Zeitpunkt der Löschung" <| fun () ->
+            let deletedAt = DateTime(2026, 9, 11, 8, 20, 0, DateTimeKind.Local)
+            let history =
+                Success
+                    [ { historyLine 1 ImportedFromComdirect "Comdirect-Import: Buchung erfasst" with OccurredAt = deletedAt.AddDays -1.0 }
+                      { historyLine 2 DecidedInBb "In BB gelöscht" with OccurredAt = deletedAt; Removes = true }
+                      // Die spätere Lösch-Beobachtung des Spiegels ändert den Zeitpunkt nicht.
+                      { historyLine 3 MirroredFromYnab "In YNAB gelöscht" with OccurredAt = deletedAt.AddHours 1.0 } ]
+            Expect.equal
+                (removedNoticeReason RemovedDeleted history)
+                "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
+                "Zeitpunkt der Löschung in BB"
 
         testCase "Erneut senden in der Prüfvermerk-Leiste ruft retryReviewMarkWriteBack für diese Buchung" <| fun () ->
             let withFailure = { linked with ReviewMarkWriteBackFailure = Some "YNAB 500" }
@@ -373,7 +396,7 @@ let noticeTests =
             Expect.equal sending.ReviewMarkRows.[withFailure.Id] ReviewMarkSending "Zeile sendet"
 
         testCase "gelöscht hat keine Aktion, Noch nicht in YNAB hat Erneut senden" <| fun () ->
-            Expect.isNone (detailNoticeActionMsg linked.Id (DeletedNotice "x")) "gelöscht"
+            Expect.isNone (detailNoticeActionMsg linked.Id (RemovedNotice (RemovedDeleted, "x"))) "gelöscht"
             Expect.equal
                 (detailNoticeActionMsg linked.Id (NotInYnabNotice "x"))
                 (Some (StartRetryPush linked.Id))
@@ -484,11 +507,11 @@ let deletedTests =
         testCase "eine gelöschte Buchung ist ein Lesezustand, eine offene nicht" <| fun () ->
             // ledger-r8h19: ersetzt den Quelltext-Test; Betrag, Text und Geprüft-Schalter des
             // Details hängen nur an `detailReadOnly`.
-            Expect.isTrue (detailReadOnly { entry 1 with DeletedInYnab = true }) "gelöscht: gedämpft, kein Schalter"
+            Expect.isTrue (detailReadOnly { entry 1 with Removal = Some RemovedInYnab }) "gelöscht: gedämpft, kein Schalter"
             Expect.isFalse (detailReadOnly (entry 1)) "offen: Schalter und voller Betrag"
 
         testCase "die gelöschte Buchung bekommt trotzdem beide Filter-Knöpfe" <| fun () ->
-            let deleted = { entry 1 with DeletedInYnab = true; Payee = Some "Café Lotte"; CategoryId = Some (Guid.NewGuid()); CategoryName = Some "Restaurants" }
+            let deleted = { entry 1 with Removal = Some RemovedInYnab; Payee = Some "Café Lotte"; CategoryId = Some (Guid.NewGuid()); CategoryName = Some "Restaurants" }
             Expect.isSome (payeeFilterLabel deleted) "Payee"
             Expect.isSome (categoryFilterLabel deleted) "Kategorie"
     ]

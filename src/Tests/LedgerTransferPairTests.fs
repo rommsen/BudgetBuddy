@@ -255,7 +255,7 @@ let private historyOf (entryId: EntryId) : string list =
     Ledger.QueryHandlers.getEntryHistory g |> run |> List.map (fun l -> l.Description)
 
 let private liveIn (account: YnabAccountId) : Entry list =
-    loadEntriesForAccount (ledgerOf account) |> run |> List.filter (fun e -> not e.DeletedInYnab)
+    loadEntriesForAccount (ledgerOf account) |> run |> List.filter (fun e -> e.Removal.IsNone)
 
 let private balanceOf (entries: Entry list) : decimal = entries |> List.sumBy (fun e -> e.Amount.Amount)
 
@@ -399,7 +399,7 @@ let pairDomainTests =
                     match transferPairEvents at side (Some other) (CounterpartRemoved reason) with
                     | [ e ] ->
                         Expect.equal e.EntryId other.Id $"{label}: {reason} an der anderen Seite"
-                        Expect.isTrue (apply (Some other) e).DeletedInYnab $"{label}: {reason} weggenommen"
+                        Expect.isTrue (apply (Some other) e).Removal.IsSome $"{label}: {reason} weggenommen"
                     | other -> failtest $"{label}: {other}"
                 Expect.isEmpty (transferPairEvents at side None (CounterpartRemoved PartnerDeleted)) $"{label}: ohne andere Seite nichts"
                 match transferPairEvents at side (Some other) (MemoFollowed (Some "neu")) with
@@ -413,7 +413,7 @@ let pairDomainTests =
             let x = { x0 with TransferEntryId = Some y.Id }
             Expect.equal (wholeTransferPartner x (Some y)) (Some y) "gegenseitig"
             Expect.isNone (wholeTransferPartner x (Some { y with TransferEntryId = None })) "einseitig"
-            Expect.isNone (wholeTransferPartner x (Some { y with DeletedInYnab = true })) "gelöscht"
+            Expect.isNone (wholeTransferPartner x (Some { y with Removal = Some DeletionObservedInYnab })) "gelöscht"
             let lines = [ { Target = ToCategory (catK.CategoryId, catK.CategoryName); Amount = eur -20m; Memo = None }
                           { Target = ToCategory (catK.CategoryId, catK.CategoryName); Amount = eur -30m; Memo = None } ]
             Expect.isNone (wholeTransferPartner { x with Splits = lines } (Some y)) "Gegenbuchung einer Split-Zeile ist kein Partner"
@@ -602,7 +602,7 @@ let pairCommandTests =
                 deleteEntry at (Some (fun id -> async { deletes <- deletes @ [ id ]; return setup.Fake.Delete id })) ignore actor
                 |> run |> unwrap
                 Expect.equal deletes [ actorYnab ] $"{label}: genau ein DELETE an der handelnden Seite"
-                Expect.isTrue (entryOf other).DeletedInYnab $"{label}: andere Seite weggenommen"
+                Expect.isTrue (entryOf other).Removal.IsSome $"{label}: andere Seite weggenommen"
                 Expect.equal (eventTypesOf other |> List.last) "TransferCounterpartRemovedInBb" $"{label}: Ereignis"
                 Expect.contains (historyOf other) "In BB weggenommen: die andere Seite des Übertrags ist gelöscht" $"{label}: Historie"
                 mirror setup |> ignore
@@ -634,7 +634,7 @@ let pairCommandTests =
             let x = EntryId (addLedgerBooking at (newEntryId ()) tools request |> run |> unwrap).EntryId
             let y = (entryOf x).TransferEntryId |> Option.get
             discardCapturedBooking at loadEntryOrigin (Some (fun id -> async { return setup.Fake.Delete id })) ignore x |> run |> unwrap
-            Expect.isTrue (entryOf y).DeletedInYnab "Gegenbuchung weggenommen"
+            Expect.isTrue (entryOf y).Removal.IsSome "Gegenbuchung weggenommen"
             Expect.contains (historyOf y) "In BB weggenommen: die andere Seite des Übertrags ist verworfen" "Historie"
             mirror setup |> ignore
             expectMatchesYnab setup "verworfen"
@@ -654,7 +654,7 @@ let pairCommandTests =
                 setEntryTransfer at (Some tools) ignore actor setup.C |> run |> unwrap |> ignore
                 Expect.equal pushed [ ynabIdOf actor |> Option.get, MakeTransfer (setup.Fake.PayeeIdOf setup.C) ] $"{label}: genau ein PUT an der handelnden Seite"
                 Expect.equal (entryOf other).AccountId (ledgerOf setup.C) $"{label}: andere Seite in C"
-                Expect.isFalse (entryOf other).DeletedInYnab $"{label}: nicht weggenommen"
+                Expect.isFalse (entryOf other).Removal.IsSome $"{label}: nicht weggenommen"
                 Expect.equal (ynabIdOf other) otherYnab $"{label}: dieselbe Verknüpfung"
                 Expect.equal (entryOf actor).TransferEntryId (Some other) $"{label}: Paar bleibt"
                 Expect.contains (historyOf other) $"In BB verschoben nach {nameOf setup setup.C}: Ziel an der anderen Seite gewechselt" $"{label}: Historie"
@@ -695,7 +695,7 @@ let pairCommandTests =
             Expect.isNone yEntry.Payee "ohne Payee"
             Expect.equal yEntry.Category (Some catK) "gewählte Kategorie"
             Expect.isNone yEntry.TransferAccountId "kein Übertrag mehr"
-            Expect.isTrue (entryOf x).DeletedInYnab "die Quelle ist weggenommen"
+            Expect.isTrue (entryOf x).Removal.IsSome "die Quelle ist weggenommen"
             Expect.contains (historyOf x) "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben" "Historie"
             mirror setup |> ignore
             expectMatchesYnab setup "aufgehoben"
@@ -711,7 +711,7 @@ let pairCommandTests =
             setEntryCategory at (Some (fun _ _ -> async { return Ok () })) (Some tools) x (Some catK.CategoryId) |> run |> unwrap |> ignore
             Expect.equal pushed [ xYnab, BackToCategory (Some catK.CategoryId, payee) ] "PUT mit Kategorie und dem Payee davor"
             Expect.equal (entryOf x).Payee payee "Payee davor"
-            Expect.isTrue (entryOf y).DeletedInYnab "Gegenbuchung weggenommen, schon vor dem Verknüpfen"
+            Expect.isTrue (entryOf y).Removal.IsSome "Gegenbuchung weggenommen, schon vor dem Verknüpfen"
             Expect.contains (historyOf y) "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben" "Historie"
             mirror setup |> ignore
             expectMatchesYnab setup "aufgehoben vor dem Lauf"
@@ -749,7 +749,7 @@ let pairCommandTests =
             setTarget setup x setup.C |> unwrap |> ignore
             Expect.equal (entryOf y).AccountId (ledgerOf setup.C) "an der Quelle wandert die Gegenbuchung"
             delete setup y |> unwrap
-            Expect.isTrue (entryOf x).DeletedInYnab "Löschen an der Gegenbuchung nimmt den Import mit (F3)"
+            Expect.isTrue (entryOf x).Removal.IsSome "Löschen an der Gegenbuchung nimmt den Import mit (F3)"
             mirror setup |> ignore
             expectMatchesYnab setup "R1"
 
@@ -759,7 +759,7 @@ let pairCommandTests =
             setTarget setup x setup.B |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             let (EntryId yGuid) = y
-            let view = Ledger.QueryHandlers.getLedgerEntry true yGuid |> run |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry true false yGuid |> run |> Option.get
             Expect.isFalse view.AwaitsYnab "keine Marke „nicht in YNAB“, kein Erneut senden"
             let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
             Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = yGuid)) "nicht in „Buchung nicht in YNAB“ und „Zu tun“"
@@ -796,7 +796,7 @@ let pairCommandTests =
             expectMatchesYnab setup "Alt-Übertrag"
             // Die nächste Handlung führt die andere Seite nach wie bei einem neuen Paar.
             delete setup x |> unwrap
-            Expect.isTrue (entryOf y).DeletedInYnab "beim Löschen weggenommen"
+            Expect.isTrue (entryOf y).Removal.IsSome "beim Löschen weggenommen"
             mirror setup |> ignore
             expectMatchesYnab setup "Alt-Übertrag gelöscht"
 

@@ -117,7 +117,7 @@ let private bodiesOf (entryId: EntryId) : LedgerEventBody list =
 let private lastBody (entryId: EntryId) : LedgerEventBody = bodiesOf entryId |> List.last
 
 let private liveIn (account: LedgerAccountId) : Entry list =
-    loadEntriesForAccount account |> run |> List.filter (fun e -> not e.DeletedInYnab)
+    loadEntriesForAccount account |> run |> List.filter (fun e -> e.Removal.IsNone)
 
 let private balanceOf (account: LedgerAccountId) : decimal = liveIn account |> List.sumBy (fun e -> e.Amount.Amount)
 
@@ -136,7 +136,7 @@ let private liveCounterpartsOf (accounts: Accounts) (split: EntryId) : Entry lis
 let private expectInvariant (label: string) (accounts: Accounts) (split: EntryId) =
     let entry = entryOf split
     let live = liveCounterpartsOf accounts split
-    if entry.DeletedInYnab then
+    if entry.Removal.IsSome then
         Expect.isEmpty live $"{label}: gelöschte Buchung ohne lebende Gegenbuchung"
     else
         let fromLines =
@@ -662,8 +662,8 @@ let splitTransferWithoutTargetTests =
                     [ split, "an der Aufteilung", texts.Counterpart; bar.Id, "an der Gegenbuchung", texts.Own ] do
                     expectRefused $"{label}, {where}" expected (restoreWithout (ref 0) actOn)
                 Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before $"{label}: kein Ereignis"
-                Expect.isTrue (entryOf split).DeletedInYnab $"{label}: Aufteilung bleibt gelöscht"
-                Expect.isTrue (entryOf bar.Id).DeletedInYnab $"{label}: Gegenbuchung bleibt gelöscht"
+                Expect.isTrue (entryOf split).Removal.IsSome $"{label}: Aufteilung bleibt gelöscht"
+                Expect.isTrue (entryOf bar.Id).Removal.IsSome $"{label}: Gegenbuchung bleibt gelöscht"
                 Expect.equal (balances accounts) (0m, 0m, 0m) $"{label}: Salden"
 
         testCase "Rückgängig an einer Gegenbuchung, deren Zeile beim Speichern wegfiel, lehnt ab, solange die Aufteilung lebt" <| fun () ->
@@ -677,7 +677,7 @@ let splitTransferWithoutTargetTests =
             let triggers = ref 0
             expectRefused "weggenommen" entryRestoreNotDeletedInBbText (restoreWithout triggers toDay.Id)
             Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis"
-            Expect.isTrue (entryOf toDay.Id).DeletedInYnab "bleibt weggenommen"
+            Expect.isTrue (entryOf toDay.Id).Removal.IsSome "bleibt weggenommen"
             Expect.equal (balances accounts) (-50m, 7m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
             expectInvariant "weggenommen" accounts split
@@ -691,12 +691,12 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split, line, _ = seedMirroredSplit accounts
             deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore line |> run |> unwrap
-            Expect.isFalse (entryOf split).DeletedInYnab "die Aufteilung lebt"
+            Expect.isFalse (entryOf split).Removal.IsSome "die Aufteilung lebt"
             let before = eventTypesOf split @ eventTypesOf line
             let triggers = ref 0
             expectRefused "Rückgängig" splitCounterpartUnknownReason (restoreWithout triggers line)
             Expect.equal (eventTypesOf split @ eventTypesOf line) before "kein Ereignis"
-            Expect.isTrue (entryOf line).DeletedInYnab "bleibt gelöscht"
+            Expect.isTrue (entryOf line).Removal.IsSome "bleibt gelöscht"
             Expect.equal (balances accounts) (-50m, 0m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
 
@@ -706,7 +706,7 @@ let splitTransferWithoutTargetTests =
             let accounts = freshAccounts ()
             let split, line, _ = seedMirroredSplit accounts
             deleteEntry at (Some (fun _ -> async.Return (Ok ()))) ignore split |> run |> unwrap
-            Expect.isFalse (entryOf line).DeletedInYnab "die Gegenbuchung lebt"
+            Expect.isFalse (entryOf line).Removal.IsSome "die Gegenbuchung lebt"
             let lineBefore = eventTypesOf line
             let triggers = ref 0
             Expect.equal (restoreWithout triggers split) (Ok ()) "Rückgängig"
@@ -738,7 +738,7 @@ let splitTransferWithoutTargetTests =
                 (lastBody entryId)
                 (EntryRestoredInBb { OldYnabTransactionId = None; NewYnabTransactionId = None; NewImportId = None })
                 "EntryRestoredInBb ohne YNAB-Ids"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "lebt wieder"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "lebt wieder"
             Expect.equal (balances accounts) (-50m, 0m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
 
@@ -813,7 +813,7 @@ let splitTransferWithoutTargetTests =
                 let before = ids |> List.map eventTypesOf
                 expectRefused $"{label}, Aufteilung gesperrt, Löschen an der Gegenbuchung" texts.Origin (deleteWithout triggers bar.Id)
                 Expect.equal (ids |> List.map eventTypesOf) before $"{label}, Aufteilung gesperrt: kein Ereignis"
-                Expect.isFalse (entryOf bar.Id).DeletedInYnab $"{label}, Aufteilung gesperrt: die Gegenbuchung lebt"
+                Expect.isFalse (entryOf bar.Id).Removal.IsSome $"{label}, Aufteilung gesperrt: die Gegenbuchung lebt"
                 Expect.equal triggers.Value 0 $"{label}, Aufteilung gesperrt: kein Spiegel"
 
         testCase "Löschen an der Gegenbuchung einer schon gelöschten Aufteilung lehnt ab" <| fun () ->
@@ -826,7 +826,7 @@ let splitTransferWithoutTargetTests =
             let triggers = ref 0
             expectRefused "Aufteilung gelöscht" entryDeleteDeletedText (deleteWithout triggers bar.Id)
             Expect.equal (eventTypesOf split @ eventTypesOf bar.Id) before "kein Ereignis"
-            Expect.isFalse (entryOf bar.Id).DeletedInYnab "die Gegenbuchung lebt"
+            Expect.isFalse (entryOf bar.Id).Removal.IsSome "die Gegenbuchung lebt"
             Expect.equal (balances accounts) (0m, 7m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
 
@@ -842,9 +842,9 @@ let splitTransferWithoutTargetTests =
             expectInvariant "Alt-Split" accounts split
             let triggers = ref 0
             deleteWithout triggers line |> unwrap
-            Expect.isTrue (entryOf split).DeletedInYnab "Löschen an der Gegenbuchung nimmt die Aufteilung mit"
+            Expect.isTrue (entryOf split).Removal.IsSome "Löschen an der Gegenbuchung nimmt die Aufteilung mit"
             Expect.equal (restoreWithout triggers split) (Ok ()) "und holt sie zurück"
-            Expect.isFalse (entryOf line).DeletedInYnab "Gegenbuchung zurück"
+            Expect.isFalse (entryOf line).Removal.IsSome "Gegenbuchung zurück"
             Expect.equal triggers.Value 0 "kein Spiegel"
             expectInvariant "Alt-Split, zurück" accounts split
 
@@ -887,7 +887,7 @@ let splitTransferWithoutTargetTests =
             let before = eventTypesOf split
             expectRefused "wiederherstellen" sentence (restoreWithout (ref 0) split)
             Expect.equal (eventTypesOf split) before "kein Ereignis beim Wiederherstellen"
-            Expect.isTrue (entryOf split).DeletedInYnab "bleibt gelöscht"
+            Expect.isTrue (entryOf split).Removal.IsSome "bleibt gelöscht"
 
         // --- Zugehörigkeit zur Gruppe ---
 
@@ -902,12 +902,12 @@ let splitTransferWithoutTargetTests =
             let triggers = ref 0
             expectRefused "Löschen am veralteten Zeiger" splitCounterpartUnknownReason (deleteWithout triggers stale)
             Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis an Aufteilung und Gegenbuchungen"
-            Expect.isFalse (entryOf split).DeletedInYnab "die Aufteilung lebt"
+            Expect.isFalse (entryOf split).Removal.IsSome "die Aufteilung lebt"
             Expect.equal (balances accounts) (-50m, 14m, 0m) "Salden unverändert"
             // Intakt: an der Gegenbuchung aus der Zuordnung nimmt Löschen die Aufteilung mit, die veraltete bleibt unberührt.
             deleteWithout triggers fresh |> unwrap
-            Expect.isTrue (entryOf split).DeletedInYnab "an der zugeordneten Gegenbuchung gelöscht"
-            Expect.isTrue (entryOf fresh).DeletedInYnab "die zugeordnete Gegenbuchung ist weggenommen"
+            Expect.isTrue (entryOf split).Removal.IsSome "an der zugeordneten Gegenbuchung gelöscht"
+            Expect.isTrue (entryOf fresh).Removal.IsSome "die zugeordnete Gegenbuchung ist weggenommen"
             Expect.equal (eventTypesOf stale) (before |> List.item 1) "an der veralteten kein Ereignis"
             Expect.equal triggers.Value 0 "kein Spiegel"
 
@@ -924,8 +924,8 @@ let splitTransferWithoutTargetTests =
             let triggers = ref 0
             expectRefused "Rückgängig am veralteten Zeiger" entryRestoreNotDeletedInBbText (restoreWithout triggers stale)
             Expect.equal (ids |> List.map eventTypesOf) before "kein Ereignis"
-            Expect.isTrue (entryOf split).DeletedInYnab "die Aufteilung bleibt gelöscht"
-            Expect.isTrue (entryOf fresh).DeletedInYnab "ihre Gegenbuchung bleibt gelöscht"
+            Expect.isTrue (entryOf split).Removal.IsSome "die Aufteilung bleibt gelöscht"
+            Expect.isTrue (entryOf fresh).Removal.IsSome "ihre Gegenbuchung bleibt gelöscht"
             Expect.equal (balances accounts) (0m, 0m, 0m) "Salden"
             Expect.equal triggers.Value 0 "kein Spiegel"
     ]

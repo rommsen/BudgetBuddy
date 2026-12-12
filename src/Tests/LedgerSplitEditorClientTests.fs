@@ -42,7 +42,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = true
       Flag = NoFlag
       IsTransfer = false
@@ -351,10 +351,10 @@ let lockTests =
                 Expect.isNone (Components.Ledger.View.categoryArrowMsg (modelWith [ split ]) split) "Pfeil inaktiv"
 
         testCase "in YNAB gelöscht sperrt alles mit eigenem Hinweis" <| fun () ->
-            let deleted = { entryOf 1 with DeletedInYnab = true }
+            let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
             Expect.isNone (Components.Ledger.View.splitActionMsg deleted) "gesperrt"
             Expect.isSome (splitLockReason deleted) "Hinweis"
-            let deletedSplit = { splitEntry 1 with DeletedInYnab = true }
+            let deletedSplit = { splitEntry 1 with Removal = Some RemovedInYnab }
             Expect.isNone (Components.Ledger.View.splitActionMsg deletedSplit) "aufgeteilt und gelöscht"
 
         testCase "fremde import_id sperrt nur Ändern, nicht Aufteilen" <| fun () ->
@@ -457,7 +457,7 @@ let reducerTests =
                 Expect.isEmpty sent "kein Folgebefehl"
             blocked { entryOf 1 with SplitLocks = locks (Some "abgeglichen") (Some "abgeglichen") }
             blocked { splitEntry 1 with SplitLocks = locks None (Some "fremde import_id") }
-            blocked { entryOf 1 with DeletedInYnab = true }
+            blocked { entryOf 1 with Removal = Some RemovedInYnab }
             // Eine Buchung, die nicht im Detail steht, öffnet nichts.
             let model, _, _ = run (OpenSplitEditor (idOf 2)) (modelWith [ entryOf 1; entryOf 2 ])
             Expect.isNone model.SplitEditor "nicht die Buchung im Detail"

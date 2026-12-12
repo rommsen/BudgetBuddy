@@ -675,6 +675,11 @@ let private badgeSection =
                     Badge.neutralSmall "in BB ersetzt"
                 ]
                 note "In BB ersetzt (budgeting-dgrp7): eine Rückschreibung, die eine spätere Entscheidung in BB zurückgezogen hat. Neutral, ohne Wertung: nichts ist schiefgegangen, die neuere Entscheidung gilt."
+                note "Marke einer Buchung, die nicht mehr zählt (ledger-k2p9w): das Wort ihres Grunds, neutral wie jeder Stand ohne Wertung. „in YNAB gelöscht“ nur, solange BB mit YNAB läuft."
+                row [
+                    for removal in [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared ] do
+                        Badge.neutralSmall (removalWord removal)
+                ]
                 note "Stand der Bankverbindung (BankConnectionBadge), in Einstellungen und SyncFlow."
                 row [
                     Components.BankConnectionBadge.view BankConnected
@@ -707,7 +712,7 @@ let private moneySection =
                 Html.div [ prop.className "flex flex-col gap-1"; prop.children [ Money.hero 4280.42m "EUR"; caption "hero (Balance)" ] ]
                 Html.div [
                     prop.className "flex flex-col gap-1"
-                    prop.children [ Money.transactionDeleted -89.90m "EUR"; caption "transactionDeleted (in YNAB gelöscht, ledger-p3n8k)" ]
+                    prop.children [ Money.transactionDeleted -89.90m "EUR"; caption "transactionDeleted (Buchung zählt nicht mehr, ledger-p3n8k)" ]
                 ]
                 Html.div [
                     prop.className "flex flex-col gap-1"
@@ -2950,11 +2955,11 @@ let private DetailDemo () =
               Prüf-Knopf, Feldzeilen mit „alle zeigen“, Knopfzeile Aufteilen und Lena, aufklappbare Historie nach \
               §7.11, Herkunft. Farbe nur für Hinweis und Prüfstand (ADR 0049, ADR 0053, Prototyp Version 17)."
 
-        card "components-detail-notice" "Detail: Hinweisleiste" "Rot ohne Aktion, Gelb ohne Aktion, Gelb mit Aktion" [
+        card "components-detail-notice" "Detail: Hinweisleiste" "Neutral ohne Aktion, Gelb ohne Aktion, Gelb mit Aktion" [
             Detail.notice
-                { Tone = Detail.NoticeRed
-                  Badge = "In YNAB gelöscht"
-                  Reason = "Gelöscht in YNAB am 11.09.2026 08:20. Zählt nicht zum Kontostand."
+                { Tone = Detail.NoticeNeutral
+                  Badge = removalWordAtStart RemovedDeleted
+                  Reason = "Gelöscht am 11.09.2026 08:20. Zählt nicht zum Kontostand."
                   Action = None }
             Detail.notice
                 { Tone = Detail.NoticeYellow
@@ -3017,7 +3022,7 @@ let private DetailDemo () =
                 "styleguide-detail-category-locked"
                 "Kategorie"
                 (Detail.valueText Tokens.Colors.textMuted "Keine Kategorie")
-                (Some (Detail.pickerArrow "Kategorie ändern" false (Some "In YNAB gelöscht, die Kategorie lässt sich nicht ändern") ignore))
+                (Some (Detail.pickerArrow "Kategorie ändern" false (Some (removedLockReason RemovedDiscarded "die Kategorie lässt sich nicht ändern")) ignore))
             Detail.fieldRow
                 "styleguide-detail-category-split"
                 "Kategorie"
@@ -3048,10 +3053,10 @@ let private DetailDemo () =
                     "styleguide-detail-memo-action-locked"
                     "Bearbeiten"
                     "Bearbeiten"
-                    (Some "In YNAB gelöscht, das Memo lässt sich nicht ändern")
+                    (Some (removedLockReason RemovedDiscarded "das Memo lässt sich nicht ändern"))
                     ignore)
                 [ Detail.blockText Tokens.Colors.textMuted "Werkzeug + Lampe"
-                  Detail.blockLockHint "styleguide-detail-memo-lock-hint" "In YNAB gelöscht, das Memo lässt sich nicht ändern" ]
+                  Detail.blockLockHint "styleguide-detail-memo-lock-hint" (removedLockReason RemovedDiscarded "das Memo lässt sich nicht ändern") ]
             // Payee mit „alle zeigen“ (setzt die Suche) und Pfeil `›` (ledger-fxt09): forwardArrow öffnet eine eigene
             // Auswahl, die den Inhalt ersetzt; änderbar und gesperrt mit Hinweistext am Knopf.
             Detail.fieldRowWith
@@ -3069,7 +3074,7 @@ let private DetailDemo () =
                 "styleguide-detail-payee-locked"
                 "Payee"
                 (Detail.valueText Tokens.Colors.textMuted "REWE Mitte")
-                (Some (Detail.forwardArrow "styleguide-detail-payee-arrow-locked" "Payee ändern" (Some "In YNAB gelöscht, der Payee lässt sich nicht ändern") ignore))
+                (Some (Detail.forwardArrow "styleguide-detail-payee-arrow-locked" "Payee ändern" (Some (payeeRemovedReason RemovedMerged)) ignore))
         ]
         card "components-detail-actions" "Detail: Knopfzeile, Herkunft" "Aufteilen und Lena fragen gleich breit, Rückfrage zurücknehmen, gesperrt mit Grund darunter; Herkunft als kleine Zeile" [
             Detail.actionRow

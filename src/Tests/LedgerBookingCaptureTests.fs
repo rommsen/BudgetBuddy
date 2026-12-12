@@ -638,7 +638,7 @@ let discardTests =
             let last = eventsOf entryId |> List.last
             Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = Some "ynab-discard-1" }) "Ereignis"
             Expect.equal last.Event.Actor UserInBb "Actor"
-            Expect.isTrue (entryOf entryId).DeletedInYnab "gilt als gelöscht"
+            Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
 
         testCase "scheitert das Löschen in YNAB, bleibt die Buchung ohne Ereignis stehen" <| fun () ->
             setup ()
@@ -650,7 +650,7 @@ let discardTests =
             | Error _ -> ()
             | Ok () -> failtest "Fehler erwartet"
             Expect.equal (eventsOf entryId |> List.length) before "kein Ereignis"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "steht noch"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "steht noch"
 
         testCase "eine nicht verknüpfte Buchung lässt sich nicht verwerfen, YNAB wird nicht gefragt" <| fun () ->
             setup ()
@@ -680,7 +680,7 @@ let discardTests =
             book (BookingProbe(accounts, Ok "ynab-discard-3")) entryId (request accounts.Bar) |> ignore
             discardWith (ResizeArray()) (Ok ()) entryId |> ignore
             let deletes = ResizeArray()
-            Expect.equal (discardWith deletes (Ok ()) entryId) (Error discardDeletedText) "abgelehnt"
+            Expect.equal (discardWith deletes (Ok ()) entryId) (Error (removedRefusalText RemovedDiscarded)) "abgelehnt"
             Expect.isEmpty deletes "kein zweites DELETE"
 
         testCase "eine abgeglichene erfasste Buchung lässt sich nicht verwerfen" <| fun () ->
@@ -702,7 +702,7 @@ let discardTests =
             let entryId = captured accounts "ynab-discard-observed"
             appendAndApply [ { EntryId = entryId; OccurredAt = now; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ]
             |> Async.RunSynchronously
-            expectRefused discardDeletedText entryId
+            expectRefused (removedRefusalText RemovedInYnab) entryId
 
         testCase "eine wartende Buchung lässt sich nicht verwerfen: Wartesperre" <| fun () ->
             // ledger-vfr4h (ADR 0093 Punkt 6): vorher kam "Nur eine in BB erfasste Buchung" statt des
@@ -729,7 +729,7 @@ let discardTests =
                     let id = captured accounts "ynab-discard-t-deleted"
                     discardWith (ResizeArray()) (Ok ()) id |> ignore
                     id),
-                discardDeletedText
+                removedRefusalText RemovedDiscarded
                 "nicht erfasst",
                 (fun () ->
                     let id = newEntryId ()
@@ -828,7 +828,7 @@ let withoutTargetBookingTests =
             Expect.isEmpty probe.Pushes "kein Push"
             Expect.equal probe.Mirrors 0 "kein Spiegel"
             let (EntryId guid) = entryId
-            let view = Ledger.QueryHandlers.getLedgerEntry false guid |> Async.RunSynchronously |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry false false guid |> Async.RunSynchronously |> Option.get
             Expect.equal view.Amount.Amount -7.50m "Betrag in BB"
             Expect.equal view.Payee (Some "Bäcker Nord") "Payee in BB"
             Expect.isFalse view.AwaitsYnab "wartet nicht auf YNAB"
@@ -970,7 +970,7 @@ let withoutTargetDiscardTests =
                 let last = eventsOf entryId |> List.last
                 Expect.equal last.Event.Body (EntryDiscardedInBb { YnabTransactionId = None }) "ohne YNAB-Id"
                 Expect.equal last.Event.Actor UserInBb "Actor"
-                Expect.isTrue (entryOf entryId).DeletedInYnab "gilt als gelöscht"
+                Expect.isTrue (entryOf entryId).Removal.IsSome "gilt als gelöscht"
                 Expect.equal triggers.Value 0 "kein Spiegel"
 
         testCase "API-Adapter ohne YNAB-Ziel: Rückgängig gelingt, DELETE und Spiegel werfen und laufen nicht" <| fun () ->
@@ -1016,7 +1016,7 @@ let withoutTargetDiscardTests =
             let deleted = captured accounts $"ynab-t8k2h-{Guid.NewGuid()}"
             appendAndApply [ { EntryId = deleted; OccurredAt = now; Actor = YnabMirror; Body = EntryDeletionObservedInYnab } ]
             |> Async.RunSynchronously
-            expectRefused discardDeletedText "schon gelöscht" deleted
+            expectRefused (removedRefusalText RemovedInYnab) "schon gelöscht" deleted
             expectRefused possibleDuplicateLockedText "wartend" (seedHeld accounts.Bar)
             let oldId = $"ynab-t8k2h-{Guid.NewGuid()}"
             let replacing = captured accounts oldId
@@ -1091,7 +1091,7 @@ let private entryWith (account: Guid) (payee: string) (amount: decimal) (categor
       TransferEntryId = None
       TransferAccountId = None
       SplitTransferCounterparts = Map.empty
-      DeletedInYnab = false
+      Removal = None
       Approved = false
       FlagColor = None
       FlagName = None
@@ -1151,7 +1151,7 @@ let defaultsTests =
             let newestFirst =
                 [ entryWith bar "Bäckerei Lange" -8.60m (Some food)
                   entryWith bar "bäckerei lange " -8.60m (Some food)
-                  { entryWith bar "Tankstelle" -60m None with DeletedInYnab = true }
+                  { entryWith bar "Tankstelle" -60m None with Removal = Some DeletionObservedInYnab }
                   entryWith bar "Tankstelle" -60m None
                   entryWith bar "Kiosk" -2m None
                   entryWith tag "Wochenmarkt" -23m None ]

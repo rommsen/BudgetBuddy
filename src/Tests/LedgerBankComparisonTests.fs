@@ -24,7 +24,7 @@ let private at = DateTime(2026, 12, 9, 8, 0, 0, DateTimeKind.Utc)
 let private observedAt = DateTime(2026, 12, 9, 7, 30, 0, DateTimeKind.Utc)
 
 let private input (account: LedgerAccountId) (amount: decimal) : BankComparisonInput =
-    { AccountId = account; Amount = eur amount; DeletedInYnab = false; FromBankImport = false; Cleared = Uncleared }
+    { AccountId = account; Amount = eur amount; Removed = false; FromBankImport = false; Cleared = Uncleared }
 
 let private bank (amount: decimal) : BankBalance = { Amount = eur amount; ObservedAt = observedAt }
 
@@ -52,7 +52,7 @@ let domainTests =
 
         testCase "eine gelöschte Buchung zählt nirgends" <| fun () ->
             for fromImport, cleared in [ true, Uncleared; false, Uncleared; false, Cleared ] do
-                let c = comparisonOfOne { input account -7m with DeletedInYnab = true; FromBankImport = fromImport; Cleared = cleared }
+                let c = comparisonOfOne { input account -7m with Removed = true; FromBankImport = fromImport; Cleared = cleared }
                 Expect.equal (c.ConfirmedBalance, c.NotYetAtBank) (eur 0m, eur 0m) $"gelöscht (Import {fromImport}, {cleared})"
 
         testCase "die Differenz ist Bankstand minus bestätigter Saldo, Konten ohne Bankstand fehlen" <| fun () ->
@@ -90,14 +90,14 @@ let domainTests =
                 |> List.map (fun (second, cents, deleted, fromImport, clearedCode) ->
                     { AccountId = (if second then accounts[1] else accounts[0])
                       Amount = eur (decimal cents / 100m)
-                      DeletedInYnab = deleted
+                      Removed = deleted
                       FromBankImport = fromImport
                       Cleared = (match clearedCode % 3uy with 0uy -> Uncleared | 1uy -> Cleared | _ -> Reconciled) })
             let balances =
                 entries
                 |> List.map (fun e ->
                     let (LedgerAccountId id) = e.AccountId
-                    { AccountId = id; Amount = e.Amount; DeletedInYnab = e.DeletedInYnab } : LedgerBalanceInput)
+                    { AccountId = id; Amount = e.Amount; Removed = e.Removed } : LedgerBalanceInput)
                 |> ledgerBalancesByAccount "EUR"
             let comparisons =
                 bankComparisons "EUR" accounts (accounts |> List.map (fun a -> a, bank 0m) |> Map.ofList) entries

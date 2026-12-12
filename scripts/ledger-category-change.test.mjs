@@ -68,7 +68,7 @@ function entries(accountId) {
     withCategory(1, "lebensmittel", { Payee: "REWE Mitte" }),
     withCategory(2, "bahn", { Payee: "Deutsche Bahn" }),
     base(3, { Payee: "Girokonto Übertrag", CategoryId: null, CategoryName: null, CategoryGroupName: null, IsTransfer: true }),
-    base(4, { Payee: "Café Lotte", CategoryId: CAT.bahn.id, CategoryName: "Bahn", CategoryGroupName: "Mobilität", DeletedInYnab: true }),
+    base(4, { Payee: "Café Lotte", CategoryId: CAT.bahn.id, CategoryName: "Bahn", CategoryGroupName: "Mobilität", Removal: "RemovedInYnab" }),
     base(5, {
       Payee: "Kaufland Split",
       CategoryId: null,

@@ -41,7 +41,7 @@ function entries(accountId) {
   return [
     base(1, { Payee: "Rewe Memo" }),
     base(2, { Payee: "Bahn Memo", Memo: "Zugticket" }),
-    base(3, { Payee: "Kiosk Memo", DeletedInYnab: true, Memo: "alt" }),
+    base(3, { Payee: "Kiosk Memo", Removal: "RemovedInYnab", Memo: "alt" }),
   ];
 }
 

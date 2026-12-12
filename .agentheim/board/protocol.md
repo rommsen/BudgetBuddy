@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 13:48 -- Task verified and completed: ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
+
+**Type:** Work / Task completion
+**Task:** ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
+**Summary:** „Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, Wort je Ursache, neutral statt rot
+**Duration:** 1h53m
+**Verification:** PASS (iteration 2)
+**Files changed:** 84
+**Tests added:** 24
+**ADRs written:** none
+
+---
+
+## 2026-12-12 13:21 -- Verification failed: ledger-k2p9w - „Gelöscht“ nach Ursache benennen
+
+**Type:** Work / Verification failure
+**Task:** ledger-k2p9w - „Gelöscht“ nach Ursache benennen
+**Iteration:** 1 of 3
+**Reasons:** Server-Fix der Detailleiste (historyLinesOf setzt Removes) ohne Test, Regressionstest setzt Removes nur von Hand im Client; doppelter SkipSplit-Zweig in categoryNotChangeable
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-12 12:38 -- Batch started: [ledger-k2p9w]
 
 **Type:** Work / Batch start

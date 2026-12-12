@@ -27,7 +27,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = false
       Flag = NoFlag
       IsTransfer = false
@@ -111,8 +111,8 @@ let lenaActionTests =
             Expect.equal (selectionLenaDisabledReason (Failure "x")) (Some lenaColorLoadFailedReason) "auch die Auswahl-Leiste"
 
         testCase "in YNAB gelöschte Buchungen: die Aktion ist aus" <| fun () ->
-            let deleted = { entryOf 1 with DeletedInYnab = true }
-            Expect.equal (lenaActionFor (Success (Some "purple")) deleted).DisabledReason (Some lenaDeletedReason) "gelöscht"
+            let deleted = { entryOf 1 with Removal = Some RemovedInYnab }
+            Expect.equal (lenaActionFor (Success (Some "purple")) deleted).DisabledReason (Some (lenaRemovedReason RemovedInYnab)) "gelöscht"
 
         testCase "Hinweis Flag nicht in YNAB mit Grund und Erneut senden; ein Befehlsfehler hat Vorrang" <| fun () ->
             let failing = { lenaEntry 1 with FlagWriteBackFailure = Some "Keine Verbindung zu YNAB" }
@@ -189,7 +189,7 @@ let lenaReducerTests =
             noop (StartSetLenaFlag (idOf 2, AssignLena)) base'
             noop (StartSetLenaFlag (idOf 1, WithdrawLena)) base'
             noop (StartSetLenaFlag (idOf 1, AssignLena)) { base' with FlagRows = Map.ofList [ idOf 1, FlagSending ] }
-            let deleted = modelWith [ { entryOf 1 with DeletedInYnab = true } ]
+            let deleted = modelWith [ { entryOf 1 with Removal = Some RemovedInYnab } ]
             noop (StartSetLenaFlag (idOf 1, AssignLena)) deleted
 
         testCase "LenaFlagSet Ok: Kennzeichen, Zähler; im offenen Detail wechselt nur der Knopf, kein Toast" <| fun () ->

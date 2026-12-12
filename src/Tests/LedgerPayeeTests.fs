@@ -151,15 +151,15 @@ let ruleTests =
         // ledger-w3r9d: der zweite Parameter ist „wartet auf YNAB“ (ADR 0112 Punkt 4), nicht die Verknüpfung.
         testCase "gesperrt sind gelöscht, wartend auf YNAB und Übertrag, je mit eigenem Satz" <| fun () ->
             Expect.equal
-                (payeeLockReason true true false)
-                (Some "In YNAB gelöscht, der Payee lässt sich nicht ändern")
+                (payeeLockReason (Some RemovedDeleted) true false)
+                (Some "Gelöscht, der Payee lässt sich nicht ändern")
                 "gelöscht"
             Expect.equal
-                (payeeLockReason false true false)
+                (payeeLockReason None true false)
                 (Some "Noch nicht mit YNAB verknüpft, der Payee lässt sich erst danach ändern")
                 "wartet auf YNAB"
-            Expect.equal (payeeLockReason false false true) (Some "Ein Übertrag, der Payee ist dort das Zielkonto") "Übertrag"
-            Expect.equal (payeeLockReason false false false) None "frei"
+            Expect.equal (payeeLockReason None false true) (Some "Ein Übertrag, der Payee ist dort das Zielkonto") "Übertrag"
+            Expect.equal (payeeLockReason None false false) None "frei"
 
         testCase "API-Grenze: leer, zu lang und fehlende Buchung, alle Fehler gesammelt" <| fun () ->
             let id = Guid.NewGuid()
@@ -365,7 +365,7 @@ let commandTests =
                 }
             let probe = okProbe ()
             Expect.equal (setPayee probe.Push (newEntryId ()) "Rewe") (Error "Buchung nicht gefunden") "unbekannt"
-            Expect.equal (setPayee probe.Push deleted "Rewe") (Error payeeDeletedReason) "gelöscht"
+            Expect.equal (setPayee probe.Push deleted "Rewe") (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
             Expect.equal (setPayee probe.Push unlinked "Rewe") (Error payeeNotInYnabReason) "nicht verknüpft"
             Expect.equal (setPayee probe.Push transfer "Rewe") (Error payeeTransferReason) "Übertrag"
             Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis (gelöscht)"
@@ -459,7 +459,7 @@ let commandTests =
             let entry = entryOf entryId
             Expect.equal entry.Payee None "BB bleibt ohne Payee"
             Expect.equal (entry.PayeeWriteBackFailure |> Option.map (fun f -> f.BaselinePayee)) (Some (Some "Rewe")) "Baseline"
-            let view = ReadModel.toEntryView true Map.empty Map.empty DecidedInBb entry
+            let view = ReadModel.toEntryView true false Map.empty Map.empty DecidedInBb entry
             Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Hinweisleiste hat ihren Grund"
             let ok = okProbe ()
             Expect.equal (retry ok.Push entryId |> unwrap) PayeeSent "erneut gesendet"
@@ -486,7 +486,7 @@ let commandTests =
                 }
             let probe = okProbe ()
             Expect.equal (removePayee probe.Push (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
-            Expect.equal (removePayee probe.Push deleted) (Error payeeDeletedReason) "gelöscht"
+            Expect.equal (removePayee probe.Push deleted) (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
             Expect.equal (removePayee probe.Push unlinked) (Error payeeNotInYnabReason) "nicht verknüpft"
             Expect.equal (removePayee probe.Push transfer) (Error payeeTransferReason) "Übertrag"
             Expect.equal (eventTypesOf deleted) [ "EntryObservedInYnab"; "EntryDeletionObservedInYnab" ] "kein Ereignis (gelöscht)"
@@ -577,7 +577,7 @@ let commandTests =
             Expect.isEmpty probe.Calls "kein Push"
             Expect.equal (retry probe.Push (newEntryId ())) (Error "Buchung nicht gefunden") "unbekannt"
             appendAndApply [ eventOn entryId YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
-            Expect.equal (retry probe.Push entryId) (Error payeeDeletedReason) "gelöscht"
+            Expect.equal (retry probe.Push entryId) (Error (payeeRemovedReason RemovedInYnab)) "gelöscht"
             Expect.isEmpty probe.Calls "kein Push"
 
         testCase "der offene Fehlschlag überlebt das Speichern, die Sicht trägt den Grund, der Zustand gleicht dem Replay" <| fun () ->
@@ -585,7 +585,7 @@ let commandTests =
             setPayee (PayeeProbe(Error (YnabError.NetworkError "weg"))).Push entryId "Rewe" |> unwrap |> ignore
             let loaded = entryOf entryId
             Expect.equal loaded.PayeeWriteBackFailure.Value.BaselinePayee (Some bankPayee) "Baseline aus der Datenbank"
-            let view = ReadModel.toEntryView true Map.empty Map.empty DecidedInBb loaded
+            let view = ReadModel.toEntryView true false Map.empty Map.empty DecidedInBb loaded
             Expect.equal view.PayeeWriteBackFailure (Some "Netzwerkfehler: weg") "die Sicht trägt den Grund"
             Expect.equal view.Payee (Some "Rewe") "die Sicht trägt den neuen Payee"
             let replayed = eventsOf entryId |> List.map (fun r -> r.Event) |> replay |> Option.get

@@ -851,7 +851,7 @@ let entryFormTests =
                 { Id = entryId; AccountId = Guid.NewGuid(); Date = DateTime.Today; Amount = { Amount = -10m; Currency = "EUR" }
                   Payee = Some "Rewe"; Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
-                  DeletedInYnab = false; NeedsReview = false; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
+                  Removal = None; NeedsReview = false; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
                   ReviewMarkWriteBackFailure = None; CategorizationWriteBackFailure = None; FlagWriteBackFailure = None
                   MemoWriteBackFailure = None; AmountWriteBackFailure = None; AmountLockReason = None
                   PayeeWriteBackFailure = None; LinkedToYnab = true; AwaitsYnab = false; PushToYnabFailure = None; SplitLocks = None
@@ -880,7 +880,7 @@ let entryFormTests =
                   CategoryName = Some "Kategorie 1"; CategoryId = Some (let (YnabCategoryId g) = r1.CategoryId in g)
                   CategoryGroupName = Some "Alltag"
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
-                  DeletedInYnab = false; NeedsReview = true; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
+                  Removal = None; NeedsReview = true; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
                   ReviewMarkWriteBackFailure = None; CategorizationWriteBackFailure = None; FlagWriteBackFailure = None
                   MemoWriteBackFailure = None; AmountWriteBackFailure = None; AmountLockReason = None
                   PayeeWriteBackFailure = None; LinkedToYnab = true; AwaitsYnab = false; PushToYnabFailure = None; SplitLocks = None

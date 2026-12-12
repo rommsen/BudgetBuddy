@@ -596,7 +596,7 @@ type EntryAmountWriteBackFailedPayload = {
 /// Eine Split-Buchung wurde in YNAB ersetzt (ADR 0058, Punkt 2 und 5): DELETE und POST sind
 /// gelungen, die Buchung trägt dort eine neue YNAB-Id, neue Subtransaction-Ids und eine
 /// abgeleitete `import_id` (alte plus `:r<n>`). Die alte YNAB-Id gilt als abgelöst: eine
-/// spätere Lösch-Beobachtung des Spiegels zu ihr setzt `DeletedInYnab` nicht. Actor `UserInBb`.
+/// spätere Lösch-Beobachtung des Spiegels zu ihr setzt `Removal` nicht. Actor `UserInBb`.
 type EntryReplacedInYnabPayload = {
     OldYnabTransactionId: string
     NewYnabTransactionId: string
@@ -630,7 +630,7 @@ type LedgerEventBody =
     /// Beobachtung, liegt auf der bleibenden Buchung, nur Historie.
     | EntryMergedFromOtherObservedInYnab of EntryMergedFromOtherObservedInYnabPayload
     /// In YNAB geloescht gesehen. Nur Umschlag, keine Payload; der Zustand behaelt die
-    /// Buchung und setzt das Flag `DeletedInYnab`.
+    /// Buchung und setzt `Removal` auf `DeletionObservedInYnab`.
     | EntryDeletionObservedInYnab
     | EntryImportedFromComdirect of EntryImportedFromComdirectPayload
     /// ING-Buchung beim Push angelegt (ADR 0102 Punkt 7). Entstehung, Actor `IngImport`.

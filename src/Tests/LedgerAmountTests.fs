@@ -307,7 +307,7 @@ let private balanceOf (account: LedgerAccountId) : Money =
 
 let private viewOf (entryId: EntryId) : LedgerEntryView =
     let (EntryId guid) = entryId
-    getLedgerEntry true guid |> Async.RunSynchronously |> Option.get
+    getLedgerEntry true false guid |> Async.RunSynchronously |> Option.get
 
 let private amountEventsOf (entryId: EntryId) : LedgerEvent list =
     loadEventsForEntry entryId
@@ -506,7 +506,7 @@ let commandTests =
             let entry = entryOf entryId
             Expect.equal entry.Amount (eur -14.50m) "BB behält den Betrag"
             Expect.equal entry.AmountWriteBackFailure (Some { Reason = reason; BaselineAmount = eur -12.00m }) "Fehlschlag"
-            let view = getLedgerEntry true (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
+            let view = getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.equal view.AmountWriteBackFailure (Some reason) "der Lesepfad zeigt den Grund"
 
         testCase "eine weitere Änderung bei offenem Fehlschlag behält die erste Baseline" <| fun () ->
@@ -672,12 +672,12 @@ let commandTests =
             |> Async.RunSynchronously
             for entryId, expected in
                 [ reconciled, amountReconciledReason
-                  deleted, amountDeletedReason
+                  deleted, (amountRemovedReason RemovedInYnab)
                   unlinked, amountNotInYnabReason
                   transferWithoutPartner, amountTransferUnlinkedReason
                   splitCounterpart, amountSplitCounterpartReason
                   partnerReconciled, amountReconciledReason
-                  partnerDeleted, amountDeletedReason
+                  partnerDeleted, (amountRemovedReason RemovedInYnab)
                   splitPending, amountSplitPendingReason ] do
                 let before = eventTypesOf entryId
                 let probe = okProbe ()
@@ -706,7 +706,7 @@ let commandTests =
             let account = freshAccount ()
             let entryId, _ = seedPlain account
             let (EntryId guid) = entryId
-            let view = getLedgerEntry true guid |> Async.RunSynchronously |> Option.get
+            let view = getLedgerEntry true false guid |> Async.RunSynchronously |> Option.get
             Expect.isNone view.AmountLockReason "kein Sperrgrund"
             Expect.isNone view.AmountWriteBackFailure "nichts offen"
     ]
@@ -953,7 +953,7 @@ let transferCommandTests =
                 { (SplitProbe()).Tools with IsTrackingAccount = (TrackingProbe(Set.ofList [ pair.BYnabAccount ])).Check }
             let cases = [
                 ("abgeglichen", reconcileB, plainTools, amountReconciledReason)
-                ("in YNAB gelöscht", deleteB, plainTools, amountDeletedReason)
+                ("in YNAB gelöscht", deleteB, plainTools, (amountRemovedReason RemovedInYnab))
                 ("Tracking-Konto", ignore, trackingB, amountTrackingTransferReason)
             ]
             for name, change, tools, expected in cases do
@@ -1043,7 +1043,7 @@ let transferCommandTests =
             let s, c = seedSplitCounterpart ()
             let pageWith (account: LedgerAccountId) =
                 let (LedgerAccountId id) = account
-                getLedgerEntriesPage true {
+                getLedgerEntriesPage true false {
                     AccountId = Some id; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false
                     OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []
                     DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None
@@ -1060,9 +1060,9 @@ let transferCommandTests =
             let (EntryId cGuid), (EntryId aGuid) = c, pair.A
             let (LedgerAccountId cAccount), (LedgerAccountId aAccount) = (entryOf c).AccountId, pair.AAccount
             let lockIn (views: LedgerEntryView list) (id: Guid) = (views |> List.find (fun v -> v.Id = id)).AmountLockReason
-            Expect.equal (lockIn (getLedgerEntriesForAccount true cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
-            Expect.isNone (lockIn (getLedgerEntriesForAccount true aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
-            Expect.equal (lockIn (getReviewQueue true |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
+            Expect.equal (lockIn (getLedgerEntriesForAccount true false cAccount |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Kontoliste: C"
+            Expect.isNone (lockIn (getLedgerEntriesForAccount true false aAccount |> Async.RunSynchronously) aGuid) "Kontoliste: A"
+            Expect.equal (lockIn (getReviewQueue true false |> Async.RunSynchronously) cGuid) (Some amountSplitCounterpartReason) "Durchgehen: C"
             let partners = loadTransferPartners [ entryOf pair.A; entryOf pair.B; entryOf c ] |> Async.RunSynchronously
             Expect.equal (partners |> Map.keys |> Set.ofSeq) (Set.ofList [ pair.A; pair.B; s ]) "alle Partner der Seite"
     ]

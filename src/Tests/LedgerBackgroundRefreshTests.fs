@@ -401,7 +401,7 @@ let outsideWindowTests =
         }
 
         test "Eine in YNAB gelöschte gewählte Buchung außerhalb des Fensters zählt mit, aber nicht in die Summe" {
-            let after = pickedThenPushedOut { entry 100 with DeletedInYnab = true }
+            let after = pickedThenPushedOut { entry 100 with Removal = Some RemovedInYnab }
             let totals = selectionTotals after
             Expect.equal totals.Count 2 "beide gezählt"
             Expect.equal totals.Amount (eur -30m) "nur 3"
@@ -716,12 +716,12 @@ let ownActionTests =
             | None -> failtest "keine Abfrage"
             let rows =
                 model.Entries |> RemoteData.withDefault []
-                |> List.map (fun e -> if e.Id = idOf 120 then { e with DeletedInYnab = true } else e)
+                |> List.map (fun e -> if e.Id = idOf 120 then { e with Removal = Some RemovedInYnab } else e)
             let after, _, _ = update (answer (Ok { pageOf rows 300 (sumOf rows) with DeletedCount = 1 })) started
             match after.Entries with
             | Success list ->
                 let row = list |> List.find (fun e -> e.Id = idOf 120)
-                Expect.isTrue row.DeletedInYnab "als gelöschte Zeile"
+                Expect.isTrue row.Removal.IsSome "als gelöschte Zeile"
             | other -> failtestf "Erwartet Success, war %A" other
             Expect.equal after.DeletedCount 1 "Zahl der Gelöschten aus der Antwort"
         }

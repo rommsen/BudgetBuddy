@@ -33,7 +33,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = ImportedFromComdirect
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = true
       Flag = NoFlag
       IsTransfer = false
@@ -127,8 +127,8 @@ let linkTests =
 
         testCase "gesperrt mit genau dem Text aus dem Detail, ein Fall je Sperrgrund auf der Normalkarte" <| fun () ->
             let cases =
-                [ "in YNAB gelöscht", { entryOf 1 with DeletedInYnab = true }
-                  "in YNAB gelöscht, aufgeteilt", { splitEntry 1 with DeletedInYnab = true }
+                [ "in YNAB gelöscht", { entryOf 1 with Removal = Some RemovedInYnab }
+                  "in YNAB gelöscht, aufgeteilt", { splitEntry 1 with Removal = Some RemovedInYnab }
                   "Tracking-Konto", { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
                   "Abgleich", { entryOf 1 with SplitLocks = locks (Some reconciled) (Some reconciled) }
                   "Übertrag", { entryOf 1 with SplitLocks = locks (Some transfer) (Some transfer) }
@@ -145,7 +145,7 @@ let linkTests =
         testCase "auf der Duplikat-Karte versteckt, gleich welche Sperre" <| fun () ->
             let cases =
                 [ "wartend", held (entryOf 1)
-                  "wartend und gelöscht", held { entryOf 1 with DeletedInYnab = true }
+                  "wartend und gelöscht", held { entryOf 1 with Removal = Some RemovedInYnab }
                   "wartend auf Tracking-Konto", held { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) }
                   "wartend, aufgeteilt", held (splitEntry 1) ]
             for name, entry in cases do
@@ -202,7 +202,7 @@ let openTests =
             let normal = reviewing [ entryOf 1; entryOf 2 ]
             let card = (entryOf 1).Id
             let cases =
-                [ "gelöscht", reviewing [ { entryOf 1 with DeletedInYnab = true } ]
+                [ "gelöscht", reviewing [ { entryOf 1 with Removal = Some RemovedInYnab } ]
                   "Tracking-Konto", reviewing [ { entryOf 1 with SplitLocks = locks (Some tracking) (Some tracking) } ]
                   "fremde import_id, aufgeteilt", reviewing [ { splitEntry 1 with SplitLocks = locks None (Some foreign) } ]
                   "Duplikat-Karte", reviewing [ held (entryOf 1) ]

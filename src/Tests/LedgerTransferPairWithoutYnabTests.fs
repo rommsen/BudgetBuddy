@@ -137,7 +137,7 @@ let private lastBody (entryId: EntryId) : LedgerEventBody =
     (loadEventsForEntry entryId |> run |> List.last).Event.Body
 
 let private liveIn (account: LedgerAccountId) : Entry list =
-    loadEntriesForAccount account |> run |> List.filter (fun e -> not e.DeletedInYnab)
+    loadEntriesForAccount account |> run |> List.filter (fun e -> e.Removal.IsNone)
 
 let private balanceOf (account: LedgerAccountId) : decimal = liveIn account |> List.sumBy (fun e -> e.Amount.Amount)
 
@@ -234,7 +234,7 @@ let private restoreWithout (triggers: int ref) (entryId: EntryId) =
 
 /// Satz und Betrag der letzten Historien-Zeile einer Buchung.
 let private lastHistory (entryId: EntryId) : string * Money option =
-    let line = loadEventsForEntry entryId |> run |> List.last |> Ledger.QueryHandlers.ReadModel.toHistoryLine
+    let line = loadEventsForEntry entryId |> run |> List.last |> Ledger.QueryHandlers.ReadModel.toHistoryLine false
     line.Description, line.Amount
 
 /// Lehnt ab mit genau diesem Satz. Dass kein Ereignis entsteht, prüft der Testfall an den Buchungen.
@@ -324,7 +324,7 @@ let withoutTargetPairTests =
             Expect.equal source.Category (Some catN) "Quelle mit Kategorie"
             Expect.equal source.Payee (Some "Automat") "Payee von vor dem Übertrag"
             Expect.isNone source.TransferAccountId "kein Übertrag mehr"
-            Expect.isTrue (entryOf y1).DeletedInYnab "Gegenbuchung weggenommen"
+            Expect.isTrue (entryOf y1).Removal.IsSome "Gegenbuchung weggenommen"
             match lastBody y1 with
             | TransferCounterpartRemovedInBb p -> Expect.equal p.Reason TransferCleared "Wegnehmen-Ereignis mit Grund"
             | other -> failtest $"{other}"
@@ -333,7 +333,7 @@ let withoutTargetPairTests =
             let counterpart = entryOf y2
             Expect.equal counterpart.Category (Some catN) "Gegenbuchung mit Kategorie"
             Expect.isNone counterpart.Payee "ohne Payee davor: „ohne Payee“"
-            Expect.isTrue (entryOf x2).DeletedInYnab "Quelle weggenommen"
+            Expect.isTrue (entryOf x2).Removal.IsSome "Quelle weggenommen"
             Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) (-50m, 50m) "Salden: je eine Seite bleibt"
             for id in [ x1; y1; x2; y2 ] do noFailure "Aufheben" id
 
@@ -368,12 +368,12 @@ let withoutTargetPairTests =
                   EntryClearedStateChangeObservedInYnab { OldCleared = Cleared; NewCleared = Reconciled }, amountReconciledReason
                   "Gegenseite abgeglichen", false,
                   EntryClearedStateChangeObservedInYnab { OldCleared = Uncleared; NewCleared = Reconciled }, amountReconciledReason
-                  "Gegenseite gelöscht", false, EntryDeletionObservedInYnab, amountDeletedReason ] do
+                  "Gegenseite gelöscht", false, EntryDeletionObservedInYnab, (amountRemovedReason RemovedInYnab) ] do
                 let x, y = seedPair accounts
                 appendAndApply [ { EntryId = (if onSource then x else y); OccurredAt = at; Actor = YnabMirror; Body = body } ] |> run
                 let before = eventTypesOf x, eventTypesOf y
                 let (EntryId xGuid) = x
-                let view = Ledger.QueryHandlers.getLedgerEntry false xGuid |> run |> Option.get
+                let view = Ledger.QueryHandlers.getLedgerEntry false false xGuid |> run |> Option.get
                 Expect.equal view.AmountLockReason (Some expected) $"{label}: Lesepfad"
                 expectRefused label expected (setEntryAmount at None None x -70m |> run)
                 Expect.equal (eventTypesOf x, eventTypesOf y) before $"{label}: kein Ereignis"
@@ -406,7 +406,7 @@ let withoutTargetPairTests =
             let y = (entryOf x).TransferEntryId |> Option.get
             clearWithout x |> unwrap |> ignore
             Expect.equal (entryOf x).Payee (Some "Geldautomat") "erfasster Payee"
-            Expect.isTrue (entryOf y).DeletedInYnab "Gegenbuchung weggenommen"
+            Expect.isTrue (entryOf y).Removal.IsSome "Gegenbuchung weggenommen"
 
         testCase "Neue Buchung als Übertrag vom Import-Konto lehnt ab, kein Ereignis, keine Gegenbuchung" <| fun () ->
             let accounts = freshAccounts ()
@@ -459,7 +459,7 @@ let withoutTargetPairTests =
             let x, y = seedPair accounts
             let (EntryId yGuid) = y
             Expect.isTrue (entryOf y).AwaitsCounterpartLink "die Wartemarke bleibt gesetzt"
-            let view = Ledger.QueryHandlers.getLedgerEntry false yGuid |> run |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry false false yGuid |> run |> Option.get
             Expect.isFalse view.AwaitsYnab "keine Marke „nicht in YNAB“"
             Expect.isNone view.AmountLockReason "Betrag nicht gesperrt"
             Expect.isFalse
@@ -475,7 +475,7 @@ let withoutTargetPairTests =
             Expect.equal (entryOf x).Amount (eur -20m) "Betrag an der Quelle nachgeführt"
             noFailure "Gegenbuchung" y
             Expect.equal (deleteWithout (ref 0) y) (Ok ()) "Löschen"
-            Expect.isTrue (entryOf x).DeletedInYnab "Quelle mitgenommen"
+            Expect.isTrue (entryOf x).Removal.IsSome "Quelle mitgenommen"
 
         testCase "Übertrag setzen auf ein unbekanntes, ein geschlossenes und das eigene Konto: fester Satz, kein Ereignis" <| fun () ->
             let accounts = freshAccounts ()
@@ -548,7 +548,7 @@ let withoutTargetPairTests =
             setTargetWithout (ref 0) x accounts.C |> unwrap |> ignore
             Expect.equal (entryOf y).AccountId accounts.LedgerC "an der Quelle wandert die Gegenbuchung"
             Expect.equal (deleteWithout (ref 0) y) (Ok ()) "Löschen an der Gegenbuchung"
-            Expect.isTrue (entryOf x).DeletedInYnab "der Import ist mitgenommen (F3)"
+            Expect.isTrue (entryOf x).Removal.IsSome "der Import ist mitgenommen (F3)"
 
         // Review ledger-n2c7d: an der Gegenbuchung einer Übertragszeile meldeten Ziel wechseln und Aufheben
         // `transferPartnerUnknownReason`, obwohl BB die Aufteilung kennt. Wie Löschen und Verwerfen unterscheiden sie
@@ -629,7 +629,7 @@ let withoutTargetPairTests =
             let before = entryOf x, linksForEntry x |> run
             let triggers = ref 0
             deleteWithout triggers y |> unwrap
-            Expect.isTrue (entryOf x).DeletedInYnab "der Import ist mitgenommen"
+            Expect.isTrue (entryOf x).Removal.IsSome "der Import ist mitgenommen"
             Expect.equal (restoreWithout triggers y) (Ok ()) "Wiederherstellen"
             Expect.equal (entryOf x, linksForEntry x |> run) before "Import wie vor dem Löschen"
             Expect.isTrue (isBankImport (linksForEntry x |> run)) "Bank-Referenz"
@@ -653,9 +653,9 @@ let withoutTargetPairTests =
             setTargetWithout triggers y accounts.B |> unwrap |> ignore
             Expect.equal (entryOf x).AccountId accounts.LedgerB "Ziel an der Gegenbuchung: Quelle zieht nach B"
             deleteWithout triggers y |> unwrap
-            Expect.isTrue (entryOf x).DeletedInYnab "Löschen an der Gegenbuchung nimmt die Quelle mit"
+            Expect.isTrue (entryOf x).Removal.IsSome "Löschen an der Gegenbuchung nimmt die Quelle mit"
             Expect.equal (restoreWithout triggers y) (Ok ()) "erneut zurückgeholt"
-            Expect.isFalse ((entryOf x).DeletedInYnab || (entryOf y).DeletedInYnab) "beide stehen wieder da"
+            Expect.isFalse ((entryOf x).Removal.IsSome || (entryOf y).Removal.IsSome) "beide stehen wieder da"
             Expect.equal (balanceOf accounts.LedgerB, balanceOf accounts.LedgerC) (-30m, 30m) "Salden B und C"
             Expect.equal triggers.Value 0 "kein Spiegel"
 
@@ -677,11 +677,11 @@ let withoutTargetPairTests =
                 let x, y = seedYnabPair accounts
                 let links = [ x; y ] |> List.map (fun id -> linksForEntry id |> run)
                 removeOther x y
-                Expect.isTrue ((entryOf x).DeletedInYnab && (entryOf y).DeletedInYnab) $"{label}: beide gelöscht"
+                Expect.isTrue ((entryOf x).Removal.IsSome && (entryOf y).Removal.IsSome) $"{label}: beide gelöscht"
                 let triggers = ref 0
                 Expect.equal (restoreWithout triggers x) (Ok ()) $"{label}: Wiederherstellen"
                 Expect.equal (lastBody y) (TransferCounterpartRestoredInBb { PartnerEntryId = x }) $"{label}: andere Seite zurückgeholt"
-                Expect.isFalse ((entryOf x).DeletedInYnab || (entryOf y).DeletedInYnab) $"{label}: beide stehen wieder da"
+                Expect.isFalse ((entryOf x).Removal.IsSome || (entryOf y).Removal.IsSome) $"{label}: beide stehen wieder da"
                 Expect.equal ([ x; y ] |> List.map (fun id -> linksForEntry id |> run)) links $"{label}: Verknüpfungen unverändert, nichts abgelöst"
                 Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
 
@@ -711,7 +711,7 @@ let withoutTargetPairTests =
                 let triggers = ref 0
                 expectRefused label transferPartnerUnknownReason (restoreWithout triggers entryId)
                 Expect.equal (eventTypesOf entryId) before $"{label}: kein Ereignis"
-                Expect.isTrue (entryOf entryId).DeletedInYnab $"{label}: bleibt gelöscht"
+                Expect.isTrue (entryOf entryId).Removal.IsSome $"{label}: bleibt gelöscht"
                 Expect.equal triggers.Value 0 $"{label}: kein Spiegel"
 
         testCase "ist die andere Seite zusammengelegt, zurückgehalten oder hat einen offenen Ersatz, lehnt Wiederherstellen ohne Ereignis ab" <| fun () ->
@@ -748,7 +748,7 @@ let withoutTargetPairTests =
                     let otherBefore = entryOf y
                     expectRefused label expected (restoreWithout (ref 0) x)
                     Expect.equal (eventTypesOf x @ eventTypesOf y) before $"{label}: kein Ereignis"
-                    Expect.isTrue (entryOf x).DeletedInYnab $"{label}: die Buchung bleibt gelöscht"
+                    Expect.isTrue (entryOf x).Removal.IsSome $"{label}: die Buchung bleibt gelöscht"
                     Expect.equal (entryOf y) otherBefore $"{label}: die andere Seite bleibt, wie sie war"
 
         testCase "an der mit weggenommenen Seite lehnt Wiederherstellen ab, sie ist nicht in BB gelöscht" <| fun () ->

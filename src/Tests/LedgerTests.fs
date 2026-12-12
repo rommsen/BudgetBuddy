@@ -211,7 +211,7 @@ let ledgerDomainTests =
             Expect.equal entry.Splits payload.Splits "Splits uebernommen"
             Expect.equal entry.Cleared payload.Cleared "Cleared-Status uebernommen"
             Expect.isNone entry.TransferEntryId "Uebertrags-Verknuepfung erst spaeter aufgeloest"
-            Expect.isFalse entry.DeletedInYnab "frisch beobachtete Buchung ist nicht geloescht"
+            Expect.isFalse entry.Removal.IsSome "frisch beobachtete Buchung ist nicht geloescht"
 
         testCase "Kopfdaten-Beobachtung uebernimmt die neuen Werte, auch das Konto" <| fun () ->
             let entryId = newEntryId ()
@@ -247,7 +247,7 @@ let ledgerDomainTests =
             let before = apply None (observedEvent entryId (observedPayload "ynab-5" None))
             let after = apply (Some before) (eventOn entryId YnabMirror EntryDeletionObservedInYnab)
 
-            Expect.isTrue after.DeletedInYnab "in YNAB geloescht gesehen"
+            Expect.isTrue after.Removal.IsSome "in YNAB geloescht gesehen"
             Expect.equal after.Amount before.Amount "Betrag bleibt lesbar"
             Expect.equal after.Payee before.Payee "Payee bleibt lesbar"
 
@@ -268,7 +268,7 @@ let ledgerDomainTests =
             Expect.equal entry.Payee payload.Payee "Payee uebernommen"
             Expect.isNone entry.Category "kategorielos: die Regel entscheidet in einem eigenen Ereignis"
             Expect.isEmpty entry.Splits "keine Splits bei der Entstehung"
-            Expect.isFalse entry.DeletedInYnab "frisch entstandene Buchung ist nicht geloescht"
+            Expect.isFalse entry.Removal.IsSome "frisch entstandene Buchung ist nicht geloescht"
 
         testCase "Quick Add erzeugt eine Buchung mit optionaler Kategorie" <| fun () ->
             let entryId = newEntryId ()
@@ -616,7 +616,7 @@ let ledgerDomainTests =
             | Some entry ->
                 Expect.equal entry.Splits splitLines "Splits aus dem zweiten Ereignis"
                 Expect.equal entry.Cleared Cleared "Cleared aus dem dritten Ereignis"
-                Expect.isTrue entry.DeletedInYnab "Loeschung aus dem vierten Ereignis"
+                Expect.isTrue entry.Removal.IsSome "Loeschung aus dem vierten Ereignis"
 
         testCase "jedes Ereignis traegt Typname und Schema-Version" <| fun () ->
             let bodies = [
@@ -893,7 +893,7 @@ let splitCategoryIdsTests =
                 TransferEntryId = None
                 TransferAccountId = None
                 SplitTransferCounterparts = Map.empty
-                DeletedInYnab = false
+                Removal = None
                 Approved = true
                 FlagColor = None
                 FlagName = None
@@ -930,7 +930,7 @@ let splitCategoryIdsTests =
                 TransferEntryId = None
                 TransferAccountId = None
                 SplitTransferCounterparts = Map.empty
-                DeletedInYnab = false
+                Removal = None
                 Approved = true
                 FlagColor = None
                 FlagName = None
@@ -961,7 +961,7 @@ let splitCategoryIdsTests =
                 TransferEntryId = None
                 TransferAccountId = None
                 SplitTransferCounterparts = Map.empty
-                DeletedInYnab = false
+                Removal = None
                 Approved = true
                 FlagColor = None
                 FlagName = None
@@ -997,7 +997,7 @@ let splitCategoryIdsTests =
                 TransferEntryId = None
                 TransferAccountId = None
                 SplitTransferCounterparts = Map.empty
-                DeletedInYnab = false
+                Removal = None
                 Approved = true
                 FlagColor = None
                 FlagName = None
@@ -1458,7 +1458,7 @@ let ledgerPersistenceTests =
             match loadEntry entryId |> Async.RunSynchronously with
             | None -> failtest "Buchung wurde geloescht statt markiert"
             | Some entry ->
-                Expect.isTrue entry.DeletedInYnab "DeletedInYnab gesetzt"
+                Expect.isTrue entry.Removal.IsSome "Löschgrund gesetzt"
                 Expect.equal entry.Payee (Some "Rewe") "Buchung bleibt vollstaendig lesbar"
 
         testCase "Actor mit RuleId ueberlebt Schreiben und Lesen" <| fun () ->

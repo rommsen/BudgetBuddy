@@ -203,7 +203,7 @@ let categoryBatchCommandTests =
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
             let probe = okProbe ()
             let outcome = runBatch probe.Push (BatchPicked [ guidOf deleted ]) (Some catB) |> unwrap
-            Expect.equal outcome.Skipped [ SkipDeletedInYnab ] "gelöscht"
+            Expect.equal outcome.Skipped [ SkipRemoved RemovedInYnab ] "gelöscht"
             Expect.isEmpty probe.Calls "kein PATCH ohne geänderte Buchung"
 
         testCase "AllExcept löst den ganzen Treffer auf, auch nie geladene Buchungen (Seitengröße kleiner)" <| fun () ->

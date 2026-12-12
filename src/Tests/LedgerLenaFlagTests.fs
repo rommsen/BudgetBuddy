@@ -417,7 +417,7 @@ let flagCommandTests =
             let failing = FlagProbe(Error (YnabError.NetworkError "weg"))
             assign failing.Push purple entryId |> unwrap |> ignore
             let entry = entryOf entryId
-            let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab entry
+            let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab entry
             Expect.equal view.FlagWriteBackFailure (entry.FlagWriteBackFailure |> Option.map (fun f -> f.Reason)) "Grund an der Sicht"
             Expect.equal view.Flag AskLena "Kennzeichen Rückfrage Lena"
     ]
@@ -626,10 +626,10 @@ let flagQueryTests =
             let colorOnly, _ = seedLinked account purple None
             let plain, _ = seedLinked account None None
 
-            let all = getLedgerEntriesPage true (pageQueryOn account) |> Async.RunSynchronously
+            let all = getLedgerEntriesPage true false (pageQueryOn account) |> Async.RunSynchronously
             Expect.equal (Set.count (idsOf all)) 5 "ohne Chip alle fünf"
 
-            let page = getLedgerEntriesPage true { pageQueryOn account with OnlyAskLena = true } |> Async.RunSynchronously
+            let page = getLedgerEntriesPage true false { pageQueryOn account with OnlyAskLena = true } |> Async.RunSynchronously
             Expect.equal (idsOf page) (set [ guidOf lena; guidOf spaced ]) "nur Name Lena"
             Expect.equal page.TotalCount 2 "Trefferzahl"
             Expect.isFalse (idsOf page |> Set.contains (guidOf marked)) "anderes Flag zählt nicht"
@@ -645,8 +645,8 @@ let flagQueryTests =
             let deleted, _ = seedLinked account purple (Some "Lena")
             appendAndApply [ eventOn deleted YnabMirror EntryDeletionObservedInYnab ] |> Async.RunSynchronously
 
-            let without = getLedgerEntriesPage true (pageQueryOn account) |> Async.RunSynchronously
-            let withChip = getLedgerEntriesPage true { pageQueryOn account with OnlyAskLena = true } |> Async.RunSynchronously
+            let without = getLedgerEntriesPage true false (pageQueryOn account) |> Async.RunSynchronously
+            let withChip = getLedgerEntriesPage true false { pageQueryOn account with OnlyAskLena = true } |> Async.RunSynchronously
             Expect.equal without.AskLenaCount 2 "zwei im Konto, gelöschte nicht gezählt"
             Expect.equal withChip.AskLenaCount 2 "unabhängig vom Chip"
 
@@ -659,7 +659,7 @@ let flagQueryTests =
             seedFlagged account date false (Some "orange") (Some "Markiert") |> ignore
             let otherAccountLena, _ = seedFlagged other date false purple (Some "Lena")
 
-            let page = getLedgerEntriesPage true { pageQueryOn account with OnlyAskLena = true; OnlyNeedsReview = true } |> Async.RunSynchronously
+            let page = getLedgerEntriesPage true false { pageQueryOn account with OnlyAskLena = true; OnlyNeedsReview = true } |> Async.RunSynchronously
             Expect.equal (idsOf page) (set [ guidOf reviewLena ]) "Lena und zu prüfen"
             Expect.isFalse (idsOf page |> Set.contains (guidOf otherAccountLena)) "anderes Konto bleibt draußen"
 

@@ -45,7 +45,7 @@ let private view (id: string) (date: DateTime) (held: bool) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = ImportedFromComdirect
-      DeletedInYnab = false
+      Removal = None
       Reconciled = false
       NeedsReview = true
       Flag = NoFlag
@@ -203,7 +203,7 @@ let categorySettingTests =
             let created = Ledger.Domain.apply None (eventOf (comdirect (LedgerAccountId (Guid.NewGuid())) at))
             let categorized = { created with Category = Some food; LinkedToYnab = true }
             let waiting = { created with PossibleDuplicate = Some held }
-            let discarded = { waiting with DeletedInYnab = true }
+            let discarded = { waiting with Removal = Some Ledger.Domain.DiscardedAsDuplicateInBb }
             // ledger-f8bjm: `EntryReplacementRejectedByYnab` gilt nur auf einem offenen Split-Ersatz derselben
             // import_id (Beispielwert "x").
             let replacing =
@@ -263,7 +263,7 @@ let queueTests =
 
             let (LedgerAccountId accountGuid) = account
             let queue =
-                Ledger.QueryHandlers.getReviewQueue true |> run |> List.filter (fun v -> v.AccountId = accountGuid)
+                Ledger.QueryHandlers.getReviewQueue true false |> run |> List.filter (fun v -> v.AccountId = accountGuid)
             // Orakel von Hand: die wartende vorn, dann neueste zuerst nach Datum 6., 5., 4., 2., 1.
             Expect.equal
                 (queue |> List.map (fun v -> v.Id))
@@ -289,7 +289,7 @@ let queueTests =
                    ev discarded UserInBb (EntryDiscardedAsDuplicateInBb { MatchedYnabTransactionId = Some held.MatchYnabTransactionId; MatchedEntryId = None }) ]
             let (LedgerAccountId accountGuid) = account
             let queueIds () =
-                Ledger.QueryHandlers.getReviewQueue true |> run |> List.filter (fun v -> v.AccountId = accountGuid) |> List.map (fun v -> v.Id)
+                Ledger.QueryHandlers.getReviewQueue true false |> run |> List.filter (fun v -> v.AccountId = accountGuid) |> List.map (fun v -> v.Id)
             Expect.equal (queueIds ()) [ guidOf earlier ] "verworfen: nicht in der Schlange"
             seed [ ev discarded UserInBb EntryDiscardRevokedInBb ]
             Expect.equal (queueIds ()) [ guidOf discarded; guidOf earlier ] "nach Rückgängig: wartend vorn"
@@ -303,9 +303,9 @@ let queueTests =
                    recategorized (OrderIdMatch "302-1234567-1234567") None (Some toys) byOrder ]
             seed [ ev byRule ComdirectImport (comdirect account (DateTime(2026, 11, 3)))
                    ev byRule (Rule (RuleId (Guid.NewGuid()))) (EntryCategorizedByRule { RuleName = "Markt"; Category = Some food; Splits = []; PayeeOverride = None }) ]
-            let read (id: EntryId) = Ledger.QueryHandlers.getLedgerEntry true (guidOf id) |> run |> Option.get
+            let read (id: EntryId) = Ledger.QueryHandlers.getLedgerEntry true false (guidOf id) |> run |> Option.get
             let inQueue (id: EntryId) =
-                Ledger.QueryHandlers.getReviewQueue true |> run |> List.find (fun v -> v.Id = guidOf id)
+                Ledger.QueryHandlers.getReviewQueue true false |> run |> List.find (fun v -> v.Id = guidOf id)
             Expect.isTrue (read byOrder).CategoryFromOrderId "Order-ID-Abgleich: Einzelabfrage"
             Expect.isTrue (inQueue byOrder).CategoryFromOrderId "Order-ID-Abgleich: Schlange"
             Expect.isFalse (read byRule).CategoryFromOrderId "Regel"

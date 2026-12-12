@@ -27,7 +27,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    DeletedInYnab = deleted
+    Removal = (if deleted then Some RemovedInYnab else None)
     NeedsReview = needsReview
     Flag = NoFlag
     IsTransfer = false
