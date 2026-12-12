@@ -315,7 +315,8 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
             prop.children [
                 PageHeader.screenReaderTitle "Budget"
                 targetsDialog model dispatch
-                if not model.WithoutYnab then targetsToYnabDialog model dispatch
+                // Der Dialog hängt am Menüpunkt: ohne „Targets nach YNAB schreiben“ im Menü kein Dialog.
+                if budgetMenuEntries model.WithoutYnab |> List.contains WriteTargetsToYnab then targetsToYnabDialog model dispatch
                 head wide bar.IsSome model dispatch
                 // Die Leiste Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f), an PC und Handy wie die Skizze.
                 belowHead bar model isPanel wide dispatch
