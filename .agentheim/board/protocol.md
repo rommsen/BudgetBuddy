@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:13 -- Modeling / Refined: banking-import-t76d4 - Daten aus der Bank und Zugangsdaten schützen
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Testmemos durch erfundene Werte ersetzen, Wächter für Kartennummern im Gate, Comdirect-Benutzername und Client-ID verschlüsselt samt Bestand beim Serverstart, Integrationstest mit falschem Passwort löschen. Entscheidungen Roman: Historie bleibt, Bestand beim Start, Wächter ja.
+
+---
+
 ## 2026-12-12 18:40 -- Capture / Captured: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
 
 **Type:** Capture
