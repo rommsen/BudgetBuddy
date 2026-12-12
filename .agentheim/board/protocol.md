@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:32 -- Modeling / Refined: banking-import-fw53m - Karten Comdirect und ING: Stand nachlesen, verlorene Antworten gelb
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** LoadBankStatus nach Zugangsdaten speichern und nach Abruf auf Einstellungen, vier verlorene Antworten gelb mit festen Sätzen, ING-Aufrufe über SettingsPorts, BankDisconnect mit eigenem Fall, IngCredentialsSaved trägt das Gesendete, TAN-Fehler auf dem Server in drei Fälle. Entscheidungen Roman: Sätze wie vorgeschlagen, drei Fälle.
+
+---
+
 ## 2026-12-12 21:13 -- Modeling / Promoted: banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
 
 **Type:** Modeling / Promote
