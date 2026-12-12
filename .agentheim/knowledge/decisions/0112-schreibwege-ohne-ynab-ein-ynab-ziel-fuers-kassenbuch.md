@@ -183,8 +183,8 @@ weiter“ der Karte „YNAB Verbindung“ in den Einstellungen, mit Rückfrage u
 der Fall ohne YNAB-Ziel in der Produktion einen Aufrufer: sobald Roman bestätigt hat, folgen alle Stellen aus dem Nachtrag
 ynab-sync-t62zr. Ablauf (`LeaveYnab.leaveYnabWith`, eine eigene Sperre, zwei gleichzeitige Aufrufe ergeben einen Lauf):
 1. Ist der Schalter schon gesetzt, ändert sich nichts, das Ergebnis nennt den ersten Zeitpunkt.
-2. Mit letztem Abruf läuft zuerst der Spiegel über den Weg von „Jetzt spiegeln“ (`mirrorYnabBudget`). Scheitert er,
-   wird nichts gesetzt und nichts deaktiviert; die Karte bietet danach „Ohne letzten Abruf umschalten“ an, das nach dem
+2. Mit letztem Abgleich läuft zuerst der Spiegel über den Weg von „Jetzt spiegeln“ (`mirrorYnabBudget`). Scheitert er,
+   wird nichts gesetzt und nichts deaktiviert; die Karte bietet danach „Ohne letzten Abgleich umschalten“ an, das nach dem
    letzten gelungenen Spiegel-Lauf weitermacht.
 3. Unter der Sperre der Kategorie-Befehle deaktiviert BB jede in YNAB ausgeblendete Kategorie und Gruppe, die in BB noch
    aktiv ist, mit den Prüfungen der Seite Kategorien (ADR 0088 Punkt 2, ADR 0111 Punkt 8); lehnt die Prüfung ab, bleibt
