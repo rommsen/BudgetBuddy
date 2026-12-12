@@ -438,6 +438,34 @@ let startSyncTests =
             | Some (Failed _) -> ()
             | other -> failtestf "Sitzung gescheitert erwartet: %A" other
 
+        // banking-import-zm271: seit die Meldung ein fester deutscher Satz ist, standen Status und Code eines
+        // Bankfehlers im Abruf von Hand in keinem Log mehr; geloggt wurde nur ein gescheitertes Kassenbuch-Schreiben.
+        testCase "ein Bankfehler im Abruf von Hand schreibt Status und Code ins Server-Log" <| fun () ->
+            let probe = Probe(connected)
+            probe.FetchAnswer <- Error (ComdirectError.NetworkError (503, "service_unavailable"))
+            match startSyncWith (probe.Build()) |> run with
+            | Error (SyncError.TransactionFetchFailed _) -> ()
+            | other -> failtestf "TransactionFetchFailed erwartet: %A" other
+            Expect.exists probe.ImportLog (fun line -> line.Contains "HTTP 503, Code service_unavailable") "Status und Code im Log"
+
+        // banking-import-zm271: eine abgelehnte Anmeldung beim Start einer Challenge stand in keinem Log.
+        testCase "eine gescheiterte Challenge im Abruf von Hand schreibt Status und Code ins Server-Log" <| fun () ->
+            let probe = Probe(Disconnected)
+            probe.LoginAnswer <- Error (ComdirectError.AuthenticationFailed "HTTP 401: invalid_client")
+            match startSyncWith (probe.Build()) |> run with
+            | Error (SyncError.ComdirectAuthFailed _) -> ()
+            | other -> failtestf "ComdirectAuthFailed erwartet: %A" other
+            Expect.exists probe.ImportLog (fun line -> line.Contains "HTTP 401: invalid_client") "Status und Code im Log"
+
+        // banking-import-zm271: eine gescheiterte TAN-Bestätigung im Abruf stand in keinem Log.
+        testCase "eine gescheiterte TAN-Bestätigung im Abruf schreibt den Grund ins Server-Log" <| fun () ->
+            let probe = Probe(pendingChallenge)
+            probe.ConfirmAnswer <- Error (ComdirectError.NetworkError (502, "bad_gateway"))
+            let ports = probe.Build()
+            let session = probe.Sessions.Open AwaitingTan
+            confirmTanWith ports session.Id |> run |> ignore
+            Expect.exists probe.ImportLog (fun line -> line.Contains "HTTP 502, Code bad_gateway") "Status und Code im Log"
+
         testCase "eine abgeschlossene Sitzung blockiert keinen neuen Sync" <| fun () ->
             let probe = Probe(connected)
             let finished = probe.Sessions.Open Completed

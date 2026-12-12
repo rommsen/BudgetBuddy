@@ -697,15 +697,14 @@ type private ComdirectLeg =
 let private comdirectProblem (message: string) (error: SyncError) : ComdirectLeg =
     ComdirectRan (BankRan (emptyFetchCounts, Some message), Some error)
 
-/// Der Comdirect-Teil nach dem Abruf. Ein gescheitertes Kassenbuch-Schreiben schreibt seinen Grund ins Server-Log, die
-/// Meldung trägt nur die Anzahl.
+/// Der Comdirect-Teil nach dem Abruf. Jeder gescheiterte Abruf schreibt sein Detail ins Server-Log (`failureLogDetail`):
+/// beim Bankfehler Status und Code, beim Kassenbuch-Schreiben den Grund. Die Meldung trägt beides nicht
+/// (banking-import-zm271).
 let private comdirectLegOf (log: string -> unit) (outcome: FetchOutcome) : ComdirectLeg =
     match outcome with
     | Booked counts -> ComdirectRan (BankRan (counts, None), None)
     | FetchFailed failure ->
-        match failure with
-        | BookingFailed _ -> log $"Comdirect-Abruf gescheitert: {failureLogDetail failure}"
-        | _ -> ()
+        log $"Comdirect-Abruf gescheitert: {failureLogDetail failure}"
         let message, error = describeFailure failure
         comdirectProblem message error
     | SessionGone -> ComdirectGone
@@ -740,6 +739,8 @@ let private requireTan (ports: ImportPorts) (credentials: ComdirectSettings) (se
         ports.Sessions.SetStatus AwaitingTan
         match! ports.Sources.Bank.StartAuth (fun () -> isCurrent ports sessionId) credentials with
         | Error error ->
+            // Status und Code nur ins Log, die Meldung ist ein fester Satz (banking-import-zm271).
+            ports.Log $"Comdirect-Anmeldung gescheitert: {bankErrorLogDetail error}"
             let message = ports.Sources.Bank.DescribeError error
             return comdirectProblem message (SyncError.ComdirectAuthFailed message)
         | Ok None -> return ComdirectGone
@@ -934,6 +935,7 @@ let confirmTanWith (ports: ImportPorts) (sessionId: SyncSessionId) : Async<SyncR
                 try
                     match! ports.Sources.Bank.CompleteAuth () with
                     | Error error ->
+                        ports.Log $"Comdirect-TAN-Bestätigung gescheitert: {bankErrorLogDetail error}"
                         let message = ports.Sources.Bank.DescribeError error
                         return! finishRun ports sessionId (BankRan (emptyFetchCounts, Some message)) (Some (SyncError.ComdirectAuthFailed message))
                     | Ok () when not (isCurrent ports sessionId) -> return Error (sessionNotFound sessionId)
