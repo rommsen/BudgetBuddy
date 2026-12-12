@@ -793,7 +793,7 @@ module Settings =
         Encrypt = fun plain ->
             if Encryption.hasConfiguredKey readEnvironment then Encryption.encrypt plain
             else Error "BUDGETBUDDY_ENCRYPTION_KEY fehlt"
-        Log = fun line -> printfn "%s" line
+        Log = fun line -> eprintfn "%s" line
     }
 
     /// Verschlüsselt beim Serverstart den Bestand von Client-ID und Benutzername der Comdirect (banking-import-t76d4).

@@ -270,18 +270,30 @@ let testYnabConnectionWith
             return Ok (details |> Array.choose Result.toOption |> List.ofArray)
 }
 
+/// Status und Code eines Comdirect-Fehlers aus den Einstellungen ins Server-Log (`bankErrorLogDetail`, nie ein
+/// Antwortrumpf). Die Seite bekommt nur den festen Satz (banking-import-zm271).
+let private logComdirectSettingsError (operation: string) (error: ComdirectError) : unit =
+    eprintfn "Comdirect: %s gescheitert: %s" operation (BankPort.bankErrorLogDetail error)
+
 /// „Ich habe bestätigt“ der Karte Comdirect. `confirmTan` ist der Port für `ComdirectAuthSession.confirmTan`. Nur
 /// abgelehnte Zugangsdaten heißen „ungültig“; eine abgelehnte oder abgelaufene TAN ist ein eigener Fehler, ein Fehler
 /// auf dem Weg (Netz, Sitzung, Antwort) trägt den Satz der Bank (banking-import-fw53m).
 let confirmComdirectTanWith (confirmTan: unit -> Async<ComdirectResult<unit>>) : Async<SettingsResult<unit>> = async {
     match! confirmTan () with
     | Ok () -> return Ok ()
-    | Error (ComdirectError.InvalidCredentials | ComdirectError.AuthenticationFailed _ as comdirectError) ->
-        return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
-    | Error (ComdirectError.TanRejected | ComdirectError.TanChallengeExpired) ->
-        return Error SettingsError.ComdirectTanRejected
-    | Error (ComdirectError.NetworkError _ | ComdirectError.SessionExpired | ComdirectError.InvalidResponse _ as comdirectError) ->
-        return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
+    | Error comdirectError ->
+        logComdirectSettingsError "confirm_comdirect_tan" comdirectError
+        match comdirectError with
+        | ComdirectError.InvalidCredentials
+        | ComdirectError.AuthenticationFailed _ ->
+            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
+        | ComdirectError.TanRejected
+        | ComdirectError.TanChallengeExpired ->
+            return Error SettingsError.ComdirectTanRejected
+        | ComdirectError.NetworkError _
+        | ComdirectError.SessionExpired
+        | ComdirectError.InvalidResponse _ ->
+            return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
 }
 
 /// Verbindungstest (ADR 0071 Punkt 2): bei `Connected` liest er die erste Umsatzseite der
@@ -303,6 +315,7 @@ let testComdirectConnectionWith
             match! ComdirectAuthSession.fetchFirstTransactionsPageWith ports now configuredId with
             | Ok _ -> return Ok BankConnectionActive
             | Error comdirectError ->
+                logComdirectSettingsError "test_comdirect_connection" comdirectError
                 return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
     | BankConnection.Disconnected
     | BankConnection.ChallengePending _ ->
@@ -324,6 +337,7 @@ let testComdirectConnectionWith
             }
             match! ComdirectAuthSession.startChallengeWith ports credentials with
             | Error comdirectError ->
+                logComdirectSettingsError "test_comdirect_connection" comdirectError
                 return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
             | Ok challenge ->
                 return Ok (TanChallengeStarted challenge.Id)
