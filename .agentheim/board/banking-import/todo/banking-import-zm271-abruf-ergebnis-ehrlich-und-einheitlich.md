@@ -1,7 +1,7 @@
 ---
 id: banking-import-zm271
 title: "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
-status: backlog
+status: todo
 type: bug
 context: banking-import
 created: 2026-12-12

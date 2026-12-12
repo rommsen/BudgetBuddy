@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 22:04 -- Modeling / Promoted: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 22:04 -- Modeling / Refined: banking-import-zm271 - Ergebnis von Abrufen: ehrlicher Kopf, ein Wort für Duplikate, deutsche Sätze
 
 **Type:** Modeling / Refine
