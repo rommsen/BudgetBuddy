@@ -1077,25 +1077,26 @@ type DetailNotice =
     /// `busy`: der Aufruf läuft.
     | PayeeNotice of PayeeHint * busy: bool
 
-/// Die gelbe Leiste einer wartenden Buchung (Abweichung (e) zum Prototyp Version 17).
-let possibleDuplicateNoticeBadge = "Vielleicht doppelt."
+/// Die gelbe Leiste einer wartenden Buchung (Abweichung (e) zum Prototyp Version 17). Das unsichere Duplikat heißt
+/// überall „Vielleicht doppelt“, in der Zeile kurz „doppelt?“ (Entscheidung Roman, 2026-12-12, banking-import-zm271).
+let possibleDuplicateNoticeBadge = "Vielleicht doppelt"
 let possibleDuplicateNoticeReason = "Geht erst nach deiner Entscheidung nach YNAB."
 /// Der Satz der gelben Leiste ohne YNAB-Ziel (banking-import-m7b3z): die Buchung geht nirgends hin.
 let possibleDuplicateNoticeReasonWithoutYnab = "Wartet auf deine Entscheidung."
 /// Die gelbe Zeile der Duplikat-Karte im Durchgehen, mit und ohne YNAB-Ziel.
-let reviewDuplicateMetaText = "Möglicherweise doppelt · noch nicht in YNAB"
-let reviewDuplicateMetaTextWithoutYnab = "Möglicherweise doppelt"
+let reviewDuplicateMetaText = "Vielleicht doppelt · noch nicht in YNAB"
+let reviewDuplicateMetaTextWithoutYnab = "Vielleicht doppelt"
 
-/// Die Texte einer wartenden Buchung: die gelbe Zeile der Duplikat-Karte und der Satz der gelben Leiste im Detail.
-type HeldDuplicateTexts = { CardMeta: string; NoticeReason: string }
+/// Die Texte einer wartenden Buchung: die gelbe Zeile der Duplikat-Karte, Plakette und Satz der gelben Leiste im Detail.
+type HeldDuplicateTexts = { CardMeta: string; NoticeBadge: string; NoticeReason: string }
 
 /// Welche Texte eine wartende Buchung zeigt (banking-import-m7b3z): wartet sie auf YNAB (`AwaitsYnab`, ledger-w3r9d),
 /// nennen beide YNAB, ohne YNAB-Ziel nicht. Rein, die View ruft sie nur auf.
 let heldDuplicateTextsFor (awaitsYnab: bool) : HeldDuplicateTexts =
     if awaitsYnab then
-        { CardMeta = reviewDuplicateMetaText; NoticeReason = possibleDuplicateNoticeReason }
+        { CardMeta = reviewDuplicateMetaText; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReason }
     else
-        { CardMeta = reviewDuplicateMetaTextWithoutYnab; NoticeReason = possibleDuplicateNoticeReasonWithoutYnab }
+        { CardMeta = reviewDuplicateMetaTextWithoutYnab; NoticeBadge = possibleDuplicateNoticeBadge; NoticeReason = possibleDuplicateNoticeReasonWithoutYnab }
 
 /// Der Zeitpunkt, an dem die Buchung weggenommen wurde: der jüngste Historie-Eintrag mit `Removes`
 /// (ledger-k2p9w); ohne geladene Historie `None`.
@@ -1269,7 +1270,7 @@ let private noticeView
     | PossibleDuplicateNotice ->
         Detail.notice
             { Tone = Detail.NoticeYellow
-              Badge = possibleDuplicateNoticeBadge
+              Badge = (heldDuplicateTextsFor entry.AwaitsYnab).NoticeBadge
               Reason = (heldDuplicateTextsFor entry.AwaitsYnab).NoticeReason
               Action = None }
     | NotInYnabNotice reason ->

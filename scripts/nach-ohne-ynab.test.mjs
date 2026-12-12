@@ -155,7 +155,7 @@ test("[flow:nach-ohne-ynab] Nach dem Umschalten steht auf keiner Seite YNAB, die
   await page.getByText("Bauhaus", { exact: true }).first().waitFor();
   await expectNoYnab(page, "Übersicht");
   await page.getByRole("button", { name: "Abrufen" }).locator("visible=true").first().click();
-  await page.locator('[data-testid="fetch-done"]').getByText("1 unsicheres wartet auf dich.", { exact: false }).waitFor();
+  await page.locator('[data-testid="fetch-done"]').getByText("1 vielleicht doppelt, wartet auf dich.", { exact: false }).waitFor();
   await expectNoYnab(page, "Abruf-Karte");
   await page.getByRole("button", { name: "Später" }).click();
 

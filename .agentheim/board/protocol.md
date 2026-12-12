@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 23:33 -- Task verified and completed: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
+
+**Type:** Work / Task completion
+**Task:** banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
+**Summary:** Abruf-Ergebnis ehrlich bei nicht abgerufener Bank, „Vielleicht doppelt“ überall, deutsche Comdirect-Sätze, „Erneut abrufen“
+**Duration:** 46m
+**Verification:** PASS (iteration 1)
+**Files changed:** 25
+**Tests added:** 9
+**ADRs written:** none
+
+---
+
 ## 2026-12-12 22:58 -- Task verified and completed: banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
 
 **Type:** Work / Task completion

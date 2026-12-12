@@ -293,8 +293,8 @@ let private resultRow (row: ResultRow) =
 /// Ergebnis in einem Sheet oder Dialog mit Zeilen darunter (Skizze ING, Board `SheetBeide`, banking-import-kxjj1): eine
 /// Karte mit Rahmen, links bündig, Kopf 18 px halbfett (gelungen in Grün, §2), darunter der Satz 14 px gedämpft, dann je
 /// Zeile links ein Name und rechts ein Wert in Mono, durch eine Linie getrennt. Eine Zeile mit Problem ist rot, bei einem
-/// Teilerfolg nur ihr Satz darunter, eine übersprungene gedämpft. Das Ganze ist `role status` mit `aria-live polite`, wie
-/// `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird. Die Zeilen tragen keine eigene
+/// Teilerfolg nur ihr Satz darunter, eine übersprungene gedämpft. Ein leerer Satz entfällt. Das Ganze ist `role status`
+/// mit `aria-live polite`, wie `sheetMessage`, damit der Wechsel von „Rufe ab…“ zum Ergebnis vorgelesen wird. Die Zeilen tragen keine eigene
 /// Live-Region (`role="alert"`): verschachtelt in der äußeren würde ihr Satz doppelt vorgelesen.
 let sheetResult (testId: string) (success: bool) (title: string) (description: string) (rows: ResultRow list) =
     Html.div [
@@ -307,7 +307,9 @@ let sheetResult (testId: string) (success: bool) (title: string) (description: s
                 prop.className $"""{FontSizes.resultTitle} {FontWeights.semibold} {(if success then Colors.success else Colors.textPrimary)}"""
                 prop.text title
             ]
-            Html.p [ prop.className $"{FontSizes.sm} {Colors.textSecondary}"; prop.text description ]
+            // Ohne Satz („Nichts abgerufen“, banking-import-zm271) kein leerer Absatz: er hielte nur den Abstand.
+            if description <> "" then
+                Html.p [ prop.className $"{FontSizes.sm} {Colors.textSecondary}"; prop.text description ]
             yield! rows |> List.map resultRow
         ]
     ]

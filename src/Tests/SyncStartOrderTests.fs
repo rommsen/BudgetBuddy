@@ -98,6 +98,8 @@ type private Walk = {
     Closes: int
     Confirms: int
     Cancels: int
+    /// „Erneut abrufen“ im Fehlerzustand (banking-import-zm271).
+    Retries: int
     Lost: int
 }
 
@@ -165,6 +167,9 @@ let private apply (path: string list) (msg: Msg) (walk: Walk) : Walk =
         | Opened, GoneShown ->
             if reads = readsBefore then fail path "Abrufen nach dem gezeigten Satz liest nicht"
             { walk with Gone = GoneDone }
+        | RetryRequested, GoneShown ->
+            if reads = readsBefore then fail path "Erneut abrufen nach dem gezeigten Satz liest nicht"
+            { walk with Gone = GoneDone }
         | _ -> walk
     { walk with Model = model }
 
@@ -209,6 +214,9 @@ let private events (walk: Walk) : (string * Msg option * (Walk -> Walk)) list =
           "Ich habe bestätigt", Some ConfirmTan, (fun w -> { w with Confirms = w.Confirms + 1 })
       if walk.Model.IsOpen && walk.Cancels < 1 && sheetScreen walk.Model = TanScreen && not walk.PendingConfirm then
           "Abbrechen", Some CancelSync, (fun w -> { w with Cancels = w.Cancels + 1 })
+      // banking-import-zm271: „Erneut abrufen“ geht denselben Weg wie „Abrufen“ und hält dieselben Regeln.
+      if walk.Model.IsOpen && walk.Retries < 1 && (match sheetScreen walk.Model with ErrorScreen _ -> true | _ -> false) then
+          "Erneut abrufen", Some RetryRequested, (fun w -> { w with Retries = w.Retries + 1 })
       if walk.PendingCancel then
           "Abbruch-Antwort", Some (SyncCancelled (Ok ())), (fun w -> { w with PendingCancel = false })
           "Abbruch-Antwort Fehler", Some (SyncCancelled (Error (SyncError.DatabaseError ("cancel_sync", "weg")))), (fun w -> { w with PendingCancel = false }) ]
@@ -263,6 +271,7 @@ let private explore (initial: SyncSession option) : int * bool =
           Closes = 0
           Confirms = 0
           Cancels = 0
+          Retries = 0
           Lost = 0 }
     visit [] start
     ends, goneDone

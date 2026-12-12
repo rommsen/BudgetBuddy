@@ -223,7 +223,8 @@ type private Probe(accounts: IngImportAccount list, respond: string -> string ->
                     | Some candidates -> return candidates
                     | None -> return! Ledger.Persistence.loadDuplicateCandidates account fromDay
                 | None -> return! Ledger.Persistence.loadDuplicateCandidates account fromDay }
-            BankBalance = { Record = (fun account balance -> this.RecordBalance account balance); Log = this.LogLines.Enqueue } }
+            BankBalance = { Record = (fun account balance -> this.RecordBalance account balance); Log = this.LogLines.Enqueue }
+            Log = this.LogLines.Enqueue }
         Settings = this.SettingsPorts
         TargetOf = fun account -> targets[account.Iban].Target account
         BookedOf = fun account days -> async {
@@ -980,7 +981,8 @@ let liveProbeTests =
                             Clock = fun () -> DateTime.UtcNow
                             Today = fun () -> today
                             DuplicateCandidates = fun _ _ -> async.Return []
-                            BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore } }
+                            BankBalance = { Record = (fun _ _ -> async.Return ()); Log = ignore }
+                            Log = ignore }
                         Settings = settingsPorts
                         TargetOf = fun account ->
                             { Name = "ING " + kindName account.Kind

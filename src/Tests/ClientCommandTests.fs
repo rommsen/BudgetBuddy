@@ -145,8 +145,8 @@ let tests =
         ]
         testList "Hinweis zur Bankverbindung" [
             test "der Stand nennt den nächsten Sync, ein Lesefehler sagt nicht lesbar, beim Laden steht nichts" {
-                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankDisconnected)) (Some "Nächster Sync braucht eine TAN") "getrennt"
-                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankConnected)) (Some "Nächster Sync ohne TAN") "verbunden"
+                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankDisconnected)) (Some "Nächster Abruf braucht eine TAN") "getrennt"
+                Expect.equal (Components.BankConnectionBadge.hintFor (Success BankConnected)) (Some "Nächster Abruf ohne TAN") "verbunden"
                 Expect.equal (Components.BankConnectionBadge.hintFor (Failure "500")) (Some "Stand der Bankverbindung nicht lesbar") "nicht lesbar"
                 Expect.equal (Components.BankConnectionBadge.hintFor Loading) None "lädt"
                 Expect.equal (Components.BankConnectionBadge.hintFor NotAsked) None "noch nicht gefragt"

@@ -68,7 +68,6 @@ let tests =
         testCase "das Detail zeigt die gelbe Leiste ohne Aktion" <| fun () ->
             Expect.equal (detailNoticeFor None NotAsked (held 1)) (Some PossibleDuplicateNotice) "Leiste"
             Expect.equal (detailNoticeActionMsg (held 1).Id PossibleDuplicateNotice) None "kein Erneut senden"
-            Expect.equal possibleDuplicateNoticeBadge "Vielleicht doppelt." "Wort"
             Expect.equal possibleDuplicateNoticeReason "Geht erst nach deiner Entscheidung nach YNAB." "Satz"
             match detailNoticeFor None NotAsked (entryOf 1) with
             | Some (NotInYnabNotice _) -> ()
@@ -78,11 +77,11 @@ let tests =
         testCase "Karte und Leiste der wartenden Buchung: mit YNAB-Ziel die YNAB-Texte, ohne Ziel ohne YNAB" <| fun () ->
             Expect.equal
                 (heldDuplicateTextsFor true)
-                { CardMeta = "Möglicherweise doppelt · noch nicht in YNAB"; NoticeReason = "Geht erst nach deiner Entscheidung nach YNAB." }
+                { CardMeta = "Vielleicht doppelt · noch nicht in YNAB"; NoticeBadge = "Vielleicht doppelt"; NoticeReason = "Geht erst nach deiner Entscheidung nach YNAB." }
                 "mit Ziel"
             Expect.equal
                 (heldDuplicateTextsFor false)
-                { CardMeta = "Möglicherweise doppelt"; NoticeReason = "Wartet auf deine Entscheidung." }
+                { CardMeta = "Vielleicht doppelt"; NoticeBadge = "Vielleicht doppelt"; NoticeReason = "Wartet auf deine Entscheidung." }
                 "ohne Ziel"
 
         testCase "jede Aktion im Detail und an der Zeile ist mit dem Satz aus ADR 0093 gesperrt" <| fun () ->

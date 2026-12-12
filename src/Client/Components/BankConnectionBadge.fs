@@ -6,7 +6,7 @@ open Shared.Domain
 open Client
 open Client.DesignSystem
 
-// Der Stand der Bankverbindung als `Badge`, für Einstellungen und SyncFlow. Persistenter Status
+// Der Stand der Bankverbindung als `Badge`, für Einstellungen und das Sheet „Abrufen“. Persistenter Status
 // gehört laut Styleguide in ein Badge, nie in einen Toast.
 
 /// Liest den Stand, lesend und deshalb über `Retry.reading`.
@@ -26,9 +26,9 @@ let label (status: BankConnectionStatus) : string =
 /// Was der Stand für den nächsten Sync bedeutet.
 let nextSyncHint (status: BankConnectionStatus) : string =
     match status with
-    | BankConnected -> "Nächster Sync ohne TAN"
+    | BankConnected -> "Nächster Abruf ohne TAN"
     | BankChallengePending -> "Push-TAN wartet auf Bestätigung"
-    | BankDisconnected -> "Nächster Sync braucht eine TAN"
+    | BankDisconnected -> "Nächster Abruf braucht eine TAN"
 
 /// Die Push-TAN steht in der Karte Comdirect und im Sheet „Abrufen“ mit demselben Text und demselben Knopf
 /// (`ErrorDisplay.noticeWithLead`, Styleguide §8, banking-import-kqj13).
