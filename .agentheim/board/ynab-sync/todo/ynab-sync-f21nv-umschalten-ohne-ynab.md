@@ -1,7 +1,7 @@
 ---
 id: ynab-sync-f21nv
 title: "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)"
-status: backlog
+status: todo
 type: feature
 context: ynab-sync
 created: 2026-12-11

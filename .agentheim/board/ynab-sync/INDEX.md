@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 0
+- **Backlog:** 3
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 16
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ynab-sync-f21nv** — "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)" (feature) — `todo/ynab-sync-f21nv-umschalten-ohne-ynab.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -46,7 +47,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ynab-sync-f21nv** — "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage ohne Rückweg, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren, bei Fehlschlag Ausweg ohne letzten Lauf (Etappe 4 Punkt 7, Teil 2)" (feature) — `backlog/ynab-sync-f21nv-umschalten-ohne-ynab.md`
 - **ynab-sync-hvgyk** — "Ohne YNAB verschwindet YNAB aus der Oberfläche: Texte, Knöpfe, Einstellungen und Hinweise (Etappe 4 Punkt 7)" (feature) — `backlog/ynab-sync-hvgyk-ynab-verschwindet-aus-der-oberflaeche.md`
 - **ynab-sync-k9r4v** — "Kann-Sammlung ynab-sync" (chore) — `backlog/ynab-sync-k9r4v-kann-sammlung-ynab-sync.md`
 <!-- backlog-list:end -->
