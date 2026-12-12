@@ -209,6 +209,68 @@ let leaveYnabTests =
             Expect.isEmpty (layout connect).Deactivated "nichts deaktiviert"
             Expect.equal (hiddenCount connect) 0L "Merkmal überall 0"
 
+        // Review zu ynab-sync-f21nv: das Deaktivieren schrieb vor der Transaktion des Umschaltens. Scheiterte danach ein
+        // Schreibschritt, blieben die Kategorien deaktiviert, obwohl nicht umgeschaltet war.
+        testCase "scheitert ein Schreibschritt beim Umschalten, ist nichts deaktiviert, das Merkmal unverändert und „ohne YNAB“ nicht gesetzt" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let failingSwitch (_: SqliteConnection) (_: SqliteTransaction) : unit = failwith "Platte voll"
+            let result = Categories.leaveYnabInListWith connect withMoney month now failingSwitch |> run
+            Expect.equal result (Error Categories.LeaveYnabNotSavedText) "nicht festgehalten"
+            let layout = layout connect
+            Expect.isEmpty layout.Deactivated "keine Kategorie deaktiviert"
+            Expect.isEmpty layout.DeactivatedGroups "keine Gruppe deaktiviert"
+            Expect.equal (hiddenCount connect) 4L "Merkmal unverändert"
+            Expect.isNone (since connect) "nichts gesetzt"
+
+        // Review zu ynab-sync-f21nv: ein Spiegel-Lauf im Hintergrund, der sein Ziel und BBs Liste vor dem Umschalten
+        // gelesen hatte, schrieb YNABs Merkmal „ausgeblendet“ danach wieder; die Kategorien mit Geld verschwanden aus Seite
+        // und Picker, ohne Rückweg.
+        testCase "ein Spiegel-Lauf, der vor dem Umschalten begann, schreibt danach kein „ausgeblendet“ in die Kategorienliste" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let port = { CategoryList.portWith connect with Log = ignore }
+            let afterFetch = CategoryList.prepareMirrorWith port now |> run
+            Expect.isOk (leave connect (okMirror ()) withMoney false) "umgeschaltet"
+            let entry id name : Server.YnabClient.YnabListedCategoryEntry =
+                { Id = id; Name = name; Hidden = true; Deleted = false; Internal = false }
+            let ynab : Server.YnabClient.YnabListedGroup list =
+                [ { Id = wohnen; Name = "Wohnen"; Hidden = false; Deleted = false
+                    Categories = [ entry miete "Miete"; entry strom "Strom"; { entry internet "Internet" with Hidden = false } ] }
+                  { Id = alt; Name = "Alt"; Hidden = true; Deleted = false; Categories = [ { entry geruempel "Gerümpel" with Hidden = false } ] } ]
+            afterFetch ynab |> run
+            Expect.equal (hiddenCount connect) 0L "kein „ausgeblendet“ nach dem Umschalten"
+
+        // Review zu ynab-sync-f21nv: die Transaktion des Umschaltens läuft unter der Schreib-Sperre des Spiegels, damit
+        // ein Spiegel-Lauf nicht zwischen seiner Prüfung auf „ohne YNAB“ und seinem Schreiben umgeschaltet wird.
+        testCase "hält ein Spiegel-Lauf die Schreib-Sperre, schreibt das Umschalten erst danach" <| fun () ->
+            let anchor, connect = filledDb ()
+            use _ = anchor
+            let held = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let release = TaskCompletionSource<unit>(TaskCreationOptions.RunContinuationsAsynchronously)
+            let mirror =
+                Ledger.CommandHandlers.WriteGuard.exclusive (async {
+                    held.SetResult()
+                    do! release.Task |> Async.AwaitTask
+                })
+                |> Async.StartAsTask
+            try
+                Expect.isTrue (held.Task.Wait(TimeSpan.FromSeconds 10.)) "der Spiegel hält die Sperre"
+                let switching = Server.LeaveYnab.leaveYnabWith connect (okMirror ()).Run withMoney month now false |> Async.StartAsTask
+                Expect.isTrue
+                    (SpinWait.SpinUntil((fun () -> switching.IsCompleted || Ledger.CommandHandlers.WriteGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
+                    "das Umschalten wartet oder ist fertig"
+                Expect.isFalse switching.IsCompleted "das Umschalten wartet auf die Sperre"
+                Expect.isNone (since connect) "noch nichts gesetzt"
+                Expect.isEmpty (layout connect).Deactivated "noch nichts deaktiviert"
+                release.SetResult()
+                Expect.isTrue (switching.Wait(TimeSpan.FromSeconds 10.)) "das Umschalten endet"
+                Expect.isOk switching.Result "umgeschaltet"
+                Expect.equal (since connect) (Some nowText) "danach gesetzt"
+            finally
+                release.TrySetResult() |> ignore
+                mirror.Wait(TimeSpan.FromSeconds 10.) |> ignore
+
         testCase "ist „ohne YNAB“ schon gesetzt, bleibt in beiden Varianten der erste Zeitpunkt, kein Spiegel, nichts deaktiviert" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor

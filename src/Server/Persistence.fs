@@ -697,6 +697,11 @@ module Settings =
         conn.Query<string>("SELECT value FROM settings WHERE key = @Key AND encrypted = 0", {| Key = key |})
         |> Seq.tryHead
 
+    /// `getPlainOn` in der Transaktion `tx` des Aufrufers.
+    let getPlainInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (key: string) : string option =
+        conn.Query<string>("SELECT value FROM settings WHERE key = @Key AND encrypted = 0", {| Key = key |}, tx)
+        |> Seq.tryHead
+
     /// Setzt einen unverschlüsselten Wert in der Transaktion `tx` des Aufrufers, gestempelt mit `updatedAt` (UTC).
     let setPlainInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (key: string) (value: string) (updatedAt: DateTime) : unit =
         conn.Execute(

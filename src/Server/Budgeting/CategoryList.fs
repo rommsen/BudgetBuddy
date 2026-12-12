@@ -698,6 +698,26 @@ let seedOn (conn: SqliteConnection) : unit =
 // Spiegel-Lauf
 // ============================================
 
+/// Der Upsert des Spiegel-Laufs (ynab-sync-f21nv, Review): prüft in derselben Transaktion, ob BB ohne YNAB läuft, und
+/// schreibt dann nichts. Ein Lauf, der sein Ziel vor dem Umschalten aufgelöst hat, schreibt YNABs Merkmal
+/// „ausgeblendet“ so nicht wieder. Der Spiegel schreibt unter `WriteGuard`, das Umschalten seine Transaktion ebenso
+/// (`Categories.leaveYnabInListWith`), beide Prüfungen sehen also einen festen Stand. Ohne Tabelle `settings` gilt
+/// „mit YNAB“. `false`, wenn nichts geschrieben wurde.
+let upsertUnlessWithoutYnabOn (conn: SqliteConnection) (rows: ListedGroup list * ListedCategory list) : bool =
+    if conn.State <> Data.ConnectionState.Open then
+        conn.Open()
+    let hasSettings = tableExists conn "settings"
+    use tx = conn.BeginTransaction()
+    let withoutYnab =
+        hasSettings
+        && Server.YnabTarget.isWithoutYnab (Core.Settings.getPlainInTransaction conn tx Server.YnabTarget.WithoutYnabSettingKey)
+    if withoutYnab then
+        false
+    else
+        upsertInTransaction conn tx rows
+        tx.Commit()
+        true
+
 /// Was der Spiegel-Lauf für die Liste braucht, als Port, damit Tests einen Fake einsetzen.
 type MirrorPort = {
     Load: unit -> Async<CategoryList>
@@ -719,7 +739,8 @@ let portWith (connect: unit -> SqliteConnection) : MirrorPort = {
         fun rows ->
             async {
                 use conn = connect ()
-                upsertOn conn rows
+                if not (upsertUnlessWithoutYnabOn conn rows) then
+                    eprintfn "Kategorienliste: Upsert übersprungen, BB läuft ohne YNAB"
             }
     Record =
         fun recordedAt rows ->

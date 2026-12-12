@@ -119,34 +119,66 @@ let createCategoryLayoutSchemaOn (conn: SqliteConnection) : unit =
     )
     |> ignore
 
-/// Deaktiviert (`active = false`) oder aktiviert die Kategoriegruppe in BB (budgeting-nyx75). Der eigene Zustand ihrer
-/// Kategorien und BBs Reihenfolge bleiben unberührt, Aktivieren bringt so den Stand davor zurück.
-let setCategoryGroupActiveOn (conn: SqliteConnection) (groupId: Guid) (active: bool) (at: DateTime) : unit =
+/// Führt `write` in einer eigenen Transaktion auf `conn` aus.
+let private inOwnTransaction (conn: SqliteConnection) (write: SqliteTransaction -> unit) : unit =
+    if conn.State <> Data.ConnectionState.Open then
+        conn.Open()
+    use tx = conn.BeginTransaction()
+    write tx
+    tx.Commit()
+
+/// Deaktiviert (`active = false`) oder aktiviert die Kategoriegruppe in BB (budgeting-nyx75), in der Transaktion `tx`
+/// des Aufrufers (das Umschalten auf „ohne YNAB“ schreibt so alles in einer Transaktion, ynab-sync-f21nv). Der eigene
+/// Zustand ihrer Kategorien und BBs Reihenfolge bleiben unberührt, Aktivieren bringt so den Stand davor zurück.
+let setCategoryGroupActiveInTransaction
+    (conn: SqliteConnection)
+    (tx: SqliteTransaction)
+    (groupId: Guid)
+    (active: bool)
+    (at: DateTime)
+    : unit =
     conn.Execute(
         """INSERT INTO budget_category_group_layout (group_id, deactivated, updated_at)
            VALUES (@group_id, @deactivated, @at)
            ON CONFLICT(group_id) DO UPDATE SET deactivated = excluded.deactivated, updated_at = excluded.updated_at""",
         {| group_id = string groupId
            deactivated = (if active then 0 else 1)
-           at = at.ToString("o", CultureInfo.InvariantCulture) |}
+           at = at.ToString("o", CultureInfo.InvariantCulture) |},
+        tx
     )
     |> ignore
+
+/// `setCategoryGroupActiveInTransaction` in einer eigenen Transaktion.
+let setCategoryGroupActiveOn (conn: SqliteConnection) (groupId: Guid) (active: bool) (at: DateTime) : unit =
+    inOwnTransaction conn (fun tx -> setCategoryGroupActiveInTransaction conn tx groupId active at)
 
 /// Eine gemerkte Stelle: Gruppe, Kategorie, Position.
 [<CLIMutable>]
 type CategoryPositionRow = { group_id: string; category_id: string; position: int64 }
 
-/// Deaktiviert (`active = false`) oder aktiviert die Kategorie. Die gemerkte Stelle bleibt.
-let setCategoryActiveOn (conn: SqliteConnection) (categoryId: Guid) (active: bool) (at: DateTime) : unit =
+/// Deaktiviert (`active = false`) oder aktiviert die Kategorie, in der Transaktion `tx` des Aufrufers. Die gemerkte
+/// Stelle bleibt.
+let setCategoryActiveInTransaction
+    (conn: SqliteConnection)
+    (tx: SqliteTransaction)
+    (categoryId: Guid)
+    (active: bool)
+    (at: DateTime)
+    : unit =
     conn.Execute(
         """INSERT INTO budget_category_layout (category_id, deactivated, updated_at)
            VALUES (@category_id, @deactivated, @at)
            ON CONFLICT(category_id) DO UPDATE SET deactivated = excluded.deactivated, updated_at = excluded.updated_at""",
         {| category_id = string categoryId
            deactivated = (if active then 0 else 1)
-           at = at.ToString("o", CultureInfo.InvariantCulture) |}
+           at = at.ToString("o", CultureInfo.InvariantCulture) |},
+        tx
     )
     |> ignore
+
+/// `setCategoryActiveInTransaction` in einer eigenen Transaktion.
+let setCategoryActiveOn (conn: SqliteConnection) (categoryId: Guid) (active: bool) (at: DateTime) : unit =
+    inOwnTransaction conn (fun tx -> setCategoryActiveInTransaction conn tx categoryId active at)
 
 /// Merkt BBs Reihenfolge einer Gruppe, in einer Transaktion: jede genannte Kategorie bekommt Gruppe und Stelle,
 /// eine früher in der Gruppe gemerkte, die nicht mehr genannt ist, verliert ihre Stelle. Der Zustand deaktiviert
