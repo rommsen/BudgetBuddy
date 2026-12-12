@@ -447,7 +447,9 @@ let private confirmWith (answer: ComdirectResult<unit>) : SettingsResult<unit> =
     Server.Api.confirmComdirectTanWith (fun () -> async.Return answer) |> run
 
 // banking-import-fw53m (Entscheidung Roman, 2026-12-12): ein gescheitertes „Ich habe bestätigt“ hieß immer
-// „Comdirect-Zugangsdaten ungültig“, auch bei einem Netzfehler. Drei Gruppen, alle sieben Fälle aufgezählt.
+// „Comdirect-Zugangsdaten ungültig“, auch bei einem Netzfehler. Drei Gruppen, alle sieben Fehlerarten aufgezählt.
+// Nachtrag Review: auch BBs eigene Sätze in `AuthenticationFailed` (keine laufende Anmeldung, keine Challenge in der
+// Sitzung) hießen „ungültig“; sie sind ein Fehler auf dem Weg und tragen ihren Satz.
 [<Tests>]
 let confirmComdirectTanTests =
     testList "Bankverbindung: „Ich habe bestätigt“ ordnet die Fehler der Comdirect zu" [
@@ -458,20 +460,20 @@ let confirmComdirectTanTests =
               SettingsError.ComdirectCredentialsInvalid ("tan", Server.BankPort.comdirectErrorToString (ComdirectError.AuthenticationFailed "abgelehnt"))
               "abgelehnte TAN", ComdirectError.TanRejected, SettingsError.ComdirectTanRejected
               "abgelaufene TAN", ComdirectError.TanChallengeExpired, SettingsError.ComdirectTanRejected
-              "Netzfehler", ComdirectError.NetworkError (0, "timeout"),
+              "keine laufende Anmeldung", ComdirectError.AuthenticationFailed Server.ComdirectAuthSession.noActiveSessionText,
+              SettingsError.ComdirectConnectionTestFailed "Es läuft keine Anmeldung bei Comdirect. Noch einmal abrufen, dann kommt eine neue Push-TAN."
+              "keine Challenge in der Sitzung", ComdirectError.AuthenticationFailed Server.ComdirectClient.noChallengeInSessionText,
+              SettingsError.ComdirectConnectionTestFailed "Zur Anmeldung bei Comdirect fehlt die Push-TAN. Noch einmal abrufen."
+              "Netzfehler ohne Antwort", ComdirectError.NetworkError (0, "timeout"),
               SettingsError.ComdirectConnectionTestFailed "Comdirect hat nicht geantwortet. Später noch einmal abrufen."
+              "Netzfehler mit Störung", ComdirectError.NetworkError (503, "down"),
+              SettingsError.ComdirectConnectionTestFailed "Comdirect hat gerade eine Störung (Code down). Später noch einmal abrufen."
               "abgelaufene Sitzung", ComdirectError.SessionExpired,
               SettingsError.ComdirectConnectionTestFailed (Server.BankPort.comdirectErrorToString ComdirectError.SessionExpired)
               "unlesbare Antwort", ComdirectError.InvalidResponse "kaputt",
               SettingsError.ComdirectConnectionTestFailed (Server.BankPort.comdirectErrorToString (ComdirectError.InvalidResponse "kaputt")) ] do
             testCase $"{label}: das erwartete SettingsError" <| fun () ->
                 Expect.equal (confirmWith (Error error)) (Error expected) label
-
-        testCase "ein Netzfehler heißt nicht „ungültig“" <| fun () ->
-            match confirmWith (Error (ComdirectError.NetworkError (503, "down"))) with
-            | Error (SettingsError.ComdirectCredentialsInvalid _) -> failtest "Netzfehler als ungültige Zugangsdaten gemeldet"
-            | Error (SettingsError.ComdirectConnectionTestFailed _) -> ()
-            | other -> failtestf "Fehler auf dem Weg erwartet: %A" other
 
         testCase "eine bestätigte TAN ist ein Erfolg" <| fun () ->
             Expect.equal (confirmWith (Ok ())) (Ok ()) "Erfolg"
