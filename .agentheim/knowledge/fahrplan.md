@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-12 14:30. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-12 14:20. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
 gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv und ledger-k2p9w samt Review-Fixes.
 
