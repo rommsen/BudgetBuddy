@@ -273,7 +273,9 @@ let notice (props: NoticeProps) : ReactElement =
     let surface, variant =
         match props.Tone with
         | NoticeYellow -> "bg-attention/[0.07]", Badge.Warning
-        | NoticeNeutral -> "bg-surface-elevated", Badge.Neutral
+        // Grau mit der Tönung von `Badge.Neutral`: `bg-surface-elevated` war am Handy die Fläche des Sheets selbst
+        // und die Leiste damit unsichtbar.
+        | NoticeNeutral -> "bg-text-muted/10", Badge.Neutral
 
     Html.div [
         prop.role "status"

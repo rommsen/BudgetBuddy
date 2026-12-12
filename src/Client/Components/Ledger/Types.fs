@@ -480,7 +480,7 @@ let categoryChipText (names: string list) : string =
 type ReviewMarkRowState =
     /// Der Befehl (Setzen oder Erneut senden) ist unterwegs.
     | ReviewMarkSending
-    /// Der Befehl selbst scheiterte (unbekannte oder in YNAB gelöschte Buchung, Netz
+    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
     /// zum eigenen Server). Der Vermerk blieb unverändert.
     | ReviewMarkCommandFailed of message: string
 
@@ -600,8 +600,8 @@ type CategoryChangeHintRow = { Label: string; OldText: string option; NewText: s
 type CategoryRowState =
     /// Der Befehl (Ändern, Rückgängig oder Erneut senden) ist unterwegs.
     | CategorySending
-    /// Der Befehl selbst scheiterte (unbekannte oder in YNAB gelöschte Buchung, Netz zum
-    /// eigenen Server). Die Kategorie blieb unverändert.
+    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
+    /// zum eigenen Server). Die Kategorie blieb unverändert.
     | CategoryCommandFailed of message: string
 
 /// Der Hinweis "Kategorie nicht in YNAB" im Detail (Muster `ReviewMarkHint`).
@@ -775,8 +775,8 @@ let restoredNotInYnabNoteFor (hintTitle: string) (entryId: Guid) (field: DetailN
 type FlagRowState =
     /// Der Befehl (Zuweisen, Zurücknehmen, Rückgängig oder Erneut senden) ist unterwegs.
     | FlagSending
-    /// Der Befehl selbst scheiterte (unbekannte oder in YNAB gelöschte Buchung, Netz zum
-    /// eigenen Server). Das Flag blieb unverändert.
+    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, Netz
+    /// zum eigenen Server). Das Flag blieb unverändert.
     | FlagCommandFailed of message: string
 
 /// Der Hinweis "Flag nicht in YNAB" im Detail (Muster `CategoryHint`).
@@ -841,10 +841,12 @@ let lenaActionFor (lenaColor: RemoteData<string option>) (entry: LedgerEntryView
         | _ -> "Lena fragen", AssignLena
     let reason =
         if (heldLockReason entry).IsSome then heldLockReason entry
-        elif entry.Removal.IsSome then entry.Removal |> Option.map lenaRemovedReason
-        // Zurücknehmen braucht die Farbe nicht, nur das Zuweisen.
-        elif target = AssignLena then lenaColorBlockReason lenaColor
-        else None
+        else
+            match entry.Removal with
+            | Some removal -> Some (lenaRemovedReason removal)
+            // Zurücknehmen braucht die Farbe nicht, nur das Zuweisen.
+            | None when target = AssignLena -> lenaColorBlockReason lenaColor
+            | None -> None
     { Label = label; Target = target; DisabledReason = reason }
 
 /// Deutet ein rohes Flag wie der Lesepfad (`Ledger.QueryHandlers.ReadModel.flagOf`): der Name
@@ -898,8 +900,8 @@ let lenaFlagNote
 type MemoRowState =
     /// Der Befehl (Speichern, Rückgängig oder Erneut senden) ist unterwegs.
     | MemoSending
-    /// Der Befehl selbst scheiterte (unbekannte oder in YNAB gelöschte Buchung, zu langes Memo,
-    /// Netz zum eigenen Server). Das Memo blieb unverändert.
+    /// Der Befehl selbst scheiterte (unbekannte Buchung oder eine, die nicht mehr zählt, zu langes
+    /// Memo, Netz zum eigenen Server). Das Memo blieb unverändert.
     | MemoCommandFailed of message: string
 
 /// Das offene Eingabefeld des Memos im Detail: die Buchung und der Text, den Roman gerade tippt.
@@ -1218,14 +1220,16 @@ type CategoryLock =
 
 let categoryLockFor (entry: LedgerEntryView) : CategoryLock =
     if (heldLockReason entry).IsSome then CategoryLockedHeld
-    elif entry.Removal.IsSome then CategoryLockedRemoved entry.Removal.Value
-    elif not (List.isEmpty entry.Splits) then
-        match Components.Ledger.SplitEditor.lockReasonFor entry with
-        | Some reason -> CategoryLockedSplit reason
-        | None -> CategoryOpensSplitEditor
-    // Ein Übertrag zwischen Budget-Konten ist änderbar (ledger-qvjvs): ein Konto wechselt das
-    // Ziel, eine Kategorie macht ihn wieder zur normalen Buchung.
-    else CategoryEditable
+    else
+        match entry.Removal with
+        | Some removal -> CategoryLockedRemoved removal
+        | None when not (List.isEmpty entry.Splits) ->
+            match Components.Ledger.SplitEditor.lockReasonFor entry with
+            | Some reason -> CategoryLockedSplit reason
+            | None -> CategoryOpensSplitEditor
+        // Ein Übertrag zwischen Budget-Konten ist änderbar (ledger-qvjvs): ein Konto wechselt das
+        // Ziel, eine Kategorie macht ihn wieder zur normalen Buchung.
+        | None -> CategoryEditable
 
 /// Der Hinweistext am gesperrten Pfeil; `None`, wenn die Kategorie änderbar ist.
 let categoryLockHint (lock: CategoryLock) : string option =
@@ -1691,9 +1695,10 @@ let duplicateButtons (review: ReviewSession) (entryId: Guid) : DuplicateButtons 
 /// liefert (`SplitEditor.lockReasonFor`). `None`: Aufteilen wirkt. Rein.
 let splitLockReason (entry: LedgerEntryView) : string option =
     if (heldLockReason entry).IsSome then heldLockReason entry
-    elif entry.Removal.IsSome then
-        entry.Removal |> Option.map (fun removal -> removedLockReason removal "die Buchung lässt sich nicht aufteilen")
-    else Components.Ledger.SplitEditor.lockReasonFor entry
+    else
+        match entry.Removal with
+        | Some removal -> Some (removedLockReason removal "die Buchung lässt sich nicht aufteilen")
+        | None -> Components.Ledger.SplitEditor.lockReasonFor entry
 
 /// Der Textlink „Aufteilen“ unter dem Feld „Kategorie“ der Karte (ledger-cyd1t).
 type ReviewSplitLink =
@@ -1953,12 +1958,12 @@ type Model = {
     /// gegen `TotalCount`, nach jeder Seite neu gesetzt.
     HasMoreEntries: bool
 
-    /// Zeigt die Liste in YNAB gelöschte Buchungen mit (ledger-p3n8k)? Standardmäßig
+    /// Zeigt die Liste Buchungen mit, die nicht mehr zählen (gelöscht, verworfen, zusammengelegt; ledger-p3n8k)? Standardmäßig
     /// `false`: die Liste blendet sie aus, ihre Summe entspricht dann dem
     /// Kontostand. Geht in die nächste `getLedgerEntriesPage`-Abfrage ein.
     IncludeDeleted: bool
 
-    /// Die Zahl der in YNAB gelöschten Buchungen im aktiven Filter, wie die zuletzt
+    /// Die Zahl der Buchungen im aktiven Filter, die nicht mehr zählen, wie die zuletzt
     /// geladene Seite sie gemeldet hat (unabhängig von `IncludeDeleted`, AC2).
     DeletedCount: int
 
@@ -2455,7 +2460,7 @@ let pickedRowsOutsideWindow (model: Model) : LedgerEntryView list =
 /// die das Nachladen aus dem geladenen Fenster geschoben hat (ledger-fp4wn); ihr Betrag kommt aus der
 /// geladenen Zeile, sonst aus `PickedRows`. So zählt die Leiste, was „Geprüft“ und „Kategorie setzen“
 /// schicken. `AllExcept`: `TotalCount` und `TotalAmount` des Treffers minus die
-/// Ausnahmen. In YNAB gelöschte Buchungen zählen in keinem Fall zur Summe, dieselbe
+/// Ausnahmen. Buchungen, die nicht mehr zählen, gehen in keinem Fall in die Summe, dieselbe
 /// Regel wie bei `TotalAmount` (siehe `applyReviewMarkResult`). Summenzeile und Leiste
 /// lesen nur diese Funktion.
 let selectionTotals (model: Model) : SelectionTotals =
@@ -2646,11 +2651,9 @@ let categoryBatchSkipReasons (outcome: Shared.Domain.CategoryBatchOutcome) : str
     [ if has Shared.Domain.SkipSplit || has Shared.Domain.SkipSplitNotAdjusted then "Split"
       if has Shared.Domain.SkipTransfer then "Übertrag"
       yield!
-          outcome.Skipped
-          |> List.choose (function
-              | Shared.Domain.SkipRemoved removal -> Some (removalWord removal)
-              | _ -> None)
-          |> List.distinct
+          Shared.Domain.allRemovalViews
+          |> List.filter (fun removal -> has (Shared.Domain.SkipRemoved removal))
+          |> List.map removalWord
       if has Shared.Domain.SkipNotFound then "nicht gefunden"
       if has Shared.Domain.SkipPossibleDuplicate then "vielleicht doppelt"
       if outcome.UnchangedCount > 0 then "schon dort" ]
