@@ -599,7 +599,7 @@ let syncNavAccounts
     | _ -> overview
 
 /// Steht die Seite auf Einstellungen, liest die Karte Comdirect den Bankstatus neu: ein Abruf aus dem Sheet kann eine TAN
-/// gestartet oder bestätigt haben (banking-import-fw53m). Auf anderen Seiten nichts.
+/// gestartet, bestätigt oder per „Abbrechen“ verworfen haben (banking-import-fw53m). Auf anderen Seiten nichts.
 let private settingsBankStatusCmd (model: Model) : Cmd<Msg> =
     if model.CurrentPage = Settings then Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
     else Cmd.none
@@ -613,7 +613,7 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
     | Components.Fetch.Types.ShowFeedback (tone, action, detail) ->
         Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) tone action detail))
     | Components.Fetch.Types.OpenReview -> Cmd.ofMsg (OpenOverviewTodo Components.Overview.Types.TodoReview)
-    | Components.Fetch.Types.TanPending -> settingsBankStatusCmd model
+    | Components.Fetch.Types.BankStatusMayHaveChanged -> settingsBankStatusCmd model
     | Components.Fetch.Types.FetchFinished resultMessage ->
         Cmd.batch [
             // Steht die Seite auf Einstellungen, zeigt die Karte Comdirect den Bankstatus nach dem Abruf.

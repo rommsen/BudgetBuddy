@@ -102,14 +102,15 @@ let private failed (message: string) (model: Model) : Model =
     surfaced { model with Session = Failure message; Phase = FetchIdle }
 
 /// Die Sitzung steht still: das Sheet zeigt TAN oder Ergebnis, der Root lädt nach einem Ende nach. War das
-/// Sheet zu, öffnet es für TAN und Fehler wieder, ein Ergebnis geht an den Meldungsplatz der Seite.
+/// Sheet zu, öffnet es für TAN und Fehler wieder, ein Ergebnis geht an den Meldungsplatz der Seite. Eine offene TAN
+/// meldet der Root an die Karte Comdirect, auf jedem Weg hierher (Start, Lesen, Nachlesen nach verlorener Antwort).
 let private settled (session: SyncSession) (model: Model) : Model * ExternalMsg =
     let model = { model with Session = Success (Some session); Phase = FetchIdle }
     match session.Status with
     | Completed when model.IsOpen -> model, FetchFinished None
     | Completed -> model, FetchFinished (Some (resultMessage session.Counts session.Banks))
     | Failed _ -> surfaced model, FetchFinished None
-    | AwaitingTan -> surfaced model, NoOp
+    | AwaitingTan -> surfaced model, BankStatusMayHaveChanged
     | _ -> model, NoOp
 
 /// Eine Antwort beim Nachlesen nach verlorener Antwort oder einer laufenden Sitzung.
@@ -209,7 +210,9 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
     | SyncStarted answer ->
         let model = { model with Phase = FetchIdle; SessionReadVersion = model.SessionReadVersion + 1 }
         match answer with
-        | Ok (TanRequired session) -> surfaced { model with Session = Success (Some session) }, Cmd.none, TanPending
+        | Ok (TanRequired session) ->
+            let model', external = settled session model
+            model', Cmd.none, external
         | Ok (Fetched session) ->
             let model', external = settled session model
             model', Cmd.none, external
@@ -259,7 +262,8 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
             NoOp
         | _ -> { model with IsOpen = false }, Cmd.none, NoOp
 
-    | SyncCancelled (Ok ()) -> model, Cmd.none, NoOp
+    // Der Server hat die offene TAN verworfen: die Karte Comdirect zeigt sonst weiter „TAN offen“.
+    | SyncCancelled (Ok ()) -> model, Cmd.none, BankStatusMayHaveChanged
     // Das Sheet ist schon zu, die Sitzung im Modell verworfen: kein „Erneut“, ein neuer Abruf liest sie wieder (ADR 0071).
     | SyncCancelled (Error err) -> model, Cmd.none, ShowFeedback (FeedbackError, "Nicht abgebrochen", Some (syncErrorText err))
 

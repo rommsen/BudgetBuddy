@@ -325,7 +325,18 @@ let comdirectAnswerTests =
             Expect.isFalse (comdirectCredentialsSaveLocked model) "wieder frei"
             Expect.equal model.EditingSection (Some ComdirectSection) "das Formular bleibt offen"
             Expect.equal model.ComdirectAccountIdInput "konto-b" "die Eingabe bleibt"
-            Expect.isEmpty (dispatchedBy next) "kein Neulesen, es verwürfe die Eingaben"
+            // Review zu banking-import-fw53m: das Speichern kann angekommen sein und die Verbindung getrennt haben, die
+            // Plakette zeigte aber weiter den alten Stand. Gelesen wird nur der Bankstatus, die Eingaben bleiben.
+            Expect.equal (dispatchedBy next) [ LoadBankStatus ] "nur der Bankstatus wird gelesen"
+            let reading = beginBankStatusRead model
+            Expect.equal (reading.EditingSection, reading.ComdirectAccountIdInput) (Some ComdirectSection, "konto-b") "das Lesen lässt das Formular stehen"
+        }
+
+        test "lehnt der Server „Zugangsdaten speichern“ ab, liest die Karte den Bankstatus nicht" {
+            let editing = { loaded () with EditingSection = Some ComdirectSection; ComdirectAccountIdInput = "konto-b" }
+            let refused = SaveFailure.Refused (SettingsError.DatabaseError ("save", "weg"))
+            let _, next, _ = SettingsState.update (ComdirectCredentialsSaved (sentWith "konto-b", Error refused)) editing
+            Expect.isEmpty (dispatchedBy next) "nichts gespeichert, nichts getrennt"
         }
 
         test "fehlt die Antwort auf „Einstellungen speichern“, sagt das Formular, dass gespeichert sein kann, und behält die Eingabe" {
