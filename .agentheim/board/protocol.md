@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 08:16 -- Modeling / Refined: ynab-sync-f21nv - Umschalten auf „ohne YNAB“ in den Einstellungen
+
+**Type:** Modeling / Refine
+**BC:** ynab-sync
+**Status after:** todo
+**Summary:** Am Code nach ynab-sync-t62zr geprüft. Zwei Entscheidungen Roman: mit dem Umschalten filtert „in YNAB ausgeblendet“ nichts mehr (hidden_in_ynab auf 0, ausgeblendete Kategorien stehen als deaktiviert da), die Rückfrage läuft wie „Bank trennen?“ (Knopf der Karte trägt den Lauf, Grund als cardCompact, keine neue DS-Variante). Deaktivieren nicht über setCategoryActiveWith (findet ausgeblendete nicht), eigene Sperre statt verschachteltem CategoryCommandGuard; ohne letzten Abruf wird trotzdem nach dem letzten Stand deaktiviert.
+
+---
+
 ## 2026-12-12 00:24 -- Work session ended
 
 **Type:** Work / Session end
