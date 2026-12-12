@@ -594,9 +594,9 @@ type private TypedAfter = { UserId: string option; Pin: string option }
 let ingLateAnswerTests =
     testList "Einstellungen: Karte ING, späte Antwort auf „Zugangsdaten speichern“" [
         // Aufzählung durch das echte `update` (Doktrin Punkt 20): gesendet wird mit oder ohne PIN, während des Speicherns
-        // wird in kein, ein oder beide Felder getippt, dann kommt `Ok`. Getipptes bleibt, ein unverändertes Feld wird
-        // geleert, und nur eine gesendete PIN hebt die Sperre auf.
-        test "Getipptes nach dem Senden bleibt, ein unverändertes Feld wird geleert, nur die gesendete PIN hebt die Sperre auf" {
+        // wird in kein, ein oder beide Felder getippt, dann kommt `Ok`. Getipptes bleibt samt offenem Formular, ein
+        // unverändertes Feld wird geleert, und nur eine gesendete PIN hebt die Sperre auf.
+        test "Getipptes nach dem Senden bleibt im offenen Formular, ein unverändertes Feld wird geleert, nur die gesendete PIN hebt die Sperre auf" {
             let count = ref 0
             for sentPin in [ ""; "geheim1" ] do
                 for typed in
@@ -620,6 +620,12 @@ let ingLateAnswerTests =
                     Expect.equal saved.IngPinInput (typed.Pin |> Option.defaultValue "") $"PIN: {label}"
                     let expectedBlock = if pinSent then None else Some wrongPassword
                     Expect.equal (ingOf saved).LoginBlock expectedBlock $"Sperre: {label}"
+                    // Bug (banking-import-fw53m, Review): das Formular schloss auch mit Getipptem. Der Text lag dann
+                    // unsichtbar im Feld, das nächste „Bearbeiten“ zeigte ihn und „Zugangsdaten speichern“ schickte ihn
+                    // ungefragt mit. Mit Getipptem bleibt das Formular offen, sonst schließt es.
+                    let typedAnything = typed.UserId.IsSome || typed.Pin.IsSome
+                    let expectedSection = if typedAnything then Some IngSection else None
+                    Expect.equal saved.EditingSection expectedSection $"Formular: {label}"
                     count.Value <- count.Value + 1
             Expect.equal count.Value 8 "alle Fälle"
         }
