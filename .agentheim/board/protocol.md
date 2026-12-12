@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 11:04 -- Review-Lauf: ynab-sync-f21nv
+
+**Type:** Review / Review-Lauf
+**Bereich:** 5890cf70 (ynab-sync-f21nv)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 22 (davon 2 Rückfragen, von Roman entschieden: „Abgleich“ statt „Abruf“, Button.Danger wie „Bank trennen“), verworfen 2, Rückfrage offen 0, Ticket 0, Kann-Sammlung 2
+**Commits:** daa56432 (eine Transaktion unter WriteGuard, Spiegel schreibt nach dem Umschalten kein „ausgeblendet“), 18843055 (Ergebnis- und Fehlerfälle in Shared, nur gescheiterter Abgleich ändert den Knopf, fehlende Antwort gelb, Knöpfe gesperrt, role=status), 8a1077e7 (Tests: künftiges Soll, Gruppe mit Geld, Auswahl-Tabelle, Berliner Monat am Adapter, gehaltene Sperre), 7a98c8ea (ADR 0112 Nachtrag, Kann-Sammlung)
+**Verworfen:** leaveYnab: bool als DU (Task gibt bool vor); Assertion „kein Knopf mehr“ im Flow (schadet nicht)
+**Verifikation:** VERIFY: PASS (dotnet 7073 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün) auf dem Stand 8a1077e7, per Fast-Forward identisch auf main; npm run test:sweeps 57/57
+
+---
+
 ## 2026-12-12 09:44 -- Task verified and completed: ynab-sync-f21nv - "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)"
 
 **Type:** Work / Task completion
