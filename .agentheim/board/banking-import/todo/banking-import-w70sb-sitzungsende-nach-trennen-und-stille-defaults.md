@@ -1,7 +1,7 @@
 ---
 id: banking-import-w70sb
 title: "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
-status: backlog
+status: todo
 type: bug
 context: banking-import
 created: 2026-12-12

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 22:05 -- Modeling / Promoted: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 22:05 -- Modeling / Refined: banking-import-w70sb - Abruf im Server: Sitzungsende nach Trennen, Fehlernamen, keine stillen Defaults
 
 **Type:** Modeling / Refine
