@@ -11,22 +11,22 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 5
-- **Doing:** 0
+- **Todo:** 2
+- **Doing:** 3
 - **Done:** 36
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
 - **banking-import-w70sb** — "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults" (bug) — `todo/banking-import-w70sb-sitzungsende-nach-trennen-und-stille-defaults.md`
-- **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `todo/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
-- **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `todo/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
 - **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `todo/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`
-- **banking-import-t76d4** — "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt" (bug) — `todo/banking-import-t76d4-kartendaten-und-comdirect-kennung-schuetzen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `doing/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
+- **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `doing/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
+- **banking-import-t76d4** — "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt" (bug) — `doing/banking-import-t76d4-kartendaten-und-comdirect-kennung-schuetzen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

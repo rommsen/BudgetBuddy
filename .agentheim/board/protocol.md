@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 22:39 -- Batch started: [banking-import-t76d4, banking-import-gc66m, banking-import-zm271]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt", banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich", banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
+**Parallel:** yes (3 workers, cap 3) — banking-import-fw53m und banking-import-w70sb in die nächste Welle: fw53m ändert dieselben Settings-Dateien wie gc66m, w70sb dieselben Stellen wie zm271 (SyncError, describeFailure) und t76d4 (Comdirect-Schlüssel in saveComdirectCredentialsWith)
+
+---
+
 ## 2026-12-12 22:05 -- Modeling / Promoted: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
 
 **Type:** Modeling / Promote

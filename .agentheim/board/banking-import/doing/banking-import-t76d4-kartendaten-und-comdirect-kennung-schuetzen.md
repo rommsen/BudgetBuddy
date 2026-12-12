@@ -1,7 +1,7 @@
 ---
 id: banking-import-t76d4
 title: "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-12
