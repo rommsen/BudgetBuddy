@@ -691,6 +691,23 @@ module Settings =
             ) |> Async.AwaitTask |> Async.Ignore)
         }
 
+    /// Ein unverschlüsselter Wert auf der Verbindung `conn` (ynab-sync-f21nv: „ohne YNAB seit“ liest das Umschalten auf
+    /// derselben Datenbank, auf der es schreibt).
+    let getPlainOn (conn: SqliteConnection) (key: string) : string option =
+        conn.Query<string>("SELECT value FROM settings WHERE key = @Key AND encrypted = 0", {| Key = key |})
+        |> Seq.tryHead
+
+    /// Setzt einen unverschlüsselten Wert in der Transaktion `tx` des Aufrufers, gestempelt mit `updatedAt` (UTC).
+    let setPlainInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (key: string) (value: string) (updatedAt: DateTime) : unit =
+        conn.Execute(
+            """INSERT INTO settings (key, value, encrypted, updated_at)
+               VALUES (@key, @value, 0, @updated_at)
+               ON CONFLICT(key) DO UPDATE SET value = @value, encrypted = 0, updated_at = @updated_at""",
+            {| key = key; value = value; updated_at = updatedAt.ToString("O") |},
+            tx
+        )
+        |> ignore
+
     let deleteSetting (key: string) : Async<unit> =
         async {
             let conn = getConnection()

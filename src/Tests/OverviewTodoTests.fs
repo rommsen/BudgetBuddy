@@ -174,7 +174,7 @@ let todoTests =
             let block = { Kind = IngLoginRefused; Codes = [ "9800" ]; RejectedAt = DateTime(2026, 12, 2) }
             let ing : IngSettingsView = { HasUser = true; HasPin = true; Accounts = []; LoginBlock = Some block; SidecarConfigured = true }
             let settings : AppSettingsView =
-                { Comdirect = None; Ynab = None; Ing = Some ing
+                { Comdirect = None; Ynab = None; Ing = Some ing; WithoutYnabSince = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let ready = { init with Month = Success quietMonth; Recent = Success []; NotInYnab = Success [] }
             let blocked = Components.Overview.State.applyAnswer (IngSettingsLoaded (ready.NotInYnabRequest, Ok settings)) ready
@@ -290,7 +290,7 @@ let todoStateTests =
                   Banks = [ { Bank = ImportBank.Comdirect; Outcome = BankRan (emptyFetchCounts, None) } ] }
             let settings (block: IngLoginBlock option) : AppSettingsView =
                 { Comdirect = None; Ynab = None
-                  Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
+                  WithoutYnabSince = None; Ing = Some { HasUser = true; HasPin = true; Accounts = []; LoginBlock = block; SidecarConfigured = true }
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let older = Components.Overview.State.beginEnter (DateTime(2026, 11, 7)) init
             let newer = Components.Overview.State.beginReload older

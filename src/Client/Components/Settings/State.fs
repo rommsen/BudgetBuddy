@@ -61,6 +61,7 @@ let init () : Model * Cmd<Msg> =
         BankStatusReadVersion = 0
         ConfirmingBankDisconnect = false
         BankDisconnect = NotAsked
+        LeaveYnab = LeaveReady None
         IngUserIdInput = ""
         IngPinInput = ""
         IngCall = None
@@ -90,6 +91,10 @@ type SettingsPorts = {
     SaveComdirectCredentials: ComdirectSettings -> Async<SettingsResult<unit>>
     SaveSyncSettings: SyncSettings -> Async<SettingsResult<unit>>
     DisconnectBank: unit -> Async<Result<unit, SyncError>>
+    /// Umschalten auf „ohne YNAB“, `true` mit letztem Abruf aus YNAB (ynab-sync-f21nv).
+    LeaveYnab: bool -> Async<Result<LeaveYnabResult, string>>
+    /// Die Einstellungen still neu lesen (nach dem Umschalten).
+    GetSettings: unit -> Async<AppSettingsView>
 }
 
 let livePorts : SettingsPorts = {
@@ -98,7 +103,18 @@ let livePorts : SettingsPorts = {
     SaveComdirectCredentials = fun credentials -> async { return! Api.settings.saveComdirectCredentials credentials }
     SaveSyncSettings = fun settings -> async { return! Api.settings.saveSyncSettings settings }
     DisconnectBank = fun () -> async { return! Api.sync.disconnectBank () }
+    LeaveYnab = fun withLastMirror -> async { return! Api.settings.leaveYnab withLastMirror }
+    GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
 }
+
+/// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, steht ein fester Satz in der Karte
+/// (`LeaveYnabAnswerMissingText`), und die Seite liest den Stand neu.
+let leaveYnabCmd (pending: Async<Result<LeaveYnabResult, string>>) : Cmd<Msg> =
+    Cmd.OfAsync.either (fun () -> pending) () LeaveYnabFinished (fun _ -> LeaveYnabFinished (Error LeaveYnabAnswerMissingText))
+
+/// Liest die Einstellungen still neu (`GetSettings`), ohne die Seite in „wird geladen“ zu setzen.
+let reloadSettingsQuietlyCmd (pending: Async<AppSettingsView>) : Cmd<Msg> =
+    Cmd.OfAsync.either (fun () -> pending) () (Ok >> LeaveYnabSettingsReloaded) (fun ex -> LeaveYnabSettingsReloaded (Error ex.Message))
 
 /// Die Antwort auf ein Speichern: die des Servers, oder `AnswerMissing`, wenn sie unterwegs verloren ging.
 let private saveCmd (pending: Async<SettingsResult<unit>>) (answered: Result<unit, SaveFailure> -> Msg) : Cmd<Msg> =
@@ -821,13 +837,67 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
+    // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv), wie „Bank trennen“: die Rückfrage öffnet nur am stehenden Knopf,
+    // Bestätigen schließt sie und der Knopf trägt den Lauf. Während eines Laufs schickt kein Klick etwas.
+    | RequestLeaveYnab ->
+        match model.LeaveYnab with
+        | LeaveReady failure -> { model with LeaveYnab = LeaveAsking failure }, Cmd.none, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | AbortLeaveYnab ->
+        match model.LeaveYnab with
+        | LeaveAsking failure -> { model with LeaveYnab = LeaveReady failure }, Cmd.none, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | ConfirmLeaveYnab ->
+        match model.LeaveYnab with
+        | LeaveAsking failure ->
+            // Nach einem gescheiterten Lauf geht der nächste ohne letzten Abruf aus YNAB.
+            let withLastMirror = failure.IsNone
+            let pending = ports.LeaveYnab withLastMirror
+            { model with LeaveYnab = LeaveRunning withLastMirror }, leaveYnabCmd pending, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | LeaveYnabFinished (Ok result) ->
+        let pending = ports.GetSettings ()
+        let settings =
+            match model.Settings with
+            | Success current -> Success { current with WithoutYnabSince = Some result.WithoutYnabSince }
+            | other -> other
+        { model with LeaveYnab = LeaveDone result.StayedActive; Settings = settings },
+        reloadSettingsQuietlyCmd pending,
+        NoOp
+
+    // Der Grund steht in der Karte (`ErrorDisplay.cardCompact`), kein Toast. Fehlt die Antwort, liest die Seite den
+    // Stand neu: vielleicht ist schon umgeschaltet.
+    | LeaveYnabFinished (Error reason) ->
+        match model.LeaveYnab with
+        | LeaveRunning _ ->
+            let reload =
+                if reason = LeaveYnabAnswerMissingText then reloadSettingsQuietlyCmd (ports.GetSettings ()) else Cmd.none
+            { model with LeaveYnab = LeaveReady (Some reason) }, reload, NoOp
+        | _ -> model, Cmd.none, NoOp
+
+    | LeaveYnabSettingsReloaded (Ok settings) ->
+        (match model.Settings with
+         | Success _ -> { model with Settings = Success settings }
+         | _ -> model),
+        Cmd.none,
+        NoOp
+
+    | LeaveYnabSettingsReloaded (Error _) -> model, Cmd.none, NoOp
+
     // Edit mode toggling
     // Läuft ein Aufruf der Karte ING, öffnet ihr Formular nicht: seine Antwort öffnete sonst die Kontenliste daneben.
     | StartEditing IngSection when model.IngCall.IsSome ->
         model, Cmd.none, NoOp
 
     | StartEditing section ->
-        { model with EditingSection = Some section; ConfirmingBankDisconnect = false; IngPick = None }, Cmd.none, NoOp
+        let leave =
+            match model.LeaveYnab with
+            | LeaveAsking failure -> LeaveReady failure
+            | other -> other
+        { model with EditingSection = Some section; ConfirmingBankDisconnect = false; LeaveYnab = leave; IngPick = None }, Cmd.none, NoOp
 
     | CancelEditing ->
         // Ein verworfener Entwurf der Lena-Farbe fällt auf den geladenen Stand zurück. Verworfene

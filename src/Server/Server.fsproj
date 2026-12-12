@@ -69,6 +69,7 @@
     <Compile Include="Budgeting/TakeoverWorker.fs" />
     <Compile Include="Budgeting/ReferenceWorker.fs" />
     <Compile Include="Budgeting/Categories.fs" />
+    <Compile Include="LeaveYnab.fs" />
     <Compile Include="Rules/CommandHandlers.fs" />
     <Compile Include="BotApi.fs" />
     <Compile Include="Api.fs" />

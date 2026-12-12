@@ -150,11 +150,21 @@ let toSettingsView (sidecarConfigured: bool) (settings: AppSettings) : AppSettin
               HasPassword = not (String.IsNullOrEmpty comdirect.Password)
               AccountId = comdirect.AccountId })
       Sync = settings.Sync
-      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing) }
+      Ing = Some (Server.Ing.IngSettings.toIngSettingsView sidecarConfigured settings.Ing)
+      WithoutYnabSince = None }
 
+/// Die Sicht für den Client samt „ohne YNAB seit“ (ynab-sync-f21nv): ein Wert, der nicht als Zeitpunkt lesbar ist,
+/// zeigt sich als `None`, gilt im Server aber trotzdem als gesetzt (`YnabTarget.isWithoutYnab`).
 let readSettingsForClient (getSetting: string -> Async<string option>) : Async<AppSettingsView> = async {
     let! settings = loadAppSettingsFrom getSetting
-    return toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
+    let! since = getSetting YnabTarget.WithoutYnabSettingKey
+    let view = toSettingsView (Server.Ing.FintsSidecarClient.liveEndpoint ()).IsSome settings
+    return
+        { view with
+            WithoutYnabSince =
+                since
+                |> Option.filter (fun value -> YnabTarget.isWithoutYnab (Some value))
+                |> Option.bind LeaveYnab.parseSince }
 }
 
 /// Leere Felder bedeuten "alten Wert behalten" (infrastructure-s1r95, infrastructure-mngfn): der
@@ -363,54 +373,6 @@ let saveYnabTokenWith
                     return Error (SettingsError.DatabaseError ("save_ynab_token", settingsSaveFailedText))
 }
 
-let settingsApi : SettingsApi = {
-    getLenaFlagSettings = fun () -> Ledger.QueryHandlers.getLenaFlagSettings ()
-
-    saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor
-
-    getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
-
-    saveYnabToken = saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting) YnabClient.getBudgets Persistence.Settings.setSetting
-
-    saveComdirectCredentials =
-        saveComdirectCredentialsWith
-            Persistence.Settings.getSetting
-            Persistence.Settings.setSetting
-            ComdirectAuthSession.disconnect
-
-    saveSyncSettings = saveSyncSettingsWith Persistence.Settings.setSetting
-
-    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts
-
-    testComdirectConnection = fun () ->
-        testComdirectConnectionWith
-            Persistence.Settings.getSetting
-            ComdirectAuthSession.livePorts
-            DateTimeOffset.UtcNow
-
-    confirmComdirectTan = fun () -> async {
-        // Complete TAN flow
-        match! ComdirectAuthSession.confirmTan() with
-        | Error comdirectError ->
-            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
-        | Ok _ ->
-            // TAN confirmed successfully, credentials are valid
-            return Ok ()
-    }
-    saveIngCredentials = fun credentials ->
-        Server.Ing.IngSettings.saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ()) credentials
-
-    testIngConnection = fun () -> Server.Ing.IngSettings.testIngConnectionWith (Server.Ing.IngSettings.livePorts ())
-
-    saveIngImportAccounts = fun choices -> async {
-        let! comdirectImportAccount = Server.Ing.IngSettings.comdirectImportAccountWith Persistence.Settings.getSetting
-        return!
-            Server.Ing.IngSettings.saveIngImportAccountsWith
-                (Server.Ing.IngSettings.livePorts ())
-                comdirectImportAccount
-                choices
-    }
-}
 
 // ============================================
 // Buchung im Kassenbuch erfassen (ledger-at63w)
@@ -2180,6 +2142,93 @@ let private newErrorId () : string = Guid.NewGuid().ToString("N").Substring(0, 8
 let private errorHandler (ex: exn) (routeInfo: RouteInfo<'a>) =
     remotingErrorResult newErrorId (printfn "%s") routeInfo.methodName ex
 
+// ============================================
+// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv)
+// ============================================
+
+/// Das Umschalten auf „ohne YNAB“ ohne Settings und Netz: der Zeitpunkt aus `utcNow`, der laufende Monat nach Berliner
+/// Kalender, Verfügbar beim Deaktivieren wie auf der Seite Kategorien (`pickerFiguresOn`, Kassenbuch über `ledger`),
+/// der letzte Spiegel-Lauf über `lastMirror` (live `Ledger.CommandHandlers.mirrorYnabBudget`, der Weg von „Jetzt
+/// spiegeln“). Den Ablauf trägt `LeaveYnab.leaveYnabWith`.
+let leaveYnabApiWith
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (lastMirror: unit -> Async<Result<'summary, string>>)
+    (ledger: Server.Budgeting.CommandHandlers.LedgerActivityPort)
+    (utcNow: unit -> DateTime)
+    (berlinZone: TimeZoneInfo)
+    (withLastMirror: bool)
+    : Async<Result<LeaveYnabResult, string>> =
+    let now = utcNow ()
+    let month = berlinMonthKey berlinZone now
+    LeaveYnab.leaveYnabWith
+        connect
+        lastMirror
+        (fun () -> pickerFiguresOn liveLedgerInputPort ledger connect month)
+        month
+        now
+        withLastMirror
+
+/// Die Einstellungen der laufenden App. `berlinZone` bestimmt beim Umschalten auf „ohne YNAB“ den laufenden Monat.
+let settingsApi (berlinZone: TimeZoneInfo) : SettingsApi = {
+    getLenaFlagSettings = fun () -> Ledger.QueryHandlers.getLenaFlagSettings ()
+
+    saveLenaFlagColor = saveLenaFlagColorWith Ledger.CommandHandlers.saveLenaFlagColor
+
+    getSettings = fun () -> readSettingsForClient Persistence.Settings.getSetting
+
+    saveYnabToken = saveYnabTokenWith (fun () -> YnabTarget.withoutYnabWith Persistence.Settings.getSetting) YnabClient.getBudgets Persistence.Settings.setSetting
+
+    saveComdirectCredentials =
+        saveComdirectCredentialsWith
+            Persistence.Settings.getSetting
+            Persistence.Settings.setSetting
+            ComdirectAuthSession.disconnect
+
+    saveSyncSettings = saveSyncSettingsWith Persistence.Settings.setSetting
+
+    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts
+
+    leaveYnab =
+        fun withLastMirror ->
+            leaveYnabApiWith
+                Persistence.getConnection
+                Ledger.CommandHandlers.mirrorYnabBudget
+                Server.Budgeting.CommandHandlers.liveLedgerActivityPort
+                (fun () -> DateTime.UtcNow)
+                berlinZone
+                withLastMirror
+
+    testComdirectConnection = fun () ->
+        testComdirectConnectionWith
+            Persistence.Settings.getSetting
+            ComdirectAuthSession.livePorts
+            DateTimeOffset.UtcNow
+
+    confirmComdirectTan = fun () -> async {
+        // Complete TAN flow
+        match! ComdirectAuthSession.confirmTan() with
+        | Error comdirectError ->
+            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
+        | Ok _ ->
+            // TAN confirmed successfully, credentials are valid
+            return Ok ()
+    }
+    saveIngCredentials = fun credentials ->
+        Server.Ing.IngSettings.saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ()) credentials
+
+    testIngConnection = fun () -> Server.Ing.IngSettings.testIngConnectionWith (Server.Ing.IngSettings.livePorts ())
+
+    saveIngImportAccounts = fun choices -> async {
+        let! comdirectImportAccount = Server.Ing.IngSettings.comdirectImportAccountWith Persistence.Settings.getSetting
+        return!
+            Server.Ing.IngSettings.saveIngImportAccountsWith
+                (Server.Ing.IngSettings.livePorts ())
+                comdirectImportAccount
+                choices
+    }
+}
+
+
 /// `berlinZone` ist die beim Start aufgelöste Zeitzone Europe/Berlin (Bob-Tagesgrenze).
 let webApp (berlinZone: System.TimeZoneInfo) =
     // Die Bot-Schnittstelle (ADR 0066) steht vor Fable.Remoting; Pfade außerhalb von
@@ -2192,7 +2241,7 @@ let webApp (berlinZone: System.TimeZoneInfo) =
         Remoting.createApi()
         |> Remoting.withRouteBuilder routeBuilder
         |> Remoting.withErrorHandler errorHandler
-        |> Remoting.fromValue settingsApi
+        |> Remoting.fromValue (settingsApi berlinZone)
         |> Remoting.buildHttpHandler
 
         Remoting.createApi()

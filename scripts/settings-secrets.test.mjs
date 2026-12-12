@@ -21,7 +21,7 @@ import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 const settings = {
   Comdirect: { HasClientId: true, HasClientSecret: true, HasUsername: true, HasPassword: true, AccountId: "konto-1" },
   Ynab: { HasToken: true, DefaultBudgetId: null, DefaultAccountId: null, QuickAddAccountId: null },
-  Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 },
+  Sync: { DaysToFetch: 30, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: null,
   Ing: { HasUser: false, HasPin: false, Accounts: [], LoginBlock: null, SidecarConfigured: false },
 };
 const json = (body) => ({ contentType: "application/json", body: JSON.stringify(body) });
@@ -72,6 +72,38 @@ test("[flow:zugangsdaten-speichern] Speichern schickt den neuen Benutzernamen un
   assert.equal(credentials.ClientSecret, "");
   assert.equal(credentials.Password, "");
   assert.equal(await card.getByText("gesetzt", { exact: true }).count(), 4, "nach dem Speichern weiter gesetzt");
+  await page.close();
+});
+
+// ynab-sync-f21nv: der Happy Path des Umschaltens. Rückfrage, Lauf, Fehlschlag und zweite Rückfrage prüft
+// `SettingsLeaveYnabTests.fs` als Aufzählung durch das echte `update`; hier bleibt, was Fable.Remoting schickt und dass
+// die Karte danach den Stand aus der Antwort und den neu gelesenen Einstellungen zeigt.
+test("[flow:ohne-ynab] Ohne YNAB weiter: bestätigen, danach zeigt die Karte den Tag und die aktiv gebliebene Kategorie", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(30000);
+  const sent = [];
+  let switched = false;
+  const since = "2027-01-10T08:30:00.0000000Z";
+  await page.route("**/api/**", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"not mocked"}' }));
+  await page.route("**/api/SettingsApi/getSettings", (r) => r.fulfill(json({ ...settings, WithoutYnabSince: switched ? since : null })));
+  await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
+  await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
+  await page.route("**/api/SettingsApi/leaveYnab", (r) => {
+    sent.push(r.request().postDataJSON());
+    switched = true;
+    r.fulfill(json({ Ok: { WithoutYnabSince: since, AlreadyWithoutYnab: false, StayedActive: [{ Name: "Strom", Reason: "Strom hat noch 25,00 €." }] } }));
+  });
+
+  await page.goto(`http://localhost:${port}/#/settings`);
+  const card = page.getByRole("heading", { name: "YNAB Verbindung" }).locator("xpath=ancestor::div[2]");
+  await card.getByRole("button", { name: "Ohne YNAB weiter" }).click();
+  const dialog = card.getByRole("alertdialog", { name: "Ohne YNAB weiter?" });
+  await dialog.getByRole("button", { name: "Ohne YNAB weiter" }).click();
+
+  await card.getByText("Ohne YNAB seit 10.01.2027", { exact: true }).waitFor();
+  await card.getByText("Strom: Strom hat noch 25,00 €.", { exact: true }).waitFor();
+  assert.deepEqual(sent, [[true]], "einmal mit letztem Abruf");
+  assert.equal(await card.getByRole("button", { name: "Ohne YNAB weiter" }).count(), 0, "kein Knopf mehr");
   await page.close();
 });
 

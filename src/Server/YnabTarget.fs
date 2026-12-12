@@ -16,8 +16,8 @@ let TokenSettingKey = "ynab_token"
 let BudgetSettingKey = "ynab_default_budget_id"
 
 /// Schlüssel der Einstellung „ohne YNAB seit“ (ynab-sync-t62zr): der Zeitpunkt des Umschaltens in UTC (ISO 8601).
-/// Einmal gesetzt, nie zurückgesetzt; jeder Wert, der nicht leer ist, gilt als gesetzt. Kein Endpoint setzt ihn
-/// heute, das Umschalten kommt mit ynab-sync-f21nv.
+/// Einmal gesetzt, nie zurückgesetzt; jeder Wert, der nicht leer ist, gilt als gesetzt. Gesetzt wird er nur beim
+/// Umschalten in den Einstellungen (`LeaveYnab.leaveYnabWith`, ynab-sync-f21nv).
 [<Literal>]
 let WithoutYnabSettingKey = "without_ynab_since"
 

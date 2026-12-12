@@ -141,6 +141,7 @@ let private budgetWithSettings (settings: (string * string) list) =
 
 /// Die Seite Kategorien der laufenden App (budgeting-sn2sn: mit Berliner Monat).
 let private liveCategoryApi = categoryApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
+let private settings = settingsApi (TimeZoneInfo.FindSystemTimeZoneById "Europe/Berlin")
 
 /// Das Kassenbuch der Seite Kategorien ohne Aktivität (Verfügbar beim Deaktivieren, budgeting-w6s2a).
 let private emptyLedgerActivity : Server.Budgeting.CommandHandlers.LedgerActivityPort =
@@ -162,49 +163,57 @@ let private rows : Row list = [
     // ---------------- SettingsApi ----------------
     { Endpoint = "SettingsApi.getSettings"; Case = "ohne Einrichtung kein YNAB und kein Comdirect"
       Run = fun () ->
-        let s = settingsApi.getSettings () |> run
+        let s = settings.getSettings () |> run
         Expect.isNone s.Ynab "kein YNAB"
         Expect.isNone s.Comdirect "kein Comdirect" }
     { Endpoint = "SettingsApi.getLenaFlagSettings"; Case = "Leerzustand ohne Absturz"
-      Run = fun () -> settingsApi.getLenaFlagSettings () |> run |> ignore }
+      Run = fun () -> settings.getLenaFlagSettings () |> run |> ignore }
     { Endpoint = "SettingsApi.saveLenaFlagColor"; Case = "unbekannte Farbe wird abgelehnt"
-      Run = fun () -> settingsApi.saveLenaFlagColor (Some "kariert") |> run |> expectError "Farbe" }
+      Run = fun () -> settings.saveLenaFlagColor (Some "kariert") |> run |> expectError "Farbe" }
     { Endpoint = "SettingsApi.saveYnabToken"; Case = "leerer Token wird vor jedem Netzaufruf abgelehnt"
-      Run = fun () -> settingsApi.saveYnabToken "" |> run |> expectError "Token" }
+      Run = fun () -> settings.saveYnabToken "" |> run |> expectError "Token" }
     { Endpoint = "SettingsApi.saveComdirectCredentials"; Case = "leere Zugangsdaten werden abgelehnt"
       Run = fun () ->
-        settingsApi.saveComdirectCredentials { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = None }
+        settings.saveComdirectCredentials { ClientId = ""; ClientSecret = ""; Username = ""; Password = ""; AccountId = None }
         |> run |> expectError "Zugangsdaten" }
     // banking-import-t4raw: dazu das Intervall des automatischen Abrufs, beide Fehler gesammelt und konkret.
     { Endpoint = "SettingsApi.saveSyncSettings"; Case = "negative Tageszahl und ungültiges Intervall werden mit konkreter Meldung abgelehnt"
       Run = fun () ->
-        match settingsApi.saveSyncSettings { DaysToFetch = -1; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 59 } |> run with
+        match settings.saveSyncSettings { DaysToFetch = -1; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 59 } |> run with
         | Error (SettingsError.DatabaseError (_, message)) ->
             Expect.stringContains message "Abzurufende Tage müssen zwischen 1 und 90 liegen" "die Tage"
             Expect.stringContains message "Intervall muss zwischen 60 und 1440 Minuten liegen" "das Intervall"
         | other -> failtestf "Ablehnung erwartet: %A" other }
     { Endpoint = "SettingsApi.testYnabConnection"; Case = "ohne Token Fehler"
-      Run = fun () -> settingsApi.testYnabConnection () |> run |> expectError "YNAB" }
+      Run = fun () -> settings.testYnabConnection () |> run |> expectError "YNAB" }
+    // ynab-sync-f21nv: ohne Token scheitert der letzte Spiegel-Lauf vor jedem Netzaufruf, nichts wird umgeschaltet.
+    { Endpoint = "SettingsApi.leaveYnab"; Case = "ohne Token scheitert der letzte Abruf, nichts umgeschaltet"
+      Run = fun () ->
+        match settings.leaveYnab true |> run with
+        | Error message ->
+            Expect.stringContains message "Kein YNAB-Token hinterlegt" "Grund"
+            Expect.isNone (Persistence.Settings.getSetting Server.YnabTarget.WithoutYnabSettingKey |> run) "nicht umgeschaltet"
+        | Ok result -> failtestf "Fehler erwartet: %A" result }
     { Endpoint = "SettingsApi.testComdirectConnection"; Case = "ohne Zugangsdaten Fehler"
-      Run = fun () -> settingsApi.testComdirectConnection () |> run |> expectError "Comdirect" }
+      Run = fun () -> settings.testComdirectConnection () |> run |> expectError "Comdirect" }
     { Endpoint = "SettingsApi.confirmComdirectTan"; Case = "ohne laufende Anmeldung Fehler"
-      Run = fun () -> settingsApi.confirmComdirectTan () |> run |> expectError "TAN" }
+      Run = fun () -> settings.confirmComdirectTan () |> run |> expectError "TAN" }
     // banking-import-jjwms: ING. Ohne FINTS_SIDECAR_URL im Testlauf erreicht kein Fall den FinTS-Dienst.
     { Endpoint = "SettingsApi.saveIngCredentials"; Case = "leere Kennung und zu kurze PIN werden zusammen abgelehnt"
       Run = fun () ->
-        match settingsApi.saveIngCredentials { UserId = ""; Pin = "1234" } |> run with
+        match settings.saveIngCredentials { UserId = ""; Pin = "1234" } |> run with
         | Error (SettingsError.IngSettingsInvalid errors) ->
             Expect.contains errors "Das Passwort hat mindestens 5 Zeichen." "PIN"
         | other -> failtestf "Ablehnung erwartet: %A" other }
     { Endpoint = "SettingsApi.testIngConnection"; Case = "ohne FinTS-Dienst Fehler ohne Netzaufruf"
       Run = fun () ->
         Expect.equal
-            (settingsApi.testIngConnection () |> run)
+            (settings.testIngConnection () |> run)
             (Error (SettingsError.IngConnectionFailed "ING-Abruf auf diesem Server nicht eingerichtet."))
             "nicht eingerichtet" }
     { Endpoint = "SettingsApi.saveIngImportAccounts"; Case = "Konten ohne Verbindungstest werden abgelehnt"
       Run = fun () ->
-        match settingsApi.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ] |> run with
+        match settings.saveIngImportAccounts [ { Iban = "DE02120300000000202051"; YnabAccountId = "kein-konto"; StartDate = None } ] |> run with
         | Error (SettingsError.IngSettingsInvalid errors) ->
             Expect.contains errors "Konto 1: der Stichtag fehlt." "Stichtag"
         | other -> failtestf "Ablehnung erwartet: %A" other }

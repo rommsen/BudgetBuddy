@@ -27,7 +27,7 @@ let private settingsWith (ing: IngSettingsView) : AppSettingsView =
     { Comdirect = None
       Ynab = Some { HasToken = true; DefaultBudgetId = None; DefaultAccountId = None; QuickAddAccountId = None }
       Sync = { DaysToFetch = 14; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 }
-      Ing = Some ing }
+      Ing = Some ing; WithoutYnabSince = None }
 
 let private loadedWith (ing: IngSettingsView) : Model =
     let model, _ = SettingsState.init ()

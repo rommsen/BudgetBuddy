@@ -155,7 +155,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing
+                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing; WithoutYnabSince = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             Expect.equal (fetchSubtitle (Some settings)) (Some "ING und Comdirect") "beide"
             Expect.equal (fetchSubtitle (Some { settings with Comdirect = None })) (Some "ING") "nur ING"
@@ -178,7 +178,7 @@ let resultTests =
                     [ { Iban = "DE00TEST"; Label = "Girokonto"; Kind = IngGiro
                         YnabAccountId = YnabAccountId (System.Guid.NewGuid()); StartDate = System.DateTime(2026, 12, 1) } ] }
             let settings =
-                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing
+                { Comdirect = Some comdirect; Ynab = None; Ing = Some ing; WithoutYnabSince = None
                   Sync = { DaysToFetch = 30; AutoFetchEnabled = true; AutoFetchIntervalMinutes = 360 } }
             let withIng (changed: IngSettingsView) = { settings with Ing = Some changed }
             let withComdirect (changed: ComdirectSettingsView) = { settings with Comdirect = Some changed }
