@@ -125,9 +125,10 @@ type ExternalMsg =
     /// Ein Abruf ist beendet: Zu tun, Zähler, Importzeile und eine offene Kassenbuch-Liste laden neu. War das
     /// Sheet zu, trägt er die Meldung des Ergebnisses für den Meldungsplatz (`resultMessage`).
     | FetchFinished of resultMessage: FetchResultMessage option
-    /// Der Start endet mit offener TAN (`TanRequired`): die Comdirect wartet auf die Push-TAN. Auf der Seite
-    /// Einstellungen liest die Karte Comdirect den Bankstatus neu (banking-import-fw53m).
-    | TanPending
+    /// Der Bankstatus kann sich geändert haben, ohne dass ein Abruf endete: eine Sitzung wartet auf die Push-TAN
+    /// (`TanRequired` oder nachgelesen nach verlorener Antwort), oder „Abbrechen“ hat die offene TAN verworfen. Auf der
+    /// Seite Einstellungen liest die Karte Comdirect den Bankstatus neu (banking-import-fw53m).
+    | BankStatusMayHaveChanged
     /// „Jetzt durchgehen“: das Durchgehen Karte für Karte (ledger-v6s7c).
     | OpenReview
 

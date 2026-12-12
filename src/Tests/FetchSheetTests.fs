@@ -276,7 +276,37 @@ let stateTests =
             let model, ext = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)) ]
             Expect.equal (sheetScreen model) TanScreen "TAN"
             // banking-import-fw53m: noch kein Ergebnis, aber die offene TAN geht an den Root (Karte Comdirect).
-            Expect.equal ext TanPending "offene TAN"
+            Expect.equal ext BankStatusMayHaveChanged "offene TAN"
+
+        // Review zu banking-import-fw53m: nur `SyncStarted (Ok (TanRequired _))` meldete die offene TAN an den Root. Ein
+        // verlorener Start oder eine verlorene TAN-Bestätigung, die beim Nachlesen auf `AwaitingTan` endet, und ein
+        // gelungenes „Abbrechen“ (der Server verwirft die offene TAN) meldeten nichts, und die Karte Comdirect auf den
+        // Einstellungen zeigte den alten Bankstatus.
+        testCase "jeder Weg zu einer offenen TAN und ein gelungenes Abbrechen melden dem Root einen womöglich neuen Bankstatus" <| fun () ->
+            let ways : (string * (Calls -> Model * ExternalMsg)) list =
+                [ "Start mit TanRequired",
+                  fun calls -> steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)) ]
+                  "Abrufen liest eine wartende Sitzung",
+                  fun calls ->
+                      let opened, _ = steps calls init [ Opened ]
+                      steps calls opened [ SessionReadAnswered (opened.SessionReadVersion, Ok (Some waitingTan)) ]
+                  "verlorener Start, nachgelesen mit offener TAN",
+                  fun calls ->
+                      let lost, _ = steps calls (startedFrom calls (Some before)) [ SyncStartInterrupted "Http error (0)" ]
+                      steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some waitingTan)) ]
+                  "verlorene TAN-Bestätigung, nachgelesen mit offener TAN",
+                  fun calls ->
+                      let tan, _ = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); ConfirmTan ]
+                      let lost, _ = steps calls tan [ TanConfirmInterrupted "Http error (0)" ]
+                      steps calls lost [ SessionReadAnswered (lost.SessionReadVersion, Ok (Some waitingTan)) ]
+                  "Abbrechen bei offener TAN gelingt",
+                  fun calls ->
+                      steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)); CancelSync; SyncCancelled (Ok ()) ] ]
+            let missed =
+                ways
+                |> List.map (fun (label, way) -> label, snd (way (newCalls ())))
+                |> List.filter (fun (_, ext) -> ext <> BankStatusMayHaveChanged)
+            Expect.equal missed [] "Wege ohne Meldung an den Root"
 
         testCase "Start mit Ergebnis zeigt die Zahlen und lässt den Root nachladen" <| fun () ->
             let calls = newCalls ()
@@ -612,8 +642,7 @@ let closedSheetTests =
             let model, ext = steps calls tan [ SyncCancelled (Error err) ]
             Expect.isFalse model.IsOpen "bleibt zu"
             Expect.equal ext (ShowFeedback (FeedbackError, "Nicht abgebrochen", Some (syncErrorText err))) "Fehler in der Leiste"
-            let _, okExt = steps calls tan [ SyncCancelled (Ok ()) ]
-            Expect.equal okExt NoOp "gelungenes Abbrechen meldet nichts"
+
     ]
 
 // banking-import-bf3v9 (Bestandsreview G1): las „Abrufen“ eine laufende Sitzung (zweites Gerät, Neuladen), setzte das

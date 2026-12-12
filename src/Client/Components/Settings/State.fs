@@ -582,6 +582,11 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         // wenn die Seite wieder in den Vordergrund kommt (banking-import-fw53m).
         saved, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
 
+    // Fehlt die Antwort, kann das Speichern angekommen sein und die Verbindung getrennt haben: die Plakette liest den
+    // Stand neu, Formular und Eingaben bleiben. Eine Ablehnung hat nichts gespeichert.
+    | ComdirectCredentialsSaved (_, Error (SaveFailure.AnswerMissing _ as failure)) ->
+        saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.ofMsg LoadBankStatus, NoOp
+
     | ComdirectCredentialsSaved (_, Error failure) ->
         saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.none, NoOp
 
