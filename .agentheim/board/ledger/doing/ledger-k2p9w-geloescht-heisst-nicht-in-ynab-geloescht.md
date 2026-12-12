@@ -1,7 +1,7 @@
 ---
 id: ledger-k2p9w
 title: "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
-status: todo
+status: doing
 type: refactor
 context: ledger
 created: 2026-12-10

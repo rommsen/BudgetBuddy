@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 12:38 -- Batch started: [ledger-k2p9w]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-12 12:33 -- Modeling / Refined: ynab-sync-hvgyk - Ohne YNAB verschwindet YNAB aus der Oberfläche
 
 **Type:** Modeling / Refine
