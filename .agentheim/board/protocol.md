@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 14:20 -- Review-Lauf: ledger-k2p9w
+
+**Type:** Review / Review-Lauf
+**Bereich:** a63b0715 (ledger-k2p9w)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 17, verworfen 9, Rückfrage 3 (in die Prüfliste), Ticket 0, Kann-Sammlung 6
+**Commits:** 2d80683a, eb45260f, e1b6326f, f2e990da
+**Verworfen:** Umbenennungen removalShown und RemovedDeleted (Namen tragen, Aufwand ohne Nutzen); amountRemovedRefusal-Hilfe und doppeltes Settings-Lesen je Anfrage (billig, kein Nutzen); Testliste toEntryView je Ursache (Überschneidung harmlos); Task-Id im Listennamen (verbreitetes Muster); kurzes Fenster mit alter Historie nach Wiederherstellen (vorbestehend, Neuladen folgt); Zähler-Test (gibt es schon in LedgerViewTests, beißt); Prüfung removed gegen removal_reason in rowToEntry (Startprüfung deckt es, Rest in Kann-Sammlung)
+**Verifikation:** VERIFY: PASS (dotnet 7107 grün, node 464 grün, dotnet build, npm run build, guard:classes, guard:tokens grün); Sweeps im Client-Fix 57 grün
+
+---
+
 ## 2026-12-12 13:48 -- Task verified and completed: ledger-k2p9w - "„Gelöscht“ nach Ursache benennen: Grund der Löschung im Zustand, je Ursache eigenes Wort in Marke, Sperrtext und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten"
 
 **Type:** Work / Task completion
