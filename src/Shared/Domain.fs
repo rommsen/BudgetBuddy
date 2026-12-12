@@ -833,6 +833,9 @@ type SettingsError =
     /// Der Verbindungstest kam nicht durch: Bankfehler oder fehlende Konto-Id. Die Zugangsdaten sind
     /// damit nicht widerlegt.
     | ComdirectConnectionTestFailed of reason: string
+    /// „Ich habe bestätigt“: die Comdirect hat die TAN abgelehnt, oder die Anfrage ist abgelaufen. Ein neuer
+    /// Verbindungstest fordert eine neue TAN an (banking-import-fw53m).
+    | ComdirectTanRejected
     | EncryptionFailed of message: string
     | DatabaseError of operation: string * message: string
     /// Für „Verbindung testen“ fehlt etwas Gespeichertes. `what` nennt es für die Seite, etwa „YNAB-Token“.

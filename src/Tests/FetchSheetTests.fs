@@ -275,7 +275,8 @@ let stateTests =
             let calls = newCalls ()
             let model, ext = steps calls (startedFrom calls None) [ SyncStarted (Ok (TanRequired waitingTan)) ]
             Expect.equal (sheetScreen model) TanScreen "TAN"
-            Expect.equal ext NoOp "noch kein Ergebnis"
+            // banking-import-fw53m: noch kein Ergebnis, aber die offene TAN geht an den Root (Karte Comdirect).
+            Expect.equal ext TanPending "offene TAN"
 
         testCase "Start mit Ergebnis zeigt die Zahlen und lässt den Root nachladen" <| fun () ->
             let calls = newCalls ()

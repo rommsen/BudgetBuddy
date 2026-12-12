@@ -88,11 +88,18 @@ let tests =
             }
         ]
         testList "Bank trennen" [
-            test "geht die Antwort verloren, steht ein fester Hinweis statt des technischen Fehlers" {
+            // banking-import-fw53m: die fehlende Antwort ist ein eigener Fall im Typ, kein Text, den `bankDisconnectNote`
+            // vergleicht.
+            test "geht die Antwort verloren, ist das ein eigener Fall und gelb der feste Satz statt des technischen Fehlers" {
                 let msg = firstDispatched (Components.Settings.State.disconnectBankCmd lost)
+                Expect.equal msg Components.Settings.Types.BankDisconnectAnswerLost "eigene Nachricht"
                 let model, _ = Components.Settings.State.init ()
-                let settled, _, _ = Components.Settings.State.update msg { model with BankDisconnect = Loading }
-                Expect.equal settled.BankDisconnect (Failure "Antwort auf das Trennen fehlt. Die Verbindung kann trotzdem getrennt sein, BB liest den Stand neu.") "Hinweis"
+                let settled, _, _ = Components.Settings.State.update msg { model with BankDisconnect = Components.Settings.Types.DisconnectRunning }
+                Expect.equal settled.BankDisconnect (Components.Settings.Types.DisconnectReady (Some Components.Settings.Types.DisconnectFailure.AnswerMissing)) "Fall im Typ"
+                Expect.equal
+                    (Components.Settings.Types.bankDisconnectNote settled)
+                    (Some (Components.Settings.Types.SettingsNote.Uncertain "Antwort auf das Trennen fehlt. Die Verbindung kann trotzdem getrennt sein, BB liest den Stand neu."))
+                    "Hinweis"
             }
             test "ein gelungenes Trennen kommt als Erfolg an" {
                 let msg = firstDispatched (Components.Settings.State.disconnectBankCmd (fun () -> async { return Ok () }))
@@ -100,15 +107,18 @@ let tests =
             }
             test "während des Trennens sind Bearbeiten und Verbindung testen gesperrt, sonst nicht" {
                 let model, _ = Components.Settings.State.init ()
-                Expect.isTrue (Components.Settings.Types.comdirectActionsLocked { model with BankDisconnect = Loading }) "gesperrt"
-                for idle in [ NotAsked; Failure "x"; Success () ] do
+                Expect.isTrue (Components.Settings.Types.comdirectActionsLocked { model with BankDisconnect = Components.Settings.Types.DisconnectRunning }) "gesperrt"
+                for idle in
+                    [ Components.Settings.Types.DisconnectReady None
+                      Components.Settings.Types.DisconnectReady (Some (Components.Settings.Types.DisconnectFailure.Refused "x"))
+                      Components.Settings.Types.DisconnectReady (Some Components.Settings.Types.DisconnectFailure.AnswerMissing) ] do
                     Expect.isFalse (Components.Settings.Types.comdirectActionsLocked { model with BankDisconnect = idle }) $"%A{idle}"
             }
             test "die Rückfrage stellt scharf, ohne etwas zu senden" {
                 let model, _ = Components.Settings.State.init ()
                 let armed, _, _ = Components.Settings.State.update Components.Settings.Types.RequestBankDisconnect model
                 Expect.isTrue armed.ConfirmingBankDisconnect "scharf"
-                Expect.equal armed.BankDisconnect NotAsked "noch kein Aufruf"
+                Expect.equal armed.BankDisconnect (Components.Settings.Types.DisconnectReady None) "noch kein Aufruf"
             }
             // Review-Fund zu banking-import-kqj13: die Rückfrage schloss nach 3 s von selbst (`Debounce.delayed`), der
             // DS-Vertrag von `confirmDanger` kennt kein Zeitlimit (Zugänglichkeit). Sie schließt über Abbrechen, Escape,
@@ -309,7 +319,10 @@ let autoFetchSaveWalkTests =
           DisconnectBank = fun () -> failtest "kein Trennen"
           LeaveYnab = fun _ -> failtest "kein Umschalten"
           GetSettings = fun () -> failtest "kein Neulesen"
-          GetBudgetAccounts = fun () -> failtest "keine Konten" }
+          GetBudgetAccounts = fun () -> failtest "keine Konten"
+          SaveIngCredentials = fun _ -> failtest "keine ING-Zugangsdaten"
+          TestIngConnection = fun () -> failtest "kein ING-Test"
+          SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten" }
     let update msg model = Components.Settings.State.updateWith ports msg model
     let start =
         let model, _ = Components.Settings.State.init ()

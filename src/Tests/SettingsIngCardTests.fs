@@ -52,6 +52,9 @@ let private bankAccounts : IngBankAccount list =
 let private wrongPassword : IngLoginBlock = { Kind = IngWrongPassword; Codes = [ "9942" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 let private refused : IngLoginBlock = { Kind = IngLoginRefused; Codes = [ "9800"; "9931" ]; RejectedAt = DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc) }
 
+/// Gesendete Zugangsdaten ohne Eingabe (Kennung und PIN leer).
+let private noInput : IngCredentials = { UserId = ""; Pin = "" }
+
 /// Die Karte nach einem gelungenen Verbindungstest, mit beiden Konten gewählt und je einem YNAB-Ziel.
 let private picked () : Model =
     loadedWith ingView
@@ -70,7 +73,7 @@ let ingCardTests =
                 let saving, cmd, _ = run SaveIngCredentials editing
                 Expect.equal saving.IngCall (Some IngSavingCredentials) "der Aufruf läuft"
                 Expect.isNonEmpty cmd "Speichern ruft den Server"
-                let saved, reload, external = run (IngCredentialsSaved (Ok ())) saving
+                let saved, reload, external = run (IngCredentialsSaved ({ UserId = "1234567890"; Pin = "geheim1" }, Ok ())) saving
                 Expect.isNone saved.EditingSection "das Formular ist zu"
                 Expect.equal saved.Feedback (Some (IngLine, SettingsNote.Done "Zugangsdaten gespeichert")) "Zeile über den Knöpfen"
                 Expect.equal saved.IngPinInput "" "das Passwort steht nach dem Speichern nirgends mehr im Modell"
@@ -84,9 +87,9 @@ let ingCardTests =
 
             test "Eine neue PIN hebt die Sperre auf; ohne PIN bleibt sie bis zum neuen Lesen" {
                 let blocked = loadedWith { ingView with LoginBlock = Some wrongPassword }
-                let withPin = blocked |> runAll [ StartEditing IngSection; UpdateIngPinInput "neu-geheim"; SaveIngCredentials; IngCredentialsSaved (Ok ()) ]
+                let withPin = blocked |> runAll [ StartEditing IngSection; UpdateIngPinInput "neu-geheim"; SaveIngCredentials; IngCredentialsSaved ({ UserId = ""; Pin = "neu-geheim" }, Ok ()) ]
                 Expect.isNone (ingOf withPin).LoginBlock "neue PIN: keine Sperre"
-                let withoutPin = blocked |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; SaveIngCredentials; IngCredentialsSaved (Ok ()) ]
+                let withoutPin = blocked |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; SaveIngCredentials; IngCredentialsSaved ({ UserId = "1234567890"; Pin = "" }, Ok ()) ]
                 Expect.equal (ingOf withoutPin).LoginBlock (Some wrongPassword) "ohne PIN entscheidet der Server"
                 let reloaded = withoutPin |> runAll [ IngSettingsReloaded (Ok (settingsWith ingView)) ]
                 Expect.isNone (ingOf reloaded).LoginBlock "das neue Lesen bringt den Stand des Servers"
@@ -97,7 +100,7 @@ let ingCardTests =
             test "PIN zu kurz: rot am Feld Passwort, kein Toast, das Formular bleibt offen" {
                 let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngPinInput "abc"; SaveIngCredentials ]
                 let rejected, _, external =
-                    run (IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ]))) editing
+                    run (IngCredentialsSaved ({ UserId = ""; Pin = "abc" }, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ])))) editing
                 Expect.equal (ingFaultsAt IngPinField rejected) [ "Das Passwort hat mindestens 5 Zeichen." ] "am Feld Passwort"
                 Expect.isEmpty (ingFaultsAt IngUserIdField rejected) "nicht am Benutzernamen"
                 Expect.isNone rejected.Feedback "keine weitere Rückmeldung"
@@ -119,7 +122,7 @@ let ingCardTests =
 
             test "Schlüssel fehlt: der Satz des Servers allein über „Zugangsdaten speichern“, ohne „Verschlüsselung gescheitert“" {
                 let text = Server.Ing.IngSettings.encryptionKeyMissingText
-                let rejected = loadedWith ingView |> runAll [ StartEditing IngSection; SaveIngCredentials; IngCredentialsSaved (Error (SettingsError.EncryptionFailed text)) ]
+                let rejected = loadedWith ingView |> runAll [ StartEditing IngSection; SaveIngCredentials; IngCredentialsSaved (noInput, Error (SaveFailure.Refused (SettingsError.EncryptionFailed text))) ]
                 Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ text ] "ohne Vorsatz"
             }
 
@@ -127,7 +130,7 @@ let ingCardTests =
                 let rejected =
                     loadedWith ingView
                     |> runAll [ StartEditing IngSection; SaveIngCredentials
-                                IngCredentialsSaved (Error (SettingsError.DatabaseError ("save", "Die Datenbank ist gesperrt."))) ]
+                                IngCredentialsSaved (noInput, Error (SaveFailure.Refused (SettingsError.DatabaseError ("save", "Die Datenbank ist gesperrt.")))) ]
                 Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ "Die Datenbank ist gesperrt." ] "ohne Vorsatz"
             }
 
@@ -135,7 +138,7 @@ let ingCardTests =
                 let rejected =
                     loadedWith ingView
                     |> runAll [ StartEditing IngSection; SaveIngCredentials
-                                IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ ingUserIdMissingText ])) ]
+                                IngCredentialsSaved (noInput, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ ingUserIdMissingText ]))) ]
                 Expect.isNonEmpty rejected.IngFaults "vorher da"
                 let typed = rejected |> runAll [ UpdateIngUserIdInput "1" ]
                 Expect.isEmpty typed.IngFaults "Tippen ist die nächste Aktion"
@@ -246,7 +249,7 @@ let ingCardTests =
                         [ "Konto 2: das YNAB-Konto ist schon das Importkonto der Comdirect."
                           "Konto 1: der Stichtag fehlt."
                           "Höchstens 2 ING-Konten, gewählt sind 3." ]
-                let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, sent, Error error)) saving
+                let rejected, _, _ = run (IngAccountsSaved (saving.IngPick.Value, sent, Error (SaveFailure.Refused error))) saving
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanExtra) rejected) [ "Das YNAB-Konto ist schon das Importkonto der Comdirect." ] "am Extra-Konto"
                 Expect.equal (ingFaultsAt (IngAccountChoice ibanGiro) rejected) [ "Der Stichtag fehlt." ] "am Girokonto"
                 Expect.equal (ingFaultsAt IngAccountsForm rejected) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "über dem Knopf"
@@ -343,15 +346,15 @@ let private events (oracle: Oracle) : (string * Msg * bool * Oracle) list =
       "Häkchen", ToggleIngAccount ibanGiro, false, oracle
       match oracle.Pending with
       | Some PendingSave ->
-          "Gespeichert", IngCredentialsSaved (Ok ()), false, { oracle with Pending = None; Editing = false }
-          "Nicht gespeichert", IngCredentialsSaved (Error (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ])), false,
+          "Gespeichert", IngCredentialsSaved ({ UserId = ""; Pin = "geheim1" }, Ok ()), false, { oracle with Pending = None; Editing = false }
+          "Nicht gespeichert", IngCredentialsSaved ({ UserId = ""; Pin = "geheim1" }, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Das Passwort hat mindestens 5 Zeichen." ]))), false,
           { oracle with Pending = None }
       | Some PendingTest ->
           "Verbunden", IngConnectionTested (today, Ok bankAccounts), false, { oracle with Pending = None; PickOpen = true }
           "Nicht verbunden", IngConnectionTested (today, Error (SettingsError.IngConnectionFailed "weg")), false, { oracle with Pending = None }
       | Some PendingAccounts ->
           "Konten gespeichert", IngAccountsSaved (sentDrafts, sentChoices, Ok ()), false, { oracle with Pending = None; PickOpen = false }
-          "Konten abgelehnt", IngAccountsSaved (sentDrafts, sentChoices, Error (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ])), false,
+          "Konten abgelehnt", IngAccountsSaved (sentDrafts, sentChoices, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Konto 1: der Stichtag fehlt." ]))), false,
           { oracle with Pending = None }
       | None -> () ]
 
@@ -484,5 +487,140 @@ let ingStartDateTests =
             Expect.notEqual giro extra "je Konto eine Id"
             Expect.isFalse (giro |> Seq.exists Char.IsWhiteSpace) "kein Leerraum in der Id"
             Expect.equal giro (ingStartDateFieldId (ibanGiro.Replace(" ", ""))) "dieselbe IBAN, dieselbe Id"
+        }
+    ]
+
+// ============================================
+// Verlorene Antworten und späte Antwort (banking-import-fw53m)
+// ============================================
+
+let private never<'T> : Async<'T> = Async.FromContinuations(fun _ -> ())
+
+/// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
+let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
+
+type private IngCalls = { mutable Tests: int; mutable Reloads: int }
+
+/// Ports der Karte ING mit verlorenen Antworten; das Neulesen zählt und antwortet nie.
+let private lostIngPorts (calls: IngCalls) : SettingsState.SettingsPorts =
+    { SettingsState.livePorts with
+        SaveIngCredentials = lost
+        TestIngConnection = fun () -> calls.Tests <- calls.Tests + 1; lost ()
+        SaveIngImportAccounts = lost
+        GetSettings = fun () -> calls.Reloads <- calls.Reloads + 1; never
+        GetBudgetAccounts = fun () -> never }
+
+/// Führt die Effekte eines Cmd aus und gibt die erste Nachricht zurück, höchstens nach 5 s.
+let private firstDispatched (cmd: Cmd<'msg>) : 'msg =
+    let collected = new System.Collections.Concurrent.BlockingCollection<'msg>()
+    cmd |> List.iter (fun effect -> effect collected.Add)
+    let mutable msg = Unchecked.defaultof<'msg>
+    if collected.TryTake(&msg, 5000) then msg else failtest "keine Nachricht innerhalb von 5 s"
+
+[<Tests>]
+let ingLostAnswerTests =
+    testList "Einstellungen: Karte ING, verlorene Antworten" [
+        test "fehlt die Antwort auf „Verbindung testen“, steht der Satz gelb am Testergebnis, die ING-Sicht wird neu gelesen, kein zweiter Test" {
+            let calls = { Tests = 0; Reloads = 0 }
+            let ports = lostIngPorts calls
+            let testing, cmd, _ = SettingsState.updateWith ports TestIngConnection (loadedWith ingView)
+            let answer = firstDispatched cmd
+            Expect.equal answer (IngTestAnswerLost "Http error (0)") "eigene Nachricht, kein Fehler des Servers"
+            Expect.equal calls.Reloads 0 "vor der Antwort kein Neulesen"
+            let model, _, _ = SettingsState.updateWith ports answer testing
+            Expect.equal model.Feedback (Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText)) "gelb am Platz des Testergebnisses"
+            Expect.equal
+                ingTestAnswerLostText
+                "Antwort auf „Verbindung testen“ fehlt. Die ING kann den Anmeldeversuch trotzdem erhalten haben, BB liest den Stand neu."
+                "Satz aus der Task"
+            Expect.equal calls.Reloads 1 "die ING-Sicht wird neu gelesen"
+            Expect.equal calls.Tests 1 "BB testet nicht von selbst noch einmal"
+            Expect.isNone model.IngCall "kein Aufruf läuft mehr"
+            // Eine Sperre aus diesem Versuch steht nach dem Neulesen, der gelbe Satz bleibt.
+            let reloaded, _, _ = SettingsState.updateWith ports (IngSettingsReloaded (Ok (settingsWith { ingView with LoginBlock = Some wrongPassword }))) model
+            Expect.equal (ingOf reloaded).LoginBlock (Some wrongPassword) "die Sperre ist sichtbar"
+            Expect.equal reloaded.Feedback model.Feedback "das Lesen ist keine Aktion"
+        }
+
+        test "fehlt die Antwort auf „Zugangsdaten speichern“, steht gelb der Satz zum Speichern, Formular und Eingaben bleiben" {
+            let ports = lostIngPorts { Tests = 0; Reloads = 0 }
+            let editing = loadedWith ingView |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput "geheim1" ]
+            let saving, cmd, _ = SettingsState.updateWith ports SaveIngCredentials editing
+            let answer = firstDispatched cmd
+            Expect.equal answer (IngCredentialsSaved ({ UserId = "1234567890"; Pin = "geheim1" }, Error (SaveFailure.AnswerMissing "Http error (0)"))) "verlorene Antwort"
+            let model, _, _ = SettingsState.updateWith ports answer saving
+            Expect.equal model.Feedback (Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText)) "gelb am Formular"
+            Expect.isEmpty model.IngFaults "kein roter Fehler"
+            Expect.equal model.EditingSection (Some IngSection) "das Formular bleibt offen"
+            Expect.equal (model.IngUserIdInput, model.IngPinInput) ("1234567890", "geheim1") "die Eingaben bleiben"
+            Expect.isNone model.IngCall "kein Aufruf läuft mehr"
+        }
+
+        test "fehlt die Antwort auf „Konten speichern“, steht gelb der Satz zum Speichern, die Liste bleibt" {
+            let ports = lostIngPorts { Tests = 0; Reloads = 0 }
+            let start = picked ()
+            let saving, cmd, _ = SettingsState.updateWith ports SaveIngAccounts start
+            let answer = firstDispatched cmd
+            match answer with
+            | IngAccountsSaved (_, _, Error (SaveFailure.AnswerMissing _)) -> ()
+            | other -> failtest $"verlorene Antwort erwartet: %A{other}"
+            let model, _, _ = SettingsState.updateWith ports answer saving
+            Expect.equal model.Feedback (Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText)) "gelb an der Liste"
+            Expect.isEmpty model.IngFaults "kein roter Fehler"
+            Expect.equal model.IngPick start.IngPick "die Liste mit der Wahl bleibt"
+            Expect.isNone model.IngCall "kein Aufruf läuft mehr"
+        }
+
+        test "lehnt der Server ab, bleibt es rot wie bisher (Zugangsdaten und Konten)" {
+            let rejected =
+                loadedWith ingView
+                |> runAll [ StartEditing IngSection; SaveIngCredentials
+                            IngCredentialsSaved (noInput, Error (SaveFailure.Refused (SettingsError.DatabaseError ("save", "Die Datenbank ist gesperrt.")))) ]
+            Expect.equal (ingFaultsAt IngCredentialsForm rejected) [ "Die Datenbank ist gesperrt." ] "rot über dem Knopf"
+            Expect.isNone rejected.Feedback "kein gelber Satz"
+            let saving = picked () |> runAll [ SaveIngAccounts ]
+            let sent = ingChoicesOf saving.IngPick.Value
+            let refused, _, _ =
+                run (IngAccountsSaved (saving.IngPick.Value, sent, Error (SaveFailure.Refused (SettingsError.IngSettingsInvalid [ "Höchstens 2 ING-Konten, gewählt sind 3." ])))) saving
+            Expect.equal (ingFaultsAt IngAccountsForm refused) [ "Höchstens 2 ING-Konten, gewählt sind 3." ] "rot über dem Knopf"
+            Expect.isNone refused.Feedback "kein gelber Satz"
+        }
+    ]
+
+/// Was nach dem Senden in welches Feld getippt wird.
+type private TypedAfter = { UserId: string option; Pin: string option }
+
+[<Tests>]
+let ingLateAnswerTests =
+    testList "Einstellungen: Karte ING, späte Antwort auf „Zugangsdaten speichern“" [
+        // Aufzählung durch das echte `update` (Doktrin Punkt 20): gesendet wird mit oder ohne PIN, während des Speicherns
+        // wird in kein, ein oder beide Felder getippt, dann kommt `Ok`. Getipptes bleibt, ein unverändertes Feld wird
+        // geleert, und nur eine gesendete PIN hebt die Sperre auf.
+        test "Getipptes nach dem Senden bleibt, ein unverändertes Feld wird geleert, nur die gesendete PIN hebt die Sperre auf" {
+            let count = ref 0
+            for sentPin in [ ""; "geheim1" ] do
+                for typed in
+                    [ { UserId = None; Pin = None }
+                      { UserId = Some "9876543210"; Pin = None }
+                      { UserId = None; Pin = Some "neu-geheim" }
+                      { UserId = Some "9876543210"; Pin = Some "neu-geheim" } ] do
+                    let pinSent = sentPin <> ""
+                    let label = $"PIN gesendet: %b{pinSent}, getippt: %A{typed}"
+                    let editing =
+                        loadedWith { ingView with LoginBlock = Some wrongPassword }
+                        |> runAll [ StartEditing IngSection; UpdateIngUserIdInput "1234567890"; UpdateIngPinInput sentPin ]
+                    let saving, _, _ = run SaveIngCredentials editing
+                    let sent : IngCredentials = { UserId = "1234567890"; Pin = sentPin }
+                    let typing =
+                        saving
+                        |> runAll [ yield! typed.UserId |> Option.map UpdateIngUserIdInput |> Option.toList
+                                    yield! typed.Pin |> Option.map UpdateIngPinInput |> Option.toList ]
+                    let saved, _, _ = run (IngCredentialsSaved (sent, Ok ())) typing
+                    Expect.equal saved.IngUserIdInput (typed.UserId |> Option.defaultValue "") $"Kennung: {label}"
+                    Expect.equal saved.IngPinInput (typed.Pin |> Option.defaultValue "") $"PIN: {label}"
+                    let expectedBlock = if pinSent then None else Some wrongPassword
+                    Expect.equal (ingOf saved).LoginBlock expectedBlock $"Sperre: {label}"
+                    count.Value <- count.Value + 1
+            Expect.equal count.Value 8 "alle Fälle"
         }
     ]

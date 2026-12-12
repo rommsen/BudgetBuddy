@@ -205,6 +205,22 @@ let transitionTests =
                 Expect.equal (FeedbackSlot.toastText message) "Nicht abgebrochen: Datenbank gesperrt" "PC-Toast"
             | other -> failtest $"%A{other}"
 
+        // banking-import-fw53m: nach einem Abruf aus dem Sheet fehlte auf der Seite Einstellungen eine gestartete oder
+        // bestätigte TAN, die Karte Comdirect zeigte den alten Bankstatus.
+        testCase "Auf den Einstellungen liest die Karte Comdirect nach einem Abruf und bei offener TAN den Bankstatus, sonst nicht" <| fun () ->
+            let loadBankStatus = State.SettingsMsg Components.Settings.Types.LoadBankStatus
+            let result : Components.Fetch.Types.FetchResultMessage = { Tone = FeedbackOk; Action = "Abgerufen"; Detail = "6 neue Buchungen" }
+            for label, external in
+                [ "Ergebnis bei offenem Sheet", Components.Fetch.Types.FetchFinished None
+                  "Ergebnis bei geschlossenem Sheet", Components.Fetch.Types.FetchFinished (Some result)
+                  "offene TAN", Components.Fetch.Types.TanPending ] do
+                let onSettings = dispatched (State.fetchExternalCmd (rootModel Settings) external)
+                Expect.equal (onSettings |> List.filter ((=) loadBankStatus)) [ loadBankStatus ] $"{label}: auf den Einstellungen genau einmal"
+                for page in [ Overview; Ledger ] do
+                    let elsewhere = dispatched (State.fetchExternalCmd (rootModel page) external)
+                    Expect.isFalse (List.contains loadBankStatus elsewhere) $"{label}: auf %A{page} nicht"
+            Expect.isEmpty (dispatched (State.fetchExternalCmd (rootModel Overview) Components.Fetch.Types.TanPending)) "offene TAN anderswo: nichts"
+
         // Bis ledger-v6s7c führt „Jetzt durchgehen“ dorthin, wo heute Zu-tun-Eintrag 1 hinführt.
         testCase "Jetzt durchgehen öffnet das Kassenbuch über alle Konten mit genau dem Filter Zu prüfen" <| fun () ->
             let model, cmd = State.update (State.FetchMsg Components.Fetch.Types.ReviewRequested) { rootModel Overview with Fetch = { Components.Fetch.Types.init with IsOpen = true } }

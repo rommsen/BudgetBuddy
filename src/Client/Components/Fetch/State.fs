@@ -209,7 +209,7 @@ let rec updateWith (ports: FetchPorts) (msg: Msg) (model: Model) : Model * Cmd<M
     | SyncStarted answer ->
         let model = { model with Phase = FetchIdle; SessionReadVersion = model.SessionReadVersion + 1 }
         match answer with
-        | Ok (TanRequired session) -> surfaced { model with Session = Success (Some session) }, Cmd.none, NoOp
+        | Ok (TanRequired session) -> surfaced { model with Session = Success (Some session) }, Cmd.none, TanPending
         | Ok (Fetched session) ->
             let model', external = settled session model
             model', Cmd.none, external

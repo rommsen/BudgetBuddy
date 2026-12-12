@@ -84,6 +84,19 @@ type LeaveFailure =
     /// Die Antwort ging unterwegs verloren: ob umgeschaltet ist, weiß BB nicht.
     | AnswerMissing
 
+/// Warum das letzte „Trennen“ der Karte Comdirect nicht sicher getrennt hat (banking-import-fw53m), wie `LeaveFailure`.
+[<RequireQualifiedAccess>]
+type DisconnectFailure =
+    /// Der Server lehnte ab; der Satz steht fertig darin (`bankDisconnectErrorText`).
+    | Refused of reason: string
+    /// Die Antwort ging unterwegs verloren: ob getrennt ist, weiß BB nicht.
+    | AnswerMissing
+
+/// „Bank trennen“ der Karte Comdirect: bereit (mit dem Grund des letzten gescheiterten Laufs) oder der Lauf.
+type BankDisconnectState =
+    | DisconnectReady of failure: DisconnectFailure option
+    | DisconnectRunning
+
 /// Umschalten auf „ohne YNAB“ in der Karte YNAB Verbindung (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect:
 /// der Knopf, die Rückfrage, der Lauf auf dem Knopf. `failure` ist der Grund des letzten gescheiterten Laufs; nur nach
 /// `LastMirrorFailed` heißt der Knopf „Ohne letzten Abgleich umschalten“, und der nächste Lauf geht ohne letzten
@@ -192,7 +205,7 @@ type Model = {
     /// `Retry.reading` hält eine Antwort zurück, nur die zum aktuellen Stand zählt.
     BankStatusReadVersion: int
     ConfirmingBankDisconnect: bool
-    BankDisconnect: RemoteData<unit>
+    BankDisconnect: BankDisconnectState
 
     /// Umschalten auf „ohne YNAB“ (ynab-sync-f21nv).
     LeaveYnab: LeaveYnabState
@@ -258,6 +271,8 @@ type Msg =
     // Comdirect connection test
     | TestComdirectConnection
     | ComdirectAuthStarted of Result<ComdirectConnectionTest, SettingsError>
+    /// Die Antwort von `testComdirectConnection` ging verloren. Eine Push-TAN kann unterwegs sein.
+    | ComdirectTestAnswerLost of reason: string
     | ConfirmComdirectTan
     | ComdirectTanConfirmed of Result<unit, SettingsError>
     /// Die Antwort von `confirmComdirectTan` ging verloren. Die TAN kann gelungen sein.
@@ -269,6 +284,8 @@ type Msg =
     | AbortBankDisconnect
     | ConfirmBankDisconnect
     | BankDisconnectFinished of SyncResult<unit>
+    /// Die Antwort auf „Trennen“ ging verloren. Die Verbindung kann getrennt sein.
+    | BankDisconnectAnswerLost
     // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv)
     | RequestLeaveYnab
     | AbortLeaveYnab
@@ -284,11 +301,15 @@ type Msg =
     | UpdateIngUserIdInput of string
     | UpdateIngPinInput of string
     | SaveIngCredentials
-    | IngCredentialsSaved of Result<unit, SettingsError>
+    /// Die Antwort mit den gesendeten Zugangsdaten: „PIN eingegeben“ kommt aus ihnen, ein Feld wird nur geleert, wenn
+    /// es noch den gesendeten Wert hat.
+    | IngCredentialsSaved of IngCredentials * Result<unit, SaveFailure>
     | IngSettingsReloaded of Result<AppSettingsView, string>
     | TestIngConnection
     /// Antwort des Verbindungstests; `today` belegt den Stichtag eines neuen Kontos vor.
     | IngConnectionTested of today: DateTime * Result<IngBankAccount list, SettingsError>
+    /// Die Antwort von `testIngConnection` ging verloren. Die ING kann den Anmeldeversuch erhalten haben.
+    | IngTestAnswerLost of reason: string
     | IngYnabAccountsLoaded of Result<YnabAccount list, string>
     /// „Erneut versuchen“ unter „Konten für den Import“ nach einem Ladefehler: nur die YNAB-Konten, kein neuer
     /// Verbindungstest (der wäre ein Anmeldeversuch bei der ING).
@@ -299,7 +320,7 @@ type Msg =
     | SaveIngAccounts
     /// Die Antwort auf „Konten speichern“ mit den Entwürfen und der Wahl vom Start: die Liste kann beim Eintreffen schon
     /// zu sein (Abbrechen, „Bearbeiten“ einer anderen Karte), die gespeicherten Konten kommen darum nicht aus dem Modell.
-    | IngAccountsSaved of IngAccountDraft list * IngImportAccountChoice list * Result<unit, SettingsError>
+    | IngAccountsSaved of IngAccountDraft list * IngImportAccountChoice list * Result<unit, SaveFailure>
 
 /// Nachricht an die Wurzel. Die Einstellungen melden alles am Ort (Regel R3, ADR 0098), deshalb gibt es nur `NoOp`.
 type ExternalMsg =
@@ -368,15 +389,18 @@ let isNextAction (msg: Msg) : bool =
     | ComdirectAuthStarted _
     | ComdirectTanConfirmed _
     | ComdirectTanAnswerLost _
+    | ComdirectTestAnswerLost _
     | LoadBankStatus
     | BankStatusLoaded _
     | BankDisconnectFinished _
+    | BankDisconnectAnswerLost
     | LeaveYnabFinished _
     | LeaveYnabSettingsReloaded _
     | FlashEnded _
     | IngCredentialsSaved _
     | IngSettingsReloaded _
     | IngConnectionTested _
+    | IngTestAnswerLost _
     | IngYnabAccountsLoaded _
     | IngAccountsSaved _ -> false
 
@@ -454,6 +478,20 @@ let autoFetchAnswerMissingText = "Antwort auf das Speichern fehlt. BB liest den 
 /// Der Satz, wenn die Antwort auf „Ich habe bestätigt“ fehlt: die TAN kann gelungen sein, der Stand wird neu gelesen.
 let tanAnswerLostText =
     "Antwort auf „Ich habe bestätigt“ fehlt. Die TAN kann trotzdem bestätigt sein, BB liest den Stand neu."
+
+/// Der Satz im Block Bankverbindung, wenn die Antwort auf „Verbindung testen“ der Karte Comdirect fehlt: der Test kann
+/// eine Push-TAN angefordert haben, BB liest den Bankstatus neu (Roman, 2026-12-12).
+let comdirectTestAnswerLostText =
+    "Antwort auf „Verbindung testen“ fehlt. Eine Push-TAN kann trotzdem unterwegs sein, BB liest den Stand neu."
+
+/// Der Satz am Platz des Testergebnisses der Karte ING, wenn die Antwort auf „Verbindung testen“ fehlt: BB liest die
+/// ING-Sicht neu, damit eine Sperre aus diesem Versuch sichtbar wird, und wiederholt den Test nicht (Roman, 2026-12-12).
+let ingTestAnswerLostText =
+    "Antwort auf „Verbindung testen“ fehlt. Die ING kann den Anmeldeversuch trotzdem erhalten haben, BB liest den Stand neu."
+
+/// Der Satz, wenn die Comdirect die TAN von „Ich habe bestätigt“ ablehnt oder die Anfrage abgelaufen ist
+/// (`SettingsError.ComdirectTanRejected`, Roman, 2026-12-12).
+let comdirectTanRejectedText = "Die TAN wurde abgelehnt oder ist abgelaufen. Teste die Verbindung neu."
 
 /// Der Satz, wenn die Antwort auf „Trennen“ fehlt: die Verbindung kann gelöscht sein, BB lädt den Bankstatus neu
 /// (`LoadBankStatus`). Gleiche Form wie die anderen Sätze bei fehlender Antwort (Roman, 2026-12-03).
@@ -557,9 +595,10 @@ let bankDisconnectErrorText (error: SyncError) : string =
 /// Die Rückmeldung zu „Bank trennen“: ein Fehler des Servers rot, eine fehlende Antwort gelb (banking-import-gjm4f).
 let bankDisconnectNote (model: Model) : SettingsNote option =
     match model.BankDisconnect with
-    | Failure reason when reason = bankDisconnectAnswerMissingText -> Some (SettingsNote.Uncertain reason)
-    | Failure reason -> Some (SettingsNote.Failed reason)
-    | _ -> None
+    | DisconnectReady (Some DisconnectFailure.AnswerMissing) -> Some (SettingsNote.Uncertain bankDisconnectAnswerMissingText)
+    | DisconnectReady (Some (DisconnectFailure.Refused reason)) -> Some (SettingsNote.Failed reason)
+    | DisconnectReady None
+    | DisconnectRunning -> None
 
 /// "Bank trennen" fehlt nur, wenn es nichts zu trennen gibt. Auch aus `Disconnected` kann ein Wert
 /// liegen, den das Löschen nicht erreicht hat: dann bleibt der Knopf für den zweiten Versuch.
@@ -567,7 +606,7 @@ let canDisconnectBank (model: Model) : bool =
     match model.BankStatus, model.BankDisconnect with
     | Success (BankConnected | BankChallengePending), _
     | Failure _, _ -> true
-    | _, (Failure _ | Loading) -> true
+    | _, (DisconnectReady (Some _) | DisconnectRunning) -> true
     | _ -> false
 
 /// Sichtbar ist, was die Bank wirklich erwartet, auch nach einem Neuladen oder aus einem Sync.
@@ -576,7 +615,7 @@ let isTanPending (model: Model) : bool =
 
 /// Während des Trennens sind Bearbeiten und Verbindung testen gesperrt.
 let comdirectActionsLocked (model: Model) : bool =
-    RemoteData.isLoading model.BankDisconnect
+    model.BankDisconnect = DisconnectRunning
 
 /// Ein Anmeldeaufruf der Karte Comdirect läuft: Verbindungstest oder TAN-Bestätigung. Höchstens einer zur Zeit, ein
 /// zweiter entwertete die erste Push-TAN (ADR 0071).

@@ -598,6 +598,12 @@ let syncNavAccounts
         { overview with Balances = RemoteData.lateFailure message overview.Balances }
     | _ -> overview
 
+/// Steht die Seite auf Einstellungen, liest die Karte Comdirect den Bankstatus neu: ein Abruf aus dem Sheet kann eine TAN
+/// gestartet oder bestätigt haben (banking-import-fw53m). Auf anderen Seiten nichts.
+let private settingsBankStatusCmd (model: Model) : Cmd<Msg> =
+    if model.CurrentPage = Settings then Cmd.map SettingsMsg (Cmd.ofMsg Components.Settings.Types.LoadBankStatus)
+    else Cmd.none
+
 /// Was der Root nach einer Nachricht des Sheets „Abrufen“ tut. Nach einem Abruf laden Zu tun, Zähler und
 /// die Zeile „Import: ING <Stand> · Comdirect <Stand>“ der Übersicht neu, dazu die Konten der Seitenleiste und eine offene
 /// Kassenbuch-Liste. „Jetzt durchgehen“ führt bis ledger-v6s7c ins Kassenbuch mit Filter „Zu prüfen“.
@@ -607,8 +613,11 @@ let fetchExternalCmd (model: Model) (external: Components.Fetch.Types.ExternalMs
     | Components.Fetch.Types.ShowFeedback (tone, action, detail) ->
         Cmd.ofMsg (ShowFeedback (FeedbackSlot.message (Guid.NewGuid()) tone action detail))
     | Components.Fetch.Types.OpenReview -> Cmd.ofMsg (OpenOverviewTodo Components.Overview.Types.TodoReview)
+    | Components.Fetch.Types.TanPending -> settingsBankStatusCmd model
     | Components.Fetch.Types.FetchFinished resultMessage ->
         Cmd.batch [
+            // Steht die Seite auf Einstellungen, zeigt die Karte Comdirect den Bankstatus nach dem Abruf.
+            settingsBankStatusCmd model
             // Das Sheet war zu: das Ergebnis geht an den Meldungsplatz, am Handy die Leiste, am PC der Toast
             // (Review-Fund zu banking-import-d0fey, R3 seit banking-import-ns4re).
             // Hatte eine Bank ein Problem (rot), trägt die Meldung „Ansehen“, das das Sheet mit dem Ergebnis öffnet. Am PC

@@ -270,6 +270,20 @@ let testYnabConnectionWith
             return Ok (details |> Array.choose Result.toOption |> List.ofArray)
 }
 
+/// „Ich habe bestätigt“ der Karte Comdirect. `confirmTan` ist der Port für `ComdirectAuthSession.confirmTan`. Nur
+/// abgelehnte Zugangsdaten heißen „ungültig“; eine abgelehnte oder abgelaufene TAN ist ein eigener Fehler, ein Fehler
+/// auf dem Weg (Netz, Sitzung, Antwort) trägt den Satz der Bank (banking-import-fw53m).
+let confirmComdirectTanWith (confirmTan: unit -> Async<ComdirectResult<unit>>) : Async<SettingsResult<unit>> = async {
+    match! confirmTan () with
+    | Ok () -> return Ok ()
+    | Error (ComdirectError.InvalidCredentials | ComdirectError.AuthenticationFailed _ as comdirectError) ->
+        return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
+    | Error (ComdirectError.TanRejected | ComdirectError.TanChallengeExpired) ->
+        return Error SettingsError.ComdirectTanRejected
+    | Error (ComdirectError.NetworkError _ | ComdirectError.SessionExpired | ComdirectError.InvalidResponse _ as comdirectError) ->
+        return Error (SettingsError.ComdirectConnectionTestFailed (BankPort.comdirectErrorToString comdirectError))
+}
+
 /// Verbindungstest (ADR 0071 Punkt 2): bei `Connected` liest er die erste Umsatzseite der
 /// konfigurierten Konto-Id ohne Challenge (Nachtrag 2026-11-01), sonst startet er als Handlung von
 /// Roman eine Push-TAN.
@@ -2223,15 +2237,8 @@ let settingsApi (berlinZone: TimeZoneInfo) : SettingsApi = {
             ComdirectAuthSession.livePorts
             DateTimeOffset.UtcNow
 
-    confirmComdirectTan = fun () -> async {
-        // Complete TAN flow
-        match! ComdirectAuthSession.confirmTan() with
-        | Error comdirectError ->
-            return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
-        | Ok _ ->
-            // TAN confirmed successfully, credentials are valid
-            return Ok ()
-    }
+    confirmComdirectTan = fun () -> confirmComdirectTanWith ComdirectAuthSession.confirmTan
+
     saveIngCredentials = fun credentials ->
         Server.Ing.IngSettings.saveIngCredentialsWith (Server.Ing.IngSettings.livePorts ()) credentials
 

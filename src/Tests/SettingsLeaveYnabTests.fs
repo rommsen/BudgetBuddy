@@ -28,7 +28,10 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       DisconnectBank = fun () -> failtest "kein Trennen"
       LeaveYnab = fun withLastMirror -> calls.Leaves.Add withLastMirror; never
       GetSettings = fun () -> calls.Reloads <- calls.Reloads + 1; never
-      GetBudgetAccounts = fun () -> never }
+      GetBudgetAccounts = fun () -> never
+      SaveIngCredentials = fun _ -> failtest "keine ING-Zugangsdaten"
+      TestIngConnection = fun () -> failtest "kein ING-Test"
+      SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten" }
 
 let private view : AppSettingsView =
     { Comdirect = None

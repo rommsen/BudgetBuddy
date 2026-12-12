@@ -779,6 +779,9 @@ let private apiWirings =
       @"\bsetDefaultAccount\s*=\s*setDefaultAccountWith\s+Persistence\.Settings\.setSetting\s*(?:\n\s*\n|\z)"
       @"\bsetQuickAddAccount\s*=\s*setQuickAddAccountWith\s+Persistence\.Settings\.setSetting\s*\n\s*\}"
       @"\btestComdirectConnection\s*=\s*fun\s*\(\)\s*->\s*testComdirectConnectionWith\s+Persistence\.Settings\.getSetting\s+ComdirectAuthSession\.livePorts\b"
+      // „Ich habe bestätigt“ (banking-import-fw53m): die Zuordnung der Fehler ist mit Fake-Port getestet
+      // (`confirmComdirectTanTests`), hier bleibt der Anschluss an die echte Anmeldung.
+      @"\bconfirmComdirectTan\s*=\s*fun\s*\(\)\s*->\s*confirmComdirectTanWith\s+ComdirectAuthSession\.confirmTan\s*(?:\n\s*\n|\n\s*\w+\s*=|\z)"
       @"\bBank\s*=\s*BankPort\.comdirectBankPort\s+ComdirectAuthSession\.livePorts\b"
       @"\bstartSync\s*=\s*fun\s*\(\)\s*->\s*BankImport\.startSyncWith\s+liveImportPorts\b"
       @"\bconfirmTan\s*=\s*BankImport\.confirmTanWith\s+liveImportPorts\b"
@@ -1139,6 +1142,7 @@ let hostedServiceGuardTests =
                   "let runAutoFetch () : Async<unit> = BankImport.runAutoFetchWith liveAutoFetchPorts |> Async.Ignore\n\n"
                   "saveComdirectCredentials =\n    saveComdirectCredentialsWith\n        Persistence.Settings.getSetting\n        Persistence.Settings.setSetting\n        ComdirectAuthSession.disconnect\n"
                   "testComdirectConnection = fun () ->\n    testComdirectConnectionWith\n        Persistence.Settings.getSetting\n        ComdirectAuthSession.livePorts\n"
+                  "confirmComdirectTan = fun () -> confirmComdirectTanWith ComdirectAuthSession.confirmTan\n\n"
                   "Bank = BankPort.comdirectBankPort ComdirectAuthSession.livePorts clock\n"
                   "startSync = fun () -> BankImport.startSyncWith liveImportPorts\n"
                   "confirmTan = BankImport.confirmTanWith liveImportPorts\n"
@@ -1269,6 +1273,8 @@ let hostedServiceGuardTests =
                   "Persistence.Settings.setSetting", "(fun _ _ _ -> async.Return ())", "nichts geschrieben"
                   "testComdirectConnectionWith\n        Persistence.Settings.getSetting\n        ComdirectAuthSession.livePorts", "testComdirectConnectionWith\n        Persistence.Settings.getSetting\n        emptyPorts", "Test mit anderen Ports"
                   "comdirectBankPort ComdirectAuthSession.livePorts", "comdirectBankPort emptyPorts", "Bank-Port mit anderen Ports"
+                  "confirmComdirectTanWith ComdirectAuthSession.confirmTan", "confirmComdirectTanWith (fun () -> async.Return (Ok ()))", "leere TAN-Bestätigung"
+                  "confirmComdirectTanWith ComdirectAuthSession.confirmTan\n", "confirmComdirectTanWith ComdirectAuthSession.confirmTan |> ignoreErrors\n", "Zusatz hinter der TAN-Bestätigung"
                   "BankImport.startSyncWith liveImportPorts", "async.Return (Error fehler)", "leerer Start"
                   "BankImport.confirmTanWith liveImportPorts", "(fun _ -> async.Return (Ok ()))", "leere Bestätigung"
                   "ComdirectAuthSession.discardPendingChallenge", "(fun () -> async.Return ())", "Abbruch verwirft nichts"
