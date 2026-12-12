@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 6
-- **Todo:** 2
+- **Backlog:** 5
+- **Todo:** 3
 - **Doing:** 0
 - **Done:** 36
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `todo/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
 - **banking-import-fw53m** — "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot" (bug) — `todo/banking-import-fw53m-bankkarten-stand-nach-speichern-und-verlorene-antworten.md`
 - **banking-import-t76d4** — "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt" (bug) — `todo/banking-import-t76d4-kartendaten-und-comdirect-kennung-schuetzen.md`
 <!-- todo-list:end -->
@@ -56,7 +57,6 @@ research touching this BC, and concept synthesis pages.
 <!-- backlog-list:start -->
 - **banking-import-w70sb** — "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults" (bug) — `backlog/banking-import-w70sb-sitzungsende-nach-trennen-und-stille-defaults.md`
 - **banking-import-zm271** — "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze" (bug) — `backlog/banking-import-zm271-abruf-ergebnis-ehrlich-und-einheitlich.md`
-- **banking-import-gc66m** — "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich" (bug) — `backlog/banking-import-gc66m-stichtag-ing-fehlerzustand-und-formularfelder.md`
 - **banking-import-tjdjg** — "Recherche: Comdirect per FinTS statt REST-API? Liefert FinTS dieselbe Reference wie die REST-API, und wie oft verlangt Comdirect per FinTS eine TAN?" (spike) — `backlog/banking-import-tjdjg-comdirect-per-fints-recherche.md`
 - **banking-import-asr13** — "Kann-Sammlung banking-import" (chore) — `backlog/banking-import-asr13-kann-sammlung-banking-import.md`
 - **banking-import-r9tfx** — "Verlust der Bankverbindung per Web-Push melden" (feature) — `backlog/banking-import-r9tfx-verlust-der-bankverbindung-per-web-push-melden.md`

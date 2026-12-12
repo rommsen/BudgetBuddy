@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:36 -- Modeling / Promoted: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 21:36 -- Modeling / Refined: banking-import-gc66m - Karte ING: Stichtag mit Fehlerzustand, Formularfelder einheitlich
 
 **Type:** Modeling / Refine
