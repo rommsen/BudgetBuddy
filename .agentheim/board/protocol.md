@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 12:30 -- Modeling / Refined: ledger-k2p9w - „Gelöscht“ nach Ursache benennen
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Grund der Löschung als DU im Zustand (sieben Ursachen, eigene Spalte mit Nachtrag aus dem Log), je Ursache eigenes Wort in Marke, Sperrtext, Server-Ablehnung und Detailleiste, neutral statt rot, „in YNAB gelöscht“ nur bis zum Umschalten. Entscheidungen Roman: Grund je Ursache, Spiegel-Fall bis zum Umschalten, neutral für alle, Kann-Zeile 99 ganz und 62 zum Teil. Fehler nebenbei: Detailleiste ohne Zeitpunkt nach Löschung in BB.
+
+---
+
 ## 2026-12-12 11:05 -- Work session ended
 
 **Type:** Work / Session end
