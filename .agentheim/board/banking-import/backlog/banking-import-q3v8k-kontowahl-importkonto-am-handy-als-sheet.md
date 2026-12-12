@@ -28,6 +28,7 @@ Kontowahl im Kassenbuch. Am PC bleibt die heutige Auswahl, außer die Verfeineru
 - [ ] Noch zu verfeinern.
 
 ## Notes
+- Review-Lauf 2026-12-12 (ynab-sync-hvgyk, review-design): Die neue Karte „Konten“ in den Einstellungen (ohne YNAB) hat zwei weitere native Selects für Konten („Konto für den Comdirect-Import“, „Konto für Neue Buchung“); im selben Schritt als Sheet mitnehmen, damit nicht zwei Muster bleiben (Styleguide §5).
 - Offen beim Verfeinern: Wiederverwendung des Sheets „Konto“ aus dem Kassenbuch oder eine DS-Variante; was mit
   „Alle Konten“ und dem eigenen Konto passiert (hier nicht wählbar); Tastatur bleibt offen beim Wechsel aus einem
   Textfeld der Karte (CLAUDE.md, Galaxy bei 412 px).
