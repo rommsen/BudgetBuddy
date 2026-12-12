@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 18:40 -- Capture / Captured: banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
+
+**Type:** Capture
+**BC:** banking-import
+**Filed to:** backlog
+**Summary:** Bestandsreview banking-import 2026-12-12, Gruppe G1: Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt
+
+---
+
 ## 2026-12-12 18:26 -- Bestandsreview: banking-import
 
 **Type:** Review / Bestandsreview
