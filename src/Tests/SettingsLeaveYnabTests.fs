@@ -27,7 +27,8 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       SaveSyncSettings = fun _ -> failtest "kein Speichern"
       DisconnectBank = fun () -> failtest "kein Trennen"
       LeaveYnab = fun withLastMirror -> calls.Leaves.Add withLastMirror; never
-      GetSettings = fun () -> calls.Reloads <- calls.Reloads + 1; never }
+      GetSettings = fun () -> calls.Reloads <- calls.Reloads + 1; never
+      GetBudgetAccounts = fun () -> never }
 
 let private view : AppSettingsView =
     { Comdirect = None
@@ -204,6 +205,19 @@ let leaveYnabWays =
             Expect.equal (leaveYnabCard reread) (Some (ShowSwitched (since, stayed))) "Stand mit aktiv gebliebenen"
             let failedRead = step (LeaveYnabSettingsReloaded (Error "Http error (0)")) done'
             Expect.equal (leaveYnabCard failedRead) (Some (ShowSwitched (since, stayed))) "ein gescheitertes Neulesen lässt den Stand"
+
+        // Review zu ynab-sync-hvgyk: nach dem Umschalten zeigte die Karte „Konten“ bis zum Neuladen „Konten werden
+        // geladen…“, weil nur `SettingsLoaded` die Konten lud.
+        testCase "nach dem Umschalten lädt die Seite die Konten für die Karte „Konten“" <| fun () ->
+            let calls = { Leaves = ResizeArray(); Reloads = 0 }
+            let accountReads = ref 0
+            let ports = { portsWith calls with GetBudgetAccounts = fun () -> accountReads.Value <- accountReads.Value + 1; never }
+            let running = { loaded () with LeaveYnab = LeaveRunning true }
+            Expect.equal running.IngYnabAccounts NotAsked "vorher nicht geladen"
+            let next, _, _ = SettingsState.updateWith ports (LeaveYnabFinished (Ok (SwitchedToWithoutYnab (since, stayed)))) running
+            Expect.equal next.IngYnabAccounts Loading "die Konten werden geladen"
+            Expect.equal accountReads.Value 1 "einmal gelesen"
+            Expect.equal calls.Reloads 1 "die Einstellungen werden weiter still neu gelesen"
 
         // Review zu ynab-sync-f21nv: ohne „ohne YNAB seit“ in den Einstellungen zeigte `LeaveDone` den Knopf dauerhaft
         // drehend. Der Zeitpunkt kommt jetzt aus dem Ergebnis.
