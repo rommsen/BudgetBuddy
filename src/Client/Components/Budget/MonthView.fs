@@ -491,7 +491,7 @@ let DesktopCategoryList (selectedId: System.Guid option, focusable: bool, conten
 let categories (model: Model) (month: BudgetMonth) (shown: BudgetGroup list) (dispatch: Msg -> unit) =
     let selectedId = model.Selected |> Option.map (fun s -> s.CategoryId)
     if categoryCount month = 0 then
-        Card.emptyState (Icons.banknotes Icons.XL Icons.Default) "Keine Kategorien" "YNAB liefert für diesen Monat keine sichtbaren Kategorien." None
+        Card.emptyState (Icons.banknotes Icons.XL Icons.Default) "Keine Kategorien" (noCategoriesText model.WithoutYnab) None
     elif List.isEmpty shown then
         Html.p [
             prop.custom ("data-testid", "budget-search-empty")

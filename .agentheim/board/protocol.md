@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 15:49 -- Task verified and completed: ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)"
+
+**Type:** Work / Task completion
+**Task:** ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)"
+**Summary:** Ohne YNAB verschwindet YNAB aus der Oberfläche (Karte Konten, Texte und Knöpfe der Gruppe 3)
+**Duration:** 1h23m
+**Verification:** PASS (iteration 2)
+**Files changed:** 49
+**Tests added:** 33
+**ADRs written:** none
+
+---
+
+## 2026-12-12 15:20 -- Verification failed: ynab-sync-hvgyk - Ohne YNAB verschwindet YNAB aus der Oberfläche
+
+**Type:** Work / Verification failure
+**Task:** ynab-sync-hvgyk - Ohne YNAB verschwindet YNAB aus der Oberfläche
+**Iteration:** 1 of 3
+**Reasons:** vier „immer“-Sätze ohne Literal-Test für den neuen Wortlaut, „Jetzt spiegeln“ im leeren Kassenbuch ohne reine Funktion und ohne Test
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-12 14:26 -- Batch started: [ynab-sync-hvgyk]
 
 **Type:** Work / Batch start

@@ -72,12 +72,12 @@ let private rowView (history: GeneralHistory) (dispatch: Msg -> unit) (row: Gene
 let private FilterFieldSelector = "[data-testid=\"general-history-filter-field\"]"
 
 /// Die Arten der Auswahl „Historie zeigen“ in einer Karte, die gewählte mit Haken (Prototyp Sheet `histf`).
-let private filterOptions (history: GeneralHistory) (inSheet: bool) (dispatch: Msg -> unit) =
+let private filterOptions (withoutYnab: bool) (history: GeneralHistory) (inSheet: bool) (dispatch: Msg -> unit) =
     Html.div [
         prop.className "rounded-2xl border border-border-subtle bg-surface-card overflow-clip"
         prop.children [
             PickerParts.ShortChoiceFor "general-history-filter-options" (Some FilterFieldSelector) [
-                for filter in runFilters ->
+                for filter in runFiltersFor withoutYnab history.Rows ->
                     React.KeyedFragment (
                         runFilterLabel filter,
                         [ PickerParts.shortChoiceRow
@@ -100,7 +100,7 @@ let private FilterChoiceTitle = "Historie zeigen"
 /// Das Feld „Zeigen“ mit der gewählten Art (budgeting-yarty, ersetzt die Chipleiste). Es öffnet die kurze Auswahl
 /// „Historie zeigen“: am Handy im Sheet, ab 768 px als Dialog (§7.6, eine Auswahl ist ein Dialog). Gerendert wird
 /// genau eine Hülle (`Viewport.isDesktopViewport`), ein Sheet portalt sonst trotz verstecktem Rahmen.
-let private filterField (history: GeneralHistory) (dispatch: Msg -> unit) =
+let private filterField (withoutYnab: bool) (history: GeneralHistory) (dispatch: Msg -> unit) =
     let close () = dispatch CloseRunFilterChoice
     React.Fragment [
         Input.selectField
@@ -118,7 +118,7 @@ let private filterField (history: GeneralHistory) (dispatch: Msg -> unit) =
                         OnClose = close
                         Size = Modal.Large
                         Title = Some FilterChoiceTitle }
-                    [ Modal.body [ filterOptions history false dispatch ] ]
+                    [ Modal.body [ filterOptions withoutYnab history false dispatch ] ]
         else
             // Die Auswahl steht nur offen im DOM (sonst setzte `ShortChoiceFor` beim Laden der Seite den Fokus), beim
             // Ausfahren hält `viewHeld` sie noch.
@@ -128,10 +128,10 @@ let private filterField (history: GeneralHistory) (dispatch: Msg -> unit) =
                   Title = FilterChoiceTitle
                   Subtitle = None
                   Footer = None }
-                [ if history.FilterChoiceOpen then filterOptions history true dispatch ]
+                [ if history.FilterChoiceOpen then filterOptions withoutYnab history true dispatch ]
     ]
 
-let private rowList (history: GeneralHistory) (rows: GeneralHistoryRow list) (dispatch: Msg -> unit) =
+let private rowList (withoutYnab: bool) (history: GeneralHistory) (rows: GeneralHistoryRow list) (dispatch: Msg -> unit) =
     let shown = shownRows history.Filter rows
     Html.div [
         prop.custom ("data-testid", "general-history-list")
@@ -141,14 +141,14 @@ let private rowList (history: GeneralHistory) (rows: GeneralHistoryRow list) (di
                 Html.p [
                     prop.custom ("data-testid", "general-history-empty")
                     prop.className $"{ListRoles.muted} px-1 py-8 text-center"
-                    prop.text (emptyText history.Filter)
+                    prop.text (emptyText withoutYnab history.Filter)
                 ]
             else
                 HistoryList.listOf "general-history-rows" (shown |> List.map (rowView history dispatch))
         ]
     ]
 
-let view (history: GeneralHistory) (dispatch: Msg -> unit) =
+let view (withoutYnab: bool) (history: GeneralHistory) (dispatch: Msg -> unit) =
     Primitives.Container.full [
         Html.div [
             prop.custom ("data-testid", "general-history-page")
@@ -162,12 +162,12 @@ let view (history: GeneralHistory) (dispatch: Msg -> unit) =
                         Html.span [ prop.className ListRoles.primary; prop.text "Historie" ]
                     ]
                 ]
-                filterField history dispatch
+                filterField withoutYnab history dispatch
                 match history.Rows with
                 | NotAsked
                 | Loading -> Loading.txListSkeleton 5
                 | Failure message -> ErrorDisplay.card message (Some (fun () -> dispatch RetryGeneralHistory))
-                | Success rows -> rowList history rows dispatch
+                | Success rows -> rowList withoutYnab history rows dispatch
             ]
         ]
     ]

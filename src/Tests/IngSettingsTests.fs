@@ -282,7 +282,7 @@ let private choice iban (ynab: Guid) : IngImportAccountChoice =
     { Iban = iban; YnabAccountId = string ynab; StartDate = Some (DateTime(2026, 12, 1)) }
 
 let private validate choices =
-    Server.Validation.validateIngImportAccounts known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices
+    Server.Validation.validateIngImportAccounts false known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices
 
 let private errorsOf result =
     match result with
@@ -364,6 +364,19 @@ let validationTests =
                 [ "Konto 1: der Stichtag fehlt." ] "Stichtag"
         }
 
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        test "Ohne YNAB heißt das Ziel „Konto“, der Hinweis auf den Spiegel entfällt" {
+            let validateWithout choices =
+                errorsOf (Server.Validation.validateIngImportAccounts true known (Some ynabComdirect) (Set.ofList [ ynabA; ynabB; ynabComdirect ]) choices)
+            Expect.equal (validateWithout [ choice giroIban ynabComdirect ]) [ "Konto 1: das Konto ist schon das Importkonto der Comdirect." ] "Comdirect-Ziel"
+            Expect.equal (validateWithout [ choice giroIban ynabA; choice extraIban ynabA ]) [ "Konto 2: dieses Konto ist schon Ziel eines anderen ING-Kontos." ] "gleiches Ziel"
+            Expect.equal
+                (validateWithout [ choice giroIban (Guid "dddddddd-0000-0000-0000-000000000004") ])
+                [ "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." ]
+                "ohne Kassenbuch-Konto"
+            Expect.equal (validateWithout [ { choice giroIban ynabA with YnabAccountId = "kein-konto" } ]) [ "Konto 1: das Konto fehlt oder ist keine gültige Id." ] "keine Guid"
+        }
+
         test "Mehrere Fehler werden zusammen gemeldet" {
             Expect.equal
                 (errorsOf (validate [ { choice "DE75512108001245126199" ynabComdirect with StartDate = None } ]))
@@ -401,6 +414,16 @@ let importAccountTests =
             testIngConnectionWith probe.Ports |> run |> ignore
             match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
             | Error (IngSettingsInvalid [ message ]) -> Expect.stringContains message "Kassenbuch-Konto" "ohne Spiegel"
+            | other -> failtestf "Ablehnung erwartet, war %A" other
+        }
+
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        test "Mit gesetztem Schalter „ohne YNAB“ nennt das Speichern das Konto ohne YNAB und ohne Spiegel" {
+            let probe = probeOn credentialsStored (accountsOk ())
+            testIngConnectionWith probe.Ports |> run |> ignore
+            probe.Values[Server.YnabTarget.WithoutYnabSettingKey] <- "2026-12-12T08:00:00Z"
+            match saveIngImportAccountsWith probe.Ports None [ choice giroIban ynabA ] |> run with
+            | Error (IngSettingsInvalid [ message ]) -> Expect.equal message "Konto 1: zum Konto gibt es kein Kassenbuch-Konto." "ohne YNAB"
             | other -> failtestf "Ablehnung erwartet, war %A" other
         }
 

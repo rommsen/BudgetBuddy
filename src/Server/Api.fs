@@ -532,8 +532,8 @@ let liveEntryDeletionPorts : EntryDeletionPorts = {
 let importNotConfiguredText = "YNAB ist nicht vollständig eingerichtet. Token, Budget und Import-Konto in den Settings unter YNAB setzen."
 /// Der Satz ohne YNAB-Ziel, wenn das Import-Konto fehlt (banking-import-m7b3z): Token und Budget braucht der Abruf dann
 /// nicht.
-let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus."
-let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
+let importAccountMissingText = "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus."
+let importAccountInvalidText = "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
 let importAccountNotMirroredText =
     "Kein gespiegeltes Kassenbuch-Konto für das Import-Konto. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
 

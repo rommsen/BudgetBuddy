@@ -299,7 +299,7 @@ let targetsDialog (model: Model) (dispatch: Msg -> unit) =
         ]
     | PreviewReady shown -> card (previewBody (categoryOrder model) model shown dispatch)
     | Applying shown ->
-        card [ summary (selectedPreview shown); Loading.centered "Schreibe nach YNAB ..." ]
+        card [ summary (selectedPreview shown); Loading.centered (applyingText model.WithoutYnab) ]
     | ApplyFailed (preview, failure) ->
         // Platz 2 aus §7.13: die Zeile über "Schließen", rot die Ablehnung, gelb der unklare Ausgang (budgeting-kyxjj).
         let tone, text = applyFailureLine failure

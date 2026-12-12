@@ -41,12 +41,12 @@ let private request direction (lines: AssignManyLine list) : AssignManyRequest =
     { Direction = direction; Lines = lines; CommandId = None }
 
 let private planOk month req =
-    match Domain.planAssignMany month req with
+    match Domain.planAssignMany false month req with
     | Ok plan -> plan
     | Error e -> failtest $"Plan erwartet: {e}"
 
 let private planErrorOf month req =
-    match Domain.planAssignMany month req with
+    match Domain.planAssignMany false month req with
     | Ok plan -> failtest $"Ablehnung erwartet: {plan}"
     | Error e -> e
 
@@ -94,6 +94,13 @@ let private planTests =
         test "Ein altes Zugewiesen neben dem Raster wird abgelehnt, YNAB würde runden" {
             let odd = budgetCategory "Krumm" 12345L
             Expect.stringContains (planErrorOf (monthWith [ odd ]) (request ToToBeBudgeted [ lineOf odd.Id 10000L ])) "10 Milliunits" "Grund"
+        }
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        test "Ohne YNAB-Ziel nennt der Grund nur die Nachkommastellen, die Prüfung bleibt" {
+            let odd = budgetCategory "Krumm" 12345L
+            match Domain.planAssignMany true (monthWith [ odd ]) (request ToToBeBudgeted [ lineOf odd.Id 10000L ]) with
+            | Ok plan -> failtest $"Ablehnung erwartet: {plan}"
+            | Error e -> Expect.equal e "Der Betrag für Krumm hat mehr als zwei Nachkommastellen, deshalb wird nichts geändert." "ohne YNAB"
         }
         test "Alle Gründe werden zusammen gemeldet, eine ungültige Zeile lehnt alles ab" {
             let e = planErrorOf month (request ToToBeBudgeted [ lineOf a.Id 10000L; lineOf a.Id 0L; lineOf (Guid.NewGuid()) 10000L ])

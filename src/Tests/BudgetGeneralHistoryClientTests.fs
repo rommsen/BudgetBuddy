@@ -310,13 +310,13 @@ let tests =
         }
         test "Der Leertext nennt ohne Filter, was hier erscheint, mit Filter die Art" {
             Expect.equal
-                (emptyText AllRuns)
+                (emptyText false AllRuns)
                 "Noch keine Einträge. Targets anwenden, Verschieben, Zuweisen, Target-Änderungen, Pausen und Änderungen aus YNAB erscheinen hier."
                 "ohne Filter"
-            Expect.equal (emptyText TargetChanges) "Keine Target-Änderungen oder Pausen" "Targets"
-            Expect.equal (emptyText (RunsOf (Decision MovementOrigin.MoneyMoved))) "Keine Durchläufe dieser Art" "mit Filter"
-            Expect.equal (emptyText (RunsOf HistoryOrigin.ObservedInYnab)) "Keine Zuweisungen in YNAB" "Beobachtung"
-            Expect.equal (emptyText (RunsOf HistoryOrigin.TakenOverFromYnab)) "Keine Übernahme aus YNAB" "Übernahme"
+            Expect.equal (emptyText false TargetChanges) "Keine Target-Änderungen oder Pausen" "Targets"
+            Expect.equal (emptyText false (RunsOf (Decision MovementOrigin.MoneyMoved))) "Keine Durchläufe dieser Art" "mit Filter"
+            Expect.equal (emptyText false (RunsOf HistoryOrigin.ObservedInYnab)) "Keine Zuweisungen in YNAB" "Beobachtung"
+            Expect.equal (emptyText false (RunsOf HistoryOrigin.TakenOverFromYnab)) "Keine Übernahme aus YNAB" "Übernahme"
         }
         // budgeting-dgrp7, Review-Fund: Beobachtung und Übernahme fehlten in der Filterleiste. Seit budgeting-yarty die
         // Arten der Auswahl „Historie zeigen“.

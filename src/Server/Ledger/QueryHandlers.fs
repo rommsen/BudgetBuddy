@@ -1143,8 +1143,8 @@ type QuickAddAccount = {
 /// Der Settings-Schlüssel des Quick-Add-Kontos (YNAB-Konto-Id als Guid).
 let quickAddAccountSettingKey = "ynab_quickadd_account_id"
 
-let quickAddAccountMissingText = "Kein Quick-Add-Konto eingerichtet. Wähle es in den Settings unter YNAB aus."
-let quickAddAccountInvalidText = "Das Quick-Add-Konto ist ungültig eingerichtet. Wähle es in den Settings unter YNAB neu aus."
+let quickAddAccountMissingText = "Kein Quick-Add-Konto eingerichtet. Wähle es in den Einstellungen aus."
+let quickAddAccountInvalidText = "Das Quick-Add-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus."
 let quickAddAccountNotMirroredText =
     "Das Quick-Add-Konto ist im Kassenbuch noch nicht bekannt. Einmal \"Jetzt spiegeln\" ausführen, dann erneut versuchen."
 

@@ -363,7 +363,8 @@ let saveIngImportAccountsWith
                 |> List.choose (fun choice -> Server.Validation.parseYnabAccountId choice.YnabAccountId)
                 |> List.distinct
             let! mirrored = if candidates.IsEmpty then async.Return Set.empty else ports.MirroredYnabAccounts candidates
-            match Server.Validation.validateIngImportAccounts (known |> Option.defaultValue []) comdirectImportAccount mirrored choices with
+            let! withoutYnab = Server.YnabTarget.withoutYnabWith ports.GetSetting
+            match Server.Validation.validateIngImportAccounts withoutYnab (known |> Option.defaultValue []) comdirectImportAccount mirrored choices with
             | Error errors -> return Error (IngSettingsInvalid errors)
             | Ok accounts ->
                 do! ports.SetSetting importAccountsSettingKey (encodeImportAccounts accounts) false

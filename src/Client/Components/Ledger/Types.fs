@@ -623,12 +623,17 @@ let categoryReplacementTitle = "In YNAB gelöscht, Neuanlage offen"
 let categoryReplacementPendingReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Erneut senden oder den Spiegel abwarten."
 
+/// Derselbe offene Ersatz ohne YNAB (ynab-sync-hvgyk), derselbe Satz wie `replacementPendingAfterYnabReason` auf dem
+/// Server.
+let replacementPendingAfterYnabText =
+    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+
 let private replacementPending (entry: LedgerEntryView) : bool =
     entry.SplitLocks |> Option.exists (fun l -> l.ReplacementPending)
 
 /// Welchen Hinweis trägt die Buchung? Ein Befehlsfehler hat Vorrang, danach der offene
 /// Fehlschlag an der Buchung. Rein, wie `reviewMarkHintFor`.
-let categoryHintFor (rowState: CategoryRowState option) (entry: LedgerEntryView) : CategoryHint option =
+let categoryHintFor (withoutYnab: bool) (rowState: CategoryRowState option) (entry: LedgerEntryView) : CategoryHint option =
     match rowState, entry.CategorizationWriteBackFailure with
     | Some (CategoryCommandFailed message), failure ->
         Some {
@@ -641,7 +646,8 @@ let categoryHintFor (rowState: CategoryRowState option) (entry: LedgerEntryView)
     | _, Some reason -> Some { Title = categoryHintTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
     // ledger-f8bjm: ein offener Ersatz ohne Fehlschlag; "Erneut senden" schickt nur das POST.
     | _, None when replacementPending entry ->
-        Some { Title = categoryReplacementTitle; Reason = categoryReplacementPendingReason; RetryLabel = Some "Erneut senden" }
+        let reason = if withoutYnab then replacementPendingAfterYnabText else categoryReplacementPendingReason
+        Some { Title = categoryReplacementTitle; Reason = reason; RetryLabel = Some "Erneut senden" }
     | _, None -> None
 
 // ============================================
@@ -1061,6 +1067,13 @@ let amountSplitNote =
 
 /// Die Zeile unter dem Betragsfeld (Prototyp).
 let amountYnabNote = "Geht auch an YNAB. Bei einer importierten Buchung bleibt die Bank-Referenz erhalten."
+
+/// Dieselbe Zeile ohne YNAB (ynab-sync-hvgyk): nur der Satz zur Bank-Referenz.
+let amountBankReferenceNote = "Bei einer importierten Buchung bleibt die Bank-Referenz erhalten."
+
+/// Die Zeile unter dem Betragsfeld je nach Schalter „ohne YNAB“.
+let amountNoteFor (withoutYnab: bool) : string =
+    if withoutYnab then amountBankReferenceNote else amountYnabNote
 
 /// Die Beschriftung des Betrags-Knopfs im Kopf (Screenreader und Tooltip).
 let amountEditLabel = "Betrag bearbeiten"
@@ -1822,6 +1835,12 @@ let reviewConfirmedNewText = "Als neu übernommen, geht nach YNAB"
 /// „Ist neu“ ohne YNAB-Ziel (`WrittenInBbOnly`, banking-import-m7b3z): nichts geht nach YNAB.
 let reviewConfirmedNewInBbText = "Als neu übernommen"
 let reviewDiscardedText = "Verworfen, nicht nach YNAB gegangen"
+/// Derselbe Toast ohne YNAB (ynab-sync-hvgyk).
+let reviewDiscardedInBbText = "Verworfen"
+
+/// Der Toast nach „Verwerfen“ außerhalb des Durchgehens je nach Schalter „ohne YNAB“.
+let reviewDiscardedTextFor (withoutYnab: bool) : string =
+    if withoutYnab then reviewDiscardedInBbText else reviewDiscardedText
 let reviewRestoredText = "Steht wieder zur Entscheidung"
 
 /// Die Zeile der Endansicht: wie viele Buchungen die Schlange hatte (Einzahl „1 Buchung“).
@@ -2196,6 +2215,11 @@ type Model = {
     /// Split-Editor (ledger-s8t3s). Der Root füllt es aus seinen Settings (ledger-pz028); `Success None`, wenn
     /// keins eingestellt ist.
     QuickAddAccount: RemoteData<YnabAccountId option>
+
+    /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
+    /// Laden und nach einem Ladefehler `false`. Kassenbuch und „Neue Buchung“ der Übersicht blenden damit ihre
+    /// YNAB-Texte und „Jetzt spiegeln“ aus.
+    WithoutYnab: bool
 
     /// Die Konten des Budgets für das Übertrag-Ziel je Zeile; der Editor zeigt davon die offenen
     /// Budget-Konten (`openOnBudgetAccounts`).

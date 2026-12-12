@@ -41,7 +41,7 @@ let private footerButtons (secondaryText: string) (onSecondary: unit -> unit) (p
     ]
 
 /// Inhalt und Fuß des Sheets je Zustand.
-let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement list * ReactElement option =
+let private content (model: Model) (withoutYnab: bool) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement list * ReactElement option =
     match sheetScreen model with
     | TanScreen ->
         [ Html.div [
@@ -74,7 +74,7 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
               "fetch-done"
               (counts.NewEntries > 0)
               (resultTitle counts)
-              (resultSentence counts)
+              (resultSentence withoutYnab counts)
               (bankLines banks |> List.map resultRow) ],
         // Ohne neue Buchung gibt es nichts durchzugehen (Review-Fund, Abweichung vom Prototyp).
         if counts.NewEntries = 0 then
@@ -91,13 +91,13 @@ let private content (model: Model) (daysToFetch: int) (dispatch: Msg -> unit) : 
 /// Am Handy immer gerendert, damit das Sheet ein- und ausfährt (§7.10); beim Ausfahren hält es den letzten
 /// Inhalt. Der Dialog am PC fährt nicht aus, er erscheint nur offen. `subtitle` nennt die eingerichteten Banken
 /// (`fetchSubtitle`).
-let view (model: Model) (subtitle: string option) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement =
+let view (model: Model) (withoutYnab: bool) (subtitle: string option) (daysToFetch: int) (dispatch: Msg -> unit) : ReactElement =
     let close () = dispatch Closed
     if Viewport.isInspectorPanelViewport () then
         if not model.IsOpen then
             Html.none
         else
-            let body, footer = content model daysToFetch dispatch
+            let body, footer = content model withoutYnab daysToFetch dispatch
             Modal.view
                 { Modal.defaultProps with
                     IsOpen = true
@@ -110,7 +110,7 @@ let view (model: Model) (subtitle: string option) (daysToFetch: int) (dispatch: 
                   | Some f -> Modal.footer [ f ]
                   | None -> () ]
     else
-        let body, footer = if model.IsOpen then content model daysToFetch dispatch else [], None
+        let body, footer = if model.IsOpen then content model withoutYnab daysToFetch dispatch else [], None
         BottomSheet.viewHeld
             { IsOpen = model.IsOpen
               OnClose = close

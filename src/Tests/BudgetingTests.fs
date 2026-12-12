@@ -316,7 +316,8 @@ let private apiPathTests =
         // oder Budget.
         test "Ohne Token fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
             let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }
-            Expect.equal (call None (Some "b") "1987-05-01" fetch) (Error Server.Budgeting.QueryHandlers.NoBbMonthText) "kein Satz zum Token"
+            // ynab-sync-hvgyk: der Satz nennt keinen YNAB-Stand mehr.
+            Expect.equal (call None (Some "b") "1987-05-01" fetch) (Error "Für diesen Monat hat BB keine Zahlen: Es gibt keinen Anker vor ihm.") "kein Satz zum Token"
         }
         test "Ohne Standard-Budget fragt das Lesen YNAB nicht und meldet, dass BB keine Zahlen hat" {
             let fetch = fun _ _ _ -> async { return failwith "darf nicht aufgerufen werden" }

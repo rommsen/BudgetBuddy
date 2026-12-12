@@ -39,12 +39,12 @@ let private request source target (amount: int64) : MoveRequest =
     { Source = source; Target = target; Amount = eur amount; CommandId = None }
 
 let private planOk month req =
-    match Domain.planMove month req with
+    match Domain.planMove false month req with
     | Ok plan -> plan
     | Error e -> failtest $"Plan erwartet: {e}"
 
 let private planErrorOf month req =
-    match Domain.planMove month req with
+    match Domain.planMove false month req with
     | Ok plan -> failtest $"Ablehnung erwartet: {plan}"
     | Error e -> e
 
@@ -107,6 +107,14 @@ let private planTests =
             let odd = budgetCategory "Krumm" 12345L
             let e = planErrorOf (monthWith [ odd; b ]) (request (CategorySide odd.Id) (CategorySide b.Id) 10000L)
             Expect.stringContains e "10 Milliunits" "Grund"
+        }
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        test "Ohne YNAB-Ziel nennt der Grund nur die Nachkommastellen, die Prüfung bleibt" {
+            let odd = budgetCategory "Krumm" 12345L
+            match Domain.planMove true (monthWith [ odd; b ]) (request (CategorySide odd.Id) (CategorySide b.Id) 10000L) with
+            | Ok plan -> failtest $"Ablehnung erwartet: {plan}"
+            | Error e ->
+                Expect.equal e "Der Betrag für Krumm hat mehr als zwei Nachkommastellen, deshalb wird nichts verschoben." "ohne YNAB"
         }
         test "Alle Gründe werden zusammen gemeldet" {
             let e = planErrorOf month (request (CategorySide (Guid.NewGuid())) (CategorySide (Guid.NewGuid())) 0L)

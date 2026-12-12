@@ -317,7 +317,7 @@ let changeTests =
                 Expect.equal (note.Tone, note.Text) (FeedbackWarning, "Geändert, nicht in YNAB: HTTP 500") "gelb am Feld"
                 Expect.equal note.Undo (Some (UndoCategory (idOf 1, Some lebensmittel))) "mit Rückgängig"
             | None -> failtest "Warnung am Feld erwartet"
-            match categoryHintFor None row with
+            match categoryHintFor false None row with
             | Some hint ->
                 Expect.equal hint.Title "Kategorie nicht in YNAB" "Titel"
                 Expect.equal hint.Reason "HTTP 500" "Grund"
@@ -418,7 +418,7 @@ let undoTests =
 
         testCase "Die Hinweisleiste nennt Grund und Knopf, auch nach dem Neuladen ohne Zeilenzustand, und der Knopf sendet erneut" <| fun () ->
             let failing = { entryOf 1 with CategorizationWriteBackFailure = Some "HTTP 500" }
-            let notice = Components.Ledger.View.detailNoticeWithCategory None None NotAsked failing
+            let notice = Components.Ledger.View.detailNoticeWithCategory false None None NotAsked failing
             match notice with
             | Some (Components.Ledger.View.CategoryNotice hint) ->
                 Expect.equal hint.Reason "HTTP 500" "Grund"
@@ -428,10 +428,10 @@ let undoTests =
                     (Some (StartRetryCategorization failing.Id))
                     "Knopf ruft den Neuversand"
             | other -> failtestf "Hinweis erwartet: %A" other
-            Expect.isNone (Components.Ledger.View.detailNoticeWithCategory None None NotAsked (entryOf 1)) "ohne Fehlschlag keine Leiste"
+            Expect.isNone (Components.Ledger.View.detailNoticeWithCategory false None None NotAsked (entryOf 1)) "ohne Fehlschlag keine Leiste"
             // Der Prüfvermerk-Hinweis behält den Vorrang (höchstens eine Leiste).
             let both = { failing with ReviewMarkWriteBackFailure = Some "Prüfvermerk" }
-            match Components.Ledger.View.detailNoticeWithCategory None None NotAsked both with
+            match Components.Ledger.View.detailNoticeWithCategory false None None NotAsked both with
             | Some (Components.Ledger.View.ReviewMarkNotice _) -> ()
             | other -> failtestf "Vorrang des Prüfvermerks: %A" other
     ]

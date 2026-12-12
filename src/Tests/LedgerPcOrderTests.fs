@@ -330,11 +330,11 @@ let headerTests =
             let pc (actions: LedgerHeaderAction list) =
                 actions |> List.filter (fun a -> a <> FetchIcon && a <> MirrorIcon)
             Expect.equal
-                (pc (headerActionsFor false 4))
+                (pc (headerActionsFor false false 4))
                 [ MirrorButton; FetchButton; ReviewButton 4; CaptureBooking ]
                 "Jetzt spiegeln, Abrufen, 4 durchgehen, + Buchung"
-            Expect.equal (pc (headerActionsFor false 0)) [ MirrorButton; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
-            Expect.isFalse (headerActionsFor true 4 |> List.exists (function ReviewButton _ -> true | _ -> false)) "nicht auf „Regeln“"
+            Expect.equal (pc (headerActionsFor false false 0)) [ MirrorButton; FetchButton; CaptureBooking ] "ohne Zu prüfen kein Knopf"
+            Expect.isFalse (headerActionsFor false true 4 |> List.exists (function ReviewButton _ -> true | _ -> false)) "nicht auf „Regeln“"
             Expect.equal (reviewButtonLabel 4) "4 durchgehen" "Text"
 
         testCase "die Zahl kommt in „Alle Konten“ aus dem Kassenbuch, sonst von der Übersicht" <| fun () ->

@@ -165,10 +165,15 @@ let private budgetMenu (model: Model) (dispatch: Msg -> unit) =
             if inSheet then Viewport.swallowNextClick 350
     let items inSheet =
         let first = if Viewport.isFinePointer () then FilterPopover.menuItemAutoFocus else FilterPopover.menuItem
-        [ first "Kategorien verwalten" (open' inSheet)
-          FilterPopover.menuItem "Targets nach YNAB schreiben" (fun () ->
-              dispatch AskWriteAllTargets
-              if inSheet then Viewport.swallowNextClick 350) ]
+        budgetMenuEntries model.WithoutYnab
+        |> List.mapi (fun index entry ->
+            let item = if index = 0 then first else FilterPopover.menuItem
+            match entry with
+            | ManageCategories -> item "Kategorien verwalten" (open' inSheet)
+            | WriteTargetsToYnab ->
+                item "Targets nach YNAB schreiben" (fun () ->
+                    dispatch AskWriteAllTargets
+                    if inSheet then Viewport.swallowNextClick 350))
     Html.div [
         prop.className "relative shrink-0"
         prop.onKeyDown (fun e -> if e.key = "Escape" then close ())
@@ -310,7 +315,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
             prop.children [
                 PageHeader.screenReaderTitle "Budget"
                 targetsDialog model dispatch
-                targetsToYnabDialog model dispatch
+                if not model.WithoutYnab then targetsToYnabDialog model dispatch
                 head wide bar.IsSome model dispatch
                 // Die Leiste Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f), an PC und Handy wie die Skizze.
                 belowHead bar model isPanel wide dispatch
