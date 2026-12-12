@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 00:07 -- Batch started: [banking-import-fw53m]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
+**Parallel:** yes (wave 3, neben dem Verifier von banking-import-w70sb) — fw53m wartete auf banking-import-gc66m (dieselben Settings-Dateien), das jetzt integriert ist
+
+---
+
 ## 2026-12-13 00:07 -- Task verified and completed: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
 
 **Type:** Work / Task completion
