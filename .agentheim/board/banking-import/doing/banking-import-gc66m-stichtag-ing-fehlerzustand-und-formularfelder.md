@@ -1,7 +1,7 @@
 ---
 id: banking-import-gc66m
 title: "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
-status: todo
+status: doing
 type: bug
 context: banking-import
 created: 2026-12-12
