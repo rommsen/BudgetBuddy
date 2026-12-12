@@ -51,7 +51,7 @@ test("[flow:zugangsdaten-speichern] Speichern schickt den neuen Benutzernamen un
   });
 
   await page.goto(`http://localhost:${port}/#/settings`);
-  const card = page.getByRole("heading", { name: "Comdirect Verbindung" }).locator("xpath=ancestor::div[2]");
+  const card = page.getByRole("heading", { name: "Comdirect-Verbindung" }).locator("xpath=ancestor::div[2]");
   await card.getByText("Client-Secret", { exact: true }).waitFor();
   assert.equal(await card.getByText("gesetzt", { exact: true }).count(), 4, "alle vier Zugangsdaten stehen als gesetzt da");
 
@@ -61,7 +61,21 @@ test("[flow:zugangsdaten-speichern] Speichern schickt den neuen Benutzernamen un
   assert.equal(await card.getByText("Gesetzt. Leer lassen, um den Wert zu behalten").count(), 4);
   assert.equal(await card.getByPlaceholder("Deine Zugangsnummer").inputValue(), "");
   assert.equal(await card.getByPlaceholder("Deine API Client-ID").inputValue(), "");
-  await card.getByPlaceholder("Deine Zugangsnummer").fill("neuer-name");
+  // banking-import-gc66m: jedes der fünf Felder hat ein Label, das per `for` auf das Feld zeigt (zugänglicher Name).
+  for (const [label, placeholder] of [
+    ["Client-ID", "Deine API Client-ID"],
+    ["Client-Secret", "Dein API Client-Secret"],
+    ["Benutzername (Zugangsnummer)", "Deine Zugangsnummer"],
+    ["PIN", "Deine Comdirect-PIN"],
+    ["Konto-ID", "Deine Comdirect Konto-ID"],
+  ]) {
+    assert.equal(
+      await card.getByLabel(label).getAttribute("placeholder"),
+      placeholder,
+      `das Label „${label}“ benennt sein Feld`
+    );
+  }
+  await card.getByLabel("Benutzername (Zugangsnummer)").fill("neuer-name");
   await card.getByRole("button", { name: "Zugangsdaten speichern" }).click();
 
   await card.getByRole("button", { name: "Bearbeiten" }).waitFor();
@@ -112,7 +126,9 @@ test("[flow:ohne-ynab] Ohne YNAB weiter: bestätigen, danach zeigt die Karte den
 // banking-import-n4z2a, Kriterium 5: am Handy (412 px, Touch) schließt der Wechsel von „Benutzername“ zu „Passwort“ der
 // Karte ING die Tastatur nicht. Die Tastatur bleibt offen, solange der Fokus ohne Umweg von Eingabefeld zu Eingabefeld
 // geht; das prüft nur das echte DOM.
-test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt den Fokus direkt weiter", async () => {
+// banking-import-gc66m: in der Kontenwahl zeigt das Label „Ab (Stichtag)“ jedes Kontos per `for` auf sein Datumsfeld
+// (`DateFieldProps.Id`); ein Tipp aufs Label gibt den Fokus ins Feld.
+test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt den Fokus direkt weiter, der Tipp auf „Ab (Stichtag)“ ins Datumsfeld", async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
@@ -123,6 +139,13 @@ test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt de
     );
     await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => r.fulfill(json({ SavedColor: null, SuggestedColor: null })));
     await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => r.fulfill(json("BankDisconnected")));
+    await page.route("**/api/LedgerApi/getBudgetAccounts", (r) => r.fulfill(json({ Ok: [] })));
+    await page.route("**/api/SettingsApi/testIngConnection", (r) =>
+      r.fulfill(json({ Ok: [
+        { Iban: "DE00 0000 0000 0000 0047 11", ProductName: "Girokonto", StatementsAllowed: true },
+        { Iban: "DE00000000000000000815", ProductName: "Extra-Konto", StatementsAllowed: true },
+      ] }))
+    );
 
     await page.goto(`http://localhost:${port}/#/settings`);
     const card = page.locator('[data-testid="settings-ing-card"]');
@@ -141,6 +164,19 @@ test("[fokus] Karte ING am Handy: der Tipp von Benutzername auf Passwort gibt de
     assert.equal(await page.evaluate(() => window.__ingFocusTarget), "ing-pin", "der Fokus geht direkt ins Passwort");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "ing-pin", "das Passwort hat den Fokus");
     assert.equal(await user.inputValue(), "1234567890", "das Feld Benutzername bleibt dasselbe, mit dem Text");
+
+    // Kontenwahl nach einem gelungenen Verbindungstest: je Konto ein Stichtag mit Label per `for`.
+    await card.getByRole("button", { name: "Abbrechen" }).tap();
+    await card.getByRole("button", { name: "Verbindung testen" }).tap();
+    const startDates = card.getByLabel("Ab (Stichtag)", { exact: true });
+    await startDates.first().waitFor();
+    assert.deepEqual(
+      await startDates.evaluateAll((els) => els.map((el) => el.id)),
+      ["ing-start-DE00000000000000004711", "ing-start-DE00000000000000000815"],
+      "das Label jedes Kontos benennt sein Datumsfeld"
+    );
+    await card.locator("label", { hasText: "Ab (Stichtag)" }).nth(1).tap();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "ing-start-DE00000000000000000815", "der Tipp aufs Label fokussiert das Feld");
   } finally {
     await context.close();
   }

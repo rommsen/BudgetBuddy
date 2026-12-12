@@ -685,6 +685,10 @@ let groupFor (fieldId: string) (label: string) (error: string option) (children:
         Children = children
     }
 
+/// Wie `groupFor`, mit allen Angaben von `group` (Pflichtmarke, Erklärsatz, Fehler): das Label zeigt per `htmlFor` auf
+/// das Feld mit der Id `fieldId` (Zugangsdaten der Karten Comdirect und ING, banking-import-gc66m).
+let groupForProps (fieldId: string) (props: InputGroupProps) = groupWith (Some fieldId) props
+
 /// Wie `groupFor`, mit einem Erklärsatz unter dem Feld. Ein Fehler steht an seiner Stelle (Karte Sync-Einstellungen).
 let groupForWithHelp (fieldId: string) (label: string) (helpText: string) (error: string option) (children: ReactElement) =
     groupWith (Some fieldId) {

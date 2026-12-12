@@ -685,11 +685,12 @@ let private badgeSection =
                     for removal in allRemovalViews do
                         Components.Ledger.View.removedStatusIcon removal
                 ]
-                note "Stand der Bankverbindung (BankConnectionBadge), in Einstellungen und SyncFlow."
+                note "Stand der Bankverbindung (BankConnectionBadge) in der Karte Comdirect-Verbindung. „Nicht verbunden“ ist gelb, wenn Comdirect eingerichtet ist (Zugangsdaten und Konto-Id gesetzt, der nächste Abruf braucht dich), ohne Einrichtung grau (banking-import-gc66m)."
                 row [
-                    Components.BankConnectionBadge.view BankConnected
-                    Components.BankConnectionBadge.view BankChallengePending
-                    Components.BankConnectionBadge.view BankDisconnected
+                    Components.BankConnectionBadge.view true BankConnected
+                    Components.BankConnectionBadge.view true BankChallengePending
+                    Components.BankConnectionBadge.view true BankDisconnected
+                    Components.BankConnectionBadge.view false BankDisconnected
                     Components.BankConnectionBadge.unreadable ()
                 ]
             ]
@@ -1171,11 +1172,11 @@ let private calmListSection =
                         Html.div [
                             prop.className "space-y-2"
                             prop.children [
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer" }
-                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt" }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler" }
-                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend" }
-                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt" }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Leer"; Id = None }
+                                DateField.view { Value = Some (System.DateTime(2026, 10, 7)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = false; Label = "Gefüllt"; Id = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = true; Disabled = false; ReadOnly = false; Label = "Fehler"; Id = None }
+                                DateField.view { Value = Some (System.DateTime(2027, 6, 1)); OnChange = ignore; Invalid = false; Disabled = false; ReadOnly = true; Label = "Nur lesend"; Id = None }
+                                DateField.view { Value = None; OnChange = ignore; Invalid = false; Disabled = true; ReadOnly = false; Label = "Gesperrt"; Id = None }
                                 caption "Datumsfeld: leer, gefüllt, Fehler (Hinweis, Übernehmen gesperrt), nur lesend (readOnly und aria-disabled, Fokus bleibt, etwa während ein Speichern läuft), gesperrt (disabled, gedämpft, kein Hover)"
                             ]
                         ]

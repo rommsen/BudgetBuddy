@@ -320,7 +320,7 @@ type private Oracle = { Pending: Pending option; Editing: bool; PickOpen: bool }
 
 /// Was „Konten speichern“ in der Aufzählung geschickt hat, fest: Entwurf und Wahl des Girokontos.
 let private sentDrafts : IngAccountDraft list =
-    [ { Iban = ibanGiro; ProductName = "Girokonto"; Chosen = true; YnabAccountId = string ynabA; StartDate = Some today } ]
+    [ { Iban = ibanGiro; ProductName = "Girokonto"; Chosen = true; YnabAccountId = string ynabA; StartDate = Some today; StartDateInvalid = false } ]
 
 let private sentChoices : IngImportAccountChoice list =
     [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today } ]
@@ -386,5 +386,103 @@ let ingLockTests =
             let count = ref 0
             walk 6 [] (loadedWith ingView) { Pending = None; Editing = false; PickOpen = false } count
             Expect.isGreaterThan count.Value 100000 "genug Reihenfolgen"
+        }
+    ]
+
+// banking-import-gc66m (Bestandsreview G3): im Feld „Ab (Stichtag)“ stand `Invalid = false` fest, `InvalidDate` wurde
+// verworfen. Ein falsch getipptes Datum blieb ohne Fehlerzustand stehen, und „Konten speichern“ speicherte still den
+// alten Stichtag.
+let private draftOf (iban: string) (model: Model) : IngAccountDraft =
+    model.IngPick |> Option.defaultValue [] |> List.find (fun d -> d.Iban = iban)
+
+let private invalidEntry = Client.DesignSystem.DateField.InvalidDate "31.02.2026"
+
+[<Tests>]
+let ingStartDateTests =
+    testList "Einstellungen: Karte ING, ungültiger Stichtag" [
+        test "Kaputt: ein ungültig getippter Stichtag an einem gewählten Konto markiert den Entwurf und sperrt „Konten speichern“" {
+            let typed = picked () |> runAll [ SetIngAccountStartDate (ibanGiro, invalidEntry) ]
+            let draft = draftOf ibanGiro typed
+            Expect.isTrue draft.StartDateInvalid "der Entwurf ist als ungültig markiert"
+            Expect.equal draft.StartDate (Some today) "der letzte gültige Stichtag bleibt im Entwurf"
+            Expect.isTrue (ingAccountsSaveLocked typed.IngPick.Value) "„Konten speichern“ ist gesperrt"
+            let after, cmd, _ = run SaveIngAccounts typed
+            Expect.isEmpty cmd "„Konten speichern“ ruft den Server nicht"
+            Expect.isNone after.IngCall "kein Aufruf läuft"
+        }
+
+        test "Intakt: danach ein gültiges Datum, die Markierung ist weg und das Speichern schickt das neue Datum" {
+            let day = DateTime(2026, 11, 1)
+            let fixedUp =
+                picked ()
+                |> runAll [ SetIngAccountStartDate (ibanGiro, invalidEntry)
+                            SetIngAccountStartDate (ibanGiro, Client.DesignSystem.DateField.ValidDate day) ]
+            Expect.isFalse (draftOf ibanGiro fixedUp).StartDateInvalid "keine Markierung"
+            Expect.isFalse (ingAccountsSaveLocked fixedUp.IngPick.Value) "nicht gesperrt"
+            let saving, cmd, _ = run SaveIngAccounts fixedUp
+            Expect.isNonEmpty cmd "Speichern ruft den Server"
+            Expect.equal saving.IngCall (Some IngSavingAccounts) "der Aufruf läuft"
+            Expect.equal (ingChoicesOf saving.IngPick.Value |> List.map (fun c -> c.Iban, c.StartDate))
+                [ ibanGiro, Some day; ibanExtra, Some today ] "das neue Datum geht mit"
+        }
+
+        test "Intakt: danach ein leeres Feld, die Markierung ist weg und das Speichern geht wie heute ohne Stichtag" {
+            let cleared =
+                picked ()
+                |> runAll [ SetIngAccountStartDate (ibanGiro, invalidEntry)
+                            SetIngAccountStartDate (ibanGiro, Client.DesignSystem.DateField.EmptyDate) ]
+            let draft = draftOf ibanGiro cleared
+            Expect.isFalse draft.StartDateInvalid "keine Markierung"
+            Expect.isNone draft.StartDate "kein Stichtag"
+            let saving, cmd, _ = run SaveIngAccounts cleared
+            Expect.isNonEmpty cmd "Speichern ruft den Server, der den fehlenden Stichtag ablehnt"
+            Expect.equal (ingChoicesOf saving.IngPick.Value |> List.map (fun c -> c.Iban, c.StartDate))
+                [ ibanGiro, None; ibanExtra, Some today ] "ohne Stichtag gesendet"
+        }
+
+        test "Ein ungültiger Stichtag an einem nicht gewählten Konto sperrt nicht" {
+            let unchosen =
+                picked () |> runAll [ ToggleIngAccount ibanExtra; SetIngAccountStartDate (ibanExtra, invalidEntry) ]
+            Expect.isTrue (draftOf ibanExtra unchosen).StartDateInvalid "markiert"
+            Expect.isFalse (ingAccountsSaveLocked unchosen.IngPick.Value) "nicht gesperrt"
+            let saving, cmd, _ = run SaveIngAccounts unchosen
+            Expect.isNonEmpty cmd "Speichern ruft den Server"
+            Expect.equal (ingChoicesOf saving.IngPick.Value |> List.map (fun c -> c.Iban)) [ ibanGiro ] "nur das Girokonto"
+        }
+
+        test "Die Sperrfunktion: gesperrt nur, wenn ein gewähltes Konto einen ungültigen Stichtag hat" {
+            let draft chosen invalid =
+                { Iban = ibanGiro; ProductName = "Girokonto"; Chosen = chosen; YnabAccountId = ""; StartDate = Some today; StartDateInvalid = invalid }
+            for name, drafts, expected in
+                [ "keine Konten", [], false
+                  "gewählt, gültig", [ draft true false ], false
+                  "gewählt, ungültig", [ draft true true ], true
+                  "nicht gewählt, ungültig", [ draft false true ], false
+                  "ein gewähltes ungültig neben einem gültigen", [ draft true false; { draft true true with Iban = ibanExtra } ], true
+                  "nur das nicht gewählte ungültig", [ draft true false; { draft false true with Iban = ibanExtra } ], false ] do
+                Expect.equal (ingAccountsSaveLocked drafts) expected name
+        }
+
+        // Verifier-Fund zu banking-import-gc66m: mit den Hilfetexten lag „Zugangsdaten speichern“ nach „Bearbeiten“ am PC
+        // (1280 × 900) 22 px unter dem Rand. „Bearbeiten“ rollt die Karte jetzt ins Bild wie der Sprung aus „Zu tun“.
+        test "„Bearbeiten“ der Karte ING rollt die Karte ins Bild, ein abgewiesenes „Bearbeiten“ nicht" {
+            let editing = loadedWith ingView |> runAll [ StartEditing IngSection ]
+            Expect.equal editing.EditingSection (Some IngSection) "Formular offen"
+            Expect.isTrue editing.RevealIngCard "die Karte rollt ins Bild"
+            let revealed = editing |> runAll [ IngCardRevealed ]
+            Expect.isFalse revealed.RevealIngCard "einmal gerollt"
+            let busy = loadedWith ingView |> runAll [ TestIngConnection; StartEditing IngSection ]
+            Expect.isNone busy.EditingSection "während eines Aufrufs öffnet das Formular nicht"
+            Expect.isFalse busy.RevealIngCard "und nichts rollt"
+            let other = loadedWith ingView |> runAll [ StartEditing ComdirectSection ]
+            Expect.isFalse other.RevealIngCard "„Bearbeiten“ einer anderen Karte rollt die Karte ING nicht"
+        }
+
+        test "Das Feld „Ab (Stichtag)“ hat je Konto eine eigene gültige Id für das Label, auch bei einer IBAN mit Leerzeichen" {
+            let giro = ingStartDateFieldId ibanGiro
+            let extra = ingStartDateFieldId ibanExtra
+            Expect.notEqual giro extra "je Konto eine Id"
+            Expect.isFalse (giro |> Seq.exists Char.IsWhiteSpace) "kein Leerraum in der Id"
+            Expect.equal giro (ingStartDateFieldId (ibanGiro.Replace(" ", ""))) "dieselbe IBAN, dieselbe Id"
         }
     ]

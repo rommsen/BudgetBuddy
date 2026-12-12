@@ -209,11 +209,7 @@ let fetchSubtitle (settings: AppSettingsView option) : string option =
         let ing =
             settings.Ing
             |> Option.exists (fun ing -> ing.HasUser && ing.HasPin && ing.SidecarConfigured && not ing.Accounts.IsEmpty)
-        let comdirect =
-            settings.Comdirect
-            |> Option.exists (fun c ->
-                c.HasClientId && c.HasClientSecret && c.HasUsername && c.HasPassword
-                && (c.AccountId |> Option.exists (fun id -> id.Trim() <> "")))
+        let comdirect = settings.Comdirect |> Option.exists Components.BankConnectionBadge.comdirectSetUp
         match ing, comdirect with
         | true, true -> Some "ING und Comdirect"
         | true, false -> Some "ING"

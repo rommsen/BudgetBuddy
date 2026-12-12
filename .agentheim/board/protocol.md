@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 00:07 -- Task verified and completed: banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
+
+**Type:** Work / Task completion
+**Task:** banking-import-gc66m - "Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich"
+**Summary:** Stichtag ING mit Fehlerzustand, Formularfelder per for und einheitlich, Plakette gelb mit Einrichtung, Bearbeiten rollt die ING-Karte ins Bild
+**Duration:** 1h45m
+**Verification:** PASS (iteration 2)
+**Files changed:** 15
+**Tests added:** 9
+**ADRs written:** none
+
+---
+
 ## 2026-12-12 23:37 -- Batch started: [banking-import-w70sb]
 
 **Type:** Work / Batch start

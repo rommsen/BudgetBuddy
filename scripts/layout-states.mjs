@@ -759,7 +759,7 @@ const mockSettingsIng = (ing) => async (page) => {
 const ingCard = (page) => page.locator('[data-testid="settings-ing-card"]');
 const openIngCard = async (page) => {
   await openSettings(page);
-  await ingCard(page).getByRole("heading", { name: "ING Verbindung" }).waitFor();
+  await ingCard(page).getByRole("heading", { name: "ING-Verbindung" }).waitFor();
 };
 
 // ============================================================
@@ -1946,7 +1946,8 @@ export const STATES = [
         }), error);
     },
   },
-  // banking-import-n4z2a (Board 1, Bearbeiten): Benutzername und Passwort leer, „gesetzt, leer lassen zum Behalten“.
+  // banking-import-n4z2a (Board 1, Bearbeiten): Benutzername und Passwort leer, darunter „Gesetzt. Leer lassen, um den
+  // Wert zu behalten“ (banking-import-gc66m).
   {
     name: "einstellungen-ing-bearbeiten",
     route: "/settings",

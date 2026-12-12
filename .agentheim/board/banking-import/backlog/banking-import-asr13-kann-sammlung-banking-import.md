@@ -31,7 +31,7 @@ Die aufgenommenen Tickets stehen unten vollständig. Geschnitten und priorisiert
 - Review-Lauf 2026-11-12: Wächter ohne erreichbaren Weg (Versionssprünge in `startWith`, `SyncStarted`, `ConfirmTan`, `ReadPlanned`, Vergleich von `ReadsLeft`) bleiben als Absicherung, Mutanten dort bleiben grün.
 - banking-import-t4raw (2026-11-12): Die Fälligkeit des automatischen Abrufs zählt jeden gescheiterten Eintrag in `sync_sessions`, auch eine von Hand abgelehnte TAN; `sync_sessions` unterscheidet Bankfehler nicht von anderen. Folge: höchstens ein später automatischer Lauf.
 - banking-import-t4raw: Zwischen „Bank trennen“ und dem Block „Automatisch abrufen“ steht keine Trennlinie.
-- banking-import-t4raw: Felder über `Input.group` sind nicht per `for` mit ihrer Bezeichnung verbunden (auch das Auswahlfeld „Alle“).
+- banking-import-t4raw: Felder über `Input.group` sind nicht per `for` mit ihrer Bezeichnung verbunden (auch das Auswahlfeld „Alle“). Die Felder der Karten Comdirect und ING sind seit banking-import-gc66m verbunden.
 - banking-import-t4raw: `[flow:bank-trennen]` reagiert empfindlich auf Layout unter dem Status (Rückfrage fällt nach 3 s zurück, während der Knopf wandert).
 - banking-import-t4raw: Die README nennt unter **Wiederaufnahme** „den Hintergrunddienst“ im Singular (gemeint `BankConnectionWorker`), seit `AutoFetchWorker` mehrdeutig.
 - Review-Lauf 2026-11-12: Gegenrichtung der Speichersperre in den Einstellungen offen: schaltet jemand „Automatisch abrufen“ um, während das Speichern der Sync-Karte noch unterwegs ist, gehen die geänderten Tage mit dem alten Stand hinaus (Fenster eine Server-Antwort lang; braucht einen Laufzustand für die Sync-Karte).

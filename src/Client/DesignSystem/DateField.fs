@@ -113,6 +113,8 @@ type DateFieldProps = {
     ReadOnly: bool
     /// Beschriftung für Screenreader und Kalender-Knopf
     Label: string
+    /// Die Id des Textfelds, damit ein Label per `for` darauf zeigt (`Input.groupFor`, Styleguide §5). `None`: ohne Id.
+    Id: string option
 }
 
 /// Öffnet den nativen Kalender; ohne `showPicker()` (ältere Browser) greift das Feld
@@ -170,6 +172,7 @@ let view (props: DateFieldProps) =
                         prop.className "min-w-0 flex-1"
                         prop.children [
                             Input.text { Input.textInputDefaults with
+                                            Id = props.Id
                                             Value = text
                                             OnChange = handleText
                                             Placeholder = "TT.MM.JJJJ"
