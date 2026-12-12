@@ -309,13 +309,19 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
         // eingegeben“ kommt aus dem Gesendeten: eine PIN, die erst während des Speicherns getippt wurde, ist nicht
         // gespeichert.
         let pinEntered = not (String.IsNullOrWhiteSpace sent.Pin)
+        let userIdLeft = clearIfSent sent.UserId model.IngUserIdInput
+        let pinLeft = clearIfSent sent.Pin model.IngPinInput
+        // Steht nach dem Leeren noch Getipptes in einem Feld, bleibt das Formular offen: geschlossen läge der Text
+        // unsichtbar im Feld und ginge beim nächsten „Zugangsdaten speichern“ ungefragt mit.
+        let typedLeft = userIdLeft <> "" || pinLeft <> ""
         let saved =
             { model with
                 IngCall = None
-                IngUserIdInput = clearIfSent sent.UserId model.IngUserIdInput
-                IngPinInput = clearIfSent sent.Pin model.IngPinInput
+                IngUserIdInput = userIdLeft
+                IngPinInput = pinLeft
                 IngFaults = []
-                EditingSection = (if model.EditingSection = Some IngSection then None else model.EditingSection)
+                EditingSection =
+                    (if model.EditingSection = Some IngSection && not typedLeft then None else model.EditingSection)
                 Feedback = Some (IngLine, SettingsNote.Done ingCredentialsSavedText) }
             |> withIngView (fun ing ->
                 { ing with HasUser = true; HasPin = true; LoginBlock = (if pinEntered then None else ing.LoginBlock) })
