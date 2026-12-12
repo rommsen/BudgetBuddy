@@ -4,9 +4,25 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-12 00:35. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-12 11:10. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z und ynab-sync-t62zr samt Review-Fixes.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr und ynab-sync-f21nv samt Review-Fixes.
+
+- **2026-12-12 vormittags (Umschalten auf „ohne YNAB“):** ynab-sync-f21nv ist verfeinert (zwei Entscheidungen Roman:
+  „in YNAB ausgeblendet“ filtert nach dem Umschalten nichts mehr, die Rückfrage läuft wie „Bank trennen?“) und integriert
+  (5890cf70): Einstellungen, Karte „YNAB Verbindung“, Knopf „Ohne YNAB weiter“ (`Button.Danger`) mit Rückfrage ohne
+  Rückweg; `SettingsApi.leaveYnab` macht einen letzten Spiegel-Lauf, deaktiviert die in YNAB ausgeblendeten Kategorien und
+  Gruppen (mit Geld oder Soll bleiben sie aktiv und stehen mit Grund in der Karte), setzt `hidden_in_ynab` auf 0 und
+  `without_ynab_since` in einer Transaktion. Scheitert der Abgleich, bietet die Karte „Ohne letzten Abgleich umschalten“.
+  Damit haben alle Stellen aus ynab-sync-t62zr einen Aufrufer, sobald Roman drückt. Nachtrag in ADR 0112. Verifier PASS in
+  Iteration 1, Sweeps grün. `/review-agents` mit allen vier Agents: 22 Funde behoben (daa56432, 18843055, 8a1077e7,
+  7a98c8ea), darunter Deaktivieren außerhalb der Transaktion, ein Spiegel-Lauf im Hintergrund hätte „ausgeblendet“ wieder
+  geschrieben, nach jedem Fehlschlag stand der Ausweg ohne Abgleich, eine fehlende Antwort stand rot; Roman entschied
+  „Abgleich“ statt „Abruf“ und `Danger` wie „Bank trennen“; 2 Zeilen in die Kann-Sammlung ynab-sync. Gate VERIFY: PASS
+  (dotnet 7073, node 464), Sweeps 57/57. Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Punkt „Umschalten auf ohne YNAB“, Karte bei 412 px und am PC, Knopf noch nicht drücken).
+  Der Knopf wird erst gedrückt, wenn ynab-sync-hvgyk (YNAB verschwindet aus der Oberfläche) gebaut ist; davor
+  ledger-k2p9w (im Backlog) verfeinern, dann hvgyk. Vorschlag weiter: `/architecture-review banking-import`.
 
 - **2026-12-12 nachts (Schalter „ohne YNAB“):** ynab-sync-t62zr (Entscheidung „ohne YNAB“) ist verfeinert (Stellenliste
   am Code nachgezogen) und integriert (c70c103d): die Einstellung `without_ynab_since` ist der dritte Wert der einen
@@ -1456,8 +1472,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    jede neue Kategorie nach YNAB, nach dem Schalter spiegelt nichts mehr). Sichtbare YNAB-Texte verschwinden mit dem
    Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [x] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, 2026-12-11),
    [x] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4, 2026-12-11), [x] `ynab-sync-t62zr` (Entscheidung „ohne
-   YNAB“, alle Stellen hören darauf, 2026-12-12), [ ] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
-   ausgeblendete Kategorien deaktivieren; verfeinert 2026-12-11, Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
+   YNAB“, alle Stellen hören darauf, 2026-12-12), [x] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
+   ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
    `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
    Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
