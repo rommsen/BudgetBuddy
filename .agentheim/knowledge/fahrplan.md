@@ -4,9 +4,23 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-12 11:10. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-12 14:30. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr und ynab-sync-f21nv samt Review-Fixes.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv und ledger-k2p9w samt Review-Fixes.
+
+- **2026-12-12 nachmittags („Gelöscht“ nach Ursache):** ledger-k2p9w ist integriert (a63b0715): `Entry.Removal` trägt den
+  Grund der Löschung statt `DeletedInYnab` (sieben Ursachen, Spalten `removed` und `removal_reason` mit Nachtrag aus dem
+  Log), Marke, Papierkorb und Detailleiste sind grau und nennen das Wort der Ursache, Ablehnungen und Sperrgründe ebenso,
+  „in YNAB gelöscht“ nur bis zum Umschalten (der Server übersetzt mit `without_ynab_since`). Die Detailleiste findet den
+  Zeitpunkt jetzt für jede Ursache (`LedgerHistoryLine.Removes`). Kann-Zeile 99 erledigt, 62 gekürzt. Verifier FAIL in
+  Iteration 1 (Server-Hälfte der Detailleiste ohne Test), PASS in Iteration 2, Sweeps grün. `/review-agents` mit allen
+  vier Agents: 17 Funde behoben (2d80683a, eb45260f, e1b6326f), darunter der Nachtrag des Löschgrunds lief nach einem
+  abgebrochenen ersten Start nie wieder (gelöschte Buchungen hätten im Befehlsweg gezählt), Ablehnungen nach dem
+  Umschalten für acht Befehle ohne Test, die graue Leiste war am Handy unsichtbar; 6 Zeilen in die Kann-Sammlung ledger
+  (f2e990da), 3 Fragen in die Prüfliste. Gate VERIFY: PASS (dotnet 7107, node 464). Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Punkte „Gelöscht nach Ursache“: Sichtprüfung und drei Fragen). Dann ynab-sync-hvgyk
+  (YNAB verschwindet aus der Oberfläche) promoten, ist verfeinert und jetzt frei. Danach den Knopf „Ohne YNAB weiter“.
+  Vorschlag weiter: `/architecture-review banking-import`.
 
 - **2026-12-12 vormittags (Umschalten auf „ohne YNAB“):** ynab-sync-f21nv ist verfeinert (zwei Entscheidungen Roman:
   „in YNAB ausgeblendet“ filtert nach dem Umschalten nichts mehr, die Rückfrage läuft wie „Bank trennen?“) und integriert
@@ -1473,8 +1487,8 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    Schalter, der Code danach. Folge: [x] `budgeting-mz7gg` (Budget ohne YNAB, Punkt 1 Stufe 2 mit den Befehlen, 2026-12-11), [x] `budgeting-h4r7n` (Historie ohne YNAB-Ziel nicht „noch offen“, 2026-12-11),
    [x] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4, 2026-12-11), [x] `ynab-sync-t62zr` (Entscheidung „ohne
    YNAB“, alle Stellen hören darauf, 2026-12-12), [x] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
-   ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der Oberfläche, nach
-   `ledger-k2p9w`). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
+   ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [x] `ledger-k2p9w` („Gelöscht“ nach Ursache benennen, 2026-12-12), [ ] `ynab-sync-hvgyk` (YNAB verschwindet aus der
+   Oberfläche, jetzt frei). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
    Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
    Konten und Monaten in YNAB vorher von Hand sichern (BB hat dafür noch keinen Ort; Research
