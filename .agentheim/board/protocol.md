@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:36 -- Modeling / Refined: banking-import-gc66m - Karte ING: Stichtag mit Fehlerzustand, Formularfelder einheitlich
+
+**Type:** Modeling / Refine
+**BC:** banking-import
+**Status after:** todo
+**Summary:** Ungültiger Stichtag markiert und sperrt Konten speichern, DateField.Id und groupFor für Stichtag und Comdirect-Felder, einheitlicher Hilfetext, secretStatus, Zeile Authentifizierung entfällt, Bindestriche, Plakette gelb mit Einrichtung, Tokens. Entscheidungen Roman: Zeile streichen, Hilfetext wie Comdirect, gelbe Plakette.
+
+---
+
 ## 2026-12-12 21:32 -- Modeling / Promoted: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
 
 **Type:** Modeling / Promote
