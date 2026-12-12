@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 21:13 -- Modeling / Promoted: banking-import-t76d4 - "Daten aus der Bank und Zugangsdaten schützen: Kartennummer aus dem öffentlichen Repo, Comdirect-Kennung verschlüsselt"
+
+**Type:** Modeling / Promote
+**BC:** banking-import
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-12 21:13 -- Modeling / Refined: banking-import-t76d4 - Daten aus der Bank und Zugangsdaten schützen
 
 **Type:** Modeling / Refine
