@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 23:37 -- Batch started: [banking-import-w70sb]
+
+**Type:** Work / Batch start
+**Tasks:** banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
+**Parallel:** yes (2 workers, wave 2 early) — banking-import-gc66m läuft in Iteration 2 weiter; banking-import-fw53m wartet, bis gc66m integriert ist (dieselben Settings-Dateien)
+
+---
+
+## 2026-12-12 23:36 -- Verification failed: banking-import-gc66m - Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich
+
+**Type:** Work / Verification failure
+**Task:** banking-import-gc66m - Karte ING: ungültiger Stichtag zeigt den Fehlerzustand, Formularfelder einheitlich und zugänglich
+**Iteration:** 1 of 3
+**Reasons:** Sweep-Zustand einstellungen-ing-bearbeiten scrollt die Karte nach oben und verdeckt, dass „Zugangsdaten speichern“ bei 1280×900 unter dem Rand liegt; ledger-README nennt noch „ING Verbindung“; Label-for am Stichtag ohne eingecheckten Test
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-12 23:33 -- Task verified and completed: banking-import-zm271 - "Ergebnis von „Abrufen“: kein „Nichts Neues“ bei nicht abgerufener Bank, einheitliche Wörter und feste deutsche Sätze"
 
 **Type:** Work / Task completion
