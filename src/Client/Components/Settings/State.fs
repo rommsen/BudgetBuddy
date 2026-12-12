@@ -95,6 +95,8 @@ type SettingsPorts = {
     LeaveYnab: bool -> Async<Result<LeaveYnabResult, LeaveYnabError>>
     /// Die Einstellungen still neu lesen (nach dem Umschalten).
     GetSettings: unit -> Async<AppSettingsView>
+    /// Die Konten des Budgets (Karte ING und Karte „Konten“ ohne YNAB).
+    GetBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
 }
 
 let livePorts : SettingsPorts = {
@@ -105,6 +107,7 @@ let livePorts : SettingsPorts = {
     DisconnectBank = fun () -> async { return! Api.sync.disconnectBank () }
     LeaveYnab = fun withLastMirror -> async { return! Api.settings.leaveYnab withLastMirror }
     GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
+    GetBudgetAccounts = fun () -> async { return! Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()) () }
 }
 
 /// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, ist das `LeaveFailure.AnswerMissing`:
@@ -247,15 +250,16 @@ let private reloadIngCmd : Cmd<Msg> =
         (fun ex -> Error ex.Message |> IngSettingsReloaded)
 
 /// Die YNAB-Konten mit Saldo laden, einmal je Seite (erneut nur nach einem Fehler).
-let private loadIngYnabAccounts (model: Model) : Model * Cmd<Msg> =
+let private loadIngYnabAccounts (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
     match model.IngYnabAccounts with
     | Success _
     | Loading -> model, Cmd.none
     | NotAsked
     | Failure _ ->
+        let pending = ports.GetBudgetAccounts ()
         { model with IngYnabAccounts = Loading },
         Cmd.OfAsync.either
-            (Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()))
+            (fun () -> pending)
             ()
             IngYnabAccountsLoaded
             (fun ex -> Error ex.Message |> IngYnabAccountsLoaded)
@@ -269,7 +273,7 @@ let private changeDraft (iban: string) (change: IngAccountDraft -> IngAccountDra
 
 /// Die Nachrichten der Karte ING. Ein Aufruf zur Zeit (`IngCall`): Speichern, Verbindungstest und „Konten speichern“
 /// starten nicht, solange einer läuft, und „Bearbeiten“ öffnet dann nicht.
-let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
+let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> =
     match msg with
     | UpdateIngUserIdInput value -> { model with IngUserIdInput = value }, Cmd.none
     | UpdateIngPinInput value -> { model with IngPinInput = value }, Cmd.none
@@ -324,7 +328,7 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         let opened =
             { model with IngCall = None; IngPick = Some (ingDraftsOf today saved accounts) }
             |> withIngView (fun ing -> { ing with LoginBlock = None })
-        loadIngYnabAccounts opened
+        loadIngYnabAccounts ports opened
 
     // Die Sperre ist ein Zustand der Karte (gelber Hinweis), keine Meldung (§7.13).
     | IngConnectionTested (_, Error (SettingsError.IngLoginRejected block)) ->
@@ -336,7 +340,7 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
     | IngYnabAccountsLoaded (Ok accounts) -> { model with IngYnabAccounts = Success accounts }, Cmd.none
     | IngYnabAccountsLoaded (Error reason) -> { model with IngYnabAccounts = Failure reason }, Cmd.none
-    | ReloadIngYnabAccounts -> loadIngYnabAccounts model
+    | ReloadIngYnabAccounts -> loadIngYnabAccounts ports model
 
     | ToggleIngAccount iban -> changeDraft iban (fun d -> { d with Chosen = not d.Chosen }) model, Cmd.none
     | SetIngAccountYnab (iban, ynab) -> changeDraft iban (fun d -> { d with YnabAccountId = ynab }) model, Cmd.none
@@ -417,7 +421,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         // Die Zeile „nach <YNAB-Konto>“ der Karte ING braucht die Namen der YNAB-Konten, die Karte „Konten“ ohne YNAB
         // (ynab-sync-hvgyk) ihre Auswahl.
         if settings.Ing |> Option.exists (fun ing -> not ing.Accounts.IsEmpty) || settings.WithoutYnabSince.IsSome then
-            let loading, cmd = loadIngYnabAccounts updatedModel
+            let loading, cmd = loadIngYnabAccounts ports updatedModel
             loading, cmd, NoOp
         else
             updatedModel, Cmd.none, NoOp
@@ -875,8 +879,12 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             match model.Settings with
             | Success current -> Success { current with WithoutYnabSince = Some since }
             | other -> other
-        { model with LeaveYnab = LeaveDone (since, stayed); Settings = settings },
-        reloadSettingsQuietlyCmd pending,
+        // Die Karte „Konten“ ersetzt jetzt die Karte YNAB und braucht die Konten für ihre Auswahl; ohne sie stand sie
+        // bis zum Neuladen bei „Konten werden geladen…“ (Review zu ynab-sync-hvgyk).
+        let withAccounts, loadAccounts =
+            loadIngYnabAccounts ports { model with LeaveYnab = LeaveDone (since, stayed); Settings = settings }
+        withAccounts,
+        Cmd.batch [ reloadSettingsQuietlyCmd pending; loadAccounts ],
         NoOp
 
     // Der Grund steht in der Karte (`leaveFailureNote`: rot vom Server, gelb bei fehlender Antwort), kein Toast. Fehlt
@@ -953,7 +961,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | SetIngAccountStartDate _
     | SaveIngAccounts
     | IngAccountsSaved _ ->
-        let next, cmd = ingStep msg model
+        let next, cmd = ingStep ports msg model
         next, cmd, NoOp
 
 /// Jede Aktion des Nutzers nimmt die Rückmeldung weg (R3), dann gilt die Nachricht.

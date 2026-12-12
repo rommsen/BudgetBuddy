@@ -49,7 +49,8 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       SaveSyncSettings = fun _ -> failtest "kein Speichern der Sync-Einstellungen"
       DisconnectBank = fun () -> calls.Disconnects <- calls.Disconnects + 1; never
       LeaveYnab = fun _ -> failtest "kein Umschalten"
-      GetSettings = fun () -> failtest "kein Neulesen" }
+      GetSettings = fun () -> failtest "kein Neulesen"
+      GetBudgetAccounts = fun () -> failtest "keine Konten" }
 
 /// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
 let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
@@ -62,7 +63,8 @@ let private lostPorts : SettingsState.SettingsPorts =
       SaveSyncSettings = lost
       DisconnectBank = lost
       LeaveYnab = lost
-      GetSettings = lost }
+      GetSettings = lost
+      GetBudgetAccounts = lost }
 
 let private view : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto-a" }
