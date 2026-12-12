@@ -60,9 +60,9 @@ let resultTests =
             Expect.equal (resultTitle { emptyFetchCounts with NewEntries = 6 }) "6 neue Buchungen" "Mehrzahl"
 
         testCase "ohne neue Buchung steht der Satz des Prototyps da" <| fun () ->
-            Expect.equal (resultSentence emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "nichts"
+            Expect.equal (resultSentence false emptyFetchCounts) "Seit dem letzten Abruf gibt es keine neuen Umsätze." "nichts"
             Expect.equal
-                (resultSentence { emptyFetchCounts with SafeDuplicatesSkipped = 4 })
+                (resultSentence false { emptyFetchCounts with SafeDuplicatesSkipped = 4 })
                 "Seit dem letzten Abruf gibt es keine neuen Umsätze."
                 "sichere Duplikate allein sind nichts Neues"
 
@@ -70,17 +70,17 @@ let resultTests =
         // Datum in der Zukunft noch folgen.
         testCase "ohne neue Buchung, aber mit Umsätzen in der Zukunft, nennt der Satz sie statt des festen Satzes" <| fun () ->
             Expect.equal
-                (resultSentence { emptyFetchCounts with FutureDated = 1 })
+                (resultSentence false { emptyFetchCounts with FutureDated = 1 })
                 "1 mit Datum in der Zukunft folgt beim nächsten Abruf."
                 "einer"
             Expect.equal
-                (resultSentence { emptyFetchCounts with SafeDuplicatesSkipped = 1; FutureDated = 3 })
+                (resultSentence false { emptyFetchCounts with SafeDuplicatesSkipped = 1; FutureDated = 3 })
                 "3 mit Datum in der Zukunft folgen beim nächsten Abruf."
                 "mehrere"
 
         testCase "der Satz des Prototyps mit Regel, ohne Kategorie, sicheren Duplikaten und einem unsicheren" <| fun () ->
             Expect.equal
-                (resultSentence { emptyFetchCounts with NewEntries = 6; ByRule = 2; WithoutCategory = 3; SafeDuplicatesSkipped = 2; Held = 1 })
+                (resultSentence false { emptyFetchCounts with NewEntries = 6; ByRule = 2; WithoutCategory = 3; SafeDuplicatesSkipped = 2; Held = 1 })
                 "2 per Regel kategorisiert, 3 ohne Kategorie. 2 sichere Duplikate übersprungen, 1 unsicheres wartet auf dich und geht erst danach nach YNAB."
                 "Prototyp"
 
@@ -97,7 +97,7 @@ let resultTests =
               "einer mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; WithoutCategory = 1; FutureDated = 1 }, "1 ohne Kategorie. 1 mit Datum in der Zukunft folgt beim nächsten Abruf."
               "zwei mit Datum in der Zukunft", { emptyFetchCounts with NewEntries = 1; ByRule = 1; NotInYnab = 1; FutureDated = 2 }, "1 per Regel kategorisiert. 1 noch nicht in YNAB, sie stehen unter Zu tun. 2 mit Datum in der Zukunft folgen beim nächsten Abruf." ] do
             testCase $"Teile mit 0 entfallen ({name})" <| fun () ->
-                Expect.equal (resultSentence counts) expected name
+                Expect.equal (resultSentence false counts) expected name
 
         // Entscheidung Roman (2026-12-02, Review zu banking-import-t7adz): lehnt die ING ab und gelingt Comdirect, endet der Lauf
         // `Completed`, und die Ablehnung muss im Ergebnis stehen. Seit banking-import-kxjj1 als Zeile je Bank (Skizze ING).

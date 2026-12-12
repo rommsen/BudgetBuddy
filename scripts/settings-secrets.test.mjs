@@ -100,10 +100,12 @@ test("[flow:ohne-ynab] Ohne YNAB weiter: bestätigen, danach zeigt die Karte den
   const dialog = card.getByRole("alertdialog", { name: "Ohne YNAB weiter?" });
   await dialog.getByRole("button", { name: "Ohne YNAB weiter" }).click();
 
-  await card.getByText("Ohne YNAB seit 10.01.2027", { exact: true }).waitFor();
-  await card.getByText("Strom: Strom hat noch 25,00 €.", { exact: true }).waitFor();
+  // ynab-sync-hvgyk: nach dem Neulesen der Einstellungen steht dort die Karte „Konten“, sie trägt den Stand weiter.
+  const accounts = page.locator('[data-testid="settings-accounts-card"]');
+  await accounts.getByText("Ohne YNAB seit 10.01.2027", { exact: true }).waitFor();
+  await accounts.getByText("Strom: Strom hat noch 25,00 €.", { exact: true }).waitFor();
   assert.deepEqual(sent, [[true]], "einmal mit letztem Abgleich");
-  assert.equal(await card.getByRole("button", { name: "Ohne YNAB weiter" }).count(), 0, "kein Knopf mehr");
+  assert.equal(await page.getByRole("button", { name: "Ohne YNAB weiter" }).count(), 0, "kein Knopf mehr");
   await page.close();
 });
 

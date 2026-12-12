@@ -96,6 +96,7 @@ let ingAccountKindOf (productName: string) : IngAccountKind = Shared.Domain.ingA
 /// der Comdirect und die YNAB-Konten mit gespiegeltem Kassenbuch-Konto (`mirrored`). Alle Fehler gesammelt, je
 /// Konto mit seiner Position; die IBAN steht in keiner Meldung. Ein Stichtag in der Zukunft ist erlaubt.
 let validateIngImportAccounts
+    (withoutYnab: bool)
     (known: IngBankAccount list)
     (comdirectImportAccount: Guid option)
     (mirrored: Set<Guid>)
@@ -103,6 +104,8 @@ let validateIngImportAccounts
     : Result<IngImportAccount list, string list> =
     let indexed = choices |> List.mapi (fun i choice -> i + 1, choice)
     let ynabGuid (choice: IngImportAccountChoice) = parseYnabAccountId choice.YnabAccountId
+    // Ohne YNAB (ynab-sync-hvgyk) heißt das Zielkonto „Konto“, und der Hinweis auf den Spiegel entfällt.
+    let target = if withoutYnab then "Konto" else "YNAB-Konto"
     let countErrors =
         if List.length choices > ingMaxImportAccounts then
             [ $"Höchstens {ingMaxImportAccounts} ING-Konten, gewählt sind {List.length choices}." ]
@@ -121,16 +124,18 @@ let validateIngImportAccounts
             if earlier |> List.exists (fun (_, other) -> normalizeIban other.Iban = iban) then
                 yield $"{prefix}dieses ING-Konto ist schon gewählt."
             match ynabGuid choice with
-            | None -> yield $"{prefix}das YNAB-Konto fehlt oder ist keine gültige Id."
+            | None -> yield $"{prefix}das {target} fehlt oder ist keine gültige Id."
             | Some guid ->
                 if Some guid = comdirectImportAccount then
-                    yield $"{prefix}das YNAB-Konto ist schon das Importkonto der Comdirect."
+                    yield $"{prefix}das {target} ist schon das Importkonto der Comdirect."
                 if earlier |> List.exists (fun (_, other) -> ynabGuid other = Some guid) then
-                    yield $"{prefix}dieses YNAB-Konto ist schon Ziel eines anderen ING-Kontos."
+                    yield $"{prefix}dieses {target} ist schon Ziel eines anderen ING-Kontos."
                 // Konten über der Höchstzahl fragt der Server nicht beim Kassenbuch nach (`saveIngImportAccountsWith`),
                 // sie sind schon mit „Höchstens …“ abgelehnt.
                 if position <= ingMaxImportAccounts && not (mirrored.Contains guid) then
-                    yield $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
+                    yield
+                        if withoutYnab then $"{prefix}zum Konto gibt es kein Kassenbuch-Konto."
+                        else $"{prefix}zum YNAB-Konto gibt es kein gespiegeltes Kassenbuch-Konto. Einmal „Jetzt spiegeln“ ausführen."
             if choice.StartDate.IsNone then
                 yield $"{prefix}der Stichtag fehlt." ]
     match countErrors @ accountErrors with
@@ -746,6 +751,8 @@ let bookingTargetMissingText = "Das Ziel der Buchung fehlt."
 let bookingAccountUnknownText = "Das Konto gibt es im Kassenbuch nicht."
 let bookingAccountClosedText = "Das Konto ist geschlossen."
 let bookingAccountNotInYnabText = "Das Konto ist nicht mit YNAB verbunden."
+/// Derselbe Grund ohne YNAB-Ziel (ynab-sync-hvgyk): ein Konto, das nur in BB steht, nimmt noch keine erfasste Buchung.
+let bookingAccountBbOwnedText = "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht."
 let bookingImportAccountText =
     "Auf dem Import-Konto erfasst BB noch nicht, diese Buchungen kommen mit dem Comdirect-Import."
 
@@ -843,6 +850,7 @@ let checkTransferTargetInLedger
 /// ist nicht das eigene, ein offenes Budget-Konto und hat eine Übertrags-Payee. Die erste verletzte Regel ist der Fehler.
 /// Rein.
 let resolveLedgerBookingAccounts
+    (withoutYnab: bool)
     (ledgerAccounts: Ledger.Domain.LedgerAccount list)
     (budget: Server.YnabClient.TransferAccount list)
     (importAccount: YnabAccountId option)
@@ -853,7 +861,7 @@ let resolveLedgerBookingAccounts
     | Some account when account.Closed -> Error bookingAccountClosedText
     | Some account ->
         match account.Link with
-        | Ledger.Domain.BbOwned -> Error bookingAccountNotInYnabText
+        | Ledger.Domain.BbOwned -> Error (if withoutYnab then bookingAccountBbOwnedText else bookingAccountNotInYnabText)
         | Ledger.Domain.YnabMirrored ynabId when Some ynabId = importAccount -> Error bookingImportAccountText
         | Ledger.Domain.YnabMirrored ynabId ->
             let resolved = { LedgerAccountId = account.Id; YnabAccountId = ynabId; Name = account.Name }

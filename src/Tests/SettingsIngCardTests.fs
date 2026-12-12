@@ -258,7 +258,7 @@ let ingCardTests =
                 let choices : IngImportAccountChoice list =
                     [ { Iban = ibanGiro; YnabAccountId = string ynabA; StartDate = Some today }
                       { Iban = ibanExtra; YnabAccountId = "keine-guid"; StartDate = None } ]
-                match Server.Validation.validateIngImportAccounts known None (Set.ofList [ ynabA ]) choices with
+                match Server.Validation.validateIngImportAccounts false known None (Set.ofList [ ynabA ]) choices with
                 | Error messages ->
                     let faults = SettingsState.ingAccountFaults choices (SettingsError.IngSettingsInvalid messages)
                     Expect.equal faults
@@ -273,8 +273,8 @@ let ingCardTests =
             Expect.equal (ingAccountLabel "Girokonto" ibanGiro) "Girokonto …4711" "letzte vier"
             let accounts : YnabAccount list =
                 [ { Id = YnabAccountId ynabA; Name = "ING Girokonto"; Balance = { Amount = 97.84m; Currency = "EUR" }; OnBudget = true; Closed = false } ]
-            Expect.equal (ingTargetName (Success accounts) (YnabAccountId ynabA)) "ING Girokonto" "Name"
-            Expect.equal (ingTargetName Loading (YnabAccountId ynabA)) "…" "lädt"
+            Expect.equal (ingTargetName false (Success accounts) (YnabAccountId ynabA)) "ING Girokonto" "Name"
+            Expect.equal (ingTargetName false Loading (YnabAccountId ynabA)) "…" "lädt"
         }
 
         // Review zu banking-import-n4z2a: nach einem Ladefehler gab es keinen Weg zurück außer einem neuen Verbindungstest

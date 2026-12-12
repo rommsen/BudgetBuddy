@@ -257,7 +257,7 @@ let resultTitle (counts: FetchCounts) : string =
 /// Der Satz unter dem Kopf des Ergebnisses: Teile mit 0 entfallen, Einzahl und Mehrzahl je Teil.
 /// Ohne neue Buchung steht der feste Satz des Prototyps da. Umsätze mit Datum in der Zukunft bucht der
 /// Abruf noch nicht, ein eigener Satz nennt sie (dann auch ohne neue Buchung statt des festen Satzes).
-let resultSentence (counts: FetchCounts) : string =
+let resultSentence (withoutYnab: bool) (counts: FetchCounts) : string =
     let later =
         match counts.FutureDated with
         | 0 -> None
@@ -280,9 +280,13 @@ let resultSentence (counts: FetchCounts) : string =
         let second =
             sentence [
                 part counts.SafeDuplicatesSkipped (if counts.SafeDuplicatesSkipped = 1 then "sicheres Duplikat übersprungen" else "sichere Duplikate übersprungen")
+                // Ohne YNAB (ynab-sync-hvgyk) entfällt „und geht erst danach nach YNAB“.
                 part counts.Held (
-                    if counts.Held = 1 then "unsicheres wartet auf dich und geht erst danach nach YNAB"
-                    else "unsichere warten auf dich und gehen erst danach nach YNAB")
+                    match counts.Held = 1, withoutYnab with
+                    | true, false -> "unsicheres wartet auf dich und geht erst danach nach YNAB"
+                    | false, false -> "unsichere warten auf dich und gehen erst danach nach YNAB"
+                    | true, true -> "unsicheres wartet auf dich"
+                    | false, true -> "unsichere warten auf dich")
             ]
         let third =
             if counts.NotInYnab > 0 then Some $"{counts.NotInYnab} noch nicht in YNAB, sie stehen unter Zu tun."

@@ -209,8 +209,17 @@ let resolveTests =
           { Id = tagY; Name = "Tagesgeld"; OnBudget = true; Closed = false; TransferPayeeId = None }
           { Id = impY; Name = "Giro"; OnBudget = true; Closed = false; TransferPayeeId = Some "p-giro" } ]
     let resolve target =
-        Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget (Some impY) { request bar with Target = target }
+        Server.Validation.resolveLedgerBookingAccounts false ledgerAccounts budget (Some impY) { request bar with Target = target }
     testList "Buchung erfassen: Konto und Ziel gegen den Bestand (ledger-at63w)" [
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        testCase "ein Konto nur in BB: mit YNAB-Ziel „nicht mit YNAB verbunden“, ohne Ziel ein Satz ohne YNAB" <| fun () ->
+            let own = LedgerAccountId (Guid.NewGuid())
+            let accounts = { Id = own; Name = "Sparschwein"; Kind = BankAccount; Link = BbOwned; Closed = false } :: ledgerAccounts
+            let resolveOwn withoutYnab =
+                Server.Validation.resolveLedgerBookingAccounts withoutYnab accounts budget (Some impY) { request own with Target = None }
+            Expect.equal (resolveOwn false) (Error "Das Konto ist nicht mit YNAB verbunden.") "mit YNAB-Ziel wie bisher"
+            Expect.equal (resolveOwn true) (Error "Auf einem Konto, das nur in BB steht, erfasst BB noch nicht.") "ohne YNAB-Ziel"
+
         testCase "ein Ziel-Konto ohne Übertrags-Payee wird abgelehnt" <| fun () ->
             Expect.equal (resolve (Some (BookAsTransfer tagY))) (Error Server.Validation.transferNoPayeeText) "ohne Payee"
 
@@ -802,6 +811,18 @@ let withoutTargetBookingTests =
     // (`TestGroups.InMemoryDb`).
     testSequencedGroup TestGroups.InMemoryDb
     <| testList "Buchung erfassen ohne YNAB-Ziel (ledger-t8k2h)" [
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        testCase "ohne YNAB-Ziel lehnt ein Konto nur in BB mit einem Satz ohne YNAB ab, auch als Übertrag" <| fun () ->
+            setup ()
+            let accounts = freshAccounts ()
+            let probe = BookingProbe(accounts, Ok "nie")
+            let onOwn = { request accounts.Bar with AccountId = guidOf accounts.BbOwned }
+            for label, req in [ "Kategorie", onOwn; "Übertrag", { onOwn with Target = Some (BookAsTransfer accounts.BarYnab) } ] do
+                let entryId = newEntryId ()
+                let result = addLedgerBooking now entryId (withoutTarget probe) req |> Async.RunSynchronously
+                Expect.equal result (Error Server.Validation.bookingAccountBbOwnedText) label
+                Expect.isEmpty (eventsOf entryId) $"{label}: kein Ereignis"
+
         testCase "ohne YNAB-Ziel steht eine Neue Buchung nur im Kassenbuch: kein Push, kein Fehlschlag, kein Spiegel" <| fun () ->
             setup ()
             let accounts = freshAccounts ()

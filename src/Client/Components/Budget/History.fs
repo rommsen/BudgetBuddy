@@ -21,6 +21,27 @@ let runFilters : RunFilter list =
       RunsOf HistoryOrigin.ObservedInYnab
       RunsOf HistoryOrigin.TakenOverFromYnab ]
 
+/// Die Filter, die die Auswahl zeigt. Ohne YNAB (ynab-sync-hvgyk) stehen „In YNAB zugewiesen“ und „Aus YNAB übernommen“
+/// nur, wenn die geladene Historie Durchläufe dieser Herkunft hat; neue entstehen dann nicht mehr.
+let runFiltersFor (withoutYnab: bool) (rows: RemoteData<GeneralHistoryRow list>) : RunFilter list =
+    if not withoutYnab then
+        runFilters
+    else
+        let loaded =
+            match rows with
+            | Success loaded -> loaded
+            | NotAsked
+            | Loading
+            | Failure _ -> []
+        let hasRunsOf (origin: HistoryOrigin) =
+            loaded |> List.exists (function RunRow run -> run.Origin = origin | TargetRow _ -> false)
+        runFilters
+        |> List.filter (fun filter ->
+            match filter with
+            | RunsOf HistoryOrigin.ObservedInYnab -> hasRunsOf HistoryOrigin.ObservedInYnab
+            | RunsOf HistoryOrigin.TakenOverFromYnab -> hasRunsOf HistoryOrigin.TakenOverFromYnab
+            | _ -> true)
+
 let runFilterLabel (filter: RunFilter) : string =
     match filter with
     | AllRuns -> "Alle"
@@ -50,8 +71,11 @@ let isRunOpen (history: GeneralHistory) (run: HistoryRun) : bool =
 
 /// Der Leertext der Liste (budgeting-c6vn4, A9): ohne Filter nennt er, was hier erscheint. Die Filter aus
 /// YNAB nennen, was fehlt: dort entsteht nichts durch einen Durchlauf in BB (budgeting-dgrp7).
-let emptyText (filter: RunFilter) : string =
+/// Ohne YNAB (ynab-sync-hvgyk) entfallen im Leertext ohne Filter die Änderungen aus YNAB.
+let emptyText (withoutYnab: bool) (filter: RunFilter) : string =
     match filter with
+    | AllRuns when withoutYnab ->
+        "Noch keine Einträge. Targets anwenden, Verschieben, Zuweisen, Target-Änderungen und Pausen erscheinen hier."
     | AllRuns ->
         "Noch keine Einträge. Targets anwenden, Verschieben, Zuweisen, Target-Änderungen, Pausen und Änderungen aus YNAB erscheinen hier."
     | TargetChanges -> "Keine Target-Änderungen oder Pausen"

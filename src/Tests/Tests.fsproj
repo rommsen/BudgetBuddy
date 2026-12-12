@@ -247,6 +247,7 @@
     <Compile Include="LedgerAccountSourceTests.fs" />
     <Compile Include="ClientCommandTests.fs" />
     <Compile Include="ConsoleDeadlockTests.fs" />
+    <Compile Include="WithoutYnabSurfaceTests.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
 

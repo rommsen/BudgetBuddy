@@ -336,12 +336,12 @@ let quickAddAccountTests =
     testList "Ledger Quick-Add-Konto auflösen" [
         testCase "ohne Einstellung: fester Satz" <| fun () ->
             let result = resolveQuickAddAccountWith (settingsFrom []) |> Async.RunSynchronously
-            Expect.equal result (Error quickAddAccountMissingText) "nicht eingerichtet"
+            Expect.equal result (Error "Kein Quick-Add-Konto eingerichtet. Wähle es in den Einstellungen aus.") "nicht eingerichtet, ohne „unter YNAB“ (ynab-sync-hvgyk)"
 
         testCase "keine Guid: fester Satz" <| fun () ->
             let result =
                 resolveQuickAddAccountWith (settingsFrom [ quickAddAccountSettingKey, "kein-konto" ]) |> Async.RunSynchronously
-            Expect.equal result (Error quickAddAccountInvalidText) "ungültig"
+            Expect.equal result (Error "Das Quick-Add-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus.") "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"
 
         testCase "ohne gespiegeltes Kassenbuch-Konto: fester Satz" <| fun () ->
             let setting = settingsFrom [ quickAddAccountSettingKey, Guid.NewGuid().ToString() ]
@@ -529,17 +529,17 @@ let adapterTests =
             let setting = settingsFrom []
             match Server.Api.importTargetWith setting importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->
-                Expect.equal message "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus." "eigener Satz ohne Token und Budget"
+                Expect.equal message "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus." "eigener Satz ohne Token und Budget"
             | other -> failtest $"Fehler erwartet, war: {other}"
             Expect.equal
                 ((Server.Api.liveImportTargetWith setting importAccountSettingKey).Resolve () |> Async.RunSynchronously |> Result.map ignore)
-                (Error "Kein Import-Konto eingerichtet. Wähle es in den Settings unter YNAB aus.")
+                (Error "Kein Import-Konto eingerichtet. Wähle es in den Einstellungen aus.")
                 "das Ziel des Abrufs ebenso"
 
         testCase "ohne YNAB-Ziel: ungültige Konto-Id und fehlendes gespiegeltes Konto scheitern wie mit Ziel" <| fun () ->
             match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, "keine-guid" ]) importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->
-                Expect.equal message Server.Api.importAccountInvalidText "ungültig"
+                Expect.equal message "Das Import-Konto ist ungültig eingerichtet. Wähle es in den Einstellungen neu aus." "ungültig, ohne „unter YNAB“ (ynab-sync-hvgyk)"
             | other -> failtest $"Fehler erwartet, war: {other}"
             match Server.Api.importTargetWith (settingsFrom [ importAccountSettingKey, Guid.NewGuid().ToString() ]) importAccountSettingKey |> Async.RunSynchronously with
             | Error message ->

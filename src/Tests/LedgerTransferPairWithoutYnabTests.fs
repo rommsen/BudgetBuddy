@@ -751,6 +751,36 @@ let withoutTargetPairTests =
                     Expect.isTrue (entryOf x).Removal.IsSome $"{label}: die Buchung bleibt gelöscht"
                     Expect.equal (entryOf y) otherBefore $"{label}: die andere Seite bleibt, wie sie war"
 
+        // ynab-sync-hvgyk: Wortlaut ohne YNAB.
+        testCase "nach dem Umschalten auf „ohne YNAB“ nennt die Ablehnung beim offenen Ersatz YNAB nicht" <| fun () ->
+            let accounts = freshAccounts ()
+            let key = Server.YnabTarget.WithoutYnabSettingKey
+            let previous = global.Persistence.Settings.getSetting key |> run
+            global.Persistence.Settings.setSetting key "2027-02-02T08:00:00.0000000Z" false |> run
+            try
+                for otherDeleted in [ true; false ] do
+                    let label = if otherDeleted then "andere Seite gelöscht" else "andere Seite lebt"
+                    let x, y = seedPair accounts
+                    if otherDeleted then
+                        deleteWithout (ref 0) x |> unwrap
+                    else
+                        appendAndApply [
+                            { EntryId = x; OccurredAt = at; Actor = UserInBb
+                              Body = EntryDeletedInBb (deletedInBbPayloadOf (entryOf x) None None) } ]
+                        |> run
+                    appendAndApply [
+                        { EntryId = y; OccurredAt = at; Actor = YnabMirror
+                          Body = EntryReplacementSentToYnab { OldYnabTransactionId = "ynab-hvgyk-alt"; NewImportId = $"BB:hvgyk-{Guid.NewGuid():N}:r1" } } ]
+                    |> run
+                    expectRefused
+                        label
+                        "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+                        (restoreWithout (ref 0) x)
+            finally
+                match previous with
+                | Some value -> global.Persistence.Settings.setSetting key value false |> run
+                | None -> global.Persistence.Settings.deleteSetting key |> run
+
         testCase "an der mit weggenommenen Seite lehnt Wiederherstellen ab, sie ist nicht in BB gelöscht" <| fun () ->
             let accounts = freshAccounts ()
             let x, y = seedPair accounts

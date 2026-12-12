@@ -37,6 +37,12 @@ type WriteDestination =
     | WithYnab of YnabPort
     | OnlyInBb of loadMonth: (string -> Async<YnabResult<YnabMonth>>)
 
+/// Ohne YNAB-Ziel? Die Sätze der Planung nennen YNAB dann nicht (ynab-sync-hvgyk).
+let isOnlyInBb (destination: WriteDestination) : bool =
+    match destination with
+    | WithYnab _ -> false
+    | OnlyInBb _ -> true
+
 /// Der Monat eines Budget-Befehls als roher Monat: mit YNAB-Ziel YNABs Antwort, ohne BBs Monat.
 let private loadMonthOf (destination: WriteDestination) : string -> Async<YnabResult<YnabMonth>> =
     match destination with
@@ -1162,7 +1168,7 @@ let moveMoneyIn
         match! preparedMonthIn None connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
-            match planMove month request with
+            match planMove (isOnlyInBb destination) month request with
             | Error message -> return Ok (Error message)
             | Ok plan -> return! recordAndSend connect destination now monthKey request.CommandId answer fold plan
     }))
@@ -1279,7 +1285,7 @@ let assignManyIn
         match! preparedMonthIn None connect (loadPausedCategoriesWith connect) destination now currentMonth monthKey with
         | Error e -> return Error e
         | Ok (month, _, fold, _) ->
-            match planAssignMany month request with
+            match planAssignMany (isOnlyInBb destination) month request with
             | Error message -> return Ok (Error message)
             | Ok plan -> return! recordAndSend connect destination now monthKey request.CommandId answer fold plan
     }))

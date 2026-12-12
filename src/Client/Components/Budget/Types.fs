@@ -533,6 +533,9 @@ type Model = {
     /// Die Nummer des letzten Aufrufs im Sheet „Minus ausgleichen“. Sie zählt über Schließen und Öffnen hinweg, so
     /// gilt eine Antwort nur ihrem Aufruf, nicht einem neuen Lauf im selben Monat.
     BalanceCalls: int
+    /// BB läuft ohne YNAB (ynab-sync-hvgyk): der Root setzt es aus seinen Einstellungen (`WithoutYnabSince`), vor dem
+    /// Laden und nach einem Ladefehler `false`. Seite, Historie und Kategorien blenden damit ihre YNAB-Texte aus.
+    WithoutYnab: bool
 }
 
 type Msg =
@@ -811,6 +814,24 @@ type ExternalMsg =
     /// Zur Seite Kategorien `#/budget/categories` (budgeting-pscgb).
     | ShowCategoryAdmin
 
+/// Die Einträge des Menüs ⋮ im Seitenkopf (budgeting-pscgb). Ohne YNAB (ynab-sync-hvgyk) fehlt „Targets nach YNAB
+/// schreiben“, und mit ihm der Dialog.
+type BudgetMenuEntry =
+    | ManageCategories
+    | WriteTargetsToYnab
+
+let budgetMenuEntries (withoutYnab: bool) : BudgetMenuEntry list =
+    if withoutYnab then [ ManageCategories ] else [ ManageCategories; WriteTargetsToYnab ]
+
+/// Der Leerzustand eines Monats ohne sichtbare Kategorie; ohne YNAB (ynab-sync-hvgyk) ohne „YNAB liefert“.
+let noCategoriesText (withoutYnab: bool) : string =
+    if withoutYnab then "Für diesen Monat gibt es keine sichtbaren Kategorien."
+    else "YNAB liefert für diesen Monat keine sichtbaren Kategorien."
+
+/// Der Satz, solange „Targets anwenden“ läuft; ohne YNAB (ynab-sync-hvgyk) ohne „nach YNAB“.
+let applyingText (withoutYnab: bool) : string =
+    if withoutYnab then "Wird angewendet ..." else "Schreibe nach YNAB ..."
+
 let init () : Model =
     { Frame = NotAsked
       ChosenMonth = None
@@ -858,4 +879,5 @@ let init () : Model =
       YnabSync = SyncQuiet
       LocalSinceSync = NoLocalChange
       Balance = None
-      BalanceCalls = 0 }
+      BalanceCalls = 0
+      WithoutYnab = false }

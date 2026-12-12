@@ -768,15 +768,63 @@ let ingImportAccountsOf (drafts: IngAccountDraft list) (sent: IngImportAccountCh
                   StartDate = day.Date }
         | _ -> None)
 
-/// Der Name des YNAB-Zielkontos in der Zeile „nach …“; solange die Konten fehlen, ein Platzhalter.
-let ingTargetName (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =
+/// Die Wörter der Karte ING für das Zielkonto eines Importkontos. Ohne YNAB (ynab-sync-hvgyk) heißt es „Konto“; die
+/// Konten kommen in beiden Fällen aus dem Kassenbuch (`getBudgetAccounts`), die Wahl bleibt über die YNAB-Konto-Id.
+type IngTargetWords = {
+    /// Die Beschriftung des Feldes.
+    Label: string
+    /// Der Platzhalter, solange die Konten laden.
+    Loading: string
+    /// Der Platzhalter nach einem Ladefehler.
+    NotLoaded: string
+    /// Der Platzhalter ohne Wahl.
+    Choose: string
+    /// Der Satz über der Liste nach einem Ladefehler.
+    LoadFailed: string
+    /// Der Name in der Zeile „nach …“, wenn das Konto nicht in der Liste steht.
+    Unknown: string
+    /// Der Name in der Zeile „nach …“ nach einem Ladefehler.
+    UnknownNotLoaded: string
+}
+
+let ingTargetWords (withoutYnab: bool) : IngTargetWords =
+    if withoutYnab then
+        { Label = "Konto"
+          Loading = "Konten werden geladen…"
+          NotLoaded = "Konten nicht geladen"
+          Choose = "Konto wählen"
+          LoadFailed = "Die Konten konnten nicht geladen werden."
+          Unknown = "unbekanntes Konto"
+          UnknownNotLoaded = "Konto (nicht geladen)" }
+    else
+        { Label = "YNAB-Konto"
+          Loading = "YNAB-Konten werden geladen…"
+          NotLoaded = "YNAB-Konten nicht geladen"
+          Choose = "YNAB-Konto wählen"
+          LoadFailed = "Die YNAB-Konten konnten nicht geladen werden."
+          Unknown = "unbekanntes YNAB-Konto"
+          UnknownNotLoaded = "YNAB-Konto (nicht geladen)" }
+
+/// Der Satz unter den Konten für den Import; ohne YNAB (ynab-sync-hvgyk) ohne „Bis dahin kommen sie über YNAB.“.
+let ingStartDateNote (withoutYnab: bool) : string =
+    if withoutYnab then "Buchungen vor dem Stichtag holt BB nicht."
+    else "Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB."
+
+/// Die Beschreibung der Flag-Farbe in der Karte Lena; ohne YNAB (ynab-sync-hvgyk) ohne die YNAB-Flag-Farbe.
+let lenaFlagColorDescription (withoutYnab: bool) : string =
+    if withoutYnab then "Die Flag-Farbe für „Lena fragen“"
+    else "Die YNAB-Flag-Farbe, die Sie in YNAB Lena genannt haben"
+
+/// Der Name des Zielkontos in der Zeile „nach …“; solange die Konten fehlen, ein Platzhalter.
+let ingTargetName (withoutYnab: bool) (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : string =
+    let words = ingTargetWords withoutYnab
     match accounts with
     | Success list ->
         list
         |> List.tryFind (fun a -> let (YnabAccountId other) = a.Id in other = id)
         |> Option.map (fun a -> a.Name)
-        |> Option.defaultValue "unbekanntes YNAB-Konto"
-    | Failure _ -> "YNAB-Konto (nicht geladen)"
+        |> Option.defaultValue words.Unknown
+    | Failure _ -> words.UnknownNotLoaded
     | NotAsked
     | Loading -> "…"
 
@@ -815,6 +863,38 @@ let leaveYnabRunning (model: Model) : bool =
     match model.LeaveYnab with
     | LeaveRunning _ -> true
     | _ -> false
+
+/// Läuft BB ohne YNAB (ynab-sync-hvgyk)? Nur mit geladenen Einstellungen und gesetztem `WithoutYnabSince`; solange sie
+/// laden, fehlen oder nicht lesbar sind, gilt „mit YNAB“ (das Verhalten vor dem Schalter).
+let withoutYnabOf (settings: RemoteData<AppSettingsView>) : bool =
+    match settings with
+    | Success loaded -> loaded.WithoutYnabSince.IsSome
+    | NotAsked
+    | Loading
+    | Failure _ -> false
+
+/// Läuft BB laut den geladenen Einstellungen der Seite ohne YNAB? Dann heißt die Karte „Konten“ (ynab-sync-hvgyk).
+let settingsWithoutYnab (model: Model) : bool = withoutYnabOf model.Settings
+
+/// Welche Karte oben in den Einstellungen steht (ynab-sync-hvgyk, Entscheidung Roman): mit YNAB „YNAB Verbindung“ mit
+/// Token, Budget, Konten, „Bearbeiten“ und „Verbindung testen“; ohne YNAB „Konten“ mit Import-Konto, Konto für Neue
+/// Buchung und „Ohne YNAB seit …“.
+type TopCard =
+    | YnabConnectionCard
+    | AccountsCard
+
+let topCardOf (model: Model) : TopCard =
+    if settingsWithoutYnab model then AccountsCard else YnabConnectionCard
+
+/// Titel und Beschriftungen der Karte „Konten“.
+[<Literal>]
+let AccountsCardTitle = "Konten"
+
+[<Literal>]
+let ImportAccountLabel = "Konto für den Import"
+
+[<Literal>]
+let QuickAddAccountLabel = "Konto für Neue Buchung"
 
 /// „Ohne YNAB seit 10.01.2027“: der Tag nach Berliner Kalender.
 let withoutYnabSinceText (since: DateTime) : string =

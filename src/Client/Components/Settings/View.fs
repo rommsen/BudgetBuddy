@@ -209,6 +209,101 @@ let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> uni
             IsDisabled = isLocked
     }
 
+/// „Ohne YNAB seit <Tag>“ und, direkt nach dem Umschalten, die Kategorien und Gruppen, die aktiv blieben (ynab-sync-f21nv).
+let private switchedBlock (since: System.DateTime) (stayed: StayedActive list) =
+    Html.div [
+        prop.className "pt-3"
+        prop.role "status"
+        prop.custom ("data-without-ynab", "true")
+        prop.children [
+            Html.p [
+                prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"
+                prop.text (withoutYnabSinceText since)
+            ]
+            if not stayed.IsEmpty then
+                Html.p [
+                    prop.className $"pt-2 {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
+                    prop.text "Aktiv geblieben:"
+                ]
+                Html.ul [
+                    prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
+                    prop.children [
+                        for index, line in List.indexed stayed ->
+                            Html.li [ prop.key $"{line.Name}-{index}"; prop.text (stayedActiveLine line) ]
+                    ]
+                ]
+        ]
+    ]
+
+/// Die Karte „Konten“ ohne YNAB (ynab-sync-hvgyk, Entscheidung Roman): Import-Konto und Konto für Neue Buchung als
+/// Auswahlfelder, die beim Ändern speichern (§2), darunter „Ohne YNAB seit …“. Die Konten kommen aus dem Kassenbuch
+/// (`getBudgetAccounts`, ohne YNAB-Aufruf); gespeichert wird weiter die YNAB-Konto-Id (ADR 0112 Nachtrag ledger-n2c7d).
+let private accountsCard (model: Model) (dispatch: Msg -> unit) =
+    let current =
+        match model.Settings with
+        | Success settings -> settings.Ynab
+        | _ -> None
+    let openAccounts =
+        match model.IngYnabAccounts with
+        | Success accounts -> accounts |> List.filter (fun a -> not a.Closed)
+        | _ -> []
+    let accountSelect (field: SettingsField) (label: string) (currentId: YnabAccountId option) (onSelect: YnabAccountId -> unit) =
+        selfSavingField model field label (
+            currentId
+            |> Option.map (fun (YnabAccountId id) -> id.ToString())
+            |> Option.defaultValue "")
+            (fun value -> onSelect (YnabAccountId (System.Guid.Parse value)))
+            (selectOption "" "Konto wählen…"
+             :: [ for account in openAccounts do
+                      let (YnabAccountId id) = account.Id
+                      selectOption (id.ToString()) (accountOptionLabel account) ])
+    Card.standard [
+        cardHead AccountsCardTitle None (doneAt (CardHead YnabSection) model)
+        Html.div [
+            prop.className "p-4"
+            prop.custom ("data-testid", "settings-accounts-card")
+            prop.children [
+                match model.IngYnabAccounts with
+                | NotAsked
+                | Loading -> Loading.inlineWithText (ingTargetWords true).Loading
+                | Failure _ ->
+                    Html.div [
+                        prop.className "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                        prop.children [
+                            ErrorDisplay.inline' (ingTargetWords true).LoadFailed
+                            Button.view {
+                                Button.defaultProps with
+                                    Text = "Erneut versuchen"
+                                    Variant = Button.Secondary
+                                    Size = Button.Small
+                                    OnClick = fun () -> dispatch ReloadIngYnabAccounts
+                            }
+                        ]
+                    ]
+                | Success _ ->
+                    Html.div [
+                        prop.className "grid gap-4 sm:grid-cols-2"
+                        prop.children [
+                            accountSelect
+                                DefaultAccountField
+                                ImportAccountLabel
+                                (current |> Option.bind (fun y -> y.DefaultAccountId))
+                                (SetDefaultAccount >> dispatch)
+                            accountSelect
+                                QuickAddAccountField
+                                QuickAddAccountLabel
+                                (current |> Option.bind (fun y -> y.QuickAddAccountId))
+                                (SetQuickAddAccount >> dispatch)
+                        ]
+                    ]
+                match leaveYnabCard model with
+                | Some (ShowSwitched (since, stayed)) -> switchedBlock since stayed
+                | Some (ShowOffer _)
+                | None -> ()
+            ]
+        ]
+    ]
+
 let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let isConfigured =
         match model.Settings with
@@ -320,30 +415,7 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                         prop.className "pt-3"
                                         prop.children [ BottomSheet.confirmDanger (leaveYnabConfirm offer.WithLastMirror dispatch) ]
                                     ]
-                            | Some (ShowSwitched (since, stayed)) ->
-                                Html.div [
-                                    prop.className "pt-3"
-                                    prop.role "status"
-                                    prop.custom ("data-without-ynab", "true")
-                                    prop.children [
-                                        Html.p [
-                                            prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"
-                                            prop.text (withoutYnabSinceText since)
-                                        ]
-                                        if not stayed.IsEmpty then
-                                            Html.p [
-                                                prop.className $"pt-2 {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
-                                                prop.text "Aktiv geblieben:"
-                                            ]
-                                            Html.ul [
-                                                prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
-                                                prop.children [
-                                                    for index, line in List.indexed stayed ->
-                                                        Html.li [ prop.key $"{line.Name}-{index}"; prop.text (stayedActiveLine line) ]
-                                                ]
-                                            ]
-                                    ]
-                                ]
+                            | Some (ShowSwitched (since, stayed)) -> switchedBlock since stayed
                             | None -> ()
                         | None -> ()
                     | _ -> ()
@@ -853,7 +925,7 @@ let private ingSavedAccountRow (model: Model) (account: IngImportAccount) =
             Html.span [
                 prop.className $"{Tokens.FontSizes.compact} text-text-secondary md:contents"
                 prop.children [
-                    Html.span [ prop.text $"nach {ingTargetName model.IngYnabAccounts account.YnabAccountId}" ]
+                    Html.span [ prop.text $"nach {ingTargetName (settingsWithoutYnab model) model.IngYnabAccounts account.YnabAccountId}" ]
                     Html.span [ prop.className "md:hidden"; prop.ariaHidden true; prop.text " · " ]
                     Html.span [ prop.text ("ab " + DateField.formatGermanDate account.StartDate) ]
                 ]
@@ -952,16 +1024,17 @@ let private ingDraftBlock (model: Model) (ynabOptions: (string * string) list) (
                 ]
             ]
             if draft.Chosen then
-                Input.groupSimple "YNAB-Konto" (
+                let words = ingTargetWords (settingsWithoutYnab model)
+                Input.groupSimple words.Label (
                     Input.searchableSelectWithTrailing
                         $"settings-ing-ynab-{draft.Iban}"
-                        $"YNAB-Konto für {label}"
+                        $"{words.Label} für {label}"
                         draft.YnabAccountId
                         (fun value -> dispatch (SetIngAccountYnab (draft.Iban, value)))
                         (match model.IngYnabAccounts with
-                         | Loading -> "YNAB-Konten werden geladen…"
-                         | Failure _ -> "YNAB-Konten nicht geladen"
-                         | _ -> "YNAB-Konto wählen")
+                         | Loading -> words.Loading
+                         | Failure _ -> words.NotLoaded
+                         | _ -> words.Choose)
                         ynabOptions
                         balances)
                 Input.groupSimple "Ab (Stichtag)" (
@@ -1007,7 +1080,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                 Html.div [
                     prop.className "flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
                     prop.children [
-                        ErrorDisplay.inline' "Die YNAB-Konten konnten nicht geladen werden."
+                        ErrorDisplay.inline' (ingTargetWords (settingsWithoutYnab model)).LoadFailed
                         Button.view {
                             Button.defaultProps with
                                 Text = "Erneut versuchen"
@@ -1022,7 +1095,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
                 ingDraftBlock model ynabOptions balances draft dispatch
             Html.p [
                 prop.className $"{Tokens.FontSizes.compact} text-text-secondary"
-                prop.text "Buchungen vor dem Stichtag holt BB nicht. Bis dahin kommen sie über YNAB."
+                prop.text (ingStartDateNote (settingsWithoutYnab model))
             ]
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
@@ -1256,7 +1329,7 @@ let private lenaFlagCard (model: Model) (dispatch: Msg -> unit) =
                     settingElementRow
                         (model.Flash = Some (SectionRow LenaSection))
                         "Flag-Farbe für Lena"
-                        "Die YNAB-Flag-Farbe, die Sie in YNAB Lena genannt haben"
+                        (lenaFlagColorDescription (settingsWithoutYnab model))
                         (lenaFlagValue saved)
                     match suggestionNote with
                     | Some note -> Html.p [ prop.className "text-xs text-text-muted pt-2"; prop.text note ]
@@ -1354,7 +1427,11 @@ let view (back: ReactElement) (model: Model) (dispatch: Msg -> unit) =
                         Html.div [
                             prop.className "animate-slide-up"
                             prop.style [ style.custom ("animationDelay", "50ms") ]
-                            prop.children [ ynabSettingsCard model dispatch ]
+                            prop.children [
+                                match topCardOf model with
+                                | AccountsCard -> accountsCard model dispatch
+                                | YnabConnectionCard -> ynabSettingsCard model dispatch
+                            ]
                         ]
                         Html.div [
                             prop.className "animate-slide-up"

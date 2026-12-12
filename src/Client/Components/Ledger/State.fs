@@ -173,6 +173,7 @@ let init () : Model * Cmd<Msg> =
         CategoryPickerFor = None
         SplitEditor = None
         QuickAddAccount = NotAsked
+        WithoutYnab = false
         TransferTargets = NotAsked
         Capture = None
         DiscardingCaptured = Set.empty
@@ -2597,7 +2598,9 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Einzel-Flug-Schutz (`Ledger.CommandHandlers.runMirrorGuarded`) hält zusätzlich
         // gegen einen zweiten Tab oder einen zeitgleichen Lauf-nach-Push.
         let model' = { model with LastMirrorRun = Success status }
-        if not model.MirrorRunning && isMirrorStale DateTime.UtcNow status then
+        // Ohne YNAB (ynab-sync-hvgyk) läuft kein Spiegel: der Stand bleibt alt, ein Lauf antwortete nur „BB läuft ohne
+        // YNAB.“ und meldete sich als gescheitert.
+        if not model.WithoutYnab && not model.MirrorRunning && isMirrorStale DateTime.UtcNow status then
             // Auch der Lauf im Hintergrund meldet sich in der Leiste, bis sein Ergebnis die Meldung ersetzt (ledger-gwr9j).
             // Er ist keine Aktion: eine stehende Meldung mit Knopf („Rückgängig“) ersetzt er nicht.
             { model' with MirrorRunning = true; MirrorInBackground = true }, Cmd.ofMsg RunMirror, PostFeedbackIfFree mirrorRunningFeedback
@@ -5623,7 +5626,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 setReviewLast (Some line) released, NoOp
             | None ->
                 released,
-                ShowToastWithAction (reviewDiscardedText, ToastSuccess, { Label = undoToastLabel; Kind = UndoDiscardDuplicate entryId })
+                ShowToastWithAction (reviewDiscardedTextFor model.WithoutYnab, ToastSuccess, { Label = undoToastLabel; Kind = UndoDiscardDuplicate entryId })
         if isReviewCard released entryId then
             let model', cmd = advanceReview released
             model', cmd, toast

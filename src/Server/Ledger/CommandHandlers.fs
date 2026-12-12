@@ -3057,6 +3057,22 @@ let replacementPendingText =
 let replacementPendingWithoutYnabReason =
     "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB."
 
+/// Derselbe offene Ersatz nach dem Umschalten auf „ohne YNAB“ (ynab-sync-hvgyk): der Satz nennt YNAB nicht. Derselbe
+/// Wortlaut steht im Client (`Ledger.Types.replacementPendingAfterYnabText`).
+let replacementPendingAfterYnabReason =
+    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+
+/// Der Satz zum offenen Ersatz ohne YNAB-Ziel, nach dem Schalter „ohne YNAB“. Rein.
+let replacementPendingReasonFor (withoutYnab: bool) : string =
+    if withoutYnab then replacementPendingAfterYnabReason else replacementPendingWithoutYnabReason
+
+/// Lehnt einen Befehl an einer Buchung mit offenem Ersatz ohne YNAB-Ziel ab; den Satz wählt der Schalter.
+let private refuseReplacementPending () : Async<Result<'T, string>> =
+    async {
+        let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
+        return Error (replacementPendingReasonFor withoutYnab)
+    }
+
 let entryDeleteDeletedText = "Die Buchung ist schon gelöscht"
 let entryRestoreMergedText = "Die Buchung ist in YNAB mit einer anderen zusammengelegt."
 
@@ -3145,10 +3161,10 @@ let private splitCounterpartsMissing (splits: TransactionSplit list) (known: int
 /// Warum ein Befehl eine Buchung der Gruppe nicht mitführen kann (ledger-s2f8v): zurückgehalten, zusammengelegt oder mit
 /// offenem Ersatz. Sonst `None`. Die Sätze nennen die gesperrte Buchung: die aufgeteilte Buchung (`splitOrigin…`), eine
 /// Gegenbuchung (`splitCounterpart…`); für `acting`, die Buchung, an der Roman handelt, gelten ihre eigenen Sätze. Rein.
-let private groupMemberLockReason (group: SplitGroup) (acting: Entry) (member': Entry) : string option =
+let private groupMemberLockReason (withoutYnab: bool) (group: SplitGroup) (acting: Entry) (member': Entry) : string option =
     let held, merged, pending =
         if member'.Id = acting.Id then
-            possibleDuplicateLockedText, entryRestoreMergedText, replacementPendingWithoutYnabReason
+            possibleDuplicateLockedText, entryRestoreMergedText, replacementPendingReasonFor withoutYnab
         elif member'.Id = group.Split.Id then
             splitOriginHeldReason, splitOriginMergedReason, splitOriginReplacementPendingReason
         else
@@ -3163,12 +3179,12 @@ let private groupMemberLockReason (group: SplitGroup) (acting: Entry) (member': 
 /// gesperrt sein (`groupMemberLockReason`; geprüft vor dem Löschstand, weil eine zusammengelegte aufgeteilte Buchung
 /// auch als gelöscht gilt). Ist `acting` eine Gegenbuchung, darf die aufgeteilte Buchung nicht schon gelöscht sein. BB
 /// muss zu jeder Übertragszeile eine lebende Gegenbuchung kennen.
-let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string option =
+let private groupRemovalRefusal (withoutYnab: bool) (acting: Entry) (group: SplitGroup) : string option =
     let live = liveSplitCounterparts group
     let others =
         (if group.Split.Id = acting.Id then [] else [ group.Split ])
         @ (live |> List.map snd |> List.filter (fun c -> c.Id <> acting.Id))
-    match others |> List.tryPick (groupMemberLockReason group acting) with
+    match others |> List.tryPick (groupMemberLockReason withoutYnab group acting) with
     | Some reason -> Some reason
     | None when group.Split.Id <> acting.Id && group.Split.Removal.IsSome -> Some entryDeleteDeletedText
     | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
@@ -3204,7 +3220,7 @@ let private addTransferBookingWithoutYnab
         let! ledgerAccounts = tools.LedgerAccounts ()
         let! importAccount = tools.ImportAccount ()
         let resolved =
-            Server.Validation.resolveLedgerBookingAccounts ledgerAccounts [] importAccount { request with Target = None }
+            Server.Validation.resolveLedgerBookingAccounts true ledgerAccounts [] importAccount { request with Target = None }
             |> Result.bind (fun (account, _) ->
                 Server.Validation.checkTransferTargetInLedger ledgerAccounts (Some account.YnabAccountId) target
                 |> Result.map (fun targetAccount -> account, targetAccount))
@@ -3276,7 +3292,7 @@ let addLedgerBooking
             let! importAccount = tools.ImportAccount ()
             let! budget = tools.TransferAccounts ()
             let resolve budget =
-                Server.Validation.resolveLedgerBookingAccounts ledgerAccounts budget importAccount request
+                Server.Validation.resolveLedgerBookingAccounts tools.Push.IsNone ledgerAccounts budget importAccount request
             let! resolved =
                 match request.Target with
                 | Some (BookAsTransfer target) ->
@@ -3403,12 +3419,13 @@ let discardCapturedBooking
                                 }
                             match deleteInYnab with
                             | _ when entry.Cleared = Reconciled -> return Error discardReconciledText
-                            | None when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+                            | None when entry.PendingReplacement.IsSome -> return! refuseReplacementPending ()
                             | None ->
                                 // ledger-s2f8v: eine Aufteilung mit Übertragszeilen nimmt die Gegenbuchungen der Zeilen mit.
                                 match! loadSplitGroup entry with
                                 | Some group ->
-                                    match groupRemovalRefusal entry group with
+                                    let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
+                                    match groupRemovalRefusal withoutYnab entry group with
                                     | Some reason -> return Error reason
                                     | None ->
                                         do!
@@ -4449,12 +4466,13 @@ let private planSplitCounterpartsWithoutYnab
                 let newIds = lines |> List.map (fun _ -> newEntryId ())
                 let plan = splitCounterpartEvents now entry ownYnab own.Name live lines targets newIds
                 let touched = plan.Events |> List.map (fun e -> e.EntryId) |> Set.ofList
+                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
                 let lock =
                     match group with
                     | Some g ->
                         live
                         |> List.tryPick (fun (_, c) ->
-                            if touched.Contains c.Id then groupMemberLockReason g entry c else None)
+                            if touched.Contains c.Id then groupMemberLockReason withoutYnab g entry c else None)
                     | None -> None
                 match lock with
                 | Some reason -> return Error reason
@@ -4545,7 +4563,8 @@ let private changeSplits
                                     // ledger-f8bjm: YNAB hält unter der Ersatz-import_id vielleicht schon
                                     // den gesendeten Stand. Ein anderer Inhalt bekäme 409 und gälte als
                                     // angekommen, der Spiegel überschriebe ihn danach mit dem gesendeten.
-                                    return Error (if tools.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
+                                    if tools.IsSome then return Error replacementPendingText
+                                    else return! refuseReplacementPending ()
                                 else
                                     let foreignImportId =
                                         match currentImportId links with
@@ -4839,7 +4858,8 @@ let deleteEntry
                     | Some (Removed removal) -> return! refuseRemoved removal
                     | Some entry when entry.Cleared = Reconciled -> return Error entryDeleteReconciledText
                     | Some entry when entry.PendingReplacement.IsSome ->
-                        return Error (if deleteInYnab.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
+                        if deleteInYnab.IsSome then return Error replacementPendingText
+                        else return! refuseReplacementPending ()
                     | Some entry ->
                         let! links = Ledger.Persistence.linksForEntry entryId
                         // ledger-g6x1m: die andere Seite eines Übertrags fällt im selben Schritt weg, auch ein Bankimport
@@ -4869,7 +4889,8 @@ let deleteEntry
                             | Some _ -> async.Return None
                         let deleteSplitGroup (group: SplitGroup) =
                             async {
-                                match groupRemovalRefusal entry group with
+                                let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
+                                match groupRemovalRefusal withoutYnab entry group with
                                 | Some reason -> return Error reason
                                 | None ->
                                     let! splitLinks =
@@ -4948,7 +4969,8 @@ let private restoreSplitGroupWithoutYnab
             let lineCount =
                 max (List.length (splitTransferLines split.Splits)) (List.length (splitTransferLines deleted.Splits))
             let others = (if split.Id = acting.Id then [] else [ split ]) @ counterparts
-            match others |> List.tryPick (groupMemberLockReason group acting) with
+            let! withoutYnab = Server.YnabTarget.withoutYnabNow ()
+            match others |> List.tryPick (groupMemberLockReason withoutYnab group acting) with
             | Some reason -> return Error reason
             | None when lineCount > List.length counterparts -> return Error splitCounterpartUnknownReason
             | None ->
@@ -4998,7 +5020,7 @@ let private restoreTransferWithoutYnab (now: DateTime) (entry: Entry) (deleted: 
             | None, None when deleted.TransferAccountId.IsSome -> return Error transferPartnerUnknownReason
             | None, Some p when isHeldAsPossibleDuplicate p -> return Error possibleDuplicateLockedText
             | None, Some p when p.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
-            | None, Some p when p.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+            | None, Some p when p.PendingReplacement.IsSome -> return! refuseReplacementPending ()
             // Ohne Partner kommt hier nichts an: `restoreDeletedEntry` ruft nur bei einem Übertrag im Zustand oder im
             // Lösch-Ereignis, und jeder dieser Fälle ohne Partner ist oben abgelehnt (`removalRefusalWithoutYnab` bzw. das
             // Ziel im Lösch-Ereignis). Eine Seite kommt deshalb nie allein zurück.
@@ -5082,7 +5104,7 @@ let restoreDeletedEntry
                         match pendingDeletionIn events, createInYnab, counterpartGroup with
                         | None, _, Some group -> return! restoreSplitGroupWithoutYnab now entry group None
                         | None, _, None -> return Error entryRestoreNotDeletedInBbText
-                        | Some _, None, _ when entry.PendingReplacement.IsSome -> return Error replacementPendingWithoutYnabReason
+                        | Some _, None, _ when entry.PendingReplacement.IsSome -> return! refuseReplacementPending ()
                         // Zustand und Lösch-Ereignis können sich unterscheiden: nach einem Löschen ohne YNAB hält YNAB die
                         // Buchung noch, ein späterer Spiegel-Lauf mit Ziel ändert dann Kategorie, Aufteilung oder Übertrag
                         // der gelöschten Buchung (`observe` läuft auch auf ihr). Deshalb beide Prüfungen.
@@ -5430,7 +5452,7 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
                     return []
                 else
                     let unlocked =
-                        live |> List.filter (fun (_, c) -> (groupMemberLockReason group entry c).IsNone)
+                        live |> List.filter (fun (_, c) -> (groupMemberLockReason false group entry c).IsNone)
                     let plan =
                         splitCounterpartEvents
                             now { entry with Memo = newMemo } None "" live entry.Splits targets

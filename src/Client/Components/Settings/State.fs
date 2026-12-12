@@ -369,6 +369,22 @@ let private ingStep (msg: Msg) (model: Model) : Model * Cmd<Msg> =
 
     | _ -> model, Cmd.none
 
+/// Eine gespeicherte Wahl von Import- oder Quick-Add-Konto im geladenen Stand nachziehen. Ohne YNAB-Token fehlt
+/// `Ynab`; ohne YNAB (ynab-sync-hvgyk) legt die Wahl ihn dann an, damit die Karte „Konten“ den neuen Stand zeigt.
+let private withAccountChoice
+    (change: YnabSettingsView -> YnabSettingsView)
+    (settings: RemoteData<AppSettingsView>)
+    : RemoteData<AppSettingsView> =
+    match settings with
+    | Success loaded ->
+        match loaded.Ynab, loaded.WithoutYnabSince with
+        | Some ynab, _ -> Success { loaded with Ynab = Some (change ynab) }
+        | None, Some _ ->
+            let empty = { HasToken = false; DefaultBudgetId = None; DefaultAccountId = None; QuickAddAccountId = None }
+            Success { loaded with Ynab = Some (change empty) }
+        | None, None -> Success loaded
+    | other -> other
+
 let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> * ExternalMsg =
     match msg with
     | LoadSettings
@@ -398,8 +414,9 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 AutoFetchEnabledInput = settings.Sync.AutoFetchEnabled
                 AutoFetchIntervalInput = settings.Sync.AutoFetchIntervalMinutes
         }
-        // Die Zeile „nach <YNAB-Konto>“ der Karte ING braucht die Namen der YNAB-Konten.
-        if settings.Ing |> Option.exists (fun ing -> not ing.Accounts.IsEmpty) then
+        // Die Zeile „nach <YNAB-Konto>“ der Karte ING braucht die Namen der YNAB-Konten, die Karte „Konten“ ohne YNAB
+        // (ynab-sync-hvgyk) ihre Auswahl.
+        if settings.Ing |> Option.exists (fun ing -> not ing.Accounts.IsEmpty) || settings.WithoutYnabSince.IsSome then
             let loading, cmd = loadIngYnabAccounts updatedModel
             loading, cmd, NoOp
         else
@@ -676,14 +693,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | DefaultAccountSet (accountId, Ok _) ->
         // Update local state with the new default account
-        let updatedSettings =
-            match model.Settings with
-            | Success settings ->
-                match settings.Ynab with
-                | Some ynab ->
-                    Success { settings with Ynab = Some { ynab with DefaultAccountId = Some accountId } }
-                | None -> Success settings
-            | other -> other
+        let updatedSettings = withAccountChoice (fun ynab -> { ynab with DefaultAccountId = Some accountId }) model.Settings
         fieldNote DefaultAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
 
     | DefaultAccountSet (_, Error err) ->
@@ -699,14 +709,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
         model, cmd, NoOp
 
     | QuickAddAccountSet (accountId, Ok _) ->
-        let updatedSettings =
-            match model.Settings with
-            | Success settings ->
-                match settings.Ynab with
-                | Some ynab ->
-                    Success { settings with Ynab = Some { ynab with QuickAddAccountId = Some accountId } }
-                | None -> Success settings
-            | other -> other
+        let updatedSettings = withAccountChoice (fun ynab -> { ynab with QuickAddAccountId = Some accountId }) model.Settings
         fieldNote QuickAddAccountField (Ok ()) { model with Settings = updatedSettings }, Cmd.none, NoOp
 
     | QuickAddAccountSet (_, Error err) ->

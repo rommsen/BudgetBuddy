@@ -528,6 +528,15 @@ let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     | Loading
     | Success _ -> false
 
+/// „Ohne YNAB“ aus den Einstellungen des Root an Kassenbuch und Budget (ynab-sync-hvgyk): ein Wert, kein eigener Abruf je
+/// Seite. Die Übersicht nimmt ihn über das Kassenbuch („Neue Buchung“), die Abruf-Karte über `withoutYnab` in der View.
+/// Vor dem Laden und nach einem Ladefehler gilt „mit YNAB“.
+let withWithoutYnabFromSettings (model: Model) : Model =
+    let withoutYnab = Components.Settings.Types.withoutYnabOf model.Settings.Settings
+    { model with
+        Ledger = { model.Ledger with WithoutYnab = withoutYnab }
+        Budget = { model.Budget with WithoutYnab = withoutYnab } }
+
 /// Das Quick-Add-Konto aus einer Antwort der Settings; ihr Fehler wird zum Zustand (ledger-pz028).
 let private quickAddAccountFrom (result: Result<AppSettingsView, string>) : RemoteData<YnabAccountId option> =
     match result with
@@ -797,7 +806,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 { ledgerAfterSettings with QuickAddAccount = quickAddAccountFrom result }
             | _ -> ledgerAfterSettings
 
-        { model with Settings = settingsModel'; Ledger = ledgerAfterSettings }, Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
+        withWithoutYnabFromSettings { model with Settings = settingsModel'; Ledger = ledgerAfterSettings },
+        Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)
