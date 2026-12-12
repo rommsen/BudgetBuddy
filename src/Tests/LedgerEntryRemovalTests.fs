@@ -7,8 +7,9 @@ module LedgerEntryRemovalTests
 //    ihn mit dem Schalter „ohne YNAB“;
 //  * Lesesicht: `ReadModel.toEntryView` vor und nach dem Umschalten;
 //  * Ablehnungen der Befehle gegen In-Memory-SQLite: das Wort der Ursache, der Spiegel-Fall mit beiden Schalterständen;
+//  * Lese-Endpoints über `Server.Api.ledgerApi`: der Spiegel-Fall mit beiden Schalterständen;
 //  * Migration: eine Datenbank im alten Schema (`deleted_in_ynab`, ohne Grund) bekommt den Grund aus dem Log, gleich
-//    dem Replay.
+//    dem Replay; ein abgebrochener erster Start wird nachgeholt, ein Log ohne Grund bricht den Start ab.
 
 open System
 
@@ -275,7 +276,114 @@ let refusalTests =
             // ADR 0093 Punkt 6: die Wartesperre ist der erste Zweig jeder Sperre; die Buchung behält die Wartemarke.
             let entryId = seedRemoved discardedAsDuplicate
             Expect.equal (memoRefusal entryId) (Error possibleDuplicateLockedText) "Wartesperre zuerst"
-            Expect.equal (discardDuplicateEntry at entryId |> run) (Error duplicateAlreadyDiscardedText) "schon verworfen"
+            match discardDuplicateEntry at entryId |> run with
+            | Error reason -> Expect.stringContains reason "als doppelt verworfen" "schon verworfen"
+            | Ok _ -> failtest "erwartet: Ablehnung, die Buchung ist schon als doppelt verworfen"
+
+        // Der Spiegel-Fall in jedem Befehl, der den Schalter liest (Review ledger-k2p9w): vor dem Umschalten „in YNAB
+        // gelöscht“, danach „gelöscht“. Ein festes `false` statt des Schalters an der Aufrufstelle macht den Fall rot.
+        testCase "Payee setzen und entfernen nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+            let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
+            let setPayee () = setEntryPayee at None entryId (Some "Markt") |> run |> Result.map ignore
+            let removePayee () = setEntryPayee at None entryId None |> run |> Result.map ignore
+            let retry () = retryPayeeWriteBack at None entryId |> run |> Result.map ignore
+            for label, call in [ "setzen", setPayee; "entfernen", removePayee; "erneut senden", retry ] do
+                Expect.equal (call ()) (Error "In YNAB gelöscht, der Payee lässt sich nicht ändern") $"{label} vor dem Umschalten"
+                withWithoutYnab (fun () ->
+                    Expect.equal (call ()) (Error "Gelöscht, der Payee lässt sich nicht ändern") $"{label} nach dem Umschalten")
+
+        testCase "Kategorie und Übertrag nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+            let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
+            let category () = setEntryCategory at None None entryId None |> run |> Result.map ignore
+            let transfer () =
+                setEntryTransfer at None ignore entryId (YnabAccountId (Guid.NewGuid())) |> run |> Result.map ignore
+            for label, call in [ "Kategorie", category; "Übertrag", transfer ] do
+                Expect.equal (call ()) (Error "Die Buchung ist in YNAB gelöscht") $"{label} vor dem Umschalten"
+                withWithoutYnab (fun () ->
+                    Expect.equal (call ()) (Error "Die Buchung ist gelöscht") $"{label} nach dem Umschalten")
+
+        testCase "der Kategorie-Stapel überspringt den Spiegel-Fall vor dem Umschalten als in YNAB gelöscht, danach als gelöscht" <| fun () ->
+            let (EntryId id) = seedRemoved [ EntryDeletionObservedInYnab ]
+            let skipped () =
+                match setEntryCategoryBatch at None (BatchPicked [ id ]) None |> run with
+                | Ok outcome -> outcome.Skipped
+                | Error reason -> failtest $"Stapel abgelehnt: {reason}"
+            Expect.equal (skipped ()) [ SkipRemoved RemovedInYnab ] "vor dem Umschalten"
+            withWithoutYnab (fun () -> Expect.equal (skipped ()) [ SkipRemoved RemovedDeleted ] "nach dem Umschalten")
+
+        testCase "der Split nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+            let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
+            let line amount =
+                { Target = ToCategory (YnabCategoryId (Guid.NewGuid()), "Lebensmittel"); Amount = eur amount; Memo = None }
+            let split () = setEntrySplits at None entryId [ line -7m; line -5m ] |> run |> Result.map ignore
+            Expect.equal (split ()) (Error "Die Buchung ist in YNAB gelöscht") "vor dem Umschalten"
+            withWithoutYnab (fun () -> Expect.equal (split ()) (Error "Die Buchung ist gelöscht") "nach dem Umschalten")
+
+        testCase "Erneut senden nennt den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+            let entryId = seedRemoved [ EntryDeletionObservedInYnab ]
+            let pushed = ref 0
+            let push : EntryPush = fun _ -> async { pushed.Value <- pushed.Value + 1; return Ok "ynab-neu-k2p9w" }
+            let noMirror () = async { return Error "kein Spiegel im Test" }
+            let retryPush () =
+                retryPushToYnab at Ledger.Persistence.loadEntryOrigin noMirror push ignore entryId |> run |> Result.map ignore
+            let retryAmount () = retryAmountWriteBack at None None entryId |> run |> Result.map ignore
+            Expect.equal (retryPush ()) (Error "Die Buchung ist in YNAB gelöscht") "Buchung, vor dem Umschalten"
+            Expect.equal (retryAmount ()) (Error "In YNAB gelöscht, der Betrag lässt sich nicht ändern") "Betrag, vor dem Umschalten"
+            withWithoutYnab (fun () ->
+                Expect.equal (retryPush ()) (Error "Die Buchung ist gelöscht") "Buchung, nach dem Umschalten"
+                Expect.equal (retryAmount ()) (Error "Gelöscht, der Betrag lässt sich nicht ändern") "Betrag, nach dem Umschalten")
+            Expect.equal pushed.Value 0 "kein Push"
+    ]
+
+/// Die Abfrage einer Seite eines Kontos samt gelöschter Buchungen.
+let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
+    let (LedgerAccountId id) = account
+    { AccountId = Some id
+      Page = 0
+      PageSize = 100
+      LocallyRemoved = 0
+      IncludeDeleted = true
+      OnlyNeedsReview = false
+      OnlyAskLena = false
+      WithoutCategory = false
+      CategoryIds = []
+      DateFrom = None
+      DateTo = None
+      Search = None
+      AmountMin = None
+      AmountMax = None
+      AmountDirection = AllDirections
+      Sort = LedgerSort.defaultSort }
+
+[<Tests>]
+let apiTests =
+    // Geteilt: die In-Memory-DB und die Einstellung „ohne YNAB“ darin. Die DB-Listen laufen nacheinander in dieser
+    // Gruppe, parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb <| testList "Grund der Löschung: Lese-Endpoints lesen den Schalter (ledger-k2p9w)" [
+
+        // Belegt die Übergabe des Schalters in `Api.fs` (Review ledger-k2p9w, ersetzt den Strukturwächter): ein festes
+        // `false` statt `YnabTarget.withoutYnabNow ()` im Endpoint macht den Fall nach dem Umschalten rot.
+        // `getReviewQueue` liest nur Buchungen, die zählen (`removed = 0`), und liefert deshalb nie eine weggenommene;
+        // der Schalter ändert dort kein Wort und ist hier nicht belegbar.
+        testCase "Konto, Seite und Einzelbuchung nennen den Spiegel-Fall vor dem Umschalten in YNAB gelöscht, danach gelöscht" <| fun () ->
+            let account = freshAccount ()
+            let entryId = newEntryId ()
+            let (EntryId id) = entryId
+            let (LedgerAccountId accountId) = account
+            [ cash account; EntryDeletionObservedInYnab ] |> List.map (ev entryId) |> appendAndApply |> run
+            let api = Server.Api.ledgerApi
+            let removals () =
+                let forAccount = api.getLedgerEntriesForAccount accountId |> run |> List.filter (fun e -> e.Id = id)
+                let page = (api.getLedgerEntriesPage (pageQueryOn account) |> run).Entries |> List.filter (fun e -> e.Id = id)
+                let single = api.getLedgerEntry id |> run |> Option.toList
+                [ "Konto", forAccount |> List.map (fun e -> e.Removal)
+                  "Seite", page |> List.map (fun e -> e.Removal)
+                  "Einzelbuchung", single |> List.map (fun e -> e.Removal) ]
+            for label, shown in removals () do
+                Expect.equal shown [ Some RemovedInYnab ] $"{label} vor dem Umschalten"
+            withWithoutYnab (fun () ->
+                for label, shown in removals () do
+                    Expect.equal shown [ Some RemovedDeleted ] $"{label} nach dem Umschalten")
     ]
 
 [<Tests>]
@@ -350,4 +458,47 @@ let migrationTests =
             // Ein zweiter Start ändert nichts mehr: die Spalten sind da.
             migrateLedgerEntryColumns conn
             Expect.equal (conn.ExecuteScalar<int64>("SELECT COUNT(*) FROM ledger_entries WHERE removal_reason IS NOT NULL")) 8L "acht Gründe"
+
+        // Bug (Review ledger-k2p9w): der Backfill lief nur, wenn ADD COLUMN gerade griff. ADD COLUMN schreibt sofort
+        // fest; brach der Backfill beim ersten Start ab, sah der nächste Start die Spalte und holte ihn nie nach. Jede
+        // weggenommene Buchung behielt NULL und zählte im Befehlsweg wieder.
+        testCase "nach einem abgebrochenen ersten Start holt der nächste Start den Grund aus dem Log nach" <| fun () ->
+            use conn = new SqliteConnection("Data Source=:memory:")
+            conn.Open()
+            createLedgerSchemaOn conn
+            let account = LedgerAccountId (Guid.NewGuid())
+            let seeded =
+                [ for label, bodies, removal in causes () do
+                      let entryId = newEntryId ()
+                      appendAndApplyOn conn (cash account :: bodies |> List.map (ev entryId))
+                      yield label, entryId, removal ]
+            // Stand nach dem Abbruch: `removed` und `removal_reason` sind da, der Grund fehlt.
+            exec conn "UPDATE ledger_entries SET removal_reason = NULL"
+
+            migrateLedgerEntryColumns conn
+
+            for label, EntryId id, expected in seeded do
+                let reason =
+                    conn.ExecuteScalar<string>("SELECT removal_reason FROM ledger_entries WHERE id = @id", {| id = id.ToString() |})
+                Expect.equal (Option.ofObj reason |> Option.map removalFromText) (Some expected) label
+
+        testCase "ergibt das Log für eine weggenommene Buchung keinen Grund, bricht der Start mit ihrer Id ab" <| fun () ->
+            use conn = new SqliteConnection("Data Source=:memory:")
+            conn.Open()
+            createLedgerSchemaOn conn
+            let (EntryId id) as entryId = newEntryId ()
+            // Das Log kennt nur die Entstehung, die Zustandszeile sagt „zählt nicht mehr“ ohne Grund.
+            appendAndApplyOn conn [ ev entryId (cash (LedgerAccountId (Guid.NewGuid()))) ]
+            exec conn $"UPDATE ledger_entries SET removed = 1, removal_reason = NULL WHERE id = '{id}'"
+
+            let message =
+                try
+                    migrateLedgerEntryColumns conn
+                    None
+                with ex -> Some ex.Message
+            Expect.isSome message "der Start bricht ab"
+            Expect.stringContains message.Value (id.ToString()) "die Meldung nennt die Buchung"
+            Expect.isNull
+                (conn.ExecuteScalar<string>("SELECT removal_reason FROM ledger_entries WHERE id = @id", {| id = id.ToString() |}))
+                "kein erfundener Grund"
     ]
