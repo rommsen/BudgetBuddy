@@ -187,13 +187,13 @@ let private rows : Row list = [
     { Endpoint = "SettingsApi.testYnabConnection"; Case = "ohne Token Fehler"
       Run = fun () -> settings.testYnabConnection () |> run |> expectError "YNAB" }
     // ynab-sync-f21nv: ohne Token scheitert der letzte Spiegel-Lauf vor jedem Netzaufruf, nichts wird umgeschaltet.
-    { Endpoint = "SettingsApi.leaveYnab"; Case = "ohne Token scheitert der letzte Abruf, nichts umgeschaltet"
+    { Endpoint = "SettingsApi.leaveYnab"; Case = "ohne Token scheitert der letzte Abgleich, nichts umgeschaltet"
       Run = fun () ->
         match settings.leaveYnab true |> run with
-        | Error message ->
+        | Error (LastMirrorFailed message) ->
             Expect.stringContains message "Kein YNAB-Token hinterlegt" "Grund"
             Expect.isNone (Persistence.Settings.getSetting Server.YnabTarget.WithoutYnabSettingKey |> run) "nicht umgeschaltet"
-        | Ok result -> failtestf "Fehler erwartet: %A" result }
+        | other -> failtestf "Fehler des letzten Spiegel-Laufs erwartet: %A" other }
     { Endpoint = "SettingsApi.testComdirectConnection"; Case = "ohne Zugangsdaten Fehler"
       Run = fun () -> settings.testComdirectConnection () |> run |> expectError "Comdirect" }
     { Endpoint = "SettingsApi.confirmComdirectTan"; Case = "ohne laufende Anmeldung Fehler"

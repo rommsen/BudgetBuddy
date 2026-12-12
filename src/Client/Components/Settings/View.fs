@@ -179,6 +179,36 @@ let private selfSavingField
 let accountOptionLabel (account: YnabAccount) : string =
     $"{account.Name} ({Money.formatAmountText false true account.Balance.Amount account.Balance.Currency})"
 
+/// Die Rückfrage zum Umschalten auf „ohne YNAB“ (ynab-sync-f21nv): mit letztem Abgleich oder, nach einem gescheiterten
+/// letzten Spiegel-Lauf, ohne ihn. Beide geben den Fokus an den Knopf der Karte zurück.
+let private leaveYnabConfirm (withLastMirror: bool) (dispatch: Msg -> unit) : BottomSheet.ConfirmDangerProps =
+    let title, message, confirmText =
+        if withLastMirror then
+            "Ohne YNAB weiter?",
+            "BB holt ein letztes Mal alles aus YNAB, deaktiviert die in YNAB ausgeblendeten Kategorien und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen.",
+            "Ohne YNAB weiter"
+        else
+            "Ohne letzten Abgleich umschalten?",
+            "BB konnte YNAB nicht erreichen. BB schaltet ohne letzten Abgleich um, deaktiviert die in YNAB ausgeblendeten Kategorien nach dem letzten Stand und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen.",
+            "Umschalten"
+    { Title = title
+      Message = message
+      ConfirmText = confirmText
+      OnConfirm = fun () -> dispatch ConfirmLeaveYnab
+      OnCancel = fun () -> dispatch AbortLeaveYnab
+      ReturnFocus = Some "[data-leave-ynab] button" }
+
+/// Sekundärer Knopf, der während eines laufenden Aufrufs der Karte gesperrt ist (Bank trennen, Umschalten auf „ohne
+/// YNAB“).
+let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> unit) =
+    Button.view {
+        Button.defaultProps with
+            Text = text
+            OnClick = onClick
+            Variant = Button.Secondary
+            IsDisabled = isLocked
+    }
+
 let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
     let isConfigured =
         match model.Settings with
@@ -241,25 +271,26 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                                 (secretStatus ynab.HasToken)
 
                             let leave = leaveYnabCard model
+                            let leaveRunning = leaveYnabRunning model
                             Html.div [
                                 prop.className "flex flex-wrap gap-2 pt-4 mt-2 border-t border-border-subtle"
                                 prop.children [
-                                    Button.secondary "Bearbeiten" (fun () -> dispatch (StartEditing YnabSection))
-                                    Button.secondary "Verbindung testen" (fun () -> dispatch TestYnabConnection)
+                                    lockableButton leaveRunning "Bearbeiten" (fun () -> dispatch (StartEditing YnabSection))
+                                    lockableButton leaveRunning "Verbindung testen" (fun () -> dispatch TestYnabConnection)
                                     // Umschalten auf „ohne YNAB“ (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect:
                                     // während des Laufs bleibt der Knopf stehen und trägt ihn (§5 `confirmDanger`, `IsBusy`),
                                     // der Fokus kehrt nach dem Bestätigen hierher zurück.
                                     match leave with
-                                    | Some (ShowOffer (text, busy, _, false, _)) ->
+                                    | Some (ShowOffer offer) when not offer.Asking ->
                                         Html.div [
                                             prop.custom ("data-leave-ynab", "true")
                                             prop.children [
                                                 Button.view {
                                                     Button.defaultProps with
-                                                        Text = text
+                                                        Text = offer.ButtonText
                                                         OnClick = fun () -> dispatch RequestLeaveYnab
-                                                        Variant = Button.DangerOutline
-                                                        IsBusy = busy
+                                                        Variant = Button.Danger
+                                                        IsBusy = offer.Busy
                                                 }
                                             ]
                                         ]
@@ -272,47 +303,44 @@ let private ynabSettingsCard (model: Model) (dispatch: Msg -> unit) =
                             | Some note -> Html.div [ prop.className "pt-3"; prop.children [ noteBelow (Some note) ] ]
                             | None -> ()
                             match leave with
-                            | Some (ShowOffer (_, _, failure, asking, withLastMirror)) ->
-                                // Der Grund des letzten Fehlschlags steht in der Karte, kein Toast.
-                                match failure with
-                                | Some reason -> Html.div [ prop.className "pt-3"; prop.children [ ErrorDisplay.cardCompact reason None ] ]
+                            | Some (ShowOffer offer) ->
+                                // Der Grund des letzten Fehlschlags steht in der Karte, kein Toast: rot vom Server, gelb,
+                                // wenn die Antwort fehlt (wie `bankDisconnectNote`).
+                                match offer.Note with
+                                | Some (SettingsNote.Uncertain text) ->
+                                    Html.div [ prop.className "pt-3"; prop.children [ ErrorDisplay.notice text ] ]
+                                | Some (SettingsNote.Failed reason) ->
+                                    Html.div [ prop.className "pt-3"; prop.children [ ErrorDisplay.cardCompact reason None ] ]
+                                | Some (SettingsNote.Done _)
                                 | None -> ()
                                 // Die Rückfrage als DS-Block (`BottomSheet.confirmDanger`, §5): „Abbrechen“ hat beim Öffnen
                                 // den Fokus, danach geht er auf den Knopf der Karte zurück.
-                                if asking then
+                                if offer.Asking then
                                     Html.div [
                                         prop.className "pt-3"
-                                        prop.children [
-                                            BottomSheet.confirmDanger
-                                                (if withLastMirror then
-                                                     { Title = "Ohne YNAB weiter?"
-                                                       Message =
-                                                         "BB holt ein letztes Mal alles aus YNAB, deaktiviert die in YNAB ausgeblendeten Kategorien und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen."
-                                                       ConfirmText = "Ohne YNAB weiter"
-                                                       OnConfirm = fun () -> dispatch ConfirmLeaveYnab
-                                                       OnCancel = fun () -> dispatch AbortLeaveYnab
-                                                       ReturnFocus = Some "[data-leave-ynab] button" }
-                                                 else
-                                                     { Title = "Ohne letzten Abruf umschalten?"
-                                                       Message =
-                                                         "BB konnte YNAB nicht erreichen. BB schaltet ohne letzten Abruf um, deaktiviert die in YNAB ausgeblendeten Kategorien nach dem letzten Stand und schreibt danach nichts mehr nach YNAB. Das lässt sich nicht zurücknehmen."
-                                                       ConfirmText = "Umschalten"
-                                                       OnConfirm = fun () -> dispatch ConfirmLeaveYnab
-                                                       OnCancel = fun () -> dispatch AbortLeaveYnab
-                                                       ReturnFocus = Some "[data-leave-ynab] button" })
-                                        ]
+                                        prop.children [ BottomSheet.confirmDanger (leaveYnabConfirm offer.WithLastMirror dispatch) ]
                                     ]
                             | Some (ShowSwitched (since, stayed)) ->
                                 Html.div [
                                     prop.className "pt-3"
+                                    prop.role "status"
                                     prop.custom ("data-without-ynab", "true")
                                     prop.children [
-                                        Html.p [ prop.className "text-sm text-text-primary"; prop.text (withoutYnabSinceText since) ]
+                                        Html.p [
+                                            prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textPrimary}"
+                                            prop.text (withoutYnabSinceText since)
+                                        ]
                                         if not stayed.IsEmpty then
-                                            Html.p [ prop.className "pt-2 text-sm text-text-secondary"; prop.text "Aktiv geblieben:" ]
+                                            Html.p [
+                                                prop.className $"pt-2 {Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
+                                                prop.text "Aktiv geblieben:"
+                                            ]
                                             Html.ul [
-                                                prop.className "text-sm text-text-secondary"
-                                                prop.children [ for line in stayed -> Html.li [ prop.text (stayedActiveLine line) ] ]
+                                                prop.className $"{Tokens.FontSizes.sm} {Tokens.Colors.textSecondary}"
+                                                prop.children [
+                                                    for index, line in List.indexed stayed ->
+                                                        Html.li [ prop.key $"{line.Name}-{index}"; prop.text (stayedActiveLine line) ]
+                                                ]
                                             ]
                                     ]
                                 ]
@@ -566,16 +594,6 @@ let private autoFetchBlock (model: Model) (dispatch: Msg -> unit) =
             noteBelowField None (Field (AutoFetchField AutoFetchIntervalField)) model
         ]
     ]
-
-/// Sekundärer Knopf, der während des Trennens gesperrt ist.
-let private lockableButton (isLocked: bool) (text: string) (onClick: unit -> unit) =
-    Button.view {
-        Button.defaultProps with
-            Text = text
-            OnClick = onClick
-            Variant = Button.Secondary
-            IsDisabled = isLocked
-    }
 
 /// „Verbindung testen“ der Karte Comdirect: gesperrt, wo `comdirectTestLocked` es sagt (dieselbe Funktion wie im
 /// `update`). Läuft der eigene Test, dreht der Spinner und der Fokus bleibt (§5 `IsBusy`).

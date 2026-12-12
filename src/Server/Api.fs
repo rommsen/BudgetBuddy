@@ -2157,7 +2157,7 @@ let leaveYnabApiWith
     (utcNow: unit -> DateTime)
     (berlinZone: TimeZoneInfo)
     (withLastMirror: bool)
-    : Async<Result<LeaveYnabResult, string>> =
+    : Async<Result<LeaveYnabResult, LeaveYnabError>> =
     let now = utcNow ()
     let month = berlinMonthKey berlinZone now
     LeaveYnab.leaveYnabWith

@@ -76,15 +76,25 @@ type SettingsNote =
     | Failed of string
     | Uncertain of string
 
+/// Warum der letzte Lauf des Umschaltens auf „ohne YNAB“ nicht umgeschaltet hat (ynab-sync-f21nv).
+[<RequireQualifiedAccess>]
+type LeaveFailure =
+    /// Die Antwort des Servers (`LastMirrorFailed` oder `NotSwitched`).
+    | Refused of LeaveYnabError
+    /// Die Antwort ging unterwegs verloren: ob umgeschaltet ist, weiß BB nicht.
+    | AnswerMissing
+
 /// Umschalten auf „ohne YNAB“ in der Karte YNAB Verbindung (ynab-sync-f21nv), wie „Bank trennen“ der Karte Comdirect:
-/// der Knopf, die Rückfrage, der Lauf auf dem Knopf. `failure` ist der Grund des letzten gescheiterten Laufs: dann
-/// heißt der Knopf „Ohne letzten Abruf umschalten“, und der nächste Lauf geht ohne letzten Spiegel-Lauf.
+/// der Knopf, die Rückfrage, der Lauf auf dem Knopf. `failure` ist der Grund des letzten gescheiterten Laufs; nur nach
+/// `LastMirrorFailed` heißt der Knopf „Ohne letzten Abgleich umschalten“, und der nächste Lauf geht ohne letzten
+/// Spiegel-Lauf.
 type LeaveYnabState =
-    | LeaveReady of failure: string option
-    | LeaveAsking of failure: string option
+    | LeaveReady of failure: LeaveFailure option
+    | LeaveAsking of failure: LeaveFailure option
     | LeaveRunning of withLastMirror: bool
-    /// Gerade umgeschaltet: die Kategorien und Gruppen, die aktiv blieben. Steht nur bis zum nächsten Laden der Seite.
-    | LeaveDone of stayed: StayedActive list
+    /// Gerade umgeschaltet: der Zeitpunkt (UTC) und die Kategorien und Gruppen, die aktiv blieben. Steht nur bis zum
+    /// nächsten Laden der Seite.
+    | LeaveDone of since: DateTime * stayed: StayedActive list
 
 /// Was nach einem Speichern kurz leuchtet.
 type FlashTarget =
@@ -259,7 +269,7 @@ type Msg =
     | RequestLeaveYnab
     | AbortLeaveYnab
     | ConfirmLeaveYnab
-    | LeaveYnabFinished of Result<LeaveYnabResult, string>
+    | LeaveYnabFinished of Result<LeaveYnabResult, LeaveFailure>
     /// Die Einstellungen nach dem Umschalten, still neu gelesen (die Seite fällt nicht in „wird geladen“ zurück).
     | LeaveYnabSettingsReloaded of Result<AppSettingsView, string>
     // Edit mode toggling
@@ -778,13 +788,33 @@ let ingTargetName (accounts: RemoteData<YnabAccount list>) (YnabAccountId id) : 
 [<Literal>]
 let LeaveYnabButtonText = "Ohne YNAB weiter"
 
-/// Der Knopf nach einem gescheiterten Lauf: der nächste geht ohne letzten Abruf aus YNAB.
+/// Der Knopf nach einem gescheiterten letzten Spiegel-Lauf: der nächste Lauf geht ohne letzten Abgleich mit YNAB.
 [<Literal>]
-let LeaveWithoutMirrorButtonText = "Ohne letzten Abruf umschalten"
+let LeaveWithoutMirrorButtonText = "Ohne letzten Abgleich umschalten"
 
-/// Der Grund, wenn die Antwort auf das Umschalten unterwegs verloren ging. Die Seite liest den Stand danach neu.
+/// Der Satz, wenn die Antwort auf das Umschalten unterwegs verloren ging (gelb). Die Seite liest den Stand danach still
+/// neu.
 [<Literal>]
-let LeaveYnabAnswerMissingText = "Die Antwort des Servers fehlt. Ob umgeschaltet ist, zeigt die Karte nach dem Neuladen."
+let LeaveYnabAnswerMissingText = "Die Antwort des Servers fehlt. Lade die Seite neu, um zu sehen, ob umgeschaltet ist."
+
+/// Geht der nächste Lauf mit letztem Spiegel-Lauf? Nur nach einem gescheiterten letzten Spiegel-Lauf nicht.
+let leaveWithLastMirror (failure: LeaveFailure option) : bool =
+    match failure with
+    | Some (LeaveFailure.Refused (LastMirrorFailed _)) -> false
+    | _ -> true
+
+/// Der Grund des letzten Fehlschlags in der Karte: eine Antwort des Servers rot, eine fehlende Antwort gelb.
+let leaveFailureNote (failure: LeaveFailure) : SettingsNote =
+    match failure with
+    | LeaveFailure.Refused (LastMirrorFailed message)
+    | LeaveFailure.Refused (NotSwitched message) -> SettingsNote.Failed message
+    | LeaveFailure.AnswerMissing -> SettingsNote.Uncertain LeaveYnabAnswerMissingText
+
+/// Läuft das Umschalten gerade? Dann sind „Bearbeiten“ und „Verbindung testen“ der Karte gesperrt.
+let leaveYnabRunning (model: Model) : bool =
+    match model.LeaveYnab with
+    | LeaveRunning _ -> true
+    | _ -> false
 
 /// „Ohne YNAB seit 10.01.2027“: der Tag nach Berliner Kalender.
 let withoutYnabSinceText (since: DateTime) : string =
@@ -795,28 +825,52 @@ let withoutYnabSinceText (since: DateTime) : string =
 /// „<Name>: <Grund>“ für eine Kategorie oder Gruppe, die beim Umschalten aktiv blieb.
 let stayedActiveLine (stayed: StayedActive) : string = $"{stayed.Name}: {stayed.Reason}"
 
+/// Der Knopf zum Umschalten, solange BB mit YNAB läuft.
+type LeaveOffer = {
+    ButtonText: string
+    /// Der Lauf dreht auf dem Knopf.
+    Busy: bool
+    /// Der Grund des letzten Fehlschlags.
+    Note: SettingsNote option
+    /// Die Rückfrage ist offen.
+    Asking: bool
+    /// Der nächste Lauf geht mit letztem Spiegel-Lauf (welche Rückfrage).
+    WithLastMirror: bool
+}
+
 /// Was die Karte YNAB Verbindung zum Umschalten zeigt (rein, die View ruft es nur auf).
 type LeaveYnabCard =
     /// BB läuft ohne YNAB: der Stand, ohne Knopf; direkt nach dem Umschalten die Kategorien, die aktiv blieben.
     | ShowSwitched of since: DateTime * stayed: StayedActive list
     /// Der Knopf mit Text, Laufzustand, dem Grund des letzten Fehlschlags und der offenen Rückfrage.
-    | ShowOffer of buttonText: string * busy: bool * failure: string option * asking: bool * withLastMirror: bool
+    | ShowOffer of LeaveOffer
+
+let private leaveButtonText (withLastMirror: bool) : string =
+    if withLastMirror then LeaveYnabButtonText else LeaveWithoutMirrorButtonText
+
+let private offerAfter (failure: LeaveFailure option) (asking: bool) : LeaveOffer =
+    let withLastMirror = leaveWithLastMirror failure
+    { ButtonText = leaveButtonText withLastMirror
+      Busy = false
+      Note = failure |> Option.map leaveFailureNote
+      Asking = asking
+      WithLastMirror = withLastMirror }
 
 let leaveYnabCard (model: Model) : LeaveYnabCard option =
     match model.Settings with
     | Success settings ->
-        match settings.WithoutYnabSince, model.LeaveYnab with
-        | Some since, LeaveDone stayed -> Some (ShowSwitched (since, stayed))
-        | Some since, _ -> Some (ShowSwitched (since, []))
-        | None, LeaveReady failure ->
-            let text = if failure.IsSome then LeaveWithoutMirrorButtonText else LeaveYnabButtonText
-            Some (ShowOffer (text, false, failure, false, failure.IsNone))
-        | None, LeaveAsking failure ->
-            let text = if failure.IsSome then LeaveWithoutMirrorButtonText else LeaveYnabButtonText
-            Some (ShowOffer (text, false, failure, true, failure.IsNone))
-        | None, LeaveRunning withLastMirror ->
-            let text = if withLastMirror then LeaveYnabButtonText else LeaveWithoutMirrorButtonText
-            Some (ShowOffer (text, true, None, false, withLastMirror))
-        // Umgeschaltet, die Einstellungen sind noch nicht neu gelesen: der Knopf trägt den Lauf weiter.
-        | None, LeaveDone _ -> Some (ShowOffer (LeaveYnabButtonText, true, None, false, true))
+        match model.LeaveYnab, settings.WithoutYnabSince with
+        | LeaveDone (since, stayed), _ -> Some (ShowSwitched (since, stayed))
+        | _, Some since -> Some (ShowSwitched (since, []))
+        | LeaveReady failure, None -> Some (ShowOffer (offerAfter failure false))
+        | LeaveAsking failure, None -> Some (ShowOffer (offerAfter failure true))
+        | LeaveRunning withLastMirror, None ->
+            Some (
+                ShowOffer
+                    { ButtonText = leaveButtonText withLastMirror
+                      Busy = true
+                      Note = None
+                      Asking = false
+                      WithLastMirror = withLastMirror }
+            )
     | _ -> None

@@ -106,20 +106,25 @@ let private storedList (connect: unit -> SqliteConnection) : CategoryList.Catego
 
 let private nowText = now.ToString("o", Globalization.CultureInfo.InvariantCulture)
 
+/// Zeitpunkt und aktiv gebliebene eines gelungenen Umschaltens; jedes andere Ergebnis lässt den Test scheitern.
+let private switched (result: Result<LeaveYnabResult, LeaveYnabError>) : DateTime * StayedActive list =
+    match result with
+    | Ok (SwitchedToWithoutYnab (at, stayed)) -> at, stayed
+    | other -> failtestf "umgeschaltet erwartet: %A" other
+
 [<Tests>]
 let leaveYnabTests =
     testList "Umschalten auf „ohne YNAB“: Befehl mit In-Memory-SQLite" [
-        testCase "mit letztem Abruf: Spiegel einmal, leere Kategorie und leere Gruppe deaktiviert, die mit Geld bleibt mit Grund, Merkmal überall 0, Zeitpunkt der Uhr" <| fun () ->
+        testCase "mit letztem Abgleich: Spiegel einmal, leere Kategorie und leere Gruppe deaktiviert, die mit Geld bleibt mit Grund, Merkmal überall 0, Zeitpunkt der Uhr" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
             let mirror = okMirror ()
             let result = leave connect mirror withMoney true
             Expect.equal mirror.Runs 1 "der Spiegel lief genau einmal"
-            let stayed = (Expect.wantOk result "umgeschaltet").StayedActive
+            let at, stayed = switched result
             Expect.equal (stayed |> List.map (fun s -> s.Name)) [ "Strom" ] "nur Strom blieb aktiv"
             Expect.stringContains stayed.Head.Reason "Strom hat noch 25,00 €" "mit Grund"
-            let result = Expect.wantOk result "umgeschaltet"
-            Expect.equal (result.WithoutYnabSince, result.AlreadyWithoutYnab) (now, false) "Zeitpunkt der Uhr"
+            Expect.equal at now "Zeitpunkt der Uhr"
             let layout = layout connect
             Expect.isTrue (layout.Deactivated.Contains miete) "Miete deaktiviert"
             Expect.isFalse (layout.Deactivated.Contains strom) "Strom nicht"
@@ -168,7 +173,7 @@ let leaveYnabTests =
             use _ = anchor
             let mirror = Mirror(fun () -> async { return Error "YNAB antwortet nicht" })
             let result = leave connect mirror withMoney true
-            Expect.equal result (Error (Server.LeaveYnab.lastMirrorFailedText "YNAB antwortet nicht")) "Grund im Ergebnis"
+            Expect.equal result (Error (LastMirrorFailed (Server.LeaveYnab.lastMirrorFailedText "YNAB antwortet nicht"))) "Grund im Ergebnis"
             Expect.isNone (since connect) "nichts gesetzt"
             let layout = layout connect
             Expect.isEmpty layout.Deactivated "nichts deaktiviert"
@@ -180,14 +185,14 @@ let leaveYnabTests =
             use _ = anchor
             let mirror = Mirror(fun () -> async { return failwith "Netz weg" })
             let result = leave connect mirror withMoney true
-            Expect.equal result (Error (Server.LeaveYnab.lastMirrorFailedText Server.LeaveYnab.MirrorThrewText)) "fester Grund"
+            Expect.equal result (Error (LastMirrorFailed (Server.LeaveYnab.lastMirrorFailedText Server.LeaveYnab.MirrorThrewText))) "fester Grund"
             Expect.isNone (since connect) "nichts gesetzt"
             Expect.equal (hiddenCount connect) 4L "Merkmal unverändert"
 
-        testCase "ohne letzten Abruf: kein Spiegel, „ohne YNAB“ gesetzt, die ausgeblendete leere Kategorie deaktiviert, Merkmal überall 0" <| fun () ->
+        testCase "ohne letzten Abgleich: kein Spiegel, „ohne YNAB“ gesetzt, die ausgeblendete leere Kategorie deaktiviert, Merkmal überall 0" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let mirror = Mirror(fun () -> async { return failwith "kein Spiegel ohne letzten Abruf" })
+            let mirror = Mirror(fun () -> async { return failwith "kein Spiegel ohne letzten Abgleich" })
             let result = leave connect mirror withMoney false
             Expect.isOk result "umgeschaltet"
             Expect.equal mirror.Runs 0 "kein Spiegel-Lauf"
@@ -198,9 +203,9 @@ let leaveYnabTests =
         testCase "ohne Stand des laufenden Monats wird trotzdem umgeschaltet, jede ausgeblendete Kategorie und Gruppe bleibt mit dem Satz zum Stand aktiv" <| fun () ->
             let anchor, connect = filledDb ()
             use _ = anchor
-            let result = Expect.wantOk (leave connect (okMirror ()) noState true) "umgeschaltet"
+            let _, stayed = switched (leave connect (okMirror ()) noState true)
             Expect.equal
-                (result.StayedActive |> List.map (fun s -> s.Name, s.Reason))
+                (stayed |> List.map (fun s -> s.Name, s.Reason))
                 [ "Miete", Categories.NoCurrentMonthStateText
                   "Strom", Categories.NoCurrentMonthStateText
                   "Alt", Categories.NoCurrentMonthStateText ]
@@ -282,11 +287,10 @@ let leaveYnabTests =
             |> ignore
             for withLastMirror in [ true; false ] do
                 let mirror = Mirror(fun () -> async { return failwith "kein Spiegel" })
-                let result = Expect.wantOk (leave connect mirror withMoney withLastMirror) "schon gesetzt"
                 Expect.equal
-                    (result.WithoutYnabSince, result.AlreadyWithoutYnab, result.StayedActive)
-                    (DateTime(2027, 1, 2, 7, 0, 0, DateTimeKind.Utc), true, [])
-                    $"erster Zeitpunkt (letzter Abruf {withLastMirror})"
+                    (leave connect mirror withMoney withLastMirror)
+                    (Ok (AlreadyWithoutYnab (DateTime(2027, 1, 2, 7, 0, 0, DateTimeKind.Utc))))
+                    $"erster Zeitpunkt (letzter Abgleich {withLastMirror})"
                 Expect.equal mirror.Runs 0 "kein Spiegel"
             Expect.equal (since connect) (Some first) "Zeitpunkt unverändert"
             Expect.isEmpty (layout connect).Deactivated "nichts deaktiviert"
@@ -314,11 +318,9 @@ let leaveYnabTests =
                 (SpinWait.SpinUntil((fun () -> two.IsCompleted || Server.LeaveYnab.LeaveYnabGuard.waitingCount () > 0), TimeSpan.FromSeconds 10.))
                 "der zweite Aufruf wartet oder ist fertig"
             release.SetResult()
-            let first = Expect.wantOk one.Result "erster"
-            let second = Expect.wantOk two.Result "zweiter"
             Expect.equal mirror.Runs 1 "ein Spiegel-Lauf"
-            Expect.equal (first.AlreadyWithoutYnab, second.AlreadyWithoutYnab) (false, true) "der zweite sieht „schon gesetzt“"
-            Expect.equal second.WithoutYnabSince now "der erste Zeitpunkt"
+            Expect.equal (fst (switched one.Result)) now "der erste schaltet um"
+            Expect.equal two.Result (Ok (AlreadyWithoutYnab now)) "der zweite sieht „schon gesetzt“ mit dem ersten Zeitpunkt"
             Expect.equal (since connect) (Some nowText) "einmal gesetzt"
 
         testCase "läuft ein Befehl der Seite Kategorien gleichzeitig, endet das Umschalten ohne Hänger und beide Ergebnisse sind gespeichert" <| fun () ->
