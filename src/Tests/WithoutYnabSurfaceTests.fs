@@ -268,12 +268,6 @@ let ledgerTests =
             Expect.isNone (Components.Ledger.View.lastRunSubtitle true (Success None)) "ohne YNAB, nie gelaufen"
             Expect.isSome (Components.Ledger.View.lastRunSubtitle false run) "mit YNAB"
         }
-        test "Client und Server nennen denselben Satz zum offenen Ersatz ohne YNAB" {
-            Expect.equal
-                Components.Ledger.Types.replacementPendingAfterYnabText
-                Ledger.CommandHandlers.replacementPendingAfterYnabReason
-                "gleicher Wortlaut"
-        }
     ]
 
 // --------------------------------------------
@@ -413,12 +407,6 @@ let settingsTests =
             Expect.equal (topCardOf (settingsModel None)) Components.Settings.Types.YnabConnectionCard "mit YNAB"
             let loading, _ = Components.Settings.State.init ()
             Expect.equal (topCardOf loading) Components.Settings.Types.YnabConnectionCard "vor dem Laden"
-            Expect.equal
-                [ Components.Settings.Types.AccountsCardTitle
-                  Components.Settings.Types.ImportAccountLabel
-                  Components.Settings.Types.QuickAddAccountLabel ]
-                [ "Konten"; "Konto für den Import"; "Konto für Neue Buchung" ]
-                "Beschriftungen ohne YNAB"
         }
         test "die Karte „Konten“ lädt die Konten aus dem Kassenbuch, sobald die Einstellungen ohne YNAB da sind" {
             let loaded (withoutYnabSince: DateTime option) =

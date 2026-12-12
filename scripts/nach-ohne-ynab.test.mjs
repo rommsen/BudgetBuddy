@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { getFreePort, startFrontend, stopServer } from "./screenshot-route.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, fixtureGuid } from "./ledger-filter-bar.mjs";
+import { berlinToday } from "./ledger-capture-fixture.mjs";
 
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -32,7 +33,7 @@ const settings = {
 };
 
 const accounts = buildAccountsFixture(2);
-const today = new Date().toISOString().slice(0, 10) + "T00:00:00.0000000";
+const today = berlinToday();
 // Buchungen, wie der Server sie nach dem Umschalten liefert: in BB entschieden oder importiert, nichts wartet auf YNAB.
 const entries = Array.from({ length: 6 }, (_, n) =>
   buildEntryFixture(accounts.DefaultAccountId, n, {

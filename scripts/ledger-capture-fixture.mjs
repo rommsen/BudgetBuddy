@@ -24,7 +24,7 @@ const TAGESGELD_Y = fixtureGuid(8102);
 const GIRO_Y = fixtureGuid(8103);
 
 /// Heute als Berliner Kalendertag (Doktrin Punkt 5), im Format von Fable.Remoting.
-function berlinToday() {
+export function berlinToday() {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
   return `${day}T00:00:00.0000000`;
 }
