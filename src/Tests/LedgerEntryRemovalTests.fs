@@ -23,6 +23,7 @@ open Ledger.Events
 open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
+open WithoutYnabFixture
 
 let private run (work: Async<'T>) = Async.RunSynchronously work
 let private eur (amount: decimal) : Money = { Amount = amount; Currency = "EUR" }
@@ -97,19 +98,6 @@ let private causes () : (string * LedgerEventBody list * EntryRemoval) list =
 let private stateAfter (bodies: LedgerEventBody list) : Entry =
     let entryId = newEntryId ()
     cash (LedgerAccountId (Guid.NewGuid())) :: bodies |> List.map (ev entryId) |> replay |> Option.get
-
-/// Setzt den Schalter „ohne YNAB“ in der geteilten In-Memory-DB für die Dauer von `body` und stellt danach den vorigen
-/// Stand her.
-let private withWithoutYnab (body: unit -> unit) =
-    let key = Server.YnabTarget.WithoutYnabSettingKey
-    let previous = global.Persistence.Settings.getSetting key |> run
-    global.Persistence.Settings.setSetting key "2027-02-02T08:00:00.0000000Z" false |> run
-    try
-        body ()
-    finally
-        match previous with
-        | Some value -> global.Persistence.Settings.setSetting key value false |> run
-        | None -> global.Persistence.Settings.deleteSetting key |> run
 
 /// Ein eigenes Konto je Fall.
 let private freshAccount () : LedgerAccountId =

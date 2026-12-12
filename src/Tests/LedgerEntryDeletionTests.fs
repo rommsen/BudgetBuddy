@@ -26,6 +26,7 @@ open Ledger.Domain
 open Ledger.Persistence
 open Ledger.CommandHandlers
 open Server.YnabObservations
+open WithoutYnabFixture
 
 module Ynab = Server.YnabClient
 
@@ -848,6 +849,9 @@ let withoutTargetCommandTests =
             ]
             |> Async.RunSynchronously
             expectRefused deleteWithoutTarget "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz, Löschen" replacing
+            // ynab-sync-hvgyk: nach dem Umschalten auf „ohne YNAB“ ein Satz ohne YNAB.
+            withWithoutYnab (fun () ->
+                expectRefused deleteWithoutTarget "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht." "offener Ersatz, Löschen, nach dem Umschalten" replacing)
             // Offenes Wiederherstellen: der POST ging hinaus, YNAB lehnte ab; ohne Ziel kein zweites Senden und
             // kein Wiederherstellen nur in BB, der Spiegel fände die Ersatzbuchung später noch.
             let restoring = seed (observed account (freshYnabId ()) (Some $"BB:{Guid.NewGuid():N}"))
@@ -856,6 +860,12 @@ let withoutTargetCommandTests =
             Expect.isError (restore probe restoring) "POST abgelehnt"
             Expect.isSome (entryOf restoring).PendingReplacement "Wiederherstellen offen"
             expectRefused restoreWithoutTarget "Der Ersatz ist in YNAB noch nicht bestätigt. Das geht erst wieder mit YNAB." "offener Ersatz, Wiederherstellen" restoring
+            withWithoutYnab (fun () ->
+                expectRefused
+                    restoreWithoutTarget
+                    "Die Aufteilung ist nicht abgeschlossen. Verwerfen, Löschen und Wiederherstellen gehen deshalb nicht."
+                    "offener Ersatz, Wiederherstellen, nach dem Umschalten"
+                    restoring)
 
         testCase "mit YNAB-Ziel stellt BB eine ohne YNAB gelöschte Buchung nur in BB wieder her, ohne POST" <| fun () ->
             let account = freshAccount ()

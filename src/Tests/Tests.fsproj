@@ -101,6 +101,7 @@
     <Compile Include="FeedbackSlotTests.fs" />
     <Compile Include="FontFaceRegressionTests.fs" />
     <Compile Include="TailwindClassGuardTests.fs" />
+    <Compile Include="WithoutYnabFixture.fs" />
     <Compile Include="LedgerWriteGuardProbe.fs" />
     <Compile Include="LedgerTests.fs" />
     <Compile Include="LedgerMirrorTests.fs" />
