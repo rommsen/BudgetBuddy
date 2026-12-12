@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 14:21 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h58m (12:40 bis 14:38)
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-k2p9w: 2
+**Commits:** 8 (Batch-Start, Integration a63b0715, Review-Fixes 2d80683a, eb45260f, e1b6326f, f2e990da, Review-Lauf 405e7a36, Fahrplan 9045379f)
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests über ledger-k2p9w; 17 behoben, 9 verworfen, 3 Fragen in die Prüfliste, 6 Kann-Zeilen, 0 Tickets; VERIFY: PASS (dotnet 7107, node 464)
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing / 0% harness / 0% bookkeeping (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-12 14:20 -- Review-Lauf: ledger-k2p9w
 
 **Type:** Review / Review-Lauf
