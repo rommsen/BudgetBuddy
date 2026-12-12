@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 08:51 -- Batch started: [ynab-sync-f21nv]
+
+**Type:** Work / Batch start
+**Tasks:** ynab-sync-f21nv - "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-12 08:16 -- Modeling / Promoted: ynab-sync-f21nv - "Umschalten auf „ohne YNAB“ in den Einstellungen: Rückfrage wie „Bank trennen?“, letzter Spiegel-Lauf, in YNAB ausgeblendete Kategorien deaktivieren und danach sichtbar, bei Fehlschlag Ausweg ohne letzten Abruf (Etappe 4 Punkt 7, Teil 2)"
 
 **Type:** Modeling / Promote
