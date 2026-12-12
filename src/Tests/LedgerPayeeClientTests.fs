@@ -28,7 +28,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = false
       Flag = NoFlag
       IsTransfer = false
@@ -184,7 +184,7 @@ let buildingBlockTests =
             Expect.isNone (Components.Ledger.View.payeeFilterLabel { entryOf 1 with Payee = None }) "kein „alle zeigen“"
 
         testCase "Sperre: gelöscht, nicht verknüpft und Übertrag; abgeglichen bleibt änderbar" <| fun () ->
-            Expect.equal (payeeLockFor { entryOf 1 with DeletedInYnab = true }) (Some payeeDeletedReason) "gelöscht"
+            Expect.equal (payeeLockFor { entryOf 1 with Removal = Some RemovedInYnab }) (Some (payeeRemovedReason RemovedInYnab)) "gelöscht"
             Expect.equal (payeeLockFor { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }) (Some payeeNotInYnabReason) "nicht verknüpft"
             Expect.equal (payeeLockFor { entryOf 1 with IsTransfer = true }) (Some payeeTransferReason) "Übertrag"
             Expect.isNone (payeeLockFor { entryOf 1 with Reconciled = true }) "abgeglichen"

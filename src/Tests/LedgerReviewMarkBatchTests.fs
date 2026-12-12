@@ -296,7 +296,7 @@ let batchCommandTests =
             |> unwrap
             |> ignore
             let page =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { pageQueryOn account with Page = 0; LocallyRemoved = 0; OnlyNeedsReview = false }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { pageQueryOn account with Page = 0; LocallyRemoved = 0; OnlyNeedsReview = false }
                 |> Async.RunSynchronously
             let view = page.Entries |> List.find (fun e -> e.Id = guidOf unlinked)
             Expect.isFalse view.NeedsReview "nicht mehr zu prüfen"

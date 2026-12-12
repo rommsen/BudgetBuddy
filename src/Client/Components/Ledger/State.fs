@@ -427,7 +427,7 @@ let private replaceEntry (updated: LedgerEntryView) (model: Model) : Model =
 let private applyFilterEffect (updated: LedgerEntryView) (model: Model) : Model =
     let matches = rowMatchesFilters model.Filters updated
     let wasOut = model.FilteredOut.Contains updated.Id
-    let amount = if updated.DeletedInYnab then 0m else updated.Amount.Amount
+    let amount = if updated.Removal.IsSome then 0m else updated.Amount.Amount
     let loadedCount (m: Model) =
         (match m.Entries with Success list -> List.length list | _ -> 0) - Set.count m.FilteredOut
     match matches, wasOut with
@@ -497,7 +497,7 @@ let private applyEntryChange (before: LedgerEntryView) (after: LedgerEntryView) 
     if not loaded then
         { Changed = replaced; Loaded = false; OrderChanged = false }
     else
-        let amountOf (e: LedgerEntryView) = if e.DeletedInYnab then 0m else e.Amount.Amount
+        let amountOf (e: LedgerEntryView) = if e.Removal.IsSome then 0m else e.Amount.Amount
         let diff = if replaced.FilteredOut.Contains after.Id then 0m else amountOf after - amountOf before
         let withSum =
             if diff = 0m then replaced
@@ -559,7 +559,7 @@ let private applyReviewMarkResult
             let wasOut = counted.FilteredOut.Contains entryId
             let totalCount = if wasOut then counted.TotalCount else max 0 (counted.TotalCount - 1)
             let totalAmount =
-                if not wasOut && not entry.DeletedInYnab then
+                if not wasOut && entry.Removal.IsNone then
                     { counted.TotalAmount with Amount = counted.TotalAmount.Amount - entry.Amount.Amount }
                 else
                     counted.TotalAmount
@@ -641,7 +641,7 @@ let private reinsertSwipedAway (entryId: Guid) (model: Model) : Model =
             SwipedAway = model.SwipedAway |> Map.remove entryId
             TotalCount = totalCount
             TotalAmount =
-                if entry.DeletedInYnab then model.TotalAmount
+                if entry.Removal.IsSome then model.TotalAmount
                 else { model.TotalAmount with Amount = model.TotalAmount.Amount + entry.Amount.Amount }
             NeedsReviewCount = model.NeedsReviewCount + (if entry.NeedsReview then 1 else 0)
             HasMoreEntries = List.length restored < totalCount }
@@ -1418,7 +1418,7 @@ let private applyReviewMarkBatch (outcome: ReviewMarkBatchOutcome) (model: Model
                 []
         let leavingIds = leaving |> List.map (fun e -> e.Id) |> Set.ofList
         let remaining = updated |> List.filter (fun e -> not (leavingIds.Contains e.Id))
-        let leavingAmount = leaving |> List.filter (fun e -> not e.DeletedInYnab) |> List.sumBy (fun e -> e.Amount.Amount)
+        let leavingAmount = leaving |> List.filter (fun e -> e.Removal.IsNone) |> List.sumBy (fun e -> e.Amount.Amount)
         let focus =
             leaving
             |> List.fold (fun (state: Guid option * LedgerEntryView list) e ->
@@ -1849,11 +1849,11 @@ let private followFocusWithPanel (model: Model, cmd: Cmd<Msg>, external: Externa
     | _ -> model, cmd, external
 
 /// Nimmt die Zeile den Prüfvermerk per Taste nicht an? In der Auswahl, ohne Schaltfläche
-/// (in YNAB gelöscht) und während ein Aufruf läuft.
+/// (die Buchung zählt nicht mehr) und während ein Aufruf läuft.
 let private reviewKeyBlocked (model: Model) (entry: LedgerEntryView) : bool =
     model.SelectionMode
     || hasSelection model
-    || entry.DeletedInYnab
+    || entry.Removal.IsSome
     || rowBusy ReviewMarkLock model entry.Id
 
 /// Das Kassenbuch über alle Konten mit genau `filters` und dem Chip „Zu prüfen“ nach `onlyNeedsReview`, die übrigen
@@ -4239,7 +4239,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // der Editor zu (gesperrte Fälle haben Knöpfe ohne Wirkung).
         match findEntry model entryId with
         | Some entry when model.DetailFor |> Option.exists (fun d -> d.Id = entryId)
-                          && not entry.DeletedInYnab
+                          && entry.Removal.IsNone
                           && (SplitEditor.lockReasonFor entry).IsNone
                           && not (rowBusy CategoryLock model entryId) ->
             let loadTargets =

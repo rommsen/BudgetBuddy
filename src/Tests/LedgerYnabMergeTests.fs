@@ -340,7 +340,7 @@ let domainTests =
             Expect.isSome withFailures.CategorizationWriteBackFailure "Vorbedingung: Kategorie-Fehlschlag"
             Expect.isSome withFailures.PushToYnabFailure "Vorbedingung: Push-Fehlschlag"
             let merged = applyBody withFailures YnabMirror (EntryMergedIntoOtherObservedInYnab (mergedIntoPayload survivor))
-            Expect.isTrue merged.DeletedInYnab "zählt nirgends"
+            Expect.isTrue merged.Removal.IsSome "zählt nirgends"
             Expect.equal merged.MergedIntoEntryId (Some survivor.Id) "Marke"
             Expect.isTrue merged.LinkedToYnab "LinkedToYnab bleibt"
             Expect.isNone merged.CategorizationWriteBackFailure "Kategorie"
@@ -673,7 +673,7 @@ let private visibleEntriesOnAccount (i: Incident) : int =
         OnlyNeedsReview = false; OnlyAskLena = false; WithoutCategory = false; CategoryIds = []
         DateFrom = None; DateTo = None; Search = None; AmountMin = None; AmountMax = None; AmountDirection = AllDirections
         Sort = LedgerSort.defaultSort }
-    (Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously).TotalCount
+    (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously).TotalCount
 
 let private balanceOf (account: LedgerAccountId) : decimal =
     let (LedgerAccountId id) = account
@@ -871,7 +871,7 @@ let mirrorRunTests =
             let deleted = deleteEntry (at 9) (Some deleteInYnab) trigger i.E2 |> Async.RunSynchronously
             let restored = restoreDeletedEntry (at 9) (Some createInYnab) trigger i.E2 |> Async.RunSynchronously
 
-            Expect.equal deleted (Error entryDeleteDeletedText) "Löschen: schon gelöscht"
+            Expect.equal deleted (Error (removedRefusalText RemovedMerged)) "Löschen: zusammengelegt"
             Expect.equal restored (Error "Die Buchung ist in YNAB mit einer anderen zusammengelegt.") "Wiederherstellen"
             Expect.equal calls 0 "kein YNAB-Aufruf"
             Expect.equal triggers 0 "kein Spiegel-Auslöser"

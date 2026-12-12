@@ -152,7 +152,7 @@ let reviewKeyTests =
         testCase "ohne Fokuszeile, auf einer gelöschten Zeile und während eines Aufrufs löst G nichts aus" <| fun () ->
             let noFocus = modelWith (rows 3)
             Expect.isEmpty (run (ReviewKeyPressed Reviewed) noFocus |> snd) "ohne Fokus"
-            let deleted = { modelWith [ { entry 1 true with DeletedInYnab = true } ] with FocusedRow = Some (idOf 1) }
+            let deleted = { modelWith [ { entry 1 true with Removal = Some RemovedInYnab } ] with FocusedRow = Some (idOf 1) }
             Expect.isEmpty (run (ReviewKeyPressed Reviewed) deleted |> snd) "gelöscht"
             let sending = modelWith (rows 3) |> focusOn 1 |> step (ReviewKeyPressed Reviewed) |> focusOn 1
             Expect.isEmpty (run (ReviewKeyPressed Reviewed) sending |> snd) "läuft schon"

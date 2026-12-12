@@ -489,7 +489,7 @@ let private mirrorWith (observations: YnabObservation list) : MirrorRunSummary =
 
 /// Die sichtbaren (nicht gelöschten) Buchungen des Girokontos.
 let private visibleEntryCount () : int =
-    loadEntriesForAccount accountId |> Async.RunSynchronously |> List.filter (fun e -> not e.DeletedInYnab) |> List.length
+    loadEntriesForAccount accountId |> Async.RunSynchronously |> List.filter (fun e -> e.Removal.IsNone) |> List.length
 
 [<Tests>]
 let splitCommandTests =
@@ -784,7 +784,7 @@ let splitCommandTests =
             Expect.isNone (entryOf entryId).Category "ohne Kategorie"
             Expect.isNone (List.exactlyOne probe.Creates).CategoryId "kein category_id im POST"
 
-        testCase "nach einem Ersatz zeigen neue YNAB-Id und neue import_id auf denselben Eintrag, die Lösch-Beobachtung der alten Id setzt DeletedInYnab nicht" <| fun () ->
+        testCase "nach einem Ersatz zeigen neue YNAB-Id und neue import_id auf denselben Eintrag, die Lösch-Beobachtung der alten Id setzt keinen Löschgrund" <| fun () ->
             let entryId, oldId, importId = seedSplit ()
             let newId = freshYnabId ()
             let probe = ToolsProbe()
@@ -828,11 +828,11 @@ let splitCommandTests =
 
             let summary = runWith [ deletion oldId ]
             Expect.equal summary.DeletedEntries 0 "die abgelöste Id zählt nicht als gelöscht"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "DeletedInYnab bleibt aus"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
             Expect.isFalse (List.contains "EntryDeletionObservedInYnab" (eventTypesOf entryId)) "kein Lösch-Ereignis"
 
             runWith [ deletion newId ] |> ignore
-            Expect.isTrue (entryOf entryId).DeletedInYnab "die Lösch-Beobachtung der neuen Id gilt weiter"
+            Expect.isTrue (entryOf entryId).Removal.IsSome "die Lösch-Beobachtung der neuen Id gilt weiter"
 
         testCase "POST scheitert nach gelungenem DELETE: Fehlschlag 'Neuanlage offen', Erneut senden ruft nur POST" <| fun () ->
             let entryId, oldId, importId = seedSplit ()
@@ -886,7 +886,7 @@ let splitCommandTests =
                             }
             }
             runMirror at fetchers (YnabBudgetId "budget-kxme4") |> Async.RunSynchronously |> unwrap |> ignore
-            Expect.isFalse (entryOf entryId).DeletedInYnab "DeletedInYnab bleibt aus"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
 
             let retryProbe = ToolsProbe()
             retryProbe.DeleteResult <- Error (YnabError.NetworkError "darf nicht aufgerufen werden")
@@ -926,7 +926,7 @@ let splitCommandTests =
             Expect.equal (findEntryByLink YnabSystem newId |> Async.RunSynchronously) (Some entryId) "neue YNAB-Id an der bestehenden Buchung"
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (currentYnabTransactionId links) (Some newId) "die neue Id gilt"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "nicht als gelöscht markiert"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "nicht als gelöscht markiert"
             Expect.equal (visibleEntryCount ()) visibleBefore "Zahl der sichtbaren Buchungen unverändert"
 
         testCase "Kaputt (ledger-f8bjm): Erneut senden nach verlorener Antwort, 409 heißt angekommen" <| fun () ->
@@ -971,7 +971,7 @@ let splitCommandTests =
             Expect.equal summary.NewEntries 0 "keine neue Kassenbuch-Buchung"
             let links = linksForEntry entryId |> Async.RunSynchronously
             Expect.equal (currentYnabTransactionId links) (Some newId) "nach dem Spiegel verknüpft"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "nicht als gelöscht markiert"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "nicht als gelöscht markiert"
             Expect.isNone (entryOf entryId).CategorizationWriteBackFailure "kein offener Fehlschlag mehr"
 
         testCase "Replay (ledger-f8bjm): nach verlorener Antwort und Spiegel-Abschluss ergeben Log und Zustand dieselben Verknüpfungen" <| fun () ->
@@ -1008,7 +1008,7 @@ let splitCommandTests =
                 [ YnabMirror ]
                 "der Spiegel schließt den Ersatz ab"
 
-        testCase "Offener Ersatz ohne Fehlschlag (ledger-f8bjm): die Lösch-Beobachtung der alten Id setzt DeletedInYnab nicht" <| fun () ->
+        testCase "Offener Ersatz ohne Fehlschlag (ledger-f8bjm): die Lösch-Beobachtung der alten Id setzt keinen Löschgrund" <| fun () ->
             let entryId, oldId, importId = seedSplit ()
             // Wie nach einem Absturz zwischen Senden und Fehlschlag: nur das Sende-Ereignis steht im Log.
             appendAndApply [
@@ -1017,7 +1017,7 @@ let splitCommandTests =
             |> Async.RunSynchronously
             let summary = mirrorWith [ observation oldId (Some importId) [] true ]
             Expect.equal summary.DeletedEntries 0 "die abgelöste Id zählt nicht als gelöscht"
-            Expect.isFalse (entryOf entryId).DeletedInYnab "DeletedInYnab bleibt aus"
+            Expect.isFalse (entryOf entryId).Removal.IsSome "kein Löschgrund"
 
         testCase "Kaputt: verlorene Antwort, Aufteilung erneut ändern; abgelehnt statt falscher Erfolg nach 409" <| fun () ->
             // ledger-f8bjm, Verifier-FAIL Iteration 1: C ging mit der Ersatz-import_id von B hinaus, YNAB
@@ -1075,7 +1075,7 @@ let splitCommandTests =
                 eventOn entryId UserInBb (EntryReplacementSentToYnab { OldYnabTransactionId = oldId; NewImportId = $"{importId}:r1" })
             ]
             |> Async.RunSynchronously
-            let locks = splitLocksOf false (Some importId) (entryOf entryId)
+            let locks = splitLocksOf false false (Some importId) (entryOf entryId)
             Expect.equal (locks |> Option.map (fun l -> l.ReplacementPending)) (Some true) "der Lesepfad meldet die offene Neuanlage"
 
             let probe = ToolsProbe()
@@ -1180,7 +1180,7 @@ let splitCommandTests =
             let amount = retryAmountWriteBack at (Some (fun _ _ -> async { return Ok () })) (Some probe.Tools) entryId |> Async.RunSynchronously |> unwrap
             Expect.equal amount AmountNotSent "nichts zu senden"
             Expect.equal probe.WriteCalls 0 "kein Aufruf"
-            Expect.isNone (splitLocksOf false (Some (freshImportId ())) (entryOf entryId)) "keine Sperre"
+            Expect.isNone (splitLocksOf false false (Some (freshImportId ())) (entryOf entryId)) "keine Sperre"
 
         testCase "POST mit 400: YNAB hat abgelehnt, der offene Ersatz endet; eine neue Aufteilung geht mit :r2 ohne DELETE" <| fun () ->
             // ledger-f8bjm, Iteration 2: die Sperre darf eine abgelehnte Buchung nicht festhalten.

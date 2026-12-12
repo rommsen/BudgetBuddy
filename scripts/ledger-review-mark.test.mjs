@@ -49,13 +49,13 @@ function buildEntries(accountId) {
       PushToYnabFailure: null,
     }),
     // In YNAB gelöscht: der Server lehnt jeden Prüfvermerk ab, also keine Schaltfläche.
-    buildEntryFixture(accountId, 4, { Payee: PAYEES.deleted, NeedsReview: false, DeletedInYnab: true }),
+    buildEntryFixture(accountId, 4, { Payee: PAYEES.deleted, NeedsReview: false, Removal: "RemovedInYnab" }),
   ];
   return {
     Entries: entries,
     TotalCount: entries.length,
     TotalAmount: { Amount: entries.reduce((s, e) => s + e.Amount.Amount, 0), Currency: "EUR" },
-    DeletedCount: entries.filter((e) => e.DeletedInYnab).length,
+    DeletedCount: entries.filter((e) => e.Removal != null).length,
     NeedsReviewCount: entries.filter((e) => e.NeedsReview).length, AskLenaCount: 0, WithoutCategoryCount: 0,
   };
 }

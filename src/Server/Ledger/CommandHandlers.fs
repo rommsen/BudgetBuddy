@@ -22,6 +22,18 @@ module Core = global.Persistence
 /// (Teil 1/Teil 2, ADR 0021).
 module Ynab = Server.YnabClient
 
+/// Der Schalter „ohne YNAB“ (`without_ynab_since`, ADR 0112) für die Wörter der Löschgründe (ledger-k2p9w): vor dem
+/// Umschalten heißt eine vom Spiegel gesehene Löschung „in YNAB gelöscht“, danach „gelöscht“.
+let private withoutYnabNow () : Async<bool> =
+    Server.YnabTarget.withoutYnabWith Core.Settings.getSetting
+
+/// Die Ablehnung einer Buchung, die nicht mehr zählt, mit dem Wort ihres Grunds (`removedRefusal`); liest den Schalter.
+let private refuseRemoved (removal: EntryRemoval) : Async<Result<'T, string>> =
+    async {
+        let! withoutYnab = withoutYnabNow ()
+        return Error (removedRefusal withoutYnab removal)
+    }
+
 // ============================================
 // Abrufe (injiziert)
 // ============================================
@@ -471,7 +483,7 @@ let private bbCounterpartCandidate (state: MirrorBatchState) (obs: YnabObservati
 let private bbCounterpartOf (state: MirrorBatchState) (obs: YnabObservation) : EntryId option =
     match bbCounterpartCandidate state obs, Map.tryFind obs.AccountId state.Resolution with
     | Some counterpart, Some account when
-        counterpart.AwaitsCounterpartLink && not counterpart.DeletedInYnab && counterpart.AccountId = account ->
+        counterpart.AwaitsCounterpartLink && counterpart.Removal.IsNone && counterpart.AccountId = account ->
         Some counterpart.Id
     | _ -> None
 
@@ -702,7 +714,7 @@ let importIdMatchEvents (now: DateTime) (existing: Entry option) (entryId: Entry
 /// Ist diese Beobachtung die Lösch-Beobachtung einer abgelösten YNAB-Id (ADR 0058, Punkt 5)?
 /// Abgelöst ist eine Id, wenn ein Ersatz sie festgehalten hat (Verknüpfung
 /// `YnabSupersededSystem`) oder wenn das DELETE gelungen und die Neuanlage noch offen ist
-/// (`YnabDeletedTransactionId` am offenen Fehlschlag). Beides lässt `DeletedInYnab` aus.
+/// (`YnabDeletedTransactionId` am offenen Fehlschlag). Beides lässt `Removal` aus.
 let private isSupersededDeletion (state: MirrorBatchState) (existing: Entry option) (obs: YnabObservation) : bool =
     if not obs.Deleted then
         false
@@ -833,7 +845,7 @@ let runMirrorWith
                             | Some _ when isHiddenByMerge state absorbedYnabIds obs ->
                                 // ledger-nkwqb: die Buchung ist in YNAB zusammengelegt oder wird es in
                                 // diesem Batch. Ihre YNAB-Id ist verdeckt, kein `observe` (es prüft
-                                // `DeletedInYnab` bei ungelöschten Beobachtungen nicht).
+                                // `Removal` bei ungelöschten Beobachtungen nicht).
                                 printfn
                                     "Beobachtung übersprungen: YNAB-Buchung %s ist in YNAB mit einer anderen zusammengelegt"
                                     obs.YnabTransactionId
@@ -1402,11 +1414,11 @@ let retryMirrorUnavailableText = "BB konnte YNAB gerade nicht abfragen. Nichts g
 let retryCounterpartAwaitsText = "Die Gegenbuchung kommt mit dem Übertrag aus YNAB, sie wird nicht selbst gesendet"
 
 /// Die Ablehnungen von „Erneut senden“ vor jedem Push, `Ok` heißt: senden.
-let private retryRefusal (entry: Entry option) : Result<Entry, string> =
+let private retryRefusal (withoutYnab: bool) (entry: Entry option) : Result<Entry, string> =
     match entry with
     | None -> Error "Buchung nicht gefunden"
     | Some entry when isHeldAsPossibleDuplicate entry -> Error possibleDuplicateLockedText
-    | Some entry when entry.DeletedInYnab -> Error "Die Buchung ist in YNAB gelöscht"
+    | Some (Removed removal) -> Error (removedRefusal withoutYnab removal)
     | Some entry when entry.LinkedToYnab -> Error "Die Buchung ist schon in YNAB"
     | Some entry when entry.AwaitsCounterpartLink -> Error retryCounterpartAwaitsText
     | Some entry -> Ok entry
@@ -1438,7 +1450,8 @@ let retryPushToYnab
     async {
         // Ohne Sperre lesen: die Ablehnungen, dann bei einer erfassten Buchung der Spiegel.
         let! before = Ledger.Persistence.loadEntry entryId
-        match retryRefusal before with
+        let! withoutYnab = withoutYnabNow ()
+        match retryRefusal withoutYnab before with
         | Error reason -> return Error reason
         | Ok _ ->
             let! entryOrigin = origin entryId
@@ -1468,10 +1481,10 @@ let retryPushToYnab
                             let! current = Ledger.Persistence.loadEntry entryId
                             match current with
                             // Der Spiegel hat die erfasste Buchung eben verknüpft: angekommen, kein Push.
-                            | Some entry when captured && entry.LinkedToYnab && not entry.DeletedInYnab ->
+                            | Some entry when captured && entry.LinkedToYnab && entry.Removal.IsNone ->
                                 return Ok (PushToYnabSent, false)
                             | _ ->
-                                match retryRefusal current with
+                                match retryRefusal withoutYnab current with
                                 | Error reason -> return Error reason
                                 | Ok entry ->
                                     let! outcome = pushEntryAndRecord now push entry
@@ -2147,7 +2160,7 @@ let private changeReviewMark
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry ->
                 let previous = reviewMarkOf entry
                 let newApproved, newCleared = resolveTarget entry
@@ -2219,7 +2232,7 @@ let retryReviewMarkWriteBack
             match loaded, push with
             | None, _ -> return Error "Buchung nicht gefunden"
             | Some entry, _ when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry, _ when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal), _ -> return! refuseRemoved removal
             | Some entry, _ when entry.ReviewMarkWriteBackFailure.IsNone -> return Ok ReviewMarkNotSent
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, der alte Fehlschlag bleibt stehen.
             | Some _, None -> return Ok ReviewMarkNotSent
@@ -2330,7 +2343,7 @@ let private changeReviewMarkBatch
                 match Map.tryFind entryId entries with
                 | None -> failed <- failed + 1
                 | Some entry when isHeldAsPossibleDuplicate entry -> held <- held + 1
-                | Some entry when entry.DeletedInYnab -> failed <- failed + 1
+                | Some (Removed _) -> failed <- failed + 1
                 | Some entry ->
                     let previous = reviewMarkOf entry
                     let target = resolveTarget entry
@@ -2548,11 +2561,14 @@ let private categoryChoiceOf (names: Map<Guid, string>) (category: CategoryRef) 
     }
 
 /// Warum die Kategorie einer Buchung nicht änderbar ist (ADR 0055, Punkt 7), oder `None`.
-/// Die eine Quelle der Prüfung: `categoryNotChangeableReason` (Text für den Einzelweg) und
-/// `setEntryCategoryBatch` (Überspring-Grund) lesen beide diese Funktion.
-let private categoryNotChangeable (entry: Entry) : CategorySkipReason option =
-    if entry.DeletedInYnab then Some SkipDeletedInYnab
-    elif not (List.isEmpty entry.Splits) then Some SkipSplit
+/// Die eine Quelle der Prüfung: `categoryNotChangeableText` (Text für den Einzelweg) und
+/// `setEntryCategoryBatch` (Überspring-Grund) lesen beide diese Funktion. `withoutYnab` ist der Schalter „ohne YNAB“
+/// für das Wort des Löschgrunds (`removalShown`, ledger-k2p9w).
+let private categoryNotChangeable (withoutYnab: bool) (entry: Entry) : CategorySkipReason option =
+    match entry.Removal with
+    | Some removal -> Some (SkipRemoved (removalShown withoutYnab removal))
+    | None ->
+    if not (List.isEmpty entry.Splits) then Some SkipSplit
     elif
         entry.CategorizationWriteBackFailure
         |> Option.exists (fun f -> not (List.isEmpty f.BaselineSplits))
@@ -2567,15 +2583,12 @@ let private categoryNotChangeable (entry: Entry) : CategorySkipReason option =
 /// Der Text zu einem Grund, warum die Kategorie einer Buchung nicht änderbar ist.
 let private categoryNotChangeableText (reason: CategorySkipReason) : string =
     match reason with
-    | SkipDeletedInYnab -> "Die Buchung ist in YNAB gelöscht"
+    | SkipRemoved removal -> removedRefusalText removal
     | SkipSplit -> "Die Buchung ist aufgeteilt, die Kategorien ändert der Split-Editor"
     | SkipSplitNotAdjusted -> "Der Split der Buchung ist in YNAB noch nicht angepasst, bitte erneut senden"
     | SkipTransfer -> "Ein Übertrag zwischen Budget-Konten hat keine Kategorie"
     | SkipNotFound -> "Buchung nicht gefunden"
     | SkipPossibleDuplicate -> possibleDuplicateLockedText
-
-let private categoryNotChangeableReason (entry: Entry) : string option =
-    categoryNotChangeable entry |> Option.map categoryNotChangeableText
 
 // ============================================
 // Buchung zum Übertrag machen und zurück (ledger-qvjvs)
@@ -2947,7 +2960,8 @@ let setEntryTransfer
                     | None -> return Error "Buchung nicht gefunden"
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                     | Some entry ->
-                        match categoryNotChangeable entry with
+                        let! withoutYnab = withoutYnabNow ()
+                        match categoryNotChangeable withoutYnab entry with
                         | Some SkipSplit -> return Error transferSplitReason
                         | Some SkipTransfer
                         | None ->
@@ -3127,7 +3141,7 @@ let private loadSplitGroup (entry: Entry) : Async<SplitGroup option> =
 /// Die Gegenbuchungen der Gruppe, die als lebend zählen: nicht gelöscht, oder zusammengelegt (dann gesperrt, siehe
 /// `groupMemberLockReason`). Rein.
 let private liveSplitCounterparts (group: SplitGroup) : (string * Entry) list =
-    group.Counterparts |> List.filter (fun (_, c) -> not c.DeletedInYnab || c.MergedIntoEntryId.IsSome)
+    group.Counterparts |> List.filter (fun (_, c) -> c.Removal.IsNone || c.MergedIntoEntryId.IsSome)
 
 /// Kennt BB weniger Gegenbuchungen (`known`), als die Aufteilung Übertragszeilen hat? Rein.
 let private splitCounterpartsMissing (splits: TransactionSplit list) (known: int) : bool =
@@ -3161,7 +3175,7 @@ let private groupRemovalRefusal (acting: Entry) (group: SplitGroup) : string opt
         @ (live |> List.map snd |> List.filter (fun c -> c.Id <> acting.Id))
     match others |> List.tryPick (groupMemberLockReason group acting) with
     | Some reason -> Some reason
-    | None when group.Split.Id <> acting.Id && group.Split.DeletedInYnab -> Some entryDeleteDeletedText
+    | None when group.Split.Id <> acting.Id && group.Split.Removal.IsSome -> Some entryDeleteDeletedText
     | None when splitCounterpartsMissing group.Split.Splits (List.length live) -> Some splitCounterpartUnknownReason
     | None -> None
 
@@ -3175,7 +3189,7 @@ let private groupRemovalEvents
     : LedgerEvent list =
     // Hier nur nicht gelöschte, anders als `liveSplitCounterparts`: eine zusammengelegte hat `groupRemovalRefusal` vorher
     // abgelehnt, und eine gelöschte bekommt kein zweites Wegnehmen.
-    let live = group.Counterparts |> List.map snd |> List.filter (fun c -> not c.DeletedInYnab)
+    let live = group.Counterparts |> List.map snd |> List.filter (fun c -> c.Removal.IsNone)
     { EntryId = group.Split.Id; OccurredAt = now; Actor = UserInBb; Body = splitEvent }
     :: splitGroupEvents now group.Split live (CounterpartRemoved reason)
 
@@ -3344,7 +3358,6 @@ let addLedgerBooking
 
 let discardNotCapturedText = "Nur eine in BB erfasste Buchung lässt sich so zurücknehmen"
 let discardNotLinkedText = "Die Buchung ist noch nicht in YNAB"
-let discardDeletedText = "Die Buchung ist in YNAB gelöscht"
 let discardReconciledText = "Die Buchung ist abgeglichen"
 
 /// "Rückgängig" nach dem Erfassen (ledger-at63w, ADR "Erfasste Buchung verwerfen"): löscht die
@@ -3375,7 +3388,7 @@ let discardCapturedBooking
                     match! Ledger.Persistence.loadEntry entryId with
                     | None -> return Error "Buchung nicht gefunden"
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-                    | Some entry when entry.DeletedInYnab -> return Error discardDeletedText
+                    | Some (Removed removal) -> return! refuseRemoved removal
                     | Some entry ->
                         match! origin entryId with
                         | Some (UserInBb, CashExpenseAdded _) ->
@@ -3542,7 +3555,8 @@ let setEntryCategory
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                match categoryNotChangeable entry with
+                let! withoutYnab = withoutYnabNow ()
+                match categoryNotChangeable withoutYnab entry with
                 | Some reason when reason <> SkipTransfer -> return Error (categoryNotChangeableText reason)
                 | blocked ->
                     let! names = Ledger.Persistence.loadCategoryNames ()
@@ -3642,13 +3656,14 @@ let setEntryCategoryBatch
                 let mutable unchanged = 0
 
                 let! entries = Ledger.Persistence.loadEntries ids
+                let! withoutYnab = withoutYnabNow ()
 
                 for entryId in ids do
                     match Map.tryFind entryId entries with
                     | None -> skipped.Add SkipNotFound
                     | Some entry when isHeldAsPossibleDuplicate entry -> skipped.Add SkipPossibleDuplicate
                     | Some entry ->
-                        match categoryNotChangeable entry with
+                        match categoryNotChangeable withoutYnab entry with
                         | Some reason -> skipped.Add reason
                         | None ->
                             if categorizationIdentity entry.Category entry.Splits = categorizationIdentity newCategory [] then
@@ -3758,7 +3773,7 @@ let retryCategorizationWriteBack
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry when entry.CategorizationWriteBackFailure.IsNone -> return Ok CategoryNotSent
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, der alte Fehlschlag bleibt stehen.
             | Some _ when push.IsNone -> return Ok CategoryNotSent
@@ -3998,10 +4013,13 @@ let private resolveSplitNames
         | None -> Ok (None, resolved |> List.choose (function Ok l -> Some l | Error _ -> None))
 
 /// Warum eine Buchung nicht aufgeteilt oder in ihrem Split geändert werden kann (ADR 0058,
-/// Punkt 6 und 7), oder `None`. Rein.
-let splitNotChangeableReason (entry: Entry) : string option =
-    if entry.DeletedInYnab then Some "Die Buchung ist in YNAB gelöscht"
-    elif entry.Cleared = Reconciled then Some "Abgeglichene Buchungen lassen sich nicht aufteilen"
+/// Punkt 6 und 7), oder `None`. `withoutYnab` ist der Schalter „ohne YNAB“ für das Wort des Löschgrunds
+/// (ledger-k2p9w). Rein.
+let splitNotChangeableReason (withoutYnab: bool) (entry: Entry) : string option =
+    match entry.Removal with
+    | Some removal -> Some (removedRefusal withoutYnab removal)
+    | None ->
+    if entry.Cleared = Reconciled then Some "Abgeglichene Buchungen lassen sich nicht aufteilen"
     elif entry.Category.IsNone
          && List.isEmpty entry.Splits
          && (entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome) then
@@ -4037,9 +4055,9 @@ let foreignImportIdChangeReason =
 /// nicht mehr zurücknehmen, der Client lässt "Rückgängig" dann weg). `isTracking` und
 /// `importId` kommen von außen (Konten-Abruf, Verknüpfungen), die Funktion bleibt rein.
 /// `None`, wenn nichts gesperrt und nichts offen ist.
-let splitLocksOf (isTracking: bool) (importId: string option) (entry: Entry) : SplitLocks option =
+let splitLocksOf (withoutYnab: bool) (isTracking: bool) (importId: string option) (entry: Entry) : SplitLocks option =
     let cannotSplit =
-        match splitNotChangeableReason entry with
+        match splitNotChangeableReason withoutYnab entry with
         | Some reason -> Some reason
         | None -> if isTracking then Some trackingSplitReason else None
 
@@ -4310,7 +4328,10 @@ let private pushSplitState
 // Betrag ändern: Sperren (ADR 0092, ledger-m7mye)
 // ============================================
 
-let amountDeletedReason = "In YNAB gelöscht, der Betrag lässt sich nicht ändern"
+/// Der Sperrgrund für den Betrag einer Buchung, die nicht mehr zählt, etwa „Gelöscht, der Betrag lässt sich nicht
+/// ändern“ (ledger-k2p9w).
+let amountRemovedReason (removal: EntryRemovalView) : string =
+    removedLockReason removal "der Betrag lässt sich nicht ändern"
 let amountReconciledReason = "Abgeglichen, der Betrag lässt sich nicht ändern"
 let amountNotInYnabReason = "Noch nicht in YNAB, der Betrag lässt sich erst danach ändern"
 /// Ein Übertrag, dessen Gegenbuchung BB noch nicht kennt (ledger-t4rk8): BB könnte sie nach dem
@@ -4337,16 +4358,23 @@ let private isWholeTransfer (entry: Entry) : bool =
 /// 2026-11-10), oder `None`. Die eine Quelle der Regel: die Befehle (`setEntryAmount`,
 /// `setEntrySplitsWithAmount`) und der Lesepfad (`LedgerEntryView.AmountLockReason`) lesen beide
 /// diese Funktion. `partner` ist die Gegenbuchung eines Übertrags (`TransferEntryId` aufgelöst).
-/// Gesperrt sind in YNAB gelöschte, abgeglichene und auf YNAB wartende Buchungen (nicht verknüpft bei
+/// Gesperrt sind Buchungen, die nicht mehr zählen (mit dem Wort ihres Grunds, `withoutYnab` ist der Schalter „ohne
+/// YNAB“, ledger-k2p9w), abgeglichene und auf YNAB wartende Buchungen (nicht verknüpft bei
 /// aktivem YNAB-Ziel, `ynabTargetActive`, ADR 0112 Punkt 4); bei einem
 /// Übertrag zusätzlich: Gegenbuchung nicht im Kassenbuch, Gegenbuchung einer Aufteilung (der
-/// Partner ist aufgeteilt, YNAB antwortet 400), Gegenbuchung in YNAB gelöscht oder abgeglichen
+/// Partner ist aufgeteilt, YNAB antwortet 400), Gegenbuchung weggenommen oder abgeglichen
 /// (YNAB änderte ihren Betrag mit); zuletzt eine Buchung, deren Kategorie oder Aufteilung noch
 /// nicht in YNAB angekommen ist und die in BB oder in YNAB aufgeteilt ist (YNAB ignoriert den
 /// Betrag einer Split-Buchung still, ADR 0058). Die Sperre für Überträge mit einem Tracking-Konto
 /// braucht die YNAB-Kontenliste und sitzt deshalb im Befehl (`setEntryAmount`) und im Lesepfad
 /// (`ReadModel.withTransferTrackingLock`). Rein.
-let amountNotChangeableReason (ynabTargetActive: bool) (entry: Entry) (partner: Entry option) : string option =
+let amountNotChangeableReason
+    (withoutYnab: bool)
+    (ynabTargetActive: bool)
+    (entry: Entry)
+    (partner: Entry option)
+    : string option =
+    let removed (removal: EntryRemoval) = Some (amountRemovedReason (removalShown withoutYnab removal))
     let splitPending =
         match entry.CategorizationWriteBackFailure with
         | Some failure -> not (List.isEmpty entry.Splits) || not (List.isEmpty failure.BaselineSplits)
@@ -4358,11 +4386,13 @@ let amountNotChangeableReason (ynabTargetActive: bool) (entry: Entry) (partner: 
             match partner with
             | None -> Some amountTransferUnlinkedReason
             | Some p when not (List.isEmpty p.Splits) -> Some amountSplitCounterpartReason
-            | Some p when p.DeletedInYnab -> Some amountDeletedReason
+            | Some (Removed removal) -> removed removal
             | Some p when p.Cleared = Reconciled -> Some amountReconciledReason
             | Some _ -> None
-    if entry.DeletedInYnab then Some amountDeletedReason
-    elif entry.Cleared = Reconciled then Some amountReconciledReason
+    match entry.Removal with
+    | Some removal -> removed removal
+    | None ->
+    if entry.Cleared = Reconciled then Some amountReconciledReason
     elif ynabTargetActive && not entry.LinkedToYnab then Some amountNotInYnabReason
     elif partnerReason.IsSome then partnerReason
     elif splitPending then Some amountSplitPendingReason
@@ -4461,13 +4491,14 @@ let private changeSplits
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
                 let! partner = loadTransferPartner entry
+                let! withoutYnab = withoutYnabNow ()
                 let amountLock =
                     match newAmount with
                     | None -> None
                     | Some _ when List.isEmpty entry.Splits ->
                         Some amountNotSplitReason
-                    | Some _ -> amountNotChangeableReason tools.IsSome entry partner
-                match amountLock, splitNotChangeableReason entry with
+                    | Some _ -> amountNotChangeableReason withoutYnab tools.IsSome entry partner
+                match amountLock, splitNotChangeableReason withoutYnab entry with
                 | Some reason, _ -> return Error reason
                 | None, Some reason -> return Error reason
                 | None, None ->
@@ -4661,7 +4692,7 @@ let retryCategorizationOrSplitWriteBack
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, Split- und
             // Übertrags-Werkzeuge bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
             | Some _ when categoryPush.IsNone -> return Ok CategoryNotSent
@@ -4810,7 +4841,7 @@ let deleteEntry
                     match! Ledger.Persistence.loadEntry entryId with
                     | None -> return Error "Buchung nicht gefunden"
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-                    | Some entry when entry.DeletedInYnab -> return Error entryDeleteDeletedText
+                    | Some (Removed removal) -> return! refuseRemoved removal
                     | Some entry when entry.Cleared = Reconciled -> return Error entryDeleteReconciledText
                     | Some entry when entry.PendingReplacement.IsSome ->
                         return Error (if deleteInYnab.IsSome then replacementPendingText else replacementPendingWithoutYnabReason)
@@ -4918,7 +4949,7 @@ let private restoreSplitGroupWithoutYnab
                 }
         let counterparts = group.Counterparts |> List.map snd
         match splitDeletion with
-        | Some deleted when split.DeletedInYnab ->
+        | Some deleted when split.Removal.IsSome ->
             let lineCount =
                 max (List.length (splitTransferLines split.Splits)) (List.length (splitTransferLines deleted.Splits))
             let others = (if split.Id = acting.Id then [] else [ split ]) @ counterparts
@@ -5021,7 +5052,7 @@ let restoreDeletedEntry
                     | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                     // ledger-nkwqb: eine in YNAB zusammengelegte Buchung lässt sich nicht neu anlegen.
                     | Some entry when entry.MergedIntoEntryId.IsSome -> return Error entryRestoreMergedText
-                    | Some entry when not entry.DeletedInYnab -> return Error entryRestoreNotDeletedInBbText
+                    | Some entry when entry.Removal.IsNone -> return Error entryRestoreNotDeletedInBbText
                     | Some entry ->
                         let! recorded = Ledger.Persistence.loadEventsForEntry entryId
                         let events = recorded |> List.map (fun r -> r.Event)
@@ -5218,7 +5249,7 @@ let private changeFlag
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry ->
                 match resolveTarget entry with
                 | Error reason -> return Error reason
@@ -5304,7 +5335,7 @@ let retryFlagWriteBack
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry when entry.FlagWriteBackFailure.IsNone -> return Ok FlagNotSent
             | Some entry ->
                 let baseline = flagBaseline entry (flagPairOf entry)
@@ -5442,7 +5473,7 @@ let setEntryMemo
                 match! Ledger.Persistence.loadEntry entryId with
                 | None -> return Error "Buchung nicht gefunden"
                 | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-                | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+                | Some (Removed removal) -> return! refuseRemoved removal
                 | Some entry ->
                     let previous = memoKey entry.Memo
                     if newMemo = previous then
@@ -5496,7 +5527,7 @@ let retryMemoWriteBack
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error "Die Buchung ist in YNAB gelöscht"
+            | Some (Removed removal) -> return! refuseRemoved removal
             | Some entry when entry.MemoWriteBackFailure.IsNone -> return Ok MemoNotSent
             | Some entry ->
                 let baseline = memoBaseline entry (memoKey entry.Memo)
@@ -5522,9 +5553,9 @@ let describePayeePushError (error: YnabError) : string =
 
 /// Warum sich der Payee dieser Buchung nicht ändern lässt (`Shared.Domain.payeeLockReason`). Auf YNAB
 /// wartet sie nur mit YNAB-Ziel (`ynabTargetActive`, ADR 0112 Punkt 4).
-let payeeNotChangeableReason (ynabTargetActive: bool) (entry: Entry) : string option =
+let payeeNotChangeableReason (withoutYnab: bool) (ynabTargetActive: bool) (entry: Entry) : string option =
     payeeLockReason
-        entry.DeletedInYnab
+        (entry.Removal |> Option.map (removalShown withoutYnab))
         (ynabTargetActive && not entry.LinkedToYnab)
         (entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome)
 
@@ -5603,7 +5634,8 @@ let setEntryPayee
                 | None -> return Error "Buchung nicht gefunden"
                 | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
                 | Some entry ->
-                    match payeeNotChangeableReason push.IsSome entry with
+                    let! withoutYnab = withoutYnabNow ()
+                    match payeeNotChangeableReason withoutYnab push.IsSome entry with
                     | Some reason -> return Error reason
                     | None ->
                         let previous = entry.Payee
@@ -5650,7 +5682,8 @@ let retryPayeeWriteBack
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
             | Some entry ->
-                match payeeNotChangeableReason push.IsSome entry with
+                let! withoutYnab = withoutYnabNow ()
+                match payeeNotChangeableReason withoutYnab push.IsSome entry with
                 | Some reason -> return Error reason
                 | None when entry.PayeeWriteBackFailure.IsNone -> return Ok PayeeNotSent
                 | None ->
@@ -5796,11 +5829,14 @@ let private amountLockReason
     (entry: Entry)
     (partner: Entry option)
     : Async<string option> =
-    match amountNotChangeableReason ynabTargetActive entry partner, partner, isTrackingAccount with
-    | None, Some p, Some isTracking when isWholeTransfer entry -> transferTrackingLock isTracking entry p
-    | None, Some _, None when ynabTargetActive && isWholeTransfer entry ->
-        async.Return (Some (accountCheckFailedText (YnabError.Unauthorized "No YNAB token configured")))
-    | reason, _, _ -> async.Return reason
+    async {
+        let! withoutYnab = withoutYnabNow ()
+        match amountNotChangeableReason withoutYnab ynabTargetActive entry partner, partner, isTrackingAccount with
+        | None, Some p, Some isTracking when isWholeTransfer entry -> return! transferTrackingLock isTracking entry p
+        | None, Some _, None when ynabTargetActive && isWholeTransfer entry ->
+            return Some (accountCheckFailedText (YnabError.Unauthorized "No YNAB token configured"))
+        | reason, _, _ -> return reason
+    }
 
 /// Der Betrag eines ganzen Übertrags ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig in
 /// `setEntryAmount`: dieselben Sperren wie im Lesepfad (`amountNotChangeableReason` ohne Ziel), dazu muss BB die andere
@@ -5810,7 +5846,8 @@ let private amountLockReason
 let private transferAmountWithoutYnab (now: DateTime) (entry: Entry) (newAmount: decimal) : Async<Result<AmountOutcome, string>> =
     async {
         let! loaded = loadTransferPartner entry
-        match amountNotChangeableReason false entry loaded, wholeTransferPartner entry loaded with
+        let! withoutYnab = withoutYnabNow ()
+        match amountNotChangeableReason withoutYnab false entry loaded, wholeTransferPartner entry loaded with
         | Some reason, _ -> return Error reason
         | None, None -> return Error amountTransferUnlinkedReason
         | None, Some partner ->
@@ -5950,7 +5987,9 @@ let retryAmountWriteBack
             match! Ledger.Persistence.loadEntry entryId with
             | None -> return Error "Buchung nicht gefunden"
             | Some entry when isHeldAsPossibleDuplicate entry -> return Error possibleDuplicateLockedText
-            | Some entry when entry.DeletedInYnab -> return Error amountDeletedReason
+            | Some (Removed removal) ->
+                let! withoutYnab = withoutYnabNow ()
+                return Error (amountRemovedReason (removalShown withoutYnab removal))
             // Ohne YNAB-Ziel (ADR 0112 Punkt 3): kein Aufruf, kein Ereignis, kein Spiegel, die Split-Werkzeuge
             // bleiben ungerufen, ein alter Fehlschlag bleibt stehen.
             | Some _ when push.IsNone || tools.IsNone -> return Ok AmountNotSent
@@ -6038,7 +6077,7 @@ let private changeFlagBatch
                 match Map.tryFind entryId entries with
                 | None -> failed <- failed + 1
                 | Some entry when isHeldAsPossibleDuplicate entry -> held <- held + 1
-                | Some entry when entry.DeletedInYnab -> failed <- failed + 1
+                | Some (Removed _) -> failed <- failed + 1
                 | Some entry ->
                     match resolveTarget entry with
                     | None -> unchanged <- unchanged + 1

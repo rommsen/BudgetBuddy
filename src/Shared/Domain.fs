@@ -1166,6 +1166,52 @@ type PossibleDuplicateView = {
 /// (ADR 0093 Punkt 6). Client und Server zeigen denselben Wortlaut.
 let possibleDuplicateLockedText = "Die Buchung ist vielleicht doppelt. Erst entscheiden: Ist neu oder verwerfen."
 
+/// Warum eine Buchung nicht mehr zählt, wie BB es nennt (ledger-k2p9w). Der Server übersetzt den Grund aus dem Zustand
+/// (`Ledger.Domain.removalShown`): eine vom Spiegel gesehene Löschung heißt `RemovedInYnab`, bis Roman auf „ohne YNAB“
+/// umgeschaltet hat, danach `RemovedDeleted`. Eine Gegenbuchung, die BB mit weggenommen hat, heißt wie ihr Partner
+/// (gelöscht oder verworfen) oder `RemovedTransferCleared`.
+type EntryRemovalView =
+    /// In BB gelöscht, nach dem Umschalten auch eine in YNAB gesehene Löschung.
+    | RemovedDeleted
+    /// Erfassung verworfen („Rückgängig“).
+    | RemovedDiscarded
+    /// Als doppelt verworfen (ADR 0093 Punkt 4).
+    | RemovedAsDuplicate
+    /// In YNAB mit einer anderen Buchung zusammengelegt.
+    | RemovedMerged
+    /// Der Spiegel hat die Löschung in YNAB gesehen, BB läuft noch mit YNAB.
+    | RemovedInYnab
+    /// Gegenbuchung eines Übertrags, den Roman aufgehoben hat.
+    | RemovedTransferCleared
+
+/// Das Wort für den Grund, klein wie in der Marke: „gelöscht“, „verworfen“, „als doppelt verworfen“,
+/// „zusammengelegt“, „in YNAB gelöscht“, „Übertrag aufgehoben“. Die eine Stelle dieser Wörter für Client und Server.
+let removalWord (removal: EntryRemovalView) : string =
+    match removal with
+    | RemovedDeleted -> "gelöscht"
+    | RemovedDiscarded -> "verworfen"
+    | RemovedAsDuplicate -> "als doppelt verworfen"
+    | RemovedMerged -> "zusammengelegt"
+    | RemovedInYnab -> "in YNAB gelöscht"
+    | RemovedTransferCleared -> "Übertrag aufgehoben"
+
+/// Das Wort am Satzanfang: „Gelöscht“, „In YNAB gelöscht“.
+let removalWordAtStart (removal: EntryRemovalView) : string =
+    let word = removalWord removal
+    word.Substring(0, 1).ToUpperInvariant() + word.Substring 1
+
+/// Der Satz, mit dem ein schreibender Kassenbuch-Befehl eine Buchung ablehnt, die nicht mehr zählt:
+/// „Die Buchung ist gelöscht“, „Die Buchung ist mit einer anderen zusammengelegt“, „Der Übertrag ist aufgehoben“.
+let removedRefusalText (removal: EntryRemovalView) : string =
+    match removal with
+    | RemovedMerged -> "Die Buchung ist mit einer anderen zusammengelegt"
+    | RemovedTransferCleared -> "Der Übertrag ist aufgehoben"
+    | other -> $"Die Buchung ist {removalWord other}"
+
+/// Ein Sperrgrund „<Wort>, <was nicht geht>“, etwa „Verworfen, das Memo lässt sich nicht ändern“.
+let removedLockReason (removal: EntryRemovalView) (whatIsLocked: string) : string =
+    $"{removalWordAtStart removal}, {whatIsLocked}"
+
 /// Eine Buchung, wie die Kassenbuch-Seite sie zeigt.
 type LedgerEntryView = {
     Id: Guid
@@ -1195,9 +1241,9 @@ type LedgerEntryView = {
     Splits: TransactionSplit list
     /// Woher die Buchung stammt: der Actor ihres ersten Ereignisses.
     Origin: LedgerOrigin
-    /// In YNAB geloescht. Die Buchung bleibt sichtbar und traegt ein Kennzeichen;
-    /// sie zaehlt nicht mehr zum Kontostand (ADR 0013).
-    DeletedInYnab: bool
+    /// Warum die Buchung nicht mehr zählt (ledger-k2p9w), schon vom Server benannt; `None`, solange sie zählt. Die
+    /// Buchung bleibt sichtbar und trägt das Wort des Grunds als Marke; sie zählt nicht mehr zum Kontostand (ADR 0013).
+    Removal: EntryRemovalView option
     /// Abgeglichen (`cleared = reconciled`, ledger-z6sya): das Detail bietet dann kein
     /// "Buchung löschen" an (ADR 0092 Punkt 1).
     Reconciled: bool
@@ -1624,20 +1670,23 @@ let payeeKey (payee: string option) : string option =
     |> Option.map (fun p -> p.Trim().ToLowerInvariant())
     |> Option.filter (fun p -> p <> "")
 
-let payeeDeletedReason = "In YNAB gelöscht, der Payee lässt sich nicht ändern"
+/// Sperrgrund für den Payee einer Buchung, die nicht mehr zählt, etwa „Gelöscht, der Payee lässt sich nicht ändern“.
+let payeeRemovedReason (removal: EntryRemovalView) : string =
+    removedLockReason removal "der Payee lässt sich nicht ändern"
 let payeeNotInYnabReason = "Noch nicht mit YNAB verknüpft, der Payee lässt sich erst danach ändern"
 let payeeTransferReason = "Ein Übertrag, der Payee ist dort das Zielkonto"
 
 /// Warum sich der Payee einer Buchung nicht ändern lässt, oder `None`. Die eine Quelle der Regel:
 /// der Befehl `setEntryPayee` (mit dem Zustand der Buchung) und das Detail im Client (mit
-/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind in YNAB gelöschte, auf YNAB wartende
+/// `LedgerEntryView`) lesen beide diese Funktion. Gesperrt sind Buchungen, die nicht mehr zählen (mit dem Wort ihres Grunds), auf YNAB wartende
 /// (nicht verknüpft bei aktivem YNAB-Ziel, ADR 0112 Punkt 4; auch ein gehaltenes mögliches Duplikat nach ADR 0093) und
 /// Überträge (ADR 0089). Abgeglichene bleiben änderbar: der Payee ändert keinen Saldo (Roman, 2026-11-11).
-let payeeLockReason (deletedInYnab: bool) (awaitsYnab: bool) (isTransfer: bool) : string option =
-    if deletedInYnab then Some payeeDeletedReason
-    elif awaitsYnab then Some payeeNotInYnabReason
-    elif isTransfer then Some payeeTransferReason
-    else None
+let payeeLockReason (removal: EntryRemovalView option) (awaitsYnab: bool) (isTransfer: bool) : string option =
+    match removal with
+    | Some r -> Some (payeeRemovedReason r)
+    | None when awaitsYnab -> Some payeeNotInYnabReason
+    | None when isTransfer -> Some payeeTransferReason
+    | None -> None
 
 /// Hat der Befehl den Payee geändert? `PayeeUnchanged`: Ziel gleich Ist, weder Ereignis noch
 /// YNAB-Aufruf.
@@ -1767,7 +1816,8 @@ type CategoryChangeOutcome = {
 /// PATCH). Die Gründe entsprechen den Ablehnungen von `setEntryCategory` (ADR 0055,
 /// Punkt 7) plus dem Fall, dass die Buchung nicht mehr existiert.
 type CategorySkipReason =
-    | SkipDeletedInYnab
+    /// Die Buchung zählt nicht mehr, mit dem Grund, wie BB ihn nennt (ledger-k2p9w).
+    | SkipRemoved of EntryRemovalView
     | SkipSplit
     | SkipSplitNotAdjusted
     | SkipTransfer
@@ -1804,9 +1854,12 @@ type LedgerHistoryLine = {
     /// Der Betrag der Buchung, den der Eintrag setzt (ledger-zfj78, Styleguide §7.11): beim Anlegen (Spiegel,
     /// Comdirect-Import, Quick Add, Bob) der Betrag, bei einer Betragsänderung der neue. Sonst `None`.
     Amount: Money option
+    /// Der Eintrag hat die Buchung weggenommen (ledger-k2p9w): vorher zählte sie, danach nicht mehr (gelöscht,
+    /// verworfen, zusammengelegt). Die Hinweisleiste im Detail nimmt den Zeitpunkt aus dem letzten solchen Eintrag.
+    Removes: bool
 }
 
-/// Kontostand: die Summe der **nicht** in YNAB geloeschten Buchungen (ADR 0016).
+/// Kontostand: die Summe der Buchungen, die zählen (ADR 0016).
 ///
 /// Bewusst hier in F# summiert und nie per SQL-`SUM` oder `CAST(amount AS REAL)`:
 /// die Betraege liegen als exakter Dezimal-Text im Log und im Zustand, damit ein
@@ -1816,7 +1869,7 @@ type LedgerHistoryLine = {
 /// Die Waehrung ist die der ersten mitzaehlenden Buchung; ohne Buchungen bleibt der
 /// Stand null in `fallbackCurrency`.
 let ledgerBalance (fallbackCurrency: string) (entries: LedgerEntryView list) : Money =
-    let counted = entries |> List.filter (fun e -> not e.DeletedInYnab)
+    let counted = entries |> List.filter (fun e -> e.Removal.IsNone)
     let currency =
         counted
         |> List.tryHead
@@ -2061,13 +2114,14 @@ type ReviewMarkRestoreItem = {
 }
 
 /// Der Rohwert einer Buchung, wie ihn die Kontostaende-Abfrage braucht: Konto, Betrag
-/// und ob sie in YNAB geloescht ist. Bewusst kein `LedgerEntryView`: die
+/// und ob sie nicht mehr zählt (gelöscht, verworfen, zusammengelegt). Bewusst kein `LedgerEntryView`: die
 /// Kontostaende-Leiste laedt nicht die volle Buchungsliste, sie braucht nur so viel,
 /// wie der Kontostand verlangt (ADR 0016: Summe der nicht geloeschten Buchungen).
 type LedgerBalanceInput = {
     AccountId: Guid
     Amount: Money
-    DeletedInYnab: bool
+    /// Die Buchung zählt nicht mehr (`ledger_entries.removed`, ledger-k2p9w).
+    Removed: bool
 }
 
 /// Ein Konto mit seinem Kontostand, wie die Kontostaende-Leiste ihn braucht.
@@ -2099,7 +2153,7 @@ type BankComparisonView = {
 /// sichtbaren Ausschnitt (Akzeptanzkriterium ledger-b1xwe).
 let ledgerBalancesByAccount (fallbackCurrency: string) (inputs: LedgerBalanceInput list) : Map<Guid, Money> =
     inputs
-    |> List.filter (fun i -> not i.DeletedInYnab)
+    |> List.filter (fun i -> not i.Removed)
     |> List.groupBy (fun i -> i.AccountId)
     |> List.map (fun (accountId, group) -> accountId, sumMoney fallbackCurrency (group |> List.map (fun i -> i.Amount)))
     |> Map.ofList

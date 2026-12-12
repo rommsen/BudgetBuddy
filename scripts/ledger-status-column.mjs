@@ -67,7 +67,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     SplitCategoryGroupNames: [],
     Splits: [],
     Origin: "MirroredFromYnab",
-    DeletedInYnab: false,
+    Removal: null,
     Reconciled: false,
     NeedsReview: false,
     Flag: "NoFlag",
@@ -128,15 +128,15 @@ export function buildEntriesFixture(accountId, fillerCount = 40) {
     buildEntryFixture(accountId, 1, { Payee: SIX_CASE_PAYEES.baseline }),
     buildEntryFixture(accountId, 2, { Payee: SIX_CASE_PAYEES.needsReview, NeedsReview: true }),
     buildEntryFixture(accountId, 3, { Payee: SIX_CASE_PAYEES.needsReviewAskLena, NeedsReview: true, Flag: "AskLena" }),
-    buildEntryFixture(accountId, 4, { Payee: SIX_CASE_PAYEES.needsReviewDeleted, NeedsReview: true, DeletedInYnab: true }),
-    buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, DeletedInYnab: true }),
+    buildEntryFixture(accountId, 4, { Payee: SIX_CASE_PAYEES.needsReviewDeleted, NeedsReview: true, Removal: "RemovedInYnab" }),
+    buildEntryFixture(accountId, 5, { Payee: SIX_CASE_PAYEES.deletedOnly, Removal: "RemovedInYnab" }),
     buildEntryFixture(accountId, 6, { Payee: SIX_CASE_PAYEES.markedOnly, Flag: "Marked" }),
     buildEntryFixture(accountId, 7, { Payee: SIX_CASE_PAYEES.needsReviewMarked, NeedsReview: true, Flag: "Marked" }),
     buildEntryFixture(accountId, 8, { Payee: SIX_CASE_PAYEES.needsReviewNotInYnab, NeedsReview: true, LinkedToYnab: false }),
     ...Array.from({ length: fillerCount }, (_, i) => buildEntryFixture(accountId, 9 + i, { Payee: `Blindgänger ${9 + i}` })),
   ];
   const needsReviewCount = entries.filter((e) => e.NeedsReview).length;
-  const deletedCount = entries.filter((e) => e.DeletedInYnab).length;
+  const deletedCount = entries.filter((e) => e.Removal != null).length;
   const totalAmount = entries.reduce((sum, e) => sum + e.Amount.Amount, 0);
   return {
     Entries: entries,

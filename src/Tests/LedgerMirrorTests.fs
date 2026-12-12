@@ -233,7 +233,7 @@ let observeTests =
             match observe (context entryId) (Some state) deletedObs with
             | [ { Body = EntryDeletionObservedInYnab } as event ] ->
                 let afterDeletion = apply (Some state) event
-                Expect.isTrue afterDeletion.DeletedInYnab "Zustand traegt das Flag"
+                Expect.isTrue afterDeletion.Removal.IsSome "Zustand traegt das Flag"
                 Expect.equal afterDeletion.Amount state.Amount "die Buchung bleibt lesbar"
                 Expect.isEmpty
                     (observe (context entryId) (Some afterDeletion) deletedObs)
@@ -843,7 +843,7 @@ let mirrorRunTests =
 
             let entry = loadEntry entryId |> Async.RunSynchronously
             Expect.isSome entry "die Buchung steht weiter im Kassenbuch"
-            Expect.isTrue entry.Value.DeletedInYnab "mit dem Loeschungs-Flag"
+            Expect.isTrue entry.Value.Removal.IsSome "mit dem Loeschungs-Flag"
             Expect.equal entry.Value.Amount obs.Amount "und weiter lesbaren Zahlen"
             Expect.contains
                 (loadEventsForEntry entryId |> Async.RunSynchronously |> List.map (fun e -> e.EventType))

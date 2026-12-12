@@ -26,7 +26,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = false
       Flag = NoFlag
       IsTransfer = false
@@ -71,7 +71,7 @@ let deleteVisibilityTests =
         testCase "nicht bei abgeglichen" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Reconciled = true }) "abgeglichen"
         testCase "nicht bei gelöscht" <| fun () ->
-            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with DeletedInYnab = true }) "gelöscht"
+            Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with Removal = Some RemovedInYnab }) "gelöscht"
         testCase "nicht bei Noch nicht in YNAB" <| fun () ->
             Expect.isFalse (Components.Ledger.View.detailDeleteVisible { entryOf 1 with LinkedToYnab = false; AwaitsYnab = true }) "nicht verknüpft"
     ]
@@ -176,7 +176,7 @@ let deletedRowTests =
 
         testCase "mit „gelöschte zeigen“ bleibt es eine Zeile, keine zweite" <| fun () ->
             let row = deletedRowOf 2 1 (Some 3)
-            let stillThere = [ entryOf 1; { entryOf 2 with DeletedInYnab = true }; entryOf 3 ]
+            let stillThere = [ entryOf 1; { entryOf 2 with Removal = Some RemovedInYnab }; entryOf 3 ]
             let placed = Components.Ledger.State.withDeletedPlaced (Some row) stillThere
             Expect.equal (placed |> List.map (fun e -> e.Id)) [ idOf 1; idOf 2; idOf 3 ] "eine Zeile"
 

@@ -348,7 +348,7 @@ let transferCommandTests =
             let entry = entryOf entryId
             Expect.equal entry.TransferAccountId (Some accounts.Target) "Zustand: Ziel"
             Expect.isNone entry.Category "Zustand: ohne Kategorie"
-            let view = Ledger.QueryHandlers.getLedgerEntry true (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.isTrue view.IsTransfer "die Liste zeigt einen Übertrag"
             Expect.equal view.TransferAccountId (Some (let (YnabAccountId g) = accounts.Target in g)) "Detail kennt das Ziel"
 
@@ -468,7 +468,7 @@ let transferCommandTests =
             let failure = (entryOf entryId).CategorizationWriteBackFailure |> Option.get
             Expect.equal failure.BaselineCategory (Some catA) "Baseline: Kategorie A"
             Expect.isNone failure.BaselineTransferAccountId "Baseline: kein Übertrag"
-            let view = Ledger.QueryHandlers.getLedgerEntry true (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry true false (let (EntryId g) = entryId in g) |> Async.RunSynchronously |> Option.get
             Expect.equal view.CategorizationWriteBackFailure (Some reason) "das Detail zeigt den Grund"
             let ok = TransferProbe(Ok ())
             let retried =

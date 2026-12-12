@@ -156,7 +156,7 @@ let readTests =
             let balanceInputs =
                 loadAmountsForBalances () |> run
                 |> List.filter (fun (id, _, _) -> id = accountGuid)
-                |> List.map (fun (id, amount, deleted) -> { AccountId = id; Amount = amount; DeletedInYnab = deleted })
+                |> List.map (fun (id, amount, deleted) -> { AccountId = id; Amount = amount; Removed = deleted })
             Expect.equal
                 (ledgerBalancesByAccount "EUR" balanceInputs |> Map.tryFind accountGuid)
                 (Some (eur -50m))
@@ -167,7 +167,7 @@ let readTests =
             let notInYnab = Ledger.QueryHandlers.getEntriesNotInYnab true |> run
             Expect.isFalse (notInYnab |> List.exists (fun e -> e.EntryId = entryGuid)) "nicht unter Buchung nicht in YNAB"
             Expect.equal (countNeedsReviewEntries (Some account) |> run) 1 "zu prüfen"
-            let view = Ledger.QueryHandlers.getLedgerEntry true entryGuid |> run |> Option.get
+            let view = Ledger.QueryHandlers.getLedgerEntry true false entryGuid |> run |> Option.get
             Expect.equal
                 view.PossibleDuplicate
                 (Some { Reason = heldPayload.Reason

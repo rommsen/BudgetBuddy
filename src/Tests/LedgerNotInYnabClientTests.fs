@@ -54,8 +54,8 @@ let statusMarkTests =
 
         testCase "eine gelöschte Buchung bleibt gelöscht, auch wenn sie nicht verknüpft ist" <| fun () ->
             Expect.equal
-                (rowStatusMark { entry 1 false with DeletedInYnab = true })
-                RowDeleted
+                (rowStatusMark { entry 1 false with Removal = Some RemovedInYnab })
+                (RowRemoved RemovedInYnab)
                 "gelöscht vor Nicht in YNAB"
     ]
 

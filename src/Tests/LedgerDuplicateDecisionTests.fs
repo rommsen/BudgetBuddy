@@ -82,7 +82,7 @@ let private balanceOf (account: LedgerAccountId) : Money option =
     let (LedgerAccountId accountGuid) = account
     loadAmountsForBalances () |> run
     |> List.filter (fun (id, _, _) -> id = accountGuid)
-    |> List.map (fun (id, amount, deleted) -> { AccountId = id; Amount = amount; DeletedInYnab = deleted })
+    |> List.map (fun (id, amount, deleted) -> { AccountId = id; Amount = amount; Removed = deleted })
     |> ledgerBalancesByAccount "EUR"
     |> Map.tryFind accountGuid
 
@@ -108,7 +108,7 @@ let private pageIdsOf (account: LedgerAccountId) (includeDeleted: bool) : Guid l
           AmountMax = None
           AmountDirection = AllDirections
           Sort = LedgerSort.defaultSort }
-    (Ledger.QueryHandlers.getLedgerEntriesPage true query |> run).Entries |> List.map (fun e -> e.Id)
+    (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> run).Entries |> List.map (fun e -> e.Id)
 
 let private discardedPayload : EntryDiscardedAsDuplicateInBbPayload =
     { MatchedYnabTransactionId = Some heldPayload.MatchYnabTransactionId; MatchedEntryId = heldPayload.MatchEntryId }
@@ -144,9 +144,9 @@ let domainTests =
                 |> Option.get
             let confirmed = apply (Some held) (ev entryId UserInBb EntryConfirmedAsNewInBb)
             Expect.isNone confirmed.PossibleDuplicate "wartet nicht mehr"
-            Expect.isFalse confirmed.DeletedInYnab "zählt"
+            Expect.isFalse confirmed.Removal.IsSome "zählt"
             let discarded = apply (Some held) (ev entryId UserInBb (EntryDiscardedAsDuplicateInBb discardedPayload))
-            Expect.isTrue discarded.DeletedInYnab "zählt nirgends"
+            Expect.isTrue discarded.Removal.IsSome "zählt nirgends"
             Expect.isTrue (isDiscardedAsDuplicate discarded) "verworfen"
             let revoked = apply (Some discarded) (ev entryId UserInBb EntryDiscardRevokedInBb)
             Expect.equal revoked held "wartet wieder wie vorher"

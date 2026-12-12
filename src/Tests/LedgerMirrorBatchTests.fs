@@ -173,7 +173,7 @@ let tests =
             Expect.equal (loaded ab).TransferEntryId (Some an) "erste Seite zeigt auf die zweite"
             Expect.equal (loaded an).TransferEntryId (Some ab) "zweite Seite zeigt auf die erste"
             Expect.equal (added replaced replacedBefore) [] "die Lösch-Beobachtung der ersetzten Id schreibt nichts"
-            Expect.isFalse (loaded replaced).DeletedInYnab "die ersetzte Buchung bleibt bestehen"
+            Expect.isFalse (loaded replaced).Removal.IsSome "die ersetzte Buchung bleibt bestehen"
     ]
 
 // ============================================

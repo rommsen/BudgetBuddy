@@ -117,7 +117,7 @@ let private allSorts =
     [ for f in [ SortByDate; SortByAmount; SortByPayee; SortByCategory; SortByAccount ] do
           for d in [ SortAsc; SortDesc ] -> sortOf f d ]
 
-let private page (q: LedgerEntryPageQuery) = getLedgerEntriesPage true q |> Async.RunSynchronously
+let private page (q: LedgerEntryPageQuery) = getLedgerEntriesPage true false q |> Async.RunSynchronously
 let private idsOnPage (q: LedgerEntryPageQuery) = (page q).Entries |> List.map (fun e -> e.Id)
 
 /// Alle Seiten nacheinander (kleine Seitengröße), ohne Ausgleich.

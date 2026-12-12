@@ -34,7 +34,7 @@ let private entryView (n: int) (needsReview: bool) : LedgerEntryView = {
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    DeletedInYnab = false
+    Removal = None
     NeedsReview = needsReview
     Flag = NoFlag
     IsTransfer = false
@@ -171,7 +171,7 @@ let private query (page: int) (removed: int) : LedgerEntryPageQuery = {
 }
 
 let private idsOf (q: LedgerEntryPageQuery) =
-    (getLedgerEntriesPage true q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
+    (getLedgerEntriesPage true false q |> Async.RunSynchronously).Entries |> List.map (fun e -> e.Id)
 
 [<Tests>]
 let serverTests =

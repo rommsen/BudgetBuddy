@@ -45,7 +45,7 @@ let private entryOf (n: int) (cat: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = false
       Flag = NoFlag
       IsTransfer = false
@@ -321,7 +321,7 @@ let textTests =
     testList "Kategorie setzen für die Auswahl: Texte (ledger-w29y6)" [
 
         testCase "Meldung: Aktion mit Zahl und Kategorie, zweite Zeile die übersprungenen mit Gründen (ledger-gwr9j)" <| fun () ->
-            let outcome = outcomeOf [ for n in 1..2 -> change n None CategorySent ] 1 [ SkipSplit; SkipTransfer; SkipDeletedInYnab ]
+            let outcome = outcomeOf [ for n in 1..2 -> change n None CategorySent ] 1 [ SkipSplit; SkipTransfer; SkipRemoved RemovedDeleted ]
             let note = categoryBatchFeedback (Some "Drogerie") outcome
             Expect.equal note.Action "2 Buchungen nach Drogerie verschoben" "Aktion"
             Expect.equal note.Detail (Some "4 übersprungen (Split, Übertrag, gelöscht, schon dort)") "Zusätze"

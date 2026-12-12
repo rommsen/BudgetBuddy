@@ -104,8 +104,8 @@ let keyTests =
                 (reasonOf { noColor with Selection = picked [ 1; 2 ] })
                 (selectionLenaDisabledReason noColor.LenaFlagColor)
                 "Auswahl ohne Farbe"
-            let deleted = modelWith [ { entry 1 -10m with DeletedInYnab = true } ]
-            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some lenaDeletedReason) "in YNAB gelöscht"
+            let deleted = modelWith [ { entry 1 -10m with Removal = Some RemovedInYnab } ]
+            Expect.equal (reasonOf { deleted with FocusedRow = Some (idOf 1) }) (Some (lenaRemovedReason RemovedInYnab)) "in YNAB gelöscht"
             let _, _, fine = Components.Ledger.State.update LenaKeyPressed { modelWith (rows 2) with FocusedRow = Some (idOf 1) }
             Expect.equal fine NoOp "mit Farbe keine Meldung"
 
@@ -268,7 +268,7 @@ let summaryTests =
             Expect.equal summary.Outflows -105m "Ausgaben je Buchung"
 
         testCase "in YNAB gelöschte Buchungen zählen, gehen aber in keine Summe ein" <| fun () ->
-            let summary = selectionSummaryOf [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with DeletedInYnab = true } ]
+            let summary = selectionSummaryOf [ category 1 "Strom" -95m false; { category 2 "Strom" -10m false with Removal = Some RemovedInYnab } ]
             Expect.equal summary.Count 2 "Anzahl"
             Expect.equal summary.Sum -95m "Summe ohne die gelöschte"
 

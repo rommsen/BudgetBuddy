@@ -27,7 +27,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = true
       Flag = NoFlag
       IsTransfer = false
@@ -63,7 +63,7 @@ let tests =
             Expect.equal (rowStatusMark (held 1)) RowPossibleDuplicate "Handy-Zeile"
             Expect.equal (payeeMarks (held 1)) [ PayeePossibleDuplicate ] "Payee-Zelle am PC"
             Expect.equal (rowStatusMark (entryOf 1)) RowNotInYnab "ohne Wartemarke wie bisher"
-            Expect.equal (rowStatusMark { held 1 with DeletedInYnab = true }) RowDeleted "gelöscht hat Vorrang"
+            Expect.equal (rowStatusMark { held 1 with Removal = Some RemovedInYnab }) (RowRemoved RemovedInYnab) "gelöscht hat Vorrang"
 
         testCase "das Detail zeigt die gelbe Leiste ohne Aktion" <| fun () ->
             Expect.equal (detailNoticeFor None NotAsked (held 1)) (Some PossibleDuplicateNotice) "Leiste"

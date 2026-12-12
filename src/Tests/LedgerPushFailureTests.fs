@@ -77,7 +77,7 @@ let private linkedEvent (actor: Actor) (entryId: EntryId) =
     eventAt later entryId actor (EntryLinkedToYnab { YnabTransactionId = "ynab-x" })
 
 let private viewOf (e: Entry) =
-    Ledger.QueryHandlers.ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e
+    Ledger.QueryHandlers.ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e
 
 // ============================================
 // Reine Domäne

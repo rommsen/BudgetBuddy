@@ -364,7 +364,7 @@ function ledgerEntries(accountId) {
     entry(3, { Payee: "PayPal Shop", ExternalLinks: [{ Label: "PayPal Activity", Url: "https://www.paypal.com/activities" }] }),
     entry(4, { Payee: LONG_PAYEE, Amount: eur(-12345.67), CategoryName: LONG_CATEGORY, CategoryGroupName: "Rücklagen mit einem langen Gruppennamen" }),
     entry(5, { Payee: "Rückfrage und Prüfung", NeedsReview: true, Flag: "AskLena" }),
-    entry(6, { Payee: "Gelöscht und zu prüfen", NeedsReview: true, DeletedInYnab: true }),
+    entry(6, { Payee: "Gelöscht und zu prüfen", NeedsReview: true, Removal: "RemovedAsDuplicate" }),
     entry(7, { Payee: "Markiert und zu prüfen", NeedsReview: true, Flag: "Marked" }),
     entry(8, { Payee: "Nicht in YNAB und zu prüfen", NeedsReview: true, LinkedToYnab: false }),
     entry(9, {
@@ -383,9 +383,9 @@ function ledgerEntries(accountId) {
 
 /// Drei Einträge der Historie (ledger-zfj78), ältester zuerst wie `getEntryHistory`; einer mit langem Satz.
 const DETAIL_HISTORY = [
-  { Sequence: 1, OccurredAt: "2026-11-06T18:39:00.0000000", Origin: "MirroredFromYnab", Description: "In YNAB gesehen: AMAZON PAYMENTS, -12,34 €", Amount: eur(-12.34) },
-  { Sequence: 2, OccurredAt: "2026-11-06T18:40:00.0000000", Origin: "DecidedByRule", Description: "Regel „Amazon“: Kategorie Lebensmittel gesetzt, ein langer Satz, der in der schmalen Spalte umbrechen muss", Amount: null },
-  { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", Description: "In BB als geprüft markiert", Amount: null },
+  { Sequence: 1, OccurredAt: "2026-11-06T18:39:00.0000000", Origin: "MirroredFromYnab", Description: "In YNAB gesehen: AMAZON PAYMENTS, -12,34 €", Amount: eur(-12.34), Removes: false },
+  { Sequence: 2, OccurredAt: "2026-11-06T18:40:00.0000000", Origin: "DecidedByRule", Description: "Regel „Amazon“: Kategorie Lebensmittel gesetzt, ein langer Satz, der in der schmalen Spalte umbrechen muss", Amount: null, Removes: false },
+  { Sequence: 3, OccurredAt: "2026-11-07T09:20:00.0000000", Origin: "DecidedInBb", Description: "In BB als geprüft markiert", Amount: null, Removes: false },
 ];
 
 /// Der Bankvergleich des gewählten Kontos (ledger-j7ke3): `abweichung` zeigt den Block mit großen Beträgen (Breite am PC,
@@ -914,7 +914,7 @@ export async function mockReview(page, queue) {
   await page.route("**/api/LedgerApi/discardDuplicateEntry", (r) => {
     const [id] = r.request().postDataJSON();
     state.calls.push({ endpoint: "discardDuplicateEntry", id });
-    state.byId.set(id, { ...state.byId.get(id), DeletedInYnab: true });
+    state.byId.set(id, { ...state.byId.get(id), Removal: "RemovedAsDuplicate" });
     return answer(r, { Ok: null });
   });
   return state;

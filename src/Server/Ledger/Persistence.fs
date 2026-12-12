@@ -105,6 +105,85 @@ type private StoredEventRow = EventStore.StoredEventRow
 [<CLIMutable>]
 type private ObservedPayloadRow = { stream_id: string; schema_version: int64; payload: string }
 
+/// Der Grund, warum eine Buchung nicht mehr zählt, als Text der Spalte `removal_reason` (ledger-k2p9w).
+let internal removalToText (removal: EntryRemoval) : string =
+    match removal with
+    | DeletedInBb -> "deleted_in_bb"
+    | DiscardedInBb -> "discarded_in_bb"
+    | DiscardedAsDuplicateInBb -> "discarded_as_duplicate_in_bb"
+    | MergedIntoOtherInYnab -> "merged_into_other_in_ynab"
+    | DeletionObservedInYnab -> "deletion_observed_in_ynab"
+    | CounterpartRemovedInBb PartnerDeleted -> "counterpart_partner_deleted"
+    | CounterpartRemovedInBb PartnerDiscarded -> "counterpart_partner_discarded"
+    | CounterpartRemovedInBb TransferCleared -> "counterpart_transfer_cleared"
+
+/// Liest `removal_reason`. Ein unbekannter Text ist ein Fehler.
+let internal removalFromText (text: string) : EntryRemoval =
+    match text with
+    | "deleted_in_bb" -> DeletedInBb
+    | "discarded_in_bb" -> DiscardedInBb
+    | "discarded_as_duplicate_in_bb" -> DiscardedAsDuplicateInBb
+    | "merged_into_other_in_ynab" -> MergedIntoOtherInYnab
+    | "deletion_observed_in_ynab" -> DeletionObservedInYnab
+    | "counterpart_partner_deleted" -> CounterpartRemovedInBb PartnerDeleted
+    | "counterpart_partner_discarded" -> CounterpartRemovedInBb PartnerDiscarded
+    | "counterpart_transfer_cleared" -> CounterpartRemovedInBb TransferCleared
+    | other -> failwith $"Unbekannter Grund einer weggenommenen Buchung: {other}"
+
+/// Einmaliger Backfill von `ledger_entries.removal_reason` (ledger-k2p9w, Muster ADR 0048 Punkt 5): faltet das
+/// Kassenbuch-Log in `events` mit `apply` zum Zustand und trägt je Buchung, die nicht mehr zählt, den Grund ein. Das Log
+/// wird nur gelesen (ADR 0013). Ohne Ereignis-Log (isolierte Teil-Schemata) gibt es nichts nachzutragen.
+let private backfillRemovalReason (conn: SqliteConnection) =
+    let hasEventLog =
+        use cmd =
+            new SqliteCommand("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'events'", conn)
+
+        Convert.ToInt64(cmd.ExecuteScalar()) > 0L
+
+    let readRemovals () =
+        conn.Query<StoredEventRow>(
+            """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                      actor_ref, event_type, schema_version, payload, command_id
+               FROM events WHERE context = @context ORDER BY stream_id, stream_version""",
+            {| context = ledgerContext |}
+        )
+        |> Seq.map EventStore.toRecordedEvent
+        |> Seq.groupBy (fun r -> r.StreamId)
+        |> Seq.choose (fun (streamId, recorded) ->
+            let entryGuid = entryGuidOfStream streamId
+            let state =
+                recorded
+                |> Seq.fold
+                    (fun state r ->
+                        let actor =
+                            match actorFromColumns r.ActorKind r.ActorRef with
+                            | Ok a -> a
+                            | Error e -> failwith e
+                        let body =
+                            match decodePayload r.EventType r.SchemaVersion r.Payload with
+                            | Ok b -> b
+                            | Error e -> failwith $"Ereignis {entryGuid} nicht lesbar beim Backfill: {e}"
+                        Some (apply state { EntryId = EntryId entryGuid; OccurredAt = r.OccurredAt; Actor = actor; Body = body }))
+                    None
+            state
+            |> Option.bind (fun e -> e.Removal)
+            |> Option.map (fun removal -> entryGuid.ToString(), removalToText removal))
+        |> Seq.toList
+
+    let pairs = if hasEventLog then readRemovals () else []
+
+    use tx = conn.BeginTransaction()
+
+    for entryId, reason in pairs do
+        conn.Execute(
+            "UPDATE ledger_entries SET removal_reason = @reason WHERE id = @entryId",
+            {| reason = reason; entryId = entryId |},
+            tx
+        )
+        |> ignore
+
+    tx.Commit()
+
 /// Einmaliger Backfill von `ledger_entries.transfer_account_id` (ADR 0048, Punkt 5):
 /// liest jedes `EntryObservedInYnab`-Ereignis über den bestehenden Decoder und trägt
 /// das rohe `TransferAccountId` in die Zustandszeile ein. Es ändert sich nach der
@@ -240,6 +319,26 @@ let migrateLedgerEntryColumns (conn: SqliteConnection) =
     // ledger-g6x1m: die Buchung wartet als Gegenbuchung aus BB auf YNABs Gegenbuchung. 0 ist für jede
     // Bestandsbuchung richtig, vor dieser Spalte legte BB keine Gegenbuchung an.
     migrateColumn "ALTER TABLE ledger_entries ADD COLUMN awaits_counterpart_link INTEGER NOT NULL DEFAULT 0" |> ignore
+    // ledger-k2p9w: `deleted_in_ynab` trug jede Art von „zählt nicht mehr“ und heißt deshalb `removed`. Der Grund steht
+    // in `removal_reason`; NULL wäre für jede weggenommene Bestandsbuchung falsch, deshalb einmaliger Backfill aus dem
+    // Log, nur wenn die Spalte gerade neu angelegt wurde.
+    let hasOldRemovedColumn =
+        use cmd =
+            new SqliteCommand(
+                "SELECT COUNT(*) FROM pragma_table_info('ledger_entries') WHERE name = 'deleted_in_ynab'",
+                conn
+            )
+
+        Convert.ToInt64(cmd.ExecuteScalar()) > 0L
+
+    if hasOldRemovedColumn then
+        use renameCmd =
+            new SqliteCommand("ALTER TABLE ledger_entries RENAME COLUMN deleted_in_ynab TO removed", conn)
+
+        renameCmd.ExecuteNonQuery() |> ignore
+
+    if migrateColumn "ALTER TABLE ledger_entries ADD COLUMN removal_reason TEXT NULL" then
+        backfillRemovalReason conn
 
 // ============================================
 // Übergang des Kassenbuch-Logs nach `events` (ADR 0083 Abschnitt 6, ledger-k9tm2)
@@ -419,7 +518,8 @@ let internal createLedgerSchemaOn (conn: SqliteConnection) =
             splits TEXT NOT NULL,
             cleared TEXT NOT NULL,
             transfer_entry_id TEXT,
-            deleted_in_ynab INTEGER NOT NULL DEFAULT 0,
+            removed INTEGER NOT NULL DEFAULT 0,
+            removal_reason TEXT NULL,
             approved INTEGER NOT NULL DEFAULT 1,
             flag_color TEXT,
             flag_name TEXT,
@@ -528,7 +628,8 @@ type private EntryRow = {
     splits: string
     cleared: string
     transfer_entry_id: string
-    deleted_in_ynab: int64
+    removed: int64
+    removal_reason: string
     approved: int64
     flag_color: string
     flag_name: string
@@ -690,7 +791,7 @@ let private rowToEntry (row: EntryRow) : Entry =
         Cleared = clearedFromText row.cleared
         TransferEntryId = toOption row.transfer_entry_id |> Option.map (Guid.Parse >> EntryId)
         SplitTransferCounterparts = decodeSplitTransferCounterparts row.split_transfer_counterparts
-        DeletedInYnab = row.deleted_in_ynab = 1L
+        Removal = toOption row.removal_reason |> Option.map removalFromText
         Approved = row.approved = 1L
         FlagColor = toOption row.flag_color
         FlagName = toOption row.flag_name
@@ -800,7 +901,11 @@ let private entryParams (entry: Entry) =
             match entry.TransferEntryId with
             | Some (EntryId t) -> box (t.ToString())
             | None -> null
-        deleted_in_ynab = (if entry.DeletedInYnab then 1 else 0)
+        removed = (if entry.Removal.IsSome then 1 else 0)
+        removal_reason =
+            match entry.Removal with
+            | Some r -> box (removalToText r)
+            | None -> null
         approved = (if entry.Approved then 1 else 0)
         flag_color = orNull entry.FlagColor
         flag_name = orNull entry.FlagName
@@ -887,12 +992,12 @@ let private entryParams (entry: Entry) =
 let private upsertEntrySql =
     """INSERT INTO ledger_entries
          (id, account_id, date, amount, currency, payee, memo, category_id, category_name,
-          splits, cleared, transfer_entry_id, deleted_in_ynab, approved, flag_color, flag_name,
+          splits, cleared, transfer_entry_id, removed, removal_reason, approved, flag_color, flag_name,
           transfer_account_id, split_transfer_counterparts, review_mark_write_back_failure,
           categorization_write_back_failure, flag_write_back_failure, memo_write_back_failure, amount_write_back_failure, payee_write_back_failure, push_failure_reason, push_failure_at, linked_to_ynab, payee_before_transfer, possible_duplicate, pending_replacement, merged_into_entry_id, awaits_counterpart_link)
        VALUES
          (@id, @account_id, @date, @amount, @currency, @payee, @memo, @category_id,
-          @category_name, @splits, @cleared, @transfer_entry_id, @deleted_in_ynab, @approved,
+          @category_name, @splits, @cleared, @transfer_entry_id, @removed, @removal_reason, @approved,
           @flag_color, @flag_name, @transfer_account_id, @split_transfer_counterparts,
           @review_mark_write_back_failure, @categorization_write_back_failure, @flag_write_back_failure, @memo_write_back_failure, @amount_write_back_failure, @payee_write_back_failure, @push_failure_reason, @push_failure_at, @linked_to_ynab, @payee_before_transfer, @possible_duplicate, @pending_replacement, @merged_into_entry_id, @awaits_counterpart_link)
        ON CONFLICT(id) DO UPDATE SET
@@ -907,7 +1012,8 @@ let private upsertEntrySql =
           splits = excluded.splits,
           cleared = excluded.cleared,
           transfer_entry_id = excluded.transfer_entry_id,
-          deleted_in_ynab = excluded.deleted_in_ynab,
+          removed = excluded.removed,
+          removal_reason = excluded.removal_reason,
           approved = excluded.approved,
           flag_color = excluded.flag_color,
           flag_name = excluded.flag_name,
@@ -1278,7 +1384,7 @@ let loadEntriesNotLinkedToYnab () : Async<Entry list> =
     async {
         use conn = Core.getConnection ()
         let! rows =
-            conn.QueryAsync<EntryRow>("SELECT * FROM ledger_entries WHERE linked_to_ynab = 0 AND deleted_in_ynab = 0 AND possible_duplicate IS NULL")
+            conn.QueryAsync<EntryRow>("SELECT * FROM ledger_entries WHERE linked_to_ynab = 0 AND removed = 0 AND possible_duplicate IS NULL")
             |> Async.AwaitTask
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
@@ -1424,7 +1530,7 @@ type private DuplicateCandidateRow = {
 }
 
 /// Die Kandidaten der Duplikatprüfung eines Kassenbuch-Kontos (ADR 0110 Punkt 1): alle Buchungen, die im Kontostand
-/// zählen, mit Datum ab `fromDay`. Nicht gelöscht oder verworfen (`deleted_in_ynab = 0`), nicht zusammengelegt; wartende,
+/// zählen, mit Datum ab `fromDay`. Nicht gelöscht oder verworfen (`removed = 0`), nicht zusammengelegt; wartende,
 /// nicht mit YNAB verknüpfte und in BB erfasste zählen mit. Eine Abfrage, die `import_id`-Verknüpfungen kommen als
 /// Unterabfrage mit Zeilenumbruch getrennt. Sortiert nach Datum, dann Id: bei mehreren passenden Buchungen trägt die
 /// früheste das Urteil (`DuplicateDetection.detectDuplicateInLedger`), unabhängig vom Abfrageplan.
@@ -1447,7 +1553,7 @@ let internal loadDuplicateCandidatesOn
                    WHERE l.entry_id = le.id AND l.system = @importIdSystem) AS import_ids
            FROM ledger_entries le
            WHERE le.account_id = @account
-             AND le.deleted_in_ynab = 0
+             AND le.removed = 0
              AND le.merged_into_entry_id IS NULL
              AND substr(le.date, 1, 10) >= @fromDay
            ORDER BY le.date, le.id""",
@@ -1600,7 +1706,7 @@ let private buildFilterClause (accountId: LedgerAccountId option) (filter: Entry
     | None -> ()
 
     if not filter.IncludeDeleted then
-        clause.Append(" AND deleted_in_ynab = 0") |> ignore
+        clause.Append(" AND removed = 0") |> ignore
 
     if filter.OnlyNeedsReview then
         clause.Append($" AND {needsReviewSqlClause}") |> ignore
@@ -1809,7 +1915,7 @@ let loadFirstEntryDate () : Async<DateTime option> =
     async {
         use conn = Core.getConnection ()
         let! first =
-            conn.ExecuteScalarAsync<string>("SELECT substr(MIN(date), 1, 10) FROM ledger_entries WHERE deleted_in_ynab = 0")
+            conn.ExecuteScalarAsync<string>("SELECT substr(MIN(date), 1, 10) FROM ledger_entries WHERE removed = 0")
             |> Async.AwaitTask
         return
             first
@@ -1835,11 +1941,11 @@ let loadFirstEntryDaysByCategory (categoryIds: Guid list) : Async<Map<Guid, Date
                 conn.QueryAsync<FirstEntryRow>(
                     """SELECT category_id AS CategoryId, substr(MIN(date), 1, 10) AS FirstDay FROM (
                          SELECT category_id, date FROM ledger_entries
-                         WHERE deleted_in_ynab = 0 AND category_id IN @categoryIds
+                         WHERE removed = 0 AND category_id IN @categoryIds
                          UNION ALL
                          SELECT s.category_id, e.date FROM ledger_entry_split_categories s
                          JOIN ledger_entries e ON e.id = s.entry_id
-                         WHERE e.deleted_in_ynab = 0 AND s.category_id IN @splitCategoryIds
+                         WHERE e.removed = 0 AND s.category_id IN @splitCategoryIds
                        ) GROUP BY category_id""",
                     {| categoryIds = idTexts; splitCategoryIds = idTexts |}
                 )
@@ -1867,7 +1973,7 @@ let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async
         let! rows =
             conn.QueryAsync<EntryRow>(
                 """SELECT * FROM ledger_entries
-                   WHERE deleted_in_ynab = 0
+                   WHERE removed = 0
                      AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
                      AND ((category_id IS NULL AND transfer_account_id IS NULL AND transfer_entry_id IS NULL)
                           OR splits <> '[]')""",
@@ -1889,7 +1995,7 @@ let loadDatedAmountsUntil (lastDay: DateTime) : Async<(DateTime * Money) list> =
         let! rows =
             conn.QueryAsync<DatedAmountRow>(
                 """SELECT substr(date, 1, 10) AS day, amount, currency FROM ledger_entries
-                   WHERE deleted_in_ynab = 0 AND substr(date, 1, 10) <= @dateTo""",
+                   WHERE removed = 0 AND substr(date, 1, 10) <= @dateTo""",
                 {| dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) |}
             )
             |> Async.AwaitTask
@@ -2075,13 +2181,13 @@ let countDeletedEntries (accountId: LedgerAccountId option) (filter: EntryFilter
             let! all = loadAllMatching accountId deletedFilter
             return
                 all
-                |> List.filter (fun e -> e.DeletedInYnab && amountMatches filter e.Amount.Amount)
+                |> List.filter (fun e -> e.Removal.IsSome && amountMatches filter e.Amount.Amount)
                 |> List.length
         else
             use conn = Core.getConnection ()
             let whereSql, ps = buildFilterClause accountId deletedFilter
             let! count =
-                conn.ExecuteScalarAsync<int64>($"SELECT COUNT(*) FROM ledger_entries WHERE {whereSql} AND deleted_in_ynab = 1", ps)
+                conn.ExecuteScalarAsync<int64>($"SELECT COUNT(*) FROM ledger_entries WHERE {whereSql} AND removed = 1", ps)
                 |> Async.AwaitTask
             return int count
     }
@@ -2106,13 +2212,13 @@ let countNeedsReviewEntries (accountId: LedgerAccountId option) : Async<int> =
             match accountId with
             | Some (LedgerAccountId id) ->
                 conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE account_id = @accountId AND deleted_in_ynab = 0 AND {needsReviewSqlClause}",
+                    $"SELECT COUNT(*) FROM ledger_entries WHERE account_id = @accountId AND removed = 0 AND {needsReviewSqlClause}",
                     {| accountId = id.ToString() |}
                 )
                 |> Async.AwaitTask
             | None ->
                 conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE deleted_in_ynab = 0 AND {needsReviewSqlClause}")
+                    $"SELECT COUNT(*) FROM ledger_entries WHERE removed = 0 AND {needsReviewSqlClause}")
                 |> Async.AwaitTask
         return int count
     }
@@ -2125,7 +2231,7 @@ let loadNeedsReviewEntries () : Async<Entry list> =
         use conn = Core.getConnection ()
         let! rows =
             conn.QueryAsync<EntryRow>(
-                $"SELECT * FROM ledger_entries WHERE deleted_in_ynab = 0 AND {needsReviewSqlClause}")
+                $"SELECT * FROM ledger_entries WHERE removed = 0 AND {needsReviewSqlClause}")
             |> Async.AwaitTask
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
@@ -2172,13 +2278,13 @@ let countAskLenaEntries (accountId: LedgerAccountId option) : Async<int> =
             match accountId with
             | Some (LedgerAccountId id) ->
                 conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE account_id = @accountId AND deleted_in_ynab = 0 AND {askLenaSqlClause}",
+                    $"SELECT COUNT(*) FROM ledger_entries WHERE account_id = @accountId AND removed = 0 AND {askLenaSqlClause}",
                     {| accountId = id.ToString() |}
                 )
                 |> Async.AwaitTask
             | None ->
                 conn.ExecuteScalarAsync<int64>(
-                    $"SELECT COUNT(*) FROM ledger_entries WHERE deleted_in_ynab = 0 AND {askLenaSqlClause}")
+                    $"SELECT COUNT(*) FROM ledger_entries WHERE removed = 0 AND {askLenaSqlClause}")
                 |> Async.AwaitTask
         return int count
     }
@@ -2297,7 +2403,7 @@ let loadPayeeCategorySuggestions (payee: string) (exclude: Guid option) (limit: 
         let excludeSql = if exclude.IsSome then " AND category_id <> @exclude" else ""
         let sql =
             "SELECT category_id, COUNT(*) AS cnt, MAX(date) AS latest FROM ledger_entries "
-            + "WHERE bb_lower(payee) = @payee AND deleted_in_ynab = 0 AND category_id IS NOT NULL"
+            + "WHERE bb_lower(payee) = @payee AND removed = 0 AND category_id IS NOT NULL"
             + excludeSql
             + " GROUP BY category_id ORDER BY cnt DESC, latest DESC LIMIT @limit"
         let ps = DynamicParameters()
@@ -2319,7 +2425,7 @@ let loadLastPayeeCategory (payee: string) : Async<Guid option> =
         use conn = Core.getConnection ()
         let! rows =
             conn.QueryAsync<LastCategoryRow>(
-                "SELECT category_id FROM ledger_entries WHERE bb_lower(payee) = @payee AND deleted_in_ynab = 0 AND category_id IS NOT NULL ORDER BY date DESC, rowid DESC LIMIT 1",
+                "SELECT category_id FROM ledger_entries WHERE bb_lower(payee) = @payee AND removed = 0 AND category_id IS NOT NULL ORDER BY date DESC, rowid DESC LIMIT 1",
                 {| payee = Core.searchFold payee |}
             )
             |> Async.AwaitTask
@@ -2368,7 +2474,7 @@ let internal loadRecentEntriesPerAccountOn
         """SELECT * FROM (
              SELECT e.*, ROW_NUMBER() OVER (PARTITION BY e.account_id ORDER BY e.date DESC, e.rowid DESC) AS recent_rank
              FROM ledger_entries e JOIN ledger_accounts a ON a.id = e.account_id
-             WHERE e.deleted_in_ynab = 0 AND a.closed = 0 AND e.account_id <> @excluded)
+             WHERE e.removed = 0 AND a.closed = 0 AND e.account_id <> @excluded)
            WHERE recent_rank <= @perAccount
            ORDER BY account_id, recent_rank""",
         {| excluded = excluded; perAccount = perAccount |}
@@ -2403,7 +2509,7 @@ let loadEntryOrigin (entryId: EntryId) : Async<(Actor * LedgerEventBody) option>
     }
 
 [<CLIMutable>]
-type private BalanceRow = { account_id: string; amount: string; currency: string; deleted_in_ynab: int64 }
+type private BalanceRow = { account_id: string; amount: string; currency: string; removed: int64 }
 
 /// Die Rohdaten fuer die Kontostaende aller Konten in einem Durchlauf (ledger-b1xwe
 /// AC2): Konto, Betrag und Geloescht-Kennzeichen jeder Buchung, ungefiltert — die
@@ -2413,12 +2519,12 @@ let loadAmountsForBalances () : Async<(Guid * Money * bool) list> =
     async {
         use conn = Core.getConnection ()
         let! rows =
-            conn.QueryAsync<BalanceRow>("SELECT account_id, amount, currency, deleted_in_ynab FROM ledger_entries")
+            conn.QueryAsync<BalanceRow>("SELECT account_id, amount, currency, removed FROM ledger_entries")
             |> Async.AwaitTask
         return
             rows
             |> Seq.map (fun r ->
-                Guid.Parse r.account_id, { Amount = decimalFromText r.amount; Currency = r.currency }, r.deleted_in_ynab = 1L)
+                Guid.Parse r.account_id, { Amount = decimalFromText r.amount; Currency = r.currency }, r.removed = 1L)
             |> Seq.toList
     }
 
@@ -2458,7 +2564,7 @@ let loadOpenCaptures () : Async<Entry list> =
                    JOIN events ev
                      ON ev.context = @context AND ev.stream_id = @streamPrefix || e.id
                     AND ev.stream_version = 1 AND ev.event_type = @eventType
-                   WHERE e.linked_to_ynab = 0 AND e.deleted_in_ynab = 0 AND e.possible_duplicate IS NULL""",
+                   WHERE e.linked_to_ynab = 0 AND e.removed = 0 AND e.possible_duplicate IS NULL""",
                 {| context = ledgerContext
                    streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
                    eventType = "CashExpenseAdded" |}
@@ -3048,7 +3154,7 @@ type private BankComparisonRow =
     { account_id: string
       amount: string
       currency: string
-      deleted_in_ynab: int64
+      removed: int64
       cleared: string
       from_bank_import: int64 }
 
@@ -3060,7 +3166,7 @@ let loadBankComparisonInputs () : Async<BankComparisonInput list> =
         use conn = Core.getConnection ()
         let! rows =
             conn.QueryAsync<BankComparisonRow>(
-                """SELECT e.account_id, e.amount, e.currency, e.deleted_in_ynab, e.cleared,
+                """SELECT e.account_id, e.amount, e.currency, e.removed, e.cleared,
                           EXISTS (SELECT 1 FROM ledger_entry_links l
                                   WHERE l.entry_id = e.id AND l.system IN (@comdirect, @ing)) AS from_bank_import
                    FROM ledger_entries e
@@ -3073,7 +3179,7 @@ let loadBankComparisonInputs () : Async<BankComparisonInput list> =
             |> Seq.map (fun r ->
                 { AccountId = LedgerAccountId (Guid.Parse r.account_id)
                   Amount = { Amount = decimalFromText r.amount; Currency = r.currency }
-                  DeletedInYnab = r.deleted_in_ynab = 1L
+                  Removed = r.removed = 1L
                   FromBankImport = r.from_bank_import = 1L
                   Cleared = clearedFromText r.cleared } : BankComparisonInput)
             |> Seq.toList

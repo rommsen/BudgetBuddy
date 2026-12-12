@@ -34,7 +34,7 @@ let private view (payee: string option) (categoryId: Guid option) : LedgerEntryV
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    DeletedInYnab = false
+    Removal = None
     NeedsReview = false
     Flag = NoFlag
     IsTransfer = false
@@ -81,7 +81,7 @@ let private storedEntry : Entry = {
     TransferEntryId = None
     TransferAccountId = None
     SplitTransferCounterparts = Map.empty
-    DeletedInYnab = false
+    Removal = None
     Approved = true
     FlagColor = None
     FlagName = None
@@ -126,7 +126,7 @@ let filterButtonTests =
                     "Übertrag ohne Kategorie"
             }
             test "Auch eine in YNAB gelöschte Buchung bekommt beide Knöpfe (Filtern ändert die Buchung nicht)" {
-                let entry = { view (Some "REWE") (Some categoryGuid) with DeletedInYnab = true }
+                let entry = { view (Some "REWE") (Some categoryGuid) with Removal = Some RemovedInYnab }
                 Expect.isSome (payeeFilterLabel entry) "Payee"
                 Expect.isSome (categoryFilterLabel entry) "Kategorie"
             }
@@ -165,8 +165,8 @@ let filterButtonTests =
             // dieselbe Buchung, nur das Ziel wechselt; eine verknüpfte wartet auch mit Ziel nicht.
             test "toEntryView setzt AwaitsYnab und die Betragssperre nur mit YNAB-Ziel" {
                 Expect.isFalse storedEntry.LinkedToYnab "nicht verknüpft"
-                let without = ReadModel.toEntryView false Map.empty Map.empty MirroredFromYnab storedEntry
-                let withTarget = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab storedEntry
+                let without = ReadModel.toEntryView false false Map.empty Map.empty MirroredFromYnab storedEntry
+                let withTarget = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab storedEntry
                 Expect.isFalse without.AwaitsYnab "ohne Ziel wartet sie nicht"
                 Expect.isNone without.AmountLockReason "ohne Ziel kein Sperrgrund"
                 Expect.isTrue withTarget.AwaitsYnab "mit Ziel wartet sie"
@@ -174,19 +174,19 @@ let filterButtonTests =
                     withTarget.AmountLockReason
                     (Some "Noch nicht in YNAB, der Betrag lässt sich erst danach ändern")
                     "mit Ziel der heutige Satz"
-                let linked = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { storedEntry with LinkedToYnab = true }
+                let linked = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { storedEntry with LinkedToYnab = true }
                 Expect.isFalse linked.AwaitsYnab "verknüpft wartet nicht"
                 Expect.isTrue linked.LinkedToYnab "LinkedToYnab behält die Verknüpfung"
             }
             test "toEntryView füllt CategoryId aus der Kategorie der Buchung" {
-                let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab storedEntry
+                let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab storedEntry
                 Expect.equal view.CategoryId (Some categoryGuid) "die Id der Kategorie, nicht ein Nachschlagen über den Namen"
             }
             test "toEntryView lässt CategoryId bei Buchung ohne Kategorie und bei Split leer" {
-                let ohne = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { storedEntry with Category = None }
+                let ohne = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { storedEntry with Category = None }
                 Expect.isNone ohne.CategoryId "ohne Kategorie"
                 let aufgeteilt =
-                    ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab
+                    ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab
                         { storedEntry with Category = None; Splits = [ split ] }
                 Expect.isNone aufgeteilt.CategoryId "Split"
             }
@@ -194,7 +194,7 @@ let filterButtonTests =
             // (ein in BB bearbeitetes Memo ist die Grundlage, nicht das ursprüngliche).
             test "toEntryView füllt ExternalLinks aus Payee und aktuellem Memo" {
                 let amazon = { storedEntry with Payee = Some "AMAZON PAYMENTS"; Memo = Some "01305-304-1234567-7654321 Lampe" }
-                let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab amazon
+                let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab amazon
                 Expect.equal
                     (view.ExternalLinks |> List.map (fun l -> l.Label))
                     [ "Bestellung 304-1234567-7654321" ]
@@ -204,12 +204,12 @@ let filterButtonTests =
             test "toEntryView: ein bearbeitetes Memo ersetzt die Grundlage der Erkennung" {
                 let before = { storedEntry with Payee = Some "AMAZON PAYMENTS"; Memo = Some "304-1234567-7654321" }
                 let after = { before with Memo = Some "Geschenk" }
-                let linksOf e = (ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e).ExternalLinks |> List.map (fun l -> l.Label)
+                let linksOf e = (ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e).ExternalLinks |> List.map (fun l -> l.Label)
                 Expect.equal (linksOf before) [ "Bestellung 304-1234567-7654321" ] "vorher: Deep-Link"
                 Expect.equal (linksOf after) [ "Amazon Orders" ] "nachher: nur die Bestellübersicht"
             }
             test "toEntryView: Buchung ohne Treffer und ohne Memo hat keine Links" {
-                let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { storedEntry with Memo = None }
+                let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { storedEntry with Memo = None }
                 Expect.isEmpty view.ExternalLinks "REWE ist weder Amazon noch PayPal"
             }
         ]

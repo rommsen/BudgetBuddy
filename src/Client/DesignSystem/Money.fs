@@ -356,14 +356,15 @@ let transactionWithCurrency amount currency =
             Size = Small
     }
 
-/// Betrag einer in YNAB gelöschten Buchung (ledger-p3n8k): gedämpft und
+/// Betrag einer Buchung, die nicht mehr zählt (ledger-p3n8k, ledger-k2p9w): in Größe und Gewicht wie
+/// `listAmount` (`ListRoles.primarySize`, `font-medium`), gedämpft und
 /// durchgestrichen statt in der roten/grünen Betrags-Farbe (so ist ohne Lesen
 /// des Kennzeichens klar, dass der Betrag nicht mehr mitzählt). Eigene Funktion statt
 /// eines Flags an `view`: die Rot/Grün-Farbsemantik (`getColorClass`) soll hier gar
 /// nicht erst greifen.
 let transactionDeleted (amount: decimal) (currency: string) =
     Html.span [
-        prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap text-sm md:text-base line-through {Colors.textMuted}"
+        prop.className $"font-mono font-medium tabular-nums whitespace-nowrap {ListRoles.primarySize} line-through {Colors.textMuted}"
         prop.text (formatAmountText false true amount currency)
     ]
 

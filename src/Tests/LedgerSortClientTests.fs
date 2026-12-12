@@ -29,7 +29,7 @@ let private entryOn (n: int) (date: DateTime) (amount: decimal) : LedgerEntryVie
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    DeletedInYnab = false
+    Removal = None
     NeedsReview = false
     Flag = NoFlag
     IsTransfer = false

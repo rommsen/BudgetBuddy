@@ -34,7 +34,7 @@ let private entryView (accId: Guid) (date: DateTime) (payee: string) : LedgerEnt
     SplitCategoryGroupNames = Map.empty
     Splits = []
     Origin = MirroredFromYnab
-    DeletedInYnab = false
+    Removal = None
     NeedsReview = false
     Flag = NoFlag
     IsTransfer = false
@@ -66,6 +66,7 @@ let private historyLineAt (sequence: int) : LedgerHistoryLine = {
     Origin = MirroredFromYnab
     Description = $"Ereignis {sequence}"
     Amount = None
+    Removes = false
 }
 
 let private accountView (n: int) (name: string) : LedgerAccountView = {
@@ -167,7 +168,7 @@ let private groupByDateTests =
             // eine in YNAB gelöschte (bei „Gelöschte zeigen“). Sie bleibt unter ihrem Tag.
             let d10, d9 = DateTime(2026, 11, 10), DateTime(2026, 11, 9)
             let rewe = { entryView (accountId 1) d10 "Rewe" with Amount = eur -20m }
-            let deleted = { entryView (accountId 1) d10 "Gelöscht" with Amount = eur -500m; DeletedInYnab = true }
+            let deleted = { entryView (accountId 1) d10 "Gelöscht" with Amount = eur -500m; Removal = Some RemovedInYnab }
             let ninth = { entryView (accountId 1) d9 "Edeka" with Amount = eur -7m }
             let groups = groupByDate SortDesc [ rewe; deleted; ninth ]
             Expect.equal (groups |> List.map fst) [ d10; d9 ] "Zwei Tage wie vorher"
@@ -469,7 +470,7 @@ let private statusColumnTests =
                   MatchCategoryName = None
                   MatchEntryId = None }
             let unsure = { linked with PossibleDuplicate = Some duplicate; LinkedToYnab = false; AwaitsYnab = true }
-            Expect.equal (payeeMarks { unsure with DeletedInYnab = true }) [ PayeeDeleted ] "gelöscht vor doppelt?"
+            Expect.equal (payeeMarks { unsure with Removal = Some RemovedInYnab }) [ PayeeRemoved RemovedInYnab ] "gelöscht vor doppelt?"
             Expect.equal (payeeMarks unsure) [ PayeePossibleDuplicate ] "doppelt? vor nicht in YNAB"
             Expect.equal (payeeMarks { linked with LinkedToYnab = false; AwaitsYnab = true }) [ PayeeNotInYnab ] "nicht in YNAB"
         }
@@ -683,14 +684,14 @@ let private deletedCountTextTests =
         test "Eingeblendet nennt die Trefferzahl und wie viele davon gelöscht sind" {
             Expect.equal
                 (deletedCountText 13 1 true)
-                "13 Buchungen, davon 1 in YNAB gelöscht"
+                "13 Buchungen, davon 1 gelöscht"
                 "Beispiel aus der Entscheidung"
         }
 
         test "Eingeblendet: Singular bei genau einer Buchung insgesamt" {
             Expect.equal
                 (deletedCountText 1 1 true)
-                "1 Buchung, davon 1 in YNAB gelöscht"
+                "1 Buchung, davon 1 gelöscht"
                 "Die Trefferzahl bekommt Singular, nicht die Zahl der gelöschten"
         }
     ]

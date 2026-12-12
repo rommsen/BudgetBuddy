@@ -66,7 +66,7 @@ let scrollBody (children: ReactElement list) : ReactElement =
 // ============================================
 
 /// Der Betrag im Kopf: Mono, ruhig neutral, auch ein Eingang (ADR 0087 Punkt 2); gedämpft für eine
-/// in YNAB gelöschte Buchung (Lesezustand).
+/// Buchung, die nicht mehr zählt (Lesezustand).
 let amount (value: decimal) (currency: string) (muted: bool) : ReactElement =
     let color =
         if muted then Colors.textMuted
@@ -242,11 +242,12 @@ let head
 // Hinweisleiste mit Grund und Aktion
 // ============================================
 
-/// Ton der Hinweisleiste nach Farbrolle (ADR 0087): Gelb braucht dich, Rot Fehler.
+/// Ton der Hinweisleiste nach Farbrolle (ADR 0087): Gelb braucht dich, Grau ein Stand ohne Wertung.
 type NoticeTone =
     /// Gelb: braucht dich, kein Fehler, auf jeder Seite.
     | NoticeYellow
-    | NoticeRed
+    /// Grau: ein Stand ohne Wertung, etwa eine gelöschte, verworfene oder zusammengelegte Buchung (ledger-k2p9w).
+    | NoticeNeutral
 
 /// Die Aktion einer Hinweisleiste; `Busy` zeigt den eigenen Lauf und sperrt sie, `Disabled` sperrt sie
 /// ohne Spinner, etwa solange ein anderer Aufruf läuft.
@@ -272,7 +273,7 @@ let notice (props: NoticeProps) : ReactElement =
     let surface, variant =
         match props.Tone with
         | NoticeYellow -> "bg-attention/[0.07]", Badge.Warning
-        | NoticeRed -> "bg-error/[0.07]", Badge.Error
+        | NoticeNeutral -> "bg-surface-elevated", Badge.Neutral
 
     Html.div [
         prop.role "status"

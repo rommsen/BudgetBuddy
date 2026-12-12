@@ -43,7 +43,7 @@ let private entryOf (n: int) : LedgerEntryView =
       SplitCategoryGroupNames = Map.empty
       Splits = []
       Origin = MirroredFromYnab
-      DeletedInYnab = false
+      Removal = None
       NeedsReview = false
       Flag = NoFlag
       IsTransfer = false
@@ -123,7 +123,7 @@ let openingTests =
             Expect.isEmpty (sent |> List.filter (function RunLoadCategorySuggestions _ -> true | _ -> false)) "kein Aufruf"
 
         testCase "Bei einer in YNAB gelöschten Buchung bleibt der Picker zu" <| fun () ->
-            let rows = [ { entryOf 1 with DeletedInYnab = true }; entryOf 2 ]
+            let rows = [ { entryOf 1 with Removal = Some RemovedInYnab }; entryOf 2 ]
             let model, sent, _ = run (OpenCategoryPicker (idOf 1)) (modelWith rows)
             Expect.isNone model.CategoryPickerFor "zu"
             Expect.isEmpty sent "kein Folgebefehl"
@@ -154,7 +154,7 @@ let openingTests =
 
         testCase "Die Sperre nennt in jedem gesperrten Fall einen Hinweistext" <| fun () ->
             Expect.isNone (categoryLockHint (categoryLockFor (entryOf 1))) "änderbar: kein Text"
-            let deleted = categoryLockHint (categoryLockFor { entryOf 1 with DeletedInYnab = true })
+            let deleted = categoryLockHint (categoryLockFor { entryOf 1 with Removal = Some RemovedInYnab })
             let transfer = categoryLockHint (categoryLockFor { entryOf 1 with IsTransfer = true; CategoryId = None })
             let splitEntry = { entryOf 1 with Splits = [ { Target = Uncategorized; Amount = eur -1m; Memo = None } ] }
             Expect.isSome deleted "gelöscht"
@@ -168,7 +168,7 @@ let openingTests =
             Expect.equal (Components.Ledger.View.categoryArrowMsg model (entryOf 1)) (Some (OpenCategoryPicker (idOf 1))) "öffnet"
             let open' = { model with CategoryPickerFor = Some (idOf 1) }
             Expect.equal (Components.Ledger.View.categoryArrowMsg open' (entryOf 1)) (Some CloseCategoryPicker) "schließt"
-            Expect.isNone (Components.Ledger.View.categoryArrowMsg model { entryOf 1 with DeletedInYnab = true }) "gesperrt"
+            Expect.isNone (Components.Ledger.View.categoryArrowMsg model { entryOf 1 with Removal = Some RemovedInYnab }) "gesperrt"
 
         testCase "Vorschläge: die Antwort gilt für den offenen Picker, ein Fehler lässt den Abschnitt weg" <| fun () ->
             let opened, _, _ = update (OpenCategoryPicker (idOf 1)) (defaultModel ())

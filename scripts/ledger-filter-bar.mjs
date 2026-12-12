@@ -42,7 +42,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     SplitCategoryGroupNames: [],
     Splits: [],
     Origin: "MirroredFromYnab",
-    DeletedInYnab: false,
+    Removal: null,
     Reconciled: false,
     NeedsReview: false,
     Flag: "NoFlag",
@@ -71,7 +71,7 @@ export function entriesPage(entries) {
     Entries: entries,
     TotalCount: entries.length,
     TotalAmount: { Amount: totalAmount, Currency: "EUR" },
-    DeletedCount: entries.filter((e) => e.DeletedInYnab).length,
+    DeletedCount: entries.filter((e) => e.Removal != null).length,
     NeedsReviewCount: entries.filter((e) => e.NeedsReview).length,
     AskLenaCount: entries.filter((e) => e.Flag === "AskLena").length, WithoutCategoryCount: 0,
   };

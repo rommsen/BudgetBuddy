@@ -66,7 +66,7 @@ let private entry (n: int) (amount: decimal) : Entry = {
     TransferEntryId = None
     TransferAccountId = None
     SplitTransferCounterparts = Map.empty
-    DeletedInYnab = false
+    Removal = None
     Approved = true
     FlagColor = None
     FlagName = None
@@ -95,7 +95,7 @@ let private recorded (seq: int) (actor: Actor) (body: LedgerEventBody) : Recorde
 }
 
 let private entryView (n: int) (amount: decimal) (deleted: bool) : LedgerEntryView =
-    ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { entry n amount with DeletedInYnab = deleted }
+    ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { entry n amount with Removal = (if deleted then Some DeletionObservedInYnab else None) }
 
 // ============================================
 // Reine Abbildung: Ereignis -> Historien-Satz
@@ -392,7 +392,7 @@ let historyLanguageTests =
         }
 
         test "Historien-Zeile traegt Nummer, Zeitpunkt und Herkunft" {
-            let line = ReadModel.toHistoryLine (recorded 3 Actor.YnabMirror EntryDeletionObservedInYnab)
+            let line = ReadModel.toHistoryLine false (recorded 3 Actor.YnabMirror EntryDeletionObservedInYnab)
             Expect.equal line.Sequence 3 "Die laufende Nummer kommt aus dem Log"
             Expect.equal
                 line.OccurredAt
@@ -419,7 +419,7 @@ let historyLanguageTests =
                 "Order-ID-Abgleich ist eine eigene Herkunft"
             Expect.equal (originLabel MatchedByOrderId) "Order-ID-Abgleich" "Wortlaut aus dem README"
 
-            let line = ReadModel.toHistoryLine (recorded 2 (Actor.OrderIdMatch "order-42") EntryDeletionObservedInYnab)
+            let line = ReadModel.toHistoryLine false (recorded 2 (Actor.OrderIdMatch "order-42") EntryDeletionObservedInYnab)
             Expect.equal line.Origin MatchedByOrderId "die Historien-Zeile zeigt den Order-ID-Urheber"
         }
     ]
@@ -432,11 +432,11 @@ let readModelTests =
     testList "Kassenbuch-Sichten" [
 
         test "Buchung wird mit Kategorie-Name und Herkunft zur Sicht" {
-            let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.equal view.Id (entryGuid 1) "Die eigene Buchungs-Id bleibt"
             Expect.equal view.CategoryName (Some "Lebensmittel") "Der Name, nicht die Id"
             Expect.equal view.Origin MirroredFromYnab "Die Herkunft wird durchgereicht"
-            Expect.isFalse view.DeletedInYnab "Nicht geloescht"
+            Expect.isFalse view.Removal.IsSome "Nicht geloescht"
             Expect.isTrue view.NeedsReview "Cleared = Uncleared, also zu prüfen (ADR 0032)"
             Expect.equal view.Flag NoFlag "Kein Flag gesetzt"
         }
@@ -480,8 +480,8 @@ let readModelTests =
         }
 
         test "Geloeschte Buchung bleibt sichtbar und traegt das Kennzeichen" {
-            let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { entry 1 -42.5m with DeletedInYnab = true }
-            Expect.isTrue view.DeletedInYnab "Das Kennzeichen ueberlebt die Abbildung"
+            let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { entry 1 -42.5m with Removal = Some DeletionObservedInYnab }
+            Expect.isTrue view.Removal.IsSome "Das Kennzeichen ueberlebt die Abbildung"
         }
 
         test "Kontostand ist die Summe der nicht geloeschten Buchungen" {
@@ -575,7 +575,7 @@ let private page (entries: LedgerEntryView list) (totalCount: int) : LedgerEntry
     Entries = entries
     TotalCount = totalCount
     TotalAmount = ledgerBalance "EUR" entries
-    DeletedCount = entries |> List.filter (fun e -> e.DeletedInYnab) |> List.length
+    DeletedCount = entries |> List.filter (fun e -> e.Removal.IsSome) |> List.length
     NeedsReviewCount = entries |> List.filter (fun e -> e.NeedsReview) |> List.length
     AskLenaCount = 0
     WithoutCategoryCount = 0
@@ -632,7 +632,7 @@ let reducerTests =
             | Success loaded ->
                 Expect.equal (List.length loaded) 2 "Nichts wird herausgefiltert"
                 Expect.isTrue
-                    (loaded |> List.exists (fun e -> e.DeletedInYnab))
+                    (loaded |> List.exists (fun e -> e.Removal.IsSome))
                     "Die geloeschte Buchung bleibt in der Liste"
             | other -> failtestf "Erwartet Success, war %A" other
             Expect.isFalse updated.HasMoreEntries "Zwei von zwei Treffern: nichts mehr zu laden"
@@ -865,7 +865,7 @@ let reducerTests =
             let lines =
                 [ recorded 1 Actor.YnabMirror EntryDeletionObservedInYnab
                   recorded 2 Actor.YnabMirror EntryDeletionObservedInYnab ]
-                |> List.map ReadModel.toHistoryLine
+                |> List.map (ReadModel.toHistoryLine false)
             let opened, _, _ = Components.Ledger.State.update (OpenDetail (entryView 1 -42.5m false)) (freshModel ())
             let updated, _, _ = Components.Ledger.State.update (HistoryLoaded (entryGuid 1, 0, Ok lines)) opened
             match updated.History with
@@ -1625,10 +1625,10 @@ let private balanceInputsTests =
             let a1 = accountGuid 1
             let a2 = accountGuid 2
             let inputs =
-                [ { AccountId = a1; Amount = eur -42.5m; DeletedInYnab = false }
-                  { AccountId = a1; Amount = eur 100m; DeletedInYnab = false }
-                  { AccountId = a1; Amount = eur 1000m; DeletedInYnab = true }
-                  { AccountId = a2; Amount = eur 5m; DeletedInYnab = false } ]
+                [ { AccountId = a1; Amount = eur -42.5m; Removed = false }
+                  { AccountId = a1; Amount = eur 100m; Removed = false }
+                  { AccountId = a1; Amount = eur 1000m; Removed = true }
+                  { AccountId = a2; Amount = eur 5m; Removed = false } ]
 
             let balances = ledgerBalancesByAccount "EUR" inputs
             Expect.equal (Map.find a1 balances) (eur 57.5m) "Konto 1: 100 - 42,50, die geloeschte Buchung zaehlt nicht"
@@ -1646,7 +1646,7 @@ let private balanceInputsTests =
             // Seiten-Abfrage laeuft.
             let account = accountGuid 1
             let full =
-                List.init 20 (fun i -> { AccountId = account; Amount = eur (decimal (i + 1)); DeletedInYnab = false })
+                List.init 20 (fun i -> { AccountId = account; Amount = eur (decimal (i + 1)); Removed = false })
             let firstPageOnly = full |> List.truncate 2
 
             let fullBalance = ledgerBalancesByAccount "EUR" full |> Map.find account
@@ -2030,9 +2030,9 @@ let ledgerPagingTests =
             let (LedgerAccountId rawId) = pageTestAccountA
             let query pageIndex = { baseQuery (Some rawId) with Page = pageIndex; PageSize = 2 }
 
-            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 0) |> Async.RunSynchronously
-            let page1 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 1) |> Async.RunSynchronously
-            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 2) |> Async.RunSynchronously
+            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 0) |> Async.RunSynchronously
+            let page1 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 1) |> Async.RunSynchronously
+            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 2) |> Async.RunSynchronously
 
             Expect.equal page0.TotalCount 5 "Trefferzahl ueber die ganze Menge"
             Expect.equal (List.length page0.Entries) 2 "Erste Seite traegt nur ihre eigenen zwei Buchungen"
@@ -2092,7 +2092,7 @@ let ledgerPagingTests =
             let onOther = seedOn other -7m
 
             let allAccountsPage =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery None with Search = Some payee }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery None with Search = Some payee }
                 |> Async.RunSynchronously
 
             let (LedgerAccountId rawB) = pageTestAccountB
@@ -2134,12 +2134,12 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawC) = pageTestAccountC
             let hidden =
-                Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawC))
+                Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawC))
                 |> Async.RunSynchronously
 
             Expect.equal hidden.TotalCount 1 "Die gelöschte Buchung zählt nicht zum Treffer"
             Expect.equal (List.length hidden.Entries) 1 "Sie steht auch nicht auf der Seite"
-            Expect.isFalse (hidden.Entries |> List.exists (fun e -> e.DeletedInYnab)) "Keine gelöschte Buchung sichtbar"
+            Expect.isFalse (hidden.Entries |> List.exists (fun e -> e.Removal.IsSome)) "Keine gelöschte Buchung sichtbar"
             Expect.equal hidden.TotalAmount { Amount = -10m; Currency = "EUR" }
                 "Die Summe entspricht der lebenden Buchung, nicht der gelöschten"
 
@@ -2154,12 +2154,12 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawD) = pageTestAccountD
             let shown =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawD) with IncludeDeleted = true }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawD) with IncludeDeleted = true }
                 |> Async.RunSynchronously
 
             Expect.equal shown.TotalCount 2 "Beide Buchungen zählen zum Treffer"
             Expect.equal (List.length shown.Entries) 2 "Beide stehen auf der Seite"
-            Expect.isTrue (shown.Entries |> List.exists (fun e -> e.DeletedInYnab)) "Die gelöschte Buchung ist dabei"
+            Expect.isTrue (shown.Entries |> List.exists (fun e -> e.Removal.IsSome)) "Die gelöschte Buchung ist dabei"
             Expect.equal shown.TotalAmount { Amount = -2020m; Currency = "EUR" }
                 "Eingeblendet zählt die gelöschte Buchung in der Summe mit"
 
@@ -2172,10 +2172,10 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawE) = pageTestAccountE
             let hidden =
-                Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawE))
+                Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawE))
                 |> Async.RunSynchronously
             let shown =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawE) with IncludeDeleted = true }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawE) with IncludeDeleted = true }
                 |> Async.RunSynchronously
 
             Expect.equal hidden.DeletedCount 1 "Eine gelöschte Buchung, obwohl ausgeblendet"
@@ -2193,7 +2193,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawG) = pageTestAccountG
             let shown =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawG) with IncludeDeleted = true }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawG) with IncludeDeleted = true }
                 |> Async.RunSynchronously
             let balances = Ledger.QueryHandlers.getLedgerAccountBalances () |> Async.RunSynchronously
             let balanceG = balances |> List.find (fun b -> b.AccountId = rawG)
@@ -2218,7 +2218,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawF) = pageTestAccountF
             let onlyNeedsReview =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawF) with OnlyNeedsReview = true }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawF) with OnlyNeedsReview = true }
                 |> Async.RunSynchronously
 
             Expect.equal onlyNeedsReview.TotalCount 1 "Nur die ungeprüfte, nicht gelöschte Buchung zählt"
@@ -2234,10 +2234,10 @@ let ledgerPagingTests =
             // AC14.
             let (LedgerAccountId rawF) = pageTestAccountF
             let off =
-                Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawF))
+                Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawF))
                 |> Async.RunSynchronously
             let on =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawF) with OnlyNeedsReview = true }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawF) with OnlyNeedsReview = true }
                 |> Async.RunSynchronously
 
             Expect.equal off.NeedsReviewCount 1 "Eine zu prüfende Buchung, obwohl der Filter aus ist"
@@ -2252,12 +2252,12 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawFgt) = pageTestAccountFgt
             let page =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawFgt) with OnlyNeedsReview = true; IncludeDeleted = true }
                 |> Async.RunSynchronously
 
             Expect.equal page.DeletedCount 0 "Die gelöschte Buchung ist geprüft und gehört nicht in den aktiven Filter"
-            Expect.isFalse (page.Entries |> List.exists (fun e -> e.DeletedInYnab)) "Entries zeigt keine gelöschte Buchung"
+            Expect.isFalse (page.Entries |> List.exists (fun e -> e.Removal.IsSome)) "Entries zeigt keine gelöschte Buchung"
             Expect.equal (List.length page.Entries) 1 "Nur die ungeprüfte Buchung steht auf der Seite"
 
         // ============================================
@@ -2299,7 +2299,7 @@ let ledgerPagingTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawH) = pageTestAccountH
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawH)) |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawH)) |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 3 "Alle drei Buchungen, kein Filter grenzt ein"
             Expect.equal (List.length page.Entries) 3 "Alle drei stehen auf der Seite"
@@ -2315,7 +2315,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawI) = pageTestAccountI
             let query = { baseQuery (Some rawI) with CategoryIds = [ catGuid 21; catGuid 22 ] }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 2 "Die Vereinigung beider Kategorien, nicht nur eine"
             Expect.equal
@@ -2330,8 +2330,8 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawJ) = pageTestAccountJ
             let query = { baseQuery (Some rawJ) with PageSize = 2; CategoryIds = [ catGuid 24 ] }
-            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
-            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true { query with Page = 2 } |> Async.RunSynchronously
+            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
+            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true false { query with Page = 2 } |> Async.RunSynchronously
 
             Expect.equal page0.TotalCount 5 "Trefferzahl ueber alle fuenf gefilterten Buchungen"
             Expect.equal (List.length page0.Entries) 2 "Erste Seite traegt nur ihre eigenen zwei Buchungen"
@@ -2349,7 +2349,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawK) = pageTestAccountK
             let query = { baseQuery (Some rawK) with CategoryIds = [ catGuid 25 ] }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 10 "Alle zehn Buchungen treffen den Filter"
             Expect.equal page.TotalAmount { Amount = 1.0m; Currency = "EUR" } "Genau 1,00, nicht 0,9999999999999999"
@@ -2394,7 +2394,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawL) = pageTestAccountL
             let query = { baseQuery (Some rawL) with DateFrom = Some von; DateTo = Some bis }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal
                 page.TotalCount
@@ -2424,17 +2424,17 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawM) = pageTestAccountM
             let byPayee =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawM) with Search = Some "cafe lotte" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawM) with Search = Some "cafe lotte" }
                 |> Async.RunSynchronously
             let byMemo =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawM) with Search = Some "kaffee" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawM) with Search = Some "kaffee" }
                 |> Async.RunSynchronously
             let byAmount =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawM) with AmountMin = Some 4.50m; AmountMax = Some 4.50m }
                 |> Async.RunSynchronously
             let combined =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawM) with
                         Search = Some "cafe lotte"
                         AmountMin = Some 4.50m
@@ -2467,7 +2467,7 @@ let ledgerPagingTests =
             seedEntryFull account 916 0m (day 7) (Some "Nullbuchung") None None |> Async.RunSynchronously
 
             let (LedgerAccountId raw) = account
-            let page query = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page query = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             let amounts (p: LedgerEntryPage) = p.Entries |> List.map (fun e -> e.Amount.Amount) |> List.sort
             let suggestions query = Ledger.QueryHandlers.getLedgerPayeeSuggestions query |> Async.RunSynchronously |> List.map (fun s -> s.Payee) |> List.sort
             let range = { baseQuery (Some raw) with AmountMin = Some 5m; AmountMax = Some 50m }
@@ -2534,7 +2534,7 @@ let ledgerPagingTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId raw) = account
-            let countOf query = (Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously).WithoutCategoryCount
+            let countOf query = (Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously).WithoutCategoryCount
             Expect.equal (countOf (baseQuery (Some raw))) 1 "nur die Buchung ohne Ziel, nicht die mit Kategorie, die gelöschte und den Übertrag"
             Expect.equal (countOf { baseQuery (Some raw) with Search = Some "mit kategorie" }) 1 "mit Suche gleich"
             Expect.equal (countOf { baseQuery (Some raw) with AmountMin = Some 5m; AmountMax = Some 15m }) 1 "mit Betrag gleich"
@@ -2556,7 +2556,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId raw) = account
             let missing = Unchecked.defaultof<AmountDirection>
-            let page query = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page query = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             let amounts (p: LedgerEntryPage) = p.Entries |> List.map (fun e -> e.Amount.Amount) |> List.sort
 
             let legacy = page { baseQuery (Some raw) with AmountDirection = missing }
@@ -2604,7 +2604,7 @@ let ledgerPagingTests =
             let idsOf (page: LedgerEntryPage) = page.Entries |> List.map (fun e -> e.Id) |> Set.ofList
             let idOf n = let (EntryId g) = pageEntryId n in g
             let search text includeDeleted =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some raw) with Search = Some text; IncludeDeleted = includeDeleted }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some raw) with Search = Some text; IncludeDeleted = includeDeleted }
                 |> Async.RunSynchronously
 
             let lower = search "zitronella" false
@@ -2634,7 +2634,7 @@ let ledgerPagingTests =
             let (LedgerAccountId raw) = account
             let idOf n = let (EntryId g) = pageEntryId n in g
             let found text =
-                (Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some raw) with Search = Some text }
+                (Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some raw) with Search = Some text }
                  |> Async.RunSynchronously).Entries
                 |> List.map (fun e -> e.Id)
                 |> Set.ofList
@@ -2663,19 +2663,19 @@ let ledgerPagingTests =
             let (LedgerAccountId rawP) = pageTestAccountP
 
             let byPayeeLower =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "müller gmbh" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "müller gmbh" }
                 |> Async.RunSynchronously
             let byPayeeUpper =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "MÜLLER GMBH" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "MÜLLER GMBH" }
                 |> Async.RunSynchronously
             let byMemoLower =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "grüne" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "grüne" }
                 |> Async.RunSynchronously
             let byMemoUpper =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "GRÜNE ERDE" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "GRÜNE ERDE" }
                 |> Async.RunSynchronously
             let byPayeeStrasse =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "straße des 17. juni" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "straße des 17. juni" }
                 |> Async.RunSynchronously
 
             Expect.equal byPayeeLower.TotalCount 3 "'müller gmbh' faltet beide Großschreibungen von MÜLLER GMBH/Müller GmbH (heute: nur 1, weil die frühere Kollation nur ASCII faltet)"
@@ -2689,7 +2689,7 @@ let ledgerPagingTests =
 
             // loadAllMatching-Zweig (Betragsfilter zwingt den F#-Nachfilter-Pfad, ADR 0017/0036)
             let byPayeeAndAmount =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawP) with
                         Search = Some "müller gmbh"
                         AmountMin = Some 4.50m
@@ -2703,7 +2703,7 @@ let ledgerPagingTests =
             // Consequences: Microsoft.Data.Sqlite legt Funktionen bei jedem Open() neu
             // auf den Handle, der einzige echte Ausfallmodus dieser Lösung).
             let byPayeeLowerAgain =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "müller gmbh" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "müller gmbh" }
                 |> Async.RunSynchronously
             Expect.equal byPayeeLowerAgain.TotalCount byPayeeLower.TotalCount "Zweiter Aufruf über eine neue Connection liefert dasselbe Ergebnis"
 
@@ -2711,10 +2711,10 @@ let ledgerPagingTests =
             // nicht Teil dieser Lösung. 'strasse' (transliteriert) findet 'Straße'
             // nicht, 'gruene' (transliteriert) findet 'Grüne' nicht.
             let byPayeeTransliterated =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "strasse des 17. juni" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "strasse des 17. juni" }
                 |> Async.RunSynchronously
             let byMemoTransliterated =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawP) with Search = Some "gruene" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawP) with Search = Some "gruene" }
                 |> Async.RunSynchronously
             Expect.equal byPayeeTransliterated.TotalCount 0 "'strasse' (ss statt ß) fällt bewusst durch, Diakritika-Entfernung ist nicht Teil von ADR 0037"
             Expect.equal byMemoTransliterated.TotalCount 0 "'gruene' (ue statt ü) fällt bewusst durch, aus demselben Grund"
@@ -2766,11 +2766,11 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawO) = pageTestAccountO
             let hidden =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawO) with CategoryIds = [ catGuid 28 ] }
                 |> Async.RunSynchronously
             let shown =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawO) with CategoryIds = [ catGuid 28 ]; IncludeDeleted = true }
                 |> Async.RunSynchronously
 
@@ -2798,7 +2798,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawQ) = pageTestAccountQ
             let page =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawQ) with PageSize = 1; AmountMax = Some 100m; AmountDirection = OnlyOutflows }
                 |> Async.RunSynchronously
 
@@ -2814,7 +2814,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawR) = pageTestAccountR
             let page =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawR) with AmountMin = Some 1m; AmountMax = Some 100m }
                 |> Async.RunSynchronously
 
@@ -2886,10 +2886,10 @@ let ledgerPagingTests =
             let (LedgerAccountId rawT) = pageTestAccountT
             let query pageIndex =
                 { baseQuery (Some rawT) with PageSize = 2; Page = pageIndex; AmountMax = Some 10m }
-            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 0) |> Async.RunSynchronously
-            let page1 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 1) |> Async.RunSynchronously
-            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 2) |> Async.RunSynchronously
-            let page3 = Ledger.QueryHandlers.getLedgerEntriesPage true (query 3) |> Async.RunSynchronously
+            let page0 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 0) |> Async.RunSynchronously
+            let page1 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 1) |> Async.RunSynchronously
+            let page2 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 2) |> Async.RunSynchronously
+            let page3 = Ledger.QueryHandlers.getLedgerEntriesPage true false (query 3) |> Async.RunSynchronously
 
             Expect.equal (List.length page0.Entries) 2 "Seite 0 trägt zwei Buchungen"
             Expect.equal (List.length page1.Entries) 2 "Seite 1 trägt zwei weitere, nicht dieselben wie Seite 0"
@@ -2919,7 +2919,7 @@ let ledgerPagingTests =
             // Nur `AmountMin` gesetzt, die Höhe ohne Vorzeichen (ADR 0095). Fängt eine Umsetzung, die
             // beide Enden verlangt (ergäbe 0 Treffer) und eine, die `>=` und `<=` vertauscht.
             let onlyMin =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawU) with AmountMin = Some 30m }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawU) with AmountMin = Some 30m }
                 |> Async.RunSynchronously
             Expect.equal onlyMin.TotalCount 3 "Höhe mindestens 30: -5 fällt heraus, die Einnahme +30 zählt als Randwert mit"
             Expect.equal
@@ -2929,7 +2929,7 @@ let ledgerPagingTests =
 
             // Nur `AmountMax` gesetzt, Randwert eingeschlossen (>=/<=, nicht >/<).
             let onlyMax =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawU) with AmountMax = Some 50m }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawU) with AmountMax = Some 50m }
                 |> Async.RunSynchronously
             Expect.equal onlyMax.TotalCount 3 "Höhe höchstens 50: der Randwert -50 zählt mit"
             Expect.equal
@@ -2941,7 +2941,7 @@ let ledgerPagingTests =
             // die die Grenzen hilfsbereit tauscht, und eine, die die beiden Enden mit
             // ODER statt UND verknüpft.
             let swapped =
-                Ledger.QueryHandlers.getLedgerEntriesPage true
+                Ledger.QueryHandlers.getLedgerEntriesPage true false
                     { baseQuery (Some rawU) with AmountMin = Some 100m; AmountMax = Some 0m }
                 |> Async.RunSynchronously
             Expect.equal swapped.TotalCount 0 "Ein vertauschtes Intervall bleibt leer, statt getauscht oder per ODER verknüpft zu werden"
@@ -2958,12 +2958,12 @@ let ledgerPagingTests =
             seedReviewedEntry pageTestAccountV 126 -40.00m |> Async.RunSynchronously
 
             let (LedgerAccountId rawV) = pageTestAccountV
-            let unfiltered = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawV)) |> Async.RunSynchronously
+            let unfiltered = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawV)) |> Async.RunSynchronously
             let amountFiltered =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawV) with AmountMax = Some 100m }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawV) with AmountMax = Some 100m }
                 |> Async.RunSynchronously
             let payeeFiltered =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawV) with Search = Some "payee 123" }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawV) with Search = Some "payee 123" }
                 |> Async.RunSynchronously
 
             Expect.equal unfiltered.TotalCount 4 "Alle vier Buchungen ohne Filter"
@@ -2995,7 +2995,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawW) = pageTestAccountW
             let query = { baseQuery (Some rawW) with CategoryIds = [ catGuid 30 ] }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 2
                 "AC2: die Split-Buchung (category_id = NULL, Kategorie in einer Split-Zeile) UND die einfache Buchung derselben Kategorie zählen, Kategorie 31 nicht"
@@ -3019,8 +3019,8 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawX) = pageTestAccountX
             let query = { baseQuery (Some rawX) with CategoryIds = [ catGuid 32 ] }
-            let hidden = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
-            let shown = Ledger.QueryHandlers.getLedgerEntriesPage true { query with IncludeDeleted = true } |> Async.RunSynchronously
+            let hidden = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
+            let shown = Ledger.QueryHandlers.getLedgerEntriesPage true false { query with IncludeDeleted = true } |> Async.RunSynchronously
 
             Expect.equal hidden.TotalCount 0 "ohne IncludeDeleted bleibt die gelöschte Split-Buchung außerhalb des Treffers"
             Expect.equal hidden.DeletedCount 1 "DeletedCount zählt sie trotzdem, unabhängig von IncludeDeleted"
@@ -3059,9 +3059,9 @@ let ledgerPagingTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawZ) = pageTestAccountZ
-            let unfiltered = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawZ)) |> Async.RunSynchronously
+            let unfiltered = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawZ)) |> Async.RunSynchronously
             let filtered =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawZ) with CategoryIds = [ catGuid 34 ] }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawZ) with CategoryIds = [ catGuid 34 ] }
                 |> Async.RunSynchronously
 
             Expect.equal unfiltered.TotalCount 2 "beide Buchungen ohne Filter"
@@ -3078,7 +3078,7 @@ let ledgerPagingTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawAA) = pageTestAccountAA
-            let byOld = Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawAA) with CategoryIds = [ catGuid 36 ] } |> Async.RunSynchronously
+            let byOld = Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawAA) with CategoryIds = [ catGuid 36 ] } |> Async.RunSynchronously
             Expect.equal byOld.TotalCount 1 "zuerst unter der ersten Kategorie zu finden"
 
             let secondSplits =
@@ -3092,8 +3092,8 @@ let ledgerPagingTests =
             ]
             |> Async.RunSynchronously
 
-            let byOldAfter = Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawAA) with CategoryIds = [ catGuid 36 ] } |> Async.RunSynchronously
-            let byNew = Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawAA) with CategoryIds = [ catGuid 37 ] } |> Async.RunSynchronously
+            let byOldAfter = Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawAA) with CategoryIds = [ catGuid 36 ] } |> Async.RunSynchronously
+            let byNew = Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawAA) with CategoryIds = [ catGuid 37 ] } |> Async.RunSynchronously
             Expect.equal byOldAfter.TotalCount 0 "keine veraltete Indexzeile unter der alten Kategorie"
             Expect.equal byNew.TotalCount 1 "die Buchung steht jetzt unter der neuen Kategorie"
 
@@ -3107,7 +3107,7 @@ let ledgerPagingTests =
             ]
             |> Async.RunSynchronously
 
-            let byNewAfter = Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawAA) with CategoryIds = [ catGuid 37 ] } |> Async.RunSynchronously
+            let byNewAfter = Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawAA) with CategoryIds = [ catGuid 37 ] } |> Async.RunSynchronously
             Expect.equal byNewAfter.TotalCount 0
                 "wird aus der Buchung wieder eine einfache Buchung ohne Splits, findet kein Kategorie-Filter sie mehr über die alte Split-Kategorie"
 
@@ -3128,7 +3128,7 @@ let ledgerPagingTests =
                     CategoryIds = [ catGuid 39 ]
                     AmountMin = Some 40m
                     AmountMax = Some 50m }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 1 "der loadAllMatching-Zweig (Betragsfilter) ruft dieselbe buildFilterClause, findet die Split-Buchung also auch"
             Expect.equal page.TotalAmount { Amount = -42m; Currency = "EUR" } "Summe des einzigen Treffers"
@@ -3146,7 +3146,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawAC) = pageTestAccountAC
             let query = { baseQuery (Some rawAC) with CategoryIds = [ catGuid 40 ] }
-            let before = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let before = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             Expect.equal before.TotalCount 1 "der Schreibpfad (writeSplitCategoryIndex) hat den Index schon gepflegt"
 
             use conn = new Microsoft.Data.Sqlite.SqliteConnection(Persistence.activeConnectionString ())
@@ -3154,17 +3154,17 @@ let ledgerPagingTests =
             use clearCmd = new Microsoft.Data.Sqlite.SqliteCommand("DELETE FROM ledger_entry_split_categories", conn)
             clearCmd.ExecuteNonQuery() |> ignore
 
-            let afterClear = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let afterClear = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             Expect.equal afterClear.TotalCount 0 "ohne Index findet der Filter die Split-Buchung nicht mehr: belegt, dass das Löschen gegriffen hat"
 
             let written1 = rebuildSplitIndexes conn
-            let afterRebuild = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let afterRebuild = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             Expect.equal afterRebuild.TotalCount 1 "der Neuaufbau stellt den Index allein aus ledger_entries wieder her, ohne das Ereignis-Log zu lesen"
             Expect.isTrue (written1 >= 1) "mindestens die eine Split-Buchung dieses Tests wurde geschrieben"
 
             let written2 = rebuildSplitIndexes conn
             Expect.equal written2 written1 "ein zweiter Aufruf liefert denselben Rückgabewert"
-            let afterSecond = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let afterSecond = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             Expect.equal afterSecond.TotalCount 1 "und dieselbe Treffermenge"
 
         testCase "AC10: der Inhalt von ledger_entry_split_categories stimmt mit splitCategoryIds auf replayAll() überein, keine Drift" <| fun () ->
@@ -3269,7 +3269,7 @@ let ledgerPagingTests =
 
             let (LedgerAccountId rawAF) = pageTestAccountAF
             let query = { baseQuery (Some rawAF) with CategoryIds = [ catGuid 43 ] }
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
 
             Expect.equal page.TotalCount 3 "genau die drei Buchungen mit der gesuchten Split-Kategorie, unter 1000 auf demselben Konto"
 
@@ -3318,7 +3318,7 @@ let ledgerPagingTests =
             // AC6: die Anzahl am Vorschlag muss mit der Treffermenge übereinstimmen,
             // wenn genau dieser Payee als Filter gewählt wird.
             let filtered =
-                Ledger.QueryHandlers.getLedgerEntriesPage true { baseQuery (Some rawAG) with Search = Some suggestion.Payee }
+                Ledger.QueryHandlers.getLedgerEntriesPage true false { baseQuery (Some rawAG) with Search = Some suggestion.Payee }
                 |> Async.RunSynchronously
             Expect.equal filtered.TotalCount suggestion.Count
                 "ein Filter auf die vorgeschlagene Schreibweise liefert genau so viele Buchungen, wie der Vorschlag verspricht"
@@ -3445,7 +3445,7 @@ let categoryGroupLookupTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawAK)) |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawAK)) |> Async.RunSynchronously
 
             match page.Entries |> List.tryFind (fun e -> e.CategoryName = Some "Lebensmittel") with
             | Some view -> Expect.equal view.CategoryGroupName (Some "Alltag") "die gespiegelte Gruppe kommt in der Sicht an"
@@ -3457,7 +3457,7 @@ let categoryGroupLookupTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawAK)) |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawAK)) |> Async.RunSynchronously
 
             match page.Entries |> List.tryFind (fun e -> e.CategoryName = Some "Nie gespiegelt") with
             | Some view ->
@@ -3476,7 +3476,7 @@ let categoryGroupLookupTests =
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
             let query = baseQuery (Some rawAK)
-            let vorher = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let vorher = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             match vorher.Entries |> List.tryFind (fun e -> e.CategoryName = Some "Streaming") with
             | Some view -> Expect.equal view.CategoryGroupName (Some "Freizeit") "die Gruppe steht vor der Löschung"
             | None -> failtest "Buchung vor der Löschung nicht gefunden"
@@ -3486,7 +3486,7 @@ let categoryGroupLookupTests =
             upsertCategories [ { Id = andereKategorie.CategoryId; Name = "Andere Kategorie"; GroupName = "Sonstiges"; Available = None; Hidden = false } ]
             |> Async.RunSynchronously
 
-            let nachher = Ledger.QueryHandlers.getLedgerEntriesPage true query |> Async.RunSynchronously
+            let nachher = Ledger.QueryHandlers.getLedgerEntriesPage true false query |> Async.RunSynchronously
             match nachher.Entries |> List.tryFind (fun e -> e.CategoryName = Some "Streaming") with
             | Some view ->
                 Expect.equal view.CategoryGroupName (Some "Freizeit")
@@ -3497,7 +3497,7 @@ let categoryGroupLookupTests =
             seedEntry pageTestAccountAK 503 -5m |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawAK)) |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawAK)) |> Async.RunSynchronously
 
             match page.Entries |> List.tryFind (fun e -> e.CategoryName = None && e.Splits = []) with
             | Some view -> Expect.equal view.CategoryGroupName None "ohne Kategorie gibt es nichts nachzuschlagen"
@@ -3519,7 +3519,7 @@ let categoryGroupLookupTests =
                           zeile (ToCategory (andere.CategoryId, "Haushalt"))
                           zeile Uncategorized ] }
             let names = Map.ofList [ altId, "Essen"; andereId, "   " ]
-            let view = ReadModel.toEntryView true names Map.empty MirroredFromYnab e
+            let view = ReadModel.toEntryView true false names Map.empty MirroredFromYnab e
 
             Expect.equal view.CategoryName (Some "Essen") "Kopf wird live aufgelöst"
             Expect.equal
@@ -3530,9 +3530,9 @@ let categoryGroupLookupTests =
                 "Split-Ziel live; leerer Name fällt zurück; Uncategorized unverändert"
 
         testCase "toEntryView fällt ohne Treffer auf den gespeicherten Namen zurück, ohne Kategorie bleibt None" <| fun () ->
-            let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab (entry 1 -10m)
+            let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab (entry 1 -10m)
             Expect.equal view.CategoryName (Some "Lebensmittel") "Rückfall auf den gespeicherten Namen"
-            let ohne = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab { entry 1 -10m with Category = None }
+            let ohne = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab { entry 1 -10m with Category = None }
             Expect.equal ohne.CategoryName None "ohne Kategorie bleibt CategoryName None"
 
         testCase "getLedgerEntriesPage und getLedgerEntriesForAccount lösen den Blattnamen live aus ledger_categories auf" <| fun () ->
@@ -3544,7 +3544,7 @@ let categoryGroupLookupTests =
             |> Async.RunSynchronously
 
             let (LedgerAccountId rawAK) = pageTestAccountAK
-            let page = Ledger.QueryHandlers.getLedgerEntriesPage true (baseQuery (Some rawAK)) |> Async.RunSynchronously
+            let page = Ledger.QueryHandlers.getLedgerEntriesPage true false (baseQuery (Some rawAK)) |> Async.RunSynchronously
             Expect.isTrue
                 (page.Entries |> List.exists (fun e -> e.CategoryName = Some "Neuer Name"))
                 "getLedgerEntriesPage zeigt den heutigen Namen"
@@ -3552,7 +3552,7 @@ let categoryGroupLookupTests =
                 (page.Entries |> List.exists (fun e -> e.CategoryName = Some "Alter Name"))
                 "der veraltete gespeicherte Name taucht nicht mehr auf"
 
-            let alle = Ledger.QueryHandlers.getLedgerEntriesForAccount true rawAK |> Async.RunSynchronously
+            let alle = Ledger.QueryHandlers.getLedgerEntriesForAccount true false rawAK |> Async.RunSynchronously
             Expect.isTrue
                 (alle |> List.exists (fun e -> e.CategoryName = Some "Neuer Name"))
                 "getLedgerEntriesForAccount zeigt den heutigen Namen"
@@ -3562,12 +3562,12 @@ let categoryGroupLookupTests =
             // selbst, durch die Signatur erzwungen (ein Map-Parameter, kein Zugriff
             // auf die Datenbank innerhalb der Funktion).
             let groups = Map.ofList [ (let (YnabCategoryId id) = (category 1 "x").CategoryId in id), "Alltag" ]
-            let view1 = ReadModel.toEntryView true Map.empty groups MirroredFromYnab (entry 1 -42.5m)
-            let view2 = ReadModel.toEntryView true Map.empty groups MirroredFromYnab (entry 1 -42.5m)
+            let view1 = ReadModel.toEntryView true false Map.empty groups MirroredFromYnab (entry 1 -42.5m)
+            let view2 = ReadModel.toEntryView true false Map.empty groups MirroredFromYnab (entry 1 -42.5m)
             Expect.equal view1 view2 "reine Funktion: gleiche Eingabe, gleiches Ergebnis"
             Expect.equal view1.CategoryGroupName (Some "Alltag") "die übergebene Zuordnung wird tatsächlich benutzt"
 
-            let leer = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let leer = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.equal leer.CategoryGroupName None "eine leere Zuordnung ergibt keine Gruppe, keinen Fehler"
 
         testCase "SplitCategoryGroupNames hat je ToCategory-Zeile mit bekannter Gruppe genau einen Eintrag (ADR 0045)" <| fun () ->
@@ -3578,7 +3578,7 @@ let categoryGroupLookupTests =
                   Memo = None }
             let groups = Map.ofList [ idOf 1, "Alltag"; idOf 2, "Freizeit" ]
             let view =
-                ReadModel.toEntryView true Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView true false Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ zeile 1 "Lebensmittel"; zeile 2 "Kino" ] }
             Expect.equal view.SplitCategoryGroupNames (Map.ofList [ idOf 1, "Alltag"; idOf 2, "Freizeit" ])
                 "genau zwei Einträge, je mit der richtigen Gruppe"
@@ -3591,7 +3591,7 @@ let categoryGroupLookupTests =
                   Memo = None }
             let groups = Map.ofList [ idOf 1, "Alltag"; idOf 2, "   "; idOf 3, "" ]
             let view =
-                ReadModel.toEntryView true Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView true false Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ zeile 1; zeile 2; zeile 3; zeile 4 ] }
             Expect.equal view.SplitCategoryGroupNames (Map.ofList [ idOf 1, "Alltag" ])
                 "nur die bekannte, nicht leere Gruppe hat einen Eintrag"
@@ -3605,12 +3605,12 @@ let categoryGroupLookupTests =
                   Memo = None }
             let offen : TransactionSplit = { transfer with Target = Uncategorized }
             let view =
-                ReadModel.toEntryView true Map.empty groups MirroredFromYnab
+                ReadModel.toEntryView true false Map.empty groups MirroredFromYnab
                     { entry 1 -20m with Category = None; Splits = [ transfer; offen ] }
             Expect.isEmpty (Map.toList view.SplitCategoryGroupNames) "auch bei gleicher Guid kein Eintrag"
 
         testCase "SplitCategoryGroupNames ist leer bei einer Buchung ohne Splits" <| fun () ->
-            let view = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
+            let view = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab (entry 1 -42.5m)
             Expect.isEmpty (Map.toList view.SplitCategoryGroupNames) "keine Splits, keine Einträge"
     ]
 
@@ -3618,7 +3618,7 @@ let categoryGroupLookupTests =
 /// Ziel und ist nicht "ohne Kategorie". Erkannt am rohen `TransferAccountId` oder an
 /// der aufgelösten Gegenbuchung `TransferEntryId`, jede Seite reicht allein.
 let private isTransferTests =
-    let view (e: Entry) = ReadModel.toEntryView true Map.empty Map.empty MirroredFromYnab e
+    let view (e: Entry) = ReadModel.toEntryView true false Map.empty Map.empty MirroredFromYnab e
     testList "toEntryView: IsTransfer" [
 
         test "Nur TransferAccountId gesetzt ist ein Übertrag" {

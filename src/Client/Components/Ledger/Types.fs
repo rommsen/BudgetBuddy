@@ -558,11 +558,11 @@ let undoFailedFeedback (reason: string) : FeedbackNote =
 let heldLockReason (entry: LedgerEntryView) : string option =
     entry.PossibleDuplicate |> Option.map (fun _ -> possibleDuplicateLockedText)
 
-/// Wirkt der Wisch auf diese Zeile? Nur eine zu prüfende, nicht in YNAB gelöschte Zeile
+/// Wirkt der Wisch auf diese Zeile? Nur eine zu prüfende Zeile, die noch zählt
 /// nimmt den Prüfvermerk an; auf einer geprüften Zeile bleibt es bei `NoChange`, ohne
 /// Aufruf und ohne Toast.
 let swipeAppliesTo (entry: LedgerEntryView) : bool =
-    entry.NeedsReview && not entry.DeletedInYnab && (heldLockReason entry).IsNone
+    entry.NeedsReview && entry.Removal.IsNone && (heldLockReason entry).IsNone
 
 let reviewMarkHintTitle = "Prüfvermerk nicht in YNAB"
 
@@ -804,14 +804,16 @@ let flagHintFor (rowState: FlagRowState option) (entry: LedgerEntryView) : FlagH
 
 /// Die Aktion „Lena fragen“ in der Knopfzeile des Details (ADR 0056, Punkt 2, ledger-zfj78): "Lena fragen" bei einer Buchung
 /// ohne Flag oder mit einem anderen, "Rückfrage zurücknehmen" bei *Rückfrage Lena*.
-/// `DisabledReason`: der Grund, aus dem sie nicht wirkt (in YNAB gelöscht, Farbe fehlt).
+/// `DisabledReason`: der Grund, aus dem sie nicht wirkt (gelöscht, verworfen oder zusammengelegt, Farbe fehlt).
 type LenaAction = {
     Label: string
     Target: LenaFlagTarget
     DisabledReason: string option
 }
 
-let lenaDeletedReason = "In YNAB gelöscht, das Flag lässt sich nicht ändern"
+/// Der Sperrgrund für das Flag einer Buchung, die nicht mehr zählt (ledger-k2p9w).
+let lenaRemovedReason (removal: EntryRemovalView) : string =
+    removedLockReason removal "das Flag lässt sich nicht ändern"
 
 /// Der Grund, wenn die Lena-Einstellung nicht geladen werden konnte (ledger-vq2g8). Vorher
 /// nannte die Sperre dann "In den Settings die Flag-Farbe für Lena wählen", obwohl die Farbe
@@ -839,7 +841,7 @@ let lenaActionFor (lenaColor: RemoteData<string option>) (entry: LedgerEntryView
         | _ -> "Lena fragen", AssignLena
     let reason =
         if (heldLockReason entry).IsSome then heldLockReason entry
-        elif entry.DeletedInYnab then Some lenaDeletedReason
+        elif entry.Removal.IsSome then entry.Removal |> Option.map lenaRemovedReason
         // Zurücknehmen braucht die Farbe nicht, nur das Zuweisen.
         elif target = AssignLena then lenaColorBlockReason lenaColor
         else None
@@ -933,20 +935,23 @@ let memoHintFor (rowState: MemoRowState option) (entry: LedgerEntryView) : MemoH
 let memoTextOf (entry: LedgerEntryView) : string option = memoKey entry.Memo
 
 /// Die Aktion der Memo-Zeile im Detail (Tafeln 5.2 und 7.8): "Memo hinzufügen" ohne Memo,
-/// sonst "Bearbeiten". `DisabledReason`: der Grund, aus dem sie nicht wirkt (in YNAB gelöscht).
+/// sonst "Bearbeiten". `DisabledReason`: der Grund, aus dem sie nicht wirkt (die Buchung zählt nicht mehr).
 type MemoAction = {
     Label: string
     DisabledReason: string option
 }
 
-let memoDeletedReason = "In YNAB gelöscht, das Memo lässt sich nicht ändern"
+/// Der Sperrgrund für das Memo einer Buchung, die nicht mehr zählt, etwa „Verworfen, das Memo lässt sich nicht ändern“
+/// (ledger-k2p9w).
+let memoRemovedReason (removal: EntryRemovalView) : string =
+    removedLockReason removal "das Memo lässt sich nicht ändern"
 
 let memoActionFor (entry: LedgerEntryView) : MemoAction =
     { Label = (if (memoTextOf entry).IsSome then "Bearbeiten" else "Memo hinzufügen")
       DisabledReason =
         match heldLockReason entry with
         | Some reason -> Some reason
-        | None -> if entry.DeletedInYnab then Some memoDeletedReason else None }
+        | None -> entry.Removal |> Option.map memoRemovedReason }
 
 /// Der Entwurf aus der Eingabe des mehrzeiligen Memo-Felds (design-system-x045q): YNAB-Memos sind einzeilig, jeder
 /// eingefügte Zeilenumbruch (`\r\n`, `\n`, `\r`) wird zu einem Leerzeichen. Das Feld bricht nur optisch um.
@@ -1138,7 +1143,7 @@ let payeeHintFor (rowState: PayeeRowState option) (entry: LedgerEntryView) : Pay
 let payeeLockFor (entry: LedgerEntryView) : string option =
     match heldLockReason entry with
     | Some reason -> Some reason
-    | None -> payeeLockReason entry.DeletedInYnab entry.AwaitsYnab entry.IsTransfer
+    | None -> payeeLockReason entry.Removal entry.AwaitsYnab entry.IsTransfer
 
 /// Die Beschriftung des Pfeils an der Payee-Zeile (Screenreader und Tooltip).
 let payeeEditLabel = "Payee ändern"
@@ -1201,7 +1206,8 @@ let payeeSaveStep (target: string option) (entry: LedgerEntryView) : PayeeSaveSt
 /// Wann der Pfeil an der Kategorie wirkt und wann nicht (ADR 0055 Punkt 7).
 type CategoryLock =
     | CategoryEditable
-    | CategoryLockedDeleted
+    /// Die Buchung zählt nicht mehr, mit dem Grund (ledger-k2p9w).
+    | CategoryLockedRemoved of EntryRemovalView
     /// Die Buchung wartet als unsicheres Duplikat (ADR 0093 Punkt 6).
     | CategoryLockedHeld
     /// Split-Buchung: der Pfeil öffnet den Split-Editor (ledger-pafkp).
@@ -1212,7 +1218,7 @@ type CategoryLock =
 
 let categoryLockFor (entry: LedgerEntryView) : CategoryLock =
     if (heldLockReason entry).IsSome then CategoryLockedHeld
-    elif entry.DeletedInYnab then CategoryLockedDeleted
+    elif entry.Removal.IsSome then CategoryLockedRemoved entry.Removal.Value
     elif not (List.isEmpty entry.Splits) then
         match Components.Ledger.SplitEditor.lockReasonFor entry with
         | Some reason -> CategoryLockedSplit reason
@@ -1225,7 +1231,7 @@ let categoryLockFor (entry: LedgerEntryView) : CategoryLock =
 let categoryLockHint (lock: CategoryLock) : string option =
     match lock with
     | CategoryEditable -> None
-    | CategoryLockedDeleted -> Some "In YNAB gelöscht, die Kategorie lässt sich nicht ändern"
+    | CategoryLockedRemoved removal -> Some (removedLockReason removal "die Kategorie lässt sich nicht ändern")
     | CategoryLockedHeld -> Some possibleDuplicateLockedText
     | CategoryOpensSplitEditor -> None
     | CategoryLockedSplit reason -> Some reason
@@ -1681,11 +1687,12 @@ let duplicateButtons (review: ReviewSession) (entryId: Guid) : DuplicateButtons 
     | _ -> { ConfirmNew = DuplicateButtonFree; Discard = DuplicateButtonFree }
 
 /// Der Grund, aus dem Aufteilen gesperrt ist, im Detail wie auf der Karte: eine wartende Buchung nennt die Sperre
-/// „doppelt?“, eine in YNAB gelöschte ihren eigenen Hinweis, sonst kommt der Grund aus den Sperren, die der Lesepfad
+/// „doppelt?“, eine Buchung, die nicht mehr zählt, das Wort ihres Grunds, sonst kommt der Grund aus den Sperren, die der Lesepfad
 /// liefert (`SplitEditor.lockReasonFor`). `None`: Aufteilen wirkt. Rein.
 let splitLockReason (entry: LedgerEntryView) : string option =
     if (heldLockReason entry).IsSome then heldLockReason entry
-    elif entry.DeletedInYnab then Some "In YNAB gelöscht, die Buchung lässt sich nicht aufteilen"
+    elif entry.Removal.IsSome then
+        entry.Removal |> Option.map (fun removal -> removedLockReason removal "die Buchung lässt sich nicht aufteilen")
     else Components.Ledger.SplitEditor.lockReasonFor entry
 
 /// Der Textlink „Aufteilen“ unter dem Feld „Kategorie“ der Karte (ledger-cyd1t).
@@ -1713,7 +1720,7 @@ let reviewHasTarget (entry: LedgerEntryView) : bool =
 /// Muss die Karte beim Erreichen übersprungen werden? Inzwischen geprüft, gelöscht oder unbekannt.
 let reviewSkipsEntry (entry: LedgerEntryView option) : bool =
     match entry with
-    | Some e -> not e.NeedsReview || e.DeletedInYnab
+    | Some e -> not e.NeedsReview || e.Removal.IsSome
     | None -> true
 
 /// Ab wie viel Pixeln Wischen eine Entscheidung ist (Prototyp `touchend`).
@@ -2455,7 +2462,7 @@ let selectionTotals (model: Model) : SelectionTotals =
     let entries = model.Entries |> RemoteData.withDefault []
     let currency = model.TotalAmount.Currency
     let sumOf (rows: LedgerEntryView list) =
-        rows |> List.filter (fun e -> not e.DeletedInYnab) |> List.sumBy (fun e -> e.Amount.Amount)
+        rows |> List.filter (fun e -> e.Removal.IsNone) |> List.sumBy (fun e -> e.Amount.Amount)
     match model.Selection with
     | NoSelection -> { Count = 0; Amount = { Amount = 0m; Currency = currency } }
     | Picked ids ->
@@ -2632,12 +2639,18 @@ let categoryBatchSkippedCount (outcome: Shared.Domain.CategoryBatchOutcome) : in
     outcome.UnchangedCount + List.length outcome.Skipped
 
 /// Die Gründe der übersprungenen Buchungen für den Toast, ohne Wiederholung und in fester
-/// Reihenfolge: "Split, Übertrag, gelöscht". Ziel gleich Ist heißt "schon dort".
+/// Reihenfolge: "Split, Übertrag, gelöscht". Eine Buchung, die nicht mehr zählt, nennt das Wort ihres Grunds
+/// (ledger-k2p9w), jedes Wort einmal. Ziel gleich Ist heißt "schon dort".
 let categoryBatchSkipReasons (outcome: Shared.Domain.CategoryBatchOutcome) : string list =
     let has reason = List.contains reason outcome.Skipped
     [ if has Shared.Domain.SkipSplit || has Shared.Domain.SkipSplitNotAdjusted then "Split"
       if has Shared.Domain.SkipTransfer then "Übertrag"
-      if has Shared.Domain.SkipDeletedInYnab then "gelöscht"
+      yield!
+          outcome.Skipped
+          |> List.choose (function
+              | Shared.Domain.SkipRemoved removal -> Some (removalWord removal)
+              | _ -> None)
+          |> List.distinct
       if has Shared.Domain.SkipNotFound then "nicht gefunden"
       if has Shared.Domain.SkipPossibleDuplicate then "vielleicht doppelt"
       if outcome.UnchangedCount > 0 then "schon dort" ]
