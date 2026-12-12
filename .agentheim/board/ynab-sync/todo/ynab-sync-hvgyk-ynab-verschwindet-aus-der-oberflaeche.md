@@ -1,7 +1,7 @@
 ---
 id: ynab-sync-hvgyk
 title: "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)"
-status: backlog
+status: todo
 type: feature
 context: ynab-sync
 created: 2026-12-10
