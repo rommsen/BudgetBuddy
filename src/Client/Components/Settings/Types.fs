@@ -873,6 +873,15 @@ let withoutYnabOf (settings: RemoteData<AppSettingsView>) : bool =
     | Loading
     | Failure _ -> false
 
+/// Weiß der Client, ob BB mit oder ohne YNAB läuft? Nur mit geladenen Einstellungen. Die Texte gelten vorher als „mit
+/// YNAB“, ein Spiegel-Lauf im Hintergrund wartet dagegen, bis der Stand bekannt ist (Review zu ynab-sync-hvgyk).
+let ynabModeKnownOf (settings: RemoteData<AppSettingsView>) : bool =
+    match settings with
+    | Success _ -> true
+    | NotAsked
+    | Loading
+    | Failure _ -> false
+
 /// Läuft BB laut den geladenen Einstellungen der Seite ohne YNAB? Dann heißt die Karte „Konten“ (ynab-sync-hvgyk).
 let settingsWithoutYnab (model: Model) : bool = withoutYnabOf model.Settings
 

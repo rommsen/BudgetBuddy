@@ -528,14 +528,37 @@ let rulesCategoriesDue (categories: RemoteData<YnabCategory list>) : bool =
     | Loading
     | Success _ -> false
 
+/// Läuft BB ohne YNAB (ynab-sync-hvgyk)? Die eine Stelle, an der der Root das aus seinen Einstellungen bestimmt. Vor dem
+/// Laden und nach einem Ladefehler gilt „mit YNAB“.
+let withoutYnab (model: Model) : bool = Components.Settings.Types.withoutYnabOf model.Settings.Settings
+
 /// „Ohne YNAB“ aus den Einstellungen des Root an Kassenbuch und Budget (ynab-sync-hvgyk): ein Wert, kein eigener Abruf je
 /// Seite. Die Übersicht nimmt ihn über das Kassenbuch („Neue Buchung“), die Abruf-Karte über `withoutYnab` in der View.
-/// Vor dem Laden und nach einem Ladefehler gilt „mit YNAB“.
+/// Das Kassenbuch erfährt dazu, ob der Wert schon bekannt ist (`YnabModeKnown`).
 let withWithoutYnabFromSettings (model: Model) : Model =
-    let withoutYnab = Components.Settings.Types.withoutYnabOf model.Settings.Settings
+    let withoutYnab = withoutYnab model
     { model with
-        Ledger = { model.Ledger with WithoutYnab = withoutYnab }
+        Ledger =
+            { model.Ledger with
+                WithoutYnab = withoutYnab
+                YnabModeKnown = Components.Settings.Types.ynabModeKnownOf model.Settings.Settings }
         Budget = { model.Budget with WithoutYnab = withoutYnab } }
+
+/// Kommen die Einstellungen „mit YNAB“ erst nach dem Spiegel-Stand an, hat `MirrorStatusLoaded` keinen Lauf gestartet
+/// (Stand unbekannt). Dann liest die Kassenbuch-Seite den Stand einmal neu, damit das Frische-Kriterium (ADR 0014) doch
+/// greift. Steht der Stand noch aus, entscheidet seine Antwort selbst (Review zu ynab-sync-hvgyk).
+let recheckMirrorCmd (before: Model) (after: Model) : Cmd<Msg> =
+    let becameKnown = not before.Ledger.YnabModeKnown && after.Ledger.YnabModeKnown
+    let statusArrived =
+        match after.Ledger.LastMirrorRun with
+        | Success _
+        | Failure _ -> true
+        | NotAsked
+        | Loading -> false
+    if becameKnown && not after.Ledger.WithoutYnab && isLedgerPage after.CurrentPage && statusArrived then
+        Cmd.map LedgerMsg (Cmd.ofMsg Components.Ledger.Types.LoadMirrorStatus)
+    else
+        Cmd.none
 
 /// Das Quick-Add-Konto aus einer Antwort der Settings; ihr Fehler wird zum Zustand (ledger-pz028).
 let private quickAddAccountFrom (result: Result<AppSettingsView, string>) : RemoteData<YnabAccountId option> =
@@ -806,8 +829,8 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
                 { ledgerAfterSettings with QuickAddAccount = quickAddAccountFrom result }
             | _ -> ledgerAfterSettings
 
-        withWithoutYnabFromSettings { model with Settings = settingsModel'; Ledger = ledgerAfterSettings },
-        Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd ]
+        let model' = withWithoutYnabFromSettings { model with Settings = settingsModel'; Ledger = ledgerAfterSettings }
+        model', Cmd.batch [ Cmd.map SettingsMsg settingsCmd; externalCmd; syncCategoriesCmd; recheckMirrorCmd model model' ]
 
     // ============================================
     // Sheet „Abrufen“ (banking-import-d0fey)

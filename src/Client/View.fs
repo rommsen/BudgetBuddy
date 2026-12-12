@@ -352,7 +352,7 @@ let view (model: Model) (dispatch: Msg -> unit) =
                     | _ -> None
                 Components.Fetch.View.view
                     model.Fetch
-                    (Components.Settings.Types.withoutYnabOf model.Settings.Settings)
+                    (State.withoutYnab model)
                     (Components.Fetch.Types.fetchSubtitle fetchSettings)
                     (fetchSettings |> Option.map (fun settings -> settings.Sync.DaysToFetch) |> Option.defaultValue 30)
                     (FetchMsg >> dispatch)

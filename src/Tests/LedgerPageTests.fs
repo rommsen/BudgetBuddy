@@ -559,9 +559,11 @@ let private accountsView : LedgerAccountsView = {
     DefaultAccountId = Some (accountGuid 2)
 }
 
+/// Die Einstellungen sind geladen und sagen „mit YNAB“: erst dann startet ein alter Spiegel-Stand einen Lauf im
+/// Hintergrund (Review zu ynab-sync-hvgyk).
 let private freshModel () : Model =
     let model, _ = Components.Ledger.State.init ()
-    model
+    { model with YnabModeKnown = true }
 
 let private summary : MirrorRunSummary = {
     NewEntries = 3
