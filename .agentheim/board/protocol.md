@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 00:45 -- Task verified and completed: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
+
+**Type:** Work / Task completion
+**Task:** banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
+**Summary:** Karten Comdirect und ING lesen den Stand nach dem Speichern nach, verlorene Antworten gelb, TAN-Fehler in drei Gruppen
+**Duration:** 36m
+**Verification:** PASS (iteration 1)
+**Files changed:** 17
+**Tests added:** 18
+**ADRs written:** none
+
+---
+
 ## 2026-12-13 00:08 -- Task verified and completed: banking-import-w70sb - "Abruf im Server: Sitzungsende nach „Trennen“ in der Historie, Fehlernamen nach Fachbegriff, keine stillen Defaults"
 
 **Type:** Work / Task completion

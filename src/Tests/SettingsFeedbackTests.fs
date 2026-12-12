@@ -59,7 +59,8 @@ let settingsFeedbackTests =
                 expectFeedback saved (CardHead section) (SettingsNote.Done "Gespeichert")
                 Expect.equal saved.Flash (Some (SectionRow section)) "die geänderte Zeile leuchtet"
                 Expect.equal external NoOp "kein Toast"
-                Tests.CmdTiming.expectAfter SettingsState.flashDurationMs (FlashEnded (SectionRow section)) cmd
+                // Die Zugangsdaten der Comdirect lesen daneben sofort den Bankstatus (banking-import-fw53m).
+                Tests.CmdTiming.expectAfterIgnoring ((=) LoadBankStatus) SettingsState.flashDurationMs (FlashEnded (SectionRow section)) cmd
             }
 
         // Fehler beim Speichern über ein Formular: rot am Feld, Abschnitt und Eingaben bleiben.
@@ -186,7 +187,7 @@ let settingsFeedbackTests =
         test "Trennen gescheitert: kein Toast, der Grund steht schon im Block" {
             let failed, _, external =
                 run (BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch")))) (loaded ())
-            Expect.equal failed.BankDisconnect (Failure "Wert liegt noch") "im Block"
+            Expect.equal failed.BankDisconnect (DisconnectReady (Some (DisconnectFailure.Refused "Wert liegt noch"))) "im Block"
             Expect.isNone failed.Feedback "keine zweite Meldung"
             Expect.equal external NoOp "kein Toast"
         }

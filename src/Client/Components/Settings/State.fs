@@ -25,6 +25,7 @@ let settingsErrorToString (error: SettingsError) : string =
     | SettingsError.YnabConnectionFailed (status, msg) -> $"YNAB antwortet nicht (HTTP {status}): {msg}"
     | SettingsError.ComdirectCredentialsInvalid (_, reason) -> $"Comdirect-Zugangsdaten ungültig: {reason}"
     | SettingsError.ComdirectConnectionTestFailed reason -> $"Verbindungstest gescheitert: {reason}"
+    | SettingsError.ComdirectTanRejected -> comdirectTanRejectedText
     | SettingsError.EncryptionFailed msg -> $"Verschlüsselung gescheitert: {msg}"
     // Eine Ablehnung der Validierung ist schon ein Satz für die Seite.
     | SettingsError.DatabaseError ("validation", msg) -> msg
@@ -62,7 +63,7 @@ let init () : Model * Cmd<Msg> =
         BankStatus = NotAsked
         BankStatusReadVersion = 0
         ConfirmingBankDisconnect = false
-        BankDisconnect = NotAsked
+        BankDisconnect = DisconnectReady None
         LeaveYnab = LeaveReady None
         IngUserIdInput = ""
         IngPinInput = ""
@@ -75,14 +76,14 @@ let init () : Model * Cmd<Msg> =
     model, Cmd.batch [ Cmd.ofMsg LoadSettings; Cmd.ofMsg LoadLenaFlagSettings ]
 
 /// "Bank trennen" schreibt und wird nie wiederholt. `call` ist der Remoting-Aufruf, unter .NET ein
-/// Ersatz. Geht die Antwort verloren, steht ein fester gelber Hinweis statt des technischen Fehlers
-/// (`bankDisconnectAnswerMissingText`, `bankDisconnectNote`).
+/// Ersatz. Geht die Antwort verloren, ist das `BankDisconnectAnswerLost`: ein eigener Fall, kein Text
+/// (`DisconnectFailure.AnswerMissing`, `bankDisconnectNote`).
 let disconnectBankCmd (call: unit -> Async<Result<unit, SyncError>>) : Cmd<Msg> =
     Cmd.OfAsync.either
         call
         ()
         BankDisconnectFinished
-        (fun _ -> Error (SyncError.DatabaseError ("disconnect_bank", bankDisconnectAnswerMissingText)) |> BankDisconnectFinished)
+        (fun _ -> BankDisconnectAnswerLost)
 
 /// Die Aufrufe der Karten Comdirect und Sync-Einstellungen als Funktionswerte (Doktrin Punkt 1): `update` schließt
 /// `livePorts` an, Tests zählen die Aufrufe. Ein Port wird schon beim Bauen des Cmd aufgerufen; das Async startet erst
@@ -99,6 +100,10 @@ type SettingsPorts = {
     GetSettings: unit -> Async<AppSettingsView>
     /// Die Konten des Budgets (Karte ING und Karte „Konten“ ohne YNAB).
     GetBudgetAccounts: unit -> Async<Result<YnabAccount list, string>>
+    /// Karte ING: „Zugangsdaten speichern“, „Verbindung testen“ und „Konten speichern“ (banking-import-fw53m).
+    SaveIngCredentials: IngCredentials -> Async<SettingsResult<unit>>
+    TestIngConnection: unit -> Async<SettingsResult<IngBankAccount list>>
+    SaveIngImportAccounts: IngImportAccountChoice list -> Async<SettingsResult<unit>>
 }
 
 let livePorts : SettingsPorts = {
@@ -110,6 +115,9 @@ let livePorts : SettingsPorts = {
     LeaveYnab = fun withLastMirror -> async { return! Api.settings.leaveYnab withLastMirror }
     GetSettings = fun () -> async { return! Retry.reading (fun () -> Api.settings.getSettings ()) () }
     GetBudgetAccounts = fun () -> async { return! Retry.reading (fun () -> Api.ledger.getBudgetAccounts ()) () }
+    SaveIngCredentials = fun credentials -> async { return! Api.settings.saveIngCredentials credentials }
+    TestIngConnection = fun () -> async { return! Api.settings.testIngConnection () }
+    SaveIngImportAccounts = fun choices -> async { return! Api.settings.saveIngImportAccounts choices }
 }
 
 /// Das Umschalten schreibt und wird nie wiederholt. Geht die Antwort verloren, ist das `LeaveFailure.AnswerMissing`:
@@ -243,13 +251,23 @@ let private withIngView (change: IngSettingsView -> IngSettingsView) (model: Mod
         | None -> model
     | _ -> model
 
-/// Die ING-Einstellungen neu lesen, ohne dass es als Aktion zählt (die Rückmeldung bleibt).
-let private reloadIngCmd : Cmd<Msg> =
+/// Die ING-Einstellungen neu lesen, ohne dass es als Aktion zählt (die Rückmeldung bleibt). `GetSettings` liest mit
+/// `Retry.reading`.
+let private reloadIngCmd (ports: SettingsPorts) : Cmd<Msg> =
+    let pending = ports.GetSettings ()
     Cmd.OfAsync.either
-        (Retry.reading (fun () -> Api.settings.getSettings ()))
+        (fun () -> pending)
         ()
         (Ok >> IngSettingsReloaded)
         (fun ex -> Error ex.Message |> IngSettingsReloaded)
+
+/// Ist das Feld noch so, wie es gesendet wurde, wird es geleert; Getipptes nach dem Senden bleibt.
+let private clearIfSent (sent: string) (current: string) : string =
+    if current = sent then "" else current
+
+/// Eine fehlende Antwort auf ein Speichern der Karte ING: gelb am offenen Formular, Formular und Eingaben bleiben.
+let private ingSaveAnswerMissing (model: Model) : Model =
+    { model with IngCall = None; Feedback = Some (FormField IngSection, SettingsNote.Uncertain saveAnswerMissingText) }
 
 /// Die YNAB-Konten mit Saldo laden, einmal je Seite (erneut nur nach einem Fehler).
 let private loadIngYnabAccounts (ports: SettingsPorts) (model: Model) : Model * Cmd<Msg> =
@@ -284,30 +302,29 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     | SaveIngCredentials ->
         let credentials : IngCredentials = { UserId = model.IngUserIdInput; Pin = model.IngPinInput }
         { model with IngCall = Some IngSavingCredentials },
-        // Hinter einem Lambda: der Remoting-Proxy wirft unter .NET im Typinitialisierer.
-        Cmd.OfAsync.either
-            (fun c -> Api.settings.saveIngCredentials c)
-            credentials
-            IngCredentialsSaved
-            (fun ex -> Error (SettingsError.DatabaseError ("save", ex.Message)) |> IngCredentialsSaved)
+        saveCmd (ports.SaveIngCredentials credentials) (fun result -> IngCredentialsSaved (credentials, result))
 
-    | IngCredentialsSaved (Ok ()) ->
-        // Eine neue PIN hebt die Sperre auf; ob eine neue Kennung es tut, weiß nur der Server, darum neu lesen.
-        let pinEntered = not (String.IsNullOrWhiteSpace model.IngPinInput)
+    | IngCredentialsSaved (sent, Ok ()) ->
+        // Eine neue PIN hebt die Sperre auf; ob eine neue Kennung es tut, weiß nur der Server, darum neu lesen. „PIN
+        // eingegeben“ kommt aus dem Gesendeten: eine PIN, die erst während des Speicherns getippt wurde, ist nicht
+        // gespeichert.
+        let pinEntered = not (String.IsNullOrWhiteSpace sent.Pin)
         let saved =
             { model with
                 IngCall = None
-                IngUserIdInput = ""
-                IngPinInput = ""
+                IngUserIdInput = clearIfSent sent.UserId model.IngUserIdInput
+                IngPinInput = clearIfSent sent.Pin model.IngPinInput
                 IngFaults = []
                 EditingSection = (if model.EditingSection = Some IngSection then None else model.EditingSection)
                 Feedback = Some (IngLine, SettingsNote.Done ingCredentialsSavedText) }
             |> withIngView (fun ing ->
                 { ing with HasUser = true; HasPin = true; LoginBlock = (if pinEntered then None else ing.LoginBlock) })
-        saved, reloadIngCmd
+        saved, reloadIngCmd ports
 
-    | IngCredentialsSaved (Error error) ->
+    | IngCredentialsSaved (_, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingCredentialFaults error }, Cmd.none
+
+    | IngCredentialsSaved (_, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
 
     | IngSettingsReloaded (Ok settings) ->
         (match model.Settings with
@@ -318,12 +335,13 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
 
     | TestIngConnection when ingTestLocked model || model.EditingSection = Some IngSection -> model, Cmd.none
     | TestIngConnection ->
+        let pending = ports.TestIngConnection ()
         { model with IngCall = Some IngTesting; IngPick = None },
         Cmd.OfAsync.either
-            (fun () -> Api.settings.testIngConnection ())
+            (fun () -> pending)
             ()
             (fun result -> IngConnectionTested (DateTime.Today, result))
-            (fun ex -> IngConnectionTested (DateTime.Today, Error (SettingsError.IngConnectionFailed ex.Message)))
+            (fun ex -> IngTestAnswerLost ex.Message)
 
     | IngConnectionTested (today, Ok accounts) ->
         let saved = ingSettingsView model |> Option.map (fun v -> v.Accounts) |> Option.defaultValue []
@@ -339,6 +357,13 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
     | IngConnectionTested (_, Error error) ->
         { model with IngCall = None; Feedback = Some (IngTestBlock, SettingsNote.Failed (settingsErrorToString error)) },
         Cmd.none
+
+    // Früher rot mit technischem Text, obwohl die ING den Anmeldeversuch erhalten haben kann. BB liest die ING-Sicht neu,
+    // damit eine Sperre aus diesem Versuch sichtbar wird, und testet nicht von selbst noch einmal (README,
+    // **Verbindungstest ING**).
+    | IngTestAnswerLost _ ->
+        { model with IngCall = None; Feedback = Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText) },
+        reloadIngCmd ports
 
     | IngYnabAccountsLoaded (Ok accounts) -> { model with IngYnabAccounts = Success accounts }, Cmd.none
     | IngYnabAccountsLoaded (Error reason) -> { model with IngYnabAccounts = Failure reason }, Cmd.none
@@ -361,11 +386,7 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
         let drafts = model.IngPick |> Option.defaultValue []
         let choices = ingChoicesOf drafts
         { model with IngCall = Some IngSavingAccounts },
-        Cmd.OfAsync.either
-            (fun c -> Api.settings.saveIngImportAccounts c)
-            choices
-            (fun result -> IngAccountsSaved (drafts, choices, result))
-            (fun ex -> IngAccountsSaved (drafts, choices, Error (SettingsError.DatabaseError ("save", ex.Message))))
+        saveCmd (ports.SaveIngImportAccounts choices) (fun result -> IngAccountsSaved (drafts, choices, result))
 
     // Die Konten aus der Nachricht, nicht aus `IngPick`: die Liste kann inzwischen zu sein.
     | IngAccountsSaved (drafts, sent, Ok ()) ->
@@ -378,8 +399,10 @@ let private ingStep (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * C
         |> withIngView (fun ing -> { ing with Accounts = accounts }),
         Cmd.none
 
-    | IngAccountsSaved (_, sent, Error error) ->
+    | IngAccountsSaved (_, sent, Error (SaveFailure.Refused error)) ->
         { model with IngCall = None; IngFaults = ingAccountFaults sent error }, Cmd.none
+
+    | IngAccountsSaved (_, _, Error (SaveFailure.AnswerMissing _)) -> ingSaveAnswerMissing model, Cmd.none
 
     | _ -> model, Cmd.none
 
@@ -549,7 +572,9 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                     ComdirectUsernameInput = ""
                     ComdirectPasswordInput = ""
                     EditingSection = None }
-        saved, cmd, NoOp
+        // Der Server trennt die Bankverbindung beim Speichern: die Plakette liest den neuen Stand gleich, nicht erst,
+        // wenn die Seite wieder in den Vordergrund kommt (banking-import-fw53m).
+        saved, Cmd.batch [ cmd; Cmd.ofMsg LoadBankStatus ], NoOp
 
     | ComdirectCredentialsSaved (_, Error failure) ->
         saveFault ComdirectSection failure { model with ComdirectCredentialsSave = NotAsked }, Cmd.none, NoOp
@@ -741,19 +766,29 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
                 (fun () -> pending)
                 ()
                 ComdirectAuthStarted
-                (fun ex -> Error (SettingsError.ComdirectConnectionTestFailed ex.Message) |> ComdirectAuthStarted)
+                (fun ex -> ComdirectTestAnswerLost ex.Message)
         { model with ComdirectConnectionValid = Loading }, cmd, NoOp
 
     | ComdirectAuthStarted (Ok BankConnectionActive) ->
         // Die Verbindung lebt, es gibt nichts zu bestätigen.
         // Die Plakette zeigt „Verbunden“, die Zeile leuchtet, sobald der Stand gelesen ist; kein Text.
-        { model with ComdirectConnectionValid = Success (); ComdirectAuthPending = false; BankDisconnect = NotAsked; BankFlashPending = true },
+        { model with ComdirectConnectionValid = Success (); ComdirectAuthPending = false; BankDisconnect = DisconnectReady None; BankFlashPending = true },
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
     | ComdirectAuthStarted (Ok (TanChallengeStarted _)) ->
         // Der gelbe Hinweis mit „Ich habe bestätigt“ steht im Abschnitt, mehr braucht es nicht.
         { model with ComdirectAuthPending = true; ComdirectConnectionValid = NotAsked }, Cmd.ofMsg LoadBankStatus, NoOp
+
+    // Früher rot „Verbindungstest gescheitert“ mit technischem Text, obwohl der Test eine Push-TAN angefordert haben
+    // kann. Der neu gelesene Stand zeigt eine offene TAN mit „Ich habe bestätigt“.
+    | ComdirectTestAnswerLost _ ->
+        { model with
+            ComdirectConnectionValid = NotAsked
+            ComdirectAuthPending = false
+            Feedback = Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText) },
+        Cmd.ofMsg LoadBankStatus,
+        NoOp
 
     | ComdirectAuthStarted (Error err) ->
         bankFault err { model with ComdirectConnectionValid = Failure (settingsErrorToString err); ComdirectAuthPending = false },
@@ -778,7 +813,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
             ComdirectTanConfirm = NotAsked
             ComdirectConnectionValid = Success ()
             ComdirectAuthPending = false
-            BankDisconnect = NotAsked
+            BankDisconnect = DisconnectReady None
             BankFlashPending = true
         }, Cmd.ofMsg LoadBankStatus, NoOp
 
@@ -839,13 +874,13 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
 
     | ConfirmBankDisconnect ->
         let pending = ports.DisconnectBank ()
-        { model with ConfirmingBankDisconnect = false; BankDisconnect = Loading },
+        { model with ConfirmingBankDisconnect = false; BankDisconnect = DisconnectRunning },
         disconnectBankCmd (fun () -> pending),
         NoOp
 
     | BankDisconnectFinished (Ok ()) ->
         { model with
-            BankDisconnect = NotAsked
+            BankDisconnect = DisconnectReady None
             ComdirectAuthPending = false
             ComdirectConnectionValid = NotAsked
             BankFlashPending = true
@@ -854,7 +889,12 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     // Der Grund steht im Block Bankverbindung (`BankDisconnect`), kein Toast.
     | BankDisconnectFinished (Error error) ->
         let reason = bankDisconnectErrorText error
-        { model with BankDisconnect = Failure reason },
+        { model with BankDisconnect = DisconnectReady (Some (DisconnectFailure.Refused reason)) },
+        Cmd.ofMsg LoadBankStatus,
+        NoOp
+
+    | BankDisconnectAnswerLost ->
+        { model with BankDisconnect = DisconnectReady (Some DisconnectFailure.AnswerMissing) },
         Cmd.ofMsg LoadBankStatus,
         NoOp
 
@@ -973,6 +1013,7 @@ let private step (ports: SettingsPorts) (msg: Msg) (model: Model) : Model * Cmd<
     | IngSettingsReloaded _
     | TestIngConnection
     | IngConnectionTested _
+    | IngTestAnswerLost _
     | IngYnabAccountsLoaded _
     | ReloadIngYnabAccounts
     | ToggleIngAccount _

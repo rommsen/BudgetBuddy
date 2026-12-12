@@ -50,7 +50,10 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       DisconnectBank = fun () -> calls.Disconnects <- calls.Disconnects + 1; never
       LeaveYnab = fun _ -> failtest "kein Umschalten"
       GetSettings = fun () -> failtest "kein Neulesen"
-      GetBudgetAccounts = fun () -> failtest "keine Konten" }
+      GetBudgetAccounts = fun () -> failtest "keine Konten"
+      SaveIngCredentials = fun _ -> failtest "keine ING-Zugangsdaten"
+      TestIngConnection = fun () -> failtest "kein ING-Test"
+      SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten" }
 
 /// Ein Aufruf, dessen Antwort ausbleibt (im Browser Status 0).
 let private lost (_: 'a) : Async<'b> = async { return failwith "Http error (0)" }
@@ -64,7 +67,10 @@ let private lostPorts : SettingsState.SettingsPorts =
       DisconnectBank = lost
       LeaveYnab = lost
       GetSettings = lost
-      GetBudgetAccounts = lost }
+      GetBudgetAccounts = lost
+      SaveIngCredentials = lost
+      TestIngConnection = lost
+      SaveIngImportAccounts = lost }
 
 let private view : AppSettingsView =
     { Comdirect = Some { HasClientId = true; HasClientSecret = true; HasUsername = true; HasPassword = true; AccountId = Some "konto-a" }
@@ -278,7 +284,7 @@ let comdirectLockWalkTests =
                   Asks = 0
                   Cuts = 0 }
             visit [] start
-            visit [ "Trennen läuft" ] { start with Model = { start.Model with BankDisconnect = Loading }; Disconnecting = true }
+            visit [ "Trennen läuft" ] { start with Model = { start.Model with BankDisconnect = DisconnectRunning }; Disconnecting = true }
             // Eine Rückfrage, die schon offen war, als ein Anmeldeaufruf begann (so nur ohne die Sperren erreichbar):
             // „Trennen“ wird abgewiesen, solange der Aufruf läuft.
             visit
@@ -393,14 +399,58 @@ let comdirectAnswerTests =
 
         test "„Bank trennen“: ein Fehler des Servers steht rot, eine fehlende Antwort gelb" {
             let lostCmd = SettingsState.disconnectBankCmd (fun () -> async { return failwith "Http error (0)" })
-            let lost, _, _ = SettingsState.update (firstDispatched lostCmd) { loaded () with BankDisconnect = Loading }
+            let lost, _, _ = SettingsState.update (firstDispatched lostCmd) { loaded () with BankDisconnect = DisconnectRunning }
             let refused, _, _ =
                 SettingsState.update
                     (BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch"))))
-                    { loaded () with BankDisconnect = Loading }
+                    { loaded () with BankDisconnect = DisconnectRunning }
             Expect.equal (bankDisconnectNote lost) (Some (SettingsNote.Uncertain bankDisconnectAnswerMissingText)) "gelb"
             Expect.equal (bankDisconnectNote refused) (Some (SettingsNote.Failed "Wert liegt noch")) "rot"
             Expect.equal (bankDisconnectNote (loaded ())) None "ohne Trennen nichts"
+        }
+
+        // banking-import-fw53m: nach „Zugangsdaten speichern“ trennt der Server die Verbindung, die Karte zeigte aber
+        // weiter „Verbunden“, bis die Seite wieder in den Vordergrund kam.
+        test "Kaputt: nach gelungenem „Zugangsdaten speichern“ liest die Karte den Bankstatus und zeigt „Nicht verbunden“" {
+            let calls = newCalls ()
+            let connected = { loaded () with BankStatus = Success BankConnected; EditingSection = Some ComdirectSection }
+            let saving, _, _ = SettingsState.updateWith (portsWith calls) SaveComdirectCredentials connected
+            Expect.equal calls.Saves 1 "gespeichert wird einmal"
+            let saved, next, _ = SettingsState.updateWith (portsWith calls) (ComdirectCredentialsSaved (calls.LastSaved.Value, Ok ())) saving
+            Expect.contains (dispatchedBy next) LoadBankStatus "der Bankstatus wird gelesen"
+            // `LoadBankStatus` selbst liest über `Client.Api` (Doktrin Punkt 1); sein reiner Teil ist `beginBankStatusRead`.
+            let reading = beginBankStatusRead saved
+            let shown, _, _ =
+                SettingsState.updateWith (portsWith calls) (BankStatusLoaded (reading.BankStatusReadVersion, Ok BankDisconnected)) reading
+            Expect.equal shown.BankStatus (Success BankDisconnected) "die Plakette zeigt den Stand nach dem Trennen"
+        }
+
+        test "fehlt die Antwort auf „Verbindung testen“, steht der Satz gelb im Block Bankverbindung und der Bankstatus wird gelesen" {
+            let testing, cmd, _ = SettingsState.updateWith lostPorts TestComdirectConnection (loaded ())
+            let answer = firstDispatched cmd
+            Expect.equal answer (ComdirectTestAnswerLost "Http error (0)") "eigene Nachricht, kein Fehler des Servers"
+            let model, next, _ = SettingsState.updateWith lostPorts answer testing
+            Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText)) "gelb mit dem festen Satz"
+            Expect.equal
+                comdirectTestAnswerLostText
+                "Antwort auf „Verbindung testen“ fehlt. Eine Push-TAN kann trotzdem unterwegs sein, BB liest den Stand neu."
+                "Satz aus der Task"
+            Expect.equal (dispatchedBy next) [ LoadBankStatus ] "der Bankstatus wird gelesen"
+            Expect.isFalse (comdirectAuthCallRunning model) "kein Aufruf läuft mehr"
+            let refused, _, _ =
+                SettingsState.update (ComdirectAuthStarted (Error (SettingsError.ComdirectConnectionTestFailed "Comdirect antwortet nicht."))) testing
+            Expect.equal
+                refused.Feedback
+                (Some (BankBlock, SettingsNote.Failed "Verbindungstest gescheitert: Comdirect antwortet nicht."))
+                "eine Ablehnung des Servers bleibt rot"
+        }
+
+        test "„Ich habe bestätigt“ mit abgelehnter TAN zeigt den Satz zur TAN, nicht „Zugangsdaten ungültig“" {
+            let refused, _, _ = SettingsState.update (ComdirectTanConfirmed (Error SettingsError.ComdirectTanRejected)) (loaded ())
+            Expect.equal
+                refused.Feedback
+                (Some (BankBlock, SettingsNote.Failed "Die TAN wurde abgelehnt oder ist abgelaufen. Teste die Verbindung neu."))
+                "rot mit dem Satz"
         }
     ]
 

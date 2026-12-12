@@ -1041,6 +1041,8 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
             ]
             for message in ingFaultsAt IngCredentialsForm model do
                 ErrorDisplay.inline' message
+            // Fehlt die Antwort auf das Speichern, steht der gelbe Satz über dem Knopf (banking-import-fw53m).
+            problemBelow (FormField IngSection) model
             ingFormButtons model "Zugangsdaten speichern" (model.IngCall = Some IngSavingCredentials) (fun () -> dispatch SaveIngCredentials) dispatch
         ]
     ]
@@ -1142,6 +1144,7 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
             ]
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
+            problemBelow (FormField IngSection) model
             // Gesperrt auch, solange ein gewähltes Konto einen ungültigen Stichtag hat (`ingAccountsSaveLocked`, wie `update`).
             let saving = model.IngCall = Some IngSavingAccounts
             formButtonPair "Konten speichern" saving ((model.IngCall.IsSome && not saving) || ingAccountsSaveLocked drafts) (fun () -> dispatch SaveIngAccounts) dispatch
@@ -1161,9 +1164,11 @@ let private ingReadView (model: Model) (view: IngSettingsView) (dispatch: Msg ->
                 settingFlashRow flashed "Benutzername" "ING-Zugangsnummer" (secretStatus view.HasUser)
                 settingFlashRow flashed "Passwort" "Passwort fürs Online-Banking" (secretStatus view.HasPin)
                 ingAccountsBlock model view
-            match faultAt IngTestBlock model with
-            | Some reason -> Html.div [ prop.className "pt-2"; prop.children [ ErrorDisplay.inline' reason ] ]
-            | None -> ()
+            // Rot bei einem gescheiterten Test, gelb, wenn seine Antwort fehlt (banking-import-fw53m).
+            match feedbackAt IngTestBlock model with
+            | Some (SettingsNote.Failed _ | SettingsNote.Uncertain _) ->
+                Html.div [ prop.className "pt-2"; prop.children [ problemBelow IngTestBlock model ] ]
+            | _ -> ()
             // Bei einer Sperre steht der Hinweis an der Stelle der Zeilen; ohne Rückmeldung reicht ein schmaler Abstand
             // zu „Bearbeiten“ (Board 2).
             match view.LoginBlock, doneAt IngLine model with

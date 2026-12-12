@@ -442,6 +442,41 @@ let private saveCredentials (ports: ConnectionPorts) (form: ComdirectSettings) =
         form
     |> run
 
+/// „Ich habe bestätigt“ über einen Fake-Port für `ComdirectAuthSession.confirmTan`.
+let private confirmWith (answer: ComdirectResult<unit>) : SettingsResult<unit> =
+    Server.Api.confirmComdirectTanWith (fun () -> async.Return answer) |> run
+
+// banking-import-fw53m (Entscheidung Roman, 2026-12-12): ein gescheitertes „Ich habe bestätigt“ hieß immer
+// „Comdirect-Zugangsdaten ungültig“, auch bei einem Netzfehler. Drei Gruppen, alle sieben Fälle aufgezählt.
+[<Tests>]
+let confirmComdirectTanTests =
+    testList "Bankverbindung: „Ich habe bestätigt“ ordnet die Fehler der Comdirect zu" [
+        for label, error, expected in
+            [ "abgelehnte Zugangsdaten", ComdirectError.InvalidCredentials,
+              SettingsError.ComdirectCredentialsInvalid ("tan", Server.BankPort.comdirectErrorToString ComdirectError.InvalidCredentials)
+              "gescheiterte Anmeldung", ComdirectError.AuthenticationFailed "abgelehnt",
+              SettingsError.ComdirectCredentialsInvalid ("tan", Server.BankPort.comdirectErrorToString (ComdirectError.AuthenticationFailed "abgelehnt"))
+              "abgelehnte TAN", ComdirectError.TanRejected, SettingsError.ComdirectTanRejected
+              "abgelaufene TAN", ComdirectError.TanChallengeExpired, SettingsError.ComdirectTanRejected
+              "Netzfehler", ComdirectError.NetworkError (0, "timeout"),
+              SettingsError.ComdirectConnectionTestFailed "Comdirect hat nicht geantwortet. Später noch einmal abrufen."
+              "abgelaufene Sitzung", ComdirectError.SessionExpired,
+              SettingsError.ComdirectConnectionTestFailed (Server.BankPort.comdirectErrorToString ComdirectError.SessionExpired)
+              "unlesbare Antwort", ComdirectError.InvalidResponse "kaputt",
+              SettingsError.ComdirectConnectionTestFailed (Server.BankPort.comdirectErrorToString (ComdirectError.InvalidResponse "kaputt")) ] do
+            testCase $"{label}: das erwartete SettingsError" <| fun () ->
+                Expect.equal (confirmWith (Error error)) (Error expected) label
+
+        testCase "ein Netzfehler heißt nicht „ungültig“" <| fun () ->
+            match confirmWith (Error (ComdirectError.NetworkError (503, "down"))) with
+            | Error (SettingsError.ComdirectCredentialsInvalid _) -> failtest "Netzfehler als ungültige Zugangsdaten gemeldet"
+            | Error (SettingsError.ComdirectConnectionTestFailed _) -> ()
+            | other -> failtestf "Fehler auf dem Weg erwartet: %A" other
+
+        testCase "eine bestätigte TAN ist ein Erfolg" <| fun () ->
+            Expect.equal (confirmWith (Ok ())) (Ok ()) "Erfolg"
+    ]
+
 [<Tests>]
 let adapterTests =
     testList "Bankverbindung: Abbruch, Verbindungstest, Zugangsdaten" [
@@ -625,12 +660,12 @@ let bankStatusTests =
             let settled, _, _ =
                 Components.Settings.State.update
                     (Components.Settings.Types.BankDisconnectFinished (Error (SyncError.DatabaseError ("disconnect_bank", "Wert liegt noch"))))
-                    { model with BankStatus = Types.Success Shared.Domain.BankDisconnected; BankDisconnect = Types.Loading }
-            Expect.equal settled.BankDisconnect (Types.Failure "Wert liegt noch") "Meldung steht"
+                    { model with BankStatus = Types.Success Shared.Domain.BankDisconnected; BankDisconnect = SettingsTypes.DisconnectRunning }
+            Expect.equal settled.BankDisconnect (SettingsTypes.DisconnectReady (Some (SettingsTypes.DisconnectFailure.Refused "Wert liegt noch"))) "Meldung steht"
             Expect.isTrue (Components.Settings.Types.canDisconnectBank settled) "Knopf bleibt"
             let retried, _, _ =
                 Components.Settings.State.update (Components.Settings.Types.BankDisconnectFinished (Ok ())) settled
-            Expect.equal retried.BankDisconnect Types.NotAsked "Meldung weg"
+            Expect.equal retried.BankDisconnect (SettingsTypes.DisconnectReady None) "Meldung weg"
             Expect.isFalse (Components.Settings.Types.canDisconnectBank retried) "nichts mehr zu trennen"
 
         testCase "Einstellungen: eine offene TAN lässt sich trennen und der Wartezustand endet" <| fun () ->
@@ -649,7 +684,7 @@ let private settingsAfter (msg: SettingsTypes.Msg) (model: SettingsTypes.Model) 
 
 [<Tests>]
 let settingsBankClientTests =
-    let disconnectFailed = Types.Failure "Wert liegt noch"
+    let disconnectFailed = SettingsTypes.DisconnectReady (Some (SettingsTypes.DisconnectFailure.Refused "Wert liegt noch"))
     testList "Einstellungen: Stand, Trennen und Rückfrage im Client" [
 
         // Ohne Nachlesen zeigte das Badge nach einem Trennen oder einer TAN den alten Stand.
@@ -671,7 +706,7 @@ let settingsBankClientTests =
               "lebende Verbindung", SettingsTypes.ComdirectAuthStarted (Ok BankConnectionActive) ] do
             testCase $"{label}: die Meldung eines gescheiterten Trennens verschwindet" <| fun () ->
                 let updated = settingsAfter msg { settingsModel () with BankDisconnect = disconnectFailed }
-                Expect.equal updated.BankDisconnect Types.NotAsked "die Verbindung steht neu, die Meldung gilt nicht mehr"
+                Expect.equal updated.BankDisconnect (SettingsTypes.DisconnectReady None) "die Verbindung steht neu, die Meldung gilt nicht mehr"
 
         testCase "ein gescheiterter Verbindungstest lässt die Meldung des Trennens stehen" <| fun () ->
             let msg = SettingsTypes.ComdirectAuthStarted (Error (SettingsError.ComdirectConnectionTestFailed "x"))
@@ -683,7 +718,7 @@ let settingsBankClientTests =
             Expect.isFalse updated.ConfirmingBankDisconnect "nicht mehr scharf"
 
         testCase "bestätigen während des Trennens löst nichts aus" <| fun () ->
-            let busy = { settingsModel () with BankDisconnect = Types.Loading; ConfirmingBankDisconnect = true }
+            let busy = { settingsModel () with BankDisconnect = SettingsTypes.DisconnectRunning; ConfirmingBankDisconnect = true }
             let updated, cmd, _ = SettingsState.update SettingsTypes.ConfirmBankDisconnect busy
             Expect.isEmpty cmd "kein zweiter Aufruf"
             Expect.equal updated busy "nichts ändert sich"

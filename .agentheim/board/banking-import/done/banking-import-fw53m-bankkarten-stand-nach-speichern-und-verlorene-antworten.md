@@ -1,7 +1,7 @@
 ---
 id: banking-import-fw53m
 title: "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
-status: doing
+status: done
 type: bug
 context: banking-import
 created: 2026-12-12
@@ -101,3 +101,27 @@ verlorene Antwort**: gelb `SettingsNote.Uncertain`). Und ein gescheitertes „Ic
 - Berührt banking-import-zm271 (englische Comdirect-Sätze): diese Task ordnet die Fehler zu, zm271 übersetzt die Sätze.
   Keine Abhängigkeit, beide gehen in beliebiger Reihenfolge; wer zweit kommt, zieht Tests mit Satzvergleich nach.
 - Prüfliste nach dem Bau: Punkt (a) für die Karte Comdirect nach dem Speichern.
+
+## Outcome
+
+Gebaut wie beschrieben, `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7202 grün, node 465 grün), `npm run test:sweeps` grün (57 von 57), `npm run check:readme-delta -- --bc banking-import --delta <datei>` Exit 0 („Ganz nachlesen: keine Einträge“, keine Handänderungen).
+
+**Stand nachlesen**
+- `ComdirectCredentialsSaved (_, Ok _)` schickt zusätzlich `LoadBankStatus` (`src/Client/Components/Settings/State.fs`). Der Test „Kaputt: nach gelungenem „Zugangsdaten speichern“ …“ (`src/Tests/SettingsComdirectLockTests.fs`) war vor dem Fix rot (geprüft durch Rücknahme der einen Zeile).
+- Neue Root-Nachricht des Sheets `Fetch.Types.TanPending`: `SyncStarted (Ok (TanRequired _))` meldet sie statt `NoOp`. `fetchExternalCmd` (`src/Client/State.fs`) schickt bei `FetchFinished` und `TanPending` ein `SettingsMsg LoadBankStatus`, nur wenn `CurrentPage = Settings` (`settingsBankStatusCmd`). Test in `src/Tests/OverviewTests.fs`, Anpassung in `FetchSheetTests.fs`.
+
+**Verlorene Antworten gelb**
+- `testComdirectConnection` ohne Antwort: neue Nachricht `ComdirectTestAnswerLost`, gelb `comdirectTestAnswerLostText` im Block Bankverbindung, dann `LoadBankStatus`; eine Ablehnung bleibt rot.
+- `testIngConnection` ohne Antwort: neue Nachricht `IngTestAnswerLost`, gelb `ingTestAnswerLostText` an `IngTestBlock` (View zeigt dort jetzt rot oder gelb über `problemBelow`), danach liest `reloadIngCmd ports` die ING-Sicht über `ports.GetSettings`; kein zweiter Test.
+- `saveIngCredentials` und `saveIngImportAccounts` laufen über `saveCmd` und tragen `Result<unit, SaveFailure>`; `AnswerMissing` setzt gelb `saveAnswerMissingText` an `FormField IngSection` (in beiden ING-Formularen über dem Knopf gezeigt), Formular, Eingaben und Kontenliste bleiben. `Refused` bleibt rot wie bisher.
+- Die drei ING-Aufrufe gehen über neue Felder in `SettingsPorts` (`SaveIngCredentials`, `TestIngConnection`, `SaveIngImportAccounts`).
+- `BankDisconnect` ist jetzt `BankDisconnectState` (`DisconnectReady of DisconnectFailure option | DisconnectRunning`, Muster `LeaveYnabState`); eine verlorene Antwort ist `BankDisconnectAnswerLost` und landet als `DisconnectFailure.AnswerMissing`. `bankDisconnectNote` vergleicht keinen Text mehr. **Für den Conductor:** die Zeile zum Textvergleich in `bankDisconnectNote` in der Kann-Sammlung banking-import-asr13 beim Integrieren streichen.
+
+**Späte Antwort ING**
+- `IngCredentialsSaved of IngCredentials * Result<unit, SaveFailure>`: „PIN eingegeben“ kommt aus dem Gesendeten, ein Feld wird nur geleert, wenn es noch den gesendeten Wert hat (`clearIfSent`). Aufzählung aller acht Fälle (PIN gesendet ja/nein mal kein, ein oder beide Felder nachgetippt) durch das echte `update` in `SettingsIngCardTests.fs`.
+
+**TAN-Fehler auf dem Server**
+- `confirmComdirectTanWith` in `src/Server/Api.fs` (Port für `ComdirectAuthSession.confirmTan`), Endpoint ist ein Einzeiler. `InvalidCredentials`/`AuthenticationFailed` → `ComdirectCredentialsInvalid`; `TanRejected`/`TanChallengeExpired` → neuer Fall `SettingsError.ComdirectTanRejected` (Client zeigt allein „Die TAN wurde abgelehnt oder ist abgelaufen. Teste die Verbindung neu.“, `comdirectTanRejectedText`); `NetworkError`/`SessionExpired`/`InvalidResponse` → `ComdirectConnectionTestFailed` mit `comdirectErrorToString`. Aufzählung aller sieben Fälle in `BankConnectionTests.fs` (`confirmComdirectTanTests`), Anschluss per Strukturwächter in `StructureGuardTests.fs` (`apiWirings`) mit zwei Gegenbeweisen (leere Bestätigung, Zusatz dahinter).
+- Gewählt wurde der neue Fall in `SettingsError` statt eines festen Satzes in `ComdirectConnectionTestFailed`, damit die Seite den Satz ohne den Vorsatz „Verbindungstest gescheitert:“ zeigt. Kein Playwright-Fixture unter `scripts/*.test.mjs` antwortet auf `confirmComdirectTan` oder einen `SettingsError`, darum war dort nichts nachzuziehen (per grep geprüft).
+
+**Nicht maschinell geprüft:** die Sichtprüfung [human-eye] (Route `/settings`, Handy 412 px und PC: nach „Zugangsdaten speichern“ zeigt die Comdirect-Karte sofort „Nicht verbunden“) steht noch aus und gehört als Prüflisten-Punkt (a) dazu. Die gelben Sätze an `IngTestBlock` und in den ING-Formularen sind nur am `update` getestet; einen Browser-Test für diese Stellen gibt es nicht.
