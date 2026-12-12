@@ -52,9 +52,9 @@ let parseSince (raw: string) : DateTime option =
 /// 1. Läuft BB schon ohne YNAB, ändert sich nichts: das Ergebnis trägt den ersten Zeitpunkt und `AlreadyWithoutYnab`.
 /// 2. Nur mit `withLastMirror`: der letzte Spiegel-Lauf über `lastMirror` (live der Weg von „Jetzt spiegeln“ samt
 ///    Einzel-Flug-Schutz). Scheitert er, wird nichts gesetzt und nichts deaktiviert, der Fehler nennt den Grund.
-/// 3. und 4. `Categories.leaveYnabInListWith`: die in YNAB ausgeblendeten Kategorien und Gruppen deaktivieren, soweit
-///    die Prüfung es erlaubt, dann in einer Transaktion das Merkmal „ausgeblendet“ überall auf 0 und „ohne YNAB“ mit
-///    `now` (UTC) setzen.
+/// 3. und 4. `Categories.leaveYnabInListWith`: prüfen, welche der in YNAB ausgeblendeten Kategorien und Gruppen sich
+///    deaktivieren lassen, dann in einer Transaktion diese deaktivieren, das Merkmal „ausgeblendet“ überall auf 0 und
+///    „ohne YNAB“ mit `now` (UTC) setzen. Scheitert ein Schreiben, ist nichts davon geschrieben.
 /// Ohne letzten Abruf deaktiviert BB nach den Merkmalen aus dem letzten gelungenen Spiegel-Lauf.
 let leaveYnabWith
     (connect: unit -> SqliteConnection)

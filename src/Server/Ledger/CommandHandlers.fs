@@ -1001,15 +1001,23 @@ let runMirrorWith
 /// Befehl ruft einen anderen gesperrten Befehl, und kein gesperrter Abschnitt ruft
 /// `triggerMirror` (der Spiegel-Lauf nimmt dieselbe Sperre); der Auslöser läuft erst nach
 /// der Freigabe. Bobs `bookingGate` (`BotApi`) wird immer vor dieser Sperre genommen,
-/// nie umgekehrt: `bookPreview` hält `bookingGate` und ruft darin `addCashExpense`.
+/// nie umgekehrt: `bookPreview` hält `bookingGate` und ruft darin `addCashExpense`. Ebenso nimmt das
+/// Umschalten auf „ohne YNAB“ diese Sperre unter `Categories.CategoryCommandGuard` (ynab-sync-f21nv), nie umgekehrt.
 module internal WriteGuard =
     let private gate = new System.Threading.SemaphoreSlim(1, 1)
+    let private waiting = ref 0
+
+    /// Wie viele Aufrufe gerade an der Sperre stehen. Damit belegt ein Test, dass ein Aufruf wartet, ohne eine feste
+    /// Zeit abzuwarten.
+    let waitingCount () : int = System.Threading.Volatile.Read(&waiting.contents)
 
     /// Führt `work` aus, sobald die Sperre frei ist, und gibt sie danach wieder frei,
     /// auch bei einer Ausnahme.
     let exclusive (work: Async<'a>) : Async<'a> =
         async {
+            System.Threading.Interlocked.Increment(&waiting.contents) |> ignore
             do! gate.WaitAsync() |> Async.AwaitTask
+            System.Threading.Interlocked.Decrement(&waiting.contents) |> ignore
             try
                 return! work
             finally

@@ -523,15 +523,16 @@ let hiddenInYnabToDeactivate
 let LeaveYnabNotSavedText = "BB konnte das Umschalten nicht festhalten. Noch einmal versuchen."
 
 /// Der Teil des Umschaltens auf „ohne YNAB“, der BBs Kategorienliste betrifft (ynab-sync-f21nv), unter der Sperre der
-/// Kategorie-Befehle (`CategoryCommandGuard`), damit kein Befehl der Seite Kategorien dazwischen schreibt. Deaktiviert
-/// jede Kategorie und Gruppe aus `hiddenInYnabToDeactivate` mit denselben Prüfungen und Schreibzugriffen wie die Seite
-/// Kategorien (`deactivationCheck`, `groupDeactivationCheck`: Verfügbar aus dem gespeicherten Stand des laufenden
-/// Monats über `figures`, BBs Soll der künftigen Monate). Lehnt die Prüfung ab (Geld, kein Stand des laufenden Monats,
-/// künftige Monate nicht lesbar), bleibt sie aktiv und steht mit Name und Grund im Ergebnis. Danach in einer
-/// Transaktion: YNABs Merkmal „ausgeblendet“ überall auf 0 (`CategoryList.clearHiddenInYnabInTransaction`) und
-/// `switchOver` (setzt „ohne YNAB“). Ist Liste oder Zustand nicht lesbar oder scheitert ein Schreiben, kommt ein Fehler;
-/// bis zur Transaktion schon deaktivierte Kategorien bleiben dann deaktiviert, umgeschaltet ist nicht. `now` stempelt
-/// den Zustand (UTC), `currentMonth` ist der laufende Monat nach Berliner Kalender.
+/// Kategorie-Befehle (`CategoryCommandGuard`), damit kein Befehl der Seite Kategorien dazwischen schreibt. Prüft jede
+/// Kategorie und Gruppe aus `hiddenInYnabToDeactivate` wie die Seite Kategorien (`deactivationCheck`,
+/// `groupDeactivationCheck`: Verfügbar aus dem gespeicherten Stand des laufenden Monats über `figures`, BBs Soll der
+/// künftigen Monate). Lehnt die Prüfung ab (Geld, kein Stand des laufenden Monats, künftige Monate nicht lesbar), bleibt
+/// sie aktiv und steht mit Name und Grund im Ergebnis. Erst nach allen Prüfungen schreibt BB in einer Transaktion unter
+/// der Schreib-Sperre des Spiegels (`WriteGuard`): die erlaubten Kategorien und Gruppen deaktivieren, YNABs Merkmal
+/// „ausgeblendet“ überall auf 0 (`CategoryList.clearHiddenInYnabInTransaction`) und `switchOver` (setzt „ohne YNAB“).
+/// Ist Liste oder Zustand nicht lesbar oder scheitert ein Schreiben, kommt ein Fehler, und nichts ist geschrieben.
+/// Reihenfolge der Sperren: `LeaveYnabGuard`, dann diese, dann `WriteGuard`; kein Weg unter `WriteGuard` nimmt diese.
+/// `now` stempelt den Zustand (UTC), `currentMonth` ist der laufende Monat nach Berliner Kalender.
 let leaveYnabInListWith
     (connect: unit -> SqliteConnection)
     (figures: unit -> Async<QueryHandlers.PickerFigures option>)
@@ -557,10 +558,11 @@ let leaveYnabInListWith
                     use conn = connect ()
                     if conn.State <> Data.ConnectionState.Open then
                         conn.Open()
-                    let stayed =
+                    // Die Prüfungen ohne Schreiben: was deaktiviert wird, was mit welchem Grund aktiv bleibt.
+                    let deactivateCategories, deactivateGroups, stayed =
                         match figuresRead with
-                        | None -> []
-                        | Some None -> stayedAll NoCurrentMonthStateText NoCurrentMonthStateText
+                        | None -> [], [], []
+                        | Some None -> [], [], stayedAll NoCurrentMonthStateText NoCurrentMonthStateText
                         | Some (Some figures) ->
                             let membersOf = groups |> List.map (fun g -> g, groupMembers layout g)
                             let ids =
@@ -572,37 +574,35 @@ let leaveYnabInListWith
                             match futureAssignedForOn conn currentMonth ids with
                             | Error message ->
                                 Budgeting.Persistence.logReadFailure "Künftige Monate für das Umschalten auf „ohne YNAB“ lesen" message
-                                stayedAll FutureAssignedUnreadableText GroupFutureAssignedUnreadableText
+                                [], [], stayedAll FutureAssignedUnreadableText GroupFutureAssignedUnreadableText
                             | Ok future ->
                                 let futureOf id = future |> Map.tryFind id |> Option.defaultValue []
-                                let stayedCategories =
+                                let checkedCategories =
                                     categories
-                                    |> List.choose (fun c ->
+                                    |> List.map (fun c ->
                                         let id = categoryGuid c
-                                        match deactivationCheck c.Name (availableOf id) (futureOf id) with
-                                        | Error reason -> Some { Name = c.Name; Reason = reason }
-                                        | Ok () ->
-                                            Budgeting.Persistence.setCategoryActiveOn conn id false now
-                                            None)
-                                let stayedGroups =
+                                        id, deactivationCheck c.Name (availableOf id) (futureOf id) |> Result.mapError (fun reason -> { Name = c.Name; Reason = reason }))
+                                let checkedGroups =
                                     membersOf
-                                    |> List.choose (fun (g, members) ->
-                                        let checks =
-                                            members
-                                            |> List.map (fun c ->
-                                                let id = categoryGuid c
-                                                c.Name, availableOf id, futureOf id)
-                                        match groupDeactivationCheck checks with
-                                        | Error reason -> Some { Name = g.Group.Name; Reason = reason }
-                                        | Ok () ->
-                                            Budgeting.Persistence.setCategoryGroupActiveOn conn g.Group.Id false now
-                                            None)
-                                stayedCategories @ stayedGroups
-                    use tx = conn.BeginTransaction()
-                    CategoryList.clearHiddenInYnabInTransaction conn tx
-                    switchOver conn tx
-                    tx.Commit()
-                    return Ok stayed
+                                    |> List.map (fun (g, members) ->
+                                        let checks = members |> List.map (fun c -> let id = categoryGuid c in c.Name, availableOf id, futureOf id)
+                                        g.Group.Id, groupDeactivationCheck checks |> Result.mapError (fun reason -> { Name = g.Group.Name; Reason = reason }))
+                                let allowed checkedItems = checkedItems |> List.choose (fun (id, check) -> match check with Ok () -> Some id | Error _ -> None)
+                                let refused checkedItems = checkedItems |> List.choose (fun (_, check) -> match check with Error stayed -> Some stayed | Ok () -> None)
+                                allowed checkedCategories, allowed checkedGroups, refused checkedCategories @ refused checkedGroups
+                    let! written =
+                        Ledger.CommandHandlers.WriteGuard.exclusive (async {
+                            use tx = conn.BeginTransaction()
+                            for id in deactivateCategories do
+                                Budgeting.Persistence.setCategoryActiveInTransaction conn tx id false now
+                            for id in deactivateGroups do
+                                Budgeting.Persistence.setCategoryGroupActiveInTransaction conn tx id false now
+                            CategoryList.clearHiddenInYnabInTransaction conn tx
+                            switchOver conn tx
+                            tx.Commit()
+                            return Ok stayed
+                        })
+                    return written
                 with ex ->
                     eprintfn "Umschalten auf „ohne YNAB“ festhalten gescheitert (%s)" (ex.GetType().Name)
                     return Error LeaveYnabNotSavedText
