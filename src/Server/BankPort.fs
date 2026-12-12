@@ -39,7 +39,7 @@ type SourceFetchError = {
 /// Die Sätze, die Comdirect-Adapter und Anmeldung selbst bilden (banking-import-zm271). Nur sie gehen aus einem
 /// `AuthenticationFailed` oder `InvalidResponse` unverändert an Sitzung, Sheet und Einstellungen; jeder andere Text
 /// darin („HTTP 401: invalid_grant“, „HTTP 500: Antwort nicht lesbar“) bleibt im Log (`bankErrorLogDetail`).
-let private ownErrorSentences =
+let ownErrorSentences =
     set [
         pushTanOnlyText
         missingChallengeHeaderText

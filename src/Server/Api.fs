@@ -277,13 +277,16 @@ let private logComdirectSettingsError (operation: string) (error: ComdirectError
 
 /// „Ich habe bestätigt“ der Karte Comdirect. `confirmTan` ist der Port für `ComdirectAuthSession.confirmTan`. Nur
 /// abgelehnte Zugangsdaten heißen „ungültig“; eine abgelehnte oder abgelaufene TAN ist ein eigener Fehler, ein Fehler
-/// auf dem Weg (Netz, Sitzung, Antwort) trägt den Satz der Bank (banking-import-fw53m).
+/// auf dem Weg (Netz, Sitzung, Antwort) trägt den Satz der Bank (banking-import-fw53m). Ein `AuthenticationFailed` mit
+/// einem Satz von BB selbst (`ownErrorSentences`, etwa „Es läuft keine Anmeldung …“) ist auch ein Fehler auf dem Weg.
 let confirmComdirectTanWith (confirmTan: unit -> Async<ComdirectResult<unit>>) : Async<SettingsResult<unit>> = async {
     match! confirmTan () with
     | Ok () -> return Ok ()
     | Error comdirectError ->
         logComdirectSettingsError "confirm_comdirect_tan" comdirectError
         match comdirectError with
+        | ComdirectError.AuthenticationFailed detail when BankPort.ownErrorSentences.Contains detail ->
+            return Error (SettingsError.ComdirectConnectionTestFailed detail)
         | ComdirectError.InvalidCredentials
         | ComdirectError.AuthenticationFailed _ ->
             return Error (SettingsError.ComdirectCredentialsInvalid ("tan", BankPort.comdirectErrorToString comdirectError))
