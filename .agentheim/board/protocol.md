@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-12 17:02 -- Review-Lauf: ynab-sync-hvgyk
+
+**Type:** Review / Review-Lauf
+**Bereich:** 59664560 (ynab-sync-hvgyk)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 14 (in 6 Themen), verworfen 3, Rückfrage 0, Ticket 0, Kann-Sammlung 6 (ynab-sync 2, ledger 1, budgeting 2, Notiz an banking-import-q3v8k 1)
+**Commits:** 050c1acd, 69fcd0c5, 9cd45ec2, 06d9b6d4, c5eeef53, 0b7b2e79, 480d6225, 075211ec, 4c673d78
+**Verworfen:** Lena-Beschreibung (Lena ohne YNAB ist laut Task eine offene Produktfrage); offGridText verb als String (zwei feste Aufrufer); Doppelung des Ladefehler-Blocks in accountsCard (Nutzen trägt die Änderung nicht)
+**Verifikation:** VERIFY: PASS (dotnet 7140 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün); npm run test:sweeps 57 grün (Fix-Worktree)
+
+---
+
 ## 2026-12-12 15:49 -- Task verified and completed: ynab-sync-hvgyk - "Ohne YNAB verschwindet YNAB aus der Oberfläche: Client kennt den Schalter, rund 35 sichtbare Stellen werden ausgeblendet oder ohne YNAB formuliert, Karte „Konten“ statt „YNAB Verbindung“, Vergangenes bleibt (Etappe 4 Punkt 7)"
 
 **Type:** Work / Task completion
