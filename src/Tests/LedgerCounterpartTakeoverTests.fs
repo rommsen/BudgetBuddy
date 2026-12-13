@@ -3,10 +3,12 @@ module LedgerCounterpartTakeoverTests
 // Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat (ledger-xbgv2,
 // ADR 0113 Nachtrag ledger-xbgv2, ohne YNAB-Ziel).
 //
-//  * reine Domäne: die Treffer-Funktion (`counterpartFor`, `assignCounterpartTakeovers`) je Grenze, Rückgängig-Regel;
+//  * reine Domäne: die Treffer-Funktion (`counterpartFor`, `assignCounterpartTakeovers`) je Grenze;
 //  * Befehle gegen In-Memory-SQLite: `pushBankImports` ohne Push ersetzt, `revokeCounterpartTakeover` stellt den Stand
-//    davor her oder lehnt ab, Aufheben an einer Seite, deren andere Seite ein Bankimport ist, löst die Verbindung;
-//  * Lesesichten: Bankvergleich, Tag der ersetzten Gegenbuchung im Lesemodell, Historie.
+//    davor her oder lehnt ab, Aufheben löst die Verbindung, wenn beide Seiten Bankimporte sind (an BBs eigener
+//    Gegenbuchung gilt R1, `LedgerTransferPairWithoutYnabTests`);
+//  * Lesesichten: Bankvergleich, Tag der ersetzten Gegenbuchung in allen vier Lesern, Historie.
+// Dass der Abruf mit YNAB-Ziel nie ersetzt, prüft der Comdirect-Abruf in `BankImportTests`.
 // Den Abruf von Comdirect und ING samt Zählern prüfen `BankImportTests` und `IngImportTests`.
 // Alle Namen, Beträge und Ids sind künstlich.
 
@@ -105,7 +107,7 @@ let matchTests =
             let c = candidate ownAccount 100m day 1L
             let imports = [ for key in [ "erster"; "zweiter" ] -> { Key = key; AccountId = ownAccount; Amount = eur 100m; Date = day } ]
             let assigned = assignCounterpartTakeovers [ c ] imports
-            Expect.equal (assigned |> Map.map (fun _ v -> v.Entry.Id)) (Map.ofList [ "erster", c.Entry.Id ]) "nur der erste"
+            Expect.equal (assigned |> Map.map (fun _ (counterpart, _) -> counterpart.Id)) (Map.ofList [ "erster", c.Entry.Id ]) "nur der erste"
     ]
 
 // ============================================
@@ -142,20 +144,21 @@ let private importCandidate (reference: string) (amount: decimal) (date: DateTim
       Hold = None
       MayReplaceCounterpart = true }
 
-let private sceneWith (push: (Server.YnabClient.PreparedTransaction list -> Async<YnabResult<Server.YnabClient.TransactionCreateResult>>) option) : Scene * ImportPushResult =
+/// Wie `scene`, mit der Wahl, ob das Comdirect-Konto im Kassenbuch steht (`saveComdirect`), und dem Ergebnis des Abrufs.
+let private sceneWith (saveComdirect: bool) : Scene * ImportPushResult =
     let suffix = Guid.NewGuid().ToString("N").Substring(0, 6)
     let ing, comdirect = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
     let ingYnab, comdirectYnab = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
     let ingName, comdirectName = $"ING {suffix}", $"Comdirect {suffix}"
     saveAccount ing ingYnab ingName
-    saveAccount comdirect comdirectYnab comdirectName
+    if saveComdirect then saveAccount comdirect comdirectYnab comdirectName
     let pair = seedPair ing ingYnab ingName comdirect comdirectYnab comdirectName day -100m
     let reference = $"xbgv2-{Guid.NewGuid():N}"
-    let result = pushBankImports at push ignore comdirect [ importCandidate reference 100m (day.AddDays 1.0) ] |> run
+    let result = pushBankImports at None ignore comdirect [ importCandidate reference 100m (day.AddDays 1.0) ] |> run
     let imported = findEntryByLink ImportIdSystem $"BB:{reference}" |> run |> Option.get
     { Pair = pair; Imported = imported; Ing = ing; Comdirect = comdirect; IngName = ingName; ComdirectName = comdirectName }, result
 
-let private scene () : Scene = sceneWith None |> fst
+let private scene () : Scene = sceneWith true |> fst
 
 let private descriptions (entryId: EntryId) : string list =
     loadEventsForEntry entryId |> run |> List.map (fun r -> Ledger.QueryHandlers.ReadModel.describe r.Event.Body)
@@ -176,7 +179,7 @@ let handlerTests =
     <| testList "Import ersetzt Gegenbuchung: Befehle und Lesesichten" [
 
         testCase "der ersetzte Umsatz trägt den Payee der Bank ohne Regel-Override, das Memo und keine Kategorie" <| fun () ->
-            let s, result = sceneWith None
+            let s, result = sceneWith true
             Expect.equal (result.Outcomes |> Map.toList |> List.map snd) [ ReplacedTransferCounterpart s.Imported ] "als Ersetzen gemeldet"
             let entry = entryOf s.Imported
             Expect.equal entry.Payee (Some "Max Beispiel") "Payee der Bank"
@@ -184,12 +187,24 @@ let handlerTests =
             Expect.isNone entry.Category "keine Kategorie"
             Expect.equal entry.TransferAccountId (entryOf s.Pair.Counterpart).TransferAccountId "Gegenkonto wie die Gegenbuchung"
 
-        testCase "mit Push (YNAB-Ziel) ersetzt pushBankImports nicht" <| fun () ->
-            let push : Server.YnabClient.PreparedTransaction list -> Async<YnabResult<Server.YnabClient.TransactionCreateResult>> =
-                fun _ -> async.Return (Ok Server.YnabClient.emptyCreateResult)
-            let s, _ = sceneWith (Some push)
-            Expect.isFalse (List.contains "EntryTookOverTransferCounterpartOnImport" (eventTypesOf s.Imported)) "kein Ersetzen"
-            Expect.isNone (entryOf s.Pair.Counterpart).Removal "Gegenbuchung lebt"
+        // Review ledger-xbgv2: fehlt das Konto der Partnerseite im Kassenbuch, stand in der Historie „Konto“. Jetzt ersetzt
+        // der Umsatz nicht und läuft durch die Duplikatprüfung (hier mit ihrer Wartemarke).
+        testCase "fehlt das Konto der Partnerseite im Kassenbuch, ersetzt der Umsatz nicht und wartet mit der Wartemarke der Prüfung" <| fun () ->
+            let ing, comdirect = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
+            let pair = seedPair ing (YnabAccountId (Guid.NewGuid())) "ING" comdirect (YnabAccountId (Guid.NewGuid())) "Comdirect" day -100m
+            let reference = $"xbgv2-{Guid.NewGuid():N}"
+            let hold : EntryHeldAsPossibleDuplicatePayload =
+                { Reason = transferDuplicateReason day
+                  MatchYnabTransactionId = ""
+                  MatchEntryId = Some pair.Counterpart
+                  Match = { Date = day; Amount = eur 100m; Payee = None; CategoryName = None } }
+            let candidate = { importCandidate reference 100m (day.AddDays 1.0) with Hold = Some hold }
+            let result = pushBankImports at None ignore comdirect [ candidate ] |> run
+            let imported = findEntryByLink ImportIdSystem $"BB:{reference}" |> run |> Option.get
+            Expect.equal (result.Outcomes |> Map.toList |> List.map snd) [ HeldAsPossibleDuplicate imported ] "wartet"
+            Expect.equal (eventTypesOf imported) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "kein Ersetzen"
+            Expect.isNone (entryOf pair.Counterpart).Removal "Gegenbuchung lebt"
+            Expect.equal (entryOf pair.Partner).TransferEntryId (Some pair.Counterpart) "Partnerseite unverändert"
 
         testCase "Bankvergleich: nach dem Ersetzen zählt der Betrag im bestätigten Saldo, nicht unter „noch nicht bei der Bank“" <| fun () ->
             let s = scene ()
@@ -197,13 +212,6 @@ let handlerTests =
             let (LedgerAccountId raw) = s.Comdirect
             let c = Ledger.QueryHandlers.getBankComparison () |> run |> List.find (fun c -> c.AccountId = raw)
             Expect.equal (c.ConfirmedBalance, c.NotYetAtBank) (eur 100m, eur 0m) "bestätigt, nichts offen"
-
-        testCase "das Lesemodell trägt den Tag der ersetzten Gegenbuchung, solange Rückgängig frei ist" <| fun () ->
-            let s = scene ()
-            Expect.equal (viewOf s.Imported).ReplacedCounterpartDate (Some day) "Tag der Gegenbuchung"
-            Expect.isNone (viewOf s.Pair.Partner).ReplacedCounterpartDate "an der Partnerseite nicht"
-            setEntryMemo at None s.Pair.Partner "geändert" |> run |> ignore
-            Expect.isNone (viewOf s.Imported).ReplacedCounterpartDate "nach einer Änderung an der Partnerseite nicht mehr"
 
         testCase "Rückgängig: Gegenbuchung lebt und ist Partner, der Umsatz ist kein Übertrag und wartet mit ihr als Treffer" <| fun () ->
             let s = scene ()
@@ -255,6 +263,17 @@ let handlerTests =
                 Expect.equal (import.TransferEntryId, import.TransferAccountId, import.Payee) (None, None, Some "Max Beispiel") "Import normal mit Payee"
                 Expect.equal (balanceOf s.Comdirect) 100m "Comdirect-Konto unverändert")
 
+        // Review ledger-xbgv2: fehlte das eigene Konto, stand in der Historie der anderen Seite „Konto“.
+        testCase "Aufheben am Import ohne sein Konto im Kassenbuch lehnt mit festem Satz ab, ohne Ereignis" <| fun () ->
+            withWithoutYnab (fun () ->
+                let s = sceneWith false |> fst
+                let before = eventTypesOf s.Imported, eventTypesOf s.Pair.Partner
+                Expect.equal
+                    (setEntryCategory at None None s.Imported None |> run |> Result.map ignore)
+                    (Error transferUnlinkAccountUnknownText)
+                    "abgelehnt"
+                Expect.equal (eventTypesOf s.Imported, eventTypesOf s.Pair.Partner) before "kein Ereignis")
+
         testCase "Ziel wechseln an einer Seite, deren andere Seite ein Bankimport ist, lehnt weiter ab" <| fun () ->
             withWithoutYnab (fun () ->
                 let s = scene ()
@@ -266,7 +285,7 @@ let handlerTests =
         testCase "Historie: Übernehmen, Wegnehmen, Rückgängig und Lösen mit festen Sätzen" <| fun () ->
             let s = scene ()
             Expect.contains (descriptions s.Imported) $"Beim Abruf als andere Seite des Übertrags mit {s.IngName} übernommen" "am Import"
-            Expect.contains (descriptions s.Pair.Counterpart) "Weggenommen: ersetzt durch den Import der Bank" "an der Gegenbuchung"
+            Expect.contains (descriptions s.Pair.Counterpart) "Weggenommen: durch den Import der Bank ersetzt" "an der Gegenbuchung"
             revokeCounterpartTakeover at s.Imported |> run |> ignore
             let revoked = "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
             Expect.contains (descriptions s.Imported) revoked "Rückgängig am Import"
@@ -275,4 +294,49 @@ let handlerTests =
                 let t = scene ()
                 setEntryCategory at None None t.Imported None |> run |> ignore
                 Expect.contains (descriptions t.Pair.Partner) $"In BB gelöst: der Übertrag mit {t.ComdirectName} ist aufgehoben" "nach dem Lösen")
+    ]
+
+// ============================================
+// Der Tag der ersetzten Gegenbuchung in allen Lesern
+// ============================================
+
+/// Eine Seite nur dieses Kontos.
+let private pageQueryOn (account: LedgerAccountId) : LedgerEntryPageQuery =
+    let (LedgerAccountId id) = account
+    { AccountId = Some id; Page = 0; PageSize = 100; LocallyRemoved = 0; IncludeDeleted = false; OnlyNeedsReview = false
+      OnlyAskLena = false; WithoutCategory = false; CategoryIds = []; DateFrom = None; DateTo = None; Search = None
+      AmountMin = None; AmountMax = None; AmountDirection = AllDirections; Sort = LedgerSort.defaultSort }
+
+[<Tests>]
+let readerTests =
+    // Geteilt: die In-Memory-DB, nacheinander in `TestGroups.InMemoryDb`; jeder Testfall hat eigene Konten und Ids.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Import ersetzt Gegenbuchung: Tag der ersetzten Gegenbuchung je Leser" [
+        // Review ledger-xbgv2: jeder der vier Leser hängt `withReplacedCounterpart` an; ein vergessener Leser zeigte den
+        // Hinweis mit „Rückgängig“ dort nicht.
+        let readers : (string * (LedgerAccountId -> EntryId -> LedgerEntryView option)) list =
+            [ "getLedgerEntriesPage",
+              fun account (EntryId id) ->
+                  (Ledger.QueryHandlers.getLedgerEntriesPage false true (pageQueryOn account) |> run).Entries
+                  |> List.tryFind (fun e -> e.Id = id)
+              "getLedgerEntry", fun _ (EntryId id) -> Ledger.QueryHandlers.getLedgerEntry false true id |> run
+              "getLedgerEntriesForAccount",
+              fun (LedgerAccountId account) (EntryId id) ->
+                  Ledger.QueryHandlers.getLedgerEntriesForAccount false true account |> run |> List.tryFind (fun e -> e.Id = id)
+              "getReviewQueue",
+              fun _ (EntryId id) -> Ledger.QueryHandlers.getReviewQueue false true |> run |> List.tryFind (fun e -> e.Id = id) ]
+        for name, read in readers ->
+            testCase $"{name}: der Tag steht am Import, solange Rückgängig frei ist, nach einer Änderung an einer der Seiten nicht mehr" <| fun () ->
+                initializeLedgerSchema ()
+                global.Persistence.initializeDatabase ()
+                let s = scene ()
+                let importView (scene: Scene) = Expect.wantSome (read scene.Comdirect scene.Imported) "Import gelesen"
+                Expect.equal (importView s).ReplacedCounterpartDate (Some day) "Tag der Gegenbuchung"
+                // Die Warteschlange enthält die Partnerseite nur, solange sie zu prüfen ist.
+                read s.Ing s.Pair.Partner
+                |> Option.iter (fun v -> Expect.isNone v.ReplacedCounterpartDate "an der Partnerseite nicht")
+                for changeImport in [ true; false ] do
+                    let t = scene ()
+                    setEntryMemo at None (if changeImport then t.Imported else t.Pair.Partner) "geändert" |> run |> ignore
+                    Expect.isNone (importView t).ReplacedCounterpartDate $"nach der Änderung nicht mehr (Import geändert: {changeImport})"
     ]
