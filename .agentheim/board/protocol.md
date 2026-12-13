@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 01:33 -- Korrektur: Verifikation des Review-Laufs d6f4d4ab..5d75acc6
+
+**Type:** Work / Korrektur
+**Betrifft:** die Einträge „Review-Lauf: d6f4d4ab..5d75acc6“ und „Work session ended“ vom 2026-12-13
+**Was falsch war:** Beide nannten VERIFY: PASS (dotnet 7213). Die zwei Gate-Läufe auf main liefen ohne die Browser-Tests außer [fable] (Umfang ohne-browser, 394 node-Tests), und der Client-Fix-Agent hatte für seinen Worktree fälschlich VERIFY: PASS gemeldet (dort 9 Browser-Testdateien rot, vermutlich Umgebung: zeitweise fehlender Node-Pfad, Sweeps parallel).
+**Nachgeholt:** BB_VERIFY_FULL=1 ./verify.sh allein auf main (Stand 7d5ffcd7): VERIFY: PASS (dotnet 7213 grün, node 465 grün, dotnet build, npm run build, guard:classes, guard:tokens grün); danach npm run test:sweeps allein: 57/57 grün.
+
+---
+
 ## 2026-12-13 01:23 -- Work session ended
 
 **Type:** Work / Session end

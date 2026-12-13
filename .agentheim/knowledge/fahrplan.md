@@ -22,7 +22,8 @@ Review-Fixes.
   von Comdirect-Fehlern fehlten im Log, BBs eigene Sätze hießen „Zugangsdaten ungültig“; 11 Kann-Zeilen (banking-import
   10, ynab-sync 1), dazu eine Kann-Zeile ledger für den flaky Test `LedgerMonthSumsTests` (einmal rot, im Wiederholungslauf
   grün). 4 Punkte in der Prüfliste (zwei Sichtprüfungen, fünf Fragen mit fünf festgelegten Punkten, die Comdirect-Sätze).
-  Gate VERIFY: PASS (dotnet 7213). Nicht deployt.
+  Gate auf `main` mit allen Tests (`BB_VERIFY_FULL=1`): VERIFY: PASS (dotnet 7213 grün, node 465 grün), Sweeps 57/57 grün.
+  Nicht deployt.
   **Nächster Schritt:** Prüfliste (Gruppe „Gebaut 13.12. nachts“ und die offenen vom 12.12.). Danach deployen (auf Romans
   Auftrag, `scripts/deploy.sh`) und den Knopf „Ohne YNAB weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die
   README ledger (über 600 Zeilen).
