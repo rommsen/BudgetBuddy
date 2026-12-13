@@ -114,3 +114,8 @@ Festgelegt beim Verfeinern (Conductor, aus dem Code und ADR 0113 abgeleitet, Rom
 - Die Seite, an der Roman handelt, bekommt wie heute „Transfer : <Konto>“ als Payee; nur die verbundene Seite behält
   ihren. Sind beide Bankimporte, stehen also verschiedene Payees an den Seiten. Prüflisten-Punkt (b) nach dem Bau.
 - Vor dem Schalter „ohne YNAB“ ohne Aufrufer in der Produktion (das README_DELTA sagt das, Prüfung 8).
+- Stand nach ledger-xbgv2 samt Review (2026-12-13, Entscheidung Roman): Aufheben löst ohne YNAB-Ziel nur, wenn beide
+  Seiten Bankimporte sind; ist nur die andere Seite ein Bankimport (etwa an BBs Gegenbuchung), lehnt es mit R1 ab. Für
+  ein Paar, das durch Verbinden entstand, löst Aufheben immer (diese Task), auch wenn eine Seite kein Bankimport ist;
+  dafür muss erkennbar sein, dass das Paar verbunden wurde (`TransferCounterpartLinkedInBb`). Die Bestätigung am Feld
+  folgt dem neuen Baustein `Feedback.stateNote`/`fieldNote` wie in xbgv2.
