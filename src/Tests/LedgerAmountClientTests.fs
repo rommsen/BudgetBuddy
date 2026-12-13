@@ -305,7 +305,7 @@ let amountReducerTests =
                 [ { Target = ToCategory (catId 1, "Lebensmittel"); Amount = eur -30.00m; Memo = None }
                   { Target = ToCategory (catId 2, "Drogerie"); Amount = eur -20.00m; Memo = None } ]
             let changed : CategoryChangeOutcome =
-                { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+                { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let model, msgs, external = run (SplitsWithAmountSaved (idOf 1, lines, eur -50m, Ok changed)) opened
             Expect.equal (rowOf 1 model).Amount (eur -50m) "neuer Betrag"
             Expect.equal (rowOf 1 model).Splits lines "neue Zeilen"

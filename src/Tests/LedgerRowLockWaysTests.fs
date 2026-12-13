@@ -172,7 +172,7 @@ let private walk (group: LockGroup) (depth: int) : Set<string> * Set<string> =
     fired, answered'
 
 let private changedCategory : CategoryChangeOutcome =
-    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private splitLines : TransactionSplit list =
     [ { Target = ToCategory (YnabCategoryId foodId, "Lebensmittel"); Amount = eur -30.00m; Memo = None }

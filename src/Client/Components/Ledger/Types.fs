@@ -1525,11 +1525,12 @@ type ReviewAwait =
     | AwaitUndo of ReviewUndo
 
 /// Die Bestätigung am Feld „Kategorie“ der Karte (ledger-mf2bg, R3 Punkt 1): „<Name> · <Betrag> verfügbar“,
-/// „Kategorie entfernt“ oder „Gegenbuchung angelegt“, daneben „Rückgängig“. Sie bleibt, bis die Karte wechselt oder die
-/// Kategorie wieder geändert wird.
+/// „Kategorie entfernt“, „Gegenbuchung angelegt“ oder „Mit Buchung vom <dd.MM.> verbunden“ (ledger-g4d0b), daneben
+/// „Rückgängig“. Sie bleibt, bis die Karte wechselt oder die Kategorie wieder geändert wird.
 type ReviewFieldNote = {
     EntryId: Guid
-    /// Der Text vor dem Betrag: der Name der Kategorie, „Kategorie entfernt“ oder „Gegenbuchung angelegt“.
+    /// Der Text vor dem Betrag: der Name der Kategorie, „Kategorie entfernt“, „Gegenbuchung angelegt“ oder „Mit Buchung
+    /// vom <dd.MM.> verbunden“.
     Text: string
     /// Was die Kategorie danach verfügbar hat, schon formatiert („84,20 €“); `None` ohne bekannten Betrag.
     Available: string option

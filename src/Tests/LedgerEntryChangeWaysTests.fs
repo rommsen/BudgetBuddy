@@ -99,7 +99,7 @@ let private entriesOf (model: Model) : LedgerEntryView list = model.Entries |> R
 // --- Antworten der Server-Befehle -------------------------------------------------------------------------
 
 let private changedCategory : CategoryChangeOutcome =
-    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = Some food; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private flagOutcome : FlagOutcome =
     { Previous = { Color = Some "purple"; Name = Some lenaFlagName }; Change = FlagChanged; WriteBack = FlagSent }

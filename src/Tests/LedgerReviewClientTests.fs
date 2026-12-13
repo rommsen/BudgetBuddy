@@ -113,7 +113,7 @@ let private categorySet (entryId: Guid) : Msg list =
       EntryCategorySet (
           entryId,
           Some (YnabCategoryId food),
-          Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+          Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
       ) ]
 
 [<Tests>]
@@ -813,7 +813,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
             Expect.isSome changedInDetails.DetailNote "Bestätigung am Feld im Detail"
             let closed, _, external = run CloseDetail changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
@@ -828,7 +828,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }))
             let skipped, _, external = run ReviewSkip changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
             Expect.isNone skipped.DetailNote "Bestätigung weg"
@@ -1302,7 +1302,7 @@ let lastLineTests =
 let private tagesgeld = YnabAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
 let private fieldNoteOf (model: Model) = model.Review |> Option.bind (fun r -> r.FieldNote)
 let private changed previous : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 let private foodChoice : CategoryChoice = { CategoryId = YnabCategoryId food; CategoryName = "Lebensmittel" }
 
 /// Die Karte bekommt eine Kategorie über den Vorschlag, die Antwort ist da.
@@ -1326,6 +1326,8 @@ let fieldNoteTests =
             Expect.stringContains available.Value "84,20" "Betrag formatiert"
             Expect.equal (reviewCategoryNoteText (Some "Bahn") None) ("Bahn", None) "ohne Verfügbares"
             Expect.equal (reviewCategoryNoteText None (Some (eur 1m))) ("Kategorie entfernt", None) "entfernt"
+
+        testCase "die Texte nach einem Übertrag: angelegt oder mit dem Datum der verbundenen Buchung" <| fun () ->
             Expect.equal (transferSetNoteText None) "Gegenbuchung angelegt" "Übertrag"
             // ledger-g4d0b: ohne YNAB-Ziel mit einer vorhandenen Buchung verbunden.
             Expect.equal (transferSetNoteText (Some (DateTime(2026, 12, 9)))) "Mit Buchung vom 09.12. verbunden" "verbunden"

@@ -870,6 +870,14 @@ let private afterTransferCleared (entryId: Guid) (outcome: CategoryChangeOutcome
         model', Cmd.batch [ cmd; Cmd.ofMsg (RunRefreshEntry entryId) ]
     | _ -> model, cmd
 
+/// Hat der Befehl ohne YNAB-Ziel eine andere Seite verbunden oder gelöst (`OtherSideEntryId`, ledger-g4d0b), stehen an
+/// ihr Kategorie und Übertrag anders als in der geladenen Zeile: ist sie geladen, lädt der Client sie neu. Eine nicht
+/// geladene Karte des Durchgehens liest `RunReviewRefresh` beim Zeigen ohnehin neu.
+let private refreshOtherSide (outcome: CategoryChangeOutcome) (model: Model, cmd: Cmd<Msg>) : Model * Cmd<Msg> =
+    match outcome.OtherSideEntryId with
+    | Some otherId when (findEntry model otherId).IsSome -> model, Cmd.batch [ cmd; Cmd.ofMsg (RunRefreshEntry otherId) ]
+    | _ -> model, cmd
+
 /// Die Rücknahme im Toast nach einem Befehl auf der Kategorie-Zeile (ledger-qvjvs): war die
 /// Buchung vorher ein Übertrag, wird sie wieder einer, sonst geht die alte Kategorie zurück.
 let undoKindFor (entryId: Guid) (outcome: CategoryChangeOutcome) : ToastActionKind =
@@ -3186,7 +3194,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         model, cmd, NoOp
 
     | EntryCategorySet (entryId, newId, Ok outcome) ->
-        let model', cmd = applyCategoryResult entryId newId None true outcome model |> afterTransferCleared entryId outcome
+        let model', cmd =
+            applyCategoryResult entryId newId None true outcome model
+            |> afterTransferCleared entryId outcome
+            |> refreshOtherSide outcome
         // Das Angebot „Regel anlegen?“: erst fragt der Server, ob eine Regel die Kategorie schon gibt (ledger-hg5m5).
         let model', cmd =
             match outcome.Change, ruleOfferCheckFor model' entryId newId with
@@ -3251,7 +3262,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // die Bestätigung verschwindet (ledger-p5y9s); eine YNAB-Warnung bleibt gelb am Feld.
         let newId = previous |> Option.map (fun p -> p.CategoryId)
         let fallback = previous |> Option.map (fun p -> p.CategoryName)
-        let model', cmd = applyCategoryResult entryId newId fallback false outcome model |> afterTransferCleared entryId outcome
+        let model', cmd =
+            applyCategoryResult entryId newId fallback false outcome model
+            |> afterTransferCleared entryId outcome
+            |> refreshOtherSide outcome
         let name = categoryOfId model newId |> Option.map (fun c -> c.Name) |> Option.orElse fallback
         let cmd = Cmd.batch [ cmd; afterEntryChange entryId model' ]
         if detailNoteRoute model entryId = NoteOnReviewCard then
@@ -3302,12 +3316,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let name = transferAccountName model accountGuid
         let failed = match outcome.WriteBack with CategorySendFailed reason -> Some reason | _ -> None
         let refresh = if outcome.Change = CategoryChanged then Cmd.ofMsg (RunRefreshEntry entryId) else Cmd.none
-        let cmd = Cmd.batch [ refresh; afterEntryChange entryId model' ]
+        let model', cmd = refreshOtherSide outcome (model', Cmd.batch [ refresh; afterEntryChange entryId model' ])
         let route = detailNoteRoute model entryId
         match outcome.Change, failed with
         // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): „Gegenbuchung angelegt“ (oder „Mit Buchung vom …
-        // verbunden“) am Feld, Warnung gelb und
-        // Rücknahme ohne Meldung wie bei der Kategorie. Kein Toast.
+        // verbunden“) am Feld, Warnung gelb und Rücknahme ohne Meldung wie bei der Kategorie. Kein Toast.
         | CategoryUnchanged, Some reason when route = NoteOnReviewCard ->
             reviewFieldNotInYnab entryId (if undo then LastUndone else LastTransferSet) reason model', cmd, NoOp
         | CategoryChanged, _ when undo && route = NoteOnReviewCard -> reviewFieldRestored entryId outcome (model', cmd)

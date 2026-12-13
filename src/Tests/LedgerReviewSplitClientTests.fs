@@ -304,10 +304,10 @@ let escapeTests =
     ]
 
 let private changedOk : Result<CategoryChangeOutcome, string> =
-    Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private unchangedOk : Result<CategoryChangeOutcome, string> =
-    Ok { Previous = None; Change = CategoryUnchanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    Ok { Previous = None; Change = CategoryUnchanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 /// Die Zeile unter „Passt, weiter“, wie die Karte sie zeigt.
 let private lastLine (model: Model) : ReviewLastLine option =
@@ -450,7 +450,7 @@ type private Pending = { Ok: Msg; Error: Msg }
 let private pendingOf (msg: Msg) : Pending option =
     match msg with
     | RunSaveSplits (id, lines) ->
-        Some { Ok = SplitsSaved (id, lines, Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None })
+        Some { Ok = SplitsSaved (id, lines, Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None })
                Error = SplitsSaved (id, lines, Error "weg") }
     | RunReviewConfirm id ->
         let outcome : ReviewMarkOutcome =

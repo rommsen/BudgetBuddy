@@ -111,7 +111,7 @@ let private entriesOf (model: Model) =
 let private rowOf (n: int) (model: Model) = entriesOf model |> List.find (fun e -> e.Id = idOf n)
 
 let private changedOutcome (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private haushaltChoice : CategoryChoice = { CategoryId = catId 1; CategoryName = "Haushalt" }
 
@@ -693,7 +693,7 @@ let reducerTests =
 
         testCase "Ziel gleich Ist: keine Änderung, Editor zu, kein Toast" <| fun () ->
             let model = { opened (splitEntry 1) with CategoryRows = Map.ofList [ idOf 1, CategorySending ] }
-            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+            let unchanged : CategoryChangeOutcome = { Previous = None; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let after, _, external = update (SplitsSaved (idOf 1, [ moebel; haushalt ], Ok unchanged)) model
             Expect.isNone after.SplitEditor "zu"
             Expect.equal (rowOf 1 after).Splits [ moebel; haushalt ] "unverändert"

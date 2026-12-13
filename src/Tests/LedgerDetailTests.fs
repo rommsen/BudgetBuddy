@@ -822,7 +822,7 @@ let historyWalkTests =
 // ============================================
 
 let private categoryOk : CategoryChangeOutcome =
-    { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private flagOk : FlagOutcome =
     { Previous = { Color = None; Name = None }; Change = FlagChanged; WriteBack = FlagSent }
