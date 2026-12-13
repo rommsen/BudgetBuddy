@@ -1526,7 +1526,14 @@ let transferPairOrigin
         match lastTransferPairShaping otherEvents, lastTransferPairShaping sideEvents with
         | Some (EntryTookOverTransferCounterpartOnImport p), _ when p.PartnerEntryId = side -> WithExistingEntry None
         | _, Some (EntryTookOverTransferCounterpartOnImport p) when p.PartnerEntryId = other ->
-            WithExistingEntry (categoryBeforeTransferSet otherEvents |> Option.defaultValue None)
+            WithExistingEntry (
+                categoryBeforeTransferSet otherEvents
+                // Nicht erreichbar: der Import ersetzt nur eine Gegenbuchung, die BB angelegt hat
+                // (`isOpenCounterpart`), und BB legt sie nur im selben Anhängen wie das Setzen an der Partnerseite an
+                // (Übertrag setzen, Erfassung mit Übertrag), das `OldTransferAccountId = None` trägt. Fehlte es doch,
+                // bleibt die Partnerseite nach dem Lösen ohne Kategorie.
+                |> Option.defaultValue None
+            )
         | _ -> WithOwnCounterpart
 
 /// Der Satz, wenn Verwerfen die Verbindung zu einer vorhandenen Buchung lösen soll, das Konto der Erfassung aber nicht

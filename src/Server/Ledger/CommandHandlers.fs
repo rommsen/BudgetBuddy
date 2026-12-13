@@ -2965,28 +2965,30 @@ let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (part
             | _ -> return Some transferPartnerUnknownReason
     }
 
-/// Ist das Paar aus `entry` und seiner anderen Seite `other` durch Verbinden entstanden (ledger-g4d0b)? Dann die
-/// Kategorie, die `other` nach dem Lösen trägt (`Ledger.Domain.linkedPairCategoryOnUnlink`), sonst `None`.
-let private linkedPairCategory (entry: Entry) (other: Entry) : Async<CategoryRef option option> =
+/// Die Ereignisse beider Seiten eines Paars in ihrer Reihenfolge, zuerst `entry`, dann `other`: die Eingabe der reinen
+/// Paarfragen `linkedPairCategoryOnUnlink` und `transferPairOrigin`.
+let private pairEventBodies (entry: Entry) (other: Entry) : Async<LedgerEventBody list * LedgerEventBody list> =
     async {
         let! own = Ledger.Persistence.loadEventsForEntry entry.Id
         let! others = Ledger.Persistence.loadEventsForEntry other.Id
         let bodies (recorded: RecordedLedgerEvent list) = recorded |> List.map (fun r -> r.Event.Body)
-        return linkedPairCategoryOnUnlink entry.Id (bodies own) other.Id (bodies others)
+        return bodies own, bodies others
+    }
+
+/// Ist das Paar aus `entry` und seiner anderen Seite `other` durch Verbinden entstanden (ledger-g4d0b)? Dann die
+/// Kategorie, die `other` nach dem Lösen trägt (`Ledger.Domain.linkedPairCategoryOnUnlink`), sonst `None`.
+let private linkedPairCategory (entry: Entry) (other: Entry) : Async<CategoryRef option option> =
+    async {
+        let! own, others = pairEventBodies entry other
+        return linkedPairCategoryOnUnlink entry.Id own other.Id others
     }
 
 /// Ist die andere Seite `other` des Übertrags an `entry` BBs eigene Gegenbuchung oder eine vorhandene Buchung
-/// (ledger-s5ytq, `Ledger.Domain.transferPairOrigin`)? Ohne bekannte andere Seite `WithOwnCounterpart`: dann folgt
-/// nichts, weil `transferPairEvents` ohne andere Seite kein Ereignis plant.
-let private transferPairOriginOf (entry: Entry) (other: Entry option) : Async<TransferPairOrigin> =
+/// (ledger-s5ytq, `Ledger.Domain.transferPairOrigin`)?
+let private transferPairOriginOf (entry: Entry) (other: Entry) : Async<TransferPairOrigin> =
     async {
-        match other with
-        | None -> return WithOwnCounterpart
-        | Some o ->
-            let! own = Ledger.Persistence.loadEventsForEntry entry.Id
-            let! others = Ledger.Persistence.loadEventsForEntry o.Id
-            let bodies (recorded: RecordedLedgerEvent list) = recorded |> List.map (fun r -> r.Event.Body)
-            return transferPairOrigin entry.Id (bodies own) o.Id (bodies others)
+        let! own, others = pairEventBodies entry other
+        return transferPairOrigin entry.Id own other.Id others
     }
 
 /// Übertrag setzen oder Ziel wechseln ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): ein eigener Zweig neben dem
@@ -2999,9 +3001,11 @@ let private transferPairOriginOf (entry: Entry) (other: Entry option) : Async<Tr
 /// Kassenbuch-Konto des Ziels eine passende Buchung (`transferLinkFor`, ledger-g4d0b), verbindet BB sie als andere Seite
 /// (`TransferCounterpartLinkedInBb`) statt eine Gegenbuchung anzulegen; die Antwort trägt dann ihr Datum
 /// (`LinkedCounterpartDate`, `OtherSideEntryId`). Dafür braucht BB den Namen des eigenen Kontos; fehlt es im Kassenbuch,
-/// `transferSetAccountUnknownText`. Ziel wechseln an einem verbundenen Paar lehnt ohne Ereignis ab
-/// (`linkedPairRetargetReason`, Roman 2026-12-13): die verbundene Buchung ist eine echte Buchung ihres Kontos und zöge
-/// sonst mit ins neue Zielkonto.
+/// `transferSetAccountUnknownText`. Ziel wechseln an einem Paar mit vorhandener Buchung (`transferPairOrigin`: verbunden
+/// oder ein Import, der die Gegenbuchung ersetzt hat) lehnt ohne Ereignis ab (`linkedPairRetargetReason`, Roman
+/// 2026-12-13, ledger-s5ytq): die vorhandene Buchung ist eine echte Buchung ihres Kontos und zöge sonst mit ins neue
+/// Zielkonto. An der Partnerseite eines ersetzten Paars ist die andere Seite der Bankimport, dort gilt R1
+/// (`transferPartnerBankImportReason`), weil Aufheben erst am Import die Verbindung löst.
 let private setTransferWithoutYnab
     (now: DateTime)
     (entry: Entry)
@@ -3030,16 +3034,29 @@ let private setTransferWithoutYnab
                 let! refusal =
                     if isTransfer && partner.IsNone then removalRefusalWithoutYnab splitCounterpartTransferReason entry partner
                     else async.Return None
-                let! linkedPair =
+                let! pairBodies =
                     match partner with
-                    | Some p -> linkedPairCategory entry p
+                    | Some p -> async { let! bodies = pairEventBodies entry p in return Some (p, bodies) }
                     | None -> async.Return None
+                let linkedPair =
+                    pairBodies
+                    |> Option.bind (fun (p, (own, others)) -> linkedPairCategoryOnUnlink entry.Id own p.Id others)
+                let withExistingEntry =
+                    match pairBodies with
+                    | Some (p, (own, others)) ->
+                        match transferPairOrigin entry.Id own p.Id others with
+                        | WithExistingEntry _ -> true
+                        | WithOwnCounterpart -> false
+                    | None -> false
                 let! partnerIsImport = partnerIsBankImport partner
                 let own = accounts |> List.tryFind (fun a -> a.Id = entry.AccountId)
                 match refusal with
                 | Some reason -> return Error reason
                 | None when linkedPair.IsSome -> return Error linkedPairRetargetReason
                 | None when partnerIsImport -> return Error transferPartnerBankImportReason
+                // ledger-s5ytq: am Import, der die Gegenbuchung ersetzt hat. Ein neues Ziel nähme ihn sonst als Übertrag
+                // ins neue Konto mit, und Verwerfen der Erfassung nähme danach den Bankimport weg.
+                | None when withExistingEntry -> return Error linkedPairRetargetReason
                 | None when not isTransfer && own.IsNone -> return Error transferSetAccountUnknownText
                 | None ->
                     // Nur eine Buchung, die noch kein Übertrag ist, verbindet BB; Ziel wechseln zieht die bekannte andere
@@ -3560,7 +3577,7 @@ let discardCapturedBooking
                         | Some (UserInBb, CashExpenseAdded _) ->
                             // ledger-g6x1m: die andere Seite eines Übertrags fällt im selben Schritt weg.
                             let! partner = loadPairPartner entry
-                            let record (ynabTransactionId: string option) =
+                            let record (ynabTransactionId: string option) (otherSide: TransferPairChange) =
                                 async {
                                     do!
                                         Ledger.Persistence.appendAndApply (
@@ -3568,7 +3585,7 @@ let discardCapturedBooking
                                               OccurredAt = now
                                               Actor = UserInBb
                                               Body = EntryDiscardedInBb { YnabTransactionId = ynabTransactionId } }
-                                            :: transferPairEvents now entry partner (CounterpartRemoved PartnerDiscarded)
+                                            :: transferPairEvents now entry partner otherSide
                                         )
                                     return Ok ()
                                 }
@@ -3597,22 +3614,17 @@ let discardCapturedBooking
                                     | None ->
                                         // ledger-s5ytq: ist die andere Seite eine vorhandene Buchung, löst BB die
                                         // Verbindung, statt sie wegzunehmen.
-                                        match! transferPairOriginOf entry partner with
-                                        | WithOwnCounterpart -> return! record None
+                                        let! origin =
+                                            match partner with
+                                            | Some p -> transferPairOriginOf entry p
+                                            | None -> async.Return WithOwnCounterpart
+                                        match origin with
+                                        | WithOwnCounterpart -> return! record None (CounterpartRemoved PartnerDiscarded)
                                         | WithExistingEntry category ->
                                             let! accounts = Ledger.Persistence.loadAccounts ()
                                             match ledgerAccountNameIn accounts entry.AccountId with
                                             | None -> return Error discardUnlinkAccountUnknownText
-                                            | Some ownName ->
-                                                do!
-                                                    Ledger.Persistence.appendAndApply (
-                                                        { EntryId = entryId
-                                                          OccurredAt = now
-                                                          Actor = UserInBb
-                                                          Body = EntryDiscardedInBb { YnabTransactionId = None } }
-                                                        :: transferPairEvents now entry partner (CounterpartUnlinked (ownName, category))
-                                                    )
-                                                return Ok ()
+                                            | Some ownName -> return! record None (CounterpartUnlinked (ownName, category))
                             | Some deleteInYnab ->
                                 let! links = Ledger.Persistence.linksForEntry entryId
                                 match currentYnabTransactionId links with
@@ -3620,7 +3632,7 @@ let discardCapturedBooking
                                 | Some ynabTransactionId ->
                                     match! deleteInYnab ynabTransactionId with
                                     | Error err -> return Error (ynabErrorText err)
-                                    | Ok () -> return! record (Some ynabTransactionId)
+                                    | Ok () -> return! record (Some ynabTransactionId) (CounterpartRemoved PartnerDiscarded)
                         | _ -> return Error discardNotCapturedText
                 }
             )
@@ -5719,10 +5731,11 @@ let setEntryMemo
                             | Some _ -> async.Return []
                         // ledger-s5ytq: ohne YNAB-Ziel folgt das Memo nur im Paar mit BBs eigener Gegenbuchung; eine
                         // vorhandene Buchung (verbunden oder ein Import, der ersetzt hat) behält ihr Memo.
+                        // Ohne bekannte andere Seite plant `transferPairEvents` ohnehin kein Ereignis.
                         let! origin =
-                            match push with
-                            | None -> transferPairOriginOf entry partner
-                            | Some _ -> async.Return WithOwnCounterpart
+                            match push, partner with
+                            | None, Some p -> transferPairOriginOf entry p
+                            | _ -> async.Return WithOwnCounterpart
                         let pairMemoEvents =
                             match origin with
                             | WithOwnCounterpart -> transferPairEvents now entry partner (MemoFollowed newMemo)

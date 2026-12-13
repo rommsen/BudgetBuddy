@@ -102,12 +102,25 @@ let originTests =
             Expect.equal (transferPairOrigin importId import actingId partner) (WithExistingEntry (Some catOwn)) "vom Import aus"
 
         testCase "Ersetzen zurückgenommen: das Paar mit der Gegenbuchung ist wieder eins mit eigener Gegenbuchung" <| fun () ->
+            // Der Import trägt nach dem Zurücknehmen beide Ereignisse; ohne das Zurücknehmen wäre er die vorhandene Buchung.
             let partner = [ targetSet (Some catOwn) otherId; replacedBy otherId importId; revoked otherId actingId ]
-            let counterpart = [ addedFor actingId; revoked otherId actingId ]
-            Expect.equal (transferPairOrigin actingId partner otherId counterpart) WithOwnCounterpart "wieder eigene Gegenbuchung"
+            let importRevoked = [ tookOver actingId otherId; revoked otherId actingId ]
+            Expect.equal (transferPairOrigin importId importRevoked actingId partner) WithOwnCounterpart "vom Import aus"
+            Expect.equal (transferPairOrigin actingId partner importId importRevoked) WithOwnCounterpart "von der Partnerseite aus"
+            let partnerBefore = [ targetSet (Some catOwn) otherId; replacedBy otherId importId ]
+            let importBefore = [ tookOver actingId otherId ]
+            Expect.equal
+                (transferPairOrigin importId importBefore actingId partnerBefore)
+                (WithExistingEntry (Some catOwn))
+                "ohne das Zurücknehmen ist es ein Paar mit vorhandener Buchung"
 
         testCase "ein Paar aus der Zeit mit YNAB-Ziel (vom Spiegel beobachtet) gilt wie bisher als eines mit Gegenbuchung" <| fun () ->
-            Expect.equal (transferPairOrigin actingId [ memo "a" ] otherId [ memo "b" ]) WithOwnCounterpart "wie bisher"
+            let observed (counterpart: EntryId) =
+                EntryTransferCounterpartObservedInYnab { CounterpartEntryId = counterpart; CounterpartYnabTransactionId = "ynab-s5ytq" }
+            let side = [ memo "a"; observed otherId ]
+            let other = [ memo "b"; observed actingId ]
+            Expect.equal (transferPairOrigin actingId side otherId other) WithOwnCounterpart "von der einen Seite"
+            Expect.equal (transferPairOrigin otherId other actingId side) WithOwnCounterpart "von der anderen Seite"
     ]
 
 // ============================================
@@ -244,6 +257,7 @@ let handlerTests =
             Expect.equal (discard s.Captured) (Ok ()) "verworfen"
             expectDiscardedAndUnlinked s (Some catBefore) balanceBefore
 
+        // Regression ledger-s5ytq: vor dem Fix schrieb Verwerfen `TransferCounterpartRemovedInBb` an der verbundenen Erfassung.
         testCase "Verwerfen einer Erfassung, verbunden mit einer anderen Erfassung, löst die Verbindung" <| fun () ->
             let s = sceneOf false
             link s
@@ -251,6 +265,28 @@ let handlerTests =
             Expect.equal (discard s.Captured) (Ok ()) "verworfen"
             expectDiscardedAndUnlinked s (Some catBefore) balanceBefore
 
+        // Regression ledger-s5ytq: vor dem Fix schrieb Verwerfen der verbundenen Erfassung `TransferCounterpartRemovedInBb`
+        // an der handelnden Seite.
+        testCase "Verwerfen der verbundenen Erfassung selbst löst die Verbindung; die handelnde Seite lebt mit ihrer Kategorie" <| fun () ->
+            let s = sceneOf false
+            link s
+            let balanceBefore = balanceOf s.Cash
+            Expect.equal (discard s.Other) (Ok ()) "verworfen"
+            Expect.equal (entryOf s.Other).Removal (Some DiscardedInBb) "verbundene Erfassung weg"
+            let types = eventTypesOf s.Captured
+            Expect.equal (List.last types) "TransferCounterpartUnlinkedInBb" "handelnde Seite gelöst"
+            Expect.isFalse (List.contains "TransferCounterpartRemovedInBb" types) "handelnde Seite nicht weggenommen"
+            let captured = entryOf s.Captured
+            Expect.isNone captured.Removal "handelnde Seite lebt"
+            Expect.equal (captured.TransferEntryId, captured.TransferAccountId) (None, None) "kein Übertrag mehr"
+            Expect.equal
+                (captured.Payee, captured.Memo, captured.Category)
+                (Some "Roman Beispiel", Some "Einzahlung", Some catOwn)
+                "Payee, Memo und Kategorie von vor dem Setzen"
+            Expect.equal (balanceOf s.Cash) balanceBefore "Saldo des Bargeldkontos unverändert"
+
+        // Regression ledger-s5ytq: vor dem Fix schrieb Verwerfen `TransferCounterpartRemovedInBb` am Import, der die
+        // Gegenbuchung ersetzt hatte.
         testCase "Verwerfen einer Erfassung, deren Gegenbuchung ein Import ersetzt hat, löst die Verbindung zum Import" <| fun () ->
             let t = takeoverScene ()
             let balanceBefore = balanceOf t.Scene.Savings
@@ -307,18 +343,22 @@ let handlerTests =
             Expect.isNone row.TransferAccountId "kein Übertrag"
             Expect.equal (row.Payee, row.CategoryName) (Some bankPayee, Some catBefore.CategoryName) "Payee und Kategorie"
 
-        // Regression ledger-s5ytq: vor dem Fix trug die verbundene Buchung danach das Memo der handelnden Seite.
+        // Regression ledger-s5ytq: vor dem Fix trug die verbundene Buchung danach das Memo der handelnden Seite, und nach
+        // dem Aufheben kam ihr ursprüngliches Memo nicht zurück.
         testCase "Memo an einer Seite eines verbundenen Paars lässt das Memo der vorhandenen Buchung, von beiden Seiten aus" <| fun () ->
             let s = sceneOf true
             link s
             memoAt s.Captured "Bargeld zur Bank"
             Expect.equal (entryOf s.Other).Memo (Some bankMemo) "von der handelnden Seite aus"
-            memoAt s.Other "Bankeingang"
-            Expect.equal (entryOf s.Captured).Memo (Some "Bargeld zur Bank") "von der verbundenen Seite aus"
             setEntryCategory at None None s.Captured None |> run |> unwrap |> ignore
-            Expect.equal (entryOf s.Other).Memo (Some "Bankeingang") "nach dem Aufheben ihr Memo"
             Expect.isNone (entryOf s.Other).TransferEntryId "gelöst"
+            Expect.equal (entryOf s.Other).Memo (Some bankMemo) "nach dem Aufheben ihr ursprüngliches Memo"
+            let t = sceneOf true
+            link t
+            memoAt t.Other "Bankeingang"
+            Expect.equal (entryOf t.Captured).Memo (Some "Einzahlung") "von der verbundenen Seite aus"
 
+        // Regression ledger-s5ytq: vor dem Fix trug der Import danach das Memo der Partnerseite statt seines Verwendungszwecks.
         testCase "Memo an der Partnerseite eines Imports, der die Gegenbuchung ersetzt hat: das Memo des Imports bleibt" <| fun () ->
             let t = takeoverScene ()
             memoAt t.Scene.Captured "Bargeld zur Bank"
@@ -342,4 +382,25 @@ let handlerTests =
             Expect.equal (entryOf counterpart).Memo (Some "Kasse") "Gegenbuchung nachgeführt"
             memoAt counterpart "Kasse 2"
             Expect.equal (entryOf captured).Memo (Some "Kasse 2") "von der Gegenbuchung aus wie bisher"
+
+        // Regression ledger-s5ytq (Review): vor dem Fix zog Ziel wechseln am Import, der die Gegenbuchung ersetzt hat, das
+        // Paar ins neue Zielkonto. Danach war das Paar nicht mehr als ersetzt erkennbar, und Verwerfen der Erfassung nahm
+        // den Bankimport weg (Roman 2026-12-13: Ziel wechseln an einem Paar mit vorhandener Buchung lehnt ab).
+        testCase "Ziel wechseln an einem Paar, dessen Gegenbuchung ein Import ersetzt hat, lehnt von beiden Seiten ohne Ereignis ab" <| fun () ->
+            let t = takeoverScene ()
+            let third, thirdYnab = LedgerAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            saveAccount third thirdYnab $"Depot {Guid.NewGuid():N}"
+            let before () = eventTypesOf t.Imported, eventTypesOf t.Scene.Captured
+            let snapshot = before ()
+            Expect.equal
+                (setEntryTransfer at None ignore t.Imported thirdYnab |> run)
+                (Error linkedPairRetargetReason)
+                "am Import abgelehnt"
+            // An der Partnerseite ist die andere Seite der Bankimport: R1 lehnt schon ab und verweist auf den Import, an dem
+            // Aufheben die Verbindung löst.
+            Expect.equal
+                (setEntryTransfer at None ignore t.Scene.Captured thirdYnab |> run)
+                (Error transferPartnerBankImportReason)
+                "an der Partnerseite abgelehnt"
+            Expect.equal (before ()) snapshot "kein Ereignis"
     ]
