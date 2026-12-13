@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 01:21 -- Review-Lauf: d6f4d4ab..5d75acc6 (banking-import-t76d4, -zm271, -gc66m, -w70sb, -fw53m)
+
+**Type:** Review / Review-Lauf
+**Bereich:** d6f4d4ab..5d75acc6, fünf Tasks aus dem Bestandsreview banking-import 2026-12-12
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 17 in 9 Themen, verworfen 0, Rückfrage 0, Ticket 0, Kann-Zeilen 11 (banking-import 10, ynab-sync 1); 4 Fragen zum Eindruck für die Prüfliste
+**Commits:** a6467abc, 16ce6944, 492e5bd0, 24bf99e5, e26a77c2, bca40361, 781a32f4, a009db19, 68e4e90f, e47651b4
+**Verworfen:** keine
+**Verifikation:** VERIFY: PASS (dotnet 7213 grün); erster Lauf auf demselben Stand rot nur in LedgerMonthSumsTests (flaky, Kann-Zeile ledger), node 465 grün
+
+---
+
 ## 2026-12-13 00:45 -- Task verified and completed: banking-import-fw53m - "Karten Comdirect und ING: Stand nach dem Speichern nachlesen, verlorene Antworten gelb statt rot"
 
 **Type:** Work / Task completion
