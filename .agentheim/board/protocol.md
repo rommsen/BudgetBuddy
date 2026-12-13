@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 19:35 -- Review-Lauf: ledger-g4d0b (2fe44042)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 2fe44042 (ledger-g4d0b)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 21 in einem Thema-Bündel (Fix-Agent im Worktree), verworfen 3, Rückfrage 1 (Roman: Ziel wechseln an verbundenem Paar lehnt ab), Ticket 0, Kann 1 (Lösen bei BbOwned-Konto)
+**Commits:** c46b5d27
+**Verworfen:** Historien-Satz umformulieren (Wortlaut der Task); Zustandsfeld statt Log für linkedPairCategory (bewusste Wahl des Workers, ein Aufrufer); Ablehnung auch mit YNAB-Ziel (kein verbundenes Paar mit YNAB-Ziel, Umschalten ohne Rückweg)
+**Verifikation:** BB_VERIFY_FULL=1 VERIFY: PASS (dotnet 7272 grün, node 465 grün) im Fix-Worktree auf identischem Stand wie main (Basis 2fe44042, Patch unverändert übernommen); Sweeps 57/57 grün
+
+---
+
 ## 2026-12-13 19:03 -- Task verified and completed: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
 
 **Type:** Work / Task completion
