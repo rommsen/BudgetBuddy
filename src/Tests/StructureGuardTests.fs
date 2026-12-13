@@ -640,6 +640,12 @@ let private isBoundExactlyTo (name: string) (body: string) (source: string) : bo
         $@"^let {name}\b[^=\n]*=\s*{body}[ \t]*(?:\n(?=[ \t]*\n|\S)|\n?\z)",
         RegexOptions.Multiline)
 
+/// Der Live-Decoder der Umsatzseiten schreibt seine Logzeilen ins Server-Log (banking-import-w70sb). Getestet ist
+/// `transactionsDecoderWith` mit eingespeistem Log (`ComdirectHttpTests`); der Live-Abruf baut einen echten Client und
+/// läuft in keinem Test. Ein `ignore` statt des Logs kompilierte, hier bleibt der Anschluss.
+let isComdirectDecoderLogLive (client: string) : bool =
+    isBoundExactlyTo "private transactionsDecoder" @"transactionsDecoderWith\s+\(eprintfn\s+\u0001\d+\u0002\)" client
+
 /// Der Gate-Lauf hat keinen `BUDGETBUDDY_ENCRYPTION_KEY`, und Tests dürfen die Prozessumgebung nicht
 /// umstellen. Ein Verhaltenstest sieht deshalb nur eine Richtung, ein Speicher ohne echte Umgebung
 /// bliebe grün. `connectionStoreFor` ist mit eingespeister Umgebung in beiden Richtungen getestet, hier
@@ -1048,6 +1054,20 @@ let hostedServiceGuardTests =
             Expect.isFalse (isComdirectRateLimitWaitLive (live "Async.Sleep" noWait)) "Saldo ohne Warten"
             let real = live "Async.Sleep" "Async.Sleep"
             Expect.isFalse (isComdirectRateLimitWaitLive $"// {real}") "nur im Kommentar"
+
+        testCase "der Live-Decoder der Umsatzseiten schreibt ins Server-Log" <| fun () ->
+            let client = serverSources "ComdirectClient.fs" |> List.exactlyOne |> snd
+            Expect.isTrue (isComdirectDecoderLogLive client) "sonst gehen die Warnungen des Decoders verloren"
+
+        testCase "Gegenbeweis: ein Live-Decoder ohne Server-Log wird gemeldet" <| fun () ->
+            let live (log: string) =
+                $"let private transactionsDecoder: Decoder<BankTransaction list> =\n    transactionsDecoderWith {log}\n\nlet next = 1\n"
+            let real = live "(eprintfn \"Comdirect: %s\")"
+            Expect.isTrue (isComdirectDecoderLogLive real) "richtig"
+            Expect.isFalse (isComdirectDecoderLogLive (live "ignore")) "ignore statt Log"
+            Expect.isFalse (isComdirectDecoderLogLive (live "(fun _ -> ())")) "leeres Log"
+            Expect.isFalse (isComdirectDecoderLogLive (live "(printfn \"Comdirect: %s\")")) "Standardausgabe statt Server-Log"
+            Expect.isFalse (isComdirectDecoderLogLive $"// {real}") "nur im Kommentar"
 
         testCase "der Speicher des Servers hängt an der echten Umgebung" <| fun () ->
             let store = serverSources "BankConnectionStore.fs" |> List.exactlyOne |> snd

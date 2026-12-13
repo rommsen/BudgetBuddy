@@ -311,9 +311,22 @@ let private rows : Row list = [
         |> run |> expectError "Trennen" }
     { Endpoint = "SyncApi.confirmTan"; Case = "unbekannte Sitzung: Fehler"
       Run = fun () -> syncApi.confirmTan (unknownSession ()) |> run |> expectError "TAN" }
-    // banking-import-w70sb: `count` ging ungeprüft an `LIMIT`, -1 las die ganze Historie.
+    // banking-import-w70sb: `count` ging ungeprüft an `LIMIT`, -1 las die ganze Historie. Zwei Sitzungen vorab, sonst
+    // bliebe der Fall mit dem alten `LIMIT -1` grün, solange die geteilte DB höchstens eine Sitzung hält. Ihr Beginn
+    // liegt im Jahr 2000, damit sie für keinen Beginn des jüngsten Abrufs zählen.
     { Endpoint = "SyncApi.getSyncHistory"; Case = "negative Anzahl liest höchstens einen Eintrag"
-      Run = fun () -> Expect.isLessThanOrEqual (syncApi.getSyncHistory -1 |> run |> List.length) 1 "höchstens einer" }
+      Run = fun () ->
+        for day in [ 1; 2 ] do
+            Persistence.SyncSessions.createSession
+                { Id = SyncSessionId (Guid.NewGuid())
+                  StartedAt = DateTime(2000, 1, day, 8, 0, 0, DateTimeKind.Utc)
+                  CompletedAt = Some (DateTime(2000, 1, day, 8, 1, 0, DateTimeKind.Utc))
+                  Status = Completed
+                  Trigger = Manual
+                  Counts = emptyFetchCounts
+                  Banks = [] }
+            |> run
+        Expect.isLessThanOrEqual (syncApi.getSyncHistory -1 |> run |> List.length) 1 "höchstens einer" }
 
     // ---------------- LedgerApi ----------------
     { Endpoint = "LedgerApi.mirrorYnabBudget"; Case = "ohne Token Fehler"
