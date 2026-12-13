@@ -987,9 +987,9 @@ let private ingAccountsBlock (model: Model) (view: IngSettingsView) =
     ]
 
 /// Die Knöpfe der Karte ING beim Bearbeiten und beim Wählen der Konten: gesperrt, solange ein anderer Aufruf der Karte
-/// läuft.
-let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
-    formButtonPair saveText saving (model.IngCall.IsSome && not saving) onSave dispatch
+/// läuft, und wenn `extraLock` gilt (beim Wählen der Konten `ingAccountsSaveLocked`, wie `update`).
+let private ingFormButtons (model: Model) (saveText: string) (saving: bool) (extraLock: bool) (onSave: unit -> unit) (dispatch: Msg -> unit) =
+    formButtonPair saveText saving ((model.IngCall.IsSome && not saving) || extraLock) onSave dispatch
 
 /// Bearbeiten: Benutzername und Passwort. Leer lassen behält den gespeicherten Wert; Fehler des Servers rot am Feld.
 let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch: Msg -> unit) =
@@ -1043,7 +1043,7 @@ let private ingCredentialsForm (model: Model) (view: IngSettingsView) (dispatch:
                 ErrorDisplay.inline' message
             // Fehlt die Antwort auf das Speichern, steht der gelbe Satz über dem Knopf (banking-import-fw53m).
             problemBelow (FormField IngSection) model
-            ingFormButtons model "Zugangsdaten speichern" (model.IngCall = Some IngSavingCredentials) (fun () -> dispatch SaveIngCredentials) dispatch
+            ingFormButtons model "Zugangsdaten speichern" (model.IngCall = Some IngSavingCredentials) false (fun () -> dispatch SaveIngCredentials) dispatch
         ]
     ]
 
@@ -1145,9 +1145,8 @@ let private ingPickForm (model: Model) (drafts: IngAccountDraft list) (dispatch:
             for message in ingFaultsAt IngAccountsForm model do
                 ErrorDisplay.inline' message
             problemBelow (FormField IngSection) model
-            // Gesperrt auch, solange ein gewähltes Konto einen ungültigen Stichtag hat (`ingAccountsSaveLocked`, wie `update`).
-            let saving = model.IngCall = Some IngSavingAccounts
-            formButtonPair "Konten speichern" saving ((model.IngCall.IsSome && not saving) || ingAccountsSaveLocked drafts) (fun () -> dispatch SaveIngAccounts) dispatch
+            // Gesperrt auch, solange ein gewähltes Konto einen ungültigen Stichtag hat.
+            ingFormButtons model "Konten speichern" (model.IngCall = Some IngSavingAccounts) (ingAccountsSaveLocked drafts) (fun () -> dispatch SaveIngAccounts) dispatch
         ]
     ]
 
