@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 15:32 -- Modeling / Refined: ledger-g4d0b - Übertrag mit vorhandener Buchung verbinden
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Entscheidungen Roman: automatisch verbinden mit Bestätigung am Feld, Zeitfenster bis 4 Tage, verbundene Buchung behält ihren Payee, umgekehrter Fall gehört dazu. Kriterien geschrieben, Lösen statt Wegnehmen bei Bankimport, R1 fürs Aufheben ohne YNAB-Ziel entfällt.
+**Split into:** ledger-xbgv2 (Import ersetzt Gegenbuchung, „Ist die andere Seite“)
+
+---
+
+## 2026-12-13 15:32 -- Modeling / Captured: ledger-xbgv2 - "„Ist die andere Seite“: ein als „doppelt?“ gehaltener Import tritt an die Stelle der Gegenbuchung, die BB für einen Übertrag angelegt hat (ohne YNAB-Ziel)"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Abgeteilt aus ledger-g4d0b: ein als doppelt gehaltener Import ersetzt die Gegenbuchung, die BB für einen Übertrag angelegt hat.
+
+---
+
 ## 2026-12-13 01:33 -- Korrektur: Verifikation des Review-Laufs d6f4d4ab..5d75acc6
 
 **Type:** Work / Korrektur

@@ -7,11 +7,11 @@ context: ledger
 created: 2026-12-11
 completed:
 depends_on: [ynab-sync-f21nv]
-blocks: []
+blocks: [ledger-xbgv2]
 tags: [uebertrag, gegenbuchung, import, ohne-ynab]
-related_adrs: ["0113", "0110"]
+related_adrs: ["0113", "0110", "0112", "0114"]
 related_research: []
-prior_art: [ledger-g6x1m, ledger-n2c7d]
+prior_art: [ledger-g6x1m, ledger-n2c7d, ledger-w4r8t, ledger-qvjvs]
 ---
 
 ## Why
@@ -21,26 +21,97 @@ Gegenbuchung an und sieht nicht nach, ob die andere Seite schon im Zielkonto ste
 Salden. Heute gibt es keinen Weg, zwei vorhandene Buchungen zu einem Paar zu verbinden. Solange YNAB das Ziel ist, geht
 es auch nicht: die YNAB-API legt beim Setzen eines Übertrags stets eine neue Gegenbuchung an.
 
-Mit beiden Girokonten im Abruf (Comdirect, ING) wird das bei jeder Überweisung zwischen den eigenen Konten passieren.
+Mit beiden Girokonten im Abruf (Comdirect, ING) passiert das bei jeder Überweisung zwischen den eigenen Konten.
 
 ## What
-Grob, beim Verfeinern klären:
-- Beim Setzen eines Übertrags sucht BB im Zielkonto eine Buchung mit Gegenbetrag am Tag ±1, die kein Übertrag ist und
-  nicht wartet, und bietet „Mit dieser Buchung verbinden“ an, neben „Neue Gegenbuchung anlegen“.
-- Verbinden macht beide zu einem Paar (ADR 0113), ohne neue Buchung; Payee, Memo und Kategorie der vorhandenen Buchung
-  werden wie bei einer Gegenbuchung gesetzt oder bleiben, zu klären.
-- Offen: im Durchgehen schon beim zweiten Import einen Hinweis „Gegenseite eines Übertrags?“ zeigen.
-- Nur ohne YNAB-Ziel (nach `ynab-sync-f21nv`).
+Ohne YNAB-Ziel sucht `setEntryTransfer` vor dem Anlegen einer Gegenbuchung im Kassenbuch-Konto des Ziels eine
+**passende Buchung** und verbindet sie automatisch als andere Seite des Paars (ADR 0113), statt eine neue anzulegen.
+Gibt es keine, bleibt alles wie heute (neue Gegenbuchung). Roman sieht am Feld, dass verbunden wurde, und kann es mit
+Rückgängig lösen. Mit YNAB-Ziel ändert sich nichts.
+
+Entscheidungen Roman (2026-12-13, beim Verfeinern):
+- Automatisch verbinden, ohne Rückfrage und ohne neue Wahl im Picker, Bestätigung am Feld mit Rückgängig. Keine Skizze.
+- Zeitfenster: die beiden Seiten liegen höchstens 4 Kalendertage auseinander (Überweisung Freitag, Eingang Dienstag).
+- Die verbundene Buchung behält ihren Payee (etwa den Satz der Bank). Ihre Kategorie fällt weg.
+- Der umgekehrte Fall (Übertrag schon gesetzt, der Import der anderen Seite kommt als „doppelt?“) gehört dazu und ist
+  als ledger-xbgv2 abgeteilt.
+
+Festgelegt beim Verfeinern (Conductor, aus dem Code und ADR 0113 abgeleitet, Roman kann korrigieren):
+- **Passende Buchung**: im Kassenbuch-Konto des Ziels, Betrag genau der Gegenbetrag, Datum höchstens 4 Tage vor oder
+  nach der Buchung, nicht gelöscht, nicht zusammengelegt, kein Übertrag (weder Gegenkonto noch Gegenbuchung), nicht
+  aufgeteilt, nicht als vielleicht doppelt gehalten oder verworfen, nicht die Buchung selbst. Bei mehreren gewinnt der
+  kleinste Abstand im Datum, bei Gleichstand die früher angelegte. Reine Funktion im Domain-Modul, Zeit als Parameter.
+- **Seite, an der Roman handelt**: wird ein Übertrag wie heute (`EntryTransferTargetSetInBb` Version 2, Payee
+  „Transfer : <Konto>“, `PayeeBeforeTransfer` gemerkt), nur zeigt `CounterpartEntryId` auf die verbundene Buchung.
+- **Verbundene Seite**: neues Ereignis `TransferCounterpartLinkedInBb` (Actor `UserInBb`, Version 1, Payload mindestens
+  `PartnerEntryId`, `PartnerYnabAccountId`, `PartnerAccountName`, `PreviousCategory`). Danach: `TransferEntryId` zeigt
+  auf die handelnde Seite, Gegenkonto gesetzt, keine Kategorie, Payee unverändert, `PayeeBeforeTransfer` = ihr Payee,
+  Betrag, Datum, Memo, Prüfvermerk und `Cleared` unverändert. `AwaitsCounterpartLink` bleibt `false`. Die Memo-Folge
+  aus „Andere Seite nachführen“ greift beim Verbinden nicht (jede Seite behält ihr Memo), danach wie bei jedem Paar.
+- **Lösen**: Aufheben (eine Kategorie wählen) an einer Seite eines Paars, dessen andere Seite ein Bankimport ist,
+  nimmt die andere Seite nicht mehr weg, sondern löst die Verbindung: neues Ereignis `TransferCounterpartUnlinkedInBb`
+  an der anderen Seite, sie wird wieder eine normale Buchung mit ihrem Payee und der Kategorie von vor dem Verbinden
+  (bei einem Paar, das nicht durch Verbinden entstand: ohne Kategorie). Die R1-Ablehnung fürs Aufheben
+  (`transferPartnerBankImportReason`) fällt damit ohne YNAB-Ziel weg; für Ziel wechseln bleibt sie. Rückgängig nach dem
+  Verbinden geht über diesen Weg.
+- **Löschen** bleibt wie heute (F3): es nimmt die andere Seite mit, auch einen Bankimport. Wer falsch verbunden hat,
+  löst zuerst.
 
 ## Acceptance criteria
-- [ ] To be defined during refinement.
+- [ ] Ohne YNAB-Ziel: `setEntryTransfer` an einer Buchung, deren Zielkonto genau eine passende Buchung hat, schreibt
+      `EntryTransferTargetSetInBb` mit `CounterpartEntryId` = Id der vorhandenen Buchung und an dieser
+      `TransferCounterpartLinkedInBb`, im selben Anhängen; es entsteht keine neue Buchung (Anzahl der Buchungen im
+      Zielkonto gleich, Saldo des Zielkontos unverändert). Test im CommandHandler gegen die Speicher-Datenbank.
+- [ ] Die verbundene Buchung hat danach Gegenkonto und `TransferEntryId` auf die handelnde Seite, keine Kategorie,
+      denselben Payee, dasselbe Memo, denselben Prüfvermerk und `Cleared` wie vorher; beide Seiten sind gegenseitig
+      `wholeTransferPartner`. Test an `apply` und am Lesemodell (`LedgerEntryView`).
+- [ ] Die Auswahl der passenden Buchung ist eine reine Funktion mit Tests für jede Grenze: Abstand 4 Tage trifft, 5 Tage
+      nicht (vor und nach); falscher Betrag, gleiches Vorzeichen, gelöscht, zusammengelegt, schon Übertrag (Gegenkonto
+      oder Gegenbuchung), aufgeteilt, als vielleicht doppelt gehalten, als doppelt verworfen und die Buchung selbst
+      treffen nicht; bei zwei Treffern gewinnt der kleinere Abstand, bei Gleichstand die früher angelegte.
+- [ ] Ohne passende Buchung legt `setEntryTransfer` ohne YNAB-Ziel wie heute eine neue Gegenbuchung an
+      (`TransferCounterpartAddedInBb`); bestehender Test bleibt grün, ein Test mit einer Buchung knapp außerhalb des
+      Zeitfensters belegt es.
+- [ ] Mit YNAB-Ziel sucht BB nicht und verbindet nie, auch wenn eine passende Buchung im Zielkonto steht (Test).
+- [ ] Ziel wechseln an einer Seite eines verbundenen Paars, dessen andere Seite ein Bankimport ist, lehnt weiter mit
+      `transferPartnerBankImportReason` ab (Test).
+- [ ] Aufheben an einer Seite eines verbundenen Paars schreibt an der anderen Seite `TransferCounterpartUnlinkedInBb`;
+      sie lebt weiter, ist kein Übertrag mehr, trägt ihren Payee und die Kategorie von vor dem Verbinden; die handelnde
+      Seite bekommt die gewählte Kategorie und ihren Payee davor. Gilt von beiden Seiten aus (zwei Tests). Ohne YNAB-Ziel
+      lehnt Aufheben bei einer anderen Seite, die ein Bankimport ist, nicht mehr mit R1 ab.
+- [ ] Löschen an einer Seite eines verbundenen Paars nimmt die andere Seite wie heute mit (F3); Wiederherstellen holt
+      beide zurück, verbunden wie vorher (Test).
+- [ ] Die Antwort von `setEntryTransfer` sagt dem Client, ob verbunden oder angelegt wurde (mit Datum der verbundenen
+      Buchung). Unter der Kategorie steht dann „✓ Mit Buchung vom <dd.MM.> verbunden“ statt „✓ Gegenbuchung angelegt“,
+      mit „Rückgängig“ (**Bestätigung am Feld im Detail**, auf der Karte des Durchgehens ebenso, **Kategorie am Feld der
+      Karte**). Rückgängig löst die Verbindung und stellt die Kategorie davor wieder her. Literal-Test für beide Sätze
+      an der reinen Funktion, die den Satz wählt.
+- [ ] Ein neues Pflichtfeld in `src/Shared` zieht die Fixtures in `scripts/*.test.mjs` im selben Schritt mit
+      (CLAUDE.md, Laufzeitfalle Fable.Remoting).
+- [ ] Historie der verbundenen Buchung: „In BB verbunden: andere Seite eines Übertrags mit <Konto>“ und nach dem Lösen
+      „In BB gelöst: der Übertrag mit <Konto> ist aufgehoben“. Literal-Test.
+- [ ] Bankvergleich (ADR 0114): verbindet BB zwei Bankimporte, ändert sich der von der Bank bestätigte Saldo keines der
+      beiden Konten (Test an der Lesesicht nach dem Verbinden).
+- [ ] Am Handy (412 px) und am PC: Übertrag auf einen Comdirect-Import setzen, dessen ING-Seite schon im Kassenbuch
+      steht; am Feld steht „✓ Mit Buchung vom … verbunden“, im ING-Konto steht keine zweite Buchung. [human-eye]
+- [ ] README ledger: **Übertrag (Paar)**, **Gegenbuchung in BB**, **Andere Seite nachführen** und **Übertrag in BB
+      setzen** nennen das Verbinden und Lösen; *ÜbertragZusammengeführt* (v2) unter Key events und
+      *ÜbertragZusammenführen* (v2) unter Key commands werden durch das Gebaute ersetzt; ADR 0113 bekommt einen Nachtrag
+      (Verbinden, Lösen statt Wegnehmen bei Bankimport, R1 fürs Aufheben ohne YNAB-Ziel entfällt). Delta durch
+      `npm run check:readme-delta`.
 
 ## Notes
 - Fall vom 11.12.: ING-Import und Comdirect-Import wurden je mit „Ist neu“ bestätigt (das von Hand erfasste Paar war
   vorher gelöscht), danach je „Übertrag“. Richtig wäre mit dem Paar „Ist doppelt, verwerfen“ gewesen; ohne Paar gibt es
   heute keinen richtigen Weg.
 - Gleich nach „Ist neu“ hat YNAB beim Comdirect-Import den Payee „Roman Sachse“ durch „Hetzner“ ersetzt und die Kategorie
-  „Server“ gesetzt; im selben Spiegel-Lauf bekam die offene Gegenbuchung auf dem Girokonto dieselbe Kategorie und
-  „bestätigt“ (Actor `YnabMirror`, Ereignisse 17768 bis 17771). Das ist YNABs Payee-Zuordnung (`ynab-sync-c7aag`,
-  geschlossen, erledigt sich mit dem Termin), kein Fehler von BB.
-- Ein Skizzen-Bedarf entscheidet das Verfeinern (neue Wahl im Übertrags-Picker).
+  „Server“ gesetzt; das ist YNABs Payee-Zuordnung (`ynab-sync-c7aag`, geschlossen), kein Fehler von BB.
+- Code-Orte: `Ledger.Domain.transferPairEvents` (`TransferPairChange` bekommt einen Fall fürs Verbinden und Lösen),
+  `wholeTransferPartner`, `isBankImport`, `apply` für `EntryTransferTargetSetInBb` und `EntryTransferTargetClearedInBb`
+  (`src/Server/Ledger/Domain.fs`), `transferPartnerBankImportReason` und `setTransferWithoutYnab`
+  (`src/Server/Ledger/CommandHandlers.fs`).
+- Nicht in dieser Task: Neue Buchung als Übertrag und Übertragszeilen im Split verbinden nicht (sie legen weiter eine
+  Gegenbuchung an); ein Hinweis „Gegenseite eines Übertrags?“ schon beim Import (Kann-Sammlung, falls gewünscht).
+- Die Seite, an der Roman handelt, bekommt wie heute „Transfer : <Konto>“ als Payee; nur die verbundene Seite behält
+  ihren. Sind beide Bankimporte, stehen also verschiedene Payees an den Seiten. Prüflisten-Punkt (b) nach dem Bau.
+- Vor dem Schalter „ohne YNAB“ ohne Aufrufer in der Produktion (das README_DELTA sagt das, Prüfung 8).
