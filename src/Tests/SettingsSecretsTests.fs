@@ -447,6 +447,32 @@ let autoFetchSettingsTests =
         }
     ]
 
+/// Fängt, was der Server ins Fehler-Log schreibt, während `work` läuft.
+let private serverLogOf (work: unit -> 'a) : 'a * string =
+    let original = System.Console.Error
+    use writer = new System.IO.StringWriter()
+    System.Console.SetError writer
+    try
+        let result = work ()
+        result, writer.ToString()
+    finally
+        System.Console.SetError original
+
+// banking-import-w70sb (Review): `loadAppSettingsFrom` schreibt die Warnungen zu unlesbaren Abruf-Einstellungen per
+// `eprintfn`; bisher belegte kein Test, dass die Zeilen das Server-Log erreichen.
+[<Tests>]
+let syncSettingsServerLogTests =
+    // Geteilt: das Server-Log über `Console.SetError` (siehe `TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Abruf-Einstellungen: unlesbare Werte im Server-Log" [
+        test "unlesbare Tage und ein unlesbarer Schalter stehen beim Laden im Server-Log" {
+            let probe = SettingsProbe [ "sync_days_to_fetch", "abc"; "sync_auto_fetch_enabled", "vielleicht" ]
+            let _, log = serverLogOf (fun () -> loadAppSettingsFrom probe.Get |> run)
+            Expect.stringContains log "sync_days_to_fetch" "Warnung zu den Tagen"
+            Expect.stringContains log "sync_auto_fetch_enabled" "Warnung zum Schalter"
+        }
+    ]
+
 // ---------------- Bestand beim Serverstart (banking-import-t76d4) ----------------
 
 /// Settings-Tabelle als Wörterbuch: Schlüssel auf Wert und Spalte `encrypted`. „Verschlüsseln“ setzt ein Präfix,
@@ -558,8 +584,8 @@ let storedComdirectIdentityTests =
         }
     ]
 
-// Die Ports auf der Settings-Tabelle (`livePlainSettingEncryptionPorts`), auf der geteilten In-Memory-DB mit einem
-// eigenen Schlüssel je Testfall. Die Umgebung ist eingespeist, der Testlauf stellt sie nicht um.
+// Die Ports auf der Settings-Tabelle (`livePlainSettingEncryptionPorts`) schreiben in die geteilte In-Memory-DB, jeder
+// Testfall mit eigenem Schlüssel. Die Umgebung ist eingespeist, der Testlauf stellt sie nicht um.
 let private withDatabase (test: unit -> unit) = fun () ->
     Persistence.initializeDatabase ()
     test ()
@@ -568,7 +594,9 @@ let private freshIdentityKey () = $"test_comdirect_kennung_{System.Guid.NewGuid(
 
 [<Tests>]
 let storedComdirectIdentityLiveTests =
-    testList "Comdirect-Kennung im Bestand: Ports auf der Settings-Tabelle" [
+    // Geteilt: die In-Memory-DB (Tabelle `settings`, siehe `TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Comdirect-Kennung im Bestand: Ports auf der Settings-Tabelle" [
         testCase "Mit Schlüssel liegt der Wert danach verschlüsselt und liest sich als derselbe Klartext" <| withDatabase (fun () ->
             let key = freshIdentityKey ()
             Persistence.Settings.setSetting key storedUsername false |> run
