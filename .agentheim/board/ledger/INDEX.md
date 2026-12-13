@@ -10,14 +10,15 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
-- **Todo:** 1
+- **Backlog:** 3
+- **Todo:** 2
 - **Doing:** 0
 - **Done:** 193
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-xbgv2** — "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)" (feature) — `todo/ledger-xbgv2-import-ersetzt-gegenbuchung-eines-uebertrags.md`
 - **ledger-g4d0b** — "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)" (feature) — `todo/ledger-g4d0b-uebertrag-mit-vorhandener-buchung-verbinden.md`
 <!-- todo-list:end -->
 
@@ -59,7 +60,6 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
-- **ledger-xbgv2** — "„Ist die andere Seite“: ein als „doppelt?“ gehaltener Import tritt an die Stelle der Gegenbuchung, die BB für einen Übertrag angelegt hat (ohne YNAB-Ziel)" (feature) — `backlog/ledger-xbgv2-import-ersetzt-gegenbuchung-eines-uebertrags.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
 - **ledger-g47hp** — "Benachrichtigung für Lena bei neuer Rückfrage" (feature) — `backlog/ledger-g47hp-benachrichtigung-fuer-lena.md`
