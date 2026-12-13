@@ -4,10 +4,28 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-12 17:20. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-13 01:40. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w und
-ynab-sync-hvgyk samt Review-Fixes.
+gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w,
+ynab-sync-hvgyk und die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271, gc66m, w70sb, fw53m) samt
+Review-Fixes.
+
+- **2026-12-13 nachts (Bestandsreview banking-import umgesetzt):** alle fünf Tasks integriert: banking-import-t76d4
+  (Kartennummer aus dem Repo, Wächter im Gate, Comdirect-Kennung verschlüsselt, 3aa3e117), banking-import-zm271
+  (Abruf-Ergebnis ehrlich, „Vielleicht doppelt“, deutsche Comdirect-Sätze, „Erneut abrufen“, 77053c5d),
+  banking-import-gc66m (Stichtag ING mit Fehlerzustand, Felder per `for`, Plakette gelb, „Bearbeiten“ rollt die Karte ins
+  Bild, 215f4df5; Verifier FAIL in Iteration 1 wegen eines umgangenen Sweep-Zustands, PASS in Iteration 2),
+  banking-import-w70sb (Sitzungsende nach „Trennen“ in der Historie, `SyncError` nach Fachbegriff, keine stillen Defaults,
+  95c071cb), banking-import-fw53m (Stand nach dem Speichern nachlesen, verlorene Antworten gelb, TAN-Fehler in drei
+  Gruppen, 5d75acc6). `/review-agents` mit allen vier Agents über den ganzen Lauf: 17 Funde in 9 Themen behoben
+  (a6467abc bis 68e4e90f), darunter nachgetippte ING-Eingaben lagen unsichtbar im geschlossenen Formular, Status und Code
+  von Comdirect-Fehlern fehlten im Log, BBs eigene Sätze hießen „Zugangsdaten ungültig“; 11 Kann-Zeilen (banking-import
+  10, ynab-sync 1), dazu eine Kann-Zeile ledger für den flaky Test `LedgerMonthSumsTests` (einmal rot, im Wiederholungslauf
+  grün). 4 Punkte in der Prüfliste (zwei Sichtprüfungen, fünf Fragen mit fünf festgelegten Punkten, die Comdirect-Sätze).
+  Gate VERIFY: PASS (dotnet 7213). Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Gruppe „Gebaut 13.12. nachts“ und die offenen vom 12.12.). Danach deployen (auf Romans
+  Auftrag, `scripts/deploy.sh`) und den Knopf „Ohne YNAB weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die
+  README ledger (über 600 Zeilen).
 
 - **2026-12-12 abends (YNAB verschwindet aus der Oberfläche):** ynab-sync-hvgyk ist integriert (59664560): der Client
   kennt „ohne YNAB“ aus den Einstellungen des Root (vor dem Laden und bei Ladefehler „mit YNAB“), mit Schalter steht in
