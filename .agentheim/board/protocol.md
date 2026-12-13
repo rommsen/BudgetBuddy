@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 22:40 -- Review-Lauf: ledger-s5ytq (0b54df4a)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 0b54df4a (ledger-s5ytq)
+**Agents:** review-backend, review-tests
+**Funde:** behoben in drei Themen (Fix-Agent im Worktree): A Geld (Ziel wechseln am Import eines ersetzten Paars lehnt jetzt mit `linkedPairRetargetReason` ab, vorher hätte Verwerfen der Erfassung danach den Bankimport weggenommen; Regressionstest), B Backend (Kommentar am stillen Default in `transferPairOrigin`, `transferPairOriginOf` nimmt `Entry`, Verwerfen nutzt `record`, `pairEventBodies` lädt einmal), C Tests (Ersetzen zurückgenommen und YNAB-Zeit neu, Verwerfen der verbundenen Erfassung selbst, Memo nach dem Aufheben gegen `bankMemo`, Regressionskommentare); Ticket 0, Kann 0
+**Abweichung:** an der Partnerseite eines ersetzten Paars bleibt beim Ziel wechseln R1 (`transferPartnerBankImportReason`), weil Aufheben dort ebenfalls ablehnt; Prüflisten-Punkt e13c-paar-memo-verwerfen
+**Commits:** fa9a8d7f, dazu README ledger und Nachtrag ADR 0113
+**Verworfen:** gemeinsamer Helfer für die Ablehnung bei fehlendem eigenem Konto (Kann, kein Ticket nach Backlog-Disziplin)
+**Verifikation:** fünf Mutanten je rot gesehen; BB_VERIFY_FULL=1 VERIFY: PASS auf main (dotnet 7288 grün, node 465 grün)
+
+---
+
 ## 2026-12-13 21:28 -- Task verified and completed: ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
 
 **Type:** Work / Task completion
