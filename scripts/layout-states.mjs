@@ -2121,8 +2121,12 @@ export const STATES = [
     name: "durchgehen-karte",
     route: "/review",
     widths: [HANDY_WIDTH, PC_WIDTH],
-    mock: (page) => mockReview(page, [REVIEW_QUEUE.plain]),
-    open: reviewOpen("review-card"),
+    // ledger-xbgv2: die Karte trägt dazu den Zustand „Ersetzt die Gegenbuchung vom … · Rückgängig“ unter dem Feld.
+    mock: (page) => mockReview(page, [{ ...REVIEW_QUEUE.plain, ReplacedCounterpartDate: "2025-03-10T00:00:00.0000000" }]),
+    open: async (page) => {
+      await reviewOpen("review-card")(page);
+      await page.locator('[data-testid="review-takeover"]').filter({ visible: true }).first().waitFor();
+    },
     primary: reviewPrimary("Passt, weiter"),
     reach: reviewFoot,
   },

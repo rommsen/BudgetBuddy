@@ -552,6 +552,37 @@ let fieldNoteWith (tone: Tone) (text: string) (act: Act option) : ReactElement =
 /// („Bahn · 84,20 € verfügbar · Rückgängig“), ohne Zeichen. Der Knopf hat unter 1024 px 48 px Trefferfläche.
 let fieldNote (text: string) (act: Act option) : ReactElement = fieldNoteWith Tone.Info text act
 
+/// Ein Zustand der Buchung mit Aktion unter einem Feld (ledger-xbgv2, „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“):
+/// sieht aus wie `fieldNote`, Satz und Knopf in einer umbrechenden Zeile, 12 px gedämpft, der Knopf im Akzent mit 48 px
+/// Trefferfläche unter 1024 px. Er ist keine Meldung (§7.13): kein `aria-live`, er steht, solange der Zustand gilt. Der
+/// Knopf nennt den Satz per `aria-describedby`, damit „Rückgängig“ vorgelesen sagt, was es zurücknimmt. `running`: die
+/// Aktion läuft, der Knopf steht gedämpft mit `aria-busy` und `aria-disabled` da, ein Tipp tut nichts.
+let stateNote (testId: string) (text: string) (act: Act) (running: bool) : ReactElement =
+    let textId = $"{testId}-text"
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"flex flex-wrap items-center gap-x-2 gap-y-0.5 {FontSizes.xs} {Colors.textMuted}"
+        prop.children [
+            Html.span [ prop.id textId; prop.className "min-w-0 break-words"; prop.text text ]
+            Html.button [
+                prop.type' "button"
+                prop.custom ("data-feedback-action", "true")
+                prop.custom ("data-testid", $"{testId}-act")
+                prop.ariaDescribedBy textId
+                if running then
+                    prop.custom ("aria-busy", true)
+                    prop.custom ("aria-disabled", true)
+                prop.className (
+                    $"inline-flex items-center {TouchTargets.sheetMinHeight} px-1 {FontSizes.xs} {FontWeights.semibold} "
+                    + $"{Colors.accent} whitespace-nowrap touch-manipulation"
+                    + (if running then " opacity-60 cursor-wait" else "")
+                )
+                prop.onClick (fun _ -> if not running then act.OnClick ())
+                prop.text act.Label
+            ]
+        ]
+    ]
+
 /// Eine Bestätigung in der Erfolgsrolle (Platz 1, „✓ Gespeichert“): klein und halbfett, im Kopf einer Karte an der
 /// Stelle der Statusanzeige oder unter einem Feld, das beim Ändern speichert. Ohne Knopf, bis zur nächsten Aktion.
 /// Der Aufrufer übergibt nur das Wort („Gespeichert“), das „✓“ setzt der Baustein (`aria-hidden`).

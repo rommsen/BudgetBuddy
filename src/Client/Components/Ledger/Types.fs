@@ -204,6 +204,10 @@ let hasAnyFilter (f: Filters) : bool =
 let hasSummaryFilter (onlyNeedsReview: bool) (f: Filters) : bool =
     hasAnyFilter f || onlyNeedsReview || f.WithoutCategory
 
+/// Tag und Monat ohne Jahr („09.12.“), der eine Formatierer dafür im Kassenbuch.
+let dayMonthText (d: DateTime) : string =
+    d.ToString("dd.MM.", System.Globalization.CultureInfo.InvariantCulture)
+
 let private plainDate (d: DateTime) : string =
     d.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture)
 
@@ -1455,6 +1459,8 @@ type ReviewRetry =
     | RetryTransfer of Guid * YnabAccountId
     /// „Rückgängig“ am Feld der Karte: dieselbe Rücknahme noch einmal (`UndoCategory`, `UndoTransfer`).
     | RetryFieldUndo of ToastActionKind
+    /// „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ (ledger-xbgv2): dieselbe Rücknahme noch einmal.
+    | RetryRevokeTakeover of Guid
 
 /// Der Knopf der Zeile.
 type ReviewLastAct =
@@ -1730,17 +1736,37 @@ let reviewSplitLink (entry: LedgerEntryView) : ReviewSplitLink =
         | Some reason -> SplitLinkLocked reason
         | None -> SplitLinkFree
 
-/// Der Hinweis, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat und Rückgängig frei ist
-/// (ledger-xbgv2): Satz und Text des Links. Die Karte zeigt ihn unter dem Feld „Kategorie“, das Detail als Zeile unter der
+/// Der Satz am Zustand, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat und Rückgängig frei
+/// ist (ledger-xbgv2, Wortlaut vom Owner): „Ersetzt die Gegenbuchung vom 09.12.“. Daneben steht „Rückgängig“
+/// (`Feedback.stateNote`), auf der Karte unter der Bestätigung am Feld „Kategorie“, im Detail als Zeile unter der
 /// Kategorie. Rein.
-let counterpartTakeoverHint (entry: LedgerEntryView) : (string * string) option =
+let counterpartTakeoverHint (entry: LedgerEntryView) : string option =
     entry.ReplacedCounterpartDate
-    |> Option.map (fun day ->
-        let text = day.ToString("dd.MM.", System.Globalization.CultureInfo.InvariantCulture)
-        $"Andere Seite des Übertrags, ersetzt die Gegenbuchung vom {text}", undoToastLabel)
+    |> Option.map (fun day -> $"Ersetzt die Gegenbuchung vom {dayMonthText day}")
 
-/// Der Toast nach „Rückgängig“ am Hinweis außerhalb des Durchgehens (ledger-xbgv2).
-let counterpartTakeoverRevokedText = "Gegenbuchung zurückgeholt, die Buchung wartet als „doppelt?“"
+/// Die Aktion der Rückmeldung nach „Rückgängig“ am Hinweis (ledger-xbgv2): im offenen Detail am Feld „Kategorie“, ohne
+/// Detail in der Leiste (am PC der Toast).
+let counterpartTakeoverRevokedAction = "Gegenbuchung zurückgeholt"
+
+/// Die zweite Zeile dieser Meldung in der Leiste.
+let counterpartTakeoverRevokedDetail = "Buchung wartet als „doppelt?“"
+
+/// Die Meldung nach „Rückgängig“ am Hinweis ohne offenes Detail und außerhalb des Durchgehens (ledger-xbgv2).
+let counterpartTakeoverRevokedFeedback : FeedbackNote =
+    feedbackNote FeedbackOk counterpartTakeoverRevokedAction (Some counterpartTakeoverRevokedDetail)
+
+/// Die Bestätigung am Feld „Kategorie“ im offenen Detail nach „Rückgängig“ am Hinweis (ledger-xbgv2): ohne eigenes
+/// Rückgängig, das Feld leuchtet kurz.
+let counterpartTakeoverRevokedNote (entryId: Guid) : DetailNote =
+    { EntryId = entryId
+      Field = AtCategory
+      Tone = FeedbackOk
+      Text = counterpartTakeoverRevokedAction
+      Undo = None
+      BarAction = counterpartTakeoverRevokedAction
+      BarDetail = Some counterpartTakeoverRevokedDetail
+      Flashing = true
+      Version = 0 }
 
 /// Hat die Buchung ein Ziel, ist „Passt“ frei: eine Kategorie, ein Übertrag oder eine Aufteilung
 /// (Sinn von „Ohne Kategorie“, ADR 0048). Ohne Ziel steht „Erst Kategorie wählen“.
@@ -2386,6 +2412,11 @@ let isReviewCard (model: Model) (entryId: Guid) : bool =
 /// im Entwurf bzw. ihre Antwort im Detail (ledger-cyd1t). Rein.
 let reviewCardHeld (model: Model) (entryId: Guid) : bool =
     model.SplitEditor.IsSome || (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
+
+/// Steht „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“ laufend da (ledger-xbgv2)? Solange ein Aufruf der
+/// Gruppe Kategorie zur Buchung läuft, auch die Rücknahme selbst, schickt ein Tipp nichts. Rein.
+let counterpartTakeoverRunning (model: Model) (entryId: Guid) : bool =
+    (model.CategoryRows |> Map.tryFind entryId) = Some CategorySending
 
 /// Was die Fläche unter der Karte auf der Bühne zeigt: wie `reviewSwipeSurface`, aber bei festgehaltener Karte
 /// (`reviewCardHeld`) rastet sie nie ein. Sonst flöge die Karte hinaus und käme ohne Wirkung zurück (ledger-cyd1t). Rein.
@@ -3550,6 +3581,7 @@ type Msg =
     /// „Rückgängig“ am Hinweis auf Karte oder Detail (ledger-xbgv2): der Import ersetzt die Gegenbuchung nicht mehr und
     /// wartet als „doppelt?“.
     | StartRevokeCounterpartTakeover of Guid
+    | RunRevokeCounterpartTakeover of Guid
     | CounterpartTakeoverRevoked of Guid * Result<unit, string>
     /// „Details“: das Buchungs-Detail über der Karte.
     | ReviewShowDetails

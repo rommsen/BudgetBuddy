@@ -1489,20 +1489,99 @@ let fieldNoteTests =
             Expect.contains msgs (RunUndoSplit (idOf cardA, restore)) "Erneut schickt dieselbe Rücknahme"
     ]
 
-// ledger-xbgv2: der Hinweis, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat.
-[<Tests>]
-let counterpartTakeoverHintTests =
-    testList "Durchgehen: Hinweis auf die ersetzte Gegenbuchung" [
-        testCase "mit freiem Rückgängig nennt der Hinweis den Tag der Gegenbuchung und den Link „Rückgängig“" <| fun () ->
-            let entry = { entryOf 5 with IsTransfer = true; ReplacedCounterpartDate = Some (DateTime(2026, 12, 9)) }
-            Expect.equal
-                (counterpartTakeoverHint entry)
-                (Some ("Andere Seite des Übertrags, ersetzt die Gegenbuchung vom 09.12.", "Rückgängig"))
-                "Satz und Link"
-            Expect.equal (reviewCardKindOf entry) NormalCard "normale Karte mit dem Übertrag"
+// ledger-xbgv2: der Hinweis, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat, und
+// „Rückgängig“ daran: Sperre beim Start, Antwort je Ort (Karte, offenes Detail außerhalb des Durchgehens, sonst).
+let private takeover (n: int) : LedgerEntryView =
+    { entryOf n with IsTransfer = true; ReplacedCounterpartDate = Some (DateTime(2026, 12, 9)) }
 
-        testCase "nach Rückgängig steht die Duplikat-Karte ohne Hinweis" <| fun () ->
-            let entry = { held 6 with ReplacedCounterpartDate = None }
-            Expect.isNone (counterpartTakeoverHint entry) "kein Hinweis"
-            Expect.equal (reviewCardKindOf entry) DuplicateCard "Duplikat-Karte"
+/// Das Kassenbuch außerhalb des Durchgehens mit der Buchung in der Liste.
+let private ledgerWith (entry: LedgerEntryView) : Model =
+    { fst (Components.Ledger.State.init ()) with Categories = Success categories; Entries = Success [ entry ] }
+
+let private isRefresh = function RunReviewRefresh _ -> true | _ -> false
+let private isEntryRefresh = function RunRefreshEntry _ -> true | _ -> false
+
+[<Tests>]
+let counterpartTakeoverTests =
+    testList "Durchgehen: Rückgängig am Hinweis auf die ersetzte Gegenbuchung" [
+        testCase "der Hinweis nennt den Tag der ersetzten Gegenbuchung, ohne Tag gibt es keinen" <| fun () ->
+            Expect.equal (counterpartTakeoverHint (takeover 5)) (Some "Ersetzt die Gegenbuchung vom 09.12.") "Satz"
+            Expect.isNone (counterpartTakeoverHint (entryOf 5)) "ohne ersetzte Gegenbuchung kein Hinweis"
+
+        testCase "Rückgängig sperrt die Buchung, bis die Antwort kommt, ein zweiter Tipp schickt nichts" <| fun () ->
+            let card = takeover 5
+            let model = reviewing [ card ]
+            let started, msgs, _ = run (StartRevokeCounterpartTakeover (idOf card)) model
+            Expect.equal msgs [ RunRevokeCounterpartTakeover (idOf card) ] "gesendet"
+            Expect.isTrue (counterpartTakeoverRunning started (idOf card)) "der Link steht laufend da"
+            Expect.isTrue (reviewCardHeld started (idOf card)) "die Karte bleibt stehen"
+            let _, twice, _ = run (StartRevokeCounterpartTakeover (idOf card)) started
+            Expect.isEmpty twice "ein zweiter Tipp schickt nichts"
+            let answered = step (CounterpartTakeoverRevoked (idOf card, Ok ())) started
+            Expect.isFalse (counterpartTakeoverRunning answered (idOf card)) "nach der Antwort frei"
+            let failed = step (CounterpartTakeoverRevoked (idOf card, Error "Netz")) started
+            Expect.isFalse (counterpartTakeoverRunning failed (idOf card)) "nach dem Fehler frei"
+            // Eine laufende Kategorie derselben Buchung sperrt die Rücknahme mit.
+            let categoryRunning = step (StartSetEntryCategory (idOf card, Some (YnabCategoryId food))) model
+            let _, blocked, _ = run (StartRevokeCounterpartTakeover (idOf card)) categoryRunning
+            Expect.isEmpty blocked "während einer Kategorie nichts"
+
+        testCase "auf der Karte liest die Buchung nach Rückgängig neu und die Liste lädt nach, ohne Meldung" <| fun () ->
+            let card = takeover 5
+            let started = reviewing [ card ] |> step (StartRevokeCounterpartTakeover (idOf card))
+            let after, msgs, external = run (CounterpartTakeoverRevoked (idOf card, Ok ())) started
+            Expect.contains msgs (RunReviewRefresh (idOf card)) "die Karte liest neu und wird zur Duplikat-Karte"
+            Expect.contains msgs RefreshEntries "die Liste lädt nach"
+            Expect.equal external NoOp "keine Meldung"
+            Expect.isNone after.DetailNote "keine Bestätigung im Detail"
+
+        testCase "im offenen Detail außerhalb des Durchgehens liest es die Buchung neu und bestätigt am Feld Kategorie" <| fun () ->
+            let entry = takeover 6
+            let opened = ledgerWith entry |> step (OpenDetail entry) |> step (StartRevokeCounterpartTakeover (idOf entry))
+            let after, msgs, external = run (CounterpartTakeoverRevoked (idOf entry, Ok ())) opened
+            Expect.contains msgs (RunRefreshEntry (idOf entry)) "die Buchung im Detail liest neu"
+            Expect.contains msgs RefreshEntries "die Liste lädt nach"
+            Expect.isFalse (List.exists isRefresh msgs) "kein Neulesen einer Karte"
+            Expect.equal external NoOp "kein Toast"
+            match after.DetailNote with
+            | Some note ->
+                Expect.equal (note.Field, note.Tone, note.Text) (AtCategory, FeedbackOk, "Gegenbuchung zurückgeholt") "am Feld Kategorie"
+                Expect.isNone note.Undo "ohne eigenes Rückgängig"
+            | None -> failtest "keine Bestätigung am Feld"
+
+        testCase "ohne offenes Detail meldet die Leiste, dass die Gegenbuchung zurück ist" <| fun () ->
+            let entry = takeover 7
+            let started = ledgerWith entry |> step (StartRevokeCounterpartTakeover (idOf entry))
+            let _, msgs, external = run (CounterpartTakeoverRevoked (idOf entry, Ok ())) started
+            Expect.equal
+                external
+                (PostFeedback (feedbackNote FeedbackOk "Gegenbuchung zurückgeholt" (Some "Buchung wartet als „doppelt?“")))
+                "Meldung mit Aktion und zweiter Zeile"
+            Expect.contains msgs RefreshEntries "die Liste lädt nach"
+            Expect.isFalse (List.exists isEntryRefresh msgs || List.exists isRefresh msgs) "kein Neulesen ohne Detail"
+
+        testCase "scheitert Rückgängig auf der Karte, steht der Grund rot in der Zeile und Erneut schickt es noch einmal" <| fun () ->
+            let card = takeover 5
+            let started = reviewing [ card ] |> step (StartRevokeCounterpartTakeover (idOf card))
+            let failed, _, external = run (CounterpartTakeoverRevoked (idOf card, Error "Die Gegenbuchung ist schon gelöscht.")) started
+            Expect.equal external NoOp "kein Toast"
+            Expect.equal
+                (lineOf failed)
+                (Some (FeedbackError, "Rückgängig nicht möglich", "Die Gegenbuchung ist schon gelöscht.", Some "Erneut"))
+                "rot in der Zeile"
+            let _, retried, _ = run ReviewRetryLast failed
+            Expect.contains retried (RunRevokeCounterpartTakeover (idOf card)) "Erneut schickt die Rücknahme noch einmal"
+
+        testCase "scheitert Rückgängig im offenen Detail, steht der Grund rot am Feld Kategorie" <| fun () ->
+            let entry = takeover 6
+            let opened = ledgerWith entry |> step (OpenDetail entry) |> step (StartRevokeCounterpartTakeover (idOf entry))
+            let after, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error "Netz")) opened
+            Expect.equal external NoOp "kein Toast"
+            match after.DetailNote with
+            | Some note ->
+                Expect.equal (note.Field, note.Tone, note.Text) (AtCategory, FeedbackError, "Rückgängig nicht möglich: Netz") "rot am Feld"
+            | None -> failtest "kein Fehler am Feld"
+            let outside = ledgerWith entry |> step (StartRevokeCounterpartTakeover (idOf entry))
+            let _, _, external = run (CounterpartTakeoverRevoked (idOf entry, Error "Netz")) outside
+            Expect.equal external (PostFeedback (undoFailedFeedback "Netz")) "ohne Detail meldet die Leiste"
     ]

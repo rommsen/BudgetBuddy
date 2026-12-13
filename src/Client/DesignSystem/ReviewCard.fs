@@ -190,6 +190,12 @@ let fieldNote (text: string) (available: string option) (act: Feedback.Act) : Re
         ]
     ]
 
+/// Ein Zustand der Buchung mit Aktion unter dem Feld „Kategorie“ der Karte (ledger-xbgv2): `Feedback.stateNote`, wie im
+/// Detail. Unter 1024 px reicht die 48 px hohe Zeile je 12 px (den Abstand der Karte) über ihren Platz hinaus, damit die
+/// Karte nicht höher wird (wie `fieldNote`).
+let stateNote (testId: string) (text: string) (act: Feedback.Act) (running: bool) : ReactElement =
+    Html.div [ prop.className "-my-3 lg:my-0"; prop.children [ Feedback.stateNote testId text act running ] ]
+
 /// Wie der Textlink unter dem Feld steht: frei mit seiner Wirkung oder gesperrt mit Grund.
 type FieldLinkState =
     | LinkFree of onClick: (unit -> unit)
