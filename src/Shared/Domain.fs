@@ -1832,6 +1832,9 @@ type CategoryChangeOutcome = {
     /// "Rückgängig" macht sie dann wieder zum Übertrag auf dieses Konto (`setEntryTransfer`).
     /// `None` sonst, auch für Antworten eines älteren Servers.
     PreviousTransferAccountId: YnabAccountId option
+    /// Hat `setEntryTransfer` ohne YNAB-Ziel eine vorhandene Buchung im Zielkonto als andere Seite verbunden, statt eine
+    /// Gegenbuchung anzulegen (ledger-g4d0b): ihr Datum, für „Mit Buchung vom <dd.MM.> verbunden“. `None` sonst.
+    LinkedCounterpartDate: DateTime option
 }
 
 /// Warum `setEntryCategoryBatch` eine Buchung übersprungen hat (kein Ereignis, nicht im

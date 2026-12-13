@@ -102,7 +102,7 @@ let private availableOf (n: int) (model: Model) : decimal =
     | _ -> failtest "Kategorien sollten geladen sein"
 
 let private changed (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None }
+    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
 
 let private lebensmittel : CategoryChoice = { CategoryId = catId 1; CategoryName = "Lebensmittel" }
 
@@ -243,7 +243,7 @@ let changeTests =
             | None -> failtest "Bestätigung am Feld erwartet"
 
         testCase "CategoryUnchanged erzeugt weder Karte noch Toast und lässt Available stehen" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.isNone model.CategoryCard "keine Karte"
             Expect.equal external NoOp "kein Toast"
@@ -702,7 +702,7 @@ let private transferOutcome (previous: CategoryChoice option) (previousAccount: 
     { Previous = previous
       Change = CategoryChanged
       WriteBack = writeBack
-      PreviousTransferAccountId = previousAccount |> Option.map YnabAccountId }
+      PreviousTransferAccountId = previousAccount |> Option.map YnabAccountId; LinkedCounterpartDate = None }
 
 [<Tests>]
 let transferClientTests =
@@ -731,6 +731,18 @@ let transferClientTests =
             Expect.equal (detail.Accounts |> List.map (fun a -> a.Name)) [ "Tagesgeld ING" ] "Ziel ohne das eigene Konto"
             let batch = Components.Ledger.View.batchPickerProps ignore model
             Expect.isEmpty batch.Accounts "Auswahl-Leiste: keine Konten"
+
+        testCase "nach dem Übertrag mit vorhandener Buchung: am Feld „Mit Buchung vom <dd.MM.> verbunden“ mit Rückgängig" <| fun () ->
+            // ledger-g4d0b
+            let account = YnabAccountId targetId
+            let outcome = { transferOutcome (Some lebensmittel) None CategoryNotSent with LinkedCounterpartDate = Some (DateTime(2026, 12, 9)) }
+            let model, _, external = run (EntryTransferSet (idOf 1, account, false, Ok outcome)) (withTargets (defaultModel ()))
+            Expect.equal external NoOp "kein Toast"
+            match model.DetailNote with
+            | Some note ->
+                Expect.equal (note.Field, note.Tone, note.Text) (AtCategory, FeedbackOk, "Mit Buchung vom 09.12. verbunden") "✓ verbunden"
+                Expect.equal note.Undo (Some (UndoCategory (idOf 1, Some lebensmittel))) "Rückgängig setzt die Kategorie zurück"
+            | None -> failtest "Bestätigung am Feld erwartet"
 
         testCase "nach dem Übertrag: Zeile ist ein Übertrag, Detail zeigt Übertrag → Konto, am Feld Rückgängig auf die alte Kategorie, kein Toast" <| fun () ->
             let account = YnabAccountId targetId
@@ -933,7 +945,7 @@ let detailNoteTests =
             Expect.equal (warned.DetailNote |> Option.map (fun n -> n.Tone, n.Text)) (Some (FeedbackWarning, "Zurückgesetzt, nicht in YNAB: HTTP 500")) "gelb"
 
         testCase "Kategorie unverändert, aber nicht in YNAB: gelb unter Kategorie" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategorySendFailed "HTTP 500"; PreviousTransferAccountId = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategorySendFailed "HTTP 500"; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.equal external NoOp "kein Toast"
             Expect.equal (model.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text)) (Some (AtCategory, FeedbackWarning, "Nicht in YNAB: HTTP 500")) "gelb"

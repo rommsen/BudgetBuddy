@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 19:03 -- Task verified and completed: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
+
+**Type:** Work / Task completion
+**Task:** ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
+**Summary:** Übertrag setzen verbindet ohne YNAB-Ziel eine passende vorhandene Buchung im Zielkonto statt eine Gegenbuchung anzulegen, Bestätigung am Feld mit Rückgängig, Lösen mit Kategorie von davor
+**Duration:** 33m
+**Verification:** PASS (iteration 1)
+**Files changed:** 24
+**Tests added:** 17
+**ADRs written:** none (Nachtrag ADR 0113)
+
+---
+
 ## 2026-12-13 18:30 -- Batch started: [ledger-g4d0b]
 
 **Type:** Work / Batch start

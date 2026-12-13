@@ -744,16 +744,28 @@ let categoryChangedNote
     if removed then changedNote entryId AtCategory "Entfernt" "Kategorie entfernt" payee sendFailure (Some undo)
     else changedNote entryId AtCategory "Geändert" "Kategorie geändert" payee sendFailure (Some undo)
 
-/// Übertrag gesetzt (Zeile 2663): „✓ Gegenbuchung angelegt“ unter „Kategorie“ mit „Rückgängig“. In der Leiste
-/// „Übertrag auf <Konto>“ mit dem Payee.
+/// Der Satz am Feld nach einem gesetzten Übertrag: „Gegenbuchung angelegt“, oder hat BB ohne YNAB-Ziel eine vorhandene
+/// Buchung im Zielkonto verbunden (ledger-g4d0b, `LinkedCounterpartDate`) „Mit Buchung vom <dd.MM.> verbunden“. Rein.
+let transferSetNoteText (linkedCounterpartDate: DateTime option) : string =
+    match linkedCounterpartDate with
+    | Some day -> $"Mit Buchung vom {dayMonthText day} verbunden"
+    | None -> "Gegenbuchung angelegt"
+
+/// Übertrag gesetzt (Zeile 2663): „✓ Gegenbuchung angelegt“ (oder „✓ Mit Buchung vom <dd.MM.> verbunden“,
+/// `transferSetNoteText`) unter „Kategorie“ mit „Rückgängig“. In der Leiste „Übertrag auf <Konto>“ mit dem Payee.
 let transferSetNote
-    (entryId: Guid) (account: string option) (payee: string option) (sendFailure: string option) (undo: ToastActionKind)
+    (entryId: Guid)
+    (account: string option)
+    (payee: string option)
+    (sendFailure: string option)
+    (linkedCounterpartDate: DateTime option)
+    (undo: ToastActionKind)
     : DetailNote =
     let barAction =
         match account with
         | Some name -> $"Übertrag auf {name}"
         | None -> "Übertrag gesetzt"
-    changedNote entryId AtCategory "Gegenbuchung angelegt" barAction payee sendFailure (Some undo)
+    changedNote entryId AtCategory (transferSetNoteText linkedCounterpartDate) barAction payee sendFailure (Some undo)
 
 /// Aufteilung gespeichert (Zeile 3759/3761): „✓ Aufgeteilt in n Zeilen“ unter den Split-Zeilen, „✓ Aufteilung
 /// aufgehoben“ unter „Kategorie“ (dann gibt es keine Split-Zeilen mehr). „Rückgängig“ nur, wo der Toast es hatte.
@@ -1859,9 +1871,6 @@ let reviewCategoryNoteText (name: string option) (available: Money option) : str
     | Some n, Some a -> n, Some (Client.DesignSystem.Money.formatAmountText false true a.Amount a.Currency)
     | Some n, None -> n, None
     | None, _ -> "Kategorie entfernt", None
-
-/// Die Bestätigung am Feld nach einem Übertrag auf der Karte; das Feld zeigt „→ <Konto>“.
-let reviewTransferNoteText = "Gegenbuchung angelegt"
 
 /// Der Toast nach dem Memo auf der Karte.
 let reviewMemoToastText (current: string option) : string =

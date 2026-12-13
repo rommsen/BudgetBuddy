@@ -3305,13 +3305,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         let cmd = Cmd.batch [ refresh; afterEntryChange entryId model' ]
         let route = detailNoteRoute model entryId
         match outcome.Change, failed with
-        // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): „Gegenbuchung angelegt“ am Feld, Warnung gelb und
+        // Die Karte des Durchgehens ohne „Details“ (ledger-mf2bg): „Gegenbuchung angelegt“ (oder „Mit Buchung vom …
+        // verbunden“) am Feld, Warnung gelb und
         // Rücknahme ohne Meldung wie bei der Kategorie. Kein Toast.
         | CategoryUnchanged, Some reason when route = NoteOnReviewCard ->
             reviewFieldNotInYnab entryId (if undo then LastUndone else LastTransferSet) reason model', cmd, NoOp
         | CategoryChanged, _ when undo && route = NoteOnReviewCard -> reviewFieldRestored entryId outcome (model', cmd)
         | CategoryChanged, _ when route = NoteOnReviewCard ->
-            let noted, timer = postReviewFieldNote entryId (reviewTransferNoteText, None) (undoKindFor entryId outcome) model'
+            // Ohne YNAB-Ziel kann BB eine vorhandene Buchung verbunden haben (ledger-g4d0b), dann deren Satz.
+            let noteText = transferSetNoteText outcome.LinkedCounterpartDate
+            let noted, timer = postReviewFieldNote entryId (noteText, None) (undoKindFor entryId outcome) model'
             let noted = failed |> Option.fold (fun m reason -> reviewFieldNotInYnab entryId LastTransferSet reason m) noted
             noted, Cmd.batch [ cmd; timer ], NoOp
         | CategoryUnchanged, Some reason ->
@@ -3326,7 +3329,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         | CategoryChanged, _ ->
             let kind = undoKindFor entryId outcome
             let payee = findEntry model entryId |> Option.bind (fun e -> e.Payee)
-            reportDetailNote route (transferSetNote entryId name payee failed kind) NoOp (model', cmd)
+            reportDetailNote route (transferSetNote entryId name payee failed outcome.LinkedCounterpartDate kind) NoOp (model', cmd)
 
     | EntryTransferSet (entryId, account, undo, Error message) ->
         let note, onCard =

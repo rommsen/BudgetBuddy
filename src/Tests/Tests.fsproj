@@ -156,6 +156,7 @@
     <Compile Include="LedgerTransferPairTests.fs" />
     <Compile Include="LedgerTransferPairWithoutYnabTests.fs" />
     <Compile Include="LedgerCounterpartTakeoverTests.fs" />
+    <Compile Include="LedgerTransferLinkTests.fs" />
     <Compile Include="LedgerSplitTransferWithoutYnabTests.fs" />
     <Compile Include="LedgerBookingCaptureTests.fs" />
     <Compile Include="LedgerEntryDeletionTests.fs" />

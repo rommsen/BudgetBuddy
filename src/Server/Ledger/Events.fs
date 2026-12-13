@@ -457,7 +457,9 @@ type CounterpartTakeoverRevokedInBbPayload = {
 
 /// Roman hat den Übertrag an der Partnerseite aufgehoben, und diese Seite ist ein Bankimport (ledger-xbgv2, ohne YNAB-Ziel,
 /// Actor `UserInBb`): BB nimmt sie nicht weg, sondern löst die Verbindung. Sie wird eine normale Buchung ohne Kategorie
-/// mit ihrem Payee (`NewPayee`: der Payee vor dem Übertrag, sonst der heutige).
+/// mit ihrem Payee (`NewPayee`: der Payee vor dem Übertrag, sonst der heutige). Seit ledger-g4d0b löst Aufheben auch ein
+/// verbundenes Paar (`TransferCounterpartLinkedInBb`), dann trägt die gelöste Seite die Kategorie von vor dem Verbinden
+/// (`NewCategory`); ohne das Feld (ältere Ereignisse) bleibt sie ohne Kategorie.
 type TransferCounterpartUnlinkedInBbPayload = {
     PartnerEntryId: EntryId
     /// Der Name des Kontos der Partnerseite, für die Historie.
@@ -465,6 +467,23 @@ type TransferCounterpartUnlinkedInBbPayload = {
     OldTransferAccountId: YnabAccountId option
     OldPayee: string option
     NewPayee: string option
+    /// Die Kategorie der gelösten Seite danach (ledger-g4d0b): die von vor dem Verbinden, sonst keine.
+    NewCategory: CategoryRef option
+}
+
+/// Roman hat an der Partnerseite einen Übertrag gesetzt, und BB hat diese vorhandene Buchung im Kassenbuch-Konto des
+/// Ziels als andere Seite verbunden, statt eine Gegenbuchung anzulegen (ledger-g4d0b, ohne YNAB-Ziel, Actor `UserInBb`).
+/// Steht im selben Anhängen wie `EntryTransferTargetSetInBb` an der Partnerseite. Die Buchung bekommt Gegenkonto und
+/// Partnerseite, keine Kategorie; Payee, Betrag, Datum, Memo und Prüfvermerk bleiben, ihr Payee wird der Payee vor dem
+/// Übertrag. `PreviousCategory` trägt das Lösen zurück (`TransferCounterpartUnlinkedInBb`).
+type TransferCounterpartLinkedInBbPayload = {
+    PartnerEntryId: EntryId
+    /// Das YNAB-Konto der Partnerseite, wird `TransferAccountId`.
+    PartnerYnabAccountId: YnabAccountId option
+    /// Der Name des Kontos der Partnerseite, für die Historie.
+    PartnerAccountName: string
+    /// Die Kategorie der Buchung vor dem Verbinden.
+    PreviousCategory: CategoryRef option
 }
 
 /// Roman hat einen Übertrag in BB wieder zur normalen Buchung gemacht (ledger-qvjvs, Actor
@@ -787,6 +806,8 @@ type LedgerEventBody =
     | CounterpartTakeoverRevokedInBb of CounterpartTakeoverRevokedInBbPayload
     /// Die Verbindung zu einer Partnerseite, die ein Bankimport ist, ist gelöst (ledger-xbgv2). Entscheidung.
     | TransferCounterpartUnlinkedInBb of TransferCounterpartUnlinkedInBbPayload
+    /// Eine vorhandene Buchung ist beim Setzen eines Übertrags als andere Seite verbunden (ledger-g4d0b). Entscheidung.
+    | TransferCounterpartLinkedInBb of TransferCounterpartLinkedInBbPayload
 
 // ============================================
 // Entscheidungs-Familie: noch reservierter Name
@@ -881,6 +902,7 @@ let eventTypeName (body: LedgerEventBody) : string =
     | TransferCounterpartReplacedOnImport _ -> "TransferCounterpartReplacedOnImport"
     | CounterpartTakeoverRevokedInBb _ -> "CounterpartTakeoverRevokedInBb"
     | TransferCounterpartUnlinkedInBb _ -> "TransferCounterpartUnlinkedInBb"
+    | TransferCounterpartLinkedInBb _ -> "TransferCounterpartLinkedInBb"
 
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
 /// (ledger-v6s7c, Lesepfad „aus Bestellnummer“): das jüngste davon nennt, woher die heutige
@@ -900,7 +922,9 @@ let categorySettingEventTypes : string list =
       TransferCounterpartAddedInBb Unchecked.defaultof<_>
       // ledger-xbgv2: das Ersetzen beim Abruf und das Lösen nehmen die Kategorie weg.
       EntryTookOverTransferCounterpartOnImport Unchecked.defaultof<_>
-      TransferCounterpartUnlinkedInBb Unchecked.defaultof<_> ]
+      TransferCounterpartUnlinkedInBb Unchecked.defaultof<_>
+      // ledger-g4d0b: das Verbinden nimmt die Kategorie weg.
+      TransferCounterpartLinkedInBb Unchecked.defaultof<_> ]
     |> List.map eventTypeName
 
 /// Die Schema-Version, mit der ein Ereignis heute geschrieben wird. Aendert sich die
@@ -972,6 +996,7 @@ let schemaVersion (body: LedgerEventBody) : int =
     | TransferCounterpartReplacedOnImport _ -> 1
     | CounterpartTakeoverRevokedInBb _ -> 1
     | TransferCounterpartUnlinkedInBb _ -> 1
+    | TransferCounterpartLinkedInBb _ -> 1
 
 // ============================================
 // JSON-Codecs
@@ -1722,8 +1747,10 @@ module Codec =
             "oldTransferAccountId", encodeOption encodeYnabAccountId p.OldTransferAccountId
             "oldPayee", encodeOptionalString p.OldPayee
             "newPayee", encodeOptionalString p.NewPayee
+            "newCategory", encodeOption encodeCategory p.NewCategory
         ]
 
+    // `newCategory` fehlt in Ereignissen vor ledger-g4d0b: dann ohne Kategorie, wie `apply` es damals setzte.
     let decodeCounterpartUnlinked : Decoder<TransferCounterpartUnlinkedInBbPayload> =
         Decode.object (fun get -> {
             PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
@@ -1731,6 +1758,23 @@ module Codec =
             OldTransferAccountId = get.Optional.Field "oldTransferAccountId" decodeYnabAccountId
             OldPayee = get.Optional.Field "oldPayee" Decode.string
             NewPayee = get.Optional.Field "newPayee" Decode.string
+            NewCategory = get.Optional.Field "newCategory" decodeCategory
+        })
+
+    let encodeCounterpartLinked (p: TransferCounterpartLinkedInBbPayload) =
+        Encode.object [
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "partnerYnabAccountId", encodeOption encodeYnabAccountId p.PartnerYnabAccountId
+            "partnerAccountName", Encode.string p.PartnerAccountName
+            "previousCategory", encodeOption encodeCategory p.PreviousCategory
+        ]
+
+    let decodeCounterpartLinked : Decoder<TransferCounterpartLinkedInBbPayload> =
+        Decode.object (fun get -> {
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            PartnerYnabAccountId = get.Optional.Field "partnerYnabAccountId" decodeYnabAccountId
+            PartnerAccountName = get.Required.Field "partnerAccountName" Decode.string
+            PreviousCategory = get.Optional.Field "previousCategory" decodeCategory
         })
 
     let encodeCounterpartMovedInBb (p: TransferCounterpartMovedInBbPayload) =
@@ -2076,6 +2120,7 @@ let encodePayload (body: LedgerEventBody) : string =
         | TransferCounterpartReplacedOnImport p -> Codec.encodeCounterpartReplacedOnImport p
         | CounterpartTakeoverRevokedInBb p -> Codec.encodeTakeoverRevoked p
         | TransferCounterpartUnlinkedInBb p -> Codec.encodeCounterpartUnlinked p
+        | TransferCounterpartLinkedInBb p -> Codec.encodeCounterpartLinked p
     Encode.toString 0 json
 
 /// Liest eine gespeicherte Payload zurueck. Typname und Schema-Version zusammen
@@ -2182,6 +2227,8 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
         Decode.fromString Codec.decodeTakeoverRevoked payload |> Result.map CounterpartTakeoverRevokedInBb
     | "TransferCounterpartUnlinkedInBb", 1 ->
         Decode.fromString Codec.decodeCounterpartUnlinked payload |> Result.map TransferCounterpartUnlinkedInBb
+    | "TransferCounterpartLinkedInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartLinked payload |> Result.map TransferCounterpartLinkedInBb
     | "EntryTransferTargetClearedInBb", 1 ->
         Decode.fromString Codec.decodeTransferTargetClearedInBb payload |> Result.map EntryTransferTargetClearedInBb
     | "EntryDiscardedInBb", 1 ->

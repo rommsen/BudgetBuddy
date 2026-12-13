@@ -428,7 +428,7 @@ async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
   // ledger-hg5m5: nach einer Kategorie-Änderung fragt das Detail, ob eine Regel sie schon gibt; keine heißt Angebot.
   await page.route("**/api/RulesApi/ruleCategoryFor", (r) => json(r, null));
   await page.route("**/api/LedgerApi/setEntryCategory", (r) =>
-    json(r, { Ok: { Previous: { CategoryId: { YnabCategoryId: CATEGORY_IDS.lebensmittel }, CategoryName: "Lebensmittel" }, Change: "CategoryChanged", WriteBack: "CategorySent" } })
+    json(r, { Ok: { Previous: { CategoryId: { YnabCategoryId: CATEGORY_IDS.lebensmittel }, CategoryName: "Lebensmittel" }, Change: "CategoryChanged", WriteBack: "CategorySent", PreviousTransferAccountId: null, LinkedCounterpartDate: null } })
   );
 }
 
@@ -891,7 +891,7 @@ export async function mockReview(page, queue) {
     const entry = state.byId.get(id);
     const categoryId = category && category.YnabCategoryId;
     state.byId.set(id, { ...entry, CategoryId: categoryId, CategoryName: "Lebensmittel", CategoryGroupName: "Alltag" });
-    return answer(r, { Ok: { Previous: null, Change: "CategoryChanged", WriteBack: "CategorySent", PreviousTransferAccountId: null } });
+    return answer(r, { Ok: { Previous: null, Change: "CategoryChanged", WriteBack: "CategorySent", PreviousTransferAccountId: null, LinkedCounterpartDate: null } });
   });
   await page.route("**/api/LedgerApi/setReviewMark", (r) => {
     const [id] = r.request().postDataJSON();
