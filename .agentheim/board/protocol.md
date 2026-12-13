@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 20:58 -- Batch started: [ledger-s5ytq]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
+**Parallel:** scoped — builder named ledger-s5ytq; keine anderen bereiten Tasks
+
+---
+
 ## 2026-12-13 20:58 -- Modeling / Captured: ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
 
 **Type:** Modeling / Capture
