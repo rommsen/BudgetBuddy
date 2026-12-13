@@ -4,11 +4,12 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-13 19:50. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
-banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
-gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w,
-ynab-sync-hvgyk, die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271, gc66m, w70sb, fw53m), dazu
-ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes.
+Zuletzt aktualisiert: 2026-12-13 20:15. Zuletzt deployt am 2026-12-13 abends auf Romans Auftrag (Stand 829e9810, über
+`scripts/deploy.sh`): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
+ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
+gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
+healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Der Knopf „Ohne YNAB weiter“ ist noch nicht
+gedrückt.
 
 - **2026-12-13 abends (Übertrag zwischen den eigenen Konten ohne YNAB):** ledger-g4d0b verfeinert und geteilt, den
   häufigeren Ablauf (ING-Seite zuerst, Comdirect danach) als ledger-xbgv2 vorgezogen (Roman). Beide integriert, je
@@ -21,8 +22,8 @@ ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes.
   Hinweistext gekürzt, Ziel wechseln an einem verbundenen Paar lehnt ab. 2 Kann-Zeilen ledger. 3 Punkte in der Prüfliste
   (Gruppe „Gebaut 13.12. abends“). Gate auf `main` mit allen Tests: VERIFY: PASS (dotnet 7272, node 465), Sweeps 57/57.
   Nicht deployt.
-  **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 13.12. nachts“ und „abends“, die offenen vom 12.12.). Danach deployen
-  (auf Romans Auftrag, `scripts/deploy.sh`) und „Ohne YNAB weiter“ drücken; erst dann greifen xbgv2 und g4d0b. Vorschlag
+  **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 13.12. nachts“ und „abends“, die offenen vom 12.12.). Deployt am
+  13.12. abends; jetzt „Ohne YNAB weiter“ drücken, erst dann greifen xbgv2 und g4d0b. Vorschlag
   weiter: Skizze für „Konto anlegen, schließen, wieder öffnen“ (Etappe 4 Punkt 2, Rest), `modeling` CONSOLIDATE für die
   README ledger (889 Zeilen, Schwelle 600).
 
