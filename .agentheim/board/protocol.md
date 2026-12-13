@@ -5,6 +5,23 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 15:46 -- Modeling / Promoted: ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-13 15:46 -- Modeling / Refined: ledger-xbgv2 - Import ersetzt die Gegenbuchung eines Übertrags
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Roman: die ING-Seite kommt meist zuerst, der Comdirect-Import danach ist der wichtigere Ablauf. Der Abruf ersetzt ohne YNAB-Ziel automatisch die offene Gegenbuchung (bis 4 Tage, gleicher Betrag), Hinweis und Rückgängig auf der Karte im Durchgehen und im Detail. Lösen eines Paars mit Bankimport wandert aus ledger-g4d0b hierher; xbgv2 ohne Abhängigkeit, g4d0b hängt jetzt an xbgv2.
+
+---
+
 ## 2026-12-13 15:32 -- Modeling / Promoted: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
 
 **Type:** Modeling / Promote
