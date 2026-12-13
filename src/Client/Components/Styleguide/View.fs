@@ -1784,6 +1784,17 @@ let private FeedbackDemo () =
                         ]
                     ]
                 ]
+                subTitle "Zustand der Buchung mit Aktion unter einem Feld (Feedback.stateNote)"
+                preview [
+                    Html.div [
+                        prop.className "space-y-1"
+                        prop.children [
+                            // ledger-xbgv2: wie fieldNote, aber keine Meldung (ohne aria-live); laufend gedämpft.
+                            Feedback.stateNote "styleguide-feedback-state-note" "Ersetzt die Gegenbuchung vom 09.12." undo false
+                            Feedback.stateNote "styleguide-feedback-state-note-running" "Ersetzt die Gegenbuchung vom 09.12." undo true
+                        ]
+                    ]
+                ]
                 subTitle "Zeile „gelöscht“ am Platz"
                 preview [
                     Html.div [
@@ -3494,7 +3505,7 @@ let private reviewCardSection =
             ]
         ]
         subTitle "ReviewCard.fieldIn und ReviewCard.fieldNote (Kategorie am Feld bestätigt)"
-        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“ oder „Gegenbuchung angelegt“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast."
+        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“ oder „Gegenbuchung angelegt“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast. Darunter ein Zustand der Buchung mit Aktion (ReviewCard.stateNote, ledger-xbgv2): „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“ in einer umbrechenden Zeile, ohne aria-live, „Rückgängig“ nennt den Satz per aria-describedby."
         Html.div [
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
@@ -3507,6 +3518,11 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-transfer" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldNote "Gegenbuchung angelegt" None { Label = "Rückgängig"; OnClick = ignore }
+                ]
+                // ledger-xbgv2: der Abruf hat mit der Buchung die Gegenbuchung eines Übertrags ersetzt (ReviewCard.stateNote).
+                ReviewCard.card false [] [
+                    ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-takeover-field" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
+                    ReviewCard.stateNote "demo-review-takeover" "Ersetzt die Gegenbuchung vom 09.12." { Label = "Rückgängig"; OnClick = ignore } false
                 ]
             ]
         ]

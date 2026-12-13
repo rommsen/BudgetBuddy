@@ -52,7 +52,7 @@ let formatEntryDate (today: DateTime) (d: DateTime) : string =
     match (d.Date - today.Date).Days with
     | 0 -> "Heute"
     | -1 -> "Gestern"
-    | _ -> d.ToString("dd.MM.", germanCulture ())
+    | _ -> dayMonthText d
 
 let private formatDate (d: DateTime) = formatEntryDate DateTime.Today d
 
@@ -950,7 +950,7 @@ let dayTimeText (today: DateTime) (at: DateTime) : string =
         match (local.Date - today.Date).Days with
         | 0 -> "heute"
         | -1 -> "gestern"
-        | _ -> local.ToString("dd.MM.", germanCulture ())
+        | _ -> dayMonthText local
     let time = local.ToString("HH:mm", germanCulture ())
     $"{day} {time}"
 
@@ -1362,7 +1362,7 @@ let detailDayText (today: DateTime) (date: DateTime) : string =
     | 0 -> "Heute"
     | -1 -> "Gestern"
     | _ ->
-        let dayMonth = date.ToString("dd.MM.", germanCulture ())
+        let dayMonth = dayMonthText date
         let year = if date.Year = today.Year then "" else string date.Year
         weekdayShort date + ", " + dayMonth + year
 
@@ -1444,6 +1444,9 @@ let private noteFieldName (field: DetailNoteField) : string =
 
 /// Text und „Rückgängig“ der Bestätigung (`Feedback.fieldNoteWith`), mit `data-testid="detail-note"` und dem Feld.
 /// `asRow`: als eigene Zeile unter einem Feld (mit Einzug und Linie), sonst in der Knopfzeile unter dem Knopf.
+/// Die Klassen einer Zeile unter einem Feld des Details: Einzug wie die Felder, Linie unten.
+let private detailUnderFieldRow = $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
+
 let private detailNoteLine (dispatch: Msg -> unit) (asRow: bool) (note: DetailNote) : ReactElement =
     let act =
         note.Undo
@@ -1452,7 +1455,7 @@ let private detailNoteLine (dispatch: Msg -> unit) (asRow: bool) (note: DetailNo
     Html.div [
         prop.custom ("data-testid", "detail-note")
         prop.custom ("data-note-field", noteFieldName note.Field)
-        if asRow then prop.className $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
+        if asRow then prop.className detailUnderFieldRow
         prop.children [ Feedback.fieldNoteWith (noteTone note.Tone) note.Text act ]
     ]
 
@@ -1661,14 +1664,17 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
             ]
         ]
         detailNoteView dispatch model entry AtCategory
-        // ledger-xbgv2: derselbe Hinweis wie auf der Karte, als Zeile unter der Kategorie.
+        // ledger-xbgv2: derselbe Zustand wie auf der Karte, als Zeile unter der Bestätigung am Feld.
         match counterpartTakeoverHint entry with
-        | Some (text, link) ->
+        | Some text ->
             Html.div [
-                prop.custom ("data-testid", "detail-takeover")
-                prop.className $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
+                prop.className detailUnderFieldRow
                 prop.children [
-                    Feedback.fieldNote text (Some { Label = link; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) })
+                    Feedback.stateNote
+                        "detail-takeover"
+                        text
+                        { Label = undoToastLabel; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) }
+                        (counterpartTakeoverRunning model entry.Id)
                 ]
             ]
         | None -> ()
@@ -5562,15 +5568,19 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             | SplitLinkFree -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkFree openSplit)
             | SplitLinkLocked reason -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkLocked reason)
             | SplitLinkHidden -> ()
-            // ledger-xbgv2: der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt.
-            match counterpartTakeoverHint entry with
-            | Some (text, link) ->
-                ReviewCard.caption "review-takeover-note" text
-                ReviewCard.fieldLink "review-takeover-undo" link (ReviewCard.LinkFree (fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id)))
-            | None -> ()
             match fieldNote with
             | Some note ->
                 ReviewCard.fieldNote note.Text note.Available { Label = "Rückgängig"; OnClick = fun () -> dispatch ReviewUndoField }
+            | None -> ()
+            // ledger-xbgv2: der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt; nach der
+            // Bestätigung am Feld, wie im Detail.
+            match counterpartTakeoverHint entry with
+            | Some text ->
+                ReviewCard.stateNote
+                    "review-takeover"
+                    text
+                    { Label = undoToastLabel; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) }
+                    (counterpartTakeoverRunning model entry.Id)
             | None -> ()
             if entry.CategoryFromOrderId then ReviewCard.caption "review-order-id" "aus Bestellnummer"
             match reviewSuggestionChips model entry with

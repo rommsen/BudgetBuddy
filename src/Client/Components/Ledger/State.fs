@@ -5690,8 +5690,16 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
         | None -> released, Cmd.none, ShowToast ($"Rückgängig nicht möglich: {message}", ToastError)
 
-    // ledger-xbgv2: „Rückgängig“ am Hinweis „Andere Seite des Übertrags, ersetzt die Gegenbuchung vom …“.
+    // ledger-xbgv2: „Rückgängig“ am Hinweis „Ersetzt die Gegenbuchung vom …“. Die Rücknahme ändert den Übertrag der
+    // Buchung und teilt deshalb die Sperre der Gruppe Kategorie: ein zweiter Tipp oder eine laufende Kategorie schickt
+    // nichts, und die Karte bleibt stehen, bis die Antwort kommt (`reviewCardHeld`).
     | StartRevokeCounterpartTakeover entryId ->
+        whenRowIdle CategoryLock entryId model (fun () ->
+            { model with CategoryRows = model.CategoryRows |> Map.add entryId CategorySending },
+            Cmd.ofMsg (RunRevokeCounterpartTakeover entryId),
+            NoOp)
+
+    | RunRevokeCounterpartTakeover entryId ->
         model,
         Cmd.OfAsync.either
             Api.ledger.revokeCounterpartTakeover
@@ -5700,16 +5708,30 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             (fun ex -> CounterpartTakeoverRevoked (entryId, Error ex.Message)),
         NoOp
 
-    // Die Karte liest die Buchung neu und wird zur Duplikat-Karte; die Liste lädt nach, damit die Gegenbuchung wieder
-    // dasteht. Außerhalb des Durchgehens meldet ein Toast das Ergebnis.
+    // Auf der Karte liest die Buchung neu und wird zur Duplikat-Karte, ohne Meldung. Im offenen Detail außerhalb des
+    // Durchgehens liest es die Buchung neu und bestätigt am Feld „Kategorie“. Sonst meldet die Leiste (am PC der Toast).
+    // Die Liste lädt jedes Mal nach, damit die Gegenbuchung wieder dasteht.
     | CounterpartTakeoverRevoked (entryId, Ok ()) ->
-        if isReviewCard model entryId then
-            model, Cmd.batch [ Cmd.ofMsg (RunReviewRefresh entryId); Cmd.ofMsg RefreshEntries ], NoOp
+        let released = { model with CategoryRows = model.CategoryRows |> Map.remove entryId }
+        if isReviewCard released entryId then
+            released, Cmd.batch [ Cmd.ofMsg (RunReviewRefresh entryId); Cmd.ofMsg RefreshEntries ], NoOp
+        elif detailShows released entryId then
+            let noted, timer = postDetailNote (counterpartTakeoverRevokedNote entryId) released
+            noted, Cmd.batch [ Cmd.ofMsg (RunRefreshEntry entryId); Cmd.ofMsg RefreshEntries; timer ], NoOp
         else
-            model, Cmd.ofMsg RefreshEntries, ShowToast (counterpartTakeoverRevokedText, ToastSuccess)
+            released, Cmd.ofMsg RefreshEntries, PostFeedback counterpartTakeoverRevokedFeedback
 
-    | CounterpartTakeoverRevoked (_, Error message) ->
-        model, Cmd.none, ShowToast ($"Rückgängig nicht möglich: {message}", ToastError)
+    // Der Grund kommt vom Server und beginnt mit dem Grund selbst; davor steht „Rückgängig nicht möglich“.
+    | CounterpartTakeoverRevoked (entryId, Error message) ->
+        let released = { model with CategoryRows = model.CategoryRows |> Map.remove entryId }
+        match detailNoteRoute released entryId, released.Review with
+        | NoteAtField, _ ->
+            let noted, timer = postDetailNote (undoFailedDetailNote entryId AtCategory message) released
+            noted, timer, NoOp
+        | _, Some _ ->
+            let line = reviewLastFor released entryId LastUndone (LastFailed message) (Some (LastRetry (RetryRevokeTakeover entryId)))
+            setReviewLast (Some line) released, Cmd.none, NoOp
+        | _, None -> released, Cmd.none, PostFeedback (undoFailedFeedback message)
 
     | ReviewShowDetails ->
         match reviewCardOf model with
@@ -5849,6 +5871,7 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                 | (UndoCategory (entryId, _) | UndoTransfer (entryId, _) | UndoSplit (entryId, _)), Some msg ->
                     onCard entryId msg (setReviewLast None model)
                 | _ -> model, Cmd.none, NoOp
+            | RetryRevokeTakeover entryId -> onCard entryId (StartRevokeCounterpartTakeover entryId) (setReviewLast None model)
             | RetryUndo undo ->
                 let offered = model |> setReviewLast (model.Review |> Option.bind (fun r -> r.Last) |> Option.map (fun l -> { l with Act = Some (LastUndo undo) }))
                 // Ist die Rücknahme gesperrt, bleibt die rote Zeile.
