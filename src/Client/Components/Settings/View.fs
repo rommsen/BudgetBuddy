@@ -659,9 +659,10 @@ let private bankConnectionBlock (model: Model) (dispatch: Msg -> unit) =
             | NotAsked
             | Loading -> ()
 
-            // Ein Fehler des Servers rot, eine fehlende Antwort gelb (`bankDisconnectNote`).
+            // Ein Fehler des Servers rot, eine fehlende Antwort gelb (`bankDisconnectNote`), als Satz wie die fehlende
+            // Antwort auf „Verbindung testen“ darunter (Styleguide §5, unsicherer Ausgang).
             match bankDisconnectNote model with
-            | Some (SettingsNote.Uncertain text) -> ErrorDisplay.notice text
+            | Some (SettingsNote.Uncertain text) -> ErrorDisplay.inlineAttention text
             | Some (SettingsNote.Failed reason) -> ErrorDisplay.cardCompact reason None
             | _ -> ()
 
