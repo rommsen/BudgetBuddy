@@ -1,7 +1,7 @@
 ---
 id: ledger-s5ytq
 title: "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
-status: todo
+status: doing
 type: bug
 context: ledger
 created: 2026-12-13
