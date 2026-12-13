@@ -4,11 +4,27 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-13 01:40. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
+Zuletzt aktualisiert: 2026-12-13 19:50. Zuletzt deployt am 2026-12-11 um 19:55 auf Romans Auftrag (Stand b4918ba7:
 banking-import-rw1j5 und infrastructure-yr83a samt Review-Fixes), Sweeps grün, alle Container healthy. Nicht nach GitHub
 gepusht. Seitdem auf `main`, nicht deployt: banking-import-m7b3z, ynab-sync-t62zr, ynab-sync-f21nv, ledger-k2p9w,
-ynab-sync-hvgyk und die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271, gc66m, w70sb, fw53m) samt
-Review-Fixes.
+ynab-sync-hvgyk, die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271, gc66m, w70sb, fw53m), dazu
+ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes.
+
+- **2026-12-13 abends (Übertrag zwischen den eigenen Konten ohne YNAB):** ledger-g4d0b verfeinert und geteilt, den
+  häufigeren Ablauf (ING-Seite zuerst, Comdirect danach) als ledger-xbgv2 vorgezogen (Roman). Beide integriert, je
+  Verifier PASS in Iteration 1: ledger-xbgv2 (7d1fcce2, der Abruf ersetzt ohne YNAB-Ziel die offene Gegenbuchung durch
+  den Import der anderen Seite, Hinweis „Ersetzt die Gegenbuchung vom …“ mit Rückgängig, Lösen statt Wegnehmen bei zwei
+  Bankimporten), ledger-g4d0b (2fe44042, Übertrag setzen verbindet eine passende vorhandene Buchung im Zielkonto, bis 4
+  Tage, „✓ Mit Buchung vom … verbunden“). Beide ohne Aufrufer in der Produktion bis „Ohne YNAB weiter“. Je ein
+  Review-Lauf mit allen vier Agents: xbgv2 24 Funde behoben (c704d180, 97c5b0f1, neuer DS-Baustein `Feedback.stateNote`),
+  g4d0b 21 Funde behoben (c46b5d27). Roman entschied drei Rückfragen: Aufheben an BBs Gegenbuchung lehnt mit R1 ab,
+  Hinweistext gekürzt, Ziel wechseln an einem verbundenen Paar lehnt ab. 2 Kann-Zeilen ledger. 3 Punkte in der Prüfliste
+  (Gruppe „Gebaut 13.12. abends“). Gate auf `main` mit allen Tests: VERIFY: PASS (dotnet 7272, node 465), Sweeps 57/57.
+  Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 13.12. nachts“ und „abends“, die offenen vom 12.12.). Danach deployen
+  (auf Romans Auftrag, `scripts/deploy.sh`) und „Ohne YNAB weiter“ drücken; erst dann greifen xbgv2 und g4d0b. Vorschlag
+  weiter: Skizze für „Konto anlegen, schließen, wieder öffnen“ (Etappe 4 Punkt 2, Rest), `modeling` CONSOLIDATE für die
+  README ledger (889 Zeilen, Schwelle 600).
 
 - **2026-12-13 nachts (Bestandsreview banking-import umgesetzt):** alle fünf Tasks integriert: banking-import-t76d4
   (Kartennummer aus dem Repo, Wächter im Gate, Comdirect-Kennung verschlüsselt, 3aa3e117), banking-import-zm271
