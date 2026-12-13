@@ -67,7 +67,7 @@ let private view (id: string) (date: DateTime) (held: bool) : LedgerEntryView =
         if held then
             Some { Reason = "gleich"; MatchDate = date; MatchAmount = eur -1m; MatchPayee = None; MatchCategoryName = None; MatchEntryId = None }
         else None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private idsOf (views: LedgerEntryView list) = views |> List.map (fun v -> v.Id.ToString().Substring(0, 1))
 
@@ -200,6 +200,10 @@ let categorySettingTests =
                 |> Array.map (fun c ->
                     Reflection.FSharpValue.MakeUnion(c, c.GetFields() |> Array.map (fun f -> sampleOf f.PropertyType)) :?> LedgerEventBody)
                 |> List.ofArray
+                // ledger-xbgv2: das Rückgängig des Ersetzens gilt nur auf einer der drei Buchungen, die es nennt.
+                |> List.map (function
+                    | CounterpartTakeoverRevokedInBb p -> CounterpartTakeoverRevokedInBb { p with ImportEntryId = entryId }
+                    | other -> other)
             let created = Ledger.Domain.apply None (eventOf (comdirect (LedgerAccountId (Guid.NewGuid())) at))
             let categorized = { created with Category = Some food; LinkedToYnab = true }
             let waiting = { created with PossibleDuplicate = Some held }

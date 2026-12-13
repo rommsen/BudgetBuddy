@@ -617,7 +617,7 @@ let private importCandidate (txId: string) (importId: string) (reference: string
       RawPayee = Some bankPayee
       Memo = None
       ReviewSteps = []
-      Hold = None }
+      Hold = None; MayReplaceCounterpart = false }
 
 [<Tests>]
 let importTests =

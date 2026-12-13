@@ -850,7 +850,7 @@ let mirrorRunTests =
             let candidate : ImportCandidate = {
                 Prepared = { TransactionId = TransactionId "tx-nkwqb"; ImportId = $"BB:{i.Reference}"; Request = request }
                 Origin = FromComdirect i.Reference; Date = day 6; Amount = eur -250.00m; Payee = Some "Sparplan Beispielbank"
-                RawPayee = Some "Sparplan Beispielbank"; Memo = None; ReviewSteps = []; Hold = None }
+                RawPayee = Some "Sparplan Beispielbank"; Memo = None; ReviewSteps = []; Hold = None; MayReplaceCounterpart = false }
 
             let result = pushBankImports (at 9) (Some push) ignore i.Account [ candidate ] |> Async.RunSynchronously
 

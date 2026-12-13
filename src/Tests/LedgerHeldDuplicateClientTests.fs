@@ -41,7 +41,7 @@ let private entryOf (n: int) : LedgerEntryView =
       LinkedToYnab = false
       AwaitsYnab = true
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []; PayeeWriteBackFailure = None
-      PossibleDuplicate = None; CategoryFromOrderId = false }
+      PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private held (n: int) : LedgerEntryView =
     { entryOf n with

@@ -1325,6 +1325,9 @@ let ledgerApi : LedgerApi = {
     restoreDiscardedDuplicate = fun entryId ->
         Ledger.CommandHandlers.restoreDiscardedDuplicate DateTime.UtcNow (Ledger.Events.EntryId entryId)
 
+    revokeCounterpartTakeover = fun entryId ->
+        Ledger.CommandHandlers.revokeCounterpartTakeover DateTime.UtcNow (Ledger.Events.EntryId entryId)
+
     getLedgerBookingDefaults = fun () ->
         Ledger.QueryHandlers.getLedgerBookingDefaultsWith Persistence.Settings.getSetting liveBerlinZone.Value DateTime.UtcNow
 

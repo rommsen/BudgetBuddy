@@ -44,7 +44,7 @@ let entryOf (n: int) (amount: decimal) (needsReview: bool) (deleted: bool) : Led
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
-    PossibleDuplicate = None; CategoryFromOrderId = false
+    PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }
 
 /// Zeile n mit dem Betrag -10 * n.

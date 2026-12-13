@@ -44,7 +44,7 @@ let private entryOf (n: int) : LedgerEntryView =
       LinkedToYnab = true
       AwaitsYnab = false
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
-      PossibleDuplicate = None; CategoryFromOrderId = false }
+      PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private withMemo (n: int) (memo: string) = { entryOf n with Memo = Some memo }
 let private idOf (n: int) = (entryOf n).Id

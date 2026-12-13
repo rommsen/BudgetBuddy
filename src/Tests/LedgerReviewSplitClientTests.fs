@@ -51,7 +51,7 @@ let private entryOf (n: int) : LedgerEntryView =
       ExternalLinks = []
       PayeeWriteBackFailure = None
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private splitLines : TransactionSplit list =
     [ { Target = ToCategory (YnabCategoryId foodId, "Lebensmittel"); Amount = eur -30.00m; Memo = None }

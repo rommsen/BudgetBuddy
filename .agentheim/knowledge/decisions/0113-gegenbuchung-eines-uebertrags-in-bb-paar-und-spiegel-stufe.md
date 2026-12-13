@@ -4,7 +4,7 @@ title: Gegenbuchung eines Übertrags in BB, der Übertrag als Paar gleichrangige
 scope: ledger
 status: accepted
 date: 2026-12-07
-related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t]
+related_tasks: [ledger-g6x1m, ledger-q5p0v, ledger-r8b3k, ledger-n2c7d, ledger-s2f8v, ledger-w4r8t, ledger-xbgv2]
 related_adrs: ["0112", "0016", "0021", "0089", "0091", "0092", "0015", "0083"]
 ---
 
@@ -137,3 +137,6 @@ mit `PartnerEntryId` = aufgeteilte Buchung. „Rückgängig“ an einer mit wegg
 Löschen zurück. Als bekannt zählt eine Gegenbuchung, wenn sie in `SplitTransferCounterparts` steht und per `TransferEntryId`
 auf die aufgeteilte Buchung zeigt; ob BB sie angelegt oder der Spiegel sie verknüpft hat, zählt nicht. Eine zusammengelegte
 Gegenbuchung gilt beim Ändern als gesperrt, nicht als unbekannt. Ohne Aufrufer in der Produktion bis Etappe 4 Punkt 7.
+
+## Nachtrag 2026-12-13 (ledger-xbgv2): der Import ersetzt die Gegenbuchung beim Abruf
+Ohne YNAB-Ziel prüft der Abruf (Comdirect, ING) in `pushBankImports` unter der Schreib-Sperre jeden neuen Umsatz gegen die offenen Gegenbuchungen im Kassenbuch-Konto des Ziels, bevor eine Wartemarke der Duplikatprüfung geschrieben wird. Offen ist eine Gegenbuchung, deren erstes Ereignis `TransferCounterpartAddedInBb` ist, die kein Bankimport ist, lebt und ganzer Partner einer lebenden Buchung ist (`wholeTransferPartner`; die Gegenbuchung einer Split-Zeile ist es nie). Treffer: gleiches Konto, genau gleicher Betrag, höchstens 4 Kalendertage Abstand; bei mehreren der kleinste Abstand, dann die früher angelegte; treffen zwei Umsätze eines Abrufs dieselbe, ersetzt der erste. Eine Wartemarke „Bei der ING geändert?“ schließt das Ersetzen aus. Im selben Anhängen nach der Entstehung des Imports (ohne Regel-Schritte, Payee der Bank) stehen `EntryTookOverTransferCounterpartOnImport` am Import, `TransferCounterpartRemovedInBb` mit dem neuen Grund `ReplacedByImport` an der Gegenbuchung und `TransferCounterpartReplacedOnImport` an der Partnerseite, mit dem Actor des Imports. Damit gilt I1 weiter: der Import ist die eine lebende andere Seite. Rückgängig (Actor `UserInBb`) schreibt `CounterpartTakeoverRevokedInBb` an allen drei Buchungen und am Import `EntryHeldAsPossibleDuplicate` mit der Gegenbuchung als Treffer; es geht nur, solange das Ersetzen das jüngste Ereignis am Import und das Umhängen das jüngste an der Partnerseite ist. Abweichend von Punkt 6 lehnt Aufheben ohne YNAB-Ziel nicht mehr ab, wenn die andere Seite ein Bankimport ist: BB löst die Verbindung (`TransferCounterpartUnlinkedInBb`, die andere Seite bleibt als normale Buchung ohne Kategorie mit ihrem Payee stehen), statt sie wegzunehmen; I7 gilt für diesen Fall nicht, weil die andere Seite danach kein Übertrag mehr ist. Ziel wechseln lehnt weiter ab (R1), Löschen bleibt wie in F3. Mit YNAB-Ziel ändert sich nichts. In der Produktion hat der Fall ohne Ziel bis zum Schalter „ohne YNAB“ keinen Aufrufer.

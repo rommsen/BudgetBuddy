@@ -5690,6 +5690,27 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             NoOp
         | None -> released, Cmd.none, ShowToast ($"Rückgängig nicht möglich: {message}", ToastError)
 
+    // ledger-xbgv2: „Rückgängig“ am Hinweis „Andere Seite des Übertrags, ersetzt die Gegenbuchung vom …“.
+    | StartRevokeCounterpartTakeover entryId ->
+        model,
+        Cmd.OfAsync.either
+            Api.ledger.revokeCounterpartTakeover
+            entryId
+            (fun result -> CounterpartTakeoverRevoked (entryId, result))
+            (fun ex -> CounterpartTakeoverRevoked (entryId, Error ex.Message)),
+        NoOp
+
+    // Die Karte liest die Buchung neu und wird zur Duplikat-Karte; die Liste lädt nach, damit die Gegenbuchung wieder
+    // dasteht. Außerhalb des Durchgehens meldet ein Toast das Ergebnis.
+    | CounterpartTakeoverRevoked (entryId, Ok ()) ->
+        if isReviewCard model entryId then
+            model, Cmd.batch [ Cmd.ofMsg (RunReviewRefresh entryId); Cmd.ofMsg RefreshEntries ], NoOp
+        else
+            model, Cmd.ofMsg RefreshEntries, ShowToast (counterpartTakeoverRevokedText, ToastSuccess)
+
+    | CounterpartTakeoverRevoked (_, Error message) ->
+        model, Cmd.none, ShowToast ($"Rückgängig nicht möglich: {message}", ToastError)
+
     | ReviewShowDetails ->
         match reviewCardOf model with
         | Some card ->

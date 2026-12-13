@@ -1730,6 +1730,18 @@ let reviewSplitLink (entry: LedgerEntryView) : ReviewSplitLink =
         | Some reason -> SplitLinkLocked reason
         | None -> SplitLinkFree
 
+/// Der Hinweis, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat und Rückgängig frei ist
+/// (ledger-xbgv2): Satz und Text des Links. Die Karte zeigt ihn unter dem Feld „Kategorie“, das Detail als Zeile unter der
+/// Kategorie. Rein.
+let counterpartTakeoverHint (entry: LedgerEntryView) : (string * string) option =
+    entry.ReplacedCounterpartDate
+    |> Option.map (fun day ->
+        let text = day.ToString("dd.MM.", System.Globalization.CultureInfo.InvariantCulture)
+        $"Andere Seite des Übertrags, ersetzt die Gegenbuchung vom {text}", undoToastLabel)
+
+/// Der Toast nach „Rückgängig“ am Hinweis außerhalb des Durchgehens (ledger-xbgv2).
+let counterpartTakeoverRevokedText = "Gegenbuchung zurückgeholt, die Buchung wartet als „doppelt?“"
+
 /// Hat die Buchung ein Ziel, ist „Passt“ frei: eine Kategorie, ein Übertrag oder eine Aufteilung
 /// (Sinn von „Ohne Kategorie“, ADR 0048). Ohne Ziel steht „Erst Kategorie wählen“.
 let reviewHasTarget (entry: LedgerEntryView) : bool =
@@ -3535,6 +3547,10 @@ type Msg =
     | StartRestoreDiscardedDuplicate of Guid
     | RunRestoreDiscardedDuplicate of Guid
     | DiscardedDuplicateRestored of Guid * Result<unit, string>
+    /// „Rückgängig“ am Hinweis auf Karte oder Detail (ledger-xbgv2): der Import ersetzt die Gegenbuchung nicht mehr und
+    /// wartet als „doppelt?“.
+    | StartRevokeCounterpartTakeover of Guid
+    | CounterpartTakeoverRevoked of Guid * Result<unit, string>
     /// „Details“: das Buchungs-Detail über der Karte.
     | ReviewShowDetails
     /// Link „Aufteilen“ unter dem Feld „Kategorie“, das Feld „Aufgeteilt“ oder Taste A (ledger-cyd1t): das Detail der

@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 16:42 -- Task verified and completed: ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
+
+**Type:** Work / Task completion
+**Task:** ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
+**Summary:** Import der anderen Seite ersetzt beim Abruf die Gegenbuchung eines Übertrags, Rückgängig auf Karte und Detail, Lösen statt Wegnehmen bei Bankimport (ohne YNAB-Ziel)
+**Duration:** 52m
+**Verification:** PASS (iteration 1)
+**Files changed:** 55
+**Tests added:** 24
+**ADRs written:** none (Nachtrag ADR 0113)
+
+---
+
 ## 2026-12-13 15:49 -- Batch started: [ledger-xbgv2]
 
 **Type:** Work / Batch start

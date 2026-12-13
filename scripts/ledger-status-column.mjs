@@ -81,6 +81,7 @@ export function buildEntryFixture(accountId, n, overrides = {}) {
     ExternalLinks: [],
     PossibleDuplicate: null,
     CategoryFromOrderId: false,
+    ReplacedCounterpartDate: null,
     ...overrides,
   };
 }

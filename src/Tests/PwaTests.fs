@@ -88,7 +88,7 @@ let private anEntry : Shared.Domain.LedgerEntryView = {
     PushToYnabFailure = None
     SplitLocks = None
     ExternalLinks = []
-    PossibleDuplicate = None; CategoryFromOrderId = false
+    PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None
 }
 
 let private noticeToasts (m: State.Model) =

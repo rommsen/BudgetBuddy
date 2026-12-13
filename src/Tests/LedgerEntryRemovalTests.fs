@@ -167,16 +167,16 @@ let domainTests =
                   DeletionObservedInYnab, RemovedInYnab, RemovedDeleted
                   CounterpartRemovedInBb PartnerDeleted, RemovedDeleted, RemovedDeleted
                   CounterpartRemovedInBb PartnerDiscarded, RemovedDiscarded, RemovedDiscarded
-                  CounterpartRemovedInBb TransferCleared, RemovedTransferCleared, RemovedTransferCleared ]
+                  CounterpartRemovedInBb TransferCleared, RemovedTransferCleared, RemovedTransferCleared
+                  CounterpartRemovedInBb ReplacedByImport, RemovedReplacedByImport, RemovedReplacedByImport ]
             for removal, withYnab, withoutYnab in shown do
                 Expect.equal (removalShown false removal) withYnab $"{removal} mit YNAB"
                 Expect.equal (removalShown true removal) withoutYnab $"{removal} ohne YNAB"
 
         testCase "die Wörter je Grund und die Sätze der Ablehnung" <| fun () ->
             Expect.equal
-                [ for r in [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared ] ->
-                      removalWord r ]
-                [ "gelöscht"; "verworfen"; "als doppelt verworfen"; "zusammengelegt"; "in YNAB gelöscht"; "Übertrag aufgehoben" ]
+                [ for r in allRemovalViews -> removalWord r ]
+                [ "gelöscht"; "verworfen"; "als doppelt verworfen"; "zusammengelegt"; "in YNAB gelöscht"; "Übertrag aufgehoben"; "durch Import ersetzt" ]
                 "Wörter"
             Expect.equal (removedRefusalText RemovedMerged) "Die Buchung ist mit einer anderen zusammengelegt" "zusammengelegt"
             Expect.equal (removedRefusalText RemovedTransferCleared) "Der Übertrag ist aufgehoben" "Übertrag aufgehoben"

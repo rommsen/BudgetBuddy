@@ -524,7 +524,9 @@ let withoutTargetPairTests =
             Expect.equal outcome.Change CategoryUnchanged "unverändert"
             Expect.equal (eventTypesOf old) before "kein Ereignis"
 
-        testCase "R1: Ziel wechseln und Aufheben an der Gegenbuchung eines Bankimports lehnen ab, das gleiche Ziel bleibt unverändert, Löschen nimmt den Import mit" <| fun () ->
+        // Seit ledger-xbgv2 löst Aufheben ohne YNAB-Ziel die Verbindung zu einem Bankimport, statt abzulehnen
+        // (`LedgerCounterpartTakeoverTests`); R1 gilt hier nur noch für Ziel wechseln.
+        testCase "R1: Ziel wechseln an der Gegenbuchung eines Bankimports lehnt ab, das gleiche Ziel bleibt unverändert, Löschen nimmt den Import mit" <| fun () ->
             let accounts = freshAccounts ()
             let importId = $"comdirect-n2c7d-{Guid.NewGuid()}"
             let x = newEntryId ()
@@ -543,7 +545,6 @@ let withoutTargetPairTests =
             let same = setTargetWithout (ref 0) y accounts.A |> unwrap
             Expect.equal same.Change CategoryUnchanged "gleiches Ziel: unverändert, nicht R1"
             expectRefused "Ziel wechseln" transferPartnerBankImportReason (setTargetWithout (ref 0) y accounts.C)
-            expectRefused "Aufheben" transferPartnerBankImportReason (clearWithout y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
             // An der Quelle (dem Import selbst) wandert nur die Gegenbuchung.
             setTargetWithout (ref 0) x accounts.C |> unwrap |> ignore

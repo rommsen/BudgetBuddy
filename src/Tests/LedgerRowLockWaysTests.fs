@@ -54,7 +54,7 @@ let private entryOf (n: int) : LedgerEntryView =
       ExternalLinks = []
       PayeeWriteBackFailure = None
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private a = (entryOf 1).Id
 let private b = (entryOf 2).Id

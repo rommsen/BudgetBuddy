@@ -51,7 +51,7 @@ let private entryOf (n: int) : LedgerEntryView =
       ExternalLinks = []
       PayeeWriteBackFailure = None
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private withoutCategory (e: LedgerEntryView) = { e with CategoryName = None; CategoryId = None; CategoryGroupName = None }
 
@@ -1487,4 +1487,22 @@ let fieldNoteTests =
             Expect.equal (lineOf failed) (Some (FeedbackError, "Rückgängig nicht möglich", "Netz", Some "Erneut")) "rot unter dem Knopf"
             let _, msgs, _ = run ReviewRetryLast failed
             Expect.contains msgs (RunUndoSplit (idOf cardA, restore)) "Erneut schickt dieselbe Rücknahme"
+    ]
+
+// ledger-xbgv2: der Hinweis, wenn der Abruf mit der Buchung die Gegenbuchung eines Übertrags ersetzt hat.
+[<Tests>]
+let counterpartTakeoverHintTests =
+    testList "Durchgehen: Hinweis auf die ersetzte Gegenbuchung" [
+        testCase "mit freiem Rückgängig nennt der Hinweis den Tag der Gegenbuchung und den Link „Rückgängig“" <| fun () ->
+            let entry = { entryOf 5 with IsTransfer = true; ReplacedCounterpartDate = Some (DateTime(2026, 12, 9)) }
+            Expect.equal
+                (counterpartTakeoverHint entry)
+                (Some ("Andere Seite des Übertrags, ersetzt die Gegenbuchung vom 09.12.", "Rückgängig"))
+                "Satz und Link"
+            Expect.equal (reviewCardKindOf entry) NormalCard "normale Karte mit dem Übertrag"
+
+        testCase "nach Rückgängig steht die Duplikat-Karte ohne Hinweis" <| fun () ->
+            let entry = { held 6 with ReplacedCounterpartDate = None }
+            Expect.isNone (counterpartTakeoverHint entry) "kein Hinweis"
+            Expect.equal (reviewCardKindOf entry) DuplicateCard "Duplikat-Karte"
     ]
