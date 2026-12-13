@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 18:29 -- Review-Lauf: ledger-xbgv2 (7d1fcce2)
+
+**Type:** Review / Review-Lauf
+**Bereich:** 7d1fcce2 (ledger-xbgv2)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 24 in 2 Themen, verworfen 2, Rückfrage 2 (Roman: Aufheben an BBs Gegenbuchung lehnt mit R1 ab, Hinweistext gekürzt), Ticket 0
+**Commits:** c704d180, siehe nächster refactor-Commit
+**Verworfen:** MayReplaceCounterpart als DU (Bool vertretbar); Test „im selben Anhängen“ (ohne Command-Id nicht sinnvoll prüfbar)
+**Verifikation:** BB_VERIFY_FULL=1 VERIFY: PASS (dotnet 7247 grün, node 465 grün); Sweeps im Client-Worktree 57/57 grün
+
+---
+
 ## 2026-12-13 16:42 -- Task verified and completed: ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
 
 **Type:** Work / Task completion
