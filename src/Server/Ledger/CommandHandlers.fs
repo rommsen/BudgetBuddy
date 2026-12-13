@@ -2971,7 +2971,10 @@ let private removalRefusalWithoutYnab (splitReason: string) (entry: Entry) (part
 /// Ziel gleich Ist: `CategoryUnchanged` vor der Prüfung der anderen Seite. Ist die Buchung schon ein Übertrag, muss BB die andere
 /// Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitCounterpartTransferReason`, sonst
 /// `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Ereignisse beider Seiten in einem Anhängen
-/// (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel.
+/// (`targetPairEvents`), kein Push, kein Fehlschlag, kein Spiegel. Ist die Buchung noch kein Übertrag und steht im
+/// Kassenbuch-Konto des Ziels eine passende Buchung (`transferLinkFor`, ledger-g4d0b), verbindet BB sie als andere Seite
+/// (`TransferCounterpartLinkedInBb`) statt eine Gegenbuchung anzulegen; die Antwort trägt dann ihr Datum
+/// (`LinkedCounterpartDate`).
 let private setTransferWithoutYnab
     (now: DateTime)
     (entry: Entry)
@@ -2986,13 +2989,14 @@ let private setTransferWithoutYnab
             let isTransfer = entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome
             let unchanged = entry.TransferAccountId = Some target && isBudgetTransfer entry
             let! names = Ledger.Persistence.loadCategoryNames ()
-            let outcome change =
+            let outcome change linkedDate =
                 { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                   Change = change
                   WriteBack = CategoryNotSent
-                  PreviousTransferAccountId = entry.TransferAccountId }
+                  PreviousTransferAccountId = entry.TransferAccountId
+                  LinkedCounterpartDate = linkedDate }
             if unchanged then
-                return Ok (outcome CategoryUnchanged)
+                return Ok (outcome CategoryUnchanged None)
             else
                 let! partner = loadPairPartner entry
                 let! refusal =
@@ -3003,7 +3007,26 @@ let private setTransferWithoutYnab
                 | Some reason -> return Error reason
                 | None when partnerIsImport -> return Error transferPartnerBankImportReason
                 | None ->
-                    let counterpartId, pairEvents = targetPairEvents now accounts entry partner target (newEntryId ())
+                    let! linked =
+                        if isTransfer then async.Return None
+                        else
+                            async {
+                                let! candidates = Ledger.Persistence.loadTransferLinkCandidates targetAccount.Id
+                                return transferLinkFor entry targetAccount.Id candidates
+                            }
+                    let counterpartId, pairEvents, linkedDate =
+                        match linked, accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) with
+                        | Some other, Some own ->
+                            let ownYnab =
+                                match own.Link with
+                                | YnabMirrored id -> Some id
+                                | BbOwned -> None
+                            Some other.Id,
+                            transferPairEvents now entry (Some other) (CounterpartLinked (ownYnab, own.Name)),
+                            Some other.Date
+                        | _ ->
+                            let counterpartId, pairEvents = targetPairEvents now accounts entry partner target (newEntryId ())
+                            counterpartId, pairEvents, None
                     do!
                         Ledger.Persistence.appendAndApply (
                             reviewMarkEvent entry.Id now UserInBb (
@@ -3020,7 +3043,7 @@ let private setTransferWithoutYnab
                             )
                             :: pairEvents
                         )
-                    return Ok (outcome CategoryChanged)
+                    return Ok (outcome CategoryChanged linkedDate)
     }
 
 /// Der Befehl `setEntryTransfer` (ledger-qvjvs): macht eine Buchung zum Übertrag auf ein
@@ -3074,7 +3097,7 @@ let setEntryTransfer
                                         { Previous = previous
                                           Change = change
                                           WriteBack = writeBack
-                                          PreviousTransferAccountId = entry.TransferAccountId }
+                                          PreviousTransferAccountId = entry.TransferAccountId; LinkedCounterpartDate = None }
                                     if unchanged then
                                         return Ok (outcome CategoryUnchanged CategoryNotSent)
                                     else
@@ -3596,7 +3619,17 @@ let private clearTransfer
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
                           WriteBack = writeBack
-                          PreviousTransferAccountId = Some oldTarget }
+                          PreviousTransferAccountId = Some oldTarget; LinkedCounterpartDate = None }
+    }
+
+/// Ist das Paar aus `entry` und seiner anderen Seite `other` durch Verbinden entstanden (ledger-g4d0b)? Dann die
+/// Kategorie, die `other` nach dem Lösen trägt (`Ledger.Domain.linkedPairCategoryOnUnlink`), sonst `None`.
+let private linkedPairCategory (entry: Entry) (other: Entry) : Async<CategoryRef option option> =
+    async {
+        let! own = Ledger.Persistence.loadEventsForEntry entry.Id
+        let! others = Ledger.Persistence.loadEventsForEntry other.Id
+        let bodies (recorded: RecordedLedgerEvent list) = recorded |> List.map (fun r -> r.Event.Body)
+        return linkedPairCategoryOnUnlink entry.Id (bodies own) other.Id (bodies others)
     }
 
 /// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
@@ -3605,7 +3638,8 @@ let private clearTransfer
 /// „ohne Payee“) und im selben Anhängen die Folge an der anderen Seite: BB nimmt sie weg (`TransferCleared`). Ist sie ein
 /// Bankimport, gilt R1 (`transferPartnerBankImportReason`, Ablehnung ohne Ereignis), außer die handelnde Seite ist selbst
 /// ein Bankimport: dann löst BB die Verbindung (`TransferCounterpartUnlinkedInBb`, ledger-xbgv2, Roman 2026-12-13), beide
-/// bleiben als normale Buchungen stehen. Fehlt dafür das eigene Konto im Kassenbuch, `transferUnlinkAccountUnknownText`.
+/// bleiben als normale Buchungen stehen. Ist das Paar durch Verbinden entstanden (ledger-g4d0b), löst BB immer, auch ohne
+/// Bankimport, und die andere Seite trägt ihre Kategorie von vor dem Verbinden (`linkedPairCategory`). Fehlt dafür das eigene Konto im Kassenbuch, `transferUnlinkAccountUnknownText`.
 /// Keine Verknüpfung nötig, kein Push, kein Fehlschlag. Läuft innerhalb von `setEntryCategory`.
 let private clearTransferWithoutYnab
     (now: DateTime)
@@ -3618,31 +3652,28 @@ let private clearTransferWithoutYnab
         match entry.TransferAccountId, partner with
         | Some oldTarget, Some p ->
             let! partnerIsImport = partnerIsBankImport partner
+            let! linkedCategory = linkedPairCategory entry p
+            let unlink (newCategory: CategoryRef option) =
+                async {
+                    let! accounts = Ledger.Persistence.loadAccounts ()
+                    match ledgerAccountNameIn accounts entry.AccountId with
+                    | None -> return Error transferUnlinkAccountUnknownText
+                    | Some ownName ->
+                        return
+                            Ok (
+                                transferPairEvents now entry partner (CounterpartUnlinked (ownName, newCategory))
+                            )
+                }
             let! otherSide =
                 async {
-                    if not partnerIsImport then
+                    match linkedCategory with
+                    | Some newCategory -> return! unlink newCategory
+                    | None when not partnerIsImport ->
                         return Ok (transferPairEvents now entry partner (CounterpartRemoved TransferCleared))
-                    else
+                    | None ->
                         let! selfIsImport = entryIsBankImport entry.Id
-                        if not selfIsImport then
-                            return Error transferPartnerBankImportReason
-                        else
-                            let! accounts = Ledger.Persistence.loadAccounts ()
-                            match ledgerAccountNameIn accounts entry.AccountId with
-                            | None -> return Error transferUnlinkAccountUnknownText
-                            | Some ownName ->
-                                return
-                                    Ok [
-                                        reviewMarkEvent p.Id now UserInBb (
-                                            TransferCounterpartUnlinkedInBb {
-                                                PartnerEntryId = entry.Id
-                                                PartnerAccountName = ownName
-                                                OldTransferAccountId = p.TransferAccountId
-                                                OldPayee = p.Payee
-                                                NewPayee = p.PayeeBeforeTransfer |> Option.orElse p.Payee
-                                            }
-                                        )
-                                    ]
+                        if not selfIsImport then return Error transferPartnerBankImportReason
+                        else return! unlink None
                 }
             match otherSide with
             | Error reason -> return Error reason
@@ -3664,7 +3695,7 @@ let private clearTransferWithoutYnab
                         { Previous = entry.Category |> Option.map (categoryChoiceOf names)
                           Change = CategoryChanged
                           WriteBack = CategoryNotSent
-                          PreviousTransferAccountId = Some oldTarget }
+                          PreviousTransferAccountId = Some oldTarget; LinkedCounterpartDate = None }
         | _ ->
             let! refusal = removalRefusalWithoutYnab splitCounterpartTransferReason entry partner
             return Error (refusal |> Option.defaultValue transferPartnerUnknownReason)
@@ -3716,7 +3747,7 @@ let setEntryCategory
                         let previous = entry.Category |> Option.map (categoryChoiceOf names)
 
                         if categorizationIdentity entry.Category entry.Splits = categorizationIdentity newCategory [] then
-                            return Ok { Previous = previous; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None }
+                            return Ok { Previous = previous; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
                         else
                             do!
                                 Ledger.Persistence.appendAndApply [
@@ -3735,7 +3766,7 @@ let setEntryCategory
 
                             let baseline = categoryBaseline entry (entry.Category, entry.Splits)
                             let! writeBack = pushCategory now push entry baseline target
-                            return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None }
+                            return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
         }
     )
 
@@ -4682,7 +4713,7 @@ let private changeSplits
                                     <> categorizationIdentity newCategory newSplits
 
                                 if not categorizationChanged && not amountChanged then
-                                    return Ok { Previous = previous; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None }
+                                    return Ok { Previous = previous; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
                                 elif entry.PendingReplacement |> Option.exists (fun p -> p.Kind = Replace) then
                                     // ledger-f8bjm: YNAB hält unter der Ersatz-import_id vielleicht schon
                                     // den gesendeten Stand. Ein anderer Inhalt bekäme 409 und gälte als
@@ -4777,7 +4808,7 @@ let private changeSplits
                                                                 (if amountChanged then splitAndAmountPushSubject else splitPushSubject)
                                                                 arrived
                                                     }
-                                            return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None }
+                                            return Ok { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
         }
       ))
 

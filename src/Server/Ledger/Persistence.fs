@@ -2681,6 +2681,36 @@ let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCa
                       CreatedAt = row.position }))
     }
 
+[<CLIMutable>]
+type private EntryCreationRow = { id: string; position: int64 }
+
+/// Die Buchungen eines Kassenbuch-Kontos, die BB beim Setzen eines Übertrags vielleicht als andere Seite verbindet
+/// (ledger-g4d0b): jede lebende Buchung des Kontos ohne Verweis auf eine andere Seite, mit der Stelle ihres ersten
+/// Ereignisses. Ob sie passt, entscheidet `Ledger.Domain.transferLinkFor`.
+let loadTransferLinkCandidates (accountId: LedgerAccountId) : Async<TransferLinkCandidate list> =
+    async {
+        let (LedgerAccountId id) = accountId
+        let rows =
+            use conn = Core.getConnection ()
+            conn.Query<EntryCreationRow>(
+                """SELECT le.id, ev.position FROM ledger_entries le
+                   JOIN events ev
+                     ON ev.context = @context AND ev.stream_id = @streamPrefix || le.id AND ev.stream_version = 1
+                   WHERE le.account_id = @account AND le.removed = 0 AND le.transfer_entry_id IS NULL""",
+                {| context = ledgerContext
+                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
+                   account = id.ToString() |}
+            )
+            |> Seq.toList
+        let! entries = rows |> List.map (fun r -> EntryId (Guid.Parse r.id)) |> loadEntries
+        return
+            rows
+            |> List.choose (fun row ->
+                entries
+                |> Map.tryFind (EntryId (Guid.Parse row.id))
+                |> Option.map (fun entry -> { Entry = entry; CreatedAt = row.position }))
+    }
+
 /// Die Buchungen, an denen Rückgängig des Ersetzens frei ist (ledger-xbgv2), mit dem Tag der ersetzten Gegenbuchung:
 /// das jüngste Ereignis am Import ist `EntryTookOverTransferCounterpartOnImport`, und das jüngste an seiner Partnerseite
 /// ist `TransferCounterpartReplacedOnImport` auf den Import. Zwei Abfragen über die wenigen Ereignisse dieser Typen.

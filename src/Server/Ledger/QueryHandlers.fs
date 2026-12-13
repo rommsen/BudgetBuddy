@@ -531,6 +531,7 @@ module ReadModel =
         | TransferCounterpartReplacedOnImport _ -> "Beim Abruf: die andere Seite des Übertrags ist jetzt der Import der Bank"
         | CounterpartTakeoverRevokedInBb _ -> "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
         | TransferCounterpartUnlinkedInBb p -> $"In BB gelöst: der Übertrag mit {p.PartnerAccountName} ist aufgehoben"
+        | TransferCounterpartLinkedInBb p -> $"In BB verbunden: andere Seite eines Übertrags mit {p.PartnerAccountName}"
 
     /// Der Betrag, den ein Ereignis der Buchung gibt (ledger-zfj78, rechte Spalte der Historie nach §7.11): beim
     /// Anlegen der Betrag, bei einer Betragsänderung in BB oder in YNAB der neue. Ereignisse ohne eigenen Betrag der

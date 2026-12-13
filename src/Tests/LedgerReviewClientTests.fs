@@ -113,7 +113,7 @@ let private categorySet (entryId: Guid) : Msg list =
       EntryCategorySet (
           entryId,
           Some (YnabCategoryId food),
-          Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }
+          Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
       ) ]
 
 [<Tests>]
@@ -813,7 +813,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }))
             Expect.isSome changedInDetails.DetailNote "Bestätigung am Feld im Detail"
             let closed, _, external = run CloseDetail changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
@@ -828,7 +828,7 @@ let caseTests =
             let changedInDetails =
                 details
                 |> step (StartSetEntryCategory (idOf cardA, Some (YnabCategoryId food)))
-                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }))
+                |> step (EntryCategorySet (idOf cardA, Some (YnabCategoryId food), Ok { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }))
             let skipped, _, external = run ReviewSkip changedInDetails
             Expect.equal external NoOp "keine Leiste, kein Toast"
             Expect.isNone skipped.DetailNote "Bestätigung weg"
@@ -1302,7 +1302,7 @@ let lastLineTests =
 let private tagesgeld = YnabAccountId (Guid.Parse "0195e800-0000-7000-8000-0000000000bb")
 let private fieldNoteOf (model: Model) = model.Review |> Option.bind (fun r -> r.FieldNote)
 let private changed previous : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }
+    { Previous = previous; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
 let private foodChoice : CategoryChoice = { CategoryId = YnabCategoryId food; CategoryName = "Lebensmittel" }
 
 /// Die Karte bekommt eine Kategorie über den Vorschlag, die Antwort ist da.
@@ -1326,7 +1326,9 @@ let fieldNoteTests =
             Expect.stringContains available.Value "84,20" "Betrag formatiert"
             Expect.equal (reviewCategoryNoteText (Some "Bahn") None) ("Bahn", None) "ohne Verfügbares"
             Expect.equal (reviewCategoryNoteText None (Some (eur 1m))) ("Kategorie entfernt", None) "entfernt"
-            Expect.equal reviewTransferNoteText "Gegenbuchung angelegt" "Übertrag"
+            Expect.equal (transferSetNoteText None) "Gegenbuchung angelegt" "Übertrag"
+            // ledger-g4d0b: ohne YNAB-Ziel mit einer vorhandenen Buchung verbunden.
+            Expect.equal (transferSetNoteText (Some (DateTime(2026, 12, 9)))) "Mit Buchung vom 09.12. verbunden" "verbunden"
 
         testCase "Kategorie auf der Karte: Feld leuchtet, Name und Verfügbares am Feld mit Rückgängig, kein Toast" <| fun () ->
             // Im laufenden Monat, sonst verschiebt sich Verfügbares nicht (siehe `cardBThisMonth`).
@@ -1357,6 +1359,15 @@ let fieldNoteTests =
             let note = (fieldNoteOf after).Value
             Expect.equal (note.Text, note.Available) ("Gegenbuchung angelegt", None) "Text"
             Expect.equal note.Undo (UndoCategory (idOf cardA, Some foodChoice)) "Rückgängig"
+
+        testCase "Übertrag mit vorhandener Buchung verbunden: „Mit Buchung vom <dd.MM.> verbunden“ am Feld, Rückgängig wie sonst" <| fun () ->
+            // ledger-g4d0b
+            let linked = { changed (Some foodChoice) with LinkedCounterpartDate = Some (DateTime(2026, 12, 9)) }
+            let after, _, external = reviewing [ cardA ] |> transferred linked
+            Expect.equal external NoOp "kein Toast"
+            let note = (fieldNoteOf after).Value
+            Expect.equal (note.Text, note.Available) ("Mit Buchung vom 09.12. verbunden", None) "Text"
+            Expect.equal note.Undo (UndoCategory (idOf cardA, Some foodChoice)) "Rückgängig setzt die Kategorie zurück"
 
         testCase "das Leuchten endet nur für die eigene Bestätigung" <| fun () ->
             let after, _, _ = reviewing [ cardB ] |> picked (changed None) (Some (YnabCategoryId food))

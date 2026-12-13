@@ -1172,14 +1172,27 @@ let apply (existing: Entry option) (event: LedgerEvent) : Entry =
 
     | TransferCounterpartUnlinkedInBb p ->
         // ledger-xbgv2: die Verbindung zu einem Bankimport ist gelöst, er bleibt als normale Buchung ohne Kategorie stehen.
+        // ledger-g4d0b: nach dem Verbinden trägt die gelöste Seite die Kategorie von vor dem Verbinden.
         let e = requireExisting ()
         { e with
-            Category = None
+            Category = p.NewCategory
             Splits = []
             TransferAccountId = None
             TransferEntryId = None
             Payee = p.NewPayee
             PayeeBeforeTransfer = None }
+
+    | TransferCounterpartLinkedInBb p ->
+        // ledger-g4d0b: die vorhandene Buchung ist die andere Seite des Übertrags. Gegenkonto und Partnerseite, keine
+        // Kategorie; ihr Payee bleibt und ist der Payee vor dem Übertrag (Aufheben, Lösen). Betrag, Datum, Memo,
+        // Prüfvermerk bleiben.
+        let e = requireExisting ()
+        { e with
+            Category = None
+            Splits = []
+            TransferEntryId = Some p.PartnerEntryId
+            TransferAccountId = p.PartnerYnabAccountId
+            PayeeBeforeTransfer = e.Payee }
 
     | EntryTransferTargetClearedInBb p ->
         // ledger-qvjvs: zurück zur normalen Buchung, mit Kategorie und dem Payee aus BB.
@@ -1323,6 +1336,13 @@ type TransferPairChange =
     /// Ohne YNAB-Ziel wiederhergestellt (ledger-w4r8t): die mit weggenommene andere Seite kommt zurück, eine lebende
     /// bleibt, wie sie ist.
     | CounterpartRestored
+    /// Übertrag ohne YNAB-Ziel gesetzt, und im Kassenbuch-Konto des Ziels steht schon eine passende Buchung
+    /// (`transferLinkFor`, ledger-g4d0b): sie wird die andere Seite. Dazu das YNAB-Konto und der Name des Kontos der Seite,
+    /// an der Roman handelt.
+    | CounterpartLinked of partnerYnabAccount: YnabAccountId option * partnerAccountName: string
+    /// Aufgehoben, und die andere Seite bleibt als normale Buchung stehen (ledger-xbgv2, ledger-g4d0b): mit dem Namen
+    /// des Kontos der Seite, an der Roman handelt, und der Kategorie, die die andere Seite danach trägt.
+    | CounterpartUnlinked of partnerAccountName: string * newCategory: CategoryRef option
 
 /// Die Ereignisse an der anderen Seite eines Übertrags, wenn Roman an `side` handelt (ledger-g6x1m). Die Regel ist
 /// symmetrisch: `side` kann die ursprünglich gesetzte Seite oder die Gegenbuchung sein. `other` ist die andere Seite
@@ -1362,7 +1382,106 @@ let transferPairEvents (now: DateTime) (side: Entry) (other: Entry option) (chan
         [ on o.Id (EntryMemoChangedInBb { OldMemo = o.Memo; NewMemo = memo }) ]
     | CounterpartRestored, Some o when o.Removal.IsSome ->
         [ on o.Id (TransferCounterpartRestoredInBb { PartnerEntryId = side.Id }) ]
+    | CounterpartLinked (partnerYnabAccount, partnerAccountName), Some o ->
+        [ on o.Id (
+              TransferCounterpartLinkedInBb {
+                  PartnerEntryId = side.Id
+                  PartnerYnabAccountId = partnerYnabAccount
+                  PartnerAccountName = partnerAccountName
+                  PreviousCategory = o.Category
+              }) ]
+    | CounterpartUnlinked (partnerAccountName, newCategory), Some o ->
+        [ on o.Id (
+              TransferCounterpartUnlinkedInBb {
+                  PartnerEntryId = side.Id
+                  PartnerAccountName = partnerAccountName
+                  OldTransferAccountId = o.TransferAccountId
+                  OldPayee = o.Payee
+                  NewPayee = o.PayeeBeforeTransfer |> Option.orElse o.Payee
+                  NewCategory = newCategory
+              }) ]
     | _ -> []
+
+// ============================================
+// Übertrag mit einer vorhandenen Buchung verbinden (ledger-g4d0b, ADR 0113 Nachtrag ledger-g4d0b)
+// ============================================
+
+/// Höchstens so viele Kalendertage liegen die beiden Seiten auseinander, damit BB beim Setzen verbindet (Roman,
+/// 2026-12-13: Überweisung Freitag, Eingang Dienstag).
+let transferLinkMaxDays = 4
+
+/// Eine Buchung des Zielkontos, die BB beim Setzen eines Übertrags vielleicht verbindet, mit der Stelle ihres ersten
+/// Ereignisses im Log (kleiner heißt früher angelegt).
+type TransferLinkCandidate = {
+    Entry: Entry
+    CreatedAt: int64
+}
+
+/// Die passende Buchung, die BB beim Setzen eines Übertrags an `side` als andere Seite verbindet, statt eine
+/// Gegenbuchung anzulegen: im Kassenbuch-Konto des Ziels (`targetAccount`), genau der Gegenbetrag, höchstens
+/// `transferLinkMaxDays` Tage davor oder danach, nicht weggenommen (gelöscht, verworfen, zusammengelegt), kein Übertrag
+/// (weder Gegenkonto noch Gegenbuchung), nicht aufgeteilt, keine Wartemarke „doppelt?“ (auch nicht als doppelt
+/// verworfen), nicht `side` selbst. Bei mehreren der kleinste Abstand, bei Gleichstand die früher angelegte. Rein.
+let transferLinkFor (side: Entry) (targetAccount: LedgerAccountId) (candidates: TransferLinkCandidate list) : Entry option =
+    let distance (e: Entry) = abs (e.Date.Date - side.Date.Date).TotalDays
+    candidates
+    |> List.filter (fun c ->
+        let e = c.Entry
+        e.Id <> side.Id
+        && e.AccountId = targetAccount
+        && e.Amount.Currency = side.Amount.Currency
+        && e.Amount.Amount = -side.Amount.Amount
+        && distance e <= float transferLinkMaxDays
+        && e.Removal.IsNone
+        && e.MergedIntoEntryId.IsNone
+        && e.TransferAccountId.IsNone
+        && e.TransferEntryId.IsNone
+        && List.isEmpty e.Splits
+        && e.SplitTransferCounterparts.IsEmpty
+        && e.PossibleDuplicate.IsNone)
+    |> List.sortBy (fun c -> distance c.Entry, c.CreatedAt)
+    |> List.tryHead
+    |> Option.map (fun c -> c.Entry)
+
+/// Formt das Ereignis, wer an einem Übertrag die andere Seite ist? Das jüngste solche Ereignis einer Buchung sagt, wie
+/// sie heute zu ihrer anderen Seite kam (ledger-g4d0b).
+let private shapesTransferPair (body: LedgerEventBody) : bool =
+    match body with
+    | EntryTransferTargetSetInBb _
+    | EntryTransferTargetClearedInBb _
+    | TransferCounterpartAddedInBb _
+    | TransferCounterpartLinkedInBb _
+    | TransferCounterpartUnlinkedInBb _
+    | EntryTookOverTransferCounterpartOnImport _
+    | TransferCounterpartReplacedOnImport _
+    | CounterpartTakeoverRevokedInBb _
+    | EntryTransferCounterpartObservedInYnab _ -> true
+    | _ -> false
+
+/// Ist das Paar aus `side` und `other` durch Verbinden entstanden (ledger-g4d0b), und welche Kategorie trägt `other`
+/// dann nach dem Lösen? `Some`, wenn das jüngste paarbildende Ereignis einer der beiden Seiten
+/// `TransferCounterpartLinkedInBb` auf die andere ist: ist `other` die verbundene Seite, ihre Kategorie von vor dem
+/// Verbinden (`PreviousCategory`); ist `other` die Seite, an der Roman damals den Übertrag gesetzt hat, ihre Kategorie
+/// davor (`OldCategory` des Setzens, das sie zum Übertrag machte). `None`, wenn das Paar anders entstand. Die Ereignisse
+/// je Buchung in ihrer Reihenfolge. Rein.
+let linkedPairCategoryOnUnlink
+    (side: EntryId)
+    (sideEvents: LedgerEventBody list)
+    (other: EntryId)
+    (otherEvents: LedgerEventBody list)
+    : CategoryRef option option =
+    let lastShaping (events: LedgerEventBody list) = events |> List.filter shapesTransferPair |> List.tryLast
+    match lastShaping otherEvents, lastShaping sideEvents with
+    | Some (TransferCounterpartLinkedInBb p), _ when p.PartnerEntryId = side -> Some p.PreviousCategory
+    | _, Some (TransferCounterpartLinkedInBb p) when p.PartnerEntryId = other ->
+        otherEvents
+        |> List.choose (fun body ->
+            match body with
+            | EntryTransferTargetSetInBb t when t.OldTransferAccountId.IsNone -> Some t.OldCategory
+            | _ -> None)
+        |> List.tryLast
+        |> Option.orElse (Some None)
+    | _ -> None
 
 // ============================================
 // Der Import ersetzt die Gegenbuchung eines Übertrags (ledger-xbgv2, ADR 0113 Nachtrag ledger-xbgv2)

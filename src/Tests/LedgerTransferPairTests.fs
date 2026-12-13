@@ -492,6 +492,23 @@ let pairCommandTests =
         // Regressionstest (Review nach ledger-g6x1m): Ohne Payee an der Quelle hielt „Erneut senden“ den Fehlschlag für
         // einen Kategorie-Fehlschlag und schickte `category_id = null`; YNAB legte keine Gegenbuchung an, die in BB wartete
         // für immer, der Saldo von B war falsch. Mit Payee deckt der Fall den Zustand der Gegenbuchung nach gescheitertem PUT.
+        // ledger-g4d0b: das Verbinden mit einer vorhandenen Buchung gibt es nur ohne YNAB-Ziel (YNABs API legt beim Setzen
+        // stets eine neue Gegenbuchung an).
+        testCase "mit YNAB-Ziel verbindet BB nie, auch wenn im Zielkonto eine passende Buchung steht" <| fun () ->
+            let setup = freshSetup ()
+            let x, _ = seedSource setup
+            let fitting = setup.Fake.Create(setup.B, 50m, Some "Bank Eingang", None, None, None)
+            mirror setup |> ignore
+            let fittingId = findEntryByLink YnabSystem fitting |> run |> Option.get
+            let before = eventTypesOf fittingId
+            let outcome = setTarget setup x setup.B |> unwrap
+            Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"
+            let counterpart = (entryOf x).TransferEntryId |> Option.get
+            Expect.notEqual counterpart fittingId "zeigt auf eine neue Gegenbuchung"
+            Expect.equal (eventTypesOf counterpart) [ "TransferCounterpartAddedInBb" ] "neu angelegt"
+            Expect.equal (eventTypesOf fittingId) before "die passende Buchung bleibt unberührt"
+            Expect.equal (liveIn setup.B).Length 2 "zwei Buchungen in B"
+
         testCase "scheitert der PUT beim Setzen, wartet die Gegenbuchung; nach Erneut senden und dem Lauf genau eine, verknüpft" <| fun () ->
             for withPayee in [ true; false ] do
                 let label = if withPayee then "mit Payee" else "ohne Payee"

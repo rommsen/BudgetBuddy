@@ -286,7 +286,7 @@ let private startFetch (ports: State.UpdatePorts) (m: State.Model) : State.Model
 
 let private confirmChange (ports: State.UpdatePorts) (m: State.Model) : State.Model =
     let outcome : CategoryChangeOutcome =
-        { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None }
+        { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
     fst (State.updateWith ports (State.LedgerMsg (EntryCategorySet (expense.Id, Some lebensmittelId, Ok outcome))) m)
 
 let private lebensmittelAvailable (m: State.Model) =
