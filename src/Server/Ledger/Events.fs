@@ -373,6 +373,8 @@ type TransferCounterpartRemovalReason =
     | PartnerDiscarded
     /// Roman hat den Übertrag an der Seite aufgehoben, an der er gehandelt hat.
     | TransferCleared
+    /// Der Abruf hat den Import der Bank an die Stelle dieser Gegenbuchung gesetzt (ledger-xbgv2, ohne YNAB-Ziel).
+    | ReplacedByImport
 
 /// BB hat die Gegenbuchung eines Übertrags selbst angelegt (ledger-g6x1m, ADR 0112 Punkt 5, Actor `UserInBb`):
 /// Entstehungs-Ereignis der neuen Seite im Konto des Ziels, im selben Schritt wie `EntryTransferTargetSetInBb` an der
@@ -418,6 +420,51 @@ type TransferCounterpartMovedInBbPayload = {
     OldAccountId: LedgerAccountId
     NewAccountId: LedgerAccountId
     NewAccountName: string
+}
+
+/// Der Abruf hat den Umsatz als andere Seite eines Übertrags übernommen (ledger-xbgv2, ohne YNAB-Ziel, Actor des Imports):
+/// er trat an die Stelle der Gegenbuchung, die BB beim Setzen des Übertrags angelegt hatte. Die Buchung bekommt
+/// Gegenkonto und Partnerseite, keine Kategorie; Payee, Memo, Betrag und Datum der Bank bleiben. Steht im selben Anhängen
+/// nach der Entstehung, mit `TransferCounterpartRemovedInBb` (`ReplacedByImport`) an der ersetzten Gegenbuchung und
+/// `TransferCounterpartReplacedOnImport` an der Partnerseite.
+type EntryTookOverTransferCounterpartOnImportPayload = {
+    PartnerEntryId: EntryId
+    /// Das YNAB-Konto der Partnerseite (wie `TransferAccountId` der ersetzten Gegenbuchung), wird `TransferAccountId`.
+    PartnerYnabAccountId: YnabAccountId option
+    /// Der Name des Kontos der Partnerseite, für die Historie.
+    PartnerAccountName: string
+    ReplacedCounterpartEntryId: EntryId
+    /// Das Datum der ersetzten Gegenbuchung, für den Hinweis „ersetzt die Gegenbuchung vom <Tag>“.
+    ReplacedCounterpartDate: DateTime
+}
+
+/// Die Partnerseite eines Übertrags zeigt nach dem Ersetzen beim Abruf auf den Import statt auf BBs Gegenbuchung
+/// (ledger-xbgv2, Actor des Imports).
+type TransferCounterpartReplacedOnImportPayload = {
+    OldCounterpartEntryId: EntryId
+    NewCounterpartEntryId: EntryId
+}
+
+/// Roman hat das Ersetzen beim Abruf zurückgenommen (ledger-xbgv2, Actor `UserInBb`). Dasselbe Ereignis steht im selben
+/// Anhängen an allen drei Buchungen: am Import (kein Übertrag mehr), an BBs Gegenbuchung (lebt wieder) und an der
+/// Partnerseite (zeigt wieder auf die Gegenbuchung). Am Import folgt `EntryHeldAsPossibleDuplicate` mit der Gegenbuchung
+/// als Treffer.
+type CounterpartTakeoverRevokedInBbPayload = {
+    ImportEntryId: EntryId
+    CounterpartEntryId: EntryId
+    PartnerEntryId: EntryId
+}
+
+/// Roman hat den Übertrag an der Partnerseite aufgehoben, und diese Seite ist ein Bankimport (ledger-xbgv2, ohne YNAB-Ziel,
+/// Actor `UserInBb`): BB nimmt sie nicht weg, sondern löst die Verbindung. Sie wird eine normale Buchung ohne Kategorie
+/// mit ihrem Payee (`NewPayee`: der Payee vor dem Übertrag, sonst der heutige).
+type TransferCounterpartUnlinkedInBbPayload = {
+    PartnerEntryId: EntryId
+    /// Der Name des Kontos der Partnerseite, für die Historie.
+    PartnerAccountName: string
+    OldTransferAccountId: YnabAccountId option
+    OldPayee: string option
+    NewPayee: string option
 }
 
 /// Roman hat einen Übertrag in BB wieder zur normalen Buchung gemacht (ledger-qvjvs, Actor
@@ -732,6 +779,14 @@ type LedgerEventBody =
     | TransferCounterpartRestoredInBb of TransferCounterpartRestoredInBbPayload
     /// BB hat die andere Seite eines Übertrags beim Zielwechsel ins neue Konto verschoben (ledger-g6x1m). Entscheidung.
     | TransferCounterpartMovedInBb of TransferCounterpartMovedInBbPayload
+    /// Der Abruf hat den Umsatz als andere Seite eines Übertrags übernommen (ledger-xbgv2). Entscheidung des Imports.
+    | EntryTookOverTransferCounterpartOnImport of EntryTookOverTransferCounterpartOnImportPayload
+    /// Die Partnerseite zeigt nach dem Ersetzen auf den Import (ledger-xbgv2). Entscheidung des Imports.
+    | TransferCounterpartReplacedOnImport of TransferCounterpartReplacedOnImportPayload
+    /// Das Ersetzen beim Abruf ist zurückgenommen (ledger-xbgv2), an allen drei Buchungen. Entscheidung.
+    | CounterpartTakeoverRevokedInBb of CounterpartTakeoverRevokedInBbPayload
+    /// Die Verbindung zu einer Partnerseite, die ein Bankimport ist, ist gelöst (ledger-xbgv2). Entscheidung.
+    | TransferCounterpartUnlinkedInBb of TransferCounterpartUnlinkedInBbPayload
 
 // ============================================
 // Entscheidungs-Familie: noch reservierter Name
@@ -822,6 +877,10 @@ let eventTypeName (body: LedgerEventBody) : string =
     | TransferCounterpartRemovedInBb _ -> "TransferCounterpartRemovedInBb"
     | TransferCounterpartRestoredInBb _ -> "TransferCounterpartRestoredInBb"
     | TransferCounterpartMovedInBb _ -> "TransferCounterpartMovedInBb"
+    | EntryTookOverTransferCounterpartOnImport _ -> "EntryTookOverTransferCounterpartOnImport"
+    | TransferCounterpartReplacedOnImport _ -> "TransferCounterpartReplacedOnImport"
+    | CounterpartTakeoverRevokedInBb _ -> "CounterpartTakeoverRevokedInBb"
+    | TransferCounterpartUnlinkedInBb _ -> "TransferCounterpartUnlinkedInBb"
 
 /// Die Typnamen der Ereignisse, die Kategorie oder Splits einer Buchung setzen oder ändern
 /// (ledger-v6s7c, Lesepfad „aus Bestellnummer“): das jüngste davon nennt, woher die heutige
@@ -838,7 +897,10 @@ let categorySettingEventTypes : string list =
       EntryTransferTargetSetInBb Unchecked.defaultof<_>
       EntryTransferTargetClearedInBb Unchecked.defaultof<_>
       // ledger-g6x1m: Entstehung der Gegenbuchung, legt wie jedes Entstehungs-Ereignis die erste Kategorisierung fest.
-      TransferCounterpartAddedInBb Unchecked.defaultof<_> ]
+      TransferCounterpartAddedInBb Unchecked.defaultof<_>
+      // ledger-xbgv2: das Ersetzen beim Abruf und das Lösen nehmen die Kategorie weg.
+      EntryTookOverTransferCounterpartOnImport Unchecked.defaultof<_>
+      TransferCounterpartUnlinkedInBb Unchecked.defaultof<_> ]
     |> List.map eventTypeName
 
 /// Die Schema-Version, mit der ein Ereignis heute geschrieben wird. Aendert sich die
@@ -906,6 +968,10 @@ let schemaVersion (body: LedgerEventBody) : int =
     | TransferCounterpartRemovedInBb _ -> 1
     | TransferCounterpartRestoredInBb _ -> 1
     | TransferCounterpartMovedInBb _ -> 1
+    | EntryTookOverTransferCounterpartOnImport _ -> 1
+    | TransferCounterpartReplacedOnImport _ -> 1
+    | CounterpartTakeoverRevokedInBb _ -> 1
+    | TransferCounterpartUnlinkedInBb _ -> 1
 
 // ============================================
 // JSON-Codecs
@@ -1542,6 +1608,7 @@ module Codec =
         | PartnerDeleted -> "PartnerDeleted"
         | PartnerDiscarded -> "PartnerDiscarded"
         | TransferCleared -> "TransferCleared"
+        | ReplacedByImport -> "ReplacedByImport"
         |> Encode.string
 
     let private decodeRemovalReason : Decoder<TransferCounterpartRemovalReason> =
@@ -1551,6 +1618,7 @@ module Codec =
             | "PartnerDeleted" -> Decode.succeed PartnerDeleted
             | "PartnerDiscarded" -> Decode.succeed PartnerDiscarded
             | "TransferCleared" -> Decode.succeed TransferCleared
+            | "ReplacedByImport" -> Decode.succeed ReplacedByImport
             | other -> Decode.fail $"Unbekannter Grund für das Wegnehmen: {other}")
 
     let encodeCounterpartAddedInBb (p: TransferCounterpartAddedInBbPayload) =
@@ -1602,6 +1670,68 @@ module Codec =
 
     let decodeCounterpartRestoredInBb : Decoder<TransferCounterpartRestoredInBbPayload> =
         Decode.object (fun get -> { PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId })
+
+    let encodeTookOverCounterpart (p: EntryTookOverTransferCounterpartOnImportPayload) =
+        Encode.object [
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "partnerYnabAccountId", encodeOption encodeYnabAccountId p.PartnerYnabAccountId
+            "partnerAccountName", Encode.string p.PartnerAccountName
+            "replacedCounterpartEntryId", encodeEntryId p.ReplacedCounterpartEntryId
+            "replacedCounterpartDate", encodeDate p.ReplacedCounterpartDate
+        ]
+
+    let decodeTookOverCounterpart : Decoder<EntryTookOverTransferCounterpartOnImportPayload> =
+        Decode.object (fun get -> {
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            PartnerYnabAccountId = get.Optional.Field "partnerYnabAccountId" decodeYnabAccountId
+            PartnerAccountName = get.Required.Field "partnerAccountName" Decode.string
+            ReplacedCounterpartEntryId = get.Required.Field "replacedCounterpartEntryId" decodeEntryId
+            ReplacedCounterpartDate = get.Required.Field "replacedCounterpartDate" decodeDate
+        })
+
+    let encodeCounterpartReplacedOnImport (p: TransferCounterpartReplacedOnImportPayload) =
+        Encode.object [
+            "oldCounterpartEntryId", encodeEntryId p.OldCounterpartEntryId
+            "newCounterpartEntryId", encodeEntryId p.NewCounterpartEntryId
+        ]
+
+    let decodeCounterpartReplacedOnImport : Decoder<TransferCounterpartReplacedOnImportPayload> =
+        Decode.object (fun get -> {
+            OldCounterpartEntryId = get.Required.Field "oldCounterpartEntryId" decodeEntryId
+            NewCounterpartEntryId = get.Required.Field "newCounterpartEntryId" decodeEntryId
+        })
+
+    let encodeTakeoverRevoked (p: CounterpartTakeoverRevokedInBbPayload) =
+        Encode.object [
+            "importEntryId", encodeEntryId p.ImportEntryId
+            "counterpartEntryId", encodeEntryId p.CounterpartEntryId
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+        ]
+
+    let decodeTakeoverRevoked : Decoder<CounterpartTakeoverRevokedInBbPayload> =
+        Decode.object (fun get -> {
+            ImportEntryId = get.Required.Field "importEntryId" decodeEntryId
+            CounterpartEntryId = get.Required.Field "counterpartEntryId" decodeEntryId
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+        })
+
+    let encodeCounterpartUnlinked (p: TransferCounterpartUnlinkedInBbPayload) =
+        Encode.object [
+            "partnerEntryId", encodeEntryId p.PartnerEntryId
+            "partnerAccountName", Encode.string p.PartnerAccountName
+            "oldTransferAccountId", encodeOption encodeYnabAccountId p.OldTransferAccountId
+            "oldPayee", encodeOptionalString p.OldPayee
+            "newPayee", encodeOptionalString p.NewPayee
+        ]
+
+    let decodeCounterpartUnlinked : Decoder<TransferCounterpartUnlinkedInBbPayload> =
+        Decode.object (fun get -> {
+            PartnerEntryId = get.Required.Field "partnerEntryId" decodeEntryId
+            PartnerAccountName = get.Required.Field "partnerAccountName" Decode.string
+            OldTransferAccountId = get.Optional.Field "oldTransferAccountId" decodeYnabAccountId
+            OldPayee = get.Optional.Field "oldPayee" Decode.string
+            NewPayee = get.Optional.Field "newPayee" Decode.string
+        })
 
     let encodeCounterpartMovedInBb (p: TransferCounterpartMovedInBbPayload) =
         Encode.object [
@@ -1942,6 +2072,10 @@ let encodePayload (body: LedgerEventBody) : string =
         | TransferCounterpartRemovedInBb p -> Codec.encodeCounterpartRemovedInBb p
         | TransferCounterpartRestoredInBb p -> Codec.encodeCounterpartRestoredInBb p
         | TransferCounterpartMovedInBb p -> Codec.encodeCounterpartMovedInBb p
+        | EntryTookOverTransferCounterpartOnImport p -> Codec.encodeTookOverCounterpart p
+        | TransferCounterpartReplacedOnImport p -> Codec.encodeCounterpartReplacedOnImport p
+        | CounterpartTakeoverRevokedInBb p -> Codec.encodeTakeoverRevoked p
+        | TransferCounterpartUnlinkedInBb p -> Codec.encodeCounterpartUnlinked p
     Encode.toString 0 json
 
 /// Liest eine gespeicherte Payload zurueck. Typname und Schema-Version zusammen
@@ -2040,6 +2174,14 @@ let decodePayload (eventType: string) (version: int) (payload: string) : Result<
         Decode.fromString Codec.decodeCounterpartRestoredInBb payload |> Result.map TransferCounterpartRestoredInBb
     | "TransferCounterpartMovedInBb", 1 ->
         Decode.fromString Codec.decodeCounterpartMovedInBb payload |> Result.map TransferCounterpartMovedInBb
+    | "EntryTookOverTransferCounterpartOnImport", 1 ->
+        Decode.fromString Codec.decodeTookOverCounterpart payload |> Result.map EntryTookOverTransferCounterpartOnImport
+    | "TransferCounterpartReplacedOnImport", 1 ->
+        Decode.fromString Codec.decodeCounterpartReplacedOnImport payload |> Result.map TransferCounterpartReplacedOnImport
+    | "CounterpartTakeoverRevokedInBb", 1 ->
+        Decode.fromString Codec.decodeTakeoverRevoked payload |> Result.map CounterpartTakeoverRevokedInBb
+    | "TransferCounterpartUnlinkedInBb", 1 ->
+        Decode.fromString Codec.decodeCounterpartUnlinked payload |> Result.map TransferCounterpartUnlinkedInBb
     | "EntryTransferTargetClearedInBb", 1 ->
         Decode.fromString Codec.decodeTransferTargetClearedInBb payload |> Result.map EntryTransferTargetClearedInBb
     | "EntryDiscardedInBb", 1 ->

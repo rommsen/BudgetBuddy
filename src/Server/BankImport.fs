@@ -178,7 +178,7 @@ let missingAccountIdMessage =
 let possibleDuplicateReason (matched: Ledger.Persistence.DuplicateCandidate) : string =
     let day = matched.Date.ToString("dd.MM.yyyy")
     if matched.TransferAccountId.IsSome || matched.TransferEntryId.IsSome then
-        $"Im Kassenbuch steht ein Übertrag mit gleichem Betrag am {day}."
+        transferDuplicateReason matched.Date
     else
         let payee = matched.Payee |> Option.defaultValue "ohne Payee"
         $"Im Kassenbuch steht schon eine Buchung mit gleichem Betrag am {day} bei {payee}."
@@ -260,10 +260,12 @@ let holdOf (matched: Ledger.Persistence.DuplicateCandidate) : EntryHeldAsPossibl
 /// Baut aus dem vorbereiteten Push die Kassenbuch-Kandidaten. Payee und Memo kommen aus dem
 /// tatsächlich vorbereiteten Request (`p.Request`), sonst sähe der nächste Spiegel-Lauf ein falsches
 /// Kopfdaten-Ereignis (ledger-qvt84); die Herkunft (bei Comdirect die rohe Reference) kommt aus dem
-/// Schema der Quelle. Rein.
+/// Schema der Quelle. Ohne Wartemarke aus der Prüfung der Quelle (`sourceHolds`) darf ein Umsatz eine offene Gegenbuchung
+/// ersetzen (ledger-xbgv2, `MayReplaceCounterpart`). Rein.
 let candidatesOf
     (scheme: ImportScheme)
     (holds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>)
+    (sourceHolds: Map<TransactionId, EntryHeldAsPossibleDuplicatePayload>)
     (transactions: SyncTransaction list)
     (prepared: Ynab.PrepareResult)
     : LedgerCommands.ImportCandidate list =
@@ -282,6 +284,7 @@ let candidatesOf
             Memo = Some p.Request.Memo
             ReviewSteps = tx.ReviewSteps
             Hold = Map.tryFind p.TransactionId holds
+            MayReplaceCounterpart = not (Map.containsKey p.TransactionId sourceHolds)
         } : LedgerCommands.ImportCandidate))
 
 /// Die Zahlen des Abrufs aus Plan, Vorbereitung und Push-Ergebnis (ADR 0093 Punkt 10). Rein.
@@ -295,14 +298,22 @@ let countsOf
         |> List.filter (fun tx ->
             match Map.tryFind tx.Transaction.Id outcomes with
             | Some (LedgerCommands.Linked _ | LedgerCommands.WrittenNotLinked _ | LedgerCommands.BookedInBbOnly _) -> true
-            | Some (LedgerCommands.HeldAsPossibleDuplicate _) -> true
+            | Some (LedgerCommands.HeldAsPossibleDuplicate _ | LedgerCommands.ReplacedTransferCounterpart _) -> true
             | _ -> false)
+    // Ein Umsatz, der die Gegenbuchung eines Übertrags ersetzt hat (ledger-xbgv2), ist gebucht, aber ohne Regel,
+    // Bestellnummer und Kategorie: ein Übertrag hat keine.
+    let categorized =
+        booked
+        |> List.filter (fun tx ->
+            match Map.tryFind tx.Transaction.Id outcomes with
+            | Some (LedgerCommands.ReplacedTransferCounterpart _) -> false
+            | _ -> true)
     let countOutcomes predicate = outcomes |> Map.filter (fun _ o -> predicate o) |> Map.count
     {
         NewEntries = booked.Length
-        ByRule = booked |> List.filter (fun tx -> tx.MatchedRuleId.IsSome) |> List.length
-        ByOrderId = booked |> List.filter (fun tx -> tx.SuggestedByOrderId.IsSome) |> List.length
-        WithoutCategory = booked |> List.filter (fun tx -> tx.CategoryId.IsNone) |> List.length
+        ByRule = categorized |> List.filter (fun tx -> tx.MatchedRuleId.IsSome) |> List.length
+        ByOrderId = categorized |> List.filter (fun tx -> tx.SuggestedByOrderId.IsSome) |> List.length
+        WithoutCategory = categorized |> List.filter (fun tx -> tx.CategoryId.IsNone) |> List.length
         SafeDuplicatesSkipped = plan.SafeDuplicatesSkipped
         Held = countOutcomes (function LedgerCommands.HeldAsPossibleDuplicate _ -> true | _ -> false)
         NotInYnab = countOutcomes (function LedgerCommands.WrittenNotLinked _ -> true | _ -> false)
@@ -380,7 +391,7 @@ let private bookFetchedInto
                     // Abgelehnte Übertrags-Splits gibt es hier nicht: die Regeln setzen keine Splits.
                     let prepared =
                         Ynab.prepareTransactions scheme.ImportIdOf scheme.MemoOf request.Today resolved.YnabAccountId Map.empty toPush
-                    let candidates = candidatesOf scheme holds toPush prepared
+                    let candidates = candidatesOf scheme holds check.Holds toPush prepared
                     let! result =
                         ports.BookImports
                             request.Now

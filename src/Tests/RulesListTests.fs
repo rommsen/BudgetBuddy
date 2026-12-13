@@ -855,7 +855,7 @@ let entryFormTests =
                   ReviewMarkWriteBackFailure = None; CategorizationWriteBackFailure = None; FlagWriteBackFailure = None
                   MemoWriteBackFailure = None; AmountWriteBackFailure = None; AmountLockReason = None
                   PayeeWriteBackFailure = None; LinkedToYnab = true; AwaitsYnab = false; PushToYnabFailure = None; SplitLocks = None
-                  ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false }
+                  ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
             let withDetail = { model with Ledger = { model.Ledger with DetailFor = Some ledgerEntry } }
             let _, cmd = State.update (State.LedgerMsg (Components.Ledger.Types.RuleFromEntryRequested entryId)) withDetail
             let sent = dispatched cmd
@@ -884,7 +884,7 @@ let entryFormTests =
                   ReviewMarkWriteBackFailure = None; CategorizationWriteBackFailure = None; FlagWriteBackFailure = None
                   MemoWriteBackFailure = None; AmountWriteBackFailure = None; AmountLockReason = None
                   PayeeWriteBackFailure = None; LinkedToYnab = true; AwaitsYnab = false; PushToYnabFailure = None; SplitLocks = None
-                  ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false }
+                  ExternalLinks = []; PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
             let ledgerStep msg model = let m, _, _ = Components.Ledger.State.update msg model in m
             let opened = ledgerStep Components.Ledger.Types.ReviewOpened (fst (Components.Ledger.State.init ()))
             let onSecondCard =

@@ -1600,6 +1600,44 @@ let restoreDiscardedDuplicate (now: DateTime) (entryId: EntryId) : Async<Result<
     )
 
 // ============================================
+// Rückgängig des Ersetzens beim Abruf (ledger-xbgv2, ADR 0113 Nachtrag ledger-xbgv2)
+// ============================================
+
+/// Rückgängig, nachdem der Abruf mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt hat (ledger-xbgv2, Actor
+/// `UserInBb`): BBs Gegenbuchung lebt wieder und ist Partner der Partnerseite, die Buchung ist kein Übertrag mehr und
+/// wartet als „doppelt?“ mit der Gegenbuchung als Treffer (`counterpartTakeoverRevokedEvents`, ein Anhängen). Nur solange
+/// seit dem Ersetzen an der Buchung und an der Partnerseite nichts geändert wurde (`counterpartTakeoverUndo`); sonst
+/// Ablehnung ohne Ereignis mit `counterpartTakeoverChangedText`. Kein YNAB-Aufruf: ersetzt wird nur ohne YNAB-Ziel. Unter
+/// der Schreib-Sperre.
+let revokeCounterpartTakeover (now: DateTime) (entryId: EntryId) : Async<Result<unit, string>> =
+    WriteGuard.exclusive (
+        async {
+            match! Ledger.Persistence.loadEntry entryId with
+            | None -> return Error "Buchung nicht gefunden"
+            | Some _ ->
+                let! recorded = Ledger.Persistence.loadEventsForEntry entryId
+                let bodies = recorded |> List.map (fun r -> r.Event.Body)
+                let takeover =
+                    bodies
+                    |> List.tryPick (function
+                        | EntryTookOverTransferCounterpartOnImport p -> Some p
+                        | _ -> None)
+                match takeover with
+                | None -> return Error counterpartTakeoverMissingText
+                | Some p ->
+                    let! partnerEvents = Ledger.Persistence.loadEventsForEntry p.PartnerEntryId
+                    let! counterpart = Ledger.Persistence.loadEntry p.ReplacedCounterpartEntryId
+                    let partnerLast = partnerEvents |> List.tryLast |> Option.map (fun r -> r.Event.Body)
+                    match counterpartTakeoverUndo entryId bodies partnerLast counterpart, counterpart with
+                    | Error reason, _ -> return Error reason
+                    | Ok _, None -> return Error counterpartTakeoverChangedText
+                    | Ok p, Some counterpart ->
+                        do! Ledger.Persistence.appendAndApply (counterpartTakeoverRevokedEvents now entryId counterpart p.PartnerEntryId)
+                        return Ok ()
+        }
+    )
+
+// ============================================
 // Import-Push: Kassenbuch zuerst, dann YNAB, dann Verknüpfung (ADR 0021, Teil 2)
 // ============================================
 
@@ -1627,6 +1665,10 @@ type ImportCandidate = {
     /// Gesetzt, wenn der Abruf die neue Buchung als unsicheres Duplikat zurückhält (ADR 0093
     /// Punkt 3): dann folgt der Entstehung `EntryHeldAsPossibleDuplicate` statt des Pushs.
     Hold: EntryHeldAsPossibleDuplicatePayload option
+    /// Darf die neue Buchung ohne YNAB-Ziel eine offene Gegenbuchung im Konto ersetzen (ledger-xbgv2)? Der Abruf setzt es
+    /// für jeden Umsatz ohne Wartemarke aus der Prüfung seiner Quelle (bei der ING „Bei der ING geändert?“); eine
+    /// Wartemarke der Duplikatprüfung schließt es nicht aus, das Ersetzen geht ihr vor.
+    MayReplaceCounterpart: bool
 }
 
 /// Wie eine einzelne Buchung aus einem Push-Versuch hervorgegangen ist.
@@ -1653,6 +1695,9 @@ type ImportPushOutcome =
     | LedgerWriteFailed of string
     /// Neu gebucht und als unsicheres Duplikat zurückgehalten, nicht gesendet (ADR 0093 Punkt 3).
     | HeldAsPossibleDuplicate of EntryId
+    /// Ohne YNAB-Ziel neu gebucht als andere Seite eines Übertrags, an der Stelle der offenen Gegenbuchung, die BB beim
+    /// Setzen angelegt hatte (ledger-xbgv2). Zählt als gebucht, nicht als „Vielleicht doppelt“.
+    | ReplacedTransferCounterpart of EntryId
     /// Schon im Kassenbuch und wartend oder verworfen: kein Ereignis, nicht gesendet (ADR 0093
     /// Punkt 7, `knownImportDecision`). Ohne YNAB-Ziel auch eine schon gebuchte, nicht verknüpfte
     /// Buchung, die mit Ziel erneut ginge (banking-import-m7b3z).
@@ -1721,6 +1766,35 @@ let private appendSafely (what: string) (events: LedgerEvent list) : Async<bool>
             return false
     }
 
+/// Die offenen Gegenbuchungen, die neue Umsätze ohne YNAB-Ziel ersetzen (ledger-xbgv2, `assignCounterpartTakeovers`):
+/// je `import_id` die Gegenbuchung, ihre Partnerseite und der Name des Kontos der Partnerseite. Mit YNAB-Ziel
+/// (`withoutTarget = false`) oder ohne Kandidaten leer, ohne Abfrage.
+let private counterpartTakeoversOf
+    (withoutTarget: bool)
+    (accountId: LedgerAccountId)
+    (candidates: ImportCandidate list)
+    : Async<Map<string, Entry * Entry * string>> =
+    async {
+        if not withoutTarget || candidates.IsEmpty then
+            return Map.empty
+        else
+            let! counterparts = Ledger.Persistence.loadCounterpartCandidates accountId
+            if counterparts |> List.exists isOpenCounterpart |> not then
+                return Map.empty
+            else
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let accountName (id: LedgerAccountId) =
+                    accounts |> List.tryFind (fun a -> a.Id = id) |> Option.map (fun a -> a.Name) |> Option.defaultValue "Konto"
+                let imports =
+                    candidates
+                    |> List.map (fun c -> { Key = c.Prepared.ImportId; AccountId = accountId; Amount = c.Amount; Date = c.Date })
+                return
+                    assignCounterpartTakeovers counterparts imports
+                    |> Map.map (fun _ c ->
+                        let partner = c.Partner |> Option.get
+                        c.Entry, partner, accountName partner.AccountId)
+    }
+
 /// Kassenbuch zuerst, dann Push, dann Verknüpfung (ADR 0021), für den Import-Push
 /// einer Bank. Entstehung, Wartemarke, Verknüpfung und Push-Fehlschlag tragen den Actor der Herkunft
 /// (`importActorOf`), die Ereignisse der Review-Schritte ihren eigenen. `push` postet genau die übergebene, vorbereitete Liste
@@ -1781,6 +1855,14 @@ let pushBankImports
                         Ledger.Persistence.findEntriesByLinks ImportIdSystem (candidates |> List.map (fun c -> c.Prepared.ImportId))
                     let! knownEntries = Ledger.Persistence.loadEntries (knownIds |> Map.toList |> List.map snd)
 
+                    // Ohne YNAB-Ziel ersetzt ein neuer Umsatz die offene Gegenbuchung eines Übertrags im Konto (ledger-xbgv2),
+                    // unter derselben Sperre wie das Schreiben: kein Befehl ändert die Gegenbuchung dazwischen.
+                    let! takeovers =
+                        counterpartTakeoversOf
+                            (push.IsNone)
+                            accountId
+                            (candidates |> List.filter (fun c -> c.MayReplaceCounterpart && not (knownIds.ContainsKey c.Prepared.ImportId)))
+
                     let! writeResults =
                         candidates
                         |> List.map (fun candidate ->
@@ -1803,6 +1885,7 @@ let pushBankImports
                                     | None -> return candidate, WriteFailed "Buchung zur ImportId nicht lesbar"
                                 | None ->
                                     let entryId = newEntryId ()
+                                    let takeover = Map.tryFind prepared.ImportId takeovers
                                     let creation =
                                         recordImportPush resolveCategoryName {
                                             EntryId = entryId
@@ -1811,26 +1894,38 @@ let pushBankImports
                                             Origin = candidate.Origin
                                             Date = candidate.Date
                                             Amount = candidate.Amount
-                                            Payee = candidate.Payee
+                                            // Als andere Seite eines Übertrags (ledger-xbgv2) der Payee der Bank ohne
+                                            // Regel-Override, und keine Regel: ein Übertrag hat keine Kategorie.
+                                            Payee =
+                                                match takeover with
+                                                | Some _ -> Some (Server.PayeeFormatting.resolvePayeeName None candidate.RawPayee)
+                                                | None -> candidate.Payee
                                             RawPayee = candidate.RawPayee
                                             Memo = candidate.Memo
                                             PushedAt = now
-                                            ReviewSteps = candidate.ReviewSteps
+                                            ReviewSteps = if takeover.IsSome then [] else candidate.ReviewSteps
                                             // Kein Flag beim Import: "Lena fragen" geht im Kassenbuch (ADR 0093).
                                             LenaFlagColor = None
                                         }
                                     let hold =
-                                        candidate.Hold
-                                        |> Option.map (fun payload ->
-                                            { EntryId = entryId
-                                              OccurredAt = now
-                                              Actor = importActorOf candidate.Origin
-                                              Body = EntryHeldAsPossibleDuplicate payload })
-                                        |> Option.toList
+                                        match takeover with
+                                        | Some (counterpart, partner, partnerAccountName) ->
+                                            counterpartTakeoverEvents
+                                                now (importActorOf candidate.Origin) entryId counterpart partner partnerAccountName
+                                        | None ->
+                                            candidate.Hold
+                                            |> Option.map (fun payload ->
+                                                { EntryId = entryId
+                                                  OccurredAt = now
+                                                  Actor = importActorOf candidate.Origin
+                                                  Body = EntryHeldAsPossibleDuplicate payload })
+                                            |> Option.toList
 
                                     try
                                         do! Ledger.Persistence.appendAndApply (creation @ hold)
-                                        if candidate.Hold.IsSome then
+                                        if takeover.IsSome then
+                                            return candidate, NotToSend (ReplacedTransferCounterpart entryId)
+                                        elif candidate.Hold.IsSome then
                                             return candidate, NotToSend (HeldAsPossibleDuplicate entryId)
                                         else
                                             return candidate, ToSend (entryId, None)
@@ -3508,8 +3603,9 @@ let private clearTransfer
 
 /// Der Weg zurück ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4), ein eigener Zweig neben `clearTransfer`: BB muss die
 /// andere Seite kennen (`removalRefusalWithoutYnab`: an der Gegenbuchung einer Split-Zeile `splitCounterpartTransferReason`,
-/// sonst `transferPartnerUnknownReason`), R1 gilt wie mit Ziel. Dann `EntryTransferTargetClearedInBb`
-/// (Payee von vor dem Übertrag, ohne ihn „ohne Payee“) und im selben Anhängen das Wegnehmen der anderen Seite. Keine
+/// sonst `transferPartnerUnknownReason`). Dann `EntryTransferTargetClearedInBb` (Payee von vor dem Übertrag, ohne ihn
+/// „ohne Payee“) und im selben Anhängen das Wegnehmen der anderen Seite; ist sie ein Bankimport, löst BB stattdessen die
+/// Verbindung (`TransferCounterpartUnlinkedInBb`, ledger-xbgv2), R1 fürs Aufheben gilt ohne Ziel nicht. Keine
 /// Verknüpfung nötig, kein Push, kein Fehlschlag. Läuft innerhalb von `setEntryCategory`.
 let private clearTransferWithoutYnab
     (now: DateTime)
@@ -3520,10 +3616,40 @@ let private clearTransferWithoutYnab
     async {
         let! partner = loadPairPartner entry
         match entry.TransferAccountId, partner with
-        | Some oldTarget, Some _ ->
+        | Some oldTarget, Some p ->
             let! partnerIsImport = partnerIsBankImport partner
             if partnerIsImport then
-                return Error transferPartnerBankImportReason
+                // ledger-xbgv2: die andere Seite ist ein Bankimport. BB nimmt sie nicht weg, sondern löst die Verbindung;
+                // sie bleibt als normale Buchung ohne Kategorie mit ihrem Payee stehen (R1 fürs Aufheben entfällt ohne Ziel).
+                let! accounts = Ledger.Persistence.loadAccounts ()
+                let ownName =
+                    accounts |> List.tryFind (fun a -> a.Id = entry.AccountId) |> Option.map (fun a -> a.Name) |> Option.defaultValue "Konto"
+                do!
+                    Ledger.Persistence.appendAndApply [
+                        reviewMarkEvent entry.Id now UserInBb (
+                            EntryTransferTargetClearedInBb {
+                                OldTransferAccountId = oldTarget
+                                NewCategory = newCategory
+                                OldPayee = entry.Payee
+                                NewPayee = entry.PayeeBeforeTransfer
+                            }
+                        )
+                        reviewMarkEvent p.Id now UserInBb (
+                            TransferCounterpartUnlinkedInBb {
+                                PartnerEntryId = entry.Id
+                                PartnerAccountName = ownName
+                                OldTransferAccountId = p.TransferAccountId
+                                OldPayee = p.Payee
+                                NewPayee = p.PayeeBeforeTransfer |> Option.orElse p.Payee
+                            }
+                        )
+                    ]
+                return
+                    Ok
+                        { Previous = entry.Category |> Option.map (categoryChoiceOf names)
+                          Change = CategoryChanged
+                          WriteBack = CategoryNotSent
+                          PreviousTransferAccountId = Some oldTarget }
             else
                 do!
                     Ledger.Persistence.appendAndApply (

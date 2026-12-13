@@ -183,7 +183,7 @@ let private pendingReplacement : LedgerEntryView =
       SplitLocks = Some { CannotSplitReason = None; CannotChangeReason = None; ReplacementPending = true }
       ExternalLinks = []
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 [<Tests>]
 let ledgerTests =

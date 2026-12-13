@@ -1661,6 +1661,17 @@ let private categoryField (dispatch: Msg -> unit) (model: Model) (entry: LedgerE
             ]
         ]
         detailNoteView dispatch model entry AtCategory
+        // ledger-xbgv2: derselbe Hinweis wie auf der Karte, als Zeile unter der Kategorie.
+        match counterpartTakeoverHint entry with
+        | Some (text, link) ->
+            Html.div [
+                prop.custom ("data-testid", "detail-takeover")
+                prop.className $"px-4 detail-inset py-1.5 border-b {Tokens.Borders.subtle}"
+                prop.children [
+                    Feedback.fieldNote text (Some { Label = link; OnClick = fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id) })
+                ]
+            ]
+        | None -> ()
         match categoryCardLinesFor model entry with
         | [] -> ()
         | lines ->
@@ -5551,6 +5562,12 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
             | SplitLinkFree -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkFree openSplit)
             | SplitLinkLocked reason -> ReviewCard.fieldLink "review-split" "Aufteilen" (ReviewCard.LinkLocked reason)
             | SplitLinkHidden -> ()
+            // ledger-xbgv2: der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt.
+            match counterpartTakeoverHint entry with
+            | Some (text, link) ->
+                ReviewCard.caption "review-takeover-note" text
+                ReviewCard.fieldLink "review-takeover-undo" link (ReviewCard.LinkFree (fun () -> dispatch (StartRevokeCounterpartTakeover entry.Id)))
+            | None -> ()
             match fieldNote with
             | Some note ->
                 ReviewCard.fieldNote note.Text note.Available { Label = "Rückgängig"; OnClick = fun () -> dispatch ReviewUndoField }

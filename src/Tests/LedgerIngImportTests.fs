@@ -192,7 +192,7 @@ module private Push =
         RawPayee = Some "Beispielmarkt"
         Memo = Some "Einkauf Beispiel"
         ReviewSteps = reviewSteps
-        Hold = hold
+        Hold = hold; MayReplaceCounterpart = false
     }
 
     let run (push: PreparedTransaction list -> Async<YnabResult<TransactionCreateResult>>) (cand: ImportCandidate) =

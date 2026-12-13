@@ -58,7 +58,7 @@ let private entryOf (n: int) : LedgerEntryView =
       LinkedToYnab = true
       AwaitsYnab = false
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
-      PossibleDuplicate = None; CategoryFromOrderId = false }
+      PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private idOf (n: int) = (entryOf n).Id
 

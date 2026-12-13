@@ -412,6 +412,11 @@ let private rows : Row list = [
       Run = fun () ->
         ledgerApi.restoreDiscardedDuplicate (Guid.NewGuid()) |> run |> expectError "Rückgängig unbekannt"
         ledgerApi.restoreDiscardedDuplicate (plainLedgerEntry ()) |> run |> expectError "Rückgängig nicht verworfen" }
+    // ledger-xbgv2: Rückgängig des Ersetzens an einer unbekannten und an einer Buchung, die nichts ersetzt hat.
+    { Endpoint = "LedgerApi.revokeCounterpartTakeover"; Case = "unbekannte Buchung und Buchung ohne Ersetzen: Fehler"
+      Run = fun () ->
+        ledgerApi.revokeCounterpartTakeover (Guid.NewGuid()) |> run |> expectError "Rückgängig des Ersetzens unbekannt"
+        ledgerApi.revokeCounterpartTakeover (plainLedgerEntry ()) |> run |> expectError "Rückgängig ohne Ersetzen" }
     // Die Grenze je Konto prüfen die reinen Tests und die Abfrage-Tests in LedgerBookingCaptureTests.fs;
     // hier hinge sie davon ab, was gerade in der geteilten Datenbank liegt.
     { Endpoint = "LedgerApi.getLedgerBookingDefaults"; Case = "ohne Einrichtung: heute ohne Uhrzeit"

@@ -197,7 +197,7 @@ module private Fixtures =
         RawPayee = Some "dm"
         Memo = None
         ReviewSteps = []
-        Hold = None
+        Hold = None; MayReplaceCounterpart = false
     }
 
     let pushResult (result: YnabResult<TransactionCreateResult>) (_: PreparedTransaction list) =

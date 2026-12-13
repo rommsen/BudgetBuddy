@@ -116,6 +116,7 @@ let internal removalToText (removal: EntryRemoval) : string =
     | CounterpartRemovedInBb PartnerDeleted -> "counterpart_partner_deleted"
     | CounterpartRemovedInBb PartnerDiscarded -> "counterpart_partner_discarded"
     | CounterpartRemovedInBb TransferCleared -> "counterpart_transfer_cleared"
+    | CounterpartRemovedInBb ReplacedByImport -> "counterpart_replaced_by_import"
 
 /// Liest `removal_reason`. Ein unbekannter Text ist ein Fehler.
 let internal removalFromText (text: string) : EntryRemoval =
@@ -128,6 +129,7 @@ let internal removalFromText (text: string) : EntryRemoval =
     | "counterpart_partner_deleted" -> CounterpartRemovedInBb PartnerDeleted
     | "counterpart_partner_discarded" -> CounterpartRemovedInBb PartnerDiscarded
     | "counterpart_transfer_cleared" -> CounterpartRemovedInBb TransferCleared
+    | "counterpart_replaced_by_import" -> CounterpartRemovedInBb ReplacedByImport
     | other -> failwith $"Unbekannter Grund einer weggenommenen Buchung: {other}"
 
 /// Backfill von `ledger_entries.removal_reason` (ledger-k2p9w, Muster ADR 0048 Punkt 5): faltet das
@@ -2637,6 +2639,84 @@ let linksForEntries (entryIds: EntryId list) : Async<Map<EntryId, EntryLink list
                 |> List.map (fun (entryId, links) ->
                     entryId, links |> List.sortBy (fun l -> linkSystemToString l.System, l.Value))
                 |> Map.ofList
+    }
+
+[<CLIMutable>]
+type private CounterpartCreationRow = { id: string; event_type: string; position: int64 }
+
+/// Die Buchungen eines Kassenbuch-Kontos, die der Abruf vielleicht als Gegenbuchung ersetzt (ledger-xbgv2): jede
+/// lebende Buchung des Kontos mit Verweis auf eine andere Seite (`transfer_entry_id`), dazu die Art und Stelle ihres
+/// ersten Ereignisses, ob sie ein Bankimport ist, und die Buchung, auf die sie zeigt. Ob sie eine offene Gegenbuchung ist,
+/// entscheidet `Ledger.Domain.isOpenCounterpart`.
+let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCandidate list> =
+    async {
+        let (LedgerAccountId id) = accountId
+        let rows =
+            use conn = Core.getConnection ()
+            conn.Query<CounterpartCreationRow>(
+                """SELECT le.id, ev.event_type, ev.position FROM ledger_entries le
+                   JOIN events ev
+                     ON ev.context = @context AND ev.stream_id = @streamPrefix || le.id AND ev.stream_version = 1
+                   WHERE le.account_id = @account AND le.removed = 0 AND le.transfer_entry_id IS NOT NULL""",
+                {| context = ledgerContext
+                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
+                   account = id.ToString() |}
+            )
+            |> Seq.toList
+        let ids = rows |> List.map (fun r -> EntryId (Guid.Parse r.id))
+        let! entries = loadEntries ids
+        let! partners = entries |> Map.toList |> List.choose (fun (_, e) -> e.TransferEntryId) |> loadEntries
+        let! links = linksForEntries ids
+        return
+            rows
+            |> List.choose (fun row ->
+                let entryId = EntryId (Guid.Parse row.id)
+                entries
+                |> Map.tryFind entryId
+                |> Option.map (fun entry ->
+                    { Entry = entry
+                      CreatedAsCounterpartInBb = row.event_type = "TransferCounterpartAddedInBb"
+                      IsBankImport = links |> Map.tryFind entryId |> Option.defaultValue [] |> isBankImport
+                      Partner = entry.TransferEntryId |> Option.bind (fun p -> Map.tryFind p partners)
+                      CreatedAt = row.position }))
+    }
+
+/// Die Buchungen, an denen Rückgängig des Ersetzens frei ist (ledger-xbgv2), mit dem Tag der ersetzten Gegenbuchung:
+/// das jüngste Ereignis am Import ist `EntryTookOverTransferCounterpartOnImport`, und das jüngste an seiner Partnerseite
+/// ist `TransferCounterpartReplacedOnImport` auf den Import. Zwei Abfragen über die wenigen Ereignisse dieser Typen.
+let loadOpenCounterpartTakeovers () : Async<Map<EntryId, DateTime>> =
+    async {
+        use conn = Core.getConnection ()
+        let latestOf (eventType: string) =
+            conn.Query<StoredEventRow>(
+                """SELECT position, event_id, context, stream_id, stream_version, occurred_at, actor_kind,
+                          actor_ref, event_type, schema_version, payload, command_id
+                   FROM events ev
+                   WHERE ev.context = @context AND ev.event_type = @eventType
+                     AND ev.stream_version =
+                         (SELECT MAX(later.stream_version) FROM events later WHERE later.stream_id = ev.stream_id)""",
+                {| context = ledgerContext; eventType = eventType |}
+            )
+            |> Seq.map rowToRecordedEvent
+            |> Seq.toList
+        let takeovers =
+            latestOf "EntryTookOverTransferCounterpartOnImport"
+            |> List.choose (fun r ->
+                match r.Event.Body with
+                | EntryTookOverTransferCounterpartOnImport p -> Some (r.Event.EntryId, p)
+                | _ -> None)
+        let relinked =
+            latestOf "TransferCounterpartReplacedOnImport"
+            |> List.choose (fun r ->
+                match r.Event.Body with
+                | TransferCounterpartReplacedOnImport p -> Some (r.Event.EntryId, p.NewCounterpartEntryId)
+                | _ -> None)
+            |> Set.ofList
+        return
+            takeovers
+            |> List.filter (fun (importId, p) -> relinked.Contains (p.PartnerEntryId, importId))
+            |> List.map (fun (importId, p) -> importId, p.ReplacedCounterpartDate)
+            |> Map.ofList
     }
 
 /// Die Buchungen zu mehreren Fremd-Ids eines Systems, in Stücken zu 400 Werten (ledger-r8h19,

@@ -2180,7 +2180,7 @@ module private PushFixtures =
             RawPayee = Some "dm"
             Memo = None
             ReviewSteps = reviewSteps
-            Hold = None
+            Hold = None; MayReplaceCounterpart = false
         }
 
     /// Die Entstehung einer Comdirect-Buchung, für eine Buchung im Kassenbuch als Ausgangsstand.

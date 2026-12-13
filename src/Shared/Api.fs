@@ -394,6 +394,11 @@ type LedgerApi = {
     /// die nicht als doppelt verworfen ist.
     restoreDiscardedDuplicate: Guid -> Async<Result<unit, string>>
 
+    /// Rückgängig, nachdem der Abruf mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt hat (ledger-xbgv2):
+    /// die Gegenbuchung gilt wieder, die Buchung wartet als „doppelt?“. Error, wenn sie nichts ersetzt hat oder sich seit
+    /// dem Abruf an ihr oder an der anderen Seite etwas geändert hat.
+    revokeCounterpartTakeover: Guid -> Async<Result<unit, string>>
+
     /// Die Vorbelegung des Formulars "Neue Buchung": heute (Berliner Kalender), das Import-Konto,
     /// das zuletzt genutzte Konto und die Zuletzt-Chips.
     getLedgerBookingDefaults: unit -> Async<LedgerBookingDefaults>

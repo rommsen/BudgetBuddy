@@ -59,7 +59,7 @@ let private entryOf (n: int) (amount: decimal) : LedgerEntryView =
       ExternalLinks = []
       PayeeWriteBackFailure = None
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private rowA = entryOf 1 -42.80m
 let private rowB = entryOf 2 -10.00m

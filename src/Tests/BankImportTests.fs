@@ -1513,6 +1513,65 @@ let bookingTests =
             | body -> failtestf "EntryHeldAsPossibleDuplicate erwartet: %A" body
             Expect.isEmpty probe.Pushes "kein Push"
 
+        // ledger-xbgv2: der Comdirect-Umsatz eines Übertrags, dessen ING-Seite Roman schon gesetzt hat, ersetzt BBs
+        // Gegenbuchung im Comdirect-Konto statt als „doppelt?“ zu warten. Gleicher Tag: ohne Ersetzen hielte die
+        // Duplikatprüfung ihn fest. Eine Regel auf den Payee zeigt, dass keine Regel greift.
+        testCase "ohne YNAB-Ziel: ein Umsatz auf eine offene Gegenbuchung ersetzt sie, ohne Regel, ohne „doppelt?“, als neu gezählt" <| fun () ->
+            let probe = withoutYnabTarget (Probe(connected))
+            let ing = Ledger.Events.newLedgerAccountId ()
+            let ingYnab, comdirectYnab = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+            CounterpartTakeoverFixture.saveAccount ing ingYnab "ING Giro xbgv2"
+            CounterpartTakeoverFixture.saveAccount probe.LedgerAccount comdirectYnab "Comdirect xbgv2"
+            let pair =
+                CounterpartTakeoverFixture.seedPair ing ingYnab "ING Giro xbgv2" probe.LedgerAccount comdirectYnab "Comdirect xbgv2" (DateTime(2026, 10, 30)) -100m
+            let before = CounterpartTakeoverFixture.balanceOf probe.LedgerAccount
+            probe.Rules <- [ ruleFor "Max" (Guid.NewGuid()) ]
+            let reference = uniqueRef "andere-seite"
+            probe.FetchAnswer <- Ok [ { bankTransaction reference "Max Beispiel" "Umbuchung" with Amount = { Amount = 100m; Currency = "EUR" } } ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts { emptyFetchCounts with NewEntries = 1 } "neu gebucht, nicht „Vielleicht doppelt“, ohne Regel und ohne „ohne Kategorie“"
+            let imported = Booking.entryOf reference |> Option.get
+            CounterpartTakeoverFixture.expectReplaced pair imported probe.LedgerAccount before
+            Expect.equal (Booking.typesOf imported) [ "EntryImportedFromComdirect"; "EntryTookOverTransferCounterpartOnImport" ] "keine Regel"
+            let entry = CounterpartTakeoverFixture.entryOf imported
+            Expect.equal entry.Payee (Some "Max Beispiel") "Payee der Bank"
+            Expect.stringContains (entry.Memo |> Option.defaultValue "") "Umbuchung" "Memo der Bank"
+            Expect.equal (entry.Cleared, entry.Approved) (Ledger.Events.Uncleared, false) "von der Bank, ungeprüft"
+            Expect.isNone entry.Category "keine Kategorie"
+            Expect.isEmpty probe.Pushes "kein Push"
+
+        // ledger-xbgv2: treffen zwei Umsätze eines Abrufs dieselbe Gegenbuchung, ersetzt der erste, der zweite wartet.
+        testCase "ohne YNAB-Ziel: zwei Umsätze auf dieselbe Gegenbuchung, der erste ersetzt, der zweite wartet als „doppelt?“" <| fun () ->
+            let probe = withoutYnabTarget (Probe(connected))
+            let ing = Ledger.Events.newLedgerAccountId ()
+            let ingYnab = YnabAccountId (Guid.NewGuid())
+            let pair =
+                CounterpartTakeoverFixture.seedPair ing ingYnab "ING" probe.LedgerAccount (YnabAccountId (Guid.NewGuid())) "Comdirect" (DateTime(2026, 10, 30)) -100m
+            let first, second = uniqueRef "erste-seite", uniqueRef "zweite-seite"
+            let tx reference = { bankTransaction reference "Max Beispiel" "Umbuchung" with Amount = { Amount = 100m; Currency = "EUR" } }
+            probe.FetchAnswer <- Ok [ tx first; tx second ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal (counts.NewEntries, counts.Held) (2, 1) "beide gebucht, einer wartet"
+            let replaced, held = Booking.entryOf first |> Option.get, Booking.entryOf second |> Option.get
+            Expect.contains (Booking.typesOf replaced) "EntryTookOverTransferCounterpartOnImport" "der erste ersetzt"
+            Expect.equal (Booking.typesOf held) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "der zweite wartet"
+            Expect.equal (CounterpartTakeoverFixture.entryOf pair.Partner).TransferEntryId (Some replaced) "Partnerseite zeigt auf den ersten"
+
+        // ledger-xbgv2: mit YNAB-Ziel bleibt alles wie heute, der Umsatz läuft durch die Duplikatprüfung.
+        testCase "mit YNAB-Ziel ersetzt der Abruf nie, der Umsatz wartet als „doppelt?“ und die Gegenbuchung bleibt" <| fun () ->
+            let probe = Probe(connected)
+            let ing = Ledger.Events.newLedgerAccountId ()
+            let pair =
+                CounterpartTakeoverFixture.seedPair ing (YnabAccountId (Guid.NewGuid())) "ING" probe.LedgerAccount (YnabAccountId (Guid.NewGuid())) "Comdirect" (DateTime(2026, 10, 30)) -100m
+            let reference = uniqueRef "mit-ziel"
+            probe.FetchAnswer <- Ok [ { bankTransaction reference "Max Beispiel" "Umbuchung" with Amount = { Amount = 100m; Currency = "EUR" } } ]
+            let counts = startSyncWith (probe.Build()) |> run |> Booking.counts
+            Expect.equal counts.Held 1 "wartet"
+            let held = Booking.entryOf reference |> Option.get
+            Expect.equal (Booking.typesOf held) [ "EntryImportedFromComdirect"; "EntryHeldAsPossibleDuplicate" ] "wie heute"
+            Expect.isNone (CounterpartTakeoverFixture.entryOf pair.Counterpart).Removal "Gegenbuchung lebt"
+            Expect.equal (CounterpartTakeoverFixture.entryOf pair.Partner).TransferEntryId (Some pair.Counterpart) "Partnerseite unverändert"
+
         testCase "ohne YNAB-Ziel: eine schon gebuchte, nicht verknüpfte Buchung wird nicht gesendet, keine zweite, kein Ereignis" <| fun () ->
             let probe = withoutYnabTarget (Probe(connected))
             let reference = uniqueRef "nur-bb-erneut"

@@ -186,12 +186,19 @@ module ReadModel =
             ExternalLinks = Server.RulesEngine.detectSpecialLinksFromText entry.Payee (entry.Memo |> Option.defaultValue "")
             PossibleDuplicate = entry.PossibleDuplicate |> Option.map possibleDuplicateViewOf
             CategoryFromOrderId = false
+            // Ergänzt `withReplacedCounterpart` aus dem Log (ledger-xbgv2).
+            ReplacedCounterpartDate = None
         }
 
     /// Setzt „aus Bestellnummer“ (ledger-v6s7c): `orderIdCategorized` sind die Buchungen, deren
     /// jüngste Kategorisierung aus dem Order-ID-Abgleich kam (`loadOrderIdCategorizedEntries`).
     let withOrderIdCategory (orderIdCategorized: Set<Guid>) (view: LedgerEntryView) : LedgerEntryView =
         { view with CategoryFromOrderId = orderIdCategorized.Contains view.Id }
+
+    /// Setzt den Tag der ersetzten Gegenbuchung (ledger-xbgv2), solange Rückgängig frei ist: `takeovers` aus
+    /// `loadOpenCounterpartTakeovers`.
+    let withReplacedCounterpart (takeovers: Map<EntryId, DateTime>) (view: LedgerEntryView) : LedgerEntryView =
+        { view with ReplacedCounterpartDate = Map.tryFind (EntryId view.Id) takeovers }
 
     /// Setzt die Sperren neu, sobald die `import_id` der Buchung bekannt ist (ledger-pafkp):
     /// eine aufgeteilte Buchung mit einer `import_id` ohne Präfix `BB:` lässt sich nicht
@@ -516,8 +523,14 @@ module ReadModel =
             | PartnerDeleted -> "In BB weggenommen: die andere Seite des Übertrags ist gelöscht"
             | PartnerDiscarded -> "In BB weggenommen: die andere Seite des Übertrags ist verworfen"
             | TransferCleared -> "In BB weggenommen: der Übertrag ist an der anderen Seite aufgehoben"
+            | ReplacedByImport -> "Weggenommen: ersetzt durch den Import der Bank"
         | TransferCounterpartRestoredInBb _ -> "In BB zurückgeholt: die andere Seite des Übertrags ist wiederhergestellt"
         | TransferCounterpartMovedInBb p -> $"In BB verschoben nach {p.NewAccountName}: Ziel an der anderen Seite gewechselt"
+        | EntryTookOverTransferCounterpartOnImport p ->
+            $"Beim Abruf als andere Seite des Übertrags mit {p.PartnerAccountName} übernommen"
+        | TransferCounterpartReplacedOnImport _ -> "Beim Abruf: die andere Seite des Übertrags ist jetzt der Import der Bank"
+        | CounterpartTakeoverRevokedInBb _ -> "In BB zurückgenommen: der Import der Bank ersetzt die Gegenbuchung nicht mehr"
+        | TransferCounterpartUnlinkedInBb p -> $"In BB gelöst: der Übertrag mit {p.PartnerAccountName} ist aufgehoben"
 
     /// Der Betrag, den ein Ereignis der Buchung gibt (ledger-zfj78, rechte Spalte der Historie nach §7.11): beim
     /// Anlegen der Betrag, bei einer Betragsänderung in BB oder in YNAB der neue. Ereignisse ohne eigenen Betrag der
@@ -614,6 +627,7 @@ let getLedgerEntriesForAccount (ynabTargetActive: bool) (withoutYnab: bool) (acc
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
         let! partners = loadTransferPartners entries
+        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
 
         return
             entries
@@ -630,7 +644,8 @@ let getLedgerEntriesForAccount (ynabTargetActive: bool) (withoutYnab: bool) (acc
                 ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry)
+                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withReplacedCounterpart takeovers)
     }
 
 /// Eine einzelne Buchung als Sicht (ledger-pafkp): der Client holt sie nach einem gescheiterten
@@ -647,6 +662,7 @@ let getLedgerEntry (ynabTargetActive: bool) (withoutYnab: bool) (entryGuid: Guid
             let! importLinks = Ledger.Persistence.importIdLinksForEntries [ entry.Id ]
             let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries [ entry.Id ]
             let! partners = loadTransferPartners [ entry ]
+            let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
             let origin =
                 origins |> Map.tryFind entryGuid |> Option.map ReadModel.originOf |> Option.defaultValue MirroredFromYnab
             return
@@ -654,6 +670,7 @@ let getLedgerEntry (ynabTargetActive: bool) (withoutYnab: bool) (entryGuid: Guid
                 |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks entryGuid)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
                 |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withReplacedCounterpart takeovers
                 |> Some
     }
 
@@ -668,6 +685,7 @@ let getReviewQueue (ynabTargetActive: bool) (withoutYnab: bool) : Async<LedgerEn
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds entries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds entries)
         let! partners = loadTransferPartners entries
+        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
         return
             entries
             |> List.map (fun entry ->
@@ -677,7 +695,8 @@ let getReviewQueue (ynabTargetActive: bool) (withoutYnab: bool) : Async<LedgerEn
                 ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry)
+                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withReplacedCounterpart takeovers)
             |> reviewQueueOrder
     }
 
@@ -844,6 +863,7 @@ let getLedgerEntriesPage (ynabTargetActive: bool) (withoutYnab: bool) (query: Le
         let! importLinks = Ledger.Persistence.importIdLinksForEntries (splitEntryIds pageEntries)
         let! orderIdCategorized = Ledger.Persistence.loadOrderIdCategorizedEntries (splitEntryIds pageEntries)
         let! partners = loadTransferPartners pageEntries
+        let! takeovers = Ledger.Persistence.loadOpenCounterpartTakeovers ()
 
         let views =
             pageEntries
@@ -854,7 +874,8 @@ let getLedgerEntriesPage (ynabTargetActive: bool) (withoutYnab: bool) (query: Le
                 ReadModel.toEntryView ynabTargetActive withoutYnab categoryNames categoryGroups origin entry
                 |> ReadModel.withImportIdLock withoutYnab entry (currentImportIdOf importLinks id)
                 |> ReadModel.withOrderIdCategory orderIdCategorized
-                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry)
+                |> ReadModel.withAmountLock ynabTargetActive withoutYnab partners entry
+                |> ReadModel.withReplacedCounterpart takeovers)
 
         return {
             Entries = views

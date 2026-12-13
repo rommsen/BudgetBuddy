@@ -560,6 +560,23 @@ let fetchTests =
                 Expect.equal (typesOf entryId) [ "EntryImportedFromIng" ] "nur die Entstehung"
                 Expect.isEmpty (probe.TargetOf iban).Pushes "kein Push"
 
+        // ledger-xbgv2: derselbe Ablauf wie beim Comdirect-Abruf, hier kommt die ING-Seite nach der Comdirect-Seite. Die
+        // Gegenbuchung liegt drei Tage vor dem Umsatz.
+        testCase "ohne YNAB-Ziel: ein ING-Umsatz auf eine offene Gegenbuchung ersetzt sie statt als „doppelt?“ zu warten" <| fun () ->
+            let tx = umsatz (DateTime(2026, 12, 2)) 50m "Max Beispiel" (fresh "Umbuchung")
+            let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
+            let target = probe.TargetOf giroIban
+            target.WithoutYnabTarget <- true
+            let comdirect = Ledger.Events.newLedgerAccountId ()
+            let pair =
+                CounterpartTakeoverFixture.seedPair
+                    comdirect (YnabAccountId (Guid.NewGuid())) "Comdirect" target.Ledger (YnabAccountId (Guid.NewGuid())) "ING" (DateTime(2026, 11, 29)) -50m
+            let before = CounterpartTakeoverFixture.balanceOf target.Ledger
+            let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
+            Expect.equal (counts.NewEntries, counts.Held) (1, 0) "neu gebucht, nicht wartend"
+            let imported = Expect.wantSome (entryOf (keysOf giroIban [ tx ]).Head) "im Kassenbuch"
+            CounterpartTakeoverFixture.expectReplaced pair imported target.Ledger before
+
         testCase "Scheitert das Auflösen des Ziels, bucht der ING-Abruf nichts und nennt den Satz" <| fun () ->
             let tx = umsatz (DateTime(2026, 12, 2)) -8m "Laden" (fresh "ohne Ziel")
             let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))

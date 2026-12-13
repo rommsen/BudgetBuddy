@@ -239,7 +239,7 @@ let private expense : LedgerEntryView =
       LinkedToYnab = true
       AwaitsYnab = false
       PushToYnabFailure = None; SplitLocks = None; ExternalLinks = []
-      PossibleDuplicate = None; CategoryFromOrderId = false }
+      PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private settingsWithBudget : AppSettingsView =
     { Comdirect = None

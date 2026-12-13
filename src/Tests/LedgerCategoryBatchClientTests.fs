@@ -62,7 +62,7 @@ let private entryOf (n: int) (cat: int) : LedgerEntryView =
       PushToYnabFailure = None
       SplitLocks = None
       ExternalLinks = []
-      PossibleDuplicate = None; CategoryFromOrderId = false }
+      PossibleDuplicate = None; CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 let private idOf (n: int) = (entryOf n 0).Id
 let private idsOf (ns: int list) = ns |> List.map idOf

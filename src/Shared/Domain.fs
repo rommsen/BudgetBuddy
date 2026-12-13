@@ -1192,14 +1192,17 @@ type EntryRemovalView =
     | RemovedInYnab
     /// Gegenbuchung eines Übertrags, den Roman aufgehoben hat.
     | RemovedTransferCleared
+    /// Gegenbuchung aus BB, an deren Stelle der Abruf den Import der Bank gesetzt hat (ledger-xbgv2).
+    | RemovedReplacedByImport
 
 /// Alle Gründe in der Reihenfolge des Typs. Der Toast der Sammelaktion nennt die Wörter in dieser Reihenfolge,
 /// die Styleguide-Zeile zeigt die Marken so.
 let allRemovalViews : EntryRemovalView list =
-    [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared ]
+    [ RemovedDeleted; RemovedDiscarded; RemovedAsDuplicate; RemovedMerged; RemovedInYnab; RemovedTransferCleared; RemovedReplacedByImport ]
 
 /// Das Wort für den Grund, klein wie in der Marke: „gelöscht“, „verworfen“, „als doppelt verworfen“,
-/// „zusammengelegt“, „in YNAB gelöscht“, „Übertrag aufgehoben“. Die eine Stelle dieser Wörter für Client und Server.
+/// „zusammengelegt“, „in YNAB gelöscht“, „Übertrag aufgehoben“, „durch Import ersetzt“. Die eine Stelle dieser Wörter
+/// für Client und Server.
 let removalWord (removal: EntryRemovalView) : string =
     match removal with
     | RemovedDeleted -> "gelöscht"
@@ -1208,6 +1211,7 @@ let removalWord (removal: EntryRemovalView) : string =
     | RemovedMerged -> "zusammengelegt"
     | RemovedInYnab -> "in YNAB gelöscht"
     | RemovedTransferCleared -> "Übertrag aufgehoben"
+    | RemovedReplacedByImport -> "durch Import ersetzt"
 
 /// Das Wort am Satzanfang: „Gelöscht“, „In YNAB gelöscht“.
 let removalWordAtStart (removal: EntryRemovalView) : string =
@@ -1337,6 +1341,10 @@ type LedgerEntryView = {
     /// Kategorisierung der Buchung ist `EntryRecategorized` mit Actor `OrderIdMatch`. Das
     /// Durchgehen zeigt dann „aus Bestellnummer“ unter der Kategorie. Reines Read-Model-Feld.
     CategoryFromOrderId: bool
+    /// Der Abruf hat mit dieser Buchung die Gegenbuchung eines Übertrags ersetzt (ledger-xbgv2): der Tag der ersetzten
+    /// Gegenbuchung, solange Rückgängig frei ist (seit dem Ersetzen nichts an der Buchung oder ihrer Partnerseite
+    /// geändert). `None` sonst. Karte und Detail zeigen dann den Hinweis mit „Rückgängig“.
+    ReplacedCounterpartDate: DateTime option
 }
 
 /// Die Reihenfolge der Warteschlange im Durchgehen (ledger-v6s7c): zuerst die wartenden Buchungen

@@ -45,7 +45,7 @@ let private entryOf (removal: EntryRemovalView option) : LedgerEntryView =
       SplitLocks = None
       ExternalLinks = []
       PossibleDuplicate = None
-      CategoryFromOrderId = false }
+      CategoryFromOrderId = false; ReplacedCounterpartDate = None }
 
 /// Die Sperrgründe einer Buchung in der Reihenfolge Flag, Memo, Kategorie, Payee, Aufteilen.
 let private lockReasons (entry: LedgerEntryView) : string option list =
