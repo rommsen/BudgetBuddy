@@ -1,7 +1,7 @@
 ---
 id: ledger-g4d0b
 title: "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-11
