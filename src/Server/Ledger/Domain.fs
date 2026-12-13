@@ -1458,6 +1458,20 @@ let private shapesTransferPair (body: LedgerEventBody) : bool =
     | EntryTransferCounterpartObservedInYnab _ -> true
     | _ -> false
 
+/// Das jüngste paarbildende Ereignis einer Buchung (`shapesTransferPair`). Rein.
+let private lastTransferPairShaping (events: LedgerEventBody list) : LedgerEventBody option =
+    events |> List.filter shapesTransferPair |> List.tryLast
+
+/// Die Kategorie einer Buchung vor dem Setzen, das sie zum Übertrag machte (`OldCategory` des jüngsten
+/// `EntryTransferTargetSetInBb` aus keinem Übertrag), oder `None`, wenn es keins gibt. Rein.
+let private categoryBeforeTransferSet (events: LedgerEventBody list) : CategoryRef option option =
+    events
+    |> List.choose (fun body ->
+        match body with
+        | EntryTransferTargetSetInBb t when t.OldTransferAccountId.IsNone -> Some t.OldCategory
+        | _ -> None)
+    |> List.tryLast
+
 /// Ist das Paar aus `side` und `other` durch Verbinden entstanden (ledger-g4d0b), und welche Kategorie trägt `other`
 /// dann nach dem Lösen? `Some`, wenn das jüngste paarbildende Ereignis einer der beiden Seiten
 /// `TransferCounterpartLinkedInBb` auf die andere ist: ist `other` die verbundene Seite, ihre Kategorie von vor dem
@@ -1470,21 +1484,55 @@ let linkedPairCategoryOnUnlink
     (other: EntryId)
     (otherEvents: LedgerEventBody list)
     : CategoryRef option option =
-    let lastShaping (events: LedgerEventBody list) = events |> List.filter shapesTransferPair |> List.tryLast
-    match lastShaping otherEvents, lastShaping sideEvents with
+    match lastTransferPairShaping otherEvents, lastTransferPairShaping sideEvents with
     | Some (TransferCounterpartLinkedInBb p), _ when p.PartnerEntryId = side -> Some p.PreviousCategory
     | _, Some (TransferCounterpartLinkedInBb p) when p.PartnerEntryId = other ->
-        otherEvents
-        |> List.choose (fun body ->
-            match body with
-            | EntryTransferTargetSetInBb t when t.OldTransferAccountId.IsNone -> Some t.OldCategory
-            | _ -> None)
-        |> List.tryLast
+        categoryBeforeTransferSet otherEvents
         // Nicht erreichbar: BB schreibt `TransferCounterpartLinkedInBb` nur im selben Anhängen wie das Setzen an der
         // anderen Seite, und das trägt `OldTransferAccountId = None` (verbunden wird nur, was noch kein Übertrag ist).
         // Fehlte es doch, bleibt die andere Seite ohne Kategorie statt als „nicht verbunden“ zu gelten.
         |> Option.orElse (Some None)
     | _ -> None
+
+// ============================================
+// Verwerfen und Memo an einem Paar mit vorhandener Buchung (ledger-s5ytq, ADR 0113 Nachtrag ledger-s5ytq)
+// ============================================
+
+/// Ist die andere Seite eines Übertrags ohne YNAB-Ziel BBs eigene Gegenbuchung oder eine vorhandene Buchung
+/// (ledger-s5ytq)? Davon hängen Verwerfen und Memo-Folge ab.
+type TransferPairOrigin =
+    /// BB hat eine Seite als Gegenbuchung angelegt (`TransferCounterpartAddedInBb`), auch nach einem zurückgenommenen
+    /// Ersetzen, oder das Paar stammt aus der Zeit mit YNAB-Ziel: Verwerfen nimmt die andere Seite weg, das Memo folgt.
+    | WithOwnCounterpart
+    /// Das Paar hat eine vorhandene Buchung: beim Setzen verbunden (`TransferCounterpartLinkedInBb`, ledger-g4d0b) oder
+    /// ein Import, der BBs Gegenbuchung ersetzt hat (`EntryTookOverTransferCounterpartOnImport`, ledger-xbgv2). Verwerfen
+    /// löst die Verbindung, die andere Seite trägt danach `categoryOnUnlink`; das Memo folgt in keine Richtung.
+    | WithExistingEntry of categoryOnUnlink: CategoryRef option
+
+/// Wie kam das Paar aus `side` und `other` zustande (ledger-s5ytq)? Verbunden, wenn `linkedPairCategoryOnUnlink` es
+/// erkennt, dann mit deren Kategorie. Ersetzt, wenn das jüngste paarbildende Ereignis einer Seite das Ersetzen durch den
+/// Import ist, das auf die andere zeigt: ist `other` der Import, ohne Kategorie (ein Import entsteht ohne); ist `other`
+/// die Partnerseite, ihre Kategorie vor dem Setzen. Sonst `WithOwnCounterpart`. Die Ereignisse je Buchung in ihrer
+/// Reihenfolge. Rein.
+let transferPairOrigin
+    (side: EntryId)
+    (sideEvents: LedgerEventBody list)
+    (other: EntryId)
+    (otherEvents: LedgerEventBody list)
+    : TransferPairOrigin =
+    match linkedPairCategoryOnUnlink side sideEvents other otherEvents with
+    | Some category -> WithExistingEntry category
+    | None ->
+        match lastTransferPairShaping otherEvents, lastTransferPairShaping sideEvents with
+        | Some (EntryTookOverTransferCounterpartOnImport p), _ when p.PartnerEntryId = side -> WithExistingEntry None
+        | _, Some (EntryTookOverTransferCounterpartOnImport p) when p.PartnerEntryId = other ->
+            WithExistingEntry (categoryBeforeTransferSet otherEvents |> Option.defaultValue None)
+        | _ -> WithOwnCounterpart
+
+/// Der Satz, wenn Verwerfen die Verbindung zu einer vorhandenen Buchung lösen soll, das Konto der Erfassung aber nicht
+/// im Kassenbuch steht (ledger-s5ytq): ohne den Namen fehlt der Historie der anderen Seite das Konto.
+let discardUnlinkAccountUnknownText =
+    "Das Konto dieser Buchung fehlt im Kassenbuch. Die Buchung lässt sich so nicht verwerfen."
 
 // ============================================
 // Der Import ersetzt die Gegenbuchung eines Übertrags (ledger-xbgv2, ADR 0113 Nachtrag ledger-xbgv2)

@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 21:28 -- Task verified and completed: ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
+
+**Type:** Work / Task completion
+**Task:** ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
+**Summary:** Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, Memo folgt nur bei BBs eigener Gegenbuchung
+**Duration:** 39m
+**Verification:** PASS (iteration 2)
+**Files changed:** 4
+**Tests added:** 14
+**ADRs written:** none (Nachtrag ADR 0113)
+
+---
+
+## 2026-12-13 21:21 -- Verification failed: ledger-s5ytq - Verbundenes Paar: Verwerfen und Memo
+
+**Type:** Work / Verification failure
+**Task:** ledger-s5ytq - Verbundenes Paar: Verwerfen und Memo
+**Iteration:** 1 of 3
+**Reasons:** README_DELTA lässt Key command ErfassteBuchungVerwerfen veraltet (Wegnehmen ohne Ausnahme, neue Ablehnung fehlt); Code, Tests und Gate PASS
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker (nur RESULT-Block)
+
+---
+
 ## 2026-12-13 20:58 -- Batch started: [ledger-s5ytq]
 
 **Type:** Work / Batch start

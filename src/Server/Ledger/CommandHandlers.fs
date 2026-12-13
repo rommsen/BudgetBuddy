@@ -2975,6 +2975,20 @@ let private linkedPairCategory (entry: Entry) (other: Entry) : Async<CategoryRef
         return linkedPairCategoryOnUnlink entry.Id (bodies own) other.Id (bodies others)
     }
 
+/// Ist die andere Seite `other` des Übertrags an `entry` BBs eigene Gegenbuchung oder eine vorhandene Buchung
+/// (ledger-s5ytq, `Ledger.Domain.transferPairOrigin`)? Ohne bekannte andere Seite `WithOwnCounterpart`: dann folgt
+/// nichts, weil `transferPairEvents` ohne andere Seite kein Ereignis plant.
+let private transferPairOriginOf (entry: Entry) (other: Entry option) : Async<TransferPairOrigin> =
+    async {
+        match other with
+        | None -> return WithOwnCounterpart
+        | Some o ->
+            let! own = Ledger.Persistence.loadEventsForEntry entry.Id
+            let! others = Ledger.Persistence.loadEventsForEntry o.Id
+            let bodies (recorded: RecordedLedgerEvent list) = recorded |> List.map (fun r -> r.Event.Body)
+            return transferPairOrigin entry.Id (bodies own) o.Id (bodies others)
+    }
+
 /// Übertrag setzen oder Ziel wechseln ohne YNAB-Ziel (ledger-n2c7d, ADR 0112 Punkt 4): ein eigener Zweig neben dem
 /// Weg mit Ziel, der am Schalter allein bleibt. Das Ziel prüft BB nur gegen die eigene Kontenliste
 /// (`Validation.checkTransferTargetInLedger`), ohne Übertrags-Payee und ohne YNABs Payee-Liste; keine Verknüpfung nötig.
@@ -3518,7 +3532,10 @@ let discardReconciledText = "Die Buchung ist abgeglichen"
 /// `origin` liefert den Actor des ersten Ereignisses der Buchung.
 /// Ohne YNAB-Ziel (`deleteInYnab = None`, ADR 0112 Punkt 4, ledger-t8k2h) braucht es keine Verknüpfung: BB schreibt
 /// `EntryDiscardedInBb` ohne YNAB-Id, ohne Aufruf und ohne Spiegel, bei einem ganzen Übertrag mit dem Wegnehmen der
-/// anderen Seite im selben Anhängen (ledger-n2c7d). Eine Aufteilung mit Übertragszeilen verwirft BB mit dem Wegnehmen jeder
+/// anderen Seite im selben Anhängen (ledger-n2c7d); ist die andere Seite eine vorhandene Buchung (verbunden oder ein Import,
+/// der die Gegenbuchung ersetzt hat, `transferPairOrigin`), löst BB stattdessen die Verbindung
+/// (`TransferCounterpartUnlinkedInBb` mit ihrer Kategorie von davor, ledger-s5ytq; ohne Konto der Erfassung im Kassenbuch
+/// `discardUnlinkAccountUnknownText`). Eine Aufteilung mit Übertragszeilen verwirft BB mit dem Wegnehmen jeder
 /// lebenden Gegenbuchung ihrer Zeilen (`PartnerDiscarded`) im selben Anhängen (ledger-s2f8v, `groupRemovalEvents`). Ein
 /// offener Ersatz, ein Übertrag mit unbekannter anderer Seite (`transferPartnerUnknownReason`), eine Übertragszeile ohne
 /// bekannte Gegenbuchung (`splitCounterpartUnknownReason`) und eine gesperrte Gegenbuchung (`groupRemovalRefusal`) lehnen
@@ -3577,7 +3594,25 @@ let discardCapturedBooking
                                 | None ->
                                     match! removalRefusalWithoutYnab splitCounterpartUnknownReason entry partner with
                                     | Some reason -> return Error reason
-                                    | None -> return! record None
+                                    | None ->
+                                        // ledger-s5ytq: ist die andere Seite eine vorhandene Buchung, löst BB die
+                                        // Verbindung, statt sie wegzunehmen.
+                                        match! transferPairOriginOf entry partner with
+                                        | WithOwnCounterpart -> return! record None
+                                        | WithExistingEntry category ->
+                                            let! accounts = Ledger.Persistence.loadAccounts ()
+                                            match ledgerAccountNameIn accounts entry.AccountId with
+                                            | None -> return Error discardUnlinkAccountUnknownText
+                                            | Some ownName ->
+                                                do!
+                                                    Ledger.Persistence.appendAndApply (
+                                                        { EntryId = entryId
+                                                          OccurredAt = now
+                                                          Actor = UserInBb
+                                                          Body = EntryDiscardedInBb { YnabTransactionId = None } }
+                                                        :: transferPairEvents now entry partner (CounterpartUnlinked (ownName, category))
+                                                    )
+                                                return Ok ()
                             | Some deleteInYnab ->
                                 let! links = Ledger.Persistence.linksForEntry entryId
                                 match currentYnabTransactionId links with
@@ -5646,7 +5681,8 @@ let private splitCounterpartMemoEvents (now: DateTime) (entry: Entry) (newMemo: 
 /// abgelehnt. Ziel gleich Ist: weder Ereignis noch Push (`MemoUnchanged`). Sonst schreibt der
 /// Befehl zuerst `EntryMemoChangedInBb` und ruft danach den Push (Reihenfolge wie ADR 0050,
 /// Punkt 5). Läuft unter der Schreib-Sperre (`WriteGuard`), nie während eines Spiegel-Laufs. Die andere Seite eines ganzen
-/// Übertrags trägt im selben Anhängen dasselbe Memo (ledger-g6x1m); ohne YNAB-Ziel folgt an einer Aufteilung die
+/// Übertrags trägt im selben Anhängen dasselbe Memo (ledger-g6x1m), ohne YNAB-Ziel nur im Paar mit BBs eigener
+/// Gegenbuchung (`transferPairOrigin`, ledger-s5ytq); ohne YNAB-Ziel folgt an einer Aufteilung die
 /// Gegenbuchung jeder Übertragszeile ohne eigenes Memo (`splitCounterpartMemoEvents`, ledger-s2f8v).
 let setEntryMemo
     (now: DateTime)
@@ -5681,12 +5717,22 @@ let setEntryMemo
                             match push with
                             | None -> splitCounterpartMemoEvents now entry newMemo
                             | Some _ -> async.Return []
+                        // ledger-s5ytq: ohne YNAB-Ziel folgt das Memo nur im Paar mit BBs eigener Gegenbuchung; eine
+                        // vorhandene Buchung (verbunden oder ein Import, der ersetzt hat) behält ihr Memo.
+                        let! origin =
+                            match push with
+                            | None -> transferPairOriginOf entry partner
+                            | Some _ -> async.Return WithOwnCounterpart
+                        let pairMemoEvents =
+                            match origin with
+                            | WithOwnCounterpart -> transferPairEvents now entry partner (MemoFollowed newMemo)
+                            | WithExistingEntry _ -> []
                         do!
                             Ledger.Persistence.appendAndApply (
                                 reviewMarkEvent entryId now UserInBb (
                                     EntryMemoChangedInBb { OldMemo = previous; NewMemo = newMemo }
                                 )
-                                :: transferPairEvents now entry partner (MemoFollowed newMemo)
+                                :: pairMemoEvents
                                 @ splitMemoEvents
                             )
 
