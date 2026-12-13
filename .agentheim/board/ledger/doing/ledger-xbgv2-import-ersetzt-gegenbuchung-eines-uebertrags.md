@@ -1,7 +1,7 @@
 ---
 id: ledger-xbgv2
 title: "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
-status: todo
+status: doing
 type: feature
 context: ledger
 created: 2026-12-13
