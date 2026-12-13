@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 15:32 -- Modeling / Promoted: ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-13 15:32 -- Modeling / Refined: ledger-g4d0b - Übertrag mit vorhandener Buchung verbinden
 
 **Type:** Modeling / Refine
