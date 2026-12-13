@@ -11,13 +11,14 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 0
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 195
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **ledger-s5ytq** — "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)" (bug) — `todo/ledger-s5ytq-verbundenes-paar-verwerfen-und-memo.md`
 <!-- todo-list:end -->
 
 ### Doing

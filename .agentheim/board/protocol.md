@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 20:58 -- Modeling / Captured: ledger-s5ytq - "Verbundenes Paar: Verwerfen einer Erfassung löst die Verbindung statt die vorhandene Buchung wegzunehmen, und das Memo folgt nicht auf eine vorhandene Buchung (ohne YNAB-Ziel)"
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** todo
+**Summary:** Funde aus /code-review: Verwerfen löst bei einer vorhandenen Buchung die Verbindung statt sie wegzunehmen, Memo folgt nur auf BBs eigene Gegenbuchung. Von Roman freigegeben.
+
+---
+
 ## 2026-12-13 19:37 -- Work session ended
 
 **Type:** Work / Session end
