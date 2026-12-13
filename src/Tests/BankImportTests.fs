@@ -1533,8 +1533,8 @@ let bookingTests =
             let imported = Booking.entryOf reference |> Option.get
             CounterpartTakeoverFixture.expectReplaced pair imported probe.LedgerAccount before
             Expect.equal (Booking.typesOf imported) [ "EntryImportedFromComdirect"; "EntryTookOverTransferCounterpartOnImport" ] "keine Regel"
+            // Payee ohne Regel-Override prüft `LedgerCounterpartTakeoverTests` am Befehl.
             let entry = CounterpartTakeoverFixture.entryOf imported
-            Expect.equal entry.Payee (Some "Max Beispiel") "Payee der Bank"
             Expect.stringContains (entry.Memo |> Option.defaultValue "") "Umbuchung" "Memo der Bank"
             Expect.equal (entry.Cleared, entry.Approved) (Ledger.Events.Uncleared, false) "von der Bank, ungeprüft"
             Expect.isNone entry.Category "keine Kategorie"
@@ -1545,6 +1545,7 @@ let bookingTests =
             let probe = withoutYnabTarget (Probe(connected))
             let ing = Ledger.Events.newLedgerAccountId ()
             let ingYnab = YnabAccountId (Guid.NewGuid())
+            CounterpartTakeoverFixture.saveAccount ing ingYnab "ING"
             let pair =
                 CounterpartTakeoverFixture.seedPair ing ingYnab "ING" probe.LedgerAccount (YnabAccountId (Guid.NewGuid())) "Comdirect" (DateTime(2026, 10, 30)) -100m
             let first, second = uniqueRef "erste-seite", uniqueRef "zweite-seite"

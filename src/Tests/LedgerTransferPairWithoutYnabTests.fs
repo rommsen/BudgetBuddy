@@ -524,9 +524,11 @@ let withoutTargetPairTests =
             Expect.equal outcome.Change CategoryUnchanged "unverändert"
             Expect.equal (eventTypesOf old) before "kein Ereignis"
 
-        // Seit ledger-xbgv2 löst Aufheben ohne YNAB-Ziel die Verbindung zu einem Bankimport, statt abzulehnen
-        // (`LedgerCounterpartTakeoverTests`); R1 gilt hier nur noch für Ziel wechseln.
-        testCase "R1: Ziel wechseln an der Gegenbuchung eines Bankimports lehnt ab, das gleiche Ziel bleibt unverändert, Löschen nimmt den Import mit" <| fun () ->
+        // Review ledger-xbgv2 (Roman, 2026-12-13): Aufheben ohne YNAB-Ziel löste die Verbindung, sobald die andere Seite
+        // ein Bankimport war, auch an BBs eigener Gegenbuchung. Lösen gilt nur, wenn beide Seiten Bankimporte sind
+        // (`LedgerCounterpartTakeoverTests`); an der Gegenbuchung aus BB lehnt Aufheben weiter mit R1 ab, ohne Ereignis,
+        // die Salden bleiben.
+        testCase "R1: Ziel wechseln und Aufheben an der Gegenbuchung eines Bankimports lehnen ab, das gleiche Ziel bleibt unverändert, Löschen nimmt den Import mit" <| fun () ->
             let accounts = freshAccounts ()
             let importId = $"comdirect-n2c7d-{Guid.NewGuid()}"
             let x = newEntryId ()
@@ -542,10 +544,13 @@ let withoutTargetPairTests =
             setTargetWithout (ref 0) x accounts.B |> unwrap |> ignore
             let y = (entryOf x).TransferEntryId |> Option.get
             let before = eventTypesOf x @ eventTypesOf y
+            let balancesBefore = balanceOf accounts.LedgerA, balanceOf accounts.LedgerB
             let same = setTargetWithout (ref 0) y accounts.A |> unwrap
             Expect.equal same.Change CategoryUnchanged "gleiches Ziel: unverändert, nicht R1"
             expectRefused "Ziel wechseln" transferPartnerBankImportReason (setTargetWithout (ref 0) y accounts.C)
+            expectRefused "Aufheben" transferPartnerBankImportReason (clearWithout y)
             Expect.equal (eventTypesOf x @ eventTypesOf y) before "kein Ereignis"
+            Expect.equal (balanceOf accounts.LedgerA, balanceOf accounts.LedgerB) balancesBefore "Salden unverändert"
             // An der Quelle (dem Import selbst) wandert nur die Gegenbuchung.
             setTargetWithout (ref 0) x accounts.C |> unwrap |> ignore
             Expect.equal (entryOf y).AccountId accounts.LedgerC "an der Quelle wandert die Gegenbuchung"

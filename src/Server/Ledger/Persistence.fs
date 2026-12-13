@@ -2684,6 +2684,11 @@ let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCa
 /// Die Buchungen, an denen Rückgängig des Ersetzens frei ist (ledger-xbgv2), mit dem Tag der ersetzten Gegenbuchung:
 /// das jüngste Ereignis am Import ist `EntryTookOverTransferCounterpartOnImport`, und das jüngste an seiner Partnerseite
 /// ist `TransferCounterpartReplacedOnImport` auf den Import. Zwei Abfragen über die wenigen Ereignisse dieser Typen.
+/// Die dritte Prüfung von `Ledger.Domain.counterpartTakeoverUndo` (die Gegenbuchung ist noch `ReplacedByImport`) fehlt
+/// hier mit Absicht: aus diesem Zustand holt sie nur ein Ereignis zurück, das auch an Import oder Partnerseite steht.
+/// `CounterpartTakeoverRevokedInBb` steht an allen drei Buchungen, `TransferCounterpartRestoredInBb` folgt nur dem
+/// Wiederherstellen der Partnerseite, das dort ein jüngeres Ereignis hinterlässt; Wiederherstellen an der Gegenbuchung
+/// selbst lehnt `restoreDeletedEntry` ab, weil sie kein Lösch-Ereignis hat. Der Befehl prüft die dritte Bedingung trotzdem.
 let loadOpenCounterpartTakeovers () : Async<Map<EntryId, DateTime>> =
     async {
         use conn = Core.getConnection ()

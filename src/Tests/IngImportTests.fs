@@ -567,10 +567,11 @@ let fetchTests =
             let probe = Probe([ importAccount giroIban IngGiro (DateTime(2026, 12, 1)) ], fun _ requested -> okFor requested [ tx ])
             let target = probe.TargetOf giroIban
             target.WithoutYnabTarget <- true
-            let comdirect = Ledger.Events.newLedgerAccountId ()
+            let comdirect, comdirectYnab = Ledger.Events.newLedgerAccountId (), YnabAccountId (Guid.NewGuid())
+            CounterpartTakeoverFixture.saveAccount comdirect comdirectYnab "Comdirect"
             let pair =
                 CounterpartTakeoverFixture.seedPair
-                    comdirect (YnabAccountId (Guid.NewGuid())) "Comdirect" target.Ledger (YnabAccountId (Guid.NewGuid())) "ING" (DateTime(2026, 11, 29)) -50m
+                    comdirect comdirectYnab "Comdirect" target.Ledger (YnabAccountId (Guid.NewGuid())) "ING" (DateTime(2026, 11, 29)) -50m
             let before = CounterpartTakeoverFixture.balanceOf target.Ledger
             let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
             Expect.equal (counts.NewEntries, counts.Held) (1, 0) "neu gebucht, nicht wartend"
@@ -1229,6 +1230,34 @@ let changedAtIngFetchTests =
                 "beide Zahlen im Log"
             for secret in [ "Bäckerei"; keyA; giroIban ] do
                 Expect.isFalse (probe.Log.Contains secret) "nur die Zahl im Log"
+
+        // ledger-xbgv2 (Review): ein Umsatz mit Wartemarke aus der Prüfung der Quelle ersetzt keine offene Gegenbuchung
+        // (`MayReplaceCounterpart` in `BankImport.candidatesOf`), er wartet als „Bei der ING geändert?“.
+        testCase "ohne YNAB-Ziel: wartet B als „Bei der ING geändert?“, ersetzt B die offene Gegenbuchung nicht" <| fun () ->
+            let day = DateTime(2026, 12, 4)
+            let a = umsatz day 75m "Max Beispiel" (fresh "Umbuchung alt")
+            let b = umsatz day 75m "Max Beispiel" (fresh "Umbuchung neu")
+            let giro = importAccount giroIban IngGiro (DateTime(2026, 12, 1))
+            let mutable statement = [ a ]
+            let probe = Probe([ giro ], fun _ iban -> okFor iban statement)
+            let target = probe.TargetOf giroIban
+            target.WithoutYnabTarget <- true
+            probe.Run Manual |> expectRan |> ignore
+            let entryA = Expect.wantSome (entryOf (keysOf giroIban [ a ]).Head) "A gebucht"
+            let comdirect, comdirectYnab = Ledger.Events.newLedgerAccountId (), YnabAccountId (Guid.NewGuid())
+            CounterpartTakeoverFixture.saveAccount comdirect comdirectYnab "Comdirect"
+            let pair =
+                CounterpartTakeoverFixture.seedPair comdirect comdirectYnab "Comdirect" target.Ledger (YnabAccountId (Guid.NewGuid())) "ING" day -75m
+            statement <- [ b ]
+            let counts = expectBooked (probe.Run Manual |> expectRan).[giroIban]
+            Expect.equal (counts.NewEntries, counts.Held) (1, 1) "B neu und wartend"
+            let entryB = Expect.wantSome (entryOf (keysOf giroIban [ b ]).Head) "B im Kassenbuch"
+            Expect.equal (typesOf entryB) [ "EntryImportedFromIng"; "EntryHeldAsPossibleDuplicate" ] "wartet, ersetzt nicht"
+            let held = heldPayloadOf entryB
+            Expect.equal held.MatchEntryId (Some entryA) "A ist der Treffer"
+            Expect.stringStarts held.Reason "Bei der ING geändert?" "Grund der Quelle"
+            Expect.isNone (CounterpartTakeoverFixture.entryOf pair.Counterpart).Removal "Gegenbuchung lebt"
+            Expect.equal (CounterpartTakeoverFixture.entryOf pair.Partner).TransferEntryId (Some pair.Counterpart) "Partnerseite unverändert"
 
         testCase "Hat Roman den Betrag von A in BB geändert, vergleicht das Netz mit dem importierten Betrag" <| fun () ->
             let day = DateTime(2026, 12, 3)

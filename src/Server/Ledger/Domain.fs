@@ -1416,21 +1416,34 @@ let counterpartFor (candidates: CounterpartCandidate list) (account: LedgerAccou
     |> List.sortBy (fun c -> daysBetween c.Entry.Date date, c.CreatedAt)
     |> List.tryHead
 
-/// Ordnet den Umsätzen eines Abrufs in ihrer Reihenfolge die Gegenbuchung zu, die sie ersetzen (`counterpartFor`).
-/// Treffen zwei dieselbe, ersetzt der erste; der zweite fehlt in der Map und läuft durch die Duplikatprüfung. Rein.
+/// Ordnet den Umsätzen eines Abrufs in ihrer Reihenfolge die Gegenbuchung zu, die sie ersetzen (`counterpartFor`), als
+/// Paar aus Gegenbuchung und Partnerseite. Treffen zwei dieselbe, ersetzt der erste; der zweite fehlt in der Map und läuft
+/// durch die Duplikatprüfung. Eine Gegenbuchung ohne ganzen Partner kommt nicht vor (`isOpenCounterpart`), sie fiele
+/// heraus. Rein.
 let assignCounterpartTakeovers
     (candidates: CounterpartCandidate list)
     (imports: TakeoverImport<'Key> list)
-    : Map<'Key, CounterpartCandidate> =
+    : Map<'Key, Entry * Entry> =
+    let openPair (c: CounterpartCandidate) =
+        wholeTransferPartner c.Entry c.Partner |> Option.map (fun partner -> c.Entry, partner)
     imports
     |> List.fold
-        (fun (taken: Set<EntryId>, found: Map<'Key, CounterpartCandidate>) import ->
+        (fun (taken: Set<EntryId>, found: Map<'Key, Entry * Entry>) import ->
             let free = candidates |> List.filter (fun c -> not (taken.Contains c.Entry.Id))
-            match counterpartFor free import.AccountId import.Amount import.Date with
-            | Some c -> taken.Add c.Entry.Id, found.Add (import.Key, c)
+            match counterpartFor free import.AccountId import.Amount import.Date |> Option.bind openPair with
+            | Some (counterpart, partner) -> taken.Add counterpart.Id, found.Add (import.Key, (counterpart, partner))
             | None -> taken, found)
         (Set.empty, Map.empty)
     |> snd
+
+/// Der Name eines Kassenbuch-Kontos, für die Historie eines Übertrags (ledger-xbgv2). `None`, wenn das Konto fehlt. Rein.
+let ledgerAccountNameIn (accounts: LedgerAccount list) (accountId: LedgerAccountId) : string option =
+    accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.map (fun a -> a.Name)
+
+/// Der Satz, wenn Aufheben die Verbindung zu einem Bankimport lösen soll, das Konto der handelnden Seite aber nicht im
+/// Kassenbuch steht (ledger-xbgv2): ohne den Namen fehlt der Historie der anderen Seite das Konto.
+let transferUnlinkAccountUnknownText =
+    "Das Konto dieser Buchung fehlt im Kassenbuch. Der Übertrag lässt sich so nicht aufheben."
 
 /// Der Grund einer Wartemarke, deren Treffer ein Übertrag ist (Wortlaut seit banking-import-rw1j5). Rein.
 let transferDuplicateReason (day: DateTime) : string =
@@ -1470,32 +1483,39 @@ let counterpartTakeoverEvents
 /// Der Satz, wenn eine Buchung nie eine Gegenbuchung ersetzt hat.
 let counterpartTakeoverMissingText = "Die Buchung hat keine Gegenbuchung ersetzt."
 
-/// Der Satz, wenn sich seit dem Ersetzen am Import, an der Partnerseite oder an der Gegenbuchung etwas geändert hat.
+/// Der Satz, wenn sich seit dem Ersetzen am Import, an der Partnerseite oder an der Gegenbuchung etwas geändert hat. Der
+/// Client stellt „Rückgängig geht nicht mehr“ voran.
 let counterpartTakeoverChangedText =
-    "Rückgängig geht nicht mehr: an der Buchung oder an der anderen Seite des Übertrags wurde seit dem Abruf etwas geändert."
+    "An der Buchung oder an der anderen Seite des Übertrags hat sich seit dem Abruf etwas geändert."
+
+/// Das Ersetzen beim Abruf unter den Ereignissen einer Buchung (ledger-xbgv2), oder `None`, wenn sie nie eine
+/// Gegenbuchung ersetzt hat. Rein.
+let counterpartTakeoverOf (events: LedgerEventBody list) : EntryTookOverTransferCounterpartOnImportPayload option =
+    events
+    |> List.tryPick (function
+        | EntryTookOverTransferCounterpartOnImport p -> Some p
+        | _ -> None)
 
 /// Ist Rückgängig des Ersetzens frei (ledger-xbgv2)? Nur solange das Ersetzen das jüngste Ereignis am Import ist, die
 /// Partnerseite als jüngstes noch auf den Import zeigt und die Gegenbuchung noch durch den Import ersetzt ist. Liefert
-/// das Ereignis des Ersetzens oder den Satz der Ablehnung. Rein.
+/// das Ereignis des Ersetzens mit der Gegenbuchung oder den Satz der Ablehnung. Rein.
 let counterpartTakeoverUndo
     (importId: EntryId)
     (importEvents: LedgerEventBody list)
     (partnerLast: LedgerEventBody option)
     (counterpart: Entry option)
-    : Result<EntryTookOverTransferCounterpartOnImportPayload, string> =
-    let takeover =
-        importEvents
-        |> List.tryPick (function
-            | EntryTookOverTransferCounterpartOnImport p -> Some p
-            | _ -> None)
-    match takeover, List.tryLast importEvents with
+    : Result<EntryTookOverTransferCounterpartOnImportPayload * Entry, string> =
+    match counterpartTakeoverOf importEvents, List.tryLast importEvents with
     | None, _ -> Error counterpartTakeoverMissingText
     | Some p, Some (EntryTookOverTransferCounterpartOnImport last) when last = p ->
         let partnerStill =
             partnerLast = Some (TransferCounterpartReplacedOnImport { OldCounterpartEntryId = p.ReplacedCounterpartEntryId; NewCounterpartEntryId = importId })
-        let counterpartStill =
-            counterpart |> Option.exists (fun c -> c.Id = p.ReplacedCounterpartEntryId && c.Removal = Some (CounterpartRemovedInBb ReplacedByImport))
-        if partnerStill && counterpartStill then Ok p else Error counterpartTakeoverChangedText
+        let stillReplaced =
+            counterpart
+            |> Option.filter (fun c -> c.Id = p.ReplacedCounterpartEntryId && c.Removal = Some (CounterpartRemovedInBb ReplacedByImport))
+        match stillReplaced with
+        | Some c when partnerStill -> Ok (p, c)
+        | _ -> Error counterpartTakeoverChangedText
     | Some _, _ -> Error counterpartTakeoverChangedText
 
 /// Die Ereignisse des Rückgängig (ledger-xbgv2, Actor `UserInBb`): `CounterpartTakeoverRevokedInBb` an Import,
