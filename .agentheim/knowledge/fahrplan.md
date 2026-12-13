@@ -4,12 +4,24 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-13 20:15. Zuletzt deployt am 2026-12-13 abends auf Romans Auftrag (Stand 829e9810, über
+Zuletzt aktualisiert: 2026-12-13 22:45. Zuletzt deployt am 2026-12-13 abends auf Romans Auftrag (Stand 829e9810, über
 `scripts/deploy.sh`): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Der Knopf „Ohne YNAB weiter“ ist noch nicht
 gedrückt.
+
+- **2026-12-13 spät (verbundenes Paar nach `/code-review`):** Ein `/code-review` über die letzten 7 Tage fand zwei
+  Geldfehler im verbundenen Paar ohne YNAB-Ziel. Beide als ledger-s5ytq (Verwerfen löst die Verbindung, Memo folgt nur
+  bei BBs eigener Gegenbuchung) gebaut und integriert (0b54df4a, Verifier FAIL in Iteration 1 nur wegen eines veralteten
+  README-Eintrags, PASS in Iteration 2). Review-Lauf mit review-backend und review-tests: ein weiterer Geldfehler
+  behoben (Ziel wechseln am Import eines ersetzten Paars lehnt jetzt ab), dazu Backend- und Test-Funde (fa9a8d7f); README
+  ledger und ADR 0113 nachgezogen (2e15d0db). Ohne Aufrufer in der Produktion bis „Ohne YNAB weiter“. 1 Punkt in der
+  Prüfliste (Memo je Paar, Satz beim Ziel wechseln an der Erfassung). Gate auf `main` mit allen Tests: VERIFY: PASS
+  (dotnet 7288, node 465). **Nicht deployt.**
+  **Nächster Schritt:** Prüfliste (Gruppe „Gebaut 13.12. abends“, vier Punkte). Vor „Ohne YNAB weiter“ deployen (auf
+  Romans Auftrag, `scripts/deploy.sh`), damit ledger-s5ytq in der Produktion ist, dann den Knopf drücken. Vorschlag
+  weiter: `modeling` CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-13 abends (Übertrag zwischen den eigenen Konten ohne YNAB):** ledger-g4d0b verfeinert und geteilt, den
   häufigeren Ablauf (ING-Seite zuerst, Comdirect danach) als ledger-xbgv2 vorgezogen (Roman). Beide integriert, je

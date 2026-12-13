@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 22:45 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h47m
+**Completed:** 1 (first-try PASS: 0, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** ledger-s5ytq: 2
+**Commits:** 6 (Capture, Batch-Start, Task-Commit, Review-Fix, Review-Lauf, Session-Ende mit Fahrplan)
+**Review-Lauf:** review-backend und review-tests über ledger-s5ytq: ein Geldfehler (Ziel wechseln am ersetzten Paar) und Backend- und Testfunde behoben, 1 verworfen (Kann-Helfer), Ticket 0
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean; nicht deployt
+
+---
+
 ## 2026-12-13 22:40 -- Review-Lauf: ledger-s5ytq (0b54df4a)
 
 **Type:** Review / Review-Lauf
