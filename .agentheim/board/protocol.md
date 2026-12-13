@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 15:49 -- Batch started: [ledger-xbgv2]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
+**Parallel:** no (1 worker — ledger-g4d0b hängt an ledger-xbgv2, folgt in der nächsten Welle)
+
+---
+
 ## 2026-12-13 15:46 -- Modeling / Promoted: ledger-xbgv2 - "Der Import der anderen Seite ersetzt beim Abruf die Gegenbuchung, die BB für einen Übertrag angelegt hat, statt als „doppelt?“ zu warten; Rückgängig auf der Karte und im Detail (ohne YNAB-Ziel)"
 
 **Type:** Modeling / Promote
