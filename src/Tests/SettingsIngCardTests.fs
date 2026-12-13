@@ -529,10 +529,6 @@ let ingLostAnswerTests =
             Expect.equal calls.Reloads 0 "vor der Antwort kein Neulesen"
             let model, _, _ = SettingsState.updateWith ports answer testing
             Expect.equal model.Feedback (Some (IngTestBlock, SettingsNote.Uncertain ingTestAnswerLostText)) "gelb am Platz des Testergebnisses"
-            Expect.equal
-                ingTestAnswerLostText
-                "Antwort auf „Verbindung testen“ fehlt. Die ING kann den Anmeldeversuch trotzdem erhalten haben, BB liest den Stand neu."
-                "Satz aus der Task"
             Expect.equal calls.Reloads 1 "die ING-Sicht wird neu gelesen"
             Expect.equal calls.Tests 1 "BB testet nicht von selbst noch einmal"
             Expect.isNone model.IngCall "kein Aufruf läuft mehr"

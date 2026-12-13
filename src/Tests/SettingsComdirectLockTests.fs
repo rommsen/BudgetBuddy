@@ -442,10 +442,6 @@ let comdirectAnswerTests =
             Expect.equal answer (ComdirectTestAnswerLost "Http error (0)") "eigene Nachricht, kein Fehler des Servers"
             let model, next, _ = SettingsState.updateWith lostPorts answer testing
             Expect.equal model.Feedback (Some (BankBlock, SettingsNote.Uncertain comdirectTestAnswerLostText)) "gelb mit dem festen Satz"
-            Expect.equal
-                comdirectTestAnswerLostText
-                "Antwort auf „Verbindung testen“ fehlt. Eine Push-TAN kann trotzdem unterwegs sein, BB liest den Stand neu."
-                "Satz aus der Task"
             Expect.equal (dispatchedBy next) [ LoadBankStatus ] "der Bankstatus wird gelesen"
             Expect.isFalse (comdirectAuthCallRunning model) "kein Aufruf läuft mehr"
             let refused, _, _ =

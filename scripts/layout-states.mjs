@@ -1947,7 +1947,8 @@ export const STATES = [
     },
   },
   // banking-import-n4z2a (Board 1, Bearbeiten): Benutzername und Passwort leer, darunter „Gesetzt. Leer lassen, um den
-  // Wert zu behalten“ (banking-import-gc66m).
+  // Wert zu behalten“ (banking-import-gc66m). Der Zustand fand einen Bug: bei 1280 × 900 lag „Zugangsdaten speichern“
+  // nach „Bearbeiten“ 22 px unter dem sichtbaren Bereich, behoben mit `RevealIngCard`, das die Karte ins Bild rollt.
   {
     name: "einstellungen-ing-bearbeiten",
     route: "/settings",
