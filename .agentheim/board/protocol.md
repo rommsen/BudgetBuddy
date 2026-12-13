@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-13 18:30 -- Batch started: [ledger-g4d0b]
+
+**Type:** Work / Batch start
+**Tasks:** ledger-g4d0b - "Übertrag mit einer vorhandenen Buchung im Zielkonto verbinden, statt eine neue Gegenbuchung anzulegen (nach dem Schalter „ohne YNAB“)"
+**Parallel:** no (1 worker, einzige bereite Task)
+
+---
+
 ## 2026-12-13 18:29 -- Review-Lauf: ledger-xbgv2 (7d1fcce2)
 
 **Type:** Review / Review-Lauf
