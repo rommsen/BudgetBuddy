@@ -97,11 +97,6 @@ das Uncommittete, jeweils samt neuer Dateien) weder `src/Client/`, `src/Shared/`
 Styles, `vite.config.js`, `index.html` noch `package*.json`, laufen dort nur die Tests ohne Browser und die mit
 `[fable]`; die Ausgabe nennt, was übersprungen wurde. Ist der Diff leer oder unbestimmbar oder steht
 `BB_VERIFY_FULL=1`, läuft alles aus `test:scripts` (Auswahl in `scripts/gate-scope.mjs`).
-Auf `main` nach dem Übernehmen von Commits aus Worktrees (Squash-Merge, Cherry-Pick, Fast-Forward) läuft das Gate
-deshalb mit `BB_VERIFY_FULL=1`, sonst sieht es die übernommenen Client-Pfade nicht und lässt die Browser-Tests aus
-(2026-12-13: 394 statt 465 node-Tests als volles Gate gemeldet). Im Worktree ist das nicht nötig, dort zählt der Diff
-gegen die Merge-Basis. Das Ergebnis eines Gate-Laufs ist die letzte `VERIFY:`-Zeile samt Exit-Code, selbst gelesen,
-nicht die Angabe im Bericht eines Agents.
 
 Layout-Sweep und Tasten-Sweep samt Gegenbeweisen und Werkzeug-Tests (`scripts/*-invariants.test.mjs`) laufen nicht
 im Gate, sondern über `npm run test:sweeps`: bei einer Task mit sichtbarer UI-Änderung einmal im Verifier und vor
