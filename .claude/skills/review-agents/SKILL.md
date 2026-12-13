@@ -99,8 +99,10 @@ genannten Stelle nachlesen und einer Gruppe zuordnen:
     Triage zustimmt.
   - Kein Verhalten ändern, das nicht Gegenstand des Funds ist.
   - Laufzeitfallen und Security-Fallen aus `CLAUDE.md` gelten wie immer.
-- Gate: `./verify.sh` auf dem Endstand von `main` muss `VERIFY: PASS` liefern, Testzahl prüfen. Bei mehreren
-  Worktree-Fixes nach dem Übernehmen noch einmal auf dem kombinierten Stand.
+- Gate: `./verify.sh` auf dem Endstand von `main` muss `VERIFY: PASS` liefern, Testzahl prüfen. Bei Fixes aus
+  Worktrees nach dem Übernehmen noch einmal auf dem kombinierten Stand, dann mit `BB_VERIFY_FULL=1` (sonst fehlen die
+  Browser-Tests, siehe CLAUDE.md, Gate). Den Fix-Agents nicht aufs Wort glauben: die letzte `VERIFY:`-Zeile ihres Laufs
+  oder des eigenen selbst lesen.
 
 ## 6. Commits
 
