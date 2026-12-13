@@ -489,9 +489,6 @@ let pairCommandTests =
             setEntryTransfer at (Some ok) (fun () -> triggered <- triggered + 1) x setup.B |> run |> unwrap |> ignore
             Expect.equal triggered 0 "dasselbe Ziel: kein Ereignis, kein Anstoß"
 
-        // Regressionstest (Review nach ledger-g6x1m): Ohne Payee an der Quelle hielt „Erneut senden“ den Fehlschlag für
-        // einen Kategorie-Fehlschlag und schickte `category_id = null`; YNAB legte keine Gegenbuchung an, die in BB wartete
-        // für immer, der Saldo von B war falsch. Mit Payee deckt der Fall den Zustand der Gegenbuchung nach gescheitertem PUT.
         // ledger-g4d0b: das Verbinden mit einer vorhandenen Buchung gibt es nur ohne YNAB-Ziel (YNABs API legt beim Setzen
         // stets eine neue Gegenbuchung an).
         testCase "mit YNAB-Ziel verbindet BB nie, auch wenn im Zielkonto eine passende Buchung steht" <| fun () ->
@@ -509,6 +506,9 @@ let pairCommandTests =
             Expect.equal (eventTypesOf fittingId) before "die passende Buchung bleibt unberührt"
             Expect.equal (liveIn setup.B).Length 2 "zwei Buchungen in B"
 
+        // Regressionstest (Review nach ledger-g6x1m): Ohne Payee an der Quelle hielt „Erneut senden“ den Fehlschlag für
+        // einen Kategorie-Fehlschlag und schickte `category_id = null`; YNAB legte keine Gegenbuchung an, die in BB wartete
+        // für immer, der Saldo von B war falsch. Mit Payee deckt der Fall den Zustand der Gegenbuchung nach gescheitertem PUT.
         testCase "scheitert der PUT beim Setzen, wartet die Gegenbuchung; nach Erneut senden und dem Lauf genau eine, verknüpft" <| fun () ->
             for withPayee in [ true; false ] do
                 let label = if withPayee then "mit Payee" else "ohne Payee"

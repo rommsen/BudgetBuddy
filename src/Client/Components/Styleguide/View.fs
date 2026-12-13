@@ -3505,7 +3505,7 @@ let private reviewCardSection =
             ]
         ]
         subTitle "ReviewCard.fieldIn und ReviewCard.fieldNote (Kategorie am Feld bestätigt)"
-        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“ oder „Gegenbuchung angelegt“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast. Darunter ein Zustand der Buchung mit Aktion (ReviewCard.stateNote, ledger-xbgv2): „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“ in einer umbrechenden Zeile, ohne aria-live, „Rückgängig“ nennt den Satz per aria-describedby."
+        note "Nach einer Kategorie oder einem Übertrag auf der Karte (ledger-mf2bg, R3 Punkt 1): das Feld leuchtet kurz (FieldFlash, Rand und Ring im Akzent, 0,7 s, ohne Bewegung steht der Ring), darunter 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in text-secondary, rechts „Rückgängig“ im Akzent mit 48 px Trefferfläche. Ohne bekannten Betrag nur der Name, sonst „Kategorie entfernt“, „Gegenbuchung angelegt“ oder, wenn BB ohne YNAB-Ziel eine vorhandene Buchung im Zielkonto verbunden hat (ledger-g4d0b), „Mit Buchung vom <dd.MM.> verbunden“. Warnung und Fehler stehen in der Zeile unter „Passt, weiter“ (Feedback.line). Kein Toast. Darunter ein Zustand der Buchung mit Aktion (ReviewCard.stateNote, ledger-xbgv2): „Ersetzt die Gegenbuchung vom 09.12. · Rückgängig“ in einer umbrechenden Zeile, ohne aria-live, „Rückgängig“ nennt den Satz per aria-describedby."
         Html.div [
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
@@ -3518,6 +3518,11 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-transfer" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldNote "Gegenbuchung angelegt" None { Label = "Rückgängig"; OnClick = ignore }
+                ]
+                // ledger-g4d0b: ohne YNAB-Ziel hat BB eine vorhandene Buchung im Zielkonto als andere Seite verbunden.
+                ReviewCard.card false [] [
+                    ReviewCard.fieldIn ReviewCard.FieldRest "demo-review-transfer-linked" "Kategorie" (Some "→ Tagesgeld") "Kategorie wählen" false (Some ignore)
+                    ReviewCard.fieldNote "Mit Buchung vom 09.12. verbunden" None { Label = "Rückgängig"; OnClick = ignore }
                 ]
                 // ledger-xbgv2: der Abruf hat mit der Buchung die Gegenbuchung eines Übertrags ersetzt (ReviewCard.stateNote).
                 ReviewCard.card false [] [

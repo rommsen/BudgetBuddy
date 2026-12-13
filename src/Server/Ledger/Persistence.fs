@@ -2642,27 +2642,43 @@ let linksForEntries (entryIds: EntryId list) : Async<Map<EntryId, EntryLink list
     }
 
 [<CLIMutable>]
-type private CounterpartCreationRow = { id: string; event_type: string; position: int64 }
+type private EntryCreationRow = { id: string; event_type: string; position: int64 }
+
+/// Die lebenden Buchungen eines Kassenbuch-Kontos mit Art und Stelle ihres ersten Ereignisses: mit Verweis auf eine
+/// andere Seite (`transfer_entry_id`, `withPartner`) oder ohne, mit dem Datum ab `dateFrom` und vor `dateTo` (Tage als
+/// `yyyy-MM-dd`, über den Index auf `date`). Geteilt von `loadCounterpartCandidates` und `loadTransferLinkCandidates`.
+let private loadEntryCreationRows
+    (accountId: LedgerAccountId)
+    (withPartner: bool)
+    (dateFrom: DateTime)
+    (dateTo: DateTime)
+    : EntryCreationRow list =
+    let (LedgerAccountId id) = accountId
+    let day (d: DateTime) = d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+    use conn = Core.getConnection ()
+    conn.Query<EntryCreationRow>(
+        """SELECT le.id, ev.event_type, ev.position FROM ledger_entries le
+           JOIN events ev
+             ON ev.context = @context AND ev.stream_id = @streamPrefix || le.id AND ev.stream_version = 1
+           WHERE le.account_id = @account AND le.removed = 0
+             AND (le.transfer_entry_id IS NOT NULL) = @withPartner
+             AND le.date >= @dateFrom AND le.date < @dateTo""",
+        {| context = ledgerContext
+           streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
+           account = id.ToString()
+           withPartner = (if withPartner then 1 else 0)
+           dateFrom = day dateFrom
+           dateTo = day dateTo |}
+    )
+    |> Seq.toList
 
 /// Die Buchungen eines Kassenbuch-Kontos, die der Abruf vielleicht als Gegenbuchung ersetzt (ledger-xbgv2): jede
 /// lebende Buchung des Kontos mit Verweis auf eine andere Seite (`transfer_entry_id`), dazu die Art und Stelle ihres
 /// ersten Ereignisses, ob sie ein Bankimport ist, und die Buchung, auf die sie zeigt. Ob sie eine offene Gegenbuchung ist,
-/// entscheidet `Ledger.Domain.isOpenCounterpart`.
+/// entscheidet `Ledger.Domain.isOpenCounterpart`. Ohne Zeitfenster (`DateTime.MinValue` bis `DateTime.MaxValue`).
 let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCandidate list> =
     async {
-        let (LedgerAccountId id) = accountId
-        let rows =
-            use conn = Core.getConnection ()
-            conn.Query<CounterpartCreationRow>(
-                """SELECT le.id, ev.event_type, ev.position FROM ledger_entries le
-                   JOIN events ev
-                     ON ev.context = @context AND ev.stream_id = @streamPrefix || le.id AND ev.stream_version = 1
-                   WHERE le.account_id = @account AND le.removed = 0 AND le.transfer_entry_id IS NOT NULL""",
-                {| context = ledgerContext
-                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
-                   account = id.ToString() |}
-            )
-            |> Seq.toList
+        let rows = loadEntryCreationRows accountId true DateTime.MinValue DateTime.MaxValue
         let ids = rows |> List.map (fun r -> EntryId (Guid.Parse r.id))
         let! entries = loadEntries ids
         let! partners = entries |> Map.toList |> List.choose (fun (_, e) -> e.TransferEntryId) |> loadEntries
@@ -2681,27 +2697,14 @@ let loadCounterpartCandidates (accountId: LedgerAccountId) : Async<CounterpartCa
                       CreatedAt = row.position }))
     }
 
-[<CLIMutable>]
-type private EntryCreationRow = { id: string; position: int64 }
-
-/// Die Buchungen eines Kassenbuch-Kontos, die BB beim Setzen eines Übertrags vielleicht als andere Seite verbindet
-/// (ledger-g4d0b): jede lebende Buchung des Kontos ohne Verweis auf eine andere Seite, mit der Stelle ihres ersten
-/// Ereignisses. Ob sie passt, entscheidet `Ledger.Domain.transferLinkFor`.
-let loadTransferLinkCandidates (accountId: LedgerAccountId) : Async<TransferLinkCandidate list> =
+/// Die Buchungen eines Kassenbuch-Kontos, die BB beim Setzen eines Übertrags an einer Buchung vom Tag `day` vielleicht
+/// als andere Seite verbindet (ledger-g4d0b): jede lebende Buchung des Kontos ohne Verweis auf eine andere Seite, deren
+/// Datum höchstens `transferLinkMaxDays` + 1 Tage von `day` entfernt liegt, mit der Stelle ihres ersten Ereignisses. Ob
+/// sie passt (auch die genaue Tagesgrenze), entscheidet `Ledger.Domain.transferLinkFor`.
+let loadTransferLinkCandidates (accountId: LedgerAccountId) (day: DateTime) : Async<TransferLinkCandidate list> =
     async {
-        let (LedgerAccountId id) = accountId
-        let rows =
-            use conn = Core.getConnection ()
-            conn.Query<EntryCreationRow>(
-                """SELECT le.id, ev.position FROM ledger_entries le
-                   JOIN events ev
-                     ON ev.context = @context AND ev.stream_id = @streamPrefix || le.id AND ev.stream_version = 1
-                   WHERE le.account_id = @account AND le.removed = 0 AND le.transfer_entry_id IS NULL""",
-                {| context = ledgerContext
-                   streamPrefix = EventStore.streamIdOf ledgerContext entryAggregate (EventStore.TextId "")
-                   account = id.ToString() |}
-            )
-            |> Seq.toList
+        let window = float (transferLinkMaxDays + 1)
+        let rows = loadEntryCreationRows accountId false (day.Date.AddDays -window) (day.Date.AddDays window)
         let! entries = rows |> List.map (fun r -> EntryId (Guid.Parse r.id)) |> loadEntries
         return
             rows

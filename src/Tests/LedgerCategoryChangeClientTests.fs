@@ -102,7 +102,7 @@ let private availableOf (n: int) (model: Model) : decimal =
     | _ -> failtest "Kategorien sollten geladen sein"
 
 let private changed (previous: CategoryChoice option) (writeBack: CategoryWriteBack) : CategoryChangeOutcome =
-    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+    { Previous = previous; Change = CategoryChanged; WriteBack = writeBack; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 let private lebensmittel : CategoryChoice = { CategoryId = catId 1; CategoryName = "Lebensmittel" }
 
@@ -243,7 +243,7 @@ let changeTests =
             | None -> failtest "Bestätigung am Feld erwartet"
 
         testCase "CategoryUnchanged erzeugt weder Karte noch Toast und lässt Available stehen" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategoryNotSent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.isNone model.CategoryCard "keine Karte"
             Expect.equal external NoOp "kein Toast"
@@ -702,7 +702,7 @@ let private transferOutcome (previous: CategoryChoice option) (previousAccount: 
     { Previous = previous
       Change = CategoryChanged
       WriteBack = writeBack
-      PreviousTransferAccountId = previousAccount |> Option.map YnabAccountId; LinkedCounterpartDate = None }
+      PreviousTransferAccountId = previousAccount |> Option.map YnabAccountId; LinkedCounterpartDate = None; OtherSideEntryId = None }
 
 [<Tests>]
 let transferClientTests =
@@ -743,6 +743,25 @@ let transferClientTests =
                 Expect.equal (note.Field, note.Tone, note.Text) (AtCategory, FeedbackOk, "Mit Buchung vom 09.12. verbunden") "✓ verbunden"
                 Expect.equal note.Undo (Some (UndoCategory (idOf 1, Some lebensmittel))) "Rückgängig setzt die Kategorie zurück"
             | None -> failtest "Bestätigung am Feld erwartet"
+
+        // Regressionstest (Review nach ledger-g4d0b): nach dem Verbinden, dem Aufheben eines verbundenen Paars und
+        // Rückgängig blieb die andere Seite in der geladenen Liste mit alter Kategorie und ohne Übertrag stehen.
+        testCase "Verbinden, Aufheben und Rückgängig laden die andere Seite neu, wenn sie geladen ist" <| fun () ->
+            let account = YnabAccountId targetId
+            let notLoaded = Guid.Parse "0195f500-0000-7000-8000-0000000000ff"
+            let withOther (other: Guid) (previousAccount: Guid option) =
+                { transferOutcome (Some lebensmittel) previousAccount CategoryNotSent with OtherSideEntryId = Some other }
+            let refreshes (sent: Msg list) = sent |> List.choose (function RunRefreshEntry id -> Some id | _ -> None)
+            let ways : (string * (Guid -> Msg)) list =
+                [ "Verbinden", fun other -> EntryTransferSet (idOf 1, account, false, Ok (withOther other None))
+                  "Rückgängig des Aufhebens", fun other -> EntryTransferSet (idOf 1, account, true, Ok (withOther other None))
+                  "Aufheben", fun other -> EntryCategorySet (idOf 1, Some (catId 2), Ok (withOther other (Some targetId)))
+                  "Rückgängig des Verbindens", fun other -> EntryCategoryRestored (idOf 1, Some lebensmittel, Ok (withOther other (Some targetId))) ]
+            for label, msg in ways do
+                let _, sent, _ = run (msg (idOf 2)) (withTargets (defaultModel ()))
+                Expect.contains (refreshes sent) (idOf 2) $"{label}: geladene andere Seite neu"
+                let _, sentNotLoaded, _ = run (msg notLoaded) (withTargets (defaultModel ()))
+                Expect.isFalse (refreshes sentNotLoaded |> List.contains notLoaded) $"{label}: nicht geladene Seite nicht"
 
         testCase "nach dem Übertrag: Zeile ist ein Übertrag, Detail zeigt Übertrag → Konto, am Feld Rückgängig auf die alte Kategorie, kein Toast" <| fun () ->
             let account = YnabAccountId targetId
@@ -945,7 +964,7 @@ let detailNoteTests =
             Expect.equal (warned.DetailNote |> Option.map (fun n -> n.Tone, n.Text)) (Some (FeedbackWarning, "Zurückgesetzt, nicht in YNAB: HTTP 500")) "gelb"
 
         testCase "Kategorie unverändert, aber nicht in YNAB: gelb unter Kategorie" <| fun () ->
-            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategorySendFailed "HTTP 500"; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+            let outcome = { Previous = Some lebensmittel; Change = CategoryUnchanged; WriteBack = CategorySendFailed "HTTP 500"; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
             let model, _, external = update (EntryCategorySet (idOf 1, Some (catId 1), Ok outcome)) (defaultModel ())
             Expect.equal external NoOp "kein Toast"
             Expect.equal (model.DetailNote |> Option.map (fun n -> n.Field, n.Tone, n.Text)) (Some (AtCategory, FeedbackWarning, "Nicht in YNAB: HTTP 500")) "gelb"

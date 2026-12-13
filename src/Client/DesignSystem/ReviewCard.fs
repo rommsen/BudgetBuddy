@@ -157,7 +157,7 @@ and fieldIn (state: FieldState) (testId: string) (label: string) (value: string 
 
 /// Die Bestätigung unter dem Feld „Kategorie“ der Karte (ledger-mf2bg, Skizze ledger-vf5h6 `.cap`, R3 Punkt 1):
 /// 12 px gedämpft „<Name> · <Betrag> verfügbar“, der Betrag in Mono in `text-secondary`; ohne Betrag nur der Text
-/// („Bahn“, „Kategorie entfernt“, „Gegenbuchung angelegt“). Rechts daneben der Knopf im Akzent, halbfett, 48 px
+/// („Bahn“, „Kategorie entfernt“, „Gegenbuchung angelegt“, „Mit Buchung vom <dd.MM.> verbunden“). Rechts daneben der Knopf im Akzent, halbfett, 48 px
 /// Trefferfläche, die je 12 px (den Abstand der Karte) über die Zeile hinausreicht.
 let fieldNote (text: string) (available: string option) (act: Feedback.Act) : ReactElement =
     Html.div [

@@ -1835,6 +1835,10 @@ type CategoryChangeOutcome = {
     /// Hat `setEntryTransfer` ohne YNAB-Ziel eine vorhandene Buchung im Zielkonto als andere Seite verbunden, statt eine
     /// Gegenbuchung anzulegen (ledger-g4d0b): ihr Datum, für „Mit Buchung vom <dd.MM.> verbunden“. `None` sonst.
     LinkedCounterpartDate: DateTime option
+    /// Die andere Seite, die BB ohne YNAB-Ziel im selben Befehl verbunden oder gelöst hat (ledger-g4d0b): beim Verbinden
+    /// die vorhandene Buchung im Zielkonto, beim Aufheben eines verbundenen Paars oder einer Verbindung zu einem
+    /// Bankimport die gelöste Seite. Der Client lädt ihre Zeile neu, wenn sie geladen ist. `None` sonst.
+    OtherSideEntryId: Guid option
 }
 
 /// Warum `setEntryCategoryBatch` eine Buchung übersprungen hat (kein Ereignis, nicht im

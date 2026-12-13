@@ -1480,6 +1480,9 @@ let linkedPairCategoryOnUnlink
             | EntryTransferTargetSetInBb t when t.OldTransferAccountId.IsNone -> Some t.OldCategory
             | _ -> None)
         |> List.tryLast
+        // Nicht erreichbar: BB schreibt `TransferCounterpartLinkedInBb` nur im selben Anhängen wie das Setzen an der
+        // anderen Seite, und das trägt `OldTransferAccountId = None` (verbunden wird nur, was noch kein Übertrag ist).
+        // Fehlte es doch, bleibt die andere Seite ohne Kategorie statt als „nicht verbunden“ zu gelten.
         |> Option.orElse (Some None)
     | _ -> None
 
@@ -1563,6 +1566,16 @@ let ledgerAccountNameIn (accounts: LedgerAccount list) (accountId: LedgerAccount
 /// Kassenbuch steht (ledger-xbgv2): ohne den Namen fehlt der Historie der anderen Seite das Konto.
 let transferUnlinkAccountUnknownText =
     "Das Konto dieser Buchung fehlt im Kassenbuch. Der Übertrag lässt sich so nicht aufheben."
+
+/// Der Satz, wenn Übertrag setzen ohne YNAB-Ziel eine andere Seite verbinden oder anlegen soll, das Konto der handelnden
+/// Seite aber nicht im Kassenbuch steht (ledger-g4d0b): ohne seinen Namen fehlte der anderen Seite Payee und Historie.
+let transferSetAccountUnknownText =
+    "Das Konto dieser Buchung fehlt im Kassenbuch. Der Übertrag lässt sich so nicht setzen."
+
+/// Ziel wechseln an einer Seite eines Paars, das BB durch Verbinden gebildet hat (ledger-g4d0b, Roman 2026-12-13): die
+/// verbundene Buchung ist eine echte Buchung ihres Kontos und zöge sonst ins neue Zielkonto. Ablehnung ohne Ereignis.
+let linkedPairRetargetReason =
+    "Diese Buchung ist mit einer vorhandenen Buchung verbunden. Erst den Übertrag aufheben, dann neu setzen."
 
 /// Der Grund einer Wartemarke, deren Treffer ein Übertrag ist (Wortlaut seit banking-import-rw1j5). Rein.
 let transferDuplicateReason (day: DateTime) : string =

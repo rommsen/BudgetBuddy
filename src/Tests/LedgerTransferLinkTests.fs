@@ -83,23 +83,25 @@ let selectionTests =
             for days in [ -5.0; 5.0 ] do
                 Expect.isNone (linkOf [ candidate 1L (entryIn targetAccount 5m (day.AddDays days)) ]) $"{days} Tage trifft nicht"
 
-        testCase "falscher Betrag, gleiches Vorzeichen und ein anderes Konto treffen nicht" <| fun () ->
+        testCase "falscher Betrag, gleiches Vorzeichen, andere Währung und ein anderes Konto treffen nicht" <| fun () ->
             Expect.isNone (linkOf [ candidate 1L (entryIn targetAccount 6m day) ]) "falscher Betrag"
+            Expect.isNone (linkOf [ candidate 1L { entryIn targetAccount 5m day with Amount = { Amount = 5m; Currency = "USD" } } ]) "andere Währung"
             Expect.isNone (linkOf [ candidate 1L (entryIn targetAccount -5m day) ]) "gleiches Vorzeichen"
             Expect.isNone (linkOf [ candidate 1L (entryIn ownAccount 5m day) ]) "anderes Konto"
 
-        testCase "gelöscht, zusammengelegt, schon Übertrag, aufgeteilt, „doppelt?“, als doppelt verworfen und die Buchung selbst treffen nicht" <| fun () ->
+        testCase "gelöscht, verworfen, zusammengelegt, schon Übertrag, aufgeteilt, „doppelt?“ und die Buchung selbst treffen nicht" <| fun () ->
             let fitting () = entryIn targetAccount 5m day
             let split : TransactionSplit = { Target = ToCategory (catBefore.CategoryId, catBefore.CategoryName); Amount = eur 5m; Memo = None }
             let cases =
                 [ "gelöscht", { fitting () with Removal = Some DeletedInBb }
                   "verworfen", { fitting () with Removal = Some DiscardedInBb }
-                  "zusammengelegt", { fitting () with Removal = Some MergedIntoOtherInYnab; MergedIntoEntryId = Some (newEntryId ()) }
+                  "als doppelt verworfen", { fitting () with Removal = Some DiscardedAsDuplicateInBb }
+                  // Nur der Verweis, ohne Wegnahme: die Bedingung auf `MergedIntoEntryId` allein.
+                  "zusammengelegt", { fitting () with MergedIntoEntryId = Some (newEntryId ()) }
                   "mit Gegenkonto", { fitting () with TransferAccountId = Some (YnabAccountId (Guid.NewGuid())) }
                   "mit Gegenbuchung", { fitting () with TransferEntryId = Some (newEntryId ()) }
                   "aufgeteilt", { fitting () with Category = None; Splits = [ split ] }
                   "als vielleicht doppelt gehalten", { fitting () with PossibleDuplicate = Some hold }
-                  "als doppelt verworfen", { fitting () with PossibleDuplicate = Some hold; Removal = Some DiscardedAsDuplicateInBb }
                   "die Buchung selbst", { side with AccountId = targetAccount; Amount = eur 5m } ]
             for label, e in cases do
                 Expect.isNone (linkOf [ candidate 1L e ]) label
@@ -107,8 +109,9 @@ let selectionTests =
         testCase "bei zwei Treffern gewinnt der kleinere Abstand, bei Gleichstand die früher angelegte" <| fun () ->
             let far, near = entryIn targetAccount 5m (day.AddDays 3.0), entryIn targetAccount 5m (day.AddDays -1.0)
             Expect.equal (linkOf [ candidate 1L far; candidate 2L near ]) (Some near.Id) "kleinerer Abstand"
-            let later, earlier = entryIn targetAccount 5m (day.AddDays 2.0), entryIn targetAccount 5m (day.AddDays -2.0)
-            Expect.equal (linkOf [ candidate 9L later; candidate 3L earlier ]) (Some earlier.Id) "früher angelegt"
+            // Die früher angelegte trägt das spätere Datum: entschieden wird nach Anlage, nicht nach Datum.
+            let createdLater, createdEarlier = entryIn targetAccount 5m (day.AddDays -2.0), entryIn targetAccount 5m (day.AddDays 2.0)
+            Expect.equal (linkOf [ candidate 9L createdLater; candidate 3L createdEarlier ]) (Some createdEarlier.Id) "früher angelegt"
 
         testCase "apply: die verbundene Buchung ist Übertrag ohne Kategorie, Payee, Memo, Prüfvermerk bleiben, beide gegenseitig Partner" <| fun () ->
             let other = { entryIn targetAccount 5m (day.AddDays 1.0) with Memo = Some "Eingang" }
@@ -129,11 +132,72 @@ let selectionTests =
     ]
 
 // ============================================
+// Rein: welche Kategorie die andere Seite nach dem Lösen trägt
+// ============================================
+
+let private actingId, linkedId, counterpartId = newEntryId (), newEntryId (), newEntryId ()
+let private ownYnab = YnabAccountId (Guid.NewGuid())
+let private targetYnab = YnabAccountId (Guid.NewGuid())
+
+/// Übertrag setzen an der handelnden Seite, aus `old` (`None`: war kein Übertrag), mit der Kategorie davor.
+let private targetSet (oldCategory: CategoryRef option) (old: YnabAccountId option) (counterpart: EntryId) : LedgerEventBody =
+    EntryTransferTargetSetInBb {
+        OldCategory = oldCategory; OldPayee = Some "Roman Beispiel"; OldTransferAccountId = old
+        NewTransferAccountId = targetYnab; NewTransferAccountName = "Comdirect"; TransferPayeeId = None
+        NewPayee = Some "Transfer : Comdirect"; CounterpartEntryId = Some counterpart }
+
+let private targetCleared : LedgerEventBody =
+    EntryTransferTargetClearedInBb {
+        OldTransferAccountId = targetYnab; NewCategory = Some catChosen; OldPayee = Some "Transfer : Comdirect"
+        NewPayee = Some "Roman Beispiel" }
+
+let private linkedTo (partner: EntryId) : LedgerEventBody =
+    TransferCounterpartLinkedInBb {
+        PartnerEntryId = partner; PartnerYnabAccountId = Some ownYnab; PartnerAccountName = "ING"
+        PreviousCategory = Some catBefore }
+
+let private unlinkedFrom (partner: EntryId) : LedgerEventBody =
+    TransferCounterpartUnlinkedInBb {
+        PartnerEntryId = partner; PartnerAccountName = "ING"; OldTransferAccountId = Some ownYnab
+        OldPayee = Some "Eingang"; NewPayee = Some "Eingang"; NewCategory = Some catBefore }
+
+[<Tests>]
+let unlinkCategoryTests =
+    testList "Übertrag verbinden: Kategorie der anderen Seite nach dem Lösen (rein)" [
+
+        testCase "ein späteres Memo an der verbundenen Seite ändert nichts: sie trägt ihre Kategorie von vor dem Verbinden" <| fun () ->
+            // Gegenprobe: ohne den Filter auf paarbildende Ereignisse wäre das Memo das jüngste Ereignis.
+            let acting = [ targetSet (Some catOwn) None linkedId ]
+            let linked = [ linkedTo actingId; EntryMemoChangedInBb { OldMemo = None; NewMemo = Some "Eingang" } ]
+            Expect.equal (linkedPairCategoryOnUnlink actingId acting linkedId linked) (Some (Some catBefore)) "Kategorie davor"
+
+        testCase "verbunden, gelöst und neu mit angelegter Gegenbuchung gesetzt: das Paar gilt nicht als verbunden" <| fun () ->
+            let acting = [ targetSet (Some catOwn) None linkedId; targetCleared; targetSet (Some catChosen) None counterpartId ]
+            let added =
+                [ TransferCounterpartAddedInBb {
+                      AccountId = LedgerAccountId (Guid.NewGuid()); PartnerEntryId = actingId; PartnerYnabAccountId = Some ownYnab
+                      PartnerAccountName = "ING"; Date = day; Amount = eur 5m; Payee = None; Memo = None
+                      Cleared = Uncleared; Approved = false } ]
+            Expect.isNone (linkedPairCategoryOnUnlink actingId acting counterpartId added) "angelegte Gegenbuchung"
+            Expect.isNone
+                (linkedPairCategoryOnUnlink linkedId [ linkedTo actingId; unlinkedFrom actingId ] actingId acting)
+                "die früher verbundene Buchung nach dem Lösen"
+
+        testCase "von der verbundenen Seite aus trägt die handelnde Seite die Kategorie vor dem Setzen, das verbunden hat" <| fun () ->
+            let acting = [ targetSet (Some catChosen) None counterpartId; targetCleared; targetSet (Some catOwn) None linkedId ]
+            Expect.equal
+                (linkedPairCategoryOnUnlink linkedId [ linkedTo actingId ] actingId acting)
+                (Some (Some catOwn))
+                "Kategorie vor dem verbindenden Setzen"
+    ]
+
+// ============================================
 // Befehle und Lesesichten
 // ============================================
 
-/// Zwei Konten (ING und Comdirect) und darin je eine Seite: die ING-Seite als Import über −5 am `day` (an ihr handelt
-/// Roman), die Comdirect-Seite über +5 am `day` + `offset`, als Import oder als Erfassung mit Kategorie.
+/// Zwei Konten (ING und Comdirect) und darin je eine Seite: die ING-Seite über −5 am `day` (an ihr handelt Roman), als
+/// Import oder als Erfassung mit Kategorie, die Comdirect-Seite über +5 am `day` + `offset`, als Import oder als
+/// Erfassung mit Kategorie.
 type private Scene = {
     Ing: LedgerAccountId
     IngYnab: YnabAccountId
@@ -145,7 +209,7 @@ type private Scene = {
     Other: EntryId
 }
 
-let private sceneWith (otherIsImport: bool) (offset: float) : Scene =
+let private sceneOf (actingIsImport: bool) (otherIsImport: bool) (offset: float) : Scene =
     let suffix = Guid.NewGuid().ToString("N").Substring(0, 6)
     let ing, comdirect = LedgerAccountId (Guid.NewGuid()), LedgerAccountId (Guid.NewGuid())
     let ingYnab, comdirectYnab = YnabAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
@@ -163,17 +227,32 @@ let private sceneWith (otherIsImport: bool) (offset: float) : Scene =
             CashExpenseAdded {
                 AccountId = comdirect; Date = day.AddDays offset; Amount = eur 5m; Payee = Some "Bargeld eingezahlt"
                 Memo = Some "Eingang"; Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None }
-    appendAndApply [
-        { EntryId = acting; OccurredAt = at; Actor = IngImport
-          Body =
+    let actingBody =
+        if actingIsImport then
             EntryImportedFromIng {
                 AccountId = ing; ImportId = $"ING:g4d0b-{Guid.NewGuid():N}"; Date = day; Amount = eur -5m
-                Payee = Some "Roman Beispiel"; Memo = Some "Umbuchung"; Cleared = Uncleared; Approved = false } }
+                Payee = Some "Roman Beispiel"; Memo = Some "Umbuchung"; Cleared = Uncleared; Approved = false }
+        else
+            CashExpenseAdded {
+                AccountId = ing; Date = day; Amount = eur -5m; Payee = Some "Roman Beispiel"; Memo = Some "Umbuchung"
+                Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None }
+    appendAndApply [
+        { EntryId = acting; OccurredAt = at; Actor = (if actingIsImport then IngImport else UserInBb); Body = actingBody }
         { EntryId = other; OccurredAt = at; Actor = (if otherIsImport then ComdirectImport else UserInBb); Body = otherBody }
     ]
     |> run
     { Ing = ing; IngYnab = ingYnab; IngName = ingName; Comdirect = comdirect; ComdirectYnab = comdirectYnab
       ComdirectName = comdirectName; Acting = acting; Other = other }
+
+let private sceneWith (otherIsImport: bool) (offset: float) : Scene = sceneOf true otherIsImport offset
+
+let private guidOf (EntryId g) = g
+
+/// Ein drittes Kassenbuch-Konto mit YNAB-Konto.
+let private thirdAccount () : LedgerAccountId * YnabAccountId =
+    let third, thirdYnab = LedgerAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
+    saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
+    third, thirdYnab
 
 /// Übertrag ohne YNAB-Ziel von der ING-Seite auf Comdirect.
 let private setTransfer (s: Scene) : CategoryChangeOutcome =
@@ -192,9 +271,11 @@ let private viewOf (entryId: EntryId) : LedgerEntryView =
 let private partnerId (a: EntryId) (b: EntryId) : EntryId option =
     wholeTransferPartner (entryOf a) (Some (entryOf b)) |> Option.map (fun e -> e.Id)
 
-let private confirmed (account: LedgerAccountId) : Money =
+/// Bestätigter Saldo und „noch nicht bei der Bank“ eines Kontos im Bankvergleich.
+let private comparison (account: LedgerAccountId) : Money * Money =
     let (LedgerAccountId raw) = account
-    (Ledger.QueryHandlers.getBankComparison () |> run |> List.find (fun c -> c.AccountId = raw)).ConfirmedBalance
+    let c = Ledger.QueryHandlers.getBankComparison () |> run |> List.find (fun c -> c.AccountId = raw)
+    c.ConfirmedBalance, c.NotYetAtBank
 
 [<Tests>]
 let handlerTests =
@@ -217,13 +298,14 @@ let handlerTests =
             let outcome = setTransfer s
             Expect.equal outcome.Change CategoryChanged "geändert"
             Expect.equal outcome.LinkedCounterpartDate (Some (day.AddDays 1.0)) "Antwort nennt das Datum der verbundenen Buchung"
+            Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die verbundene Buchung"
             let recorded = loadEventsForEntry s.Acting |> run |> List.last
             match recorded.Event.Body with
             | EntryTransferTargetSetInBb p -> Expect.equal p.CounterpartEntryId (Some s.Other) "zeigt auf die vorhandene Buchung"
             | other -> failtest $"{other}"
             let linked = loadEventsForEntry s.Other |> run |> List.last
             Expect.equal linked.EventType "TransferCounterpartLinkedInBb" "an der vorhandenen Buchung verbunden"
-            Expect.equal linked.Event.OccurredAt recorded.Event.OccurredAt "im selben Befehl geschrieben"
+            Expect.equal linked.Event.OccurredAt recorded.Event.OccurredAt "gleicher Zeitpunkt wie das Setzen"
             Expect.equal (liveIn s.Comdirect).Length countBefore "keine neue Buchung im Zielkonto"
             Expect.equal (balanceOf s.Comdirect) balanceBefore "Saldo des Zielkontos unverändert"
 
@@ -247,27 +329,86 @@ let handlerTests =
             let countBefore = (liveIn s.Comdirect).Length
             let outcome = setTransfer s
             Expect.isNone outcome.LinkedCounterpartDate "nicht verbunden"
+            Expect.isNone outcome.OtherSideEntryId "keine verbundene Seite"
             let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
             Expect.notEqual counterpart s.Other "nicht die vorhandene Buchung"
             Expect.equal (eventTypesOf counterpart) [ "TransferCounterpartAddedInBb" ] "neu angelegt"
             Expect.equal (liveIn s.Comdirect).Length (countBefore + 1) "eine Buchung mehr"
             Expect.isNone (entryOf s.Other).TransferEntryId "die Buchung außerhalb des Fensters bleibt, wie sie war"
 
-        testCase "Ziel wechseln an einer Seite eines verbundenen Paars mit Bankimport lehnt mit R1 ab" <| fun () ->
+        testCase "an der Grenze von 4 Tagen davor oder danach verbindet BB auch aus der Datenbank" <| fun () ->
+            // Das Zeitfenster der Abfrage (`loadTransferLinkCandidates`) darf die Grenze von `transferLinkFor` nicht kappen.
+            for offset in [ -4.0; 4.0 ] do
+                let s = sceneWith false offset
+                let outcome = setTransfer s
+                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) $"{offset} Tage: verbunden"
+
+        // Regressionstest (Review nach ledger-g4d0b, Entscheidung Roman 2026-12-13): Ziel wechseln an einem verbundenen
+        // Paar zog die verbundene Buchung (eine echte Buchung ihres Kontos) als Gegenbuchung ins neue Zielkonto, das
+        // Comdirect-Konto verlor die Buchung. Von der verbundenen Seite aus zog es die handelnde Seite mit.
+        testCase "Ziel wechseln an einer Seite eines verbundenen Paars lehnt von beiden Seiten ohne Ereignis ab" <| fun () ->
             withWithoutYnab (fun () ->
-                let s = sceneWith true 1.0
+                for actingIsImport, otherIsImport in [ false, false; true, true ] do
+                    let label = if otherIsImport then "Bankimporte" else "Erfassungen"
+                    let s = sceneOf actingIsImport otherIsImport 1.0
+                    setTransfer s |> ignore
+                    let _, thirdYnab = thirdAccount ()
+                    for side in [ s.Acting; s.Other ] do
+                        let before = eventTypesOf s.Acting, eventTypesOf s.Other
+                        Expect.equal
+                            (setEntryTransfer at None ignore side thirdYnab |> run |> Result.map ignore)
+                            (Error linkedPairRetargetReason)
+                            $"{label}: abgelehnt"
+                        Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before $"{label}: kein Ereignis"
+                    Expect.equal (entryOf s.Other).AccountId s.Comdirect $"{label}: die verbundene Buchung bleibt in ihrem Konto"
+                    Expect.equal (entryOf s.Acting).AccountId s.Ing $"{label}: die handelnde Seite bleibt in ihrem Konto")
+
+        testCase "Ziel wechseln an einem Übertrag mit angelegter Gegenbuchung verbindet nie: die Gegenbuchung zieht um" <| fun () ->
+            withWithoutYnab (fun () ->
+                // 5 Tage Abstand: BB legt in Comdirect eine Gegenbuchung an.
+                let s = sceneOf false false 5.0
                 setTransfer s |> ignore
-                let third, thirdYnab = LedgerAccountId (Guid.NewGuid()), YnabAccountId (Guid.NewGuid())
-                saveAccount third thirdYnab $"Tagesgeld {Guid.NewGuid():N}"
-                let before = eventTypesOf s.Acting, eventTypesOf s.Other
-                Expect.equal (setEntryTransfer at None ignore s.Acting thirdYnab |> run |> Result.map ignore) (Error transferPartnerBankImportReason) "R1"
-                Expect.equal (eventTypesOf s.Acting, eventTypesOf s.Other) before "kein Ereignis")
+                let counterpart = (entryOf s.Acting).TransferEntryId |> Option.get
+                let third, thirdYnab = thirdAccount ()
+                let fitting = newEntryId ()
+                appendAndApply [
+                    { EntryId = fitting; OccurredAt = at; Actor = UserInBb
+                      Body =
+                        CashExpenseAdded {
+                            AccountId = third; Date = day; Amount = eur 5m; Payee = Some "Eingang"; Memo = None
+                            Category = Some catBefore; Cleared = Cleared; Approved = true; ImportId = None } } ]
+                |> run
+                let before = eventTypesOf fitting
+                let outcome = setEntryTransfer at None ignore s.Acting thirdYnab |> run |> unwrap
+                Expect.isNone outcome.OtherSideEntryId "nicht verbunden"
+                Expect.equal (entryOf s.Acting).TransferEntryId (Some counterpart) "dieselbe andere Seite"
+                Expect.equal (entryOf counterpart).AccountId third "die Gegenbuchung steht jetzt im neuen Zielkonto"
+                Expect.equal (eventTypesOf fitting) before "die passende Buchung bleibt unberührt"
+                Expect.isNone (entryOf fitting).TransferEntryId "kein Übertrag")
+
+        testCase "fehlt das eigene Konto im Kassenbuch, lehnt Übertrag setzen ohne Ereignis ab statt eine Seite ohne Namen zu bilden" <| fun () ->
+            let s = sceneWith false 1.0
+            let orphan = newEntryId ()
+            appendAndApply [
+                { EntryId = orphan; OccurredAt = at; Actor = UserInBb
+                  Body =
+                    CashExpenseAdded {
+                        AccountId = LedgerAccountId (Guid.NewGuid()); Date = day; Amount = eur -5m; Payee = Some "Bar"
+                        Memo = None; Category = Some catOwn; Cleared = Cleared; Approved = true; ImportId = None } } ]
+            |> run
+            let before = eventTypesOf orphan, eventTypesOf s.Other
+            Expect.equal
+                (setEntryTransfer at None ignore orphan s.ComdirectYnab |> run |> Result.map ignore)
+                (Error transferSetAccountUnknownText)
+                "abgelehnt"
+            Expect.equal (eventTypesOf orphan, eventTypesOf s.Other) before "kein Ereignis"
 
         testCase "Aufheben an der handelnden Seite löst, auch wenn die verbundene Seite kein Bankimport ist; sie trägt ihre Kategorie davor" <| fun () ->
             withWithoutYnab (fun () ->
                 let s = sceneWith false 1.0
                 setTransfer s |> ignore
-                Expect.isOk (setEntryCategory at None None s.Acting (Some catChosen.CategoryId) |> run) "aufgehoben"
+                let outcome = setEntryCategory at None None s.Acting (Some catChosen.CategoryId) |> run |> unwrap
+                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Other)) "Antwort nennt die gelöste Seite"
                 let acting, other = entryOf s.Acting, entryOf s.Other
                 Expect.equal (eventTypesOf s.Other |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
                 Expect.isNone other.Removal "verbundene Seite lebt"
@@ -282,7 +423,8 @@ let handlerTests =
                 // Die ING-Seite hat vor dem Übertrag eine Kategorie.
                 setEntryCategory at None None s.Acting (Some catOwn.CategoryId) |> run |> unwrap |> ignore
                 setTransfer s |> ignore
-                Expect.isOk (setEntryCategory at None None s.Other (Some catChosen.CategoryId) |> run) "aufgehoben"
+                let outcome = setEntryCategory at None None s.Other (Some catChosen.CategoryId) |> run |> unwrap
+                Expect.equal outcome.OtherSideEntryId (Some (guidOf s.Acting)) "Antwort nennt die gelöste Seite"
                 let acting, other = entryOf s.Acting, entryOf s.Other
                 Expect.equal (eventTypesOf s.Acting |> List.last) "TransferCounterpartUnlinkedInBb" "gelöst"
                 Expect.isNone acting.Removal "handelnde Seite lebt"
@@ -309,11 +451,11 @@ let handlerTests =
                 setEntryCategory at None None s.Acting None |> run |> unwrap |> ignore
                 Expect.contains (descriptions s.Other) $"In BB gelöst: der Übertrag mit {s.IngName} ist aufgehoben" "nach dem Lösen")
 
-        testCase "Bankvergleich: verbindet BB zwei Bankimporte, bleibt der bestätigte Saldo beider Konten" <| fun () ->
+        testCase "Bankvergleich: verbindet BB zwei Bankimporte, bleiben bestätigter Saldo und „noch nicht bei der Bank“ beider Konten" <| fun () ->
             let s = sceneWith true 1.0
             saveBankBalance s.Ing { Amount = eur -5m; ObservedAt = at } |> run
             saveBankBalance s.Comdirect { Amount = eur 5m; ObservedAt = at } |> run
-            let before = confirmed s.Ing, confirmed s.Comdirect
+            let before = comparison s.Ing, comparison s.Comdirect
             setTransfer s |> ignore
-            Expect.equal (confirmed s.Ing, confirmed s.Comdirect) before "bestätigte Salden unverändert"
+            Expect.equal (comparison s.Ing, comparison s.Comdirect) before "bestätigt und noch nicht bei der Bank unverändert"
     ]

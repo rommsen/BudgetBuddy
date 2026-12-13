@@ -397,7 +397,7 @@ let private withoutCategory (model: Model) = { model with Filters = { model.Filt
 /// Die Kategorie, die eine Buchung im Detail bekommt: bei aktivem Chip „Ohne Kategorie“ fällt sie aus dem Filter.
 let private categorySet (n: int) : Msg =
     let outcome : CategoryChangeOutcome =
-        { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None }
+        { Previous = None; Change = CategoryChanged; WriteBack = CategorySent; PreviousTransferAccountId = None; LinkedCounterpartDate = None; OtherSideEntryId = None }
     EntryCategorySet (idOf n, Some (YnabCategoryId (Guid.Parse "0195c100-0000-7000-8000-000000000002")), Ok outcome)
 
 /// „Rückfrage zurücknehmen“ im Detail: bei aktivem Chip „Lena“ fällt die Buchung aus dem Filter.
