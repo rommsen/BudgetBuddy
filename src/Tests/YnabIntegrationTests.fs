@@ -65,7 +65,11 @@ type private ProbeTransaction = {
 
 [<Tests>]
 let integrationTests =
-    testList "YNAB Integration Tests (requires .env)" [
+    // Geteilt: die In-Memory-DB der Anwendung (der echte Rahmen liest dort Fenster und Layout) und das Server-Log, in
+    // das `getBudgetFrame` seine Ladezeit-Zeile schreibt (budgeting-j0n8b); sonst trifft die Zeile den Zähltest in
+    // `BudgetReadTimingTests`, der `Console.SetError` umleitet.
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "YNAB Integration Tests (requires .env)" [
         // budgeting-g8s3w, Doktrin Punkt 3: Beleg für `liveFramePort`. Rein lesend.
         testCase "Der echte Rahmen liefert das Fenster aufsteigend und die Reihenfolge" <| fun () ->
             if not (shouldRunIntegrationTests()) then
