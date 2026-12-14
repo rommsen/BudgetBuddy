@@ -1002,12 +1002,17 @@ export const STATES = [
   },
   // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“, der Kopf bleibt eine Zeile. Ein dreistelliges
   // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-bb-rechnet`, auch bei 1024 px.
+  // budgeting-px4n7: ohne YNAB wie die Produktion, im Kopf steht der Knopf „Kategorien verwalten“ statt des Menüs ⋮
+  // (am Handy nur das Symbol, ab 768 px mit „Kategorien“).
   {
     name: "budget-kopf-minus",
     route: "/budget",
     widths: [390, HANDY_WIDTH, 1024, 1280],
     mock: async (page) => {
       await mockBudget(page);
+      await page.route("**/api/SettingsApi/getSettings", (r) =>
+        json(r, { Comdirect: null, Ynab: { HasToken: true, DefaultBudgetId: W("YnabBudgetId", "fake-budget-id"), DefaultAccountId: null, QuickAddAccountId: null }, Sync: { DaysToFetch: 14, AutoFetchEnabled: true, AutoFetchIntervalMinutes: 360 }, WithoutYnabSince: "2026-12-14T08:00:00.0000000Z", Ing: null })
+      );
       await page.route("**/api/BudgetApi/getBudgetMonth", (r) => {
         const [key] = JSON.parse(r.request().postData() ?? "[]");
         return json(r, { Ok: { ...budgetMonth(key), ToBeBudgeted: eur(-182.9) } });
@@ -1016,6 +1021,7 @@ export const STATES = [
     open: async (page) => {
       await openBudget(page);
       await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("Ausgleichen ›").waitFor();
+      await page.locator('[data-testid="budget-categories-button"]:visible').waitFor();
     },
     oneRow: budgetHeadRow,
   },

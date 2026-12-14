@@ -311,12 +311,19 @@ let budgetTests =
     let ynabFilters = [ RunsOf HistoryOrigin.ObservedInYnab; RunsOf HistoryOrigin.TakenOverFromYnab ]
     let shownYnab (filters: RunFilter list) = filters |> List.filter (fun f -> List.contains f ynabFilters)
     testList "Ohne YNAB: Budget und Kategorien" [
-        test "Menü ⋮: ohne YNAB nur „Kategorien verwalten“" {
-            Expect.equal (Components.Budget.Types.budgetMenuEntries true) [ Components.Budget.Types.ManageCategories ] "ohne YNAB"
+        test "Kopf: ohne YNAB der Knopf „Kategorien verwalten“ statt Menü ⋮, mit YNAB das Menü mit beiden Einträgen" {
+            Expect.equal (Components.Budget.Types.budgetHeadAction true) Components.Budget.Types.ManageCategoriesButton "ohne YNAB"
             Expect.equal
-                (Components.Budget.Types.budgetMenuEntries false)
-                [ Components.Budget.Types.ManageCategories; Components.Budget.Types.WriteTargetsToYnab ]
+                (Components.Budget.Types.budgetHeadAction false)
+                (Components.Budget.Types.BudgetMenu [ Components.Budget.Types.ManageCategories; Components.Budget.Types.WriteTargetsToYnab ])
                 "mit YNAB"
+        }
+        test "Dialog „Targets nach YNAB schreiben“ nur mit dem Menüeintrag" {
+            Expect.isFalse (Components.Budget.Types.offersTargetsToYnab (Components.Budget.Types.budgetHeadAction true)) "ohne YNAB"
+            Expect.isTrue (Components.Budget.Types.offersTargetsToYnab (Components.Budget.Types.budgetHeadAction false)) "mit YNAB"
+            Expect.isFalse
+                (Components.Budget.Types.offersTargetsToYnab (Components.Budget.Types.BudgetMenu [ Components.Budget.Types.ManageCategories ]))
+                "Menü ohne den Eintrag"
         }
         test "Targets anwenden läuft: ohne YNAB ohne „nach YNAB“" {
             Expect.equal (Components.Budget.Types.applyingText true) "Wird angewendet …" "ohne YNAB"

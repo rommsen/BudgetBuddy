@@ -154,10 +154,10 @@ let private targetsToYnabDialog (model: Model) (dispatch: Msg -> unit) =
               ]
               Modal.footer [ Button.primary "Schließen" close ] ]
 
-/// Das Menü ⋮ im Seitenkopf (budgeting-pscgb, Prototyp Version 17 "⋯"): am PC `FilterPopover`, am Handy
+/// Das Menü ⋮ im Seitenkopf mit YNAB (budgeting-pscgb, Prototyp Version 17 "⋯"): am PC `FilterPopover`, am Handy
 /// `BottomSheet` (ADR 0043, Vorbild das Menü der Regeln). Einträge: "Kategorien verwalten" und "Targets nach YNAB
 /// schreiben" (budgeting-e2z7v).
-let private budgetMenu (model: Model) (dispatch: Msg -> unit) =
+let private budgetMenu (entries: BudgetMenuEntry list) (model: Model) (dispatch: Msg -> unit) =
     let close = fun () -> dispatch CloseBudgetMenu
     let open' inSheet =
         fun () ->
@@ -165,7 +165,7 @@ let private budgetMenu (model: Model) (dispatch: Msg -> unit) =
             if inSheet then Viewport.swallowNextClick 350
     let items inSheet =
         let first = if Viewport.isFinePointer () then FilterPopover.menuItemAutoFocus else FilterPopover.menuItem
-        budgetMenuEntries model.WithoutYnab
+        entries
         |> List.mapi (fun index entry ->
             let item = if index = 0 then first else FilterPopover.menuItem
             match entry with
@@ -207,6 +207,24 @@ let private budgetMenu (model: Model) (dispatch: Msg -> unit) =
         ]
     ]
 
+/// Ohne YNAB der Knopf „Kategorien verwalten“ an der Stelle des Menüs ⋮ (budgeting-px4n7): am Handy ein Symbolknopf
+/// wie Historie daneben, damit der Kopf einzeilig bleibt, am PC Symbol und „Kategorien“.
+let private manageCategoriesButton (dispatch: Msg -> unit) =
+    Html.div [
+        prop.custom ("data-testid", "budget-categories-button")
+        prop.className "shrink-0"
+        prop.children [
+            Button.ghostIconLabelFromMd (Icons.tag Icons.SM Icons.Default) "Kategorien" "Kategorien verwalten" (fun () ->
+                dispatch OpenCategoryAdmin)
+        ]
+    ]
+
+/// Zwischen Historie und Monatserster: mit YNAB das Menü ⋮, ohne YNAB der Knopf (`budgetHeadAction`).
+let private headAction (model: Model) (dispatch: Msg -> unit) =
+    match budgetHeadAction model.WithoutYnab with
+    | ManageCategoriesButton -> manageCategoriesButton dispatch
+    | BudgetMenu entries -> budgetMenu entries model dispatch
+
 /// Der Kopf wie die Skizze (budgeting-m3x7f): `‹ Monat ›`, Historie und Monatserster links, Zu verteilen rechts.
 /// Suche und Chips stehen darunter in eigener Zeile (`searchRow`). Am Handy der kurze Monatsname, damit alles in eine
 /// Zeile passt (Zu verteilen dort ohne €); erst schmaler oder mit fünfstelligem Betrag bricht Zu verteilen um.
@@ -219,7 +237,7 @@ let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg ->
         prop.children [
             headStepper (not wide) model dispatch
             historyButton dispatch
-            budgetMenu model dispatch
+            headAction model dispatch
             monthStartButton barStands model dispatch
             assignFigure (not wide) model dispatch
         ]
@@ -316,7 +334,7 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                 PageHeader.screenReaderTitle "Budget"
                 targetsDialog model dispatch
                 // Der Dialog hängt am Menüpunkt: ohne „Targets nach YNAB schreiben“ im Menü kein Dialog.
-                if budgetMenuEntries model.WithoutYnab |> List.contains WriteTargetsToYnab then targetsToYnabDialog model dispatch
+                if offersTargetsToYnab (budgetHeadAction model.WithoutYnab) then targetsToYnabDialog model dispatch
                 head wide bar.IsSome model dispatch
                 // Die Leiste Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f), an PC und Handy wie die Skizze.
                 belowHead bar model isPanel wide dispatch

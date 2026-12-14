@@ -178,10 +178,13 @@ test("[flow:nach-ohne-ynab] Nach dem Umschalten steht auf keiner Seite YNAB, die
   await page.goto(`http://localhost:${port}/#/budget`);
   await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
   await expectNoYnab(page, "Budget");
-  await page.locator('[data-testid="budget-menu-button"]').locator("visible=true").first().click();
-  await page.getByRole("menuitem", { name: "Kategorien verwalten" }).or(page.getByRole("button", { name: "Kategorien verwalten" })).first().waitFor();
-  await expectNoYnab(page, "Budget-Menü");
-  await page.keyboard.press("Escape");
+  // budgeting-px4n7: ohne YNAB steht statt des Menüs ⋮ der Knopf „Kategorien verwalten“ im Kopf.
+  const manageCategories = page.getByRole("menuitem", { name: "Kategorien verwalten" }).or(page.getByRole("button", { name: "Kategorien verwalten" })).first();
+  await manageCategories.waitFor();
+  assert.equal(await page.getByRole("button", { name: "Weitere Aktionen" }).count(), 0, "Budget: ohne YNAB kein Menü ⋮");
+  await manageCategories.click();
+  await page.locator('[data-testid="categories-row"]').filter({ hasText: "Essen" }).first().waitFor();
+  await expectNoYnab(page, "Kategorien über den Knopf");
   await page.goto(`http://localhost:${port}/#/budget/history`);
   await page.locator('[data-testid="general-history-empty"]').waitFor();
   await expectNoYnab(page, "Budget-Historie");

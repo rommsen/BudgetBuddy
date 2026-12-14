@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 102
+- **Doing:** 0
+- **Done:** 103
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-px4n7** — Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (feature) — `doing/budgeting-px4n7-kategorien-verwalten-als-knopf.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-px4n7** — Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (feature) — `done/budgeting-px4n7-kategorien-verwalten-als-knopf.md`
 - **budgeting-m4r3z** — "Target mit Fälligkeit: „Zurücklegen“ oder „Auffüllen bis“ in BB wählbar, und der Fehlbetrag rechnet nach dieser Wahl" (bug) — `done/budgeting-m4r3z-zuruecklegen-oder-auffuellen-bei-faelligkeit.md`
 - **budgeting-h4r7n** — "Historie ohne YNAB-Ziel: Bewegungen ohne Ergebnis nicht als „noch offen“ zeigen" (bug) — `done/budgeting-h4r7n-historie-ohne-ynab-ziel-bewegungen-ohne-ergebnis-nicht-als-n.md`
 - **budgeting-mz7gg** — "Budget ohne YNAB: Seite und Übersicht lesen aus der Kette, Befehle ohne YNAB-Ziel nur in BB (Etappe 4 Punkt 1 Stufe 2)" (feature) — `done/budgeting-mz7gg-budget-ohne-ynab.md`
