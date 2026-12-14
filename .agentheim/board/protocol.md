@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 22:29 -- Task verified and completed: ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+
+**Type:** Work / Task completion
+**Task:** ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+**Summary:** Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+**Duration:** 1h32m
+**Verification:** PASS (iteration 2, nach Merge-Konflikt erneut PASS)
+**Files changed:** 22
+**Tests added:** 8
+**ADRs written:** none (Nachtrag 0049)
+
+---
+
 ## 2026-12-14 21:55 -- Modeling / Captured: factsheets-zpdet - "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen"
 
 **Type:** Modeling / Capture

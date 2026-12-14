@@ -566,8 +566,9 @@ type DrillShape =
     | DrillSheet
 
 /// Eine Buchung zu einem Betrag, der Betrag im Vorzeichen des Reports: eine Ausgabe positiv, eine Erstattung negativ,
-/// eine Einnahme positiv. Bei einem Split nur der Anteil der Kategorie.
-type DrillEntry = { EntryId: Guid; Date: DateTime; Payee: string option; Amount: decimal }
+/// eine Einnahme positiv. Bei einem Split nur der Anteil der Kategorie. `Tone` ist die Richtung der Buchung vor dem
+/// Umdrehen des Vorzeichens (ledger-gssdy).
+type DrillEntry = { EntryId: Guid; Date: DateTime; Payee: string option; Amount: decimal; Tone: Client.DesignSystem.Money.EntryTone }
 
 /// Die gelesenen Buchungen eines Monats und wie viele er hat. „Ohne Kategorie“ liest höchstens
 /// `UncategorizedPageSize`, die Zahl kommt dort aus der Antwort (`TotalCount`); eine Kategorie liest alle.
@@ -715,7 +716,8 @@ let private payeeKey (payee: string option) : string option =
 /// um (Ausgabe positiv).
 let entriesOfMonth (subject: DrillSubject) (entries: CategoryMonthEntry list) : DrillMonthEntries =
     let entry (sign: decimal) (e: CategoryMonthEntry) =
-        { EntryId = e.EntryId; Date = e.Date; Payee = e.Payee; Amount = sign * e.Amount.Amount }
+        { EntryId = e.EntryId; Date = e.Date; Payee = e.Payee; Amount = sign * e.Amount.Amount
+          Tone = Client.DesignSystem.Money.entryTone e.Amount.Amount false }
     let lines =
         match subject with
         | PayeeSubject payee ->
@@ -731,7 +733,9 @@ let entriesOfMonth (subject: DrillSubject) (entries: CategoryMonthEntry list) : 
 let entriesOfPage (page: LedgerEntryPage) : DrillMonthEntries =
     { Lines =
         page.Entries
-        |> List.map (fun e -> { EntryId = e.Id; Date = e.Date; Payee = e.Payee; Amount = -e.Amount.Amount })
+        |> List.map (fun e ->
+            { EntryId = e.Id; Date = e.Date; Payee = e.Payee; Amount = -e.Amount.Amount
+              Tone = Client.DesignSystem.Money.entryTone e.Amount.Amount e.Removal.IsSome })
         |> List.sortByDescending (fun e -> e.Date)
       TotalCount = page.TotalCount }
 

@@ -386,13 +386,14 @@ let roleCell (role: CellRole) (children: ReactElement list) =
         prop.children children
     ]
 
-/// Klassen der Betragszelle: rechtsbündig, Money-Listenvariante
+/// Klassen der Betragszelle einer Buchung: rechtsbündig, Ton der Buchung aus `Money.entryAmountClass`
 let amountCellClass (amount: decimal) : string =
-    $"text-right {Money.listAmountClass amount}"
+    $"text-right {Money.entryAmountClass (Money.entryTone amount false)}"
 
-/// Betragszelle: rechtsbündig, nutzt `Money.listAmount`
+/// Betragszelle einer Buchung: rechtsbündig, nutzt `Money.entryAmount` (Eingang grün mit „+“, ADR 0049 Nachtrag
+/// 2026-12-14, ledger-gssdy). Eine gelöschte Buchung bekommt `Money.transactionDeleted` in einer eigenen Zelle.
 let amountCell (amount: decimal) (currency: string) =
-    cell { defaultCellProps with Align = Some "right" } [ Money.listAmount amount currency ]
+    cell { defaultCellProps with Align = Some "right" } [ Money.entryAmount amount currency ]
 
 /// Klassen der Kopfzelle im Spaltenkopf-Stil (Höhe 42px)
 let calmHeaderClass (align: string option) : string =

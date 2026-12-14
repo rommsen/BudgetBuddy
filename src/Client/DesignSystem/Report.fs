@@ -625,9 +625,17 @@ let drillAmount (amount: string) (deviation: (string * bool) option) : ReactElem
         ]
     ]
 
-/// Eine Buchung in der Liste: Datum („03.11.“), Payee, Betrag mit „€“. `Label` liest der Screenreader, ein Klick öffnet
-/// sie im Kassenbuch.
-type DrillEntryLine = { Key: string; Date: string; Payee: string; Amount: string; Label: string; OnClick: unit -> unit }
+/// Eine Buchung in der Liste: Datum („03.11.“), Payee, Betrag mit „€“ im Vorzeichen des Reports. `Tone` ist die
+/// Richtung der Buchung selbst (ledger-gssdy): eine Erstattung steht in einer Kategorie als Minus und ist grün. `Label`
+/// liest der Screenreader, ein Klick öffnet sie im Kassenbuch.
+type DrillEntryLine = { Key: string; Date: string; Payee: string; Amount: string; Tone: Money.EntryTone; Label: string; OnClick: unit -> unit }
+
+/// Klassen des Betrags einer Buchung im Report: Mono, Gewicht und Farbe aus dem Ton der Buchung (Eingang 600 in
+/// `success-soft`, sonst 500 neutral); die Größe gibt die Zeile.
+let drillEntryAmountClass (tone: Money.EntryTone) : string =
+    match tone with
+    | Money.Incoming -> "font-mono tabular-nums whitespace-nowrap font-semibold text-success-soft"
+    | _ -> "font-mono tabular-nums whitespace-nowrap font-medium text-text-primary"
 
 /// Die Buchungen eines Betrags: Raster aus Datum (52 px, Mono, gedämpft), Payee (gekürzt) und Betrag (Mono), Linie
 /// unten. Am PC 40 px hoch in 13 px, am Handy (`touch`) 48 px in 14 px (Trefferfläche §4).
@@ -652,7 +660,7 @@ let drillEntries (touch: bool) (lines: DrillEntryLine list) : ReactElement =
                             prop.children [
                                 Html.span [ prop.className "font-mono text-xs text-text-muted"; prop.text line.Date ]
                                 Html.span [ prop.className "truncate text-text-primary"; prop.title line.Payee; prop.text line.Payee ]
-                                Html.span [ prop.className "font-mono tabular-nums whitespace-nowrap text-text-primary"; prop.text line.Amount ]
+                                Html.span [ prop.className (drillEntryAmountClass line.Tone); prop.text line.Amount ]
                             ]
                         ]
                     ]

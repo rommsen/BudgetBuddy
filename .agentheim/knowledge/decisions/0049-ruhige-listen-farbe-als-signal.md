@@ -6,7 +6,7 @@ status: accepted
 date: 2026-10-18
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-q7rkm, ledger-n4vte, ledger-t7k2w, budgeting-c9z7h]
+related_tasks: [design-system-q7rkm, ledger-n4vte, ledger-t7k2w, budgeting-c9z7h, ledger-gssdy]
 related_adrs: [0031, 0032]
 related_research: []
 ---
@@ -87,3 +87,14 @@ In der Budget-Liste zeigt die Spalte Verfügbar ihren Zustand immer als Pille: G
 Hauptinformation der Zeile, sie stand bisher weiß wie alles andere (Vergleich mit YNAB, Roman 2026-12-14). Eine
 überzogene Zeile trägt „überzogen“ in Rot statt „fehlt“ in Gelb; „fehlt“ gilt nur ohne Minus. Gruppensummen und die
 übrigen Spalten bleiben neutral. Andere ruhige Listen sind nicht betroffen.
+
+## Nachtrag 2026-12-14: Eingänge in Buchungslisten grün (ledger-gssdy)
+Punkt 2 gilt für Eingänge nicht mehr (Entscheidung Roman 2026-12-14 nach dem Vergleich mit YNAB). In jeder Liste von
+Buchungen (Kassenbuch am PC und am Handy, Buchungen einer Kategorie im Budget-Inspektor, Buchungen eines Betrags im
+Report, Neueste Buchungen auf der Übersicht, Durchgehen) und im Kopf des Buchungs-Details steht ein Eingang halbfett
+(600) im gedämpften Grün `success-soft` (#78dc90) mit „+“, eine Ausgabe bleibt neutral in `text-primary` 500 mit „-“.
+Maßgeblich ist die Richtung der Buchung, nicht das angezeigte Vorzeichen (im Report steht eine Erstattung als Minus und
+ist grün). Grund: die Richtung stand nur im Vorzeichen und musste gelesen werden; zwei Spalten für Eingang und Ausgang
+kosten rund 110 px und passen am Handy nicht. Das Grün meldet „Geld kam herein“. Trägt eine Zeile zugleich die
+Statuskante „zu prüfen“, zeigen beide ihre Farbe. Neutral bleiben Summen (Treffer, Auswahl, Zelle eines Reports),
+Kontostände, Bewegungen zwischen Kategorien und gelöschte Buchungen. Die Regel steht an einer Stelle in `Money`.

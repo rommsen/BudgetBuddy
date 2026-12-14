@@ -323,14 +323,14 @@ let private flagStatusBadge (flag: LedgerFlag) : ReactElement =
                     Size = Badge.Small
             })
 
-/// Der Betrag einer Zeile über die Listenvariante (ADR 0049, ADR 0087): neutral, auch ein Eingang,
-/// ohne Glow. Gedämpft und durchgestrichen, wenn die Buchung nicht mehr zählt
+/// Der Betrag einer Zeile über den Baustein einer Buchung (ADR 0049 Nachtrag 2026-12-14, ledger-gssdy): ein Eingang
+/// grün mit „+“, eine Ausgabe neutral, ohne Glow. Gedämpft und durchgestrichen, wenn die Buchung nicht mehr zählt
 /// (AC3, ledger-p3n8k).
 let private entryMoney (entry: LedgerEntryView) =
     if entry.Removal.IsSome then
         Money.transactionDeleted entry.Amount.Amount entry.Amount.Currency
     else
-        Money.listAmount entry.Amount.Amount entry.Amount.Currency
+        Money.entryAmount entry.Amount.Amount entry.Amount.Currency
 
 /// Die Kategorie-Beschriftung einer Buchung, als Blattname (AC1/AC2,
 /// ledger-w9skm): der Kategoriename, bei einer aufgeteilten Buchung ohne eigene
@@ -492,6 +492,29 @@ let mouseRowContainerClassName (info: MouseRowInfo) (needsReview: bool) : string
 let private keepWidth (child: ReactElement) =
     Html.span [ prop.className "shrink-0"; prop.children [ child ] ]
 
+/// Hält die Kategorie in Zeile 2 der Handy-Zeile ihre Untergrenze von 72 px (ledger-gssdy)? Nur, wenn außer „zu prüfen“
+/// kein Kennzeichen in der Zeile steht. Mit Lena-Marke oder Zustandswort reicht der Platz bei 320 px nicht für alles;
+/// dann darf die Kategorie wie bisher weiter schrumpfen, damit Kennzeichen und „zu prüfen“ im Bild bleiben
+/// (ledger-d9z3n).
+let phoneCategoryKeepsFloor (entry: LedgerEntryView) : bool =
+    entry.Flag = NoFlag && rowStatusMark entry = RowOtherStates
+
+/// Die Kategorie in Zeile 2 der Handy-Zeile (ledger-gssdy): Vorrang vor dem Memo, kürzt erst bei 62 % der Zeile, nie
+/// unter 72 px (Klassen in `Tokens.ListRoles`). Der Platzhalter hält nur die Untergrenze und ist für Screenreader
+/// verborgen. Ohne Untergrenze (`phoneCategoryKeepsFloor`) ein gekürzter Text mit derselben Obergrenze.
+let private phoneCategory (entry: LedgerEntryView) =
+    let label = listCategoryLabel PhoneRow entry
+    if phoneCategoryKeepsFloor entry then
+        Html.span [
+            prop.className $"{categoryClassName entry} {Tokens.ListRoles.mobileCategory}"
+            prop.children [
+                Html.span [ prop.className Tokens.ListRoles.mobileCategoryText; prop.title label; prop.text label ]
+                Html.span [ prop.className Tokens.ListRoles.mobileCategoryFloor; prop.ariaHidden true; prop.text label ]
+            ]
+        ]
+    else
+        Truncate.text $"{categoryClassName entry} {Tokens.ListRoles.mobileCategoryYielding}" label
+
 /// Der Hinweis "Prüfvermerk nicht in YNAB" mit Grund und "Erneut senden" (ADR 0050,
 /// Punkt 11). Ein Wort in Gelb und der Grund gedämpft: er fällt auf, ohne die ruhige
 /// Liste (ADR 0049) zu stören. Die Schaltfläche sendet den aktuellen Stand erneut.
@@ -603,15 +626,21 @@ let private entryRow
                     Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (formatEntryDate DateTime.Today entry.Date) ]
                     // Das Konto als gedämpfter Text, nur in „Alle Konten“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
-                    | Some nameOf -> Truncate.text $"{Tokens.ListRoles.muted} shrink-0 max-w-1/3" (nameOf entry.AccountId)
+                    // Hält die Kategorie ihre Untergrenze, schrumpft das Konto, wenn die Zeile sonst überliefe (320 px,
+                    // langer Kontoname, ledger-gssdy); sonst schrumpft die Kategorie wie bisher.
+                    | Some nameOf ->
+                        Truncate.text
+                            $"""{Tokens.ListRoles.muted} {(if phoneCategoryKeepsFloor entry then Tokens.ListRoles.mobileAccountLastResort else "shrink-0")} max-w-1/3"""
+                            (nameOf entry.AccountId)
                     | None -> ()
-                    // Die Kategorie darf schrumpfen, damit „zu prüfen“ auch bei 320 px im Bild bleibt (ledger-d9z3n).
-                    Truncate.text $"{categoryClassName entry} min-w-0 max-w-3/5" (listCategoryLabel PhoneRow entry)
+                    // Die Kategorie hat Vorrang vor dem Memo: Breite ihres Namens, höchstens 62 % der Zeile, nie unter
+                    // 72 px (ledger-gssdy, Skizze „Kassenbuch am Handy“). „zu prüfen“ bleibt auch bei 320 px im Bild.
+                    phoneCategory entry
                     if entry.Flag <> NoFlag then keepWidth (flagBadge entry.Flag)
-                    // Das Memo gibt zuerst Platz ab (`shrink-8`), die Kategorie erst danach.
+                    // Das Memo startet mit Breite 0 und nimmt nur den Rest (ledger-gssdy).
                     match entry.Memo |> Option.filter (String.IsNullOrWhiteSpace >> not) with
                     | Some memo ->
-                        Truncate.text $"{Tokens.ListRoles.muted} shrink-8" memo
+                        Truncate.text $"{Tokens.ListRoles.muted} {Tokens.ListRoles.mobileMemo}" memo
                     | None -> ()
                     match rowStatusMark entry with
                     | RowRemoved removal -> keepWidth (removedBadge removal)
@@ -3469,12 +3498,14 @@ let pcChipLabel (model: Model) (categoryNames: string list) (chip: ChipId) : str
     | DateChip
     | AmountChip -> chipLabel model chip
 
-/// Die Zahl hinter einem Umschalter am PC: „Zu prüfen 4“, „Lena 2“, „Ohne Kategorie 1“.
+/// Die Zahl hinter einem Umschalter am PC: „Zu prüfen 4“, „Lena 2“, „Ohne Kategorie 1“, nur über 0 (Roman 2026-12-14,
+/// ledger-gssdy); bei 0 steht der Chip ohne Zahl.
 let pcChipCount (model: Model) (chip: ChipId) : int option =
+    let overZero (n: int) = if n > 0 then Some n else None
     match chip with
-    | NeedsReviewChip -> Some model.NeedsReviewCount
-    | AskLenaChip -> Some model.AskLenaCount
-    | WithoutCategoryChip -> Some model.WithoutCategoryCount
+    | NeedsReviewChip -> overZero model.NeedsReviewCount
+    | AskLenaChip -> overZero model.AskLenaCount
+    | WithoutCategoryChip -> overZero model.WithoutCategoryCount
     | CategoryChip
     | DateChip
     | AmountChip -> None
@@ -3650,12 +3681,11 @@ let private bankComparisonSlot (today: DateTime) (model: Model) (place: BankComp
 // Kassenbuch unter 1024 px: Kontowahl, Suche, Filter-Knopf, gesetzte Filter (ledger-d9z3n)
 // ============================================
 
-/// Der Saldo neben dem Kontonamen im Auswahlfeld: Mono, klein, gedämpft (Prototyp), negativ Rot (§2). Beim Laden und nach
-/// einem Fehler steht nichts (die Zeile „Kontostände konnten nicht geladen werden“ nennt den Fehler).
-let private accountFieldBalance (balance: CardBalance) : ReactElement option =
+/// Der Saldo im Auswahlfeld „Konto“ als Betrag samt Text: rechts vor dem Pfeil groß in Mono, negativ Rot (§2,
+/// `Input.selectFieldWithAmount`, ledger-gssdy). Beim Laden und nach einem Fehler steht nichts (die Zeile „Kontostände konnten nicht geladen werden“ nennt den Fehler).
+let private accountFieldBalance (balance: CardBalance) : (decimal * string) option =
     match balance with
-    | BalanceShown money ->
-        Some (Money.balanceInline "ledger-account-field-balance" true $"{Tokens.FontSizes.xs} whitespace-nowrap" money.Amount money.Currency)
+    | BalanceShown money -> Some (money.Amount, Money.formatAmountText false true money.Amount money.Currency)
     | BalancePending
     | BalanceUnavailable -> None
 
@@ -3673,7 +3703,8 @@ let private accountField
         let cards = buildAccountCards accounts balances
         let active = cards |> List.tryFind (fun c -> Some c.Filter = model.SelectedFilter)
         React.Fragment [
-            Input.selectField
+            // Der Stand groß rechts vor dem Pfeil (ledger-gssdy, Skizze „Kassenbuch am Handy“).
+            Input.selectFieldWithAmount
                 "ledger-account-field"
                 "Konto"
                 (active |> Option.map (fun c -> c.Label) |> Option.defaultValue "Alle Konten")
@@ -5359,15 +5390,14 @@ let reviewMatchRow
     (held: LedgerEntryView)
     (resolved: LedgerEntryView option)
     (duplicate: PossibleDuplicateView)
-    : string * string * string =
-    let money (m: Money) = Money.formatAmountText false true m.Amount m.Currency
+    : string * string * Money =
     match resolved with
     | Some e ->
-        payeeLabel e, $"{formatEntryDate today e.Date} · {accountName e.AccountId} · {categoryLabel e}", money e.Amount
+        payeeLabel e, $"{formatEntryDate today e.Date} · {accountName e.AccountId} · {categoryLabel e}", e.Amount
     | None ->
         let payee = duplicate.MatchPayee |> Option.filter (fun p -> p.Trim() <> "") |> Option.defaultValue "ohne Payee"
         let category = duplicate.MatchCategoryName |> Option.defaultValue "ohne Kategorie"
-        payee, $"{formatEntryDate today duplicate.MatchDate} · {accountName held.AccountId} · {category}", money duplicate.MatchAmount
+        payee, $"{formatEntryDate today duplicate.MatchDate} · {accountName held.AccountId} · {category}", duplicate.MatchAmount
 
 /// Die Tastenleiste am PC (Prototyp `renderDesk`).
 let reviewKeys : (string * string) list =
@@ -5556,7 +5586,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
                 (payeeMissing entry)
                 payeeEditLabel
                 (payeeEditMsg model entry |> Option.map (fun msg -> fun () -> dispatch msg))
-            ReviewCard.amount (amountText entry.Amount)
+            ReviewCard.amount entry.Amount.Amount entry.Amount.Currency
             Html.div [
                 prop.className "relative"
                 prop.children [
@@ -5718,10 +5748,10 @@ let private reviewDuplicateCard (dispatch: Msg -> unit) (model: Model) (review: 
         (if desk then ReviewCard.card else ReviewCard.cardFill) true [ prop.custom ("data-testid", "review-duplicate-card") ] [
             ReviewCard.metaAttention (heldDuplicateTextsFor entry.AwaitsYnab).CardMeta
             ReviewCard.payee (payeeLabel entry) (payeeMissing entry) "" None
-            ReviewCard.amount (amountText entry.Amount)
+            ReviewCard.amount entry.Amount.Amount entry.Amount.Currency
             ReviewCard.metaSecondary (reviewMetaText today (reviewAccountName model entry.AccountId) entry)
             ReviewCard.sectionHead "Schon im Kassenbuch"
-            ReviewCard.matchRow matchPayee matchMeta matchAmount
+            ReviewCard.matchRow matchPayee matchMeta matchAmount.Amount matchAmount.Currency
             ReviewCard.caption "review-duplicate-reason" duplicate.Reason
         ]
         Html.div [

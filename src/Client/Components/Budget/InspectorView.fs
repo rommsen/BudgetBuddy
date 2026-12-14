@@ -53,7 +53,8 @@ let private detailEntryLine (entry: CategoryMonthEntry) (dispatch: Msg -> unit) 
             prop.className ListRoles.mobileLine1
             prop.children [
                 Truncate.text ListRoles.primary payee
-                Money.listAmount entry.Amount.Amount entry.Amount.Currency
+                // Eingang grün mit „+“ wie im Kassenbuch (ADR 0049 Nachtrag 2026-12-14, ledger-gssdy).
+                Money.entryAmount entry.Amount.Amount entry.Amount.Currency
             ]
         ]
         Html.span [

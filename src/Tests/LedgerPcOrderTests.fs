@@ -372,6 +372,14 @@ let filterBarTests =
             Expect.equal (pcChipLabel model [ "Strom"; "Wasser"; "Gas" ] CategoryChip) "Kategorie: Strom +2" "mehrere"
             Expect.isNone (pcChipCount model DateChip) "Zeitraum ohne Zahl"
 
+        // ledger-gssdy: Roman 2026-12-14, die Zahl am Chip steht nur über 0.
+        testCase "Umschalter zeigen ihre Zahl nur über 0" <| fun () ->
+            let zero = { modelWith (rows 1) with NeedsReviewCount = 0; AskLenaCount = 0; WithoutCategoryCount = 0 }
+            let one = { zero with NeedsReviewCount = 1; AskLenaCount = 1; WithoutCategoryCount = 1 }
+            for chip in [ NeedsReviewChip; AskLenaChip; WithoutCategoryChip ] do
+                Expect.isNone (pcChipCount zero chip) $"{chip} bei 0 ohne Zahl"
+                Expect.equal (pcChipCount one chip) (Some 1) $"{chip} bei 1 mit Zahl"
+
         testCase "„Filter löschen“ steht, sobald ein Filter, ein Umschalter oder die Suche gesetzt ist" <| fun () ->
             let none = noFilters
             Expect.isFalse (clearFiltersChipVisible false none) "nichts gesetzt"

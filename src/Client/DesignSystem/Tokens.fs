@@ -120,6 +120,8 @@ module FontSizes =
     let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
     let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
     let drillAmount = "text-[22px]"      // 22 px: Betrag einer Zelle groß im Panel eines Reports, Mono (Skizze budgeting-rp097, Board B)
+    let fieldFigure = "text-[17px]"      // 17 px: Stand im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Feld „Konto“ am Handy), Mono 600 (Skizze „Kassenbuch am Handy“, ledger-gssdy)
+    let fieldName = "text-[15px]"        // 15 px: Wert im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Kontoname im Feld „Konto“, ledger-gssdy)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").
 /// Arbiträre Größen (`text-[15px]`, `text-[10px]`) stehen nur hier, nicht in Views.
@@ -154,6 +156,25 @@ module ListRoles =
     /// Zeile 2: Kategorie, Memo, Kennzeichen; gleiche feste Höhe und gleicher Abstand
     /// zu Zeile 1 in jeder Zeile, auch mit Kennzeichen
     let mobileLine2 = "flex items-center gap-2 h-5 mt-0.5 min-w-0"
+    /// Kategorie in Zeile 2 (ledger-gssdy, Skizze „Kassenbuch am Handy“): hat Vorrang vor dem Memo. Sie startet mit der
+    /// Breite ihres Namens, höchstens 62 % der Zeile, und schrumpft nie unter 72 px; ein kürzerer Name behält seine
+    /// Breite. Die Untergrenze ist die Mindestbreite des Inhalts: der sichtbare Text bricht an jedem Zeichen
+    /// (`mobileCategoryText`), ein unsichtbarer Platzhalter (`mobileCategoryFloor`) ist so breit wie der Name, höchstens
+    /// 72 px. CSS kennt kein `min-width: min(72px, max-content)`, deshalb der Platzhalter.
+    let mobileCategory = "flex flex-col shrink grow-0 max-w-[62%]"
+    /// Der sichtbare Name der Kategorie: eine Zeile mit Ellipse, darf an jedem Zeichen kürzen.
+    let mobileCategoryText = "line-clamp-1 break-all"
+    /// Der Platzhalter für die Untergrenze: Breite des Namens, höchstens 72 px, ohne Höhe, für niemanden sichtbar.
+    let mobileCategoryFloor = "invisible h-0 overflow-hidden w-max max-w-[72px]"
+    /// Kategorie in Zeile 2 ohne Untergrenze (eine Zeile mit Lena-Marke oder Zustandswort): höchstens 62 % der Zeile,
+    /// schrumpft, damit Kennzeichen und „zu prüfen“ auch bei 320 px im Bild bleiben.
+    let mobileCategoryYielding = "min-w-0 max-w-[62%]"
+    /// Konto in Zeile 2 („Alle Konten“) neben einer Kategorie mit Untergrenze: schrumpft erst, wenn die Kategorie bei
+    /// 72 px steht und die Zeile sonst überliefe (320 px, langer Kontoname). Das kleine Gewicht lässt der Kategorie den
+    /// Vortritt beim Schrumpfen.
+    let mobileAccountLastResort = "shrink-[0.1]"
+    /// Memo in Zeile 2: startet mit Breite 0 und nimmt nur den Platz, den die Kategorie übrig lässt.
+    let mobileMemo = "flex-1 basis-0 min-w-0"
     /// Statuskante "zu prüfen": 3px in Gelb links (braucht dich, ADR 0087 Punkt 3), als inset-Schatten,
     /// damit die Zellinhalte nicht verrutschen. Gilt für Tabellenzeile und Handy-Zeile.
     let statusEdge = "shadow-[inset_3px_0_0_0_var(--color-attention)]"

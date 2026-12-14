@@ -65,16 +65,22 @@ let scrollBody (children: ReactElement list) : ReactElement =
 // Kopf
 // ============================================
 
-/// Der Betrag im Kopf: Mono, ruhig neutral, auch ein Eingang (ADR 0087 Punkt 2); gedämpft für eine
+/// Klassen des Betrags im Kopf: Mono, ein Eingang 600 in `success-soft`, eine Ausgabe 500 neutral; gedämpft für eine
 /// Buchung, die nicht mehr zählt (Lesezustand).
+let amountClass (value: decimal) (muted: bool) : string =
+    // Farbe aus dem Ton der Buchung (ADR 0049 Nachtrag 2026-12-14, ledger-gssdy): ein Eingang in `success-soft`, eine
+    // Ausgabe 500 neutral (ADR 0049 Nachtrag 2026-12-14). Gesperrt (gelöscht) gedämpft, nie grün.
+    match muted, Money.entryTone value false with
+    | true, _ -> $"font-mono font-semibold tabular-nums whitespace-nowrap text-xl md:text-2xl {Colors.textMuted}"
+    | false, Money.Incoming -> $"font-mono font-semibold tabular-nums whitespace-nowrap text-xl md:text-2xl {Colors.successSoft}"
+    | false, _ -> $"font-mono font-medium tabular-nums whitespace-nowrap text-xl md:text-2xl {Colors.textPrimary}"
+
+/// Der Betrag im Kopf mit „+“ vor einem Eingang, in der Farbe aus `amountClass`.
 let amount (value: decimal) (currency: string) (muted: bool) : ReactElement =
-    let color =
-        if muted then Colors.textMuted
-        else Colors.textPrimary
     Html.span [
         prop.custom ("data-testid", "detail-amount")
-        prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap text-xl md:text-2xl {color}"
-        prop.text (Money.formatAmountText (value > 0m) true value currency)
+        prop.className (amountClass value muted)
+        prop.text (Money.entryAmountText value currency)
     ]
 
 /// Der Betrag im Kopf als Knopf (ledger-m7mye, ADR 0092, Prototyp Version 17): derselbe Betrag wie
@@ -85,7 +91,7 @@ let amount (value: decimal) (currency: string) (muted: bool) : ReactElement =
 /// ohne Wirkung und ohne Hover, der Pfeil gedämpft wie beim gesperrten `pickerArrow` (`opacity-40`).
 /// Der Fokus bleibt, deshalb kein `disabled`.
 let amountButton (value: decimal) (currency: string) (label: string) (onClick: (unit -> unit) option) : ReactElement =
-    let name = $"{label}, {Money.formatAmountText (value > 0m) true value currency}"
+    let name = $"{label}, {Money.entryAmountText value currency}"
     let disabled = onClick.IsNone
     Html.button [
         prop.type'.button

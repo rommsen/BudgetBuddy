@@ -854,6 +854,49 @@ let selectField
         isOpen
         onClick
 
+/// Ein Auswahlfeld mit Betrag (ledger-gssdy, Skizze „Kassenbuch am Handy“, Feld „Konto“): 56 px hoch, Radius 10 px,
+/// Fläche `bg-input`, Rand `border-strong` (`.input-select-amount` in styles.css). Links die Bezeichnung 11 px
+/// `text-secondary` über dem Wert (15 px), rechts vor dem Pfeil der Betrag groß in Mono 17 px halbfett, `text-primary`,
+/// negativ Rot (§2 Kontostand). `amount` ist der Betrag samt fertigem Text (Input steht vor `Money`, der Aufrufer
+/// formatiert über `Money.formatAmountText`). Ohne Betrag (Laden, Fehler) steht nur der Pfeil rechts.
+let selectFieldWithAmount
+    (testId: string)
+    (label: string)
+    (value: string)
+    (amount: (decimal * string) option)
+    (isOpen: bool)
+    (onClick: unit -> unit)
+    : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.custom ("aria-haspopup", "dialog")
+        prop.custom ("aria-expanded", (if isOpen then "true" else "false"))
+        prop.className "input-field input-select-amount w-full flex items-center gap-3 text-left touch-manipulation"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className "flex min-w-0 flex-1 flex-col"
+                prop.children [
+                    Html.span [ prop.className $"{FontSizes.microPlus} {Colors.textSecondary}"; prop.text label ]
+                    Truncate.text $"{FontSizes.fieldName} {Colors.textPrimary}" value
+                ]
+            ]
+            match amount with
+            | Some (value, text) ->
+                Html.span [
+                    prop.custom ("data-testid", $"{testId}-balance")
+                    prop.className (
+                        $"shrink-0 {Fonts.mono} {FontWeights.semibold} tabular-nums whitespace-nowrap {FontSizes.fieldFigure} "
+                        + (if value < 0m then Colors.error else Colors.textPrimary)
+                    )
+                    prop.text text
+                ]
+            | None -> ()
+            Icons.chevronDown Icons.SM Icons.Default
+        ]
+    ]
+
 /// Ein Pflicht-Auswahlfeld (budgeting-h2brj, Wochentag eines Targets): wie `selectField`, ohne Wert steht der
 /// Platzhalter in Gelb (`Colors.attention`, braucht dich, ADR 0087 Punkt 3) statt eines roten Fehlertexts unter dem
 /// Feld; der Platzhalter ist das Wort daneben. `locked`: gesperrt, etwa solange das Formular speichert.

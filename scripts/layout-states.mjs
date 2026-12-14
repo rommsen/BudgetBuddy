@@ -366,6 +366,16 @@ function ledgerEntries(accountId) {
     entry(3, { Payee: "PayPal Shop", ExternalLinks: [{ Label: "PayPal Activity", Url: "https://www.paypal.com/activities" }] }),
     entry(4, { Payee: LONG_PAYEE, Amount: eur(-12345.67), CategoryName: LONG_CATEGORY, CategoryGroupName: "Rücklagen mit einem langen Gruppennamen" }),
     entry(5, { Payee: "Rückfrage und Prüfung", NeedsReview: true, Flag: "AskLena" }),
+    // ledger-gssdy: ein Eingang (grün mit „+“) mit langer Kategorie und langem Bank-Memo, zu prüfen. Am Handy hat die
+    // Kategorie in Zeile 2 Vorrang vor dem Memo, „zu prüfen“ bleibt im Bild, nichts ragt ohne Ellipse heraus.
+    entry(10, {
+      Payee: "Erstattung mit Memo",
+      NeedsReview: true,
+      Amount: eur(1234.56),
+      CategoryName: LONG_CATEGORY,
+      CategoryGroupName: "Rücklagen mit einem langen Gruppennamen",
+      Memo: "Erstattung Rechnung 2026-4711 und ein sehr langes Bank-Memo, das am Handy nur den Rest der Zeile bekommt",
+    }),
     entry(6, { Payee: "Gelöscht und zu prüfen", NeedsReview: true, Removal: "RemovedAsDuplicate" }),
     entry(7, { Payee: "Markiert und zu prüfen", NeedsReview: true, Flag: "Marked" }),
     entry(8, { Payee: "Nicht in YNAB und zu prüfen", NeedsReview: true, LinkedToYnab: false }),
