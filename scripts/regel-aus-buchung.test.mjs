@@ -68,13 +68,13 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
         },
       });
     });
-    // Die Antwort des Servers nachgestellt: „Enthält“ im gewählten Feld, Payee und Memo getrennt.
+    // Die Antwort des Servers fest nach dem Muster: das vorbelegte greift, jedes andere nicht. Wie die Engine je Feld
+    // liest, prüfen die .NET-Tests.
     const entryChecks = [];
     await page.route("**/api/RulesApi/testRuleOnEntry", (r) => {
-      const [pattern, kind, field, payee, memo] = JSON.parse(r.request().postData()).flat();
+      const [pattern, kind, field, payee] = JSON.parse(r.request().postData()).flat();
       entryChecks.push({ pattern, kind, field, payee });
-      const text = field === "Payee" ? payee : field === "Memo" ? memo : `${payee} ${memo}`;
-      json(r, { Ok: text.toLowerCase().includes(pattern.toLowerCase()) });
+      json(r, { Ok: pattern === "Bauhaus" });
     });
     await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
     const row = page.getByText("Bauhaus", { exact: true }).locator("visible=true").first();
