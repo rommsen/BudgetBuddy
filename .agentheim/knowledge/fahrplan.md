@@ -4,13 +4,29 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-14 18:25. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
+Zuletzt aktualisiert: 2026-12-14 21:10. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
 `main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
 13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-14 spät (Ladezeit messen, Bausteine in gedämpftem Grün):** Zwei Tasks gebaut und integriert.
+  budgeting-j0n8b (6fe5e1d9, Verifier FAIL in Iteration 1 wegen eines Rennens auf umgeleitetem stderr,
+  PASS in Iteration 2): `getBudgetMonth`, `getTargetCheck` und `getBudgetFrame` schreiben je Anfrage eine Zeile
+  `Budget-Ladezeit:` ins Server-Log (Zeit je Schritt der Kette ab dem Anker, Anzahlen, nie Beträge oder Namen). Die
+  Kette lädt bis zwölf Monate nach dem laufenden, `kette_monate` steht heute also bei etwa 14 (nicht 2 wie in der
+  Beispielzeile). design-system-y63wj (02ce23e7, PASS in Iteration 1): Token `success-soft` mit zwei Pillen-Flächen,
+  `Money.availablePill`, `Button.SuccessFill`, `Detail.backRow`, `Stats.panelFigure`, Nachtrag zu ADR 0087, noch auf
+  keiner Seite. Review-Lauf mit allen vier Agents: 12 Funde behoben (6a8971c8, 35a6f42a), 5 verworfen, 3 Kann-Zeilen
+  design-system (e55262fe). Gate auf `main`: VERIFY: PASS (dotnet 7321, node 469). 1 Punkt in der Prüfliste (Gruppe
+  „Gebaut 14.12. spät“). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** deployen (auf Romans Auftrag), damit die Messung läuft; vor jedem weiteren Deploy in den
+  Messtagen den Auszug sichern (`ssh docker-host "docker logs budgetbuddy-app 2>&1 | grep 'Budget-Ladezeit:'"`).
+  Danach die Seiten-Tasks aus der Skizze „Auge führen“ (budgeting-c9z7h, budgeting-xq9zb, ledger-gssdy, ledger-rd7gb,
+  ledger-dxxj7, budgeting-me13q) promoten, sie bauen auf design-system-y63wj auf. Nach ein paar Tagen Messung
+  budgeting-c0kty (Auswertung, Readmodel ja oder nein).
 
 - **2026-12-14 abends (Kategorien verwalten als Knopf, Backup-Skript):** Romans Antwort in der Prüfliste
   (e12-oberflaeche-ohne-ynab) als budgeting-px4n7 erfasst, verfeinert und gebaut (b1b4d010, Verifier PASS in Iteration
