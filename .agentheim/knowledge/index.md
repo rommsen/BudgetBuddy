@@ -11,6 +11,7 @@ For BC-scoped artifacts, see each BC's `INDEX.md`.
 ## Bounded contexts
 
 <!-- bc-list:start -->
+- **factsheets** — Steckbriefe: Verträge und Finanzdinge an der Kategorie, liest budgeting und ledger, besitzt nur den Steckbrief (neu 2026-12-14, ADR 0116) — `contexts/factsheets/INDEX.md`
 - **budgeting** — Das Budget: zuweisen, verschieben, Targets anwenden, BB führt und YNAB wird nachgezogen (neu 2026-10-25, ADR 0063) — `contexts/budgeting/INDEX.md`
 - **ledger** — BBs dauerhaftes Kassenbuch über alle Konten mit Herkunft und auditierbarer Historie (neu 2026-09-06, ADR 0012) — `contexts/ledger/INDEX.md`
 - **banking-import** — Holt Bank-Transaktionen (Comdirect) und beurteilt Duplikate vor dem Push — `contexts/banking-import/INDEX.md`
@@ -23,6 +24,7 @@ For BC-scoped artifacts, see each BC's `INDEX.md`.
 ## Global ADRs (scope: global)
 
 <!-- adr-global:start -->
+- **0116** — Steckbriefe als eigener Kontext `factsheets` (Anker ist die Kategorie, Kosten und Rhythmus aus dem Target, Zustand und kein Ereignis) und fünfter Ort der Navigation; ein sechster Ort braucht wieder eine ADR — 2026-12-14 — `knowledge/decisions/0116-steckbriefe-eigener-kontext-und-fuenfter-ort.md`
 - **0115** — Reports ist der vierte Ort der Navigation (`#/reports`) nach Übersicht, Kassenbuch und Budget; bis zu einem zweiten Report öffnet er direkt „Einnahmen und Ausgaben“, ein fünfter Ort braucht wieder eine ADR — 2026-12-10 — `knowledge/decisions/0115-reports-als-vierter-ort.md`
 - **0112** — Schreibwege ohne YNAB: eine Entscheidung „YNAB-Ziel“ für alle Schreibwege des Kassenbuchs, ohne Ziel schreibt nur BB ohne Vormerkung, keine Buchung ist dann offen; die Gegenbuchung eines Übertrags legt BB ab sofort selbst an, der Spiegel verknüpft YNABs — 2026-12-06 — `knowledge/decisions/0112-schreibwege-ohne-ynab-ein-ynab-ziel-fuers-kassenbuch.md`
 - **0111** — BB führt die Stammdaten: eine Kategorienliste in BB, alle Leser lesen nur sie, YNAB bleibt bis zum Schalter Schreibziel; Payees abgeleitet, Kontenwahl aus dem Kassenbuch — 2026-12-06 — `knowledge/decisions/0111-bb-fuehrt-die-stammdaten.md`

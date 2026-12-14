@@ -1639,6 +1639,9 @@ jede Arbeit bremst.
   (Sidecar nur zur ING).
 
 ## Danach, bei Bedarf
+- Steckbriefe (Roman, 2026-12-14, ADR 0116, Kontext `factsheets`): Übersicht aller Verträge und Finanzdinge an der
+  Kategorie, fünfter Ort. Erste Version in Wochenendgröße, Umfang in der Vision. Ob vor, neben oder nach Etappe 4, ist
+  offen (Vision, Open questions). Noch kein Ticket.
 - Weitere Reports (Roman, 2026-12-04): die Aufteilung der Ausgaben als Anteile (YNABs „Spending Breakdown“) nutzt er
   selten, also erst, wenn sie fehlt. Vermögen über die Zeit („Net Worth“) erst mit der Depot-Vermögenssicht, wenn
   Depots und Immobilienkredit geführt werden. Der eine Report, den er braucht, steht in Etappe 4 Punkt 6.

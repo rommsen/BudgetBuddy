@@ -1,13 +1,15 @@
 # Context map
 
-BudgetBuddy zerfällt in fünf fachliche Bounded Contexts plus zwei Infrastruktur-Contexts.
+BudgetBuddy zerfällt in sechs fachliche Bounded Contexts plus zwei Infrastruktur-Contexts.
 Die Sync-Pipeline **banking-import → categorization → ynab-sync** bleibt bestehen; neu
 (Revision 2026-09-06, ADR 0012) ist das **Kassenbuch** (`ledger`) als Mitte, in der jede
 Buchung dauerhaft landet und ihre Historie behält. `ynab-sync` wird dadurch beidseitig:
 es pusht weiterhin BBs Entscheidungen nach YNAB und spiegelt zusätzlich YNABs Zustand ins
 Kassenbuch zurück. Seit der Revision 2026-10-25 (ADR 0063) kommt das **Budget**
 (`budgeting`) dazu: es liest die Aktivität pro Kategorie aus dem Kassenbuch und schreibt
-Zuweisungen über `ynab-sync` nach YNAB.
+Zuweisungen über `ynab-sync` nach YNAB. Seit der Revision 2026-12-14 (ADR 0116) gibt es als sechsten
+fachlichen Context die **Steckbriefe** (`factsheets`): Sie lesen Kategorie und Target aus `budgeting` und
+Buchungen aus `ledger` und besitzen nur den Steckbrief.
 
 ## Contexts
 
@@ -57,6 +59,15 @@ Zuweisungen über `ynab-sync` nach YNAB.
 - **Key actors:** Roman (verteilt, verschiebt), YNAB (Quelle der Targets, Ziel der
   Zuweisungen), Kassenbuch (liefert Aktivität).
 
+### factsheets *(neu, 2026-12-14)*
+- **Purpose:** Die **Steckbriefe**: an einem Ort sehen, welche Verträge und Finanzdinge es gibt, mit Anbieter,
+  Vertragsnummer, Laufzeit, Kündigungsfrist und Portal. Ein Steckbrief hängt an einer Kategorie. Der Context
+  besitzt nur den Steckbrief, Kosten und Rhythmus kommen aus dem Target.
+- **Core language:** Steckbrief, Art (Versicherung, Abo, sonstiger Vertrag, frei), Zustand (läuft, gekündigt,
+  beendet), Anker, frühester Kündigungstermin, Kategorien ohne Steckbrief, Vertrag (Fachseite).
+- **Classification:** supporting: hängt an Budget und Kassenbuch, führt kein Geld.
+- **Key actors:** Roman (pflegt, schlägt nach), Lena (offen), später ein Agent (schlägt vor) und Bob (fragt ab).
+
 ### ynab-sync
 - **Purpose:** In **beide Richtungen** zwischen Kassenbuch und YNAB vermitteln. Push:
   kategorisierte Transaktionen und BB-Entscheidungen nach YNAB, mit Import-ID-Dedup.
@@ -89,7 +100,9 @@ Zuweisungen über `ynab-sync` nach YNAB.
 
 ### Künftige Contexts (Seeds, nicht angelegt)
 - **wealth** (Vermögen): Depots ING und Consors als Vermögenssicht, kein Budget-Geld.
-  Nicht v1/v2. Wird angelegt, wenn das Kassenbuch steht.
+  Nicht v1/v2. Wird angelegt, wenn das Kassenbuch steht. Steckbriefe für Dinge ohne Kategorie (Depots,
+  Hauskredit) berühren diesen Seed: ob sie dann an `wealth` hängen oder ohne Anker in `factsheets` bleiben,
+  entscheidet sich, wenn es so weit ist.
 
 ## Relationships
 
@@ -125,6 +138,14 @@ Zuweisungen über `ynab-sync` nach YNAB.
   Kassenbuchs.
 - **banking-import → budgeting** (künftig): eine erwartete Einnahme wird beim Import der
   echten Buchung eingelöst.
+- **budgeting → factsheets:** Customer-supplier, `factsheets` liest nur. Aus `budgeting` kommen die
+  Kategorienliste (ADR 0111) und das Target mit Betrag und Rhythmus. Die Kategorie-Id ist der Anker des
+  Steckbriefs. `budgeting` kennt Steckbriefe nicht. Der Sprung von der Kategorie zum Steckbrief ist ein Link der
+  Oberfläche, keine Abhängigkeit des Modells.
+- **ledger → factsheets:** Customer-supplier, `factsheets` liest nur. Der Steckbrief springt zu den Buchungen
+  seiner Kategorie. Buchungen sind der Beleg hinter dem Vertrag, der Steckbrief hängt nicht an ihnen.
+- **factsheets → ntfy, Paperless-ngx, Bob** (künftig): Erinnerung vor Fristende, Dokumente am Steckbrief,
+  Abfrage über `/bot/`. Eine Abfrage durch Bob wäre der erste Leseweg dort (ADR 0068 kennt nur Schreiben).
 - **infrastructure** ist generic supporting für alle fachlichen Contexts.
 - **design-system → alle UI-tragenden BCs** (auch `ledger` und `budgeting`): Customer-Supplier.
   Der Styleguide (`design-system-001`) ist das **Gate**; jede UI-Task hängt daran.
@@ -136,3 +157,8 @@ Zuweisungen über `ynab-sync` nach YNAB.
   Kassenbuch, dann Push, dann Verknüpfung (`ledger-tdnpk`).
 - Ob **budgeting** ein eigener Context wird oder in `ledger` aufgeht: *Gelöst (ADR 0063,
   2026-10-25):* eigener Context.
+- Name und Abgrenzung des Steckbrief-Contexts: *Gelöst (ADR 0116, 2026-12-14):* `factsheets`, liest
+  `budgeting` und `ledger`, besitzt nur den Steckbrief.
+- **Kosten im Sammeltopf:** Trägt ein Steckbrief je einen eigenen Betrag, wenn mehrere an einer Kategorie
+  hängen? Das würde Kosten aus `budgeting` nach `factsheets` ziehen. (open since 2026-12-14)
+- **Deaktivierte Kategorie:** Was passiert mit ihren Steckbriefen? (open since 2026-12-14)
