@@ -1,7 +1,7 @@
 ---
 id: ledger-dxxj7
 title: Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-14
