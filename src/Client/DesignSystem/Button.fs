@@ -392,16 +392,29 @@ let selectableListRow (key: string) (testId: string) (ariaLabel: string) (isSele
 let selectableBudgetRow (key: string) (testId: string) (ariaLabel: string) (isSelected: bool) (onClick: unit -> unit) (children: ReactElement list) =
     selectableRow true key testId ariaLabel isSelected onClick children
 
-/// Gruppenkopf der Budget-Liste am Handy als Knopf (budgeting-c9z7h, Skizze „Auge führen“): 48 px hoch über die ganze
-/// Breite, Fläche und Linien aus `ListRoles.budgetGroupHead`, Seitenrand 16 px, `aria-expanded`. Ein Tipp klappt die
-/// Gruppe zu oder auf. Pfeil, Name und Summen gibt der Aufrufer als `span`.
+/// Form des Gruppenkopfs der Budget-Liste am Handy, für Knopf und statische Variante gleich: 48 px hoch über die ganze
+/// Breite, Fläche und Linien aus `ListRoles.budgetGroupHead`, Seitenrand 16 px.
+let private budgetGroupHeadShape = $"flex w-full h-12 items-center gap-2 px-4 {ListRoles.budgetGroupHead}"
+
+/// Gruppenkopf der Budget-Liste am Handy als Knopf (budgeting-c9z7h, Skizze „Auge führen“): Form aus
+/// `budgetGroupHeadShape`, `aria-expanded`. Ein Tipp klappt die Gruppe zu oder auf. Pfeil, Name und Summen gibt der
+/// Aufrufer als `span`.
 let budgetGroupHead (isOpen: bool) (onClick: unit -> unit) (children: ReactElement list) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", "budget-group-head")
         prop.ariaExpanded isOpen
-        prop.className $"flex w-full h-12 items-center gap-2 px-4 text-left cursor-pointer touch-manipulation {ListRoles.budgetGroupHead}"
+        prop.className $"{budgetGroupHeadShape} text-left cursor-pointer touch-manipulation"
         prop.onClick (fun _ -> onClick ())
+        prop.children children
+    ]
+
+/// Derselbe Gruppenkopf ohne Pfeil und ohne Wirkung, wenn sich die Gruppe nicht einklappen lässt (Suche oder Filter
+/// gesetzt, budgeting-c9z7h). Kein Knopf, gleiche Form wie `budgetGroupHead`.
+let budgetGroupHeadStatic (children: ReactElement list) =
+    Html.div [
+        prop.custom ("data-testid", "budget-group-head")
+        prop.className budgetGroupHeadShape
         prop.children children
     ]
 

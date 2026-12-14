@@ -1195,6 +1195,71 @@ let private calmListSection =
                     ]
                 ]
                 caption "Money.entryAmount (ledger-gssdy): in Buchungslisten ein Eingang Mono 600 in success-soft mit „+“, eine Ausgabe neutral; gelöscht gedämpft und durchgestrichen; ausgegraut alles in text-muted"
+                // budgeting-c9z7h: die Budget-Liste am Handy mit Gruppenkopf offen, zu und ohne Pfeil, Zeilen mit Pille
+                // Verfügbar, „überzogen“ in Rot und „fehlt“ in Gelb; darunter der Gruppenkopf am PC mit dem Knopf in der
+                // Zelle über Kategorie und Target. Nur Demodaten.
+                Html.div [
+                    prop.custom ("data-testid", "styleguide-budget-list")
+                    prop.className "max-w-sm rounded-xl border border-border-subtle bg-surface-card overflow-hidden"
+                    prop.children [
+                        let arrow (isOpen: bool) =
+                            Html.span [
+                                prop.ariaHidden true
+                                prop.className (
+                                    if isOpen then $"inline-flex shrink-0 rotate-0 {Tokens.FontSizes.microPlus} {Tokens.Colors.textSecondary}"
+                                    else $"inline-flex shrink-0 -rotate-90 {Tokens.FontSizes.microPlus} {Tokens.Colors.textSecondary}"
+                                )
+                                prop.text "▼"
+                            ]
+                        let headContent (isOpen: bool option) (name: string) (assigned: string) (available: string) =
+                            [ Html.span [
+                                  prop.className "flex min-w-0 flex-1 items-center gap-2"
+                                  prop.children [
+                                      match isOpen with
+                                      | Some o -> arrow o
+                                      | None -> ()
+                                      Truncate.text Tokens.ListRoles.budgetGroupNameMobile name
+                                  ]
+                              ]
+                              Html.span [ prop.className $"w-[88px] shrink-0 text-right {Tokens.ListRoles.budgetGroupSumSmall}"; prop.text assigned ]
+                              Html.span [ prop.className $"w-[112px] shrink-0 pr-2.5 text-right {Tokens.ListRoles.budgetGroupSum}"; prop.text available ] ]
+                        let row (key: string) (name: string) (available: decimal) (figures: string) (status: ReactElement option) =
+                            Button.selectableBudgetRow key "styleguide-budget-row" $"{name} wählen" false ignore [
+                                Html.span [
+                                    prop.className Tokens.ListRoles.mobileLine1
+                                    prop.children [
+                                        Truncate.text Tokens.ListRoles.primary name
+                                        Html.span [ prop.className "shrink-0"; prop.children [ Money.availablePill available "EUR" ] ]
+                                    ]
+                                ]
+                                Html.span [
+                                    prop.className Tokens.ListRoles.mobileLine2
+                                    prop.children [ Truncate.text $"{Tokens.ListRoles.muted} tabular-nums" figures ]
+                                ]
+                                match status with
+                                | Some badge -> Html.span [ prop.className Tokens.ListRoles.mobileLine2; prop.children [ badge ] ]
+                                | None -> ()
+                            ]
+                        Button.budgetGroupHead true ignore (headContent (Some true) "Alltag" "1.250,00 €" "312,40 €")
+                        row "essen" "Essen" -18.20m "Zugewiesen 400,00 € · Ausgaben -418,20 €" (
+                            Some (Html.span [ prop.className $"{Tokens.ListRoles.overdrawn} shrink-0 whitespace-nowrap"; prop.text "überzogen" ]))
+                        row "kino" "Kino" 0m "Zugewiesen 0,00 € · Ausgaben 0,00 €" (
+                            Some (Html.span [ prop.className $"{Tokens.ListRoles.missing} shrink-0 whitespace-nowrap"; prop.text "fehlt 20,00 €" ]))
+                        row "drogerie" "Drogerie" 330.60m "Zugewiesen 850,00 € · Ausgaben -519,40 €" None
+                        Button.budgetGroupHead false ignore (headContent (Some false) "Wohnen" "980,00 €" "0,00 €")
+                        Button.budgetGroupHeadStatic (headContent None "Rücklagen (Suche gesetzt)" "300,00 €" "2.400,00 €")
+                        Html.div [
+                            prop.className $"flex h-10 items-center {Tokens.ListRoles.cellPaddingX} {Tokens.ListRoles.budgetGroupHead}"
+                            prop.children [
+                                Button.budgetGroupToggle true ignore [
+                                    arrow true
+                                    Truncate.text $"min-w-0 {Tokens.ListRoles.budgetGroupName}" "Rücklagen (PC)"
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+                caption "Budget-Liste (budgeting-c9z7h): Button.budgetGroupHead offen und zu, Button.budgetGroupHeadStatic ohne Pfeil (Suche oder Filter), Button.selectableBudgetRow mit Money.availablePill, „überzogen“ in ListRoles.overdrawn, „fehlt“ in ListRoles.missing; am PC Button.budgetGroupToggle in der Zelle über Kategorie und Target"
                 Html.div [
                     prop.custom ("data-ds-card", "components-auswahl")
                     prop.custom ("data-ds-card-name", "Auswahl")
@@ -3276,12 +3341,14 @@ let private DetailDemo () =
 
         // Betrag im Kopf (ledger-m7mye): als Knopf mit Pfeil, vorübergehend gesperrt (ein Aufruf läuft)
         // und gesperrt mit Grund darunter.
-        card "components-detail-amount" "Detail: Betrag im Kopf" "Betrag, Betrag als Knopf mit Pfeil (öffnet „Betrag“), Knopf während eines Aufrufs, gesperrt mit Grund" [
+        card "components-detail-amount" "Detail: Betrag im Kopf" "Betrag, Betrag als Knopf mit Pfeil (öffnet „Betrag“), Knopf während eines Aufrufs, gesperrt mit Grund; ein Eingang grün mit „+“ (ledger-gssdy)" [
             Html.div [
                 prop.className "flex flex-col gap-4"
                 prop.children [
                     Detail.amount -48.12m "EUR" false
+                    Detail.amount 120m "EUR" false
                     Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)
+                    Detail.amountButton 120m "EUR" "Betrag bearbeiten" (Some ignore)
                     Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" None
                     Detail.amountLocked -48.12m "EUR" false "Abgeglichen, der Betrag lässt sich nicht ändern"
                 ]
@@ -3669,6 +3736,20 @@ let private reviewCardSection =
                     ReviewCard.sectionHead "Schon im Kassenbuch"
                     ReviewCard.matchRow "Markt" "Heute · Girokonto · Lebensmittel" -42.80m "EUR"
                     ReviewCard.caption "demo-review-reason" "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
+                ]
+            ]
+        ]
+        subTitle "ReviewCard mit Eingang (grün mit „+“, ledger-gssdy)"
+        Html.div [
+            prop.className "max-w-md"
+            prop.children [
+                ReviewCard.card true [] [
+                    ReviewCard.metaAttention "Vielleicht doppelt · noch nicht in YNAB"
+                    ReviewCard.payee "Versandhandel" false "" None
+                    ReviewCard.amount 24.99m "EUR"
+                    ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"
+                    ReviewCard.sectionHead "Schon im Kassenbuch"
+                    ReviewCard.matchRow "Versandhandel" "Heute · Girokonto · Kleidung" 24.99m "EUR"
                 ]
             ]
         ]

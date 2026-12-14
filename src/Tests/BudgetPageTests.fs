@@ -999,7 +999,7 @@ let private targetStatusTests =
     testList "Zusatz zum Target (kjsht)" [
         test "Fehlbetrag größer 0 zeigt fehlt, der Zusatz schweigt" {
             let c = targetCategory target (Some 1600m) false
-            Expect.equal (missingText c) (Some "fehlt 1.600,00 €") "fehlt"
+            Expect.equal (missingText (listStatus c)) (Some "fehlt 1.600,00 €") "fehlt"
             Expect.equal (targetStatusText c) None "kein Zusatz"
         }
         test "Fehlbetrag 0 zeigt erfüllt" {
@@ -1008,7 +1008,7 @@ let private targetStatusTests =
         test "Pausiert geht vor, auch mit Fehlbetrag" {
             let c = targetCategory target (Some 1600m) true
             Expect.equal (targetStatusText c) (Some "pausiert") "Zusatz"
-            Expect.equal (missingText c) None "der Fehlbetrag zählt nicht"
+            Expect.equal (missingText (listStatus c)) None "der Fehlbetrag zählt nicht"
         }
         test "Pausiert gilt auch ohne Fehlbetrag von YNAB" {
             Expect.equal (targetStatusText (targetCategory target None true)) (Some "pausiert") "Zusatz"
