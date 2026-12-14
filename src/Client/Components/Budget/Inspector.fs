@@ -84,7 +84,8 @@ let neighbourCategory (direction: Direction) (shown: BudgetGroup list) (model: M
 let stepSelection (direction: Direction) (model: Model) : Model =
     match model.Month with
     | Success month ->
-        let shown = shownGroups model.Filter model.CategorySearch month.Groups
+        // Zeilen zugeklappter Gruppen überspringt der Schritt wie ausgefilterte (budgeting-c9z7h).
+        let shown = visibleRowsOf model month
         match neighbourCategory direction shown model with
         | Some id -> selectCategory id model
         | None -> model
@@ -155,7 +156,7 @@ let private neighbourTab (direction: Direction) (tab: InspectorTab) : InspectorT
 let private selectRow (pick: System.Guid list -> System.Guid option) (model: Model) : Model =
     match model.Month with
     | Success month ->
-        match pick (groupIds (shownGroups model.Filter model.CategorySearch month.Groups)) with
+        match pick (groupIds (visibleRowsOf model month)) with
         | Some id -> selectCategory id model
         | None -> model
     | _ -> model

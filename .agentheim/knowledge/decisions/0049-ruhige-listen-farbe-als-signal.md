@@ -6,7 +6,7 @@ status: accepted
 date: 2026-10-18
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-q7rkm, ledger-n4vte, ledger-t7k2w]
+related_tasks: [design-system-q7rkm, ledger-n4vte, ledger-t7k2w, budgeting-c9z7h]
 related_adrs: [0031, 0032]
 related_research: []
 ---
@@ -80,3 +80,10 @@ Tageskopf und keine Tagessumme. Am PC steht bei Sortierung nach Datum das Datum 
 ihr Datum, ohne Linie. Am Handy ist die Liste bei jeder Sortierung flach, jede Zeile trägt ihr Datum vorn in Zeile 2.
 Grund: bei Suchtreffern stand fast jeder Tag allein, die Köpfe verdoppelten die Höhe der Liste, und die Tagessumme
 wurde nicht gelesen.
+
+## Nachtrag 2026-12-14: Verfügbar im Budget als Pille (budgeting-c9z7h)
+In der Budget-Liste zeigt die Spalte Verfügbar ihren Zustand immer als Pille: Geld da in gedämpftem Grün
+(`success-soft`, getönte Fläche, 1 px Kante), 0 in Grau, Minus in Rot. Im Budget ist „hier liegt Geld“ die
+Hauptinformation der Zeile, sie stand bisher weiß wie alles andere (Vergleich mit YNAB, Roman 2026-12-14). Eine
+überzogene Zeile trägt „überzogen“ in Rot statt „fehlt“ in Gelb; „fehlt“ gilt nur ohne Minus. Gruppensummen und die
+übrigen Spalten bleiben neutral. Andere ruhige Listen sind nicht betroffen.

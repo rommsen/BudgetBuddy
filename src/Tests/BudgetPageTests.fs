@@ -535,7 +535,7 @@ let private stepTests =
         test "Mit aktivem Filter überspringt der Schritt ausgefilterte Zeilen, am Rand bleibt er stehen" {
             let at, id = withFilter
             let stepped = stepSelection Next (at "Essen" MissingOnly)
-            Expect.equal (selectedOf stepped).CategoryId (id "Kino") "Essen, dann Kino, beide fehlt"
+            Expect.equal (selectedOf stepped).CategoryId (id "Kino") "von Essen (überzogen, nicht unter Fehlt) weiter zu Kino"
             let atEdge = at "Kino" MissingOnly
             Expect.equal (stepSelection Next atEdge) atEdge "Friseur und Strom sind ausgefiltert"
         }
@@ -659,7 +659,8 @@ let private pageKeyTests =
             // Wohnen steht vorn: ohne Filter wäre Strom die erste Zeile.
             let reversed = { detailMonth with Groups = List.rev filterGroupsFixture }
             let model = press "ArrowDown" OtherFocus { filtered MissingOnly with Month = Success reversed }
-            Expect.equal (selectedOf model).CategoryId (idOf "Essen") "die erste Zeile mit Fehlbetrag"
+            // budgeting-c9z7h: die überzogene Essen steht nicht unter Fehlt.
+            Expect.equal (selectedOf model).CategoryId (idOf "Kino") "die erste Zeile mit Fehlbetrag"
         }
         test "Mit aktivem Filter und ohne Auswahl wählt Hoch die letzte sichtbare Zeile" {
             let model = press "ArrowUp" OtherFocus (filtered OverdrawnOnly)
@@ -727,7 +728,8 @@ let private listFilterTests =
             Expect.equal (names (shownGroups OverdrawnOnly "alltag" filterGroupsFixture)) [ "Alltag", [ "Essen" ] ] "Filter gilt weiter"
         }
         test "Die Zahlen bleiben die des ganzen Monats" {
-            Expect.equal (filterCount MissingOnly filterGroupsFixture) 2 "fehlt"
+            // budgeting-c9z7h: Essen ist überzogen und zählt nur unter Überzogen.
+            Expect.equal (filterCount MissingOnly filterGroupsFixture) 1 "fehlt"
             Expect.equal (filterCount OverdrawnOnly filterGroupsFixture) 1 "rot"
         }
         test "Der Filter bleibt beim Monatswechsel, Betreten setzt ihn zurück" {
@@ -1065,7 +1067,8 @@ let private pageViewTests =
         }
         test "Die Chips heißen Alle, Fehlt und Überzogen und zählen den ganzen Monat" {
             let labels = [ AllCategories; MissingOnly; OverdrawnOnly ] |> List.map (fun f -> filterChipLabel f missingAndOverdrawn)
-            Expect.equal labels [ "Alle"; "Fehlt (2)"; "Überzogen (1)" ] "Beschriftung"
+            // budgeting-c9z7h: Fehlt zählt die überzogene Essen nicht mehr mit.
+            Expect.equal labels [ "Alle"; "Fehlt (1)"; "Überzogen (1)" ] "Beschriftung"
         }
         test "In der Liste steht pausiert, erfüllt steht nur im Tab Target" {
             let fulfilled = targetCategory target (Some 0m) false

@@ -135,6 +135,8 @@ module ListRoles =
     let muted = "text-xs text-text-muted"
     /// Klein in Gelb: braucht dich, kein Fehler (`fehlt`, ADR 0087 Punkt 3).
     let missing = "text-xs text-attention"
+    /// Klein in Rot: die Kategorie ist überzogen („überzogen“ neben der roten Pille Verfügbar, budgeting-c9z7h).
+    let overdrawn = "text-xs text-error"
     /// Datum: Mono 12px
     let date = "font-mono text-xs font-normal text-text-muted"
     /// Gruppenkopf ruhiger Listen (Picker, Budget, Regeln): Mono 600 10px, gesperrt
@@ -168,6 +170,19 @@ module ListRoles =
     /// Die Zeile, deren Detail im Panel oder Sheet offen ist: Grund und Kante wie die gewählte Buchung
     /// (`selectableRowClassName` mit Anker im Kassenbuch). Erster Nutzer: Tab „Regeln“ (categorization-n3sxw).
     let selectedRow = $"{selectedFill} {selectedEdge}"
+    /// Gruppenkopf der Budget-Liste (budgeting-c9z7h, Skizze „Auge führen“): eigene Fläche `bg-hover`, Linie 1 px
+    /// `border` oben und unten. Am PC 40 px als Tabellenzeile, am Handy 48 px.
+    let budgetGroupHead = "bg-surface-hover border-y border-border-default"
+    /// Name im Gruppenkopf der Budget-Liste am PC: Inter 600 15 px.
+    let budgetGroupName = "font-sans text-[15px] font-semibold text-text-primary"
+    /// Name im Gruppenkopf der Budget-Liste am Handy (und bei Zeilen wie am Handy am PC): Inter 600 16 px.
+    let budgetGroupNameMobile = "font-sans text-base font-semibold text-text-primary"
+    /// Summe im Gruppenkopf der Budget-Liste: Mono 600 13 px, neutral auch im Minus.
+    let budgetGroupSum = "font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap text-text-primary"
+    /// Summe Zugewiesen im Gruppenkopf am Handy: Mono 600 12 px.
+    let budgetGroupSumSmall = "font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-text-primary"
+    /// Innenabstand der dreizeiligen Kategorie-Zeile der Budget-Liste am Handy: 9 px oben und unten, 16 px seitlich.
+    let budgetRowPadding = "px-4 py-[9px]"
     /// Waagerechter Zellabstand der Tabelle (liest die Variable von `Table.view`), für
     /// Zeilen, die keine `Table.cell` sind, etwa die Zeile einer gelöschten Buchung
     let cellPaddingX = "px-[var(--table-cell-px,0.75rem)]"
