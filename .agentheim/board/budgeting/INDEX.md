@@ -10,7 +10,7 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
+- **Backlog:** 7
 - **Todo:** 1
 - **Doing:** 0
 - **Done:** 103
@@ -68,6 +68,8 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **budgeting-xq9zb** — Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern (feature) — `backlog/budgeting-xq9zb-budget-kopf-block-und-monatserster.md`
+- **budgeting-c9z7h** — Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen (feature) — `backlog/budgeting-c9z7h-budget-liste-pille-und-gruppenkopf.md`
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-me13q** — Budget-Liste führt das Auge (Verfügbar als Pille, Gruppenkopf mit Summen, Zu verteilen als Block, Panel mit Monatsübersicht) (feature) — `backlog/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`

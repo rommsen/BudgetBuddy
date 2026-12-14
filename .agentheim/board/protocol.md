@@ -5,6 +5,71 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 19:07 -- Modeling / Refined: ledger-dxxj7 - Kassenbuch führt das Auge
+
+**Type:** Modeling / Refine
+**BC:** ledger
+**Status after:** todo
+**Summary:** Mit Roman verfeinert (Monatssummen ohne Überträge, Eingänge grün in allen Buchungslisten, Rand bei 1288 px als Prüfkriterium) und in drei Teile geschnitten. ledger-dxxj7 ist jetzt Teil C (Rückweg und Tastenleiste). Der Token kommt aus design-system-y63wj. Screenshots der Skizze liegen außerhalb des Repos.
+**Split into:** ledger-gssdy, ledger-rd7gb
+
+---
+
+## 2026-12-14 19:07 -- Modeling / Captured: ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus dem Teilen von ledger-dxxj7: Übersicht im Panel mit Monatssummen ohne Überträge (getLedgerMonthFlow), Braucht dich, Abruf je Bank, Gelöschte, Rand bei 1288 px.
+
+---
+
+## 2026-12-14 19:07 -- Modeling / Captured: ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Aus dem Teilen von ledger-dxxj7: Eingänge grün in allen Buchungslisten, Chips ohne 0, Kategorie vor Memo am Handy, Stand groß im Feld Konto.
+
+---
+
+## 2026-12-14 19:05 -- Modeling / Refined: budgeting-me13q - Budget-Liste führt das Auge
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** backlog
+**Summary:** Mit Roman verfeinert (Verteilen öffnet Targets anwenden, überzogen wie in der Skizze, Einklappen nur für die Sitzung) und in vier Teile geschnitten. budgeting-me13q ist jetzt Teil 4 (Panel ohne Auswahl und Rückweg). Alle bleiben im Backlog, bis Screenshots der Skizze vorliegen.
+**Split into:** design-system-y63wj, budgeting-c9z7h, budgeting-xq9zb
+
+---
+
+## 2026-12-14 19:05 -- Modeling / Captured: budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aus dem Teilen von budgeting-me13q: Zu verteilen als Block mit Verteilen (öffnet Targets anwenden), Monatserster als eine Zeile.
+
+---
+
+## 2026-12-14 19:05 -- Modeling / Captured: budgeting-c9z7h - Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Aus dem Teilen von budgeting-me13q: Verfügbar als Pille, überzogen in Rot, Gruppenkopf mit Summen, Einklappen für die Sitzung.
+
+---
+
+## 2026-12-14 19:05 -- Modeling / Captured: design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
+
+**Type:** Modeling / Capture
+**BC:** design-system
+**Filed to:** backlog
+**Summary:** Aus dem Teilen von budgeting-me13q: Token success-soft, Pillen-Flächen, Money.availablePill, Button in Grün, Detail.backRow, Stats.panelFigure. Vorarbeit für Budget und Kassenbuch.
+
+---
+
 ## 2026-12-14 18:17 -- Work session ended
 
 **Type:** Work / Session end
