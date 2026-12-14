@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:17 -- Modeling / Refined: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Aus dem Spike wurde die baubare Messung (chore): eine Logzeile je Anfrage getBudgetMonth, getTargetCheck, getBudgetFrame mit Zeit je Schritt und Anzahlen, ohne Beträge und Namen. Entscheidung Roman: Messung im Server-Log der Produktion. Die Auswertung ist abgeteilt.
+**Split into:** budgeting-c0kty
+
+---
+
+## 2026-12-14 18:17 -- Modeling / Captured: budgeting-c0kty - Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Schritt 2 aus dem Teilen von budgeting-j0n8b: Zahlen aus dem Server-Log auswerten und die Abhilfe wählen. Wartet auf Deploy und eine Woche Alltag.
+
+---
+
 ## 2026-12-14 18:16 -- Review-Lauf: budgeting-px4n7
 
 **Type:** Review / Review-Lauf
