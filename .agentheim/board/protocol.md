@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 08:51 -- Batch started: [categorization-enp54]
+
+**Type:** Work / Batch start
+**Tasks:** categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-14 08:43 -- Modeling / Captured: categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
 
 **Type:** Modeling / Capture
