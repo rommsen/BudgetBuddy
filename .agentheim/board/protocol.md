@@ -5,6 +5,33 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:02 -- Modeling / Captured: budgeting-j0n8b - Ladezeit des Budgets messen und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Spike: Ladezeit des Budgets erst messen, dann Monat im Client aufheben, eine Anfrage oder Readmodel bewerten.
+
+---
+
+## 2026-12-14 18:02 -- Modeling / Captured: ledger-dxxj7 - Kassenbuch führt das Auge (Eingänge grün, Panel mit Kontoübersicht, Rückweg aus dem Detail, Kategorie vor Memo am Handy)
+
+**Type:** Modeling / Capture
+**BC:** ledger
+**Filed to:** backlog
+**Summary:** Skizze vom 14.12. mit Romans Entscheidungen: Eingänge grün, Panel mit Kontoübersicht, Rückweg aus dem Detail, Chips ohne 0, Tastenleiste ausklappbar, Kategorie vor Memo am Handy.
+
+---
+
+## 2026-12-14 18:02 -- Modeling / Captured: budgeting-me13q - Budget-Liste führt das Auge (Verfügbar als Pille, Gruppenkopf mit Summen, Zu verteilen als Block, Panel mit Monatsübersicht)
+
+**Type:** Modeling / Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Skizze vom 14.12. mit Romans Entscheidungen: Verfügbar als Pille (gedämpft), Gruppenkopf mit Summen und Einklappen, Zu verteilen als Block, Monatserster als Zeile, Panel mit Monatsübersicht und Rückweg.
+
+---
+
 ## 2026-12-14 17:39 -- Batch started: [budgeting-px4n7]
 
 **Type:** Work / Batch start
