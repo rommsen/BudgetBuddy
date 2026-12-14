@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 20:11 -- Review-Lauf: b9da52d2..6fe5e1d9 (design-system-y63wj, budgeting-j0n8b)
+
+**Type:** Review / Review-Lauf
+**Bereich:** b9da52d2..6fe5e1d9, design-system-y63wj und budgeting-j0n8b
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 12, verworfen 5, Rückfrage 0, Ticket 0, Kann-Sammlung design-system 3
+**Commits:** 6a8971c8 (Rückweg-Name, Demo, Kommentar), 35a6f42a (Messung je Schrittname belegt, ereignisse_bis_anker, ynab=ja, Wurf, Wächter gekürzt, pairShape einmal, Integrationsliste in der Gruppe, gesamt_ms erklärt, Monatsregel in ReadTiming)
+**Verworfen:** feste Test-Ids in backRow (kein Wächter fragt /styleguide ab); Pille in beiden Größen nebeneinander (Größe hängt an der Breite, Screenshots bei 412 und 1440 px belegen beide, ein Größen-Parameter nur fürs Demo lohnt nicht); min-w-0 an panelFigure (erst am Seiten-Einsatz prüfbar); Sperre in backRow (kein Aufrufer braucht sie); DU statt Bool und String in ReadTiming (drei feste Aufrufer, vom API-Test belegt)
+**Verifikation:** VERIFY: PASS (dotnet 7321 grün, node 469 grün, dotnet build, npm run build, guard:classes, guard:tokens grün)
+
+---
+
 ## 2026-12-14 19:47 -- Task verified and completed: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
 
 **Type:** Work / Task completion
