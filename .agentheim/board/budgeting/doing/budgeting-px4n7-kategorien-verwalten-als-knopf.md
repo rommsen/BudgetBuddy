@@ -1,7 +1,7 @@
 ---
 id: budgeting-px4n7
 title: Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-14
