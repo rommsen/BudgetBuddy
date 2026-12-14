@@ -945,7 +945,7 @@ let private calmListSection =
                     prop.className Tokens.ListRoles.mobileLine1
                     prop.children [
                         Html.span [ prop.className Tokens.ListRoles.primary; prop.text payee ]
-                        Money.listAmount amount "EUR"
+                        Money.entryAmount amount "EUR"
                     ]
                 ]
                 Html.div [
@@ -955,7 +955,7 @@ let private calmListSection =
             ]
         ]
     section "8a. Ruhige Listen" [
-        note "Farbe ist ein Signal: Payee hell, Rest gedämpft, Kante in Gelb nur bei zu prüfen, Gelb bei Keine Kategorie, Beträge neutral. ADR 0049, ADR 0087, styleguide.md §2."
+        note "Farbe ist ein Signal: Payee hell, Rest gedämpft, Kante in Gelb nur bei zu prüfen, Gelb bei Keine Kategorie, Beträge neutral, nur der Eingang einer Buchung grün in success-soft. ADR 0049 mit Nachtrag 2026-12-14, ADR 0087, styleguide.md §2."
         Html.div [
             prop.custom ("data-ds-card", "components-ruhige-listen")
             prop.custom ("data-ds-card-name", "Ruhige Listen")
@@ -1166,9 +1166,35 @@ let private calmListSection =
                         Money.listAmount -48.12m "EUR"
                         Money.listAmount 0m "EUR"
                         Money.listAmount 4000m "EUR"
-                        caption "Money.listAmount: jeder Betrag neutral, das Vorzeichen sagt die Richtung"
+                        caption "Money.listAmount: Summen und Bewegungen neutral, das Vorzeichen sagt die Richtung"
                     ]
                 ]
+                // ledger-gssdy: der Ton einer Buchung aus Money.entryTone. Eingang, Ausgabe, gelöscht, ausgegraut.
+                Html.div [
+                    prop.custom ("data-testid", "styleguide-entry-tones")
+                    prop.className "max-w-sm rounded-xl border border-border-subtle bg-surface-card overflow-hidden"
+                    prop.children [
+                        let toneRow (key: string) (filteredOut: bool) (payee: string) (amount: ReactElement) =
+                            Html.div [
+                                prop.key key
+                                prop.className (
+                                    $"{Tokens.ListRoles.mobileRowPadding} border-b border-border-subtle last:border-b-0"
+                                    + (if filteredOut then " filtered-out-text" else "")
+                                )
+                                prop.children [
+                                    Html.div [
+                                        prop.className Tokens.ListRoles.mobileLine1
+                                        prop.children [ Html.span [ prop.className Tokens.ListRoles.primary; prop.text payee ]; amount ]
+                                    ]
+                                ]
+                            ]
+                        toneRow "eingang" false "Eingang: Erstattung" (Money.entryAmount 12m "EUR")
+                        toneRow "ausgabe" false "Ausgabe: Wocheneinkauf" (Money.entryAmount -48.12m "EUR")
+                        toneRow "geloescht" false "Gelöscht" (Money.transactionDeleted 12m "EUR")
+                        toneRow "ausgegraut" true "Ausgegraut: Eingang" (Money.entryAmount 12m "EUR")
+                    ]
+                ]
+                caption "Money.entryAmount (ledger-gssdy): in Buchungslisten ein Eingang Mono 600 in success-soft mit „+“, eine Ausgabe neutral; gelöscht gedämpft und durchgestrichen; ausgegraut alles in text-muted"
                 Html.div [
                     prop.custom ("data-ds-card", "components-auswahl")
                     prop.custom ("data-ds-card-name", "Auswahl")
@@ -1451,6 +1477,11 @@ let private InputDemo () =
                     (Some (Html.span [ prop.className $"{Tokens.FontSizes.xs} {Tokens.Fonts.mono} {Tokens.Colors.textMuted}"; prop.text "4.300,00 €" ]))
                     false
                     ignore
+                // selectFieldWithAmount: Feld „Konto“ im Kassenbuch am Handy (ledger-gssdy, Skizze): der Stand groß rechts vor
+                // dem Pfeil, negativ Rot; ohne Stand (Laden, Fehler) nur der Pfeil.
+                Input.selectFieldWithAmount "styleguide-select-amount" "Konto" "Girokonto" (Some (3263.28m, "3.263,28 €")) false ignore
+                Input.selectFieldWithAmount "styleguide-select-amount-negative" "Konto" "Kreditkarte" (Some (-412.5m, "-412,50 €")) false ignore
+                Input.selectFieldWithAmount "styleguide-select-amount-none" "Konto" "Tagesgeld" None false ignore
                 // requiredSelectField: Pflicht-Auswahlfeld (budgeting-h2brj, Wochentag eines Targets): ohne Wert der
                 // Platzhalter in Gelb, mit Wert wie selectField, gesperrt gedämpft.
                 Input.requiredSelectField false "styleguide-required-select-empty" "Wochentag" None "Wochentag wählen" false ignore
@@ -2876,8 +2907,13 @@ let private ReportDemo () =
                 // Buchungen zu einem Betrag (budgeting-rp097): links der Inhalt des Panels am PC, rechts der des Sheets am
                 // Handy.
                 let entries : Report.DrillEntryLine list =
-                    [ for key, date, payee, amount in [ "1", "29.11.", "Pizzeria Roma", "78,20 €"; "2", "22.11.", "Sushi Bar", "64,30 €"; "3", "03.11.", "Trattoria Sole", "42,80 €" ] ->
-                          { Key = key; Date = date; Payee = payee; Amount = amount; Label = $"{payee}, {amount}"; OnClick = ignore } ]
+                    // Die dritte Zeile ist eine Erstattung: im Vorzeichen des Reports ein Minus, als Buchung ein Eingang und
+                    // deshalb grün (ledger-gssdy).
+                    [ for key, date, payee, amount, tone in
+                          [ "1", "29.11.", "Pizzeria Roma", "78,20 €", Money.Outgoing
+                            "2", "22.11.", "Sushi Bar", "64,30 €", Money.Outgoing
+                            "3", "03.11.", "Trattoria Sole", "-12,00 €", Money.Incoming ] ->
+                          { Key = key; Date = date; Payee = payee; Amount = amount; Tone = tone; Label = $"{payee}, {amount}"; OnClick = ignore } ]
                 let month key label running amount width outlier selected : Report.MonthLine =
                     { Key = key; Month = label; Running = running; Amount = amount; Width = width; Outlier = outlier; Selected = selected; Label = label; OnClick = ignore }
                 Html.div [
@@ -3502,7 +3538,7 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
                     ReviewCard.payee "Amazon" false "Payee ändern" (Some ignore)
-                    ReviewCard.amount "-21,50 €"
+                    ReviewCard.amount -21.50m "EUR"
                     ReviewCard.field "demo-review-category" "Kategorie" (Some "Kinderkram") "Kategorie wählen" false (Some ignore)
                     ReviewCard.caption "demo-review-order" "aus Bestellnummer"
                     ReviewCard.linkRow "Bestellung bei Amazon" (Some "302-1234567-2222222") "https://www.amazon.de/gp/your-account/order-history"
@@ -3513,7 +3549,7 @@ let private reviewCardSection =
                 ReviewCard.card false [] [
                     ReviewCard.meta "Gestern · Kreditkarte · YNAB-Spiegel"
                     ReviewCard.payee "Markt" false "" None
-                    ReviewCard.amount "-42,80 €"
+                    ReviewCard.amount -42.80m "EUR"
                     ReviewCard.field "demo-review-missing" "Kategorie" None "Kategorie wählen" false (Some ignore)
                 ]
                 ReviewCard.foot (ReviewCard.FootHint "Wischen: rechts „Passt“, links „Später“")
@@ -3527,17 +3563,17 @@ let private reviewCardSection =
             prop.className "max-w-md flex flex-col gap-3"
             prop.children [
                 ReviewCard.card false [] [
-                    ReviewCard.amount "-86,40 €"
+                    ReviewCard.amount -86.40m "EUR"
                     ReviewCard.field "demo-review-split-field" "Kategorie" None "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split" "Aufteilen" (ReviewCard.LinkFree ignore)
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.amount "-150,00 €"
+                    ReviewCard.amount -150.00m "EUR"
                     ReviewCard.field "demo-review-split-locked-field" "Kategorie" (Some "Sparen") "Kategorie wählen" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split-locked" "Aufteilen" (ReviewCard.LinkLocked "Auf einem Tracking-Konto lassen sich Buchungen nicht aufteilen")
                 ]
                 ReviewCard.card false [] [
-                    ReviewCard.amount "-86,40 €"
+                    ReviewCard.amount -86.40m "EUR"
                     ReviewCard.field "demo-review-split-done" "Kategorie" (Some "Aufgeteilt") "" false (Some ignore)
                     ReviewCard.fieldLink "demo-review-split-again" "Aufteilen" (ReviewCard.LinkFree ignore)
                 ]
@@ -3586,7 +3622,7 @@ let private reviewCardSection =
                         ReviewCard.cardFill false [] [
                             ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
                             ReviewCard.payee "Amazon" false "" None
-                            ReviewCard.amount "-21,50 €"
+                            ReviewCard.amount -21.50m "EUR"
                             ReviewCard.memoBlock
                                 "demo-review-memo-long"
                                 "Wocheneinkauf fürs Grillfest am Samstag, dazu Getränke, Kohle, Servietten und die Torte für den Geburtstag von Oma am Sonntagnachmittag, außerdem Pappteller, Grillanzünder und zwei Kisten Wasser für die Nachbarn"
@@ -3604,7 +3640,7 @@ let private reviewCardSection =
             ReviewCard.cardFill false [] [
                 ReviewCard.meta "Heute · Girokonto · Comdirect-Import"
                 ReviewCard.payee "Amazon" false "" None
-                ReviewCard.amount "-21,50 €"
+                ReviewCard.amount -21.50m "EUR"
             ]
         Html.div [
             prop.className "max-w-md flex flex-col gap-3"
@@ -3628,10 +3664,10 @@ let private reviewCardSection =
                 ReviewCard.card true [] [
                     ReviewCard.metaAttention "Vielleicht doppelt · noch nicht in YNAB"
                     ReviewCard.payee "Markt" false "" None
-                    ReviewCard.amount "-42,80 €"
+                    ReviewCard.amount -42.80m "EUR"
                     ReviewCard.metaSecondary "Heute · Girokonto · Comdirect-Import"
                     ReviewCard.sectionHead "Schon im Kassenbuch"
-                    ReviewCard.matchRow "Markt" "Heute · Girokonto · Lebensmittel" "-42,80 €"
+                    ReviewCard.matchRow "Markt" "Heute · Girokonto · Lebensmittel" -42.80m "EUR"
                     ReviewCard.caption "demo-review-reason" "Gleicher Betrag, gleicher Tag, gleicher Payee, aber eine andere Bank-Referenz."
                 ]
             ]

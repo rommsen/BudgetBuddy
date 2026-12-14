@@ -325,7 +325,8 @@ let private recentBlock (actions: Actions) (today: DateTime) (recent: RemoteData
                                             ]
                                         ]
                                     ]
-                                    Money.listAmount entry.Amount.Amount entry.Amount.Currency
+                                    // Eingang grün mit „+“ wie im Kassenbuch (ADR 0049 Nachtrag 2026-12-14, ledger-gssdy).
+                                    Money.entryAmount entry.Amount.Amount entry.Amount.Currency
                                 ]
                             ]
                     ]

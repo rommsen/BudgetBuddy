@@ -111,6 +111,7 @@ let private entryLines (dispatch: Msg -> unit) (entries: DrillEntry list) : Repo
           Date = entryDateText e.Date
           Payee = payee
           Amount = amount
+          Tone = e.Tone
           Label = $"{payee}, {amount}, {day}, im Kassenbuch öffnen"
           OnClick = fun () -> dispatch (OpenDrillEntry e.EntryId) })
 

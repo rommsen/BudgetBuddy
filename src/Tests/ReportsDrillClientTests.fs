@@ -142,6 +142,17 @@ let entryTests =
             Expect.equal (shown |> List.map (fun e -> e.Date.Day)) [ 29; 9; 3 ] "neueste zuerst"
             Expect.equal (shown |> List.map (fun e -> e.Amount)) [ 78.20m; -5m; 42.80m ] "Vorzeichen des Reports, Split-Anteil"
 
+        // ledger-gssdy: der Ton einer Zeile kommt aus der Buchung vor dem Umdrehen des Vorzeichens. Eine Erstattung
+        // steht in einer Kategorie als Minus und ist doch ein Eingang (ADR 0049 Nachtrag 2026-12-14).
+        testCase "in einer Kategorie ist eine Ausgabe nicht grün und eine Erstattung grün, beim Payee der Eingang grün" <| fun () ->
+            let tones (lines: DrillEntry list) = lines |> List.map (fun e -> e.Amount, e.Tone)
+            let category = (entriesOfMonth (CategorySubject dining) [ monthEntry 3 (Some "Trattoria") -42.80m false; monthEntry 9 None 12m false ]).Lines
+            Expect.equal (tones category) [ -12m, Client.DesignSystem.Money.Incoming; 42.80m, Client.DesignSystem.Money.Outgoing ] "Kategorie"
+            let payee = (entriesOfMonth (PayeeSubject (Some "Arbeitgeber")) [ monthEntry 1 (Some "Arbeitgeber") 1000m false ]).Lines
+            Expect.equal (tones payee) [ 1000m, Client.DesignSystem.Money.Incoming ] "Payee der Einnahmen"
+            let uncategorized = (entriesOfMonth UncategorizedSubject [ monthEntry 4 None -7m false ]).Lines
+            Expect.equal (tones uncategorized) [ 7m, Client.DesignSystem.Money.Outgoing ] "Ohne Kategorie"
+
         testCase "ein Payee nimmt aus den Einnahmen nur seine Buchungen, „ohne Payee“ die ohne Namen" <| fun () ->
             let entries =
                 [ monthEntry 1 (Some "Arbeitgeber") 1000m false
@@ -166,6 +177,9 @@ let entryTests =
                   AskLenaCount = 0
                   WithoutCategoryCount = 2 }
             Expect.equal ((entriesOfPage page).Lines |> List.map (fun e -> e.Date.Day, e.Amount)) [ 20, 2m; 2, 3m ] "Liste"
+            // ledger-gssdy: die Ausgabe steht positiv und bleibt neutral, eine Erstattung wäre grün.
+            Expect.equal ((entriesOfPage { page with Entries = [ view 2 -3m; view 5 4m ] }).Lines |> List.map (fun e -> e.Tone))
+                [ Client.DesignSystem.Money.Incoming; Client.DesignSystem.Money.Outgoing ] "Ton aus der Buchung"
 
         testCase "die Anfrage: Kategorie mit Monat, Payee über „Inflow: Ready to Assign“, ohne sie eine Meldung" <| fun () ->
             Expect.equal
@@ -216,7 +230,7 @@ let entryTests =
             Expect.isFalse (canShowInLedger (drillOf (PayeeSubject (Some "Arbeitgeber")) None (m 2026 11))) "Payee ohne"
 
         testCase "das Panel zeigt alle Buchungen, das Sheet die ersten drei in derselben Folge" <| fun () ->
-            let entries = [ for i in 1..6 -> { EntryId = Guid.NewGuid(); Date = DateTime(2026, 11, 30 - i); Payee = None; Amount = decimal i } ]
+            let entries = [ for i in 1..6 -> { EntryId = Guid.NewGuid(); Date = DateTime(2026, 11, 30 - i); Payee = None; Amount = decimal i; Tone = Client.DesignSystem.Money.Incoming } ]
             Expect.equal (shownEntries DrillPanel entries) entries "Panel"
             Expect.equal (shownEntries DrillSheet entries |> List.map (fun e -> e.Amount)) [ 1m; 2m; 3m ] "Sheet"
             Expect.equal (shownEntries DrillSheet (List.take 2 entries)) (List.take 2 entries) "weniger als drei"
@@ -331,7 +345,7 @@ let private oracleStep (step: DrillStep) (oracle: DrillOracle) : DrillOracle =
 
 /// Die Antwort auf Anfrage `k`: eine Buchung, die ihre Nummer trägt.
 let private taggedAnswer (k: int) : DrillMonthEntries =
-    { Lines = [ { EntryId = Guid(k, 0s, 0s, Array.zeroCreate 8); Date = DateTime(2026, 11, 3); Payee = Some (string k); Amount = 1m } ]
+    { Lines = [ { EntryId = Guid(k, 0s, 0s, Array.zeroCreate 8); Date = DateTime(2026, 11, 3); Payee = Some (string k); Amount = 1m; Tone = Client.DesignSystem.Money.Incoming } ]
       TotalCount = 1 }
 
 /// Jede Folge aus bis zu vier Schritten; nach jedem Schritt kommt keine Antwort oder die auf eine der bisherigen Anfragen

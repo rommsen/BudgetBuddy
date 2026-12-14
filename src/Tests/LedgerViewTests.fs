@@ -266,6 +266,16 @@ let private categoryLabelTests =
             Expect.equal (listCategoryLabel TableRow noGroup) "Bahn" "PC ohne Gruppe"
         }
 
+        // ledger-gssdy: die Untergrenze 72 px gilt nur, wenn außer „zu prüfen“ kein Kennzeichen in Zeile 2 steht;
+        // sonst passten Kennzeichen und „zu prüfen“ bei 320 px nicht mehr ins Bild.
+        test "Die Kategorie am Handy hält ihre Untergrenze nur ohne Lena-Marke und ohne Zustandswort" {
+            let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "REWE" with LinkedToYnab = true; AwaitsYnab = false; NeedsReview = true }
+            Expect.isTrue (phoneCategoryKeepsFloor entry) "nur „zu prüfen“"
+            Expect.isFalse (phoneCategoryKeepsFloor { entry with Flag = AskLena }) "Lena-Marke"
+            Expect.isFalse (phoneCategoryKeepsFloor { entry with AwaitsYnab = true }) "nicht in YNAB"
+            Expect.isFalse (phoneCategoryKeepsFloor { entry with Removal = Some RemovedAsDuplicate }) "gelöscht"
+        }
+
         test "Ohne Kategorie und ohne Splits steht 'ohne Kategorie'" {
             let entry = { entryView (accountId 1) (DateTime(2026, 9, 12)) "Amazon Marketplace" with CategoryName = None }
             Expect.equal (categoryLabel entry) "ohne Kategorie" "Platzhaltertext"

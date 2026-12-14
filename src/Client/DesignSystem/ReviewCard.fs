@@ -95,12 +95,19 @@ let payee (text: string) (missing: bool) (ariaLabel: string) (onClick: (unit -> 
         ]
     | None -> Html.p [ prop.custom ("data-testid", "review-payee"); prop.className cls; prop.text text ]
 
-/// Der Betrag groß in Mono, halbfett.
-let amount (text: string) : ReactElement =
+/// Klassen des Betrags der Karte: groß in Mono, ein Eingang 600 in `success-soft`, eine Ausgabe 500 neutral (Ton der Buchung,
+/// ADR 0049 Nachtrag 2026-12-14, ledger-gssdy).
+let amountClass (value: decimal) : string =
+    match Money.entryTone value false with
+    | Money.Incoming -> $"{FontSizes.placeTitle} {FontWeights.semibold} {Fonts.mono} tabular-nums {Colors.successSoft}"
+    | _ -> $"{FontSizes.placeTitle} {FontWeights.medium} {Fonts.mono} tabular-nums {Colors.textPrimary}"
+
+/// Der Betrag der Karte mit „+“ vor einem Eingang (wie die Liste), in der Farbe aus `amountClass`.
+let amount (value: decimal) (currency: string) : ReactElement =
     Html.p [
         prop.custom ("data-testid", "review-amount")
-        prop.className $"{FontSizes.placeTitle} {FontWeights.semibold} {Fonts.mono} tabular-nums {Colors.textPrimary}"
-        prop.text text
+        prop.className (amountClass value)
+        prop.text (Money.entryAmountText value currency)
     ]
 
 /// Der Zustand des Felds „Kategorie“ der Karte.
@@ -378,9 +385,15 @@ let sectionHead (text: string) : ReactElement =
         prop.text text
     ]
 
+/// Klassen des Betrags in der Zeile des Treffers: Mono, Gewicht und Farbe aus dem Ton der Buchung (ledger-gssdy).
+let matchAmountClass (value: decimal) : string =
+    match Money.entryTone value false with
+    | Money.Incoming -> $"shrink-0 text-base md:text-sm {Fonts.mono} tabular-nums font-semibold {Colors.successSoft}"
+    | _ -> $"shrink-0 text-base md:text-sm {Fonts.mono} tabular-nums font-medium {Colors.textPrimary}"
+
 /// Die Zeile der schon vorhandenen Buchung auf erhöhtem Grund, Radius 12 px: Payee, darunter Tag, Konto und
-/// Kategorie, rechts der Betrag.
-let matchRow (payeeText: string) (metaText: string) (amountText: string) : ReactElement =
+/// Kategorie, rechts der Betrag (Eingang grün mit „+“).
+let matchRow (payeeText: string) (metaText: string) (value: decimal) (currency: string) : ReactElement =
     Html.div [
         prop.custom ("data-testid", "review-match")
         prop.className $"flex items-center justify-between gap-3 rounded-[12px] {Backgrounds.surface} px-4 py-3"
@@ -394,8 +407,8 @@ let matchRow (payeeText: string) (metaText: string) (amountText: string) : React
             ]
             Html.span [
                 prop.custom ("data-testid", "review-match-amount")
-                prop.className $"shrink-0 text-base md:text-sm {Fonts.mono} tabular-nums {Colors.textPrimary}"
-                prop.text amountText
+                prop.className (matchAmountClass value)
+                prop.text (Money.entryAmountText value currency)
             ]
         ]
     ]

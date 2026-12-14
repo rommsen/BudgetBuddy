@@ -344,17 +344,55 @@ let netChange income expenses currency =
 // Ruhige Listen (ADR 0049)
 // ============================================
 
-/// Klassen eines Betrags in einer Listenzeile: Mono 500, `tabular-nums`, kein Glow.
-/// Jeder Betrag neutral in `text-primary`, auch ein Eingang: der Akzent heißt Hauptaktion und Auswahl
-/// (ADR 0087 Punkt 2), die Richtung sagt das Vorzeichen.
+/// Klassen eines neutralen Betrags in einer Listenzeile: Mono 500, `tabular-nums`, kein Glow, `text-primary`, auch
+/// positiv. Für Summen (Treffer, Inspektor); der Betrag einer Buchung nimmt `entryAmount` (ADR 0049 Nachtrag
+/// 2026-12-14).
 let listAmountClass (_amount: decimal) : string =
     $"font-mono font-medium tabular-nums whitespace-nowrap {ListRoles.primarySize} {Colors.textPrimary}"
 
-/// Betrag für Listenzeilen und Tabellenzellen (ADR 0049).
+/// Neutraler Betrag für Listenzeilen und Tabellenzellen (ADR 0049), etwa die Summe der Treffer.
 let listAmount (amount: decimal) (currency: string) =
     Html.span [
         prop.className (listAmountClass amount)
         prop.text (formatAmountText (amount > 0m) true amount currency)
+    ]
+
+/// Ton einer Buchung in einer Buchungsliste (ADR 0049 Nachtrag 2026-12-14, ledger-gssdy): Eingang, Ausgabe oder
+/// neutral. Maßgeblich ist der Betrag der Buchung, nicht das angezeigte Vorzeichen (im Report steht eine Erstattung
+/// als Minus und ist ein Eingang).
+type EntryTone =
+    | Incoming
+    | Outgoing
+    | NeutralEntry
+
+/// Der Ton einer Buchung aus ihrem eigenen Betrag: über 0 Eingang, unter 0 Ausgabe, 0 und gelöscht neutral. Rein, an
+/// dieser einen Stelle; jede Buchungsliste nimmt den Ton von hier.
+let entryTone (amount: decimal) (isDeleted: bool) : EntryTone =
+    if isDeleted then NeutralEntry
+    elif amount > 0m then Incoming
+    elif amount < 0m then Outgoing
+    else NeutralEntry
+
+/// Klassen des Betrags einer Buchung in einer Listenzeile: Mono, `tabular-nums`, Primär-Größe; Eingang halbfett (600)
+/// im gedämpften Grün `success-soft`, Ausgabe und neutral 500 in `text-primary`. Die übrigen Stellen (Detail-Kopf,
+/// Karte, Report) schreiben ihre Arme ebenso als Literale je Ton: der Klassen-Wächter löst Aufrufe in einem Loch nicht
+/// auf.
+let entryAmountClass (tone: EntryTone) : string =
+    match tone with
+    | Incoming -> $"font-mono tabular-nums whitespace-nowrap {ListRoles.primarySize} font-semibold {Colors.successSoft}"
+    | Outgoing -> $"font-mono tabular-nums whitespace-nowrap {ListRoles.primarySize} font-medium {Colors.textPrimary}"
+    | NeutralEntry -> $"font-mono tabular-nums whitespace-nowrap {ListRoles.primarySize} font-medium {Colors.textPrimary}"
+
+/// Der Text des Betrags einer Buchung: „+“ vor einem Eingang, „-“ vor einer Ausgabe.
+let entryAmountText (amount: decimal) (currency: string) : string =
+    formatAmountText (amount > 0m) true amount currency
+
+/// Betrag einer Buchung in einer Buchungsliste (Kassenbuch, Inspektor, Neueste Buchungen): Eingang grün mit „+“,
+/// Ausgabe neutral mit „-“. Eine gelöschte Buchung zeigt `transactionDeleted`.
+let entryAmount (amount: decimal) (currency: string) =
+    Html.span [
+        prop.className (entryAmountClass (entryTone amount false))
+        prop.text (entryAmountText amount currency)
     ]
 
 /// Klassen einer Bewegung in einer ruhigen Liste (Historie der Budget-Seite, budgeting-v6m3z): wie

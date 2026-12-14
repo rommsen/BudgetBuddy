@@ -1,7 +1,7 @@
 ---
 id: ledger-gssdy
 title: Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-12-14
@@ -209,3 +209,131 @@ Sichtprüfung unten).
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Verifier note (iteration 1)
+
+**REASONS**
+- Kriterium 2 („Alle sieben Stellen … eine Ausgabe Mono 500 `text-primary` mit „-““) ist an zwei Stellen verletzt: Stelle 3, Detail-Kopf (`src/Client/DesignSystem/Detail.fs`, `amountClass`, Zweig `false, _` ist `font-semibold … {Colors.textPrimary}`), und Stelle 6, Karte des Durchgehens (`src/Client/DesignSystem/ReviewCard.fs`, `amountClass`, Zweig `_` ist `{FontWeights.semibold} … {Colors.textPrimary}`). Die Entscheidung des Workers („Gewicht 600 für Ein- und Ausgang im Detail-Kopf und auf der Karte“) widerspricht dem Kriterium, dem Abschnitt „Regel an einer Stelle“ und dem ADR-0049-Nachtrag („eine Ausgabe bleibt neutral in `text-primary` 500“). „Größen bleiben je Stelle wie heute“ meint Größen, nicht Gewichte. Der Test in `RuhigeListenTests` („Detail-Kopf und Karte des Durchgehens: Farbe aus dem Ton, Gewicht 600 wie heute“) prüft für eine Ausgabe nur die Farbe und hält die Abweichung fest.
+- Geprüft wurde bis Check 1; Gate, Sweeps, README_DELTA und Skizzenvergleich sind in dieser Iteration nicht beurteilt.
+
+**SUGGESTED_FIX**
+Den Ausgabe-Zweig in `Detail.amountClass` und `ReviewCard.amountClass` auf `font-medium` (500) setzen, `font-semibold` für den Eingang behalten, und den Test so erweitern, dass er für eine Ausgabe an beiden Stellen `font-medium` prüft. Den Satz zum Gewicht im OUTCOME anpassen.
+
+**ITERATION_HINT:** likely-fixable
+
+**Entscheidung des Conductors zur Untergrenze 72 px (14.12.2026):** Das Handy-Kriterium widerspricht sich selbst: „schrumpft nicht unter 72 px“ und „„zu prüfen“ bleibt auch bei 320 px im Bild“ sind in Zeilen mit Lena-Marke oder Zustandswort nicht beide erfüllbar. Es gilt die Lösung des Workers: die Untergrenze 72 px gilt nur in Zeilen ohne weitere Markierung außer „zu prüfen“; mit Lena-Marke oder Zustandswort darf die Kategorie weiter schrumpfen, damit „zu prüfen“ im Bild bleibt (`phoneCategoryKeepsFloor`, `ListRoles.mobileCategoryYielding`). Der Styleguide-Satz nennt diese Ausnahme ausdrücklich (statt „nie unter 72 px“ etwa „nie unter 72 px, außer eine Lena-Marke oder ein Zustandswort braucht den Platz“). Das ist eine bewusste Abweichung vom Wortlaut und kommt als Punkt nach (b) in die Prüfliste; der Verifier wertet sie nicht als FAIL.
+
+## Merge-conflict note (iteration 2)
+
+- Geschwister-Task: budgeting-c9z7h (Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen), integriert als 35b3decc.
+- Neue Basis: cf61553a0a1f61145bbb8d39e43b837665eb7687
+- Allow-Liste: `scripts/token-guard-exceptions.json`
+- Geschwister-Änderung an der Allow-Liste:
+```
+
+ scripts/token-guard-exceptions.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+- Hinweis des Conductors: Beide Tasks haben den Zähler `text-arbitrary-size` für `src/Client/DesignSystem/Tokens.fs` von 14 auf 16 erhöht (budgeting-c9z7h für 15 und 13 px in ListRoles, ledger-gssdy für fieldFigure und fieldName). Git hat `"count": 16` still gemergt; der Konflikt steht nur im `reason`. Den richtigen Zähler zeigt `npm run guard:tokens` auf dem gemergten Stand.
+
+## Outcome
+
+Eingänge sind in allen Buchungslisten grün, die Regel hängt an einer Stelle in `Money`.
+
+**Ton der Buchung** (`src/Client/DesignSystem/Money.fs`): `EntryTone` (`Incoming`, `Outgoing`, `NeutralEntry`), die reine
+Funktion `entryTone amount isDeleted`, `entryAmountClass` (Eingang Mono 600 `success-soft`, sonst Mono 500 `text-primary`),
+`entryAmountText` („+“ vor Eingängen) und der Listenbaustein `entryAmount`. Die sieben Stellen:
+1. Tabelle am PC: `Table.amountCell` nimmt `Money.entryAmount`.
+2. Handy-Zeile und Kompaktliste: `entryMoney` (`Components/Ledger/View.fs`) nimmt `Money.entryAmount`, gelöscht weiter `transactionDeleted`.
+3. Kopf des Details: `Detail.amountClass` (neu, rein), `Detail.amount`, `Detail.amountButton` (Text mit „+“ wie bisher).
+4. Inspektor: `detailEntryLine` (`Components/Budget/InspectorView.fs`) nimmt `Money.entryAmount`.
+5. Report: `DrillEntry.Tone` und `DrillEntryLine.Tone` (Client-Typen, kein Feld in `src/Shared/`), gesetzt in `entriesOfMonth`
+   und `entriesOfPage` aus dem Betrag der Buchung vor dem Umdrehen; `Report.drillEntryAmountClass`.
+6. Durchgehen: `ReviewCard.amount value currency` und `ReviewCard.matchRow … value currency` (vorher Text), mit „+“ vor
+   einem Eingang; `reviewMatchRow` liefert den Betrag jetzt als `Money`.
+7. Übersicht, „Neueste Buchungen“: `recentBlock` nimmt `Money.entryAmount`.
+Neutral bleiben `Money.listAmount` (Summe der Treffer, `detail-total`), `signedListAmount`, Kontostände, Split-Zeilen,
+Historie, Bankvergleich, `Report.drillAmount`, `transactionDeleted`. Die ausgegraute Zeile färbt den grünen Betrag über die
+bestehende Regel `.filtered-out-text` in `text-muted` (styles.css, ohne Änderung; Abschnitt 8a in `/styleguide` zeigt es).
+
+Gewicht im Detail-Kopf und auf der Karte des Durchgehens: ein Eingang Mono 600 in
+`success-soft`, eine Ausgabe Mono 500 in `text-primary`, wie in den Listen und im ADR-0049-Nachtrag. Größen bleiben je Stelle
+(`text-xl md:text-2xl`, 20 px).
+
+Klassen-Wächter: `guard:classes` löst Aufrufe in einem Loch und über Dateigrenzen nicht auf. Deshalb schreiben
+`Money.entryAmountClass`, `Detail.amountClass`, `ReviewCard.amountClass`, `ReviewCard.matchAmountClass` und
+`Report.drillEntryAmountClass` ihre Arme als Literale je Ton; welcher Ton gilt, entscheidet überall `Money.entryTone`.
+
+**Filter-Chips am PC**: `pcChipCount` liefert bei 0 `None` („Zu prüfen“, „Lena“, „Ohne Kategorie“). Das Filter-Sheet am
+Handy zeigt die Anzahlen wie bisher.
+
+**Handy, Zeile 2** (`phoneCategory` in `Components/Ledger/View.fs`, Klassen in `Tokens.ListRoles`): `mobileCategory` (Breite
+des Namens, `max-w-[62%]`), `mobileCategoryText` (`line-clamp-1 break-all`, Ellipse mit `title`), `mobileCategoryFloor`
+(unsichtbarer Platzhalter, `w-max max-w-[72px]`, `aria-hidden`: CSS kennt kein `min-width: min(72px, max-content)`, so
+behält ein kürzerer Name seine Breite), `mobileMemo` (`flex-1 basis-0 min-w-0`). Gemessen bei 390 px: Kategorie 202 px
+(62 % von 326), Memo den Rest; bei 320 px Kategorie 136 px, „zu prüfen“ im Bild.
+Bewusste Abweichung vom Wortlaut, vom Conductor angenommen (Punkt für die Prüfliste nach (b)): die Untergrenze 72 px gilt nur,
+wenn außer „zu prüfen“ kein Kennzeichen in der Zeile steht; Styleguide und README sagen „nie unter 72 px, außer eine Lena-Marke
+oder ein Zustandswort braucht den Platz“. Umgesetzt in `phoneCategoryKeepsFloor` (.NET-Test). Mit Lena-Marke oder Zustandswort passten bei 320 px Datum, 72 px Kategorie,
+Kennzeichen und „zu prüfen“ nicht mehr nebeneinander („zu prüfen“ lief in einer ersten Fassung mit Untergrenze in jeder Zeile aus dem Bild); diese Zeilen behalten `ListRoles.mobileCategoryYielding` (`min-w-0
+max-w-[62%]`). In „Alle Konten“ schrumpft neben einer Kategorie mit Untergrenze zuletzt das Konto
+(`ListRoles.mobileAccountLastResort` = `shrink-[0.1]`), sonst bleibt es `shrink-0` wie bisher.
+Schon vor dieser Task (gleiche Klassen wie auf `main`): in „Alle Konten“ bei 320 px läuft in einer Zeile mit Zustandswort
+(„als doppelt verworfen“, „nicht in YNAB“) und „zu prüfen“ das „zu prüfen“ aus dem Bild. Der Sweep misst 320 px nicht.
+Vorschlag für die Kann-Sammlung ledger.
+
+**Feld „Konto“**: neue Variante `Input.selectFieldWithAmount` (`src/Client/DesignSystem/Input.fs`, Klasse
+`.input-select-amount` in `styles.css`: 56 px, Radius 10 px, 14 px seitlich), Bezeichnung `FontSizes.microPlus` (11 px)
+`text-secondary`, Name `FontSizes.fieldName` (15 px, neu), Stand Mono 600 `FontSizes.fieldFigure` (17 px, neu), negativ
+`error`; ohne Stand nur der Pfeil. Test-Id des Stands bleibt `ledger-account-field-balance`. Input steht vor `Money` im
+Projekt, deshalb übergibt der Aufrufer Betrag und fertigen Text (`accountFieldBalance`). Die Ausnahme der Typo-Skala in
+`scripts/token-guard-exceptions.json` steigt durch diese Task um 2; nach dem Merge mit budgeting-c9z7h (dessen zwei Rollen der
+Budget-Liste) steht sie auf 18, wie `npm run guard:tokens` zählt, mit beiden Gründen in `reason`.
+
+**Styleguide** (`standards/frontend/styleguide.md`): §2 Praktische Konsequenzen (Einzelbetrag mit Gewicht nennt Detail-Kopf
+und Karte mit Ton der Buchung, Geld in Listen mit der Ausnahme, Kontostände mit `selectFieldWithAmount`), Ruhige Listen
+(ausgegraute Zeile nennt den grünen Betrag, Absatz zum Ton der Buchung, Zeilen Betrag, Kategorie, Memo), §5 Money und Input,
+§7.7 Absatz zu `ChipBar.chipWith`. `/styleguide`: Abschnitt 8a mit Eingang, Ausgabe, gelöschter und ausgegrauter Zeile
+(`styleguide-entry-tones`), Handy-Beispiele mit `entryAmount`, Report-Beispiel mit Erstattung „-12,00 €“ grün, drei Felder
+`selectFieldWithAmount` im Input-Abschnitt.
+
+**Sweep**: kein neuer Zustand. `ledgerEntries` in `scripts/layout-states.mjs` (Mock von `kassenbuch` und den übrigen
+Kassenbuch-Zuständen) hat die Buchung 10 „Erstattung mit Memo“: Eingang +1.234,56 €, lange Kategorie, langes Bank-Memo,
+zu prüfen (Kommentar ledger-gssdy). `npm run test:sweeps`: 57 von 57 grün. Keine Pflichtfeld-Änderung in `src/Shared/`.
+
+**Tests** (8 neu): `RuhigeListenTests` (Ton positiv/negativ/0/gelöscht, Klassen je Ton, Text mit „+“, Detail-Kopf und Karte mit Gewicht 600/500 je Richtung,
+Report-Klasse; Betragszelle angepasst), `ReportsDrillClientTests` (Kategorie: Ausgabe nicht grün, Erstattung grün; Payee:
+Eingang grün; „Ohne Kategorie“ und `entriesOfPage`), `LedgerPcOrderTests` (Chips bei 0 und 1), `LedgerViewTests`
+(`phoneCategoryKeepsFloor`). `LedgerReviewClientTests` prüft den Betrag des Treffers jetzt als Zahl.
+
+**Gate**: `./verify.sh` endet mit `VERIFY: PASS`, zuletzt nach dem Merge mit `main` (Basis cf61553a, budgeting-c9z7h): dotnet 7346 grün, node 469 grün. Die Sweeps liefen in Iteration 1 (57 von 57 grün); Iteration 2 ändert nur das Gewicht einer Ausgabe im Detail-Kopf und auf der Karte, deshalb kein neuer Sweep-Lauf.
+
+**Vergleich mit der Skizze** (Skizze unter `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/`, BB mit Mock-Daten):
+- PC 1440 × 900: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-pc-1440.png` neben `KassenbuchPc.png`, Detail eines Eingangs `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-pc-1440-detail-eingang.png`
+  neben `KassenbuchPcDetail.png`. Eingang grün halbfett in der Tabelle und im Kopf, Chips ohne 0 („Ohne Kategorie“ ohne Zahl).
+  Unterschiede: Chips 12 px halbfett `text-secondary` statt 14 px (c); Panel-Übersicht, Rückweg und Tastenleiste gehören zu
+  ledger-rd7gb und ledger-dxxj7; Daten.
+- Handy 390 × 844: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-handy-390.png` neben `KassenbuchHandy.png` (Zeile 2 und Feld „Konto“), dazu 320 px
+  `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-handy-320.png` und `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-handy-320-alle-konten.png`. Unterschiede: Kategorie `text-secondary` statt `#c4c4d8`
+  (f); Kategorie am Handy als Blattname wie bisher in BB (Daten/BB); Pfeil als Symbol `chevronDown` in `text-secondary`
+  statt „▾“ (gleiche Farbe und Lage, DS-Symbol); Daten.
+- Stellen 4 bis 7 mit einem Eingang (1440 px): Inspektor `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-stelle4-inspektor-1440.png`, Report mit Erstattung
+  „-12,00 €“ grün `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-stelle5-report-1440.png`, Durchgehen „+123,45 €“ `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-stelle6-durchgehen-1440.png`, Übersicht
+  `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-gssdy/bb-stelle7-uebersicht-1440.png`.
+
+**budgeting** (Inspektor, Report): Code geändert wie oben; im budgeting-README steht keine Aussage, dass diese Beträge neutral
+seien (gesucht nach `listAmount`/„neutral“), der Conductor prüft beim Integrieren.
+
+**ADR 0049 Nachtrag (für den Conductor)**: an das Ende von `.agentheim/knowledge/decisions/0049-ruhige-listen-farbe-als-signal.md`
+anhängen, nach dem Nachtrag 2026-12-04, wörtlich:
+
+## Nachtrag 2026-12-14: Eingänge in Buchungslisten grün (ledger-gssdy)
+Punkt 2 gilt für Eingänge nicht mehr (Entscheidung Roman 2026-12-14 nach dem Vergleich mit YNAB). In jeder Liste von Buchungen (Kassenbuch am PC und am Handy, Buchungen einer Kategorie im Budget-Inspektor, Buchungen eines Betrags im Report, Neueste Buchungen auf der Übersicht, Durchgehen) und im Kopf des Buchungs-Details steht ein Eingang halbfett (600) im gedämpften Grün `success-soft` (#78dc90) mit „+“, eine Ausgabe bleibt neutral in `text-primary` 500 mit „-“. Maßgeblich ist die Richtung der Buchung, nicht das angezeigte Vorzeichen (im Report steht eine Erstattung als Minus und ist grün). Grund: die Richtung stand nur im Vorzeichen und musste gelesen werden; zwei Spalten für Eingang und Ausgang kosten rund 110 px und passen am Handy nicht. Das Grün meldet „Geld kam herein“. Trägt eine Zeile zugleich die Statuskante „zu prüfen“, zeigen beide ihre Farbe. Neutral bleiben Summen (Treffer, Auswahl, Zelle eines Reports), Kontostände, Bewegungen zwischen Kategorien und gelöschte Buchungen. Die Regel steht an einer Stelle in `Money`.
+
+README-Delta geprüft mit `npm run check:readme-delta -- --bc ledger` (Exit 0, „Ganz nachlesen: keine Einträge“).
+
+Nachtrag Conductor (Integration, 14.12.2026): `bb-handy-390.png` ist gescrollt und zeigt das Feld „Konto“ nicht. Für
+das Feld gilt der Screenshot des Verifiers aus `/styleguide` bei 390 px:
+`/private/tmp/claude-501/s/247924101962/scratchpad/gssdy-v2/shot/styleguide-select-amount.png` (Maße und Farben
+gemessen, passen zur Skizze). Integriert nach einem Merge-Konflikt mit budgeting-c9z7h in
+`scripts/token-guard-exceptions.json` (Zähler Tokens.fs auf 18, beide Gründe), danach Verifier PASS gegen die neue Basis.

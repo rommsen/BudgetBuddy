@@ -47,6 +47,57 @@ let private tests =
             }
         ]
 
+        // ledger-gssdy (ADR 0049 Nachtrag 2026-12-14): der Ton einer Buchung kommt aus ihrem eigenen Betrag.
+        testList "Money.entryTone" [
+            test "positiv ist Eingang, negativ Ausgabe, 0 neutral, gelöscht neutral" {
+                Expect.equal (Money.entryTone 12.5m false) Money.Incoming "positiv"
+                Expect.equal (Money.entryTone -12.5m false) Money.Outgoing "negativ"
+                Expect.equal (Money.entryTone 0m false) Money.NeutralEntry "null"
+                Expect.equal (Money.entryTone 12.5m true) Money.NeutralEntry "gelöscht und positiv"
+                Expect.equal (Money.entryTone -12.5m true) Money.NeutralEntry "gelöscht und negativ"
+            }
+            test "Eingang Mono 600 in success-soft, Ausgabe und neutral Mono 500 text-primary" {
+                let incoming = Money.entryAmountClass Money.Incoming
+                for c in [ "font-mono"; "font-semibold"; "tabular-nums"; Colors.successSoft ] do
+                    Expect.isTrue (has c incoming) $"{c} fehlt: {incoming}"
+                Expect.isFalse (has Colors.textPrimary incoming) incoming
+                for tone in [ Money.Outgoing; Money.NeutralEntry ] do
+                    let cls = Money.entryAmountClass tone
+                    for c in [ "font-mono"; "font-medium"; "tabular-nums"; Colors.textPrimary ] do
+                        Expect.isTrue (has c cls) $"{c} fehlt: {cls}"
+                    Expect.isFalse (cls.Contains "success") cls
+            }
+            test "der Listenbaustein setzt „+“ vor einen Eingang, „-“ vor eine Ausgabe" {
+                Expect.equal (Money.entryAmountText 12.5m "EUR") "+12,50 €" "Eingang"
+                Expect.equal (Money.entryAmountText -12.5m "EUR") "-12,50 €" "Ausgabe"
+                Expect.equal (Money.entryAmountText 0m "EUR") "0,00 €" "null ohne Zeichen"
+            }
+            test "Detail-Kopf und Karte des Durchgehens: Eingang 600 in success-soft, Ausgabe 500 neutral" {
+                let incoming = Detail.amountClass 20m false
+                Expect.isTrue (has Colors.successSoft incoming) incoming
+                Expect.isTrue (has "font-semibold" incoming) incoming
+                let outgoing = Detail.amountClass -20m false
+                Expect.isTrue (has Colors.textPrimary outgoing) "Ausgabe neutral"
+                Expect.isTrue (has "font-medium" outgoing) "Ausgabe 500"
+                Expect.isFalse (has "font-semibold" outgoing) "Ausgabe nicht halbfett"
+                Expect.isTrue (has Colors.textMuted (Detail.amountClass 20m true)) "gesperrt gedämpft"
+                Expect.isFalse ((Detail.amountClass 20m true).Contains "success") "gelöscht nicht grün"
+                let card = ReviewCard.amountClass 20m
+                Expect.isTrue (has Colors.successSoft card) card
+                Expect.isTrue (has "font-semibold" card) "Karte Eingang 600"
+                let cardOut = ReviewCard.amountClass -20m
+                Expect.isTrue (has Colors.textPrimary cardOut) "Ausgabe neutral"
+                Expect.isTrue (has "font-medium" cardOut) "Karte Ausgabe 500"
+                Expect.isFalse (has "font-semibold" cardOut) "Karte Ausgabe nicht halbfett"
+                Expect.isTrue (has Colors.successSoft (ReviewCard.matchAmountClass 20m)) "Treffer Eingang"
+                Expect.isTrue (has Colors.textPrimary (ReviewCard.matchAmountClass -20m)) "Treffer Ausgabe"
+            }
+            test "Report: Ton der Zeile aus der Buchung, Text im Vorzeichen des Reports" {
+                Expect.isTrue (has Colors.successSoft (Report.drillEntryAmountClass Money.Incoming)) "Eingang"
+                Expect.isTrue (has Colors.textPrimary (Report.drillEntryAmountClass Money.Outgoing)) "Ausgabe"
+            }
+        ]
+
         // budgeting-v6m3z: Ein Monat mit Erstattungsüberschuss ist kein Problem, Rot heißt auf der
         // Budget-Seite "im Minus" (ADR 0075). Der Balkenbetrag kennt deshalb nur eine Farbe.
         // budgeting-v6m3z, budgeting-r3wq8: der Betrag einer Bewegung ist neutral, das Vorzeichen sagt die
@@ -142,11 +193,12 @@ let private tests =
                 for c in [ "text-xs"; Colors.textMuted ] do
                     Expect.isTrue (has c cls) $"{c} fehlt: {cls}"
             }
-            test "Betrag: rechtsbündig und Money-Listenklasse" {
+            // ledger-gssdy: die Zelle trägt den Ton der Buchung (ADR 0049 Nachtrag 2026-12-14).
+            test "Betrag: rechtsbündig, Ton der Buchung aus Money" {
                 let cls = Table.amountCellClass -5m
                 Expect.isTrue (has "text-right" cls) cls
-                Expect.isTrue (cls.Contains (Money.listAmountClass -5m)) cls
-                Expect.isTrue (Table.amountCellClass 5m |> has Colors.textPrimary) "positiv neutral"
+                Expect.isTrue (cls.Contains (Money.entryAmountClass Money.Outgoing)) cls
+                Expect.isTrue (Table.amountCellClass 5m |> has Colors.successSoft) "Eingang grün"
                 Expect.isFalse (Table.amountCellClass 5m |> has Colors.accent) "positiv ohne Akzent"
             }
             test "Kopfzelle: Mono 600 10px, gesperrt, text-muted, Höhe 42px" {

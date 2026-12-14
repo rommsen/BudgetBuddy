@@ -316,7 +316,7 @@ let pureTests =
             let payee, meta, amount = Components.Ledger.View.reviewMatchRow today name (held 5) None dup
             Expect.equal payee "Markt" "Payee aus dem Ereignis"
             Expect.equal meta "01.11. · Girokonto · Lebensmittel" "Tag, Konto, Kategorie"
-            Expect.stringContains amount "10,00" "Betrag"
+            Expect.equal amount.Amount -10m "Betrag des Treffers"
             let resolved = { entryOf 12 with Payee = Some "Markt im Kassenbuch" }
             let payee', meta', _ = Components.Ledger.View.reviewMatchRow today name (held 5) (Some resolved) dup
             Expect.equal payee' "Markt im Kassenbuch" "aufgelöst"
