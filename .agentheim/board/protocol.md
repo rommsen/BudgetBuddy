@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 20:50 -- Modeling / Promoted: ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-14 20:50 -- Modeling / Promoted: budgeting-c9z7h - Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-14 20:12 -- Work session ended
 
 **Type:** Work / Session end
