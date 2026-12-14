@@ -1,7 +1,7 @@
 ---
 id: budgeting-xq9zb
 title: Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
-status: todo
+status: doing
 type: feature
 context: budgeting
 created: 2026-12-14

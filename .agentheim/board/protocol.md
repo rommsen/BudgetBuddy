@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 23:00 -- Batch started: [budgeting-xq9zb, ledger-rd7gb]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern, ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
+**Parallel:** yes (2 workers; beide berühren voraussichtlich standards/frontend/styleguide.md, scripts/layout-states.mjs, Tokens.fs und token-guard-exceptions.json, Integration nacheinander)
+
+---
+
 ## 2026-12-14 23:00 -- Review-Lauf: acbef3b7..11960628 (budgeting-c9z7h, ledger-gssdy)
 
 **Type:** Review / Review-Lauf
