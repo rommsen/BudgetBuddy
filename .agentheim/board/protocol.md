@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 21:28 -- Brainstorm: Steckbriefe (Übersicht aller Verträge und Finanzdinge)
+
+**Type:** Brainstorm
+**Outcome:** vision extended
+**BCs identified:** factsheets
+**Summary:** Die Idee „ContractBuddy“ wird ein Teil von BB: Steckbriefe hängen an der Kategorie, Kosten und Rhythmus kommen aus dem Target, der neue Kontext `factsheets` liest `budgeting` und `ledger` und besitzt nur den Steckbrief. Die Übersicht wird der fünfte Ort der Navigation. Offen mit Datum 2026-12-14: Einordnung gegenüber Etappe 4, erste Angaben, Felder je Art, tote Kategorien, gebündelte Leistungen, Kosten im Sammeltopf, Lena, deaktivierte Kategorie.
+**ADRs written:** 0116
+**Foundation tasks emitted:** skipped, Stack, Betrieb und Styleguide stehen (Roman); `infrastructure` und `design-system` gibt es schon
+
+---
+
 ## 2026-12-14 20:57 -- Batch started: [budgeting-c9z7h, ledger-gssdy]
 
 **Type:** Work / Batch start

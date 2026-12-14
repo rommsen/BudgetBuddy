@@ -1,5 +1,10 @@
 # Vision: BudgetBuddy
 
+> **Revision 2026-12-14.** Erweitert die Vision um die **Steckbriefe**: eine Übersicht aller Verträge und
+> Finanzdinge, verankert an der Kategorie, als eigener Kontext `factsheets` und fünfter Ort (ADR 0116). Die Idee
+> begann als eigenes Projekt „ContractBuddy“ und gehört zu BB, weil die Kategorien fast 1:1 die Verträge sind. Alles
+> Übrige bleibt gültig. Wann die Steckbriefe gegenüber Etappe 4 gebaut werden, ist offen.
+>
 > **Revision 2026-12-04.** Roman hat das YNAB-Abo gekündigt. Ab dem 2. Februar 2027 ist YNAB
 > nicht mehr nutzbar, letzter Tag ist der 1. Februar. „YNAB abschalten“ hat damit einen Termin:
 > Bis dahin läuft BB ohne YNAB. Was dafür fehlt, steht im Fahrplan unter „Etappe 4 · Ohne YNAB“. Termin und
@@ -85,6 +90,11 @@ Single-User-Modell mit gemeinsamem Konto. Kein Multi-Tenant, keine Rollen, kein 
      man sieht nicht sofort, wo was ist.
    - **Zerschnitten**: Import und Quick Add sind eigene Inseln, der Einstieg ist der Sync.
 
+6. **Vertragsangaben liegen verstreut** (neu 2026-12-14). Wann kann ich den Handyvertrag kündigen? Welche
+   Risikolebensversicherung habe ich? Bis wann läuft der Stromvertrag? Wie komme ich ins Portal? Die Antworten liegen
+   in Anbieterportalen und bei Check24, der erste Schritt ist jedes Mal „bei wem war das nochmal“. BB kennt die
+   Verträge schon als Kategorien mit Target, aber nichts über den Vertrag dahinter.
+
 ## What success looks like
 **Fahrplan · 95 % BB, aus einer Hand** (ADR 0086, kommt vor allem Folgenden).
 Mit allen Funktionen würde Roman BB nutzen, auch uneinheitlich. Die Funktionen entscheiden
@@ -147,6 +157,25 @@ verschiebt Geld am Handy in BB. YNAB ist für das Budget nur noch Nachzieh-Ziel.
 widersprechen. Wenn Verschieben in BB langsamer ist als in YNAB. Wenn das Budget gebaut
 ist, Roman aber weiter in YNAB budgetiert.
 
+**Steckbriefe · Verträge und Finanzdinge an einem Ort** (neu 2026-12-14, ADR 0116, Kontext `factsheets`).
+Ein Steckbrief hängt an einer Kategorie, Buchungen sind der Beleg dahinter. Kosten und Rhythmus kommen aus dem
+Target. Die Einordnung in den Fahrplan ist offen.
+
+- **Erste Version** (Wochenendgröße, 80 % reichen):
+  1. Steckbrief an einer Kategorie anlegen und bearbeiten: Art, Anbieter, Kunden- oder Vertragsnummer, Laufzeit,
+     Kündigungsfrist, Portal-Link, Kündigungslink, Notiz.
+  2. Frühester Kündigungstermin, berechnet aus Laufzeit und Frist.
+  3. Übersicht als Karten (Logo, Betrag, Rhythmus, ein Klick zeigt die Details), filterbar nach Art. Eigener Ort
+     außerhalb der Budget-Seite. Vorbild für das Bild im Kopf ist Wallos.
+  4. Liste „Kategorien ohne Steckbrief“ als Eingangskorb.
+  5. Sprung zwischen Steckbrief, Kategorie und Buchungen, in beide Richtungen.
+- **Danach, in dieser Reihenfolge gedacht:** Erinnerung vor Fristende per ntfy (Check24 leistet das heute), Schreibweg
+  für Agenten (ein Agent schlägt vor, Roman bestätigt), Abfrage durch Bob, Dokumente aus Paperless-ngx am Steckbrief,
+  Daten aus Screenshots und Dokumenten auslesen, Dinge ohne Kategorie (Depots, Hauskredit).
+
+Woran man merkt, dass es gelungen ist: Auf „Wann kann ich kündigen?“ und „Bei wem war das nochmal?“ antwortet BB, ohne
+dass Roman ein Portal oder Check24 öffnet.
+
 ## Non-goals
 - ~~**YNAB abschalten an einem Datum.** Es ist die Richtung, kein Termin. Abgeschaltet wird
   erst, wenn BB alles führt, was Roman braucht.~~ Seit 2026-12-04 Termin: Ab dem 2. Februar
@@ -174,6 +203,8 @@ ist, Roman aber weiter in YNAB budgetiert.
   was ihr zugewiesen ist, reicht. Mobiles Budgetieren ist kein Non-Goal mehr: Verschieben
   und Ansehen am Handy gehören zum Budget.
 - **Companion-Funktionen wegwerfen.** Import, Regeln, Dedup, Push, Quick Add bleiben.
+- **Steckbriefe** (2026-12-14): kein Vergleichsportal und keine Tarifempfehlung, keine automatische Kündigung, keine
+  zweite Pflege von Kosten und Rhythmus neben dem Target, keine Erkennung wiederkehrender Abbuchungen.
 
 ### Die Scope-Formel (erweitert 2026-10-25)
 **In-Scope = eine Fähigkeit, die heute in YNAB liegt, nach BB holen, so dass BB sie führt
@@ -238,7 +269,31 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Fahrplan / Etappe**: die geordnete Folge der nächsten großen Schritte; nur die nächste
   Etappe wird verfeinert.
 
+**Steckbriefe** (`factsheets`, neu 2026-12-14, ADR 0116):
+- **Steckbrief**: die Beschreibung eines Vertrags oder Finanzdings an einer Kategorie (Anbieter, Vertragsnummer,
+  Laufzeit, Kündigungsfrist, Portal). Eine Kategorie kann mehrere tragen, der Normalfall ist einer.
+- **Art**: Versicherung, Abo, sonstiger Vertrag oder frei (im Grenzfall nur eine Notiz, warum es den Topf gibt).
+- **Zustand** eines Steckbriefs: läuft, gekündigt, beendet. Ein beendeter bleibt erhalten.
+- **Frühester Kündigungstermin**: berechnet aus Laufzeit und Kündigungsfrist.
+- **Kategorien ohne Steckbrief**: der Eingangskorb.
+- **Vertrag**: immer die Fachseite (der Handyvertrag). Für Absprachen zwischen Diensten heißt es „Schnittstelle“, im
+  Code ist „Vertrag“ für JSON-Verträge belegt.
+
 ## Open questions
+- **Steckbriefe im Fahrplan:** vor, neben oder nach Etappe 4 (Termin 2. Februar 2027)? YNAB ist seit 2026-12-14
+  abgekoppelt, es wird noch nachgezogen. (open since 2026-12-14)
+- **Steckbriefe, erste Angaben:** von Hand, zusammengesucht oder mit agentischer Hilfe? Klärt sich beim Benutzen.
+  (open since 2026-12-14)
+- **Steckbriefe, Arten:** unterscheiden sie sich in ihren Feldern oder dienen sie am Anfang nur zum Filtern?
+  Vermutung: Versicherung und Abo teilen fast alle Felder. (open since 2026-12-14)
+- **Steckbriefe, tote Kategorien** (0,00 € ohne Target): als beendete Steckbriefe übernehmen oder ignorieren?
+  (open since 2026-12-14)
+- **Steckbriefe, gebündelte Leistungen:** Was Roman nutzt, mit wem er den Vertrag hat und was abgebucht wird, sind
+  drei Dinge. Reicht eine Notiz am Steckbrief? (open since 2026-12-14)
+- **Steckbriefe, Kosten im Sammeltopf:** Das Target kennt einen Betrag je Kategorie. Bei mehreren Steckbriefen zeigt
+  die erste Version ihn als gemeinsamen Betrag. Eigener Betrag je Steckbrief oder Kategorie teilen?
+  (open since 2026-12-14)
+- **Steckbriefe und Lena:** nutzt sie die Übersicht mit? Viele Policen laufen auf sie. (open since 2026-12-14)
 - **Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),
   durch ADR 0063 weiter nach hinten gerückt. (open since 2026-09-06)
 - **Wann ist v2 "bewährt"?** Abbruchkriterium aus `docs/idea-ynab-replacement.md`
