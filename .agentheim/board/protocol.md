@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:17 -- Modeling / Promoted: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-14 18:17 -- Modeling / Refined: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben
 
 **Type:** Modeling / Refine
