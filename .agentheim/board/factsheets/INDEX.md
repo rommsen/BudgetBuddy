@@ -1,0 +1,54 @@
+# Factsheets — Index (task board)
+
+Catalog of this bounded context's tasks by status.
+
+> Updated by: `modeling` (tasks), the lifecycle verbs (promote / claim / complete / capture / dismiss / bounce / reroute).
+> Hand-edits are fine but the verbs will append at the section markers below.
+
+---
+
+## Tasks by status
+
+<!-- task-counts:start -->
+- **Backlog:** 4
+- **Todo:** 0
+- **Doing:** 0
+- **Done:** 0
+<!-- task-counts:end -->
+
+### Todo
+<!-- todo-list:start -->
+<!-- todo-list:end -->
+
+### Doing
+<!-- doing-list:start -->
+<!-- doing-list:end -->
+
+### Done (most recent first; older entries kept for prior-art search)
+<!-- done-list:start -->
+<!-- done-list:end -->
+
+Current-month entries stay live in full — the nominal ~30-entry figure
+(`lib/index-rotation.mjs`'s `DEFAULT_CAP_ENTRIES`) is a steady-state target, not a hard cap, so a
+busy month can legitimately hold well past 30 live entries (ADR-0039); rotation never splits a
+month. Once a whole month closes and rotation rolls it out, this header is rewritten in place to
+name the archive location (ADR-0047) and the block above holds only the still-live entries.
+Rolled-out months land verbatim, newest-on-top, in `done-archive/YYYY-MM.md` — the same
+cap-and-roll convention ADR-0039 established for `protocol.md` (agentic-workflow-r2c7m), applied
+here to the INDEX done-list (agentic-workflow-c8j3w). Rotation never touches the actual
+`done/<task-id>-<slug>.md` files or the `**Done:** N` lifetime count above, so `depends_on`/
+`blocks` resolution and the dashboard search corpus (ADR-0023) are unaffected; `modeling`'s
+prior-art matcher additionally checks `done-archive/` when present.
+
+### Backlog
+<!-- backlog-list:start -->
+- **factsheets-zpdet** — "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen" (feature) — `backlog/factsheets-zpdet-verzahnung-budget-und-kassenbuch.md`
+- **factsheets-rxszj** — "Seite Steckbriefe als fünfter Ort: Karten mit Filter nach Art, Eingangskorb „Kategorien ohne Steckbrief“, Panel zum Anlegen und Bearbeiten, Personen in den Einstellungen, nach der freigegebenen Skizze" (feature) — `backlog/factsheets-rxszj-seite-steckbriefe.md`
+- **factsheets-bzan0** — "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb" (feature) — `backlog/factsheets-bzan0-server-steckbrief-und-terminregel.md`
+- **factsheets-mww7f** — "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman" (spike) — `backlog/factsheets-mww7f-skizze-steckbriefe.md`
+<!-- backlog-list:end -->
+
+## Pointers
+
+- Done-list archive (entries rolled out beyond the live cap, if any): `done-archive/YYYY-MM.md` (ADR-0039 convention, agentic-workflow-c8j3w)
+- Knowledge half (ADRs / research / concepts / BC README) for this BC: `../../knowledge/contexts/<bc-name>/INDEX.md`
