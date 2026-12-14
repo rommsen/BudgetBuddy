@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 19:47 -- Task verified and completed: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
+
+**Type:** Work / Task completion
+**Task:** budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
+**Summary:** Ladezeit von getBudgetMonth, getTargetCheck und getBudgetFrame je Schritt ins Server-Log
+**Duration:** 47m
+**Verification:** PASS (iteration 2)
+**Files changed:** 11
+**Tests added:** 5
+**ADRs written:** none
+
+---
+
+## 2026-12-14 19:36 -- Verification failed: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben
+
+**Type:** Work / Verification failure
+**Task:** budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben
+**Iteration:** 1 of 3
+**Reasons:** API-Zähltest auf umgeleitetem stderr kann durch parallele Listen außerhalb von TestGroups.InMemoryDb rot werden (TargetCheckQueryTests.endpointTests, TargetsApplyTests.nextMonthRetryTests, TargetsApplyTests.wiringTests)
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-14 19:34 -- Task verified and completed: design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
 
 **Type:** Work / Task completion

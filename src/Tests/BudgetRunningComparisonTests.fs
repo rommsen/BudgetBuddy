@@ -13,8 +13,8 @@ module Tests.BudgetRunningComparisonTests
 // - `Api.budgetMonthFor` und `Api.syncBudgetMonthFor` reichen die Kette an `QueryHandlers.budgetMonth` und
 //   `QueryHandlers.syncMonth` weiter: belegt per Verhalten in „Lesen und Nachziehen über die API-Adapter …“ (Monat in
 //   der Datenbank der Anwendung, Kette auf einer eigenen Datenbank).
-// - `Api.liveRunningChainPort` und die Übergabe in `budgetApiWith` an `getBudgetMonth` und `syncBudgetMonth`
-//   prüft der Wächter `findMissingApiWirings` mit Gegenbeweis je Stelle (`StructureGuardTests.fs`). Ein
+// - `Api.liveRunningChainPort` und die Übergabe in `budgetApiWith` an `syncBudgetMonth`, dazu die gemessene Kette
+//   `Api.timedBbChainSource` für `getBudgetMonth` (budgeting-j0n8b), prüft der Wächter `findMissingApiWirings` mit Gegenbeweis je Stelle (`StructureGuardTests.fs`). Ein
 //   Verhaltenstest über `budgetApiWith` bräuchte einen Anker in der geteilten Datenbank; der wäre für alle Tests der
 //   jüngste Anker.
 

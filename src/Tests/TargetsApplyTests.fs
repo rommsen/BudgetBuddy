@@ -708,7 +708,11 @@ let private nextMonthRetryTests =
         }
     let framePortFor _ _ : Server.Budgeting.QueryHandlers.BudgetFramePort =
         BudgetEventsFixture.framePortOf [ "2026-11-01"; "2026-12-01" ] []
-    testList "Erneut senden im Folgemonat (budgeting-my8p8)" [
+    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
+    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
+    // parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Erneut senden im Folgemonat (budgeting-my8p8)" [
         testCase "GIVEN eine Anwendung im November mit fehlgeschlagener Zeile WHEN im Dezember erneut gesendet THEN geht der PATCH in den November" <| fun () ->
             let f, (_, b, _, _, _) = fake 200000L
             f.Failures[b] <- YnabError.NetworkError "Netz weg"
@@ -773,7 +777,11 @@ let private wiringTests =
             seen.Add((token, budget))
             BudgetEventsFixture.framePortOf [ "2026-12-01"; "2026-11-01" ] []
         Server.Api.budgetApiWith settings portFor framePortFor (fun () -> lateUtc) berlin, seen, reads
-    testList "Verdrahtung der BudgetApi" [
+    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
+    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
+    // parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Verdrahtung der BudgetApi" [
         // Bug B1 am Endpunkt: siehe "Kurz nach Mitternacht" in BudgetingTests.
         testCase "Der Rahmen nennt den Berliner Monat, auch wenn UTC noch im alten liegt" <| fun () ->
             let f, _ = fake 500000L

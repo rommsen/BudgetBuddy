@@ -1,7 +1,7 @@
 ---
 id: budgeting-j0n8b
 title: Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
-status: doing
+status: done
 type: chore
 context: budgeting
 created: 2026-12-14
@@ -177,3 +177,38 @@ einem Deploy während der Messtage muss der Auszug gesichert werden (siehe Schri
      Monate von der ersten Buchung bis zum Ankermonat und alle Ereignisse bis dahin, bei jedem Lesen neu.
      `getMonthlyActivityByCategory` faltet je Kategorie über alle geladenen Buchungen.
   4. Die Zahl der Monate der Kette wächst nur um einen je Monat; die Buchungen wachsen schneller.
+
+## Verifier note (iteration 1)
+REASONS:
+- Der neue API-Test in `src/Tests/BudgetReadTimingTests.fs` (`apiTests`, „Monat, Targets prüfen und Rahmen schreiben je Anfrage genau eine Zeile …“) leitet das prozessweite stderr per `Console.SetError` um und verlangt genau eine Zeile `Budget-Ladezeit:`. Drei bestehende Listen rufen außerhalb von `TestGroups.InMemoryDb` parallel `budgetApiWith` auf und schreiben seit diesem Diff ebenfalls solche Zeilen: `TargetCheckQueryTests.endpointTests` (Zeile 470, `api.getTargetCheck ()`), `TargetsApplyTests.nextMonthRetryTests` (Zeile 692, `api.getBudgetFrame ()`), `TargetsApplyTests.wiringTests` (Zeile 746, `api.getBudgetFrame ()`, `api.getBudgetMonth "2019-03-01"`). Laufen sie während der Umleitung, landet ihre Zeile im Puffer und „genau eine Zeile“ wird rot: ein Rennen, das dieser Diff einführt. Doktrin Punkt 16 verlangt die Gruppe für Listen, die die geteilte DB nutzen oder prozessweiten Zustand umleiten.
+SUGGESTED_FIX: Die drei Listen in `testSequencedGroup TestGroups.InMemoryDb` legen, je mit Kommentar, was sie teilen (sie nutzen die geteilte DB ohnehin). Alternativ den Zähltest so bauen, dass fremde Zeilen ihn nicht treffen können. Danach `./verify.sh` erneut.
+ITERATION_HINT: likely-fixable
+
+## Outcome
+
+Je Anfrage `getBudgetMonth`, `getTargetCheck` und `getBudgetFrame` schreibt der Server jetzt genau eine Zeile `Budget-Ladezeit: …` ins Server-Log (stderr, `eprintfn`). Die Form entspricht „Form der Zeile“. Nach dem Merge braucht die Messung einen Deploy, den nur Roman auslöst.
+
+**Code**
+- `src/Server/Budgeting/ReadTiming.fs` (neu, in `Server.fsproj` vor `Budgeting/QueryHandlers.fs`): `ReadTimer(ticks, ticksPerSecond)` mit `Time` (summiert je Schrittname, zählt die Dauer auch, wenn die Arbeit wirft), `Count`, `Start`/`MillisSince`, `ReadTimer.Off` (misst und speichert nichts, geteilt). Reine Funktion `lineOf` baut die Zeile (feste Reihenfolge, nicht gelaufener Schritt `0`, `rest_ms = gesamt − anker − summen − monate`, nie negativ). `timedRead write timer request shape ynab work` misst die ganze Anfrage und schreibt danach genau eine Zeile: `ok` bei `Ok`, `fehler` bei `Error`, `ausnahme` bei einer Ausnahme (per `try … finally`, die Ausnahme geht unverändert weiter).
+- `src/Server/Budgeting/QueryHandlers.fs`: `timedLedgerInput timer port` (jedes Feld unter `kb_*`, zählt bei `EntriesNotInYnab` die Buchungen) und `runningChainPortTimedWith timer connect ledger` (misst `anker`, `summen`, `monate`, die beiden Ereignis-Loader mit Zeit und Zahl der Ereignisse, zählt `kette_monate` und `kategorien` aus den Argumenten von `LoadBbMonths`). `runningChainPortWith connect ledger` ist jetzt `runningChainPortTimedWith ReadTimer.Off connect ledger`; die Kette hat eine Verdrahtung. Keine bestehende Signatur geändert, `Domain.fs` unberührt.
+- `src/Server/Api.fs`: `timedBbChainSource timer today` (Kette auf `Persistence.getConnection` mit `timedLedgerInput timer liveLedgerInputPort`). In `budgetApiWith` legen `getBudgetMonth`, `getTargetCheck` und `getBudgetFrame` je Anfrage einen `ReadTimer` an (`Stopwatch.GetTimestamp`, `Stopwatch.Frequency`) und laufen durch `ReadTiming.timedRead (eprintfn "%s")`. `getBudgetMonth` und `getTargetCheck` bauen ihre Kette über `timedBbChainSource timer day`. `monat` kommt nur aus `Validation.validateMonthKey`, sonst `ungültig`; bei `getTargetCheck` ist es der laufende Monat. Die Signatur von `budgetApiWith` bleibt. `syncBudgetMonth` liest weiter über `runningChain day` (ungemessen). Kommentare zu `liveRunningChainPort` und `runningChain` nennen jetzt nur noch das Nachziehen.
+
+**Tests** (5 neu)
+- `src/Tests/BudgetReadTimingTests.fs` (rein, Fake-Ticks +5 je Aufruf): feste erwartete Zeile mit zwei Aufrufen von `monate` (summiert 10), `anker` 5, alle anderen Schritte 0, `rest_ms=20`, `kette_monate=3` aus zwei `Count`. „Der Rest ist nie negativ“. `fehler`, `ausnahme` (Ausnahme geht weiter) und Rahmen nur mit Gesamtzeit.
+- Dieselbe Datei, Gruppe `TestGroups.InMemoryDb`: über `Api.budgetApiWith` ohne YNAB-Ziel (`setting` ohne Token) schreibt jedes der drei Felder genau eine Zeile mit seiner `anfrage`. Jedes Paar passt auf das Muster der Task, und `getBudgetMonth "2031-13-77 Miete"` ergibt `monat=ungültig ergebnis=fehler`.
+- `src/Tests/BudgetWithoutYnabTests.fs` (`sharedTests`): `Api.budgetMonthFor` ohne Ziel mit gemessener Kette auf eigener DB (`bbDb`, `ledgerOf`), Anker Oktober, drei Entscheidungen in November und Dezember (eine mit 4711,23 €), zwei Buchungen nicht in YNAB mit Name „Zauberwald-Kasse“ als Payee, Memo und Kategoriename. Geprüft: `kette_monate=14` (die Kette lädt vom Monat nach dem Anker bis zwölf Monate nach dem laufenden, `runningChainMonths`, nicht 2 wie die Beispielzeile vermuten lässt), `ereignisse_monate=3`, `buchungen_nicht_in_ynab=2`, `kategorien` = Inflow, Anker-Kategorie und die Kategorienliste der Anwendungs-DB, distinct. Letzteres liest der Test aus `CategoryList.loadWith`, weil `budgetMonthFor` die Kategorienliste aus der geteilten DB liest. In der Zeile steht weder `4711`, `4711,23`, `4711.23`, `4711230` noch der Name noch eine Guid, und jedes Paar passt auf das Muster.
+- `src/Tests/StructureGuardTests.fs`: Muster für `getBudgetMonth` auf die gemessene Kette umgestellt, neu: Definition von `timedBbChainSource` (DB und Kassenbuch der Anwendung, Timer der Anfrage) und `bbTargetCheckPort (timedBbChainSource timer day)`. Neue Gegenbeweise: Lesen ohne Messung der Kette, gemessene Kette mit `ReadTimer.Off`, auf fremder DB, mit fremdem Kassenbuch, Kassenbuch ohne Messung, Targets prüfen ohne Messung. Bestehende Gegenbeweise „Lesen ohne Kette“ und „Lesen mit zweitem Uhr-Aufruf für den Tag“ an den neuen Text angepasst.
+
+**Gegenproben (einmal lokal ausgeführt, danach zurückgedreht):**
+1. `ReadTimer.add` überschreibt statt zu summieren: der reine Zeilen-Test wird rot.
+2. `timer.Count "buchungen_nicht_in_ynab"` entfernt: der Handler-Test wird rot (erwartet 2, kam 0).
+3. `ereignisse_monate` ungemessen (Loader direkt): der Handler-Test wird rot (erwartet 3, kam 0).
+4. Je Feld `getBudgetFrame`, `getBudgetMonth`, `getTargetCheck` den Handler direkt statt über `timedRead` aufgerufen: der API-Test wird jeweils rot („genau eine Zeile: []“).
+
+**Fix nach Verifier-FAIL (Iteration 1):** Der API-Test zählt Zeilen im prozessweit umgeleiteten stderr. Drei bestehende Listen riefen `budgetApiWith` (`getTargetCheck`, `getBudgetFrame`, `getBudgetMonth`) parallel außerhalb von `TestGroups.InMemoryDb` und schrieben seit diesem Diff ebenfalls `Budget-Ladezeit:`-Zeilen, das war ein Rennen. Sie stehen jetzt in `testSequencedGroup TestGroups.InMemoryDb`, je mit Kommentar, was sie teilen (geteilte DB und Server-Log): `TargetCheckQueryTests.endpointTests`, `TargetsApplyTests.nextMonthRetryTests`, `TargetsApplyTests.wiringTests`. Alle übrigen Aufrufer der drei Felder in `src/Tests` (`BudgetBalanceChainTests.apiTests`, `RemotingEndpointNegativeTests.negativeTests`, `WithoutYnabSwitchTests.databaseTests`, `TargetChangeTests.takeoverFlowTests`, `YnabMonthSnapshotTests.apiTests`) waren schon in der Gruppe, geprüft per Suche.
+
+**Gate:** `./verify.sh` endet mit `VERIFY: PASS` (dotnet 7316 grün, node 394 grün, Browser-Tests außer [fable] übersprungen, weil der Diff keine Client-Pfade hat), in Iteration 2 erneut gelaufen. README-Delta: `npm run check:readme-delta -- --bc budgeting` endet mit Exit 0, „ganz nachlesen“: keine Einträge.
+
+**Selbst entschieden (Task offen):**
+- `getTargetCheck` mit YNAB-Ziel misst ebenfalls (Zeile mit `ynab=ja`, Kettenschritte dann `0`), wie „Gemessen wird auf beiden Wegen“.
+- Die Beispielzeile der Task zeigt `kette_monate=2`. Tatsächlich lädt `LoadBbMonths` bis zwölf Monate nach dem laufenden Monat (`MaxMonthsAfterCurrent`), in der Produktion also heute etwa 13 bis 14 Monate. Das ist für Schritt 2 wichtig: `monate_ms` wächst mit diesem Fenster, nicht nur mit den Monaten seit dem Anker.

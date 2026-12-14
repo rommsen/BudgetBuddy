@@ -74,6 +74,7 @@
     <Compile Include="BudgetAnchorTests.fs" />
     <Compile Include="BudgetRunningComparisonTests.fs" />
     <Compile Include="BudgetWithoutYnabTests.fs" />
+    <Compile Include="BudgetReadTimingTests.fs" />
     <Compile Include="TargetChangeTests.fs" />
     <Compile Include="TargetToYnabTests.fs" />
     <Compile Include="TargetCheckTests.fs" />

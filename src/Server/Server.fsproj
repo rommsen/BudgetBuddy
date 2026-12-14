@@ -65,6 +65,7 @@
     <Compile Include="Budgeting/Persistence.fs" />
     <Compile Include="Budgeting/EventMigrationProbe.fs" />
     <Compile Include="Budgeting/CommandHandlers.fs" />
+    <Compile Include="Budgeting/ReadTiming.fs" />
     <Compile Include="Budgeting/QueryHandlers.fs" />
     <Compile Include="Budgeting/TakeoverWorker.fs" />
     <Compile Include="Budgeting/ReferenceWorker.fs" />

@@ -660,7 +660,7 @@ let liveLedgerInputPort : Server.Budgeting.QueryHandlers.LedgerInputPort =
       FirstEntryDate = Ledger.Persistence.loadFirstEntryDate }
 
 /// Die Quellen von BBs Kette ab dem Anker im laufenden Server (budgeting-q2h9k, ADR 0107 Punkt 5): Datenbank der
-/// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer sind Lesen und Nachziehen der Budget-Seite, die Befehle ohne YNAB-Ziel (`bbChainSource`) und die
+/// Anwendung und das Kassenbuch über `liveLedgerInputPort`. Aufrufer sind das Nachziehen der Budget-Seite, die Befehle ohne YNAB-Ziel (`bbChainSource`) und die
 /// Kategorie-Picker.
 let liveRunningChainPort : Server.Budgeting.QueryHandlers.RunningChainPort =
     Server.Budgeting.QueryHandlers.runningChainPortWith Persistence.getConnection liveLedgerInputPort
@@ -673,6 +673,16 @@ let bbChainSourceWith (port: Server.Budgeting.QueryHandlers.RunningChainPort) (t
 /// `bbChainSourceWith` mit den Quellen aus `liveRunningChainPort`.
 let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
     bbChainSourceWith liveRunningChainPort today
+
+/// Die Kette wie `bbChainSource`, gemessen mit `timer` (budgeting-j0n8b): Datenbank der Anwendung und das Kassenbuch über
+/// `liveLedgerInputPort`, jeder Schritt mit Zeit. Je Anfrage `getBudgetMonth` und `getTargetCheck` ein eigener Timer.
+let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =
+    bbChainSourceWith
+        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith
+            timer
+            Persistence.getConnection
+            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))
+        today
 
 /// BBs Kette ab dem Anker auf der Datenbank hinter `connect` mit dem Kassenbuch `ledgerInput`, laufender Monat
 /// `currentMonth` (budgeting-mz7gg): für die Zahlen der Kategorie-Picker und das Deaktivieren auf der Seite Kategorien.
@@ -1961,18 +1971,31 @@ let budgetApiWith
     let clock () =
         let now = utcNow ()
         Server.Budgeting.Domain.berlinToday berlinZone now, now
-    // BBs Kette ab dem Anker für Lesen und Nachziehen (budgeting-q2h9k): dieselbe Quelle wie die Befehle ohne YNAB-Ziel
-    // (`bbChainSource`), der laufende Monat bestimmt das Kettenende BB.
+    // BBs Kette ab dem Anker für das Nachziehen (budgeting-q2h9k): dieselbe Quelle wie die Befehle ohne YNAB-Ziel
+    // (`bbChainSource`), der laufende Monat bestimmt das Kettenende BB. Lesen und Targets prüfen nehmen dieselbe Kette
+    // gemessen (`timedBbChainSource`, budgeting-j0n8b).
     let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day
+
+    // Ladezeit im Server-Log (budgeting-j0n8b): je Anfrage ein eigener Timer, nach der Anfrage genau eine Zeile.
+    let newTimer () = Server.Budgeting.ReadTiming.ReadTimer(Diagnostics.Stopwatch.GetTimestamp, Diagnostics.Stopwatch.Frequency)
+    let timedRead timer request shape (target: YnabTarget.YnabTarget option) work =
+        Server.Budgeting.ReadTiming.timedRead (eprintfn "%s") timer request shape target.IsSome work
     { getBudgetFrame = fun () -> async {
         let! target = ynabTarget ()
-        return! budgetFrameFor target framePortFor (today ()) (utcNow ())
+        return!
+            timedRead (newTimer ()) "getBudgetFrame" Server.Budgeting.ReadTiming.TotalOnly target (fun () ->
+                budgetFrameFor target framePortFor (today ()) (utcNow ()))
       }
 
       getBudgetMonth = fun monthKeyText -> async {
         let! target = ynabTarget ()
         let day, now = clock ()
-        return! budgetMonthFor target monthKeyText portFor (runningChain day) day now
+        let timer = newTimer ()
+        // Nie der rohe Text vom Client in die Zeile.
+        let month = match Validation.validateMonthKey monthKeyText with Ok key -> key | Error _ -> "ungültig"
+        return!
+            timedRead timer "getBudgetMonth" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->
+                budgetMonthFor target monthKeyText portFor (timedBbChainSource timer day) day now)
       }
 
       syncBudgetMonth = fun monthKeyText -> async {
@@ -2051,7 +2074,11 @@ let budgetApiWith
         let portFor token budgetId =
             Server.Budgeting.QueryHandlers.liveTargetCheckPort (portFor token budgetId) utcNow (fun () -> berlinMonthKey berlinZone (utcNow ()))
         let day = today ()
-        return! targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (bbChainSource day)) day
+        let timer = newTimer ()
+        let month = Server.Budgeting.Domain.currentMonthKey day
+        return!
+            timedRead timer "getTargetCheck" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->
+                targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (timedBbChainSource timer day)) day)
       }
 
       getIncomeExpenseReport =

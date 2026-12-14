@@ -131,7 +131,8 @@ let private foldForPage (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection
         None
 
 /// Die Quellen von BBs Kette ab dem Anker (budgeting-q2h9k, ADR 0107 Punkt 5), als Funktionswerte ohne Logik.
-/// Angeschlossen in `runningChainPortWith`, in der Produktion `Api.liveRunningChainPort`.
+/// Angeschlossen in `runningChainPortTimedWith`, in der Produktion `Api.liveRunningChainPort` und je Anfrage gemessen
+/// `Api.timedBbChainSource` (budgeting-j0n8b).
 type RunningChainPort = {
     /// Der Anker, der gilt (`Persistence.loadLatestAnchorWith`).
     LoadAnchor: unit -> Async<Result<BudgetAnchor option, string>>
@@ -1129,6 +1130,22 @@ type LedgerInputPort = {
     FirstEntryDate: unit -> Async<DateTime option>
 }
 
+/// `port` mit Messung (budgeting-j0n8b): jedes Feld läuft unter eigenem Schrittnamen durch `timer`, bei
+/// `EntriesNotInYnab` zählt es die Buchungen. Ohne Logik, die Werte gehen unverändert durch.
+let timedLedgerInput (timer: ReadTiming.ReadTimer) (port: LedgerInputPort) : LedgerInputPort =
+    { KnownCategories = fun () -> timer.Time "kb_kategorien" port.KnownCategories
+      MonthlyActivity = fun ids days -> timer.Time "kb_aktivitaet" (fun () -> port.MonthlyActivity ids days)
+      EntriesNotInYnab =
+        fun () ->
+            async {
+                let! entries = timer.Time "kb_nicht_in_ynab" port.EntriesNotInYnab
+                timer.Count "buchungen_nicht_in_ynab" (List.length entries)
+                return entries
+            }
+      UncategorizedByMonth = fun days -> timer.Time "kb_unkategorisiert" (fun () -> port.UncategorizedByMonth days)
+      BalancesAtMonthEnds = fun days -> timer.Time "kb_salden" (fun () -> port.BalancesAtMonthEnds days)
+      FirstEntryDate = fun () -> timer.Time "kb_erste_buchung" port.FirstEntryDate }
+
 [<Literal>]
 let BbInputsUnreadableText = "BBs Eingaben für den Ketten-Rücktest nicht lesbar"
 
@@ -1275,12 +1292,42 @@ let anchorTotalsWith
 
 /// Die Quellen der Kette ab dem Anker (budgeting-q2h9k) auf der Datenbank hinter `connect` und dem Kassenbuch
 /// `ledger`: der geltende Anker, die heutigen Summen (`anchorTotalsWith`), BBs Eingaben je Monat (`bbMonthsWith`) und
-/// die Vergleichszeilen.
-let runningChainPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ledger: LedgerInputPort) : RunningChainPort =
-    { LoadAnchor = Budgeting.Persistence.loadLatestAnchorWith connect
-      LoadTotals = anchorTotalsWith (Budgeting.Persistence.loadMonthEventsUntilWith connect) ledger
-      LoadBbMonths = bbMonthsWith (Budgeting.Persistence.loadMonthsEventsWith connect) ledger
+/// die Vergleichszeilen. Jeder Schritt läuft durch `timer` (budgeting-j0n8b): Anker, Summen, Monate und die beiden
+/// Ereignis-Loader mit Zeit, dazu die Zahl der Ereignisse, der Monate und der Kategorien der Kette. Mit
+/// `ReadTimer.Off` misst nichts.
+let runningChainPortTimedWith
+    (timer: ReadTiming.ReadTimer)
+    (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection)
+    (ledger: LedgerInputPort)
+    : RunningChainPort =
+    let counted (step: string) (load: unit -> Async<Result<Map<string, (Guid * Budgeting.Events.BudgetEvent) list>, string>>) =
+        async {
+            let! loaded = timer.Time step load
+            match loaded with
+            | Ok events -> timer.Count step (events |> Map.toList |> List.sumBy (fun (_, stream) -> List.length stream))
+            | Error _ -> ()
+            return loaded
+        }
+    let eventsUntil month =
+        counted "ereignisse_bis_anker" (fun () -> Budgeting.Persistence.loadMonthEventsUntilWith connect month)
+    let eventsOfMonths months =
+        counted "ereignisse_monate" (fun () -> Budgeting.Persistence.loadMonthsEventsWith connect months)
+    { LoadAnchor = fun () -> timer.Time "anker" (Budgeting.Persistence.loadLatestAnchorWith connect)
+      LoadTotals =
+        fun month categoryIds inflowId internalIds ->
+            timer.Time "summen" (fun () -> anchorTotalsWith eventsUntil ledger month categoryIds inflowId internalIds)
+      LoadBbMonths =
+        fun months categoryIds ->
+            async {
+                timer.Count "kette_monate" (List.length months)
+                timer.Count "kategorien" (List.length categoryIds)
+                return! timer.Time "monate" (fun () -> bbMonthsWith eventsOfMonths ledger months categoryIds)
+            }
       SaveComparisons = Budgeting.Persistence.replaceBalanceComparisonsWith connect }
+
+/// `runningChainPortTimedWith` ohne Messung.
+let runningChainPortWith (connect: unit -> Microsoft.Data.Sqlite.SqliteConnection) (ledger: LedgerInputPort) : RunningChainPort =
+    runningChainPortTimedWith ReadTiming.ReadTimer.Off connect ledger
 
 // ============================================
 // Report „Einnahmen und Ausgaben“ (budgeting-t5ke3)
