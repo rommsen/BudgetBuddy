@@ -1,7 +1,7 @@
 ---
 id: categorization-enp54
 title: "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
-status: todo
+status: doing
 type: bug
 context: categorization
 created: 2026-12-14
