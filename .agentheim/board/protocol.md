@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 08:43 -- Modeling / Captured: categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
+
+**Type:** Modeling / Capture
+**BC:** categorization
+**Filed to:** todo
+**Summary:** Regelformular aus einer Buchung prüft wieder sofort, ob die Regel auf diese Buchung greift (ging mit dem Design-Umbau verloren). Eigene Zeile, Payee und Memo getrennt wie die Regel-Engine, Speichern bleibt frei.
+
+---
+
 ## 2026-12-13 22:45 -- Work session ended
 
 **Type:** Work / Session end
