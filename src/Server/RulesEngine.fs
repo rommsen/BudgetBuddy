@@ -207,6 +207,36 @@ let classify
     )
     |> Option.map (fun compiled -> (compiled.Rule, compiled.Rule.CategoryId))
 
+/// Eine Buchung nur aus Payee und Memo, für die Prüfungen ohne echte Buchung (`ruleCategoryFor`, `patternMatchesEntry`,
+/// `testRule`). Payee `null` ist kein Payee, Memo `null` (über Remoting möglich) gilt als leer, sonst würfe
+/// `Regex.IsMatch` bei einer Regel auf das Memo. Rein.
+let entryProbe (payee: string) (memo: string) : BankTransaction = {
+    Id = TransactionId ""
+    BookingDate = DateTime.MinValue
+    Amount = { Amount = 0m; Currency = "EUR" }
+    Payee = Option.ofObj payee
+    Memo = Option.ofObj memo |> Option.defaultValue ""
+    Reference = ""
+    RawData = ""
+}
+
+/// Eine Regel aus genau diesem Muster, ohne Kategorie und ohne Uhr (feste Zeitstempel), aktiv. Für die Prüfungen eines
+/// Musters ohne gespeicherte Regel (`patternMatchesEntry`, `testRule`). Rein.
+let ruleOfPattern (pattern: string) (patternType: PatternType) (targetField: TargetField) : Rule = {
+    Id = RuleId Guid.Empty
+    Name = pattern
+    Pattern = pattern
+    PatternType = patternType
+    TargetField = targetField
+    CategoryId = YnabCategoryId Guid.Empty
+    CategoryName = ""
+    PayeeOverride = None
+    Priority = 0
+    Enabled = true
+    CreatedAt = DateTime.MinValue
+    UpdatedAt = DateTime.MinValue
+}
+
 /// Die Kategorie, die die Regeln einer Buchung mit diesem Payee und Memo geben würden: wie beim Import die erste
 /// passende aktive Regel (`classify`). Ohne Payee, ohne Treffer oder bei einer ungültigen Regel keine. Das Urteil
 /// „passt schon“ für das Regel-Angebot nach einer Kategorie-Änderung (ledger-hg5m5). Memo `null` (über Remoting
@@ -217,17 +247,7 @@ let ruleCategoryFor (rules: Rule list) (payee: string) (memo: string) : YnabCate
     else
         match compileRules rules with
         | Error _ -> None
-        | Ok compiled ->
-            let probe : BankTransaction = {
-                Id = TransactionId ""
-                BookingDate = DateTime.MinValue
-                Amount = { Amount = 0m; Currency = "EUR" }
-                Payee = Some payee
-                Memo = Option.ofObj memo |> Option.defaultValue ""
-                Reference = ""
-                RawData = ""
-            }
-            classify compiled probe |> Option.map snd
+        | Ok compiled -> classify compiled (entryProbe payee memo) |> Option.map snd
 
 /// Greift ein Muster auf eine Buchung mit diesem Payee und Memo? Das Urteil „Greift auf diese Buchung“ im Formular aus
 /// einer Buchung (categorization-enp54): eine Regel aus genau diesem Muster, geprüft mit `classify` wie beim Import, Payee
@@ -239,32 +259,8 @@ let patternMatchesEntry
     (payee: string)
     (memo: string)
     : Result<bool, string> =
-    let rule : Rule = {
-        Id = RuleId Guid.Empty
-        Name = pattern
-        Pattern = pattern
-        PatternType = patternType
-        TargetField = targetField
-        CategoryId = YnabCategoryId Guid.Empty
-        CategoryName = ""
-        PayeeOverride = None
-        Priority = 0
-        Enabled = true
-        CreatedAt = DateTime.MinValue
-        UpdatedAt = DateTime.MinValue
-    }
-    compileRule rule
-    |> Result.map (fun compiled ->
-        let probe : BankTransaction = {
-            Id = TransactionId ""
-            BookingDate = DateTime.MinValue
-            Amount = { Amount = 0m; Currency = "EUR" }
-            Payee = Option.ofObj payee
-            Memo = Option.ofObj memo |> Option.defaultValue ""
-            Reference = ""
-            RawData = ""
-        }
-        (classify [ compiled ] probe).IsSome)
+    compileRule (ruleOfPattern pattern patternType targetField)
+    |> Result.map (fun compiled -> (classify [ compiled ] (entryProbe payee memo)).IsSome)
 
 /// Classifies a list of transactions using the provided rules.
 /// Purpose: Applies rules engine to all transactions and detects special patterns.
