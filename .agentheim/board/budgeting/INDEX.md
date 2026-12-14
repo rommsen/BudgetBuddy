@@ -10,14 +10,15 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
-- **Todo:** 0
+- **Backlog:** 4
+- **Todo:** 1
 - **Doing:** 0
 - **Done:** 106
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
+- **budgeting-me13q** — Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze (feature) — `todo/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 <!-- todo-list:end -->
 
 ### Doing
@@ -71,7 +72,6 @@ prior-art matcher additionally checks `done-archive/` when present.
 ### Backlog
 <!-- backlog-list:start -->
 - **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-c0kty-ladezeit-budget-auswerten.md`
-- **budgeting-me13q** — Budget-Liste führt das Auge (Verfügbar als Pille, Gruppenkopf mit Summen, Zu verteilen als Block, Panel mit Monatsübersicht) (feature) — `backlog/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
 - **budgeting-h9c3w** — "Kann-Sammlung budgeting" (chore) — `backlog/budgeting-h9c3w-review-befunde-sammlung.md`
 - **budgeting-bk6tq** — "Spike: Ausgaben am Monatswechsel. Wann kommen Buchungen bei Comdirect und ING an (vorgemerkt, gebucht, welches Datum), und was heißt das für Auffüllen auf einen festen Betrag am Monatsersten?" (spike) — `backlog/budgeting-bk6tq-vortrag-ab-dem-ersten-tag.md`

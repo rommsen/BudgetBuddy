@@ -5,6 +5,22 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 00:49 -- Modeling / Promoted: ledger-dxxj7 - Kassenbuch Rückweg aus dem Detail („‹ Übersicht“, zweiter Klick wählt ab), kurze Tastenleiste mit „Alle Kürzel“, Gesamtvergleich mit der Skizze
+
+**Type:** Modeling / Promote
+**BC:** ledger
+**From → To:** backlog → todo
+
+---
+
+## 2026-12-15 00:49 -- Modeling / Promoted: budgeting-me13q - Budget-Panel ohne Auswahl mit Monatsübersicht und „Braucht dich“, Rückweg aus dem Detail, Gesamtvergleich mit der Skizze
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-15 00:48 -- Task verified and completed: budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
 
 **Type:** Work / Task completion
