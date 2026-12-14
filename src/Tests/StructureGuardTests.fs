@@ -844,7 +844,7 @@ let private apiWirings =
       // Nachziehen mit Kette sind auf einer eigenen Datenbank mit Fake-Kassenbuch getestet
       // (`BudgetRunningComparisonTests`), ebenso die Weitergabe der Kette in `Api.budgetMonthFor` und
       // `Api.syncBudgetMonthFor`. Hier bleibt der Anschluss an die Datenbank der Anwendung, das Kassenbuch, den
-      // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` und `syncBudgetMonth`. Beide lesen die Uhr je Aufruf
+      // Berliner laufenden Monat und die Übergabe an `getBudgetMonth` (gemessen, siehe unten) und `syncBudgetMonth`. Beide lesen die Uhr je Aufruf
       // einmal (`clock`), Kettenende und Monat der Target-Übernahme kommen aus demselben Zeitpunkt.
       @"\bliveRunningChainPort\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainPort\s*=\s*Server\.Budgeting\.QueryHandlers\.runningChainPortWith\s+Persistence\.getConnection\s+liveLedgerInputPort\s*(?:\n\s*\n|\z)"
       @"\blet\s+clock\s*\(\)\s*=\s*let\s+now\s*=\s*utcNow\s*\(\)\s+Server\.Budgeting\.Domain\.berlinToday\s+berlinZone\s+now\s*,\s*now\b"
@@ -854,7 +854,13 @@ let private apiWirings =
       @"\brunningChain\s*\(day:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSource\s+day\s*(?:\n\s*\n|\z|\s*\{)"
       @"\bbbChainSource\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+liveRunningChainPort\s+today\s*(?:\n\s*\n|\z)"
       @"\bdestinationWith\s+liveRunningChainPort\s+Persistence\.getConnection\s+target\s+portFor\s+today\s*(?:\n\s*\n|\z)"
-      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+budgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(runningChain\s+day\)\s+day\s+now\b"
+      // Ladezeit im Server-Log (budgeting-j0n8b): Lesen und Targets prüfen bauen die Kette dieser Anfrage gemessen aus
+      // `timedBbChainSource` mit eigenem Timer. Dass jedes Feld genau eine Zeile schreibt, prüft
+      // `BudgetReadTimingTests` am Verhalten; hier bleibt der Anschluss an Datenbank und Kassenbuch der Anwendung.
+      @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+let\s+timer\s*=\s*newTimer\s*\(\)"
+      @"\btimedRead\s+timer\s+[^\n(]*\(Server\.Budgeting\.ReadTiming\.ChainRead\s+month\)\s+target\s+\(fun\s*\(\)\s*->\s+budgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(timedBbChainSource\s+timer\s+day\)\s+day\s+now\)"
+      @"\btimedBbChainSource\s*\(timer:\s*Server\.Budgeting\.ReadTiming\.ReadTimer\)\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+\(Server\.Budgeting\.QueryHandlers\.runningChainPortTimedWith\s+timer\s+Persistence\.getConnection\s+\(Server\.Budgeting\.QueryHandlers\.timedLedgerInput\s+timer\s+liveLedgerInputPort\)\)\s+today\s*(?:\n\s*\n|\z)"
+      @"\bbbTargetCheckPort\s+\(timedBbChainSource\s+timer\s+day\)\)\s+day\)"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
       // Schalter „ohne YNAB“ (ynab-sync-t62zr): `retryPushToYnabWith`, `testYnabConnectionWith`, `saveYnabTokenWith` und `withYnabToken` sind
       // mit Fake-Einstellungen und werfenden YNAB-Ports getestet (WithoutYnabSwitchTests), hier bleibt der Anschluss an
@@ -1214,7 +1220,9 @@ let hostedServiceGuardTests =
                   "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day\n    {"
                   "let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith liveRunningChainPort today\n\n"
                   "    destinationWith liveRunningChainPort Persistence.getConnection target portFor today\n\n"
-                  "        let day, now = clock ()\n        return! budgetMonthFor target monthKeyText portFor (runningChain day) day now\n"
+                  "        let day, now = clock ()\n        let timer = newTimer ()\n        // Nie der rohe Text vom Client in die Zeile.\n        let month = match Validation.validateMonthKey monthKeyText with Ok key -> key | Error _ -> \"ungültig\"\n        return!\n            timedRead timer \"getBudgetMonth\" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->\n                budgetMonthFor target monthKeyText portFor (timedBbChainSource timer day) day now)\n"
+                  "let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith\n        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith\n            timer\n            Persistence.getConnection\n            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))\n        today\n\n"
+                  "                targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (timedBbChainSource timer day)) day)\n"
                   "        let day, now = clock ()\n        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now\n"
                   "    retryPushToYnab =\n        fun entryId ->\n            retryPushToYnabWith\n                (fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)\n                (entryPushFor (YnabClient.createTransactionOn YnabClient.sharedHttpClient))\n                Ledger.CommandHandlers.mirrorYnabBudget\n                entryId\n"
                   "    testYnabConnection = fun () -> testYnabConnectionWith Persistence.Settings.getSetting YnabClient.getBudgets YnabClient.getBudgetWithAccounts\n"
@@ -1268,9 +1276,15 @@ let hostedServiceGuardTests =
                   "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith fakeRunningChainPort Persistence.getConnection", "Befehle ohne Ziel mit fremder Kette"
                   "destinationWith liveRunningChainPort Persistence.getConnection", "destinationWith liveRunningChainPort fakeConnect", "Befehle ohne Ziel auf fremder Datenbank"
                   "berlinToday berlinZone now, now", "berlinToday berlinZone (utcNow ()), now", "Berliner Tag aus einem zweiten Uhr-Aufruf"
-                  "portFor (runningChain day) day now", "portFor None day now", "Lesen ohne Kette"
+                  "portFor (timedBbChainSource timer day) day now", "portFor None day now", "Lesen ohne Kette"
+                  "portFor (timedBbChainSource timer day) day now", "portFor (runningChain day) day now", "Lesen ohne Messung der Kette"
+                  "runningChainPortTimedWith\n            timer", "runningChainPortTimedWith\n            Server.Budgeting.ReadTiming.ReadTimer.Off", "gemessene Kette ohne Timer"
+                  "timer\n            Persistence.getConnection", "timer\n            fakeConnection", "gemessene Kette auf fremder Datenbank"
+                  "timedLedgerInput timer liveLedgerInputPort", "timedLedgerInput timer fakeLedgerInputPort", "gemessene Kette mit fremdem Kassenbuch"
+                  "timedLedgerInput timer liveLedgerInputPort", "timedLedgerInput Server.Budgeting.ReadTiming.ReadTimer.Off liveLedgerInputPort", "Kassenbuch der Kette ohne Messung"
+                  "bbTargetCheckPort (timedBbChainSource timer day)", "bbTargetCheckPort (bbChainSource day)", "Targets prüfen ohne Messung der Kette"
                   "framePortFor (runningChain day) day now", "framePortFor None day now", "Nachziehen ohne Kette"
-                  "clock ()\n        return! budgetMonthFor", "clock ()\n        let day = today ()\n        return! budgetMonthFor", "Lesen mit zweitem Uhr-Aufruf für den Tag"
+                  "clock ()\n        let timer = newTimer ()", "clock ()\n        let day = today ()\n        let timer = newTimer ()", "Lesen mit zweitem Uhr-Aufruf für den Tag"
                   "clock ()\n        return! syncBudgetMonthFor", "clock ()\n        let now = utcNow ()\n        return! syncBudgetMonthFor", "Nachziehen mit zweitem Uhr-Aufruf für den Zeitpunkt"
                   "LatestFetch = Persistence.SyncSessions.latestFinishedStartedAt", "LatestFetch = (fun () -> async.Return None)", "Fälligkeit ohne Historie"
                   "(fun () -> YnabTarget.resolveWith Persistence.Settings.getSetting)", "(fun () -> async.Return (Error YnabTarget.NoTarget.TokenMissing))", "Erneut senden ohne Ziel"

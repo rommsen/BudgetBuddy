@@ -833,6 +833,87 @@ let private sharedTests =
                     "Namen und Gruppen aus der Liste"
             | Error e -> failtest e
 
+        // budgeting-j0n8b: die Ladezeit-Zeile von `Api.budgetMonthFor` ohne Ziel mit der gemessenen Kette (eigene
+        // Datenbank für Anker und Monats-Streams, Kassenbuch als Fake, Fake-Ticks). Die Kategorienliste des Monats liest
+        // `budgetMonthFor` aus der Datenbank der Anwendung; `kategorien` rechnet der Test deshalb aus der Liste, die dort
+        // gerade steht. Gegenprobe: `timedLedgerInput` zählt die Buchungen nicht oder `runningChainPortTimedWith` zählt
+        // die Ereignisse eines Monats nicht, dann ist der Fall rot.
+        testCase "Die Ladezeit-Zeile zählt Monate, Kategorien, Ereignisse und Buchungen und nennt keinen Betrag, Namen oder Id" <| fun () ->
+            Budgeting.Persistence.initializeBudgetingSchema ()
+            let y = freshYear ()
+            let october, november, december = $"{y}-10-01", $"{y}-11-01", $"{y}-12-01"
+            let conn, connect = bbDb (Some (anchorOf october 50000L [ food, 20000L ]))
+            use _ = conn
+            let strangeName = "Zauberwald-Kasse"
+            let striking = 4711230L
+            let input, ledger = ledgerOf [ Some food, $"{y}-11-03", -striking ]
+            let notInYnab : Ledger.Domain.Entry =
+                { Id = Ledger.Events.newEntryId ()
+                  AccountId = Ledger.Events.newLedgerAccountId ()
+                  Date = dayOf $"{y}-11-04"
+                  Amount = eur -striking
+                  Payee = Some strangeName
+                  Memo = Some strangeName
+                  Category = Some { CategoryId = YnabCategoryId food; CategoryName = strangeName }
+                  Splits = []
+                  Cleared = Ledger.Events.Uncleared
+                  TransferEntryId = None
+                  TransferAccountId = None
+                  SplitTransferCounterparts = Map.empty
+                  Removal = None
+                  Approved = false
+                  FlagColor = None
+                  FlagName = None
+                  ReviewMarkWriteBackFailure = None
+                  CategorizationWriteBackFailure = None
+                  FlagWriteBackFailure = None
+                  MemoWriteBackFailure = None
+                  AmountWriteBackFailure = None
+                  PayeeWriteBackFailure = None
+                  LinkedToYnab = false
+                  PushToYnabFailure = None
+                  PayeeBeforeTransfer = None
+                  PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false }
+            let input = { input with EntriesNotInYnab = fun () -> async { return [ notInYnab; { notInYnab with Id = Ledger.Events.newEntryId () } ] } }
+            // Drei Entscheidungen in zwei Monaten der Kette (November, Dezember), eine mit dem auffälligen Betrag.
+            let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input december) connect)
+            for month, id, amount in [ november, food, striking; december, food, 10000L; december, rent, 20000L ] do
+                match CommandHandlers.assignMoneyIn connect target t0 december month { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
+                | Ok (Ok _) -> ()
+                | other -> failtest $"Zuweisen {month} erwartet: {other}"
+            let ticks =
+                let now = ref 0L
+                fun () -> now.Value <- now.Value + 5L; now.Value
+            let timer = ReadTiming.ReadTimer(ticks, 1000L)
+            let source : QueryHandlers.RunningChainSource =
+                { Port = QueryHandlers.runningChainPortTimedWith timer connect (QueryHandlers.timedLedgerInput timer input); CurrentMonth = december }
+            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
+            let lines = Collections.Generic.List<string>()
+            let read =
+                ReadTiming.timedRead lines.Add timer "getBudgetMonth" (ReadTiming.ChainRead december) false (fun () ->
+                    Server.Api.budgetMonthFor None december noPort source (DateOnly(y, 12, 20)) t0)
+                |> run
+            Expect.isOk read "Monat gelesen"
+            let line = Expect.wantSome (List.ofSeq lines |> List.tryExactlyOne) "genau eine Zeile"
+            let pairs = line.Substring("Budget-Ladezeit: ".Length).Split(' ') |> List.ofArray
+            let valueOf key = pairs |> List.pick (fun pair -> match pair.Split('=') with [| k; v |] when k = key -> Some v | _ -> None)
+            let listed =
+                match CategoryList.loadWith global.Persistence.getConnection |> run with
+                | Ok list -> QueryHandlers.listedMonthCategories list |> List.map (fun c -> c.Id)
+                | Error e -> failtest e
+            // Die Kette lädt vom Monat nach dem Anker bis zwölf Monate nach dem laufenden: November bis Dezember im Folgejahr.
+            Expect.equal (valueOf "kette_monate") "14" "November bis Dezember im Folgejahr"
+            Expect.equal (valueOf "kategorien") (string (inflowId :: food :: listed |> List.distinct |> List.length)) "Inflow, Anker und Liste"
+            Expect.equal (valueOf "ereignisse_monate") "3" "drei Entscheidungen"
+            Expect.equal (valueOf "buchungen_nicht_in_ynab") "2" "zwei Buchungen nicht in YNAB"
+            Expect.equal (valueOf "ergebnis") "ok" "ergebnis"
+            for forbidden in [ "4711"; "4711,23"; "4711.23"; string striking; strangeName ] do
+                Expect.isFalse (line.Contains forbidden) $"kein {forbidden} in der Zeile"
+            Expect.isFalse (Text.RegularExpressions.Regex.IsMatch(line, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-")) "keine Guid"
+            let pairShape = Text.RegularExpressions.Regex("^[a-z_]+=([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}|ok|fehler|ausnahme|ja|nein|ungültig|get[A-Za-z]+)$")
+            for pair in pairs do
+                Expect.isTrue (pairShape.IsMatch pair) $"Form von {pair}"
+
     ]
 
 [<Tests>]

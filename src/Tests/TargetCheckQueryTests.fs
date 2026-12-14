@@ -468,7 +468,11 @@ let handlerTests =
 
 [<Tests>]
 let endpointTests =
-    testList "Targets prüfen: Endpoint" [
+    // Geteilt: die In-Memory-DB und das Server-Log (`budgetApiWith` schreibt je Lesen eine Zeile `Budget-Ladezeit:`,
+    // die `BudgetReadTimingTests` über `Console.SetError` zählt, budgeting-j0n8b). Nacheinander in dieser Gruppe,
+    // parallel zum Rest (`TestGroups.InMemoryDb`).
+    testSequencedGroup TestGroups.InMemoryDb
+    <| testList "Targets prüfen: Endpoint" [
         testCase "getTargetCheck liest den Monat über den YNAB-Port, die Ausgaben aus dem Kassenbuch und den Berliner Tag" <| fun () ->
             initialize ()
             let category = ynabCategory "Kategorie E P2zr6"
