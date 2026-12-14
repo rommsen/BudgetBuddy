@@ -78,41 +78,47 @@ let private cmdOf (msg: Msg) (model: Model) =
 let private fieldOf (kind: MonthStartField) (fields: MonthStartFieldView list) =
     fields |> List.find (fun f -> f.Field = kind)
 
-let private figures hints apply overdrawn tbb : MonthStartFigures =
-    { Hints = hints; ApplyTotal = eur apply; Overdrawn = overdrawn; ToBeBudgeted = eur tbb }
+let private figures hints apply overdrawn : MonthStartFigures =
+    { Hints = hints; ApplyTotal = eur apply; Overdrawn = overdrawn }
+
+/// Text am PC, Kurzform am Handy und Zustand eines Felds.
+let private shown (f: MonthStartFieldView) = f.Text, f.ShortText, f.State
 
 let private fieldTests =
     testList "Felder der Leiste" [
-        test "Targets prüfen zeigt die Hinweise, erledigt bei 0, ohne lesbare Prüfung leer" {
-            let check hints = monthStartFields CurrentMonth (figures hints 0m 0 0m) Set.empty |> fieldOf CheckField
-            Expect.equal (check (HintsKnown 2)) { Field = CheckField; Value = "2"; Label = "Targets prüfen"; State = FieldOpen; Title = None; AriaLabel = None } "offen"
-            Expect.equal ((check (HintsKnown 0)).Value, (check (HintsKnown 0)).State) (DoneMark, FieldDone) "erledigt"
+        test "Targets prüfen zeigt die Hinweise, erledigt bei 0, ohne lesbare Prüfung ohne Zahl" {
+            let check hints = monthStartFields CurrentMonth (figures hints 0m 0) Set.empty |> fieldOf CheckField
+            Expect.equal
+                (check (HintsKnown 28))
+                { Field = CheckField; Text = "28 Targets prüfen"; ShortText = "28 Targets prüfen ›"; State = FieldOpen; Title = None; AriaLabel = None }
+                "offen"
+            Expect.equal (shown (check (HintsKnown 0))) ("✓ Targets geprüft", "✓ geprüft", FieldDone) "erledigt"
             let unreadable = check (HintsUnreadable "YNAB antwortet nicht")
-            Expect.equal (unreadable.Value, unreadable.State) (UnknownMark, FieldOpen) "nicht lesbar"
+            Expect.equal (shown unreadable) ("Targets prüfen", "Targets prüfen ›", FieldOpen) "nicht lesbar: offen ohne Zahl"
             Expect.equal unreadable.Title (Some "YNAB antwortet nicht") "die Meldung als Tooltip"
-            Expect.equal (check HintsPending).Value UnknownMark "lädt"
+            Expect.equal (shown (check HintsPending)) ("Targets prüfen", "Targets prüfen ›", FieldOpen) "lädt"
             Expect.isNone (check HintsPending).Title "lädt: kein Tooltip"
         }
         test "Im kommenden Monat zeigt Targets prüfen die Zahl mit dem Hinweis auf den laufenden Monat" {
             // budgeting-gvajj, Bug: `getTargetCheck` gilt immer für den laufenden Monat. Im kommenden Monat zeigte das
             // Feld dieselbe Zahl ohne Hinweis, dass sie zum laufenden Monat gehört (Entscheidung Roman: B).
-            let check hints = monthStartFields FutureMonth (figures hints 0m 0 0m) Set.empty |> fieldOf CheckField
+            let check hints = monthStartFields FutureMonth (figures hints 0m 0) Set.empty |> fieldOf CheckField
             let three = check (HintsKnown 3)
-            Expect.equal (three.Value, three.State) ("3", FieldOpen) "die Zahl bleibt"
+            Expect.equal (shown three) ("3 Targets prüfen", "3 Targets prüfen ›", FieldOpen) "die Zahl bleibt"
             Expect.equal three.Title (Some "Hinweise für den laufenden Monat") "Tooltip"
-            Expect.equal three.AriaLabel (Some "Targets prüfen 3, Hinweise für den laufenden Monat") "aria-label"
+            Expect.equal three.AriaLabel (Some "3 Targets prüfen, Hinweise für den laufenden Monat") "aria-label"
             let none = check (HintsKnown 0)
-            Expect.equal (none.Value, none.State) (DoneMark, FieldDone) "erledigt"
-            Expect.equal none.AriaLabel (Some "Targets prüfen erledigt, Hinweise für den laufenden Monat") "aria-label erledigt"
+            Expect.equal none.State FieldDone "erledigt"
+            Expect.equal none.AriaLabel (Some "Targets geprüft, Hinweise für den laufenden Monat") "aria-label erledigt"
             let unreadable = check (HintsUnreadable "YNAB antwortet nicht")
-            Expect.equal unreadable.Value UnknownMark "nicht lesbar"
+            Expect.equal unreadable.Text "Targets prüfen" "nicht lesbar"
             Expect.equal unreadable.Title (Some "Hinweise für den laufenden Monat. YNAB antwortet nicht") "Hinweis und Meldung"
-            Expect.equal unreadable.AriaLabel (Some "Targets prüfen nicht bekannt, Hinweise für den laufenden Monat") "aria-label ohne Zahl"
-            let others = monthStartFields FutureMonth (figures (HintsKnown 3) 10m 1 5m) Set.empty |> List.filter (fun f -> f.Field <> CheckField)
+            Expect.equal unreadable.AriaLabel (Some "Targets prüfen, Zahl nicht bekannt, Hinweise für den laufenden Monat") "aria-label ohne Zahl"
+            let others = monthStartFields FutureMonth (figures (HintsKnown 3) 10m 1) Set.empty |> List.filter (fun f -> f.Field <> CheckField)
             Expect.isTrue (others |> List.forall (fun f -> f.Title.IsNone && f.AriaLabel.IsNone)) "die anderen Felder gelten dem gezeigten Monat"
             let future = step ToggleMonthStart (pageWith (frameAt current) (openMonth next) (checkData true))
-            let shown = monthStartBar future |> Option.map (fieldOf CheckField)
-            Expect.equal (shown |> Option.bind (fun f -> f.Title)) (Some "Hinweise für den laufenden Monat") "die Leiste im Dezember"
+            let shownField = monthStartBar future |> Option.map (fieldOf CheckField)
+            Expect.equal (shownField |> Option.bind (fun f -> f.Title)) (Some "Hinweise für den laufenden Monat") "die Leiste im Dezember"
             Expect.isNone (monthStartBar page |> Option.bind (fieldOf CheckField >> fun f -> f.AriaLabel)) "im laufenden Monat kein Zusatz"
         }
         test "Targets prüfen zählt wie die Kopf-Karte der Seite: nur Zeilen außerhalb von Passt" {
@@ -120,36 +126,23 @@ let private fieldTests =
             Expect.equal (hintsOf (Success (checkData false))) (HintsKnown 0) "beide passen"
             Expect.equal (hintsOf (Failure "weg")) (HintsUnreadable "weg") "Lesefehler mit Meldung"
         }
-        test "Targets anwenden zeigt die Summe, erledigt bei 0, aktiv bei offener Vorschau" {
-            let apply total active = monthStartFields CurrentMonth (figures (HintsKnown 0) total 0 0m) active |> fieldOf ApplyField
-            Expect.equal ((apply 1560m Set.empty).Value, (apply 1560m Set.empty).State) ("1.560,00", FieldOpen) "offen"
-            Expect.equal ((apply 0m Set.empty).Value, (apply 0m Set.empty).State) (DoneMark, FieldDone) "erledigt"
+        test "Targets anwenden zeigt die Summe ohne €, erledigt bei 0, aktiv bei offener Vorschau" {
+            let apply total active = monthStartFields CurrentMonth (figures (HintsKnown 0) total 0) active |> fieldOf ApplyField
+            Expect.equal (shown (apply 1560m Set.empty)) ("1.560,00 Targets anwenden", "1.560,00 anwenden ›", FieldOpen) "offen"
+            Expect.equal (shown (apply 0m Set.empty)) ("✓ Targets angewendet", "✓ angewendet", FieldDone) "erledigt"
             Expect.equal (apply 1560m (Set.ofList [ ApplyField ])).State FieldActive "aktiv"
         }
         test "Überzogene decken zählt die überzogenen Kategorien, erledigt bei 0, aktiv beim Filter" {
-            let covered count active = monthStartFields CurrentMonth (figures (HintsKnown 0) 0m count 0m) active |> fieldOf OverdrawnField
-            Expect.equal ((covered 2 Set.empty).Value, (covered 2 Set.empty).State) ("2", FieldOpen) "offen"
-            Expect.equal ((covered 0 Set.empty).Value, (covered 0 Set.empty).State) (DoneMark, FieldDone) "erledigt"
+            let covered count active = monthStartFields CurrentMonth (figures (HintsKnown 0) 0m count) active |> fieldOf OverdrawnField
+            Expect.equal (shown (covered 2 Set.empty)) ("2 Überzogene decken", "2 Überzogene ›", FieldOpen) "offen"
+            Expect.equal (shown (covered 0 Set.empty)) ("✓ Überzogene gedeckt", "✓ gedeckt", FieldDone) "erledigt"
             Expect.equal (covered 0 (Set.ofList [ OverdrawnField ])).State FieldActive "aktiv geht vor erledigt"
-            Expect.equal (covered 2 Set.empty).Label "Überzogene decken" "Bezeichnung"
         }
-        test "Verteilen zeigt Zu verteilen bei Plus, erledigt bei 0, bei Minus den Betrag mit ausgleichen" {
-            // Regressionstest budgeting-baw01: bei Zu verteilen unter 0 zeigte das Feld ✓, als wäre nichts zu tun.
-            for kind in [ CurrentMonth; FutureMonth ] do
-                let spread tbb = monthStartFields kind (figures (HintsKnown 0) 0m 0 tbb) Set.empty |> fieldOf DistributeField
-                Expect.equal (spread 1650m) { Field = DistributeField; Value = "1.650,00"; Label = "verteilen"; State = FieldOpen; Title = None; AriaLabel = None } $"Plus, {kind}"
-                Expect.equal (spread 0m) { Field = DistributeField; Value = DoneMark; Label = "verteilen"; State = FieldDone; Title = None; AriaLabel = None } $"0, {kind}"
-                Expect.equal
-                    (spread -182.9m)
-                    { Field = DistributeField; Value = "-182,90"; Label = "ausgleichen"; State = FieldAlert; Title = None
-                      AriaLabel = Some "Zu verteilen -182,90 €, ausgleichen" }
-                    $"Minus, {kind}"
-                Expect.equal (spread -12345.67m).Value "-12.345,67" $"fünfstelliges Minus, {kind}"
-        }
-        test "Die Felder stehen in der Reihenfolge der Skizze und folgen dem Monat" {
+        test "Die drei Felder stehen in der Reihenfolge der Skizze und folgen dem Monat, ohne Feld für Zu verteilen" {
+            // budgeting-xq9zb: das Feld verteilen entfällt, Zu verteilen trägt der Block im Kopf.
             let fields = monthStartBar page |> Option.defaultValue []
-            Expect.equal (fields |> List.map (fun f -> f.Field)) [ CheckField; ApplyField; OverdrawnField; DistributeField ] "Reihenfolge"
-            Expect.equal (fields |> List.map (fun f -> f.Value)) [ "1"; "980,00"; "2"; "1.650,00" ] "Werte aus Prüfung und Monat"
+            Expect.equal (fields |> List.map (fun f -> f.Field)) [ CheckField; ApplyField; OverdrawnField ] "Reihenfolge"
+            Expect.equal (fields |> List.map (fun f -> f.Text)) [ "1 Targets prüfen"; "980,00 Targets anwenden"; "2 Überzogene decken" ] "Werte aus Prüfung und Monat"
         }
         test "Targets anwenden zählt eine in BB deaktivierte Kategorie mit Fehlbetrag nicht mit" {
             // Regressionstest budgeting-t7dka: vorher zählte die Leiste den Fehlbetrag der deaktivierten Drogerie mit.
@@ -158,72 +151,75 @@ let private fieldTests =
                     [ category foodId "Lebensmittel" -24.1m (Some 900m)
                       { category drugstoreId "Drogerie" -12.3m (Some 80m) with Deactivated = Some true } ]
             let fields = monthStartBar (pageWith (frameAt current) month (checkData true)) |> Option.defaultValue []
-            Expect.equal (fields |> List.map (fun f -> f.Field, f.Value) |> List.find (fun (f, _) -> f = ApplyField)) (ApplyField, "900,00") "ohne Drogerie"
+            Expect.equal (fields |> fieldOf ApplyField).Text "900,00 Targets anwenden" "ohne Drogerie"
         }
         test "Filter Überzogen und offene Vorschau machen ihr Feld aktiv" {
             let states model = monthStartBar model |> Option.defaultValue [] |> List.map (fun f -> f.State)
-            Expect.equal (states { page with Filter = OverdrawnOnly }) [ FieldOpen; FieldOpen; FieldActive; FieldOpen ] "Überzogen"
-            Expect.equal (states { page with Targets = PreviewLoading }) [ FieldOpen; FieldActive; FieldOpen; FieldOpen ] "Vorschau"
+            Expect.equal (states { page with Filter = OverdrawnOnly }) [ FieldOpen; FieldOpen; FieldActive ] "Überzogen"
+            Expect.equal (states { page with Targets = PreviewLoading }) [ FieldOpen; FieldActive; FieldOpen ] "Vorschau"
         }
     ]
 
 let private fieldMsgTests =
-    let viewOf kind state = { Field = kind; Value = "1"; Label = "x"; State = state; Title = None; AriaLabel = None }
-    /// Zu verteilen -182,90, Felder 1 bis 3 erledigt: die Leiste steht nur über den Kopfknopf.
-    let minusPage = pageWith (frameAt current) (monthOf current -182.9m [ category clothesId "Kleidung" 143m None ]) (checkData false)
-    let tapDistribute panel model =
-        match monthStartBar model with
-        | Some fields -> step (fieldMsg panel (fieldOf DistributeField fields)) model
-        | None -> failwith "Vorbedingung: die Leiste steht"
+    let viewOf kind state = { Field = kind; Text = "x"; ShortText = "x"; State = state; Title = None; AriaLabel = None }
     testList "Was ein Feld tut" [
-        test "Jedes Feld schickt seine Nachricht, nur Überzogene decken unterscheidet PC und Handy" {
+        test "Jedes offene oder aktive Feld schickt seine Nachricht, nur Überzogene decken unterscheidet PC und Handy" {
             for panel in [ true; false ] do
-                Expect.equal (fieldMsg panel (viewOf CheckField FieldOpen)) OpenTargetCheck $"Targets prüfen, panel {panel}"
-                Expect.equal (fieldMsg panel (viewOf ApplyField FieldOpen)) OpenTargets $"Targets anwenden, panel {panel}"
-                Expect.equal (fieldMsg panel (viewOf OverdrawnField FieldOpen)) (CoverOverdrawn panel) $"Überzogene decken, panel {panel}"
-                for state in [ FieldOpen; FieldDone ] do
-                    Expect.equal (fieldMsg panel (viewOf DistributeField state)) (SelectFilter AllCategories) $"verteilen {state}, panel {panel}"
-                Expect.equal (fieldMsg panel (viewOf DistributeField FieldAlert)) OpenBalance $"ausgleichen, panel {panel}"
+                for state in [ FieldOpen; FieldActive ] do
+                    Expect.equal (fieldMsg panel (viewOf CheckField state)) (Some OpenTargetCheck) $"Targets prüfen, {state}, panel {panel}"
+                    Expect.equal (fieldMsg panel (viewOf ApplyField state)) (Some OpenTargets) $"Targets anwenden, {state}, panel {panel}"
+                    Expect.equal (fieldMsg panel (viewOf OverdrawnField state)) (Some (CoverOverdrawn panel)) $"Überzogene decken, {state}, panel {panel}"
         }
-        test "Verteilen bei Minus öffnet das Sheet Minus ausgleichen wie der Kopf, am Handy und am PC, laufend und kommend" {
-            // Regressionstest budgeting-baw01: vorher setzte der Tipp bei Minus nur den Filter Alle.
-            for month in [ current; next ] do
-                let model = step ToggleMonthStart { minusPage with Month = Success (monthOf month -182.9m [ category clothesId "Kleidung" 143m None ]); ChosenMonth = Some month }
-                let viaHead = step OpenBalance model
-                Expect.isSome viaHead.Balance $"Vorbedingung: der Kopf öffnet das Sheet, {month}"
-                for panel in [ true; false ] do
-                    Expect.equal (tapDistribute panel model) viaHead $"dasselbe wie der Kopf, panel {panel}, {month}"
+        test "Ein erledigtes Feld tut nichts" {
+            for panel in [ true; false ] do
+                for kind in [ CheckField; ApplyField; OverdrawnField ] do
+                    Expect.isNone (fieldMsg panel (viewOf kind FieldDone)) $"{kind}, panel {panel}"
         }
-        test "Verteilen bei Plus oder 0 setzt den Filter Alle und öffnet kein Sheet" {
-            for tbb in [ 90m; 0m ] do
-                let model =
-                    step ToggleMonthStart { pageWith (frameAt current) (monthOf current tbb [ category clothesId "Kleidung" 143m None ]) (checkData false) with Filter = OverdrawnOnly }
-                for panel in [ true; false ] do
-                    let tapped = tapDistribute panel model
-                    Expect.equal (tapped.Filter, tapped.Balance) (AllCategories, None) $"{tbb}, panel {panel}"
+        test "Überzogene decken in der stehenden Leiste setzt über das echte update den Filter Überzogen" {
+            let fields = monthStartBar page |> Option.defaultValue []
+            match fieldMsg false (fieldOf OverdrawnField fields) with
+            | Some msg -> Expect.equal (step msg page).Filter OverdrawnOnly "Filter Überzogen"
+            | None -> failtest "offenes Feld erwartet"
         }
-        test "Während eines Monatswechsels tut verteilen bei Minus nichts" {
-            let model = step ToggleMonthStart minusPage
-            let changing = step (SelectMonth next) model
-            Expect.isTrue (Components.Budget.Month.monthChanging changing) "der Wechsel läuft"
-            Expect.isNone (tapDistribute true changing).Balance "kein Sheet"
+    ]
+
+/// Der Monat mit Zu verteilen `tbb` und den Kategorien von `openMonth` (Fehlbeträge 900 und 80).
+let private pageWithToBeBudgeted (month: string) (tbb: decimal) =
+    let m = { openMonth month with ToBeBudgeted = eur tbb }
+    pageWith (frameAt current) m (checkData true)
+
+let private blockTests =
+    // budgeting-xq9zb: der Block Zu verteilen im Kopf und der Knopf „Verteilen“ (R1).
+    testList "Block Zu verteilen" [
+        test "Über 0 grün, genau 0 grau, unter 0 rot, ohne geladenen Monat kein Block" {
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock (pageWithToBeBudgeted current 1650m)) (Some (Components.Budget.Month.MoneyLeft (eur 1650m))) "über 0"
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock (pageWithToBeBudgeted current 0m)) (Some (Components.Budget.Month.NothingLeft (eur 0m))) "genau 0"
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock (pageWithToBeBudgeted current -0.01m)) (Some (Components.Budget.Month.MinusLeft (eur -0.01m))) "ein Cent im Minus"
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock (pageWithToBeBudgeted current 0.01m)) (Some (Components.Budget.Month.MoneyLeft (eur 0.01m))) "ein Cent über 0"
+            Expect.isNone (Components.Budget.Month.toBeBudgetedBlock { page with Month = Loading }) "lädt"
         }
-        test "Während eines Monatswechsels ist nur verteilen im Alarm gesperrt, wie der Kopf-Knopf" {
-            // Review zu budgeting-baw01: die rote Kachel zeigte während des Wechsels Hover und Zeiger, obwohl der Tipp
-            // nichts tat.
-            let disabledOf model =
-                monthStartBar model |> Option.defaultValue [] |> List.map (fun f -> f.Field, fieldDisabled model f)
-            let model = step ToggleMonthStart minusPage
-            Expect.isTrue (disabledOf model |> List.forall (snd >> not)) "ohne Wechsel ist keine Kachel gesperrt"
-            let changing = step (SelectMonth next) model
-            Expect.equal
-                (disabledOf changing)
-                [ CheckField, false; ApplyField, false; OverdrawnField, false; DistributeField, true ]
-                "im Wechsel nur verteilen im Alarm"
-            let plusChanging = step (SelectMonth next) page
-            Expect.isTrue (Components.Budget.Month.monthChanging plusChanging) "Vorbedingung: der Wechsel läuft"
-            Expect.equal (disabledOf plusChanging |> List.length) 4 "Vorbedingung: die Leiste steht"
-            Expect.isFalse (disabledOf plusChanging |> List.exists snd) "verteilen ohne Alarm bleibt im Wechsel frei"
+        test "Beim Monatswechsel bleibt der Block des alten Monats" {
+            let changing = step (SelectMonth next) (pageWithToBeBudgeted current 1650m)
+            Expect.isTrue (Components.Budget.Month.monthChanging changing) "Vorbedingung: der Wechsel läuft"
+            Expect.equal (Components.Budget.Month.toBeBudgetedBlock changing) (Some (Components.Budget.Month.MoneyLeft (eur 1650m))) "der alte Betrag"
+        }
+        test "Verteilen steht nur über 0 mit Fehlbetrag in einem Monat, der Targets erlaubt" {
+            let distribute = Components.Budget.Month.distributeAction
+            Expect.isTrue (distribute (pageWithToBeBudgeted current 1650m)) "laufender Monat, über 0, mit Fehlbetrag"
+            Expect.isTrue (distribute (pageWithToBeBudgeted next 1650m)) "kommender Monat"
+            Expect.isFalse (distribute (pageWithToBeBudgeted past 1650m)) "vergangener Monat"
+            Expect.isFalse (distribute (pageWithToBeBudgeted current 0m)) "genau 0"
+            Expect.isFalse (distribute (pageWithToBeBudgeted current -182.9m)) "Minus"
+            let noGap = pageWith (frameAt current) (settledMonth current) (checkData true)
+            Expect.isFalse (distribute noGap) "über 0 ohne Fehlbetrag"
+            Expect.isFalse (distribute { page with Month = Loading }) "ohne geladenen Monat"
+        }
+        test "Ein Klick auf Verteilen öffnet die Vorschau Targets anwenden über das echte update" {
+            let model = pageWithToBeBudgeted current 1650m
+            Expect.isTrue (Components.Budget.Month.distributeAction model) "Vorbedingung: der Knopf steht"
+            let opened, cmd, _ = update OpenTargets model
+            Expect.equal opened.Targets PreviewLoading "die Vorschau lädt"
+            Expect.equal (List.length cmd) 1 "ein Aufruf (hinter einem Lambda, unter .NET nur gebaut)"
         }
     ]
 
@@ -242,21 +238,20 @@ let private standsTests =
             let fromServer = { page with Frame = Success { frameAt current with MonthStartHidden = [ current ] } }
             Expect.isNone (monthStartBar fromServer) "ausgeblendet laut Server"
         }
-        test "Felder 1 bis 3 erledigt bei offenem Verteilen: sie steht nicht" {
+        test "Alle drei Felder erledigt bei Zu verteilen über 0: sie steht nicht" {
             let settled = pageWith (frameAt current) (settledMonth current) (checkData false)
             Expect.isNone (monthStartBar settled) "Zu verteilen 90 hält sie nicht"
-            Expect.isFalse (anyFieldOpen (figures (HintsKnown 0) 0m 0 1650m)) "verteilen zählt nicht"
+            Expect.isFalse (anyFieldOpen (figures (HintsKnown 0) 0m 0)) "nichts offen"
         }
         test "Ein Minus in Zu verteilen allein blendet die Leiste im laufenden Monat nicht ein" {
-            // budgeting-baw01: die Regel bleibt (Roman), das Minus zeigen Kopf-Knopf und „Zu tun“.
-            Expect.isFalse (anyFieldOpen (figures (HintsKnown 0) 0m 0 -182.9m)) "verteilen zählt auch bei Minus nicht"
+            // budgeting-baw01: die Regel bleibt (Roman), das Minus zeigen der rote Block im Kopf und „Zu tun“.
             let minus = pageWith (frameAt current) (monthOf current -182.9m [ category clothesId "Kleidung" 143m None ]) (checkData false)
             Expect.isNone (monthStartBar minus) "die Leiste steht nicht"
         }
         test "Eine Prüfung, die lädt oder nicht lesbar ist, hält die Leiste nicht auf" {
-            Expect.isFalse (anyFieldOpen (figures HintsPending 0m 0 0m)) "lädt"
-            Expect.isFalse (anyFieldOpen (figures (HintsUnreadable "weg") 0m 0 0m)) "nicht lesbar"
-            Expect.isTrue (anyFieldOpen (figures (HintsKnown 1) 0m 0 0m)) "ein Hinweis"
+            Expect.isFalse (anyFieldOpen (figures HintsPending 0m 0)) "lädt"
+            Expect.isFalse (anyFieldOpen (figures (HintsUnreadable "weg") 0m 0)) "nicht lesbar"
+            Expect.isTrue (anyFieldOpen (figures (HintsKnown 1) 0m 0)) "ein Hinweis"
         }
         test "Im kommenden Monat nicht von selbst, im vergangenen nie" {
             Expect.isFalse (monthStartStands FutureMonth false true MonthStartByRule) "kommender Monat"
@@ -358,7 +353,7 @@ let private updateTests =
             let failed = step (MonthStartCheckLoaded (entered.MonthStartCheckGeneration, Error "weg")) entered
             // Das Betreten lädt auch den Monat neu; die Leiste steht mit dem geladenen Monat.
             let shown = { page with MonthStartCheck = failed.MonthStartCheck }
-            Expect.equal (monthStartBar shown |> Option.map (List.head >> fun f -> f.Value)) (Some UnknownMark) "Feld leer, Leiste steht"
+            Expect.equal (monthStartBar shown |> Option.map (List.head >> fun f -> f.Text)) (Some "Targets prüfen") "Feld ohne Zahl, Leiste steht"
         }
     ]
 
@@ -483,4 +478,4 @@ let private previewTests =
 
 [<Tests>]
 let tests =
-    testList "Monatserster, Client (budgeting-m3x7f)" [ fieldTests; fieldMsgTests; standsTests; updateTests; targetChangeTests; previewTests ]
+    testList "Monatserster, Client (budgeting-m3x7f)" [ fieldTests; fieldMsgTests; blockTests; standsTests; updateTests; targetChangeTests; previewTests ]

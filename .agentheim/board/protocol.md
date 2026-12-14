@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 00:48 -- Task verified and completed: budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+
+**Type:** Work / Task completion
+**Task:** budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+**Summary:** Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+**Duration:** 1h44m
+**Verification:** PASS (iteration 3, nach Merge-Konflikt erneut PASS)
+**Files changed:** 11
+**Tests added:** 6
+**ADRs written:** none
+
+---
+
+## 2026-12-15 00:09 -- Verification failed: budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+
+**Type:** Work / Verification failure
+**Task:** budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+**Iteration:** 2 of 3
+**Reasons:** Styleguide §5 Zeile Stats verweist noch auf das entfernte Button.tile
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-15 00:01 -- Task verified and completed: ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
 
 **Type:** Work / Task completion

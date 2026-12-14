@@ -75,24 +75,6 @@ let detailAmount (m: Money) =
 // Monatsleiste
 // ============================================
 
-/// Zu verteilen rechts in der Leiste, die Karte entfällt.
-/// `compact`: am Handy ohne € wie die Skizze (`leiste-handy.png`), so passt der Kopf bei 390 px in eine Zeile.
-let toBeBudgeted (compact: bool) (m: Money) =
-    Html.div [
-        prop.custom ("data-testid", "budget-to-be-budgeted")
-        prop.className "flex flex-col items-end"
-        prop.children [
-            Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]
-            Money.view
-                { Money.defaultProps with
-                    Amount = m.Amount
-                    Currency = m.Currency
-                    Size = Money.Large
-                    ShowSign = false
-                    ShowCurrency = not compact }
-        ]
-    ]
-
 /// `‹ Monat ›`. Am Rand fehlt der Pfeil, sein Platz bleibt frei. Der Name führt zum laufenden Monat
 /// und trägt den Akzent, sobald ein anderer gezeigt wird. Bleibt auch stehen, wenn der Monat nicht offen ist.
 /// "2026-11-01" als "Nov 2026" wie im Kopf der Skizze am Handy. Ein unlesbarer Wert bleibt, wie er ist.
@@ -123,44 +105,70 @@ let monthStepper (compact: bool) (frame: BudgetFrame) (month: string) (dispatch:
         ]
     ]
 
-/// Zu verteilen, solange der Monat steht. `ml-auto` rückt es in einer eigenen Zeile nach rechts. Darunter steht bei
-/// Abweichung YNABs Wert „YNAB: x“ (`ynabToBeBudgetedHint`, budgeting-mz7gg).
-/// Der Name zeigt beim Blättern sofort das Ziel, Zu verteilen bleibt bis zur Antwort beim alten Monat.
-/// Zu verteilen im Minus als Knopf (budgeting-q8m4z, Skizze `Budget.dc.html`, `Pc.dc.html`): rote Kante und „Ausgleichen ›“.
-/// Am Handy wie die Skizze: „Zu verteilen“ oben, darunter Betrag und „Ausgleichen ›“ nebeneinander; Zu verteilen steht dort
-/// wie heute rechts in eigener Zeile unter Monat und Knöpfen. Am PC steht „Zu verteilen“ über dem Betrag wie heute und
-/// „Ausgleichen ›“ daneben, so bleibt der Kopf ab 1024 px auch mit fünfstelligem Betrag in einer Zeile (die Skizze setzt
-/// „Zu verteilen“ davor). Öffnet das Sheet „Minus ausgleichen“; während eines Monatswechsels gesperrt.
-let private balanceButton (compact: bool) (model: Model) (m: Money) (dispatch: Msg -> unit) =
-    let amount =
-        Money.view
-            { Money.defaultProps with
-                Amount = m.Amount
-                Currency = m.Currency
-                Size = Money.Large
-                ShowSign = false
-                ShowCurrency = not compact }
-    let action = Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Ausgleichen ›" ]
-    Button.alertFigure "budget-to-be-budgeted" (Components.Budget.Balance.toBeBudgetedButtonLabel m) compact (monthChanging model) (fun () -> dispatch OpenBalance) [
-        if compact then
-            Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]
-            Html.span [ prop.className "flex items-center gap-2"; prop.children [ amount; action ] ]
-        else
+/// Die Farbe des Betrags im Block: Grün über 0, gedämpft bei 0, Rot unter 0.
+let private blockAmountColor (block: ToBeBudgetedBlock) =
+    match block with
+    | MoneyLeft _ -> Colors.success
+    | NothingLeft _ -> Colors.textMuted
+    | MinusLeft _ -> Colors.error
+
+/// Betrag und „Zu verteilen“ im Block: der Betrag Mono 600 mit €, Zeilenhöhe rund 1,1 auf ganze Pixel (am PC 22 px auf
+/// 24 px, am Handy (`compact`) 24 px auf 26 px; mit 1,1 genau wäre der haftende Kopf 66,19 px hoch und eine Zeile am
+/// unteren Rand stünde nach dem Scrollen um einen Bruchteil eines Pixels aus dem Bild, Tasten-Sweep T7), in der Farbe
+/// des Blocks; darunter „Zu verteilen“ 12 px in `text-primary`.
+let toBeBudgetedFigure (compact: bool) (block: ToBeBudgetedBlock) =
+    let size = if compact then "text-2xl leading-[26px]" else $"{FontSizes.drillAmount} leading-6"
+    let m =
+        match block with
+        | MoneyLeft m
+        | NothingLeft m
+        | MinusLeft m -> m
+    Html.span [
+        prop.className "flex flex-col items-start"
+        prop.children [
             Html.span [
-                prop.className "flex flex-col items-end"
-                prop.children [ Html.span [ prop.className ListRoles.groupHeader; prop.text "Zu verteilen" ]; amount ]
+                prop.className $"font-mono font-semibold tabular-nums whitespace-nowrap {size} {blockAmountColor block}"
+                prop.text (moneyText m)
             ]
-            action
+            Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Zu verteilen" ]
+        ]
     ]
 
+/// Der Block Zu verteilen (budgeting-xq9zb, Skizze „Auge führen“, Stufe gedämpft): über 0 grün mit „Verteilen“, wenn
+/// `distributeAction` es erlaubt (öffnet die Vorschau „Targets anwenden“); genau 0 grau ohne Knopf; unter 0 rot, der
+/// ganze Block ist ein Knopf mit „Ausgleichen ›“ (budgeting-q8m4z, öffnet „Minus ausgleichen“). Beide Knöpfe sind während
+/// eines Monatswechsels gesperrt. Am Handy (`compact`) über die volle Breite.
+let private toBeBudgetedBlockView (compact: bool) (model: Model) (dispatch: Msg -> unit) =
+    let changing = monthChanging model
+    match toBeBudgetedBlock model with
+    | None -> Html.none
+    | Some (MoneyLeft _ as block) ->
+        Button.figureBlock "budget-to-be-budgeted" compact Button.FigureMoneyLeft [
+            toBeBudgetedFigure compact block
+            if distributeAction model then
+                Button.figureAction "budget-distribute" compact "Verteilen" changing (fun () -> dispatch OpenTargets)
+        ]
+    | Some (NothingLeft _ as block) ->
+        Button.figureBlock "budget-to-be-budgeted" compact Button.FigureEmpty [ toBeBudgetedFigure compact block ]
+    | Some (MinusLeft m as block) ->
+        Button.alertFigure "budget-to-be-budgeted" (Components.Budget.Balance.toBeBudgetedButtonLabel m) compact changing (fun () -> dispatch OpenBalance) [
+            toBeBudgetedFigure compact block
+            Html.span [ prop.className $"{FontSizes.xs} {Colors.textPrimary} whitespace-nowrap"; prop.text "Ausgleichen ›" ]
+        ]
+
+/// Der Block Zu verteilen samt „YNAB: x“ darunter (bei Abweichung, `ynabToBeBudgetedHint`, budgeting-mz7gg), solange der
+/// Monat steht. Beim Monatswechsel bleibt der Block des alten Monats gedimmt. Am PC steht er im Kopf direkt rechts neben
+/// `‹ Monat ›`, am Handy (`compact`) als eigene Zeile unter dem Kopf über die volle Breite; dort scrollt er mit.
 let assignFigure (compact: bool) (model: Model) (dispatch: Msg -> unit) =
     match model.Month with
-    | Success month ->
+    | Success _ ->
         Html.div [
-            prop.className $"ml-auto flex flex-col items-end gap-1 {monthChangeClass model}"
+            prop.className (
+                (if compact then "flex flex-col items-stretch gap-1" else "flex flex-col items-start gap-1 shrink-0 ml-2")
+                + $" {monthChangeClass model}"
+            )
             prop.children [
-                if month.ToBeBudgeted.Amount < 0m then balanceButton compact model month.ToBeBudgeted dispatch
-                else toBeBudgeted compact month.ToBeBudgeted
+                toBeBudgetedBlockView compact model dispatch
                 // YNABs Zu verteilen, nur bei Abweichung (budgeting-mz7gg): Text in der sekundären Stufe wie der
                 // Hinweis „Kassenbuch: x, YNAB: y“ im Detail, ohne Rollenfarbe und ohne Aktion.
                 match ynabToBeBudgetedHint model with
@@ -609,63 +617,60 @@ let categories (model: Model) (month: BudgetMonth) (shown: ListGroup list) (disp
         ]
 
 // ============================================
-// Leiste Monatserster (budgeting-m3x7f)
+// Zeile Monatserster (budgeting-m3x7f, als Zeile seit budgeting-xq9zb)
 // ============================================
-
-let private tileState (state: FieldState) =
-    match state with
-    | FieldActive -> Button.TileActive
-    | FieldDone -> Button.TileDone
-    | FieldOpen -> Button.TileOpen
-    | FieldAlert -> Button.TileAlert
 
 let private fieldTestId (field: MonthStartField) =
     match field with
     | CheckField -> "month-start-check"
     | ApplyField -> "month-start-apply"
     | OverdrawnField -> "month-start-overdrawn"
-    | DistributeField -> "month-start-distribute"
 
-let private monthStartFieldButton (model: Model) (panel: bool) (dispatch: Msg -> unit) (f: MonthStartFieldView) =
+/// Ein Eintrag: offen oder aktiv ein Knopf (`Button.dueEntry`), erledigt nur Text (`Button.dueDone`). Am Handy
+/// (`compact`) die Kurzform.
+let private monthStartEntry (compact: bool) (panel: bool) (dispatch: Msg -> unit) (f: MonthStartFieldView) =
+    let text = if compact then f.ShortText else f.Text
+    let testId = fieldTestId f.Field
     Html.div [
-        prop.key (fieldTestId f.Field)
-        prop.className "grid min-w-0"
+        prop.key testId
+        prop.className "flex"
         prop.children [
-            Button.tile
-                (fieldTestId f.Field)
-                f.Value
-                f.Label
-                f.Title
-                f.AriaLabel
-                (tileState f.State)
-                (fieldDisabled model f)
-                (fun () -> dispatch (fieldMsg panel f))
+            match fieldMsg panel f with
+            | None -> Button.dueDone testId compact f.Title text
+            | Some msg ->
+                let state = if f.State = FieldActive then Button.DueActive else Button.DueOpen
+                Button.dueEntry testId compact f.Title f.AriaLabel state text (fun () -> dispatch msg)
         ]
     ]
 
-/// Die Leiste nach der Skizze (Zeile 45 bis 52): Karte mit Kopfzeile "Monatserster" und "Ausblenden", darunter vier
-/// gleich breite Felder, an PC und Handy gleich. `bar`: die Felder aus `monthStartBar`, `None` wenn die Leiste nicht steht.
-/// `panel`: der Inspektor steht als Panel daneben (PC).
-let monthStartBarView (bar: MonthStartFieldView list option) (model: Model) (panel: bool) (dispatch: Msg -> unit) =
+/// Die Zeile nach der Skizze „Auge führen“: ohne Karte, am PC „Monatserster“ 13 px halbfett, dann die drei Einträge mit
+/// 10 px Abstand und rechts „Ausblenden“ in `text-muted`; am Handy (`compact`) ohne „Monatserster“, die Einträge in
+/// Kurzform und rechts ✕ („Monatserster ausblenden“). Reicht die Breite nicht, bricht die Zeile um. `bar`: die Felder aus
+/// `monthStartBar`, `None` wenn die Zeile nicht steht. `panel`: der Inspektor steht als Panel daneben (PC).
+let monthStartBarView (bar: MonthStartFieldView list option) (model: Model) (panel: bool) (compact: bool) (dispatch: Msg -> unit) =
     match bar with
     | None -> Html.none
     | Some fields ->
         Html.section [
             prop.custom ("data-testid", "month-start-bar")
             prop.ariaLabel "Monatserster"
-            prop.className
-                $"flex flex-col gap-1.5 bg-surface-card border border-border-subtle rounded-[12px] pt-1.5 px-2.5 pb-2.5 {monthChangeClass model}"
+            prop.className $"flex items-center gap-x-2.5 {monthChangeClass model}"
             prop.children [
+                // Nur die Einträge brechen um; „Ausblenden“ bzw. ✕ bleibt rechts in der ersten Zeile.
                 Html.div [
-                    prop.className "flex items-center justify-between gap-3"
+                    prop.className "flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5"
                     prop.children [
-                        Html.span [ prop.className $"{FontSizes.compact} font-semibold text-text-primary"; prop.text "Monatserster" ]
-                        Button.quietText "month-start-hide" "Ausblenden" (fun () -> dispatch HideMonthStart)
+                        if not compact then
+                            Html.span [ prop.className $"{FontSizes.compact} font-semibold text-text-primary"; prop.text "Monatserster" ]
+                        yield! fields |> List.map (monthStartEntry compact panel dispatch)
                     ]
                 ]
                 Html.div [
-                    prop.className "grid grid-cols-4 gap-1.5"
-                    prop.children (fields |> List.map (monthStartFieldButton model panel dispatch))
+                    prop.className "flex shrink-0 self-start"
+                    prop.children [
+                        if compact then Button.hideIcon "month-start-hide" "Monatserster ausblenden" (fun () -> dispatch HideMonthStart)
+                        else Button.quietTextMuted "month-start-hide" "Ausblenden" (fun () -> dispatch HideMonthStart)
+                    ]
                 ]
             ]
         ]

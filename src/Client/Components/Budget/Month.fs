@@ -499,6 +499,33 @@ let ynabToBeBudgetedHint (model: Model) : string option =
             if abs (inYnab.Amount - month.ToBeBudgeted.Amount) >= ynabHintThreshold then Some $"YNAB: {moneyText inYnab}" else None)
     | _ -> None
 
+/// Wie der Block Zu verteilen im Kopf steht (budgeting-xq9zb, Skizze „Auge führen“): über 0 grün („Geld da“), genau 0
+/// grau ohne Knopf, unter 0 rot als ein Knopf „Ausgleichen ›“. Der Betrag ist der des geladenen Monats; während eines
+/// Monatswechsels bleibt der alte, gedimmt.
+type ToBeBudgetedBlock =
+    | MoneyLeft of Money
+    | NothingLeft of Money
+    | MinusLeft of Money
+
+/// Der Block aus dem geladenen Monat; ohne geladenen Monat keiner.
+let toBeBudgetedBlock (model: Model) : ToBeBudgetedBlock option =
+    match model.Month with
+    | Success month ->
+        let m = month.ToBeBudgeted
+        if m.Amount > 0m then Some (MoneyLeft m)
+        elif m.Amount < 0m then Some (MinusLeft m)
+        else Some (NothingLeft m)
+    | _ -> None
+
+/// Steht der Knopf „Verteilen“ im grünen Block (budgeting-xq9zb, R1)? Nur bei Zu verteilen über 0, in einem Monat, der
+/// Targets erlaubt (`targetsAllowed`), und wenn Targets anwenden etwas zuweisen würde (`targetApplicationTotal` über 0).
+/// Er öffnet die Vorschau „Targets anwenden“ (`OpenTargets`); ohne Fehlbetrag hätte sie nichts zu zeigen.
+let distributeAction (model: Model) : bool =
+    match model.Month, displayedMonthKind model with
+    | Success month, Some kind ->
+        month.ToBeBudgeted.Amount > 0m && targetsAllowed kind && (targetApplicationTotal month).Amount > 0m
+    | _ -> false
+
 /// Der Rhythmus hinter dem Betrag: "/Monat", " alle 3 Monate", ohne Rhythmus nichts (budgeting-kjsht).
 let rhythmText (rhythm: TargetRhythm) : string =
     match rhythm with

@@ -12,8 +12,8 @@ Catalog of this bounded context's tasks by status.
 <!-- task-counts:start -->
 - **Backlog:** 5
 - **Todo:** 0
-- **Doing:** 1
-- **Done:** 105
+- **Doing:** 0
+- **Done:** 106
 <!-- task-counts:end -->
 
 ### Todo
@@ -22,11 +22,11 @@ Catalog of this bounded context's tasks by status.
 
 ### Doing
 <!-- doing-list:start -->
-- **budgeting-xq9zb** — Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern (feature) — `doing/budgeting-xq9zb-budget-kopf-block-und-monatserster.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
 <!-- done-list:start -->
+- **budgeting-xq9zb** — Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern (feature) — `done/budgeting-xq9zb-budget-kopf-block-und-monatserster.md`
 - **budgeting-c9z7h** — Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen (feature) — `done/budgeting-c9z7h-budget-liste-pille-und-gruppenkopf.md`
 - **budgeting-j0n8b** — Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel) (chore) — `done/budgeting-j0n8b-ladezeit-budget-messen.md`
 - **budgeting-px4n7** — Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (feature) — `done/budgeting-px4n7-kategorien-verwalten-als-knopf.md`

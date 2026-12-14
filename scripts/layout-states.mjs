@@ -230,10 +230,12 @@ const budgetHistory = [
 const emptyReport = (key) => ({ ApplicationId: guid(9), Month: key, Lines: [], ActualToBeBudgeted: null });
 
 // budgeting-mz7gg: YNABs Werte aus dem YNAB-Stand weichen von BBs ab, bei Zu verteilen und beim Vortrag von Essen.
+// budgeting-xq9zb: BBs Zu verteilen fünfstellig über 0, damit der grüne Block mit „Verteilen“ steht.
 const budgetMonthByBb = (key) => {
   const month = budgetMonth(key);
   return {
     ...month,
+    ToBeBudgeted: eur(12345.67),
     ToBeBudgetedInYnab: eur(-12000),
     Groups: month.Groups.map((g) => ({ ...g, Categories: g.Categories.map((c) => (c.Id === guid(1) ? { ...c, CarryoverInYnab: eur(0) } : c)) })),
   };
@@ -1013,11 +1015,10 @@ const openBalance = async (page, mobile) => {
 const balanceField = (page, mobile, name) =>
   balanceScope(page, mobile).locator('[data-testid="balance-row"]').filter({ has: page.getByText(name, { exact: true }) }).locator("input");
 const balanceSubmit = (page) => page.locator('[data-testid="balance-submit"]:visible button');
-/// Der Kopf der Budget-Seite als eine Zeile (Invariante 13, budgeting-q8m4z): Monat und Knöpfe stehen in einer Zeile,
-/// ab 1024 px auch Zu verteilen. Am Handy stand Zu verteilen im Minus schon vorher rechts in eigener Zeile darunter (bei
-/// 390 und 412 px gemessen), das bleibt so: dort zählt es nicht zur Zeile.
-const budgetHeadRow = (page, { width }) =>
-  page.locator(`[data-testid="budget-month-switcher"]:visible > ${width >= 1024 ? "*" : "*:not(:last-child)"}`);
+/// Der Kopf der Budget-Seite als eine Zeile (Invariante 13, budgeting-q8m4z, budgeting-xq9zb): am Handy die erste
+/// Kopfzeile (Monat und die drei Icon-Knöpfe), der Block Zu verteilen steht dort außerhalb des Kopfs als eigene Zeile und
+/// scrollt mit; ab 768 px die ganze Kopfzeile mit dem Block direkt neben dem Monat, auch mit fünfstelligem Betrag.
+const budgetHeadRow = (page) => page.locator('[data-testid="budget-month-switcher"]:visible > *');
 
 // ============================================================
 // Die Zustände
@@ -1028,8 +1029,9 @@ const budgetAccountsGate = new WeakMap();
 
 export const STATES = [
   // Bug F3 (budgeting-kjsht), Bug D3, budgeting-c6vn4: Zeilen mit Target am Handy, sticky Kopf, Breiten.
-  // budgeting-baw01 (bis infrastructure-s4w7k eigener Zustand `budget-monatserster-minus`): die Leiste Monatserster mit
-  // Zu verteilen im Minus, Feld 4 im Alarmzustand mit fünfstelligem Betrag und „ausgleichen“.
+  // budgeting-baw01 (bis infrastructure-s4w7k eigener Zustand `budget-monatserster-minus`), budgeting-xq9zb: Zu verteilen
+  // im Minus als roter Block mit fünfstelligem Betrag und „Ausgleichen ›“, darunter die Zeile Monatserster mit offenen
+  // Einträgen (Targets anwenden, Überzogene decken) und einem erledigten (Targets geprüft).
   // budgeting-c9z7h: Pillen Verfügbar in drei Tönen (Geld da, 0, Minus), „überzogen“ an Essen, „fehlt“ an der langen
   // Kategorie, Gruppenköpfe mit dem langen Gruppennamen und fünfstelligen Summen (Alltag), zum Einklappen.
   {
@@ -1039,7 +1041,8 @@ export const STATES = [
     mock: mockBudget,
     open: async (page) => {
       await openBudget(page);
-      await page.locator('[data-testid="month-start-distribute"][data-state="alert"]:visible').getByText("-12.345,67").waitFor();
+      await page.locator('[data-testid="budget-to-be-budgeted"]:visible').getByText("-12.345,67 €").waitFor();
+      await page.locator('[data-testid="month-start-bar"]:visible [data-testid="month-start-apply"][data-state="open"]').waitFor();
       await page.locator('[data-testid="budget-overdrawn"]:visible').first().waitFor();
       await page.locator('[data-testid="budget-group-available"]:visible').getByText("13.933,17 €").waitFor();
     },
@@ -1150,17 +1153,18 @@ export const STATES = [
       reach: (page) => page.locator('.bottom-sheet.active [data-testid="assign-field"] input, .bottom-sheet.active [data-testid="assign-available-after"]'),
     },
   },
-  // budgeting-mz7gg: YNABs Zu verteilen weicht ab, unter „Zu verteilen“ steht „YNAB: x“ (Kopf mit
-  // fünfstelligem Minus und „Ausgleichen ›“). Der Kopf bleibt eine Zeile, der Hinweis wird nicht abgeschnitten. Bei
-  // 1024 px der fünfstellige Betrag mit „Ausgleichen ›“ in einer Zeile (budgeting-q8m4z, bis infrastructure-s4w7k der
-  // Zustand `budget-kopf-minus-gross`).
+  // budgeting-mz7gg: YNABs Zu verteilen weicht ab, unter dem Block Zu verteilen steht „YNAB: x“. Der Kopf bleibt eine
+  // Zeile, der Hinweis wird nicht abgeschnitten (budgeting-q8m4z, bis infrastructure-s4w7k der Zustand
+  // `budget-kopf-minus-gross`). budgeting-xq9zb: ein positives fünfstelliges Zu verteilen, der grüne Block mit
+  // „Verteilen“; am Handy als eigene Zeile unter dem Kopf, ab 1024 px mit dem Kopf in einer Zeile.
   {
     name: "budget-kopf-bb-rechnet",
     route: "/budget",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [390, HANDY_WIDTH, 1024, PC_WIDTH],
     mock: mockBudgetByBb,
     open: async (page) => {
       await openBudget(page);
+      await page.locator('[data-testid="budget-distribute"]:visible').waitFor();
       await page.locator('[data-testid="budget-to-be-budgeted-in-ynab"]:visible').waitFor();
     },
     oneRow: budgetHeadRow,

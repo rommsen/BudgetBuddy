@@ -6,7 +6,7 @@
 /// Am Handy Zeilen ohne horizontales Scrollen, ab md eine Tabelle mit fünf Spalten.
 ///
 /// Ausschließlich Design-System-Bausteine und Tokens (Styleguide-Gate `design-system-001`).
-/// Ein negatives Zu verteilen erscheint einfach negativ, ohne Hinweis und ohne Sperre.
+/// Ein negatives Zu verteilen steht als roter Block mit „Ausgleichen ›“ im Kopf (budgeting-q8m4z, budgeting-xq9zb).
 module Components.Budget.View
 
 open Feliz
@@ -58,7 +58,7 @@ let private pageKeys (model: Model) (dispatch: Msg -> unit) =
 // ============================================
 
 /// Der Knopf Historie: öffnet die allgemeine Historie `#/budget/history` (budgeting-h7q4v). Ein Icon-Knopf
-/// (budgeting-c6vn4, M1): am Handy steht er im Kopf neben Zu verteilen, 48 px, und nimmt der Suche keinen
+/// (budgeting-c6vn4, M1): am Handy steht er rechts im Kopf, 48 px, und nimmt der Suche keinen
 /// Platz; am PC hält er den Kopf ab 1024 px in einer Zeile.
 let private historyButton (dispatch: Msg -> unit) =
     Html.div [
@@ -225,21 +225,30 @@ let private headAction (model: Model) (dispatch: Msg -> unit) =
     | ManageCategoriesButton -> manageCategoriesButton dispatch
     | BudgetMenu entries -> budgetMenu entries model dispatch
 
-/// Der Kopf wie die Skizze (budgeting-m3x7f): `‹ Monat ›`, Historie und Monatserster links, Zu verteilen rechts.
-/// Suche und Chips stehen darunter in eigener Zeile (`searchRow`). Am Handy der kurze Monatsname, damit alles in eine
-/// Zeile passt (Zu verteilen dort ohne €); erst schmaler oder mit fünfstelligem Betrag bricht Zu verteilen um.
+/// Der Kopf wie die Skizze „Auge führen“ (budgeting-xq9zb): links `‹ Monat ›`, am PC direkt daneben (20 px) der Block Zu
+/// verteilen, nach freiem Raum rechts Historie, „Kategorien verwalten“ (mit YNAB das Menü ⋮) und Monatserster in der Form
+/// aus budgeting-px4n7. Am Handy der kurze Monatsname und die drei Icon-Knöpfe, je 48 px; der Block steht dort als
+/// eigene Zeile darunter (`belowHead`) und scrollt mit, nur diese Kopfzeile haftet.
 let private head (wide: bool) (barStands: bool) (model: Model) (dispatch: Msg -> unit) =
     headBar [
         prop.className (
-            if wide then "budget-month-bar flex flex-wrap items-center gap-x-3 gap-y-1 py-1 -mx-1 px-1"
+            if wide then "budget-month-bar flex flex-wrap items-start gap-x-3 gap-y-1 py-1 -mx-1 px-1"
             else "budget-month-bar flex flex-wrap items-center py-2 -mx-1 px-1"
         )
         prop.children [
-            headStepper (not wide) model dispatch
-            historyButton dispatch
-            headAction model dispatch
-            monthStartButton barStands model dispatch
-            assignFigure (not wide) model dispatch
+            // Am PC so hoch wie der Block (56 px): Monat und Knöpfe stehen auf seiner Mitte, auch wenn „YNAB: x“ darunter
+            // den Block höher macht.
+            if wide then Html.div [ prop.className "flex h-14 items-center"; prop.children [ headStepper false model dispatch ] ]
+            else headStepper true model dispatch
+            if wide then assignFigure false model dispatch
+            Html.div [
+                prop.className (if wide then "ml-auto flex h-14 items-center gap-x-3" else "ml-auto flex items-center")
+                prop.children [
+                    historyButton dispatch
+                    headAction model dispatch
+                    monthStartButton barStands model dispatch
+                ]
+            ]
         ]
     ]
 
@@ -280,17 +289,19 @@ let private ynabSyncHintView (model: Model) (dispatch: Msg -> unit) =
             hint.Running
     | None -> Html.none
 
-/// Hinweis „nicht neu gelesen“, Leiste Monatserster und darunter die Suchzeile, 10 px Abstand wie die Skizze. Ohne
-/// geladenen Monat fällt der Block weg (die Leiste steht nur mit geladenem Monat).
+/// Am Handy der Block Zu verteilen (budgeting-xq9zb), dann die Hinweise „nicht neu gelesen“ und „YNAB-Stand von …“, die
+/// Zeile Monatserster und darunter die Suchzeile, 10 px Abstand wie die Skizze. Ohne geladenen Monat fällt alles weg
+/// (die Zeile steht nur mit geladenem Monat).
 let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView list option) (model: Model) (panel: bool) (wide: bool) (dispatch: Msg -> unit) =
     match model.Month with
     | Success month ->
         Html.div [
             prop.className "flex flex-col gap-2.5"
             prop.children [
+                if not wide then assignFigure true model dispatch
                 staleHintView model dispatch
                 ynabSyncHintView model dispatch
-                monthStartBarView bar model panel dispatch
+                monthStartBarView bar model panel (not wide) dispatch
                 searchRow model month wide dispatch
             ]
         ]
@@ -338,7 +349,8 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                 // Der Dialog hängt am Menüpunkt: ohne „Targets nach YNAB schreiben“ im Menü kein Dialog.
                 if offersTargetsToYnab (budgetHeadAction model.WithoutYnab) then targetsToYnabDialog model dispatch
                 head wide bar.IsSome model dispatch
-                // Die Leiste Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f), an PC und Handy wie die Skizze.
+                // Die Zeile Monatserster steht zwischen Kopf und Suche (budgeting-m3x7f, budgeting-xq9zb), am Handy darüber
+                // der Block Zu verteilen.
                 belowHead bar model isPanel wide dispatch
                 // Steht das Sheet offen, trägt es den Hinweis. Genau eine Stelle, nie beide. Der Platz bleibt
                 // auch leer belegt: fiele er weg, rückten die Geschwister auf, React baute Liste und Sheet

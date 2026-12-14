@@ -679,18 +679,62 @@ let pillWhen (locked: bool) (testId: string) (ariaLabel: string) (text: string) 
 
 let pill (testId: string) (ariaLabel: string) (text: string) (onClick: unit -> unit) = pillWhen false testId ariaLabel text onClick
 
-/// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, Skizze `docs/ux/budget/skizze-ausgleichen/`): Zu verteilen im Minus
-/// im Kopf der Budget-Seite. Rote Kante auf rot getöntem Grund, Inhalt vom Aufrufer, mindestens 48 px hoch; `compact` stapelt
-/// den Inhalt rechtsbündig (Handy), sonst steht er in einer Zeile. Beim Darüberfahren kräftiger getönt wie `Danger`
-/// (`bg-error/20`), gesperrt ohne Wirkung und ohne Hover.
+// ============================================
+// Block Zu verteilen (budgeting-xq9zb, Skizze „Auge führen“)
+// ============================================
+
+/// Die Form des Blocks Zu verteilen im Kopf der Budget-Seite: am PC Radius 10 px, Innenabstand 8 px oben, unten und
+/// rechts, 16 px links; am Handy (`compact`) über die volle Breite, Radius 12 px, 10 px oben, unten und rechts, 16 px
+/// links, der Inhalt an den Enden. 16 px zwischen Text und Knopf.
+let private figureBlockShape (compact: bool) =
+    if compact then "flex w-full items-center justify-between gap-4 rounded-[12px] py-2.5 pr-2.5 pl-4"
+    else "inline-flex items-center gap-4 rounded-[10px] py-2 pr-2 pl-4"
+
+/// Der Ton des Blocks ohne Aufforderung: Geld da (`success` 13 % Fläche, Rand `success` 45 %) oder leer (Fläche
+/// `surface-elevated`, Rand `border`).
+type FigureBlockTone =
+    | FigureMoneyLeft
+    | FigureEmpty
+
+/// Der Block Zu verteilen ohne eigene Wirkung, Inhalt vom Aufrufer (Betrag, Bezeichnung, bei Geld da „Verteilen“ über
+/// `figureAction`). Kein Knopf: die Wirkung trägt `figureAction` darin.
+let figureBlock (testId: string) (compact: bool) (tone: FigureBlockTone) (children: ReactElement list) =
+    let toneClass =
+        match tone with
+        | FigureMoneyLeft -> "border border-success/45 bg-success/13"
+        | FigureEmpty -> $"border {Borders.default'} bg-surface-elevated"
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"{figureBlockShape compact} {toneClass}"
+        prop.children children
+    ]
+
+/// Der Knopf im grünen Block („Verteilen“): gefüllt Grün wie `SuccessFill`, am PC 36 px hoch, 14 px seitlich, Radius
+/// 8 px, am Handy (`compact`) 48 px hoch, 18 px seitlich, Radius 10 px. `disabled`: gesperrt (`disabled`, gedämpft, ohne
+/// Hover), etwa während eines Monatswechsels.
+let figureAction (testId: string) (compact: bool) (text: string) (disabled: bool) (onClick: unit -> unit) =
+    let shape = if compact then "h-12 px-[18px] rounded-[10px] text-base" else "h-9 px-3.5 rounded-lg text-sm"
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.disabled disabled
+        prop.className
+            $"inline-flex shrink-0 items-center justify-center font-semibold whitespace-nowrap cursor-pointer touch-manipulation transition-all duration-200 {variantToClass SuccessFill} {shape} disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:brightness-100"
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
+    ]
+
+/// Eine Kennzahl mit Aufforderung (budgeting-q8m4z, als Block seit budgeting-xq9zb): Zu verteilen im Minus im Kopf der
+/// Budget-Seite, der ganze Block ist ein Knopf. Form wie `figureBlock` (`compact` am Handy), rote Kante auf rot getöntem
+/// Grund, beim Darüberfahren kräftiger getönt wie `Danger` (`bg-error/20`), Inhalt vom Aufrufer; gesperrt ohne Wirkung
+/// und ohne Hover.
 let alertFigure (testId: string) (ariaLabel: string) (compact: bool) (disabled: bool) (onClick: unit -> unit) (children: ReactElement list) =
-    let layout = if compact then "flex-col items-end justify-center px-2.5 py-1" else "items-center gap-3 px-3 py-1"
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
         prop.ariaLabel ariaLabel
         prop.disabled disabled
-        prop.className $"flex {TouchTargets.mobileMinHeight} rounded-lg border {Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20 transition-colors cursor-pointer touch-manipulation disabled:cursor-default {layout}"
+        prop.className $"{figureBlockShape compact} text-left border {Borders.error} {Backgrounds.errorSubtle} enabled:hover:bg-error/20 transition-colors cursor-pointer touch-manipulation disabled:cursor-default"
         prop.onClick (fun _ -> onClick ())
         prop.children children
     ]
@@ -739,64 +783,97 @@ let homeLabelCompact (testId: string) (ariaLabel: string) (away: bool) (text: st
     homeLabelIn "w-16" testId ariaLabel away text onClick
 
 // ============================================
-// Kachel und leiser Textknopf (Leiste Monatserster, budgeting-m3x7f)
+// Zeile Monatserster und leiser Textknopf (budgeting-m3x7f, als Zeile seit budgeting-xq9zb)
 // ============================================
 
-/// Zustand einer Kachel wie in der Skizze der Leiste Monatserster: aktiv (Akzent-Rand), erledigt (`border-subtle`,
-/// gedämpft) oder offen (`border`). Alarm: rote Kante auf rot getöntem Grund wie `alertFigure`, der Wert in Rot, beim
-/// Darüberfahren `bg-error/20` (verteilen bei Zu verteilen unter 0, budgeting-baw01).
-/// Gesperrt wie `alertFigure`: natives `disabled`, ohne Hover und ohne Zeiger.
-type TileState =
-    | TileOpen
-    | TileDone
-    | TileActive
-    | TileAlert
+/// Zustand eines Eintrags, der noch etwas zu tun hat: offen (Gelb, braucht dich) oder aktiv (Filter oder Vorschau
+/// gerade offen, Akzent wie der aktive Chip).
+type DueState =
+    | DueOpen
+    | DueActive
 
-let private tileStateClass (state: TileState) =
-    match state with
-    | TileActive -> "border-accent text-text-primary enabled:hover:bg-surface-hover"
-    | TileDone -> "border-border-subtle text-text-secondary enabled:hover:bg-surface-hover"
-    | TileOpen -> "border-border-default text-text-primary enabled:hover:bg-surface-hover"
-    | TileAlert -> $"{Borders.error} {Backgrounds.errorSubtle} {Colors.error} enabled:hover:bg-error/20"
+/// Das Aussehen eines Eintrags je Zustand und Gerät (siehe `dueEntry`).
+let private dueFaceClass (state: DueState) (compact: bool) =
+    match state, compact with
+    | DueActive, _ -> "h-[30px] rounded-[15px] border px-3 bg-accent/12 border-accent text-accent group-hover:bg-accent/20"
+    | DueOpen, false -> "h-[30px] rounded-[15px] border px-3 bg-attention/14 border-attention/50 text-attention group-hover:bg-attention/20"
+    | DueOpen, true -> "text-attention group-hover:text-text-primary"
 
-/// Eine Kachel: oben ein Wert in Mono 13 px 600, darunter die Bezeichnung 11 px gedämpft, zentriert, mindestens
-/// 52 px hoch, Radius 10 px. Die Bezeichnung bricht in einer schmalen Kachel um, die Kachel wächst mit. `title`: ein
-/// Tooltip, etwa die Meldung, wenn der Wert nicht lesbar ist. `ariaLabel`: der Name für Screenreader, wenn der
-/// sichtbare Text nicht reicht. `disabled`: gesperrt ohne Wirkung, ohne Hover und ohne Zeiger (Muster `alertFigure`).
-let tile
+/// Ein Eintrag der Zeile Monatserster, der etwas zu tun hat („28 Targets prüfen“). Am PC eine Pille 30 px hoch, Radius
+/// 15 px, 12 px seitlich, 13 px Schrift: offen Fläche `attention` 14 %, Rand `attention` 50 %, Schrift `attention`;
+/// aktiv Fläche `accent` 12 %, Rand und Schrift `accent`. Am Handy (`compact`) offen ein Textknopf 13 px in `attention`
+/// ohne Fläche, aktiv dieselbe Pille wie am PC; die Trefferfläche ist dort 48 px hoch. `title`: ein Tooltip, etwa die
+/// Meldung, wenn die Zahl nicht lesbar ist; `ariaLabel`: der Name, wenn der sichtbare Text nicht reicht.
+let dueEntry
     (testId: string)
-    (value: string)
-    (label: string)
+    (compact: bool)
     (title: string option)
     (ariaLabel: string option)
-    (state: TileState)
-    (disabled: bool)
+    (state: DueState)
+    (text: string)
     (onClick: unit -> unit)
     =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
-        prop.disabled disabled
+        prop.custom ("data-state", (match state with DueActive -> "active" | DueOpen -> "open"))
         match title with
-        | Some text -> prop.title text
+        | Some t -> prop.title t
         | None -> ()
         match ariaLabel with
-        | Some text -> prop.ariaLabel text
+        | Some t -> prop.ariaLabel t
         | None -> ()
-        prop.custom ("data-state", (match state with TileActive -> "active" | TileDone -> "done" | TileOpen -> "open" | TileAlert -> "alert"))
-        prop.className
-            $"flex flex-col items-center justify-center min-w-0 min-h-[52px] rounded-[10px] border px-0.5 py-1 text-center cursor-pointer touch-manipulation disabled:cursor-default transition-colors {tileStateClass state}"
+        prop.className (
+            "group inline-flex shrink-0 items-center cursor-pointer touch-manipulation"
+            + (if compact then $" {TouchTargets.mobileMinHeight}" else "")
+        )
         prop.onClick (fun _ -> onClick ())
         prop.children [
-            Html.span [ prop.className $"block font-mono {FontSizes.compact} font-semibold tabular-nums"; prop.text value ]
-            Html.span [ prop.className $"block {FontSizes.microPlus} {Colors.textSecondary}"; prop.text label ]
+            Html.span [
+                prop.className $"inline-flex items-center whitespace-nowrap {FontSizes.compact} transition-colors {dueFaceClass state compact}"
+                prop.text text
+            ]
         ]
+    ]
+
+/// Ein erledigter Eintrag der Zeile Monatserster („✓ Targets geprüft“): 13 px in `text-secondary`, kein Knopf, tut
+/// nichts. Am Handy (`compact`) so hoch wie ein Eintrag mit Trefferfläche, damit die Zeile nicht springt.
+let dueDone (testId: string) (compact: bool) (title: string option) (text: string) =
+    Html.span [
+        prop.custom ("data-testid", testId)
+        prop.custom ("data-state", "done")
+        match title with
+        | Some t -> prop.title t
+        | None -> ()
+        prop.className (
+            $"inline-flex shrink-0 items-center whitespace-nowrap {FontSizes.compact} {Colors.textSecondary}"
+            + (if compact then $" {TouchTargets.mobileMinHeight}" else "")
+        )
+        prop.text text
+    ]
+
+/// Ein randloser Knopf mit ×, der etwas ausblendet (am Handy „Monatserster ausblenden“ statt „Ausblenden“): 48 × 48 px,
+/// Symbol in `text-muted`, beim Darüberfahren `text-primary`, Name nur über `ariaLabel` (auch als `title`). Kein
+/// Herausnehmen aus einer Liste (dafür `removeIcon`) und kein Löschen.
+let hideIcon (testId: string) (ariaLabel: string) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel ariaLabel
+        prop.title ariaLabel
+        prop.className
+            $"inline-flex shrink-0 items-center justify-center {TouchTargets.minSize} rounded-md {Colors.textMuted} cursor-pointer touch-manipulation hover:bg-surface-hover hover:text-text-primary"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [ Icons.x Icons.SM Icons.Inherit ]
     ]
 
 /// Gemeinsamer Kern von `quietText`, `quietTextFor` und `quietToggle`: Textknopf ohne Rand und Fläche, 12 px gedämpft,
 /// Trefferfläche 48 × 48 px am Handy (auch ein kurzes Wort wie "Heute", ledger-at63w), 36 px hoch ab md. `nowrap`: der
 /// Text bricht nicht um und der Knopf schrumpft nicht in einer Reihe.
-let private textButton (nowrap: bool) (testId: string) (ariaLabel: string option) (text: string) (onClick: unit -> unit) =
+/// Die Schrift eines leisen Textknopfs: gedämpft oder noch leiser (`muted`).
+let private quietColor (muted: bool) = if muted then Colors.textMuted else Colors.textSecondary
+
+let private textButtonIn (muted: bool) (nowrap: bool) (testId: string) (ariaLabel: string option) (text: string) (onClick: unit -> unit) =
     Html.button [
         prop.type' "button"
         prop.custom ("data-testid", testId)
@@ -804,20 +881,26 @@ let private textButton (nowrap: bool) (testId: string) (ariaLabel: string option
         | Some label -> prop.ariaLabel label
         | None -> ()
         prop.className (
-            $"inline-flex items-center justify-center min-h-[48px] min-w-[48px] md:min-h-9 md:min-w-0 px-1 -mr-1 text-xs cursor-pointer touch-manipulation {Colors.textSecondary} hover:text-text-primary transition-colors"
+            $"inline-flex items-center justify-center min-h-[48px] min-w-[48px] md:min-h-9 md:min-w-0 px-1 -mr-1 text-xs cursor-pointer touch-manipulation {quietColor muted} hover:text-text-primary transition-colors"
             + (if nowrap then " shrink-0 whitespace-nowrap" else "")
         )
         prop.onClick (fun _ -> onClick ())
         prop.text text
     ]
 
-/// Ein leiser Textknopf, 12 px gedämpft, ohne Rand und Fläche ("Ausblenden").
+let private textButton = textButtonIn false
+
+/// Ein leiser Textknopf, 12 px gedämpft, ohne Rand und Fläche ("Heute" am Datum beim Erfassen).
 let quietText (testId: string) (text: string) (onClick: unit -> unit) = textButton false testId None text onClick
 
 /// `quietText` als Schalter zwischen zwei Ständen, der in einer Reihe nicht umbricht und nicht schrumpft: „Alle Gruppen
 /// aufklappen“ und „Alle Gruppen zuklappen“ im Kopf eines Reports (budgeting-ys1w7). Den Stand sagt allein der Text,
 /// den der Aufrufer nach dem Stand setzt, ohne `aria-expanded` und `aria-pressed` (wie `pinToggle`).
 let quietToggle (testId: string) (text: string) (onClick: unit -> unit) = textButton true testId None text onClick
+
+/// `quietText` noch leiser in `text-muted`: „Ausblenden“ der Zeile Monatserster am PC (budgeting-xq9zb, Skizze).
+let quietTextMuted (testId: string) (text: string) (onClick: unit -> unit) =
+    textButtonIn true false testId None text onClick
 
 /// Ein leiser Textknopf im Akzent, 12 px, ohne Rand und Fläche: „Bearbeiten“ im Kopf des Blocks „Angepinnt“
 /// (budgeting-w9yt4, Prototyp Version 17 `.xs.c-acc`). Er führt in die Auswahl, ist also Auswahl/Navigation (ADR 0087
