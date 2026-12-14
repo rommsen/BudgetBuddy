@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:17 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h40m
+**Completed:** 1 (first-try PASS: 1, re-dispatched: 0, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** px4n7: 1
+**Commits:** 6 (batch start, Integration b1b4d010, Review-Fixes d4b37dd6 und a8f39d22, Review-Lauf 2288a4ae, Fahrplan)
+**Review-Lauf:** review-frontend, review-design, review-tests; behoben 3, verworfen 4, Kann-Sammlung 2
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 100% product-facing (1 task)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-14 18:17 -- Modeling / Promoted: budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
 
 **Type:** Modeling / Promote
