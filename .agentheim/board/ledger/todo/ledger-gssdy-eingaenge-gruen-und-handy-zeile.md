@@ -1,7 +1,7 @@
 ---
 id: ledger-gssdy
 title: Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-14
