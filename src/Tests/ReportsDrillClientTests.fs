@@ -177,9 +177,12 @@ let entryTests =
                   AskLenaCount = 0
                   WithoutCategoryCount = 2 }
             Expect.equal ((entriesOfPage page).Lines |> List.map (fun e -> e.Date.Day, e.Amount)) [ 20, 2m; 2, 3m ] "Liste"
-            // ledger-gssdy: die Ausgabe steht positiv und bleibt neutral, eine Erstattung wäre grün.
-            Expect.equal ((entriesOfPage { page with Entries = [ view 2 -3m; view 5 4m ] }).Lines |> List.map (fun e -> e.Tone))
-                [ Client.DesignSystem.Money.Incoming; Client.DesignSystem.Money.Outgoing ] "Ton aus der Buchung"
+            // ledger-gssdy: die Ausgabe steht positiv und bleibt neutral, eine Erstattung wäre grün. Eine verworfene
+            // Erstattung ist nicht grün, auch wenn ihr Betrag ein Eingang ist.
+            let removed = { view 9 7m with Removal = Some RemovedAsDuplicate }
+            Expect.equal ((entriesOfPage { page with Entries = [ view 2 -3m; view 5 4m; removed ] }).Lines |> List.map (fun e -> e.Tone))
+                [ Client.DesignSystem.Money.NeutralEntry; Client.DesignSystem.Money.Incoming; Client.DesignSystem.Money.Outgoing ]
+                "Ton aus der Buchung"
 
         testCase "die Anfrage: Kategorie mit Monat, Payee über „Inflow: Ready to Assign“, ohne sie eine Meldung" <| fun () ->
             Expect.equal

@@ -634,8 +634,8 @@ type DrillEntryLine = { Key: string; Date: string; Payee: string; Amount: string
 /// `success-soft`, sonst 500 neutral); die Größe gibt die Zeile.
 let drillEntryAmountClass (tone: Money.EntryTone) : string =
     match tone with
-    | Money.Incoming -> "font-mono tabular-nums whitespace-nowrap font-semibold text-success-soft"
-    | _ -> "font-mono tabular-nums whitespace-nowrap font-medium text-text-primary"
+    | Money.Incoming -> $"font-mono tabular-nums whitespace-nowrap font-semibold {Colors.successSoft}"
+    | _ -> $"font-mono tabular-nums whitespace-nowrap font-medium {Colors.textPrimary}"
 
 /// Die Buchungen eines Betrags: Raster aus Datum (52 px, Mono, gedämpft), Payee (gekürzt) und Betrag (Mono), Linie
 /// unten. Am PC 40 px hoch in 13 px, am Handy (`touch`) 48 px in 14 px (Trefferfläche §4).
