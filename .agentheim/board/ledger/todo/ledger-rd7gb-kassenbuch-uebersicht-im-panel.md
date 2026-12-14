@@ -1,7 +1,7 @@
 ---
 id: ledger-rd7gb
 title: Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
-status: backlog
+status: todo
 type: feature
 context: ledger
 created: 2026-12-14
