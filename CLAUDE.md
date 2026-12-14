@@ -171,6 +171,8 @@ Fixture oder ein Test, läuft das volle Gate. Auf `main` läuft vor dem Integrie
   (`npm run test:sweeps`), ein direkter `git push deploy` läuft ohne sie.
 - `scripts/deploy-rules.sh --clear` löscht alle Regeln der Live-Datenbank und importiert neu:
   nur nach Rückfrage.
+- `scripts/backup-db.sh` sichert die Produktions-Datenbank auf docker-host (`backup`, `list`) und spielt eine
+  Sicherung zurück (`restore`). Stoppt dafür kurz den App-Container: beides nur auf Romans Auftrag.
 - `diary/development.md` ist eingefroren, es kommen keine Einträge mehr dazu.
 
 ### Override (C): Reviews nach jeder Welle, auch am Ende des Laufs
