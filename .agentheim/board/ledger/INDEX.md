@@ -10,7 +10,7 @@ research touching this BC, and concept synthesis pages.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 4
+- **Backlog:** 6
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 196
@@ -61,6 +61,8 @@ research touching this BC, and concept synthesis pages.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **ledger-rd7gb** — Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px (feature) — `backlog/ledger-rd7gb-kassenbuch-uebersicht-im-panel.md`
+- **ledger-gssdy** — Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“ (feature) — `backlog/ledger-gssdy-eingaenge-gruen-und-handy-zeile.md`
 - **ledger-dxxj7** — Kassenbuch führt das Auge (Eingänge grün, Panel mit Kontoübersicht, Rückweg aus dem Detail, Kategorie vor Memo am Handy) (feature) — `backlog/ledger-dxxj7-kassenbuch-fuehrt-das-auge.md`
 - **ledger-k4n2s** — "Kann-Sammlung ledger" (chore) — `backlog/ledger-k4n2s-kann-sammlung-ledger.md`
 - **ledger-p2pgd** — "Angefangene „Neue Buchung“ und Filter gehen beim Wechsel der Sicht still verloren" (bug) — `backlog/ledger-p2pgd-eingabe-und-filter-gehen-still-verloren.md`
