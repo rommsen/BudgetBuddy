@@ -174,12 +174,12 @@ test("[flow:nach-ohne-ynab] Nach dem Umschalten steht auf keiner Seite YNAB, die
   await page.keyboard.press("Escape");
   await page.locator('[data-testid="amount-form"]').waitFor({ state: "detached" });
 
-  // Budget: Monat und Menü, Historie, Kategorien mit offenem Formular.
+  // Budget: Monat und Knopf Kategorien, Historie, Kategorien mit offenem Formular.
   await page.goto(`http://localhost:${port}/#/budget`);
   await page.locator('[data-testid="budget-to-be-budgeted"]').waitFor();
   await expectNoYnab(page, "Budget");
   // budgeting-px4n7: ohne YNAB steht statt des Menüs ⋮ der Knopf „Kategorien verwalten“ im Kopf.
-  const manageCategories = page.getByRole("menuitem", { name: "Kategorien verwalten" }).or(page.getByRole("button", { name: "Kategorien verwalten" })).first();
+  const manageCategories = page.getByRole("button", { name: "Kategorien verwalten" });
   await manageCategories.waitFor();
   assert.equal(await page.getByRole("button", { name: "Weitere Aktionen" }).count(), 0, "Budget: ohne YNAB kein Menü ⋮");
   await manageCategories.click();
