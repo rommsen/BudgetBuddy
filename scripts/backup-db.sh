@@ -16,6 +16,12 @@ set -euo pipefail
 # per `docker cp` aus dem gestoppten Container kopiert, der Container wieder gestartet und
 # auf healthy gewartet. Kein sqlite3 auf dem Host nötig.
 #
+# Der Tailscale-Container hängt per `network_mode: service:budgetbuddy-app` im Netzwerk der
+# App. Startet die App neu, bekommt sie ein neues Netzwerk, Tailscale bleibt im alten und BB
+# ist über das Tailnet nicht mehr erreichbar, obwohl die App healthy meldet. Deshalb startet
+# das Skript Tailscale nach jedem Start der App mit neu und prüft danach den Abruf über die
+# Tailnet-Adresse (Fehler beim Backup am 14.12.2026).
+#
 # Die Sicherungen liegen auf docker-host unter ~/budgetbuddy-backups/ (Datei je Sicherung,
 # etwa 50 MB, kein automatisches Löschen). Mit --local kommt eine Kopie nach
 # ~/my_apps/budgetbuddy-backups/ auf diesem Rechner, außerhalb des Repos: die Datei enthält
@@ -40,6 +46,7 @@ remote() {
     ssh -o BatchMode=yes "$HOST" bash -s -- "$@" <<'REMOTE'
 set -euo pipefail
 CONTAINER="budgetbuddy-app"
+TAILSCALE="tailscale_budgetbuddy"
 DB="/app/data/budgetbuddy.db"
 DIR="$HOME/budgetbuddy-backups"
 mkdir -p "$DIR"
@@ -58,6 +65,33 @@ wait_healthy() {
     return 1
 }
 
+# App starten und Tailscale neu in ihr Netzwerk holen.
+start_app() {
+    docker start "$CONTAINER" >/dev/null
+    docker restart "$TAILSCALE" >/dev/null
+}
+
+# BB über die Tailnet-Adresse abrufen, wie es ein Browser tut. Die Adresse kommt aus
+# Tailscale selbst, damit der Tailnet-Name nicht im Repo steht.
+wait_reachable() {
+    url=""
+    for _ in $(seq 1 60); do
+        if [ -z "$url" ]; then
+            name=$(docker exec "$TAILSCALE" tailscale status --json --peers=false 2>/dev/null \
+                | sed -n 's/.*"DNSName": *"\([^"]*\)\.".*/\1/p' | head -n 1 || true)
+            [ -n "$name" ] && url="https://$name/"
+        fi
+        if [ -n "$url" ] && curl -sf -o /dev/null -m 5 "$url"; then
+            echo "==> Über Tailscale erreichbar: $url"
+            return 0
+        fi
+        sleep 2
+    done
+    echo "FEHLER: BB nach 120 s über Tailscale nicht erreichbar (${url:-Adresse unbekannt})." >&2
+    echo "        Prüfen: docker logs $TAILSCALE, notfalls docker restart $TAILSCALE" >&2
+    return 1
+}
+
 is_sqlite() {
     [ "$(head -c 15 "$1")" = "SQLite format 3" ]
 }
@@ -70,10 +104,10 @@ copy_out() {
     fi
     echo "==> Stoppe $CONTAINER für die Kopie..."
     docker stop "$CONTAINER" >/dev/null
-    trap 'docker start "$CONTAINER" >/dev/null || true' EXIT
+    trap 'start_app || true' EXIT
     docker cp "$CONTAINER:$DB" "$target"
     chmod 600 "$target"
-    docker start "$CONTAINER" >/dev/null
+    start_app
     trap - EXIT
     if ! is_sqlite "$target"; then
         echo "FEHLER: $target ist keine SQLite-Datei." >&2
@@ -81,6 +115,7 @@ copy_out() {
     fi
     echo "==> Gesichert: $target ($(du -h "$target" | cut -f1))"
     wait_healthy
+    wait_reachable
 }
 
 case "$1" in
@@ -99,12 +134,13 @@ case "$1" in
         copy_out "$(date +%Y%m%d-%H%M%S)-vor-restore.db"
         echo "==> Stoppe $CONTAINER und spiele $2 zurück..."
         docker stop "$CONTAINER" >/dev/null
-        trap 'docker start "$CONTAINER" >/dev/null || true' EXIT
+        trap 'start_app || true' EXIT
         docker cp "$source" "$CONTAINER:$DB"
-        docker start "$CONTAINER" >/dev/null
+        start_app
         trap - EXIT
         echo "==> Zurückgespielt: $2"
         wait_healthy
+        wait_reachable
         ;;
 esac
 REMOTE
