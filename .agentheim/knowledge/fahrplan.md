@@ -4,7 +4,7 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-14 21:10. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
+Zuletzt aktualisiert: 2026-12-14 20:12. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
 `main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
 13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,

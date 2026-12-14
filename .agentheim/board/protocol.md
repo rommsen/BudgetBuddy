@@ -5,6 +5,25 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 20:12 -- Work session ended
+
+**Type:** Work / Session end
+**Duration:** 1h00m
+**Completed:** 2 (first-try PASS: 1, re-dispatched: 1, skipped: 0)
+**Bounced:** 0
+**Failed:** 0
+**Escalated after verification:** 0
+**Lost-result re-dispatches:** 0
+**Lost-result escalations:** 0
+**Dispatches:** j0n8b: 2, y63wj: 1
+**Commits:** 7 (batch start b9da52d2, Integration 02ce23e7 und 6fe5e1d9, Review-Fixes 6a8971c8 und 35a6f42a, Review-Lauf e55262fe, Fahrplan 734f989c)
+**Review-Lauf:** review-backend, review-frontend, review-design, review-tests; behoben 12, verworfen 5, Kann-Sammlung design-system 3
+**Vision-conformance:** none — batch aligns with vision
+**Batch mix:** 50% product-facing / 50% harness (2 tasks)
+**Carry-over:** none — working tree clean
+
+---
+
 ## 2026-12-14 20:11 -- Review-Lauf: b9da52d2..6fe5e1d9 (design-system-y63wj, budgeting-j0n8b)
 
 **Type:** Review / Review-Lauf
