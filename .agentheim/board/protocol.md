@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 16:58 -- Modeling / Refined: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+
+**Type:** Modeling / Refine
+**BC:** budgeting
+**Status after:** todo
+**Summary:** Roman: Symbol am Handy, Symbol und Text „Kategorien“ am PC; Weg mit YNAB bleibt unverändert („ynab ist aus“). Kriterien für Knopf, neues Symbol mit Styleguide-Eintrag, reine Auswahlfunktion mit .NET-Test, Layout-Sweep mit gesetztem WithoutYnabSince (kein neuer Zustand) und einen Blick von Roman.
+
+---
+
 ## 2026-12-14 16:52 -- Capture / Captured: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
 
 **Type:** Capture
