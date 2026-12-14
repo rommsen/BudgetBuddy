@@ -928,10 +928,24 @@ let entryFormTests =
 // categorization-enp54 (Bug): seit dem Umbau auf den Tab „Regeln“ (categorization-n3sxw, ledger-hg5m5) prüfte das
 // Formular aus einer Buchung das Muster nicht mehr gegen diese Buchung, Roman sah erst beim nächsten Import, ob die
 // Regel greift. Jetzt steht über „Muster testen“ eine eigene Zeile mit dem Urteil, Payee und Memo getrennt.
+/// Führt `update` mit einem Ersatz für `testRuleOnEntry` aus, lässt das Cmd ablaufen und gibt die Argumente der Aufrufe
+/// zurück (jeder antwortet sofort mit „greift“).
+let private entryCallsOf (msg: Msg) (model: Model) =
+    let calls = System.Collections.Concurrent.ConcurrentQueue<string * PatternType * TargetField * string * string>()
+    let ports = { livePorts with TestOnEntry = fun args -> async { calls.Enqueue args; return Ok true } }
+    let _, cmd, _ = updateWith ports msg model
+    let answered = new System.Collections.Concurrent.BlockingCollection<Msg>()
+    cmd |> List.iter (fun effect -> effect answered.Add)
+    for _ in cmd do
+        let mutable m = Unchecked.defaultof<Msg>
+        if not (answered.TryTake(&m, 5000)) then failtest "Aufruf ohne Antwort"
+    List.ofSeq calls
+
 [<Tests>]
 let entryCheckTests =
     let entryId = Guid.Parse "0195f700-0000-7000-8000-0000000000e1"
-    let opened, openCmd, _ = update (EntryRuleRequested (entryId, " Rewe ", "Kartenzahlung Wochenmarkt", None)) shown
+    let openMsg = EntryRuleRequested (entryId, " Rewe ", "Kartenzahlung Wochenmarkt", None)
+    let opened = step openMsg shown
     let requestA = { Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; Payee = "Rewe"; Memo = "Kartenzahlung Wochenmarkt" }
     let checkOf (model: Model) = (panelOf model).EntryCheck
     let lineOf (model: Model) = entryCheckLine (checkOf model)
@@ -940,7 +954,7 @@ let entryCheckTests =
         // weitere Eingabe das vorbelegte Muster gegen Payee und Memo und zeigt das Urteil (vor dem Fix: keine Zeile).
         test "Beim Öffnen aus einer Buchung läuft die Prüfung gegen Payee und Memo, ihr Urteil steht in der Zeile" {
             Expect.equal (checkOf opened) (CheckingEntry requestA) "läuft"
-            Expect.isNonEmpty openCmd "Anfrage geht hinaus"
+            Expect.equal (entryCallsOf openMsg shown) [ ("Rewe", Contains, Payee, "Rewe", "Kartenzahlung Wochenmarkt") ] "Anfrage geht hinaus"
             Expect.equal (lineOf opened) (Some (HintLine "Wird geprüft…")) "währenddessen"
             Expect.equal (lineOf (step (EntryTested (requestA, Ok true)) opened)) (Some (MatchLine "Greift auf diese Buchung")) "greift"
             Expect.equal (lineOf (step (EntryTested (requestA, Ok false)) opened)) (Some (NoMatchLine "Greift nicht auf diese Buchung")) "greift nicht"
@@ -983,6 +997,27 @@ let entryCheckTests =
             // Wie beim Muster-Test: nach einem Netzfehler prüft dieselbe Eingabe neu.
             let _, cmd, _ = update (PatternEntered "Rewe") (step (EntryTestLost requestA) opened)
             Expect.isNonEmpty cmd "neu geprüft"
+        }
+        // Schutz gegen doppelte Anfragen in `recheckEntry`: dieselbe Eingabe fragt nach einem Urteil und während einer
+        // laufenden Prüfung nicht noch einmal, nach einem Serverfehler schon.
+        test "Dieselbe Eingabe fragt nach einem Urteil nicht noch einmal" {
+            for answer in [ EntryTested (requestA, Ok true); EntryTested (requestA, Ok false)
+                            EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt"))) ] do
+                let answered = step answer opened
+                let after, cmd, _ = update (PatternEntered "Rewe") answered
+                Expect.isEmpty cmd $"keine Anfrage nach %A{answer}"
+                Expect.equal (checkOf after) (checkOf answered) "Urteil bleibt"
+        }
+        test "Dieselbe Eingabe prüft nach einem Serverfehler neu" {
+            let failed = step (EntryTested (requestA, Error (RulesError.DatabaseError ("test", "weg")))) opened
+            let after, cmd, _ = update (PatternEntered "Rewe") failed
+            Expect.isNonEmpty cmd "neu geprüft"
+            Expect.equal (checkOf after) (CheckingEntry requestA) "läuft"
+        }
+        test "Während einer Prüfung schickt dieselbe Eingabe keine zweite Anfrage" {
+            let after, cmd, _ = update (PatternEntered "Rewe") opened
+            Expect.isEmpty cmd "keine zweite Anfrage"
+            Expect.equal (checkOf after) (CheckingEntry requestA) "läuft weiter"
         }
         // Review-Fund (categorization-enp54): ein zweites „Regel anlegen“ an derselben Buchung ließ nach einem Netz- oder
         // Serverfehler den Fehler stehen und prüfte nicht neu. Jetzt prüft es neu, der Entwurf bleibt; nach einem Urteil
