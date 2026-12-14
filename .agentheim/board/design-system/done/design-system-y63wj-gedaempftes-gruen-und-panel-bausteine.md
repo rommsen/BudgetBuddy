@@ -1,7 +1,7 @@
 ---
 id: design-system-y63wj
 title: Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
-status: doing
+status: done
 type: feature
 context: design-system
 created: 2026-12-14
@@ -134,3 +134,20 @@ Diese Task baut nur Bausteine, Styleguide und `/styleguide`. Keine Seite setzt s
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Outcome
+
+Bausteine für Budget und Kassenbuch nach der Skizze „Auge führen“ (Stufe „gedämpft“), noch ohne Einsatz auf einer Seite. `./verify.sh`: `VERIFY: PASS` (dotnet 7314 grün, node 469 grün, beide Wächter).
+
+- **Token** (`src/Client/styles.css`): `--color-success-soft: #78dc90` direkt unter `--color-success` mit dem geforderten Kommentar; Klasse `Colors.successSoft` (`src/Client/DesignSystem/Tokens.fs`). Dazu `Backgrounds.success` (`bg-success`) für den grünen Knopf.
+- **Pillen-Flächen**, nachgerechnet je Kanal als `bg-card + p · (Farbe − bg-card)`, gerundet: 11 % `success` (`#5be479`) auf `bg-card` (`#111128`) ergibt 17+8,14 / 17+23,21 / 40+8,91 = 25 / 40 / 49 = `#192831`; 12 % `error` (`#fd4f75`) auf `bg-card` ergibt 17+28,32 / 17+7,44 / 40+9,24 = 45 / 24 / 49 = `#2d1831`. Tokens `--color-pill-success-fill` und `--color-pill-error-fill` (kein Präfix `surface-`). Kontrast: `success-soft` auf der grünen Fläche 8,95:1, `error` auf der roten 5,09:1, `text-muted` auf der grünen 4,35:1 (deshalb nicht unter `surface-`), `on-accent` auf `success` 12,09:1, `success-soft` gegen die Flächen 9,52:1 bis 11,73:1.
+- **Wächter** (`scripts/contrast-guard.test.mjs`): `success-soft` in `textRolle` mit Grund; neue Klassen `flaechePilleGruen` („Fläche nur für success-soft“) und `flaechePilleRot` („Fläche nur für error“) mit je einem Test 4,5:1; Test „Text auf dem Grün (on-accent) hat mindestens 4,5:1“; Gegenprobe „text-muted auf der grünen Pillen-Fläche fällt unter 4,5:1 und wird gemeldet“. Die Prüfung, dass keine Klasse leer ist, deckt jetzt auch `flaecheAusreisser` und die beiden Pillen-Klassen ab.
+- **`Money.availablePill amount currency`** mit dem Typ `AvailableTone = HasMoney | Zero | Minus` und der reinen Funktion `Money.availableTone`, Klassen je Ton in `Money.availablePillToneClass` (`src/Client/DesignSystem/Money.fs`). Mono 600, `tabular-nums`, ohne „+“, mit €, `whitespace-nowrap`, 14 px (`FontSizes.sm`); am Handy `px-2.5 py-1 rounded-[13px]`, ab `md` `md:py-[3px] md:rounded-xl`. Kanten als `ring-1 ring-inset ring-success/32` bzw. `ring-error/40` (im gebauten CSS geprüft). Test unter .NET: `src/Tests/AvailablePillTests.fs` (0,01 / 0 / -0,01).
+- **`Button.SuccessFill`** (`src/Client/DesignSystem/Button.fs`): `bg-success`, `text-on-accent`, halbfett über `Button.view`, ohne Glow, Hover `brightness-110` und `-translate-y-0.5` wie `Primary`, Fokusring global. Der Name `Success` ging nicht, weil er `IconColor.Success` verdeckt und `ErrorDisplay.fs` dann nicht mehr übersetzt.
+- **`Detail.backRow label closeLabel onBack`** (`src/Client/DesignSystem/Detail.fs`): Zeile `justify-between` mit `px-4 pt-3.5 pb-1` wie die übrigen Köpfe; links „‹ <label>“, ab `md` 36 px hoch, `pl-2 pr-3`, `rounded-lg`, `Borders.default'`, `FontSizes.compact`, `Colors.accent`, Hover `bg-surface-hover`; rechts `Icons.x` in `text-secondary`, ab `md` 36 × 36 px, `aria-label` = `closeLabel`, `title` „Schließen“. Unter `md` je 48 px. Test-Ids `detail-back` und `detail-back-close`.
+- **`Stats.panelFigure label value`** (`src/Client/DesignSystem/Stats.fs`): `surface-card`, `border-subtle`, `Radius.tile` (10 px), `px-3.5 py-3`, ohne Hover; Bezeichnung `FontSizes.xs` (12 px) `text-secondary`; Wert `mt-1`, Mono 600, `FontSizes.sheetTitle` (17 px), Grundfarbe `text-primary`, der Aufrufer färbt über sein eigenes Element.
+- **Styleguide** (`standards/frontend/styleguide.md`): §2 Zeile Grün (Bedeutung und Token-Spalte), Absatz Kontrast (Pillen-Flächen mit ihrer einen Schriftfarbe, Test für Text auf dem Grün); §5 Money (`availablePill`, wann nicht: Picker, Inspektor, Verschieben behalten `available`), Button (`SuccessFill`, wann nicht), Detail (`backRow`, wann nicht), Stats (`panelFigure`, wann nicht).
+- **`/styleguide`** (`src/Client/Components/Styleguide/View.fs`): Money mit der Pille in drei Tönen (Größe folgt der Breite, deshalb je ein Screenshot bei 1440 und 412 px), Button „Grün gefüllt“ mit „Verteilen“, im Detail-Kopf `backRow` mit „Dezember 2026“ und „Übersicht“, Stats mit `panelFigure` neutral und in `success-soft`. Beträge sind ausgedacht, nichts aus der Skizze.
+- **Vergleich mit der Skizze**: Screenshots unter `/private/tmp/claude-501/s/152183420116/scratchpad/y63wj/` (`pc-pille.png`, `handy-pille.png`, `pc-knopf.png`, `pc-rueckweg.png`, `pc-rueckweg2.png`, `pc-kachel.png`, dazu die Handy-Fassungen) neben `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/Main.png` (Pille, „Verteilen“, Kacheln) und `KassenbuchPcDetail.png` („‹ Übersicht“ mit Schließen). Abweichungen nur die beiden erlaubten: Pillen-Flächen deckend statt `rgba`, Schließen mit `Icons.x` statt „✕“. Auf `/styleguide` liegen die Pillen auf `bg-app`, nicht auf einer Zeile der Liste; das betrifft nur die Vorführung.
+- Layout-Sweep: kein neuer Zustand, keine Seite geändert; `npm run test:sweeps` nicht gelaufen.
+- ADR: Nachtrag zu ADR 0087 Punkt 1 im ADRS-Block (Ersatz der bestehenden Datei, keine neue Nummer).

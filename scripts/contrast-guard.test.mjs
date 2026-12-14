@@ -144,11 +144,19 @@ const CLASSES = {
       "--color-success": "Erfolg",
       "--color-info": "Hinweis",
       "--color-attention-soft": "Betrag in einer gelb hinterlegten Zelle des Reports (budgeting-jjy6p)",
+      "--color-success-soft": "Grün gedämpft: Geld da in der Pille Verfügbar, Eingänge im Kassenbuch (design-system-y63wj)",
     },
   },
   // budgeting-jjy6p: die gelb hinterlegte Zelle eines Ausreißers im Report trägt nur den Betrag in attention-soft.
   flaecheAusreisser: {
     tokens: { "--color-surface-report-outlier": "Ausreißer im Report, Betrag darauf nur in attention-soft (budgeting-jjy6p)" },
+  },
+  // design-system-y63wj: die Pille Verfügbar trägt auf ihrer Fläche nur den Betrag in genau einer Schriftfarbe.
+  flaechePilleGruen: {
+    tokens: { "--color-pill-success-fill": "Fläche nur für success-soft: Pille Verfügbar mit Geld da (design-system-y63wj)" },
+  },
+  flaechePilleRot: {
+    tokens: { "--color-pill-error-fill": "Fläche nur für error: Pille Verfügbar im Minus (design-system-y63wj)" },
   },
   rand: { tokens: { "--color-border-strong": "Rand eines Bedienelements (WCAG 1.4.11)" } },
   flag: { prefix: "--color-flag-" },
@@ -175,7 +183,7 @@ test("Jeder --color-* aus @theme steht in genau einer Klasse", () => {
   assert.deepEqual(ambiguous, [], `in mehr als einer Klasse: ${ambiguous.join(", ")}`);
   const stale = Object.values(CLASSES).flatMap((c) => Object.keys(c.tokens ?? {})).filter((t) => !themeTokens.includes(t));
   assert.deepEqual(stale, [], "in CLASSES, aber nicht in @theme");
-  for (const k of ["flaeche", "flaecheTextPrimary", "textRolle", "rand", "flag"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
+  for (const k of ["flaeche", "flaecheTextPrimary", "flaecheAusreisser", "flaechePilleGruen", "flaechePilleRot", "textRolle", "rand", "flag"]) assert.ok(byClass.get(k).length > 0, `Klasse ${k} ist leer`);
 });
 
 test("Jeder geprüfte Farbwert ist in styles.css genau einmal deklariert", () => {
@@ -199,6 +207,16 @@ test("attention-soft hat mindestens 4,5:1 auf der Zelle eines Ausreißers", () =
   assert.deepEqual(bad, [], show(bad));
 });
 
+test("success-soft hat mindestens 4,5:1 auf der Fläche der Pille mit Geld da", () => {
+  const bad = failures(props, ["--color-success-soft"], byClass.get("flaechePilleGruen"), 4.5);
+  assert.deepEqual(bad, [], show(bad));
+});
+
+test("error hat mindestens 4,5:1 auf der Fläche der Pille im Minus", () => {
+  const bad = failures(props, ["--color-error"], byClass.get("flaechePilleRot"), 4.5);
+  assert.deepEqual(bad, [], show(bad));
+});
+
 test("Ränder von Bedienelementen haben mindestens 3:1 gegen jede Fläche", () => {
   const bad = failures(props, byClass.get("rand"), SURFACES, 3);
   assert.deepEqual(bad, [], show(bad));
@@ -207,6 +225,11 @@ test("Ränder von Bedienelementen haben mindestens 3:1 gegen jede Fläche", () =
 test("Der Text auf dem Akzent (on-accent = bg-app) hat mindestens 4,5:1", () => {
   assert.equal(resolveHex(props, "--color-on-accent"), resolveHex(props, "--bg-app"), "on-accent ist bg-app");
   const bad = failures(props, ["--color-on-accent"], ["--color-accent"], 4.5);
+  assert.deepEqual(bad, [], show(bad));
+});
+
+test("Text auf dem Grün (on-accent) hat mindestens 4,5:1", () => {
+  const bad = failures(props, ["--color-on-accent"], ["--color-success"], 4.5);
   assert.deepEqual(bad, [], show(bad));
 });
 
@@ -222,6 +245,13 @@ test("Gegenprobe: border-strong als Textfarbe fällt auf bg-hover unter 4,5:1 un
   const bad = failures(probe, ["--color-probe"], ["--bg-hover"], 4.5);
   assert.equal(bad.length, 1, "der zu dunkle Wert muss gemeldet werden");
   assert.ok(bad[0].ratio < 4.5 && bad[0].ratio > 3, `Verhältnis ${bad[0].ratio}`);
+});
+
+// Gegenprobe zur Pille: text-muted fällt auf der grünen Pillen-Fläche unter 4,5:1. Deshalb steht die Fläche nicht
+// unter dem Präfix surface- und trägt nur success-soft (design-system-y63wj).
+test("Gegenprobe: text-muted auf der grünen Pillen-Fläche fällt unter 4,5:1 und wird gemeldet", () => {
+  const bad = failures(props, ["--color-text-muted"], ["--color-pill-success-fill"], 4.5);
+  assert.equal(bad.length, 1, "text-muted auf der Pillen-Fläche muss gemeldet werden");
 });
 
 test("Gegenprobe: bekannte Verhältnisse nach WCAG 2", () => {

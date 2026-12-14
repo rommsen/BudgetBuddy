@@ -17,6 +17,8 @@
   --color-error: #fd4f75;
   /* Grün: gelungen (Rückmeldung, alles erledigt). */
   --color-success: #5be479;
+  /* Grün gedämpft: Geld da in der Spalte Verfügbar des Budgets, Eingänge im Kassenbuch (design-system-y63wj). */
+  --color-success-soft: #78dc90;
   /* Blau: Hinweis. */
   --color-info: #7ab8ff;
 
@@ -58,6 +60,12 @@
   --color-surface-report-total-running: #191933;
   --color-surface-report-outlier: #2f2b35;
   --color-attention-soft: #ecdcb5;
+  /* Fläche der Pille Verfügbar (design-system-y63wj, Skizze Stufe „gedämpft“): deckend gemischt auf bg-card, damit
+     scripts/contrast-guard.test.mjs sie prüft. Geld da 11 % success auf bg-card (#192831), Schrift nur success-soft;
+     Minus 12 % error auf bg-card (#2d1831), Schrift nur error. Kein Präfix surface-, weil text-muted darauf unter
+     4,5:1 fällt. */
+  --color-pill-success-fill: #192831;
+  --color-pill-error-fill: #2d1831;
   /* Balken je Monat im Sheet einer Zeile des Reports (budgeting-rp097, Skizze Board D): ein voller Monat, der laufende
      dunkler. Ein Ausreißer nimmt attention. */
   --color-report-bar: #4b5b8a;

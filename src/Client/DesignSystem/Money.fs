@@ -206,6 +206,40 @@ let available (amount: decimal) (currency: string) =
         prop.text (formatAmountText false true amount currency)
     ]
 
+/// Ton der Pille Verfügbar (design-system-y63wj): Geld da über 0, gedämpft bei genau 0, Minus unter 0.
+type AvailableTone =
+    | HasMoney
+    | Zero
+    | Minus
+
+/// Der Ton der Pille aus dem Betrag. Rein, die View ruft es nur auf.
+let availableTone (amount: decimal) : AvailableTone =
+    if amount > 0m then HasMoney
+    elif amount < 0m then Minus
+    else Zero
+
+/// Klassen der Pille je Ton (Skizze „Auge führen“, Stufe „gedämpft“): Geld da in `success-soft` auf der grünen
+/// Pillen-Fläche mit Kante innen 1 px `success` 32 %, 0 in `text-muted` auf `surface-elevated` ohne Kante, Minus in
+/// `error` auf der roten Pillen-Fläche mit Kante innen 1 px `error` 40 %. Die Flächen prüft der Kontrast-Wächter
+/// jeweils nur für ihre eine Schriftfarbe.
+let availablePillToneClass (tone: AvailableTone) : string =
+    match tone with
+    | HasMoney -> $"bg-pill-success-fill {Colors.successSoft} ring-1 ring-inset ring-success/32"
+    | Zero -> $"bg-surface-elevated {Colors.textMuted}"
+    | Minus -> $"bg-pill-error-fill {Colors.error} ring-1 ring-inset ring-error/40"
+
+/// Pille Verfügbar, nur in der Spalte Verfügbar der Budget-Liste (design-system-y63wj). Mono 600, `tabular-nums`, ohne
+/// „+“, mit Währung, nie gekürzt. 14 px; am Handy 4 px oben und unten, 10 px seitlich, Radius 13 px; ab `md` 3 px und
+/// 10 px, Radius 12 px. Picker, Inspektor und Verschieben behalten `available`.
+let availablePill (amount: decimal) (currency: string) =
+    Html.span [
+        prop.className (
+            $"inline-block font-mono font-semibold tabular-nums whitespace-nowrap {FontSizes.sm} px-2.5 py-1 rounded-[13px] " +
+            $"md:py-[3px] md:rounded-xl {availablePillToneClass (availableTone amount)}"
+        )
+        prop.text (formatAmountText false true amount currency)
+    ]
+
 /// "Verfügbar danach": fett, rot unter 0, grün bei genau 0, sonst neutral.
 let afterAmount (amount: decimal) (currency: string) =
     let color =

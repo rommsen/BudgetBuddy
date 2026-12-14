@@ -23,6 +23,9 @@ type ButtonVariant =
     /// Wie `Outline`, aber mit Rand und Schrift im Akzent (Auswahl, ADR 0087 Punkt 2): der Knopf „Filter (n)“ im
     /// Kassenbuch, solange Filter gesetzt sind (ledger-d9z3n, Prototyp Version 17).
     | OutlineSelected
+    /// Grün gefüllt, Schrift dunkel (`on-accent`), ohne Glow (design-system-y63wj, Skizze „Auge führen“). Einziger
+    /// Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent (ADR 0087 Nachtrag 2026-12-14).
+    | SuccessFill
 
 /// Button size variants
 type ButtonSize =
@@ -124,6 +127,8 @@ let private variantToClass = function
         $"bg-transparent border {Borders.strong} text-text-primary hover:bg-surface-hover active:scale-[0.98]"
     | OutlineSelected ->
         $"bg-transparent border {Borders.accent} {Colors.accent} [&_svg]:text-accent hover:bg-surface-hover active:scale-[0.98]"
+    | SuccessFill ->
+        $"{Backgrounds.success} {Colors.onAccent} {Colors.onAccentSvg} border-none hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98]"
 
 /// Setzt der Aufrufer in `ClassName` eine eigene Anzeige-Klasse ohne Breakpoint (z. B. `hidden` in `hidden md:inline-flex`)?
 /// Dann entfällt das feste `inline-flex`: Tailwind 4 ordnet Utilities im erzeugten CSS,
