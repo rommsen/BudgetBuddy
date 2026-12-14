@@ -59,6 +59,12 @@ type TestLine =
     | MatchLine of string
     | NoMatchLine of string
     | FaultLine of string
+    /// Ein Treffer, der beim Import nicht wirkt (die Regel ist aus): neutral wie „Passt nicht“, kein Grün.
+    | InactiveMatchLine of string
+
+/// Die Zeile „Greift auf diese Buchung“: Text und Ton, `Dimmed` solange eine neue Prüfung läuft und das letzte Urteil
+/// stehen bleibt.
+type EntryCheckLine = { Line: TestLine; Dimmed: bool }
 
 let private checkingText = "Wird geprüft…"
 
@@ -78,11 +84,20 @@ let testLine (test: PatternTest) : TestLine =
     | Tested (_, verdict) -> verdictLine "Passt" "Passt nicht" verdict
 
 /// Die Zeile „Greift auf diese Buchung“ im Formular aus einer Buchung (categorization-enp54); ohne Prüfung keine Zeile.
-let entryCheckLine (check: EntryCheck) : TestLine option =
+/// `enabled`: der Schalter „Regel aktiv“. Ist die Regel aus, bleibt das Urteil mit dem Zusatz „Regel ist aus“ und
+/// ohne Grün stehen, denn beim Import greift sie dann nicht. Während einer neuen Prüfung steht das letzte Urteil
+/// gedämpft da, „Wird geprüft…“ nur, wenn es noch keins gibt.
+let entryCheckLine (enabled: bool) (check: EntryCheck) : EntryCheckLine option =
+    let off = if enabled then "" else ", Regel ist aus"
+    let lineOf verdict =
+        match verdict with
+        | Matches when not enabled -> InactiveMatchLine $"Greift auf diese Buchung{off}"
+        | _ -> verdictLine $"Greift auf diese Buchung{off}" $"Greift nicht auf diese Buchung{off}" verdict
     match check with
     | NoEntryCheck -> None
-    | CheckingEntry _ -> Some (HintLine checkingText)
-    | EntryChecked (_, verdict) -> Some (verdictLine "Greift auf diese Buchung" "Greift nicht auf diese Buchung" verdict)
+    | CheckingEntry (_, None) -> Some { Line = HintLine checkingText; Dimmed = false }
+    | CheckingEntry (_, Some previous) -> Some { Line = lineOf previous; Dimmed = true }
+    | EntryChecked (_, verdict) -> Some { Line = lineOf verdict; Dimmed = false }
 
 let editorTitle (editor: Editor) =
     match editor with
@@ -361,23 +376,26 @@ let private segmentsFor (testId: string) (ariaLabel: string) (options: ('a * str
                   KeepsFocus = true
                   Disabled = disabled } ]
 
-/// `spacing`: der Abstand nach oben; unter einem Feld `mt-1.5`, als eigene Zeile im Formular keiner (dort gilt `gap-3`).
-let private lineView (testId: string) (spacing: string) (line: TestLine) =
+/// Eine Zeile unter einem Feld (`mt-1.5` wie der Fehler zum Muster). `dimmed`: eine Prüfung läuft, das letzte Urteil
+/// steht gedämpft (`opacity-60` wie eine laufende Aktion in `Feedback`).
+let private lineView (testId: string) (dimmed: bool) (line: TestLine) =
     let className, text =
         match line with
         | HintLine t -> ListRoles.muted, t
         | MatchLine t -> $"text-xs {Colors.success}", t
         // „Passt nicht“ ist ein Urteil, kein Fehler: neutral (Entscheidung Roman 2026-11-13).
-        | NoMatchLine t -> ListRoles.secondary, t
+        | NoMatchLine t
+        | InactiveMatchLine t -> ListRoles.secondary, t
         | FaultLine t -> $"text-xs {Colors.error}", t
     Html.p [
         prop.custom ("data-testid", testId)
         prop.custom ("aria-live", "polite")
-        prop.className ([ spacing; "px-0.5"; className ] |> List.filter (fun c -> c <> "") |> String.concat " ")
+        if dimmed then prop.custom ("aria-busy", true)
+        prop.className ([ "mt-1.5"; "px-0.5"; className; (if dimmed then "opacity-60" else "") ] |> List.filter (fun c -> c <> "") |> String.concat " ")
         prop.text text
     ]
 
-let private testLineView (test: PatternTest) = lineView "rule-test-result" "mt-1.5" (testLine test)
+let private testLineView (test: PatternTest) = lineView "rule-test-result" false (testLine test)
 
 /// Die Auswahl der Kategorie, im Popover am PC und im Sheet am Handy dieselbe.
 let private pickerPropsFor (model: Model) (panel: Panel) (dispatch: Msg -> unit) : CategoryPicker.CategoryPickerProps =
@@ -450,15 +468,18 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                                 DescribedBy = (if patternError.IsSome then Some "rule-pattern-error" else None)
                         }
                     )
-                    match patternError with
-                    | Some reason ->
+                    // Unter dem Muster der Fehler beim Speichern oder, aus einer Buchung, ob die Regel auf sie greift
+                    // (categorization-enp54). Der Fehler hat Vorrang: er nennt, was am Muster zu ändern ist.
+                    match patternError, entryCheckLine draft.Enabled panel.EntryCheck with
+                    | Some reason, _ ->
                         Html.p [
                             prop.id "rule-pattern-error"
                             prop.custom ("data-testid", "rule-pattern-error")
                             prop.className $"mt-1.5 px-0.5 text-xs {Colors.error}"
                             prop.text reason
                         ]
-                    | None -> ()
+                    | None, Some entry -> lineView "rule-entry-check" entry.Dimmed entry.Line
+                    | None, None -> ()
                 ]
             ]
             Html.div [
@@ -491,10 +512,6 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                 prop.custom ("data-testid", "rule-enabled")
                 prop.children [ Input.toggle draft.Enabled (EnabledSwitched >> dispatch) (Some "Regel aktiv") ]
             ]
-            // Über „Muster testen“ das Urteil für die Buchung, aus der das Formular kommt (categorization-enp54).
-            match entryCheckLine panel.EntryCheck with
-            | Some line -> lineView "rule-entry-check" "" line
-            | None -> ()
             Html.div [
                 prop.children [
                     labelled "Muster testen" (

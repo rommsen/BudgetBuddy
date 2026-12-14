@@ -927,7 +927,7 @@ let entryFormTests =
 
 // categorization-enp54 (Bug): seit dem Umbau auf den Tab „Regeln“ (categorization-n3sxw, ledger-hg5m5) prüfte das
 // Formular aus einer Buchung das Muster nicht mehr gegen diese Buchung, Roman sah erst beim nächsten Import, ob die
-// Regel greift. Jetzt steht über „Muster testen“ eine eigene Zeile mit dem Urteil, Payee und Memo getrennt.
+// Regel greift. Jetzt steht unter dem Feld „Muster“ eine eigene Zeile mit dem Urteil, Payee und Memo getrennt.
 /// Führt `update` mit einem Ersatz für `testRuleOnEntry` aus, lässt das Cmd ablaufen und gibt die Argumente der Aufrufe
 /// zurück (jeder antwortet sofort mit „greift“).
 let private entryCallsOf (msg: Msg) (model: Model) =
@@ -948,12 +948,13 @@ let entryCheckTests =
     let opened = step openMsg shown
     let requestA = { Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; Payee = "Rewe"; Memo = "Kartenzahlung Wochenmarkt" }
     let checkOf (model: Model) = (panelOf model).EntryCheck
-    let lineOf (model: Model) = entryCheckLine (checkOf model)
+    let viewOf (model: Model) = entryCheckLine (panelOf model).Draft.Enabled (checkOf model)
+    let lineOf (model: Model) = viewOf model |> Option.map (fun view -> view.Line)
     testList "Regeln: Greift auf diese Buchung" [
         // GIVEN eine Buchung mit Payee und Memo WHEN Roman an ihr „Regel anlegen“ tippt THEN prüft das Formular ohne
         // weitere Eingabe das vorbelegte Muster gegen Payee und Memo und zeigt das Urteil (vor dem Fix: keine Zeile).
         test "Beim Öffnen aus einer Buchung läuft die Prüfung gegen Payee und Memo, ihr Urteil steht in der Zeile" {
-            Expect.equal (checkOf opened) (CheckingEntry requestA) "läuft"
+            Expect.equal (checkOf opened) (CheckingEntry (requestA, None)) "läuft"
             Expect.equal (entryCallsOf openMsg shown) [ ("Rewe", Contains, Payee, "Rewe", "Kartenzahlung Wochenmarkt") ] "Anfrage geht hinaus"
             Expect.equal (lineOf opened) (Some (HintLine "Wird geprüft…")) "währenddessen"
             Expect.equal (lineOf (step (EntryTested (requestA, Ok true)) opened)) (Some (MatchLine "Greift auf diese Buchung")) "greift"
@@ -965,7 +966,7 @@ let entryCheckTests =
             Expect.equal panel.Test NothingToTest "kein Muster-Test"
             let typed = step (TestInputEntered "REWE Markt") opened
             Expect.equal (panelOf typed).Test (Testing { Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; Input = "REWE Markt" }) "eigener Text"
-            Expect.equal (checkOf typed) (CheckingEntry requestA) "die Zeile bleibt bei derselben Anfrage"
+            Expect.equal (checkOf typed) (CheckingEntry (requestA, None)) "die Zeile bleibt bei derselben Anfrage"
         }
         test "Nach jeder Änderung an Muster, Wenn oder Suchen in prüft die Zeile neu" {
             for change, expected in
@@ -974,7 +975,7 @@ let entryCheckTests =
                   TargetFieldChosen Memo, { requestA with TargetField = Memo } ] do
                 let answered = step (EntryTested (requestA, Ok true)) opened
                 let changed, cmd, _ = update change answered
-                Expect.equal (checkOf changed) (CheckingEntry expected) $"%A{change}"
+                Expect.equal (checkOf changed) (CheckingEntry (expected, Some Matches)) $"%A{change}"
                 Expect.isNonEmpty cmd $"Anfrage nach %A{change}"
             let _, cmd, _ = update (NameEntered "Rewe Markt") (step (EntryTested (requestA, Ok true)) opened)
             Expect.isEmpty cmd "der Name prüft nicht"
@@ -986,7 +987,7 @@ let entryCheckTests =
             for late in [ EntryTested (requestA, Ok true); EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "x"))); EntryTestLost requestA ] do
                 let after = steps [ EntryTested (requestB, Ok false); late ] changed
                 Expect.equal (checkOf after) (EntryChecked (requestB, NoMatch)) $"neueres Urteil bleibt nach %A{late}"
-                Expect.equal (checkOf (step late changed)) (CheckingEntry requestB) $"späte Antwort zählt nicht vor der neuen (%A{late})"
+                Expect.equal (checkOf (step late changed)) (CheckingEntry (requestB, None)) $"späte Antwort zählt nicht vor der neuen (%A{late})"
         }
         test "Ein ungültiges Muster und ein Netzfehler ergeben kein greift nicht, sondern die Texte des Muster-Tests" {
             let invalid = step (EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt")))) opened
@@ -1012,12 +1013,12 @@ let entryCheckTests =
             let failed = step (EntryTested (requestA, Error (RulesError.DatabaseError ("test", "weg")))) opened
             let after, cmd, _ = update (PatternEntered "Rewe") failed
             Expect.isNonEmpty cmd "neu geprüft"
-            Expect.equal (checkOf after) (CheckingEntry requestA) "läuft"
+            Expect.equal (checkOf after) (CheckingEntry (requestA, None)) "läuft"
         }
         test "Während einer Prüfung schickt dieselbe Eingabe keine zweite Anfrage" {
             let after, cmd, _ = update (PatternEntered "Rewe") opened
             Expect.isEmpty cmd "keine zweite Anfrage"
-            Expect.equal (checkOf after) (CheckingEntry requestA) "läuft weiter"
+            Expect.equal (checkOf after) (CheckingEntry (requestA, None)) "läuft weiter"
         }
         // Review-Fund (categorization-enp54): ein zweites „Regel anlegen“ an derselben Buchung ließ nach einem Netz- oder
         // Serverfehler den Fehler stehen und prüfte nicht neu. Jetzt prüft es neu, der Entwurf bleibt; nach einem Urteil
@@ -1028,12 +1029,45 @@ let entryCheckTests =
                 let failed = steps [ answer; NameEntered "Rewe Markt" ] opened
                 let after, cmd, _ = update again failed
                 Expect.isNonEmpty cmd $"neu geprüft nach %A{answer}"
-                Expect.equal (checkOf after) (CheckingEntry requestA) "läuft"
+                Expect.equal (checkOf after) (CheckingEntry (requestA, None)) "läuft"
                 Expect.equal (panelOf after).Draft.Name "Rewe Markt" "Entwurf bleibt"
             for answer in [ EntryTested (requestA, Ok true); EntryTested (requestA, Ok false)
                             EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt"))) ] do
                 let _, cmd, _ = update again (step answer opened)
                 Expect.isEmpty cmd $"keine Anfrage nach %A{answer}"
+        }
+        // Entscheidung Roman (2026-12-14): bei einer neuen Prüfung blinkte die Zeile auf „Wird geprüft…“ und zurück.
+        // Jetzt bleibt das letzte Urteil gedämpft stehen.
+        test "Während einer neuen Prüfung steht das letzte Urteil gedämpft, Wird geprüft nur ohne Urteil" {
+            Expect.equal (viewOf opened) (Some { Line = HintLine "Wird geprüft…"; Dimmed = false }) "noch kein Urteil"
+            for answer, expected in
+                [ Ok true, MatchLine "Greift auf diese Buchung"
+                  Ok false, NoMatchLine "Greift nicht auf diese Buchung" ] do
+                let answered = step (EntryTested (requestA, answer)) opened
+                Expect.equal (viewOf answered) (Some { Line = expected; Dimmed = false }) $"Urteil %A{answer}"
+                let rechecking = steps [ PatternEntered "Wochenmarkt"; PatternEntered "Kartenzahlung" ] answered
+                Expect.equal (viewOf rechecking) (Some { Line = expected; Dimmed = true }) $"gedämpft nach %A{answer}"
+                let requestC = { requestA with Pattern = "Kartenzahlung" }
+                Expect.equal (viewOf (step (EntryTested (requestC, Ok false)) rechecking))
+                             (Some { Line = NoMatchLine "Greift nicht auf diese Buchung"; Dimmed = false }) "neues Urteil"
+            // Ein Fehler ist kein Urteil: danach steht während der Prüfung „Wird geprüft…“.
+            let afterFault = steps [ EntryTestLost requestA; PatternEntered "Wochenmarkt" ] opened
+            Expect.equal (viewOf afterFault) (Some { Line = HintLine "Wird geprüft…"; Dimmed = false }) "nach Netzfehler"
+        }
+        // Entscheidung Roman (2026-12-14): ist „Regel aktiv“ aus, bleibt das Urteil mit Zusatz stehen. Grün nur, wenn die
+        // Regel beim Import auch greift.
+        test "Ist die Regel aus, steht das Urteil mit dem Zusatz Regel ist aus, ohne Grün und ohne neue Anfrage" {
+            for answer, expected in
+                [ Ok true, InactiveMatchLine "Greift auf diese Buchung, Regel ist aus"
+                  Ok false, NoMatchLine "Greift nicht auf diese Buchung, Regel ist aus" ] do
+                let answered = step (EntryTested (requestA, answer)) opened
+                let off, cmd, _ = update (EnabledSwitched false) answered
+                Expect.isEmpty cmd "der Schalter fragt nicht"
+                Expect.equal (checkOf off) (checkOf answered) "Urteil bleibt"
+                Expect.equal (lineOf off) (Some expected) $"%A{answer}"
+                Expect.equal (lineOf (step (EnabledSwitched true) off)) (lineOf answered) "wieder an"
+            let invalid = steps [ EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt"))); EnabledSwitched false ] opened
+            Expect.equal (lineOf invalid) (Some (FaultLine "Ungültiges Muster 'Rewe': kaputt")) "ein Fehler bleibt ohne Zusatz"
         }
         test "Ohne Muster gibt es keine Zeile, ohne Payee und Memo auch nicht" {
             Expect.isNone (lineOf (step (PatternEntered " ") opened)) "kein Muster"
@@ -1043,7 +1077,7 @@ let entryCheckTests =
             Expect.equal (checkOf (step (PatternEntered "x") empty)) NoEntryCheck "auch mit Muster nicht"
             let memoOnly = step (EntryRuleRequested (entryId, "", "Miete", None)) shown
             Expect.equal (checkOf (step (PatternEntered "miete") memoOnly))
-                         (CheckingEntry { Pattern = "miete"; PatternType = Contains; TargetField = Payee; Payee = ""; Memo = "Miete" })
+                         (CheckingEntry ({ Pattern = "miete"; PatternType = Contains; TargetField = Payee; Payee = ""; Memo = "Miete" }, None))
                          "nur Memo"
         }
         test "Im Tab Regeln erscheint die Zeile nicht" {
