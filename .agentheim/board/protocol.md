@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 16:58 -- Modeling / Promoted: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+
+**Type:** Modeling / Promote
+**BC:** budgeting
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-14 16:58 -- Modeling / Refined: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
 
 **Type:** Modeling / Refine
