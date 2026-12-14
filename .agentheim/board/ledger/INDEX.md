@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 4
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 197
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-rd7gb** — Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px (feature) — `todo/ledger-rd7gb-kassenbuch-uebersicht-im-panel.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-rd7gb** — Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px (feature) — `doing/ledger-rd7gb-kassenbuch-uebersicht-im-panel.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
