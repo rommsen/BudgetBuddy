@@ -4,13 +4,29 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-14 10:00. Zuletzt deployt am 2026-12-13 spät auf Romans Auftrag (Stand 9c2f4e1c, über
-`scripts/deploy.sh`, Sweeps 57/57 grün, alle Container healthy, Egress nur fints.ing.de:443): ledger-s5ytq samt
-Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
+Zuletzt aktualisiert: 2026-12-14 16:30. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
+`main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
+13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
-healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Der Knopf „Ohne YNAB weiter“ ist noch nicht
-gedrückt.
+healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
+2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-14 nachmittags (BB läuft ohne YNAB):** Roman hat in den Einstellungen „Ohne YNAB weiter“ gedrückt
+  (`without_ynab_since` gesetzt, ohne Rückweg nach ADR 0112). Damit haben ledger-xbgv2 (Abruf ersetzt die offene
+  Gegenbuchung), ledger-g4d0b (Übertrag setzen verbindet eine vorhandene Buchung), ledger-s5ytq (verbundenes Paar),
+  banking-import-m7b3z (Import ohne YNAB-Ziel) und budgeting-mz7gg (Budget ohne YNAB) erstmals Aufrufer in der
+  Produktion. Deployt ist alles bis `main` (5208de19, 14.12. 10:28), also auch categorization-enp54.
+  **Nächster Schritt:** ein paar Tage im Alltag beobachten (keine Hinweise „noch nicht in YNAB“, keine Doppelten beim
+  Abruf von Comdirect und ING, Überträge als Paar, Kategorien mit Geld oder Soll in der Karte „Konten“). Eine Sicherung
+  der Produktions-DB als Stand nach dem Umschalten (`scripts/backup-db.sh backup`, nur auf Romans Auftrag). Prüfliste
+  (Gruppen „Gebaut 14.12.“ und „Gebaut 13.12. abends“, die Paare jetzt am echten Bestand). Dann „Konto anlegen,
+  schließen, wieder öffnen“ (Etappe 4 Punkt 2, Rest) mit Skizze über `modeling`. Am 1. Januar den ersten Monatswechsel
+  ohne Übernahme von Hand prüfen (Vortrag, Zu verteilen); YNAB taugt nicht mehr als Vergleich, weil es seit dem
+  14.12. keine Buchungen mehr bekommt. Vor dem 2. Februar von Hand: Export aus YNAB, Notizen an Kategorien, Konten und
+  Monaten sichern (BB hat dafür noch keinen Ort, Entscheidung offen). Rückbau (Context `ynab-sync`, Spiegel, Echo,
+  Referenz, Übernahme, YNAB-Felder in den Einstellungen), sobald ein paar Tage gut liefen. Vorschlag weiter: `modeling`
+  CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-14 (Regel aus einer Buchung prüft, ob sie greift):** Verlorene Fähigkeit aus der Zeit vor dem Design-Umbau
   als categorization-enp54 erfasst und gebaut (a5c493a9, Verifier PASS in Iteration 1): neuer lesender Endpunkt
@@ -19,7 +35,7 @@ gedrückt.
   behoben (d8a3ba42, 3615d0b9, 2487a80b, febf259f), 2 verworfen, 3 Kann-Zeilen categorization (c1400de1). Roman
   entschied drei Rückfragen: Zeile unter dem Feld „Muster“, Zusatz „Regel ist aus“ neutral, letztes Urteil gedämpft
   während der Prüfung. 2 Punkte in der Prüfliste (Gruppe „Gebaut 14.12.“). Gate auf `main`: VERIFY: PASS (dotnet 7310,
-  node 465), Sweeps 57/57 im Fix-Worktree. Nicht deployt.
+  node 465), Sweeps 57/57 im Fix-Worktree. Deployt am 14.12. 10:28 (5208de19).
   **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 14.12.“ und „Gebaut 13.12. abends“), dann deployen und „Ohne YNAB
   weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
@@ -1565,7 +1581,7 @@ Was heute ohne YNAB nicht läuft (Bestandsaufnahme 2026-12-04, Beleg in Klammern
    [x] `banking-import-rw1j5` und `banking-import-m7b3z` (Punkt 3 und 4, 2026-12-11), [x] `ynab-sync-t62zr` (Entscheidung „ohne
    YNAB“, alle Stellen hören darauf, 2026-12-12), [x] `ynab-sync-f21nv` (Umschalten in den Einstellungen, letzter Spiegel-Lauf,
    ausgeblendete Kategorien deaktivieren und danach sichtbar, 2026-12-12; Zielkonten bleiben als YNAB-Konto-Id bis „Konto anlegen“), [x] `ledger-k2p9w` („Gelöscht“ nach Ursache benennen, 2026-12-12), [x] `ynab-sync-hvgyk` (YNAB verschwindet aus der
-   Oberfläche, 2026-12-12). Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
+   Oberfläche, 2026-12-12). [x] Umgeschaltet: Roman hat „Ohne YNAB weiter“ am 2026-12-14 gedrückt. Danach als Zeilen: Rückbau (Context `ynab-sync`, Spiegel, Echo, Referenz, Übernahme), sobald ein
    paar Tage ohne YNAB gut liefen; Konto anlegen, schließen, wieder öffnen (Punkt 2) kurz nach dem Schalter, mit
    Skizze; Export aus YNAB von Hand vor dem 2. Februar. Der Export enthält keine Notizen: Notizen an Kategorien,
    Konten und Monaten in YNAB vorher von Hand sichern (BB hat dafür noch keinen Ort; Research
