@@ -47,6 +47,8 @@ async function mockApp(page) {
   await page.route("**/api/SettingsApi/getLenaFlagSettings", (r) => json(r, { SavedColor: "Purple", SuggestedColor: null }));
   await page.route("**/api/SyncApi/getBankConnectionStatus", (r) => json(r, "BankConnected"));
   await page.route("**/api/SyncApi/getCurrentSession", (r) => json(r, null));
+  // categorization-enp54: das Regel-Formular aus einer Buchung (Kassenbuch, Durchgehen) zeigt, ob die Regel greift.
+  await page.route("**/api/RulesApi/testRuleOnEntry", (r) => json(r, { Ok: true }));
   // budgeting-w9yt4: ohne Pins; der Pin-Knopf im Kategorie-Detail steht damit in jedem Zustand des Budgets.
   await page.route("**/api/BudgetApi/getPinnedCategories", (r) => json(r, { Ok: [] }));
   // budgeting-ffjk9: das stille Nachziehen nach jedem gelesenen Monat (Budget-Seite und Übersicht).

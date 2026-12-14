@@ -355,7 +355,7 @@ let deleteTests =
             let withFault = { deleted with Fault = Some { RuleId = Some r1.Id; Text = "Nicht gespeichert: x" } }
             let entryId = Guid.Parse "0195f700-0000-7000-8000-0000000000aa"
             for action in
-                [ RuleChosen r1.Id; NewRuleRequested; MoveRequested (r2.Id, Up); EntryRuleRequested (entryId, "Rewe", None); RulesTabLeft ] do
+                [ RuleChosen r1.Id; NewRuleRequested; MoveRequested (r2.Id, Up); EntryRuleRequested (entryId, "Rewe", "", None); RulesTabLeft ] do
                 Expect.isTrue (isNextAction action) $"%A{action} ist eine Aktion"
                 let after = step action withFault
                 Expect.isNone after.Removed $"Zeile weg nach %A{action}"
@@ -710,7 +710,7 @@ let private dispatched (cmd: Elmish.Cmd<'msg>) : 'msg list =
     List.ofSeq collected
 
 let private entryOfForm = Guid.Parse "0195f700-0000-7000-8000-0000000000bb"
-let private fromEntryForm = step (EntryRuleRequested (entryOfForm, "Rewe", Some r1.CategoryId)) shown
+let private fromEntryForm = step (EntryRuleRequested (entryOfForm, "Rewe", "", Some r1.CategoryId)) shown
 
 [<Tests>]
 let rootTests =
@@ -795,7 +795,7 @@ let rootTests =
 [<Tests>]
 let entryFormTests =
     let entryId = Guid.Parse "0195f700-0000-7000-8000-000000000001"
-    let fromEntry = step (EntryRuleRequested (entryId, " Rewe ", Some r1.CategoryId)) shown
+    let fromEntry = step (EntryRuleRequested (entryId, " Rewe ", "", Some r1.CategoryId)) shown
     testList "Regeln: Formular aus einer Buchung" [
         test "Die Vorbelegung ist Name und Muster Payee, Enthält, in Payee, Kategorie der Buchung" {
             let panel = panelOf fromEntry
@@ -805,11 +805,11 @@ let entryFormTests =
                 panel.Draft
                 { RuleDraft.empty with Name = "Rewe"; Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; CategoryId = Some r1.CategoryId }
                 "vorbelegt"
-            let withoutCategory = panelOf (step (EntryRuleRequested (entryId, "Rewe", None)) shown)
+            let withoutCategory = panelOf (step (EntryRuleRequested (entryId, "Rewe", "", None)) shown)
             Expect.isNone withoutCategory.Draft.CategoryId "Dann Kategorie leer"
         }
         test "Dieselbe Buchung noch einmal lässt den Entwurf stehen" {
-            let typed = steps [ NameEntered "Rewe Markt"; EntryRuleRequested (entryId, "Rewe", Some r1.CategoryId) ] fromEntry
+            let typed = steps [ NameEntered "Rewe Markt"; EntryRuleRequested (entryId, "Rewe", "", Some r1.CategoryId) ] fromEntry
             Expect.equal (panelOf typed).Draft.Name "Rewe Markt" "Eingabe bleibt"
         }
         // GIVEN das vorbelegte Formular WHEN Roman „Regel anlegen“ drückt und der Server die Regel anlegt THEN meldet
@@ -849,7 +849,7 @@ let entryFormTests =
             let model = rootModel Page.Ledger
             let ledgerEntry : LedgerEntryView =
                 { Id = entryId; AccountId = Guid.NewGuid(); Date = DateTime.Today; Amount = { Amount = -10m; Currency = "EUR" }
-                  Payee = Some "Rewe"; Memo = None; CategoryName = None; CategoryId = None; CategoryGroupName = None
+                  Payee = Some "Rewe"; Memo = Some "Kartenzahlung"; CategoryName = None; CategoryId = None; CategoryGroupName = None
                   Reconciled = false; SplitCategoryGroupNames = Map.empty; Splits = []; Origin = MirroredFromYnab
                   Removal = None; NeedsReview = false; Flag = NoFlag; IsTransfer = false; TransferAccountId = None
                   ReviewMarkWriteBackFailure = None; CategorizationWriteBackFailure = None; FlagWriteBackFailure = None
@@ -859,7 +859,7 @@ let entryFormTests =
             let withDetail = { model with Ledger = { model.Ledger with DetailFor = Some ledgerEntry } }
             let _, cmd = State.update (State.LedgerMsg (Components.Ledger.Types.RuleFromEntryRequested entryId)) withDetail
             let sent = dispatched cmd
-            Expect.contains sent (State.RulesMsg (EntryRuleRequested (entryId, "Rewe", None))) "Formular"
+            Expect.contains sent (State.RulesMsg (EntryRuleRequested (entryId, "Rewe", "Kartenzahlung", None))) "Formular"
             Expect.contains sent (State.RulesMsg LoadCategories) "Kategorien"
             // Schließt das Kassenbuch das Detail, schließt das Formular mit; ein Seitenwechsel ebenso.
             let opened = { withDetail with Rules = fromEntry }
@@ -896,7 +896,7 @@ let entryFormTests =
             Expect.isFalse onSecondCard.Review.Value.DetailShown "Detail zu"
             let root = { rootModel Page.Ledger with Ledger = onSecondCard }
             let requested, cmd = State.update (State.LedgerMsg (Components.Ledger.Types.RuleFromEntryRequested card.Id)) root
-            let openMsg = State.RulesMsg (EntryRuleRequested (card.Id, "Payee 2", Some r1.CategoryId))
+            let openMsg = State.RulesMsg (EntryRuleRequested (card.Id, "Payee 2", "", Some r1.CategoryId))
             Expect.contains (dispatched cmd) openMsg "Formular angefordert"
             let withForm, _ = State.update openMsg requested
             Expect.equal (entryFormFor withForm.Rules) (Some card.Id) "Formular offen über der Karte"
@@ -922,5 +922,89 @@ let entryFormTests =
             Expect.isNone (forTab fromEntry).Panel "aus der Buchung"
             let inTab = step (RuleChosen r1.Id) shown
             Expect.equal (forTab inTab) inTab "Formular des Tabs"
+        }
+    ]
+
+// categorization-enp54 (Bug): seit dem Umbau auf den Tab „Regeln“ (categorization-n3sxw, ledger-hg5m5) prüfte das
+// Formular aus einer Buchung das Muster nicht mehr gegen diese Buchung, Roman sah erst beim nächsten Import, ob die
+// Regel greift. Jetzt steht über „Muster testen“ eine eigene Zeile mit dem Urteil, Payee und Memo getrennt.
+[<Tests>]
+let entryCheckTests =
+    let entryId = Guid.Parse "0195f700-0000-7000-8000-0000000000e1"
+    let opened, openCmd, _ = update (EntryRuleRequested (entryId, " Rewe ", "Kartenzahlung Wochenmarkt", None)) shown
+    let requestA = { Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; Payee = "Rewe"; Memo = "Kartenzahlung Wochenmarkt" }
+    let checkOf (model: Model) = (panelOf model).EntryCheck
+    let lineOf (model: Model) = entryCheckLine (checkOf model)
+    testList "Regeln: Greift auf diese Buchung" [
+        // GIVEN eine Buchung mit Payee und Memo WHEN Roman an ihr „Regel anlegen“ tippt THEN prüft das Formular ohne
+        // weitere Eingabe das vorbelegte Muster gegen Payee und Memo und zeigt das Urteil (vor dem Fix: keine Zeile).
+        test "Beim Öffnen aus einer Buchung läuft die Prüfung gegen Payee und Memo, ihr Urteil steht in der Zeile" {
+            Expect.equal (checkOf opened) (CheckingEntry requestA) "läuft"
+            Expect.isNonEmpty openCmd "Anfrage geht hinaus"
+            Expect.equal (lineOf opened) (Some (HintLine "Wird geprüft…")) "währenddessen"
+            Expect.equal (lineOf (step (EntryTested (requestA, Ok true)) opened)) (Some (MatchLine "Greift auf diese Buchung")) "greift"
+            Expect.equal (lineOf (step (EntryTested (requestA, Ok false)) opened)) (Some (NoMatchLine "Greift nicht auf diese Buchung")) "greift nicht"
+        }
+        test "Das Feld Muster testen bleibt beim Öffnen leer und prüft weiter nur seinen eigenen Text" {
+            let panel = panelOf opened
+            Expect.equal panel.Draft.TestInput "" "leer"
+            Expect.equal panel.Test NothingToTest "kein Muster-Test"
+            let typed = step (TestInputEntered "REWE Markt") opened
+            Expect.equal (panelOf typed).Test (Testing { Pattern = "Rewe"; PatternType = Contains; TargetField = Payee; Input = "REWE Markt" }) "eigener Text"
+            Expect.equal (checkOf typed) (CheckingEntry requestA) "die Zeile bleibt bei derselben Anfrage"
+        }
+        test "Nach jeder Änderung an Muster, Wenn oder Suchen in prüft die Zeile neu" {
+            for change, expected in
+                [ PatternEntered "Wochenmarkt", { requestA with Pattern = "Wochenmarkt" }
+                  PatternTypeChosen Exact, { requestA with PatternType = Exact }
+                  TargetFieldChosen Memo, { requestA with TargetField = Memo } ] do
+                let answered = step (EntryTested (requestA, Ok true)) opened
+                let changed, cmd, _ = update change answered
+                Expect.equal (checkOf changed) (CheckingEntry expected) $"%A{change}"
+                Expect.isNonEmpty cmd $"Anfrage nach %A{change}"
+            let _, cmd, _ = update (NameEntered "Rewe Markt") (step (EntryTested (requestA, Ok true)) opened)
+            Expect.isEmpty cmd "der Name prüft nicht"
+        }
+        // Zwei Anfragen, die Antworten kommen umgekehrt an: die ältere überschreibt das neuere Urteil nicht.
+        test "Eine veraltete Antwort überschreibt nie ein neueres Urteil" {
+            let requestB = { requestA with Pattern = "Wochenmarkt" }
+            let changed = step (PatternEntered "Wochenmarkt") opened
+            for late in [ EntryTested (requestA, Ok true); EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "x"))); EntryTestLost requestA ] do
+                let after = steps [ EntryTested (requestB, Ok false); late ] changed
+                Expect.equal (checkOf after) (EntryChecked (requestB, NoMatch)) $"neueres Urteil bleibt nach %A{late}"
+                Expect.equal (checkOf (step late changed)) (CheckingEntry requestB) $"späte Antwort zählt nicht vor der neuen (%A{late})"
+        }
+        test "Ein ungültiges Muster und ein Netzfehler ergeben kein greift nicht, sondern die Texte des Muster-Tests" {
+            let invalid = step (EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt")))) opened
+            Expect.equal (lineOf invalid) (Some (FaultLine "Ungültiges Muster 'Rewe': kaputt")) "Grund"
+            Expect.equal (lineOf (step (EntryTestLost requestA) opened)) (Some (FaultLine ruleTestLostText)) "Netzfehler"
+            let failed = step (EntryTested (requestA, Error (RulesError.DatabaseError ("test", "weg")))) opened
+            Expect.equal (lineOf failed) (Some (FaultLine "Muster konnte nicht geprüft werden: Datenbankfehler bei test: weg")) "Serverfehler"
+            // Wie beim Muster-Test: nach einem Netzfehler prüft dieselbe Eingabe neu.
+            let _, cmd, _ = update (PatternEntered "Rewe") (step (EntryTestLost requestA) opened)
+            Expect.isNonEmpty cmd "neu geprüft"
+        }
+        test "Ohne Muster gibt es keine Zeile, ohne Payee und Memo auch nicht" {
+            Expect.isNone (lineOf (step (PatternEntered " ") opened)) "kein Muster"
+            let empty, cmd, _ = update (EntryRuleRequested (entryId, "", "", None)) shown
+            Expect.equal (checkOf empty) NoEntryCheck "weder Payee noch Memo"
+            Expect.isEmpty cmd "keine Anfrage"
+            Expect.equal (checkOf (step (PatternEntered "x") empty)) NoEntryCheck "auch mit Muster nicht"
+            let memoOnly = step (EntryRuleRequested (entryId, "", "Miete", None)) shown
+            Expect.equal (checkOf (step (PatternEntered "miete") memoOnly))
+                         (CheckingEntry { Pattern = "miete"; PatternType = Contains; TargetField = Payee; Payee = ""; Memo = "Miete" })
+                         "nur Memo"
+        }
+        test "Im Tab Regeln erscheint die Zeile nicht" {
+            for opening in [ NewRuleRequested; RuleChosen r1.Id ] do
+                let typed = steps [ opening; PatternEntered "rewe"; TargetFieldChosen Memo ] shown
+                Expect.equal (checkOf typed) NoEntryCheck $"%A{opening}"
+                Expect.isNone (lineOf typed) "keine Zeile"
+        }
+        test "Speichern geht auch, wenn die Regel die Buchung nicht trifft" {
+            let notMatching =
+                steps [ CategoryChosen (Some r1.CategoryId); EntryTested (requestA, Ok false) ] opened
+            Expect.equal (checkOf notMatching) (EntryChecked (requestA, NoMatch)) "greift nicht"
+            Expect.equal (panelOf (step (CreateRequested InSheet) notMatching)).Save (Saving 1) "speichert"
         }
     ]

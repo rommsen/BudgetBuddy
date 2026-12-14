@@ -475,6 +475,57 @@ let testRuleTests =
                 "trifft nicht"
     ]
 
+// categorization-enp54: das Urteil „Greift auf diese Buchung“ im Formular aus einer Buchung. Payee und Memo gehen
+// getrennt hinein und werden wie beim Import gelesen; `testRule` setzt beide auf denselben Text und wäre hier falsch.
+[<Tests>]
+let testRuleOnEntryTests =
+    let onEntry (pattern, patternType, field) =
+        Server.Api.rulesApi.testRuleOnEntry (pattern, patternType, field, "REWE Markt", "Kartenzahlung Wochenmarkt") |> run
+    testList "Regel an einer Buchung testen" [
+        testCase "ein Muster nur im Memo greift bei Payee nicht, bei Memo und bei Payee & Memo schon" <| fun () ->
+            Expect.equal (onEntry ("wochenmarkt", Contains, Payee)) (Ok false) "Payee"
+            Expect.equal (onEntry ("wochenmarkt", Contains, Memo)) (Ok true) "Memo"
+            Expect.equal (onEntry ("wochenmarkt", Contains, Combined)) (Ok true) "Payee & Memo"
+
+        testCase "Exakt über den ganzen Payee greift bei Payee, bei Payee & Memo nicht" <| fun () ->
+            Expect.equal (onEntry ("rewe markt", Exact, Payee)) (Ok true) "Payee"
+            Expect.equal (onEntry ("REWE Markt", Exact, Combined)) (Ok false) "Payee & Memo ist der längere Text"
+            Expect.equal (onEntry ("REWE Markt Kartenzahlung Wochenmarkt", Exact, Combined)) (Ok true) "beide, ein Leerzeichen"
+
+        testCase "ein ungültiger Regex ist InvalidPattern, kein greift nicht" <| fun () ->
+            match onEntry ("(", Regex, Payee) with
+            | Error (RulesError.InvalidPattern ("(", _)) -> ()
+            | other -> failtest $"Erwartet InvalidPattern, war {other}"
+
+        testCase "ein Memo null gilt als leer" <| fun () ->
+            Expect.equal
+                (Server.Api.rulesApi.testRuleOnEntry ("x", Contains, Memo, "REWE", null) |> run)
+                (Ok false)
+                "kein Absturz"
+
+        // Keine eigene Textauswahl: das Urteil ist das von `classify` mit genau dieser einen Regel.
+        testCase "das Urteil ist das der Engine beim Import" <| fun () ->
+            let payee, memo = "REWE Markt", "Kartenzahlung Wochenmarkt"
+            let probe : BankTransaction =
+                { Id = TransactionId "probe"; BookingDate = DateTime(2026, 12, 1); Amount = { Amount = -12m; Currency = "EUR" }
+                  Payee = Some payee; Memo = memo; Reference = "probe"; RawData = "" }
+            for pattern in [ "rewe"; "markt"; "rewe markt"; "markt kartenzahlung"; "REWE Markt Kartenzahlung Wochenmarkt"; "^REWE"; "Wochenmarkt$" ] do
+                for patternType in [ Contains; Exact; Regex ] do
+                    for field in [ Payee; Memo; Combined ] do
+                        let rule =
+                            { Id = RuleId (Guid.NewGuid()); Name = "Probe"; Pattern = pattern; PatternType = patternType
+                              TargetField = field; CategoryId = YnabCategoryId (Guid.NewGuid()); CategoryName = "K"
+                              PayeeOverride = None; Priority = 1; Enabled = true; CreatedAt = DateTime.UtcNow; UpdatedAt = DateTime.UtcNow }
+                        let engine =
+                            match compileRule rule with
+                            | Ok compiled -> (classify [ compiled ] probe).IsSome
+                            | Error reason -> failtest reason
+                        Expect.equal
+                            (Server.Api.rulesApi.testRuleOnEntry (pattern, patternType, field, payee, memo) |> run)
+                            (Ok engine)
+                            $"{pattern} / %A{patternType} / %A{field}"
+    ]
+
 [<Tests>]
 let ruleCategoryForEndpointTests =
     // Geteilt: die In-Memory-DB. Die DB-Listen laufen nacheinander in dieser Gruppe, parallel zum Rest

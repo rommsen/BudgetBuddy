@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 09:19 -- Task verified and completed: categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
+
+**Type:** Work / Task completion
+**Task:** categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
+**Summary:** Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift (testRuleOnEntry)
+**Duration:** 35m
+**Verification:** PASS (iteration 1)
+**Files changed:** 20
+**Tests added:** 16
+**ADRs written:** none
+
+---
+
 ## 2026-12-14 08:51 -- Batch started: [categorization-enp54]
 
 **Type:** Work / Batch start

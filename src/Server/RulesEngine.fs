@@ -229,6 +229,43 @@ let ruleCategoryFor (rules: Rule list) (payee: string) (memo: string) : YnabCate
             }
             classify compiled probe |> Option.map snd
 
+/// Greift ein Muster auf eine Buchung mit diesem Payee und Memo? Das Urteil „Greift auf diese Buchung“ im Formular aus
+/// einer Buchung (categorization-enp54): eine Regel aus genau diesem Muster, geprüft mit `classify` wie beim Import, Payee
+/// und Memo getrennt. Ein ungültiges Muster ist `Error` mit Grund. Memo `null` (über Remoting möglich) gilt als leer. Rein.
+let patternMatchesEntry
+    (pattern: string)
+    (patternType: PatternType)
+    (targetField: TargetField)
+    (payee: string)
+    (memo: string)
+    : Result<bool, string> =
+    let rule : Rule = {
+        Id = RuleId Guid.Empty
+        Name = pattern
+        Pattern = pattern
+        PatternType = patternType
+        TargetField = targetField
+        CategoryId = YnabCategoryId Guid.Empty
+        CategoryName = ""
+        PayeeOverride = None
+        Priority = 0
+        Enabled = true
+        CreatedAt = DateTime.MinValue
+        UpdatedAt = DateTime.MinValue
+    }
+    compileRule rule
+    |> Result.map (fun compiled ->
+        let probe : BankTransaction = {
+            Id = TransactionId ""
+            BookingDate = DateTime.MinValue
+            Amount = { Amount = 0m; Currency = "EUR" }
+            Payee = Option.ofObj payee
+            Memo = Option.ofObj memo |> Option.defaultValue ""
+            Reference = ""
+            RawData = ""
+        }
+        (classify [ compiled ] probe).IsSome)
+
 /// Classifies a list of transactions using the provided rules.
 /// Purpose: Applies rules engine to all transactions and detects special patterns.
 /// `now` is the review-step timestamp for any rule that matches (threaded through

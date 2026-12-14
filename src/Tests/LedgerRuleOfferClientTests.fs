@@ -110,7 +110,7 @@ let seedTests =
         test "Regel anlegen meldet Buchung, Payee und Kategorie nach oben, ohne Payee nichts" {
             let model = modelWith [ rewe; noPayee ]
             let _, _, external = run (RuleFromEntryRequested rewe.Id) model
-            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", Some haushalt)) "Formular öffnen"
+            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", "", Some haushalt)) "Formular öffnen"
             let _, _, none = run (RuleFromEntryRequested noPayee.Id) model
             Expect.equal none NoOp "ohne Payee"
         }
@@ -182,7 +182,7 @@ let offerTests =
             let asked, _ = changedTo rewe (modelWith [ rewe ])
             let shown = step (RuleOfferChecked (rewe.Id, lebensmittel, Ok None)) asked
             let after, _, external = run (RuleFromEntryRequested rewe.Id) shown
-            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", Some lebensmittel)) "neue Kategorie vorbelegt"
+            Expect.equal external (OpenRuleForEntry (rewe.Id, "Rewe", "", Some lebensmittel)) "neue Kategorie vorbelegt"
             Expect.isNone after.RuleOffer "Angebot weg"
         }
     ]

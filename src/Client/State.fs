@@ -976,9 +976,9 @@ let rec updateWith (ports: UpdatePorts) (msg: Msg) (model: Model) : Model * Cmd<
             | Components.Ledger.Types.LeaveReview -> Cmd.ofMsg (NavigateTo Overview)
             // „Regel anlegen“ an einer Buchung (ledger-hg5m5): das Formular des Tabs „Regeln“, vorbelegt; die Auswahl
             // der Kategorie braucht die Kategorien des Tabs.
-            | Components.Ledger.Types.OpenRuleForEntry (entryId, payee, categoryId) ->
+            | Components.Ledger.Types.OpenRuleForEntry (entryId, payee, memo, categoryId) ->
                 Cmd.batch [
-                    Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, categoryId)))
+                    Cmd.ofMsg (RulesMsg (Components.Rules.Types.EntryRuleRequested (entryId, payee, memo, categoryId)))
                     Cmd.ofMsg (RulesMsg Components.Rules.Types.LoadCategories)
                 ]
 

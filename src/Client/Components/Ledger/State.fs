@@ -4827,11 +4827,11 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     // Regel aus der Buchung (ledger-hg5m5)
     // ============================================
     | RuleFromEntryRequested entryId ->
-        match findEntry model entryId |> Option.bind ruleSeedFor with
-        | Some (payee, categoryId) ->
+        match findEntry model entryId |> Option.bind (fun entry -> ruleSeedFor entry |> Option.map (fun seed -> entry, seed)) with
+        | Some (entry, (payee, categoryId)) ->
             { model with RuleOffer = None; CategoryPickerFor = None; CategorySuggestions = [] },
             Cmd.none,
-            OpenRuleForEntry (entryId, payee, categoryId)
+            OpenRuleForEntry (entryId, payee, entry.Memo |> Option.defaultValue "", categoryId)
         | None -> model, Cmd.none, NoOp
 
     | RunCheckRuleOffer (entryId, payee, memo, categoryId) ->

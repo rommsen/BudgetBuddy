@@ -340,6 +340,10 @@ test("[fable] Record mit Option, Unions, int, bool und DateTime, Liste und Tupel
   // testRule: ein Tupel aus string, PatternType, TargetField und string ist EIN Parameter.
   assert.deepEqual(await call("testRule", "^Bäck", "Regex", "Payee", "Bäckerei Probe"), ok(true));
   assert.deepEqual(await call("testRule", "^Bäck", "Exact", "Payee", "Bäckerei Probe"), ok(false), "Exact statt Regex kommt an");
+  // testRuleOnEntry (categorization-enp54): Tupel aus fünf Werten, Payee und Memo kommen getrennt an. „Markt“ steht nur
+  // im Memo: bei Payee kein Treffer, bei Memo einer.
+  assert.deepEqual(await call("testRuleOnEntry", "markt", "Contains", "Payee", "Bäckerei Probe", "Wochenmarkt"), ok(false), "Memo zählt bei Payee nicht");
+  assert.deepEqual(await call("testRuleOnEntry", "markt", "Contains", "Memo", "Bäckerei Probe", "Wochenmarkt"), ok(true), "Memo");
   // ruleCategoryFor: Tupel aus zwei strings, Antwort `YnabCategoryId option` mit Some und None. Regel A (Contains auf
   // Payee) trifft „Kiosk“, Regel B ist abgeschaltet.
   assert.deepEqual(await call("ruleCategoryFor", "Kiosk Probe", ""), { case: "YnabCategoryId", fields: [CATEGORY_A] });

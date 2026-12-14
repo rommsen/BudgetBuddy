@@ -44,6 +44,22 @@ let tests =
                 Expect.equal msg (Components.Rules.Types.PatternTestLost ruleTest) "Netzfehler"
             }
         ]
+        // categorization-enp54: die Zeile „Greift auf diese Buchung“ schickt Payee und Memo getrennt.
+        testList "Regel an der Buchung prüfen" [
+            let request : Components.Rules.Types.EntryCheckRequest =
+                { Pattern = "rewe"; PatternType = Exact; TargetField = Memo; Payee = "REWE Markt"; Memo = "Karte" }
+            test "der Aufruf bekommt Muster, Art, Feld, Payee und Memo, die Antwort kommt mit ihrer Anfrage an" {
+                let seen = ref None
+                let call args = async { seen.Value <- Some args; return Ok true }
+                let msg = firstDispatched (Components.Rules.State.testEntryCmd call request)
+                Expect.equal seen.Value (Some ("rewe", Exact, Memo, "REWE Markt", "Karte")) "Argumente"
+                Expect.equal msg (Components.Rules.Types.EntryTested (request, Ok true)) "Urteil"
+            }
+            test "bleibt die Antwort aus, ist das ein Netzfehler und kein Urteil über die Buchung" {
+                let msg = firstDispatched (Components.Rules.State.testEntryCmd lost request)
+                Expect.equal msg (Components.Rules.Types.EntryTestLost request) "Netzfehler"
+            }
+        ]
         // Review-Fund categorization-n3sxw: Löschen, Rückgängig und Umordnen riefen `Client.Api` direkt, die
         // übergebene Stelle und Reihenfolge waren ungetestet. Jetzt über `updateWith` mit einem Ersatz.
         testList "Regeln löschen, zurückholen, umordnen" [
@@ -59,6 +75,7 @@ let tests =
             let portsWith (seen: obj option ref) : Components.Rules.State.RulesPorts =
                 { GetAll = unused
                   Test = unused
+                  TestOnEntry = unused
                   Create = unused
                   Change = unused
                   Delete = fun id -> async { seen.Value <- Some (box id); return Ok () }

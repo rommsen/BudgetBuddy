@@ -117,6 +117,8 @@ let private probe () : obj =
             run (Api.rules.reorderRules (ids |> List.ofArray |> List.map (Guid.Parse >> RuleId))))
         "testRule" ==> Func<string, string, string, string, P>(fun pattern kind field input ->
             run (Api.rules.testRule (pattern, patternType kind, targetField field, input)))
+        "testRuleOnEntry" ==> Func<string, string, string, string, string, P>(fun pattern kind field payee memo ->
+            run (Api.rules.testRuleOnEntry (pattern, patternType kind, targetField field, payee, memo)))
         "ruleCategoryFor" ==> Func<string, string, P>(fun payee memo -> run (Api.rules.ruleCategoryFor (payee, memo)))
         "setEntryCategory" ==> Func<string, string, P>(fun entryId categoryId ->
             run (Api.ledger.setEntryCategory (Guid.Parse entryId) (categoryIdOrNone categoryId)))
