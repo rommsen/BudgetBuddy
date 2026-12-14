@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 6
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 104
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-c9z7h** — Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen (feature) — `todo/budgeting-c9z7h-budget-liste-pille-und-gruppenkopf.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-c9z7h** — Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen (feature) — `doing/budgeting-c9z7h-budget-liste-pille-und-gruppenkopf.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
