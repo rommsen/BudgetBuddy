@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 7
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 103
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-j0n8b** — Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel) (chore) — `todo/budgeting-j0n8b-ladezeit-budget-messen.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-j0n8b** — Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel) (chore) — `doing/budgeting-j0n8b-ladezeit-budget-messen.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

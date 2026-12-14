@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 19:13 -- Batch started: [budgeting-j0n8b, design-system-y63wj]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-j0n8b - Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel), design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
+**Parallel:** yes (2 workers, getrennte Dateien: Server-Messung und Client-Bausteine)
+
+---
+
 ## 2026-12-14 19:07 -- Modeling / Promoted: design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
 
 **Type:** Modeling / Promote
