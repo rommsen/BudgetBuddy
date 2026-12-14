@@ -5,7 +5,7 @@ Die **Steckbriefe**: an einem Ort sehen, welche Verträge und Finanzdinge es gib
 Laufzeit, Kündigungsfrist und dem Weg ins Portal. Der Kontext besitzt nur den Steckbrief. Kategorie und Target liest
 er aus `budgeting`, Buchungen aus `ledger` (ADR 0116).
 
-Stand 2026-12-14: Kontext angelegt, nichts gebaut, keine Tasks.
+Stand 2026-12-14: Kontext angelegt, nichts gebaut, vier Tasks im Backlog.
 
 ## Classification
 supporting

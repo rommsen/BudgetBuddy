@@ -5,6 +5,42 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 21:55 -- Modeling / Captured: factsheets-zpdet - "Steckbriefe verzahnen: vom Inspektor der Budget-Seite zum Steckbrief der Kategorie und vom Steckbrief zur Kategorie im Budget und zu ihren Buchungen"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Sprünge zwischen Budget-Inspektor, Steckbrief und Buchungen, wird nach der Freigabe der Skizze verfeinert.
+
+---
+
+## 2026-12-14 21:55 -- Modeling / Captured: factsheets-rxszj - "Seite Steckbriefe als fünfter Ort: Karten mit Filter nach Art, Eingangskorb „Kategorien ohne Steckbrief“, Panel zum Anlegen und Bearbeiten, Personen in den Einstellungen, nach der freigegebenen Skizze"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Seite Steckbriefe als fünfter Ort nach der Skizze, wird nach deren Freigabe verfeinert.
+
+---
+
+## 2026-12-14 21:55 -- Modeling / Captured: factsheets-bzan0 - "Steckbriefe im Server: Tabelle und Endpoints zum Anlegen, Bearbeiten und Löschen mit Validierung, Personenliste für „läuft auf“, Terminrechnung als reine Regel in Shared, Lesemodell mit Kategorie, Target und Eingangskorb"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Steckbrief als Zustand mit Endpoints, Personenliste, Terminregel in Shared und Lesemodell mit Eingangskorb. Laufzeit-Modell von Roman bestätigt.
+
+---
+
+## 2026-12-14 21:55 -- Modeling / Captured: factsheets-mww7f - "Skizze Steckbriefe: Übersicht mit Karten und Eingangskorb, Steckbrief mit Panel zum Bearbeiten, fünfter Ort in der Navigation, bei 412 px und am PC, zur Freigabe durch Roman"
+
+**Type:** Modeling / Capture
+**BC:** factsheets
+**Filed to:** backlog
+**Summary:** Skizze der Steckbrief-Seiten und der Navigation mit fünf Orten zur Freigabe durch Roman, Vorlage für Seite und Verzahnung.
+
+---
+
 ## 2026-12-14 21:54 -- Task verified and completed: budgeting-c9z7h - Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
 
 **Type:** Work / Task completion
