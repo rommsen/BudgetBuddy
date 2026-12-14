@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 09:51 -- Review-Lauf: categorization-enp54 (a5c493a9)
+
+**Type:** Review / Review-Lauf
+**Bereich:** a5c493a9 (categorization-enp54)
+**Agents:** review-backend, review-frontend, review-design, review-tests
+**Funde:** behoben 9, verworfen 2, Rückfrage 3 (von Roman entschieden, behoben), Ticket 0, Kann-Sammlung 3
+**Commits:** d8a3ba42, 3615d0b9, 2487a80b, febf259f, c1400de1
+**Verworfen:** Record statt Tupel für Payee und Memo (folgt dem Vorbild testRule und ruleCategoryFor); List.filter in lineView (Geschmackssache, kein Nutzen)
+**Rückfragen:** Zeile unter das Feld Muster; bei ausgeschalteter Regel Zusatz „Regel ist aus“, neutral; während der Prüfung bleibt das letzte Urteil gedämpft (Roman, 2026-12-14)
+**Verifikation:** VERIFY: PASS (dotnet 7310 grün, node 465 grün) auf main nach den Fixes; test:sweeps 57/57 im Fix-Worktree
+
+---
+
 ## 2026-12-14 09:19 -- Task verified and completed: categorization-enp54 - "Regel aus einer Buchung zeigt sofort, ob sie auf diese Buchung greift: eigene Zeile im Formular, geprüft gegen Payee und Memo wie die Regel-Engine, Speichern bleibt frei"
 
 **Type:** Work / Task completion
