@@ -544,10 +544,10 @@ let listStatus (category: BudgetCategory) : ListStatus =
         | Some amount -> Missing amount
         | None -> NoStatus
 
-/// "fehlt 12,30 €", in Gelb (ADR 0075). `None`, wenn nichts fehlt oder die Kategorie überzogen ist (dort steht
-/// „überzogen“, budgeting-c9z7h).
-let missingText (category: BudgetCategory) : string option =
-    match listStatus category with
+/// "fehlt 12,30 €", in Gelb (ADR 0075), zum Status aus `listStatus`. `None`, wenn nichts fehlt oder die Kategorie
+/// überzogen ist (dort steht „überzogen“, budgeting-c9z7h).
+let missingText (status: ListStatus) : string option =
+    match status with
     | Missing amount -> Some $"fehlt {moneyText amount}"
     | Overdrawn
     | NoStatus -> None

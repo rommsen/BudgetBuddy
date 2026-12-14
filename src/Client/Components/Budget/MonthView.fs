@@ -254,10 +254,11 @@ let private overdrawnBadge () =
 
 /// Der Status einer Zeile nach `listStatus`: „überzogen“ in Rot, „fehlt <Betrag>“ in Gelb, sonst nichts. Nie beides.
 let private statusBadge (c: BudgetCategory) =
-    match listStatus c, missingText c with
+    let status = listStatus c
+    match status, missingText status with
     | Overdrawn, _ -> overdrawnBadge ()
-    | Missing _, Some text -> missingBadge "budget-missing" text
-    | _ -> Html.none
+    | _, Some text -> missingBadge "budget-missing" text
+    | _, None -> Html.none
 
 /// Verfügbar als Pille (`Money.availablePill`, budgeting-c9z7h): Geld da Grün gedämpft, 0 Grau, Minus Rot.
 let private availablePill (m: Money) =
@@ -332,12 +333,7 @@ let private mobileGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
               prop.text (moneyText group.Totals.Available)
           ] ]
     match group.Fold with
-    | Unfoldable ->
-        Html.div [
-            prop.custom ("data-testid", "budget-group-head")
-            prop.className $"flex w-full h-12 items-center gap-2 px-4 {ListRoles.budgetGroupHead}"
-            prop.children (content None)
-        ]
+    | Unfoldable -> Button.budgetGroupHeadStatic (content None)
     | FoldOpen
     | FoldClosed ->
         let isOpen = group.Fold = FoldOpen
@@ -444,9 +440,13 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
     ]
 
 /// Der Gruppenkopf am PC (budgeting-c9z7h, Skizze „Auge führen“): eine Tabellenzeile 40 px, Fläche `bg-hover`, Linien
-/// `border`. In der Spalte Kategorie Pfeil und Name als Knopf, Target leer, dann die Summen der Gruppe neutral in Mono.
-/// Die Summe Verfügbar trägt rechts 10 px Innenabstand wie die Pillen darunter. Klick auf die Zeile klappt die Gruppe.
+/// `border`. Pfeil und Name als Knopf stehen in einer Zelle über Kategorie und Target, damit ein Gruppenname nicht neben
+/// einer leeren Zelle kürzt (Review-Lauf über budgeting-c9z7h); nur ein wirklich langer Name kürzt mit Ellipse und
+/// `title`. Dann die Summen der Gruppe neutral in Mono. Die Summe Verfügbar trägt rechts 10 px Innenabstand wie die
+/// Pillen darunter. Klick auf die Zeile klappt die Gruppe.
 let private desktopGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
+    let foldable = group.Fold <> Unfoldable
+    let isOpen = group.Fold = FoldOpen
     let toggle () = dispatch (ToggleGroup group.Name)
     let name = Truncate.text $"min-w-0 {ListRoles.budgetGroupName}" group.Name
     let sumCell (testId: string) (inset: bool) (m: Money) =
@@ -464,28 +464,19 @@ let private desktopGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
         prop.key $"group-{group.Name}"
         prop.custom ("data-testid", "budget-group-head")
         prop.className (
-            match group.Fold with
-            | Unfoldable -> $"h-10 {ListRoles.budgetGroupHead}"
-            | FoldOpen
-            | FoldClosed -> $"h-10 cursor-pointer {ListRoles.budgetGroupHead}"
+            if foldable then $"h-10 cursor-pointer {ListRoles.budgetGroupHead}"
+            else $"h-10 {ListRoles.budgetGroupHead}"
         )
-        match group.Fold with
-        | Unfoldable -> ()
-        | FoldOpen
-        | FoldClosed -> prop.onClick (fun _ -> toggle ())
+        if foldable then prop.onClick (fun _ -> toggle ())
         prop.children [
             Html.td [
+                prop.colSpan 2
                 prop.className $"{ListRoles.cellPaddingX} max-w-0"
                 prop.children [
-                    match group.Fold with
-                    | Unfoldable -> Html.div [ prop.className "flex min-w-0"; prop.children [ name ] ]
-                    | FoldOpen
-                    | FoldClosed ->
-                        let isOpen = group.Fold = FoldOpen
-                        Button.budgetGroupToggle isOpen toggle [ foldArrow isOpen; name ]
+                    if foldable then Button.budgetGroupToggle isOpen toggle [ foldArrow isOpen; name ]
+                    else Html.div [ prop.className "flex min-w-0"; prop.children [ name ] ]
                 ]
             ]
-            Html.td [ prop.className ListRoles.cellPaddingX ]
             sumCell "budget-group-assigned" false group.Totals.Assigned
             sumCell "budget-group-activity" false group.Totals.Activity
             sumCell "budget-group-available" true group.Totals.Available

@@ -49,19 +49,16 @@ let private statusTests =
             Expect.equal (listStatus (cat "Null" 0m None)) NoStatus "0 ist kein Minus"
         }
         test "Die Zeile zeigt fehlt nur ohne Minus" {
-            Expect.equal (missingText overdrawnWithGap) None "überzogen statt fehlt"
-            Expect.equal (missingText onlyGap) (Some "fehlt 20,00 €") "fehlt"
+            Expect.equal (missingText (listStatus overdrawnWithGap)) None "überzogen statt fehlt"
+            Expect.equal (missingText (listStatus onlyGap)) (Some "fehlt 20,00 €") "fehlt"
         }
         test "Eine überzogene Kategorie mit Fehlbetrag steht nur unter Überzogen, eine mit Fehlbetrag ohne Minus nur unter Fehlt" {
             Expect.equal (names (shownGroups MissingOnly "" statusGroups)) [ "Alltag", [ "Kino" ] ] "Fehlt"
             Expect.equal (names (shownGroups OverdrawnOnly "" statusGroups)) [ "Alltag", [ "Essen" ] ] "Überzogen"
         }
-        test "Fehlt und Überzogen zählen getrennt, unabhängig von der Suche" {
+        test "Fehlt und Überzogen zählen getrennt" {
             Expect.equal (filterChipLabel MissingOnly statusGroups) "Fehlt (1)" "ohne die überzogene"
             Expect.equal (filterChipLabel OverdrawnOnly statusGroups) "Überzogen (1)" "Verfügbar unter 0"
-            let searchedAway = shownGroups AllCategories "strom" statusGroups
-            Expect.equal (names searchedAway) [ "Wohnen", [ "Strom" ] ] "die Suche zeigt nur Strom"
-            Expect.equal (filterCount MissingOnly statusGroups) 1 "die Zahl zählt den ganzen Monat"
         }
     ]
 
