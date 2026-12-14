@@ -3,7 +3,8 @@
 > **Revision 2026-12-14.** Erweitert die Vision um die **Steckbriefe**: eine Übersicht aller Verträge und
 > Finanzdinge, verankert an der Kategorie, als eigener Kontext `factsheets` und fünfter Ort (ADR 0116). Die Idee
 > begann als eigenes Projekt „ContractBuddy“ und gehört zu BB, weil die Kategorien fast 1:1 die Verträge sind. Alles
-> Übrige bleibt gültig. Wann die Steckbriefe gegenüber Etappe 4 gebaut werden, ist offen.
+> Übrige bleibt gültig. Wann die Steckbriefe gegenüber Etappe 4 gebaut werden, ist offen. Am selben Tag: **Nutzer**
+> (Lena als zweite Nutzerin) sind eine Richtung ohne Termin, festgehalten am Nicht-Ziel „Multi-User“.
 >
 > **Revision 2026-12-04.** Roman hat das YNAB-Abo gekündigt. Ab dem 2. Februar 2027 ist YNAB
 > nicht mehr nutzbar, letzter Tag ist der 1. Februar. „YNAB abschalten“ hat damit einen Termin:
@@ -163,7 +164,7 @@ Target. Die Einordnung in den Fahrplan ist offen.
 
 - **Erste Version** (Wochenendgröße, 80 % reichen):
   1. Steckbrief an einer Kategorie anlegen und bearbeiten: Art, Anbieter, Kunden- oder Vertragsnummer, Laufzeit,
-     Kündigungsfrist, Portal-Link, Kündigungslink, Notiz.
+     Kündigungsfrist, Portal-Link, Kündigungslink, Notiz und „läuft auf“ (eine Person).
   2. Frühester Kündigungstermin, berechnet aus Laufzeit und Frist.
   3. Übersicht als Karten (Logo, Betrag, Rhythmus, ein Klick zeigt die Details), filterbar nach Art. Eigener Ort
      außerhalb der Budget-Seite. Vorbild für das Bild im Kopf ist Wallos.
@@ -202,6 +203,18 @@ dass Roman ein Portal oder Check24 öffnet.
 - **Multi-User, Konfliktmodell.** Lena braucht keine eigene Identität, ein Filter auf das,
   was ihr zugewiesen ist, reicht. Mobiles Budgetieren ist kein Non-Goal mehr: Verschieben
   und Ansehen am Handy gehören zum Budget.
+  Seit 2026-12-14 sind **Nutzer** eine Richtung ohne Termin (Roman): Lena soll Rückfragen selbst beantworten und
+  Übersicht und Budget sehen können, auch für den Fall, dass Roman ausfällt. Es ist Komfort und wächst Stück für
+  Stück, nichts davon wird vor den Steckbriefen gebaut. Heute nutzt nur Roman die App. Gedachte Reihenfolge:
+  1. Zugang: Tailscale auf Lenas Handy, BB auf dem Startbildschirm. Kein Code.
+  2. Nachricht bei einer Rückfrage (`ledger-g47hp`, hängt am Web-Push-Kanal `infrastructure-jsys4`). Geht ohne
+     Identität, solange es genau eine Gefragte gibt.
+  3. „Wer bin ich“ in den Einstellungen, ohne Login: Aktionen tragen einen Urheber, „fragen“ bekommt einen
+     Empfänger zur Auswahl und löst „Lena fragen“ ab. Heute hält das Kassenbuch nur „ein Mensch in BB“ fest
+     (`UserInBb`). Alte Ereignisse lassen sich Roman zuschreiben, solange bis dahin nur er gehandelt hat.
+  4. Eigene Bankverbindung je Nutzer: Der Comdirect-Abruf hängt an Romans TAN-Verfahren, Lena hat eigene Zugänge
+     zu den gemeinsamen Konten. Der größte Schritt mit dem geringsten Druck.
+  Ein Konfliktmodell und Rollen bleiben Nicht-Ziel: Beide sehen und dürfen dasselbe.
 - **Companion-Funktionen wegwerfen.** Import, Regeln, Dedup, Push, Quick Add bleiben.
 - **Steckbriefe** (2026-12-14): kein Vergleichsportal und keine Tarifempfehlung, keine automatische Kündigung, keine
   zweite Pflege von Kosten und Rhythmus neben dem Target, keine Erkennung wiederkehrender Abbuchungen.
@@ -276,6 +289,10 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Zustand** eines Steckbriefs: läuft, gekündigt, beendet. Ein beendeter bleibt erhalten.
 - **Frühester Kündigungstermin**: berechnet aus Laufzeit und Kündigungsfrist.
 - **Kategorien ohne Steckbrief**: der Eingangskorb.
+- **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind). Eine kleine Liste in den Einstellungen.
+  Nicht dasselbe wie der Nutzer: Die Kinder sind Personen, öffnen BB aber nie.
+- **Nutzer** (Richtung, nicht gebaut): jemand, der in BB handelt und auf seinem Gerät wählt, wer er ist. Kommen
+  Nutzer dazu, wird eine Person zusätzlich Nutzer, das ist eine Verknüpfung und kein Umbau.
 - **Vertrag**: immer die Fachseite (der Handyvertrag). Für Absprachen zwischen Diensten heißt es „Schnittstelle“, im
   Code ist „Vertrag“ für JSON-Verträge belegt.
 
@@ -293,7 +310,12 @@ Kassenbuch-Begriffe gelten unverändert; verbindliche Definitionen in den BC-REA
 - **Steckbriefe, Kosten im Sammeltopf:** Das Target kennt einen Betrag je Kategorie. Bei mehreren Steckbriefen zeigt
   die erste Version ihn als gemeinsamen Betrag. Eigener Betrag je Steckbrief oder Kategorie teilen?
   (open since 2026-12-14)
-- **Steckbriefe und Lena:** nutzt sie die Übersicht mit? Viele Policen laufen auf sie. (open since 2026-12-14)
+- **Steckbriefe und Lena:** nutzt sie die Übersicht mit? Viele Policen laufen auf sie. Befund 2026-12-14: Sie nutzt
+  BB heute gar nicht, der erste Schritt ist der Zugang (Non-goals, „Nutzer“ Schritt 1). (open since 2026-12-14)
+- **Nutzer und Person:** eine gemeinsame Liste oder zwei? Klärt sich, wenn „Wer bin ich“ gebaut wird.
+  (open since 2026-12-14)
+- **Bankverbindung ohne Roman:** zweiter Zugang je Nutzer, oder FinTS für Comdirect? Ob FinTS dort ohne
+  regelmäßige TAN auskommt, ist ungeprüft. (open since 2026-12-14)
 - **Kursquelle für den Geldmarkt-ETF:** vertagt (ADR 0016, Research-Spike `ledger-c7j8e`),
   durch ADR 0063 weiter nach hinten gerückt. (open since 2026-09-06)
 - **Wann ist v2 "bewährt"?** Abbruchkriterium aus `docs/idea-ynab-replacement.md`
