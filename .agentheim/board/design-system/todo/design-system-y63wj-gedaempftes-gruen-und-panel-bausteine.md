@@ -1,7 +1,7 @@
 ---
 id: design-system-y63wj
 title: Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
-status: backlog
+status: todo
 type: feature
 context: design-system
 created: 2026-12-14

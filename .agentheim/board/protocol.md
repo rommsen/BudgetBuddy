@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 19:07 -- Modeling / Promoted: design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
+
+**Type:** Modeling / Promote
+**BC:** design-system
+**From → To:** backlog → todo
+
+---
+
 ## 2026-12-14 19:07 -- Modeling / Refined: ledger-dxxj7 - Kassenbuch führt das Auge
 
 **Type:** Modeling / Refine
