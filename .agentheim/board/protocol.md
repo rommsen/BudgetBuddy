@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:16 -- Review-Lauf: budgeting-px4n7
+
+**Type:** Review / Review-Lauf
+**Bereich:** b1b4d010 (budgeting-px4n7)
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 3, verworfen 4, Rückfrage 0, Ticket 0, Kann-Sammlung 2
+**Commits:** d4b37dd6 (Symbol hellt beim Hover mit auf, IconColor.Inherit), a8f39d22 (Flow-Test ohne toten menuitem-Zweig, Kommentar)
+**Verworfen:** title am Symbolknopf (Styleguide sagt kein title im Kopf); Umbruch einer Styleguide-Zeile (kein Nutzen); Key am Fragment (verbreitetes Muster, ohne Beleg einer Warnung); BudgetMenuEntry entfernen (Weg mit YNAB bleibt)
+**Verifikation:** VERIFY: PASS (dotnet 7311 grün, node 465 grün)
+
+---
+
 ## 2026-12-14 18:08 -- Task verified and completed: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
 
 **Type:** Work / Task completion
