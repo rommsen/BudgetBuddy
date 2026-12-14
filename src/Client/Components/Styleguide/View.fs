@@ -3045,8 +3045,8 @@ let private DetailDemo () =
             // Kopf eines Panels, das am Handy ein Sheet ist (Minus ausgleichen, budgeting-q8m4z): wie der Kopf von BottomSheet.
             Detail.sheetHead "Minus ausgleichen" "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen" "Schließen" "styleguide-sheet-head-close" ignore
             // Rückweg oben im Panel (design-system-y63wj): zurück zur Monatsübersicht im Budget und zur Übersicht im Kassenbuch.
-            Detail.backRow "Dezember 2026" "Zurück zu Dezember 2026" ignore
-            Detail.backRow "Übersicht" "Zurück zur Übersicht" ignore
+            Detail.backRow "Dezember 2026" "Panel schließen" ignore
+            Detail.backRow "Übersicht" "Panel schließen" ignore
             Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton
                 (if reviewed then "Als ungeprüft markieren" else "Geprüft")
