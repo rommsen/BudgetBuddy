@@ -626,11 +626,12 @@ let private entryRow
                     Html.span [ prop.className $"{Tokens.ListRoles.muted} shrink-0"; prop.text (formatEntryDate DateTime.Today entry.Date) ]
                     // Das Konto als gedämpfter Text, nur in „Alle Konten“ (ledger-d9z3n, Prototyp `txRow`).
                     match accountNameOf with
-                    // Hält die Kategorie ihre Untergrenze, schrumpft das Konto, wenn die Zeile sonst überliefe (320 px,
-                    // langer Kontoname, ledger-gssdy); sonst schrumpft die Kategorie wie bisher.
+                    // Das Konto schrumpft als letztes, wenn die Zeile sonst überliefe (320 px, langer Kontoname,
+                    // ledger-gssdy). Das gilt auch neben einer Kategorie ohne Untergrenze: mit Lena-Marke oder
+                    // Zustandswort schnitt ein festes Konto bei 320 px „zu prüfen“ ab (Review-Lauf über ledger-gssdy).
                     | Some nameOf ->
                         Truncate.text
-                            $"""{Tokens.ListRoles.muted} {(if phoneCategoryKeepsFloor entry then Tokens.ListRoles.mobileAccountLastResort else "shrink-0")} max-w-1/3"""
+                            $"{Tokens.ListRoles.muted} {Tokens.ListRoles.mobileAccountLastResort} max-w-1/3"
                             (nameOf entry.AccountId)
                     | None -> ()
                     // Die Kategorie hat Vorrang vor dem Memo: Breite ihres Namens, höchstens 62 % der Zeile, nie unter
@@ -757,8 +758,9 @@ let private categoryCell (entry: LedgerEntryView) =
     let label = listCategoryLabel TableRow entry
     truncatedRoleCell Table.Secondary label [ Html.span [ prop.className (categoryClassName entry); prop.text label ] ]
 
-/// Der Betrag als eigene Zelle: rechtsbündig über `Table.amountCell` (Listenvariante,
-/// ADR 0049); gedämpft und durchgestrichen für eine Buchung, die nicht mehr zählt.
+/// Der Betrag als eigene Zelle: rechtsbündig über `Table.amountCell`, im Ton der Buchung aus `Money.entryAmount`
+/// (Eingang grün mit „+“, ADR 0049 Nachtrag 2026-12-14); gedämpft und durchgestrichen für eine Buchung, die nicht
+/// mehr zählt.
 let private tdMoney (entry: LedgerEntryView) =
     if entry.Removal.IsSome then
         Table.cell { Table.defaultCellProps with Align = Some "right" } [ entryMoney entry ]
@@ -5545,8 +5547,6 @@ let private reviewAccountName (model: Model) (accountId: Guid) : string =
         view.Accounts |> List.tryFind (fun a -> a.Id = accountId) |> Option.map (fun a -> a.Name) |> Option.defaultValue "Konto"
     | _ -> "Konto"
 
-let private amountText (m: Money) = Money.formatAmountText false true m.Amount m.Currency
-
 /// Die normale Karte mit den Knöpfen darunter. Am Handy steht sie auf der Bühne (`ReviewCard.SwipeStage`): sie füllt
 /// den Platz bis zu den Knöpfen, wischt mit Fläche darunter, und unter „Passt, weiter“ steht die Zeile mit fester Höhe.
 [<ReactComponent>]
@@ -5733,7 +5733,7 @@ let private ReviewNormalCard (dispatch: Msg -> unit) (model: Model) (review: Rev
         ]
         // Kategorieauswahl am Handy: das Sheet über der Seite (die Karte ist kein Sheet).
         if not desk then
-            CategoryPicker.sheet pickerOpen (Some $"{payeeLabel entry} · {amountText entry.Amount}") pickerProps
+            CategoryPicker.sheet pickerOpen (Some $"{payeeLabel entry} · {Money.entryAmountText entry.Amount.Amount entry.Amount.Currency}") pickerProps
     ]
 
 /// Die Duplikat-Karte einer wartenden Buchung (ADR 0093): gelber Rand, der Treffer im Kassenbuch, „Ist neu“

@@ -161,18 +161,19 @@ module ListRoles =
     /// Breite. Die Untergrenze ist die Mindestbreite des Inhalts: der sichtbare Text bricht an jedem Zeichen
     /// (`mobileCategoryText`), ein unsichtbarer Platzhalter (`mobileCategoryFloor`) ist so breit wie der Name, höchstens
     /// 72 px. CSS kennt kein `min-width: min(72px, max-content)`, deshalb der Platzhalter.
-    let mobileCategory = "flex flex-col shrink grow-0 max-w-[62%]"
+    let mobileCategory = "flex flex-col shrink-[10] grow-0 max-w-[62%]"
     /// Der sichtbare Name der Kategorie: eine Zeile mit Ellipse, darf an jedem Zeichen kürzen.
     let mobileCategoryText = "line-clamp-1 break-all"
     /// Der Platzhalter für die Untergrenze: Breite des Namens, höchstens 72 px, ohne Höhe, für niemanden sichtbar.
     let mobileCategoryFloor = "invisible h-0 overflow-hidden w-max max-w-[72px]"
     /// Kategorie in Zeile 2 ohne Untergrenze (eine Zeile mit Lena-Marke oder Zustandswort): höchstens 62 % der Zeile,
     /// schrumpft, damit Kennzeichen und „zu prüfen“ auch bei 320 px im Bild bleiben.
-    let mobileCategoryYielding = "min-w-0 max-w-[62%]"
-    /// Konto in Zeile 2 („Alle Konten“) neben einer Kategorie mit Untergrenze: schrumpft erst, wenn die Kategorie bei
-    /// 72 px steht und die Zeile sonst überliefe (320 px, langer Kontoname). Das kleine Gewicht lässt der Kategorie den
-    /// Vortritt beim Schrumpfen.
-    let mobileAccountLastResort = "shrink-[0.1]"
+    let mobileCategoryYielding = "min-w-0 shrink-[10] max-w-[62%]"
+    /// Konto in Zeile 2 („Alle Konten“): schrumpft als letztes, wenn die Zeile sonst überliefe (320 px, langer
+    /// Kontoname, Lena-Marke oder Zustandswort). Die Kategorie schrumpft mit dem zehnfachen Gewicht (`shrink-[10]`) und
+    /// hat so den Vortritt. Das Konto selbst behält das Gewicht 1: ein Gewicht unter 1 (vorher `shrink-[0.1]`) nimmt nach
+    /// CSS nur diesen Anteil des Überhangs, sobald die Kategorie an ihrer Untergrenze steht, und der Rest ragte hinaus.
+    let mobileAccountLastResort = "shrink"
     /// Memo in Zeile 2: startet mit Breite 0 und nimmt nur den Platz, den die Kategorie übrig lässt.
     let mobileMemo = "flex-1 basis-0 min-w-0"
     /// Statuskante "zu prüfen": 3px in Gelb links (braucht dich, ADR 0087 Punkt 3), als inset-Schatten,
