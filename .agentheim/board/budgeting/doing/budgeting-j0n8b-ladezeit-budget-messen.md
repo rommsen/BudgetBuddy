@@ -1,7 +1,7 @@
 ---
 id: budgeting-j0n8b
 title: Ladezeit des Budgets je Schritt ins Server-Log schreiben (Messung für die Entscheidung Readmodel)
-status: todo
+status: doing
 type: chore
 context: budgeting
 created: 2026-12-14
