@@ -796,36 +796,11 @@ let rulesApi : RulesApi = {
     restoreRule = RuleCommands.restoreRule
 
     testRule = fun (pattern, patternType, targetField, testInput) -> async {
-        let testRule = {
-            Id = RuleId Guid.Empty
-            Name = "Test"
-            Pattern = pattern
-            PatternType = patternType
-            TargetField = targetField
-            CategoryId = YnabCategoryId Guid.Empty
-            CategoryName = "Test"
-            PayeeOverride = None
-            Priority = 0
-            Enabled = true
-            CreatedAt = DateTime.UtcNow
-            UpdatedAt = DateTime.UtcNow
-        }
-
-        match compileRule testRule with
+        match compileRule (ruleOfPattern pattern patternType targetField) with
         | Error reason -> return Error (RulesError.InvalidPattern (pattern, reason))
         | Ok compiled ->
-            // Create a test transaction
-            let testTransaction = {
-                Id = TransactionId "test"
-                BookingDate = DateTime.UtcNow
-                Amount = { Amount = 0m; Currency = "EUR" }
-                Payee = Some testInput
-                Memo = testInput
-                Reference = "test"
-                RawData = ""
-            }
-
-            let matchText = getMatchText testTransaction targetField
+            // Der Testtext steht in Payee und Memo zugleich, gelesen wird das gewählte Feld.
+            let matchText = getMatchText (entryProbe testInput testInput) targetField
             return Ok (compiled.Regex.IsMatch(matchText))
     }
 
