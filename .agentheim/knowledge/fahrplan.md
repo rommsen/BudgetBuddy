@@ -4,13 +4,24 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-14 16:30. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
+Zuletzt aktualisiert: 2026-12-14 18:25. Zuletzt deployt am 2026-12-14 10:28 auf Romans Auftrag (Stand 5208de19 =
 `main`): categorization-enp54 samt Review-Fixes; um 16:30 alle Container healthy, App ohne Neustart durch Docker. Davor am
 13.12. spät (Stand 9c2f4e1c, über `scripts/deploy.sh`, Sweeps 57/57 grün): ledger-s5ytq samt Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Den Knopf „Ohne YNAB weiter“ hat Roman am
 2026-12-14 gedrückt; seitdem läuft BB ohne YNAB.
+
+- **2026-12-14 abends (Kategorien verwalten als Knopf, Backup-Skript):** Romans Antwort in der Prüfliste
+  (e12-oberflaeche-ohne-ynab) als budgeting-px4n7 erfasst, verfeinert und gebaut (b1b4d010, Verifier PASS in Iteration
+  1): ohne YNAB steht im Budget-Kopf statt des Menüs ⋮ der Knopf „Kategorien verwalten“, am Handy nur das neue Symbol
+  `Icons.tag`, am PC mit „Kategorien“ (neue DS-Variante `Button.ghostIconLabelFromMd`). Review-Lauf mit review-frontend,
+  review-design und review-tests: 3 Funde behoben (d4b37dd6, a8f39d22), 4 verworfen, 2 Kann-Zeilen budgeting
+  (2288a4ae). Gate auf `main`: VERIFY: PASS (dotnet 7311, node 465), Sweeps 57/57 im Verifier. Außerdem
+  `scripts/backup-db.sh` repariert (c69421d4): nach dem Neustart der App startet es Tailscale mit neu und prüft den
+  Abruf über das Tailnet; zwei Sicherungen der Produktion liegen auf docker-host (vor und nach „Ohne YNAB weiter“).
+  1 Punkt in der Prüfliste (Gruppe „Gebaut 14.12. abends“). Nicht deployt, nicht gepusht.
+  **Nächster Schritt:** deployen (auf Romans Auftrag), dann wie unten: ein paar Tage im Alltag beobachten.
 
 - **2026-12-14 nachmittags (BB läuft ohne YNAB):** Roman hat in den Einstellungen „Ohne YNAB weiter“ gedrückt
   (`without_ynab_since` gesetzt, ohne Rückweg nach ADR 0112). Damit haben ledger-xbgv2 (Abruf ersetzt die offene
