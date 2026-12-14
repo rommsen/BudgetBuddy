@@ -10,7 +10,7 @@ Catalog of this bounded context's tasks by status.
 ## Tasks by status
 
 <!-- task-counts:start -->
-- **Backlog:** 5
+- **Backlog:** 6
 - **Todo:** 0
 - **Doing:** 0
 - **Done:** 103
@@ -67,6 +67,7 @@ prior-art matcher additionally checks `done-archive/` when present.
 
 ### Backlog
 <!-- backlog-list:start -->
+- **budgeting-c0kty** — Ladezeit des Budgets auswerten und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-c0kty-ladezeit-budget-auswerten.md`
 - **budgeting-j0n8b** — Ladezeit des Budgets messen und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel) (spike) — `backlog/budgeting-j0n8b-ladezeit-budget-messen.md`
 - **budgeting-me13q** — Budget-Liste führt das Auge (Verfügbar als Pille, Gruppenkopf mit Summen, Zu verteilen als Block, Panel mit Monatsübersicht) (feature) — `backlog/budgeting-me13q-budget-liste-fuehrt-das-auge.md`
 - **budgeting-wnkgj** — "Budget-Seite angleichen (Teil D): Kopf, Gruppensummen, Panel am PC, Kategorie-Detail, Dialog „Targets anwenden“, Leerflächen am PC" (feature) — `backlog/budgeting-wnkgj-budget-angleichen.md`
