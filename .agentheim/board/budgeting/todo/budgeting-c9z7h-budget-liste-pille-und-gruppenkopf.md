@@ -1,7 +1,7 @@
 ---
 id: budgeting-c9z7h
 title: Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
-status: backlog
+status: todo
 type: feature
 context: budgeting
 created: 2026-12-14
