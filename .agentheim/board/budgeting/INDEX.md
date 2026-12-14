@@ -11,18 +11,18 @@ Catalog of this bounded context's tasks by status.
 
 <!-- task-counts:start -->
 - **Backlog:** 3
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 102
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **budgeting-px4n7** — Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (feature) — `todo/budgeting-px4n7-kategorien-verwalten-als-knopf.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **budgeting-px4n7** — Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (feature) — `doing/budgeting-px4n7-kategorien-verwalten-als-knopf.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)

@@ -5,6 +5,14 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 17:39 -- Batch started: [budgeting-px4n7]
+
+**Type:** Work / Batch start
+**Tasks:** budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+**Parallel:** no (1 worker)
+
+---
+
 ## 2026-12-14 16:58 -- Modeling / Promoted: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
 
 **Type:** Modeling / Promote
