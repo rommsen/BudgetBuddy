@@ -19,6 +19,9 @@ import { mockCapture } from "./ledger-capture-fixture.mjs";
 import { mockReport } from "./report-fixture.mjs";
 import { buildAccountsFixture, buildBalancesFixture, buildCategoriesFixture, buildEntryFixture, CATEGORY_IDS, fixtureGuid, mockFilterBarApi, mockRunningMirror } from "./ledger-filter-bar.mjs";
 
+/// Die schmalste Breite, für die der Styleguide verlangt, dass alles im Bild bleibt (§2, Zeile 2 der Handy-Zeile).
+const NARROW_WIDTH = 320;
+
 const eur = (amount) => ({ Amount: amount, Currency: "EUR" });
 const guid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const W = (c, v) => ({ [c]: v });
@@ -1401,12 +1404,15 @@ export const STATES = [
   // Kennzeichen, die Filterleiste haftet ohne den Tabellenkopf zu verdecken. Unter 1024 px die Handy-Form ohne
   // Konten-Spalte (ledger-d9z3n). ledger-j7ke3: das gewählte Konto weicht von der Bank ab, der Block mit großen
   // Beträgen steht unter dem Kopf (PC) bzw. unter dem Feld „Konto“ (Handy), in der Seitenleiste „weicht ab“.
+  // Review-Lauf über ledger-gssdy: bei 320 px in „Alle Konten“ schnitt Zeile 2 am Handy „zu prüfen“ ab, wenn die Zeile ein
+  // Zustandswort oder die Lena-Marke trug (das Konto schrumpfte dort nicht). Styleguide §2 verlangt bei 320 px alles im
+  // Bild; bei dieser Breite öffnet der Zustand deshalb die Gesamtsicht, die Zeilen mit Kennzeichen stehen in `ledgerEntries`.
   {
     name: "kassenbuch",
     route: "/ledger",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [NARROW_WIDTH, HANDY_WIDTH, PC_WIDTH],
     mock: mockLedger,
-    open: openLedger,
+    open: async (page) => (page.viewportSize().width === NARROW_WIDTH ? openAllAccounts(page) : openLedger(page)),
   },
   // Die Navbar ist `h-16` (4rem): bei 20 px Grundschrift wächst sie, Filterleiste, Tabellenkopf und Konten-Spalte haften
   // trotzdem darunter (`--nav-height` in styles.css). Seit infrastructure-s4w7k trägt der Zustand drei frühere mit:
