@@ -60,15 +60,29 @@ type TestLine =
     | NoMatchLine of string
     | FaultLine of string
 
+let private checkingText = "Wird geprüft…"
+
+/// Ein Urteil als Zeile: Treffer und kein Treffer mit eigenem Text, Fehler für beide Zeilen gleich.
+let private verdictLine (matched: string) (notMatched: string) (verdict: TestVerdict) : TestLine =
+    match verdict with
+    | Matches -> MatchLine matched
+    | NoMatch -> NoMatchLine notMatched
+    | PatternFaulty reason -> FaultLine reason
+    | Unreachable -> FaultLine ruleTestLostText
+    | TestFailed message -> FaultLine $"Muster konnte nicht geprüft werden: {message}"
+
 let testLine (test: PatternTest) : TestLine =
     match test with
     | NothingToTest -> HintLine testHintText
-    | Testing _ -> HintLine "Wird geprüft…"
-    | Tested (_, Matches) -> MatchLine "Passt"
-    | Tested (_, NoMatch) -> NoMatchLine "Passt nicht"
-    | Tested (_, PatternFaulty reason) -> FaultLine reason
-    | Tested (_, Unreachable) -> FaultLine ruleTestLostText
-    | Tested (_, TestFailed message) -> FaultLine $"Muster konnte nicht geprüft werden: {message}"
+    | Testing _ -> HintLine checkingText
+    | Tested (_, verdict) -> verdictLine "Passt" "Passt nicht" verdict
+
+/// Die Zeile „Greift auf diese Buchung“ im Formular aus einer Buchung (categorization-enp54); ohne Prüfung keine Zeile.
+let entryCheckLine (check: EntryCheck) : TestLine option =
+    match check with
+    | NoEntryCheck -> None
+    | CheckingEntry _ -> Some (HintLine checkingText)
+    | EntryChecked (_, verdict) -> Some (verdictLine "Greift auf diese Buchung" "Greift nicht auf diese Buchung" verdict)
 
 let editorTitle (editor: Editor) =
     match editor with
@@ -347,20 +361,23 @@ let private segmentsFor (testId: string) (ariaLabel: string) (options: ('a * str
                   KeepsFocus = true
                   Disabled = disabled } ]
 
-let private testLineView (test: PatternTest) =
+/// `spacing`: der Abstand nach oben; unter einem Feld `mt-1.5`, als eigene Zeile im Formular keiner (dort gilt `gap-3`).
+let private lineView (testId: string) (spacing: string) (line: TestLine) =
     let className, text =
-        match testLine test with
+        match line with
         | HintLine t -> ListRoles.muted, t
         | MatchLine t -> $"text-xs {Colors.success}", t
         // „Passt nicht“ ist ein Urteil, kein Fehler: neutral (Entscheidung Roman 2026-11-13).
         | NoMatchLine t -> ListRoles.secondary, t
         | FaultLine t -> $"text-xs {Colors.error}", t
     Html.p [
-        prop.custom ("data-testid", "rule-test-result")
+        prop.custom ("data-testid", testId)
         prop.custom ("aria-live", "polite")
-        prop.className $"mt-1.5 px-0.5 {className}"
+        prop.className ([ spacing; "px-0.5"; className ] |> List.filter (fun c -> c <> "") |> String.concat " ")
         prop.text text
     ]
+
+let private testLineView (test: PatternTest) = lineView "rule-test-result" "mt-1.5" (testLine test)
 
 /// Die Auswahl der Kategorie, im Popover am PC und im Sheet am Handy dieselbe.
 let private pickerPropsFor (model: Model) (panel: Panel) (dispatch: Msg -> unit) : CategoryPicker.CategoryPickerProps =
@@ -474,6 +491,10 @@ let private formFields (model: Model) (panel: Panel) (shell: Shell) (dispatch: M
                 prop.custom ("data-testid", "rule-enabled")
                 prop.children [ Input.toggle draft.Enabled (EnabledSwitched >> dispatch) (Some "Regel aktiv") ]
             ]
+            // Über „Muster testen“ das Urteil für die Buchung, aus der das Formular kommt (categorization-enp54).
+            match entryCheckLine panel.EntryCheck with
+            | Some line -> lineView "rule-entry-check" "" line
+            | None -> ()
             Html.div [
                 prop.children [
                     labelled "Muster testen" (

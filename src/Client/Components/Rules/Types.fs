@@ -81,6 +81,27 @@ type PatternTest =
     | Testing of TestRequest
     | Tested of TestRequest * TestVerdict
 
+/// Payee und Memo der Buchung, aus der das Formular kommt (categorization-enp54). Getrennt, wie die Regel-Engine sie
+/// je „Suchen in“ liest.
+type EntryText = { Payee: string; Memo: string }
+
+/// Eine Anfrage an `testRuleOnEntry`: das Muster aus dem Formular gegen Payee und Memo der Buchung. Die Antwort trägt sie
+/// mit: passt sie nicht mehr zur Eingabe, zählt sie nicht.
+type EntryCheckRequest = {
+    Pattern: string
+    PatternType: PatternType
+    TargetField: TargetField
+    Payee: string
+    Memo: string
+}
+
+/// Die Zeile „Greift auf diese Buchung“ über „Muster testen“, nur im Formular aus einer Buchung (categorization-enp54).
+type EntryCheck =
+    /// Keine Zeile: Formular aus dem Tab, Buchung ohne Payee und Memo oder kein Muster.
+    | NoEntryCheck
+    | CheckingEntry of EntryCheckRequest
+    | EntryChecked of EntryCheckRequest * TestVerdict
+
 /// Warum das Speichern scheiterte. Ein ungültiges Muster steht am Feld Muster, alles andere im Formular.
 type SaveFailure =
     | PatternRejected of reason: string
@@ -114,6 +135,10 @@ type Panel = {
     Draft: RuleDraft
     Save: SaveState
     Test: PatternTest
+    /// Payee und Memo der Buchung, aus der das Formular kommt. `None` im Tab und bei einer Buchung ohne beides.
+    Entry: EntryText option
+    /// Das Urteil des Musters über diese Buchung (categorization-enp54).
+    EntryCheck: EntryCheck
     /// Ist die Auswahl der Kategorie offen? Am PC ein Popover, am Handy ersetzt sie den Inhalt des Sheets (§7.15).
     PickerOpen: bool
     Origin: PanelOrigin
@@ -199,7 +224,8 @@ type Msg =
     // Liste
     | NewRuleRequested
     /// „Regel anlegen“ an einer Buchung: das Formular, vorbelegt aus Payee und Kategorie der Buchung (ledger-hg5m5).
-    | EntryRuleRequested of entryId: Guid * payee: string * categoryId: YnabCategoryId option
+    /// Das Memo braucht die Zeile „Greift auf diese Buchung“ (categorization-enp54).
+    | EntryRuleRequested of entryId: Guid * payee: string * memo: string * categoryId: YnabCategoryId option
     | RuleChosen of RuleId
     | PanelClosed
     | MoveRequested of RuleId * MoveDirection
@@ -220,6 +246,8 @@ type Msg =
     | TestInputEntered of string
     | PatternTested of TestRequest * Result<bool, RulesError>
     | PatternTestLost of TestRequest
+    | EntryTested of EntryCheckRequest * Result<bool, RulesError>
+    | EntryTestLost of EntryCheckRequest
     | CreateRequested of Shell
     /// `origin`: woher das Formular kam. Aus einer Buchung ist die Regel nicht zu sehen, die Meldung geht an die Seite.
     | RuleCreated of Shell * origin: PanelOrigin * request: int * Result<Rule, RulesError>

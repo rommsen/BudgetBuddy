@@ -7,6 +7,10 @@
 // Layout-Sweep im Durchgehen (Zustand `durchgehen-regel`); Formular und Angebot im Kassenbuch besucht er seit
 // infrastructure-s4w7k nicht mehr.
 //
+// categorization-enp54: im selben Flow zeigt das Formular über „Muster testen“, ob die Regel auf diese Buchung greift,
+// und prüft nach einer Änderung am Muster neu. Welche Antwort zählt und welcher Text wofür steht, prüft
+// `src/Tests/RulesListTests.fs`, die Textauswahl je Feld `src/Tests/RuleCommandHandlerTests.fs`.
+//
 // ledger-hme9k: das Formular ersetzt den Inhalt desselben Detail-Sheets, nach Schließen steht das Detail an derselben
 // Stelle ([scroll]); im Durchgehen hängt das Detail-Sheet immer im DOM und fährt über `.active` ein und aus ([layout]).
 //
@@ -64,6 +68,14 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
         },
       });
     });
+    // Die Antwort des Servers nachgestellt: „Enthält“ im gewählten Feld, Payee und Memo getrennt.
+    const entryChecks = [];
+    await page.route("**/api/RulesApi/testRuleOnEntry", (r) => {
+      const [pattern, kind, field, payee, memo] = JSON.parse(r.request().postData()).flat();
+      entryChecks.push({ pattern, kind, field, payee });
+      const text = field === "Payee" ? payee : field === "Memo" ? memo : `${payee} ${memo}`;
+      json(r, { Ok: text.toLowerCase().includes(pattern.toLowerCase()) });
+    });
     await page.goto(`http://127.0.0.1:${port}/#/ledger`, { waitUntil: "load" });
     const row = page.getByText("Bauhaus", { exact: true }).locator("visible=true").first();
     await row.waitFor();
@@ -81,6 +93,13 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
     assert.equal(await form.getByLabel("Name", { exact: true }).inputValue(), "Bauhaus", "Name");
     assert.equal(await form.getByLabel("Muster", { exact: true }).inputValue(), "Bauhaus", "Muster");
     await form.locator('[data-testid="rule-category"]').getByText("Lebensmittel").waitFor();
+    // Ohne weitere Eingabe steht das Urteil für diese Buchung da, ein anderes Muster prüft neu.
+    const entryCheck = form.locator('[data-testid="rule-entry-check"]');
+    await entryCheck.getByText("Greift auf diese Buchung", { exact: true }).waitFor();
+    assert.equal(await form.getByLabel("Muster testen", { exact: true }).inputValue(), "", "Muster testen bleibt leer");
+    await form.getByLabel("Muster", { exact: true }).fill("Obi");
+    await entryCheck.getByText("Greift nicht auf diese Buchung", { exact: true }).waitFor();
+    assert.deepEqual(entryChecks.at(-1), { pattern: "Obi", kind: "Contains", field: "Payee", payee: "Bauhaus" }, "Anfrage mit Payee");
 
     await Promise.all([
       page.waitForResponse("**/api/RulesApi/createRule"),

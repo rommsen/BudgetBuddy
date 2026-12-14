@@ -155,6 +155,13 @@ type RulesApi = {
     /// Returns: True if pattern matches test input, false otherwise.
     testRule: string * PatternType * TargetField * string -> Async<RulesResult<bool>>
 
+    /// Greift ein Muster auf eine Buchung mit diesem Payee und Memo (categorization-enp54)?
+    /// Purpose: Das Urteil „Greift auf diese Buchung“ im Regel-Formular aus einer Buchung. Payee und Memo bleiben
+    /// getrennt und werden je „Suchen in“ gelesen wie beim Import (`RulesEngine.classify`). Liest nur.
+    /// Parameters: (pattern, patternType, targetField, payee, memo)
+    /// Returns: True bei Treffer, false ohne; ein ungültiges Muster als RulesError.InvalidPattern.
+    testRuleOnEntry: string * PatternType * TargetField * string * string -> Async<RulesResult<bool>>
+
     /// Die Kategorie, die die Regeln einer Buchung mit diesem Payee und Memo geben würden (ledger-hg5m5).
     /// Purpose: Das Urteil „passt schon“ für das Regel-Angebot nach einer Kategorie-Änderung, mit derselben Engine
     /// wie beim Import: die erste passende aktive Regel. Liest nur.

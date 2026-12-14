@@ -3749,8 +3749,9 @@ type ExternalMsg =
     | PostFeedbackIfFree of FeedbackNote
     /// Das Durchgehen ist zu Ende oder wird verlassen: zurück zur Übersicht (ledger-v6s7c).
     | LeaveReview
-    /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5).
-    | OpenRuleForEntry of entryId: Guid * payee: string * categoryId: YnabCategoryId option
+    /// Das Regel-Formular für diese Buchung öffnen, vorbelegt mit Payee und Kategorie (ledger-hg5m5). Das Memo braucht
+    /// die Zeile „Greift auf diese Buchung“ (categorization-enp54).
+    | OpenRuleForEntry of entryId: Guid * payee: string * memo: string * categoryId: YnabCategoryId option
 
 // ============================================
 // Meldungen der Liste (ledger-gwr9j, ADR 0098)

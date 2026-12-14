@@ -829,6 +829,12 @@ let rulesApi : RulesApi = {
             return Ok (compiled.Regex.IsMatch(matchText))
     }
 
+    testRuleOnEntry = fun (pattern, patternType, targetField, payee, memo) -> async {
+        return
+            patternMatchesEntry pattern patternType targetField payee memo
+            |> Result.mapError (fun reason -> RulesError.InvalidPattern (pattern, reason))
+    }
+
     ruleCategoryFor = fun (payee, memo) -> async {
         let! rules = Persistence.Rules.getAllRules ()
         return ruleCategoryFor rules payee memo

@@ -36,6 +36,19 @@ let testRequestOf (draft: RuleDraft) : TestRequest option =
     else
         Some { Pattern = draft.Pattern; PatternType = draft.PatternType; TargetField = draft.TargetField; Input = draft.TestInput }
 
+/// Die Anfrage an `testRuleOnEntry` für das Formular aus einer Buchung (categorization-enp54). Im Tab, ohne Payee und
+/// Memo der Buchung oder ohne Muster gibt es nichts zu prüfen.
+let entryRequestOf (entry: EntryText option) (draft: RuleDraft) : EntryCheckRequest option =
+    match entry with
+    | Some text when not (blank draft.Pattern) ->
+        Some
+            { Pattern = draft.Pattern
+              PatternType = draft.PatternType
+              TargetField = draft.TargetField
+              Payee = text.Payee
+              Memo = text.Memo }
+    | _ -> None
+
 /// Die Pflichtfelder als (Label, Wert) für `Form.submitButton`: der Knopf ist gesperrt und nennt, was fehlt.
 let requiredFieldPairs (draft: RuleDraft) : (string * string) list =
     [ ("Muster", draft.Pattern)
@@ -76,14 +89,27 @@ let private panelFor (editor: Editor) : Panel =
         match editor with
         | NewRule -> RuleDraft.empty
         | Editing rule -> RuleDraft.fromRule rule
-    { Editor = editor; Draft = draft; Save = NotSaving; Test = NothingToTest; PickerOpen = false; Origin = FromRulesTab }
+    { Editor = editor
+      Draft = draft
+      Save = NotSaving
+      Test = NothingToTest
+      Entry = None
+      EntryCheck = NoEntryCheck
+      PickerOpen = false
+      Origin = FromRulesTab }
 
-/// Das Formular „Regel anlegen“ aus einer Buchung (ledger-hg5m5), vorbelegt aus Payee und Kategorie.
-let private entryPanel (entryId: Guid) (payee: string) (categoryId: YnabCategoryId option) : Panel =
+/// Das Formular „Regel anlegen“ aus einer Buchung (ledger-hg5m5), vorbelegt aus Payee und Kategorie. Payee und Memo
+/// der Buchung bleiben für die Zeile „Greift auf diese Buchung“ (categorization-enp54); der Payee getrimmt wie im
+/// Entwurf, ohne beides gibt es die Zeile nicht.
+let private entryPanel (entryId: Guid) (payee: string) (memo: string) (categoryId: YnabCategoryId option) : Panel =
+    let payee = if isNull payee then "" else payee.Trim()
+    let memo = if isNull memo then "" else memo
     { Editor = NewRule
       Draft = RuleDraft.fromEntry payee categoryId
       Save = NotSaving
       Test = NothingToTest
+      Entry = if blank payee && blank memo then None else Some { Payee = payee; Memo = memo }
+      EntryCheck = NoEntryCheck
       PickerOpen = false
       Origin = FromEntry entryId }
 
@@ -216,11 +242,24 @@ let testPatternCmd
         (fun result -> PatternTested (request, result))
         (fun _ -> PatternTestLost request)
 
+/// Die Prüfung an der Buchung (categorization-enp54), gebaut wie `testPatternCmd`: die Antwort trägt ihre Anfrage mit,
+/// eine Ausnahme ist ein Netzfehler und kein Urteil.
+let testEntryCmd
+    (call: string * PatternType * TargetField * string * string -> Async<Result<bool, RulesError>>)
+    (request: EntryCheckRequest)
+    : Cmd<Msg> =
+    Cmd.OfAsync.either
+        call
+        (request.Pattern, request.PatternType, request.TargetField, request.Payee, request.Memo)
+        (fun result -> EntryTested (request, result))
+        (fun _ -> EntryTestLost request)
+
 /// Die Aufrufe an den Server als Funktionswerte: `update` nimmt die echten (`livePorts`), ein Test einen Ersatz, der
 /// die Argumente festhält.
 type RulesPorts = {
     GetAll: unit -> Async<Rule list>
     Test: string * PatternType * TargetField * string -> Async<Result<bool, RulesError>>
+    TestOnEntry: string * PatternType * TargetField * string * string -> Async<Result<bool, RulesError>>
     Create: NewRule -> Async<Result<Rule, RulesError>>
     Change: RuleChange -> Async<Result<Rule, RulesError>>
     Delete: RuleId -> Async<Result<unit, RulesError>>
@@ -231,6 +270,7 @@ type RulesPorts = {
 let livePorts : RulesPorts = {
     GetAll = fun () -> Retry.reading Api.rules.getAllRules ()
     Test = fun args -> Retry.reading Api.rules.testRule args
+    TestOnEntry = fun args -> Retry.reading Api.rules.testRuleOnEntry args
     Create = fun rule -> Api.rules.createRule rule
     Change = fun change -> Api.rules.updateRule change
     Delete = fun id -> Api.rules.deleteRule id
@@ -292,6 +332,25 @@ let private retest (ports: RulesPorts) (panel: Panel) : Panel * Cmd<Msg> =
         | Tested (current, (Matches | NoMatch | PatternFaulty _)) when current = request -> panel, Cmd.none
         | _ -> { panel with Test = Testing request }, testPatternCmd ports.Test request
 
+/// Dasselbe für die Zeile „Greift auf diese Buchung“: nach einer Änderung an Muster, Art oder Feld prüft sie neu, ein
+/// Urteil über dieselbe Eingabe bleibt, nach einem Netz- oder Serverfehler prüft dieselbe Eingabe neu.
+let private recheckEntry (ports: RulesPorts) (panel: Panel) : Panel * Cmd<Msg> =
+    match entryRequestOf panel.Entry panel.Draft with
+    | None -> { panel with EntryCheck = NoEntryCheck }, Cmd.none
+    | Some request ->
+        match panel.EntryCheck with
+        | CheckingEntry current when current = request -> panel, Cmd.none
+        | EntryChecked (current, (Matches | NoMatch | PatternFaulty _)) when current = request -> panel, Cmd.none
+        | _ -> { panel with EntryCheck = CheckingEntry request }, testEntryCmd ports.TestOnEntry request
+
+/// Das Urteil des Servers über ein Muster, für „Muster testen“ und die Zeile an der Buchung gleich.
+let private verdictOf (result: Result<bool, RulesError>) : TestVerdict =
+    match result with
+    | Ok true -> Matches
+    | Ok false -> NoMatch
+    | Error (RulesError.InvalidPattern _ as err) -> PatternFaulty (rulesErrorToString err)
+    | Error err -> TestFailed (rulesErrorToString err)
+
 let private withPanel (model: Model) (change: Panel -> Panel * Cmd<Msg>) : Model * Cmd<Msg> * ExternalMsg =
     match model.Panel with
     | Some panel ->
@@ -304,7 +363,12 @@ let private editDraft (ports: RulesPorts) (model: Model) (change: RuleDraft -> R
         // Eine Eingabe nach einem Fehler: die Meldung gehörte zum alten Stand.
         let save = match panel.Save with SaveFailed _ -> NotSaving | other -> other
         let panel' = { panel with Draft = change panel.Draft; Save = save }
-        if affectsTest then retest ports panel' else panel', Cmd.none)
+        if affectsTest then
+            let tested, testCmd = retest ports panel'
+            let checked, checkCmd = recheckEntry ports tested
+            checked, Cmd.batch [ testCmd; checkCmd ]
+        else
+            panel', Cmd.none)
 
 let private saveFailure (error: RulesError) : SaveFailure =
     match error with
@@ -396,10 +460,12 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | NewRuleRequested -> { model with Panel = Some (panelFor NewRule) }, Cmd.none, NoOp
 
     // Dieselbe Buchung noch einmal: der Entwurf bleibt, wie bei „Neue Regel“.
-    | EntryRuleRequested (entryId, _, _) when entryFormFor model = Some entryId -> model, Cmd.none, NoOp
+    | EntryRuleRequested (entryId, _, _, _) when entryFormFor model = Some entryId -> model, Cmd.none, NoOp
 
-    | EntryRuleRequested (entryId, payee, categoryId) ->
-        { model with Panel = Some (entryPanel entryId payee categoryId) }, Cmd.none, NoOp
+    // Die Zeile „Greift auf diese Buchung“ prüft gleich beim Öffnen (categorization-enp54).
+    | EntryRuleRequested (entryId, payee, memo, categoryId) ->
+        let panel, cmd = recheckEntry ports (entryPanel entryId payee memo categoryId)
+        { model with Panel = Some panel }, cmd, NoOp
 
     | RuleChosen ruleId ->
         match model.Panel, model.Rules with
@@ -460,20 +526,25 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | PatternTested (request, result) ->
         withPanel model (fun panel ->
             match panel.Test with
-            | Testing current when current = request ->
-                let verdict =
-                    match result with
-                    | Ok true -> Matches
-                    | Ok false -> NoMatch
-                    | Error (RulesError.InvalidPattern _ as err) -> PatternFaulty (rulesErrorToString err)
-                    | Error err -> TestFailed (rulesErrorToString err)
-                { panel with Test = Tested (request, verdict) }, Cmd.none
+            | Testing current when current = request -> { panel with Test = Tested (request, verdictOf result) }, Cmd.none
             | _ -> panel, Cmd.none)
 
     | PatternTestLost request ->
         withPanel model (fun panel ->
             match panel.Test with
             | Testing current when current = request -> { panel with Test = Tested (request, Unreachable) }, Cmd.none
+            | _ -> panel, Cmd.none)
+
+    | EntryTested (request, result) ->
+        withPanel model (fun panel ->
+            match panel.EntryCheck with
+            | CheckingEntry current when current = request -> { panel with EntryCheck = EntryChecked (request, verdictOf result) }, Cmd.none
+            | _ -> panel, Cmd.none)
+
+    | EntryTestLost request ->
+        withPanel model (fun panel ->
+            match panel.EntryCheck with
+            | CheckingEntry current when current = request -> { panel with EntryCheck = EntryChecked (request, Unreachable) }, Cmd.none
             | _ -> panel, Cmd.none)
 
     | CreateRequested shell ->
