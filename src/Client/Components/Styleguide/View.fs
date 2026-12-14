@@ -296,7 +296,7 @@ let private buttonSection =
                     Html.div [
                         prop.custom ("data-testid", "styleguide-icon-label-from-md")
                         prop.children [
-                            Button.ghostIconLabelFromMd (Icons.tag Icons.SM Icons.Default) "Kategorien" "Kategorien verwalten" ignore
+                            Button.ghostIconLabelFromMd (Icons.tag Icons.SM) "Kategorien" "Kategorien verwalten" ignore
                         ]
                     ]
                 ]

@@ -214,7 +214,7 @@ let private manageCategoriesButton (dispatch: Msg -> unit) =
         prop.custom ("data-testid", "budget-categories-button")
         prop.className "shrink-0"
         prop.children [
-            Button.ghostIconLabelFromMd (Icons.tag Icons.SM Icons.Default) "Kategorien" "Kategorien verwalten" (fun () ->
+            Button.ghostIconLabelFromMd (Icons.tag Icons.SM) "Kategorien" "Kategorien verwalten" (fun () ->
                 dispatch OpenCategoryAdmin)
         ]
     ]
