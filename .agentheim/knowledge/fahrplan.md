@@ -4,13 +4,24 @@ Stand 2026-11-07. Grundlage: ADR 0086, `vision.md` Abschnitt „What success loo
 nach ADR 0106.
 
 ## Stand
-Zuletzt aktualisiert: 2026-12-13 23:10. Zuletzt deployt am 2026-12-13 spät auf Romans Auftrag (Stand 9c2f4e1c, über
+Zuletzt aktualisiert: 2026-12-14 10:00. Zuletzt deployt am 2026-12-13 spät auf Romans Auftrag (Stand 9c2f4e1c, über
 `scripts/deploy.sh`, Sweeps 57/57 grün, alle Container healthy, Egress nur fints.ing.de:443): ledger-s5ytq samt
 Review-Fix. Davor am 13.12. abends (Stand 829e9810): alles seit dem Deploy vom 11.12., also die Kette „ohne YNAB“ (banking-import-m7b3z, ynab-sync-t62zr,
 ynab-sync-f21nv, ledger-k2p9w, ynab-sync-hvgyk), die fünf Tasks aus dem Bestandsreview banking-import (t76d4, zm271,
 gc66m, w70sb, fw53m), ledger-xbgv2 und ledger-g4d0b, jeweils samt Review-Fixes. Sweeps grün (fail 0), alle Container
 healthy, Egress des Sidecars nur fints.ing.de:443. Nicht nach GitHub gepusht. Der Knopf „Ohne YNAB weiter“ ist noch nicht
 gedrückt.
+
+- **2026-12-14 (Regel aus einer Buchung prüft, ob sie greift):** Verlorene Fähigkeit aus der Zeit vor dem Design-Umbau
+  als categorization-enp54 erfasst und gebaut (a5c493a9, Verifier PASS in Iteration 1): neuer lesender Endpunkt
+  `testRuleOnEntry` (Payee und Memo getrennt, Urteil über `RulesEngine.classify`), im Formular aus der Buchung eine Zeile
+  „Greift auf diese Buchung“ oder „Greift nicht …“, Speichern bleibt frei. Review-Lauf mit allen vier Agents: 9 Funde
+  behoben (d8a3ba42, 3615d0b9, 2487a80b, febf259f), 2 verworfen, 3 Kann-Zeilen categorization (c1400de1). Roman
+  entschied drei Rückfragen: Zeile unter dem Feld „Muster“, Zusatz „Regel ist aus“ neutral, letztes Urteil gedämpft
+  während der Prüfung. 2 Punkte in der Prüfliste (Gruppe „Gebaut 14.12.“). Gate auf `main`: VERIFY: PASS (dotnet 7310,
+  node 465), Sweeps 57/57 im Fix-Worktree. Nicht deployt.
+  **Nächster Schritt:** Prüfliste (Gruppen „Gebaut 14.12.“ und „Gebaut 13.12. abends“), dann deployen und „Ohne YNAB
+  weiter“ drücken. Vorschlag weiter: `modeling` CONSOLIDATE für die README ledger (über 880 Zeilen, Schwelle 600).
 
 - **2026-12-13 spät (verbundenes Paar nach `/code-review`):** Ein `/code-review` über die letzten 7 Tage fand zwei
   Geldfehler im verbundenen Paar ohne YNAB-Ziel. Beide als ledger-s5ytq (Verwerfen löst die Verbindung, Memo folgt nur
