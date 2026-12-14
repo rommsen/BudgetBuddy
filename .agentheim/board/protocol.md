@@ -5,6 +5,18 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 23:00 -- Review-Lauf: acbef3b7..11960628 (budgeting-c9z7h, ledger-gssdy)
+
+**Type:** Review / Review-Lauf
+**Bereich:** acbef3b7..11960628, budgeting-c9z7h und ledger-gssdy
+**Agents:** review-frontend, review-design, review-tests
+**Funde:** behoben 14, verworfen 5, Rückfrage 0, Ticket 0, Kann-Sammlung design-system 1
+**Commits:** ef31e724 („zu prüfen“ bei 320 px in „Alle Konten“ mit Sweep-Regression, Picker-Titel mit „+“, Kommentar tdMoney), 989671e3 (Gewicht der Ausgabe in Treffer-Zeile und Report, gelöschte Buchung im Report neutral, Colors.* im Report), 29bf88c9 (Gruppenkopf ohne Pfeil aus dem DS, Name über Kategorie und Target, statusBadge und missingText über ListStatus, Fold einmal aufgelöst, tautologischer Test gekürzt, /styleguide mit Budget-Liste und Eingangs-Varianten, §5 Money); Kann-Zeile ff0e6cbc
+**Verworfen:** expandGroupOf ohne Aufrufer (budgeting-me13q ruft es in der nächsten Welle); fünf Ton-Funktionen mit eigenen Literalen (vom Klassen-Wächter verlangt); DS-Typ EntryTone im Zustand des Reports (Muster besteht in anderen Types.fs); Spiegeltest in RuhigeListenTests (harmlos, Aussage tragen die Folgezeilen); Dreieck „▼“ statt Icon (Skizze)
+**Verifikation:** VERIFY: PASS (dotnet 7346 grün, node 469 grün, dotnet build, npm run build, guard:classes, guard:tokens grün), Sweeps 57/57 im Fix-Worktree
+
+---
+
 ## 2026-12-14 22:33 -- Modeling / Promoted: ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
 
 **Type:** Modeling / Promote
