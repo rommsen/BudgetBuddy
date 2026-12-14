@@ -345,17 +345,18 @@ test("[layout] Gegenbeweis Invariante 11: ein zweites Sheet über dem Detail mel
 });
 
 test("[layout] Gegenbeweis Invariante 13: ein Kopf, der umbricht oder aus dem Rahmen ragt, meldet die Zeile", async () => {
-  // budgeting-q8m4z: der Kopf der Budget-Seite steht bei 1024 px mit „Ausgleichen ›“ in einer Zeile.
-  const wrapped = await brokenFinds("budget-kopf-minus", 1024, 13, '[data-testid="budget-month-switcher"] > :last-child { flex-basis: 100%; }');
+  // budgeting-q8m4z: der Kopf der Budget-Seite steht bei 1024 px mit „Ausgleichen ›“ in einer Zeile. Seit budgeting-xq9zb
+  // ist das zweite Kind der Block Zu verteilen direkt neben dem Monat.
+  const wrapped = await brokenFinds("budget-kopf-minus", 1024, 13, '[data-testid="budget-month-switcher"] > :nth-child(2) { flex-basis: 100%; }');
   assert.ok(
-    wrapped.some((v) => v.selector.includes("Zu verteilen") && v.value.startsWith("bricht um")),
+    wrapped.some((v) => v.selector.includes("budget-month-switcher") && v.value.startsWith("bricht um")),
     wrapped.map(formatViolation).join("\n")
   );
   const outside = await brokenRun("budget-kopf-minus", 1024, 13, '[data-testid="budget-month-switcher"] > :last-child { position: relative; left: 200px; }');
   assert.ok(outside.some((v) => v.value.startsWith("ragt aus der Zeile")), outside.map(formatViolation).join("\n"));
   // Ohne `oneRow` greift sie nicht: dieselbe umbrechende Zeile im Zustand `budget` bleibt still.
   assert.deepEqual(
-    (await brokenRun("budget", PC_WIDTH, 13, '[data-testid="budget-month-switcher"] > :last-child { flex-basis: 100%; }')).map(formatViolation),
+    (await brokenRun("budget", PC_WIDTH, 13, '[data-testid="budget-month-switcher"] > :nth-child(2) { flex-basis: 100%; }')).map(formatViolation),
     []
   );
 });

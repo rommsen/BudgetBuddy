@@ -1,6 +1,7 @@
-/// Die Leiste Monatserster (budgeting-m3x7f, Skizze Gesamt-Prototyp Zeile 45 bis 52): vier Felder über der Liste,
-/// Targets prüfen, Targets anwenden, Überzogene decken und verteilen. Reine Regeln: was jedes Feld zeigt, wann die
-/// Leiste steht, Kopfknopf, Ausblenden und Überzogene decken. Die View ruft sie nur auf.
+/// Die Zeile Monatserster (budgeting-m3x7f, als eine Zeile mit drei Feldern seit budgeting-xq9zb, Skizze „Auge führen“):
+/// Targets prüfen, Targets anwenden und Überzogene decken zwischen Kopf und Suchzeile. Zu verteilen trägt der Block im
+/// Kopf. Reine Regeln: was jedes Feld zeigt, wann die Zeile steht, Kopfknopf, Ausblenden und Überzogene decken. Die View
+/// ruft sie nur auf.
 module Components.Budget.MonthStart
 
 open Shared.Domain
@@ -12,34 +13,30 @@ open Components.Budget.Moves
 open Components.Budget.Inspector
 open Components.Budget.TargetCheck
 
-/// Die vier Felder in ihrer Reihenfolge.
+/// Die drei Felder in ihrer Reihenfolge.
 type MonthStartField =
     | CheckField
     | ApplyField
     | OverdrawnField
-    | DistributeField
 
-/// Der Zustand eines Felds wie in der Skizze: aktiv (Filter oder Vorschau gerade offen), erledigt oder offen. Dazu Alarm:
-/// verteilen bei Zu verteilen unter 0, rot mit „ausgleichen“ (budgeting-baw01). Aktiv wird ein Feld im Alarm nie.
+/// Der Zustand eines Felds wie in der Skizze: aktiv (Filter oder Vorschau gerade offen), erledigt oder offen.
 type FieldState =
     | FieldOpen
     | FieldDone
     | FieldActive
-    | FieldAlert
 
 /// Ein Feld, wie es gezeigt wird.
 type MonthStartFieldView = {
     Field: MonthStartField
-    /// Oben, in Mono.
-    Value: string
-    /// Darunter, gedämpft.
-    Label: string
+    /// Der Text am PC: „2 Targets prüfen“, erledigt „✓ Targets geprüft“.
+    Text: string
+    /// Die Kurzform am Handy: „2 Targets prüfen ›“, erledigt „✓ geprüft“.
+    ShortText: string
     State: FieldState
     /// Der Tooltip des Felds: bei nicht lesbarer Prüfung die Meldung, im kommenden Monat der Hinweis auf den laufenden,
     /// sonst keiner.
     Title: string option
-    /// Der Name für Screenreader, wenn der sichtbare Text nicht reicht (Targets prüfen im kommenden Monat, verteilen bei
-    /// Minus), sonst keiner.
+    /// Der Name für Screenreader, wenn der sichtbare Text nicht reicht (Targets prüfen im kommenden Monat), sonst keiner.
     AriaLabel: string option
 }
 
@@ -47,7 +44,7 @@ type MonthStartFieldView = {
 type CheckHints =
     /// Noch nicht geladen.
     | HintsPending
-    /// Nicht lesbar, mit Meldung: das Feld bleibt leer, die Leiste bedienbar.
+    /// Nicht lesbar, mit Meldung: das Feld bleibt ohne Zahl, die Zeile bedienbar.
     | HintsUnreadable of message: string
     | HintsKnown of int
 
@@ -58,15 +55,14 @@ type MonthStartFigures = {
     ApplyTotal: Money
     /// Zahl der überzogenen Kategorien, wie der Filter Überzogen zählt.
     Overdrawn: int
-    ToBeBudgeted: Money
 }
 
 [<Literal>]
 let DoneMark = "✓"
 
-/// Der Wert eines Felds, dessen Zahl gerade nicht lesbar ist.
+/// Das Zeichen hinter einem offenen Eintrag am Handy: er führt weiter.
 [<Literal>]
-let UnknownMark = "–"
+let OpenMark = "›"
 
 /// Der Zusatz am Feld Targets prüfen im kommenden Monat: die Prüfung gilt dem laufenden.
 [<Literal>]
@@ -83,29 +79,34 @@ let hintsOf (check: RemoteData<TargetCheckData>) : CheckHints =
 let figuresOf (check: RemoteData<TargetCheckData>) (month: BudgetMonth) : MonthStartFigures =
     { Hints = hintsOf check
       ApplyTotal = targetApplicationTotal month
-      Overdrawn = filterCount OverdrawnOnly month.Groups
-      ToBeBudgeted = month.ToBeBudgeted }
+      Overdrawn = filterCount OverdrawnOnly month.Groups }
 
-/// Ein Betrag im Feld, ohne Währungszeichen wie in der Skizze: vier Felder teilen sich am Handy 390 px.
+/// Ein Betrag im Feld, ohne Währungszeichen wie in der Skizze.
 let fieldAmountText (m: Money) : string =
     Client.DesignSystem.Money.formatAmountText false false m.Amount m.Currency
 
-/// Die vier Felder im Monat der Art `kind`. `active` sind die Felder, deren Filter oder Vorschau gerade offen ist; aktiv
-/// geht vor erledigt. Erledigt zeigt "✓". Verteilen ist offen bei Zu verteilen über 0, erledigt bei 0 und bei Minus im
-/// Alarm: der Betrag mit „ausgleichen“ (budgeting-baw01), der Screenreader-Name wie der Kopf-Knopf.
+/// Die drei Felder im Monat der Art `kind`. `active` sind die Felder, deren Filter oder Vorschau gerade offen ist; aktiv
+/// geht vor erledigt. Je Feld der Text am PC und die Kurzform am Handy (budgeting-xq9zb): offen mit Zahl oder Betrag
+/// („2 Targets prüfen“, am Handy mit „›“), erledigt mit „✓“ („✓ Targets geprüft“, am Handy „✓ geprüft“).
 let monthStartFields (kind: MonthKind) (figures: MonthStartFigures) (active: Set<MonthStartField>) : MonthStartFieldView list =
-    let field kind label (value: string) isDone =
+    let field kind (openText: string) (openShort: string) (doneText: string) (doneShort: string) isDone =
         let state =
             if active.Contains kind then FieldActive
             elif isDone then FieldDone
             else FieldOpen
-        { Field = kind; Value = (if isDone then DoneMark else value); Label = label; State = state; Title = None; AriaLabel = None }
-    let checkValue, checkDone =
+        { Field = kind
+          Text = (if isDone then $"{DoneMark} {doneText}" else openText)
+          ShortText = (if isDone then $"{DoneMark} {doneShort}" else $"{openShort} {OpenMark}")
+          State = state
+          Title = None
+          AriaLabel = None }
+    // Ohne bekannte Zahl steht „Targets prüfen“ ohne Zahl als offener Eintrag.
+    let checkCount, checkDone =
         match figures.Hints with
         | HintsKnown 0 -> "", true
-        | HintsKnown n -> string n, false
+        | HintsKnown n -> $"{n} ", false
         | HintsPending
-        | HintsUnreadable _ -> UnknownMark, false
+        | HintsUnreadable _ -> "", false
     // Die Prüfung gilt immer dem laufenden Monat. Im kommenden bleibt die Zahl (Targets gelten für alle Monate, ADR
     // 0080), Tooltip und Screenreader-Name sagen, wofür sie steht (budgeting-gvajj, Entscheidung Roman B).
     let checkTitle, checkAria =
@@ -113,31 +114,32 @@ let monthStartFields (kind: MonthKind) (figures: MonthStartFigures) (active: Set
         | FutureMonth, hints ->
             let spoken =
                 match hints with
-                | HintsKnown 0 -> "erledigt"
-                | HintsKnown n -> string n
+                | HintsKnown 0 -> "Targets geprüft"
+                | HintsKnown n -> $"{n} Targets prüfen"
                 | HintsPending
-                | HintsUnreadable _ -> "nicht bekannt"
+                | HintsUnreadable _ -> "Targets prüfen, Zahl nicht bekannt"
             let title =
                 match hints with
                 | HintsUnreadable message -> $"{CurrentMonthHint}. {message}"
                 | _ -> CurrentMonthHint
-            Some title, Some $"Targets prüfen {spoken}, {CurrentMonthHint}"
+            Some title, Some $"{spoken}, {CurrentMonthHint}"
         | _, HintsUnreadable message -> Some message, None
         | _ -> None, None
-    [ { field CheckField "Targets prüfen" checkValue checkDone with Title = checkTitle; AriaLabel = checkAria }
-      field ApplyField "Targets anwenden" (fieldAmountText figures.ApplyTotal) (figures.ApplyTotal.Amount <= 0m)
-      field OverdrawnField "Überzogene decken" (string figures.Overdrawn) (figures.Overdrawn = 0)
-      if figures.ToBeBudgeted.Amount < 0m then
-          { Field = DistributeField
-            Value = fieldAmountText figures.ToBeBudgeted
-            Label = "ausgleichen"
-            State = FieldAlert
-            Title = None
-            AriaLabel = Some (Components.Budget.Balance.toBeBudgetedButtonLabel figures.ToBeBudgeted) }
-      else
-          field DistributeField "verteilen" (fieldAmountText figures.ToBeBudgeted) (figures.ToBeBudgeted.Amount = 0m) ]
+    let amount = fieldAmountText figures.ApplyTotal
+    [ { field CheckField $"{checkCount}Targets prüfen" $"{checkCount}Targets prüfen" "Targets geprüft" "geprüft" checkDone with
+          Title = checkTitle
+          AriaLabel = checkAria }
+      field ApplyField $"{amount} Targets anwenden" $"{amount} anwenden" "Targets angewendet" "angewendet" (figures.ApplyTotal.Amount <= 0m)
+      field
+          OverdrawnField
+          $"{figures.Overdrawn} Überzogene decken"
+          $"{figures.Overdrawn} Überzogene"
+          "Überzogene gedeckt"
+          "gedeckt"
+          (figures.Overdrawn = 0) ]
 
-/// Ist eines der Felder 1 bis 3 offen? Verteilen zählt nicht, auch nicht bei Minus (budgeting-baw01, Roman: „Regel bleibt“). Targets prüfen zählt nur mit bekannter Zahl über 0:
+/// Ist eines der drei Felder offen? Zu verteilen zählt nicht, auch nicht bei Minus (budgeting-baw01, Roman: „Regel
+/// bleibt“). Targets prüfen zählt nur mit bekannter Zahl über 0:
 /// solange sie lädt oder nicht lesbar ist, hält sie die Leiste nicht auf (sonst stünde sie mitten im Monat nur, weil
 /// das Laden scheiterte).
 let anyFieldOpen (figures: MonthStartFigures) : bool =
@@ -149,7 +151,7 @@ let anyFieldOpen (figures: MonthStartFigures) : bool =
     || figures.Overdrawn > 0
 
 /// Steht die Leiste? Im vergangenen Monat nie. Über den Kopfknopf geöffnet steht sie, geschlossen nicht. Sonst steht
-/// sie von selbst nur im laufenden Monat, solange eines der Felder 1 bis 3 offen und sie für diesen Monat nicht
+/// sie von selbst nur im laufenden Monat, solange eines der drei Felder offen und sie für diesen Monat nicht
 /// ausgeblendet ist (Skizze Zeile 361).
 let monthStartStands (kind: MonthKind) (hidden: bool) (anyOpen: bool) (toggle: MonthStartToggle) : bool =
     match kind, toggle with
@@ -210,20 +212,13 @@ let hideMonthStart (model: Model) : Model * string option =
     | _ -> model, None
 
 /// Was ein Feld tut: Targets prüfen öffnet die Seite, Targets anwenden die Vorschau, Überzogene decken setzt den Filter
-/// (am PC, `panel`, mit erster Zeile und Tab Geld). Verteilen im Alarm öffnet das Sheet „Minus ausgleichen“ wie der
-/// Kopf-Knopf (während eines Monatswechsels ohne Wirkung, `openBalance`), sonst setzt es den Filter Alle.
-let fieldMsg (panel: bool) (f: MonthStartFieldView) : Msg =
-    match f.Field, f.State with
-    | CheckField, _ -> OpenTargetCheck
-    | ApplyField, _ -> OpenTargets
-    | OverdrawnField, _ -> CoverOverdrawn panel
-    | DistributeField, FieldAlert -> OpenBalance
-    | DistributeField, _ -> SelectFilter AllCategories
-
-/// Ist das Feld gesperrt? Nur verteilen im Alarm, solange der Monat wechselt: `openBalance` tut dann nichts, wie beim
-/// Kopf-Knopf (`alertFigure`). Die anderen Felder bleiben frei, ihr Filter wirkt auch während des Wechsels.
-let fieldDisabled (model: Model) (f: MonthStartFieldView) : bool =
-    f.State = FieldAlert && monthChanging model
+/// (am PC, `panel`, mit erster Zeile und Tab Geld). Ein erledigtes Feld ist kein Knopf und tut nichts (`None`).
+let fieldMsg (panel: bool) (f: MonthStartFieldView) : Msg option =
+    match f.State, f.Field with
+    | FieldDone, _ -> None
+    | _, CheckField -> Some OpenTargetCheck
+    | _, ApplyField -> Some OpenTargets
+    | _, OverdrawnField -> Some (CoverOverdrawn panel)
 
 /// Die Seite wird verlassen: der Kopfknopf gilt nicht mehr.
 let leaveMonthStart (model: Model) : Model =

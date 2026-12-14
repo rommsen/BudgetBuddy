@@ -1,7 +1,7 @@
 ---
 id: budgeting-xq9zb
 title: Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-14
@@ -169,3 +169,84 @@ Von Roman entschieden (14.12.2026):
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Verifier note (iteration 1)
+
+**REASONS**
+- Check 3 (Umfang): `src/Client/Components/Styleguide/View.fs` (Hunk `@@ -402,113 +402,53 @@` in `buttonSection`) löscht `/styleguide`-Beispiele, die mit dieser Task nichts zu tun haben: „Pille neben einem Betragsfeld“ (`Button.pill`, `styleguide-pill`), `Button.pillWhen` gesperrt (`styleguide-pill-locked`), `Button.amountStepWhen` gesperrt (`styleguide-step-locked`), `Feedback.sheetLineWrapping` und das Beispiel `Feedback.sheetBlock` / `sheetLineInBlock` / `sheetFailure` (`styleguide-sheet-block`). Alle Bausteine sind in der Produktion weiter im Einsatz (BalanceView.fs, TargetsView.fs, SplitEditor.fs, Feedback.fs); `/styleguide` zeigt die echten DS-Bausteine (CLAUDE.md). Erlaubt ist nur das Entfernen des Beispiels `Button.tile`/`TileState`; das und die neuen Beispiele (Block Zu verteilen, Zeile Monatserster) sind richtig.
+- Check 2 unvollständig, nicht durchgefallen: dotnet build, Expecto (7347 grün), npm run build, guard:classes, guard:tokens grün; `test:scripts` und `test:sweeps` wurden wegen Check 3 nicht zu Ende geführt.
+- Sonst ohne Befund: Kriterien belegt, Abweichungen von der Skizze nur die genannten, keine der 9 Worker-Entscheidungen widerspricht einem Kriterium, README_DELTA Exit 0.
+
+**SUGGESTED_FIX**
+Die gelöschten Beispiele in `src/Client/Components/Styleguide/View.fs` genau wie auf 2f6bc739 wiederherstellen (pill, pillWhen/amountStepWhen gesperrt, sheetLineWrapping, sheetBlock mit sheetLineInBlock/sheetFailure). Nur das Entfernen von tile und die neuen Beispiele bleiben. Danach `./verify.sh` bis `VERIFY: PASS` und einmal `npm run test:sweeps`.
+
+**ITERATION_HINT:** likely-fixable
+
+## Verifier note (iteration 2)
+
+**REASONS**
+- Kriterium „`Button.tile` und `TileState` entfallen, wenn ohne Aufrufer, samt Zeile im Styleguide und Beispiel auf `/styleguide`“ nicht ganz erfüllt: `standards/frontend/styleguide.md:384`, Zeile **Stats**, letzte Spalte, sagt noch „`panelFigure` außerhalb eines Panels oder als klickbare Kachel → `view` bzw. `Button.tile`“. `Button.tile` ist in diesem Diff entfernt; der Styleguide schickt damit auf einen Baustein, den es nicht mehr gibt. Einziger verbliebener Verweis in Code und Standards.
+- Sonst ohne Befund: Fix aus Iteration 1 bestätigt, keine fremden Löschungen mehr, kein `.agentheim/`-Pfad, `./verify.sh` VERIFY: PASS (Expecto 7347, node 469), `npm run test:sweeps` 57/57, README_DELTA Exit 0, Kriterien belegt.
+
+**SUGGESTED_FIX**
+In `standards/frontend/styleguide.md:384` (Zeile Stats, Spalte „Nicht verwenden für“) `Button.tile` ersetzen: den Teil „oder als klickbare Kachel → … `Button.tile`“ streichen oder den heute passenden Baustein nennen. Danach `./verify.sh` bis VERIFY: PASS; Sweeps nicht nötig.
+
+**ITERATION_HINT:** likely-fixable
+
+## Merge-conflict note (iteration 3)
+
+- Geschwister-Task: ledger-rd7gb (Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos), integriert als 39acfe2a.
+- Neue Basis: 39acfe2a29919c6ffda62cae2cca17ea12d25bd5
+- Allow-Liste: `standards/frontend/styleguide.md`
+- Geschwister-Änderung: ledger-rd7gb hat im Styleguide §2, §5 (Zeilen Detail, Button), §7.6, §7.12 und §7.14 Sätze zur Übersicht im Panel ergänzt (`git show 39acfe2a -- standards/frontend/styleguide.md`).
+
+## Outcome
+
+Kopf und Leiste Monatserster der Budget-Seite nach der Skizze „Auge führen“ (Stufe gedämpft) umgebaut. `./verify.sh`: VERIFY: PASS (nach dem Merge mit main 39acfe2a: dotnet 7385, node 469). `npm run test:sweeps`: 57 von 57 grün (Layout- und Tasten-Sweep samt Gegenbeweisen, auch auf dem gemergten Stand).
+
+**Block Zu verteilen**
+- Reine Regeln in `src/Client/Components/Budget/Month.fs`: `toBeBudgetedBlock : Model -> ToBeBudgetedBlock option` (`MoneyLeft`, `NothingLeft`, `MinusLeft`, aus dem geladenen Monat, beim Monatswechsel bleibt der alte) und `distributeAction : Model -> bool` (Zu verteilen über 0, `targetsAllowed` für den gezeigten Monat, `targetApplicationTotal` über 0).
+- View `toBeBudgetedBlockView` und `assignFigure` in `MonthView.fs`: grün mit „Verteilen“ (`budget-distribute`, dispatcht `OpenTargets`, während eines Monatswechsels `disabled`), grau bei 0, rot als ein Knopf mit „Ausgleichen ›“ (`OpenBalance`, `aria-label` aus `toBeBudgetedButtonLabel`, im Wechsel gesperrt). Test-Id `budget-to-be-budgeted` am Block, „YNAB: x“ darunter, gedimmt über `monthChangeClass`.
+- Kopf in `View.fs`: PC `‹ Monat ›`, Block (20 px Abstand), rechts Historie, „Kategorien verwalten“ bzw. Menü ⋮, Monatserster; Monat und Knöpfe stehen auf der Mitte des 56 px hohen Blocks. Handy: haftende Kopfzeile mit kurzem Monat und den drei Icon-Knöpfen, der Block darunter in `belowHead` über die volle Breite (scrollt mit).
+- DS in `src/Client/DesignSystem/Button.fs`: `figureBlock` (Ton `FigureMoneyLeft`, `FigureEmpty`), `figureAction` („Verteilen“, gefüllt Grün über die Klassen von `SuccessFill`, PC 36 px, Handy 48 px), `alertFigure` hat jetzt dieselbe Blockform.
+
+**Zeile Monatserster**
+- `MonthStart.fs`: drei Felder, `DistributeField`, `FieldAlert`, `fieldDisabled`, `UnknownMark` und `MonthStartFigures.ToBeBudgeted` entfallen. `MonthStartFieldView` trägt `Text` (PC) und `ShortText` (Handy) nach der Tabelle der Task; `fieldMsg` gibt `Msg option` zurück, erledigt `None`.
+- View `monthStartBarView` in `MonthView.fs`: Zeile ohne Karte, PC „Monatserster“, Einträge, rechts „Ausblenden“; Handy Kurzformen, rechts ✕ „Monatserster ausblenden“. Nur die Einträge brechen um.
+- DS: `dueEntry` (offen Pille in Gelb bzw. am Handy Textknopf in Gelb, aktiv Pille im Akzent), `dueDone`, `hideIcon`, `quietTextMuted`. `Button.tile` und `TileState` sind entfernt, samt Zeile im Styleguide und Beispiel auf `/styleguide` (dort neu: Block Zu verteilen und Zeile Monatserster). Das bisherige Beispiel `alertFigure` auf `/styleguide` ersetzt der Abschnitt „Block Zu verteilen“ (zeigt `alertFigure` in der neuen Form mit).
+
+**Iteration 2 (Verifier-FAIL, Umfang):** in `src/Client/Components/Styleguide/View.fs` (`buttonSection`) hatte ich beim Ersetzen des `alertFigure`-Beispiels versehentlich fremde Beispiele mit entfernt. Wiederhergestellt wie auf 2f6bc739: „Pille neben einem Betragsfeld“ (`styleguide-pill`), `pillWhen` gesperrt (`styleguide-pill-locked`), `amountStepWhen` gesperrt (`styleguide-step-locked`), `Feedback.sheetLineWrapping` und das Beispiel `sheetBlock`/`sheetLineInBlock`/`sheetFailure` (`styleguide-sheet-block`). Das Beispiel `quietText` trägt wieder „Ausblenden“. Den übrigen Diff gegen 2f6bc739 habe ich auf weitere ungewollte Löschungen durchgesehen (Button.fs, MonthView.fs, View.fs, layout-states.mjs, styleguide.md): entfernt sind nur `tile`/`TileState`, das alte Feld verteilen, der alte Kopf und die alte Leiste. `./verify.sh`: VERIFY: PASS (dotnet 7347, node 469), `npm run test:sweeps` 57 von 57 grün.
+
+**Iteration 3 (Verifier-FAIL, veralteter Verweis):** `standards/frontend/styleguide.md` Zeile **Stats**, Spalte „Nicht verwenden für“: „`panelFigure` außerhalb eines Panels oder als klickbare Kachel → `view` bzw. `Button.tile`“ lautet jetzt „`panelFigure` außerhalb eines Panels → `view`“; einen heutigen Baustein für eine klickbare Kachel gibt es nicht. `git grep -n 'Button\.tile\|TileState\|DistributeField\|FieldAlert' -- src standards scripts` findet danach nichts mehr. `./verify.sh`: VERIFY: PASS (dotnet 7347, node 469).
+
+**Merge mit main (ledger-rd7gb, 39acfe2a):** ein Konfliktblock in `standards/frontend/styleguide.md`, §5 Zeile **Button**. Aufgelöst als eine Zeile mit beiden Ständen: meine Einträge (figureBlock, figureAction, alertFigure als Block, dueEntry, dueDone, hideIcon, quietTextMuted, tile entfernt) und der Eintrag `quietMutedLink` der Schwester-Task an ihrer Stelle hinter `quietAccentLink`. Keine Konfliktmarker mehr. Die automatisch gemergten Teile (übrige Absätze des Styleguides mit „Übersicht im Panel“, beide Ausnahmen in §7.14, `Button.fs`) stehen ohne Doppelung nebeneinander. Hinweis: `Button.quietTextMuted` (diese Task, „Ausblenden“ der Zeile Monatserster, Textknopf zentriert, ohne Unterstrich, Hover `text-primary`) und `Button.quietMutedLink` (ledger-rd7gb, „n gelöschte Buchungen zeigen“, unterstrichen, links ausgerichtet, Hover `text-secondary`) sind ähnlich, beide 12 px `text-muted` mit 48 px Trefferfläche am Handy; zusammengelegt habe ich sie nicht. README_DELTA unverändert, `npm run check:readme-delta -- --bc budgeting` auf der gemergten README: Exit 0.
+
+**Tests**: `src/Tests/MonthStartClientTests.fs` angepasst (drei Felder, Texte je Zustand und Gerät, was ein Feld tut, erledigt tut nichts), neue Liste „Block Zu verteilen“ (vier Fälle: Zustände samt Cent-Grenzen, alter Block im Monatswechsel, `distributeAction` mit Fehlbetrag, ohne Fehlbetrag, vergangener Monat, 0, Minus, ohne Monat; Klick öffnet `PreviewLoading` über das echte `update`). Die Fälle zu `DistributeField` sind entfallen; ihre Aussagen (Minus öffnet „Minus ausgleichen“, im Wechsel gesperrt) trägt jetzt der rote Block, dessen Verhalten weiter `OpenBalance` und `monthChanging` sind (BalanceClientTests unverändert grün).
+- Browser: `scripts/budget-page.test.mjs` erwartet am Handy „-12,34 € Zu verteilen Ausgleichen ›“. Keine neuen Browser-Tests.
+- Sweep (63 von 63, kein neuer Zustand): `budget` wartet auf den roten Block mit „-12.345,67 €“ und die Zeile mit offenem „Targets anwenden“; `budget-kopf-bb-rechnet` hat Zu verteilen 12.345,67 €, wartet auf `budget-distribute` und „YNAB: x“, Breiten 390, 412, 1024, 1440; `budget-kopf-minus` unverändert; `budgetHeadRow` prüft alle Kinder des Kopfs (am Handy steht der Block außerhalb). Gegenbeweis Invariante 13 in `layout-invariants.test.mjs` bricht jetzt das zweite Kind (den Block) um.
+- Gefunden im Tasten-Sweep (T7 bei 1024 px): mit Zeilenhöhe 1,1 war der haftende Kopf 66,19 px hoch, eine Zeile am unteren Rand stand nach dem Scrollen 0,19 px aus dem Bild. Betrag deshalb mit ganzen Zeilenhöhen (24 px am PC, 26 px am Handy).
+
+**Styleguide** `standards/frontend/styleguide.md`: §5 Zeile Button (figureBlock, figureAction, alertFigure, dueEntry, dueDone, hideIcon, quietTextMuted, tile entfernt), §7.3 Absatz zum Kopf der Budget-Seite (Block links neben dem Monat, Knöpfe rechts, Block am Handy als eigene Zeile, Zeile Monatserster), §7.14 neue Ausnahme „Verteilen“ im Wortlaut der Task.
+
+**README_DELTA** geprüft mit `npm run check:readme-delta -- --bc budgeting --delta <datei>`: Exit 0, Prüfung 7 ohne Treffer, „Ganz nachlesen: keine Einträge“. Ersetzt: **Budget-Seite**, **Leiste Monatserster**, **Ausgleichen** (Ubiquitous language), **Targets anwenden** (Weg über „Verteilen“). Den Begriff „Leiste Monatserster“ habe ich als Name behalten (viele Verweise in der README), der Bullet beschreibt sie als Zeile.
+
+**Vergleich mit der Skizze** (Skizze: `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/Main.png`, `Handy.png`). BB-Screenshots, 2x:
+- PC 1440, grün mit „Verteilen“ und „YNAB: x“: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-kopf-bb-rechnet-1440.png
+- PC 1440, rot mit fünfstelligem Minus und offenen Einträgen: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-1440.png
+- PC 1024: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-kopf-bb-rechnet-1024.png, /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-kopf-minus-1024.png
+- Handy 390: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-kopf-bb-rechnet-390.png, /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-390.png
+- Handy 412: /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-kopf-bb-rechnet-412.png, /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-xq9zb/budget-412.png
+Abweichungen: nur die in der Task genannten (1 Kopf rechts nach px4n7 mit Kalender, 2 Block scrollt am Handy mit, 3 Verteilen nur mit Fehlbetrag, grau bei 0, rot im Minus, 4 Kurzformen, 5 Suchfeld 256 px) und die Entscheidungen unten. Mit den großen Testbeträgen bricht die Zeile Monatserster am Handy bei 390 px auf zwei Zeilen um (erlaubt, ✕ bleibt oben rechts); mit Beträgen wie in der Skizze passt sie in eine Zeile.
+
+**Prüfliste (b), vom Worker entschieden** (Skizze und BB nebeneinander: Skizzen-PNG oben, BB-Screenshots oben):
+1. Aktiver Eintrag am Handy: vorher Kachel mit Akzent-Rand; jetzt dieselbe Pille wie am PC (Akzent 12 %, Rand und Schrift im Akzent), Trefferfläche 48 px. Grund: die Task nennt „aktiv“ ohne Gerät, ein Textknopf ohne Fläche zeigte den Zustand nicht.
+2. „Ausblenden“ in `text-muted` über neuen `Button.quietTextMuted` statt `quietText`: vorher `text-secondary`; jetzt `text-muted` wie die Skizze (#8787a5). Grund: `quietText` steht auch an „Heute“ und „Gestern“, die sollen nicht leiser werden.
+3. ✕ und „Ausblenden“ bleiben rechts in der ersten Zeile, nur die Einträge brechen um. Grund: sonst stand das ✕ bei 390 px allein in einer zweiten Zeile.
+4. Schrift „Verteilen“: 14 px am PC, 16 px am Handy, halbfett (die Task nennt nur Höhe, Abstand und Radius). Grund: so hoch wie die Skizze ihn zeichnet, Größen aus der Skala.
+5. Zeilenhöhe des Betrags 24 px (PC) und 26 px (Handy) statt genau 1,1. Grund: Tasten-Sweep T7, siehe oben; sichtbar kein Unterschied.
+6. Am PC stehen Monat und Knöpfe auf der Mitte des Blocks (56 px), „YNAB: x“ hängt darunter und macht nur die Spalte des Blocks höher. Vorher wanderte der Monat mit dem Hinweis nach unten.
+7. Betrag im Block auch am Handy mit € (vorher ohne €, damit der Kopf in eine Zeile passte). Grund: Skizze zeigt „78,70 €“, der Block hat am Handy eine eigene Zeile.
+8. Im kommenden Monat lautet das `aria-label` von Targets prüfen „3 Targets prüfen, Hinweise für den laufenden Monat“ (erledigt „Targets geprüft, …“, ohne Zahl „Targets prüfen, Zahl nicht bekannt, …“), damit der Name den sichtbaren Text enthält. Tooltip unverändert.
+9. Erledigte Einträge sind am Handy 48 px hoch (ohne Wirkung), damit die Zeile beim Wechsel von offen zu erledigt nicht springt.
+
+[human-eye] R5 und R7 bleiben für Roman (Prüfliste (a)).
