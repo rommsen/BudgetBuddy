@@ -89,12 +89,22 @@ let private tests =
                 Expect.isTrue (has Colors.textPrimary cardOut) "Ausgabe neutral"
                 Expect.isTrue (has "font-medium" cardOut) "Karte Ausgabe 500"
                 Expect.isFalse (has "font-semibold" cardOut) "Karte Ausgabe nicht halbfett"
-                Expect.isTrue (has Colors.successSoft (ReviewCard.matchAmountClass 20m)) "Treffer Eingang"
-                Expect.isTrue (has Colors.textPrimary (ReviewCard.matchAmountClass -20m)) "Treffer Ausgabe"
+                let matchIn = ReviewCard.matchAmountClass 20m
+                Expect.isTrue (has Colors.successSoft matchIn) "Treffer Eingang"
+                Expect.isTrue (has "font-semibold" matchIn) "Treffer Eingang 600"
+                let matchOut = ReviewCard.matchAmountClass -20m
+                Expect.isTrue (has Colors.textPrimary matchOut) "Treffer Ausgabe"
+                Expect.isTrue (has "font-medium" matchOut) "Treffer Ausgabe 500"
+                Expect.isFalse (has "font-semibold" matchOut) "Treffer Ausgabe nicht halbfett"
             }
             test "Report: Ton der Zeile aus der Buchung, Text im Vorzeichen des Reports" {
-                Expect.isTrue (has Colors.successSoft (Report.drillEntryAmountClass Money.Incoming)) "Eingang"
-                Expect.isTrue (has Colors.textPrimary (Report.drillEntryAmountClass Money.Outgoing)) "Ausgabe"
+                let incoming = Report.drillEntryAmountClass Money.Incoming
+                Expect.isTrue (has Colors.successSoft incoming) "Eingang"
+                Expect.isTrue (has "font-semibold" incoming) "Eingang 600"
+                let outgoing = Report.drillEntryAmountClass Money.Outgoing
+                Expect.isTrue (has Colors.textPrimary outgoing) "Ausgabe"
+                Expect.isTrue (has "font-medium" outgoing) "Ausgabe 500"
+                Expect.isFalse (has "font-semibold" outgoing) "Ausgabe nicht halbfett"
             }
         ]
 
