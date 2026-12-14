@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-02
 supersedes: []
 superseded_by: []
-related_tasks: [budgeting-v4ht9, budgeting-g8s3w, budgeting-c4ve4]
+related_tasks: [budgeting-v4ht9, budgeting-g8s3w, budgeting-c4ve4, budgeting-c9z7h]
 related_adrs: [0049]
 related_research: []
 ---
@@ -88,3 +88,10 @@ Die Farbrollen dieses ADR und der Nachtrag „Ausnahme Seite Targets prüfen“ 
 - docs/ux/budget/konzept.md, Abschnitt Farben
 - standards/frontend/styleguide.md, Abschnitt 2
 - Commit eaccedd (Text-Tokens)
+
+## Nachtrag 2026-12-14: In der Budget-Liste überzogen statt fehlt (budgeting-c9z7h)
+Punkt 4 gilt in der Budget-Liste nicht mehr: eine überzogene Kategorie trägt „überzogen“ in Rot neben der roten Pille
+Verfügbar und kein gelbes „fehlt“, auch wenn ihr Geld zum Target fehlt. „fehlt“ in Gelb steht nur an Kategorien ohne
+Minus. Der Filter Fehlt zählt damit keine überzogenen mehr, eine Kategorie steht in höchstens einem der Filter Fehlt und
+Überzogen (Roman 2026-12-14, Skizze „Auge führen“). Für andere Listen gilt Punkt 4 in der Fassung des Nachtrags vom
+2026-11-08 weiter.

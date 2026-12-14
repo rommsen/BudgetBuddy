@@ -296,7 +296,7 @@ let private belowHead (bar: Components.Budget.MonthStart.MonthStartFieldView lis
         ]
     | _ -> Html.none
 
-let private listArea (model: Model) (shown: BudgetGroup list) (wide: bool) (dispatch: Msg -> unit) =
+let private listArea (model: Model) (listGroups: ListGroup list) (wide: bool) (dispatch: Msg -> unit) =
     Html.div [
         prop.custom ("data-testid", "budget-list-area")
         prop.custom ("aria-busy", monthChanging model)
@@ -308,7 +308,7 @@ let private listArea (model: Model) (shown: BudgetGroup list) (wide: bool) (disp
             | Failure message -> ErrorDisplay.card message (Some (fun () -> dispatch Load))
             | Success month ->
                 if not wide then filterChips model month dispatch
-                categories model month shown dispatch
+                categories model month listGroups dispatch
         ]
     ]
 
@@ -320,10 +320,12 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
     // Einmal je Render: Kopfknopf und Leiste lesen dieselben Felder.
     let bar = Components.Budget.MonthStart.monthStartBar model
     // Einmal je Render: Liste, Pfeile und Zahlen nutzen dieselben Zeilen.
-    let shown =
+    // Die Gruppen mit Kopf, Summen und Pfeil (budgeting-c9z7h); `shown` sind ihre sichtbaren Zeilen.
+    let listGroups =
         match model.Month with
-        | Success month -> shownGroups model.Filter model.CategorySearch month.Groups
+        | Success month -> visibleGroups model.CollapsedGroups model.Filter model.CategorySearch month.Groups
         | _ -> []
+    let shown = visibleRows listGroups
 
     // Die Seite setzt ihre Ränder selbst, sie läuft über die volle Breite (`pageContentFull`).
     Primitives.Container.full [
@@ -355,12 +357,12 @@ let view (pin: InspectorPin option) (model: Model) (dispatch: Msg -> unit) =
                             else inspectorPanel pin model dispatch
                             Html.div [
                                 prop.className $"{Tokens.PanelWidths.columnInsetWide} min-h-[calc(100vh-7rem)]"
-                                prop.children [ listArea model shown wide dispatch ]
+                                prop.children [ listArea model listGroups wide dispatch ]
                             ]
                         ]
                     ]
                 else
-                    listArea model shown wide dispatch
+                    listArea model listGroups wide dispatch
                     inspectorSheet pin model shown dispatch
                     Components.Budget.BalanceView.balanceSheet model dispatch
             ]

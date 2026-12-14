@@ -990,6 +990,8 @@ export const STATES = [
   // Bug F3 (budgeting-kjsht), Bug D3, budgeting-c6vn4: Zeilen mit Target am Handy, sticky Kopf, Breiten.
   // budgeting-baw01 (bis infrastructure-s4w7k eigener Zustand `budget-monatserster-minus`): die Leiste Monatserster mit
   // Zu verteilen im Minus, Feld 4 im Alarmzustand mit fünfstelligem Betrag und „ausgleichen“.
+  // budgeting-c9z7h: Pillen Verfügbar in drei Tönen (Geld da, 0, Minus), „überzogen“ an Essen, „fehlt“ an der langen
+  // Kategorie, Gruppenköpfe mit dem langen Gruppennamen und fünfstelligen Summen (Alltag), zum Einklappen.
   {
     name: "budget",
     route: "/budget",
@@ -998,12 +1000,15 @@ export const STATES = [
     open: async (page) => {
       await openBudget(page);
       await page.locator('[data-testid="month-start-distribute"][data-state="alert"]:visible').getByText("-12.345,67").waitFor();
+      await page.locator('[data-testid="budget-overdrawn"]:visible').first().waitFor();
+      await page.locator('[data-testid="budget-group-available"]:visible').getByText("13.933,17 €").waitFor();
     },
   },
   // budgeting-q8m4z: Zu verteilen im Minus wird im Kopf zum Knopf „Ausgleichen ›“, der Kopf bleibt eine Zeile. Ein dreistelliges
   // Minus wie in der Skizze; den fünfstelligen Betrag zeigt `budget-kopf-bb-rechnet`, auch bei 1024 px.
   // budgeting-px4n7: ohne YNAB wie die Produktion, im Kopf steht der Knopf „Kategorien verwalten“ statt des Menüs ⋮
   // (am Handy nur das Symbol, ab 768 px mit „Kategorien“).
+  // budgeting-c9z7h: bei 1280 px stehen neben dem Panel die Zeilen wie am Handy, mit Pille und Handy-Gruppenkopf.
   {
     name: "budget-kopf-minus",
     route: "/budget",

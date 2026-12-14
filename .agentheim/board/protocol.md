@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 21:54 -- Task verified and completed: budgeting-c9z7h - Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
+
+**Type:** Work / Task completion
+**Task:** budgeting-c9z7h - Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
+**Summary:** Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
+**Duration:** 55m
+**Verification:** PASS (iteration 1)
+**Files changed:** 14
+**Tests added:** 17
+**ADRs written:** none (Nachträge 0049, 0075)
+
+---
+
+## 2026-12-14 21:48 -- Verification failed: ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+
+**Type:** Work / Verification failure
+**Task:** ledger-gssdy - Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“
+**Iteration:** 1 of 3
+**Reasons:** Ausgabe im Detail-Kopf und auf der Karte des Durchgehens mit Gewicht 600 statt 500 (Kriterium 2, ADR-0049-Nachtrag), Test prüft das Gewicht nicht; Untergrenze 72 px vom Conductor als Abweichung nach (b) entschieden
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-14 21:48 -- Brainstorm: Nutzer und Person (Lena als zweite Nutzerin)
 
 **Type:** Brainstorm

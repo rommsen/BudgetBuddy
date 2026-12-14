@@ -243,11 +243,49 @@ let private deactivatedBadge (testId: string) (c: BudgetCategory) =
     else
         Html.none
 
-/// Die dritte Zeile am Handy: Target und Status, fehlt im Statusplatz. Wird es eng, kürzt das
-/// Target, nie der Status: er ist die Aussage der Zeile.
+/// „überzogen“ in Rot, klein, an der Stelle von `fehlt` (budgeting-c9z7h, Skizze „Auge führen“): die Kategorie steht im
+/// Minus, die rote Pille Verfügbar daneben nennt den Betrag.
+let private overdrawnBadge () =
+    Html.span [
+        prop.custom ("data-testid", "budget-overdrawn")
+        prop.className $"{ListRoles.overdrawn} shrink-0 whitespace-nowrap"
+        prop.text "überzogen"
+    ]
+
+/// Der Status einer Zeile nach `listStatus`: „überzogen“ in Rot, „fehlt <Betrag>“ in Gelb, sonst nichts. Nie beides.
+let private statusBadge (c: BudgetCategory) =
+    match listStatus c, missingText c with
+    | Overdrawn, _ -> overdrawnBadge ()
+    | Missing _, Some text -> missingBadge "budget-missing" text
+    | _ -> Html.none
+
+/// Verfügbar als Pille (`Money.availablePill`, budgeting-c9z7h): Geld da Grün gedämpft, 0 Grau, Minus Rot.
+let private availablePill (m: Money) =
+    Html.span [
+        prop.custom ("data-testid", "budget-available")
+        prop.className "shrink-0"
+        prop.children [ Money.availablePill m.Amount m.Currency ]
+    ]
+
+/// Der Pfeil eines Gruppenkopfs wie die Skizze: ein volles Dreieck „▼“ 11 px in `text-secondary`, offen nach unten, zu
+/// nach rechts gedreht, in `Transitions.fast`, ohne Bewegung bei `prefers-reduced-motion`. Für Screenreader sagt
+/// `aria-expanded` am Knopf den Stand.
+let private foldArrow (isOpen: bool) =
+    Html.span [
+        prop.ariaHidden true
+        prop.className (
+            if isOpen then
+                $"inline-flex shrink-0 rotate-0 {FontSizes.microPlus} {Colors.textSecondary} {Transitions.fast} motion-reduce:transition-none"
+            else
+                $"inline-flex shrink-0 -rotate-90 {FontSizes.microPlus} {Colors.textSecondary} {Transitions.fast} motion-reduce:transition-none"
+        )
+        prop.text "▼"
+    ]
+
+/// Die dritte Zeile am Handy: Target, pausiert und der Status nach `listStatus` (überzogen oder fehlt). Wird es eng,
+/// kürzt das Target, nie der Status: er ist die Aussage der Zeile.
 let private mobileStatusLine (c: BudgetCategory) =
-    let missing = missingText c
-    if c.Target.IsNone && missing.IsNone then
+    if c.Target.IsNone && listStatus c = NoStatus then
         Html.none
     else
         Html.span [
@@ -265,24 +303,54 @@ let private mobileStatusLine (c: BudgetCategory) =
                         prop.text $"· {status}"
                     ]
                 | None -> ()
-                match missing with
-                | Some text -> missingBadge "budget-missing" text
-                | None -> ()
+                statusBadge c
             ]
         ]
 
-let private mobileGroup (selectedId: System.Guid option) (dispatch: Msg -> unit) (group: BudgetGroup) =
+/// Der Gruppenkopf am Handy und bei Zeilen wie am Handy am PC (budgeting-c9z7h): 48 px, Fläche `bg-hover`, Linien
+/// `border`; links Pfeil und Name, rechts die Summen Zugewiesen (88 px) und Verfügbar (112 px, 10 px Innenabstand
+/// rechts, damit die Ziffern mit denen der Pillen enden). Mit Suche oder Filter ohne Pfeil und kein Knopf.
+let private mobileGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
+    let content (arrow: bool option) =
+        [ Html.span [
+              prop.className "flex min-w-0 flex-1 items-center gap-2"
+              prop.children [
+                  match arrow with
+                  | Some isOpen -> foldArrow isOpen
+                  | None -> ()
+                  Truncate.text ListRoles.budgetGroupNameMobile group.Name
+              ]
+          ]
+          Html.span [
+              prop.custom ("data-testid", "budget-group-assigned")
+              prop.className $"w-[88px] shrink-0 text-right {ListRoles.budgetGroupSumSmall}"
+              prop.text (moneyText group.Totals.Assigned)
+          ]
+          Html.span [
+              prop.custom ("data-testid", "budget-group-available")
+              prop.className $"w-[112px] shrink-0 pr-2.5 text-right {ListRoles.budgetGroupSum}"
+              prop.text (moneyText group.Totals.Available)
+          ] ]
+    match group.Fold with
+    | Unfoldable ->
+        Html.div [
+            prop.custom ("data-testid", "budget-group-head")
+            prop.className $"flex w-full h-12 items-center gap-2 px-4 {ListRoles.budgetGroupHead}"
+            prop.children (content None)
+        ]
+    | FoldOpen
+    | FoldClosed ->
+        let isOpen = group.Fold = FoldOpen
+        Button.budgetGroupHead isOpen (fun () -> dispatch (ToggleGroup group.Name)) (content (Some isOpen))
+
+let private mobileGroup (selectedId: System.Guid option) (dispatch: Msg -> unit) (group: ListGroup) =
     Html.section [
         prop.key group.Name
         prop.custom ("data-testid", "budget-group")
-        prop.className "mb-4"
         prop.children [
-            Html.h2 [
-                prop.className $"{ListRoles.groupHeader} px-4 pt-4 pb-1"
-                prop.text group.Name
-            ]
+            mobileGroupHead dispatch group
             for c in group.Categories do
-                Button.selectableListRow
+                Button.selectableBudgetRow
                     (string c.Id)
                     "budget-category-row"
                     $"{c.Name} wählen"
@@ -295,10 +363,7 @@ let private mobileGroup (selectedId: System.Guid option) (dispatch: Msg -> unit)
                                   prop.custom ("data-testid", "budget-category-name")
                                   yield! Truncate.textProps ListRoles.primary c.Name
                               ]
-                              Html.span [
-                                  prop.custom ("data-testid", "budget-available")
-                                  prop.children [ availableAmount c.Available ]
-                              ]
+                              availablePill c.Available
                           ]
                       ]
                       Html.span [
@@ -362,9 +427,7 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
                                     dispatch (SelectCategory c.Id))
                             ]
                         ]
-                        match missingText c with
-                        | Some text -> missingBadge "budget-missing" text
-                        | None -> ()
+                        statusBadge c
                         writeBackBadge "budget-not-in-ynab" c
                         deactivatedBadge "budget-deactivated" c
                     ]
@@ -373,18 +436,63 @@ let private desktopRow (selectedId: System.Guid option) (dispatch: Msg -> unit) 
             Table.cell { Table.defaultCellProps with Align = Some "right" } [ targetCell c ]
             for column in amountColumns do
                 Table.cell { Table.defaultCellProps with Align = Some "right" } [
-                    if column.IsAvailable then
-                        Html.span [
-                            prop.custom ("data-testid", "budget-available")
-                            prop.children [ availableAmount (column.Value c) ]
-                        ]
+                    if column.IsAvailable then availablePill (column.Value c)
                     else
                         plainAmount (column.Value c)
                 ]
         ]
     ]
 
-let private desktopTable (selectedId: System.Guid option) (dispatch: Msg -> unit) (groups: BudgetGroup list) =
+/// Der Gruppenkopf am PC (budgeting-c9z7h, Skizze „Auge führen“): eine Tabellenzeile 40 px, Fläche `bg-hover`, Linien
+/// `border`. In der Spalte Kategorie Pfeil und Name als Knopf, Target leer, dann die Summen der Gruppe neutral in Mono.
+/// Die Summe Verfügbar trägt rechts 10 px Innenabstand wie die Pillen darunter. Klick auf die Zeile klappt die Gruppe.
+let private desktopGroupHead (dispatch: Msg -> unit) (group: ListGroup) =
+    let toggle () = dispatch (ToggleGroup group.Name)
+    let name = Truncate.text $"min-w-0 {ListRoles.budgetGroupName}" group.Name
+    let sumCell (testId: string) (inset: bool) (m: Money) =
+        Html.td [
+            prop.className $"{ListRoles.cellPaddingX} text-right"
+            prop.children [
+                Html.span [
+                    prop.custom ("data-testid", testId)
+                    prop.className (if inset then $"pr-2.5 {ListRoles.budgetGroupSum}" else ListRoles.budgetGroupSum)
+                    prop.text (moneyText m)
+                ]
+            ]
+        ]
+    Html.tr [
+        prop.key $"group-{group.Name}"
+        prop.custom ("data-testid", "budget-group-head")
+        prop.className (
+            match group.Fold with
+            | Unfoldable -> $"h-10 {ListRoles.budgetGroupHead}"
+            | FoldOpen
+            | FoldClosed -> $"h-10 cursor-pointer {ListRoles.budgetGroupHead}"
+        )
+        match group.Fold with
+        | Unfoldable -> ()
+        | FoldOpen
+        | FoldClosed -> prop.onClick (fun _ -> toggle ())
+        prop.children [
+            Html.td [
+                prop.className $"{ListRoles.cellPaddingX} max-w-0"
+                prop.children [
+                    match group.Fold with
+                    | Unfoldable -> Html.div [ prop.className "flex min-w-0"; prop.children [ name ] ]
+                    | FoldOpen
+                    | FoldClosed ->
+                        let isOpen = group.Fold = FoldOpen
+                        Button.budgetGroupToggle isOpen toggle [ foldArrow isOpen; name ]
+                ]
+            ]
+            Html.td [ prop.className ListRoles.cellPaddingX ]
+            sumCell "budget-group-assigned" false group.Totals.Assigned
+            sumCell "budget-group-activity" false group.Totals.Activity
+            sumCell "budget-group-available" true group.Totals.Available
+        ]
+    ]
+
+let private desktopTable (selectedId: System.Guid option) (dispatch: Msg -> unit) (groups: ListGroup list) =
     Table.view { Table.defaultTableProps with Variant = Table.Default; Responsive = false; Sticky = true } [
         Table.thead [
             Table.calmHeaderCell "Kategorie" None
@@ -394,16 +502,7 @@ let private desktopTable (selectedId: System.Guid option) (dispatch: Msg -> unit
         ]
         Table.tbody [
             for group in groups do
-                Html.tr [
-                    prop.key $"group-{group.Name}"
-                    prop.children [
-                        Html.td [
-                            prop.colSpan (2 + List.length amountColumns)
-                            prop.className $"{ListRoles.cellPaddingX} pt-2 pb-1 {ListRoles.groupHeader}"
-                            prop.text group.Name
-                        ]
-                    ]
-                ]
+                desktopGroupHead dispatch group
                 for c in group.Categories do
                     desktopRow selectedId dispatch c
         ]
@@ -488,7 +587,8 @@ let DesktopCategoryList (selectedId: System.Guid option, focusable: bool, conten
         prop.children [ content ]
     ]
 
-let categories (model: Model) (month: BudgetMonth) (shown: BudgetGroup list) (dispatch: Msg -> unit) =
+/// `shown`: die Gruppen aus `visibleGroups`, mit Kopf, Summen und Pfeil (budgeting-c9z7h).
+let categories (model: Model) (month: BudgetMonth) (shown: ListGroup list) (dispatch: Msg -> unit) =
     let selectedId = model.Selected |> Option.map (fun s -> s.CategoryId)
     if categoryCount month = 0 then
         Card.emptyState (Icons.banknotes Icons.XL Icons.Default) "Keine Kategorien" (noCategoriesText model.WithoutYnab) None
@@ -504,8 +604,10 @@ let categories (model: Model) (month: BudgetMonth) (shown: BudgetGroup list) (di
             // 11 Monate“, gemessen im Layout-Sweep); in rem, weil sie mit der Schrift wächst (große Schrift misst der Sweep seit infrastructure-s4w7k nur im Kassenbuch, Zustand kassenbuch-grosse-schrift). Neben Seitenleiste (232 px) und Panel (30 % des Fensters, design-system-gcpws) ist die Liste
             // erst ab rund 1340 px Fenster so breit; darunter stehen die Zeilen wie am Handy (Container-Abfrage auf
             // `budget-list-area`, design-system-k6kfw).
+            // Am Handy läuft die Liste wie die Skizze bis an den Rand (Gruppenkopf und Linien), der Seitenrand von 16 px
+            // liegt in Kopf und Zeilen (budgeting-c9z7h). Ab `md` bleibt sie in der Spalte neben dem Panel.
             Html.div [
-                prop.className "md:@min-[40rem]:hidden"
+                prop.className "-mx-4 md:mx-0 md:@min-[40rem]:hidden"
                 prop.children (shown |> List.map (mobileGroup selectedId dispatch))
             ]
             DesktopCategoryList (

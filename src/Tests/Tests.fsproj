@@ -215,6 +215,7 @@
     <Compile Include="LedgerDetailOrderTests.fs" />
     <Compile Include="MoneyFormatTests.fs" />
     <Compile Include="BudgetPageTests.fs" />
+    <Compile Include="BudgetListTests.fs" />
     <Compile Include="OverviewTests.fs" />
     <Compile Include="OverviewTodoTests.fs" />
     <Compile Include="OverviewPinsTests.fs" />

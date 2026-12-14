@@ -527,9 +527,30 @@ let targetStatusText (category: BudgetCategory) : string option =
 let listStatusText (category: BudgetCategory) : string option =
     if isPaused category then Some "pausiert" else None
 
-/// "fehlt 12,30 €", in Gelb (ADR 0075). `None`, wenn nichts fehlt.
+/// Was die Budget-Liste an einer Kategorie meldet (budgeting-c9z7h): überzogen (Verfügbar unter 0) in Rot oder ein
+/// Fehlbetrag zum Target in Gelb, nie beides. Zeile, Filter und Zahlen der Chips lesen es gemeinsam.
+type ListStatus =
+    | Overdrawn
+    | Missing of Money
+    | NoStatus
+
+/// Überzogen geht vor dem Fehlbetrag. Ohne Minus ist der Fehlbetrag der von `missingAmount`, also der Target-Fehlbetrag
+/// ohne Pause. `missingAmount` selbst bleibt, wie es ist: es speist den Fehlbetrag-Knopf beim Zuweisen.
+let listStatus (category: BudgetCategory) : ListStatus =
+    if category.Available.Amount < 0m then
+        Overdrawn
+    else
+        match missingAmount category with
+        | Some amount -> Missing amount
+        | None -> NoStatus
+
+/// "fehlt 12,30 €", in Gelb (ADR 0075). `None`, wenn nichts fehlt oder die Kategorie überzogen ist (dort steht
+/// „überzogen“, budgeting-c9z7h).
 let missingText (category: BudgetCategory) : string option =
-    missingAmount category |> Option.map (fun amount -> $"fehlt {moneyText amount}")
+    match listStatus category with
+    | Missing amount -> Some $"fehlt {moneyText amount}"
+    | Overdrawn
+    | NoStatus -> None
 
 /// Der Fehlbetrag im Tab Target. Bei einem pausierten Target zählt er nicht.
 let targetUnderfunded (category: BudgetCategory) : Money option =
@@ -558,26 +579,108 @@ let filterGroups (search: string) (groups: BudgetGroup list) : BudgetGroup list 
             | [] -> None
             | hits -> Some { group with Categories = hits })
 
+/// Fehlt und Überzogen sind getrennt (budgeting-c9z7h): Fehlt sind genau die Zeilen mit dem gelben „fehlt“, eine
+/// überzogene Kategorie steht nur unter Überzogen.
 let private matchesFilter (filter: CategoryFilter) (c: BudgetCategory) : bool =
     match filter with
     | AllCategories -> true
-    | MissingOnly -> (missingAmount c).IsSome
+    | MissingOnly ->
+        match listStatus c with
+        | Missing _ -> true
+        | Overdrawn
+        | NoStatus -> false
     | OverdrawnOnly -> c.Available.Amount < 0m
+
+/// Eine Gruppe mit den Zeilen, die Filter und Suche zusammen übrig lassen; `None` ohne Treffer.
+let private shownGroup (filter: CategoryFilter) (search: string) (group: BudgetGroup) : BudgetGroup option =
+    match group.Categories |> List.filter (matchesFilter filter) with
+    | [] -> None
+    | hits -> filterGroups search [ { group with Categories = hits } ] |> List.tryHead
 
 /// Die Zeilen der Liste: Filter und Suche gelten zusammen, Gruppen ohne Treffer fallen weg.
 /// Einmal je Render berechnen.
 let shownGroups (filter: CategoryFilter) (search: string) (groups: BudgetGroup list) : BudgetGroup list =
-    groups
-    |> List.choose (fun group ->
-        match group.Categories |> List.filter (matchesFilter filter) with
-        | [] -> None
-        | hits -> Some { group with Categories = hits })
-    |> filterGroups search
+    groups |> List.choose (shownGroup filter search)
 
 /// Zahlen hinter den Filtern: immer der ganze Monat, unabhängig von der Suche (von Roman bestätigt,
-/// nicht ändern). Überzogen ist eine Teilmenge von Fehlt: `missingAmount` zählt jedes Minus mit.
+/// nicht ändern). Fehlt und Überzogen zählen getrennt, eine Kategorie zählt höchstens in einem (budgeting-c9z7h).
 let filterCount (filter: CategoryFilter) (groups: BudgetGroup list) : int =
     groups |> List.sumBy (fun g -> g.Categories |> List.filter (matchesFilter filter) |> List.length)
+
+/// Die Summen eines Gruppenkopfs der Budget-Liste (budgeting-c9z7h).
+type ListTotals =
+    { Assigned: Money
+      Activity: Money
+      Available: Money }
+
+/// Zugewiesen, Aktivität und Verfügbar über alle Kategorien der Gruppe im geladenen Monat, auch deaktiviert gezeigte,
+/// unabhängig von Suche und Filter. Ungerundet summiert, gerundet wird nur in der Anzeige (`moneyText`). Eine leere
+/// Gruppe summiert 0 in Euro.
+let groupTotals (group: BudgetGroup) : ListTotals =
+    let currency =
+        group.Categories |> List.tryHead |> Option.map (fun c -> c.Available.Currency) |> Option.defaultValue "EUR"
+    let sum (pick: BudgetCategory -> Money) : Money =
+        { Amount = group.Categories |> List.sumBy (fun c -> (pick c).Amount); Currency = currency }
+    { Assigned = sum (fun c -> c.Assigned)
+      Activity = sum (fun c -> c.Activity)
+      Available = sum (fun c -> c.Available) }
+
+/// Wie ein Gruppenkopf klappt: ohne Pfeil (Suche oder Filter steht), offen oder zu.
+type GroupFold =
+    | Unfoldable
+    | FoldOpen
+    | FoldClosed
+
+/// Eine Gruppe, wie die Liste sie zeigt: die sichtbaren Zeilen (zu: keine), die Summen der ganzen Gruppe und der Pfeil.
+type ListGroup =
+    { Name: string
+      Categories: BudgetCategory list
+      Totals: ListTotals
+      Fold: GroupFold }
+
+/// Die Gruppen der Liste mit Kopf (budgeting-c9z7h). Steht eine Suche oder ein Filter außer Alle, sind alle gezeigten
+/// Gruppen offen und ohne Pfeil; der gespeicherte Zustand `collapsed` gilt wieder, sobald beides leer ist. Die View ruft
+/// das nur auf, einmal je Render.
+let visibleGroups (collapsed: Set<string>) (filter: CategoryFilter) (search: string) (groups: BudgetGroup list) : ListGroup list =
+    let foldable = filter = AllCategories && not (CategoryPicker.isSearching search)
+    groups
+    |> List.choose (fun group ->
+        shownGroup filter search group
+        |> Option.map (fun shown ->
+            let fold =
+                if not foldable then Unfoldable
+                elif collapsed.Contains group.Name then FoldClosed
+                else FoldOpen
+            { Name = group.Name
+              Categories = (if fold = FoldClosed then [] else shown.Categories)
+              Totals = groupTotals group
+              Fold = fold }))
+
+/// Die sichtbaren Zeilen der Liste als Gruppen, für Pfeiltasten und die Schrittpfeile im Sheet: zugeklappte Gruppen
+/// tragen keine Zeile.
+let visibleRows (listGroups: ListGroup list) : BudgetGroup list =
+    listGroups |> List.map (fun g -> { Name = g.Name; Categories = g.Categories })
+
+/// Die sichtbaren Zeilen des geladenen Monats im Zustand der Seite.
+let visibleRowsOf (model: Model) (month: BudgetMonth) : BudgetGroup list =
+    visibleGroups model.CollapsedGroups model.Filter model.CategorySearch month.Groups |> visibleRows
+
+/// `ToggleGroup`: klappt die Gruppe zu oder auf. Nur für die Sitzung, kein Server.
+let toggleGroup (name: string) (model: Model) : Model =
+    let collapsed =
+        if model.CollapsedGroups.Contains name then model.CollapsedGroups.Remove name
+        else model.CollapsedGroups.Add name
+    { model with CollapsedGroups = collapsed }
+
+/// Klappt die Gruppe einer Kategorie auf, die übrigen bleiben, wie sie sind. Für „Braucht dich“ (budgeting-me13q),
+/// heute ohne Aufrufer in der Produktion. Eine unbekannte Kategorie ändert nichts.
+let expandGroupOf (categoryId: System.Guid) (model: Model) : Model =
+    match model.Month with
+    | Success month ->
+        match month.Groups |> List.tryFind (fun g -> g.Categories |> List.exists (fun c -> c.Id = categoryId)) with
+        | Some group -> { model with CollapsedGroups = model.CollapsedGroups.Remove group.Name }
+        | None -> model
+    | _ -> model
 
 /// Die Zeilen der Vorschau in Romans Reihenfolge, nur für die Anzeige. `TargetPreview.Lines` bleibt
 /// unangetastet, an den Server geht die Vorschau in seiner Reihenfolge.

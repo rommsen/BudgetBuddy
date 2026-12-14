@@ -369,15 +369,53 @@ let listRow (key: string) (testId: string) (ariaLabel: string) (onClick: unit ->
 
 /// Wie `listRow`, die Zeile wählt etwas aus: die gewählte trägt `aria-current` und den Akzent (ADR 0087).
 /// `aria-selected` gilt nur in Rollen wie `option` oder `tab`, nicht an einem `button`.
-let selectableListRow (key: string) (testId: string) (ariaLabel: string) (isSelected: bool) (onClick: unit -> unit) (children: ReactElement list) =
+let private budgetRowClass =
+    $"block w-full text-left cursor-pointer touch-manipulation {ListRoles.budgetRowPadding} border-b border-border-subtle"
+
+let private selectableRow (dense: bool) (key: string) (testId: string) (ariaLabel: string) (isSelected: bool) (onClick: unit -> unit) (children: ReactElement list) =
     Html.button [
         prop.key key
         prop.type' "button"
         prop.custom ("data-testid", testId)
         if isSelected then prop.custom ("aria-current", "true")
         prop.ariaLabel ariaLabel
-        prop.className $"""{listRowClass} {if isSelected then Backgrounds.accentSubtle else "hover:bg-surface-hover"}"""
+        prop.className $"""{if dense then budgetRowClass else listRowClass} {if isSelected then Backgrounds.accentSubtle else "hover:bg-surface-hover"}"""
         prop.onClick (fun _ -> onClick ())
+        prop.children children
+    ]
+
+let selectableListRow (key: string) (testId: string) (ariaLabel: string) (isSelected: bool) (onClick: unit -> unit) (children: ReactElement list) =
+    selectableRow false key testId ariaLabel isSelected onClick children
+
+/// Wie `selectableListRow` mit 9 px Innenabstand oben und unten: die dreizeilige Kategorie-Zeile der Budget-Liste am
+/// Handy (Skizze „Auge führen“, budgeting-c9z7h). Drei Zeilen und 18 px Abstand ergeben mehr als 48 px Trefferfläche.
+let selectableBudgetRow (key: string) (testId: string) (ariaLabel: string) (isSelected: bool) (onClick: unit -> unit) (children: ReactElement list) =
+    selectableRow true key testId ariaLabel isSelected onClick children
+
+/// Gruppenkopf der Budget-Liste am Handy als Knopf (budgeting-c9z7h, Skizze „Auge führen“): 48 px hoch über die ganze
+/// Breite, Fläche und Linien aus `ListRoles.budgetGroupHead`, Seitenrand 16 px, `aria-expanded`. Ein Tipp klappt die
+/// Gruppe zu oder auf. Pfeil, Name und Summen gibt der Aufrufer als `span`.
+let budgetGroupHead (isOpen: bool) (onClick: unit -> unit) (children: ReactElement list) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "budget-group-head")
+        prop.ariaExpanded isOpen
+        prop.className $"flex w-full h-12 items-center gap-2 px-4 text-left cursor-pointer touch-manipulation {ListRoles.budgetGroupHead}"
+        prop.onClick (fun _ -> onClick ())
+        prop.children children
+    ]
+
+/// Pfeil und Name im Gruppenkopf der Budget-Liste am PC als Knopf in der Zelle Kategorie (budgeting-c9z7h), mit
+/// `aria-expanded`. Die Zeile klappt selbst auch; der Klick auf den Knopf zählt deshalb nur einmal.
+let budgetGroupToggle (isOpen: bool) (onClick: unit -> unit) (children: ReactElement list) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "budget-group-toggle")
+        prop.ariaExpanded isOpen
+        prop.className "flex w-full min-w-0 items-center gap-2 text-left cursor-pointer"
+        prop.onClick (fun e ->
+            e.stopPropagation ()
+            onClick ())
         prop.children children
     ]
 

@@ -1,7 +1,7 @@
 ---
 id: budgeting-c9z7h
 title: Budget-Liste mit Verfügbar als Pille, „überzogen“ in Rot und Gruppenkopf mit Summen zum Einklappen
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-14
@@ -174,3 +174,49 @@ die Zeile sagt nur „überzogen“. Das ist ein Punkt für die Prüfliste nach 
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Outcome
+
+Die Budget-Liste führt das Auge nach der Skizze „Auge führen“, Stufe „gedämpft“.
+
+**Was gebaut ist**
+- Status je Zeile als reine Funktion `listStatus : BudgetCategory -> ListStatus` (`Overdrawn | Missing of Money | NoStatus`) in `src/Client/Components/Budget/Month.fs`. Überzogen (Verfügbar unter 0) geht vor dem Fehlbetrag. `missingText` liefert nur noch bei `Missing` „fehlt <Betrag>“. `missingAmount` in `src/Shared/Budgeting.fs` ist unverändert (Fehlbetrag-Knopf beim Zuweisen, „Überzogene decken“, Targets anwenden unberührt).
+- Filter: `matchesFilter MissingOnly` nutzt `listStatus` (nur `Missing`), `OverdrawnOnly` bleibt Verfügbar unter 0. „Fehlt (n)“ zählt keine überzogenen mehr. Die Übersicht („Im Minus“) und die Leiste Monatserster lesen weiter `filterCount OverdrawnOnly`, unverändert.
+- Zeile (`MonthView.fs`): Verfügbar als `Money.availablePill` am PC und am Handy, Test-Id `budget-available` bleibt. „überzogen“ 12 px in `error` (`ListRoles.overdrawn`, Test-Id `budget-overdrawn`) an der Stelle von `fehlt`, mit derselben Kürzungsregel. Handy-Zeile dreizeilig wie bisher, Innenabstand 9 px (`Button.selectableBudgetRow`, `ListRoles.budgetRowPadding`), Höhe 61 bis 83 px.
+- Summen: `groupTotals : BudgetGroup -> ListTotals` über alle Kategorien der Gruppe im geladenen Monat, ungerundet, unabhängig von Suche und Filter.
+- Einklappen: `Model.CollapsedGroups: Set<string>`, Nachricht `ToggleGroup of name`, `toggleGroup`. `visibleGroups collapsed filter search groups : ListGroup list` (Fold `Unfoldable | FoldOpen | FoldClosed`); mit Suche (`CategoryPicker.isSearching`) oder Filter außer Alle sind alle Gruppen offen und ohne Pfeil. `visibleRows`/`visibleRowsOf` speisen Pfeiltasten, Erste/Letzte Zeile (`Inspector.stepSelection`, `selectRow`) und die Schrittpfeile im Sheet (`View.fs`). `expandGroupOf : Guid -> Model -> Model` steht für budgeting-me13q bereit, heute ohne Aufrufer in der Produktion. `enterPage` und `select` lassen den Zustand stehen.
+- Gruppenkopf PC (`desktopGroupHead`): Tabellenzeile 40 px (gemessen), `ListRoles.budgetGroupHead` (`bg-surface-hover`, `border-y border-border-default`), Pfeil und Name als `Button.budgetGroupToggle` mit `aria-expanded`, Name `ListRoles.budgetGroupName` (Inter 600 15 px, Ellipse und `title` über `Truncate.text`), Target leer, Summen `ListRoles.budgetGroupSum` (Mono 600 13 px), Verfügbar mit `pr-2.5`. Die ganze Zeile klappt, der Knopf stoppt die Weitergabe.
+- Gruppenkopf Handy (`mobileGroupHead`): `Button.budgetGroupHead` 48 px (gemessen), Seitenrand 16 px, Name 16 px halbfett, Zugewiesen 12 px in 88 px, Verfügbar 13 px in 112 px mit 10 px rechts. Ohne Pfeil ein `div`. Kein `mb-4` mehr.
+- Pfeil: ein volles Dreieck „▼“ 11 px (`FontSizes.microPlus`) in `text-secondary` wie die Skizze, zu um 90° nach rechts gedreht, `Transitions.fast`, `motion-reduce:transition-none`.
+- Neue Tokens in `src/Client/DesignSystem/Tokens.fs` (`ListRoles.overdrawn`, `budgetGroupHead`, `budgetGroupName`, `budgetGroupNameMobile`, `budgetGroupSum`, `budgetGroupSumSmall`, `budgetRowPadding`), Zähler in `scripts/token-guard-exceptions.json` 14 auf 16 (zwei neue arbiträre Schriftgrößen 15 und 13 px, nur in Tokens.fs). Neue DS-Knöpfe `Button.selectableBudgetRow`, `Button.budgetGroupHead`, `Button.budgetGroupToggle` in `src/Client/DesignSystem/Button.fs` (die View enthält keinen rohen `Html.button`, Wächter in `TargetsApplyClientTests`).
+- Styleguide `standards/frontend/styleguide.md`: neuer Punkt „Verfügbar als Pille“ (Wortlaut der Task), „Dichte Zeile am PC“ mit Gruppenkopf 40 px (Handy 48 px), „Dritte Zeile am Handy“ mit Status „überzogen“ oder „fehlt“, der Satz in §2 zu zwei Zuständen trägt „(gilt im Budget nicht mehr, dort „überzogen“, budgeting-c9z7h)“, die Button-Zeile nennt die drei neuen Knöpfe.
+
+**Tests** (`src/Tests/BudgetListTests.fs`, 17 neu, über reine Funktionen und das echte `update`): Status je Zeile, getrennte Filter und Zahlen, Summen (Plus und Minus, leere Gruppe 0, Filter und Suche ändern nichts), Einklappen mit und ohne Suche und Filter samt Rückkehr nach dem Leeren, Auswahl bleibt beim Zuklappen, Pfeil über eine zugeklappte Gruppe und von einer verborgenen Auswahl, Erste/Letzte Zeile, `expandGroupOf`, Zustand beim Monatswechsel und beim Betreten. Gegenprobe: `matchesFilter` auf die alte Regel und den Schritt auf `shownGroups` zurückgedreht, 5 der neuen Tests rot, danach wiederhergestellt. Angepasst in `src/Tests/BudgetPageTests.fs`: „Fehlt (2)“ wird „Fehlt (1)“, `filterCount MissingOnly` 2 wird 1, die erste Zeile unter Fehlt ist Kino statt der überzogenen Essen. Browser-Wächter brauchten keine Änderung (keiner prüft `fehlt` an überzogenen Zeilen oder die Zahl hinter Fehlt; `budget-group` zählt weiter die Handy-Gruppen). Keine neuen Browser-Tests.
+
+**Layout-Sweep** ohne neuen Zustand (63 bleiben): `budget` wartet zusätzlich auf „überzogen“ und die Gruppensumme 13.933,17 €, Kommentare an `budget` und `budget-kopf-minus` nennen budgeting-c9z7h (`scripts/layout-states.mjs`). Die Fixture zeigt schon Pillen in drei Tönen, „überzogen“ (Essen), „fehlt“ (lange Kategorie), den langen Gruppennamen und fünfstellige Summen. `npm run test:sweeps` grün (57 von 57). `./verify.sh`: VERIFY: PASS (dotnet 7338 grün, node 469 grün).
+
+**Vergleich mit der Skizze** (nur Liste): BB-Screenshots
+- /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-c9z7h/pc-1440.png (PC 1440 ohne Auswahl)
+- /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-c9z7h/handy-390.png
+- /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-c9z7h/handy-412.png
+- /private/tmp/claude-501/s/247924101962/scratchpad/budgeting-c9z7h/pc-1280-kopf-minus.png (Zeilen wie am Handy neben dem Panel)
+neben `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/Main.png` und `Handy.png`. Abweichungen außer den fünf in der Task genannten:
+1. Am PC kürzt der Gruppenname in der Spalte Kategorie („Rücklage…“ bei 1440 neben dem Panel), weil die Spalte Target leer bleiben soll und die Pillen die Spalte Verfügbar breiter machen. Die Skizze hat nur kurze Namen. Ellipse und `title` sind da.
+2. Am PC rückt der Status bei 1440 neben dem Panel bei langen Namen in die zweite Zeile („überzogen“ unter „Essen“, Zeile 45 px); das ist die bestehende Regel (unter 80 px Rest), in der Skizze steht er daneben, weil dort die Spalte Kategorie breiter ist.
+3. Am Handy läuft die Liste jetzt wie die Skizze bis an den Bildschirmrand (`-mx-4 md:mx-0` am Handy-Container), Gruppenkopf und Linien ohne Seitenrand, Text 16 px eingerückt. Vorher lag die Liste 16 px eingerückt. Ab 768 px unverändert in der Spalte.
+4. Der Pfeil ist das Textzeichen „▼“ wie in der Skizze, kein Icon aus `Icons` (ein Chevron sah anders aus).
+5. Die Pille am Handy ist höher als Zeile 1 (20 px) und ragt wie in der Skizze leicht darüber hinaus; mit „noch nicht in YNAB“ in Zeile 2 berühren sich Pille und Badge fast (Sweep ohne Befund).
+
+**Nachträge zu ADRs (schreibt der Conductor):**
+
+ADR 0049 (`.agentheim/knowledge/decisions/0049-ruhige-listen-farbe-als-signal.md`), ans Ende anhängen, Wortlaut aus der Task:
+„## Nachtrag 2026-12-14: Verfügbar im Budget als Pille (budgeting-c9z7h)
+In der Budget-Liste zeigt die Spalte Verfügbar ihren Zustand immer als Pille: Geld da in gedämpftem Grün (`success-soft`, getönte Fläche, 1 px Kante), 0 in Grau, Minus in Rot. Im Budget ist „hier liegt Geld“ die Hauptinformation der Zeile, sie stand bisher weiß wie alles andere (Vergleich mit YNAB, Roman 2026-12-14). Eine überzogene Zeile trägt „überzogen“ in Rot statt „fehlt“ in Gelb; „fehlt“ gilt nur ohne Minus. Gruppensummen und die übrigen Spalten bleiben neutral. Andere ruhige Listen sind nicht betroffen.“
+
+ADR 0075 (`.agentheim/knowledge/decisions/0075-farbrollen-gelb-und-neutrale-knoepfe.md`) sieht Rot und Gelb in einer Budget-Zeile vor: Punkt 4 „**Rot und Gelb dürfen in einer Budget-Zeile zusammenstehen.** Das ist eine Ausnahme von "ein Akzent pro Zeile" (ADR 0049 Punkt 1) und gilt nur für die Budget-Seite.“ und im Nachtrag vom 2026-11-08 der Satz „Punkt 4 gilt allgemein: trägt eine Zeile zwei Zustände (Minus und `fehlt`), zeigen beide ihre Farbe.“ Ans Ende anhängen:
+„## Nachtrag 2026-12-14: In der Budget-Liste überzogen statt fehlt (budgeting-c9z7h)
+Punkt 4 gilt in der Budget-Liste nicht mehr: eine überzogene Kategorie trägt „überzogen“ in Rot neben der roten Pille Verfügbar und kein gelbes „fehlt“, auch wenn ihr Geld zum Target fehlt. „fehlt“ in Gelb steht nur an Kategorien ohne Minus. Der Filter Fehlt zählt damit keine überzogenen mehr, eine Kategorie steht in höchstens einem der Filter Fehlt und Überzogen (Roman 2026-12-14, Skizze „Auge führen“). Für andere Listen gilt Punkt 4 in der Fassung des Nachtrags vom 2026-11-08 weiter.“
+
+**README_DELTA**: `npm run check:readme-delta -- --bc budgeting --delta <datei>` Exit 0, Prüfung 8 für budgeting-me13q (der Satz zu `expandGroupOf` trägt „ohne Aufrufer in der Produktion“), „Ganz nachlesen: keine Einträge“. Keine Handänderungen.
+
+**Für die Prüfliste** (Conductor): (a) Pillen, „überzogen“ und Gruppenkopf am PC 1440 und Handy 412, dazu die beiden [human-eye]-Kriterien (Grün ruhig, Rot und Gelb fallen auf; Gruppenkopf und überfahrene Zeile, beide `bg-hover`, unterscheidbar). (b) Abweichungen 4 und 5 der Task (zugeklappter Kopf, Kopf ohne Pfeil bei Suche; Fehlt ohne überzogene) und hier Punkt 3 (Liste am Handy randlos).

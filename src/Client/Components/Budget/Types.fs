@@ -439,6 +439,10 @@ type Model = {
     CategorySearch: string
     /// Filter über der Liste. Bleibt beim Monatswechsel stehen.
     Filter: CategoryFilter
+    /// Die zugeklappten Gruppen der Liste, Schlüssel ist der Gruppenname (budgeting-c9z7h). Gilt nur für die Sitzung:
+    /// bleibt beim Monatswechsel und beim Verlassen der Seite, ein Neuladen der App klappt alles auf. Steht eine Suche
+    /// oder ein Filter, sind alle Gruppen offen (`visibleGroups`), der Zustand bleibt hier.
+    CollapsedGroups: Set<string>
     /// Der Filter, mit dem das nächste Betreten der Seite beginnt, etwa „Im Minus“ aus der Übersicht
     /// (design-system-k6kfw). Das Betreten verbraucht ihn.
     EntryFilter: CategoryFilter option
@@ -601,6 +605,8 @@ type Msg =
     | ClearCategorySearch
     /// Alle, Fehlt oder Überzogen.
     | SelectFilter of CategoryFilter
+    /// Klick oder Tipp auf einen Gruppenkopf der Liste: klappt die Gruppe zu oder auf (budgeting-c9z7h).
+    | ToggleGroup of name: string
     /// Die Seite wird gleich mit diesem Filter betreten (Übersicht, „Im Minus“).
     | EnterWithFilter of CategoryFilter
     /// Die Seite wird gleich für einen Eintrag aus „Zu tun“ betreten (ledger-s1weh).
@@ -851,6 +857,7 @@ let init () : Model =
       Targets = TargetsClosed
       CategorySearch = ""
       Filter = AllCategories
+      CollapsedGroups = Set.empty
       EntryFilter = None
       EntryAction = None
       TabMoney = None
