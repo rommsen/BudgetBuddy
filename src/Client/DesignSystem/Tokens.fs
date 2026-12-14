@@ -117,10 +117,11 @@ module FontSizes =
     let emphasis = "text-base"          // 16 px: Titel des ersten Eintrags in „Zu tun“ und Kopf von `Card.allDone` (Prototyp Version 17, ledger-s1weh), Name und Wert einer Zeile von `Card.sheetResult` (banking-import-kxjj1), Titel eines Abschnitts in einer Karte über `Presets.blockTitle` (banking-import-kqj13)
     let resultTitle = "text-lg"         // 18 px: Kopf des Ergebnisses in `Card.sheetResult` (Skizze ING, Sheet „Abrufen“, banking-import-kxjj1)
     let summary = "text-3xl"           // 30 px: Summe einer Mehrfachauswahl im Panel, Mono (§7.7, Prototyp `selSummary`, ledger-cnaz3)
+    let overviewBalance = "text-[28px]"  // 28 px: Stand des Kontos in der Übersicht im Panel des Kassenbuchs, Mono 600 (Skizze „Kassenbuch am PC“, ledger-rd7gb)
     let reportSection = "text-[15px]"     // 15 px: Kopf eines Abschnitts („Einnahmen“, „Ausgaben“) in der Tabelle eines Reports, Display-Schrift (Skizze budgeting-jjy6p)
     let compactFromMd = "text-sm md:text-[13px]" // 14 px am Handy, 13 px ab md: Knöpfe im Kopf eines Reports (Skizze budgeting-jjy6p)
     let drillAmount = "text-[22px]"      // 22 px: Betrag einer Zelle groß im Panel eines Reports, Mono (Skizze budgeting-rp097, Board B)
-    let fieldFigure = "text-[17px]"      // 17 px: Stand im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Feld „Konto“ am Handy), Mono 600 (Skizze „Kassenbuch am Handy“, ledger-gssdy)
+    let fieldFigure = "text-[17px]"      // 17 px: Stand im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Feld „Konto“ am Handy), Mono 600 (Skizze „Kassenbuch am Handy“, ledger-gssdy), Betrag einer Kachel der Übersicht im Panel (`Detail.overviewTile`, ledger-rd7gb)
     let fieldName = "text-[15px]"        // 15 px: Wert im Auswahlfeld mit Betrag (`Input.selectFieldWithAmount`, Kontoname im Feld „Konto“, ledger-gssdy)
 
 /// Typografie-Rollen für ruhige Listen (ADR 0049, Styleguide §2 "Ruhige Listen").

@@ -390,6 +390,23 @@ let validateCategoryMonthQuery (query: Shared.Domain.CategoryMonthQuery) : Resul
     | Some firstDay when errors.IsEmpty -> Ok firstDay
     | _ -> Error errors
 
+/// Prüft die Anfrage der Monatssummen (ledger-rd7gb): der Monat als Monatserster, ein angegebenes Konto muss im
+/// Kassenbuch stehen (`knownAccounts`). Alle Fehler zugleich.
+let validateLedgerMonthFlowQuery
+    (knownAccounts: Set<Guid>)
+    (query: Shared.Domain.LedgerMonthFlowQuery)
+    : Result<Guid option * DateTime, string list> =
+    let month = tryParseMonthKey query.Month
+    let errors =
+        [ if month.IsNone then
+              monthKeyError query.Month
+          match query.AccountId with
+          | Some id when not (knownAccounts.Contains id) -> $"Unbekanntes Konto: {id}."
+          | _ -> () ]
+    match month with
+    | Some firstDay when errors.IsEmpty -> Ok (query.AccountId, firstDay)
+    | _ -> Error errors
+
 /// Prüft den Zeitraum des Reports „Einnahmen und Ausgaben“ (budgeting-t5ke3): beide Monate als Monatserste, der erste
 /// nicht nach dem letzten, höchstens `MaxReportMonths` Monate. Alle Fehler zugleich.
 let validateIncomeExpenseQuery (query: Shared.Budgeting.IncomeExpenseQuery) : Result<DateTime * DateTime, string list> =

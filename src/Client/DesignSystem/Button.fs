@@ -841,6 +841,20 @@ let quietAccentText (testId: string) (text: string) (onClick: unit -> unit) = qu
 /// Reports (Skizze budgeting-jjy6p, Board E).
 let quietAccentLink (testId: string) (text: string) (onClick: unit -> unit) = quietAccent true testId text onClick
 
+/// Ein leiser Textlink, 12 px `text-muted`, unterstrichen, ohne Rand und Fläche, links ausgerichtet: „31 gelöschte
+/// Buchungen zeigen“ unten in der Übersicht im Panel des Kassenbuchs (Skizze „Kassenbuch am PC“, ledger-rd7gb). Leiser
+/// als `quietText`: er führt zu etwas, das man selten braucht. Trefferfläche 48 px am Handy, 36 px ab md.
+let quietMutedLink (testId: string) (text: string) (onClick: unit -> unit) =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", testId)
+        prop.className (
+            $"inline-flex self-start items-center min-h-[48px] md:min-h-9 -my-2 text-left text-xs underline cursor-pointer touch-manipulation {Colors.textMuted} hover:text-text-secondary transition-colors"
+        )
+        prop.onClick (fun _ -> onClick ())
+        prop.text text
+    ]
+
 /// `quietText` mit `ariaLabel`, wenn derselbe Text mehrfach auf der Seite steht und erst das Label sagt, worauf er
 /// wirkt ("Umbenennen" je Gruppe der Seite Kategorien). Der Akzent bleibt der Hauptaktion (Styleguide §2, §7.14,
 /// Entscheidung Roman im Review-Lauf e83f2d00..ad18f0c9, Abweichung von Prototyp Version 17).

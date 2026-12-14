@@ -62,6 +62,13 @@ async function openLedger(viewport, hasTouch) {
   await page.route("**/api/LedgerApi/getBankComparison", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
+  // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel.
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: { Inflow: { Amount: 0, Currency: "EUR" }, Outflow: { Amount: 0, Currency: "EUR" } } }) })
+  );
+  await page.route("**/api/SyncApi/getSyncHistory", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     const query = JSON.parse(route.request().postData())[0];
     const offset = Math.max(0, query.Page * query.PageSize - query.LocallyRemoved);

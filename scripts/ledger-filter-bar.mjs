@@ -177,6 +177,13 @@ export async function mockFilterBarApi(page, { accountsFixture, balancesFixture,
   await page.route("**/api/LedgerApi/getBankComparison", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
+  // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel.
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: { Inflow: { Amount: 0, Currency: "EUR" }, Outflow: { Amount: 0, Currency: "EUR" } } }) })
+  );
+  await page.route("**/api/SyncApi/getSyncHistory", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   // Ein FRISCHER Lauf-Status (`RanAt` = jetzt), nicht `null`: sonst greift das
   // Frische-Kriterium (ADR 0014) sofort, stößt `RunMirror` an: ungemockt landet
   // der auf dem 500er-Catch-all, `MirrorFinished (Error ...)` löst erneut

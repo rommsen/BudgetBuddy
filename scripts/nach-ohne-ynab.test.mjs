@@ -93,6 +93,7 @@ async function mockAll(page, calls) {
     "LedgerApi/getLedgerAccounts": accounts,
     "LedgerApi/getLedgerAccountBalances": buildBalancesFixture(accounts.Accounts),
     "LedgerApi/getBankComparison": [],
+    "LedgerApi/getLedgerMonthFlow": { Ok: { Inflow: eur(0), Outflow: eur(0) } },
     // Ein alter Stand: ohne YNAB stößt er keinen Spiegel-Lauf an (`mirrorYnabBudget` zählt unten mit).
     "LedgerApi/getLastMirrorRun": { RanAt: "2027-02-01T08:00:00.0000000Z", Outcome: { MirrorRunSucceeded: { NewEntries: 0, ChangedEntries: 0, DeletedEntries: 0, ServerKnowledge: 1 } } },
     "LedgerApi/getLedgerEntriesPage": entriesPage,

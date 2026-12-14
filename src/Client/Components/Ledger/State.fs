@@ -93,6 +93,19 @@ let private writeRememberedFilter (filter: AccountFilter) : unit =
         Browser.Dom.window.localStorage.setItem (accountChoiceStorageKey, encodeAccountFilter filter)
     with _ -> ()
 
+/// Wie viele Abrufläufe die Übersicht im Panel liest (ledger-rd7gb): genug, um auch nach einigen gescheiterten Läufen
+/// je Bank den letzten Erfolg zu finden. 50 ist die Obergrenze von `getSyncHistory`.
+let syncHistoryCount = 50
+
+/// Die Anfrage der Monatssummen (ledger-rd7gb): das gewählte Konto (`None` = „Alle Konten“) und der Monatserste des
+/// Berliner Kalendertags `today`. Rein.
+let monthFlowQuery (filter: AccountFilter) (today: DateTime) : LedgerMonthFlowQuery =
+    { AccountId =
+        match filter with
+        | AllAccounts -> None
+        | OneAccount id -> Some id
+      Month = Client.BerlinDate.monthKey today }
+
 /// Ein frisches, leeres Kassenbuch. Geladen wird beim Betreten der Seite
 /// (`UrlChanged` im Haupt-State), nicht beim Start der App: das Kassenbuch soll
 /// keine Abfrage ausloesen, solange niemand hineinschaut.
@@ -104,6 +117,10 @@ let init () : Model * Cmd<Msg> =
         BalancesGeneration = 0
         BankComparison = NotAsked
         BankComparisonGeneration = 0
+        MonthFlow = NotAsked
+        MonthFlowGeneration = 0
+        SyncHistory = NotAsked
+        SyncHistoryGeneration = 0
         BalancesRefreshError = None
         SelectedFilter = None
         RememberedFilter = readRememberedFilter ()
@@ -1746,6 +1763,8 @@ let endsDeletedRow (msg: Msg) : bool =
     | ToggleIncludeDeleted
     | ToggleOnlyNeedsReview
     | ToggleWithoutCategory
+    | ShowOnlyNeedsReview
+    | ShowWithoutCategory
     | ToggleOnlyAskLena
     | FilterByRowPayee _
     | FilterByRowCategory _
@@ -2217,7 +2236,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         match filter with
         | Some _ ->
             let rebuilt, cmd = rebuildEntries model'
-            rebuilt, cmd, NoOp
+            // Die Monatssummen brauchen das Konto (ledger-rd7gb); `LoadBalances` beim Betreten kennt es noch nicht.
+            rebuilt, Cmd.batch [ cmd; Cmd.ofMsg LoadMonthFlow ], NoOp
         | None -> { resetEntries model' with Entries = NotAsked }, Cmd.none, NoOp
 
     | AccountsLoaded (_, Error message) ->
@@ -2269,9 +2289,10 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
             | Success _ -> model.Balances
             | _ -> Loading
         // Der Bankvergleich (ledger-j7ke3) hängt an denselben Buchungen wie die Stände und lädt deshalb mit ihnen:
-        // mit dem Kassenbuch, nach „Abrufen“, nach „Jetzt spiegeln“ und nach jeder Änderung einer Buchung.
+        // mit dem Kassenbuch, nach „Abrufen“, nach „Jetzt spiegeln“ und nach jeder Änderung einer Buchung. Ebenso die
+        // Monatssummen und die Abrufläufe der Übersicht im Panel (ledger-rd7gb).
         { model with Balances = balances; BalancesGeneration = generation },
-        Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison ],
+        Cmd.batch [ cmd; Cmd.ofMsg LoadBankComparison; Cmd.ofMsg LoadMonthFlow; Cmd.ofMsg LoadSyncHistory ],
         NoOp
 
     | LoadBankComparison ->
@@ -2298,6 +2319,59 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
     | BankComparisonLoaded (_, Error message) ->
         // Still: ohne Vergleich fehlt nur die Anzeige im Kopf und in der Seitenleiste (ledger-j7ke3).
         { model with BankComparison = Failure message }, Cmd.none, NoOp
+
+    | LoadMonthFlow ->
+        match model.SelectedFilter with
+        | None -> model, Cmd.none, NoOp
+        | Some filter ->
+            let generation = model.MonthFlowGeneration + 1
+            let query : LedgerMonthFlowQuery = monthFlowQuery filter (Client.BerlinDate.today ())
+            let cmd =
+                Cmd.OfAsync.either
+                    (fun () -> Retry.reading Api.ledger.getLedgerMonthFlow query)
+                    ()
+                    (fun result -> MonthFlowLoaded (generation, result))
+                    (fun ex -> MonthFlowLoaded (generation, Error ex.Message))
+            // Geladene Summen bleiben bis zur Antwort stehen, auch beim Kontowechsel: kein Flackern der Kacheln.
+            let flow =
+                match model.MonthFlow with
+                | Success _ -> model.MonthFlow
+                | _ -> Loading
+            { model with MonthFlow = flow; MonthFlowGeneration = generation }, cmd, NoOp
+
+    | MonthFlowLoaded (generation, _) when generation <> model.MonthFlowGeneration ->
+        model, Cmd.none, NoOp
+
+    | MonthFlowLoaded (_, Ok flow) ->
+        { model with MonthFlow = Success flow }, Cmd.none, NoOp
+
+    | MonthFlowLoaded (_, Error message) ->
+        // Die Kacheln zeigen den Fehler mit „Erneut versuchen“ (`LoadMonthFlow`), ohne Toast.
+        { model with MonthFlow = Failure message }, Cmd.none, NoOp
+
+    | LoadSyncHistory ->
+        let generation = model.SyncHistoryGeneration + 1
+        let cmd =
+            Cmd.OfAsync.either
+                (fun () -> Retry.reading Api.sync.getSyncHistory syncHistoryCount)
+                ()
+                (fun sessions -> SyncHistoryLoaded (generation, Ok sessions))
+                (fun ex -> SyncHistoryLoaded (generation, Error ex.Message))
+        let history =
+            match model.SyncHistory with
+            | Success _ -> model.SyncHistory
+            | _ -> Loading
+        { model with SyncHistory = history; SyncHistoryGeneration = generation }, cmd, NoOp
+
+    | SyncHistoryLoaded (generation, _) when generation <> model.SyncHistoryGeneration ->
+        model, Cmd.none, NoOp
+
+    | SyncHistoryLoaded (_, Ok sessions) ->
+        { model with SyncHistory = Success sessions }, Cmd.none, NoOp
+
+    | SyncHistoryLoaded (_, Error message) ->
+        // Still: ohne Abrufläufe fehlt der Abschnitt „Abruf“ und „Abgerufen …“ am Handy, kein Toast.
+        { model with SyncHistory = Failure message }, Cmd.none, NoOp
 
     | BalancesLoaded (generation, _) when generation <> model.BalancesGeneration ->
         // Antwort auf einen älteren Start (ledger-pfhdq): fällt weg, Erfolg wie Fehler.
@@ -2332,7 +2406,8 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
                     SelectedFilter = Some filter
                     RememberedFilter = Some filter
                     AccountSheetOpen = false }
-        rebuilt, Cmd.batch [ load; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
+        // Die Monatssummen gehören zum Konto (ledger-rd7gb): sie laden mit dem Wechsel neu.
+        rebuilt, Cmd.batch [ load; Cmd.ofMsg LoadMonthFlow; Cmd.ofEffect (fun _ -> writeRememberedFilter filter) ], NoOp
 
     | PresetFilter filter ->
         { closeDetail (resetEntries model) with
@@ -2511,6 +2586,15 @@ let rec private updateCore (msg: Msg) (model: Model) : Model * Cmd<Msg> * Extern
         // Wie `ToggleOnlyNeedsReview`: reine Zustandsänderung plus Neuaufbau (ADR 0020).
         let filters = { model.Filters with WithoutCategory = not model.Filters.WithoutCategory }
         rebuildWith { model with Filters = filters }
+
+    | ShowOnlyNeedsReview ->
+        // „Braucht dich“ (ledger-rd7gb): setzt den Chip, kippt ihn nie zurück. Ist er an, bleibt alles, wie es ist.
+        if model.OnlyNeedsReview then model, Cmd.none, NoOp
+        else rebuildWith { model with OnlyNeedsReview = true }
+
+    | ShowWithoutCategory ->
+        if model.Filters.WithoutCategory then model, Cmd.none, NoOp
+        else rebuildWith { model with Filters = { model.Filters with WithoutCategory = true } }
 
     // ============================================
     // Historie einer Buchung

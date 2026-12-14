@@ -54,6 +54,175 @@ let emptyPanel (text: string) : ReactElement =
         ]
     ]
 
+// ============================================
+// Übersicht im Panel (ledger-rd7gb, Skizze „Kassenbuch am PC, nichts gewählt“)
+// ============================================
+
+/// Das Panel des Kassenbuchs ohne gewählte Buchung: die Übersicht des Kontos statt des Satzes. Innenabstand 20 × 24 px,
+/// zwischen den Abschnitten 20 px, scrollt in sich. Die Kinder baut der Aufrufer aus den Bausteinen unten.
+let overviewPanel (children: ReactElement list) : ReactElement =
+    panel "Übersicht des Kontos" [
+        Html.div [
+            prop.custom ("data-testid", "ledger-panel-overview")
+            prop.className "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5"
+            prop.children children
+        ]
+    ]
+
+/// Der Stand in der Übersicht: Mono 28 px halbfett, `text-primary`, negativ Rot (§2, Kontostand).
+let overviewBalance (amount: decimal) (currency: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "overview-balance")
+        prop.className (
+            $"mt-0.5 {Fonts.mono} {FontSizes.overviewBalance} font-semibold tabular-nums whitespace-nowrap "
+            + (if amount < 0m then Colors.error else Colors.textPrimary)
+        )
+        prop.text (Money.formatAmountText false true amount currency)
+    ]
+
+/// Der Kopf der Übersicht: Kontoname oder „Alle Konten“ 12 px `text-secondary`, darunter der Stand (`overviewBalance`,
+/// ein Platzhalter oder nichts), darunter `note` 12 px `text-muted` („Keine Buchung gewählt“).
+let overviewHead (account: string) (balance: ReactElement option) (note: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "overview-head")
+        prop.children [
+            Html.div [ prop.className $"truncate {FontSizes.xs} {Colors.textSecondary}"; prop.title account; prop.text account ]
+            match balance with
+            | Some element -> element
+            | None -> ()
+            Html.div [ prop.className $"mt-1 {FontSizes.xs} {Colors.textMuted}"; prop.text note ]
+        ]
+    ]
+
+/// Der Betrag einer Kachel: Mono 17 px halbfett, ein Eingang in `success-soft` mit „+“, eine Ausgabe `text-primary`
+/// mit „-“ (wie in der Liste, ADR 0049 Nachtrag 2026-12-14). Eine Summe von 0 steht neutral ohne Vorzeichen.
+let overviewTileAmount (amount: decimal) (currency: string) : ReactElement =
+    Html.div [
+        prop.className (
+            $"mt-1 {Fonts.mono} {FontSizes.fieldFigure} font-semibold tabular-nums whitespace-nowrap "
+            + (if amount > 0m then Colors.successSoft else Colors.textPrimary)
+        )
+        prop.text (Money.entryAmountText amount currency)
+    ]
+
+/// Platzhalter an der Stelle des Betrags einer Kachel, solange die Summen laden.
+let overviewTilePlaceholder () : ReactElement =
+    Html.div [ prop.className "mt-1"; prop.children [ Loading.amountSkeleton () ] ]
+
+/// Eine Kachel der Übersicht: Fläche `bg-card`, Rand `border-subtle`, Radius 10 px, Innenabstand 12 × 14 px; oben die
+/// Beschriftung 12 px `text-secondary`, darunter `value` (`overviewTileAmount` oder `overviewTilePlaceholder`).
+let overviewTile (testId: string) (label: string) (value: ReactElement) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", testId)
+        prop.className $"min-w-0 rounded-[10px] border {Borders.subtle} {Backgrounds.dark} px-3.5 py-3"
+        prop.children [
+            Html.div [ prop.className $"truncate {FontSizes.xs} {Colors.textSecondary}"; prop.title label; prop.text label ]
+            value
+        ]
+    ]
+
+/// Zwei Kacheln nebeneinander, gleich breit, 12 px Abstand.
+let overviewTiles (left: ReactElement) (right: ReactElement) : ReactElement =
+    Html.div [
+        prop.className "grid grid-cols-2 gap-3"
+        prop.children [ left; right ]
+    ]
+
+/// Ein Abschnitt der Übersicht mit Kopf im Stil des Abschnitts „Konten“ der Seitenleiste (`Navigation.sidebar`,
+/// Abweichung (j) der Skizze): Mono, Großbuchstaben, gesperrt, `text-muted`, 8 px Abstand darunter.
+let overviewSection (testId: string) (title: string) (children: ReactElement list) : ReactElement =
+    Html.section [
+        prop.custom ("data-testid", testId)
+        prop.ariaLabel title
+        prop.children [
+            Html.div [
+                prop.className $"pb-2 {Fonts.mono} {FontSizes.microPlus} uppercase tracking-[0.14em] {Colors.textMuted}"
+                prop.text title
+            ]
+            yield! children
+        ]
+    ]
+
+/// Der Stand einer Zeile in „Braucht dich“: lädt noch, erledigt mit Satz („✓ alles geprüft“) oder offen mit Zahl.
+type OverviewCheck =
+    | CheckPending
+    | CheckDone of text: string
+    | CheckOpen of count: int
+
+/// Der Text eines offenen Falls: „<n> offen ›“.
+let overviewOpenText (count: int) : string = $"{Money.formatCount count} offen ›"
+
+let private overviewRowShape = $"flex w-full items-center justify-between gap-3 border-b {Borders.subtle}"
+
+/// Eine Zeile in „Braucht dich“, 44 px hoch mit Linie `border-subtle`: links das Wort 14 px `text-primary`, rechts der
+/// Stand 13 px. Erledigt in `success-soft` ohne Knopf; offen „<n> offen ›“ in Gelb, die ganze Zeile ist dann ein Knopf
+/// (`onOpen`); solange die Liste lädt, ein Platzhalter an der Stelle der Zahl. Gelb steht nie ohne Wort (§2).
+let overviewCheckRow (testId: string) (label: string) (state: OverviewCheck) (onOpen: unit -> unit) : ReactElement =
+    let labelElement = Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.text label ]
+    match state with
+    | CheckOpen count ->
+        Html.button [
+            prop.type' "button"
+            prop.custom ("data-testid", testId)
+            prop.className $"{overviewRowShape} h-11 text-left cursor-pointer touch-manipulation hover:bg-surface-hover"
+            prop.onClick (fun _ -> onOpen ())
+            prop.children [
+                labelElement
+                Html.span [
+                    prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.attention}"
+                    prop.text (overviewOpenText count)
+                ]
+            ]
+        ]
+    | CheckDone text ->
+        Html.div [
+            prop.custom ("data-testid", testId)
+            prop.className $"{overviewRowShape} h-11"
+            prop.children [
+                labelElement
+                Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.compact} {Colors.successSoft}"; prop.text text ]
+            ]
+        ]
+    | CheckPending ->
+        Html.div [
+            prop.custom ("data-testid", testId)
+            prop.className $"{overviewRowShape} h-11"
+            prop.children [ labelElement; Loading.amountSkeleton () ]
+        ]
+
+/// Eine Kontozeile in „Braucht dich“, 48 px hoch: Name 14 px `text-primary`, dahinter „weicht ab“ 12 px in Gelb, rechts
+/// „›“ in Gelb. Die ganze Zeile ist ein Knopf (`onClick` wählt das Konto).
+let overviewAccountRow (name: string) (onClick: unit -> unit) : ReactElement =
+    Html.button [
+        prop.type' "button"
+        prop.custom ("data-testid", "overview-deviating-account")
+        prop.ariaLabel $"{name} weicht ab, Konto wählen"
+        prop.className $"{overviewRowShape} h-12 text-left cursor-pointer touch-manipulation hover:bg-surface-hover"
+        prop.onClick (fun _ -> onClick ())
+        prop.children [
+            Html.span [
+                prop.className "flex min-w-0 items-baseline gap-1.5"
+                prop.children [
+                    Html.span [ prop.className $"truncate {FontSizes.sm} {Colors.textPrimary}"; prop.title name; prop.text name ]
+                    Html.span [ prop.className $"shrink-0 whitespace-nowrap {FontSizes.xs} {Colors.attention}"; prop.text "weicht ab" ]
+                ]
+            ]
+            Html.span [ prop.className $"shrink-0 {Colors.attention}"; prop.text "›" ]
+        ]
+    ]
+
+/// Eine Bankzeile im Abschnitt „Abruf“, 32 px hoch, 13 px: links der Name `text-secondary`, rechts die Zeit
+/// `text-primary`.
+let overviewFetchRow (bank: string) (at: string) : ReactElement =
+    Html.div [
+        prop.custom ("data-testid", "overview-fetch-row")
+        prop.className $"flex h-8 items-center justify-between gap-3 {FontSizes.compact}"
+        prop.children [
+            Html.span [ prop.className Colors.textSecondary; prop.text bank ]
+            Html.span [ prop.className $"whitespace-nowrap {Colors.textPrimary}"; prop.text at ]
+        ]
+    ]
+
 /// Der scrollende Bereich unter dem Kopf (Hinweisleiste, Felder, Historie).
 let scrollBody (children: ReactElement list) : ReactElement =
     Html.div [

@@ -2172,6 +2172,21 @@ type BankComparisonView = {
     Difference: Money
 }
 
+/// Anfrage der **Monatssummen** eines Kontos (ledger-rd7gb): das Konto (`None` = „Alle Konten“) und der Monat als
+/// Monatserster „YYYY-MM-01“.
+type LedgerMonthFlowQuery = {
+    AccountId: Guid option
+    Month: string
+}
+
+/// Die **Monatssummen** eines Kontos (ledger-rd7gb): Eingänge und Ausgaben eines Kalendermonats nach Buchungsdatum,
+/// brutto je Buchung oder Split-Zeile, ohne Überträge zwischen eigenen Konten und ohne gelöschte Buchungen.
+/// `Outflow` ist negativ oder 0.
+type LedgerMonthFlow = {
+    Inflow: Money
+    Outflow: Money
+}
+
 /// Die Kontostaende aller Konten in einem Durchlauf: je Konto die Summe seiner nicht
 /// geloeschten Betraege, in F# gebildet (ADR 0017). Ein Konto ohne (zaehlende)
 /// Buchungen fehlt in der Rueckgabe-Map; der Aufrufer ergaenzt es mit einem

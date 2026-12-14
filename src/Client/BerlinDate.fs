@@ -17,3 +17,9 @@ let today () : System.DateTime =
 #else
     System.DateTime.Today
 #endif
+
+/// Der Monat („YYYY-MM-01“), zu dem `day` gehört. Ohne Formatangabe wie `:D2`: die übersetzte Fable früher nicht
+/// (`.claude/rules/fable-pitfalls.md`). Hierher gezogen aus `Components.Overview.Types` in ledger-rd7gb, damit auch das
+/// Kassenbuch ihn nutzt.
+let monthKey (day: System.DateTime) : string =
+    (string day.Year).PadLeft(4, '0') + "-" + (string day.Month).PadLeft(2, '0') + "-01"

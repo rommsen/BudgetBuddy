@@ -67,6 +67,13 @@ async function openLedger(viewport, hasTouch, setup) {
   await page.route("**/api/LedgerApi/getBankComparison", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
+  // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel.
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: { Inflow: { Amount: 0, Currency: "EUR" }, Outflow: { Amount: 0, Currency: "EUR" } } }) })
+  );
+  await page.route("**/api/SyncApi/getSyncHistory", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     const query = JSON.parse(route.request().postData())[0];
     const entries = all.slice(query.Page * PAGE, query.Page * PAGE + PAGE);
@@ -143,7 +150,7 @@ async function desktopSelectionFlow() {
   try {
     const row = (n) => page.locator("tr", { hasText: `Auswahlzeile ${String(n).padStart(2, "0")}` }).filter({ visible: true }).first();
     const panel = page.locator('[data-testid="ledger-detail-panel"]').filter({ visible: true });
-    assert.equal(await panel.getByTestId("ledger-panel-empty").count(), 1, "ohne Auswahl steht das leere Panel");
+    assert.equal(await panel.getByTestId("ledger-panel-overview").count(), 1, "ohne Auswahl steht die Übersicht");
 
     await row(1).getByText("Auswahlzeile 01").click({ modifiers: ["ControlOrMeta"] });
     await visibleBar(page).waitFor();

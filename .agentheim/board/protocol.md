@@ -5,6 +5,30 @@ Newest entries on top.
 
 ---
 
+## 2026-12-15 00:01 -- Task verified and completed: ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
+
+**Type:** Work / Task completion
+**Task:** ledger-rd7gb - Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
+**Summary:** Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos, „Abgerufen“ am Handy, rechter Rand bei 1288 px geprüft
+**Duration:** 1h02m
+**Verification:** PASS (iteration 1)
+**Files changed:** 33
+**Tests added:** 41
+**ADRs written:** none
+
+---
+
+## 2026-12-14 23:44 -- Verification failed: budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+
+**Type:** Work / Verification failure
+**Task:** budgeting-xq9zb - Budget-Kopf mit Block Zu verteilen und Knopf „Verteilen“, Monatserster als eine Zeile mit drei Feldern
+**Iteration:** 1 of 3
+**Reasons:** Styleguide-Seite verliert fremde Beispiele (pill, pillWhen und amountStepWhen gesperrt, sheetLineWrapping, sheetBlock), nur tile durfte weg
+**Iteration hint:** likely-fixable
+**Next:** re-dispatched worker
+
+---
+
 ## 2026-12-14 23:00 -- Batch started: [budgeting-xq9zb, ledger-rd7gb]
 
 **Type:** Work / Batch start

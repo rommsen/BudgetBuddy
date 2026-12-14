@@ -357,6 +357,10 @@ let private rows : Row list = [
       Run = fun () -> ledgerApi.getLedgerAccountBalances () |> run |> ignore }
     { Endpoint = "LedgerApi.getBankComparison"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getBankComparison () |> run |> ignore }
+    { Endpoint = "LedgerApi.getLedgerMonthFlow"; Case = "ungültiger Monat und unbekanntes Konto: Fehler"
+      Run = fun () ->
+        ledgerApi.getLedgerMonthFlow { AccountId = None; Month = "2061-07-15" } |> run |> expectError "Monat"
+        ledgerApi.getLedgerMonthFlow { AccountId = Some (Guid.NewGuid()); Month = "2061-07-01" } |> run |> expectError "Konto" }
     { Endpoint = "LedgerApi.getEntriesNotInYnab"; Case = "schwach: Abfrage ohne Absturz"
       Run = fun () -> ledgerApi.getEntriesNotInYnab () |> run |> ignore }
     { Endpoint = "LedgerApi.getEntryHistory"; Case = "unbekannte Buchung: leere Historie"

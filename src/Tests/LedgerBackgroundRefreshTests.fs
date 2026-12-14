@@ -527,7 +527,7 @@ let accountsTests =
             let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) model
             Expect.equal after.SelectedFilter (Some (OneAccount otherAccountId)) "die Vorauswahl gilt"
             Expect.equal after.Entries Loading "Neuaufbau"
-            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
+            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
         test "Nach PresetFilter steht die Liste auf Loading, die Konten-Antwort baut neu auf" {
@@ -535,13 +535,13 @@ let accountsTests =
             let preset, _, _ = update (PresetFilter AllAccounts) model
             let after, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) preset
             Expect.equal after.SelectedFilter (Some AllAccounts) "der Filter bleibt"
-            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
+            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
         test "Nach PresetQuickFilter baut die Konten-Antwort neu auf" {
             let preset = Components.Ledger.State.presetQuickFilter PresetNeedsReview (loadedModel [ entry 1 ] 1 1)
             let _, cmd, _ = update (AccountsRefreshed (0, Ok accountsView)) preset
-            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
+            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
         test "Verschwindet das gewählte Konto, gilt die Vorauswahl und die Liste baut neu auf" {
@@ -551,7 +551,7 @@ let accountsTests =
             Expect.equal after.SelectedFilter (Some (OneAccount otherAccountId)) "die Vorauswahl"
             Expect.equal after.Entries Loading "Neuaufbau"
             Expect.equal after.Selection NoSelection "die Auswahl endet mit der Liste"
-            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
+            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
         test "Ohne Konto bleibt die Liste leer" {
@@ -567,7 +567,7 @@ let accountsTests =
             let after, cmd, _ = update (AccountsLoaded (0, Ok accountsView)) model
             Expect.equal after.Entries Loading "Neuaufbau"
             Expect.equal after.Selection NoSelection "ohne Auswahl"
-            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0 ] "Seite 0"
+            Expect.equal (dispatched cmd) [ RunLoadEntriesPage 0; LoadMonthFlow ] "Seite 0, dazu die Monatssummen des Kontos (ledger-rd7gb)"
         }
 
         test "Die Seitenleiste zieht die Konten nach dem Spiegel-Lauf mit" {

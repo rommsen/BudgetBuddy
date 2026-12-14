@@ -137,27 +137,6 @@ let tableDayRows (sort: LedgerSort) (entries: LedgerEntryView list) : (LedgerEnt
     | None -> entries |> List.map (fun entry -> entry, { ShowsDate = true; DayLine = false })
 
 
-/// Der Satz über dem Schalter "gelöschte Buchungen zeigen" (ledger-p3n8k AC2,
-/// erweitert um Entscheidung Roman 2026-09-18 / `ledger-d4kx8`, Variante 2).
-///
-/// Ausgeblendet (Standard): nennt nur, wie viele gelöschte Buchungen fehlen, wie
-/// bisher ("N gelöschte Buchungen ausgeblendet").
-///
-/// Eingeblendet: gelöschte Buchungen zählen dann in Trefferzahl UND Summe mit (am
-/// Code ändert sich dabei nichts, `getLedgerEntriesPage` tut das schon). Die Zeile
-/// sagt das jetzt, im Stil "13 Buchungen, davon 1 gelöscht", statt nur
-/// "eingeblendet" zu melden: sonst bliebe unklar, dass sie in der Summe mitzählen.
-/// Singular/Plural richtet sich hier nach der Trefferzahl (`totalCount`), nicht nach
-/// der Zahl der gelöschten. „gelöscht“ steht für alle Gründe zusammen (ledger-k2p9w): die Zahl mischt gelöschte,
-/// verworfene und zusammengelegte Buchungen.
-let deletedCountText (totalCount: int) (deletedCount: int) (includeDeleted: bool) : string =
-    if includeDeleted then
-        let noun = if totalCount = 1 then "Buchung" else "Buchungen"
-        $"{totalCount} {noun}, davon {deletedCount} gelöscht"
-    else
-        let noun = if deletedCount = 1 then "gelöschte Buchung" else "gelöschte Buchungen"
-        $"{deletedCount} {noun} ausgeblendet"
-
 /// Der Text des Chips "Zu prüfen (n)" (ADR 0032). Reine Funktion, unit-testbar ohne
 /// Fable/Badge-Kontext.
 let needsReviewChipLabel (count: int) : string = $"Zu prüfen ({count})"
@@ -4190,8 +4169,186 @@ let panelContentFor (model: Model) : PanelContent =
     elif (detailEntryOf model).IsSome then PanelDetail
     else PanelEmpty
 
-/// Der Satz im leeren Panel (§7.12, Prototyp `panelDesk`).
-let emptyPanelText = "Buchung wählen, um Details zu sehen."
+// ============================================
+// Übersicht im Panel (ledger-rd7gb, Skizze „Kassenbuch am PC, nichts gewählt“)
+// ============================================
+
+/// Der Satz unter dem Stand in der Übersicht.
+let overviewNoSelectionText = "Keine Buchung gewählt"
+
+/// Die Kacheln „Eingänge im …“ und „Ausgaben im …“: laden noch, geladen oder gescheitert.
+type OverviewFlow =
+    | FlowPending
+    | FlowShown of LedgerMonthFlow
+    | FlowFailed
+
+/// Was die Übersicht im Panel zeigt, wenn keine Buchung gewählt ist (`PanelEmpty`). Rein aus dem Modell
+/// (`panelOverview`); die View ruft nur die Bausteine `Detail.overview*` damit auf.
+type PanelOverview = {
+    /// Kontoname oder „Alle Konten“.
+    Account: string
+    Balance: CardBalance
+    /// Der laufende Monat ohne Jahr („Dezember“).
+    MonthName: string
+    Flow: OverviewFlow
+    NeedsReview: Detail.OverviewCheck
+    WithoutCategory: Detail.OverviewCheck
+    /// Nur in „Alle Konten“: je Konto, dessen Stand von der Bank abweicht, Id und Name.
+    Deviating: (Guid * string) list
+    /// Je Bank (Comdirect, ING) ihr Name und die Zeit des letzten erfolgreichen Abrufs.
+    Fetches: (string * string) list
+    /// Der Text des Knopfs zu den Gelöschten; `None`: kein Knopf.
+    DeletedToggle: string option
+}
+
+/// Der Text des Knopfs zu den Gelöschten unten in der Übersicht: ausgeblendet „n gelöschte Buchungen zeigen“ (bei 1
+/// „1 gelöschte Buchung zeigen“, bei 0 kein Knopf), eingeblendet „n gelöschte Buchungen ausblenden“ (bei 0
+/// „Gelöschte ausblenden“). Rein.
+let deletedToggleText (deletedCount: int) (includeDeleted: bool) : string option =
+    let counted verb =
+        if deletedCount = 1 then $"1 gelöschte Buchung {verb}"
+        else $"{Money.formatCount deletedCount} gelöschte Buchungen {verb}"
+    if includeDeleted then
+        Some (if deletedCount <= 0 then "Gelöschte ausblenden" else counted "ausblenden")
+    elif deletedCount > 0 then
+        Some (counted "zeigen")
+    else
+        None
+
+/// Der Stand einer Zeile in „Braucht dich“: solange die Liste nicht geladen ist ein Platzhalter, sonst offen mit Zahl
+/// oder erledigt mit `doneText`. Rein.
+let overviewCheck (entriesLoaded: bool) (count: int) (doneText: string) : Detail.OverviewCheck =
+    if not entriesLoaded then Detail.CheckPending
+    elif count > 0 then Detail.CheckOpen count
+    else Detail.CheckDone doneText
+
+/// Je Bank (in der Reihenfolge Comdirect, ING) die Zeit ihres jüngsten Laufs, in dem sie ohne Problem lief
+/// (`BankRan` ohne Problem): `CompletedAt`, fehlt sie, `StartedAt`. Ein späterer Fehlschlag ändert die Zeit nicht,
+/// `BankSkipped` zählt nicht; eine Bank ohne solchen Lauf fehlt. Rein.
+let lastSuccessfulFetches (sessions: SyncSession list) : (ImportBank * DateTime) list =
+    let succeeded (bank: ImportBank) (session: SyncSession) =
+        session.Banks
+        |> List.exists (fun fetch ->
+            fetch.Bank = bank
+            && (match fetch.Outcome with
+                | BankRan (_, None) -> true
+                | BankRan (_, Some _)
+                | BankSkipped _ -> false))
+    [ ImportBank.Comdirect; ImportBank.Ing ]
+    |> List.choose (fun bank ->
+        match sessions |> List.filter (succeeded bank) with
+        | [] -> None
+        | runs -> Some (bank, runs |> List.map (fun s -> s.CompletedAt |> Option.defaultValue s.StartedAt) |> List.max))
+
+/// Die Zeilen im Abschnitt „Abruf“: je Bank Name und Zeit („heute 21:30“). Ohne geladene Läufe keine. Rein.
+let fetchRows (today: DateTime) (history: RemoteData<SyncSession list>) : (string * string) list =
+    match history with
+    | Success sessions -> lastSuccessfulFetches sessions |> List.map (fun (bank, at) -> importBankName bank, dayTimeText today at)
+    | NotAsked | Loading | Failure _ -> []
+
+/// „Abgerufen <Zeit>“ unter „Kassenbuch“ am Handy: der jüngste Erfolg über alle Banken. Ohne Abruf `None`. Rein.
+let handyFetchText (today: DateTime) (history: RemoteData<SyncSession list>) : string option =
+    match history with
+    | Success sessions ->
+        match lastSuccessfulFetches sessions |> List.map snd with
+        | [] -> None
+        | times -> Some $"Abgerufen {dayTimeText today (List.max times)}"
+    | NotAsked | Loading | Failure _ -> None
+
+/// Die Zeile unter „Kassenbuch“ am Handy: mit YNAB der Stand des Spiegels, dahinter „Abgerufen …“, getrennt mit „ · “.
+/// Ohne beides nichts. Rein.
+let handyHeaderText (mirror: string option) (fetched: string option) : string option =
+    match mirror, fetched with
+    | Some m, Some f -> Some $"{m} · {f}"
+    | Some m, None -> Some m
+    | None, f -> f
+
+/// Die Übersicht im Panel aus dem Modell (ledger-rd7gb): Konto und Stand wie im Kopf (`ledgerHeaderLine`), Summen des
+/// Monats von `today`, „Braucht dich“ aus den Zählern der Liste und dem Bankvergleich, „Abruf“ aus den Abrufläufen,
+/// der Knopf zu den Gelöschten. Rein.
+let panelOverview
+    (today: DateTime)
+    (accounts: LedgerAccountView list)
+    (balances: RemoteData<LedgerAccountBalanceView list>)
+    (model: Model)
+    : PanelOverview =
+    let cards = buildAccountCards accounts balances
+    let active =
+        cards
+        |> List.tryFind (fun c -> Some c.Filter = model.SelectedFilter)
+        |> Option.orElse (List.tryHead cards)
+    let entriesLoaded = RemoteData.isSuccess model.Entries
+    let deviating = Components.Ledger.State.deviatingAccountIds model.BankComparison
+    { Account = active |> Option.map (fun c -> c.Label) |> Option.defaultValue "Alle Konten"
+      Balance = active |> Option.map (fun c -> c.Balance) |> Option.defaultValue BalancePending
+      MonthName = Shared.Budgeting.monthNameLabel (Client.BerlinDate.monthKey today)
+      Flow =
+        match model.MonthFlow with
+        | Success flow -> FlowShown flow
+        | Failure _ -> FlowFailed
+        | NotAsked | Loading -> FlowPending
+      NeedsReview = overviewCheck entriesLoaded model.NeedsReviewCount "✓ alles geprüft"
+      WithoutCategory = overviewCheck entriesLoaded model.WithoutCategoryCount "✓ keine"
+      Deviating =
+        match model.SelectedFilter with
+        | Some AllAccounts -> accounts |> List.filter (fun a -> deviating.Contains a.Id) |> List.map (fun a -> a.Id, a.Name)
+        | Some (OneAccount _)
+        | None -> []
+      Fetches = fetchRows today model.SyncHistory
+      DeletedToggle = deletedToggleText model.DeletedCount model.IncludeDeleted }
+
+/// Der Fehlertext an Stelle der Kacheln.
+let monthFlowFailedText = "Monatssummen konnten nicht geladen werden"
+
+/// Die Übersicht im Panel am PC (ledger-rd7gb): Kopf mit Stand, die Kacheln, „Braucht dich“, „Abruf“ und der Knopf zu
+/// den Gelöschten, gebaut aus `Detail.overview*`.
+let private overviewPanelView (dispatch: Msg -> unit) (overview: PanelOverview) : ReactElement =
+    let balance =
+        match overview.Balance with
+        | BalanceShown money -> Some (Detail.overviewBalance money.Amount money.Currency)
+        | BalancePending -> Some (Html.div [ prop.className "mt-1"; prop.children [ Loading.amountSkeleton () ] ])
+        | BalanceUnavailable -> None
+    Detail.overviewPanel [
+        Detail.overviewHead overview.Account balance overviewNoSelectionText
+        match overview.Flow with
+        | FlowFailed ->
+            ErrorDisplay.cardCompactWith "Erneut versuchen" monthFlowFailedText (Some (fun () -> dispatch LoadMonthFlow))
+        | FlowPending ->
+            Detail.overviewTiles
+                (Detail.overviewTile "overview-inflow" $"Eingänge im {overview.MonthName}" (Detail.overviewTilePlaceholder ()))
+                (Detail.overviewTile "overview-outflow" $"Ausgaben im {overview.MonthName}" (Detail.overviewTilePlaceholder ()))
+        | FlowShown flow ->
+            Detail.overviewTiles
+                (Detail.overviewTile
+                    "overview-inflow"
+                    $"Eingänge im {overview.MonthName}"
+                    (Detail.overviewTileAmount flow.Inflow.Amount flow.Inflow.Currency))
+                (Detail.overviewTile
+                    "overview-outflow"
+                    $"Ausgaben im {overview.MonthName}"
+                    (Detail.overviewTileAmount flow.Outflow.Amount flow.Outflow.Currency))
+        Detail.overviewSection "overview-needs-you" "Braucht dich" [
+            Detail.overviewCheckRow "overview-needs-review" "Zu prüfen" overview.NeedsReview (fun () -> dispatch ShowOnlyNeedsReview)
+            Detail.overviewCheckRow
+                "overview-without-category"
+                "Ohne Kategorie"
+                overview.WithoutCategory
+                (fun () -> dispatch ShowWithoutCategory)
+            for id, name in overview.Deviating do
+                Html.div [
+                    prop.key (string id)
+                    prop.children [ Detail.overviewAccountRow name (fun () -> dispatch (SelectFilter (OneAccount id))) ]
+                ]
+        ]
+        if not (List.isEmpty overview.Fetches) then
+            Detail.overviewSection "overview-fetch" "Abruf" [
+                for bank, at in overview.Fetches do
+                    Html.div [ prop.key bank; prop.children [ Detail.overviewFetchRow bank at ] ]
+            ]
+        match overview.DeletedToggle with
+        | Some text -> Button.quietMutedLink "overview-deleted-toggle" text (fun () -> dispatch ToggleIncludeDeleted)
+        | None -> ()
+    ]
 
 /// Die Leiste am PC je Auswahl (ledger-cnaz3): ohne Auswahl die Tastenleiste, bei einer Buchung die Leiste mit allen
 /// Aktionen, ab zwei nur Anzahl, Summe und „Auswahl aufheben“ (die Aktionen stehen im Panel). Rein.
@@ -4407,21 +4564,6 @@ let private orderStaleBar (dispatch: Msg -> unit) (model: Model) : ReactElement 
                               Busy = RemoteData.isLoading model.Entries
                               Disabled = false
                               OnClick = fun () -> dispatch LoadEntries } }
-            ]
-        ]
-
-/// Zeile über der Liste, solange es gelöschte Buchungen im Filter gibt (AC2,
-/// ledger-p3n8k): Anzahl-Satz plus Schalter. Ohne gelöschte Buchungen im Filter
-/// steht hier nichts (ein Schalter ohne Wirkung wäre nur Rauschen).
-let private deletedToggleRow (dispatch: Msg -> unit) (model: Model) =
-    if model.DeletedCount <= 0 then
-        Html.none
-    else
-        Html.div [
-            prop.className $"flex items-center justify-between gap-3 px-1 {Tokens.FontSizes.xs} {Tokens.Colors.textMuted}"
-            prop.children [
-                Html.span [ prop.text (deletedCountText model.TotalCount model.DeletedCount model.IncludeDeleted) ]
-                Input.toggle model.IncludeDeleted (fun _ -> dispatch ToggleIncludeDeleted) (Some "Gelöschte zeigen")
             ]
         ]
 
@@ -5020,7 +5162,7 @@ let private FilterBarColumn
                 | PanelCapture, Some capture, _ -> capturePanelView dispatch model capture
                 | PanelSelectionSummary, _, _ -> selectionSummaryPanel dispatch model
                 | PanelDetail, _, Some entry -> detailPanelOrRuleForm today dispatch model ruleForm entry
-                | _ -> Detail.emptyPanel emptyPanelText
+                | _ -> overviewPanelView dispatch (panelOverview today accounts balances model)
             Html.div [
                 // Neben dem Panel macht die Spalte Platz; die Mindesthöhe hält das haftende
                 // Panel auch bei kurzer Liste im Bild.
@@ -5043,8 +5185,6 @@ let private FilterBarColumn
                 else
                     filterChipBar dispatch model categories (sortChipVisible tableLayout) isAllAccounts (Some barCallbackRef)
                 summaryOrSelectionRow accounts categories model
-                // Unter 1024 px steht „Gelöschte zeigen“ im Filter-Sheet.
-                if handyForm then Html.none else deletedToggleRow dispatch model
                 orderStaleBar dispatch model
                 entryList dispatch fetch accounts isAllAccounts handyForm tableLayout model
                 selectionBarSpacers model
@@ -5145,9 +5285,10 @@ let ledgerHeaderLine
         |> Option.bind (fun c -> match c.Balance with BalanceShown money -> Some money | _ -> None)
       Mirror = mirror }
 
-/// Die Zeile als Element: am PC „Konto · Saldo · Gespiegelt …“ mit dem Saldo in Mono, unter 1024 px nur der Stand
-/// des Spiegels (Konto und Saldo stehen dort im Auswahlfeld „Konto“).
-let private ledgerHeaderLineView (line: LedgerHeaderLine) : ReactElement =
+/// Die Zeile als Element: am PC „Konto · Saldo · Gespiegelt …“ mit dem Saldo in Mono, unter 1024 px `handy`
+/// (`handyHeaderText`: der Stand des Spiegels und „Abgerufen …“, ledger-rd7gb; Konto und Saldo stehen dort im
+/// Auswahlfeld „Konto“).
+let private ledgerHeaderLineView (line: LedgerHeaderLine) (handy: string option) : ReactElement =
     Html.span [
         prop.custom ("data-testid", "ledger-header-line")
         prop.children [
@@ -5161,12 +5302,12 @@ let private ledgerHeaderLineView (line: LedgerHeaderLine) : ReactElement =
                         Money.balanceInline "ledger-header-balance" false "" money.Amount money.Currency
                     | None -> ()
                     match line.Mirror with
-                    | Some _ -> Html.span [ prop.text " · " ]
+                    | Some text -> Html.span [ prop.text $" · {text}" ]
                     | None -> ()
                 ]
             ]
-            match line.Mirror with
-            | Some text -> Html.span [ prop.text text ]
+            match handy with
+            | Some text -> Html.span [ prop.custom ("data-testid", "ledger-header-handy"); prop.className "lg:hidden"; prop.text text ]
             | None -> ()
         ]
     ]
@@ -5315,7 +5456,12 @@ let view (model: Model) (dispatch: Msg -> unit) (tabs: LedgerTabs) (ruleForm: En
                 { PageHeader.defaultProps with
                     Title = "Kassenbuch"
                     SubtitleView =
-                        Some (ledgerHeaderLineView (ledgerHeaderLine accounts balances model.SelectedFilter (lastRunSubtitle model.WithoutYnab model.LastMirrorRun)))
+                        (let mirror = lastRunSubtitle model.WithoutYnab model.LastMirrorRun
+                         Some (
+                             ledgerHeaderLineView
+                                 (ledgerHeaderLine accounts balances model.SelectedFilter mirror)
+                                 (handyHeaderText mirror (handyFetchText today model.SyncHistory))
+                         ))
                     Actions = headerActions []
                     TitleStyle = PageHeader.Calm }
             // Der Bankvergleich am PC zwischen Kopfzeile und Tabs (ledger-j7ke3, Skizze Board B); am Handy steht er

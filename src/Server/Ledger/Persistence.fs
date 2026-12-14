@@ -2001,6 +2001,26 @@ let loadUncategorizedCandidates (firstDay: DateTime) (lastDay: DateTime) : Async
         return rows |> Seq.map rowToEntry |> Seq.toList
     }
 
+/// Die Buchungen eines Kontos oder (`None`) aller Konten zwischen zwei Kalendertagen nach Buchungsdatum, beide
+/// einschließlich, ohne in YNAB gelöschte, in einer Abfrage (ledger-rd7gb, Monatssummen). Ob eine Buchung oder
+/// Split-Zeile zählt, entscheidet `Ledger.Domain.monthFlow`; Splits stehen nur im JSON, das SQL nicht liest.
+let loadEntriesBetween (accountId: Guid option) (firstDay: DateTime) (lastDay: DateTime) : Async<Entry list> =
+    async {
+        use conn = Core.getConnection ()
+        let! rows =
+            conn.QueryAsync<EntryRow>(
+                """SELECT * FROM ledger_entries
+                   WHERE removed = 0
+                     AND substr(date, 1, 10) >= @dateFrom AND substr(date, 1, 10) <= @dateTo
+                     AND (@accountId IS NULL OR account_id = @accountId)""",
+                {| dateFrom = firstDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   dateTo = lastDay.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                   accountId = accountId |> Option.map (fun id -> id.ToString()) |> Option.toObj |}
+            )
+            |> Async.AwaitTask
+        return rows |> Seq.map rowToEntry |> Seq.toList
+    }
+
 [<CLIMutable>]
 type private DatedAmountRow = { day: string; amount: string; currency: string }
 

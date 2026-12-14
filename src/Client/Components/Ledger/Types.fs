@@ -1981,6 +1981,21 @@ type Model = {
     /// Zählt die Starts von `LoadBankComparison`; eine Antwort auf einen älteren Start fällt weg.
     BankComparisonGeneration: int
 
+    /// Die Monatssummen des gewählten Kontos im laufenden Berliner Kalendermonat (`getLedgerMonthFlow`, ledger-rd7gb):
+    /// die Kacheln „Eingänge im …“ und „Ausgaben im …“ der Übersicht im Panel. Lädt mit `LoadBalances` und beim
+    /// Kontowechsel; ein geladener Stand bleibt bis zur Antwort stehen.
+    MonthFlow: RemoteData<LedgerMonthFlow>
+
+    /// Zählt die Starts von `LoadMonthFlow`; eine Antwort auf einen älteren Start fällt weg.
+    MonthFlowGeneration: int
+
+    /// Die letzten Abrufläufe (`getSyncHistory`, ledger-rd7gb): daraus „Abruf“ je Bank in der Übersicht und
+    /// „Abgerufen …“ im Kopf am Handy. Lädt mit `LoadBalances`; ein Fehler macht beides still leer.
+    SyncHistory: RemoteData<SyncSession list>
+
+    /// Zählt die Starts von `LoadSyncHistory`; eine Antwort auf einen älteren Start fällt weg.
+    SyncHistoryGeneration: int
+
     /// Das Nachladen der Kontostände ist gescheitert, während Stände standen (ledger-pfhdq). Die Beträge
     /// bleiben, darüber steht „Kontostände konnten nicht aktualisiert werden“. Die nächste erfolgreiche
     /// Antwort löscht den Grund, ein neuer Start nicht (sonst blinkt der Hinweis bei „Erneut laden“).
@@ -3019,6 +3034,14 @@ type Msg =
     | LoadBankComparison
     /// Antwort auf `LoadBankComparison` mit der `BankComparisonGeneration` ihres Starts.
     | BankComparisonLoaded of int * Result<BankComparisonView list, string>
+    /// Lädt die Monatssummen des gewählten Kontos (ledger-rd7gb). Ohne gewähltes Konto geschieht nichts.
+    | LoadMonthFlow
+    /// Antwort auf `LoadMonthFlow` mit der `MonthFlowGeneration` ihres Starts.
+    | MonthFlowLoaded of int * Result<LedgerMonthFlow, string>
+    /// Lädt die letzten Abrufläufe (ledger-rd7gb).
+    | LoadSyncHistory
+    /// Antwort auf `LoadSyncHistory` mit der `SyncHistoryGeneration` ihres Starts.
+    | SyncHistoryLoaded of int * Result<SyncSession list, string>
 
     // Konto-Filter
     | SelectFilter of AccountFilter
@@ -3068,6 +3091,11 @@ type Msg =
     /// Der Chip "Ohne Kategorie" wurde angetippt (ADR 0048): kippt
     /// `Filters.WithoutCategory` und lädt ab Seite 0 neu, wie `ToggleOnlyNeedsReview`.
     | ToggleWithoutCategory
+    /// „Zu prüfen“ in „Braucht dich“ der Übersicht (ledger-rd7gb): setzt den Chip „Zu prüfen“; ist er an, bleibt er an.
+    | ShowOnlyNeedsReview
+    /// „Ohne Kategorie“ in „Braucht dich“ der Übersicht (ledger-rd7gb): setzt den Chip „Ohne Kategorie“; ist er an,
+    /// bleibt er an.
+    | ShowWithoutCategory
 
     // Detail einer Buchung (ledger-q1hw2, ADR 0053)
     /// Klick auf eine Zeile oder Tipp am Handy: markiert die Zeile (`FocusedRow`), öffnet das
