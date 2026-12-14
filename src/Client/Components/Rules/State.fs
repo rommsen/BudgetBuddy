@@ -360,7 +360,9 @@ let private withPanel (model: Model) (change: Panel -> Panel * Cmd<Msg>) : Model
 
 let private editDraft (ports: RulesPorts) (model: Model) (change: RuleDraft -> RuleDraft) (affectsTest: bool) =
     withPanel model (fun panel ->
-        // Eine Eingabe nach einem Fehler: die Meldung gehörte zum alten Stand.
+        // Eine Eingabe nach einem Fehler: die Meldung gehörte zum alten Stand. `TestInputEntered` stößt auch
+        // `recheckEntry` an, das bleibt ohne Wirkung: die Anfrage an der Buchung ist dieselbe, es geht kein Cmd hinaus
+        // (außer nach einem Netz- oder Serverfehler, dann prüft sie neu).
         let save = match panel.Save with SaveFailed _ -> NotSaving | other -> other
         let panel' = { panel with Draft = change panel.Draft; Save = save }
         if affectsTest then
@@ -459,8 +461,9 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
 
     | NewRuleRequested -> { model with Panel = Some (panelFor NewRule) }, Cmd.none, NoOp
 
-    // Dieselbe Buchung noch einmal: der Entwurf bleibt, wie bei „Neue Regel“.
-    | EntryRuleRequested (entryId, _, _, _) when entryFormFor model = Some entryId -> model, Cmd.none, NoOp
+    // Dieselbe Buchung noch einmal: der Entwurf bleibt, wie bei „Neue Regel“. Stand an der Buchung ein Netz- oder
+    // Serverfehler, prüft die Zeile neu; ein Urteil über dieselbe Eingabe bleibt (`recheckEntry`).
+    | EntryRuleRequested (entryId, _, _, _) when entryFormFor model = Some entryId -> withPanel model (recheckEntry ports)
 
     // Die Zeile „Greift auf diese Buchung“ prüft gleich beim Öffnen (categorization-enp54).
     | EntryRuleRequested (entryId, payee, memo, categoryId) ->

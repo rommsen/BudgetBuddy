@@ -984,6 +984,22 @@ let entryCheckTests =
             let _, cmd, _ = update (PatternEntered "Rewe") (step (EntryTestLost requestA) opened)
             Expect.isNonEmpty cmd "neu geprüft"
         }
+        // Review-Fund (categorization-enp54): ein zweites „Regel anlegen“ an derselben Buchung ließ nach einem Netz- oder
+        // Serverfehler den Fehler stehen und prüfte nicht neu. Jetzt prüft es neu, der Entwurf bleibt; nach einem Urteil
+        // über dieselbe Eingabe geht keine Anfrage hinaus.
+        test "Erneutes Regel anlegen an derselben Buchung prüft nach einem Fehler neu, nach einem Urteil nicht" {
+            let again = EntryRuleRequested (entryId, " Rewe ", "Kartenzahlung Wochenmarkt", None)
+            for answer in [ EntryTestLost requestA; EntryTested (requestA, Error (RulesError.DatabaseError ("test", "weg"))) ] do
+                let failed = steps [ answer; NameEntered "Rewe Markt" ] opened
+                let after, cmd, _ = update again failed
+                Expect.isNonEmpty cmd $"neu geprüft nach %A{answer}"
+                Expect.equal (checkOf after) (CheckingEntry requestA) "läuft"
+                Expect.equal (panelOf after).Draft.Name "Rewe Markt" "Entwurf bleibt"
+            for answer in [ EntryTested (requestA, Ok true); EntryTested (requestA, Ok false)
+                            EntryTested (requestA, Error (RulesError.InvalidPattern ("Rewe", "kaputt"))) ] do
+                let _, cmd, _ = update again (step answer opened)
+                Expect.isEmpty cmd $"keine Anfrage nach %A{answer}"
+        }
         test "Ohne Muster gibt es keine Zeile, ohne Payee und Memo auch nicht" {
             Expect.isNone (lineOf (step (PatternEntered " ") opened)) "kein Muster"
             let empty, cmd, _ = update (EntryRuleRequested (entryId, "", "", None)) shown
