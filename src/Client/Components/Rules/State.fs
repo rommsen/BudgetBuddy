@@ -339,9 +339,16 @@ let private recheckEntry (ports: RulesPorts) (panel: Panel) : Panel * Cmd<Msg> =
     | None -> { panel with EntryCheck = NoEntryCheck }, Cmd.none
     | Some request ->
         match panel.EntryCheck with
-        | CheckingEntry current when current = request -> panel, Cmd.none
+        | CheckingEntry (current, _) when current = request -> panel, Cmd.none
         | EntryChecked (current, (Matches | NoMatch | PatternFaulty _)) when current = request -> panel, Cmd.none
-        | _ -> { panel with EntryCheck = CheckingEntry request }, testEntryCmd ports.TestOnEntry request
+        | check ->
+            // Das letzte Urteil bleibt gedämpft stehen, bis die Antwort kommt; ein Fehler ist keins.
+            let previous =
+                match check with
+                | EntryChecked (_, (Matches | NoMatch as verdict)) -> Some verdict
+                | CheckingEntry (_, previous) -> previous
+                | _ -> None
+            { panel with EntryCheck = CheckingEntry (request, previous) }, testEntryCmd ports.TestOnEntry request
 
 /// Das Urteil des Servers über ein Muster, für „Muster testen“ und die Zeile an der Buchung gleich.
 let private verdictOf (result: Result<bool, RulesError>) : TestVerdict =
@@ -541,13 +548,13 @@ let updateWith (ports: RulesPorts) (msg: Msg) (model: Model) : Model * Cmd<Msg> 
     | EntryTested (request, result) ->
         withPanel model (fun panel ->
             match panel.EntryCheck with
-            | CheckingEntry current when current = request -> { panel with EntryCheck = EntryChecked (request, verdictOf result) }, Cmd.none
+            | CheckingEntry (current, _) when current = request -> { panel with EntryCheck = EntryChecked (request, verdictOf result) }, Cmd.none
             | _ -> panel, Cmd.none)
 
     | EntryTestLost request ->
         withPanel model (fun panel ->
             match panel.EntryCheck with
-            | CheckingEntry current when current = request -> { panel with EntryCheck = EntryChecked (request, Unreachable) }, Cmd.none
+            | CheckingEntry (current, _) when current = request -> { panel with EntryCheck = EntryChecked (request, Unreachable) }, Cmd.none
             | _ -> panel, Cmd.none)
 
     | CreateRequested shell ->

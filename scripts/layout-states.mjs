@@ -2238,6 +2238,8 @@ export const STATES = [
       await page.locator('[data-testid="review-suggestions"]').first().waitFor();
       await page.locator('[data-testid="review-rule"]').first().click();
       await page.locator('[data-testid="rule-form"]').waitFor();
+      // categorization-enp54: gemessen wird mit der Zeile „Greift auf diese Buchung“ unter dem Feld „Muster“.
+      await page.locator('[data-testid="rule-entry-check"]').getByText("Greift auf diese Buchung", { exact: true }).waitFor();
     },
     primary: (page) => page.getByRole("button", { name: "Regel anlegen", exact: true }).locator("visible=true").last(),
   },

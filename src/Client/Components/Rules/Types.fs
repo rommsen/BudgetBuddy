@@ -95,11 +95,13 @@ type EntryCheckRequest = {
     Memo: string
 }
 
-/// Die Zeile „Greift auf diese Buchung“ über „Muster testen“, nur im Formular aus einer Buchung (categorization-enp54).
+/// Die Zeile „Greift auf diese Buchung“ unter dem Feld „Muster“, nur im Formular aus einer Buchung (categorization-enp54).
 type EntryCheck =
     /// Keine Zeile: Formular aus dem Tab, Buchung ohne Payee und Memo oder kein Muster.
     | NoEntryCheck
-    | CheckingEntry of EntryCheckRequest
+    /// Die Prüfung läuft. `previous`: das letzte Urteil (greift oder greift nicht), es bleibt gedämpft stehen, bis die
+    /// Antwort kommt; ohne eines steht „Wird geprüft…“.
+    | CheckingEntry of request: EntryCheckRequest * previous: TestVerdict option
     | EntryChecked of EntryCheckRequest * TestVerdict
 
 /// Warum das Speichern scheiterte. Ein ungültiges Muster steht am Feld Muster, alles andere im Formular.

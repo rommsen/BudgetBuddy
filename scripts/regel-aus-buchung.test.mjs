@@ -7,7 +7,7 @@
 // Layout-Sweep im Durchgehen (Zustand `durchgehen-regel`); Formular und Angebot im Kassenbuch besucht er seit
 // infrastructure-s4w7k nicht mehr.
 //
-// categorization-enp54: im selben Flow zeigt das Formular über „Muster testen“, ob die Regel auf diese Buchung greift,
+// categorization-enp54: im selben Flow zeigt das Formular unter dem Feld „Muster“, ob die Regel auf diese Buchung greift,
 // und prüft nach einer Änderung am Muster neu. Welche Antwort zählt und welcher Text wofür steht, prüft
 // `src/Tests/RulesListTests.fs`, die Textauswahl je Feld `src/Tests/RuleCommandHandlerTests.fs`.
 //
@@ -96,6 +96,11 @@ test("[flow:regel-aus-buchung] Am Handy aus einer Buchung im Kassenbuch eine Reg
     // Ohne weitere Eingabe steht das Urteil für diese Buchung da, ein anderes Muster prüft neu.
     const entryCheck = form.locator('[data-testid="rule-entry-check"]');
     await entryCheck.getByText("Greift auf diese Buchung", { exact: true }).waitFor();
+    // Die Zeile steht direkt unter dem Feld „Muster“, vor der Kategorie.
+    const pattern = await form.getByLabel("Muster", { exact: true }).boundingBox();
+    const line = await entryCheck.boundingBox();
+    const category = await form.locator('[data-testid="rule-category"]').boundingBox();
+    assert.ok(line.y >= pattern.y + pattern.height && line.y + line.height <= category.y, "Zeile unter Muster, vor Kategorie");
     assert.equal(await form.getByLabel("Muster testen", { exact: true }).inputValue(), "", "Muster testen bleibt leer");
     await form.getByLabel("Muster", { exact: true }).fill("Obi");
     await entryCheck.getByText("Greift nicht auf diese Buchung", { exact: true }).waitFor();
