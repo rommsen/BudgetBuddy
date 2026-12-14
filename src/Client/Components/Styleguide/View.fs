@@ -290,6 +290,16 @@ let private buttonSection =
                     ]
                     Button.view { Button.defaultProps with Text = "Speichern"; Variant = Button.Primary; KeepsFocus = true }
                 ]
+                subTitle "Symbol am Handy, Text ab md"
+                note "ghostIconLabelFromMd: Ghost in Small, am Handy nur das Symbol (48 × 48 px wie ein Knopf nur mit Symbol), ab md Symbol und kurzer Text. Der Name (aria-label) enthält den sichtbaren Text. „Kategorien verwalten“ im Kopf der Budget-Seite ohne YNAB."
+                row [
+                    Html.div [
+                        prop.custom ("data-testid", "styleguide-icon-label-from-md")
+                        prop.children [
+                            Button.ghostIconLabelFromMd (Icons.tag Icons.SM Icons.Default) "Kategorien" "Kategorien verwalten" ignore
+                        ]
+                    ]
+                ]
                 subTitle "Hero-CTAs"
                 row [
                     Button.hero "Sync starten" ignore
@@ -1273,11 +1283,13 @@ let private iconsSection =
                     Icons.pin Icons.MD Icons.Default
                     Icons.pinSolid Icons.MD Icons.Accent
                     Icons.fetch Icons.MD Icons.Default
+                    Icons.tag Icons.MD Icons.Default
                 ]
                 row [ Icons.pause Icons.Row Icons.Default; Icons.spinnerArc Icons.Row Icons.Default ]
                 caption "Icons.pause und Icons.spinnerArc in der Größe Row (20 px am Handy, 16 px ab md): Pause-Symbol in der Vorschau Targets anwenden und sein Lauf (Button.rowIconAction)"
                 caption "Icons.sync (zwei Kreispfeile) heißt „Jetzt spiegeln“, Icons.fetch (Pfeil nach unten in eine Ablage) heißt „Abrufen“, der Comdirect-Abruf mit Push-TAN"
                 caption "Icons.pin (Umriss, nicht angepinnt) und Icons.pinSolid (gefüllt, angepinnt, im Akzent): Kategorie-Detail und Block „Angepinnt“"
+                caption "Icons.tag (Etikett) heißt „Kategorien“: Knopf „Kategorien verwalten“ im Kopf der Budget-Seite ohne YNAB"
             ]
         ]
     ]

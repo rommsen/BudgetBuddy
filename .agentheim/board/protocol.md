@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 18:08 -- Task verified and completed: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+
+**Type:** Work / Task completion
+**Task:** budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+**Summary:** ohne YNAB Knopf „Kategorien verwalten“ statt Menü ⋮ im Budget-Kopf
+**Duration:** 29m
+**Verification:** PASS (iteration 1)
+**Files changed:** 9
+**Tests added:** 2
+**ADRs written:** none
+
+---
+
 ## 2026-12-14 18:02 -- Modeling / Captured: budgeting-j0n8b - Ladezeit des Budgets messen und entscheiden, was sie senkt (Monat im Client aufheben, eine Anfrage, Readmodel)
 
 **Type:** Modeling / Capture

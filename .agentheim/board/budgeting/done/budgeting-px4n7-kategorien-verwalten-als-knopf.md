@@ -1,7 +1,7 @@
 ---
 id: budgeting-px4n7
 title: Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
-status: doing
+status: done
 type: feature
 context: budgeting
 created: 2026-12-14
@@ -75,3 +75,17 @@ Code heute: `budgetMenu` und `head` in `src/Client/Components/Budget/View.fs` (M
 `budgetMenuEntries` in `src/Client/Components/Budget/Types.fs` (Zeile 823), Knopf Historie als Vorbild
 (`historyButton`, View.fs Zeile 63). Die Budget-Zustände in `scripts/layout-states.mjs` setzen heute
 `WithoutYnabSince: null`.
+
+## Outcome
+
+Ohne YNAB (`model.WithoutYnab = true`) steht im Kopf der Budget-Seite zwischen Historie und Monatserster der Knopf „Kategorien verwalten“ statt des Menüs ⋮; es gibt dann weder „Weitere Aktionen“ noch `FilterPopover` oder `BottomSheet` „Budget“. Ein Klick dispatcht `OpenCategoryAdmin`. Mit YNAB ist der Kopf unverändert (Menü ⋮ mit beiden Einträgen).
+
+- Reine Wahl in `src/Client/Components/Budget/Types.fs`: `budgetHeadAction` (`ManageCategoriesButton` oder `BudgetMenu [ManageCategories; WriteTargetsToYnab]`) ersetzt `budgetMenuEntries`, dazu `offersTargetsToYnab` für den Dialog „Targets nach YNAB schreiben“. Die View (`headAction`, `manageCategoriesButton`, `budgetMenu entries` in `src/Client/Components/Budget/View.fs`) ruft sie nur auf.
+- Tests: `src/Tests/WithoutYnabSurfaceTests.fs`, der Test zu `budgetMenuEntries` wurde zu „Kopf: ohne YNAB der Knopf … mit YNAB das Menü mit beiden Einträgen“, neu „Dialog … nur mit dem Menüeintrag“.
+- DS: neues Symbol `Icons.tag` (Etikett, Heroicons-Umriss wie `clock`) und neue Variante `Button.ghostIconLabelFromMd` (Ghost, Small, am Handy nur Symbol mit 48 × 48 px, ab `md` mit Text in `hidden md:inline`, Name über `aria-label`, ohne `title`). Beide stehen in `standards/frontend/styleguide.md` (Zeilen **Icons** und **Button**, dazu der Absatz zum Kopf der Budget-Seite) und auf `/styleguide` (Abschnitt Button „Symbol am Handy, Text ab md“, Icons-Raster mit Bildunterschrift).
+- `scripts/nach-ohne-ynab.test.mjs`: prüft jetzt, dass ohne YNAB kein „Weitere Aktionen“ da ist, klickt den Knopf „Kategorien verwalten“ und wartet auf die Seite Kategorien. Grün.
+- Layout-Sweep: der bestehende Zustand `budget-kopf-minus` (390, 412, 1024, 1280 px, mit `oneRow: budgetHeadRow`) läuft jetzt mit gesetztem `WithoutYnabSince` und wartet auf `budget-categories-button`. `npm run test:sweeps` grün (57 von 57: layout 37, fokus 4, tastatur 16).
+- Gate: `./verify.sh` mit `VERIFY: PASS` (dotnet 7311 grün, node 465 grün).
+- Screenshots ohne YNAB (Zustand `budget-kopf-minus`): /private/tmp/claude-501/s/686414635635/scratchpad/px4n7/budget-ohne-ynab-handy-412.png, /private/tmp/claude-501/s/686414635635/scratchpad/px4n7/budget-ohne-ynab-handy-412-kopf.png, /private/tmp/claude-501/s/686414635635/scratchpad/px4n7/budget-ohne-ynab-pc-1280.png, /private/tmp/claude-501/s/686414635635/scratchpad/px4n7/budget-ohne-ynab-pc-1280-kopf.png. Am Handy: `‹ Nov 2026 ›`, Uhr, Etikett, Kalender in einer Zeile, Zu verteilen im Minus darunter wie bisher. Am PC: „Kategorien“ neben dem Etikett.
+- Das Kriterium [human-eye] (Kopf wirkt aufgeräumt, Symbol als „Kategorien“ erkennbar) bleibt für Roman.
+- README-Delta mit `npm run check:readme-delta -- --bc budgeting` geprüft: Exit 0, „Ganz nachlesen: keine Einträge“.

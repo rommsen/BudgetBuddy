@@ -814,14 +814,26 @@ type ExternalMsg =
     /// Zur Seite Kategorien `#/budget/categories` (budgeting-pscgb).
     | ShowCategoryAdmin
 
-/// Die Einträge des Menüs ⋮ im Seitenkopf (budgeting-pscgb). Ohne YNAB (ynab-sync-hvgyk) fehlt „Targets nach YNAB
-/// schreiben“, und mit ihm der Dialog.
+/// Die Einträge des Menüs ⋮ im Seitenkopf (budgeting-pscgb).
 type BudgetMenuEntry =
     | ManageCategories
     | WriteTargetsToYnab
 
-let budgetMenuEntries (withoutYnab: bool) : BudgetMenuEntry list =
-    if withoutYnab then [ ManageCategories ] else [ ManageCategories; WriteTargetsToYnab ]
+/// Was im Kopf der Budget-Seite zwischen Historie und Monatserster steht. Mit YNAB das Menü ⋮ mit seinen Einträgen.
+/// Ohne YNAB (budgeting-px4n7) bliebe dort nur „Kategorien verwalten“, darum steht an der Stelle des Menüs ein Knopf;
+/// „Targets nach YNAB schreiben“ fehlt, und mit ihm der Dialog (ynab-sync-hvgyk).
+type BudgetHeadAction =
+    | ManageCategoriesButton
+    | BudgetMenu of BudgetMenuEntry list
+
+let budgetHeadAction (withoutYnab: bool) : BudgetHeadAction =
+    if withoutYnab then ManageCategoriesButton else BudgetMenu [ ManageCategories; WriteTargetsToYnab ]
+
+/// Steht „Targets nach YNAB schreiben“ im Kopf? Nur dann gibt es den Dialog dazu.
+let offersTargetsToYnab (action: BudgetHeadAction) : bool =
+    match action with
+    | BudgetMenu entries -> List.contains WriteTargetsToYnab entries
+    | ManageCategoriesButton -> false
 
 /// Der Leerzustand eines Monats ohne sichtbare Kategorie; ohne YNAB (ynab-sync-hvgyk) ohne „YNAB liefert“.
 let noCategoriesText (withoutYnab: bool) : string =

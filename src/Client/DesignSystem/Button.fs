@@ -244,6 +244,21 @@ let ghost text onClick =
 let ghostIcon icon onClick =
     view { defaultProps with OnClick = onClick; Variant = Ghost; Icon = Some icon }
 
+/// Symbolknopf am Handy, ab `md` Symbol und kurzer Text daneben (budgeting-px4n7): `Ghost` in `Small` wie ein Knopf nur
+/// mit Symbol, am Handy 48 × 48 px, damit ein Kopf einzeilig bleibt. Den Namen trägt `aria-label`; er enthält den
+/// sichtbaren Text („Kategorien verwalten“ zu „Kategorien“). Ohne `title`, der Text steht am PC daneben.
+let ghostIconLabelFromMd (icon: ReactElement) (label: string) (ariaLabel: string) (onClick: unit -> unit) =
+    view {
+        defaultProps with
+            Variant = Ghost
+            Size = Small
+            // Der Text hängt am Symbol: `Text` bliebe sonst auch am Handy sichtbar, und ohne `Text` gilt der Knopf als
+            // Knopf nur mit Symbol (48 px breit am Handy, `iconOnlyClass`).
+            Icon = Some (React.Fragment [ icon; Html.span [ prop.className "hidden md:inline"; prop.text label ] ])
+            AriaLabel = Some ariaLabel
+            OnClick = onClick
+    }
+
 /// Danger button (red outline)
 let danger text onClick =
     view { defaultProps with Text = text; OnClick = onClick; Variant = Danger }
