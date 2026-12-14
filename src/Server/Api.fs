@@ -1977,6 +1977,8 @@ let budgetApiWith
     let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day
 
     // Ladezeit im Server-Log (budgeting-j0n8b): je Anfrage ein eigener Timer, nach der Anfrage genau eine Zeile.
+    // `gesamt_ms` beginnt erst hier, ohne das Lesen des YNAB-Ziels davor (`ynabTarget ()`) und ohne die Serialisierung
+    // durch Fable.Remoting danach.
     let newTimer () = Server.Budgeting.ReadTiming.ReadTimer(Diagnostics.Stopwatch.GetTimestamp, Diagnostics.Stopwatch.Frequency)
     let timedRead timer request shape (target: YnabTarget.YnabTarget option) work =
         Server.Budgeting.ReadTiming.timedRead (eprintfn "%s") timer request shape target.IsSome work
@@ -1991,8 +1993,7 @@ let budgetApiWith
         let! target = ynabTarget ()
         let day, now = clock ()
         let timer = newTimer ()
-        // Nie der rohe Text vom Client in die Zeile.
-        let month = match Validation.validateMonthKey monthKeyText with Ok key -> key | Error _ -> "ungültig"
+        let month = Server.Budgeting.ReadTiming.monthOfValidated (Validation.validateMonthKey monthKeyText)
         return!
             timedRead timer "getBudgetMonth" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->
                 budgetMonthFor target monthKeyText portFor (timedBbChainSource timer day) day now)

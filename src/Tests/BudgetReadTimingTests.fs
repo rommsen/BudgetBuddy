@@ -12,6 +12,7 @@ open System
 open Expecto
 open Shared.Domain
 open Server.Budgeting.ReadTiming
+open Tests.ReadTimingFixture
 
 let private run x = Async.RunSynchronously x
 
@@ -46,6 +47,17 @@ let private pureTests =
                 (List.ofSeq lines)
                 [ "Budget-Ladezeit: anfrage=getBudgetMonth monat=2031-11-01 ynab=nein ergebnis=ok gesamt_ms=35 anker_ms=5 summen_ms=0 ereignisse_bis_anker_ms=0 monate_ms=10 ereignisse_monate_ms=0 kb_kategorien_ms=0 kb_erste_buchung_ms=0 kb_aktivitaet_ms=0 kb_nicht_in_ynab_ms=0 kb_unkategorisiert_ms=0 kb_salden_ms=0 rest_ms=20 kette_monate=3 kategorien=0 ereignisse_bis_anker=0 ereignisse_monate=0 buchungen_nicht_in_ynab=0" ]
                 "die Zeile"
+
+        // Gegenprobe: in `ReadTimer.Time` die Dauer nach `return!` addiert statt im `finally`, dann fehlt `anker`.
+        testCase "Wirft ein Schritt, zählt seine Dauer bis dahin und die Ausnahme geht weiter" <| fun () ->
+            let timer = ReadTimer(steppingTicks 5L, 1000L)
+            let threw =
+                try
+                    timer.Time "anker" (fun () -> async { return (failwith "Absturz" : unit) }) |> run
+                    false
+                with _ -> true
+            Expect.isTrue threw "die Ausnahme geht weiter"
+            Expect.equal timer.Millis (Map.ofList [ "anker", 5L ]) "die Dauer bis zur Ausnahme"
 
         // Gegenprobe: `max 0L` in `lineOf` entfernt, dann steht `rest_ms=-10`.
         testCase "Der Rest ist nie negativ" <| fun () ->
@@ -85,11 +97,8 @@ let private stderrOf (work: unit -> unit) : string =
     finally
         Console.SetError original
 
-let private pairShape =
-    Text.RegularExpressions.Regex("^[a-z_]+=([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}|ok|fehler|ausnahme|ja|nein|ungültig|get[A-Za-z]+)$")
-
 let private timingLines (log: string) : string list =
-    log.Split('\n') |> Array.map (fun l -> l.Trim()) |> Array.filter (fun l -> l.StartsWith "Budget-Ladezeit:") |> List.ofArray
+    log.Split('\n') |> Array.map (fun l -> l.Trim()) |> Array.filter (fun l -> l.StartsWith LinePrefix) |> List.ofArray
 
 let private apiTests =
     // Geteilt: die In-Memory-DB der Anwendung (Rahmen, Monat, Targets prüfen lesen dort) und das Server-Log über
@@ -108,7 +117,7 @@ let private apiTests =
             let call (work: unit -> unit) =
                 let lines = stderrOf work |> timingLines
                 Expect.hasLength lines 1 $"genau eine Zeile: {lines}"
-                let pairs = (List.head lines).Substring("Budget-Ladezeit: ".Length).Split(' ') |> List.ofArray
+                let pairs = pairsOf (List.head lines)
                 for pair in pairs do
                     Expect.isTrue (pairShape.IsMatch pair) $"Form von {pair}"
                 pairs
@@ -120,6 +129,28 @@ let private apiTests =
             Expect.containsAll frame [ "anfrage=getBudgetFrame"; "ynab=nein" ] "getBudgetFrame"
             let invalid = call (fun () -> api.getBudgetMonth "2031-13-77 Miete" |> run |> ignore)
             Expect.containsAll invalid [ "anfrage=getBudgetMonth"; "monat=ungültig"; "ergebnis=fehler" ] "ungültiger Monat"
+
+        // `ynab=ja` aus dem YNAB-Ziel der Anfrage: Token und Budget in den Fake-Einstellungen, der Port wirft vor jedem
+        // Netzaufruf. Die Einstellungen sind eine lokale Funktion, es bleibt nichts zurückzusetzen. Gegenprobe: in
+        // `budgetApiWith` `target.IsSome` durch `false` ersetzt, dann steht `ynab=nein`.
+        testCase "Mit YNAB-Ziel steht ynab=ja, ein werfender Port als ausnahme" <| fun () ->
+            let setting key =
+                async {
+                    return
+                        if key = Server.YnabTarget.TokenSettingKey then Some "t"
+                        elif key = Server.YnabTarget.BudgetSettingKey then Some "b"
+                        else None
+                }
+            let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "kein YNAB im Test"
+            let api = Server.Api.budgetApiWith setting noPort noPort (fun () -> DateTime(2031, 11, 20, 9, 0, 0, DateTimeKind.Utc)) TimeZoneInfo.Utc
+            let threw = ref false
+            let lines =
+                stderrOf (fun () ->
+                    try api.getBudgetFrame () |> run |> ignore with _ -> threw.Value <- true)
+                |> timingLines
+            Expect.isTrue threw.Value "die Ausnahme geht weiter"
+            Expect.hasLength lines 1 $"genau eine Zeile: {lines}"
+            Expect.containsAll (pairsOf (List.head lines)) [ "anfrage=getBudgetFrame"; "ynab=ja"; "ergebnis=ausnahme" ] "Ziel und Ausnahme"
     ]
 
 [<Tests>]

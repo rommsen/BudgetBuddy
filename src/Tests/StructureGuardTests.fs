@@ -858,7 +858,7 @@ let private apiWirings =
       // `timedBbChainSource` mit eigenem Timer. Dass jedes Feld genau eine Zeile schreibt, prüft
       // `BudgetReadTimingTests` am Verhalten; hier bleibt der Anschluss an Datenbank und Kassenbuch der Anwendung.
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+let\s+timer\s*=\s*newTimer\s*\(\)"
-      @"\btimedRead\s+timer\s+[^\n(]*\(Server\.Budgeting\.ReadTiming\.ChainRead\s+month\)\s+target\s+\(fun\s*\(\)\s*->\s+budgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(timedBbChainSource\s+timer\s+day\)\s+day\s+now\)"
+      @"\bbudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+\(timedBbChainSource\s+timer\s+day\)\s+day\s+now\b"
       @"\btimedBbChainSource\s*\(timer:\s*Server\.Budgeting\.ReadTiming\.ReadTimer\)\s*\(today:\s*DateOnly\)\s*:\s*Server\.Budgeting\.QueryHandlers\.RunningChainSource\s*=\s*bbChainSourceWith\s+\(Server\.Budgeting\.QueryHandlers\.runningChainPortTimedWith\s+timer\s+Persistence\.getConnection\s+\(Server\.Budgeting\.QueryHandlers\.timedLedgerInput\s+timer\s+liveLedgerInputPort\)\)\s+today\s*(?:\n\s*\n|\z)"
       @"\bbbTargetCheckPort\s+\(timedBbChainSource\s+timer\s+day\)\)\s+day\)"
       @"\blet\s+day\s*,\s*now\s*=\s*clock\s*\(\)\s+return!\s+syncBudgetMonthFor\s+target\s+monthKeyText\s+portFor\s+framePortFor\s+\(runningChain\s+day\)\s+day\s+now\b"
@@ -1220,7 +1220,7 @@ let hostedServiceGuardTests =
                   "    let runningChain (day: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource = bbChainSource day\n    {"
                   "let bbChainSource (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith liveRunningChainPort today\n\n"
                   "    destinationWith liveRunningChainPort Persistence.getConnection target portFor today\n\n"
-                  "        let day, now = clock ()\n        let timer = newTimer ()\n        // Nie der rohe Text vom Client in die Zeile.\n        let month = match Validation.validateMonthKey monthKeyText with Ok key -> key | Error _ -> \"ungültig\"\n        return!\n            timedRead timer \"getBudgetMonth\" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->\n                budgetMonthFor target monthKeyText portFor (timedBbChainSource timer day) day now)\n"
+                  "        let day, now = clock ()\n        let timer = newTimer ()\n        let month = Server.Budgeting.ReadTiming.monthOfValidated (Validation.validateMonthKey monthKeyText)\n        return!\n            timedRead timer \"getBudgetMonth\" (Server.Budgeting.ReadTiming.ChainRead month) target (fun () ->\n                budgetMonthFor target monthKeyText portFor (timedBbChainSource timer day) day now)\n"
                   "let timedBbChainSource (timer: Server.Budgeting.ReadTiming.ReadTimer) (today: DateOnly) : Server.Budgeting.QueryHandlers.RunningChainSource =\n    bbChainSourceWith\n        (Server.Budgeting.QueryHandlers.runningChainPortTimedWith\n            timer\n            Persistence.getConnection\n            (Server.Budgeting.QueryHandlers.timedLedgerInput timer liveLedgerInputPort))\n        today\n\n"
                   "                targetCheckWith target portFor (Server.Budgeting.QueryHandlers.bbTargetCheckPort (timedBbChainSource timer day)) day)\n"
                   "        let day, now = clock ()\n        return! syncBudgetMonthFor target monthKeyText portFor framePortFor (runningChain day) day now\n"

@@ -834,11 +834,16 @@ let private sharedTests =
             | Error e -> failtest e
 
         // budgeting-j0n8b: die Ladezeit-Zeile von `Api.budgetMonthFor` ohne Ziel mit der gemessenen Kette (eigene
-        // Datenbank für Anker und Monats-Streams, Kassenbuch als Fake, Fake-Ticks). Die Kategorienliste des Monats liest
+        // Datenbank für Anker und Monats-Streams, Kassenbuch als Fake, Fake-Uhr). Die Kategorienliste des Monats liest
         // `budgetMonthFor` aus der Datenbank der Anwendung; `kategorien` rechnet der Test deshalb aus der Liste, die dort
-        // gerade steht. Gegenprobe: `timedLedgerInput` zählt die Buchungen nicht oder `runningChainPortTimedWith` zählt
-        // die Ereignisse eines Monats nicht, dann ist der Fall rot.
-        testCase "Die Ladezeit-Zeile zählt Monate, Kategorien, Ereignisse und Buchungen und nennt keinen Betrag, Namen oder Id" <| fun () ->
+        // gerade steht. Die Fake-Uhr steht still; jede Abfrage des Fake-Kassenbuchs stellt sie um eine eigene Zehnerpotenz
+        // vor (ab 100 ms), jedes Öffnen der Datenbank um 1 ms. So trägt jede Dauer in der Zeile, welche Abfragen in ihr
+        // liefen: die Ziffer an der Stelle einer Einheit ist die Zahl ihrer Aufrufe (weniger als zehn je Schritt).
+        // Gegenproben: `timedLedgerInput` zählt die Buchungen nicht, `runningChainPortTimedWith` zählt die Ereignisse
+        // eines Monats nicht, in `timedLedgerInput` `kb_salden` und `kb_aktivitaet` vertauscht, in
+        // `runningChainPortTimedWith` `anker` und `summen` oder `ereignisse_bis_anker` und `ereignisse_monate` vertauscht,
+        // `LoadAnchor` ohne `timer.Time`: jeweils rot.
+        testCase "Die Ladezeit-Zeile misst jeden Schritt unter seinem Namen, zählt Monate, Kategorien, Ereignisse und Buchungen und nennt keinen Betrag, Namen oder Id" <| fun () ->
             Budgeting.Persistence.initializeBudgetingSchema ()
             let y = freshYear ()
             let october, november, december = $"{y}-10-01", $"{y}-11-01", $"{y}-12-01"
@@ -875,18 +880,45 @@ let private sharedTests =
                   PayeeBeforeTransfer = None
                   PossibleDuplicate = None; PendingReplacement = None; MergedIntoEntryId = None; AwaitsCounterpartLink = false }
             let input = { input with EntriesNotInYnab = fun () -> async { return [ notInYnab; { notInYnab with Id = Ledger.Events.newEntryId () } ] } }
+            // Eine Übernahme im Ankermonat: das eine Ereignis bis zum Anker.
+            let octoberId = match Budgeting.Events.monthIdOf october with Ok id -> id | Error e -> failtest e
+            Budgeting.Persistence.appendOn
+                conn
+                (Budgeting.Events.MonthStream octoberId)
+                [ t0, Budgeting.Events.BudgetEvent.BudgetTakenOverFromYnab
+                          { Month = octoberId; Categories = [ { CategoryId = food; CategoryName = "Essen"; Assigned = 20000L } ] } ]
+            |> ignore
             // Drei Entscheidungen in zwei Monaten der Kette (November, Dezember), eine mit dem auffälligen Betrag.
             let target = CommandHandlers.OnlyInBb (QueryHandlers.bbMonthOrStandWith (sourceOf connect input december) connect)
             for month, id, amount in [ november, food, striking; december, food, 10000L; december, rent, 20000L ] do
                 match CommandHandlers.assignMoneyIn connect target t0 december month { CategoryId = id; Assigned = eur amount; CommandId = None } |> run with
                 | Ok (Ok _) -> ()
                 | other -> failtest $"Zuweisen {month} erwartet: {other}"
-            let ticks =
-                let now = ref 0L
-                fun () -> now.Value <- now.Value + 5L; now.Value
-            let timer = ReadTiming.ReadTimer(ticks, 1000L)
+            let now = ref 0L
+            let units =
+                Map.ofList
+                    [ "kb_kategorien", 100L; "kb_aktivitaet", 1_000L; "kb_unkategorisiert", 10_000L
+                      "kb_erste_buchung", 100_000L; "kb_nicht_in_ynab", 1_000_000L; "kb_salden", 10_000_000L ]
+            let calls = Collections.Generic.Dictionary<string, int64>()
+            let clocked (step: string) (work: unit -> Async<'T>) : Async<'T> =
+                async {
+                    calls[step] <- (match calls.TryGetValue step with | true, n -> n + 1L | _ -> 1L)
+                    now.Value <- now.Value + units[step]
+                    return! work ()
+                }
+            let clockedInput : QueryHandlers.LedgerInputPort =
+                { KnownCategories = fun () -> clocked "kb_kategorien" input.KnownCategories
+                  MonthlyActivity = fun ids days -> clocked "kb_aktivitaet" (fun () -> input.MonthlyActivity ids days)
+                  EntriesNotInYnab = fun () -> clocked "kb_nicht_in_ynab" input.EntriesNotInYnab
+                  UncategorizedByMonth = fun days -> clocked "kb_unkategorisiert" (fun () -> input.UncategorizedByMonth days)
+                  BalancesAtMonthEnds = fun days -> clocked "kb_salden" (fun () -> input.BalancesAtMonthEnds days)
+                  FirstEntryDate = fun () -> clocked "kb_erste_buchung" input.FirstEntryDate }
+            let clockedConnect () =
+                now.Value <- now.Value + 1L
+                connect ()
+            let timer = ReadTiming.ReadTimer((fun () -> now.Value), 1000L)
             let source : QueryHandlers.RunningChainSource =
-                { Port = QueryHandlers.runningChainPortTimedWith timer connect (QueryHandlers.timedLedgerInput timer input); CurrentMonth = december }
+                { Port = QueryHandlers.runningChainPortTimedWith timer clockedConnect (QueryHandlers.timedLedgerInput timer clockedInput); CurrentMonth = december }
             let noPort = fun (_: string) (_: YnabBudgetId) -> failwith "ohne YNAB-Ziel kein Port"
             let lines = Collections.Generic.List<string>()
             let read =
@@ -895,7 +927,7 @@ let private sharedTests =
                 |> run
             Expect.isOk read "Monat gelesen"
             let line = Expect.wantSome (List.ofSeq lines |> List.tryExactlyOne) "genau eine Zeile"
-            let pairs = line.Substring("Budget-Ladezeit: ".Length).Split(' ') |> List.ofArray
+            let pairs = ReadTimingFixture.pairsOf line
             let valueOf key = pairs |> List.pick (fun pair -> match pair.Split('=') with [| k; v |] when k = key -> Some v | _ -> None)
             let listed =
                 match CategoryList.loadWith global.Persistence.getConnection |> run with
@@ -905,14 +937,39 @@ let private sharedTests =
             Expect.equal (valueOf "kette_monate") "14" "November bis Dezember im Folgejahr"
             Expect.equal (valueOf "kategorien") (string (inflowId :: food :: listed |> List.distinct |> List.length)) "Inflow, Anker und Liste"
             Expect.equal (valueOf "ereignisse_monate") "3" "drei Entscheidungen"
+            Expect.equal (valueOf "ereignisse_bis_anker") "1" "die Übernahme im Ankermonat"
             Expect.equal (valueOf "buchungen_nicht_in_ynab") "2" "zwei Buchungen nicht in YNAB"
             Expect.equal (valueOf "ergebnis") "ok" "ergebnis"
             for forbidden in [ "4711"; "4711,23"; "4711.23"; string striking; strangeName ] do
                 Expect.isFalse (line.Contains forbidden) $"kein {forbidden} in der Zeile"
             Expect.isFalse (Text.RegularExpressions.Regex.IsMatch(line, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-")) "keine Guid"
-            let pairShape = Text.RegularExpressions.Regex("^[a-z_]+=([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}|ok|fehler|ausnahme|ja|nein|ungültig|get[A-Za-z]+)$")
             for pair in pairs do
-                Expect.isTrue (pairShape.IsMatch pair) $"Form von {pair}"
+                Expect.isTrue (ReadTimingFixture.pairShape.IsMatch pair) $"Form von {pair}"
+            // Jede Abfrage des Kassenbuchs lief und steht unter ihrem Namen mit genau ihrer Dauer.
+            let millisOf step = int64 (valueOf $"{step}_ms")
+            for KeyValue (step, unit) in units do
+                let called = match calls.TryGetValue step with | true, n -> n | _ -> 0L
+                Expect.isGreaterThan called 0L $"{step} lief"
+                Expect.equal (millisOf step) (called * unit) $"{step}_ms"
+            // Die Aufrufe einer Abfrage innerhalb einer Dauer: die Ziffer an der Stelle ihrer Einheit.
+            let callsWithin (ms: int64) step = ms / units[step] % 10L
+            let dbOnly step =
+                let ms = millisOf step
+                Expect.isTrue (ms > 0L && ms < 100L) $"{step}_ms nur Datenbank: {ms}"
+                ms
+            dbOnly "anker" |> ignore
+            let untilAnchorMs, monthsEventsMs = dbOnly "ereignisse_bis_anker", dbOnly "ereignisse_monate"
+            let totals, months = millisOf "summen", millisOf "monate"
+            Expect.equal (totals % 100L) untilAnchorMs "summen: Datenbank nur über ereignisse_bis_anker"
+            Expect.equal (months % 100L) monthsEventsMs "monate: Datenbank nur über ereignisse_monate"
+            Expect.equal
+                ([ "kb_erste_buchung"; "kb_nicht_in_ynab"; "kb_salden" ] |> List.map (callsWithin totals))
+                [ 1L; 0L; 0L ]
+                "summen: erste Buchung, keine Buchungen außerhalb YNAB, keine Salden"
+            Expect.equal
+                ([ "kb_erste_buchung"; "kb_nicht_in_ynab"; "kb_salden" ] |> List.map (callsWithin months))
+                [ 0L; 1L; 1L ]
+                "monate: Buchungen außerhalb YNAB und Salden, keine erste Buchung"
 
     ]
 

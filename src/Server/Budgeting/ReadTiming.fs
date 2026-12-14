@@ -74,6 +74,13 @@ type ReadShape =
     | ChainRead of month: string
     | TotalOnly
 
+/// Der Monat für die Zeile aus dem Ergebnis von `Validation.validateMonthKey`: der geprüfte Schlüssel, sonst
+/// `ungültig`. Nie der rohe Text vom Client, er könnte Namen oder Beträge tragen.
+let monthOfValidated (validated: Result<string, 'E>) : string =
+    match validated with
+    | Ok key -> key
+    | Error _ -> "ungültig"
+
 /// Die Schritte der Kette in der Reihenfolge der Zeile. Die oberste Ebene (`anker`, `summen`, `monate`) zählt für
 /// `rest_ms`; `ereignisse_*` und `kb_*` liegen innerhalb von `summen` und `monate`.
 let private chainSteps =
@@ -120,7 +127,9 @@ let lineOf
     "Budget-Ladezeit: " + (pairs |> List.map (fun (key, value) -> $"{key}={value}") |> String.concat " ")
 
 /// Misst die ganze Anfrage `work` mit `timer` und schreibt danach genau eine Zeile über `write`: `ok` bei `Ok`,
-/// `fehler` bei `Error`, `ausnahme`, wenn `work` wirft. Die Ausnahme geht weiter.
+/// `fehler` bei `Error`, `ausnahme`, wenn `work` wirft. Die Ausnahme geht weiter. `gesamt_ms` zählt nur `work`, also
+/// ohne das, was der Aufrufer vorher tut (in `Api.budgetApiWith` das Lesen des YNAB-Ziels), und ohne die
+/// Serialisierung der Antwort durch Fable.Remoting danach.
 let timedRead
     (write: string -> unit)
     (timer: ReadTimer)
