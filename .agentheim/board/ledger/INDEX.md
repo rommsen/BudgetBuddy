@@ -11,18 +11,18 @@ research touching this BC, and concept synthesis pages.
 
 <!-- task-counts:start -->
 - **Backlog:** 5
-- **Todo:** 1
-- **Doing:** 0
+- **Todo:** 0
+- **Doing:** 1
 - **Done:** 196
 <!-- task-counts:end -->
 
 ### Todo
 <!-- todo-list:start -->
-- **ledger-gssdy** — Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“ (feature) — `todo/ledger-gssdy-eingaenge-gruen-und-handy-zeile.md`
 <!-- todo-list:end -->
 
 ### Doing
 <!-- doing-list:start -->
+- **ledger-gssdy** — Eingänge grün in allen Buchungslisten, Filter-Chips ohne 0, Kategorie vor Memo am Handy, Kontostand groß im Feld „Konto“ (feature) — `doing/ledger-gssdy-eingaenge-gruen-und-handy-zeile.md`
 <!-- doing-list:end -->
 
 ### Done (current-month entries live; older months archived verbatim under `done-archive/` — kept for prior-art search, ADR-0039 convention)
