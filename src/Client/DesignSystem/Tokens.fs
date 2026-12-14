@@ -23,6 +23,9 @@ module Colors =
     // Gelungen: Rückmeldung, alles erledigt.
     let success = "text-success"
 
+    /// Grün gedämpft: Geld da in der Spalte Verfügbar des Budgets, Eingänge im Kassenbuch (design-system-y63wj).
+    let successSoft = "text-success-soft"
+
     // Hinweis.
     let info = "text-info"
 
@@ -51,6 +54,9 @@ module Backgrounds =
 
     /// Gefüllte Fläche der Hauptaktion (Text darauf `Colors.onAccent`)
     let accent = "bg-accent"
+
+    /// Grün gefüllt, Text darauf `Colors.onAccent`: nur der Knopf „Verteilen“ im Budget (`Button.Success`, design-system-y63wj).
+    let success = "bg-success"
 
     // Abgeschwächte Rollenflächen
     let accentSubtle = "bg-accent/10"

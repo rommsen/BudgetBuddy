@@ -260,6 +260,11 @@ let private buttonSection =
                     // OutlineSelected: der Knopf „Filter (n)“ im Kassenbuch bei gesetzten Filtern (ledger-d9z3n).
                     Button.view { Button.defaultProps with Text = "Filter (2)"; Variant = Button.OutlineSelected; Icon = Some (Icons.filter Icons.SM Icons.Default) }
                 ]
+                subTitle "Grün gefüllt"
+                note "SuccessFill: Fläche success, Schrift dunkel (on-accent), halbfett, ohne Glow. Einziger Einsatz ist „Verteilen“ im Budget, eine Ausnahme zur Hauptaktion im Akzent (design-system-y63wj)."
+                row [
+                    Button.view { Button.defaultProps with Text = "Verteilen"; Variant = Button.SuccessFill }
+                ]
                 note "DangerOutline: Rand und Schrift in Rot ohne Fläche (Prototyp `.btn.danger`), „Buchung löschen“ ganz unten im Buchungs-Detail. Danger mit getönter Fläche bleibt überall, wo es heute steht."
                 row [
                     Button.view { Button.defaultProps with Text = "Buchung löschen"; Variant = Button.DangerOutline; Size = Button.Small }
@@ -728,6 +733,17 @@ let private moneySection =
                 Html.div [ prop.className "flex flex-col gap-1"; prop.children [ Money.hero 4280.42m "EUR"; caption "hero (Balance)" ] ]
                 Html.div [
                     prop.className "flex flex-col gap-1"
+                    prop.children [
+                        Primitives.HStack.md [
+                            Money.availablePill 312.40m "EUR"
+                            Money.availablePill 0m "EUR"
+                            Money.availablePill -18.20m "EUR"
+                        ]
+                        caption "availablePill: Geld da, 0, Minus. Nur in der Spalte Verfügbar der Budget-Liste. Am Handy 4 px oben und unten, Radius 13 px, ab md 3 px und Radius 12 px (design-system-y63wj)"
+                    ]
+                ]
+                Html.div [
+                    prop.className "flex flex-col gap-1"
                     prop.children [ Money.transactionDeleted -89.90m "EUR"; caption "transactionDeleted (Buchung zählt nicht mehr, ledger-p3n8k)" ]
                 ]
                 Html.div [
@@ -765,6 +781,14 @@ let private statsSection =
             prop.custom ("data-ds-card-subtitle", "Kennzahlen-Kacheln mit Icon, Trend und Raster")
             prop.custom ("data-ds-group", "Components")
             prop.children [
+                Html.div [
+                    prop.className "grid max-w-md grid-cols-2 gap-3 mb-4"
+                    prop.children [
+                        Stats.panelFigure "Zugewiesen" (Html.span [ prop.text "1.250,00 €" ])
+                        Stats.panelFigure "Verfügbar" (Html.span [ prop.className Tokens.Colors.successSoft; prop.text "830,40 €" ])
+                    ]
+                ]
+                caption "Stats.panelFigure: Summen-Kachel im Panel ohne Auswahl, ohne Hover. Die Farbe des Werts setzt der Aufrufer, hier neutral und Geld da in success-soft (design-system-y63wj)"
                 Stats.grid [
                     Stats.withIcon "Transaktionen" "1.234" (Icons.banknotes Icons.MD Icons.Default)
                     Stats.withTrend "Importe" "42" (Stats.Trend.Up 12.5m)
@@ -3020,6 +3044,9 @@ let private DetailDemo () =
             Detail.formHead "Neue Buchung" "Formular schließen" false ignore
             // Kopf eines Panels, das am Handy ein Sheet ist (Minus ausgleichen, budgeting-q8m4z): wie der Kopf von BottomSheet.
             Detail.sheetHead "Minus ausgleichen" "Geld aus Kategorien nach „Zu verteilen“ zurücknehmen" "Schließen" "styleguide-sheet-head-close" ignore
+            // Rückweg oben im Panel (design-system-y63wj): zurück zur Monatsübersicht im Budget und zur Übersicht im Kassenbuch.
+            Detail.backRow "Dezember 2026" "Zurück zu Dezember 2026" ignore
+            Detail.backRow "Übersicht" "Zurück zur Übersicht" ignore
             Detail.amountRow (Detail.amountButton -48.12m "EUR" "Betrag bearbeiten" (Some ignore)) (Detail.reviewStatus (not reviewed))
             Detail.reviewButton
                 (if reviewed then "Als ungeprüft markieren" else "Geprüft")

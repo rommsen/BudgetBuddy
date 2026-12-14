@@ -5,6 +5,19 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 19:34 -- Task verified and completed: design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
+
+**Type:** Work / Task completion
+**Task:** design-system-y63wj - Gedämpftes Grün als Token und Bausteine für Budget und Kassenbuch (Pille Verfügbar, Knopf in Grün, Rückweg im Panel, Summen-Kachel)
+**Summary:** Gedämpftes Grün success-soft mit Pillen-Flächen, Money.availablePill, Button.SuccessFill, Detail.backRow und Stats.panelFigure im Design-System
+**Duration:** 21m
+**Verification:** PASS (iteration 1)
+**Files changed:** 11
+**Tests added:** 7
+**ADRs written:** 0087 (Nachtrag)
+
+---
+
 ## 2026-12-14 19:13 -- Batch started: [budgeting-j0n8b, design-system-y63wj]
 
 **Type:** Work / Batch start

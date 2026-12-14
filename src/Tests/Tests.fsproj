@@ -99,6 +99,7 @@
     <Compile Include="CategoryPickerTests.fs" />
     <Compile Include="ButtonSizeTests.fs" />
     <Compile Include="FarbrollenTests.fs" />
+    <Compile Include="AvailablePillTests.fs" />
     <Compile Include="FeedbackSlotTests.fs" />
     <Compile Include="FontFaceRegressionTests.fs" />
     <Compile Include="TailwindClassGuardTests.fs" />

@@ -6,7 +6,7 @@ status: accepted
 date: 2026-11-07
 supersedes: []
 superseded_by: []
-related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1]
+related_tasks: [design-system-dak16, design-system-bcdqy, infrastructure-nx14s, infrastructure-jc1y1, design-system-y63wj]
 related_adrs: [0049, 0075, 0077, 0082, 0086]
 related_research: [farbschema-neon-dark-2026-11-07, seitenlayout-liste-detail-2026-11-07]
 ---
@@ -101,3 +101,6 @@ Kassenbuch, Gelb nur im Budget. Am Handy liegen im Kassenbuch zwei seitlich wisc
 - Punkt 2 ergänzt: Textlinks stehen im Akzent, ein Link gilt als Navigation.
 - Punkt 2 ergänzt: Die Marke (Schriftzug „Buddy“, Rand des Logos) steht im Akzent; das ist die einzige dekorative Verwendung.
 - Bestätigt: Eine Buchung, deren Push zu YNAB gescheitert ist, bleibt Gelb mit „Erneut senden“ (braucht dich, kein Datenverlust).
+
+## Nachtrag 2026-12-14: gedämpftes Grün (design-system-y63wj)
+Grün heißt zusätzlich „Geld da“: Verfügbar in der Budget-Liste und Eingänge im Kassenbuch, in `success-soft` (`#78dc90`) auf getönter Fläche, damit es neben Rot und Gelb ruhig bleibt (Skizze vom 14.12.2026, Stufe „gedämpft“). Gefüllt in `success` steht nur der Knopf „Verteilen“ im Budget. Eine Farbe, eine Bedeutung gilt weiter: Grün bleibt positiv (gelungen, Geld da), nie Warnung oder Deko.

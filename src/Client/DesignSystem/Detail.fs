@@ -144,6 +144,41 @@ let private closeButton (label: string) (testId: string) (locked: bool) (onClose
         prop.children [ Icons.x Icons.SM Icons.Default ]
     ]
 
+/// Rückweg oben im Panel (design-system-y63wj, Skizze „Kassenbuch am PC, Buchung gewählt“): eine Zeile, links ein
+/// Knopf „‹ <label>“ (36 px hoch, Rand `border`, 13 px im Akzent, weil er navigiert, §2), rechts Schließen mit `Icons.x`
+/// in `text-secondary` (36 × 36 px, `closeLabel` als Name für den Screenreader). Beide rufen `onBack`. Am Handy wird
+/// der Baustein nicht eingesetzt (dort schließt das Sheet); unter `md` gilt trotzdem das Mindestmaß 48 px.
+/// Die Schließen-Knöpfe von `titleHead`, `sheetHead` und `formHead` bleiben daneben bestehen.
+let backRow (label: string) (closeLabel: string) (onBack: unit -> unit) : ReactElement =
+    Html.div [
+        prop.className "flex items-center justify-between gap-3 px-4 pt-3.5 pb-1"
+        prop.children [
+            Html.button [
+                prop.type'.button
+                prop.custom ("data-testid", "detail-back")
+                prop.className (
+                    $"inline-flex items-center {TouchTargets.mobileMinHeight} md:min-h-0 md:h-9 pl-2 pr-3 rounded-lg border " +
+                    $"{Borders.default'} {FontSizes.compact} {Colors.accent} whitespace-nowrap transition-colors " +
+                    "touch-manipulation hover:bg-surface-hover"
+                )
+                prop.onClick (fun _ -> onBack ())
+                prop.text $"‹ {label}"
+            ]
+            Html.button [
+                prop.type'.button
+                prop.ariaLabel closeLabel
+                prop.title "Schließen"
+                prop.custom ("data-testid", "detail-back-close")
+                prop.className (
+                    $"-mr-2 md:mr-0 inline-flex {TouchTargets.mobileSquare} md:h-9 md:w-9 shrink-0 items-center justify-center " +
+                    $"rounded-lg {Colors.textSecondary} transition-colors touch-manipulation hover:bg-surface-hover hover:text-text-primary"
+                )
+                prop.onClick (fun _ -> onBack ())
+                prop.children [ Icons.x Icons.SM Icons.Default ]
+            ]
+        ]
+    ]
+
 /// Der Kopf des Details im Panel (ledger-zfj78, Prototyp Version 17 `sh-head`): der Payee als Titel (17 px
 /// halbfett, gedämpft ohne Payee), darunter „<Tag> · <Konto>“ gedämpft, rechts Schließen. Im Sheet stellt
 /// `BottomSheet.view` denselben Kopf (Titel und Unterzeile). Der Titel trägt `data-testid="detail-title"`.

@@ -246,6 +246,22 @@ let gridFiveCol (stats: ReactElement list) =
         prop.children stats
     ]
 
+/// Summen-Kachel im Panel ohne Auswahl (design-system-y63wj, Skizze „Budget am PC, nichts gewählt“): Fläche
+/// `surface-card`, Rand `border-subtle`, Radius 10 px, 12 px oben und unten, 14 px seitlich, ohne Hover. Oben die
+/// Bezeichnung 12 px in `text-secondary`, normaler Satz; 4 px darunter der Wert in Mono 600, 17 px. Die Farbe des Werts
+/// setzt der Aufrufer (ohne eigene Farbe steht er in `text-primary`). Anders als `view` springt die Kachel nicht.
+let panelFigure (label: string) (value: ReactElement) =
+    Html.div [
+        prop.className $"{Backgrounds.dark} border {Borders.subtle} {Radius.tile} px-3.5 py-3"
+        prop.children [
+            Html.div [ prop.className $"{FontSizes.xs} {Colors.textSecondary}"; prop.text label ]
+            Html.div [
+                prop.className $"mt-1 font-mono font-semibold tabular-nums whitespace-nowrap {FontSizes.sheetTitle} {Colors.textPrimary}"
+                prop.children [ value ]
+            ]
+        ]
+    ]
+
 // ============================================
 // Specialized Stat Cards
 // ============================================
