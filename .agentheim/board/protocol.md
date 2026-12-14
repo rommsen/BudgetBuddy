@@ -5,6 +5,15 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 16:52 -- Capture / Captured: budgeting-px4n7 - Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮
+
+**Type:** Capture
+**BC:** budgeting
+**Filed to:** backlog
+**Summary:** Ohne YNAB „Kategorien verwalten“ als Knopf im Budget-Kopf statt Menü ⋮ (Prüfliste e12-oberflaeche-ohne-ynab)
+
+---
+
 ## 2026-12-14 09:52 -- Work session ended
 
 **Type:** Work / Session end
