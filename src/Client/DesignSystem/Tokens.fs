@@ -55,7 +55,7 @@ module Backgrounds =
     /// Gefüllte Fläche der Hauptaktion (Text darauf `Colors.onAccent`)
     let accent = "bg-accent"
 
-    /// Grün gefüllt, Text darauf `Colors.onAccent`: nur der Knopf „Verteilen“ im Budget (`Button.Success`, design-system-y63wj).
+    /// Grün gefüllt, Text darauf `Colors.onAccent`: nur der Knopf „Verteilen“ im Budget (`Button.SuccessFill`, design-system-y63wj).
     let success = "bg-success"
 
     // Abgeschwächte Rollenflächen

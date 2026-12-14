@@ -146,7 +146,9 @@ let private closeButton (label: string) (testId: string) (locked: bool) (onClose
 
 /// Rückweg oben im Panel (design-system-y63wj, Skizze „Kassenbuch am PC, Buchung gewählt“): eine Zeile, links ein
 /// Knopf „‹ <label>“ (36 px hoch, Rand `border`, 13 px im Akzent, weil er navigiert, §2), rechts Schließen mit `Icons.x`
-/// in `text-secondary` (36 × 36 px, `closeLabel` als Name für den Screenreader). Beide rufen `onBack`. Am Handy wird
+/// in `text-secondary` (36 × 36 px, `closeLabel` als Name für den Screenreader, endet wie bei den anderen
+/// Schließen-Knöpfen auf „schließen“, etwa „Panel schließen“). Beide rufen `onBack`. Das Zeichen „‹“ ist nur Bild und
+/// gehört nicht zum Namen des Knopfs. Am Handy wird
 /// der Baustein nicht eingesetzt (dort schließt das Sheet); unter `md` gilt trotzdem das Mindestmaß 48 px.
 /// Die Schließen-Knöpfe von `titleHead`, `sheetHead` und `formHead` bleiben daneben bestehen.
 let backRow (label: string) (closeLabel: string) (onBack: unit -> unit) : ReactElement =
@@ -157,12 +159,15 @@ let backRow (label: string) (closeLabel: string) (onBack: unit -> unit) : ReactE
                 prop.type'.button
                 prop.custom ("data-testid", "detail-back")
                 prop.className (
-                    $"inline-flex items-center {TouchTargets.mobileMinHeight} md:min-h-0 md:h-9 pl-2 pr-3 rounded-lg border " +
+                    $"inline-flex items-center gap-1 {TouchTargets.mobileMinHeight} md:min-h-0 md:h-9 pl-2 pr-3 rounded-lg border " +
                     $"{Borders.default'} {FontSizes.compact} {Colors.accent} whitespace-nowrap transition-colors " +
                     "touch-manipulation hover:bg-surface-hover"
                 )
                 prop.onClick (fun _ -> onBack ())
-                prop.text $"‹ {label}"
+                prop.children [
+                    Html.span [ prop.ariaHidden true; prop.text "‹" ]
+                    Html.span [ prop.text label ]
+                ]
             ]
             Html.button [
                 prop.type'.button
