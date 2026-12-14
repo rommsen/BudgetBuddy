@@ -1,7 +1,7 @@
 ---
 id: ledger-rd7gb
 title: Kassenbuch-Panel ohne Auswahl zeigt die Übersicht des Kontos (Stand, Eingänge und Ausgaben im Monat, Braucht dich, letzter Abruf, Gelöschte), „Abgerufen“ am Handy, rechter Rand bei 1288 px
-status: doing
+status: done
 type: feature
 context: ledger
 created: 2026-12-14
@@ -230,3 +230,60 @@ Ort (Schalter mit Anzahl im Filter-Sheet, Chip „mit Gelöschten“).
   `~/my_apps/budgetbuddy-dev/skizzen/auge-fuehren/` (`Main.png`, `Handy.png`, `KassenbuchPc.png`,
   `KassenbuchPcDetail.png`, `KassenbuchHandy.png`, je 2x, dazu die `.dc.html`). Das ersetzt frühere Sätze, die
   Screenshots fehlten. Außerhalb des Repos, weil die Skizze echte Buchungen zeigt; nichts davon ins Repo kopieren.
+
+## Outcome
+
+Das Panel des Kassenbuchs zeigt ab 1024 px ohne gewählte Buchung die **Übersicht im Panel** statt des Satzes „Buchung wählen, um Details zu sehen.“: Konto und Stand (28 px), die Kacheln „Eingänge im <Monat>“ und „Ausgaben im <Monat>“ aus der neuen Lesesicht `getLedgerMonthFlow`, „Braucht dich“ (Zu prüfen, Ohne Kategorie, in „Alle Konten“ je abweichendem Konto „<Konto> weicht ab ›“), „Abruf“ je Bank und unten der Textknopf zu den Gelöschten. Die Zeile über der Tabelle mit „n gelöschte Buchungen ausgeblendet“ und dem Schalter ist entfallen. Am Handy steht unter „Kassenbuch“ „Abgerufen <Zeit>“ (mit YNAB hinter „Gespiegelt …“).
+
+### Server
+- `LedgerMonthFlowQuery`, `LedgerMonthFlow` in `src/Shared/Domain.fs`, `getLedgerMonthFlow` im `LedgerApi` (`src/Shared/Api.fs`).
+- Rechnung rein in `Ledger.Domain.monthFlowShares` und `monthFlow` (`src/Server/Ledger/Domain.fs`); eine Abfrage `Ledger.Persistence.loadEntriesBetween` (mit `@`-Parametern, Summe in F#); `Ledger.QueryHandlers.getLedgerMonthFlow` und `ledgerMonthFlow` (prüft über `Server.Validation.validateLedgerMonthFlowQuery`, alle Fehler zugleich: Monat kein Monatserster, unbekanntes Konto). Adapter in `src/Server/Api.fs` ein Einzeiler.
+- Tests: `src/Tests/LedgerMonthFlowTests.fs` (je Fall der Rechnung: Eingang, Ausgabe, Übertrag über `TransferAccountId`, über `TransferEntryId`, Split mit `ToTransfer`, Split mit beiden Vorzeichen, `Uncategorized`-Zeile, gelöschte Buchung; Validierung; Handler gegen In-Memory-SQLite mit Erstem und Letztem des Monats, Vormonat und Folgemonat, ein Konto und „Alle Konten“). Negativzeile in `src/Tests/RemotingEndpointNegativeTests.fs`; `RemotingPipelineTests` unverändert (kein neues Interface).
+
+### Client
+- Modell `MonthFlow`, `MonthFlowGeneration`, `SyncHistory`, `SyncHistoryGeneration`; Nachrichten `LoadMonthFlow`, `MonthFlowLoaded`, `LoadSyncHistory`, `SyncHistoryLoaded`, `ShowOnlyNeedsReview`, `ShowWithoutCategory` (`src/Client/Components/Ledger/Types.fs`, `State.fs`). `LoadBalances` schickt `LoadMonthFlow` und `LoadSyncHistory` mit, `SelectFilter` und `AccountsLoaded` (mit aufgelöstem Konto) `LoadMonthFlow`. `monthFlowQuery` nimmt den Monatsersten über `Client.BerlinDate.monthKey` (aus `Components.Overview.Types.monthKey` hierher gezogen, die Übersicht ruft ihn weiter).
+- Reine Funktionen in `src/Client/Components/Ledger/View.fs`: `panelOverview`, `overviewCheck`, `deletedToggleText`, `lastSuccessfulFetches`, `fetchRows`, `handyFetchText`, `handyHeaderText`. `deletedToggleRow` und `deletedCountText` samt ihren drei Tests sind gestrichen.
+- DS: `Detail.overviewPanel`, `overviewHead`, `overviewBalance`, `overviewTiles`, `overviewTile`, `overviewTileAmount`, `overviewTilePlaceholder`, `overviewSection`, `overviewCheckRow` (`OverviewCheck`: `CheckPending`, `CheckDone`, `CheckOpen`), `overviewAccountRow`, `overviewFetchRow` (`src/Client/DesignSystem/Detail.fs`); `Button.quietMutedLink`; Token `FontSizes.overviewBalance` (28 px), 17 px aus `FontSizes.fieldFigure` (Kommentar ergänzt), 13 px `compact`. Ausnahmezahl in `scripts/token-guard-exceptions.json` von 18 auf 19. `/styleguide`: Karten „Kassenbuch: Übersicht im Panel“ und „Kassenbuch: Übersicht beim Laden“ mit allen Zuständen, `quietMutedLink` unter Button. Styleguide: §2 (Kontostände, Kacheln), §5 **Button** und **Detail**, §7.6, §7.12, §7.14.
+- Tests: `src/Tests/LedgerPanelOverviewTests.fs` (Kontoname, Stand, Monat, Zustand der Summen, Braucht dich erledigt/offen/Platzhalter, abweichende Konten nur in „Alle Konten“, Knopf zu den Gelöschten mit allen Texten; Bankzeilen: Reihenfolge, jüngster Erfolg, späterer Fehlschlag, `BankSkipped`, `StartedAt`, ohne Erfolg; „Abgerufen …“ am Handy mit und ohne Spiegel; Klicks in Braucht dich im `update`, auch mit schon gesetztem Chip; Kontozeile wählt das Konto; Laden mit Generationszähler). Angepasst: `LedgerBackgroundRefreshTests` (fünf Fälle erwarten nach der Konten-Antwort zusätzlich `LoadMonthFlow`), `RetryTests` (Inventar um `getLedgerMonthFlow` und `getSyncHistory`).
+
+### Fixtures und Sweep
+- `getLedgerMonthFlow` und `getSyncHistory` beantworten jetzt `mockFilterBarApi` (`scripts/ledger-filter-bar.mjs`), `mockLedgerApi` (`scripts/ledger-status-column.mjs`), `ledger-background-refresh`, `ledger-compact-mouse`, `ledger-read-retry`, `ledger-selection` und `nach-ohne-ynab` sowie `mockApp` in `scripts/layout-states.mjs` (Nullen, sonst meldete der Sweep die Durchgehen-Zustände als nicht gemockt). Kein bestehender Record in `src/Shared/` bekam ein Pflichtfeld.
+- Layout-Sweep ohne neuen Zustand: `kassenbuch` hat die Breiten 320, 412, 1288 und 1440; bei 1288 öffnet er „Alle Konten“, die Übersicht zeigt „Zu prüfen 6 offen ›“, „Ohne Kategorie ✓ keine“, zwei Zeilen „weicht ab“, zwei Bankzeilen und „1 gelöschte Buchung zeigen“; bei 1440 dieselbe Übersicht für ein Konto; am Handy wartet er auf „Abgerufen …“ im Kopf (`mockLedger` liefert große Monatssummen und je einen Abruf von Comdirect und ING). `kassenbuch-detail` hat zusätzlich 1288 mit der geprüften Buchung „AMAZON PAYMENTS“ im Panel. `scripts/ledger-selection.test.mjs` und `openFilteredOut` warten auf `ledger-panel-overview` statt `ledger-panel-empty`.
+- `npm run test:sweeps`: 57 grün (Layout und Tasten). `./verify.sh`: VERIFY: PASS (dotnet 7384 grün, node 469 grün).
+
+### Rechter Rand bei 1288 px
+Nachgestellt bei 1288 × 800, Tab „Buchungen“: nichts abgeschnitten, kein Überlauf. „+ Buchung“ steht ganz im Bild, „geprüft“ im Panel ebenso; der Sweep meldet bei 1288 in `kassenbuch` und `kassenbuch-detail` keine Verletzung. Kein Layoutbug, kein Fix. Screenshots:
+- `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-rd7gb/kassenbuch-1288x800.png` (nichts gewählt, „Alle Konten“)
+- `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-rd7gb/kassenbuch-detail-1288x800.png` (geprüfte Buchung gewählt)
+
+### Vergleich mit der Skizze
+- PC 1440 × 900: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-rd7gb/kassenbuch-1440x900.png` neben `KassenbuchPc.png`. Unterschiede: Abschnittsköpfe „BRAUCHT DICH“ und „ABRUF“ wie „Konten“ der Seitenleiste (j); Konto, Beträge, Zeiten, Zahl der offenen und gelöschten Buchungen und die Zeile „weicht ab“ (in diesem Bild ein Konto gewählt, darum keine Kontozeile) sind Daten. Die Fläche des Panels ist die vorhandene Hülle `Detail.panelWith` (`bg-card`), daher heben sich die Kacheln nur über den Rand ab; das ist die Hülle seit ledger-cnaz3, keine neue Abweichung.
+- Handy 390 × 844: `/private/tmp/claude-501/s/247924101962/scratchpad/ledger-rd7gb/kassenbuch-390x844.png` neben `KassenbuchHandy.png`. Unterschiede: „Abrufen“ als Symbolknopf (e); „Gespiegelt heute 23:17 · “ vor „Abgerufen …“ und der Symbolknopf „Jetzt spiegeln“, weil die Fixture mit YNAB läuft (Daten, die Skizze zeigt BB ohne YNAB); der Bankvergleich unter „Konto“ und „+ Buchung“ als FAB gelten weiter (BB kann es heute, Task „Gilt weiter“).
+
+### Prüfliste (b), vom Worker entschieden
+- (b1) Abschnittskopf 11 px statt 10 px: vorher in der Skizze Mono 10 px mit 0,12 em; nachher wie „Konten“ der Seitenleiste (`FontSizes.microPlus`, 0,14 em), weil (j) den Stil der Seitenleiste vorgibt. §7.14 nennt deshalb „Abschnittskopf 11 px (wie „Konten“ der Seitenleiste …)“ statt des Wortlauts „10 px“ aus dem Kriterium. Bild: `kassenbuch-1440x900.png` neben `KassenbuchPc.png`.
+- (b2) Lange Kachelbeschriftung bei schmalem Panel: bei 1288 px (Panel 386 px) passt „Ausgaben im Dezember“ neben einem großen Betrag nicht ganz und endet mit „…“ samt `title`, statt umzubrechen; die Kacheln bleiben gleich hoch. Bild: `kassenbuch-1288x800.png`.
+- (b3) „Abgerufen …“ am Handy bricht mit YNAB bei 390 px in eine zweite Zeile um („Gespiegelt heute 23:17 · Abgerufen heute / 23:17“), statt zu kürzen: die Zeit bleibt lesbar. Bild: `kassenbuch-390x844.png`.
+- (b4) Die Monatssummen laden auch, sobald die Konten-Antwort das vorgewählte Konto liefert (`AccountsLoaded`), weil `LoadBalances` beim Betreten des Kassenbuchs das Konto noch nicht kennt. Ohne gewähltes Konto fragt `LoadMonthFlow` nichts.
+- (b5) Der Monatsname der Kacheln kommt aus dem Berliner Kalendertag der Ansicht, nicht aus der Antwort. Über Mitternacht am Monatsende steht bis zum nächsten Laden kurz der neue Monatsname über den alten Summen.
+- (b6) Die Karte „Panel ohne Auswahl“ auf `/styleguide` zeigt jetzt den Satz der Regeln („Regel wählen oder eine neue anlegen.“), weil das Kassenbuch den Satz nicht mehr nutzt.
+
+### Handänderungen an der README (Prosa ohne fetten Kopf)
+- ALT: Seite "N gelöschte Buchungen ausgeblendet" auch zeigen kann, während sie
+  NEU: Seite den Knopf „N gelöschte Buchungen zeigen“ (Übersicht im Panel am PC, ledger-rd7gb) anbieten kann, während sie
+- ALT: mehr). Sind welche ausgeblendet, steht darüber "N gelöschte Buchungen ausgeblendet" samt
+  NEU: mehr). Sind welche ausgeblendet, steht am PC unten in der Übersicht im Panel der Textknopf „N gelöschte Buchungen zeigen“ (ledger-rd7gb), am Handy im Filter-Sheet der Schalter „Gelöschte zeigen“ mit Anzahl;
+- ALT: Schalter; ohne welche steht dort nichts. Blendet Roman sie ein, zählen sie bewusst in
+  NEU: ohne welche fehlt beides. Blendet Roman sie ein, zählen sie bewusst in
+- ALT: `ledger-d4kx8`): die Zeile über der Liste weicht dann absichtlich vom Kontostand ab und
+  NEU: `ledger-d4kx8`): Trefferzahl und Summe weichen dann absichtlich vom Kontostand ab, am PC heißt der Knopf dann „N gelöschte Buchungen ausblenden“.
+- ALT: sagt das auch, im Stil "13 Buchungen, davon 1 gelöscht" (ein Wort für alle Gründe). Der heutige Schalter ist
+  NEU: Die Zeile über der Liste im Stil "13 Buchungen, davon 1 gelöscht" ist mit ledger-rd7gb entfallen. Am Handy ist der Schalter
+- ALT: eine schlichte Zeile über der Liste, kein Filter-Chip; die Filter-Chip-Leiste selbst
+  NEU: eine Zeile im Filter-Sheet, eingeblendet steht der Chip „mit Gelöschten“; die Filter-Chip-Leiste selbst
+
+`npm run check:readme-delta -- --bc ledger --delta <delta> --hand <RESULT>`: Exit 0. Ganz nachlesen: `## Ereignisse: EntryDetailsChangeObservedInYnab` passt (vom Delta nicht berührt).
+
+### Sichtprüfung durch Roman
+- (a) PC, `/ledger`, Tab „Buchungen“, keine Buchung gewählt: wirkt die Übersicht ruhig und zeigt sie auf einen Blick, was das Konto braucht? Bild `kassenbuch-1440x900.png`, in „Alle Konten“ `kassenbuch-1288x800.png`.
+- (e) Handy 390 px, `/ledger`: „Abrufen“ als Symbol neben der Skizze (Textknopf). Bild `kassenbuch-390x844.png` neben `KassenbuchHandy.png`.

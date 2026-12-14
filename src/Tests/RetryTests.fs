@@ -155,6 +155,8 @@ let tests =
                     "getLedgerAccountBalances"
                     // ledger-j7ke3: der Bankvergleich lädt mit den Kontoständen.
                     "getBankComparison"
+                    // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel laden mit den Kontoständen.
+                    "getLedgerMonthFlow"; "getSyncHistory"
                     "getLedgerEntriesPage"; "getLedgerEntriesPage"; "getLedgerEntriesPage"
                     "getEntryHistory"; "getPayeeCategorySuggestions"
                     // ledger-fxt09: die Payees des ganzen Kassenbuchs für die Payee-Auswahl.

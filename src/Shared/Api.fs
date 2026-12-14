@@ -271,6 +271,13 @@ type LedgerApi = {
     /// Returns: accounts without a bank balance are missing.
     getBankComparison: unit -> Async<BankComparisonView list>
 
+    /// The month sums (Monatssummen, ledger-rd7gb) of one account or — `AccountId = None` — every account: inflows and
+    /// outflows of one calendar month by booking date, gross per booking or split line, without transfers between own
+    /// accounts and without deleted bookings. Independent of the list filters. Summed in F# (ADR 0017).
+    /// Purpose: the tiles „Eingänge im …“ and „Ausgaben im …“ in the Kassenbuch panel.
+    /// Returns: the two sums (outflow negative), or Error for a month that is not „YYYY-MM-01“ or an unknown account.
+    getLedgerMonthFlow: LedgerMonthFlowQuery -> Async<Result<LedgerMonthFlow, string>>
+
     /// The full history of one booking, oldest first.
     /// Purpose: the per-entry history sheet. Reads the append-only event log and
     /// renders each event as a speaking sentence (ADR 0013).

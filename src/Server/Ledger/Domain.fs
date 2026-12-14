@@ -1898,6 +1898,36 @@ let bankComparisons
               Difference = { Amount = bank.Amount.Amount - confirmedBalance.Amount; Currency = bank.Amount.Currency } }))
 
 // ============================================
+// Monatssummen (ledger-rd7gb)
+// ============================================
+
+/// Die Anteile einer Buchung, die in die Monatssummen zählen: ohne Split die ganze Buchung, mit Split jede Zeile
+/// einzeln. Ein Übertrag (`TransferAccountId` oder `TransferEntryId`) und eine Split-Zeile mit Ziel `ToTransfer`
+/// zählen nie, eine gelöschte Buchung (`Removal`) auch nicht. Rein.
+let monthFlowShares (entry: Entry) : decimal list =
+    if entry.Removal.IsSome then
+        []
+    else
+        match entry.Splits with
+        | [] ->
+            if entry.TransferAccountId.IsSome || entry.TransferEntryId.IsSome then [] else [ entry.Amount.Amount ]
+        | splits ->
+            splits
+            |> List.choose (fun s ->
+                match s.Target with
+                | ToTransfer _ -> None
+                | ToCategory _
+                | Uncategorized -> Some s.Amount.Amount)
+
+/// Die **Monatssummen** über die Buchungen eines Monats (ledger-rd7gb): positive Anteile in Eingänge, negative in
+/// Ausgaben, brutto (eine Erstattung ist ein Eingang). Welche Buchungen zum Monat und zum Konto gehören, entscheidet der
+/// Aufrufer. Summiert in F# (ADR 0017). Rein.
+let monthFlow (currency: string) (entries: Entry list) : LedgerMonthFlow =
+    let shares = entries |> List.collect monthFlowShares
+    { Inflow = { Amount = shares |> List.filter (fun a -> a > 0m) |> List.sum; Currency = currency }
+      Outflow = { Amount = shares |> List.filter (fun a -> a < 0m) |> List.sum; Currency = currency } }
+
+// ============================================
 // Import-Push: Kassenbuch-Ereignisse aus einer Bank-Buchung und ihrer
 // Review-Spur bauen (ADR 0021, ledger-qvt84, ADR 0102 Punkt 7)
 // ============================================

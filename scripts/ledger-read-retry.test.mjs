@@ -60,6 +60,13 @@ async function openLedger(abortEntries) {
   await page.route("**/api/LedgerApi/getBankComparison", (route) =>
     route.fulfill({ contentType: "application/json", body: "[]" })
   );
+  // ledger-rd7gb: Monatssummen und Abrufläufe der Übersicht im Panel.
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify({ Ok: { Inflow: { Amount: 0, Currency: "EUR" }, Outflow: { Amount: 0, Currency: "EUR" } } }) })
+  );
+  await page.route("**/api/SyncApi/getSyncHistory", (route) =>
+    route.fulfill({ contentType: "application/json", body: "[]" })
+  );
   await page.route("**/api/LedgerApi/getLedgerEntriesPage", (route) => {
     // Die Zahl an der Übersicht in der Seitenleiste lädt beim Start mit derselben Abfrage über alle Konten (ledger-s1weh,
     // `Overview.Types.recentQuery`, sechs Buchungen). Sie ist nicht die Liste des Kassenbuchs und zählt hier nicht mit.

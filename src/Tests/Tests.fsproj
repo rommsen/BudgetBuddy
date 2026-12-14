@@ -153,6 +153,7 @@
     <Compile Include="LedgerMemoTests.fs" />
     <Compile Include="LedgerAmountTests.fs" />
     <Compile Include="LedgerMonthSumsTests.fs" />
+    <Compile Include="LedgerMonthFlowTests.fs" />
     <Compile Include="IncomeExpenseReportTests.fs" />
     <Compile Include="LedgerPayeeTests.fs" />
     <Compile Include="LedgerTransferTests.fs" />
@@ -171,6 +172,7 @@
     <Compile Include="LedgerPageTests.fs" />
     <Compile Include="LedgerViewTests.fs" />
     <Compile Include="LedgerBankComparisonClientTests.fs" />
+    <Compile Include="LedgerPanelOverviewTests.fs" />
     <Compile Include="SettingsViewTests.fs" />
     <Compile Include="SettingsFeedbackTests.fs" />
     <Compile Include="SettingsComdirectLockTests.fs" />

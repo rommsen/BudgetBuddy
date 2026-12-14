@@ -71,6 +71,9 @@ async function mockApp(page) {
   await page.route("**/api/LedgerApi/getLedgerAccountBalances", (r) =>
     json(r, NAV_ACCOUNTS.Accounts.map((a, i) => ({ AccountId: a.Id, Balance: eur(i === 1 ? -31240.4 : 123456.78) })))
   );
+  // ledger-rd7gb: Monatssummen und Abrufläufe laden mit den Kontoständen, auch im Durchgehen (geteiltes Kassenbuch-Modell).
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(0), Outflow: eur(0) } }));
+  await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, []));
   await page.route("**/api/LedgerApi/getBudgetAccounts", (r) =>
     json(r, {
       Ok: [
@@ -422,6 +425,26 @@ function bankComparisons(accounts, bank) {
   ];
 }
 
+/// Zwei Abrufläufe (ledger-rd7gb): ING und Comdirect je mit Erfolg, damit „Abruf“ zwei Bankzeilen hat.
+const LEDGER_SYNC_HISTORY = (() => {
+  const at = new Date().toISOString();
+  const counts = { NewEntries: 0, ByRule: 0, ByOrderId: 0, WithoutCategory: 0, SafeDuplicatesSkipped: 0, Held: 0, NotInYnab: 0, FutureDated: 0, VanishedKeys: 0 };
+  return [
+    {
+      Id: { SyncSessionId: "00000000-0000-4000-8000-0000000d7a01" },
+      StartedAt: at,
+      CompletedAt: at,
+      Status: "Completed",
+      Trigger: "Manual",
+      Counts: counts,
+      Banks: [
+        { Bank: "Ing", Outcome: { BankRan: [counts, null] } },
+        { Bank: "Comdirect", Outcome: { BankRan: [counts, null] } },
+      ],
+    },
+  ];
+})();
+
 async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
   await mockApp(page);
   const accountsFixture = buildAccountsFixture(accounts);
@@ -432,6 +455,10 @@ async function mockLedger(page, { accounts = 3, bank = "abweichung" } = {}) {
     resolveEntries: () => ledgerEntries(accountsFixture.DefaultAccountId),
   });
   await page.route("**/api/LedgerApi/getBankComparison", (r) => json(r, bankComparisons(accountsFixture.Accounts, bank)));
+  // ledger-rd7gb: die Übersicht im Panel mit großen Monatssummen und je einem Abruf von Comdirect und ING; am Handy
+  // daraus „Abgerufen …“ im Kopf.
+  await page.route("**/api/LedgerApi/getLedgerMonthFlow", (r) => json(r, { Ok: { Inflow: eur(123456.78), Outflow: eur(-123456.78) } }));
+  await page.route("**/api/SyncApi/getSyncHistory", (r) => json(r, LEDGER_SYNC_HISTORY));
   for (const [name, body] of [
     ["getEntryHistory", []],
     ["getLedgerEntry", null],
@@ -592,7 +619,7 @@ const openFilteredOut = async (page, { mobile }) => {
     // Ab 1024 px steht das Detail im Panel, das immer da ist (ledger-cnaz3): es schließt zum leeren Panel.
     await settle(page, { where: "ausgegraute Zeile, Detail offen" });
     await page.getByTestId("detail-close").filter({ visible: true }).first().click();
-    await page.getByTestId("ledger-panel-empty").filter({ visible: true }).waitFor();
+    await page.getByTestId("ledger-panel-overview").filter({ visible: true }).waitFor();
   }
 };
 
@@ -1407,12 +1434,23 @@ export const STATES = [
   // Review-Lauf über ledger-gssdy: bei 320 px in „Alle Konten“ schnitt Zeile 2 am Handy „zu prüfen“ ab, wenn die Zeile ein
   // Zustandswort oder die Lena-Marke trug (das Konto schrumpfte dort nicht). Styleguide §2 verlangt bei 320 px alles im
   // Bild; bei dieser Breite öffnet der Zustand deshalb die Gesamtsicht, die Zeilen mit Kennzeichen stehen in `ledgerEntries`.
+  // ledger-rd7gb: ab 1024 px steht ohne Auswahl die Übersicht im Panel (Stand, Kacheln mit großen Summen, „Braucht dich“
+  // mit „Zu prüfen“ offen und „Ohne Kategorie“ erledigt, „Abruf“ mit zwei Banken, Knopf zu den Gelöschten), am Handy
+  // „Abgerufen …“ im Kopf. Dazu 1288 px: in Romans Screenshots bei rund 1288 px Fensterbreite wirkten „+ Buchung“ und
+  // „geprüft“ abgeschnitten; bei dieser Breite öffnet der Zustand die Gesamtsicht, damit die Übersicht auch die Zeilen
+  // „<Konto> weicht ab“ trägt, die nur dort stehen.
   {
     name: "kassenbuch",
     route: "/ledger",
-    widths: [NARROW_WIDTH, HANDY_WIDTH, PC_WIDTH],
+    widths: [NARROW_WIDTH, HANDY_WIDTH, 1288, PC_WIDTH],
     mock: mockLedger,
-    open: async (page) => (page.viewportSize().width === NARROW_WIDTH ? openAllAccounts(page) : openLedger(page)),
+    open: async (page) => {
+      const width = page.viewportSize().width;
+      if (width === NARROW_WIDTH || width === 1288) await openAllAccounts(page);
+      else await openLedger(page);
+      if (width >= 1024) await page.getByTestId("overview-fetch").filter({ visible: true }).waitFor();
+      else await page.getByTestId("ledger-header-handy").filter({ visible: true }).waitFor();
+    },
   },
   // Die Navbar ist `h-16` (4rem): bei 20 px Grundschrift wächst sie, Filterleiste, Tabellenkopf und Konten-Spalte haften
   // trotzdem darunter (`--nav-height` in styles.css). Seit infrastructure-s4w7k trägt der Zustand drei frühere mit:
@@ -1551,10 +1589,12 @@ export const STATES = [
   },
   // ledger-rjhwp: das Detail-Sheet mit Bestell-Link (seit infrastructure-b2d9t der einzige Browser-Beleg dafür). ledger-zfj78: das Detail nach Prototyp Version 17 mit
   // aufgeklappter Historie (§7.11), am Handy als Sheet, bei 1440 px im Panel.
+  // ledger-rd7gb: dazu 1288 px mit der geprüften Buchung im Panel, ob „geprüft“ rechts im Bild bleibt (Romans Screenshots
+  // bei rund 1288 px Fensterbreite).
   {
     name: "kassenbuch-detail",
     route: "/ledger",
-    widths: [HANDY_WIDTH, PC_WIDTH],
+    widths: [HANDY_WIDTH, 1288, PC_WIDTH],
     mock: async (page) => {
       await mockLedger(page);
       await page.route("**/api/LedgerApi/getEntryHistory", (r) => json(r, DETAIL_HISTORY));

@@ -510,6 +510,12 @@ let private buttonSection =
                         ]
                         Button.quietText "styleguide-quiet-text" "Ausblenden" ignore
                         Button.quietTextFor "styleguide-quiet-text-for" "Gruppe umbenennen" "Umbenennen" ignore
+                        // ledger-rd7gb: der Knopf zu den Gelöschten unten in der Übersicht im Panel des Kassenbuchs.
+                        note "quietMutedLink: leiser Textlink, 12 px text-muted, unterstrichen, links ausgerichtet (n gelöschte Buchungen zeigen, Übersicht im Panel des Kassenbuchs)."
+                        Html.div [
+                            prop.className "flex flex-col max-w-sm"
+                            prop.children [ Button.quietMutedLink "styleguide-quiet-muted-link" "31 gelöschte Buchungen zeigen" ignore ]
+                        ]
                         // disclosureSectionHead: Kopf eines eingeklappten Abschnitts ("Deaktiviert (n)", Seite Kategorien).
                         Button.disclosureSectionHead "styleguide-section-head" "styleguide-section-block" "Deaktiviert (2)" false ignore
                         // orderNameRow: Zeile mit Pfeilen für die Reihenfolge (Seite Kategorien, budgeting-sn2sn), als erste Zeile mit
@@ -3578,10 +3584,51 @@ let private multiSelectSection =
             summaryPanelDemo (Some "und 1 weitere, gerade nicht in der Liste")
         ]
 
-        card "components-detail-empty-panel" "Panel ohne gewählte Buchung" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12)" [
+        card "components-detail-empty-panel" "Panel ohne Auswahl" "Ab 1024 px steht das Panel immer; ohne Auswahl ein gedämpfter Satz ohne Aktion (§7.6, §7.12). Das Kassenbuch zeigt dort die Übersicht des Kontos (Karte darunter)." [
             Html.div [
                 prop.className "relative h-72 overflow-hidden transform-gpu"
-                prop.children [ Detail.emptyPanel "Buchung wählen, um Details zu sehen." ]
+                prop.children [ Detail.emptyPanel "Regel wählen oder eine neue anlegen." ]
+            ]
+        ]
+
+        // ledger-rd7gb: die Übersicht im Panel des Kassenbuchs ohne gewählte Buchung, jeder Baustein in jedem Zustand.
+        card "components-detail-overview-panel" "Kassenbuch: Übersicht im Panel" "Ohne gewählte Buchung: Konto und Stand (28 px), die Kacheln Eingänge und Ausgaben im Monat (17 px), Braucht dich (erledigt, offen, Konto weicht ab), Abruf je Bank und der Knopf zu den Gelöschten (Skizze „Kassenbuch am PC“, Abweichung (j): Abschnittsköpfe wie „Konten“ der Seitenleiste)" [
+            Html.div [
+                prop.className "relative h-[620px] overflow-hidden transform-gpu"
+                prop.children [
+                    Detail.overviewPanel [
+                        Detail.overviewHead "Alle Konten" (Some (Detail.overviewBalance 27318.31m "EUR")) "Keine Buchung gewählt"
+                        Detail.overviewTiles
+                            (Detail.overviewTile "styleguide-overview-inflow" "Eingänge im Dezember" (Detail.overviewTileAmount 835.90m "EUR"))
+                            (Detail.overviewTile "styleguide-overview-outflow" "Ausgaben im Dezember" (Detail.overviewTileAmount -6862.99m "EUR"))
+                        Detail.overviewSection "styleguide-overview-needs-you" "Braucht dich" [
+                            Detail.overviewCheckRow "styleguide-overview-done" "Zu prüfen" (Detail.CheckDone "✓ alles geprüft") ignore
+                            Detail.overviewCheckRow "styleguide-overview-open" "Ohne Kategorie" (Detail.CheckOpen 4) ignore
+                            Detail.overviewAccountRow "Tagesgeld" ignore
+                        ]
+                        Detail.overviewSection "styleguide-overview-fetch" "Abruf" [
+                            Detail.overviewFetchRow "Comdirect" "heute 16:42"
+                            Detail.overviewFetchRow "ING" "heute 16:42"
+                        ]
+                        Button.quietMutedLink "styleguide-overview-deleted" "31 gelöschte Buchungen zeigen" ignore
+                    ]
+                ]
+            ]
+        ]
+
+        card "components-detail-overview-loading" "Kassenbuch: Übersicht beim Laden" "Stand, Kacheln und die Zahlen in Braucht dich als Platzhalter; der Stand negativ in Rot" [
+            Html.div [
+                prop.className "flex flex-col gap-5 max-w-md"
+                prop.children [
+                    Detail.overviewHead "Girokonto" (Some (Detail.overviewBalance -312.40m "EUR")) "Keine Buchung gewählt"
+                    Detail.overviewTiles
+                        (Detail.overviewTile "styleguide-overview-inflow-loading" "Eingänge im Dezember" (Detail.overviewTilePlaceholder ()))
+                        (Detail.overviewTile "styleguide-overview-outflow-loading" "Ausgaben im Dezember" (Detail.overviewTilePlaceholder ()))
+                    Detail.overviewSection "styleguide-overview-needs-you-loading" "Braucht dich" [
+                        Detail.overviewCheckRow "styleguide-overview-pending" "Zu prüfen" Detail.CheckPending ignore
+                        Detail.overviewCheckRow "styleguide-overview-pending-category" "Ohne Kategorie" Detail.CheckPending ignore
+                    ]
+                ]
             ]
         ]
     ]
