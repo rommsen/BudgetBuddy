@@ -14,12 +14,18 @@ Die Steckbriefe hängen am Budget und am Kassenbuch und kommen ohne sie nicht au
 
 ## Actors
 - **Roman**: legt Steckbriefe an, pflegt sie, schlägt Kündigungstermine und Portale nach.
-- **Lena**: viele Policen laufen auf sie. Ob sie die Übersicht nutzt, ist offen.
+- **Lena**: viele Policen laufen auf sie. Sie nutzt BB heute nicht (Stand 2026-12-14), der Zugang ist der erste
+  Schritt (Vision, Non-goals, „Nutzer“).
 - Später: ein Agent, der Steckbriefe vorschlägt (Roman bestätigt), und Bob mit Abfragen.
 
 ## Ubiquitous language
 - **Steckbrief**: die Beschreibung eines Vertrags oder Finanzdings an einer Kategorie. Felder der ersten Version:
-  Art, Anbieter, Kunden- oder Vertragsnummer, Laufzeit, Kündigungsfrist, Portal-Link, Kündigungslink, Notiz.
+  Art, Anbieter, Kunden- oder Vertragsnummer, Laufzeit, Kündigungsfrist, Portal-Link, Kündigungslink, Notiz,
+  „läuft auf“.
+- **Person**: jemand, auf den ein Vertrag läuft (Roman, Lena, ein Kind), gewählt im Feld „läuft auf“ aus einer
+  kleinen Liste in den Einstellungen. Nicht dasselbe wie ein Nutzer: Die Kinder sind Personen, öffnen BB aber nie.
+  Kommen später Nutzer dazu, wird eine Person zusätzlich Nutzer. Wem die Liste der Personen gehört (diesem Kontext
+  oder den Einstellungen), klärt das Modeling.
 - **Art**: Versicherung, Abo, sonstiger Vertrag oder frei. Die vertragsartigen tragen das Ganze. Der freie Steckbrief
   ist Beiwerk, im Grenzfall nur eine Notiz, warum es den Topf gibt.
 - **Zustand**: läuft, gekündigt oder beendet. Jeder Steckbrief hat seinen eigenen. Ein beendeter bleibt erhalten
@@ -81,5 +87,5 @@ in Code noch in Tests, Fixtures, Doku oder Commits.
 - Sammeltopf mit mehreren Steckbriefen: Das Target kennt nur einen Betrag für die Kategorie. Die erste Version zeigt
   ihn als gemeinsamen Betrag. Braucht der einzelne Steckbrief einen eigenen Betrag (weicht das Nicht-Ziel auf), oder
   teilt man dann die Kategorie? (open since 2026-12-14)
-- Nutzt Lena die Übersicht mit? (open since 2026-12-14)
+- Nutzt Lena die Übersicht mit? Befund 2026-12-14: Sie nutzt BB heute gar nicht. (open since 2026-12-14)
 - Was passiert mit den Steckbriefen einer deaktivierten Kategorie? (open since 2026-12-14)

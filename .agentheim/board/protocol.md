@@ -5,6 +5,17 @@ Newest entries on top.
 
 ---
 
+## 2026-12-14 21:48 -- Brainstorm: Nutzer und Person (Lena als zweite Nutzerin)
+
+**Type:** Brainstorm
+**Outcome:** vision extended
+**BCs identified:** none
+**Summary:** Nutzer (wer in BB handelt) und Person (auf wen ein Vertrag läuft) sind zwei Dinge. Die Steckbriefe bekommen das Feld „läuft auf“ mit einer Person und warten nicht auf Nutzer. Nutzer sind eine Richtung ohne Termin in vier Schritten (Zugang, Nachricht bei Rückfrage, „Wer bin ich“, eigene Bankverbindung), festgehalten am Nicht-Ziel „Multi-User“; heute nutzt nur Roman die App.
+**ADRs written:** none
+**Foundation tasks emitted:** skipped, keine Tasks gewünscht
+
+---
+
 ## 2026-12-14 21:28 -- Brainstorm: Steckbriefe (Übersicht aller Verträge und Finanzdinge)
 
 **Type:** Brainstorm
