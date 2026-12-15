@@ -350,14 +350,36 @@ module ErrorDisplay =
             ]
         ]
 
+    /// Fläche, Rand und Schrift von `attentionNote`.
+    let private attentionNoteClass =
+        $"{Radius.tile} bg-attention/10 border border-attention/40 px-3 py-2.5 {FontSizes.compact} text-attention"
+
     /// Hinweis in Gelb ohne Symbol, Text in `attention` 13 px auf getönter Fläche mit kräftigerem Rand: der Grund, warum
     /// eine Aktion an einer Zeile gesperrt ist, unter der Liste (Skizze „Personen in den Einstellungen“, factsheets-pqk6h:
     /// „Lena steht an 3 Steckbriefen. …“). Braucht dich, kein Fehler (ADR 0087 Punkt 3).
     let attentionNote (message: string) =
         Html.p [
             prop.role "status"
-            prop.className $"{Radius.tile} bg-attention/10 border border-attention/40 px-3 py-2.5 {FontSizes.compact} text-attention"
+            prop.className attentionNoteClass
             prop.text message
+        ]
+
+    /// Der feste Platz für `attentionNote`: immer gerendert als leere Live-Region (`aria-live="polite"`) mit der Id
+    /// `slotId`, gefüllt erst beim Tipp auf die gesperrte Aktion (wie `Feedback.sheetLineSlot`). So hört auch der
+    /// Screenreader den Grund; ein erst eingefügter Hinweis wird oft nicht angesagt. Der gesperrte Knopf zeigt per
+    /// `aria-describedby` auf `slotId`, solange der Hinweis steht (`Button.RowIconBlocked`). Leer nimmt der Platz in einem
+    /// Stapel (`space-y-*`) keinen Abstand ein (Karte Personen, factsheets-pqk6h).
+    let attentionNoteSlot (slotId: string) (message: string option) =
+        Html.div [
+            prop.id slotId
+            prop.custom ("data-testid", slotId)
+            prop.custom ("aria-live", "polite")
+            prop.className "empty:mb-0 empty:mt-0"
+            prop.children [
+                match message with
+                | Some text -> Html.p [ prop.className attentionNoteClass; prop.text text ]
+                | None -> Html.none
+            ]
         ]
 
     /// Hinweis in Gelb wie `notice`, mit fettem Anfang (Prototyp Version 17, Sheet „Abrufen“: „**Push-TAN

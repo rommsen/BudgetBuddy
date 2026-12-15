@@ -31,7 +31,8 @@ let private portsWith (calls: Calls) : SettingsState.SettingsPorts =
       GetBudgetAccounts = fun () -> never
       SaveIngCredentials = fun _ -> failtest "keine ING-Zugangsdaten"
       TestIngConnection = fun () -> failtest "kein ING-Test"
-      SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten" }
+      SaveIngImportAccounts = fun _ -> failtest "keine ING-Konten"
+      Persons = Components.Settings.Persons.livePorts }
 
 let private view : AppSettingsView =
     { Comdirect = None

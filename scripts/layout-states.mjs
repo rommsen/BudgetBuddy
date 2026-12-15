@@ -2052,11 +2052,19 @@ export const STATES = [
     mock: mockSettings,
     open: async (page) => {
       // factsheets-pqk6h: erweitert statt eines neuen Zustands (`MAX_LAYOUT_STATES`): in der Karte „Personen“ steht der
-      // gelbe Hinweis zum gesperrten Löschen, und eine Zeile ist im Umbenennen (Feld, „Speichern“, „Abbrechen“).
+      // gelbe Hinweis zum gesperrten Löschen, und eine Zeile ist im Umbenennen (Feld mit abgelehntem Namen, „Speichern“,
+      // „Abbrechen“).
       await openSettings(page);
       const persons = page.getByTestId("settings-persons");
       await persons.getByRole("button", { name: "Max Beispiel umbenennen" }).click();
       await persons.getByRole("textbox", { name: "Max Beispiel umbenennen" }).waitFor();
+      // Review zu factsheets-pqk6h: am Handy steht der Fehler beim Umbenennen direkt unter dem Feld, „Speichern“ und
+      // „Abbrechen“ danach. Der Server lehnt den Namen ab, damit der Fehler im Sweep steht.
+      await page.route("**/api/FactsheetApi/renamePerson", (r) =>
+        json(r, { Error: ["Diesen Namen hat schon eine andere Person."] })
+      );
+      await persons.getByRole("button", { name: "Speichern" }).click();
+      await persons.getByText("Diesen Namen hat schon eine andere Person.").waitFor();
       // Der gesperrte Knopf trägt `aria-disabled`, Playwright klickt ihn deshalb nur mit `force` (ein Tipp zeigt den Grund).
       await persons.getByRole("button", { name: "Erika Mustermann mit einem sehr langen Namen für die Zeile in den Einstellungen löschen" }).click({ force: true });
       await persons.getByText("an 2 Steckbriefen. Erst dort eine andere Person wählen, dann löschen.").waitFor();
