@@ -847,6 +847,22 @@ let private rows : Row list = [
               ((FactsheetFixture.api connect).removePerson (Guid.NewGuid()) |> run)
               (Error Server.Validation.FactsheetPersonUnknownText)
               "unbekannt" }
+    // ---------------- FactsheetApi (factsheets-aa7y2) ----------------
+    { Endpoint = "FactsheetApi.markNoFactsheetNeeded"; Case = "unbekannte Kategorie: Ablehnung, nichts gespeichert"
+      Run = fun () ->
+          let anchor, connect = FactsheetFixture.isolated ()
+          use _ = anchor
+          Expect.equal
+              ((FactsheetFixture.api connect).markNoFactsheetNeeded (Guid.NewGuid()) |> run)
+              (Error [ Server.Validation.FactsheetCategoryUnknownText ])
+              "unbekannt"
+          Expect.equal (Dapper.SqlMapper.ExecuteScalar<int64>(anchor, "SELECT COUNT(*) FROM factsheet_not_needed")) 0L "nichts gespeichert" }
+    { Endpoint = "FactsheetApi.unmarkNoFactsheetNeeded"; Case = "nie markiert: Ok, nicht lesbare Datenbank: Fehler statt Ausnahme"
+      Run = fun () ->
+          let anchor, connect = FactsheetFixture.isolated ()
+          use _ = anchor
+          Expect.equal ((FactsheetFixture.api connect).unmarkNoFactsheetNeeded (Guid.NewGuid()) |> run) (Ok ()) "idempotent"
+          expectError "nicht lesbar" ((FactsheetFixture.api (fun () -> failwith "kaputt")).unmarkNoFactsheetNeeded (Guid.NewGuid()) |> run) }
 ]
 
 /// Endpoints aus der Reflection, als "Interface.methode".

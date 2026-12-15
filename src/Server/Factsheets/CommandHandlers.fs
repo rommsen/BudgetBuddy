@@ -1,5 +1,6 @@
-/// Steckbriefe und Personen anlegen, bearbeiten und löschen (Context `factsheets`, ADR 0116, factsheets-bzan0).
-/// Zustand, kein Ereignis (ADR 0083): Jeder Befehl schreibt nur in `factsheets` oder `factsheet_persons`, nie in
+/// Steckbriefe und Personen anlegen, bearbeiten und löschen (Context `factsheets`, ADR 0116, factsheets-bzan0), dazu
+/// Kategorien als „Keiner nötig“ markieren und zurückholen (factsheets-aa7y2). Zustand, kein Ereignis (ADR 0083):
+/// Jeder Befehl schreibt nur in `factsheets`, `factsheet_persons` oder `factsheet_not_needed`, nie in
 /// Tabellen von `budgeting` oder `ledger` und nie in `events`. Geprüft wird an der Grenze in `Server.Validation`.
 module Server.Factsheets.CommandHandlers
 
@@ -31,7 +32,8 @@ let private writeWith (connect: unit -> SqliteConnection) (what: string) (write:
 
 /// Steckbrief anlegen (`Id = None`) oder als Ganzes ersetzen. Prüft gegen BBs Kategorienliste und die Personen und
 /// meldet alle Fehler auf einmal; dann ist nichts gespeichert. Personen lesen und Schreiben laufen auf einer Verbindung
-/// in einer Transaktion, damit keine gerade gelöschte Person durchrutscht. Ok trägt die Id des Steckbriefs.
+/// in einer Transaktion, damit keine gerade gelöschte Person durchrutscht. In derselben Transaktion entfällt die
+/// Markierung „Keiner nötig“ der Kategorie (factsheets-aa7y2). Ok trägt die Id des Steckbriefs.
 let saveFactsheetWith
     (connect: unit -> SqliteConnection)
     (newId: unit -> Guid)
@@ -60,7 +62,9 @@ let saveFactsheetWith
                             | Some id ->
                                 if Persistence.updateFactsheetOn conn tx id valid now then Ok id
                                 else Error [ FactsheetUnknownText ]
-                        if Result.isOk written then tx.Commit()
+                        if Result.isOk written then
+                            Persistence.unmarkNoFactsheetNeededInTransaction conn tx valid.CategoryId
+                            tx.Commit()
                         written)
                     [ FactsheetsNotSavedText ]
     }
@@ -106,4 +110,38 @@ let removePersonWith (connect: unit -> SqliteConnection) (id: Guid) : Async<Resu
             match Persistence.countFactsheetsOfPersonOn conn id with
             | 0 -> Error Server.Validation.FactsheetPersonUnknownText
             | count -> Error (personInUseText count))
+        FactsheetsNotSavedText
+
+/// Markiert eine Kategorie als „Keiner nötig“ (factsheets-aa7y2). Nur an einer Kategorie, an die ein Steckbrief dürfte
+/// (`anchorCategoryIds`); unbekannte und nicht anheftbare lehnt BB mit konkreter Meldung ab. Zweimal markieren ist Ok.
+let markNoFactsheetNeededWith
+    (connect: unit -> SqliteConnection)
+    (now: DateTime)
+    (categoryId: Guid)
+    : Async<Result<unit, string list>> =
+    async {
+        match! loadWith connect with
+        | Error e -> return Error [ e ]
+        | Ok list ->
+            let listed =
+                (list.Groups |> List.collect (fun g -> g.Categories)) @ list.Ungrouped
+                |> List.map (fun c ->
+                    let (Shared.Domain.YnabCategoryId id) = c.Id
+                    id)
+                |> Set.ofList
+            match Server.Validation.validateNoFactsheetNeeded listed (QueryHandlers.anchorCategoryIds list) categoryId with
+            | Error errors -> return Error errors
+            | Ok valid ->
+                return!
+                    writeWith connect "Keiner nötig markieren" (fun conn ->
+                        Persistence.markNoFactsheetNeededOn conn valid now
+                        Ok ())
+                        [ FactsheetsNotSavedText ]
+    }
+
+/// Hebt die Markierung „Keiner nötig“ auf (factsheets-aa7y2). Ohne Markierung, auch bei unbekannter Kategorie, Ok.
+let unmarkNoFactsheetNeededWith (connect: unit -> SqliteConnection) (categoryId: Guid) : Async<Result<unit, string>> =
+    writeWith connect "Keiner nötig aufheben" (fun conn ->
+        Persistence.unmarkNoFactsheetNeededOn conn categoryId
+        Ok ())
         FactsheetsNotSavedText

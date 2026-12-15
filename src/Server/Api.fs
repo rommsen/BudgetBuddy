@@ -2306,7 +2306,9 @@ let factsheetApiWith
       getPersons = fun () -> Server.Factsheets.QueryHandlers.loadPersonsWith connect
       addPerson = Server.Factsheets.CommandHandlers.addPersonWith connect newId
       renamePerson = Server.Factsheets.CommandHandlers.renamePersonWith connect
-      removePerson = Server.Factsheets.CommandHandlers.removePersonWith connect }
+      removePerson = Server.Factsheets.CommandHandlers.removePersonWith connect
+      markNoFactsheetNeeded = fun categoryId -> Server.Factsheets.CommandHandlers.markNoFactsheetNeededWith connect (utcNow ()) categoryId
+      unmarkNoFactsheetNeeded = Server.Factsheets.CommandHandlers.unmarkNoFactsheetNeededWith connect }
 
 /// Die Steckbriefe der laufenden App.
 let factsheetApi (berlinZone: TimeZoneInfo) : FactsheetApi =

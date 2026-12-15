@@ -28,11 +28,14 @@ type OverviewSource = {
     Targets: Map<Guid, Target>
     Factsheets: Factsheet list
     Persons: Person list
+    /// Die als „Keiner nötig“ markierten Kategorien (factsheets-aa7y2).
+    NoFactsheetNeeded: Set<Guid>
 }
 
 /// Das Lesemodell, rein, `today` ist der Kalendertag in Europe/Berlin. Steckbriefe in der Folge der Liste (Gruppe,
 /// Kategorie), an derselben Kategorie nach Anbieter. Der Eingangskorb enthält die Kategorien der Seite Kategorien
-/// (`categoryPageGroups`) ohne die in BB deaktivierten und ohne die mit Steckbrief.
+/// (`categoryPageGroups`) ohne die in BB deaktivierten, ohne die mit Steckbrief und ohne die als „Keiner nötig“
+/// markierten; die markierten stehen in `NoFactsheetNeeded` (factsheets-aa7y2).
 let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
     let groupsById = source.List.Groups |> List.map (fun g -> g.Group.Id, g.Group) |> Map.ofList
     let ordered =
@@ -74,24 +77,27 @@ let overviewOf (today: DateTime) (source: OverviewSource) : FactsheetOverview =
               FactsheetsOnCategory = perCategory |> Map.tryFind f.CategoryId |> Option.defaultValue 1 })
         |> List.sortBy (fun (order, v) -> order, v.Factsheet.Provider |> Option.defaultValue "", v.Factsheet.CreatedAt)
         |> List.map snd
-    let inbox =
+    let withoutFactsheet =
         categoryPageGroups source.List
         |> List.collect (fun g ->
             g.Categories
             |> List.filter (fun c -> not (deactivated.Contains c.Id) && not (perCategory.ContainsKey c.Id))
             |> List.map (fun c -> { CategoryId = c.Id; CategoryName = c.Name; GroupName = g.Name }))
-    { Factsheets = views; CategoriesWithoutFactsheet = inbox }
+    let notNeeded, inbox =
+        withoutFactsheet |> List.partition (fun c -> source.NoFactsheetNeeded.Contains c.CategoryId)
+    { Factsheets = views; CategoriesWithoutFactsheet = inbox; NoFactsheetNeeded = notNeeded }
 
 /// Die Meldung, wenn sich die Steckbriefe nicht lesen lassen. Die Ursache steht im Server-Log.
 [<Literal>]
 let FactsheetsUnreadableText = "Steckbriefe nicht lesbar."
 
-/// Steckbriefe und Personen aus den eigenen Tabellen.
-let private loadOwnWith (connect: unit -> SqliteConnection) : Async<Result<Factsheet list * Person list, string>> =
+/// Steckbriefe, Personen und die Markierungen „Keiner nötig“ aus den eigenen Tabellen.
+let private loadOwnWith (connect: unit -> SqliteConnection) : Async<Result<Factsheet list * Person list * Set<Guid>, string>> =
     async {
         try
             use conn = connect ()
-            return Ok (Persistence.loadFactsheetsOn conn, Persistence.loadPersonsOn conn)
+            return
+                Ok (Persistence.loadFactsheetsOn conn, Persistence.loadPersonsOn conn, Persistence.loadNoFactsheetNeededOn conn)
         with ex ->
             eprintfn "Steckbriefe lesen gescheitert (%s)" (ex.GetType().Name)
             return Error FactsheetsUnreadableText
@@ -107,12 +113,17 @@ let loadOverviewWith (connect: unit -> SqliteConnection) (today: DateTime) : Asy
         let! targets = Budgeting.Persistence.loadTargetRulesWith connect monthKey
         let! own = loadOwnWith connect
         match list, layout, targets, own with
-        | Ok list, Ok layout, Ok targets, Ok (factsheets, persons) ->
+        | Ok list, Ok layout, Ok targets, Ok (factsheets, persons, notNeeded) ->
             return
                 Ok (
                     overviewOf
                         today
-                        { List = list; Layout = layout; Targets = targets; Factsheets = factsheets; Persons = persons }
+                        { List = list
+                          Layout = layout
+                          Targets = targets
+                          Factsheets = factsheets
+                          Persons = persons
+                          NoFactsheetNeeded = notNeeded }
                 )
         | Error e, _, _, _
         | _, Error e, _, _

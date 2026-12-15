@@ -1,6 +1,7 @@
-/// Die Tabellen der Steckbriefe (Context `factsheets`, ADR 0116, factsheets-bzan0): Steckbriefe und Personen als
-/// Zustand (ADR 0083, kein Ereignis). Der Kontext liest BBs Kategorienliste und die Targets aus `budgeting`, schreibt
-/// aber nur in seine eigenen Tabellen `factsheets` und `factsheet_persons`.
+/// Die Tabellen der Steckbriefe (Context `factsheets`, ADR 0116, factsheets-bzan0): Steckbriefe, Personen und die
+/// Markierung „Keiner nötig“ (factsheets-aa7y2) als Zustand (ADR 0083, kein Ereignis). Der Kontext liest BBs
+/// Kategorienliste und die Targets aus `budgeting`, schreibt aber nur in seine eigenen Tabellen `factsheets`,
+/// `factsheet_persons` und `factsheet_not_needed`.
 module Server.Factsheets.Persistence
 
 open System
@@ -11,7 +12,7 @@ open Shared.Factsheets
 
 module Core = global.Persistence
 
-/// Legt `factsheets` und `factsheet_persons` an. Wiederholbar.
+/// Legt `factsheets`, `factsheet_persons` und `factsheet_not_needed` an. Wiederholbar.
 let createSchemaOn (conn: SqliteConnection) : unit =
     conn.Execute(
         """CREATE TABLE IF NOT EXISTS factsheets (
@@ -37,6 +38,10 @@ let createSchemaOn (conn: SqliteConnection) : unit =
                person_id TEXT    NOT NULL PRIMARY KEY,
                name      TEXT    NOT NULL,
                position  INTEGER NOT NULL
+           );
+           CREATE TABLE IF NOT EXISTS factsheet_not_needed (
+               category_id TEXT NOT NULL PRIMARY KEY,
+               marked_at   TEXT NOT NULL
            )"""
     )
     |> ignore
@@ -259,3 +264,29 @@ let deleteUnusedPersonOn (conn: SqliteConnection) (id: Guid) : bool =
            WHERE person_id = @id AND NOT EXISTS (SELECT 1 FROM factsheets WHERE person_id = @id)""",
         {| id = string id |}
     ) = 1
+
+// ============================================
+// „Keiner nötig“ (factsheets-aa7y2)
+// ============================================
+
+/// Die Ids der als „Keiner nötig“ markierten Kategorien.
+let loadNoFactsheetNeededOn (conn: SqliteConnection) : Set<Guid> =
+    conn.Query<string>("SELECT category_id FROM factsheet_not_needed")
+    |> Seq.map Guid.Parse
+    |> Set.ofSeq
+
+/// Markiert eine Kategorie als „Keiner nötig“. Ist sie schon markiert, bleibt der erste Zeitpunkt.
+let markNoFactsheetNeededOn (conn: SqliteConnection) (categoryId: Guid) (at: DateTime) : unit =
+    conn.Execute(
+        "INSERT OR IGNORE INTO factsheet_not_needed (category_id, marked_at) VALUES (@id, @at)",
+        {| id = string categoryId; at = instantText at |}
+    )
+    |> ignore
+
+/// Hebt die Markierung „Keiner nötig“ einer Kategorie auf. Ohne Markierung geschieht nichts.
+let unmarkNoFactsheetNeededOn (conn: SqliteConnection) (categoryId: Guid) : unit =
+    conn.Execute("DELETE FROM factsheet_not_needed WHERE category_id = @id", {| id = string categoryId |}) |> ignore
+
+/// Hebt die Markierung „Keiner nötig“ in der Transaktion `tx` auf, beim Speichern eines Steckbriefs an der Kategorie.
+let unmarkNoFactsheetNeededInTransaction (conn: SqliteConnection) (tx: SqliteTransaction) (categoryId: Guid) : unit =
+    conn.Execute("DELETE FROM factsheet_not_needed WHERE category_id = @id", {| id = string categoryId |}, tx) |> ignore
